@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ido_loop_float_global_pair_read_before_loop",
+  "description": "IDO does not hoist a float global read in a loop whose stores go through a float pointer (they may alias it), where the target loads it once before the loop into a callee-saved float register (`lwc1 $f20`, `$f22`). Both of the first two such globals at once, in the order first read: each alone leaves the other's reads in the arms. Case: a 230-instruction N64 pool update with two reset phases (ido-7.1 -O2 -mips2 -G 0), 3698 with both globals read in the arms.",
+  "families": [
+    "ido_loop_float_global_pair_read_before_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<head>do \\{|for \\([^\\n]*\\{)[ \\t]*\\n(?=[\\s\\S]*?(?<![=!<>])= (?P<g>[A-Za-z_]\\w*);)(?![\\s\\S]*\\b(?P=g) =[^=])(?![\\s\\S]*\\bf32[^;()]*\\b(?P=g)\\b)(?=[\\s\\S]*?(?<![=!<>])= (?!(?P=g);)(?P<h>[A-Za-z_]\\w*);)(?![\\s\\S]*\\b(?P=h) =[^=])(?![\\s\\S]*\\bf32[^;()]*\\b(?P=h)\\b)",
+      "replace": "{ind}__loop_{g} = {g};\n{ind}__loop_{h} = {h};\n{ind}{head}\n",
+      "declare": "f32 __loop_{g}, __loop_{h};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "f32"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){g}\\b",
+          "replace": "__loop_{g}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){h}\\b",
+          "replace": "__loop_{h}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ido_loop_float_global_pair_read_before_loop",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

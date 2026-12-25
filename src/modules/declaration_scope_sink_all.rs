@@ -31,6 +31,12 @@
 //! hoisted to the top of the function by m2c, sinking one declaration at a time leaves the
 //! remaining top-level arrays at wrong offsets and an 8-byte larger stack frame; sinking all
 //! single-block declarations together restores the exact stack layout in one step.
+//!
+//! A scalar or record whose address is only passed to calls is sunk too, under `declaration_scope_sink_all_addressed`
+//! (the same function's sibling `updateStageSequence`: two matrices and three floats whose `&` kept them at the top,
+//! 11 -> 0), and `..._addressed_slots` orders each block's `spXX` names by offset with unnamed words in the holes
+//! between them (`checkCarrierTrap`, 41 -> 0). NCC gives homes scope by scope, so which block declares a local
+//! decides its slot.
 use std::collections::BTreeMap;
 
 use super::declaration_scope_sink_repairs::{blocks, innermost};
@@ -45,6 +51,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     families: &[
         "declaration_scope_sink_all",
         "array_declaration_scope_sink_all",
+        "declaration_scope_sink_all_addressed",
+        "declaration_scope_sink_all_addressed_slots",
     ],
     needs: &["source", "name"],
     order: 190,
@@ -59,6 +67,9 @@ type Edit = (usize, usize, Text);
 
 const FAMILY_ALL: &str = "declaration_scope_sink_all";
 const FAMILY_ARRAYS: &str = "array_declaration_scope_sink_all";
+/// The same, locals whose address is passed on sunk too (and, `_slots`, in the order their `spXX` names give).
+const FAMILY_ADDRESSED: &str = "declaration_scope_sink_all_addressed";
+const FAMILY_SLOTS: &str = "declaration_scope_sink_all_addressed_slots";
 const HEAD_ARGS: &str = r"\((?:[^(){}]|\((?:[^(){}]|\([^(){}]*\))*\))*\)";
 const KEYWORDS: [&str; 6] = ["return", "case", "else", "goto", "sizeof", "do"];
 
@@ -118,7 +129,31 @@ fn indent_trailing(t: &[char]) -> Text {
     t[m[0].unwrap()..m[1].unwrap()].to_vec()
 }
 
+/// Whether every `&local` in the body is a call's argument (casts aside), so the address is gone when the block ends:
+/// `p = &x;` and `return &x;` keep it, and such a local stays where it is.
+fn address_only_passed(clean: &[char], esc: &str, body_start: usize, body_end: usize) -> bool {
+    let body = slice(clean, body_start, body_end);
+    re(&format!(r"(?&)\s*{esc}\b")).find_all(body).iter().all(|m| {
+        let mut before = rstrip_ws(&body[..m[0].unwrap()]);
+        while before.last() == Some(&')') {
+            let Some(open) = before.iter().rposition(|&c| c == '(') else {
+                return false;
+            };
+            let cast = &before[open + 1..before.len() - 1];
+            if !cast.iter().all(|&c| c.is_alphanumeric() || "_ *".contains(c)) {
+                return false;
+            }
+            before = rstrip_ws(&before[..open]);
+        }
+        matches!(before.last(), Some('(') | Some(','))
+    })
+}
+
 struct SinkItem {
+    addressed: bool,
+    name: Text,
+    /// A scalar of one word, whose home is four bytes, so it can fill the gap between two named slots.
+    word: bool,
     is_array: bool,
     remove_start: usize,
     remove_end: usize,
@@ -171,7 +206,7 @@ fn apply_sinks(source: &[char], items: &[&SinkItem]) -> Text {
     edit(source, &edits)
 }
 
-fn collect_sinks(source: &[char], name: &[char]) -> Vec<SinkItem> {
+fn collect_sinks(source: &[char], name: &[char], with_addressed: bool) -> Vec<SinkItem> {
     let Some(part) = view(source, name) else {
         return vec![];
     };
@@ -237,13 +272,17 @@ fn collect_sinks(source: &[char], name: &[char]) -> Vec<SinkItem> {
             if refs.is_empty() || redeclared_count(clean, local, body_start, body_end) != 1 {
                 continue;
             }
+            let mut addressed = false;
             if !is_array {
                 let esc = st(&escape(local));
                 if re(&format!(r"(?&)\s*{esc}\b"))
                     .search(slice(clean, body_start, body_end), 0)
                     .is_some()
                 {
-                    continue;
+                    if !with_addressed || !address_only_passed(clean, &esc, body_start, body_end) {
+                        continue;
+                    }
+                    addressed = true;
                 }
             }
             let Some(mut holder) = innermost(&tops, &refs) else {
@@ -286,7 +325,11 @@ fn collect_sinks(source: &[char], name: &[char]) -> Vec<SinkItem> {
             };
             let decl_line = [&cs("\n")[..], &ind, strip(&source[start..end])].concat();
             seen_spans.push((rem_start, rem_end));
+            let word_type = st(strip(ty));
             items.push(SinkItem {
+                addressed,
+                name: local.to_vec(),
+                word: !is_array && (word_type.ends_with('*') || matches!(word_type.as_str(), "s32" | "u32" | "f32" | "int")),
                 is_array,
                 remove_start: rem_start,
                 remove_end: rem_end,
@@ -302,10 +345,76 @@ fn collect_sinks(source: &[char], name: &[char]) -> Vec<SinkItem> {
     items
 }
 
+/// The offset `sp1C4` names.
+fn slot(name: &[char]) -> Option<usize> {
+    let text = st(name);
+    usize::from_str_radix(text.strip_prefix("sp")?, 16).ok()
+}
+
+/// The locals of each block in the order their slot names give, highest first (the order they are declared in), an
+/// unnamed word put in each hole between two named words; the rest keep their order, after them. None when no block
+/// has two named slots, or the order is the one they have.
+fn slot_order<'a>(items: &[&'a SinkItem]) -> Option<Vec<&'a SinkItem>> {
+    let mut blocks: BTreeMap<usize, Vec<&SinkItem>> = BTreeMap::new();
+    for item in items {
+        blocks.entry(item.insert_at).or_default().push(item);
+    }
+    let mut out = vec![];
+    for group in blocks.into_values() {
+        let mut named: Vec<&SinkItem> = group.iter().copied().filter(|i| slot(&i.name).is_some()).collect();
+        if named.len() < 2 {
+            out.extend(group);
+            continue;
+        }
+        named.sort_by_key(|i| std::cmp::Reverse(slot(&i.name)));
+        let mut rest: Vec<&SinkItem> = group.iter().copied().filter(|i| slot(&i.name).is_none()).collect();
+        for (k, item) in named.iter().enumerate() {
+            out.push(*item);
+            let Some(next) = named.get(k + 1) else { continue };
+            let hole = slot(&item.name)?.saturating_sub(slot(&next.name)?) / 4;
+            let mut free = if item.word { hole.saturating_sub(1) } else { 0 };
+            while free > 0 {
+                let Some(at) = rest.iter().position(|i| i.word) else { break };
+                out.push(rest.remove(at));
+                free -= 1;
+            }
+        }
+        out.extend(rest);
+    }
+    let same = out.iter().map(|i| i.remove_start).collect::<Vec<_>>() == items.iter().map(|i| i.remove_start).collect::<Vec<_>>();
+    (!same).then_some(out)
+}
+
+/// The children that also sink locals whose address is passed on: all such locals and arrays, the scalars alone (a
+/// matrix declared over the function's constants must stay at the top), or the one-word scalars alone, each as declared
+/// and by slot names.
+fn addressed_variants(source: &[char], name: &[char], out: &mut Vec<(Text, Text)>) {
+    let items = collect_sinks(source, name, true);
+    if !items.iter().any(|i| i.addressed) {
+        return;
+    }
+    let all: Vec<&SinkItem> = items.iter().collect();
+    let scalars: Vec<&SinkItem> = items.iter().filter(|i| !i.is_array).collect();
+    // words alone: a byte or halfword declared at the top (a flag's local) has its home there in the target
+    let words: Vec<&SinkItem> = items.iter().filter(|i| i.word).collect();
+    for chosen in [all, scalars, words] {
+        let ordered = slot_order(&chosen);
+        for (family, list) in [(FAMILY_ADDRESSED, Some(chosen)), (FAMILY_SLOTS, ordered)] {
+            let Some(list) = list else { continue };
+            let child = apply_sinks(source, &list);
+            if !list.is_empty() && child != source && !out.iter().any(|(_, c)| *c == child) {
+                out.push((cs(family), child));
+            }
+        }
+    }
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
-    let items = collect_sinks(source, name);
+    let items = collect_sinks(source, name, false);
     if items.len() < 2 {
-        return vec![];
+        let mut out = vec![];
+        addressed_variants(source, name, &mut out);
+        return out;
     }
 
     let mut out: Vec<(Text, Text)> = Vec::new();
@@ -322,6 +431,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             out.push((cs(FAMILY_ARRAYS), cand_arrays));
         }
     }
+    addressed_variants(source, name, &mut out);
     out
 }
 
@@ -448,12 +558,77 @@ void f(s32 n) {
         use_arr(a);
     }
     if (n > 0) {
-        take_ptr(&x);
+        p = &x;
         use_arr(b);
     }
 }
 ";
-        // Only `b` is sinkable (a is in a for loop, x is address-taken), so < 2 items -> empty.
+        // Only `b` is sinkable (a is in a for loop, x's address is kept), so < 2 items -> empty.
         assert!(run(src, "f").is_empty());
+    }
+
+    #[test]
+    fn sinks_locals_whose_address_is_only_passed_on() {
+        let src = "\
+void f(u8 *arg0, s32 n) {
+    s32 band;
+    FMtx m;
+    f32 x;
+    s32 i;
+    for (i = 0; i < n; i++) {
+        if (arg0[i]) {
+            fill(&band, (FMtx *) &m);
+            use_val(band, m.a, x);
+        }
+    }
+}
+";
+        let got = run(src, "f");
+        assert_eq!(got[0].0, FAMILY_ADDRESSED);
+        assert!(got[0].1.contains("if (arg0[i]) {\n            s32 band;\n            FMtx m;\n            f32 x;\n"), "{}", got[0].1);
+    }
+
+    #[test]
+    fn a_child_leaves_byte_locals_at_the_top() {
+        let src = "\
+void f(u8 *arg0) {
+    u8 flag;
+    f32 x;
+    f32 y;
+    if (arg0) {
+        flag = 1;
+        get(&x, &y, flag);
+    }
+}
+";
+        let got = run(src, "f");
+        assert!(got.iter().any(|(_, c)| c.contains("    u8 flag;\n    if (arg0) {\n        f32 x;\n        f32 y;\n")), "{got:?}");
+    }
+
+    #[test]
+    fn orders_a_block_by_slot_names_with_unnamed_words_in_the_holes() {
+        let src = "\
+void f(u8 *arg0) {
+    f32 sp54;
+    f32 sp64;
+    f32 sp68;
+    f32 temp_fv0;
+    f32 temp_fv1;
+    f32 temp_fv2;
+    f32 temp_fa0;
+    if (arg0) {
+        temp_fv0 = sp68 + sp64;
+        temp_fv1 = temp_fv0 + sp54;
+        temp_fv2 = temp_fv1 + temp_fa0;
+        get(&sp68, &sp64, &sp54, temp_fv2);
+    }
+}
+";
+        let got = run(src, "f");
+        let slots = &got.iter().find(|(f, _)| f == FAMILY_SLOTS).expect("a slot-ordered child").1;
+        assert!(
+            slots.contains("        f32 sp68;\n        f32 sp64;\n        f32 temp_fv0;\n        f32 temp_fv1;\n        f32 temp_fv2;\n        f32 sp54;\n        f32 temp_fa0;\n"),
+            "{slots}"
+        );
     }
 }

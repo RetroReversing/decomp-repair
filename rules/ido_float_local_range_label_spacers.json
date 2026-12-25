@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "ido_float_local_range_label_spacers",
+  "description": "A float local assigned just before its loop, given three empty blocks of its own range with `goto L; L:` chains (`fs5 = D_x; goto a; a:; goto b; b:; goto c; c:; for (..)`). uopt colours float values by priority = uses (times 10 per loop level) / size, size from the number of blocks in the range: the extra blocks lower only this local's priority, so it takes the last saved register and two hoisted float constants move ahead of it. No code is emitted. Case: a 250-instruction N64 hit-effect spawner (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul): the local had priority 2.75 against the constants' 2.5 and took $f26 where the target keeps it in $f30; 30 -> 0.",
+  "families": [
+    "ido_float_local_range_label_spacers"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 110,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1",
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>[A-Za-z_]\\w*) = (?P<rhs>[^;{}\\n]+);[ \\t]*\\n(?=[ \\t]*(?:for|while)[ \\t]*\\(|[ \\t]*do[ \\t]*\\{)(?=[\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{ind}{v} = {rhs};\n{ind}goto __range_{v}_a;\n__range_{v}_a:;\n{ind}goto __range_{v}_b;\n__range_{v}_b:;\n{ind}goto __range_{v}_c;\n__range_{v}_c:;\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ido_float_local_range_label_spacers",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
