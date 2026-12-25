@@ -1,6 +1,6 @@
 //! loop_guard_counter_compare.py: a loop's entry guard written as the compare its own counter makes. Complete;
 //! `variants` is `None` (Python raises IndexError) only when the guard's whitespace runs off the end of the text.
-use super::disjoint_local_merge_repairs::variants as merges;
+use super::disjoint_local_merge_repairs::text_order as merges;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{close, finditer, group, re};
 use super::wave3_m_util::span;
