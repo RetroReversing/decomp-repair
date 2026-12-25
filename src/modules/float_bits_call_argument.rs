@@ -8,6 +8,11 @@
 //! `float`: 5065 -> 4800, the last instruction-order row). This rewrites the prototype's parameter and the literal of
 //! every call of that callee together, and only when every call passes a plausible float there: an `int` caller would
 //! otherwise have its value converted.
+//!
+//! A call may also pass the float as a word read through an integer cast (`*(s32 *)(p + 0x40)`, a record's float member a
+//! draft read as an integer): that read becomes `*(float *)(p + 0x40)`, the same four bytes. And a callee with several
+//! such parameters gets them all in one child first, since one left an integer keeps the integer argument order (a
+//! 57-line KMC GCC 2.7.2 -O2 -g HUD drawer with three float parameters, eleven calls: 3530 -> 0 only together).
 use super::integer_repair_support::view;
 use super::pattern_repairs::{finditer, group, re, re_m};
 use super::{cs, RustRepairMeta};
@@ -100,13 +105,42 @@ fn integer_parameter(t: &[char]) -> Option<(usize, usize)> {
     Some((s, m[1].unwrap()))
 }
 
+/// The type's span in a word read through a cast, `*(s32 *)(p + 0x40)` or `*(int *)&v`: the same four bytes read as a
+/// float once the cast says so. Only when the read is the whole argument.
+fn word_read(t: &[char]) -> Option<(usize, usize)> {
+    let cast = re(r"^\*\s*\(\s*((?:(?:signed|unsigned)\s+int|signed|unsigned|int|s32|u32|long))\s*\*\s*\)\s*");
+    let m = cast.search(t, 0)?;
+    let rest = &t[m[1].unwrap()..];
+    let whole = if rest.first() == Some(&'(') {
+        let mut depth = 0i32;
+        let mut close = None;
+        for (i, &c) in rest.iter().enumerate() {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        close == Some(rest.len() - 1)
+    } else {
+        re(r"^&?\s*[A-Za-z_]\w*$").search(rest, 0).is_some()
+    };
+    whole.then(|| (m[2].unwrap(), m[3].unwrap()))
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let call = re(r"\b([A-Za-z_]\w*)\s*\(");
     // (callee, argument index) -> the literal spans of every call in the body
     let mut seen: Vec<(String, usize)> = vec![];
-    let mut out: Vec<(Text, Text)> = vec![];
+    let mut singles: Vec<(String, usize, Text)> = vec![];
     let calls = finditer(&call, clean, part.opening, part.end);
     for m in &calls {
         let callee: String = group(clean, m, 1).iter().collect();
@@ -121,19 +155,42 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 continue;
             }
             seen.push((callee.clone(), index));
-            if out.len() >= LIMIT {
-                continue;
+            if let Some(child) = rewrite(source, &part, &calls, &callee, &[index], args.len()) {
+                singles.push((callee.clone(), index, child));
             }
-            if let Some(child) = rewrite(source, &part, &calls, &callee, index, args.len()) {
-                out.push((cs(FAMILY), child));
-            }
+        }
+    }
+    // Every float parameter of one callee together, first: a callee drawn at a position, a size and a depth has three,
+    // and with one of them still an integer the argument setup keeps its integer order.
+    let mut out: Vec<(Text, Text)> = vec![];
+    let mut callees: Vec<&String> = vec![];
+    for (callee, _, _) in &singles {
+        if callees.contains(&callee) {
+            continue;
+        }
+        callees.push(callee);
+        let mut indices: Vec<usize> = singles.iter().filter(|x| &x.0 == callee).map(|x| x.1).collect();
+        indices.sort_unstable();
+        if indices.len() < 2 {
+            continue;
+        }
+        let count = calls.iter().find(|m| &group(clean, m, 1).iter().collect::<String>() == callee)
+            .and_then(|m| arguments(clean, m[1].unwrap() - 1)).map(|(args, _)| args.len());
+        if let Some(child) = count.and_then(|count| rewrite(source, &part, &calls, callee, &indices, count)) {
+            out.push((cs(FAMILY), child));
+        }
+    }
+    for (_, _, child) in singles {
+        if out.len() < LIMIT {
+            out.push((cs(FAMILY), child));
         }
     }
     out
 }
 
-/// The source with `callee`'s prototype parameter `index` made `float` and every call's literal there a float literal.
-fn rewrite(source: &[char], part: &super::integer_repair_support::View, calls: &[Vec<Option<usize>>], callee: &str, index: usize,
+/// The source with `callee`'s prototype parameters `indices` made `float`, and every call's argument there a float:
+/// a literal's bits as the float literal, a word read through an integer cast as the same read through `float *`.
+fn rewrite(source: &[char], part: &super::integer_repair_support::View, calls: &[Vec<Option<usize>>], callee: &str, indices: &[usize],
            count: usize) -> Option<Text> {
     let clean = &part.clean;
     let prototype = re_m(&format!(r"^[^;{{}}()\n]*\b{callee}\s*\(([^;{{}}()]*)\)\s*;"));
@@ -146,9 +203,12 @@ fn rewrite(source: &[char], part: &super::integer_repair_support::View, calls: &
     if params.len() != count {
         return None;
     }
-    let (ps, pe) = params[index];
-    let (ks, ke) = integer_parameter(&clean[ps..pe])?;
-    let mut edits: Vec<(usize, usize, String)> = vec![(ps + ks, ps + ke, "float".to_string())];
+    let mut edits: Vec<(usize, usize, String)> = vec![];
+    for &index in indices {
+        let (ps, pe) = params[index];
+        let (ks, ke) = integer_parameter(&clean[ps..pe])?;
+        edits.push((ps + ks, ps + ke, "float".to_string()));
+    }
     for m in calls {
         let name: String = group(clean, m, 1).iter().collect();
         if name != callee {
@@ -158,9 +218,14 @@ fn rewrite(source: &[char], part: &super::integer_repair_support::View, calls: &
         if args.len() != count {
             return None;
         }
-        let (s, e) = trimmed(clean, args[index]);
-        let literal = float_literal(bits_of(&clean[s..e])?)?;
-        edits.push((s, e, literal));
+        for &index in indices {
+            let (s, e) = trimmed(clean, args[index]);
+            if let Some((ts, te)) = word_read(&clean[s..e]) {
+                edits.push((s + ts, s + te, "float".to_string()));
+            } else {
+                edits.push((s, e, float_literal(bits_of(&clean[s..e])?)?));
+            }
+        }
     }
     edits.sort_by_key(|e| e.0);
     let mut out = Vec::with_capacity(source.len());
@@ -215,6 +280,23 @@ mod tests {
     fn no_prototype_no_change() {
         let src = cs("void f(void) {\n    g(0, 0x44C00000);\n}\n");
         assert!(variants(&src, &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn word_reads_and_every_float_parameter_together() {
+        let src = cs("void draw(int, int, int, int, int);\nvoid f(char *p, int n) {\n    draw(*(int *)(p + 0x30), *(int *)(p + 0x40), *(s32 *)(p + (n * 4) + 0x44), 0x44FA0000, n);\n    draw(n, 0x42D60000, 0x431C0000, 0x44FA0000, 0);\n}\n");
+        let v = variants(&src, &cs("f"));
+        assert_eq!(v.len(), 4);
+        let t: String = v[0].1.iter().collect();
+        assert!(t.contains("void draw(int, float, float, float, int);"), "{t}");
+        assert!(t.contains("draw(*(int *)(p + 0x30), *(float *)(p + 0x40), *(float *)(p + (n * 4) + 0x44), 2000.0f, n);"), "{t}");
+        assert!(t.contains("draw(n, 107.0f, 156.0f, 2000.0f, 0);"), "{t}");
+        // then each alone, in the order the literals stand: the fourth parameter, the second, the third
+        let one: String = v[2].1.iter().collect();
+        assert!(one.contains("void draw(int, float, int, int, int);") && one.contains("draw(*(int *)(p + 0x30), *(float *)(p + 0x40), *(s32 *)(p") && one.contains("draw(n, 107.0f, 0x431C0000, 0x44FA0000, 0);"), "{one}");
+        // a word read that is only part of the argument is an integer expression: that parameter stays
+        let sum = cs("void g(int, int);\nvoid f(char *p) {\n    g(0, 0x44C00000);\n    g(0, *(int *)(p + 4) + 1);\n}\n");
+        assert!(variants(&sum, &cs("f")).is_empty());
     }
 
     #[test]
