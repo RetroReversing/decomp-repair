@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "thumb_record_table_index_before_base",
+  "description": "A record picked from a pointer global's table by a member of another record, `e = (Entry *) ((u8 *) &T[g->slot] + K);`, with the index read into a block's local first: `{ s32 index_ = g->slot; e = ... &T[index_] ...; }`. The target loads the member before it loads the table's address (`ldr r2, [r3, #0x7c]; ldr r3, =T; ldr r3, [r3]; lsls r2, r2, #5`); with the member written in the subscript GCC 2.96 loads the table's address first, into another register. The same program. Case: a 138-instruction menu page of a GBA cartridge (camelot-gcc, GCC 2.96, -O1 with -O2's passes and -freorder-blocks): 3250 -> 2945 from the saved best, 305 -> 0 as the last step after thumb_two_calls_record_pointer_advanced.",
+  "families": [
+    "thumb_record_table_index_before_base",
+    "thumb_record_table_index_before_base_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*(?P<pre>[^;{}\\n]*?)(?P<table>\\bD_(?P<a>0[23][0-9A-F]{6}))\\[(?P<idx>(?P<g>@IDENT@)->(?P<m>@IDENT@))\\](?P<post>[^;{}\\n]*);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "table",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "g",
+            "member": "m",
+            "type": "(?P<it>s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<i>r[0-7]), \\[r[0-7], #0x\\w+\\]\\nldr (?P<t>r[0-7]), \\S+ @ =0x{a}\\nldr (?P=t), \\[(?P=t)(?:, #0x0+)?\\]\\nlsls (?P=i), (?P=i), "
+        }
+      ],
+      "replace": "{lead}{ {type_of:it} index_ = {idx}; {lhs} = {pre}{table}[index_]{post}; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_record_table_index_before_base",
+    "each": {
+      "family": "thumb_record_table_index_before_base_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
