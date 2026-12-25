@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "frame_array_one_element_scalar",
+  "description": "A frame array of which the function names one constant subscript only, `f32 sp38[3];` with nothing but `sp38[2]`, written as the scalar it is, `f32 sp38_2;`. stack_run_array makes the array from neighbouring slots, some of them words the compiler spilled; once those are folded away (m2c_kept_result_and_folded_negations) the unread elements still take their frame words and every slot below them is off. An array named bare, by its address or by another subscript is left alone. local_array_scalars gives every element a local, unread ones too, on one line no declaration order can place (the case then stops at 109). Case: a 284-instruction N64 sphere against triangle test (IDO 7.1 or 5.3 -O2 -mips2 -G 0 -non_shared): 930 -> 113, then float_local_merge 24 and ido_spill_home_order 0.",
+  "families": [
+    "frame_array_one_element_scalar"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<ty>[fsu](?:8|16|32)) (?P<a>sp\\w+)\\[\\d+\\];[ \\t]*\\n(?=[\\s\\S]*?\\b(?P=a)\\[(?P<k>\\d+)\\])(?![\\s\\S]*(?:&[ \\t]*(?P=a)\\b|\\b(?P=a)\\b(?!\\[(?P=k)\\])))",
+      "replace": "{l}{ty} {a}_{k};\n"
+    },
+    {
+      "match": "\\b@SAME:a@\\[@SAME:k@\\]",
+      "replace": "{same:a}_{same:k}"
+    }
+  ],
+  "children": {
+    "all": "frame_array_one_element_scalar",
+    "require_all_sites": true
+  }
+}

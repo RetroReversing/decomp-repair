@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "m2c_kept_result_and_folded_negations",
+  "description": "The names m2c gives values IDO -O2 kept across calls, folded back in one child so that the frame loses them all together: a call's float result copied to a second name and saved round a call in the arm that tests it (`t = f(..); v = t; if (t < 0.0f) { m = t; sp38 = v; g(..); v = sp38; }` is `v = f(..); if (v < 0.0f) { m = v; g(..); }`, with one or two tests), a negation tested, stored and tested again (`t = -sp40; if (v < t) .. sp28 = t; .. if (w < sp28)` is `-sp40` in each test), a square and its factor stored (`q = d * d; sp3C = d; sp2C = q;` is `d * d` and `d` at each use) and the factor turned round in a later arm (`n = -sp3C;` is `d = -d;`: the read and the negation come before the products' loads). uopt spills such common subexpressions below the declared locals, while every declared scalar takes a frame word, so the edits move the same stack rows and each alone is flat or worse (1007, 1007, 1336, 1184, 1178 one after another): a greedy search never starts. Then stack_run_array, frame_array_one_element_scalar when that ran first, float_local_merge and ido_spill_home_order. m2c_call_spill_slots is a value passed to two calls; m2c_ido_unnamed_temps_frame_fold takes addresses, conditions and members. Case: a 284-instruction N64 sphere against triangle test (IDO 7.1 or 5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft: stack_run_array 8903 -> 1007, this rule 930, frame_array_one_element_scalar 113, float_local_merge 24, ido_spill_home_order 0.",
+  "families": [
+    "m2c_kept_result_and_folded_negations"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<v>var_\\w+) = (?P=t);[ \\t]*\\n(?P<i0>[ \\t]*if \\(\\(*)(?P=t)(?P<i1> [<>]=? [^;{}\\n&|]*)(?P<i2>\\{[ \\t]*\\n)(?P<m>[ \\t]*var_\\w+ = )(?P=t);[ \\t]*\\n[ \\t]*(?P<s>(?P<sb>sp\\w+)(?:\\[\\d\\])?) = (?P=v);[ \\t]*\\n(?P<c>[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)[ \\t]*(?P=v) = (?P=s);[ \\t]*\\n",
+      "replace": "{l}{v} = {e};\n{i0}{v}{i1}{i2}{m}{v};\n{c}",
+      "drop_unused": [
+        "t",
+        "sb"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<v>var_\\w+) = (?P=t);[ \\t]*\\n(?P<i0>[ \\t]*if \\(\\(*)(?P=t)(?P<i1> [<>]=? [^;{}\\n&|]*\\) (?:&&|\\|\\|) \\()(?P=t)(?P<i2> [<>]=? [^;{}\\n&|]*\\{[ \\t]*\\n)(?P<m>[ \\t]*var_\\w+ = )(?P=t);[ \\t]*\\n[ \\t]*(?P<s>(?P<sb>sp\\w+)(?:\\[\\d\\])?) = (?P=v);[ \\t]*\\n(?P<c>[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)[ \\t]*(?P=v) = (?P=s);[ \\t]*\\n",
+      "replace": "{l}{v} = {e};\n{i0}{v}{i1}{v}{i2}{m}{v};\n{c}",
+      "drop_unused": [
+        "t",
+        "sb"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<n>temp_\\w+) = -(?P<r>sp\\w+(?:\\[\\d\\])?);[ \\t]*\\n(?=[ \\t]*if \\(var_\\w+ < (?P=n)\\))",
+      "replace": "",
+      "drop_unused": [
+        "n"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<ns>(?P<nsb>sp\\w+)(?:\\[\\d\\])?) = @SAME:n@;[ \\t]*\\n",
+      "replace": "",
+      "drop_unused": [
+        "nsb"
+      ]
+    },
+    {
+      "match": "(?<= < )(?:@SAME:n@|@SAME:ns@)(?=\\))",
+      "replace": "-{same:r}"
+    },
+    {
+      "match": "^[ \\t]*(?P<q>temp_\\w+) = (?P<d>temp_\\w+) \\* (?P=d);[ \\t]*\\n[ \\t]*(?P<ds>(?P<dsb>sp\\w+)(?:\\[\\d\\])?) = (?P=d);[ \\t]*\\n[ \\t]*(?P<qs>(?P<qsb>sp\\w+)(?:\\[\\d\\])?) = (?P=q);[ \\t]*\\n",
+      "replace": "",
+      "drop_unused": [
+        "q",
+        "dsb",
+        "qsb"
+      ]
+    },
+    {
+      "match": "(?<!f32 )(?<![\\w.])(?:@SAME:q@|@SAME:qs@)(?![\\w\\[])(?! = )",
+      "replace": "({same:d} * {same:d})"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)(?P<m2>temp_\\w+) = -@SAME:ds@;(?![\\s\\S]*\\b@SAME:d@\\b)",
+      "replace": "{l2}{same:d} = -{same:d};",
+      "drop_unused": [
+        "m2"
+      ]
+    },
+    {
+      "match": "(?<!f32 )(?<![\\w.])(?:@SAME:m2@|@SAME:ds@)(?![\\w\\[])(?! = )",
+      "replace": "{same:d}"
+    }
+  ],
+  "children": {
+    "all": "m2c_kept_result_and_folded_negations"
+  }
+}
