@@ -20,7 +20,10 @@
 //! (SN64 GCC 2.8.1 `-O2 -mfp64`) stepped a vertex pointer that way after a `for (k = 3; k > 0; k--)` counter, and the
 //! target decremented the counter before the pointer's induction values (365 -> 350; with the particle loop's `p++`
 //! moved too, 330).
-use super::integer_repair_support::{edit, view, IDENT};
+//!
+//! The step after the counter's is only written where the two can trade places: `v += i; }` under `i++` reads the counter
+//! before it steps, so only `v += i, i++` keeps what the loop does. A step of a variable the body declares stays there.
+use super::integer_repair_support::{address_taken, edit, view, View, IDENT};
 use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
 
@@ -103,6 +106,44 @@ fn stepped(step: &str) -> Option<String> {
     None
 }
 
+/// Whether `text` declares `name` (`T name;`, `T *name = ..`, `T a, name[2]`), and not as `static`.
+fn declares(text: &str, name: &str) -> bool {
+    re(&format!(r"(?:^|[;{{}}])\s*(?!(?:return|goto|else|case|static|extern|typedef)\b){IDENT}\b(?:\s+{IDENT}\b)*(?:\s+|\s*\*[\s*]*)(?:[^;{{}}()]*,[\s*]*)?{name}\s*[;=,\[]"))
+        .search(&cs(text), 0)
+        .is_some()
+}
+
+/// Whether only the function's own statements can read or write `name`: a parameter or a local that is neither `static` nor
+/// has its address taken. Anything else a call may read, and a caller sees it after a return.
+pub(super) fn plain_local(part: &View, name: &str) -> bool {
+    if address_taken(part.body(), &cs(name)) {
+        return false;
+    }
+    let from = part.clean[..part.opening].iter().rposition(|c| ";}".contains(*c)).map_or(0, |p| p + 1);
+    re(&format!(r"\([^{{}}]*\b{name}\b")).search(&part.clean[from..part.opening], 0).is_some() || declares(&st(part.body()), name)
+}
+
+/// Whether two simple statements do the same in either order: neither writes a name the other mentions, a store through
+/// memory does not meet a read of memory, and a call does not meet a write of what it could see.
+pub(super) fn commute(part: &View, a: &str, b: &str) -> bool {
+    let written = |x: &str| -> Vec<String> {
+        let mut names = vec![];
+        for m in re(&format!(r"\b({IDENT})\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*({IDENT})\b")).find_all(&cs(x)) {
+            let k = if m[2].is_some() { 2 } else { 4 };
+            names.push(st(&cs(x)[m[k].unwrap()..m[k + 1].unwrap()]));
+        }
+        names
+    };
+    let has = |pattern: &str, x: &str| re(pattern).search(&cs(x), 0).is_some();
+    let calls = |x: &str| has(&format!(r"(?<!\w)(?!sizeof\b){IDENT}\s*\("), x);
+    let memory = |x: &str| calls(x) || has(r"\[|->|\.\s*[A-Za-z_]|(?:^|[=(,+\-&|<>!~])\s*\*+\s*[A-Za-z_(]", x);
+    let stores = |x: &str| calls(x) || has(&format!(r"\]\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:->|\.)\s*{IDENT}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:^|,)\s*\*|(?:\+\+|--)\s*[(*]|\)\s*(?:\+\+|--)"), x);
+    let clear = |x: &str, y: &str| {
+        written(x).iter().all(|n| !has(&format!(r"\b{n}\b"), y) && (!calls(y) || plain_local(part, n))) && !(stores(x) && memory(y))
+    };
+    clear(a, b) && clear(b, a)
+}
+
 /// The children for the named function's loops, then for the loops of each `static inline` helper the function calls
 /// (the mesh builder's vertex loops were in two helpers it inlined, so its own body had no loop to move a step in).
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
@@ -162,6 +203,10 @@ fn variants_in(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         let from = without.rfind(|c| c == ';' || c == '{' || c == '}').map_or(0, |k| k + 1);
         let last = without[from..].trim().to_string();
         let Some(var) = stepped(&last) else { continue };
+        let own = |step: &str| re(&format!(r"\b{IDENT}\b")).find_all(&cs(step)).iter().any(|m| declares(&body, &st(&cs(step)[m[0].unwrap()..m[1].unwrap()])));
+        if own(&last) {
+            continue;
+        }
         if stepped(&header[2]).as_deref() == Some(var.as_str()) {
             continue;
         }
@@ -201,7 +246,7 @@ fn variants_in(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             let before = &tail[..tail.len() - 1];
             let at = before.rfind(|c| c == ';' || c == '{' || c == '}').map_or(0, |k| k + 1);
             let Some(name) = stepped(before[at..].trim()) else { break };
-            if counter.as_deref() == Some(name.as_str()) || vars.contains(&name) {
+            if counter.as_deref() == Some(name.as_str()) || vars.contains(&name) || own(before[at..].trim()) {
                 break;
             }
             let start = body_start + before[..at].chars().count() + (before[at..].len() - before[at..].trim_start().len());
@@ -215,7 +260,15 @@ fn variants_in(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if run.len() >= 2 {
             run.reverse();
             let joined = run.iter().map(|&(a, b)| st(&source[a..b - 1]).trim().to_string()).collect::<Vec<_>>().join(", ");
-            let headers = if current.is_empty() { vec![joined] } else { vec![format!("{current}, {joined}"), format!("{joined}, {current}")] };
+            let mut headers = vec![];
+            if current.is_empty() {
+                headers.push(joined);
+            } else {
+                if commute(&part, &current, &joined) {
+                    headers.push(format!("{current}, {joined}"));
+                }
+                headers.push(format!("{joined}, {current}"));
+            }
             for new_step in headers {
                 let mut edits = vec![(open + 1 + third_at, close, cs(&format!(" {new_step}")))];
                 for &(a, b) in &run {
@@ -234,7 +287,9 @@ fn variants_in(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if current.is_empty() {
             steps.push(step.clone());
         } else {
-            steps.push(format!("{current}, {step}"));
+            if commute(&part, &current, &step) {
+                steps.push(format!("{current}, {step}"));
+            }
             steps.push(format!("{step}, {current}"));
         }
         for new_step in steps {
@@ -314,6 +369,27 @@ mod tests {
         assert!(texts.iter().any(|t| t.contains("for (i = 0; i < n; i++, idx++, v++)")), "{texts:?}");
         // a helper the function never calls is left alone
         assert!(texts.iter().all(|t| t.contains("v->x = 0;\n        v++;")), "{texts:?}");
+    }
+
+    #[test]
+    fn a_step_that_reads_the_counter_stays_before_it() {
+        let headers = |step: &str, last: &str| -> Vec<String> {
+            kids(&format!("void f(s32 n, s32 v) {{\n    s32 i;\n    s32 k;\n\n    for (i = 0; i < n; {step}) {{\n        g(v);\n        {last};\n    }}\n}}\n"))
+                .iter()
+                .map(|t| t.split("i < n; ").nth(1).unwrap().split(") {").next().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(headers("i++", "v += i"), ["v += i, i++"]);
+        assert_eq!(headers("i += k", "k++"), ["k++, i += k"]);
+        assert_eq!(headers("i++, k++", "v += k"), ["v += k, i++, k++"]);
+        // both only read `k`
+        assert_eq!(headers("i += k", "v += k"), ["i += k, v += k", "v += k, i += k"]);
+        assert_eq!(headers("i++", "k++;\n        v += i"), ["k++, v += i, i++", "v += i, i++"]);
+        // a call may read a global's step, never a local's
+        assert_eq!(headers("i++", "v += g(k)").len(), 2);
+        assert_eq!(headers("count++", "v += g(k)"), ["v += g(k), count++"]);
+        // a variable the body declares is not the one the header would step
+        assert!(kids("void f(s32 n) {\n    s32 i;\n\n    for (i = 0; i < n; i++) {\n        s32 v = i;\n        g(v);\n        v++;\n    }\n}\n").is_empty());
     }
 
     #[test]

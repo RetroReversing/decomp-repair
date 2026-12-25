@@ -1,7 +1,11 @@
 //! loop_invariant_key_copy.py: a loop's invariant comparand copied into a local of its own at the loop, and the rest of the
 //! arm reading the copy. Complete for every argument (no keep-Python domain); the native `enclosing_open` kernel answers as
 //! the pure-Python walk ported here.
-use super::integer_repair_support::{edit, locals_for, view, IDENT};
+//!
+//! The copy goes above the statement before the loop only when that statement does not set the variable (`v = g(); for ..`
+//! copied `v` before the call), and a loop that is an unbraced body is left alone: the copy would take its place under the `if`.
+use super::csource::unbraced_body;
+use super::integer_repair_support::{edit, locals_for, view, written_in, IDENT};
 use super::pattern_repairs::{close, close_paren, finditer, group, re, re_m, rstrip, slice};
 use super::wave3_m_util::sub;
 use super::{cs, escape};
@@ -125,6 +129,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut out: Vec<(String, Text)> = vec![];
     for lp in finditer(&loop_re, clean, part.opening + 1, part.end) {
         let ls = lp[0].unwrap();
+        if unbraced_body(clean, ls) {
+            continue;
+        }
         let Some(end) = loop_end(clean, ls, part.end) else { continue };
         let Some(block) = block_end(clean, ls, part.opening) else { continue };
         if end > block {
@@ -178,7 +185,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 line.extend_from_slice(&indent);
                 let mut heads: Vec<(usize, Text)> = vec![(ls, line.clone())];
                 if let Some(before) = statement_start(clean, ls, part.opening) {
-                    heads.push((before, line.clone()));
+                    if !written_in(clean, &var, before, ls) {
+                        heads.push((before, line.clone()));
+                    }
                 }
                 for (position, line) in heads {
                     let first: Vec<(usize, usize, Text)> = if position == ls {
@@ -212,5 +221,34 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(body: &str) -> Vec<String> {
+        let src = format!("void f(s32 n, s32 p) {{\n    s32 i;\n    s32 v;\n    s32 k;\n\n    v = p;\n{body}}}\n");
+        variants(&cs(&src), &cs("f")).into_iter().map(|(_, t)| st(&t)).filter(|t| t.contains("key = v;")).collect()
+    }
+
+    #[test]
+    fn the_copy_follows_the_statement_that_sets_the_variable() {
+        let k = kids("    v = g();\n    for (i = 0; i < 9; i++) {\n        h(v);\n    }\n");
+        assert_eq!(k.len(), 1, "{k:?}");
+        assert!(k[0].contains("v = g();\n    key = v;\n    for (i = 0; i < 9; i++) {\n        h(key);"), "{}", k[0]);
+        let k = kids("    k = v++;\n    for (i = 0; i < 9; i++) {\n        h(v);\n    }\n");
+        assert_eq!(k.len(), 1, "{k:?}");
+        // another variable's statement still takes the copy above it too
+        let k = kids("    k = 2;\n    for (i = 0; i < 9; i++) {\n        h(v);\n    }\n");
+        assert_eq!(k.len(), 2, "{k:?}");
+        assert!(k[1].contains("key = v;\n    k = 2;\n    for"), "{}", k[1]);
+    }
+
+    #[test]
+    fn a_loop_that_is_an_unbraced_body_is_left_alone() {
+        assert!(kids("    if (p)\n        for (i = 0; i < 9; i++) {\n            h(v);\n        }\n").is_empty());
+        assert!(kids("    if (p) {\n        g();\n    } else for (i = 0; i < 9; i++) {\n        h(v);\n    }\n").is_empty());
     }
 }

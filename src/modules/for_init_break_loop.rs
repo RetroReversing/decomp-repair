@@ -17,8 +17,14 @@
 //! - For `INIT; do { BODY } while (COND);` (where `INIT` is a simple assignment and `BODY`
 //!   has no `continue`):
 //!   `for (INIT; ; ) { BODY if (NEG_COND) break; }`.
+//!
+//! The new loop has no test before its first pass, so a `for` is rewritten only when that test is known to hold: a counter
+//! started at a literal and compared with a literal (`i = 0; i < 16`). The compiler drops the test only then too; with
+//! `i < n` the body would run once for `n == 0`. `STEP` goes above the trailing update only when the two can trade places.
 
-use super::integer_repair_support::view;
+use super::integer_repair_support::{integer, locals_for, view, written_in, View, IDENT};
+use super::loop_tail_step_into_for::commute;
+use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -209,6 +215,9 @@ fn negate_condition(cond_raw: &str) -> String {
                         return format!("!({s})");
                     }
                     found = Some((i, i + 1, "<="));
+                } else if matches!(chars[i], '?' | ',' | '=') {
+                    // an assignment, a choice or a sequence binds looser than the comparison
+                    return format!("!({s})");
                 }
             }
             _ => {}
@@ -222,6 +231,76 @@ fn negate_condition(cond_raw: &str) -> String {
         format!("{} {} {}", lhs.trim(), inv, rhs.trim())
     } else {
         format!("!({s})")
+    }
+}
+
+/// The values a local of integer type `kind` holds as written; a counter of unknown type is trusted with 0 to 127.
+fn range(kind: &str) -> (i128, i128) {
+    let words: Vec<&str> = kind.split_whitespace().collect();
+    let unsigned = words.contains(&"unsigned") || words.iter().any(|w| matches!(*w, "u8" | "u16" | "u32"));
+    let bits = match () {
+        _ if words.contains(&"char") && !unsigned && !words.contains(&"signed") => return (0, 127),
+        _ if words.iter().any(|w| matches!(*w, "s8" | "u8" | "char")) => 8,
+        _ if words.iter().any(|w| matches!(*w, "s16" | "u16" | "short")) => 16,
+        _ if words.iter().any(|w| matches!(*w, "s32" | "u32" | "int" | "long" | "unsigned" | "signed")) => 32,
+        _ => return (0, 127),
+    };
+    // an unsigned word stays inside the signed range, where a comparison with any literal reads the same
+    if unsigned { (0, (1i128 << bits.min(31)) - 1) } else { (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1) }
+}
+
+/// Whether `cond` surely holds right after `init`: `i = 0` (perhaps among `, p = q`) against `i < 16` or `16 > i`.
+fn surely_enters(part: &View, init: &str, cond: &str) -> bool {
+    const LITERAL: &str = r"-?(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*";
+    let number = |t: &[char]| -> Option<i128> {
+        let negative = t.first() == Some(&'-');
+        let value = integer(&t[negative as usize..])?;
+        // `-1u` is a large number
+        if negative { (!t.iter().any(|c| "uU".contains(*c))).then_some(-value) } else { Some(value) }
+    };
+    let cond = cs(cond);
+    let ahead = re(&format!(r"^\s*(?:\(\s*(?:s32|int)\s*\)\s*)?({IDENT})\s*(<=|>=|==|!=|<|>)\s*({LITERAL})\s*$")).search(&cond, 0);
+    let behind = re(&format!(r"^\s*({LITERAL})\s*(<=|>=|==|!=|<|>)\s*(?:\(\s*(?:s32|int)\s*\)\s*)?({IDENT})\s*$")).search(&cond, 0);
+    let (m, flipped) = match (ahead, behind) {
+        (Some(m), _) => (m, false),
+        (_, Some(m)) => (m, true),
+        _ => return false,
+    };
+    let group = |k: usize| &cond[m[2 * k].unwrap()..m[2 * k + 1].unwrap()];
+    let (counter, bound) = if flipped { (group(3), group(1)) } else { (group(1), group(3)) };
+    let op: String = group(2).iter().collect();
+    let Some(bound) = number(bound) else { return false };
+    let name: String = counter.iter().collect();
+    // the counter's last write in the header
+    let start = re(&format!(r"^\s*{name}\s*=\s*({LITERAL})\s*$"));
+    let (mut value, mut depth, mut piece) = (None, 0i32, vec![]);
+    for c in init.chars().chain([',']) {
+        depth += "([".contains(c) as i32 - ")]".contains(c) as i32;
+        if c != ',' || depth > 0 {
+            piece.push(c);
+            continue;
+        }
+        if let Some(m) = start.search(&piece, 0) {
+            value = number(&piece[m[2].unwrap()..m[3].unwrap()]);
+        } else if written_in(&piece, counter, 0, piece.len()) {
+            value = None;
+        }
+        piece.clear();
+    }
+    let Some(value) = value else { return false };
+    let kind: String = locals_for(part).iter().find(|d| d.name(part) == counter).map_or(String::new(), |d| d.type_(part).iter().collect());
+    let (low, high) = range(&kind);
+    if value < low || value > high || bound > i32::MAX as i128 || bound < low.min(0) || (bound < 0 && low == 0) {
+        return false;
+    }
+    let (a, b) = if flipped { (bound, value) } else { (value, bound) };
+    match op.as_str() {
+        "<" => a < b,
+        "<=" => a <= b,
+        ">" => a > b,
+        ">=" => a >= b,
+        "==" => a == b,
+        _ => a != b,
     }
 }
 
@@ -392,6 +471,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                         if !init_t.is_empty()
                             && !cond_t.is_empty()
                             && !step_t.is_empty()
+                            && surely_enters(&v, &clean[init_lo..init_hi].iter().collect::<String>(), &clean[cond_lo..cond_hi].iter().collect::<String>())
                             && !contains_keyword(clean, lbrace + 1, rbrace, "continue")
                         {
                             let outer = line_indent(source, i);
@@ -416,7 +496,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                             if stmts.len() >= 2 {
                                 let (last_lo, last_hi) = stmts[stmts.len() - 1];
                                 let last_s: String = source[last_lo..last_hi].iter().collect();
-                                if is_simple_update_stmt(&last_s) {
+                                let updates = is_simple_update_stmt(&last_s);
+                                let last_clean: String = clean[last_lo..last_hi - 1].iter().collect();
+                                if updates && commute(&v, &clean[step_lo..step_hi].iter().collect::<String>(), &last_clean) {
                                     let prefix_raw: String = source[lbrace + 1..last_lo].iter().collect();
                                     let prefix_trimmed = prefix_raw.trim_end();
                                     let last_trimmed = last_s.trim();
@@ -553,6 +635,51 @@ void f(void) {
         assert!(v0.contains("for (i = 0; ; )"));
         assert!(v0.contains("if (i >= 16) break;"));
         assert!(!v0.contains("do {"));
+    }
+
+    fn headers(decl: &str, header: &str, last: &str) -> usize {
+        variants(&cs(&format!("void f(s32 n) {{\n    {decl} i;\n    s32 v;\n\n    for ({header}) {{\n        g(v);\n        {last}\n    }}\n}}\n")), &cs("f")).len()
+    }
+
+    #[test]
+    fn a_for_loses_its_first_test_only_when_that_test_holds() {
+        for (decl, header) in [
+            ("s32", "i = 0; i < 4; i++"),
+            ("s32", "i = 3; i >= 0; i--"),
+            ("s32", "i = 0, v = 7; i != 4; i++"),
+            ("s32", "i = 0; 4 > i; i++"),
+            ("u8", "i = 200; i > 0x10; i--"),
+            ("s16", "i = -2; i < -1; i++"),
+        ] {
+            assert_eq!(headers(decl, header, "h(v);"), 1, "{decl} {header}");
+        }
+        for (decl, header) in [
+            ("s32", "i = 0; i < n; i++"),
+            ("s32", "i = n; i < 4; i++"),
+            ("s32", "i = 4; i < 4; i++"),
+            ("s32", "i = 0, i += n; i < 4; i++"),
+            ("s32", "v = 0; i < 4; i++"),
+            ("u32", "i = -1; i < 4; i++"),
+            ("s8", "i = 200; i > 4; i--"),
+            ("s32", "i = 0; i < 4 && n; i++"),
+        ] {
+            assert_eq!(headers(decl, header, "h(v);"), 0, "{decl} {header}");
+        }
+    }
+
+    #[test]
+    fn the_step_passes_only_an_update_that_does_not_read_the_counter() {
+        assert_eq!(headers("s32", "i = 0; i < 4; i++", "v += 3;"), 2);
+        assert_eq!(headers("s32", "i = 0; i < 4; i++", "v += i;"), 1);
+        assert_eq!(headers("s32", "i = 0; i < 4; i++", "tbl[i] = 5;"), 1);
+    }
+
+    #[test]
+    fn a_looser_operator_is_negated_whole() {
+        assert_eq!(negate_condition("k = i < n"), "!(k = i < n)");
+        assert_eq!(negate_condition("i < 2 ? n : 0"), "!(i < 2 ? n : 0)");
+        assert_eq!(negate_condition("(k = g()) < n"), "(k = g()) >= n");
+        assert_eq!(negate_condition("p->a[i] <= 3"), "p->a[i] > 3");
     }
 
     #[test]
