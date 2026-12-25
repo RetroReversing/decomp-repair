@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_arm_constant_web_into_register_temp",
+  "description": "A constant picked in two arms that m2c names after its register, `if (i == 0) { var_s1 = 6; } else { var_s1 = 4; }`, where another word local of the function has the same register, `temp_s1`: one local. A value that dies before the next call would sit in `$v1` or `$a0`; that it is in a saved register says the source used a variable that lives across calls elsewhere (a pop count here). parallel_block_local_merge offers any pair and takes a wrong one first (496 against 411). m2c_suffixed_webs_one_local merges only numbered names. Case: a 261-instruction N64 entity model drawer that walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 6819 -> 0 by library steps alone; this step 2974 -> 1725.",
+  "families": [
+    "m2c_arm_constant_web_into_register_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "required": true,
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32 temp_{r};"
+          }
+        }
+      ],
+      "match": "^(?P<a>[ \\t]*)(?P<v>var_(?P<r>s[0-7])) = (?P<x>-?\\w+);\\n(?P<e>[ \\t]*\\} else \\{\\n[ \\t]*)(?P=v) = (?P<y>-?\\w+);\\n(?![\\s\\S]*\\b(?P=v) (?:[-+*/|&]?=(?!=)|\\+\\+|--))",
+      "replace": "{a}temp_{r} = {x};\n{e}temp_{r} = {y};\n"
+    },
+    {
+      "required": true,
+      "match": "(?<!s32 )\\b@SAME:v@\\b(?! = )",
+      "replace": "temp_{same:r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_arm_constant_web_into_register_temp"
+  }
+}

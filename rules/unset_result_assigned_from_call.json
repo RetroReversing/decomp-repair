@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unset_result_assigned_from_call",
-  "description": "m2c's `f(a); x = unset_v0;` after a callee it declared `void`: the call's result assigned (`x = f(a);`) and the prototype given a value (`s32 f(..);`, `f32` for `unset_fv0`). Without it the draft reads a local nothing sets. The read may start an expression (`x = unset_f0 * K;`, m2c's name for $f0 left over from a callee it knows as `void`). The result may go into a member first and be read again from the unset local (`f(a); M2C_FIELD(p, s32 *, K) = (s32) unset_v0; t = M2C_FIELD(unset_v0, ..);`): the local then takes the call's result, `unset_v0 = f(a);`, in front of the store. Case: a 257-instruction N64 stage set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 871 -> 552 on the way from m2c's draft to 0.",
+  "description": "m2c's `f(a); x = unset_v0;` after a callee it declared `void`: the call's result assigned (`x = f(a);`) and the prototype given a value (`s32 f(..);`, `f32` for `unset_fv0`). Without it the draft reads a local nothing sets. The read may start an expression (`x = unset_f0 * K;`, m2c's name for $f0 left over from a callee it knows as `void`). The result may go into a member first and be read again from the unset local (`f(a); M2C_FIELD(p, s32 *, K) = (s32) unset_v0; t = M2C_FIELD(unset_v0, ..);`): the local then takes the call's result, `unset_v0 = f(a);`, in front of the store. Case: a 257-instruction N64 stage set-up (ido-7.1 or ido-5.3 -O2 -mips2 -G 0 -non_shared), 871 -> 552 on the way from m2c's draft to 0. The result may go to a word in memory, `*(s32 *)(G + t) = unset_v0;` or `((s32 *) G)[i] = unset_v0;`, and the unset local's declaration goes with its last read (a 261-instruction N64 entity model drawer, 956 -> 618).",
   "families": [
     "unset_result_assigned_from_call"
   ],
@@ -11,8 +11,11 @@
   "order": 30,
   "sites": [
     {
-      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}]*)\\);\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*unset_v0(?:_\\d+)?[ \\t]*;",
-      "replace": "{i}{x} = {f}({a});"
+      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}]*)\\);\\s*(?P<x>@IDENT@|\\*\\((?:[su](?:8|16|32)|f32) \\*\\)\\([^;{}=\\n]*\\)|\\(\\([su](?:8|16|32) \\*\\) @IDENT@\\)\\[@IDENT@\\])[ \\t]*=[ \\t]*(?P<u>unset_v0(?:_\\d+)?)[ \\t]*;",
+      "replace": "{i}{x} = {f}({a});",
+      "drop_unused": [
+        "u"
+      ]
     },
     {
       "match": "^(?P<i>[ \\t]*)(?P<g>@IDENT@)\\((?P<a>[^;{}]*)\\);\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*unset_fv0(?:_\\d+)?[ \\t]*;",

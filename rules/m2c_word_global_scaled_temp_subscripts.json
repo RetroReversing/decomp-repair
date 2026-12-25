@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_word_global_scaled_temp_subscripts",
+  "description": "m2c's byte offset into the word table a global points to, kept in a local, `t = i * 4; .. *(s32 *)(G + t) .. *(s32 *)(G + t) = f(..);` with `extern s32 G;`, written as the element at every place, `((s32 *) G)[i]`, the local gone. IDO -O2 shares the scaled index itself and gives it another register than the local. A separate `(i * 4) + G` stays as it is: the target adds that one index first. m2c_word_table_entry_sum_locals_subscript has a table behind a record's field. Case: a 261-instruction N64 entity model drawer that walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 6819 -> 0 by library steps alone; this step 4336 -> 3727.",
+  "families": [
+    "m2c_word_global_scaled_temp_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "required": true,
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<i>@IDENT@) \\* 4;\\n(?=[\\s\\S]*\\*\\(s32 \\*\\)\\((?P<g>@IDENT@) \\+ (?P=t)\\))(?![\\s\\S]*\\b(?:(?P=i)|(?P=t)) ?(?:[-+*/%&|^]|<<|>>)?=(?!=))",
+      "replace": ""
+    },
+    {
+      "required": true,
+      "match": "\\*\\(s32 \\*\\)\\((?P<h>@SAME:g@) \\+ @SAME:t@\\)",
+      "replace": "((s32 *) {h})[{same:i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_global_scaled_temp_subscripts"
+  }
+}

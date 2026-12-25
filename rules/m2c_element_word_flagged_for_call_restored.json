@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_element_word_flagged_for_call_restored",
+  "description": "An element's first word flagged for one call and put back, which m2c writes through a pointer temporary, `t = B + (j * 0x10); s = *t; *t = s | K; f(..); *(s32 *)(B + (j * 0x10)) = s;`, written on the element at all three places, the flag as the compound assignment: `s = E; E |= K; f(..); E = s;`. With `E = s | K` IDO -O2 swaps the saved registers of `s` and of the scaled counter (6 rows); the pointer takes a frame word. The element is a decayed row, `*(s32 *) (B)[j].b`: `&(B)[j]` is shared with the call's argument, which the target works out again (391 against 10). The product may stand in a temporary of its own. Case: a 261-instruction N64 entity model drawer that walks a node table and pushes a matrix a node (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft 6819 -> 0 by library steps alone; the last step, 7 -> 0, after the callback locals and the counters were merged.",
+  "families": [
+    "m2c_element_word_flagged_for_call_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32 \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        }
+      ],
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<b>M2C_FIELD\\([^;{}=()\\n]*\\)) \\+ \\((?P<j>@IDENT@) \\* 0x(?P<k>[1-9A-F]?0)\\);\\n[ \\t]*(?P<s>@IDENT@) = \\*(?P=t);\\n[ \\t]*\\*(?P=t) = (?P=s) \\| (?P<m>\\w+);\\n(?P<c>[ \\t]*@IDENT@\\([^\\n]*\\);\\n)[ \\t]*\\*\\(s32 \\*\\)\\((?P=b) \\+ \\((?P=j) \\* 0x(?P=k)\\)\\) = (?P=s);\\n(?![^\\0]*\\b(?P=t)\\b)",
+      "replace": "{l}{s} = *(s32 *) ((struct { u8 b[0x{k}]; } *) {b})[{j}].b;\n{l}*(s32 *) ((struct { u8 b[0x{k}]; } *) {b})[{j}].b |= {m};\n{c}{l}*(s32 *) ((struct { u8 b[0x{k}]; } *) {b})[{j}].b = {s};\n"
+    },
+    {
+      "drop_unused": [
+        "t",
+        "o"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32 \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "j",
+            "kind": "integer"
+          }
+        }
+      ],
+      "match": "^(?P<l>[ \\t]*)(?P<o>temp_\\w+) = (?P<j>@IDENT@) \\* 0x(?P<k>[1-9A-F]?0);\\n[ \\t]*(?P<t>temp_\\w+) = (?P<b>M2C_FIELD\\([^;{}=()\\n]*\\)) \\+ (?P=o);\\n[ \\t]*(?P<s>@IDENT@) = \\*(?P=t);\\n[ \\t]*\\*(?P=t) = (?P=s) \\| (?P<m>\\w+);\\n(?P<c>[ \\t]*@IDENT@\\((?:(?!\\b(?P=o)\\b)[^\\n])*\\);\\n)[ \\t]*\\*\\(s32 \\*\\)\\((?P=b) \\+ (?P=o)\\) = (?P=s);\\n(?![^\\0]*\\b(?P=t)\\b)",
+      "replace": "{l}{s} = *(s32 *) ((struct { u8 b[0x{k}]; } *) {b})[{j}].b;\n{l}*(s32 *) ((struct { u8 b[0x{k}]; } *) {b})[{j}].b |= {m};\n{c}{l}*(s32 *) ((struct { u8 b[0x{k}]; } *) {b})[{j}].b = {s};\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_element_word_flagged_for_call_restored"
+  }
+}
