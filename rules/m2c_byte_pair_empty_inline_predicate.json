@@ -28,6 +28,18 @@
     {
       "match": "(?P<v>@IDENT@) = 0;(?P<gap>\\n[ \\t]*)if[ \\t]*\\(M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\)[ \\t]*==[ \\t]*0\\)\\s*\\{\\s*(?P=v) = M2C_FIELD\\((?P=p),[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\)[ \\t]*==[ \\t]*0;\\s*\\}",
       "replace": "{v} = isEmptyBytePair((u8 *) {p});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P<mid>[ \\t]*(?P<p>@IDENT@) = [^;{}\\n]*;)\\n[ \\t]*if[ \\t]*\\(M2C_FIELD\\((?P=p),[ \\t]*u8[ \\t]*\\*,[ \\t]*0\\)[ \\t]*==[ \\t]*0\\)\\s*\\{\\s*(?P=v) = M2C_FIELD\\((?P=p),[ \\t]*u8[ \\t]*\\*,[ \\t]*1\\)[ \\t]*==[ \\t]*0;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{mid}\n{lead}{v} = isEmptyBytePair((u8 *) {p});"
     }
   ],
   "prepend_unless_declared": {
