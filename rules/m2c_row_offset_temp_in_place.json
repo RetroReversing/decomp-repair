@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_row_offset_temp_in_place",
-  "description": "m2c's temporary for a row's byte offset, `t = i * 0x24; e = BASE + t; ..`, read again further down the loop, written where it is read: `e = BASE + (i * 0x24);`. With it the element's address made again only for two bytes of it, `u = BASE + t; w = F(u, u8 *, 6) - F(u, u8 *, 0x2A);`, is written in both reads. IDO shares the product and the address itself; as locals each also takes a frame home and the frame is too large. Left alone when the index is assigned before the last read. Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step 27 -> 13, then ido_spill_home_order 0; with only one of the two temporaries written out the frame stays 8 bytes too large.",
+  "description": "m2c's temporary for a row's byte offset, `t = i * 0x24; e = BASE + t; ..`, read again further down the loop, written where it is read: `e = BASE + (i * 0x24);`. With it the element's address made again only for two bytes of it, `u = BASE + t; w = F(u, u8 *, 6) - F(u, u8 *, 0x2A);`, is written in both reads. IDO shares the product and the address itself; as locals each also takes a frame home and the frame is too large. Left alone when the index is assigned before the last read. Case: a 197-instruction N64 model drawer that walks a part table and pushes a matrix a part (ido-5.3 -O2 -mips2 -G 0 -non_shared), its m2c draft to 0 by library steps alone with this pull request's rules; this step 27 -> 13, then ido_spill_home_order 0; with only one of the two temporaries written out the frame stays 8 bytes too large. The offset's last read may also be a call's argument that is not the last one, `f(.., BASE + t, m);` (a 189-instruction N64 model-part hit test whose hit handler takes the part and the model, same profile).",
   "families": [
     "m2c_row_offset_temp_in_place"
   ],
@@ -44,7 +44,7 @@
       "replace": ""
     },
     {
-      "match": "(?<= \\+ )@SAME:t@(?=[;)])",
+      "match": "(?<= \\+ )@SAME:t@(?=[;,)])",
       "replace": "({same:e})"
     }
   ],
