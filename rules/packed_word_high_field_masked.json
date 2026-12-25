@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "packed_word_high_field_masked",
+  "description": "A word packed from three fields, `(a << 0x16) + ((b & 0x3FF) << 0xC) + (c & 0xFFF)`: the high field is masked like the other two in the source, `((a & 0x3FF) << 0x16)`. The shift drops the bits anyway, so IDO -O2 writes no `andi` for it, but the mask takes a temporary and every `$tN` after it is numbered one on. Case: a 454-instruction N64 sphere query over a grid of terrain tiles, down to each part's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 440 -> 163 on the way from m2c's draft (12071) to 0.",
+  "families": [
+    "packed_word_high_field_masked"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "\\((?P<a>@IDENT@) << 0x16\\)(?= (?:\\+|\\|) \\(\\(@IDENT@ & 0x3FF\\) << 0xC\\) (?:\\+|\\|) \\(@IDENT@ & 0xFFF\\))",
+      "replace": "(({a} & 0x3FF) << 0x16)"
+    }
+  ],
+  "children": {
+    "all": "packed_word_high_field_masked"
+  }
+}

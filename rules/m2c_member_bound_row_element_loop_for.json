@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_member_bound_row_element_loop_for",
+  "description": "A counted loop bounded by a narrow member whose pass starts at its row of a table, as m2c drafts it: `v = 0; if ((s32) M > 0) { do { p = M2C_FIELD(q, s32 *, K) + (v * 8); BODY v += 1; } while (v < (s32) M); }`, written `for (v = 0; v < M; v++) { p = &((struct { u8 b[8]; } *) M2C_FIELD(q, s32 *, K))[v]; BODY }`. With the sum IDO -O2 steps a second induction variable by the row's size; from the element it shifts the counter in each pass, as the target does. Not when BODY assigns the counter or has a `goto` or `continue`. Case: a 454-instruction N64 sphere query over a grid of terrain tiles, down to each part's triangles (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 6620 -> 6113 on the way from m2c's draft (12071) to 0; with the other loops already right the subscript alone was worth 2913 -> 212.",
+  "families": [
+    "m2c_member_bound_row_element_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\(\\(s32\\) (?P<m>M2C_FIELD\\(@IDENT@, [su](?:8|16) \\*, \\w+\\)) > 0\\) \\{\\n[ \\t]*do \\{\\n(?P<h>[ \\t]*@IDENT@ = )(?P<a>M2C_FIELD\\(@IDENT@, s32 \\*, \\w+\\)) \\+ \\((?P=v) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);\\n(?P<b>(?:(?!\\b(?:goto|continue)\\b|\\b(?P=v) ?(?:[-+*/%&|^]?=(?!=)|\\+\\+|--))[\\s\\S])*?)[ \\t]*(?P=v) \\+= 1;\\n[ \\t]*\\} while \\((?P=v) < \\(s32\\) (?P=m)\\);\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l}for ({v} = 0; {v} < {m}; {v}++) {\n{h}&((struct { u8 b[{k}]; } *) {a})[{v}];\n{b}{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_bound_row_element_loop_for"
+  }
+}

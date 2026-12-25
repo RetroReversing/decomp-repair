@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_record_pointer_frame_copy_one_name",
-  "description": "m2c's two names for one record pointer: loaded and tested in a register, `temp_v0 = E; if (temp_v0 == 0) {..}`, and copied once to the frame slot later code reads it from, `sp164 = temp_v0;`. It is one local whose home is that slot: every mention takes the slot's name, which says where it is declared, and the copy goes. spill_copy_slot_promote keeps the register's name. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 5685 -> 5665.",
+  "description": "m2c's two names for one record pointer: loaded and tested in a register, `temp_v0 = E; if (temp_v0 == 0) {..}`, and copied once to the frame slot later code reads it from, `sp164 = temp_v0;`. It is one local whose home is that slot: every mention takes the slot's name, which says where it is declared, and the copy goes. spill_copy_slot_promote keeps the register's name. Case: a 710-instruction N64 terrain hit test (ido-5.3 -O2 -mips2): 5685 -> 5665. One pointer a child, every copy of it into its slot removed: with a second temporary copied to another slot, its copy went too and that slot was read unset. A slot also set from anything else is left alone, and so is a temporary that is not a pointer (a clamp's `if (t < sp110) { sp110 = t; }` became a test of the slot against itself).",
   "families": [
     "m2c_record_pointer_frame_copy_one_name"
   ],
@@ -11,15 +11,29 @@
   "order": 63,
   "sites": [
     {
-      "match": "^[ \\t]*(?P<s>sp(?P<k>[0-9A-F]+)) = (?P<v>temp_\\w+);\\n",
+      "match": "^(?=[ \\t]*(?P<s>sp(?P<k>[0-9A-F]+)) = (?P<v>temp_\\w+);\\n)(?![\\s\\S]*?^[ \\t]*(?P=s) = (?!(?P=v);))",
       "where": [
         {
           "asm_matches": "^sw \\$\\w+, 0x{k}\\(\\$sp\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*{s} = (?!{v};)"
+          }
         }
       ],
+      "present": true,
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:s@ = (?P<w>@SAME:v@);\\n",
       "required": true,
       "drop_unused": [
-        "v"
+        "w"
+      ],
+      "must_vanish": [
+        "w"
       ],
       "replace": ""
     },
@@ -29,7 +43,7 @@
       "required": true
     },
     {
-      "match": "(?<![\\w.])(?<!\\*)(?<!\\* )@SAME:v@\\b(?! = |;)",
+      "match": "(?<![\\w.])(?<!\\*)(?<!\\* )(?:@SAME:v@\\b(?! = |;)|(?<== )(?<!@SAME:s@ = )@SAME:v@(?=;)|(?<=return )@SAME:v@(?=;))",
       "replace": "{same:s}"
     }
   ],
