@@ -512,9 +512,64 @@ impl Loops<'_> {
         }
     }
 
+    /// `x = (i + 1) << 16;` at the end of a pass, with `x` set to `i << 16` before the loop: `x` is `i << 16` in each.
+    fn next_values(&self, body: &mut Vec<S>, known: &BTreeMap<String, Lin>, after: Option<&Names>) {
+        let mut k = 0;
+        while k < body.len() {
+            let found = (|| {
+                let S::Expr(E::Asg("=", x, v)) = &body[k] else { return None };
+                let E::Id(x) = &**x else { return None };
+                if !self.cx.is_local(x) || self.keep.contains(x) || self.cx.vars[x].ptr > 0 || after.map_or(true, |a| a.contains(x)) || self.cx.loads(v) || step_of(&body[k], self.cx).is_some() {
+                    return None;
+                }
+                let l = self.cx.lin(v);
+                let [(E::Id(i), a)] = &l.t[..] else { return None };
+                // the counter: one step at this level
+                let steps: Vec<(usize, i64)> = body.iter().enumerate().filter_map(|(n, s)| step_of(s, self.cx).filter(|s| s.0 == *i).map(|s| (n, s.1))).collect();
+                let [(at, by)] = steps[..] else { return None };
+                let mut writers = [0, 0];
+                each(body, &mut |s| {
+                    let w = own(s).iter().any(|e| writes(&[S::Expr((*e).clone())]).0.contains(x));
+                    let y = own(s).iter().any(|e| writes(&[S::Expr((*e).clone())]).0.contains(i));
+                    writers[0] += w as usize;
+                    writers[1] += y as usize;
+                });
+                let mut read_after = false;
+                each_expr(&body[k + 1..], &mut |e| read_after |= *e == id(x));
+                let mut skips = false;
+                each(body, &mut |s| skips |= matches!(s, S::Continue | S::Label(_) | S::Goto(_)));
+                if writers != [1, 1] || read_after || skips || self.keep.contains(i) {
+                    return None;
+                }
+                // the value at the top of a pass, counted from the counter there
+                let c = l.c + a * (if at < k { by } else { 0 } - by);
+                let from = known.get(i)?.clone().scale(*a).add(&Lin { t: vec![], c }, 1);
+                if known.get(x)?.clone().add(&from, -1).constant() != Some(0) {
+                    return None;
+                }
+                Some((x.clone(), i.clone(), Lin { t: vec![(id(i), *a)], c }, at, by, *a))
+            })();
+            let Some((x, _, top, at, by, a)) = found else {
+                k += 1;
+                continue;
+            };
+            body.remove(k);
+            let at = if at > k { at - 1 } else { at };
+            for (n, s) in body[..k].iter_mut().enumerate() {
+                let now = Lin { c: top.c - if n > at { a * by } else { 0 }, ..top.clone() }.show();
+                let mut one = vec![std::mem::replace(s, S::Break)];
+                map_body(&mut one, &mut |e| subst(e, &x, &now));
+                *s = one.remove(0);
+            }
+        }
+    }
+
     /// One loop over one counter: what to put before it, the loop, and what its variables hold after it.
     fn one(&mut self, s: &S, known: &BTreeMap<String, Lin>, live: &Live) -> Option<Vec<S>> {
         let S::Loop(body) = s else { return None };
+        let mut body = body.clone();
+        self.next_values(&mut body, known, live.after_loop(s).as_ref());
+        let body = &body;
         let (written, _) = writes(body);
         let vars: BTreeSet<String> = written.iter().filter(|x| self.cx.is_local(x) && !self.keep.contains(*x)).cloned().collect();
         // a variable is out when anything but a step writes it
