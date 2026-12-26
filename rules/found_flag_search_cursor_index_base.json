@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "found_flag_search_cursor_index_base",
+  "description": "m2c's found-flag search over fixed-size records that start at a bucket's first index: `if (n != 0) { ret = NULL; p = (FIRST * K) + BASE; do { .. p += K; n -= 1; .. } while ((found == 0) & (n != 0)); }` with the index and the table's base read into locals before the count's test, the record's address formed from them at the head of each pass, and both the flag and the result cleared beside them. GCC 2.7.2's loop pass makes the cursor itself: it leaves only the scaling and the sum behind the guard, the two loads and both clears stay in front of it. Case: a 49-instruction N64 named-entry lookup in a hashed table, KMC GCC 2.7.2 -O2: 120 -> 0 in one child, where 400 children of the other families gave nothing; hoisting the set-up alone, or indexing alone, stays at 120 to 440.",
+  "families": [
+    "found_flag_search_cursor_index_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<r>@IDENT@)\\s*=\\s*(?P<zero>NULL|0);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@)\\s*=\\s*\\((?P<first>[^;{}\\n]+?)\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\s*\\+\\s*(?P<base>[^;{}\\n]+);[ \\t]*\\n(?P<dolead>[ \\t]*)do\\s*\\{[ \\t]*\\n(?P<body>@BODY@)\\}\\s*while\\s*\\((?P<test>\\s*\\(?\\s*(?P<f>@IDENT@)\\s*==\\s*0\\s*\\)?\\s*&&?\\s*\\(?\\s*(?P=n)\\s*!=\\s*0\\s*\\)?\\s*)\\);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "n",
+              "r",
+              "f"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "n",
+              "r"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "s32 __first_{c};",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){c}\\s*(?:\\+=\\s*{k}|=\\s*(?:\\([^();]*\\)\\s*)?\\(?\\s*{c}\\s*\\+\\s*{k}\\s*\\)?)\\s*;",
+          "replace": "__first_{c} += 1;"
+        },
+        {
+          "region": "before",
+          "match": "^[ \\t]*{f}\\s*=\\s*0;[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{f} = 0;\n{lead}{r} = {zero};\n{lead}__first_{c} = {first};\n{lead}{\n{lead}u8 *__base_{c} = (u8 *) ({base});\n{lead}if ({n} != 0) {\n{dolead}do {\n{dolead}    {c} = (void *) (__base_{c} + __first_{c} * {k});\n{body}} while ({test});\n{lead}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "found_flag_search_cursor_index_base"
+  }
+}
