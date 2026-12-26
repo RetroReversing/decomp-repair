@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "negation_before_if_else_into_both_arms",
-  "description": "A float negated into a local right before an if/else, `t = -x; if (c) { A } else { B }`, set at the head of each arm instead, `if (c) { t = -x; A } else { t = -x; B }`, as when each arm of the original computed its own. The compiler then negates after the branch in each arm (one `neg.d` per arm in the target) where ours negates once before it and keeps the value across the test. The test must not read the local. One child with every site, and one per site when there are several. SN GCC 2.8.1 -O2 -mfp32, a 219-instruction N64 double-math leaf: 1615 -> 1415 after staged_pair_updates_as_compound_assignments, 1700 -> 1510 without it.",
+  "description": "A float negated into a local right before an if/else, `t = -x; if (c) { A } else { B }`, set at the head of each arm instead, `if (c) { t = -x; A } else { t = -x; B }`, as when each arm of the original computed its own. In the case it was found on the target negates in the delay slot of the test's branch (`bc1f` then `neg.d $ft3, $ft1`), after the test's operands are loaded, where ours negates before them and keeps the value across the test. The test must not read the local. One child with every site, and one per site when there are several. SN GCC 2.8.1 -O2 -mfp32, a 219-instruction N64 double-math leaf: 1615 -> 1415 after staged_pair_updates_as_compound_assignments, 1700 -> 1510 without it.",
   "families": [
     "negation_before_if_else_into_both_arms",
     "negation_before_if_else_into_both_arms_one"
