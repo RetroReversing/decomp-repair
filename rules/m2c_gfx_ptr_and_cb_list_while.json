@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_gfx_ptr_and_cb_list_while",
+  "families": [
+    "m2c_gfx_ptr_and_cb_list_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Splits a global display-list cursor field `G_OFF D_BASE; ... D_BASE.ptr` (at `0xOFF`) into its own scalar address-named extern `extern void *D_<BASE+OFF>;` (breaking `lui`/`addiu` CSE so both the load and store emit their own `lui`) and converts the trailing m2c `if (v != NULL) { do { cb = ...; next = ...; if (cb != NULL) { cb(...); } v = next; } while (v != NULL); }` callback walk into a `while (v != NULL)` loop saving `next` first. Under KMC GCC 2.7.2 `-O2 -g`, this matches both `D_800EACAC` scheduling and the `beql` callback loop exactly. Case: rainbow-six `func_800148CC` (48 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 615 -> 0 (775 -> 460 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "beql",
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*D_(?P<addr>8[0-9A-Fa-f]{7})\\.(?P<fld>@IDENT@);\\n(?P<s1>[ \\t]*[^\\n]+;)\\n(?P<s2>[ \\t]*[^\\n]+;)\\n(?P=ind)D_(?P=addr)\\.(?P=fld)[ \\t]*=[ \\t]*\\(char \\*\\)(?P=p)[ \\t]*\\+[ \\t]*8;\\n(?P<head>[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*[^\\n]+;)\\n(?P=ind)if[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*NULL\\)[ \\t]*\\{\\n[ \\t]*do[ \\t]*\\{\\n(?P<cbline>[ \\t]*(?P<cb>@IDENT@)[ \\t]*=[ \\t]*[^\\n]+;)\\n(?P<nxline>[ \\t]*(?P<nx>@IDENT@)[ \\t]*=[ \\t]*[^\\n]+;)\\n[ \\t]*if[ \\t]*\\((?P=cb)[ \\t]*!=[ \\t]*NULL\\)[ \\t]*\\{\\n(?P<call>[ \\t]*(?P=cb)\\([^\\n]+\\);)\\n[ \\t]*\\}\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=nx);\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*NULL\\);\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{addr}[ \\t]*\\+[ \\t]*(?P<goff>0x[0-9A-Fa-f]+)\\)\\nlw[ \\t]+\\$\\w+,[ \\t]*%lo\\(D_{addr}[ \\t]*\\+[ \\t]*(?P=goff)\\)"
+        }
+      ],
+      "declare_above": "extern void *D_{=hex(addr) + hex(goff):08X};",
+      "replace": "{ind}{p} = D_{=hex(addr) + hex(goff):08X};\n{s1}\n{s2}\n{head}\n{ind}D_{=hex(addr) + hex(goff):08X} = (char *){p} + 8;\n{ind}while ({v} != NULL) {\n{nxline}\n{cbline}\n{ind}    if ({cb} != NULL) {\n{call}\n{ind}    }\n{ind}    {v} = {nx};\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_gfx_ptr_and_cb_list_while"
+  }
+}
