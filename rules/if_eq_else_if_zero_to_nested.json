@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "if_eq_else_if_zero_to_nested",
+  "description": "Rewrites `if (x == K) { A } else if (x == 0) { B }` (with no trailing `else` and `K != 0`) into `if (x != 0) { if (x == K) { A } } else { B }` (equivalent to `switch (x) { case K: A break; case 0: B break; }`, without capturing enclosing `break` statements). Under KMC GCC 2.7.2 `-O2 -g`, when the target tests `beqz` first and then `addiu $v0, $zero, K; bne`, the flat `if (x == K) / else if (x == 0)` tests `K` first and falls into an extra `bnez` before `B`. Seen on `rainbow-six/func_8001F380` (85 insns, `gcc-2.7.2-kmc -O2 -g`: `cand2.c` `1410 -> 0`).",
+  "families": [
+    "if_eq_else_if_zero_to_nested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<x>@IDENT@) == (?P<k>[1-9][0-9]*|0x[0-9A-Fa-f]+)\\) \\{[ \\t]*\\n(?P<a>@BODY@)^(?P=lead)\\} else if \\((?P=x) == 0\\) \\{[ \\t]*\\n(?P<b>@BODY@)^(?P=lead)\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "asm_matches": "beqz\\s+\\$\\w+,\\s*\\.L\\w+\\s*\\n\\s*addiu\\s+\\$\\w+,\\s*\\$zero,\\s*(?:0x0*)?{k}\\b"
+        }
+      ],
+      "replace": "{lead}if ({x} != 0) {\n{lead}    if ({x} == {k}) {\n{a}{lead}    }\n{lead}} else {\n{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "if_eq_else_if_zero_to_nested"
+  }
+}
