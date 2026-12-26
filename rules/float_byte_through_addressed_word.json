@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "float_byte_through_addressed_word",
+  "description": "A float converted to a byte in an expression, `color = (u8) alpha + K;`, where the target stores the converted word in the frame and reads its low byte back (`sw $a1, 0x18($sp); lbu $v0, 0x1b($sp)`): the word in a local, copied to one whose last byte is read by address, `{ u32 w = alpha; u32 m = w; color = ((u8 *) &m)[3] + K; }`. A cast masks with andi, and converting straight into the addressed local stores it in both arms of the conversion to unsigned. One child a site. Case: a trail renderer of an N64 kart racer (SN GCC 2.8.1 -O2), on its typed draft after member_rows_stepped_as_records_in_header: 1677 -> 285.",
+  "families": [
+    "float_byte_through_addressed_word",
+    "float_byte_through_addressed_word_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>[^;{}()\\n=]+ [-+|&^]?= (?:[^;{}\\n]*[^;{}\\n\\w)\\]])?)\\(u8\\) ?(?P<f>@IDENT@)(?![\\w(\\[.]| *->)(?P<b>[^;{}\\n]*);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}{\n{l}    u32 {f}_word = {f};\n{l}    u32 {f}_mem = {f}_word;\n{l}    {a}((u8 *) &{f}_mem)[3]{b};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "float_byte_through_addressed_word",
+    "each": {
+      "family": "float_byte_through_addressed_word_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
