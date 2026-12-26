@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "flag_word_update_below_other_word",
+  "description": "The last of several mask updates of one flag word moved below the update of another word: `p->f &= A; p->f &= B; p->g |= C;` becomes `p->f &= A; p->g |= C; p->f &= B;`. GCC 2.8's flow pass deletes a store that the next store to the same place overwrites, unless memory is read between the two. A target that stores the flag word twice, the second time from the first value masked once more with no load, had another word's update between them. Case: a 44-instruction N64 state set-up, SN GCC 2.8.1 -G0 -mips3 -O2: 1290 -> 0 after flag_word_masks_as_statements.",
+  "families": [
+    "flag_word_update_below_other_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "and",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[A-Za-z_*(](?:(?!\\+\\+|--|\\w\\()[^=;{}\\n])*?) (?P<o1>[|&])= (?P<k1>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);(?P<gap>\\s+)(?P=x) (?P<o2>[|&])= (?P<k2>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);\\s+(?!(?P=x) )(?P<y>[A-Za-z_*(](?:(?!\\+\\+|--|\\w\\()[^=;{}\\n])*?) (?P<o3>[|&])= (?P<k3>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);",
+      "replace": "{lead}{x} {o1}= {k1};\n{lead}{y} {o3}= {k3};\n{lead}{x} {o2}= {k2};"
+    }
+  ],
+  "children": {
+    "all": "flag_word_update_below_other_word"
+  }
+}
