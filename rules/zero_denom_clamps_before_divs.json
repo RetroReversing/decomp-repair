@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "zero_denom_clamps_before_divs",
+  "description": "Moves a pair of interleaved float zero-denominator epsilon clamps and divisions (`if (d1 == 0.0f) { d1 = eps; } m1 = n1 / d1; if (d2 == 0.0f) { d2 = eps; } m2 = n2 / d2;`) so both zero clamps run before both divisions (`if (d1 == 0.0f) { d1 = eps; } if (d2 == 0.0f) { d2 = eps; } m1 = n1 / d1; m2 = n2 / d2;`). When `m1` does not alias `d2` or `n2`, the values are identical, while under KMC GCC 2.7.2 (`-O2 -g`) grouping the two `c.eq.s` checks lets `div.s` fill the second `bc1f` delay slot and aligns float register allocation. Case: rainbow-six func_8005F4A8 (229 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 1370 -> 0.",
+  "families": [
+    "zero_denom_clamps_before_divs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s",
+        "bc1f"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<d1>@IDENT@)[ \\t]*==[ \\t]*0\\.0f\\)[ \\t]*\\{\\n[ \\t]*(?P=d1)[ \\t]*=[ \\t]*(?P<eps1>[0-9.eE+-]+f?);\\n(?P=ind)\\}\\n(?P=ind)(?P<m1>@IDENT@)[ \\t]*=[ \\t]*(?P<n1>[^;\\n]+)[ \\t]*/[ \\t]*(?P=d1);\\n(?P=ind)if[ \\t]*\\((?P<d2>@IDENT@)[ \\t]*==[ \\t]*0\\.0f\\)[ \\t]*\\{\\n[ \\t]*(?P=d2)[ \\t]*=[ \\t]*(?P<eps2>[0-9.eE+-]+f?);\\n(?P=ind)\\}\\n(?P=ind)(?P<m2>@IDENT@)[ \\t]*=[ \\t]*(?P<n2>[^;\\n]+)[ \\t]*/[ \\t]*(?P=d2);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m1",
+            "from": [
+              "d2",
+              "n2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d2",
+            "from": [
+              "m1"
+            ]
+          }
+        },
+        {
+          "asm_matches": "bc1f[ \\t]+\\S+\\n[ \\t]*div\\.s[ \\t]+"
+        }
+      ],
+      "replace": "{ind}if ({d1} == 0.0f) {\n{ind}    {d1} = {eps1};\n{ind}}\n{ind}if ({d2} == 0.0f) {\n{ind}    {d2} = {eps2};\n{ind}}\n{ind}{m1} = {n1} / {d1};\n{ind}{m2} = {n2} / {d2};"
+    }
+  ],
+  "children": {
+    "all": "zero_denom_clamps_before_divs"
+  }
+}
