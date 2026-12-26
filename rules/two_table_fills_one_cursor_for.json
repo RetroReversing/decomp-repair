@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "two_table_fills_one_cursor_for",
+  "description": "Two record tables whose three members are set to constants in two loops, one after the other, kept as guarded loops on cursors biased to the last member (m2c's do-while, a goto loop or a subscript on the counter): two plain `for` loops from each table's start with the member offsets written out, sharing one counter and one cursor.",
+  "families": [
+    "two_table_fills_one_cursor_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ca>@IDENT@) = 0;\\s*if \\((?P<ga>[^;{}]+?) > 0\\) \\{\\s*(?P<va>@IDENT@) = (?P<ba>@IDENT@) \\+ (?P<wa>0x[0-9A-Fa-f]+|\\d+);\\s*(?:do|(?P<la>@IDENT@):) \\{\\s*(?=[^{}]*?(?:\\b(?P=va) \\+= |\\b(?P=ca) \\* )(?P<sa>0x[0-9A-Fa-f]+|\\d+)\\b)M2C_FIELD\\((?P=va), (?P<ta1>[su]\\d+ \\*), (?:\\(?(?P=ca) \\* (?P=sa)\\)?)?(?P<oa1>(?: ?[-+] ?)?(?:0x[0-9A-Fa-f]+|\\d+)?)\\) = (?P<ka1>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*M2C_FIELD\\((?P=va), (?P<ta2>[su]\\d+ \\*), (?:\\(?(?P=ca) \\* (?P=sa)\\)?)?(?P<oa2>(?: ?[-+] ?)?(?:0x[0-9A-Fa-f]+|\\d+)?)\\) = (?P<ka2>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*M2C_FIELD\\((?P=va), (?P<ta3>[su]\\d+ \\*), (?:\\(?(?P=ca) \\* (?P=sa)\\)?)?(?P<oa3>(?: ?[-+] ?)?(?:0x[0-9A-Fa-f]+|\\d+)?)\\) = (?P<ka3>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P=ca)(?:\\+\\+| \\+= 1);\\s*(?:(?P=va) \\+= (?P=sa);\\s*)?\\}\\s*(?:while|if) \\((?P=ca) < (?P=ga)\\)(?:;| goto (?P=la);)\\s*\\}\\s*(?P<cb>@IDENT@) = 0;\\s*if \\((?P<gb>[^;{}]+?) > 0\\) \\{\\s*(?P<vb>@IDENT@) = (?P<bb>@IDENT@) \\+ (?P<wb>0x[0-9A-Fa-f]+|\\d+);\\s*(?:do|(?P<lb>@IDENT@):) \\{\\s*(?=[^{}]*?(?:\\b(?P=vb) \\+= |\\b(?P=cb) \\* )(?P<sb>0x[0-9A-Fa-f]+|\\d+)\\b)M2C_FIELD\\((?P=vb), (?P<tb1>[su]\\d+ \\*), (?:\\(?(?P=cb) \\* (?P=sb)\\)?)?(?P<ob1>(?: ?[-+] ?)?(?:0x[0-9A-Fa-f]+|\\d+)?)\\) = (?P<kb1>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*M2C_FIELD\\((?P=vb), (?P<tb2>[su]\\d+ \\*), (?:\\(?(?P=cb) \\* (?P=sb)\\)?)?(?P<ob2>(?: ?[-+] ?)?(?:0x[0-9A-Fa-f]+|\\d+)?)\\) = (?P<kb2>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*M2C_FIELD\\((?P=vb), (?P<tb3>[su]\\d+ \\*), (?:\\(?(?P=cb) \\* (?P=sb)\\)?)?(?P<ob3>(?: ?[-+] ?)?(?:0x[0-9A-Fa-f]+|\\d+)?)\\) = (?P<kb3>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P=cb)(?:\\+\\+| \\+= 1);\\s*(?:(?P=vb) \\+= (?P=sb);\\s*)?\\}\\s*(?:while|if) \\((?P=cb) < (?P=gb)\\)(?:;| goto (?P=lb);)\\s*\\}(?![\\s\\S]*\\b(?:(?P=cb)|(?P=vb))\\b)",
+      "replace": "{lead}{va} = {ba};\n{lead}for ({ca} = 0; {ca} < {ga}; {ca}++, {va} += {sa}) {\n{lead}    M2C_FIELD({va}, {ta1}, {wa} + ({oa1} + 0)) = {ka1};\n{lead}    M2C_FIELD({va}, {ta2}, {wa} + ({oa2} + 0)) = {ka2};\n{lead}    M2C_FIELD({va}, {ta3}, {wa} + ({oa3} + 0)) = {ka3};\n{lead}}\n{lead}{va} = {bb};\n{lead}for ({ca} = 0; {ca} < {gb}; {ca}++, {va} += {sb}) {\n{lead}    M2C_FIELD({va}, {tb1}, {wb} + ({ob1} + 0)) = {kb1};\n{lead}    M2C_FIELD({va}, {tb2}, {wb} + ({ob2} + 0)) = {kb2};\n{lead}    M2C_FIELD({va}, {tb3}, {wb} + ({ob3} + 0)) = {kb3};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "two_table_fills_one_cursor_for"
+  }
+}
