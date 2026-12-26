@@ -332,6 +332,8 @@ fn step_statement(x: &str, c: i64, cx: &Cx) -> S {
 }
 
 struct Rewrite<'a> {
+    /// What each held before the first pass, where the loop leaves that alone.
+    starts: &'a BTreeMap<String, Lin>,
     cx: &'a Cx,
     steps: &'a Steps,
     counter: &'a str,
@@ -371,6 +373,17 @@ impl Rewrite<'_> {
         if t.ptr > 0 {
             if l == Lin::default() {
                 return id(x);
+            }
+            // `i = n - 1; p = &r->t[i];`, both stepping down: `&r->t[i]` with no `n` in it
+            if let Some(from) = self.starts.get(x).filter(|f| f.t.len() > 1) {
+                let at = from.clone().add(&l, 1);
+                if let Some(b) = at.t.iter().position(|t| t.1 == 1 && matches!(&t.0, E::Id(_) | E::Mem(..)) && self.cx.ty(&t.0).map_or(false, |t| t.ptr > 0 || !t.dims.is_empty())) {
+                    let mut rest = at.clone();
+                    let (base, _) = rest.t.remove(b);
+                    if matches!(&rest.t[..], [(i, _)] if *i == id(self.counter)) {
+                        return cast(t.clone(), bin("+", cast(Ty::to("s8"), base), rest.show()));
+                    }
+                }
             }
             cast(t.clone(), bin("+", cast(Ty::to("s8"), id(x)), l.show()))
         } else {
@@ -655,7 +668,16 @@ impl Loops<'_> {
             _ => None,
         };
         // the counter: an integer that steps by one from a known start, the one the test reads first
-        let start = |x: &str| known.get(x).filter(|l| l.t.iter().all(|t| !written.iter().any(|w| uses(&t.0, w)) && !self.cx.loads(&t.0))).cloned();
+        // (`i = n - 1; p = &t[i];`: where `p` starts, said with what the loop leaves alone)
+        let fixed_start = |x: &str| {
+            known.get(x).map(|l| {
+                l.t.iter().fold(Lin { t: vec![], c: l.c }, |acc, (a, k)| match a {
+                    E::Id(n) if n != x && written.contains(n) && known.contains_key(n) => acc.add(&known[n], *k),
+                    a => acc.add(&Lin::atom(a.clone()), *k),
+                })
+            })
+        };
+        let start = |x: &str| fixed_start(x).filter(|l| l.t.iter().all(|t| !written.iter().any(|w| uses(&t.0, w)) && !self.cx.loads(&t.0)));
         let mut family: BTreeMap<String, (String, i64)> = BTreeMap::new();
         let mut kept: Vec<String> = vec![];
         if self.cursors {
@@ -806,7 +828,7 @@ impl Loops<'_> {
                 tops.insert(r);
             }
         }
-        let r = Rewrite { tops: &tops, cx: self.cx, steps: &steps, counter: &counter, kept: &kept, family: &family, k, at: Default::default() };
+        let r = Rewrite { starts: &starts, tops: &tops, cx: self.cx, steps: &steps, counter: &counter, kept: &kept, family: &family, k, at: Default::default() };
         let mut st = Steps::new();
         let mut new = r.list(body.clone(), &mut st, tail);
         if falls && !tail {
@@ -840,6 +862,17 @@ fn unsigned(e: &E, cx: &Cx) -> bool {
     cx.promoted(e).map_or(false, |t| t.ptr > 0 || t.base == "u32")
 }
 
+/// The comparison with its sides the other way round.
+fn turned(op: &'static str) -> &'static str {
+    match op {
+        "<" => ">",
+        ">" => "<",
+        "<=" => ">=",
+        ">=" => "<=",
+        o => o,
+    }
+}
+
 /// A comparison of the counter with a constant, solved: `(s32) (p + i * 8) < (s32) (p + 0x20)` is `i < 4`.
 pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
     match e {
@@ -850,6 +883,15 @@ pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
             }
             let l = cx.lin(a).add(&cx.lin(b), -1);
             let (k, c) = (l.coef(counter), l.c);
+            // `n - 1 > i - 1` is `i < n`
+            if let (true, 1 | -1, 0, [x, y]) = (l.t.len() == 2, k, c, &l.t[..]) {
+                let ((n, m), word) = (if x.0 == id(counter) { y } else { x }, |e: &E| cx.promoted(e).map_or(false, |t| t.ptr == 0 && t.base == "s32"));
+                let moved = cx.lin(a).c != 0 && cx.lin(b).c != 0;
+                if *m == -k && moved && word(a) && word(b) && word(n) && word(&id(counter)) {
+                    let op = if k > 0 { *op } else { turned(op) };
+                    return bin(op, id(counter), n.clone());
+                }
+            }
             if l.t.len() != 1 || k == 0 {
                 return e.clone();
             }
@@ -857,14 +899,7 @@ pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
                 return e.clone();
             }
             // k * i + c op 0
-            let flip = |op: &'static str| match op {
-                "<" => ">",
-                ">" => "<",
-                "<=" => ">=",
-                ">=" => "<=",
-                o => o,
-            };
-            let (op, k, c) = if k < 0 { (flip(op), -k, -c) } else { (*op, k, c) };
+            let (op, k, c) = if k < 0 { (turned(op), -k, -c) } else { (*op, k, c) };
             let up = |n: i64| n.div_euclid(k) + (n.rem_euclid(k) != 0) as i64;
             let (op, n) = match op {
                 "<" => ("<", up(-c)),
