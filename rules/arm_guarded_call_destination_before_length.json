@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_guarded_call_destination_before_length",
-  "description": "A length set just before the test that guards a call, with a computed sum as that call's first argument (`len = E; if (len != 0) f(buf + n + num * 8, src, len);`), with the sum taken into a block local ahead of the length (`{ __typeof__(D) dest = D; len = E; if (len != 0) f(dest, src, len); }`): the target forms the destination before it loads what the length reads. A GBA cheat device's array insert (gcc-3.0-gba -Os -mthumb): 520 -> 60.",
+  "description": "A length set just before the test that guards a call, with a computed sum as that call's first argument (`len = E; if (len != 0) f(buf + n + num * 8, src, len);`), with the sum taken into a block local ahead of the length (`{ __typeof__(D) dest = D; len = E; if (len != 0) f(dest, src, len); }`): the target forms the destination before it loads what the length reads. A GBA cheat device's array insert (gcc-3.0-gba -Os -mthumb): 520 -> 60. m2c's spelling is taken too: the call in braces, terms in parentheses, and the record pointer loaded for the length on the line before (`p = *(void **) K; len = E;`), which the sum then precedes as well: 965 -> 505 on that function's draft.",
   "families": [
     "arm_guarded_call_destination_before_length",
     "arm_guarded_call_destination_before_length_one"
@@ -11,6 +11,36 @@
   ],
   "order": 100,
   "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<rp>@IDENT@) = (?P<load>\\*[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<len>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=len) != 0\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<d>(?:[^,;{}()\\n]|@PARENS@)+ \\+ (?:[^,;{}()\\n]|@PARENS@)+), (?P<s>(?:[^,;{}()\\n]|@PARENS@)+), (?P=len)\\);[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "{rp}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "{len}"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({d}) dest = {d};\n{lead}    {rp} = {load};\n{lead}    {len} = {e};\n{lead}    if ({len} != 0) {\n{lead}        {f}(dest, {s}, {len});\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<len>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=len) != 0\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<d>(?:[^,;{}()\\n]|@PARENS@)+ \\+ (?:[^,;{}()\\n]|@PARENS@)+), (?P<s>(?:[^,;{}()\\n]|@PARENS@)+), (?P=len)\\);[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "{len}"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({d}) dest = {d};\n{lead}    {len} = {e};\n{lead}    if ({len} != 0) {\n{lead}        {f}(dest, {s}, {len});\n{lead}    }\n{lead}}"
+    },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<len>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=len) != 0\\)[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<d>[^,;{}()\\n]+ \\+ [^,;{}()\\n]+), (?P<s>[^,;{}()\\n]+), (?P=len)\\);",
       "replace": "{lead}{\n{lead}    __typeof__({d}) dest = {d};\n{lead}    {len} = {e};\n{lead}    if ({len} != 0)\n{lead}        {f}(dest, {s}, {len});\n{lead}}"

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_resize_call_size_in_u32_local",
-  "description": "A resize call that writes back the member it takes, its byte size written in the argument (`p->m = f(a, p->m, (n + p->count) * 4);`), with the size in a `u32` local of its own block (`{ u32 size = (n + p->count) * 4; p->m = f(a, p->m, size); }`): the target shifts the size before it loads the member (`lsls r2; ldr r1`). A GBA cheat device's array insert (gcc-3.0-gba -Os -mthumb): 60 -> 0.",
+  "description": "A resize call that writes back the member it takes, its byte size written in the argument (`p->m = f(a, p->m, (n + p->count) * 4);`), with the size in a `u32` local of its own block (`{ u32 size = (n + p->count) * 4; p->m = f(a, p->m, size); }`): the target shifts the size before it loads the member (`lsls r2; ldr r1`). A GBA cheat device's array insert (gcc-3.0-gba -Os -mthumb): 60 -> 0. The member may be m2c's `M2C_FIELD(p, T *, K)`.",
   "families": [
     "arm_resize_call_size_in_u32_local",
     "arm_resize_call_size_in_u32_local_one"
@@ -20,7 +20,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->|\\.)@IDENT@) = (?P<f>@IDENT@)\\((?P<a>[^;{}()\\n]*), (?P=lhs), (?P<size>\\([^;{}\\n]+\\) \\* (?:2|4|8))\\);",
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->|\\.)@IDENT@|M2C_FIELD\\(@IDENT@, [^,;(){}\\n]+, [^,;(){}\\n]+\\)) = (?P<f>@IDENT@)\\((?P<a>[^;{}()\\n]*), (?P=lhs), (?P<size>\\([^;{}\\n]+\\) \\* (?:2|4|8))\\);",
       "replace": "{lead}{\n{lead}    u32 size = {size};\n{lead}    {lhs} = {f}({a}, {lhs}, size);\n{lead}}"
     }
   ],
