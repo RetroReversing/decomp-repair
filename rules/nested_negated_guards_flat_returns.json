@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "nested_negated_guards_flat_returns",
+  "description": "The last statements of a function as m2c nests them, `if (!(A)) { if (!(B)) { BODY return 0; } S2; return 2; } S1; return 1;`, written as the guards they were, in the order the source had them: `if (A) { S1; return 1; } if (B) { S2; return 2; } { BODY return 0; }`. GCC lays the arms out in source order, so the nested form puts every arm at the end, the outermost last. Two to six levels are taken in one child, because turning one level alone moves only that arm. S1, S2.. are plain statements. The innermost body stays in a block of its own. Case: a 754-instruction N64 menu handler with four button tests at the end (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 15770 -> 10800.",
+  "families": [
+    "nested_negated_guards_flat_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)if \\(!(?P<c1>@PARENS@)\\) \\{[ \\t]*\\n(?P<l2>(?P=l1)[ \\t]+)if \\(!(?P<c2>@PARENS@)\\) \\{[ \\t]*\\n(?P<l3>(?P=l2)[ \\t]+)if \\(!(?P<c3>@PARENS@)\\) \\{[ \\t]*\\n(?P<l4>(?P=l3)[ \\t]+)if \\(!(?P<c4>@PARENS@)\\) \\{[ \\t]*\\n(?P<l5>(?P=l4)[ \\t]+)if \\(!(?P<c5>@PARENS@)\\) \\{[ \\t]*\\n(?P<l6>(?P=l5)[ \\t]+)if \\(!(?P<c6>@PARENS@)\\) \\{[ \\t]*(?P<b>(?:(?!\\n(?P=l6)[^ \\t\\n])[\\s\\S])*?\\n[ \\t]+return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l6)\\}[ \\t]*(?P<r6>[^{}]*?\\n(?P=l6)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l5)\\}[ \\t]*(?P<r5>[^{}]*?\\n(?P=l5)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l4)\\}[ \\t]*(?P<r4>[^{}]*?\\n(?P=l4)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l3)\\}[ \\t]*(?P<r3>[^{}]*?\\n(?P=l3)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l2)\\}[ \\t]*(?P<r2>[^{}]*?\\n(?P=l2)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l1)\\}[ \\t]*(?P<r1>[^{}]*?\\n(?P=l1)return\\b[^;{}\\n]*;)[ \\t]*\\n(?=\\})",
+      "replace": "{l1}if {c1} {{r1}\n{l1}}\n{l1}if {c2} {{r2}\n{l1}}\n{l1}if {c3} {{r3}\n{l1}}\n{l1}if {c4} {{r4}\n{l1}}\n{l1}if {c5} {{r5}\n{l1}}\n{l1}if {c6} {{r6}\n{l1}}\n{l1}{{b}\n{l1}}\n"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)if \\(!(?P<c1>@PARENS@)\\) \\{[ \\t]*\\n(?P<l2>(?P=l1)[ \\t]+)if \\(!(?P<c2>@PARENS@)\\) \\{[ \\t]*\\n(?P<l3>(?P=l2)[ \\t]+)if \\(!(?P<c3>@PARENS@)\\) \\{[ \\t]*\\n(?P<l4>(?P=l3)[ \\t]+)if \\(!(?P<c4>@PARENS@)\\) \\{[ \\t]*\\n(?P<l5>(?P=l4)[ \\t]+)if \\(!(?P<c5>@PARENS@)\\) \\{[ \\t]*(?P<b>(?:(?!\\n(?P=l5)[^ \\t\\n])[\\s\\S])*?\\n[ \\t]+return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l5)\\}[ \\t]*(?P<r5>[^{}]*?\\n(?P=l5)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l4)\\}[ \\t]*(?P<r4>[^{}]*?\\n(?P=l4)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l3)\\}[ \\t]*(?P<r3>[^{}]*?\\n(?P=l3)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l2)\\}[ \\t]*(?P<r2>[^{}]*?\\n(?P=l2)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l1)\\}[ \\t]*(?P<r1>[^{}]*?\\n(?P=l1)return\\b[^;{}\\n]*;)[ \\t]*\\n(?=\\})",
+      "replace": "{l1}if {c1} {{r1}\n{l1}}\n{l1}if {c2} {{r2}\n{l1}}\n{l1}if {c3} {{r3}\n{l1}}\n{l1}if {c4} {{r4}\n{l1}}\n{l1}if {c5} {{r5}\n{l1}}\n{l1}{{b}\n{l1}}\n"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)if \\(!(?P<c1>@PARENS@)\\) \\{[ \\t]*\\n(?P<l2>(?P=l1)[ \\t]+)if \\(!(?P<c2>@PARENS@)\\) \\{[ \\t]*\\n(?P<l3>(?P=l2)[ \\t]+)if \\(!(?P<c3>@PARENS@)\\) \\{[ \\t]*\\n(?P<l4>(?P=l3)[ \\t]+)if \\(!(?P<c4>@PARENS@)\\) \\{[ \\t]*(?P<b>(?:(?!\\n(?P=l4)[^ \\t\\n])[\\s\\S])*?\\n[ \\t]+return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l4)\\}[ \\t]*(?P<r4>[^{}]*?\\n(?P=l4)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l3)\\}[ \\t]*(?P<r3>[^{}]*?\\n(?P=l3)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l2)\\}[ \\t]*(?P<r2>[^{}]*?\\n(?P=l2)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l1)\\}[ \\t]*(?P<r1>[^{}]*?\\n(?P=l1)return\\b[^;{}\\n]*;)[ \\t]*\\n(?=\\})",
+      "replace": "{l1}if {c1} {{r1}\n{l1}}\n{l1}if {c2} {{r2}\n{l1}}\n{l1}if {c3} {{r3}\n{l1}}\n{l1}if {c4} {{r4}\n{l1}}\n{l1}{{b}\n{l1}}\n"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)if \\(!(?P<c1>@PARENS@)\\) \\{[ \\t]*\\n(?P<l2>(?P=l1)[ \\t]+)if \\(!(?P<c2>@PARENS@)\\) \\{[ \\t]*\\n(?P<l3>(?P=l2)[ \\t]+)if \\(!(?P<c3>@PARENS@)\\) \\{[ \\t]*(?P<b>(?:(?!\\n(?P=l3)[^ \\t\\n])[\\s\\S])*?\\n[ \\t]+return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l3)\\}[ \\t]*(?P<r3>[^{}]*?\\n(?P=l3)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l2)\\}[ \\t]*(?P<r2>[^{}]*?\\n(?P=l2)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l1)\\}[ \\t]*(?P<r1>[^{}]*?\\n(?P=l1)return\\b[^;{}\\n]*;)[ \\t]*\\n(?=\\})",
+      "replace": "{l1}if {c1} {{r1}\n{l1}}\n{l1}if {c2} {{r2}\n{l1}}\n{l1}if {c3} {{r3}\n{l1}}\n{l1}{{b}\n{l1}}\n"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)if \\(!(?P<c1>@PARENS@)\\) \\{[ \\t]*\\n(?P<l2>(?P=l1)[ \\t]+)if \\(!(?P<c2>@PARENS@)\\) \\{[ \\t]*(?P<b>(?:(?!\\n(?P=l2)[^ \\t\\n])[\\s\\S])*?\\n[ \\t]+return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l2)\\}[ \\t]*(?P<r2>[^{}]*?\\n(?P=l2)return\\b[^;{}\\n]*;)[ \\t]*\\n(?P=l1)\\}[ \\t]*(?P<r1>[^{}]*?\\n(?P=l1)return\\b[^;{}\\n]*;)[ \\t]*\\n(?=\\})",
+      "replace": "{l1}if {c1} {{r1}\n{l1}}\n{l1}if {c2} {{r2}\n{l1}}\n{l1}{{b}\n{l1}}\n"
+    }
+  ],
+  "children": {
+    "all": "nested_negated_guards_flat_returns"
+  }
+}
