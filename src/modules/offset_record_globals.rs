@@ -85,6 +85,13 @@ fn forwarded(list: &mut Vec<S>, n: &str, ty: &Ty, all: usize, d: &Draft) -> bool
             }
         }
         if bodies_mut(&mut list[k]).into_iter().any(|b| forwarded(b, n, ty, all, d)) {
+            // the block was there for the address: without it, its stores stand beside the ones around it, as the
+            // passes that order neighbouring stores need them
+            if matches!(&list[k], S::Block(b) if !b.iter().any(|s| matches!(s, S::Decl(_) | S::Raw(_)))) {
+                if let S::Block(inner) = list.remove(k) {
+                    list.splice(k..k, inner);
+                }
+            }
             return true;
         }
     }
@@ -173,7 +180,14 @@ fn found(d: &Draft, asm: &str, given: &dyn Fn(&str) -> bool) -> BTreeMap<String,
             mentions.insert(n.clone());
         }
     });
-    let is_scalar = |n: &str| all.iter().any(|p| p.0 == n) && all.iter().all(|p| p.0 != n || p.1 == 0) && d.cx.unit.globals[n].dims.is_empty();
+    // an object whose address the function takes is its own, however near it lies (`p = &rows;` for the array behind the record)
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    super::c_tree::each_expr(&d.body, &mut |e| if let E::Un("&", g) = e {
+        if let E::Id(n) = &**g {
+            taken.insert(n.clone());
+        }
+    });
+    let is_scalar = |n: &str| !taken.contains(n) && all.iter().any(|p| p.0 == n) && all.iter().all(|p| p.0 != n || p.1 == 0) && d.cx.unit.globals[n].dims.is_empty();
     let mut at: BTreeMap<String, i64> = mentions.iter().filter_map(|n| Some((n.clone(), named_address(n)?))).collect();
     for (n, a) in listed(asm) {
         if mentions.contains(&n) {
@@ -342,6 +356,8 @@ mod tests {
         assert!(one.contains("D_80002000.m10 = arg0;") && one.contains("D_80002000.m12 = other;"), "{one}");
         assert!(one.contains("&D_80002000)") && !one.contains("base") && !one.contains("extern s32 state;") && !one.contains("extern char D_80002000[]"), "{one}");
         assert!(one.contains("extern s32 other;"), "{one}");
+        // the block that only held the address is gone with it
+        assert!(one.contains("D_80002000.m10 = arg0;\n    D_80002000.m12 = other;\n    draw("), "{one}");
         // alone, the other global stays as it was
         assert!(out.iter().any(|o| o.contains("state.m0 = t") && o.contains("extern char D_80002000[]")), "{out:?}");
     }
@@ -352,6 +368,13 @@ mod tests {
         let asm = "/* 0 80001000 3C048000 */  lui $a0, %hi(panel)\n/* 4 80001004 24842000 */  addiu $a0, $a0, %lo(panel)\n";
         assert!(all(&named, asm)[0].contains("panel.m10 = arg0;"));
         assert!(all(&named, "")[0].contains("D_80002010 = arg0;"));
+    }
+
+    #[test]
+    fn a_neighbour_whose_address_is_taken_is_no_member() {
+        let text = DRAFT.replace("extern s16 D_80002010;", "extern s16 D_80002010;\nextern s16 D_80002020;").replace("    D_80002010 = arg0;", "    D_80002010 = arg0;\n    draw(&D_80002020);");
+        let one = all(&text, "").remove(0);
+        assert!(one.contains("draw(&D_80002020);") && one.contains("D_80002000.m10 = arg0;") && !one.contains("m20"), "{one}");
     }
 
     #[test]
