@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_scratch_pointer_webs_one_local",
+  "description": "m2c's numbered pointer locals for one caller-saved register, `void *temp_a3; void *temp_a3_2; void *temp_a3_3;`, as one local: a source that keeps its current block or node in one pointer and sets it afresh in each arm. All in one child, since one merge alone rarely pays; `$v0`/`$v1` are left out, they hold short-lived loads. m2c_suffixed_webs_one_local does the saved registers. Case: a 104-instruction N64 heap shrink (KMC GCC 2.7.2 -O2 -mips3), 1220 -> 110.",
+  "families": [
+    "m2c_scratch_pointer_webs_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "^[ \\t]*void \\*(?P<v>temp_[at][0-9])_[2-9];[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*void \\*{v};"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<w>(?P<v>temp_[at][0-9])_[2-9])\\b",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*void \\*{v};"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "replace": "{v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_scratch_pointer_webs_one_local"
+  }
+}
