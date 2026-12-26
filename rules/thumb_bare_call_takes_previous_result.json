@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_bare_call_takes_previous_result",
+  "description": "m2c writes a call whose only argument is the previous call's result, still in r0, with no argument (`g(a); h();` for `h(g(a));`), and drops the result a saved register takes: `if (f(x) != 0) { g(); h(); }` for `x = f(x); if (x != 0) { x = g(x); h(x); }`. A GBA dispatcher of 56 instructions (gcc-3.0 -O2 -mthumb): 615 -> 350, then 0 with m2c_unsigned_three_case_compare_tree_switch.",
+  "families": [
+    "thumb_bare_call_takes_previous_result"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 126,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)if \\((?P<f>@IDENT@)\\((?P<x>@IDENT@)\\) != 0\\) \\{\\s*(?P<g>@IDENT@)\\(\\);\\s*(?P<h>@IDENT@)\\(\\);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^bl {f}$\\nadds r[4-7], r0, #0x00?$\\ncmp r[4-7], #0x00?$\\nbeq \\S+$\\nbl {g}$\\nadds r[4-7], r0, #0x00?$\\nbl {h}$"
+        }
+      ],
+      "replace": "{lead}{x} = {f}({x});\n{lead}if ({x} != 0) {\n{lead}    {x} = {g}({x});\n{lead}    {h}({x});\n{lead}}"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<g>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)\\((?P<a>@IDENT@)\\);\\s*(?P<h>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)\\(\\);",
+      "where": [
+        {
+          "asm_matches": "^bl {g}$\\nbl {h}$"
+        }
+      ],
+      "replace": "{lead}{h}({g}({a}));"
+    }
+  ],
+  "children": {
+    "all": "thumb_bare_call_takes_previous_result"
+  }
+}
