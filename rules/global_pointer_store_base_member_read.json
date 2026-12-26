@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "global_pointer_store_base_member_read",
+  "description": "A store to a member through a global pointer, `G->m.y = v;`, where the target loads G again for the next use: the pointer of that one store read as the member of a record at the same address, `((struct { __typeof__(G) v; } *) &G)->v->m.y = v;`. The address and the value are unchanged. GCC 2.x (cse.c, note_mem_written; sched.c, true_dependence): the pointer read as a plain scalar survives a store through a pointer plus an offset, so later uses share its register and later loads rise past the store; as a structure member it is forgotten, so the next use loads G again. Only the store's own read is rewritten; with every use rewritten the same function was worse. Taken only where the target stores through a register loaded from G and loads G again a few instructions later. Case: a 2976-instruction N64 event-script interpreter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 640 -> 0 as its last step.",
+  "families": [
+    "global_pointer_store_base_member_read",
+    "global_pointer_store_base_member_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)(?P<m>->@IDENT@(?:\\.@IDENT@)?)(?P<rest>\\s*=(?!=)[^;{}=]+;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:struct )?\\w+ \\*"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??s[wbh]c?1? \\$\\w+, \\w+\\((?P=r)\\)\\n(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}((struct { __typeof__({g}) v; } *) &{g})->v{m}{rest}"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_store_base_member_read",
+    "each": {
+      "family": "global_pointer_store_base_member_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
