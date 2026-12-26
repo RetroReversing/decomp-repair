@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "passed_float_slot_inside_word_array",
+  "description": "A float whose address a call fills, declared beside a word array that covers its own slot (`s32 sp20[32]; f32 sp50;`, 0x50 lies in the array's 0x20..0x9F), as the array's element, `(f32 *) &sp20[12]`, and the elements read as `(s32) sp20[14]`, which convert nothing, as the floats the callee also wrote, `(s32) *(f32 *) &sp20[14]`. The float on its own takes a new slot at the frame's end, so the frame is 8 bytes too large and the third component is read as an integer. Only when the target reads the float from the slot its name gives. Case: a 278-instruction N64 camera control function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 426 -> 220, and 0 with the search's one-shot scopes opened (fence_strip).",
+  "families": [
+    "passed_float_slot_inside_word_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<a>sp(?P<b>[0-9A-F]{2,3}))\\[(?P<n>\\d+)\\];\\n[ \\t]*f32 (?P<f>sp(?P<o>[0-9A-F]{2,3}));\\n",
+      "replace": "{lead}s32 {a}[{n}];\n",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, 0x{o}\\(\\$sp\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "&{f}\\b",
+          "replace": "(f32 *) &{a}[{=(hex(o) - hex(b)) / 4}]"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){f}\\b",
+          "replace": "*(f32 *) &{a}[{=(hex(o) - hex(b)) / 4}]",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\(s32\\) {a}\\[(?P<i>\\d+)\\]",
+          "replace": "(s32) *(f32 *) &{a}[{i}]",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "f"
+      ]
+    }
+  ],
+  "children": {
+    "all": "passed_float_slot_inside_word_array"
+  }
+}
