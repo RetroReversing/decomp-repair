@@ -1865,6 +1865,33 @@ fn a_substitute_follows_a_local_through_the_rest_of_the_body_with_arithmetic_on_
 }
 
 #[test]
+fn a_line_above_the_function_may_be_an_inline_helper() {
+    let rule = with_sites(
+        r##"{"match": "(?<![\\w.>&])(?P<g>D_\\w+)\\.", "where": [{"declared_as": {"group": "g", "type": "(?P<t>\\w+)"}}],
+            "declare_above": "static inline {type_of:t} *{g}_at(void) { return &{g}; }", "replace": "{g}_at()->"}"##,
+    );
+    let source = "extern Row D_80001000;\nextern Row D_80002000;\nvoid f(void) {\n    D_80001000.x = D_80002000.x + D_80001000.y;\n}\n";
+    let out = only_child(&rule, source, "").unwrap();
+    // one helper for each record, once
+    let want = "extern Row D_80002000;\nstatic inline Row *D_80001000_at(void) { return &D_80001000; }\nstatic inline Row *D_80002000_at(void) { return &D_80002000; }\nvoid f(void) {\n    D_80001000_at()->x = D_80002000_at()->x + D_80001000_at()->y;\n}\n";
+    assert!(out.ends_with(want), "{out}");
+}
+
+#[test]
+fn a_substitute_match_names_the_elements_arithmetic_gives() {
+    // three floats a callee writes from the element at `o` on; the other elements of the word array stay words
+    let rule = with_sites(
+        r##"{"match": "^[ \\t]*f32 (?P<f>sp(?P<o>[0-9A-F]+));[ \\t]*\\n(?=[^}]*?\\bsp(?P<b>[0-9A-F]+)\\[)", "replace": "",
+            "substitute": [{"region": "after", "match": "\\(s32\\) sp{b}\\[(?P<i>{=(hex(o) - hex(b)) / 4 + 1}|{=(hex(o) - hex(b)) / 4 + 2})\\]", "replace": "(s32) *(f32 *) &sp{b}[{i}]"}]}"##,
+    );
+    let source = "s32 f(void) {\n    f32 sp50;\n    s32 sp20[32];\n\n    return (s32) sp20[14] + (s32) sp20[13] + (s32) sp20[3];\n}\n";
+    let out = only_child(&rule, &source.replace("    f32 sp50;\n    s32 sp20[32];\n", "    s32 sp20[32];\n    f32 sp50;\n"), "").unwrap();
+    assert!(out.contains("(s32) *(f32 *) &sp20[14] + (s32) *(f32 *) &sp20[13] + (s32) sp20[3];"), "{out}");
+    // 0x51 is no element's place: the arithmetic has no value, so there is no edit
+    assert!(only_child(&rule, &source.replace("sp50", "sp51"), "").is_none());
+}
+
+#[test]
 fn a_substitute_region_is_the_block_the_body_before_or_all_of_it() {
     let rule = |region: &str| {
         with_sites(&format!(
@@ -1905,6 +1932,7 @@ fn a_substitute_that_cannot_work_is_refused_with_a_sentence() {
     has(r##"{"substitute": [{"group": "v", "match": "x", "replace": "{nope}"}]}"##, "neither its \"match\" nor the site's");
     has(r##"{"substitute": [{"group": "v", "match": "(?P<lead>x)", "replace": "y"}]}"##, "give it another name");
     has(r##"{"substitute": [{"group": "v", "match": "x", "replace": "{=nope + 1}"}]}"##, "not arithmetic on groups");
+    has(r##"{"substitute": [{"group": "v", "match": "x{=nope + 1}", "replace": "y"}]}"##, "the \"match\" of a \"substitute\" has {=nope + 1}");
     has(r##"{"substitute": [{"region": "after", "match": "x", "replace": "y"}], "in": "signature"}"##, "for a site in the body");
     let five = r##"{"substitute": [{"group": "v", "match": "a", "replace": "y"}, {"group": "v", "match": "b", "replace": "y"}, {"group": "v", "match": "c", "replace": "y"}, {"group": "v", "match": "d", "replace": "y"}, {"group": "v", "match": "e", "replace": "y"}]}"##;
     has(five, "\"substitute\" is a list of at most 4");
@@ -1948,6 +1976,8 @@ fn a_name_worked_out_from_an_address_is_written_and_declared_above_the_function(
     assert!(only_child(&bare, "void f(void) {\n    g(K(-1));\n}\n", "").is_none());
     let has = |site: &str, words: &str| assert!(site_sentences(site, "").iter().any(|p| p.contains(words)), "{site}");
     has(r##"{"declare_above": "extern u8 x[]"}"##, "\"declare_above\" is one line");
+    assert_eq!(site_sentences(r##"{"declare_above": "static inline T *{v}_at(void) { return &{v}; }"}"##, ""), Vec::<String>::new());
+    has(r##"{"declare_above": "T *{v}_at(void) { return &{v}; }"}"##, "\"declare_above\" is one line");
     has(r##"{"declare_above": "extern u8 {nope}[];"}"##, "has no group for");
     has(r##"{"declare_above": "extern u8 D_{=nope:08X}[];"}"##, "not arithmetic on groups");
 }

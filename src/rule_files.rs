@@ -363,11 +363,11 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
     }
     if let Some(line) = site.get("declare_above") {
         match line.as_str() {
-            Some(text) if !text.trim().is_empty() && text.trim_end().ends_with(';') && !text.contains('\n') => {
+            Some(text) if (text.trim_end().ends_with(';') || text.starts_with("static inline ") && text.trim_end().ends_with('}')) && !text.contains('\n') => {
                 let names: Vec<String> = template_names(&self::chars(text)).into_iter().filter(|name| !compiled.names.contains_key(name)).collect();
                 out.extend(names.into_iter().map(|name| format!("\"declare_above\" names {{{name}}}, which \"match\" has no group for")));
             }
-            _ => out.push("\"declare_above\" is one line put before the function, ending in `;` (`extern u8 D_{=hex(a) + k:08X}[];`)".into()),
+            _ => out.push("\"declare_above\" is one line put before the function, ending in `;` (`extern u8 D_{=hex(a) + k:08X}[];`), or a whole `static inline` function".into()),
         }
     }
     if let Some(line) = site.get("stage_before_nearest") {
@@ -473,6 +473,16 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
             }
         }
     }
+    // `{=expression}` in the pattern of a `substitute` entry: its own groups are what it is about to match
+    for entry in site.get("substitute").and_then(Json::as_array).unwrap_or(&[]) {
+        let text = &rules::same_as_ones(&self::chars(entry.get("match").and_then(Json::as_str).unwrap_or("")));
+        for m in crate::modules::pattern_repairs::finditer(&crate::modules::pattern_repairs::re(rules::COMPUTED), text, 0, text.len()) {
+            let expression: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+            if !crate::int_expr::names(&expression, false).is_some_and(|names| names.iter().all(|n| number(n) || typed(n))) {
+                out.push(format!("the \"match\" of a \"substitute\" has {{={expression}}}, which is not arithmetic on groups the site captures or its guards lend"));
+            }
+        }
+    }
     // `{=expression}` in an `asm_matches` pattern: arithmetic on the site's groups and what its guards lend
     for pattern in guards.iter().filter_map(|g| g.get("asm_matches").and_then(Json::as_str)) {
         let text = &rules::same_as_ones(&self::chars(pattern));
@@ -540,7 +550,7 @@ fn substitute_problems(list: &Json, compiled: &Regex, in_body: bool) -> Vec<Stri
             continue;
         }
         let pattern = pattern.as_str().unwrap_or("");
-        let filled = rules::fill_asm_slots(&chars(pattern), |_| vec!['x']);
+        let filled = rules::fill_asm_slots(&rules::numbers_as_ones(&chars(pattern)), |_| vec!['x']);
         let own = match compile(&rules::expand(&filled.iter().collect::<String>())) {
             Ok(own) => own,
             Err(error) => {
@@ -1022,7 +1032,7 @@ fn asm_matches_problems(spec: &Json, compiled: &Regex) -> Vec<String> {
         at = m[1].unwrap();
     }
     unsame.extend_from_slice(&text[at..]);
-    let filled = rules::fill_asm_slots(&unsame, |_| vec!['x']);
+    let filled = rules::fill_asm_slots(&rules::numbers_as_ones(&unsame), |_| vec!['x']);
     match Regex::new(&filled, MULTILINE) {
         Err(error) => out.push(format!("\"asm_matches\" is not a valid regular expression: {error}")),
         Ok(_) if rules::fail_on_repeated_group(&filled) => {
