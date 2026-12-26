@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_outside_range_or_as_switch_default",
-  "description": "An arm run when a value is outside a range, `if (v > H || v < L) { body }` (also m2c's `((t = E) > H) || (t < L)`), written as `switch (v) { case L ... H: break; default: body }`: GCC folds the `||` into one biased unsigned test (`subs; cmp; bls`), where the target tests both bounds (`cmp H; bhi; cmp L; bcs`). Case: a GBA command check of 48 instructions (gcc-3.0-gba -O2), 1020 -> 210, then 0 with thumb_constant_address_casts_as_externs.",
+  "description": "An arm run when a value is outside a range, `if (v > H || v < L) { body }` (also m2c's `((t = E) > H) || (t < L)`, where E may be a call such as `M2C_FIELD(p, u32 *, 0)`, and the field read written twice), written as `switch (v) { case L ... H: break; default: body }`: GCC folds the `||` into one biased unsigned test (`subs; cmp; bls`), where the target tests both bounds (`cmp H; bhi; cmp L; bcs`). Case: a GBA command check of 48 instructions (gcc-3.0-gba -O2), 1020 -> 210, then 0 with thumb_constant_address_casts_as_externs.",
   "families": [
     "arm_outside_range_or_as_switch_default"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "\\bif[ \\t]*\\([ \\t]*\\([ \\t]*\\([ \\t]*(?P<v>(?P<n>@IDENT@)[ \\t]*=[ \\t]*\\*?[ \\t]*@IDENT@)[ \\t]*\\)[ \\t]*>[ \\t]*(?P<h>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)[ \\t]*\\|\\|[ \\t]*\\([ \\t]*(?P=n)[ \\t]*<[ \\t]*(?P<l>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)[ \\t]*\\)\\s*\\{(?P<body>@BODY@)\\}(?![ \\t\\r\\n]*else\\b)",
+      "match": "\\bif[ \\t]*\\([ \\t]*\\([ \\t]*\\([ \\t]*(?P<v>(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?:@IDENT@@PARENS@|\\*?[ \\t]*@IDENT@))[ \\t]*\\)[ \\t]*>[ \\t]*(?P<h>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)[ \\t]*\\|\\|[ \\t]*\\([ \\t]*(?P=n)[ \\t]*<[ \\t]*(?P<l>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)[ \\t]*\\)\\s*\\{(?P<body>@BODY@)\\}(?![ \\t\\r\\n]*else\\b)",
       "where": [
         {
           "group_compares": {
@@ -37,7 +37,7 @@
       "replace": "switch ({v}) {\n    case {l} ... {h}:\n        break;\n    default:{body}    break;\n    }"
     },
     {
-      "match": "\\bif[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P<v>\\*?[ \\t]*@IDENT@(?:->@IDENT@)?)[ \\t]*>[ \\t]*(?P<h>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)?[ \\t]*\\|\\|[ \\t]*\\(?[ \\t]*(?P=v)[ \\t]*<[ \\t]*(?P<l>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)?[ \\t]*\\)\\s*\\{(?P<body>@BODY@)\\}(?![ \\t\\r\\n]*else\\b)",
+      "match": "\\bif[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P<v>M2C_FIELD@PARENS@|\\*?[ \\t]*@IDENT@(?:->@IDENT@)?)[ \\t]*>[ \\t]*(?P<h>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)?[ \\t]*\\|\\|[ \\t]*\\(?[ \\t]*(?P=v)[ \\t]*<[ \\t]*(?P<l>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)?[ \\t]*\\)\\s*\\{(?P<body>@BODY@)\\}(?![ \\t\\r\\n]*else\\b)",
       "where": [
         {
           "group_compares": {
