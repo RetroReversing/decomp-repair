@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_member_pointee_reads_field_order",
+  "description": "The same word read through three pointer members of one record into locals, `p = R->m4; q = R->m8; x = R->mC->m0; y = q->m0; z = p->m0;`, as m2c writes them in the order the first scheduling pass left the loads (the last member's first, two of the pointers named), written one statement a local in the members' order with no pointer locals: `z = R->m4->m0; y = R->m8->m0; x = R->mC->m0;`. The two pointers are not read again. The pointer locals' own pseudos and the statement order decide which of the three pointers GCC 2.7.2 puts in `$a0` and which in `$v0`/`$v1`, and the order of the saves in the prologue. Case: scooby-doo/assetLoaderFreeEntries, a 72-instruction pool release (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), after `m2c_guarded_offset_cursor_loop_invariant_base_for`: 105 -> 0 (the statement order alone 45).",
+  "families": [
+    "m2c_member_pointee_reads_field_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{\\s*)?(?P<p>@IDENT@) = M2C_FIELD\\((?P<a>@IDENT@), (?P<t>@IDENT@ \\*\\*), (?P<o1>\\w+)\\);\\s*(?P<q>@IDENT@) = M2C_FIELD\\((?P=a), (?P=t), (?P<o2>\\w+)\\);(?:\\s*\\} while \\(0\\);)?\\s*(?P<x>@IDENT@) = M2C_FIELD\\(M2C_FIELD\\((?P=a), (?P=t), (?P<o3>\\w+)\\), (?P<u>@IDENT@ \\*), (?P<k>\\w+)\\);\\s*(?P<y>@IDENT@) = M2C_FIELD\\((?P=q), (?P=u), (?P=k)\\);\\s*(?P<z>@IDENT@) = M2C_FIELD\\((?P=p), (?P=u), (?P=k)\\);(?![\\s\\S]*\\b(?:(?P=p)|(?P=q))\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "o3",
+            "op": ">",
+            "than": "o2"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "o2",
+            "op": ">",
+            "than": "o1"
+          }
+        }
+      ],
+      "replace": "{lead}{z} = M2C_FIELD(M2C_FIELD({a}, {t}, {o1}), {u}, {k});\n{lead}{y} = M2C_FIELD(M2C_FIELD({a}, {t}, {o2}), {u}, {k});\n{lead}{x} = M2C_FIELD(M2C_FIELD({a}, {t}, {o3}), {u}, {k});"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_pointee_reads_field_order"
+  }
+}

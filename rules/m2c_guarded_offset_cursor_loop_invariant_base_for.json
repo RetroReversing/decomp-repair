@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_guarded_offset_cursor_loop_invariant_base_for",
+  "description": "m2c's strength-reduced walk over a table of records whose tested member is not the first word, a guarded do/while with a cursor set to `BASE + K` and stepped by the record's size beside an unsigned counter, `i = 0; if (N != 0) { p = BASE + 0xC; do { .. *(s32 *)p ..; i += 1; p += 0x10; } while (i < (u32) N); }`, written as the counted `for` that indexes from a base set inside the body: `for (i = 0; i < (u32) N; i++) { u8 *loop_base = (u8 *) (BASE + 0xC); .. *(s32 *)(loop_base + i * 0x10) ..; }`. GCC 2.7.2's loop.c moves the invariant base out of the loop and reduces `base + i * 0x10` to a cursor that starts there, which gives the target's `addiu $s0, $a1, 0xC` after the zero-trip test and `0x0($s0)` for the member. An index with the member's offset inside it (`e[i].member`, `((s32 *) e)[i * 4 + 3]`, `&e[i].member`) keeps the cursor at the record and the offset in the load (1500 whatever the spelling), and a stepped pointer in the source gives the instructions with a frame 8 bytes a loop too small, which the search fills with a `volatile u64 scratch[3]` pad: the unused stack words are loop.c's own, so drop the pad with this. When BASE is itself a memory read, as m2c writes the first loop's, it is read once into a local before the loop. Case: scooby-doo/assetLoaderFreeEntries, a 72-instruction pool release (three such loops, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 95 -> 59 in this step, then `m2c_member_pointee_reads_field_order` 14 and the family `unused_frame_padding_drop` 0.",
+  "families": [
+    "m2c_guarded_offset_cursor_loop_invariant_base_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?P<i0>@IDENT@) = 0;\\s*)?if \\((?P<cnt>(?:M2C_FIELD@PARENS@|@IDENT@(?:->@IDENT@)?(?:->@IDENT@)?)) != 0\\) \\{\\s*(?:(?P<i1>@IDENT@) = 0;\\s*)?(?P<p>@IDENT@) = (?P<b>@IDENT@) \\+ (?P<k>(?!0\\b)(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*do \\{(?P<body>@BODY@)(?P<step>(?<=\\n)[ \\t]*(?P<i>@IDENT@)(?: \\+= 1|\\+\\+);\\s*(?P=p) \\+= (?P<s>0x[0-9A-Fa-f]+|[0-9]+);)\\s*\\} while \\((?P=i) < (?P<n>(?:\\(u32\\) ?)?(?:M2C_FIELD@PARENS@|@IDENT@(?:->@IDENT@)?(?:->@IDENT@)?))\\);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{i}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){p}\\b",
+          "replace": "(loop_base + {i} * {s})"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    u8 *loop_base = (u8 *) ({b} + {k});\n{lead}    {body}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?P<i0>@IDENT@) = 0;\\s*)?if \\((?P<cnt>(?:M2C_FIELD@PARENS@|@IDENT@(?:->@IDENT@)?(?:->@IDENT@)?)) != 0\\) \\{\\s*(?:(?P<i1>@IDENT@) = 0;\\s*)?(?P<p>@IDENT@) = (?P<b>M2C_FIELD\\((?P<q>@IDENT@), (?P<ty>s32) \\*, (?P<o>\\w+)\\)) \\+ (?P<k>(?!0\\b)(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*do \\{(?P<body>@BODY@)(?P<step>(?<=\\n)[ \\t]*(?P<i>@IDENT@)(?: \\+= 1|\\+\\+);\\s*(?P=p) \\+= (?P<s>0x[0-9A-Fa-f]+|[0-9]+);)\\s*\\} while \\((?P=i) < (?P<n>(?:\\(u32\\) ?)?(?:M2C_FIELD@PARENS@|@IDENT@(?:->@IDENT@)?(?:->@IDENT@)?))\\);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{i}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){p}\\b",
+          "replace": "(loop_base + {i} * {s})"
+        }
+      ],
+      "replace": "{lead}first_base = {b};\n{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    u8 *loop_base = (u8 *) (first_base + {k});\n{lead}    {body}{lead}}",
+      "declare": "s32 first_base;"
+    }
+  ],
+  "children": {
+    "all": "m2c_guarded_offset_cursor_loop_invariant_base_for"
+  }
+}
