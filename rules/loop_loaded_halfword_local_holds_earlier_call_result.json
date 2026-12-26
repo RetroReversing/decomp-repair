@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "loop_loaded_halfword_local_holds_earlier_call_result",
+  "description": "A halfword local that lives only in a loop's body, `D[i] = p->a[i] += (v = D[i]);`, set in an earlier block from a call's halfword result that is only tested: `if (f(..) <= 0)` becomes `if ((v = f(..)) <= 0)`. combine folds the new set into the test's `sll 16`, so no instruction changes, but flow has already counted the local in two basic blocks. GCC then leaves it to global-alloc, which takes a register after local-alloc has placed the block's addresses; as a local of one block its short life put it first and it took the address's register. The sign is two registers exchanged in the loop, an element's address and the value loaded through it, and nothing else. The local must be unmentioned before the call and anywhere between the call and its load. Case: a 99-instruction N64 scale-factor reader (SN GCC 2.8.1 -O2 -mips3 -mno-split-addresses -fforce-addr), 20 -> 0.",
+  "families": [
+    "loop_loaded_halfword_local_holds_earlier_call_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<open>\\bif \\()(?P<call>@IDENT@@PARENS@)(?P<cmp> (?:[<>]=?|[!=]=) -?\\w+\\))(?P<mid>[\\s\\S]*?\\b(?:for|while|do)\\b[^{}]*\\{[^{}]*?)(?P<set>(?:\\(|^[ \\t]*))(?P<v>@IDENT@)(?P<load> = @IDENT@\\[@IDENT@\\][);])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s16|u16|short|unsigned short"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){v}\\b(?!\\s*[;,])"
+          }
+        },
+        {
+          "asm_matches": "^sll \\$v0, \\$v0, 16$"
+        }
+      ],
+      "replace": "{open}({v} = {call}){cmp}{mid}{set}{v}{load}"
+    }
+  ],
+  "children": {
+    "all": "loop_loaded_halfword_local_holds_earlier_call_result"
+  }
+}
