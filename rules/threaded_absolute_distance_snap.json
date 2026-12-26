@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "threaded_absolute_distance_snap",
+  "description": "m2c's draft of `if (ABS(x - c) > R) { a = x - R; b = x + R; G = ABS(c - a) < ABS(c - b) ? a : b; tail } else if (ABS(x - c) < R) { a = x + R; b = x - R; .. }`, whose tests GCC threaded through each arm of ABS and whose two tails it merged: `if (t < 0.0f) { if (R < -t) { goto L1; } goto L2; } if (R < t) { L1: .. goto L3; } L2: ..` with the second arm entered at L3 and L4. Written back with the ABS conditionals in place, the two edges as locals of the block, and R read as a record's member: fold-const.c moves a comparison into a conditional's arms and evaluates its other side first only when that side is not a plain variable, so with a scalar R the load falls in each arm (`lwc1 $ft0, %lo(R)($at)` before `bc1f` in the target). Case: a camera kept at a distance from its subject along a rail in an N64 stealth-action game (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 267 instructions, one site an axis): 2360 -> 0 as one step.",
+  "families": [
+    "threaded_absolute_distance_snap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "\\s*(?P<t>\\w+) = (?P<x>M2C_FIELD\\(@IDENT@, f32 \\*, 0x[0-9A-F]+\\)) - (?P<C>@IDENT@);\\s*if \\((?P=t) < 0\\.0f\\) \\{\\s*if \\((?P<R>@IDENT@) < -(?P=t)\\) \\{\\s*goto (?P<l1>\\w+);\\s*\\}\\s*goto (?P<l2>\\w+);\\s*\\}\\s*if \\((?P=R) < (?P=t)\\) \\{\\s*(?P=l1):\\s*(?P<u>\\w+) = (?P=x);\\s*(?P<a>\\w+) = (?P=u) - (?P=R);\\s*(?P<p>\\w+) = (?P=C) - (?P=a);\\s*(?P<b>\\w+) = (?P=u) \\+ (?P=R);\\s*if \\((?P=p) < 0\\.0f\\) \\{\\s*(?P=p) = -(?P=p);\\s*\\}\\s*(?P<q>\\w+) = (?P=C) - (?P=b);\\s*if \\(!\\((?P=q) < 0\\.0f\\)\\) \\{\\s*\\} else \\{\\s*goto (?P<l3>\\w+);\\s*\\}\\s*goto (?P<l4>\\w+);\\s*\\}\\s*(?P=l2):\\s*(?P<t2>\\w+) = (?P=x) - (?P=C);\\s*if \\((?P=t2) < 0\\.0f\\) \\{\\s*if \\(-(?P=t2) < (?P=R)\\) \\{\\s*goto (?P<l5>\\w+);\\s*\\}\\s*\\} else if \\((?P=t2) < (?P=R)\\) \\{\\s*(?P=l5):\\s*(?P<u2>\\w+) = (?P=x);\\s*(?P=a) = (?P=u2) \\+ (?P=R);\\s*(?P=p) = (?P=C) - (?P=a);\\s*(?P=b) = (?P=u2) - (?P=R);\\s*if \\((?P=p) < 0\\.0f\\) \\{\\s*(?P=p) = -(?P=p);\\s*\\}\\s*(?P=q) = (?P=C) - (?P=b);\\s*if \\((?P=q) < 0\\.0f\\) \\{\\s*(?P=l3):\\s*(?P=q) = -(?P=q);\\s*(?P=l4):\\s*if \\((?P=p) < (?P=q)\\) \\{\\s*goto (?P<l6>\\w+);\\s*\\}\\s*goto (?P<l7>\\w+);\\s*\\}\\s*if \\((?P=p) < (?P=q)\\) \\{\\s*(?P=l6):\\s*(?P<G>@IDENT@) = (?P=a);\\s*\\} else \\{\\s*(?P=l7):\\s*(?P=G) = (?P=b);\\s*\\}\\s*(?P<tail>[^\\n;{}]+;)\\s*\\}",
+      "replace": "\n        {\n        f32 __a;\n        f32 __b;\n\n        if (({x} - {C} < 0.0f ? -({x} - {C}) : {x} - {C}) > {R}.m) {\n            __a = {x} - {R}.m;\n            __b = {x} + {R}.m;\n            if (({C} - __a < 0.0f ? -({C} - __a) : {C} - __a) < ({C} - __b < 0.0f ? -({C} - __b) : {C} - __b)) {\n                {G} = __a;\n            } else {\n                {G} = __b;\n            }\n            {tail}\n        } else if (({x} - {C} < 0.0f ? -({x} - {C}) : {x} - {C}) < {R}.m) {\n            __a = {x} + {R}.m;\n            __b = {x} - {R}.m;\n            if (({C} - __a < 0.0f ? -({C} - __a) : {C} - __a) < ({C} - __b < 0.0f ? -({C} - __b) : {C} - __b)) {\n                {G} = __a;\n            } else {\n                {G} = __b;\n            }\n            {tail}\n        }\n        }"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>[ \\t]*extern[ \\t]+)f32[ \\t]+@SAME:R@[ \\t]*;",
+      "replace": "typedef struct { f32 m; } __Rec_{same:R};\n{ext}__Rec_{same:R} {same:R};"
+    }
+  ],
+  "children": {
+    "all": "threaded_absolute_distance_snap",
+    "require_all_sites": true
+  }
+}
