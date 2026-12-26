@@ -141,7 +141,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     }
     let mut channels: Vec<Channel> = vec![];
     for (n, volatile, _) in &bytes {
-        let writes = re(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){n}\s*(?:\+\+|--)|(?:\+\+|--|&)\s*{n}(?!\w)")).find_all(body);
+        let writes = re(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){n}\s*(?:\+\+|--)|(?:\+\+|--|(?&))\s*{n}(?!\w)")).find_all(body);
         let set = re(&format!(r"(?<![\w.>]){n}\s*=\s*(?:0[xX][0-9a-fA-F]+|\d+)\s*;")).find_all(body);
         let [set] = &set[..] else { continue };
         // `d = c; .. c = d;`, `d` set nowhere else: the only other write allowed.
