@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "masked_byte_double_store_widen",
+  "description": "Widen a u8 local to s16 when a known unsigned-byte load is masked and used only in two adjacent byte stores. The first store remains volatile and the second ORs a constant into the same value. The target must use the same loaded byte and cleared temporary for the tests and both stores. In one IDO 5.3 -O2 -mips1 case this recovered six register rows, from 45 to 15.",
+  "families": [
+    "local_widening"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 107,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "andi",
+        "sb",
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)u8(?P<tail>[ \\t]+(?P<result>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)u8[ \\t]+(?P<source>@IDENT@)[ \\t]*;(?:(?!\\b(?P=result)\\b|\\b(?P=source)\\b)[\\s\\S])*?^(?P<level>[ \\t]+)(?P=source)[ \\t]*=[ \\t]*\\*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<pointer>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=level)(?P=result)[ \\t]*=[ \\t]*(?P=source)[ \\t]*&[ \\t]*(?P<mask>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*;[ \\t]*\\n(?P=level)if[ \\t]*\\([ \\t]*(?P=source)[ \\t]*&[ \\t]*(?P<test>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<inside>[ \\t]+)\\*\\([ \\t]*volatile[ \\t]+u8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=pointer)[ \\t]*=[ \\t]*(?P=result)[ \\t]*;[ \\t]*\\n(?P=inside)\\*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=pointer)[ \\t]*=[ \\t]*\\([ \\t]*u8[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=result)[ \\t]*\\|[ \\t]*(?P<set>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "result",
+            "from": [
+              "source",
+              "pointer"
+            ]
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{result}\\b"
+          }
+        },
+        {
+          "number_holds": "test > 0 && test < 256 && mask + test == 65535 && set > 0 && set < 256"
+        },
+        {
+          "asm_matches": "^lbu (?P<byte>\\$\\w+), (?:0x0|0)?\\((?P<base>\\$\\w+)\\)\\n(?:lui [^\\n]+\\n)?andi (?P<predicate>\\$\\w+), (?P=byte), (?P<asm_test>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\nbeqz (?P=predicate), [^\\n]+\\nandi (?P<cleared>\\$\\w+), (?P=byte), (?P<asm_mask>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\nsb (?P=cleared), (?:0x0|0)?\\((?P=base)\\)\\nori (?P<changed>\\$\\w+), (?P=cleared), (?P<asm_set>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\nsb (?P=changed), (?:0x0|0)?\\((?P=base)\\)$",
+          "holds": "asm_test == test && asm_mask == mask && asm_set == set"
+        }
+      ],
+      "replace": "{lead}s16{tail}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "local_widening",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
