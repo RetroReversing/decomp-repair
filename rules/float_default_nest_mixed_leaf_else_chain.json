@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "float_default_nest_mixed_leaf_else_chain",
+  "description": "A result picked from ranges of a float, in a saved best that sets each constant ahead of the test that may keep it, `r = K0; if (!(C0)) { r = K1; if (!(C1)) { ... } }` (GCC sets it in the branch's delay slot), written back as `if (C0) { r = K0; } else { if (C1) { r = K1; } else { ... } }` at every level at once. The nest makes `r` live across every test, so the flag tested first and `r` trade registers. default_nest_ladder takes only a nest whose innermost level is another default; here it ends in an `if / else`. Two flags ored for the first test (`v0 = 1; if (!(A)) { v0 = 0; } v1 = B; .. if (!(v0 | v1))`) go back to `A || B` in the same child: with the nest kept that alone is 1215. Only the head of each level is rewritten, so any depth and any innermost block will do. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 103-instruction heading-to-direction function: 45 -> 0 alone.",
+  "families": [
+    "float_default_nest_mixed_leaf_else_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1t",
+        "bc1f",
+        "bc1tl",
+        "bc1fl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@) = 1;\\s*if \\(!\\((?P<a>[^;{}\\n]+)\\)\\) \\{\\s*(?P=f) = 0;\\s*\\}\\s*(?:do \\{ ?)?(?P<g>@IDENT@) = (?P<b>[^;{}\\n]+);(?: \\} while \\(0\\);)?\\s*(?P<v>@IDENT@) = (?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+));\\s*if \\(!\\((?P=f) \\| (?P=g)\\)\\) \\{",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "f",
+        "g"
+      ],
+      "drop_unused": [
+        "f",
+        "g"
+      ],
+      "companion": true,
+      "replace": "{lead}if ({a} || {b}) {\n{lead}    {v} = {k};\n{lead}} else {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+));\\s*if \\(!\\((?P<c>[^;{}\\n]+)\\)\\) \\{(?!\\s*(?P=v) = [^;{}]+;\\s*\\})(?=@BODY@\\}(?!\\s*else\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{lead}    {v} = {k};\n{lead}} else {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@) = (?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+));\\s*if \\((?P<c>[^;{}\\n!]+)\\) \\{\\s*(?P=w) = (?P<j>-?(?:0[xX][0-9a-fA-F]+|\\d+));\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{w}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{w} = -?\\w+;\\s*if \\(!\\("
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{lead}    {w} = {j};\n{lead}} else {\n{lead}    {w} = {k};\n{lead}}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "float_default_nest_mixed_leaf_else_chain"
+  }
+}
