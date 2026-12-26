@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "pointer_copy_sunk_past_calls_to_loop",
+  "description": "A draft's copy of a parameter (`p = arg0;`) written at the head, before a run of call statements, moved down past all of them to the loop set-up that follows, the calls reading the source instead. GCC then keeps the parameter and the walked copy in the target's saved registers instead of the other way round. copy_sink_after_call moves past one call and leaves earlier reads on the copy. A GBA serial sender, camelot-gcc -O2 -mthumb -mthumb-interwork: 50 -> 0.",
+  "families": [
+    "pointer_copy_sunk_past_calls_to_loop"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ws>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<calls>[ \\t]*@IDENT@[ \\t]*\\([^{}&=]*?\\)[ \\t]*;[ \\t]*\\n)(?=(?:[ \\t]*@IDENT@[ \\t]*=[^;{}\\n]*;[ \\t]*\\n)?[ \\t]*(?:if|while|for|do)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "calls",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "replace": "{calls}{ws}{v} = {p};\n"
+    }
+  ],
+  "children": {
+    "all": "pointer_copy_sunk_past_calls_to_loop"
+  }
+}
