@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "masked_difference_minuend_and_result_one_local",
+  "description": "A masked value that two masked differences read, `a = -f(..) & M; s = (a - s) & M; ..; v = (a - y) & M;` with `a` not read again, written with one local for the value and the second result: `v = -f(..) & M; s = (v - s) & M; ..; v = (v - y) & M;`. The first site also takes a search's `v = (a - s); s = v & M;`, whose scratch use of `v` has to go in the same edit (the difference alone is worse, 20 -> 50; both 20 -> 0). Set twice, the local is one global pseudo that keeps the result's register from the first `andi` on, and each difference is formed in `$v0`, which the rule asks of the target (`andi $a2, $v0, M; subu $v0, $a2, $s2`); two locals leave the value itself in `$v0`. Case: an N64 game's heading update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 100 instructions).",
+  "families": [
+    "masked_difference_minuend_and_result_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<a>@IDENT@) = (?P<e>[^;{}\\n]+ & (?P<m>(?:0x[0-9A-Fa-f]+|\\d+)));\\n[ \\t]*(?P<v>@IDENT@) = \\(?(?P=a) - (?P<s>@IDENT@)\\)?;[ \\t]*\\n?[ \\t]*(?P=s) = (?P=v) & (?P=m);\\n(?:[ \\t]*\\n)?(?P<mid>(?:(?:(?!\\b(?:(?P=a)|(?P=v))\\b)[^;{}\\n])*;\\n)?(?:[ \\t]*\\n)?(?:(?:(?!\\b(?:(?P=a)|(?P=v))\\b)[^;{}\\n])*;\\n)?(?:(?:(?!\\b(?:(?P=a)|(?P=v))\\b)[^;{}\\n])*;\\n)?)[ \\t]*(?P=v) = \\((?P=a) - (?P<y>@IDENT@)\\) & (?P=m);",
+      "where": [
+        {
+          "never_read_after": "a"
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "a",
+              "s",
+              "y"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$v0, 0x[0-9A-F]+\\n(?:.*\\n)?subu \\$v0, (?P=r), \\$s\\d$"
+        }
+      ],
+      "replace": "{il}{v} = {e};\n{il}{s} = ({v} - {s}) & {m};\n{mid}{il}{v} = ({v} - {y}) & {m};",
+      "drop_unused": [
+        "a"
+      ]
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<a>@IDENT@) = (?P<e>[^;{}\\n]+ & (?P<m>(?:0x[0-9A-Fa-f]+|\\d+)));\\n[ \\t]*(?P<s>@IDENT@) = \\((?P=a) - (?P=s)\\) & (?P=m);\\n(?=(?:[^;{}\\n]*;?\\n)?(?:[^;{}\\n]*;?\\n)?(?:[^;{}\\n]*;?\\n)?(?:[^;{}\\n]*;?\\n)?[ \\t]*(?P<v>@IDENT@) = \\((?P=a) - )(?:[ \\t]*\\n)?(?P<mid>(?:(?:(?!\\b(?:(?P=a)|(?P=v))\\b)[^;{}\\n])*;\\n)?(?:[ \\t]*\\n)?(?:(?:(?!\\b(?:(?P=a)|(?P=v))\\b)[^;{}\\n])*;\\n)?(?:(?:(?!\\b(?:(?P=a)|(?P=v))\\b)[^;{}\\n])*;\\n)?)[ \\t]*(?P=v) = \\((?P=a) - (?P<y>@IDENT@)\\) & (?P=m);",
+      "where": [
+        {
+          "never_read_after": "a"
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "a",
+              "s",
+              "y"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$v0, 0x[0-9A-F]+\\n(?:.*\\n)?subu \\$v0, (?P=r), \\$s\\d$"
+        }
+      ],
+      "replace": "{il}{v} = {e};\n{il}{s} = ({v} - {s}) & {m};\n{mid}{il}{v} = ({v} - {y}) & {m};",
+      "drop_unused": [
+        "a"
+      ]
+    }
+  ],
+  "children": {
+    "all": "masked_difference_minuend_and_result_one_local"
+  }
+}
