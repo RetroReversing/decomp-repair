@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_if_ne_const_tail_to_early_return",
+  "families": [
+    "m2c_if_ne_const_tail_to_early_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Flips m2c's `if (lhs != rhs) { <body>; var = K1; if (cond) { stmt; var = K1; } fn(var); } else { var = K2; fn(var); }` into an early return `if (lhs == rhs) { fn(K2); return; } <body>; if (cond) { stmt; } fn(K1);` when the target assembly uses `bne; nop; j` (not branch-likely `beql`/`bnel`) with constant delay-slot loads for `fn`. Under KMC GCC 2.7.2 `-O2 -g`, moving the `else` arm into an early return and dropping the redundant `var` assignments eliminates both `beql` and `bnel`. Case: rainbow-six `func_8004AC38` (63 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 600 -> 0 (1250 -> 640 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "bne",
+        "j",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\((?P<lhs>[^\\n]+?)[ \\t]*!=[ \\t]*(?P<rhs>[^=!<>\\n]+?)\\)[ \\t]*\\{\\n(?P<body>[\\s\\S]*?)\\n[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<k1>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*if[ \\t]*\\((?P<icond>[^\\n]+)\\)[ \\t]*\\{\\n(?P<istmt>[ \\t]*[^\\n;{}]+;)\\n[ \\t]*(?P=var)[ \\t]*=[ \\t]*(?P=k1);\\n[ \\t]*\\}\\n[ \\t]*(?P<fn>@IDENT@)\\((?P=var)\\);\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=var)[ \\t]*=[ \\t]*(?P<k2>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*(?P=fn)\\((?P=var)\\);\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "bne\\s+\\$\\w+,\\s*\\$\\w+,\\s*\\.L[0-9A-Fa-f]+\\s*\\n\\s*nop\\s*\\n\\s*j\\s+\\.L[0-9A-Fa-f]+\\s*\\n\\s*addiu\\s+\\$a0,\\s*\\$zero,\\s*{k2}"
+        }
+      ],
+      "drop_unused": [
+        "var"
+      ],
+      "replace": "{ind}if ({lhs} == {rhs}) {\n{ind}    {fn}({k2});\n{ind}    return;\n{ind}}\n{body}\n{ind}if ({icond}) {\n{istmt}\n{ind}}\n{ind}{fn}({k1});"
+    }
+  ],
+  "children": {
+    "all": "m2c_if_ne_const_tail_to_early_return"
+  }
+}
