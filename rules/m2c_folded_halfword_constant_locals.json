@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_folded_halfword_constant_locals",
+  "description": "Constants m2c folded out of halfword locals: `t = 2 & 0xFFFF;`, `(2 & 0xFFFF) * (2 | 1)`, `(2 & 0xFFFF) * 2 / 8`. The masks show that the source read a `u16` local (`w = 2; h = 2;`, sizes given to a texture-load macro) which GCC 2.7.2 kept in a register, since cse does not carry the constant past the loop or label between; written as literals the whole computation folds away. Each read is given one `u16` local for each register the target keeps such a constant in, named after it (`__half_s5`, `__half_s7`): the register comes from the target's own `andi $a0, $s7, 0xFFFF`, the first and the last read into a temporary of one register from the first and last such instruction, a product's factors from the `andi; ori` pair. One local for two registers is worse (7307 against 6815 on the packets alone). Case: a 219-instruction N64 radar-dot drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) whose 2x3 texel texture is uploaded with both sizes in `u16` locals: 13417 -> 6925, or 23317 -> 14637 after m2c_load_block_dxt_ladder_expression; with the two other new rules, m2c_loaded_cursor_packet_arms and existing families m2c's draft goes 19122 -> 0. Run it with the target's listing: without it no site is taken.",
+  "families": [
+    "m2c_folded_halfword_constant_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "(?<![\\w.])(?P<k>[1-9]\\d{0,3}) & 0xFFFF(?=\\) \\* \\((?P=k) \\| 1\\))",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$(?P<r>\\w+), 0xFFFF\\nori \\$\\w+, \\$\\w+, 0x1$"
+        }
+      ],
+      "replace": "__half_{asm:r}",
+      "declare": "u16 __half_{asm:r} = {k};"
+    },
+    {
+      "match": "(?<=\\()(?P<k>[1-9]\\d{0,3}) \\| 1(?=\\))",
+      "where": [
+        {
+          "asm_matches": "^ori \\$\\w+, \\$(?P<h>\\w+), 0x1$"
+        }
+      ],
+      "replace": "__half_{asm:h} | 1",
+      "declare": "u16 __half_{asm:h} = {k};"
+    },
+    {
+      "match": "(?<![\\w.])(?P<k>[1-9]\\d{0,3}) & 0xFFFF(?=\\) \\* [1248] / 8)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$(?P<a>\\w+), \\$(?P<r>\\w+), 0xFFFF\\n(?:addu|move) \\$\\w+, \\$(?P=a)\\b"
+        }
+      ],
+      "replace": "__half_{asm:r}",
+      "declare": "u16 __half_{asm:r} = {k};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_(?P<d>[a-z]\\d)(?:_\\d+)?) = (?P<k>[1-9]\\d{0,3}) & 0xFFFF;(?=[\\s\\S]*^[ \\t]*temp_(?P=d)(?:_\\d+)? = (?P=k) & 0xFFFF;)",
+      "where": [
+        {
+          "asm_matches": "^andi \\${d}, \\$(?P<r>\\w+), 0xFFFF$"
+        }
+      ],
+      "replace": "{l}{t} = __half_{asm:r};",
+      "declare": "u16 __half_{asm:r} = {k};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_(?P<d>[a-z]\\d)(?:_\\d+)?) = (?P<k>[1-9]\\d{0,3}) & 0xFFFF;(?![\\s\\S]*^[ \\t]*temp_(?P=d)(?:_\\d+)? = (?P=k) & 0xFFFF;)",
+      "where": [
+        {
+          "asm_matches": "^andi \\${d}, \\$(?P<r>\\w+), 0xFFFF$(?![\\s\\S]*^andi \\${d}, \\$\\w+, 0xFFFF$)"
+        }
+      ],
+      "replace": "{l}{t} = __half_{asm:r};",
+      "declare": "u16 __half_{asm:r} = {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_folded_halfword_constant_locals"
+  }
+}

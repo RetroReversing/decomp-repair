@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "halfword_constant_local_set_at_cursor_load",
+  "description": "A `u16` constant local that m2c_folded_halfword_constant_locals declares with its value (`u16 __half_s5 = 2;`, or as a statement at the head once another family has split it), set just above the statement that loads the display-list cursor (`gfx = *arg0;`) where the target loads the constant there (`addiu $s5, $zero, 0x2; lw $t8, 0x0($s6)`) and not in the prologue. Its place decides which saved register it and the entry copies take and the order of the prologue's saves. Case: a 219-instruction N64 radar-dot drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) whose 2x3 texel texture is uploaded with both sizes in `u16` locals: 5560 -> 5175 early, and 130 -> 0 as the last step of a greedy chain from m2c's draft.",
+  "families": [
+    "halfword_constant_local_set_at_cursor_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u16 (?P<v>__half_(?P<g>[a-z]\\w)) = (?P<k>\\d);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\${g}, \\$zero, 0x{k}\\nlw \\$\\w+, 0x0\\("
+        }
+      ],
+      "replace": "{l}u16 {v};",
+      "companion": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>__half_(?P<g>[a-z]\\w)) = (?P<k>\\d);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu \\${g}, \\$zero, 0x{k}\\nlw \\$\\w+, 0x0\\("
+        }
+      ],
+      "replace": "",
+      "companion": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<c>@IDENT@) = \\*(?P<p>@IDENT@);",
+      "replace": "{l}{same:v} = {same:k};\n{l}{c} = *{p};"
+    }
+  ],
+  "children": {
+    "all": "halfword_constant_local_set_at_cursor_load"
+  }
+}
