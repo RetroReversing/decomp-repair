@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "tested_addend_sum_before_test",
+  "description": "An address made from the tested value as the first statement of the test's arm, `if (x != 0) { p = a + x; .. }`, written ahead of the test, `p = a + x; if (x != 0) { .. }`, when the target has that sum in the branch's own delay slot (`beqz $v0, L; addu $s2, $s1, $v0`). In the arm, x is read in two blocks and global allocation gives it a free argument register; ahead of the test it lives in one block and local allocation keeps it in $v0. Taken only when nothing after the arm reads the local (its else arm neither). Case: a 92-instruction N64 file-header loader (KMC GCC 2.7.2 -O2): 15 -> 0, with the loop and frame rewrites already made.",
+  "families": [
+    "tested_addend_sum_before_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<x>@IDENT@)(?P<t> != 0)?\\) \\{\\n(?P<in>[ \\t]*)(?!(?P=x)\\b)(?P<p>@IDENT@) = (?!(?P=p)\\b)(?P<a>@IDENT@) \\+ (?P=x);\\n(?P<body>@BODY@)\\}(?P<els>(?: else \\{@BODY@\\})?)(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "els",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "\\bbeqz\\s+(?P<r>\\$\\w+), \\.L\\w+\\n[^\\n]*\\baddu\\s+\\$s\\d, \\$\\w+, (?P=r)\\b"
+        }
+      ],
+      "replace": "{lead}{p} = {a} + {x};\n{lead}if ({x}{t}) {\n{body}}{els}"
+    }
+  ],
+  "children": {
+    "all": "tested_addend_sum_before_test"
+  }
+}
