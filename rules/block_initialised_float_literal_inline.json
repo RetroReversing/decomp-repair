@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "id": "block_initialised_float_literal_inline",
-  "description": "A float local that a block declares with a literal, `f32 life = 8.0f;`, never set again: the literal written at each read and the local gone. block_float_literal_inline takes a local set by a statement of its own; this takes the declaration. As a user variable the constant's set and the loop's other constants are weighed apart; written inline, cse makes one constant of the reads and loop.c hoists that and leaves a later literal (`1.0f`) where it is used. Every such local goes in one child. Case: a 135-instruction N64 particle emitter (sn-n64-281 -G0 -mips3 -O2 -mfp64), its raw pool reads already literals: 2155 -> 0 from the saved best, and 2275 -> 0 from the plain `for` loop with the local put back.",
+  "description": "A float local that a block declares with a literal, `f32 life = 8.0f;`, never set again: the literal written at each read and the local gone. block_float_literal_inline takes a local set by a statement of its own; this takes the declaration. As a user variable the constant's set and the loop's other constants are weighed apart; written inline, cse makes one constant of the reads and loop.c hoists that and leaves a later literal (`1.0f`) where it is used. Every such local goes in one child, and each alone in one of its own (`_one`): a step set before the loop has to stay a local when a factor set in the loop does not. Case: a 135-instruction N64 particle emitter (sn-n64-281 -G0 -mips3 -O2 -mfp64), its raw pool reads already literals: 2155 -> 0 from the saved best, and 2275 -> 0 from the plain `for` loop with the local put back. One alone: a 154-instruction sibling, 0 with only the loop block's `f32 k = 20.0f;` written out, 1947 with the function's `f32 step = 72.0f;` too.",
   "families": [
-    "block_initialised_float_literal_inline"
+    "block_initialised_float_literal_inline",
+    "block_initialised_float_literal_inline_one"
   ],
   "archs": [
     "mips"
@@ -19,13 +20,15 @@
           "replace": "{k}"
         }
       ],
-      "replace": "",
-      "must_vanish": [
-        "v"
-      ]
+      "replace": ""
     }
   ],
   "children": {
-    "all": "block_initialised_float_literal_inline"
+    "all": "block_initialised_float_literal_inline",
+    "each": {
+      "family": "block_initialised_float_literal_inline_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
   }
 }
