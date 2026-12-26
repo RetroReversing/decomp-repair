@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_case_tree_negated_arms_shared_step_switch",
+  "description": "m2c's balanced compare tree for a three-case `switch` with no default whose two inner tests came out negated, every path ending in the loop's step: `if (v != B) { if ((s32) v < B + 1) { if (v != A) { T } else { a; goto L; } } else if (v != C) { T } else { c; goto L; } } else { b; L: T }` (or `{ goto L; }` for the second T, and with the search's `__repair_` word copy of `v`), written `switch (v) { case A: a; break; case B: b; break; case C: c; break; }` with T once after it. case_tree_goto_tail_switch takes the same tree with the inner tests written `==`. The label may have no other `goto`. Only where the target compares with a constant in a register (`addiu r, $zero, K; beq v, r`) and has an `slti` on the same value. Case: a 77-instruction N64 display-list relocator that walks commands by their first byte (KMC GCC 2.7.2 -G0 -mips3 -O2): m2c's draft 2830 -> 1030, a searched best 1660 -> 430, each 0 with m2c_second_member_cursor_into_record_cursor.",
+  "families": [
+    "m2c_case_tree_negated_arms_shared_step_switch"
+  ],
+  "order": 64,
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?:[ \\t]*__repair_\\w+ = (?P=v);[ \\t]*\\n)?(?P<l2>[ \\t]+)if\\s*\\(\\s*(?:\\((?:s32|int)\\)\\s*)?(?:(?P=v)|__repair_\\w+)\\s*<\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?:\\((?:s32|int)\\)\\s*)?(?:(?P=v)|__repair_\\w+)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<t>[^;{}\\n]+;)[ \\t]*\\n[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l3)\\})[\\s\\S])*)^[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s+if\\s*\\(\\s*(?:\\((?:s32|int)\\)\\s*)?(?:(?P=v)|__repair_\\w+)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?:(?P=t)|goto[ \\t]+(?P=lbl)\\s*;)\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<cb>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l2)\\})[\\s\\S])*)^[ \\t]*goto[ \\t]+(?P=lbl)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=lead)\\})[\\s\\S])*)^[ \\t]*(?P=lbl)\\s*:(?!:)\\s*(?P=t)[ \\t]*\\n(?P=lead)\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\n(?:.+\\n)?slti \\$\\w+, (?P=s), \\S+$"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ab}{lead}    break;\n{lead}case {b}:\n{bb}{lead}    break;\n{lead}case {c}:\n{cb}{lead}    break;\n{lead}}\n{lead}{t}"
+    }
+  ],
+  "children": {
+    "all": "m2c_case_tree_negated_arms_shared_step_switch"
+  }
+}

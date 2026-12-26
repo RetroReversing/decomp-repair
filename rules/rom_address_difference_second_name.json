@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "rom_address_difference_second_name",
-  "description": "A ROM address used both as the end of a size (`(s32) D_END - (s32) D_START`) and on its own (usually as the next segment's start), where the target builds it twice (two `lui %hi`) instead of keeping it in one register: the source named two linker symbols at the same address (one segment's end, the next one's start), so cse could not share them. The difference's end written by the address's other name, `D_00XXXXXX` for `D_XXXXXX` and `D_XXXXXX` for `D_00XXXXXX`, which the judge resolves to the same address, declared at the head of the function. An N64 boot loader of three ROM segments (KMC GCC 2.7.2 -O2 -g): 1412 -> 0. The code-symbol counterpart is `data_difference_second_name`.",
+  "description": "A ROM address used both as the end of a size (`(s32) D_END - (s32) D_START`) and on its own (usually as the next segment's start), where the target builds it twice (two `lui %hi`) instead of keeping it in one register: the source named two linker symbols at the same address (one segment's end, the next one's start), so cse could not share them. The difference's end written by the address's other name, `D_00XXXXXX` for `D_XXXXXX` and `D_XXXXXX` for `D_00XXXXXX`, which the judge resolves to the same address, declared at the head of the function. An N64 boot loader of three ROM segments (KMC GCC 2.7.2 -O2 -g): 1412 -> 0. The code-symbol counterpart is `data_difference_second_name`. Also with the end written without a cast, `f((s32) &D_START, D_END - (s32) &D_START)`, as m2c and the search leave it: a 58-instruction N64 sound bank loader (KMC GCC 2.7.2 -G0 -mips3 -O2), 882 -> 0 after m2c_loaded_block_call_missing_segment_argument.",
   "families": [
     "rom_address_difference_second_name"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "(?P<pre>\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*(?:&[ \\t]*)?)D_(?P<addr>[0-9A-F]{6})\\b(?P<rest>[ \\t]*-[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*(?:&[ \\t]*)?D_[0-9A-F]{6,8}\\b)",
+      "match": "(?P<pre>(?:\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*(?:&[ \\t]*)?|[,=(][ \\t]*))D_(?P<addr>[0-9A-F]{6})\\b(?P<rest>[ \\t]*-[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*(?:&[ \\t]*)?D_[0-9A-F]{6,8}\\b)",
       "where": [
         {
           "asm_matches": "^lui \\$\\w+, %hi\\(D_(?:00)?{addr}\\)$[\\s\\S]*^lui \\$\\w+, %hi\\(D_(?:00)?{addr}\\)$"
@@ -28,7 +28,7 @@
       "declare": "extern char D_00{addr}[];"
     },
     {
-      "match": "(?P<pre>\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*(?:&[ \\t]*)?)D_00(?P<addr>[0-9A-F]{6})\\b(?P<rest>[ \\t]*-[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*(?:&[ \\t]*)?D_[0-9A-F]{6,8}\\b)",
+      "match": "(?P<pre>(?:\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*(?:&[ \\t]*)?|[,=(][ \\t]*))D_00(?P<addr>[0-9A-F]{6})\\b(?P<rest>[ \\t]*-[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\**[ \\t]*\\)[ \\t]*(?:&[ \\t]*)?D_[0-9A-F]{6,8}\\b)",
       "where": [
         {
           "asm_matches": "^lui \\$\\w+, %hi\\(D_(?:00)?{addr}\\)$[\\s\\S]*^lui \\$\\w+, %hi\\(D_(?:00)?{addr}\\)$"

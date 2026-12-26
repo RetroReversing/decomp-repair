@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_second_member_cursor_into_record_cursor",
+  "description": "m2c's second cursor over the records a byte pointer already walks: `w = p + 4;` before the loop, `*w` for the member in it, and both stepped by the record's size, `w += 2; .. p += 8;` (or `w += 8;`, the target's byte count, which m2c writes on a word pointer), written as the member of the one cursor, `*(s32 *) (p + 4)`, and `w` dropped. GCC's strength reduction makes the second register by itself, and sets it after the constants the loop optimizer moved out of the loop; a local's own start is set before them. Case: a 77-instruction N64 display-list relocator (KMC GCC 2.7.2 -G0 -mips3 -O2), after m2c_case_tree_negated_arms_shared_step_switch: 1030 -> 0 from m2c's draft, 430 -> 0 from a searched best.",
+  "families": [
+    "m2c_second_member_cursor_into_record_cursor"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<w>@IDENT@) = (?:\\([^()\\n]*\\)[ \\t]*)?\\(?(?P<p>@IDENT@) \\+ (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)?;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?:do|while|for)\\b)",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "(?P<ty>\\w+) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|unsigned char) \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w)\\]])\\*{w}\\b(?!\\s*(?:\\+\\+|--))",
+          "replace": "*({type_of:ty} *) ({p} + {k})"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "w"
+      ],
+      "drop_unused": [
+        "w"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<x>@SAME:w@) \\+= (?:0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*@SAME:p@ \\+= (?:0[xX][0-9A-Fa-f]+|\\d+);)",
+      "required": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_second_member_cursor_into_record_cursor"
+  }
+}
