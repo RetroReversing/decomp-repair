@@ -174,6 +174,34 @@ fn kept(clean: &[char], start: usize, read: usize, words: &BTreeSet<Text>) -> bo
     words.iter().all(|w| !stored.contains(w))
 }
 
+/// A loop entered after the assignment comes round to the read again: whether its body, after the read, sets the local
+/// (one of `sets`) or stores a word of the value, so that the second pass reads something else.
+fn changed_in_loop(clean: &[char], start: usize, read: usize, sets: &[usize], words: &BTreeSet<Text>) -> bool {
+    (start..read).filter(|&i| clean[i] == '{').any(|open| {
+        let Some(shut) = close(clean, open, '{', '}').filter(|&c| c > read) else {
+            return false;
+        };
+        let head = slice(clean, head_start(clean, open), open);
+        re_m(r"^\s*(?:for|while|do)\b").search(head, 0).is_some()
+            && (sets.iter().any(|&s| read < s && s < shut)
+                || stores(slice(clean, read, shut - 1)).is_some_and(|stored| words.iter().any(|w| stored.contains(w))))
+    })
+}
+
+/// Where the statement that opens the block at `open` starts: past the last `;`, `{` or `}` outside its own parentheses.
+fn head_start(clean: &[char], open: usize) -> usize {
+    let mut depth = 0;
+    for i in (0..open).rev() {
+        match clean[i] {
+            ')' => depth += 1,
+            '(' => depth -= 1,
+            ';' | '{' | '}' if depth == 0 => return i + 1,
+            _ => {}
+        }
+    }
+    0
+}
+
 fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
     let span = find(source, name)?;
     let clean = blank(source);
@@ -332,6 +360,11 @@ fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
                     failed = true;
                     break;
                 }
+                let starts: Vec<usize> = sets.iter().filter_map(|s| s[0]).collect();
+                if changed_in_loop(&clean, assign_e, rs, &starts, &words) {
+                    failed = true;
+                    break;
+                }
                 let mut new_text = written.clone();
                 for &(store_e, to_s, to_e, ref mem) in &store_hits {
                     if store_e <= rs && rs <= block_end(&clean, store_e, end) {
@@ -430,5 +463,19 @@ mod tests {
     fn a_read_under_a_label_another_path_jumps_to_is_not_read_back() {
         let source = cs("void f(void *arg0) {\n    f32 var_fv0;\n    s32 var_v0;\n    if (g > 0.0f) {\n        var_fv0 = -4000.0f;\n        var_v0 = a > -4000.0f;\n        goto block_17;\n    }\n    if (g < 0.0f) {\n        var_fv0 = 4000.0f;\n        var_v0 = a < 4000.0f;\nblock_17:\n        if (var_v0) {\n            h = var_fv0;\n        }\n    }\n}\n");
         assert!(variants(&source, &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn a_value_the_loop_changes_after_the_read_stays() {
+        let child = |body: &str| {
+            let source = format!("void f(s32 *t) {{\n    s32 i;\n    s32 *temp_p;\n\n{body}}}\n");
+            one(&cs(&source), &cs("f"), false).map(|c| c.iter().collect::<String>())
+        };
+        let walk = "    temp_p = (s32 *) t;\n    for (i = 0; i < 4; i++) {\n        g(temp_p);\n        temp_p = &t[i + 1];\n    }\n";
+        assert!(child(walk).is_none());
+        assert!(child(&walk.replace("        temp_p = &t[i + 1];\n", "        t = 0;\n")).is_none());
+        // the same read with nothing after it is folded
+        let c = child(&walk.replace("        temp_p = &t[i + 1];\n", "")).unwrap();
+        assert!(c.contains("g(((s32 *) t));") && !c.contains("temp_p"), "{c}");
     }
 }
