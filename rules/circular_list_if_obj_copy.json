@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "circular_list_if_obj_copy",
+  "description": "When a circular linked list guarded by `if (p->head != NULL)` iterates `item = p->head; do { ... } while (item != p->head);` and the target copies a saved register into another saved register in the `beqz` delay slot (`beqz; addu $sM, $sN, $zero` or `move $sM, $sN`), introduce a block-local alias `T *o = p;` inside the `if` body and read `o->head` for the initializer and loop test. This splits `p`'s live range so KMC GCC 2.7.2 `-O2 -g` allocates `p` to the earlier saved register and copies it into the loop's saved register in the `beqz` delay slot. Case: rainbow-six `func_80047A10` (248 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `145 -> 0` (exact match, all 273/273 lines).",
+  "families": [
+    "circular_list_if_obj_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if \\((?P<obj>@IDENT@)->(?P<head>@IDENT@) != NULL\\) \\{\\n(?P<ind2>[ \\t]*)(?P<item>@IDENT@) = (?P=obj)->(?P=head);\\n(?P<body>(?P=ind2)do \\{\\n[\\s\\S]*?\\n(?P=ind2)\\} while \\((?P=item) != )(?P=obj)->(?P=head)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "obj",
+            "type": "(?P<ty>\\w+ \\*)"
+          }
+        },
+        {
+          "asm_matches": "beqz[ \\t]+\\$[a-z0-9]+,[^\\n]+\\n[ \\t]*(?:addu[ \\t]+\\$s[0-7],[ \\t]*\\$s[0-7],[ \\t]*\\$zero|move[ \\t]+\\$s[0-7],[ \\t]*\\$s[0-7])\\b"
+        }
+      ],
+      "replace": "{ind}if ({obj}->{head} != NULL) {\n{ind2}{type_of:ty}o = {obj};\n{ind2}{item} = o->{head};\n{body}o->{head});"
+    }
+  ],
+  "children": {
+    "all": "circular_list_if_obj_copy"
+  }
+}
