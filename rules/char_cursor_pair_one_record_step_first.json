@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "char_cursor_pair_one_record_step_first",
+  "description": "GCC 2.7.2: two byte cursors set beside each other, `p = B + 4; q = B + 0x34;`, and stepped by one stride around the counter, `q += S; i++; p += S;`: one record pointer, the second register is loop.c's reduced member address. Reads through q become offsets from p, and the step stands before the counter's (`for (..; e++, i++)`): the reduced address steps first, the counter next, the pointer in the branch's slot.",
+  "families": ["char_cursor_pair_one_record_step_first"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<b>[^;{}=]+?)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n[ \\t]*(?P<q>@IDENT@)\\s*=\\s*(?P=b)\\s*\\+\\s*(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*;",
+      "where": [
+        {"group_compares": {"group": "m", "op": ">", "than": "k"}},
+        {"declared_as": {"group": "p", "type": "(?:char|u8|s8) \\*"}},
+        {"declared_as": {"group": "q", "type": "(?:char|u8|s8) \\*"}}
+      ],
+      "substitute": [
+        {"region": "after", "match": "\\(\\s*{q}\\s*\\+\\s*(?P<o>0x[0-9A-Fa-f]+|\\d+)\\s*\\)", "replace": "({p} + {=o + m - k:x})", "optional": true},
+        {"region": "after", "match": "(?<=\\*\\))\\s*{q}\\b(?!\\s*(?:\\+|-|\\[|=(?!=)))", "replace": "({p} + {=m - k:x})"}
+      ],
+      "must_vanish": ["q"],
+      "replace": "{lead}{p} = {b} + {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:q@\\s*\\+=\\s*(?P<s>0x[0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n(?P<i>[ \\t]*@IDENT@(?:\\+\\+|\\s*\\+=\\s*1)\\s*;)[ \\t]*\\n[ \\t]*@SAME:p@\\s*\\+=\\s*(?P=s)\\s*;",
+      "replace": "{lead}{same:p} += {s};\n{i}"
+    }
+  ],
+  "children": {"all": "char_cursor_pair_one_record_step_first", "require_all_sites": true}
+}

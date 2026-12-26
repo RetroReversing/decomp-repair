@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "never_raised_flag_masked_for",
+  "description": "GCC 2.7.2: `if (n) { ..; do { .. } while (1 & (i < n)); } return 1;` was a `for` that also tests an error flag nothing raises, `for (..; !err & (i < n); ..) { .. } return !err;`: the flag keeps a saved register of its own set to 0 that no instruction reads, the hoisted `!err` is the 1 the test is masked with, and the `for` keeps the frame's 8 bytes.",
+  "families": ["never_raised_flag_masked_for"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)(?:\\s*!=\\s*0)?\\s*\\)\\s*\\{(?P<init>[^{}]*?)[ \\t]*\\bdo\\s*\\{(?P<body>@BODY@)\\}\\s*while\\s*\\(\\s*(?:1\\s*&\\s*\\(\\s*(?P<i>@IDENT@)\\s*<\\s*(?P=n)\\s*\\)|\\(\\s*(?P<j>@IDENT@)\\s*<\\s*(?P=n)\\s*\\)\\s*&\\s*1)\\s*\\)\\s*;\\s*\\}\\s*return\\s+1\\s*;",
+      "where": [
+        {"group_lacks": {"group": "body", "word": "continue"}},
+        {"asm_matches": "^and \\$\\w+, \\$s\\d, \\$\\w+$"}
+      ],
+      "declare": "s32 __err = 0;",
+      "replace": "{init}{lead}for (; !__err & ({i}{j} < {n}); ) {{body}}\n{lead}return !__err;"
+    }
+  ],
+  "children": {"all": "never_raised_flag_masked_for"}
+}
