@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "stored_word_offset_argument_readback",
+  "description": "A signed word local published to a plain extern of the same width and used as the base of the next call's constant byte offset can read back the extern in that argument. The first call argument is a literal. Require the target to build the extern's address, store through it and pass an offset of the stored register in the delay slot. This keeps the local assignment, so IDO can retain the loaded word's register as it forms the argument. Related address-of readbacks use stored_address_argument_readback.",
+  "families": [
+    "stored_word_offset_argument_readback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<store>[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<t>@IDENT@)[ \\t]*;[ \\t]*\\n)(?P<call>[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*,[ \\t]*)(?P=t)(?P<tail>[ \\t]*\\+[ \\t]*(?P<offset>0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*\\)[ \\t]*;)(?=[ \\t\\r\\n]*\\})",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|int|signed int)[ \\t]+{t}[ \\t]*;[ \\t\\r\\n]+{t}[ \\t]*=[^;{}]+;[ \\t\\r\\n]*\\Z"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<addr>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=addr), (?P=addr), %lo\\({g}\\)\\n(?:(?:addiu|ori) \\$a0, \\$zero, [^\\n]+\\n)?sw (?P<value>\\$\\w+), (?:0x0|0)?\\((?P=addr)\\)\\n(?:(?:addiu|ori) \\$a0, \\$zero, [^\\n]+\\n)?jal {f}\\naddiu \\$a1, (?P=value), {offset}$"
+        }
+      ],
+      "replace": "{store}{call}{g}{tail}"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "^(?P<declaration>[ \\t]*extern[ \\t]+(?:s32|int|signed int)[ \\t]+@SAME:g@[ \\t]*;[ \\t]*)$",
+      "replace": "{declaration}"
+    }
+  ],
+  "children": {
+    "all": "stored_word_offset_argument_readback"
+  }
+}
