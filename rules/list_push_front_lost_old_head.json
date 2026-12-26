@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "list_push_front_lost_old_head",
+  "description": "A node put at the front of a doubly linked list whose head is a global, where the draft reads the head again after storing the node in it, `if (G != 0) { G = (s32) n; n->next = (T *) G; n->prev = 0; }`: n is linked to itself and the old head never points back. The target reads the head once, before the store, and writes three links (`sw old, 0(n); sw $zero, 4(n); sw n, 4(old)`), as libultra's audio manager does: `old = G; G = n; n->next = old; n->prev = 0; old->prev = n;`. In the else arm of a test of another node pointer (`if (last) alLink(n, last); else if (G) ..`), which is null and free there, that pointer holds the old head, as the SDK writes it; elsewhere a block local of the node's type does. Taken only when the target has the three stores. Case: libultra's __amDMA, 114 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "list_push_front_lost_old_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif \\((?P<w>@IDENT@) != (?:0|NULL)\\) \\{(?P<u>[^{}]*)\\} else \\{(?P<b>\\s*)if \\((?P<g>D_[0-9A-Fa-f]+) != (?:0|NULL)\\) \\{[ \\t]*\\n(?P<i>[ \\t]*)(?P=g) = (?P<c>(?:\\((?:s32|u32|void \\*|@IDENT@ \\*)\\) ?)?)(?P<n>@IDENT@);[ \\t]*\\n[ \\t]*(?P=n)->(?P<x>@IDENT@) = (?:\\([^();]+\\) ?)?(?P=g);[ \\t]*\\n[ \\t]*(?P=n)->(?P<p>@IDENT@) = (?:0|NULL);[ \\t]*\\n(?P<e>[ \\t]*)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "(?P<node>\\w+) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?P<own>\\w+) \\*"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$(?P<o>[a-z][0-9]), 0x0\\(\\$(?P<m>[a-z][0-9])\\)\\nsw \\$zero, 0x(?P<k>[0-9A-F]+)\\(\\$(?P=m)\\)\\n(?:sw \\$(?P=m), 0x(?P=k)\\(\\$(?P=o)\\)|j[^\\n]*\\nsw \\$(?P=m), 0x(?P=k)\\(\\$(?P=o)\\))"
+        },
+        {
+          "never_read_after": "w"
+        }
+      ],
+      "replace": "if ({w} != 0) {{u}} else {{b}if ({g} != 0) {\n{i}{w} = ({type_of:node} *) {g};\n{i}{g} = {c}{n};\n{i}{n}->{x} = (void *) {w};\n{i}{n}->{p} = 0;\n{i}{w}->{p} = {c}{n};\n{e}}"
+    },
+    {
+      "match": "\\bif \\((?P<g>D_[0-9A-Fa-f]+) != (?:0|NULL)\\) \\{[ \\t]*\\n(?P<i>[ \\t]*)(?P=g) = (?P<c>(?:\\((?:s32|u32|void \\*|@IDENT@ \\*)\\) ?)?)(?P<n>@IDENT@);[ \\t]*\\n[ \\t]*(?P=n)->(?P<x>@IDENT@) = (?:\\([^();]+\\) ?)?(?P=g);[ \\t]*\\n[ \\t]*(?P=n)->(?P<p>@IDENT@) = (?:0|NULL);[ \\t]*\\n(?P<e>[ \\t]*)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?P<node>\\w+) \\*"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$(?P<o>[a-z][0-9]), 0x0\\(\\$(?P<m>[a-z][0-9])\\)\\nsw \\$zero, 0x(?P<k>[0-9A-F]+)\\(\\$(?P=m)\\)\\n(?:sw \\$(?P=m), 0x(?P=k)\\(\\$(?P=o)\\)|j[^\\n]*\\nsw \\$(?P=m), 0x(?P=k)\\(\\$(?P=o)\\))"
+        }
+      ],
+      "replace": "if ({g} != 0) {\n{i}{type_of:node} *old__{n} = ({type_of:node} *) {g};\n{i}{g} = {c}{n};\n{i}{n}->{x} = (void *) old__{n};\n{i}{n}->{p} = 0;\n{i}old__{n}->{p} = {c}{n};\n{e}}"
+    }
+  ],
+  "children": {
+    "all": "list_push_front_lost_old_head"
+  }
+}
