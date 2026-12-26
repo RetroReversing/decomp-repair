@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "unsigned_float_helpers_plain_literals_inline",
+  "families": [
+    "unsigned_float_helpers_plain_literals_inline"
+  ],
+  "description": "GCC's unsigned conversions written out by hand in static inline helpers, `f64 d = (s32) u; if ((s32) u < 0) { d += two32; } return d;` and `if (!(two31 <= f)) { r = (s32) f; } else { r = (s32) (f - two31) | 0x80000000; } return r;`, as the conversion itself (`return u;`, `return f;` through the helper's own types), together with every float local that only holds a literal written as the literal. A pair: SN GCC 2.8.1 -O2 hoists the constants of the built-in conversion after the ones the loop reads, so the helpers alone (5 -> 505) or the literals alone (475) are worse; together 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "cvt.d.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)(?:f64|double) (?P<d>@IDENT@) = \\((?:s32|int)\\) ?(?P<u>@IDENT@);\\s*if \\(\\((?:s32|int)\\) ?(?P=u) < 0\\)\\s*\\{\\s*(?P=d) \\+= (?P<k>@IDENT@|4294967296\\.0);\\s*\\}\\s*return (?P=d);",
+      "replace": "{lead}return {u};",
+      "required": true
+    },
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)(?:u32|unsigned int) (?P<r>@IDENT@);\\s*if \\(!\\((?P<k>@IDENT@|2147483[0-9.]+f) <= (?P<f>@IDENT@)\\)\\)\\s*\\{\\s*(?P=r) = \\((?:s32|int)\\) ?(?P=f);\\s*\\} else \\{\\s*(?P=r) = \\((?:s32|int)\\) ?\\((?P=f) - (?P=k)\\) \\| 0x80000000;\\s*\\}\\s*return (?P=r);",
+      "replace": "{lead}return {f};"
+    },
+    {
+      "match": "^[ \\t]*(?:f32|f64) (?P<t>@IDENT@) = (?P<e>-?\\d+\\.\\d*f?);[ \\t]*\\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "unsigned_float_helpers_plain_literals_inline",
+    "require_all_sites": true
+  }
+}

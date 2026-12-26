@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "wrap_guarded_do_loops_as_whiles",
+  "families": [
+    "wrap_guarded_do_loops_as_whiles"
+  ],
+  "description": "m2c's guarded do loops that wrap an angle into range with the constant in a local, `t = E; a[0] = t; if (t < 0.0f) { p = 360.0f; do { u = a[0] + p; a[0] = u; } while (u < 0.0f); } v = a[0]; p = 360.0f; if (p < v) { do { v -= p; a[0] = v; } while (p < v); }`, all written in one child as the loops they are, `a[0] = E; while (a[0] < 0.0f) a[0] += 360.0f; while (a[0] > 360.0f) a[0] -= 360.0f;` (also on a plain local). GCC copies the loop's test and hoists the constant itself, into a register of its own per loop (a held constant is written as its literal); the shared locals tie several loops to one register (SN GCC 2.8.1 -O2).",
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}]+?);\\s*(?P<x>@IDENT@\\[\\w+\\]) = (?P=t);\\s*if \\((?P=t) < 0\\.0f\\)\\s*\\{\\s*(?P<p>@IDENT@) = (?P<k>\\d+\\.\\d*f);\\s*do\\s*\\{\\s*(?P<u>@IDENT@) = (?P=x) \\+ (?P=p);\\s*(?P=x) = (?P=u);\\s*\\}\\s*while \\((?P=u) < 0\\.0f\\);\\s*\\}",
+      "replace": "{lead}{x} = {e};\n{lead}while ({x} < 0.0f) {x} += {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@\\[\\w+\\]);\\s*(?P<p>@IDENT@) = (?P<k>\\d+\\.\\d*f);\\s*if \\((?P=p) < (?P=v)\\)\\s*\\{\\s*do\\s*\\{\\s*(?P=v) -= (?P=p);\\s*(?P=x) = (?P=v);\\s*\\}\\s*while \\((?P=p) < (?P=v)\\);\\s*\\}",
+      "replace": "{lead}while ({x} > {k}) {x} -= {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*f32 (?P<z>@IDENT@) = 0\\.0f;\\s*if \\((?P<v>@IDENT@) < (?P=z)\\)\\s*\\{\\s*(?P<p>@IDENT@) = (?P<k>\\d+\\.\\d*f);\\s*do\\s*\\{\\s*(?P=v) \\+= (?P=p);\\s*\\}\\s*while \\((?P=v) < (?P=z)\\);\\s*\\}\\s*\\}",
+      "replace": "{lead}while ({v} < 0.0f) {v} += {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) < 0\\.0f\\)\\s*\\{\\s*do\\s*\\{\\s*(?P=v) \\+= (?P<k>\\d+\\.\\d*f);\\s*\\}\\s*while \\((?P=v) < (?:0\\.0f|\\(@IDENT@ = 0\\.0f\\))\\);\\s*\\}",
+      "replace": "{lead}while ({v} < 0.0f) {v} += {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<k>\\d+\\.\\d*f);\\s*if \\((?P=p) < (?P<v>@IDENT@)\\)\\s*\\{\\s*do\\s*\\{\\s*(?P=v) -= (?P=p);\\s*\\}\\s*while \\((?P=p) < (?P=v)\\);\\s*\\}",
+      "replace": "{lead}while ({v} > {k}) {v} -= {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}]+?);\\s*(?P<x>@IDENT@\\[\\w+\\]) = (?P=t);\\s*if \\((?P=t) < 0\\.0f\\)\\s*\\{\\s*(?P<p>@IDENT@) = (?P<held>@IDENT@);\\s*do\\s*\\{\\s*(?P<u>@IDENT@) = (?P=x) \\+ (?P=p);\\s*(?P=x) = (?P=u);\\s*\\}\\s*while \\((?P=u) < 0\\.0f\\);\\s*\\}",
+      "replace": "{lead}{x} = {e};\n{lead}while ({x} < 0.0f) {x} += {k};",
+      "nearest": "^[ \\t]*{held} = (?P<k>\\d+\\.\\d*f);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) < 0\\.0f\\)\\s*\\{\\s*do\\s*\\{\\s*(?P=v) \\+= (?P<held>@IDENT@);\\s*\\}\\s*while \\((?P=v) < (?:0\\.0f|\\(@IDENT@ = 0\\.0f\\))\\);\\s*\\}",
+      "replace": "{lead}while ({v} < 0.0f) {v} += {k};",
+      "nearest": "^[ \\t]*{held} = (?P<k>\\d+\\.\\d*f);"
+    }
+  ],
+  "children": {
+    "all": "wrap_guarded_do_loops_as_whiles"
+  }
+}
