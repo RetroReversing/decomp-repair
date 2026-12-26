@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "comma_carried_result_reset_shared_temp",
+  "description": "m2c's result copied inside an `||` at a function's end, `if (A || (v = s, B)) { v = 0; } return v;`, written as the one flag it came from, `if (A || B) { s = 0; } return s;`, together with m2c's second web of the temporary the last test reads (`temp_X_2`) written as the first (`temp_X`): one local for both halves has the references to be allocated before the flag. Each half alone leaves the two saved registers exchanged (30 -> 60 with the flag only), so one child holds both. Case: an N64 two-track camera step (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 123 instructions), 30 -> 0.",
+  "families": [
+    "comma_carried_result_reset_shared_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<a>[^;{}\\n]*?\\b(?P<n>(?P<w>temp_\\w+?)_2)\\b[^;{}\\n]*?)[ \\t]*\\|\\|[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<s>@IDENT@)[ \\t]*,[ \\t]*(?P<b>\\([^;{}\\n]+?\\))[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<z>-?\\w+)[ \\t]*;\\s*\\}\\s*return[ \\t]+(?P=v)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "s",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}if ({a} || {b}) {\n{ind}    {s} = {z};\n{ind}}\n{ind}return {s};",
+      "drop_unused": [
+        "v",
+        "n"
+      ],
+      "must_vanish": [
+        "v",
+        "n"
+      ],
+      "substitute": [
+        {
+          "group": "a",
+          "match": "\\b{n}\\b",
+          "replace": "{w}"
+        },
+        {
+          "region": "before",
+          "match": "(?<!\\w )(?<![\\w.>]){n}\\b",
+          "replace": "{w}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "comma_carried_result_reset_shared_temp"
+  }
+}
