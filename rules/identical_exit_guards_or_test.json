@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "identical_exit_guards_or_test",
+  "description": "Two guards in a row with the same body, a constant and the same exit, `if (A) { r = K; break; } if (B) { r = K; break; }` (the exit a `break` or the same `goto`), as the one test they were: `if ((A) || (B)) { r = K; break; }`. GCC merges the copies either way, but its loop pass first moves an exit block that a lone branch jumps over out of the loop, and then both tests become `bnel` to the end; in the `||` form the first test's label stands before the block, so it stays in the loop and the second test keeps `beqz; nop; j; move`. Case: a 128-instruction N64 menu loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 400 -> 0.",
+  "families": [
+    "identical_exit_guards_or_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}]+)\\) \\{\\s*(?P<r>@IDENT@) = (?P<k>-?(?:0x)?\\w+);\\s*(?P<exit>break|goto @IDENT@);\\s*\\}(?:\\s*else)?\\s*if \\((?P<b>[^;{}]+)\\) \\{\\s*(?P=r) = (?P=k);\\s*(?P=exit);\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if (({a}) || ({b})) {\n{lead}    {r} = {k};\n{lead}    {exit};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "identical_exit_guards_or_test"
+  }
+}
