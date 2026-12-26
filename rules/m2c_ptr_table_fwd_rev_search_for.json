@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_ptr_table_fwd_rev_search_for",
+  "families": [
+    "m2c_ptr_table_fwd_rev_search_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's untyped `D_BASE + OFF + idx * 0xD0` pointer-table lookup (a forward `do-while` scan over slot `[1]` followed by a reverse `goto loop_N` scan checking a flag bit in each object) into clean `for` loops over a typed `struct { Obj *ptrs[0x32]; s32 count; s32 unkCC; } D_<BASE+OFF>[]` table. Under KMC GCC 2.7.2 `-O2 -g`, typing the stride-`0xD0` table and dropping the `do-while` / `goto` scaffolding eliminates the CSE of `D_BASE + OFF` and matches both register allocation and loop scheduling. Case: rainbow-six `func_80032D18` (76 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 835 -> 0 (995 -> 160 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "blez",
+        "bltz",
+        "bgez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\(\\*\\(s32 \\*\\)\\(\\*\\(char \\*\\*\\)\\(\\(char \\*\\)D_(?P<addr>8[0-9A-Fa-f]{7})[ \\t]*\\+[ \\t]*(?P<off>0x[0-9A-Fa-f]+)[ \\t]*\\+[ \\t]*\\((?P<idx>@IDENT@)[ \\t]*\\*[ \\t]*0xD0\\)\\)[ \\t]*\\+[ \\t]*(?P<fstate>0x[0-9A-Fa-f]+)\\)[ \\t]*==[ \\t]*(?P<kstate>\\d+|0x[0-9A-Fa-f]+)\\)[ \\t]*\\{\\n[ \\t]*(?P<i1>@IDENT@)[ \\t]*=[ \\t]*0;\\n[ \\t]*if[ \\t]*\\(\\*\\(s32 \\*\\)\\(\\(char \\*\\)(?P<obj>@IDENT@)[ \\t]*\\+[ \\t]*(?P<fcnt>0x[0-9A-Fa-f]+)\\)[ \\t]*>[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<p1>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\)D_(?P=addr)[ \\t]*\\+[ \\t]*(?P<off1>0x[0-9A-Fa-f]+);\\n[ \\t]*do[ \\t]*\\{\\n[ \\t]*if[ \\t]*\\((?P<fn>@IDENT@)\\(\\*\\(s32 \\*\\)(?P=p1),[ \\t]*(?P<karg>\\d+|0x[0-9A-Fa-f]+)\\)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<ret>@IDENT@)[ \\t]*=[ \\t]*\\*\\(s32 \\*\\)(?P=p1);\\n[ \\t]*\\}\\n[ \\t]*(?P=i1)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*(?P=p1)[ \\t]*\\+=[ \\t]*4;\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=i1)[ \\t]*<[ \\t]*\\*\\(s32 \\*\\)\\(\\(char \\*\\)(?P=obj)[ \\t]*\\+[ \\t]*(?P=fcnt)\\)\\);\\n[ \\t]*\\}\\n[ \\t]*if[ \\t]*\\((?P=ret)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*return[ \\t]*\\(void \\*\\)[ \\t]*(?P=ret);\\n[ \\t]*\\}\\n[ \\t]*(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P=idx)[ \\t]*\\*[ \\t]*0xD0;\\n[ \\t]*(?P<i2>@IDENT@)[ \\t]*=[ \\t]*\\*\\(s32 \\*\\)\\(D_(?P=addr)[ \\t]*\\+[ \\t]*(?P<offcnt>0x[0-9A-Fa-f]+)[ \\t]*\\+[ \\t]*(?P=tmp)\\)[ \\t]*-[ \\t]*1;\\n[ \\t]*if[ \\t]*\\((?P=i2)[ \\t]*>=[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<p2>@IDENT@)[ \\t]*=[ \\t]*\\((?P=i2)[ \\t]*\\*[ \\t]*4\\)[ \\t]*\\+[ \\t]*\\((?P=tmp)[ \\t]*\\+[ \\t]*\\(\\(char \\*\\)D_(?P=addr)[ \\t]*\\+[ \\t]*(?P=off)\\)\\);\\n(?P<lbl>@IDENT@):\\n[ \\t]*(?P=ret)[ \\t]*=[ \\t]*\\*\\(s32 \\*\\)(?P=p2);\\n[ \\t]*(?P=i2)[ \\t]*-=[ \\t]*1;\\n[ \\t]*if[ \\t]*\\(!\\(\\*\\(s32 \\*\\)\\(\\(char \\*\\)(?P=ret)[ \\t]*\\+[ \\t]*(?P<fflag>0x[0-9A-Fa-f]+)\\)[ \\t]*&[ \\t]*(?P<kflag>\\d+|0x[0-9A-Fa-f]+)\\)\\)[ \\t]*\\{\\n[ \\t]*(?P=p2)[ \\t]*-=[ \\t]*4;\\n[ \\t]*if[ \\t]*\\((?P=i2)[ \\t]*<[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*return[ \\t]*NULL;\\n[ \\t]*\\}\\n[ \\t]*goto[ \\t]*(?P=lbl);\\n[ \\t]*\\}\\n[ \\t]*return[ \\t]*\\(void \\*\\)[ \\t]*(?P=ret);\\n[ \\t]*\\}\\n[ \\t]*return[ \\t]*NULL;\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{addr}[ \\t]*\\+[ \\t]*{off}\\)"
+        }
+      ],
+      "drop_unused": [
+        "p1",
+        "p2",
+        "tmp",
+        "i2"
+      ],
+      "declare_above": "typedef struct { u8 pad758[{fflag}]; s32 flags; s32 count; u8 pad760[0x{=hex(fstate) - hex(fcnt) - 4:X}]; s32 state; } __dr_Obj_{=hex(addr) + hex(off):08X}; typedef struct { __dr_Obj_{=hex(addr) + hex(off):08X} *ptrs[0x32]; s32 count; s32 unkCC; } __dr_Tbl_{=hex(addr) + hex(off):08X}; extern __dr_Tbl_{=hex(addr) + hex(off):08X} D_{=hex(addr) + hex(off):08X}[];",
+      "replace": "{ind}if (D_{=hex(addr) + hex(off):08X}[{idx}].ptrs[0]->state == {kstate}) {\n{ind}    for ({i1} = 0; {i1} < ((__dr_Obj_{=hex(addr) + hex(off):08X} *){obj})->count; {i1}++) {\n{ind}        if ({fn}(D_{=hex(addr) + hex(off):08X}[1].ptrs[{i1}], {karg}) != 0) {\n{ind}            {ret} = (s32)D_{=hex(addr) + hex(off):08X}[1].ptrs[{i1}];\n{ind}        }\n{ind}    }\n{ind}    if ({ret} != 0) {\n{ind}        return (void *){ret};\n{ind}    }\n{ind}    for ({i1} = D_{=hex(addr) + hex(off):08X}[{idx}].count - 1; {i1} >= 0; {i1}--) {\n{ind}        {ret} = (s32)D_{=hex(addr) + hex(off):08X}[{idx}].ptrs[{i1}];\n{ind}        if (((__dr_Obj_{=hex(addr) + hex(off):08X} *){ret})->flags & {kflag}) {\n{ind}            return (void *){ret};\n{ind}        }\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_ptr_table_fwd_rev_search_for"
+  }
+}
