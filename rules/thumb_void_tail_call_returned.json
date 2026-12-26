@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_void_tail_call_returned",
+  "description": "m2c wrote void for a Thumb function whose last statement is a bare call and whose target pops the return address into r1 (`pop {r1}; bx r1`, so r0 is live) with nothing writing r0 after that call: the function returns the call's result, `return f();` as s32. thumb_void_returns_call_result takes only a result already in a local, thumb_void_returns_last_calls only two arms of an if. A callee declared void makes a child that does not compile. A 15-instruction GBA menu step of five calls (camelot-gcc, GCC 2.96 -O2): 10 -> 0.",
+  "families": [
+    "thumb_void_tail_call_returned"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^    (?P<callee>@IDENT@)(?P<args>@PARENS@);[ \\t]*\\n\\}",
+      "where": [
+        {
+          "asm_matches": "^bl {callee}\\n(?:(?!^bl |^(?:mov|movs|ldr|ldrh|ldrb|add|adds|sub|subs|lsl|lsls|lsr|lsrs|asr|asrs|neg|negs|and|ands|orr|orrs) r0,)[\\s\\S])*?^pop \\{r1\\}\\nbx r1$"
+        }
+      ],
+      "replace": "    return {callee}{args};\n}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)[ \\t]*",
+      "replace": "s32 "
+    }
+  ],
+  "children": {
+    "all": "thumb_void_tail_call_returned",
+    "require_all_sites": true
+  }
+}
