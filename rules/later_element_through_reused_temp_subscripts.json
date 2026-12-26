@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "later_element_through_reused_temp_subscripts",
+  "description": "Two neighbouring elements of a byte table, the later one read first through a temporary m2c reuses for the address and the value (`t = &A[i]; t = *(u8 *) ((s8 *) t + 1); y = t; x = *((u8 *) A + i);`), written as the subscripts they are, in index order: `x = A[i]; y = A[i + 1];`. The compiler scheduled the later load first; read in the draft's order the two values take each other's registers. The subscripts alone in the draft's order change nothing, so no step of a chain made them. SN GCC 2.8.1 -G0 -mips3 -O2, a 530-instruction N64 tournament screen: 219 -> 190.",
+  "families": [
+    "later_element_through_reused_temp_subscripts"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = &(?P<a>@IDENT@)\\[(?P<i>@IDENT@)\\];[ \\t]*\\n[ \\t]*(?P=t) = (?:\\*\\((?:u8|s8) \\*\\) ?\\(\\((?:s8|u8|char) \\*\\) ?(?P=t) \\+ |M2C_FIELD\\((?P=t), (?:u8|s8) \\*, )(?P<k>\\d)\\);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@) = (?P=t);[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = (?:\\*\\((?:\\((?:u8|s8) \\*\\) ?)?(?P=a) \\+ (?P=i)\\)|(?P=a)\\[(?P=i)\\]);(?!(?:(?!\\b(?P=t) = )[\\s\\S])*\\b(?P=t)\\b(?! = ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "[us]8 \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "t",
+              "i"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{x} = {a}[{i}];\n{l}{y} = {a}[{i} + {k}];"
+    }
+  ],
+  "children": {
+    "all": "later_element_through_reused_temp_subscripts"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "stack_locals_inverted_pair_by_offset",
+  "description": "Two neighbouring stack locals declared the wrong way round for GCC, `s32 sp74; s32 sp70;`, swapped into the order of their offsets, every such pair in one child. m2c's names are the target's stack offsets, and GCC lays out the locals it keeps in memory in the order they are declared. A local with only two bytes before the next one, declared as a word, is a halfword (`s32 sp54; s32 sp52;` -> `u16 sp52; s32 sp54;`): only a call it is passed to would show that. An edited draft has such pairs, not a fresh one; ido_sp_declaration_order is IDO's order, which is the other way. SN GCC 2.8.1 -G0 -mips3 -O2, a 530-instruction N64 tournament screen, four pairs of its twenty-three slots: 150 -> 100.",
+  "families": [
+    "stack_locals_inverted_pair_by_offset",
+    "stack_locals_inverted_pair_by_offset_one"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@[ \\t*]+)sp(?P<h>[0-9A-Fa-f]{1,2})(?=2[ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[01]\\b|4[ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[0123]\\b|6[ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[012345]\\b|8[ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[01234567]\\b|[Aa][ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[0123456789]\\b|[Cc][ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[0123456789AaBb]\\b|[Ee][ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[0123456789AaBbCcDd]\\b)(?P<a>[0-9A-Fa-f])[ \\t]*;(?P<s>[ \\t]*\\n?[ \\t]*)(?P<u>@IDENT@[ \\t*]+)sp(?P=h)(?P<b>[0-9A-Fa-f])[ \\t]*;",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) >= 4"
+        }
+      ],
+      "replace": "{l}{u}sp{h}{b};{s}{t}sp{h}{a};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@[ \\t*]+)sp(?P<h>[0-9A-Fa-f]{1,2})(?=2[ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[01]\\b|4[ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[0123]\\b|6[ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[012345]\\b|8[ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[01234567]\\b|[Aa][ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[0123456789]\\b|[Cc][ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[0123456789AaBb]\\b|[Ee][ \\t]*;[ \\t]*\\n?[ \\t]*@IDENT@[ \\t*]+sp(?P=h)[0123456789AaBbCcDd]\\b)(?P<a>[0-9A-Fa-f])[ \\t]*;(?P<s>[ \\t]*\\n?[ \\t]*)(?:s32|u32|int)[ \\t]+sp(?P=h)(?P<b>[0-9A-Fa-f])[ \\t]*;",
+      "where": [
+        {
+          "number_holds": "hex(a) - hex(b) == 2"
+        }
+      ],
+      "replace": "{l}u16 sp{h}{b};{s}{t}sp{h}{a};"
+    }
+  ],
+  "children": {
+    "all": "stack_locals_inverted_pair_by_offset",
+    "each": {
+      "family": "stack_locals_inverted_pair_by_offset_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
