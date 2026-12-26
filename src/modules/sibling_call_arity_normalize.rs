@@ -17,6 +17,14 @@
 //! It emits the normalized-calls child, and when the function signature also has an unused
 //! `unused_parameter*` parameter, emits a combined child that drops it at the same time.
 //!
+//! A call with more arguments than its shortest sibling is also cut to the sibling's count: m2c passes what the argument
+//! registers still held, behind the real ones (`dist(x, 0.0f, p, q)` beside `dist(z)`) or, one too many, in front of a
+//! float the callee takes in an integer register (`hit(a, b, c, arg3, r, &t)` beside `hit(a, b, c, r, &t)`, where the
+//! target has `mfc1 $a3`: `arg3` is only the caller's own `$a3`). There the argument the caller itself got in that
+//! register goes, and when the target moves a float into it, the parameter passed in its place is an `f32` and the
+//! callee's empty prototype gets its types, all in one child. Cases: an f64 ball step (SN GCC 2.8.1), 685 -> 150; a
+//! segment test (KMC GCC 2.7.2), 1620 -> 515.
+//!
 //! Measured on N64 `ido-7.1 -O2 -mips2 -G 0` (`aero-fighters-assaul/func_80204C90`, 95 insns):
 //! saved best 135 -> 0 in a single combined child.
 
@@ -32,7 +40,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "sibling_call_arity_normalize",
     families: &["sibling_call_arity_normalize"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 1000,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -120,7 +128,77 @@ fn non_overlapping(edits: &[Edit]) -> bool {
     true
 }
 
+/// The type a name is declared with, by a parameter list or a declaration of its own.
+fn declared(clean: &[char], from: usize, to: usize, name: &str) -> Option<String> {
+    let n: String = escape(&cs(name)).iter().collect();
+    let hit = re(&format!(r"(?<=[;{{}}(,\n])\s*((?:const\s+|volatile\s+)?(?:struct\s+)?[A-Za-z_]\w*[\s*]*?)\s*(?<![\w]){n}\s*(?=[;,)\[=])"));
+    let m = finditer(&hit, clean, from, to).into_iter().next()?;
+    let t = text(strip(group(clean, &m, 1)));
+    (!matches!(t.as_str(), "return" | "goto" | "else" | "case")).then_some(t)
+}
+
+/// The calls longer than their shortest sibling, cut to its count.
+fn cut(source: &[char], part: &super::integer_repair_support::View, params: &[(String, usize, usize)], callee: &str, calls: &[CallSite], asm: &str) -> Vec<Text> {
+    let least = calls.iter().map(|c| c.args.len()).min().unwrap_or(0);
+    if least == 0 {
+        return vec![];
+    }
+    let mut out = vec![];
+    let mut tails: Vec<Edit> = vec![];
+    for call in calls.iter().filter(|c| c.args.len() > least) {
+        tails.push((call.inner_start + call.args[least - 1].1, call.close, vec![]));
+    }
+    out.push(edit(source, &tails));
+    let arg = |c: &CallSite, k: usize| text(strip(slice(source, c.inner_start + c.args[k].0, c.inner_start + c.args[k].1)));
+    for call in calls.iter().filter(|c| c.args.len() == least + 1) {
+        for k in 0..call.args.len().min(4).min(params.len()) {
+            if k + 1 >= call.args.len() || arg(call, k) != params[k].0 {
+                continue;
+            }
+            // it stands in its place in the sibling too: then it is no leftover
+            if calls.iter().any(|c| c.args.len() == least && arg(c, k) == params[k].0) {
+                continue;
+            }
+            let mut start = call.inner_start + call.args[k + 1].0;
+            while start < call.close && source[start].is_whitespace() {
+                start += 1;
+            }
+            let drop = (call.inner_start + call.args[k].0, start, vec![' ']);
+            let next = arg(call, k + 1);
+            // a float moved to that register for one of the calls
+            let lines: Vec<&str> = asm.lines().collect();
+            let floated = lines.iter().enumerate().any(|(n, l)| l.contains("jal") && l.contains(callee) && lines[n.saturating_sub(12)..(n + 2).min(lines.len())].iter().any(|l| l.contains("mfc1") && l.contains(&format!("$a{k},"))));
+            let typed = params.iter().find(|p| p.0 == next).filter(|_| floated).and_then(|p| {
+                let mut types = vec![];
+                for at in (0..call.args.len()).filter(|at| *at != k) {
+                    let a = arg(call, at);
+                    types.push(if at == k + 1 {
+                        "f32".to_string()
+                    } else if let Some(n) = a.strip_prefix('&') {
+                        format!("{} *", declared(&part.clean, params[0].1.saturating_sub(2), part.end, n.trim())?)
+                    } else {
+                        declared(&part.clean, params[0].1.saturating_sub(2), part.end, &a)?
+                    });
+                }
+                let n: String = escape(&cs(callee)).iter().collect();
+                let empty = finditer(&re(&format!(r"(?<![\w.>]){n}\s*(\(\s*\))\s*;")), &part.clean, 0, part.opening);
+                let [m] = &empty[..] else { return None };
+                Some(vec![(m[2].unwrap(), m[3].unwrap(), cs(&format!("({})", types.join(", ")))), (p.1, p.2, cs(&format!("f32 {next}")))])
+            });
+            if let Some(typed) = typed {
+                out.push(edit(source, &[typed, vec![drop.clone()]].concat()));
+            }
+            out.push(edit(source, &[drop]));
+        }
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    variants_with(source, name, &[])
+}
+
+pub fn variants_with(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let n: String = escape(name).iter().collect();
     let Some(found) = finditer(&re(&format!(r"\b{n}\s*\(")), &part.clean, 0, part.opening).pop() else {
@@ -140,10 +218,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     // Parse parameter declarations if simple.
     let mut param_names: BTreeSet<String> = BTreeSet::new();
     let mut drop_unused_edit: Option<Edit> = None;
+    let mut places: Vec<(String, usize, usize)> = vec![];
     if !list.contains('(') && !list.contains('[') && !list.contains("...") && list.is_ascii() {
         let declaration = re(r"^\s*(.*?[\s*])([A-Za-z_]\w*)\s*$");
         let mut parameters: Vec<(String, String)> = vec![];
         let mut all_parsed = true;
+        let mut at = 0;
         for written in list.split(',') {
             let trimmed = written.trim();
             if trimmed.is_empty() || trimmed == "void" {
@@ -157,6 +237,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             };
             let pname = text(&chars[m[4].unwrap()..m[5].unwrap()]);
             param_names.insert(pname.clone());
+            let lead = written.chars().take_while(|c| c.is_whitespace()).count();
+            let from = param_start + at;
+            places.push((pname.clone(), from + lead, from + written.trim_end().chars().count()));
+            at += written.chars().count() + 1;
             parameters.push((trimmed.to_string(), pname));
         }
         if all_parsed && !parameters.is_empty() {
@@ -179,13 +263,21 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut out: Vec<(Text, Text)> = vec![];
     let mut seen: BTreeSet<String> = BTreeSet::new();
 
-    for (_callee, calls) in &calls_by_callee {
+    for (callee, calls) in &calls_by_callee {
         if calls.len() < 2 {
             continue;
         }
         let arities: BTreeSet<usize> = calls.iter().map(|c| c.args.len()).collect();
         if arities.len() < 2 {
             continue;
+        }
+        for child in cut(source, &part, &places, callee, calls, &text(asm)) {
+            if seen.insert(text(&child)) {
+                out.push((cs(FAMILY), child));
+                if out.len() >= MAX_CHILDREN {
+                    return out;
+                }
+            }
         }
         for &target_arity in &arities {
             if target_arity < 2 {
@@ -267,7 +359,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "sibling_call_arity_normalize.variants" => {
-            let v = variants(&super::fmt::text(a[0]), &super::fmt::text(a[1]));
+            let v = variants_with(&super::fmt::text(a[0]), &super::fmt::text(a[1]), &super::fmt::text(a.get(2).copied().unwrap_or("")));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -283,6 +375,21 @@ mod tests {
             .iter()
             .map(|(_, t)| text(t))
             .collect()
+    }
+
+    #[test]
+    fn a_longer_call_is_cut_to_its_sibling() {
+        let src = "f64 dist();\nvoid f(s32 arg0) {\n    f64 a;\n    f64 b;\n    a = dist(x, 0.0f, (void *) &T[arg0], q);\n    b = dist(z);\n}\n";
+        assert!(children(src, "f").iter().any(|c| c.contains("a = dist(x);") && c.contains("b = dist(z);")), "{:#?}", children(src, "f"));
+    }
+
+    #[test]
+    fn the_callers_own_register_goes_from_the_middle_with_the_types() {
+        let src = "s32 hit ( ) ;\ns32 f(f32 * arg0, f32 * arg1, void * arg2, f32 * arg3, void * arg4) {\n    f32 t;\n    s32 n;\n    n = hit(arg0, arg1, arg2, arg3, arg4, &t);\n    n += hit(arg0, arg1, arg2, 1.0f, &t);\n    return n;\n}\n";
+        let asm = cs("lwc1 $f20, 0x40($sp)\nmfc1 $a3, $f20\njal hit\nmove $a2, $s1\n");
+        let got: Vec<String> = variants_with(&cs(src), &cs("f"), &asm).iter().map(|(_, t)| text(t)).collect();
+        assert!(got.iter().any(|c| c.contains("hit (f32 *, f32 *, void *, f32, f32 *) ;") && c.contains("f32 * arg3, f32 arg4)") && c.contains("n = hit(arg0, arg1, arg2, arg4, &t);")), "{got:#?}");
+        assert!(variants(&cs(src), &cs("f")).iter().all(|(_, t)| !text(t).contains("f32 arg4")));
     }
 
     #[test]
@@ -353,6 +460,8 @@ void f(s32 arg0) {
     bar(b, 2);
 }
 ";
-        assert!(children(non_param, "f").is_empty());
+        // its leading argument stays: only the cut to the sibling's count is offered
+        let got = children(non_param, "f");
+        assert!(got.len() == 1 && got[0].contains("bar(other, a);"), "{got:#?}");
     }
 }

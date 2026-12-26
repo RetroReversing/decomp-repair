@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "m2c_clipped_texture_rectangle_global_cursor",
+  "description": "m2c's expansion of the SDK's gSPScisTextureRectangle under GCC 2.7.2, whose optimiser leaves no branch in the corners' clamps: the 0xE4 packet's words as `(x * 4) & ((s32) ~(s16) (x * 4) >> 0x1F) & 0xFFC`, both words and the 0xE1 command stored through a global cursor before it is stepped twice, then S and T corrected in two if/else by `v & -(v < 1)` when the left or the top corner is negative. Written as one macro of two packets on the global cursor, each stepping it before its stores; the glyph or sprite record S and T come from is read again in the second packet, as the target reloads it after the first packet's stores. The step is 0x400 (m2c's `* 8` and `<< 0x12 >> 0xD`); the 0xF1 packet after it is left as it is. Case: an 828-instruction N64 text drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with two such rectangles: in the otherwise exact function 12514 -> 1507 in this child (0 with the macro's arguments as record members); on m2c's untouched draft, wrong in many other places, the child scores worse (48363 -> 53818), so it pays off after the other repairs.",
+  "families": [
+    "m2c_clipped_texture_rectangle_global_cursor",
+    "m2c_clipped_texture_rectangle_global_cursor_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 182,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k>\\w+) = \\w+ \\* 4;\\s*M2C_FIELD\\((?P<c>\\w+), s32 \\*, 8\\) = 0xE1000000;\\s*M2C_FIELD\\((?P=c), s32 \\*, 4\\) = \\(s32\\) \\(\\(\\(\\((?P<x>\\w+) \\* 4\\) & \\(\\(s32\\) ~(?P=k) >> 0x1F\\) & 0xFFC\\) << 0xC\\) \\| \\(\\((?P<y>\\w+) \\* 4\\) & \\(\\(s32\\) ~\\(s16\\) \\((?P=y) \\* 4\\) >> 0x1F\\) & 0xFFC\\)\\);\\s*(?P<h>[^{}]*?)M2C_FIELD\\((?P=c), s32 \\*, 0\\) = \\(s32\\) \\(\\(\\(\\((?P<xh>\\w+) \\* 4\\) & \\(\\(s32\\) ~\\(s16\\) \\((?P=xh) \\* 4\\) >> 0x1F\\) & 0xFFC\\) << 0xC\\) \\| \\(\\(\\((?P<yh>\\w+) \\* 4\\) & \\(\\(s32\\) ~\\(s16\\) \\((?P=yh) \\* 4\\) >> 0x1F\\) & 0xFFC\\) \\| 0xE4000000\\)\\);\\s*(?P<p>\\w+) = (?P<pe>[^;=]+);\\s*(?P<q>\\w+) = (?P=c) \\+ 8;\\s*(?P<r>\\w+) = (?P=c) \\+ 0x10;\\s*(?P=c) = (?P=q);\\s*(?P=c) = (?P=r);\\s*(?P<t>\\w+) = M2C_FIELD\\((?P=p), (?P<tt>[su]32 \\*, \\w+)\\) << 5;\\s*(?P<s>\\w+) = M2C_FIELD\\((?P=p), (?P<st>[su]32 \\*, \\w+)\\) << 5;\\s*if \\((?P=k) < 0\\) \\{\\s*(?P<v>\\w+) = (?P=k) \\* 8;\\s*(?P<a>\\w+) = \\((?P=s) - \\((?P=v) & -\\((?P=v) < 1\\)\\)\\) << 0x10;\\s*\\} else \\{\\s*(?P=a) = (?P=s) << 0x10;\\s*\\}\\s*if \\(!\\((?P=y) & 0x20000000\\)\\) \\{\\s*(?P<b>\\w+) = (?P=t) & 0xFFFF;\\s*\\} else \\{\\s*(?P<w>\\w+) = \\(s32\\) \\((?P=y) << 0x12\\) >> 0xD;\\s*(?P=b) = \\((?P=t) - \\((?P=w) & -\\((?P=w) < 1\\)\\)\\) & 0xFFFF;\\s*\\}\\s*M2C_FIELD\\((?P=q), s32 \\*, 4\\) = \\(s32\\) \\((?P=a) \\| (?P=b)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0xE1000000 >> 16\\)$"
+        },
+        {
+          "asm_matches": "^slti \\$(?P<v>\\w+), \\$\\w+, 0x1\\nnegu \\$(?P=v), \\$(?P=v)$"
+        }
+      ],
+      "replace": "{lead}{h}RECT_CLIPPED({c}, {x} << 2, {y} << 2, {xh} << 2, {yh} << 2, M2C_FIELD(({pe}), {st}) << 5, M2C_FIELD(({pe}), {tt}) << 5, 0x400);",
+      "drop_unused": [
+        "p",
+        "k",
+        "q",
+        "r",
+        "t",
+        "s",
+        "v",
+        "a",
+        "b",
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<c>\\w+), s32 \\*, 8\\) = 0xE1000000;\\s*(?P<h>[^{}]*?)(?P<k>\\w+) = \\w+ \\* 4;\\s*M2C_FIELD\\((?P=c), s32 \\*, 0\\) = \\(s32\\) \\(\\(\\(\\((?P<xh>\\w+) \\* 4\\) & \\(\\(s32\\) ~\\(s16\\) \\((?P=xh) \\* 4\\) >> 0x1F\\) & 0xFFC\\) << 0xC\\) \\| \\(\\(\\((?P<yh>\\w+) \\* 4\\) & \\(\\(s32\\) ~\\(s16\\) \\((?P=yh) \\* 4\\) >> 0x1F\\) & 0xFFC\\) \\| 0xE4000000\\)\\);\\s*M2C_FIELD\\((?P=c), s32 \\*, 4\\) = \\(s32\\) \\(\\(\\(\\((?P<x>\\w+) \\* 4\\) & \\(\\(s32\\) ~(?P=k) >> 0x1F\\) & 0xFFC\\) << 0xC\\) \\| \\(\\((?P<y>\\w+) \\* 4\\) & \\(\\(s32\\) ~\\(s16\\) \\((?P=y) \\* 4\\) >> 0x1F\\) & 0xFFC\\)\\);\\s*(?P<p>\\w+) = (?P<pe>[^;=]+);\\s*(?P<q>\\w+) = (?P=c) \\+ 8;\\s*(?P<r>\\w+) = (?P=c) \\+ 0x10;\\s*(?P=c) = (?P=q);\\s*(?P=c) = (?P=r);\\s*(?P<t>\\w+) = M2C_FIELD\\((?P=p), (?P<tt>[su]32 \\*, \\w+)\\) << 5;\\s*(?P<s>\\w+) = M2C_FIELD\\((?P=p), (?P<st>[su]32 \\*, \\w+)\\) << 5;\\s*if \\((?P=k) < 0\\) \\{\\s*(?P<v>\\w+) = (?P=k) \\* 8;\\s*(?P<a>\\w+) = \\((?P=s) - \\((?P=v) & -\\((?P=v) < 1\\)\\)\\) << 0x10;\\s*\\} else \\{\\s*(?P=a) = (?P=s) << 0x10;\\s*\\}\\s*if \\(!\\((?P=y) & 0x20000000\\)\\) \\{\\s*(?P<b>\\w+) = (?P=t) & 0xFFFF;\\s*\\} else \\{\\s*(?P<w>\\w+) = \\(s32\\) \\((?P=y) << 0x12\\) >> 0xD;\\s*(?P=b) = \\((?P=t) - \\((?P=w) & -\\((?P=w) < 1\\)\\)\\) & 0xFFFF;\\s*\\}\\s*M2C_FIELD\\((?P=q), s32 \\*, 4\\) = \\(s32\\) \\((?P=a) \\| (?P=b)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0xE1000000 >> 16\\)$"
+        },
+        {
+          "asm_matches": "^slti \\$(?P<v>\\w+), \\$\\w+, 0x1\\nnegu \\$(?P=v), \\$(?P=v)$"
+        }
+      ],
+      "replace": "{lead}{h}RECT_CLIPPED({c}, {x} << 2, {y} << 2, {xh} << 2, {yh} << 2, M2C_FIELD(({pe}), {st}) << 5, M2C_FIELD(({pe}), {tt}) << 5, 0x400);",
+      "drop_unused": [
+        "p",
+        "k",
+        "q",
+        "r",
+        "t",
+        "s",
+        "v",
+        "a",
+        "b",
+        "w"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*#define RECT_CLIPPED\\(",
+    "text": "typedef struct { u32 w0; u32 w1; } ClipWords;\n#define RC_MAX(a, b) (((a) > (b)) ? (a) : (b))\n#define RC_MIN(a, b) (((a) < (b)) ? (a) : (b))\n#define RC_SHIFTL(v, s, w) ((u32) (((u32) (v) & ((0x01 << (w)) - 1)) << (s)))\n#define RC_CLIP(p, d) (((s16) (d) < 0) ? RC_MAX(((s16) (p) * (s16) (d)) >> 7, 0) : RC_MIN(((s16) (p) * (s16) (d)) >> 7, 0))\n#define RECT_CLIPPED(cur, xl, yl, xh, yh, s, t, d) { \\\n    { ClipWords *_g = (ClipWords *) (cur); (cur) = (void *) (_g + 1); \\\n    _g->w0 = RC_SHIFTL(0xE4, 24, 8) | RC_SHIFTL(RC_MAX((s16) (xh), 0), 12, 12) | RC_SHIFTL(RC_MAX((s16) (yh), 0), 0, 12); \\\n    _g->w1 = RC_SHIFTL(RC_MAX((s16) (xl), 0), 12, 12) | RC_SHIFTL(RC_MAX((s16) (yl), 0), 0, 12); } \\\n    { ClipWords *_g = (ClipWords *) (cur); (cur) = (void *) (_g + 1); _g->w0 = 0xE1000000; \\\n    _g->w1 = RC_SHIFTL((s) - (((s16) (xl) < 0) ? RC_CLIP(xl, d) : 0), 16, 16) | RC_SHIFTL((t) - (((yl) < 0) ? RC_CLIP(yl, d) : 0), 0, 16); } }\n"
+  },
+  "children": {
+    "all": "m2c_clipped_texture_rectangle_global_cursor",
+    "each": {
+      "family": "m2c_clipped_texture_rectangle_global_cursor_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

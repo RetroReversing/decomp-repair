@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_inlined_byte_reader_signed_count_pointer_copy",
+  "description": "A static inline reader of a packed byte record, opened in its caller: m2c names the record's address once and reads its first byte twice, `p = E; n = (u8) p[0]; if ((s8) p[0] == 0) { n = 1; } .. K / (s8) n`, where the target copies the address in the test's slot (`lb; lbu; bnez; move $a1, $v0`). The callee's own parameter is a second pointer and its count one `s8`: `p = E; in = p; n = *in; if (n == 0) { n = 1; }`, every later read through `in`. Case: a 321-instruction N64 sequence note reader with an envelope setter inlined (KMC GCC 2.7.2 -G0 -mips3 -O2).",
+  "families": [
+    "m2c_inlined_byte_reader_signed_count_pointer_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>temp_\\w+) = (?P<e>[^;{}]+);\\s*(?P<c>@IDENT@) = \\(u8\\) M2C_FIELD\\((?P=p), s8 \\*, 0\\);\\s*if \\(M2C_FIELD\\((?P=p), s8 \\*, 0\\) == 0\\) \\{\\s*(?P=c) = (?P<one>\\d+);\\s*\\}(?=[\\s\\S]*\\(s8\\) (?P=c)\\b)(?![\\s\\S]*\\b(?P=p) = )",
+      "where": [
+        {
+          "asm_matches": "^lb (?P<a>\\$\\w+), 0x0\\((?P<b>\\$\\w+)\\)\\nlbu \\$\\w+, 0x0\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{l}{p} = {e};\n{l}__{p}_in = (u8 *) {p};\n{l}{c} = *__{p}_in;\n{l}if ({c} == 0) {\n{l}    {c} = {one};\n{l}}",
+      "declare": "u8 *__{p}_in;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{p}\\b",
+          "replace": "__{p}_in"
+        },
+        {
+          "region": "after",
+          "match": "\\(s8\\) {c}\\b",
+          "replace": "{c}"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)u8 @SAME:c@;",
+      "companion": true,
+      "replace": "{l}s8 {same:c};"
+    }
+  ],
+  "children": {
+    "all": "m2c_inlined_byte_reader_signed_count_pointer_copy"
+  }
+}

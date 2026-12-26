@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "frame_zero_stored_pair_vector_ends",
+  "description": "Two frame floats 8 bytes apart of which the target stores one as an integer zero (`sw $zero, 0x20($sp)`, `swc1 $f4, 0x28($sp)`): the first and the last element of a three-float vector, `f32 sp20[3];`, whose first is set to 0.0f. As scalars nothing takes them to the frame and the constant is folded into the products after it. `frame_float_pair_vector_ends` is the same step where both are stored with `swc1`. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 3641 -> 0 on a 313-instruction movement function, the last step from its saved best.",
+  "families": [
+    "frame_zero_stored_pair_vector_ends"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:volatile[ \\t]+)?f32 sp(?P<h2>[0-9A-F]+);[ \\t]*\\n[ \\t]*(?:volatile[ \\t]+)?f32 sp(?P<h0>[0-9A-F]+);(?![\\s\\S]*&sp(?:(?P=h0)|(?P=h2))\\b)",
+      "where": [
+        {
+          "number_holds": "hex(h2) - hex(h0) == 8"
+        },
+        {
+          "asm_matches": "^(?:swc1 \\$\\w+|sw \\$zero), 0x{h0}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^(?:swc1 \\$\\w+|sw \\$zero), 0x{h2}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^sw \\$zero, 0x(?:{h0}|{h2})\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{l}f32 sp{h0}[3];"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?:volatile[ \\t]+)?f32 sp(?P<h0>[0-9A-F]+);[ \\t]*\\n[ \\t]*(?:volatile[ \\t]+)?f32 sp(?P<h2>[0-9A-F]+);(?![\\s\\S]*&sp(?:(?P=h0)|(?P=h2))\\b)",
+      "where": [
+        {
+          "number_holds": "hex(h2) - hex(h0) == 8"
+        },
+        {
+          "asm_matches": "^(?:swc1 \\$\\w+|sw \\$zero), 0x{h0}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^(?:swc1 \\$\\w+|sw \\$zero), 0x{h2}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^sw \\$zero, 0x(?:{h0}|{h2})\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{l}f32 sp{h0}[3];"
+    },
+    {
+      "match": "(?<![&\\w.>])sp(?P<r0>@SAME:h0@)\\b(?!\\[)",
+      "replace": "sp{r0}[0]"
+    },
+    {
+      "match": "(?<![&\\w.>])sp@SAME:h2@\\b(?!\\[)",
+      "replace": "sp{same:h0}[2]"
+    }
+  ],
+  "children": {
+    "all": "frame_zero_stored_pair_vector_ends"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "scalar_symbol_scaled_row_read_two_dimensional",
+  "description": "m2c's read of a table row's first halfword through a symbol it typed as one scalar, `*(&T + (i * 6))` with `extern s16 T;` (the scale is in bytes, so the C reads the wrong address), written with the table's rows, `extern s16 T[][6 / 2];` and `T[i][0]`. GCC then loads it through the symbol, `lui; addu; lh %lo(T)`, where a byte cast keeps the table's address in a register. KMC GCC 2.7.2 -O2. Case: an N64 briefing screen; with the same step for a second table 3655 -> 5.",
+  "families": [
+    "scalar_symbol_scaled_row_read_two_dimensional"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\*\\(&(?P<t>@IDENT@) \\+ \\((?P<x>@IDENT@|\\([^;{}()]*\\)) \\* (?P<k>\\d+|0x[0-9A-Fa-f]+)\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^lh[u]? \\$\\w+, %lo\\({t}\\)\\("
+        }
+      ],
+      "replace": "{t}[{x}][0]"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "companion": true,
+      "match": "^extern (?P<ty>[su]16) (?P<t>@SAME:t@);",
+      "replace": "extern {ty} {t}[][{same:k} / 2];"
+    },
+    {
+      "match": "if \\((?P<t>@SAME:t@) != 0\\)",
+      "companion": true,
+      "replace": "if ({t}[0][0] != 0)"
+    }
+  ],
+  "children": {
+    "all": "scalar_symbol_scaled_row_read_two_dimensional"
+  }
+}

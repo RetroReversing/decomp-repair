@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "goto_table_search_rechecked_for_break",
+  "description": "m2c's goto form of a counted table search with a halfword counter whose result is tested again after the loop, `c = 0; if (N != 0) { v = 0 & 0xFFFF; loop: if (T[v * K] != 0) { c += 1; v = c & 0xFFFF; if ((c & 0xFFFF) < N) { goto loop; } } t = c & 0xFFFF; if ((t < N) && (o = t * K, (TEST))) { WORK } else { goto miss; } } else { miss: TAIL }`, written as `for (c = 0; c < N; c++) { if (T[c * K] == 0) { break; } } if ((c < N) && (TEST)) { WORK } else { TAIL }` with `u16 c` and the staged offset `o` written out where it is read, so flat_table_row_subscript can type the table. Case: a 63-instruction N64 controller stick reader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): m2c's draft 1250 -> 1120, then flat_table_row_subscript 710, char_table_loaded_unsigned_u8 310, comma_reassigned_value_else_if 300, signed_read_byte_pointer_parameters 0.",
+  "families": [
+    "goto_table_search_rechecked_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@)\\s*=\\s*0;\\s*if\\s*\\((?P<g>@IDENT@)\\s*!=\\s*0\\) \\{\\s*(?P<v>@IDENT@)\\s*=\\s*0 & 0xFFFF;\\s*(?P<l>@IDENT@):\\s*if\\s*\\((?P<pre>[^;{}\\n]*?)\\b(?P=v)\\b(?P<post>[^;{}\\n]*?)\\s*!=\\s*0\\) \\{\\s*(?P=c) \\+= 1;\\s*(?P=v)\\s*=\\s*(?P=c) & 0xFFFF;\\s*if\\s*\\((?:\\(u32\\) )?\\((?P=c) & 0xFFFF\\) < (?:\\(u8\\) )?(?P=g)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=c) & 0xFFFF;\\s*if\\s*\\(\\((?P=t) < (?:\\(u8\\) )?(?P=g)\\) && \\((?P<s>@IDENT@)\\s*=\\s*(?P=t) \\* (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)), (?P<test>[^;{}\\n]*)\\)\\) \\{(?P<work>@BODY@)\\}\\s*else\\s*\\{\\s*goto (?P<b>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=b):(?P<tail>[^{}]*)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?:s32|u32|int)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "test",
+          "match": "(?<![\\w.>]){s}\\b",
+          "replace": "({c} * {k})"
+        },
+        {
+          "group": "work",
+          "match": "(?<![\\w.>]){s}\\b",
+          "replace": "({c} * {k})"
+        }
+      ],
+      "must_vanish": [
+        "v",
+        "t",
+        "s"
+      ],
+      "drop_unused": [
+        "v",
+        "t",
+        "s"
+      ],
+      "replace": "{lead}for ({c} = 0; {c} < {g}; {c}++) {\n{lead}    if ({pre}{c}{post} == 0) {\n{lead}        break;\n{lead}    }\n{lead}}\n{lead}if (({c} < {g}) && ({test})) {{work}} else {{tail}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:s32|u32|int)[ \\t]+@SAME:c@;",
+      "replace": "{ind}u16 {same:c};"
+    }
+  ],
+  "children": {
+    "all": "goto_table_search_rechecked_for_break",
+    "require_all_sites": true
+  }
+}

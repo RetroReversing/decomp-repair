@@ -1,0 +1,75 @@
+{
+ "schema": 1,
+ "id": "float_out_arguments_one_vector",
+ "description": "Three float locals declared side by side and passed together by address, `f32 a; f32 b; f32 c; .. f(&a, &b, &c);`, as one vector's elements, `f32 a[3]; .. f(&a[0], &a[1], &a[2]);`. GCC gives a scalar its place in the frame only when its address is taken, after the arrays and records declared below it, so three scalars end above every aggregate where the target has them at the bottom (`addiu $a0, $sp, 0x10; addiu $a1, $sp, 0x14; addiu $a2, $sp, 0x18`). m2c_passed_float_triple_frame_vector takes a triple whose first word alone is passed. Case: a 562-instruction N64 pass that marks which objects are in view (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 52 -> 0 as the last step.",
+ "families": [
+  "float_out_arguments_one_vector"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)f32 (?P<a>@IDENT@);[ \\t]*\\n[ \\t]*f32 (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*f32 (?P<c>@IDENT@);(?=[\\s\\S]*\\b@IDENT@\\(&(?P=a), &(?P=b), &(?P=c)\\))",
+   "where": [
+    {
+     "asm_matches": "^addiu \\$a0, \\$sp, "
+    },
+    {
+     "asm_matches": "^addiu \\$a2, \\$sp, "
+    }
+   ],
+   "replace": "{l}f32 {a}[3];",
+   "substitute": [
+    {
+     "region": "body",
+     "match": "(?<![\\w.>]){a}\\b(?!\\[)",
+     "replace": "{a}[0]"
+    },
+    {
+     "region": "body",
+     "match": "(?<![\\w.>]){b}\\b(?!\\[)",
+     "replace": "{a}[1]"
+    },
+    {
+     "region": "body",
+     "match": "(?<![\\w.>]){c}\\b(?!\\[)",
+     "replace": "{a}[2]"
+    }
+   ]
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)f32 (?P<c>@IDENT@);[ \\t]*\\n[ \\t]*f32 (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*f32 (?P<a>@IDENT@);(?=[\\s\\S]*\\b@IDENT@\\(&(?P=a), &(?P=b), &(?P=c)\\))",
+   "where": [
+    {
+     "asm_matches": "^addiu \\$a0, \\$sp, "
+    },
+    {
+     "asm_matches": "^addiu \\$a2, \\$sp, "
+    }
+   ],
+   "replace": "{l}f32 {a}[3];",
+   "substitute": [
+    {
+     "region": "body",
+     "match": "(?<![\\w.>]){a}\\b(?!\\[)",
+     "replace": "{a}[0]"
+    },
+    {
+     "region": "body",
+     "match": "(?<![\\w.>]){b}\\b(?!\\[)",
+     "replace": "{a}[1]"
+    },
+    {
+     "region": "body",
+     "match": "(?<![\\w.>]){c}\\b(?!\\[)",
+     "replace": "{a}[2]"
+    }
+   ]
+  }
+ ],
+ "children": {
+  "all": "float_out_arguments_one_vector"
+ }
+}

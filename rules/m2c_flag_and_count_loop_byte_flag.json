@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_flag_and_count_loop_byte_flag",
+  "description": "A retry loop's test as m2c writes the target's `slti; and; bnez`, `do { .. v = 0; .. v = 1; .. } while (v & (n < K));`, written as the source's `while (v && (n < K))` with the flag a byte, `u8 v`. Knowing the flag is 0 or 1 GCC makes the `&&` that `and` itself; a word flag set in the loop gives another allocation order for the values it lives beside. Taken only when the flag is set to nothing but 0 and 1. KMC GCC 2.7.2 -G0 -mips3 -O2: 460 -> 140 (the `&&` alone 195, the byte alone 410); as the last step of the hand-written source the byte alone is 55 -> 0.",
+  "families": [
+    "m2c_flag_and_count_loop_byte_flag"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)s32 (?P<f>@IDENT@);(?=[ \\t]*\\n[^\\0]*^[ \\t]*(?P=f) = 0;)(?=[^\\0]*^[ \\t]*(?P=f) = 1;)(?=[^\\0]*\\} while \\((?P=f)(?: > 0| != 0)? & \\()(?![^\\0]*\\b(?P=f) (?:[-+*/&|^]|<<|>>)?= (?![01];))(?![^\\0]*(?:&(?P=f)\\b|\\b(?P=f)(?:\\+\\+|--)))",
+      "replace": "{i}u8 {f};"
+    },
+    {
+      "match": "\\} while \\(@SAME:f@(?: > 0| != 0)? & (?P<t>\\([^;{}()&|]+ < [^;{}()&|]+\\))\\);",
+      "replace": "} while ({same:f} && {t});",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_flag_and_count_loop_byte_flag"
+  }
+}

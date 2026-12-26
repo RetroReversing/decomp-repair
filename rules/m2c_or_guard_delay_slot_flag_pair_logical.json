@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_or_guard_delay_slot_flag_pair_logical",
+  "description": "m2c's reading of `if ((P || Q) && a == 0 && b == 0 ..)` whose `a == 0` the target computes in the delay slots of both tests: `t = a == 0; if ((P) || (t = a == 0, (Q))) { u = b == 0; if ((t & u) ..`. The two flag locals go: `if ((P) || (Q)) { if ((a == 0) && (b == 0) ..`, and each later read of u is the test itself. Case: a 362-instruction N64 message loop (KMC GCC 2.7.2 -G0 -mips3 -O2), 1585 -> 975, 4615 -> 4025 from the saved m2c best, and 775 -> 565 after m2c_zero_test_and_flag_logical.",
+  "families": [
+    "m2c_or_guard_delay_slot_flag_pair_logical"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<a>@IDENT@) == 0;\\s*\\n[ \\t]*if \\((?P<p>\\([^(){};]*\\)) \\|\\| \\((?P=t) = (?P=a) == 0, (?P<q>\\([^(){};]*\\))\\)\\) \\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<u>@IDENT@) = (?P<b>@IDENT@) == 0;\\s*\\n[ \\t]*if \\(\\((?P=t) & (?P=u)\\)",
+      "replace": "{lead}if ({p} || {q}) {\n{in}if (({a} == 0) && ({b} == 0)",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){u}\\b",
+          "replace": "({b} == 0)",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t",
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_or_guard_delay_slot_flag_pair_logical"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "last_index_stepped_again_in_guard",
+  "description": "A last index worked out again inside a guard, `v = p->n - 1; if (c) { v = p->n - 3; }`, where the target loads the count once and takes the difference off the value it has (`addiu $v0, $v0, -1; .. addiu $v0, $v0, -2`): written as the step it was, `v -= 2;`. The value is the same. Case: an 1812-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -O2), 215 -> 0 with the member (`q->end = p->n - 1; .. q->end -= 2;`); on a plain local the two spellings were the same code.",
+  "families": [
+    "last_index_stepped_again_in_guard",
+    "last_index_stepped_again_in_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<head>(?<![\\w.>])(?P<v>@IDENT@(?:->@IDENT@)?) = (?P<e>@IDENT@->@IDENT@) - 1;\\s*if \\((?P<c>[^;{}]+)\\) \\{\\s*)(?P=v) = (?P=e) - 3;(?P<tail>\\s*\\})",
+      "replace": "{head}{v} -= 2;{tail}"
+    }
+  ],
+  "children": {
+    "all": "last_index_stepped_again_in_guard",
+    "each": {
+      "family": "last_index_stepped_again_in_guard_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

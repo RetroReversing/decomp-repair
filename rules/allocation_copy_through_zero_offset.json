@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "allocation_copy_through_zero_offset",
+  "description": "A block allocated in two arms and kept under two names, `if (c) { obj = mem = f(n); } else { obj = mem = g(n); }`, where the target copies the result once behind the join (`move $v1, $v0` in each arm, then `move $s0, $v1`) and goes on adding offsets to the first register while it stores through the second. A plain `obj = mem;` at the join can't give that: cse makes one name stand for both, and local-alloc's optimize_reg_copy_1 rewrites what is left. The copy was a sum with a zero the compiler can't see at that point, the first entry of a list of section offsets: `off0 = 0;` set in an earlier basic block and `obj = (void *)(mem + off0);` at the join, which reload turns into `addu $s0, $v1, $zero`. The zero is set right behind the last closing brace before the sizes are added up; at the head of the function it changes the register order (35 for 0). Case: an N64 action game's model loader (SN GCC 2.8.1 -O2 -mips3, 416 instructions), 95 -> 0.",
+  "families": [
+    "allocation_copy_through_zero_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<close>\\}[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<run>[^{}]+;[ \\t]*\\n[ \\t]*if\\s*@PARENS@\\s*\\{\\s*)(?P<obj>@IDENT@)\\s*=\\s*(?P<mem>@IDENT@)\\s*=\\s*(?P<one>(?:\\([\\w ]+\\*+\\)\\s*)?@IDENT@@PARENS@)\\s*;(?P<mid>\\s*\\}\\s*else\\s*\\{\\s*)(?P=obj)\\s*=\\s*(?P=mem)\\s*=\\s*(?P<two>(?:\\([\\w ]+\\*+\\)\\s*)?@IDENT@@PARENS@)\\s*;(?P<end>\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "obj",
+            "from": [
+              "mem"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "mem",
+            "type": "(?:u8|s8|char|unsigned char|void) \\*|s32|u32|int"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move) \\$s\\d, \\$v1(?:, \\$zero)?\\naddiu \\$\\w+, \\$v1, "
+        }
+      ],
+      "replace": "{close}{lead}__off0 = 0;\n{lead}{run}{mem} = {one};{mid}{mem} = {two};{end}\n{lead}{obj} = (void *)({mem} + __off0);",
+      "declare": "s32 __off0;"
+    }
+  ],
+  "children": {
+    "all": "allocation_copy_through_zero_offset"
+  }
+}

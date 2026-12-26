@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "point_outer_components_stored_last",
+  "description": "A point worked out one component after another into a local record, `v.x = X; v.y = Y; v.z = Z;` (none of the three reading v), with x and z held in float locals and stored once z is known: `x = X; v.y = Y; z = Z; v.x = x; v.z = z;`. The target stores the middle component first, while the sums of the other two still run, and the outer two together at the end. SN GCC 2.8.1 -O2, a model's centre through its matrix in an N64 action game's light set-up: 2845 -> 0.",
+  "families": [
+    "point_outer_components_stored_last",
+    "point_outer_components_stored_last_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\.x = (?P<x>[^;{}=]+);\\s*(?P=v)\\.y = (?P<y>[^;{}=]+);\\s*(?P=v)\\.z = (?P<z>[^;{}=]+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "y",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "z",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{ __typeof__({v}.x) __out_x, __out_z; __out_x = {x}; {v}.y = {y}; __out_z = {z}; {v}.x = __out_x; {v}.z = __out_z; }"
+    }
+  ],
+  "children": {
+    "all": "point_outer_components_stored_last",
+    "each": {
+      "family": "point_outer_components_stored_last_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

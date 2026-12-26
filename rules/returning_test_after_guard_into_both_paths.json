@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "returning_test_after_guard_into_both_paths",
+  "description": "An early return tested right after a guarded block, `if (c) { ..; p->m = 0; } if (p->n == 0) { stop(e, p); return; }`, written on both paths: `if (c) { ..; p->m = 0; if (p->n == 0) { stop(e, p); return; } } else if (p->n == 0) { stop(e, p); return; }`. Same program: the test runs once either way. GCC 2.7.2 (KMC, -O2) cross-jumps the two copies after scheduling, back to the branch only, so the target loads the tested member twice, once before the guarded block's last store (`lhu n; j; sh $zero, m`) and once on the path around it; with one copy there is a single load after the join and the inner branches turn likely. Taken only when the guarded block has no `else`, ends in a store to a member, and the returning arm is one call and `return;`. Case, a 636-instruction N64 path follower (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 600 -> 0.",
+  "families": [
+    "returning_test_after_guard_into_both_paths"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if @PARENS@ \\{)(?P<body>@BODY@)(?P<last>\\n[ \\t]*(?:@IDENT@->@IDENT@|M2C_FIELD\\([^;{}\\n]*\\)) = [^;{}\\n]+;)\\s*\\}\\s*\\n[ \\t]*if \\((?P<t>[^;{}\\n]+)\\) \\{\\s*(?P<call>@IDENT@\\([^;{}]*\\);)\\s*return;\\s*\\}(?!\\s*else)",
+      "replace": "{lead}{head}{body}{last}\n{lead}    if ({t}) {\n{lead}        {call}\n{lead}        return;\n{lead}    }\n{lead}} else if ({t}) {\n{lead}    {call}\n{lead}    return;\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "returning_test_after_guard_into_both_paths",
+      "max": 4
+    }
+  }
+}

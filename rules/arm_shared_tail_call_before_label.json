@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "arm_shared_tail_call_before_label",
+  "description": "An arm that lost the call it shares with its `else`: `if (a) { A } else { B f(4, -10000); break; } } slow: f(4, 50);`. GCC's jump2 merges the equal ends of two arms, so the first arm ends in a jump into the second (`j` to the `addiu $a0` before `jal f`), and a draft that reads the jump as one to the label below sends the first arm to the label's call of the same function. The call and the `break` are written at the end of the first arm too; the compiler merges them again. The program changes, and the judge sees one jump: SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a 442-instruction N64 event script, 150 -> 0 as the last step.",
+  "families": [
+    "arm_shared_tail_call_before_label"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)\\}\\s*else\\s*\\{(?P<b>[^{}]*?)\\n(?P<l>[ \\t]*)(?P<call>(?P<f>@IDENT@)\\s*@PARENS@\\s*;)\\s*break\\s*;(?P<e>\\s*\\}\\s*\\}?\\s*)(?P<lab>@IDENT@)\\s*:(?!:)(?P<s>\\s*)(?P=f)\\s*\\(",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lab",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{call}\n{l}break;\n{i}} else {{b}\n{l}{call}\n{l}break;{e}{lab}:{s}{f}("
+    }
+  ],
+  "children": {
+    "all": "arm_shared_tail_call_before_label"
+  }
+}

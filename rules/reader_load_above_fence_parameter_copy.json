@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "reader_load_above_fence_parameter_copy",
+  "description": "A character reader whose load stands inside a `do { } while (0)` in the body, run as the function's first statement: the load leaves the fence, `ch = *in++; do { ch = ch ? (n++, ch) : 0; } while (0);`, and the second parameter is copied into a local at the head (`u8 *fmt = fmt0;`). For a third or later parameter kept in its stack home whose store the target has in the first branch's delay slot. GCC 2.8.1's sched1 keeps the leading run of parameter copies in place; combine folds the copied parameter into the local and leaves a deleted note, which ends that run, so the next parameter's copy may move, and the fence's loop note (a scheduling barrier) no longer stands above the load. Each half alone changes nothing. Case: a 690-instruction N64 sscanf core (sn-n64-281 -mips3 -O2), `sw $a2` in the first `beqz` slot: 120 -> 1 (the 1 is switch labels), then 0.",
+  "families": [
+    "reader_load_above_fence_parameter_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{\\s*(?P<load>(?P<v>@IDENT@)\\s*=\\s*\\*\\s*(?P<in>@IDENT@)\\+\\+\\s*;)\\s*(?P<rest>[^{}]*;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;(?P<mid>[^;{}]*?)\\b(?P<q>@PARAM1@)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?P<t>\\w+ \\*+|\\w+)"
+          }
+        },
+        {
+          "asm_matches": "^(?:beqz|bnez)\\w* [^\\n]*\\nsw \\$a[23], 0x[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{load}\n{lead}do { {rest} } while (0);{mid}{q}",
+      "declare": "{type_of:t} {q} = {q}0;"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?P<sq>@PARAM1@)\\b(?=\\s*[,)]|\\s*\\Z)",
+      "replace": "{sq}0"
+    }
+  ],
+  "children": {
+    "all": "reader_load_above_fence_parameter_copy",
+    "require_all_sites": true
+  }
+}

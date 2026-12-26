@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "element_address_local_after_first_member_store",
+  "description": "Two member stores in a row through one subscripted element, `A[i].m = K; A[i].n = <a call's result>;`: the element's address is taken into a pointer after the first store and the second goes through it, `A[i].m = K; p = &A[i]; p->n = ..`. GCC 2.8 then has two pseudos for the address, a block-local one the first store uses and p's, set before the call and alive over it (`addu $v1, $v1, $s6; move $s0, $v1; .. sb $v0, 4($v1)` ahead of the `jal`, `sb $v1, 5($s0)` behind it); subscripts in both stores compute the address straight into the saved register (an N64 game, SN GCC 2.8.1 -O2 -mips3: 1764 -> 64).",
+  "families": [
+    "element_address_local_after_first_member_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)\\[(?P<i>[^\\[\\];{}=\\n]+)\\]\\.(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[^;{}=()\\n]+);[ \\t]*\\n[ \\t]*(?P=base)\\[(?P=i)\\]\\.(?P<n>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<v>[^;{}]*@IDENT@[ \\t]*\\([^;{}]*);",
+      "where": [
+        {
+          "asm_matches": "^(?:move \\$s\\d, \\$[av]\\d|addu \\$s\\d, \\$[av]\\d, \\$zero)$"
+        }
+      ],
+      "replace": "{lead}{base}[{i}].{m} = {k};\n{lead}{base}_elem = &{base}[{i}];\n{lead}{base}_elem->{n} = {v};",
+      "declare": "__typeof__(&{base}[0]) {base}_elem;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "element_address_local_after_first_member_store",
+      "max": 6
+    }
+  }
+}

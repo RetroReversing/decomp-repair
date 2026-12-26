@@ -1,0 +1,58 @@
+{
+ "schema": 1,
+ "id": "masked_float_compare_u8_inline_predicate",
+ "description": "A float comparison whose 0 or 1 the target makes in a register in two arms, masks to a byte and tests again, `c.lt.s a, b; bc1f L; ..; j M; li v0, 1; L: move v0, zero; M: andi v0, v0, 0xFF; beqz v0, ..`, which m2c drafts as a flag set in an `if`/`else` and tested with `& 0xFF`: written as a `static inline` predicate that returns `u8`, `if (__repair_f32_less(a, b))`. In the C as drafted GCC folds the two arms to a zeroed flag and a conditional one and drops the join; only the inlined `u8` return keeps the arms and the mask. The float sibling of masked_flag_u8_inline_predicate (a bit test). A sum of squares against a literal is the usual shape: a \"closer than\" helper on two points. Case: a 284-instruction N64 path follower with two such tests (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 650 -> 110 with both in one child.",
+ "families": [
+  "masked_float_compare_u8_inline_predicate",
+  "masked_float_compare_u8_inline_predicate_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 99,
+ "gate": [
+  {
+   "asm_has": [
+    "c.lt.s"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "\\bif[ \\t]*\\([ \\t]*(?P<a>(?:[^;{}=<>!&|?]|->){1,120}?)[ \\t]*<[ \\t]*(?P<b>-?(?:[0-9]+\\.[0-9]*|\\.[0-9]+)[fF]?|@IDENT@)[ \\t]*\\)\\s*\\{\\s*(?P<f>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=f)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}\\s*if[ \\t]*\\([ \\t]*(?P=f)[ \\t]*&[ \\t]*0x[fF]{2}[ \\t]*\\)",
+   "where": [
+    {
+     "asm_matches": "^c\\.lt\\.s [^\\n]*\\n(?:nop\\n)*bc1f [^\\n]*\\n[^\\n]*\\nj [^\\n]*\\naddiu (?P<r>\\$\\w+), \\$zero, 0x1\\n(?:\\S+:\\n)?(?:addu|move|daddu) (?P=r), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+    }
+   ],
+   "replace": "if (__repair_f32_less({a}, {b}))",
+   "drop_unused": [
+    "f"
+   ]
+  },
+  {
+   "match": "\\bif[ \\t]*\\([ \\t]*(?P<a>(?:[^;{}=<>!&|?]|->){1,120}?)[ \\t]*>[ \\t]*(?P<b>-?(?:[0-9]+\\.[0-9]*|\\.[0-9]+)[fF]?|@IDENT@)[ \\t]*\\)\\s*\\{\\s*(?P<f>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=f)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}\\s*if[ \\t]*\\([ \\t]*(?P=f)[ \\t]*&[ \\t]*0x[fF]{2}[ \\t]*\\)",
+   "where": [
+    {
+     "asm_matches": "^c\\.lt\\.s [^\\n]*\\n(?:nop\\n)*bc1f [^\\n]*\\n[^\\n]*\\nj [^\\n]*\\naddiu (?P<r>\\$\\w+), \\$zero, 0x1\\n(?:\\S+:\\n)?(?:addu|move|daddu) (?P=r), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+    }
+   ],
+   "replace": "if (__repair_f32_less({b}, {a}))",
+   "drop_unused": [
+    "f"
+   ]
+  }
+ ],
+ "prepend_unless_declared": {
+  "pattern": "\\b__repair_f32_less\\s*\\(\\s*f32",
+  "text": "static inline u8 __repair_f32_less(f32 a, f32 b) { if (a < b) return 1; return 0; }\n"
+ },
+ "children": {
+  "all": "masked_float_compare_u8_inline_predicate",
+  "each": {
+   "family": "masked_float_compare_u8_inline_predicate_one",
+   "when_sites_over": 1,
+   "max": 4
+  }
+ }
+}

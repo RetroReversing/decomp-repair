@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "packet_cursor_copy_before_null_test",
+  "description": "A display list's packet cursor copied from the allocated list after the null test, its first packet stored through it unstepped and the list handed on as `dl + 1`: `dl = alloc(n); if (dl == 0) { return; } m = dl; ... m->w0 = A; m->w1 = B; r = draw(dl + 1, ..);`. The copy goes before the test and the packet is written with the stepped cursor, `m = dl; if (dl == 0) { return; } ... { T *__packet = m++; __packet->w0 = A; __packet->w1 = B; } r = draw(m, ..);`, at every list of the function at once. With one cursor shared by the lists, GCC 2.8.1 then keeps the list and the cursor in two saved registers (`move $s0, $v0; beqz $s0; move $s4, $s0`) where it joined them before. The copy alone is worse (375 -> 640), so is the step alone no better. SN GCC 2.8.1 N64, three lists: 375 -> 180 (0 with the function's flag local and fences opened too).",
+  "families": [
+    "packet_cursor_copy_before_null_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<test>if \\((?P<dl>@IDENT@) == (?:0|NULL)\\) \\{\\s*return;\\s*\\})[ \\t]*\\n[ \\t]*(?P<m>@IDENT@) = (?P=dl);[ \\t]*\\n(?:[ \\t]*(?P=dl) = (?P=m);[ \\t]*\\n)?",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{dl} = \\w+\\([^;]*\\);\\s*\\Z"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{m} = {dl};\n{lead}{test}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)->(?P<a>@IDENT@) = (?P<x>[^;=]+);[ \\t]*\\n[ \\t]*(?P=m)->(?P<b>@IDENT@) = (?P<y>[^;=]+);[ \\t]*\\n(?P<call>[ \\t]*(?:@IDENT@ = )?@IDENT@\\()(?P<dl>@IDENT@) \\+ 1,",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "(?P<rec>\\w+ \\*)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{m} = {dl};"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}  {type_of:rec}__packet = {m}++;\n{lead}  __packet->{a} = {x};\n{lead}  __packet->{b} = {y};\n{lead}}\n{call}{m},"
+    }
+  ],
+  "children": {
+    "all": "packet_cursor_copy_before_null_test",
+    "require_all_sites": true
+  }
+}

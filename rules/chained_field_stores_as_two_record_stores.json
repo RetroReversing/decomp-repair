@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "chained_field_stores_as_two_record_stores",
+  "description": "One value stored to the same field of two records that globals point at, chained through m2c's casts, `(*(s32 *)((s8 *)A + K)) = (*(s32 *)((s8 *)B + K)) = 0;`, as two statements on record members, A's first. The order of the two pointers' loads and their registers follow; as two cast stores the second load waits for the first store (member stores do not alias a scalar global in GCC 2.7.2). Case: a 282-instruction N64 actor group updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 3460 -> 2109 -> 154 -> 134 -> 0 by parameter_offset_read_through_base_local, constant_quotient_by_global_just_set, chained_field_stores_as_two_record_stores and counted_guard_loop_through_record_members; this step 154 -> 134 for one of its two sites (209 as two cast stores, 874 with both sites).",
+  "families": [
+    "chained_field_stores_as_two_record_stores",
+    "chained_field_stores_as_two_record_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\) ?(?P<a>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+)\\)\\) = \\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\) ?(?P<b>@IDENT@) \\+ (?P<k2>(?P=k))\\)\\) = (?P<v>\\w+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "declare_above": "typedef struct { u8 pad[{k}]; s32 value; } RuleField{k};",
+      "replace": "{ind}((RuleField{k} *) {a})->value = {v};\n{ind}((RuleField{k} *) {b})->value = {v};"
+    }
+  ],
+  "children": {
+    "all": "chained_field_stores_as_two_record_stores",
+    "each": {
+      "family": "chained_field_stores_as_two_record_stores_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "reset_then_step_field_in_place",
+  "description": "A field zeroed with its neighbour when it has the wrong sign, stepped and clamped, as m2c or a search leaves it through temporaries: `t = p->v; v = t + K; if (t < 0) { p->v = 0; p->m = 0; v = p->v + K; } p->v = v; if (v >= L) ..` (or with the step in both arms), written on the field, `if (p->v < 0) { p->m = 0; p->v = 0; } p->v = p->v + K; if (p->v >= L) ..`. reorg.c makes the two copies of the step itself: it finds the field's load at the branch target redundant and takes the `addiu` behind it for the slot. The tested field is cleared last. Case: func_8004C078 of an N64 game, a 905-instruction camera and light sequence updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 11795 -> 0 in a chain of rules, one run of byte stores put in address order by hand: both blocks 735 -> 420.",
+  "families": [
+    "reset_then_step_field_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = (?P<f>(?:M2C_FIELD\\([^;{}=\\n]*\\)|[^;{}=\\n]*->\\w+));[ \\t]*\\n?[ \\t]*(?P<v>@IDENT@) = (?P=t) (?P<o>[-+]) (?P<k>\\w+);[ \\t]*\\n?[ \\t]*if \\((?P=t) (?P<c>[<>]=?) 0\\)[ \\t]*\\n?[ \\t]*\\{[ \\t]*\\n?[ \\t]*(?:(?P=f) = 0;[ \\t]*\\n[ \\t]*(?P<z1>[^;{}=\\n]+) = 0;|(?P<z2>[^;{}=\\n]+) = 0;[ \\t]*\\n[ \\t]*(?P=f) = 0;)[ \\t]*\\n?[ \\t]*(?:do \\{ )?(?P=v) = (?P=f) (?P=o) (?P=k);(?: \\} while \\(0\\);)?[ \\t]*\\n?[ \\t]*\\}[ \\t]*\\n?[ \\t]*(?P=f) = (?P=v);[ \\t]*\\n?[ \\t]*if \\((?P=v) (?P<c2>[^;{}\\n]+)\\)",
+      "replace": "{ind}if ({f} {c} 0)\n{ind}{\n{ind}    {z1}{z2} = 0;\n{ind}    {f} = 0;\n{ind}}\n{ind}{f} = {f} {o} {k};\n{ind}if ({f} {c2})"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = (?P<f>(?:M2C_FIELD\\([^;{}=\\n]*\\)|[^;{}=\\n]*->\\w+));[ \\t]*\\n?[ \\t]*if \\((?P=t) (?P<c>[<>]=?) 0\\)[ \\t]*\\n?[ \\t]*\\{[ \\t]*\\n?[ \\t]*(?:(?P=f) = 0;[ \\t]*\\n[ \\t]*(?P<z1>[^;{}=\\n]+) = 0;|(?P<z2>[^;{}=\\n]+) = 0;[ \\t]*\\n[ \\t]*(?P=f) = 0;)[ \\t]*\\n?[ \\t]*(?P<v>@IDENT@) = (?P=f) (?P<o>[-+]) (?P<k>\\w+);[ \\t]*\\n?[ \\t]*\\}[ \\t]*\\n?[ \\t]*else[ \\t]*\\n?[ \\t]*\\{[ \\t]*\\n?[ \\t]*(?P=v) = (?P=t) (?P=o) (?P=k);[ \\t]*\\n?[ \\t]*\\}[ \\t]*\\n?[ \\t]*(?P=f) = (?P=v);[ \\t]*\\n?[ \\t]*if \\((?P=v) (?P<c2>[^;{}\\n]+)\\)",
+      "replace": "{ind}if ({f} {c} 0)\n{ind}{\n{ind}    {z1}{z2} = 0;\n{ind}    {f} = 0;\n{ind}}\n{ind}{f} = {f} {o} {k};\n{ind}if ({f} {c2})"
+    }
+  ],
+  "children": {
+    "all": "reset_then_step_field_in_place"
+  }
+}

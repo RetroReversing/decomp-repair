@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_word_read_into_halfword_member_is_byte",
+  "description": "m2c's read of a table it could not type, stored in a halfword member as the low half of a word, `M2C_FIELD(p, u16 *, K) = (u16) *(s32 *)(a + b);`, read as the byte it is, `*(u8 *)(a + b)`. Taken only where the target loads a byte (`lbu r, 0x0(s)`) and stores that register with `sh r, K(..)` a few instructions later: the word read is another program. Beside stored_byte_copy_byte_read, which needs an `sb`. Case: a 321-instruction N64 sequence note reader (KMC GCC 2.7.2 -G0 -mips3 -O2), its drum table's entry: 200 points, 320 -> 120.",
+  "families": [
+    "m2c_word_read_into_halfword_member_is_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?P<h>M2C_FIELD\\([^;{}=]*?, [su]16 \\*, (?P<k>0x[0-9A-Fa-f]+)\\) = )\\([su]16\\) \\*\\(s32 \\*\\)(?=\\()",
+      "where": [
+        {
+          "asm_matches": "(?i)^lbu (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:(?!\\w+ (?P=r),|jal|:)[^\\n]*\\n)?(?:(?!\\w+ (?P=r),|jal|:)[^\\n]*\\n)?(?:(?!\\w+ (?P=r),|jal|:)[^\\n]*\\n)?sh (?P=r), {k}\\("
+        }
+      ],
+      "replace": "{h}*(u8 *)"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_read_into_halfword_member_is_byte"
+  }
+}

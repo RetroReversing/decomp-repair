@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "limit_goto_arm_to_clamp_in_both_arms",
+  "description": "Two one-sided clamps whose equal bodies the compiler merged, as a draft writes them with a shared limit local and a jump, `if (C) { l = A; if (X < l) goto L; } else { l = B; if (l < X) { L: m = l; n = l; REST } }`, written with the limits in place and the body in both arms: `if (C) { if (X < A) { m = A; n = A; REST } } else { if (X > B) { m = B; n = B; REST } }` (l kept in the body costs a register move). The target compares in each arm, value loaded before the literal, and shares the branch from there on. SN GCC 2.8.1 -O2, an N64 action game's lift: 740 -> 80, then exact with its loop as a for.",
+  "families": [
+    "limit_goto_arm_to_clamp_in_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^;{}]+)\\)\\s*\\{\\s*(?P<l>@IDENT@) = (?P<a>[^;{}]+);\\s*if \\((?P<x>[^;{}<]+?) < (?P=l)\\)\\s*(?:\\{\\s*)?goto (?P<g>@IDENT@);\\s*(?:\\}\\s*)?\\}\\s*else\\s*\\{\\s*(?P=l) = (?P<b>[^;{}]+);\\s*if \\((?P=l) < (?P=x)\\)\\s*\\{\\s*(?P=g):\\s*(?P<m1>[^;{}=]+?) = (?P=l);\\s*(?P<m2>[^;{}=]+?) = (?P=l);(?P<body>@BODY@)\\}\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{l}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}) { if ({x} < {a}) { {m1} = {a}; {m2} = {a};{body} } } else { if ({x} > {b}) { {m1} = {b}; {m2} = {b};{body} } }"
+    }
+  ],
+  "children": {
+    "all": "limit_goto_arm_to_clamp_in_both_arms"
+  }
+}

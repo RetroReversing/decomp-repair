@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "preset_one_result_returned_by_test",
+  "description": "m2c's result local on a guarded test: `v = 0; if (G) { WORK v = 1; if (C) { return 0; } return v; } return v;` returns 1 from the test itself and shares the last return: `v = 0; if (G) { WORK if (!(C)) { return 1; } } return v;`. GCC 2.7.2 folds the first form to `sltiu`; the target branches (`beqz; li 1; j; move 0`).",
+  "families": [
+    "preset_one_result_returned_by_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<v>@IDENT@)(?P<head>\\s*=\\s*0\\s*;\\s*if\\s*\\([^;{}]*\\)\\s*\\{)(?P<work>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)\\b(?P=v)\\s*=\\s*1\\s*;\\s*if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\{\\s*return\\s+0\\s*;\\s*\\}\\s*return\\s+(?P=v)\\s*;(?P<end>\\s*\\}\\s*return\\s+(?P=v)\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "work",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{v}{head}{work}if (!({c:strip})) {\n            return 1;\n        }{end}"
+    }
+  ],
+  "children": {
+    "all": "preset_one_result_returned_by_test"
+  }
+}

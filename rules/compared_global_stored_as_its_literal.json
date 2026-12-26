@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "compared_global_stored_as_its_literal",
+  "description": "A global stored inside the block entered on its equality with a literal, `if (G == 1) { .. p->f = G; .. q->f = G; .. G = 0; }`, written as the literal: `p->f = 1;`. m2c names the global because the target stores the register the test loaded (`lw $a1, %lo(G)($a1); li $v0, 1; bne $a1, $v0; ..; sw $a1, 0x40($v0)`), which GCC's cse picks for the constant after the test. The global itself is loaded again after the first store through a pointer. Every such store in one child; the draft pass meets it in any mode or state handler. Case: a 381-instruction N64 inventory handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 240 -> 0 as the last step.",
+  "families": [
+    "compared_global_stored_as_its_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:@IDENT@\\([^;\\n]*\\)|@IDENT@->[^;=\\n(]*|\\*[^;=\\n]*) = )(?:\\((?:s32|u32|int)\\) ?)?(?P<g>@IDENT@);",
+      "nearest": "^[ \\t]*(?:\\} else )?if \\({g} == (?P<k>-?[0-9]\\w*)\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:addi?u|li|ori) (?P<c>\\$\\w+), [^\\n]*\\nbnel? (?:(?P=r), (?P=c)|(?P=c), (?P=r)),"
+        }
+      ],
+      "replace": "{lead}{k};"
+    }
+  ],
+  "children": {
+    "all": "compared_global_stored_as_its_literal"
+  }
+}

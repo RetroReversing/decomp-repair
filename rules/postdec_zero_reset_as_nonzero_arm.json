@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "postdec_zero_reset_as_nonzero_arm",
+  "description": "A countdown tested on its old value and reset when it was zero, `if (n-- == 0) { n = period; .. }`, written with the step in an arm of its own: `if (n != 0) { n--; } else { n = period; .. }`. The value is the same, because the zero arm sets the counter before anything reads it, so a block whose first statement is not that reset is left alone, and one that has an `else` already. With the post-decrement GCC keeps the old value in a register of its own and tests the copy (`move $v0, $fp; bnez $v0, L; addiu $fp, $fp, -1`, or a compare with -1 when the counter is unsigned); the target tests the counter itself and steps it in the delay slot (`bnez $s7, L; addiu $s7, $s7, -1`). A 670-instruction credits screen, KMC GCC 2.7.2 -G0 -mips3 -O2: 185 -> 85, then `shared_store_constant` 0.",
+  "families": [
+    "postdec_zero_reset_as_nonzero_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 240,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<n>@IDENT@)-- == 0\\) \\{(?P<gap>[ \\t]*\\n[ \\t]*)(?P<set>(?P=n) = (?![^;\\n]*\\b(?P=n)\\b)[^;\\n]*;)(?P<rest>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^bnez (?P<r>\\$\\w+), [^\\n]*\\naddiu (?P=r), (?P=r), -(?:1|0x1)$"
+        }
+      ],
+      "replace": "{lead}if ({n} != 0) {\n{lead}    {n}--;\n{lead}} else {{gap}{set}{rest}}"
+    }
+  ],
+  "children": {
+    "all": "postdec_zero_reset_as_nonzero_arm"
+  }
+}

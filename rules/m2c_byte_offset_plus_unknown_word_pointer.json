@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_offset_plus_unknown_word_pointer",
+  "description": "A record table behind a global pointer m2c declares `extern M2C_UNK *G;` and reaches by a byte offset kept in a local, `M2C_FIELD((off + G), s32 *, K)` and `p = off + G;`: `M2C_UNK` is a word, so C scales the byte offset by four again (`sll 7` for `sll 5`, a step of 0x170 for 0x5C) and reads other memory. Written as the integer sum `off + (s32) G` at every place at once; the sum also keeps the offset as `addu`'s first operand, which a byte pointer does not (1475 -> 1205 with `extern s8 *G;`, 1170 with the integer sum). m2c_scaled_unknown_table_bytes is the twin for a table named directly. Case: a 342-instruction N64 asset-table loader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3390 -> 3085 from m2c's best, 1475 -> 1170 after its lost stores and first loop are back.",
+  "families": [
+    "m2c_byte_offset_plus_unknown_word_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "(?P<h>\\bM2C_FIELD\\(\\(?)(?P<o>@IDENT@) \\+ (?P<g>@IDENT@)(?P<t>\\)?,)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": "{h}{o} + (s32) {g}{t}"
+    },
+    {
+      "match": "^(?P<h>[ \\t]*@IDENT@ = )(?P<o>@IDENT@) \\+ (?P<g>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": "{h}(void *) ({o} + (s32) {g});"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_offset_plus_unknown_word_pointer"
+  }
+}

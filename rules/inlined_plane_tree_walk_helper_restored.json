@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "inlined_plane_tree_walk_helper_restored",
+  "description": "A splitting-plane tree walk inlined in the function that draws a model (the start of the walk's own function: the axis switch, one limit test a case, two recursive calls with s16 coordinates truncated from three floats, m2c's shared `block_N` arms around it): a call of a `static inline` copy of the walk, whose body is the matched walk beside it. The inlined parameters give the target its saved copies and the address of the cursor kept in a saved register.",
+  "families": [
+    "inlined_plane_tree_walk_helper_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<a2>@IDENT@) = (?P<gfx>@IDENT@);\\s*(?P<f1>@IDENT@) = \\(s32\\) (?P<y>@IDENT@);\\s*(?P<f0>@IDENT@) = \\(s32\\) (?P<x>@IDENT@);\\s*(?P<f2>@IDENT@) = \\(s32\\) (?P<z>@IDENT@);\\s*(?P<gl>@IDENT@) = (?P=a2);\\s*(?P<t2>@IDENT@) = \\(\\((?P<rt>\\(@IDENT@ \\*\\)) (?P<nd>@IDENT@)\\)->@IDENT@\\);\\s*(?P<k>@IDENT@) = \\(\\((?P=rt) (?P=nd)\\)->@IDENT@\\);\\s*(?P<t1>@IDENT@) = \\(\\((?P=rt) (?P=nd)\\)->@IDENT@\\);\\s*if\\s*\\((?P=k) != (?P<n1>\\w+)\\)\\s*\\{\\s*if\\s*\\((?P=k) >= \\w+\\)\\s*\\{\\s*if\\s*\\(\\((?P=k) != (?P<n2>\\w+)\\) && \\((?P=k) == (?P<n3>\\w+)\\)\\)\\s*\\{\\s*(?P<c3>[^{}]*?;)\\s*\\}\\s*else\\s*\\{\\s*goto (?P<L13>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\((?P=k) != (?P<n0>\\w+)\\)\\s*\\{\\s*(?P=L13):\\s*(?P<a>@IDENT@) = (?P=t1);\\s*if\\s*\\(\\(s16\\) (?P=f1) < (?P<lim>[^;{}]+?)\\)\\s*\\{\\s*goto (?P<L14>@IDENT@);\\s*\\}\\s*(?P=a) = (?P=t2);\\s*goto (?P<L16>@IDENT@);\\s*\\}\\s*(?P<v>@IDENT@) = (?P=f0) << 0x10;\\s*goto (?P<L10>@IDENT@);\\s*(?:goto @IDENT@;\\s*)?\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v) = (?P=f2) << 0x10;\\s*(?P=L10):\\s*(?P=a) = (?P=t1);\\s*if\\s*\\(\\((?P=v) >> 0x10\\) >= (?P<limb>[^;{}]+?)\\)\\s*\\{\\s*(?P=a) = (?P=t2);\\s*(?P=L16):\\s*(?P<s>@IDENT@) = (?P=t1);\\s*\\}\\s*else\\s*\\{\\s*(?P=L14):\\s*(?P=s) = (?P=t2);\\s*\\}\\s*(?P<L17b>@IDENT@):\\s*(?P<fn>@IDENT@)\\(&(?P=gl), (?P=a), \\(s16\\) (?P=f0), \\(s16\\) (?P=f1), \\(s32\\) \\(s16\\) (?P=f2)\\);\\s*(?P=fn)\\(&(?P=gl), (?P=s), \\(s16\\) (?P=f0), \\(s16\\) (?P=f1), \\(s32\\) \\(s16\\) (?P=f2)\\);\\s*(?P=gfx) = (?P=gl);\\s*\\}",
+      "replace": "{fn}__inlined((__WalkPacket **) &{gfx}, (__WalkNode *) {nd}, {x}, {y}, {z});",
+      "required": true,
+      "drop_unused": [
+        "a2",
+        "f1",
+        "f0",
+        "f2",
+        "gl",
+        "t2",
+        "k",
+        "t1",
+        "v",
+        "a",
+        "s"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*@IDENT@ \\**@SAME:fn@\\([^;{}()]*\\);[^\\n]*\\n",
+      "replace": ""
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b{same:fn}__inlined\\b",
+    "text": "typedef struct { u32 w0; u32 w1; } __WalkPacket;\ntypedef struct __WalkNode { struct __WalkNode *a; struct __WalkNode *b; s16 axis; s16 limit; } __WalkNode;\nvoid {same:fn}(__WalkPacket **, __WalkNode *, s16, s16, s16);\nstatic inline void {same:fn}__inlined(__WalkPacket **out, __WalkNode *node, s16 x, s16 y, s16 z) {\n    __WalkPacket *cursor;\n    __WalkNode *a;\n    __WalkNode *b;\n    __WalkNode *first;\n    __WalkNode *second;\n\n    cursor = *out;\n    a = node->a;\n    b = node->b;\n    switch (node->axis) {\n    case 3:\n        cursor->w0 = 0x06000000;\n        cursor->w1 = (u32) node->a;\n        cursor++;\n        *out = cursor;\n        return;\n    case 1:\n        if (z < node->limit) { first = b; second = a; } else { first = a; second = b; }\n        break;\n    case 0:\n        if (x < node->limit) { first = b; second = a; } else { first = a; second = b; }\n        break;\n    case 2:\n    default:\n        if (y < node->limit) { first = b; second = a; } else { first = a; second = b; }\n        break;\n    }\n    {same:fn}(&cursor, first, x, y, z);\n    {same:fn}(&cursor, second, x, y, z);\n    *out = cursor;\n}\n\n"
+  },
+  "children": {
+    "all": "inlined_plane_tree_walk_helper_restored"
+  }
+}

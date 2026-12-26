@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "signed_read_byte_pointer_parameters",
+  "description": "A byte pointer parameter that m2c typed `u8 *` though the function reads it back signed, `(s8) *p` where the target has `lb`, typed `s8 *`; a second such parameter goes with it. With the cast GCC 2.7.2 loads the byte unsigned for one use and signed for the other, or widens the constant stored through it (`-0x50` as 0xB0). Case: a 63-instruction N64 controller stick reader that clamps two bytes in place (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 300 -> 0.",
+  "families": [
+    "signed_read_byte_pointer_parameters"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "lb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(s8\\)[ \\t]*\\*(?P<p>@IDENT@)\\b(?![\\s\\S]*\\(u8\\)[ \\t]*\\*(?P=p)\\b)(?:(?=[\\s\\S]*?\\(s8\\)[ \\t]*\\*(?P<q>(?!(?P=p)\\b)@IDENT@)\\b))?",
+      "present": true,
+      "required": true,
+      "replace": "(s8) *{p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu8(?P<sp>[ \\t]*\\*[ \\t]*)@SAME:p@\\b",
+      "required": true,
+      "replace": "s8{sp}{same:p}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu8(?P<sq>[ \\t]*\\*[ \\t]*)@SAME:q@\\b",
+      "replace": "s8{sq}{same:q}"
+    }
+  ],
+  "children": {
+    "all": "signed_read_byte_pointer_parameters"
+  }
+}

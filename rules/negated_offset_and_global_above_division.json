@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "negated_offset_and_global_above_division",
+  "description": "Of several offsets negated in place, `x = -(x + G.x); .. z = -(z + G.z);`, the last one moved directly behind the first, and a global halfword that a quotient and later stores read, `q = (H << 10) / (..); .. p->a = H * 2; p->b = H;`, loaded once into a word local there: `x = ..; z = ..; h = H; .. q = (h << 10) / (..); .. p->a = h * 2; p->b = h;`. GCC 2.8.1's first scheduler works from the bottom of a block up, and a `div` is ready 37 cycles (the r4300's latency) above what reads it; what the target has above the division has to be ready by then, and a tie goes to the later statement. So the offset's load has to come early in the source and the global's load must not be the quotient's own late operand. Each edit alone changes nothing. SN GCC 2.8.1 -O2, a 117-instruction N64 view set-up: 240 -> 0; the local's place among the first statements made no difference (six tried).",
+  "families": [
+    "negated_offset_and_global_above_division"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "div"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<first>(?P<x>@IDENT@) = -\\((?P=x) \\+ (?P<g>@IDENT@)\\.@IDENT@\\);\\n)(?=[^{}]*^[ \\t]*(?P<z>@IDENT@) = -\\((?P=z) \\+ (?P=g)\\.@IDENT@\\);\\n[^{}]*? = \\((?P<h>D_\\w+) << \\w+\\) / )(?P<mid>(?:(?!\\b(?P=z)\\b)[^{}])+?\\n)[ \\t]*(?P<moved>(?P=z) = -\\((?P=z) \\+ (?P=g)\\.@IDENT@\\);\\n)",
+      "replace": "{l}{first}{l}{moved}{l}early_{h} = {h};\n{mid}",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){h}\\b(?!\\s*(?:=[^=]|[\\[.(]|->|\\+\\+|--))",
+          "replace": "early_{h}"
+        }
+      ],
+      "declare": "s32 early_{h};",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bearly_"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "negated_offset_and_global_above_division"
+  }
+}

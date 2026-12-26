@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "global_call_argument_load_after_stores",
+  "description": "A pointer global passed to a call as a bare argument (`start(obj, D);`) that the target loads below stores the source makes first, where the draft's load is lifted above them: read as the only member of a record at its own address, `((struct { __typeof__(D) p; } *) &D)->p` (the source declared `extern T *D[];` and passed `D[0]`). GCC's scheduler lets the load of a plain scalar global pass a store to a struct member through a varying pointer (sched.c, true_dependence), and holds it below one when it is itself a member or an array element. The rule `global_pointer_member_load_after_stores` is the same step for a read through `->`. The program is the same; a compiler without __typeof__ rejects the child. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64: a 413-instruction N64 sound-track selector that passes two such globals to an inline helper in four arms, 840 -> 0 as the last step.",
+  "families": [
+    "global_call_argument_load_after_stores",
+    "global_call_argument_load_after_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?:(?<=, )|(?<=\\w\\())(?P<v>@IDENT@)(?=\\s*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:struct )?\\w+ \\*+"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((struct { __typeof__({v}) p; } *) &{v})->p"
+    }
+  ],
+  "children": {
+    "all": "global_call_argument_load_after_stores",
+    "each": {
+      "family": "global_call_argument_load_after_stores_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

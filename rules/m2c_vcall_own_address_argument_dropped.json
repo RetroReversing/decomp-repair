@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_vcall_own_address_argument_dropped",
+  "description": "A call through a pointer that m2c also passes the pointer itself, because the address was loaded into an argument register, `lw $a1, 0x24($a0); .. jalr $a1`: `M2C_FIELD(ops, void (**)(void *, M2C_UNK, void *), 0x24)(x, M2C_FIELD(ops, .., 0x24), temp_a2);`, or `fn(x, fn, temp_a2);` with the pointer in a local. `$a1` is the callee's address and what follows it is left over from before, so the call has one argument. Written so in the call and in the pointer's type. Case: a 70-instruction N64 list drawer (SN GCC 2.8.1 -G0 -mips3 -O2): 449 -> 389, and needed for the match with its two loops as `for`s over the records (365 without it, 0 with it). The same call through a local: 1299 -> 634.",
+  "families": [
+    "m2c_vcall_own_address_argument_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), (?P<ret>void|M2C_UNK|s32) \\(\\*\\*\\)\\((?P<t>[^(),]+), [^()]*\\), (?P<k>\\w+)\\)\\((?P<a>[^;]*?), M2C_FIELD\\((?P=p), \\w+ \\(\\*\\*\\)\\([^()]*\\), (?P=k)\\)(?:, @IDENT@)?(?:, @IDENT@)?\\);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a1, (?P<k>\\w+)\\(\\$\\w+\\)$(?:(?!^(?:jal|jalr) )[^\\x00])*?^jalr \\$a1$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({p}, {ret} (**)({t}), {k})({a});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;]+?), (?P=f)(?:, @IDENT@)?(?:, @IDENT@)?\\);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a1, (?P<k>\\w+)\\(\\$\\w+\\)$(?:(?!^(?:jal|jalr) )[^\\x00])*?^jalr \\$a1$"
+        }
+      ],
+      "replace": "{lead}((void (*)(void *)) {f})({a});"
+    }
+  ],
+  "children": {
+    "all": "m2c_vcall_own_address_argument_dropped"
+  }
+}

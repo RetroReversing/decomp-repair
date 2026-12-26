@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "compare_limit_halfword_local",
+  "description": "`if (v > K) {` where the target puts the limit in a register and compares two registers (`addiu $v0, $zero, K; slt $v0, $v0, $v1; beqz`) instead of `slti $v0, $v1, K + 1; bnez`: the limit was a halfword variable, set just before the test (`s16 lim = K; if (v > lim)`), often the last argument of an inlined helper. An `s32` local gives the same compare with the constant loaded too early. GCC 2.7.2 (KMC). Case: an N64 text page scroller, 500 -> 0 as the last step.",
+  "families": [
+    "compare_limit_halfword_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) > (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, {k}\\nslt \\$\\w+, (?P=r), \\$\\w+$"
+        }
+      ],
+      "declare": "s16 __limit;",
+      "replace": "{lead}__limit = {k};\n{lead}if ({v} > __limit)"
+    }
+  ],
+  "children": {
+    "all": "compare_limit_halfword_local"
+  }
+}

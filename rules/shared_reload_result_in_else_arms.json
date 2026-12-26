@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "shared_reload_result_in_else_arms",
+  "description": "A status function's two failure paths that reload the last result from a global share a block at the end (`return r; } goto L; } return v; } L: r = G; return r;`, m2c's spelling), and the target loads it into the result's own saved register and copies it (`lui $fp; lw $fp, %lo(G)($fp); move $v0, $fp`) where ours loads `$v0`: written as `else { r = G; }` of both tests with one `return r;` at the end, and the constant result returned in its own arm. With the reload after the ifs, GCC 2.7.2's combine puts the load straight into the return register; two copies are merged by cross-jumping only after registers are given out. An N64 controller-pak file list (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 110 -> 0, from the draft's spelling and from a typed source.",
+  "families": [
+    "shared_reload_result_in_else_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)return (?P<r>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*goto (?P<lab>\\w+);\\n[ \\t]*\\}\\s*return (?P<v>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*(?P=lab):\\s*(?P=r) = (?P<g>[A-Za-z_]\\w*);\\s*(?P=v) = (?P=r);\\s*return (?P=v);\\n",
+      "nearest": "^[ \\t]*{v} = (?P<e>-?\\w+);\\n[ \\t]*if \\({r} == 0\\) \\{",
+      "replace": "{l}} else {\n{l}    {r} = {g};\n{l}}\n{l}} else {\n{l}    return {e};\n{l}}\n{l}} else {\n{l}    {r} = {g};\n{l}}\n{l}return {r};\n",
+      "drop_unused": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{v} = {e};\\n(?=[ \\t]*if \\({r} == 0\\) \\{)",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)return (?P<r>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*goto (?P<lab>\\w+);\\n[ \\t]*\\}\\s*return (?P<v>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*(?P=lab):\\s*(?P=v) = (?P<g>[A-Za-z_]\\w*);\\s*return (?P=v);\\n",
+      "nearest": "^[ \\t]*{v} = (?P<e>-?\\w+);\\n[ \\t]*if \\({r} == 0\\) \\{",
+      "replace": "{l}} else {\n{l}    {r} = {g};\n{l}}\n{l}} else {\n{l}    return {e};\n{l}}\n{l}} else {\n{l}    {r} = {g};\n{l}}\n{l}return {r};\n",
+      "drop_unused": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{v} = {e};\\n(?=[ \\t]*if \\({r} == 0\\) \\{)",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)return (?P<r>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*(?P=r) = (?P<g>[A-Za-z_]\\w*);\\n[ \\t]*return (?P=r);\\n",
+      "replace": "{l}} else {\n{l}    {r} = {g};\n{l}}\n{l}} else {\n{l}    {r} = {g};\n{l}}\n{l}return {r};\n"
+    }
+  ],
+  "children": {
+    "all": "shared_reload_result_in_else_arms"
+  }
+}

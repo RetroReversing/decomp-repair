@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "poll_goto_loop_repeated_exit_call_for_ever",
+  "description": "A frame loop drafted as `L: BODY if (!(A) && (!(B) || ((c << 0x10) == 0))) { END; goto L; } END;`: the source is `for (;;) { BODY if ((A) || ((B) && c != 0)) { END; break; } END; }`. A goto loop has no loop note, so GCC hoists none of its constants and tests; the target keeps them in saved registers set before the loop.",
+  "families": [
+    "poll_goto_loop_repeated_exit_call_for_ever"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>@IDENT@):\\s*(?P<body>[^{};][\\s\\S]*?)if\\s*\\(!(?P<a>@PARENS@) && \\(!(?P<b>@PARENS@) \\|\\| \\(\\((?P<c>@IDENT@) << 0x10\\) == 0\\)\\)\\)\\s*\\{\\s*(?P<end>[^{};]+;)\\s*goto (?P=l);\\s*\\}\\s*(?P=end)",
+      "replace": "    for (;;) {\n    {body}if ({a} || ({b} && {c} != 0)) {\n        {end}\n        break;\n    }\n    {end}\n    }",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "poll_goto_loop_repeated_exit_call_for_ever"
+  }
+}

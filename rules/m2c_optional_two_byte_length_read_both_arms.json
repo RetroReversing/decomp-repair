@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_optional_two_byte_length_read_both_arms",
+  "description": "A sequence reader's one- or two-byte length (`n = *p++; if (n < 0x80) len = n; else len = ((n & 0x7F) << 8) + *p++;`) read in both arms of an `if`, which m2c shows as one copy with `goto`s into the other's tail, the second byte read past an already stepped cursor: written out in both arms, the byte a `u8`. GCC joins the two tails again. Case: a 321-instruction N64 sequence note reader (KMC GCC 2.7.2 -G0 -mips3 -O2), m2c's draft 6830 -> 5890.",
+  "families": [
+    "m2c_optional_two_byte_length_read_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<v>@IDENT@) != 0\\) \\{\\s*if \\((?P<flag>[^;{}]*?) != 0\\) \\{\\s*(?P<t>@IDENT@) = (?P<cur>M2C_FIELD\\([^;{}]*?, u8 \\*\\*, \\w+\\));\\s*(?P<clr>[^;{}]* = 0U?;)\\s*(?P=cur) = \\(u8 \\*\\) \\((?P=t) \\+ 1\\);\\s*(?P<c>@IDENT@) = M2C_FIELD\\((?P=t), u8 \\*, 0\\);\\s*if \\(\\(u32\\) \\((?P=c) & 0xFF\\) < 0x80U\\) \\{\\s*(?P<dst>[^;{}=]*?) = \\(u16\\) (?P=c);\\s*\\} else \\{\\s*(?P<w>@IDENT@) = (?P=t) \\+ 2;\\s*goto (?P<a>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*goto (?P<b>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*(?P<u>@IDENT@) = (?P=cur);\\s*(?P=cur) = \\(u8 \\*\\) \\((?P=u) \\+ 1\\);\\s*(?P=c) = M2C_FIELD\\((?P=u), u8 \\*, 0\\);\\s*(?P=w) = (?P=u) \\+ 2;\\s*if \\(\\(u32\\) \\((?P=c) & 0xFF\\) < 0x80U\\) \\{\\s*(?P=dst) = \\(u16\\) (?P=c);\\s*\\} else \\{\\s*(?P=a):\\s*(?P=cur) = (?P=w);\\s*(?P=v) = M2C_FIELD\\([^;{}]*, u8 \\*, 1\\) \\+ \\(\\((?P=c) & 0x7F\\) << 8\\);\\s*(?P=b):\\s*(?P=dst) = (?P=v);\\s*\\}\\s*\\}",
+      "replace": "{l}if ({v} != 0) {\n{l}    if ({flag} != 0) {\n{l}        {clr}\n{l}        {c} = *{cur}++;\n{l}        if ({c} < 0x80) {\n{l}            {dst} = {c};\n{l}        } else {\n{l}            {dst} = (({c} & 0x7F) << 8) + *{cur}++;\n{l}        }\n{l}    } else {\n{l}        {dst} = {v};\n{l}    }\n{l}} else {\n{l}    {c} = *{cur}++;\n{l}    if ({c} < 0x80) {\n{l}        {dst} = {c};\n{l}    } else {\n{l}        {dst} = (({c} & 0x7F) << 8) + *{cur}++;\n{l}    }\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?:short|s16|s32|u32) @SAME:c@;",
+      "companion": true,
+      "replace": "{l}u8 {same:c};"
+    }
+  ],
+  "children": {
+    "all": "m2c_optional_two_byte_length_read_both_arms"
+  }
+}

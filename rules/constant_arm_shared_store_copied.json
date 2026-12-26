@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "constant_arm_shared_store_copied",
+  "description": "GCC 2.7.2, one arm of a switch that sets an error code, asks a device and corrects the code (`err = -9; f(); t = g(); h(); if (t == 2) { err = -1; } G = 0; break;`): with the store shared, jump.c makes the corrected constant a store-flag (`xori; sltiu; negu; ori`), where the target branches (`beql; addiu err, -1; j; nop`). The store written in the arm too, with its own `break`, keeps the branch, and cross-jumping merges the two stores after reload. Also undoes a searched draft that asked with the code's own variable, which loses the first constant (`err = -9; f(); err = g(); h(); if (err == 2) { err = -1; }`).",
+  "families": ["constant_arm_shared_store_copied"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<first>-?\\w+);[ \\t]*\\n(?P<mid>[ \\t]*@IDENT@\\([^;{}]*\\);[ \\t]*\\n)[ \\t]*(?P=v) = (?P<call>@IDENT@\\([^;{}]*\\));[ \\t]*\\n(?P<after>(?:[ \\t]*@IDENT@\\([^;{}]*\\);[ \\t]*\\n)?)[ \\t]*if \\((?P=v) == (?P<k>-?\\w+)\\) \\{\\s*(?P=v) = (?P<second>-?\\w+);\\s*\\}[ \\t]*\\n(?P<label>(?:[ \\t]*@IDENT@:[ \\t]*\\n)?)[ \\t]*(?P<store>[A-Za-z_][^;{}=()]* = [^;{}()]+;)\\s*break;",
+      "where": [{"declared_type": {"group": "v", "kind": "integer"}}],
+      "declare": "s32 {v}__asked;",
+      "replace": "{lead}{v} = {first};\n{mid}{lead}{v}__asked = {call};\n{after}{lead}if ({v}__asked == {k}) {\n{lead}    {v} = {second};\n{lead}    {store}\n{lead}    break;\n{lead}}\n{label}{lead}{store}\n{lead}break;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<first>-?\\w+);[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@\\([^;{}]*\\);[ \\t]*\\n)?)[ \\t]*(?P<t>@IDENT@) = (?P<call>@IDENT@\\([^;{}]*\\));[ \\t]*\\n(?P<after>(?:[ \\t]*@IDENT@\\([^;{}]*\\);[ \\t]*\\n)?)[ \\t]*if \\((?P=t) == (?P<k>-?\\w+)\\) \\{\\s*(?P=v) = (?P<second>-?\\w+);\\s*\\}[ \\t]*\\n(?P<label>(?:[ \\t]*@IDENT@:[ \\t]*\\n)?)[ \\t]*(?P<store>[A-Za-z_][^;{}=()]* = [^;{}()]+;)\\s*break;",
+      "where": [{"group_differs": {"group": "t", "from": ["v"]}}, {"declared_type": {"group": "v", "kind": "integer"}}],
+      "replace": "{lead}{v} = {first};\n{mid}{lead}{t} = {call};\n{after}{lead}if ({t} == {k}) {\n{lead}    {v} = {second};\n{lead}    {store}\n{lead}    break;\n{lead}}\n{label}{lead}{store}\n{lead}break;"
+    }
+  ],
+  "children": {"all": "constant_arm_shared_store_copied"}
+}

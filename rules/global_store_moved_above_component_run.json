@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "global_store_moved_above_component_run",
+  "description": "A global set from a member or element right after a local vector's three component differences (`v.x = p->x - q->x; v.y = ..; v.z = ..; G = o->m;`), set above them (`G = o->m; v.x = ..`). The target loads `o->m` between the components, keeps it in a register of its own and stores the global last; sched only gets there from a store that comes first in the source, and with it last the loads and all the float registers of the three subtractions swap. SN GCC 2.8.1 -O2, a 405-instruction N64 function with the run in both arms of an `if`: with the store last 3475, between y and z 3665, between x and y 2495, first 1975; one arm alone leaves the other's rows, so there is a child for all the places too.",
+  "families": [
+    "global_store_moved_above_component_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<run>[ \\t]*(?P<v>@IDENT@)\\.x = [^;{}=]+;[ \\t]*\\n[ \\t]*(?P=v)\\.y = [^;{}=]+;[ \\t]*\\n[ \\t]*(?P=v)\\.z = [^;{}=]+;[ \\t]*\\n)(?P<store>[ \\t]*(?P<g>@IDENT@) = (?!(?:(?!;)[\\s\\S])*\\b(?P=v)\\b)[^;{}=()]*(?:->|\\.|\\[)[^;{}=()]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*(?:register )?(?!return\\b|goto\\b|else\\b)[A-Za-z_]\\w*[ \\t\\*]+(?:[^;=(){}]*,[ \\t\\*]*)?{g}\\b[^;=]*[;=]"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?!return\\b|goto\\b|else\\b)[A-Za-z_]\\w* (?:[^;=(){}]*, *)?{v}\\b[^;=]*[;=]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{g}"
+          }
+        }
+      ],
+      "replace": "{store}{run}"
+    }
+  ],
+  "children": {
+    "all": "global_store_moved_above_component_run",
+    "each": {
+      "family": "global_store_moved_above_component_run",
+      "max": 4,
+      "when_sites_over": 1
+    }
+  }
+}

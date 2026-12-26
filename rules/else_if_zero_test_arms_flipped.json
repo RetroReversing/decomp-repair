@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "else_if_zero_test_arms_flipped",
+  "description": "The last `else if (x == 0) { S; } else { T; }` of a chain, one statement an arm, written with the test turned round and the arms exchanged, `else if (x != 0) { T; } else { S; }`. Same meaning. GCC 2.7.2 lays the first arm out first, so its cross-jumping keeps another copy of the last arm's call: ours had a `jal` of its own where the target has one `j` to the call an earlier arm shares. Case: an N64 menu state machine of 1087 instructions (KMC GCC 2.7.2 -O2), 410 -> 0. zero_test_constant_store_arms_flipped wants two constant stores, equal_test_long_arm_to_else a long first arm.",
+  "families": [
+    "else_if_zero_test_arms_flipped",
+    "else_if_zero_test_arms_flipped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*\\}\\s*else if\\s*\\()(?P<x>[^;{}()\\n]+?)\\s*==\\s*0\\s*\\)\\s*\\{(?P<a>\\s*[^;{}]*;\\s*)\\}\\s*else\\s*\\{(?P<b>\\s*[^;{}]*;\\s*)\\}",
+      "where": [],
+      "replace": "{lead}{x} != 0) {{b}} else {{a}}"
+    }
+  ],
+  "children": {
+    "all": "else_if_zero_test_arms_flipped",
+    "each": {
+      "family": "else_if_zero_test_arms_flipped_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

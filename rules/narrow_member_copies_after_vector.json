@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "narrow_member_copies_after_vector",
+  "description": "Two halfword or byte members copied between records ahead of a point's three converted coordinates, `h.area = r.area; h.side = r.side; h.x = r.out.x; h.y = r.out.y; h.z = r.out.z;`, where the target loads them among the coordinates' conversions and in the other order: the point is copied first and the two after it, swapped. Each move alone leaves the two loads in the wrong order. Case: a 646-instruction N64 function that aims a shot from a character or an object at everything in its way (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 27 -> 0 (`store_pair_move` alone reaches 20).",
+  "families": [
+    "narrow_member_copies_after_vector"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>@IDENT@)\\.(?P<a>@IDENT@) = (?P<r>@IDENT@)\\.(?P<ra>@IDENT@);[ \\t]*\\n[ \\t]*(?P=h)\\.(?P<s>@IDENT@) = (?P=r)\\.(?P<rs>@IDENT@);[ \\t]*\\n(?P<v>[ \\t]*(?P=h)\\.x = (?P=r)\\.(?:\\w+\\.)?x;[ \\t]*\\n[ \\t]*(?P=h)\\.y = (?P=r)\\.(?:\\w+\\.)?y;[ \\t]*\\n[ \\t]*(?P=h)\\.z = (?P=r)\\.(?:\\w+\\.)?z;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "r",
+            "member": "ra",
+            "type": "(?:u8|s8|u16|s16)(?: at .*)?"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "r",
+            "member": "rs",
+            "type": "(?:u8|s8|u16|s16)(?: at .*)?"
+          }
+        }
+      ],
+      "replace": "{v}\n{l}{h}.{s} = {r}.{rs};\n{l}{h}.{a} = {r}.{ra};"
+    }
+  ],
+  "children": {
+    "all": "narrow_member_copies_after_vector"
+  }
+}

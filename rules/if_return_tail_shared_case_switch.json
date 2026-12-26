@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "if_return_tail_shared_case_switch",
+  "description": "A switch arm that ends in a test on one constant with a return on each side, `if (E == K) { A return; } B return;` before the next label, written as a switch of its own whose other case repeats the default's body: `switch (E) { case K: A return; case K + 2: B return; default: B return; }`. Cross-jumping merges the two copies of B, so the code is the same, but the label of the second copy is still there when GCC 2.8.1's reload_cse_regs runs and makes it forget that a register holds K: the arm then loads K again (`li $a3, 1`) instead of copying it. Only where A passes K to a call. The second label's value leaves no trace in the target; K + 2 is a guess. func_80267B80 (N64, sn-n64-281): 650 -> 0.",
+  "families": [
+    "if_return_tail_shared_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "bne",
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<e>[^;{}]+?)\\s*==\\s*(?P<k>[1-9]\\d?)\\s*\\)\\s*\\{(?P<a>[^{}]*[(,]\\s*(?P=k)\\s*[,)][^{}]*return\\s*;)\\s*\\}[ \\t]*\\n(?P<b>[ \\t]*[^;{}\\n:]+;[ \\t]*\\n(?:[ \\t]*[^;{}\\n:]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n:]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n:]+;[ \\t]*\\n)?[ \\t]*return\\s*;)(?=\\s*(?:case\\b|default\\s*:|\\}))",
+      "replace": "{lead}switch ({e}) {\n{lead}case {k}:{a}\n{lead}case {k} + 2:\n{b}\n{lead}default:\n{b}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "if_return_tail_shared_case_switch"
+  }
+}

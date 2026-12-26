@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "compare_literal_limit_in_local",
+  "description": "A signed value tested above a literal, `if (G > 75)`, with the literal in a local, `limit = 75; if (G > limit)`. GCC turns the test of a literal into `slti $v0, $v1, 0x4C` and a branch on the opposite sense; with the limit in a local the test reaches the assembler as it was written, `addiu $v0, $zero, 0x4B; slt $v0, $v0, $v1; beqz`, which the guard asks for. A second site takes m2c's reading of a global stepped just before its test, `if (75 < (G + d)) { G += d;`: the target stores the sum in the branch's delay slot (`beqz $v0; sw $v1, %lo(G)`), so it is stored on both paths, and the step goes above the test. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64: a 442-instruction N64 event script, 770 -> 0 by the first site and 625 -> 0 by the second, each as the last step.",
+  "families": [
+    "compare_literal_limit_in_local",
+    "compare_literal_limit_in_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P<d>@IDENT@)\\s*>\\s*(?P<n>[0-9]{1,5})\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P=g)\\s*\\+=\\s*(?P=d)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, 0x{=n:X}$\\nslt \\$\\w+, (?P=r), \\$\\w+$\\nb(?:eq|ne)z \\$\\w+, \\S+\\nsw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare": "s32 __limit_{n};",
+      "replace": "{lead}{g} += {d};\n{lead}__limit_{n} = {n};\n{lead}if ({g} > __limit_{n}) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>[0-9]{1,5})\\s*<\\s*\\(?\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P<d>@IDENT@)\\s*\\)?\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P=g)\\s*\\+=\\s*(?P=d)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, 0x{=n:X}$\\nslt \\$\\w+, (?P=r), \\$\\w+$\\nb(?:eq|ne)z \\$\\w+, \\S+\\nsw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare": "s32 __limit_{n};",
+      "replace": "{lead}{g} += {d};\n{lead}__limit_{n} = {n};\n{lead}if ({g} > __limit_{n}) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>[^;{}()&|<>=]{1,60}?)\\s*>\\s*(?P<n>[0-9]{1,5})\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, 0x{=n:X}$\\nslt \\$\\w+, (?P=r), \\$\\w+$"
+        }
+      ],
+      "declare": "s32 __limit_{n};",
+      "replace": "{lead}__limit_{n} = {n};\n{lead}if ({x} > __limit_{n})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>[0-9]{1,5})\\s*<\\s*(?P<x>[^;{}()&|<>=]{1,60}?)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, 0x{=n:X}$\\nslt \\$\\w+, (?P=r), \\$\\w+$"
+        }
+      ],
+      "declare": "s32 __limit_{n};",
+      "replace": "{lead}__limit_{n} = {n};\n{lead}if (__limit_{n} < {x})"
+    }
+  ],
+  "children": {
+    "all": "compare_literal_limit_in_local",
+    "each": {
+      "family": "compare_literal_limit_in_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "frame_float_pair_vector_ends",
-  "description": "Two frame floats 8 bytes apart that the target stores and reads back (`swc1 $f0, 0x10($sp)`, `swc1 $f0, 0x18($sp)`) with nothing between them, which a draft or a search keeps as two scalars, often `volatile` so that they reach the frame, with a `volatile s32` pad beside them: the first and the last element of a three-float vector whose middle one the function never sets, `f32 sp10[3];` with `sp10[0]` and `sp10[2]`. As scalars the homes are 4 apart and `volatile` keeps every load where it is written; the pad goes with them. Case: a 76-instruction N64 script command that turns an actor towards a point given by two of its operands (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 122 -> 5 with this step, then 0 with call_result_into_next_argument (which alone gives 117).",
+  "description": "Two frame floats 8 bytes apart that the target stores and reads back (`swc1 $f0, 0x10($sp)`, `swc1 $f0, 0x18($sp)`) with nothing between them, which a draft or a search keeps as two scalars, often `volatile` so that they reach the frame, with a `volatile s32` pad beside them: the first and the last element of a three-float vector whose middle one the function never sets, `f32 sp10[3];` with `sp10[0]` and `sp10[2]`. As scalars the homes are 4 apart and `volatile` keeps every load where it is written; the pad goes with them. Case: a 76-instruction N64 script command that turns an actor towards a point given by two of its operands (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 122 -> 5 with this step, then 0 with call_result_into_next_argument (which alone gives 117). Several such pairs of one function (the difference of two positions, then the step taken from it) go in one child, each with its own two names: when only the first pair's uses were renamed the child did not compile. Second case: a 457-instruction N64 routine that pushes two objects apart (same profile), 32045 -> 28184 on m2c's draft, which then goes to 0 by library steps. The same pair declared again in a sibling block (what goto_paths_own_locals writes) becomes the vector there too: a 368-instruction N64 box test, whose second block came out as `f32 sp20[0];` and did not compile.",
   "families": [
     "frame_float_pair_vector_ends"
   ],
@@ -23,7 +23,24 @@
           "asm_matches": "^swc1 \\$\\w+, 0x{h2}\\(\\$sp\\)$"
         }
       ],
-      "replace": "{l}f32 sp{h0}[3];"
+      "replace": "{l}f32 sp{h0}[3];",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\bf32 sp{h2};[ \\t]*\\n[ \\t]*f32 sp{h0};",
+          "replace": "f32 sp{h0}[3];"
+        },
+        {
+          "region": "body",
+          "match": "(?<![&\\w.>])sp{h0}\\b(?!\\[)",
+          "replace": "sp{h0}[0]"
+        },
+        {
+          "region": "body",
+          "match": "(?<![&\\w.>])sp{h2}\\b(?!\\[)",
+          "replace": "sp{h0}[2]"
+        }
+      ]
     },
     {
       "match": "^(?P<l>[ \\t]*)(?:volatile[ \\t]+)?f32 sp(?P<h0>[0-9A-F]+);[ \\t]*\\n[ \\t]*(?:volatile[ \\t]+)?f32 sp(?P<h2>[0-9A-F]+);(?:[ \\t]*\\n[ \\t]*volatile s32 (?P<pad>pad\\w*);(?![\\s\\S]*\\b(?P=pad)\\b))?(?![\\s\\S]*&sp(?:(?P=h0)|(?P=h2))\\b)",
@@ -38,15 +55,24 @@
           "asm_matches": "^swc1 \\$\\w+, 0x{h2}\\(\\$sp\\)$"
         }
       ],
-      "replace": "{l}f32 sp{h0}[3];"
-    },
-    {
-      "match": "(?<![&\\w.>])sp(?P<r0>@SAME:h0@)\\b(?!\\[)",
-      "replace": "sp{r0}[0]"
-    },
-    {
-      "match": "(?<![&\\w.>])sp@SAME:h2@\\b(?!\\[)",
-      "replace": "sp{same:h0}[2]"
+      "replace": "{l}f32 sp{h0}[3];",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\bf32 sp{h0};[ \\t]*\\n[ \\t]*f32 sp{h2};",
+          "replace": "f32 sp{h0}[3];"
+        },
+        {
+          "region": "body",
+          "match": "(?<![&\\w.>])sp{h0}\\b(?!\\[)",
+          "replace": "sp{h0}[0]"
+        },
+        {
+          "region": "body",
+          "match": "(?<![&\\w.>])sp{h2}\\b(?!\\[)",
+          "replace": "sp{h0}[2]"
+        }
+      ]
     }
   ],
   "children": {

@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "id": "float_ne_flag_pair_conjunction",
+ "description": "m2c's two flags for a pair of float inequality tests (`a = 1; if (x == K) { a = 0; } b = 1; if (y == K) { b = 0; }`) joined by a mask at the head of the next test, `if ((a & b) && REST)`, written as the logical chain `if (x != K && y != K && REST)`. GCC 2.7.2 folds two cheap side-effect-free tests of an && chain into the mask itself (`c.eq.s; bc1f; li $v0, 1; move $v0, $zero`, twice, then `and`), so the source had plain `&&`. float_cmp_flag_pair_to_bitwise reads only the negated tests (`if (!(x < y))`) and no third conjunct. Case: a 219-instruction N64 display-list depth sorter's append (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3110 -> 2505 with this step, and 850 -> 0 when it is the last one.",
+ "families": [
+  "float_ne_flag_pair_conjunction"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "(?P<a>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*==[ \\t]*(?P<k>[\\w.+-]+)[ \\t]*\\)[ \\t]*\\{\\s*(?P=a)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}\\s*(?P<b>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P<y>@IDENT@)[ \\t]*==[ \\t]*(?P<l>[\\w.+-]+)[ \\t]*\\)[ \\t]*\\{\\s*(?P=b)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}\\s*if[ \\t]*\\([ \\t]*\\([ \\t]*(?P=a)[ \\t]*&[ \\t]*(?P=b)[ \\t]*\\)(?=[ \\t]*(?:&&|\\)))",
+   "where": [
+    {
+     "group_differs": {
+      "group": "a",
+      "from": [
+       "b",
+       "x",
+       "y"
+      ]
+     }
+    },
+    {
+     "asm_matches": "c\\.eq\\.s"
+    }
+   ],
+   "replace": "if ({x} != {k} && {y} != {l}"
+  }
+ ],
+ "children": {
+  "all": "float_ne_flag_pair_conjunction"
+ }
+}

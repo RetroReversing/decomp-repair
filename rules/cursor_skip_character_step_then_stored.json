@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "cursor_skip_character_step_then_stored",
+  "description": "`H = x; G = p + (*p == K);`, a cursor stored one past the character it stands on when that is K, written as the cursor's own step in front of the stores: `p += (*p == K); H = x; G = p;`. The step then stays in the cursor's register (`addu $a0, $a0, $v0; sw $a0`) where the sum for the store alone takes a new one (`addu $v0, $a0, $v0; sw $v0`), and its load comes before the other store's address. Taken only when the cursor is not read afterwards. KMC GCC 2.7.2 -mips3 -O2, an N64 text recolouring that keeps its first line apart: 290 -> 220, then branch_orientation 0.",
+  "families": [
+    "cursor_skip_character_step_then_stored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<mid>(?:@IDENT@[ \\t]*=[ \\t]*@IDENT@;[ \\t]*\\n[ \\t]*)?)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*\\(\\*(?P=p)[ \\t]*==[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s8|u8|char) \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sw (?P=r), %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{ind}{p} += (*{p} == {k});\n{ind}{mid}{g} = {p};"
+    }
+  ],
+  "children": {
+    "all": "cursor_skip_character_step_then_stored"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "adjacent_block_saves_one_record",
+  "description": "A buffer saved to the frame and put back as two neighbouring blocks of one byte-array record, `A = *(T *) p; B = *(T *) ((u8 *) p + N); .. *(T *) p = A; *(T *) ((u8 *) p + N) = B;`, written as one record of twice the size, `A = *(T *) p; .. *(T *) p = A;`. GCC moves a constant block of up to 32 bytes inline as two rounds of four words, so the instructions are the same, but the second block's address counts as more uses of `p` and changes which saved register it gets. Case: an N64 routine that rebuilds a list of 16 halfword indices and puts the old list back when nothing was found (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 160 instructions), 515 -> 310, and with halfword_count_or_fallback_result 0.",
+  "families": [
+    "adjacent_block_saves_one_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<p>@IDENT@)[ \\t]*;\\s*(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?:16|0x10)[ \\t]*\\)[ \\t]*;",
+      "replace": "{ind}{a} = *({t} *) {p};",
+      "drop_unused": [
+        "b"
+      ],
+      "must_vanish": [
+        "b"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)\\*[ \\t]*\\([ \\t]*@SAME:t@[ \\t]*\\*[ \\t]*\\)[ \\t]*@SAME:p@[ \\t]*=[ \\t]*@SAME:a@[ \\t]*;\\s*\\*[ \\t]*\\([ \\t]*@SAME:t@[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*@SAME:p@[ \\t]*\\+[ \\t]*(?:16|0x10)[ \\t]*\\)[ \\t]*=[ \\t]*@SAME:b@[ \\t]*;",
+      "replace": "{ind}*({same:t} *) {same:p} = {same:a};"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>typedef[ \\t]+struct(?:[ \\t]+\\w+)?\\s*\\{\\s*(?:u8|s8|char|unsigned char)[ \\t]+\\w+[ \\t]*\\[)[ \\t]*(?:16|0x10)[ \\t]*(?P<e>\\][ \\t]*;\\s*\\}[ \\t]*@SAME:t@[ \\t]*;)",
+      "replace": "{h}32{e}"
+    }
+  ],
+  "children": {
+    "all": "adjacent_block_saves_one_record",
+    "require_all_sites": true
+  }
+}

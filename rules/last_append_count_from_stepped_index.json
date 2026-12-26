@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "last_append_count_from_stepped_index",
+  "description": "The last element appended to a list and the count stored after it, `a[j] = x; p->n = (u16) (j + 1);`, written as the append steps the index, `a[j++] = x; p->n = j;`, when nothing reads `j` afterwards. Same stores, same values. GCC 2.7.2 then steps the index in its own saved register between the address and the store and stores that register (`sll $v1, $s0, 1; ..; addiu $s0, $s0, 1; ..; sh $s0`), and forms the destination's address first; the sum gives a temporary and the element read first. Case: an N64 path simplifier of 145 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 625 -> 0 as the last step.",
+  "families": [
+    "last_append_count_from_stepped_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sw",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>[^;{}=\\n]+)\\[(?P<j>@IDENT@)\\] = (?P<x>[^;{}\\n]+);[ \\t]*\\n(?P<l2>[ \\t]*)(?P<n>[^;{}=\\n]+?) = (?:\\([su](?:8|16|32)\\) ?)?\\(?(?P=j) \\+ 1\\)?;(?![\\s\\S]*\\b(?P=j)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{j}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{j}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "n",
+            "word": "{j}"
+          }
+        }
+      ],
+      "replace": "{l}{a}[{j}++] = {x};\n{l2}{n} = {j};"
+    }
+  ],
+  "children": {
+    "all": "last_append_count_from_stepped_index"
+  }
+}

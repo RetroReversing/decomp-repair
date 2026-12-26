@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "record_filled_through_temporary_initialiser",
+  "description": "A local vector filled through a second one, `t.x = 0.0f; t.y = 0.0f; t.z = G; G2 = 1; d = t;`, where `t` is set whole again before any later read, written as `d`'s own initialiser, `Vec3 d = { 0.0f, 0.0f, G };`, with a plain assignment that stood between the last store and the copy kept after the declarations. A draft reads the initialiser that way because the compiler builds it in a stack temporary and block-copies it, and the search reuses another vector of the frame for the temporary. The code is the same but for its order: GCC 2.8's store_constructor (expr.c) emits a CLOBBER of the temporary before the stores, and the second scheduler then may not pick the prologue's `sw $ra` before that insn, so the save stays the second instruction instead of sinking below the first loads. No order of the plain statements does that, and an empty `do { } while (0);` in front (the other barrier) moves the stores instead. Case: a 160-instruction N64 camera routine, SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, `sw $ra` the only instruction out of place: 60 -> 0 as the only edit.",
+  "families": [
+    "record_filled_through_temporary_initialiser"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*@IDENT@ (?P<d>@IDENT@));(?P<mid>(?:(?!\\b(?P=d)\\b)[^{}=():])*?)\\n[ \\t]*(?P<s>@IDENT@)\\.x = (?P<a>-?[\\w.]+);\\n[ \\t]*(?P=s)\\.y = (?P<b>-?[\\w.]+);\\n[ \\t]*(?P=s)\\.z = (?P<c>-?[\\w.]+);(?P<q>(?:\\n[ \\t]*@IDENT@ = [\\w.]+;)?)\\n[ \\t]*(?P=d) = (?P=s);(?=(?:(?!(?<![.>])\\b(?P=s)\\b)[\\s\\S])*(?:(?<![.>])\\b(?P=s) = |\\Z))",
+      "replace": "{decl} = { {a}, {b}, {c} };{mid}{q}"
+    }
+  ],
+  "children": {
+    "all": "record_filled_through_temporary_initialiser"
+  }
+}

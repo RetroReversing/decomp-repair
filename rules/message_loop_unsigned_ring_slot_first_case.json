@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "id": "message_loop_unsigned_ring_slot_first_case",
+ "description": "A message loop that takes the slot of a small ring by an unsigned frame count, as libultra's audio manager thread does (`info[count % 3]`), from m2c's draft in three steps that are each worse or no better alone: the count declared `extern u32` (the target loads the word and multiplies it with multu; a byte type is another program and s32 divides with signs), the offsets m2c adds to an `extern M2C_UNK` symbol counted in bytes (`M2C_UNK` is a word, so C scales them by four), and the switch's working arm written first, as the source has it. The arm order decides whether loop.c hoists the last compare's constant into a saved register: with the arm last it does. Case: an 80-instruction N64 audio thread (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32), 750 -> 0; the types alone 1277, with the offsets 827, the arm alone 750.",
+ "families": [
+  "message_loop_unsigned_ring_slot_first_case"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "sites": [
+  {
+   "in": "declarations",
+   "match": "^extern (?:u8|s8|u16|s16|s32|int) (?P<count>@IDENT@);",
+   "required": true,
+   "where": [
+    {
+     "asm_matches": "^lw (?P<reg>\\$\\w+), %lo\\({count}\\)\\(\\$\\w+\\)\\n[^\\n]*\\n[^\\n]*\\nmultu (?P=reg), "
+    }
+   ],
+   "replace": "extern u32 {count};"
+  },
+  {
+   "match": "\\*\\(\\(\\((?P<e>@SAME:count@ % \\d+)\\) \\* 4\\) \\+ \\(&(?P<base>@IDENT@) - (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\)",
+   "required": true,
+   "where": [
+    {
+     "declared_as": {
+      "group": "base",
+      "type": "M2C_UNK"
+     }
+    },
+    {
+     "asm_matches": "^addiu \\$\\w+, \\$\\w+, -{k}$"
+    }
+   ],
+   "replace": "((s32 *) ((u8 *) &{base} - {k}))[{e}]"
+  },
+  {
+   "match": "&(?P<sym>@SAME:base@) \\+ (?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))(?=[,)])",
+   "where": [
+    {
+     "asm_matches": "^addiu \\$\\w+, \\$\\w+, {n}$"
+    }
+   ],
+   "replace": "(u8 *) &{sym} + {n}"
+  },
+  {
+   "match": "(?P<head>\\bswitch \\([^;{}\\n]*\\) \\{[^\\n]*\\n)(?P<small>[ \\t]*case \\w+:[ \\t]*\\n[ \\t]*break;[ \\t]*\\n[ \\t]*case \\w+:[ \\t]*\\n[ \\t]*@IDENT@ = \\w+;[ \\t]*\\n[ \\t]*break;[ \\t]*\\n)(?=[ \\t]*case \\w+:[ \\t]*\\n)",
+   "required": true,
+   "replace": "{head}"
+  },
+  {
+   "match": "(?P<last>\\bbreak;[ \\t]*\\n)(?P<close>[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} while \\()",
+   "required": true,
+   "replace": "{last}        {same:small}\n{close}"
+  }
+ ],
+ "children": {
+  "all": "message_loop_unsigned_ring_slot_first_case"
+ }
+}

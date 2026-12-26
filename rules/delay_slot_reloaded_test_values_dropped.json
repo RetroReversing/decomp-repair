@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "delay_slot_reloaded_test_values_dropped",
+  "description": "m2c's two values computed in branch slots and again after each call (`v = b & 0xFF; if (c) { f(..); v = b & 0xFF; } w = n << 0x10; if (v != 0) { g(..); w = n << 0x10; }`, `w` then tested against 0 for a loop's entry): the parameters tested as they are, `if (c) { f(..); } if (b != 0) { g(..); }` and `if (n > 0)`.",
+  "families": [
+    "delay_slot_reloaded_test_values_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "andi",
+          "argc": 3,
+          "arg2": "0xFF"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@) = (?P<b>@IDENT@) & 0xFF;\\s*if\\s*\\((?P<c>[^;{}]+?)\\)\\s*\\{\\s*(?P<f>[^{}]*?;)\\s*(?P=v) = (?P=b) & 0xFF;\\s*\\}\\s*(?P<w>@IDENT@) = (?P<n>@IDENT@) << 0x10;\\s*if\\s*\\((?P=v) != 0\\)\\s*\\{\\s*(?P<g>[^{}]*?;)\\s*(?P=w) = (?P=n) << 0x10;\\s*\\}",
+      "replace": "if ({c}) {\n        {f}\n    }\n    if ({b} != 0) {\n        {g}\n    }",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s16"
+          }
+        }
+      ],
+      "required": true,
+      "drop_unused": [
+        "v",
+        "w"
+      ],
+      "must_vanish": [
+        "v",
+        "w"
+      ]
+    },
+    {
+      "match": "if\\s*\\((?P<w2>@SAME:w@) > 0\\)",
+      "replace": "if ({same:n} > 0)",
+      "drop_unused": [
+        "w2"
+      ]
+    }
+  ],
+  "children": {
+    "all": "delay_slot_reloaded_test_values_dropped"
+  }
+}

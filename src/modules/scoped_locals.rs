@@ -141,6 +141,53 @@ fn declarators(clean: &[char], from: usize, to: usize) -> Option<Vec<Declarator>
     Some(out)
 }
 
+/// Blanks the `do {` and `} while (0);` of the one-shot loops between two places, those nothing jumps out of and that stand where a
+/// statement of a block can.
+fn unfence(clean: &mut Text, from: usize, to: usize) {
+    let head = re(r"do\s*\{");
+    let tail = re(r"\}\s*while\s*\(\s*0\s*\)\s*;");
+    let leaves = re(r"\b(?:break|continue)\b");
+    let mut open: Vec<usize> = vec![];
+    let mut pairs = vec![];
+    for at in from..to {
+        match clean[at] {
+            '{' => open.push(at),
+            '}' => {
+                let Some(start) = open.pop() else { return };
+                if let Some(m) = tail.match_at(clean, at) {
+                    let back = (from..start).rev().find(|&k| !py_isspace(clean[k])).unwrap_or(from);
+                    let word = back.saturating_sub(1);
+                    if back > from + 1 && head.match_at(clean, word).is_some() && matches!((from..word).rev().find(|&k| !py_isspace(clean[k])).map(|k| clean[k]), Some(';' | '{' | '}')) {
+                        pairs.push((word, start + 1, at, m[1].unwrap()));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for (a, b, c, d) in pairs {
+        if leaves.search(slice(clean, 0, c), b).is_none() {
+            clean[a..b].fill(' ');
+            clean[c..d].fill(' ');
+        }
+    }
+}
+
+/// Blanks what a declaration says that has no flow: `__attribute__((packed))`, and the braces of `= { 0, 1 }` with what is in them.
+fn undress(clean: &mut Text, from: usize, to: usize) {
+    for m in finditer(&re(r"\b__attribute__\s*\("), clean, from, to) {
+        if let Some(e) = close_paren(clean, m[1].unwrap() - 1) {
+            clean[m[0].unwrap()..e].fill(' ');
+        }
+    }
+    for m in finditer(&re(r"(?<![=!<>])=\s*\{"), clean, from, to) {
+        let open = m[1].unwrap() - 1;
+        if let Some(e) = close(clean, open, '{', '}') {
+            clean[m[0].unwrap()..e].fill(' ');
+        }
+    }
+}
+
 /// `read(source, name)`: `None` when the function isn't there, or has something this can't follow (`asm`, `setjmp`, syntax
 /// the flow graph refuses).
 pub fn read(source: &[char], name: &[char]) -> Option<Locals> {
@@ -149,7 +196,14 @@ pub fn read(source: &[char], name: &[char]) -> Option<Locals> {
     if re(r"\b(?:asm|__asm__|setjmp|_setjmp|sigsetjmp|longjmp)\b").search(part.body(), 0).is_some() {
         return None;
     }
-    let flow = Flow::build(part.clone(), &[]).ok()??;
+    // fences have no flow of their own, and a hundred of them inside each other are deeper than the builder goes
+    let mut open_part = part.clone();
+    unfence(&mut open_part.clean, part.opening, part.end);
+    undress(&mut open_part.clean, part.opening, part.end);
+    let flow = match Flow::build(open_part, &[]) {
+        Ok(Some(flow)) => flow,
+        _ => Flow::build(part.clone(), &[]).ok()??,
+    };
     let mut vars = parameters(&part, name)?;
     let records: Vec<(usize, usize)> = finditer(&re(&format!(r"\b(?:struct|union|enum)(?:\s+{IDENT})?\s*\{{")), &clean, part.opening + 1, part.end)
         .iter()
@@ -241,6 +295,16 @@ pub fn read(source: &[char], name: &[char]) -> Option<Locals> {
         }
     }
     let mut steps: Vec<Step> = flow.nodes.iter().map(|n| Step { span: (n.start, n.end), next: n.successors.iter().copied().collect(), ..Step::default() }).collect();
+    // `do { } while (0)` runs once: its test never leads back, or a fence would keep every value in it alive for a second pass
+    let once = re(r"\A[\s(]*(?:while[\s(]*)?0[\s);]*\Z");
+    let starts: Vec<usize> = steps.iter().map(|s| s.span.0).collect();
+    for step in &mut steps {
+        let head = re(r"\bwhile[\s(]*\Z").search(slice(&clean, 0, step.span.0), step.span.0.saturating_sub(16)).is_some();
+        let text = &clean[step.span.0..step.span.1];
+        if once.match_at(text, 0).is_some() && (head || text.first() == Some(&'w')) {
+            step.next.retain(|&n| starts[n] > step.span.0);
+        }
+    }
     for step in &mut steps {
         effects(&clean, step, &vars, &mentions);
     }
@@ -415,6 +479,13 @@ mod tests {
     }
 
     #[test]
+    fn records_and_lists_with_braces_are_only_declarations() {
+        let l = read_("void f(u32 n) {\n    u32 k;\n    k = n;\n    { struct { u8 v; } __attribute__((packed)) z = { 0 }; u32 t[2] = { 1, k }; g(z.v, t); }\n    h(n);\n}\n");
+        let k = var(&l, "k", 0);
+        assert!(l.steps.iter().any(|s| s.reads.contains(&k)), "read in the braces");
+    }
+
+    #[test]
     fn tells_two_declarations_of_one_name_apart() {
         let l = read_("void f(u8 *p) {\n    s32 a;\n    if (p[0]) {\n        s32 r = p[1];\n        g(r);\n    } else {\n        s32 r;\n        r = p[2];\n        h(r);\n    }\n    a = 1;\n    g(a);\n}\n");
         assert_eq!(l.vars.len(), 4);
@@ -430,6 +501,24 @@ mod tests {
         assert!(l.disjoint(var(&l, "c", 0), var(&l, "h", 0)));
         let l = read_("void f(T *o) {\n    T *c;\n    c = o->next;\n    if (o->x) {\n        s32 h;\n        h = o->y << 8;\n        g(h);\n    }\n    g(c->z);\n}\n");
         assert!(!l.disjoint(var(&l, "c", 0), var(&l, "h", 0)));
+    }
+
+    #[test]
+    fn a_hundred_fences_are_no_nesting() {
+        let src = cs(&format!("void f(u32 *p) {{\n    u32 v;\n    {}v = *p;{}\n    if (v) do {{ g(v); }} while (0);\n    do {{ if (*p) break; g(1); }} while (0);\n}}\n", "do { ".repeat(120), " } while (0);".repeat(120)));
+        let l = read(&src, &cs("f")).unwrap();
+        assert!(l.steps.iter().any(|s| s.writes.contains(&1) && !s.live_in.contains(&1)));
+    }
+
+    #[test]
+    fn a_one_shot_loop_has_no_next_pass() {
+        let src = cs("void f(u32 *p) {\n    u32 v;\n    do { do { v = *p; } while (0); } while (0);\n    g(v);\n    do { v = *p; g(v); } while (v);\n}\n");
+        let l = read(&src, &cs("f")).unwrap();
+        let sets: Vec<bool> = l.steps.iter().filter(|s| s.writes.len() == 1).map(|s| s.live_out.contains(&0)).collect();
+        assert_eq!(sets, [true, true]);
+        let src = cs("void f(u32 *p) {\n    u32 v;\n    do { do { v = *p; } while (0); } while (0);\n    g(v);\n}\n");
+        let l = read(&src, &cs("f")).unwrap();
+        assert!(l.steps.iter().filter(|s| s.writes.len() == 1).all(|s| !s.live_out.contains(&0)));
     }
 
     #[test]

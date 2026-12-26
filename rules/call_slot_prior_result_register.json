@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "call_slot_prior_result_register",
+  "description": "A discarded call `f(..);`, a few statements, then `v = g(..);` where the target copies `$v0` to a saved register in g's OWN delay slot (`jal f; ..; jal g; addu $s0, $v0, $zero`): the slot runs before g, so the saved value is f's result, `v = f(..); ..; g(..);`. m2c, reading the slot after the call, hands it to g and leaves f's result unused, which is another program: here a record count taken from a void timer call. The call to g may be cast (`v = (s8) g(..)`), the cast goes with the value; a statement between that mentions `v`, calls or branches is refused. call_slot_prior_result_store is the same slip with a store in the slot. Case: a 128-instruction N64 menu loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "call_slot_prior_result_register"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)(?P<fa>@PARENS@);[ \\t]*\\n(?P<mid>(?:[ \\t]*(?![^;\\n]*\\w\\()(?!(?:return|goto|if|while|for|do|switch|else|case|break|continue)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w\\()(?!(?:return|goto|if|while|for|do|switch|else|case|break|continue)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w\\()(?!(?:return|goto|if|while|for|do|switch|else|case|break|continue)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w\\()(?!(?:return|goto|if|while|for|do|switch|else|case|break|continue)\\b)[^;{}\\n]*;[ \\t]*\\n)?)(?P<lead2>[ \\t]*)(?P<v>@IDENT@) = (?P<cast>\\((?:s8|u8|s16|u16|s32|u32)\\) ?)?(?P<g>@IDENT@)(?P<ga>@PARENS@);",
+      "replace": "{lead}{v} = {cast}{f}{fa};\n{mid}{lead2}{g}{ga};",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^j]*?\\n)?jal {g}\\n(?:addu \\$s[0-7], \\$v0, \\$zero|move \\$s[0-7], \\$v0)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ga",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "call_slot_prior_result_register"
+  }
+}

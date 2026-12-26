@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "tested_member_excess_stepped_local",
+  "description": "A float member tested against a limit, its excess used in one arm and itself in the other, `if (p->t > K) { a = B - (p->t - K) * C; } else { a = p->t * D; }`, held in one local stepped in place: `t = p->t; if (t > K) { t -= K; a = B - t * C; } else { a = t * D; }`. Where the target's difference takes the register of the value it starts from (`sub.s $fv0f, $fv0f, $fv0; .. mul.s $fv0, $fv0f, $fv0`) and ours that of the limit. A local for the difference alone changes nothing (165). 165 -> 0. Case: a 220-instruction N64 fading reticle drawer (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
+  "families": [
+    "tested_member_excess_stepped_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<x>@IDENT@->@IDENT@) > (?P<k>\\d+\\.\\d+f|\\(?\\*\\(f32 \\*\\)0x[0-9A-Fa-f]+\\)?)\\) \\{\\s*(?P<a>[^;{}()]*?)\\((?P=x) - (?P=k)\\)(?P<b>[^;{}]*;)\\s*\\} else \\{\\s*(?P<c>[^;{}=]*= )(?P=x)(?P<d>\\b[^;{}]*;)\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s (?P<r>\\$f\\w+), (?P=r), \\$f\\w+$"
+        }
+      ],
+      "replace": "{l}{\n{l}    f32 __t = {x};\n{l}    if (__t > {k}) {\n{l}        __t -= {k};\n{l}        {a}__t{b}\n{l}    } else {\n{l}        {c}__t{d}\n{l}    }\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "tested_member_excess_stepped_local"
+  }
+}

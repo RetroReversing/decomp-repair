@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "call_remainder_in_place",
+  "description": "The remainder of a call's result by a constant, `v = (s32) f() % 3;`, taken in the variable that holds the result: `v = f(); v %= 3;`. The target copies the result into the saved register that ends up holding the remainder and multiplies that copy (`addu $s0, $v0, $zero; mult $s0, $v1`), where the one expression multiplies `$v0` itself. The module `dividend_in_place` does this for sums, members and conversions and leaves a dividend with a call in it alone. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64: a 442-instruction N64 event script that picks one of three effects at random, 730 -> 0 as the last step.",
+  "families": [
+    "call_remainder_in_place",
+    "call_remainder_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?:\\(\\s*(?:s32|int)\\s*\\)\\s*)?(?P<call>@IDENT@\\s*@PARENS@)\\s*%\\s*(?P<k>\\w+)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$s\\d), \\$v0, \\$zero$\\n[\\s\\S]{0,90}?^mult (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}{v} = {call};\n{lead}{v} %= {k};"
+    }
+  ],
+  "children": {
+    "all": "call_remainder_in_place",
+    "each": {
+      "family": "call_remainder_in_place_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

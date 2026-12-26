@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_word_field_cast_target_halfword",
+  "description": "m2c types a field `s32` from a word copy that covers it, then writes its halfword uses through the word: `(u16) M2C_FIELD(p, s32 *, 0x6C)` where the target has `lhu 0x6C`, `M2C_FIELD(p, s32 *, 0x8C) = 0xFFFF;` where it has `sh 0x8C`. On a big-endian machine the word's low half is the next member, so the draft reads and writes the wrong one. Every such access gets the target's width in one child (cast_deref_width does one a step). Case: an N64 track shifter that moves its next animation record down and looks each one up (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 189 instructions): 6075 -> 3045 with the float conversion apart, 3495 -> 725 after its record copies.",
+  "families": [
+    "m2c_word_field_cast_target_halfword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(u16\\) (?P<a>M2C_FIELD\\(@IDENT@, )s32(?P<b> \\*, (?P<k>0x[0-9A-F]+)\\))",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, {k}\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{a}u16{b}"
+    },
+    {
+      "match": "^(?P<a>[ \\t]*M2C_FIELD\\(@IDENT@, )s32(?P<b> \\*, (?P<k>0x[0-9A-F]+)\\) = )(?P<v>0xFFFF|0);",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, {k}\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{a}u16{b}{v};"
+    },
+    {
+      "match": "^(?P<a>[ \\t]*M2C_FIELD\\(@IDENT@, )s32(?P<b> \\*, (?P<k>0x[0-9A-F]+)\\) = )\\([su]16\\) (?P<v>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, {k}\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{a}u16{b}(u16) {v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_field_cast_target_halfword"
+  }
+}

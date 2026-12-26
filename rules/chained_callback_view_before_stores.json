@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "chained_callback_view_before_stores",
+  "description": "A callback reached through two members, tested, called, and tested once before (`if (o->a->c->fn == NULL) ..` / `G = x; T[i].on = 1; fn = o->a->c->fn; if (fn != NULL) fn(o->a, 0);`): the class pointer `o->a->c` in a local of its own at the earlier test and again above the block's stores, and the callback read from it above the last store. The target loads `o->a->c` before the stores and `c->fn` into an argument register between them; with the reads after the stores both land in `$v1`. SN GCC 2.8.1 -O2, a 405-instruction N64 collision walk: 1940 -> 0 in one child, where the callback read above the stores alone gives 960 and the class pointer alone 1420.",
+  "families": [
+    "chained_callback_view_before_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<d>(?P<dl>[ \\t]*)(?:struct )?[A-Za-z_]\\w* \\*[ \\t]*(?P<b>[A-Za-z_]\\w*);)(?=[\\s\\S]*?^[ \\t]*if \\((?P<ch>(?P=b)(?:->[A-Za-z_]\\w*)?)->(?P<mid>[A-Za-z_]\\w*)->(?P<m>[A-Za-z_]\\w*) [=!]= (?=[\\s\\S]*?^[ \\t]*(?P<f>[A-Za-z_]\\w*) = (?P=ch)->(?P=mid)->(?P=m);[ \\t]*\\n[ \\t]*if \\((?P=f)\\b(?: != NULL)?\\) \\{?\\s*(?P=f)\\())",
+      "replace": "{d}\n{dl}__typeof__({ch}->{mid}) __{mid}_view;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<ch>[A-Za-z_]\\w*(?:->[A-Za-z_]\\w*)?)->(?P<mid>[A-Za-z_]\\w*)->(?P<m>[A-Za-z_]\\w*) (?P<cmp>[=!]=) (?=[\\s\\S]*?^[ \\t]*(?P<f>[A-Za-z_]\\w*) = (?P=ch)->(?P=mid)->(?P=m);[ \\t]*\\n[ \\t]*if \\((?P=f)\\b(?: != NULL)?\\) \\{?\\s*(?P=f)\\()",
+      "replace": "{lead}__{mid}_view = {ch}->{mid};\n{lead}if (__{mid}_view->{m} {cmp} "
+    },
+    {
+      "match": "(?<![\\w>.])(?P<ch>[A-Za-z_]\\w*(?:->[A-Za-z_]\\w*)?)->(?P<mid>[A-Za-z_]\\w*)->(?P<m>[A-Za-z_]\\w*)(?= [=!]= )(?=[\\s\\S]*?^[ \\t]*(?P<f>[A-Za-z_]\\w*) = (?P=ch)->(?P=mid)->(?P=m);[ \\t]*\\n[ \\t]*if \\((?P=f)\\b(?: != NULL)?\\) \\{?\\s*(?P=f)\\()",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*if \\({ch}->{mid}->{m} [=!]= "
+          }
+        }
+      ],
+      "replace": "__{mid}_view->{m}"
+    },
+    {
+      "match": "^(?P<early>(?:(?![ \\t]*(?:if|for|while|return|goto)\\b)[^\\n;{}()=]+ = [^\\n;{}()=]+;[ \\t]*\\n)?(?:(?![ \\t]*(?:if|for|while|return|goto)\\b)[^\\n;{}()=]+ = [^\\n;{}()=]+;[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<last>(?!(?:if|for|while|return|goto)\\b)[^\\n;{}()= \\t][^\\n;{}()=]* = [^\\n;{}()=]+;)[ \\t]*\\n[ \\t]*(?P<f>[A-Za-z_]\\w*) = (?P<ch>[A-Za-z_]\\w*(?:->[A-Za-z_]\\w*)?)->(?P<mid>[A-Za-z_]\\w*)->(?P<m>[A-Za-z_]\\w*);[ \\t]*\\n(?=[ \\t]*if \\((?P=f)(?: != NULL)?\\) \\{?\\s*(?P=f)\\()",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bif \\({ch}->{mid}->{m} [=!]= "
+          }
+        }
+      ],
+      "replace": "{lead}__{mid}_view = {ch}->{mid};\n{early}{lead}{f} = __{mid}_view->{m};\n{lead}{last}\n"
+    }
+  ],
+  "children": {
+    "all": "chained_callback_view_before_stores"
+  }
+}

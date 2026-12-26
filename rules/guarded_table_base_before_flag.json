@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "guarded_table_base_before_flag",
+  "description": "A loop's table pointer and the row-half flag its index adds, as a draft leaves them: `f = ((..) != 0) << 2; n = L; if (n != 0) { t = p + 4; do { .. t + k * 4 + f ..`. Written as the source had them: the pointer set beside its record, before the flag, and the flag a plain 0 or 1 scaled where it indexes, `t = p + 4; f = ((..) != 0); .. t + k * 4 + f * 4`. The pointer is then a variable of the entry block, scheduled between the record's two header loads, and the shift lands after the guard. An N64 sound-bank walk (KMC GCC 2.7.2 -O2): 670, the pointer alone 390, the flag alone 520, both 150.",
+  "families": [
+    "guarded_table_base_before_flag"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@) = (?P<cond>\\([^;{}\\n]*!= 0\\)) << 2;\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;{}\\n]*;\\n)?[ \\t]*if \\([^;{}\\n]*\\) \\{\\n)[ \\t]*(?P<t>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<o>0x[0-9A-Fa-f]+|[0-9]+);\\n(?P<do>[ \\t]*do \\{\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t} \\+ (?P<k>@IDENT@) \\* 4 \\+ {f}\\b(?! \\*)",
+          "replace": "{t} + {k} * 4 + {f} * 4"
+        }
+      ],
+      "replace": "{lead}{t} = {p} + {o};\n{lead}{f} = {cond};\n{mid}{do}"
+    }
+  ],
+  "children": {
+    "all": "guarded_table_base_before_flag"
+  }
+}

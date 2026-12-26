@@ -17,6 +17,7 @@
 //! returned when an interpreter finds no difference from the source on made-up memories (`tree_run`).
 use super::c_tree::*;
 use super::loop_inductions::*;
+use super::loop_lockstep::*;
 use super::loop_returns::*;
 use super::loop_tree::*;
 use super::loop_types::*;
@@ -62,12 +63,22 @@ pub struct Options {
     pub switches: bool,
     /// What a local holds is read from memory again.
     pub reread: bool,
+    /// A symbol read at several constant offsets gets a record too.
+    pub whole: bool,
+    /// A local that is only a parameter's copy stays.
+    pub param_copies: bool,
     /// A cursor m2c split at each step is one local again.
     pub joined: bool,
     /// The function returns where m2c jumped to its one return, and what follows a counted loop follows it.
     pub returns: bool,
     /// A pointer just stored in a global is read from there.
     pub stored: bool,
+    /// Rows of halfwords are one flat table.
+    pub table: bool,
+    /// The row an outer loop is at has a pointer, `row = &t[i];`, when a loop inside reads it too.
+    pub rows: bool,
+    /// A loop reads a pointer through the copy of it the draft made.
+    pub copies: bool,
 }
 
 struct Emit<'a> {
@@ -212,10 +223,25 @@ impl Emit<'_> {
 }
 
 /// Every access of the function, as base and offsets, with the ranges of the counters around it.
+/// The least value a `for` counts, when that is above zero: 1 for `i = 9; i != 0; i--`, 2 for `i = 2; i < 5; i++`.
+fn least(s: &S) -> Option<(String, i64)> {
+    let S::For(Some(E::Asg("=", i, from)), Some(E::Bin(op, a, to)), Some(E::Post(step, c)), _) = s else { return None };
+    let (E::Id(n), E::Num(from, _), true) = (&**i, &**from, i == a && i == c) else { return None };
+    let v = match (*step, *op, &**to) {
+        ("--", "!=" | ">", E::Num(k, _)) if from > k => k + 1,
+        ("--", ">=", E::Num(k, _)) => *k,
+        ("++", ..) => *from,
+        _ => return None,
+    };
+    (v > 0).then(|| (n.clone(), v))
+}
+
 struct Finder<'a> {
     cx: &'a Cx,
     counters: &'a BTreeSet<String>,
     trips: BTreeMap<String, i64>,
+    /// The least value of each counter that never is zero.
+    first: BTreeMap<String, i64>,
     out: Vec<Access>,
     /// The expression looked at is what `=` stores to.
     stored: bool,
@@ -237,7 +263,7 @@ impl Finder<'_> {
                 if let (Some((base, rest)), true) = (split(&l, self.cx, self.counters), !to.is_empty() && ty.ptr == 0) {
                     let trips = rest.t.iter().map(|_| None).collect::<Vec<_>>();
                     for _ in 0..6 {
-                        self.out.push(Access { base: base.clone(), rest: rest.clone(), ty: Some(Ty::of(to)), trips: trips.clone(), stored: false });
+                        self.out.push(Access { base: base.clone(), rest: rest.clone(), ty: Some(Ty::of(to)), trips: trips.clone(), stored: false, first: 0 });
                     }
                 }
             }
@@ -262,7 +288,8 @@ impl Finder<'_> {
                         self.expr(&base);
                     }
                     let trips = rest.t.iter().map(|(a, _)| if let E::Id(n) = a { self.trips.get(n).copied() } else { None }).collect();
-                    self.out.push(Access { base, rest, ty, trips, stored });
+                    let first = rest.t.iter().map(|(a, k)| if let E::Id(n) = a { (*k).max(0) * self.first.get(n).copied().unwrap_or(0) } else { 0 }).sum();
+                    self.out.push(Access { base, rest, ty, trips, stored, first });
                     return;
                 }
             }
@@ -280,8 +307,15 @@ impl Finder<'_> {
             }
             let range = range(s, self.cx);
             let was = range.as_ref().and_then(|(n, t)| self.trips.insert(n.clone(), *t));
+            let least = least(s);
+            if let Some((n, v)) = &least {
+                self.first.insert(n.clone(), *v);
+            }
             for b in bodies(s) {
                 self.list(b);
+            }
+            if let Some((n, _)) = least {
+                self.first.remove(&n);
             }
             if let Some((n, _)) = range {
                 self.trips.remove(&n);
@@ -291,6 +325,111 @@ impl Finder<'_> {
             }
         }
     }
+}
+
+/// `for (i ..) { if (t[i].n) { for (j ..) { .. t[i].slot[j] .. } } }`: the row in a pointer of its own, `row = &t[i];`,
+/// first in the outer loop. GCC then steps one register for the row and starts the inner loop's from it; with `t[i]`
+/// written out it adds the row's offset to the table's address in the inner loop. Returns the pointers it made.
+fn hold_rows(body: &mut Vec<S>, p: &mut Prepared, layout: &mut Layout) -> Vec<String> {
+    let mut made = vec![];
+    // the outer loops first: an inner one's rows may be of what this one holds
+    fn go(body: &mut Vec<S>, p: &mut Prepared, layout: &mut Layout, made: &mut Vec<String>) {
+        for s in body.iter_mut() {
+            if let S::For(_, _, Some(E::Post(_, i) | E::Asg(_, i, _)), b) = s {
+                let sets = assigned(b, &p.cx);
+                if let E::Id(i) = &**i {
+                    let i = i.clone();
+                    let row = |e: &E| match e {
+                        E::Index(t, k) if **k == id(&i) => match &**t {
+                            E::Id(n) if !sets.contains_key(n) => Some((**t).clone()),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    let mut inner = Names::new();
+                    each(b, &mut |s| {
+                        if let S::For(.., b) | S::While(_, b) | S::Do(b, _) | S::Loop(b) = s {
+                            each_expr(b, &mut |e| inner.extend(row(e).map(|t| show(&t))));
+                        }
+                    });
+                    let mut uses: BTreeMap<String, usize> = BTreeMap::new();
+                    each_expr(b, &mut |e| if let Some(t) = row(e) { *uses.entry(show(&t)).or_default() += 1 });
+                    for (n, _) in uses.iter().filter(|u| *u.1 > 1 && inner.contains(u.0) && !sets.contains_key(&i)).collect::<Vec<_>>().into_iter().rev() {
+                        let Some(t) = layout.typed.get(n).or_else(|| layout.typed.get(&format!("&{n}"))).filter(|t| t.name == *n).map(|t| t.ty.clone()) else { continue };
+                        let one = if t.dims.is_empty() { t.inner().unwrap_or(Ty::of("void")) } else { Ty { dims: t.dims[1..].to_vec(), ..t } };
+                        if !one.dims.is_empty() || one.ptr > 0 || !layout.records.iter().any(|r| r.0 == one.base) {
+                            continue;
+                        }
+                        let Some(new) = ["row", "rec", "item", "row2", "row3", "row4"].into_iter().find(|x| !p.taken.contains(*x) && !made.iter().any(|m| m == x)) else { continue };
+                        let whole = E::Index(Box::new(id(n)), Box::new(id(&i)));
+                        map_body(b, &mut |e| through(e, &whole, new));
+                        b.insert(0, S::Expr(E::Asg("=", Box::new(id(new)), Box::new(un("&", whole)))));
+                        p.cx.vars.insert(new.into(), one.pointer());
+                        layout.typed.insert(new.into(), Typed { name: new.into(), ty: one.pointer(), shift: 0, loaded: false });
+                        made.push(new.into());
+                    }
+                }
+            }
+            for b in bodies_mut(s) {
+                go(b, p, layout, made);
+            }
+        }
+    }
+    /// `whole.x` is `name->x`, `whole` itself `*name`.
+    fn through(e: E, whole: &E, name: &str) -> E {
+        match e {
+            E::Mem(a, m, false) if *a == *whole => E::Mem(Box::new(id(name)), m, true),
+            E::Un("&", a) if *a == *whole => id(name),
+            e if e == *whole => un("*", id(name)),
+            e => map_kids(e, &mut |k| through(k, whole, name)),
+        }
+    }
+    go(body, p, layout, &mut made);
+    made
+}
+
+/// `base = r; for (..) { base->n[i] .. } .. r->next`: the draft's copies of a pointer were folded into it; where the function
+/// reads the pointer outside the loop too, the loop has the first of them back. One register holds each then.
+fn own_copies(body: &mut Vec<S>, p: &Prepared, layout: &mut Layout) -> bool {
+    let mut copied: Vec<(String, String)> = vec![];
+    each_expr(&p.original, &mut |e| {
+        let E::Asg("=", x, v) = e else { return };
+        let mut v = &**v;
+        while let E::Cast(_, y) = v {
+            v = y;
+        }
+        if let (E::Id(x), E::Id(y)) = (&**x, v) {
+            if x != y && p.cx.is_local(x) && !p.cx.func_params.contains(x) && !copied.iter().any(|c| c.1 == *y) {
+                copied.push((x.clone(), y.clone()));
+            }
+        }
+    });
+    let mut any = false;
+    for (x, y) in copied {
+        let Some(t) = layout.typed.get(&y).filter(|t| t.name == y && t.ty.ptr == 1 && t.ty.dims.is_empty() && !t.loaded).cloned() else { continue };
+        let mut used = false;
+        each_expr(body, &mut |e| used |= *e == id(&x));
+        if used || !p.cx.vars.contains_key(&x) {
+            continue;
+        }
+        let reads = |s: &S| {
+            let mut n = 0;
+            each_expr(std::slice::from_ref(s), &mut |e| n += (*e == id(&y)) as usize);
+            n
+        };
+        let looped = |s: &S| matches!(s, S::For(..) | S::While(..) | S::Do(..) | S::Loop(_));
+        let Some(k) = body.iter().position(|s| looped(s) && reads(s) > 1) else { continue };
+        // read again later, in no other loop, and not changed in this one
+        if !body[k + 1..].iter().any(|s| reads(s) > 0) || assigned(&body[k..=k], &p.cx).contains_key(&y) {
+            continue;
+        }
+        let mut one = vec![body.remove(k)];
+        map_body(&mut one, &mut |e| subst(e, &y, &id(&x)));
+        body.splice(k..k, [S::Expr(E::Asg("=", Box::new(id(&x)), Box::new(id(&y))))].into_iter().chain(one));
+        layout.typed.insert(x.clone(), Typed { name: x, ..t });
+        any = true;
+    }
+    any
 }
 
 /// The held locals whose every value is an element of one table: the table and where in it.
@@ -707,6 +846,34 @@ fn addresses(cx: &Cx, asm: &str) -> BTreeMap<String, i64> {
     out
 }
 
+/// `static __inline__ int __repair_inline(s32 a, s32 b) { return a > b; }`, an earlier search's way to write a test: the
+/// test itself.
+fn say_inline_tests(body: &mut Vec<S>, source: &str) {
+    const NAME: &str = "__repair_inline";
+    let Some(k) = source.find(&format!("int {NAME}(s32 a, s32 b) {{ return a ")) else { return };
+    let mut rest = source[k..].split("return a ").nth(1).unwrap_or("").split_whitespace();
+    let (op, true) = (rest.next().unwrap_or(""), rest.next() == Some("b;")) else { return };
+    let Some(op) = ["==", "!=", "<", ">", "<=", ">="].into_iter().find(|o| *o == op) else { return };
+    fn go(e: E, op: &'static str) -> E {
+        match map_kids(e, &mut |k| go(k, op)) {
+            E::Call(f, a) if *f == id(NAME) && a.len() == 2 => {
+                let word = |e: &E| if matches!(e, E::Num(..)) { e.clone() } else { cast(Ty::of("s32"), e.clone()) };
+                // the constant second, as it is written
+                let turned = match op {
+                    "<" => ">",
+                    ">" => "<",
+                    "<=" => ">=",
+                    ">=" => "<=",
+                    o => o,
+                };
+                if matches!(a[0], E::Num(..)) { bin(turned, word(&a[1]), word(&a[0])) } else { bin(op, word(&a[0]), word(&a[1])) }
+            }
+            e => e,
+        }
+    }
+    map_body(body, &mut |e| go(e, op));
+}
+
 /// The type of the one load or store width the target uses at `%lo(symbol + distance)`.
 fn widths(asm: &str) -> BTreeMap<(String, i64), Ty> {
     let mut all: BTreeMap<(String, i64), BTreeSet<&str>> = BTreeMap::new();
@@ -749,11 +916,54 @@ fn widths(asm: &str) -> BTreeMap<(String, i64), Ty> {
     all.into_iter().filter_map(|(n, v)| Some((n, Ty::of(one(&v)?)))).collect()
 }
 
+/// The same for a symbol whose address stays in a register: `addiu $s0, $v0, %lo(T)`, `addu $v1, $s1, $s0`,
+/// `lhu $v0, 0x0($v1)` reads a halfword at `T` plus an offset.
+fn walked_widths(asm: &str) -> BTreeMap<(String, i64), Ty> {
+    let mut held: BTreeMap<&str, (&str, bool)> = BTreeMap::new();
+    let mut all: BTreeMap<(String, i64), BTreeSet<&str>> = BTreeMap::new();
+    for l in asm.lines() {
+        let l = l.rsplit("*/").next().unwrap_or(l).trim();
+        let Some((op, rest)) = l.split_once(char::is_whitespace) else { continue };
+        let o: Vec<&str> = rest.split(',').map(|x| x.trim()).collect();
+        if let (Some((k, r)), 2) = (o.last().and_then(|x| x.strip_suffix(')')).and_then(|x| x.split_once('(')), o.len()) {
+            if let (Some((n, true)), Some(k)) = (held.get(r), number(k.trim())) {
+                all.entry((n.to_string(), k)).or_default().insert(match op {
+                    "lh" => "s16",
+                    "lhu" => "u16",
+                    "lb" => "s8",
+                    "lbu" => "u8",
+                    // a store says no sign, and a word may be anything
+                    _ => "",
+                });
+            }
+        }
+        if op.starts_with(['b', 'j']) || matches!(op, "sw" | "sh" | "sb" | "swc1" | "sdc1" | "nop" | "sd") {
+            if op.starts_with("jal") {
+                held.retain(|r, _| r.starts_with("$s") || *r == "$fp");
+            }
+            continue;
+        }
+        let symbol = o.get(2).filter(|_| op == "addiu").and_then(|x| x.strip_prefix("%lo(")).and_then(|x| x.strip_suffix(')')).filter(|x| !x.contains('+'));
+        let sum = if op == "addu" && o.len() == 3 {
+            let one: Vec<&(&str, bool)> = o[1..].iter().filter_map(|r| held.get(r)).collect();
+            if let [(n, false)] = one[..] { Some((*n, true)) } else { None }
+        } else {
+            None
+        };
+        held.remove(o[0]);
+        held.extend(symbol.map(|n| (n, false)).or(sum).map(|x| (o[0], x)));
+    }
+    all.into_iter().filter_map(|(k, v)| if let [t @ ("s16" | "u16" | "s8" | "u8")] = v.into_iter().collect::<Vec<_>>()[..] { Some((k, Ty::of(t))) } else { None }).collect()
+}
+
 /// `*(&D_80010002 + off)` with `extern M2C_UNK D_80010002;`: m2c left the type out, and the target's instruction says it.
 /// With `extern char D_80010002[];` every access has a cast, `*(s32 *) (D_80010002 + off)`, whose type is as much a guess,
 /// and so is a word where the target loads a halfword.
 fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
-    let by = widths(asm);
+    let mut by = widths(asm);
+    for (k, ty) in walked_widths(asm) {
+        by.entry(k).or_insert(ty);
+    }
     if by.is_empty() {
         return;
     }
@@ -766,12 +976,28 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
         }
         e
     }
-    fn go(e: E, cx: &Cx, by: &BTreeMap<(String, i64), Ty>) -> E {
+    // a local that only ever holds the symbol's address: `base = D_80010002;`
+    let same: BTreeMap<String, String> = assigned(body, cx)
+        .into_iter()
+        .filter_map(|(n, v)| {
+            let one = |e: &E| match &cx.lin(e) {
+                Lin { t, c: 0 } => match &t[..] {
+                    [(E::Un("&", x), 1)] => if let E::Id(g) = &**x { Some(g.clone()).filter(|g| !cx.is_local(g)) } else { None },
+                    _ => None,
+                },
+                _ => None,
+            };
+            let g = one(&v.first()?.1)?;
+            v.iter().all(|x| one(&x.1).as_ref() == Some(&g)).then_some((n, g))
+        })
+        .collect();
+    fn go(e: E, cx: &Cx, by: &BTreeMap<(String, i64), Ty>, same: &BTreeMap<String, String>) -> E {
         let to = match &e {
             E::Un("*", p) if matches!(uncast(p), E::Bin("+", ..)) => (|| {
                 let l = cx.lin(p);
                 let name = l.t.iter().find_map(|(a, k)| match a {
                     E::Un("&", x) if *k == 1 => if let E::Id(n) = &**x { Some(n) } else { None },
+                    E::Id(n) if *k == 1 => same.get(n),
                     _ => None,
                 })?;
                 let new = by.get(&(name.clone(), l.c))?;
@@ -789,12 +1015,12 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
             })(),
             _ => None,
         };
-        match (to, map_kids(e, &mut |k| go(k, cx, by))) {
+        match (to, map_kids(e, &mut |k| go(k, cx, by, same))) {
             (Some(t), E::Un(op, p)) => un(op, cast(t.pointer(), uncast(&p).clone())),
             (_, e) => e,
         }
     }
-    map_body(body, &mut |e| go(e, cx, &by));
+    map_body(body, &mut |e| go(e, cx, &by, &same));
 }
 
 /// `*(s32 *) (i * 4 + t[k].f0)` with a two-byte `f0`, m2c's guess: nothing else there is an address, so the member is a
@@ -1071,6 +1297,10 @@ pub struct Prepared {
     whole: bool,
     /// The symbols the target takes the address of and never reads at a distance from: what a record assignment copies.
     blocks: Names,
+    /// Every step in memory whose result is tested is loaded again for it: `sw $v0, 0x10($s4); lw $v0, 0($s0)`.
+    again: bool,
+    /// The places in the frame the target takes the address of.
+    framed: BTreeSet<i64>,
 }
 
 /// A name two blocks declare gets one of its own in each: `{ s8 *p = a; .. } { s8 *p = b; .. }`.
@@ -1161,11 +1391,25 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     }
     body.extend(lift(func.body.clone(), &mut decls)?);
     let mut body = plain_loops(body);
+    say_inline_tests(&mut body, &source.iter().collect::<String>());
+    let again = tests_read_again(&body, &cx);
     settle(&mut body, &cx);
     byte_cursors(&body, &mut cx, asm);
     say_addresses(&mut body, &cx, asm);
     say_widths(&mut body, &cx, asm);
     say_words(&mut body, &cx, asm);
+    // `&p[n]` of a pointer takes no address of `p`
+    fn sums(e: E, cx: &Cx) -> E {
+        match map_kids(e, &mut |k| sums(k, cx)) {
+            E::Un("&", a) => match *a {
+                E::Index(p, n) if matches!(&*p, E::Id(x) if cx.vars.get(x).map_or(false, |t| t.ptr > 0 && t.dims.is_empty())) => bin("+", *p, *n),
+                a => un("&", a),
+            },
+            e => e,
+        }
+    }
+    map_body(&mut body, &mut |e| sums(e, &cx));
+    say_frame(&mut body, &cx);
     say_pointers(&mut body, &cx);
     say_floats(&mut body, &cx, asm);
     say_bytes(&mut body, &cx, &immediates(asm));
@@ -1180,6 +1424,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     taken.extend(cx.unit.globals.keys().cloned());
     taken.extend(cx.unit.typedefs.keys().cloned());
     let mut keep = addressed(&body);
+    row_numbers(&mut body, &mut cx, &mut taken, &keep);
     // `&sp10` walked over: what m2c calls sp14, sp18... above it may be more of the same array, up to one that can't be:
     // an array of its own, or a pointer m2c saw spilled there
     // (one that steps is a variable the compiler had no register for, not the rest of an array)
@@ -1205,7 +1450,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
             }
         }
     }
-    Some(Prepared { whole: counts_in_words(asm), blocks: blocks(asm), cx, func, original, body, keep, taken, places, bounds, named, held: Names::new(), shared: vec![], arrays: Names::new(), traces: vec![] })
+    Some(Prepared { again, framed: framed(asm), whole: counts_in_words(asm), blocks: blocks(asm), cx, func, original, body, keep, taken, places, bounds, named, held: Names::new(), shared: vec![], arrays: Names::new(), traces: vec![] })
 }
 
 /// Whether an assignment's value is worth carrying to its uses: a constant, a copy or a sum without memory reads.
@@ -1412,13 +1657,188 @@ fn plain_ranges(e: E) -> E {
     e
 }
 
+/// A place in the frame m2c gives by its distance from the stack pointer, `M2C_FIELD((sp + x), s32 *, 0xB8)`, as one in
+/// the local it names after that distance, `spB8`; and the end a pointer over `spA8` is compared with, `var_s1 != spB0`,
+/// as the distance from where it starts: the pointer's own array ends there.
+fn say_frame(body: &mut Vec<S>, cx: &Cx) {
+    let mut frame: Vec<(i64, String)> = cx.vars.iter().filter(|(n, _)| cx.is_local(n)).filter_map(|(n, _)| Some((stack_offset(n)?, n.clone()))).collect();
+    if frame.is_empty() {
+        return;
+    }
+    frame.sort();
+    let start = |n: &str| un("&", id(n));
+    let whole = |a: &E| match a {
+        E::Un("&", x) => match &**x {
+            E::Id(n) => Some(n.clone()),
+            _ => None,
+        },
+        E::Id(n) => Some(n.clone()),
+        _ => None,
+    };
+    let place = |e: &E| -> Option<E> {
+        let l = cx.lin(e);
+        let k = l.t.iter().position(|(a, k)| *k == 1 && whole(a).map_or(false, |n| n == "sp"))?;
+        let (at, n) = frame.iter().rev().find(|x| x.0 <= l.c)?;
+        let mut rest = l.clone();
+        rest.t.remove(k);
+        rest.c = 0;
+        let mut new = cast(Ty::to("s8"), start(n));
+        if !rest.t.is_empty() {
+            new = bin("+", new, rest.show());
+        }
+        Some(if l.c > *at { bin("+", new, num(l.c - at)) } else { new })
+    };
+    fn places(e: E, f: &dyn Fn(&E) -> Option<E>) -> E {
+        if let E::Un("*", p) = &e {
+            if let (Some(new), E::Cast(t, _)) = (f(p), &**p) {
+                return un("*", cast(t.clone(), new));
+            }
+        }
+        map_kids(e, &mut |k| places(k, f))
+    }
+    map_body(body, &mut |e| places(e, &place));
+    // where each pointer starts, one place in the frame for all its values but its own steps
+    let mut from: BTreeMap<String, String> = BTreeMap::new();
+    for (p, v) in assigned(body, cx) {
+        if cx.vars.get(&p).map_or(true, |t| t.ptr == 0) {
+            continue;
+        }
+        let mut to: Option<Option<String>> = None;
+        for (_, e) in &v {
+            let l = cx.lin(e);
+            if l.coef(&p) == 1 && l.t.len() == 1 || l.constant().is_some() {
+                continue;
+            }
+            let one = match &l.t[..] {
+                [(a, 1)] if l.c == 0 => whole(a).filter(|n| stack_offset(n).is_some() && cx.is_local(n)),
+                _ => None,
+            };
+            to = Some(match to {
+                Some(old) if old != one => None,
+                _ => one,
+            });
+        }
+        if let Some(Some(n)) = to {
+            from.insert(p, n);
+        }
+    }
+    let end = |p: &E, q: &E| -> Option<E> {
+        let mut x = p;
+        while let E::Cast(_, y) = x {
+            x = y;
+        }
+        let E::Id(x) = x else { return None };
+        let (l, a) = (cx.lin(q), from.get(x)?);
+        let n = match &l.t[..] {
+            [(b, 1)] if l.c == 0 => whole(b).filter(|n| cx.is_local(n) && n != a)?,
+            _ => return None,
+        };
+        let far = stack_offset(&n)? - stack_offset(a)?;
+        let t = cx.vars.get(x)?;
+        (far > 0 && !matches!(q, E::Id(_)) || far > 0 && !cx.vars[&n].dims.is_empty()).then(|| cast(t.clone(), bin("+", cast(Ty::to("s8"), start(a)), num(far))))
+    };
+    fn ends(e: E, f: &dyn Fn(&E, &E) -> Option<E>) -> E {
+        match map_kids(e, &mut |k| ends(k, f)) {
+            E::Bin(op @ ("!=" | "==" | "<" | ">" | "<=" | ">="), a, b) => {
+                if let Some(new) = f(&a, &b) {
+                    return bin(op, *a, new);
+                }
+                if let Some(new) = f(&b, &a) {
+                    return bin(op, new, *b);
+                }
+                bin(op, *a, *b)
+            }
+            e => e,
+        }
+    }
+    if !from.is_empty() {
+        map_body(body, &mut |e| ends(e, &end));
+    }
+}
+
+/// `t = cur + (x != 1) * 4; .. t->x .. t->y`, the address m2c worked out once for `r->x[k]` and `r->y[k]`: the number has
+/// a local, `k = x != 1;`, and each use counts from the cursor.
+fn row_numbers(body: &mut Vec<S>, cx: &mut Cx, taken: &mut Names, keep: &Names) {
+    let sets = assigned(body, cx);
+    let steps: Names = {
+        let mut out = Names::new();
+        each(body, &mut |s| out.extend(step_of(s, cx).map(|x| x.0)));
+        out
+    };
+    let mut found: Vec<(String, E, E)> = vec![];
+    for (p, v) in &sets {
+        let [(_, v)] = &v[..] else { continue };
+        if keep.contains(p) || !cx.vars[p].is_ptr() || !matches!(cx.vars[p].base.as_str(), "void" | "s32" | "M2C_UNK" | "u8" | "s8" | "char") {
+            continue;
+        }
+        let l = cx.lin(v);
+        let (plain, worked): (Vec<_>, Vec<_>) = l.t.iter().partition(|t| matches!(t.0, E::Id(_)));
+        let ([(cur, 1)], [(e, k)]) = (&plain[..], &worked[..]) else { continue };
+        // beside a cursor, with a number no plain name has
+        let near = matches!(cur, E::Id(c) if steps.contains(c) && !keep.contains(c));
+        if !near || !(2..=16).contains(k) || !matches!(e, E::Bin("==" | "!=" | "<" | ">" | "<=" | ">=" | "&", ..)) || !pure(e) {
+            continue;
+        }
+        let mut uses = [0, 0];
+        each_expr(body, &mut |e| {
+            uses[0] += (*e == id(p)) as usize;
+            uses[1] += matches!(e, E::Un("*", a) if matches!(&cx.lin(a).t[..], [(E::Id(n), 1)] if n == p)) as usize;
+        });
+        // (its set, and reads through it)
+        if uses[1] < 2 || uses[0] != uses[1] + 1 {
+            continue;
+        }
+        let Some(n) = ["k", "n", "m", "idx", "idx2", "idx3"].into_iter().find(|n| !taken.contains(*n)) else { continue };
+        taken.insert(n.into());
+        let new = Lin { t: vec![((*cur).clone(), 1), (id(n), *k)], c: l.c };
+        found.push((p.clone(), E::Asg("=", Box::new(id(n)), Box::new((*e).clone())), cast(cx.vars[p].clone(), new.show())));
+        cx.vars.insert(n.into(), Ty::of("s32"));
+    }
+    fn go(b: &mut Vec<S>, p: &str, set: &E) {
+        for s in b.iter_mut() {
+            if matches!(s, S::Expr(E::Asg("=", a, _)) if **a == id(p)) {
+                *s = S::Expr(set.clone());
+            }
+            bodies_mut(s).into_iter().for_each(|x| go(x, p, set));
+        }
+    }
+    for (p, set, value) in found {
+        go(body, &p, &set);
+        map_body(body, &mut |e| subst(e, &p, &value));
+    }
+}
+
+/// Whether the draft tests what it has just stepped in memory by reading it again (`*p = t - 1; if (*q == 0)`), every
+/// time: m2c writes the read where the target has a load, and GCC loads nothing for `if (--p->n == 0)`.
+fn tests_read_again(body: &[S], cx: &Cx) -> bool {
+    fn go(b: &[S], cx: &Cx, seen: &mut [usize; 2]) {
+        for (k, s) in b.iter().enumerate() {
+            bodies(s).into_iter().for_each(|x| go(x, cx, seen));
+            let S::Expr(E::Asg("=", a, v)) = s else { continue };
+            let mut v = &**v;
+            while let E::Cast(_, x) = v {
+                v = x;
+            }
+            if matches!(**a, E::Id(_)) || !matches!(v, E::Bin("+" | "-", _, n) if matches!(**n, E::Num(1, ..))) {
+                continue;
+            }
+            if let Some(S::If(E::Bin("==" | "!=" | "<" | ">=" | ">" | "<=", x, _), ..)) = b.get(k + 1) {
+                seen[cx.loads(x) as usize] += 1;
+            }
+        }
+    }
+    let mut seen = [0, 0];
+    go(body, cx, &mut seen);
+    seen[1] > 0 && seen[0] == 0
+}
+
 /// `p->n -= 1;` as `p->n--;`, and in the test after it as `if (--p->n == 0)`: GCC works out the address of an operand of
 /// `--` once, of one of `=` and `-=` for the read and again for the store.
-fn steps_in_memory(body: &mut Vec<S>, cx: &Cx) {
+fn steps_in_memory(body: &mut Vec<S>, cx: &Cx, again: bool) {
     let mut k = 0;
     while k < body.len() {
         for b in bodies_mut(&mut body[k]) {
-            steps_in_memory(b, cx);
+            steps_in_memory(b, cx, again);
         }
         let one = match &body[k] {
             S::Expr(E::Asg(op @ ("+=" | "-="), a, v)) if **v == num(1) && !matches!(**a, E::Id(_)) && cx.ty(a).map_or(true, |t| t.ptr == 0 && !t.is_float()) => {
@@ -1429,7 +1849,7 @@ fn steps_in_memory(body: &mut Vec<S>, cx: &Cx) {
         if let Some((op, a)) = one {
             let mut next = body.get(k + 1).cloned();
             if let Some(S::If(E::Bin("==" | "!=" | "<" | ">=" | ">" | "<=", x, y), ..)) = &mut next {
-                if **x == a && !uses_place(y, &a) {
+                if !again && **x == a && !uses_place(y, &a) {
                     **x = un(op, a);
                     body[k + 1] = next.unwrap();
                     body.remove(k);
@@ -1497,6 +1917,175 @@ fn own_steps(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
         }
     }
     go(body, cx, keep, &seen);
+}
+
+/// `for (i = 0; ok == 0; i++) { if (i >= n) break; ..`: the counter's test, first in the body, is the loop's too.
+fn both_tests(body: &mut Vec<S>) {
+    for s in body.iter_mut() {
+        bodies_mut(s).into_iter().for_each(both_tests);
+        let S::For(_, Some(t), Some(step), b) = s else { continue };
+        let E::Post(_, i) = &*step else { continue };
+        let E::Id(i) = &**i else { continue };
+        if uses(t, i) {
+            continue;
+        }
+        let head = match b.first() {
+            Some(S::If(c, a, e)) if *a == [S::Break] && e.is_empty() && uses(c, i) => not(c),
+            _ => continue,
+        };
+        b.remove(0);
+        *t = bin("&&", t.clone(), head);
+    }
+}
+
+/// Jumps to a label that ends a loop's body are `continue;`, or `break;` out of the switch that stands right before it.
+fn to_the_end(body: &mut Vec<S>) {
+    for s in body.iter_mut() {
+        bodies_mut(s).into_iter().for_each(to_the_end);
+        let (S::For(_, _, _, b) | S::While(_, b)) = s else { continue };
+        let Some(S::Label(l)) = b.last().cloned() else { continue };
+        fn go(b: &mut Vec<S>, l: &str, end: bool, switch: bool) {
+            let n = b.len();
+            for k in 0..n {
+                // nothing between the statement and the label
+                let last = end && (k + 1 == n || matches!(b.get(k + 1), Some(S::Label(x)) if x == l) || switch && matches!(b.get(k + 1), Some(S::Break)));
+                match &mut b[k] {
+                    S::Goto(x) if x == l => b[k] = if switch { S::Break } else { S::Continue },
+                    S::Switch(_, c) => go(c, l, false, last),
+                    S::Loop(_) | S::For(..) | S::While(..) | S::Do(..) => {}
+                    // an arm of an `if` keeps the switch it stands in
+                    s => bodies_mut(s).into_iter().for_each(|x| go(x, l, last, switch)),
+                }
+            }
+        }
+        go(b, &l, true, false);
+        let mut left = 0;
+        each(b, &mut |s| left += matches!(s, S::Goto(x) if *x == l) as usize);
+        if left == 0 {
+            b.pop();
+        }
+    }
+}
+
+/// One way out for a value worked out at each: `while (1) { v = E; if (c) break; ..; if (d) { v = E; break; } }` sets it
+/// after the loop, `if (c) { ..; return E; } rest; return E;` returns once, and a counter both arms start from zero is
+/// started in each.
+fn one_exit(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let own = |n: &str| cx.is_local(n) && !keep.contains(n);
+    let set = |s: Option<&S>| match s {
+        Some(S::Expr(E::Asg("=", a, v))) if pure(v) && !cx.loads(v) => match &**a {
+            E::Id(n) if own(n) && !uses(v, n) => Some((n.clone(), (**v).clone())),
+            _ => None,
+        },
+        _ => None,
+    };
+    let count = |b: &[S], n: &str| {
+        let mut k = 0;
+        each_expr(b, &mut |e| k += (*e == id(n)) as usize);
+        k
+    };
+    // the loop without its sets of `n`; how many breaks had one
+    fn strip(b: &[S], want: &S, breaks: &mut [usize; 2], top: bool) -> Vec<S> {
+        let mut out: Vec<S> = vec![];
+        let mut k = 0;
+        while k < b.len() {
+            if b[k] == *want {
+                let ends = match b.get(k + 1) {
+                    Some(S::Break) => top,
+                    Some(S::If(_, a, e)) => top && *a == [S::Break] && e.is_empty(),
+                    _ => false,
+                };
+                if ends {
+                    breaks[0] += 1;
+                    out.push(b[k + 1].clone());
+                    k += 2;
+                    continue;
+                }
+            }
+            let mut s = b[k].clone();
+            match &mut s {
+                S::Break => breaks[1] += top as usize,
+                S::Return(_) | S::Goto(_) | S::Label(_) => breaks[1] += 1,
+                _ => {}
+            }
+            let inner = top && !matches!(s, S::Loop(_) | S::While(..) | S::Do(..) | S::For(..) | S::Switch(..));
+            for x in bodies_mut(&mut s) {
+                *x = strip(x, want, breaks, inner);
+            }
+            out.push(s);
+            k += 1;
+        }
+        out
+    }
+    fn list(b: &mut Vec<S>, f: &dyn Fn(&mut Vec<S>)) {
+        for s in b.iter_mut() {
+            bodies_mut(s).into_iter().for_each(|x| list(x, f));
+        }
+        f(b);
+    }
+    list(body, &|b| {
+        let mut k = 0;
+        while k < b.len() {
+            if let S::Loop(l) = &b[k] {
+                let head = l.iter().position(|s| matches!(s, S::If(_, a, e) if *a == [S::Break] && e.is_empty())).and_then(|k| k.checked_sub(1));
+                if let Some((n, v)) = head.and_then(|k| set(l.get(k))) {
+                    let mut breaks = [0, 0];
+                    let new = strip(l, &asg(id(&n), v.clone()), &mut breaks, true);
+                    if breaks[0] > 1 && breaks[1] == 0 && count(&new, &n) == 0 {
+                        b[k] = S::Loop(new);
+                        b.insert(k + 1, asg(id(&n), v));
+                    }
+                }
+            }
+            k += 1;
+        }
+        // the value returned at the end, whatever local carries it
+        let n = b.len();
+        let Some(S::Return(Some(last))) = b.last() else { return };
+        let (value, end) = match (last, n.checked_sub(2).and_then(|k| set(b.get(k)))) {
+            (E::Id(v), Some((n1, e))) if n1 == *v => (e, n - 2),
+            (e, _) => (e.clone(), n - 1),
+        };
+        if matches!(value, E::Id(_) | E::Num(..)) || cx.loads(&value) || !pure(&value) {
+            return;
+        }
+        let ends = |a: &Vec<S>| match &a[..] {
+            [.., S::Return(Some(e))] if *e == value => 1,
+            [.., S::Expr(E::Asg("=", x, e)), S::Return(Some(r))] if x == &Box::new(r.clone()) && **e == value && matches!(r, E::Id(n) if own(n)) => 2,
+            _ => 0,
+        };
+        // both the arm's own ways to the same return: an inner `if` that ends in it falls through to it
+        fn inner(a: &mut Vec<S>, ends: &dyn Fn(&Vec<S>) -> usize) {
+            let k = ends(a);
+            if k == 0 {
+                return;
+            }
+            a.truncate(a.len() - k);
+            if let Some(S::If(_, x, y)) = a.last_mut() {
+                inner(x, ends);
+                inner(y, ends);
+            }
+        }
+        let Some(at) = b[..end].iter().rposition(|s| matches!(s, S::If(_, a, e) if e.is_empty() && ends(a) > 0)) else { return };
+        if b[at + 1..end].iter().any(|s| matches!(s, S::Label(_) | S::Case(_) | S::Default)) {
+            return;
+        }
+        let rest: Vec<S> = b.splice(at + 1..end, []).collect();
+        if let S::If(_, a, e) = &mut b[at] {
+            inner(a, &ends);
+            *e = rest;
+        }
+        // `i = 0;` above the two arms
+        let Some((i, v)) = at.checked_sub(1).and_then(|k| set(b.get(k))) else { return };
+        let after = count(&b[at + 1..], &i);
+        if let S::If(c, a, e) = &mut b[at] {
+            if after == 0 && !uses(c, &i) && cx.lin(&v).constant().is_some() && count(a, &i) > 0 && count(e, &i) > 0 {
+                a.insert(0, asg(id(&i), v.clone()));
+                e.insert(0, asg(id(&i), v));
+                b.remove(at - 1);
+            }
+        }
+    });
 }
 
 /// The next value of a counter worked out at the end of every way through a loop's body, `t = i + 1;` in each arm and
@@ -2077,6 +2666,15 @@ fn symbol_bounds(e: E, p: &Prepared) -> E {
     let e = map_kids(e, &mut |k| symbol_bounds(k, p));
     let E::Bin(op @ ("<" | ">" | "<=" | ">=" | "==" | "!="), a, b) = &e else { return e };
     let d = p.cx.lin(a).add(&p.cx.lin(b), -1);
+    // `&t[i] < &t[n]` is `i < n`
+    if let ([(E::Id(x), k), (E::Id(y), j)], true) = (&d.t[..], [a, b].iter().any(|e| p.cx.promoted(e).map_or(false, |t| t.ptr > 0 || t.base == "u32"))) {
+        let word = |n: &String| p.cx.is_local(n) && p.cx.vars[n].ptr == 0 && matches!(p.cx.unit.plain(&p.cx.vars[n]).base.as_str(), "s32" | "int");
+        let one = |e: &E| p.cx.lin(e).t.iter().any(|t| matches!(t.0, E::Un("&", _)));
+        if *k == -*j && matches!(k.abs(), 4 | 8 | 12 | 16) && d.c == 0 && word(x) && word(y) && one(a) && one(b) {
+            let (x, y) = if p.cx.lin(a).coef(x) != 0 { (x, y) } else { (y, x) };
+            return bin(op, id(x), id(y));
+        }
+    }
     let mut left = Lin { t: vec![], c: d.c };
     let mut symbols = 0;
     for (x, k) in &d.t {
@@ -2207,9 +2805,13 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     let mut body = p.body.clone();
     join_tests(&mut body);
     let mut body = if tails { structure_tails(body) } else { structure_turned(body) };
+    one_exit(&mut body, &p.cx, &p.keep);
     arm_steps(&mut body, &p.cx, &p.keep);
     own_steps(&mut body, &p.cx, &p.keep);
+    go_on_at_the_end(&mut body, &p.cx);
+    after_the_test(&mut body, &p.cx);
     if !cursors {
+        lockstep(&mut body, &p.cx, &p.keep);
         moved_together(&mut body, &p.cx, &p.keep);
     }
     for _ in 0..3 {
@@ -2252,6 +2854,7 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     if tails {
         join_arms(&mut body);
     }
+    count_down(&mut body, &p.cx, &p.keep);
     (body, held)
 }
 
@@ -2443,6 +3046,10 @@ fn operands<'a>(line: &'a str, op: &str) -> Option<Vec<&'a str>> {
     (o == op).then(|| rest.split(',').map(|x| x.trim()).collect())
 }
 
+fn framed(asm: &str) -> BTreeSet<i64> {
+    asm.lines().filter_map(|l| operands(l, "addiu")).filter(|o| o.len() == 3 && matches!(o[1], "$sp" | "$29") && o[0] != o[1]).filter_map(|o| number(o[2])).collect()
+}
+
 fn blocks(asm: &str) -> Names {
     let (mut taken, mut read) = (Names::new(), Names::new());
     for l in asm.lines() {
@@ -2460,31 +3067,62 @@ fn blocks(asm: &str) -> Names {
 /// `sp10 = D[0]; sp14 = D[1]; ..` into an array the function walks, from a symbol the target copies through its address:
 /// one assignment of a record of that many words.
 fn copy_blocks(body: &mut Vec<S>, p: &mut Prepared, layout: &Layout) {
-    let from = |s: &S, cx: &Cx| -> Option<(String, String, i64)> {
+    // the place in the frame, the symbol and how far into it
+    let from = |s: &S, cx: &Cx| -> Option<(i64, String, i64)> {
         let S::Expr(E::Asg("=", a, v)) = s else { return None };
-        let E::Id(a) = &**a else { return None };
+        let mut v = &**v;
+        while let E::Cast(t, x) = v {
+            if t.is_float() || cx.unit.size(t) != Some(4) {
+                return None;
+            }
+            v = x;
+        }
         let word = |e: &E| cx.ty(e).map_or(false, |t| t.dims.is_empty() && cx.unit.size(&t) == Some(4) && cx.unit.record(&t).is_none());
-        let (l, _) = cx.address(v)?;
-        let ([(E::Un("&", d), 1)], true) = (&l.t[..], word(v) && cx.ty(&id(a)).map_or(false, |t| t.dims.is_empty() && cx.unit.size(&t) == Some(4))) else { return None };
-        let E::Id(d) = &**d else { return None };
-        Some((a.clone(), d.clone(), l.c))
+        if !word(a) || !word(v) {
+            return None;
+        }
+        let one = |e: &E| match cx.address(e) {
+            Some((Lin { t, c }, _)) => match &t[..] {
+                [(E::Un("&", x), 1)] => match &**x {
+                    E::Id(n) => Some((n.clone(), c)),
+                    E::Index(x, k) if **k == num(0) => if let E::Id(n) = &**x { Some((n.clone(), c)) } else { None },
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        let ((a, at), (d, c)) = (one(a)?, one(v)?);
+        Some((stack_offset(&a).filter(|_| cx.is_local(&a))? + at, d, c))
     };
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            copy_blocks(b, p, layout);
+        }
+    }
     let mut k = 0;
     while k < body.len() {
         let mut n = 0;
-        let mut first = None;
-        while let Some((a, d, c)) = body.get(k + n).and_then(|s| from(s, &p.cx)) {
-            let (Some(at), true) = (stack_offset(&a), p.blocks.contains(&d)) else { break };
-            let (a0, d0, _) = first.get_or_insert((a, d.clone(), at)).clone();
-            let start = stack_offset(&a0).unwrap_or(0);
-            if d != d0 || c != 4 * n as i64 || at != start + 4 * n as i64 {
+        let mut first: Option<(i64, String)> = None;
+        let mut seen: BTreeSet<i64> = BTreeSet::new();
+        while let Some((at, d, c)) = body.get(k + n).and_then(|s| from(s, &p.cx)) {
+            let start = (at - c, d);
+            if !p.blocks.contains(&start.1) || first.as_ref().map_or(false, |f| *f != start) || !seen.insert(c) {
                 break;
             }
+            first = Some(start);
             n += 1;
         }
-        // the whole of the array
-        if let (Some((a, d, _)), true) = (&first, n >= 3) {
-            let whole = layout.typed.get(&format!("&{a}")).map_or(false, |t| t.shift == 0 && t.name == *a && p.cx.unit.size(&t.ty) == Some(4 * n as i64));
+        let found = first.and_then(|(at, d)| {
+            let a = p.cx.vars.keys().find(|x| p.cx.is_local(x) && stack_offset(x) == Some(at))?;
+            Some((a.clone(), d, at))
+        });
+        // every word of it, from the first
+        let full = seen.iter().copied().eq((0..n as i64).map(|x| x * 4));
+        if let (Some((a, d, at)), true) = (&found, n >= 2 && full) {
+            let whole = n >= 3 && layout.typed.get(&format!("&{a}")).map_or(false, |t| t.shift == 0 && t.name == *a && p.cx.unit.size(&t.ty) == Some(4 * n as i64));
+            // (two words GCC stores in the frame one by one: only a compiler that takes the address of both is sure)
+            let whole = whole || p.framed.contains(at);
             if whole {
                 let mut name = format!("Words{n}");
                 while p.taken.contains(&name) {
@@ -2629,6 +3267,47 @@ fn halfword_counters(body: &mut Vec<S>, p: &mut Prepared, count: &Names) -> BTre
     wide
 }
 
+/// Whether the target steps three or more registers by one distance, longer than an element: `T[i * 6 + 1]`,
+/// `T[i * 6 + 2]` .. take one each, the members of `T[i]` share one.
+fn steps_apart(asm: &str) -> bool {
+    let mut by: BTreeMap<i64, BTreeSet<&str>> = BTreeMap::new();
+    for o in asm.lines().filter_map(|l| operands(l, "addiu")).filter(|o| o.len() == 3 && o[0] == o[1] && !matches!(o[0], "$sp" | "$29")) {
+        if let Some(n) = number(o[2]).filter(|n| *n > 4 && n % 2 == 0) {
+            by.entry(n).or_default().insert(o[0]);
+        }
+    }
+    by.values().any(|r| r.len() > 2)
+}
+
+/// `r.b = *(u8 *) (T + 0xB);` into a byte is the low half of the halfword at 0xA: `r.b = *(u16 *) (T + 0xA);`.
+fn whole_halves(body: &mut Vec<S>, cx: &Cx) {
+    let byte = |e: &E| cx.ty(e).map_or(false, |t| t.ptr == 0 && t.dims.is_empty() && matches!(cx.unit.plain(&t).base.as_str(), "u8" | "s8"));
+    fn go(e: E, byte: &dyn Fn(&E) -> bool, cx: &Cx) -> E {
+        match map_kids(e, &mut |k| go(k, byte, cx)) {
+            E::Asg("=", a, v) if byte(&a) => {
+                let mut x = &*v;
+                while let E::Cast(t, y) = x {
+                    if t.is_float() {
+                        break;
+                    }
+                    x = y;
+                }
+                if let (E::Un("*", q), true) = (x, byte(x)) {
+                    let l = cx.lin(q);
+                    let symbol = l.t.iter().any(|t| matches!(&t.0, E::Un("&", d) if matches!(&**d, E::Id(n) if !cx.is_local(n))));
+                    if symbol && l.c.rem_euclid(2) == 1 && l.t.iter().all(|t| t.1 % 2 == 0 || matches!(t.0, E::Un("&", _))) {
+                        let at = bin("-", cast(Ty::to("s8"), (**q).clone()), num(1));
+                        return E::Asg("=", a, Box::new(un("*", cast(Ty::to("u16"), at))));
+                    }
+                }
+                E::Asg("=", a, v)
+            }
+            e => e,
+        }
+    }
+    map_body(body, &mut |e| go(e, &byte, cx));
+}
+
 fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(Text, Vec<S>, Layout)> {
     let mut body = body.to_vec();
     let records = p.cx.unit.records.clone();
@@ -2661,6 +3340,8 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         let keep = p.keep.union(&p.held).cloned().collect();
         inline_single(&mut body, &p.cx, &keep);
     }
+    both_tests(&mut body);
+    to_the_end(&mut body);
     let whole = if p.whole { word_counters(&body, p) } else { BTreeMap::new() };
     if !whole.is_empty() {
         map_body(&mut body, &mut |e| uncut(e, &p.cx, &whole));
@@ -2668,10 +3349,16 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     if o.shared {
         share_counters(&mut body, &p.cx, &p.func.params, &p.keep);
     }
+    if o.table {
+        whole_halves(&mut body, &p.cx);
+    }
     let count = counters(&body, &p.cx, o.cursors);
     let mut wide = halfword_counters(&mut body, p, &count);
     wide.extend(whole);
-    let mut found = Finder { cx: &p.cx, counters: &count, trips: BTreeMap::new(), out: vec![], stored: false };
+    // a number that is only ever a comparison, `k = x != 1;`, is one of two
+    let choice = |e: &E| matches!(e, E::Bin("==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||", ..) | E::Un("!", _) | E::Num(0 | 1, _));
+    let two: BTreeMap<String, i64> = assigned(&body, &p.cx).into_iter().filter(|(n, v)| !count.contains(n) && v.iter().all(|x| choice(&x.1)) && v.iter().any(|x| !matches!(x.1, E::Num(..)))).map(|(n, _)| (n, 2)).collect();
+    let mut found = Finder { cx: &p.cx, counters: &count, trips: two, first: BTreeMap::new(), out: vec![], stored: false };
     found.list(&body);
     let acc = found.out;
     // what is read through `p = &t[i]` is a member of `t`
@@ -2681,12 +3368,14 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         if let E::Id(n) = &a.base {
             if let Some((base, rest)) = element.get(n) {
                 let sum = rest.clone().add(&a.rest, 1);
-                more.push(Access { base: base.clone(), trips: vec![None; sum.t.len()], rest: sum, ty: a.ty.clone(), stored: a.stored });
+                more.push(Access { base: base.clone(), trips: vec![None; sum.t.len()], rest: sum, ty: a.ty.clone(), stored: a.stored, first: 0 });
             }
         }
     }
     let mut acc = acc;
     acc.extend(more);
+    // device registers are no record of the game's
+    acc.retain(|a| !matches!(&a.base, E::Id(n) if p.cx.vars.get(n).map_or(false, |t| t.ptr > 0 && t.quals.contains("volatile"))));
     let places = p.places.clone();
     // the pointers that step, with how far when it is always the same
     let mut stepped: BTreeMap<String, Option<i64>> = BTreeMap::new();
@@ -2703,8 +3392,12 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         };
         stepped.entry(n).and_modify(|x| *x = x.filter(|x| Some(*x) == by)).or_insert(by.filter(|_| o.cursors));
     });
+    let filled = if o.whole { rows(&body, &p.cx) } else { BTreeMap::new() };
     let mut m = Maker::new(&mut p.cx, p.taken.clone());
     m.named = p.named.clone();
+    m.whole = o.whole;
+    m.rows = filled;
+    m.table = o.table;
     m.solve(&acc, &places, o.flat, &stepped);
     let mut layout = std::mem::take(&mut m.out);
     for g in constant {
@@ -2733,7 +3426,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     map_body(&mut body, &mut |e| emit.expr(e, Use::Read));
     map_body(&mut body, &mut compound);
     if o.reread {
-        steps_in_memory(&mut body, &p.cx);
+        steps_in_memory(&mut body, &p.cx, p.again);
     }
     if emit.failed.get() {
         p.cx.unit.records = records;
@@ -2741,8 +3434,13 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         p.cx.vars.extend(wide);
         return None;
     }
-    let text = write(source, p, &body, &layout);
+    let rows = if o.rows { hold_rows(&mut body, p, &mut layout) } else { vec![] };
+    let good = (!o.rows || !rows.is_empty()) && (!o.copies || own_copies(&mut body, p, &mut layout));
+    let text = if good { write(source, p, &body, &layout) } else { None };
     let good = text.is_some() && agrees(p, &body, &layout);
+    for n in &rows {
+        p.cx.vars.remove(n);
+    }
     p.cx.unit.records = records;
     p.cx.unit.typedefs = typedefs;
     p.cx.vars.extend(wide);
@@ -2914,6 +3612,49 @@ fn trace(p: &mut Prepared) -> bool {
     }
     (p.shared, p.arrays, p.traces) = (shared, arrays, traces);
     true
+}
+
+/// The locals that are a parameter's copy and nothing else.
+pub fn copies_of_params(body: &[S], cx: &Cx) -> Names {
+    let mut sets: BTreeMap<String, (usize, bool)> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) = e {
+            if let E::Id(n) = &**a {
+                let param = |v: &E| matches!(&cx.lin(v), Lin { t, c: 0 } if matches!(&t[..], [(E::Id(p), 1)] if cx.func_params.contains(p)));
+                let c = sets.entry(n.clone()).or_default();
+                *c = (c.0 + 1, matches!(e, E::Asg("=", _, v) if param(v)));
+            }
+        }
+    });
+    let own = |n: &String| cx.func_params.contains(n);
+    sets.iter().filter(|(n, c)| **c == (1, true) && !own(n) && !sets.keys().any(|p| own(p))).map(|x| x.0.clone()).collect()
+}
+
+/// A function that other forms of it can be checked against.
+pub struct Checked(Prepared);
+
+impl Checked {
+    pub fn new(source: &[char], header: &[char], name: &str, asm: &str) -> Option<Checked> {
+        let mut p = prepare(source, header, name, asm)?;
+        if !trace(&mut p) {
+            return None;
+        }
+        // runs that don't come to an end count too, as far as they go: a loop that waits for a key ends on few memories
+        let place = |n: &str| placed(&p, n);
+        let in_memory = |n: &str| p.arrays.contains(n);
+        let on = tree_run::Setting { cx: &p.cx, params: &p.func.params, body: &p.original, addresses: &place, in_memory: &in_memory };
+        let more: Vec<_> = (100..140).filter_map(|seed| Some((seed, tree_run::run(&on, seed, &p.shared, 2_000)?))).collect();
+        p.traces.extend(more);
+        Some(Checked(p))
+    }
+
+    /// Whether the form does what the function does on a few made-up memories.
+    pub fn agrees(&self, form: &[char], header: &[char], asm: &str) -> bool {
+        let Some(q) = prepare(form, header, &self.0.func.name, asm) else { return false };
+        let new = Prepared { places: self.0.places.clone(), shared: self.0.shared.clone(), traces: self.0.traces.clone(), arrays: self.0.arrays.clone(), ..q };
+        let body = new.original.clone();
+        agrees(&new, &body, &Layout::default())
+    }
 }
 
 /// How many made-up memories a child is tried on.
@@ -3094,10 +3835,19 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
     // (a float is no device register: `*(volatile f64 *)` there is what an earlier search left to hold a load in place)
     let source: String = source.iter().collect();
     let asked = source.matches("volatile").count() - source.matches("(volatile f32 *)").count() - source.matches("(volatile f64 *)").count();
-    if out.matches("volatile").count() < asked {
+    // (nor is a local nothing reads: `volatile f64 pad;` only fills the frame)
+    let unread = decls.iter().filter(|v| !used.contains(&v.name) && v.init.is_none() && v.ty.declare(&v.name).contains("volatile")).count();
+    if out.matches("volatile").count() + unread < asked {
         return None;
     }
     Some(cs(&out))
+}
+
+/// `*(T *) (table + index * stride + K)`: a member of one row, or the row's address set apart.
+fn product_row(e: &E, cx: &Cx) -> bool {
+    let (E::Un("*", a) | E::Asg("=", _, a)) = e else { return false };
+    let l = cx.lin(a);
+    l.t.iter().any(|a| a.1 == 1 && matches!(a.0, E::Un("&", _))) && l.t.iter().any(|a| a.1 > 4)
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
@@ -3108,10 +3858,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let mut nested = 0;
     each(&structure(p.body.clone()), &mut |s| nested += matches!(s, S::Loop(_)) as usize);
     // the work grows with both: a big function gets the likeliest forms only, a huge one none
-    let work = nested * size(&p.body);
+    let work = nested.max(1) * size(&p.body);
     let forms = if work > 8_000 { 11 } else { 18 };
     let ways = if work > 8_000 { 2 } else { 6 };
-    if nested == 0 || work > 40_000 || p.cx.vars.len() > 1_000 || !trace(&mut p) {
+    // no loop to write: only rows named by a product (`*(T *) ((s8 *) &table + i * 0xC8 + K)`) make the reading worth it
+    let rows = nested == 0 && {
+        let mut n = 0;
+        each_expr(&p.body, &mut |e| n += product_row(e, &p.cx) as usize);
+        n > 0
+    };
+    if nested == 0 && !rows || work > 40_000 || p.cx.vars.len() > 1_000 || !trace(&mut p) {
         return out;
     }
     // labels left in the arms of an `if`: the tails the compiler shared, written in each arm
@@ -3120,6 +3876,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         each(b, &mut |s| n += matches!(s, S::Label(_)) as usize);
         n
     };
+    let mut shape = structure(p.body.clone());
+    let latched = latches(&mut shape, &p.cx, &p.keep);
+    let mut on = shape.clone();
+    if left(&shape) > 0 && one_way_on(&mut on) {
+        on = structure(on);
+        if left(&on) < left(&shape) {
+            p.body = on;
+        }
+    }
+    if latched && left(&shape) <= left(&structure(p.body.clone())) {
+        p.body = shape;
+    }
     let shape = structure(p.body.clone());
     let tails = left(&shape) > 0 && left(&structure_tails(p.body.clone())) < left(&shape);
     let body = loops(&mut p, false, false, false, tails);
@@ -3138,10 +3906,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let mut any = false;
     each(&body.0, &mut |s| any |= matches!(s, S::Loop(_)));
     let open = jumps_back(&asm);
-    if !any {
+    if !any && !rows {
         return out;
     }
-    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, joined: false, returns: false, stored: false };
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, whole: false, param_copies: false, joined: false, returns: false, stored: false, table: false, rows: false, copies: false };
     // the ways out and the stored pointers go together with a switch or with each other: few functions have any
     let early = [(true, true, true), (false, true, true), (true, true, false), (true, false, true), (false, true, false), (false, false, true)];
     for (switches, returns, stored) in early.into_iter().take(ways) {
@@ -3159,6 +3927,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         if let Some((t, _, layout)) = child(source, &mut p, &counted, with(true, false)) {
             if !layout.typed.is_empty() && !out.iter().any(|x| x.1 == t) {
                 out.push((cs(FAMILY), t));
+            }
+        }
+    }
+    if steps_apart(&asm) {
+        for o in [Options { table: true, ..with(true, false) }, Options { table: true, ..with(false, false) }] {
+            p.held = body.1.clone();
+            if let Some((t, _, _)) = child(source, &mut p, &body.0, o) {
+                if !out.iter().any(|x| x.1 == t) {
+                    out.push((cs(FAMILY), t));
+                }
             }
         }
     }
@@ -3201,6 +3979,57 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
         }
     }
+    // (each makes nothing where no loop inside another reads its row, or no pointer was copied for a loop)
+    if forms > 11 {
+        let row = |o: Options| Options { rows: true, ..o };
+        let copy = |o: Options| Options { copies: true, ..o };
+        let flat = Options { flat: true, ..with(false, false) };
+        for o in [row(flat), row(with(true, false)), copy(with(true, false)), copy(with(false, false))] {
+            if o.rows && nested < 2 {
+                continue;
+            }
+            p.held = body.1.clone();
+            if let Some((t, ..)) = child(source, &mut p, &body.0, o) {
+                if !out.iter().any(|x| x.1 == t) {
+                    out.push((cs(FAMILY), t));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The forms `options` ask for, of a function with or without a loop: for `typed_draft`, whose drafts often have none.
+pub fn forms(source: &[char], name: &str, header: &[char], asm: &str, options: &[Options]) -> Vec<Text> {
+    let mut out: Vec<Text> = vec![];
+    let Some(mut p) = prepare(source, header, name, asm) else { return out };
+    let mut nested = 0;
+    each(&structure(p.body.clone()), &mut |s| nested += matches!(s, S::Loop(_)) as usize);
+    if (nested + 1) * size(&p.body) > 8_000 || p.cx.vars.len() > 400 || !trace(&mut p) {
+        return out;
+    }
+    let mut made: BTreeMap<(bool, bool, bool, bool), (Vec<S>, Names)> = BTreeMap::new();
+    // a pointer to registers is one the source has
+    p.keep.extend(p.cx.vars.iter().filter(|(_, t)| t.ptr > 0 && t.quals.contains("volatile")).map(|x| x.0.clone()));
+    let keep = p.keep.clone();
+    for o in options {
+        let key = (o.cursors, o.held || o.cursors, o.elements, o.param_copies);
+        p.keep = keep.clone();
+        if o.param_copies {
+            p.keep.extend(copies_of_params(&p.body, &p.cx));
+        }
+        if !made.contains_key(&key) {
+            let body = loops(&mut p, key.0, key.1, key.2, false);
+            made.insert(key, body);
+        }
+        let (body, own) = made[&key].clone();
+        p.held = own;
+        if let Some((t, ..)) = child(source, &mut p, &body, *o) {
+            if !out.contains(&t) {
+                out.push(t);
+            }
+        }
+    }
     out
 }
 
@@ -3230,6 +4059,15 @@ mod tests {
         // a row written out of turn is not counted
         let turned = source.replace("(0 * 0x10) + 8) = 5", "(1 * 0x10) + 0) = 5").replace("(1 * 0x10) + 4) = 6", "(0 * 0x10) + 4) = 6");
         assert!(run(&turned, "").iter().all(|t| !t.contains("n++")));
+    }
+
+    #[test]
+    fn a_row_named_by_a_parameter_needs_no_loop() {
+        let source = "extern s32 D_80010000;\nvoid func_1(s32 arg0) {\n    void *t;\n    t = (void *) ((s32) (arg0 * 0x18) + (s32) &D_80010000);\n    if (*(f64 *) ((s8 *) t + 8) < 1.0) {\n        *(s32 *) ((s8 *) t + 0x10) = 3;\n    }\n}\n";
+        let out = run(source, "");
+        assert!(out.iter().any(|t| t.contains("if (D_80010000[arg0].unk8 < 1.0) {\n        D_80010000[arg0].unk10 = 3;") && t.contains("f64 unk8;")), "{out:#?}");
+        // without a row there is nothing to type
+        assert!(run(&source.replace("(s32) (arg0 * 0x18) + ", ""), "").is_empty());
     }
 
     fn run(source: &str, header: &str) -> Vec<String> {
@@ -4231,5 +5069,526 @@ block_9:
         }
         assert!(!one.contains("block_5") && !one.contains("loop_2"), "{one}");
         assert_eq!(one.matches("func_2(var_a0").count(), 2, "{one}");
+    }
+
+    /// A loop that also stops at a failure flag, in the ways m2c writes it, and one return for all.
+    #[test]
+    fn a_failure_flag_is_a_test_of_the_for() {
+        let made = run(r#"s32 open_1(s32 *);
+void shut_1(s32);
+s32 func_1(u32 *arg0, s32 *arg1) {
+    s32 *var_a0;
+    s32 *var_s7;
+    s32 temp_v0;
+    s32 var_s5;
+    s32 var_v0;
+    u32 *var_s6;
+    u32 var_s1;
+
+    var_s5 = 0;
+    var_s1 = 0;
+    var_s7 = arg1;
+    var_s6 = arg0;
+loop_1:
+    if (var_s1 < (u32) *arg0) {
+        temp_v0 = open_1(M2C_FIELD(var_s6, s32 **, 4));
+        *var_s7 = temp_v0;
+        if (temp_v0 == 0) {
+            var_s5 = 1;
+        }
+        var_s7 += 4;
+        var_s6 += 4;
+        var_s1 += 1;
+        if (var_s5 == 0) {
+            goto loop_1;
+        }
+    }
+    var_s1 = 0;
+    if (var_s5 != 0) {
+        var_a0 = arg1;
+        if (*arg0 != 0) {
+            do {
+                shut_1(*var_a0);
+                var_s1 += 1;
+                var_a0 += 4;
+            } while (var_s1 < (u32) *arg0);
+            return var_s5 ^ 1;
+        }
+        goto block_20;
+    }
+    var_a0 = arg1;
+loop_18:
+    var_v0 = var_s5 ^ 1;
+    if (var_s1 < *arg0) {
+        M2C_FIELD(*var_a0, s32 *, 0x44) = 1;
+        var_a0 += 4;
+        var_s1 += 1;
+        if (var_s5 != 0) {
+block_20:
+            var_v0 = var_s5 ^ 1;
+        } else {
+            goto loop_18;
+        }
+    }
+    return var_v0;
+}
+"#, "");
+        assert!(made.iter().any(|t| t.matches("var_s5 == 0 && var_s1 < ").count() == 2 && t.matches("return ").count() == 1 && t.contains("shut_1(arg1[var_s1]);") && !t.contains("goto")), "{made:#?}");
+    }
+
+    /// A counter in memory the draft reads back after the step, tests an earlier search wrote as a call, and cursors
+    /// that start below the symbol they are named after.
+    #[test]
+    fn a_step_read_back_is_tested_after_it() {
+        let made = run(r#"static __inline__ int __repair_inline(s32 a, s32 b) { return a > b; }
+extern s32 D_80200000[];
+extern s32 D_80300004[];
+extern s32 D_8030000C[];
+void func_2(s32);
+void func_1(void) {
+    s32 *var_s0;
+    s32 *var_s1;
+    s32 *var_s4;
+    s32 *var_s2;
+    s32 temp_v0;
+    s32 var_s3;
+    s32 var_s5;
+
+    var_s5 = 0;
+    var_s1 = D_80200000;
+    var_s0 = (u8 *)&D_80200000 + 0x10;
+    var_s4 = D_80200000;
+    do {
+        temp_v0 = *var_s0;
+        if (temp_v0 != -1) {
+            M2C_FIELD(var_s4, s32 *, 0x10) = (s32) (temp_v0 - 1);
+            if (*var_s0 == 0) {
+                func_2(*var_s1);
+            }
+        }
+        var_s1 += 5;
+        var_s0 += 5;
+        var_s4 += 5;
+        var_s5 += 1;
+    } while (__repair_inline(8, var_s5));
+    var_s5 = 0;
+    var_s2 = D_80300004 - 1;
+    var_s1 = D_80300004;
+    var_s3 = 0;
+    do {
+        if (*var_s2 != 0) {
+            *var_s1 = 0;
+            *(s32 *)((u8 *)&D_8030000C + var_s3) = 0;
+        }
+        var_s1 += 5;
+        var_s2 += 5;
+        var_s5 += 1;
+        var_s3 += 0x14;
+    } while (__repair_inline(8, var_s5));
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("D_80200000[var_s5].unk10--;") && t.contains("if (D_80200000[var_s5].unk10 == 0)") && t.contains("D_80300000[var_s5].unkC = 0;") && t.matches("for (var_s5 = 0; var_s5 < 8; var_s5++)").count() == 2), "{made:#?}");
+    }
+
+    /// Places in the frame by their distance from the stack pointer, a loop that ends where the next local starts, and
+    /// two words copied through both addresses.
+    #[test]
+    fn frame_places_are_the_locals_there() {
+        let source = r#"extern s32 D_80200000;
+extern s32 D_80200010;
+void func_2(s32, s32);
+void func_1(s32 arg0, s32 arg1) {
+    u8 sp[256];
+    s32 sp20;
+    s32 sp28;
+    s32 sp30;
+    s32 *temp_a0;
+    s32 *var_s1;
+    s32 var_s2;
+    s32 var_s3;
+
+    if (arg0 != 0) {
+        M2C_FIELD(&sp28, s32 *, 4) = M2C_FIELD(&D_80200000, s32 *, 4);
+        M2C_FIELD(&sp28, s32 *, 0) = M2C_FIELD(&D_80200000, s32 *, 0);
+        M2C_FIELD(&sp20, s32 *, 4) = M2C_FIELD(&D_80200010, s32 *, 4);
+        M2C_FIELD(&sp20, s32 *, 0) = M2C_FIELD(&D_80200010, s32 *, 0);
+        var_s1 = &sp20;
+        temp_a0 = &var_s1[arg1];
+        var_s2 = 0;
+        do {
+            var_s3 = 0;
+            if ((u32) var_s1 < (u32) temp_a0) {
+                var_s3 = 1;
+            }
+            func_2(*var_s1 + var_s3, M2C_FIELD((sp + var_s2), s32 *, 0x28));
+            var_s1 += 1;
+            var_s2 += 4;
+        } while (var_s1 != &sp28);
+    }
+}
+"#;
+        let asm = "lui $t6, %hi(D_80200000)\naddiu $t6, $t6, %lo(D_80200000)\nlw $at, 0x0($t6)\naddiu $t5, $sp, 0x28\nlui $t0, %hi(D_80200010)\naddiu $t0, $t0, %lo(D_80200010)\naddiu $t9, $sp, 0x20\n";
+        let made = aimed(source, asm);
+        assert!(made.iter().any(|t| t.contains("i < 2; i++") && t.contains("if (i < arg1)") && t.contains("sp20[i]") && t.contains("sp28[i]") && t.matches("*(Words2 *) &D_802000").count() == 2), "{made:#?}");
+        // nothing says that both are copied through their addresses
+        assert!(aimed(source, "nop\n").iter().all(|t| !t.contains("Words2")));
+    }
+
+    /// Every place of a row has a register of its own in the target: one flat table of halfwords, not records.
+    #[test]
+    fn rows_read_through_a_register_each_are_a_flat_table() {
+        let source = r#"extern u8 D_80200000[];
+typedef struct { u16 a; u16 b; u8 c; } Out;
+extern Out D_80300000;
+void func_2(Out *);
+void func_1(void) {
+    u8 *base;
+    s32 var_s1;
+    s32 var_s2;
+    s32 var_s3;
+    s32 var_s4;
+
+    var_s4 = 0;
+    var_s3 = 6;
+    var_s2 = 4;
+    var_s1 = 2;
+    do {
+        base = D_80200000;
+        D_80300000.a = *(var_s1 + base);
+        D_80300000.b = *(var_s2 + base);
+        D_80300000.c = M2C_FIELD((var_s3 + base), u8 *, 1);
+        func_2(&D_80300000);
+        var_s1 += 8;
+        var_s2 += 8;
+        var_s3 += 8;
+        var_s4 += 1;
+    } while (var_s4 < 0xA);
+}
+"#;
+        let load = |r: &str| format!("addu $v0, {r}, $s0\nlhu $v0, 0x0($v0)\naddiu {r}, {r}, 0x8\n");
+        let head = "lui $v0, %hi(D_80200000)\naddiu $s0, $v0, %lo(D_80200000)\n";
+        let made = aimed(source, &format!("{head}{}{}addu $a0, $s3, $s0\nlbu $v0, 0x1($a0)\naddiu $s3, $s3, 0x8\n", load("$s1"), load("$s2")));
+        assert!(made.iter().any(|t| t.contains("extern u16 D_80200000[];") && t.contains("D_80200000[var_s4 * 4 + 1]") && t.contains("D_80200000[var_s4 * 4 + 3]")), "{made:#?}");
+        // one register for the row: records
+        let made = aimed(source, &format!("{head}{}", load("$s1")));
+        assert!(!made.is_empty() && made.iter().all(|t| !t.contains("* 4 + 1]")), "{made:#?}");
+    }
+
+    /// Rows behind members of their own record, over a cursor that starts at the record, with one of two places in each
+    /// chosen by a test m2c worked into an address.
+    #[test]
+    fn rows_behind_members_are_an_array_in_the_record() {
+        let made = run(r#"void func_2(s32, s32);
+void func_1(void *arg0) {
+    void *var_s1;
+    void *temp_s0;
+    s32 *temp_s6;
+
+    temp_s6 = M2C_FIELD(arg0, s32 **, 0x10);
+    var_s1 = temp_s6;
+    do {
+        temp_s0 = (s8 *)var_s1 + ((M2C_FIELD(var_s1, s32 *, 8) != 1) * 4);
+        func_2(M2C_FIELD(temp_s6, s32 *, 4), M2C_FIELD(temp_s0, s32 *, 0xC));
+        if (M2C_FIELD(temp_s0, s32 *, 0x14) != 0) {
+            func_2(0, M2C_FIELD(var_s1, s32 *, 8));
+        }
+        var_s1 = (s8 *)var_s1 + 0x14;
+    } while ((u32) var_s1 < (u32) ((s8 *)temp_s6 + 0x3C));
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("i < 3") && t.contains("temp_s6->unk4, ") && t.contains(" unk8[3];") && t.contains("temp_s6->unk8[i].unk0 != 1") && t.contains(".unk4[k]") && t.contains(".unkC[k] != 0") && !t.contains("var_s1")), "{made:#?}");
+    }
+
+    /// A jump out of a `switch` to the steps is `continue`; and a subscript with a whole row taken off, `p[n - n / 21 * 21]`,
+    /// stays one, though it has terms of more than an element beside the one that counts elements.
+    #[test]
+    fn jumps_to_the_steps_continue_and_remainders_subscript() {
+        let made = run(r#"extern s32 D_80200000;
+extern s32 D_80200100;
+extern s32 D_80300000[];
+void func_2(s32, s32);
+void func_1(s32 arg0) {
+    s32 *sp34;
+    s32 *sp44;
+    s32 *var_t0;
+    s32 temp_t0;
+    s32 temp_v0;
+    s32 temp_v1;
+    s32 var_s0;
+
+    var_s0 = 0;
+    if (arg0 > 0) {
+        sp34 = &D_80200000;
+        sp44 = &D_80200100;
+loop_2:
+        temp_v0 = D_80300000[var_s0];
+        switch (temp_v0) {
+        case 0:
+            func_2(var_s0, 1);
+            if (arg0 == 7) {
+                goto block_9;
+            }
+            func_2(var_s0, 2);
+            goto block_9;
+        case 1:
+            func_2(var_s0, 3);
+            break;
+        }
+        temp_v1 = temp_v0 / 21;
+        if (temp_v0 == 4) {
+            var_t0 = sp44;
+        } else {
+            var_t0 = sp34;
+        }
+        func_2(var_s0, *(var_t0 + (temp_v0 - ((temp_v1 * 0x14) + temp_v1))));
+block_9:
+        temp_t0 = var_s0 + 1;
+        sp34 += 0x15;
+        sp44 += 0x15;
+        var_s0 = temp_t0;
+        if (temp_t0 < arg0) {
+            goto loop_2;
+        }
+    }
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("continue;")) && !made[0].contains("block_9"), "{made:#?}");
+        assert!(made[0].contains("var_t0[temp_v0 - temp_v1 * 0x15]"), "{made:#?}");
+    }
+
+    /// A loop inside another reads the outer one's row: one child holds the row in a pointer.
+    #[test]
+    fn the_row_of_an_outer_loop_has_a_pointer() {
+        let made = aimed(r#"typedef s32 M2C_UNK;
+extern M2C_UNK D_80200000;
+void func_2(s32, s32);
+void func_1(void) {
+    M2C_UNK *var_s0;
+    M2C_UNK *var_s2;
+    s32 var_s1;
+    s32 var_s3;
+
+    var_s3 = 0;
+    var_s2 = &D_80200000;
+    do {
+        if ((M2C_FIELD(var_s2, s32 *, 0) != 0) && (M2C_FIELD(var_s2, s16 *, 6) != 0)) {
+            var_s1 = 0;
+            var_s0 = var_s2;
+loop_4:
+            if (M2C_FIELD(var_s0, s32 *, 0xC) != -1) {
+                func_2(M2C_FIELD(var_s0, s32 *, 0xC), M2C_FIELD(var_s0, s32 *, 0x10));
+                var_s1 += 1;
+                var_s0 += 3;
+                if (var_s1 < 3) {
+                    goto loop_4;
+                }
+            }
+        }
+        var_s3 += 1;
+        var_s2 += 14;
+    } while (var_s3 < 6);
+}
+"#, "addiu $s0, $s0, 0xC\naddiu $s2, $s2, 0x38\n");
+        assert!(made.iter().any(|t| t.contains("row = &D_80200000[var_s3];") && t.contains("row->unk0 != 0 && row->unk6 != 0") && t.contains("row->unkC[var_s1].unk4")), "{made:#?}");
+        assert!(made.iter().any(|t| !t.contains("row") && t.contains("D_80200000[var_s3].unkC[var_s1].unk4")), "{made:#?}");
+    }
+
+    /// Arrays behind the header a pointer was declared as, one read a row back by a counter that never is zero; and the
+    /// loop's own copy of the pointer.
+    #[test]
+    fn arrays_behind_a_declared_header_and_the_row_before() {
+        let made = run(r#"typedef struct { f32 x; f32 y; f32 z; } V3;
+typedef struct { u32 n; V3 *to; } Head;
+typedef struct { Head *head; V3 at; } Obj;
+f32 func_2(f32);
+void func_3(V3 *);
+void func_1(Obj *arg0) {
+    u32 trail = 0;
+    s32 offset = 0;
+    Head *head = arg0->head;
+    u8 *first = (u8 *) head;
+    u8 *base = (u8 *) head;
+    u32 *count = (u32 *) base;
+loop_0:
+    if (base != NULL) {
+        s32 i = 3;
+        s32 row = offset;
+        do {
+            s32 next = i - 1;
+            V3 *src = (V3 *) (base + (next * 12 + row));
+            V3 *dst = (V3 *) (base + (i * 12 + row));
+            dst[1].x = func_2(src[1].x);
+            dst[1].y = func_2(src[1].y);
+            dst[1].z = func_2(src[1].z);
+            i = next;
+        } while (i != 0);
+        *((V3 *) (first + 0xC)) = arg0->at;
+        if ((++count[0x27]) > 10U) {
+            count[0x27] = 10;
+        }
+    }
+    count++;
+    first += 0x30;
+    offset += 0x30;
+    trail++;
+    if (trail < 3U) {
+        goto loop_0;
+    }
+    if (head->to != NULL) {
+        func_3(head->to);
+    }
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("V3 unkC[3][4];") && t.contains("u32 unk9C[3];") && t.contains("->unkC[trail][i].y = func_2(") && t.contains("->unkC[trail][i - 1].y)") && t.contains("->unkC[trail][0] = arg0->at;")), "{made:#?}");
+        assert!(made.iter().any(|t| t.contains("= head;") && t.contains("->unk9C[trail] = 10;") && !t.contains("head->unk9C") && t.contains("head->unk4")), "{made:#?}");
+    }
+
+    /// `i = n - 1; p = &r->t[i];`, both stepping down, is `r->t[i]`; `n - 1 > i - 1` is `i < n`; and a `volatile` local
+    /// nothing reads asks for no access.
+    #[test]
+    fn a_pointer_that_starts_at_the_counters_own_start_is_the_subscript() {
+        let made = run(r#"typedef struct { s32 a[8]; s32 b[8]; s32 n; } Obj;
+void func_2(s32, s32 *);
+void func_1(Obj *arg0, s32 arg1, s32 arg2) {
+    s32 i;
+    s32 *p;
+    volatile f64 pad;
+
+    if (arg2 != 0) {
+        i = arg1 - 1;
+        if (i >= 0) {
+            p = &arg0->a[i];
+loop_0:
+            *p = (*p + p[8]) & 0x1FF;
+            --i;
+            --p;
+            if (i >= 0) {
+                goto loop_0;
+            }
+        }
+    } else {
+        i = arg1 - 1;
+        if (i >= 0) {
+            p = &arg0->a[i];
+loop_1:
+            func_2(*p, &arg0->n);
+            --i;
+            --p;
+            if (i >= 0) {
+                goto loop_1;
+            }
+        }
+    }
+    i = 0;
+    if (arg0->n > 0) {
+        do {
+            func_2(arg0->b[i], &arg0->a[i]);
+            ++i;
+        } while ((arg0->n - 1) > (i - 1));
+    }
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("arg0->a[i] = (arg0->a[i] + arg0->b[i]) & 0x1FF;") && t.contains("i < arg0->n; i++") && t.contains("func_2(arg0->a[i],") && !t.contains("*p") && !t.contains("volatile")), "{made:#?}");
+    }
+
+    /// Two arrays written beside one count in every arm, the words of one kept in a byte buffer: the count is the subscript of
+    /// both, and a loop whose arms go on from its middle is a `for` that breaks.
+    #[test]
+    fn a_count_stepped_in_every_arm_subscripts_the_arrays_beside_it() {
+        let made = run(r#"typedef struct { u8 n; u8 kind[4]; } Desk;
+extern s32 D_80010000;
+void func_2(s32, s32);
+void func_1(Desk *arg0) {
+    u8 sp10[8];
+    u8 sp18[16];
+    s32 i;
+    s32 n;
+    s32 k;
+    u8 *p;
+    s32 *q;
+
+    i = 0;
+    n = 0;
+    p = sp10;
+    q = (s32 *) sp18;
+loop_1:
+    if (i < 4) {
+        if (arg0->kind[i] & 2) {
+            *p = 0x58;
+            *q = 6;
+            q += 1;
+            p += 1;
+            n += 1;
+            if (D_80010000 != 0) {
+                goto block_5;
+            }
+        } else {
+            *p = 0x2D;
+            *q = 8;
+            q += 1;
+            p += 1;
+            n += 1;
+block_5:
+            i += 1;
+            goto loop_1;
+        }
+    }
+    for (k = 0; k < n; k++) {
+        func_2(sp10[k], ((s32 *) sp18)[k]);
+    }
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("s32 sp18[4];") && t.contains("sp10[n] = 0x58;") && t.contains("sp18[n] = 6;") && t.contains("i < 4; i++") && t.contains("break;") && !t.contains("goto") && !t.contains("*q") && !t.contains("*p")), "{made:#?}");
+    }
+
+    /// The bits read by a loop that keeps its own test in a local, arms that all jump to one place, and `do .. while (j != -1)`
+    /// behind its own test.
+    #[test]
+    fn a_kept_test_is_the_loops_test_and_a_count_down_to_minus_one_is_a_while() {
+        let made = run(r#"extern s32 D_80010000[];
+s32 func_2(void);
+s32 func_1(s32 arg0, s32 arg1, s32 bits) {
+    s32 more;
+    s32 v;
+    s32 j;
+    s32 *p;
+
+    if (arg0 < arg1) {
+loop_1:
+        if (bits == 0) {
+            D_80010000[arg0] = 1;
+            arg0 += 1;
+            more = arg0 < arg1;
+            goto block_9;
+        }
+        v = bits & 3;
+        if (bits < 2) {
+            bits = func_2();
+            v = bits & 3;
+        }
+        if (arg1 >= arg0 + v) {
+            j = v - 1;
+            if (j != -1) {
+                p = &D_80010000[arg0];
+                do {
+                    *p = 0;
+                    p += 1;
+                    j -= 1;
+                    arg0 += 1;
+                } while (j != -1);
+            }
+            more = arg0 < arg1;
+            goto block_9;
+        }
+        return 8;
+block_9:
+        if (more != 0) {
+            goto loop_1;
+        }
+    }
+    return 0;
+}
+"#, "");
+        assert!(made.iter().any(|t| !t.contains("more") && !t.contains("goto") && t.contains("j--") && t.contains("D_80010000[arg0] = 0;") && t.contains("arg0 < arg1") && t.matches("v = bits & 3;").count() == 1), "{made:#?}");
     }
 }

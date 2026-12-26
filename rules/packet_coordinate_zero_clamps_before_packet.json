@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "packet_coordinate_zero_clamps_before_packet",
+  "description": "Two coordinates clamped to zero inside one packet word, m2c's branchless `(x & ((s32) ~x >> 0x1F))` twice in a statement, where the target sign-extends each from a halfword (`sll 16; sra 16; nor; sra 31; and`) and makes both clamps before either is shifted and masked. The clamps are statements before the packet, `if (x < 0) { x = 0; } if (y < 0) { y = 0; }`, and the parameters `s16`. Inside the word GCC finishes x's shifts before y's clamp; the types alone and the statements alone are both worse. clamp_signed_bitmask_to_if is an assignment of the mask to a local. Case: an N64 translucent rectangle drawer (KMC GCC 2.7.2 -O2), 1836 -> 966, then 0 with gbi_command_byte_first and packed_word_low_byte_last.",
+  "families": [
+    "packet_coordinate_zero_clamps_before_packet"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "nor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>[^;{}\\n]*?)\\((?P<p>@IDENT@) & \\(\\(s32\\) ~(?P=p) >> (?:0x1F|31)\\)\\)(?P<b>(?:(?!\\b(?P=p)\\b)[^;{}\\n])*?)\\((?P<q>@IDENT@) & \\(\\(s32\\) ~(?P=q) >> (?:0x1F|31)\\)\\)(?P<c>[^;{}\\n]*;)(?![\\s\\S]*\\b(?:(?P=p)|(?P=q))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{q}"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<t>\\$\\w+), \\$\\w+, 16\\nsra (?P=t), (?P=t), 16\\nnor (?P=t), \\$zero, (?P=t)\\nsra (?P=t), (?P=t), 31\\nand "
+        }
+      ],
+      "replace": "{i}if ({p} < 0) { {p} = 0; }\n{i}if ({q} < 0) { {q} = 0; }\n{i}{a}{p}{b}{q}{c}"
+    },
+    {
+      "match": "\\b(?:s32|int) (?P<n>@SAME:p@)\\b",
+      "in": "signature",
+      "companion": true,
+      "replace": "s16 {n}"
+    },
+    {
+      "match": "\\b(?:s32|int) (?P<n2>@SAME:q@)\\b",
+      "in": "signature",
+      "companion": true,
+      "replace": "s16 {n2}"
+    }
+  ],
+  "children": {
+    "all": "packet_coordinate_zero_clamps_before_packet"
+  }
+}

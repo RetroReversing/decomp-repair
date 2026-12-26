@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "scaled_float_pair_in_place_then_truncated",
+  "description": "Two float sums scaled by one double constant and truncated in one expression each (`cx = (s32) (f32) ((f64) sx * K); cz = (s32) (f32) ((f64) sz * K);`), as both sums scaled in place first and truncated after: `sx = (f32) ((f64) sx * K); sz = ..; cx = (s32) sx; cz = (s32) sz;`, what `sx *= 0.2; sz *= 0.2;` compiles to. KMC GCC 2.7.2 then has both products and conversions before the first `trunc.w.s`. Only when the sums are not read again.",
+  "families": [
+    "scaled_float_pair_in_place_then_truncated"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c1>@IDENT@)\\s*=\\s*\\(s32\\)\\s*\\(f32\\)\\s*\\(\\s*\\(f64\\)\\s*(?P<s1>@IDENT@)\\s*\\*\\s*(?P<k>@IDENT@|[0-9][0-9.]*)\\s*\\)\\s*;\\s*(?P<c2>@IDENT@)\\s*=\\s*\\(s32\\)\\s*\\(f32\\)\\s*\\(\\s*\\(f64\\)\\s*(?P<s2>@IDENT@)\\s*\\*\\s*(?P=k)\\s*\\)\\s*;(?=(?:(?!\\b(?P=s1)\\b)[\\s\\S])*(?:\\Z|\\b(?P=s1)\\s*=(?!=)))(?=(?:(?!\\b(?P=s2)\\b)[\\s\\S])*(?:\\Z|\\b(?P=s2)\\s*=(?!=)))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "s1",
+            "from": [
+              "s2",
+              "c2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s2",
+            "from": [
+              "c1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{s1} = (f32) ((f64) {s1} * {k});\n{lead}{s2} = (f32) ((f64) {s2} * {k});\n{lead}{c1} = (s32) {s1};\n{lead}{c2} = (s32) {s2};"
+    }
+  ],
+  "children": {
+    "all": "scaled_float_pair_in_place_then_truncated"
+  }
+}

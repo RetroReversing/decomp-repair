@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "double_to_u32_extern_bound_collapse",
+  "description": "GCC's own conversions between double and unsigned int as a decompiler writes them out, with the constant an `extern f64` or a pool name instead of a literal: `if (K <= f) { r = ((s32) (f - K)) | 0x80000000; } else { r = (s32) f; }` is `r = (u32) f;` (K is 2^31, as the or'ed sign bit says), and beside it `d = (f64) v; if (v < 0) { d = d + K2; }` is `d = (f64) (u32) v;`. The families for this shape ask for the literal or a float.",
+  "families": [
+    "double_to_u32_extern_bound_collapse"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<k>@IDENT@)\\s*<=\\s*(?P<f>@IDENT@)\\s*\\)\\s*\\{\\s*(?P<r>@IDENT@)\\s*=\\s*\\(?\\s*\\(s32\\)\\s*\\(\\s*(?P=f)\\s*-\\s*(?P=k)\\s*\\)\\s*\\)?\\s*\\|\\s*0x80000000U?\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=r)\\s*=\\s*\\(s32\\)\\s*(?P=f)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{r} = (u32) {f};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P<v>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*(?:=\\s*(?P=d)\\s*\\+|\\+=)\\s*@IDENT@\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{d} = (f64) (u32) {v};"
+    }
+  ],
+  "children": {
+    "all": "double_to_u32_extern_bound_collapse"
+  }
+}

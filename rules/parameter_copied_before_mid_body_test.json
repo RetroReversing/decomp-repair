@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "id": "parameter_copied_before_mid_body_test",
+  "description": "A word parameter nothing reads until late in a function, copied into a local just before an `if` in the middle of it: `if (fmt < 2 && type == 0) ..; .. (x + w) << 2` becomes `w_copy = w; if (..) ..; .. (x + w_copy) << 2`. The target saves the argument in the prologue (`addu $s0, $a3, $zero`) and moves it back into $a3 in the slot of a later branch (`addu $a3, $s0, $zero`), so a constant of the head can take $a3 first and a value of a later loop $s0; one variable keeps one register for its whole life. A copy at the top of the function (`entry_parameter_copy`) coalesces: a 575-instruction KMC GCC 2.7.2 (-G0 -mips3 -O2) textured rectangle drawer went 1825 -> 0 with the copy before the `if`, 1290 with it at the top. The `if`/`else` taken is the last one at its indentation before the first read.",
+  "families": [
+    "parameter_copied_before_mid_body_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?=if[ \\t]*@PARENS@\\s*\\{@BODY@\\}\\s*else\\b(?:(?!\\n(?P=lead)if\\b)[^\\x00])*?\\b(?P<p>@PARAM3@)\\b(?![ \\t]*;))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$s\\d), \\$a3, \\$zero$[^\\x00]*?^(?:beqz|bnez|beq|bne|bgez|bltz|blez|bgtz) [^\\n]*\\naddu \\$a3, (?P=r), \\$zero$"
+        }
+      ],
+      "declare": "{type_of:t} {p}_copy;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){p}\\b",
+          "replace": "{p}_copy"
+        }
+      ],
+      "replace": "{lead}{p}_copy = {p};\n{lead}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?=if[ \\t]*@PARENS@\\s*\\{@BODY@\\}\\s*else\\b(?:(?!\\n(?P=lead)if\\b)[^\\x00])*?\\b(?P<p>@PARAM2@)\\b(?![ \\t]*;))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$s\\d), \\$a2, \\$zero$[^\\x00]*?^(?:beqz|bnez|beq|bne|bgez|bltz|blez|bgtz) [^\\n]*\\naddu \\$a2, (?P=r), \\$zero$"
+        }
+      ],
+      "declare": "{type_of:t} {p}_copy;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){p}\\b",
+          "replace": "{p}_copy"
+        }
+      ],
+      "replace": "{lead}{p}_copy = {p};\n{lead}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?=if[ \\t]*@PARENS@\\s*\\{@BODY@\\}\\s*else\\b(?:(?!\\n(?P=lead)if\\b)[^\\x00])*?\\b(?P<p>@PARAM1@)\\b(?![ \\t]*;))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$s\\d), \\$a1, \\$zero$[^\\x00]*?^(?:beqz|bnez|beq|bne|bgez|bltz|blez|bgtz) [^\\n]*\\naddu \\$a1, (?P=r), \\$zero$"
+        }
+      ],
+      "declare": "{type_of:t} {p}_copy;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){p}\\b",
+          "replace": "{p}_copy"
+        }
+      ],
+      "replace": "{lead}{p}_copy = {p};\n{lead}"
+    }
+  ],
+  "children": {
+    "all": "parameter_copied_before_mid_body_test"
+  }
+}

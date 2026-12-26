@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "byte_triple_reads_record_copy",
+  "description": "Three bytes read one by one from a pointer into three neighbouring members, `p->r = ((s8 *) q)[0]; p->g = ((s8 *) q)[1]; p->b = ((s8 *) q)[2];`, where the target loads all three with `lb` before the first `sb`: a record of three bytes copied whole, `*(ByteTriple *) &p->r = *(ByteTriple *) q;`. Written apart, KMC GCC 2.7.2 stores each byte before the next load. The other arm's `-1` in the same members, where the target stores `addiu r, $zero, 0xff` three times, is written as the unsigned bytes they are, `*(u8 *) &p->b = 0xFF;`. Case: a 133-instruction N64 effect-slot setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from the plain form of its saved best: the copy alone 3375 -> 2110, the bytes alone 3375 -> 3225, both 1960; with halfword_triple_word_and_half_copy_record's packed site 1215, then library families to 0.",
+  "families": [
+    "byte_triple_reads_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 655,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<a>@IDENT@) = \\(\\([su]8 \\*\\) ?(?P<q>@IDENT@)\\)\\[0\\];\\s*(?P=p)->(?P<b>@IDENT@) = (?:\\(\\([su]8 \\*\\) ?(?P=q)\\)\\[1\\]|M2C_FIELD\\((?P=q), [su]8 \\*, 1\\)|\\*\\([su]8 \\*\\) ?\\(\\([su]8 \\*\\) ?(?P=q) \\+ 1\\));\\s*(?P=p)->(?P<c>@IDENT@) = (?:\\(\\([su]8 \\*\\) ?(?P=q)\\)\\[2\\]|M2C_FIELD\\((?P=q), [su]8 \\*, 2\\)|\\*\\([su]8 \\*\\) ?\\(\\([su]8 \\*\\) ?(?P=q) \\+ 2\\));",
+      "where": [
+        {
+          "asm_matches": "^lb (?P<x>\\$\\w+), (?:0x)?0\\((?P<s>\\$\\w+)\\)\\nlb (?P<y>\\$\\w+), (?:0x)?1\\((?P=s)\\)\\nlb (?P<z>\\$\\w+), (?:0x)?2\\((?P=s)\\)\\n(?:[^\\n]+\\n)?sb (?P=x), \\w+\\((?P<d>\\$\\w+)\\)\\n(?:[^\\n]+\\n)?sb (?P=y), \\w+\\((?P=d)\\)\\n(?:[^\\n]+\\n)?sb (?P=z), \\w+\\((?P=d)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { u8 v[3]; } ByteTriple;",
+      "replace": "{lead}*(ByteTriple *) &{p}->{a} = *(ByteTriple *) {q};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<a>@IDENT@) = M2C_FIELD\\((?P<q>@IDENT@), [su]8 \\*, 0\\);\\s*(?P=p)->(?P<b>@IDENT@) = (?:\\(\\([su]8 \\*\\) ?(?P=q)\\)\\[1\\]|M2C_FIELD\\((?P=q), [su]8 \\*, 1\\)|\\*\\([su]8 \\*\\) ?\\(\\([su]8 \\*\\) ?(?P=q) \\+ 1\\));\\s*(?P=p)->(?P<c>@IDENT@) = (?:\\(\\([su]8 \\*\\) ?(?P=q)\\)\\[2\\]|M2C_FIELD\\((?P=q), [su]8 \\*, 2\\)|\\*\\([su]8 \\*\\) ?\\(\\([su]8 \\*\\) ?(?P=q) \\+ 2\\));",
+      "where": [
+        {
+          "asm_matches": "^lb (?P<x>\\$\\w+), (?:0x)?0\\((?P<s>\\$\\w+)\\)\\nlb (?P<y>\\$\\w+), (?:0x)?1\\((?P=s)\\)\\nlb (?P<z>\\$\\w+), (?:0x)?2\\((?P=s)\\)\\n(?:[^\\n]+\\n)?sb (?P=x), \\w+\\((?P<d>\\$\\w+)\\)\\n(?:[^\\n]+\\n)?sb (?P=y), \\w+\\((?P=d)\\)\\n(?:[^\\n]+\\n)?sb (?P=z), \\w+\\((?P=d)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { u8 v[3]; } ByteTriple;",
+      "replace": "{lead}*(ByteTriple *) &{p}->{a} = *(ByteTriple *) {q};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<c>@IDENT@) = -1;(?P<w1>\\s*)(?P=p)->(?P<b>@IDENT@) = -1;(?P<w2>\\s*)(?P=p)->(?P<a>@IDENT@) = -1;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, 0x[fF][fF]\\nsb (?P=r), \\w+\\((?P<d>\\$\\w+)\\)\\nsb (?P=r), \\w+\\((?P=d)\\)\\nsb (?P=r), \\w+\\((?P=d)\\)$"
+        }
+      ],
+      "replace": "{lead}*(u8 *) &{p}->{c} = 0xFF;{w1}*(u8 *) &{p}->{b} = 0xFF;{w2}*(u8 *) &{p}->{a} = 0xFF;"
+    }
+  ],
+  "children": {
+    "all": "byte_triple_reads_record_copy"
+  }
+}

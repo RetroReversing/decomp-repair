@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "position_sums_before_rotation_zero_stores",
+  "description": "A camera's or object's set-up that turns two vectors about one axis, then places it (`g.rot.y = -s.angle; g.rot.x = g.rot.z = 0.0f; ..; g.rot2.y = -s.angle; g.rot2.z = g.rot2.x = 0.0f; g.pos.y = s.y + 50.0f; g.pos.x = s.x + d.x * 30.0f; ..`), with the sums first, the first vector's zero chain ahead of its angle and the second vector's three stores one by one in member order. The sums' loads and products are then scheduled into the transform that precedes them, where the target has them, and each zero store falls into its place. The parts do not pay alone: sums moved 1320 -> 1320, and with the first chain turned 170. SN GCC 2.8.1 -G0 -mips3 -O2, a 677-instruction N64 camera update: 1320 -> 0.",
+  "families": [
+    "position_sums_before_rotation_zero_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@(?:->|\\.)[\\w.>\\-]*)\\.y = (?P<a>-[^;{}=]+);\\s*(?P=r)\\.x = (?P=r)\\.z = 0\\.0f;[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]* = [^;(){}*+\\n]*0\\.0f;[ \\t]*\\n)?)[ \\t]*(?P<q>@IDENT@(?:->|\\.)[\\w.>\\-]*)\\.y = (?P<b>-[^;{}=]+);\\s*(?P=q)\\.z = (?P=q)\\.x = 0\\.0f;[ \\t]*\\n(?P<sums>^[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]+[ \\t]*=[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]+[ \\t]*[+\\-][ \\t]*[\\w.>\\- *]*[\\d.]+f;[ \\t]*\\n^[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]+[ \\t]*=[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]+[ \\t]*[+\\-][ \\t]*[\\w.>\\- *]*[\\d.]+f;[ \\t]*\\n(?:^[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]+[ \\t]*=[ \\t]*@IDENT@(?:->|\\.)[\\w.>\\-]+[ \\t]*[+\\-][ \\t]*[\\w.>\\- *]*[\\d.]+f;[ \\t]*\\n)?)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{sums}{lead}{r}.x = {r}.z = 0.0f;\n{lead}{r}.y = {a};\n{mid}{lead}{q}.x = 0.0f;\n{lead}{q}.y = {b};\n{lead}{q}.z = 0.0f;\n"
+    }
+  ],
+  "children": {
+    "all": "position_sums_before_rotation_zero_stores"
+  }
+}

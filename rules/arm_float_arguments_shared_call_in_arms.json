@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "arm_float_arguments_shared_call_in_arms",
+  "description": "`if (c) { x = A; y = B; z = C; } else { y = D; x = E; z = F; } f(0, x, y, z);`: m2c's joined call whose three float arguments each arm sets once in a local, in any order, with other statements between. The original made the call in each arm with the arguments in place, `f(0, A, B, C)` and `f(0, E, D, F)`: GCC loads and converts them in argument order (after a call the arm makes first, not before it) and cross-jumps the shared `jal`. A local set above that inner call lives across it in a saved float register the target has not, and the call copied into the arms with the locals kept is no better. KMC GCC 2.7.2 -mips3 -O2, an N64 camera placer: 2177 -> 0 in one step (the call in each arm alone 1942).",
+  "families": [
+    "arm_float_arguments_shared_call_in_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "\\{\\n(?=[^{}]*\\}[ \\t]*else[ \\t]*\\{[^{}]*\\}\\s*(?P<f>@IDENT@)\\((?P<pre>(?:-?\\w+, )?)(?P<a>@IDENT@), (?P<b>@IDENT@), (?P<c>@IDENT@)\\);)(?=[^{}]*\\b(?P=a)[ \\t]*=[ \\t]*(?P<a1>[^;{}=]+);)(?![^{}]*\\b(?P=a)\\b[^{}]*\\b(?P=a)\\b)(?=[^{}]*\\b(?P=b)[ \\t]*=[ \\t]*(?P<b1>[^;{}=]+);)(?![^{}]*\\b(?P=b)\\b[^{}]*\\b(?P=b)\\b)(?=[^{}]*\\b(?P=c)[ \\t]*=[ \\t]*(?P<c1>[^;{}=]+);)(?![^{}]*\\b(?P=c)\\b[^{}]*\\b(?P=c)\\b)(?P<one>[^{}]*?)[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n(?=[^{}]*\\b(?P=a)[ \\t]*=[ \\t]*(?P<a2>[^;{}=]+);)(?![^{}]*\\b(?P=a)\\b[^{}]*\\b(?P=a)\\b)(?=[^{}]*\\b(?P=b)[ \\t]*=[ \\t]*(?P<b2>[^;{}=]+);)(?![^{}]*\\b(?P=b)\\b[^{}]*\\b(?P=b)\\b)(?=[^{}]*\\b(?P=c)[ \\t]*=[ \\t]*(?P<c2>[^;{}=]+);)(?![^{}]*\\b(?P=c)\\b[^{}]*\\b(?P=c)\\b)(?P<two>[^{}]*?)[ \\t]*\\}\\s*(?P=f)\\([^;{}]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "one",
+          "match": "^[ \\t]*(?:{a}|{b}|{c})[ \\t]*=[^;{}]*;\\n",
+          "replace": ""
+        },
+        {
+          "group": "two",
+          "match": "^[ \\t]*(?:{a}|{b}|{c})[ \\t]*=[^;{}]*;\\n",
+          "replace": ""
+        }
+      ],
+      "must_vanish": [
+        "a",
+        "b",
+        "c"
+      ],
+      "replace": "{\n{one}            {f}({pre}{a1}, {b1}, {c1});\n        } else {\n{two}            {f}({pre}{a2}, {b2}, {c2});\n        }"
+    }
+  ],
+  "children": {
+    "all": "arm_float_arguments_shared_call_in_arms"
+  }
+}

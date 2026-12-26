@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "masked_flag_u8_inline_predicate",
-  "description": "A bit test whose 0 or 1 the target makes in a register in two arms, masks to a byte and tests again, `beqz x, L; j M; li v0, 1; L: move v0, zero; M: andi v0, v0, 0xFF; beqz v0, ..`: written as a `static inline` predicate that returns `u8`, `if (__repair_bit_set(G & K))`. m2c drafts it as a flag set in an `if`/`else` and tested with `& 0xFF`, and searches fold that to `((G & K) != 0) & 0xFF`, whose mask GCC drops with the flag; only the inlined `u8` return keeps both. The sibling for a zeroed flag tested without a mask (an `s8` return) is flag_test_through_byte_inline_predicate. KMC GCC 2.7.2 -mips3 -O2, an N64 height check behind a state flag: 610 -> 0 in one step.",
+  "description": "A bit test whose 0 or 1 the target makes in a register in two arms, masks to a byte and tests again, `beqz x, L; j M; li v0, 1; L: move v0, zero; M: andi v0, v0, 0xFF; beqz v0, ..`: written as a `static inline` predicate that returns `u8`, `if (__repair_bit_set(G & K))`. m2c drafts it as a flag set in an `if`/`else` and tested with `& 0xFF`, and searches fold that to `((G & K) != 0) & 0xFF`, whose mask GCC drops with the flag; only the inlined `u8` return keeps both. The sibling for a zeroed flag tested without a mask (an `s8` return) is flag_test_through_byte_inline_predicate. KMC GCC 2.7.2 -mips3 -O2, an N64 height check behind a state flag: 610 -> 0 in one step. Also a plain `if (v & K) {` where the target makes the byte the other way round, `bnez x, M; li v0, 1; move v0, zero; M: andi v0, v0, 0xFF; beqz v0, ..` (the test's `and` just before it): the draft lost the flag, one child per test. A 125-instruction N64 state reset: 400 -> 0, its last step. The last two sites read a bit kept in a local before other work (`b = v & K; ..; if (b != 0) {`, and m2c's `f = 1; if (b == 0) { f = 0; } if (f & 0xFF) {`), where the `and` is not beside the branch. A 62-instruction N64 flag setter: 1162 -> 30.",
   "families": [
     "masked_flag_u8_inline_predicate"
   ],
@@ -27,6 +27,36 @@
         }
       ],
       "replace": "{mid:strip}\n    if (__repair_bit_set({x}))"
+    },
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<x>(?:[^;{}=<>!&|?]|->){1,160}?&[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)[ \\t]*\\)(?=\\s*\\{)(?!\\s*\\{\\s*@IDENT@[ \\t]*=[ \\t]*1[ \\t]*;\\s*\\}\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^andi? [^\\n]*\\nbnezl? \\$\\w+, [^\\n]*\\naddiu (?P<r>\\$\\w+), \\$zero, 0x1\\n(?:addu|move|daddu) (?P=r), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "if (__repair_bit_set({x}))"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<b>@IDENT@) = (?P<e>[^;{}]+ & (?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*);(?P<mid>[^{}]*?)\\bif \\((?P=b) != 0\\)(?=\\s*\\{)",
+      "where": [
+        {
+          "asm_matches": "^bnezl? (?P<s>\\$\\w+), [^\\n]*\\naddiu (?P<r>\\$\\w+), \\$zero, 0x1\\n(?:addu|move|daddu) (?P=r), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "{l}{b} = {e};{mid}if (__repair_bit_set({b}))"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@) = 1;\\s*if \\((?P<b>@IDENT@) == 0\\) \\{\\s*(?P=f) = 0;\\s*\\}\\s*if \\((?P=f) & 0x[fF]{2}\\)(?![\\s\\S]*\\b(?P=f)\\b)",
+      "where": [
+        {
+          "asm_matches": "^bnezl? (?P<s>\\$\\w+), [^\\n]*\\naddiu (?P<r>\\$\\w+), \\$zero, 0x1\\n(?:addu|move|daddu) (?P=r), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "{l}if (__repair_bit_set({b}))",
+      "drop_unused": [
+        "f"
+      ]
     }
   ],
   "prepend_unless_declared": {

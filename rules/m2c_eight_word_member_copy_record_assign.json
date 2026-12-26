@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_eight_word_member_copy_record_assign",
+  "description": "Eight consecutive words copied from one place of a record to another, `M2C_FIELD(p, s32 *, 0x68) = M2C_FIELD(p, s32 *, 0x88);` and the seven after it, whatever word type m2c gave each, as the record assignment they were: `*(EightWords *) ((s8 *) p + 0x68) = *(EightWords *) ((s8 *) p + 0x88);`. GCC expands the assignment as a block move of four loads then four stores, twice (`lw; lw; lw; lw; sw; sw; sw; sw`), where the separate statements load and store word by word, or in an order of the scheduler's. word_block_copy joins a run whose words all have one type, and only the first four of it here. Case: an N64 track shifter that moves its next animation record down and looks each one up (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2, 189 instructions): 6075 -> 3495 for both copies.",
+  "families": [
+    "m2c_eight_word_member_copy_record_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)M2C_FIELD\\((?P<d>@IDENT@), (?:s32|u32|f32|M2C_UNK|@IDENT@ \\*) \\*, 0x(?P<a0>[0-9A-F]+)\\) = (?:\\(\\w+\\) )?M2C_FIELD\\((?P<s>@IDENT@), (?:s32|u32|f32|M2C_UNK|@IDENT@ \\*) \\*, 0x(?P<b0>[0-9A-F]+)\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<a1>\\w+)\\) = (?:\\(\\w+\\) )?M2C_FIELD\\((?P=s), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<b1>\\w+)\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<a2>\\w+)\\) = (?:\\(\\w+\\) )?M2C_FIELD\\((?P=s), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<b2>\\w+)\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<a3>\\w+)\\) = (?:\\(\\w+\\) )?M2C_FIELD\\((?P=s), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<b3>\\w+)\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<a4>\\w+)\\) = (?:\\(\\w+\\) )?M2C_FIELD\\((?P=s), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<b4>\\w+)\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<a5>\\w+)\\) = (?:\\(\\w+\\) )?M2C_FIELD\\((?P=s), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<b5>\\w+)\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<a6>\\w+)\\) = (?:\\(\\w+\\) )?M2C_FIELD\\((?P=s), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<b6>\\w+)\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<a7>\\w+)\\) = (?:\\(\\w+\\) )?M2C_FIELD\\((?P=s), (?:s32|u32|f32|M2C_UNK|\\w+ \\*) \\*, 0x(?P<b7>\\w+)\\);\\n",
+      "where": [
+        {
+          "number_holds": "hex(a1) == hex(a0) + 4 && hex(b1) == hex(b0) + 4 && hex(a2) == hex(a0) + 8 && hex(b2) == hex(b0) + 8 && hex(a3) == hex(a0) + 12 && hex(b3) == hex(b0) + 12 && hex(a4) == hex(a0) + 16 && hex(b4) == hex(b0) + 16"
+        },
+        {
+          "number_holds": "hex(a5) == hex(a0) + 20 && hex(b5) == hex(b0) + 20 && hex(a6) == hex(a0) + 24 && hex(b6) == hex(b0) + 24 && hex(a7) == hex(a0) + 28 && hex(b7) == hex(b0) + 28"
+        }
+      ],
+      "replace": "{l}*(__repair_words8 *) ((s8 *) {d} + 0x{a0}) = *(__repair_words8 *) ((s8 *) {s} + 0x{b0});\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_eight_word_member_copy_record_assign"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_words8\\b",
+    "text": "typedef struct { s32 w[8]; } __repair_words8;\n"
+  }
+}

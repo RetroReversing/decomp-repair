@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "parameter_offset_read_through_base_local",
+  "description": "A body local set once to a parameter plus an offset, `s = (arg0 + 0xA4);`, and the word there still read as `(s8 *)arg0 + 0xA4`: every such read through the local, `(s8 *)s + 0`. Read off the parameter the local loses references, its register goes to another value and the target's `lw $v0, 0($s4)` is `0xA4($s1)`. Case: a 282-instruction N64 actor group updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 3460 -> 2109 -> 154 -> 134 -> 0 by parameter_offset_read_through_base_local, constant_quotient_by_global_just_set, chained_field_stores_as_two_record_stores and counted_guard_loop_through_record_members; this step 3460 -> 2109. The second site is the same for a draft that still reads through m2c's macro, `M2C_FIELD(arg0, T *, 0xA4)` as `M2C_FIELD(s, T *, 0)`: a 905-instruction sequence updater of another N64 game (same compiler and flags), 11795 -> 6110 in this one step. The second site is the same for a draft that still reads through m2c's macro, `M2C_FIELD(arg0, T *, 0xA4)` as `M2C_FIELD(s, T *, 0)`: a 905-instruction sequence updater of another N64 game (same compiler and flags), 11795 -> 6110 in this one step.",
+  "families": [
+    "parameter_offset_read_through_base_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<s>@IDENT@) = \\(?(?P<p>@PARAM0@) \\+ (?P<k>0x[0-9A-Fa-f]+)\\)?;",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{s} = "
+          }
+        }
+      ],
+      "replace": "{s} = ({p} + {k});",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\(s8 \\*\\) ?{p} \\+ {k}\\)",
+          "replace": "(s8 *){s} + 0)"
+        }
+      ]
+    },
+    {
+      "match": "(?P<s>@IDENT@) = \\(?(?P<p>@PARAM0@) \\+ (?P<k>0x[0-9A-Fa-f]+)\\)?;",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{s} = "
+          }
+        }
+      ],
+      "replace": "{s} = ({p} + {k});",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bM2C_FIELD\\({p}, (?P<t>[\\w ]+\\*+), {k}\\)",
+          "replace": "M2C_FIELD({s}, {t}, 0)"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "parameter_offset_read_through_base_local"
+  }
+}

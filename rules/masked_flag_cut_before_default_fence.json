@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "masked_flag_cut_before_default_fence",
+  "description": "A float given a default of zero and overridden under a byte flag, `k = 0.0f; if (flag & 0xFF) { k = G; }`, where the target cuts the flag before it clears the register: the cut is a statement of its own and the default with its override is a `do { } while (0)` (a macro's body): `f = flag & 0xFF; do { k = 0.0f; if (f) { k = G; } } while (0);`. GCC 2.7.2's first scheduler puts the insn that sets a once-set register right before its use (birthing_insn_p), so without the loop's notes the `andi` always lands behind the `mtc1`, whatever the statement order, type or helper; the notes hold the two in place. A `do` round either statement alone gives 60 or 160. Case: an N64 view-cone test of a box's eight corners, 368 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), whose only rows left were these: 280 -> 0. A flag that is a `u8` parameter tested bare is taken too.",
+  "families": [
+    "masked_flag_cut_before_default_fence"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<k>@IDENT@) = 0\\.0f;[ \\t]*\\n[ \\t]*if \\((?P<e>@IDENT@)(?: != 0)?\\) \\{\\s*(?P=k) = (?P<g>[^;{}]+);\\s*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "u8"
+          }
+        }
+      ],
+      "declare": "s32 __flag_{k};",
+      "replace": "{l}__flag_{k} = {e};\n{l}do {\n{l}    {k} = 0.0f;\n{l}    if (__flag_{k}) {\n{l}        {k} = {g};\n{l}    }\n{l}} while (0);\n"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<k>@IDENT@) = 0\\.0f;[ \\t]*\\n[ \\t]*if \\((?:\\((?P<e>@IDENT@ & 0xFF)\\)|(?P<e2>@IDENT@ & 0xFF)|(?P<e3>\\(u8\\) ?@IDENT@))(?: != 0)?\\) \\{\\s*(?P=k) = (?P<g>[^;{}]+);\\s*\\}[ \\t]*\\n",
+      "declare": "s32 __flag_{k};",
+      "replace": "{l}__flag_{k} = {e}{e2}{e3};\n{l}do {\n{l}    {k} = 0.0f;\n{l}    if (__flag_{k}) {\n{l}        {k} = {g};\n{l}    }\n{l}} while (0);\n"
+    }
+  ],
+  "children": {
+    "all": "masked_flag_cut_before_default_fence"
+  }
+}

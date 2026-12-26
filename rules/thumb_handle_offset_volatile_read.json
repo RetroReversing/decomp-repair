@@ -23,6 +23,10 @@
       "replace": "{pre}*(volatile __typeof__(*{h}) *){h}{rest}"
     },
     {
+      "match": "(?P<pre>[(=;{}]\\s*)\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*(?P<h>@IDENT@)(?P<rest>\\s*\\+\\s*@IDENT@\\s*[);])",
+      "replace": "{pre}*(volatile u16 *){h}{rest}"
+    },
+    {
       "match": "(?P<pre>[(=;{}]\\s*)(?P<b>@IDENT@\\s*\\+\\s*)\\*\\s*(?P<h>@IDENT@)(?P<rest>\\s*[);])",
       "replace": "{pre}{b}*(volatile __typeof__(*{h}) *){h}{rest}"
     }

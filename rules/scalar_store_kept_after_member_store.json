@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "scalar_store_kept_after_member_store",
+  "description": "A scalar global stored right after a member store through a pointer, `p->m = K; G = v;`, where the target keeps the two in that order (`sh $v0, 0x12($v1); lui $v0, %hi(G); sh $zero, %lo(G)($v0)`), written as a member of a one-member record at the same address, `((struct { __typeof__(G) m; } *) &G)->m = v;`. The address, width and value are unchanged. GCC 2.x (sched.c, output_dependence) knows a store to a fixed-address scalar cannot conflict with a member store at a varying address and moves it above; a member store stays behind. scalar_extern_store_after_members_record is the same step for a word in a call's delay slot. SN GCC 2.8.1 -O2, a halfword cleared in a level start of an N64 action game: 270 -> 0.",
+  "families": [
+    "scalar_store_kept_after_member_store",
+    "scalar_store_kept_after_member_store_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>[^;{}\\n=]*->[^;{}\\n=]+ = [^;{}\\n]+;[ \\t]*\\n[ \\t]*)(?P<g>@IDENT@) = (?P<v>[^;{}\\n]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:unsigned )?(?:s8|u8|s16|u16|s32|u32|f32|int|short|char|float)"
+          }
+        },
+        {
+          "asm_matches": "^s(?:wc1|w|h|b) \\$\\w+, (?:0x)?[0-9A-Fa-f]+\\(\\$(?:[svt][0-9]|a[0-3])\\)\\nlui (?P<r>\\$\\w+), %hi\\({g}\\)\\ns(?:wc1|w|h|b) \\$\\w+, %lo\\({g}\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{head}((struct { __typeof__({g}) m; } *) &{g})->m = {v};"
+    }
+  ],
+  "children": {
+    "all": "scalar_store_kept_after_member_store",
+    "each": {
+      "family": "scalar_store_kept_after_member_store_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

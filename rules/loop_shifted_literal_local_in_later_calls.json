@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "loop_shifted_literal_local_in_later_calls",
+  "description": "m2c's `f(x, 0xA50000 >> 0x10)` in a loop's body, from a target that loads `lui $sN, 0xA5` in the loop's preheader and passes `sra $aN, $sN, 16`, when the calls of `f` after the loop pass the plain `0xA5`: one `s16` local set before the loop (before the `if` that guards it) and read by the loop's call and by every later call of `f` with the same literal. The original held the value (a label's centre x) in one local for the whole screen, so the target also keeps it in a saved register for the later calls (`addiu $s5, $zero, 0xA5; .. move $a1, $s5`); `loop_shifted_literal_narrow_local` ends the local with the loop, which gives only the loop's part. Case: a KMC GCC 2.7.2 (-O2) N64 menu screen, 432 instructions, eight later calls: 6573 -> 5689, against 6391 with the loop's own local, exact judge.",
+  "families": [
+    "loop_shifted_literal_local_in_later_calls"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<guard>if[ \\t]*\\([^{};\\n]*\\)[ \\t]*\\{[ \\t]*\\n[^{}]*?)?(?<![\\w])(?P<head>(?:(?:for|while)[ \\t]*\\([^{\\n]*\\)|do)[ \\t]*\\{)(?P<b1>[^{}]*?\\b(?P<f>@IDENT@)\\((?P<a>(?:[^;{}()\\n]|@PARENS@)*?,[ \\t]*))0[xX](?P<hi>[0-9A-Fa-f]{1,4})0000[ \\t]*>>[ \\t]*(?:0[xX]10|16)(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0x{hi}0000 >> 16\\)$"
+        }
+      ],
+      "declare": "s16 held_{hi};",
+      "replace": "{ind}held_{hi} = 0x{hi};\n{ind}{guard}{head}{b1}held_{hi}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{f}\\((?P<x>(?:[^;{}()\\n]|@PARENS@)*?,[ \\t]*)0[xX]{hi}(?![\\w.])",
+          "replace": "{f}({x}held_{hi}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "loop_shifted_literal_local_in_later_calls"
+  }
+}

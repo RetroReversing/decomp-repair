@@ -1,0 +1,57 @@
+{
+ "schema": 1,
+ "id": "shared_flag_clear_into_failing_arms_inline",
+ "description": "Nested tests that set a flag and `continue` at the innermost point and otherwise fall to one shared `x &= ~K;` after them, written as an `else` of every one of the nested tests that clears the flag through a `static inline` helper, `} else { clear_flag_bits(&x, K); }`. The target keeps the mask in a saved register over the whole loop (`addiu $s7, $zero, -3; .. and $v0, $v0, $s7`), where one clear makes `andi $v0, $v0, 0xFFFD`: GCC 2.7.2's loop pass moves a constant out of the loop only when enough copies of it are found, and the copies are merged into one afterwards. The helper's `s32` mask matters: with `x &= ~K;` in every arm the constant is folded into the `andi` first. Offered for two to five nested tests. Case: a 562-instruction N64 pass that marks which objects are in view (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 757 -> 0 with this step (757 -> 80 where the innermost two tests are not joined by `&&`).",
+ "families": [
+  "shared_flag_clear_into_failing_arms_inline"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<x>[^;{}=\\n]+?) \\|= (?P<k>\\w+);\\s*continue;\\s*(?P<c0>\\}[ \\t]*\\n[ \\t]*)(?P<c1>\\}[ \\t]*\\n[ \\t]*)(?P<c2>\\}[ \\t]*\\n[ \\t]*)(?P<c3>\\}[ \\t]*\\n[ \\t]*)(?P<c4>\\}[ \\t]*\\n[ \\t]*)(?P=x) &= ~(?P<m>\\w+);",
+   "where": [
+    {
+     "asm_matches": "^and \\$\\w+, \\$\\w+, \\$s\\d$"
+    }
+   ],
+   "replace": "{l}{x} |= {k};\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}",
+   "declare_above": "static inline void clear_flag_bits(u16 *p, s32 m) { *p &= ~m; };"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<x>[^;{}=\\n]+?) \\|= (?P<k>\\w+);\\s*continue;\\s*(?P<c0>\\}[ \\t]*\\n[ \\t]*)(?P<c1>\\}[ \\t]*\\n[ \\t]*)(?P<c2>\\}[ \\t]*\\n[ \\t]*)(?P<c3>\\}[ \\t]*\\n[ \\t]*)(?P=x) &= ~(?P<m>\\w+);",
+   "where": [
+    {
+     "asm_matches": "^and \\$\\w+, \\$\\w+, \\$s\\d$"
+    }
+   ],
+   "replace": "{l}{x} |= {k};\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}",
+   "declare_above": "static inline void clear_flag_bits(u16 *p, s32 m) { *p &= ~m; };"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<x>[^;{}=\\n]+?) \\|= (?P<k>\\w+);\\s*continue;\\s*(?P<c0>\\}[ \\t]*\\n[ \\t]*)(?P<c1>\\}[ \\t]*\\n[ \\t]*)(?P<c2>\\}[ \\t]*\\n[ \\t]*)(?P=x) &= ~(?P<m>\\w+);",
+   "where": [
+    {
+     "asm_matches": "^and \\$\\w+, \\$\\w+, \\$s\\d$"
+    }
+   ],
+   "replace": "{l}{x} |= {k};\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}",
+   "declare_above": "static inline void clear_flag_bits(u16 *p, s32 m) { *p &= ~m; };"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<x>[^;{}=\\n]+?) \\|= (?P<k>\\w+);\\s*continue;\\s*(?P<c0>\\}[ \\t]*\\n[ \\t]*)(?P<c1>\\}[ \\t]*\\n[ \\t]*)(?P=x) &= ~(?P<m>\\w+);",
+   "where": [
+    {
+     "asm_matches": "^and \\$\\w+, \\$\\w+, \\$s\\d$"
+    }
+   ],
+   "replace": "{l}{x} |= {k};\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}} else { clear_flag_bits(&{x}, {m}); }\n{l}",
+   "declare_above": "static inline void clear_flag_bits(u16 *p, s32 m) { *p &= ~m; };"
+  }
+ ],
+ "children": {
+  "all": "shared_flag_clear_into_failing_arms_inline"
+ }
+}

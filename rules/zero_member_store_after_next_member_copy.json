@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "zero_member_store_after_next_member_copy",
+  "description": "A zero stored into a record's member just before a halfword copied into an earlier member of the same record (`p->b = 0; p->a = q->c;`), the other way round (`p->a = q->c; p->b = 0;`). The scheduler moves `sh $zero` above the store that waits for its load, and m2c writes the target's order, so the draft has the next vertex's `tc[0] = 0` before the last coordinate of the one before it. Only when the zero's member stands after the copied one, as the first field written of the next element does. Case: a 199-instruction N64 billboard drawer that fills four vertices (KMC GCC 2.7.2 -O2 -mips3), 210 -> 0 as the last edit.",
+  "families": [
+    "zero_member_store_after_next_member_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<z>[ \\t]*\\(*@IDENT@ \\*\\) (?P<p>@IDENT@)\\)->m(?P<b>[0-9A-F]+)\\)? = 0;)[ \\t]*\\n(?P<c>[ \\t]*\\(*@IDENT@ \\*\\) (?P=p)\\)->m(?P<a>[0-9A-F]+)\\)? = (?!0;)[^;{}\\n]*->[^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^sh \\$zero, 0x{b}\\(\\$\\w+\\)\\nsh \\$\\w+, 0x{a}\\("
+        }
+      ],
+      "replace": "{c}\n{z}"
+    }
+  ],
+  "children": {
+    "all": "zero_member_store_after_next_member_copy"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_call_lost_parameters_before_stack_argument",
+  "description": "m2c drops the register arguments a function only passes on: the callee takes five, `f(p, arg1, arg2, arg3, pri)`, the caller's own $a1-$a3 are never written, and the draft keeps only the first and the one stored at 0x10($sp), `f(p, pri)`. The function's own second to fourth parameters go back between them. Taken only when no instruction of the target writes $a1, $a2 or $a3 and the call's store to 0x10($sp) is beside its `jal`. Every such call at once. Case: a 72-instruction N64 sound-channel picker (KMC GCC 2.7.2 -G0 -mips3 -O2), 2205 -> 1049 with m2c_goto_search_then_best_scan_shared_call_for, then 0 with this rule (alone it is worse, 3069).",
+  "families": [
+    "m2c_call_lost_parameters_before_stack_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 57,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)\\b@IDENT@)\\((?P<a>[^(),;{}]+), (?P<s>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?!b|s[bhw] |nop)\\w+ \\$a[123],)[\\s\\S]*^(?:sw \\$\\w+, 0x10\\(\\$sp\\)\\n(?:(?!jal|j |b)[^\\n]*\\n)?(?:jal {callee}$)|jal {callee}\\nsw \\$\\w+, 0x10\\(\\$sp\\)$)"
+        }
+      ],
+      "replace": "{callee}({a}, @PARAM1@, @PARAM2@, @PARAM3@, {s})"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_lost_parameters_before_stack_argument"
+  }
+}

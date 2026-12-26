@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_global_flag_or_and_chain_compound_statements",
+  "description": "A global flag word set and cleared in one expression with a bit of it kept for a later test, `t = G | K; b = t & B; G = t & ~A1 & ~A2 & ~A3;`, written as the statements it came from, `G |= K; G &= ~A1; G &= ~A2; G &= ~A3; b = G & B;`: GCC's cse then keeps the value in one register and stores it once, but the masks are loaded and scheduled one by one (`addiu $v1, $zero, -0x4001; ..; lui $a1; ori $a1`), where the single expression folds or orders them differently. The second site is a search's spelling with one mask staged in a local (`lit = 0xFFFBFFFF; G = t & ~1 & lit & ~8;`). Case: a KMC GCC 2.7.2 -O2 flag setter (62 instructions), 1737 -> 1162 on the saved best; with masked_flag_u8_inline_predicate 30, and the shipped narrow_parameter_web_widening makes it 0.",
+  "families": [
+    "m2c_global_flag_or_and_chain_compound_statements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@) \\| (?P<k>(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*);\\s*(?P<b>@IDENT@) = (?P=t) & (?P<kb>(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*);\\s*(?P=g) = (?P=t)(?P<ch> & [\\w~& ]+);(?![\\s\\S]*\\b(?P=t)\\b)",
+      "substitute": [
+        {
+          "group": "ch",
+          "match": " & (?P<m>~?\\w+)",
+          "replace": "\n{l}{g} &= {m};"
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{l}{g} |= {k};{ch}\n{l}{b} = {g} & {kb};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@) \\| (?P<k>(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*);\\s*(?P<b>@IDENT@) = (?P=t) & (?P<kb>(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*);\\s*(?P<q>@IDENT@) = (?P<v>(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*);\\s*(?P=g) = (?P=t)(?P<ch> & [\\w~& ]+) & (?P=q)(?P<ci>[\\w~& ]*);(?![\\s\\S]*\\b(?:(?P=t)|(?P=q))\\b)",
+      "substitute": [
+        {
+          "group": "ch",
+          "match": " & (?P<m>~?\\w+)",
+          "replace": "\n{l}{g} &= {m};"
+        },
+        {
+          "group": "ci",
+          "match": " & (?P<o>~?\\w+)",
+          "replace": "\n{l}{g} &= {o};",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t",
+        "q"
+      ],
+      "drop_unused": [
+        "t",
+        "q"
+      ],
+      "replace": "{l}{g} |= {k};{ch}\n{l}{g} &= {v};{ci}\n{l}{b} = {g} & {kb};"
+    }
+  ],
+  "children": {
+    "all": "m2c_global_flag_or_and_chain_compound_statements"
+  }
+}
