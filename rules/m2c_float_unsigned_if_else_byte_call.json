@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_float_unsigned_if_else_byte_call",
+  "families": [
+    "m2c_float_unsigned_if_else_byte_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "Collapses m2c's manual float-to-unsigned `if (t < 2.1474836e9f) { v = (s32) t; } else { v = (s32) (t - 2.1474836e9f) | 0x80000000; } fn(v & 0xFF);` (or `>=` orientation) into `fn((u8)(expr));` when the MIPS target emits GCC's inline `c.le.s; bc1tl; sub.s; trunc.w.s; lui 0x8000; or; andi 0xFF` conversion. Case: rainbow-six `func_80059370` (121 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 420 -> 0 (1500 -> 1080 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "trunc.w.s",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>[^;\\n]+);\\n(?P=ind)if[ \\t]*\\((?P=t)[ \\t]*<[ \\t]*2\\.1474836e9f\\)[ \\t]*\\{\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*(?P=t);\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*\\((?P=t)[ \\t]*-[ \\t]*2\\.1474836e9f\\)[ \\t]*\\|[ \\t]*0x80000000;\\n(?P=ind)\\}\\n(?P=ind)(?P<fn>@IDENT@)\\((?P=v)[ \\t]*&[ \\t]*(?P<mask>0xFF)\\);",
+      "where": [
+        {
+          "asm_matches": "c\\.le\\.s\\s+\\$\\w+,\\s*\\$\\w+"
+        },
+        {
+          "asm_matches": "andi\\s+\\$\\w+,\\s*\\$\\w+,\\s*0x[fF][fF]\\b"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "v"
+      ],
+      "replace": "{ind}{fn}((u8)({expr}));"
+    },
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>[^;\\n]+);\\n(?P=ind)if[ \\t]*\\((?P=t)[ \\t]*>=[ \\t]*2\\.1474836e9f\\)[ \\t]*\\{\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*\\((?P=t)[ \\t]*-[ \\t]*2\\.1474836e9f\\)[ \\t]*\\|[ \\t]*0x80000000;\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*(?P=t);\\n(?P=ind)\\}\\n(?P=ind)(?P<fn>@IDENT@)\\((?P=v)[ \\t]*&[ \\t]*(?P<mask>0xFF)\\);",
+      "where": [
+        {
+          "asm_matches": "c\\.le\\.s\\s+\\$\\w+,\\s*\\$\\w+"
+        },
+        {
+          "asm_matches": "andi\\s+\\$\\w+,\\s*\\$\\w+,\\s*0x[fF][fF]\\b"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "v"
+      ],
+      "replace": "{ind}{fn}((u8)({expr}));"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_unsigned_if_else_byte_call"
+  }
+}
