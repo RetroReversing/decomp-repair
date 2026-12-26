@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "do_while_cursor_and_counter_to_for",
+  "description": "A counted `do-while` loop that walks an array with both a cursor pointer and an index counter stepped at the end (`i = 0; e = base; do { ... e += 1; i += 1; } while (i < K);`, including unsigned `U`-suffixed bounds like `0xFU`), rewritten as an indexed pre-test `for (i = 0; i < K; i++)` with `e->field` replaced by `base[i].field` and `(T *)e` replaced by `(T *)&base[i]` (dropping unused `e`). On KMC GCC 2.7.2 `-O2 -g`, the `for` loop changes basic-block placement so an early `return base[i].val;` sits in the exact target slot between two copy loops. Case: a 77-instruction N64 weapon-name lookup (rainbow-six func_80039C60, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 370 -> 0.",
+  "families": [
+    "do_while_cursor_and_counter_to_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*(?P<e>@IDENT@) = (?P<base>@IDENT@);[ \\t]*\\n[ \\t]*do \\{(?P<body>[\\s\\S]*?)[ \\t]*(?P=e) \\+= 1;[ \\t]*\\n[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*\\} while \\((?P=i) < (?P<k>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*[uU]?|[1-9][0-9]*[uU]?)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "never_read_after": "e"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){e}->",
+          "replace": "{base}[{i}]."
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){e}\\b",
+          "replace": "&{base}[{i}]"
+        }
+      ],
+      "must_vanish": [
+        "e"
+      ],
+      "drop_unused": [
+        "e"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {k}; {i}++) {{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "do_while_cursor_and_counter_to_for"
+  }
+}
