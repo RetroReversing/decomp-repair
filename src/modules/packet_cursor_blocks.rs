@@ -245,7 +245,7 @@ impl Walk<'_> {
         if let E::Id(_) = e {
             return None;
         }
-        let e = if let E::Call(f, args) = e { E::Call(f.clone(), self.passed_on_purpose(&f, args)) } else { e };
+        let e = if let E::Call(f, args) = e { E::Call(f.clone(), self.passed_on_purpose(&f, args, st)) } else { e };
         let mut fine = true;
         let e = map_kids(e, &mut |k| match self.said(k, st) {
             Some(k) => k,
@@ -257,12 +257,13 @@ impl Walk<'_> {
         fine.then_some(e)
     }
 
-    /// The arguments without the last ones that m2c found in registers: the cursor and the words of the packets.
-    fn passed_on_purpose(&mut self, f: &E, mut args: Vec<E>) -> Vec<E> {
+    /// The arguments without the last ones that m2c found in registers: the cursor, the words of the packets, and a word read back from one.
+    fn passed_on_purpose(&mut self, f: &E, mut args: Vec<E>, st: &State) -> Vec<E> {
         let E::Id(name) = f else { return args };
+        let read_back: Vec<bool> = args.iter().map(|a| self.word(bare_word(a), st).is_some()).collect();
         let stale = |a: &E| matches!(bare_word(a), E::Num(v, _) if self.constants.contains(&unsigned(*v)) && unsigned(*v) >= 0xB000_0000) || self.place(a).is_some();
-        let keep = args.iter().rposition(|a| !stale(a)).map_or(0, |k| k + 1).max(1);
-        if args.len() > keep && args[keep..].iter().any(|a| matches!(bare_word(a), E::Num(..))) {
+        let keep = (0..args.len()).rposition(|i| !stale(&args[i]) && !read_back[i]).map_or(0, |k| k + 1).max(1);
+        if args.len() > keep && (keep..args.len()).any(|i| read_back[i] || matches!(bare_word(&args[i]), E::Num(..))) {
             args.truncate(keep);
             self.cut.insert(name.clone(), keep);
         }
@@ -1871,6 +1872,16 @@ mod tests {
         assert!(bodies_of("", "void *v; void *t;", "v = *out; M2C_FIELD(v, s32 *, 0) = 0xE7000000; M2C_FIELD(v, s32 *, 4) = 0; t = v + 8; M2C_FIELD(t, s32 *, 0) = 0xFA000000; *out = t + 8; M2C_FIELD(p, s32 *, 0) = 1;").is_empty());
         // the arms leave the cursor in different packets of one half
         assert!(bodies_of("", "void *v;", "v = *out; if (a) { M2C_FIELD(v, s32 *, 0) = 0xE7000000; M2C_FIELD(v, s32 *, 4) = 0; v += 8; } else { v += 4; } M2C_FIELD(v, s32 *, 0) = 0xFA000000; M2C_FIELD(v, s32 *, 4) = b; *out = v + 8;").is_empty());
+    }
+
+    #[test]
+    fn a_word_read_back_as_a_last_argument_goes() {
+        let packets = "v = *out; M2C_FIELD(v, s32 *, 0) = 0xE7000000; M2C_FIELD(v, s32 *, 4) = 0; t = v + 8; M2C_FIELD(t, s32 *, 0) = 0x01020040; M2C_FIELD(t, void **, 4) = p; *out = t + 8;";
+        let found = bodies_of("s32 flush(void *, s32, void *);\n", "void *v; void *t;", &format!("{packets} flush(p, a, M2C_FIELD(t, void **, 4));"));
+        assert!(!found.is_empty() && found.iter().all(|f| f.contains("flush(p, a);")), "{found:?}");
+        // the packet's argument itself is no word read back
+        let found = bodies_of("s32 flush(void *, s32, void *);\n", "void *v; void *t;", &format!("{packets} flush(p, a, p);"));
+        assert!(!found.is_empty() && found.iter().all(|f| f.contains("flush(p, a, p);")), "{found:?}");
     }
 
     const LOAD: &str = "v = *out; M2C_FIELD(v, s32 *, 0) = 0xE6000000; M2C_FIELD(v, s32 *, 4) = 0; w = M2C_FIELD(p, u16 *, 0); c = w >> 1; d = 0x800; if (c > 0) { d = c + 0x7FF; } l = w * M2C_FIELD(p, u16 *, 2) - 1; if (l >= 0x800) { l = 0x7FF; } if (c > 0) { r = (d / c) & 0xFFF; } else { r = d & 0xFFF; } M2C_FIELD(v, s32 *, 8) = 0xF3000000; M2C_FIELD(v, s32 *, 0xC) = ((l & 0xFFF) << 0xC) | 0x07000000 | r;";
