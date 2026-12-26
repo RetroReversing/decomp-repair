@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "arm_switch_adjacent_arms_exchanged",
+  "description": "Two neighbouring `switch` arms that each have one label and end in `break;`, written the other way round: `case 'c': X; break; case 's': Y; break;` as `case 's': Y; break; case 'c': X; break;`, one pair to a child. The arm before them must end in `break;` or `return`, so nothing falls into either. A jump table does not show the order of the arms' source, and Thumb GCC hands out reload registers in that order, so the last register rows of a large switch can be nothing else. Case: a GBA printf routine (gcc-3.0-gba -Os), 30 -> 0.",
+  "families": [
+    "arm_switch_adjacent_arms_exchanged"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<prev>(?:break|return[^;\\n]*);[ \\t]*\\n)(?P<first>[ \\t]*case[ \\t]+[^:;\\n]+?[ \\t]*:[ \\t]*\\n[^:]*?[ \\t]*break;[ \\t]*\\n)(?P<second>[ \\t]*case[ \\t]+[^:;\\n]+?[ \\t]*:[ \\t]*\\n[^:]*?[ \\t]*break;[ \\t]*\\n)",
+      "replace": "{prev}{second}{first}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "arm_switch_adjacent_arms_exchanged",
+      "max": 16
+    }
+  }
+}

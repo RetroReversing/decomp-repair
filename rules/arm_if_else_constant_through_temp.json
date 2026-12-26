@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "arm_if_else_constant_through_temp",
+  "description": "One variable given one of two constants in the arms of an `if`/`else` (`if (c) pad = '0'; else pad = ' ';`), written through a block-local first: `{ s32 chosen; if (c) chosen = '0'; else chosen = ' '; pad = chosen; }`. Same value. Where the variable lives in a high register, Thumb GCC 3.0 otherwise loads each constant through its own reload register; through the temporary both arms fill one low register and one `mov` follows the join, which also moves every later reload register round. A conditional expression does not do it. Case: a GBA printf routine (gcc-3.0-gba -Os), 850 -> 70.",
+  "families": [
+    "arm_if_else_constant_through_temp"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<lhs>\\*?[A-Za-z_][\\w.\\[\\]>-]*)[ \\t]*=(?P<a>[ \\t]*(?:-?0x[0-9A-Fa-f]+|-?[0-9]+)?[ \\t]*);\\s*\\}\\s*else\\s*\\{\\s*(?P=lhs)[ \\t]*=(?P<b>[ \\t]*(?:-?0x[0-9A-Fa-f]+|-?[0-9]+)?[ \\t]*);\\s*\\}",
+      "replace": "{lead}{ s32 chosen; if ({cond:strip}) chosen = {a:strip}; else chosen = {b:strip}; {lhs} = chosen; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\n[ \\t]*(?P<lhs>\\*?[A-Za-z_][\\w.\\[\\]>-]*)[ \\t]*=(?P<a>[ \\t]*(?:-?0x[0-9A-Fa-f]+|-?[0-9]+)?[ \\t]*);[ \\t]*\\n[ \\t]*else[ \\t]*\\n?[ \\t]*(?P=lhs)[ \\t]*=(?P<b>[ \\t]*(?:-?0x[0-9A-Fa-f]+|-?[0-9]+)?[ \\t]*);",
+      "replace": "{lead}{ s32 chosen; if ({cond:strip}) chosen = {a:strip}; else chosen = {b:strip}; {lhs} = chosen; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "arm_if_else_constant_through_temp",
+      "max": 8
+    }
+  }
+}
