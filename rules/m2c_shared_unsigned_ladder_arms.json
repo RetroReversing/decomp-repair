@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_unsigned_ladder_arms",
+  "description": "Two float-to-unsigned conversions whose stores GCC cross-jumped, as m2c drafts them: the first arm ends `if (f >= 2147483648.0f) { g = f - 2147483648.0f; goto H; } goto L; }` and the second runs the ladder that holds both labels, `if (f >= 2147483648.0f) { g = ..; H: d = (s32) g | 0x80000000; } else { L: d = (s32) f; }`. Written as `if (c) { ..; d = (u32) f; } else { ..; d = (u32) f; }`, one conversion an arm. float_to_u32_collapse and the other ladder repairs need a whole ladder in one place. Case: a 294-instruction N64 object walk (KMC GCC 2.7.2 -O2), after frame_float_vectors and goto_backward_loop: 1811 -> 0.",
+  "families": [
+    "m2c_shared_unsigned_ladder_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "trunc.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<!else )(?P<head>\\bif\\s*@PARENS@\\s*\\{)(?P<a>[^{}]*?)(?P<lead>[ \\t]*)\\bif\\s*\\(\\s*(?P<f>@IDENT@)\\s*>=\\s*(?:2\\.1474836(?:48)?e\\+?0?9|2147483648(?:\\.0*)?)[fF]?\\s*\\)\\s*\\{\\s*(?P<g>@IDENT@)\\s*=\\s*(?P=f)\\s*-\\s*(?:2\\.1474836(?:48)?e\\+?0?9|2147483648(?:\\.0*)?)[fF]?\\s*;\\s*goto\\s+(?P<high>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P<low>@IDENT@)\\s*;(?P<end>\\s*)\\}(?P<b>[^{}]*?)[ \\t]*\\bif\\s*\\(\\s*(?P=f)\\s*>=\\s*(?:2\\.1474836(?:48)?e\\+?0?9|2147483648(?:\\.0*)?)[fF]?\\s*\\)\\s*\\{\\s*(?P=g)\\s*=\\s*(?P=f)\\s*-\\s*(?:2\\.1474836(?:48)?e\\+?0?9|2147483648(?:\\.0*)?)[fF]?\\s*;\\s*(?P=high)\\s*:\\s*(?P<d>[^;={}]+?)\\s*=\\s*(?:\\(\\s*[su]32\\s*\\)\\s*)?\\(\\s*\\(\\s*s32\\s*\\)\\s*(?P=g)\\s*\\|\\s*0x80000000U?\\s*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=low)\\s*:\\s*(?P=d)\\s*=\\s*\\(\\s*s32\\s*\\)\\s*(?P=f)\\s*;\\s*\\}",
+      "where": [],
+      "replace": "{head}{a}{lead}{d} = (u32) {f};{end}} else {{b}{lead}{d} = (u32) {f};{end}}",
+      "must_vanish": [
+        "high",
+        "low"
+      ],
+      "drop_unused": [
+        "g"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_unsigned_ladder_arms"
+  }
+}
