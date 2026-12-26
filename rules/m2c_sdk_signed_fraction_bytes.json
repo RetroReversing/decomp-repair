@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_sdk_signed_fraction_bytes",
-  "description": "m2c's shape of a float scaled to a signed byte and clamped, `t = (f64) x * 128.0; if (t < G) { v = t; } else { v = G; } M2C_FIELD(p, s8 *, 8) = (s8) (s32) v;`, written as the N64 SDK's FTOFRAC8, `((s32) MIN(x * 128.0, 127.0)) & 0xFF`: the product twice in one conditional expression, the bound the literal 127.0 the macro has, not the rodata double m2c names (a named global is read again for each clamp and moves the registers), and the byte mask, which leaves no instruction under IDO -O2 but takes a temporary. A constant store the scheduler put between the clamp and its store goes after it again. Every such clamp in one child. The judge compares the constant, so a bound that is not 127.0 is refused there. Case: the SDK's look-at reflection light set-up as an N64 flight game has it (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), six clamps: 3188 -> 19 once its vectors were written in place, 9529 -> 10264 before; m2c's untouched draft 15938 -> 0 with sqrtf_leftover_register_arguments, m2c_byte_store_full_mask_unsigned, m2c_spill_slot_copies_read_as_source, m2c_float_triple_normalised_in_place and spilled_scalars_declared_last.",
+  "description": "m2c's shape of a float scaled to a signed byte and clamped, `t = (f64) x * 128.0; if (t < G) { v = t; } else { v = G; } M2C_FIELD(p, s8 *, 8) = (s8) (s32) v;`, written as the N64 SDK's FTOFRAC8, `((s32) MIN(x * 128.0, 127.0)) & 0xFF`: the product twice in one conditional expression, the bound the literal 127.0 the macro has, not the rodata double m2c names (a named global is read again for each clamp and moves the registers), and the byte mask, which leaves no instruction under IDO -O2 but takes a temporary. A constant store the scheduler put between the clamp and its store goes after it again. Every such clamp in one child. The judge compares the constant, so a bound that is not 127.0 is refused there. Case: the SDK's look-at reflection light set-up as an N64 flight game has it (252 instructions, exact under ido-7.1 and ido-5.3, -O2 -mips2 -G 0 -non_shared), six clamps: 3188 -> 19 once its vectors were written in place, 9529 -> 10264 before; m2c's untouched draft 15938 -> 0 with sqrtf_leftover_register_arguments, m2c_byte_store_full_mask_unsigned, m2c_spill_slot_copies_read_as_source, m2c_float_triple_normalised_in_place and spilled_scalars_declared_last. The float form, `t = x * 128.0f; if (t < 127.0f) { v = (s32) t; } else { v = 0x7F; }`, whose store the scheduler put after the next clamp's product (or in both arms, for the last one), is the same macro with float literals: KMC GCC 2.7.2 -O2, the same SDK function in another game (264 instructions), six clamps 10492 -> 5292.",
   "families": [
     "m2c_sdk_signed_fraction_bytes"
   ],
@@ -12,7 +12,8 @@
   "gate": [
     {
       "asm_has": [
-        "trunc.w.d"
+        "trunc.w.d",
+        "trunc.w.s"
       ]
     }
   ],
@@ -41,6 +42,34 @@
         "t",
         "v"
       ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>@IDENT@) < (?P<m>127\\.0f)\\) \\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = \\(s32\\) (?P=t);[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=v) = (?:0x7F|127);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?:@IDENT@ = [^;={}\\n]+ \\* 128\\.0f;[ \\t]*\\n[ \\t]*)?(?P<d>[^;={}\\n]+) = \\(s8\\) (?P=v);",
+      "nearest": "^[ \\t]*{t} = (?P<x>[^;={}\\n]+) \\* (?P<k>128\\.0f);",
+      "replace": "{lead}{d} = (s32) ((({x}) * {k}) < {m} ? (({x}) * {k}) : {m}) & 0xFF;",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "v"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>@IDENT@) < (?P<m>127\\.0f)\\) \\{[ \\t]*\\n[ \\t]*(?P<d>[^;={}\\n]+) = \\(s8\\) \\(s32\\) (?P=t);[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=d) = (?:0x7F|127);[ \\t]*\\n[ \\t]*\\}",
+      "nearest": "^[ \\t]*{t} = (?P<x>[^;={}\\n]+) \\* (?P<k>128\\.0f);",
+      "replace": "{lead}{d} = (s32) ((({x}) * {k}) < {m} ? (({x}) * {k}) : {m}) & 0xFF;",
+      "where": [
+        {
+          "never_read_after": "t"
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = [^;={}\\n]+ \\* 128\\.0f;[ \\t]*\\n(?=[ \\t]*if \\((?P=t) < 127\\.0f\\) \\{[ \\t]*\\n[^;{}\\n]+\\(s32\\) (?P=t);)",
+      "replace": "",
+      "companion": true
     }
   ],
   "children": {

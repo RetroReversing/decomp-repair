@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "flag_word_masks_as_statements",
-  "description": "One expression of three to six constant masks on a flag word, `p->f = ((((p->f | A) & B) & C) | D) & E;`, written as the statements it came from, `p->f |= A; p->f &= B; p->f &= C; p->f |= D; p->f &= E;`. GCC 2.8's flow pass deletes a store that the next store to the same place overwrites, so the statements leave one store and look like one expression; but in the expression the front end folds two masks in a row into one constant (`& ~0x10000 & ~0x10`), and the scheduler and the allocator see other pseudos. The target shows it by `and` twice in a row with constants an expression would have merged. Case: a 44-instruction N64 state set-up, SN GCC 2.8.1 -G0 -mips3 -O2: 2255 -> 1290 (300 a float literal), then flag_word_update_below_other_word 0.",
+  "description": "One expression of three to six constant masks on a flag word, `p->f = ((((p->f | A) & B) & C) | D) & E;`, written as the statements it came from, `p->f |= A; p->f &= B; p->f &= C; p->f |= D; p->f &= E;`. GCC 2.8's flow pass deletes a store that the next store to the same place overwrites, so the statements leave one store and look like one expression; but in the expression the front end folds two masks in a row into one constant (`& ~0x10000 & ~0x10`), and the scheduler and the allocator see other pseudos. The target shows it by `and` twice in a row with constants an expression would have merged. m2c writes the same with the masks in a row unparenthesised and any number of them, `G = (((G & ~1 & ~8) | 0x780) & ~0x800) & 0xFFFEFFFF & 0xFFFDFFFF;` (the last site: every `(` before the flag word, so the chain reads left to right). Cases: a 140-instruction N64 camera reset with 18 masks, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 4050 -> 0; a 44-instruction N64 state set-up, SN GCC 2.8.1 -G0 -mips3 -O2: 2255 -> 1290 (300 a float literal), then flag_word_update_below_other_word 0.",
   "families": [
     "flag_word_masks_as_statements"
   ],
@@ -33,6 +33,17 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<x>[A-Za-z_*(](?:(?!\\+\\+|--|\\w\\()[^=;{}\\n])*?) = \\(\\((?P=x) ?(?P<o1>[|&]) ?(?P<k1>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o2>[|&]) ?(?P<k2>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o3>[|&]) ?(?P<k3>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);",
       "replace": "{lead}{x} {o1}= {k1};\n{lead}{x} {o2}= {k2};\n{lead}{x} {o3}= {k3};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[A-Za-z_*(](?:(?!\\+\\+|--|\\w\\()[^=;{}\\n])*?) = (?=\\(*(?P=x) ?&)(?![^;]*\\| ?~?\\w+ ?&)(?=[^;]*&[^;]*&[^;]*& ?~?\\w+ & ?~?\\w+)\\(*(?P=x)(?P<ch>[ )|&~0-9A-Fa-fxXuUlL]+);",
+      "substitute": [
+        {
+          "group": "ch",
+          "match": "\\)* ?(?P<o>[|&]) ?(?P<m>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)\\)*",
+          "replace": "\n{lead}{x} {o}= {m};"
+        }
+      ],
+      "replace": "{ch}"
     }
   ],
   "children": {

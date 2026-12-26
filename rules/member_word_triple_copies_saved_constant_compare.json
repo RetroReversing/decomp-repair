@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "id": "member_word_triple_copies_saved_constant_compare",
+  "description": "Three words copied between two objects at member offsets, staged in block locals (`{ s32 a = *(s32 *)(s + 0x74); s32 b = ..; s32 c = ..; *(s32 *)(d + 0xC) = a; ..}`) or taken apart by a search, written as the 12-byte record copy they were; and in the same child a call's result compared with a parameter where the target has put a constant in that saved register (`addiu $s2, $zero, 1; .. bne $v0, $s2`), compared with the constant. GCC 2.7.2 copies a 12-byte record with `lw; lw; lw; sw; sw; sw`, and the constant shares its register with a later store of the same literal, so each half alone is worse (KMC GCC 2.7.2 -O2, an object's constructor: 235; the copies alone 410, the constant alone 450, together 90, then a fence and one store's place, 0).",
+  "families": [
+    "member_word_triple_copies_saved_constant_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*s32 (?P<l1>@IDENT@) = \\*\\(s32 \\*\\)\\((?P<s>@IDENT@) \\+ (?P<a>0x[0-9A-Fa-f]+)\\);\\s*s32 (?P<l2>@IDENT@) = \\*\\(s32 \\*\\)\\((?P=s) \\+ (?P<a2>0x[0-9A-Fa-f]+)\\);\\s*s32 (?P<l3>@IDENT@) = \\*\\(s32 \\*\\)\\((?P=s) \\+ (?P<a3>0x[0-9A-Fa-f]+)\\);\\s*\\*\\(s32 \\*\\)\\((?P<q>@IDENT@) \\+ (?P<d>0x[0-9A-Fa-f]+)\\) = (?P=l1);\\s*\\*\\(s32 \\*\\)\\((?P=q) \\+ (?P<d2>0x[0-9A-Fa-f]+)\\) = (?P=l2);\\s*\\*\\(s32 \\*\\)\\((?P=q) \\+ (?P<d3>0x[0-9A-Fa-f]+)\\) = (?P=l3);\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "a2",
+            "op": "==",
+            "than": "a",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "a3",
+            "op": "==",
+            "than": "a",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d2",
+            "op": "==",
+            "than": "d",
+            "plus": 4
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=a:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=a + 4:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=a + 8:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d + 4:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d + 8:X}\\((?P=q)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[3]; } MemberTriple_Rec;",
+      "replace": "{lead}*(MemberTriple_Rec *)({q} + {d}) = *(MemberTriple_Rec *)({s} + {a});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@) = \\*\\(s32 \\*\\)\\((?P<s>@IDENT@) \\+ (?P<a2>0x[0-9A-Fa-f]+)\\);\\s*\\*\\(s32 \\*\\)\\((?P<q>@IDENT@) \\+ (?P<d>0x[0-9A-Fa-f]+)\\) = \\*\\(s32 \\*\\)\\((?P=s) \\+ (?P<a>0x[0-9A-Fa-f]+)\\);\\s*(?:do \\{ ?\\} while \\(0\\);\\s*)?(?P<mid>\\*\\(s32 \\*\\)\\((?P=q) \\+ 0x[0-9A-Fa-f]+\\) = \\w+;)\\s*\\*\\(s32 \\*\\)\\((?P=q) \\+ (?P<d3>0x[0-9A-Fa-f]+)\\) = \\*\\(s32 \\*\\)\\((?P=s) \\+ (?P<a3>0x[0-9A-Fa-f]+)\\);\\s*\\*\\(s32 \\*\\)\\((?P=q) \\+ (?P<d2>0x[0-9A-Fa-f]+)\\) = (?P=l);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "a2",
+            "op": "==",
+            "than": "a",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "a3",
+            "op": "==",
+            "than": "a",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d2",
+            "op": "==",
+            "than": "d",
+            "plus": 4
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=a:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=a + 4:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=a + 8:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d + 4:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d + 8:X}\\((?P=q)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[3]; } MemberTriple_Rec;",
+      "replace": "{lead}*(MemberTriple_Rec *)({q} + {d}) = *(MemberTriple_Rec *)({s} + {a});\n{lead}{mid}",
+      "drop_unused": [
+        "l"
+      ]
+    },
+    {
+      "match": "(?P<f>@IDENT@)(?P<args>@PARENS@) (?P<op>[!=]=) \\(s32\\) ?(?P<p>@PARAM0@)\\)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$s\\d), \\$a0, \\$zero$[\\s\\S]*?^addiu (?P=r), \\$zero, (?P<v>0x[0-9A-Fa-f]+)$[\\s\\S]*?^(?:bne|beq)l? \\$v0, (?P=r), "
+        }
+      ],
+      "replace": "{f}{args} {op} {asm:v})"
+    }
+  ],
+  "children": {
+    "all": "member_word_triple_copies_saved_constant_compare"
+  }
+}

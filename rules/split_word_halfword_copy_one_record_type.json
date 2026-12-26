@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "split_word_halfword_copy_one_record_type",
+  "description": "A six-byte record copied as a word and a halfword, `__builtin_memcpy(&D, &S, 4); D.m = S.m;` between two globals with a record type each, as the one assignment `D = S;` with S declared with D's type. GCC loads the addresses in the order of the assignment (destination first) and emits `lwl; lwr; lh; swl; swr; sh`. With a cast in place of the shared type it stays at 40. Case: a 226-instruction N64 menu message loop (KMC GCC 2.7.2 -G0 -mips3 -O2), its saved best 2855 -> 2065 -> 605 -> 205 -> 0 by goto_loop_two_exit_tests_as_while_or, m2c_pivot_ladder_shared_store_switch, m2c_pivot_dispatch_shared_store_switch and split_word_halfword_copy_one_record_type; this step 205 -> 0.",
+  "families": [
+    "split_word_halfword_copy_one_record_type"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:do \\{ )?__builtin_memcpy\\(\\(char \\*\\) \\(\\(char \\*\\) \\(&(?P<d>@IDENT@)\\) \\+ 0\\), \\(char \\*\\) \\(\\(char \\*\\) \\(&(?P<s>@IDENT@)\\) \\+ 0\\), 4\\);(?: \\} while \\(0\\);)?\\s*(?:do \\{ )?(?P=d)\\.(?P<m>@IDENT@) = (?:\\(s16\\) ?)?(?P=s)\\.(?P=m);(?: \\} while \\(0\\);)?",
+      "replace": "{ind}{d} = {s};"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "^extern (?P<ty>@IDENT@) (?P<dn>@SAME:d@);",
+      "replace": "extern {ty} {dn};"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern (?P<old>@IDENT@) (?P<n>@SAME:s@);",
+      "replace": "extern {same:ty} {n};"
+    }
+  ],
+  "children": {
+    "all": "split_word_halfword_copy_one_record_type"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "skipped_arm_constant_into_taken_arm",
+  "description": "A constant that only the taken arm's target reads, but that a draft set on the way round it: `if (f(p, K) in range) { ..; goto L; } v = 2; goto out;` (L then reads v unset) or `v = 2; if (f(p, K) in range) { ..; goto L; }`. The target has it in the slot of the branch that skips the arm (`beqz $v0, out; addiu $v1, $zero, 2`), which GCC fills from the arm: it is the arm's first statement, `if (..) { v = 2; ..; goto L; }`. All such arms in one child. Case: a 181-instruction N64 grab test with three animation arms that share a tail (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 3658 -> 1380 for the three (one alone 2556); with stray_word_before_two_frame_addresses and member_pointer_loaded_beside_its_twin 1149, then library families to 0.",
+  "families": [
+    "skipped_arm_constant_into_taken_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^;{}]+)\\) \\{(?P<nl>\\s*)(?P<body>[^{}]*?)goto (?P<l>@IDENT@);(?P<e>\\s*\\}\\s*)(?P<v>@IDENT@) = (?P<k>[0-9]);\\s*goto (?P<m>@IDENT@);(?=[\\s\\S]*?^[ \\t]*(?P=l):[\\s\\S]*?\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "l"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^beqz \\$\\w+, [^\\n]+\\naddiu \\$\\w+, \\$zero, (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{lead}if ({c}) {{nl}{v} = {k};{nl}{body}goto {l};{e}goto {m};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>[0-9]);\\s*if \\((?P<c>[^;{}]+)\\) \\{(?P<nl>\\s*)(?=[^{}]*?(?:goto @IDENT@;|^[ \\t]*@IDENT@:)[\\s\\S]*?\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^beqz \\$\\w+, [^\\n]+\\naddiu \\$\\w+, \\$zero, (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{lead}if ({c}) {{nl}{v} = {k};{nl}"
+    }
+  ],
+  "children": {
+    "all": "skipped_arm_constant_into_taken_arm"
+  }
+}

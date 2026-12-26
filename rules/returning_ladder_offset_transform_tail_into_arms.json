@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "returning_ladder_offset_transform_tail_into_arms",
+  "description": "`if (a) { A } else if (b) { B } else { return; }` followed by a tail that turns a local offset by a row matrix, `{ Vec *q = &off; y = q->y; z = q->z; } m = p->basis; ...`, crosses the block's end and closes the enclosing arm: the tail written in both arms, as the game's macro had it, with y, z and the matrix pointer declared in each arm's block. The program is unchanged (the last arm returned). GCC 2.8's jump2 merges the two copies again, and with the locals private to each copy the global allocator gives the products, the pointers and the stored words the target's registers; the copies alone, on the function's own locals, are worse (570). SN GCC 2.8.1 -mips3 -O2, a camera hand-over placed behind an actor: 140 -> 130, then 0 with added_offset_component_stored_before_record_copy.",
+  "families": [
+    "returning_ladder_offset_transform_tail_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "if \\((?P<c1>[^;{}]*)\\)\\s*\\{(?P<a>@BODY@)\\}\\s*else\\s+if \\((?P<c2>[^;{}]*)\\)\\s*\\{(?P<b>@BODY@)\\}\\s*else\\s*\\{\\s*return;\\s*\\}(?P<h>[^{}]*)\\{(?P<w>\\s*@IDENT@ \\*(?P<q>@IDENT@) = &@IDENT@;\\s*(?P<y>@IDENT@) = (?P=q)->@IDENT@;\\s*(?P<z>@IDENT@) = (?P=q)->@IDENT@;\\s*)\\}(?P<l>\\s*(?P<m>@IDENT@) = @IDENT@->@IDENT@;[^{}]*;)\\s*\\}(?P<t>[^{}]*;)\\s*\\}(?=\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?P<ty>\\w+)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "(?P<tz>\\w+)"
+          }
+        }
+      ],
+      "nearest": "^[ \\t]*(?P<tm>\\w+) ?\\(\\*{m}\\)\\[(?P<n>\\w+)\\];",
+      "replace": "if ({c1}) { {type_of:ty} {y}; {type_of:tz} {z}; {tm} (*{m})[{n}];{a}{h}{{w}}{l}{t}\n      } else if ({c2}) { {type_of:ty} {y}; {type_of:tz} {z}; {tm} (*{m})[{n}];{b}{h}{{w}}{l}{t}\n      }\n    }\n  }"
+    }
+  ],
+  "children": {
+    "all": "returning_ladder_offset_transform_tail_into_arms"
+  }
+}

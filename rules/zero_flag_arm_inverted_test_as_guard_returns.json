@@ -1,0 +1,21 @@
+{
+ "schema": 1,
+ "id": "zero_flag_arm_inverted_test_as_guard_returns",
+ "description": "m2c's nested form of two tests that both return the same value, `if (hit == 0) { v = t; if (!(A & B)) { goto next; } return v; } return x & 0xFFFF; } next:`, written as the guards it came from: `if (hit != 0) { return x & 0xFFFF; } if (B & A) { return x & 0xFFFF; } }`. The label must follow the arm; the test's operands go the other way round, as the flipped `and` of the target asks. Case: a 207-instruction N64 grid line walk (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), both of its loops: 2066 -> 1856, then 0 with its other steps.",
+ "families": [
+  "zero_flag_arm_inverted_test_as_guard_returns"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 90,
+ "sites": [
+  {
+   "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<x>@IDENT@ & 0xFFFF);\\n(?P=i)if \\((?P<h>@IDENT@) == 0\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P=t);\\n[ \\t]*if \\(!\\((?P<a>@IDENT@) & (?P<e>[^;{}\\n&]*?)\\b(?P=t)\\)\\)\\) \\{\\n[ \\t]*goto (?P<l>block_\\d+);\\n[ \\t]*\\}\\n\\s*return (?P=v);\\n[ \\t]*\\}\\n[ \\t]*return (?P=x);\\n(?P<c>[ \\t]*\\}\\n)(?P=l):[ \\t]*\\n(?![\\s\\S]*\\b(?P=l)\\b)",
+   "replace": "{i}if ({h} != 0) {\n{i}    return {x};\n{i}}\n{i}if ({e}({x})) & {a}) {\n{i}    return {x};\n{i}}\n{c}"
+  }
+ ],
+ "children": {
+  "all": "zero_flag_arm_inverted_test_as_guard_returns"
+ }
+}

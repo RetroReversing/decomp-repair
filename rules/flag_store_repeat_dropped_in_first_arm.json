@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "flag_store_repeat_dropped_in_first_arm",
+  "description": "A flag a `switch` case has already set, set again after the call in the first arm of a block repeated in several cases: `n->f = 0; ..; if (d->a != NULL) { if (d->k < 0) { f(..); n->f = 0; if (--d->i < 0) ..`, the second `n->f = 0;` dropped in every case that stores it before the block. The other arm keeps its store. GCC 2.7.2's jump2 merges the equal ends of the copies: with the store in all of them the whole block becomes one copy, where the target has the first arm's call again in each such case and jumps to just behind the store (`jal f; addiu $a0, $s0, 0xE8; j L; nop` against `jal f; ..; sw $zero, 0x44($s1); L:`). (KMC GCC 2.7.2 -G0 -mips3 -O2, 2300 -> 0, both cases at once.)",
+  "families": [
+    "flag_store_repeat_dropped_in_first_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>(?P<n>@IDENT@)->(?P<m>@IDENT@)\\s*=\\s*0\\s*;)(?P<mid>(?:(?!\\bcase\\b|\\bdefault\\b)[^{}]|[{}])*?\\bif\\s*\\([^;{}]*\\)\\s*\\{\\s*if\\s*\\([^;{}]*<\\s*0\\s*\\)\\s*\\{\\s*(?P<f>@IDENT@)\\s*\\([^;{}]*\\)\\s*;)[ \\t]*\\n[ \\t]*(?P=st)",
+      "replace": "{lead}{st}{mid}"
+    }
+  ],
+  "children": {
+    "all": "flag_store_repeat_dropped_in_first_arm"
+  }
+}

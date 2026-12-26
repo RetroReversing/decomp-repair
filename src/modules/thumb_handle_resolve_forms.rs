@@ -1341,6 +1341,8 @@ enum Ends {
     Guarded,
     /// the same with an empty loop ending that arm, which keeps the copy in it
     GuardedKept,
+    /// the same with a never-true call after that loop, of a function that does not return (GCC 2's `const volatile` one): the inner test then branches to the arm's own `b`, not past it
+    GuardedCall,
     /// the same with a word of the block, assigned to the local after the join
     GuardedLocal,
     /// the same with the local assigned in both arms
@@ -1400,6 +1402,7 @@ fn forms() -> Vec<Form> {
         form(SlotInHandle, Seeded, "", H),
         form(Bank, Guarded, "", Byte),
         form(Bank, GuardedKept, "", Byte),
+        form(Bank, GuardedCall, "", Byte),
         form(Handle, Direct, "v", H),
         form(Copied, Direct, "f", H),
         form(Handle, Direct, "f", Byte),
@@ -1502,15 +1505,15 @@ fn written_as(site: &Site, form: &Form) -> Option<(String, Option<(String, Strin
         // the local itself may be in the handle's spelling (`o = o->next`): it is set before the rest is read
         let same = names(&site.handle).contains(into);
         let head = if site.declares { format!("{}{into}; ", spaced(&site.kind)) } else { String::new() };
-        let guarded = matches!(form.result, Ends::Guarded | Ends::GuardedKept | Ends::GuardedLocal | Ends::GuardedArms);
+        let guarded = matches!(form.result, Ends::Guarded | Ends::GuardedKept | Ends::GuardedCall | Ends::GuardedLocal | Ends::GuardedArms);
         // the handle is worked out twice under a guard, and the local may be what it is read through
-        if guarded && (site.effect || same && !(names(&site.handle).len() == 1 && matches!(form.result, Ends::Guarded | Ends::GuardedKept))) {
+        if guarded && (site.effect || same && !(names(&site.handle).len() == 1 && matches!(form.result, Ends::Guarded | Ends::GuardedKept | Ends::GuardedCall))) {
             return None;
         }
         let text = match form.result {
             Ends::GuardedLocal => format!("{head}{{ u32 __h;{} if ({}) {{ {} }} else __h = 0; {into} = {to}__h; }}", needed(form), site.handle, steps(form, into, "__h", &slot, &site.handle, &site.base, "(u32)")),
             Ends::GuardedArms => format!("{head}{{ u32 __h;{} if ({}) {{ {} {into} = {to}__h; }} else {into} = 0; }}", needed(form), site.handle, steps(form, into, "__h", &slot, &site.handle, &site.base, "(u32)")),
-            Ends::Direct | Ends::Guarded | Ends::GuardedKept => {
+            Ends::Direct | Ends::Guarded | Ends::GuardedKept | Ends::GuardedCall => {
                 if same && form.order == Order::SlotInHandle {
                     return None;
                 }
@@ -1520,7 +1523,11 @@ fn written_as(site: &Site, form: &Form) -> Option<(String, Option<(String, Strin
                     return None;
                 }
                 if guarded {
-                    let kept = if form.result == Ends::GuardedKept { " do { } while (0);" } else { "" };
+                    let kept = match form.result {
+                        Ends::GuardedKept => " do { } while (0);",
+                        Ends::GuardedCall => " do { } while (0); if ((u8)__base & 0x100) ((__Never *)0)();",
+                        _ => "",
+                    };
                     format!("{head}{{{} if ({}) {{ {steps}{kept} }} else {into} = 0; }}", needed(form), site.handle)
                 } else {
                     format!("{head}{{{} {steps} }}", needed(form))
@@ -1533,7 +1540,9 @@ fn written_as(site: &Site, form: &Form) -> Option<(String, Option<(String, Strin
                 format!("{head}{{ u32 __h;{} {steps} }}", needed(form))
             }
         };
-        return Some((text, None));
+        // file scope, where a helper would go; with a `void` result GCC 2 does not take the qualifiers as "never returns"
+        let never = (form.result == Ends::GuardedCall).then(|| ("__Never".to_string(), "typedef int __Fn(void);\ntypedef const volatile __Fn __Never;\n".to_string()));
+        return Some((text, never));
     }
     if form.order == Order::OneLocal && form.fence || form.order == Order::Copied {
         return None;
@@ -1906,6 +1915,14 @@ mod tests {
         let got = variants(&cs(&s), &cs("g"), &cs(""));
         assert!(got.len() > 15 && got.iter().all(|g| g.1.iter().collect::<String>().ends_with("void g(int i) { f(i); }\n")));
         assert!(variants(&cs(&s.replace("static inline ", "")), &cs("g"), &cs("")).is_empty());
+    }
+
+    #[test]
+    fn a_guarded_arm_can_end_in_a_call_that_never_returns() {
+        let got = children(ONE);
+        let c = &got.iter().find(|g| g.1.contains("__Never *")).expect("the form").1;
+        assert!(c.contains("typedef int __Fn(void);\ntypedef const volatile __Fn __Never;\nvoid f("), "{c}");
+        assert!(c.contains("do { } while (0); if ((u8)__base & 0x100) ((__Never *)0)(); } else o = 0;"), "{c}");
     }
 
     #[test]

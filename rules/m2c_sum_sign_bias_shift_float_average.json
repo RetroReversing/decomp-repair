@@ -1,0 +1,69 @@
+{
+ "schema": 1,
+ "id": "m2c_sum_sign_bias_shift_float_average",
+ "description": "m2c's average of two signed values converted to float, with the compiler's rounding written out: the sum kept in an unsigned local, `t = a + b; x = (f32) ((s32) (t + (t >> 0x1F)) >> 1);`, or through a second local, `u = t + (t >> 0x1F); x = (f32) (u >> 1);`, written as `x = (f32) ((a + b) / 2);`. A sum whose half goes to an integer local first keeps its local and only its half becomes `(s32) t / 2`. Every such average goes in one child: the temporaries' names tie the arms of a switch together, and the cross-jumped tails only line up once all are gone. halfword_sign_bias_halving reads one halfword's own shifted word, not a sum's. Case: a 219-instruction N64 display-list depth sorter's append (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 650 -> 0 as the last step.",
+ "families": [
+  "m2c_sum_sign_bias_shift_float_average"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<a>(?:[^;{}=\\n]+?)) \\+ (?P<b>M2C_FIELD\\([^;{}\\n]+?\\)|@IDENT@);[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = \\(f32\\) \\(\\(s32\\) \\((?P=t) \\+ \\((?P=t) >> 0x1F\\)\\) >> 1\\);",
+   "where": [
+    {
+     "declared_as": {
+      "group": "t",
+      "type": "u32|s32"
+     }
+    },
+    {
+     "asm_matches": "^srl \\$\\w+, \\$\\w+, 31\\naddu \\$\\w+, \\$\\w+, \\$\\w+$"
+    }
+   ],
+   "replace": "{lead}{x} = (f32) (({a} + {b}) / 2);",
+   "drop_unused": [
+    "t"
+   ]
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<a>(?:[^;{}=\\n]+?)) \\+ (?P<b>M2C_FIELD\\([^;{}\\n]+?\\)|@IDENT@);[ \\t]*\\n[ \\t]*(?P<u>@IDENT@) = (?P=t) \\+ \\((?P=t) >> 0x1F\\);[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = \\(f32\\) \\((?P=u) >> 1\\);",
+   "where": [
+    {
+     "declared_as": {
+      "group": "t",
+      "type": "u32|s32"
+     }
+    },
+    {
+     "asm_matches": "^srl \\$\\w+, \\$\\w+, 31\\naddu \\$\\w+, \\$\\w+, \\$\\w+$"
+    }
+   ],
+   "replace": "{lead}{x} = (f32) (({a} + {b}) / 2);",
+   "drop_unused": [
+    "t",
+    "u"
+   ]
+  },
+  {
+   "match": "\\(s32\\) \\((?P<t>@IDENT@) \\+ \\((?P=t) >> 0x1F\\)\\) >> 1",
+   "where": [
+    {
+     "declared_as": {
+      "group": "t",
+      "type": "u32|s32"
+     }
+    },
+    {
+     "asm_matches": "^srl \\$\\w+, \\$\\w+, 31\\naddu \\$\\w+, \\$\\w+, \\$\\w+$"
+    }
+   ],
+   "replace": "(s32) {t} / 2"
+  }
+ ],
+ "children": {
+  "all": "m2c_sum_sign_bias_shift_float_average"
+ }
+}

@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "pair_quotients_stored_back_normalise_helper",
+  "description": "A two-component normalise that m2c (or a search) spells through temporaries and stores back after other statements, `t = (x * x) + (y * y); r = sqrtf(t); n = r; if (n == 0.0f) { n = 1.0f; } a = x / n; b = y / n; ..; x = a; y = b;`, written as the call the source had: a `static inline` that takes the two addresses and divides in place, `normalise(&x, &y);`, with every later read of `a` and `b` a read of `x` and `y`. The pair then lives in the frame, is loaded again for the divisions and stored below them, and the helper's 0.0f and 1.0f share the function's own. KMC GCC 2.7.2 on the N64: a facing test 579 to 32 with this step alone.",
+  "families": [
+    "pair_quotients_stored_back_normalise_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = \\(?(?P<x>@IDENT@) \\* (?P=x)\\)? \\+ \\(?(?P<y>@IDENT@) \\* (?P=y)\\)?;\\n[ \\t]*(?P<r>@IDENT@) = sqrtf\\((?P=t)\\);\\n(?:[ \\t]*@IDENT@ = (?P=r);\\n)?[ \\t]*if \\((?P<n>@IDENT@) == 0\\.0f\\) \\{\\s*(?P=n) = 1\\.0f;\\s*\\}\\n[ \\t]*(?P<a>@IDENT@) = (?P=x) / (?P=n);\\n[ \\t]*(?P<b>@IDENT@) = (?P=y) / (?P=n);\\n(?P<mid>[^{}]*?)[ \\t]*(?P=x) = (?P=a);\\n[ \\t]*(?P=y) = (?P=b);\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "x",
+              "y"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}__pair_normalise(&{x}, &{y});\n{mid}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){a}\\b",
+          "replace": "{x}",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){b}\\b",
+          "replace": "{y}",
+          "optional": true
+        },
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>&]){a}\\b",
+          "replace": "{x}",
+          "optional": true
+        },
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>&]){b}\\b",
+          "replace": "{y}",
+          "optional": true
+        }
+      ],
+      "declare_above": "static inline void __pair_normalise(f32 *x, f32 *y) { f32 a = *x, b = *y; f32 len = sqrtf(a * a + b * b); if (len == 0.0f) { len = 1.0f; } *x /= len; *y /= len; };"
+    }
+  ],
+  "children": {
+    "all": "pair_quotients_stored_back_normalise_helper"
+  }
+}

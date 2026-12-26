@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_null_entry_store_merged_with_loop_exit",
+  "description": "m2c's early test of a cursor whose null path stores it and jumps into the function's last `else`, `if (p == NULL) { CUR = p; goto L; } loop: .. if (p != NULL) { goto loop; } .. CUR = p; if (p != NULL) { .. } else { L: ..`: the store in the branch-likely slot is a copy, so the loop stands in `if (p != 0) { loop: .. }` with one store and one test after it. Case: a 321-instruction N64 sequence note reader (KMC GCC 2.7.2 -G0 -mips3 -O2), 6830 -> 6425 alone; with its three companions 4520.",
+  "families": [
+    "m2c_null_entry_store_merged_with_loop_exit"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<p>@IDENT@) == (?:NULL|0)\\) \\{\\s*(?P<s>[^;{}]* = (?P=p);)\\s*goto (?P<x>@IDENT@);\\s*\\}\\s*(?P<h>@IDENT@):(?P<body>[^{}]*\\{[^{}]*if \\((?P=p) != (?:NULL|0)\\) \\{\\s*goto (?P=h);\\s*\\}\\s*\\})\\s*(?P=s)\\s*if \\((?P=p) != (?:NULL|0)\\) \\{(?P<rest>@BODY@)\\} else \\{\\s*(?P=x):",
+      "replace": "{l}if ({p} != 0) {\n{h}:{body}\n{l}}\n{l}{s}\n{l}if ({p} != 0) {{rest}} else {"
+    }
+  ],
+  "children": {
+    "all": "m2c_null_entry_store_merged_with_loop_exit"
+  }
+}

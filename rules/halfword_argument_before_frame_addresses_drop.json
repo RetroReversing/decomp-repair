@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "halfword_argument_before_frame_addresses_drop",
+  "description": "A halfword m2c put between a call's leading float and the frame addresses it fills, `f(p->angle, (s16) t, &x, &z)` under a prototype `f(f32, s16, f32 *, f32 *)`, dropped from the calls and the prototype: the target sets `addiu $a1, $sp, N`, so the first address is the argument after the float and the halfword was only a register's leftover value. Case: a 153-instruction N64 rotated bounding box, KMC GCC 2.7.2 -G0 -mips3 -O2: 3095 -> 2520 (leading_float_call_arg_drop takes the float instead, 2635, and stops at 1880).",
+  "families": [
+    "halfword_argument_before_frame_addresses_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<x>[^;{}]*?), \\((?:short|s16|u16)\\) ?@IDENT@, (?P<y>&[^;{}&]+), (?P<z>&[^;{}&]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$sp, "
+        }
+      ],
+      "replace": "{f}({x}, {y}, {z});",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "\\b(?P<g>@SAME:f@)\\((?P<a>f32|float), ?(?:short|s16|u16), ?",
+      "replace": "{g}({a}, ",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "halfword_argument_before_frame_addresses_drop",
+    "require_all_sites": true
+  }
+}

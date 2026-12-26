@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_tail_behind_next_label_moved_back",
+  "description": "The last statement and the `break;` of a switch arm that a draft left behind the next arm's labels and first store: `case 5: ..; case 6: case 7: *o = 0; LAST; break; o[1] = 0; o[2] = 0; return;`. The statements after that `break;` can never run, which is the sign: `LAST; break;` belongs before the labels, and the next arm is the whole run up to its `return`. Case: a 188-instruction N64 quaternion to Euler angles in six orders (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 1165 -> 120, a wrong program made right.",
+  "families": [
+    "arm_tail_behind_next_label_moved_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?P<s>;[ \\t]*\\n)(?P<labels>[ \\t]*(?:case |default)[\\w \\t\\n:]*?:[ \\t]*\\n)(?P<first>[ \\t]*(?!case |default|break;|return|goto )[^;{}:]+;[ \\t]*\\n)(?P<last>[ \\t]*(?!case |default|break;|return|goto )[^;{}:]+;[ \\t]*\\n[ \\t]*break;[ \\t]*\\n)(?P<rest>[ \\t]*(?!case |default|break;|return|goto |\\})[^{}:]+?\\breturn\\b[^;{}]*;)",
+      "replace": "{s}{last}{labels}{first}{rest}"
+    }
+  ],
+  "children": {
+    "all": "arm_tail_behind_next_label_moved_back"
+  }
+}

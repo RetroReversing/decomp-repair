@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "frame_triple_staged_or_split_record_copy",
+  "description": "Three neighbouring words of a record copied into a frame array, all three staged in locals before the stores (`t0 = M2C_FIELD(p, s32 *, 0x28); t1 = ..0x2C..; t2 = ..0x30..; a[8] = t0; a[9] = t1; a[10] = t2;`), or as a 64-bit copy and a word (`*(s64 *) &a[2] = *(s64 *) &((R *) p)->m; a[4] = ((R *) p)->n;`): one three-word record assignment. Both imitate the three loads and three stores of GCC's block move, but they give the pointers other priorities, so register rows stay through the whole function. An N64 set-up function that fills a frame record (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 245 -> 125 with the search's fences opened.",
+  "families": ["frame_triple_staged_or_split_record_copy"],
+  "archs": ["mips"],
+  "gate": [{"asm_has": ["lw"]}, {"asm_has": ["sw"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t0>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k0>\\w+)\\);\\s*(?P<t1>@IDENT@) = M2C_FIELD\\((?P=p), s32 \\*, (?P<k1>\\w+)\\);\\s*(?P<t2>@IDENT@) = M2C_FIELD\\((?P=p), s32 \\*, (?P<k2>\\w+)\\);\\s*(?P<a>@IDENT@)\\[(?P<n0>\\d+)\\] = (?P=t0);\\s*(?P=a)\\[(?P<n1>\\d+)\\] = (?P=t1);\\s*(?P=a)\\[(?P<n2>\\d+)\\] = (?P=t2);",
+      "where": [
+        {"group_compares": {"group": "n1", "op": "==", "than": "n0", "plus": 1}},
+        {"group_compares": {"group": "n2", "op": "==", "than": "n1", "plus": 1}},
+        {"asm_matches": "^lw (?P<x>\\$\\w+), {k0}\\((?P<b>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), {k1}\\((?P=b)\\)\\nlw (?P<z>\\$\\w+), {k2}\\((?P=b)\\)\\nsw (?P=x), \\w+\\(\\$sp\\)\\nsw (?P=y), \\w+\\(\\$sp\\)\\nsw (?P=z), \\w+\\(\\$sp\\)"}
+      ],
+      "drop_unused": ["t0", "t1", "t2"],
+      "replace": "{lead}{ typedef struct { s32 x, y, z; } FrameWords3;\n{lead}*(FrameWords3 *) &{a}[{n0}] = *(FrameWords3 *) ((s8 *) {p} + {k0}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(s64 \\*\\) ?&(?P<a>@IDENT@)\\[(?P<n0>\\d+)\\] = \\*\\(s64 \\*\\) ?&(?P<base>\\(\\(@IDENT@ ?\\*\\) ?(?P<p>@IDENT@)\\)->)(?P<m>@IDENT@);\\s*(?P=a)\\[(?P<n2>\\d+)\\] = (?P=base)@IDENT@;",
+      "where": [
+        {"group_compares": {"group": "n2", "op": "==", "than": "n0", "plus": 2}}
+      ],
+      "replace": "{lead}{ typedef struct { s32 x, y, z; } FrameWords3;\n{lead}*(FrameWords3 *) &{a}[{n0}] = *(FrameWords3 *) &{base}{m}; }"
+    }
+  ],
+  "children": {"all": "frame_triple_staged_or_split_record_copy"}
+}

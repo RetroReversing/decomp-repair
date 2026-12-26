@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "arm_set_halfword_pair_record_ends",
+  "description": "Two s16 locals declared together, both set to constants in both arms of an `if`/`else` and read after it (`s16 a; s16 b; .. if (c) { a = 1; b = 0; } else { a = 0; b = 1; } .. a * w .. b * w`), written as the x and z of one three-halfword vector (`struct { s16 x; s16 y; s16 z; } v;`) whose y the game never sets. As scalars GCC keeps the two in saved registers across the reads; a record of six bytes is no register's size, so every use loads the member again (`lh $v0, 0x10($sp)`, `lh $v1, 0x14($sp)`: four bytes apart, where two halfword homes would be two apart) and the saved registers and their frame slots go. The target must store and load halfwords on the frame. Case: a 212-instruction N64 function that offsets a box along the x or z axis (KMC GCC 2.7.2 -O2 -mips3), 6182 -> 1705 as one edit and needed by the match.",
+  "families": [
+    "arm_set_halfword_pair_record_ends"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>s16|short)[ \\t]+(?P<a>@IDENT@)\\s*;\\s*(?P=t)[ \\t]+(?P<b>(?!(?P=a)\\b)@IDENT@)\\s*;(?=[\\s\\S]*?\\{\\s*(?P=a)\\s*=\\s*-?\\w+\\s*;\\s*(?P=b)\\s*=\\s*-?\\w+\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=a)\\s*=\\s*-?\\w+\\s*;\\s*(?P=b)\\s*=\\s*-?\\w+\\s*;\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, (?:0x)?[0-9A-Fa-f]+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, (?:0x)?[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}struct { {t} x; {t} y; {t} z; } {a}_v;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "{a}_v.x"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){b}\\b",
+          "replace": "{a}_v.z"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "arm_set_halfword_pair_record_ends"
+  }
+}

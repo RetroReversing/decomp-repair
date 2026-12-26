@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "arm_call_results_through_block_local",
+  "description": "Two arms of an `if` that each end by calling the same function into the same pointer, `if (c) { e = f(a); } else { q = t; .. e = f(b); }`, with the result taken in a local of the block and copied out after the arms: `{ T *r; if (c) { r = f(a); } else { .. r = f(b); } e = r; }`. The same calls and value. SN GCC 2.8.1 copies a result straight into `e` in each arm when `e` lives in another register, so the two tails differ; with one local both arms end in the bare call, which cross-jumping merges, and one copy follows the join. Case: a 317-instruction N64 effect spawner, 1770 -> 1, the last step a jump table's labels.",
+  "families": ["arm_call_results_through_block_local"],
+  "archs": ["mips"],
+  "order": 98,
+  "gate": [{"asm_has": ["jal"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^;{}]+)\\)\\s*\\{\\s*(?P<e>@IDENT@) = (?P<f>@IDENT@)(?P<a>@PARENS@);\\s*\\}\\s*else\\s*\\{(?P<mid>[^{}]*?)\\{?\\s*(?P=e) = (?P=f)(?P<b>@PARENS@);\\s*(?:\\}\\s*)?\\}",
+      "where": [
+        {"declared_as": {"group": "e", "type": "(?P<ptr>\\w+ \\*+)"}},
+        {"group_lacks": {"group": "mid", "word": "{e}"}},
+        {"group_lacks": {"group": "b", "word": "{e}"}}
+      ],
+      "replace": "{lead}{\n{lead}  {type_of:ptr}__arm_{e};\n{lead}  if ({c})\n{lead}  {\n{lead}    __arm_{e} = {f}{a};\n{lead}  }\n{lead}  else\n{lead}  {{mid}\n{lead}    __arm_{e} = {f}{b};\n{lead}  }\n{lead}  {e} = __arm_{e};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_call_results_through_block_local",
+    "each": {"family": "arm_call_results_through_block_local", "when_sites_over": 1, "max": 6}
+  }
+}

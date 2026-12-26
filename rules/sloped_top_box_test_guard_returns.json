@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "sloped_top_box_test_guard_returns",
+  "description": "m2c's nested ifs round a result local (`r = 0; if (t0 < (s32) (A + d)) { .. if ((s32) (B + d) < t1) { .. if (K & 4) { h = (f32) ((s32) (slope) + base); } else if (K & 8) { .. } else { h = (f32) top; } r = 0; if (!(h <= y)) { r = 1; } } } return r;`) written as guards: both truncated bounds are set first, every test returns 0 by itself, and each arm makes its own height, `v = (s32) (slope); v += base; if ((f32) v <= y) return 0;`, in the s32 local that held the first bound. The bound and the two heights being one local puts them all in `$v1` (`mfc1 $v1; addu $v1, $v1, $a2; mtc1 $v1`), which leaves `$v0` to the flag masks, and only a step of its own (not `v + base` in the test) keeps each arm's `mtc1; cvt.s.w` before the shared `c.le.s`. KMC GCC 2.7.2 -G0 -mips3 -O2, two box tests against a sloped top (one an axis over from the other): 3140 -> 0 each. A float height for the three arms gives 1690, the heights without the bound's local 1230, the sum in the test 1210.",
+  "families": [
+    "sloped_top_box_test_guard_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t0>@IDENT@) = (?P<x0>[^;{}\\n]+);\\s*(?P<r>@IDENT@) = 0;\\s*if \\((?P=t0) < (?P<e1>\\(s32\\) \\([^;{}\\n]+\\))\\) \\{\\s*(?P<t1>@IDENT@) = (?P<x1>[^;{}\\n]+);\\s*(?:(?P=r) = 0;\\s*)?if \\((?P<e2>\\(s32\\) \\([^;{}\\n]+\\)) < (?P=t1)\\) \\{\\s*(?P<t2>@IDENT@) = (?P<x2>[^;{}\\n]+);\\s*if \\(!\\((?P<e3>[^;{}\\n]+ <= \\(f32\\) (?P=t2))\\)\\) \\{\\s*(?P<t3>@IDENT@) = (?P<x3>[^;{}\\n]+);\\s*if \\((?P<c1>(?P=t3) & (?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*(?P<h>@IDENT@) = \\(f32\\) \\((?P<v1>\\(s32\\) \\([^;{}\\n]+\\)) \\+ (?P=t2)\\);\\s*\\} else if \\((?P<c2>(?P=t3) & (?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\s*(?P=h) = \\(f32\\) \\((?P<v2>\\(s32\\) \\([^;{}\\n]+\\)) \\+ (?P=t2)\\);\\s*\\} else \\{\\s*(?P=h) = (?P<v3>\\(f32\\) [^;{}\\n]+);\\s*\\}\\s*(?:(?P=r) = 0;\\s*)?if \\(!\\((?P=h) <= (?P<w>[^;{}\\n]+)\\)\\) \\{\\s*(?P=r) = 1;\\s*\\}\\s*\\}\\s*\\}\\s*\\}\\s*return (?P=r);",
+      "replace": "{lead}__bound = {e1};\n{lead}__low = {e2};\n{lead}{t0} = {x0};\n{lead}if ({t0} >= __bound) {\n{lead}    return 0;\n{lead}}\n{lead}{t1} = {x1};\n{lead}if (__low >= {t1}) {\n{lead}    return 0;\n{lead}}\n{lead}{t2} = {x2};\n{lead}if ({e3}) {\n{lead}    return 0;\n{lead}}\n{lead}{t3} = {x3};\n{lead}if ({c1}) {\n{lead}    __bound = {v1};\n{lead}    __bound += {t2};\n{lead}    if ((f32) __bound <= {w}) {\n{lead}        return 0;\n{lead}    }\n{lead}} else if ({c2}) {\n{lead}    __bound = {v2};\n{lead}    __bound += {t2};\n{lead}    if ((f32) __bound <= {w}) {\n{lead}        return 0;\n{lead}    }\n{lead}} else if ({v3} <= {w}) {\n{lead}    return 0;\n{lead}}\n{lead}return 1;",
+      "declare": "s32 __bound, __low;"
+    }
+  ],
+  "children": {
+    "all": "sloped_top_box_test_guard_returns"
+  }
+}

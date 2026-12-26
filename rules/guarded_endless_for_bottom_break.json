@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "guarded_endless_for_bottom_break",
+  "families": [
+    "guarded_endless_for_bottom_break"
+  ],
+  "description": "An unsigned count written as a guard round a `for` with neither test nor step, `if (E != 0) { for (k = 0; ; ) { ..; k++; if (k >= E) break; } }`, written as the `for` it came from, `for (k = 0; k < E; k++) { .. }`: the same program, since `E != 0` is an unsigned count's entry test. An unread `volatile` 64-bit local, a search's stand-in for the frame bytes, goes in the same child: GCC 2.7.2 keeps 8 bytes for the entry test it copies from the `for`, so with both the frame is 8 too large. The hand-written guard leaves its branch slot empty where the copied test takes the counter's clear. A body with a `continue` is left alone. Case: a 325-instruction N64 keyframe command reader (KMC GCC 2.7.2 -O2): 100 -> 0 in one child (the loop alone 20).",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<e>[^\\n;{}=!]+(?:\\([^\\n;{}=!]*\\))?[^\\n;{}=!]*) != 0\\) \\{[ \\t]*\\n[ \\t]*for \\((?P<k>@IDENT@) = 0; ?; ?\\) \\{(?P<body>@BODY@)\\n[ \\t]*(?:(?P=k)\\+\\+|(?P=k) \\+= 1);[ \\t]*\\n[ \\t]*if \\((?P=k) >= (?P=e)\\) (?:break;|\\{\\s*break;\\s*\\})[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "u32|unsigned int"
+          }
+        }
+      ],
+      "replace": "{l}for ({k} = 0; {k} < {e}; {k}++) {{body}\n{l}}"
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*volatile (?:u64|s64|long long) (?P<v>@IDENT@);[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "guarded_endless_for_bottom_break"
+  }
+}

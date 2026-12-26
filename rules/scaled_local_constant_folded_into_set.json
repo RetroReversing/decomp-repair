@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "scaled_local_constant_folded_into_set",
+  "description": "A row or column local set to a product and read with a constant added everywhere, `y = E * 10; .. f(y + 0x78, y + 0x81); .. g(y + 0x7F);`, set with the last use's constant included and the other uses written from there: `y = E * 10 + 0x7F; .. f(y - 7, y + 2); .. g(y);`. The target adds the constant once, ahead of the branches, and keeps the sum in a saved register (`addiu $s4, $v1, 0x7F`), while the uses in the same block are still folded onto the product (`addiu $a2, $v1, 0x78`), so m2c names the product. The local is a halfword when the target sign-extends it at the call. Case: a 167-instruction N64 list drawer (KMC GCC 2.7.2 -O2) that passes one row to a box and a text call: 305 -> 0.",
+  "families": [
+    "scaled_local_constant_folded_into_set"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<y>@IDENT@) = (?P<e>[^;={}?]+ \\* (?:0x[0-9A-Fa-f]+|\\d+));(?P<mid>(?:(?!\\b(?P=y)\\b)[\\s\\S])*?\\b(?P=y) \\+ (?:0x[0-9A-Fa-f]+|\\d+)[\\s\\S]*?)(?<![\\w.>])(?P=y) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\b(?![\\s\\S]*\\b(?P=y)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "s16|s32|int"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$s\\d, (?P<p>\\$\\w+), 0x{=k:X}$[\\s\\S]*?^addiu \\$\\w+, (?P=p), 0x"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){y} \\+ (?P<o>0x[0-9A-Fa-f]+|\\d+)\\b",
+          "replace": "{y} + ({=o - k})"
+        }
+      ],
+      "replace": "{lead}{y} = {e} + {k};{mid}{y}"
+    }
+  ],
+  "children": {
+    "all": "scaled_local_constant_folded_into_set"
+  }
+}

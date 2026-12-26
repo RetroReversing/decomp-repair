@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "guarded_flag_store_from_branch_slot",
+  "description": "`if (C) { G = K; .. }` with an `else`, where the target stores G in the delay slot of the branch on C (`bltz $v1, .Lelse; sw $v0, %lo(G)($a0)`): the store runs on both ways, so the original has it before the `if`. m2c and the search put a slot's instruction in the arm that follows the branch. Only a plain branch is read, since a likely one (`bltzl`) runs its slot on one way only, and the global must be stored nowhere else in the function. Case: an SN GCC 2.8.1 menu builder, 160 instructions, 515 -> 45 on the exact judge once its lost leading argument is back; on the draft that still lacks it the same move is worse.",
+  "families": [
+    "guarded_flag_store_from_branch_slot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "bltz",
+        "bgez",
+        "blez",
+        "bgtz",
+        "beqz",
+        "bnez",
+        "beq",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<head>if[ \\t]*\\((?:[^;{}()\\n]|@PARENS@)*\\)[ \\t]*\\{[ \\t]*\\n)[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+))[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^(?:bltz|bgez|blez|bgtz|beqz|bnez|beq|bne) [^\\n]*\\ns[bhw] \\$\\w+, %lo\\({g}\\)\\("
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){g}[ \\t]*=(?!=)"
+          }
+        }
+      ],
+      "replace": "{ind}{g} = {k};\n{ind}{head}"
+    }
+  ],
+  "children": {
+    "all": "guarded_flag_store_from_branch_slot"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "shared_tail_call_into_both_failing_arms",
+  "description": "A function's last call, reached by falling out of two nested ifs (`if (A) { .. if (B) { .. } } f(..); }`), written again with `return` in an else arm of each if. GCC 2.8's jump pass joins the three copies backwards from the end, so only the first argument's `lui` stays with each branch: the outer test ends `beql ..; lui $a0` and a `bc1f` ahead of the shared code keeps an unfilled `nop`, which one shared call cannot give (an N64 game, SN GCC 2.8.1 -O2, two functions: 850 -> 760 with one copy -> 0 with both).",
+  "families": [
+    "shared_tail_call_into_both_failing_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]+)\\}[ \\t]*\\n(?P<ol>[ \\t]+)\\}[ \\t]*\\n(?P<cl>[ \\t]*)(?P<call>@IDENT@[ \\t]*\\([^;{}]*\\));[ \\t]*\\n(?P<end>(?:[ \\t]*return[ \\t]*;[ \\t]*\\n)?)(?P<close>\\}[ \\t]*)$",
+      "where": [
+        {
+          "asm_matches": "^b\\w+l [^\\n]*\\n(?:nop\\n)?lui \\$a0, "
+        }
+      ],
+      "replace": "{il}} else {\n{il}    {call};\n{il}    return;\n{il}}\n{ol}} else {\n{ol}    {call};\n{ol}    return;\n{ol}}\n{cl}{call};\n{end}{close}"
+    }
+  ],
+  "children": {
+    "all": "shared_tail_call_into_both_failing_arms"
+  }
+}

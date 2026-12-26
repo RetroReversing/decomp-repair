@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "switch_arm_integer_into_float_result",
+  "description": "A `switch` whose arms each set one integer local that is only converted afterwards, `switch (k) { case 0: x = a; break; .. } f = p + (f32) x * s;`, written with the arms setting the float itself: `case 0: f = a; break; .. } f = p + f * s;`. Each arm then ends in its own conversion, which GCC 2.7.2 schedules inside the arm and merges only after scheduling (jump2's cross-jump), so a load of `s` can no longer move above the `cvt.s.w`. Case: an 83-instruction N64 area height search (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 80 -> 0.",
+  "families": [
+    "switch_arm_integer_into_float_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>switch\\s*@PARENS@\\s*)\\{(?P<body>@BODY@)\\}(?P<gap>\\s*)(?P<f>@IDENT@)\\s*=\\s*(?P<pre>[^;{}=]*?)\\(f32\\)\\s*(?P<x>@IDENT@)\\b(?P<post>(?:(?!\\b(?P=f)\\b)[^;{}=])*);(?![\\s\\S]*(?<![\\w.>])(?P=x)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{f}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{f}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){x}(?P<eq>\\s*=(?!=))",
+          "replace": "{f}{eq}"
+        }
+      ],
+      "must_vanish": [
+        "x"
+      ],
+      "drop_unused": [
+        "x"
+      ],
+      "replace": "{lead}{head}{{body}}{gap}{f} = {pre}{f}{post};"
+    }
+  ],
+  "children": {
+    "all": "switch_arm_integer_into_float_result"
+  }
+}

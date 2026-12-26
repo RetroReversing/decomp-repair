@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "look_at_up_vector_in_parameters",
+  "description": "The SDK's look-at functions (guLookAt, guLookAtReflect, guLookAtHilite) take the up vector as three parameters and write the recomputed one back into them; m2c, and a search from its draft, gives the second cross product three locals of its own and each square root another length local. The two cross products and their normalisations with the second result in the parameters the first one read, `xUp = (yLook * zRight) - (zLook * yRight);`, and one length local for all three vectors, the look vector's. The vectors must already be normalised in place (float_quotient_triple_normalised_in_place). GCC 2.7.2 then keeps the up vector where the target has it: the parameter's float register, spilled round the square root's library call. Case: a 264-instruction N64 look-at light set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 3628 -> 150, and 0 with m2c_byte_store_full_mask_unsigned; without the shared length local 470 more.",
+  "families": [
+    "look_at_up_vector_in_parameters"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<rx>@IDENT@) = \\(?(?P<q>arg\\d) \\* (?P<lz>@IDENT@)\\)? - \\(?(?P<r>arg\\d) \\* (?P<ly>@IDENT@)\\)?;[ \\t]*\\n[ \\t]*(?P<ry>@IDENT@) = \\(?(?P=r) \\* (?P<lx>@IDENT@)\\)? - \\(?(?P<p>arg\\d) \\* (?P=lz)\\)?;[ \\t]*\\n[ \\t]*(?P<rz>@IDENT@) = \\(?(?P=p) \\* (?P=ly)\\)? - \\(?(?P=q) \\* (?P=lx)\\)?;[ \\t]*\\n[ \\t]*(?P<m>@IDENT@) = (?P<k>1\\.0f?) / (?P<f>sqrtf|__builtin_sqrtf)\\(\\(?\\(?(?P=rx) \\* (?P=rx)\\)? \\+ \\(?(?P=ry) \\* (?P=ry)\\)?\\)? \\+ \\(?(?P=rz) \\* (?P=rz)\\)?\\);[ \\t]*\\n[ \\t]*(?P=rx) \\*= (?P=m);[ \\t]*\\n[ \\t]*(?P=ry) \\*= (?P=m);[ \\t]*\\n[ \\t]*(?P=rz) \\*= (?P=m);[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = \\(?(?P=ly) \\* (?P=rz)\\)? - \\(?(?P=lz) \\* (?P=ry)\\)?;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = \\(?(?P=lz) \\* (?P=rx)\\)? - \\(?(?P=lx) \\* (?P=rz)\\)?;[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = \\(?(?P=lx) \\* (?P=ry)\\)? - \\(?(?P=ly) \\* (?P=rx)\\)?;[ \\t]*\\n[ \\t]*(?P<n>@IDENT@) = (?P=k) / (?P=f)\\(\\(?\\(?(?P=a) \\* (?P=a)\\)? \\+ \\(?(?P=b) \\* (?P=b)\\)?\\)? \\+ \\(?(?P=c) \\* (?P=c)\\)?\\);[ \\t]*\\n[ \\t]*(?P=a) \\*= (?P=n);[ \\t]*\\n[ \\t]*(?P=b) \\*= (?P=n);[ \\t]*\\n[ \\t]*(?P=c) \\*= (?P=n);",
+      "nearest": "^[ \\t]*(?P<len>@IDENT@) = -?1\\.0f? / (?:__builtin_)?sqrtf\\(",
+      "replace": "{lead}{rx} = ({q} * {lz}) - ({r} * {ly});\n{lead}{ry} = ({r} * {lx}) - ({p} * {lz});\n{lead}{rz} = ({p} * {ly}) - ({q} * {lx});\n{lead}{len} = {k} / {f}(({rx} * {rx}) + ({ry} * {ry}) + ({rz} * {rz}));\n{lead}{rx} *= {len};\n{lead}{ry} *= {len};\n{lead}{rz} *= {len};\n{lead}{p} = ({ly} * {rz}) - ({lz} * {ry});\n{lead}{q} = ({lz} * {rx}) - ({lx} * {rz});\n{lead}{r} = ({lx} * {ry}) - ({ly} * {rx});\n{lead}{len} = {k} / {f}(({p} * {p}) + ({q} * {q}) + ({r} * {r}));\n{lead}{p} *= {len};\n{lead}{q} *= {len};\n{lead}{r} *= {len};",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "never_read_after": "q"
+        },
+        {
+          "never_read_after": "r"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{a}\\b",
+          "replace": "{p}"
+        },
+        {
+          "region": "after",
+          "match": "\\b{b}\\b",
+          "replace": "{q}"
+        },
+        {
+          "region": "after",
+          "match": "\\b{c}\\b",
+          "replace": "{r}"
+        }
+      ],
+      "drop_unused": [
+        "a",
+        "b",
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "look_at_up_vector_in_parameters"
+  }
+}

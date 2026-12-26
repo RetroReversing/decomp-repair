@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "call_slot_prior_result_goto_loop_narrow_locals",
+  "description": "call_slot_prior_result_register's slip in front of m2c's goto loop, where the right owner of the value alone is worse (995 -> 1175): `f(); ..; v = (s8) g(..); loop_5: .. X += 1; if (v < (s8) X) {..} .. if (!(A)) { goto loop_5; } .. if (!(B)) { goto loop_5; } r = K; end:`. In one child: `v = (s8) f(); ..; g(..);`, the value and the counter compared with it declared at the cast's width with the step in the test (`v < ++X`), an `s32` copy of an `s16` first parameter declared `s16`, and the loop as `while (1)` with its tail nested (`if (A) { .. if (B) { r = K; goto end; } }`), so loop.c sees a loop and hoists the table's address and the parameter's sign extension. Each part alone is worse. Case: a 128-instruction N64 menu loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 995 -> 750, then global_address_table 400 and identical_exit_guards_or_test 0.",
+  "families": [
+    "call_slot_prior_result_goto_loop_narrow_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)(?P<fa>@PARENS@);[ \\t]*\\n(?P<mid>(?:[ \\t]*(?![^;\\n]*\\w\\()(?!(?:return|goto|if|while|for|do|switch|else|case|break|continue)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w\\()(?!(?:return|goto|if|while|for|do|switch|else|case|break|continue)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w\\()(?!(?:return|goto|if|while|for|do|switch|else|case|break|continue)\\b)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\w\\()(?!(?:return|goto|if|while|for|do|switch|else|case|break|continue)\\b)[^;{}\\n]*;[ \\t]*\\n)?)(?P<lead2>[ \\t]*)(?P<v>@IDENT@) = (?P<cast>\\((?P<t>s8|u8|s16|u16)\\) ?)(?P<g>@IDENT@)(?P<ga>@PARENS@);",
+      "replace": "{lead}{v} = {cast}{f}{fa};\n{mid}{lead2}{g}{ga};",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^j]*?\\n)?jal {g}\\n(?:addu \\$s[0-7], \\$v0, \\$zero|move \\$s[0-7], \\$v0)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ga",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 @SAME:v@;",
+      "replace": "{lead}{same:t} {same:v};",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) \\+= 1;\\s*if \\(@SAME:v@ < \\(@SAME:t@\\) ?(?P=x)\\)",
+      "replace": "{lead}if ({same:v} < ++{x})",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 @SAME:x@;",
+      "replace": "{lead}{same:t} {same:x};",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<loop>@IDENT@):[ \\t]*\\n(?=[\\s\\S]*\\bgoto (?P=loop);)",
+      "replace": "    while (1) {\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(!\\((?P<a>[^;{}\\n]+)\\)\\) \\{\\s*goto @SAME:loop@;\\s*\\}(?=\\s*if\\b)",
+      "replace": "{lead}if ({a}) {",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(!\\((?P<b>[^;{}\\n]+)\\)\\) \\{\\s*goto @SAME:loop@;\\s*\\}\\s*(?P<r>@IDENT@) = (?P<k>\\w+);\\s*\\n(?P<end>@IDENT@):",
+      "replace": "{lead}if ({b}) {\n{lead}    {r} = {k};\n{lead}    goto {end};\n{lead}}\n    }\n    }\n{end}:",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<w>@IDENT@);(?=[\\s\\S]*\\n[ \\t]*(?P=w) = @PARAM0@;)",
+      "replace": "{lead}s16 {w};"
+    }
+  ],
+  "children": {
+    "all": "call_slot_prior_result_goto_loop_narrow_locals"
+  }
+}

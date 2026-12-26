@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "sentinel_guard_ladder_flattened",
+  "description": "m2c's guard ladder before a function's common part: `if (a < b) { if (k == K) { S; goto L; } if (c) { if (f(..)) { A; } else { E; goto L; } } else { goto L; } T; } else { L: rest }`, written as the source's early return: `if (a < b) { if (k != K) { if (c) { if (f(..)) { A; T; return; } E; } } else { S; } } { rest }`. Only when the label has no other jump and the function returns nothing. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 400 -> 0 on a movement function with the rest restored.",
+  "families": [
+    "sentinel_guard_ladder_flattened"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cmp>[^;{}\\n]+)\\)[ \\t]*\\{\\s*if[ \\t]*\\((?P<k>[^;{}\\n=!<>]+?)[ \\t]*==[ \\t]*(?P<n>\\w+)\\)[ \\t]*\\{\\s*(?P<set>[^;{}]+;)\\s*goto[ \\t]+(?P<label>@IDENT@);\\s*\\}\\s*if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{\\s*if[ \\t]*\\((?P<call>[^;{}\\n]+)\\)[ \\t]*\\{(?P<arm>[^{}]*?;)\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P<other>[^;{}]+;)\\s*goto[ \\t]+(?P=label);\\s*\\}\\s*\\}[ \\t]*else[ \\t]*\\{\\s*goto[ \\t]+(?P=label);\\s*\\}\\s*(?P<tail>[^{}]*?;)\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=label):[ \\t]*;?[ \\t]*\\n(?![\\s\\S]*\\bgoto[ \\t]+(?P=label)\\b)(?![\\s\\S]*\\breturn\\s+[^;\\s])",
+      "replace": "{lead}if ({cmp}) {\n{lead}    if ({k} != {n}) {\n{lead}        if ({cond}) {\n{lead}            if ({call}) {{arm}\n{lead}                {tail}\n{lead}                return;\n{lead}            }\n{lead}            {other}\n{lead}        }\n{lead}    } else {\n{lead}        {set}\n{lead}    }\n{lead}}\n{lead}{\n"
+    }
+  ],
+  "children": {
+    "all": "sentinel_guard_ladder_flattened"
+  }
+}

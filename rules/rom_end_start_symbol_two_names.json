@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "rom_end_start_symbol_two_names",
+  "description": "A copy of a ROM segment whose end is also the next one's start, passed as `f(.., &A, &E - (s32) &A, &E)`: the source had two linker symbols (the end of one segment and the start of the next) at one address, so the target loads that address into two registers one after the other (`lui $a2, %hi(E); addiu $a2; lui $a3, %hi(E); addiu $a3`). With one name GCC keeps one load for both. The size is written with the second spelling of the address name, `(u8 *) &D_00D0D390 - (u8 *) &D_A8DDE0` (an automatic name carries its address, so both link to it), which also undoes a draft's word pointer less an integer (`&E - (s32) &A` scales the integer by four when E is a word). KMC GCC 2.7.2 -O2, the game thread of an N64 game (259 instructions): 505 -> 0 on the typed C.",
+  "families": [
+    "rom_end_start_symbol_two_names"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<head>[(,][ \\t]*)(?P<a1>(?:\\([^()]*\\)[ \\t]*)?&?[ \\t]*(?P<a>D_[0-9A-F]+))(?P<c>[ \\t]*,[ \\t]*)(?:\\([^()]*\\)[ \\t]*)?&?[ \\t]*(?P<e>D_(?P<h>[0-9A-F]{6}))[ \\t]*-[ \\t]*(?:\\([^()]*\\)[ \\t]*)?&?[ \\t]*(?P=a)(?P<d>[ \\t]*,[ \\t]*(?:\\([^()]*\\)[ \\t]*)?&?[ \\t]*(?P=e)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r1>\\$\\w+), %hi\\({e}\\)\\naddiu (?P=r1), (?P=r1), %lo\\({e}\\)\\nlui (?P<r2>\\$\\w+), %hi\\({e}\\)\\n"
+        }
+      ],
+      "declare_above": "extern u8 D_00{h}[];",
+      "replace": "{head}{a1}{c}D_00{h} - (u8 *) &{a}{d}"
+    }
+  ],
+  "children": {
+    "all": "rom_end_start_symbol_two_names"
+  }
+}

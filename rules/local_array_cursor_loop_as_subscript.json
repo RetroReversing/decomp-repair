@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "local_array_cursor_loop_as_subscript",
+  "description": "`for (p = a; p < &a[N]; p++) { .. p->m .. }` over a local array, the cursor nothing else reads, is a counted loop over subscripts, unsigned, `for (i = 0; i < N; i++) { .. a[i].m .. }`. GCC 2.8's loop pass reduces the subscript to the same stepped pointer and an unsigned compare with the end, but keeps every member as an offset from the one pointer and drops the entry test, where the written cursor is tested once before the loop and steps a second pointer (an N64 game, SN GCC 2.8.1 -O2 -mips3: 3555 -> 1275, then 20 with converted_byte_local_declared_u8).",
+  "families": [
+    "local_array_cursor_loop_as_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<a>@IDENT@)[ \\t]*;[ \\t]*(?P=p)[ \\t]*<[ \\t]*(?:&[ \\t]*(?P=a)[ \\t]*\\[[ \\t]*(?P<n>\\d+)[ \\t]*\\]|(?P=a)[ \\t]*\\+[ \\t]*(?P<n2>\\d+))[ \\t]*;[ \\t]*(?:(?P=p)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=p))[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "\\w+ \\[\\d+\\]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){p}[ \\t]*->[ \\t]*",
+          "replace": "{a}[__{p}_i]."
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "declare": "u32 __{p}_i;",
+      "replace": "{lead}for (__{p}_i = 0; __{p}_i < {n}{n2}; __{p}_i++)"
+    }
+  ],
+  "children": {
+    "all": "local_array_cursor_loop_as_subscript"
+  }
+}

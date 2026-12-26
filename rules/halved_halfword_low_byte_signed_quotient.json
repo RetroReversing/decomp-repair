@@ -1,0 +1,57 @@
+{
+ "schema": 1,
+ "id": "halved_halfword_low_byte_signed_quotient",
+ "description": "A signed halfword halved and passed as a byte, which m2c writes with the compiler's rounding and an unsigned shift, `((u32) (t + ((u32) (t << 0x10) >> 0x1F)) >> 1) & 0xFF`: the target takes the sign bit from the shifted halfword and shifts right with `srl` (`sll 16; sra 16; srl $v0, 31; addu; srl 1; andi 0xff`), because only the low byte of the quotient is kept. The source was `(u8) (t / 2)`. halfword_sign_bias_halving asks for `sra 1` and turns this spelling into an unsigned quotient. When `t` is m2c's name for a step taken in the guarded arm, `t = v - K; if (v >= K) { v = t; f(.., t)`, the step goes back into the arm and the local's own value is halved: `if (v >= K) { v -= K; f(.., (u8) (v / 2))`. Case: a 374-instruction N64 menu loop that fades a box out (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): m2c's draft 9718 -> 8353 (8653 with the quotient alone), and 1680 -> 1020 near the end.",
+ "families": [
+  "halved_halfword_low_byte_signed_quotient"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 64,
+ "gate": [
+  {
+   "asm_has": [
+    "srl"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<v>@IDENT@) - (?P<k>\\w+);\\s*if \\((?P=v) >= (?P=k)\\)(?P<b>\\s*\\{\\s*)(?P=v) = (?P=t);(?P<m>[^{};]*)\\(\\(u32\\) \\((?P=t) \\+ \\(\\(u32\\) \\((?P=t) << 0x10\\) >> 0x1F\\)\\) >> 1\\) & 0xFF(?![\\s\\S]*\\b(?P=t)\\b)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "t",
+      "type": "s16"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "v",
+      "type": "s16"
+     }
+    }
+   ],
+   "drop_unused": [
+    "t"
+   ],
+   "replace": "{i}if ({v} >= {k}){b}{v} -= {k};{m}(u8) ({v} / 2)"
+  },
+  {
+   "match": "\\(\\(u32\\) \\((?P<u>@IDENT@) \\+ \\(\\(u32\\) \\((?P=u) << 0x10\\) >> 0x1F\\)\\) >> 1\\) & 0xFF",
+   "where": [
+    {
+     "declared_as": {
+      "group": "u",
+      "type": "s16"
+     }
+    }
+   ],
+   "replace": "(u8) ({u} / 2)"
+  }
+ ],
+ "children": {
+  "all": "halved_halfword_low_byte_signed_quotient"
+ }
+}

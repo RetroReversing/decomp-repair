@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "for_header_cursor_element_address_in_body",
+  "description": "A counted loop that steps a record pointer beside its counter in the header, `for (i = 0, p = T; i < N; i++, p++) { BODY }`, with the pointer set from the counter at the head of the body, `for (i = 0; i < N; i++) { p = &T[i]; BODY }`. loop.c then makes the pointer's step itself and orders it after an inner loop's own steps. SN GCC 2.8.1 -O2, a level start in an N64 action game that clears a table of slots with an inner loop over each slot's entries: 80 -> 0.",
+  "families": [
+    "for_header_cursor_element_address_in_body",
+    "for_header_cursor_element_address_in_body_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0, (?P<p>@IDENT@) = (?P<t>@IDENT@); (?P<c>(?P=i) < [^;{}]+); (?:(?P=i)\\+\\+, (?P=p)\\+\\+|(?P=p)\\+\\+, (?P=i)\\+\\+)\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {c}; {i}++) {\n{lead}    {p} = &{t}[{i}];{body}}"
+    }
+  ],
+  "children": {
+    "all": "for_header_cursor_element_address_in_body",
+    "each": {
+      "family": "for_header_cursor_element_address_in_body_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

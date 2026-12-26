@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "unit_addend_local_after_first_guard",
+  "description": "`(x + 1.0f) * m` with the 1.0f held in a local that is set after the function's first `if` block: `if (..) { .. } one = 1.0f; ... (x + one) * m`. With the literal in place, combine sees it beside the product and distributes, `x * m + m` (`mul.s` then `add.s` of the factor); set in an earlier basic block the constant is out of combine's reach, and the target's `add.s` then `mul.s` stays. The constant is still loaded at its use. A local set in the use's own block changes nothing. SN GCC 2.8.1 -O2 -ffast-math (a path follower of an N64 game: 1510 -> 0, isolated byte judge; 15 with the set at the top of the function).",
+  "families": [
+    "unit_addend_local_after_first_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<v>@IDENT@)(?P<more>[^;{}()=]*);(?P<mid>[^{}]*?)^(?P<il>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{(?P<b>@BODY@)\\}[ \\t]*\\n(?![ \\t]*else\\b)(?P<rest>[\\s\\S]*?)\\((?P<x>[^()+;{}]+)\\+[ \\t]*1\\.0f?[fF][ \\t]*\\)[ \\t]*\\*(?!=)",
+      "where": [
+        {
+          "asm_matches": "^add\\.s (?P<s>\\$\\w+), [^\\n]+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?mul\\.s \\$\\w+, (?:\\$\\w+, )?(?P=s)\\b"
+        }
+      ],
+      "replace": "{lead}{ty} {v}{more};\n{lead}{ty} {v}_one;{mid}{il}if {c} {{b}}\n{il}{v}_one = 1.0f;\n{rest}({x:strip} + {v}_one) *"
+    }
+  ],
+  "children": {
+    "all": "unit_addend_local_after_first_guard"
+  }
+}

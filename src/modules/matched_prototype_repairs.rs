@@ -11,6 +11,8 @@ type Text = Vec<char>;
 
 const FAMILY: &str = "matched_integer_prototype";
 const LIMIT: usize = 3;
+/// Parameters of a callee: a sprite drawer with 14 is as sure as one with two, since the counts must agree.
+const PARAMETERS: usize = 32;
 pub const SPELLINGS: [(&str, &str); 19] = [
     ("signed char", "signed char"), ("unsigned char", "unsigned char"),
     ("short", "short"), ("short int", "short"), ("signed short", "short"), ("signed short int", "short"),
@@ -163,9 +165,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
         let actual: Vec<&[char]> = split_args(def_params).iter().map(|&(a, b)| slice(def_params, a, b)).collect();
         // An unprototyped declaration (`u8 f();`): only its result type can be taken from the definition; giving it
         // the definition's parameters would add the narrowing conversions the callers never made.
-        let unprototyped = proto_params.iter().all(|&c| py_isspace(c)) && !actual.is_empty() && actual.len() <= 8
+        let unprototyped = proto_params.iter().all(|&c| py_isspace(c)) && !actual.is_empty() && actual.len() <= PARAMETERS
             && !(actual.len() == 1 && actual[0].iter().copied().filter(|c| !py_isspace(*c)).eq("void".chars()));
-        if !unprototyped && !(1 <= actual.len() && actual.len() == declared.len() && declared.len() <= 8) { continue }
+        if !unprototyped && !(1 <= actual.len() && actual.len() == declared.len() && declared.len() <= PARAMETERS) { continue }
         if sites.iter().any(|&(a, b)| split_args(slice(clean, a, b)).len() != actual.len()) { continue }
         if unprototyped {
             if let Some(change) = whole_prototype(&ty, &context, &proto_params_span, &proto, clean, body, callee, selected_text, &definition, &actual) {
@@ -275,5 +277,15 @@ mod tests {
         assert_eq!(out.len(), 1);
         let text: String = out[0].1.iter().collect();
         assert!(text.starts_with("s32 probe(short, short, short);\n"), "{text}");
+    }
+
+    #[test]
+    fn a_callee_with_many_parameters_takes_its_matched_types() {
+        let source = cs("void draw(s32, s32, int, s16, s32, s32, s32, s32, s32, s32);\nvoid grid(s32 x) {\n    draw(x, x, x, x, x, 0, 0, 2, 0xFF, x);\n}\n");
+        let callee = cs("void draw(s16 x, s16 y, s16 w, s16 h, s32 image, s32 kind, u8 r, u8 g, u8 b, u8 a) {\n    put(x, y, w, h);\n}\n");
+        let out = variants(&source, &cs("grid"), &cs(HEADER), &callee);
+        assert_eq!(out.len(), 1);
+        let text: String = out[0].1.iter().collect();
+        assert!(text.starts_with("void draw(short, short, short, s16, s32, s32, unsigned char, unsigned char, unsigned char, unsigned char);\n"), "{text}");
     }
 }

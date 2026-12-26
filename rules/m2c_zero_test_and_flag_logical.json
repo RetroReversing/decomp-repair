@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_test_and_flag_logical",
+  "description": "m2c's bitwise `and` of a zero test and a flag, `((G == 0) & flag)` or `((G == 0) & (h == 0))`, written with the source's `&&`: `((G == 0) && (flag != 0))`. GCC's fold makes the bitwise `and` (`sltiu $v0, $v0, 1; and $v0, $v0, $s4`) out of `&&` itself, and reads a flag that only ever holds 0 or 1 without a `sltu`; from the bitwise form it masks the flag instead (`andi $v0, $s4, 1`). The two agree when the flag holds 0 or 1. Case: a 362-instruction N64 message loop (KMC GCC 2.7.2 -G0 -mips3 -O2), all four sites at once 1585 -> 775, and 4615 -> 3815 from the saved m2c best.",
+  "families": [
+    "m2c_zero_test_and_flag_logical",
+    "m2c_zero_test_and_flag_logical_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\((?P<a>@IDENT@) == 0\\) & (?P<b>@IDENT@)\\)",
+      "replace": "(({a} == 0) && ({b} != 0))"
+    },
+    {
+      "match": "\\(\\((?P<a>@IDENT@) == 0\\) & \\((?P<b>@IDENT@) == 0\\)\\)",
+      "replace": "(({a} == 0) && ({b} == 0))"
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_test_and_flag_logical",
+    "each": {
+      "family": "m2c_zero_test_and_flag_logical_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

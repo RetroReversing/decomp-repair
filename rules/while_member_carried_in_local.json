@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "while_member_carried_in_local",
+  "description": "`v = M; while (v >= E) { v = v + 1 - E; M = v; }`, a memory value m2c carries in a local through a `while` that stores it back on each turn -> `while (M >= E) { M -= E - 1; }`, the loop on the member itself. GCC keeps the stored value in a register for the next test either way, but the local is another web with another register. The step may also be a plain `v - E` or `v + E`. The local must not be read after the loop. Case: a KMC GCC 2.7.2 -O2 -g effect setup that wraps a random count, 6 register rows (30) with the local, 0 on the member.",
+  "families": ["while_member_carried_in_local"],
+  "archs": ["mips"],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<m>\\*[^;={}\\n]+);[ \\t]*\\n[ \\t]*while \\((?:\\(\\([us]32\\) )?(?P=v)\\)? (?P<op>[<>]=?|[!=]=) (?P<bound>[^;{}\\n]+)\\) \\{[ \\t]*\\n[ \\t]*(?P=v) = (?:\\(\\([us]32\\) )?(?P=v)\\)? (?:\\+ 1 - (?P<a>[^;={}\\n]+)|\\+ \\(1 - (?P<b>[^;={}\\n]+)\\));[ \\t]*\\n[ \\t]*(?P=m) = (?:\\(\\([us]32\\) )?(?P=v)\\)?;[ \\t]*\\n[ \\t]*\\}",
+      "where": [{"never_read_after": "v"}],
+      "replace": "{ind}while ({m} {op} {bound}) {\n{ind}    {m} -= {a}{b} - 1;\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<m>\\*[^;={}\\n]+);[ \\t]*\\n[ \\t]*while \\((?:\\(\\([us]32\\) )?(?P=v)\\)? (?P<op>[<>]=?|[!=]=) (?P<bound>[^;{}\\n]+)\\) \\{[ \\t]*\\n[ \\t]*(?P=v) = (?:\\(\\([us]32\\) )?(?P=v)\\)? (?P<sign>[-+]) (?P<step>(?!1 - )[^;=(){}\\n+-]+|\\*[^;={}\\n]+);[ \\t]*\\n[ \\t]*(?P=m) = (?:\\(\\([us]32\\) )?(?P=v)\\)?;[ \\t]*\\n[ \\t]*\\}",
+      "where": [{"never_read_after": "v"}],
+      "replace": "{ind}while ({m} {op} {bound}) {\n{ind}    {m} {sign}= {step};\n{ind}}"
+    }
+  ],
+  "children": {"all": "while_member_carried_in_local"}
+}

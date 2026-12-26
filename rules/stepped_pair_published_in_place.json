@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "stepped_pair_published_in_place",
+  "description": "Two globals published side by side, each from a local stepped by a constant and not read again, `G = b >> 2; H = k - 2;`, written as the steps in place and then the stores, `b >>= 2; k -= 2; G = b; H = k;`: a bit reader's DUMPBITS before it writes its buffer and count back (gzip's inflate_block, inflate_dynamic). The target steps the locals' own saved registers (`srl $s2, $s2, 2; addiu $s1, $s1, -2; ...; sw $s2`) where the inline steps go through a scratch register, and the freed `$v0` lets the scheduler lift the next constant. Both steps are needed: one alone leaves 105 or 325. KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`: 630 -> 0 on a 169-instruction block-type dispatcher.",
+  "families": [
+    "stepped_pair_published_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*(?P<op>>>|<<|[-+])[ \\t]*(?P<k>\\d\\w*);[ \\t]*\\n[ \\t]*(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<w>@IDENT@)[ \\t]*(?P<op2>>>|<<|[-+])[ \\t]*(?P<k2>\\d\\w*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "g",
+              "h",
+              "w"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "w",
+            "from": [
+              "g",
+              "h"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "never_read_after": "w"
+        }
+      ],
+      "replace": "{lead}{v} {op}= {k};\n{lead}{w} {op2}= {k2};\n{lead}{g} = {v};\n{lead}{h} = {w};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "stepped_pair_published_in_place",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

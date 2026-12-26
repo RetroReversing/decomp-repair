@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "discarded_u64_quotient_timer_countdown",
+  "description": "libultra's `osSetTimer(&t, OS_USEC_TO_CYCLES(n), 0, &mq, msg)` drafted without its 64-bit parameters after the 64-bit product was already folded: `t = ((u64) (u32) HI[0] << 32 | LO) * 12000ULL; __udivdi3((s32) (t >> 32), (u32) t); osSetTimer(&T, 0, 0, &Q, M);`. The runtime division's result and its divisor are both lost, so the program is wrong: the quotient ($v0:$v1) is the countdown, passed in $a2:$a3, and the divisor is the constant the target puts in $a2:$a3 before the call (`addiu $a2, $zero, 0; lui $a3, (K >> 16)`). Written back as `t = *(u64 *) &HI[0] * 12000ULL; osSetTimer(&T, t / K, 0, &Q, M);` with the two u64 parameters in the prototype. `timer_wide_arguments` reads the same `lui $a3` as the countdown itself, which it is not here. Case: libultra's osEepromLongWrite and osEepromLongRead, 99 instructions each (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "discarded_u64_quotient_timer_countdown"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*(?:extern )?(?:void|s32|int|M2C_UNK|\\?) osSetTimer\\((?P<a>[^,;()]+), s32, s32, (?P<q>[^,;()]+), (?P<m>[^,;()]+)\\);",
+      "replace": "extern s32 osSetTimer({a}, u64, u64, {q}, {m});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = \\(\\(u64\\) \\(u32\\) (?:(?P<hi>(?P<s>D_[0-9A-Fa-f]+)0)(?:\\[0\\])? << 32 \\| (?P=s)4|(?P<hj>(?P<r>D_[0-9A-Fa-f]+)8)(?:\\[0\\])? << 32 \\| (?P=r)C)\\) \\* (?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)(?:U?LL)?);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\(\\(s32\\) \\((?P=t) >> 32\\),[ \\t]*\\(u32\\) (?P=t)\\);[ \\t]*\\n[ \\t]*osSetTimer\\((?P<a>[^,;(){}\\n]+), 0, 0, (?P<q>[^,;(){}\\n]+), (?P<m>[^,;(){}\\n]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a2, \\$zero, 0x0\\nlui \\$a3, \\((?P<n>0x[0-9A-F]+) >> 16\\)$"
+        },
+        {
+          "asm_matches": "^jal {f}$"
+        }
+      ],
+      "replace": "{i}{t} = *(u64 *) &{hi}{hj} * {k};\n{i}osSetTimer({a}, {t} / {asm:n}, 0, {q}, {m});"
+    }
+  ],
+  "children": {
+    "all": "discarded_u64_quotient_timer_countdown"
+  }
+}

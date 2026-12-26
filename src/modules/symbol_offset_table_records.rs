@@ -7,6 +7,8 @@
 //! compiler forms one offset per extended block, as the target does. `indexed_symbol_records` reads only dereferences
 //! through address-named symbols; this also takes subscripts of byte symbols, bare addresses passed on, the scalar first
 //! field, and one renamed symbol, placed at the only address the target reads in the record that the C does not name.
+//! An offset added to a symbol's address (`off + (u8 *)&D_X`, `off + ((T *)((s8 *)&D_X + 0x24))`) is the row's address,
+//! or that of the array 0x24 into it.
 //! Field widths come from the target's loads and stores. At most one child.
 use super::csource::{blank, find};
 use super::pattern_repairs::{close, re, re_m};
@@ -214,7 +216,40 @@ fn accesses(body: &[char], symbols: &BTreeMap<String, (String, bool)>, offsets: 
             out.push(Access { start, end, symbol, constant, index: Some(index), kind: None });
         }
     }
+    // offset + (u8 *)&symbol, offset + ((T *)((s8 *)&symbol + constant)): m2c's address of a row or of an array in it
+    for (start, at, g) in matches(&format!(r"(?<![\w.]){offset}\s*\+\s*(?=\()"), body, false) {
+        let Some(end) = operand(body, at) else { continue };
+        if !free(&out, start, end) {
+            continue;
+        }
+        // (the offset counts bytes, so whatever pointer type the operand is cast to scales nothing)
+        let inner = st(&super::csource::sub(&re(r"\(\s*\w+(?:\s*\*)+\s*\)(?=\s*\()"), &body[at..end], &[]));
+        let Some((symbol, index, constant)) = sum(&format!("{}{inner}", g[0]), symbols, offsets) else { continue };
+        if !bytes(&inner, &symbol, symbols) {
+            continue;
+        }
+        out.push(Access { start, end, symbol, constant, index: Some(index), kind: None });
+    }
     out
+}
+
+/// The end of the operand at `at`: its casts, then a parenthesis, or a name with its `&`. None when it goes on.
+fn operand(body: &[char], at: usize) -> Option<usize> {
+    let mut end = at;
+    loop {
+        let (_, casted, _) = matches(r"^\s*\(\s*\w+(?:\s*\*)+\s*\)\s*", &body[end..], false).into_iter().next().unwrap_or((0, 0, vec![]));
+        if casted == 0 {
+            break;
+        }
+        end += casted;
+    }
+    end = if body.get(end) == Some(&'(') {
+        close(body, end, '(', ')')?
+    } else {
+        end + matches(r"^&?\s*\w+", &body[end..], false).first()?.1
+    };
+    let next = body[end..].iter().find(|c| !c.is_whitespace())?;
+    matches!(next, ';' | ',' | ')').then_some(end)
 }
 
 fn target_ops(asm: &[char]) -> BTreeMap<i64, BTreeSet<String>> {
@@ -310,6 +345,16 @@ fn rewrite(source: &[char], name: &[char], asm: &[char]) -> Option<String> {
         }
     }
     let mut found = accesses(&body, &symbols, &offsets);
+    // m2c's M2C_UNK is a name for s32: read through a cast instead of as the member, GCC takes it for no part of a record
+    let aliases: BTreeMap<String, String> = matches(r"^[ \t]*typedef[ \t]+([sfu](?:8|16|32))[ \t]+(\w+)[ \t]*;", &source[..from], true)
+        .into_iter()
+        .map(|(_, _, g)| (g[2].clone(), g[1].clone()))
+        .collect();
+    for a in found.iter_mut() {
+        if let Some(plain) = a.kind.as_ref().and_then(|k| aliases.get(k)) {
+            a.kind = Some(plain.clone());
+        }
+    }
     // the stride most accesses use
     let mut strides: BTreeMap<i64, usize> = BTreeMap::new();
     for a in &found {
@@ -543,6 +588,22 @@ mod tests {
         let out = variants(&cs(src), &cs("f"), &cs(asm));
         let c = st(&out[0].1);
         assert!(c.contains("extern OffsetRow_80010000 gState[];") && c.contains("gState[i].f4 = 0;") && c.contains("gState[0].f0"), "{c}");
+    }
+
+    #[test]
+    fn a_stride_local_added_to_a_symbols_address_is_the_row() {
+        let src = "extern s32 D_80010000;\nextern s32 D_80010004;\nextern s32 D_80010008;\nvoid f(s32 i, s32 v) {\n    s32 off;\n    void *row;\n    void *items;\n\n    off = i * 0x40;\n    row = off + (u8 *)&D_80010000;\n    *((s32 *)((s8 *)&D_80010000 + off)) = v;\n    *((s32 *)((s8 *)&D_80010004 + off)) = v;\n    *((s32 *)((s8 *)&D_80010008 + off)) = v;\n    items = off + ((s32 *)((s8 *)&D_80010000 + 0x24));\n    g(row, items);\n}\n";
+        let asm = "sw $a1, %lo(D_80010000)($at)\nsw $a1, %lo(D_80010004)($at)\nsw $a1, %lo(D_80010008)($at)\naddiu $v0, $v0, %lo(D_80010000 + 0x24)\n";
+        let out = variants(&cs(src), &cs("f"), &cs(asm));
+        let c = st(&out[0].1);
+        assert!(c.contains("row = &D_80010000[i].f0;") && c.contains("items = D_80010000[i].f24;") && c.contains("D_80010000[i].f8 = v;"), "{c}");
+        assert!(!c.contains("off"), "{c}");
+        // a name for the member's type is that type, no cast
+        let unknown = format!("typedef s32 M2C_UNK;\n{}", src.replace("*((s32 *)((s8 *)&D_80010008", "*((M2C_UNK *)((s8 *)&D_80010008"));
+        assert!(st(&variants(&cs(&unknown), &cs("f"), &cs(asm))[0].1).contains("D_80010000[i].f8 = v;"));
+        // an operand that goes on is not the row's address
+        let more = src.replace("(u8 *)&D_80010000;", "(u8 *)&D_80010000 + v;");
+        assert!(variants(&cs(&more), &cs("f"), &cs(asm)).iter().all(|(_, t)| !st(t).contains("row = &D_80010000[i]")));
     }
 
     #[test]

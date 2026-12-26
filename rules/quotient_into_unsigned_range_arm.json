@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "quotient_into_unsigned_range_arm",
+  "description": "A range test on a difference with the halved difference worked out above it, `q = (s32) d / 2; if (d < 0x1FU) { if (q < K) ..`, where the target makes the quotient after the test (`addiu; sltiu; beqz; srl 31; addu`, the `srl` only filling the slot): the quotient set as the first statement of the arm. Case: func_8004C078 of an N64 game, a 905-instruction camera and light sequence updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 11795 -> 0 in a chain of rules, one run of byte stores put in address order by hand: this step 185 -> 20, then independent_statement_swap 0.",
+  "families": [
+    "quotient_into_unsigned_range_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = \\((?:s32|int)\\) (?P<x>@IDENT@) / (?P<d>\\d+);[ \\t]*\\n(?P<if>[ \\t]*if \\(\\(?(?P=x) < (?:0x[0-9A-Fa-f]+|\\d+)U\\)?\\)[ \\t]*\\n?[ \\t]*\\{)(?=[ \\t]*\\n?[ \\t]*if \\(\\(?(?P=v) )",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, -0x[0-9A-F]+\\nsltiu (?P<t>\\$\\w+), (?P=b), [^\\n]*\\nbeqz (?P=t), [^\\n]*\\nsrl (?P=t), (?P=b), 31\\naddu (?P=t), (?P=b), (?P=t)$"
+        }
+      ],
+      "replace": "{if}\n{ind}    {v} = (s32) {x} / {d};"
+    }
+  ],
+  "children": {
+    "all": "quotient_into_unsigned_range_arm"
+  }
+}

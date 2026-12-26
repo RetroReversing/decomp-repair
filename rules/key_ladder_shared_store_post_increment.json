@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "key_ladder_shared_store_post_increment",
+  "description": "m2c's ladder of tests that each append one constant to a global buffer through a shared store, `if (a) { S = 1; v = (s16) N; N += 1; c = K1; goto L; } .. f = S & 0xFF; if (z) { S = 1; v = (s16) N; N += 1; c = K7; L: T[(s16) v] = c; f = 1 & 0xFF; } if (f != 0) {`, written as the source has it: `if (a) { T[N++] = K1; S = 1; } else if (..) .. if (S & 0xFF) {`, with N an `s16`. GCC's jump2 pass merges the equal stores again, so each arm keeps only its constant. S is read unset when no test holds, as in the draft and the target. KMC GCC 2.7.2 -O2. Case: an N64 button-sequence reader with seven arms, 10969 -> 4855.",
+  "families": [
+    "key_ladder_shared_store_post_increment"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<s>@IDENT@) = 1;\\n[ \\t]*(?P<v>@IDENT@) = \\(s16\\) (?P<g>@IDENT@);\\n[ \\t]*(?P=g) \\+= 1;\\n[ \\t]*(?P<c>@IDENT@) = (?P<k>(?:0x)?[0-9A-Fa-f]+);\\n(?P<l>@IDENT@):\\n[ \\t]*(?P<t>@IDENT@)\\[\\(s16\\) (?P=v)\\] = (?P=c);\\n[ \\t]*(?P<f>@IDENT@) = 1 & 0xFF;\\n(?P<end>[ \\t]*\\})\\n(?P<i2>[ \\t]*)if \\((?P=f) != 0\\)",
+      "replace": "{ind}{t}[{g}++] = {k};\n{ind}{s} = 1;\n{end}\n{i2}if ({s} & 0xFF)"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<s>@SAME:s@) = 1;\\n[ \\t]*(?P<v>@SAME:v@) = \\(s16\\) (?P<g>@SAME:g@);\\n[ \\t]*(?P=g) \\+= 1;\\n[ \\t]*(?P<c>@SAME:c@) = (?P<k>(?:0x)?[0-9A-Fa-f]+);\\n[ \\t]*goto @SAME:l@;\\n(?P<e>[ \\t]*)\\}\\n(?:[ \\t]*@SAME:f@ = @SAME:s@ & 0xFF;\\n)?[ \\t]*(?=if \\()",
+      "required": true,
+      "replace": "{ind}{same:t}[{g}++] = {k};\n{ind}{s} = 1;\n{e}} else "
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^extern u16 (?P<g>@SAME:g@);",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({g}\\)"
+        }
+      ],
+      "replace": "extern s16 {g};"
+    }
+  ],
+  "children": {
+    "all": "key_ladder_shared_store_post_increment"
+  }
+}

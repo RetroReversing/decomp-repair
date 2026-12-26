@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "guarded_walk_found_flag_break_halfword_for",
+  "description": "A guarded do/while over a count with a cursor stepped beside the counter, whose only result is a word flag set to 1 on a hit and returned (`found = 0; p = G; i = 0; if (N != 0) { do { if (*p != 0) { .. if (hit) { found = 1; } } i++; p++; } while ((u32) i < N); } return found;`), written as the search it was: a `for`, a `break` after the flag, and the flag as `s16`. The target leaves the loop on the first hit (`beql v0, zero, next; ..; j end; li flag, 1`) and returns the flag by a plain copy; with a word flag the `for` takes a frame hole (`addiu $sp, $sp, -8`) and `beqz` for `beql`. The steps are mostly worse alone (420 -> 70 with the break, 815 with the `for`, 865 with both, 0 with the halfword flag too). Leaving at the first hit gives the same result, since later passes can only set the flag again. searched_flag_loop_break_for and search_found_tail_into_break read other loop shapes. Case: a 60-instruction N64 search for an area that meets a rectangle (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 420 -> 0 after box_overlap_byte_predicate.",
+  "families": [
+    "guarded_walk_found_flag_break_halfword_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:s32|int) (?P<f>@IDENT@);(?P<a>[^{}]*?)^(?P<z>[ \\t]*)(?P=f) = 0;(?P<m>[^{}]*?)^[ \\t]*(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) != 0\\) \\{\\n[ \\t]*do \\{\\n(?P<b>[\\s\\S]*?\\n)(?P<h>[ \\t]*)(?P=f) = 1;\\n(?P<c>[ \\t]*\\}[ \\t}\\n]*\\n)[ \\t]*(?P=i)(?:\\+\\+| \\+= 1);\\n[ \\t]*(?P<p>@IDENT@)(?:\\+\\+| \\+= 1);\\n[ \\t]*\\} while \\((?:\\(u32\\) ?)?(?P=i) < (?:\\(u32\\) ?)?(?P=n)\\);\\n[ \\t]*\\}\\n[ \\t]*return (?P=f);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{f}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "while"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "asm_matches": "^j [^\\n]*\\n(?:addiu|li) (?P<r>\\$\\w+), \\$zero, 0x1\\n[\\s\\S]*^jr \\$ra\\n(?:addu|move) \\$v0, (?P=r), \\$zero"
+        }
+      ],
+      "replace": "{l}s16 {f};{a}{z}{f} = 0;{m}{z}for ({i} = 0; (u32) {i} < {n}; {i}++, {p}++) {\n{b}{h}{f} = 1;\n{h}break;\n{c}{z}}\n{z}return {f};"
+    }
+  ],
+  "children": {
+    "all": "guarded_walk_found_flag_break_halfword_for"
+  }
+}

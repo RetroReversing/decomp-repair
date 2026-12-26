@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "scalar_store_before_call_to_run_head",
+  "description": "A scalar global set just before a call at the end of a block's run of member stores, `{ p->a->x = p->b->x; p->a->y = ..; v.z = ..; G = E; f(K, &v, &v); .. }`, where the target reads `p->a` again after the block's first store and makes G's store among the call's arguments: G is set first in the block, `{ G = E; p->a->x = ..; ..`. The store at the block's head makes KMC GCC 2.7.2's cse forget the pointers the condition loaded, so they are read again, and the scheduler then sinks the store itself to where m2c saw it. Case: an 1812-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -O2), two switch arms: 2425 -> 0.",
+  "families": [
+    "scalar_store_before_call_to_run_head",
+    "scalar_store_before_call_to_run_head_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\{(?P<lead>\\s*))(?P<run>(?P<p>@IDENT@)->(?P<m>@IDENT@)->[^;{}]+;[^{}]*?(?P=p)->(?P=m)->[^{}]*?;)(?P<gap>\\s*)(?P<st>(?P<g>@IDENT@) = [^;{}]+;)(?P<tail>\\s*@IDENT@\\([^;{}]*&[^;{}]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^s[whb] \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{g}"
+          }
+        }
+      ],
+      "replace": "{open}{st}{lead}{run}{tail}"
+    }
+  ],
+  "children": {
+    "all": "scalar_store_before_call_to_run_head",
+    "each": {
+      "family": "scalar_store_before_call_to_run_head_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

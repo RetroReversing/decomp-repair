@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "unset_divisor_constant_count_local",
+  "description": "A quotient by a local nothing sets, `q = n / d;`, where the target divides by a register that holds a small constant (`addiu $s4, $zero, 3; .. divu $zero, $a0, $s4`): the local set to that constant first, `d = 3; q = n / d;`, and an unsigned loop bound of the same value made the local, `i < 3U` as `i < d` (the target's `sltu` against that register, no `sltiu`). A literal divisor would be a multiplication by its reciprocal, so the constant was a variable, the count both share: `u32 n = 3; each = count / n; for (i = 0; i < n; i++)`. m2c loses the assignment when the register is set far above the division. Case: SN GCC 2.8.1 -O2, a 120-instruction N64 particle burst; the draft without it is a wrong program.",
+  "families": [
+    "unset_divisor_constant_count_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "gate": [
+    {
+      "asm_has": [
+        "divu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<q>@IDENT@) = (?P<n>[^;=/{}]+) / (?P<d>@IDENT@);(?![\\s\\S]*\\b(?P=d) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "u32"
+          }
+        },
+        {
+          "asm_matches": "\\baddiu +(?P<r>\\$\\w+), \\$zero, (?P<k>0x[0-9A-Fa-f]+)\\b[\\s\\S]*?\\bdivu +\\$zero, \\$\\w+, (?P=r)\\b"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{d}\\s*="
+          }
+        }
+      ],
+      "replace": "{l}{d} = {asm:k};\n{l}{q} = {n} / {d};",
+      "required": true
+    },
+    {
+      "match": "(?P<i>@IDENT@) < (?P<k>[2-9]|0x[0-9A-Fa-f]+)U(?=\\s*[;)])",
+      "replace": "{i} < {same:d}"
+    }
+  ],
+  "children": {
+    "all": "unset_divisor_constant_count_local"
+  }
+}

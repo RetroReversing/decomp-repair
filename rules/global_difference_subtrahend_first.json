@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "global_difference_subtrahend_first",
+  "families": [
+    "global_difference_subtrahend_first",
+    "global_difference_subtrahend_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<b>@IDENT@);[ \\t]*\\n(?P<head>[^;{}\\n]*?)(?<![\\w.>\\])*/%-] )(?<![\\w.>])(?P<a>@IDENT@) - (?P=t)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({b}\\)\\nlw (?P=r), %lo\\({b}\\)\\((?P=r)\\)\\nlui (?P<q>\\$\\w+), %hi\\({a}\\)\\nlw (?P=q), %lo\\({a}\\)\\((?P=q)\\)$"
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{head}-{b} + {a}"
+    },
+    {
+      "match": "(?<![\\w.>\\])*/%-] )(?<![\\w.>])(?P<a>@IDENT@) - (?P<b>@IDENT@)\\b(?!\\s*[\\[(.*/%]|->)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({b}\\)\\nlw (?P=r), %lo\\({b}\\)\\((?P=r)\\)\\nlui (?P<q>\\$\\w+), %hi\\({a}\\)\\nlw (?P=q), %lo\\({a}\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "-{b} + {a}"
+    }
+  ],
+  "children": {
+    "all": "global_difference_subtrahend_first",
+    "each": {
+      "family": "global_difference_subtrahend_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

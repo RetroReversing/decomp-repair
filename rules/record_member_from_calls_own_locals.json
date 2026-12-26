@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "record_member_from_calls_own_locals",
+  "description": "One record member given a record returned by value in two places, `r.cur = f(..);` in one arm and `r.cur = g(..);` in another, where the target hands each call its own frame address (`addiu $a0, $sp, 0x100` and `addiu $a0, $sp, 0x110`): GCC gives both results one frame temporary, so ours has one address and a smaller frame. The source kept each result in a local record first, `a = f(..); r.cur = a;`. The locals are named by the callee. Case: a 646-instruction N64 function that aims a shot from a character or an object at everything in its way (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 880 -> 0.",
+  "families": [
+    "record_member_from_calls_own_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@)\\.(?P<m>@IDENT@) = (?P<f>@IDENT@)(?P<a>@PARENS@);(?=[\\s\\S]*?^[ \\t]*(?P=o)\\.(?P=m) = (?P<g>@IDENT@)@PARENS@;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "m",
+            "type": "(?!(?:[suf]\\d+|int|short|char|long|float|double|unsigned|signed|void)\\b)(?P<T>\\w+)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, 0x[0-9a-fA-F]+$"
+        }
+      ],
+      "declare": "{type_of:T} __ret_{f};",
+      "replace": "{l}__ret_{f} = {f}{a};\n{l}{o}.{m} = __ret_{f};"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)(?P<o2>@SAME:o@)\\.(?P<m2>@SAME:m@) = (?P<h>@SAME:g@)(?P<b>@PARENS@);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o2",
+            "member": "m2",
+            "type": "(?P<T2>\\w+)"
+          }
+        }
+      ],
+      "declare": "{type_of:T2} __ret_{h};",
+      "replace": "{l2}__ret_{h} = {h}{b};\n{l2}{same:o}.{same:m} = __ret_{h};"
+    }
+  ],
+  "children": {
+    "all": "record_member_from_calls_own_locals"
+  }
+}

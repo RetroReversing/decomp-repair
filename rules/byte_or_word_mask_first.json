@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "byte_or_word_mask_first",
+  "description": "A byte in memory ORed with a mask held in a word local (`G |= bit;` or `G = bit | G;`) where the target has the mask first (`lbu $v0, G; or $v0, $s2, $v0; sb`) and ours the byte first: GCC folds the byte's widening into the OR and puts it first whichever way the C is written. Reading the byte into a word local of its own and writing the mask first keeps the order: `{ s32 v = G; G = bit | v; }`. (A mask declared as a byte gives the same code.) KMC GCC 2.7.2 -O2, a 168-instruction N64 controller-pak and rumble scan: 5 -> 0, and 15 -> 0 with all three sites.",
+  "families": [
+    "byte_or_word_mask_first",
+    "byte_or_word_mask_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "or",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@(?:(?:->|\\.)@IDENT@)?)[ \\t]*\\|=[ \\t]*(?P<m>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?or (?P=r), \\$s\\d, (?P=r)$"
+        }
+      ],
+      "replace": "{l}{ s32 __or_byte = {g}; {g} = {m} | __or_byte; }"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@(?:(?:->|\\.)@IDENT@)?)[ \\t]*=[ \\t]*(?P<m>@IDENT@)[ \\t]*\\|[ \\t]*(?P=g)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?or (?P=r), \\$s\\d, (?P=r)$"
+        }
+      ],
+      "replace": "{l}{ s32 __or_byte = {g}; {g} = {m} | __or_byte; }"
+    }
+  ],
+  "children": {
+    "all": "byte_or_word_mask_first",
+    "each": {
+      "family": "byte_or_word_mask_first_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

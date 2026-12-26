@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "halfword_minus_one_argument_unsigned_prototype",
+  "description": "A call whose last argument is -1 for a parameter the file declares `s16`, `f(p, -1)` with `void f(void *, s16);` (taken from the callee's own matched C), where the target loads `ori $a1, $zero, 0xFFFF`: this file saw the parameter as `u16`. GCC converts the constant to the declared type, so with `s16` it is `addiu $a1, $zero, -1` however the literal is written. The prototype's last parameter becomes `u16` and the literal 0xFFFF, both together. halfword_minus_one_unsigned_local is the same constant in a local. Case: an N64 object drawer (KMC GCC 2.7.2 -O2) that passes `none` to a sound routine twice: 200 -> 0.",
+  "families": [
+    "halfword_minus_one_argument_unsigned_prototype"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^;{}()]*,[ \\t]*|)(?:\\(s16\\)[ \\t]*)?-1\\)",
+      "where": [
+        {
+          "asm_matches": "^ori \\$a\\d, \\$zero, 0x[Ff]{4}$"
+        }
+      ],
+      "replace": "{f}({a}0xFFFF)",
+      "required": true
+    },
+    {
+      "match": "\\b(?P<n>@SAME:f@\\()(?P<p>[^;{}()]*,[ \\t]*|)(?:s16|short)\\b(?P<arg>[ \\t]*\\w*[ \\t]*)\\)",
+      "replace": "{n}{p}u16{arg})",
+      "required": true,
+      "in": "declarations"
+    }
+  ],
+  "children": {
+    "all": "halfword_minus_one_argument_unsigned_prototype"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "first_field_store_through_global_pointer_member",
+  "description": "The word at offset 0 of the record a global pointer points at, stored as `*(s32 *)((s8 *)G + 0) = v;` (or `M2C_FIELD(G, s32 *, 0) = v;`) beside stores to its other fields, written as a record's first member, `((struct { s32 m0; } *) G)->m0 = v;`. The `+ 0` folds away and leaves a plain dereference, which GCC 2.7.2 takes to alias the scalar global `G` itself, so it loads `G` again after the store; a member store does not (the fields at other offsets are members already). A draft that made the store a halfword although its value is `(s32)` and the target writes `sw` gets the word back too. KMC GCC 2.7.2 -mips3 -O2, an N64 camera path start (142 instructions): after unsized_extern_array, symbol_arg_local_inline and store_pair_move, 560 -> 330, and store_pair_move closes it (0); without this step the chain stops at 470.",
+  "families": [
+    "first_field_store_through_global_pointer_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "\\(\\*\\([ \\t]*(?P<t>s32|u32)[ \\t]*\\*[ \\t]*\\)\\(\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<g>[A-Za-z_]\\w*)[ \\t]*\\+[ \\t]*(?:0x)?0\\)\\)[ \\t]*=[ \\t]*(?!=)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<b>\\$\\w+), %hi\\({g}\\)\\n(?:[^\\n]*\\n)??lw (?P=b), %lo\\({g}\\)\\((?P=b)\\)[^.]*?^sw \\$\\w+, 0x0\\((?P=b)\\)"
+        }
+      ],
+      "replace": "((struct { {t} m0; } *) {g})->m0 = "
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*(?P<g>[A-Za-z_]\\w*)[ \\t]*,[ \\t]*(?P<t>s32|u32)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?0\\)[ \\t]*=[ \\t]*(?!=)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<b>\\$\\w+), %hi\\({g}\\)\\n(?:[^\\n]*\\n)??lw (?P=b), %lo\\({g}\\)\\((?P=b)\\)[^.]*?^sw \\$\\w+, 0x0\\((?P=b)\\)"
+        }
+      ],
+      "replace": "((struct { {t} m0; } *) {g})->m0 = "
+    },
+    {
+      "match": "\\(\\*\\([ \\t]*(?P<t>s16|u16)[ \\t]*\\*[ \\t]*\\)\\(\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<g>[A-Za-z_]\\w*)[ \\t]*\\+[ \\t]*(?:0x)?0\\)\\)[ \\t]*=[ \\t]*(?P<c>\\(s32\\))",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<b>\\$\\w+), %hi\\({g}\\)\\n(?:[^\\n]*\\n)??lw (?P=b), %lo\\({g}\\)\\((?P=b)\\)[^.]*?^sw \\$\\w+, 0x0\\((?P=b)\\)"
+        }
+      ],
+      "replace": "((struct { s32 m0; } *) {g})->m0 = {c}"
+    },
+    {
+      "match": "\\bM2C_FIELD\\([ \\t]*(?P<g>[A-Za-z_]\\w*)[ \\t]*,[ \\t]*(?P<t>s16|u16)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?0\\)[ \\t]*=[ \\t]*(?P<c>\\(s32\\))",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<b>\\$\\w+), %hi\\({g}\\)\\n(?:[^\\n]*\\n)??lw (?P=b), %lo\\({g}\\)\\((?P=b)\\)[^.]*?^sw \\$\\w+, 0x0\\((?P=b)\\)"
+        }
+      ],
+      "replace": "((struct { s32 m0; } *) {g})->m0 = {c}"
+    }
+  ],
+  "children": {
+    "all": "first_field_store_through_global_pointer_member"
+  }
+}

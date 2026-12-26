@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "shared_vertex_byte_sum_locals",
+  "description": "The colour bytes of a vertex run written as sums in place, `v->r = r + 0x10; .. v->b = b + 0x20;`, each staged in one `u8` local that every vertex shares, `cr = r + 0x10; v->r = cr;`. A local assigned once a vertex is one value for GCC's global allocator, so all its sums take one free register (`addiu $t2, $a2, 0x10` eight times) and none takes over the parameter's register at its last use; in place each is a block-local value and lands in $v0, $v1 or the parameter's own register. `s32` locals are not enough (600), and each sum in a `u8` of its own block is worse (1350). Case: an N64 debug box drawer of eight vertices, 343 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1480 -> 0; its twin with constant colours needs none.",
+  "families": [
+    "shared_vertex_byte_sum_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>[^;=\\n]*->r) = (?:\\([su]8\\) )?\\(?(?P<p>@IDENT@) (?P<op>[+-]) (?P<k>\\w+)\\)?;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<d>\\$t[0-9]), \\$a[0-3], 0x\\w+$"
+        }
+      ],
+      "replace": "{lead}__vtx_r = {p} {op} {k};\n{lead}{v} = __vtx_r;",
+      "declare": "u8 __vtx_r;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>[^;=\\n]*->b) = (?:\\([su]8\\) )?\\(?(?P<p>@IDENT@) (?P<op>[+-]) (?P<k>\\w+)\\)?;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<d>\\$t[0-9]), \\$a[0-3], 0x\\w+$"
+        }
+      ],
+      "replace": "{lead}__vtx_b = {p} {op} {k};\n{lead}{v} = __vtx_b;",
+      "declare": "u8 __vtx_b;"
+    }
+  ],
+  "children": {
+    "all": "shared_vertex_byte_sum_locals",
+    "require_all_sites": true
+  }
+}

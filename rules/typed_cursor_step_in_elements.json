@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "id": "typed_cursor_step_in_elements",
+ "description": "m2c's cursor over halfwords or words with its step left in bytes though the pointer is typed, `u16 *p; .. *p = v; .. p -= 2;` (`s32 *p; .. p += 4;`): C scales it, so the draft steps two elements (`addiu r, r, -0x4`) where the target steps one (`sh v, 0x0(r); .. addiu r, r, -0x2`). Written `p -= 1;`. It is a wrong program, not a spelling, so no other repair can close the function while it stands. Case: a 381-instruction N64 path search whose route is written backwards into a halfword buffer (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 13408 -> 13263 alone.",
+ "families": [
+  "typed_cursor_step_in_elements"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 45,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) \\-= (?:0x)?2;",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:u16|s16) \\*"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\*{p}\\b"
+     }
+    },
+    {
+     "asm_matches": "^(?:sh|lhu|lh) \\$\\w+, 0x0\\((?P<r>\\$\\w+)\\)$[\\s\\S]*?^addiu (?P=r), (?P=r), -0x2$"
+    }
+   ],
+   "replace": "{lead}{p} -= 1;"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) \\-= (?:0x)?4;",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:u32|s32|f32) \\*"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\*{p}\\b"
+     }
+    },
+    {
+     "asm_matches": "^(?:sw|lw|swc1|lwc1) \\$\\w+, 0x0\\((?P<r>\\$\\w+)\\)$[\\s\\S]*?^addiu (?P=r), (?P=r), -0x4$"
+    }
+   ],
+   "replace": "{lead}{p} -= 1;"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) \\+= (?:0x)?2;",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:u16|s16) \\*"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\*{p}\\b"
+     }
+    },
+    {
+     "asm_matches": "^(?:sh|lhu|lh) \\$\\w+, 0x0\\((?P<r>\\$\\w+)\\)$[\\s\\S]*?^addiu (?P=r), (?P=r), 0x2$"
+    }
+   ],
+   "replace": "{lead}{p} += 1;"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) \\+= (?:0x)?4;",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:u32|s32|f32) \\*"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\*{p}\\b"
+     }
+    },
+    {
+     "asm_matches": "^(?:sw|lw|swc1|lwc1) \\$\\w+, 0x0\\((?P<r>\\$\\w+)\\)$[\\s\\S]*?^addiu (?P=r), (?P=r), 0x4$"
+    }
+   ],
+   "replace": "{lead}{p} += 1;"
+  }
+ ],
+ "children": {
+  "all": "typed_cursor_step_in_elements"
+ }
+}

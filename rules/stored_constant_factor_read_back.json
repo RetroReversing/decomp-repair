@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "stored_constant_factor_read_back",
+  "description": "A constant stored to a word member and used again as a factor in the very next statement, `p->time = 100; f(q, x * 100 / p->total);`, reads the member back: `f(q, x * p->time / p->total);`. Written with the literal, GCC 2.7.2 (KMC, -O2) expands the product into shifts and adds; written with the member, cse finds the stored constant in its register after the multiply was already chosen, so the target has `li $v1, K; mult; mflo` and one register for the factor and the store. Taken only when the target multiplies, the member is a signed word or a record member, the constant has two digits or more, and the statement holds no second call that could change it. Cases, a 329-instruction N64 path starter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 2681 -> 1766 inside a search, 1065 -> 0 as the last step of the typed source.",
+  "families": [
+    "stored_constant_factor_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?P<lv>M2C_FIELD\\([^;(){}]*?, s32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@->@IDENT@) = (?P<k>0x[0-9A-Fa-f]{2,4}|[1-9]\\d{1,4});\\s*\\n(?![^;]*\\bfunc_\\w+\\([^;]*\\bfunc_\\w+\\()[^;{}=]*? \\* )(?P=k)(?![\\w.])",
+      "replace": "{head}{lv}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "stored_constant_factor_read_back",
+      "max": 4
+    }
+  }
+}

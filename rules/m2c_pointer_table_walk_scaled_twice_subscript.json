@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_pointer_table_walk_scaled_twice_subscript",
+  "description": "m2c's walk over a global table of pointers, `extern void *T; void **p = &T; .. p += 4;`, whose step it scales twice (4 is the target's byte step), after a search wrote it on the counter: `*((void* *)((u8 *)&T + i * 16))`, and the indexed read of the same table, `*(&T + (i * 4))`. Both read every fourth entry. Written as the table they walk, `extern void *T[];` and `T[i]`, all reads at once; GCC's loop pass then makes the target's pointer itself (`addiu $s2, $s2, 0x4`). Case: a 669-instruction N64 scene drawer (KMC GCC 2.7.2 -G0 -mips3 -O2) with four such reads, 2509 -> 1759 after scaled_colour_channels_stepped_locals.",
+  "families": [
+    "m2c_pointer_table_walk_scaled_twice_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\*\\(\\(void ?\\* ?\\*\\) ?\\(\\(u8 \\*\\) ?&(?P<g>@IDENT@) \\+ \\(?(?P<i>@IDENT@) \\* (?:16|0x10)\\)?\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)$"
+        },
+        {
+          "asm_matches": "^addiu (?P<s>\\$\\w+), (?P=s), 0x4$"
+        }
+      ],
+      "replace": "{g}[{i}]"
+    },
+    {
+      "match": "\\*\\(&@SAME:g@ \\+ \\((?P<i>@IDENT@) \\* 4\\)\\)",
+      "replace": "{same:g}[{i}]"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)extern void \\*@SAME:g@;",
+      "replace": "{lead}extern void *{same:g}[];"
+    }
+  ],
+  "children": {
+    "all": "m2c_pointer_table_walk_scaled_twice_subscript"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "arms_common_divisor_after_join",
+  "description": "A quotient set in both arms of an if with the same divisor, `if (c) { k = (a + b) / d; } else { k = (a - b) / d; }`, divided once after the arms: `if (c) { k = a + b; } else { k = a - b; } k /= d;`. Both compile to one division, but the numerator then lives in the quotient's own register and the divisor in the temporary. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 280 -> 260, and 0 together with three statement moves.",
+  "families": [
+    "arms_common_divisor_after_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<t>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<k>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a>[^;{}\\n]+)\\)[ \\t]*/[ \\t]*(?P<d>[\\w.>-]+(?:\\[\\w+\\])?);\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=k)[ \\t]*=[ \\t]*\\((?P<b>[^;{}\\n]+)\\)[ \\t]*/[ \\t]*(?P=d);\\s*\\}",
+      "replace": "{lead}if ({t}) {\n{lead}    {k} = {a};\n{lead}} else {\n{lead}    {k} = {b};\n{lead}}\n{lead}{k} /= {d};"
+    }
+  ],
+  "children": {
+    "all": "arms_common_divisor_after_join"
+  }
+}

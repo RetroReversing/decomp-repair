@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "goto_if_body_tail_copied_return",
+  "description": "A jump into the body of the function's last `if`, `goto L; .. if (c) { L: S; } T; }`, written as what it runs, `S; T; return;`, at the jump. m2c names the label where GCC's jump pass merged two equal ends; the source has the end in both paths. Copying S alone leaves the jump to T. Only for a function that returns nothing and a label no other jump uses. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 470 -> 0 with the rest restored; 4609 -> 4144 from the saved best.",
+  "families": [
+    "goto_if_body_tail_copied_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)goto[ \\t]+(?P<label>@IDENT@);(?![\\s\\S]*\\bgoto[ \\t]+(?P=label)\\b)(?=[\\s\\S]*?^[ \\t]*if[ \\t]*\\([^;{}\\n]+\\)[ \\t]*\\{\\s*(?P=label):[ \\t]*;?\\s*(?P<s>[^{}:]*?;)\\s*\\}\\s*(?P<t>[^{}:]*?;)\\s*\\}?\\s*\\}?\\s*\\Z)(?![\\s\\S]*\\breturn\\s+[^;\\s])",
+      "replace": "{lead}{s}\n{lead}{t}\n{lead}return;"
+    },
+    {
+      "match": "^[ \\t]*@SAME:label@:[ \\t]*;?[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "goto_if_body_tail_copied_return"
+  }
+}

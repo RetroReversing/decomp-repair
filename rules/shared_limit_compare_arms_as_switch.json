@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "shared_limit_compare_arms_as_switch",
+  "description": "m2c's sharing of one limit test by the arms of a switch (`v = arg << 0x10; block_10: a = t1; if ((v >> 0x10) >= limit) { a = t2; block_16: s = t1; } else { block_14: s = t2; }`, reached by gotos from the other cases), as a switch of irregular cases or as m2c's if ladder: every case writes its own `if (x < limit) { a = t1; s = t2; } else { a = t2; s = t1; }`, the two calls follow the switch once, the one leaf case stores its cursor and returns, and the shifted parameters are s16. A splitting-plane tree walk that visits the near child first.",
+  "families": [
+    "shared_limit_compare_arms_as_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "switch\\s*\\((?P<k>@IDENT@)\\)\\s*\\{\\s*case (?P<n3>\\w+):\\s*(?P<c3>[^{}]*?;)\\s*break;\\s*case (?P<n1>\\w+):\\s*(?P<v>@IDENT@) = (?P<p1>@IDENT@) << 0x10;\\s*(?P<L10>@IDENT@):\\s*(?P<a>@IDENT@) = (?P<t1>@IDENT@);\\s*if\\s*\\(\\((?P=v) >> 0x10\\) >= (?P<limb>[^;{}]+?)\\)\\s*\\{\\s*(?P=a) = (?P<t2>@IDENT@);\\s*(?P<L16>@IDENT@):\\s*(?P<s>@IDENT@) = (?P=t1);\\s*\\}\\s*else\\s*\\{\\s*(?P<L14>@IDENT@):\\s*(?P=s) = (?P=t2);\\s*\\}\\s*(?P<L17>@IDENT@):\\s*(?P<tail>[^{}]*?;)\\s*(?P<res>@IDENT@) = (?P<sp>@IDENT@);\\s*break;\\s*case (?P<n0>\\w+):\\s*(?P=v) = (?P<p0>@IDENT@) << 0x10;\\s*goto (?P=L10);\\s*(?:default:\\s*)?case (?P<n2>\\w+):\\s*(?:default:\\s*)?\\s*(?P=a) = (?P=t1);\\s*if\\s*\\((?P<p2>[^;{}<]+?) < (?P<lim>[^;{}]+?)\\)\\s*\\{\\s*goto (?P=L14);\\s*\\}\\s*(?P=a) = (?P=t2);\\s*goto (?P=L16);\\s*(?:goto (?P=L17);\\s*)?\\}\\s*\\*(?P<out>@IDENT@) = (?P=res);\\s*\\}",
+      "replace": "switch ({k}) {\n    case {n3}:\n        {c3}\n        *{out} = {res};\n        return;\n    case {n1}:\n        if ({p1} < {lim}) {\n            {a} = {t1};\n            {s} = {t2};\n        } else {\n            {a} = {t2};\n            {s} = {t1};\n        }\n        break;\n    case {n0}:\n        if ({p0} < {lim}) {\n            {a} = {t1};\n            {s} = {t2};\n        } else {\n            {a} = {t2};\n            {s} = {t1};\n        }\n        break;\n    case {n2}:\n    default:\n        if ({p2} < {lim}) {\n            {a} = {t1};\n            {s} = {t2};\n        } else {\n            {a} = {t2};\n            {s} = {t1};\n        }\n        break;\n    }\n    {tail}\n    *{out} = {sp};\n}",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "if\\s*\\((?P<k>@IDENT@) != (?P<n1>\\w+)\\)\\s*\\{\\s*if\\s*\\((?P=k) >= \\w+\\)\\s*\\{\\s*if\\s*\\(\\((?P=k) != (?P<n2>\\w+)\\) && \\((?P=k) == (?P<n3>\\w+)\\)\\)\\s*\\{\\s*(?P<c3>[^{}]*?;)\\s*\\}\\s*else\\s*\\{\\s*goto (?P<L13>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\((?P=k) != (?P<n0>\\w+)\\)\\s*\\{\\s*(?P=L13):\\s*(?P<a>@IDENT@) = (?P<t1>@IDENT@);\\s*if\\s*\\((?P<p2>[^;{}<]+?) < (?P<lim>[^;{}]+?)\\)\\s*\\{\\s*goto (?P<L14>@IDENT@);\\s*\\}\\s*(?P=a) = (?P<t2>@IDENT@);\\s*goto (?P<L16>@IDENT@);\\s*\\}\\s*(?P<v>@IDENT@) = (?P<p0>@IDENT@) << 0x10;\\s*goto (?P<L10>@IDENT@);\\s*(?:goto @IDENT@;\\s*)?\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v) = (?P<p1>@IDENT@) << 0x10;\\s*(?P=L10):\\s*(?P=a) = (?P=t1);\\s*if\\s*\\(\\((?P=v) >> 0x10\\) >= (?P<limb>[^;{}]+?)\\)\\s*\\{\\s*(?P=a) = (?P=t2);\\s*(?P=L16):\\s*(?P<s>@IDENT@) = (?P=t1);\\s*\\}\\s*else\\s*\\{\\s*(?P=L14):\\s*(?P=s) = (?P=t2);\\s*\\}\\s*(?P<L17b>@IDENT@):\\s*(?P<tail>[^{}]*?;)\\s*(?P<res>@IDENT@) = (?P<sp>@IDENT@);\\s*\\}\\s*\\*(?P<out>@IDENT@) = (?P=res);\\s*\\}",
+      "replace": "switch ({k}) {\n    case {n3}:\n        {c3}\n        *{out} = {res};\n        return;\n    case {n1}:\n        if ({p1} < {lim}) {\n            {a} = {t1};\n            {s} = {t2};\n        } else {\n            {a} = {t2};\n            {s} = {t1};\n        }\n        break;\n    case {n0}:\n        if ({p0} < {lim}) {\n            {a} = {t1};\n            {s} = {t2};\n        } else {\n            {a} = {t2};\n            {s} = {t1};\n        }\n        break;\n    case {n2}:\n    default:\n        if ({p2} < {lim}) {\n            {a} = {t1};\n            {s} = {t2};\n        } else {\n            {a} = {t2};\n            {s} = {t1};\n        }\n        break;\n    }\n    {tail}\n    *{out} = {sp};\n}",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "match": "\\b(?:s32|int) (?P<qp1>@SAME:p1@)\\b",
+      "replace": "s16 {qp1}"
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "match": "\\b(?:s32|int) (?P<qp0>@SAME:p0@)\\b",
+      "replace": "s16 {qp0}"
+    }
+  ],
+  "children": {
+    "all": "shared_limit_compare_arms_as_switch"
+  }
+}

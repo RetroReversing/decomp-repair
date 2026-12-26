@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "for_body_last_step_into_header",
+  "description": "The second step of a `for` loop, written as the last statement of its body or just above a last call that does not mention it, `for (i = 0; i < n; i++) { ..; nv += 4; }`, in the loop's header: `for (i = 0; i < n; i++, nv += 4) { .. }`. m2c and typed rewrites leave it where the scheduler put it. GCC emits the header's steps in their order after the body, so the counter is stepped first and the first scheduler and the registers of the steps follow. A body with `continue` is left alone, since a header step runs there too. for_header_steps_to_body is the other direction, for IDO. SN GCC 2.8.1 -G0 -mips3 -O2, two N64 effect drawers: 80 -> 0 (505 instructions, a vertex count stepped by four), and with -ffast-math 3688 -> 0 (528 instructions, a shade stepped above the row's last call).",
+  "families": [
+    "for_body_last_step_into_header",
+    "for_body_last_step_into_header_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<init>[^;{}\\n]*); (?P<test>[^;{}\\n]+); (?P<step>@IDENT@(?:\\+\\+|--))\\) \\{(?P<body>@BODY@)\\n[ \\t]*(?P<v>@IDENT@) \\+= (?P<k>\\w+);[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "k"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init}; {test}; {step}, {v} += {k}) {{body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<init>[^;{}\\n]*); (?P<test>[^;{}\\n]+); (?P<step>@IDENT@(?:\\+\\+|--))\\) \\{(?P<body>@BODY@)\\n[ \\t]*(?P<v>@IDENT@) \\+= (?P<k>\\w+);[ \\t]*(?P<tail>\\n[ \\t]*(?![^;\\n]*(?<!\\w)(?P=v)(?!\\w))@IDENT@@PARENS@;)[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "k"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init}; {test}; {step}, {v} += {k}) {{body}{tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "for_body_last_step_into_header",
+    "each": {
+      "family": "for_body_last_step_into_header_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

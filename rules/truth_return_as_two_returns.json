@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "truth_return_as_two_returns",
+  "description": "A function's last statement `return E != 0;` behind an early `return 0;`, written `if (E) { return 1; } return 0;`. Both make the same `sltu $v0, $zero, $v0`, but with one return of an expression GCC 2.7.2 turns the early guard round (`bnez` to the epilogue's jump, moved to the end), where two returns keep the early `return 0;` in place (`beqz` over `j; move $v0, $zero`). Case: a 106-instruction N64 line-of-sight test between two grid cells (KMC GCC 2.7.2 -O2 -mips3), 320 -> 0 after stack_run_array; before this the chain reached 0 there only through constant_index_opaque's unread local.",
+  "families": [
+    "truth_return_as_two_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)return (?P<e>@PARENS@|@IDENT@@PARENS@|@IDENT@) != 0;(?P<end>\\s*\\}?\\s*)\\Z",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\breturn 0;"
+          }
+        }
+      ],
+      "replace": "{ind}if ({e} != 0) {\n{ind}    return 1;\n{ind}}\n{ind}return 0;{end}"
+    }
+  ],
+  "children": {
+    "all": "truth_return_as_two_returns"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "sign_mask_zero_clamps_in_place_after_cursor_load",
+  "families": [
+    "sign_mask_zero_clamps_in_place_after_cursor_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "nor",
+        "not"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>@IDENT@) & \\((?:\\(s32\\) )?~(?P=a) >> (?:0x1F|31)\\);[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = (?P<b>@IDENT@) & \\((?:\\(s32\\) )?~(?P=b) >> (?:0x1F|31)\\);[ \\t]*\\n(?P<l>[ \\t]*@IDENT@ = (?:\\([\\w ]+\\*+\\) ?)?\\*@IDENT@;[ \\t]*\\n)(?![\\s\\S]*\\b(?:(?P=a)|(?P=b))\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:s16|short)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:s16|short)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{a}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){w}\\b",
+          "replace": "{b}"
+        }
+      ],
+      "must_vanish": [
+        "v",
+        "w"
+      ],
+      "drop_unused": [
+        "v",
+        "w"
+      ],
+      "replace": "{l}{lead}{a} = ({a} < 0) ? 0 : {a};\n{lead}{b} = ({b} < 0) ? 0 : {b};\n"
+    }
+  ],
+  "children": {
+    "all": "sign_mask_zero_clamps_in_place_after_cursor_load"
+  }
+}

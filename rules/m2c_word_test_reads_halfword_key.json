@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_word_test_reads_halfword_key",
+  "description": "m2c's `*(s32 *)(T + i * 0x14) != 0`, the test that ends a walk over a table, where the target loads the key with `lhu` and has no `lw` through a register at offset 0: the key is a `u16`, `*(u16 *)(T + i * 0x14) != 0`. The word m2c wrote reaches over the bytes behind the key, so nothing can make a record of the row: typed_record_loops leaves `*(u8 *)((u8 *) p + 2)` beside a word at 0. Every such test of the function goes in one child. Case: a 176-instruction N64 table walk, KMC GCC 2.7.2.",
+  "families": [
+    "m2c_word_test_reads_halfword_key"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(s32 \\*\\) ?(?P<at>(?:\\*\\(s32 \\*\\) ?)?@PARENS@)(?P<test> (?:!=|==) 0)\\b",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\blw +\\$\\w+, 0x0\\(\\$)(?![\\s\\S]*\\blw +\\$\\w+, \\(\\$)[\\s\\S]*?\\blhu +\\$\\w+, (?:0x0)?\\(\\$"
+        }
+      ],
+      "replace": "*(u16 *){at}{test}"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_test_reads_halfword_key"
+  }
+}

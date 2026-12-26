@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_pivot_dispatch_shared_store_switch",
+  "description": "m2c's three-case selection of a value that all arms store, `if (x != B) { if (x < P) { v = VA; if (x == A) goto L; } else { v = VC; if (x == C) goto L; } S } else { v = VB; L: G = v; S }`, as `switch (x) { case A: v = VA; G = v; break; .. } S`. GCC takes the first instruction of each case into the `beql` slot and cross-jumps the stores; m2c reads the slots as assignments before the tests. Case: a 226-instruction N64 menu message loop (KMC GCC 2.7.2 -G0 -mips3 -O2), its saved best 2855 -> 2065 -> 605 -> 205 -> 0 by goto_loop_two_exit_tests_as_while_or, m2c_pivot_ladder_shared_store_switch, m2c_pivot_dispatch_shared_store_switch and split_word_halfword_copy_one_record_type; this step 605 -> 205.",
+  "families": [
+    "m2c_pivot_dispatch_shared_store_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<x>@IDENT@) != (?P<b>\\d+)\\) \\{\\s*if \\((?P=x) < (?P<p>\\d+)\\) \\{\\s*(?P<v>@IDENT@) = (?P<va>\\w+);\\s*if \\((?P=x) == (?P<a>\\d+)\\) (?:\\{\\s*)?goto (?P<lab>@IDENT@);(?:\\s*\\})?\\s*\\} else \\{\\s*(?P=v) = (?P<vc>\\w+);\\s*if \\((?P=x) == (?P<c>\\d+)\\) (?:\\{\\s*)?goto (?P=lab);(?:\\s*\\})?\\s*\\}\\s*(?P<s>[^;{}]+;)\\s*\\} else \\{\\s*(?P=v) = (?P<vb>\\w+);\\s*(?P=lab):\\s*(?P<g>[^;{}]+;)\\s*(?P=s)\\s*\\}",
+      "replace": "{ind}switch ({x}) {\n{ind}case {a}:\n{ind}    {v} = {va};\n{ind}    {g}\n{ind}    break;\n{ind}case {b}:\n{ind}    {v} = {vb};\n{ind}    {g}\n{ind}    break;\n{ind}case {c}:\n{ind}    {v} = {vc};\n{ind}    {g}\n{ind}    break;\n{ind}}\n{ind}{s}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "p"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "p",
+            "op": ">",
+            "than": "a"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_pivot_dispatch_shared_store_switch"
+  }
+}

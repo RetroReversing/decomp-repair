@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "masked_shift_or_in_place_steps",
+  "description": "A two-byte (variable length) value put together in one statement, `n = ((n & 0x7F) << 8) | *p;`, as its three in-place steps `n &= 0x7F; n <<= 8; n |= *p;`. KMC GCC 2.7.2 gives the one statement's partial results temporaries of their own (`andi $v0, $a2; sll $a2, $v0`); the steps keep them in the value's own register (`andi $a2, $a2; sll $a2, $a2; or $a2, $a2, $v0`).",
+  "families": [
+    "masked_shift_or_in_place_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    },
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}])(?P<i>\\s*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(\\((?P=v)[ \\t]*&[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)\\)[ \\t]*<<[ \\t]*(?P<n>[0-9]+)\\)[ \\t]*\\|[ \\t]*(?P<e>\\*?@IDENT@(?:\\[[^\\[\\];]*\\]|\\+\\+)?)[ \\t]*;",
+      "replace": "{pre}{i}{v} &= {k};{i}{v} <<= {n};{i}{v} |= {e};"
+    }
+  ],
+  "children": {
+    "all": "masked_shift_or_in_place_steps"
+  }
+}

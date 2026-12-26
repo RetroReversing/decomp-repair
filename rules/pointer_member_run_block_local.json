@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "pointer_member_run_block_local",
+  "description": "A pointer member read through several times in one block, `d.x = o->info->f10 * 2.0f; d.z = o->info->f18 * 2.0f; if (o->info->f10 > o->info->f18) ..`, where the target loads the pointer once (`lw $v1, 0x4($s1)`) and keeps its register across the block's float stores: written out, GCC loads it again after each store to memory. The block's reads, from the first of two lines in a row that have one to the block's end, go through a local set just before them. One child for each such block and one for all. Case: a 646-instruction N64 function that aims a shot from a character or an object at everything in its way (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 325 -> 0 in one arm and 1180 -> 0 in another.",
+  "families": [
+    "pointer_member_run_block_local",
+    "pointer_member_run_block_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*)(?P<t>    |\\t)(?P<run>[^\\n]*?(?<![\\w.>])(?P<o>@IDENT@)->(?P<p>@IDENT@)->[^\\n]*\\n[^\\n]*(?<![\\w.>])(?P=o)->(?P=p)->[^\\n]*;[\\s\\S]*?)(?=\\n(?P=d)\\})",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, \\S+\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare": "__typeof__({o}->{p}) __{o}_{p};",
+      "substitute": [
+        {
+          "group": "run",
+          "match": "(?<![\\w.>]){o}->{p}->",
+          "replace": "__{o}_{p}->"
+        }
+      ],
+      "replace": "{d}{t}__{o}_{p} = {o}->{p};\n{d}{t}{run}"
+    }
+  ],
+  "children": {
+    "all": "pointer_member_run_block_local",
+    "each": {
+      "family": "pointer_member_run_block_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

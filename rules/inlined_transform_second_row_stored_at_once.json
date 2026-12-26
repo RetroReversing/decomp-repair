@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "inlined_transform_second_row_stored_at_once",
+  "description": "An inlined point transform whose three rows are stored in order, or with only the first held (`f32 ox = X; f32 oy = Y; o->y = oy; o->x = ox; o->z = Z;`): the second row stored as soon as it is computed, the first and third held in locals and stored last, `{ f32 row_a = X; f32 row_c; o->y = Y; row_c = Z; o->x = row_a; o->z = row_c; }`. SN GCC 2.8.1 then finishes the second row's sum and stores it before it starts the third row's products, with the first row's sum left in between, as the target has it. SN GCC 2.8.1 -G0 -mips3 -O2, a 162-instruction N64 light collector.",
+  "families": [
+    "inlined_transform_second_row_stored_at_once"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)f32[ \\t]+(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<ea>[^;{}=]+?);[ \\t]*\\n[ \\t]*f32[ \\t]+(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<eb>[^;{}=]+?);[ \\t]*\\n[ \\t]*(?P<o>@IDENT@)->(?P<mb>@IDENT@)[ \\t]*=[ \\t]*(?P=b);\\s*(?P=o)->(?P<ma>@IDENT@)[ \\t]*=[ \\t]*(?P=a);\\s*(?P=o)->(?P<mc>@IDENT@)[ \\t]*=[ \\t]*(?P<ec>[^;{}=]+?);",
+      "replace": "{lead}{\n{lead}    f32 row_a = {ea};\n{lead}    f32 row_c;\n{lead}    {o}->{mb} = {eb};\n{lead}    row_c = {ec};\n{lead}    {o}->{ma} = row_a;\n{lead}    {o}->{mc} = row_c;\n{lead}}"
+    },
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)->(?P<ma>@IDENT@)[ \\t]*=[ \\t]*(?P<ea>[^;{}=]+\\*[^;{}=]+\\+[^;{}=]+);[ \\t]*\\n[ \\t]*(?P=o)->(?P<mb>@IDENT@)[ \\t]*=[ \\t]*(?P<eb>[^;{}=]+\\*[^;{}=]+\\+[^;{}=]+);[ \\t]*\\n[ \\t]*(?P=o)->(?P<mc>@IDENT@)[ \\t]*=[ \\t]*(?P<ec>[^;{}=]+\\*[^;{}=]+\\+[^;{}=]+);",
+      "replace": "{lead}{\n{lead}    f32 row_a = {ea};\n{lead}    f32 row_c;\n{lead}    {o}->{mb} = {eb};\n{lead}    row_c = {ec};\n{lead}    {o}->{ma} = row_a;\n{lead}    {o}->{mc} = row_c;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "inlined_transform_second_row_stored_at_once"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "biased_float_cursor_from_record_base",
+  "description": "A walk over records whose float vector is read through a cursor set to the last component, `p = base + 0x2C; do { v[0] = *(f32 *)(p - 8); v[1] = *(f32 *)(p - 4); v[2] = *(f32 *)p; if (f(a, b, 0x40000000, v, r)) ...`, read from the record's own start instead (`p = base; ... *(f32 *)(p + 0x24)`), with the fences a search left round the reads opened and the word 0x40000000 passed as the float it is, `2.0f`, to a callee whose third parameter becomes `f32`. The biased cursor in the target (`addiu $s0, $v1, 0x2C`, reads at -8, -4 and 0) is loop.c's own strength reduction of the three addresses; written by hand it costs a saved register (2040 with the fences merely opened). A float constant argument's `lui $a2` is scheduled among the reads, where an integer's comes with the call's other arguments (180 of the distance), and both only pay off in one child. SN GCC 2.8.1 -G0 -mips3 -O2, a 91-instruction N64 segment-against-nodes test: with the pool float the loop holds in a local written as its literal (preheader_float_literal_inline), 0.",
+  "families": [
+    "biased_float_cursor_from_record_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<base>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+);(?P<open>\\s*do\\s*\\{\\s*)(?P<a>[^;={}]+) = \\*\\(f32 \\*\\)\\s*\\((?P=p) - (?:0x)?8\\);\\s*(?:do\\s*\\{\\s*)(?P<b>[^;={}]+) = \\*\\(f32 \\*\\)\\s*\\((?P=p) - (?:0x)?4\\);\\s*(?:\\{\\s*u8 \\*(?P<q>@IDENT@);\\s*do \\{ (?P=q) = (?P=p); \\} while \\(0\\);\\s*(?P<c>[^;={}]+) = \\*\\(f32 \\*\\)\\s*(?P=q);\\s*\\})(?P<call>\\s*if \\((?P<f>@IDENT@)\\([^,;(){}]+, [^,;(){}]+, )0x40000000,(?P<rest>@BODY@)\\} while \\(0\\);",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$\\w+, -0x8\\((?P<r>\\$s\\d)\\)\\n[^\\n]*\\n[^\\n]*\\nlwc1 \\$\\w+, -0x4\\((?P=r)\\)\\n[^\\n]*\\n[^\\n]*\\nlwc1 \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{p} = {base};{open}{a} = *(f32 *)({p} + 0x{=k - 8:X});\n{lead}    {b} = *(f32 *)({p} + 0x{=k - 4:X});\n{lead}    {c} = *(f32 *)({p} + {k});{call}2.0f,{rest}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<f>@SAME:f@)\\((?P<pre>void \\*, void \\*, )u32(?P<post>, void \\*, f32\\);)",
+      "replace": "{f}({pre}f32{post}"
+    },
+    {
+      "match": "(?P<f>@SAME:f@)\\((?P<x>[^,;(){}]+, [^,;(){}]+, )0x40000000,",
+      "replace": "{f}({x}2.0f,"
+    }
+  ],
+  "children": {
+    "all": "biased_float_cursor_from_record_base"
+  }
+}
