@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "thumb_first_call_above_local_arithmetic",
+  "description": "The function's first call written after arithmetic on its parameters that the call doesn't use, `off = (x + (y << 5)) * 2; p = off + K; n = f(s) - 1;`, where the target calls first and shifts nothing before it: the call moved above, `n = f(s) - 1; off = ..; p = ..;`. m2c prints it where its result is first needed, and the compiler then keeps the sums across the call instead of the parameters. Only assignments of locals from locals and constants are passed. A GBA cheat device's text line writer (gcc-3.0-gba -Os -mthumb): 2465 -> 1400 from the draft.",
+  "families": [
+    "thumb_first_call_above_local_arithmetic"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<mv>[ \\t]*(?P<a>@IDENT@) = (?:(?!\\w\\(|->|\\[|\\bD_|[=(,] ?\\*)[^;{}\\n])+;\\n(?:[ \\t]*(?P<b>@IDENT@) = (?:(?!\\w\\(|->|\\[|\\bD_|[=(,] ?\\*)[^;{}\\n])+;\\n)?(?:[ \\t]*(?P<c>@IDENT@) = (?:(?!\\w\\(|->|\\[|\\bD_|[=(,] ?\\*)[^;{}\\n])+;\\n)?(?:[ \\t]*(?P<d>@IDENT@) = (?:(?!\\w\\(|->|\\[|\\bD_|[=(,] ?\\*)[^;{}\\n])+;\\n)?)(?P<call>[ \\t]*(?P<r>@IDENT@) = (?P<f>@IDENT@)\\((?![^;\\n]*\\b(?:(?P=a)|(?P=b)|(?P=c)|(?P=d))\\b)[^;{}\\n]*\\)(?: [-+] (?:0x[0-9A-Fa-f]+|\\d+))?;\\n)",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!^(?:bl|b|bx|lsls|lsrs|asrs|ldr|muls|orrs|ands) )[\\s\\S])*?^bl {f}$"
+        },
+        {
+          "group_lacks": {
+            "group": "mv",
+            "word": "{r}"
+          }
+        }
+      ],
+      "replace": "{call}{mv}"
+    }
+  ],
+  "children": {
+    "all": "thumb_first_call_above_local_arithmetic"
+  }
+}

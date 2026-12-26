@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_halfword_shift_local",
+  "description": "A shift cut to a halfword inside a loop over nothing the loop changes, `*p = (u16) (s16) (pal << 0xC) | c;`, set in a `u16` local before the loop's guard and the plain assignments right above it, `attr = pal << 0xC; if (n != -1) { .. *p = attr | c; }`. The target makes both shifts of the cut before the loop (`lsls #0x1C` for 16 + 12, then the shift back) and cuts the local again inside it; with the cast in the loop GCC 3.0 does the whole of it there. A GBA cheat device's text line writer (gcc-3.0-gba -Os -mthumb): 1400 -> 355 once its first call is above the sums.",
+  "families": [
+    "thumb_loop_halfword_shift_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<run>(?:[ \\t]*@IDENT@ = (?:(?!\\w\\(|->|\\[|\\bD_|[=(,] ?\\*)[^;{}\\n])+;\\n)(?:[ \\t]*@IDENT@ = (?:(?!\\w\\(|->|\\[|\\bD_|[=(,] ?\\*)[^;{}\\n])+;\\n)?(?:[ \\t]*@IDENT@ = (?:(?!\\w\\(|->|\\[|\\bD_|[=(,] ?\\*)[^;{}\\n])+;\\n)?(?:[ \\t]*@IDENT@ = (?:(?!\\w\\(|->|\\[|\\bD_|[=(,] ?\\*)[^;{}\\n])+;\\n)?)(?P<i>[ \\t]*)(?P<head>(?:if \\([^;{}\\n]+\\) \\{\\n[ \\t]*@IDENT@: ?(?:\\{ ?)?|(?:if \\([^;{}\\n]+\\) \\{\\n[ \\t]*)?do \\{|while \\([^;{}\\n]+\\) \\{)\\n)(?P<pre>[^{}]*?)\\(u16\\) ?(?:\\((?:s16|s32|u32)\\) ?)?\\((?P<x>@IDENT@) << (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)(?![\\s\\S]*\\b(?P=x) ?(?:[-+*/%|&^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^lsls (?P<r>r\\d), (?:r\\d, )?#0x0*{=k + 16:X}\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:asrs|lsrs) (?P=r), (?:r\\d, )?#0x10$"
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{x}"
+          }
+        }
+      ],
+      "declare": "u16 __half_{x};",
+      "replace": "{i}__half_{x} = {x} << {k};\n{run}{i}{head}{pre}__half_{x}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<head>(?:if \\([^;{}\\n]+\\) \\{\\n[ \\t]*@IDENT@: ?(?:\\{ ?)?|(?:if \\([^;{}\\n]+\\) \\{\\n[ \\t]*)?do \\{|while \\([^;{}\\n]+\\) \\{)\\n)(?P<pre>[^{}]*?)\\(u16\\) ?(?:\\((?:s16|s32|u32)\\) ?)?\\((?P<x>@IDENT@) << (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)(?![\\s\\S]*\\b(?P=x) ?(?:[-+*/%|&^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "asm_matches": "^lsls (?P<r>r\\d), (?:r\\d, )?#0x0*{=k + 16:X}\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:asrs|lsrs) (?P=r), (?:r\\d, )?#0x10$"
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{x}"
+          }
+        }
+      ],
+      "declare": "u16 __half_{x};",
+      "replace": "{i}__half_{x} = {x} << {k};\n{i}{head}{pre}__half_{x}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_halfword_shift_local"
+  }
+}
