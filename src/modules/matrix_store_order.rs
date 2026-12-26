@@ -7,6 +7,10 @@
 //! store counts by its first destination): the run in row-major and in column-major order of that matrix. KMC GCC
 //! 2.7.2 -g, a rotation builder of nine chained pair stores drafted in the target's scheduled order: 1260 -> 0 with
 //! the rows in order; no single swap improved.
+//!
+//! A chain that fills several places of that same matrix (`m[3][0] = m[3][1] = .. = 0.0f;`) has no place in either order:
+//! the run is also tried with such chains left where they stand. KMC GCC 2.7.2 -g, a part's display list whose 3x3
+//! rotation is copied column by column before the zeros: 66 -> 0, against 660 with the chain sorted in.
 use super::integer_repair_support::view;
 use super::pattern_repairs::{re, re_m};
 use super::{cs, RustRepairMeta};
@@ -75,12 +79,27 @@ fn number(text: &str) -> Option<u64> {
 
 /// Runs of six or more stores whose first destination is `PATH[i][j]`, one matrix a run: row-major, then column-major.
 fn grids(source: &[char], body: &[char], opening: usize) -> Vec<(Text, Text)> {
+    let mut out = grid_orders(source, body, opening, false);
+    for child in grid_orders(source, body, opening, true) {
+        if !out.contains(&child) {
+            out.push(child);
+        }
+    }
+    out
+}
+
+/// `grids` with every store a member of its run, or with a chain inside the one matrix ending the run it stands in.
+fn grid_orders(source: &[char], body: &[char], opening: usize, chains_stay: bool) -> Vec<(Text, Text)> {
     let store = re_m(r"^[ \t]*([A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*)\[(0x[0-9A-Fa-f]+|\d+)\]\[(0x[0-9A-Fa-f]+|\d+)\] = [^;\n]*;[ \t]*\n");
     let mut runs: Vec<Vec<(String, (u64, u64), usize, usize)>> = vec![];
     for m in store.find_all(body) {
         let text = |k: usize| body[m[2 * k].unwrap()..m[2 * k + 1].unwrap()].iter().collect::<String>();
         let (Some(i), Some(j)) = (number(&text(2)), number(&text(3))) else { continue };
         let item = (text(1), (i, j), opening + m[0].unwrap(), opening + m[1].unwrap());
+        let value: String = body[m[7].unwrap()..m[1].unwrap()].iter().collect();
+        if chains_stay && value.split('=').skip(1).any(|d| d.trim().strip_prefix(item.0.as_str()).is_some_and(|rest| rest.starts_with('['))) && value.matches('=').count() > 1 {
+            continue;
+        }
         match runs.last_mut() {
             Some(run) if run.last().is_some_and(|l| l.0 == item.0 && l.3 == item.2) => run.push(item),
             _ => runs.push(vec![item]),
@@ -133,6 +152,18 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert!(out[0].contains("p->k = 2;\n    p->mat.m[0][0] = p->inv.m[0][0] = a + b;\n    p->mat.m[0][1] = p->inv.m[1][0] = b;\n    p->mat.m[1][0] = p->inv.m[0][1] = a * b;\n    p->mat.m[1][1] = p->inv.m[1][1] = a;\n    p->mat.m[2][0] = p->inv.m[0][2] = -b;\n    p->mat.m[2][1] = p->inv.m[1][2] = -a;\n    return;"));
         assert!(out[1].contains("p->k = 2;\n    p->mat.m[0][0] = p->inv.m[0][0] = a + b;\n    p->mat.m[1][0] = p->inv.m[0][1] = a * b;\n    p->mat.m[2][0] = p->inv.m[0][2] = -b;\n    p->mat.m[0][1]"));
+    }
+
+    #[test]
+    fn a_chain_inside_the_matrix_may_stay_where_it_is() {
+        let copies = |order: &[(u8, u8)]| order.iter().map(|(i, j)| format!("    m[{i}][{j}] = r[{i}][{j}];\n")).collect::<String>();
+        let zeros = "    m[0][3] = m[1][3] = 0.0f;\n";
+        let src = format!("void f(float r[3][3]) {{\n{}{zeros}}}\n", copies(&[(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]));
+        let out: Vec<String> = variants(&cs(&src), &cs("f")).iter().map(|(_, t)| t.iter().collect()).collect();
+        let wanted = format!("{}{zeros}", copies(&[(0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)]));
+        assert!(out.iter().any(|c| c.contains(&wanted)), "{out:?}");
+        // the order with the chain among them is still offered
+        assert!(out.iter().any(|c| c.contains("m[0][2] = r[0][2];\n    m[0][3] = m[1][3] = 0.0f;\n    m[1][0]")), "{out:?}");
     }
 
     #[test]
