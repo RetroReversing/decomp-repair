@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "split_reused_alloc_matrix_ptr",
+  "description": "When a `void *p;` local receives two separate allocations from the same zero-argument allocator (`p = alloc(); ... p = alloc();`), each converted to a physical address with `- 0x80000000`, splitting the second allocation into its own local `void *p2;` lets KMC GCC 2.7.2 `-O2 -g` keep the returned pointers in `$s0` and the `0x80000000` mask in `$s2` instead of rotating `$s0..$s7` and `$fp`. Case: rainbow-six `func_80054170` (155 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `1331 -> 0` (exact match, all 157/157 lines).",
+  "families": [
+    "split_reused_alloc_matrix_ptr"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)void \\*(?P<p>@IDENT@);\\n(?P<mid>[\\s\\S]*?)(?P=ind)(?P=p) = (?P<fn>@IDENT@)\\(\\);\\n(?P=ind)(?P<c1>@IDENT@)\\((?P=p),(?P<args1>[^\\n]+)\\);\\n(?P<mid2>[\\s\\S]*?)(?P=ind)(?P=p) = (?P=fn)\\(\\);\\n(?P=ind)(?P<c2>@IDENT@)\\((?P=p)\\);\\n(?P<mid3>[\\s\\S]*?)(?P<end>\\(u32\\)(?P=p) - 0x80000000;)",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$s[0-7],[ \\t]*\\(0x80000000 >> 16\\)"
+        }
+      ],
+      "replace": "{ind}void *{p};\n{ind}void *{p}2;\n{mid}{ind}{p} = {fn}();\n{ind}{c1}({p},{args1});\n{mid2}{ind}{p}2 = {fn}();\n{ind}{c2}({p}2);\n{mid3}(u32){p}2 - 0x80000000;"
+    }
+  ],
+  "children": {
+    "all": "split_reused_alloc_matrix_ptr"
+  }
+}
