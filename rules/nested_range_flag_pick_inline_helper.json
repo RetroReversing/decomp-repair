@@ -1,0 +1,39 @@
+{
+ "schema": 1,
+ "id": "nested_range_flag_pick_inline_helper",
+ "description": "m2c's nested pick of a byte code by two tests of two flags each, `r = A; if (!(x & y)) { ..; r = B; if (!(x2 & y2)) { r = 0; } }` with `r` a byte stored to a global next, written with the inner pick as the inline helper it came from: `if (x & y) { r = A; } else { ..; r = pick(x2 & y2, B); }`. The helper's byte return value is what counts: spelled out in place, or with a word result, jump.c turns `B or 0` into arithmetic on the flag (`sll v0, v0, 1`, or the flag itself for 1) and the target's `bnez; li B; move zero` is lost. Without the else arm the code also lands in another register. Case: a 119-instruction N64 angle-range routine (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): 745 -> 55, and 0 once the double constants are literals.",
+ "families": [
+  "nested_range_flag_pick_inline_helper"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<a>\\d+);[ \\t]*\\n[ \\t]*if \\(!\\((?P<c>@IDENT@ & @IDENT@)\\)\\) \\{[ \\t]*\\n(?P<mid>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n)(?P<in>[ \\t]*)(?P=r) = (?P<b>\\d+);[ \\t]*\\n[ \\t]*if \\(!\\((?P<d>@IDENT@ & @IDENT@)\\)\\) \\{[ \\t]*\\n[ \\t]*(?P=r) = 0;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "r",
+      "type": "(?:s8|u8)"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "mid",
+      "word": "{r}"
+     }
+    }
+   ],
+   "replace": "{lead}if ({c}) {\n{lead}    {r} = {a};\n{lead}} else {\n{mid}{in}{r} = __pick_or_zero({d}, {b});\n{lead}}"
+  }
+ ],
+ "prepend_unless_declared": {
+  "pattern": "\\b__pick_or_zero\\s*\\(\\s*s32\\b",
+  "text": "static inline s8 __pick_or_zero(s32 set, s32 code) {\n    if (set) {\n        return code;\n    }\n    return 0;\n}\n"
+ },
+ "children": {
+  "all": "nested_range_flag_pick_inline_helper"
+ }
+}
