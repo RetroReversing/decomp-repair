@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_xor_guarded_do_byte_flag_while",
+  "description": "m2c's loop `s = 0; .. if ((X ^ K) != 0) { do { BODY } while ((X != K) & (s ^ 1)); }` written as the loop it was, `while ((X != K) & !s) { BODY }`, with `s` the byte flag that makes it: only 0 and 1 are stored in it. The first test is the loop's own, copied to the front with `s` known to be 0. With `s` a byte GCC makes `!s` an `xori` and `X != K` an `xori; sltu`; with a word flag, or `s ^ 1` written out, the test comes apart into a branch. KMC GCC 2.7.2 -G0 -mips3 -O2, a 556-instruction N64 camera path routine: 1075 -> 0 undone alone from the finished source (200 with the flag still a word, 1285 with `s ^ 1`).",
+  "families": [
+    "m2c_xor_guarded_do_byte_flag_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\(\\((?P<x>[^;{}()^]+?) \\^ (?P<k>\\w+)\\) != 0\\) \\{\\s*do \\{[ \\t]*\\n(?P<b>@BODY@)\\} while \\(\\((?P=x) != (?P=k)\\) & \\((?P<s>@IDENT@) \\^ 1\\)\\);\\s*\\}",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{s} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{s} = (?!0;)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "(?:&{s}\\b|\\b{s} (?:[-+*/|&^]|<<|>>)= |\\b{s} = (?![01];)|\\b{s}(?:\\+\\+|--)|(?:\\+\\+|--){s}\\b)"
+          }
+        }
+      ],
+      "replace": "{i}while (({x} != {k}) & !{s}) {\n{b}}"
+    },
+    {
+      "match": "^(?P<j>[ \\t]*)s32 @SAME:s@;",
+      "replace": "{j}u8 {same:s};"
+    }
+  ],
+  "children": {
+    "all": "m2c_xor_guarded_do_byte_flag_while"
+  }
+}

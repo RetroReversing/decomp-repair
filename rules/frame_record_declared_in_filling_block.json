@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "frame_record_declared_in_filling_block",
+  "description": "A record local declared with the function's own locals but filled and read in one nested block only, `Rec r; .. f(.., &p, ..); .. if (c) { r.flags = v; .. }`, declared at the head of that block. GCC 2.7.2 gives a block's aggregate its frame home when the block opens, and a scalar whose address is taken gets its own at the first `&`: declared at the top the record lies below the scalar the earlier call fills, declared in the block above it. KMC GCC 2.7.2 -G0 -mips3 -O2, a 556-instruction N64 camera path routine: 55 -> 0 as the last step (stack rows only).",
+  "families": [
+    "frame_record_declared_in_filling_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<d>(?:struct \\{[^{}]*\\}|@IDENT@) (?P<r>@IDENT@);)[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?&(?P<o>@IDENT@)[,)](?:(?!\\b(?P=r)\\b)[\\s\\S])*?\\{[ \\t]*\\n)(?P<i>[ \\t]*)(?P<rest>(?P=r)\\.@BODY@\\})(?![\\s\\S]*\\b(?P=r)\\b)",
+      "replace": "{mid}{i}{d}\n\n{i}{rest}"
+    }
+  ],
+  "children": {
+    "all": "frame_record_declared_in_filling_block"
+  }
+}

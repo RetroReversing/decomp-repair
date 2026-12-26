@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "parallel_member_arrays_store_chained",
+  "description": "One value stored to the same element of two member arrays of one record, `R.a[R.n].x = v; R.b[R.n].x = v;`, written as one chained assignment, `R.b[R.n].x = R.a[R.n].x = v;` (a chain stores its last target first, so the order of the stores stays). The value is a local, a frame element or a literal, never a call. GCC forms the two addresses from one load of the index; as two statements the index is loaded and scaled again after the first store. KMC GCC 2.7.2 -G0 -mips3 -O2, a 556-instruction N64 camera path routine: ten pairs at once 17928 -> 13555, and join_tail_arm_inline then reaches 8259 (16329 without it).",
+  "families": [
+    "parallel_member_arrays_store_chained",
+    "parallel_member_arrays_store_chained_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<r>@IDENT@)\\.(?P<a>@IDENT@)\\[(?P<n>[^\\[\\];{}\\n]+)\\](?P<m>(?:\\.@IDENT@)?) = (?P<v>(?:\\((?:f32|s32|s16|u16|u8)\\) ?)*-?[\\w.]+(?:\\[\\w+\\])?);[ \\t]*\\n[ \\t]*(?P=r)\\.(?P<b>@IDENT@)\\[(?P=n)\\](?P=m) = (?P=v);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}{r}.{b}[{n}]{m} = {r}.{a}[{n}]{m} = {v};"
+    }
+  ],
+  "children": {
+    "all": "parallel_member_arrays_store_chained",
+    "each": {
+      "family": "parallel_member_arrays_store_chained_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
