@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "global_ptr_deref_to_struct_member",
+  "description": "A global word pointer dereferenced twice around a call that takes its address, `extern s32 *G; ... G2 = *G; f(&G, *G);`, typed as a struct pointer so the first word is a named member (`struct __node_G { s32 val; }; extern struct __node_G *G; ... G2 = G->val; f(&G, G->val);`). On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, this lets the scheduler hoist the second load and `&G` ahead of `lui`/`sw G2`. Gated on that `lw; lw; lui; addiu; lui; sw` order in the target assembly. Case: a 17-instruction N64 list-head pop helper (`func_80040BC8`), 120 -> 0 under `-g` (440 -> 0 overall).",
+  "families": [
+    "global_ptr_deref_to_struct_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "lui",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g2>@IDENT@)\\s*=\\s*\\*(?P<g>@IDENT@);\\s*\\n(?P=lead)(?P<fn>@IDENT@)\\(&(?P=g),\\s*\\*(?P=g)\\);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<v>\\$\\w+), 0x0\\((?P<p>\\$\\w+)\\)\\nlw \\$a1, 0x0\\((?P=p)\\)\\nlui \\$a0, %hi\\({g}\\)\\naddiu \\$a0, \\$a0, %lo\\({g}\\)\\nlui \\$at, %hi\\({g2}\\)\\nsw (?P=v), %lo\\({g2}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}{g2} = {g}->val;\n{lead}{fn}(&{g}, {g}->val);"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^extern\\s+s32\\s+\\*@SAME:g@;",
+      "replace": "struct __node_{same:g} { s32 val; };\nextern struct __node_{same:g} *{same:g};"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<ret>\\w+)\\s+@SAME:fn@\\(s32 \\*\\*,\\s*s32\\);",
+      "replace": "{ret} {same:fn}(void *, s32);"
+    }
+  ],
+  "children": {
+    "all": "global_ptr_deref_to_struct_member",
+    "require_all_sites": true
+  }
+}
