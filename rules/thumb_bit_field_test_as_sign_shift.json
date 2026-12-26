@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_bit_field_test_as_sign_shift",
+  "description": "A one-bit field of a byte tested alone, `if (o->f)` or `if (!o->f)`, written as its byte shifted until the bit is the sign: `if ((s32)(((u8 *) o)[K] << N) < 0)` and `if (!((u32)(((u8 *) o)[K] << N) >> 0x1F))`. old_agbcc tests a field with a mask in a register (`movs r1, #8; ands r0, r1`); where the target has `lsls r0, r0, #28` and a sign branch, the source worked on the byte. The byte and the shift come from the record's declaration. Only where the target shifts at all. A GBA movement routine of about 1,150 instructions: 10155 -> 7505, all four tests together.",
+  "families": [
+    "thumb_bit_field_test_as_sign_shift",
+    "thumb_bit_field_test_as_sign_shift_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|unsigned char) : 1 at (?P<byte>\\w+) bit (?P<bit>\\d) mask \\w+"
+          }
+        }
+      ],
+      "replace": "if ((s32)(((u8 *) {o})[{type_of:byte}] << {=31 - bit}) < 0)"
+    },
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*!(?P<o>@IDENT@)->(?P<f>@IDENT@)[ \\t]*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "f",
+            "type": "(?:u8|unsigned char) : 1 at (?P<byte>\\w+) bit (?P<bit>\\d) mask \\w+"
+          }
+        }
+      ],
+      "replace": "if (!((u32)(((u8 *) {o})[{type_of:byte}] << {=31 - bit}) >> 0x1F))"
+    }
+  ],
+  "children": {
+    "all": "thumb_bit_field_test_as_sign_shift",
+    "each": {
+      "family": "thumb_bit_field_test_as_sign_shift_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

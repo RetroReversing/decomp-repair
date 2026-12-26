@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "null_tested_resolver_call",
+  "description": "A call of a `static` helper that hands a null argument back itself, guarded by the caller's own test, `o = p->link ? resolve(p->link) : 0;`, written as the plain call, `o = resolve(p->link);`. The helper is written out in place, so the caller's test is a second one of the same value, with its own zero and its own jump. The value is the same: the helper tests its argument and returns it when it is null. A GBA movement routine: 34717 -> 34432.",
+  "families": [
+    "null_tested_resolver_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 128,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<x>@IDENT@(?:->@IDENT@)?)[ \\t]*(?:!=[ \\t]*(?:0|NULL)[ \\t]*)?\\?[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P=x)[ \\t]*\\)[ \\t]*:[ \\t]*(?:0|NULL)\\b",
+      "where": [
+        {
+          "helper_like": {
+            "group": "f",
+            "definition": "\\((?:const )?\\w+ \\*(?P<h>\\w+)\\) \\{ [^{}]*?if \\((?P=h)(?: != (?:0|NULL))?\\) (?:\\{ )?return [^;{}]*;(?: \\})? return (?:\\(\\w+ \\*\\) ?)?(?:0|NULL|(?P=h)); \\}"
+          }
+        }
+      ],
+      "replace": "{f}({x})"
+    }
+  ],
+  "children": {
+    "all": "null_tested_resolver_call",
+    "each": {
+      "family": "null_tested_resolver_call",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

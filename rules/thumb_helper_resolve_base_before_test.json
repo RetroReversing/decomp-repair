@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_helper_resolve_base_before_test",
+  "description": "A `static` helper that turns a handle into a pointer, `if (h) return (T *)(*(u32 *) 0x03000000 + *h); return (T *) h;`, with the heap's base read first and from its symbol: `extern u32 D_03000000; u32 base_ = D_03000000; if (h) return (T *)(base_ + *h); return (T *) h;`. The target loads the base before it tests the handle, and a symbol's address stays in the literal pool where a number is a constant cse may build another from. A GBA movement routine: 34912 -> 34717.",
+  "families": [
+    "thumb_helper_resolve_base_before_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 128,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<h>@IDENT@)[ \\t]*\\)\\s*return[ \\t]*\\([ \\t]*(?P<t>@IDENT@[ \\t]*\\*)[ \\t]*\\)[ \\t]*\\([ \\t]*\\*[ \\t]*\\([ \\t]*(?P<w>u32|s32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<k>0[23][0-9A-Fa-f]{6})[ \\t]*\\+[ \\t]*\\*[ \\t]*(?P=h)[ \\t]*\\)[ \\t]*;(?P<rest>\\s*return[ \\t]*[^;{}]*;)",
+      "replace": "{lead}extern {w} D_{k};\n{lead}{w} base_ = D_{k};\n\n{lead}if ({h})\n{lead}    return ({t})(base_ + *{h});{rest}"
+    },
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<h>@IDENT@)[ \\t]*\\)\\s*return[ \\t]*\\([ \\t]*(?P<t>@IDENT@[ \\t]*\\*)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<g>[A-Za-z]\\w*)[ \\t]*\\+[ \\t]*\\*[ \\t]*(?P=h)[ \\t]*\\)[ \\t]*;(?P<rest>\\s*return[ \\t]*[^;{}]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<w>u32|s32)"
+          }
+        }
+      ],
+      "replace": "{lead}{type_of:w} base_ = {g};\n\n{lead}if ({h})\n{lead}    return ({t})(base_ + *{h});{rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_helper_resolve_base_before_test"
+  }
+}
