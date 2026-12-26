@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "inner_counter_reset_at_loop_top",
-  "description": "An inner loop's counter set before the outer `do` and again as the outer body's last statement (m2c's rotation of a nested `for`), set once at the top of the outer body: GCC then loads the constant instead of copying the outer counter's register.",
+  "description": "An inner loop's counter set before the outer `do` and again as the outer body's last statement (m2c's rotation of a nested `for`), set once at the top of the outer body: GCC then loads the constant instead of copying the outer counter's register. Up to three simple statements that don't name the counter may follow the lower reset (`j = 0; t = a * 8; i += 1; } while (i < n);`), and the outer test must not read it. Case: a 113-instruction N64 table clear (SN GCC 2.8.1 -O2 -mips3), the inner loop m2c's `goto` loop with the reset before the outer step: 10 -> 0.",
   "families": [
     "inner_counter_reset_at_loop_top"
   ],
@@ -11,8 +11,8 @@
   "order": 64,
   "sites": [
     {
-      "match": "^[ \\t]*(?P<var>@IDENT@) = (?P<k>-?\\w+);[ \\t]*\\n(?P<do>[ \\t]*do \\{[ \\t]*\\n)(?P<body>(?:(?!\\bcontinue\\b)[\\s\\S])*?)(?P<in>[ \\t]*)(?P=var) = (?P=k);[ \\t]*\\n(?P<end>[ \\t]*\\} while \\([^;{}]*\\);)(?![\\s\\S]*\\b(?P=var)\\b)",
-      "replace": "{do}{in}{var} = {k};\n{body}{end}"
+      "match": "^[ \\t]*(?P<var>@IDENT@) = (?P<k>-?\\w+);[ \\t]*\\n(?P<do>[ \\t]*do \\{[ \\t]*\\n)(?P<body>(?:(?!\\bcontinue\\b)[\\s\\S])*?)(?P<in>[ \\t]*)(?P=var) = (?P=k);[ \\t]*\\n(?P<after>(?:(?![^\\n]*\\b(?P=var)\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=var)\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?P=var)\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?)(?P<end>[ \\t]*\\} while \\((?:(?!\\b(?P=var)\\b)[^;{}])*\\);)(?![\\s\\S]*\\b(?P=var)\\b)",
+      "replace": "{do}{in}{var} = {k};\n{body}{after}{end}"
     }
   ],
   "children": {
