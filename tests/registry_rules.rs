@@ -761,3 +761,14 @@ fn a_local_step_read_once_after_a_block_is_written_in_the_index() {
         assert!(run(&src.replacen(from, to, 1)).is_empty(), "{to}");
     }
 }
+
+#[test]
+fn a_calls_shifted_halves_are_named_first_from_m2cs_spelling_too() {
+    let run = |src: &str| thumb_children("rule:thumb_shifted_pair_call_arguments_halfword_locals", src, "\tldr r0, [r0]\n");
+    let half = |at: &str| format!("(u32) (M2C_FIELD(p, s32 *, {at}) << 8) >> 0x10");
+    let src = format!("void f(void *p) {{\n    *(s32 *)0x03000010 = spawn(3, (u16) (({}) + 0x50), {}, {});\n}}\n", half("4"), half("8"), half("0xC"));
+    let out = run(&src);
+    assert_eq!(out.len(), 1);
+    assert!(out[0].contains("__got = spawn(3, (u16) ((__half_a) + 0x50), __half_b, __half_c); *(s32 *)0x03000010 = __got;"), "{}", out[0]);
+    assert!(run(&src.replace("spawn(3, (u16)", "spawn(3, (s8)")).is_empty());
+}
