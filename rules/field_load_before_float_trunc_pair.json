@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "field_load_before_float_trunc_pair",
+  "description": "When two `s32` locals initialized from truncated float products are followed by two `s32` field loads and a third `s32` field load from a pointer local (`w = (s32)(...); h = (s32)(...); x = ...; y = ...; t = p->f;`), and the target emits `lh $s1, off($s0)` before `trunc.w.s`, moving `s32 t = p->f;` ahead of `w` and `h` lets KMC GCC 2.7.2 `-O2 -g` allocate `t` to `$s1` before `x`/`y` (`$s2`/`$s3`) and emit the `lh` right after saving `$s0`. Case: rainbow-six `func_80042780` (115 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `220 -> 0` (exact match, all 123/123 lines).",
+  "families": [
+    "field_load_before_float_trunc_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<l1>s32 @IDENT@ = \\(s32\\)\\([^;\\n]+\\);\\n)(?P=ind)(?P<l2>s32 @IDENT@ = \\(s32\\)\\([^;\\n]+\\);\\n)(?P=ind)(?P<l3>s32 @IDENT@ = [^;\\n]+;\\n)(?P=ind)(?P<l4>s32 @IDENT@ = [^;\\n]+;\\n)(?P=ind)(?P<lt>s32 @IDENT@ = (?P<p>@IDENT@)->@IDENT@;\\n)",
+      "where": [
+        {
+          "asm_matches": "lh[ \\t]+\\$s1,[ \\t]*(?:0x)?[0-9A-Fa-f]+\\(\\$s0\\)[\\s\\S]*?trunc\\.w\\.s"
+        }
+      ],
+      "replace": "{ind}{lt}{ind}{l1}{ind}{l2}{ind}{l3}{ind}{l4}"
+    }
+  ],
+  "children": {
+    "all": "field_load_before_float_trunc_pair"
+  }
+}
