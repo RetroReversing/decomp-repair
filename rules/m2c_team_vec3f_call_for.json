@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "m2c_team_vec3f_call_for",
+  "families": [
+    "m2c_team_vec3f_call_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's `do-while` scan over a `0xD0`-stride table (with `*(s32 *)&sp[0..2]` word-passed `f32[3]` argument, `&= -(fn(x, c2) == 0)`, and trailing `mask = -(field != 0); ret = ok & mask;`) into a clean `for` loop with typed `__r_vec3f_t`/`__r_sub_t`/`__r_arg0_t`/`__r_team_t` structs, passing `__r_vec3f_t` by value, dropping the dead `f32 spXX[3];` buffer, and using plain `if (fn(x, c2)) ok = 0; if (field == 0) ok = 0;` checks. Under KMC GCC 2.7.2 `-O2 -g`, this recovers the exact `0x50` frame, `sll 1/2/4` index sequence, 3x `sub->pos` reload before the call, and `sltiu/negu/and` mask idiom. Case: rainbow-six `func_80032320` (95 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): 1630 -> 0 (186 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "swc1",
+        "jal",
+        "sltiu",
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "(?:M2C_UNK|void|s32|u32|int)[ \\t]+(?P<fn_vec>@IDENT@)[ \\t]*\\([ \\t]*(?P<t0>[^,)]+)[ \\t]*,[ \\t]*(?:M2C_UNK32|s32|u32|int)[ \\t]*,[ \\t]*(?:M2C_UNK32|s32|u32|int)[ \\t]*,[ \\t]*(?:M2C_UNK32|s32|u32|int)[ \\t]*\\);",
+      "where": [
+        {
+          "asm_matches": "lw\\s+\\$a1,\\s*(?P<off>0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\s*\\n\\s*lw\\s+\\$a2,\\s*0x[0-9a-fA-F]+\\(\\$sp\\)\\s*\\n\\s*lw\\s+\\$a3,\\s*0x[0-9a-fA-F]+\\(\\$sp\\)\\s*\\n\\s*jal\\s+{fn_vec}\\b"
+        }
+      ],
+      "replace": "typedef struct { f32 x, y, z; } __r_vec3f_t;\nvoid {fn_vec}({t0}, __r_vec3f_t);",
+      "in": "declarations"
+    },
+    {
+      "required": true,
+      "match": "(?P<ind>[ \\t]*)(?P<ok>@IDENT@) = 1;\\n(?P=ind)(?P<i>@IDENT@) = 0;\\n(?P=ind)if \\(\\*\\(s32 \\*\\)\\(D_(?P<ga>8[0-9A-F]{7}) \\+ (?P<ocnt>0x[0-9A-F]+) \\+ \\((?P<arg1>@IDENT@) \\* 0xD0\\)\\) > 0\\) \\{\\n[ \\t]*(?P<vt>@IDENT@) = (?P=arg1) \\* 3;\\n[ \\t]*do \\{\\n[ \\t]*(?P<stride>@IDENT@) = \\(\\((?P=vt) \\* 4\\) \\+ (?P=arg1)\\) \\* 0x10;\\n[ \\t]*(?P<obj>@IDENT@) = \\*\\(s32 \\*\\)\\(D_(?P=ga) \\+ (?P<oarr>0x[0-9A-F]+) \\+ \\((?P=i) \\* 4\\) \\+ (?P=stride)\\);\\n[ \\t]*if \\((?P<fn_chk>@IDENT@)\\((?P=obj), (?P<c1>0x[0-9A-Fa-f]+|\\d+)\\) != 0\\) \\{\\n[ \\t]*(?P<vp>@IDENT@) = M2C_FIELD\\(M2C_FIELD\\((?P<arg0>@IDENT@), M2C_UNK \\*\\*, (?P<osub>0x[0-9A-F]+)\\), f32 \\*\\*, (?P<opos>0x[0-9A-F]+)\\);\\n[ \\t]*(?P<sp>@IDENT@)\\[0\\] = (?P=vp)\\[0\\];\\n[ \\t]*(?P=sp)\\[1\\] = (?P=vp)\\[1\\];\\n[ \\t]*(?P=sp)\\[2\\] = (?P=vp)\\[2\\];\\n[ \\t]*(?P<fn_pre>@IDENT@)\\((?P=obj), 0, 0\\);\\n[ \\t]*(?P<fn_vec>@IDENT@)\\((?P=obj), \\*\\(s32 \\*\\)&(?P=sp)\\[0\\], \\*\\(s32 \\*\\)&(?P=sp)\\[1\\], \\*\\(s32 \\*\\)&(?P=sp)\\[2\\]\\);\\n[ \\t]*M2C_FIELD\\((?P=arg0), s32 \\*, (?P<ores>0x[0-9A-F]+)\\) = \\(s32\\) \\(M2C_FIELD\\((?P=arg0), s32 \\*, (?P=ores)\\) \\+ 1\\);\\n[ \\t]*\\}\\n[ \\t]*(?P=ok) &= -\\((?P=fn_chk)\\((?P=obj), (?P<c2>0x[0-9A-Fa-f]+|\\d+)\\) == 0\\);\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=vt) = (?P=arg1) \\* 3;\\n[ \\t]*\\} while \\((?P=i) < \\*\\(s32 \\*\\)\\(D_(?P=ga) \\+ (?P=ocnt) \\+ (?P=stride)\\)\\);\\n(?P=ind)\\}\\n(?P=ind)(?P<mask>@IDENT@) = -\\(M2C_FIELD\\((?P=arg0), s32 \\*, (?P=ores)\\) != 0\\); (?P<ret>@IDENT@) = (?P=ok) & (?P=mask);\\n(?P=ind)if \\((?P=ret) != 0\\) \\{\\n[ \\t]*(?P<fn_done>@IDENT@)\\(\\);\\n(?P=ind)\\}\\n(?P=ind)return (?P=ret);",
+      "where": [
+        {
+          "asm_matches": "sltiu\\s+\\$\\w+,\\s*\\$\\w+,\\s*0x1\\s*\\n\\s*negu\\s+\\$\\w+,\\s*\\$\\w+\\s*\\n\\s*and\\s+"
+        },
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*%hi\\(D_{ga}\\s*\\+\\s*{ocnt}\\)"
+        },
+        {
+          "asm_matches": "lwc1\\s+\\$fv0,\\s*0x0\\(\\$v0\\)"
+        }
+      ],
+      "drop_unused": [
+        "vt",
+        "stride",
+        "vp",
+        "sp",
+        "mask",
+        "ret"
+      ],
+      "replace": "{ind}{ok} = 1;\n{ind}for ({i} = 0; {i} < D_{=hex(ga) + hex(oarr):08X}[{arg1}].count; {i}++) {\n{ind}    {obj} = D_{=hex(ga) + hex(oarr):08X}[{arg1}].objs[{i}];\n{ind}    if ({fn_chk}({obj}, {c1})) {\n{ind}        __r_vec3f_t pos;\n{ind}        pos.x = ((__r_arg0_t *){arg0})->sub->pos->x;\n{ind}        pos.y = ((__r_arg0_t *){arg0})->sub->pos->y;\n{ind}        pos.z = ((__r_arg0_t *){arg0})->sub->pos->z;\n{ind}        {fn_pre}({obj}, 0, 0);\n{ind}        {fn_vec}({obj}, pos);\n{ind}        ((__r_arg0_t *){arg0})->count++;\n{ind}    }\n{ind}    if ({fn_chk}({obj}, {c2})) {\n{ind}        {ok} = 0;\n{ind}    }\n{ind}}\n{ind}if (((__r_arg0_t *){arg0})->count == 0) {\n{ind}    {ok} = 0;\n{ind}}\n{ind}if ({ok}) {\n{ind}    {fn_done}();\n{ind}}\n{ind}return {ok};",
+      "declare_above": "typedef struct { u8 pad0[{opos}]; __r_vec3f_t *pos; } __r_sub_t; typedef struct { u8 pad0[{osub}]; __r_sub_t *sub; u8 pad1[{ores} - {osub} - 4]; s32 count; } __r_arg0_t; typedef struct { s32 objs[0x32]; s32 count; s32 padCC; } __r_team_t; extern __r_team_t D_{=hex(ga) + hex(oarr):08X}[];"
+    },
+    {
+      "required": true,
+      "match": "[ \\t]*f32 (?P<sp>sp[0-9A-Fa-f]+)\\[3\\];\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_team_vec3f_call_for",
+    "require_all_sites": true
+  }
+}
