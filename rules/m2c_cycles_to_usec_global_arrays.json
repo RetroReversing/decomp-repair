@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_cycles_to_usec_global_arrays",
+  "families": [
+    "m2c_cycles_to_usec_global_arrays"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's garbled `OS_CYCLES_TO_USEC(osGetTime())` call (`func_...((t << 6) | (lo >> 0x1A), lo << 6, 0, 0xBB8)`) and its three `D_BASE + 0xOFF` indexed byte/word/u64 stores into separate address-named typed arrays (`extern u8 D_...[]; extern s32 D_...[]; extern u64 D_...[];`) with `D_u64[i] = (osGetTime() * 64) / 3000;`. Under KMC GCC 2.7.2 `-O2 -g`, restoring the native 64-bit division and separate array externs matches the exact `__udivdi3` call and `%hi/%lo` scheduling. Case: rainbow-six `func_80011CC4` (32 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 1286 -> 0 (1446 -> 1060 under `-O2`, where `func_8007B110` is GCC's `__udivdi3`).",
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "srl",
+        "or",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)\\*\\(D_(?P<a>8[0-9A-Fa-f]{7})[ \\t]*\\+[ \\t]*(?P<off1>0[xX][0-9A-Fa-f]+)[ \\t]*\\+[ \\t]*(?P<idx>@IDENT@)\\)[ \\t]*=[ \\t]*(?P<val1>0x[0-9A-Fa-f]+|\\d+);\\n(?P=ind)\\*\\(D_(?P=a)[ \\t]*\\+[ \\t]*(?P<off2>0[xX][0-9A-Fa-f]+)[ \\t]*\\+[ \\t]*\\((?P=idx)[ \\t]*\\*[ \\t]*4\\)\\)[ \\t]*=[ \\t]*(?P<val2>@IDENT@);\\n(?P=ind)(?P<t>@IDENT@)[ \\t]*=[ \\t]*osGetTime\\(\\);\\n(?P=ind)(?P<lo>@IDENT@)[ \\t]*=[ \\t]*\\(u32\\)[ \\t]*(?P=t);\\n(?P=ind)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\((?P=idx)[ \\t]*\\*[ \\t]*8\\)[ \\t]*\\+[ \\t]*\\(\\(char \\*\\)D_(?P=a)[ \\t]*\\+[ \\t]*(?P<off3>0[xX][0-9A-Fa-f]+)\\);\\n(?P=ind)(?P<r>@IDENT@)[ \\t]*=[ \\t]*@IDENT@\\(\\((?P=t)[ \\t]*<<[ \\t]*6\\)[ \\t]*\\|[ \\t]*\\((?P=lo)[ \\t]*>>[ \\t]*0x1A\\),[ \\t]*\\(\\(u32\\)[ \\t]*(?P=t)\\)[ \\t]*<<[ \\t]*6,[ \\t]*0,[ \\t]*0xBB8\\);\\n(?P=ind)M2C_FIELD\\((?P=p),[ \\t]*s32 \\*,[ \\t]*0\\)[ \\t]*=[ \\t]*(?P=r);\\n(?P=ind)M2C_FIELD\\((?P=p),[ \\t]*u32 \\*,[ \\t]*4\\)[ \\t]*=[ \\t]*\\(u32\\)[ \\t]*\\(u64\\)[ \\t]*(?P=r);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "sll\\s+\\$\\w+,\\s*\\$v0,\\s*6\\s*\\n\\s*srl\\s+\\$\\w+,\\s*\\$v1,\\s*26"
+        },
+        {
+          "asm_matches": "addiu\\s+\\$a3,\\s*\\$zero,\\s*0xBB8"
+        }
+      ],
+      "declare_above": "extern u8 D_{=hex(a) + hex(off1):08X}[]; extern s32 D_{=hex(a) + hex(off2):08X}[]; extern u64 D_{=hex(a) + hex(off3):08X}[];",
+      "drop_unused": [
+        "t",
+        "lo",
+        "p",
+        "r"
+      ],
+      "replace": "{ind}D_{=hex(a) + hex(off1):08X}[{idx}] = {val1};\n{ind}D_{=hex(a) + hex(off2):08X}[{idx}] = {val2};\n{ind}D_{=hex(a) + hex(off3):08X}[{idx}] = (osGetTime() * 64) / 3000;"
+    }
+  ],
+  "children": {
+    "all": "m2c_cycles_to_usec_global_arrays"
+  }
+}
