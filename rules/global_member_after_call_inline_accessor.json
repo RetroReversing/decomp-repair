@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "global_member_after_call_inline_accessor",
+  "description": "A member of a global record read in the same statement as a later call, `out.x = G.pos.x + a * f(t);`, read through a `static inline` function that returns the record's address, `G_at()->pos.x`. The inlined call forms the address where the statement starts, before `f`, in a register that lives across it, and the member is then read from that register (`lui; addiu $s0, $s0, %lo(G)` before the `jal`, `lwc1 off($s0)` after it). Written as `G.pos.x`, GCC reads it by `%hi/%lo` after the call; a pointer local is formed in another place and moves the rest. Only when the target forms that global's address in a callee-saved register. Every such read in one child: the statements without a call keep `G.` (they share the address by cse, and rewriting them too is worse). Case: a 283-instruction N64 camera function (SN GCC 2.8.1 -O2 -mfp64): 3475 -> 0; a pointer local gave 7060, one set per case 5885, and all of the reads through the accessor 1780.",
+  "families": [
+    "global_member_after_call_inline_accessor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<g>[A-Za-z_]\\w*)\\.(?=[A-Za-z_][^;{}]*[^\\w;{}](?!(?:sizeof|if|while|for|switch|return)\\b)[A-Za-z_]\\w*\\()",
+      "replace": "{g}_at()->",
+      "declare_above": "static inline {type_of:t} *{g}_at(void) { return &{g}; }",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>[A-Za-z_]\\w*)"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$\\w+, %lo\\({g}\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "global_member_after_call_inline_accessor"
+  }
+}

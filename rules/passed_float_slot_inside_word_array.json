@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "passed_float_slot_inside_word_array",
-  "description": "A float whose address a call fills, declared beside a word array that covers its own slot (`s32 sp20[32]; f32 sp50;`, 0x50 lies in the array's 0x20..0x9F), as the array's element, `(f32 *) &sp20[12]`, and the elements read as `(s32) sp20[14]`, which convert nothing, as the floats the callee also wrote, `(s32) *(f32 *) &sp20[14]`. The float on its own takes a new slot at the frame's end, so the frame is 8 bytes too large and the third component is read as an integer. Only when the target reads the float from the slot its name gives. Case: a 278-instruction N64 camera control function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 426 -> 220, and 0 with the search's one-shot scopes opened (fence_strip).",
+  "description": "A float whose address a call fills, declared beside a word array that covers its own slot (`s32 sp20[32]; f32 sp50;`, 0x50 lies in the array's 0x20..0x9F), as the array's element, `(f32 *) &sp20[12]`, and the elements read as `(s32) sp20[14]`, which convert nothing, as the floats the callee also wrote (the two after it: it fills a vector), `(s32) *(f32 *) &sp20[14]`; every other element is still a word. The float on its own takes a new slot at the frame's end, so the frame is 8 bytes too large and the third component is read as an integer. Only when the target reads the float from the slot its name gives. Case: a 278-instruction N64 camera control function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 426 -> 220, and 0 with the search's one-shot scopes opened (fence_strip).",
   "families": [
     "passed_float_slot_inside_word_array"
   ],
@@ -39,7 +39,7 @@
         },
         {
           "region": "after",
-          "match": "\\(s32\\) {a}\\[(?P<i>\\d+)\\]",
+          "match": "\\(s32\\) {a}\\[(?P<i>{=(hex(o) - hex(b)) / 4 + 1}|{=(hex(o) - hex(b)) / 4 + 2})\\]",
           "replace": "(s32) *(f32 *) &{a}[{i}]",
           "optional": true
         }

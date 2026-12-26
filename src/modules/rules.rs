@@ -78,6 +78,9 @@
 //! Also: the guard `{"only_holds": {"group", "values": [0, 1]}}`: the local the group names can hold nothing but those
 //! integers (`only_holds`), a call giving it one counted only when the file's `static inline` callee is proven to return
 //! only them, so a rule can write code under a test that never holds.
+//! Also: `{=expression}` in the `match` of a `substitute` entry, worked out from the site's groups and what its guards lent, so
+//! an entry can name the elements a slot covers (`{a}\[{=(hex(o) - hex(b)) / 4 + 1}\]`), not every one; and a site's
+//! `"declare_above"` may be a whole one-line `static inline` function, for a helper that names what the site captured.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -508,6 +511,18 @@ pub fn same_as_ones(text: &[char]) -> Text {
     let names = finditer(&re(SAME_TEXT), text, 0, text.len());
     let bound: Vec<(String, Text)> = names.iter().map(|m| (text[m[2].unwrap()..m[3].unwrap()].iter().collect(), vec!['1'])).collect();
     fill_same(text, SAME_TEXT, &bound, false).unwrap_or_else(|| text.to_vec())
+}
+
+/// `pattern` with each `{=expression}` as `1`, for checking it before anything is captured.
+pub fn numbers_as_ones(pattern: &[char]) -> Text {
+    let (mut out, mut at): (Text, usize) = (vec![], 0);
+    for m in finditer(&re(COMPUTED), pattern, 0, pattern.len()) {
+        out.extend_from_slice(&pattern[at..m[0].unwrap()]);
+        out.push('1');
+        at = m[1].unwrap();
+    }
+    out.extend_from_slice(&pattern[at..]);
+    out
 }
 
 /// The text an earlier site bound to a name arithmetic asks for as `{same:name}` (`same:name` to the lookup).
@@ -2943,7 +2958,8 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             let substitutions = |entry: &Substitute, spans: &[(usize, usize)]| -> Option<Vec<Edit>> {
                 // (a group that took no text would make the pattern match what it never meant)
                 let empty = std::cell::Cell::new(false);
-                let filled = fill_asm_slots(&cs(&entry.pattern), |n| {
+                // (`{=expression}`, as in `asm_matches`; one without a value leaves the site alone)
+                let filled = fill_asm_slots(&fill_computed(&cs(&entry.pattern), &numbers)?, |n| {
                     let text = strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec();
                     empty.set(empty.get() || text.is_empty());
                     text
