@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "reverse_countdown_for_to_forward_for",
-  "description": "GCC 2.7.2 reverses a simple forward freelist-linking loop `for (i = 0; i < N; i++) arr[i].next = &arr[i + 1];` into a countdown `bgez` loop, causing decompilers and agents to write a backward `for (i = N - 1; i >= 0; i--)` loop (which keeps an extra counter register). Rewriting the backward loop back to `for (i = 0; i < N; i++)` lets GCC emit the exact `bgez` countdown loop (`rainbow-six/func_8001D9A0`, `gcc-2.7.2-kmc -O2 -g`: `510 -> 0`).",
+  "description": "GCC 2.7.2 reverses simple forward loops (`for (i = 0; i < N; i++) arr[i].next = &arr[i + 1];` or constant-fill loops `for (i = 0; i < N; i++) arr[i] = K;`) into countdown `bgez` loops, causing decompilers and agents to write backward `for (i = N - 1; i >= 0; i--)` loops (which keep an extra counter register or swap the `addiu` value/counter loads). Rewriting the backward loop back to `for (i = 0; i < N; i++)` lets GCC emit the exact `bgez` countdown loop (`rainbow-six/func_8001D9A0`, `gcc-2.7.2-kmc -O2 -g`: `510 -> 0`; `rainbow-six/func_800609E8`, `gcc-2.7.2-kmc -O2 -g`: `c1.c` `2140 -> 0` for `c12.c`).",
   "families": [
     "reverse_countdown_for_to_forward_for"
   ],
@@ -24,6 +24,14 @@
     {
       "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = (?P<n>0x[0-9A-Fa-f]+|[0-9]+) - 1; (?P=i) (?:>= 0|> -1); (?P=i)--\\) \\{\\s*(?P<arr>@IDENT@)\\[(?P=i)\\]\\.(?P<fld>@IDENT@) = &(?P=arr)\\[(?P=i) \\+ 1\\];\\s*\\}",
       "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    {arr}[{i}].{fld} = &{arr}[{i} + 1];\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 1; (?P=i) >= 0; (?P=i)--\\) \\{\\s*(?P<lhs>[^;\\n]+?)\\[(?P=i)\\] = (?P<rhs>-?[0-9]+|0x[0-9A-Fa-f]+);\\s*\\}",
+      "replace": "{lead}for ({i} = 0; {i} < 2; {i}++) {\n{lead}    {lhs}[{i}] = {rhs};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 3; (?P=i) >= 0; (?P=i)--\\) \\{\\s*(?P<lhs>[^;\\n]+?)\\[(?P=i)\\] = (?P<rhs>-?[0-9]+|0x[0-9A-Fa-f]+);\\s*\\}",
+      "replace": "{lead}for ({i} = 0; {i} < 4; {i}++) {\n{lead}    {lhs}[{i}] = {rhs};\n{lead}}"
     }
   ],
   "children": {
