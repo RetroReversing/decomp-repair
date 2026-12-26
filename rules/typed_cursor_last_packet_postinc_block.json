@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "typed_cursor_last_packet_postinc_block",
+  "description": "The last packet of a display list written through a typed cursor local whose step m2c wrote as the store of the global cursor, `G = &p[1]; p->unk4 = B; p->unk0 = A;`, as the packet macro's block and then the store, `{ T *__pkt = p++; __pkt->unk0 = A; __pkt->unk4 = B; } G = p;`, the words in the record's order. The target copies the cursor, steps it by 8 and stores through the copy, which the unstepped spelling does not give: the compiler stores through the cursor itself and adds 8 for the global. Only when nothing reads the cursor afterwards before it is set again. Usually the state typed_record_loops leaves a display-list queue walker in. Case: a 91-instruction N64 draw-queue walker (SN GCC 2.8.1 -G0 -mips3 -O2), after typed_record_loops 670 -> 220, and 440 -> 0 after typed_cursor_packet_before_call_postinc_block.",
+  "families": [
+    "typed_cursor_last_packet_postinc_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<G>@IDENT@)[ \\t]*=[ \\t]*(?P<cast>(?:\\(\\s*[\\w ]+\\*\\s*\\)[ \\t]*)?)&(?P<p>@IDENT@)\\[1\\];\\s*(?P=p)->(?:unk4[ \\t]*=(?!=)[ \\t]*(?P<y>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)->unk0[ \\t]*=(?!=)[ \\t]*(?P<x>(?:(?!\\b(?P=p)\\b)[^;{}])+)|unk0[ \\t]*=(?!=)[ \\t]*(?P<x2>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)->unk4[ \\t]*=(?!=)[ \\t]*(?P<y2>(?:(?!\\b(?P=p)\\b)[^;{}])+));",
+      "where": [
+        {
+          "group_differs": {
+            "group": "G",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<rec>\\w+) \\*"
+          }
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "asm_matches": "^(?:addu|move|or|daddu) (?P<c>\\$\\w+), \\$\\w+(?:, \\$zero)?\\n(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?addiu (?P<s>\\$\\w+), (?P=s), 0x8\\n(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?sw \\$\\w+, 0x[04]\\((?P=c)\\)\\n"
+        }
+      ],
+      "replace": "{lead}{ {type_of:rec} *__pkt = {p}++; __pkt->unk0 = {x:strip}{x2:strip}; __pkt->unk4 = {y:strip}{y2:strip}; }\n{lead}{G} = {cast}{p};"
+    }
+  ],
+  "children": {
+    "all": "typed_cursor_last_packet_postinc_block"
+  }
+}
