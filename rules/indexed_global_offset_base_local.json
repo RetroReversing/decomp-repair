@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "indexed_global_offset_base_local",
+  "description": "When a pointer local indexes off a global symbol plus a constant offset (`cnt = (s32 *)((s8 *)&G + off) + i;` or m2c's `cnt = (i * 4) + ((char *)&G + off);`), and the MIPS target loads that symbol+offset with `lui $r, %hi(G + off); addiu $r, $r, %lo(G + off)` before `sll; addu` (keeping it separate from a later `lui` for another offset of `G`), hoist the base pointer into a block-local (`s32 *rule_cbase = (s32 *)((char *)&G + off); cnt = &rule_cbase[i];`). Wait for the second `lui` of `G` in the target so this only fires when the game keeps the two addresses separate. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O1 on `func_80025770` (25 insns): `best.c` 215 -> 0 (`465` -> `270` under `-O2`), `closer.c` 215 -> 0.",
+  "families": [
+    "indexed_global_offset_base_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\((?P<t>s32|u32|int|s16|u16|s8|u8)[ \\t]*\\*\\)\\(\\((?:s8|u8|char)[ \\t]*\\*\\)&(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9a-fA-F]+)\\)[ \\t]*\\+[ \\t]*(?P<i>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "lui (?P<r>\\$\\w+), %hi\\({g} \\+ {off}\\)\\naddiu (?P=r), (?P=r), %lo\\({g} \\+ {off}\\)\\nsll \\$\\w+, \\$\\w+, [12]\\naddu \\$\\w+, \\$\\w+, (?P=r)[\\s\\S]*?lui \\$\\w+, %hi\\({g} \\+ 0[xX][0-9a-fA-F]+\\)"
+        }
+      ],
+      "replace": "{ind}{ {t} *rule_gbase = ({t} *)((char *)&{g} + {off}); {p} = &rule_gbase[{i}]; }"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\((?P<i>@IDENT@)[ \\t]*\\*[ \\t]*4\\)[ \\t]*\\+[ \\t]*\\(\\((?:s8|u8|char)[ \\t]*\\*\\)&(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9a-fA-F]+)\\);",
+      "where": [
+        {
+          "asm_matches": "lui (?P<r>\\$\\w+), %hi\\({g} \\+ {off}\\)\\naddiu (?P=r), (?P=r), %lo\\({g} \\+ {off}\\)\\nsll \\$\\w+, \\$\\w+, 2\\naddu \\$\\w+, \\$\\w+, (?P=r)[\\s\\S]*?lui \\$\\w+, %hi\\({g} \\+ 0[xX][0-9a-fA-F]+\\)"
+        }
+      ],
+      "replace": "{ind}{ s32 *rule_gbase = (s32 *)((char *)&{g} + {off}); {p} = &rule_gbase[{i}]; }"
+    }
+  ],
+  "children": {
+    "all": "indexed_global_offset_base_local"
+  }
+}
