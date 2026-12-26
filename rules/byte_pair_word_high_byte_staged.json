@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "byte_pair_word_high_byte_staged",
+  "description": "A big-endian halfword built from two bytes in one expression, `x = b[5] | (b[4] << 8);`, written as the high byte in a local, the low byte into the result, then `x |= hi << 8;`. GCC 3.0 loads the two bytes in the written order, so the result takes the register of the byte loaded last (the address's, which dies there); one expression loads the result first and it needs a register of its own. Case: a GBA record reader (gcc 3.0 -Os), 1340 to exact.",
+  "families": [
+    "byte_pair_word_high_byte_staged"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = \\(?(?P<lo>(?:\\(\\*\\(u8 \\*\\)@PARENS@\\)|\\*\\(u8 \\*\\)@PARENS@|[A-Za-z_]\\w*\\[(?:0x[0-9A-Fa-f]+|\\d+)\\]))[ \\t]*\\|[ \\t]*(?:\\((?P<hi>(?:\\(\\*\\(u8 \\*\\)@PARENS@\\)|\\*\\(u8 \\*\\)@PARENS@|[A-Za-z_]\\w*\\[(?:0x[0-9A-Fa-f]+|\\d+)\\]))[ \\t]*<<[ \\t]*8\\))\\)?;",
+      "declare": "u32 __hi_{x};",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}__hi_{x} = {hi};\n{lead}{x} = {lo};\n{lead}{x} |= __hi_{x} << 8;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = \\(?(?:\\((?P<hi>(?:\\(\\*\\(u8 \\*\\)@PARENS@\\)|\\*\\(u8 \\*\\)@PARENS@|[A-Za-z_]\\w*\\[(?:0x[0-9A-Fa-f]+|\\d+)\\]))[ \\t]*<<[ \\t]*8\\))[ \\t]*\\|[ \\t]*(?P<lo>(?:\\(\\*\\(u8 \\*\\)@PARENS@\\)|\\*\\(u8 \\*\\)@PARENS@|[A-Za-z_]\\w*\\[(?:0x[0-9A-Fa-f]+|\\d+)\\]))\\)?;",
+      "declare": "u32 __hi_{x};",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}__hi_{x} = {hi};\n{lead}{x} = {lo};\n{lead}{x} |= __hi_{x} << 8;"
+    }
+  ],
+  "children": {
+    "all": "byte_pair_word_high_byte_staged"
+  }
+}
