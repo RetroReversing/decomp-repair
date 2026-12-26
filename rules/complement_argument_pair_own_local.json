@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "complement_argument_pair_own_local",
+  "description": "A fraction worked out into a float local and then passed with its complement to two calls, `t = (b - a) / (c - a); .. f(&v, p, q, 1.0f - t, t); .. f(&v, r, s, 1.0f - t, t);`, with the complement in a float local of its own set right after the fraction, `rest = 1.0f - t;`. GCC's loop pass hoists the invariants of a loop in the order it meets them: with the complement written in the call, the address `&v` in front of it is met first and `addiu $s4, $sp, K` comes before the constant's `lui $at; lwc1 $f24`; with the complement set beside the fraction the constant is first. Case: an N64 racing game's overlapping-quad splitter (SN GCC 2.8.1 -O2 -mfp32, 2549 instructions, twelve such pairs in three loops): 1080 -> 0. All sites in one child, then each alone. Only when the fraction's local is an f32 the statements between name nowhere else, and no brace stands between them.",
+  "families": [
+    "complement_argument_pair_own_local",
+    "complement_argument_pair_own_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]+);(?P<first>[^{}]*?[(,]\\s*)(?P<one>1\\.0*[fF]?)\\s*-\\s*(?P=t)(?P<arg>\\s*,\\s*(?P=t)\\s*\\))(?P<second>[^{}]*?[(,]\\s*)(?P=one)\\s*-\\s*(?P=t)(?=\\s*,\\s*(?P=t)\\s*\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "first",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "second",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{lead}{t} = {e};\n{lead}__rest_{t} = {one} - {t};{first}__rest_{t}{arg}{second}__rest_{t}",
+      "declare": "f32 __rest_{t};"
+    }
+  ],
+  "children": {
+    "all": "complement_argument_pair_own_local",
+    "each": {
+      "family": "complement_argument_pair_own_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
