@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "m2c_global_old_value_test_postinc",
+  "description": "A narrow global stepped after its old value was compared, which m2c splits in three: `t = (s16) (u16) G < 3; .. G = (u16) G + 1; if (t == 0) {`, or with the new value in a local too, `n = (u16) G + 1; t = (s16) (u16) G < 3; G = n; if (t == 0) { .. } else if ((n << 0x10) == 0) {`. Written as the step in the test, `if (G++ >= 3) { .. } else if (G == 0) {`. Up to three plain statements between the compare and the step, and one between the step and the test, stay where they are, in front of the `if`. Case: an N64 mission briefing screen (615 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with three such steps: 5884 -> 4973 on the way from its draft to 0.",
+  "families": [
+    "m2c_global_old_value_test_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\((?:s16|s8)\\) \\((?:u16|u8)\\) (?P<g>@IDENT@) < (?P<k>-?\\w+);(?P<mid>(?:\\s*(?:(?!\\b(?:(?P=t)|(?P=g))\\b)[^;{}])+;)?(?:\\s*(?:(?!\\b(?:(?P=t)|(?P=g))\\b)[^;{}])+;)?(?:\\s*(?:(?!\\b(?:(?P=t)|(?P=g))\\b)[^;{}])+;)?)\\s*(?P=g) = (?:\\((?:s16|s8)\\) ?\\(?)?\\((?:u16|u8)\\) (?P=g) \\+ 1\\)?;(?P<mid2>(?:\\s*(?:(?!\\b(?:(?P=t)|(?P=g))\\b)[^;{}])+;)?)\\s*if \\((?P=t) == 0\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16|s8|short|signed char"
+          }
+        }
+      ],
+      "replace": "{mid}{mid2}\n{lead}if ({g}++ >= {k}) {",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = \\((?:u16|u8)\\) (?P<g>@IDENT@) \\+ 1;\\s*(?P<t>@IDENT@) = \\((?:s16|s8)\\) \\((?:u16|u8)\\) (?P=g) < (?P<k>-?\\w+);\\s*(?P=g) = (?P=n);\\s*if \\((?P=t) == 0\\) \\{(?P<body>@BODY@)\\} else if \\(\\(?(?P=n) << (?:0x10|0x18|16|24)\\)? == 0\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16|s8|short|signed char"
+          }
+        }
+      ],
+      "replace": "{lead}if ({g}++ >= {k}) {{body}} else if ({g} == 0) {",
+      "drop_unused": [
+        "t",
+        "n"
+      ],
+      "must_vanish": [
+        "n"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_global_old_value_test_postinc"
+  }
+}

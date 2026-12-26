@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "outer_and_last_arm_same_joined_and",
+  "description": "An if chain whose first and last arms are the same statements, `if (!(A)) { S } else if (B) { T } else { S }`, written as the conjunction the source had, `if (A && B) { T } else { S }`. It is what restructuring makes of m2c's `goto` from the first failed test into the else arm. GCC emits S twice and cross-jumps only part of it, so the second test's branch and the arm's registers come out differently. Any arms without inner blocks. Case: an N64 mission briefing screen (615 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 6913 -> 5884 on the way from its draft to 0, and 2309 -> 1569 where an unattended chain had stopped.",
+  "families": [
+    "outer_and_last_arm_same_joined_and"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(!(?P<a>@PARENS@)\\) \\{(?P<s>\\s*[^\\s{}][^{}]*?)\\s*\\} else if (?P<c>@PARENS@) \\{(?P<b>@BODY@)\\} else \\{(?P=s)\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({a} && {c}) {{b}} else {{s}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if (?P<a>@PARENS@) \\{(?P<s>\\s*[^\\s{}][^{}]*?)\\s*\\} else if (?P<c>@PARENS@) \\{(?P<b>@BODY@)\\} else \\{(?P=s)\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if (!{a} && {c}) {{b}} else {{s}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "outer_and_last_arm_same_joined_and"
+  }
+}
