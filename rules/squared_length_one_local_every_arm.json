@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "squared_length_one_local_every_arm",
+  "description": "A squared length that one arm keeps in a local, `d = x * x + y * y + z * z; .. if (d <= 1.0f)`, and the others test in place, `if (x2 * x2 + y2 * y2 + z2 * z2 <= 1.0f)`, kept in that local in every arm. m2c names it only where a call stands between the sum and its test; the source set one local each time, so the target adds into that local's register (`add.s $f20, $f2, $f0; c.le.s $f20, $f0`) in all of them. KMC GCC 2.7.2 -g, a flyer's path: 2025 -> 1995, and 205 -> 175 on its last source.",
+  "families": [
+    "squared_length_one_local_every_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "(?P<whole>(?<![\\w.>])(?P<d>@IDENT@) = (?P<x>@IDENT@) \\* (?P=x) \\+ (?P<y>@IDENT@) \\* (?P=y) \\+ (?P<z>@IDENT@) \\* (?P=z);)",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{whole}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<sum>(?P<x>@IDENT@) \\* (?P=x) \\+ (?P<y>@IDENT@) \\* (?P=y) \\+ (?P<z>@IDENT@) \\* (?P=z)) (?P<op><=|<|>=|>) ",
+      "replace": "{lead}{same:d} = {sum};\n{lead}if ({same:d} {op} "
+    },
+    {
+      "match": "(?P<lead>[;{}] ?)if \\((?P<sum>(?P<x>@IDENT@) \\* (?P=x) \\+ (?P<y>@IDENT@) \\* (?P=y) \\+ (?P<z>@IDENT@) \\* (?P=z)) (?P<op><=|<|>=|>) ",
+      "replace": "{lead}{same:d} = {sum}; if ({same:d} {op} "
+    }
+  ],
+  "children": {
+    "all": "squared_length_one_local_every_arm"
+  }
+}
