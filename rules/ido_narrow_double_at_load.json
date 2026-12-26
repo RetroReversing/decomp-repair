@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "ido_narrow_double_at_load",
+  "description": "Narrow a double field load into an existing float local at the original load statement. The intervening statements must be two constant byte stores through an explicitly declared plain global pointer, and the double must have no remaining uses. The target loads the two halves before the stores and converts after them. Require the subsequent direct call already to pass the object's pointer, and preserve that call and its prototype. Verified under IDO 5.3 -O2 -mips1: 25 to 0.",
+  "families": [
+    "ido_narrow_double_at_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<parameters>[ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*arg0[ \\t]*)\\Z",
+      "present": true,
+      "required": true,
+      "replace": "{parameters}"
+    },
+    {
+      "in": "declarations",
+      "match": "\\A(?=[\\s\\S]*?^[ \\t]*extern[ \\t]+void[ \\t]*\\*[ \\t]*(?P<global>@IDENT@)[ \\t]*;)(?P<extern>(?:(?!\\b(?P=global)\\b)[\\s\\S])*^[ \\t]*extern[ \\t]+void[ \\t]*\\*[ \\t]*(?P=global)[ \\t]*;(?:(?!\\b(?P=global)\\b)[\\s\\S])*)\\Z",
+      "present": true,
+      "required": true,
+      "replace": "{extern}",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<address>\\$\\w+), %hi\\({global}\\)\\naddiu (?P=address), (?P=address), %lo\\({global}\\)$"
+        }
+      ]
+    },
+    {
+      "match": "(?P<opening>\\{[ \\t]*\\n)(?P<lead>[ \\t]+)f64[ \\t]+(?P<d>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<declaration>f32[ \\t]+(?P<f>@IDENT@)[ \\t]*;)[ \\t]*\\n(?P=lead)(?P=d)[ \\t]*=[ \\t]*(?P<load>\\*[ \\t]*\\([ \\t]*f64[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>arg0)[ \\t]*\\+[ \\t]*(?P<load_offset>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<stores>(?P=lead)\\(\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<g>@SAME:global@)[ \\t]*\\)[ \\t]*\\[(?P<first>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\][ \\t]*=[ \\t]*(?P<value>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*;[ \\t]*\\n(?P=lead)\\(\\([ \\t]*s8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=g)[ \\t]*\\)[ \\t]*\\[(?P<second>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\][ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n)(?P=lead)(?P=f)[ \\t]*=[ \\t]*\\([ \\t]*f32[ \\t]*\\)[ \\t]*(?P=d)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=d)\\b)(?=[^{}]*?^(?P=lead)(?P<callee>@IDENT@)\\([ \\t]*(?P=base)[ \\t]*\\)[ \\t]*;)(?![^{}]*\\b@IDENT@[ \\t]*\\([^{}]*^(?P=lead)(?P=callee)[ \\t]*\\()",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{g}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "f",
+              "g",
+              "base"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "g",
+              "base"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)^lwc1 (?P<even>\\$f[avst]\\d+), (?P<upper>0x[0-9a-f]+)\\(\\$a0\\)\\nlwc1 (?P=even)f, {load_offset}\\(\\$a0\\)\\naddiu \\$\\w+, \\$zero, (?P<stored>0x[0-9a-f]+|\\d+)\\nsb \\$\\w+, {first}\\(\\$\\w+\\)\\nlw [^\\n]+\\nmtc1 \\$zero, \\$\\w+\\nsb \\$zero, {second}\\(\\$\\w+\\)\\ncvt\\.s\\.d \\$\\w+, (?P=even)(?:(?!\\nj)[\\s\\S])*?\\njal {callee}$",
+          "holds": "upper == load_offset + 4 && stored == value"
+        }
+      ],
+      "replace": "{opening}{lead}{declaration}\n{lead}{f} = (f32){load};\n{stores}"
+    }
+  ],
+  "children": {
+    "all": "ido_narrow_double_at_load",
+    "require_all_sites": true
+  }
+}
