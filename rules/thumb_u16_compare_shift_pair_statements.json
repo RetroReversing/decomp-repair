@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_u16_compare_shift_pair_statements",
+  "description": "A halfword compared through `(u16)x` after calls, where the target shifts it in place with the compared constant's load between the two shifts (`lsls r4, r4, #0x10; ldr r3, =K; lsrs r4, r4, #0x10`): the extension is written as two statements of its own before the `if`, `x = (u32)x << 16; x = (u32)x >> 16; if (x == K)`. The cast inside the compare loads the constant first. Case: GBA camelot-gcc / gcc-3.0 -O2, 460 -> 0.",
+  "families": [
+    "thumb_u16_compare_shift_pair_statements"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]*)if \\(\\(u16\\)[ \\t]*(?P<x>@IDENT@) (?P<op>==|!=) (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{indent}{x} = (u32){x} << 16;\n{indent}{x} = (u32){x} >> 16;\n{indent}if ({x} {op} {k})"
+    }
+  ],
+  "children": {
+    "all": "thumb_u16_compare_shift_pair_statements"
+  }
+}
