@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_unread_frame_vectors_from_extra_arguments",
+  "description": "Two vectors built on the stack around two calls of a height lookup and then read by nobody, `a.x = C; a.z = D; a.y = f(C, D) + K; b.x = A; b.z = B; b.y = f(A, B) + K;`. The stores stay in the target (`swc1 .., 0x10($sp)`), but m2c takes them for arguments passed on the stack and nests the first call in the second, `f((s32) A, (s32) B, (f32) (f((s32) C, (s32) D, C, D) + K), A, B);` with every `extra?` value, and computes A and B before both calls. Written back as two three-float arrays, the second pair's statements after the first call. Case: a 106-instruction N64 squared distance between two grid cells (KMC GCC 2.7.2 -O2 -mips3), its m2c draft 8866 -> 2481, then symbol_address_local -> 250 and m2c_temporaries_inline_all -> 0; without the arrays the library stopped at 1869.",
+  "families": [
+    "m2c_unread_frame_vectors_from_extra_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<c>@IDENT@) = (?P<ce>[^;{}]+);\\n[ \\t]*(?P<d>@IDENT@) = (?P<de>[^;{}]+);\\n(?P<second>[^{}]*?^[ \\t]*(?P<a>@IDENT@) = [^;{}]+;\\n[ \\t]*(?P<b>@IDENT@) = [^;{}]+;\\n)[ \\t]*(?P<f>@IDENT@)\\(\\(s32\\) (?P=a), \\(s32\\) (?P=b),\\s*\\(f32\\) \\((?P=f)\\(\\(s32\\) (?P=c), \\(s32\\) (?P=d),\\s*(?P=c),\\s*(?P=d)\\) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\),\\s*(?P=a),\\s*(?P=b)\\);",
+      "declare": "f32 __{c}_vec[3]; f32 __{a}_vec[3];",
+      "replace": "{ind}__{c}_vec[0] = {ce};\n{ind}__{c}_vec[2] = {de};\n{ind}__{c}_vec[1] = (f32) ({f}((s32) __{c}_vec[0], (s32) __{c}_vec[2]) + {k});\n{second}{ind}__{a}_vec[0] = {a};\n{ind}__{a}_vec[2] = {b};\n{ind}__{a}_vec[1] = (f32) ({f}((s32) {a}, (s32) {b}) + {k});"
+    }
+  ],
+  "children": {
+    "all": "m2c_unread_frame_vectors_from_extra_arguments"
+  }
+}
