@@ -70,7 +70,7 @@ fn vectors(frame: &[Var], body: &[S], unit: &Unit) -> Vec<Vector> {
             each_expr(body, &mut |e| match e {
                 E::Id(n) if *n == v.name => all += 1,
                 E::Index(a, i) if matches!(&**a, E::Id(n) if *n == v.name) && matches!(**i, E::Num(0..=2, _)) => known += 1,
-                E::Call(f, args) if **f != id("sizeof") => known += args.iter().filter(|a| matches!(a, E::Id(n) if *n == v.name)).count(),
+                E::Call(_, args) => known += args.iter().filter(|a| matches!(a, E::Id(n) if *n == v.name)).count(),
                 _ => {}
             });
             if all == known {
