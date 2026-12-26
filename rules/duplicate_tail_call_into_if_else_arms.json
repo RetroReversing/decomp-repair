@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "duplicate_tail_call_into_if_else_arms",
+  "description": "Duplicates a single call statement immediately after an `if (...) { ... } else { ... }` into both arms (when neither arm has `return`/`break`/`continue`/`goto`). Under KMC GCC 2.7.2 -O2 -g, putting the shared call inside both arms lets GCC hoist argument loads into each branch's block before cross-jumping into the shared `jal`, dropping a 2275-point reg/order diff straight to exact match. Case: `func_800069E4` (195 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **2275 -> 0** (`byte-identical`).",
+  "families": [
+    "duplicate_tail_call_into_if_else_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]+)if[ \\t]*\\((?P<cond>[^;\\n{}]+)\\)[ \\t]*\\{(?P<b1>(?:(?!\\b(?:return|break|continue|goto)\\b)[^{}])+?)\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{(?P<b2>(?:(?!\\b(?:return|break|continue|goto)\\b)[^{}])+?)\\n[ \\t]*\\}\\n[ \\t]*(?P<call>@IDENT@\\s*@PARENS@\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^jal\\s+"
+        }
+      ],
+      "replace": "{ind}if ({cond}) {{b1}\n{ind}    {call}\n{ind}} else {{b2}\n{ind}    {call}\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "duplicate_tail_call_into_if_else_arms"
+  }
+}
