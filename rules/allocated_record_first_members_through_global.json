@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "allocated_record_first_members_through_global",
+  "description": "A record just allocated and stored in a global, whose first two members a draft sets through the local that holds the result and the rest through the global, `p = f(..); G = p; p->a = X; p->b = Y; G->c = Z;` (also `G = p = f(..);` and `p = G = f(..);`), with those two set through the global as well: `p = G = f(..); G->a = X; G->b = Y; G->c = Z;`. cse replaces the reads of G by the result while no store can have changed it, so the target shows only a copy of $v0 (`sw $v0, %lo(G); move $v1, $v0`) and m2c gives it a local; the set of the local stays as a second copy (a spill the frame holds and nothing reads). SN GCC 2.8.1 -G0 -mips3 -O2, an N64 action game's object constructor of 450 instructions: 785, 770 or 620 by the spelling of the draft, 120 after, then rule const_extern_read_table to 0.",
+  "families": [
+    "allocated_record_first_members_through_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<g>D_\\w+) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n[ \\t]*(?P=p)->(?P<m1>[\\w.]+ = [^;{}=]+);(?:[ \\t]*\\n[ \\t]*(?P=p)->(?P<m2>[\\w.]+ = [^;{}=]+);)(?=[ \\t]*\\n[ \\t]*(?P=g)->)",
+      "replace": "{lead}{p} = {g} = {call};\n{lead}{g}->{m1};\n{lead}{g}->{m2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>D_\\w+) = (?P<p>(?!D_)@IDENT@) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n[ \\t]*(?P=p)->(?P<m1>[\\w.]+ = [^;{}=]+);(?:[ \\t]*\\n[ \\t]*(?P=p)->(?P<m2>[\\w.]+ = [^;{}=]+);)(?=[ \\t]*\\n[ \\t]*(?P=g)->)",
+      "replace": "{lead}{p} = {g} = {call};\n{lead}{g}->{m1};\n{lead}{g}->{m2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>(?!D_)@IDENT@) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n[ \\t]*(?P<g>D_\\w+) = (?P=p);[ \\t]*\\n[ \\t]*(?P=p)->(?P<m1>[\\w.]+ = [^;{}=]+);(?:[ \\t]*\\n[ \\t]*(?P=p)->(?P<m2>[\\w.]+ = [^;{}=]+);)(?=[ \\t]*\\n[ \\t]*(?P=g)->)",
+      "replace": "{lead}{p} = {g} = {call};\n{lead}{g}->{m1};\n{lead}{g}->{m2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>D_\\w+) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n[ \\t]*(?P<p>(?!D_)@IDENT@) = (?P=g);[ \\t]*\\n[ \\t]*(?P=p)->(?P<m1>[\\w.]+ = [^;{}=]+);(?:[ \\t]*\\n[ \\t]*(?P=p)->(?P<m2>[\\w.]+ = [^;{}=]+);)(?=[ \\t]*\\n[ \\t]*(?P=g)->)",
+      "replace": "{lead}{p} = {g} = {call};\n{lead}{g}->{m1};\n{lead}{g}->{m2};"
+    }
+  ],
+  "children": {
+    "all": "allocated_record_first_members_through_global"
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "row_pointer_reads_already_const_table",
+  "description": "A row of a global record table that is already declared const, read through a pointer local, `extern const Row T[]; .. Row *t = &T[i]; p->a = f(t->x, t->y);`, written as subscripts, `p->a = f(T[i].x, T[i].y);`, the pointer gone. row_pointer_reads_const_table_subscripts makes both edits together and leaves a table alone that has its const, where the pointer still hides it: only a read of the declared object itself is unchanging (RTX_UNCHANGING_P), so loads through the pointer stay below earlier stores. The row's address is formed once all the same, cse keeps it. The declaration comes out as `extern Row const T[];`, the same type: a site has to change something, and this one is how the rule asks for the const. SN GCC 2.8.1 -G0 -mips3 -O2 (an N64 action game's object constructor, 450 instructions, 15 reads of one row): 7253 -> 4938, with other differences left.",
+  "families": [
+    "row_pointer_reads_already_const_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:const[ \\t]+)?(?P<r>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@) = &(?P<t>@IDENT@)\\[(?P<i>@IDENT@(?:->@IDENT@|\\.@IDENT@)?(?: & (?:0x)?[0-9A-Fa-f]+)?)\\];[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=p)->[\\w.]+ (?:[-+|&^*/%]|<<|>>)?= )",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({t}\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}->"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){p}->",
+          "replace": "{t}[{i}]."
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = &(?P<t>@IDENT@)\\[(?P<i>@IDENT@(?:->@IDENT@|\\.@IDENT@)?(?: & (?:0x)?[0-9A-Fa-f]+)?)\\];[ \\t]*\\n",
+      "where": [
+        {
+          "never_written_through": "p"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({t}\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}->"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){p}->",
+          "replace": "{t}[{i}]."
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)const[ \\t]+(?P<type>@IDENT@)[ \\t]+(?P<name>@SAME:t@[ \\t]*\\[[0-9A-Fa-fxX]{0,10}\\][ \\t]*;)",
+      "replace": "{lead}{type} const {name}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "row_pointer_reads_already_const_table"
+  }
+}
