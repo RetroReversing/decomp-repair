@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "text_loop_test_split_over_head",
+  "description": "A text loop's test that m2c spread over the head of an endless loop, with the character carried by the step, `for (; ; k += n, v = s[k]) { w = wide & 0xFF; if (v == 0) { if (w == 0) { break; } if (s[k + 1] == 0) { return; } } ..`, back in the header: `for (; s[k] != 0 || ((wide & 0xFF) && s[k + 1] != 0); k += n) { w = wide & 0xFF; ..`. A string of one- or two-byte characters ends so. The `return` is the loop's end where nothing follows it. GCC copies the header's test in front of the loop, which gives the target its first load. KMC GCC 2.7.2, a text drawer: 2312 -> 2237, and 317 -> 297 late in the chain.",
+  "families": [
+    "text_loop_test_split_over_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\(; ; (?P<step>[^,;{}\\n]+), (?P<v>@IDENT@) = (?P<s>@IDENT@)\\[(?P<k>@IDENT@)\\]\\) \\{[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = (?P<wide>[^;=\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) == 0\\) \\{[ \\t]*\\n[ \\t]*if \\((?P=w) == 0\\) \\{[ \\t]*\\n[ \\t]*break;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?:(?P=w) = (?P=wide);[ \\t]*\\n[ \\t]*)?if \\((?P<y>[^;=\\n]+) == 0\\) \\{[ \\t]*\\n[ \\t]*(?:break|return);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "w",
+              "s",
+              "k"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for (; {s}[{k}] != 0 || (({wide}) && {y} != 0); {step}) {\n{lead}    {w} = {wide};\n"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "text_loop_test_split_over_head",
+      "when_sites_over": 0,
+      "max": 2
+    }
+  }
+}
