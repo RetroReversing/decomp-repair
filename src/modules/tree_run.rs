@@ -46,6 +46,8 @@ struct Run<'a> {
     cx: &'a Cx,
     addresses: &'a dyn Fn(&str) -> i64,
     seed: u64,
+    /// Memory of small numbers only.
+    calm: bool,
     memory: HashMap<u32, u8>,
     digest: u64,
     vars: HashMap<String, V>,
@@ -85,7 +87,7 @@ impl<'a> Run<'a> {
     fn fresh(&self, at: u32) -> u8 {
         let h = mix(self.seed, (at >> 2) as u64);
         let small = |n: u64| (h >> 8 >> (n * 8)) as u32 % 4;
-        let word: u32 = match h % 8 {
+        let word: u32 = match h % if self.calm { 5 } else { 8 } {
             0 | 1 | 2 => small(0) + (h >> 60) as u32 % 3,
             3 => small(0) << 16 | small(1),
             4 => small(0) << 24 | small(1) << 16 | small(2) << 8 | small(3),
@@ -597,12 +599,16 @@ pub struct Setting<'a> {
     pub in_memory: &'a dyn Fn(&str) -> bool,
 }
 
+/// Made-up states from this one on hold small numbers only: a loop over a count read from memory comes to its end.
+pub const CALM: u64 = 1_000;
+
 /// What the function does from one made-up state; `None` when the interpreter can't say. The flag: it came to an end.
 pub fn run(s: &Setting, seed: u64, shared: &[i64], steps: usize) -> Option<Trace> {
     let mut r = Run {
         cx: s.cx,
         addresses: s.addresses,
         seed: mix(seed, 99),
+        calm: seed >= CALM,
         memory: HashMap::new(),
         digest: 0,
         vars: HashMap::new(),
