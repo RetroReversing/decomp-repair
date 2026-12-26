@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "switch_cast_unsigned_for_sltiu",
+  "description": "Casts an existing switch selector `switch (expr)` to `switch ((u32)expr)` when the MIPS target asm balances the switch compare tree with `sltiu` (unsigned comparison), e.g., when a negative case label like `-2` sorts above positive labels so GCC picks a different pivot node. Seen on `rainbow-six/func_800625D0` (`gcc-2.7.2-kmc -O2` and `-O2 -g`: `c1.c` `1210 -> 0` for `c5.c`, pivoting at `0x1B` with `sltiu 0x1C` instead of `0x18` with `slti 0x19`).",
+  "families": [
+    "switch_cast_unsigned_for_sltiu"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch \\((?!\\(u32\\))(?P<expr>[^\\n;]+)\\) \\{",
+      "where": [
+        {
+          "asm_matches": "sltiu\\s+\\$\\w+,\\s*\\$\\w+,\\s*0x[0-9A-Fa-f]+"
+        }
+      ],
+      "replace": "{lead}switch ((u32){expr}) {"
+    }
+  ],
+  "children": {
+    "all": "switch_cast_unsigned_for_sltiu"
+  }
+}
