@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "ternary_cond_if_return_split",
+  "description": "Splits `if (cond ? (t1) : (t2)) { return r; }` into `if (cond) { if (t1) { return r; } } else { if (t2) { return r; } }` when the target assembly uses two distinct compare-and-branch paths (e.g. `beqz; ... j` around `c.lt.d`). Under KMC GCC 2.7.2 `-O2 -g`, this eliminates the extra `bc1t; move` in the first branch and drops the register pressure swap that follows from merging both tests at the join. Case: rainbow-six `func_8003D330` (78 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `425 -> 35` with externs, and exact **`0`** with the decoded double literals `60.96`/`304.8`.",
+  "families": [
+    "ternary_cond_if_return_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bnez",
+        "bc1t",
+        "bc1f"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<cond>[^?;\\n]+) \\? \\((?P<t1>[^;\\n()]+)\\) : \\((?P<t2>[^;\\n()]+)\\)\\) \\{\\n[ \\t]*return (?P<ret>[^;\\n]+);\\n(?P=ind)\\}(?!\\s*else\\b)",
+      "replace": "{ind}if ({cond}) {\n{ind}    if ({t1}) {\n{ind}        return {ret};\n{ind}    }\n{ind}} else {\n{ind}    if ({t2}) {\n{ind}        return {ret};\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "ternary_cond_if_return_split"
+  }
+}
