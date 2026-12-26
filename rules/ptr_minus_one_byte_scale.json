@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ptr_minus_one_byte_scale",
+  "description": "Rewrite a word-pointer end calculation `(s32)(base + (n - 1))` or `(s32)&base[n - 1]` as integer byte arithmetic `(s32)((s32)base + ((n - 1) * 4))` when the target keeps `addiu r, s, -1; sll r, r, 2`. Prevents GCC 2.7.2 from folding `- 4` past the shift and CSE-ing `n * 4`, keeping `n` in its own saved register (`rainbow-six/func_80018F6C`: `595 -> 0` under `-O2 -g`).",
+  "families": [
+    "ptr_minus_one_byte_scale"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<ty>s32|u32|int|unsigned int)\\)\\((?P<base>[^;,()=\\n]+?) \\+ \\((?P<n>@IDENT@) - 1\\)\\)",
+      "where": [
+        {
+          "asm_matches": "addiu\\s+\\$\\w+,\\s*\\$\\w+,\\s*-(?:0x)?1\\b[\\s\\S]{0,60}?sll\\s+\\$\\w+,\\s*\\$\\w+,\\s*(?:0x)?2\\b"
+        }
+      ],
+      "replace": "({ty})(({ty}){base} + (({n} - 1) * 4))"
+    },
+    {
+      "match": "\\((?P<ty>s32|u32|int|unsigned int)\\)&(?P<base>[^;,()=\\[\\n]+?)\\[(?P<n>@IDENT@) - 1\\]",
+      "where": [
+        {
+          "asm_matches": "addiu\\s+\\$\\w+,\\s*\\$\\w+,\\s*-(?:0x)?1\\b[\\s\\S]{0,60}?sll\\s+\\$\\w+,\\s*\\$\\w+,\\s*(?:0x)?2\\b"
+        }
+      ],
+      "replace": "({ty})(({ty}){base} + (({n} - 1) * 4))"
+    }
+  ],
+  "children": {
+    "all": "ptr_minus_one_byte_scale"
+  }
+}
