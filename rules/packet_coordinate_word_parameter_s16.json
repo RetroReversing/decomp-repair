@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "packet_coordinate_word_parameter_s16",
+  "families": [
+    "packet_coordinate_word_parameter_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<x>\\((?P<p>@IDENT@) (?:\\* 4|<< 2)\\) & 0x(?:FFC|FFF|ffc|fff)\\b)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "present": true,
+      "required": true,
+      "replace": "{x}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        }
+      ]
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|int) (?P<q>@SAME:p@)\\b",
+      "replace": "s16 {q}"
+    }
+  ],
+  "children": {
+    "all": "packet_coordinate_word_parameter_s16"
+  }
+}
