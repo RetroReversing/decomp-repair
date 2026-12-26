@@ -782,6 +782,58 @@ fn join_jumps(body: &mut Vec<S>) -> bool {
     done
 }
 
+/// `if (c) { A; goto L; } R` with R never coming out of its end is `if (!c) { R } A; goto L;`: the jump is then at the end
+/// of its list, where it may be a jump to what follows anyway. Whether one was turned.
+fn turn_jumps(body: &mut Vec<S>) -> bool {
+    let mut done = false;
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            done |= turn_jumps(b);
+        }
+    }
+    for k in 0..body.len() {
+        let rest = &body[k + 1..];
+        let turns = match &body[k] {
+            S::If(_, a, b) => b.is_empty() && matches!(a.last(), Some(S::Goto(_))) && !matches!(rest.last(), Some(S::Goto(_))),
+            _ => false,
+        };
+        if turns && ends(rest) && !rest.iter().any(|s| matches!(s, S::Label(_) | S::Case(_) | S::Default | S::Decl(_))) {
+            let rest = body.split_off(k + 1);
+            let Some(S::If(c, a, _)) = body.pop() else { unreachable!() };
+            body.push(S::If(not(&c), rest, vec![]));
+            body.extend(a);
+            return true;
+        }
+    }
+    done
+}
+
+/// How many labels are left.
+fn labels(body: &[S]) -> usize {
+    let mut n = 0;
+    each(body, &mut |s| n += matches!(s, S::Label(_)) as usize);
+    n
+}
+
+/// `structure`, with jumps turned round when that leaves fewer labels.
+pub fn structure_turned(body: Vec<S>) -> Vec<S> {
+    let mut body = structure(body);
+    while labels(&body) > 0 {
+        let mut new = body.clone();
+        for _ in 0..8 {
+            if !turn_jumps(&mut new) {
+                break;
+            }
+            new = structure(new);
+        }
+        if labels(&new) >= labels(&body) {
+            break;
+        }
+        body = new;
+    }
+    body
+}
+
 /// `structure`, with the tails the compiler shared written out in each arm again where labels are left.
 pub fn structure_tails(body: Vec<S>) -> Vec<S> {
     let mut body = structure(body);
@@ -977,7 +1029,11 @@ pub fn settle(body: &mut Vec<S>, cx: &Cx) {
         for b in bodies_mut(&mut body[k]) {
             settle(b, cx);
         }
-        if let S::If(c, ..) = &mut body[k] {
+        if let S::If(c, a, b) = &mut body[k] {
+            if a.is_empty() && !b.is_empty() {
+                *c = not(c);
+                std::mem::swap(a, b);
+            }
             if let Some(s) = lift_first(c, cx) {
                 body.insert(k, s);
                 k += 1;
