@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "stepped_pointer_arm_value_store_ternary",
+  "description": "m2c's `t = p; p += 1; if (c) { v = a; } else { v = b; } n += 1; *t = v;`, the store of a conditional value through a stepped pointer, written as `*p++ = (c) ? a : b;`. GCC 3.0 then keeps the old pointer and the value in the registers the target has; the separate locals take others. Case: a GBA hex-string decoder (gcc 3.0), one of the steps from 1540 to exact.",
+  "families": [
+    "stepped_pointer_arm_value_store_ternary"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<p>@IDENT@);\\s*(?P=p) \\+= 1;\\s*if \\((?P<c>[^;{}\\n]+)\\) \\{\\s*(?P<v>@IDENT@) = (?P<a>[^;{}=?\\n]+);\\s*\\} else \\{\\s*(?P=v) = (?P<b>[^;{}=?\\n]+);\\s*\\}\\n(?P<mid>(?:[ \\t]*@IDENT@ \\+= 1;\\n)?)[ \\t]*\\*(?P=t) = (?P=v);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{lead}*{p}++ = ({c}) ? {a} : {b};\n{mid}",
+      "drop_unused": [
+        "t",
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "stepped_pointer_arm_value_store_ternary"
+  }
+}
