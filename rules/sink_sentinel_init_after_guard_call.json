@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "sink_sentinel_init_after_guard_call",
+  "description": "Moves a local integer sentinel initialization (`idx = -1;`) past an immediately following range-check assertion call (`if (x >= C) { fn(...); }`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), initializing `idx = -1` after the guard fills `slti`'s/branch's delay slot and avoids keeping the sentinel live across the call (`v5.c: 3250 -> v1.c: 0` on rainbow-six func_800459C4, 107 insns).",
+  "families": [
+    "sink_sentinel_init_after_guard_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<idx>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*-1;\\n(?P=ind)if[ \\t]*\\((?P<cond>[^\\n;{}]+)\\)[ \\t]*\\{\\n(?P<bind>[ \\t]*)(?P<call>[A-Za-z_][\\w]*[ \\t]*\\([^\\n;{}=]+\\);)\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "declared_type": {
+            "group": "idx",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "addiu[ \\t]+\\$s[0-7],[ \\t]*\\$zero,[ \\t]*-0x1"
+        },
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{idx}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{idx}"
+          }
+        }
+      ],
+      "replace": "{ind}if ({cond}) {\n{bind}{call}\n{ind}}\n{ind}{idx} = -1;"
+    }
+  ],
+  "children": {
+    "all": "sink_sentinel_init_after_guard_call"
+  }
+}
