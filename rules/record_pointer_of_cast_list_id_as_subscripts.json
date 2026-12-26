@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "record_pointer_of_cast_list_id_as_subscripts",
+  "description": "A record looked up from a list of halfword ids and held in a pointer local, `v = &D[(s16) *l]; d = f(v->x) + f(v->z); l++;`, written as the target computes it: the id read into a local of the list's own type with the step on it, `id = *l++;`, and the element subscripted at every read, `D[(s16) id].x`. Read once and cast in place, GCC 2.8.1 merges load and extension into one `lh` and scales it in the pointer's own register; with the id named twice the `lhu` and its `sll 16; sra 16` stay apart, and the table's address is hoisted after the other operand's. A second pointer to the chosen record, whose members are copied out one a statement, goes the same way. Case: an 85-instruction N64 nearest-waypoint search (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 715 -> 0; without the second pointer's part 5.",
+  "families": [
+    "record_pointer_of_cast_list_id_as_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*&(?P<tab>@IDENT@)\\[\\(s16\\)\\s*\\*(?P<l>@IDENT@)\\];[ \\t]*\\n(?P<use>[^;{}]*(?P=v)->[^;{}]*;)[ \\t]*\\n[ \\t]*(?:(?P=l)\\+\\+|(?P=l)\\s*\\+=\\s*1|\\+\\+(?P=l));",
+      "where": [
+        {
+          "declared_as": {
+            "group": "l",
+            "type": "(?P<ty>u16|unsigned short) \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "use",
+            "word": "{l}"
+          }
+        },
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n[^\\n]*\\n?sll (?P=r), (?P=r), 16$"
+        }
+      ],
+      "replace": "{lead}__id = *{l}++;\n{use}",
+      "declare": "{type_of:ty} __id;",
+      "substitute": [
+        {
+          "group": "use",
+          "match": "(?<![\\w.>]){v}->",
+          "replace": "{tab}[(s16) __id]."
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<w>@IDENT@)\\s*=\\s*&(?P<tab2>@IDENT@)\\[(?P<ix>\\(s16\\)\\s*@IDENT@)\\];[ \\t]*\\n(?P<cp>[^;{}=]*=\\s*(?P=w)->\\w+;[ \\t]*\\n[^;{}=]*=\\s*(?P=w)->\\w+;[ \\t]*\\n[^;{}=]*=\\s*(?P=w)->\\w+;[ \\t]*\\n)",
+      "companion": true,
+      "replace": "{cp}",
+      "substitute": [
+        {
+          "group": "cp",
+          "match": "(?<![\\w.>]){w}->",
+          "replace": "{tab2}[{ix}]."
+        }
+      ],
+      "drop_unused": [
+        "w"
+      ]
+    }
+  ],
+  "children": {
+    "all": "record_pointer_of_cast_list_id_as_subscripts"
+  }
+}

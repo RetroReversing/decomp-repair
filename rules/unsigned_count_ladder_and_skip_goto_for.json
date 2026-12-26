@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "unsigned_count_ladder_and_skip_goto_for",
+  "description": "A float converted to an unsigned count, spelled as the branch GCC makes of it (`k = 2^31; if (!(k <= x)) { n = (s32) x; } else { n = (s32) (x - k) | 0x80000000; }`), and the loop over that count as a guarded `do` whose body skips to its step (`if (p == NULL) goto L; { .. } do { L: i += 1; } while (0);`): both written back at once, `n = (u32) (x);` and `for (i = 0; i < n; i += 1) { ..; if (p != NULL) { .. } }`. Each alone is worse than neither: the conversion's result keeps the count's register only when the loop's own test supplies the guard. Literals set before the `do` go inside the `for`, where GCC hoists them itself. Case: a 235-instruction N64 debris emitter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, from its literal form): 1050 -> 1000 where the conversion or the loop alone gives 1150, then `inferred_record_layout` 0.",
+  "families": [
+    "unsigned_count_ladder_and_skip_goto_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<e>[^;{}]+);\\s*(?P<k>@IDENT@)\\s*=\\s*(?:2147483[0-9]{3}(?:\\.0*)?[fF]?|2\\.147483[0-9]*[eE]\\+?0?9[fF]?)\\s*;\\s*if\\s*\\(\\s*!\\s*\\(\\s*(?P=k)\\s*<=\\s*(?P=x)\\s*\\)\\s*\\)\\s*\\{\\s*(?P<n>@IDENT@)\\s*=\\s*\\(s32\\)\\s*(?P=x)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=n)\\s*=\\s*\\(s32\\)\\s*\\(\\s*(?P=x)\\s*-\\s*(?P=k)\\s*\\)\\s*\\|\\s*0x80000000U?\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = (u32) ({e});",
+      "drop_unused": [
+        "x",
+        "k"
+      ]
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P<m>@SAME:n@)\\s*!=\\s*0\\s*\\)\\s*\\{(?P<set>[^{}()*]*?)\\bdo\\s*\\{(?P<body>@BODY@)\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*==\\s*(?P<nul>NULL|0)\\s*\\)\\s*goto\\s+(?P<l>@IDENT@)\\s*;\\s*\\{(?P<in>@BODY@)\\}\\s*do\\s*\\{\\s*(?P=l)\\s*:\\s*(?P=i)\\s*\\+=\\s*1\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<c>(?:\\(u32\\)\\s*)?)(?P=m)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{l}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "in",
+            "word": "{l}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead2}for ({i} = 0; {i} < (u32) {m}; {i} += 1) {{set}{body}if ({p} != {nul}) {{in}}\n{lead2}}"
+    }
+  ],
+  "children": {
+    "all": "unsigned_count_ladder_and_skip_goto_for",
+    "require_all_sites": true
+  }
+}

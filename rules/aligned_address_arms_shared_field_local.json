@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "aligned_address_arms_shared_field_local",
+  "description": "Two arms that each round a block's address up to a power of two and add the padding to a size, spelled differently and with a local of their own (`x = p->a - 1; x += n; x &= -n;` in one, `y = (n - 1 + p->a) & -n;` in the other): one local for the aligned address in both, and the field read once into a local that the rounding and the difference share. SN GCC 2.8.1 then keeps the loaded address and the difference in the target's registers. Case: a 134-instruction N64 block allocator (-G0 -mips3 -O2 -mfp64), 50 -> 0; one shared local without the field local gives 25, two locals with the same spelling 40.",
+  "families": [
+    "aligned_address_arms_shared_field_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)(?P<f>->\\w+)\\s*-\\s*1\\s*;\\s*(?P=x)\\s*\\+=\\s*(?P<n>@IDENT@)\\s*;\\s*(?P=x)\\s*&=\\s*-\\s*(?P=n)\\s*;[ \\t]*\\n[ \\t]*(?P<need>@IDENT@)\\s*=\\s*(?P<s>@IDENT@)\\s*\\+\\s*\\(\\s*(?P=x)\\s*-\\s*(?P=p)(?P=f)\\s*\\)\\s*;(?P<mid>[\\s\\S]*?\\n)(?P<lead2>[ \\t]*)(?P<y>@IDENT@)\\s*=\\s*\\(\\s*(?P=n)\\s*-\\s*1\\s*\\+\\s*(?P<p2>@IDENT@)(?P=f)\\s*\\)\\s*&\\s*-\\s*(?P=n)\\s*;[ \\t]*\\n[ \\t]*(?P<need2>@IDENT@)\\s*=\\s*(?P<s2>@IDENT@)\\s*\\+\\s*\\(\\s*(?P=y)\\s*-\\s*(?P=p2)(?P=f)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<ty>u32|s32|unsigned int|int|unsigned long)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{lead}__start = {p}{f};\n{lead}{x} = (__start + ({n} - 1)) & -{n};\n{lead}{need} = {s} + ({x} - __start);{mid}{lead2}__start = {p2}{f};\n{lead2}{x} = (__start + ({n} - 1)) & -{n};\n{lead2}{need2} = {s2} + ({x} - __start);",
+      "declare": "{type_of:ty} __start;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){y}\\b",
+          "replace": "{x}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "y"
+      ],
+      "must_vanish": [
+        "y"
+      ]
+    }
+  ],
+  "children": {
+    "all": "aligned_address_arms_shared_field_local"
+  }
+}
