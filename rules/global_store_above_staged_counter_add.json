@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "global_store_above_staged_counter_add",
+  "description": "Two globals set through locals in the order the scheduler left them, `n = COUNT; m = p->id; COUNT = n + 13; LAST = m;`, as the two statements: `LAST = p->id; COUNT += 13;`. m2c and a search write a load, a load, a store and a store; the source stores the member first and then steps the counter, in every arm of a switch alike, in the function or in a static inline helper of it, so all the places go in one child (2566 -> 180 on an SN GCC 2.8.1 N64 function with three such arms; the counter's step first instead gives 3460). Offered where each local is next set again, or never named, after the four statements.",
+  "families": [
+    "global_store_above_staged_counter_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<c>[A-Za-z_][\\w.>-]*)\\s*;\\s*(?P<m>@IDENT@)\\s*=\\s*(?P<v>[A-Za-z_]\\w*(?:->|\\.)[\\w.>-]+)\\s*;\\s*(?P=c)\\s*=\\s*(?P=n)\\s*(?P<op>[+-])\\s*(?P<k>\\w+)\\s*;\\s*(?P<h>[A-Za-z_][\\w.>-]*)\\s*=\\s*(?P=m)\\s*;(?=(?:(?!\\b(?P=n)\\b)[\\s\\S])*(?:\\b(?P=n)\\s*=(?!=)|\\Z))(?=(?:(?!\\b(?P=m)\\b)[\\s\\S])*(?:\\b(?P=m)\\s*=(?!=)|\\Z))",
+      "replace": "{lead}{h} = {v};\n{lead}{c} {op}= {k};"
+    },
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<c>[A-Za-z_][\\w.>-]*)\\s*;\\s*(?P<m>@IDENT@)\\s*=\\s*(?P<v>[A-Za-z_]\\w*(?:->|\\.)[\\w.>-]+)\\s*;\\s*(?P=c)\\s*=\\s*(?P=n)\\s*(?P<op>[+-])\\s*(?P<k>\\w+)\\s*;\\s*(?P<h>[A-Za-z_][\\w.>-]*)\\s*=\\s*(?P=m)\\s*;(?=(?:(?!\\b(?P=n)\\b)[\\s\\S])*(?:\\b(?P=n)\\s*=(?!=)|\\Z))(?=(?:(?!\\b(?P=m)\\b)[\\s\\S])*(?:\\b(?P=m)\\s*=(?!=)|\\Z))",
+      "replace": "{lead}{h} = {v};\n{lead}{c} {op}= {k};"
+    }
+  ],
+  "children": {
+    "all": "global_store_above_staged_counter_add"
+  }
+}
