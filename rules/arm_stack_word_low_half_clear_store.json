@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "arm_stack_word_low_half_clear_store",
+  "description": "m2c's clear of the low halfword of a stack word, `sp0 &= 0xFFFF0000;`, which is GCC 3.0 -mthumb's store of 0 to the first member of a stack record, written as that halfword store `M2C_FIELD(&sp0, s16 *, 0) = 0;` so that typed_draft can make the record. Little-endian only. A GBA screen-rectangle function of 205 instructions (gcc-3.0-gba -Os): 2263 -> 1613 alone, then typed_draft to 228.",
+  "families": [
+    "arm_stack_word_low_half_clear_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 127,
+  "gate": [
+    {
+      "asm_has": [
+        "ands"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<s>sp[0-9A-F]+) &= 0xFFFF0000;(?=[^\\0]*M2C_FIELD\\(&(?P=s), )",
+      "replace": "{lead}M2C_FIELD(&{s}, s16 *, 0) = 0;"
+    }
+  ],
+  "children": {
+    "all": "arm_stack_word_low_half_clear_store"
+  }
+}
