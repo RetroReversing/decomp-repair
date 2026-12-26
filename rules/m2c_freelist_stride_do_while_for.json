@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_freelist_stride_do_while_for",
+  "description": "A guarded m2c free-list link loop that steps a byte offset and node pointer together (`i = 0; if (n > 0) { off = 0xC; p = G; do { ((Rec *)p)->next = (void *)(G + off); off += 0xC; i += 1; p += 0xC; } while (i < n); }`), rewritten as a plain `for (i = 0; i < n; i++)` indexing a typed 12-byte node pointer (`((RuleNode12 *)G)[i].next = &((RuleNode12 *)G)[i + 1];`). Eliminates the register swap between the base pointer and stepped pointer under KMC GCC 2.7.2 -O2 -g without any `do {} while (0)` fence or `late_zero` local. Case: rainbow-six `func_8001BFD0` (49 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 61 -> 0 (521 -> 460 under `-O2`).",
+  "families": [
+    "m2c_freelist_stride_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "blez",
+        "slt",
+        "bnez"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bRuleNode12\\b",
+    "text": "typedef struct RuleNode12 { u8 pad[8]; struct RuleNode12 *next; } RuleNode12;\n"
+  },
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{[ \\t]*\\n[ \\t]*(?P<off>@IDENT@)[ \\t]*=[ \\t]*(?:0x[Cc]|12);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@);[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*\\(\\(\\((?P<ty>@IDENT@)[ \\t]*\\*\\) ?(?P=p)\\)->(?P<f>@IDENT@)\\)[ \\t]*=[ \\t]*\\(void \\*\\) ?\\((?P=g) \\+ (?P=off)\\);[ \\t]*\\n[ \\t]*(?P=off)[ \\t]*\\+=[ \\t]*(?:0x[Cc]|12);[ \\t]*\\n[ \\t]*(?P=i)[ \\t]*\\+=[ \\t]*1;[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*\\+=[ \\t]*(?:0x[Cc]|12);[ \\t]*\\n[ \\t]*\\} while \\((?P=i) < (?P=n)\\);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "addiu (?P<off>\\$\\w+), \\$zero, 0xC\\naddu (?P<p>\\$\\w+), (?P<base>\\$\\w+), \\$zero\\n[^\\n]+\\naddu \\$\\w+, (?P=base), (?P=off)\\nsw \\$\\w+, 0x8\\((?P=p)\\)\\naddiu (?P=off), (?P=off), 0xC\\naddiu (?P<i>\\$\\w+), (?P=i), 0x1"
+        }
+      ],
+      "replace": "{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    ((RuleNode12 *){g})[{i}].next = &((RuleNode12 *){g})[{i} + 1];\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_freelist_stride_do_while_for"
+  }
+}
