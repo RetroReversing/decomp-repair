@@ -494,6 +494,54 @@ fn beside(b: &[S], p: &str, n: &str, cx: &Cx, out: &mut (usize, usize)) {
     }
 }
 
+/// `v = i * 2; do { .. (v + i) * 4 ..; i += 1; v = i * 2; } while (..);`: a local that is only ever set to one product of
+/// another, and set again after every change of it before it is read, is that product wherever it is read.
+pub fn mirrored(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let word = |n: &str| cx.is_local(n) && !keep.contains(n) && cx.vars.get(n).map_or(false, |t| t.ptr == 0 && t.dims.is_empty() && matches!(cx.unit.plain(t).base.as_str(), "s32" | "u32"));
+    let mut sets: BTreeMap<String, (usize, Option<E>)> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        let (n, v) = match e {
+            E::Asg("=", a, v) => (a, Some((**v).clone())),
+            E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) => (a, None),
+            _ => return,
+        };
+        if let E::Id(n) = &**n {
+            sets.entry(n.clone()).and_modify(|x| *x = (x.0 + 1, x.1.take().filter(|x| v.as_ref().map_or(false, |v| cx.lin(v) == cx.lin(x))))).or_insert((1, v));
+        }
+    });
+    for (v, (times, by)) in sets {
+        let Some(by) = by.filter(|_| times > 1 && word(&v)) else { continue };
+        let l = cx.lin(&by);
+        let [(E::Id(x), k)] = &l.t[..] else { continue };
+        if *k == 1 || *x == v || !word(x) || cx.loads(&by) {
+            continue;
+        }
+        let set = |s: &S| matches!(s, S::Expr(E::Asg("=", a, _)) if **a == id(&v));
+        let mut bad = false;
+        // (a set anywhere but in a statement of its own isn't followed)
+        let mut plain = 0;
+        each(body, &mut |s| plain += set(s) as usize);
+        let followed = follow(body, false, |a, b| *a && *b, &mut |s, holds, _| {
+            if set(s) {
+                *holds = true;
+                return;
+            }
+            let changes = own(s).iter().any(|e| writes(&[S::Expr((*e).clone())]).0.contains(x));
+            bad |= own(s).iter().any(|e| uses(e, &v)) && (!*holds || changes);
+            *holds &= !changes;
+        });
+        if !followed || bad || plain != times {
+            continue;
+        }
+        fn strip(b: &mut Vec<S>, set: &dyn Fn(&S) -> bool) {
+            b.retain(|s| !set(s));
+            b.iter_mut().for_each(|s| bodies_mut(s).into_iter().for_each(|b| strip(b, set)));
+        }
+        strip(body, &set);
+        map_body(body, &mut |e| subst(e, &v, &by));
+    }
+}
+
 /// `p = t; n = 0; for (;;) { if (a) { *p = 1; p++; n++; } else { .. p++; n++; } }`: `t[n]` for `*p`. The cursor and the
 /// count move together on every way through, or the cursor started at `&t[n]`.
 pub fn lockstep(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
@@ -1129,4 +1177,34 @@ pub fn one_count(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
         }
     });
     go(body, &total, cx, keep);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::cs;
+    use super::*;
+
+    fn said(body: &str) -> String {
+        let source = cs(&format!("void f(s32 k) {{\n    s32 i;\n    s32 v;\n{body}}}\n"));
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let vars = [("k", "s32"), ("i", "s32"), ("v", "s32")].into_iter().map(|(n, t)| (n.to_string(), Ty::of(t))).collect();
+        let cx = Cx { unit, vars, func_params: vec!["k".to_string()], little: false };
+        let mut body = structure(plain_loops(func.body[2..].to_vec()));
+        mirrored(&mut body, &cx, &Names::new());
+        let mut out = String::new();
+        print(&body, 1, &mut out);
+        out
+    }
+
+    #[test]
+    fn a_local_set_after_every_step_is_its_product() {
+        let good = said("    i = k;\n    v = i * 2;\n    do {\n        g(v + i);\n        i += 1;\n        v = i * 2;\n    } while (i < 9);\n");
+        assert!(good.contains("g(i * 2 + i);") && !good.contains('v'), "{good}");
+        // read between the step and the set
+        let late = said("    i = k;\n    v = i * 2;\n    do {\n        i += 1;\n        g(v + i);\n        v = i * 2;\n    } while (i < 9);\n");
+        assert!(late.contains("g(v + i);"), "{late}");
+        // another product on one way
+        let other = said("    i = k;\n    v = i * 2;\n    do {\n        g(v + i);\n        i += 1;\n        v = i * 4;\n    } while (i < 9);\n");
+        assert!(other.contains("v = i * 4;"), "{other}");
+    }
 }
