@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "postdec_guard_above_zero",
+  "description": "A post-decremented word tested in an `if`, `if (p->n-- != 0) {`, written as the unsigned `if ((unsigned int) p->n-- > 0) {`. GCC 2.7.2 turns the `!= 0` into a compare of the stepped value with -1 (`addiu $v1, $zero, -1; beq`), where `> 0` keeps the old value and tests it (`addiu $v0, $v1, -1; beqz $v1`). Only when the target steps a register into another and branches on the old one against zero. The same truth value for any width. Case: a 283-instruction N64 follow-camera update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from a typed rewrite: 465 -> 155, and 0 with existing families (embedded_assign_first_use, independent_statement_swap).",
+  "families": [
+    "postdec_guard_above_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif \\((?P<e>(?:@IDENT@(?:->|\\.))?@IDENT@)-- != 0\\)",
+      "replace": "if ((unsigned int) {e}-- > 0)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<n>\\$\\w+), (?P<o>\\$\\w+), -(?:0x)?1\\n(?:beqz|bnez) (?P=o), "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "postdec_guard_above_zero"
+  }
+}
