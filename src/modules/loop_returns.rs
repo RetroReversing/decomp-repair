@@ -258,7 +258,7 @@ pub fn through_stored(body: &mut Vec<S>, cx: &Cx) -> bool {
         let S::Expr(E::Asg("=", g, v)) = &body[k] else { continue };
         let E::Id(g) = &**g else { continue };
         let from = cx.lin(v);
-        if cx.is_local(g) || cx.name_type(g).map_or(true, |t| t.ptr == 0 || !t.dims.is_empty()) || from.t.len() < 2 || uses(v, g) {
+        if cx.is_local(g) || cx.name_type(g).map_or(true, |t| t.ptr == 0 || !t.dims.is_empty()) || from.t.len() < 2 && !cx.loads(v) || uses(v, g) {
             continue;
         }
         let g = g.clone();

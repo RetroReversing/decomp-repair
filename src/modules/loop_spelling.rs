@@ -3,6 +3,7 @@
 //! * [`named_sum`]: `y = x + 1; if (x + 1 >= 4) y -= 4;` tests `y`.
 //! * [`one_position`]: `y = x + 1;`, both in one register of the target and `x` done with, is `x++`.
 //! * [`counted_down`]: `for (i = 0; i <= 20; i++) t[20 - i] = 1;` is `for (i = 20; i >= 0; i--) t[i] = 1;`.
+//! * [`local_pointers`]: `v = &vec.x;` stands where `v` is read, not above the loop it was hoisted from.
 use super::c_tree::*;
 use super::loop_tree::*;
 use super::loop_types::*;
@@ -157,4 +158,52 @@ pub fn counted_down(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
         }
     }
     go(body, &whole, cx, keep);
+}
+
+/// A pointer to a member of a local record, set once: the compiler takes the address out of the loops, the source sets the
+/// pointer in the block that reads it.
+pub fn local_pointers(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let into_local = |s: &S| match s {
+        S::Expr(E::Asg("=", x, v)) => match (&**x, &**v) {
+            (E::Id(n), E::Un("&", m)) if cx.is_local(n) && !keep.contains(n) && matches!(&**m, E::Mem(o, _, false) if matches!(&**o, E::Id(r) if cx.is_local(r))) => Some(n.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    fn put(b: &mut Vec<S>, n: &str, s: S) {
+        let all = times(b, n);
+        for k in 0..b.len() {
+            if !matches!(b[k], S::Case(_)) {
+                if let Some(inner) = bodies_mut(&mut b[k]).into_iter().find(|b| times(b, n) == all) {
+                    return put(inner, n, s);
+                }
+            }
+        }
+        let at = b.iter().position(|s| times(std::slice::from_ref(s), n) > 0).unwrap_or(0);
+        b.insert(at, s);
+    }
+    fn go(b: &mut Vec<S>, all: &dyn Fn(&str) -> usize, into_local: &dyn Fn(&S) -> Option<String>) {
+        let mut k = 0;
+        while k < b.len() {
+            bodies_mut(&mut b[k]).into_iter().for_each(|b| go(b, all, into_local));
+            if let Some(n) = into_local(&b[k]) {
+                let after = times(&b[k + 1..], &n);
+                if after > 0 && after + 1 == all(&n) && !writes(&b[k + 1..]).0.contains(&n) {
+                    let s = b.remove(k);
+                    let mut rest = b.split_off(k);
+                    put(&mut rest, &n, s.clone());
+                    k += (rest.first() == Some(&s)) as usize;
+                    b.append(&mut rest);
+                    continue;
+                }
+            }
+            k += 1;
+        }
+    }
+    let mut jumps = false;
+    each(body, &mut |s| jumps |= matches!(s, S::Label(_) | S::Goto(_)));
+    if !jumps {
+        let whole = body.clone();
+        go(body, &|n| times(&whole, n), &into_local);
+    }
 }
