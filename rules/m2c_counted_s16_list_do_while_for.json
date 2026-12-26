@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_counted_s16_list_do_while_for",
+  "description": "m2c's guarded do-while over an inline counted `s16` list inside a global byte array (`i = 0; ... if (M2C_FIELD(D, s16 *, off) > 0) { base = (char *)D + off + 2; cur = base; do { ... *(s16 *)cur ...; i += 1; cur += 2; } while (i < M2C_FIELD(base, s16 *, -2)); }`), rewritten as a pre-test `for (i = 0; i < D.count; i++)` over an anonymous `extern struct { u8 pad[off]; s16 count; s16 items[1]; } D;` (only when `D` has no other uses in the function) when the target assembly indexes past the count (`addiu $reg, $base, 0x2` and `lh $reg, -0x2($reg)`). On KMC GCC 2.7.2, the pre-test `for` loop supplies the exact 8 extra frame bytes without padding, moves `i = 0` into the loop header, and the struct member access emits the exact `addiu +2` / `lh -2` addressing instead of `move; lh +2; lh 0`. Case: an N64 menu list builder (rainbow-six func_80050480, 61 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 263 -> 0.",
+  "families": [
+    "m2c_counted_s16_list_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "blez",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@) = 0;[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<gi>[ \\t]*)if \\(M2C_FIELD\\((?P<sym>D_[0-9A-Fa-f]{8}), s16 \\*, (?P<off>0[xX][0-9A-Fa-f]+)\\) > 0\\) \\{[ \\t]*\\n[ \\t]*(?P<base>@IDENT@) = \\(char \\*\\)(?P=sym) \\+ (?P=off) \\+ 2;[ \\t]*\\n[ \\t]*(?P<cur>@IDENT@) = (?P=base);[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<pre>[\\s\\S]*?)\\*\\(s16 \\*\\)(?P=cur)(?P<post>[\\s\\S]*?)^[ \\t]*(?P=c) \\+= 1;[ \\t]*\\n[ \\t]*(?P=cur) \\+= 2;[ \\t]*\\n[ \\t]*\\} while \\((?P=c) < M2C_FIELD\\((?P=base), s16 \\*, -2\\)\\);[ \\t]*\\n[ \\t]*\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "(?i)addiu\\s+(?P<r>\\$\\w+),\\s*\\$\\w+,\\s*0x2\\b[\\s\\S]*?lh\\s+\\$\\w+,\\s*-0x2\\((?P=r)\\)"
+        },
+        {
+          "never_read_after": "base"
+        },
+        {
+          "never_read_after": "cur"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{c}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "base",
+        "cur"
+      ],
+      "replace": "{mid}{gi}for ({c} = 0; {c} < {sym}.count; {c}++) {\n{pre}{sym}.items[{c}]{post}{gi}}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "companion": true,
+      "match": "^extern (?:char|u8|s8) (?P<dsym>@SAME:sym@)\\[\\];",
+      "replace": "extern struct { u8 pad[{same:off}]; s16 count; s16 items[1]; } {dsym};"
+    }
+  ],
+  "children": {
+    "all": "m2c_counted_s16_list_do_while_for"
+  }
+}
