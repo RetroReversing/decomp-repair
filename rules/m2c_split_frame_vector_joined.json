@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_split_frame_vector_joined",
+  "description": "m2c's frame vector cut in two, `f32 sp18[2]; f32 sp20;` (the third float's name says it lies 8 bytes on), written as the one three-float record it is, `FrameVec3 sp18;`: `sp18[0]` and `sp18[1]` become `.x` and `.y`, the lone scalar `.z`, the array passed by name its address. Cut in two, the compiler gives the scalar a slot of its own and a callee that fills three floats writes past the array. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1035-instruction N64 actor movement update: m2c draft 9589 -> 9549, and it opens m2c_frame_vector_copy_scalars_joined, 7630.",
+  "families": [
+    "m2c_split_frame_vector_joined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 30,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)f32 (?P<v>sp(?P<a>[0-9A-F]+))\\[2\\];[^\\n]*\\n[ \\t]*f32 (?P<w>sp[0-9A-F]+);",
+      "replace": "{i}FrameVec3 {v};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{v}\\[0\\]",
+          "replace": "{v}.x",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\b{v}\\[1\\]",
+          "replace": "{v}.y",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?P<l>[(,=] ?|\\) )&?{v}(?P<r>[,)])",
+          "replace": "{l}&{v}{r}",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{=hex(a) + 8:X}\\b",
+          "replace": "{v}.z"
+        }
+      ],
+      "must_vanish": [
+        "w"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*FrameVec3\\s*;",
+    "text": "typedef struct { f32 x, y, z; } FrameVec3;\n"
+  },
+  "children": {
+    "all": "m2c_split_frame_vector_joined"
+  }
+}
