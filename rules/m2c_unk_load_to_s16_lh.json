@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_unk_load_to_s16_lh",
+  "families": [
+    "m2c_unk_load_to_s16_lh"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "description": "When m2c's `unknown_symbol_offsets` draft leaves `*((M2C_UNK *)((s8 *)&G + 0xOFF + ...))` while target MIPS assembly loads that symbol and constant offset with `lh $r, %lo(G + (0xOFF & 0xFFFF))($r)`, `M2C_UNK` is 4 bytes (`s32`), so big-endian GCC adds `+2` to take the low halfword and reads the wrong address. Unlike `m2c_unknown_symbol_byte_offset_halfword` (plain `@IDENT@` offset and `%lo(G)`) and `unknown_symbol_indexed_width` (`*(&G + (i * K))` and `%lo(G)`), this rule matches a constant hex byte offset with any trailing index expression and verifies the exact symbol and offset in the `lh` instruction. Replacing `(M2C_UNK *)` with `(s16 *)` fixes the offset. Case: `func_80051390` (28 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **300 -> 0** (fixing `0x3262A` -> `0x32628`).",
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(\\(M2C_UNK \\*\\)\\(\\(s8 \\*\\)&(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)(?P<rest>(?:[ \\t]*\\+[ \\t]*(?:\\([^;{}()]+\\)|@IDENT@))?)\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({g} \\+ \\({off} & 0xFFFF\\)\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*((s16 *)((s8 *)&{g} + {off}{rest}))"
+    }
+  ],
+  "children": {
+    "all": "m2c_unk_load_to_s16_lh"
+  }
+}
