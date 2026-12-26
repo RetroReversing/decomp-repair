@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "fenced_squares_written_in_sum",
+  "description": "A squared distance whose three differences are squared in place, the first two and their loads inside a search's fence (`do { ..; dx = a - b; dx = dx * dx; dz = ..; dz *= dz; ..; dy = ..; } while (0); dy *= dy; ..; d = (dx + dz) + dy;`), as the sum it was: no fence, `d = dx * dx + dz * dz + dy * dy;`. The products are then new values, so the differences keep the FPU registers of an earlier distance computed the same way in the function. The fence alone is much worse and the squares do nothing beside it, so one child holds both; beside them a float local set to a sum and stepped down at once (`t = p + K; t -= q;`) is joined (`t = p + K - q;`). SN GCC 2.8.1 -G0 -mips3 -O2, a 264-instruction N64 enemy push-back: 100 -> 0 (fence alone 4445, fence and squares 10, the join alone 90).",
+  "families": [
+    "fenced_squares_written_in_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{(?P<a>[^{}]*?\\b(?P<x>@IDENT@)\\s*=[^;{}=]*;)\\s*(?:(?P=x)\\s*=\\s*(?P=x)\\s*\\*\\s*(?P=x)|(?P=x)\\s*\\*=\\s*(?P=x))\\s*;(?P<b>[^{}]*?\\b(?P<y>@IDENT@)\\s*=[^;{}=]*;)\\s*(?:(?P=y)\\s*=\\s*(?P=y)\\s*\\*\\s*(?P=y)|(?P=y)\\s*\\*=\\s*(?P=y))\\s*;(?P<c>[^{}]*?\\b(?P<z>@IDENT@)\\s*=[^;{}=]*;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*(?:(?P=z)\\s*=\\s*(?P=z)\\s*\\*\\s*(?P=z)|(?P=z)\\s*\\*=\\s*(?P=z))\\s*;(?P<d>[^{}]*?=\\s*)\\(?\\s*(?P=x)\\s*\\+\\s*(?P=y)\\s*\\)?\\s*\\+\\s*(?P=z)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "z"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "z"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{{a}{b}{c}\n{lead}}{d}{x} * {x} + {y} * {y} + {z} * {z};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;{}=\\n]*\\+\\s*\\(?\\s*\\d+\\.\\d*f\\s*\\)?)\\s*;[ \\t]*\\n[ \\t]*(?P=t)\\s*-=\\s*(?P<q>@IDENT@)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "companion": true,
+      "replace": "{lead}{t} = {e} - {q};"
+    }
+  ],
+  "children": {
+    "all": "fenced_squares_written_in_sum"
+  }
+}
