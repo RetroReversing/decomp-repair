@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_indexed_pair_copy_record",
-  "description": "An 8-byte indexed pair copied inside a struct (`t = (M2C_FIELD(p, s32 *, idx) * 8) + p; dst = *(Pair *)(t + src); p->idx = 0; p->arr[0].a = a1; p->arr[p->idx].b = a2;`), rewritten as typed anonymous struct member accesses (a `Pair` array at `src`, a `Pair` field at `dst`, and an `s32` index at `idx`). Where raw pointer arithmetic leaves both `addu` instructions in the opposite operand order (score 10 under KMC GCC 2.7.2 -O2 -g), the typed struct-array copy keeps the first `addu` as `idx*8 + base` and flips the second to `base + idx*8`. Handles both m2c's split two-word copy and `__repair_words2`. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g on `func_8002DE9C`: `best.c` 275 -> 0 (`435` -> `160` under `-O2`), `closer.c` 10 -> 0.",
+  "description": "An 8-byte indexed pair copied inside a struct (`t = (M2C_FIELD(p, s32 *, idx) * 8) + p; dst = *(Pair *)(t + src); p->idx = 0; p->arr[0].a = a1; p->arr[p->idx].b = a2;`), rewritten as typed anonymous struct member accesses (a `Pair` array at `src`, a `Pair` field at `dst`, and an `s32` index at `idx`). Where raw pointer arithmetic leaves both `addu` instructions in the opposite operand order (score 10 under KMC GCC 2.7.2 -O2 -g), the typed struct-array copy keeps the first `addu` as `idx*8 + base` and flips the second to `base + idx*8`. Handles both m2c's split two-word copy and `__repair_words2`. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g on `func_8002DE9C`: `best.c` 275 -> 0 (`435` -> `160` under `-O2`), `closer.c` 10 -> 0. Also matches the decrement-and-reload shape (`cnt = *(s32 *)(p + idx); t = p + cnt * 8; dst = *(Pair *)(t + src); n = cnt - 1; *(p + idx) = n; if (n < 0)`), rewriting as a typed `RulePair2` copy plus `--idx < 0` so GCC reloads `idx` after the struct copy (rainbow-six `func_8002DDBC`, 26 insns, -O2 -g: 360 -> 0, -O2: 520 -> 160).",
   "families": [
     "m2c_indexed_pair_copy_record"
   ],
@@ -51,6 +51,31 @@
         }
       ],
       "replace": "{ind}((struct { u8 p[{dst}]; RulePair2 saved; } *){p})->saved = ((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[((struct { u8 p[{idx}]; s32 idx; } *){p})->idx];\n{ind}((struct { u8 p[{idx}]; s32 idx; } *){p})->idx = {z};\n{ind}((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[0].a = {v1};\n{ind}((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[((struct { u8 p[{idx}]; s32 idx; } *){p})->idx].b = {v2};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<cnt>@IDENT@)[ \\t]*=[ \\t]*\\*\\(s32 \\*\\) ?\\(\\(char \\*\\) ?(?P<p>@IDENT@) \\+ (?P<idx>0[xX][0-9a-fA-F]+)\\);[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\) ?(?P=p) \\+ (?P=cnt) \\* 8;[ \\t]*\\n[ \\t]*(?P<a1>@IDENT@)[ \\t]*=[ \\t]*\\*\\(s32 \\*\\) ?\\((?P=t) \\+ (?P<src>0[xX][0-9a-fA-F]+)\\);[ \\t]*\\n[ \\t]*(?P<a2>@IDENT@)[ \\t]*=[ \\t]*\\*\\(s32 \\*\\) ?\\((?P=t) \\+ (?P<src2>0[xX][0-9a-fA-F]+)\\);[ \\t]*\\n[ \\t]*\\*\\(s32 \\*\\) ?\\(\\(char \\*\\) ?(?P=p) \\+ (?P<dst>0[xX][0-9a-fA-F]+)\\)[ \\t]*=[ \\t]*(?P=a1);[ \\t]*\\n[ \\t]*\\*\\(s32 \\*\\) ?\\(\\(char \\*\\) ?(?P=p) \\+ (?P<dst2>0[xX][0-9a-fA-F]+)\\)[ \\t]*=[ \\t]*(?P=a2);[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P=cnt) - 1;[ \\t]*\\n[ \\t]*\\*\\(s32 \\*\\) ?\\(\\(char \\*\\) ?(?P=p) \\+ (?P=idx)\\)[ \\t]*=[ \\t]*(?P=n);[ \\t]*\\n[ \\t]*if \\((?P=n) < 0\\) \\{",
+      "where": [
+        {
+          "group_compares": {
+            "group": "src2",
+            "op": "==",
+            "than": "src",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "dst2",
+            "op": "==",
+            "than": "dst",
+            "plus": 4
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r>\\$\\w+), {idx}\\((?P<b>\\$\\w+)\\)\\nsll (?P=r), (?P=r), 3\\naddu (?P=r), (?P=r), (?P=b)\\nlw \\$\\w+, {src}\\((?P=r)\\)\\nlw \\$\\w+, {src2}\\((?P=r)\\)\\nsw \\$\\w+, {dst}\\((?P=b)\\)\\nsw \\$\\w+, {dst2}\\((?P=b)\\)\\nlw (?P<r2>\\$\\w+), {idx}\\((?P=b)\\)\\naddiu (?P=r2), (?P=r2), -0x1\\nbgez (?P=r2),"
+        }
+      ],
+      "replace": "{ind}((struct { u8 p[{dst}]; RulePair2 saved; } *){p})->saved = ((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[((struct { u8 p[{idx}]; s32 idx; } *){p})->idx];\n{ind}if (--((struct { u8 p[{idx}]; s32 idx; } *){p})->idx < 0) {"
     }
   ],
   "children": {
