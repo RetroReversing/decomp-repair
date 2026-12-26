@@ -386,6 +386,25 @@ impl<'a> Maker<'a> {
                     self.out.typed.insert(format!("&{name}"), Typed { name: name.to_string(), ty, shift: 0, loaded: false });
                     self.out.merged.insert(name.to_string());
                 }
+            } else if s > 4 && accs.iter().any(|a| a.ty.is_some()) && accs.iter().all(|a| a.low >= 0 && a.ty.as_ref().map_or(true, |t| self.size(t) > 1)) {
+                // `u8 sp10[904]` filled as rows of 36 bytes: 25 of them, and what rounds the frame up
+                let n = dims[0] / s;
+                if n < 1 || (n * s + 7) / 8 * 8 < dims[0] {
+                    return;
+                }
+                let mut accs = accs;
+                for a in accs.iter_mut() {
+                    let whole = a.low.div_euclid(s);
+                    a.low -= whole * s;
+                    a.c -= whole * s;
+                    if a.k.first().map(|k| k.0) == Some(s) {
+                        a.k.remove(0);
+                    }
+                }
+                let Some(mut t) = self.build(&accs, Some(s), &format!("Rec_{name}")) else { return };
+                t.dims.insert(0, n);
+                self.out.typed.insert(format!("&{name}"), Typed { name: name.to_string(), ty: t, shift: 0, loaded: false });
+                self.out.merged.insert(name.to_string());
             }
             return;
         }
@@ -706,6 +725,9 @@ impl<'a> Maker<'a> {
                 Some(z) => Some(z),
                 None => s,
             };
+            // rows only handed to calls, from a parameter m2c took for a number: words
+            let unread = !loaded && accs.iter().all(|a| a.ty.is_none()) && self.cx.vars.get(name).map_or(false, |t| t.ptr == 0);
+            let s = if unread { accs.iter().flat_map(|a| a.k.iter().map(|k| k.0)).min() } else { s };
             let rec = format!("Rec_{name}");
             if let Some(s) = s {
                 for a in accs.iter_mut() {
@@ -717,7 +739,22 @@ impl<'a> Maker<'a> {
                     }
                 }
             }
-            let Some(mut t) = self.build(&accs, s, &rec) else { continue };
+            let made = match s {
+                Some(z) if unread => {
+                    let ty = Ty { dims: vec![z / 4], ..Ty::of("s32") };
+                    let mut n = rec.clone();
+                    while self.taken.contains(&n) {
+                        n.push('_');
+                    }
+                    self.taken.insert(n.clone());
+                    self.out.records.push((n.clone(), format!("typedef struct {{\n    {};\n}} {n};", ty.declare("unk0"))));
+                    self.cx.unit.records.insert(n.clone(), Record { members: vec![Member { name: "unk0".into(), ty, at: 0 }], size: z, align: 4 });
+                    self.cx.unit.typedefs.insert(n.clone(), Ty::of(&n));
+                    Some(Ty::of(&n))
+                }
+                _ => self.build(&accs, s, &rec),
+            };
+            let Some(mut t) = made else { continue };
             // (a sum that is only a value, `x->pos + x->step`, reads no row)
             if let (true, true, Some(z)) = (loaded && accs.iter().any(|a| a.ty.is_some()), !t.dims.is_empty(), s) {
                 // rows behind a pointer read from memory: a record of one row

@@ -248,7 +248,8 @@ impl<'a> Run<'a> {
             E::Un(op @ ("++" | "--"), a) | E::Post(op, a) => {
                 let (p, t) = self.place(a)?;
                 let was = self.read(&p, &t)?;
-                let by = self.cx.unit_of(a).ok_or_else(|| false)? * if *op == "++" { 1 } else { -1 };
+                let one = if t.is_float() { 1 } else { self.cx.unit_of(a).ok_or_else(|| false)? };
+                let by = one * if *op == "++" { 1 } else { -1 };
                 let new = match &was {
                     V::I(i) => V::I(i + by),
                     V::F(f) => V::F(f + by as f64),

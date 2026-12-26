@@ -677,7 +677,8 @@ impl<'a> Parser<'a> {
                 self.need(")")?;
                 return Some(E::SizeOf(ty));
             }
-            return None;
+            // `sizeof(t[0])`: whoever knows the types writes the number
+            return Some(E::Un("sizeof", Box::new(self.unary()?)));
         }
         self.postfix()
     }
@@ -1155,6 +1156,7 @@ fn wrapped(e: &E, least: usize) -> String {
 pub fn show(e: &E) -> String {
     match e {
         E::Num(_, s) | E::Flt(s) | E::Str(s) | E::Id(s) => s.clone(),
+        E::Un("sizeof", a) => format!("sizeof({})", show(a)),
         E::Un(op, a) => {
             let inner = wrapped(a, 13);
             let gap = if inner.starts_with(*op) || (op.starts_with(['-', '&', '+']) && inner.starts_with(op.chars().next().unwrap())) { " " } else { "" };
