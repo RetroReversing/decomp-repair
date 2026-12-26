@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "frame_word_before_next_byte_as_byte",
+  "description": "m2c's frame local one byte below another, `s32 sp10; s8 sp11;` (both passed by address, the first never read): a word cannot stand there, so it is a byte like its neighbour, `s8 sp10; s8 sp11;`. GCC gives the word a slot of its own and the byte moves (`lb $a0, 0x14($sp)` for the target's `0x11($sp)`). Only for slots whose names are decimal digits. Case: an N64 stick reader's two out parameters, 2 -> 0.",
+  "families": [
+    "frame_word_before_next_byte_as_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|M2C_UNK) sp(?P<a>[1-9]\\d*);(?P<gap>\\s*)(?P<ty>[su]8) sp(?P<b>[1-9]\\d*);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": "==",
+            "than": "a",
+            "plus": 1
+          }
+        }
+      ],
+      "replace": "{lead}{ty} sp{a};{gap}{ty} sp{b};"
+    }
+  ],
+  "children": {
+    "all": "frame_word_before_next_byte_as_byte"
+  }
+}

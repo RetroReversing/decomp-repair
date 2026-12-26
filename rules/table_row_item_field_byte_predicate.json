@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "table_row_item_field_byte_predicate",
+  "description": "m2c reads one field of a table row's list twice, `if (M2C_FIELD(((i * K) + *(T + (m * S))), u16 *, O) != 0) { x = f(a, M2C_FIELD(<the same>)); .. }`, with T a byte array. The game's own helpers are written out: a getter `static inline u16 T_field(s32 row, s32 item)` and a predicate `static inline u8 T_field_set(u8 row, u8 item)`, the two indices in locals, and T a table of rows. The predicate's byte return keeps GCC's cse from carrying the address past the branch, so KMC GCC 2.7.2 loads the two indices once and computes the address again inside the block, as the target does. Case: an N64 briefing page drawer, 3149 to 1449 in one step (with the two edits it needs after it, 0).",
+  "families": [
+    "table_row_item_field_byte_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<e>M2C_FIELD\\(\\(\\((?P<i>@IDENT@) \\* (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ \\*(?:\\(s32 \\*\\))?\\((?P<t>@IDENT@) \\+ \\((?P<m>@IDENT@) \\* (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\)\\), (?P<ty>[su](?:8|16|32)) \\*, (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\)) != 0\\) \\{(?P<mid>[^;{}]*?)(?P=e)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({t}\\)\\([^{}]*?\\nbeqz [^{}]*?\\nlw \\$\\w+, %lo\\({t}\\)\\("
+        }
+      ],
+      "declare": "s32 __row, __item;",
+      "replace": "{lead}__row = {m};\n{lead}__item = {i};\n{lead}if ({t}_field_set(__row, __item)) {{mid}{t}_field(__row, __item)"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(\\((?P<i>@IDENT@) \\* (?P<k1>@SAME:k1@)\\) \\+ \\*(?:\\(s32 \\*\\))?\\((?P<t>@SAME:t@) \\+ \\((?P<m>@IDENT@) \\* (?P<k2>@SAME:k2@)\\)\\)\\), (?P<ty>@SAME:ty@) \\*, (?P<o>@SAME:o@)\\)",
+      "companion": true,
+      "replace": "{t}_field({m}, {i})"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "required": true,
+      "match": "^extern (?:char|[su]8) (?P<t>@SAME:t@)\\[\\];",
+      "replace": "typedef struct { s32 list; s8 rest[{same:k2} - 4]; } {t}_row;\nextern {t}_row {t}[];\nstatic inline {same:ty} {t}_field(s32 row, s32 item) {\n    return *({same:ty} *) ((item * {same:k1}) + {t}[row].list + {same:o});\n}\nstatic inline u8 {t}_field_set(u8 row, u8 item) {\n    return *({same:ty} *) ((item * {same:k1}) + {t}[row].list + {same:o}) != 0;\n}"
+    }
+  ],
+  "children": {
+    "all": "table_row_item_field_byte_predicate"
+  }
+}
