@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "split_mul10_digit_accum",
+  "description": "Splits a base-10 digit accumulator `x = x * 10 + (expr);` into two compound statements `x *= 10; x += (expr);` (integer loop only, gated on `sll 2; addu; sll 1`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), splitting the multiply and add allocates the final shifted register directly into the accumulator register (`sll $a1, $v0, 1; addiu $v0, $a1, -0x30` instead of reusing `$v0`), matching rainbow-six func_80040C70 (`strtod`, 248 insns: 10 -> 0).",
+  "families": [
+    "split_mul10_digit_accum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P=x)[ \\t]*\\*[ \\t]*10[ \\t]*\\+[ \\t]*(?P<rhs>\\([^\\n;]+\\));",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "sll[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*2\\n(?:[ \\t]*\\S+[^\\n]*\\n)?[ \\t]*addu[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*\\$\\w+\\n[ \\t]*sll[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*1"
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}{x} *= 10;\n{ind}{x} += {rhs};"
+    }
+  ],
+  "children": {
+    "all": "split_mul10_digit_accum"
+  }
+}
