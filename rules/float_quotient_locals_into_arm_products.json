@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "float_quotient_locals_into_arm_products",
+  "families": [
+    "float_quotient_locals_into_arm_products"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<q>[0-9]+\\.[0-9]*f? / @IDENT@);[ \\t]*\\n(?=(?:[ \\t]*@IDENT@ = [^;{}\\n]* / @IDENT@;[ \\t]*\\n)?[ \\t]*if \\([^;{}]*\\) \\{[^{}]*\\* (?P=t)\\b[^{}]*\\}\\s*else\\s*\\{[^{}]*\\* (?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "\\* {t}\\b",
+          "replace": "* ({q})"
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "float_quotient_locals_into_arm_products"
+  }
+}
