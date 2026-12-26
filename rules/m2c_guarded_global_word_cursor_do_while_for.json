@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "m2c_guarded_global_word_cursor_do_while_for",
+  "description": "m2c's guarded `do-while` loop over a word array at a global base offset (`i = 0; [init;] if (G > 0) { p = (char *)D + off; do { ... i += 1; p += 4; } while (i < G); }`), rewritten as a pre-test `for (i = 0; i < G; i++)` indexing `((s32 *)((char *)D + off))[i]`, and collapsing m2c's `flag = 1; if (!(A)) { flag = 0; } if (flag & (B))` inside the loop into `if ((A) & (B))` (dropping unused `p`). On KMC GCC 2.7.2 `-O2 -g`, the pre-test `for` loop restores the exact `0x48` stack frame and `(A) & (B)` restores `xor; sltu; and`. Case: `func_800335D0` (65 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **530 -> 510 -> 0** (and **890 -> 360** under `-O2`).",
+  "families": [
+    "m2c_guarded_global_word_cursor_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "blez",
+        "slt",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<mid>(?:[ \\t]*[^;\\n{}]+;\\n)?)[ \\t]*if \\((?P<g>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P<base>\\(char \\*\\)(?:&)?@IDENT@ \\+ (?:0[xX][0-9A-Fa-f]+|\\d+));\\n[ \\t]*do \\{\\n(?P<body>[\\s\\S]+?)[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=p) \\+= 4;\\n[ \\t]*\\} while \\((?P=i) < (?P=g)\\);\\n(?P=ind)\\}\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*\\(s32 \\*\\){p}\\b",
+          "replace": "((s32 *)({base}))[{i}]"
+        },
+        {
+          "group": "body",
+          "match": "(?P<fl>@IDENT@) = 1;\\n[ \\t]*if \\(!\\((?P<fa>[^\\n]+)\\)\\) \\{\\n[ \\t]*(?P=fl) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=fl) & \\((?P<fb>[^\\n]+)\\)\\) \\{",
+          "replace": "if (({fa}) & ({fb})) {"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{mid}{ind}for ({i} = 0; {i} < {g}; {i}++) {\n{body}{ind}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_guarded_global_word_cursor_do_while_for"
+  }
+}
