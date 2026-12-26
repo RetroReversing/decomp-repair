@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "frame_element_stored_twice_chained",
+  "description": "One element of a frame array stored through two pointers in a row, `*hi = v[0][1]; *lo = v[0][1];`, as one chained assignment, `*lo = *hi = v[0][1];`. The element is read once and the register goes to both stores, as the usual start of a minimum and maximum search is written; two statements read the frame twice.",
+  "families": [
+    "frame_element_stored_twice_chained"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)\\*(?P<a>@IDENT@) = (?P<x>@IDENT@(?:\\[\\w+\\])(?:\\[\\w+\\])?);\\s*\\*(?P<b>@IDENT@) = (?P=x);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}*{b} = *{a} = {x};"
+    }
+  ],
+  "children": {
+    "all": "frame_element_stored_twice_chained"
+  }
+}
