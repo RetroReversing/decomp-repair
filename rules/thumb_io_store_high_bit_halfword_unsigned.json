@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_io_store_high_bit_halfword_unsigned",
-  "description": "m2c types a hardware register store from its `strh` as `s16`: a constant with bit 15 set stored to a GBA I/O register, `M2C_FIELD((void *)0x04000000, s16 *, 8) = 0x804A;`, is then sign-extended and its literal pool word is 0xFFFF804A where the target's is 0x0000804A. Written through `u16 *`. A GBA setup routine of 51 instructions (gcc-3.0 -O2 -mthumb): 200 -> 0 after thumb_stack_record_low_halfword_bitfield.",
+  "description": "m2c types a hardware register store from its `strh` as `s16`: a constant with bit 15 set stored to a GBA I/O register, `M2C_FIELD((void *)0x04000000, s16 *, 8) = 0x804A;`, is then sign-extended and its literal pool word is 0xFFFF804A where the target's is 0x0000804A. Written through `u16 *`. A GBA setup routine of 51 instructions (gcc-3.0 -O2 -mthumb): 200 -> 0 after thumb_stack_record_low_halfword_bitfield. The same store spelled as a plain dereference (`*(s16 *)((s8 *)(void *)0x4000008 + 2) = 0x8108;`, what the library's typed draft leaves of m2c's cursor chain) too: 600 -> 0 on a 50-instruction GBA display set-up (gcc-3.0 -Os).",
   "families": [
     "thumb_io_store_high_bit_halfword_unsigned"
   ],
@@ -19,6 +19,10 @@
   "sites": [
     {
       "match": "(?P<head>M2C_FIELD\\(\\(void \\*\\)0x04[0-9A-Fa-f]{6}, )s16(?P<tail> \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) = 0x[89A-Fa-f][0-9A-Fa-f]{3};)",
+      "replace": "{head}u16{tail}"
+    },
+    {
+      "match": "(?P<head>\\*\\s*\\(\\s*)s16(?P<tail>\\s*\\*\\s*\\)[^;=]*\\b0x0?4[0-9A-Fa-f]{6}\\b[^;=]*=\\s*0x[89A-Fa-f][0-9A-Fa-f]{3};)",
       "replace": "{head}u16{tail}"
     }
   ],
