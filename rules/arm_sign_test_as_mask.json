@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_sign_test_as_mask",
-  "description": "A word's top bit tested through a signed cast, `if ((s32) v < 0)`, written as the mask `if (v & 0x80000000)` (and `>= 0` as `!(v & 0x80000000)`). GCC 3.0 compiles both to `cmp; bge`, but predicts a signed `< 0` as unlikely and moves the whole arm past the epilogue (`blt`), where the target keeps it in line. Case: a GBA cheat-list page (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi), a 162-instruction loop over a switch: 4675 -> 0 with only this change.",
+  "description": "A word's top bit tested through a signed cast, `if ((s32) v < 0)`, written as the mask `if (v & 0x80000000)` (and `>= 0` as `!(v & 0x80000000)`). GCC 3.0 compiles both to `cmp; bge`, but predicts a signed `< 0` as unlikely and moves the whole arm past the epilogue (`blt`), where the target keeps it in line. Case: a GBA cheat-list page (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi), a 162-instruction loop over a switch: 4675 -> 0 with only this change. The value may also be a read through a cast or an M2C_FIELD, `(s32) *(s32 *)((s8 *)p + 4) < 0` (a GBA record walk, same profile: the chain from the decompiler draft stops at 435 without it, 5 with).",
   "families": [
     "arm_sign_test_as_mask"
   ],
@@ -19,11 +19,11 @@
   ],
   "sites": [
     {
-      "match": "\\bif\\s*\\(\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*(?P<v>[A-Za-z_][\\w.]*(?:->[\\w.]+)?)\\s*<\\s*0\\s*\\)",
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*(?P<v>(?:\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*|M2C_FIELD)@PARENS@|[A-Za-z_][\\w.]*(?:->[\\w.]+)?)\\s*<\\s*0\\s*\\)",
       "replace": "if ({v} & 0x80000000)"
     },
     {
-      "match": "\\bif\\s*\\(\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*(?P<v>[A-Za-z_][\\w.]*(?:->[\\w.]+)?)\\s*>=\\s*0\\s*\\)",
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*(?P<v>(?:\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*|M2C_FIELD)@PARENS@|[A-Za-z_][\\w.]*(?:->[\\w.]+)?)\\s*>=\\s*0\\s*\\)",
       "replace": "if (!({v} & 0x80000000))"
     }
   ],
