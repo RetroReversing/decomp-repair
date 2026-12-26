@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "hoist_shared_pair_addr_args_before_if_else",
+  "description": "Hoists two identical `&arr[i]` and `&arr[i + 1]` pointer arguments repeated in both arms of an `if`/`else` call pair (`if (cond) { f(a, &arr[i], &arr[i + 1], t); } else { g(a, &arr[i], &arr[i + 1], t); }`) into locals declared in the enclosing block just before the `if`. Under GCC 2.7.2 KMC `-O2 -g`, computing both addresses before `if (cond)` puts the `sll`/`addu`/`addiu` instructions before `beqz` instead of duplicating them in each arm and flips `$s1`/`$s2` to match the target. Case: rainbow-six `func_8001AF04` (63 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): `cand5.c` 2045 -> `cand9.c` 0.",
+  "families": [
+    "hoist_shared_pair_addr_args_before_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "addu",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;\\n]+)\\)[ \\t]*\\{\\n[ \\t]*(?P<f>@IDENT@)\\((?P<a0>[^;,()\\n]+),[ \\t]*(?P<e1>&[^;,()\\n]+),[ \\t]*(?P<e2>&[^;,()\\n]+),[ \\t]*(?P<a3>[^;,()\\n]+)\\);\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P<g>@IDENT@)\\((?P=a0),[ \\t]*(?P=e1),[ \\t]*(?P=e2),[ \\t]*(?P=a3)\\);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, \\d+[\\s\\S]*?^addu \\$a1, \\$\\w+, \\$\\w+[\\s\\S]*?^beqz \\$\\w+, \\S+\\n^addu \\$a2, \\$\\w+, \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    void *__k0 = {e1};\n{lead}    void *__k1 = {e2};\n{lead}    if ({cond}) {\n{lead}        {f}({a0}, __k0, __k1, {a3});\n{lead}    } else {\n{lead}        {g}({a0}, __k0, __k1, {a3});\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_shared_pair_addr_args_before_if_else"
+  }
+}
