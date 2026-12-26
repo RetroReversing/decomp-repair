@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "joined_value_float_sum_into_arms",
+  "families": [
+    "joined_value_float_sum_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "An integer both arms of an if/else set last, `if (c) { v = A; } else { v = B; }`, read once after the join in a float sum inside the next statement's test, `if (D - (v + E) > K)` (m2c: `((f32) v + E)`), written with the sum in both arms, in an f32 local: `if (c) { h = A + E; } else { h = B + E; } if (D - h > K)`. Same value. GCC 2.7.2's jump2 cross-jumps the arms' identical conversions and sums back into the one the target has, but after the first scheduler, so `lui; addiu` of an address the test shares with a later block stays behind the `add.s` (written after the join, it is scheduled in front of the conversion and the sum takes the other float register). Case: an N64 camera's wall side test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 441 instructions): 145 -> 0 as the last step, where an f32 local set after the join gives 525.",
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>if\\s*@PARENS@\\s*\\{(?:[^{}]*?[;\\s])?)(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}=]+?)\\s*;(?P<h2>\\s*\\}\\s*else\\s*\\{(?:[^{}]*?[;\\s])?)(?P=v)\\s*=\\s*(?P<b>[^;{}=]+?)\\s*;(?P<h3>\\s*\\}\\s*)(?P<t>if\\s*\\([^;{}]*?)\\((?:\\(f32\\)\\s*)?(?P=v)\\s*\\+\\s*(?P<e>[\\w.\\->\\[\\]]+)\\)(?=[^;{}]*\\d\\.\\d*f)(?![\\s\\S]*(?<![\\w.>])(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{h1}__sum_{v} = ({a}) + {e};{h2}__sum_{v} = ({b}) + {e};{h3}{t}__sum_{v}",
+      "declare": "f32 __sum_{v};",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h1>if\\s*@PARENS@\\s*\\{(?:[^{}]*?[;\\s])?)(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;{}=]+?)\\s*;(?P<h2>\\s*\\}\\s*else\\s*\\{(?:[^{}]*?[;\\s])?)(?P=v)\\s*=\\s*(?P<b>[^;{}=]+?)\\s*;(?P<h3>\\s*\\}\\s*)(?P<t>if\\s*\\([^;{}]*?)\\((?P<e>[\\w.\\->\\[\\]]+)\\s*\\+\\s*(?:\\(f32\\)\\s*)?(?P=v)\\)(?=[^;{}]*\\d\\.\\d*f)(?![\\s\\S]*(?<![\\w.>])(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{h1}__sum_{v} = {e} + ({a});{h2}__sum_{v} = {e} + ({b});{h3}{t}__sum_{v}",
+      "declare": "f32 __sum_{v};",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "joined_value_float_sum_into_arms"
+  }
+}
