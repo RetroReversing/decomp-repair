@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_particle_vec3f_step_own_dt",
+  "families": [
+    "m2c_particle_vec3f_step_own_dt"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites a raw-offset `void f(void *arg0)` 3D particle step (with staged `y0..y2`/`x0..x2`/`r0..r5` float locals, an offset `f32` global `*(f32 *)(D_A + off_dt)`, dead `f32 tmp[2];` scaffolding, and `(s8)(*(u8 *)((s8 *)arg0 + 1) << 5)`) into direct `Vec3f` member updates (`p->prev.x = p->pos.x - p->vel.x; ... p->pos.x += p->vel.x * D_dt; ...`) against an own typed `extern f32 D_dt;`, dropping `tmp[2]` and typing `idx << 5` directly. Under KMC GCC 2.7.2 `-O2 -g`, this recovers the exact `0x8` frame, dual reloads of `vel`/`pos`, `mul.s`/`sub.s`/`add.s` schedule, and `lbu 1($a0)` low-byte shift. Case: rainbow-six `func_80009354` (45 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): 1880 -> 0 (470 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "mul.s",
+        "sub.s",
+        "add.s",
+        "swc1",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "(?P<ind>[ \\t]*)(?P<y0>@IDENT@) = \\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P<arg>@IDENT@) \\+ (?P<opx>0x[0-9A-Fa-f]+)\\);\\n(?P=ind)(?P<x0>@IDENT@) = \\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<ovx>0x[0-9A-Fa-f]+)\\);\\n(?P=ind)(?P<k>@IDENT@) = \\*\\(f32 \\*\\)\\(D_(?P<ga>8[0-9A-Fa-f]{7}) \\+ (?P<odt>0[xX][0-9A-Fa-f]+)\\);\\n(?P=ind)(?P<y1>@IDENT@) = \\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<opy>0x[0-9A-Fa-f]+)\\);\\n(?P=ind)(?P<x1>@IDENT@) = \\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<ovy>0x[0-9A-Fa-f]+)\\);\\n(?P=ind)(?P<y2>@IDENT@) = \\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<opz>0x[0-9A-Fa-f]+)\\);\\n(?P=ind)(?P<x2>@IDENT@) = \\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<ovz>0x[0-9A-Fa-f]+)\\);\\n(?P=ind)(?P<r0>@IDENT@) = (?P=y0) - (?P=x0);\\n(?P=ind)(?P<r1>@IDENT@) = (?P=y1) - (?P=x1);\\n(?P=ind)(?P<r2>@IDENT@) = (?P=y2) - (?P=x2);\\n(?P=ind)(?P<r3>@IDENT@) = (?P=y0) \\+ (?P=x0) \\* (?P=k);\\n(?P=ind)(?P<r4>@IDENT@) = (?P=y1) \\+ (?P=x1) \\* (?P=k);\\n(?P=ind)(?P<r5>@IDENT@) = (?P=y2) \\+ (?P=x2) \\* (?P=k);\\n(?P=ind)\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<orx>0x[0-9A-Fa-f]+)\\) = (?P=r0);\\n(?P=ind)\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<ory>0x[0-9A-Fa-f]+)\\) = (?P=r1);\\n(?P=ind)\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<orz>0x[0-9A-Fa-f]+)\\) = (?P=r2);\\n(?P=ind)\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P=opx)\\) = (?P=r3);\\n(?P=ind)\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P=opy)\\) = (?P=r4);\\n(?P=ind)\\*\\(f32 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P=opz)\\) = (?P=r5);\\n(?P=ind)(?P<n>@IDENT@) = \\*\\(s16 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ 0\\);\\n(?P=ind)if \\((?P=n) < (?P<lim>\\d+)\\) \\{\\n[ \\t]*\\*\\(s8 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<ob1>0x[0-9A-Fa-f]+)\\) = \\(s8\\)\\((?P=n) << (?P<sh1>\\d+)\\);\\n[ \\t]*\\*\\(s8 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ (?P<ob2>0x[0-9A-Fa-f]+)\\) = \\(s8\\)\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)(?P=arg) \\+ 1\\) << (?P<sh2>\\d+)\\);\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*%hi\\(D_{ga}\\s*\\+\\s*{odt}\\)"
+        },
+        {
+          "asm_matches": "lbu\\s+\\$\\w+,\\s*0x1\\(\\$a0\\)"
+        }
+      ],
+      "declare_above": "typedef struct { f32 x, y, z; } __r_vec3f_p; typedef struct { s16 idx; u8 pad2[{ovx} - 2]; __r_vec3f_p vel; __r_vec3f_p pos; __r_vec3f_p prev; u8 pad38[{ob1} - {orz} - 4]; u8 b1; u8 pad3C[{ob2} - {ob1} - 1]; u8 b2; } __r_particle_t; extern f32 D_{=hex(ga) + hex(odt):08X};",
+      "drop_unused": [
+        "k",
+        "x0",
+        "x1",
+        "x2",
+        "y0",
+        "y1",
+        "y2",
+        "r0",
+        "r1",
+        "r2",
+        "r3",
+        "r4",
+        "r5",
+        "n"
+      ],
+      "replace": "{ind}((__r_particle_t *){arg})->prev.x = ((__r_particle_t *){arg})->pos.x - ((__r_particle_t *){arg})->vel.x;\n{ind}((__r_particle_t *){arg})->prev.y = ((__r_particle_t *){arg})->pos.y - ((__r_particle_t *){arg})->vel.y;\n{ind}((__r_particle_t *){arg})->prev.z = ((__r_particle_t *){arg})->pos.z - ((__r_particle_t *){arg})->vel.z;\n{ind}((__r_particle_t *){arg})->pos.x += ((__r_particle_t *){arg})->vel.x * D_{=hex(ga) + hex(odt):08X};\n{ind}((__r_particle_t *){arg})->pos.y += ((__r_particle_t *){arg})->vel.y * D_{=hex(ga) + hex(odt):08X};\n{ind}((__r_particle_t *){arg})->pos.z += ((__r_particle_t *){arg})->vel.z * D_{=hex(ga) + hex(odt):08X};\n{ind}if (((__r_particle_t *){arg})->idx < {lim}) {\n{ind}    ((__r_particle_t *){arg})->b1 = ((__r_particle_t *){arg})->idx << {sh1};\n{ind}    ((__r_particle_t *){arg})->b2 = ((__r_particle_t *){arg})->idx << {sh2};\n{ind}}"
+    },
+    {
+      "required": false,
+      "match": "[ \\t]*f32 tmp\\[2\\];\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_particle_vec3f_step_own_dt"
+  }
+}
