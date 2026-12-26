@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "halfword_field_pair_step_per_read",
+  "description": "m2c's unrolled halfword stream, two reads at offsets 0 and 2 of an integer address and one step `p = p + 2 + 2;` after them, written as each read followed by its own step, `a = *(s16 *)p; p += 2;`, which is what a `*s++` loop compiles to. Only when nothing else between reads `p`. Case: a 102-instruction GBA serial send (GCC 3.0 -Os).",
+  "families": [
+    "halfword_field_pair_step_per_read"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*(?P<t>[su]16)\\s*\\*\\s*,\\s*0\\s*\\)\\s*;(?P<m1>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?\\n)(?P<l2>[ \\t]*)(?P<b>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*(?P=t)\\s*\\*\\s*,\\s*2\\s*\\)\\s*;(?P<m2>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?\\n)[ \\t]*(?P=p)\\s*=\\s*(?P=p)\\s*\\+\\s*2\\s*\\+\\s*2\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l1}{a} = *({t} *){p};\n{l1}{p} += 2;{m1}{l2}{b} = *({t} *){p};\n{l2}{p} += 2;{m2}"
+    }
+  ],
+  "children": {
+    "all": "halfword_field_pair_step_per_read"
+  }
+}
