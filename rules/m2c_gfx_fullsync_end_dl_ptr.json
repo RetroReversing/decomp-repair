@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_gfx_fullsync_end_dl_ptr",
+  "families": [
+    "m2c_gfx_fullsync_end_dl_ptr"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's `M2C_FIELD(&D_BASE, M2C_UNK **, 0xOFF)` display-list cursor emitting `gDPFullSync` (`0xE9000000, 0`) and `gSPEndDisplayList` (`0xDF000000, 0`) into a typed `extern RuleGfxPair *D_<BASE+OFF>;` cursor with `p = D_addr++; p->w0 = ...; p->w1 = ...;` (breaking `lui`/`addiu` CSE so each load/store uses `%hi/%lo` directly). Case: rainbow-six `func_80015AF8` (63 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 755 -> 0 (1375 -> 480 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "sw",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\(&D_(?P<a>8[0-9A-Fa-f]{7}),[ \\t]*M2C_UNK \\*\\*,[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)\\);\\n(?P=ind)M2C_FIELD\\(&D_(?P=a),[ \\t]*M2C_UNK \\*\\*,[ \\t]*(?P=off)\\)[ \\t]*=[ \\t]*\\(void \\*\\)[ \\t]*\\((?P=p)[ \\t]*\\+[ \\t]*8\\);\\n(?P=ind)M2C_FIELD\\((?P=p),[ \\t]*s32 \\*,[ \\t]*0\\)[ \\t]*=[ \\t]*0xE9000000;\\n(?P=ind)M2C_FIELD\\(&D_(?P=a),[ \\t]*M2C_UNK \\*\\*,[ \\t]*(?P=off)\\)[ \\t]*=[ \\t]*\\(void \\*\\)[ \\t]*\\((?P=p)[ \\t]*\\+[ \\t]*0x10\\);\\n(?P=ind)M2C_FIELD\\((?P=p),[ \\t]*s32 \\*,[ \\t]*4\\)[ \\t]*=[ \\t]*0;\\n(?P=ind)M2C_FIELD\\((?P=p),[ \\t]*s32 \\*,[ \\t]*8\\)[ \\t]*=[ \\t]*0xDF000000;\\n(?P=ind)M2C_FIELD\\((?P=p),[ \\t]*s32 \\*,[ \\t]*0xC\\)[ \\t]*=[ \\t]*0;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*%hi\\(D_{a}\\s*\\+\\s*{off}\\)"
+        },
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*\\(0xE9000000\\s*>>\\s*16\\)"
+        },
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*\\(0xDF000000\\s*>>\\s*16\\)"
+        }
+      ],
+      "declare_above": "typedef struct { u32 w0; u32 w1; } RuleGfxPair; extern RuleGfxPair *D_{=hex(a) + hex(off):08X};",
+      "declare": "RuleGfxPair *__gfx_{p};",
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{ind}__gfx_{p} = D_{=hex(a) + hex(off):08X}++;\n{ind}__gfx_{p}->w0 = 0xE9000000;\n{ind}__gfx_{p}->w1 = 0;\n{ind}__gfx_{p} = D_{=hex(a) + hex(off):08X}++;\n{ind}__gfx_{p}->w0 = 0xDF000000;\n{ind}__gfx_{p}->w1 = 0;"
+    }
+  ],
+  "children": {
+    "all": "m2c_gfx_fullsync_end_dl_ptr"
+  }
+}
