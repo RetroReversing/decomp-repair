@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_store_or_built_in_word_local",
+  "description": "A difference ORed with a shifted value stored straight to a halfword (`*(u16 *)R = (0xF - i) | (i << 8);`, a blend register), built in a word local first (`v = 0xF - i; v |= i << 8; *(u16 *)R = v;`): stored in one expression GCC narrows it to halfword arithmetic and loads the constant from the pool, and the target does it in full registers. One function-scope local for every site, so it keeps one register.",
+  "families": [
+    "thumb_halfword_store_or_built_in_word_local",
+    "thumb_halfword_store_or_built_in_word_local_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>(?:\\*|M2C_FIELD\\b|REG_|D_)[^;=\\n{}]*?)\\s*=\\s*(?:\\((?:s16|u16)\\)\\s*)?\\(\\s*\\(\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*-\\s*(?P<a>@IDENT@)\\s*\\)\\s*\\|\\s*\\(\\s*(?P<b>@IDENT@)\\s*<<\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\)\\s*;",
+      "declare": "u32 __ored;",
+      "replace": "{lead}__ored = {k} - {a};\n{lead}__ored |= {b} << {n};\n{lead}{lhs} = __ored;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>(?:\\*|M2C_FIELD\\b|REG_|D_)[^;=\\n{}]*?)\\s*=\\s*\\(\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*-\\s*(?P<a>@IDENT@)\\s*\\)\\s*\\|\\s*\\(\\s*(?P<b>@IDENT@)\\s*<<\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;",
+      "declare": "u32 __ored;",
+      "replace": "{lead}__ored = {k} - {a};\n{lead}__ored |= {b} << {n};\n{lead}{lhs} = __ored;"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_store_or_built_in_word_local",
+    "each": {
+      "family": "thumb_halfword_store_or_built_in_word_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
