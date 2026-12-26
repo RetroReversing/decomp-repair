@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "count_less_one_kept_per_use",
+  "description": "A count cut by one where its call returns, `n = count(t) - 1;`, then used as a loop's bound and in the set-up before it (`find(t, n); alloc(n * 4); for (i = 0; i < n; i++)`), kept as the call's result with the subtraction at every use: `n = count(t); find(t, n - 1); .. i < n - 1;`. GCC's cse makes one register of the uses in the straight code, but the loop's own test computes `n - 1` again; the loop pass moves that ahead of the loop and the second cse turns it into a copy of the first, so the target holds the bound in a register of its own (`addu $a1, $s0, $zero` before the loop, `sltu .., $a1`). One local set to `count - 1` never gives the copy. Case: an N64 table set-up of 96 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 630 -> 0.",
+  "families": [
+    "count_less_one_kept_per_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*(?P<n>@IDENT@) = (?P<c>@IDENT@@PARENS@)) - (?P<k>\\d+);(?=[\\s\\S]*?\\b(?:while|for) ?\\([^{}\\n]*\\b(?P=n)\\b)(?![\\s\\S]*?(?<![\\w.>])(?P=n) ?(?:[-+*/|&]?=(?!=)|\\+\\+|--))",
+      "replace": "{l};"
+    },
+    {
+      "companion": true,
+      "match": "(?<!\\w )(?<![\\w.>&])@SAME:n@\\b(?! ?(?:=[^=]|\\())",
+      "replace": "({same:n} - {same:k})"
+    }
+  ],
+  "children": {
+    "all": "count_less_one_kept_per_use"
+  }
+}

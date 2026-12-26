@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "global_table_cursor_to_subscript",
+  "description": "A cursor set to a global table and stepped beside the loop's counter, `p = (T *) G; for (i = 0; i < n; i++) { p->f = p->f + (s32) G; .. p++; }`, written as the subscript it came from, `((T *) G)[i].f`. The loop also reads the table by its global, so the original had one base: GCC loads G once ahead of the loop and makes the cursor itself, a copy of that register. pointer_walk_to_index subscripts the cursor and keeps its own load. Case: an N64 table set-up of 96 instructions that averages each entry's list (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 1545 -> 1235 after typed_record_loops.",
+  "families": [
+    "global_table_cursor_to_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = \\((?P<t>@IDENT@ \\*)\\) ?(?:\\(void \\*\\) ?)?(?P<g>@IDENT@);[ \\t]*\\n(?=(?:[ \\t]*@IDENT@ = [^;{}\\n]*;\\n)?[ \\t]*for \\((?P<i>@IDENT@) = 0;[^;{}]*; ?(?P=i)\\+\\+\\) \\{[\\s\\S]*?^[ \\t]*(?P=p)\\+\\+;)(?![\\s\\S]*?\\b(?P=p)\\b(?!->|\\+\\+;))",
+      "replace": ""
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*@SAME:p@\\+\\+;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "companion": true,
+      "match": "\\b@SAME:p@->",
+      "replace": "(({same:t}) {same:g})[{same:i}]."
+    }
+  ],
+  "children": {
+    "all": "global_table_cursor_to_subscript"
+  }
+}
