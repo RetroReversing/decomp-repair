@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "global_resets_after_cursor_repoint",
+  "description": "One or two constant resets of globals written before a packet block and the lines that repoint the packet cursor (`G1 = NULL; G2 = 0; { Gfx *g = gfx++; .. } ret = gfx; sub = L; gfx = sub; { Gfx *g = gfx++; ..`), moved to just after the cursor's new value is stored, before the next block steps it. The cursor is an address-taken local, so `gfx = sub;` and the next block's `gfx++` are two stores to one frame word: GCC 2.7.2's flow pass deletes a store when the next memory operation is a store to the same address, and the target keeps both, which a store to another address between them does (sched2 then moves the global resets up, where a draft reads them). Case: an N64 racing game's recursive display-list walker (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 503 instructions): 5330 -> 5080 alone; 195 -> 90 on the form the library reaches with the three rules above it, then loop_counter_reassign 0.",
+  "families": [
+    "global_resets_after_cursor_repoint"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 708,
+  "sites": [
+    {
+      "match": "^(?P<r1>(?P<lead>[ \\t]*)(?P<g1>@IDENT@) = (?:NULL|0);\\n)(?P<r2>[ \\t]*(?P<g2>@IDENT@) = (?:NULL|0);\\n)?(?P<b>(?P=lead)\\{[^{}]*\\}\\n)(?P<m1>[ \\t]*@IDENT@ = @IDENT@;\\n)(?P<m2>[ \\t]*@IDENT@ = @IDENT@;\\n)?(?P<m3>[ \\t]*(?P<c>@IDENT@) = (?P<v>@IDENT@);\\n)(?=(?P=lead)\\{\\s*\\w+ \\*\\w+ = (?P=c)\\+\\+;[\\s\\S]*?&(?P=c)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{g1}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g1",
+            "from": [
+              "c",
+              "v"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*[\\w ]+[ *]{g1}(?:\\[[^\\]]*\\])?(?: = [^;]*)?;"
+          }
+        }
+      ],
+      "replace": "{b}{m1}{m2}{m3}{r1}{r2}"
+    }
+  ],
+  "children": {
+    "all": "global_resets_after_cursor_repoint"
+  }
+}

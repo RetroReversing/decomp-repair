@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "call_flag_goto_test_into_arms",
+  "description": "A flag that only holds the results of calls made last in the arms of an if/else chain, tested once after the chain to leave (`if (a) { .. ok = f(x); } else if (b) { ok = f(y); } else { ok = g(z); } if (ok == 0) { goto next; }`), written as the test at each call: `if (!f(x)) goto next;` in every arm, the flag gone. Each path still makes its one call and leaves on a zero result. Written once after the join, GCC 2.7.2's jump2 cross-jumps the arms' identical call tails (the last argument's set-up, the `jal` and the copy of `$v0`) into one; the target keeps a `jal` and a `beqz $v0` per arm. Case: an N64 racing game's recursive display-list walker (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 503 instructions) with four such arms. 5330 -> 3930 alone.",
+  "families": [
+    "call_flag_goto_test_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 705,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) == 0\\) \\{\\s*(?P<exit>goto @IDENT@;|return;)\\s*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<l2>[ \\t]*){v} = (?P<call>@IDENT@@PARENS@);(?=\\s*\\})",
+          "replace": "{l2}if (!{call}) {exit}"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "call_flag_goto_test_into_arms"
+  }
+}

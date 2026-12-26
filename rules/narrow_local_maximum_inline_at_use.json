@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "narrow_local_maximum_inline_at_use",
+  "description": "A narrow local that only holds the larger of two reads, `x = a; if (a < b) { x = b; }` with `x` an s16, u16, s8 or u8 local, written out where it is read: `((a) > (b) ? (a) : (b))`, the local gone (the maximum macro of the original). The matcher who found it read the target's `lhu` then `sll`/`sra 16` ahead of `cvt.s.w` as a halfword conditional value, where the statement pair loads with `lh` into a promoted local. The first operand is the value the local was first given. Case: an N64 racing game's recursive display-list walker (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 503 instructions), two such maxima passed to one call: 5330 -> 4485 alone (after call_flag_goto_test_into_arms 3930 -> 3085, and 3425 with the operands the other way round).",
+  "families": [
+    "narrow_local_maximum_inline_at_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 707,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<a>[^;{}=\\n]+);\\n[ \\t]*if \\((?P=a) < (?P<b>[^;{}\\n]+?)\\) \\{\\s*(?P=x) = (?P=b);\\s*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:s16|u16|s8|u8)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{x}"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&]){x}\\b(?!\\s*(?:=[^=]|\\+\\+|--|[-+*/|&^]=))",
+          "replace": "(({a}) > ({b}) ? ({a}) : ({b}))"
+        }
+      ],
+      "must_vanish": [
+        "x"
+      ],
+      "drop_unused": [
+        "x"
+      ]
+    }
+  ],
+  "children": {
+    "all": "narrow_local_maximum_inline_at_use"
+  }
+}
