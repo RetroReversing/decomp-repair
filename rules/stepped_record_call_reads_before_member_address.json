@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "stepped_record_call_reads_before_member_address",
+  "description": "A call in a loop over an array of records that passes one member's address and reads two others in its arguments, `f(&dst[r->v], (f32 *)r->m, r->k, &src[r->v]);` with `r` stepped by the loop, written with the reads in block locals and the address in a local set after them: `{ k_value = r->k; v_value = r->v; m_address = r->m; f(&dst[v_value], (f32 *)m_address, k_value, &src[v_value]); }`. With the address set last GCC's loop pass keeps one register, `r->m`, and reads the other members at offsets from it; with the reads in the arguments, or the address set first, it makes a register for each and the frame grows. Case: a 70-instruction N64 vertex transform walker (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 1361 -> 0. The order of the two reads changed nothing.",
+  "families": [
+    "stepped_record_call_reads_before_member_address"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\((?P<args>(?=[^;{}]*?\\([\\w \\t]+\\*[ \\t]*\\)[ \\t]*(?P<r>@IDENT@)->(?P<m>@IDENT@)[ \\t]*[,)])(?=[^;{}]*?(?<![\\w.>&])(?P=r)->(?!(?P=m)\\b)(?P<v>@IDENT@)\\b(?![ \\t]*(?:[\\[(.]|->)))(?=[^;{}]*?(?<![\\w.>&])(?P=r)->(?!(?P=m)\\b|(?P=v)\\b)(?P<k>@IDENT@)\\b(?![ \\t]*(?:[\\[(.]|->)))[^;{}=]*)\\)[ \\t]*;",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "member_declared_as": {
+            "base": "r",
+            "member": "m",
+            "type": ".*\\[.*\\]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "args",
+          "match": "(?<![\\w.>&]){r}->{v}\\b",
+          "replace": "{v}_value"
+        },
+        {
+          "group": "args",
+          "match": "(?<![\\w.>&]){r}->{k}\\b",
+          "replace": "{k}_value"
+        },
+        {
+          "group": "args",
+          "match": "(?<![\\w.>&]){r}->{m}\\b",
+          "replace": "{m}_address"
+        }
+      ],
+      "replace": "{lead}{\n{lead}  __typeof__({r}->{k} + 0) {k}_value = {r}->{k};\n{lead}  __typeof__({r}->{v} + 0) {v}_value = {r}->{v};\n{lead}  void *{m}_address;\n{lead}  {m}_address = {r}->{m};\n{lead}  {fn}({args});\n{lead}}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<step>@SAME:r@[ \\t]*(?:\\+\\+|\\+=))",
+      "present": true,
+      "required": true,
+      "replace": "{step}"
+    }
+  ],
+  "children": {
+    "all": "stepped_record_call_reads_before_member_address"
+  }
+}
