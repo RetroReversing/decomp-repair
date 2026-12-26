@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "sunk_global_vector_z_update_back",
+  "description": "The z update of a vector kept in globals that the scheduler sank below the copy of the next vector: `Y += M2C_FIELD(p, f32 *, 0x1C); A = B; C = D; E = F; Z += M2C_FIELD(p, f32 *, 0x20);` put back right after the y update (also as m2c's `Z = (f32) (Z + ..)`). Between the two only one to four globals copied, none of them the z component or the pointer, and the member added is the word after the y update's. The loads of the copy move over the update and its store sinks past the copy's by themselves. sunk_vector_z_update_back is the one for typed members of one record. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 camera set-up that turns and moves two points by an object, 122 instructions: a searched best 450 -> 0, its plain form 1335 -> 885.",
+  "families": [
+    "sunk_global_vector_z_update_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<y>^[ \\t]*(?:(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*\\+=[ ]*|(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*=[ ]*\\(f32\\)[ ]*\\([^;{}\\n]*\\+[ ]*)M2C_FIELD\\([ ]*(?P<p>@IDENT@),[ ]*f32[ ]*\\*,[ ]*(?P<k1>0x[0-9A-Fa-f]+)\\)\\)?;[ \\t]*\\n)(?=[ \\t]*(?!(?P=p)\\b)(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*=[ ]*(?:\\(f32\\)[ ]*)?(?!(?P=p)\\b)@IDENT@;[ \\t]*\\n(?:[ \\t]*(?!(?P=p)\\b)(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*=[ ]*(?:\\(f32\\)[ ]*)?(?!(?P=p)\\b)@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?!(?P=p)\\b)(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*=[ ]*(?:\\(f32\\)[ ]*)?(?!(?P=p)\\b)@IDENT@;[ \\t]*\\n)?(?:[ \\t]*(?!(?P=p)\\b)(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*=[ ]*(?:\\(f32\\)[ ]*)?(?!(?P=p)\\b)@IDENT@;[ \\t]*\\n)?[ \\t]*(?P<x>(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@))[ ]*(?:\\+=|=[ ]*\\(f32\\)))(?P<mid>(?![^\\n]*(?P=x))[ \\t]*(?!(?P=p)\\b)(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*=[ ]*(?:\\(f32\\)[ ]*)?(?!(?P=p)\\b)@IDENT@;[ \\t]*\\n(?:(?![^\\n]*(?P=x))[ \\t]*(?!(?P=p)\\b)(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*=[ ]*(?:\\(f32\\)[ ]*)?(?!(?P=p)\\b)@IDENT@;[ \\t]*\\n)?(?:(?![^\\n]*(?P=x))[ \\t]*(?!(?P=p)\\b)(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*=[ ]*(?:\\(f32\\)[ ]*)?(?!(?P=p)\\b)@IDENT@;[ \\t]*\\n)?(?:(?![^\\n]*(?P=x))[ \\t]*(?!(?P=p)\\b)(?:M2C_FIELD\\([^;{}()\\n]*\\)|@IDENT@)[ ]*=[ ]*(?:\\(f32\\)[ ]*)?(?!(?P=p)\\b)@IDENT@;[ \\t]*\\n)?)(?P<z>[ \\t]*(?P=x)[ ]*(?:\\+=[ ]*|=[ ]*\\(f32\\)[ ]*\\((?P=x)[ ]*\\+[ ]*)M2C_FIELD\\([ ]*(?P=p),[ ]*f32[ ]*\\*,[ ]*(?P<k2>0x[0-9A-Fa-f]+)\\)\\)?;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k1",
+            "plus": 4
+          }
+        }
+      ],
+      "replace": "{y}{z}{mid}"
+    }
+  ],
+  "children": {
+    "all": "sunk_global_vector_z_update_back"
+  }
+}
