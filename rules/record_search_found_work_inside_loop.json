@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "record_search_found_work_inside_loop",
+  "description": "The work on a found record written inside the search loop, before its `break`, with the counter of the function's later loops as the index: `n = 0; while (T[n].id != key) { n++; } p = &T[n]; sel = p->d; .. while (..) { .. }` becomes `for (i = 0;; i++) { if (T[i].id == key) { p = &T[i]; sel = p->d; .. while (..) { .. } break; } }`. The target makes the table's address and a constant 1 before the search, though only the code after it reads them (loop.c moves them out of the loop that holds that code), and the search is `lw; bnel $v0, $a0, L; addiu $v1, $v1, K` with one test (no copy before the loop) and `addu $fp, $v1, $a2` after it. The counter has to be one a later loop sets again: then loop.c cannot drop it as an induction variable, the record's address is not worth reducing, and flow deletes the counter; with a counter of its own the address gets a stepped register too. A 560-instruction menu loop, KMC GCC 2.7.2 -G0 -mips3 -O2: 3678 as written after the loop, 6138 with a counter of its own, 5378 with the later counter, then `disjoint_local_merge` twice: 35 -> 0 (from the first form the same merges stop at 3433).",
+  "families": [
+    "record_search_found_work_inside_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = 0;[ \\t]*\\n(?P=lead)while \\((?P<t>@IDENT@)\\[(?P=n)\\](?P<mem>(?:\\.|->)@IDENT@) != (?P<key>@IDENT@)\\) \\{\\s*(?P=n)\\+\\+;\\s*\\}[ \\t]*\\n(?P=lead)(?P<p>@IDENT@) = &(?P=t)\\[(?P=n)\\];(?P<head>[^{}]*?\\n)(?P=lead)while (?P<cond>@PARENS@) \\{(?P<body>@BODY@)\\}(?=[^\\x00]*?\\bfor \\((?P<i>@IDENT@) = 0;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "n",
+              "p",
+              "key"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{i}\\b(?!\\s*[;,])"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<a>\\$\\w+), %hi\\({t}\\)\\naddiu (?P=a), (?P=a), %lo\\({t}\\)\\n[^\\x00]*?^bnel \\$\\w+, \\$\\w+, [^\\n]*\\naddiu (?P<o>\\$\\w+), (?P=o), \\w+\\naddu \\$\\w+, (?P=o), (?P=a)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "head",
+          "match": "(?<![\\w.>]){n}\\b",
+          "replace": "{i}",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){n}\\b",
+          "replace": "{i}",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}for ({i} = 0;; {i}++) {\n{lead}    if ({t}[{i}]{mem} == {key}) {\n{lead}    {p} = &{t}[{i}];{head}{lead}while {cond} {{body}}\n{lead}    break;\n{lead}    }\n{lead}}",
+      "drop_unused": [
+        "n"
+      ]
+    }
+  ],
+  "children": {
+    "all": "record_search_found_work_inside_loop"
+  }
+}
