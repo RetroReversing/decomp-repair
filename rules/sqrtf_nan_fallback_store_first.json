@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sqrtf_nan_fallback_store_first",
-  "description": "m2c's inline square root with its NaN retry written out and a store between the two, `v = sqrtf(e); p[6] = a + q->z; if (v != v) { v = f(v, a); }`, as the store and then the compiler's own square root, `p[6] = a + q->z; v = sqrtf(e);`. GCC's builtin expands to `sqrt.s; c.eq.s; bc1t; jal sqrtf`, a block of its own: the store was written before the call and scheduled down into the branch's slot, so it is taken only when the target has a store there. sqrtf_nan_fallback drops the retry alone, which leaves the store behind the check and is worse (1081 -> 1152), so neither half is kept by a greedy search. The second site is the same with m2c's other spelling, where both the `sqrt.s` and the library call carry the call's address as a name, `v = func_X(e); s = d; if (v != v) { v = func_X(e); }`. Case: a 232-instruction N64 object thrower (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1081 -> 0. Second site: a 368-instruction N64 line-against-box test (same profile), twice in one function: 1472 -> 490 with the wide height.",
+  "description": "m2c's inline square root with its NaN retry written out and a store between the two, `v = sqrtf(e); p[6] = a + q->z; if (v != v) { v = f(v, a); }`, as the store and then the compiler's own square root, `p[6] = a + q->z; v = sqrtf(e);`. GCC's builtin expands to `sqrt.s; c.eq.s; bc1t; jal sqrtf`, a block of its own: the store was written before the call and scheduled down into the branch's slot, so it is taken only when the target has a store there. sqrtf_nan_fallback drops the retry alone, which leaves the store behind the check and is worse (1081 -> 1152), so neither half is kept by a greedy search. Case: a 232-instruction N64 object thrower (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1081 -> 0. The retry may pass the value the root was taken of instead (`t = a * a + b * b; v = sqrtf(t); p[2] = b; if (v != v) { v = f(t); }`), as m2c writes it for a named operand. Second case: a 457-instruction N64 routine that pushes two objects apart (same profile), 1005 -> 0 where sqrtf_nan_fallback stops at 670.",
   "families": [
     "sqrtf_nan_fallback_store_first"
   ],
@@ -23,17 +23,8 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<call>(?:__builtin_)?sqrtf\\([^;{}\\n]*\\));\\s*(?P<store>(?![^;]*\\b(?P=v)\\b)[^;{}]+ = [^;{}]+;)\\s*if \\((?P=v) != (?P=v)\\) \\{\\s*(?P=v) = (?P<f>@IDENT@)\\((?P=v)\\b[^;{}]*\\);\\s*\\}",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<call>(?:__builtin_)?sqrtf\\((?P<e>[^;{}\\n]*)\\));\\s*(?P<store>(?![^;]*\\b(?P=v)\\b)[^;{}]+ = [^;{}]+;)\\s*if \\((?P=v) != (?P=v)\\) \\{\\s*(?P=v) = (?P<f>@IDENT@)\\((?:(?P=v)\\b[^;{}]*|(?P=e))\\);\\s*\\}",
       "replace": "{lead}{store}\n{lead}{v} = {call};",
-      "where": [
-        {
-          "asm_matches": "^bc1t \\S+\\ns(?:w|h|b|wc1) [^\\n]+\\njal "
-        }
-      ]
-    },
-    {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<f>@IDENT@)\\((?P<a>[\\w.]+)\\);\\s*(?P<store>(?![^;]*\\b(?P=v)\\b)(?!(?P=a)\\s*=)[^;{}()=]+(?:\\([^;{}=]*\\))? = [^;{}()]+;)\\s*if \\((?P=v) != (?P=v)\\) \\{\\s*(?P=v) = (?P=f)\\((?P=a)\\);\\s*\\}",
-      "replace": "{lead}{store}\n{lead}{v} = sqrtf({a});",
       "where": [
         {
           "asm_matches": "^bc1t \\S+\\ns(?:w|h|b|wc1) [^\\n]+\\njal "
