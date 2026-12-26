@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "sibling_getter_as_setter",
+  "description": "A function adapted from its matched sibling that reads a slot, `s16 f(a, b, c) { ..; return *(s16 *) g(..); }`, where the target is the sibling that writes it: it keeps one parameter more in a saved register over the calls and ends by storing that register through g's result (`addu $s6, $a3, $zero; ..; jal g; ..; sh $s6, 0x0($v0)`). The function returns nothing, takes the value as its last parameter and ends `*(s16 *) g(..) = arg3;`. No spelling of the getter gives the eighth saved register, so a search that keeps the signature stalls. Only for the one `return` of a function whose parameters are the draft's argN, the last of them the register before the stored one. Case: a 90-instruction N64 script variable writer beside its 87-instruction reader (KMC GCC 2.7.2 -G0 -mips3 -O2), 536 -> 0 in one child.",
+  "families": [
+    "sibling_getter_as_setter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sb",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?P<last>arg(?P<n>[0-2]))(?=\\s*\\)?\\s*$)",
+      "where": [],
+      "replace": "{last}, s32 arg{=n + 1}",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)return (?P<c>\\*\\((?:[su]8|[su]16|[su]32) \\*\\) ?@IDENT@@PARENS@);(?=\\s*\\}?\\s*$(?![^\\0]*\\breturn\\b))",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move|or|daddu) (?P<r>\\$s\\d), \\$a{={same:n} + 1}\\b[^\\0]*^jal [^\\0]*?^s[bhw] (?P=r), 0x0\\(\\$v0\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\breturn\\b"
+          }
+        }
+      ],
+      "replace": "{i}{c} = arg{={same:n} + 1};",
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "^(?P<t>[su](?:8|16|32))\\b",
+      "where": [],
+      "replace": "void",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "sibling_getter_as_setter"
+  }
+}
