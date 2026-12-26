@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "signed_byte_pointer_ff_store",
-  "description": "m2c's `*p = 0xFF;` through a pointer it typed `s8 *` (often a parameter), where the target builds the constant as `addiu r, $zero, 0xff` and stores it with `sb r` at most one instruction later: the game stored an unsigned byte, so ours, which narrows 0xFF to the signed byte -1 (`addiu r, $zero, -1`), is one constant off and moves the registers around it. Written `*(u8 *) p = 0xFF;`. A pointer already `u8 *` gives a child that compiles the same; the judge drops it. Case: an N64 racing game's text encoder writing an 0xFF marker before a run of halfword characters (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 80 instructions), from its saved m2c draft: 1002 -> 852 alone; 397 -> 247 after m2c_field_byte_cursor_pair's second site and halfword_scaled_word_read's byte-read site.",
+  "description": "m2c's `*p = 0xFF;` through a pointer it typed `s8 *` (often a parameter), where the target builds the constant as `addiu r, $zero, 0xff` and stores it with `sb r` at most one instruction later: the game stored an unsigned byte, so ours, which narrows 0xFF to the signed byte -1 (`addiu r, $zero, -1`), is one constant off and moves the registers around it. Written `*(u8 *) p = 0xFF;`. A pointer already `u8 *` gives a child that compiles the same; the judge drops it. Any other constant from 0x80 up is taken too when the pointer is declared `s8 *` and the target loads the constant unsigned, wherever the load sits (the compiler puts it in the slot of each branch to a shared store). Case: an N64 racing game's text encoder writing an 0xFF marker before a run of halfword characters (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 80 instructions), from its saved m2c draft: 1002 -> 852 alone; 397 -> 247 after m2c_field_byte_cursor_pair's second site and halfword_scaled_word_read's byte-read site.",
   "families": [
     "signed_byte_pointer_ff_store"
   ],
@@ -18,6 +18,21 @@
         }
       ],
       "replace": "{lead}*(u8 *) {p} = 0xFF;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<n>0x(?!FF)[89A-F][0-9A-F])[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, {n}$[\\s\\S]*?^sb (?P=r), (?:0x0|0)?\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}*(u8 *) {p} = {n};"
     }
   ],
   "children": {

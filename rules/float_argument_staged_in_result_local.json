@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "float_argument_staged_in_result_local",
+  "description": "A narrowed double computed inside a call's float argument, `v = f((f32) (E) - K);`, set in the local that takes the result first: `v = (f32) (E); v = f(v - K);`. The target converts into another register (`cvt.s.d $fv1, $fv0`), subtracts from it in the call's delay slot and copies the result to that same register.",
+  "families": [
+    "float_argument_staged_in_result_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<f>@IDENT@)\\((?P<e>\\(f32\\) @PARENS@) (?P<op>[-+*]) (?P<k>[\\w.]+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^cvt\\.s\\.d (?P<x>\\$\\w+), (?!(?P=x)$)\\$\\w+\\njal {f}\\n(?:sub|add|mul)\\.s \\$fa0, (?P=x), \\$fa0\\nmov\\.s (?P=x), \\$fv0$"
+        }
+      ],
+      "replace": "{lead}{v} = {e};\n{lead}{v} = {f}({v} {op} {k});"
+    }
+  ],
+  "children": {
+    "all": "float_argument_staged_in_result_local"
+  }
+}
