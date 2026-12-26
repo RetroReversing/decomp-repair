@@ -1090,8 +1090,14 @@ impl<'a> Parser<'a> {
                 }
                 if !t.dims.is_empty() {
                     t.dims.remove(0);
-                    if !t.dims.is_empty() {
+                    if t.dims.iter().any(|d| *d < 0) {
                         return None;
+                    }
+                    if !t.dims.is_empty() {
+                        // `f32 m[4][4]` is `f32 (*m)[4]`, spelled as `declarator` reads that
+                        let sides = t.dims.iter().map(|d| format!("[{d}]")).collect();
+                        let base = if t.ptr > 0 { format!("{} {}", t.base, "*".repeat(t.ptr)) } else { t.base };
+                        t = Ty { base, quals: t.quals, ptr: 0, dims: vec![], func: Some(sides) };
                     }
                     t.ptr += 1;
                 }
@@ -1550,6 +1556,16 @@ mod tests {
         assert!(out.contains("struct C { s32 pad; s32 *next; };\nvoid f(") && out.contains("    struct C *c;\n"), "{out}");
         assert!(out.contains("    *(s32 *) ((u8 *) *(s32 *) ((u8 *) q + 4) + (8 + 4)) = SQ(3);"), "{out}");
         assert!(out.contains("    *(f32 *) c->next = 1.0f;"), "{out}");
+    }
+
+    #[test]
+    fn a_matrix_parameter_is_a_pointer_to_its_rows() {
+        let source = cs("void f(f32 m[4][4], u8 *rows[][2], s32 n[3]) {\n    m[0][n[1]] = 1.0f;\n}\n");
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let types: Vec<String> = func.params.iter().map(|p| p.ty.declare(&p.name)).collect();
+        assert_eq!(types, ["f32 (*m)[4]", "u8 * (*rows)[2]", "s32 *n"]);
+        assert_eq!(rewritten(&source, &unit, &func, &func.body), source);
+        assert!(read(&cs("void f(f32 m[4][]) {\n}\n"), &[], "f").is_none());
     }
 
     #[test]
