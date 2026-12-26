@@ -54,7 +54,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(String, Te
         if store { kinds[at].2.insert(op_kind(&op)); } else { kinds[at].1.insert(op_kind(&op)); }
     }
     let record = re(&format!(
-        r"typedef\s+struct\s*\{{\s*({IDENT})\s+({IDENT})\s*;\s*(u8|s8|char|unsigned\s+char)\s+({IDENT})\s*\[\s*(\d+)\s*\]\s*;\s*\}}\s*({IDENT})\s*;"
+        r"typedef\s+struct\s*\{{\s*({IDENT})\s+({IDENT})\s*;\s*(u8|s8|char|unsigned\s+char)\s+({IDENT})\s*\[\s*(0[xX][0-9a-fA-F]+|\d+)\s*\]\s*;\s*\}}\s*({IDENT})\s*;"
     ));
     let global = re_m(&format!(r"^[ \t]*extern\s+({IDENT})\s+({IDENT})\s*(?:\[[^\]]*\])?\s*;"));
     let globals = finditer(&global, &clean, 0, clean.len());
@@ -82,7 +82,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(String, Te
         if kw >= was_w {
             continue;
         }
-        let count: usize = match st(group(&clean, &r, 5)).parse() {
+        // the typed records write their padding in hexadecimal
+        let size = st(group(&clean, &r, 5));
+        let hex = size.strip_prefix("0x").or(size.strip_prefix("0X"));
+        let count: usize = match hex.map_or_else(|| size.parse(), |h| usize::from_str_radix(h, 16)) {
             Ok(v) => v,
             Err(_) => continue,
         };
@@ -93,7 +96,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(String, Te
         let mut t: Text = clean[s..ts].to_vec();
         t.extend(kind.chars());
         t.extend_from_slice(&clean[te..cs_]);
-        t.extend(pad.to_string().chars());
+        t.extend(if hex.is_some() { format!("0x{pad:X}") } else { pad.to_string() }.chars());
         t.extend_from_slice(&clean[ce..e]);
         let mut n: Text = source[..s].to_vec();
         n.extend(t);
@@ -111,5 +114,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1]), &asm), |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hexadecimal_padding_counts_like_a_decimal_one() {
+        let text = |t: &str| t.chars().collect::<Vec<char>>();
+        let made = |size: &str, load: &str| {
+            let src = format!("typedef struct {{\n    s32 unk0;\n    u8 pad4[{size}];\n}} Rec_pads;\nextern Rec_pads pads[];\nint f(int i) {{ return pads[i].unk0 & 0x800; }}\n");
+            variants(&text(&src), &text("f"), &text(&format!("lui $v0, %hi(pads)\n{load} $v0, %lo(pads)($v0)\n")))
+        };
+        let shown = |size: &str| made(size, "lhu")[0].1.iter().collect::<String>();
+        assert!(shown("0x2C").contains("u16 unk0;\n    u8 pad4[0x2E];"));
+        assert!(shown("44").contains("u16 unk0;\n    u8 pad4[46];"));
+        // a word stays a word
+        assert!(made("0x2C", "lw").is_empty());
     }
 }
