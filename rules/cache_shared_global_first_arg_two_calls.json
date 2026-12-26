@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "cache_shared_global_first_arg_two_calls",
+  "description": "Caches a shared global integer first argument across two consecutive calls to the same callee (`fn(G, A); fn(G, B);` -> `{ s32 __arg = G; fn(__arg, A); fn(__arg, B); }`) when the target caches `G` in a saved register (`$s0`) and passes it in `$a0` via `move/addu` in both delay slots. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), without the local GCC reloads `G` before each call (`v2.c: 1116 -> w1.c: 0` on rainbow-six func_800501A4, 180 insns).",
+  "families": [
+    "cache_shared_global_first_arg_two_calls"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\((?P<g>D_[0-9A-Fa-f]{8}),[ \\t]*(?P<a1>[^,;\\n]+)\\);\\n(?P=ind)(?P=fn)[ \\t]*\\((?P=g),[ \\t]*(?P<a2>[^,;\\n]+)\\);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "jal[ \\t]+\\w+\\n(?:addu|move)[ \\t]+\\$a0,[ \\t]*\\$s[0-7]"
+        }
+      ],
+      "replace": "{ind}{\n{ind}    s32 __arg = {g};\n{ind}    {fn}(__arg, {a1});\n{ind}    {fn}(__arg, {a2});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "cache_shared_global_first_arg_two_calls"
+  }
+}
