@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "guarded_cached_global_offset_do_while_for",
+  "description": "m2c's guarded `do-while` loop that caches a global struct pointer in a local (`t = G; if (((T *) t)->n > 0) { off = 0; do { f(((T *) t)->arr + off); i += 1; off += K; } while (i < ((U *) G)->n); }`), rewritten as a pre-test `for` loop reloading `G` directly (`for (i = 0; i < ((U *) G)->n; i++) { f(((U *) G)->arr + i * K); }`) while dropping the unused `t` and `off` locals. On KMC GCC 2.7.2 `-O2 -g`, the cached local `t` forces an extra saved register (`$s2`) and the `do-while` produces a frame 8 bytes too small (`0x20` vs `0x28`); the pre-test `for` loop supplies the exact frame and eliminates `$s2`. Case: a 72-instruction N64 teardown function (rainbow-six func_80023288, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 300 -> 0.",
+  "families": [
+    "guarded_cached_global_offset_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "blez",
+        "slt",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*if \\(\\(\\(\\((?P<trec>@IDENT@) \\*\\) (?P=t)\\)->(?P<cnt>@IDENT@)\\) > 0\\) \\{[ \\t]*\\n[ \\t]*(?P<off>@IDENT@) = 0;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<bl>[ \\t]*)(?P<fn>@IDENT@)\\(\\(\\(\\((?P=trec) \\*\\) (?P=t)\\)->(?P<arr>@IDENT@)\\) \\+ (?P=off)\\);[ \\t]*\\n[ \\t]*(?P<i>@IDENT@) \\+= 1;[ \\t]*\\n[ \\t]*(?P=off) \\+= (?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*);[ \\t]*\\n[ \\t]*\\} while \\((?P=i) < \\(\\(\\((?P<grec>@IDENT@) \\*\\) (?P=g)\\)->(?P=cnt)\\)\\);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "off"
+        },
+        {
+          "asm_matches": "(?i)blez\\s+\\$v0,\\s*\\S+"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "off"
+      ],
+      "replace": "{ind}for ({i} = 0; {i} < ((({grec} *) {g})->{cnt}); {i}++) {\n{bl}{fn}(((({trec} *) {g})->{arr}) + {i} * {k});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_cached_global_offset_do_while_for"
+  }
+}
