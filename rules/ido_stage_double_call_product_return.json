@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "ido_stage_double_call_product_return",
+  "description": "Stage a double call result and its product with a nonvolatile field in separate locals before returning. Match a plain pointer parameter, canonical M2C_FIELD, and declared double call and global. The target reads the factor after the call, multiplies into the second result register, and moves the product to the return register in the return delay slot. IDO 5.3 -O2 MIPS I: 205 to 0.",
+  "families": ["ido_stage_double_call_product_return"],
+  "archs": ["mips"],
+  "order": 106,
+  "gate": [{"asm_has": ["jal", "mul.d", "mov.d"]}],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "^(?P<return_type>[ \\t]*(?:static[ \\t]+)?f64[ \\t]+)$",
+      "present": true,
+      "required": true,
+      "replace": "{return_type}"
+    },
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<parameters>[ \\t]*void[ \\t]*\\*[ \\t]*(?P<base>(?!(?:result|product)\\b)@IDENT@)[ \\t]*)\\Z",
+      "present": true,
+      "required": true,
+      "replace": "{parameters}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<macro>#define M2C_FIELD\\(expr, type_ptr, offset\\) \\(\\*\\(type_ptr\\)\\(\\(s8 \\*\\)\\(expr\\) \\+ \\(offset\\)\\)\\))$",
+      "present": true,
+      "required": true,
+      "replace": "{macro}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<prototype>(?:extern[ \\t]+)?f64[ \\t]+(?P<callee>(?!(?:result|product)\\b)@IDENT@)[ \\t]*\\([ \\t]*f64[ \\t]*,[ \\t]*f64[ \\t]*\\)[ \\t]*;)(?=[ \\t]*$)",
+      "present": true,
+      "required": true,
+      "replace": "{prototype}",
+      "where": [{"asm_matches": "^jal {callee}$"}]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<global_decl>extern[ \\t]+f64[ \\t]+(?P<global>(?!(?:result|product)\\b)@IDENT@)[ \\t]*;)(?=[ \\t]*$)",
+      "present": true,
+      "required": true,
+      "replace": "{global_decl}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)return[ \\t]+(?P<factor>M2C_FIELD\\([ \\t]*@SAME:base@[ \\t]*,[ \\t]*f64[ \\t]*\\*[ \\t]*,[ \\t]*(?P<offset>0x[0-9a-fA-F]+)[ \\t]*\\))[ \\t]*\\*[ \\t]*(?P<call>(?P<fn>@SAME:callee@)[ \\t]*\\([ \\t]*@SAME:global@[ \\t]*,[ \\t]*\\(f64\\)[ \\t]*M2C_FIELD\\([ \\t]*@SAME:base@[ \\t]*,[ \\t]*f32[ \\t]*\\*[ \\t]*,[ \\t]*0x[0-9a-fA-F]+[ \\t]*\\)[ \\t]*\\))[ \\t]*;[ \\t]*(?=\\n[ \\t]*\\})",
+      "required": true,
+      "where": [
+        {"body_before": {"lacks": "[^\\s{]"}},
+        {"asm_matches": "(?i)^jal {fn}\\ncvt\\.d\\.s [^\\n]+\\nlw (?P<base_reg>\\$\\w+), [^\\n]+\\(\\$sp\\)\\nlw \\$ra, [^\\n]+\\(\\$sp\\)\\nlwc1 (?P<field>\\$f\\w+)f, {offset}\\((?P=base_reg)\\)\\nlwc1 (?P=field), 0x(?P<second>[0-9a-f]+)\\((?P=base_reg)\\)\\naddiu \\$sp, \\$sp, [^\\n]+\\nmul\\.d \\$fv1, (?P=field), \\$fv0\\njr \\$ra\\nmov\\.d \\$fv0, \\$fv1$"},
+        {"number_holds": "hex(second) == hex(offset) + 4"}
+      ],
+      "replace": "{lead}f64 result = {call};\n{lead}f64 product;\n{lead}product = {factor} * result;\n{lead}return product;"
+    }
+  ],
+  "children": {"all": "ido_stage_double_call_product_return", "require_all_sites": true}
+}
