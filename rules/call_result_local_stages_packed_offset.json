@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "call_result_local_stages_packed_offset",
+  "description": "A call whose last argument is a base plus an offset packed in two halfwords, its result kept in a local: `r = f(p, (lo + (hi << 16)) + p->base);`, where the target sums the halfwords first, in the register the result lands in after the call, and adds the base in the argument register (`sll $v0, $v0, 16; addu $v1, $v0, $v1; addu $a1, $a1, $v1`). The game kept offset and result in one local: `r = (hi << 16) + lo; r = f(p, p->base + r);`. Written in one expression, however it is grouped, GCC forms the sum in the argument register and the halfword and the base swap registers; a local of its own for the offset changes nothing (15), only the result's does it. Case: a 77-instruction N64 record-list relocator, KMC GCC 2.7.2 -O2: 15 -> 0.",
+  "families": [
+    "call_result_local_stages_packed_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@)\\((?![^;\\n]*\\b(?P=t)\\b)(?P<a>[^;{}()\\n]*, )\\((?P<lo>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)) \\+ \\((?P<hi>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)) << (?P<k>0x10|16)\\)\\) \\+ (?P<b>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?))\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<h>\\$\\w+), (?P=h), 16\\n[\\s\\S]{0,120}?^addu (?P<s>\\$\\w+), (?P=h), \\$\\w+\\n[\\s\\S]{0,120}?^addu (?P<r>\\$a[1-3]), (?P=r), (?P=s)$"
+        }
+      ],
+      "replace": "{lead}{t} = ({hi} << {k}) + {lo};\n{lead}{t} = {f}({a}{b} + {t});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@)\\((?![^;\\n]*\\b(?P=t)\\b)(?P<a>[^;{}()\\n]*, )\\(\\((?P<hi>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)) << (?P<k>0x10|16)\\) \\+ (?P<lo>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?))\\) \\+ (?P<b>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?))\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<h>\\$\\w+), (?P=h), 16\\n[\\s\\S]{0,120}?^addu (?P<s>\\$\\w+), (?P=h), \\$\\w+\\n[\\s\\S]{0,120}?^addu (?P<r>\\$a[1-3]), (?P=r), (?P=s)$"
+        }
+      ],
+      "replace": "{lead}{t} = ({hi} << {k}) + {lo};\n{lead}{t} = {f}({a}{b} + {t});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@)\\((?![^;\\n]*\\b(?P=t)\\b)(?P<a>[^;{}()\\n]*, )(?P<b>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)) \\+ \\((?P<lo>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)) \\+ \\((?P<hi>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)) << (?P<k>0x10|16)\\)\\)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<h>\\$\\w+), (?P=h), 16\\n[\\s\\S]{0,120}?^addu (?P<s>\\$\\w+), (?P=h), \\$\\w+\\n[\\s\\S]{0,120}?^addu (?P<r>\\$a[1-3]), (?P=r), (?P=s)$"
+        }
+      ],
+      "replace": "{lead}{t} = ({hi} << {k}) + {lo};\n{lead}{t} = {f}({a}{b} + {t});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@)\\((?![^;\\n]*\\b(?P=t)\\b)(?P<a>[^;{}()\\n]*, )(?P<b>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)) \\+ \\(\\((?P<hi>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)) << (?P<k>0x10|16)\\) \\+ (?P<lo>(?:M2C_FIELD\\([^();]*\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?))\\)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<h>\\$\\w+), (?P=h), 16\\n[\\s\\S]{0,120}?^addu (?P<s>\\$\\w+), (?P=h), \\$\\w+\\n[\\s\\S]{0,120}?^addu (?P<r>\\$a[1-3]), (?P=r), (?P=s)$"
+        }
+      ],
+      "replace": "{lead}{t} = ({hi} << {k}) + {lo};\n{lead}{t} = {f}({a}{b} + {t});"
+    }
+  ],
+  "children": {
+    "all": "call_result_local_stages_packed_offset"
+  }
+}
