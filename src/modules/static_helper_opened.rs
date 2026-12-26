@@ -131,6 +131,13 @@ fn read_directly(body: &[char], part: &View) -> Text {
     edit(body, &edits)
 }
 
+/// `stem_N` for the call with this number, past every `stem_` the caller has: an earlier opening may have left some.
+fn numbered(stem: &str, count: usize, taken: &[char]) -> String {
+    let word: String = escape(&cs(stem)).iter().collect();
+    let most = re(&format!(r"\b{word}_(\d+)\b")).find_all(taken).iter().filter_map(|m| taken[m[2]?..m[3]?].iter().collect::<String>().parse::<usize>().ok()).max();
+    format!("{stem}_{}", most.unwrap_or(0) + count + 1)
+}
+
 /// The declarations a block starts with, and its statements with their initialisers as assignments.
 fn hoisted(block: &str) -> Option<(Vec<String>, String)> {
     let chars = cs(block);
@@ -250,7 +257,7 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
     for n in &h.names {
         let word: String = escape(n).iter().collect();
         if re(&format!(r"\b{word}\b")).search(taken, 0).is_some() || count > 0 {
-            names.push((n.clone(), cs(&format!("{}_{}", n.iter().collect::<String>(), count + 1))));
+            names.push((n.clone(), cs(&numbered(&n.iter().collect::<String>(), count, taken))));
         }
     }
     let mut binds = String::new();
@@ -333,14 +340,14 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
             return None;
         }
         let (kind, name): (String, String) = (clean[start..m[3]?].iter().collect(), clean[m[4]?..m[5]?].iter().collect());
-        let own = (count + 1..).map(|n| format!("result_{n}")).find(|n| re(&format!(r"\b{n}\b")).search(taken, 0).is_none())?;
+        let own = numbered("result", count, taken);
         return with(vec![
             (part.opening + 1, part.opening + 1, cs(&format!("\n    {}{}{own};", h.kind, if h.kind.ends_with('*') { "" } else { " " }))),
             (start, m[7]?, cs(&format!("{kind}{name}; {{ {binds}{body} {own} = {result}; }} {name} ="))),
             (at, end, cs(&own)),
         ]);
     }
-    let own = (count + 1..).map(|n| format!("result_{n}")).find(|n| re(&format!(r"\b{n}\b")).search(taken, 0).is_none())?;
+    let own = numbered("result", count, taken);
     // the one statement of a loop or an arm: a block of its own
     let (from, more) = if lead_from != start { ("{ ", " }") } else { ("", "") };
     with(vec![
@@ -489,6 +496,18 @@ mod tests {
         let out = all(&format!("extern s32 D;\n{pick}void f(u16 *a) {{\n    u16 *x; u8 *w;\n    x = at((u16 **)&a, (u32 *)&D);\n    g(x);\n    x = at((u16 **)&w, (u32 *)&D);\n    g(x);\n}}\n"));
         assert!(out.iter().any(|t| t.contains("{ x = a;\n    if (x) x = (u16 *) (*x + *((u32 *)&D)); }")), "{out:#?}");
         assert!(!out.iter().any(|t| t.contains("= w;")), "another type stays: {out:#?}");
+    }
+
+    #[test]
+    fn a_second_opening_does_not_take_a_name_of_the_first() {
+        let source = format!("{PICK}static inline void both(T *p) {{\n    T *q;\n    q = pick(p, 3);\n    g(q);\n}}\nvoid f(T *p) {{\n    both(p);\n    both(p->next);\n}}\n");
+        let once = all(&source);
+        let once = once.iter().find(|t| t.contains("T *p_1 = p;") && t.contains("T *p_2 = p->next;")).unwrap();
+        for text in all(once) {
+            for n in 1..9 {
+                assert!(!text.contains(&format!("T *p_{n} = p_{n};")), "{text}");
+            }
+        }
     }
 
     #[test]
