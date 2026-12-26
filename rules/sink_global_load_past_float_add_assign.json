@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "sink_global_load_past_float_add_assign",
+  "description": "When a local is loaded from a scalar global right before two float literal compound additions (`id = D_X; a += C1; b += C2;`), moves the global load after the two additions (`a += C1; b += C2; id = D_X;`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), loading the global after updating the float coordinates changes scheduling and register allocation around the following call (`200 -> 0` on rainbow-six func_8005B384, 229 insns).",
+  "families": [
+    "sink_global_load_past_float_add_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<id>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*(?P<glob>D_[0-9A-Fa-f]+);\\n(?P=ind)(?P<v1>[a-z_][A-Za-z0-9_]*)[ \\t]*\\+=[ \\t]*(?P<c1>[0-9]+\\.[0-9]+f);\\n(?P=ind)(?P<v2>[a-z_][A-Za-z0-9_]*)[ \\t]*\\+=[ \\t]*(?P<c2>[0-9]+\\.[0-9]+f);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$s[0-7],[ \\t]*%hi\\({glob}\\)\\n[ \\t]*lw[ \\t]+\\$s[0-7],[ \\t]*%lo\\({glob}\\)"
+        },
+        {
+          "group_differs": {
+            "group": "id",
+            "from": [
+              "v1",
+              "v2"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "id",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}{v1} += {c1};\n{ind}{v2} += {c2};\n{ind}{id} = {glob};"
+    }
+  ],
+  "children": {
+    "all": "sink_global_load_past_float_add_assign"
+  }
+}
