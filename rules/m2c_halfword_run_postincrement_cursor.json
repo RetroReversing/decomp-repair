@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_run_postincrement_cursor",
+  "description": "A run of halfwords read through one stepped pointer, which m2c writes as a new `void *` local a step, `v2 = v + 4; G = v2; F = (f32) M2C_FIELD(v, s16 *, 0); a = M2C_FIELD(v, u16 *, 4); v3 = v2 + 2; b = M2C_FIELD(v2, u16 *, 2); .. z = M2C_FIELD((v5 + 2), u16 *, 2);`, written as the cursor it is, `s16 *p = v; F = (f32) *p; p += 2; G = p; a = *p++; b = *p++; .. z = *p++;`. Taken where the target steps one register between loads at offset 0 (`lhu $a2, 0x0($v0); addiu $v0, $v0, 0x2; lhu $t3, 0x0($v0)`); m2c's locals fold to offsets from the first. KMC GCC 2.7.2 -mips3 -O2, an N64 camera path segment setter from m2c's draft: 7795 -> 4855.",
+  "families": [
+    "m2c_halfword_run_postincrement_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = (?P<e>M2C_FIELD\\([^;{}]*), (?:M2C_UNK|void|s16|u16) \\*\\*, (?P<o>\\w+)\\);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*(?P<w>@IDENT@) = (?P=v) \\+ (?P<k>[0-9]+);[ \\t]*\\n[ \\t]*(?P<g>@IDENT@) = (?P=w);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@ = (?:\\(f32\\) )?)M2C_FIELD\\((?P=v), [su]16 \\*, 0\\);[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = M2C_FIELD\\((?P=v), [su]16 \\*, (?P=k)\\);[ \\t]*\\n(?P<run>[^{}]*?)[ \\t]*(?P<z>@IDENT@) = M2C_FIELD\\(\\(@IDENT@ \\+ 2\\), [su]16 \\*, 2\\);",
+      "where": [
+        {
+          "asm_matches": "^lhu? \\$\\w+, 0x0\\((?P<p>\\$\\w+)\\)\\naddiu (?P=p), (?P=p), 0x2\\nlhu? \\$\\w+, 0x0\\((?P=p)\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        }
+      ],
+      "declare": "s16 *__half;",
+      "must_vanish": [
+        "w",
+        "v"
+      ],
+      "substitute": [
+        {
+          "group": "run",
+          "match": "^[ \\t]*[A-Za-z_]\\w* = [A-Za-z_]\\w* \\+ 2;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "group": "run",
+          "match": "M2C_FIELD\\([A-Za-z_]\\w*, [su]16 \\*, 2\\)",
+          "replace": "*__half++"
+        }
+      ],
+      "replace": "{i}__half = {e}, s16 **, {o});\n{mid}{i}{f}*__half;\n{i}__half += {k} / 2;\n{i}{g} = __half;\n{i}{a} = *__half++;\n{run}{i}{z} = *__half++;"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<w>@IDENT@) = (?P<v>@IDENT@) \\+ (?P<k>[0-9]+);[ \\t]*\\n[ \\t]*(?P<g>@IDENT@) = (?P=w);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@ = (?:\\(f32\\) )?)M2C_FIELD\\((?P=v), [su]16 \\*, 0\\);[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = M2C_FIELD\\((?P=v), [su]16 \\*, (?P=k)\\);[ \\t]*\\n(?P<run>[^{}]*?)[ \\t]*(?P<z>@IDENT@) = M2C_FIELD\\(\\(@IDENT@ \\+ 2\\), [su]16 \\*, 2\\);",
+      "where": [
+        {
+          "asm_matches": "^lhu? \\$\\w+, 0x0\\((?P<p>\\$\\w+)\\)\\naddiu (?P=p), (?P=p), 0x2\\nlhu? \\$\\w+, 0x0\\((?P=p)\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "goto"
+          }
+        }
+      ],
+      "declare": "s16 *__half;",
+      "must_vanish": [
+        "w"
+      ],
+      "substitute": [
+        {
+          "group": "run",
+          "match": "^[ \\t]*[A-Za-z_]\\w* = [A-Za-z_]\\w* \\+ 2;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "group": "run",
+          "match": "M2C_FIELD\\([A-Za-z_]\\w*, [su]16 \\*, 2\\)",
+          "replace": "*__half++"
+        }
+      ],
+      "replace": "{i}__half = (s16 *) {v};\n{i}{f}*__half;\n{i}__half += {k} / 2;\n{i}{g} = __half;\n{i}{a} = *__half++;\n{run}{i}{z} = *__half++;"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_run_postincrement_cursor"
+  }
+}

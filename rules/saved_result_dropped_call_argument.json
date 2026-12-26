@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "saved_result_dropped_call_argument",
+  "description": "A call written with no arguments where the target moves a saved register into `$a0` in the call's delay slot (`jal f; move $a0, $s2`): m2c dropped the argument because the callee's prototype says `void`. The local named after that register is passed, `f(temp_s2);`, and a `(void)` prototype loses its `void`. void_result_next_call_argument is a result still in `$v0`. Case: an N64 screen loop whose first call's handle goes to the last call (KMC GCC 2.7.2 -O2), 200 -> 0 after lost_frame_scalar_snapshot_compared_with_itself.",
+  "families": [
+    "saved_result_dropped_call_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 119,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*(?:@IDENT@ = )?)(?P<f>@IDENT@)\\(\\);",
+      "nearest": "^[ \\t]*(?P<v>(?:temp|var)_s0(?:_\\d+)?) = (?P<load>[^;=]+);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:addu|move|or|daddu) \\$a0, \\$s0(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{i}{f}({v});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*(?:@IDENT@ = )?)(?P<f>@IDENT@)\\(\\);",
+      "nearest": "^[ \\t]*(?P<v>(?:temp|var)_s1(?:_\\d+)?) = (?P<load>[^;=]+);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:addu|move|or|daddu) \\$a0, \\$s1(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{i}{f}({v});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*(?:@IDENT@ = )?)(?P<f>@IDENT@)\\(\\);",
+      "nearest": "^[ \\t]*(?P<v>(?:temp|var)_s2(?:_\\d+)?) = (?P<load>[^;=]+);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:addu|move|or|daddu) \\$a0, \\$s2(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{i}{f}({v});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*(?:@IDENT@ = )?)(?P<f>@IDENT@)\\(\\);",
+      "nearest": "^[ \\t]*(?P<v>(?:temp|var)_s3(?:_\\d+)?) = (?P<load>[^;=]+);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:addu|move|or|daddu) \\$a0, \\$s3(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{i}{f}({v});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*(?:extern )?@IDENT@ \\**)@SAME:f@\\(void\\);",
+      "in": "declarations",
+      "companion": true,
+      "replace": "{i}{same:f}();"
+    }
+  ],
+  "children": {
+    "all": "saved_result_dropped_call_argument"
+  }
+}

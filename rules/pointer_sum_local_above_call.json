@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "pointer_sum_local_above_call",
+  "description": "A pointer local set to another local plus a constant just below a call's statement, `r = f(..); q = (T *) (p + K);`, set just above it instead, `q = (T *) (p + K); r = f(..);`, so that it lives across the call. The call names neither pointer's new value, and p is a plain local, so nothing changes. GCC 2.7.2 (sched.c, local-alloc.c): a pseudo that crosses no call may not be scheduled above the call and takes a caller-saved register; one that crosses it takes a saved register, and sched2 may still drop its `addiu` below the call, which hides where the statement stood. Taken only where the target sets a saved register from another saved register plus a constant within a few instructions after a call. Case: a 2976-instruction N64 event-script interpreter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 420 -> 0 as its last step.",
+  "families": [
+    "pointer_sum_local_above_call",
+    "pointer_sum_local_above_call_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>(?:@IDENT@\\s*=(?!=)\\s*)?[-(]*@IDENT@\\s*\\([^;{}=]*;)[ \\t]*\\n[ \\t]*(?P<q>@IDENT@)(?P<set>\\s*=\\s*(?:\\([\\w ]+\\*\\)\\s*)?\\(?\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\)?\\s*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{q}"
+          }
+        },
+        {
+          "asm_matches": "^jal \\w+\\n(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??(?:.*\\n)??addiu \\$s\\d, \\$s\\d, (?:0x)?\\w+$"
+        }
+      ],
+      "replace": "{lead}{q}{set}\n{lead}{call}"
+    }
+  ],
+  "children": {
+    "all": "pointer_sum_local_above_call",
+    "each": {
+      "family": "pointer_sum_local_above_call_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

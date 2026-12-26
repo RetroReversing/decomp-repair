@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "pool_offset_advance_element_difference",
+  "description": "A block taken from a static pool at a byte offset and the offset moved past it, `q = (T *) (POOL + G); G += (n + 1) * sizeof(T);`, with the advance written as the distance between two elements, `G += (u32) ((u8 *) &q[n + 1] - (u8 *) q);`. GCC 2.x expands the product as one scaled sum (`addiu n, 1; sll 3`), where the target scales the count first and adds the element after it (`sll $v0, $s4, 3; addiu $v0, $v0, 8`) with the offset kept in the other scratch register. `n * 8 + 8` gives the order but not the registers (205 -> 125). KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`: 205 -> 0 on a 425-instruction Huffman table builder that allocates from a static pool.",
+  "families": [
+    "pool_offset_advance_element_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<q>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([^;{}]*?\\b(?P<g>@IDENT@)[ \\t]*\\);\\s*)(?P=g)[ \\t]*\\+=[ \\t]*\\([ \\t]*(?P<n>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>\\d+)[ \\t]*\\)[ \\t]*\\*[ \\t]*(?:\\([ \\t]*\\w+[ \\t]*\\)[ \\t]*)?sizeof[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "g",
+              "n"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}{g} += (u32) ((u8 *) &{q}[{n} + {k}] - (u8 *) {q});"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "pool_offset_advance_element_difference",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "default_constant_below_guarded_store",
+  "description": "A local given a constant just above an `if` that never mentions it, `v = K; if (c) { G = N; }`, with the constant set after the test instead, `if (c) { G = N; } v = K;`. When both are the end of an arm, reorg fills the branch's slot from its target and jumps past it, so the target sets the constant in the slot of the test's first branch and again at the end of the guarded block (`bne $v1, $v0, L; addiu $a2, $zero, 0xff; ..; sh $v0, %lo(G)($a0); addiu $a2, $zero, 0xff`), where ours has it once. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, an N64 logo screen's fade of 182 instructions: 870 -> 0 as the last step.",
+  "families": [
+    "default_constant_below_guarded_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P<if>[ \\t]*if[ \\t]*@PARENS@\\s*\\{\\s*(?P<body>[^{};]*;)\\s*\\})(?=\\s*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "if",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?P<li>addiu \\$\\w+, \\$zero, {k})\\n[^\\n]*\\n[^\\n]*\\n[^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?P=li)$"
+        }
+      ],
+      "replace": "{if}\n{i}{v} = {k};"
+    }
+  ],
+  "children": {
+    "all": "default_constant_below_guarded_store"
+  }
+}

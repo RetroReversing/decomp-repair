@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "member_update_moved_beside_last_update",
+  "description": "A member's own update (`p->y0 = p->y0 - p->cy;`, also `p->y0 -= p->cy;`) written one statement before the end of the function's last pair, with an unrelated statement between it and the last update (`y0 -= cy; z1 = z1 + ..; y1 += h; }`), moved down beside that last one (`z1 = ..; y0 -= cy; y1 += h; }`). m2c writes stores in the order the target issues them, but the scheduler moves the short halfword updates up through the float arithmetic before them, so the draft's order is not the source's: a developer writes the two y lines together. Case: a 212-instruction N64 box function (KMC GCC 2.7.2 -O2 -mips3), 960 -> 0 as the last edit; every single statement move the library offered missed it.",
+  "families": [
+    "member_update_moved_beside_last_update"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<up>[ \\t]*(?P<a>[^;={}\\n]+?)\\s*=\\s*(?:\\((?:u16|s16|s32|u32)\\)\\s*)?\\(?\\s*(?P=a)\\s*[-+]\\s*[^;={}\\n]+;)[ \\t]*\\n(?P<mid>[^;{}\\n]+;)[ \\t]*\\n(?=[ \\t]*(?P<b>[^;={}\\n]+?)\\s*=\\s*(?:\\((?:u16|s16|s32|u32)\\)\\s*)?\\(?\\s*(?P=b)\\s*[-+]\\s*[^;={}\\n]+;\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^subu "
+        },
+        {
+          "asm_matches": "^lhu "
+        }
+      ],
+      "replace": "{mid}\n{up}\n"
+    },
+    {
+      "match": "^(?P<up>[ \\t]*(?P<a>[^;={}\\n]+?)\\s*[-+]=\\s*[^;={}\\n]+;)[ \\t]*\\n(?P<mid>[^;{}\\n]+;)[ \\t]*\\n(?=[ \\t]*(?P<b>[^;={}\\n]+?)\\s*[-+]=\\s*[^;={}\\n]+;\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^subu "
+        },
+        {
+          "asm_matches": "^lhu "
+        }
+      ],
+      "replace": "{mid}\n{up}\n"
+    }
+  ],
+  "children": {
+    "all": "member_update_moved_beside_last_update"
+  }
+}

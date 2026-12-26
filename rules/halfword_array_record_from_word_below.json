@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "halfword_array_record_from_word_below",
+  "description": "A halfword array extern whose symbol lies two bytes past a word boundary (`extern u16 D_8008E6D2[3];`) and a byte or halfword extern declared on the next line some bytes above it (`extern u8 D_8008E6E0;`), where the target loads the array's first element at two places with a `lui`/`lhu %lo` of its own and never takes its address with an `addiu`. Both are members of one record that starts at the word boundary below: a member at offset 0 of its symbol is addressed by a bare symbol, whose register GCC's cse shares between the two loads, while a member past the start is a symbol plus a constant that stays in each load. The record at the array's own symbol is worse than the arrays (1215 -> 1020 with `addiu` still there, 2190 from another start), and the record without the byte above changes nothing. Case: a 62-instruction N64 display-list leaf that clears the depth buffer from the screen's size (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1215 -> 0; from the app's saved best 1455 -> 1010, then gbi_command_byte_first -> 0.",
+  "families": [
+    "halfword_array_record_from_word_below"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*extern[ \\t]+(?P<t>u16|s16)[ \\t]+(?P<lo>D_(?P<a>[0-9A-F]{7}[26AE]))[ \\t]*\\[[ \\t]*(?P<n>[0-9]+)[ \\t]*\\][ \\t]*;[ \\t]*\\n[ \\t]*extern[ \\t]+(?P<u>s8|u8|s16|u16)[ \\t]+(?P<hi>D_(?P<b>[0-9A-F]{8}))[ \\t]*;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^addiu \\$\\w+, \\$\\w+, %lo\\({lo}\\)$)[\\s\\S]*^lhu? \\$\\w+, %lo\\({lo}\\)\\(\\$\\w+\\)$[\\s\\S]*^lhu? \\$\\w+, %lo\\({lo}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "typedef struct { {t} start; {t} items[{n}]; char pad[{=hex(b) - hex(a) - 2 * n:x}]; {u} last; } Rec_{lo};\nextern Rec_{lo} D_{=hex(a) - 2:X};"
+    },
+    {
+      "match": "(?<![\\w.])(?P<h>@SAME:hi@)\\b(?P<mid>[\\s\\S]*?)(?<![\\w.])(?P<l>(?=@SAME:lo@)D_(?P<c>[0-9A-F]{8}))(?=[ \\t]*\\[)",
+      "substitute": [
+        {
+          "region": "after",
+          "optional": true,
+          "match": "(?<![\\w.]){l}(?=[ \\t]*\\[)",
+          "replace": "D_{=hex(c) - 2:X}.items"
+        },
+        {
+          "region": "after",
+          "optional": true,
+          "match": "(?<![\\w.]){h}\\b",
+          "replace": "D_{=hex(c) - 2:X}.last"
+        },
+        {
+          "group": "mid",
+          "optional": true,
+          "match": "(?<![\\w.]){l}(?=[ \\t]*\\[)",
+          "replace": "D_{=hex(c) - 2:X}.items"
+        },
+        {
+          "group": "mid",
+          "optional": true,
+          "match": "(?<![\\w.]){h}\\b",
+          "replace": "D_{=hex(c) - 2:X}.last"
+        }
+      ],
+      "replace": "D_{=hex(c) - 2:X}.last{mid}D_{=hex(c) - 2:X}.items"
+    },
+    {
+      "match": "(?<![\\w.])(?P<l>(?=@SAME:lo@)D_(?P<c>[0-9A-F]{8}))(?=[ \\t]*\\[)(?P<mid>[\\s\\S]*?)(?<![\\w.])(?P<h>@SAME:hi@)\\b",
+      "substitute": [
+        {
+          "region": "after",
+          "optional": true,
+          "match": "(?<![\\w.]){l}(?=[ \\t]*\\[)",
+          "replace": "D_{=hex(c) - 2:X}.items"
+        },
+        {
+          "region": "after",
+          "optional": true,
+          "match": "(?<![\\w.]){h}\\b",
+          "replace": "D_{=hex(c) - 2:X}.last"
+        },
+        {
+          "group": "mid",
+          "optional": true,
+          "match": "(?<![\\w.]){l}(?=[ \\t]*\\[)",
+          "replace": "D_{=hex(c) - 2:X}.items"
+        },
+        {
+          "group": "mid",
+          "optional": true,
+          "match": "(?<![\\w.]){h}\\b",
+          "replace": "D_{=hex(c) - 2:X}.last"
+        }
+      ],
+      "replace": "D_{=hex(c) - 2:X}.items{mid}D_{=hex(c) - 2:X}.last"
+    }
+  ],
+  "children": {
+    "all": "halfword_array_record_from_word_below"
+  }
+}

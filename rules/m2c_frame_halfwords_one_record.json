@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_halfwords_one_record",
+  "description": "m2c's three halfword frame locals at neighbouring homes, `s16 sp0; u16 sp2; s16 sp4;`, written as the one record they are, `struct { s16 x; u16 y; s16 z; } __rec;`, each use renamed to its member (`volatile` dropped where a saved best put it there only to keep the stores), and a value stored in the middle one and used again from its temporary read back from the member. Scalars whose address is never taken live in registers and lose every `sh`/`lh`/`lhu ..($sp)` of the target; a six-byte record stays in the frame, and GCC still forwards a member just stored, so the drafts' temporaries can stay. KMC GCC 2.7.2 -G0 -mips3 -O2, a position turned into a grid cell with x, cell and z in one record: m2c's draft 6840 -> 0 in this one step (255 without the reread member), a `volatile` best 3650 -> 440, then reused_temp_split 0.",
+  "families": [
+    "m2c_frame_halfwords_one_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=(?:volatile )?[su]16 sp(?P<k>[0-9A-F]*)(?:0;\\s*(?:volatile )?[su]16 sp(?P=k)2;\\s*(?:volatile )?[su]16 sp(?P=k)4;|2;\\s*(?:volatile )?[su]16 sp(?P=k)4;\\s*(?:volatile )?[su]16 sp(?P=k)6;|4;\\s*(?:volatile )?[su]16 sp(?P=k)6;\\s*(?:volatile )?[su]16 sp(?P=k)8;|6;\\s*(?:volatile )?[su]16 sp(?P=k)8;\\s*(?:volatile )?[su]16 sp(?P=k)A;|8;\\s*(?:volatile )?[su]16 sp(?P=k)A;\\s*(?:volatile )?[su]16 sp(?P=k)C;|A;\\s*(?:volatile )?[su]16 sp(?P=k)C;\\s*(?:volatile )?[su]16 sp(?P=k)E;))(?:volatile )?(?P<ta>[su]16) (?P<a>sp\\w+);\\s*(?:volatile )?(?P<tb>[su]16) (?P<b>sp\\w+);\\s*(?:volatile )?(?P<tc>[su]16) (?P<c>sp\\w+);",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, \\w+\\(\\$sp\\)\\n[\\s\\S]*^lhu? \\$\\w+, \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}struct { {ta} x; {tb} y; {tc} z; } __rec;"
+    },
+    {
+      "match": "\\b@SAME:b@ = (?P<t>@IDENT@);(?P<mid>(?:(?!\\b(?:@SAME:a@|@SAME:b@|@SAME:c@)\\b)[^{}])*?)= (?P=t);",
+      "replace": "__rec.y = {t};{mid}= __rec.y;"
+    },
+    {
+      "match": "\\b@SAME:a@\\b",
+      "replace": "__rec.x"
+    },
+    {
+      "match": "\\b@SAME:b@\\b",
+      "replace": "__rec.y"
+    },
+    {
+      "match": "\\b@SAME:c@\\b",
+      "replace": "__rec.z"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_halfwords_one_record"
+  }
+}

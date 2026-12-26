@@ -1,0 +1,42 @@
+{
+ "schema": 1,
+ "id": "halfword_member_stored_as_word",
+ "description": "m2c's store of a halfword it read from a record into a table indexed by a doubled count, typed as a word: `*(s32 *)((i * 2) + base) = M2C_FIELD(p, u16 *, 0xA);` where the target stores a halfword (`lhu v, 0xA(p); .. sh v, 0x0(r)`), written `*(u16 *)(..)`. The word store writes the next element too. Case: a 381-instruction N64 path search that ends its route with the goal cell (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 13408 -> 13208 alone. The second site reads the member through the record view m2c_field_record_view writes.",
+ "families": [
+  "halfword_member_stored_as_word"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 45,
+ "gate": [
+  {
+   "asm_has": [
+    "sh"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "\\*\\((?:s32|u32) \\*\\)(?P<a>\\(\\([^;={}]*\\* 2\\) \\+ @IDENT@\\)) = (?P<v>M2C_FIELD\\(@IDENT@, (?P<t>u16|s16) \\*, (?:0x)?(?P<k>[0-9A-F]+)\\));",
+   "where": [
+    {
+     "asm_matches": "^lhu? (?P<r>\\$\\w+), 0x{k}\\(\\$\\w+\\)$[\\s\\S]{0,160}?^sh (?P=r), 0x0\\(\\$\\w+\\)$"
+    }
+   ],
+   "replace": "*({t} *){a} = {v};"
+  },
+  {
+   "match": "\\*\\((?:s32|u32) \\*\\)(?P<a>\\(\\([^;={}]*\\* 2\\) \\+ @IDENT@\\)) = (?P<v>\\(\\(\\(@IDENT@ \\*\\) @IDENT@\\)->m(?P<k>[0-9A-F]+)\\));",
+   "where": [
+    {
+     "asm_matches": "^lhu? (?P<r>\\$\\w+), 0x{k}\\(\\$\\w+\\)$[\\s\\S]{0,160}?^sh (?P=r), 0x0\\(\\$\\w+\\)$"
+    }
+   ],
+   "replace": "*(u16 *){a} = {v};"
+  }
+ ],
+ "children": {
+  "all": "halfword_member_stored_as_word"
+ }
+}

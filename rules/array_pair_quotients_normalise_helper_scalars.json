@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "array_pair_quotients_normalise_helper_scalars",
+  "description": "The same two-component normalise through temporaries as pair_quotients_stored_back_normalise_helper, where a search kept the pair as the last two elements of a three-float frame array, `t = (v[1] * v[1]) + (v[2] * v[2]); .. a = v[1] / n; b = v[2] / n; ..; v[1] = a; v[2] = b;` (m2c's `f32 sp14[3]`, its first element another callee's output): two float locals of their own handed to a `static inline` normalise by address, the array cut to its first element. The helper alone leaves the score where it was and the split alone is worse; together the frame is the target's. KMC GCC 2.7.2 on the N64: 32 to 0, the last step of a facing test.",
+  "families": [
+    "array_pair_quotients_normalise_helper_scalars"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = \\(?(?P<x>(?P<arr>@IDENT@)\\[1\\]) \\* (?P=x)\\)? \\+ \\(?(?P<y>(?P=arr)\\[2\\]) \\* (?P=y)\\)?;\\n[ \\t]*(?P<r>@IDENT@) = sqrtf\\((?P=t)\\);\\n(?:[ \\t]*@IDENT@ = (?P=r);\\n)?[ \\t]*if \\((?P<n>@IDENT@) == 0\\.0f\\) \\{\\s*(?P=n) = 1\\.0f;\\s*\\}\\n[ \\t]*(?P<a>@IDENT@) = (?P=x) / (?P=n);\\n[ \\t]*(?P<b>@IDENT@) = (?P=y) / (?P=n);\\n(?P<mid>[^{}]*?)[ \\t]*(?P=x) = (?P=a);\\n[ \\t]*(?P=y) = (?P=b);\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "f32 \\[3\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}__pair_normalise(&__pair_x, &__pair_y);\n{mid}",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<!f32 )(?<![\\w.>&])(?:{a}\\b|{arr}\\[1\\])",
+          "replace": "__pair_x"
+        },
+        {
+          "region": "body",
+          "match": "(?<!f32 )(?<![\\w.>&])(?:{b}\\b|{arr}\\[2\\])",
+          "replace": "__pair_y"
+        },
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>&]){a}\\b",
+          "replace": "__pair_x",
+          "optional": true
+        },
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>&]){b}\\b",
+          "replace": "__pair_y",
+          "optional": true
+        }
+      ],
+      "declare_above": "static inline void __pair_normalise(f32 *x, f32 *y) { f32 a = *x, b = *y; f32 len = sqrtf(a * a + b * b); if (len == 0.0f) { len = 1.0f; } *x /= len; *y /= len; };",
+      "declare": "f32 __pair_x, __pair_y;"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)f32 @SAME:arr@\\[3\\];",
+      "replace": "{dl}f32 {same:arr}[1];"
+    }
+  ],
+  "children": {
+    "all": "array_pair_quotients_normalise_helper_scalars",
+    "require_all_sites": true
+  }
+}

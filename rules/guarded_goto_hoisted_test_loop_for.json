@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "id": "guarded_goto_hoisted_test_loop_for",
+ "description": "m2c's goto form of a counted loop whose body returns and whose guard block first holds a test's operand GCC moved out of the loop, `i = 0; if (n > 0) { h = E; loop_9: ..; if (h != 0) { .. } ..; i += 1; ..; if (i >= n) { return 0; } goto loop_9; }`, written as `for (i = 0; i < n; i++) { ..; if (E) { .. } .. }`, the operand back in the test. A second hoisted line that nothing in the loop reads any more is dropped. The exit is a `goto` to the label after the loop, or `return 0;` when the loop is followed by a `goto` to a label that returns 0. The counter's step may stand before other steps that do not read it. E is one name, cast or masked. Case: a 207-instruction N64 grid line walk with two such loops (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 2363 -> 0 as the last step.",
+ "families": [
+  "guarded_goto_hoisted_test_loop_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 96,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n(?P=lead)if \\((?P<n>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<h>@IDENT@) = (?P<e>(?:\\([us](?:8|16|32)\\) ?)*@IDENT@);\\n(?:[ \\t]*(?P<d>@IDENT@) = [^;(){}\\n]+;\\n(?![\\s\\S]*\\b(?P=d)\\b))?[ \\t]*(?P<l>loop_\\d+):[ \\t]*\\n(?P<b0>(?:(?!\\b(?:continue|break|(?P=l)|(?P=i)|(?P=h))\\b)[\\s\\S])*?)\\bif \\((?P=h) != 0\\) \\{(?P<b2>(?:(?!\\b(?:continue|break|(?P=l)|(?P=i)|(?P=h))\\b)[\\s\\S])*?)[ \\t]*(?P=i) \\+= 1;\\n(?P<st>(?:(?!\\b(?:continue|break|(?P=l)|(?P=i)|(?P=h))\\b)[\\s\\S])*?)[ \\t]*if \\((?P=i) >= (?P=n)\\) \\{\\n[ \\t]*(?:goto (?P<x>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n(?P=lead)\\}\\n(?=(?P=x):)|return 0;\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n(?P=lead)\\}\\n(?=[ \\t]*goto (?P<y>block_\\d+);[\\s\\S]*^(?P=y):\\n[ \\t]*(?P<r>@IDENT@) = 0;\\n[ \\t]*return (?P=r);))(?![\\s\\S]*\\b(?:(?P=l)|(?P=h))\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "i",
+      "kind": "integer"
+     }
+    },
+    {
+     "declared_type": {
+      "group": "n",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{b0}if ({e}) {{b2}{st}{lead}}\n"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n(?P=lead)if \\((?P<n>@IDENT@) > 0\\) \\{\\n[ \\t]*(?P<h>@IDENT@) = (?P<e>(?:\\([us](?:8|16|32)\\) ?)*@IDENT@);\\n(?:[ \\t]*(?P<d>@IDENT@) = [^;(){}\\n]+;\\n(?![\\s\\S]*\\b(?P=d)\\b))?[ \\t]*(?P<c>@IDENT@) = (?P<cx>@IDENT@ & 0xFFFF);\\n[ \\t]*(?P<l>loop_\\d+):[ \\t]*\\n(?P<b0>(?:(?!\\b(?:continue|break|(?P=l)|(?P=i)|(?P=h)|(?P=c))\\b)[\\s\\S])*?\\()(?P=c)(?P<b1>(?:(?!\\b(?:continue|break|(?P=l)|(?P=i)|(?P=h)|(?P=c))\\b)[\\s\\S])*?)\\bif \\((?P=h) != 0\\) \\{(?P<b2>(?:(?!\\b(?:continue|break|(?P=l)|(?P=i)|(?P=h)|(?P=c))\\b)[\\s\\S])*?)[ \\t]*(?P=i) \\+= 1;\\n(?P<st>(?:(?!\\b(?:continue|break|(?P=l)|(?P=i)|(?P=h)|(?P=c))\\b)[\\s\\S])*?)[ \\t]*(?P=c) = (?P=cx);\\n[ \\t]*if \\((?P=i) >= (?P=n)\\) \\{\\n[ \\t]*(?:goto (?P<x>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n(?P=lead)\\}\\n(?=(?P=x):)|return 0;\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n(?P=lead)\\}\\n(?=[ \\t]*goto (?P<y>block_\\d+);[\\s\\S]*^(?P=y):\\n[ \\t]*(?P<r>@IDENT@) = 0;\\n[ \\t]*return (?P=r);))(?![\\s\\S]*\\b(?:(?P=l)|(?P=h))\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "i",
+      "kind": "integer"
+     }
+    },
+    {
+     "declared_type": {
+      "group": "n",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{b0}{cx}{b1}if ({e}) {{b2}{st}{lead}}\n"
+  }
+ ],
+ "children": {
+  "all": "guarded_goto_hoisted_test_loop_for"
+ }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_float_difference_operands_trailing_arguments_dropped",
+  "description": "m2c's call `f(A - y, B - x, x, y)`, two float differences followed by the plain float locals they subtract, with the guessed prototype `f(f32, f32, f32, f32)`: the locals are only still in float registers at the call, and the target never writes `$a2` or `$a3`, where a third and fourth float argument would go. The callee takes the two differences (an arc tangent of dz, dx). The call and the prototype are changed together. KMC GCC 2.7.2 -mips3 -O2, an N64 script command that turns an actor towards a map point: the draft's last step but one, after call_result_into_next_argument.",
+  "families": [
+    "m2c_float_difference_operands_trailing_arguments_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<a>(?:M2C_FIELD[ \\t]*?@PARENS@|\\*@PARENS@|[\\w.>\\[\\]-]+))[ \\t]*-[ \\t]*(?P<y>@IDENT@)[ \\t]*,[ \\t]*(?P<b>(?:M2C_FIELD[ \\t]*?@PARENS@|\\*@PARENS@|[\\w.>\\[\\]-]+))[ \\t]*-[ \\t]*(?P<x>@IDENT@)[ \\t]*,[ \\t]*(?:(?P=x)[ \\t]*,[ \\t]*(?P=y)|(?P=y)[ \\t]*,[ \\t]*(?P=x))[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?![^\\n]*\\$a[23]\\b)[^\\n]*\\n(?![^\\n]*\\$a[23]\\b)[^\\n]*\\n(?![^\\n]*\\$a[23]\\b)[^\\n]*\\n(?![^\\n]*\\$a[23]\\b)[^\\n]*\\njal {f}\\n(?![^\\n]*\\$a[23]\\b)"
+        }
+      ],
+      "replace": "{f}({a} - {y}, {b} - {x})"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>(?:extern[ \\t]+)?f32[ \\t]+@SAME:f@)[ \\t]*\\([ \\t]*f32(?:[ \\t]+\\w+)?[ \\t]*,[ \\t]*f32(?:[ \\t]+\\w+)?[ \\t]*,[ \\t]*f32(?:[ \\t]+\\w+)?[ \\t]*,[ \\t]*f32(?:[ \\t]+\\w+)?[ \\t]*\\)[ \\t]*;",
+      "replace": "{h}(f32, f32);",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_float_difference_operands_trailing_arguments_dropped"
+  }
+}

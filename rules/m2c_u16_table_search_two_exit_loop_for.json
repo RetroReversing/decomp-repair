@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "m2c_u16_table_search_two_exit_loop_for",
+  "description": "m2c's search of a record table by a 16-bit counter, whose hit returns the counter and whose end returns the best index: `i = 0; .. if (N != 0) { c = p + K; loop_1: if (COND) { if (F) { v = i << 0x10; } else { S goto block_2; } } else { block_2: c += S; i += 1; p += S; if ((i & 0xFFFF) >= N) { goto block_3; } goto loop_1; } } else { block_3: v = best << 0x10; } return v >> 0x10;`. The source was a `for` over one record pointer, `for (i = 0; i < N; p += S, i++) { if (COND) { if (F) { return (s16) i; } S } } return best;`, with `u16 i`: the second cursor is GCC's own strength-reduced address and goes, its offsets moved onto the pointer. The pointer steps before the counter in the `for` header: the other order swaps the target's two last `addiu`. Case: a 51-instruction N64 floor-area lookup (KMC GCC 2.7.2 -O2 -mips3), 780 -> 525, then or_arm_split 0.",
+  "families": [
+    "m2c_u16_table_search_two_exit_loop_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@) = 0;\\n(?P<keep>(?:[^;{}\\n]*;\\n)?(?:[^;{}\\n]*;\\n)?(?:[^;{}\\n]*;\\n)?)[ \\t]*if \\((?P<n>@IDENT@) != 0\\) \\{\\n[ \\t]*(?P<c>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<k>\\w+);\\n(?P<L>loop_\\d+):\\n[ \\t]*if \\((?P<cond>[^\\n]*)\\) \\{\\n[ \\t]*if \\((?P<f>[^\\n]*)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P=i) << 0x10;\\n[ \\t]*\\} else \\{\\n(?P<body>@BODY@)[ \\t]*goto (?P<B>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n(?P=B):\\n[ \\t]*(?P=c) \\+= (?P<s>\\w+);\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=p) \\+= (?P=s);\\n[ \\t]*if \\((?:\\(u32\\) )?\\((?P=i) & 0xFFFF\\) >= (?:\\(u32\\) )?(?P=n)\\) \\{\\n[ \\t]*goto (?P<E>block_\\d+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=L);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n(?P=E):\\n[ \\t]*(?P=v) = (?P<best>@IDENT@) << 0x10;\\n[ \\t]*\\}\\n[ \\t]*return (?P=v) >> 0x10;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{keep}{ind}for ({i} = 0; {i} < {n}; {p} += {s}, {i}++) {\n{ind}    if ({cond}) {\n{ind}        if ({f}) {\n{ind}            return (s16) {i};\n{ind}        }\n{body}}\n{ind}}\n{ind}return {best};",
+      "substitute": [
+        {
+          "group": "cond",
+          "match": "M2C_FIELD\\({c}, (?P<t_cond>[^,()\\n]*), (?P<o_cond>\\w+)\\)",
+          "replace": "M2C_FIELD({p}, {t_cond}, {=o_cond + k:x})",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({c}, (?P<t_body>[^,()\\n]*), (?P<o_body>\\w+)\\)",
+          "replace": "M2C_FIELD({p}, {t_body}, {=o_body + k:x})",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "c",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)(?:s32|s16) @SAME:i@;",
+      "replace": "{d}u16 {same:i};"
+    }
+  ],
+  "children": {
+    "all": "m2c_u16_table_search_two_exit_loop_for",
+    "require_all_sites": true
+  }
+}

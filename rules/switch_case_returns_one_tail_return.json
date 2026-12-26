@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "switch_case_returns_one_tail_return",
+  "description": "A switch whose cases each end `return n;` with `return 0;` after it, as cases that break: `default: return 0; } return n;`. Every early branch to the count's return then goes to one block at the function's end, past the default's zero, and the count's uses weigh less in the register allocation.",
+  "families": [
+    "switch_case_returns_one_tail_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<v>@IDENT@)\\s*;(?P<end>\\s*\\}\\s*)return\\s+0\\s*;(?P<close>\\s*\\}?\\s*)\\Z",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}break;\n    default:\n{lead}return 0;{end}return {v};{close}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<v>@IDENT@)\\s*;(?=\\s*case\\b(?:(?!\\bdefault\\b|\\bswitch\\b)[\\s\\S])*\\breturn\\s+(?P=v)\\s*;\\s*\\}\\s*return\\s+0\\s*;\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}break;"
+    }
+  ],
+  "children": {
+    "all": "switch_case_returns_one_tail_return"
+  }
+}

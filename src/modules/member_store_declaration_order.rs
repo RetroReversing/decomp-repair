@@ -179,7 +179,167 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
         let more = by_line(&split, name, header)?;
         out.extend(more.into_iter().take(LIMIT.saturating_sub(out.len())));
     }
+    out.extend(nested(source, name, header).into_iter().map(|child| (FAMILY.to_string(), child)));
     Some(out)
+}
+
+/// One store through a path of members, `rec->p1.x = rec->pos.x;`: the record, its path and the value, without blanks.
+struct Store {
+    base: String,
+    path: Vec<(String, i64)>,
+    value: String,
+}
+
+/// Where the member path at the start of `text` ends, and the path: `->p1.x` or `.m[2]`.
+fn member_path(text: &str) -> (usize, Vec<(String, i64)>) {
+    let (mut at, mut path) = (0, vec![]);
+    loop {
+        let rest = &text[at..];
+        let Some(link) = ["->", "."].iter().find(|l| rest.starts_with(**l)) else { break };
+        let member: String = rest[link.len()..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        if member.is_empty() || member.starts_with(|c: char| c.is_ascii_digit()) {
+            break;
+        }
+        at += link.len() + member.len();
+        let mut index = -1;
+        if text[at..].starts_with('[') {
+            let Some(close) = text[at..].find(']') else { break };
+            let Ok(number) = text[at + 1..at + close].parse() else { break };
+            index = number;
+            at += close + 1;
+        }
+        path.push((member, index));
+    }
+    (at, path)
+}
+
+fn nested_store(line: &[char]) -> Option<Store> {
+    let text: String = line.iter().collect();
+    let text = text.trim().strip_suffix(';')?;
+    let (left, value) = text.split_once('=')?;
+    if left.ends_with(['+', '-', '*', '/', '%', '&', '|', '^', '<', '>', '!']) || value.contains(['=', ';', '{', '"', '\''])
+        || value.contains("++") || value.contains("--") {
+        return None;
+    }
+    let left: String = left.split_whitespace().collect();
+    let word = left.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').count();
+    if word == 0 || left.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let base = if left[word..].starts_with('[') { word + left[word..].find(']')? + 1 } else { word };
+    let (end, path) = member_path(&left[base..]);
+    let value: String = value.split_whitespace().collect::<Vec<_>>().join(" ").replace(" ->", "->").replace("-> ", "->")
+        .replace(" .", ".").replace(". ", ".");
+    let mut before = ' ';
+    for c in value.chars() {
+        if c == '(' && (before.is_ascii_alphanumeric() || before == '_') {
+            return None; // a call
+        }
+        before = if c == ' ' { before } else { c };
+    }
+    (base + end == left.len() && !path.is_empty()).then(|| Store { base: left[..base].to_string(), path, value })
+}
+
+/// The members of `base` that `value` reads, or None when it uses the record any other way.
+fn reads(value: &str, base: &str) -> Option<Vec<Vec<(String, i64)>>> {
+    let (mut found, mut at) = (vec![], 0);
+    while let Some(hit) = value[at..].find(base) {
+        let (start, end) = (at + hit, at + hit + base.len());
+        let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        at = end;
+        if value[..start].ends_with(part) || value[end..].starts_with(part) && base.ends_with(part) {
+            continue;
+        }
+        let (length, path) = member_path(&value[end..]);
+        if path.is_empty() || value[..start].ends_with('&') {
+            return None;
+        }
+        at = end + length;
+        found.push(path);
+    }
+    Some(found)
+}
+
+/// Where `members` stand in the one order every record that has them all agrees on.
+fn agreed(layouts: &[Vec<Vec<char>>], members: &[String]) -> Option<Vec<usize>> {
+    let mut agreed: Option<Vec<usize>> = None;
+    for layout in layouts {
+        let at: Option<Vec<usize>> = members.iter().map(|m| layout.iter().position(|x| x.iter().collect::<String>() == *m)).collect();
+        let Some(at) = at else { continue };
+        let ranks: Vec<usize> = at.iter().map(|a| at.iter().filter(|b| *b < a).count()).collect();
+        if agreed.as_ref().is_some_and(|other| *other != ranks) {
+            return None;
+        }
+        agreed = Some(ranks);
+    }
+    agreed
+}
+
+/// The order of one run: always the store whose member comes first among those that may come next, which are the ones no
+/// store left over must precede (it writes what they read, or reads or writes what they write).
+fn nested_order(stores: &[Store], layouts: &[Vec<Vec<char>>]) -> Option<Vec<usize>> {
+    let depth = stores.iter().map(|s| s.path.len()).max()?;
+    let mut keys: Vec<Vec<(usize, i64)>> = vec![vec![]; stores.len()];
+    for level in 0..depth {
+        let mut members: Vec<String> = vec![];
+        for store in stores.iter().filter_map(|s| s.path.get(level)) {
+            if !members.contains(&store.0) {
+                members.push(store.0.clone());
+            }
+        }
+        let ranks = agreed(layouts, &members)?;
+        for (key, store) in keys.iter_mut().zip(stores) {
+            if let Some((member, index)) = store.path.get(level) {
+                key.push((ranks[members.iter().position(|m| m == member).unwrap()], *index));
+            }
+        }
+    }
+    let uses: Vec<Vec<Vec<(String, i64)>>> = stores.iter().map(|s| reads(&s.value, &s.base)).collect::<Option<_>>()?;
+    let meet = |a: &[(String, i64)], b: &[(String, i64)]| a.iter().zip(b).all(|(x, y)| x == y);
+    let after = |first: usize, second: usize| {
+        uses[second].iter().any(|u| meet(u, &stores[first].path)) || uses[first].iter().any(|u| meet(u, &stores[second].path))
+            || meet(&stores[first].path, &stores[second].path)
+    };
+    let (mut left, mut order): (Vec<usize>, Vec<usize>) = ((0..stores.len()).collect(), vec![]);
+    while !left.is_empty() {
+        let next = *left.iter().filter(|&&n| !left.iter().any(|&m| m < n && after(m, n))).min_by_key(|&&n| (&keys[n], n))?;
+        left.retain(|&n| n != next);
+        order.push(next);
+    }
+    Some(order)
+}
+
+/// `source` with each run of three or more stores through nested members of one record (`rec->pos.x`, `rec->p1.x`) in the
+/// record's declaration order, as far as what they read of it allows; none when no run changes. Four vectors of doubles
+/// set in an inlined helper, three from the first's x and z: every shorter move stopped at 80, this is exact.
+fn nested(source: &[char], name: &[char], header: &[char]) -> Option<Vec<char>> {
+    let part = view(source, name)?;
+    let mut text = blank(header);
+    text.push('\n');
+    text.extend_from_slice(slice(&part.clean, 0, part.opening));
+    let layouts = layouts(&text);
+    let mut lines: Vec<Vec<char>> = source.split(|&c| c == '\n').map(<[char]>::to_vec).collect();
+    let clean: Vec<&[char]> = part.clean.split(|&c| c == '\n').collect();
+    let number = |end: usize| source[..end.min(source.len())].iter().filter(|&&c| c == '\n').count();
+    let (mut at, stop, mut changed) = (number(part.opening) + 1, number(part.end), false);
+    while at < stop {
+        let mut run: Vec<Store> = vec![];
+        while let Some(store) = clean.get(at + run.len()).filter(|_| at + run.len() < stop).and_then(|line| nested_store(line)) {
+            if run.first().is_some_and(|first| first.base != store.base) {
+                break;
+            }
+            run.push(store);
+        }
+        if run.len() >= 3 && run.iter().any(|s| s.path.len() > 1) {
+            if let Some(order) = nested_order(&run, &layouts).filter(|o| o.windows(2).any(|w| w[0] > w[1])) {
+                let moved: Vec<Vec<char>> = order.iter().map(|n| lines[at + n].clone()).collect();
+                lines.splice(at..at + run.len(), moved);
+                changed = true;
+            }
+        }
+        at += run.len().max(1);
+    }
+    changed.then(|| lines.join(&'\n'))
 }
 
 fn by_line(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(String, Vec<char>)>> {
@@ -265,5 +425,29 @@ mod tests {
         assert_eq!(got[0].1.iter().collect::<String>(), child);
         // two records on one line are no run
         assert!(variants(&cs(&joined.replace("p)->m0", "q)->m0")), &cs("f"), &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_run_through_nested_members_follows_the_record_and_what_it_reads() {
+        let types = "typedef struct { f64 x; f64 y; f64 z; } Vec;\ntypedef struct { f32 x; f32 y; f32 z; } Small;\ntypedef struct { s32 state; Vec pos; Vec a; Vec b; } Rec;\n";
+        let source = "static inline void place(Rec *rec, f64 x) {\n    rec->pos.x = x + 5.5;\n    rec->b.y = -2.5;\n    rec->a.y = 1.0;\n    rec->pos.y = 2.0;\n    rec->b.x = rec->pos.x;\n    rec->a.x = rec->pos.x;\n}\n";
+        let got = variants(&cs(source), &cs("place"), &cs(types)).unwrap();
+        let child: String = got.last().unwrap().1.iter().collect();
+        let order: Vec<&str> = child.lines().filter_map(|l| l.trim().strip_prefix("rec->")?.split(' ').next()).collect();
+        assert_eq!(order, ["pos.x", "pos.y", "a.x", "a.y", "b.x", "b.y"], "{child}");
+        // already in order
+        assert!(variants(&cs(&child), &cs("place"), &cs(types)).unwrap().is_empty());
+        // a member is never written before the store that still reads its old value
+        let old = source.replace("= -2.5", "= rec->a.y");
+        let got = variants(&cs(&old), &cs("place"), &cs(types)).unwrap();
+        let child: String = got.last().unwrap().1.iter().collect();
+        assert!(child.find("rec->b.y =").unwrap() < child.find("rec->a.y =").unwrap(), "{child}");
+        // a call ends a run: what is before it stays before it
+        let got = variants(&cs(&source.replace("= 1.0", "= f(1)")), &cs("place"), &cs(types)).unwrap();
+        let child: String = got.last().unwrap().1.iter().collect();
+        assert!(child.find("rec->b.y =").unwrap() < child.find("= f(1)").unwrap() && child.find("= f(1)").unwrap() < child.find("rec->pos.y").unwrap());
+        // the record itself in a value, or members no record declares: nothing
+        assert!(variants(&cs(&source.replace("= 1.0", "= *(f64 *) rec")), &cs("place"), &cs(types)).unwrap().is_empty());
+        assert!(variants(&cs(source), &cs("place"), &[]).unwrap().is_empty());
     }
 }

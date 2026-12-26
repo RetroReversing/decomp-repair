@@ -13,6 +13,12 @@
 //!   - a parameter the source declares without `*` that the matched one declares with `*` takes the matched type (a
 //!     pointer to a type the source does not know becomes `void *`, so the child still compiles);
 //!   - a non-`void` return becomes `void` when the matched one is `void` and every call in the function is a statement.
+//!
+//! `header_prototype_conflict_dropped`: one child without the prototypes the source writes with other types than the
+//! project header does (`void g(Buf *, u8 **);` under the header's `void g(S_g_arg0 *, s32 *);`). C refuses the pair
+//! (`conflicting types for`), and a toolchain that then retries the file as C++ takes it as an overload: the function is
+//! built by the other front end, which lost a loop's branch-likely fills (SN GCC 2.8.1, a formatted-print core of 337
+//! instructions: 3075 -> 175). The calls keep their arguments: C only warns about the pointer types.
 use super::csource::{blank, find};
 use super::integer_repair_support::split_args;
 use super::pattern_repairs::{finditer, group, re, re_m, span, splice, Edit};
@@ -22,7 +28,7 @@ type Text = Vec<char>;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "matched_callee_pointer_prototype",
-    families: &["matched_callee_pointer_prototype"],
+    families: &["matched_callee_pointer_prototype", "header_prototype_conflict_dropped"],
     needs: &["source", "name", "header", "callees"],
     order: 98,
     lanes: &["draft", "beam", "local"],
@@ -32,6 +38,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const FAMILY: &str = "matched_callee_pointer_prototype";
+const DROPPED: &str = "header_prototype_conflict_dropped";
 const LIMIT: usize = 6;
 const NOT_CALLS: [&str; 10] = ["if", "while", "for", "switch", "return", "sizeof", "do", "else", "case", "defined"];
 const TYPE_WORDS: [&str; 23] = [
@@ -129,6 +136,39 @@ fn statement_calls(body: &[char], callee: &str) -> bool {
     })
 }
 
+/// The words and stars of a type, storage words left out.
+fn words(t: &str) -> Vec<String> {
+    let spaced = t.replace('*', " * ").replace('[', " [");
+    spaced.split_whitespace().filter(|w| !matches!(*w, "extern" | "static" | "inline" | "const")).map(str::to_string).collect()
+}
+
+/// The source without its prototypes that say other types than the header's one prototype of the same function.
+fn without_conflicts(source: &[char], clean: &[char], fs: usize, fe: usize, header: &[char]) -> Option<Text> {
+    let mut edits: Vec<Edit> = vec![];
+    let line = r"^([ \t]*[A-Za-z_][\w \t*]*?)\b([A-Za-z_]\w*)[ \t]*\(([^(){};]*)\)[ \t]*;[ \t]*\n?";
+    for m in finditer(&re_m(line), clean, 0, clean.len()) {
+        let (at, end) = span(&m, 0);
+        let callee: String = group(clean, &m, 2).iter().collect();
+        let given = trim(group(clean, &m, 1));
+        if (at >= fs && at < fe) || words(&given).is_empty() || NOT_CALLS.iter().any(|w| given.split_whitespace().any(|g| g == *w)) {
+            continue;
+        }
+        let Some((ret, theirs)) = matched(&callee, header, &[]) else { continue };
+        let list = group(clean, &m, 3);
+        let mine = params(list);
+        let empty = trim(list).is_empty(); // `g()` agrees with any parameters
+        let same = empty || (mine.len() == theirs.len() && mine.iter().zip(&theirs).all(|(a, b)| words(&param_type(a)) == words(&param_type(b))));
+        if !same || words(&given) != words(&ret) {
+            edits.push((at, end, vec![]));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.reverse();
+    Some(splice(source.to_vec(), &edits))
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char]) -> Vec<(Text, Text)> {
     let Some((fs, fe)) = find(source, name) else { return vec![] };
     let clean = blank(source);
@@ -183,6 +223,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
         edits.reverse();
         out.push((cs(FAMILY), splice(source.to_vec(), &edits)));
     }
+    if let Some(child) = without_conflicts(source, &clean, fs, fe, header) {
+        if out.iter().all(|(_, made)| *made != child) {
+            out.push((cs(DROPPED), child));
+        }
+    }
     out
 }
 
@@ -203,7 +248,8 @@ mod tests {
     use super::*;
 
     fn kids(src: &str, header: &str, callees: &str) -> Vec<String> {
-        variants(&cs(src), &cs("f"), &cs(header), &cs(callees)).iter().map(|(_, t)| t.iter().collect()).collect()
+        let made = variants(&cs(src), &cs("f"), &cs(header), &cs(callees));
+        made.iter().filter(|(family, _)| *family == cs(FAMILY)).map(|(_, t)| t.iter().collect()).collect()
     }
 
     const SRC: &str = "s32 func_80001000(s32, s32);\n\nvoid f(s32 *arg0) {\n    func_80001000(arg0, 3);\n}\n";
@@ -248,5 +294,22 @@ mod tests {
         let v = kids(src, "void g(u8 *);\nvoid h(s32);\n", "");
         assert_eq!(v.len(), 3);
         assert!(v[2].starts_with("void g(u8 *);\nvoid h(s32);"));
+    }
+
+    fn dropped(src: &str, header: &str) -> Option<String> {
+        let made = variants(&cs(src), &cs("f"), &cs(header), &[]);
+        made.iter().find(|(family, _)| *family == cs(DROPPED)).map(|(_, t)| t.iter().collect())
+    }
+
+    #[test]
+    fn a_prototype_the_header_writes_otherwise_is_dropped() {
+        let header = "void g(S_g_arg0 *, s32 *, u8, u8 *);\ns32 h(s32 a);\nextern u8 *k(void);\n";
+        let src = "void g(Buf *, u8 **, u8, u8 *);\ns32 h(s32);\nextern u8 *k();\nstatic s32 own(s32);\n\nvoid f(void) {\n    g(0, 0, 1, k());\n}\n";
+        assert_eq!(dropped(src, header).unwrap(), src.replace("void g(Buf *, u8 **, u8, u8 *);\n", ""));
+        // the return type counts too, a parameter's name and `extern` don't
+        let ret = src.replace("Buf *, u8 **", "S_g_arg0 *x, s32 *y").replace("s32 h(s32);", "void h(s32);");
+        assert_eq!(dropped(&ret, header).unwrap(), ret.replace("void h(s32);\n", ""));
+        assert!(dropped(&ret.replace("void h(s32);", "extern s32 h(s32 n);"), header).is_none());
+        assert!(dropped(src, "").is_none());
     }
 }

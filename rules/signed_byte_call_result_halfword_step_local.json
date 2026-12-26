@@ -1,0 +1,48 @@
+{
+ "schema": 1,
+ "id": "signed_byte_call_result_halfword_step_local",
+ "description": "The result of an `s8` function added to a different variable in two places, `t = a + f(0); .. u = b + f(0);`, kept in one `s16` local that both places set, `step = f(0); t = a + step; .. step = f(0); u = b + step;`. The same values. GCC 2.7.2 then allocates one pseudo for both results, and global.c merges the register preferences of an insn's result and of the operands that die in it, so the shared step passes the first sum's preferred register on to the second (`addu $a1,$s1,$v0` in both places); with the calls written inside the sums, the second sum takes the register its own variable is passed in ($a3). An `s8` local, or a word one, changes nothing or is worse. Case: a 230-instruction N64 menu loop with a confirm box (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 15 -> 0.",
+ "families": [
+  "signed_byte_call_result_halfword_step_local"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "gate": [
+  {
+   "asm_has": [
+    "sra"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<i>[ \\t]*)(?P<x>@IDENT@) = (?P<v>@IDENT@) \\+ (?P<f>@IDENT@)\\((?P<k>\\w*)\\);(?=[\\s\\S]*?\\n[ \\t]*@IDENT@ = (?!(?P=v)\\b)@IDENT@ \\+ (?P=f)\\((?P=k)\\);)",
+   "where": [
+    {
+     "body_before": {
+      "lacks": "__step"
+     }
+    }
+   ],
+   "declare": "s16 __step;",
+   "replace": "{i}__step = {f}({k});\n{i}{x} = {v} + __step;"
+  },
+  {
+   "match": "^(?P<j>[ \\t]*)(?P<y>@IDENT@) = (?P<w>@IDENT@) \\+ @SAME:f@\\(@SAME:k@\\);",
+   "replace": "{j}__step = {same:f}({same:k});\n{j}{y} = {w} + __step;"
+  },
+  {
+   "in": "declarations",
+   "match": "^(?P<e>(?:extern )?s8 @SAME:f@\\()",
+   "replace": "{e}",
+   "present": true,
+   "required": true
+  }
+ ],
+ "children": {
+  "all": "signed_byte_call_result_halfword_step_local",
+  "require_all_sites": true
+ }
+}

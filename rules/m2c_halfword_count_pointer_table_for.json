@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_count_pointer_table_for",
+  "description": "m2c's walk over a global table of pointers beside a counter whose limit is a halfword parameter it split in two frame copies, `h = (u16) arg4; w = (s32) (s16) arg4; .. c = 0; if (w > 0) { p = &G; do { x = *p; ..; c += 1; p += 4; } while (c < (s16) h); }`, written as the loop it was, `for (c = 0; c < (s16) h; c++) { x = ((void **) &G)[c]; .. }`. The two copies are GCC's own: the limit read once for the entry test (spilled) and once for the loop. `p += 4` on a `void **` is m2c's byte step, a wrong program as C. The subscript leaves the cursor and its order of allocation to the loop pass. KMC GCC 2.7.2 -G0 -mips3 -O2, a 116-instruction retry loop round such a table: 4644 -> 2065, and 4025 -> 460 once the float parameter is typed.",
+  "families": [
+    "m2c_halfword_count_pointer_table_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<c>@IDENT@) = 0;\\s*if \\((?P<w>@IDENT@) > 0\\) \\{\\s*(?P<p>@IDENT@) = &(?P<g>@IDENT@);\\s*do \\{\\s*?\\n(?P<in>[ \\t]*)(?P<x>@IDENT@) = \\*(?P=p);[ \\t]*\\n(?P<body>(?:(?!\\b(?P=p)\\b|\\bcontinue\\b)[\\s\\S])*?)\\n[ \\t]*(?:(?P=c) \\+= 1;\\s*(?P=p) \\+= [14];|(?P=p) \\+= [14];\\s*(?P=c) \\+= 1;)\\s*\\} while \\((?P=c) < \\(s16\\) (?P<h>@IDENT@)\\);\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<cursor>\\w+ \\*\\*)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{h} = \\(u16\\) (?P<q>\\w+);\\s*{w} = \\(s32\\) \\(s16\\) (?P=q);"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<s>\\$\\w+), (?P=s), (?:0x)?4$"
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{ind}for ({c} = 0; {c} < (s16) {h}; {c}++) {\n{in}{x} = (({type_of:cursor}) &{g})[{c}];\n{body}\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_count_pointer_table_for"
+  }
+}

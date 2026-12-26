@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "goto_all_loop_failed_flag_for_break",
+  "description": "m2c's `goto` loop over a table that fails at the first entry it cannot fill, `if (i < N) { L: ..; ok = 0; if ((A != 0) || (v = f(..), M = v, (v != 0))) { i += 1; if (i < N) { goto L; } } }`, written as the loop it came from: `for (; i < N; i++) { ..; if (A == 0) { v = f(..); M = v; if (v == 0) { ok = 0; break; } } }`. The draft clears the flag on every pass, because the failing arm's `j; move $s3, $zero` lies away from the loop; the source clears it only when it leaves. Case: a 342-instruction N64 asset-table loader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1600 -> 1475 after switch_arm_dead_count_local_to_sibling_store (alone, on the draft with the lost stores, 3390 -> 3985).",
+  "families": [
+    "goto_all_loop_failed_flag_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<k>@IDENT@) < (?P<n>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<l>@IDENT@):[ \\t]*\\n(?P<b>[^{}:]*?)(?P<j>[ \\t]*)(?P<f>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\(\\((?P<a>[^;{}\\n]+?) != 0\\) \\|\\| \\((?P<v>@IDENT@) = (?P<e>@IDENT@@PARENS@), (?P<st>[^;{}\\n]+?) = (?P=v), \\((?P=v) != 0\\)\\)\\)\\s*\\{\\s*(?P=k) \\+= 1;\\s*if \\((?P=k) < (?:\\(u32\\) )?(?P=n)\\)\\s*\\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}(?![ \\t]*else\\b)(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{f}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "v",
+              "k"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}for (; {k} < {n}; {k}++) {\n{b}{j}if ({a} == 0) {\n{j}    {v} = {e};\n{j}    {st} = {v};\n{j}    if ({v} == 0) {\n{j}        {f} = 0;\n{j}        break;\n{j}    }\n{j}}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "goto_all_loop_failed_flag_for_break"
+  }
+}

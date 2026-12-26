@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "scaled_row_offset_halfword_copy",
+  "description": "`s16 o = G; o *= 20;` with `G` a global byte becomes `u16 g = G; s16 o = g * 4; o += G; o <<= 2;`: the same `sll; addu; sll`, but `G` is read once as a halfword and once as a word, so GCC 2.7.2 counts one reference more to its register. The global allocator then places it before the shared `i * 20` (or a loop counter), which swaps their registers; `o *= 4` for the last step or one expression turns the `addu` operands round. One site a child. On a 168-instruction N64 menu routine (KMC GCC 2.7.2 -O2) after `table_row_offset_local_scaled_in_place`: 115 -> 55 -> 0.",
+  "families": [
+    "scaled_row_offset_halfword_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 643,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bs16 (?P<o>@IDENT@) = (?P<g>@IDENT@);\\s*(?P=o) \\*= 20;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u8"
+          }
+        }
+      ],
+      "replace": "u16 __row_index = {g}; s16 {o} = __row_index * 4; {o} += {g}; {o} <<= 2;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "scaled_row_offset_halfword_copy",
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "matrix_sixteen_indexed_stores_postinc",
+  "description": "A 4x4 float matrix written element by element through the first parameter, `m[0] = c; m[1] = 0.0f; .. m[15] = 1.0f;`, where the target steps the pointer after every store (`swc1 $f20, 0($s0); addiu $s0, $s0, 4; sw $zero, 0($s0); addiu ..`): written `*m++ = c; *m++ = 0.0f; ..`. All sixteen elements in order, so nothing is reordered. KMC GCC 2.7.2 on the N64: a rotation matrix 4885 to 475 by this step alone.",
+  "families": [
+    "matrix_sixteen_indexed_stores_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@PARAM0@)\\[0\\](?P<run> = [^;\\n]+;\\n[ \\t]*(?P=p)\\[1\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[2\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[3\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[4\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[5\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[6\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[7\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[8\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[9\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[10\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[11\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[12\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[13\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[14\\] = [^;\\n]+;\\n[ \\t]*(?P=p)\\[15\\] = [^;\\n]+;\\n)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$zero, (?:0x0)?\\((?P<r>\\$\\w+)\\)\\naddiu (?P=r), (?P=r), 0x4$"
+        }
+      ],
+      "replace": "{l}*{p}++{run}",
+      "substitute": [
+        {
+          "group": "run",
+          "match": "(?<![\\w.>]){p}\\[\\d+\\] = ",
+          "replace": "*{p}++ = "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "matrix_sixteen_indexed_stores_postinc"
+  }
+}

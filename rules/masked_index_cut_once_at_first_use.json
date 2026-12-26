@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "masked_index_cut_once_at_first_use",
+  "description": "An index a counter is cut to twice in one loop body, `off = (i & 0xFFFF) * 0xC; .. k = i & 0xFFFF; .. t[k]`, cut once at the first of them into a `u16`: `k = i; off = k * 0xC; .. t[k]`, as the `u16` parameter of an inlined helper called with the counter is. GCC then copies the counter to a register of its own (`addu $t3, $t1, $zero`) and masks that at each use. Case: an N64 table set-up of 96 instructions that averages each entry's list (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 185 -> 30.",
+  "families": [
+    "masked_index_cut_once_at_first_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = \\((?P<i>@IDENT@) & 0xFFFF\\)(?P<r> \\* \\w+;)(?=[\\s\\S]*?^[ \\t]*(?P<k>@IDENT@) = (?P=i) & 0xFFFF;)(?=(?:(?!\\b(?P=k)\\b)[\\s\\S])*?^[ \\t]*(?P=k) = (?P=i) & 0xFFFF;)",
+      "replace": "{l}{k} = {i};\n{l}{o} = {k}{r}"
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*@SAME:k@ = @SAME:i@ & 0xFFFF;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "companion": true,
+      "match": "^(?P<d>[ \\t]*)s32 @SAME:k@;",
+      "replace": "{d}u16 {same:k};"
+    }
+  ],
+  "children": {
+    "all": "masked_index_cut_once_at_first_use"
+  }
+}

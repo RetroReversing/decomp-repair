@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "float_threshold_dead_clear_else",
+  "description": "`if (T[i].m <= v) { A }` where nothing reads the float local `v` afterwards, given an else arm that clears it, `else { v = 0.0f; }`. Same meaning: flow deletes the store. SN GCC 2.8.1: with an else arm the statement's end label is no longer reached by one branch only, so cse doesn't carry values across the `if` and the next statement reads the record pointer and its flags again. Only a dead store tells the two apart, so this is a spelling that gives the bytes, not proof of the original text. Found matching a 277-instruction damage handler of an N64 action game (555 -> 0).",
+  "families": [
+    "float_threshold_dead_clear_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 69,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}&|\\n]*?) (?P<op><=|>=|<|>) (?P<v>@IDENT@)\\) \\{\\n(?P<body>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({a} {op} {v}) {\n{body}} else {\n{lead}    {v} = 0.0f;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_threshold_dead_clear_else"
+  }
+}

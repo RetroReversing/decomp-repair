@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "halfword_store_direct_float_conversion",
+  "description": "A float stored in a halfword through m2c's two casts, `c.x = (u16) (s32) f;`, written as the one conversion the source had, `c.x = (s16) f;` (what `c.x = f;` does for an s16 member). With the word cast GCC first makes a word and then narrows it, so each `mfc1` value is stored before the next one is moved; with one conversion both truncations are scheduled together and the stores follow in the next call's delay slot. Only where the target moves a truncated float to a register and stores that register's halfword. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 270 -> 0, both stores together.",
+  "families": ["halfword_store_direct_float_conversion", "halfword_store_direct_float_conversion_one"],
+  "archs": ["mips"],
+  "order": 97,
+  "gate": [{"asm_has": ["trunc.w.s"]}, {"asm_has": ["sh"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;={}\\n]+?)[ \\t]*=[ \\t]*\\([ \\t]*(?:s16|u16)[ \\t]*\\)[ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*(?P<src>[^;\\n]+);",
+      "where": [{"asm_matches": "^trunc\\.w\\.s [^\\n]+\\nmfc1 (?P<r>\\$\\w+), \\$f\\w+\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sh (?P=r), "}],
+      "replace": "{lead}{dst} = (s16) {src};"
+    }
+  ],
+  "children": {
+    "all": "halfword_store_direct_float_conversion",
+    "each": {"family": "halfword_store_direct_float_conversion_one", "when_sites_over": 1, "max": 6}
+  }
+}

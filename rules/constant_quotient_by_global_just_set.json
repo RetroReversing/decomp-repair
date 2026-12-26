@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "constant_quotient_by_global_just_set",
+  "description": "A global set to a constant and, after stores of zero to other globals, a quotient by the same constant, `G = 0xC; A = 0; B = 0; Q = N / 12;`, as the division by the global written right after it, `Q = N / G;`. The front end expands a division by a variable with its checks (`div; bnez; break 7; .. break 6`) before cse knows the constant; the literal gives a multiply. Case: a 282-instruction N64 actor group updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 3460 -> 2109 -> 154 -> 134 -> 0 by parameter_offset_read_through_base_local, constant_quotient_by_global_just_set, chained_field_stores_as_two_record_stores and counted_guard_loop_through_record_members; this step 2109 -> 154.",
+  "families": [
+    "constant_quotient_by_global_just_set"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<g>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n(?P<mid>(?:[ \\t]*\\w+ = 0;\\n)?(?:[ \\t]*\\w+ = 0;\\n)?(?:[ \\t]*\\w+ = 0;\\n)?(?:[ \\t]*\\w+ = 0;\\n)?(?:[ \\t]*\\w+ = 0;\\n)?)[ \\t]*(?P<q>@IDENT@) = (?P<n>[^;={}\\n]+) / (?P<d>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "d",
+            "op": "==",
+            "than": "k"
+          }
+        },
+        {
+          "asm_matches": "^div \\$zero, \\$\\w+, \\$\\w+\\nbnez [^\\n]*\\nnop\\nbreak "
+        }
+      ],
+      "replace": "{ind}{g} = {k};\n{ind}{q} = {n} / {g};\n{mid}"
+    }
+  ],
+  "children": {
+    "all": "constant_quotient_by_global_just_set"
+  }
+}

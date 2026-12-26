@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "allocated_block_pair_carved_by_one_cursor",
+  "description": "One allocation holding a header, a two-pointer record and a buffer, each address drafted from its own local (`a = (u8 *) g + 0x28; g->pair = a; b = a + 8; *(g + 0x28) = b; c = g->pair; c[1] = c + 0x180;`) after a null arm that comes first. Where the target steps one register through all three (`addiu $a0, $a0, 0x28; sw; addiu $a0, $a0, 0x8; sw; addiu $a0, $a0, 0x180; sw`) it is one byte cursor that is the call's result, with the block's base kept in a local of its own, the null store in the `else`. The guard on the three steps also proves where the buffer ends: the draft's last sum started from the pair, 8 bytes short. The cursor alone 400, the arms alone 1490, together 755 -> 0. Case: an 83-instruction N64 object setup (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
+  "families": [
+    "allocated_block_pair_carved_by_one_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@) = (?P<call>@IDENT@@PARENS@);\\s*if \\((?P=g) == (?:NULL|0)\\) \\{\\s*(?P<store>[^;{}=]+?) = (?:NULL|0);\\s*\\} else \\{\\s*(?:(?:void|u8|s8|char) \\*[\\w \\t*;\\r\\n]*?;\\s*)?(?:do \\{ )?(?P=store) = (?P=g);(?: \\} while \\(0\\);)?\\s*(?P<a>@IDENT@) = \\((?:u8|s8|char) \\*\\) ?(?P=g) \\+ (?P<n1>0x[0-9A-Fa-f]+);\\s*\\*\\(void \\*\\*\\) ?\\(\\((?:u8|s8|char) \\*\\) ?(?P=g) \\+ (?P<t>0x[0-9A-Fa-f]+)\\) = (?P=a);\\s*(?P<b>@IDENT@) = \\((?:u8|s8|char) \\*\\) ?(?P=a) \\+ (?P<n2>8);\\s*\\*\\(void \\*\\*\\) ?\\(\\((?:u8|s8|char) \\*\\) ?(?P=g) \\+ (?P=n1)\\) = (?P=b);\\s*(?P<c>@IDENT@) = \\*\\(void \\*\\*\\) ?\\(\\((?:u8|s8|char) \\*\\) ?(?P=g) \\+ (?P=t)\\);\\s*\\*\\(void \\*\\*\\) ?\\(\\((?:u8|s8|char) \\*\\) ?(?P=c) \\+ 4\\) = \\((?:u8|s8|char) \\*\\) ?(?:(?P=c)|(?P=b)) \\+ (?P<n3>0x[0-9A-Fa-f]+);\\s*(?P<rest>[^{}]*?)[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<cur>\\$\\w+), (?P=cur), {n1}$[\\s\\S]{1,160}?^addiu (?P=cur), (?P=cur), (?:0x)?{n2}$[\\s\\S]{1,160}?^addiu (?P=cur), (?P=cur), {n3}$"
+        }
+      ],
+      "replace": "{l}{\n{l}    u8 *__cursor = (u8 *){call};\n{l}    if (__cursor != NULL) {\n{l}        {g} = (void *)__cursor;\n{l}        {store} = {g};\n{l}        __cursor += {n1};\n{l}        *(void **)((u8 *){g} + {t}) = __cursor;\n{l}        __cursor += {n2};\n{l}        **(void ***)((u8 *){g} + {t}) = __cursor;\n{l}        __cursor += {n3};\n{l}        (*(void ***)((u8 *){g} + {t}))[1] = __cursor;\n{l}        {rest:strip}\n{l}    } else {\n{l}        {store} = NULL;\n{l}    }\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "allocated_block_pair_carved_by_one_cursor"
+  }
+}

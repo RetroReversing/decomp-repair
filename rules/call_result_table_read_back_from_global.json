@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "call_result_table_read_back_from_global",
+  "description": "A call's result kept in a local only to be stored in a global and subscripted later, `t = alloc(n); G = (s32) t; .. t[k] = v;`, stored straight into the global and subscripted through it: `G = (s32) alloc(n); .. ((f32 *) G)[k] = v;`. In a loop GCC moves the global's load ahead and the second cse then turns it into a copy of the call's result (`addu $a0, $v0, $zero` in front of the loop), a register the local never gets. global_read_local_hoist is the other direction. Case: an N64 table set-up of 96 instructions that averages each entry's list (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 1125 -> 795 after the cursor and the bound.",
+  "families": [
+    "call_result_table_read_back_from_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?:\\([^()\\n]*\\) ?)?(?P<c>@IDENT@@PARENS@);[ \\t]*\\n[ \\t]*(?P<g>@IDENT@) = (?P<k>\\([^()\\n]*\\) ?)(?P=t);(?=[\\s\\S]*?\\b(?P=t)\\[)(?![\\s\\S]*?\\b(?P=t)\\b(?!\\[))",
+      "replace": "{l}{g} = {k}{c};"
+    },
+    {
+      "companion": true,
+      "match": "\\b(?P<u>@SAME:t@)\\[",
+      "where": [
+        {
+          "declared_as": {
+            "group": "u",
+            "type": "(?P<ty>\\w+ \\*)"
+          }
+        }
+      ],
+      "replace": "(({type_of:ty}) {same:g})["
+    }
+  ],
+  "children": {
+    "all": "call_result_table_read_back_from_global"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "masked_offset_base_word_global_read_back",
+  "description": "Offsets turned into addresses in place against a base global that m2c typed as a pointer, `extern void *G; .. t = (M & 0xFFFFFF) + G; M = (s32) t;`, with the base declared as the word it is added as, `extern s32 G;`, and the sum stored first and the pointer read back, `M = (s32) ((M & 0xFFFFFF) + G); t = (void *) M;`. GCC 2.7.2 writes a pointer sum base first (`addu $v0, $v1, $v0`) and a word sum in the order of the C (`addu $v0, $v0, $v1`). Each half alone is worse on func_80046DF4 (KMC GCC 2.7.2), together 45 -> 0. relocated_field_store_then_read is the store half for IDO, without the global's type.",
+  "families": [
+    "masked_offset_base_word_global_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\((?P<m>[^;=\\n]+?) & (?P<k>0x\\w+)\\) \\+ (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P=m) = (?:\\(s32\\) ?)?(?P=t);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:void|u8|s8|char) \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{m} = (s32) (({m} & {k}) + {g});\n{lead}{t} = (void *) {m};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern (?:void|u8|s8|char) \\*\\s*@SAME:g@;",
+      "replace": "{lead}extern s32 {same:g};"
+    }
+  ],
+  "children": {
+    "all": "masked_offset_base_word_global_read_back",
+    "require_all_sites": true
+  }
+}

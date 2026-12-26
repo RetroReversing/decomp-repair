@@ -1,0 +1,313 @@
+{
+  "schema": 1,
+  "id": "equal_constant_member_stores_target_order",
+  "description": "Two members of one record set to the same literal, `p->mBA = 0x7F; ..; p->mCB = 0x7F;`, with only other literal stores between them, where the target stores the second member first from the same register (`sb $v1, 0xCB($t0); ..; sb $v1, 0xBA($t0)`): the two members exchanged. The members' names must end in their offset, as m2c's records write them (mCB, unkCB, fCB). Moving one store along the run reaches this only through an order that scores worse. Tried per literal (0, 1, 0x7F, 0xFF, any other), first between its first and last store of a run, then between neighbouring ones. Case: an N64 sound player's voice reset (KMC GCC 2.7.2 -O2), 20 -> 0 after the library's own chain from the m2c draft.",
+  "families": [
+    "equal_constant_member_stores_target_order",
+    "equal_constant_member_stores_target_order_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>0(?:x0)?);\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*;\\n|)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>1|0[xX]1);\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*;\\n|)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>0[xX]7[fF]|127);\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*;\\n|)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>0[xX][fF][fF]|255|-1);\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*;\\n|)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>(?!(?:0|1|0[xX][01]|0[xX]7[fF]|127|0[xX][fF][fF]|255|-1);)-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*;\\n|)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>0(?:x0)?);\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*?;\\n)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>1|0[xX]1);\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*?;\\n)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>0[xX]7[fF]|127);\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*?;\\n)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>0[xX][fF][fF]|255|-1);\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*?;\\n)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>[^;={}\\n]*->)(?P<a>[a-z_]*(?P<ak>[0-9A-F]+))(?P<close>\\)?) = (?P<k>(?!(?:0|1|0[xX][01]|0[xX]7[fF]|127|0[xX][fF][fF]|255|-1);)-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n(?P<mid>(?:[^{}:;=)]|\\)(?!;)|;\\n|= (?=-?\\d))*?;\\n)(?P<lead2>[ \\t]*)(?P=base)(?P<b>[a-z_]*(?P<bk>[0-9A-F]+))(?P<close2>\\)?) = (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^(?P<op>s[bhw]) (?P<v>\\$\\w+), 0x{bk}\\((?P<r>\\$\\w+)\\)\\n[^:]*?^(?P=op) (?P=v), 0x{ak}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{base}{b}{close} = {k};\n{mid}{lead2}{base}{a}{close2} = {k};"
+    }
+  ],
+  "children": {
+    "all": "equal_constant_member_stores_target_order",
+    "each": {
+      "family": "equal_constant_member_stores_target_order_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

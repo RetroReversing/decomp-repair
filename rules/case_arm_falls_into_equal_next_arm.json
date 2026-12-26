@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "case_arm_falls_into_equal_next_arm",
+  "description": "A `switch` case whose last statements are the whole body of the next case (`case 1: X; v = A; f(); break; case 2: v = A; f(); break;`), written as falling into it: the copy and its `break;` are dropped. Same meaning. GCC 2.7.2's cross-jumping merges only part of two written copies and leaves the dispatch or the first arm with a `j` of its own (`move $a0, $zero; j L; li $a1` twice in ours, once in the target). Case: an N64 menu state machine of 1087 instructions (KMC GCC 2.7.2 -O2), 210 -> 0. guarded_fallthrough_case_duplicate is the other way round, for a guarded case.",
+  "families": [
+    "case_arm_falls_into_equal_next_arm",
+    "case_arm_falls_into_equal_next_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<prev>[;}][ \\t]*\\n)(?P<tail>[ \\t]*[A-Za-z_*(](?:(?!\\b(?:break|return|goto|continue|case|default)\\b)[^{}])*?;[ \\t]*\\n)(?P<end>[ \\t]*)break;[ \\t]*\\n(?P<labels>[ \\t]*(?:case|default)\\b[^;{}()?]*?:[ \\t]*\\n)(?P=tail)(?P=end)break;",
+      "replace": "{prev}{labels}{tail}{end}break;"
+    }
+  ],
+  "children": {
+    "all": "case_arm_falls_into_equal_next_arm",
+    "each": {
+      "family": "case_arm_falls_into_equal_next_arm_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

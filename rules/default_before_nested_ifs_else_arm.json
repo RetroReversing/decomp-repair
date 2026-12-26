@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "default_before_nested_ifs_else_arm",
-  "description": "A default set just before two nested tests whose innermost arm overrides it (`k = 0; if (a == '/') { if (b == 'f') { k = 3; p += 2; } }`), as one condition with the default in its else arm: `if (a == '/' && b == 'f') { k = 3; p += 2; } else { k = 0; }`. SN GCC 2.8.1 then ends the arm with a jump over the else arm (`j; addiu $s1,$s1,2`); reorg copies the default into the first branch's slot, deletes the else arm as redundant and leaves the jump, which nested tests never make. One N64 credits scroller, 124 instructions, -G0 -mips3 -O2: 100 -> 0. const_init_into_else_arm takes an `if` that already has an else arm.",
+  "description": "A default set just before two nested tests whose innermost arm overrides it (`k = 0; if (a == '/') { if (b == 'f') { k = 3; p += 2; } }`), as one condition with the default in its else arm: `if (a == '/' && b == 'f') { k = 3; p += 2; } else { k = 0; }`. SN GCC 2.8.1 then ends the arm with a jump over the else arm (`j; addiu $s1,$s1,2`); reorg copies the default into the first branch's slot, deletes the else arm as redundant and leaves the jump, which nested tests never make. One N64 credits scroller, 124 instructions, -G0 -mips3 -O2: 100 -> 0. const_init_into_else_arm takes an `if` that already has an else arm. The second site takes an override that is an expression, alone in the innermost arm: a call argument that is a record's field when the table has it and the index is in range, else 0 (`v = 0; if (t->named != 0) { if (i < t->count) { v = t->e[i].name; } } f(x, v);`). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 then ends the arm with `j; lw $a1` round a second `move $a1, $zero`, where the default in front is one `move` above the tests: the last step (360 -> 0) of an N64 archive entry loader, 116 instructions.",
   "families": [
     "default_before_nested_ifs_else_arm"
   ],
@@ -40,6 +40,30 @@
         }
       ],
       "replace": "{lead}if ({c1} && {c2}) {{body}} else {\n{lead}    {v} = {k};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*if\\s*(?P<c1>@PARENS@)\\s*\\{\\s*if\\s*(?P<c2>@PARENS@)\\s*\\{(?P<body>\\s*(?P=v)\\s*=\\s*(?!-?(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*;)(?:(?!\\b(?P=v)\\b)[^;{}=])+;\\s*)\\}\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({c1} && {c2}) {{body}} else {\n{lead}    {v} = {k};\n{lead}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c1",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c2",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ]
     }
   ],
   "children": {

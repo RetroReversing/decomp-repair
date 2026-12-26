@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "literal_address_index_as_open_array_element",
+  "description": "A halfword read at a literal address as a subscript, `t[*(s16 *)0x212D88]`, with the address declared as an array of unknown length and its first element read: `extern s16 D_212D88[];` and `t[D_212D88[0]]`. The same word. The scheduler of SN GCC 2.8.1 orders a read of an array element against the stores around it differently from a read through a constant pointer, and from a plain or const scalar. Case: a 110-instruction N64 camera reset; with the stores in the target's order the literal address scores 695 and this 0; from the draft's order, fences opened, this then member_store_replay and store_pair_move, 720 -> 0.",
+  "families": ["literal_address_index_as_open_array_element"],
+  "archs": ["mips"],
+  "order": 98,
+  "sites": [
+    {
+      "match": "\\[\\*\\((?P<t>s16|u16) \\*\\)[ \\t]*0x(?P<a>[0-9A-Fa-f]{6,8})U?\\]",
+      "replace": "[D_{a}[0]]",
+      "declare_above": "extern {t} D_{a}[];"
+    }
+  ],
+  "children": {
+    "all": "literal_address_index_as_open_array_element"
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "ring_walk_wrap_mask_as_while",
+  "families": [
+    "ring_walk_wrap_mask_as_while",
+    "ring_walk_wrap_mask_as_while_one"
+  ],
+  "description": "A walk round a ring of N elements from one index to another, as m2c reads it: the wrap as a mask (`t = i + 1; m = t & -(n >= t); i = m;` with n = N - 1) or a bit test (`t = i - 1; i = t; if (t & 0x8000) i = N - 1;`) in front of a guarded do-while and again before its last statements. Written as the loops they are, `i = e + 1; if (i > N - 1) i = 0; while (i != end) { BODY i += 1; if (i > N - 1) i = 0; }` and the same walking down, with the sums' start above the first step and the step last (KMC GCC 2.7.2 -O2, the root motion summed over the animation frames passed).",
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+) \\+ 1;(?P<base>(?:\\s*@IDENT@ = [^;{}\\n]+;)?)\\s*(?P<n>@IDENT@) = (?P<cnt>[^;{}\\n]+) - 1;\\s*(?P<m>@IDENT@) = (?P=t) & -\\((?P=n) >= (?P=t)\\);\\s*(?P<i>@IDENT@) = (?P=m);(?P<init>[^{}]*?)\\s*if \\((?P=m) != (?P<end>[^;{}\\n]+)\\) \\{\\s*do \\{(?P<body>[^{}]*?)\\n[ \\t]*(?P<t2>@IDENT@) = (?P=i) \\+ 1;\\s*(?P<m2>@IDENT@) = (?P=t2) & -\\((?P=n) >= (?P=t2)\\);\\s*(?P=i) = (?P=m2);(?P<tail>[^{}]*?)\\s*\\} while \\((?P=m2) != (?P=end)\\);\\s*\\}(?![\\s\\S]*\\b(?:(?P=m)|(?P=m2)|(?P=n)|(?P=t2))\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "init",
+            "word": "{m}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "init",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{m2}"
+          }
+        }
+      ],
+      "replace": "{base}{init}\n{lead}{i} = {e} + 1;\n{lead}if ({i} > {cnt} - 1) {\n{lead}    {i} = 0;\n{lead}}\n{lead}while ({i} != {end}) { {body}{tail}\n{lead}    {i} += 1;\n{lead}    if ({i} > {cnt} - 1) {\n{lead}        {i} = 0;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+) - 1;\\s*(?P<i>@IDENT@) = (?P=t);(?P<init>[^{}]*?)\\s*if \\((?P=t) & 0x8000\\) \\{\\s*(?P=i) = (?P<cnt>[^;{}\\n]+) - 1;\\s*\\}\\s*if \\((?P=i) != (?P<end>[^;{}\\n]+)\\) \\{\\s*(?P<v>@IDENT@) = (?P=i);\\s*do \\{(?P<b1>[^{}]*?)\\b(?P=v)\\b(?P<b2>[^{}]*?)\\n[ \\t]*(?P<t2>@IDENT@) = (?P=i) - 1;(?P<s1>[^{}]*?)\\n[ \\t]*(?P=i) = (?P=t2);(?P<s2>[^{}]*?)\\s*if \\((?P=t2) & 0x8000\\) \\{\\s*(?P=i) = (?P=cnt) - 1;\\s*\\}\\s*(?P=v) = (?P=i);\\s*\\} while \\((?P=i) != (?P=end)\\);\\s*\\}(?![\\s\\S]*\\b(?:(?P=t)|(?P=t2)|(?P=v))\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "init",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "init",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s1",
+            "word": "{t2}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s2",
+            "word": "{i}"
+          }
+        }
+      ],
+      "replace": "{init}\n{lead}{i} = {e} - 1;\n{lead}if ({i} < 0) {\n{lead}    {i} = {cnt} - 1;\n{lead}}\n{lead}while ({i} != {end}) { {b1}{i}{b2}{s1}{s2}\n{lead}    {i} -= 1;\n{lead}    if ({i} < 0) {\n{lead}        {i} = {cnt} - 1;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ring_walk_wrap_mask_as_while",
+    "each": {
+      "family": "ring_walk_wrap_mask_as_while_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

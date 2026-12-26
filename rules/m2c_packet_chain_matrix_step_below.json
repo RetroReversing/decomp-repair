@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_packet_chain_matrix_step_below",
+  "description": "The step of a matrix (segment) cursor that m2c leaves among the stores of a display-list chain, `M2C_FIELD(t, s32 *, 4) = (s32) (M - 0x80000000); M += 0x40; G = t + 0x10; .. M2C_FIELD(t, s32 *, 0x7C) = 0;`, moved below the chain's last store, and a word stored as a pointer, `M2C_FIELD(t, void **, 0x14) = p;`, stored as the `s32` it is there. m2c_gbi_chain_cmd reads a chain only when nothing else stands in it and every store is a word; with this it writes the chain as one command a packet, and packet_matrix_step_after_its_command takes the step back up. Nothing between names the matrix cursor. Cases, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: the two N64 debug box drawers of one game, 16 commands each: 9784 -> 10809 and 12668 -> 13553 alone, then m2c_gbi_chain_cmd 9359 and 11123, then the step back up 5884 and 8348.",
+  "families": [
+    "m2c_packet_chain_matrix_step_below"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<pkt>[ \\t]*M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, \\w+\\) = [^;\\n]*\\b(?P<s>@IDENT@) - 0x80000000\\);\\n)(?P<step>[ \\t]*(?P=s) \\+= 0x40;\\n)(?P<r1>[^{}]*?M2C_FIELD\\((?P=t), )\\w+ \\*\\*, (?P<o>\\w+)\\) = (?P<v>@IDENT@);\\n(?P<r2>[^{}]*M2C_FIELD\\((?P=t), s32 \\*, \\w+\\) = [^;\\n]+;\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "r1",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "r2",
+            "word": "{s}"
+          }
+        }
+      ],
+      "replace": "{pkt}{r1}s32 *, {o}) = (s32) {v};\n{r2}{step}"
+    },
+    {
+      "match": "^(?P<pkt>[ \\t]*M2C_FIELD\\((?P<t>@IDENT@), s32 \\*, \\w+\\) = [^;\\n]*\\b(?P<s>@IDENT@) - 0x80000000\\);\\n)(?P<step>[ \\t]*(?P=s) \\+= 0x40;\\n)(?P<r1>[^{}]*M2C_FIELD\\((?P=t), s32 \\*, \\w+\\) = [^;\\n]+;\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "r1",
+            "word": "{s}"
+          }
+        }
+      ],
+      "replace": "{pkt}{r1}{step}"
+    }
+  ],
+  "children": {
+    "all": "m2c_packet_chain_matrix_step_below"
+  }
+}

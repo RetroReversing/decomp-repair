@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "comma_carried_result_reset",
+  "description": "m2c's result copied inside an `||` at a function's end, `if (A || (v = s, B)) { v = 0; } return v;`, written as the one flag it came from, `if (A || B) { s = 0; } return s;`: GCC makes the delay-slot copy to $v0 itself. Case: an N64 two-track camera step (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 123 instructions), the flag's own register rows; see comma_carried_result_reset_shared_temp for the child that also merges the draft's temporary.",
+  "families": [
+    "comma_carried_result_reset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<a>[^;{}\\n]*?[^;{}\\n]*?)[ \\t]*\\|\\|[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<s>@IDENT@)[ \\t]*,[ \\t]*(?P<b>\\([^;{}\\n]+?\\))[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<z>-?\\w+)[ \\t]*;\\s*\\}\\s*return[ \\t]+(?P=v)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "s",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}if ({a} || {b}) {\n{ind}    {s} = {z};\n{ind}}\n{ind}return {s};",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "comma_carried_result_reset"
+  }
+}

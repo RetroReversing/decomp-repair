@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "loop_step_in_one_arm_as_step_back",
+  "description": "A removal loop drafted with its counter stepped only in the arm that keeps the element (`if (A && B) { REMOVE } else { c = E; if (T) { REMOVE } else { KEEP; i++; } } } while (i < (s16)N)`): a `for` step on every pass with `i--` where an element was removed, and the inner test written once under each failed half of the `&&`. The target steps the counter by -1 in the call's delay slot and by 1 again after it.",
+  "families": [
+    "loop_step_in_one_arm_as_step_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu",
+            "addi"
+          ],
+          "argc": 3,
+          "arg2": "-0x1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if\\s*\\(\\s*(?P<a>[^;{}&|]+?)\\s*&&\\s*(?P<b>[^;{}|&]+?)\\s*\\)\\s*\\{\\s*(?P<x>[^{}]*?;)\\s*\\}\\s*else\\s*\\{\\s*(?P<pre>[^{}]*?)\\s*if\\s*\\((?P<t>[^;{}]+?)\\)\\s*\\{\\s*(?P<y>[^{}]*?;)\\s*\\}\\s*else\\s*\\{\\s*(?P<z>[^{}]*?;)\\s*(?P<i>@IDENT@)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;\\s*\\}\\s*\\}\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?:\\(s16\\)\\s*)?(?P<n>@IDENT@)\\s*\\)\\s*;",
+      "replace": "if ({a}) {\n            if ({b}) {\n                {x}\n                {i}--;\n            } else {\n                {pre}\n                if ({t}) {\n                    {y}\n                    {i}--;\n                } else {\n                    {z}\n                }\n            }\n        } else {\n            {pre}\n            if ({t}) {\n                {y}\n                {i}--;\n            } else {\n                {z}\n            }\n        }\n        {i}++;\n    } while ({i} < {n});"
+    }
+  ],
+  "children": {
+    "all": "loop_step_in_one_arm_as_step_back"
+  }
+}

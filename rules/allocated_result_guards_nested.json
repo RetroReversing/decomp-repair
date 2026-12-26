@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "allocated_result_guards_nested",
+  "description": "A loader that allocates a buffer, fills it and frees it again when the fill failed, written with early returns: `r = 0; .. if (e != NULL) { r = alloc(e->size); } if (r == 0) { return 0; } ok = fill(.., r); if (ok) { return r; } release(r); return 0;`. Written with the guards nested and one returned local, `if (e != NULL) { r = alloc(e->size); if (r != 0) { ok = fill(.., r); if (ok == 0) { release(r); r = 0; } } } return r;`: every exit then returns the saved register (`move $v0, $s3` in each branch's slot, `move $s3, $zero` after the release) and the skipped allocation leaves by the same branch as a failed one. Case: a 106-instruction N64 archive loader (KMC GCC 2.7.2 -O2 -mips3), with its matched fill function called as a `static inline` copy that returns `u8`: 340 -> 0.",
+  "families": ["allocated_result_guards_nested"],
+  "archs": ["mips"],
+  "gate": [{"asm_has": ["jal"]}],
+  "sites": [
+    {
+      "match": "if\\s*\\((?P<c>[^;{}]+)\\)\\s*\\{\\s*(?P<r>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*@PARENS@)\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=r)\\s*==\\s*(?:0|NULL)\\s*\\)\\s*\\{\\s*return\\s+(?:0|NULL|(?P=r))\\s*;\\s*\\}(?P<mid>@BODY@)\\bif\\s*\\(\\s*(?P<ok>@IDENT@)(?:\\s*!=\\s*0)?\\s*\\)\\s*\\{\\s*return\\s+(?P=r)\\s*;\\s*\\}\\s*(?P<free>@IDENT@)\\s*\\(\\s*(?P=r)\\s*\\)\\s*;\\s*return\\s+(?:0|NULL)\\s*;(?P<end>\\s*\\}?\\s*)\\Z",
+      "where": [
+        {"body_before": {"has": "\\b{r}\\s*=\\s*(?:0|NULL)\\s*;"}},
+        {"asm_matches": "^addu (?P<s>\\$s\\d), \\$zero, \\$zero$"}
+      ],
+      "replace": "if ({c}) {\n        {r} = {call};\n        if ({r} != 0) {{mid}if ({ok} == 0) {\n                {free}({r});\n                {r} = 0;\n            }\n        }\n    }\n    return {r};{end}"
+    }
+  ],
+  "children": {"all": "allocated_result_guards_nested"}
+}

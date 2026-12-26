@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "ramp_height_own_local",
+  "description": "A ramp's height and its far edge, which m2c kept in the local of the base height because all three share one register: `V = p->x1; V = (s32) ((f32) (p->y1 - V) / (f32) (V - p->x0) * ((f32) V - q->x) + F); if ((f32) V <= H)`. The register holds the base height until the subtraction and the edge has one of its own, so as drafted the C divides by the wrong thing: the first `V` is the base height still. The edge is read in place and the height gets a local of its own, `V__top = (s32) (...)`, declared at the function's start. The other arm of the same test, `V = (s32) (slope * (x - (f32) x0) + F); if ((f32) V <= H)`, gets the same local. Taken only when the target converts to an integer (`trunc.w.s` or `cvt.w.s`) and the arm ends with that test, so nothing in it reads `V` again. Case: a 368-instruction N64 line-against-box test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), four sites in one child: 80 -> 0, the last step.",
+  "families": [
+    "ramp_height_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "cvt.w.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@) = (?P<edge>[^;{}=]+);\\s*(?P=v) = \\(s32\\) \\((?P<a>[^;{}=]*?) - (?P=v)\\) / \\(f32\\) \\((?P=v) - (?P<b>[^;{}=]*?) \\* \\(\\(f32\\) (?P=v) - (?P<c>(?:(?!\\b(?P=v)\\b)[^;{}=])*);(?P<w>\\s*)if \\(\\(f32\\) (?P=v) (?P<op><=|<|>=|>) (?P<h>[\\w.]+)\\)(?P<x> \\{\\s*(?:return[^;{}]*|goto @IDENT@);\\s*\\}\\s*\\})",
+      "replace": "{v}__top = (s32) ({a} - {v}) / (f32) ({edge} - {b} * ((f32) {edge} - {c};{w}if ((f32) {v}__top {op} {h}){x}",
+      "declare": "s32 {v}__top;"
+    },
+    {
+      "match": "(?P<v>@IDENT@) = \\(s32\\) \\((?P<e>(?:(?!\\b(?P=v)\\b)[^;{}=])*);(?P<w>\\s*)if \\(\\(f32\\) (?P=v) (?P<op><=|<|>=|>) (?P<h>[\\w.]+)\\)(?P<x> \\{\\s*(?:return[^;{}]*|goto @IDENT@);\\s*\\}\\s*\\})",
+      "replace": "{v}__top = (s32) ({e};{w}if ((f32) {v}__top {op} {h}){x}",
+      "declare": "s32 {v}__top;"
+    }
+  ],
+  "children": {
+    "all": "ramp_height_own_local"
+  }
+}

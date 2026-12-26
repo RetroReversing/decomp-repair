@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "byte_pair_compare_as_record",
+  "families": [
+    "byte_pair_compare_as_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "A two-byte record copied to the stack and compared with a second one, which m2c drafts byte by byte: `F.a = G; F.b = H; if ((G & 0xFF) == Q) { r = *(u8 *)((s8 *)(&F) + 1) == *(u8 *)((s8 *)(BIG + K) + 1); }`, where H is the byte after G and Q the one at BIG + K, both under names the target's listing never says. Written as reads of one record type through pointers to the copy and to `BIG + K`, `r = left->a == right->a && left->b == right->b;`, the base held in a local of its own: the target keeps all three addresses in registers. Case: an N64 bowling game's save-file version test (SN GCC 2.8.1 -O2): 1820 -> 270, then explicit_loop_backedge (the search's fence taken off): 0..",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<f>@IDENT@)\\.(?P<m>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;\\s*(?P=f)\\.(?P<n>@IDENT@)\\s*=\\s*(?P<h>@IDENT@)\\s*;(?P<fence>\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*if\\s*\\(\\s*\\(?\\s*(?P=g)(?:\\s*&\\s*0[xX][fF][fF]U?\\s*\\))?\\s*==\\s*(?P<q>@IDENT@)\\s*\\)\\s*\\{\\s*(?P=r)\\s*=\\s*\\*\\s*\\(u8\\s*\\*\\)\\s*\\(\\s*\\(s8\\s*\\*\\)\\s*\\(?\\s*&\\s*(?P=f)\\s*\\)?\\s*\\+\\s*1\\s*\\)\\s*==\\s*\\*\\s*\\(u8\\s*\\*\\)\\s*\\(\\s*\\(s8\\s*\\*\\)\\s*\\(\\s*(?P<big>@IDENT@)\\s*\\+\\s*(?P<k>0[xX][0-9a-fA-F]+)\\s*\\)\\s*\\+\\s*1\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\((?:{q}|{h})\\))[\\s\\S]*^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({g}\\)$[\\s\\S]*^lbu \\$\\w+, 0x1\\((?P=b)\\)$[\\s\\S]*%lo\\({big}\\)$[\\s\\S]*^lbu \\$\\w+, {k}\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { u8 a; u8 b; } BytePair;",
+      "declare": "BytePair *__left_{f}, *__right_{f}; u8 *__base_{f};",
+      "replace": "{lead}{f}.{m} = ((BytePair *) &{g})->a;\n{lead}{f}.{n} = ((BytePair *) &{g})->b;{fence}\n{lead}__base_{f} = (u8 *) &{big};\n{lead}__left_{f} = (BytePair *) &{f};\n{lead}__right_{f} = (BytePair *) (__base_{f} + {k});\n{lead}{r} = __left_{f}->a == __right_{f}->a && __left_{f}->b == __right_{f}->b;"
+    }
+  ],
+  "children": {
+    "all": "byte_pair_compare_as_record"
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "call_float_triple_frame_vector",
+  "description": "Three float scalars each set once by its own statement and handed to a call as its three arguments, `a = E1; .. b = E2; .. c = E3; r = f(a, b, c);`, written as the members of one frame vector, `v.x = E1; .. v.y = E2; .. v.z = E3; r = f(v.x, v.y, v.z);`. The target stores each component to the frame (`swc1 $f12, 0x10($sp)`, `swc1 $f14, 0x14($sp)`) and nothing reads two of the slots back, so m2c drops the stores and keeps plain temporaries; when it took the stores for stack arguments it passes the triple twice (`f(a, b, c, a, b, c)`), and the second triple and its three prototype parameters go too. Case: an 87-instruction N64 path-speed setter (KMC GCC 2.7.2 -O2), a squared-length call on a segment's component differences: 1473 -> 0 after sqrtf_nan_fallback, 2518 -> 1112 without it.",
+  "families": [
+    "call_float_triple_frame_vector"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<ea>[^;={}]+);(?P<m1>[^{}]*?)\\b(?P<b>@IDENT@) = (?P<eb>[^;={}]+);(?P<m2>[^{}]*?)\\b(?P<c>@IDENT@) = (?P<ec>[^;={}]+);(?P<m3>\\s*(?:@IDENT@ = )?)(?P<f>@IDENT@)\\((?P=a), (?P=b), (?P=c)(?:, (?P=a), (?P=b), (?P=c))?\\);(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^(?:swc1 \\$f\\w+, 0x10\\(\\$sp\\)[\\s\\S]*?^swc1 \\$f\\w+, 0x14\\(\\$sp\\)[\\s\\S]*?^(?:swc1 \\$f|sw \\$a)\\w+, 0x18\\(\\$sp\\)|swc1 \\$f\\w+, 0x18\\(\\$sp\\)[\\s\\S]*?^swc1 \\$f\\w+, 0x1C\\(\\$sp\\)[\\s\\S]*?^(?:swc1 \\$f|sw \\$a)\\w+, 0x20\\(\\$sp\\)|swc1 \\$f\\w+, 0x20\\(\\$sp\\)[\\s\\S]*?^swc1 \\$f\\w+, 0x24\\(\\$sp\\)[\\s\\S]*?^(?:swc1 \\$f|sw \\$a)\\w+, 0x28\\(\\$sp\\))"
+        }
+      ],
+      "declare": "struct { f32 x, y, z; } {a}__vec;",
+      "replace": "{lead}{a}__vec.x = {ea};{m1}{a}__vec.y = {eb};{m2}{a}__vec.z = {ec};{m3}{f}({a}__vec.x, {a}__vec.y, {a}__vec.z);"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "\\b(?P<g>@SAME:f@)\\((?P<t>f32|float), (?P=t), (?P=t), (?P=t), (?P=t), (?P=t)\\);",
+      "replace": "{g}({t}, {t}, {t});"
+    }
+  ],
+  "children": {
+    "all": "call_float_triple_frame_vector"
+  }
+}

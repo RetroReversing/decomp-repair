@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "arm_float_pair_member_stores_into_arms",
+  "description": "Two float locals set in both arms of an if/else and only stored behind it, one to a constant that goes first, `if (C) { k = 1.0f; M0 = E1; h = E2; } else { k = -1.0f; M0 = E3; h = E4; } M1 = h; M2 = k;`, written as each arm's own three stores, the constant's last: `if (C) { M0 = E1; M1 = E2; M2 = 1.0f; } else { M0 = E3; M1 = E4; M2 = -1.0f; }`, both locals gone. GCC cross-jumps the last two stores back to one copy behind the arms, the values in the block's own registers; as locals they live across the join and global.c gives them others. KMC GCC 2.7.2 -mips3 -O2, an N64 camera keyframe setter after m2c_symbol_offset_stores_record_array_members: 4665 -> 1335.",
+  "families": [
+    "arm_float_pair_member_stores_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}\\n]*)\\)[ \\t]*\\{\\s*(?P<k>@IDENT@) = (?P<k1>-?[\\d.]+[fF]?);[ \\t]*\\n(?P<m1>[^\\n]+;[ \\t]*\\n)[ \\t]*(?P<h>@IDENT@) = (?P<e2>[^;=\\n]+);\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=k) = (?P<k2>-?[\\d.]+[fF]?);[ \\t]*\\n(?P<m2>[^\\n]+;[ \\t]*\\n)[ \\t]*(?P=h) = (?P<e4>[^;=\\n]+);\\s*\\}[ \\t]*\\n[ \\t]*(?P<s1>[^=\\n]*[^=\\s]) = (?P=h);[ \\t]*\\n[ \\t]*(?P<s2>[^=\\n]*[^=\\s]) = (?P=k);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "k"
+        },
+        {
+          "never_read_after": "h"
+        }
+      ],
+      "drop_unused": [
+        "k",
+        "h"
+      ],
+      "replace": "{i}if ({c}) {\n{m1}{i}    {s1} = {e2};\n{i}    {s2} = {k1};\n{i}} else {\n{m2}{i}    {s1} = {e4};\n{i}    {s2} = {k2};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "arm_float_pair_member_stores_into_arms"
+  }
+}

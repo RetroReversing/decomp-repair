@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "byte_offset_append_counter_scaled",
+  "description": "A byte offset into a table of records that only grows when a record is appended, `off = 0; do { if (c) { .. (off + G) ..; off += 0xC; } .. }`, as the count of records it was, `n * 0xC`, stepped by one. loop.c reduces the product to the same stepped register, but sets it up in the loop's preheader after the constants it hoists (`addiu $s4; lui $s2; ..; move $s3, $zero`), where a written offset's zero comes first. Case: the append loop of a 239-instruction N64 inventory list builder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its last rows: 60 -> 0; none of 3,439 other library children improved it.",
+  "families": [
+    "byte_offset_append_counter_scaled"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);",
+      "nearest": "^[ \\t]*{o} = 0;",
+      "replace": "{lead}{o} += 1;",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), {k}$"
+        },
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "(?:s32|u32|int)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\b{o} \\+ (?P<g>@IDENT@)\\b",
+          "replace": "({o} * {k}) + {g}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "byte_offset_append_counter_scaled"
+  }
+}

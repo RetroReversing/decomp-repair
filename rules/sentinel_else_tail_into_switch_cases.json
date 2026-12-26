@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "sentinel_else_tail_into_switch_cases",
+  "description": "A draft's `if (E == K1) { A } else if (E == K2) { B } else { v = -1; } if (v != -1) { TAIL }` was a `switch` whose cases each end with the tail: `switch (E) { case K2: B TAIL break; case K1: A TAIL break; }`. The tails are cross-jumped back into one by GCC 2.7.2, but a constant they read counts twice, so the loop pass keeps it in a saved register, and the tested expression is read once (`beq K1; bnel K2`). The cases stand in the order of their code, the last tested first. Matched a 260-instruction N64 menu routine (KMC GCC 2.7.2 -O2) with `chosen_literal_calls_into_arms_everywhere`.",
+  "families": [
+    "sentinel_else_tail_into_switch_cases"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 641,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "beql"
+      ]
+    },
+    {
+      "asm_has": [
+        "bne",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<e>[^;{}&|]+?)[ \\t]*==[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{(?P<a>@BODY@)\\}\\s*else\\s*if[ \\t]*\\([ \\t]*(?P=e)[ \\t]*==[ \\t]*(?P<m>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{(?P<b>@BODY@)\\}\\s*else[ \\t]*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<n>-?\\d+)[ \\t]*;\\s*\\}\\s*if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*(?P=n)[ \\t]*\\)[ \\t]*\\{(?P<t>@BODY@)\\}",
+      "replace": "{lead}switch ({e}) {\n{lead}case {m}:\n{b}\n{t}\n{lead}    break;\n{lead}case {k}:\n{a}\n{t}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "sentinel_else_tail_into_switch_cases"
+  }
+}

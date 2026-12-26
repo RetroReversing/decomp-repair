@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "id": "inner_float_member_compare_mirror",
+  "description": "A comparison of two float record members that ends an inner `&&`/`||` group, `if (p->a >= p->b && (p->a != p->b || p->f <= p->q.g))`, written with its operands the other way round, `p->q.g >= p->f`. Same value. GCC 2.7.2 loads the two members in written order and orders `c.le.s` by it, so the target's `lwc1` pair comes out exchanged and the compare's registers with it. The library's mirror modules leave a comparison inside a nested group alone. (KMC GCC 2.7.2 -G0 -mips3 -O2, two such tests: 50 -> 0.)",
+  "families": [
+    "inner_float_member_compare_mirror",
+    "inner_float_member_compare_mirror_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<o>(?:\\|\\||&&)\\s*)(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*<=\\s*(?P<x>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?)(?=\\s*\\)\\s*\\))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{o}{x} >= {p}->{m}"
+    },
+    {
+      "match": "(?P<o>(?:\\|\\||&&)\\s*)(?P<x>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?)\\s*<=\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)(?=\\s*\\)\\s*\\))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{o}{p}->{m} >= {x}"
+    },
+    {
+      "match": "(?P<o>(?:\\|\\||&&)\\s*)(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*>=\\s*(?P<x>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?)(?=\\s*\\)\\s*\\))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{o}{x} <= {p}->{m}"
+    },
+    {
+      "match": "(?P<o>(?:\\|\\||&&)\\s*)(?P<x>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?)\\s*>=\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)(?=\\s*\\)\\s*\\))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{o}{p}->{m} <= {x}"
+    },
+    {
+      "match": "(?P<o>(?:\\|\\||&&)\\s*)(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*<\\s*(?P<x>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?)(?=\\s*\\)\\s*\\))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{o}{x} > {p}->{m}"
+    },
+    {
+      "match": "(?P<o>(?:\\|\\||&&)\\s*)(?P<x>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?)\\s*<\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)(?=\\s*\\)\\s*\\))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{o}{p}->{m} > {x}"
+    },
+    {
+      "match": "(?P<o>(?:\\|\\||&&)\\s*)(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*>\\s*(?P<x>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?)(?=\\s*\\)\\s*\\))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{o}{x} < {p}->{m}"
+    },
+    {
+      "match": "(?P<o>(?:\\|\\||&&)\\s*)(?P<x>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?)\\s*>\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)(?=\\s*\\)\\s*\\))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{o}{p}->{m} < {x}"
+    }
+  ],
+  "children": {
+    "all": "inner_float_member_compare_mirror",
+    "each": {
+      "family": "inner_float_member_compare_mirror_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

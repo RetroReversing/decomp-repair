@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "goto_slot_search_free_arm_last_for",
+  "description": "m2c's goto loop for a slot search that takes the entry with the wanted id, else a free entry, else the oldest: `i = 0; if (n != 0) { q = p + 4; L: if (q->used == 0) { r = i; f = 1; goto B; } if (*p == id) { r = i; } else { if (!(f & 0xFF) && ..) { .. } B: i += 1; q += K; p += K; if ((u32) (i & 0xFFFF) < n) goto L; } }`. The source is `for (i = 0; i < n; i++, p++)` with u16 index and result, a u8 flag and a u16 id, its test the other way round, `if (p->used != 0) { if (p->id == id) { r = i; break; } if (!f && ..) { .. } } else { r = i; f = 1; }`, so the free arm lies last and its branch is a beql; the second cursor is the compiler's. The result's element address is a byte sum, not one on a u16 pointer (KMC GCC 2.7.2; docs/learnings/function/kmc-slot-search-free-arm-last.md).",
+  "families": [
+    "goto_slot_search_free_arm_last_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*if \\((?P<n>@IDENT@) != 0\\) \\{\\s*(?P<q>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<off>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P<l>@IDENT@):\\s*if \\(M2C_FIELD\\((?P=q), (?P<t1>\\w+ \\*+), (?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+))\\) == 0\\) \\{\\s*(?P<r>@IDENT@) = (?P=i);\\s*(?P<f>@IDENT@) = 1;\\s*goto (?P<b>@IDENT@);\\s*\\}\\s*if \\(\\*(?:\\((?P<ct>u16 \\*)\\) ?)?(?P=p) == (?P<a>@IDENT@)\\) \\{\\s*(?P=r) = (?P=i);\\s*\\} else \\{\\s*if \\(!\\((?P=f) & 0xFF\\) && \\(?(?P<rest>[^;{}]+?)\\) \\{(?P<body>@BODY@)\\}\\s*(?P=b):\\s*(?P=i) \\+= 1;\\s*(?P=q) \\+= (?P<s>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P=p) \\+= (?P=s);\\s*if \\(\\(u32\\) \\((?P=i) & 0xFFFF\\) < (?P=n)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<x>\\$\\w+), (?P=x), {s}$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "M2C_FIELD\\({q}, (?P<u1>\\w+ \\*+), (?P<k2>-?(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "M2C_FIELD({p}, {u1}, {=k2 + off})",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({q}, (?P<u2>\\w+ \\*+), (?P<k3>-?(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "M2C_FIELD({p}, {u2}, {=k3 + off})",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++, {p} = (void *) ((s8 *) {p} + {s})) {\n{lead}    if (M2C_FIELD({p}, {t1}, {=k1 + off}) != 0) {\n{lead}        if (*(u16 *) {p} == {a}) {\n{lead}            {r} = {i};\n{lead}            break;\n{lead}        }\n{lead}        if (!{f} && ({rest}) {{body}}\n{lead}    } else {\n{lead}        {r} = {i};\n{lead}        {f} = 1;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)s32 (?P<v1>@SAME:r@);",
+      "companion": true,
+      "replace": "{l1}u16 {v1};"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)s32 (?P<v2>@SAME:i@);",
+      "companion": true,
+      "replace": "{l2}u16 {v2};"
+    },
+    {
+      "match": "^(?P<l3>[ \\t]*)s32 (?P<v3>@SAME:f@);",
+      "companion": true,
+      "replace": "{l3}u8 {v3};"
+    },
+    {
+      "in": "signature",
+      "match": "\\bs32 (?P<v4>@SAME:a@)\\b",
+      "companion": true,
+      "replace": "u16 {v4}"
+    },
+    {
+      "match": "^[ \\t]*(?P<v5>@SAME:a@) &= 0xFFFF;[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    },
+    {
+      "match": "M2C_FIELD\\(\\(\\((?P<e>@IDENT@) \\* (?P<z>-?(?:0x[0-9A-Fa-f]+|\\d+))\\) \\+ (?P<w>M2C_FIELD\\(@IDENT@, \\w+ \\*+, -?(?:0x[0-9A-Fa-f]+|\\d+)\\))\\), ",
+      "companion": true,
+      "replace": "M2C_FIELD((({e} * {z}) + (s32) {w}), "
+    }
+  ],
+  "children": {
+    "all": "goto_slot_search_free_arm_last_for"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_timer_step_and_limit_pointer",
+  "description": "m2c's halfword timer, `t = G - (f() & 1 + 2); G = t; if ((t << 0x10) <= 0) { G = K; }` (counting up: `t = G + ..; if ((s16) t >= K) { G = 0; }`), where the target makes the amount first, then G's address in a register, and tests the stored value through it (`jal f; lui a0; addiu a0; lhu v1, 0(a0); ..; sh v1, 0(a0); sll v1, v1, 16; bgtz v1`): the amount in a local, then a signed pointer to the timer, `{ s32 x = ..; s16 *p = &G; *p -= x; if (*p <= 0) { *p = K; } }`. In one expression GCC folds the amount's constant into the timer's sum; with the pointer set before the call it takes a saved register. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 146-instruction N64 mission clock with a countdown and a count up.",
+  "families": [
+    "m2c_halfword_timer_step_and_limit_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "sh",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>*])(?:@INTEGER@\\s+)?(?P<v>@IDENT@) = (?:\\(u16\\) ?)?(?P<g>@IDENT@) (?P<o>[-+]) (?P<e>\\((?:[^;{}])*\\)|\\w+);\\s*(?P=g) = (?P=v);\\s*if \\((?:\\((?P=v) << (?:0x10|16)\\)|\\(s16\\) ?(?P=v)) (?P<c><=|>=|<|>) (?P<k>-?\\w+)\\) \\{\\s*(?P=g) = (?P<w>-?\\w+);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>s16|u16)"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\n(?:[^\\n]*\\n)?addiu (?P=r), (?P=r), %lo\\({g}\\)\\n(?:[^\\n]*\\n)?lhu (?P<n>\\$\\w+), 0x0\\((?P=r)\\)\\n(?:andi [^\\n]*\\n)?(?:addiu [^\\n]*\\n)?(?:addu|subu) [^\\n]*\\nsh (?P=n), 0x0\\((?P=r)\\)\\n"
+        }
+      ],
+      "replace": "{ s32 __repair_amount = {e}; s16 *__repair_timer = (s16 *) &{g}; *__repair_timer {o}= __repair_amount; if (*__repair_timer {c} {k}) { *__repair_timer = {w}; } }",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_timer_step_and_limit_pointer"
+  }
+}

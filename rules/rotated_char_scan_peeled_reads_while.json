@@ -1,0 +1,44 @@
+{
+ "schema": 1,
+ "id": "rotated_char_scan_peeled_reads_while",
+ "description": "m2c's rotated scan over characters, whose reads stand once before the loop and again at the end of each pass: `t = *p; c = (u8) *p; w = c - 0x41; if ((t != 0) & (t != K)) { do { BODY p += 1; t2 = *p; c = (u8) *p; w = c - 0x41; } while ((t2 != 0) & (t2 != K)); }`, written as the loop it came from, `while ((*p != 0) & (*p != K)) { c = (u8) *p; w = c - 0x41; BODY p += 1; }`. GCC 2.7.2 copies the test and the first reads to the end of the loop itself, with one register for each; a draft that spells both copies gives the second its own pseudos and takes other registers for the walk. Taken only when the temporaries are used nowhere else. Case: a 90-instruction N64 text recolouring (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): 783 -> 365, then the existing masked_range_bounds (15) and comma_reassigned_value_else_if (0); the library's chain without it stopped at 130.",
+ "families": [
+  "rotated_char_scan_peeled_reads_while"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\*(?P<p>@IDENT@);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = \\(u8\\) \\*(?P=p);[ \\t]*\\n(?P<set>[ \\t]*(?P<w>@IDENT@) = (?P<e>(?P=c) - (?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n)[ \\t]*if \\(\\(?\\((?P=t) != 0\\) (?P<op>&&?) \\((?P=t) != (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\)?\\) \\{\\s*do\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:continue|goto|while|for|switch|break)\\b|\\b(?P=t)\\b)[\\s\\S])+?\\n)(?P<step>[ \\t]*(?P=p) \\+= 1;[ \\t]*\\n)[ \\t]*(?P<t2>@IDENT@) = \\*(?P=p);[ \\t]*\\n[ \\t]*(?P=c) = \\(u8\\) \\*(?P=p);[ \\t]*\\n[ \\t]*(?P=w) = (?P=e);\\s*\\} while \\(\\(?\\((?P=t2) != 0\\) (?P=op) \\((?P=t2) != (?P=k)\\)\\)?\\);\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=t)|(?P=t2)|(?P=c)|(?P=w))\\b)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:s8|char|u8) \\*"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "=[^;\\n]*\\b{t}\\b|\\b{t}\\b *[^; ]"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "=[^;\\n]*\\b{c}\\b|\\b{c}\\b *[^; ]"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "=[^;\\n]*\\b{w}\\b|\\b{w}\\b *[^; ]"
+     }
+    }
+   ],
+   "replace": "{lead}while ((*{p} != 0) {op} (*{p} != {k})) {\n{lead}{c} = (u8) *{p};\n{set}{body}{step}{lead}}"
+  }
+ ],
+ "children": {
+  "all": "rotated_char_scan_peeled_reads_while"
+ }
+}

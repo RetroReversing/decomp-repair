@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "m2c_symbol_offset_stores_record_array_members",
+  "description": "Stores m2c writes through one symbol per member and a byte offset, `off = i * 0x2C; *((M2C_UNK *)((s8 *)&A + off)) = p; *((M2C_UNK *)((s8 *)&B + off)) = (f32) x; ..`, where the target adds the offset to each symbol's `%hi` (`lui $at; addu $at, $at, $s1; swc1 $fv0, %lo(B)($at)`): members of one record array. Each is written as the member of a record at that stride, `((struct { f32 v; u8 pad[40]; } *)&B)[i].v = x;`, its type read from the target's own store (`swc1`, `sw`, `sh`, `sb`), the offset local gone. A member of a record at a varying index does not order against a load through a pointer or a named scalar in GCC 2.7.2's memory conflict test, a store through a scalar cast does, so the loads can't move up. All of them in one child. KMC GCC 2.7.2 -mips3 -O2, an N64 camera keyframe setter: 880 -> 0 as the last step.",
+  "families": [
+    "m2c_symbol_offset_stores_record_array_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*\\([ \\t]*(?P<ty>M2C_UNK(?:8|16|32)?|[suf](?:8|16|32))[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*&(?P<d>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>@IDENT@)[ \\t]*\\)[ \\t]*\\)(?=[ \\t]*=(?!=))",
+      "nearest": "^[ \\t]*{off} = (?P<x>[A-Za-z_]\\w*) \\* (?P<k>0x[0-9A-Fa-f]+|[0-9]+);",
+      "where": [
+        {
+          "asm_matches": "^addu \\$at, \\$at, (?P<o>\\$\\w+)\\nswc1 \\$\\w+, %lo\\({d}\\)\\(\\$at\\)$"
+        }
+      ],
+      "drop_unused": [
+        "off"
+      ],
+      "replace": "((struct { f32 v; u8 pad[{=k-4}]; } *)&{d})[{x}].v"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*\\([ \\t]*(?P<ty>M2C_UNK(?:8|16|32)?|[suf](?:8|16|32))[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*&(?P<d>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>@IDENT@)[ \\t]*\\)[ \\t]*\\)(?=[ \\t]*=(?!=))",
+      "nearest": "^[ \\t]*{off} = (?P<x>[A-Za-z_]\\w*) \\* (?P<k>0x[0-9A-Fa-f]+|[0-9]+);",
+      "where": [
+        {
+          "asm_matches": "^addu \\$at, \\$at, (?P<o>\\$\\w+)\\nsw \\$\\w+, %lo\\({d}\\)\\(\\$at\\)$"
+        }
+      ],
+      "drop_unused": [
+        "off"
+      ],
+      "replace": "((struct { s32 v; u8 pad[{=k-4}]; } *)&{d})[{x}].v"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*\\([ \\t]*(?P<ty>M2C_UNK(?:8|16|32)?|[suf](?:8|16|32))[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*&(?P<d>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>@IDENT@)[ \\t]*\\)[ \\t]*\\)(?=[ \\t]*=(?!=))",
+      "nearest": "^[ \\t]*{off} = (?P<x>[A-Za-z_]\\w*) \\* (?P<k>0x[0-9A-Fa-f]+|[0-9]+);",
+      "where": [
+        {
+          "asm_matches": "^addu \\$at, \\$at, (?P<o>\\$\\w+)\\nsh \\$\\w+, %lo\\({d}\\)\\(\\$at\\)$"
+        }
+      ],
+      "drop_unused": [
+        "off"
+      ],
+      "replace": "((struct { s16 v; u8 pad[{=k-2}]; } *)&{d})[{x}].v"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*\\([ \\t]*(?P<ty>M2C_UNK(?:8|16|32)?|[suf](?:8|16|32))[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:s8|u8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*&(?P<d>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>@IDENT@)[ \\t]*\\)[ \\t]*\\)(?=[ \\t]*=(?!=))",
+      "nearest": "^[ \\t]*{off} = (?P<x>[A-Za-z_]\\w*) \\* (?P<k>0x[0-9A-Fa-f]+|[0-9]+);",
+      "where": [
+        {
+          "asm_matches": "^addu \\$at, \\$at, (?P<o>\\$\\w+)\\nsb \\$\\w+, %lo\\({d}\\)\\(\\$at\\)$"
+        }
+      ],
+      "drop_unused": [
+        "off"
+      ],
+      "replace": "((struct { s8 v; u8 pad[{=k-1}]; } *)&{d})[{x}].v"
+    }
+  ],
+  "children": {
+    "all": "m2c_symbol_offset_stores_record_array_members"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "padded_float_array_pair_as_scalars",
+  "description": "A frame array longer than its use, `f32 sp[8];` of which only `sp[0]` and `sp[1]` are ever named (a search's stand-in for a frame hole), written as the two locals they are, `f32 sp_0; f32 sp_1;`. The hole is often block-scoped locals of the plain source (GCC 2.7.2 keeps 8 bytes for each inlined block here), which the pad then doubles. Case: a 153-instruction N64 rotated bounding box, KMC GCC 2.7.2 -G0 -mips3 -O2: 1662 -> 1650 after range_pair_store_block_locals, and 1778 -> 0 as the last step.",
+  "families": [
+    "padded_float_array_pair_as_scalars"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>f32|float) (?P<n>@IDENT@)\\[(?:[3-9]|[1-9]\\d|0x[0-9A-Fa-f]+)\\];",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){n}\\[1\\]",
+          "replace": "{n}_1"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){n}\\[0\\]",
+          "replace": "{n}_0"
+        }
+      ],
+      "must_vanish": [
+        "n"
+      ],
+      "replace": "{lead}{t} {n}_0;\n{lead}{t} {n}_1;"
+    }
+  ],
+  "children": {
+    "all": "padded_float_array_pair_as_scalars"
+  }
+}

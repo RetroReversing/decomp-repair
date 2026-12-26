@@ -30,6 +30,69 @@ fn hex(t: &[char]) -> u128 {
     t.iter().fold(0u128, |a, c| a.saturating_mul(16).saturating_add(c.to_digit(16).unwrap_or(0) as u128))
 }
 
+/// A float constant the target keeps in a saved register over calls and hands on from there: `lui $at, 0x3F00;
+/// mtc1 $at, $f20`, then `mov.s $f12, $f20` before one call and `mfc1 $a1, $f20` before another. GCC writes that only
+/// for float arguments, the first of a call included, which an integer register never shows.
+#[derive(Default)]
+struct Floats {
+    words: BTreeMap<Text, u128>,
+    held: BTreeMap<Text, u128>,
+}
+
+const FIRST_FLOAT: &str = "f12";
+
+impl Floats {
+    /// The argument register the instruction fills, with its constant.
+    fn step(&mut self, op: &str, args: &[char]) -> Option<(Text, u128)> {
+        let names: Vec<Text> = re(r"\$(\w+)").find_all(args).iter().map(|m| group(args, m, 1).to_vec()).collect();
+        let first = names.first()?.clone();
+        match op {
+            "lui" => {
+                let h = re(r"\$\w+\s*,\s*\(?\s*(0[xX][0-9a-fA-F]+)\s*(?:>>\s*16\s*)?\)?\s*\Z").match_at(args, 0);
+                self.words.remove(&first);
+                if let Some(h) = h {
+                    let value = hex(&group(args, &h, 1)[2..]);
+                    self.words.insert(first, if value > 0xFFFF { value } else { value << 16 });
+                }
+                None
+            }
+            "mtc1" => {
+                let to = names.get(1)?.clone();
+                self.held.remove(&to);
+                let bits = *self.words.get(&first)?;
+                self.held.insert(to, bits);
+                None
+            }
+            "mfc1" => {
+                self.words.remove(&first);
+                Some((first, *self.held.get(names.get(1)?)?))
+            }
+            "mov.s" => {
+                self.held.remove(&first);
+                let bits = *self.held.get(names.get(1)?)?;
+                self.held.insert(first.clone(), bits);
+                (first == cs(FIRST_FLOAT) || first == cs("fa0")).then(|| (cs(FIRST_FLOAT), bits))
+            }
+            _ => {
+                if !STORES.contains(&op) {
+                    self.words.remove(&first);
+                    self.held.remove(&first);
+                }
+                None
+            }
+        }
+    }
+    /// What a call leaves: the saved float registers.
+    fn called(&mut self) {
+        self.words.clear();
+        self.held.retain(|r, _| r.starts_with(&['f', 's']) || r[1..].iter().collect::<String>().parse::<u32>().map_or(false, |n| n >= 20));
+    }
+    fn clear(&mut self) {
+        self.words.clear();
+        self.held.clear();
+    }
+}
+
 struct State {
     registers: BTreeMap<Text, u128>,
     shared: Vec<(Text, Text)>,
@@ -189,15 +252,23 @@ pub fn evidence(asm: &[char], mut copies: Option<&mut Copies>) -> Evidence {
     }
     let mut found: Evidence = BTreeMap::new();
     let mut st = State { registers: BTreeMap::new(), shared: vec![] };
+    let mut floats = Floats::default();
     for at in 0..code.len() {
         let (op, args) = (code[at].0.as_str(), &code[at].1);
         if op == "label" {
             st.clear();
+            floats.clear();
         } else if op == "jal" || op == "jalr" {
             if op == "jal" {
                 if at + 1 < code.len() {
                     let (o2, a2) = (code[at + 1].0.clone(), code[at + 1].1.clone());
                     st.step(&o2, &a2);
+                    if let Some((to, bits)) = floats.step(&o2, &a2) {
+                        st.registers.insert(to, bits);
+                    }
+                }
+                if let Some(&v) = st.registers.get(&cs(FIRST_FLOAT)) {
+                    found.entry(args.clone()).or_default().entry(0).or_default().insert(v);
                 }
                 for position in 1..=3i64 {
                     if let Some(&v) = st.registers.get(&cs(&format!("a{position}"))) {
@@ -215,11 +286,16 @@ pub fn evidence(asm: &[char], mut copies: Option<&mut Copies>) -> Evidence {
                 }
             }
             st.clear();
+            floats.called();
         } else if ENDS_BLOCK.contains(&op) || ENDS_BLOCK2.contains(&op) {
             st.clear();
+            floats.clear();
         } else {
             let (o, a) = (op.to_string(), args.clone());
             st.step(&o, &a);
+            if let Some((to, bits)) = floats.step(&o, &a) {
+                st.registers.insert(to, bits);
+            }
         }
     }
     stack_evidence(&code, &mut found);
@@ -344,9 +420,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char], arch: Option<&[
             continue;
         }
         let (mut positions, mut zeros) = (vec![], vec![]);
-        for index in 1..POSITIONS {
+        let first = seen.get(&callee).map_or(false, |m| m.contains_key(&0));
+        for index in if first { 0 } else { 1 }..POSITIONS {
             let iu = index as usize;
-            if iu >= texts.len() || (index == 1 && floating.search(&texts[0], 0).is_some()) {
+            // behind a float first argument the second is not in $a1
+            if iu >= texts.len() || (index == 1 && (first || floating.search(&texts[0], 0).is_some())) {
                 continue;
             }
             let already = re(r"\b(?:f32|float)\b").search(&texts[iu], 0).is_some();
@@ -453,6 +531,21 @@ mod tests {
         let first: String = found[0].1.iter().collect();
         assert!(first.contains("draw(s32 *, s32, s32, s32, f32);"), "{first}");
         assert!(first.contains("draw(o, 1, 2, 3, 2.5f);"), "{first}");
+    }
+
+    #[test]
+    fn a_constant_kept_in_a_saved_float_register_is_a_float_for_each_call() {
+        let source = cs("void fade(s32);\nvoid other(s32);\nvoid stop(s32, f32);\n\nvoid f(void) {\n    fade(0x3F000000);\n    other(3);\n    stop(0x161, 0x3F000000);\n}\n");
+        let asm = cs("glabel f\n/* 0 */  lui     $at, (0x3F000000 >> 16)\n/* 4 */  mtc1    $at, $fs0\n/* 8 */  nop\n/* C */  jal     fade\n/* 10 */  mov.s   $fa0, $fs0\n/* 14 */  jal     other\n/* 18 */  addiu   $a0, $zero, 0x3\n/* 1C */  mfc1    $a1, $fs0\n/* 20 */  nop\n/* 24 */  jal     stop\n/* 28 */  addiu   $a0, $zero, 0x161\n");
+        let found = variants(&source, &cs("f"), &cs(""), Some(&cs("mips")), &asm, &[cs("-mgp32")]).unwrap();
+        let first: String = found[0].1.iter().collect();
+        assert!(first.contains("void fade(f32);") && first.contains("fade(0.5f);"), "{first}");
+        assert!(first.contains("void other(s32);") && first.contains("other(3);"), "{first}");
+        assert!(first.contains("stop(0x161, 0.5f);"), "{first}");
+        // a label between: another way in may bring another value
+        let cut = cs(&asm.iter().collect::<String>().replace("/* 14 */", ".L14:\n/* 14 */"));
+        let found = variants(&source, &cs("f"), &cs(""), Some(&cs("mips")), &cut, &[cs("-mgp32")]).unwrap();
+        assert!(found.iter().all(|v| !v.1.iter().collect::<String>().contains("0x161, 0.5f")));
     }
 
     #[test]

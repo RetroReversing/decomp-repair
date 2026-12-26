@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "global_word_copy_halfword_pair",
+  "description": "Four unaligned bytes copied out of a global, which a draft writes as a packed word (`((U32U *)(p + 0x12))->v = ((U32U *)G)->v;`), as a record of four bytes or as `memcpy(d, G, 4)`, written as the assignment of a record of two halfwords. GCC 2.7.2's `output_block_move` loads the source's address into a register (`lui; addiu; lwl 0(r); lwr 3(r)`) when the bytes moved are more than twice the alignment, and a packed word is read byte by byte; with an alignment of 2 the four bytes are moved off the symbol itself, `lui $at; lwl %lo(G)($at); lui $at; lwr %lo(G+3)($at)`, which is what the site asks of the target. A 120-instruction N64 reset routine (KMC GCC 2.7.2 -O2): packed word 2455, byte record or memcpy 505, halfword pair 0; from the saved best 3000 -> 545, then `record_offset_local_inner_sentinel_do_for` 0.",
+  "families": [
+    "global_word_copy_halfword_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl"
+      ]
+    },
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\([ \\t]*(?:struct[ \\t]+)?(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<d>@PARENS@|@IDENT@)[ \\t]*\\)->(?P<m>@IDENT@)[ \\t]*=[ \\t]*\\(\\([ \\t]*(?:struct[ \\t]+)?(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<amp>&?)[ \\t]*(?P<s>@IDENT@)[ \\t]*\\)->(?P=m)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lwl \\$\\w+, %lo\\({s}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}*(__repair_half2_t *){d} = *(__repair_half2_t *){amp}{s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*(?:struct[ \\t]+)?(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<d>@PARENS@|@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?:struct[ \\t]+)?(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<amp>&?)[ \\t]*(?P<s>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lwl \\$\\w+, %lo\\({s}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}*(__repair_half2_t *){d} = *(__repair_half2_t *){amp}{s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*(?:struct[ \\t]+)?(?P<t>@IDENT@)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<d>@PARENS@|@IDENT@)[ \\t]*=[ \\t]*(?P<s>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lwl \\$\\w+, %lo\\({s}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}*(__repair_half2_t *){d} = *(__repair_half2_t *)&{s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:memcpy|__builtin_memcpy)[ \\t]*\\([ \\t]*(?P<d>[^;,{}]+?)[ \\t]*,[ \\t]*(?P<amp>&?)[ \\t]*(?P<s>@IDENT@)[ \\t]*,[ \\t]*(?:4|0x4)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lwl \\$\\w+, %lo\\({s}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}*(__repair_half2_t *)({d}) = *(__repair_half2_t *){amp}{s};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_half2_t\\s*;",
+    "text": "typedef struct { unsigned short a; unsigned short b; } __repair_half2_t;\n"
+  },
+  "children": {
+    "all": "global_word_copy_halfword_pair"
+  }
+}

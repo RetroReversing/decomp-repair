@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "scaled_colour_channels_stepped_locals",
+  "description": "A display-list colour whose three channels are globals scaled by one factor, `gDPSetEnvColor(gfx++, (R * k) >> 12, (G * k) >> 12, (B * k) >> 12, A);` or m2c's raw word of it, with each channel loaded into a word local of its own and scaled in place: `r = R; r = (r * k) >> 12;`. The products then take their own registers (`mflo $a2; .. srl $a2, $a2, 12; sll $v1, $a2, 24`) where the one-expression form shares them with the word (`srl $v1; sll $v1`); locals set from the whole product (`r = (R * k) >> 12;`) are no better. Case: a 669-instruction N64 scene drawer (KMC GCC 2.7.2 -G0 -mips3 -O2), four sites, only the child of all four closes it: 1360 -> 0 from typed C, and 4614 -> 2509 from the saved m2c best.",
+  "families": [
+    "scaled_colour_channels_stepped_locals",
+    "scaled_colour_channels_stepped_locals_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<mac>gDPSet(?:Env|Fog|Blend)Color)\\((?P<cur>@IDENT@\\+\\+), (?:\\(u32\\) )?\\((?P<r>@IDENT@) \\* (?P<d>[A-Za-z_][\\w.>-]*)\\) >> (?P<rk>0xC|12), (?:\\(u32\\) )?\\((?P<g>@IDENT@) \\* (?P=d)\\) >> (?P<gk>0xC|12), (?:\\(u32\\) )?\\((?P<b>@IDENT@) \\* (?P=d)\\) >> (?:0xC|12), (?P<a>\\w+)\\);",
+      "replace": "{lead}{  unsigned int scaled_r, scaled_g, scaled_b; scaled_r = {r}; scaled_r = (scaled_r * {d}) >> 12; scaled_g = {g}; scaled_g = (scaled_g * {d}) >> 12; scaled_b = {b}; scaled_b = (scaled_b * {d}) >> 12;\n{lead}{mac}({cur}, scaled_r, scaled_g, scaled_b, {a}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<mac>gDPSet(?:Env|Fog|Blend)Color)\\((?P<cur>@IDENT@\\+\\+), (?:\\(u32\\) )?\\((?P<r>@IDENT@) \\* (?P<d>[A-Za-z_][\\w.>-]*)\\) >> (?P<rk>0xC|12), (?:\\(u32\\) )?\\((?P<g>@IDENT@) \\* (?P=d)\\) >> (?P<gk>0xC|12), \\(\\(u32\\) \\((?P<b>@IDENT@) \\* (?P=d)\\) >> 4\\) >> 8, (?P<a>\\w+)\\);",
+      "replace": "{lead}{  unsigned int scaled_r, scaled_g, scaled_b; scaled_r = {r}; scaled_r = (scaled_r * {d}) >> 12; scaled_g = {g}; scaled_g = (scaled_g * {d}) >> 12; scaled_b = {b}; scaled_b = (scaled_b * {d}) >> 12;\n{lead}{mac}({cur}, scaled_r, scaled_g, scaled_b, {a}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)gRawWords\\((?P<cur>@IDENT@\\+\\+), (?P<cmd>\\w+), \\(\\((?:\\(u32\\) )?\\((?P<r>@IDENT@) \\* (?P<d>[A-Za-z_][\\w.>-]*)\\) >> (?:0xC|12)\\) << (?:0x18|24)\\) \\| \\(\\(\\((?:\\(u32\\) )?\\((?P<g>@IDENT@) \\* (?P=d)\\) >> (?:0xC|12)\\) & 0xFF\\) << (?:0x10|16)\\) \\| \\(\\((?:\\(u32\\) )?\\((?P<b>@IDENT@) \\* (?P=d)\\) >> 4\\) & 0xFF00\\) \\| (?P<a>\\w+)\\);",
+      "replace": "{lead}{  unsigned int scaled_r, scaled_g, scaled_b; scaled_r = {r}; scaled_r = (scaled_r * {d}) >> 12; scaled_g = {g}; scaled_g = (scaled_g * {d}) >> 12; scaled_b = {b}; scaled_b = (scaled_b * {d}) >> 12;\n{lead}gRawWords({cur}, {cmd}, (scaled_r << 24) | ((scaled_g & 0xFF) << 16) | ((scaled_b & 0xFF) << 8) | {a}); }"
+    }
+  ],
+  "children": {
+    "all": "scaled_colour_channels_stepped_locals",
+    "each": {
+      "family": "scaled_colour_channels_stepped_locals_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

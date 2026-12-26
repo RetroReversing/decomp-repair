@@ -1,0 +1,48 @@
+{
+ "schema": 1,
+ "id": "float_read_of_halfword_pointer",
+ "description": "m2c's read of a halfword table through two pointer casts, `*(f32 *)(s32 *)(i * 2 + base)` (it lost the element's type between the load and the conversion), and the same read after a search turned it into a converted word, `(f32) *(s32 *)(s32 *)(..)`: the target loads a signed halfword and converts it (`lh v, 0x0(p); mtc1 v, f; cvt.s.w f, f`), so it is `*(s16 *)(..)`, converted by its use as a float. Only a program that reads the right bytes can match; `lwc1_cvt_int_table_load` gives the word. Case: a 284-instruction N64 path follower reading (x, z) pairs of halfwords (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 8546 -> 6980 from the m2c draft, 2150 -> 650 where the greedy chain had stopped.",
+ "families": [
+  "float_read_of_halfword_pointer",
+  "float_read_of_halfword_pointer_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 40,
+ "gate": [
+  {
+   "asm_has": [
+    "lh"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "(?<![\\w)] )(?<![\\w)])\\*\\s*\\(\\s*f32\\s*\\*\\s*\\)\\s*\\(\\s*(?:s32|u32)\\s*\\*\\s*\\)\\s*(?=\\()",
+   "where": [
+    {
+     "asm_matches": "^lh (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:lwc1 [^\\n]*\\n)?mtc1 (?P=r), (?P<f>\\$\\w+)\\n(?:nop\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+    }
+   ],
+   "replace": "*(s16 *)"
+  },
+  {
+   "match": "\\(\\s*f32\\s*\\)\\s*\\*\\s*\\(\\s*(?:s32|u32)\\s*\\*\\s*\\)\\s*\\(\\s*(?:s32|u32)\\s*\\*\\s*\\)\\s*(?=\\()",
+   "where": [
+    {
+     "asm_matches": "^lh (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:lwc1 [^\\n]*\\n)?mtc1 (?P=r), (?P<f>\\$\\w+)\\n(?:nop\\n)?cvt\\.s\\.w \\$\\w+, (?P=f)$"
+    }
+   ],
+   "replace": "(f32) *(s16 *)"
+  }
+ ],
+ "children": {
+  "all": "float_read_of_halfword_pointer",
+  "each": {
+   "family": "float_read_of_halfword_pointer_one",
+   "when_sites_over": 1,
+   "max": 6
+  }
+ }
+}

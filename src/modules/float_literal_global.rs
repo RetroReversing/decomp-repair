@@ -431,10 +431,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
         all.push(edit(source, &flat));
     }
     // the function's raw double constants in the same child: one of the two kinds alone reads like a step back
-    let doubles = super::double_literal_global::raw_edits(&part, asm, words);
-    if !edits.is_empty() && !doubles.is_empty() {
-        let flat: Vec<Edit> = edits.iter().flatten().cloned().chain(doubles).collect();
-        all.push(edit(source, &flat));
+    for widened in [false, true] {
+        let doubles = super::double_literal_global::raw_edits(&part, asm, words, widened);
+        if !edits.is_empty() && !doubles.is_empty() {
+            let flat: Vec<Edit> = edits.iter().flatten().cloned().chain(doubles).collect();
+            all.push(edit(source, &flat));
+        }
     }
     for t in all {
         let item = (FAMILY.to_string(), t);

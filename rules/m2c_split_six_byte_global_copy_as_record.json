@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_split_six_byte_global_copy_as_record",
+  "description": "m2c's copy of a six-byte global record as an unaligned word and a halfword, `M2C_FIELD(&D, u16 *, 0) = M2C_UNALIGNED32(M2C_FIELD(&S, u16 *, 0)); M2C_FIELD(&D, s16 *, 4) = (s16) M2C_FIELD(&S, s16 *, 4);` (or the word through M2C_UNALIGNED_WORD), between two globals it declares as unknown words: one assignment `D = S;` with both declared as one record of three halfwords. GCC then keeps both addresses in registers and emits `lwl; lwr; lh; swl; swr; sh`. split_word_halfword_copy_one_record_type is the same for globals that have a record type already. Case: a 362-instruction N64 message loop (KMC GCC 2.7.2 -G0 -mips3 -O2), 565 -> 15.",
+  "families": [
+    "m2c_split_six_byte_global_copy_as_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(M2C_UNALIGNED_WORD \\*\\)&\\(\\(\\*\\(u16 \\*\\)\\(\\(s8 \\*\\)&(?P<d>@IDENT@) \\+ 0\\)\\)\\) = \\*\\(M2C_UNALIGNED_WORD \\*\\)&\\(\\(\\*\\(u16 \\*\\)\\(\\(s8 \\*\\)&(?P<s>@IDENT@) \\+ 0\\)\\)\\);\\s*(?P<f>do \\{ )?\\(\\*\\(s16 \\*\\)\\(\\(s8 \\*\\)&(?P=d) \\+ 4\\)\\) = (?:\\(s16\\) )?\\(\\*\\(s16 \\*\\)\\(\\(s8 \\*\\)&(?P=s) \\+ 4\\)\\);",
+      "replace": "{lead}{d} = {s};\n{lead}{f}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(&(?P<d>@IDENT@), u16 \\*, 0\\) = M2C_UNALIGNED32\\(M2C_FIELD\\(&(?P<s>@IDENT@), u16 \\*, 0\\)\\);(?P<f>)\\s*M2C_FIELD\\(&(?P=d), s16 \\*, 4\\) = (?:\\(s16\\) )?M2C_FIELD\\(&(?P=s), s16 \\*, 4\\);",
+      "replace": "{lead}{d} = {s};"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<leadd>[ \\t]*)extern (?:M2C_UNK|s32) @SAME:d@;",
+      "replace": "{leadd}extern struct __Record6 { unsigned short h[3]; } {same:d};"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<leads>[ \\t]*)extern (?:M2C_UNK|s32) @SAME:s@;",
+      "replace": "{leads}extern struct __Record6 {same:s};"
+    }
+  ],
+  "children": {
+    "all": "m2c_split_six_byte_global_copy_as_record"
+  }
+}

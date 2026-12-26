@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "member_pointer_loaded_beside_its_twin",
+  "description": "Two objects' pointers at one offset, the first loaded into a local, `a = *(void **) ((char *) p + 4);`, the second read again at each later use, `*(void **) ((char *) q + 4)`, where the target loads both at the start into saved registers (`lw $s0, 4($s3); ..; lw $s4, 4($s1)`): the source had a local for each, set side by side. Written `__member_q = *(void **) ((char *) q + 4);` under the first load, every later read through it. Case: a 181-instruction N64 grab test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), after skipped_arm_constant_into_taken_arm and the stray argument's drop: 1756 -> 1149.",
+  "families": [
+    "member_pointer_loaded_beside_its_twin"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<r>\\*\\((?:void|[su]8|char) \\*\\*\\) ?\\(\\((?:char|[su]8) \\*\\) ?)(?P<p>@IDENT@) \\+ (?P<k>[0-9])\\);(?=[\\s\\S]*?\\*\\((?:void|[su]8|char) \\*\\*\\) ?\\(\\((?:char|[su]8) \\*\\) ?(?P<q>(?!(?P=p)\\b)@IDENT@) \\+ (?P=k)\\)[\\s\\S]*?\\*\\((?:void|[su]8|char) \\*\\*\\) ?\\(\\((?:char|[su]8) \\*\\) ?(?P=q) \\+ (?P=k)\\))",
+      "where": [
+        {
+          "asm_matches": "^lw \\$s\\d, (?:0x)?{k}\\(\\$s\\d\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?lw \\$s\\d, (?:0x)?{k}\\(\\$s\\d\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{q} = "
+          }
+        }
+      ],
+      "declare": "void *__member_{q};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*\\((?:void|[su]8|char) \\*\\*\\) ?\\(\\((?:char|[su]8) \\*\\) ?{q} \\+ {k}\\)",
+          "replace": "__member_{q}"
+        }
+      ],
+      "replace": "{lead}{a} = {r}{p} + {k});\n{lead}__member_{q} = {r}{q} + {k});"
+    }
+  ],
+  "children": {
+    "all": "member_pointer_loaded_beside_its_twin"
+  }
+}

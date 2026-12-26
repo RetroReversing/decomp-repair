@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "global_pointer_argument_after_stores",
+  "description": "A global pointer passed as a call's first argument, `f(G, &v, &v);`, that the target loads into $a0 below stores made just before the call, where ours loads it above them: passed as the only member of a record at its own address, `f(((struct { __typeof__(G) p; } *) &G)->p, &v, &v);` (the source kept the pointer in a record). A plain scalar global cannot alias a store to a struct member, so KMC GCC 2.7.2 schedules its load early and gives it another register; as a member it may alias. The program is the same. global_pointer_member_load_after_stores does the same for reads through `->`. A compiler without __typeof__ rejects the child. Case: an 1812-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -O2), a matrix pointer passed after three stores to a vector: 1000 -> 0.",
+  "families": [
+    "global_pointer_argument_after_stores",
+    "global_pointer_argument_after_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<v>@IDENT@)(?P<rest>\\s*,\\s*&)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$a0, %lo\\({v}\\)\\(\\$a0\\)$"
+        }
+      ],
+      "replace": "{f}(((struct { __typeof__({v}) p; } *) &{v})->p{rest}"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_argument_after_stores",
+    "each": {
+      "family": "global_pointer_argument_after_stores_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

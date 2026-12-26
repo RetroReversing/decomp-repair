@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "inline_mask_ladder_result_halfword",
+  "description": "A flag byte picked by a static inline ladder of returns (`static inline u8 pick(f32 a) { if (a >= K) { return 4; } .. return 0x10; }`), kept in a `u8` local and tested against bytes in a loop (`*p & mask`), written with `s16` for both the helper's return type and the local. With `u8` GCC 2.7.2 loads each constant straight into the local's saved register (`li $s0, 4`); as a halfword wider than the byte it is masked with, the inlined result stays in a scratch register and the loop pass moves its extension before the loop as a plain copy (`li $a1, 4; ..; move $s4, $a1; L: lbu $v0, 0($s1); and $v0, $v0, $s4`). Only the pair works: either type alone is worse (325 -> 1590 with the helper, 1380 with the local). Case: a 332-instruction N64 search for the areas a heading can reach (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 325 -> 0.",
+  "families": [
+    "inline_mask_ladder_result_halfword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)u8 (?P<m>@IDENT@);(?=[\\s\\S]*?\\b(?P=m) = (?P<f>@IDENT@)\\()(?=[\\s\\S]*(?:& (?P=m)\\b|\\b(?P=m) & \\*))",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<s>\\$\\w+), (?P<r>\\$\\w+), \\$zero\\n(?:\\.?L\\w+:?\\n)?lbu (?P<b>\\$\\w+), [^\\n]*\\nand (?P=b), (?:(?P=b), (?P=s)|(?P=s), (?P=b))$"
+        }
+      ],
+      "replace": "{l}s16 {m};"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bstatic inline u8 (?P<g>@SAME:f@)(?=\\([^(){};]*\\)\\s*\\{\\s*if \\([^{};]*\\)\\s*\\{?\\s*return \\w+;\\s*\\}?\\s*if \\([^{};]*\\)\\s*\\{?\\s*return \\w+;)",
+      "replace": "static inline s16 {g}"
+    }
+  ],
+  "children": {
+    "all": "inline_mask_ladder_result_halfword"
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "vector_length_components_and_square_inline",
+  "description": "A vector's length taken through three component locals, `x = p->a; y = p->b; z = p->c; r = sqrtf(x * x + y * y + z * z);`, with the members read in the call's argument, and a square of one array element kept in a local (`q = s[3] * s[3]; ... t = q * 4.0f;`) written where it is read. A search leaves both because each alone still differs: the component locals are reused later in the function for other products, so their registers are chosen for all their lives at once, and the square's early product holds a register across the statements between. SN GCC 2.8.1 -G0 -mips3 -O2, a 209-instruction N64 bounding-sphere test: 40 -> 0 together.",
+  "families": [
+    "vector_length_components_and_square_inline",
+    "vector_length_components_and_square_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<ex>@IDENT@(?:->|\\.)@IDENT@);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P<ey>@IDENT@(?:->|\\.)@IDENT@);[ \\t]*\\n[ \\t]*(?P<z>@IDENT@)[ \\t]*=[ \\t]*(?P<ez>@IDENT@(?:->|\\.)@IDENT@);[ \\t]*\\n(?P<r>[ \\t]*@IDENT@[ \\t]*=[ \\t]*)sqrtf\\((?P=x) \\* (?P=x) \\+ (?P=y) \\* (?P=y) \\+ (?P=z) \\* (?P=z)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "z"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "z"
+            ]
+          }
+        }
+      ],
+      "replace": "{r}sqrtf({ex} * {ex} + {ey} * {ey} + {ez} * {ez});"
+    },
+    {
+      "match": "^[ \\t]*(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?P<m>@IDENT@\\[\\d+\\])[ \\t]*\\*[ \\t]*(?P=m));[ \\t]*\\n(?P<mid>[^{}]*?)(?P<t>^[ \\t]*@IDENT@[ \\t]*=[ \\t]*)(?P=q)(?P<k>[ \\t]*\\*[ \\t]*[\\d.]+f[ \\t]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{mid}{t}{e}{k}"
+    }
+  ],
+  "children": {
+    "all": "vector_length_components_and_square_inline",
+    "each": {
+      "family": "vector_length_components_and_square_inline_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

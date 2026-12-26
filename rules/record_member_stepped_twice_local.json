@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "record_member_stepped_twice_local",
+  "description": "A float member of a frame record stepped twice with its neighbours stepped in between, `v.y += A; v.x += B; v.z += B; v.y += C;`, written with the value between the two steps in a local of a block, `f32 t = v.y + A; v.x += B; v.z += B; v.y = t + C;`. The two-step form stores the member twice, since the neighbours' loads from the same record stand between the stores; the target stores it once. An N64 player-placement function (SN GCC 2.8.1 -O2 -mfp64 -ffast-math): 255 -> 0.",
+  "families": [
+    "record_member_stepped_twice_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\.(?P<m>@IDENT@) \\+= (?P<a>[^;{}=]+);\\n(?P<mid>[ \\t]*(?P=p)\\.@IDENT@ \\+= [^;{}=]+;\\n[ \\t]*(?P=p)\\.@IDENT@ \\+= [^;{}=]+;\\n)[ \\t]*(?P=p)\\.(?P=m) \\+= (?P<c>[^;{}=]+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{m}"
+          }
+        },
+        {
+          "asm_matches": "^add\\.s (?P<a>\\$f\\w+), (?P=a), \\$f\\w+$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    f32 __repair_step_{m} = {p}.{m} + {a};\n{mid}{lead}    {p}.{m} = __repair_step_{m} + {c};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "record_member_stepped_twice_local"
+  }
+}
