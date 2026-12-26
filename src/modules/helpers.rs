@@ -24,6 +24,10 @@ thread_local! {
 
 /// Compile a pattern the module wrote as a literal: it is known to compile, so a failure is a bug in the engine.
 /// The result is shared and cached: patterns built from a name (`re.escape(name)` pieces) are cached per distinct text.
+///
+/// `#[track_caller]`: an app's crash report named only this file for a pattern with an open bracket (source text put in
+/// unescaped), so nothing said which of the thousands of callers built it. The panic names the caller's line.
+#[track_caller]
 pub fn rx(parts: &[&[char]], flags: u32) -> Regex {
     let p: String = parts.iter().flat_map(|x| x.iter().copied()).collect();
     // Each thread compiles and keeps its own patterns, with no lock and no shared object: every module asks for its patterns
@@ -35,7 +39,10 @@ pub fn rx(parts: &[&[char]], flags: u32) -> Regex {
         return found;
     }
     let chars: Vec<char> = key.0.chars().collect();
-    let compiled = Regex::new(&chars, flags).unwrap_or_else(|e| panic!("pattern {:?}: {e}", key.0));
+    let compiled = match Regex::new(&chars, flags) {
+        Ok(compiled) => compiled,
+        Err(e) => panic!("pattern {:?}: {e}", key.0),  // (not in a closure: that would name this line again)
+    };
     LOCAL.with(|c| {
         let mut local = c.borrow_mut();
         // Patterns built from source names are unbounded, so the table is emptied when full; at 4,096 a draft pass's batch
