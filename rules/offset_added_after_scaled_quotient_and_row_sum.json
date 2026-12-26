@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "offset_added_after_scaled_quotient_and_row_sum",
+  "description": "A point projected through a 4x4 matrix, in a saved best whose sums were turned round by a search: the screen offset written before the scaled quotient, `(c->offY + ((ny / w) * c->scaleY)) * 4.0f`, and a row's translation before its products, `w = (M[3][3]) + (M[0][3] * x + ..);`. Both written as the transform is, the products first and the offset or translation added last. GCC takes the float registers of the whole projection from these two sums' operand order. Case: a 215-instruction N64 billboard queue (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, from its literal form): 65 -> 0; the offset alone 5, the translation alone 60.",
+  "families": [
+    "offset_added_after_scaled_quotient_and_row_sum",
+    "offset_added_after_scaled_quotient_and_row_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<off>@IDENT@->@IDENT@)\\s*\\+\\s*(?P<q>\\(\\s*@PARENS@\\s*\\*\\s*@IDENT@->@IDENT@\\s*\\))\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^div\\.s \\$\\w+, \\$\\w+, \\$\\w+$"
+        }
+      ],
+      "replace": "({q} + {off})"
+    },
+    {
+      "match": "(?P<v>@IDENT@)\\s*=\\s*\\(?(?P<e>@IDENT@\\[\\d+\\]\\[\\d+\\])\\)?\\s*\\+\\s*(?P<s>@PARENS@)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{v} = {s} + {e};"
+    }
+  ],
+  "children": {
+    "all": "offset_added_after_scaled_quotient_and_row_sum",
+    "each": {
+      "family": "offset_added_after_scaled_quotient_and_row_sum_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

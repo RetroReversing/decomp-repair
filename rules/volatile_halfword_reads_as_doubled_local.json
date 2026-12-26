@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "volatile_halfword_reads_as_doubled_local",
+  "description": "Two halfword globals doubled into a viewport's scale and translate and read again right after for a float scale, kept apart in a saved best by `volatile` (`a = G * 2; V[0] = a; .. x = *(volatile u16 *) &G * K;`, V volatile too): the source copies them into `s16` locals and doubles those, `a = G; V[0] = a + a;`, with plain reads after it. The copy is a HImode load, which cse does not reuse for the zero-extended load the conversion needs, so the second `lhu` is there without `volatile`, and reorg can carry an address load across it into a call's delay slot. Case: a 183-instruction N64 video mode setter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, from its literal form): 70 -> 10, each part alone 70 to 1455.",
+  "families": [
+    "volatile_halfword_reads_as_doubled_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*\\*\\s*2\\s*;\\s*(?P<arr>@IDENT@)\\[(?P<i>\\d+)\\]\\s*=\\s*(?P=a)\\s*;\\s*(?P<b>@IDENT@)\\s*=\\s*(?P<h>@IDENT@)\\s*\\*\\s*2\\s*;\\s*(?P=arr)\\[(?P<j>\\d+)\\]\\s*=\\s*(?P=b)\\s*;\\s*(?P=arr)\\[(?P<k>\\d+)\\]\\s*=\\s*(?P=b)\\s*;\\s*(?P=arr)\\[(?P<l>\\d+)\\]\\s*=\\s*(?P=a)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s16|short"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s16|short"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16|unsigned short"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "h"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a} = {g};\n{lead}{b} = {h};\n{lead}{arr}[{i}] = {a} + {a};\n{lead}{arr}[{j}] = {b} + {b};\n{lead}{arr}[{l}] = {a} + {a};\n{lead}{arr}[{k}] = {b} + {b};"
+    },
+    {
+      "match": "\\(\\*\\(*\\(volatile (?:u16|unsigned short) \\*\\)\\s*\\(?&(?P<g1>@SAME:g@)\\)?\\)?\\)",
+      "companion": true,
+      "replace": "{g1}"
+    },
+    {
+      "match": "\\(\\*\\(*\\(volatile (?:u16|unsigned short) \\*\\)\\s*\\(?&(?P<h1>@SAME:h@)\\)?\\)?\\)",
+      "companion": true,
+      "replace": "{h1}"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern volatile (?P<ty>unsigned short|u16|s16|short) (?P<v>@SAME:arr@)\\[",
+      "companion": true,
+      "replace": "extern {ty} {v}["
+    }
+  ],
+  "children": {
+    "all": "volatile_halfword_reads_as_doubled_local"
+  }
+}
