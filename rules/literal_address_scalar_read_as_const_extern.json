@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "literal_address_scalar_read_as_const_extern",
+  "description": "A scalar the search left as a read through an integer address, `*(s16 *)0x216C3E`, in a unit whose symbols the split does not name (`lui $v0, (0x216C3E >> 16)`; `lh $a2, (0x216C3E & 0xFFFF)($v0)`), written as `extern const s16 D_216C3E;`. An integer address goes through one load insn whose reload reuses the loaded register as the base (`lui $a2`; `lh $a2, ($a2)`); a symbol's high half is a pseudo of its own (`$v0`). It is const because it is read-only data beside the float literals: a load from a plain extern has to stay below an earlier byte store (sched.c true_dependence never excuses QImode), while the target loads it above `p->b = 0;`. The same child gives the function's first call its missing argument when the target only copies `$a0` in that call's delay slot: with $a0 set once in the whole function the first scheduler (birthing_insn_p, REG_N_SETS == 1) moves its set next to the call, so the later call's `addiu $a0` lands after the `lui`. Case: a 61-instruction N64 object initialiser (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), stuck at 10: the symbol alone 350, the argument alone 10, together 0.",
+  "families": [
+    "literal_address_scalar_read_as_const_extern"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>[su](?:8|16|32))\\s*\\*\\s*\\)\\s*0x(?P<a>[0-9A-Fa-f]{5,8})\\b(?!\\s*=[^=])",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<h>\\$\\w+), \\(0x{a} >> 16\\)\\nl(?:b|bu|h|hu|w) (?!(?P=h),)\\$\\w+, \\(0x{a} & 0xFFFF\\)\\((?P=h)\\)$"
+        }
+      ],
+      "declare_above": "extern const {t} D_{a};",
+      "replace": "D_{a}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!@PARAM0@\\b)(?P<f>@IDENT@)\\s*\\(\\s*\\)\\s*;",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\w\\s*\\("
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\naddu \\$s\\d, \\$a0, \\$zero$"
+        }
+      ],
+      "replace": "{lead}{f}(@PARAM0@);"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "\\b@SAME:f@\\s*\\(\\s*void\\s*\\)\\s*;",
+      "replace": "{same:f}();"
+    }
+  ],
+  "children": {
+    "all": "literal_address_scalar_read_as_const_extern"
+  }
+}

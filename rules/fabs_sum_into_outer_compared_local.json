@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "fabs_sum_into_outer_compared_local",
+  "description": "A distance summed inside a float absolute value, `__builtin_fabsf(p->d + (a + b + c))`, assigned with the sum first to the local the outer distance test already used: `(dist = (a + b + c) + p->d, __builtin_fabsf(dist))`. A local set in two blocks is allocated by global.c, so local-alloc cannot tie the result to the sum's register: the target adds into the loaded member's register with the sum as the first operand (`add.s $fv0, $fv0f, $fv0`; `abs.s $fv0, $fv0`), which a search only reaches with the operands turned round (`p->d` first), one operand row short. Written `sum + p->d` without the local the registers of the products change (40). Case: a 122-instruction N64 sphere-against-faces collector (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 5 -> 0, and its 131-instruction sibling, 5 -> 0 once its loop is not in an inline helper.",
+  "families": [
+    "fabs_sum_into_outer_compared_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "abs.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "\\bif\\s*\\(\\s*(?P<d>@IDENT@)\\s*<(?!=)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "replace": "if ({d} <"
+    },
+    {
+      "match": "\\b(?P<abs>__builtin_fabsf|fabsf)\\s*\\(\\s*(?P<last>@IDENT@(?:->@IDENT@|\\.@IDENT@|\\[\\w+\\]))\\s*\\+\\s*(?P<sum>@PARENS@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^add\\.s (?P<r>\\$\\w+), (?!(?P=r),)\\$\\w+, (?P=r)\\nabs\\.s \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "({same:d} = {sum} + {last}, {abs}({same:d}))"
+    }
+  ],
+  "children": {
+    "all": "fabs_sum_into_outer_compared_local"
+  }
+}
