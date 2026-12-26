@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "debug_sign_band_classify_line_join",
+  "description": "A sign-split frustum/band classification preceded by an assignment (`v = expr;\\nif (w > 0.0f) { if (v > w) { s = 1; } else if (v < -w) { s = -1; } else { s = 0; } } else { if (v > -w) { s = 1; } else if (v < w) { s = -1; } else { s = 0; } }`), joined onto one source line for legacy MIPS debug builds (`-g`). KMC GCC 2.7.2 with `-g` emits a `.LN:` label per source line, and the KMC assembler pads a `c.lt.s` followed by a label with an extra `nop` (both at `if (w > 0.0f)` and at `else if (v < -w)`). Joining the assignment and the classification onto one line removes those debug-boundary `nop`s. Case: N64 `func_80016554` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 382 instructions): 550 -> 0 (4 extra `nop`s eliminated across X and Y).",
+  "families": [
+    "debug_sign_band_classify_line_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<assign>(?P<v>@IDENT@)\\s*=\\s*[^;{}\\n]+;)[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<w>@IDENT@)\\s*>\\s*(?P<z>0(?:\\.0f?)?)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*>\\s*(?P=w)\\s*\\)\\s*\\{\\s*(?P<s>@IDENT@)\\s*=\\s*1;\\s*\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*<\\s*-(?P=w)\\s*\\)\\s*\\{\\s*(?P=s)\\s*=\\s*-1;\\s*\\}\\s*else\\s*\\{\\s*(?P=s)\\s*=\\s*0;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*>\\s*-(?P=w)\\s*\\)\\s*\\{\\s*(?P=s)\\s*=\\s*1;\\s*\\}\\s*else\\s+if\\s*\\(\\s*(?P=v)\\s*<\\s*(?P=w)\\s*\\)\\s*\\{\\s*(?P=s)\\s*=\\s*-1;\\s*\\}\\s*else\\s*\\{\\s*(?P=s)\\s*=\\s*0;\\s*\\}\\s*\\}",
+      "replace": "{lead}{assign} if ({w} > {z}) { if ({v} > {w}) {s} = 1; else if ({v} < -{w}) {s} = -1; else {s} = 0; } else { if ({v} > -{w}) {s} = 1; else if ({v} < {w}) {s} = -1; else {s} = 0; }"
+    }
+  ],
+  "children": {
+    "all": "debug_sign_band_classify_line_join"
+  }
+}
