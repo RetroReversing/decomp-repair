@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "goto_record_walk_through_parameter",
+  "description": "m2c's record walk as a guarded goto loop with a cursor of its own, `v = p + K; if (test through v and p + K) { loop: body; v += S; if (the same test through v) { goto loop; } }`, written as the parameter advanced past the header and one `while`: `p += K; while (test through p) { body; p += S; }`. GCC then keeps one register for the walk and reads the entry test through it (`adds r4, #8; ldr r0, [r4]`), where the draft reads it through the parameter. The parameter is not named after the loop. Case: a 43-instruction GBA record flag walk (gcc-3.0-gba -Os), 300 -> 0.",
+  "families": [
+    "goto_record_walk_through_parameter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<k>\\d+|0x[0-9A-Fa-f]+);\\n[ \\t]*if \\((?P<a>[^;{}\\n]*?)\\b(?P=p)(?P<mid> \\+ |, [^,()\\n]+, )(?P=k)\\b(?P<b>[^;{}\\n]*)\\) \\{\\n(?P<loop>@IDENT@):\\n(?P<body>@BODY@)(?<=\\n)(?P<ind>[ \\t]*)(?P=v) \\+= (?P<step>\\d+|0x[0-9A-Fa-f]+);\\n[ \\t]*if \\((?P<cond>(?P=a)(?P=v)(?P=mid)0(?P=b))\\) \\{\\n[ \\t]*goto (?P=loop);\\n[ \\t]*\\}\\n(?P=lead)\\}",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{p}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{v}\\b",
+          "replace": "{p}"
+        },
+        {
+          "group": "cond",
+          "match": "\\b{v}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "replace": "{lead}{p} += {k};\n{lead}while ({cond}) {\n{body}{ind}{p} += {step};\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_record_walk_through_parameter"
+  }
+}
