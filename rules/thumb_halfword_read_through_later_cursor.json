@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_read_through_later_cursor",
+  "description": "A halfword read at a constant address just above a 256-byte boundary (`old = *(u16 *)0x05000002;`, a palette entry), in a function that later points a cursor into the same block: the read goes through that cursor, first set to the boundary (`p = (u16 *)0x05000000; old = ((vu16 *)p)[1];`). The cursor's register then keeps the base out of the register the value is read into.",
+  "families": [
+    "thumb_halfword_read_through_later_cursor"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<all>[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?:[^;=\\n]*?\\+\\s*)?(?:\\(\\s*(?:u16|s16|vu16)\\s*\\*\\s*\\)\\s*)?0x(?P<hi>[0-9A-Fa-f]{6})0[0-9A-Fa-f]\\b(?=\\s*(?:\\+|;))[^;\\n]*;)",
+      "present": true,
+      "replace": "{all}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<cast>(?:\\(s16\\)\\s*)?)\\*\\s*\\(\\s*(?:u16|vu16|volatile u16)\\s*\\*\\s*\\)\\s*0x@SAME:hi@0(?P<off>[2468])\\b\\s*;",
+      "replace": "{lead}{same:p} = (u16 *)0x{same:hi}00;\n{lead}{v} = {cast}((vu16 *){same:p})[{=hex(off) / 2}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<cast>(?:\\(s16\\)\\s*)?)\\(\\s*\\(\\s*(?:u16|vu16|volatile u16)\\s*\\*\\s*\\)\\s*0x@SAME:hi@00\\s*\\)\\s*\\[\\s*(?P<n>\\d+)\\s*\\]\\s*;",
+      "replace": "{lead}{same:p} = (u16 *)0x{same:hi}00;\n{lead}{v} = {cast}((vu16 *){same:p})[{n}];"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_read_through_later_cursor"
+  }
+}
