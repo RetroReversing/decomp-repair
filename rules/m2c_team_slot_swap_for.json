@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_team_slot_swap_for",
+  "description": "Rewrites a raw-offset m2c team slot swap (`*(s32 *)((slot * 4) + ((team * 0xD0) + temp_a3)) = arg1; ... do { ... } while (...);` on a `0xD0`-stride table inside a global byte array) into typed `Actor`/`Team`/`World` struct accesses with a clean `for` loop (`G.teams[arg0->team].members[arg0->slot] = arg1; ... for (i = 0; i < G.teams[arg0->team].count; i++) { G.teams[arg0->team].members[i]->slot = i; }`). Under KMC GCC 2.7.2 `-O2` and `-O2 -g`, this recovers the exact `0x8` leaf frame, base register reuse (`$a3`/`$a1`), and per-iteration `team` reloads (`2315 -> 0` on rainbow-six `func_80032958`, 64 insns).",
+  "families": [
+    "m2c_team_slot_swap_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw",
+        "sll",
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "in": "declarations",
+      "match": "extern u8 (?P<g>D_8[0-9A-Fa-f]{7})\\[\\];",
+      "replace": "typedef struct { u8 pad0[0x748]; s32 team; u8 pad74C[0x10]; s32 slot; } __r_actor_t;\ntypedef struct { __r_actor_t *members[0x32]; s32 count; s32 padCC; } __r_team_t;\ntypedef struct { u8 pad0[0x6440]; __r_team_t teams[1]; } __r_world_t;\nextern __r_world_t {g};"
+    },
+    {
+      "required": true,
+      "in": "signature",
+      "match": "void \\*(?P<a>@IDENT@), void \\*(?P<b>@IDENT@)",
+      "replace": "__r_actor_t *{a}, __r_actor_t *{b}"
+    },
+    {
+      "required": true,
+      "match": "(?P<ind>[ \\t]*)(?P<ta>@IDENT@) = \\(char \\*\\)(?P<g>D_8[0-9A-Fa-f]{7}) \\+ 0x6440;\\n(?P=ind)\\*\\(s32 \\*\\)\\(\\(M2C_FIELD\\((?P<a>@IDENT@), s32 \\*, 0x75C\\) \\* 4\\) \\+ \\(\\(M2C_FIELD\\((?P=a), s32 \\*, 0x748\\) \\* 0xD0\\) \\+ (?P=ta)\\)\\) = (?P<b>@IDENT@);\\n(?P=ind)\\*\\(s32 \\*\\)\\(\\(M2C_FIELD\\((?P=b), s32 \\*, 0x75C\\) \\* 4\\) \\+ \\(\\(M2C_FIELD\\((?P=a), s32 \\*, 0x748\\) \\* 0xD0\\) \\+ \\(\\(char \\*\\)(?P=g) \\+ 0x6440\\)\\)\\) = (?P=a);\\n(?P=ind)(?P<t1>@IDENT@) = M2C_FIELD\\((?P=a), s32 \\*, 0x748\\);\\n(?P=ind)(?P<i>@IDENT@) = 0;\\n(?P=ind)if \\(\\*\\((?P=g) \\+ 0x6508 \\+ \\((?P=t1) \\* 0xD0\\)\\) > 0\\) \\{\\n[ \\t]*(?P<v0>@IDENT@) = (?P=t1) \\* 2;\\n[ \\t]*do \\{\\n[ \\t]*M2C_FIELD\\(\\*\\(s32 \\*\\)\\(\\((?P=i) \\* 4\\) \\+ \\(\\(\\(\\(\\((?P=v0) \\+ M2C_FIELD\\((?P=a), s32 \\*, 0x748\\)\\) \\* 4\\) \\+ M2C_FIELD\\((?P=a), s32 \\*, 0x748\\)\\) \\* 0x10\\) \\+ (?P=ta)\\)\\), s32 \\*, 0x75C\\) = (?P=i);\\n[ \\t]*(?P<t2>@IDENT@) = M2C_FIELD\\((?P=a), s32 \\*, 0x748\\);\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=v0) = (?P=t2) \\* 2;\\n[ \\t]*\\} while \\((?P=i) < \\*\\((?P=g) \\+ 0x6508 \\+ \\((?P=t2) \\* 0xD0\\)\\)\\);\\n(?P=ind)\\}",
+      "drop_unused": [
+        "t1",
+        "t2",
+        "v0",
+        "ta"
+      ],
+      "replace": "{ind}{g}.teams[{a}->team].members[{a}->slot] = {b};\n{ind}{g}.teams[{a}->team].members[{b}->slot] = {a};\n{ind}for ({i} = 0; {i} < {g}.teams[{a}->team].count; {i}++) {\n{ind}    {g}.teams[{a}->team].members[{i}]->slot = {i};\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_team_slot_swap_for"
+  }
+}
