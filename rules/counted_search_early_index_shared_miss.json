@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "counted_search_early_index_shared_miss",
+  "description": "A counted table search that ends the function, its empty test returning first and its index cleared after it: `if (n == 0) { return MISS; } key = ..; i = 0; do { if (T[i] != key) { i++; if (i >= n) { return MISS; } } else { return HIT; } } while (1);` (or the same as `do { if (T[i] == key) { return HIT; } i++; } while (i < n); return MISS;`), written with the index cleared before the test and one shared miss: `i = 0; if (n == 0) { goto search_miss; } key = ..; do { if (T[i] == key) { return HIT; } i++; } while (i < n); search_miss: return MISS;`. The same program. GCC 2.7.2 fills the guard's delay slot with the index's clear and copies the count after the key's load only when the clear stands before the guard and both misses are one label: the index moved alone, the loop's shape alone, or a second written `return MISS;` are each worse (205, 475, 475 against 10). Case: a 22-instruction N64 table membership test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 10 -> 0 in one child; two matched neighbours have the same source shape.",
+  "families": [
+    "counted_search_early_index_shared_miss"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*==\\s*0\\s*\\)\\s*\\{\\s*return\\s+(?P<miss>-?\\w+)\\s*;\\s*\\}[ \\t]*\\n(?P<m1>[^{}]*?)^[ \\t]*(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<m2>[^{}]*?)^[ \\t]*do\\s*\\{\\s*if\\s*\\(\\s*(?P<a>[^;{}&|?!=<>]+?)\\s*!=\\s*(?P<b>[^;{}&|?!=<>]+?)\\s*\\)\\s*\\{\\s*(?P=i)\\s*(?:\\+\\+|\\+=\\s*1|=\\s*(?P=i)\\s*\\+\\s*1)\\s*;\\s*if\\s*\\(\\s*(?P=i)\\s*>=\\s*(?P=n)\\s*\\)\\s*\\{\\s*return\\s+(?P=miss)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*return\\s+(?P<hit>[^;{}]+?)\\s*;\\s*\\}\\s*\\}\\s*while\\s*\\(\\s*1\\s*\\)\\s*;[ \\t]*(?P<end>\\n\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "hit",
+            "from": [
+              "miss"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "miss"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m1",
+            "word": "{i}"
+          }
+        }
+      ],
+      "replace": "{ind}{i} = 0;\n{ind}if ({n} == 0) {\n{ind}    goto search_miss;\n{ind}}\n{m1}{m2}{ind}do {\n{ind}    if ({a} == {b}) {\n{ind}        return {hit};\n{ind}    }\n{ind}    {i}++;\n{ind}} while ({i} < {n});\nsearch_miss:\n{ind}return {miss};{end}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\(\\s*(?P<n>@IDENT@)\\s*==\\s*0\\s*\\)\\s*\\{\\s*return\\s+(?P<miss>-?\\w+)\\s*;\\s*\\}[ \\t]*\\n(?P<m1>[^{}]*?)^[ \\t]*(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P<m2>[^{}]*?)^[ \\t]*do\\s*\\{\\s*if\\s*\\(\\s*(?P<a>[^;{}&|?!=<>]+?)\\s*==\\s*(?P<b>[^;{}&|?!=<>]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P<hit>[^;{}]+?)\\s*;\\s*\\}\\s*(?P=i)\\s*(?:\\+\\+|\\+=\\s*1|=\\s*(?P=i)\\s*\\+\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=n)\\s*\\)\\s*;\\s*return\\s+(?P=miss)\\s*;[ \\t]*(?P<end>\\n\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "hit",
+            "from": [
+              "miss"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "miss"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m1",
+            "word": "{i}"
+          }
+        }
+      ],
+      "replace": "{ind}{i} = 0;\n{ind}if ({n} == 0) {\n{ind}    goto search_miss;\n{ind}}\n{m1}{m2}{ind}do {\n{ind}    if ({a} == {b}) {\n{ind}        return {hit};\n{ind}    }\n{ind}    {i}++;\n{ind}} while ({i} < {n});\nsearch_miss:\n{ind}return {miss};{end}"
+    }
+  ],
+  "children": {
+    "all": "counted_search_early_index_shared_miss"
+  }
+}
