@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "countdown_copy_postdec_while",
-  "description": "m2c's rotated count-down over a copy of the count (`v = n - 1; if (v != -1) { do { ..; v -= 1; .. } while (v != -1); }`, the -1 sometimes staged in a local `L = -1;`), written as the loop it came from, `while (n-- != 0) { .. }`. GCC 2.7.2 counts the post-decrement in the count's own register (`addiu $a2, $a2, -1; li $v0, -1; beq $a2, $v0`); the copy is a second pseudo and takes another register ($v1). Only when neither the copy nor the count is read in the body or after the loop. guarded_countdown_postdec_while is the sibling whose draft tests `--n`; countdown_flag_do_while the one whose test is a flag. Case: a 38-instruction N64 libc memset (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 50 -> 30 alone and 20 -> 0 as its last edit.",
+  "description": "m2c's rotated count-down over a copy of the count (`v = n - 1; if (v != -1) { do { ..; v -= 1; .. } while (v != -1); }`, the -1 sometimes staged in a local `L = -1;`), written as the loop it came from, `while (n-- != 0) { .. }`. GCC 2.7.2 counts the post-decrement in the count's own register (`addiu $a2, $a2, -1; li $v0, -1; beq $a2, $v0`); the copy is a second pseudo and takes another register ($v1). Only when neither the copy nor the count is read in the body or after the loop. guarded_countdown_postdec_while is the sibling whose draft tests `--n`; countdown_flag_do_while the one whose test is a flag. Case: a 38-instruction N64 libc memset (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 50 -> 30 alone and 20 -> 0 as its last edit. A byte fill can also use the generated __countdown_rem guard and __repair_rows back edge. Fold that complete loop to while (n--) when the copied value is already a byte and the count is 32-bit, keeping a local cursor for unsigned byte stores through the original destination. IDO 5.3 -O2 -mips1: a 14-instruction N64 byte fill improved from 120 to 0.",
   "families": [
     "countdown_copy_postdec_while"
   ],
@@ -21,6 +21,16 @@
         }
       ],
       "replace": "{lead}while ({n}-- != 0) {\n{b1}{b2}{lead}}"
+    },
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<signature>\\s*(?:s8|u8|(?:(?:un)?signed\\s+)?char)\\s*\\*\\s*@PARAM0@\\s*,\\s*(?:u8|unsigned\\s+char)\\s+(?P<fill_value>@PARAM1@)\\s*,\\s*(?:s32|u32|int|(?:un)?signed\\s+int)\\s+(?P<fill_count>@PARAM2@)\\s*\\Z)",
+      "present": true,
+      "replace": "{signature}"
+    },
+    {
+      "match": "\\{\\s*\\n(?P<lead>[ \\t]*)(?:s8|u8|(?:un)?signed[ \\t]+char|char)\\s*\\*\\s*(?P<p>@IDENT@)\\s*;\\s*(?P<byte>u8|unsigned[ \\t]+char)\\s+(?P<c>@IDENT@)\\s*;\\s*(?P=c)\\s*=\\s*(?P<value>@SAME:fill_value@)\\s*;\\s*(?P=p)\\s*=\\s*(?P<dst>@PARAM0@)\\s*;\\s*\\{\\s*u32\\s+__countdown_rem\\s*=\\s*(?P<n>@SAME:fill_count@)\\s*;\\s*(?P=n)\\s*-=\\s*1\\s*;\\s*if\\s*\\(\\s*__countdown_rem\\s*!=\\s*0\\s*\\)\\s*\\{\\s*__repair_rows\\s*:\\s*\\{\\s*\\*\\s*(?P=p)\\s*=\\s*(?P=c)\\s*;\\s*(?P=p)\\s*\\+=\\s*1\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=n)\\s*--\\s*!=\\s*0\\s*\\)\\s*goto\\s+__repair_rows\\s*;\\s*\\}\\s*\\}(?=\\s*\\}\\s*\\Z)",
+      "replace": "{\n{lead}{byte} *{p} = ({byte} *){dst};\n{lead}while ({n}--) {\n{lead}    *{p}++ = {value};\n{lead}}"
     }
   ],
   "children": {
