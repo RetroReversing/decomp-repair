@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "guarded_block_pair_stores_turn_inline_helper",
+  "description": "The same guarded block twice, `if (C) { t = E; G = t; G = h(t); }`, its m2c temporary named afresh each time, followed both times by two stores of literals into neighbouring words of one frame array and a call that takes a global and the two addresses (`v[0] = K1; v[1] = K2; f(G, v, &v[1]);`): one `static inline` helper that takes the two addresses first and the two values after them, `turn(&v[0], &v[1], K1, K2)`. As an inlined call GCC sets the addresses and the constants up before the block's tests, keeps them in saved registers across the call inside the block and stores through them (`swc1 $fs0, 0($s0)`); written out it does neither, and the block alone as a helper scores no better, so a greedy chain never gets to block_call_then_pair_stores_turn_inline_helper. Case: a 447-instruction N64 camera routine, KMC GCC 2.7.2 -O2: 8384 -> 4230 from m2c's draft.",
+  "families": [
+    "guarded_block_pair_stores_turn_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_guarded_turn\\s*\\(",
+    "text": "static inline void repair_guarded_turn(f32 *repair_a, f32 *repair_b, f32 repair_x, f32 repair_y) {\n    if ({same:cond}) {\n        f32 {same:t} = {same:e};\n        {same:rest}\n    }\n    *repair_a = repair_x;\n    *repair_b = repair_y;\n    {same:f}({same:g}, repair_a, repair_b);\n}\n\n"
+  },
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<cond>[^{};]+)\\) \\{\\n[ \\t]*(?P<t>@IDENT@) = (?P<e>[^;{}]+);\\n[ \\t]*(?P<rest>[^{}]*;)\\n[ \\t]*\\}\\n[ \\t]*(?P<v>@IDENT@)\\[0\\] = (?P<k1>-?[0-9.]+f?);\\n[ \\t]*(?P=v)\\[1\\] = (?P<k2>-?[0-9.]+f?);\\n[ \\t]*(?P<f>@IDENT@)\\((?P<g>D_[0-9A-F]{8}[.\\w]*), (?:(?P=v)|&(?P=v)\\[0\\]), &(?P=v)\\[1\\]\\);(?=[\\s\\S]*^[ \\t]*if \\((?P=cond)\\) \\{\\n[ \\t]*@IDENT@ = (?P=e);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[\\d+\\]"
+          }
+        }
+      ],
+      "replace": "{lead}repair_guarded_turn(&{v}[0], &{v}[1], {k1}, {k2});"
+    },
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead2>[ \\t]*)if \\(@SAME:cond@\\) \\{\\n[ \\t]*@IDENT@ = @SAME:e@;\\n[^{}]*;\\n[ \\t]*\\}\\n[ \\t]*(?P<w>@IDENT@)\\[0\\] = (?P<k3>-?[0-9.]+f?);\\n[ \\t]*(?P=w)\\[1\\] = (?P<k4>-?[0-9.]+f?);\\n[ \\t]*@SAME:f@\\(@SAME:g@, (?:(?P=w)|&(?P=w)\\[0\\]), &(?P=w)\\[1\\]\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32 \\[\\d+\\]"
+          }
+        }
+      ],
+      "replace": "{lead2}repair_guarded_turn(&{w}[0], &{w}[1], {k3}, {k4});"
+    }
+  ],
+  "children": {
+    "all": "guarded_block_pair_stores_turn_inline_helper"
+  }
+}
