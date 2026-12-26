@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "if_eq_return_const_tail_to_ne_body",
+  "description": "An early constant return guard followed by a tail returning another constant (`if (a == b) { return K1; } BODY; return K2;`), rewritten to `if (a != b) { BODY; return K2; } return K1;` when the target MIPS assembly branches with `bne` over the `j` to the `K1` epilogue. Under KMC GCC 2.7.2 (`-O2 -g`), this flips `beq` to `bne` and keeps the `return K1` jump/delay-slot block inline right after the test. Case: `func_8003492C` (73 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **465 -> 0**.",
+  "families": [
+    "if_eq_return_const_tail_to_ne_body"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "bne",
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<a>@IDENT@)[ \\t]*==[ \\t]*(?P<b>@IDENT@|-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{\\n(?P=ind)[ \\t]+return[ \\t]+(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n(?P=ind)\\}\\n(?P<body>[^{}]+?)(?P=ind)return[ \\t]+(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n",
+      "where": [
+        {
+          "asm_matches": "^bne \\$\\w+, \\$\\w+, "
+        }
+      ],
+      "replace": "{ind}if ({a} != {b}) {\n{body}{ind}    return {k2};\n{ind}}\n{ind}return {k1};\n"
+    }
+  ],
+  "children": {
+    "all": "if_eq_return_const_tail_to_ne_body"
+  }
+}
