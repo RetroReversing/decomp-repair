@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "comparison_result_local_byte",
+  "description": "A word local that only ever holds 0, 1 or a comparison (`s32 v; v = 0; if (p != 0) { v = p[n - 1] == K; } ...; return v;`), declared `u8`. GCC 2.7.2 computes the comparison in a register of its own and then copies it to a narrow local (`sltiu $v0, $v0, 1; addu $v1, $v0, $zero`: the set of a narrow local is a subreg copy that combine leaves apart); a word local takes the comparison in place, and no spelling of the comparison, a staging local or an inline helper brings the copy back. s8, s16 and u16 give the same code here. The value is 0 or 1 either way, so the child means the same. Taken only where the target copies a comparison's result to another register right after it. Case: a 25-instruction N64 function that asks whether a string ends in a newline (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 105 -> 0.",
+  "families": [
+    "comparison_result_local_byte"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "sltu",
+        "slti",
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)(?P<sp>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*(?<![\\w.>])(?P=v) ?=(?!=)[^;?]*(?:==|!=|<=|>=| < | > ) ?-?\\w+ ?;)(?![\\s\\S]*(?<![\\w.>])(?P=v) ?(?:=(?!=)(?!(?: ?[01] ?;|[^;?]*(?:==|!=|<=|>=| < | > ) ?-?\\w+ ?;))|\\+\\+|--|[-+*/%|&^]=|<<=|>>=))(?![\\s\\S]*(?:(?<!&)& ?|\\+\\+|--)(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^slt(?:iu|u|i)? (?P<r>\\$\\w+), [^\\n]+\\n(?:addu|move|or|daddu) \\$\\w+, (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}u8{sp}{v};"
+    }
+  ],
+  "children": {
+    "all": "comparison_result_local_byte"
+  }
+}
