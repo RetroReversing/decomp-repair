@@ -1540,6 +1540,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_files_own_place_macros_are_read() {
+        let source = cs("#define S32(p, k) (*(s32 *)((u8 *)(p) + (k)))\n#define AT(T, p) (*(T *)(p))\n#define SQ(x) ((x) * (x))\nvoid f(void *q) {\n    struct C { s32 pad; s32 *next; } *c;\n\n    c = (struct C *) q;\n    S32(S32(q, 4), 8 + 4) = SQ(3);\n    AT(f32, c->next) = 1.0f;\n}\n");
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let out: String = rewritten(&source, &unit, &func, &func.body).into_iter().collect();
+        assert!(out.contains("struct C { s32 pad; s32 *next; };\nvoid f(") && out.contains("    struct C *c;\n"), "{out}");
+        assert!(out.contains("    *(s32 *) ((u8 *) *(s32 *) ((u8 *) q + 4) + (8 + 4)) = SQ(3);"), "{out}");
+        assert!(out.contains("    *(f32 *) c->next = 1.0f;"), "{out}");
+    }
+
+    #[test]
+    fn a_local_typed_by_an_expression_is_read() {
+        let source = cs("s32 A[4];\nvoid f(s32 *p, s32 i) {\n    __typeof__((*(u16 *)((u8 *)A + i)) + 0) a = *(u16 *)((u8 *)A + i);\n    __typeof__((*p) + 0) b = *p;\n\n    g(a, b);\n}\n");
+        let (_, func) = read(&source, &[], "f").unwrap();
+        let mut out = String::new();
+        print(&func.body, 1, &mut out);
+        assert!(out.contains("    s32 a = ") && out.contains("    __typeof__") && out.contains(" b = *p;"), "{out}");
+    }
+
+    #[test]
     fn a_local_of_a_record_without_a_tag_keeps_its_record() {
         let source = cs("void f(void) {\n    struct { f32 m[9]; s32 n; } a, *p;\n\n    p = &a;\n    g(p->m, a.n);\n}\n");
         let (unit, func) = read(&source, &[], "f").unwrap();
@@ -1558,24 +1577,5 @@ mod tests {
         assert!(out.starts_with("s32 k;\nstruct P") && out.contains(";\nvoid f(f32 x) {\n    struct P p;"), "{out}");
         assert!(out.contains("p.a = __builtin_fabsf(x);") && out.ends_with("}\ns32 z;\n"), "{out}");
         assert!(read(&cs("void f(void) {\n    __builtin_trap();\n}\n"), &[], "f").is_none());
-    }
-
-    #[test]
-    fn the_files_own_place_macros_are_read() {
-        let source = cs("#define S32(p, k) (*(s32 *)((u8 *)(p) + (k)))\n#define AT(T, p) (*(T *)(p))\n#define SQ(x) ((x) * (x))\nvoid f(void *q) {\n    struct C { s32 pad; s32 *next; } *c;\n\n    c = (struct C *) q;\n    S32(S32(q, 4), 8 + 4) = SQ(3);\n    AT(f32, c->next) = 1.0f;\n}\n");
-        let (unit, func) = read(&source, &[], "f").unwrap();
-        let out: String = rewritten(&source, &unit, &func, &func.body).into_iter().collect();
-        assert!(out.contains("struct C { s32 pad; s32 *next; };\nvoid f(") && out.contains("    struct C *c;\n"), "{out}");
-        assert!(out.contains("    *(s32 *) ((u8 *) *(s32 *) ((u8 *) q + 4) + (8 + 4)) = SQ(3);"), "{out}");
-        assert!(out.contains("    *(f32 *) c->next = 1.0f;"), "{out}");
-    }
-
-    #[test]
-    fn a_local_typed_by_an_expression_is_read() {
-        let source = cs("s32 A[4];\nvoid f(s32 *p, s32 i) {\n    __typeof__((*(u16 *)((u8 *)A + i)) + 0) a = *(u16 *)((u8 *)A + i);\n    __typeof__((*p) + 0) b = *p;\n\n    g(a, b);\n}\n");
-        let (_, func) = read(&source, &[], "f").unwrap();
-        let mut out = String::new();
-        print(&func.body, 1, &mut out);
-        assert!(out.contains("    s32 a = ") && out.contains("    __typeof__") && out.contains(" b = *p;"), "{out}");
     }
 }
