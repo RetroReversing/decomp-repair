@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_table_bounds_goto_loops_while",
+  "description": "Rewrites m2c's pair of bounded float-table cursor search `goto` loops (upward `table[idx+1] < val && idx < count - K` followed by downward `val < table[idx] && idx > 0` with `s16` `<< 0x10` sign-extension temporaries) into two clean `while (A && B)` loops indexing `(*(f32 **)((u8 *)obj + tbl))[*(s16 *)((u8 *)obj + idx) ...]`, and drops the now-unused `var_v0`/`var_v0_2` and `volatile u64 scratch[N]` scaffolding. Also fixes m2c's `*(s32 *)` float-load mis-typing in the second loop. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), this matches the original bounded keyframe-cursor loops directly (rainbow-six func_8001A988, 58 insns: 2943 -> 0 in 1 step on the raw m2c draft).",
+  "families": [
+    "m2c_table_bounds_goto_loops_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "lhu",
+        "sll",
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<t1>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P<obj>@IDENT@),[ \\t]*s16 \\*,[ \\t]*(?P<off_idx>[0-9a-fA-Fx]+)\\)[ \\t]*\\*[ \\t]*4;\\n(?P<lbl1>@IDENT@):\\n[ \\t]*if[ \\t]*\\(M2C_FIELD\\(\\((?P=t1)[ \\t]*\\+[ \\t]*M2C_FIELD\\((?P=obj),[ \\t]*s32 \\*,[ \\t]*(?P<off_tbl>[0-9a-fA-Fx]+)\\)\\),[ \\t]*f32 \\*,[ \\t]*4\\)[ \\t]*<[ \\t]*(?P<val>@IDENT@)\\)[ \\t]*\\{\\n[ \\t]*if[ \\t]*\\(\\(s16\\)[ \\t]*\\(u16\\)[ \\t]*M2C_FIELD\\((?P=obj),[ \\t]*s16 \\*,[ \\t]*(?P=off_idx)\\)[ \\t]*<[ \\t]*\\(M2C_FIELD\\((?P=obj),[ \\t]*s16 \\*,[ \\t]*(?P<off_cnt>[0-9a-fA-Fx]+)\\)[ \\t]*-[ \\t]*(?P<k>[0-9]+)\\)\\)[ \\t]*\\{\\n[ \\t]*(?P<f_up>@IDENT@)\\((?P=obj)\\);\\n[ \\t]*(?P=t1)[ \\t]*=[ \\t]*M2C_FIELD\\((?P=obj),[ \\t]*s16 \\*,[ \\t]*(?P=off_idx)\\)[ \\t]*\\*[ \\t]*4;\\n[ \\t]*goto[ \\t]*(?P=lbl1);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*if[ \\t]*\\((?P=val)[ \\t]*<[ \\t]*\\*\\(s32 \\*\\)\\(\\(M2C_FIELD\\((?P=obj),[ \\t]*s16 \\*,[ \\t]*(?P=off_idx)\\)[ \\t]*\\*[ \\t]*4\\)[ \\t]*\\+[ \\t]*M2C_FIELD\\((?P=obj),[ \\t]*s32 \\*,[ \\t]*(?P=off_tbl)\\)\\)\\)[ \\t]*\\{\\n[ \\t]*(?P<t2>@IDENT@)[ \\t]*=[ \\t]*\\(u16\\)[ \\t]*M2C_FIELD\\((?P=obj),[ \\t]*s16 \\*,[ \\t]*(?P=off_idx)\\)[ \\t]*<<[ \\t]*0x10;\\n(?P<lbl2>@IDENT@):\\n[ \\t]*if[ \\t]*\\((?P=t2)[ \\t]*>[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<f_dn>@IDENT@)\\((?P=obj)\\);\\n[ \\t]*if[ \\t]*\\((?P=val)[ \\t]*<[ \\t]*\\*\\(s32 \\*\\)\\(\\(M2C_FIELD\\((?P=obj),[ \\t]*s16 \\*,[ \\t]*(?P=off_idx)\\)[ \\t]*\\*[ \\t]*4\\)[ \\t]*\\+[ \\t]*M2C_FIELD\\((?P=obj),[ \\t]*s32 \\*,[ \\t]*(?P=off_tbl)\\)\\)\\)[ \\t]*\\{\\n[ \\t]*(?P=t2)[ \\t]*=[ \\t]*\\(u16\\)[ \\t]*M2C_FIELD\\((?P=obj),[ \\t]*s16 \\*,[ \\t]*(?P=off_idx)\\)[ \\t]*<<[ \\t]*0x10;\\n[ \\t]*goto[ \\t]*(?P=lbl2);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}",
+      "required": true,
+      "replace": "{ind}while ((*(f32 **)((u8 *){obj} + {off_tbl}))[*(s16 *)((u8 *){obj} + {off_idx}) + 1] < {val} && *(s16 *)((u8 *){obj} + {off_idx}) < *(s16 *)((u8 *){obj} + {off_cnt}) - {k}) {\n{ind}    {f_up}({obj});\n{ind}}\n{ind}while ({val} < (*(f32 **)((u8 *){obj} + {off_tbl}))[*(s16 *)((u8 *){obj} + {off_idx})] && *(s16 *)((u8 *){obj} + {off_idx}) > 0) {\n{ind}    {f_dn}({obj});\n{ind}}"
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*volatile[ \\t]+u64[ \\t]+scratch\\[[0-9]+\\];\\n",
+      "replace": ""
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*s32[ \\t]+@SAME:t1@;\\n",
+      "replace": ""
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*s32[ \\t]+@SAME:t2@;\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_table_bounds_goto_loops_while"
+  }
+}
