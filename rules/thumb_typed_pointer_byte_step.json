@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_typed_pointer_byte_step",
-  "description": "A Thumb m2c draft's byte step on a halfword pointer, which C scales a second time: `u16 *p; p += 2;` for `adds rN, #0x02` as `p += 1;`, and `p += (W - x) * 2;` as `p += (W - x);` (the target doubles the count once, `lsls rN, rN, #0x01`). pointer_byte_step reads MIPS immediates only. Every such step at once. Case: a GBA tile blit (agbcc -O2), one step of 2045 -> 0.",
+  "description": "A Thumb m2c draft's byte step on a halfword pointer, which C scales a second time: `u16 *p; p += 2;` for `adds rN, #0x02` as `p += 1;`, and `p += (W - x) * 2;` as `p += (W - x);` (the target doubles the count once, `lsls rN, rN, #0x01`). pointer_byte_step reads MIPS immediates only. A word pointer's step the same way, `s32 *p; p += 4;` for `adds rN, #0x04` as `p += 1;`, unless the target also steps a register by the scaled count. Every such step at once. Case: a GBA tile blit (agbcc -O2), one step of 2045 -> 0. The word step is one of a GBA list walker's (gcc-3.0-gba -Os), 2397 -> 2252 alone.",
   "families": [
     "thumb_typed_pointer_byte_step"
   ],
@@ -24,6 +24,21 @@
         }
       ],
       "replace": "{p} += 1;"
+    },
+    {
+      "match": "\\b(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<k>0x[0-9A-Fa-f]*[048Cc]|[48]|\\d*(?:[2468][048]|[13579][26]|[1-9]0[048]))[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:[us]32|int|f32|float|M2C_UNK|M2C_UNK32) \\*|\\w+ \\*\\*"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^adds (?P<w>r\\d+), (?:(?P=w), )?#0x0*{=k * 4:X}$)[\\s\\S]*?^adds (?P<r>r\\d+), (?:(?P=r), )?#0x0*{=k:X}$"
+        }
+      ],
+      "replace": "{p} += {=k / 4};"
     },
     {
       "match": "\\b(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*\\((?P<e>[^;()]+)\\)[ \\t]*\\*[ \\t]*2[ \\t]*;",

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_returned_call_sum_accumulated",
+  "description": "A running total plus one last call, returned in one expression, `return total + f(0);`, written as the total stepped once more and then returned: `total += f(0); return total;`. The target adds the result into the total's own register and copies that to r0 (`adds r6, r6, r0; adds r0, r6, #0`), where the sum in the `return` goes straight to r0. Taken only for a local the function steps with `+=` before. Case: a GBA list walker (gcc-3.0-gba -Os), 115 -> 0.",
+  "families": [
+    "thumb_returned_call_sum_accumulated"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return (?P<v>@IDENT@) \\+ (?P<call>@IDENT@@PARENS@);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{v} \\+= "
+          }
+        },
+        {
+          "asm_matches": "^bl [^\\n]+\\nadds (?P<r>r[4-7]), (?:(?P=r), r0|r0, (?P=r))\\n(?:adds r0, (?P=r), #0x0+|mov r0, (?P=r))$"
+        }
+      ],
+      "replace": "{lead}{v} += {call};\n{lead}return {v};"
+    }
+  ],
+  "children": {
+    "all": "thumb_returned_call_sum_accumulated"
+  }
+}

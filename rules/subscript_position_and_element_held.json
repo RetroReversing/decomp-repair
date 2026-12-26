@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "subscript_position_and_element_held",
+  "families": [
+    "subscript_position_and_element_held"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "description": "A value loaded and then stored at `X->a[X->i]` in several arms, with the position and the element's address held in locals before the load: `pos = X->i; dst = &X->a[pos]; c = X->..; .. if (pos != n) .. *dst = c;`, up to the next `case` when the load is in a switch. The target forms the element's address before it reads the value to store and keeps it (`mov ip, ..; mov r8, ..`); written through `X->i` at each store GCC forms it at the store. The two are one child: the position alone is worse. Case: a 160-instruction GBA text editor key handler (gcc-3.0-gba -O2 -fno-strength-reduce), 8930 -> 4145, then 0 by stepped_member_then_element_store_record_local, switch_case_order, branch_polarity and store_run_post_increment.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<rhs>(?P<x>@IDENT@)->@IDENT@\\[[^;{}\\n]*\\]);\\n(?=[\\s\\S]*?\\b(?P=x)->(?P<a>@IDENT@)\\[(?P=x)->(?P<i>@IDENT@)\\] = (?P=c);[\\s\\S]*?\\b(?P=x)->(?P=a)\\[(?P=x)->(?P=i)\\] = (?P=c);)(?P<rest>[\\s\\S]*?)(?=\\n[ \\t]*(?:case\\b|default\\b)|\\Z)",
+      "declare": "__typeof__({x}->{i}) held_pos; __typeof__({x}->{a}[0]) *held_dst;",
+      "substitute": [
+        {
+          "match": "\\b{x}->{a}\\[{x}->{i}\\] = {c};",
+          "replace": "*held_dst = {c};",
+          "group": "rest"
+        },
+        {
+          "match": "\\b{x}->{a}\\[{x}->{i} \\+ 1\\]",
+          "replace": "held_dst[1]",
+          "group": "rest",
+          "optional": true
+        },
+        {
+          "group": "rest",
+          "match": "\\bif \\({x}->{i} (?P<cmp>[=!]=|[<>]=?) ",
+          "replace": "if (held_pos {cmp} ",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}held_pos = {x}->{i};\n{lead}held_dst = &{x}->{a}[held_pos];\n{lead}{c} = {rhs};\n{rest}"
+    }
+  ],
+  "children": {
+    "all": "subscript_position_and_element_held"
+  }
+}

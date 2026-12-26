@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_compared_value_call_argument",
-  "description": "A value read into r1 for a comparison that guards a call, `if ((*p != skip) && (f(buf) != 0))`, where the target only sets r0 between the branch and the `bl`: the value is still in r1 because it is the callee's second argument, `f(buf, *p)`, which m2c left out (it saw no instruction set it up). The same for a value read into r0 before a call m2c wrote with no argument. The prototype in the file gets the parameter. Without it the reload takes r3 for the compared value. A GBA list walker (gcc-3.0-gba -Os), 10 -> 0.",
+  "description": "A value read into r1 for a comparison that guards a call, `if ((*p != skip) && (f(buf) != 0))`, where the target only sets r0 between the branch and the `bl`: the value is still in r1 because it is the callee's second argument, `f(buf, *p)`, which m2c left out (it saw no instruction set it up). The same for a value read into r0 before a call m2c wrote with no argument. The prototype in the file gets the parameter. Without it the reload takes r3 for the compared value. A GBA list walker (gcc-3.0-gba -Os), 10 -> 0. The call may also be the first statement of the guarded block, `if (*p != skip) { r = f(buf);`: another GBA list walker's draft.",
   "families": [
     "thumb_compared_value_call_argument"
   ],
@@ -11,7 +11,7 @@
   "order": 60,
   "sites": [
     {
-      "match": "(?P<pre>(?P<v>\\*@IDENT@|@IDENT@->\\w+|@IDENT@\\[\\w+\\]) ?(?:!=|==|<=|>=|<|>) ?[^;{}&|()]+\\)? && \\(?)(?P<f>@IDENT@)\\((?P<a>&?@IDENT@)\\)",
+      "match": "(?P<pre>(?P<v>\\*@IDENT@|@IDENT@->\\w+|@IDENT@\\[\\w+\\]) ?(?:!=|==|<=|>=|<|>) ?[^;{}&|()]+(?:\\)? && \\(?|\\)\\s*\\{\\s*(?:@IDENT@ = )?))(?P<f>@IDENT@)\\((?P<a>&?@IDENT@)\\)",
       "required": true,
       "where": [
         {
@@ -21,7 +21,7 @@
       "replace": "{pre}{f}({a}, {v})"
     },
     {
-      "match": "(?P<pre>(?P<v>\\*@IDENT@|@IDENT@->\\w+|@IDENT@\\[\\w+\\]) ?(?:!=|==|<=|>=|<|>) ?[^;{}&|()]+\\)? && \\(?)(?P<f>@IDENT@)\\(\\)",
+      "match": "(?P<pre>(?P<v>\\*@IDENT@|@IDENT@->\\w+|@IDENT@\\[\\w+\\]) ?(?:!=|==|<=|>=|<|>) ?[^;{}&|()]+(?:\\)? && \\(?|\\)\\s*\\{\\s*(?:@IDENT@ = )?))(?P<f>@IDENT@)\\(\\)",
       "where": [
         {
           "asm_matches": "^ldr[bh]? r0, \\[[^\\]\\n]*\\]\\ncmp (?:r0, [^\\n]+|r\\d+, r0)\\nb\\w+ [^\\n]+\\nbl {f}$"
@@ -31,7 +31,7 @@
     },
     {
       "in": "declarations",
-      "match": "(?P<head>\\b@SAME:f@\\s*\\()(?P<params>(?!void\\b)[^()\\n]*[^()\\n\\s])(?P<end>\\)\\s*;)",
+      "match": "(?P<head>\\b@SAME:f@\\s*\\()(?P<params>(?!void\\s*\\))[^()\\n]*[^()\\n\\s])(?P<end>\\)\\s*;)",
       "replace": "{head}{params}, s32{end}"
     },
     {
