@@ -17,6 +17,12 @@
 //! - when the leading registers are untouched and the target sets the next n, the C's arguments belong in those
 //!   later slots, and the leading parameters are passed before them (`g(1)` -> `g(arg0, 1)`).
 //!
+//! Where the C calls one callee with different numbers of arguments (`f(a, x); f(b, y, z);`), the longest call says how
+//! many it takes. A shorter call whose missing registers are all untouched at its own `bl` passes this function's
+//! parameters there, `f(a, x, z)`; calls and `bl`s are paired in order, and only declared parameters are passed. One
+//! child for every short call at once. A 38-instruction Thumb function of a GBA game that fills two stack buffers with
+//! the same callee (GCC 3.0 -Os): 630 -> 10, with the buffers sized and ordered.
+//!
 //! The function's signature gains `s32 argK` for the registers it did not declare, prototypes of the callee and of the
 //! function itself in the source are extended to match, and the first child makes the change at every callee at once.
 use super::arm_moved_param_argument::{arguments, instruction, listed, register};
@@ -196,6 +202,33 @@ fn parameters(t: &[char], opening: usize) -> Option<((usize, usize), Vec<String>
     Some(((open + 1, close), names))
 }
 
+/// Whether `body` writes the variable `name`.
+fn written(body: &[char], name: &str) -> bool {
+    let set = format!(r"(?:(?<![\w.>])\b{name}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{name}\b|\b{name}\s*(?:\+\+|--))");
+    re(&set).search(body, 0).is_some()
+}
+
+/// The parameters a call shorter than its callee's longest one is missing, as text to insert before its `)`: `held`
+/// is what each `bl` still has of the entry's registers, in the order of the C's calls.
+fn missing(t: &[char], calls: &[(usize, usize)], counts: &[usize], held: &[u8], params: &[String]) -> Vec<Edit> {
+    let most = counts.iter().copied().max().unwrap_or(0);
+    let mut out = vec![];
+    for ((&(open, shut), &count), &mask) in calls.iter().zip(counts).zip(held) {
+        if count == most || most > params.len() || !(count..most).all(|k| mask & (1 << k) != 0) {
+            continue;
+        }
+        let given = s(&t[open..shut]);
+        let passed = &params[count..most];
+        // an argument the call already makes is not passed again
+        if passed.iter().any(|p| given.split(',').any(|a| a.trim() == p)) {
+            continue;
+        }
+        let lead = if count > 0 { ", " } else { "" };
+        out.push((shut, shut, cs(&format!("{lead}{}", passed.join(", ")))));
+    }
+    out
+}
+
 /// One way for one callee to take the caller's parameters: the registers passed, before the C's arguments or after.
 struct Offer {
     callee: String,
@@ -214,6 +247,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
     let body = &t[top..end];
     let (reached, totals) = sites(&s(asm));
     let mut offers: Vec<Offer> = vec![];
+    let mut short: Vec<Edit> = vec![];
     for (callee, total) in &totals {
         let held: Vec<u8> = reached.iter().filter(|(n, _)| n == callee).map(|c| c.1).collect();
         if held.len() != *total || callee.contains(' ') {
@@ -230,6 +264,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
             calls.push((open + 1, shut));
         }
         let Some(&present) = counts.first() else { continue };
+        if calls.len() == *total && counts.iter().all(|&c| c <= REGISTERS) {
+            let unwritten: Vec<String> = params.iter().take_while(|p| !written(body, p)).cloned().collect();
+            short.extend(missing(t, &calls, &counts, &held, &unwritten));
+        }
         if present >= REGISTERS || counts.iter().any(|&c| c != present) {
             continue;
         }
@@ -319,8 +357,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         for &k in chosen.iter().flat_map(|(_, run)| run.iter()) {
             if k < params.len() {
                 let passed = &params[k];
-                let written = re(&format!(r"(?:(?<![\w.>])\b{passed}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{passed}\b|\b{passed}\s*(?:\+\+|--))"));
-                if !written.find_all(body).is_empty() {
+                if written(body, passed) {
                     return None;
                 }
             }
@@ -351,6 +388,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
                 offer_child(&[(offer, run)]);
             }
         }
+    }
+    if !short.is_empty() {
+        short.sort_by_key(|e| e.0);
+        out.insert(0, (cs(FAMILY), edit(source, &short)));
     }
     out.truncate(LIMIT);
     out
@@ -415,5 +456,33 @@ mod tests {
         assert!(variants(&cs(src), &cs("f"), &cs(second)).is_empty());
         let wide = "void f(double a) {\n    g();\n}\n";
         assert!(variants(&cs(wide), &cs("f"), &cs("f:\n\tbl g\n\tbx lr\n")).is_empty());
+    }
+
+    const TWICE: &str = "f:\n\tpush {r4, r5, lr}\n\tadds r4, r1, #0\n\tadds r5, r2, #0\n\tadds r1, r0, #0\n\tldr r0, _P\n\tbl g\n\tldr r0, _Q\n\tadds r1, r4, #0\n\tadds r2, r5, #0\n\tbl g\n\tpop {r4, r5}\n\tpop {r0}\n\tbx r0\n";
+
+    #[test]
+    fn a_call_shorter_than_another_of_the_same_callee_takes_the_parameter() {
+        let src = "void f(s32 a, s32 b, s32 c) {\n    g(&p, a);\n    g(&q, b, c);\n}\n";
+        let out = variants(&cs(src), &cs("f"), &cs(TWICE));
+        assert_eq!(out.len(), 1);
+        assert_eq!(s(&out[0].1), src.replace("g(&p, a)", "g(&p, a, c)"));
+    }
+
+    #[test]
+    fn a_short_call_is_left_alone_without_the_evidence() {
+        let src = "void f(s32 a, s32 b, s32 c) {\n    g(&p, a);\n    g(&q, b, c);\n}\n";
+        // r2 is set before the first call
+        let set = TWICE.replace("\tldr r0, _P\n", "\tldr r0, _P\n\tmovs r2, #1\n");
+        assert!(variants(&cs(src), &cs("f"), &cs(&set)).is_empty());
+        // the parameter is written in the body, is not declared, or the C has another number of calls
+        let changed = src.replace("    g(&p", "    c = 1;\n    g(&p");
+        assert!(variants(&cs(&changed), &cs("f"), &cs(TWICE)).is_empty());
+        let undeclared = src.replace(", s32 c", "").replace("b, c)", "b, 4)");
+        assert!(variants(&cs(&undeclared), &cs("f"), &cs(TWICE)).is_empty());
+        let third = src.replace("}\n", "    g(&q, b, c);\n}\n");
+        assert!(variants(&cs(&third), &cs("f"), &cs(TWICE)).is_empty());
+        // the short call is the second one, after the first has spent the registers
+        let second = "void f(s32 a, s32 b, s32 c) {\n    g(&p, a, c);\n    g(&q, b);\n}\n";
+        assert!(variants(&cs(second), &cs("f"), &cs(TWICE)).is_empty());
     }
 }
