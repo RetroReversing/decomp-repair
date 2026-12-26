@@ -80,7 +80,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         for local in &locals {
             let n: String = local.iter().collect();
             let word = re(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"));
-            let address = re(&format!(r"&\s*\(?\s*{n}(?!\w)"));
+            let address = re(&format!(r"(?&)\s*\(?\s*{n}(?!\w)"));
             if word.search(&clean[start..stop], 0).is_some()
                 || address.search(&clean[part.opening..part.end], 0).is_some()
                 || !set_before_next_read(clean, part.opening, part.end, (start, stop), local)

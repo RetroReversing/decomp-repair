@@ -324,7 +324,7 @@ const LITERAL: &str = r"-?\s*(?:0[xX][0-9a-fA-F]+[uUlL]*|\d+\.\d*(?:[eE][-+]?\d+
 fn cheap(value: &str, known: &BTreeSet<String>) -> bool {
     let bare = st(&super::csource::sub(&re(r"^\s*(?:\(\s*\w+\s*\**\s*\)\s*)+"), &cs(value), &[]));
     let t = cs(bare.trim());
-    re(&format!(r"(?:{LITERAL}|NULL|&\s*{IDENT})\Z")).match_at(&t, 0).is_some() || known.contains(bare.trim())
+    re(&format!(r"(?:{LITERAL}|NULL|(?&)\s*{IDENT})\Z")).match_at(&t, 0).is_some() || known.contains(bare.trim())
 }
 
 fn written(text: &[char], name: &str) -> bool {
