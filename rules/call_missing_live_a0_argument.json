@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "call_missing_live_a0_argument",
+  "description": "A zero-argument call (`f();`, declared `T f(void);` or `T f();`) inside a function that receives `@PARAM0@` in `$a0`, where the target assembly shifts or copies `$a0` into another register (`sra $v0, $a0, ...` / `srl` / `sll` / `andi` / `move` / `or` / `addu`) shortly before `jal` without overwriting `$a0` — proving `$a0` is still live as the callee's first argument. Rewrites both the prototype (`f(void)` / `f()` -> `f(s32)`) and the call (`f()` -> `f(@PARAM0@)`). Case: N64 Rainbow Six `func_80021EF4` (23 instructions, `gcc-2.7.2-kmc -O2 -g`), where callee `func_80021F50` reads `$a0` at entry and the saved best dropped it: 10 -> 0 (170 -> 0 total with `-g`).",
+  "families": [
+    "call_missing_live_a0_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 168,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<ret>\\b(?:s32|u32|int|unsigned(?:\\s+int)?|void)\\s*\\*?\\s*)(?P<f>@IDENT@)\\s*\\(\\s*(?:void)?\\s*\\)\\s*;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "(?:sra|srl|sll|andi|move|or|addu) \\$(?!a0\\b|zero\\b)\\w+, \\$a0\\b[^\\n]*\\n(?:(?:sw|sb|sh|sd) [^\\n]*\\n|(?:sra|srl|sll|andi|ori|move|or|addu|addiu|lui|lw|lbu|lb|lhu|lh) \\$(?!a0\\b)[^\\n]*\\n)?(?:(?:sw|sb|sh|sd) [^\\n]*\\n|(?:sra|srl|sll|andi|ori|move|or|addu|addiu|lui|lw|lbu|lb|lhu|lh) \\$(?!a0\\b)[^\\n]*\\n)?(?:(?:sw|sb|sh|sd) [^\\n]*\\n|(?:sra|srl|sll|andi|ori|move|or|addu|addiu|lui|lw|lbu|lb|lhu|lh) \\$(?!a0\\b)[^\\n]*\\n)?(?:(?:sw|sb|sh|sd) [^\\n]*\\n|(?:sra|srl|sll|andi|ori|move|or|addu|addiu|lui|lw|lbu|lb|lhu|lh) \\$(?!a0\\b)[^\\n]*\\n)?jal \\S+"
+        }
+      ],
+      "replace": "{ret}{f}(s32);"
+    },
+    {
+      "match": "\\b@SAME:f@\\s*\\(\\s*\\)",
+      "required": true,
+      "replace": "{same:f}(@PARAM0@)"
+    }
+  ],
+  "children": {
+    "all": "call_missing_live_a0_argument"
+  }
+}
