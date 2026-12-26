@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "m2c_field_word_index_deref",
+  "description": "m2c's indexed load from a table whose address is a word-sized field, `*((i * 4) + M2C_FIELD(p, s32 *, 0x10))`: the field reads as an `s32`, so the sum is an integer and the compiler stops with `invalid type argument of unary *`, leaving the draft with no score. Written `*(s32 *)((i * 4) + M2C_FIELD(p, s32 *, 0x10))`, either order of the two terms, every one in one child. Case: a 90-instruction GBA scroll-position function (GCC 3.0), no score -> 930.",
+  "families": [
+    "m2c_field_word_index_deref"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "\\*\\((?P<sum>\\([^;\\n]+? \\* 4\\) \\+ M2C_FIELD\\(@IDENT@, (?:s32|u32|M2C_UNK) \\*, (?:0x[0-9A-Fa-f]+|[0-9]+)\\))\\)",
+      "replace": "*(s32 *)({sum})"
+    },
+    {
+      "match": "\\*\\((?P<sum>M2C_FIELD\\(@IDENT@, (?:s32|u32|M2C_UNK) \\*, (?:0x[0-9A-Fa-f]+|[0-9]+)\\) \\+ \\([^;\\n]+? \\* 4\\))\\)",
+      "replace": "*(s32 *)({sum})"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_word_index_deref"
+  }
+}
