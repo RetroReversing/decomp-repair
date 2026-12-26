@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "volatile_spin_wait_diff_globals",
+  "description": "In an empty spin-wait loop `while (A - B < C) {}` where `A` and `B` are `extern` integer globals (e.g. VBlank/frame tick counters), marking both `A` and `B` `volatile` stops GCC 2.7.2 from hoisting or caching their loads and emits the exact `j check; subu; ...; subu; sltu; bnez` wait loop (`rainbow-six/func_80020D74`, 101 insns, `gcc-2.7.2-kmc -O2 -g`: `970 -> 0`; single `volatile` scored `1180`).",
+  "families": [
+    "volatile_spin_wait_diff_globals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "while \\((?P<a>@IDENT@) - (?P<b>@IDENT@) < (?P<c>@IDENT@)\\) \\{\\s*\\}",
+      "replace": "while ({a} - {b} < {c}) {\n}"
+    },
+    {
+      "in": "declarations",
+      "match": "extern (?P<ta>u32|s32|u16|s16|u8|s8) @SAME:a@;",
+      "replace": "extern volatile {ta} {same:a};"
+    },
+    {
+      "in": "declarations",
+      "match": "extern (?P<tb>u32|s32|u16|s16|u8|s8) @SAME:b@;",
+      "replace": "extern volatile {tb} {same:b};"
+    }
+  ],
+  "children": {
+    "all": "volatile_spin_wait_diff_globals",
+    "require_all_sites": true
+  }
+}
