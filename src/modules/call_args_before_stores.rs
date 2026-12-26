@@ -19,6 +19,14 @@
 //! which is the conversion the store makes anyway. A 1071-instruction text-strip renderer (SN GCC 2.7.2) stored
 //! `x + q->pitch + 1` through `*(s16 *)cursor`: the promoted `int` local kept the halfword load signed (`lh`) and early
 //! (1762), while a 16-bit local let combine make it the target's `lhu`, after the stores (1287).
+//!
+//! The call may be an assignment's value (`flags[i] = f(C[i].a, ...);`), and a name that only indexes a store's left
+//! side (`A[i].index = i;` writes `A`, not `i`) does not keep `C[i].a` from moving over it. A call with arguments past
+//! the fourth gets one more child per count, with those read first: on MIPS o32 they are stored to the stack, and
+//! with `sp` varying in `true_dependence` each such store keeps the loads written after it behind it. A KMC GCC 2.7.2
+//! `-O2 -g` loop that set `A[i].index = i` and then called with nine arguments, eight of them members of `C[i]`, went
+//! 1486 -> 50 with the stack arguments read first above the store (in argument order 1510, below the store 475).
+
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
@@ -40,6 +48,8 @@ const STORE_FAMILY: &str = "store_value_before_stores";
 const LIMIT: usize = 8;
 const STORE_LIMIT: usize = 24;
 const MOVED: usize = 3;
+/// Arguments an o32 call passes in registers; the rest are stored to the stack.
+const REGISTERS: usize = 4;
 const KEYWORDS: &[&str] = &["if", "else", "for", "while", "do", "switch", "case", "default", "return", "goto", "break", "continue", "sizeof"];
 
 fn st(t: &[char]) -> String {
@@ -146,9 +156,15 @@ fn mentions(text: &str, name: &str) -> bool {
 /// The names a left side writes or reads: every identifier in it.
 fn names(text: &str) -> Vec<String> {
     let t = cs(text);
+    // what stands between `[` and `]` is read to find the place, not written
+    let mut depth = vec![0i32; t.len() + 1];
+    for (k, &c) in t.iter().enumerate() {
+        depth[k + 1] = depth[k] + if c == '[' { 1 } else if c == ']' { -1 } else { 0 };
+    }
     re(&format!(r"\b{IDENT}\b"))
         .find_all(&t)
         .into_iter()
+        .filter(|m| depth[m[0].unwrap()] <= 0)
         .map(|m| st(&t[m[0].unwrap()..m[1].unwrap()]))
         // an upper-case name before `(` is a macro (`PTR(p, 4)`), not storage
         .filter(|w| !(w.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') && text.contains(&format!("{w}("))))
@@ -229,6 +245,20 @@ struct Site {
     family: &'static str,
     /// A store's left side: a second child declares the temporary with its type.
     dest: Option<String>,
+    /// The reads' places in the call when some are past the fourth argument and some are not: a second child reads
+    /// those past the fourth first.
+    places: Vec<usize>,
+}
+
+/// The orders the reads are declared in: as written, and with the arguments past the fourth (the stack's) first.
+fn orders(site: &Site) -> Vec<Vec<usize>> {
+    let plain: Vec<usize> = (0..site.reads.len()).collect();
+    let stack: Vec<usize> = plain.iter().copied().filter(|&k| site.places.get(k).is_some_and(|&p| p >= REGISTERS)).collect();
+    if stack.is_empty() || stack.len() == plain.len() {
+        return vec![plain];
+    }
+    let first: Vec<usize> = stack.iter().copied().chain(plain.iter().copied().filter(|k| !stack.contains(k))).collect();
+    vec![plain, first]
 }
 
 /// One child per number of preceding assignments moved over: the reads staged into new locals first, then the moved
@@ -260,9 +290,9 @@ fn stage(source: &[char], part_clean: &[char], lo: usize, whole: &str, site: &Si
         if let Some(dest) = &site.dest {
             types.push(Some(dest.as_str()));
         }
-        for ty in types {
+        for (ty, order) in types.iter().flat_map(|ty| orders(site).into_iter().map(move |o| (*ty, o))) {
             let mut text = String::from("{\n");
-            for (t, r) in temps.iter().zip(&site.reads) {
+            for (t, r) in order.iter().map(|&k| (&temps[k], &site.reads[k])) {
                 match ty {
                     None => text.push_str(&format!("{indent}  __typeof__(({r}) + 0) {t} = {r};\n")),
                     Some(d) => text.push_str(&format!("{indent}  __typeof__({d}) {t} = {r};\n")),
@@ -293,11 +323,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let function = st(&clean[..part.end]);
     let head_start = function[..part.opening].rfind(|c| c == ';' || c == '}').map_or(0, |k| k + 1);
     let whole = st(&clean[head_start..part.end]);
-    let call = re(&format!(r"(?<=[;{{}}])(\s*)({IDENT})\s*\("));
+    // a call statement, or one assignment whose value is the call (`dst = f(...)`, not a declaration)
+    let call = re(&format!(r"(?<=[;{{}}])(\s*)((?:[^;{{}}=()]*?[^;{{}}=()!<>+\-*/%&|^\s]\s*=\s*)?)({IDENT})\s*\("));
     let mut out: Vec<(String, Text)> = vec![];
     for m in call.find_all(&clean[lo..hi]) {
-        let callee = st(&clean[lo + m[4].unwrap()..lo + m[5].unwrap()]);
+        let callee = st(&clean[lo + m[6].unwrap()..lo + m[7].unwrap()]);
         if KEYWORDS.contains(&callee.as_str()) {
+            continue;
+        }
+        let target = st(&clean[lo + m[4].unwrap()..lo + m[5].unwrap()]);
+        if !target.is_empty() && (assigned(&format!("{target}0")).is_none() || target.contains("++") || target.contains("--")) {
             continue;
         }
         let open = lo + m[1].unwrap() - 1;
@@ -313,7 +348,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if lift.is_empty() {
             continue;
         }
-        let site = Site { start, end: semi + 1, reads: lift.iter().map(|&k| args[k].clone()).collect(), family: FAMILY, dest: None };
+        let site = Site { start, end: semi + 1, reads: lift.iter().map(|&k| args[k].clone()).collect(), family: FAMILY, dest: None, places: lift.clone() };
         let head = st(&source[start..open]).trim_end().to_string();
         let rebuild = |temps: &[String]| {
             let mut new_args = args.clone();
@@ -342,7 +377,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             continue;
         }
         let left = st(&source[start..lo + m[5].unwrap()]);
-        let site = Site { start, end: lo + m[1].unwrap(), reads: vec![rhs.clone()], family: STORE_FAMILY, dest: Some(left.trim().to_string()) };
+        let site = Site { start, end: lo + m[1].unwrap(), reads: vec![rhs.clone()], family: STORE_FAMILY, dest: Some(left.trim().to_string()), places: vec![] };
         let rebuild = |temps: &[String]| format!("{} = {};", left.trim_end(), temps[0]);
         stage(source, clean, lo, &whole, &site, &rebuild, &mut stores);
         if stores.len() >= STORE_LIMIT {
@@ -416,6 +451,41 @@ mod tests {
         assert!(k.iter().any(|c| c.contains("__typeof__((x + q->pitch + 1) + 0) callArg")), "{k:?}");
         // call arguments keep their promoted type only
         assert!(kids("void f(Rec *p) {\n    G = 1;\n    g(p->a);\n}\n").iter().all(|c| !c.contains("__typeof__(p->a)")));
+    }
+
+    #[test]
+    fn an_assigned_call_and_an_index_that_is_only_read() {
+        // the call is an assignment's value, and `i` only indexes the store before it
+        let src = "void f(void) {\n    u32 i;\n\n    for (i = 0; i < 6; i++) {\n        A[i].index = i;\n        flags[i] = g(C[i].a, C[i].b);\n    }\n}\n";
+        let k = kids(src);
+        assert_eq!(k.len(), 1, "{k:?}");
+        assert!(
+            k[0].contains("        {\n          __typeof__((C[i].a) + 0) callArg = C[i].a;\n          __typeof__((C[i].b) + 0) callArg1 = C[i].b;\n          A[i].index = i;\n          flags[i] = g(callArg, callArg1);\n        }\n"),
+            "{}",
+            k[0]
+        );
+        // a declaration's call, a compound assignment and a stepped destination are left alone; so is a store to
+        // what the argument reads
+        assert!(kids("void f(Rec *p) {\n    G = 1;\n    s32 x = g(p->a);\n}\n").is_empty());
+        assert!(kids("void f(Rec *p, s32 x) {\n    G = 1;\n    x += g(p->a);\n}\n").is_empty());
+        assert!(kids("void f(Rec *p, s32 *o) {\n    G = 1;\n    *o++ = g(p->a);\n}\n").is_empty());
+        assert!(kids("void f(void) {\n    u32 i;\n\n    C[i].a = 1;\n    flags[i] = g(C[i].a);\n}\n").is_empty());
+    }
+
+    #[test]
+    fn stack_arguments_are_read_first_in_a_second_child() {
+        let src = "void f(Rec *p) {\n    G = 1;\n    g(p->a, p->b, p->c, 4, p->e, p->f);\n}\n";
+        let k = kids(src);
+        assert_eq!(k.len(), 2, "{k:?}");
+        assert!(k[0].contains("callArg = p->a;\n      __typeof__((p->b) + 0) callArg1 = p->b;\n      __typeof__((p->c) + 0) callArg2 = p->c;\n      __typeof__((p->e) + 0) callArg3 = p->e;\n      __typeof__((p->f) + 0) callArg4 = p->f;\n      G = 1;\n      g(callArg, callArg1, callArg2, 4, callArg3, callArg4);"), "{}", k[0]);
+        assert!(
+            k[1].contains("    {\n      __typeof__((p->e) + 0) callArg3 = p->e;\n      __typeof__((p->f) + 0) callArg4 = p->f;\n      __typeof__((p->a) + 0) callArg = p->a;\n      __typeof__((p->b) + 0) callArg1 = p->b;\n      __typeof__((p->c) + 0) callArg2 = p->c;\n      G = 1;\n      g(callArg, callArg1, callArg2, 4, callArg3, callArg4);\n    }\n"),
+            "{}",
+            k[1]
+        );
+        // four arguments or fewer, or only stack arguments read memory: the one order
+        assert_eq!(kids("void f(Rec *p) {\n    G = 1;\n    g(p->a, p->b, p->c, p->d);\n}\n").len(), 1);
+        assert_eq!(kids("void f(Rec *p, s32 a) {\n    G = 1;\n    g(a, a, a, a, p->e, p->f);\n}\n").len(), 1);
     }
 
     #[test]
