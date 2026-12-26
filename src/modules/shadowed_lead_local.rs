@@ -70,7 +70,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     if clean[open..end].contains('#') {
         return vec![];
     }
-    let body = blank(source);
     // the function's own declarations, and the first statement after them
     let mut own: Vec<(&str, &str)> = vec![];
     let mut at = open + 1;
@@ -140,8 +139,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         // what the lead leaves must not be what the later use reads
-        if later && !super::rules::never_read_after(&body, open, end, to, &cs(local)) {
-            continue;
+        if later {
+            // the blocks with their own local read that one, on paths the check would have to follow
+            let mut body = blank(source);
+            for &u in every.iter().filter(|&&u| blocks.iter().any(|x| x.0 <= u && u < x.2)) {
+                body[u..u + local.len()].fill('_');
+            }
+            if !super::rules::never_read_after(&body, open, end, to, &cs(local)) {
+                continue;
+            }
         }
         let from = from + b[from..].iter().take_while(|c| c.is_ascii_whitespace()).count();
         let mut head = format!("{}{{ {kind}{}{lead};\n    ", &text[..from], if kind.ends_with('*') { "" } else { " " });
@@ -224,6 +230,8 @@ mod tests {
         assert_eq!(got.len(), 3);
         assert!(got.iter().all(|(_, c)| c.contains("__lead_a |= 2;") && c.contains("case 3: {\n        a = m(o);\n        h(a);")));
         assert!(children(&c.replace("a = m(o);", "a += m(o);")).is_empty());
+        // set on both arms in a block of its own: no read of the function's local
+        assert_eq!(children(&c.replace("        a = k(o);\n", "        if (o->y) { a = k(o); } else { a = 1; }\n")).len(), 3);
     }
 
     #[test]
