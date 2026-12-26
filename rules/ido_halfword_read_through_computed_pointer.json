@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "ido_halfword_read_through_computed_pointer",
+  "description": "Recover a signed halfword read whose draft used the owner pointer instead of its freshly computed subrecord pointer. The target must load the named global, form the same nonzero displacement, read through that register, test the result, and reuse the register for the witnessed halfword store. Only adjacent source statements on plain pointers and a matching zero arm are eligible. IDO 5.3 -O2 MIPS I: 235 to 0.",
+  "families": ["ido_halfword_read_through_computed_pointer"],
+  "archs": ["mips"],
+  "order": 100,
+  "gate": [{"asm_has": ["addiu", "lh", "sh"]}],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<parameters>[ \\t]*void[ \\t]*)\\Z",
+      "present": true,
+      "required": true,
+      "replace": "{parameters}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<macro>#define M2C_FIELD\\(expr, type_ptr, offset\\) \\(\\*\\(type_ptr\\)\\(\\(s8 \\*\\)\\(expr\\) \\+ \\(offset\\)\\)\\))$",
+      "present": true,
+      "required": true,
+      "replace": "{macro}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>extern[ \\t]+u8[ \\t]*\\*[ \\t]*(?P<owner>@IDENT@)[ \\t]*;)(?=[ \\t]*$)",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<flag_decl>extern[ \\t]+s16[ \\t]+(?P<flag_owner>@IDENT@)[ \\t]*;)(?=[ \\t]*$)",
+      "present": true,
+      "required": true,
+      "replace": "{flag_decl}"
+    },
+    {
+      "match": "^(?P<assign>(?P<lead>[ \\t]+)(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*(?P<owner_use>@SAME:owner@)[ \\t]*\\+[ \\t]*(?P<delta>0x[0-9a-fA-F]+);[ \\t]*\\n)(?P<load>(?P=lead)(?P<value>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\([ \\t]*)@SAME:owner@(?P<load_tail>[ \\t]*,[ \\t]*s16[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x0|0)[ \\t]*\\);)(?=[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=value)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]+(?P<flag>@SAME:flag_owner@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]+M2C_FIELD\\([ \\t]*(?P=ptr)[ \\t]*,[ \\t]*s16[ \\t]*\\*[ \\t]*,[ \\t]*(?P<slot>0x[0-9a-fA-F]+)[ \\t]*\\)[ \\t]*=[ \\t]*0;)",
+      "required": true,
+      "where": [
+        {"body_before": {"has": "^\\{?\\s*s16[ \\t]+{value}[ \\t]*;\\s*void[ \\t]*\\*[ \\t]*{ptr}[ \\t]*;\\s*\\Z"}},
+        {"group_differs": {"group": "ptr", "from": ["owner_use", "value", "flag"]}},
+        {"number_holds": "hex(delta) > 0"},
+        {"asm_matches": "(?i)^lui (?P<address>\\$\\w+), %hi\\({owner_use}\\)\\naddiu (?P=address), (?P=address), %lo\\({owner_use}\\)\\nlw (?P<base>\\$\\w+), 0x0\\((?P=address)\\)\\n(?:lui (?!(?P=base),)\\$\\w+, [^\\n]+\\n)?addiu (?P<derived>\\$\\w+), (?P=base), {delta}\\nlh (?P<read>(?!(?P=derived),)\\$\\w+), 0x0\\((?P=derived)\\)\\nlui (?P<flag_address>(?!(?P=derived),|(?P=read),)\\$\\w+), %hi\\({flag}\\)\\nbnez (?P=read), [^\\n]+\\naddiu (?!(?P=derived),|(?P=flag_address),)\\$\\w+, [^\\n]+\\nsh \\$zero, %lo\\({flag}\\)\\((?P=flag_address)\\)\\nsh \\$zero, {slot}\\((?P=derived)\\)$"}
+      ],
+      "replace": "{assign}{load}{ptr}{load_tail}"
+    }
+  ],
+  "children": {"all": "ido_halfword_read_through_computed_pointer", "require_all_sites": true}
+}
