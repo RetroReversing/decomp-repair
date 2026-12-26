@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "switch_case_cursor_reuse_found",
+  "description": "In `switch` search arms that scan a linked list into a block-local `T *found = NULL;` and assign `best = found;`, reuses `best` itself as the loop cursor (`for (cur = head; cur != NULL; cur = cur->next)` -> `for (best = head; best != NULL; best = best->next)`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), reusing `best` keeps the loop cursor in `$t0` and the winner in `$a0`/`$a1` and eliminates the conflict with the later unlink cursor (`x1.c: 1170 -> x5.c: 0` on rainbow-six func_8001DCD8, 214 insns).",
+  "families": [
+    "switch_case_cursor_reuse_found"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)for \\((?P<cur>@IDENT@) = (?P<head>@IDENT@); (?P=cur) != NULL; (?P=cur) = (?P=cur)->(?P<next>@IDENT@)\\) \\{\\n(?P<bind>[ \\t]*)if \\((?P=cur)->(?P<f1>@IDENT@) >= (?P<sz>@IDENT@) && (?P=cur)->(?P=f1) < (?P<mn>@IDENT@)\\) \\{\\n(?P<iind>[ \\t]*)(?P<found>@IDENT@) = (?P=cur);\\n(?P=iind)(?P=mn) = (?P=cur)->(?P=f1);\\n(?P=bind)\\}\\n(?P=ind)\\}\\n(?P=ind)(?P<best>@IDENT@) = (?P=found);",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "best",
+            "from": [
+              "cur",
+              "found"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}for ({best} = {head}; {best} != NULL; {best} = {best}->{next}) {\n{bind}if ({best}->{f1} >= {sz} && {best}->{f1} < {mn}) {\n{iind}{found} = {best};\n{iind}{mn} = {best}->{f1};\n{bind}}\n{ind}}\n{ind}{best} = {found};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)for \\((?P<cur>@IDENT@) = (?P<head>@IDENT@); (?P=cur) != NULL; (?P=cur) = (?P=cur)->(?P<next>@IDENT@)\\) \\{\\n(?P<bind>[ \\t]*)if \\((?P=cur)->(?P<f1>@IDENT@) >= (?P<sz>@IDENT@) && \\((?P<found>@IDENT@) == NULL \\|\\| (?P=cur)->(?P<fa>@IDENT@) (?P<op>[<>]) (?P=found)->(?P=fa)\\)\\) \\{\\n(?P<iind>[ \\t]*)(?P=found) = (?P=cur);\\n(?P=bind)\\}\\n(?P=ind)\\}\\n(?P=ind)(?P<best>@IDENT@) = (?P=found);",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "best",
+            "from": [
+              "cur",
+              "found"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}for ({best} = {head}; {best} != NULL; {best} = {best}->{next}) {\n{bind}if ({best}->{f1} >= {sz} && ({found} == NULL || {best}->{fa} {op} {found}->{fa})) {\n{iind}{found} = {best};\n{bind}}\n{ind}}\n{ind}{best} = {found};"
+    }
+  ],
+  "children": {
+    "all": "switch_case_cursor_reuse_found"
+  }
+}
