@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "hoist_zero_flag_before_null_call_else_zero",
+  "description": "Moves a local integer zero-initialization (`flag = 0;`) before an `if (ptr != NULL) { val = fn(...); } else { val = 0.0f; }` block. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), initializing `flag = 0` first fills the `beqz`'s delay slot with `addu $sN, $zero, $zero` (`v6.c: 820 -> v1.c: 615` and `w_v6.c -> w1.c: 0` on rainbow-six func_80035F3C, 164 insns).",
+  "families": [
+    "hoist_zero_flag_before_null_call_else_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "jal",
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<ptr>@IDENT@)[ \\t]*!=[ \\t]*NULL\\)[ \\t]*\\{\\n(?P<bind>[ \\t]*)(?P<val>@IDENT@)[ \\t]*=[ \\t]*(?P<call>[A-Za-z_][\\w]*[ \\t]*\\([^\\n;{}=&]+\\));\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{\\n(?P=bind)(?P=val)[ \\t]*=[ \\t]*0\\.0f;\\n(?P=ind)\\}\\n(?P=ind)(?P<flag>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*0;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "beqz[ \\t]+\\$s[0-7],[ \\t]*\\.?\\w+\\n[ \\t]*addu[ \\t]+\\$s[0-7],[ \\t]*\\$zero,[ \\t]*\\$zero"
+        },
+        {
+          "declared_type": {
+            "group": "flag",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "flag",
+            "from": [
+              "ptr",
+              "val"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{flag} = 0;\n{ind}if ({ptr} != NULL) {\n{bind}{val} = {call};\n{ind}} else {\n{bind}{val} = 0.0f;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_zero_flag_before_null_call_else_zero"
+  }
+}
