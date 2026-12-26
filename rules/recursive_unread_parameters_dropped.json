@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "recursive_unread_parameters_dropped",
+  "description": "A function that calls itself with one argument the body uses and one or two more that its body never reads (`void f(Rec *p, s32 a, s32 b)` with `f(p->next, G, 0xFFFFFF);`): a draft or a search took the constants the target keeps in $a1-$a3 across the block (a mask, a global's value) for arguments of the self call. The parameters go from the prototype, the definition and every self call in one child; the compiler then puts the same constants in the argument registers left free, loaded once. unused_parameter_drop takes only a parameter named unused_parameter, and never the calls. Case: a 32-instruction N64 display-tree relocator (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 930 -> 0.",
+  "families": [
+    "recursive_unread_parameters_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?!(?:typedef|return|static)\\b)[A-Za-z_][\\w \\t*]*?[ \\t*])(?P<fn>@IDENT@)[ \\t]*\\((?P<first>[^(),;{}]+),[^(),;{}]+(?:,[^(),;{}]+)?\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^glabel {fn}\\b[\\s\\S]*?^jal {fn}$"
+        }
+      ],
+      "replace": "{head}{fn}({first});",
+      "required": true
+    },
+    {
+      "in": "signature",
+      "match": "(?P<open>\\(?)(?P<first>[^(),]+),[^(),]*?\\b(?P<p>@PARAM1@)[ \\t]*(?:,[^(),]*?\\b(?P<q>@IDENT@)[ \\t]*)?(?P<close>\\)?)$",
+      "replace": "{open}{first}{close}",
+      "required": true,
+      "must_vanish": [
+        "p",
+        "q"
+      ]
+    },
+    {
+      "match": "(?<!\\w)@SAME:fn@\\((?P<x>[^(),;{}]*(?:@PARENS@[^(),;{}]*)?(?:@PARENS@[^(),;{}]*)?),[^(),;{}]*(?:@PARENS@[^(),;{}]*)?(?:@PARENS@[^(),;{}]*)?(?:,[^(),;{}]*(?:@PARENS@[^(),;{}]*)?(?:@PARENS@[^(),;{}]*)?)?\\)",
+      "replace": "{same:fn}({x})",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "recursive_unread_parameters_dropped",
+    "require_all_sites": true
+  }
+}
