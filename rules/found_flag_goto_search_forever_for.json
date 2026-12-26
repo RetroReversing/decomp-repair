@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "id": "found_flag_goto_search_forever_for",
+  "description": "m2c's goto form of a table search with a found flag, `r = 0; found = 0; ..; loop: if (i < n) { if (f(p, k) == 0) { found = 1; r = p; } p += K; i++; if (found == 0) { goto loop; } }`, written as the endless loop it came from, `found = 0; r = 0; ..; for (;;) { if (i < n) { ..; if (found == 0) { continue; } } break; }`, with the flag's zero set before the result's. Only a real loop gives GCC's allocator the loop's weights, which leaves the result and a parameter read in the loop's test on equal priority (4 uses over 16 instructions each); the later zero then shortens the result's life by one instruction, so it no longer ties and the registers fall in the target's order. Each half alone is worse or no better (as `while` with a `break` the loop is rotated and its test copied). Case: two 37-instruction N64 name lookups (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 65 -> 0 from m2c's draft form; the first site also opens the `do { r = p; } while (0);` a search left round the result's set (20 -> 0). Where the zeros are in that order already, only the loop is written (75 -> 0).",
+  "families": [
+    "found_flag_goto_search_forever_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<ra>[ \\t]*(?P<r>@IDENT@) = (?:0|NULL);[ \\t]*\\n)(?P<fa>[ \\t]*(?P<f>@IDENT@) = 0;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?:goto|return|if|else|break|continue)\\b)[^{}:])*?)^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<i>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:goto|break|continue|return|case|default|(?P=l))\\b)[\\s\\S])*?\\b(?P=f) = 1;\\s*)do \\{(?P<x>\\s*(?P=r) = [^;{}]+;)\\s*\\} while \\(0\\);(?P<b2>(?:(?!\\b(?:goto|break|continue|return|case|default|(?P=l))\\b)[\\s\\S])*?)(?P<j>[ \\t]*)if \\((?P=f) == 0\\) \\{\\s*goto (?P=l);\\s*\\}[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{r}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{f}"
+          }
+        }
+      ],
+      "replace": "{fa}{ra}{mid}{i}for (;;) {\n{i}if ({c}) {\n{b}{x:strip}{b2}{j}if ({f} == 0) {\n{j}    continue;\n{j}}\n{i}}\n{i}break;\n{i}}"
+    },
+    {
+      "match": "^(?P<ra>[ \\t]*(?P<r>@IDENT@) = (?:0|NULL);[ \\t]*\\n)(?P<fa>[ \\t]*(?P<f>@IDENT@) = 0;[ \\t]*\\n)(?P<mid>(?:(?!\\b(?:goto|return|if|else|break|continue)\\b)[^{}:])*?)^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<i>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:goto|break|continue|return|case|default|(?P=l))\\b)[\\s\\S])*?\\b(?:(?P=f) = 1;(?:(?!\\b(?:goto|break|continue|return|case|default)\\b)[\\s\\S])*?\\b(?P=r) = |(?P=r) = [^;{}]+;[^;{}]*\\b(?P=f) = 1;)(?:(?!\\b(?:goto|break|continue|return|case|default)\\b)[\\s\\S])*?)(?P<j>[ \\t]*)if \\((?P=f) == 0\\) \\{\\s*goto (?P=l);\\s*\\}[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{r}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{f}"
+          }
+        }
+      ],
+      "replace": "{fa}{ra}{mid}{i}for (;;) {\n{i}if ({c}) {\n{b}{j}if ({f} == 0) {\n{j}    continue;\n{j}}\n{i}}\n{i}break;\n{i}}"
+    },
+    {
+      "match": "^(?P<fa>[ \\t]*(?P<f>@IDENT@) = 0;[ \\t]*\\n)(?P<ra>[ \\t]*(?P<r>@IDENT@) = (?:0|NULL);[ \\t]*\\n)(?P<mid>(?:(?!\\b(?:goto|return|if|else|break|continue)\\b)[^{}:])*?)^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<i>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:goto|break|continue|return|case|default|(?P=l))\\b)[\\s\\S])*?\\b(?P=f) = 1;\\s*)do \\{(?P<x>\\s*(?P=r) = [^;{}]+;)\\s*\\} while \\(0\\);(?P<b2>(?:(?!\\b(?:goto|break|continue|return|case|default|(?P=l))\\b)[\\s\\S])*?)(?P<j>[ \\t]*)if \\((?P=f) == 0\\) \\{\\s*goto (?P=l);\\s*\\}[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{r}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{f}"
+          }
+        }
+      ],
+      "replace": "{fa}{ra}{mid}{i}for (;;) {\n{i}if ({c}) {\n{b}{x:strip}{b2}{j}if ({f} == 0) {\n{j}    continue;\n{j}}\n{i}}\n{i}break;\n{i}}"
+    },
+    {
+      "match": "^(?P<fa>[ \\t]*(?P<f>@IDENT@) = 0;[ \\t]*\\n)(?P<ra>[ \\t]*(?P<r>@IDENT@) = (?:0|NULL);[ \\t]*\\n)(?P<mid>(?:(?!\\b(?:goto|return|if|else|break|continue)\\b)[^{}:])*?)^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<i>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:goto|break|continue|return|case|default|(?P=l))\\b)[\\s\\S])*?\\b(?:(?P=f) = 1;(?:(?!\\b(?:goto|break|continue|return|case|default)\\b)[\\s\\S])*?\\b(?P=r) = |(?P=r) = [^;{}]+;[^;{}]*\\b(?P=f) = 1;)(?:(?!\\b(?:goto|break|continue|return|case|default)\\b)[\\s\\S])*?)(?P<j>[ \\t]*)if \\((?P=f) == 0\\) \\{\\s*goto (?P=l);\\s*\\}[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{r}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{f}"
+          }
+        }
+      ],
+      "replace": "{fa}{ra}{mid}{i}for (;;) {\n{i}if ({c}) {\n{b}{j}if ({f} == 0) {\n{j}    continue;\n{j}}\n{i}}\n{i}break;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "found_flag_goto_search_forever_for"
+  }
+}

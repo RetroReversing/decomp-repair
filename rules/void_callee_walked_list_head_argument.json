@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "void_callee_walked_list_head_argument",
+  "description": "m2c's `f();` after a loop that walks a list from a global, `if (G != NULL) { p = G; do { .. } while (p != NULL); } f();`, where the target loads the head into $a0, tests it there, walks a copy (`lw $a0, %lo(G)($a0); beqz $a0; move $v1, $a0`) and calls f with $a0 never written again: the head is f's argument. It gets a local, `head = G; p = head; while (p != NULL) { .. } f(head);`, and the callee's guessed `(void)` prototype is opened. Without the argument no spelling loads the head into $a0. A `do { } while (0)` a search put round the guard goes with it. The third site takes m2c's later form, which knows the argument from the matched callee but reads the global again for each use (`p = G; if (G != NULL) { .. } f(G, arg1);`): the same local, and a parameter handed on in $a1, which the target never sets, dropped (kept, it is a parameter of its own and one instruction too many), 710 -> 0. Case: two 16-instruction N64 bucket walkers (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 140 -> 0.",
+  "families": [
+    "void_callee_walked_list_head_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<g>@IDENT@) != (?:NULL|0)\\) \\{\\s*(?P<p>@IDENT@) = (?P=g);\\s*do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:break|continue|return|goto|(?P=g))\\b)[^{}])*?)\\s*\\} while \\((?P=p) != (?:NULL|0)\\);\\s*\\}\\s*(?P<f>@IDENT@)\\(\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>[\\w ]+ \\*+)"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$a0, %lo\\({g}\\)\\(\\$\\w+\\)$(?:(?!^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|xori|and|slt|sltu|slti|sltiu|mflo|mfhi|mfc1) \\$a0,)[\\s\\S])*?^(?:addu|move|or) \\$\\w+, \\$a0(?:, \\$zero)?$(?:(?!^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|xori|and|slt|sltu|slti|sltiu|mflo|mfhi|mfc1) \\$a0,)[\\s\\S])*?^jal {f}$"
+        }
+      ],
+      "declare": "{type_of:t}__head;",
+      "replace": "{l}__head = {g};\n{l}{p} = __head;\n{l}while ({p} != NULL) {\n{b}\n{l}}\n{l}{f}(__head);"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)do \\{\\s*if \\((?P<g>@IDENT@) != (?:NULL|0)\\) \\{\\s*(?P<p>@IDENT@) = (?P=g);\\s*do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:break|continue|return|goto|(?P=g))\\b)[^{}])*?)\\s*\\} while \\((?P=p) != (?:NULL|0)\\);\\s*\\}\\s*\\} while \\(0\\);\\s*(?P<f>@IDENT@)\\(\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>[\\w ]+ \\*+)"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$a0, %lo\\({g}\\)\\(\\$\\w+\\)$(?:(?!^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|xori|and|slt|sltu|slti|sltiu|mflo|mfhi|mfc1) \\$a0,)[\\s\\S])*?^(?:addu|move|or) \\$\\w+, \\$a0(?:, \\$zero)?$(?:(?!^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|xori|and|slt|sltu|slti|sltiu|mflo|mfhi|mfc1) \\$a0,)[\\s\\S])*?^jal {f}$"
+        }
+      ],
+      "declare": "{type_of:t}__head;",
+      "replace": "{l}__head = {g};\n{l}{p} = __head;\n{l}while ({p} != NULL) {\n{b}\n{l}}\n{l}{f}(__head);"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@) = (?P<g>@IDENT@);\\s*if \\((?P=g) != (?:NULL|0)\\) \\{\\s*do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:break|continue|return|goto|(?P=g))\\b)[^{}])*?)\\s*\\} while \\((?P=p) != (?:NULL|0)\\);\\s*\\}\\s*(?P<f>@IDENT@)\\((?P=g)(?P<rest>[^();]*)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>[\\w ]+ \\*+)"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$a0, %lo\\({g}\\)\\(\\$\\w+\\)$(?:(?!\\$a1|^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|xori|and|slt|sltu|slti|sltiu|mflo|mfhi|mfc1) \\$a0,)[\\s\\S])*?^(?:addu|move|or) \\$\\w+, \\$a0(?:, \\$zero)?$(?:(?!\\$a1|^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|xori|and|slt|sltu|slti|sltiu|mflo|mfhi|mfc1) \\$a0,)[\\s\\S])*?^jal {f}\\n(?!\\w+ \\$a1,)"
+        }
+      ],
+      "declare": "{type_of:t}__head;",
+      "replace": "{l}__head = {g};\n{l}{p} = __head;\n{l}while ({p} != NULL) {\n{b}\n{l}}\n{l}{f}(__head);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[\\w ]+[ *])(?P<n>@SAME:f@)\\((?:void|void \\*(?:, s32)?)\\);",
+      "replace": "{h}{n}();",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "void_callee_walked_list_head_argument"
+  }
+}
