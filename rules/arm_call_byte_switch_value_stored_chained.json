@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "arm_call_byte_switch_value_stored_chained",
+  "description": "A call's result kept in a local, stored through a stepped pointer and switched on (`c = f(x); *p++ = c; switch (c)`), written as one expression, `switch (c = *p++ = f(x))`, with the byte callee declared `s32`. Thumb GCC 3.0 then copies the pointer, stores, and widens the value for the switch after the store, as in the target; either edit alone is worse. Case: a GBA packet encoder (gcc-3.0-gba -Os), 670 -> 120.",
+  "families": [
+    "arm_call_byte_switch_value_stored_chained"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?P<f>@IDENT@)@PARENS@)[ \\t]*;[ \\t]*\\n[ \\t]*\\*(?P<p>@IDENT@)\\+\\+[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n[ \\t]*switch[ \\t]*\\([ \\t]*(?P=v)[ \\t]*\\)",
+      "replace": "{lead}switch ({v} = *{p}++ = {call})"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>(?:extern[ \\t]+)?)(?:u8|s8)(?P<rest>[ \\t]+@SAME:f@[ \\t]*\\()",
+      "replace": "{lead}s32{rest}"
+    }
+  ],
+  "children": {
+    "all": "arm_call_byte_switch_value_stored_chained"
+  }
+}
