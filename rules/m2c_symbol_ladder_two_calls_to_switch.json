@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_symbol_ladder_two_calls_to_switch",
+  "description": "A 3-way nested `!=` ladder that assigns one symbol/value local and immediately passes it to two consecutive calls (`if (v != A) { if (v != B) { s = C; } else { s = B_VAL; } } else { s = A_VAL; } f1(x, k1, s); f2(x, k2, s);`), rewritten as `switch (v)` with both calls inside each case and `break;`. KMC GCC 2.7.2 cross-jumps the trailing calls and hoists argument setup into the branch delay slots, which m2c drafts as a shared local and tail calls outside the `if`. Case: rainbow-six `func_80032788` (94 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **1005 -> 175** on the saved raw draft and **1145 -> 315** on typed `Obj`/`Group` C standalone.",
+  "families": [
+    "m2c_symbol_ladder_two_calls_to_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<v>[^;{}()\\n]+?)[ \\t]*!=[ \\t]*(?P<c0>\\d+)\\)[ \\t]*\\{\\s*if[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*(?P<c1>\\d+)\\)[ \\t]*\\{\\s*(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<vd>@IDENT@);\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=s)[ \\t]*=[ \\t]*(?P<v1>@IDENT@);\\s*\\}\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=s)[ \\t]*=[ \\t]*(?P<v0>@IDENT@);\\s*\\}\\s*(?P<f1>@IDENT@)\\((?P<pre1>[^;{}()]*?)(?P=s)(?P<post1>[^;{}()]*)\\);\\s*(?P<f2>@IDENT@)\\((?P<pre2>[^;{}()]*?)(?P=s)(?P<post2>[^;{}()]*)\\);(?![\\s\\S]*\\b(?P=s)\\b)",
+      "where": [
+        {
+          "asm_matches": "\\bbeqz\\s+\\$\\w+,\\s*\\S+\\s*\\n[\\s\\S]*?\\bbeq\\s+\\$\\w+,\\s*\\$\\w+,\\s*\\S+"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {c0}:\n{lead}    {f1}({pre1}{v0}{post1});\n{lead}    {f2}({pre2}{v0}{post2});\n{lead}    break;\n{lead}case {c1}:\n{lead}    {f1}({pre1}{v1}{post1});\n{lead}    {f2}({pre2}{v1}{post2});\n{lead}    break;\n{lead}default:\n{lead}    {f1}({pre1}{vd}{post1});\n{lead}    {f2}({pre2}{vd}{post2});\n{lead}    break;\n{lead}}",
+      "drop_unused": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_symbol_ladder_two_calls_to_switch"
+  }
+}
