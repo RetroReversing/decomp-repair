@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_first_set_reads_dying_local_in_place",
-  "description": "A float local whose first statement reads another float local that nothing reads afterwards, `v0 = E; .. v = v0 * 0.5f + p; .. v ..`: one variable for both, `v0 = v0 * 0.5f + p; .. v0 ..`, every later `v` reading it and `v` gone. The source updated the value in place; as two locals GCC has two pseudos and a copy between two float registers where the target computes into the first one's register. One child per such statement (at most 8); none while the new local is mentioned before the statement. The rule only proposes: `never_read_after` says the old value is dead, the judge says whether one variable is the target's. KMC GCC 2.7.2 -O2 -g on an N64 game: 25 -> 0.",
+  "description": "A float local whose first statement reads another float local that nothing reads afterwards, `v0 = E; .. v = v0 * 0.5f + p; .. v ..`: one variable for both, `v0 = v0 * 0.5f + p; .. v0 ..`, every later `v` reading it and `v` gone. The source updated the value in place; as two locals GCC has two pseudos and a copy between two float registers where the target computes into the first one's register. One child per such statement (at most 8); none while the new local is mentioned before the statement. The rule only proposes: `never_read_after` says the old value is dead, the judge says whether one variable is the target's. KMC GCC 2.7.2 -O2 -g on an N64 game: 25 -> 0. A second site takes the sum built in two steps, `t = x + p->m; t += v; .. t ..` with v dead after it, as `v += x + p->m; .. v ..`, also when t held another value earlier: the running value stays in v's register and the bracketed sum gets a scratch one (`add.s $f0, $f8, $f0; add.s $f6, $f6, $f0`). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 69-instruction channel pitch setter of an N64 audio player: 25 -> 0.",
   "families": [
     "float_first_set_reads_dying_local_in_place"
   ],
@@ -46,6 +46,44 @@
         "b"
       ],
       "replace": "{lead}{a} = {pre}{a}{post};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<sum>[^;{}=]*);\\s*(?P=b)[ \\t]*\\+=[ \\t]*(?P<a>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "a"
+        },
+        {
+          "group_lacks": {
+            "group": "sum",
+            "word": "{a}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){b}\\b",
+          "replace": "{a}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "b"
+      ],
+      "replace": "{lead}{a} += {sum:strip};"
     }
   ],
   "children": {
