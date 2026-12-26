@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "tested_global_first_read_through_pointer",
+  "description": "A global compared with a constant in an `if` whose further terms (or body) read it again, `if (G < 4 || in_range() || in_state()) { .. }`, where the target loads it, tests it, and loads it a second time straight after the branch (`lui; lhu; sltiu; bnez L; nop; lui; lhu`): the first read written through a pointer local, `T *p = &G; if (*p < 4 || ..)`. By name, GCC 2.7.2's first cse pass gives both reads one register and the second load is gone; read through the pointer the load has another address when cse meets the second one, so both stay, and the address is folded back into `%lo(G)` later. It needs no `volatile`: declaring the global volatile splits the other reads the target shares and scores worse. Case: an N64 camera reset (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 46 instructions): 320 -> 0, the step after masked_flag_guard_chain_u8_inline_predicates.",
+  "families": [
+    "tested_global_first_read_through_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\([ \\t]*(?:\\([ \\t]*(?:u8|u16|s8|s16|u32|s32)[ \\t]*\\)[ \\t]*)?(?P<g>@IDENT@)[ \\t]*(?P<op><=|>=|==|!=|<|>)[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?)(?P<rest>[ \\t]*(?:\\|\\||&&)[^;{}]*)?\\)[ \\t]*\\{(?P<body>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^l[bhw]u? (?P<r>\\$\\w+), %lo\\({g}\\)\\([^\\n]*\\n(?:slti|sltiu|andi|addiu|xori) [^\\n]*\\n(?:[a-z]+ [^\\n]*\\n)?b\\w+ [^\\n]*\\nnop\\n(?:\\S+:\\n)?lui [^\\n]*%hi\\({g}\\)\\nl[bhw]u? [^\\n]*%lo\\({g}\\)"
+        }
+      ],
+      "replace": "{i}{\n{i}    __typeof__({g}) *__repair_first = &{g};\n{i}    if (*__repair_first {op} {k}{rest}) {{body}}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "tested_global_first_read_through_pointer"
+  }
+}
