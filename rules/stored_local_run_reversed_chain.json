@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "stored_local_run_reversed_chain",
+  "description": "An integer local set from a read and stored two or three times on the next lines, `t = p->b; A = t; B = t; C = t;`, written as one chain that keeps the order of the stores, `C = B = A = p->b;` (a chain stores its last target first), the local gone. m2c names the value; at -O1 IDO gives a chain's value registers of its own, a second one after the first store (`lbu $s1, 0x369($t3); .. sb $s1; .. sb $s0; .. sb $s0`), and a local, even a `register` one, others. Different from float_literal_store_triple_chain (literals) and chained_field_stores (records). Case: a 111-instruction N64 colour fade (ido-5.3 -g3 -O1 -mips1), two runs, 220 -> 0; the chain in the lines' own order 80. A second N64 function (IDO): 2760 -> 0.",
+  "families": [
+    "stored_local_run_reversed_chain",
+    "stored_local_run_reversed_chain_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;\\n={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?!(?P=t)\\b)(?P<a>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;\\n[ \\t]*(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?!(?P=t)\\b)(?P<b>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;\\n[ \\t]*(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?!(?P=t)\\b)(?P<c>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;(?![ \\t]*\\n[^;\\n={}]*=[ \\t]*(?P=t)[ \\t]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{c:strip} = {b:strip} = {a:strip} = {e:strip};",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;\\n={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?!(?P=t)\\b)(?P<a>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;\\n[ \\t]*(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?!(?P=t)\\b)(?P<b>[^;\\n={}]+?)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;(?![ \\t]*\\n[^;\\n={}]*=[ \\t]*(?P=t)[ \\t]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b:strip} = {a:strip} = {e:strip};",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "stored_local_run_reversed_chain",
+    "each": {
+      "family": "stored_local_run_reversed_chain_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
