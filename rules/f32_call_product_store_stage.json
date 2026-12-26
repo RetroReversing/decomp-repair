@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "f32_call_product_store_stage",
+  "description": "Stage a float-returning call times an f32 field in a fresh f32 local immediately before its pointer store. The target must multiply the float return into the second result register and store that register. Both addresses are fixed offsets of the same unqualified pointer parameter, and its address must not escape. The complete RHS is evaluated once in the same block. Verified for one IDO ncc case: 10 to 0.",
+  "families": [
+    "float_value_stage"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 106,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "swc1",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<parameters>[ \\t]*void[ \\t]*\\*[ \\t]*(?P<base>@IDENT@)[ \\t]*)\\Z",
+      "present": true,
+      "required": true,
+      "replace": "{parameters}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<prototype>(?:extern[ \\t]+)?f32[ \\t]+(?P<callee>@IDENT@)[ \\t]*\\([ \\t]*f32[ \\t]*\\)[ \\t]*;)[ \\t]*$",
+      "present": true,
+      "required": true,
+      "replace": "{prototype}",
+      "where": [
+        {
+          "asm_matches": "^jal {callee}$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<previous>@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;)[ \\t]*\\n(?P=lead)(?P<lhs>\\*[ \\t]*\\([ \\t]*f32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<ptrdst>@SAME:base@)[ \\t]*\\+[ \\t]*(?P<dst>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\))[ \\t]*=[ \\t]*(?P<rhs>(?P<f>@SAME:callee@)[ \\t]*\\([ \\t]*\\([ \\t]*f32[ \\t]*\\)[ \\t]*@PARENS@[ \\t]*\\)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\([ \\t]*f32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<ptrsrc>@SAME:base@)[ \\t]*\\+[ \\t]*(?P<src>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\))[ \\t]*;",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\b(?:result|volatile|asm|__asm__)\\b|&[ \\t\\r\\n(]*{ptrdst}\\b"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b(?:result|volatile|asm|__asm__)\\b|&[ \\t\\r\\n(]*{ptrdst}\\b"
+          }
+        },
+        {
+          "asm_matches": "(?i)^jal {f}\\n[^\\n]+\\nlw (?P<base_reg>\\$a0), [^\\n]+\\(\\$sp\\)\\nlwc1 (?P<factor>(?!(?:\\$fv0|\\$f0),)\\$\\w+), {src}\\((?P=base_reg)\\)\\nmul\\.s (?P<product>\\$fv1|\\$f2), (?:\\$fv0|\\$f0), (?P=factor)\\nswc1 (?P=product), {dst}\\((?P=base_reg)\\)$"
+        }
+      ],
+      "declare": "f32 result;",
+      "replace": "{lead}{previous}\n{lead}result = {rhs};\n{lead}{lhs} = result;"
+    }
+  ],
+  "children": {
+    "all": "float_value_stage",
+    "require_all_sites": true
+  }
+}
