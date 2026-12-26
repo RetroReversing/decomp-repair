@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "m2c_pointer_byte_step_back",
+  "description": "m2c writes a byte step back through a typed pointer (`p -= 8;`), which C scales by the element size; as bytes, `(s8 *)p -= 8;`. The forward step is pointer_byte_offset_cast's.",
+  "families": ["m2c_pointer_byte_step_back"],
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?:s16|u16|short|s32|u32|int|f32|M2C_UNK)[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)[ \\t]*[;,)][\\s\\S]*?\\n[ \\t]*)(?P=var)[ \\t]*-=[ \\t]*(?P<n>0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*;",
+      "replace": "{head}(s8 *){var} -= {n};"
+    }
+  ],
+  "children": {"all": "m2c_pointer_byte_step_back"}
+}
