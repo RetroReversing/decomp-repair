@@ -134,7 +134,7 @@ fn build(source: &[char], name: &[char], v: &str, first: i64, start_line: (usize
         number(&g(3))?
     };
     let inner = slice(clean, body.0, body.1);
-    if begin >= n || re(&format!(r"\bcontinue\b|\b{i}\s*(?:=(?!=)|\+\+|--|[-+*/]=)|(?:\+\+|--)\s*{i}\b|&\s*{i}\b")).search(inner, 0).is_some() {
+    if begin >= n || re(&format!(r"\bcontinue\b|\b{i}\s*(?:=(?!=)|\+\+|--|[-+*/]=)|(?:\+\+|--)\s*{i}\b|(?&)\s*{i}\b")).search(inner, 0).is_some() {
         return None;
     }
     // The slots: whole rows from the counter's zero, one type.

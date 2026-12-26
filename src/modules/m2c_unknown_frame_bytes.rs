@@ -133,7 +133,7 @@ fn build(source: &[char], name: &[char], asm: &[char]) -> Option<Text> {
     let is_set = |s: usize, e: usize| {
         set_after.search(slice(clean, e, end), 0).is_some() || (s >= 2 && matches!(text(slice(clean, s - 2, s)).as_str(), "++" | "--"))
     };
-    let taken = |n: &str| re(&format!(r"&\s*{n}\b")).search(body, 0).is_some();
+    let taken = |n: &str| re(&format!(r"(?&)\s*{n}\b")).search(body, 0).is_some();
     let read = |l: &Local| {
         all(&format!(r"\b{}\b", l.name)).iter().any(|m| {
             let (s, e) = (m[0].unwrap_or(0), m[1].unwrap_or(0));
