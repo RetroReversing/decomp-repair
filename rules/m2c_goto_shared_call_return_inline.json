@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_shared_call_return_inline",
+  "description": "m2c's reading of GCC 2.x's cross-jumped call-and-return tail: earlier arms assign a shared argument local and jump to a label inside the last arm (`var = K; goto block_N;`), while the last arm assigns the same local and falls through into `block_N: fn(..., var, ...); return R;`. Writing the call and `return R;` directly in each arm with its own value (and dropping the unused local) lets GCC 2.7.2 cross-jump the calls itself and emit the exact `beqz`/`bc1f` + `move $a0` + `j` tail layout. Case: `func_8002FC60` (61 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **1130 -> 0** (and **1290 -> 160** under `-O2`).",
+  "families": [
+    "m2c_goto_shared_call_return_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<last>-?(?:0x[0-9A-Fa-f]+|\\d+)|@IDENT@);[ \\t]*\\n(?P<lab>@IDENT@):[ \\t]*\\n[ \\t]*(?P<head>(?:@IDENT@ = )?@IDENT@\\((?:[^;(){}]*,[ \\t]*)?)(?P=v)(?P<rest>(?:, [^;(){}]*)?\\);)[ \\t]*\\n[ \\t]*(?P<ret>return [^;\\n{}]*;)[ \\t]*\\n(?![\\s\\S]*\\bgoto\\s+(?P=lab)\\s*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bgoto {lab};"
+          }
+        }
+      ],
+      "replace": "{ind}{head}{last}{rest}\n{ind}{ret}\n",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<ai>[ \\t]*){v} = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+)|@IDENT@);\\s*\\n[ \\t]*goto {lab};[ \\t]*\\n",
+          "replace": "{ai}{head}{k}{rest}\n{ai}{ret}\n"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_shared_call_return_inline"
+  }
+}
