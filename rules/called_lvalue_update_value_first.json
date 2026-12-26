@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "called_lvalue_update_value_first",
+  "description": "An update through a pointer that a call returns, spelled with the call on both sides (`*var(p, id) = *var(p, id) + 1;`), where the target calls once, loads the value into a saved register, and only then calls again for the address to store to (`jal var; lhu $s0, 0x0($v0); ...; jal var; addiu $s0, $s0, 1; sh $s0, 0x0($v0)`). GCC expands the left side's call first and keeps its address instead, so the value is read into a local of its own, stepped, then stored. Both calls stay, in the order the target makes them. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 script interpreter of 1170 instructions, its increment and decrement operators, and its add and subtract operators, whose right side is a call too, four sites in one child: 1740 -> 0.",
+  "families": [
+    "called_lvalue_update_value_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>\\*\\((?P<t>s8|u8|s16|u16|s32|u32) \\*\\)[ ]?(?P<f>@IDENT@)@PARENS@) = (?P=lv) (?P<op>[-+|&^]) (?P<e>[^;{}\\n?]+);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\nl[bhw]u? (?P<r>\\$s\\d), 0x0\\(\\$v0\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {t} __value;\n{lead}    __value = {lv};\n{lead}    __value {op}= {e};\n{lead}    {lv} = __value;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>\\*(?P<f>@IDENT@)@PARENS@) = (?P=lv) (?P<op>[-+|&^]) (?P<e>[^;{}\\n?]+);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\nlhu? (?P<r>\\$s\\d), 0x0\\(\\$v0\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s16 __value;\n{lead}    __value = {lv};\n{lead}    __value {op}= {e};\n{lead}    {lv} = __value;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>\\*(?P<f>@IDENT@)@PARENS@) = (?P=lv) (?P<op>[-+|&^]) (?P<e>[^;{}\\n?]+);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\nlw (?P<r>\\$s\\d), 0x0\\(\\$v0\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __value;\n{lead}    __value = {lv};\n{lead}    __value {op}= {e};\n{lead}    {lv} = __value;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "called_lvalue_update_value_first"
+  }
+}
