@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "float_average_divided_in_accumulator",
+  "description": "An `f32` accumulator divided twice where it is stored, `a[i] = (f32) ((f64) sum / K) / (f32) n;`, with both divisions made in the accumulator itself: `sum /= K; sum /= n; a[i] = sum;`. In one statement each quotient is a temporary of its own that takes `$f0`, so the accumulator sits in `$f4`; in place, everything after the loop stays in the accumulator's `$f2` (`cvt.d.s $f2, $f2; div.d $f2, $f2, $f0`). Dividing only the first in place leaves two rows. Only where the local is not read again. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 47-instruction function averaging a list of halfwords: 50 -> 0 alone.",
+  "families": ["float_average_divided_in_accumulator"],
+  "archs": ["mips"],
+  "order": 63,
+  "gate": [{"asm_has": ["div.s"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<to>[^;{}\\n=]*[^;{}\\n=!<>+*/%&|^ -]) = \\(f32\\) ?\\(\\(f64\\) ?(?P<v>@IDENT@) / (?P<k>[^;{}\\n()]+)\\) / (?:\\(f32\\) ?)?(?P<n>[^;{}\\n]+);",
+      "where": [
+        {"declared_as": {"group": "v", "type": "f32|float"}},
+        {"never_read_after": "v"},
+        {"group_lacks": {"group": "to", "word": "{v}"}},
+        {"group_lacks": {"group": "n", "word": "{v}"}}
+      ],
+      "replace": "{lead}{v} /= {k};\n{lead}{v} /= {n};\n{lead}{to} = {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<to>[^;{}\\n=]*[^;{}\\n=!<>+*/%&|^ -]) = \\(?(?P<v>@IDENT@) / (?P<k>[^;{}\\n()/]+)\\)? / (?:\\(f32\\) ?)?(?P<n>[^;{}\\n/]+);",
+      "where": [
+        {"declared_as": {"group": "v", "type": "f32|float"}},
+        {"never_read_after": "v"},
+        {"group_lacks": {"group": "to", "word": "{v}"}},
+        {"group_lacks": {"group": "n", "word": "{v}"}}
+      ],
+      "replace": "{lead}{v} /= {k};\n{lead}{v} /= {n};\n{lead}{to} = {v};"
+    }
+  ],
+  "children": {"all": "float_average_divided_in_accumulator"}
+}
