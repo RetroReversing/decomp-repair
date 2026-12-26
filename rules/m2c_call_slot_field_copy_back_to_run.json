@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_call_slot_field_copy_back_to_run",
+  "description": "The last copy of a run of field copies, `F(d, u16 *, 4) = F(s, u16 *, 6); ..; F(d, u16 *, 0xA) = F(s, u16 *, 0xC); r = f();`, that m2c lists after the constant and local stores to the same record because the target has its store in the delay slot of the call: written back below the run's other copies. The scheduler loads it early and stores it last; the order of the copies' temporaries and the first run's stores tell. Only where the target stores that offset in a `jal`'s slot, with no call, brace or read of the source record between. Case: a 197-instruction N64 table-entry set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 495 -> 70, then 0 with m2c_field_record_view.",
+  "families": [
+    "m2c_call_slot_field_copy_back_to_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<run>[ \\t]*M2C_FIELD\\((?P<d>@IDENT@), (?P<t>\\w+) \\*, \\w+\\) = (?:\\((?P=t)\\) ?)?M2C_FIELD\\((?P<s>@IDENT@), (?P=t) \\*, \\w+\\);\\n[ \\t]*M2C_FIELD\\((?P=d), (?P=t) \\*, \\w+\\) = (?:\\((?P=t)\\) ?)?M2C_FIELD\\((?P=s), (?P=t) \\*, \\w+\\);\\n)(?P<mid>(?:(?!(?<=\\w)(?<!M2C_FIELD)\\(|\\b(?P=s)\\b|[{}:])[\\s\\S])*?;\\n)(?P<copy>[ \\t]*M2C_FIELD\\((?P=d), (?P=t) \\*, (?P<k>\\w+)\\) = (?:\\((?P=t)\\) ?)?M2C_FIELD\\((?P=s), (?P=t) \\*, \\w+\\);\\n)(?=[^;\\n]*\\b(?!M2C_FIELD\\b)(?P<f>@IDENT@)\\([^;\\n]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\ns[bhw] \\$\\w+, {k}\\(\\$\\w+\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{k}"
+          }
+        }
+      ],
+      "replace": "{run}{copy}{mid}"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_slot_field_copy_back_to_run"
+  }
+}
