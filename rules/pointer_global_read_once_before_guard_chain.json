@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "pointer_global_read_once_before_guard_chain",
+  "description": "A setter's tail that reads one pointer global several times behind a guard, `f(K); if (G < 4 || ..) { .. } A = P; G |= K; X = 0; Y = 1; W = ((s32 *)P)[1]; h(P);`, where the target loads P once, before the guard's first branch, and keeps it (`lui $a0; lw $a0, %lo(P)($a0); sltiu; bnez`): the tail was a function inlined with P as its argument. Written as a block with a local for the argument, `f(K); { void *__arg = P; if (..) { .. } A = __arg; G |= K; W = *(s32 *)((s8 *)__arg + 4); X = 0; Y = 1; h(__arg); }`. The word is read through a cast sum and stored before the constant stores: as `[1]`, or last, the load is scheduled above the flag's store. Every copy of the tail changes in one child. KMC GCC 2.7.2 -mips3 -O2, an N64 camera action's end, after early_return_arms_tail_into_both_arms: 1065 -> 0 (the local alone 590, the word's place and cast alone 530).",
+  "families": [
+    "pointer_global_read_once_before_guard_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<call>@IDENT@[ \\t]*\\([^;{}]*\\);)[ \\t]*\\n(?P<guard>[ \\t]*if[ \\t]*\\([^;{}]*\\)[ \\t]*\\{[^{}]*\\}[ \\t]*\\n)(?P<s1>[ \\t]*@IDENT@[ \\t]*=[ \\t]*)(?P<p>@IDENT@);[ \\t]*\\n(?P<flag>[ \\t]*@IDENT@[ \\t]*\\|=[^;{}]*;[ \\t]*\\n)(?P<consts>[ \\t]*@IDENT@[ \\t]*=[ \\t]*-?\\w+;[^{}()*>]*\\n)(?P<w>[ \\t]*@IDENT@[ \\t]*=[ \\t]*)\\(\\((?P<t>[us]32)[ \\t]*\\*\\)[ \\t]*(?P=p)\\)\\[(?P<n>\\d+)\\];[ \\t]*\\n(?P<h>[ \\t]*@IDENT@[ \\t]*\\()(?:(?P=p))?\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<pt>\\w+(?: \\w+)? \\*+)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "guard",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "consts",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({p}\\)\\((?P=r)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?b\\w+ [^\\n]*$[\\s\\S]*^lw \\$\\w+, 0x{=n*4:X}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{i}{call}\n{i}{\n{i}{type_of:pt}__arg = {p};\n{guard}{s1}__arg;\n{flag}{w}*({t} *)((s8 *)__arg + {=n*4});\n{consts}{h}__arg);\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "pointer_global_read_once_before_guard_chain"
+  }
+}
