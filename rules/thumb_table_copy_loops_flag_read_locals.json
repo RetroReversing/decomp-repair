@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "thumb_table_copy_loops_flag_read_locals",
+  "description": "Two table copy loops through one global pointer and the flag test behind them, each value in a local: `src = TABLE;` before the first loop and `src[i]` in it; the global pointer read into a block local in the second loop's body (`do { g = G; } while (0); g->m[i] = t[i];`); and the member the next `if` tests first, read into a local under three one-shot loops. Each is no better alone (20 -> 20, 130 and 20), since they trade the registers of one pointer and one counter; together they are exact. Taken when the target walks both tables with `ldm rN!`. Case: a 609-instruction GBA sound setup routine (agbcc -mthumb-interwork -O2), 20 -> 0 behind thumb_call_first_argument_operation_in_call and conditional_add_ternary.",
+  "families": [
+    "thumb_table_copy_loops_flag_read_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*(?P=i)[ \\t]*<=?[ \\t]*\\w+;[ \\t]*(?:(?P=i)\\+\\+|\\+\\+(?P=i))\\))\\s*\\{(?P<pre>[^{}]*?)(?P<dst>(?P<g>@IDENT@)->@IDENT@\\[(?P=i)\\])[ \\t]*=[ \\t]*(?P<sym>@IDENT@)\\[(?P=i)\\];\\s*\\}(?P<gap>\\s*)(?P<head2>for[ \\t]*\\([ \\t]*(?P=i)[ \\t]*=[ \\t]*0;[ \\t]*(?P=i)[ \\t]*<=?[ \\t]*\\w+;[ \\t]*(?:(?P=i)\\+\\+|\\+\\+(?P=i))\\))\\s*\\{\\s*(?P=g)->(?P<m2>@IDENT@)\\[(?P=i)\\][ \\t]*=[ \\t]*(?P<t>@IDENT@)\\[(?P=i)\\];\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<elt>(?:const )?\\w+(?: \\w+)?) \\[\\w*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<rec>\\w+(?: \\w+)? \\*)"
+          }
+        },
+        {
+          "asm_matches": "^ldm r\\d!, \\{r\\d\\}\\n[\\s\\S]*?^ldm r\\d!, \\{r\\d\\}$"
+        }
+      ],
+      "declare": "const {type_of:elt} *__src_{sym};",
+      "replace": "{lead}__src_{sym} = {sym};\n{lead}{head} {{pre}{dst} = __src_{sym}[{i}]; }{gap}{head2} { {type_of:rec}__g; do { __g = {g}; } while (0); __g->{m2}[{i}] = {t}[{i}]; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<read>[^;{}\\n]*?->(?P<f>@IDENT@))[ \\t]*(?P<rest>(?:!=|==)[ \\t]*\\w+[ \\t]*\\|\\|[^;{}\\n]*\\)\\s*\\{)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\[\\w+\\] = \\w+\\[\\w+\\];\\s*\\}\\s*(?:\\w+ = \\w+;\\s*)?\\Z"
+          }
+        }
+      ],
+      "declare": "u32 __flag_{f};",
+      "replace": "{lead}do { do { do { __flag_{f} = {read}; } while (0); } while (0); } while (0);\n{lead}if (__flag_{f} {rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_table_copy_loops_flag_read_locals",
+    "require_all_sites": true
+  }
+}

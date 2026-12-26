@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_two_level_lookup_value_local",
+  "description": "A lookup through two tables, `i = t[i]; t = other; t += i << 4; .. y &= 3; .. x &= 3; x += y; return t[x];`, with the first table's value, the shared mask and the result in one new word local: `v = t[i]; .. v <<= 4; t += v; .. v = 3; y &= v; .. x &= v; .. v = t[x]; return v;`, and a byte or halfword return type widened to a word. Through the return's copy that one local prefers r0, where GCC 2.96 hands out r3 first. Taken when the target masks through r0 and loads its result into r0 right before it returns. Case: a 21-instruction GBA collision map lookup (camelot-gcc -O1 -mthumb), 30 -> 0; the parts alone score 10 to 30.",
+  "families": [
+    "thumb_two_level_lookup_value_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*(?P<t>@IDENT@)\\[(?P=i)\\];(?P<base>\\s*(?P=t)\\s*=\\s*[^;{}]+;)\\s*(?P=t)\\s*\\+=\\s*(?P=i)\\s*<<\\s*(?P<k>\\w+);(?P<mid>[^{}]{0,200}?)\\s*(?P<y>@IDENT@)\\s*&=\\s*(?P<m>\\w+);(?P<shift>[^;{}]*;)\\s*(?P<x>@IDENT@)\\s*&=\\s*(?P=m);(?P<add>\\s*(?P=x)\\s*\\+=\\s*(?P=y);)\\s*return\\s+(?P=t)\\[(?P=x)\\];",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "shift",
+            "word": "{i}"
+          }
+        },
+        {
+          "asm_matches": "^ands r\\d, r0\\n[\\s\\S]{0,120}?ldr[bh]? r0, \\[r\\d, r\\d\\]\\n(?:pop|bx) "
+        }
+      ],
+      "declare": "unsigned int __value_{i};",
+      "replace": "{lead}__value_{i} = {t}[{i}];{base}\n{lead}__value_{i} <<= {k};\n{lead}{t} += __value_{i};{mid}\n{lead}__value_{i} = {m};\n{lead}{y} &= __value_{i};{shift}\n{lead}{x} &= __value_{i};{add}\n{lead}__value_{i} = {t}[{x}];\n{lead}return __value_{i};"
+    },
+    {
+      "in": "return_type",
+      "companion": true,
+      "match": "\\b(?:u8|u16|unsigned char|unsigned short)\\b",
+      "replace": "unsigned int"
+    }
+  ],
+  "children": {
+    "all": "thumb_two_level_lookup_value_local"
+  }
+}

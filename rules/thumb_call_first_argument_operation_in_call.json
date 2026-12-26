@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_call_first_argument_operation_in_call",
+  "description": "A call's first argument computed into a local that the function also uses for something else, `i = a * b; n = f(i, 1000);`, written in the call: `n = f(a * b, 1000);`. The local is one pseudo with all its uses (a loop counter, say), so GCC gives it a register of its own and copies it into r0; the expression alone is computed in r0. Taken when the target's last operation before the `bl` writes r0, for every such call at once and one at a time. A local set only once is what `inline_reads` rules already fold; this one is set again later, so only its next read goes. Case: a 609-instruction GBA sound setup routine (agbcc -mthumb-interwork -O2), 85 -> 25, then conditional_add_ternary 20.",
+  "families": [
+    "thumb_call_first_argument_operation_in_call",
+    "thumb_call_first_argument_operation_in_call_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^=;{}?\\n]*[^=;{}?\\n(,][ \\t]*[-+*/&|^][^=;{}?\\n]*);[ \\t]*\\n[ \\t]*(?P<out>(?:[^;{}=()\\n]*=[ \\t]*)?)(?P<f>@IDENT@)\\((?P=t)(?P<rest>,[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{t}"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "asm_matches": "^(?:muls|adds|subs|ands|orrs|eors) r0, [^\\n]*\\n(?:(?!bl )[^\\n]*\\n)?(?:(?!bl )[^\\n]*\\n)?bl "
+        }
+      ],
+      "replace": "{lead}{out}{f}({e:strip}{rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_first_argument_operation_in_call",
+    "each": {
+      "family": "thumb_call_first_argument_operation_in_call_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
