@@ -2261,6 +2261,175 @@ fn arm_steps(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
 
 /// `t = p + 8; q[i] = t; p = t + n * 6;`, one cursor m2c split at each step: `p = p + 8; q[i] = p; p = p + n * 6;`.
 /// Returns whether anything was joined.
+/// Rows m2c numbers itself (`(2 * 0x10) + &table`), counted by the local that ends as their number: `table[n]`, `n++`
+/// after a row's last use, and the loop that carries on from there steps it too. `n = 4;` in each arm says how many rows
+/// that arm wrote; the target's offsets are what the compiler made of `n` while it still knew its value.
+fn counted_rows(body: &mut Vec<S>, cx: &Cx) -> bool {
+    // the distance between two rows, from the loops that walk a table
+    let mut strides: BTreeMap<String, i64> = BTreeMap::new();
+    let table = |e: &E| match e {
+        E::Un("&", s) => match &**s {
+            E::Id(s) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let row = |e: &E| -> Option<(String, Lin)> {
+        let bare = matches!(e, E::Un("&", _) | E::Bin(..) | E::Cast(..));
+        let l = (bare && cx.ty(e).is_some_and(|t| t.is_ptr())).then(|| cx.lin(e))?;
+        let mut names = l.t.iter().filter(|a| a.1 == 1).filter_map(|a| table(&a.0));
+        let name = names.next()?;
+        names.next().is_none().then_some((name, l))
+    };
+    each_expr(body, &mut |e| {
+        if let Some((s, l)) = row(e) {
+            if let [(E::Id(_), k)] = l.t.iter().filter(|a| table(&a.0).is_none()).collect::<Vec<_>>()[..] {
+                let kept = strides.entry(s).or_insert(*k);
+                if *kept != *k {
+                    *kept = 0;
+                }
+            }
+        }
+    });
+    strides.retain(|_, k| *k > 1);
+    if strides.is_empty() {
+        return false;
+    }
+    /// The lists that set `n`, each set being a number, or a loop's counter and a number.
+    fn arms(b: &[S], n: &str, inside: bool, out: &mut usize, other: &mut bool) {
+        for s in b {
+            if let S::Expr(E::Asg(op, a, _)) = s {
+                if **a == id(n) {
+                    *out += 1;
+                    *other |= inside || *op != "=";
+                }
+            }
+            let looped = inside || matches!(s, S::For(..) | S::While(..) | S::Do(..) | S::Loop(_) | S::Switch(..));
+            for x in bodies(s) {
+                arms(x, n, looped, out, other);
+            }
+        }
+    }
+    /// The list with its rows counted, or `None`.
+    fn list(b: &[S], n: &str, cx: &Cx, strides: &BTreeMap<String, i64>, row: &dyn Fn(&E) -> Option<(String, Lin)>) -> Option<Vec<S>> {
+        let at = b.iter().position(|s| matches!(s, S::Expr(E::Asg("=", a, _)) if **a == id(n)))?;
+        let S::Expr(E::Asg(_, _, v)) = &b[at] else { return None };
+        let end = cx.lin(v);
+        let counter = match &end.t[..] {
+            [] => None,
+            [(E::Id(i), 1)] => Some(i.clone()),
+            _ => return None,
+        };
+        let total = end.c;
+        if !(2..=64).contains(&total) {
+            return None;
+        }
+        /// (a row's number, whether the loop's counter is added to it): every table row in `e` put as `table[n]`.
+        fn put(e: E, n: &str, cx: &Cx, strides: &BTreeMap<String, i64>, row: &dyn Fn(&E) -> Option<(String, Lin)>, seen: &mut Vec<(i64, Option<String>)>, bad: &mut bool) -> E {
+            if let Some((s, l)) = row(&e) {
+                if let Some(&by) = strides.get(&s) {
+                    let others: Vec<(E, i64)> = l.t.iter().filter(|a| !matches!(&a.0, E::Un("&", _))).cloned().collect();
+                    let i = match &others[..] {
+                        [] => None,
+                        [(E::Id(i), k)] if *k == by => Some(i.clone()),
+                        _ => {
+                            *bad = true;
+                            return e;
+                        }
+                    };
+                    seen.push((l.c.div_euclid(by), i));
+                    let on = l.t.iter().find(|a| matches!(&a.0, E::Un("&", _))).unwrap().0.clone();
+                    let ty = cx.ty(&e).unwrap();
+                    let bytes = Lin { t: vec![(id(n), by)], c: l.c.rem_euclid(by) };
+                    return cast(ty, bin("+", cast(Ty::to("s8"), on), bytes.show()));
+                }
+            }
+            map_kids(e, &mut |k| put(k, n, cx, strides, row, seen, bad))
+        }
+        let step = || S::Expr(E::Post("++", Box::new(id(n))));
+        let (mut out, mut now, mut walked): (Vec<S>, i64, bool) = (vec![], 0, false);
+        // where the last use of the row being written is in `out`
+        let mut last: Option<usize> = None;
+        for (x, s) in b.iter().enumerate() {
+            if x == at {
+                continue;
+            }
+            let (mut seen, mut bad) = (vec![], false);
+            let mut one = vec![s.clone()];
+            map_body(&mut one, &mut |e| put(e, n, cx, strides, row, &mut seen, &mut bad));
+            if bad {
+                return None;
+            }
+            if seen.is_empty() {
+                out.append(&mut one);
+                continue;
+            }
+            let k = seen[0].0;
+            if seen.iter().any(|x| x.0 != k) || walked {
+                return None;
+            }
+            let looped = seen.iter().any(|x| x.1.is_some());
+            if k == now + 1 {
+                out.insert(last? + 1, step());
+                now = k;
+            } else if k != now {
+                return None;
+            }
+            if looped {
+                let S::Loop(inner) = &mut one[0] else { return None };
+                let i = counter.as_ref()?;
+                if k != total || seen.iter().any(|x| x.1.as_ref() != Some(i)) {
+                    return None;
+                }
+                // the two counters step together, the loop's own last: it is the one the test reads
+                let own = inner.iter().position(|s| step_of(s, cx).is_some_and(|s| s.0 == *i))?;
+                inner.insert(own, step());
+                walked = true;
+            } else if !matches!(s, S::Expr(_)) || k >= total {
+                return None;
+            }
+            out.append(&mut one);
+            last = Some(out.len() - 1);
+        }
+        if walked != counter.is_some() || !walked && now != total - 1 {
+            return None;
+        }
+        if !walked {
+            out.insert(last? + 1, step());
+        }
+        Some(out)
+    }
+    fn go(b: &mut Vec<S>, n: &str, f: &dyn Fn(&[S]) -> Option<Vec<S>>, done: &mut usize) {
+        if b.iter().any(|s| matches!(s, S::Expr(E::Asg("=", a, _)) if **a == id(n))) {
+            if let Some(new) = f(b) {
+                *b = new;
+                *done += 1;
+            }
+            return;
+        }
+        for s in b {
+            for x in bodies_mut(s) {
+                go(x, n, f, done);
+            }
+        }
+    }
+    for n in cx.vars.keys().filter(|n| cx.vars[*n].ptr == 0 && !cx.func_params.contains(n)) {
+        let (mut sets, mut other) = (0, false);
+        arms(body, n, false, &mut sets, &mut other);
+        if sets == 0 || other {
+            continue;
+        }
+        let (mut new, mut done) = (body.clone(), 0);
+        go(&mut new, n, &|b| list(b, n, cx, &strides, &row), &mut done);
+        if done == sets {
+            new.insert(0, asg(id(n), num(0)));
+            *body = new;
+            return true;
+        }
+    }
+    false
+}
+
 fn one_cursor(body: &mut Vec<S>, cx: &Cx, keep: &Names) -> bool {
     let mut done = false;
     for _ in 0..40 {
@@ -3894,6 +4063,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
         }
     }
+    let mut counted = body.0.clone();
+    if counted_rows(&mut counted, &p.cx) {
+        p.held = body.1.clone();
+        if let Some((t, _, layout)) = child(source, &mut p, &counted, with(true, false)) {
+            if !layout.typed.is_empty() && !out.iter().any(|x| x.1 == t) {
+                out.push((cs(FAMILY), t));
+            }
+        }
+    }
     if steps_apart(&asm) {
         for o in [Options { table: true, ..with(true, false) }, Options { table: true, ..with(false, false) }] {
             p.held = body.1.clone();
@@ -4035,6 +4213,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbered_rows_are_counted_by_the_local_that_ends_as_their_number() {
+        let source = "extern s32 D_80010000;\nextern s32 D_80011000;\nvoid put(void *, s32);\nvoid show(void *, s32);\nvoid func_1(s32 flag) {\n    s32 i;\n    s32 n;\n    void *p;\n    i = 0;\n    p = (u8 *) &D_80010000;\n    do {\n        *(s32 *) ((s8 *) p + 0) = 0;\n        *(s32 *) ((s8 *) p + 4) = 1;\n        i += 1;\n        p = (s8 *) p + 0x10;\n    } while (i < 8);\n    if (flag != 0) {\n        *(s32 *) ((s8 *) &D_80010000 + (0 * 0x10) + 8) = 5;\n        *(s32 *) ((s8 *) &D_80010000 + (1 * 0x10) + 4) = 6;\n        n = 2;\n        *(s32 *) ((s8 *) &D_80010000 + (1 * 0x10) + 8) = 7;\n    } else {\n        *(s32 *) ((s8 *) &D_80010000 + (0 * 0x10) + 8) = 8;\n        n = 2;\n        *(s32 *) ((s8 *) &D_80010000 + (1 * 0x10) + 8) = 9;\n        i = 0;\n        p = (u8 *) &D_80010000 + 0x20;\n        do {\n            *(s32 *) ((s8 *) p + 0) = 6;\n            *(s32 *) ((s8 *) p + 8) = i;\n            i += 1;\n            n += 1;\n            p = (s8 *) p + 0x10;\n        } while (i < 3);\n    }\n    show(&D_80010000, n);\n}\n";
+        let out = run(source, "");
+        let at = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        let arm = "D_80010000[n].unk8 = 5; n++; D_80010000[n].unk4 = 6; D_80010000[n].unk8 = 7; n++; }";
+        let walk = "D_80010000[n].unk8 = 9; n++; for (i = 0; i < 3; i++) { D_80010000[n].unk0 = 6; D_80010000[n].unk8 = i; n++; }";
+        assert!(out.iter().any(|t| at(t).contains(arm) && at(t).contains(walk) && at(t).contains("n = 0; for (i = 0")), "{out:#?}");
+        // a row written out of turn is not counted
+        let turned = source.replace("(0 * 0x10) + 8) = 5", "(1 * 0x10) + 0) = 5").replace("(1 * 0x10) + 4) = 6", "(0 * 0x10) + 4) = 6");
+        assert!(run(&turned, "").iter().all(|t| !t.contains("n++")));
+    }
 
     #[test]
     fn a_row_named_by_a_parameter_needs_no_loop() {
