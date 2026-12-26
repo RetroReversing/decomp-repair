@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "loop_bound_extern_const",
+  "families": [
+    "loop_bound_extern_const"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "description": "Adds `const` to a scalar extern (`extern T G;` -> `extern const T G;`) used as a `for` loop upper bound when the MIPS target loads `G` once before the loop and copies it into a saved register (`addu $sN, $v1, $zero`) across calls inside the loop instead of reloading it each iteration. Setting `const` marks the load read-only (`RTX_UNCHANGING_P`) so GCC 2.7.2 KMC hoists the loop bound out of the loop while keeping the natural `for` spelling. Distinct from `const_extern_read_table` (which covers arrays/tables and indexed `addu` loads) and `loop_bound_copy_global_read` (which removes a local copy). Case: rainbow-six `func_80021960` (304 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `320 -> 0`.",
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "beqz",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<ty>s8|u8|s16|u16|s32|u32)[ \\t]+(?P<g>D_[0-9A-Fa-f]{8})[ \\t]*;",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+(?P<r>\\$\\w+),[ \\t]*%hi\\({g}\\)\\n[ \\t]*l(?:b|bu|h|hu|w)[ \\t]+(?P=r),[ \\t]*%lo\\({g}\\)\\((?P=r)\\)\\n[ \\t]*slt[ \\t]+\\$\\w+,[ \\t]*\\$s\\d,[ \\t]*(?P=r)\\n[ \\t]*beqz[ \\t]+\\$\\w+,[ \\t]*\\S+\\n[ \\t]*nop\\n[ \\t]*addu[ \\t]+\\$s\\d,[ \\t]*(?P=r),[ \\t]*\\$zero"
+        }
+      ],
+      "replace": "{lead}const {ty} {g};"
+    }
+  ],
+  "children": {
+    "all": "loop_bound_extern_const"
+  }
+}
