@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_word_local_truncated_at_read_narrow",
+  "description": "A word local that only holds a float global's conversion and is truncated where it is read, `s32 t; t = (s32) F; .. G = (f32) (s16) t;` (m2c also writes `(f32) ((t << 0x10) >> 0x10)`), declared as the narrow type itself: `s16 t; t = F; .. G = (f32) t;`. The conversion is the same `trunc.w.s; mfc1` and the shifts stay at the read, but the value kept across the block is a halfword pseudo, ranked beside the other narrow ones. Every such local in one child. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 camera state routine of 259 instructions, whose s16 values are an inlined setter's parameters: 605 -> 550.",
+  "families": [
+    "float_word_local_truncated_at_read_narrow",
+    "float_word_local_truncated_at_read_narrow_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:s32|int)[ \\t]+(?P<t>@IDENT@);(?=[\\s\\S]*?^[ \\t]*(?P=t)[ \\t]*=[ \\t]*\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*(?P<f>@IDENT@);[\\s\\S]*?\\([ \\t]*(?:f32|float)[ \\t]*\\)[ \\t]*(?:\\([ \\t]*s16[ \\t]*\\)[ \\t]*(?P=t)\\b|\\(\\((?P=t)[ \\t]*<<[ \\t]*(?:0x10|16)\\)[ \\t]*>>[ \\t]*(?:0x10|16)\\)))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<i>^[ \\t]*){t}[ \\t]*=[ \\t]*\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*{f};",
+          "replace": "{i}{t} = {f};"
+        },
+        {
+          "region": "after",
+          "match": "(?P<c>\\([ \\t]*(?:f32|float)[ \\t]*\\))[ \\t]*(?:\\([ \\t]*s16[ \\t]*\\)[ \\t]*{t}\\b|\\(\\({t}[ \\t]*<<[ \\t]*(?:0x10|16)\\)[ \\t]*>>[ \\t]*(?:0x10|16)\\))",
+          "replace": "{c} {t}"
+        }
+      ],
+      "replace": "{l}s16 {t};"
+    }
+  ],
+  "children": {
+    "all": "float_word_local_truncated_at_read_narrow",
+    "each": {
+      "family": "float_word_local_truncated_at_read_narrow_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

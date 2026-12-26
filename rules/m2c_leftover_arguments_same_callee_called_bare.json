@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_leftover_arguments_same_callee_called_bare",
+  "description": "m2c's `f(t1, t2, t3, t4);` where the same callee is called with no argument at all earlier in the function (`f();`, its prototype unwritten, `T f();`): the locals are values still sitting in `$a0`..`$a3`, not arguments, and the target sets none of these registers for the call. Dropped. They give each local a use after its last store and keep it live to the call. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 camera state routine of 259 instructions: 250 -> 60 after global_read_head, then statement_slide_far gives 0.",
+  "families": [
+    "m2c_leftover_arguments_same_callee_called_bare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>@IDENT@(?:, \\w+)?(?:, \\w+)?(?:, \\w+)?)\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{f}\\([ \\t]*\\);"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n(?![^\\n]* \\$a[0-3], )[\\s\\S]*?^(?!(?:[a-z.]+) \\$a[0-3], )[^\\n]*\\n(?!(?:[a-z.]+) \\$a[0-3], )[^\\n]*\\njal {f}\\n(?![^\\n]* \\$a[0-3], )"
+        }
+      ],
+      "replace": "{l}{f}();"
+    }
+  ],
+  "children": {
+    "all": "m2c_leftover_arguments_same_callee_called_bare"
+  }
+}
