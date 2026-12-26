@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "indexed_global_member_and_call_literal",
+  "description": "Use element zero of the address of a scalar global pointer for the count read in a halfword-table selection test, leaving its declaration and its other reads alone. When the alternative call arm repeats its fifth constant as the sixth, recover the sixth constant from the target stores at the two outgoing argument slots. IDO 5.3 -O2 -mips1 in an N64 menu row renderer, 180 to 30 to 0.",
+  "archs": [
+    "mips"
+  ],
+  "families": [
+    "indexed_global_member_and_call_literal"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "subu",
+        "bne",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<prefix>\\bif\\s*\\(\\s*(?P<table>@IDENT@)\\s*\\[\\s*(?P<base>@IDENT@)\\s*->\\s*(?P<sel>@IDENT@)\\s*\\]\\s*==\\s*)(?P=base)\\s*->\\s*(?P<count>@IDENT@)(?P<tail>\\s*-\\s*(?P<i>@IDENT@)\\s*\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "(?:struct [A-Za-z_]\\w*|[A-Za-z_]\\w*) \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "sel",
+            "type": "s16|short"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "count",
+            "type": "s16|short"
+          }
+        },
+        {
+          "asm_matches": "^lh (?P<selector>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$\\w+\\)\\nsubu (?P<difference>\\$\\w+), \\$\\w+, \\$\\w+\\nsll (?P<offset>\\$\\w+), (?P=selector), (?:1|0x1)\\naddu (?P<address>\\$\\w+), \\$\\w+, (?P=offset)\\nlh (?P<element>\\$\\w+), 0x0\\((?P=address)\\)\\n(?:[^\\n]+\\n)?bne (?P=element), (?P=difference), "
+        }
+      ],
+      "replace": "{prefix}(&{base})[0]->{count}{tail}"
+    },
+    {
+      "match": "(?P<prefix>(?P<callee>@IDENT@)\\((?P<common>\\s*@IDENT@\\s*\\[\\s*@IDENT@\\s*\\]\\s*,\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*,\\s*@IDENT@\\s*,\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*,)\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*,\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=callee)\\((?P=common)\\s*(?P<fifth>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*,\\s*)(?P<sixth>0[xX][0-9A-Fa-f]+|[0-9]+)(?P<end>\\s*\\)\\s*;\\s*\\})",
+      "where": [
+        {
+          "group_compares": {
+            "group": "sixth",
+            "op": "==",
+            "than": "fifth"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$a0, 0x0\\(\\$s\\d+\\)\\naddiu (?P<fifthreg>\\$t\\d+), \\$zero, (?:{fifth}|0x{fifth})\\naddiu (?P<sixthreg>\\$t\\d+), \\$zero, (?P<literal>0x[0-9A-Fa-f]+)\\nsw (?P=sixthreg), 0x14\\(\\$sp\\)\\nsw (?P=fifthreg), 0x10\\(\\$sp\\)\\njal {callee}$"
+        }
+      ],
+      "replace": "{prefix}{asm:literal}{end}"
+    }
+  ],
+  "children": {
+    "all": "indexed_global_member_and_call_literal"
+  }
+}
