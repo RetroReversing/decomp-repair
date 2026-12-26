@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "extern_byte_addr_sub_to_array",
+  "description": "Rewrites a scalar byte extern (`extern u8 G;`) whose address is offset backwards in a call (`fn(&G - K, ...)`) right after `G = v;` into an array extern (`extern u8 G[];`, `G[0] = v;`, `fn(G - K, ...)`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), `&G - K` folds to a separate symbol `G-K` (`lui/addiu`), while `G - K` on an array keeps `G`'s address in a register and emits `addiu $a0, $v0, -K; sb $s0, 0($v0)` (`w1.c: 650 -> w4.c: 0` on rainbow-six func_80053F90, 120 insns).",
+  "families": [
+    "extern_byte_addr_sub_to_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "sb",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?P<ty>u8|s8)[ \\t]+(?P<v>@IDENT@)[ \\t]*;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+(?P<r>\\$\\w+),[ \\t]*%hi\\({v}\\)\\naddiu[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*%lo\\({v}\\)\\naddiu[ \\t]+\\$a[0-3],[ \\t]*(?P=r),[ \\t]*-0x[0-9a-fA-F]+"
+        }
+      ],
+      "replace": "{lead}extern {ty} {v}[];"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;\\n]+);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+(?P<r>\\$\\w+),[ \\t]*%hi\\({v}\\)\\naddiu[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*%lo\\({v}\\)\\naddiu[ \\t]+\\$a[0-3],[ \\t]*(?P=r),[ \\t]*-0x[0-9a-fA-F]+"
+        }
+      ],
+      "replace": "{ind}{v}[0] = {rhs};"
+    },
+    {
+      "match": "&(?P<v>@IDENT@)[ \\t]*-[ \\t]*(?P<off>(?:0x[0-9a-fA-F]+|[0-9]+))",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+(?P<r>\\$\\w+),[ \\t]*%hi\\({v}\\)\\naddiu[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*%lo\\({v}\\)\\naddiu[ \\t]+\\$a[0-3],[ \\t]*(?P=r),[ \\t]*-0x[0-9a-fA-F]+"
+        }
+      ],
+      "replace": "{v} - {off}"
+    }
+  ],
+  "children": {
+    "all": "extern_byte_addr_sub_to_array"
+  }
+}
