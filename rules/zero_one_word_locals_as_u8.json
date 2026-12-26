@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "zero_one_word_locals_as_u8",
+  "description": "Word locals that only ever hold 0 or 1 (a found flag, a result returned from a `u8` function), declared `u8`: `s32 exists; s32 ret;` as `u8 exists; u8 ret;`. Same meaning. SN GCC 2.8.1 then keeps each flag in a byte pseudo, masks it where it is tested and returned, and copies one flag's zero to the other instead of loading it again. Offered together and one at a time. Found matching a 188-instruction list-node builder of an N64 action game (1480 -> 505 at that step; 0 once the two clears are chained, `ret = exists = 0;`, which this guard cannot read).",
+  "families": [
+    "zero_one_word_locals_as_u8",
+    "zero_one_word_locals_as_u8_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 69,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?:s32|int|u32) (?P<v>@IDENT@);",
+      "where": [
+        {
+          "only_holds": {
+            "group": "v",
+            "values": [
+              0,
+              1
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}u8 {v};"
+    }
+  ],
+  "children": {
+    "all": "zero_one_word_locals_as_u8",
+    "each": {
+      "family": "zero_one_word_locals_as_u8_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

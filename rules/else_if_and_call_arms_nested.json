@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "else_if_and_call_arms_nested",
+  "description": "The last test of an else-if chain joins two conditions with `&&`, and its arm and the final else are one call each (`} else if (a->id == 7 && g == 2) { copy(t, A[i]); } else { copy(t, B[j].names[i]); }`), written as the nested ifs with the else call in both arms (`} else if (a->id == 7) { if (g == 2) { copy(t, A[i]); } else { copy(t, B..); } } else { copy(t, B..); }`). Same meaning. SN GCC 2.8.1: the label of the shared else is used by two branches, so cse starts it with nothing known and computes the else call's table address again. With a copy per branch each label has one use, cse keeps the address the first test formed, and cross-jumping joins the two calls afterwards. The conditions may be member and table reads, which `and_compare_else_nested_both_arms` does not take. Found matching a 453-instruction menu page of an N64 action game (1335 -> 0).",
+  "families": [
+    "else_if_and_call_arms_nested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\}\\s*else if\\s*\\(\\s*(?P<a>(?:[^;{}()&|]|@PARENS@)+?)\\s*&&\\s*(?P<b>(?:[^;{}()&|]|@PARENS@)+?)\\s*\\)\\s*\\{\\s*\\n[ \\t]*(?P<s1>@IDENT@@PARENS@;)\\s*\\n[ \\t]*\\}\\s*else\\s*\\{\\s*\\n[ \\t]*(?P<s2>@IDENT@@PARENS@;)\\s*\\n[ \\t]*\\}",
+      "replace": "{lead}} else if ({a:strip}) {\n{lead}    if ({b:strip}) {\n{lead}        {s1}\n{lead}    } else {\n{lead}        {s2}\n{lead}    }\n{lead}} else {\n{lead}    {s2}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "else_if_and_call_arms_nested"
+  }
+}
