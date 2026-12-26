@@ -1275,6 +1275,9 @@ mod tests {
         let found = made(&draft);
         // the mask is no constant, the step's four cases are one division, and the copies and their ifs are gone
         assert!(found[0].contains("void f(s32 image, u16 w, u16 h, s32 x, s32 y, s32 m, s32 p) { __LoadTextureBlock(G, image, 0, 2, 2, 1, 0, w * h - 1, __TILE_DXT(w / 4), (s32) (w * 2 + 7) >> 3, x, y, x + w - 1, y + h - 1, p, 0, 0, 0, m, 0, 0); }"), "{found:?}");
+        // a corner in smaller units, shifted before its mask
+        let fine = draft.replace("(((x * 4) & 0xFFF) << 0xC) | (((y * 4) & 0xFFF) |", "(((x >> 3) & 0xFFC) << 0xC) | (((y * 4) & 0xFFF) |").replace("((x + (w & 0xFFFF) - 1) * 4) & 0xFFF", "((x >> 5) + w) * 4");
+        assert!(made(&fine)[0].contains(">> 3, x >> 5, y, "), "{:?}", made(&fine));
         // another rounding is another step: it stays as the draft has it
         assert!(made(&draft.replace("0x7FF; }\n", "0x7FE; }\n").replace("b + 0x7FF", "b + 0x7FE")).iter().all(|t| !t.contains("__TILE_DXT(w")));
     }
