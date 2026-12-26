@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "u16_group_size_quotient_then_product",
+  "description": "A u16 local set to a quotient rounded back to a multiple, `u16 per; .. per = (u16) (32 / n) * n;`, written as two statements, `per = 32 / n; per *= n;`. Same value, the local being the same u16 as the cast. SN GCC 2.8.1 -O2 then sets the local twice and counts one more use of it, which changes the order in which it and the values living beside it get their registers. func_80222D10 (N64, sn-n64-281): 985 -> 0 from a typed form with everything else right.",
+  "families": [
+    "u16_group_size_quotient_then_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div",
+        "divu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\b(?:u16|unsigned short)\\s+(?P<v>@IDENT@)\\s*;[^@]*?)^(?P<lead>[ \\t]*)(?P=v)\\s*=\\s*\\(\\s*(?:u16|unsigned short)\\s*\\)\\s*\\(\\s*(?P<a>[\\w.>-]+)\\s*/\\s*(?P<b>@IDENT@)\\s*\\)\\s*\\*\\s*(?P=b)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}{lead}{v} = {a} / {b};\n{lead}{v} *= {b};"
+    }
+  ],
+  "children": {
+    "all": "u16_group_size_quotient_then_product"
+  }
+}
