@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "switch_case_swap_float_int_assigns",
+  "description": "Inside `switch` `case` arms that assign a float literal and an integer literal (`f = 0.25f; s = 0x45; break;`), swaps the two assignments so the integer assignment precedes the float assignment (`s = 0x45; f = 0.25f; break;`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), assigning the integer before the float lets GCC cross-jump the shared float constant stores across cases and fill jump delay slots with `addiu $a3, $zero, K` (`v2.c: 3400 -> w9.c: 1875` on rainbow-six func_8000A1B4, 158 insns).",
+  "families": [
+    "switch_case_swap_float_int_assigns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)case[ \\t]+(?P<c>0x[0-9A-Fa-f]+|[0-9]+):\\n(?P<bind>[ \\t]*)(?P<fv>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*(?P<fval>[0-9]+\\.[0-9]+f);\\n(?P=bind)(?P<iv>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*(?P<ival>0x[0-9A-Fa-f]+|[0-9]+);\\n(?P=bind)break;",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "fv",
+            "from": [
+              "iv"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "iv",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}case {c}:\n{bind}{iv} = {ival};\n{bind}{fv} = {fval};\n{bind}break;"
+    }
+  ],
+  "children": {
+    "all": "switch_case_swap_float_int_assigns"
+  }
+}
