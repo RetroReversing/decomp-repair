@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "case_then_arm_goto_from_later_case_copy",
+  "description": "A label on the statements of an `if`'s first arm in a `switch` case that ends with that `if`/`else`, `if (c) { L: f(x); } else { .. } break;`, with a later case ending in `goto L;`: the later case gets its own copy of the arm's statements and its `break`, and the label goes. The same program; cross-jumping shares the copies again, as the target has them. case_arm_tail_goto_from_later_case_copy is the label in the last arm (`.. } else { L: .. } break;`); m2c writes both labels when a later case has the same `if`/`else` as an earlier one (`case 1: v = g(); if (v > K) { goto L9; } goto L10;`), and that rule takes only the second. Case: a 399-instruction N64 exhaust-effect update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), from m2c's draft 16354 -> 15964 with that rule and -> 15594 with this one after it (alone the score stays 16354: only the pair pays).",
+  "families": [
+    "case_then_arm_goto_from_later_case_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<t>[ \\t]*[^;{}\\n:]+;[ \\t]*\\n(?:[ \\t]*[^;{}\\n:]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n:]+;[ \\t]*\\n)?)(?P<e>[ \\t]*\\}[ \\t]*else[ \\t]*\\{(?P<o>@BODY@)\\}[ \\t]*\\n[ \\t]*break;[ \\t]*\\n[ \\t]*(?:case\\b|default\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "o",
+            "word": "{l}"
+          }
+        }
+      ],
+      "replace": "{t}{e}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)goto @SAME:l@;",
+      "replace": "{i}{same:t}\n{i}break;"
+    }
+  ],
+  "children": {
+    "all": "case_then_arm_goto_from_later_case_copy",
+    "require_all_sites": true
+  }
+}
