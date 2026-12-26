@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "scaled_reciprocal_in_place",
+  "description": "The reciprocal of a float local scaled and converted in one expression as the local's last use, `g = (s32) ((1.0f / t) * 1024.0f);`, written through the local: `t = 1.0f / t; g = (s32) (t * 1024.0f);` (a sprite's scale and its 10-bit step). GCC 2.7.2 then puts the quotient in the local's own float register (`div.s $f12, $f6, $f12`) instead of a temporary, and the scale's literal and the later products move with it. Every site at once, and one child a site. KMC GCC 2.7.2 -O2, a text box layout of an N64 game (183 instructions, two scales): 1850 -> 1265 from the search's best; with both scales in one local, 955.",
+  "families": [
+    "scaled_reciprocal_in_place",
+    "scaled_reciprocal_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>[^;{}=\\n]+?)[ \\t]*=[ \\t]*\\([ \\t]*(?P<c>s32|int|s16|u16|u32)[ \\t]*\\)[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P<n>1\\.0f?)[ \\t]*/[ \\t]*(?P<t>@IDENT@)[ \\t]*\\)?[ \\t]*\\*[ \\t]*(?P<k>[0-9.]+f?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{i}{t} = {n} / {t};\n{i}{g} = ({c}) ({t} * {k});"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>[^;{}=\\n]+?)[ \\t]*=[ \\t]*\\([ \\t]*(?P<c>s32|int|s16|u16|u32)[ \\t]*\\)[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P<n>1\\.0f?)[ \\t]*/[ \\t]*(?P<t>@IDENT@)[ \\t]*\\)?[ \\t]*\\*[ \\t]*(?P<k>[0-9.]+f?)[ \\t]*\\)[ \\t]*;(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{i}{t} = {n} / {t};\n{i}{g} = ({c}) ({t} * {k});"
+    }
+  ],
+  "children": {
+    "all": "scaled_reciprocal_in_place",
+    "each": {
+      "family": "scaled_reciprocal_in_place_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
