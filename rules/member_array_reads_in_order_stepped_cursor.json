@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "member_array_reads_in_order_stepped_cursor",
+  "description": "A record's array member read whole and in order by constant subscripts, one element a statement in straight-line code (`v->x = p->c[0] + n; v->y = p->c[1] + n; .. p->c[7] ..`), read through a cursor stepped at each read, `T *c = p->c; v->x = *c++ + n; ..`. The loads and offsets are the same, but the stores between the reads are kept in the written order with the reads: through the member GCC 2.7.2 sinks the counter steps and other global stores between the statements below them. Runs of eight, six and four elements. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 particle updater of 901 instructions: a quad's four corners taken from eight halfwords, the vertex counter stepped after each corner, 3445 -> 0; the same form is in the two matched triangle drawers of its file.",
+  "families": [
+    "member_array_reads_in_order_stepped_cursor",
+    "member_array_reads_in_order_stepped_cursor_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>(?:(?!\\bif\\b|\\bwhile\\b|\\bfor\\b|\\breturn\\b)[^;{}?|&\\n])*?)(?P<b>(?P<p>@IDENT@)->(?P<m>@IDENT@))\\[0\\](?P<t1>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[1\\](?P<t2>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[2\\](?P<t3>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[3\\](?P<t4>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[4\\](?P<t5>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[5\\](?P<t6>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[6\\](?P<t7>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[7\\](?P<e>(?:(?!(?P=b)\\b)[^;{}?|&])*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<el>\\w+) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{ {type_of:el} *cur__ = {b};\n{lead}{s}*cur__++{t1}*cur__++{t2}*cur__++{t3}*cur__++{t4}*cur__++{t5}*cur__++{t6}*cur__++{t7}*cur__++{e}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>(?:(?!\\bif\\b|\\bwhile\\b|\\bfor\\b|\\breturn\\b)[^;{}?|&\\n])*?)(?P<b>(?P<p>@IDENT@)->(?P<m>@IDENT@))\\[0\\](?P<t1>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[1\\](?P<t2>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[2\\](?P<t3>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[3\\](?P<t4>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[4\\](?P<t5>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[5\\](?P<e>(?:(?!(?P=b)\\b)[^;{}?|&])*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<el>\\w+) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{ {type_of:el} *cur__ = {b};\n{lead}{s}*cur__++{t1}*cur__++{t2}*cur__++{t3}*cur__++{t4}*cur__++{t5}*cur__++{e}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>(?:(?!\\bif\\b|\\bwhile\\b|\\bfor\\b|\\breturn\\b)[^;{}?|&\\n])*?)(?P<b>(?P<p>@IDENT@)->(?P<m>@IDENT@))\\[0\\](?P<t1>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[1\\](?P<t2>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[2\\](?P<t3>(?:(?!(?P=b)\\b)[^;{}?|&])*;(?:(?!(?P=b)\\b|\\bif\\b|\\bwhile\\b|\\bfor\\b|\\bgoto\\b|\\breturn\\b)[^{}?|&])*)(?P=b)\\[3\\](?P<e>(?:(?!(?P=b)\\b)[^;{}?|&])*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<el>\\w+) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{ {type_of:el} *cur__ = {b};\n{lead}{s}*cur__++{t1}*cur__++{t2}*cur__++{t3}*cur__++{e}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "member_array_reads_in_order_stepped_cursor",
+    "each": {
+      "family": "member_array_reads_in_order_stepped_cursor_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

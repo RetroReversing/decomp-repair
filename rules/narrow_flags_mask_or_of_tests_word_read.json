@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "id": "narrow_flags_mask_or_of_tests_word_read",
+  "description": "An `if (p->flags & 0x64)` on a halfword (or byte) member that the target reads with `lw` before the `andi`, written as the tests the game had, `if ((p->flags & 4) || (p->flags & 0x60))`. GCC 2.7.2 merges the `||` of two bit tests of one member into one mask (fold-const.c fold_truthop) and reads it in the widest mode get_best_mode allows, a word on MIPS, while the single mask keeps the member's own `lhu`. Which way the bits are split changes nothing: two tests are enough for a mask of three bits. Each site takes a mask apart at its highest hexadecimal digit, or at its lowest bit when it has only one digit. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 particle updater of 901 instructions: two such tests of one member in an if / else if, 200 -> 0 together (100 and 160 each alone).",
+  "families": [
+    "narrow_flags_mask_or_of_tests_word_read",
+    "narrow_flags_mask_or_of_tests_word_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*&\\s*(?P<k>0x(?P<a>[1-9A-Fa-f])(?P<r1>[1-9A-Fa-f]))\\s*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u8|s8|u16|s16)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*$[\\s\\S]*?^andi \\$\\w+, (?P=r), {k}$"
+        }
+      ],
+      "replace": "if (({p}->{m} & 0x{r1}) || ({p}->{m} & 0x{a}0))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*&\\s*(?P<k>0x(?P<a>[1-9A-Fa-f])(?P<r2>[0-9A-Fa-f][1-9A-Fa-f]|[1-9A-Fa-f]0))\\s*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u8|s8|u16|s16)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*$[\\s\\S]*?^andi \\$\\w+, (?P=r), {k}$"
+        }
+      ],
+      "replace": "if (({p}->{m} & 0x{r2}) || ({p}->{m} & 0x{a}00))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*&\\s*(?P<k>0x(?P<a>[1-9A-Fa-f])(?P<r3>[0-9A-Fa-f][0-9A-Fa-f][1-9A-Fa-f]|[0-9A-Fa-f][1-9A-Fa-f]0|[1-9A-Fa-f]00))\\s*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u8|s8|u16|s16)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*$[\\s\\S]*?^andi \\$\\w+, (?P=r), {k}$"
+        }
+      ],
+      "replace": "if (({p}->{m} & 0x{r3}) || ({p}->{m} & 0x{a}000))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*&\\s*(?P<k>0x(?P<n>[3579BbDdFf])(?P<z>0*))\\s*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u8|s8|u16|s16)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*$[\\s\\S]*?^andi \\$\\w+, (?P=r), {k}$"
+        }
+      ],
+      "replace": "if (({p}->{m} & 0x1{z}) || ({p}->{m} & 0x{=hex(n) - 1:X}{z}))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*&\\s*(?P<k>0x(?P<n>[6AaEe])(?P<z>0*))\\s*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u8|s8|u16|s16)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*$[\\s\\S]*?^andi \\$\\w+, (?P=r), {k}$"
+        }
+      ],
+      "replace": "if (({p}->{m} & 0x2{z}) || ({p}->{m} & 0x{=hex(n) - 2:X}{z}))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*&\\s*(?P<k>0x[Cc](?P<z>0*))\\s*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u8|s8|u16|s16)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*$[\\s\\S]*?^andi \\$\\w+, (?P=r), {k}$"
+        }
+      ],
+      "replace": "if (({p}->{m} & 0x4{z}) || ({p}->{m} & 0x8{z}))"
+    }
+  ],
+  "children": {
+    "all": "narrow_flags_mask_or_of_tests_word_read",
+    "each": {
+      "family": "narrow_flags_mask_or_of_tests_word_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

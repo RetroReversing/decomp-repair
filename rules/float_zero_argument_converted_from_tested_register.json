@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "float_zero_argument_converted_from_tested_register",
+  "description": "A call's last argument written `0.0f` where the target converts an integer to a float for it, from the very register it has just tested to be zero (`andi $a3, $v0, 0x64; beqz $a3; ..; mtc1 $a3, $ft3; nop; cvt.s.w $ft3, $ft3; mfc1 $a3, $ft3`): the source passes an integer local that is 0, `{ s32 zero = 0; f(m, x, y, zero); }`. cse replaces the local by the register the branch proved zero, so the conversion is not folded; the literal 0.0f is loaded as `move $a3, $zero`. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 particle updater of 901 instructions: 740 -> 0 (an `s16` local gives the same bytes; the literal `0` in the call does not, 740).",
+  "families": [
+    "float_zero_argument_converted_from_tested_register",
+    "float_zero_argument_converted_from_tested_register_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\([^;{}]*?,)\\s*0\\.0[fF]?\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^(?:beqz|bnez) (?P<r>\\$a\\d), [^\\n]*$[\\s\\S]*?^mtc1 (?P=r), (?P<f>\\$\\w+)\\nnop\\ncvt\\.s\\.w (?P=f), (?P=f)\\nmfc1 (?P=r), (?P=f)$"
+        }
+      ],
+      "replace": "{lead}{ s32 zero = 0; {call} zero); }"
+    }
+  ],
+  "children": {
+    "all": "float_zero_argument_converted_from_tested_register",
+    "each": {
+      "family": "float_zero_argument_converted_from_tested_register_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
