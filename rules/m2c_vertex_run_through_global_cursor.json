@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_vertex_run_through_global_cursor",
+  "description": "A run of N64 vertices that m2c wrote through one copy of the vertex cursor each (`t = G; M2C_FIELD(t, s16 *, 0x10) = X; .. G = t + 0x10; .. M2C_FIELD(t, s8 *, 0x1C) = R; M2C_FIELD(G, s8 *, 0xD) = g; ..`), written as the macro it came from: the cursor stepped first and all ten fields stored through it, as members of one vertex record, `((M2cVtx *) G)->x = X;`. GCC takes the cursor from its register until a byte store and reads it again after each one, which is the draft's mixture of the two names; the copies it needs none of. The first vertex keeps its copy, which a display-list command takes later. shared_vertex_byte_sum_locals is the next step where a colour is a sum. Cases, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: the two N64 debug box drawers of one game, 372 and 343 instructions, eight vertices each, with the packet and record steps from m2c's untouched drafts 9784 -> 0 and 12668 -> 0; this step 8348 -> 3793 in the second, and 5884 -> 8534 in the first, whose size vector m2c_field_record_view or inferred_record_layout must then type (2504).",
+  "families": [
+    "m2c_vertex_run_through_global_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@);\\n(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 0x10\\) = (?P<x>[^;]+);)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 0x12\\) = (?P<y>[^;]+);)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 0x14\\) = (?P<z>[^;]+);)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), [su]8 \\*, 0x1C\\) = (?P<r>[^;]+);)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 0x16\\) = 0;)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 0x1A\\) = 0;)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 0x18\\) = 0;)(?=[^{}]*?\\b(?P=g) = (?P=t) \\+ 0x10;)[ \\t]*(?:M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+|(?P=g) = (?P=t) \\+ 0x10);\\n[ \\t]*(?:M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+|(?P=g) = (?P=t) \\+ 0x10);\\n[ \\t]*(?:M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+|(?P=g) = (?P=t) \\+ 0x10);\\n[ \\t]*(?:M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+|(?P=g) = (?P=t) \\+ 0x10);\\n[ \\t]*(?:M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+|(?P=g) = (?P=t) \\+ 0x10);\\n[ \\t]*(?:M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+|(?P=g) = (?P=t) \\+ 0x10);\\n[ \\t]*(?:M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+|(?P=g) = (?P=t) \\+ 0x10);\\n[ \\t]*(?:M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+|(?P=g) = (?P=t) \\+ 0x10);\\n[ \\t]*M2C_FIELD\\((?P=g), [su]8 \\*, 0xD\\) = (?P<c>[^;\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=g), [su]8 \\*, 0xE\\) = (?P<b>[^;\\n]+);\\n(?P<mid>(?:[ \\t]*@IDENT@ = @IDENT@;[ \\t]*\\n)?)[ \\t]*M2C_FIELD\\((?P=g), [su]8 \\*, 0xF\\) = (?P<a>[^;\\n]+);",
+      "replace": "{mid}{lead}{g} += 0x10;\n{lead}((M2cVtx *) {g})->x = {x};\n{lead}((M2cVtx *) {g})->y = {y};\n{lead}((M2cVtx *) {g})->z = {z};\n{lead}((M2cVtx *) {g})->flag = 0;\n{lead}((M2cVtx *) {g})->t = 0;\n{lead}((M2cVtx *) {g})->s = 0;\n{lead}((M2cVtx *) {g})->r = {r};\n{lead}((M2cVtx *) {g})->g = {c};\n{lead}((M2cVtx *) {g})->b = {b};\n{lead}((M2cVtx *) {g})->a = {a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@);\\n(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 0\\) = (?P<x>[^;]+);)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 2\\) = (?P<y>[^;]+);)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 4\\) = (?P<z>[^;]+);)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), [su]8 \\*, 0xC\\) = (?P<r>[^;]+);)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 6\\) = 0;)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 0xA\\) = 0;)(?=[^{}]*?\\bM2C_FIELD\\((?P=t), s16 \\*, 8\\) = 0;)[ \\t]*M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+;\\n(?P<pre>(?:[ \\t]*@IDENT@ = -@IDENT@;[ \\t]*\\n)?)[ \\t]*M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+;\\n[ \\t]*M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+;\\n[ \\t]*M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+;\\n[ \\t]*M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+;\\n[ \\t]*M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+;\\n[ \\t]*M2C_FIELD\\((?P=t), [su](?:16|8) \\*, \\w+\\) = [^;\\n]+;\\n[ \\t]*M2C_FIELD\\((?P=g), [su]8 \\*, 0xD\\) = (?P<c>[^;\\n]+);\\n[ \\t]*M2C_FIELD\\((?P=g), [su]8 \\*, 0xE\\) = (?P<b>[^;\\n]+);\\n(?P<mid>(?:[ \\t]*@IDENT@ = @IDENT@;[ \\t]*\\n)?)[ \\t]*M2C_FIELD\\((?P=g), [su]8 \\*, 0xF\\) = (?P<a>[^;\\n]+);",
+      "replace": "{mid}{pre}{lead}{t} = {g};\n{lead}((M2cVtx *) {g})->x = {x};\n{lead}((M2cVtx *) {g})->y = {y};\n{lead}((M2cVtx *) {g})->z = {z};\n{lead}((M2cVtx *) {g})->flag = 0;\n{lead}((M2cVtx *) {g})->t = 0;\n{lead}((M2cVtx *) {g})->s = 0;\n{lead}((M2cVtx *) {g})->r = {r};\n{lead}((M2cVtx *) {g})->g = {c};\n{lead}((M2cVtx *) {g})->b = {b};\n{lead}((M2cVtx *) {g})->a = {a};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}\\s*M2cVtx\\s*;",
+    "text": "typedef struct { s16 x, y, z, flag, s, t; u8 r, g, b, a; } M2cVtx;\n"
+  },
+  "children": {
+    "all": "m2c_vertex_run_through_global_cursor"
+  }
+}
