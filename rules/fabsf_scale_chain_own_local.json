@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "fabsf_scale_chain_own_local",
+  "families": [
+    "fabsf_scale_chain_own_local"
+  ],
+  "description": "A distance scaled in place through two locals that live across calls, `v = fabsf(E) + 5.0f; v *= M; w *= v; d = G; d *= w;`, where the target works in caller-saved registers: the absolute value in a local of its own, the sum and product in one statement and the weight multiplied inside the last product, `s = fabsf(E); s = (s + 5.0f) * M; d = G; d *= w * s;`. v and w are not read afterwards. SN GCC 2.8.1 -O2 gives each in-place step the callee-saved register of the long-lived local; the new local dies in the block and gets $f0/$f2.",
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "abs.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = fabsf\\((?P<e>[^;{}]+)\\) \\+ \\(?(?P<k>\\d+\\.\\d*f)\\)?;\\s*(?P=v) \\*= (?P<m>\\d+\\.\\d*f);\\s*(?P<w>@IDENT@) \\*= (?P=v);\\s*(?P<d>@IDENT@) = (?P<g>[^;{}]+);\\s*(?P=d) \\*= (?P=w);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "never_read_after": "w"
+        }
+      ],
+      "declare": "f32 __scale_{v};",
+      "replace": "{lead}__scale_{v} = fabsf({e});\n{lead}__scale_{v} = (__scale_{v} + {k}) * {m};\n{lead}{d} = {g};\n{lead}{d} *= {w} * __scale_{v};"
+    }
+  ],
+  "children": {
+    "all": "fabsf_scale_chain_own_local"
+  }
+}
