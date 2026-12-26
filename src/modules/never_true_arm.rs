@@ -8,16 +8,17 @@
 //! * `y = (T) x;`: one more reference to `x` and `y`, in one-shot loops two or four more, when no real statement can carry the weight;
 //! * `if (x) y = 0;` with a real test, where `y` is set again before it is read: the store is dead and goes with its test, too;
 //! * `*(u16 *) p = y;`: a store that may change any member, so no pass carries a value read before it past the join;
+//! * nothing at all, under a test of a member: the load goes too, but late, and Thumb's reload has turned one register further;
 //! * two or three words read through `x` and live together: local-alloc gives them r0, r1 (r2), so every value live across the
 //!   arm loses those registers.
 //!
 //! `moves` lists each of them after every statement of the function and of the `static` helpers it calls; `variants` offers the ones
 //! that test what the statement before has just set, the places where the matched sources of the games this came from have them.
-use super::fence_depths::{is_local, sites, Kind};
+use super::fence_depths::{every_site, is_local, Kind};
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{contains, finditer, re};
 use super::scoped_locals::{read, Locals, Var};
-use super::{cs, RustRepairMeta};
+use super::{cs, escape, RustRepairMeta};
 use crate::scan::py_isspace;
 use std::collections::HashSet;
 
@@ -43,6 +44,12 @@ fn plain(name: &[char]) -> String {
     name.iter().collect()
 }
 
+/// The bits the n-th test asks for: one of the upper half each, then two and more together, no two tests the same.
+fn mask(n: usize) -> usize {
+    let several = |v: &usize| v.count_ones() > 1;
+    if n < 12 { 0x10000 << n } else { (3usize..0x7FFF).filter(several).nth(n - 12).unwrap_or(3) << 16 }
+}
+
 /// `x` as a word.
 fn word(v: &Var) -> String {
     if v.stars > 0 { format!("(u32) {}", plain(&v.name)) } else { plain(&v.name) }
@@ -54,7 +61,7 @@ fn arms(source: &[char], owner: &[char], bit: usize) -> Vec<(usize, usize, Strin
     let clean = &l.part.clean;
     let mut out = vec![];
     let mut seen = HashSet::new();
-    for site in sites(source, owner) {
+    for site in every_site(source, owner) {
         if site.kind != Kind::Statement || site.start < l.part.opening || site.end > l.part.end || !seen.insert(site.end) {
             continue;
         }
@@ -115,30 +122,61 @@ fn place(l: &Locals, start: usize, at: usize, bit: usize, out: &mut Vec<(usize, 
             out.push((near * 10 + 5, at, format!(" if ({}) {} = 0;", plain(&l.vars[x].name), plain(&l.vars[y].name))));
         }
     }
+    // a member the statement before or the three behind name: a load that goes with its test, but not before reload's round robin counted it
+    let clean = &l.part.clean;
+    let ahead = (at..l.part.end).filter(|&k| clean[k] == ';').nth(2).map_or(l.part.end, |k| k + 1);
+    let mut paths: Vec<Text> = vec![];
+    for (s, e) in [(start, at), (at, ahead)] {
+        for m in finditer(&re(&format!(r"(?<![\w.>&*])(?<!& )(?<!\* )({IDENT}(?:(?:->|\.){IDENT})+)(?!\s*(?:->|\.|\(|\[|\w))")), clean, s, e) {
+            let path = clean[m[2].unwrap()..m[3].unwrap()].to_vec();
+            // a local in front must be known here
+            let first: Text = path.iter().copied().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            let mine = l.vars.iter().any(|v| v.name == first);
+            if paths.len() < 3 && !paths.contains(&path) && (!mine || values.iter().any(|k| l.vars[k.1].name == first)) {
+                paths.push(path);
+            }
+        }
+    }
+    for p in paths {
+        out.push((9, at, format!(" if ((u16)(u32) {} & {:#X}) ;", plain(&p), mask(bit))));
+    }
     for &(near, x) in &values {
         let v = &l.vars[x];
         let me = plain(&v.name);
         // a `u32` in between, or the front end folds the test of a value that is a `u16` already
-        let test = format!("if ((u16)(u32) {me} & {:#X})", 0x10000usize << bit);
+        let bits = format!("if ((u16)(u32) {me} & {:#X})", mask(bit));
+        // what a byte or halfword was just loaded into is not negative: combine finds that out in another place than the bit
+        let loaded = near == 0 && v.stars == 0 && v.bytes() == Some(4) && {
+            let load = re(&format!(r"{}\s*=\s*\*\s*\(\s*(?:volatile\s+)?v?u(?:8|16)\s*\*\s*\)[^;+\-*/|&^<>]*;", escape(&v.name).iter().collect::<String>()));
+            load.match_at(clean, start).is_some()
+        };
         let base = near * 10;
-        out.push((base, at, format!(" {test} {me} = 0;")));
-        out.push((base + 1, at, format!(" {test} {me}++;")));
-        for &(other, y) in &values {
-            if y == x || other == 2 {
-                continue;
-            }
-            let w = &l.vars[y];
-            let you = plain(&w.name);
-            out.push((base + 4 + other, at, format!(" {test} {you} = 0;")));
-            // a write to memory nothing is known of: gcse and cse forget the loads they knew, and read them again behind it
-            if v.stars > 0 && !w.pinned {
-                out.push((base + 7 + other, at, format!(" {test} *(u16 *) {me} = {}{you};", if w.stars > 0 { "(u32) " } else { "" })));
-            }
-            if v.bytes() == Some(4) && w.bytes() == Some(4) {
-                let give = |depth: usize| format!(" {test} {{ {}{you} = ({}) {};{} }}", "do { ".repeat(depth), w.spelled(), word(v), " } while (0);".repeat(depth));
-                out.push((base + 6 + other, at, give(0)));
-                out.push((base + 8 + other, at, give(1)));
-                out.push((base + 8 + other, at, give(2)));
+        let test = bits.clone();
+        for test in std::iter::once(bits).chain(loaded.then(|| format!("if ((s32) {me} < 0)"))) {
+            out.push((base, at, format!(" {test} {me} = 0;")));
+            out.push((base + 1, at, format!(" {test} {me}++;")));
+            for &(other, y) in &values {
+                let w = &l.vars[y];
+                // the loaded value from any local that holds something, one that nobody reads again too: more weight for it
+                if loaded && y != x && w.bytes() == Some(4) {
+                    let take = |depth: usize| format!(" {test} {{ {}{me} = ({}) {};{} }}", "do { ".repeat(depth), v.spelled(), word(w), " } while (0);".repeat(depth));
+                    out.extend((0..3).map(|n| (base + 6 + other + n, at, take(n))));
+                }
+                if y == x || other == 2 {
+                    continue;
+                }
+                let you = plain(&w.name);
+                out.push((base + 4 + other, at, format!(" {test} {you} = 0;")));
+                // a write to memory nothing is known of: gcse and cse forget the loads they knew, and read them again behind it
+                if v.stars > 0 && !w.pinned {
+                    out.push((base + 7 + other, at, format!(" {test} *(u16 *) {me} = {}{you};", if w.stars > 0 { "(u32) " } else { "" })));
+                }
+                if v.bytes() == Some(4) && w.bytes() == Some(4) {
+                    let give = |depth: usize| format!(" {test} {{ {}{you} = ({}) {};{} }}", "do { ".repeat(depth), w.spelled(), word(v), " } while (0);".repeat(depth));
+                    out.push((base + 6 + other, at, give(0)));
+                    out.push((base + 8 + other, at, give(1)));
+                    out.push((base + 8 + other, at, give(2)));
+                }
             }
         }
         if v.bytes() == Some(4) {
@@ -178,7 +216,7 @@ fn listed(source: &[char], name: &[char], limit: usize) -> Vec<Text> {
         return vec![];
     }
     // a bit of its own for every test, or cse sees the second is the first
-    let bit = re(r"\(\(u16\)\s*(?:\(u32\)\s*)?\(?\w+\)? & 0x[0-9A-Fa-f]+0000\)").find_all(source).len() % 12;
+    let bit = re(r"\bif\s*\(\s*\(u16\)\s*(?:\(u32\)\s*)?\(?\w+\)?\s*&").find_all(source).len();
     let mut all: Vec<(usize, usize, String)> = owners(source, name).iter().flat_map(|o| arms(source, o, bit)).collect();
     all.sort_by_key(|a| a.0);
     all.into_iter().take(limit).map(|(_, at, text)| edit(source, &[(at, at, cs(&text))])).collect()
@@ -244,8 +282,29 @@ mod tests {
     }
 
     #[test]
+    fn a_member_is_tested_beside_the_statements_that_name_it() {
+        let out = all("typedef unsigned int u32;\nvoid f(T *p, u32 n) {\n    { T *q = p; q->a = 0; }\n    G.b = n;\n    h(p, &G.c);\n}\n");
+        assert!(out.iter().any(|t| t.contains("G.b = n; if ((u16)(u32) G.b & 0x10000) ;\n    h(")), "{out:#?}");
+        assert!(out.iter().any(|t| t.contains("q->a = 0; if ((u16)(u32) q->a & 0x10000) ; }")), "{out:#?}");
+        assert!(!out.iter().any(|t| t.contains(") G.c &") || t.contains("} if ((u16)(u32) q->a")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_loaded_halfword_is_tested_for_its_sign_too() {
+        let out = all("typedef unsigned int u32;\nvoid f(u32 e, u32 b) {\n    e = *(u16 *) e;\n    e += b;\n    g(e);\n}\n");
+        assert!(out.iter().any(|t| t.contains("e = *(u16 *) e; if ((s32) e < 0) e = 0;")), "{out:#?}");
+        assert!(out.iter().any(|t| t.contains("if ((s32) e < 0) { do { do { b = (u32) e; } while (0); } while (0); }")), "{out:#?}");
+        assert!(out.iter().any(|t| t.contains("if ((s32) e < 0) { do { e = (u32) b; } while (0); }")), "{out:#?}");
+        assert!(!out.iter().any(|t| t.contains("e += b; if ((s32) e < 0)")), "{out:#?}");
+    }
+
+    #[test]
     fn a_second_test_takes_another_bit() {
         let out = all(&F.replace("s = o;", "s = o; if ((u16)(u32) s & 0x10000) s = 0;"));
         assert!(out.iter().all(|t| t.contains("& 0x20000)")));
+        let out = all(&F.replace("s = o;", "s = o; if ((u16)(u32)(s) & (0x10000 << 0)) s = 0;"));
+        assert!(out.iter().all(|t| t.contains("& 0x20000)")));
+        let masks: HashSet<usize> = (0..300).map(mask).collect();
+        assert!(masks.len() == 300 && masks.iter().all(|m| m & 0xFFFF == 0 && *m < 1 << 31));
     }
 }
