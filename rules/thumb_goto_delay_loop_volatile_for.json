@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "thumb_goto_delay_loop_volatile_for",
+  "description": "A Thumb delay loop whose counter stays in the frame (`str rN, [sp]; ldr rN, [sp]; cmp; ble`), which m2c writes as `i = 0; loop_N: sp = i; if (i <= K) { i = sp + 1; goto loop_N; }`: the source is `for (sp = 0; sp <= K; sp++) { }` with a `volatile` counter. A GBA flash-ID read with two such loops (gcc-3.0-gba -Os): part of the step from the m2c draft, 6025, to the match.",
+  "families": [
+    "thumb_goto_delay_loop_volatile_for"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*(?P<lb>loop_\\d+):\\s*(?P<sp>sp[0-9A-F]*) = (?P=i);\\s*if \\((?P=i) (?P<op><=?) (?P<n>[^;(){}]+?)\\) \\{\\s*(?P=i) = (?P=sp) \\+ 1;\\s*goto (?P=lb);\\s*\\}",
+      "replace": "{lead}for ({sp} = 0; {sp} {op} {n}; {sp}++) {\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@INTEGER@) (?P<sp>sp[0-9A-F]*);(?=[\\s\\S]*?(?P<lb>loop_\\d+):\\s*(?P=sp) = )",
+      "replace": "{lead}volatile {t} {sp};"
+    }
+  ],
+  "children": {
+    "all": "thumb_goto_delay_loop_volatile_for"
+  }
+}
