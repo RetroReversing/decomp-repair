@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_field_reread_volatile",
+  "description": "Two m2c reads of the same pointer field (`M2C_FIELD(p, T *, off)`) in consecutive statements where the second statement writes that field back, and the target loads `off($base)` twice with at most three non-store instructions between them (`lwc1 $f6, 0x14($a0); lui; lwc1 $f10; lwc1 $f4, 0x14($a0)`): cse merges two plain reads into one load, so the field was volatile. Marks the reads (and the write-back) `volatile T *` so GCC emits both loads in order without merging them. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g on an 18-instruction N64 particle updater (`func_8000895C`): 295 -> 0.",
+  "families": [
+    "m2c_field_reread_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<a>M2C_FIELD\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*)(?P<t>f32|f64|float|double|s32|u32|int|s16|u16|s8|u8)(?P<b>[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\))(?P<mid>[^\\n;]*;[ \\t]*\\n[ \\t]*)M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*(?P=t)[ \\t]*\\*[ \\t]*,[ \\t]*(?P=off)[ \\t]*\\)(?P<eq>[ \\t]*=(?!=)[^\\n;]*?)M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*(?P=t)[ \\t]*\\*[ \\t]*,[ \\t]*(?P=off)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^(?P<op>lwc1|ldc1|lw|lhu|lh|lbu|lb) \\$\\w+, {off}\\((?P<base>\\$\\w+)\\)\\n(?:(?:lui|lwc1|ldc1|lw|lhu|lh|lbu|lb|add|sub|mul|div|or|and|xor|sll|sra|srl|move|nop)[^\\n]*\\n)?(?:(?:lui|lwc1|ldc1|lw|lhu|lh|lbu|lb|add|sub|mul|div|or|and|xor|sll|sra|srl|move|nop)[^\\n]*\\n)?(?:(?:lui|lwc1|ldc1|lw|lhu|lh|lbu|lb|add|sub|mul|div|or|and|xor|sll|sra|srl|move|nop)[^\\n]*\\n)?(?P=op) \\$\\w+, {off}\\((?P=base)\\)$"
+        }
+      ],
+      "replace": "{a}volatile {t}{b}{mid}M2C_FIELD({p}, volatile {t} *, {off}){eq}M2C_FIELD({p}, volatile {t} *, {off})"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_reread_volatile"
+  }
+}
