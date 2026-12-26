@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "sqrtf_nan_check_result_in_both_arms",
+  "description": "m2c's inline square root with its NaN check, the result used in both arms: `t = sqrtf(e); if (t == t) { v = -t; } else { v = -f(e); }` (or `!=` with the arms the other way round, or with no sign) is one expression, `v = -sqrtf(e);`. GCC's builtin expands to `sqrt.s; c.eq.s; bc1tl; jal sqrtf`, and reorg puts the negation in the branch's slot and once more after the call, so m2c reads two arms; the draft then has the call twice, since `sqrtf` brings its own check. sqrtf_nan_fallback reads only `if (t != t) { t = f(e); }`. Taken only when the target has that check before a `jal` of the same callee, and `t` has no other use. Case: a 180-instruction N64 camera-object placer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): m2c's draft 8102 -> 7532, then 7152 with sqrtf_nan_fallback on its other root.",
+  "families": [
+    "sqrtf_nan_check_result_in_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<t>@IDENT@) = (?P<call>(?:__builtin_)?sqrtf\\((?P<e>[^;{}\\n]*)\\));\\s*if \\((?P=t) == (?P=t)\\) \\{\\s*(?P<v>@IDENT@) = (?P<n>-?)(?P=t);\\s*\\} else \\{\\s*(?P=v) = (?P=n)(?P<f>@IDENT@)\\((?:(?P=e)|(?P=t))\\);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^sqrt\\.s (?P<r>\\$\\w+), [^\\n]+\\n(?:nop\\n)*c\\.eq\\.s (?P=r), (?P=r)\\n(?:nop\\n)*bc1tl? \\S+\\n[^\\n]+\\njal {f}$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{v} = {n}{call};"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<t>@IDENT@) = (?P<call>(?:__builtin_)?sqrtf\\((?P<e>[^;{}\\n]*)\\));\\s*if \\((?P=t) != (?P=t)\\) \\{\\s*(?P<v>@IDENT@) = (?P<n>-?)(?P<f>@IDENT@)\\((?:(?P=e)|(?P=t))\\);\\s*\\} else \\{\\s*(?P=v) = (?P=n)(?P=t);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^sqrt\\.s (?P<r>\\$\\w+), [^\\n]+\\n(?:nop\\n)*c\\.eq\\.s (?P=r), (?P=r)\\n(?:nop\\n)*bc1tl? \\S+\\n[^\\n]+\\njal {f}$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{v} = {n}{call};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:f32|float)[ \\t]+sqrtf\\s*\\(",
+    "text": "f32 sqrtf(f32);\n"
+  },
+  "children": {
+    "all": "sqrtf_nan_check_result_in_both_arms"
+  }
+}

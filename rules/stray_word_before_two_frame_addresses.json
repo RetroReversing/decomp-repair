@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "stray_word_before_two_frame_addresses",
-  "description": "A word a draft passes between a float first argument and two frame addresses, `f(-p->yaw, t, &x, &y)`, where the target gives the addresses in `$a1` and `$a2` (`addiu $a1, $sp, 0x10; ..; jal f; addiu $a2, $sp, 0x18`): `t` was only left in `$a0`, which a float first argument skips. Written `f(-p->yaw, &x, &y)`, with the prototype's word parameter gone. Case: a 181-instruction N64 grab test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that turns an offset with a rotate helper whose matched C takes `(f32, f32 *, f32 *)`: 1380 -> 1756 alone, but the argument is wrong: with member_pointer_loaded_beside_its_twin 1149, then library families to 0.",
+  "description": "A word a draft passes between a float first argument and two frame addresses, `f(-p->yaw, t, &x, &y)`, where the target gives the addresses in `$a1` and `$a2` (`addiu $a1, $sp, 0x10; ..; jal f; addiu $a2, $sp, 0x18`): `t` was only left in `$a0`, which a float first argument skips. Written `f(-p->yaw, &x, &y)`, with the prototype's word parameter gone. Case: a 181-instruction N64 grab test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that turns an offset with a rotate helper whose matched C takes `(f32, f32 *, f32 *)`: 1380 -> 1756 alone, but the argument is wrong: with member_pointer_loaded_beside_its_twin 1149, then library families to 0. The callee may be declared with nothing (`M2C_UNK f();`) and `$a1` set far above the call, in the slot of the branch into both arms (`bnez $a0, L; addiu $a1, $sp, 0x28`), when the first argument is a declared float and the two addresses are of float locals: then the prototype becomes `f(f32, f32 *, f32 *)` in the same child (without one C passes the float as a double) and the word cast on another call's address, `f(G, (s32) &x, &y)`, goes. Second case: a 180-instruction N64 camera-object placer (same profile), m2c's draft 8102 -> 6953, or 7152 -> 5843 after its square roots.",
   "families": [
     "stray_word_before_two_frame_addresses"
   ],
@@ -27,10 +27,48 @@
       "replace": "{f}({x}, {b});"
     },
     {
+      "match": "\\b(?P<h>@IDENT@)\\((?P<hx>@IDENT@), (?P<ht>@IDENT@), &(?P<p>@IDENT@), &(?P<q>@IDENT@)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "hx",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a2, \\$sp, [^\\n]+\\n(?:(?!jal |addiu \\$a3, )[^\\n]+\\n)?(?:(?!jal |addiu \\$a3, )[^\\n]+\\n)?(?:(?!jal |addiu \\$a3, )[^\\n]+\\n)?(?:(?!jal |addiu \\$a3, )[^\\n]+\\n)?(?:(?!jal |addiu \\$a3, )[^\\n]+\\n)?jal {h}$"
+        }
+      ],
+      "replace": "{h}({hx}, &{p}, &{q});"
+    },
+    {
       "in": "declarations",
       "companion": true,
       "match": "\\b(?P<g>@SAME:f@)\\(f32, [su](?:8|16|32), f32 \\*, f32 \\*\\);",
       "replace": "{g}(f32, f32 *, f32 *);"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "\\b(?P<k>@SAME:h@)\\([ \\t]*\\);",
+      "replace": "{k}(f32, f32 *, f32 *);"
+    },
+    {
+      "companion": true,
+      "match": "\\b(?P<m>@SAME:h@)\\((?P<mx>[^,;(){}]*), \\([su]32\\) (?P<mp>&@IDENT@), (?P<mq>&@IDENT@)\\);",
+      "replace": "{m}({mx}, {mp}, {mq});"
     }
   ],
   "children": {
