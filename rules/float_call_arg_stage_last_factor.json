@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "float_call_arg_stage_last_factor",
+  "description": "A call argument formed as a three-factor float product (`f(a, x * y * z);`) where the target assembly has a `nop` between loading the third factor and the second `mul.s` (`lwc1 $fN, ...; nop; mul.s`), rewritten with the last factor staged in a block-local `f32`: `{ f32 __scale = z; f(a, x * y * __scale); }`. Under KMC GCC 2.7.2 `-O2 -g`, the statement boundary inserts the exact load-delay `nop` before `mul.s` while keeping the exact same value, evaluation order, and register assignment. Case: a 44-instruction N64 state dispatcher (rainbow-six func_8001A84C, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 100 -> 0.",
+  "families": [
+    "float_call_arg_stage_last_factor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<head>(?:@IDENT@[ \\t]*=[ \\t]*)?@IDENT@\\([^;{}\\n]*?,[ \\t]*)(?P<pre>[^,;{}()\\n]+\\*[^,;{}()\\n]+)\\*[ \\t]*(?P<last>@IDENT@)(?P<tail>[ \\t]*[,)][^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "(?i)mul\\.s\\s+\\$f\\w+,\\s*\\$f\\w+,\\s*\\$f\\w+\\n[\\s\\S]*?lwc1\\s+(?P<r>\\$f\\w+),\\s*[^\\n]+\\nnop\\nmul\\.s\\s+\\$f\\w+,\\s*\\$f\\w+,\\s*(?P=r)\\b"
+        }
+      ],
+      "replace": "{ind}{ f32 __scale = {last};\n{ind}  {head}{pre}* __scale{tail} }"
+    }
+  ],
+  "children": {
+    "all": "float_call_arg_stage_last_factor"
+  }
+}
