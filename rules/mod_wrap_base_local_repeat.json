@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "mod_wrap_base_local_repeat",
+  "description": "A modulo-wrap step staged through a word local before storing back to a halfword global and passing to a call (`t = (G + K) % M; G = t; f(a, t);`), rewritten to load `G` into `t` and repeat the modulo expression (`t = G; G = (t + K) % M; f(a, (t + K) % M);`). Under KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, repeating `(t + K) % M` lets GCC compute the remainder directly into `$a1` instead of `subu $v1, $a1, $v0; move $a1, $v1`. Case: Rainbow Six N64 `func_80040158` (122 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 105 -> 0.",
+  "families": [
+    "mod_wrap_base_local_repeat"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    },
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\((?P<g>@IDENT@) \\+ (?P<k>[0-9]+)\\) % (?P<m>[0-9]+);[ \\t]*\\n[ \\t]*(?P=g) = (?P=t);[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<arg1>[^;,\\n()]+), (?P=t)\\);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^subu \\$a1, \\$a1, \\$v0\\nlui \\$at, %hi\\(\\S+\\)\\nsh \\$a1"
+        },
+        {
+          "group_lacks": {
+            "group": "arg1",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{lead}{t} = {g};\n{lead}{g} = ({t} + {k}) % {m};\n{lead}{fn}({arg1}, ({t} + {k}) % {m});\n"
+    }
+  ],
+  "children": {
+    "all": "mod_wrap_base_local_repeat"
+  }
+}
