@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_strtbl_stride18_do_while_for",
+  "description": "A string-keyed table search drafted as three separate extern symbols with a manual 0x18-byte stepped `do-while` (`n = 0; p = G0; i = 0; do { p += 0x18; if (fn(p, arg) != 0) { n++; i += 0x18; continue; } *out = *(G2 + i); return *(s32 *)((char *)G1 + i); } while (n < N);`), where the MIPS target uses `sltiu` and `bnez` around the call with `addiu` of `0x18` in the delay slots. Rewrites `extern u8 G0[];` as a typed `RuleTbl18` array (`char name[0x10]; s32 id; u8 kind; u8 pad[3];`) and replaces the loop with a plain `for (n = 0; n < N; n++)` loop. Case: rainbow-six `func_8002C2FC` (41 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 220 -> 0 (670 -> 460 under `-O2`).",
+  "families": [
+    "m2c_strtbl_stride18_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "bnez",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<g0>@IDENT@);[ \\t]*\\n[ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*\\+=[ \\t]*0x18;[ \\t]*\\n[ \\t]*if \\((?P<fn>@IDENT@)\\((?P=p),[ \\t]*(?P<a>@IDENT@)\\) != 0\\) \\{[ \\t]*\\n[ \\t]*(?P=n)\\+\\+;[ \\t]*\\n[ \\t]*(?P=i)[ \\t]*\\+=[ \\t]*0x18;[ \\t]*\\n[ \\t]*continue;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\*(?P<out>@IDENT@)[ \\t]*=[ \\t]*\\*\\((?P<g2>@IDENT@) \\+ (?P=i)\\);[ \\t]*\\n[ \\t]*return \\*\\(s32 \\*\\) ?\\(\\(char \\*\\) ?(?P<g1>@IDENT@) \\+ (?P=i)\\);[ \\t]*\\n[ \\t]*\\} while \\((?P=n) < (?P<lim>0x[0-9A-Fa-f]+U?)\\);",
+      "where": [
+        {
+          "asm_matches": "jal {fn}\\n[^\\n]+\\nbnez \\$v0, \\S+\\naddiu \\$\\w+, \\$\\w+, 0x18[\\s\\S]*?lbu \\$\\w+, %lo\\({g2}\\)[\\s\\S]*?lw \\$\\w+, %lo\\({g1}\\)"
+        }
+      ],
+      "replace": "{ind}for ({n} = 0; {n} < {lim}; {n}++) {\n{ind}    if ({fn}({g0}[{n}].name, {a}) == 0) {\n{ind}        *{out} = {g0}[{n}].kind;\n{ind}        return {g0}[{n}].id;\n{ind}    }\n{ind}}",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<dind>[ \\t]*)extern[ \\t]+(?:u8|unsigned char)[ \\t]+@SAME:g0@\\[\\];",
+      "replace": "{dind}typedef struct { char name[0x10]; s32 id; u8 kind; u8 pad[3]; } RuleTbl18;\n{dind}extern RuleTbl18 {same:g0}[];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_strtbl_stride18_do_while_for"
+  }
+}
