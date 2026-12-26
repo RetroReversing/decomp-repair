@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "float_step_before_truncation_own_local",
+  "description": "A float a loop steps and then truncates, `red += dr; .. r = (s32) red;`, with the new value in a local of its own that both take: `red_next = red + dr; .. red = red_next; r = (s32) red_next;`. The old value is still wanted before the step (the start colour of a strip whose end colour is the next one's start), so the source named the new value rather than overwriting the old: GCC then gives it its own register and copies it into the loop's variable where it is truncated, instead of adding in place. One child for all such floats together, as a colour's three channels are, and one for each. float_accumulated_sum_own_local is the sum read many times at the function's top level. SN GCC 2.8.1 -mips3 -O2, a 285-instruction N64 ribbon strip with three channels stepped: 2206 -> 0 with everything else exact.",
+  "families": [
+    "float_step_before_truncation_own_local",
+    "float_step_before_truncation_own_local_one"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>@IDENT@) (?:\\+= (?P<y>@IDENT@)|= (?P=x) \\+ (?P<w>@IDENT@));(?=(?:(?!\\b(?P=x)\\b)[^{}])*\\((?:s32|int)\\) ?(?P=x);(?![\\s\\S]*\\((?:s32|int)\\) ?(?P=x);))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<t>f32|float)"
+          }
+        },
+        {
+          "inside_loop": true
+        },
+        {
+          "body_around": {
+            "lacks": "&{x}\\b"
+          }
+        }
+      ],
+      "replace": "{l}{x}_next = {x} + {y}{w};",
+      "declare": "{type_of:t} {x}_next;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<d>@IDENT@(?:(?:\\.|->)@IDENT@)*) = \\((?P<k>s32|int)\\) ?{x};",
+          "replace": "{x} = {x}_next;\n{l}{d} = ({k}) {x}_next;"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_step_before_truncation_own_local",
+    "each": {
+      "family": "float_step_before_truncation_own_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
