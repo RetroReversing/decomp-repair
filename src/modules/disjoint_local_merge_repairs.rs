@@ -157,6 +157,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             out.push((FAMILY.to_string(), child));
         }
     }
+    for child in scoped_merges(source, name) {
+        if !out.iter().any(|(_, t)| *t == child) {
+            out.push((FAMILY.to_string(), child));
+        }
+    }
     out
 }
 
@@ -325,6 +330,197 @@ fn flow_merges(source: &[char], name: &[char]) -> Vec<Text> {
     out.extend(pairs.iter().take(FLOW_PAIRS).map(|(_, g)| child(g)));
     out.extend(triples.iter().take(FLOW_TRIPLES).map(|(_, m)| child(std::slice::from_ref(m))));
     out
+}
+
+const SCOPED_CHILDREN: usize = 8;
+const SCOPED_PER_TYPE: usize = 4;
+const SCOPED_LOCALS: usize = 8; // of one type: beyond it the ways to share them are too many to try
+
+/// A function typed with one local per value, some of them declared in the blocks that use them, written with as few
+/// variables as the lives of its values allow: every merge of every type in one child. Each variable shared this way is
+/// one global pseudo the register allocator ranks by all its lives, so merging one pair moves the others' registers and
+/// can leave the score where it was (SN GCC 2.8.1: 640, one pair 610, the four pairs 60). A merged variable is declared
+/// in the innermost block that holds all its lives, and an initialiser becomes an assignment in its place.
+fn scoped_merges(source: &[char], name: &[char]) -> Vec<Text> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let declaration = re(&format!(
+        r"(?<=[\n;{{])[ \t]*((?:s8|u8|s16|u16|s32|u32|int|f32|f64|float|double|[A-Z]\w*(?=[ \t]*\*))[ \t]*\**)[ \t]*({IDENT})[ \t]*(=(?!=)[^;{{}}]*)?;[ \t]*\n"
+    ));
+    struct Local {
+        kind: Text,
+        name: Text,
+        decl: Decl,
+        line: (usize, usize),
+        value: Option<usize>, // where the initialiser's `name = ...` starts
+        scope: (usize, usize),
+    }
+    // from the parameter list on
+    let header = clean[..part.opening].iter().rposition(|c| ";}".contains(*c)).map_or(0, |p| p + 1);
+    let mut locals: Vec<Local> = vec![];
+    for m in finditer(&declaration, clean, part.opening + 1, part.end) {
+        let local = group(clean, &m, 2).to_vec();
+        let n = esc(&local);
+        // a second declaration of the name (a shadow, a list, a parameter) leaves it alone
+        let named = re(&format!(r"[;{{}}(,]\s*(?!return\b|else\b|goto\b|case\b)(?:{IDENT}\s+)*{IDENT}(?:\s+|\s*\*+\s*){n}\s*(?=[;=,\[)])"));
+        let shadows = named.find_all(slice(clean, header, part.end)).len();
+        let lists = re(&format!(r",\s*\**\s*{n}\s*(?=[;=\[])")).search(part.body(), 0).is_some();
+        if shadows != 1 || lists || address_taken(part.body(), &local) {
+            continue;
+        }
+        let end = m[5].unwrap() + clean[m[5].unwrap()..].iter().position(|&c| c == ';').unwrap() + 1;
+        let end = if m[6].is_some() { m[7].unwrap() + 1 } else { end };
+        let scope = block(clean, m[0].unwrap(), part.opening);
+        locals.push(Local {
+            kind: group(clean, &m, 1).iter().copied().filter(|c| !c.is_whitespace()).collect(),
+            name: local,
+            decl: Decl { start: m[2].unwrap(), end, type_span: span(&m, 1), name_span: span(&m, 2) },
+            line: span(&m, 0),
+            value: m[6].map(|_| m[4].unwrap()),
+            scope,
+        });
+    }
+    // An initialiser can only become a statement where no declaration follows it.
+    let last_declared = |local: &Local| locals.iter().filter(|l| l.scope == local.scope).map(|l| l.decl.start).max() == Some(local.decl.start);
+    let movable: Vec<bool> = locals.iter().map(|l| l.value.is_none() || last_declared(l) && !next_is_declaration(clean, l.line.1)).collect();
+    let decls: Vec<Decl> = locals.iter().map(|l| l.decl.clone()).collect();
+    let nested = |l: &Local| l.scope.0 != part.opening;
+    if locals.len() < 4 || !locals.iter().any(nested) {
+        return vec![];
+    }
+    let Some(mut flow) = analyze(source, name, Some(&decls), false) else { return vec![] };
+    leave_endless_loops_by_break(&mut flow, &part);
+    let mut kinds: Vec<&Text> = vec![];
+    for l in &locals {
+        if !kinds.contains(&&l.kind) {
+            kinds.push(&l.kind);
+        }
+    }
+    // For each type, the ways to hold its locals in the fewest variables.
+    let mut choices: Vec<Vec<Vec<usize>>> = vec![vec![]];
+    for kind in kinds {
+        let members: Vec<usize> = (0..locals.len()).filter(|&k| locals[k].kind == *kind && movable[k]).collect();
+        if members.len() < 2 || members.len() > SCOPED_LOCALS {
+            continue;
+        }
+        let mut ways: Vec<Vec<Vec<usize>>> = vec![];
+        share(&members, &|a, b| !interfere(&flow, &locals[a].name, &locals[b].name), &mut vec![], &mut ways);
+        let fewest = ways.iter().map(Vec::len).min().unwrap_or(0);
+        ways.retain(|w| w.len() == fewest && fewest < members.len());
+        ways.truncate(SCOPED_PER_TYPE);
+        if !ways.is_empty() {
+            choices = choices.iter().flat_map(|c| ways.iter().map(move |w| c.iter().cloned().chain(w.iter().cloned()).collect())).collect();
+        }
+    }
+    let mut out = vec![];
+    for groups in choices {
+        let groups: Vec<Vec<usize>> = groups.into_iter().filter(|g| g.len() > 1).collect();
+        // one pair alone is what the merges above offer
+        if groups.iter().map(|g| g.len() - 1).sum::<usize>() < 2 || !groups.iter().flatten().any(|&k| nested(&locals[k])) {
+            continue;
+        }
+        let mut edits: Vec<Edit> = vec![];
+        for members in &groups {
+            let mut scope = locals[members[0]].scope;
+            while !members.iter().all(|&k| scope.0 <= locals[k].scope.0 && locals[k].scope.1 <= scope.1) {
+                scope = block(clean, scope.0, part.opening);
+            }
+            // the plain declaration already in that block, or a new one at its top
+            let keep = members.iter().copied().find(|&k| locals[k].scope == scope && locals[k].value.is_none());
+            let shared = &locals[keep.unwrap_or(members[0])];
+            if keep.is_none() {
+                let indent: Text = locals.iter().find(|l| l.scope == scope).map(|l| slice(source, l.line.0, l.decl.start).to_vec())
+                    .unwrap_or_else(|| cs("    "));
+                let mut text = cs("\n");
+                text.extend(indent);
+                text.extend_from_slice(slice(source, shared.decl.type_span.0, shared.decl.name_span.1));
+                text.push(';');
+                edits.push((scope.0 + 1, scope.0 + 1, text));
+            }
+            for &k in members {
+                let local = &locals[k];
+                match local.value {
+                    None if Some(k) != keep => edits.push((local.line.0, local.line.1, vec![])),
+                    Some(at) => edits.push((local.decl.start, local.decl.name_span.1.max(at), shared.name.clone())),
+                    _ => {}
+                }
+                if local.name != shared.name {
+                    for u in finditer(&re(&format!(r"(?<![\w.>]){}\b", esc(&local.name))), clean, local.decl.name_span.1, local.scope.1) {
+                        edits.push((u[0].unwrap(), u[1].unwrap(), shared.name.clone()));
+                    }
+                }
+            }
+        }
+        edits.sort_by_key(|e| (e.0, e.1));
+        out.push(apply(source, &edits));
+        if out.len() >= SCOPED_CHILDREN {
+            break;
+        }
+    }
+    out
+}
+
+/// `while (1)` is left by its `break`s alone: the flow's edge from its test past the loop made a cursor the loop sets and
+/// the code after it reads look live before the loop, where another cursor of its type had its whole life.
+fn leave_endless_loops_by_break(flow: &mut Flow, part: &View) {
+    let loops = top_tested_ranges(part);
+    let mut cut = false;
+    for k in 0..flow.nodes.len() {
+        let (start, end) = (flow.nodes[k].start, flow.nodes[k].end);
+        if slice(&part.clean, start, end).iter().filter(|c| !c.is_whitespace() && !"()".contains(**c)).collect::<String>() != "1" {
+            continue;
+        }
+        let Some(&(_, _, after)) = loops.iter().find(|&&(head, head_end, _)| head <= start && end <= head_end) else { continue };
+        let out: Vec<usize> = flow.nodes[k].successors.iter().copied().filter(|&n| flow.nodes[n].start >= after).collect();
+        for n in out {
+            cut |= flow.nodes[k].successors.remove(&n);
+        }
+    }
+    if !cut {
+        return;
+    }
+    for node in &mut flow.nodes {
+        node.live.clear();
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for k in (0..flow.nodes.len()).rev() {
+            let mut live = flow.nodes[k].uses.clone();
+            for &n in &flow.nodes[k].successors {
+                live.extend(flow.nodes[n].live.difference(&flow.nodes[k].defines).cloned());
+            }
+            if live != flow.nodes[k].live {
+                flow.nodes[k].live = live;
+                changed = true;
+            }
+        }
+    }
+}
+
+/// Whether the text at `at` opens with another declaration (of any type, so one this module does not read counts too).
+fn next_is_declaration(clean: &[char], at: usize) -> bool {
+    let rest = slice(clean, at, (at + 200).min(clean.len()));
+    re(&format!(r"\s*(?!return\b|goto\b|else\b|case\b)(?:{IDENT}\s+)+\**\s*{IDENT}\s*[;=,\[]")).match_at(rest, 0).is_some()
+        || re(&format!(r"\s*{IDENT}\s*\*+\s*{IDENT}\s*[;=,\[]")).match_at(rest, 0).is_some()
+}
+
+/// Every way to put `members` into groups whose members may all share one variable, in the members' own order.
+fn share(members: &[usize], free: &dyn Fn(usize, usize) -> bool, groups: &mut Vec<Vec<usize>>, out: &mut Vec<Vec<Vec<usize>>>) {
+    let Some((&first, rest)) = members.split_first() else {
+        out.push(groups.clone());
+        return;
+    };
+    for k in 0..groups.len() {
+        if groups[k].iter().all(|&other| free(other, first)) {
+            groups[k].push(first);
+            share(rest, free, groups, out);
+            groups[k].pop();
+        }
+    }
+    groups.push(vec![first]);
+    share(rest, free, groups, out);
+    groups.pop();
 }
 
 /// Two same-typed integer locals of a function made of `goto`s, written as one, in the place of the one declared
@@ -704,4 +900,44 @@ mod flow_merge_tests {
         assert!(kids(&ints).iter().all(|c| c.matches("    s32 ").count() == 5));
     }
 
+}
+
+#[cfg(test)]
+mod scoped_merge_tests {
+    use super::*;
+
+    fn kids(src: &str) -> Vec<String> {
+        scoped_merges(&cs(src), &['f']).iter().map(|c| c.iter().collect()).collect()
+    }
+
+    const SOURCE: &str = "s32 f(u16 *p, s32 n) {\n    u16 *in;\n    s32 g;\n\n    in = p;\n    for (g = 0; g < n; g++) {\n        u16 bits = *in++;\n\n        use(bits);\n    }\n    while (1) {\n        u16 *head;\n        u16 start;\n        s32 j;\n\n        head = p;\n        start = *head++;\n        if (start == 0) {\n            break;\n        }\n        for (j = 0; j < n; j++) {\n            put(head[j], start);\n        }\n        p = head;\n    }\n    return n;\n}\n";
+
+    #[test]
+    fn block_locals_of_every_type_share_in_one_child() {
+        let got = kids(SOURCE);
+        assert!(got.iter().any(|c| {
+            c.contains("{\n    u16 bits;\n    u16 *in;\n    s32 g;\n\n    in = p;") && c.contains("        bits = *in++;\n")
+                && c.contains("in = p;\n        bits = *in++;\n        if (bits == 0)") && c.contains("for (g = 0; g < n; g++) {\n            put(in[g], bits);")
+                && c.contains("p = in;") && !c.contains("head") && !c.contains("start") && !c.contains("j")
+        }), "{got:#?}");
+    }
+
+    #[test]
+    fn a_life_that_crosses_another_keeps_its_own_variable() {
+        // the cursor read after the second loop is still needed there: the two may not share
+        let got = kids(&SOURCE.replace("return n;", "return *in;"));
+        assert!(got.iter().all(|c| c.contains("u16 *head;")), "{got:#?}");
+        // the second loop's own cursor read there may: only its breaks lead out of `while (1)`
+        let read = SOURCE.replace("u16 *in;\n", "u16 *in;\n    u16 *head;\n").replace("        u16 *head;\n        u16 start;", "        u16 start;").replace("return n;", "return *head;");
+        let got = kids(&read);
+        assert!(got.iter().any(|c| !c.contains("head") && c.contains("return *in;")), "{got:#?}");
+        // an initialiser another declaration follows can't become a statement
+        let got = kids(&SOURCE.replace("u16 bits = *in++;\n", "u16 bits = *in++;\n        s32 k = 1;\n"));
+        assert!(got.iter().all(|c| c.contains("u16 bits = *in++;") && c.contains("u16 start;")), "{got:#?}");
+    }
+
+    #[test]
+    fn one_pair_alone_is_left_to_the_other_merges() {
+        assert!(kids("void f(s32 n) {\n    s32 a;\n    f32 x;\n    u8 c;\n\n    a = n;\n    x = c = a;\n    use(x, c);\n    {\n        s32 b = n;\n\n        use(b);\n    }\n}\n").is_empty());
+    }
 }
