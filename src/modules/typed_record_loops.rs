@@ -20,6 +20,7 @@ use super::loop_inductions::*;
 use super::loop_lockstep::*;
 use super::loop_offsets::*;
 use super::loop_returns::*;
+use super::loop_search::*;
 use super::loop_spelling::*;
 use super::loop_tree::*;
 use super::loop_types::*;
@@ -1509,6 +1510,16 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
                     E::Un("sizeof", a)
                 }
             },
+            // `(&x)[0]` is `x`: a search left it to hold a value in place
+            E::Index(a, z) if *z == num(0) && matches!(&*a, E::Un("&", x) if matches!(**x, E::Id(_))) => match *a {
+                E::Un(_, x) => *x,
+                _ => unreachable!(),
+            },
+            // `at += sizeof(Item)`: a step is a number
+            E::Asg("+=", x, k) if matches!(&*k, E::SizeOf(t) if cx.unit.size(t).is_some()) => {
+                let E::SizeOf(t) = &*k else { unreachable!() };
+                E::Asg("+=", x, Box::new(num(cx.unit.size(t).unwrap())))
+            }
             e => map_kids(e, &mut |k| sized(k, cx, good)),
         }
     }
@@ -1610,6 +1621,10 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
 
 /// Whether an assignment's value is worth carrying to its uses: a constant, a copy or a sum without memory reads.
 fn carried(cx: &Cx, x: &str, e: &E, keep: &Names) -> bool {
+    // `v = &vec.x; v[1] = ..;`: the pointer into a local record stays, `(&vec.x)[1]` is nobody's
+    if matches!(e, E::Un("&", m) if matches!(&**m, E::Mem(o, _, false) if matches!(&**o, E::Id(r) if cx.is_local(r)))) {
+        return false;
+    }
     let Some(t) = cx.vars.get(x) else { return false };
     let t = cx.unit.plain(t);
     if keep.contains(x) || !t.dims.is_empty() || t.is_float() || cx.loads(e) {
@@ -3060,6 +3075,7 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     if tails {
         join_arms(&mut body);
     }
+    carried_reads(&mut body, &p.cx, &p.keep);
     count_down(&mut body, &p.cx, &p.keep);
     one_count(&mut body, &p.cx, &p.keep);
     (body, held)
@@ -3551,6 +3567,9 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         inline_single(&mut body, &p.cx, &keep);
         guards_in_loops(&mut body, &p.cx);
     }
+    found_below(&mut body, &p.cx);
+    defaults_below(&mut body, &p.cx);
+    local_pointers(&mut body, &p.cx, &p.keep);
     both_tests(&mut body);
     to_the_end(&mut body);
     let whole = if p.whole { word_counters(&body, p) } else { BTreeMap::new() };
@@ -4134,6 +4153,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if other {
         return out;
     }
+    default_at_label(&mut p.body);
     let mut nested = 0;
     each(&structure(p.body.clone()), &mut |s| nested += matches!(s, S::Loop(_)) as usize);
     // the work grows with both: a big function gets the likeliest forms only, a huge one none
@@ -6256,6 +6276,106 @@ void func_1(s32 arg0) {
         assert!(out.iter().any(|t| t.contains(&inside)), "{}", out.join("\n"));
         let early = format!("    if (cur != 0) {{\n        return cur;\n    }}\n    if (gN == 0) {{\n        return cur;\n    }}\n    p = (Rec_p *) gRecs;\n    {want}\n");
         assert!(out.iter().any(|t| t.contains(&early)), "{}", out.join("\n"));
+    }
+
+    /// The record the source declares stays, a pointer into a local record is set where it is read, a step of
+    /// `sizeof(Item)` is a row, and what was just stored in a global is read through it.
+    #[test]
+    fn a_declared_record_stays_and_a_local_pointer_stands_where_it_is_read() {
+        let source = r#"typedef int s32;
+typedef float f32;
+typedef struct { f32 x; f32 y; f32 z; } Vec;
+typedef struct { s32 pad[7]; s32 rows; } Table;
+typedef struct { s32 kind; Table *table; s32 count; } Item;
+typedef struct { s32 n; Item s[5]; } Group;
+extern Group gGroups[2];
+extern Table *gTable;
+extern f32 gScale[];
+f32 func_1(s32 want) {
+    s32 i;
+    s32 at;
+    f32 *vp;
+    f32 *q;
+    Vec vec;
+
+    if (gGroups[0].n != 0) {
+        vp = &vec.x;
+        at = 0;
+        i = 0;
+        do {
+            if (gGroups[0].s[i].kind == want) {
+                gTable = gGroups[0].s[i].table;
+                q = (f32 *) ((want << 4) + gGroups[0].s[i].table->rows);
+                vec.x = q[0];
+                vp[1] = q[1] * *(f32 *) ((s32) gScale + at);
+                vp[2] = q[2];
+                func_2(&vec);
+            }
+            at += sizeof(Vec);
+            i++;
+        } while (i < 5);
+    }
+    return 0.0f;
+}
+"#;
+        let out = run(source, "");
+        let all = out.join("\n");
+        assert!(!out.is_empty() && out.iter().all(|t| t.contains("extern Group gGroups[2];")), "{all}");
+        assert!(out.iter().any(|t| t.contains("vec.x = q[0];\n                vp = &vec.x;\n                vp[1] = ")), "{all}");
+        assert!(!all.contains("(&vec.x)[1]") && !all.contains("at += "), "{all}");
+        assert!(out.iter().any(|t| t.contains("(want << 4) + gTable->unk1C")), "{all}");
+    }
+
+    #[test]
+    fn a_table_search_reads_the_table_where_the_draft_carried_its_key() {
+        let source = r#"typedef int s32;
+typedef struct { s32 id; s32 sound; } Snd;
+typedef struct { s32 n; s32 made; } Actor;
+extern Snd gSnd[];
+s32 func_1(Actor *a, s32 want) {
+    Snd *table;
+    Snd *sound;
+    s32 i;
+    s32 id;
+    s32 entry;
+    s32 v;
+
+    i = 0;
+    if (gSnd[0].id != -1) {
+        table = gSnd;
+        id = a->n;
+        sound = table;
+        entry = sound->id;
+scan:
+        if (id == entry) {
+            goto found;
+        }
+        sound++;
+        entry = sound->id;
+        i++;
+        if (entry != -1) {
+            goto scan;
+        }
+found:
+        sound = (void *) (i * (s32) sizeof(table[0]) + (s32) table);
+        v = 0;
+        if (sound->id != -1) {
+            v = sound->sound;
+            goto store;
+        }
+    }
+    v = 0;
+store:
+    a->made = v;
+    return want;
+}
+"#;
+        let out = run(source, "");
+        let want = "    for (i = 0; gSnd[i].id != -1; i++) {\n        if (a->n == gSnd[i].id) {\n            break;\n        }\n    }\n    if (gSnd[i].id != -1) {\n        v = gSnd[i].sound;\n    } else {\n        v = 0;\n    }\n    a->made = v;\n";
+        assert!(out.iter().any(|t| t.contains(want)), "{}", out.join("\n"));
+        // a table the loop writes is read when the draft read it
+        let stored = source.replace("        i++;\n", "        i++;\n        gSnd[i].id = want;\n");
+        assert!(!run(&stored, "").iter().any(|t| t.contains("i++) {\n        if (a->n == gSnd[i].id)")));
     }
 
     #[test]

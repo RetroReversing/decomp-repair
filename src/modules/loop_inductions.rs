@@ -1,6 +1,7 @@
 //! Induction variables of the loops of a `c_tree` body: every local that steps by a constant each time round becomes a
 //! sum over one counter, and the loop a `for` when its first pass is certain. For `typed_record_loops`.
 use super::c_tree::*;
+use super::loop_search::{found_below, read_in_search};
 use super::loop_tree::*;
 use super::loop_types::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1004,7 +1005,8 @@ fn plain(e: &E, cx: &Cx) -> String {
         let scalar = matches!(&e, E::Id(n) if !cx.is_local(n)) && cx.ty(&e).map_or(false, |t| t.dims.is_empty() && t.func.is_none());
         if scalar || matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..)) {
             if let Some((l, t)) = cx.address(&e) {
-                let l = Lin { t: l.t.into_iter().map(|(a, k)| (if named(&a) { a } else { map_kids(a, &mut |x| go(x, cx)) }, k)).collect(), c: l.c };
+                let mut l = Lin { t: l.t.into_iter().map(|(a, k)| (if named(&a) { a } else { map_kids(a, &mut |x| go(x, cx)) }, k)).collect(), c: l.c };
+                l.t.sort_by_key(|(a, _)| show(a));
                 return un("*", cast(t.pointer_to_row(), l.show()));
             }
         }
@@ -1079,13 +1081,23 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
             S::If(c, mut a, b) => {
                 let g = canon(&c, cx);
                 // i = 0; if (0 < n) { do ... }: the start belongs to the loop, when the loop then takes the test
-                if let (true, Some(S::Loop(inner))) = (b.is_empty(), a.last()) {
+                // (a search has the test of what it found below it)
+                let at = a.iter().position(|s| matches!(s, S::Loop(_))).filter(|at| at + 1 == a.len() || matches!(a.last(), Some(S::If(..))));
+                if let (true, Some(S::Loop(inner))) = (b.is_empty(), at.map(|at| &a[at])) {
                     if let Some((x, _)) = inner.iter().rev().take(2).find_map(|s| step_text(s, cx)) {
                         if let Some((k, v)) = start_above(&x, &out, cx) {
                             if !uses(&c, &x) && !a.iter().any(|s| matches!(s, S::Expr(E::Asg("=", y, _)) if **y == id(&x))) {
                                 a.insert(0, asg(id(&x), v));
-                                let made = write_loops(vec![S::If(c.clone(), a.clone(), vec![])], cx, None);
-                                if !matches!(made.last(), Some(S::If(..))) {
+                                let mut made = write_loops(vec![S::If(c.clone(), a.clone(), vec![])], cx, None);
+                                found_below(&mut made, cx);
+                                if matches!(&made[..], [S::If(..)]) && !matches!(a.last(), Some(S::Loop(_))) {
+                                    let mut short = a.clone();
+                                    if read_in_search(&mut short) {
+                                        made = write_loops(vec![S::If(c.clone(), short, vec![])], cx, None);
+                                        found_below(&mut made, cx);
+                                    }
+                                }
+                                if !matches!(&made[..], [S::If(..)]) {
                                     out.remove(k);
                                     out.extend(made);
                                     continue;
@@ -1115,7 +1127,7 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
 
 /// `if (0 < n) { for (i = 0; i < n; i++) ... }`: whether the loop that ends `a` tests `g` itself, with nothing before it
 /// that may not run without the test.
-fn first_test(a: &[S], g: &str, cx: &Cx) -> bool {
+pub fn first_test(a: &[S], g: &str, cx: &Cx) -> bool {
     let Some(S::For(Some(E::Asg(_, x, v)), Some(t), _, _)) = a.last() else { return false };
     let E::Id(n) = &**x else { return false };
     a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && !cx.loads(v)))

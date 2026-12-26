@@ -490,6 +490,24 @@ impl<'a> Maker<'a> {
         out
     }
 
+    /// The type a symbol is declared with, when that is a record of the source's own (`extern Group gGroups[2];`) and
+    /// every access is one of its members: there is nothing to work out.
+    fn declared(&self, name: &str, accs: &[&Access]) -> Option<Ty> {
+        let ty = self.cx.unit.plain(self.cx.unit.globals.get(name)?);
+        let one = Ty { dims: vec![], ..ty.clone() };
+        if ty.ptr > 0 || ty.func.is_some() || self.is_bytes(&one) || self.cx.unit.record(&one).map_or(true, |r| r.members.len() < 2) {
+            return None;
+        }
+        let member = |a: &&Access| match &a.ty {
+            None => navigate(self.cx, id(name), &ty, &a.rest, None, &|e| e.clone()).is_some(),
+            Some(t) => match navigate(self.cx, id(name), &ty, &a.rest, Some((t, Use::Both)), &|e| e.clone()) {
+                Some(E::Un("*", _) | E::Cast(..)) | None => false,
+                Some(_) => true,
+            },
+        };
+        accs.iter().all(member).then_some(ty)
+    }
+
     /// Types for every symbol and pointer in `accesses` that is worth one.
     pub fn solve(&mut self, accesses: &[Access], addresses: &BTreeMap<String, i64>, constant_bases: bool, stepped: &BTreeMap<String, Option<i64>>) {
         // symbols, with the stride of each
@@ -548,6 +566,10 @@ impl<'a> Maker<'a> {
                 }
             }
             k = j;
+            if let Some(ty) = self.declared(&first, &by[&format!("&{first}")]).filter(|_| group.len() == 1) {
+                self.out.typed.insert(format!("&{first}"), Typed { name: first, ty, shift: 0, loaded: false });
+                continue;
+            }
             // a symbol inside the rows the loops go over is a member of one of them
             if let (Some(at), true) = (at, s > 0) {
                 let trip = group.iter().flat_map(|g| &by[&format!("&{}", g.0)]).map(|a| Self::acc(a, 0)).filter_map(|a| a.k.first().filter(|k| k.0 == s).and_then(|k| k.1)).max();
