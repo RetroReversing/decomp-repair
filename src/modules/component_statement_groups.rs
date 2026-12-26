@@ -907,6 +907,11 @@ fn printed(source: &[char], func: &Func, decls: &[Var], body: &[S]) -> Text {
             used.insert(n.clone());
         }
     });
+    // `#define sp ((char *) sp_buf - 0x10)`: the array is named by the macro alone
+    for m in finditer(&super::pattern_repairs::re_m(r"^[ \t]*#[ \t]*define[^\n]*"), source, 0, source.len()) {
+        let (from, to) = span(&m, 0);
+        used.extend(finditer(&re(r"[A-Za-z_]\w*"), source, from, to).iter().map(|w| source[span(w, 0).0..span(w, 0).1].iter().collect::<String>()));
+    }
     let kept: Vec<Var> = decls.iter().filter(|v| used.contains(&v.name)).cloned().collect();
     let mut text = String::new();
     if !kept.is_empty() {
@@ -946,6 +951,13 @@ mod tests {
     }
 
     const TWO: &str = "typedef struct { f32 x, y, z; } V;\ntypedef struct { V a; V b; V mid; V dir; f32 k; } R;\nvoid f(R *r) {\n    f32 t;\n    f32 u;\n\n    t = r->b.x;\n    r->dir.x = t - r->a.x;\n    u = t * 0.5f;\n    r->mid.y = r->a.y + r->b.y * 0.5f;\n    r->dir.z = r->b.z - r->a.z;\n    r->mid.x = r->a.x + u;\n    r->dir.y = r->b.y - r->a.y;\n    r->mid.z = r->a.z + r->b.z * 0.5f;\n    g(r);\n}\n";
+
+    #[test]
+    fn an_array_only_a_macro_names_keeps_its_declaration() {
+        let source = format!("#define sp ((char *) sp_buf - 0x10)\n{}", TWO.replacen("    f32 t;\n", "    char sp_buf[16];\n    f32 t;\n", 1).replace("g(r);", "g(sp + 0x10);"));
+        let out = all(&source);
+        assert!(!out.is_empty() && out.iter().all(|t| t.contains("char sp_buf[16];") && !t.contains("f32 t;")), "{out:#?}");
+    }
 
     #[test]
     fn two_vectors_come_back_whole_in_either_order() {
