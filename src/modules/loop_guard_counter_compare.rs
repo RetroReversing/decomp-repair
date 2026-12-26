@@ -1,6 +1,7 @@
 //! loop_guard_counter_compare.py: a loop's entry guard written as the compare its own counter makes. Complete;
 //! `variants` is `None` (Python raises IndexError) only when the guard's whitespace runs off the end of the text.
 use super::disjoint_local_merge_repairs::text_order as merges;
+use super::frame_padding_repairs::drop_variants as padding_drops;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{close, finditer, group, re};
 use super::wave3_m_util::span;
@@ -66,6 +67,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     }
     let clean = &part.clean;
     let mut result: Vec<Text> = vec![];
+    let mut edits = vec![];
     let guard_re = re(&format!(r"\bif\s*\(\s*({IDENT})\s*(!=|>)\s*0\s*\)"));
     for guard in finditer(&guard_re, clean, part.opening, part.end) {
         let count = group(clean, &guard, 1).to_vec();
@@ -105,8 +107,12 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             rep.extend(cs(" < "));
             rep.extend_from_slice(&count);
             rep.push(')');
-            let changed = edit(source, &[(gs, ge, rep)]);
-            if !result.contains(&changed) { result.push(changed); }
+            let one = (gs, ge, rep);
+            let changed = edit(source, &[one.clone()]);
+            if !result.contains(&changed) {
+                result.push(changed);
+                edits.push(one);
+            }
             break;
         }
         if result.len() >= LIMIT { break; }
@@ -114,6 +120,14 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let mut combined: Vec<Text> = vec![];
     for text in &result {
         combined.extend(merges(text, name).into_iter().map(|(_, c)| c).filter(|c| c != text));
+    }
+    // The frame slot is made per guard, so a function with several such loops needs every guard rewritten at once: no single
+    // one scores better. The unused padding that stood in for the slots goes in one more child.
+    if edits.len() > 1 {
+        let everything = edit(source, &edits);
+        let drops = padding_drops(&everything, name);
+        combined.push(everything);
+        combined.extend(drops.into_iter().map(|(_, c)| c));
     }
     Some(result.into_iter().chain(combined).filter(|t| t != source).map(|t| (FAMILY.to_string(), t)).collect())
 }
@@ -126,5 +140,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LATCH: &str = "extern void g(int);\nvoid f(int n, int m)\n{\n    volatile u64 scratch[3];\n    s32 count;\n    s32 total;\n    s32 i;\n    count = n;\n    total = m;\n    i = 0;\n    if (count > 0) {\n    first: {\n            g(i);\n            i += 1;\n        }\n        if (i < count) goto first;\n    }\n    i = 0;\n    if (total > 0) {\n    second: {\n            g(i + 1);\n            i += 1;\n        }\n        if (i < total) goto second;\n    }\n}\n";
+
+    fn texts(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).unwrap().into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn every_guard_is_one_child_and_the_padding_goes_in_another() {
+        let all: Vec<String> = texts(LATCH).into_iter().filter(|t| t.contains("if (i < count) {") && t.contains("if (i < total) {")).collect();
+        assert!(all.iter().any(|t| t.contains("scratch")), "{all:?}");
+        assert!(all.iter().any(|t| !t.contains("scratch")), "{all:?}");
+    }
+
+    #[test]
+    fn one_guard_has_no_child_for_all() {
+        let one = LATCH.replace("if (total > 0)", "if (total > 1)");
+        assert!(texts(&one).iter().all(|t| t.contains("if (total > 1)") && t.contains("scratch")));
     }
 }
