@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "block_call_then_pair_stores_turn_inline_helper",
+  "description": "A repeated block already written as an inline helper of the file, `H();`, followed both times by two stores of literals into neighbouring words of one frame array and a call that takes a global and the two addresses, `H(); v[0] = K1; v[1] = K2; f(G, v, &v[1]);`: the block and what follows it are one `static inline` helper that takes the two addresses first and the two values after them, `turn(&v[0], &v[1], K1, K2)`. As an inlined call GCC sets the addresses and the constants up before the block's own tests, keeps them in saved registers across the call inside the block and stores through them (`swc1 $fs0, 0($s0)`), which no written-out form does; the constants before the addresses is worse (640). Needs repeated_block_inline first. Case: a 447-instruction N64 camera routine, KMC GCC 2.7.2 -O2: from m2c's draft with the record of globals 10449 -> 5970; from the finished source without the helper 5179 -> 0.",
+  "families": [
+    "block_call_then_pair_stores_turn_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_turned_pair\\s*\\(",
+    "text": "static inline void repair_turned_pair(f32 *repair_a, f32 *repair_b, f32 repair_x, f32 repair_y) {\n    {same:h}();\n    *repair_a = repair_x;\n    *repair_b = repair_y;\n    {same:f}({same:g}, repair_a, repair_b);\n}\n\n"
+  },
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)\\(\\);\\n[ \\t]*(?P<v>@IDENT@)\\[0\\] = (?P<k1>-?[0-9.]+f?);\\n[ \\t]*(?P=v)\\[1\\] = (?P<k2>-?[0-9.]+f?);\\n[ \\t]*(?P<f>@IDENT@)\\((?P<g>D_[0-9A-F]{8}[.\\w]*), (?:(?P=v)|&(?P=v)\\[0\\]), &(?P=v)\\[1\\]\\);(?=[\\s\\S]*^[ \\t]*(?P=h)\\(\\);\\n[ \\t]*(?P=v)\\[0\\] = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[\\d+\\]"
+          }
+        }
+      ],
+      "replace": "{lead}repair_turned_pair(&{v}[0], &{v}[1], {k1}, {k2});"
+    },
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead2>[ \\t]*)@SAME:h@\\(\\);\\n[ \\t]*(?P<w>@IDENT@)\\[0\\] = (?P<k3>-?[0-9.]+f?);\\n[ \\t]*(?P=w)\\[1\\] = (?P<k4>-?[0-9.]+f?);\\n[ \\t]*@SAME:f@\\(@SAME:g@, (?:(?P=w)|&(?P=w)\\[0\\]), &(?P=w)\\[1\\]\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f32 \\[\\d+\\]"
+          }
+        }
+      ],
+      "replace": "{lead2}repair_turned_pair(&{w}[0], &{w}[1], {k3}, {k4});"
+    }
+  ],
+  "children": {
+    "all": "block_call_then_pair_stores_turn_inline_helper"
+  }
+}
