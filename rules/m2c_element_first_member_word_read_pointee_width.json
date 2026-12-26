@@ -1,0 +1,37 @@
+{
+ "schema": 1,
+ "id": "m2c_element_first_member_word_read_pointee_width",
+ "description": "m2c writes a record's first member read at an index, `*(s32 *)((i * 0x14) + arg0)`, as a word when it lost the load's type, though the pointer it goes through is a `u16 *` whose own first element the function has just tested (`if (*arg0 != 0)`) and the target loads it with `lhu`. The read takes the pointer's own type, `*(u16 *)((i * 0x14) + arg0)`. With the word cast typed_record_loops builds a record whose first member is an `s32`, and the loop stops one `lw` short of the target. Case: a 38-instruction N64 free-slot search over 0x14-byte records (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32), from m2c's draft: 1755 -> 1555, then typed_record_loops 0; without this rule typed_record_loops ends at 200.",
+ "families": [
+  "m2c_element_first_member_word_read_pointee_width"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 40,
+ "sites": [
+  {
+   "match": "\\*\\((?P<cast>s32|u32) \\*\\) ?\\(\\((?P<i>@IDENT@) \\* (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\+ (?P<p>@IDENT@)\\)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?P<ty>u8|s8|u16|s16) \\*"
+     }
+    },
+    {
+     "body_before": {
+      "has": "(?<![\\w)\\]] )\\*{p}\\b(?! *(?:\\+\\+|--|=[^=]))"
+     }
+    },
+    {
+     "asm_matches": "^l[bh]u? \\$\\w+, 0x0\\(\\$\\w+\\)$"
+    }
+   ],
+   "replace": "*({type_of:ty} *)(({i} * {k}) + {p})"
+  }
+ ],
+ "children": {
+  "all": "m2c_element_first_member_word_read_pointee_width"
+ }
+}
