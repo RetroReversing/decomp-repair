@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "dropped_result_and_doubled_result_two_arguments",
+  "description": "`f(a); r = g(b, 2); v = h(r, (s16) r);`, where the target saves the first call's result in the second call's delay slot and passes it, with the second result narrowed beside it (`jal g; move $sN, $v0; move $a0, $sN; sll $v0, $v0, 16; jal h; sra $a1, $v0, 16`): the first call's dropped result is h's first argument and g's result only the second, `r = f(a); v = h(r, (s16) g(b, 2));`. The draft is a different program: it loses f's result and passes g's twice. call_result_into_next_argument reads $v0 handed on at once, and call_slot_prior_result_store puts the saved value second (15 left). Case: a 64-instruction N64 script command (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2); six matched commands beside it are written `h(name, (s16) g(arg1, 2))`.",
+  "families": [
+    "dropped_result_and_doubled_result_two_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)(?P<fa>\\([^;{}\\n]*\\));\\s*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)(?P<ga>\\([^;{}\\n]*\\));\\s*(?P<out>@IDENT@[ \\t]*=[ \\t]*(?:\\([^();{}\\n]*\\)[ \\t]*)?)(?P<h>@IDENT@)\\([ \\t]*(?P=r)[ \\t]*,[ \\t]*\\(s16\\)[ \\t]*(?P=r)[ \\t]*\\);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:(?!\\njal )[\\s\\S])*\\njal {g}\\n(?:addu|or|move) (?P<s>\\$s\\d), \\$v0(?:, \\$zero)?\\n(?:addu|or|move) \\$a0, (?P=s)(?:, \\$zero)?\\nsll \\$v0, \\$v0, 16\\njal {h}\\nsra \\$a1, \\$v0, 16$"
+        }
+      ],
+      "replace": "{lead}{r} = {f}{fa};\n{lead}{out}{h}({r}, (s16) {g}{ga});"
+    }
+  ],
+  "children": {
+    "all": "dropped_result_and_doubled_result_two_arguments"
+  }
+}
