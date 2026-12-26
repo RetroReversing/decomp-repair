@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "converted_pair_kept_in_frame_vector_ends",
+  "description": "Two integers converted one after the other, `x = (f32) E; y = (f32) F;`, that the target also stores 8 bytes apart in the frame right after each `cvt.s.w` (`swc1 $f2, 0x10($sp)`, `swc1 $f0, 0x18($sp)`) and never reads back: m2c drops the dead stores and keeps two scalars, but they are the first and last element of a three-float vector, `f32 v[3]; v[0] = E; v[2] = F;`, whose middle one the function never sets. frame_float_pair_vector_ends is the sibling for a draft that kept the `spXX` names. KMC GCC 2.7.2 -mips3 -O2, an N64 script command that turns an actor towards a map point: with call_result_into_next_argument and m2c_float_difference_operands_trailing_arguments_dropped, 1302 -> 0.",
+  "families": [
+    "converted_pair_kept_in_frame_vector_ends"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*f32[ \\t]*\\)[ \\t]*(?P<e>[^;{}=]+);\\s*(?P<y>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*f32[ \\t]*\\)[ \\t]*(?P<g>[^;{}=]+);(?![\\s\\S]*\\b(?:(?P=x)|(?P=y))[ \\t]*[-+*/]?=[^=])(?![\\s\\S]*&[ \\t]*(?:(?P=x)|(?P=y))\\b)",
+      "where": [
+        {
+          "asm_matches": "(?:(?:^cvt\\.s\\.w (?P<p0>\\$\\w+), (?P=p0)\\nswc1 (?P=p0), 0x10\\(\\$sp\\)\\n[\\s\\S]{1,200}?cvt\\.s\\.w (?P<q0>\\$\\w+), (?P=q0)\\nswc1 (?P=q0), 0x18\\(\\$sp\\)$)|(?:^cvt\\.s\\.w (?P<p1>\\$\\w+), (?P=p1)\\nswc1 (?P=p1), 0x18\\(\\$sp\\)\\n[\\s\\S]{1,200}?cvt\\.s\\.w (?P<q1>\\$\\w+), (?P=q1)\\nswc1 (?P=q1), 0x20\\(\\$sp\\)$)|(?:^cvt\\.s\\.w (?P<p2>\\$\\w+), (?P=p2)\\nswc1 (?P=p2), 0x20\\(\\$sp\\)\\n[\\s\\S]{1,200}?cvt\\.s\\.w (?P<q2>\\$\\w+), (?P=q2)\\nswc1 (?P=q2), 0x28\\(\\$sp\\)$))"
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "declare": "f32 __frame_ends[3];",
+      "replace": "{l}__frame_ends[0] = (f32) {e};\n{l}__frame_ends[2] = (f32) {g};"
+    },
+    {
+      "match": "^[ \\t]*f32[ \\t]+(?:@SAME:x@|@SAME:y@)[ \\t]*;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:x@\\b(?![ \\t]*=[^=])",
+      "replace": "__frame_ends[0]"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:y@\\b(?![ \\t]*=[^=])",
+      "replace": "__frame_ends[2]"
+    }
+  ],
+  "children": {
+    "all": "converted_pair_kept_in_frame_vector_ends"
+  }
+}
