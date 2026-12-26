@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_stray_byte_argument_callee_called_bare",
+  "description": "A call m2c gives an argument because $a0 holds a byte just read and stored (`lbu $a0, 9($v0); .. sb $a0, %lo(G); jal f`), where the same function is called with nothing elsewhere: `f(t);` or `f(*(u8 *) ((s8 *) p + 9));` beside `f();` is `f();`. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2), 2097 -> 1792.",
+  "families": [
+    "m2c_stray_byte_argument_callee_called_bare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<e>@IDENT@|\\*\\([su]8 \\*\\) ?\\([^;{}=]*\\)|@IDENT@->@IDENT@)\\);(?=[\\s\\S]*^[ \\t]*(?P=f)\\(\\);)",
+      "where": [
+        {
+          "asm_matches": "^sb \\$a0, %lo\\(\\w+\\)\\(\\$at\\)\\n(?:(?!\\bjal |\\$a0)[\\s\\S])*?\\bjal {f}\\n(?!\\S+ \\$a0,)"
+        }
+      ],
+      "replace": "{lead}{f}();"
+    }
+  ],
+  "children": {
+    "all": "m2c_stray_byte_argument_callee_called_bare"
+  }
+}

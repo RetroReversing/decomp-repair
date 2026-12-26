@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_light_pair_second_address_as_offset",
+  "description": "The two addresses of a light group's packets (G_MOVEMEM words 0x03860010 and 0x03880010), which m2c names as two symbols, `x->unkC = &D_80089918; .. x->unk14 = &D_80089910;`: they are members of one object, eight bytes apart, so the first is written `(void *) ((s8 *) &D_80089910 + 8)`. Two symbols whose names end in 8 and 0, either way round. As a symbol of its own the address is loaded beside its store (`lui $v0; addiu $v0; sw`); as an offset it is a constant expression loop.c hoists or schedules on its own (`lui $fp, %hi; addiu $fp` before the loop). Every such pair in one child. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2) that sets one of two groups, 1792 -> 1000 on the way from its draft to 0.",
+  "families": [
+    "m2c_light_pair_second_address_as_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "&(?P<a>D_[0-9A-F]{7}8)\\b(?P<mid>(?:(?!&D_)[^{}])*?0x0?3880010;(?:(?!&D_)[^{}])*?)&(?P<b>D_[0-9A-F]{7}0)\\b",
+      "replace": "(void *) ((s8 *) &{b} + 8){mid}&{b}"
+    },
+    {
+      "match": "&(?P<a>D_[0-9A-F]{7}0)\\b(?P<mid>(?:(?!&D_)[^{}])*?0x0?3880010;(?:(?!&D_)[^{}])*?)&(?P<b>D_[0-9A-F]{7}8)\\b",
+      "replace": "(void *) ((s8 *) &{b} + 8){mid}&{b}"
+    }
+  ],
+  "children": {
+    "all": "m2c_light_pair_second_address_as_offset"
+  }
+}
