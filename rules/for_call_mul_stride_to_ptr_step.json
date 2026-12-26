@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "for_call_mul_stride_to_ptr_step",
+  "families": [
+    "for_call_mul_stride_to_ptr_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "description": "Strength-reduces a `for` loop that calls a function with a strided element pointer `base + j * stride` into a stepped pointer initialized before the loop (`__ptr = base + init * stride;`) and advanced by `stride` each iteration (`__ptr += stride;`). GCC 2.7.2 KMC `-O2 -g` otherwise keeps the multiply inside the loop or computes different register allocation for the pointer induction variable. Case: rainbow-six `func_80045C6C` (125 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `4158 -> 0`.",
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "mflo"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<j>@IDENT@) = (?P<init>[^;]+); (?P=j) < (?P<bound>[^;]+); (?P=j)\\+\\+\\) \\{\\n[ \\t]*(?P<fn>[^(\\n;]+)\\((?P<base>[^+\\n]+?) \\+ (?P=j) \\* (?P<stride>[^)\\n]+)\\);\\n(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "mult[ \\t]+\\$\\w+,[ \\t]*\\$\\w+"
+        }
+      ],
+      "declare": "u8 *__ptr_{j};",
+      "replace": "{lead}__ptr_{j} = {base} + {init} * {stride};\n{lead}for ({j} = {init}; {j} < {bound}; {j}++) {\n{lead}    {fn}(__ptr_{j});\n{lead}    __ptr_{j} += {stride};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "for_call_mul_stride_to_ptr_step"
+  }
+}
