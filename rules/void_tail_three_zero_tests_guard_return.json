@@ -1,0 +1,29 @@
+{
+ "schema": 1,
+ "id": "void_tail_three_zero_tests_guard_return",
+ "description": "A void function's last statement that runs unless three values all equal one constant, `if (!(x == 0.0f && y == 0.0f) || z != 0.0f) { BODY }` (also `x != K || y != K || z != K`, and `!(x == K && y == K && z == K)`), written as the guard the source had: `if (x == K && y == K && z == K) { return; } { BODY }`. The same program. The target computes the first two tests as 0 or 1 and ands them (`c.eq.s; bc1t; li 1; move 0` twice, then `and; beql`); of the spellings tried only the returning guard gave that, and all three wrapped forms score 800. Case: a 64-instruction N64 vector normalise (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): 800 -> 0.",
+ "families": [
+  "void_tail_three_zero_tests_guard_return"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\(!\\(\\(?(?P<a>[^()&|;{}\\n=!<>]+?) == (?P<k>[\\w.]+)\\)? && \\(?(?P<b>[^()&|;{}\\n=!<>]+?) == (?P=k)\\)?\\) \\|\\| \\(?(?P<c>[^()&|;{}\\n=!<>]+?) != (?P=k)\\)?\\) \\{(?![^\\x00]*\\b(?:return|goto|break|continue)\\b)(?P<body>@BODY@)\\}(?=\\s*\\n\\}[ \\t]*(?:\\n|\\Z))",
+   "replace": "{lead}if ({a:strip} == {k} && {b:strip} == {k} && {c:strip} == {k}) {\n{lead}    return;\n{lead}}\n{lead}{{body}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\(\\(?(?P<a>[^()&|;{}\\n=!<>]+?) != (?P<k>[\\w.]+)\\)? \\|\\| \\(?(?P<b>[^()&|;{}\\n=!<>]+?) != (?P=k)\\)? \\|\\| \\(?(?P<c>[^()&|;{}\\n=!<>]+?) != (?P=k)\\)?\\) \\{(?![^\\x00]*\\b(?:return|goto|break|continue)\\b)(?P<body>@BODY@)\\}(?=\\s*\\n\\}[ \\t]*(?:\\n|\\Z))",
+   "replace": "{lead}if ({a:strip} == {k} && {b:strip} == {k} && {c:strip} == {k}) {\n{lead}    return;\n{lead}}\n{lead}{{body}}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\(!\\(\\(?(?P<a>[^()&|;{}\\n=!<>]+?) == (?P<k>[\\w.]+)\\)? && \\(?(?P<b>[^()&|;{}\\n=!<>]+?) == (?P=k)\\)? && \\(?(?P<c>[^()&|;{}\\n=!<>]+?) == (?P=k)\\)?\\)\\) \\{(?![^\\x00]*\\b(?:return|goto|break|continue)\\b)(?P<body>@BODY@)\\}(?=\\s*\\n\\}[ \\t]*(?:\\n|\\Z))",
+   "replace": "{lead}if ({a:strip} == {k} && {b:strip} == {k} && {c:strip} == {k}) {\n{lead}    return;\n{lead}}\n{lead}{{body}}"
+  }
+ ],
+ "children": {
+  "all": "void_tail_three_zero_tests_guard_return"
+ }
+}
