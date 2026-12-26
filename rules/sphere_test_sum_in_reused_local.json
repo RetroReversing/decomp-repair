@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "sphere_test_sum_in_reused_local",
+  "description": "A sphere test in a loop, `r = a + b; if ((r * r) <= ((z * z) + ((x * x) + (y * y))))`, whose sum of squares the original kept in a local the loop sets again later (the next distance): `dist = ((x * x) + (y * y)) + (z * z); r = a + b; r = r * r; if (r <= dist)`. A sum that is block-local ties to the z square or trades the x and y registers in GCC's local allocator; the reused local is allocated by global.c and the running sum keeps x's register.",
+  "families": [
+    "sphere_test_sum_in_reused_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]+?)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*\\(\\s*(?P=r)\\s*\\*\\s*(?P=r)\\s*\\)\\s*(?P<op><=?|>=?)\\s*\\(\\s*(?P<z>\\(\\s*(?P<z1>[\\w.>\\-]+)\\s*\\*\\s*(?P=z1)\\s*\\))\\s*\\+\\s*\\(\\s*(?P<x>\\(\\s*(?P<x1>[\\w.>\\-]+)\\s*\\*\\s*(?P=x1)\\s*\\))\\s*\\+\\s*(?P<y>\\(\\s*(?P<y1>[\\w.>\\-]+)\\s*\\*\\s*(?P=y1)\\s*\\))\\s*\\)\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "f32|float"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "spare_local": {
+        "as": "s",
+        "type": "f32|float"
+      },
+      "replace": "{lead}{s} = ({x} + {y}) + {z};\n{lead}{r} = {e:strip};\n{lead}{r} = {r} * {r};\n{lead}if ({r} {op} {s})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]+?)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*\\(\\s*(?P=r)\\s*\\*\\s*(?P=r)\\s*\\)\\s*(?P<op><=?|>=?)\\s*\\(\\s*\\(\\s*(?P<x>\\(\\s*(?P<x1>[\\w.>\\-]+)\\s*\\*\\s*(?P=x1)\\s*\\))\\s*\\+\\s*(?P<y>\\(\\s*(?P<y1>[\\w.>\\-]+)\\s*\\*\\s*(?P=y1)\\s*\\))\\s*\\)\\s*\\+\\s*(?P<z>\\(\\s*(?P<z1>[\\w.>\\-]+)\\s*\\*\\s*(?P=z1)\\s*\\))\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "f32|float"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "spare_local": {
+        "as": "s",
+        "type": "f32|float"
+      },
+      "replace": "{lead}{s} = ({x} + {y}) + {z};\n{lead}{r} = {e:strip};\n{lead}{r} = {r} * {r};\n{lead}if ({r} {op} {s})"
+    }
+  ],
+  "children": {
+    "all": "sphere_test_sum_in_reused_local"
+  }
+}
