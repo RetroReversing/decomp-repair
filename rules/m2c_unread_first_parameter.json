@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_unread_first_parameter",
+  "description": "A draft whose parameter list starts at `arg1`, `f(void *arg1, u32 *arg2)`: m2c names a parameter after its register, and leaves out the first one when the function never reads $a0, so each of the others is compiled one register too low. The unread parameter goes back, `f(s32 arg0, void *arg1, u32 *arg2)`. Taken when the target's first use of $a1 reads it. Case: a 108-instruction N64 loader of a table of linked nodes (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), typed_record_loops' child 255 -> 0; two more drafts under the same compiler, 5 -> 0 and 6802 -> 6232.",
+  "families": [
+    "m2c_unread_first_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<t>(?:const[ \\t]+)?@IDENT@[ \\t*]+arg1\\b)",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!\\$a1\\b)[\\s\\S])*?^(?:(?:s[bhw]|b\\w+|mtc1) \\$a1\\b|\\w+ \\$(?!a1\\b)\\w+, [^\\n]*\\$a1\\b)"
+        }
+      ],
+      "replace": "s32 arg0, {t}"
+    }
+  ],
+  "children": {
+    "all": "m2c_unread_first_parameter"
+  }
+}
