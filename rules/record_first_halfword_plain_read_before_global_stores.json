@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "record_first_halfword_plain_read_before_global_stores",
+  "description": "A run of halfwords copied from a record to scalar globals, `r = &p->rect; x = r->a; G1 = r->b; G2 = r->c; ..`, where the target loads the first one after the stores to other globals made just before and ours loads it above them: the member at offset 0 read as a plain dereference, `x = *(s16 *) r;` (the source stepped or indexed an `s16 *`, and `r[0]` has no offset). KMC GCC 2.7.2 marks a load through pointer plus offset as in a struct, which a store to a scalar global cannot alias; a bare `*r` is not marked, so it waits for the stores. The others keep their members. Case: an 1812-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -O2), a text box's six halfwords in two switch arms: 650 -> 0.",
+  "families": [
+    "record_first_halfword_plain_read_before_global_stores",
+    "record_first_halfword_plain_read_before_global_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?<![\\w.>])(?P<r>@IDENT@) = [^;{}]+;\\s*(?P<x>@IDENT@) = )(?P=r)->(?P<m>@IDENT@)(?P<tail>;\\s*(?P<g>@IDENT@) = (?P=r)->@IDENT@;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?P<rec>\\w+) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int|s16|short"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{head}*(s16 *) {r}{tail}"
+    }
+  ],
+  "children": {
+    "all": "record_first_halfword_plain_read_before_global_stores",
+    "each": {
+      "family": "record_first_halfword_plain_read_before_global_stores_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
