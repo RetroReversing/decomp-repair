@@ -85,6 +85,13 @@ fn forwarded(list: &mut Vec<S>, n: &str, ty: &Ty, all: usize, d: &Draft) -> bool
             }
         }
         if bodies_mut(&mut list[k]).into_iter().any(|b| forwarded(b, n, ty, all, d)) {
+            // the block was there for the address: without it, its stores stand beside the ones around it, as the
+            // passes that order neighbouring stores need them
+            if matches!(&list[k], S::Block(b) if !b.iter().any(|s| matches!(s, S::Decl(_) | S::Raw(_)))) {
+                if let S::Block(inner) = list.remove(k) {
+                    list.splice(k..k, inner);
+                }
+            }
             return true;
         }
     }
@@ -349,6 +356,8 @@ mod tests {
         assert!(one.contains("D_80002000.m10 = arg0;") && one.contains("D_80002000.m12 = other;"), "{one}");
         assert!(one.contains("&D_80002000)") && !one.contains("base") && !one.contains("extern s32 state;") && !one.contains("extern char D_80002000[]"), "{one}");
         assert!(one.contains("extern s32 other;"), "{one}");
+        // the block that only held the address is gone with it
+        assert!(one.contains("D_80002000.m10 = arg0;\n    D_80002000.m12 = other;\n    draw("), "{one}");
         // alone, the other global stays as it was
         assert!(out.iter().any(|o| o.contains("state.m0 = t") && o.contains("extern char D_80002000[]")), "{out:?}");
     }
