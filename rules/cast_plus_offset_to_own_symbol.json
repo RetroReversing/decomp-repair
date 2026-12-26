@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "cast_plus_offset_to_own_symbol",
+  "families": [
+    "cast_plus_offset_to_own_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites `*(T *)(D_BASE + 0xOFF)` (including `void *` pointer slots and scalar types `u8..f64`) into its own address-named symbol `D_<BASE+OFF>` (`extern T D_...;`) when the MIPS target assembly loads it with `lui $r, %hi(D_BASE + 0xOFF)`. Without separate symbols, GCC 2.7.2 hoists `&D_BASE[0xOFF]` into a saved register (`$s0`) and folds subsequent loads and addresses as offsets from it instead of emitting separate `%hi`/`%lo` accesses. Ordered before `global_base_offset_to_own_symbol` (98) so `*(T *)(D_BASE + 0xOFF)` becomes a typed symbol rather than `*(T *)D_<BASE+OFF>`, and site 1 covers bare `D_BASE + 0xOFF` address arguments as `extern u8 D_...[];` (or paired with `global_base_offset_to_own_symbol`). Case: rainbow-six `func_80050D18` (208 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `2807 -> 0`.",
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<ty>(?:u8|s8|u16|s16|u32|s32|f32|f64|void)(?:[ \\t]*\\*)?)[ \\t]*\\*\\s*\\)\\s*\\(\\s*D_(?P<a>8[0-9A-Fa-f]{7})[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{a}[ \\t]*\\+[ \\t]*{off}\\)"
+        }
+      ],
+      "declare_above": "extern {ty} D_{=hex(a) + hex(off):08X};",
+      "replace": "D_{=hex(a) + hex(off):08X}"
+    },
+    {
+      "match": "(?<=[^\\w(])[ \\t]*D_(?P<a>8[0-9A-Fa-f]{7})[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{a}[ \\t]*\\+[ \\t]*{off}\\)"
+        }
+      ],
+      "declare_above": "extern u8 D_{=hex(a) + hex(off):08X}[];",
+      "replace": " D_{=hex(a) + hex(off):08X}"
+    }
+  ],
+  "children": {
+    "all": "cast_plus_offset_to_own_symbol"
+  }
+}
