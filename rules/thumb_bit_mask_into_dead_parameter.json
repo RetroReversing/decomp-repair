@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "thumb_bit_mask_into_dead_parameter",
+  "description": "A bit's mask made from a parameter that nothing reads after it, `m = 1 << (n & 7);`, kept in the parameter itself: `n = 1 << (n & 7);`, with every later `m` read as `n`. A parameter read only in the first block is a local quantity that local-alloc leaves in its argument register before it places the block's constants. Assigned again it dies twice, so local-alloc skips it and global.c places it after them: the constants 1 and 7 take r1 and r2, and the target copies the parameters at entry (`adds r4, r1, #0; adds r5, r2, #0`) into the registers that hold their masks to the end. All such masks go in one child, as one alone is not the target's allocation. Case: a 41-instruction function of a GBA program (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi) that swaps two bits of a byte array: 1090 -> 0 from plain C with a pointer and a mask local for each bit.",
+  "families": [
+    "thumb_bit_mask_into_dead_parameter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 313,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@) = (?P<e>1[Uu]? << \\((?P<p>@IDENT@) & \\d\\w*\\));(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u32|unsigned int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "(?:u32|unsigned int)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*(?:\\w+[ \\t]+\\**{p}[ \\t]*[;=,]|{m} = )"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {e};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){m}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "m"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@) = (?P<e>1[Uu]? << \\(\\d\\w* & (?P<p>@IDENT@)\\));(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u32|unsigned int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "(?:u32|unsigned int)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*(?:\\w+[ \\t]+\\**{p}[ \\t]*[;=,]|{m} = )"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {e};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){m}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "m"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_bit_mask_into_dead_parameter"
+  }
+}
