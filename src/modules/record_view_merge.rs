@@ -21,13 +21,13 @@
 //!
 //! Only records nothing but a cast names are views; one a declaration uses, or another record holds, is the file's own.
 use super::c_tree::*;
-use super::{cs, scaffolded_loops_plain, typed_draft, RustRepairMeta};
+use super::{cs, float_literal_global, scaffolded_loops_plain, typed_draft, RustRepairMeta};
 use std::collections::BTreeSet;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
-    needs: &["source", "name", "header", "asm"],
+    needs: &["source", "name", "header", "asm", "words"],
     order: 191,
     lanes: &["beam", "local"],
     archs: &["mips"],
@@ -407,10 +407,13 @@ fn written_out(source: &[char]) -> Option<Text> {
     Some(out)
 }
 
-pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], words: &[(Text, i128)]) -> Vec<(Text, Text)> {
     let word: String = name.iter().collect();
     let open = written_out(source);
     let source = open.as_deref().unwrap_or(source);
+    // the constants the draft reads from the game's memory, all at once (its last child is the one with them all)
+    let named = float_literal_global::variants(source, name, header, asm, words).pop().map(|v| v.1);
+    let source = named.as_deref().unwrap_or(source);
     let Some((unit, func)) = read(source, header, &word) else { return vec![] };
     let mut raw = false;
     each(&func.body, &mut |s| raw |= matches!(s, S::Raw(_)));
@@ -458,7 +461,11 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     if a.len() < 4 {
         return Some("ni".into());
     }
-    let v = variants(&text(a[0]), &text(a[1]), &text(a[2]), &text(a[3]));
+    let words: Vec<(Text, i128)> = match a.get(4) {
+        Some(w) if *w != "none" => items(w).iter().map(|p| { let kv = items(p); (text(kv[0]), kv[1].parse().unwrap()) }).collect(),
+        _ => vec![],
+    };
+    let v = variants(&text(a[0]), &text(a[1]), &text(a[2]), &text(a[3]), &words);
     Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
 }
 
@@ -469,7 +476,7 @@ mod tests {
     const VIEWS: &str = "typedef struct { char pad0[0x6C]; void *m6C; } Rec_g;\ntypedef struct { char pad0[0x3B]; u8 m3B; } Rec_a;\ntypedef struct { char pad0[0x44]; s32 m44; } Rec_b;\nextern void *D_80100000;\nvoid h(s32);\nvoid f(void) {\n    void *a;\n    void *b;\n\n    a = ((Rec_g *) D_80100000)->m6C;\n    if (((Rec_a *) a)->m3B != 3) {\n        b = a;\n        if (((Rec_a *) a)->m3B == 5) {\n            b = ((Rec_g *) D_80100000)->m6C;\n        }\n        ((Rec_b *) b)->m44 |= 0x20;\n        h(((Rec_a *) a)->m3B);\n    }\n}\n";
 
     fn all(source: &str) -> Vec<String> {
-        variants(&cs(source), &cs("f"), &[], &cs("lw $v0, 0x6c($v1)\nlbu $a0, 0x3b($v0)\nlw $v1, 0x44($v0)\n")).into_iter().map(|v| v.1.iter().collect()).collect()
+        variants(&cs(source), &cs("f"), &[], &cs("lw $v0, 0x6c($v1)\nlbu $a0, 0x3b($v0)\nlw $v1, 0x44($v0)\n"), &[]).into_iter().map(|v| v.1.iter().collect()).collect()
     }
 
     #[test]
@@ -498,6 +505,14 @@ mod tests {
         assert!(t.contains("p->a -= dt;\n    if (p->a <= 0.0f) {"), "{t}");
         // read later: the local stays
         assert!(t.contains("u = p->b + dt;\n    p->b = u;\n    g(u);"), "{t}");
+    }
+
+    #[test]
+    fn constants_read_by_address_are_literals_first() {
+        let source = VIEWS.replace("h(((Rec_a *) a)->m3B);", "*(f32 *) ((s8 *) a + 0x50) = *((f32 *) 0x0020E3D4);");
+        let asm = "    lui        $at, 0x21\n    lwc1       $f0, -0x1C2C($at)\n    swc1       $f0, 0x50($v0)\n";
+        let made = variants(&cs(&source), &cs("f"), &[], &cs(asm), &[(cs("D_0020E3D4"), 0x42A00000)]);
+        assert!(made.iter().any(|t| t.1.iter().collect::<String>().contains("->unk50 = 80.0f;")), "{}", made.iter().map(|t| t.1.iter().collect::<String>()).collect::<Vec<_>>().join("\n====\n"));
     }
 
     #[test]
