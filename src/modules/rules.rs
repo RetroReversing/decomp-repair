@@ -2549,7 +2549,8 @@ fn body_head(clean: &[char], opening: usize, end: usize) -> usize {
 }
 
 pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], header: &[char]) -> Option<Vec<(String, Text)>> {
-    let parameters: Vec<Text> = if rule.sites.iter().any(|s| s.pattern.contains("@PARAM")) {
+    let asks = |s: &SiteSpec| s.pattern.contains("@PARAM") || s.template.iter().collect::<String>().contains("@PARAM");
+    let parameters: Vec<Text> = if rule.sites.iter().any(asks) {
         let span = view(source, name).and_then(|part| Some((signature_span(&part)?, part)));
         span.map(|((from, to), part)| parameter_names(slice(&part.clean, from, to))).unwrap_or_default()
     } else {
