@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "retry_loop_result_ladder_switch",
+  "description": "m2c's goto ladder over a call's result in a retry loop, `if (v < -1) { if (v < -3) { if (v == -7) goto A; else goto D; } goto A; } if (v == 0) { w = v != 0; if (!(c)) { v = -3; A: if (t) { ..; goto E; } w = v != 0; } } else { D: ..; E: w = v != 0; } } while (w & ..)`, as the `switch (v)` it was: case 0 breaks under `c` or falls into the two adjacent codes and the lone one, the rest is `default`, and the loop tests `(v != 0) & ..` itself. The switch and the test only pay off together (890 -> 1170 with the switch alone); fences round the call and the arms' constant sets are opened. Case: a 76-instruction N64 controller pak retry loop (KMC GCC 2.7.2 -O2 -mips3), 890 -> 110 -> 0 with frame_copy_local_fold.",
+  "families": [
+    "retry_loop_result_ladder_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?:do \\{ )*(?P<call>(?P<v>@IDENT@) = [^;{}]+;)(?: \\} while \\(0\\);)*\\s*if \\((?P=v) < (?P<b>-\\d+)\\) \\{\\s*if \\((?P=v) < (?P<a>-\\d+)\\) \\{\\s*if \\((?P=v) == (?P<z>-\\d+)\\) \\{\\s*goto (?P<l1>@IDENT@);\\s*\\}\\s*else \\{\\s*goto (?P<ld>@IDENT@);\\s*\\}\\s*\\}\\s*goto (?P<l2>@IDENT@);\\s*\\}\\s*if \\((?P=v) == 0\\) \\{\\s*(?P<w>@IDENT@) = (?P=v) != 0;\\s*if \\(!(?P<c>@PARENS@)\\) \\{\\s*(?:do \\{ )*(?P<set>(?P=v) = -?\\d+;)(?: \\} while \\(0\\);)*\\s*(?P=l2):\\s*(?P=l1):\\s*if (?P<t>@PARENS@) \\{(?P<arm>[^{}]*(?:\\{[^{};]*(?:\\{[^{};]*(?:\\{[^{}]*\\}[^{}]*)?\\}[^{}]*)?\\}[^{}]*)?)goto (?P<le>@IDENT@);\\s*\\}\\s*(?P=w) = (?P=v) != 0;\\s*\\}\\s*\\} else \\{\\s*(?P=ld):(?P<def>@BODY@)(?P=le):\\s*(?P=w) = (?P=v) != 0;\\s*\\}\\s*\\} while \\((?P=w) & ",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ld",
+            "from": [
+              "l1",
+              "l2"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "match": "(?:do \\{ )+(?P<s>@IDENT@ = [^;{}]+;)(?: \\} while \\(0\\);)+",
+          "replace": "{s}",
+          "optional": true,
+          "group": "arm"
+        },
+        {
+          "match": "(?:do \\{ )+(?P<s>@IDENT@ = [^;{}]+;)(?: \\} while \\(0\\);)+",
+          "replace": "{s}",
+          "optional": true,
+          "group": "def"
+        }
+      ],
+      "replace": "{i}{call}\n{i}switch ({v}) {\n{i}case 0:\n{i}    if {c} {\n{i}        break;\n{i}    }\n{i}    {set}\n{i}case {z}:\n{i}case {a}:\n{i}case {=b - 1}:\n{i}    if {t} {{arm}break;\n{i}    }\n{i}    break;\n{i}default:{def}break;\n{i}}\n    } while (({v} != 0) & "
+    }
+  ],
+  "children": {
+    "all": "retry_loop_result_ladder_switch"
+  }
+}
