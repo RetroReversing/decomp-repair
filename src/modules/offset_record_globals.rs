@@ -173,7 +173,14 @@ fn found(d: &Draft, asm: &str, given: &dyn Fn(&str) -> bool) -> BTreeMap<String,
             mentions.insert(n.clone());
         }
     });
-    let is_scalar = |n: &str| all.iter().any(|p| p.0 == n) && all.iter().all(|p| p.0 != n || p.1 == 0) && d.cx.unit.globals[n].dims.is_empty();
+    // an object whose address the function takes is its own, however near it lies (`p = &rows;` for the array behind the record)
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    super::c_tree::each_expr(&d.body, &mut |e| if let E::Un("&", g) = e {
+        if let E::Id(n) = &**g {
+            taken.insert(n.clone());
+        }
+    });
+    let is_scalar = |n: &str| !taken.contains(n) && all.iter().any(|p| p.0 == n) && all.iter().all(|p| p.0 != n || p.1 == 0) && d.cx.unit.globals[n].dims.is_empty();
     let mut at: BTreeMap<String, i64> = mentions.iter().filter_map(|n| Some((n.clone(), named_address(n)?))).collect();
     for (n, a) in listed(asm) {
         if mentions.contains(&n) {
@@ -352,6 +359,13 @@ mod tests {
         let asm = "/* 0 80001000 3C048000 */  lui $a0, %hi(panel)\n/* 4 80001004 24842000 */  addiu $a0, $a0, %lo(panel)\n";
         assert!(all(&named, asm)[0].contains("panel.m10 = arg0;"));
         assert!(all(&named, "")[0].contains("D_80002010 = arg0;"));
+    }
+
+    #[test]
+    fn a_neighbour_whose_address_is_taken_is_no_member() {
+        let text = DRAFT.replace("extern s16 D_80002010;", "extern s16 D_80002010;\nextern s16 D_80002020;").replace("    D_80002010 = arg0;", "    D_80002010 = arg0;\n    draw(&D_80002020);");
+        let one = all(&text, "").remove(0);
+        assert!(one.contains("draw(&D_80002020);") && one.contains("D_80002000.m10 = arg0;") && !one.contains("m20"), "{one}");
     }
 
     #[test]
