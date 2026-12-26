@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_failed_guards_shared_tail_first_arm",
-  "description": "m2c's reading of `if ((A && !B) || (C && !D)) { T } else { X }` when X ends some of its own arms in T's tail (a `press to close` test in front of a menu's other buttons): GCC's cross-jumping keeps one copy of T, deep inside X, and m2c writes `if (!A || B) { if (!C || D) { X } else { goto L2; } } else { L1: L2: T; v = K; L3: f(.., v, ..); }` with `goto L1;` and `goto L3;` in X. With T last in the source GCC lays it out last; written first, with a copy at each goto, the copies merge into X's as in the target. The two tests stay as they are, negated and joined, in the same order. Case: a 381-instruction N64 inventory handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "description": "m2c's reading of `if ((A && !B) || (C && !D)) { T } else { X }` when X ends some of its own arms in T's tail (a `press to close` test in front of a menu's other buttons): GCC's cross-jumping keeps one copy of T, deep inside X, and m2c writes `if (!A || B) { if (!C || D) { X } else { goto L2; } } else { L1: L2: T; v = K; L3: f(.., v, ..); }` with `goto L1;` and `goto L3;` in X. With T last in the source GCC lays it out last; written first, with a copy at each goto, the copies merge into X's as in the target. Each copy stands on lines of its own, so the repairs that move a joined call into its arms (`joined_call_arm_split`) see it. The two tests stay as they are, negated and joined, in the same order. Case: a 381-instruction N64 inventory handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
   "families": [
     "m2c_failed_guards_shared_tail_first_arm"
   ],
@@ -26,20 +26,20 @@
       "substitute": [
         {
           "group": "x",
-          "match": "\\bgoto {l1};",
-          "replace": "{ {t}{call}goto {l1}_done; }",
+          "match": "^(?P<ind1>[ \\t]*)goto {l1};",
+          "replace": "{ind1}{t}\n{ind1}{call}\n{ind1}goto {l1}_done;",
           "optional": true
         },
         {
           "group": "x",
-          "match": "\\bgoto {g};",
-          "replace": "{ {t}{call}goto {l1}_done; }",
+          "match": "^(?P<ind2>[ \\t]*)goto {g};",
+          "replace": "{ind2}{t}\n{ind2}{call}\n{ind2}goto {l1}_done;",
           "optional": true
         },
         {
           "group": "x",
-          "match": "\\bgoto {l3};",
-          "replace": "{ {call}goto {l1}_done; }",
+          "match": "^(?P<ind3>[ \\t]*)goto {l3};",
+          "replace": "{ind3}{call}\n{ind3}goto {l1}_done;",
           "optional": true
         }
       ],
