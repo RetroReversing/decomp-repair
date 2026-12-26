@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "thumb_ring_key_cursor_guarded_do",
+  "description": "A loop that walks a buffer to an end pointer while a second cursor cycles over a short key, `for (k = key; p != end; p++) { ...; if (k == key + N) { k = key; } }`, written as a guarded do-while with the cursor and the key's end set inside the guard, and with a shift-xor state update `s = (x | (s << 8)) - C;` split into a local and three statements (GCC 3.0 -Os, Thumb).",
+  "families": [
+    "thumb_ring_key_cursor_guarded_do"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "for\\s*\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?P<key>@IDENT@)\\s*;\\s*(?P<p>@IDENT@)\\s*!=\\s*(?P<end>@IDENT@)\\s*;\\s*(?P=p)\\+\\+\\s*\\)\\s*\\{(?P<pre>[^{}]*?)(?P<v>@IDENT@)\\s*=\\s*\\((?P<x>[^;{}]+?)\\s*\\|\\s*\\((?P=v)\\s*<<\\s*(?P<s>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?)\\)\\)\\s*-\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?)\\s*;(?P<post>[^{}]*?)if\\s*\\(\\s*(?P=k)\\s*==\\s*(?P=key)\\s*\\+\\s*(?P<n>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?)\\s*\\)\\s*\\{\\s*(?P=k)\\s*=\\s*(?P=key)\\s*;\\s*\\}\\s*\\}",
+      "replace": "if ({p} != {end}) { __typeof__({key} + 0) repair_key_end; {k} = {key}; repair_key_end = {key} + {n}; do { {pre}{ __typeof__({v}) repair_mix = {x}; {v} <<= {s}; {v} |= repair_mix; {v} -= {c}; }{post}if ({k} == repair_key_end) { {k} = {key}; } } while (++{p} != {end}); }"
+    },
+    {
+      "match": "for\\s*\\(\\s*(?P<k>@IDENT@)\\s*=\\s*(?P<key>@IDENT@)\\s*;\\s*(?P<p>@IDENT@)\\s*!=\\s*(?P<end>@IDENT@)\\s*;\\s*(?P=p)\\+\\+\\s*\\)\\s*\\{(?P<body>[^{}]*)if\\s*\\(\\s*(?P=k)\\s*==\\s*(?P=key)\\s*\\+\\s*(?P<n>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?)\\s*\\)\\s*\\{\\s*(?P=k)\\s*=\\s*(?P=key)\\s*;\\s*\\}\\s*\\}",
+      "replace": "if ({p} != {end}) { __typeof__({key} + 0) repair_key_end; {k} = {key}; repair_key_end = {key} + {n}; do { {body}if ({k} == repair_key_end) { {k} = {key}; } } while (++{p} != {end}); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_ring_key_cursor_guarded_do"
+  }
+}
