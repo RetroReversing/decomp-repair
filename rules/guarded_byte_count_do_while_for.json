@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "guarded_byte_count_do_while_for",
+  "description": "A counted loop whose byte bound was loaded into a local before another initialization (`count = p[K]; max = ...; best = 0; i = 0; if (count > 0) { do { ... i++; } while (i < count); }`), rewritten as a `for` loop comparing directly against `p[K]` after `max` and `best` (`max = ...; best = 0; for (i = 0; i < p[K]; i++) { ... }`). Under GCC 2.7.2 KMC `-O2 -g`, loading the bound into the `for` header keeps the bound copy (`addu $t0, $v0, $zero`), sets `best = 0` in the `blez` delay slot, and allocates `max`/`best`/`i` to the target registers. Also drops an unused `u8 pad[8];` scaffold in the companion site (150 -> 2 with pad kept, 150 -> 0 with pad dropped). Case: rainbow-six/func_80039E54 (23 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g).",
+  "families": [
+    "guarded_byte_count_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cnt>@IDENT@)[ \\t]*=[ \\t]*(?P<bound>\\w+\\[[^\\]\\n]+\\])[ \\t]*;[ \\t]*\\n(?P<mid>[ \\t]*@IDENT@[ \\t]*=[^;\\n]+;[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*=[^;\\n]+;[ \\t]*\\n)[ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=cnt)[ \\t]*>[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n(?P<body>[ \\t]*@IDENT@[ \\t]*=[^;\\n]+;[ \\t]*\\n[ \\t]*if[ \\t]*\\([^;{}]+\\)[ \\t]*\\{[^{}]*\\}[ \\t]*\\n)[ \\t]*(?P=i)\\+\\+[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P=cnt)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "cnt",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}for ({i} = 0; {i} < {bound}; {i}++) {\n{body}{lead}}"
+    },
+    {
+      "match": "^[ \\t]*u8[ \\t]+pad\\[8\\][ \\t]*;[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "guarded_byte_count_do_while_for"
+  }
+}
