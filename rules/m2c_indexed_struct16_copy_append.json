@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_indexed_struct16_copy_append",
+  "families": [
+    "m2c_indexed_struct16_copy_append"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's 16-byte append through an intermediate `tmp = (idx * 0x10) + base;` pointer (either 4 separate `s32` stores or a `__repair_words4` copy) into a direct indexed 16-byte struct-array copy `((__dr_W4 *)((u8 *)base + off))[idx] = *(__dr_W4 *)src;`. Eliminating the `tmp = (idx * 0x10) + base;` temporary fixes both the struct-copy instruction selection and the `addu` operand order under KMC GCC 2.7.2 (`-O2`, `-O2 -g`, and `-O1`). Case: rainbow-six `func_80030F14` (20 insns): `draft.c` 1060 -> 0 and `closer.c` 5 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "addu",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*\\((?P<idx>@IDENT@)[ \\t]*\\*[ \\t]*0x10\\)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@);\\n[ \\t]*M2C_FIELD\\((?P=tmp),[ \\t]*s32 \\*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+)\\)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*M2C_FIELD\\((?P<src>@IDENT@),[ \\t]*s32 \\*,[ \\t]*0\\);\\n[ \\t]*M2C_FIELD\\((?P=tmp),[ \\t]*s32 \\*,[ \\t]*0x[0-9A-Fa-f]+\\)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*M2C_FIELD\\((?P=src),[ \\t]*s32 \\*,[ \\t]*4\\);\\n[ \\t]*M2C_FIELD\\((?P=tmp),[ \\t]*s32 \\*,[ \\t]*0x[0-9A-Fa-f]+\\)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*M2C_FIELD\\((?P=src),[ \\t]*s32 \\*,[ \\t]*8\\);\\n[ \\t]*M2C_FIELD\\((?P=tmp),[ \\t]*s32 \\*,[ \\t]*0x[0-9A-Fa-f]+\\)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*M2C_FIELD\\((?P=src),[ \\t]*s32 \\*,[ \\t]*0xC\\);",
+      "required": false,
+      "where": [
+        {
+          "asm_matches": "sll[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*4\\naddu"
+        }
+      ],
+      "drop_unused": [
+        "tmp"
+      ],
+      "declare_above": "typedef struct { s32 w[4]; } __dr_W4;",
+      "replace": "{ind}((__dr_W4 *)((u8 *){base} + {off}))[{idx}] = *(__dr_W4 *){src};"
+    },
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*\\((?P<idx>@IDENT@)[ \\t]*\\*[ \\t]*0x10\\)[ \\t]*\\+[ \\t]*(?P<base>@IDENT@);\\n[ \\t]*M2C_FIELD\\((?P=tmp),[ \\t]*(?P<sty>@IDENT@)[ \\t]*\\*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+)\\)[ \\t]*=[ \\t]*\\*\\((?P=sty)[ \\t]*\\*\\)[ \\t]*\\(\\(s8 \\*\\)[ \\t]*(?P<src>@IDENT@)[ \\t]*\\+[ \\t]*0x0\\);",
+      "required": false,
+      "where": [
+        {
+          "asm_matches": "sll[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*4\\naddu"
+        }
+      ],
+      "drop_unused": [
+        "tmp"
+      ],
+      "replace": "{ind}(({sty} *)((u8 *){base} + {off}))[{idx}] = *({sty} *){src};"
+    }
+  ],
+  "children": {
+    "all": "m2c_indexed_struct16_copy_append"
+  }
+}
