@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "if_else_if_clamp_call_into_arms",
+  "description": "Pushes a trailing call `f(x);` after an `if (C1) { if (F) { A1; } else { B1; f(x); g(..); return; } } else if (C2) { if (F) { A2; } else { B2; f(x); g(..); return; } }` block into every arm (dropping the early `return;`s and adding `else { f(x); }`) when the target calls `f` twice. On KMC GCC 2.7.2 -O2 -g, duplicating the call lets jump2 cross-jump both the `f(x); g(..);` clamp tail and the `f(x);` wrap/fallthrough tail with the target's exact `beqz`/`beql` polarity and `move $a0, $s0` delay slots. Case: an 82-instruction N64 range-wrap/clamp updater (rainbow-six func_8001AC44, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), `1545 -> 0` from `cand_a.c`.",
+  "families": [
+    "if_else_if_clamp_call_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)if[ \\t]*\\((?P<c1>[^;{}]+)\\)[ \\t]*\\{\\n(?P<l2>[ \\t]+)if[ \\t]*\\((?P<f1>[^;{}]+)\\)[ \\t]*\\{\\n(?P<a1>(?:(?![{}])[\\s\\S])*?)\\n(?P=l2)\\}[ \\t]*else[ \\t]*\\{\\n(?P<b1>(?:(?![{}])[\\s\\S])*?\\n[ \\t]+(?P<fn>@IDENT@)\\([^;{}]*\\);\\n[ \\t]+@IDENT@\\([^;{}]*\\);)\\n[ \\t]+return;\\n(?P=l2)\\}\\n(?P=l)\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P<c2>[^;{}]+)\\)[ \\t]*\\{\\n(?P=l2)if[ \\t]*\\((?P<f2>[^;{}]+)\\)[ \\t]*\\{\\n(?P<a2>(?:(?![{}])[\\s\\S])*?)\\n(?P=l2)\\}[ \\t]*else[ \\t]*\\{\\n(?P<b2>(?:(?![{}])[\\s\\S])*?\\n[ \\t]+(?P=fn)\\([^;{}]*\\);\\n[ \\t]+@IDENT@\\([^;{}]*\\);)\\n[ \\t]+return;\\n(?P=l2)\\}\\n(?P=l)\\}\\n(?P=l)(?P<tail>(?P=fn)\\([^;{}]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal\\s+{fn}\\n[\\s\\S]*^jal\\s+{fn}$"
+        }
+      ],
+      "replace": "{l}if ({c1:strip}) {\n{l2}if ({f1:strip}) {\n{a1}\n{l2}    {tail}\n{l2}} else {\n{b1}\n{l2}}\n{l}} else if ({c2:strip}) {\n{l2}if ({f2:strip}) {\n{a2}\n{l2}    {tail}\n{l2}} else {\n{b2}\n{l2}}\n{l}} else {\n{l2}{tail}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "if_else_if_clamp_call_into_arms"
+  }
+}
