@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "flag_parameter_copy_record_pointer_reused",
+  "description": "word_flag_parameter_halfword_copy together with the record pointer the function sets again. The entry sets a record pointer and stores the narrowed flags (`p = base + (idx * K); p->flags = (s16) arg5;`), and a later arm steps `idx` and forms the same expression again, which m2c names a second pointer (`p_2 = base + (idx * K);`): both edits in one child, `s16 flags = arg5;` for the parameter's narrowed store and tests and the one pointer for both records. Each is worse alone, because each changes how many values compete for the saved registers: a second pointer live in the arm hides what the halfword copy wins. Case: an 847-instruction N64 particle spawner that copies its record to the next four slots of a ring (KMC GCC 2.7.2 -O2): 445 -> 750 and 490 alone, 290 together.",
+  "families": [
+    "flag_parameter_copy_record_pointer_reused"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l0>[ \\t]*)(?P<t>@IDENT@) = (?P<rhs>[^;={}\\n]*@PARENS@[^;={}\\n]*);\\n(?P<lead>[ \\t]*)(?P<lhs>[^;=\\n{}]+?) = \\((?P<ty>[su]16)\\) ?(?P<p>@IDENT@);(?=[\\s\\S]*?(?<![\\w.>])(?P=p)\\b & \\w+[\\s\\S]*?(?<![\\w.>])(?P=p)\\b & \\w)(?![\\s\\S]*?(?<!\\([su]16\\) )(?<![\\w.>])(?P=p)\\b(?! & \\w))(?=[\\s\\S]*?^[ \\t]*(?P<u>(?!(?P=t)\\b)@IDENT@) = (?P=rhs);)(?![\\s\\S]*?(?<![\\w.>])(?P=u) = [\\s\\S]*?(?<![\\w.>])(?P=u) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32|int|u32"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<c>\\$s\\d), \\$s\\d, \\$zero\\nsh (?P=c), \\w+\\(\\$\\w+\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>])(?:{p}|{u})\\b(?!\\s*;)"
+          }
+        }
+      ],
+      "declare": "{ty} __half_{p} = {p};",
+      "replace": "{l0}{t} = {rhs};\n{lead}{lhs} = __half_{p};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>])(?:\\([su]16\\) ?)?{p}\\b",
+          "replace": "__half_{p}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){u}\\b",
+          "replace": "{t}"
+        }
+      ],
+      "drop_unused": [
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "flag_parameter_copy_record_pointer_reused"
+  }
+}
