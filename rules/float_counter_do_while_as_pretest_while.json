@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_counter_do_while_as_pretest_while",
+  "description": "A loop on a float counter that starts at 0 just before it, written with its test at the bottom (`t = 0.0f; ..; do { f(t); t += 0.0625f; .. } while (t <= 1.0f);`, or the label and backward goto that explicit_loop_backedge makes of it), as `while (t <= 1.0f) { .. }`. Same passes: the counter is 0 and the bound is a positive literal, so the first test always holds and GCC drops it. With the test in front, the bound's `lui; mtc1` is hoisted before the step's and the two constants take each other's registers (likely because the loop pass meets the bound first; read from the output, not from its dumps). KMC GCC 2.7.2 -G0 -mips3 -mfp32 -O2, an N64 curve-length routine: 30 -> 0 from either form (the do/while and the goto loop both score 30).",
+  "families": [
+    "float_counter_do_while_as_pretest_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = 0(?:\\.0*)?[fF]?;(?P<mid>(?:(?!\\b(?P=t) ?[-+*/]?=[^=]|\\b(?P=t)(?:\\+\\+|--)|&(?P=t)\\b|(?:\\+\\+|--)(?P=t)\\b)[^{}:])*?)(?P<ind>[ \\t]*)do[ \\t]*\\{(?P<body>@BODY@)\\}\\s*while[ \\t]*\\([ \\t]*(?P=t) (?P<op><=?) (?P<k>(?!0*\\.0*[fF]?\\b)\\d+\\.\\d*[fF]?)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{t} = 0.0f;{mid}{ind}while ({t} {op} {k}) {{body}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = 0(?:\\.0*)?[fF]?;(?P<mid>(?:(?!\\b(?P=t) ?[-+*/]?=[^=]|\\b(?P=t)(?:\\+\\+|--)|&(?P=t)\\b|(?:\\+\\+|--)(?P=t)\\b)[^{}:])*?)(?P<ind>[ \\t]*)(?P<lab>@IDENT@):[ \\t]*\\{[ \\t]*(?:(?P<in>@IDENT@):)? ?\\{(?P<body>@BODY@)\\}\\s*(?:if \\(0\\) goto (?P=in);)? ?\\}\\s*if[ \\t]*\\([ \\t]*(?P=t) (?P<op><=?) (?P<k>(?!0*\\.0*[fF]?\\b)\\d+\\.\\d*[fF]?)[ \\t]*\\)[ \\t]*(?:\\{\\s*)?goto (?P=lab);(?:\\s*\\})?",
+      "replace": "{lead}{t} = 0.0f;{mid}{ind}while ({t} {op} {k}) {{body}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_counter_do_while_as_pretest_while"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "staged_term_slot_sum_compound",
+  "description": "A sum into a frame slot staged through two locals, `a = (E); t = a + (s[2]); s[2] = t;`, as `s[2] += E;`. Same value. The term in a local of its own is another pseudo: GCC shifts into a new register and adds `term, slot`, where the compound assignment shifts in place and adds `slot, term` (`sra $v1, $v1, 12; addu $v0, $v0, $v1`). Neither local may be read again before it is set. KMC GCC 2.7.2 -G0 -mips3 -mfp32 -O2, an N64 camera state machine: 10 -> 0, the last step.",
+  "families": [
+    "staged_term_slot_sum_compound",
+    "staged_term_slot_sum_compound_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<e>@PARENS@);\\s*(?P<t>(?!(?P=a)\\b)@IDENT@) = (?P=a) \\+ \\(?(?P<s>@IDENT@(?:\\[(?:0[xX][0-9a-fA-F]+|\\d+)\\])?)\\)?;\\s*(?P=s) = (?P=t);(?![\\s\\S]*\\b(?P=t)\\b(?! =[^=]))(?!(?:(?!\\b(?P=a) =[^=])[\\s\\S])*\\b(?P=a)\\b(?! =[^=]))",
+      "replace": "{lead}{s} += {e};"
+    }
+  ],
+  "children": {
+    "all": "staged_term_slot_sum_compound",
+    "each": {
+      "family": "staged_term_slot_sum_compound_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
