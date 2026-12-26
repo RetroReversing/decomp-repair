@@ -13,6 +13,10 @@ use super::loop_tree::pure;
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "address_named_stores_ascending";
+/// The shortest run whose order says anything, and the widest hole between two of its addresses: two globals that happen
+/// to be near each other are written in any order.
+const SHORTEST: usize = 3;
+const HOLE: u32 = 8;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
@@ -71,7 +75,8 @@ fn open_up(list: &mut Vec<S>) {
     }
 }
 
-/// The runs of a list in order of address: `only` for one of them. `n` counts the runs that are out of order.
+/// The runs of a list in order of address: `only` for one of them. `n` counts those out of order that are long enough to
+/// say something; without one there is no child, and with one the short runs are sorted beside it.
 fn sorted(list: &mut [S], only: Option<usize>, n: &mut usize) {
     let mut at = 0;
     while at < list.len() {
@@ -92,11 +97,14 @@ fn sorted(list: &mut [S], only: Option<usize>, n: &mut usize) {
         for (_, _, v) in run.iter().filter_map(store) {
             walk(v, &mut |e| free &= !matches!(e, E::Id(n) if names.contains(&n.as_str())));
         }
+        let mut places: Vec<u32> = run.iter().filter_map(store).map(|s| s.0).collect();
+        places.sort_unstable();
+        let near = places.len() >= SHORTEST && places.windows(2).all(|w| w[1] - w[0] <= HOLE);
         if once && free && !run.is_sorted_by_key(|s| store(s).map(|s| s.0)) {
-            if only.is_none_or(|o| o == *n) {
+            if only.is_none_or(|o| near && o == *n) {
                 list[at..end].sort_by_key(|s| store(s).map(|s| s.0));
             }
-            *n += 1;
+            *n += usize::from(near);
         }
         at = end;
     }
@@ -144,23 +152,29 @@ mod tests {
     use super::*;
 
     fn all(body: &str) -> Vec<String> {
-        let source = format!("typedef struct {{ u8 a, b; }} P;\nextern u8 D_80001000, D_80001001, D_80001002, D_80002000, D_80002001;\nvoid f(P *p) {{\n{body}}}\n");
+        let source = format!("typedef struct {{ u8 a, b; }} P;\nextern u8 D_80001000, D_80001001, D_80001002, D_80002000, D_80002001, D_80002002, D_80002020;\nvoid f(P *p) {{\n{body}}}\n");
         variants(&cs(&source), &cs("f"), &[]).into_iter().map(|v| v.1.into_iter().collect::<String>().split_once("*p) {\n").unwrap().1.to_string()).collect()
     }
 
     #[test]
     fn a_run_is_sorted_with_its_fences_opened() {
-        let out = all("    D_80001001 = 0;\n    do {\n        D_80001002 = p->b;\n    } while (0);\n    D_80001000 = p->a;\n    g();\n    D_80002001 = 1;\n    D_80002000 = 2;\n");
+        let out = all("    D_80001001 = 0;\n    do {\n        D_80001002 = p->b;\n    } while (0);\n    D_80001000 = p->a;\n    g();\n    D_80002002 = 3;\n    D_80002001 = 1;\n    D_80002000 = 2;\n");
         assert_eq!(out.len(), 3);
-        assert_eq!(out[0], "    D_80001000 = p->a;\n    D_80001001 = 0;\n    D_80001002 = p->b;\n    g();\n    D_80002000 = 2;\n    D_80002001 = 1;\n}\n");
+        assert_eq!(out[0], "    D_80001000 = p->a;\n    D_80001001 = 0;\n    D_80001002 = p->b;\n    g();\n    D_80002000 = 2;\n    D_80002001 = 1;\n    D_80002002 = 3;\n}\n");
         assert!(out[1].contains("D_80002001 = 1;\n    D_80002000 = 2;") && out[2].contains("D_80001001 = 0;\n    D_80001002 = p->b;\n    D_80001000"), "{out:?}");
     }
 
     #[test]
+    fn two_stores_or_globals_far_apart_stay() {
+        assert!(all("    D_80001001 = 0;\n    D_80001000 = 1;\n").is_empty());
+        assert!(all("    D_80002020 = 0;\n    D_80002001 = 1;\n    D_80002000 = 1;\n").is_empty());
+    }
+
+    #[test]
     fn a_run_whose_stores_are_read_or_repeated_stays() {
-        assert!(all("    D_80001001 = 0;\n    D_80001000 = D_80001001;\n").is_empty());
-        assert!(all("    D_80001001 = 0;\n    D_80001000 = h();\n").is_empty());
+        assert!(all("    D_80001002 = 0;\n    D_80001001 = 0;\n    D_80001000 = D_80001001;\n").is_empty());
+        assert!(all("    D_80001002 = 0;\n    D_80001001 = 0;\n    D_80001000 = h();\n").is_empty());
         assert!(all("    D_80001001 = 0;\n    D_80001000 = 1;\n    D_80001001 = 2;\n").is_empty());
-        assert!(all("    D_80001000 = 0;\n    D_80001001 = 1;\n").is_empty());
+        assert!(all("    D_80001000 = 0;\n    D_80001001 = 1;\n    D_80001002 = 1;\n").is_empty());
     }
 }
