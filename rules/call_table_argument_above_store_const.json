@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "call_table_argument_above_store_const",
+  "description": "A table read staged in a local above a store and passed to the next call, `v = T[i].m; p->k = 10; w = f(a, v, b);`, written in the call with the table declared const: `extern const Rec T[];` and `p->k = 10; w = f(a, T[i].m, b);`. A search stages the read because the target loads it before the store; in the source the store came first and GCC 2.8's scheduler (sched.c true_dependence) may lift a load above a store only when the object is read-only (RTX_UNCHANGING_P, from the declaration's const). The staged local costs a register or the order of the argument moves; neither half pays alone. staged_table_reads_inline_const is the same reason for integer locals set once that a second store reads; here the local may be set again later and the use is a call's argument.",
+  "families": [
+    "call_table_argument_above_store_const"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<e>(?P<t>@IDENT@)\\[[^\\[\\]{};\\n]*(?:\\[[^\\[\\]{};\\n]*\\][^\\[\\]{};\\n]*)?\\](?:\\.@IDENT@)?);[ \\t]*\\n(?P<store>(?P<slead>[ \\t]*)(?:(?!\\b(?P=v)\\b)[^{};=\\n])*(?:->|\\.|\\]|\\*)(?:(?!\\b(?P=v)\\b)[^{};=\\n])* = (?:(?!\\b(?P=v)\\b)[^{};()\\n])+;[ \\t]*\\n)(?P<call>[ \\t]*(?:@IDENT@ = )?@IDENT@\\((?:(?:(?!\\b(?P=v)\\b)[^{};\\n])*, ?)?)(?P=v)(?P<rest>(?:,(?:(?!\\b(?P=v)\\b)[^{};\\n])*)?\\);)",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "asm_matches": "^(?:addiu \\$\\w+, \\$\\w+, %lo\\({t}\\)|l(?:b|bu|h|hu|w|wc1|dc1) \\$\\w+, %lo\\({t}\\)\\(\\$\\w+\\))$"
+        }
+      ],
+      "replace": "{store}{call}{e}{rest}",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<rest>(?!const\\b)@IDENT@[ \\t]+@SAME:t@[ \\t]*\\[[0-9A-Fa-fxX]{0,10}\\](?:\\[[0-9A-Fa-fxX]{1,10}\\])?[ \\t]*;)",
+      "replace": "{lead}const {rest}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "call_table_argument_above_store_const"
+  }
+}
