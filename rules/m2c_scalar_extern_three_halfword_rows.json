@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_scalar_extern_three_halfword_rows",
+  "description": "m2c's draft of a loop over a table of 6-byte records declared as a scalar, `extern s16 D; .. w = v * 2; .. f((&D)[w + v]); .. *(&D + (v * 6)) != 0`, written as the table it is, `extern s16 D[][3];` and `D[v][0]`. m2c's last form scales the byte offset by two a second time, so it reads the wrong element. The target forms each row (`sll 1; addu; sll 1; lui %hi(D); addu; lh %lo(D)`).",
+  "families": [
+    "m2c_scalar_extern_three_halfword_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\*\\(&(?P<d>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 6\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:s16|u16)"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P<x>\\$\\w+), 1\\n(?:\\S+:\\n)?addu (?P=r), (?P=r), (?P=x)\\nsll (?P=r), (?P=r), 1\\nlui (?P<b>\\$\\w+), %hi\\({d}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlhu? \\$\\w+, %lo\\({d}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{d}[{i}][0]"
+    },
+    {
+      "match": "\\(&@SAME:d@\\)\\[(?P<w>@IDENT@) \\+ (?P<v>@IDENT@)\\]",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{w} = {v} \\* 2;"
+          }
+        }
+      ],
+      "replace": "{same:d}[{v}][0]"
+    },
+    {
+      "match": "(?<![\\w.>&])@SAME:d@\\b(?=[ \\t]*(?:[=!<>]=|[<>)]))",
+      "replace": "{same:d}[0][0]"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bextern[ \\t]+(?:const[ \\t]+)?[A-Za-z_]\\w*[ \\t]+)@SAME:d@[ \\t]*;",
+      "replace": "{head}{same:d}[][3];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_scalar_extern_three_halfword_rows"
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "m2c_rotated_masked_index_do_while",
+  "description": "m2c's loop whose masked index is worked out one pass ahead, `v = 0 & 0xFF; w = v * 2; do { s += 1; f(T[v][0]); v = s & 0xFF; w = v * 2; } while (T[v][0] != 0);`, written with the masked counter at each use and the counter stepped last, `do { f(T[s & 0xFF][0]); s += 1; } while (T[s & 0xFF][0] != 0);`. The target masks the counter's own register at the entry (`andi v, s, 0xFF`); m2c's `0 & 0xFF` is a constant and gives `move v, zero`. The scaled copy w has to be unread already (m2c_scalar_extern_three_halfword_rows takes it out of the subscript). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 29-instruction N64 loop over 6-byte records: m2c's draft 1712 -> 200 with that rule -> 0 with this one.",
+  "families": [
+    "m2c_rotated_masked_index_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0 & (?P<m>0xFF(?:FF)?);\\n[ \\t]*(?P<w>@IDENT@) = (?P=v) \\* (?P<n>\\w+);\\n[ \\t]*do \\{\\n(?P<in>[ \\t]*)(?P<s>@IDENT@) \\+= 1;\\n(?P<body>@BODY@)\\n[ \\t]*(?P=v) = (?P=s) & (?P=m);\\n[ \\t]*(?P=w) = (?P=v) \\* (?P=n);\\n[ \\t]*\\} while \\((?P<cond>[^;{}]+)\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{s} = 0;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{w}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{s}"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, {m}$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "({s} & {m})"
+        },
+        {
+          "group": "cond",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "({s} & {m})"
+        }
+      ],
+      "must_vanish": [
+        "v",
+        "w"
+      ],
+      "drop_unused": [
+        "v",
+        "w"
+      ],
+      "replace": "{lead}do {\n{body}\n{in}{s} += 1;\n{lead}} while ({cond});"
+    }
+  ],
+  "children": {
+    "all": "m2c_rotated_masked_index_do_while"
+  }
+}
