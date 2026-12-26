@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "discarded_call_same_remainder_as_next",
+  "description": "A call whose result the draft drops just before the same call with a remainder, `guRandom(); v = guRandom() % 15;`, where the target loads the remainder's magic constant ahead of the first `jal` and multiplies after the second: the first result went through the same remainder and was overwritten unread, `v = guRandom() % 15; v = guRandom() % 15;` (a roll left behind by an edit). GCC 2.7.2 deletes the unread arithmetic but the second remainder has already taken the first one's constant, so its `lui; ori` stands above both calls in a saved register. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1278-instruction N64 effect routine: 405 -> 0.",
+  "families": [
+    "discarded_call_same_remainder_as_next"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\(\\);[ \\t]*\\n(?P<m>[ \\t]*)(?P<v>@IDENT@) = \\(?(?P=f)\\(\\) % (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)?;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lui \\$(?P<r>s\\d), [^\\n]*\\nori \\$(?P=r), \\$(?P=r), [^\\n]*\\n[^j]*?jal (?P<j>\\S+)\\n[^\\n]*\\njal (?P=j)\\n[^\\n]*\\n(?:nop\\n)?mult \\$v0, \\$(?P=r)$"
+        }
+      ],
+      "replace": "{l}{v} = {f}() % {k};\n{m}{v} = {f}() % {k};"
+    }
+  ],
+  "children": {
+    "all": "discarded_call_same_remainder_as_next"
+  }
+}
