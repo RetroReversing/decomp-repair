@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "pointee_copy_after_global_store_members",
+  "description": "One word, halfword or byte copied through two pointers right after a constant stored to a scalar global, `G = 0; *q = *p;`, where the target loads *p before the global's store and stores *q after it. Both sides are a member of a record: `((Cell *) q)->v = ((Cell *) p)->v;`. Same values. sched.c's true_dependence lets a structure member at a varying address pass a scalar at a fixed one, so the load moves above the store; a plain `*p` may alias the global and stays below. Writing the copy first instead shares the load with an earlier read of *p (580). Case: an N64 menu page turner reading two pad words (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 166 instructions), 75 -> 15, and 60 -> 0 as the last step.",
+  "families": [
+    "pointee_copy_after_global_store_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P<in>[ \\t]*)\\*(?P<q>@IDENT@) = \\*(?P<p>@IDENT@);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<cell>[us](?:8|16|32)) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "[us](?:8|16|32) \\*"
+          }
+        },
+        {
+          "asm_matches": "^l[bhw]u? (?P<v>\\$\\w+), (?:0x)?0\\(\\$\\w+\\)\\nlui \\$at, %hi\\({g}\\)\\ns[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$at\\)\\n(?:j .*\\n)?s[bhw] (?P=v), (?:0x)?0\\("
+        }
+      ],
+      "declare_above": "typedef struct { {type_of:cell} v; } Cell_{type_of:cell};",
+      "replace": "{lead}{g} = {k};\n{in}((Cell_{type_of:cell} *) {q})->v = ((Cell_{type_of:cell} *) {p})->v;"
+    }
+  ],
+  "children": {
+    "all": "pointee_copy_after_global_store_members"
+  }
+}
