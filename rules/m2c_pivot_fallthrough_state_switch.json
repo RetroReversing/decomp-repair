@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_pivot_fallthrough_state_switch",
-  "description": "m2c's balanced compare tree for a 3-case state-machine `switch` (cases `0`, `1`, `2` with `0 -> 1 -> 2` fallthrough and a shared `default` resetting state and jumping to the trailing return): `if (v != 1) { if (v >= 2) { if (v != 2) { DEF; goto end; } goto c2; } if (v != 0) { DEF; goto end; } c0; goto c1; } c1: head; if (!(cond)) { c2: c2; return r1; } end: return r0;`. Rewriting it as `switch (v)` with fallthrough cases `0`, `1`, `2` and `default` restores GCC 2.7.2's pivot-1 compare tree (`beq $v1, $s1; slti $v0, $v1, 2; beql`) and `s1 = 1` saved register. Case: `func_8003D7D4` (63 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **620 -> 0** (and **780 -> 160** under `-O2`).",
+  "description": "m2c's balanced compare tree for a 3-case state-machine `switch` (cases `0`, `1`, `2` with `0 -> 1 -> 2` fallthrough and a shared `default` resetting state and jumping to the trailing return): `if (v != 1) { if (v >= 2) { if (v != 2) { DEF; goto end; } goto c2; } if (v != 0) { DEF; goto end; } c0; goto c1; } c1: head; if (!(cond)) { c2: c2; return r1; } end: return r0;`. Rewriting it as `switch (v)` with fallthrough cases `0`, `1`, `2` and `default` restores GCC 2.7.2's pivot-1 compare tree (`beq $v1, $s1; slti $v0, $v1, 2; beql`) and `s1 = 1` saved register. Case: `func_8003D7D4` (63 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **620 -> 0** (and **780 -> 160** under `-O2`). Also covers the empty `case 2: break;` variant where `case 0` falls through into `case 1` with no `goto c2` (rainbow-six `func_800343BC`, 78 insns, `gcc-2.7.2-kmc -O2 -g`: 620 -> 0, 780 -> 160 under `-O2`).",
   "families": [
     "m2c_pivot_fallthrough_state_switch"
   ],
@@ -26,6 +26,15 @@
         }
       ],
       "replace": "{ind}switch ({v}) {\n{ind}case {c0}:\n{b0}{ind}case {c1}:\n{b1}{ind}    if ({cond}) {\n{ind}        break;\n{ind}    }\n{ind}case {c2}:\n{b2}{ind}default:\n{def1}{ind}    break;\n{ind}}\n{ret}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<v>@IDENT@)[ \\t]*!=[ \\t]*1\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*>=[ \\t]*2\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*2\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<def1>[^;\\n{}]+;)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=def1)[ \\t]*\\n[ \\t]*return;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<b0>[\\s\\S]+?)[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=lbl):[ \\t]*\\n(?P<b1>[\\s\\S]+?)\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "slti\\s+\\$\\w+,\\s*\\$\\w+,\\s*0?x?2\\b"
+        }
+      ],
+      "replace": "{ind}switch ({v}) {\n{ind}case 0:\n{b0}{ind}case 1:\n{b1}\n{ind}    break;\n{ind}case 2:\n{ind}    break;\n{ind}default:\n{ind}    {def1}\n{ind}    break;\n{ind}}"
     }
   ],
   "children": {
