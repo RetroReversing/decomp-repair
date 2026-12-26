@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "rotated_corner_array_to_address_scalars",
+  "description": "The four corners of a turned sprite held in one stack array (`s32 pt[4][2];`) and each rotated in place (`x = pt[i][0]; y = pt[i][1]; pt[i][0] = (x * c - y * s) >> 12; pt[i][1] = (x * s + y * c) >> 12;`), written as eight word locals `pt_i_j`, their pairs passed by address to a static inline rotate helper, all in one child. The frame keeps its layout. Neither half pays alone: the helper over the array is no better than the array, and the plain locals without their address taken live in registers (6665 -> 30692 on the cleaned source, against 2510 with both). m2c_rotation_pairs_in_place is the other shape (register pairs, no array). Case: a 480-instruction N64 sprite quad builder (SN GCC 2.7.2 build 0006, -G0 -mips3 -mgp32 -mfp32 -O2): 14281 -> 6476 alone, 12802 -> 1765 after two address edits.",
+  "families": [
+    "rotated_corner_array_to_address_scalars"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)\\[(?P<i>\\d)\\]\\[0\\]\\s*;\\s*(?P<y>@IDENT@)\\s*=\\s*(?P=p)\\[(?P=i)\\]\\[1\\]\\s*;\\s*(?P=p)\\[(?P=i)\\]\\[0\\]\\s*=\\s*\\(\\s*(?P=x)\\s*\\*\\s*(?P<c>@IDENT@)\\s*-\\s*(?P=y)\\s*\\*\\s*(?P<s>@IDENT@)\\s*\\)\\s*>>\\s*(?P<n>12|0xC)\\s*;\\s*(?P=p)\\[(?P=i)\\]\\[1\\]\\s*=\\s*\\(\\s*(?P=x)\\s*\\*\\s*(?P=s)\\s*\\+\\s*(?P=y)\\s*\\*\\s*(?P=c)\\s*\\)\\s*>>\\s*(?P=n)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|int) \\[4\\] ?\\[2\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "replace": "{lead}__rotate_point(&{p}_{i}_0, &{p}_{i}_1, {s}, {c});",
+      "drop_unused": [
+        "x",
+        "y"
+      ],
+      "must_vanish": [
+        "x",
+        "y"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>s32|int)[ \\t]+(?P<q>@SAME:p@)\\[4\\]\\[2\\][ \\t]*;",
+      "replace": "{lead}{t} {q}_0_0, {q}_0_1, {q}_1_0, {q}_1_1, {q}_2_0, {q}_2_1, {q}_3_0, {q}_3_1;",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])(?<!\\w = ){q}\\[(?P<a>[0-3])\\]\\[(?P<b>[01])\\](?!\\s*=\\s*\\()",
+          "replace": "{q}_{a}_{b}"
+        }
+      ],
+      "must_vanish": [
+        "q"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__rotate_point\\s*\\(\\s*s32",
+    "text": "static inline void __rotate_point(s32 *px, s32 *py, s32 sn, s32 cs) {\n    s32 y;\n    s32 x;\n\n    x = *px;\n    y = *py;\n    *px = (x * cs - y * sn) >> 12;\n    *py = (x * sn + y * cs) >> 12;\n}\n"
+  },
+  "children": {
+    "all": "rotated_corner_array_to_address_scalars",
+    "require_all_sites": true
+  }
+}
