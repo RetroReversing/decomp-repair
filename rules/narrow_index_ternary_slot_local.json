@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "narrow_index_ternary_slot_local",
-  "description": "A slot address with a narrow parameter as its index, a constant added under a flag, handed straight to a call: `f(out, &A[c ? i + 22 : i]);` (or `A + (c ? i + 22 : i)`) with `u16 i`. The target masks the index once above the flag's branch (`andi $v1, $s3, 0xffff; beqz $v0; addiu $a1, ..`) and forms the other arguments after the address: the index widened in an s32 local and the address set in a local before the call. The index local alone leaves the other argument's set-up and the mask above the test (330), the slot local alone 620; only together exact. Case: a 630-instruction N64 skeleton walker (KMC GCC 2.7.2 -O2 -mips3), the last step of the match: 585 -> 0.",
+  "description": "A slot address with a narrow parameter as its index, a constant added under a flag, handed straight to a call: `f(out, &A[c ? i + 22 : i]);` (or `A + (c ? i + 22 : i)`) with `u16 i`. The target masks the index once above the flag's branch (`andi $v1, $s3, 0xffff; beqz $v0; addiu $a1, ..`) and forms the other arguments after the address: the index widened in an s32 local and the address set in a local before the call. The index local alone leaves the other argument's set-up and the mask above the test (330), the slot local alone 620; only together exact. Case: a 630-instruction N64 skeleton walker (KMC GCC 2.7.2 -O2 -mips3), the last step of the match: 585 -> 0. m2c's own form of it, the index masked into a word and the byte offset picked in an if/else (`t = i & 0xFFFF; if (c) { v = (t + 22) << 6; } else { v = t << 6; } f(&m, p + K + v);`), is taken too: 690 -> 0 there.",
   "families": [
     "narrow_index_ternary_slot_local"
   ],
@@ -45,6 +45,15 @@
         }
       ],
       "replace": "{lead}{\n{lead}    s32 __index = {p};\n{lead}    void *__slot = {base} + ({c} ? __index + {k} : __index);\n{lead}    {f}({pre}__slot);\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<p>@IDENT@ & 0x[fF]+|@IDENT@);\\n[ \\t]*if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = \\((?P=t) \\+ (?P<k>\\w+)\\) << (?P<n>\\d+);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = (?P=t) << (?P=n);\\n[ \\t]*\\}\\n[ \\t]*(?P<f>@IDENT@)\\((?P<pre>(?:[^;(){}]*, )?)(?P<base>(?:\\(\\w+ \\*+\\) ?)?[^;,(){}]+) \\+ (?P=v)\\);",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, {n}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __index = {p};\n{lead}    void *__slot = {base} + (({c}) ? (__index + {k}) << {n} : __index << {n});\n{lead}    {f}({pre}__slot);\n{lead}}"
     }
   ],
   "children": {
