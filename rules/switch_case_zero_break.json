@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "switch_case_zero_break",
+  "description": "Adds an empty `case 0: break;` ahead of a MIPS `switch` whose first label is `case 1:` and has no `case 0:` or `default:`, when the target uses an unshifted jump table (`sltiu r, s, N; beqz r, L; sll r, s, 2`). m2c omits empty `case 0:` arms that jump straight to the switch exit, which makes GCC emit `addiu $v1, $v0, -1; sltiu $v0, $v1, N-1` and shifts the jump table base by one entry. Case: a 108-instruction N64 menu dispatcher (rainbow-six func_80011E18, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), `530 -> 270` after the pointer step fix (`m2c_pointer_byte_step_back`: `680 -> 530`), eliminating the extra `addiu -1` and aligning `D_80087670` back to 0..8.",
+  "families": [
+    "switch_case_zero_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bswitch[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<ind>[ \\t]*)case[ \\t]+1[ \\t]*:(?![^{}]*\\b(?:case[ \\t]+0|default)[ \\t]*:)",
+      "where": [
+        {
+          "asm_matches": "^sltiu \\$\\w+, (?P<s>\\$\\w+), (?:0x[2-9A-Fa-f][0-9A-Fa-f]*|[2-9]|\\d{2,})\\nbeqz?l? \\$\\w+, [^\\n]+\\nsll \\$\\w+, (?P=s), 2$"
+        }
+      ],
+      "replace": "{head}{ind}case 0:\n{ind}    break;\n{ind}case 1:"
+    }
+  ],
+  "children": {
+    "all": "switch_case_zero_break"
+  }
+}
