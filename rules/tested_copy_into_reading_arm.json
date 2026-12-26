@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "tested_copy_into_reading_arm",
+  "description": "m2c's copy of a local made just before an `if`/`else` that tests the copy, though only one arm goes on to read it: `v = t; if (v == 0) { A } else { .. v .. }`, written with the test on the local itself and the copy at the head of the arm that reads it, `if (t == 0) { A } else { v = t; .. v .. }` (either polarity, any literal compare). The copy above the test is the only reader of `t`, so GCC joins the two and loads straight into the copy's register; in the arm it stays a move, which reorg puts in the branch's delay slot: `lw $v0; bnez $v0; move $v1, $v0` where ours has `lw $v1; bnez $v1; nop`. Taken only when the target branches on a register and copies it in the slot, the other arm never names the copy, and nothing after the `if` reads it. Same program (KMC GCC 2.7.2: a stored count clamped to a table's limit, 210 -> 0; testing `t` alone changes nothing).",
+  "families": [
+    "tested_copy_into_reading_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<t>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P=v) (?P<op>==|!=|<|<=|>|>=) (?P<k>-?\\w+)\\) \\{(?P<a>@BODY@)\\} else \\{(?P<nl>[ \\t]*\\n[ \\t]*)(?P<b>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:bnez|beqz|bne|beq) (?P<r>\\$\\w+), [^\\n]*\\n(?:move|addu|or) \\$\\w+, (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}if ({t} {op} {k}) {{a}} else {{nl}{v} = {t};{nl}{b}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<t>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P=v) (?P<op>==|!=|<|<=|>|>=) (?P<k>-?\\w+)\\) \\{(?P<nl>[ \\t]*\\n[ \\t]*)(?P<b>@BODY@)\\} else \\{(?P<a>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:bnez|beqz|bne|beq) (?P<r>\\$\\w+), [^\\n]*\\n(?:move|addu|or) \\$\\w+, (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}if ({t} {op} {k}) {{nl}{v} = {t};{nl}{b}} else {{a}}"
+    }
+  ],
+  "children": {
+    "all": "tested_copy_into_reading_arm"
+  }
+}
