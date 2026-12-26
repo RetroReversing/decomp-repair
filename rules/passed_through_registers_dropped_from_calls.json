@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "passed_through_registers_dropped_from_calls",
+  "description": "A callee whose matched C has parameters it never reads (`u32 f(u32 a, u32 b, u32 c, u32 d) { return a + 8; }`), so that m2c's draft of a caller hands it whatever stood in $a1 to $a3: the caller's own `arg1`, `arg2`, `arg3`, or `unset_a1`, `unset_a2`, `unset_a3`. Every such call keeps its first argument only, and the prototype one parameter, in one child, when the target sets none of $a1 to $a3 right before the call or in its delay slot anywhere (another call's delay slot aside). callee_arity_trim compares with the definition, which takes them all. Case: a 1170-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that fetches its stack through one such accessor in most arms, some fifty calls: 51216 -> 43485 from the draft in one child, 37495 -> 29995 as the last of a chain.",
+  "families": [
+    "passed_through_registers_dropped_from_calls"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 28,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<x>(?:\\([^()]*\\) ?)?\\w+)(?:, (?:\\([^()]*\\) ?)?(?:arg[1-3]|unset_a[1-3]|temp_a[1-3](?:_\\d+)?))(?:, (?:\\([^()]*\\) ?)?(?:arg[1-3]|unset_a[1-3]|temp_a[1-3](?:_\\d+)?))?(?:, (?:\\([^()]*\\) ?)?(?:arg[1-3]|unset_a[1-3]|temp_a[1-3](?:_\\d+)?))?\\)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?^(?!jal|j |b|beq|bne)[^\\n]+\\n\\w+ \\$a[123], [^\\n]*\\njal {f}$)(?![\\s\\S]*?^jal {f}\\n\\w+ \\$a[123], )[\\s\\S]*?^jal {f}$"
+        }
+      ],
+      "replace": "{f}({x})"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[ \\t]*\\w[\\w \\t]*[ \\t]\\**)(?P<f>@IDENT@)\\((?P<p>[^,()]+),[^()]*\\);",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?^(?!jal|j |b|beq|bne)[^\\n]+\\n\\w+ \\$a[123], [^\\n]*\\njal {f}$)(?![\\s\\S]*?^jal {f}\\n\\w+ \\$a[123], )[\\s\\S]*?^jal {f}$"
+        }
+      ],
+      "replace": "{h}{f}({p});"
+    }
+  ],
+  "children": {
+    "all": "passed_through_registers_dropped_from_calls"
+  }
+}
