@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "helper_bounded_search_guarded_do_while",
+  "description": "A `static` helper's bounded search, `T *e = X; for (i = 0; i < p[2]; i++, e += 5) { if (..) return e; } return 0;`, with the count read once into a local, an early return when it is zero and a `do`/`while` after it: `n = p[2]; if (n == 0) return 0; e = X; i = 0; do { .. i++; e += 5; } while (i < n); return 0;`. A `for` compiled by old_agbcc -O2 repeats its test at the entry on the counter; here the count itself is tested before the cursor is made, and every site the helper is written out at has that. The two steps keep the order they have in the target: the counter's first. A GBA movement routine that searches a sprite's parts twice: 39627 -> 34912.",
+  "families": [
+    "helper_bounded_search_guarded_do_while"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 128,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)(?P<it>u8|u16|u32|s32|int)[ \\t]+(?P<i>@IDENT@)[ \\t]*;\\s*(?P<et>@IDENT@[ \\t]*\\*+)[ \\t]*(?P<e>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;{}]+);\\s*for[ \\t]*\\([ \\t]*(?P=i)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>[^;{}]+?)[ \\t]*;[ \\t]*(?P=i)\\+\\+[ \\t]*,[ \\t]*(?P<step>[^;{}()]+)\\)\\s*\\{(?P<body>@BODY@)\\}\\s*return[ \\t]*(?P<k>[^;{}]+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "n",
+            "word": "{e}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "k",
+            "word": "{e}"
+          }
+        }
+      ],
+      "replace": "{lead}{it} {i};\n{lead}{et}{e};\n{lead}{it} count_;\n\n{lead}count_ = {n};\n{lead}if (count_ == 0)\n{lead}    return {k};\n{lead}{e} = {x};\n{lead}{i} = 0;\n{lead}do {{body}{lead}    {i}++;\n{lead}    {step};\n{lead}} while ({i} < count_);\n{lead}return {k};"
+    }
+  ],
+  "children": {
+    "all": "helper_bounded_search_guarded_do_while"
+  }
+}
