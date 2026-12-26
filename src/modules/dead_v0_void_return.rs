@@ -168,7 +168,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
     // append that taught the guard shape went 20 -> 30 as `void` and to 0 only with `local_web_split`'s base/index
     // staging as well, a step a beam that drops the worse child never takes, so offer the pair as one child too.
     let mut out = vec![(cs(FAMILY), text.clone())];
-    for (_, child) in super::local_web_split::variants(&text, name).into_iter().take(COMBINED) {
+    for (_, child) in super::local_web_split::splits(&text, name).into_iter().take(COMBINED) {
         if child != text && !out.iter().any(|(_, t)| *t == child) {
             out.push((cs(FAMILY), child));
         }

@@ -128,7 +128,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     }
     let mut out = vec![(FAMILY.to_string(), text.clone())];
     // The pair alone moves the register pair; the operand chain around it then wants its own steps.
-    'outer: for (_, split) in super::local_web_split::variants(&text, name) {
+    'outer: for (_, split) in super::local_web_split::splits(&text, name) {
         for (_, child) in super::parameter_shape_repairs::mask_hoist(&split, name) {
             if out.len() > CHAINED {
                 break 'outer;

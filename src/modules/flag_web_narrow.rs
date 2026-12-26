@@ -151,7 +151,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     for var in declared(&clean, opening, end) {
         add(narrow(source, name, &var), &mut out);
     }
-    for (_, text) in local_web_split::variants(source, name) {
+    for (_, text) in local_web_split::splits(source, name) {
         let before = declared(&clean, opening, end);
         let Some((clean_after, open_after, end_after)) = region(&text, name) else { continue };
         for var in declared(&clean_after, open_after, end_after) {

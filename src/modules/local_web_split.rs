@@ -13,6 +13,7 @@ type Caps = Vec<Option<usize>>;
 
 const FAMILY: &str = "local_web_split";
 const LIMIT: usize = 40;
+const LISTED_LIMIT: usize = 16; // a listing's registers
 
 fn t(x: &str) -> Text {
     x.chars().collect()
@@ -291,7 +292,10 @@ fn analyse(
                 if keyword.is_some_and(|k| mentions_.iter().any(|m| k <= m[0].unwrap() && m[0].unwrap() < top.0)) {
                     return false;
                 }
-                (inner.block == top && first == Some(inner.at))
+                // nothing in the loop reads the outer value: each read there has an assignment of the loop's own before it,
+                // in its own block or one around it, however deep the first assignment stands
+                !owner.iter().any(|&(r, k)| k == i && top.0 < r && r < top.1)
+                    || (inner.block == top && first == Some(inner.at))
                     || assigns.iter().any(|a| Some(a.at) == first && a.block == top && !mentions_.iter().any(|m| a.lhs_end <= m[0].unwrap() && m[0].unwrap() < a.stmt_end))
             };
             if !loops.is_empty() && !dead_at_top(loops[0]) {
@@ -552,8 +556,68 @@ fn hoisted_scratch(source: &[char], name: &[char]) -> Option<Text> {
     Some(out)
 }
 
-/// `variants(source, name)`.
+/// The function's first scalar declaration lists (`u32 v0, v1, v2;`) with the names of `out` taken out of them, each
+/// declared on a line of its own behind its list, or with every name when `out` is `None`. Only names that are plain
+/// scalars all through the list: a list with a star, an array or an initialiser stays as it is.
+fn listed_on_own_lines(source: &[char], name: &[char], out: Option<&[char]>) -> Option<Text> {
+    let sp = find(source, name)?;
+    let clean = blank(source);
+    let opening = clean[sp.0..sp.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| p + sp.0)?;
+    let end = close(&clean, opening, '{', '}')?;
+    // with the last declaration's newline, which the pattern asks for
+    let top = (super::entry_parameter_copy_repairs::after_declarations(&clean, opening + 1, end) + 1).min(end);
+    let list = re_m(r"^([ \t]*(?!(?:return|goto|else|case|static|extern|volatile)\b)[A-Za-z_][A-Za-z_0-9 \t]*?[ \t]+)([A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)+)[ \t]*;[ \t]*(?=\n)");
+    let mut text = source.to_vec();
+    let mut changed = false;
+    for m in finditer(&list, &clean, opening + 1, top).into_iter().rev() {
+        let names: Vec<Text> = group(&clean, &m, 2).split(|&c| c == ',').map(|n| strip(n).to_vec()).collect();
+        let own: Vec<&Text> = names.iter().filter(|n| out.map_or(true, |o| o == n.as_slice())).collect();
+        if own.is_empty() {
+            continue;
+        }
+        let kind = s(group(&clean, &m, 1));
+        let rest: Vec<String> = names.iter().filter(|n| !own.contains(n)).map(|n| s(n)).collect();
+        let mut lines: Vec<String> = if rest.is_empty() { vec![] } else { vec![format!("{kind}{};", rest.join(", "))] };
+        lines.extend(own.iter().map(|n| format!("{kind}{};", s(n))));
+        text.splice(m[0].unwrap()..m[1].unwrap(), t(&lines.join("\n")));
+        changed = true;
+    }
+    changed.then_some(text)
+}
+
+/// The splits of locals declared in a list, one local at a time: the declaration line this module edits is a single
+/// one, so such a local is taken out of its list first. It is how the function written from its Thumb listing declares
+/// its registers (`u32 v0, v1, v2;`, `thumb_register_transcription`): each register is one variable for all the values
+/// it ever held there, and GCC then ranks the values' lives together (a store's address and, later, a loop's byte).
+/// Case: a 60-instruction GBA block walker (gcc-3.0-gba -Os), 115 -> 5 with the one register split.
+fn listed(source: &[char], name: &[char]) -> Vec<Text> {
+    let Some(every) = listed_on_own_lines(source, name, None) else { return vec![] };
+    let known: Vec<Text> = plans_of(source, name, false).1.into_iter().map(|p| p.var).collect();
+    let vars: Vec<Text> = plans_of(&every, name, false).1.into_iter().map(|p| p.var).filter(|v| !known.contains(v)).collect();
+    vars.iter()
+        .take(LISTED_LIMIT)
+        .filter_map(|var| {
+            let alone = listed_on_own_lines(source, name, Some(var))?;
+            let plans = plans_of(&alone, name, false).1;
+            let plan = plans.iter().find(|p| p.var == *var)?;
+            Some(apply(&alone, &[plan], false, &mut identifiers(&alone)))
+        })
+        .collect()
+}
+
+/// `variants(source, name)`: [`splits`], and those of the locals a declaration list names.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let mut result = splits(source, name);
+    for text in listed(source, name) {
+        if result.len() < LIMIT && !result.iter().any(|(_, x)| *x == text) {
+            result.push((FAMILY.to_string(), text));
+        }
+    }
+    result
+}
+
+/// The splits of locals with a declaration line of their own: what the repairs that build on a split start from.
+pub fn splits(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let (_clean, plans) = plans_of(source, name, false);
     let chains = plans_of(source, name, true).1;
     let mut result: Vec<(String, Text)> = vec![];
@@ -613,5 +677,41 @@ mod hoisted_scratch_tests {
         let src = "void f(s32 **arg0, s32 a) {\n    s32 w0, n, h;\n    s32 tmp[50];\n\n    w0 = a;\n    if (w0) {\n        s32 *p;\n        h = 1;\n        p = *arg0;\n        *arg0 += 2;\n        p[0] = w0;\n        p = *arg0;\n        *arg0 += 2;\n        p[0] = h;\n    }\n}\n";
         let got: Vec<String> = variants(&src.chars().collect::<Vec<_>>(), &['f']).iter().map(|(_, c)| c.iter().collect()).collect();
         assert!(got.iter().any(|c| c.contains("s32 *p_1;\n    s32 *p_2;\n") && c.contains("s32 w0, h;") && !c.contains("tmp[50]")), "{got:#?}");
+    }
+}
+
+#[cfg(test)]
+mod declaration_list_tests {
+    use super::*;
+
+    const SOURCE: &str = "void f(s32 *a, s32 *b) {\n    u32 v0, v1, v2, *w;\n    u32 v3, v4, v5;\n\n    v3 = (u32)b;\n    if ((u16)v3 & 0x20000) v3 = 0;\n    v4 = g(1);\n    *(u32 *)v3 = v4;\n    while (1) {\n        v3 = *(u8 *)v4;\n        v4 += 1;\n        if (v3 == 0) {\n            break;\n        }\n        v4 += v3 * 6;\n    }\n    *a = v4;\n}\n";
+
+    #[test]
+    fn a_register_of_a_declaration_list_is_split_alone() {
+        let got: Vec<String> = variants(&t(SOURCE), &['f']).iter().map(|(_, c)| c.iter().collect()).collect();
+        assert_eq!(got.len(), 1, "{got:#?}");
+        let c = &got[0];
+        assert!(c.contains("    u32 v0, v1, v2, *w;\n    u32 v4, v5;\n    u32 v3_1;\n    u32 v3_2;\n\n"), "{c}");
+        assert!(c.contains("v3_1 = (u32)b;\n    if ((u16)v3_1 & 0x20000) v3_1 = 0;") && c.contains("*(u32 *)v3_1 = v4;"), "{c}");
+        assert!(c.contains("v3_2 = *(u8 *)v4;") && c.contains("v4 += v3_2 * 6;"), "{c}");
+    }
+
+    #[test]
+    fn a_value_set_first_in_a_nested_loop_is_its_own() {
+        let nested = SOURCE.replace("        v3 = *(u8 *)v4;\n        v4 += 1;\n", "        do {\n            v3 = *(u8 *)v4;\n            v4 += v3;\n        } while (v4 & 1);\n").replace("        if (v3 == 0) {", "        if (v4 == 0) {").replace("v4 += v3 * 6;", "v4 += 6;");
+        let got: Vec<String> = variants(&t(&nested), &['f']).iter().map(|(_, c)| c.iter().collect()).collect();
+        assert!(got.iter().any(|c| c.contains("*(u32 *)v3_1 = v4;") && c.contains("v3_2 = *(u8 *)v4;\n            v4 += v3_2;")), "{got:#?}");
+        // read behind the nested loop, or at the outer loop's top, the value is the same variable
+        for (old, new) in [("v4 += 6;", "v4 += v3;"), ("        do {", "        v4 += v3;\n        do {")] {
+            let got = variants(&t(&nested.replace(old, new)), &['f']);
+            assert!(got.iter().all(|(_, c)| !s(c).contains("v3_1")), "{:#?}", got.iter().map(|(_, c)| s(c)).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn one_value_stays_one_variable() {
+        // the byte is carried into the loop: one web
+        let one = SOURCE.replace("        v3 = *(u8 *)v4;\n", "        v3 += *(u8 *)v4;\n");
+        assert!(variants(&t(&one), &['f']).is_empty());
     }
 }
