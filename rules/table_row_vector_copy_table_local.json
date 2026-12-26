@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "table_row_vector_copy_table_local",
+  "description": "Three members copied from a row of a table that a global points to, `v.x = T[I].p.x; v.y = T[I].p.y; v.z = T[I].p.z;`, both T and I globals, where the target builds the table pointer's address before the index's (`lui %hi(T)` then `lui %hi(I)`) and ours the other way round. A subscript expands its index first; with the pointer read into a block's own local, `{ T *t = T; v.x = t[I].p.x; .. }`, it is the first statement. A pointer to the row itself changes nothing, and one local for the whole function is far worse (470 -> 0 with the block's local at both copies, 3935 with a shared one stepped to the row). Case: a 283-instruction N64 camera mode switch (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
+  "families": [
+    "table_row_vector_copy_table_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)\\.(?P<a>@IDENT@) = (?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<m>[\\w.]+);\\s*(?P=v)\\.(?P<b>@IDENT@) = (?P=t)\\[(?P=i)\\]\\.(?P<n>[\\w.]+);\\s*(?P=v)\\.(?P<c>@IDENT@) = (?P=t)\\[(?P=i)\\]\\.(?P<o>[\\w.]+);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({t}\\)$[\\s\\S]{1,60}?^lui \\$\\w+, %hi\\({i}\\)$"
+        }
+      ],
+      "replace": "{l}{\n{l}    __typeof__(*{t}) *__table = {t};\n{l}    {v}.{a} = __table[{i}].{m};\n{l}    {v}.{b} = __table[{i}].{n};\n{l}    {v}.{c} = __table[{i}].{o};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "table_row_vector_copy_table_local"
+  }
+}
