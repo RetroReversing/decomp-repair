@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "s16_idx_before_offset_ptrs",
+  "description": "When a block inside a loop computes two base-plus-offset pointers (`void *p1 = (u8 *)base + cur->f1; void *p2 = (u8 *)base + cur->f2;`) before loading a byte field into a local (`idx = cur->f0;`), and the target emits `lbu $sN, ($sM)` alongside `addu $a2, $sK, $v0; addu $t0, $sK, $v1` for the pointer pair, declaring `p1`/`p2` uninitialized and moving `idx = cur->f0;` ahead of both pointer assignments lets KMC GCC 2.7.2 `-O2 -g` allocate `base` to `$s1`, `idx` to `$s2`, and keep `p1`/`p2` in `$a2`/`$t0` in order. Case: rainbow-six `func_8001B18C` (96 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `280 -> 0` (exact match, all 104/104 lines).",
+  "families": [
+    "s16_idx_before_offset_ptrs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)void \\*(?P<p1>@IDENT@) = (?P<e1>\\(u8 \\*\\)@IDENT@ \\+ @IDENT@->@IDENT@);\\n(?P=ind)void \\*(?P<p2>@IDENT@) = (?P<e2>\\(u8 \\*\\)@IDENT@ \\+ @IDENT@->@IDENT@);\\n(?P=ind)(?P<idx>@IDENT@) = (?P<ie>@IDENT@->@IDENT@);\\n",
+      "where": [
+        {
+          "asm_matches": "lbu[ \\t]+\\$s[0-7],[ \\t]*(?:0x0\\()?\\$s[0-7]\\)?[\\s\\S]*?addu[ \\t]+\\$a2,[ \\t]*\\$s[0-7],[ \\t]*\\$v0\\n[ \\t]*addu[ \\t]+\\$t0,[ \\t]*\\$s[0-7],[ \\t]*\\$v1"
+        }
+      ],
+      "replace": "{ind}void *{p1};\n{ind}void *{p2};\n{ind}{idx} = {ie};\n{ind}{p1} = {e1};\n{ind}{p2} = {e2};\n"
+    }
+  ],
+  "children": {
+    "all": "s16_idx_before_offset_ptrs"
+  }
+}
