@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "split_reused_alloc_ptr_pair",
+  "description": "Splits a single reused pointer local across two disjoint allocate-init-emit sequences (`p = alloc(); s1; s2; p = alloc(); s3; s4;` -> `p1` and `p2`). Under KMC GCC 2.7.2 -O2 -g, two separate short-lived pseudos rank ahead of the `0x80000000` constant and parameters in `global.c`, shifting `mtx` from `$s6` to `$s0`, `0x80000000` from `$s0` to `$s1`, and parameters from `$s1..$s5` to `$s2..$s6` (`func_800546E8`, 208 insns: `t8.c` 365 -> `u1.c` 0; `local_pointer_web_split` produced 0 proposals).",
+  "families": [
+    "split_reused_alloc_ptr_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>void\\s*\\*\\s*)(?P<p>@IDENT@);",
+      "replace": "{ind}{t}{p}1;\n{ind}{t}{p}2;",
+      "companion": true
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<fn>@IDENT@\\(\\));\\n(?P<u1>[^\\n]+?)\\b(?P=p)\\b(?P<u1e>[^\\n]*\\n)(?P<u2>[^\\n]+?)\\b(?P=p)\\b(?P<u2e>[^\\n]*\\n)(?P=ind)(?P=p)\\s*=\\s*(?P=fn);\\n(?P<u3>[^\\n]+?)\\b(?P=p)\\b(?P<u3e>[^\\n]*\\n)(?P<u4>[^\\n]+?)\\b(?P=p)\\b(?P<u4e>[^\\n]*)",
+      "replace": "{ind}{p}1 = {fn};\n{u1}{p}1{u1e}{u2}{p}1{u2e}{ind}{p}2 = {fn};\n{u3}{p}2{u3e}{u4}{p}2{u4e}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "split_reused_alloc_ptr_pair"
+  }
+}
