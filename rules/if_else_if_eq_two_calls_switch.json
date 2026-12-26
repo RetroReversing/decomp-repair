@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "if_else_if_eq_two_calls_switch",
+  "description": "Rewrites a two-arm `if (expr == C1) { stmt1; stmt2; } else if (expr == C2) { stmt3; stmt4; }` into a `switch (expr)` with `case C1:` and `case C2:`. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), `switch` shares the post-arm jump/increment cleanly without reordering the `mode` load or branch delay slots (`v9.c: 770 -> v8.c: 0` on rainbow-six func_80053D64, 97 insns).",
+  "families": [
+    "if_else_if_eq_two_calls_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<expr>[A-Za-z_][\\w.\\->\\[\\]]*)[ \\t]*==[ \\t]*(?P<c1>[0-9]+|0x[0-9A-Fa-f]+)\\)[ \\t]*\\{\\n(?P<bind>[ \\t]*)(?P<s1>[^\\n;{}]+;)\\n(?P=bind)(?P<s2>[^\\n;{}]+;)\\n(?P=ind)\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P=expr)[ \\t]*==[ \\t]*(?P<c2>[0-9]+|0x[0-9A-Fa-f]+)\\)[ \\t]*\\{\\n(?P=bind)(?P<s3>[^\\n;{}]+;)\\n(?P=bind)(?P<s4>[^\\n;{}]+;)\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "c1",
+            "from": [
+              "c2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "beq[ \\t]+\\$v[01],[ \\t]*\\$v[01],[ \\t]*\\.?\\w+\\n[ \\t]*addiu[ \\t]+\\$v[01],[ \\t]*\\$zero,"
+        }
+      ],
+      "replace": "{ind}switch ({expr}) {\n{ind}case {c1}:\n{bind}{s1}\n{bind}{s2}\n{bind}break;\n{ind}case {c2}:\n{bind}{s3}\n{bind}{s4}\n{bind}break;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "if_else_if_eq_two_calls_switch"
+  }
+}
