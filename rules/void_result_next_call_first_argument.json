@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "void_result_next_call_first_argument",
-  "description": "A callee declared void whose result the target hands straight to the next call as its first argument (`jal f; ..; jal g; move $a0, $v0`), where the draft passes a saved local in its place: `f(p, n); t = g(q);` becomes `t = g(f(p, n));` with `f` declared `s32`. m2c sees no value in $v0 when `f`'s own matched C drops its last call's result, so it writes the last local it knows, and that local's longer life then renumbers the saved registers. Every such pair and the prototype change in one child. void_result_next_call_argument is the one for `f()` and m2c's unset_v0. Case: an N64 script command that looks up two objects through one finder (KMC GCC 2.7.2 -O2 -G0 -mips3): 95 -> 0 with the fence opened, 75 -> 265 with it.",
+  "description": "A callee declared void whose result the target hands straight to the next call as its first argument (`jal f; ..; jal g; move $a0, $v0`), where the draft passes a saved local in its place: `f(p, n); t = g(q);` becomes `t = g(f(p, n));` with `f` declared `s32`. m2c sees no value in $v0 when `f`'s own matched C drops its last call's result, so it writes the last local it knows, and that local's longer life then renumbers the saved registers. Every such pair and the prototype change in one child. void_result_next_call_argument is the one for `f()` and m2c's unset_v0. Case: an N64 script command that looks up two objects through one finder (KMC GCC 2.7.2 -O2 -G0 -mips3): 95 -> 0 with the fence opened, 75 -> 265 with it. The next call may itself be the first argument of another, `f(p, n); h(g(q), ..);` becomes `h(g(f(p, n)), ..);`, the shape straight_line_temp_flatten leaves of a draft whose `q` is m2c's `unset_v0`: an N64 function of nothing but nested calls, 55 instructions, 5 -> 0 from there (1625 -> 5 by the flattening).",
   "families": [
     "void_result_next_call_first_argument"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<ind>[ \\t]*)(?P<f>@IDENT@)(?P<args>\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<head>(?:(?:do )?\\{ )?(?:@IDENT@ = |return )?)(?P<g>@IDENT@)\\((?P<x>@IDENT@)(?P<rest>[,)][^;{}\\n]*;)",
+      "match": "^(?P<ind>[ \\t]*)(?P<f>@IDENT@)(?P<args>\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*(?P<head>(?:(?:do )?\\{ )?(?:@IDENT@ = |return )?(?:@IDENT@\\()?)(?P<g>@IDENT@)\\((?P<x>@IDENT@)(?P<rest>[,)][^;{}\\n]*;)",
       "where": [
         {
           "asm_matches": "^jal {f}\\n(?!j|b).*\\njal {g}\\n(?:move \\$a0, \\$v0|addu \\$a0, \\$v0, \\$zero)$"
