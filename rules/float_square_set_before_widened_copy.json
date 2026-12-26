@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_square_set_before_widened_copy",
+  "description": "A square set after the statements that read it, `y = xx; p = ..y..; xx = x * x;` (a search's order: the block reads `xx` uninitialised), written before its first read. The conditional branch before the block keeps its nop only when the block starts with the multiply.",
+  "families": [
+    "float_square_set_before_widened_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<y>@IDENT@) = (?P<xx>@IDENT@);(?P<mid>(?:\\n[^;{}\\n]*;)(?:\\n[^;{}\\n]*;)?(?:\\n[^;{}\\n]*;)?)\\n[ \\t]*(?P=xx) = (?P<x>@IDENT@) \\* (?P=x);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{xx}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{xx} = "
+          }
+        }
+      ],
+      "replace": "{lead}{xx} = {x} * {x};\n{lead}{y} = {xx};{mid}"
+    }
+  ],
+  "children": {
+    "all": "float_square_set_before_widened_copy"
+  }
+}

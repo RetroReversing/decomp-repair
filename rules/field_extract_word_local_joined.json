@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "field_extract_word_local_joined",
+  "description": "A field taken out of a word in two locals, `n = E >> K; v = n & M;`, where the first is set again later (the draft's name for two values): one local for both steps and the later value (`v = E >> K; v &= M;`), as a target that shifts and masks in one register and later converts into the same register.",
+  "families": [
+    "field_extract_word_local_joined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<n>@IDENT@) = (?P<e>[^;{}\\n]*?) >> (?P<k>\\w+);(?P<ws>\\s*)(?P<v>@IDENT@) = (?P=n) & (?P<m>\\w+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, \\w+\\nandi (?P=r), (?P=r), \\w+"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){n}\\b",
+          "replace": "{v}"
+        }
+      ],
+      "drop_unused": [
+        "n"
+      ],
+      "must_vanish": [
+        "n"
+      ],
+      "replace": "{v} = {e} >> {k};{ws}{v} &= {m};"
+    }
+  ],
+  "children": {
+    "all": "field_extract_word_local_joined"
+  }
+}

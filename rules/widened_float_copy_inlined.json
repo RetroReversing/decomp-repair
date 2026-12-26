@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "widened_float_copy_inlined",
+  "description": "A float copied into a double local for the products after it (`y = xx; p = ((T[4] * y) + T[3]) * y ..`), the products written on the float itself: C widens it at each use and cse keeps one cvt.d.s, without a double local that is live in both arms.",
+  "families": [
+    "widened_float_copy_inlined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<y>@IDENT@) = (?P<xx>@IDENT@);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "xx",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&]){y}\\b(?=[^;{}\\n]*;)",
+          "replace": "{xx}"
+        }
+      ],
+      "drop_unused": [
+        "y"
+      ],
+      "must_vanish": [
+        "y"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "widened_float_copy_inlined"
+  }
+}
