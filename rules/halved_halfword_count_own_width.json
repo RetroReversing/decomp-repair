@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "halved_halfword_count_own_width",
+  "description": "A word local that only ever holds a halfword local divided by a constant, `s32 half; .. half = n / 2;` with `s16 n`, declared `s16` as well. Kept across a loop, the target spills the quotient after the loop's entry test (`sra $a1, $v0, 1; .. beqz; sw $a1, 0x2C($sp)`): the word local is stored at once. m2c names it by its slot (`sp2C`) and gives it the slot's width. Case: a 167-instruction N64 list drawer that centres its rows on half the count (KMC GCC 2.7.2 -O2): 265 -> 60, then 0 with run_weight_scope.",
+  "families": [
+    "halved_halfword_count_own_width"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<d>@IDENT@);(?=[\\s\\S]*?^[ \\t]*(?P=d) = (?P<c>@IDENT@) / (?:0x[0-9A-Fa-f]+|\\d+);)(?![\\s\\S]*\\b(?P=d) = (?!(?P=c) / )(?:[^;]*);)(?![\\s\\S]*(?:&|\\+\\+|--)(?P=d)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s16"
+          }
+        },
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), \\$\\w+, 1\\n[\\s\\S]*?^sw (?P=r), 0x[0-9A-F]+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{lead}s16 {d};"
+    }
+  ],
+  "children": {
+    "all": "halved_halfword_count_own_width"
+  }
+}
