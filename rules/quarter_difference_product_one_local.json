@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "quarter_difference_product_one_local",
+  "description": "A narrow difference m2c rounds by hand and whose quarter it multiplies into the next stored value, `d = a - q; g = q; if (d < 0) { d += 3; } t = a - ((n * (d >> 2)) - K); h = t;`, written as the source had it: `g = q; d = a - q; d = n * (d / 4) - K; h = a - d;`, the product less its constant in the difference's own local. With the product inside the subtraction GCC folds the constant the other way round (`a + K - n * ..`). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 4040 -> 3605 on a health meter as m2c writes it.",
+  "families": [
+    "quarter_difference_product_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "bltzl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[\\w.>-]+)[ \\t]*-[ \\t]*(?P<q>@IDENT@);\\s*(?P<mid>[^;{}]+;)\\s*if[ \\t]*\\((?P=d)[ \\t]*<[ \\t]*0\\)[ \\t]*\\{\\s*(?P=d)[ \\t]*(?:\\+=[ \\t]*3|=[ \\t]*(?P=d)[ \\t]*\\+[ \\t]*3);\\s*\\}\\s*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P=a)[ \\t]*-[ \\t]*\\(\\((?P<n>[\\w.>-]+)[ \\t]*\\*[ \\t]*\\((?P=d)[ \\t]*>>[ \\t]*2\\)\\)[ \\t]*-[ \\t]*(?P<k>\\w+)\\);(?![\\s\\S]*\\b(?P=d)\\b)",
+      "replace": "{lead}{mid}\n{lead}{d} = {a} - {q};\n{lead}{d} = ({n} * ({d} / 4)) - {k};\n{lead}{t} = {a} - {d};"
+    }
+  ],
+  "children": {
+    "all": "quarter_difference_product_one_local"
+  }
+}
