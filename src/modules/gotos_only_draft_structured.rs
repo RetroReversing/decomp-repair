@@ -35,13 +35,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::goto_structure_repairs::{indent_of, Arena};
-use super::integer_repair_support::view;
+use super::integer_repair_support::{address_taken, view};
 use super::pattern_repairs::{close, re, Edit};
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "gotos_only_draft_structured",
-    families: &["gotos_only_draft_structured"],
+    families: &["gotos_only_draft_structured", "goto_draft_restructured"],
     needs: &["source", "name"],
     order: 60,
     lanes: &["draft", "beam", "local"],
@@ -53,6 +53,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 type Text = Vec<char>;
 
 const FAMILY: &str = "gotos_only_draft_structured";
+const MIXED: &str = "goto_draft_restructured";
 const BLOCKS: usize = 400;
 
 fn st(t: &[char]) -> String {
@@ -131,9 +132,28 @@ fn level(t: &str, ops: &[&str]) -> bool {
     false
 }
 
+/// An assignment or a comma of its own, which binds looser than any test.
+fn loose(t: &str) -> bool {
+    let c = t.as_bytes();
+    let mut depth = 0;
+    (0..c.len()).any(|i| {
+        match c[i] {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b',' => return depth == 0,
+            b'=' => return depth == 0 && c.get(i + 1) != Some(&b'=') && !(i > 0 && matches!(c[i - 1], b'=' | b'!' | b'<' | b'>') && !(i > 1 && matches!(c[i - 1], b'<' | b'>') && c[i - 2] == c[i - 1])),
+            _ => {}
+        }
+        false
+    })
+}
+
 /// The test the other way round. Orders keep their `!`: a float's may both be false.
 fn opposite(t: &str) -> String {
     let t = t.trim();
+    if loose(t) {
+        return format!("!({t})");
+    }
     if !level(t, &["&&", "||", "?"]) {
         for (a, b) in [("!=", "=="), ("==", "!=")] {
             if level(t, &[a]) && t.matches(a).count() == 1 {
@@ -171,7 +191,7 @@ fn opposite(t: &str) -> String {
             let flipped: Vec<String> = parts.iter().map(|p| {
                 let p = p.trim();
                 let o = opposite(p.strip_prefix('(').and_then(|u| u.strip_suffix(')')).filter(|u| balanced(u)).unwrap_or(p));
-                if level(&o, &[op, other]) { format!("({o})") } else { o }
+                if loose(&o) || level(&o, &[op, other]) { format!("({o})") } else { o }
             }).collect();
             return flipped.join(&format!(" {other} "));
         }
@@ -195,8 +215,8 @@ fn balanced(t: &str) -> bool {
 }
 
 fn both(a: &str, op: &str, b: &str) -> String {
-    let other: &[&str] = if op == "&&" { &["||", "?", " = "] } else { &["&&", "?", " = "] };
-    let w = |t: &str| if level(t, other) { format!("({t})") } else { t.to_string() };
+    let other: &[&str] = if op == "&&" { &["||", "?"] } else { &["&&", "?"] };
+    let w = |t: &str| if loose(t) || level(t, other) { format!("({t})") } else { t.to_string() };
     format!("{} {op} {}", w(a), w(b))
 }
 
@@ -393,6 +413,143 @@ impl Graph {
             }
         }
         self.skip_empty();
+    }
+
+    /// The blocks from whose top `v` is read before it is set.
+    fn wanted(&self, v: &str) -> BTreeSet<usize> {
+        let named = re(&format!(r"\b{v}\b"));
+        let reads = |t: &str| {
+            let own = set(&S::Line(t.to_string())).is_some_and(|s| s.0 == *v);
+            named.find_all(&cs(t)).len() > usize::from(own)
+        };
+        let mut wanted: BTreeSet<usize> = BTreeSet::new();
+        loop {
+            let before = wanted.len();
+            for &n in &self.live {
+                let first = self.b[n].code.iter().find_map(|s| match s {
+                    S::Line(t) if reads(t) => Some(true),
+                    s if set(s).is_some_and(|s| s.0 == *v) => Some(false),
+                    _ => None,
+                });
+                let test = matches!(&self.b[n].term, Term::If(c, ..) if reads(c));
+                if first.unwrap_or_else(|| test || self.b[n].next().iter().any(|t| wanted.contains(t))) {
+                    wanted.insert(n);
+                }
+            }
+            if wanted.len() == before {
+                return wanted;
+            }
+        }
+    }
+
+    /// A constant set before a test (it stood in the branch's delay slot) that only one way on reads, set on that way.
+    fn sunk(&mut self, locals: &BTreeSet<String>) {
+        for n in self.live.clone() {
+            let Term::If(c, t, f) = self.b[n].term.clone() else { continue };
+            let Some((v, e)) = self.b[n].code.last().and_then(set) else { continue };
+            if t == f || !locals.contains(&v) || re(r"-?\s*(?:0x[0-9A-Fa-f]+|\d+)\Z").match_at(&cs(&e), 0).is_none() || re(&format!(r"\b{v}\b")).search(&cs(&c), 0).is_some() {
+                continue;
+            }
+            let wanted = self.wanted(&v);
+            let to = match (wanted.contains(&t), wanted.contains(&f)) {
+                (true, false) => t,
+                (false, true) => f,
+                _ => continue,
+            };
+            let line = self.b[n].code.pop().unwrap();
+            let order = self.b[to].order;
+            let new = self.leaf(line, order);
+            self.b[new].name = format!("set_{new}");
+            self.b[new].term = Term::Jump(to);
+            self.live.insert(new);
+            self.b[n].aim(to, new);
+        }
+    }
+
+    /// A constant or a plain name set to a local that is set again, or never read, on every way on.
+    fn unread(&mut self, locals: &BTreeSet<String>) {
+        for v in locals {
+            let named = re(&format!(r"\b{v}\b"));
+            let reads = |t: &str| {
+                let own = set(&S::Line(t.to_string())).is_some_and(|s| s.0 == *v);
+                named.find_all(&cs(t)).len() > usize::from(own)
+            };
+            let wanted = self.wanted(v);
+            for n in self.live.clone() {
+                let mut need = matches!(&self.b[n].term, Term::If(c, ..) if reads(c)) || self.b[n].next().iter().any(|t| wanted.contains(t));
+                for k in (0..self.b[n].code.len()).rev() {
+                    let S::Line(t) = self.b[n].code[k].clone() else { continue };
+                    if let Some((_, e)) = set(&S::Line(t.clone())).filter(|s| s.0 == *v) {
+                        if !need && re(r"(?:-?\s*(?:0x[0-9A-Fa-f]+|\d+)|[A-Za-z_]\w*)\Z").match_at(&cs(&e), 0).is_some() {
+                            self.b[n].code.remove(k);
+                            continue;
+                        }
+                        need = false;
+                    }
+                    need |= reads(&t);
+                }
+            }
+        }
+    }
+
+    /// `v = E; if (v == 0)` with no other use of `v`, as the test of `E`.
+    fn tested(&mut self, locals: &BTreeSet<String>) {
+        for n in self.live.clone() {
+            let Term::If(c, ..) = self.b[n].term.clone() else { continue };
+            let Some((v, e)) = self.b[n].code.last().and_then(set) else { continue };
+            let new = match c.strip_prefix(v.as_str()).map(str::trim) {
+                Some("" | "!= 0") => e,
+                Some("== 0") => opposite(&e),
+                _ => continue,
+            };
+            let named = re(&format!(r"\b{v}\b"));
+            let uses: usize = self.live.iter().map(|&n| {
+                let cond = if let Term::If(c, ..) = &self.b[n].term { named.find_all(&cs(c)).len() } else { 0 };
+                cond + mentions(&self.b[n].code, &v)
+            }).sum();
+            if uses != 2 || !locals.contains(&v) {
+                continue;
+            }
+            self.b[n].code.pop();
+            if let Term::If(c, ..) = &mut self.b[n].term {
+                *c = new;
+            }
+        }
+    }
+
+    /// A block only one other goes on to, as part of that one.
+    fn chained(&mut self) {
+        loop {
+            let preds = self.preds(&self.live, false);
+            let found = self.live.iter().find_map(|&n| match self.b[n].term {
+                Term::Jump(z) if z != n && z != 0 && preds.get(&z).is_some_and(|p| p.len() == 1) => Some((n, z)),
+                _ => None,
+            });
+            let Some((n, z)) = found else { break };
+            let more = std::mem::take(&mut self.b[z].code);
+            self.b[n].code.extend(more);
+            self.b[n].term = self.b[z].term.clone();
+            self.live.remove(&z);
+        }
+    }
+
+    /// `r = 1;` before a shared `return r;` returns by itself, so a loop can leave through it.
+    fn settled(&mut self) {
+        for n in self.live.clone() {
+            let Term::Jump(z) = self.b[n].term else { continue };
+            let (Some(back), Some((v, _))) = (self.bare(z), self.b[n].code.last().and_then(set)) else { continue };
+            if back.trim() != format!("return {v};") {
+                continue;
+            }
+            let mut code = self.b[n].code.clone();
+            code.push(S::Line(back));
+            let before = code.len();
+            returned(&mut code);
+            if code.len() < before {
+                self.b[n].code = code;
+                self.b[n].term = Term::Stop;
+            }
+        }
     }
 
     /// What leads to a block that only goes on leads to where it goes.
@@ -816,7 +973,7 @@ fn write(code: &[S], pad: &str, out: &mut String) {
     let deeper = format!("{pad}    ");
     for (k, s) in code.iter().enumerate() {
         match s {
-            S::Line(t) => out.push_str(&format!("{pad}{t}\n")),
+            S::Line(t) => out.push_str(&format!("{pad}{}\n", t.replace('\n', &format!("\n{pad}")))),
             S::Label(n) => {
                 out.push_str(&format!("{}{n}:{}\n", &pad[..pad.len().saturating_sub(4)], if k + 1 == code.len() { ";" } else { "" }));
             }
@@ -857,39 +1014,191 @@ fn write(code: &[S], pad: &str, out: &mut String) {
     }
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
-    found(source, name).unwrap_or_default().into_iter().map(|t| (FAMILY, t)).collect()
+/// One line of the function with every arm and loop opened: what blocks are made from.
+enum Flat {
+    Line(String),
+    Label(String),
+    Goto(String),
+    /// `if (c) goto L;`
+    When(String, String),
 }
 
-fn found(source: &[char], name: &[char]) -> Option<Vec<Text>> {
-    let part = view(source, name)?;
-    let end = close(&part.clean, part.opening, '{', '}')?;
-    let body = &part.clean[part.opening..end];
-    if re(r"\bgoto\b").find_all(body).len() < 3 || re(r"\b(?:asm|__asm__|switch|while|for|do|else)\b").search(body, 0).is_some() {
-        return None;
+struct Lower<'a> {
+    source: &'a [char],
+    clean: &'a [char],
+    arena: &'a Arena,
+    /// Only labels, jumps and `if (c) { goto L; }`: m2c's gotos-only mode.
+    flat: bool,
+    made: usize,
+    out: Vec<Flat>,
+}
+
+impl Lower<'_> {
+    fn text(&self, s: usize) -> String {
+        let (a, b) = (self.arena.sts[s].start, self.arena.sts[s].end);
+        dedented(&st(&self.source[a..b]), indent_of(self.source, a).len())
     }
-    let mut arena = Arena::empty();
-    let top = arena.parse(&part.clean, part.opening + 1, end - 1).ok()?;
-    let list = arena.lists[top].clone();
-    let text = |s: usize| st(&source[arena.sts[s].start..arena.sts[s].end]);
-    let declared = re(r"(?!return\b|goto\b)(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*(?:\s*\*+\s*|\s+)[A-Za-z_]\w*\s*(?:\[[^;]*)?;\Z");
-    let from = list.iter().position(|&s| arena.sts[s].kind != "simple" || declared.match_at(&cs(&text(s)), 0).is_none())?;
-    let list = &list[from..];
-    let labels: BTreeSet<String> = list.iter().filter_map(|&s| arena.sts[s].name.as_ref().filter(|_| arena.sts[s].kind == "label").map(|n| st(n))).collect();
-    // blocks, a new one at each label and after each jump
+
+    fn cond(&self, c: (usize, usize)) -> String {
+        st(&self.source[c.0..c.1]).split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// A place no label of the source names.
+    fn place(&mut self) -> String {
+        self.made += 1;
+        format!("@{}", self.made)
+    }
+
+    /// Nothing jumps out of it or into it, so it stays as it is written.
+    fn whole(&self, s: usize) -> bool {
+        let t = &self.clean[self.arena.sts[s].start..self.arena.sts[s].end];
+        re(r"\b(?:goto|continue|break|return)\b|[;{}]\s*(?!default\b)[A-Za-z_]\w*\s*:(?!:)").search(t, 0).is_none()
+    }
+
+    /// A switch's own breaks and returns are its own.
+    fn own_switch(&self, s: usize) -> bool {
+        let t = &self.clean[self.arena.sts[s].start..self.arena.sts[s].end];
+        re(r"\b(?:goto|continue)\b|[;{}]\s*(?!default\b)[A-Za-z_]\w*\s*:(?!:)").search(t, 0).is_none()
+    }
+
+    /// `out` and `on`: where a `break` and a `continue` go.
+    fn list(&mut self, list: usize, out: Option<&str>, on: Option<&str>) -> Option<()> {
+        for &s in &self.arena.lists[list] {
+            let x = &self.arena.sts[s];
+            if matches!(x.kind, "label" | "goto" | "simple" | "if") || !self.flat {
+                self.one(s, out, on)?;
+            } else {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    fn one(&mut self, s: usize, out: Option<&str>, on: Option<&str>) -> Option<()> {
+        let x = &self.arena.sts[s];
+        let fence = x.kind == "do" && x.cond.is_some_and(|c| self.cond(c) == "0");
+        // a block that only fences its lines with `do { .. } while (0)`
+        let fence = fence || matches!(x.kind, "block") && re(r"\bwhile\s*\(\s*0\s*\)").search(&self.clean[x.start..x.end], 0).is_some();
+        if !self.flat && !fence && matches!(x.kind, "if" | "do" | "while" | "for" | "block") && self.whole(s) || x.kind == "switch" && self.own_switch(s) {
+            let t = self.text(s);
+            self.out.push(Flat::Line(t));
+            return Some(());
+        }
+        match x.kind {
+            "label" => self.out.push(Flat::Label(st(x.name.as_ref()?))),
+            "goto" => self.out.push(Flat::Goto(st(x.target.as_ref()?))),
+            "simple" => {
+                let t = self.text(s);
+                if re(r"\bgoto\b").search(&cs(&t), 0).is_some() {
+                    return None;
+                }
+                self.out.push(Flat::Line(t));
+            }
+            "jump" => {
+                let brk = re(r"break\b").match_at(&self.clean[x.start..x.end], 0).is_some();
+                self.out.push(Flat::Goto(if brk { out } else { on }?.to_string()));
+            }
+            "if" => {
+                let c = self.cond(x.cond?);
+                let then = x.then.as_ref()?.list;
+                if let ([g], None) = (&self.arena.lists[then][..], &x.other) {
+                    if self.arena.sts[*g].kind == "goto" {
+                        self.out.push(Flat::When(c, st(self.arena.sts[*g].target.as_ref()?)));
+                        return Some(());
+                    }
+                }
+                if self.flat {
+                    return None;
+                }
+                let end = self.place();
+                let other = if x.other.is_some() { self.place() } else { end.clone() };
+                self.out.push(Flat::When(opposite(&c), other.clone()));
+                self.arm(then, out, on)?;
+                if let Some(o) = &x.other {
+                    self.out.push(Flat::Goto(end.clone()));
+                    self.out.push(Flat::Label(other));
+                    self.arm(o.list, out, on)?;
+                }
+                self.out.push(Flat::Label(end));
+            }
+            "block" => self.arm(x.body.as_ref()?.list, out, on)?,
+            "do" | "while" | "for" => {
+                let (head, next, end) = (self.place(), self.place(), self.place());
+                let body = x.body.as_ref()?.list;
+                let text = self.cond(x.cond?);
+                let mut step = None;
+                let mut test = Some(text.clone());
+                if x.kind == "for" {
+                    let parts: Vec<&str> = text.split(';').map(str::trim).collect();
+                    let [a, b, c] = parts[..] else { return None };
+                    if !a.is_empty() {
+                        self.out.push(Flat::Line(format!("{a};")));
+                    }
+                    test = (!b.is_empty()).then(|| b.to_string());
+                    step = (!c.is_empty()).then(|| format!("{c};"));
+                }
+                let test = test.filter(|t| t != "1");
+                self.out.push(Flat::Label(head.clone()));
+                if let (Some(t), true) = (&test, x.kind != "do") {
+                    self.out.push(Flat::When(opposite(t), end.clone()));
+                }
+                self.arm(body, Some(&end), Some(&next))?;
+                self.out.push(Flat::Label(next));
+                self.out.extend(step.map(Flat::Line));
+                match test {
+                    Some(t) if x.kind == "do" => {
+                        if t != "0" {
+                            self.out.push(Flat::When(t, head));
+                        }
+                    }
+                    _ => self.out.push(Flat::Goto(head)),
+                }
+                self.out.push(Flat::Label(end));
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+
+    /// A list of its own; one that declares its own locals is not opened.
+    fn arm(&mut self, list: usize, out: Option<&str>, on: Option<&str>) -> Option<()> {
+        if self.arena.lists[list].iter().any(|&s| self.arena.sts[s].kind == "simple" && declaration(&self.text(s))) {
+            return None;
+        }
+        self.list(list, out, on)
+    }
+}
+
+fn declaration(t: &str) -> bool {
+    re(r"(?!return\b|goto\b)(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*(?:\s*\*+\s*|\s+)[A-Za-z_]\w*\s*(?:\[[^;]*)?;\Z").match_at(&cs(t), 0).is_some()
+        || re(r"(?:[su](?:8|16|32|64)|f32|f64|int|char|float)\b[^;(]*=").match_at(&cs(t), 0).is_some()
+}
+
+/// The lines after the first, less the first one's own indentation.
+fn dedented(t: &str, by: usize) -> String {
+    let mut lines = t.split('\n');
+    let mut out = lines.next().unwrap_or("").to_string();
+    for l in lines {
+        let blank = l.len() - l.trim_start_matches(' ').len();
+        out.push('\n');
+        out.push_str(&l[blank.min(by)..]);
+    }
+    out
+}
+
+/// A new block at each label and after each jump.
+fn blocks(flat: Vec<Flat>) -> Option<Vec<Block>> {
     let mut blocks: Vec<Block> = vec![];
     let mut names: BTreeMap<String, usize> = BTreeMap::new();
-    let mut aims: Vec<(usize, Option<String>, Option<String>)> = vec![];
+    let mut aims: Vec<(usize, String, Option<String>)> = vec![];
     let fresh = |blocks: &mut Vec<Block>| {
         let n = blocks.len();
         blocks.push(Block { code: vec![], term: Term::Stop, order: n, name: String::new(), labelled: false, jumps: BTreeSet::new() });
     };
     fresh(&mut blocks);
     let mut open = true;
-    for &s in list {
-        let x = &arena.sts[s];
-        if x.kind == "label" {
-            let n = st(x.name.as_ref()?);
+    for x in flat {
+        if let Flat::Label(n) = x {
             let now = blocks.len() - 1;
             if open && (!blocks[now].code.is_empty() || !blocks[now].name.is_empty() || now == 0) {
                 fresh(&mut blocks);
@@ -908,29 +1217,20 @@ fn found(source: &[char], name: &[char]) -> Option<Vec<Text>> {
             open = true;
         }
         let now = blocks.len() - 1;
-        match x.kind {
-            "goto" => {
-                aims.push((now, x.target.as_ref().map(|t| st(t)), None));
+        match x {
+            Flat::Goto(t) => {
+                aims.push((now, t, None));
                 open = false;
             }
-            "if" => {
-                let then = &arena.lists[x.then.as_ref()?.list];
-                let ([g], None) = (&then[..], &x.other) else { return None };
-                if arena.sts[*g].kind != "goto" {
-                    return None;
-                }
-                let (a, b) = x.cond?;
-                let c = st(&source[a..b]).split_whitespace().collect::<Vec<_>>().join(" ");
-                aims.push((now, arena.sts[*g].target.as_ref().map(|t| st(t)), Some(c)));
+            Flat::When(c, t) => {
+                aims.push((now, t, Some(c)));
                 fresh(&mut blocks);
             }
-            "simple" => {
-                let t = text(s);
-                let leaves = re(r"return\b").match_at(&cs(&t), 0).is_some();
+            Flat::Line(t) => {
+                open = re(r"return\b").match_at(&cs(&t), 0).is_none();
                 blocks[now].code.push(S::Line(t));
-                open = !leaves;
             }
-            _ => return None,
+            Flat::Label(_) => {}
         }
         if blocks.len() > BLOCKS {
             return None;
@@ -941,7 +1241,7 @@ fn found(source: &[char], name: &[char]) -> Option<Vec<Text>> {
         blocks[last].code.push(S::Line("return;".into()));
     }
     for (n, target, cond) in aims {
-        let t = *names.get(&target?)?;
+        let t = *names.get(&target)?;
         blocks[n].term = match cond {
             None => Term::Jump(t),
             Some(c) => Term::If(c, t, n + 1),
@@ -949,21 +1249,67 @@ fn found(source: &[char], name: &[char]) -> Option<Vec<Text>> {
     }
     let mut k = 0;
     for (n, b) in blocks.iter_mut().enumerate() {
-        if b.name.is_empty() {
-            while labels.contains(&format!("join_{k}")) {
+        if b.name.is_empty() || b.name.starts_with('@') {
+            while names.contains_key(&format!("join_{}", k + n)) {
                 k += 1;
             }
             b.name = format!("join_{}", k + n);
         }
     }
+    Some(blocks)
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
+    found(source, name).unwrap_or_default()
+}
+
+fn found(source: &[char], name: &[char]) -> Option<Vec<(&'static str, Text)>> {
+    let part = view(source, name)?;
+    let end = close(&part.clean, part.opening, '{', '}')?;
+    let body = &part.clean[part.opening..end];
+    let gotos = re(r"\bgoto\b").find_all(body).len();
+    if gotos == 0 || re(r"\b(?:asm|__asm__)\b").search(body, 0).is_some() {
+        return None;
+    }
+    let mut arena = Arena::empty();
+    let top = arena.parse(&part.clean, part.opening + 1, end - 1).ok()?;
+    let list = arena.lists[top].clone();
+    let from = list.iter().position(|&s| arena.sts[s].kind != "simple" || !declaration(&st(&source[arena.sts[s].start..arena.sts[s].end])))?;
+    let list = &list[from..];
+    let mut lower = Lower { source, clean: &part.clean, arena: &arena, flat: true, made: 0, out: vec![] };
+    let run = |l: &mut Lower| list.iter().try_for_each(|&s| if l.flat && !matches!(l.arena.sts[s].kind, "label" | "goto" | "simple" | "if") { None } else { l.one(s, None, None) });
+    let flat = gotos >= 3 && run(&mut lower).is_some();
+    if !flat {
+        lower = Lower { source, clean: &part.clean, arena: &arena, flat: false, made: 0, out: vec![] };
+        run(&mut lower)?;
+    }
+    let family = if flat { FAMILY } else { MIXED };
+    // the locals nothing takes the address of
+    let locals: BTreeSet<String> = arena.lists[top][..from].iter().filter_map(|&s| {
+        let t = cs(&st(&source[arena.sts[s].start..arena.sts[s].end]));
+        let m = re(r"[^;\[\]]*?([A-Za-z_]\w*)\s*;\Z").match_at(&t, 0)?;
+        Some(st(&t[m[2]?..m[3]?]))
+    }).filter(|n| !address_taken(body, &cs(n))).collect();
+    let blocks = blocks(lower.out)?;
     let mut graph = Graph { live: (0..blocks.len()).collect(), b: blocks, home: BTreeMap::new(), early: true };
     graph.one_copy();
+    if !flat {
+        graph.skip_empty();
+        graph.live = graph.reached(0, &graph.live.clone());
+        graph.unread(&locals);
+        graph.skip_empty();
+        graph.chained();
+        graph.sunk(&locals);
+        graph.tested(&locals);
+        graph.skip_empty();
+        graph.settled();
+    }
     graph.join(0);
     let (first, whole) = (arena.sts[list[0]].start, arena.sts[*list.last()?].end);
     let pad = st(&indent_of(source, first));
     let pad = if pad.trim().is_empty() && !pad.is_empty() { pad } else { "    ".into() };
     let front = source[..first].iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
-    let mut out: Vec<Text> = vec![];
+    let mut out: Vec<(&'static str, Text)> = vec![];
     for (step, early) in [(true, true), (true, false), (false, true), (false, false)] {
         let mut g = Graph { b: graph.b.clone(), live: graph.live.clone(), home: BTreeMap::new(), early };
         let mut n = 0;
@@ -987,21 +1333,193 @@ fn found(source: &[char], name: &[char]) -> Option<Vec<Text>> {
         aimed(&code, &mut used);
         unlabel(&mut code, &used);
         unreturned(&mut code);
-        let mut text = String::new();
-        write(&code, &pad, &mut text);
-        let mut to = whole;
-        if source.get(to) == Some(&'\n') {
-            to += 1;
-        } else {
-            text.pop();
+        let mut forms = vec![];
+        if !flat {
+            returned(&mut code);
+            let mut walk = code.clone();
+            if step && walked(&mut walk, &locals) {
+                forms.push(walk);
+            }
         }
-        let edits: [Edit; 1] = [(front, to, cs(&text))];
-        let t = super::integer_repair_support::edit(source, &edits);
-        if !out.contains(&t) {
-            out.push(t);
+        forms.push(code);
+        for code in forms {
+            let mut text = String::new();
+            write(&code, &pad, &mut text);
+            let mut to = whole;
+            if source.get(to) == Some(&'\n') {
+                to += 1;
+            } else {
+                text.pop();
+            }
+            let edits: [Edit; 1] = [(front, to, cs(&text))];
+            let t = super::integer_repair_support::edit(source, &edits);
+            if t != source && !out.iter().any(|o| o.1 == t) {
+                out.push((family, t));
+            }
         }
     }
     Some(out)
+}
+
+/// `v = 1; return v;` as `return 1;`
+fn returned(code: &mut Vec<S>) {
+    for k in (1..code.len()).rev() {
+        if let (S::Line(a), S::Line(b)) = (&code[k - 1], &code[k]) {
+            let literal = |e: &str| re(r"-?\s*(?:0x[0-9A-Fa-f]+|\d+)\Z").match_at(&cs(e), 0).is_some();
+            let new = set(&S::Line(a.clone())).filter(|(v, e)| literal(e) && b.trim() == format!("return {v};")).map(|(_, e)| format!("return {e};"));
+            if let Some(new) = new {
+                code[k] = S::Line(new);
+                code.remove(k - 1);
+            }
+        }
+    }
+    for s in code.iter_mut() {
+        match s {
+            S::If(_, a, b) => {
+                returned(a);
+                returned(b);
+            }
+            S::While(_, a) | S::Do(a, _) | S::For(_, _, a) => returned(a),
+            _ => {}
+        }
+    }
+}
+
+/// `v = E;` and its value.
+fn set(s: &S) -> Option<(String, String)> {
+    let S::Line(t) = s else { return None };
+    let t = cs(t);
+    let m = re(r"([A-Za-z_]\w*)\s*=(?!=)\s*([^;]*?)\s*;\Z").match_at(&t, 0)?;
+    Some((st(&t[m[2]?..m[3]?]), st(&t[m[4]?..m[5]?])))
+}
+
+fn mentions(code: &[S], name: &str) -> usize {
+    let count = |t: &str| re(&format!(r"\b{name}\b")).find_all(&cs(t)).len();
+    code.iter().map(|s| match s {
+        S::Line(t) => count(t),
+        S::If(c, a, b) => count(c) + mentions(a, name) + mentions(b, name),
+        S::While(c, a) | S::Do(a, c) => count(c) + mentions(a, name),
+        S::For(c, d, a) => count(c) + count(d) + mentions(a, name),
+        _ => 0,
+    }).sum()
+}
+
+/// Each loop with its test inside (`while (1) { if (c) { .. } else { break; } }`), a cursor stepped beside the counter computed
+/// from it at the top (`p = T + i * K;`), and a bound read once from a global read in the test. True when a loop had both.
+fn walked(code: &mut Vec<S>, locals: &BTreeSet<String>) -> bool {
+    let whole = code.clone();
+    let cursors = cursors(code, &whole, locals);
+    cursors && {
+        inside(code);
+        true
+    }
+}
+
+fn cursors(code: &mut Vec<S>, whole: &[S], locals: &BTreeSet<String>) -> bool {
+    let mut any = false;
+    let mut k = 0;
+    while k < code.len() {
+        // steps at the foot of a loop that only comes round there
+        let mut as_while = None;
+        if let S::While(c, a) = &code[k] {
+            let steps = a.iter().rev().take_while(|s| matches!(s, S::Line(t) if re(r"[A-Za-z_]\w*\s*(?:\+=[^;]*|\+\+);\Z").match_at(&cs(t), 0).is_some())).count();
+            if c != "1" && steps > 1 && !goes_on(a) {
+                let text: Vec<String> = a[a.len() - steps..].iter().map(|s| if let S::Line(t) = s { t.trim_end_matches(';').to_string() } else { String::new() }).collect();
+                as_while = Some(code[k].clone());
+                code[k] = S::For(c.clone(), text.join(", "), a[..a.len() - steps].to_vec());
+            }
+        }
+        match &mut code[k] {
+            S::If(_, a, b) => {
+                any |= cursors(a, whole, locals);
+                any |= cursors(b, whole, locals);
+            }
+            S::While(_, a) | S::Do(a, _) => any |= cursors(a, whole, locals),
+            S::For(c, steps, a) => {
+                any |= cursors(a, whole, locals);
+                let (mut c, steps, mut a) = (c.clone(), steps.clone(), a.clone());
+                let mut kept: Vec<String> = vec![];
+                let mut moved: Vec<(String, String)> = vec![];
+                let parts: Vec<String> = steps.split(", ").map(str::to_string).collect();
+                let step = |t: &str| {
+                    let t = cs(t);
+                    let m = re(r"([A-Za-z_]\w*)\s*(?:\+=\s*(0x[0-9A-Fa-f]+|\d+)|\+\+)\Z").match_at(&t, 0)?;
+                    Some((st(&t[m[2]?..m[3]?]), m[4].map_or("1".to_string(), |p| st(&t[p..m[5].unwrap()]))))
+                };
+                // what is set in the run of lines before the loop
+                let from = (0..k).rev().take_while(|&n| set(&code[n]).is_some()).last().unwrap_or(k);
+                let before = |v: &str| (from..k).rev().find_map(|n| set(&code[n]).filter(|s| s.0 == v).map(|s| (n, s.1)));
+                let counter = parts.iter().filter_map(|t| step(t)).find(|(v, by)| by == "1" && before(v).is_some_and(|b| b.1 == "0") && re(&format!(r"\b{v}\b")).search(&cs(&c), 0).is_some());
+                let mut gone: BTreeSet<usize> = BTreeSet::new();
+                for t in &parts {
+                    let one = step(t).filter(|(v, _)| locals.contains(v) && counter.as_ref().is_some_and(|c| c.0 != *v));
+                    let base = one.as_ref().and_then(|(v, _)| before(v)).filter(|b| re(r"&?[A-Za-z_]\w*\Z").match_at(&cs(&b.1), 0).is_some());
+                    match (one, base, &counter) {
+                        // read in this loop only: its set, its step and the uses here are all there is
+                        (Some((v, by)), Some((n, base)), Some((i, _))) if mentions(whole, &v) == mentions(&a, &v) + 2 => {
+                            gone.insert(n);
+                            moved.push((v, if by == "1" { format!("{base} + {i}") } else { format!("{base} + {i} * {by}") }));
+                        }
+                        _ => kept.push(t.clone()),
+                    }
+                }
+                if moved.is_empty() {
+                    if let Some(was) = as_while {
+                        code[k] = was;
+                        k += 1;
+                        continue;
+                    }
+                } else {
+                    any = true;
+                    a.splice(..0, moved.into_iter().map(|(v, e)| S::Line(format!("{v} = {e};"))));
+                    for n in from..k {
+                        let Some((v, e)) = set(&code[n]) else { continue };
+                        let named = re(&format!(r"\b{v}\b"));
+                        let global = !locals.contains(&e) && re(r"[A-Za-z_]\w*\Z").match_at(&cs(&e), 0).is_some();
+                        if global && locals.contains(&v) && mentions(whole, &v) == 2 && named.find_all(&cs(&c)).len() == 1 {
+                            let t = cs(&c);
+                            let m = named.search(&t, 0).unwrap();
+                            c = format!("{}{e}{}", st(&t[..m[0].unwrap()]), st(&t[m[1].unwrap()..]));
+                            gone.insert(n);
+                        }
+                    }
+                }
+                code[k] = S::For(c, kept.join(", "), a);
+                for n in gone.into_iter().rev() {
+                    code.remove(n);
+                    k -= 1;
+                }
+            }
+            _ => {}
+        }
+        k += 1;
+    }
+    any
+}
+
+/// Loops that test at their head, with the test and its way out in the body.
+fn inside(code: &mut [S]) {
+    for s in code.iter_mut() {
+        match s {
+            S::If(_, a, b) => {
+                inside(a);
+                inside(b);
+            }
+            S::Do(a, _) => inside(a),
+            S::While(c, a) if c != "1" => {
+                inside(a);
+                *s = S::While("1".into(), vec![S::If(c.clone(), std::mem::take(a), vec![S::Break])]);
+            }
+            S::For(c, steps, a) if !c.is_empty() && !goes_on(a) => {
+                inside(a);
+                let mut body = std::mem::take(a);
+                body.extend(steps.split(", ").filter(|t| !t.is_empty()).map(|t| S::Line(format!("{t};"))));
+                *s = S::While("1".into(), vec![S::If(c.clone(), body, vec![S::Break])]);
+            }
+            S::While(_, a) | S::For(_, _, a) => inside(a),
+            _ => {}
+        }
+    }
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -1052,7 +1570,22 @@ mod tests {
     }
 
     #[test]
+    fn a_goto_walk_inside_arms_with_its_test_and_cursor_in_the_body() {
+        let out = run("s32 f(s32 a) {\n    s32 n;\n    char *p;\n    s32 same;\n    s32 j;\n    s32 i;\n    s32 r;\n    void *e;\n\n    i = 0;\n    for (;;) {\n        if (i < 0xF) {\n            e = get(a, i);\n            if (blank(e) == 0) {\n                n = COUNT;\n                j = 0;\n                p = TABLE;\nloop_6:\n                same = 0;\n                if (j < n) {\n                    do {\n                        same = equal(e, p + 8);\n                    } while (0);\n                    if (same == 0) {\n                        p += 0x1C4;\n                        j += 1;\n                        goto loop_6;\n                    }\n                    r = 1;\n                } else {\n                    i += 1;\n                    continue;\n                }\n            } else {\n                goto block_12;\n            }\n        } else {\nblock_12:\n            r = 0;\n        }\n        break;\n    }\n    return r;\n}\n");
+        assert!(out.iter().all(|t| !t.contains("goto") && !t.contains("same = ")), "{}", out[0]);
+        assert!(out[0].contains("            j = 0;\n            while (1) {\n                if (j < COUNT) {\n                    p = TABLE + j * 0x1C4;\n                    if (equal(e, p + 8)) {\n                        return 1;\n                    }\n                    j += 1;\n                } else {\n                    break;\n                }\n            }\n"), "{}", out[0]);
+    }
+
+    #[test]
+    fn an_assignment_in_a_test_keeps_its_parentheses() {
+        let out = run("s32 f(s32 a, s32 *p) {\n    s32 v;\n\n    if ((a != 0) || (v = *p, (v == 0))) {\nloop_1:\n        if (g(a) == 0) {\n            goto loop_1;\n        }\n    }\n    return 0;\n}\n");
+        assert!(out[0].contains("if (a != 0 || (v = *p, (v == 0))) {"), "{}", out[0]);
+        assert_eq!(opposite("v = a == 0"), "!(v = a == 0)");
+        assert_eq!(both("a <= b", "&&", "v <<= 1"), "a <= b && (v <<= 1)");
+    }
+
+    #[test]
     fn a_structured_draft_is_left() {
-        assert!(run("void f(s32 a) {\n    while (a) {\n        if (a == 1) { goto x; }\n        if (a == 2) { goto x; }\n        if (a == 3) { goto x; }\n        a--;\n    }\nx:\n    return;\n}\n").is_empty());
+        assert!(run("void f(s32 a) {\n    while (a) {\n        if (a == 1) { break; }\n        a--;\n    }\n}\n").is_empty());
     }
 }
