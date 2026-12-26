@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_zero_store_after_col2",
+  "description": "Sinks m2c-hoisted zero stores to column 3 (`0xC`, `0x1C`) and row 3 (`0x2C..0x38`) back after the preceding row's column-2 float store (`8`, `0x18`, `0x28`) in an unrolled 4x4 matrix multiply. Under KMC GCC 2.7.2 -O2 -g, the scheduler itself moves `sw $zero` ahead of `swc1` for column 2, so writing the zero stores before column 2 causes 760-2825 points of mis-scheduling. Moving all three groups after their row's column-2 store together fixes the draft (func_80010008, 119 insns: 2595 -> 0).",
+  "families": [
+    "m2c_matrix_zero_store_after_col2"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "add.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<z>M2C_FIELD\\((?P<d>@IDENT@),\\s*(?:s32|u32|f32)\\s*\\*,\\s*0x[Cc]\\)\\s*=\\s*0(?:\\.0f)?;)\n(?P<f>(?P=ind)M2C_FIELD\\((?P=d),\\s*f32\\s*\\*,\\s*(?:0x)?8\\)\\s*=[^;\\n]+;)",
+      "replace": "{f}\n{ind}{z}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<z>M2C_FIELD\\((?P<d>@IDENT@),\\s*(?:s32|u32|f32)\\s*\\*,\\s*0x1[Cc]\\)\\s*=\\s*0(?:\\.0f)?;)\n(?P<f>(?P=ind)M2C_FIELD\\((?P=d),\\s*f32\\s*\\*,\\s*0x18\\)\\s*=[^;\\n]+;)",
+      "replace": "{f}\n{ind}{z}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<z1>M2C_FIELD\\((?P<d>@IDENT@),\\s*(?:s32|u32|f32)\\s*\\*,\\s*0x2[Cc]\\)\\s*=\\s*0(?:\\.0f)?;)\n(?P<z2>(?P=ind)M2C_FIELD\\((?P=d),\\s*(?:s32|u32|f32)\\s*\\*,\\s*0x30\\)\\s*=\\s*0(?:\\.0f)?;)\n(?P<z3>(?P=ind)M2C_FIELD\\((?P=d),\\s*(?:s32|u32|f32)\\s*\\*,\\s*0x34\\)\\s*=\\s*0(?:\\.0f)?;)\n(?P<z4>(?P=ind)M2C_FIELD\\((?P=d),\\s*(?:s32|u32|f32)\\s*\\*,\\s*0x38\\)\\s*=\\s*0(?:\\.0f)?;)\n(?P<f>(?P=ind)M2C_FIELD\\((?P=d),\\s*f32\\s*\\*,\\s*0x28\\)\\s*=[^;\\n]+;)",
+      "replace": "{f}\n{ind}{z1}\n{z2}\n{z3}\n{z4}"
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_zero_store_after_col2"
+  }
+}
