@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "thumb_shifted_pair_call_arguments_halfword_locals",
+  "description": "A call whose last three arguments each take the middle halfword of a fixed-point member, `spawn(k, ((u32)(p->x << 8) >> 16) + 0x50, (u32)(p->y << 8) >> 16, (u32)(p->z << 8) >> 16);`, with the three halves named as u16 locals before the call. Written in the arguments, each shift pair is worked out into its argument register just before the call; the target works all three out first, in low registers, and moves them. A position passed to a sprite spawner, GBA, old_agbcc -mthumb-interwork -O2: from the typed source 1400 -> 0 with the handle resolve's own form (thumb_handle_resolve_forms). A result kept in a global goes through a local, so its address is loaded after the call.",
+  "families": [
+    "thumb_shifted_pair_call_arguments_halfword_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 126,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<out>[^;{}()=\\s][^;{}()=\\n]*?)[ \\t]*=[ \\t]*(?P<head>@IDENT@\\((?:[^;{}(),]*,[ \\t]*)?)(?P<oa>\\(*)\\(u32\\)[ \\t]*(?P<a>@PARENS@)[ \\t]*>>[ \\t]*(?:16|0x10)(?P<ca>[^,;{}]*),[ \\t]*(?P<ob>\\(*)\\(u32\\)[ \\t]*(?P<b>@PARENS@)[ \\t]*>>[ \\t]*(?:16|0x10)(?P<cb>[^,;{}]*),[ \\t]*(?P<oc>\\(*)\\(u32\\)[ \\t]*(?P<c>@PARENS@)[ \\t]*>>[ \\t]*(?:16|0x10)(?P<cc>[^,;{}]*)\\);",
+      "replace": "{lead}{ __typeof__({out}) __got; u16 __half_a = (u32){a} >> 16; u16 __half_b = (u32){b} >> 16; u16 __half_c = (u32){c} >> 16; __got = {head}{oa}__half_a{ca}, {ob}__half_b{cb}, {oc}__half_c{cc}); {out} = __got; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>@IDENT@\\((?:[^;{}(),]*,[ \\t]*)?)(?P<oa>\\(*)\\(u32\\)[ \\t]*(?P<a>@PARENS@)[ \\t]*>>[ \\t]*(?:16|0x10)(?P<ca>[^,;{}]*),[ \\t]*(?P<ob>\\(*)\\(u32\\)[ \\t]*(?P<b>@PARENS@)[ \\t]*>>[ \\t]*(?:16|0x10)(?P<cb>[^,;{}]*),[ \\t]*(?P<oc>\\(*)\\(u32\\)[ \\t]*(?P<c>@PARENS@)[ \\t]*>>[ \\t]*(?:16|0x10)(?P<cc>[^,;{}]*)\\);",
+      "replace": "{lead}{ u16 __half_a = (u32){a} >> 16; u16 __half_b = (u32){b} >> 16; u16 __half_c = (u32){c} >> 16; {head}{oa}__half_a{ca}, {ob}__half_b{cb}, {oc}__half_c{cc}); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_shifted_pair_call_arguments_halfword_locals"
+  }
+}
