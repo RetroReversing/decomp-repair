@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "short_count_guard_word_loop_unnested",
+  "description": "A memory copy whose alignment step and word loop both sit under one short-count guard, `if (n >= 2) { if (A & 2) { STEP } words = n >> 2; while (words ..) { .. } }` (often inside a `do { } while (0)` fence), written with the guard on the step alone: `if (n >= 2 && (A & 2)) { STEP } words = n >> 2; while (words ..) { .. }`. For n below 2 the word count is 0 and its loop doesn't run, and nothing reads the count afterwards, so the program is the same. Under the shared guard the count's shift is skipped; the target does it on every path (`sltiu $v0, $a2, 2; bnez $v0; srl $a3, $a2, 2`). Case: a 58-instruction N64 memory copy (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 935 -> 840 alone, 370 -> 0 after countdown_while_step_in_test_above_zero.",
+  "families": [
+    "short_count_guard_word_loop_unnested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do \\{ if \\((?P<n>@IDENT@) >= 2U?\\) \\{\\s*if \\((?P<a>\\([^;{}]*? & 2\\)|[^;{}()]*(?:\\([^;{}()]*\\))?[^;{}()]*? & 2)\\) \\{[ \\t]*\\n(?P<step>[^{}]*)\\}\\s*(?P<w>@IDENT@) = (?P=n) >> 2;\\s*while \\((?P<t>(?:\\(unsigned int\\) |\\(u32\\) )?(?P=w)(?:--)?(?: != 0| > 0)?)\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b)[^{}])*)\\}\\s*\\}\\s*\\} while \\(0\\);(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({n} >= 2 && ({a})) {\n{step}}\n{lead}{w} = {n} >> 2;\n{lead}while ({t}) {\n{b}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<n>@IDENT@) >= 2U?\\) \\{\\s*if \\((?P<a>\\([^;{}]*? & 2\\)|[^;{}()]*(?:\\([^;{}()]*\\))?[^;{}()]*? & 2)\\) \\{[ \\t]*\\n(?P<step>[^{}]*)\\}\\s*(?P<w>@IDENT@) = (?P=n) >> 2;\\s*while \\((?P<t>(?:\\(unsigned int\\) |\\(u32\\) )?(?P=w)(?:--)?(?: != 0| > 0)?)\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return)\\b)[^{}])*)\\}\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({n} >= 2 && ({a})) {\n{step}}\n{lead}{w} = {n} >> 2;\n{lead}while ({t}) {\n{b}}"
+    }
+  ],
+  "children": {
+    "all": "short_count_guard_word_loop_unnested"
+  }
+}

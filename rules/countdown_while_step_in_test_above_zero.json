@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "countdown_while_step_in_test_above_zero",
+  "description": "A count-down with its step as the loop's last statement, `while (n != 0) { BODY n--; }` (also `n -= 1`, `n = n - 1`), written with the step in the test and compared with `> 0`: `while ((unsigned int) n-- > 0) { BODY }`. BODY doesn't name the counter and nothing reads it afterwards, so the program is the same. `> 0` matters: GCC 2.7.2 folds `n-- != 0` (also what a bare `while (n--)` becomes) into `--n != -1` and keeps a -1 in a register, but leaves the unsigned `n-- > 0` alone, which copies the old value and tests the copy (`addu $v1, $a2, $zero; addiu $a2, $a2, -1; ..; bnez $v1`). Case: a 58-instruction N64 memory copy (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its byte and word loops: 935 -> 370, and 0 with short_count_guard_word_loop_unnested.",
+  "families": [
+    "countdown_while_step_in_test_above_zero",
+    "countdown_while_step_in_test_above_zero_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while \\((?P<n>@IDENT@)(?: != 0)?\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*(?:(?P=n)--|--(?P=n)|(?P=n) -= 1|(?P=n) = (?P=n) - 1);\\s*\\}(?=\\s*return\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}while ((unsigned int) {n}-- > 0) {\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)while \\((?P<n>@IDENT@)(?: != 0)?\\) \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*(?:(?P=n)--|--(?P=n)|(?P=n) -= 1|(?P=n) = (?P=n) - 1);\\s*\\}(?![\\s\\S]*\\b(?P=n)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}while ((unsigned int) {n}-- > 0) {\n{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "countdown_while_step_in_test_above_zero",
+    "each": {
+      "family": "countdown_while_step_in_test_above_zero_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
