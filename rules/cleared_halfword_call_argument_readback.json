@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "cleared_halfword_call_argument_readback",
+  "description": "Read a just-cleared halfword as unsigned for the call that follows, in place of an immediate zero. The intervening byte, word and halfword stores are disjoint, and the target keeps a mask of zero in the second argument register after forwarding the stored value. IDO 5.3 -O2 -mips1, 200 to 0 in an N64 record initializer.",
+  "families": [
+    "cleared_halfword_call_argument_readback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<before>^[ \\t]*\\*\\((?:s16|u16)\\s*\\*\\)\\(\\((?P<cast>u8|s8|char)\\s*\\*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<clear>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)\\s*=\\s*0\\s*;[ \\t]*\\r?\\n[ \\t]*\\*\\((?:s8|u8|char)\\s*\\*\\)\\(\\((?P=cast)\\s*\\*\\)\\s*(?P=base)\\s*\\+\\s*(?P<byte>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)\\s*=\\s*0\\s*;[ \\t]*\\r?\\n[ \\t]*\\*\\((?:s32|u32)\\s*\\*\\)\\(\\((?P=cast)\\s*\\*\\)\\s*(?P=base)\\s*\\+\\s*(?P<word>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)\\s*=\\s*\\*\\((?:s32|u32)\\s*\\*\\)\\(\\((?:u8|s8|char)\\s*\\*\\)\\s*@IDENT@\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)\\)\\s*;[ \\t]*\\r?\\n[ \\t]*\\*\\((?:s16|u16)\\s*\\*\\)\\(\\((?P=cast)\\s*\\*\\)\\s*(?P=base)\\s*\\+\\s*(?P<half>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)\\s*=\\s*\\*\\((?:s16|u16)\\s*\\*\\)\\(\\((?:u8|s8|char)\\s*\\*\\)\\s*@IDENT@\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)\\)\\s*;[ \\t]*\\r?\\n[ \\t]*(?P<callee>@IDENT@)\\(\\s*(?P=base)\\s*,\\s*)0(?P<after>\\s*\\)\\s*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "(?:void|s8|u8|char|signed char|unsigned char) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\A(?![\\s\\S]*&[ \\t]*{base}\\b)[\\s\\S]*?^[ \\t]*(?:void|s8|u8|char|signed char|unsigned char)[ \\t]*\\*[ \\t]*{base}[ \\t]*;[ \\t]*$"
+          }
+        },
+        {
+          "number_holds": "byte < clear && half >= clear + 2 && word >= half + 2"
+        },
+        {
+          "asm_matches": "^sh \\$zero, (?P<cleared>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P<record>\\$\\w+)\\)\\nsb \\$zero, (?P<small>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=record)\\)\\nlw [^\\n]+\\n(?:or \\$a0, (?P=record), \\$zero|move \\$a0, (?P=record))\\nlw [^\\n]+\\nandi \\$a1, \\$zero, 0[xX][fF]{4}\\nsw \\$\\w+, (?P<wide>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=record)\\)\\nlw [^\\n]+\\n(?:nop\\n)?lhu (?P<last>\\$\\w+), [^\\n]+\\njal {callee}\\nsh (?P=last), (?P<narrow>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=record)\\)$",
+          "holds": "cleared == clear && small == byte && wide == word && narrow == half"
+        }
+      ],
+      "replace": "{before}*(u16 *)(({cast} *){base} + {clear}){after}"
+    }
+  ],
+  "children": {
+    "all": "cleared_halfword_call_argument_readback"
+  }
+}
