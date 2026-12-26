@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_pointer_temp_read_as_word",
+  "description": "m2c's `void *temp = *(s32 *)0x03000134;`: a pointer read through an integer lvalue. An `s32` store before it may then alias it for the compiler, and GCC keeps another copy of the pointer than the target does across a join. Reading it as the pointer it is (`*(void **)0x03000134`) gives the target's reload register and order. One read per child. A GBA cheat-menu loop (gcc-3.0-gba -O2 -mthumb -mthumb-interwork): 35 -> 20 after the forwarding inline.",
+  "families": [
+    "thumb_pointer_temp_read_as_word"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<t>temp_r[0-9A-Za-z_]*)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<k>0x0[23][0-9A-Fa-f]{6})[ \\t]*;",
+      "replace": "{t} = *(void **){k};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_pointer_temp_read_as_word",
+      "max": 8
+    }
+  }
+}
