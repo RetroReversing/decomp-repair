@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "loop_tail_fenced_step_as_counter_product",
+  "description": "A local stepped by a constant right before the counter's own step at the tail of a loop, `do { x = 180; } while (0); .. do { .. f(x, ..); do { x += 28; } while (0); col++; ..} while (col < 4);` (the `do { } while (0)` a search's fence, or none), written at its uses as the counter's product, `f(col * 28 + 180, ..)`, its start, step and declaration dropped. loop.c makes the same induction variable again and sets it where the target does, after the ones formed before it. do_while_tail_stepped_local_as_counter_product takes only a bare step in m2c's own run of `+= k;` steps. Only for a counter zeroed above and a start that is a literal. SN GCC 2.8.1 -mips3 -O2, a level menu of four icons a row: 120 -> 60, then 0 with halfword_callee_word_prototype_literal_zero.",
+  "families": [
+    "loop_tail_fenced_step_as_counter_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:do \\{ )?(?P<v>@IDENT@) = (?P<init>0x[0-9A-Fa-f]+|\\d+);(?: \\} while \\(0\\);)?\\n(?P<mid>(?:(?!\\b(?P=v) \\+?= )[\\s\\S])*?)^[ \\t]*(?:do \\{ )?(?P=v) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);(?: \\} while \\(0\\);)?\\n(?P<step>[ \\t]*(?P<c>(?!(?P=v)\\b)@IDENT@)(?:\\+\\+| \\+= 1);)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{c} = 0;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "continue"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>&]){v}\\b(?=[^;{}\\n]*[,)])",
+          "replace": "({c} * {k} + {init})"
+        }
+      ],
+      "replace": "{mid}{step}",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "loop_tail_fenced_step_as_counter_product"
+  }
+}
