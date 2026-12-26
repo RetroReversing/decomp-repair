@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_allocator_malloc_attribute",
+  "description": "The prototype of an allocator, `T *f(..);`, declared with `__attribute__((malloc))`. GCC 3.0 then marks the call's result REG_NOALIAS and gives the pointer an address base of its own (alias.c, record_set), which a copy stepped by a constant keeps. The scheduler after reload takes a call as reading memory at its symbol, so a store through a pointer of unknown base is a true dependence of the next call, as urgent as the call's arguments, and goes before them; through an allocated pointer it is only an anti-dependence and comes after them: `movs r2, #1; mov r0, sp; adds r1, r4, #0; stm r5!, {r4}; add r8, r2; bl g`. No order of statements moves it. One child for each prototype of a function whose result can be a pointer; a prototype that has an attribute is left alone. Case: a 102-instruction function of a GBA program (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi) that fills a zeroed list from its allocator: 70 -> 10, then 0 with the start values and two tied locals' declarations reordered.",
+  "families": [
+    "thumb_allocator_malloc_attribute"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 312,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    },
+    {
+      "asm_has": [
+        "stm",
+        "stmia",
+        "str",
+        "strh",
+        "strb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)(?P<t>(?:struct[ \\t]+)?(?!(?:typedef|static|return|extern)\\b)@IDENT@[ \\t]*\\*+)[ \\t]*(?P<f>@IDENT@)\\((?P<a>[^;{}()]+)\\);",
+      "replace": "{lead}{t}{f}({a}) __attribute__((malloc));"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_allocator_malloc_attribute",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
