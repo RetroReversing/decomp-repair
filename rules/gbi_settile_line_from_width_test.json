@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "gbi_settile_line_from_width_test",
+  "description": "The line field of a 16-bit gDPSetTile that m2c drafts as a test, `((w != 0) << 9) | 0xF5100000`, written as the macro's `(((w * 2 + 7) >> 3) << 9)`. GCC knows from the constants a width local holds (2, or 0) that the sum's only live bit is `w != 0` and emits `sltu $v0, $zero, w; sll $v0, $v0, 9`; the test written in C becomes a branch with two constants instead (`beqz; lui; j; ori`). Only 16-bit formats, whose texel size the opcode word shows, and only when the target has the `sltu`/`sll 9` pair. Case: a 219-instruction N64 radar-dot drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) whose 2x3 texel texture is uploaded with both sizes in `u16` locals: 5175 -> 3685 on the draft with its packets as blocks (1865 -> 745 near the end).",
+  "families": [
+    "gbi_settile_line_from_width_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "\\((?P<w>@IDENT@) != 0\\) << 9\\)(?= \\| 0xF5[13579]00000)",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$(?P<a>\\w+), \\$zero, \\$\\w+\\nsll \\$(?P=a), \\$(?P=a), 9$"
+        }
+      ],
+      "replace": "(({w} * 2 + 7) >> 3) << 9)"
+    }
+  ],
+  "children": {
+    "all": "gbi_settile_line_from_width_test"
+  }
+}
