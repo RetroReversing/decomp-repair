@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "page_aligned_extern_to_literal_addr",
+  "description": "When an N64/MIPS function accesses a `0x10000`-aligned constant address (such as `0x80400000` in the 8MB Expansion Pak probe) that splat labelled `D_XXXX0000`, declaring `extern s32 D_XXXX0000[];` emits `addiu $r, $r, %lo(D_XXXX0000)` and `addiu $r, $r, 4`, whereas the target uses `lui $r, %hi(D_XXXX0000)` alone with `%lo(D_XXXX0004)` stepping. Replace `D_XXXX0000[...]` accesses with `((s32 *)0xXXXX0000)[...]` (dropping the `extern` declaration). Case: `func_8001E324` (35 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), **1100 -> 0**.",
+  "families": [
+    "page_aligned_extern_to_literal_addr"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu",
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bD_(?P<hi>[0-9A-Fa-f]{4})0000\\[",
+      "where": [
+        {
+          "asm_matches": "^lui\\s+\\$\\w+,\\s*%hi\\(D_{hi}0000\\)$"
+        },
+        {
+          "asm_matches": "^addiu\\s+\\$\\w+,\\s*\\$\\w+,\\s*%lo\\(D_{hi}0004\\)$"
+        }
+      ],
+      "replace": "((s32 *)0x{hi}0000)["
+    }
+  ],
+  "children": {
+    "all": "page_aligned_extern_to_literal_addr"
+  }
+}
