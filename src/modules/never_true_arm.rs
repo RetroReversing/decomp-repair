@@ -16,7 +16,7 @@
 //! that test what the statement before has just set, the places where the matched sources of the games this came from have them.
 use super::fence_depths::{every_site, is_local, Kind};
 use super::integer_repair_support::{edit, view, IDENT};
-use super::pattern_repairs::{contains, finditer, re};
+use super::pattern_repairs::{contains, finditer, re, slice};
 use super::scoped_locals::{read, Locals, Var};
 use super::{cs, escape, RustRepairMeta};
 use crate::scan::py_isspace;
@@ -27,7 +27,7 @@ type Text = Vec<char>;
 const FAMILY: &str = "never_true_arm";
 /// Children one pass offers; `moves` lists every one, for a search that has the time.
 const LIMIT: usize = 48;
-const MOST: usize = 4000;
+const MOST: usize = 12000;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "never_true_arm",
@@ -71,13 +71,16 @@ fn arms(source: &[char], owner: &[char], bit: usize) -> Vec<(usize, usize, Strin
         if !matches!(before, ';' | '{' | '}' | ':') || clean[after..].starts_with(&['e', 'l', 's', 'e']) || clean[site.start] == '{' {
             continue;
         }
-        let already = re(r"\s*if \(\((?:u16|s32)\)").match_at(clean, site.end).is_some();
-        if already {
+        // two at one place turn reload's round robin two steps; a third is only more of the same
+        let crowded = re(r"\s*if \(\((?:u16|s32)\)[^;{}]*;\s*if \(\((?:u16|s32)\)").match_at(clean, site.end).is_some();
+        if crowded {
             continue;
         }
         // behind a loop or an `if`, a place no statement ends at
-        if before == '}' && re(r"while\b").match_at(clean, site.start).is_none() {
-            let at = (0..site.start).rev().find(|&k| clean[k] == '}').map_or(site.start, |k| k + 1);
+        // (one test may stand there already)
+        let behind = re(r"\}\s*(?:if \(\(u16\)[^;{}]*;)?\s*\Z").search(slice(clean, 0, site.start), site.start.saturating_sub(80));
+        if let Some(m) = behind.filter(|_| re(r"while\b").match_at(clean, site.start).is_none()) {
+            let at = m[0].unwrap() + 1;
             place(&l, at, at, bit, &mut out);
         }
         place(&l, site.start, site.end, bit, &mut out);
@@ -89,6 +92,8 @@ fn arms(source: &[char], owner: &[char], bit: usize) -> Vec<(usize, usize, Strin
 fn known(l: &Locals, start: usize, at: usize) -> Vec<(usize, usize)> {
     let first = l.steps.iter().filter(|s| start <= s.span.0 && s.span.1 <= at).flat_map(|s| s.writes.iter().copied()).collect::<HashSet<_>>();
     let next = (at..l.part.end).find(|&k| !py_isspace(l.part.clean[k])).and_then(|k| l.step_at(k));
+    // the last statement of a block: what is wanted after it
+    let last = l.steps.iter().filter(|s| start <= s.span.0 && s.span.1 <= at && s.span.0 < s.span.1).max_by_key(|s| s.span.1);
     let mut out = vec![];
     for (k, v) in l.vars.iter().enumerate() {
         let shown = l.known(&v.name, at) == Some(k);
@@ -97,7 +102,7 @@ fn known(l: &Locals, start: usize, at: usize) -> Vec<(usize, usize)> {
         }
         if first.contains(&k) {
             out.push((0, k));
-        } else if next.is_some_and(|n| l.steps[n].live_in.contains(&k)) {
+        } else if next.map_or(last.is_some_and(|s| s.live_out.contains(&k)), |n| l.steps[n].live_in.contains(&k)) {
             out.push((1, k));
         } else if v.param || l.steps.iter().any(|s| s.span.1 <= at && s.writes.contains(&k)) {
             out.push((2, k));
@@ -154,7 +159,10 @@ fn place(l: &Locals, start: usize, at: usize, bit: usize, out: &mut Vec<(usize, 
         let test = bits.clone();
         for test in std::iter::once(bits).chain(loaded.then(|| format!("if ((s32) {me} < 0)"))) {
             out.push((base, at, format!(" {test} {me} = 0;")));
-            out.push((base + 1, at, format!(" {test} {me}++;")));
+            // a value nobody reads again: its longer life is all there is to it
+            if near < 2 {
+                out.push((base + 1, at, format!(" {test} {me}++;")));
+            }
             for &(other, y) in &values {
                 let w = &l.vars[y];
                 // the loaded value from any local that holds something, one that nobody reads again too: more weight for it
@@ -173,13 +181,15 @@ fn place(l: &Locals, start: usize, at: usize, bit: usize, out: &mut Vec<(usize, 
                 }
                 if v.bytes() == Some(4) && w.bytes() == Some(4) {
                     let give = |depth: usize| format!(" {test} {{ {}{you} = ({}) {};{} }}", "do { ".repeat(depth), w.spelled(), word(v), " } while (0);".repeat(depth));
-                    out.push((base + 6 + other, at, give(0)));
-                    out.push((base + 8 + other, at, give(1)));
-                    out.push((base + 8 + other, at, give(2)));
+                    out.push((base.min(10) + 6 + other, at, give(0)));
+                    if near < 2 {
+                        out.push((base + 8 + other, at, give(1)));
+                        out.push((base + 8 + other, at, give(2)));
+                    }
                 }
             }
         }
-        if v.bytes() == Some(4) {
+        if v.bytes() == Some(4) && near < 2 {
             let through = |n: usize| format!("((u32 *) {me})[{n}]");
             let cast = if v.stars > 0 { format!("({}) ", v.spelled()) } else { String::new() };
             out.push((base + 3, at, format!(" {test} {{ u32 a__ = {}; u32 b__ = {}; {me} = {cast}(a__ + b__); }}", through(1), through(2))));
@@ -208,28 +218,35 @@ pub fn owners(source: &[char], name: &[char]) -> Vec<Text> {
 
 /// Every arm at every place, the likeliest first.
 pub fn moves(source: &[char], name: &[char]) -> Vec<Text> {
-    listed(source, name, MOST)
+    listed(source, name, MOST, (0, usize::MAX))
 }
 
-fn listed(source: &[char], name: &[char], limit: usize) -> Vec<Text> {
+/// Every arm at the places between two characters of the file: a long function has more of them than one list can hold.
+pub fn within(source: &[char], name: &[char], from: usize, to: usize) -> Vec<Text> {
+    listed(source, name, MOST, (from, to))
+}
+
+fn listed(source: &[char], name: &[char], limit: usize, places: (usize, usize)) -> Vec<Text> {
     if !contains(source, "u32") {
         return vec![];
     }
     // a bit of its own for every test, or cse sees the second is the first
     let bit = re(r"\bif\s*\(\s*\(u16\)\s*(?:\(u32\)\s*)?\(?\w+\)?\s*&").find_all(source).len();
     let mut all: Vec<(usize, usize, String)> = owners(source, name).iter().flat_map(|o| arms(source, o, bit)).collect();
+    all.retain(|a| (places.0..places.1).contains(&a.1));
     all.sort_by_key(|a| a.0);
     all.into_iter().take(limit).map(|(_, at, text)| edit(source, &[(at, at, cs(&text))])).collect()
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
-    listed(source, name, LIMIT).into_iter().map(|t| (cs(FAMILY), t)).collect()
+    listed(source, name, LIMIT, (0, usize::MAX)).into_iter().map(|t| (cs(FAMILY), t)).collect()
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "never_true_arm.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "never_true_arm.within" => Some(list(&within(&text(a[0]), &text(a[1]), a.get(2)?.parse().ok()?, a.get(3)?.parse().ok()?), |t| s(t))),
         "never_true_arm.moves" => Some(list(&moves(&text(a[0]), &text(a[1])), |t| s(t))),
         _ => None,
     }
@@ -296,6 +313,30 @@ mod tests {
         assert!(out.iter().any(|t| t.contains("if ((s32) e < 0) { do { do { b = (u32) e; } while (0); } while (0); }")), "{out:#?}");
         assert!(out.iter().any(|t| t.contains("if ((s32) e < 0) { do { e = (u32) b; } while (0); }")), "{out:#?}");
         assert!(!out.iter().any(|t| t.contains("e += b; if ((s32) e < 0)")), "{out:#?}");
+    }
+
+    #[test]
+    fn the_last_statement_of_a_block_knows_what_is_read_after_it() {
+        let out = all("typedef unsigned int u32;\nvoid f(u8 *p, u32 n) {\n    u32 k;\n    k = 1;\n    if (n) {\n        g(p);\n    }\n    h(k);\n}\n");
+        assert!(out.iter().any(|t| t.contains("g(p); if ((u16)(u32) p & 0x10000) k = 0;\n    }")), "{out:#?}");
+        let out = all("typedef unsigned int u32;\nvoid f(u8 *p, u32 n) {\n    u32 k;\n    k = 1;\n    if (n) {\n        g(p);\n    } if ((u16)(u32) p & 0x10000) k = 0;\n    h(k);\n}\n");
+        assert!(out.iter().any(|t| t.contains("} if ((u16)(u32) p & 0x20000) k = 0; if ((u16)(u32) p & 0x10000) k = 0;")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_stretch_of_the_source_can_be_asked_for() {
+        let (src, at) = (cs(F), F.find("s = o;").unwrap());
+        let some = within(&src, &cs("f"), at, at + 8);
+        assert!(!some.is_empty() && some.len() < all(F).len());
+        assert!(some.iter().all(|t| t.iter().collect::<String>().contains("s = o; if (")));
+    }
+
+    #[test]
+    fn one_place_takes_two_tests() {
+        let one = F.replace("s = o;", "s = o; if ((u16)(u32) s & 0x10000) s = 0;");
+        assert!(all(&one).iter().any(|t| t.contains("s = o; if ((u16)(u32) o & 0x20000) o = 0; if ((u16)(u32) s & 0x10000) s = 0;")));
+        let two = one.replace("s = o;", "s = o; if ((u16)(u32) o & 0x20000) o = 0;");
+        assert!(!all(&two).iter().any(|t| t.contains("s = o; if ((u16)(u32) o & 0x40000)")));
     }
 
     #[test]
