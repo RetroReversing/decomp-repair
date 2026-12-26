@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "guarded_minus_one_countdown_while",
+  "description": "m2c's count-down that stops at -1, its first step taken off the starting count, `n = X - 1; if (n != -1) { do { ..; n -= 1; .. } while (n != -1); }` (or the same with a label and `goto`), written as the loop it was, `n = X; while (n--) { .. }`. The compiler tests the count before the step there, and makes the -1 anew at each test. The count ends at -1 either way, and nothing in the loop reads it. A GBA cheat device's text line writer (gcc-3.0-gba -Os -mthumb): 60 -> 10 after the call, the halfword local and the byte steps, then 0 with the two operands of an OR exchanged.",
+  "families": [
+    "guarded_minus_one_countdown_while"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<n>@IDENT@) = (?P<x>[^;{}\\n]+?) - 1;\\n(?P<mid>(?:(?:(?!\\b(?P=n)\\b)[^;{}\\n])+;\\n)?(?:(?:(?!\\b(?P=n)\\b)[^;{}\\n])+;\\n)?(?:(?:(?!\\b(?P=n)\\b)[^;{}\\n])+;\\n)?(?:(?:(?!\\b(?P=n)\\b)[^;{}\\n])+;\\n)?)[ \\t]*if \\((?P=n) != (?:-1|\\(-1\\)|0xFFFFFFFF)\\) \\{\\n[ \\t]*do ?\\{ ?\\n(?P<b1>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*(?:(?P=n) -= 1|(?P=n)--);\\n(?P<b2>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*\\} while \\(\\(?(?P=n) != (?:-1|\\(-1\\)|0xFFFFFFFF)\\)?\\);\\s*\\}(?!\\s*else\\b)",
+      "replace": "{i}{n} = {x};\n{mid}{i}while ({n}--) {\n{b1}{b2}{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<n>@IDENT@) = (?P<x>[^;{}\\n]+?) - 1;\\n(?P<mid>(?:(?:(?!\\b(?P=n)\\b)[^;{}\\n])+;\\n)?(?:(?:(?!\\b(?P=n)\\b)[^;{}\\n])+;\\n)?(?:(?:(?!\\b(?P=n)\\b)[^;{}\\n])+;\\n)?(?:(?:(?!\\b(?P=n)\\b)[^;{}\\n])+;\\n)?)[ \\t]*if \\((?P=n) != (?:-1|\\(-1\\)|0xFFFFFFFF)\\) \\{\\n[ \\t]*(?P<l>@IDENT@): ?\\{ ?\\n(?P<b1>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*(?:(?P=n) -= 1|(?P=n)--);\\n(?P<b2>(?:(?!\\b(?:continue|break|goto|return|(?P=n))\\b)[^{}])*?)[ \\t]*\\}\\s*if \\(\\(?(?P=n) != (?:-1|\\(-1\\)|0xFFFFFFFF)\\)?\\) (?:\\{ ?)?goto (?P=l);(?: ?\\})?\\s*\\}(?!\\s*else\\b)",
+      "replace": "{i}{n} = {x};\n{mid}{i}while ({n}--) {\n{b1}{b2}{i}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_minus_one_countdown_while"
+  }
+}
