@@ -21,6 +21,8 @@ use super::loop_inductions::*;
 use super::loop_lockstep::*;
 use super::loop_offsets::*;
 use super::loop_returns::*;
+use super::loop_formulas::*;
+use super::loop_row_bases::*;
 use super::loop_search::*;
 use super::loop_spelling::*;
 use super::loop_tree::*;
@@ -83,6 +85,12 @@ pub struct Options {
     pub rows: bool,
     /// A loop reads a pointer through the copy of it the draft made.
     pub copies: bool,
+    /// Pointers that walk step where the loop counts: `for (..; i++, p++)`.
+    pub header: bool,
+    /// A list is walked by a `for`.
+    pub lists: bool,
+    /// Float arithmetic is written where it is used.
+    pub formulas: bool,
 }
 
 struct Emit<'a> {
@@ -543,7 +551,8 @@ fn counters(body: &[S], cx: &Cx, cursors: bool) -> BTreeSet<String> {
             },
             _ => None,
         };
-        if let Some(E::Post(_, a) | E::Asg(_, a, _)) = step {
+        // (`p = p->next` counts nothing)
+        if let Some(E::Post(_, a) | E::Asg(_, a, _)) = step.filter(|e| !matches!(e, E::Asg("=", _, v) if cx.loads(v))) {
             if let E::Id(n) = &**a {
                 let far = step.and_then(|e| step_of(&S::Expr(e.clone()), cx)).map_or(false, |s| s.1.abs() >= 4);
                 if !(cursors && far) {
@@ -834,6 +843,17 @@ fn new_type(e: &E, cx: &Cx, layout: &Layout) -> Option<Ty> {
 /// `((Rec_item1 *) t[i].unk10)[k].unk2`, a word of a record made here that is only ever such a pointer: the member is one,
 /// `t[i].unk10[k].unk2`.
 fn pointer_members(body: &mut Vec<S>, cx: &mut Cx, layout: &mut Layout) {
+    // (`(Rec_item1 *) (s16 *) t[i].unk10`: the draft's own cast says nothing now)
+    fn once(e: E, layout: &Layout) -> E {
+        match map_kids(e, &mut |k| once(k, layout)) {
+            E::Cast(t, x) if t.ptr == 1 && layout.records.iter().any(|r| r.0 == t.base) => match *x {
+                E::Cast(old, x) if old.ptr > 0 && matches!(*x, E::Mem(..)) => E::Cast(t, x),
+                x => E::Cast(t, Box::new(x)),
+            },
+            e => e,
+        }
+    }
+    map_body(body, &mut |e| once(e, layout));
     for _ in 0..8 {
         // each word member: the pointers it is cast to, and how often it is named at all
         let mut seen: BTreeMap<(String, String), (BTreeSet<String>, usize, usize)> = BTreeMap::new();
@@ -1556,6 +1576,12 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     if !good {
         return None;
     }
+    let own = addressed(&func.body);
+    half_rows(&mut func.body, &cx, asm);
+    unsigned_conversions(&mut func.body, &cx);
+    one_value_at_label(&mut func.body, &cx);
+    one_step_at_label(&mut func.body, &cx);
+    rows_in_each_arm(&mut func.body, &cx, &own);
     for g in held_addresses(&func.body, &cx) {
         cx.unit.globals.insert(g, Ty::to("u8"));
     }
@@ -3587,6 +3613,13 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         drop_dead(&mut body, &p.cx.vars, &p.keep);
     }
     let mut body = write_loops(body, &p.cx, None);
+    if o.lists && !list_loops(&mut body, &p.cx, &p.keep) {
+        return None;
+    }
+    if o.formulas && !formulas(&mut body, &p.cx, &p.keep) {
+        return None;
+    }
+    let bytes = if o.formulas { byte_params(&mut body, &mut p.cx, &p.keep) } else { BTreeMap::new() };
     named_sum(&mut body, &p.cx, &p.keep);
     one_position(&mut body, &p.cx, &p.keep);
     counted_down(&mut body, &p.cx, &p.keep);
@@ -3621,6 +3654,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     let count = counters(&body, &p.cx, o.cursors);
     let mut wide = halfword_counters(&mut body, p, &count);
     wide.extend(whole);
+    wide.extend(bytes);
     // a number that is only ever a comparison, `k = x != 1;`, is one of two
     let choice = |e: &E| matches!(e, E::Bin("==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||", ..) | E::Un("!", _) | E::Num(0 | 1, _));
     let two: BTreeMap<String, i64> = assigned(&body, &p.cx).into_iter().filter(|(n, v)| !count.contains(n) && v.iter().all(|x| choice(&x.1)) && v.iter().any(|x| !matches!(x.1, E::Num(..)))).map(|(n, _)| (n, 2)).collect();
@@ -3705,7 +3739,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         return None;
     }
     let rows = if o.rows { hold_rows(&mut body, p, &mut layout) } else { vec![] };
-    let good = (!o.rows || !rows.is_empty()) && (!o.copies || own_copies(&mut body, p, &mut layout));
+    let good = (!o.header || steps_in_header(&mut body, &p.cx)) && (!o.rows || !rows.is_empty()) && (!o.copies || own_copies(&mut body, p, &mut layout));
     let text = if good { write(source, p, &body, &layout) } else { None };
     let good = text.is_some() && agrees(p, &body, &layout);
     for n in &rows {
@@ -4057,7 +4091,7 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
     let from = out.len();
     // a counter that became a halfword, or a signed one
     let cut = |v: &Var| match p.cx.vars.get(&v.name) {
-        Some(t) if *t == Ty::of("s16") && p.cx.unit.plain(&v.ty) != *t => t.clone(),
+        Some(t) if (*t == Ty::of("s16") || *t == Ty::of("u8")) && p.cx.unit.plain(&v.ty) != *t => t.clone(),
         Some(t) if *t == Ty::of("s32") && v.ty == Ty::of("u32") => t.clone(),
         Some(t) if ["s16", "u16"].iter().any(|h| p.cx.unit.plain(&v.ty) == Ty::of(h)) => t.clone(),
         _ => v.ty.clone(),
@@ -4117,7 +4151,9 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
 fn product_row(e: &E, cx: &Cx) -> bool {
     let (E::Un("*", a) | E::Asg("=", _, a)) = e else { return false };
     let l = cx.lin(a);
-    l.t.iter().any(|a| a.1 == 1 && matches!(a.0, E::Un("&", _))) && l.t.iter().any(|a| a.1 > 4)
+    // (or a global that holds the table's address)
+    let table = |e: &E| matches!(e, E::Un("&", _)) || matches!(e, E::Id(n) if !cx.is_local(n) && cx.name_type(n).map_or(false, |t| t.ptr == 1));
+    l.t.iter().any(|a| a.1 == 1 && table(&a.0)) && l.t.iter().any(|a| a.1 > 4)
 }
 
 /// Only the loops inside loops, each on its own: `offset = i * 0x1E0` and the other steps of an inner nest are products of
@@ -4230,6 +4266,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if latched && left(&shape) <= left(&structure(p.body.clone())) {
         p.body = shape;
     }
+    let mut searched = structure(p.body.clone());
+    if search_loops(&mut searched, &p.cx, &p.keep) {
+        p.body = searched;
+    }
     let shape = structure(p.body.clone());
     let tails = left(&shape) > 0 && left(&structure_tails(p.body.clone())) < left(&shape);
     let body = loops(&mut p, false, false, false, tails);
@@ -4253,7 +4293,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if !any && !rows {
         return out;
     }
-    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, whole: false, param_copies: false, joined: false, returns: false, stored: false, table: false, rows: false, copies: false };
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, whole: false, param_copies: false, joined: false, returns: false, stored: false, table: false, rows: false, copies: false, header: false, lists: false, formulas: false };
     // the ways out and the stored pointers go together with a switch or with each other: few functions have any
     let early = [(true, true, true), (false, true, true), (true, true, false), (true, false, true), (false, true, false), (false, false, true)];
     for (switches, returns, stored) in early.into_iter().take(ways) {
@@ -4274,6 +4314,24 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
         }
     }
+    // a cursor no loop could count, for it steps in one arm, and the lists
+    let mut stepped = body.0.clone();
+    let (keep, mut taken) = (p.keep.clone(), p.taken.clone());
+    let vars = p.cx.vars.clone();
+    let own = own_index(&mut stepped, &mut p.cx, &keep, &mut taken);
+    let flat = |inlined| Options { flat: true, ..with(inlined, false) };
+    for o in [Options { lists: true, ..flat(true) }, Options { lists: true, ..flat(false) }, Options { lists: true, shared: false, ..flat(true) }, flat(true), flat(false)] {
+        if !own && !o.lists {
+            continue;
+        }
+        p.held = body.1.clone();
+        if let Some((t, _, layout)) = child(source, &mut p, &stepped, o) {
+            if !layout.typed.is_empty() && !out.iter().any(|x| x.1 == t) {
+                out.push((cs(FAMILY), t));
+            }
+        }
+    }
+    p.cx.vars = vars;
     if steps_apart(&asm) {
         for o in [Options { table: true, ..with(true, false) }, Options { table: true, ..with(false, false) }] {
             p.held = body.1.clone();
@@ -4323,12 +4381,22 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
         }
     }
+    // the step in the header, second in line: most games' loops are over subscripts
+    if walked.0 != body.0 {
+        p.held = walked.1.clone();
+        for (formulas, flat) in [(true, true), (true, false), (false, false)] {
+            if let Some((t, _, layout)) = child(source, &mut p, &walked.0, Options { header: true, formulas, flat, ..with(true, true) }) {
+                if !layout.typed.is_empty() && !out.iter().any(|x| x.1 == t) {
+                    out.insert(out.len().min(1), (cs(FAMILY), t));
+                }
+            }
+        }
+    }
     // (each makes nothing where no loop inside another reads its row, or no pointer was copied for a loop)
     if forms > 11 {
         let row = |o: Options| Options { rows: true, ..o };
         let copy = |o: Options| Options { copies: true, ..o };
-        let flat = Options { flat: true, ..with(false, false) };
-        for o in [row(flat), row(with(true, false)), copy(with(true, false)), copy(with(false, false))] {
+        for o in [row(flat(false)), row(with(true, false)), copy(with(true, false)), copy(with(false, false))] {
             if o.rows && nested < 2 {
                 continue;
             }
@@ -4436,6 +4504,16 @@ mod tests {
         // a row written out of turn is not counted
         let turned = source.replace("(0 * 0x10) + 8) = 5", "(1 * 0x10) + 0) = 5").replace("(1 * 0x10) + 4) = 6", "(0 * 0x10) + 4) = 6");
         assert!(run(&turned, "").iter().all(|t| !t.contains("n++")));
+    }
+
+    #[test]
+    fn rows_past_a_member_of_their_own_are_an_array_in_one_record() {
+        let source = "extern s32 gHits;\ns32 func_1(void) {\n    s32 i;\n    s32 sum;\n    s32 *a;\n\n    sum = 0;\n    if (*(s16 *) ((s8 *) &gHits + 0x16) != 0) {\n        a = &gHits;\n        i = 0;\n        do {\n            sum += *(s32 *) ((s8 *) a + 0x1C) * *(s16 *) ((s8 *) a + 0x24);\n            a += 3;\n            i += 1;\n        } while (i < 5);\n    }\n    return sum;\n}\n";
+        let out = run(source, "");
+        assert!(out.iter().any(|t| t.contains("Rec_gHits_1C unk1C[5];") && t.contains("s16 unk16;") && t.contains("sum += gHits.unk1C[i].unk0 * gHits.unk1C[i].unk8;")), "{out:#?}");
+        // a member every row has is read from row 0
+        let row = source.replace("0x16", "0x10");
+        assert!(run(&row, "").iter().any(|t| t.contains("extern Rec_gHits gHits[];")));
     }
 
     #[test]

@@ -212,7 +212,9 @@ impl<'a> Run<'a> {
         self.left = self.left.checked_sub(1).ok_or(true)?;
         Ok(match e {
             E::Num(v, _) => V::I(*v as i32 as i64),
-            E::Flt(s) => V::F(s.trim_end_matches(['f', 'F']).parse().map_err(|_| false)?),
+            // (`0.1f` is the nearest float, as a local that holds it is)
+            E::Flt(s) if s.ends_with(['f', 'F']) => V::F(s.trim_end_matches(['f', 'F']).parse::<f32>().map_err(|_| false)? as f64),
+            E::Flt(s) => V::F(s.parse().map_err(|_| false)?),
             E::Str(s) => V::I((0x6000_0000 + text(s) % 0x100000 * 64) as i64),
             E::Id(n) if n == "NULL" => V::I(0),
             E::Id(n) => {
