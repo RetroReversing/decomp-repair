@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "guarded_masked_counter_do_while_for",
+  "description": "A counted loop over a count field, m2c's guarded form with the counter's cut spelled in the test: `if (N != 0) { i = 0; do { BODY i += 1; } while ((u32) (i & 0xFFFF) < (u32) N); }` as `for (i = 0; (u32) (i & 0xFFFF) < (u32) N; i++) { BODY }`, at every such loop. The counter's word declaration becomes `u16`, as its cut says (a word counter leaves a frame word a value). The guard is the `for`'s own first test (0 < N, unsigned). In the `for` the counter is cleared before the count is loaded for the guard, where the target clears it (`addu $a0, $zero, $zero; lw; ..; beqz`), not behind the branch. Case: an N64 table loader of 210 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) with two copies of the loop: 570 -> 444, and 170 -> 44 with its fields read as members (field_macro_member_access).",
+  "families": [
+    "guarded_masked_counter_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<n>[^;{}\\n]+?)(?: != 0)?\\) \\{\\s*(?P<i>@IDENT@) = 0;\\s*do \\{[ \\t]*\\n(?P<body>(?:(?!\\bcontinue\\b)[\\s\\S])*?)[ \\t]*(?:(?P=i) \\+= 1|(?P=i)\\+\\+|\\+\\+(?P=i));\\s*\\} while \\((?P<c>(?:\\(u32\\) ?)?\\((?P=i) & 0xFFFF\\)) < (?P<u>\\(u32\\) ?)(?P=n)\\);\\s*\\}",
+      "replace": "{l}for ({i} = 0; {c} < {u}{n}; {i}++) {\n{body}{l}}"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<l>[ \\t]*)s32 @SAME:i@;",
+      "replace": "{l}u16 {same:i};"
+    }
+  ],
+  "children": {
+    "all": "guarded_masked_counter_do_while_for"
+  }
+}
