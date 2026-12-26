@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "overwritten_inner_assignment_dropped",
+  "description": "`v = a * (v = 0.318);` is `v = a * 0.318;`: the inner store is overwritten by the statement it stands in, whose other operands do not read `v`; only a double, which holds any value the inner store would have converted. A search writes it to give the constant a register of its own; GCC then keeps the literal's load as a set of the variable and combines and schedules it apart. Case: a double sine on the N64 (SN GCC 2.8.1 -G0 -mips3 -O2, 70 instructions), once its pool constants are literals (double_literal_global, float_literal_locals_reaching): 365 -> 0.",
+  "families": [
+    "overwritten_inner_assignment_dropped"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<v>@IDENT@) = (?P<a>[^;={}]*)\\((?P=v) = (?P<e>[-\\w.>()]+)\\)(?P<b>[^;={}]*);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f64|double"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{v} = {a}{e}{b};"
+    }
+  ],
+  "children": {
+    "all": "overwritten_inner_assignment_dropped"
+  }
+}
