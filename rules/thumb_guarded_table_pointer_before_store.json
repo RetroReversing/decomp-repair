@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_table_pointer_before_store",
+  "description": "A constant record read as an argument right after a store in a guarded block, `if (..) { p->m = fn; f(.., M2C_FIELD((void *)K, u8 *, 1), ..); }`, with the record's address held in a local set before the store: `u8 *rec_ = (u8 *)K; p->m = fn; f(.., rec_[1], ..);`. The target loads the record's address before the store's own address and value. Case: a 108-instruction GBA object reset (old_agbcc -mthumb-interwork -O2), 1335 -> 435, then 0 with the handle resolve written out.",
+  "families": [
+    "thumb_guarded_table_pointer_before_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "\\{[ \\t]*\\n(?P<l>[ \\t]*)(?P<st>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) = &?@IDENT@;)(?P<call>[ \\t]*\\n[ \\t]*@IDENT@\\([^;{}\\n]*?)(?:M2C_FIELD\\(\\(void \\*\\) ?(?P<k>0x0[23][0-9A-Fa-f]{6}), (?P<t>[us]\\d+) \\*, (?P<o>0x[0-9A-Fa-f]+|\\d+)\\))(?P<rest>[^;{}\\n]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r\\d), [^\\n]*\\n(?:(?:adds|movs|mov) [^\\n]*\\n)?(?:adds [^\\n]*\\n)?ldr (?P<v>r\\d), [^\\n]*\\nstr (?P=v), \\[[^\\n]*\\]\\nldrs?[bh]? r\\d, \\[(?P=r), "
+        }
+      ],
+      "replace": "{\n{l}{t} *rec_ = ({t} *) {k};\n{l}{st}{call}M2C_FIELD(rec_, {t} *, {o}){rest}"
+    },
+    {
+      "match": "\\{[ \\t]*\\n(?P<l>[ \\t]*)(?P<st>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) = &?@IDENT@;)[ \\t]*\\n[ \\t]*(?:do \\{\\s*)?(?:do \\{\\s*)?(?P<a>@IDENT@) = \\((?:char|void) \\*\\) ?\\(?\\(void \\*\\) ?(?P<k>0x0[23][0-9A-Fa-f]{6})\\)?;\\s*(?P<call>@IDENT@\\([^;{}\\n]*?)M2C_FIELD\\((?P=a), (?P<t>[us]\\d+) \\*, (?P<o>0x[0-9A-Fa-f]+|\\d+)\\)(?P<rest>[^;{}\\n]*\\);)(?:\\s*\\} while \\(0\\);)?(?:\\s*\\} while \\(0\\);)?",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r\\d), [^\\n]*\\n(?:(?:adds|movs|mov) [^\\n]*\\n)?(?:adds [^\\n]*\\n)?ldr (?P<v>r\\d), [^\\n]*\\nstr (?P=v), \\[[^\\n]*\\]\\nldrs?[bh]? r\\d, \\[(?P=r), "
+        }
+      ],
+      "replace": "{\n{l}{t} *rec_ = ({t} *) {k};\n{l}{st}\n{l}{call}M2C_FIELD(rec_, {t} *, {o}){rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_table_pointer_before_store"
+  }
+}
