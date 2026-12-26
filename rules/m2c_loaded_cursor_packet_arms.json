@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_loaded_cursor_packet_arms",
-  "description": "The packets of a display list that m2c's draft writes through a cursor loaded from the caller's pointer and published at the end (`temp_s0 = *arg0; .. temp_s0_2 = temp_s0 + 8; .. M2C_FIELD(temp_s0, s32 *, 8) = 0x01040040; M2C_FIELD(temp_s0_2, s32 *, 4) = B; .. *arg0 = temp_s0_4 + 8;`), an `if`'s two arms each writing a packet and stepping into `var_s0`: one block a packet on the one cursor local, `{ s32 *__pkt = (s32 *) temp_s0; temp_s0 = .. + 8; __pkt[0] = A; __pkt[1] = B; }`, every other name of that register dropped. The target copies the cursor before each step (`addu $a0, $s0, $zero; addiu $s0, $s0, 8`), which only the block gives. m2c_local_cursor_packet_run does this for a loop's `var_` cursor and m2c_packet_arms_param_cursor for one that is the returned parameter. The second word's pointer must be the first's own step (`Y = X + 8;`), and there is no child while a dropped name is still used. A packet whose second word the scheduler stored first (`M2C_FIELD(Y, .., 4) = B;`, at most one plain assignment, `M2C_FIELD(X, .., 8) = A;` with `Y = X + 8;`) is taken too, once the packet before it has its second word. Case: a 94-instruction N64 object drawer (KMC GCC 2.7.2 -G0 -mips3 -O2), 3020 -> 0 from m2c's draft in one child, where a greedy chain stopped at 2360. A 267-instruction N64 camera function under the same flags, ten packets, three of them with the words turned round, 11686 -> 5566; before that site there was no child.",
+  "description": "The packets of a display list that m2c's draft writes through a cursor loaded from the caller's pointer and published at the end (`temp_s0 = *arg0; .. temp_s0_2 = temp_s0 + 8; .. M2C_FIELD(temp_s0, s32 *, 8) = 0x01040040; M2C_FIELD(temp_s0_2, s32 *, 4) = B; .. *arg0 = temp_s0_4 + 8;`), an `if`'s two arms each writing a packet and stepping into `var_s0`: one block a packet on the one cursor local, `{ s32 *__pkt = (s32 *) temp_s0; temp_s0 = .. + 8; __pkt[0] = A; __pkt[1] = B; }`, every other name of that register dropped. The target copies the cursor before each step (`addu $a0, $s0, $zero; addiu $s0, $s0, 8`), which only the block gives. m2c_local_cursor_packet_run does this for a loop's `var_` cursor and m2c_packet_arms_param_cursor for one that is the returned parameter. The second word's pointer must be the first's own step (`Y = X + 8;`), and there is no child while a dropped name is still used. A packet whose second word the scheduler stored first (`M2C_FIELD(Y, .., 4) = B;`, at most one plain assignment, `M2C_FIELD(X, .., 8) = A;` with `Y = X + 8;`) is taken too, once the packet before it has its second word. Three more: a list written only inside an `if`, where m2c names the loaded cursor `var_s0` and publishes it as it is (`*arg0 = var_s0;`); a second word an `if` picks between the two stores (`v = p; if (c) { v = q; }`: the pick stays between them, as the target tests after the first store); and a packet written through m2c's copy of the cursor under another register's name (`temp_v1 = temp_s0_9;`). Case: a 94-instruction N64 object drawer (KMC GCC 2.7.2 -G0 -mips3 -O2), 3020 -> 0 from m2c's draft in one child, where a greedy chain stopped at 2360. A 267-instruction N64 camera function under the same flags, ten packets, three of them with the words turned round, 11686 -> 5566; before that site there was no child. The cursor is published only where its packet has been written (`*arg0 = t + 8;` above the stores through `t` made a program that never stepped the caller's cursor). A 152-instruction model drawer under the same flags, 13 packets, 7342 -> 937 in one child, then 0 by float_zero_local, stack_run_array and call_chain_swap; without it a greedy chain stopped at 5373.",
   "families": [
     "m2c_loaded_cursor_packet_arms"
   ],
@@ -11,7 +11,7 @@
   "order": 62,
   "sites": [
     {
-      "match": "^(?P<all>[ \\t]*(?P<c>temp_(?P<s>[a-z]\\d)) = \\*(?P<p>@IDENT@);)",
+      "match": "^(?P<all>[ \\t]*(?P<c>(?:temp|var)_(?P<s>[a-z]\\d)) = \\*(?P<p>@IDENT@);)",
       "replace": "{all}",
       "present": true,
       "required": true,
@@ -22,11 +22,7 @@
       ]
     },
     {
-      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>(?:temp|var)_@SAME:s@(?:_\\d+)?), [\\w ]+\\*+, 0\\) = (?P<a>[^;{}\\n]+);\\s*M2C_FIELD\\((?P=x), [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);",
-      "replace": "{lead}{ s32 *__pkt = (s32 *) {same:c}; {same:c} = (void *) ((u8 *) {same:c} + 8); __pkt[0] = {a:strip}; __pkt[1] = (s32) ({b:strip}); }"
-    },
-    {
-      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>(?:temp|var)_@SAME:s@(?:_\\d+)?), [\\w ]+\\*+, 0\\) = (?P<a>[^;{}\\n]+);\\s*(?:temp|var)_@SAME:s@(?:_\\d+)? = (?P=x) \\+ 8;\\s*M2C_FIELD\\((?P=x), [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);",
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>(?:temp|var)_@SAME:s@(?:_\\d+)?), [\\w ]+\\*+, 0\\) = (?P<a>[^;{}\\n]+);\\s*(?:(?:temp|var)_@SAME:s@(?:_\\d+)? = (?:temp|var)_@SAME:s@(?:_\\d+)? \\+ 8;\\s*)?M2C_FIELD\\((?P=x), [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);",
       "replace": "{lead}{ s32 *__pkt = (s32 *) {same:c}; {same:c} = (void *) ((u8 *) {same:c} + 8); __pkt[0] = {a:strip}; __pkt[1] = (s32) ({b:strip}); }"
     },
     {
@@ -44,6 +40,52 @@
         {
           "body_through": {
             "has": "^[ \\t]*{y} = {x} \\+ 8;"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>(?:temp|var)_@SAME:s@(?:_\\d+)?), [\\w ]+\\*+, 8\\) = (?P<a>[^;{}\\n]+);[ \\t]*\\n(?=(?:(?!M2C_FIELD\\((?:temp|var)_@SAME:s@)[^{}])*?\\{[^{}]*\\}(?:\\s*else\\s*\\{[^{}]*\\})?(?:(?!M2C_FIELD\\((?:temp|var)_@SAME:s@)[^{}])*?^[ \\t]*M2C_FIELD\\((?P<y>(?:temp|var)_@SAME:s@(?:_\\d+)?), [\\w ]+\\*+, 4\\) = )",
+      "replace": "{lead}{ s32 *__pkt = (s32 *) {same:c}; {same:c} = (void *) ((u8 *) {same:c} + 8); __pkt[0] = {a:strip};\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{y} = {x} \\+ 8;"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<y>(?:temp|var)_(?P<r>@SAME:s@)(?:_\\d+)?), [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);",
+      "replace": "{lead}__pkt[1] = (s32) ({b:strip}); }",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{y} = (?P<x>\\w+) \\+ 8;[\\s\\S]*^[ \\t]*M2C_FIELD\\((?P=x), [\\w ]+\\*+, 8\\) = [^;{}\\n]+;[ \\t]*\\n(?:(?!M2C_FIELD\\((?:temp|var)_{r})[^{}])*?\\{[^{}]*\\}(?:\\s*else\\s*\\{[^{}]*\\})?(?:(?!M2C_FIELD\\((?:temp|var)_{r})[^{}])*?\\Z"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<x>(?:temp|var)_@SAME:s@(?:_\\d+)?), [\\w ]+\\*+, 8\\) = (?P<a>[^;{}\\n]+);\\s*(?:temp|var)_@SAME:s@(?:_\\d+)? = (?P<y>(?:temp|var)_@SAME:s@(?:_\\d+)?) \\+ 8;\\s*M2C_FIELD\\((?P<u>(?:temp|var)_[a-z]\\d(?:_\\d+)?), [\\w ]+\\*+, 4\\) = (?P<b>[^;{}\\n]+);",
+      "replace": "{lead}{ s32 *__pkt = (s32 *) {same:c}; {same:c} = (void *) ((u8 *) {same:c} + 8); __pkt[0] = {a:strip}; __pkt[1] = (s32) ({b:strip}); }",
+      "where": [
+        {
+          "body_through": {
+            "has": "^[ \\t]*{y} = {x} \\+ 8;"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{u} = {y};"
           }
         }
       ]
@@ -73,7 +115,7 @@
       ]
     },
     {
-      "match": "^[ \\t]*(?P<t>(?:temp|var)_@SAME:s@(?:_\\d+)?) = (?:temp|var)_@SAME:s@(?:_\\d+)? \\+ 8;[ \\t]*\\n",
+      "match": "^[ \\t]*(?=(?:temp|var)_@SAME:s@(?:_\\d+)? = \\w+ \\+ 8;|\\w+ = (?!@SAME:c@;)\\w+;)(?P<t>(?!@SAME:c@\\b)(?:temp|var)_[a-z]\\d(?:_\\d+)?) = (?:temp|var)_@SAME:s@(?:_\\d+)?(?: \\+ 8)?;[ \\t]*\\n",
       "replace": "",
       "drop_unused": [
         "t"
@@ -83,11 +125,20 @@
       ]
     },
     {
-      "match": "^(?P<lead>[ \\t]*)\\*@SAME:p@ = (?P<t>(?:temp|var)_@SAME:s@(?:_\\d+)?) \\+ 8;",
+      "match": "^[ \\t]*@SAME:c@ = (?:temp|var)_@SAME:s@(?:_\\d+)? \\+ 8;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*@SAME:p@ = (?=\\w+ \\+ 8;|@SAME:c@;)(?P<t>(?:temp|var)_@SAME:s@(?:_\\d+)?)(?: \\+ 8)?;",
       "replace": "{lead}*{same:p} = {same:c};",
+      "present": true,
       "required": true,
-      "drop_unused": [
-        "t"
+      "where": [
+        {
+          "body_before": {
+            "has": "M2C_FIELD\\({t}, [\\w ]+\\*+, [048]\\) ="
+          }
+        }
       ]
     }
   ],
