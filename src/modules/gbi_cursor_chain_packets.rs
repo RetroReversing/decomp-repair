@@ -9,8 +9,14 @@
 //! go after the run's last store, in address order, and a statement that changes a value a pending packet reads (the
 //! loop's counter step) is left after them. A name read elsewhere must stand at the run's end. Anything else: no child.
 //!
+//! A word may also be written through m2c's view of the name (`(((Rec_f_p1 *) p1)->m4) = w;`): its offset is the member's place in the file's
+//! record. Views name every pointer of a draft, so names only views write through count when one of them holds a command (a constant
+//! with a top byte at a packet's first word). `*out = p1 + 8;` is an exit like `*out = p1;`, and the last run of the chain, outside a loop, may
+//! end in no name at all. Case: a texture load inside an `if` before two packets, 199 instructions (KMC GCC 2.7.2): 4970 -> 220.
+//!
 //! Why not a JSON rule: which packet a store belongs to is the sum of the steps between the names, along a chain of
 //! any length, and the rewrite must check that no word is left over; a rule's sites have no arithmetic or count.
+use super::c_tree::Unit;
 use super::integer_repair_support::view;
 use super::{cs, RustRepairMeta};
 use crate::pyre::Regex;
@@ -19,7 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "gbi_cursor_chain_packets",
     families: &["gbi_cursor_chain_packets"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "header"],
     order: 63,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -108,8 +114,18 @@ fn runs(body: &str) -> Vec<Vec<Statement>> {
     out
 }
 
+/// A word store through m2c's record of a name.
+fn viewed(text: &str, unit: &Unit) -> Option<(String, i64, String)> {
+    let m = captures(r"^(\()?\(\((\w+) \*\)\s*(\w+)\)->(\w+)(\))?\s*=\s*([^=][\s\S]*)$", text)?;
+    let member = unit.records.get(&m[1])?.members.iter().find(|x| x.name == m[3])?;
+    (m[0].is_empty() == m[4].is_empty() && member.ty.dims.is_empty() && unit.size(&member.ty) == Some(4)).then(|| (m[2].clone(), member.at, m[5].clone()))
+}
+
 /// A word store through a name: (name, offset, value).
-fn store(text: &str) -> Option<(String, i64, String)> {
+fn store(text: &str, unit: &Unit) -> Option<(String, i64, String)> {
+    if let Some(found) = viewed(text, unit) {
+        return Some(found);
+    }
     const NUM: &str = r"(-?(?:0[xX][0-9A-Fa-f]+|\d+))";
     const TYPE: &str = r"(?:[su]32|int|unsigned int|M2C_UNK\s*\*+|void\s*\*+)";
     let field = format!(r"^M2C_FIELD\((\w+), {TYPE}\s*\*, {NUM}\)\s*=\s*([^=][\s\S]*)$");
@@ -145,8 +161,20 @@ fn assigned(text: &str) -> Option<String> {
 }
 
 /// The cursor names: what is stored through, and what is stepped or copied to or from one.
-fn cursors(all: &[Vec<Statement>]) -> BTreeSet<String> {
-    let mut names: BTreeSet<String> = all.iter().flatten().filter_map(|s| store(&s.text).map(|t| t.0)).collect();
+fn cursors(all: &[Vec<Statement>], unit: &Unit) -> BTreeSet<String> {
+    let every = || all.iter().flatten();
+    let plain = every().filter(|s| viewed(&s.text, unit).is_none()).filter_map(|s| store(&s.text, unit).map(|t| t.0)).collect();
+    let mut names = linked(all, plain);
+    for s in every() {
+        let Some((n, at, value)) = viewed(&s.text, unit) else { continue };
+        if at % 8 == 0 && number(&value).is_some_and(|v| (0x0100_0000..=0xFFFF_FFFF).contains(&v)) {
+            names.extend(linked(all, BTreeSet::from([n])));
+        }
+    }
+    names
+}
+
+fn linked(all: &[Vec<Statement>], mut names: BTreeSet<String>) -> BTreeSet<String> {
     loop {
         let before = names.len();
         for s in all.iter().flatten() {
@@ -163,25 +191,43 @@ fn cursors(all: &[Vec<Statement>]) -> BTreeSet<String> {
     }
 }
 
+/// Whether the place stands in a loop: a brace open there follows `do`, or a `for`, `while` or `switch` head.
+fn looped(body: &str, at: usize) -> bool {
+    let mut open = vec![];
+    for (i, c) in body[..at].char_indices() {
+        match c {
+            '{' => open.push(i),
+            '}' => drop(open.pop()),
+            _ => {}
+        }
+    }
+    let line = |i: usize| body[..i].rfind([';', '{', '}']).map_or(0, |k| k + 1);
+    // `for (a; b; c)` has semicolons of its own
+    let head = |i: usize| body[..i].trim_end().ends_with(')') && captures(r"\b(for|while) \([^{}]*$", &body[body[..i].rfind(['{', '}']).map_or(0, |k| k + 1)..i]).is_some();
+    body.contains("goto ") || open.iter().skip(1).any(|&i| words(&body[line(i)..i]).contains("do") || head(i))
+}
+
 /// What a run becomes: the statements to take out, and the text to put in place of the one at each start.
 struct Edits(Vec<(usize, usize, String)>);
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
-    match rewrite(&part.clean, part.opening, part.end, &part.source, name) {
+    let viewed = captures(r"(\w \*\)\s*\w+\)->\w+\)?\s*=)", &part.clean.iter().collect::<String>()).is_some();
+    let unit = if viewed { super::c_tree::read(source, header, &name.iter().collect::<String>()).map(|r| r.0) } else { None }.unwrap_or_default();
+    match rewrite(&part.clean, part.opening, part.end, &part.source, name, &unit) {
         Some(child) => vec![(cs(FAMILY), child)],
         None => vec![],
     }
 }
 
-fn rewrite(clean: &[char], opening: usize, end: usize, source: &[char], name: &[char]) -> Option<Vec<char>> {
+fn rewrite(clean: &[char], opening: usize, end: usize, source: &[char], name: &[char], unit: &Unit) -> Option<Vec<char>> {
     let body: String = clean[opening..end].iter().collect();
     let written: String = source[opening..end].iter().collect();
     if !body.is_ascii() || !written.is_ascii() || written.len() != body.len() {
         return None;
     }
     let all = runs(&body[1..body.len() - 1]);
-    let names = cursors(&all);
+    let names = cursors(&all, unit);
     if names.is_empty() {
         return None;
     }
@@ -211,13 +257,14 @@ fn rewrite(clean: &[char], opening: usize, end: usize, source: &[char], name: &[
     let type_name = captures(r"typedef\s+struct(?:\s+\w+)?\s*\{\s*u32 w0(?:;\s*u32 |,\s*)w1;\s*\}\s*(\w+);", &head)
         .map(|m| m[0].clone());
     let packet = type_name.clone().unwrap_or_else(|| "GfxWords".to_string());
-    for run in &all {
+    let touches = |run: &Vec<Statement>| run.iter().any(|s| words(&s.text).iter().any(|w| names.contains(*w)) && captures(&format!(r"^{byte_pointer}\w+$"), &s.text).is_none());
+    for (number_of_run, run) in all.iter().enumerate() {
         let mut env: BTreeMap<String, i64> = BTreeMap::new();
         let mut root: Option<(String, bool)> = None; // (name, a fresh load)
         let mut stores: BTreeMap<i64, (String, usize)> = BTreeMap::new();
         let mut taken: Vec<usize> = vec![]; // statements the packets replace
         let mut kept: Vec<usize> = vec![];
-        let mut exits: Vec<(usize, String)> = vec![];
+        let mut exits: Vec<(usize, String)> = vec![]; // what stands before the name
         let mut loads: Vec<(usize, String)> = vec![];
         for (index, s) in run.iter().enumerate() {
             let mentioned: Vec<String> = words(&s.text).iter().filter(|w| names.contains(**w)).map(|w| w.to_string()).collect();
@@ -232,7 +279,7 @@ fn rewrite(clean: &[char], opening: usize, end: usize, source: &[char], name: &[
                 }
                 env.get(n).copied()
             };
-            if let Some((n, offset, value)) = store(&s.text) {
+            if let Some((n, offset, value)) = store(&s.text, unit) {
                 if !names.contains(&n) || words(&value).iter().any(|w| names.contains(*w)) {
                     return None;
                 }
@@ -255,12 +302,13 @@ fn rewrite(clean: &[char], opening: usize, end: usize, source: &[char], name: &[
                 root = Some((m[0].clone(), true));
                 env.insert(m[0].clone(), 0);
                 loads.push((index, format!("@ = {};", m[1])));
-            } else if let Some(m) = captures(r"^(return |\*\w+ = )(\w+)$", &s.text) {
-                exits.push((index, m[1].clone()));
+            } else if let Some(m) = captures(r"^(return |\*\w+ = )(\w+)(?: \+ (\w+))?$", &s.text) {
+                exits.push((index, m[0].clone()));
+                let more = if m[2].is_empty() { 0 } else { number(&m[2])? };
                 // read where it stands: at the run's end, or as the run before left it
                 let fine = match env.get(&m[1]) {
-                    Some(&at) => at == 8 * (stores.len() as i64 / 2),
-                    None => carried.as_ref().is_some_and(|c| c.contains(&m[1])),
+                    Some(&at) => at + more == 8 * (stores.len() as i64 / 2),
+                    None => more == 0 && carried.as_ref().is_some_and(|c| c.contains(&m[1])),
                 };
                 if !fine {
                     return None;
@@ -269,10 +317,7 @@ fn rewrite(clean: &[char], opening: usize, end: usize, source: &[char], name: &[
                 return None;
             }
         }
-        for (index, _) in &exits {
-            let text = &run[*index].text;
-            let n = text.rsplit([' ']).next().unwrap_or("");
-            let replaced = &text[..text.len() - n.len()];
+        for (index, replaced) in &exits {
             edits.0.push((run[*index].start, run[*index].end, format!("{replaced}@;")));
         }
         if stores.is_empty() {
@@ -295,14 +340,16 @@ fn rewrite(clean: &[char], opening: usize, end: usize, source: &[char], name: &[
         }
         let (root_name, loaded) = root?;
         let ends: BTreeSet<String> = env.iter().filter(|(_, at)| **at == 8 * count as i64).map(|(n, _)| n.clone()).collect();
-        if ends.is_empty() {
+        // nothing goes on from the last run, so it need not hand a name on
+        let last_run = !all[number_of_run + 1..].iter().any(touches) && !looped(&body, run[0].start + 1);
+        if ends.is_empty() && !(last_run && !exits.is_empty()) {
             return None;
         }
         match &carried {
             Some(c) => {
                 // the run starts where the one before stopped, and (it may be a loop's body) hands the same name on
                 let first = unused_load.take() == Some(root_name.clone());
-                if !(loaded || c.contains(&root_name) && (first || ends.contains(&root_name))) {
+                if !(loaded || c.contains(&root_name) && (first || last_run || ends.contains(&root_name))) {
                     return None;
                 }
             }
@@ -405,7 +452,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "gbi_cursor_chain_packets.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -417,7 +464,7 @@ mod tests {
     use super::*;
 
     fn children(source: &str) -> Vec<String> {
-        variants(&cs(source), &cs("f")).iter().map(|(_, c)| c.iter().collect()).collect()
+        variants(&cs(source), &cs("f"), &[]).iter().map(|(_, c)| c.iter().collect()).collect()
     }
 
     const BY_VALUE: &str = "typedef struct { u32 w0, w1; } Packet;
@@ -522,5 +569,40 @@ void *f(Packet *arg0, s32 n) {
         assert!(children(&BY_VALUE.replace("    *(s32 *)(arg0 + 4) = n;\n", "")).is_empty());
         assert!(children(&BY_VALUE.replace("return out;", "return p1;")).is_empty());
         assert!(children(&BY_VALUE.replace("        n--;", "        g(out);")).is_empty());
+    }
+
+    const VIEWS: &str = "typedef struct { s32 m0; s16 m4; } Rec_q;
+typedef struct { s32 m0; void *m4; s32 m8; } Rec_a;
+typedef struct { char pad0[4]; s32 m4; } Rec_b;
+void f(void **arg0, void *q, s32 n) {
+    void *a;
+    void *b;
+    a = *arg0;
+    (((Rec_q *) q)->m0) = n;
+    if (n != 0) {
+        (((Rec_a *) a)->m0) = 0xE7000000;
+        (((Rec_a *) a)->m4) = 0;
+        a = a + 8;
+    }
+    b = a + 8;
+    (((Rec_a *) a)->m0) = 0x0400103F;
+    (((Rec_a *) a)->m4) = q;
+    (((Rec_a *) a)->m8) = 0xB1000204;
+    (((Rec_b *) b)->m4) = 0x406;
+    *arg0 = b + 8;
+}
+";
+
+    #[test]
+    fn words_written_through_record_views_and_a_last_run_without_a_name() {
+        let got = children(VIEWS);
+        assert_eq!(got.len(), 1);
+        assert!(got[0].contains("    if (n != 0) {\n        { GfxWords *_g = gfx++; _g->w0 = 0xE7000000; _g->w1 = (u32) (0); }\n    }\n"), "{}", got[0]);
+        assert!(got[0].contains("_g->w1 = (u32) (q); }\n    { GfxWords *_g = gfx++; _g->w0 = 0xB1000204; _g->w1 = (u32) (0x406); }\n    *arg0 = gfx;\n"), "{}", got[0]);
+        assert!(got[0].contains("(((Rec_q *) q)->m0) = n;"), "{}", got[0]);
+        // not a word, a step short of the end, and the last run in a loop
+        assert!(children(&VIEWS.replace("char pad0[4]; s32 m4", "char pad0[4]; s16 m4")).is_empty());
+        assert!(children(&VIEWS.replace("*arg0 = b + 8;", "*arg0 = b;")).is_empty());
+        assert!(children(&VIEWS.replace("    b = a + 8;", "    while (n--) {\n    b = a + 8;").replace("*arg0 = b + 8;", "*arg0 = b + 8;\n    }")).is_empty());
     }
 }
