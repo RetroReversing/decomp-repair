@@ -1,5 +1,6 @@
 //! An m2c draft's stack slots, call arguments and DMA registers as the source had them, for `typed_draft`.
 use super::c_tree::*;
+use super::draft_callees::listed;
 use super::draft_target::{lines, Line};
 use super::draft_tree::*;
 use super::loop_tree::*;
@@ -51,8 +52,10 @@ pub fn moved_arguments(d: &mut Draft, asm: &str) -> Vec<String> {
     let mut out = vec![];
     let mut calls: BTreeMap<String, usize> = BTreeMap::new();
     each_expr(&d.body, &mut |e| if let E::Call(f, _) = e { *calls.entry(show(f)).or_default() += 1; });
+    let names = listed(&d.body, &|n| d.cx.is_local(n), asm);
     for (f, n) in calls {
-        let at: Vec<usize> = (0..l.len()).filter(|&k| l[k].op == "bl" && l[k].args.first() == Some(&f)).collect();
+        let Some(there) = names.get(&f) else { continue };
+        let at: Vec<usize> = (0..l.len()).filter(|&k| l[k].op == "bl" && l[k].args.first() == Some(there)).collect();
         let (1, [k]) = (n, &at[..]) else { continue };
         let Some(x) = k.checked_sub(1).map(|k| &l[k]) else { continue };
         let copy = x.op == "adds" && x.args.len() == 3 && number(&x.args[2]) == Some(0) || x.op == "mov" && x.args.len() == 2;

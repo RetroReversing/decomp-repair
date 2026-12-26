@@ -16,6 +16,7 @@
 //! (`loop_inductions`), the ways out become early returns (`loop_returns`), and every access's strides and offsets give the record types (`record_layout`). A child is only
 //! returned when an interpreter finds no difference from the source on made-up memories (`tree_run`).
 use super::c_tree::*;
+use super::draft_callees::listed;
 use super::loop_inductions::*;
 use super::loop_lockstep::*;
 use super::loop_offsets::*;
@@ -1583,7 +1584,10 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     let mut places = addresses(&cx, asm);
     renamed(&body, &cx, asm, &mut places);
     say_narrow(&mut body, &cx, &places);
-    after_call(&mut body, &cx, &slot_steps(asm));
+    let steps = slot_steps(asm);
+    let names = if steps.is_empty() { BTreeMap::new() } else { listed(&body, &|n| cx.is_local(n), asm) };
+    let steps = names.iter().flat_map(|(n, there)| steps.iter().filter(move |s| s.0 == *there).map(move |s| (n.clone(), s.1))).collect();
+    after_call(&mut body, &cx, &steps);
     let original = body.clone();
     func.body = vec![S::Decl(decls)];
     let mut taken: Names = lex(source)?.into_iter().filter_map(|t| if let T::Id(n) = t.0 { Some(n) } else { None }).collect();

@@ -16,6 +16,7 @@
 //!
 //! No rule can say this: it takes use counts, scopes, the target's homes and calls, and one child for all of it.
 use super::c_tree::*;
+use super::draft_callees::listed;
 use super::draft_tree::*;
 use super::loop_inductions::*;
 use super::loop_tree::*;
@@ -746,13 +747,15 @@ fn early_returns(d: &mut Draft, asm: &str) {
     }
 }
 
-/// The calls the draft has more often than the target.
+/// The calls the draft has more often than the target. A function whose name in the target can't be told is not counted.
 fn too_often(d: &Draft, asm: &str) -> BTreeMap<String, i64> {
+    let names = listed(&d.body, &|n| d.cx.is_local(n), asm);
     let mut over: BTreeMap<String, i64> = BTreeMap::new();
     calls(&d.body, &mut over, 1);
+    over.retain(|n, _| names.contains_key(n));
     for l in asm.lines() {
         if let Some(n) = l.split("jal ").nth(1).and_then(|x| x.split_whitespace().next()) {
-            *over.entry(n.to_string()).or_default() -= 1;
+            names.iter().filter(|x| x.1 == n).for_each(|x| *over.entry(x.0.clone()).or_default() -= 1);
         }
     }
     over
@@ -1477,5 +1480,9 @@ mod tests {
         let twice = format!("{once}    jal drop\n");
         assert_eq!(run(c, &once)[0].matches("drop(sp4C)").count(), 1);
         assert_eq!(run(c, &twice)[0].matches("drop(sp4C)").count(), 2);
+        // under a name the target has not, nothing says that there is one too many
+        let renamed = c.replace("drop", "leave").replace("ask", "test");
+        assert_eq!(run(&renamed, &twice)[0].matches("leave(sp4C)").count(), 2);
+        assert_eq!(run(&renamed, &once)[0].matches("leave(sp4C)").count(), 2);
     }
 }
