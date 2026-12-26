@@ -14,6 +14,8 @@ pub struct Access {
     pub trips: Vec<Option<i64>>,
     /// Only stored to: the target's `sb` doesn't say whether the byte is signed.
     pub stored: bool,
+    /// How far from `c` the first pass is when the counters start above zero: 12 for `t[i]` of 12 bytes and `i = 9; i != 0`.
+    pub first: i64,
 }
 
 /// A base whose accesses are written through a type of its own.
@@ -262,7 +264,17 @@ impl<'a> Maker<'a> {
                 if n < 1 {
                     return None;
                 }
-                let mut t = self.build(&group, Some(s), &format!("{name}_{:X}", a.low))?;
+                // a row copied whole, `*(Vec *) &t[0] = v;`, says what the rows are
+                let copied = accs[k..].iter().filter(|b| b.k.is_empty() && b.low < a.low + n * s && (b.low - a.low) % s == 0).find_map(|b| {
+                    let ty = b.ty.clone().filter(|t| t.ptr == 0 && t.dims.is_empty() && self.size(t) == s && !self.is_bytes(t))?;
+                    let r = self.cx.unit.record(&ty)?;
+                    let known = |g: &Acc| g.k.is_empty() && g.ty.as_ref().map_or(true, |t| r.members.iter().any(|m| m.at == g.low && self.size(&m.ty) == self.size(t) && m.ty.is_float() == t.is_float()));
+                    group.iter().all(known).then_some(ty)
+                });
+                let mut t = match copied {
+                    Some(t) => t,
+                    None => self.build(&group, Some(s), &format!("{name}_{:X}", a.low))?,
+                };
                 t.dims.insert(0, n);
                 (t, n * s)
             } else {
@@ -605,15 +617,31 @@ impl<'a> Maker<'a> {
             if !strided && !constant_bases && step.is_none() {
                 continue;
             }
+            // `t[i - 1]` beside `t[i]`, with `i` never zero, starts where `t` does and not a row before it
+            let lows: BTreeSet<i64> = v.iter().map(|a| Self::acc(a, 0).low).collect();
+            if step.is_none() {
+                for (a, x) in accs.iter_mut().zip(v) {
+                    if x.first > 0 && lows.contains(&(a.low + x.first)) {
+                        a.low += x.first;
+                    }
+                }
+            }
+            let mut header = false;
             // a pointer to a record already, with everything read through it
             if let Some(t) = self.cx.vars.get(name).filter(|t| t.ptr == 1 && t.dims.is_empty()).cloned().filter(|t| self.cx.unit.record(&t.inner().unwrap()).is_some()) {
                 let size = self.size(&t.inner().unwrap());
-                let accs: Vec<Acc> = v.iter().map(|a| Self::acc(a, 0)).collect();
                 let whole = step.map_or(true, |s| size > 0 && s % size == 0) && accs.iter().all(|a| a.k.first().map_or(true, |k| size > 0 && k.0 % size == 0 || k.0 < size));
+                // arrays behind the last member it declares, of rows that aren't made of this record: it is longer than that
+                let odd = |a: &Acc| a.low >= size && a.k.iter().any(|k| k.0 > size && k.0 % size != 0);
+                let past = step.is_none() && size > 0 && accs.iter().any(odd) && accs.iter().all(|a| a.k.is_empty() || a.low >= size) && self.cx.is_local(name);
+                let whole = whole && !past;
                 if whole {
                     self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: t, shift: 0, loaded: false });
                 }
-                continue;
+                if whole || !past {
+                    continue;
+                }
+                header = true;
             }
             // arrays that all start past one element are members of what is pointed to
             let inside = accs.iter().filter(|a| !a.k.is_empty()).map(|a| a.low).min();
@@ -621,7 +649,7 @@ impl<'a> Maker<'a> {
             // rows[3]; }` read at 0x8 to 0x20 with rows of 0x18
             let end = accs.iter().filter(|a| !a.k.is_empty()).map(|a| a.low + a.ty.as_ref().map_or(1, |t| self.size(t))).max().unwrap_or(0);
             let behind = |s: i64| inside.map_or(false, |l| end > s && end <= l + s && accs.iter().any(|a| a.k.is_empty() && a.ty.is_some()) && accs.iter().all(|a| !a.k.is_empty() || a.ty.is_none() || a.low < l));
-            let s = Self::stride(&accs).filter(|s| inside.map_or(false, |l| l < *s) && !behind(*s));
+            let s = Self::stride(&accs).filter(|s| inside.map_or(false, |l| l < *s) && !behind(*s) && !header);
             let low = accs.iter().map(|a| a.low).min().unwrap_or(0);
             // `p[i]` and `p[n - 1]` of a pointer that already has the type they are read as
             if let Some(to) = self.cx.vars.get(name).filter(|t| t.ptr == 1 && t.dims.is_empty() && step.is_none() && strided).and_then(|t| t.inner()) {
@@ -715,18 +743,42 @@ pub fn navigate(cx: &Cx, place: E, cur: &Ty, rest: &Lin, want: Option<(&Ty, Use)
                 (mine, left) = (vec![(a.clone(), k / z * z)], vec![(a.clone(), k % z)]);
             }
         }
-        let n = rest.c.div_euclid(z);
+        // `t[j][i - 1]` starts before its row, not in the row before
+        let row = inner.inner().filter(|_| !inner.dims.is_empty()).and_then(|t| u.size(&t)).unwrap_or(0);
+        let back = (-row..0).contains(&rest.c) && left.iter().any(|t| t.1 == row);
+        let n = if back { 0 } else { rest.c.div_euclid(z) };
         let bound = cur.dims[0];
         if mine.is_empty() && bound >= 0 && !(0..bound).contains(&n) {
             return None;
         }
         let i = Lin { t: mine.iter().map(|(a, k)| (index(a), k / z)).collect(), c: n };
-        let next = Lin { t: left, c: rest.c.rem_euclid(z) };
+        let next = Lin { t: left, c: rest.c - n * z };
         return navigate(cx, E::Index(Box::new(place), Box::new(i.show())), &inner, &next, want, index);
     }
     if let Some(r) = u.record(&cur) {
         let has = |m: &&Member| m.at <= rest.c && rest.c < m.at + u.size(&m.ty).unwrap_or(0);
         // an index counted down reaches its array from the far end
+        // rows of exactly these strides, counted from 1: `r->points[j][i - 1]` is before the member when `i` is 0
+        let rows = |m: &&Member| {
+            let mut k: Vec<i64> = rest.t.iter().map(|t| t.1).collect();
+            k.sort_by_key(|k| -k);
+            let mut ty = m.ty.clone();
+            let fits = k.iter().all(|k| {
+                let one = if ty.dims.is_empty() { None } else { ty.inner() };
+                let same = one.as_ref().and_then(|t| u.size(t)) == Some(*k);
+                ty = one.unwrap_or(Ty::of("void"));
+                same
+            });
+            fits && k.len() > 1 && (m.at - k[k.len() - 1]..m.at).contains(&rest.c)
+        };
+        if let (Some(m), false) = (r.members.iter().find(rows), r.members.iter().any(|m| has(&m) && !m.ty.dims.is_empty())) {
+            let next = Lin { t: rest.t.clone(), c: rest.c - m.at };
+            let place = match place {
+                E::Un("*", p) => E::Mem(p, m.name.clone(), true),
+                p => E::Mem(Box::new(p), m.name.clone(), false),
+            };
+            return navigate(cx, place, &m.ty, &next, want, index);
+        }
         let mut m = r.members.iter().find(has)?;
         // an index on a member that isn't an array is one of the array after it, counted from 1: `D_B[i - 1]`
         if !rest.t.is_empty() && m.ty.dims.is_empty() && u.record(&m.ty).is_none() {
