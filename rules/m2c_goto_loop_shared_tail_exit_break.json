@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_loop_shared_tail_exit_break",
+  "description": "m2c's endless loop with its tail in the middle, `L: ..; if (!P) { M: TAIL; goto L; } if (Q) { ..; goto M; } if (!R) { goto M; } G = K;`, written as `while (1) { ..; if (P) { if (Q) { .. } else if (R) { G = K; break; } } TAIL; }`: one TAIL at the loop's end, the only way out a `break`. The loop note lets the loop pass hoist and stops the arms being laid out again; the store before the way out belongs to the arm that leaves (after the loop the target would have it past the loop's jump). The second `goto M;` may be a copy of TAIL (goto_label_call_copy). Case: a 310-instruction N64 menu loop driven by the analog stick (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 5239 -> 4242 in the greedy chain that takes m2c's draft from 6449 to 0, right after goto_backward_loop.",
+  "families": [
+    "m2c_goto_loop_shared_tail_exit_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>@IDENT@):[ \\t]*\\n(?P<head>[\\s\\S]*?)^(?P<li>[ \\t]*)if \\(!(?P<p>@PARENS@|@IDENT@\\(\\))\\) \\{\\s*(?P<b>@IDENT@):\\s*(?P<tail>[^;{}]+;)\\s*goto (?P=l);\\s*\\}\\s*if \\((?P<q>[^\\n{}]+)\\) \\{(?P<body>@BODY@?)goto (?P=b);\\s*\\}\\s*if \\(!(?P<r>@PARENS@|@IDENT@\\(\\))\\) \\{\\s*(?:goto (?P=b);|(?P=tail)\\s*goto (?P=l);)\\s*\\}[ \\t]*\\n(?P<st>(?:[ \\t]*@IDENT@ = \\w+;[ \\t]*\\n)?)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto {l}\\b"
+          }
+        }
+      ],
+      "replace": "{li}while (1) {\n{head}{li}if ({p}) {\n{li}    if ({q}) {\n{li}        {body:strip}\n{li}    } else if ({r}) {\n{st}{li}        break;\n{li}    }\n{li}}\n{li}{tail}\n{li}}\n",
+      "must_vanish": [
+        "l",
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_loop_shared_tail_exit_break"
+  }
+}

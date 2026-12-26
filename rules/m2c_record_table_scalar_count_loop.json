@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_record_table_scalar_count_loop",
+  "description": "m2c's walk of a table of `{callback, halfword}` records counted up to its zero halfword, `extern char T[]; extern u16 T4;` (T4 is T + 4) with `if (T4 != 0) { do { n += 1; } while (*(s32 *)(T4 + ((n & 0xFFFF) * 8)) != 0); }` (the first halfword taken for a pointer: a wrong program) and the callback read as `*(T + (i * 8))` (one byte), written as records: `while (T[n & 0xFFFF].f4 != 0) { n += 1; }` and `T[i].f0`. Case: a 310-instruction N64 menu loop driven by the analog stick (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 6449 -> 5818 on the draft itself, 1435 -> 795 in the greedy chain that takes m2c's draft from 6449 to 0; 505 -> 0 as the only edit left out of the finished source.",
+  "families": [
+    "m2c_record_table_scalar_count_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*extern (?:char|u8|s8|M2C_UNK) (?P<t>D_(?P<h>[0-9A-F]{7})(?:0|8))\\[\\];[ \\t]*\\n(?P<mid>[\\s\\S]*?)^[ \\t]*extern u16 (?P<u>D_(?P=h)(?:4|C));",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({u}\\)\\(\\$at\\)$"
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({t}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{mid}typedef struct { void *f0; u16 f4; } {t}_Rec;\nextern {t}_Rec {t}[];",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\(@SAME:u@ != 0\\) \\{\\s*do \\{\\s*(?P<n>@IDENT@)(?: \\+= 1|\\+\\+);\\s*\\} while \\(\\*\\((?:s32|u16) \\*\\) ?\\(@SAME:u@ \\+ \\(\\((?P=n) & 0xFFFF\\) \\* 8\\)\\) != 0\\);\\s*\\}",
+      "replace": "{i}while ({same:t}[{n} & 0xFFFF].f4 != 0) {\n{i}    {n} += 1;\n{i}}",
+      "required": true
+    },
+    {
+      "match": "\\*\\(@SAME:t@ \\+ \\((?P<x>@IDENT@) \\* 8\\)\\)",
+      "replace": "{same:t}[{x}].f0",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_record_table_scalar_count_loop"
+  }
+}

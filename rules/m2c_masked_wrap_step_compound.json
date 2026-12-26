@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_wrap_step_compound",
+  "description": "A menu index stepped up and wrapped to zero or stepped down and wrapped to the last entry, as m2c writes both: `t = s + 1; s = t & -(t < N);` and `t = s - 1; if (d == 1) { s = t; if (t & 0x8000) { s = N - 1; } }`, written `if (++s >= N) { s = 0; }` and `if (d == 1) { if (--s < 0) { s = N - 1; } }`. The mask is GCC's own store-flag form of the clamp, and the step above the test is its delay slot. Case: a 310-instruction N64 menu loop driven by the analog stick (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 4242 -> 2887 in the greedy chain that takes m2c's draft from 6449 to 0; halfword_sign_test does the second half alone, but the chain stops at 665 with it.",
+  "families": [
+    "m2c_masked_wrap_step_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<s>@IDENT@) \\+ 1;\\s*(?P=s) = (?P=t) & -\\((?P=t) < (?P<n>\\(@IDENT@ & 0xFFFF\\)|@IDENT@)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "s16"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}if (++{s} >= {n}) {\n{i}    {s} = 0;\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<s>@IDENT@) - 1;\\s*if \\((?P<c>[^\\n{}]+)\\) \\{\\s*(?P=s) = (?P=t);\\s*if \\((?:(?P=t) & 0x8000|(?P=t) < 0)\\) \\{\\s*(?P=s) = (?P<n>[^;{}]+);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s16"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}if ({c}) {\n{i}    if (--{s} < 0) {\n{i}        {s} = {n};\n{i}    }\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_wrap_step_compound"
+  }
+}
