@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "nested_restored_default_and_select",
+  "description": "m2c's reading of a constant picked by two tests, the second a call: `v = K; if (A) { v = N; if (!(B)) { v = K; } }`, or with the first store already moved to an else, is `if (A && (B)) { v = N; } else { v = K; }`. The nested form makes GCC turn the inner pick into `sltiu; negu; andi` arithmetic and keeps v in a saved register over the call; the joined one gives the target's `bnez; move v,zero; addiu v,K`. A 404-instruction N64 collision routine (KMC GCC 2.7.2 -G0 -mips3 -O2): 2012 -> 1042, where moving the default into the else alone stops at 1642.",
+  "families": [
+    "nested_restored_default_and_select"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;\\s*\\n(?P=i)if\\s*\\((?P<a>[^;{}\\n]+)\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<n>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\(\\s*!\\s*(?P<b>@PARENS@)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=k)\\s*;\\s*\\}\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{i}if (({a}) && {b}) {\n{i}    {v} = {n};\n{i}} else {\n{i}    {v} = {k};\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if\\s*\\((?P<a>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<n>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\(\\s*!\\s*(?P<b>@PARENS@)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=k)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{i}if (({a}) && {b}) {\n{i}    {v} = {n};\n{i}} else {\n{i}    {v} = {k};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "nested_restored_default_and_select"
+  }
+}

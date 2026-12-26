@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_staged_tail_stores_call_into_arms",
+  "description": "m2c's reading of a cross-jumped tail of two stores and a call: the first arm stages two values and jumps into the last arm (`f = X; p = Y; goto L;` .. `f = X4; p = Y4; L: q = Z + f; } s = p; t = q; g(..);`), the arms between assign `p` and `q`. GCC merges equal tails after register allocation, so the source had each arm whole: `s = Y; t = Z + X; g(..);`. The staged locals go, the pointer the call takes gets its full number of references (its saved register), and the jump disappears. A 404-instruction N64 collision routine (KMC GCC 2.7.2 -G0 -mips3 -O2): 682 -> 27, where the library's own chain stopped at 252 after 2,500 judged variants.",
+  "families": [
+    "m2c_goto_staged_tail_stores_call_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<f>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>[^;{}]+);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<p1>[^;{}]+);[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<l>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<j>[ \\t]*)\\}[ \\t]*\\n(?P<m2>(?:[^{}]*?\\n)?)(?P<i2>[ \\t]*)(?P=p)[ \\t]*=[ \\t]*(?P<p2>[^;{}]+);[ \\t]*\\n[ \\t]*(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<q2>[^;{}]+);[ \\t]*\\n(?P<e>[ \\t]*)\\}(?P<m3>\\s*else[ \\t]*if[ \\t]*@PARENS@\\s*\\{[ \\t]*\\n(?:[^{}]*?\\n)?)(?P<i3>[ \\t]*)(?P=p)[ \\t]*=[ \\t]*(?P<p3>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=q)[ \\t]*=[ \\t]*(?P<q3>[^;{}]+);[ \\t]*\\n(?P=e)\\}(?P<m4>\\s*else\\s*\\{[ \\t]*\\n(?:[^{}]*?\\n)?)(?P<i4>[ \\t]*)(?P=f)[ \\t]*=[ \\t]*(?P<f4>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?P<p4>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=l):[ \\t]*\\n[ \\t]*(?P=q)[ \\t]*=[ \\t]*(?P<qa>[^;{}=]*[-+][ \\t]*)(?P=f)[ \\t]*;[ \\t]*\\n(?P=e)\\}[ \\t]*\\n(?P<o>[ \\t]*)(?P<s>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=q)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<call>@IDENT@\\([^;{}]*\\)[ \\t]*;)",
+      "replace": "{i1}{s} = {p1};\n{i1}{t} = {qa}({f1});\n{i1}{call}\n{j}} else {\n{m2}{i2}{s} = {p2};\n{i2}{t} = {q2};\n{i2}{call}\n{j}}\n{e}}{m3}{i3}{s} = {p3};\n{i3}{t} = {q3};\n{i3}{call}\n{e}}{m4}{i4}{s} = {p4};\n{i4}{t} = {qa}({f4});\n{i4}{call}\n{e}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "qa",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "q2",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "q3",
+            "word": "{s}"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<f>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>[^;{}]+);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<p1>[^;{}]+);[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<l>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<j>[ \\t]*)\\}[ \\t]*\\n(?P<m2>(?:[^{}]*?\\n)?)(?P<i2>[ \\t]*)(?P=p)[ \\t]*=[ \\t]*(?P<p2>[^;{}]+);[ \\t]*\\n[ \\t]*(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<q2>[^;{}]+);[ \\t]*\\n(?P<e>[ \\t]*)\\}(?P<m4>\\s*else\\s*\\{[ \\t]*\\n(?:[^{}]*?\\n)?)(?P<i4>[ \\t]*)(?P=f)[ \\t]*=[ \\t]*(?P<f4>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?P<p4>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=l):[ \\t]*\\n[ \\t]*(?P=q)[ \\t]*=[ \\t]*(?P<qa>[^;{}=]*[-+][ \\t]*)(?P=f)[ \\t]*;[ \\t]*\\n(?P=e)\\}[ \\t]*\\n(?P<o>[ \\t]*)(?P<s>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=q)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<call>@IDENT@\\([^;{}]*\\)[ \\t]*;)",
+      "replace": "{i1}{s} = {p1};\n{i1}{t} = {qa}({f1});\n{i1}{call}\n{j}} else {\n{m2}{i2}{s} = {p2};\n{i2}{t} = {q2};\n{i2}{call}\n{j}}\n{e}}{m4}{i4}{s} = {p4};\n{i4}{t} = {qa}({f4});\n{i4}{call}\n{e}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "qa",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "q2",
+            "word": "{s}"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_staged_tail_stores_call_into_arms"
+  }
+}
