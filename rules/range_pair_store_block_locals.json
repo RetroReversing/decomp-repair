@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "range_pair_store_block_locals",
+  "description": "The two ends of a range kept in order as each coordinate comes in, `a = r->lo; v = E; if ((f32) a < v) { r->hi = v; } else { r->lo = v; r->hi = a; }`, once a coordinate through one function-level `a` and `v`: each written as the block of the inline or macro it came from, its `f32 v` and `s16 old` declared there, and the old end stored first in the else arm. GCC 2.7.2 gives a value set once in its own block a quantity of its own: the halfword is loaded into $v0 and copied to $a0 (`move $a0, $v0` in the test's delay slot), where a shared s32 is loaded there directly and the branch turns likely. Case: a 153-instruction N64 rotated bounding box, KMC GCC 2.7.2 -G0 -mips3 -O2: 2520 -> 1662 in one child, then 0 with six smaller steps.",
+  "families": [
+    "range_pair_store_block_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<lo>[^;{}=\\n]+);\\s*(?P<v>@IDENT@) = (?P<e>[^;{}=\\n]+);\\s*if \\(\\(f32\\) ?(?P=a) < (?P=v)\\) \\{\\s*(?P<hi>[^;{}=\\n]+) = (?P<n>\\((?:s16|short)\\) ?)?(?P=v);\\s*\\} else \\{\\s*(?:(?P=lo) = (?:\\((?:s16|short)\\) ?)?(?P=v);\\s*(?P=hi) = (?:\\((?:s16|short)\\) ?)?(?P=a);|(?P=hi) = (?:\\((?:s16|short)\\) ?)?(?P=a);\\s*(?P=lo) = (?:\\((?:s16|short)\\) ?)?(?P=v);)\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "a",
+        "v"
+      ],
+      "replace": "{lead}{\n{lead}    f32 {v} = {e};\n{lead}    s16 {a} = {lo};\n{lead}    if ({a} < {v}) {\n{lead}        {hi} = (s16) {v};\n{lead}    } else {\n{lead}        {hi} = {a};\n{lead}        {lo} = (s16) {v};\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "range_pair_store_block_locals"
+  }
+}
