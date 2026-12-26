@@ -7,6 +7,7 @@
 //! * `y = 0;`: the same for `y`, kept live over what stands between;
 //! * `y = (T) x;`: one more reference to `x` and `y`, in one-shot loops two or four more, when no real statement can carry the weight;
 //! * `if (x) y = 0;` with a real test, where `y` is set again before it is read: the store is dead and goes with its test, too;
+//! * `*(u16 *) p = y;`: a store that may change any member, so no pass carries a value read before it past the join;
 //! * two or three words read through `x` and live together: local-alloc gives them r0, r1 (r2), so every value live across the
 //!   arm loses those registers.
 //!
@@ -67,6 +68,11 @@ fn arms(source: &[char], owner: &[char], bit: usize) -> Vec<(usize, usize, Strin
         if already {
             continue;
         }
+        // behind a loop or an `if`, a place no statement ends at
+        if before == '}' && re(r"while\b").match_at(clean, site.start).is_none() {
+            let at = (0..site.start).rev().find(|&k| clean[k] == '}').map_or(site.start, |k| k + 1);
+            place(&l, at, at, bit, &mut out);
+        }
         place(&l, site.start, site.end, bit, &mut out);
     }
     out
@@ -124,6 +130,10 @@ fn place(l: &Locals, start: usize, at: usize, bit: usize, out: &mut Vec<(usize, 
             let w = &l.vars[y];
             let you = plain(&w.name);
             out.push((base + 4 + other, at, format!(" {test} {you} = 0;")));
+            // a write to memory nothing is known of: gcse and cse forget the loads they knew, and read them again behind it
+            if v.stars > 0 && !w.pinned {
+                out.push((base + 7 + other, at, format!(" {test} *(u16 *) {me} = {}{you};", if w.stars > 0 { "(u32) " } else { "" })));
+            }
             if v.bytes() == Some(4) && w.bytes() == Some(4) {
                 let give = |depth: usize| format!(" {test} {{ {}{you} = ({}) {};{} }}", "do { ".repeat(depth), w.spelled(), word(v), " } while (0);".repeat(depth));
                 out.push((base + 6 + other, at, give(0)));
@@ -224,6 +234,13 @@ mod tests {
         assert!(!out.contains("if (k) y = 0;"), "no u32 in the file, no advice");
         let out = all("typedef unsigned int u32;\ns32 f(u8 *p) {\n    s32 k;\n    s32 y;\n    k = p[1];\n    g(k);\n    y = p[2];\n    h(k, y);\n    return k;\n}\n");
         assert!(out.iter().any(|t| t.contains("k = p[1]; if (k) y = 0;")) && !out.iter().any(|t| t.contains("y = p[2]; if (k) y = 0;")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_test_can_stand_behind_a_loop_and_write_to_memory() {
+        let out = all("typedef unsigned int u32;\nvoid f(u8 *p, u32 n) {\n    u32 k;\n    k = 1;\n    while (n) {\n        g(p, n--);\n    }\n    h(p, k);\n}\n");
+        assert!(out.iter().any(|t| t.contains("    } if ((u16)(u32) p & 0x10000) k = 0;\n    h(p, k);")), "{out:#?}");
+        assert!(out.iter().any(|t| t.contains("k = 1; if ((u16)(u32) p & 0x10000) *(u16 *) p = k;")), "{out:#?}");
     }
 
     #[test]

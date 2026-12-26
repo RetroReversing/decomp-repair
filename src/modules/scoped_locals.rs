@@ -241,6 +241,16 @@ pub fn read(source: &[char], name: &[char]) -> Option<Locals> {
         }
     }
     let mut steps: Vec<Step> = flow.nodes.iter().map(|n| Step { span: (n.start, n.end), next: n.successors.iter().copied().collect(), ..Step::default() }).collect();
+    // `do { } while (0)` runs once: its test never leads back, or a fence would keep every value in it alive for a second pass
+    let once = re(r"\A[\s(]*(?:while[\s(]*)?0[\s);]*\Z");
+    let starts: Vec<usize> = steps.iter().map(|s| s.span.0).collect();
+    for step in &mut steps {
+        let head = re(r"\bwhile[\s(]*\Z").search(slice(&clean, 0, step.span.0), step.span.0.saturating_sub(16)).is_some();
+        let text = &clean[step.span.0..step.span.1];
+        if once.match_at(text, 0).is_some() && (head || text.first() == Some(&'w')) {
+            step.next.retain(|&n| starts[n] > step.span.0);
+        }
+    }
     for step in &mut steps {
         effects(&clean, step, &vars, &mentions);
     }
@@ -430,6 +440,17 @@ mod tests {
         assert!(l.disjoint(var(&l, "c", 0), var(&l, "h", 0)));
         let l = read_("void f(T *o) {\n    T *c;\n    c = o->next;\n    if (o->x) {\n        s32 h;\n        h = o->y << 8;\n        g(h);\n    }\n    g(c->z);\n}\n");
         assert!(!l.disjoint(var(&l, "c", 0), var(&l, "h", 0)));
+    }
+
+    #[test]
+    fn a_one_shot_loop_has_no_next_pass() {
+        let src = cs("void f(u32 *p) {\n    u32 v;\n    do { do { v = *p; } while (0); } while (0);\n    g(v);\n    do { v = *p; g(v); } while (v);\n}\n");
+        let l = read(&src, &cs("f")).unwrap();
+        let sets: Vec<bool> = l.steps.iter().filter(|s| s.writes.len() == 1).map(|s| s.live_out.contains(&0)).collect();
+        assert_eq!(sets, [true, true]);
+        let src = cs("void f(u32 *p) {\n    u32 v;\n    do { do { v = *p; } while (0); } while (0);\n    g(v);\n}\n");
+        let l = read(&src, &cs("f")).unwrap();
+        assert!(l.steps.iter().filter(|s| s.writes.len() == 1).all(|s| !s.live_out.contains(&0)));
     }
 
     #[test]
