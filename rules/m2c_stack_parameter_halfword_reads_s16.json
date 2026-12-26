@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_stack_parameter_halfword_reads_s16",
+  "description": "A stack parameter (the fifth on) that m2c types `s32` because the entry loads the whole word, `lw $t0, 0x40($sp)`, while every read of it narrows it, `(s16) arg4` (`sll 16; sra 16`): declared `s16`. With the word the parameter's only copy takes the first saved register and is read straight from the stack; the halfword's load and its conversion are two values, which gives the target's `lw $t0` and later `move $s1, $t0`. No child while any read uses the word itself. Case: a 229-instruction N64 splitting-plane tree walk (gcc-2.7.2-kmc -G0 -mips3 -O2), 190 -> 0.",
+  "families": [
+    "m2c_stack_parameter_halfword_reads_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "\\(s16\\) (?P<p>arg(?:[4-9]|1[0-9]))\\b(?![\\s\\S]*?(?<!\\(s16\\) )\\b(?P=p)\\b(?!\\s*<<\\s*(?:0x10|16)\\b))",
+      "replace": "(s16) {p}",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<!\\(s16\\) )\\b{p}\\b(?!\\s*<<\\s*(?:0x10|16)\\b)"
+          }
+        }
+      ]
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|int)[ \\t]+(?P<q>@SAME:p@)\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "replace": "s16 {q}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_stack_parameter_halfword_reads_s16",
+    "require_all_sites": true
+  }
+}

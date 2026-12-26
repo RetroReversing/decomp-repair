@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_integer_abs_over_limit_goto_arms",
+  "description": "m2c's reading of an integer distance tested against a limit, `if (ABS(a - b) > K) { S }` with ABS the ternary macro, which GCC threads into one compare an arm: `t = a - b; if (C) { if (t >= 0) { if (K >= t) { } else { goto block_N; } } else if (K < (b - a)) { block_N: S } ..`, and the form whose arms each repeat the next statement, `t = a - b; if (t >= 0) { if (K < t) { S goto block_N; } v = E; } else { if (K < (b - a)) { S } block_N: v = E; }`. Written as the one test it was, `if (((a - b) >= 0 ? (a - b) : -(a - b)) > K) { S }`, with the difference written out at each use and no temporary or label: a local for the difference is far off, the macro's argument exact. goto_range_test_as_absolute_value is the float test under a limit. Case: a 229-instruction N64 splitting-plane tree walk (gcc-2.7.2-kmc -G0 -mips3 -O2), four distances.",
+  "families": [
+    "m2c_integer_abs_over_limit_goto_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "bltz",
+        "bgez",
+        "bltzl",
+        "bgezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<x>[^;{}\\n]+?)\\s*-\\s*(?P<y>[^;{}\\n]+?);\\s*if\\s*\\((?P<c>[^;{}\\n]+)\\)\\s*\\{\\s*if\\s*\\((?P=t)\\s*>=\\s*0\\)\\s*\\{\\s*if\\s*\\((?P<w>[^;{}\\n]+?)\\s*>=\\s*(?P=t)\\)\\s*\\{\\s*\\}\\s*else\\s*\\{\\s*goto\\s*(?P<l>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*if\\s*\\((?P=w)\\s*<\\s*\\((?P=y)\\s*-\\s*(?P=x)\\)\\)\\s*\\{\\s*(?P=l):\\s*(?P<s>[^;{}\\n]+;)\\s*\\}",
+      "replace": "{lead}if ({c}) {\n{lead}    if ((({x} - {y}) >= 0 ? ({x} - {y}) : -({x} - {y})) > {w}) {\n{lead}        {s}\n{lead}    }",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<x>[^;{}\\n]+?)\\s*-\\s*(?P<y>[^;{}\\n]+?);\\s*if\\s*\\((?P=t)\\s*>=\\s*0\\)\\s*\\{\\s*if\\s*\\((?P<w>[^;{}\\n]+?)\\s*<\\s*(?P=t)\\)\\s*\\{\\s*(?P<s>[^;{}\\n]+;)\\s*goto\\s*(?P<l>@IDENT@);\\s*\\}\\s*(?P<v>[^;{}\\n]+;)\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\((?P=w)\\s*<\\s*\\((?P=y)\\s*-\\s*(?P=x)\\)\\)\\s*\\{\\s*(?P=s)\\s*\\}\\s*(?P=l):\\s*(?P=v)\\s*\\}",
+      "replace": "{lead}if ((({x} - {y}) >= 0 ? ({x} - {y}) : -({x} - {y})) > {w}) {\n{lead}    {s}\n{lead}}\n{lead}{v}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_integer_abs_over_limit_goto_arms"
+  }
+}

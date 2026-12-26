@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_plane_tree_walk_goto_picks_switch",
+  "description": "m2c's compare tree for a splitting-plane tree walk that may drop a child before it picks which goes first: `if (t != 1) { if (t >= 2) { if ((t != 2) && (t == 3)) { LEAF } else { goto block_d; } } else { if (t != 0) { block_d: p = b; if (z >= lim) { p = a; goto block_s; } } else if (G) { CULL if (x < lim) { p = b; } else { M; goto block_e; } } else { block_e: v = x << 0x10; goto block_j; } goto block_t; } } else { .. block_j: p = b; if ((v >> 0x10) >= lim) { p = a; block_s: a = b; } .. block_t: REST }`, where the axis tests jump into each other's shared pick and swap. Written as the `switch` on the axis with the plain pick in every case, `if (x < lim) { p = b; second = a; } else { p = a; second = b; } break;`, the second child in a local of its own (the swap through `a` keeps 880 points), `case 2:` with `default:` last, and REST after the switch. Case: a 229-instruction N64 tree walk (gcc-2.7.2-kmc -G0 -mips3 -O2).",
+  "families": [
+    "m2c_plane_tree_walk_goto_picks_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<t>@IDENT@)\\s*!=\\s*(?P<k1>\\w+)\\)\\s*\\{\\s*if\\s*\\((?P=t)\\s*>=\\s*(?P<k2>\\w+)\\)\\s*\\{\\s*if\\s*\\(\\((?P=t)\\s*!=\\s*(?P=k2)\\)\\s*\\&\\&\\s*\\((?P=t)\\s*==\\s*(?P<k3>\\w+)\\)\\)\\s*\\{(?P<c3>@BODY@)\\}\\s*else\\s*\\{\\s*goto\\s*(?P<d>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\((?P=t)\\s*!=\\s*(?P<k0>\\w+)\\)\\s*\\{\\s*(?P=d):\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<b>@IDENT@);\\s*if\\s*\\((?P<gd>[^;{}\\n]+)\\)\\s*\\{\\s*(?P=p)\\s*=\\s*(?P<a1>(?:\\([^()\\n]*\\) ?)?(?P<a>@IDENT@));\\s*goto\\s*(?P<sw>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*if\\s*\\((?P<g0>[^;{}\\n]+)\\)\\s*\\{(?P<c0>@BODY@)if\\s*\\((?P<n0>[^;{}\\n]+)\\)\\s*\\{\\s*(?P=p)\\s*=\\s*(?P=b);\\s*\\}\\s*else\\s*\\{\\s*(?P<m0>[^;{}\\n]+;)\\s*goto\\s*(?P<e0>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=e0):\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<z0>[^;{}\\n]+)\\s*(?:<<)\\s*0x10;\\s*goto\\s*(?P<j>@IDENT@);\\s*\\}\\s*goto\\s*(?P<tail>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*if\\s*\\((?P<g1>[^;{}\\n]+)\\)\\s*\\{(?P<c1>@BODY@)if\\s*\\((?P<n1>[^;{}\\n]+)\\)\\s*\\{\\s*(?P=p)\\s*=\\s*(?P=b);\\s*\\}\\s*else\\s*\\{\\s*(?P<m1>[^;{}\\n]+;)\\s*goto\\s*(?P<e1>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=e1):\\s*(?P=v)\\s*=\\s*(?P<z1>[^;{}\\n]+)\\s*(?:<<)\\s*0x10;\\s*(?P=j):\\s*(?P=p)\\s*=\\s*(?P=b);\\s*if\\s*\\(\\((?P=v)\\s*>>\\s*0x10\\)\\s*>=\\s*(?P<lim>[^;{}\\n]+)\\)\\s*\\{\\s*(?P=p)\\s*=\\s*(?P=a1);\\s*(?P=sw):\\s*(?P=a)\\s*=\\s*(?:\\([^()\\n]*\\) ?)?(?P=b);\\s*\\}\\s*\\}\\s*(?P=tail):(?P<rest>@BODY@)\\}",
+      "replace": "{lead}switch ({t}) {\n{lead}case {k3}:{c3}return;\n{lead}case {k1}:\n{lead}    if ({g1}) {{c1}if (!({n1})) {\n{lead}            {m1}\n{lead}        }\n{lead}    }\n{lead}    if ((s16) {z1:strip} < {lim}) {\n{lead}        {p} = {b};\n{lead}        __second = (s32) {a};\n{lead}    } else {\n{lead}        {p} = {a1};\n{lead}        __second = (s32) {b};\n{lead}    }\n{lead}    break;\n{lead}case {k0}:\n{lead}    if ({g0}) {{c0}if (!({n0})) {\n{lead}            {m0}\n{lead}        }\n{lead}    }\n{lead}    if ((s16) {z0:strip} < {lim}) {\n{lead}        {p} = {b};\n{lead}        __second = (s32) {a};\n{lead}    } else {\n{lead}        {p} = {a1};\n{lead}        __second = (s32) {b};\n{lead}    }\n{lead}    break;\n{lead}case {k2}:\n{lead}default:\n{lead}    if (!({gd})) {\n{lead}        {p} = {b};\n{lead}        __second = (s32) {a};\n{lead}    } else {\n{lead}        {p} = {a1};\n{lead}        __second = (s32) {b};\n{lead}    }\n{lead}    break;\n{lead}}\n{rest}",
+      "declare": "s32 __second;",
+      "drop_unused": [
+        "v"
+      ],
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "__second"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_plane_tree_walk_goto_picks_switch"
+  }
+}
