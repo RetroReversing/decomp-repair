@@ -52,6 +52,9 @@ const MORE: [usize; 7] = [1, 2, 3, 4, 5, 8, 13];
 const MAX_SITES: usize = 160;
 const WIDTH: usize = 120;
 const STEPS: usize = 12;
+/// The annealing the beam falls back to.
+const RESTARTS: usize = 32;
+const ANNEAL: usize = 4000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -552,10 +555,29 @@ fn align<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
 /// A judge's row: marker, target instruction, candidate instruction.
 pub type Row = (String, String, String);
 
+/// `(to, from)` of a plain copy between two registers.
+fn copied(line: &Line) -> Option<(usize, usize)> {
+    let &[to, from] = &line.registers[..] else { return None };
+    let plain = matches!(line.op.as_str(), "mov" | "movs") && line.masked == "R,R" || matches!(line.op.as_str(), "add" | "adds") && line.masked == "R,R,#0";
+    plain.then_some((to, from))
+}
+
 /// For each value, the register the target has where the candidate has the value's, and how many operands say so.
 fn wanted(table: &Table, lreg: &str, asm: &[Line], rows: &[Row]) -> BTreeMap<usize, (usize, usize)> {
     let named = insn_values(lreg);
-    let candidate: Vec<(Line, Line)> = rows.iter().filter(|r| !r.2.trim().is_empty()).map(|r| (read_line(&r.1, None), read_line(&r.2, None))).collect();
+    let mut candidate: Vec<(Line, Line)> = vec![];
+    for r in rows {
+        let (target, mine) = (read_line(&r.1, None), read_line(&r.2, None));
+        if !mine.op.is_empty() {
+            candidate.push((target, mine));
+        } else if let (Some((before, mine)), Some((high, low))) = (candidate.last_mut(), copied(&target)) {
+            // `adds r2, r0, r1` and only in the target `mov ip, r2`: a sum has no form for a high register, so the value's
+            // own is the high one
+            if high > 7 && before.registers.first() == Some(&low) && before.registers.len() == mine.registers.len() && before.op == mine.op {
+                before.registers[0] = high;
+            }
+        }
+    }
     if asm.len().saturating_mul(candidate.len()) > 30_000_000 {
         return BTreeMap::new();
     }
@@ -564,7 +586,9 @@ fn wanted(table: &Table, lreg: &str, asm: &[Line], rows: &[Row]) -> BTreeMap<usi
     for (i, k) in align(&ours, &theirs) {
         let (target, mine) = &candidate[k];
         let Some(values) = asm[i].insn.and_then(|insn| named.get(&insn)) else { continue };
-        if target.op != mine.op || target.registers.len() != mine.registers.len() {
+        // `mov ip, r0` and `adds r7, r0, #0` are one copy: which of them it is follows from the registers
+        let copies = copied(target).is_some() && copied(mine).is_some();
+        if !copies && target.op != mine.op || target.registers.len() != mine.registers.len() {
             continue;
         }
         let pairs: BTreeSet<(usize, usize)> = mine.registers.iter().copied().zip(target.registers.iter().copied()).collect();
@@ -625,8 +649,9 @@ fn effect(base: &Table, base_asm: &[Line], probe: &Table, asm: &[Line]) -> Optio
     let mut adds = vec![];
     for (k, v) in base.values.iter().enumerate() {
         let now = at.get(&v.pseudo)?;
-        if now.length != v.length {
-            return None; // the fence changed the code, not only the weights
+        // a loop moves a note or two, and a value's life with them; more is another program, not other weights
+        if now.length.abs_diff(v.length) > (v.length / 10).max(1) as u64 {
+            return None;
         }
         if now.refs != v.refs {
             adds.push((k, now.refs - v.refs));
@@ -666,6 +691,63 @@ struct State {
     refs: Vec<i64>,
     /// Depth by effect (an index into `effects`).
     depth: Vec<usize>,
+}
+
+/// Depth vectors that lower `wrong`, found by annealing from no fence at all: for a target several fences away, where every
+/// step on the way looks no better than none (six loops on one test, five on another and one on each of three more).
+/// Always the same draw. An answer is taken back as far as `wrong` allows.
+fn anneal(most: &[usize], before: usize, limit: usize, wrong: impl Fn(&[usize]) -> usize) -> Vec<(usize, Vec<usize>)> {
+    if most.is_empty() {
+        return vec![];
+    }
+    let mut state = 0x2545_F491_4F6C_DD1Du64;
+    let mut draw = |below: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 33) as usize % below
+    };
+    let mut out: Vec<(usize, Vec<usize>)> = vec![];
+    for _ in 0..RESTARTS {
+        let mut depth = vec![0usize; most.len()];
+        let cost = |w: usize, d: &[usize]| w as f64 + 0.08 * d.iter().sum::<usize>() as f64;
+        let (mut left, mut best) = (before, (before, depth.clone()));
+        for step in 0..ANNEAL {
+            let heat = 1.5 * (1.0 - step as f64 / ANNEAL as f64) + 0.05;
+            let at = draw(most.len());
+            let old = depth[at];
+            depth[at] = if draw(2) == 0 { (old + 1 + draw(3)).min(most[at]) } else { old - draw(old + 1) };
+            let now = wrong(&depth);
+            let mut was = depth.clone();
+            was[at] = old;
+            let worse = cost(now, &depth) - cost(left, &was);
+            if worse > 0.0 && draw(1 << 20) as f64 / (1u64 << 20) as f64 > (-worse / heat).exp() {
+                depth[at] = old;
+                continue;
+            }
+            left = now;
+            if (now, depth.iter().sum::<usize>()) < (best.0, best.1.iter().sum()) {
+                best = (now, depth.clone());
+            }
+        }
+        let (left, mut depth) = best;
+        for at in 0..depth.len() {
+            while depth[at] > 0 {
+                depth[at] -= 1;
+                if wrong(&depth) > left {
+                    depth[at] += 1;
+                    break;
+                }
+            }
+        }
+        if left < before && !out.iter().any(|o| o.1 == depth) {
+            out.push((left, depth));
+        }
+        if out.iter().filter(|o| o.0 == 0).count() >= limit {
+            break;
+        }
+    }
+    out
 }
 
 /// One compile: its `.lreg` dump, `.greg` dump and assembly.
@@ -714,7 +796,7 @@ pub fn solve(name: &str, base: &Compile, rows: &[Row], probes: &[(usize, Compile
         orders.iter().map(|(k, holders)| holders.iter().map(|&h| weight[*k] - weight[h]).fold(f64::INFINITY, f64::min)).filter(|&d| d >= 0.0).map(|d| d + 0.05).sum::<f64>()
     };
     let mut seen: HashMap<Vec<i64>, usize> = HashMap::from([(start.clone(), 0)]);
-    let mut beam = vec![State { rank: distance(&start), cost: 0, refs: start, depth: vec![0; effects.len()] }];
+    let mut beam = vec![State { rank: distance(&start), cost: 0, refs: start.clone(), depth: vec![0; effects.len()] }];
     let mut found: Vec<(usize, usize, Vec<usize>)> = vec![];
     for _ in 0..STEPS {
         let mut next = vec![];
@@ -744,6 +826,17 @@ pub fn solve(name: &str, base: &Compile, rows: &[Row], probes: &[(usize, Compile
         if beam.is_empty() || found.iter().filter(|f| f.0 == 0).count() >= limit {
             break;
         }
+    }
+    if !found.iter().any(|f| f.0 == 0) {
+        let refs_at = |depth: &[usize]| {
+            let mut refs = start.clone();
+            for (d, (adds, _)) in depth.iter().zip(&effects) {
+                adds.iter().for_each(|&(k, n)| refs[k] += n * *d as i64);
+            }
+            refs
+        };
+        let most: Vec<usize> = effects.iter().map(|(_, sites)| sites.len() * MAX_DEPTH).collect();
+        found.extend(anneal(&most, before, limit, |depth| wrong(&refs_at(depth))).into_iter().map(|(w, d)| (w, d.iter().sum(), d)));
     }
     let disturbed = |depth: &[usize]| depth.iter().zip(&effects).filter(|(d, _)| **d > 0).map(|(d, (_, sites))| sites.iter().take(d.div_ceil(MAX_DEPTH)).map(|s| s.0).sum::<usize>()).sum::<usize>();
     let mut found: Vec<(usize, usize, Vec<usize>)> = found.into_iter().map(|(w, c, d)| (w, c + disturbed(&d), d)).collect();
@@ -921,6 +1014,31 @@ mod tests {
         assert_eq!(answer.wrong, [(20, 0, 1, 1), (21, 1, 0, 1)]);
         assert_eq!(answer.plans[0], Plan { wrong: 0, depths: vec![(7, 2)] });
         assert_eq!(wants("f", &base, &rows(&[("movs r1, #5", "movs r0, #5"), ("movs r0, #7", "movs r1, #7")])).unwrap(), [(20, 0, 1, 1), (21, 1, 0, 1)]);
+    }
+
+    #[test]
+    fn a_copy_and_a_high_register_say_what_the_target_wants() {
+        let line = |t: &str| read_line(t, None);
+        assert_eq!(copied(&line("mov ip, r0")), Some((12, 0)));
+        assert_eq!(copied(&line("adds r7, r0, #0")), Some((7, 0)));
+        assert_eq!(copied(&line("adds r7, r0, #4")), None);
+        assert_eq!(copied(&line("add r7, r0, r1")), None);
+        let base = compile((4, 3), (0, 1));
+        let probes = [(7, compile((4, 4), (0, 1)))];
+        // the target's 5 goes to ip by way of r1, a row of its own
+        let mut wants = rows(&[("movs r1, #5", "movs r0, #5"), ("movs r0, #7", "movs r1, #7")]);
+        wants.insert(1, ("<".into(), "mov ip, r1".into(), String::new()));
+        assert_eq!(solve("f", &base, &wants, &probes, 4).unwrap().wrong, [(20, 0, 12, 1), (21, 1, 0, 1)]);
+    }
+
+    #[test]
+    fn anneals_to_depths_no_single_step_points_at() {
+        // nothing is gained until three sites stand at their depths together
+        let wrong = |d: &[usize]| if d[0] >= 3 && d[2] >= 2 && d[3] == 1 { 0 } else { 4 + (d[0] + d[2]) % 2 };
+        let found = anneal(&[6, 6, 6, 6], 4, 4, wrong);
+        assert!(found.contains(&(0, vec![3, 0, 2, 1])), "{found:?}");
+        assert_eq!(found, anneal(&[6, 6, 6, 6], 4, 4, wrong));
+        assert!(anneal(&[], 4, 4, |_| 0).is_empty());
     }
 
     #[test]
