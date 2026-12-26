@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "record_tail_call_store_inline_helper",
+  "description": "A function's last statement, `G.yaw = f(h(G.c - G.d, G.a - G.b) * K);`, that names only globals and reads the first member of a record global the target held in a register further up (`addiu $v0, $v0, %lo(G)`, its member read and stored through it) but names afresh here (`lwc1 $ft0, %lo(G)($at)`): the body of a small helper of the same file, inlined, `static inline void repair_tail(void) { G.yaw = ..; }`. Written out, GCC 2.7.2 finds the record's address again in the register, and keeps it across every call between the two (a saved register, a larger frame); from the inlined copy it does not. Only worth it once the globals are the members of one record. Case: a 499-instruction N64 camera routine, KMC GCC 2.7.2 -O2: 1126 -> 0 (626 -> 0 with the smaller record).",
+  "families": [
+    "record_tail_call_store_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_tail\\s*\\(",
+    "text": "static inline void repair_tail(void) {\n    {same:stmt}\n}\n\n"
+  },
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<stmt>D_[0-9A-F]{8}(?:\\.\\w+)? = (?=[^;\\n]*\\bfunc_[0-9A-F]{8}\\()(?=[^;\\n]*?(?P<g>D_[0-9A-F]{8})\\.\\w+\\b)(?![^;\\n]*[ (*+\\-/&,](?!D_[0-9A-F]|func_|[fsu](?:8|16|32|64)\\b)[A-Za-z_])[^;\\n]+;)(?P<end>\\s*(?:return;\\s*)?\\}?\\s*)\\Z",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)$[\\s\\S]*?^jal [\\s\\S]*^lwc1 \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}repair_tail();{end}"
+    }
+  ],
+  "children": {
+    "all": "record_tail_call_store_inline_helper"
+  }
+}
