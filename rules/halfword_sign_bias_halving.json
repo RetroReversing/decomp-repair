@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "halfword_sign_bias_halving",
+  "description": "A signed halfword halved, with the compiler's rounding written out from the halfword's shifted word: `(v + ((u32) (v << 0x10) >> 0x1F)) >> 1` (or the bit as `((u32) v >> 15) & 1`), where the target shifts the narrow value up once and takes both the sign bit and the value from that word (`sll $a2, $a2, 16; sra $a3, $a2, 16; ..; srl $v0, $a2, 31; addu; sra 1`): the source was `v / 2`. Written out, the shift is made a second time. sign_bias_shift_divide does the word form only and halved_halfword_one_word writes a block with a word of its own. Case: an 83-instruction N64 function that sets an object moving to a point in so many frames (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 125 -> 35 with this step, then 0 with unused_parameter_drop (which alone is worse, 140).",
+  "families": [
+    "halfword_sign_bias_halving"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?:\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?:\\([ \\t]*(?:u32|unsigned(?: int)?)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=v)[ \\t]*<<[ \\t]*(?:0[xX]10|16)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0[xX]1[fF]|31)|\\([ \\t]*\\([ \\t]*(?:u32|unsigned(?: int)?)[ \\t]*\\)[ \\t]*(?P=v)[ \\t]*>>[ \\t]*(?:0[xX][fF]|15)[ \\t]*\\)[ \\t]*&[ \\t]*1)[ \\t]*\\)[ \\t]*\\)[ \\t]*>>[ \\t]*1\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s16|short|short int|signed short)"
+          }
+        },
+        {
+          "asm_matches": "^srl \\$\\w+, \\$\\w+, 31\\naddu \\$\\w+, \\$\\w+, \\$\\w+\\nsra \\$\\w+, \\$\\w+, 1$"
+        }
+      ],
+      "replace": "{v} / 2"
+    },
+    {
+      "match": "(?:\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*)?\\([ \\t]*\\([ \\t]*\\([ \\t]*(?:u32|unsigned(?: int)?)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*<<[ \\t]*(?:0[xX]10|16)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:0[xX]1[fF]|31)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P=v)[ \\t]*\\)[ \\t]*>>[ \\t]*1\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s16|short|short int|signed short)"
+          }
+        },
+        {
+          "asm_matches": "^srl \\$\\w+, \\$\\w+, 31\\naddu \\$\\w+, \\$\\w+, \\$\\w+\\nsra \\$\\w+, \\$\\w+, 1$"
+        }
+      ],
+      "replace": "{v} / 2"
+    }
+  ],
+  "children": {
+    "all": "halfword_sign_bias_halving"
+  }
+}
