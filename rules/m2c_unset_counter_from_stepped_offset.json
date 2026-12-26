@@ -16,17 +16,11 @@
         {
           "group_lacks": {
             "group": "mid",
-            "word": "{i}"
-          }
-        },
-        {
-          "group_lacks": {
-            "group": "mid",
             "word": "{o}"
           }
         },
         {
-          "body_before": {
+          "body_through": {
             "lacks": "\\b{i}(?: = |\\+\\+|--| [-+]= )"
           }
         },
