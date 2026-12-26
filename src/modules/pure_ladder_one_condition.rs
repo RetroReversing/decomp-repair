@@ -48,7 +48,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 type Text = Vec<char>;
-type Env = BTreeMap<String, String>;
+pub(super) type Env = BTreeMap<String, String>;
 
 const FAMILY: &str = "pure_ladder_one_condition";
 const LIMIT: usize = 6;
@@ -58,7 +58,7 @@ const MAX_CONDITION: usize = 3000;
 const BODY: usize = 0;
 const PAST: usize = 1;
 
-fn st(t: &[char]) -> String {
+pub(super) fn st(t: &[char]) -> String {
     t.iter().collect()
 }
 
@@ -86,7 +86,7 @@ struct Ladder<'a> {
 }
 
 /// A value where `v` stood: its conversion to `v`'s type written out when leaving it away could change the value.
-fn converted(value: &str, ty: &str) -> String {
+pub(super) fn converted(value: &str, ty: &str) -> String {
     let v = value.trim();
     if matches!(ty, "s32" | "int" | "void *" | "M2C_UNK") || re(r"-?[\d.]\w*\Z").match_at(&cs(v), 0).is_some() || v.starts_with(&format!("({ty})")) {
         return v.to_string();
@@ -94,13 +94,13 @@ fn converted(value: &str, ty: &str) -> String {
     format!("({ty}) {}", grouped(v))
 }
 
-fn grouped(v: &str) -> String {
+pub(super) fn grouped(v: &str) -> String {
     let t = cs(v);
     let atom = re(&format!(r"(?:{IDENT}|[\d.]\w*|{IDENT}\s*\([^()]*\))\Z")).match_at(&t, 0).is_some();
     if atom || (t.first() == Some(&'(') && close(&t, 0, '(', ')') == Some(t.len())) { v.to_string() } else { format!("({v})") }
 }
 
-fn through(text: &str, env: &Env) -> String {
+pub(super) fn through(text: &str, env: &Env) -> String {
     let t = cs(text);
     let edits: Vec<Edit> = re(&format!(r"(?<![\w.>]){IDENT}"))
         .find_all(&t)
@@ -114,7 +114,7 @@ fn through(text: &str, env: &Env) -> String {
 }
 
 /// `text` without the parentheses around all of it.
-fn bare(text: &str) -> String {
+pub(super) fn bare(text: &str) -> String {
     let mut t = cs(text.trim());
     while t.first() == Some(&'(') && close(&t, 0, '(', ')') == Some(t.len()) {
         t = cs(st(&t[1..t.len() - 1]).trim());
@@ -123,7 +123,7 @@ fn bare(text: &str) -> String {
 }
 
 /// `text` cut at `mark` outside every bracket.
-fn parts(text: &str, mark: &str) -> Vec<String> {
+pub(super) fn parts(text: &str, mark: &str) -> Vec<String> {
     let (t, m) = (cs(text), cs(mark));
     let (mut depth, mut from, mut i) = (0i32, 0, 0);
     let mut out = vec![];
@@ -145,16 +145,16 @@ fn parts(text: &str, mark: &str) -> Vec<String> {
     out
 }
 
-fn has_call(text: &str) -> bool {
+pub(super) fn has_call(text: &str) -> bool {
     let t = cs(text);
     re(&format!(r"\b(?!sizeof\b|M2C_\w+)({IDENT})\s*\(")).search(&t, 0).is_some()
 }
 
-fn changes(text: &str) -> bool {
+pub(super) fn changes(text: &str) -> bool {
     re(r"(?<![=!<>])=(?!=)|\+\+|--").search(&cs(text), 0).is_some()
 }
 
-fn not(test: &str) -> String {
+pub(super) fn not(test: &str) -> String {
     let t = bare(test);
     if parts(&t, "||").len() == 1 && parts(&t, "&&").len() == 1 && parts(&t, "?").len() == 1 {
         for (a, b) in [("==", "!="), ("!=", "==")] {
@@ -418,7 +418,7 @@ impl<'a> Ladder<'a> {
 }
 
 /// The plain locals and parameters whose address is never taken, with their types.
-fn types(clean: &[char], opening: usize, end: usize) -> HashMap<String, String> {
+pub(super) fn types(clean: &[char], opening: usize, end: usize) -> HashMap<String, String> {
     let body = slice(clean, opening, end);
     let mut out: HashMap<String, String> = HashMap::new();
     let mut twice: BTreeSet<String> = BTreeSet::new();
@@ -453,7 +453,7 @@ fn placed(text: &str, name: &str, value: &str, types: &HashMap<String, String>) 
     Some(format!("{before}{}{}", grouped(value), st(&t[m[1]?..])))
 }
 
-fn read_in(text: &[char], name: &str) -> bool {
+pub(super) fn read_in(text: &[char], name: &str) -> bool {
     let word = re(&format!(r"(?<![\w.>]){name}\b"));
     let store = re(r"\s*=(?!=)");
     let declared = re(r"(?:^|[;{}])\s*(?!return\b)(?:\w+\s+)*\w+(?:\s+|\s*\*+\s*)\Z");
