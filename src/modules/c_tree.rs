@@ -106,6 +106,8 @@ pub struct Unit {
     pub local: Vec<String>,
     /// Records without a tag, by the name they get here, declared with it.
     pub unnamed: BTreeMap<String, String>,
+    /// The file's macros that read a place (`#define S32(p, k) (*(s32 *)((u8 *)(p) + (k)))`): parameters and body.
+    pub places: BTreeMap<String, (Vec<String>, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -682,6 +684,51 @@ impl<'a> Parser<'a> {
         self.postfix()
     }
 
+    /// A use of one of the file's place macros, at its `(`, as what it stands for.
+    fn place(&mut self, name: &str) -> Option<E> {
+        let (params, body) = self.unit.places.get(name)?.clone();
+        let close = self.closing(self.i)?;
+        let mut args: Vec<String> = vec![];
+        let (mut depth, mut from) = (0, self.i + 1);
+        for k in self.i + 1..=close {
+            match self.t[k].0 {
+                T::P("(" | "[" | "{") => depth += 1,
+                T::P(")" | "]" | "}") if k < close => depth -= 1,
+                T::P(",") if depth == 0 => {
+                    args.push(self.raw(from, k));
+                    from = k + 1;
+                }
+                _ => {}
+            }
+        }
+        args.push(self.raw(from, close));
+        if args.len() != params.len() {
+            return None;
+        }
+        // as the preprocessor does it: the arguments' text in the body's
+        let mut text = String::new();
+        let mut word = String::new();
+        for c in body.chars().chain([' ']) {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                word.push(c);
+                continue;
+            }
+            match params.iter().position(|p| *p == word) {
+                Some(k) => text.push_str(&args[k]),
+                None => text.push_str(&word),
+            }
+            word.clear();
+            text.push(c);
+        }
+        let text: Vec<char> = text.chars().collect();
+        let t = lex(&text)?;
+        let mut inner = Parser { t: &t, i: 0, unit: std::mem::take(&mut self.unit), left: self.left };
+        let e = inner.expr().filter(|_| inner.i == t.len());
+        self.unit = inner.unit;
+        self.i = close + 1;
+        e
+    }
+
     fn postfix(&mut self) -> Option<E> {
         let mut e = match self.peek()?.clone() {
             T::Num(n) => {
@@ -703,7 +750,9 @@ impl<'a> Parser<'a> {
             }
             T::Id(w) => {
                 self.i += 1;
-                if w == "M2C_FIELD" && self.is("(") {
+                if self.is("(") && self.unit.places.contains_key(&w) {
+                    self.place(&w)?
+                } else if w == "M2C_FIELD" && self.is("(") {
                     self.i += 1;
                     let base = self.assign()?;
                     self.need(",")?;
@@ -713,6 +762,9 @@ impl<'a> Parser<'a> {
                     self.need(")")?;
                     let address = E::Bin("+", Box::new(E::Cast(Ty::to("s8"), Box::new(base))), Box::new(k));
                     E::Un("*", Box::new(E::Cast(ty, Box::new(address))))
+                } else if let Some(kind) = builtin(&w).filter(|_| self.is("(")) {
+                    self.unit.globals.insert(w.clone(), Ty { func: Some(String::new()), ..Ty::of(kind) });
+                    E::Id(w)
                 } else if w == "M2C_BITWISE" || w.starts_with("__builtin") && w != "__builtin_memcpy" || w == "asm" || w == "__asm__" || w == "M2C_ERROR" {
                     return None;
                 } else {
@@ -760,7 +812,16 @@ impl<'a> Parser<'a> {
     }
 
     fn variables(&mut self, storage: String) -> Option<Vec<Var>> {
-        let base = self.base_type()?;
+        let mut base = self.base_type()?;
+        // a local of a record without a tag is written with the record, `struct { f32 m[9]; } m;`: the made-up name means
+        // nothing in C
+        if let Some(text) = self.unit.unnamed.get(&base.base) {
+            let kind = base.base.split(' ').next().unwrap_or_default();
+            let spelled = format!("{kind} {}", text[base.base.len()..].trim_matches([' ', ';']));
+            let record = self.unit.records.get(&base.base)?.clone();
+            self.unit.records.insert(spelled.clone(), record);
+            base.base = spelled;
+        }
         let mut out = vec![];
         while !self.eat(";") {
             let (ty, name) = self.declarator(base.clone())?;
@@ -891,10 +952,10 @@ impl<'a> Parser<'a> {
                 _ if self.unit.is_type(&w) => {
                     let from = self.i;
                     if matches!(w.as_str(), "struct" | "union") && self.is_at(2, "{") {
-                        // a record of a block's own: declared above the function, when no other has its name
+                        // a record of a block's own, alone or with a local of it: declared above the function, when no
+                        // other has its name
                         self.base_type()?;
-                        self.need(";")?;
-                        let text = self.raw(from, self.i);
+                        let text = format!("{};", self.raw(from, self.i));
                         let tag = |t: &str| t.split_whitespace().take(2).map(|x| x.to_string()).collect::<Vec<_>>();
                         if self.unit.local.iter().any(|t| tag(t) == tag(&text) && *t != text) {
                             return None;
@@ -902,7 +963,10 @@ impl<'a> Parser<'a> {
                         if !self.unit.local.contains(&text) {
                             self.unit.local.push(text);
                         }
-                        return Some(vec![]);
+                        if self.eat(";") {
+                            return Some(vec![]);
+                        }
+                        self.i = from;
                     }
                     return Some(vec![S::Decl(self.variables(String::new())?)]);
                 }
@@ -1089,7 +1153,11 @@ pub fn asg(a: E, b: E) -> S {
     S::Expr(E::Asg("=", Box::new(a), Box::new(b)))
 }
 pub fn cast(t: Ty, a: E) -> E {
-    E::Cast(t, Box::new(a))
+    match a {
+        // the same cast twice is one
+        E::Cast(u, x) if u == t => E::Cast(t, x),
+        a => E::Cast(t, Box::new(a)),
+    }
 }
 
 /// `!e`, by turning the comparison round where that is one.
@@ -1365,7 +1433,63 @@ pub fn subst(e: E, name: &str, by: &E) -> E {
 }
 
 /// Reads the header's and the source's declarations and the function `name`.
+/// What the compiler's own functions a source calls by name return.
+fn builtin(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "__builtin_fabsf" | "__builtin_sqrtf" => "f32",
+        "__builtin_fabs" | "__builtin_sqrt" => "f64",
+        "__builtin_abs" => "s32",
+        _ => return None,
+    })
+}
+
+/// The source with the function's body written as `body`. A record the function declares inside itself, with a tag, goes
+/// above the definition: the tree has no place for it.
+pub fn rewritten(source: &[char], unit: &Unit, func: &Func, body: &[S]) -> Vec<char> {
+    let mut text = String::new();
+    print(body, 1, &mut text);
+    let opening = (func.start..func.end).find(|&k| source[k] == '{').unwrap_or(func.start);
+    let mut out = source[..func.start].to_vec();
+    for record in &unit.local {
+        out.extend(record.chars());
+        out.push('\n');
+    }
+    out.extend_from_slice(&source[func.start..=opening]);
+    out.push('\n');
+    out.extend(text.chars());
+    out.push('}');
+    out.extend_from_slice(&source[func.end..]);
+    out
+}
+
 pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)> {
+    read_up_to(source, header, name, 6000)
+}
+
+/// The macros of a source that stand for a place in memory: a dereferenced cast, each parameter in it once.
+fn places(source: &[char]) -> BTreeMap<String, (Vec<String>, String)> {
+    let mut out = BTreeMap::new();
+    let text: String = source.iter().collect();
+    for line in text.lines() {
+        let Some(rest) = line.trim_start().strip_prefix("#define ") else { continue };
+        let Some((head, body)) = rest.split_once(')') else { continue };
+        let Some((name, params)) = head.split_once('(') else { continue };
+        let (name, body) = (name.trim(), body.trim());
+        let params: Vec<String> = params.split(',').map(|p| p.trim().to_string()).collect();
+        let ident = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !w.starts_with(|c: char| c.is_ascii_digit());
+        let words: Vec<&str> = body.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).collect();
+        let once = params.iter().all(|p| ident(p) && words.iter().filter(|w| *w == p).count() == 1);
+        let start: String = body.chars().filter(|c| !c.is_whitespace()).take(3).collect();
+        let place = start == "(*(" && body.ends_with(')') || start.starts_with("*(");
+        if ident(name) && name != "M2C_FIELD" && once && place && !body.contains(['#', '\\', '"']) && !words.contains(&name) {
+            out.insert(name.to_string(), (params, body.to_string()));
+        }
+    }
+    out
+}
+
+/// `read`, for a function of up to `most` statements and expressions: a module that does little with each can take more.
+pub fn read_up_to(source: &[char], header: &[char], name: &str, most: usize) -> Option<(Unit, Func)> {
     let mut unit = Unit::default();
     if let Some(t) = lex(header) {
         let mut p = Parser::new(&t, unit);
@@ -1377,6 +1501,45 @@ pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)
     }
     let t = lex(source)?;
     let mut p = Parser::new(&t, unit);
+    p.left = most;
+    p.unit.places = places(source);
     let f = p.file(Some(name));
     Some((p.unit, f?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::cs;
+    use super::*;
+
+    #[test]
+    fn a_local_of_a_record_without_a_tag_keeps_its_record() {
+        let source = cs("void f(void) {\n    struct { f32 m[9]; s32 n; } a, *p;\n\n    p = &a;\n    g(p->m, a.n);\n}\n");
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let mut out = String::new();
+        print(&func.body, 1, &mut out);
+        assert!(!out.contains("anon") && out.contains("struct { f32 m[9]; s32 n; } "), "{out}");
+        let S::Decl(vars) = &func.body[0] else { panic!() };
+        assert!(unit.records.contains_key(&vars[0].ty.base));
+    }
+
+    #[test]
+    fn a_body_with_its_own_record_and_a_builtin_is_written_again() {
+        let source = cs("s32 k;\nvoid f(f32 x) {\n    struct P { f32 a; };\n    struct P p;\n\n    p.a = __builtin_fabsf(x);\n    g(&p);\n}\ns32 z;\n");
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let out: String = rewritten(&source, &unit, &func, &func.body).into_iter().collect();
+        assert!(out.starts_with("s32 k;\nstruct P") && out.contains(";\nvoid f(f32 x) {\n    struct P p;"), "{out}");
+        assert!(out.contains("p.a = __builtin_fabsf(x);") && out.ends_with("}\ns32 z;\n"), "{out}");
+        assert!(read(&cs("void f(void) {\n    __builtin_trap();\n}\n"), &[], "f").is_none());
+    }
+
+    #[test]
+    fn the_files_own_place_macros_are_read() {
+        let source = cs("#define S32(p, k) (*(s32 *)((u8 *)(p) + (k)))\n#define AT(T, p) (*(T *)(p))\n#define SQ(x) ((x) * (x))\nvoid f(void *q) {\n    struct C { s32 pad; s32 *next; } *c;\n\n    c = (struct C *) q;\n    S32(S32(q, 4), 8 + 4) = SQ(3);\n    AT(f32, c->next) = 1.0f;\n}\n");
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let out: String = rewritten(&source, &unit, &func, &func.body).into_iter().collect();
+        assert!(out.contains("struct C { s32 pad; s32 *next; };\nvoid f(") && out.contains("    struct C *c;\n"), "{out}");
+        assert!(out.contains("    *(s32 *) ((u8 *) *(s32 *) ((u8 *) q + 4) + (8 + 4)) = SQ(3);"), "{out}");
+        assert!(out.contains("    *(f32 *) c->next = 1.0f;"), "{out}");
+    }
 }
