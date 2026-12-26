@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "vector_difference_squared_through_inline_out_pointers",
+  "description": "The difference of two vectors and its squared length, `d.x = A.x - b.x; d.y = A.y - b.y; d.z = A.z - b.z; r = d.x * d.x + d.y * d.y + d.z * d.z;`, written through an inline helper that takes the two points and stores the difference and the length through pointers. The target reads the first point through a pointer stepped to it (`lwc1 0x24($v0); addiu $v0, $v0, 0x24; lwc1 4($v0)`), which the guard asks, and stores the difference and the length in the frame though nothing reads them back there: the helper's pointers make both addressable. Pointer locals in place of the helper do not (2200). The helper is nested so that it needs no name for the vector's type. SN GCC 2.8.1 -G0 -mips3 -O2, a 403-instruction N64 boss update: 2152 -> 0.",
+  "families": [
+    "vector_difference_squared_through_inline_out_pointers"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\.x = (?P<a>[\\w.\\[\\]>-]+?)\\.x - (?P<b>@IDENT@)\\.x;\\s*(?P=v)\\.y = (?P=a)\\.y - (?P=b)\\.y;\\s*(?P=v)\\.z = (?P=a)\\.z - (?P=b)\\.z;\\s*(?P<r>@IDENT@) = (?P=v)\\.x \\* (?P=v)\\.x \\+ (?P=v)\\.y \\* (?P=v)\\.y \\+ (?P=v)\\.z \\* (?P=v)\\.z;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<p>\\$\\w+), (?P=p), [^\\n]+\\nlwc1 \\$\\w+, (?:0x)?4\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __inline__ void difference_squared(__typeof__(&{v}) a_, __typeof__(&{v}) b_, __typeof__(&{v}) d_, f32 *r_) {\n{lead}        d_->x = a_->x - b_->x;\n{lead}        d_->y = a_->y - b_->y;\n{lead}        d_->z = a_->z - b_->z;\n{lead}        *r_ = d_->x * d_->x + d_->y * d_->y + d_->z * d_->z;\n{lead}    }\n{lead}    difference_squared(&{a}, &{b}, &{v}, &{r});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "vector_difference_squared_through_inline_out_pointers"
+  }
+}
