@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "ido_product_element_and_member_spelled",
+  "description": "IDO -O1: a product of a pointer-table element, a parenthesised factor and a word of a record, drafted with byte sums as `*M2C_FIELD((gTable + (i * 4)), u8 **, 0xC) * (f(x) * 3) * M2C_FIELD(p, s32 *, 0xA8)`, written `(f(x) * 3) * *((Rows *)gTable)->arr[i] * ((Rec *)p)->mA8` with the two records declared above. uopt orders a multiply's commutative operands by what kind of expression each is, so the target's `multu` order comes from the element being an array element and the word a record member, with the factor first: no order of the byte-sum spellings gives it. Each part alone is worse or no better (member alone 878, order alone 20, element alone 5); together 5 -> 0 on a 150-instruction N64 sound one-shot (IDO 5.3 -g3 -O1 -mips1).",
+  "families": [
+    "ido_product_element_and_member_spelled"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 143,
+  "gate": [
+    {
+      "asm_has": [
+        "multu",
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*M2C_FIELD\\(\\((?P<sym>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 4\\)\\), (?P<t>@IDENT@) \\*\\*, (?P<k>(?:0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*))\\) \\* (?P<f>@PARENS@) \\* M2C_FIELD\\((?P<p>@IDENT@), (?P<mt>s32|u32) \\*, (?P<o>(?:0x0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*))\\)",
+      "replace": "{f} * *((ProductRows_{sym}_{k} *){sym})->arr[{i}] * ((ProductRecord_{p}_{o} *){p})->m{o}",
+      "declare_above": "typedef struct { u8 pad[{k}]; {t} *arr[1]; } ProductRows_{sym}_{k}; typedef struct { u8 pad[{o}]; {mt} m{o}; } ProductRecord_{p}_{o};"
+    }
+  ],
+  "children": {
+    "all": "ido_product_element_and_member_spelled"
+  }
+}
