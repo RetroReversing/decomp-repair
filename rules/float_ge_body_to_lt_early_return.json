@@ -24,7 +24,15 @@
           "asm_matches": "c\\.lt\\.[ds]\\s+\\$\\w+,\\s*\\$\\w+[\\s\\S]*?bc1tl?\\s+"
         }
       ],
-      "replace": "{lead}if ({lhs} < {rhs}) {\n{lead}    return;\n{lead}}\n{body}"
+      "replace": "{lead}if ({lhs} < {rhs}) {\n{lead}    return;\n{lead}}\n{body}",
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid[ \\t]+$",
+      "present": true,
+      "required": true,
+      "replace": "void "
     }
   ],
   "children": {
