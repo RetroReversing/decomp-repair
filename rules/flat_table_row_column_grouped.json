@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "flat_table_row_column_grouped",
+  "description": "An element of a run-time sized two-dimensional table whose base a draft holds in an integer global, `*(u8 *)(base + row * width + col)`, read as the source's `table[row * width + col]` reads it: `*(u8 *)(base + (row * width + col))`, the row's product and the column added first and the base last (target `mflo $v0; ..; addu $v0, $v0, $a0; addu $v1, $v1, $v0`; ungrouped, the base joins the product first). When the byte is masked by a plain global, `flags & *(u8 *)(..)`, the element is also written first, `*(u8 *)(..) & flags`, so the compiler loads it before the flag. The same address and the same value. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 game's visibility row merge, 67 instructions, 425 -> 0 in one child; the operand swap alone gives 215, the grouping alone 710, so a greedy chain took the swap and then commuted the product (15) and stopped.",
+  "families": [
+    "flat_table_row_column_grouped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>[(=]\\s*)(?P<flag>@IDENT@)\\s*&\\s*\\*\\s*\\(\\s*(?P<ty>(?:const\\s+)?@IDENT@\\s*\\*+)\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<a>@IDENT@(?:\\[@IDENT@\\])?\\s*\\*\\s*@IDENT@)\\s*\\+\\s*(?P<j>@IDENT@)\\s*\\)(?P<close>\\s*[;)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        }
+      ],
+      "replace": "{open}*({ty:strip})({p} + ({a} + {j})) & {flag}{close}"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?P<ty>(?:const\\s+)?@IDENT@\\s*\\*+)\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<a>@IDENT@(?:\\[@IDENT@\\])?\\s*\\*\\s*@IDENT@)\\s*\\+\\s*(?P<j>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        }
+      ],
+      "replace": "*({ty:strip})({p} + ({a} + {j}))"
+    }
+  ],
+  "children": {
+    "all": "flat_table_row_column_grouped"
+  }
+}
