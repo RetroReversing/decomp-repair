@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "returned_member_element_row_local",
-  "description": "A returned address of an element of an array member of a table element, `return &T[i].m[j];`, written with the row's address in a block local first: `{ __typeof__(T[i]) *row = &T[i]; return &row->m[j]; }`. Same address. KMC GCC 2.7.2 (-O2) adds the inner index's offset to the table's address before the row's (`addu $v0,$a0,$v0` then `addu $v0,$a2,$v0`) when the access is written at once; with the row in a local it adds the row first, then the member's element, the target's order. Found matching a 36-instruction N64 contact-effect slot search that returns from inside its loop (10 -> 0). The address may be returned under a pointer cast (`return (s8 *) &T[i].m[j];`, as typed_record_loops writes a draft's byte sum); the cast stays.",
+  "description": "A returned address of an element of an array member of a table element, `return &T[i].m[j];`, written with the row's address in a block local first: `{ __typeof__(T[i]) *row = &T[i]; return &row->m[j]; }`. Same address. KMC GCC 2.7.2 (-O2) adds the inner index's offset to the table's address before the row's (`addu $v0,$a0,$v0` then `addu $v0,$a2,$v0`) when the access is written at once; with the row in a local it adds the row first, then the member's element, the target's order. Found matching a 36-instruction N64 contact-effect slot search that returns from inside its loop (10 -> 0). The address may be returned under a pointer cast (`return (s8 *) &T[i].m[j];`, as typed_record_loops writes a draft's byte sum); the cast stays. Also a value read through a pointer member, `return *(u16 *)((u8 *) T[i].m + 2);` or `return ((u16 *) T[i].m)[1];`, `T` a loaded pointer (or a cast of one): `{ __typeof__(T[i]) *row = &T[i]; return *(u16 *)((u8 *) row->m + 2); }` gives `addu $v0,$v0,$s1` where the access written at once gives `addu $v0,$s1,$v0` (KMC GCC 2.7.2, a 45-instruction resource lookup: 5 -> 0).",
   "families": [
     "returned_member_element_row_local"
   ],
@@ -13,6 +13,10 @@
     {
       "match": "return\\s+(?P<cast>(?:\\(\\s*(?:(?:const|unsigned|signed|struct)\\s+)?@IDENT@\\s*\\*\\s*\\)\\s*)?)&\\s*(?P<g>@IDENT@)\\s*\\[(?P<i>[^\\[\\];{}]+)\\]\\s*\\.\\s*(?P<m>@IDENT@)\\s*\\[(?P<j>[^\\[\\];{}]+)\\]\\s*;",
       "replace": "{ __typeof__({g}[{i:strip}]) *repair_row = &{g}[{i:strip}];\n return {cast}&repair_row->{m}[{j:strip}]; }"
+    },
+    {
+      "match": "return\\b(?P<pre>[ \\t]*\\*?[ \\t]*\\([^;{}\\[\\]=?]*?)(?P<t>(?:@IDENT@|\\(\\(@IDENT@[ \\t]*\\*\\)[ \\t]*@IDENT@\\)))[ \\t]*\\[(?P<i>[^\\[\\];{}()]+)\\][ \\t]*\\.[ \\t]*(?P<m>@IDENT@(?:\\[\\d+\\])?)(?P<post>(?:[ \\t]*\\+[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)|[ \\t]*\\)[ \\t]*\\[[^\\[\\];{}]+\\]|[ \\t]*\\)[ \\t]*->[ \\t]*@IDENT@))[ \\t]*;",
+      "replace": "{ __typeof__({t}[{i:strip}]) *repair_row = &{t}[{i:strip}];\n return{pre}repair_row->{m}{post}; }"
     }
   ],
   "children": {
