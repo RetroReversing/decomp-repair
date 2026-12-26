@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_pivot_fallthrough_state_switch",
+  "description": "m2c's balanced compare tree for a 3-case state-machine `switch` (cases `0`, `1`, `2` with `0 -> 1 -> 2` fallthrough and a shared `default` resetting state and jumping to the trailing return): `if (v != 1) { if (v >= 2) { if (v != 2) { DEF; goto end; } goto c2; } if (v != 0) { DEF; goto end; } c0; goto c1; } c1: head; if (!(cond)) { c2: c2; return r1; } end: return r0;`. Rewriting it as `switch (v)` with fallthrough cases `0`, `1`, `2` and `default` restores GCC 2.7.2's pivot-1 compare tree (`beq $v1, $s1; slti $v0, $v1, 2; beql`) and `s1 = 1` saved register. Case: `func_8003D7D4` (63 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **620 -> 0** (and **780 -> 160** under `-O2`).",
+  "families": [
+    "m2c_pivot_fallthrough_state_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<c1>\\d+)\\) \\{\\n[ \\t]*if \\((?P=v) >= (?P<c2>\\d+)\\) \\{\\n[ \\t]*if \\((?P=v) != (?P=c2)\\) \\{\\n[ \\t]*(?P<def1>[^\\n]+;\\n)[ \\t]*goto (?P<lend>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*goto (?P<lc2>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=v) != (?P<c0>\\d+)\\) \\{\\n[ \\t]*(?P=def1)[ \\t]*goto (?P=lend);\\n[ \\t]*\\}\\n(?P<b0>[\\s\\S]+?)[ \\t]*goto (?P<lc1>@IDENT@);\\n(?P=ind)\\}\\n(?P=lc1):\\n(?P<b1>[\\s\\S]+?)[ \\t]*if \\(!\\((?P<cond>[^\\n]+)\\)\\) \\{\\n(?P=lc2):\\n(?P<b2>[\\s\\S]+?)[ \\t]*\\}\\n(?P=lend):\\n(?P<ret>[ \\t]*return [^;]+;\\n)",
+      "where": [
+        {
+          "asm_matches": "slti\\s+\\$\\w+,\\s*\\$\\w+,\\s*0?x?2\\b"
+        }
+      ],
+      "replace": "{ind}switch ({v}) {\n{ind}case {c0}:\n{b0}{ind}case {c1}:\n{b1}{ind}    if ({cond}) {\n{ind}        break;\n{ind}    }\n{ind}case {c2}:\n{b2}{ind}default:\n{def1}{ind}    break;\n{ind}}\n{ret}"
+    }
+  ],
+  "children": {
+    "all": "m2c_pivot_fallthrough_state_switch"
+  }
+}
