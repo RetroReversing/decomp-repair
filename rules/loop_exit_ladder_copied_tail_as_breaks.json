@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "loop_exit_ladder_copied_tail_as_breaks",
+  "description": "An endless loop's end written as one ladder of the exits' negations, `if (!P) { TAIL; continue; } v = 1; if (!A) { if (!B || x != K || (S, v = f(), v == 0)) { if (B) { if (x != K) v = 0; else { v = 0; if (!C) { TAIL; continue; } } } else { v = 0; if (!C) { TAIL; continue; } } } } break;`: the exits one after another inside `if (P)`, each setting its value and breaking (`if (A) { v = 1; break; } if (B && x == K) { S; v = f(); if (v) break; } if (B && x != K) { v = 0; break; } if (C) { v = 0; break; }`), and TAIL once at the loop's end. Case: a 186-instruction N64 menu loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 4306 -> 3256 from the best, 1171 -> 0 at the end.",
+  "families": [
+    "loop_exit_ladder_copied_tail_as_breaks"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\(!(?P<p>@IDENT@@PARENS@|@PARENS@)\\) \\{\\s*(?P<tail>[^;{}]+;)\\s*continue;\\s*\\}\\s*(?P<v>@IDENT@) = (?P<one>\\w+);\\s*if \\(!(?P<a>@PARENS@)\\) \\{\\s*if \\(!(?P<b>@PARENS@) \\|\\| (?P<x>@IDENT@) != (?P<k>\\w+) \\|\\| \\((?P<s>[^,;(){}]+), (?P=v) = (?P<d>@IDENT@@PARENS@), (?P<m>\\((?P=v) & 0xFF\\)|(?P=v)) == 0\\)\\) \\{\\s*if (?P=b) \\{\\s*if \\((?P=x) != (?P=k)\\) (?:\\{\\s*)?(?P=v) = (?P<zero>\\w+);\\s*(?:\\}\\s*)?else \\{\\s*(?P=v) = (?P=zero);\\s*if \\(!(?P<c>@PARENS@)\\) \\{\\s*(?P=tail)\\s*continue;\\s*\\}\\s*\\}\\s*\\} else \\{\\s*(?P=v) = (?P=zero);\\s*if \\(!(?P=c)\\) \\{\\s*(?P=tail)\\s*continue;\\s*\\}\\s*\\}\\s*\\}\\s*\\}\\s*break;[ \\t]*\\n(?P<e>[ \\t]*)\\}",
+      "replace": "{i}if ({p}) {\n{i}    if {a} {\n{i}        {v} = {one};\n{i}        break;\n{i}    }\n{i}    if ({b} && {x} == {k}) {\n{i}        {s};\n{i}        {v} = {d};\n{i}        if ({m}) {\n{i}            break;\n{i}        }\n{i}    }\n{i}    if ({b} && {x} != {k}) {\n{i}        {v} = {zero};\n{i}        break;\n{i}    }\n{i}    if {c} {\n{i}        {v} = {zero};\n{i}        break;\n{i}    }\n{i}}\n{i}{tail}\n{e}}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "loop_exit_ladder_copied_tail_as_breaks"
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "record_run_counter_step_each",
+  "description": "A straight run of 0x10-byte records (N64 vertices) filled from halfword fields of a parameter, each followed by `G += 1;`, as m2c drafts it after GCC 2.7.2's scheduler has gathered the counter's stores: `t = G;` at the top, one local a record (`p_2 = p + 0x10; M2C_FIELD(p, u16 *, 0x10) = ..;`), two or three `G = t + n;` side by side, and each record's third halfword stored below its constants. Written back as one stepped cursor, halfword members of a record on both sides, the third copy above the constants and one `G += 1;` a record. The members matter: a store to a scalar global may pass a read marked as in a struct and not one through a plain `u16 *`, and flow.c deletes a counter store that directly follows another unless a read stands between them. Case: a 108-instruction N64 box-vertex leaf (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), eight vertices: m2c's draft 10695 -> 0 in this one child. The rule does not count records against the last `G = t + n;`: where they differ the constants differ and the judge refuses it.",
+  "families": [
+    "record_run_counter_step_each"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n(?=[\\s\\S]*?\\n[ \\t]*(?P=g) = (?P=t) \\+ 1;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>(?P<r>\\w+?)_\\d+) = (?P=r)(?:_\\d+)? \\+ (?P<k>0x10|16);[ \\t]*\\n(?:[ \\t]{0,40}@SAME:g@ = @SAME:t@ \\+ \\d\\w{0,9};\\n)?[ \\t]*M2C_FIELD\\((?P=r)(?:_\\d+)?, (?:u16|s16|unsigned short|short) \\*, (?P=k)\\) = (?:\\([us]16\\) )?M2C_FIELD\\((?P<a>@IDENT@), (?:u16|s16|unsigned short|short) \\*, (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+      "replace": "{lead}{r} = {r} + {k};\n{lead}((HalfwordRecord *) {r})->h[0] = ((HalfwordRecord *) {a})->h[{=b / 2}];",
+      "declare_above": "typedef struct { u16 h[8]; } HalfwordRecord;",
+      "must_vanish": [
+        "n"
+      ],
+      "drop_unused": [
+        "n"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<consts>M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};\\n[ \\t]*M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};\\n[ \\t]*(?:M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};\\n[ \\t]*)?(?:M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};\\n[ \\t]*)?(?:M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};\\n[ \\t]*)?)M2C_FIELD\\((?P<r>\\w+?)(?:_\\d+)?, (?:u16|s16|unsigned short|short) \\*, (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?:\\([us]16\\) )?M2C_FIELD\\((?P<a>@IDENT@), (?:u16|s16|unsigned short|short) \\*, (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+      "substitute": [
+        {
+          "group": "consts",
+          "match": "M2C_FIELD\\((?P<q>\\w+?)(?:_\\d+)?, (?:u16|s16|unsigned short|short) \\*, (?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "((HalfwordRecord *) {q})->h[{=c / 2}]"
+        }
+      ],
+      "replace": "{lead}((HalfwordRecord *) {r})->h[{=o / 2}] = ((HalfwordRecord *) {a})->h[{=b / 2}];\n{lead}{same:g} += 1;\n{lead}{consts:strip}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<r>\\w+?)(?:_\\d+)?, (?:u16|s16|unsigned short|short) \\*, (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?:\\([us]16\\) )?M2C_FIELD\\((?P<a>@IDENT@), (?:u16|s16|unsigned short|short) \\*, (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*(?P<consts>M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};\\n[ \\t]*M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};(?:\\n[ \\t]*M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};)?(?:\\n[ \\t]*M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};)?(?:\\n[ \\t]*M2C_FIELD\\([^;=]{1,60}\\) = \\d\\w{0,9};)?)",
+      "substitute": [
+        {
+          "group": "consts",
+          "match": "M2C_FIELD\\((?P<q>\\w+?)(?:_\\d+)?, (?:u16|s16|unsigned short|short) \\*, (?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "((HalfwordRecord *) {q})->h[{=c / 2}]"
+        }
+      ],
+      "replace": "{lead}((HalfwordRecord *) {r})->h[{=o / 2}] = ((HalfwordRecord *) {a})->h[{=b / 2}];\n{lead}{same:g} += 1;\n{lead}{consts}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<r>\\w+?)(?:_\\d+)?, (?:u16|s16|unsigned short|short) \\*, (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?:\\([us]16\\) )?M2C_FIELD\\((?P<a>@IDENT@), (?:u16|s16|unsigned short|short) \\*, (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+      "replace": "{lead}((HalfwordRecord *) {r})->h[{=o / 2}] = ((HalfwordRecord *) {a})->h[{=b / 2}];"
+    },
+    {
+      "match": "^[ \\t]*@SAME:g@ = @SAME:t@ \\+ (?:0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "record_run_counter_step_each"
+  }
+}

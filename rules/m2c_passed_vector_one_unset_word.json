@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_passed_vector_one_unset_word",
-  "description": "A three-float frame vector a callee fills through its address, which m2c splits into the first element (`f32 sp30; .. f(&sp30, ..); .. x + sp30`) and ONE stack word it never sets (`s32 sp38; .. y + sp38`, the third element; the second is never read, so the draft does not declare it), as one `f32 sp30[3];` passed by name, the reads its elements. As drafted the word is converted (`cvt.s.w`), where the target loads it with lwc1. m2c_passed_vector_unset_words asks for both unset words declared side by side and makes no child here; this is its one-word form, with the word declared anywhere above the first element. The target must take the first element's address (`addiu $a0, $sp, 0x30`) and load the word as a float, and the word lies 4 or 8 bytes above it. Case: a 265-instruction N64 effect-zone builder whose callee subtracts two bounds vectors into the frame (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), m2c's draft with library steps: 2695 -> 2273.",
+  "description": "A three-float frame vector a callee fills through its address, which m2c splits into the first element (`f32 sp30; .. f(&sp30, ..); .. x + sp30`) and ONE stack word it never sets (`s32 sp38; .. y + sp38`, the third element; the second is never read, so the draft does not declare it), as one `f32 sp30[3];` passed by name, the reads its elements. As drafted the word is converted (`cvt.s.w`), where the target loads it with lwc1. m2c_passed_vector_unset_words asks for both unset words declared side by side and makes no child here; this is its one-word form, with the word declared anywhere above the first element. The target must take the first element's address (`addiu $a0, $sp, 0x30`) and load the word as a float, and the word lies 4 or 8 bytes above it. Case: a 265-instruction N64 effect-zone builder whose callee subtracts two bounds vectors into the frame (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), m2c's draft with library steps: 2695 -> 2273. A read that ends its statement (`G = sp18; H = sp20;`) counts too: a 245-instruction N64 camera routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 4742 -> 3900 on m2c's draft.",
   "families": [
     "m2c_passed_vector_one_unset_word"
   ],
@@ -11,7 +11,7 @@
   "order": 165,
   "sites": [
     {
-      "match": "^[ \\t]*s32 sp(?P<z>[0-9A-F]+);[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<lead>[ \\t]*)(?:M2C_UNK|f32) sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=lo)\\b)(?=[\\s\\S]*(?<![&\\w])sp(?P=lo)\\b(?!;))(?![\\s\\S]*^[ \\t]*sp(?P=lo) =(?!=))(?![\\s\\S]*\\bsp(?P=z) =(?!=))",
+      "match": "^[ \\t]*s32 sp(?P<z>[0-9A-F]+);[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<lead>[ \\t]*)(?:M2C_UNK|f32) sp(?P<lo>[0-9A-F]+);(?=[\\s\\S]*&sp(?P=lo)\\b)(?=[\\s\\S]*(?<![&\\w])sp(?P=lo)\\b)(?![\\s\\S]*^[ \\t]*sp(?P=lo) =(?!=))(?![\\s\\S]*\\bsp(?P=z) =(?!=))",
       "where": [
         {
           "asm_matches": "^addiu \\$[as]\\d, \\$sp, 0x{lo}$"
@@ -36,7 +36,7 @@
       "replace": "sp{r0}[0]"
     },
     {
-      "match": "(?<![&\\w])sp(?P<rz>@SAME:z@)\\b(?!;)",
+      "match": "(?<![&\\w])sp(?P<rz>@SAME:z@)\\b",
       "replace": "sp{same:lo}[(0x{rz} - 0x{same:lo}) / 4]",
       "required": true
     }

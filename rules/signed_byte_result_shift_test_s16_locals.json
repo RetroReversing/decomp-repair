@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "signed_byte_result_shift_test_s16_locals",
+  "description": "A call's `s8` result kept in an `s8` local that m2c tests as `(t << 0x18) != 0`, copied at the loop's end into another (`prev = t;`) that is tested as `(prev << 0x10) == 0`: the target's `sll 16` on the copy says both locals are `s16`, and the tests are plain (`t != 0`, `prev == 0`). An `s8` local is known to be extended, so its `sll 24; sra 24` before a later `s8` argument goes and the test reads another register. The callee keeps its `s8` return. Case: a 186-instruction N64 menu loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 4306 -> 2500 from the best, 1826 -> 0 at the end.",
+  "families": [
+    "signed_byte_result_shift_test_s16_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = (?P<t>@IDENT@);",
+      "replace": "{i}{p} = {t};",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s8|s32"
+          }
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 24$[\\s\\S]*^sll \\$\\w+, \\$\\w+, 16$"
+        }
+      ]
+    },
+    {
+      "match": "\\(@SAME:t@ << (?:0x18|24)\\) (?P<o>[!=]=) 0\\b",
+      "replace": "{same:t} {o} 0"
+    },
+    {
+      "match": "\\(@SAME:p@ << (?:0x10|16)\\) (?P<o>[!=]=) 0\\b",
+      "replace": "{same:p} {o} 0",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)s8 @SAME:t@;",
+      "replace": "{i}s16 {same:t};",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?:s8|s32) @SAME:p@;",
+      "replace": "{i}s16 {same:p};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "signed_byte_result_shift_test_s16_locals"
+  }
+}
