@@ -308,3 +308,17 @@ fn dispatch_many_answers_like_dispatch_in_order() {
     }
     assert_eq!(dispatch_many("", 2), "");
 }
+
+/// The `words` of a negative double constant are over 2^63: read as a float they lost their low bits, and `-0.9375` was written
+/// as `-0.9375000000000107`.
+#[test]
+fn a_negative_doubles_bits_stay_exact_through_the_json_calls() {
+    let source = "extern f64 D_80001000;\nf64 scaled(f64 x) {\n    return x * D_80001000;\n}\n";
+    let asm = "glabel scaled\nlui $at, %hi(D_80001000)\nldc1 $f0, %lo(D_80001000)($at)\nmul.d $f0, $f12, $f0\njr $ra\nnop\n";
+    let bits = (-0.9375f64).to_bits();
+    let context = format!("{{\"source\": {source:?}, \"name\": \"scaled\", \"header\": \"\", \"arch\": \"mips\", \"asm\": {asm:?}, \"flags\": [], \"words\": {{\"D_80001000\": {bits}}}}}");
+    let request = Value::from_json(&format!("{{\"module\": \"double_literal_global\", \"context\": {context}}}")).unwrap();
+    assert!(request.to_json(None).contains(&format!(":{bits}")), "{}", request.to_json(None));
+    let made = children(&run_one_call(&request));
+    assert!(made.iter().any(|(_, s)| s.contains("x * (-0.9375)")), "{made:?}");
+}
