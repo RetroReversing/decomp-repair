@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_linked_list_append_if_null_for",
+  "description": "m2c's singly-linked list append drafted as `t = *head; cur = t; if (t != NULL) { if (NEXT != 0) { do { cur = NEXT; } while (NEXT != 0); } NEXT = node; } else { *head = node; }`, restored to `if (*head == NULL) { *head = node; } else { for (cur = *head; NEXT != 0; cur = NEXT) {} NEXT = node; }`, dropping unused `t`. On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, this changes `beql $v1, $zero` back to `lw $v0, 0($a0); bnez $v0, L; addu $v1, $v0, $zero`. Gated on `bnez $r, L; addu $r2, $r, $zero` in the target assembly. Case: a 15-instruction N64 singly-linked list append (`func_8005F46C`), 405 -> 0 under `-g`.",
+  "families": [
+    "m2c_linked_list_append_if_null_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\*(?P<head>@IDENT@);\\s*\\n(?P=lead)(?P<cur>@IDENT@)\\s*=\\s*(?P=t);\\s*\\n(?P=lead)if\\s*\\(\\s*(?P=t)\\s*!=\\s*NULL\\s*\\)\\s*\\{\\s*\\n[ \\t]*if\\s*\\(\\s*(?P<next_cond>M2C_FIELD\\((?P=cur),\\s*[^\\n;]+?\\))\\s*!=\\s*0\\s*\\)\\s*\\{\\s*\\n[ \\t]*do\\s*\\{\\s*\\n[ \\t]*(?P=cur)\\s*=\\s*(?P<next_ptr>M2C_FIELD\\((?P=cur),\\s*[^\\n;]+?\\));\\s*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=next_cond)\\s*!=\\s*0\\s*\\);\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*(?P=next_ptr)\\s*=\\s*(?P<node>@IDENT@);\\s*\\n(?P=lead)\\}\\s*else\\s*\\{\\s*\\n[ \\t]*\\*(?P=head)\\s*=\\s*(?P=node);\\s*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^bnez (?P<r>\\$\\w+), [^\\n]+\\n(?:addu|or|move) \\$\\w+, (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}if (*{head} == NULL) {\n{lead}    *{head} = {node};\n{lead}} else {\n{lead}    for ({cur} = *{head}; {next_cond} != 0; {cur} = {next_ptr}) {\n{lead}    }\n{lead}    {next_ptr} = {node};\n{lead}}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_linked_list_append_if_null_for"
+  }
+}
