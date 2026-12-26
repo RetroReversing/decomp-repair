@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "dead_member_store_before_zero_store",
+  "description": "A lone `SYM = 0;` in a loop (one arm of a `switch`) whose address the target keeps in a saved register, `sw $zero, %lo(SYM)($sN)`, where ours builds it in place (`lui $v0, %hi(SYM)` in a branch slot, `beq` for `beql`). The address of one store lives one instruction and is read once, too little for loop.c to move it; the target's pseudo was read twice. A first store of a member the loop also passes to a call, `SYM = p->id; SYM = 0;`, is dead: flow deletes it after the loop pass has moved the address, so no instruction of it is left (`SYM = 0;` twice does not do it, cse drops the second). 955 -> 0. Case: a 161-instruction N64 zone scan (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
+  "families": [
+    "dead_member_store_before_zero_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?P<call>\\b@IDENT@\\((?P<v>@IDENT@->@IDENT@)\\);)(?P<mid>\\s*\\}?\\s*break;\\s*(?:case [^:;{}]+|default):)(?P<l>\\s*)(?P<s>[A-Za-z_]\\w*) = 0;(?=\\s*break;)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$zero, %lo\\({s}\\)\\(\\$s\\d\\)$"
+        }
+      ],
+      "replace": "{call}{mid}{l}{s} = {v};{l}{s} = 0;"
+    }
+  ],
+  "children": {
+    "all": "dead_member_store_before_zero_store"
+  }
+}
