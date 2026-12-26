@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "member_ptr_load_then_add_offset",
+  "description": "A byte-pointer local loaded from a struct member with a constant offset added in one statement (`p = base->field + 0x68;`), split into load then compound add (`p = base->field; p += 0x68;`). When the pointer is held in a saved register (`$s0`-`$s7`), KMC GCC 2.7.2 -O2 -g otherwise loads the member into `$v0` and emits `addiu $s1, $v0, 0x68` instead of loading directly into `$s1` and stepping it in place (`lw $s1, 0x80($s0); ... addiu $s1, $s1, 0x68`). Case: `func_8002B020` (69 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **10 -> 0** (`byte-identical`).",
+  "families": [
+    "member_ptr_load_then_add_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)->(?P<field>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|void) \\*"
+          }
+        },
+        {
+          "asm_matches": "lw[ \\t]+(?P<r>\\$s[0-7]),[^\\n]*\\n[\\s\\S]*?addiu[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)"
+        }
+      ],
+      "replace": "{lead}{p} = {base}->{field};\n{lead}{p} += {k};"
+    }
+  ],
+  "children": {
+    "all": "member_ptr_load_then_add_offset"
+  }
+}
