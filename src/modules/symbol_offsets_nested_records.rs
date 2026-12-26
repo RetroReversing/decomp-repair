@@ -12,15 +12,17 @@
 //! The base symbol is declared again as the array: the record type through a cast of its address makes GCC form the
 //! address on its own, and is much worse than the untouched draft.
 //!
+//! One index alone over adjacent words that fill the scale (`*(&D_A + t)`, `*(&D_A4 + t)`, `t = i * 8`) is `D_A[i][k]`.
+//!
 //! Faithfulness: every offset must be linear in one outer index and at most one inner index, with the same two scales
 //! everywhere; the symbols must lie within one record (by `D_<address>`, or by the listing's instruction words); no two fields may overlap; every use of the base symbol
 //! in the function must be one of these reads. The width of `*(&D + x)` is the target's own load or store of `%lo(D)`.
 //!
-//! Case: an N64 line-sound starter (KMC GCC 2.7.2 -O2 -g).
+//! Cases: an N64 line-sound starter and a voice-group pan (KMC GCC 2.7.2 -O2 -g).
 //!
 //! Rule capability considered: a rule cannot reduce a scaled sum to its coefficients, nor lay a record out from the
 //! addresses of several symbols.
-use super::integer_repair_support::{edit, view, IDENT};
+use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{finditer, group, re, slice};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,6 +43,8 @@ const FAMILY: &str = "symbol_offsets_nested_records";
 type Text = Vec<char>;
 /// A linear form: each index's coefficient, the constant under `""`.
 type Linear = BTreeMap<String, i64>;
+/// The locals that hold a scaled index, with their statement's place.
+type Temps = BTreeMap<String, (Linear, (usize, usize))>;
 
 fn text(x: &[char]) -> String {
     x.iter().collect()
@@ -181,7 +185,7 @@ fn build(source: &[char], name: &[char], asm: &[char]) -> Option<Text> {
     let types = symbol_types(asm);
     let linked = addresses(asm);
     // `t = i * S;`, set once: read where nothing since could have changed `i`
-    let mut temps: BTreeMap<String, (Linear, (usize, usize))> = BTreeMap::new();
+    let mut temps: Temps = BTreeMap::new();
     for m in all(&format!(r"(?m)^[ \t]*(?P<v>{IDENT}) = (?P<e>[\w \t()*+]+);[ \t]*\n")) {
         let v = text(group(clean, &m, 1));
         if let Some(form) = Parser::read(&text(group(clean, &m, 2))) {
@@ -190,12 +194,18 @@ fn build(source: &[char], name: &[char], asm: &[char]) -> Option<Text> {
             }
         }
     }
+    // a call can change a global index, not a local or parameter whose address is never taken
+    let own = |v: &str| {
+        let from = (0..part.opening).rev().find(|&i| matches!(clean[i], ';' | '}')).map_or(0, |i| i + 1);
+        re(&format!(r"\b\w+ {v}\s*[,)]")).search(slice(clean, from, part.opening), 0).is_some() || all(&format!(r"(?m)^[ \t]*(?:static )?{IDENT} {v};")).iter().any(|m| !text(group(clean, m, 0)).contains("static "))
+    };
+    let kept = |v: &str| own(v) && all(&format!(r"&\s*{v}\b")).is_empty();
     let same_since = |v: &str, from: usize, to: usize| {
         let between = slice(clean, from, to);
         re(&format!(r"\b{v}\s*(?:[-+*]?=(?!=)|\+\+|--)")).search(between, 0).is_none()
-            && !finditer(&re(&format!(r"\b(?P<f>{IDENT})\s*\(")), between, 0, between.len())
+            && (kept(v) || !finditer(&re(&format!(r"\b(?P<f>{IDENT})\s*\(")), between, 0, between.len())
                 .iter()
-                .any(|m| !matches!(text(group(between, m, 1)).as_str(), "if" | "while" | "for" | "switch" | "M2C_FIELD" | "return"))
+                .any(|m| !matches!(text(group(between, m, 1)).as_str(), "if" | "while" | "for" | "switch" | "M2C_FIELD" | "return")))
     };
     let close = |open: usize| {
         let mut depth = 0;
@@ -244,7 +254,9 @@ fn build(source: &[char], name: &[char], asm: &[char]) -> Option<Text> {
     }
     // The two scales: of the reads with two indices, the larger is the record's.
     let indices = |f: &Linear| f.iter().filter(|(k, _)| !k.is_empty()).map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>();
-    let mut pair = reads.iter().find_map(|r| <[(String, i64); 2]>::try_from(indices(&r.form)).ok())?;
+    let Some(mut pair) = reads.iter().find_map(|r| <[(String, i64); 2]>::try_from(indices(&r.form)).ok()) else {
+        return rows(source, clean, &part, &reads, &used, &temps);
+    };
     pair.sort_by_key(|p| -p.1);
     let [(outer, size), (inner, unit)] = pair;
     let mine: Vec<&Read> = reads
@@ -310,12 +322,53 @@ fn build(source: &[char], name: &[char], asm: &[char]) -> Option<Text> {
         let to = if nested(r) { format!("items[{inner}].m{:X}", offset(r) - first) } else { format!("m{:X}", offset(r)) };
         edits.push((r.span.0, r.span.1, cs(&format!("{}[{outer}].{to}", base.symbol))));
     }
+    finish(source, clean, &part, &mine, &used, &temps, &base.symbol, edits)
+}
+
+/// One index alone: adjacent words that fill the record are a two-dimensional array, `T[i][k]`.
+fn rows(source: &[char], clean: &[char], part: &View, reads: &[Read], used: &BTreeSet<String>, temps: &Temps) -> Option<Text> {
+    let form = |r: &Read| {
+        let mut f = r.form.iter().filter(|(k, _)| !k.is_empty());
+        f.next().filter(|_| f.next().is_none()).map(|(k, v)| (k.clone(), *v))
+    };
+    let mut indices: BTreeSet<String> = BTreeSet::new();
+    let base = reads.iter().min_by_key(|r| r.address)?;
+    let (_, size) = form(base)?;
+    let w = width(&base.ty)?;
+    let mut columns: BTreeSet<i64> = BTreeSet::new();
+    for r in reads {
+        let (index, scale) = form(r)?;
+        let at = r.address - base.address + r.form.get("").copied().unwrap_or(0);
+        if scale != size || r.ty != base.ty || at < 0 || at >= size || at % w != 0 {
+            return None;
+        }
+        indices.insert(index);
+        columns.insert(at / w);
+    }
+    let count = size / w;
+    if size % w != 0 || !(2..=8).contains(&count) || columns.len() as i64 != count {
+        return None;
+    }
+    let declared = finditer(&re(&format!(r"(?m)^extern \w+ {}(?:\[\])?;", base.symbol)), clean, 0, part.opening).into_iter().next()?;
+    let mut edits: Vec<(usize, usize, Text)> = vec![(declared[0]?, declared[1]?, cs(&format!("extern {} {}[][{count}];", base.ty, base.symbol)))];
+    for r in reads {
+        let at = r.address - base.address + r.form.get("").copied().unwrap_or(0);
+        edits.push((r.span.0, r.span.1, cs(&format!("{}[{}][{}]", base.symbol, form(r)?.0, at / w))));
+    }
+    finish(source, clean, part, &reads.iter().collect::<Vec<_>>(), used, temps, &base.symbol, edits)
+}
+
+/// The edits applied, with the scaled indices nothing else reads gone; nothing when the base symbol is used any other way.
+#[allow(clippy::too_many_arguments)]
+fn finish(source: &[char], clean: &[char], part: &View, mine: &[&Read], used: &BTreeSet<String>, temps: &Temps, symbol: &str, mut edits: Vec<(usize, usize, Text)>) -> Option<Text> {
+    let (start, end) = (part.opening + 1, part.end.min(clean.len()));
+    let all = |rx: &str| finditer(&re(rx), clean, start, end);
     let inside = |p: usize| mine.iter().any(|r| r.span.0 <= p && p < r.span.1);
-    if all(&format!(r"\b{}\b", base.symbol)).iter().any(|m| !inside(m[0].unwrap_or(0))) {
+    if all(&format!(r"\b{}\b", symbol)).iter().any(|m| !inside(m[0].unwrap_or(0))) {
         return None;
     }
     // A scaled index nothing else reads goes with its reads.
-    for v in &used {
+    for v in used {
         let at = temps[v].1;
         let decl = all(&format!(r"(?m)^[ \t]*{IDENT} {v};[ \t]*\n"));
         let [d] = &decl[..] else { continue };
@@ -382,6 +435,18 @@ s32 f(s32 j) {
         let asm = "    /* 0 80000000 3C018000 */  lui $at, %hi(gRows)\n    /* 4 80000004 90221000 */  lbu $v0, %lo(gRows)($at)\n".to_string() + ASM;
         let c = variants(&cs(&DRAFT.replace("D_80001000", "gRows")), &cs("f"), &cs(&asm));
         assert!(c[0].1.iter().collect::<String>().contains("return gRows[gI].items[j].m0;"));
+    }
+
+    #[test]
+    fn adjacent_words_at_one_index_are_rows() {
+        let one = "extern M2C_UNK D_80001008;\nextern M2C_UNK D_8000100C;\n\ns32 f(s32 i) {\n    s32 t;\n\n    t = i * 8;\n    g(*(&D_80001008 + t));\n    return *(&D_8000100C + t);\n}\n";
+        let asm = "lw $v0, %lo(D_80001008)($v0)\nlw $v0, %lo(D_8000100C)($v0)\n";
+        let get = |s: &str| variants(&cs(s), &cs("f"), &cs(asm)).first().map(|c| c.1.iter().collect::<String>());
+        let c = get(one).unwrap();
+        assert!(c.contains("extern s32 D_80001008[][2];") && c.contains("    g(D_80001008[i][0]);\n    return D_80001008[i][1];") && !c.contains(" t"), "{c}");
+        // a column nothing reads, and an index the call may change
+        assert!(get(&one.replace("i * 8", "i * 0xC")).is_none());
+        assert!(!get(&one.replace("f(s32 i)", "f(void)")).is_some_and(|c| c.contains("[i][1]")));
     }
 
     #[test]
