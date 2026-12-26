@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "sentinel_or_negated_flag_return_nested_if",
+  "description": "Inverts `if (idx == K || !(arr[idx].flags & MASK)) { return r; }` into `if (idx != K) { __typeof__(&(arr[idx])) __ent = &(arr[idx]); if (!(__ent->flags & MASK)) { return r; } } else { return r; }` when the target MIPS assembly emits `beq` for the sentinel followed by `andi`/`bnez` jumping past a `j` to the return block (and `addu base, base, off`). Under GCC 2.7.2 KMC, the short-circuit `||` emits `beqz` directly to the return block (`790` under `-O2 -g`, `10` under `-fno-expensive-optimizations -g`), while the inverted nested `if`/`else` with cached element pointer matches byte-identically under plain `-O2 -g`. Case: rainbow-six `func_8002771C` (148 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): `cand1.c` 790 -> 0 (`10 -> 0` under `-fno-expensive-optimizations -g`).",
+  "families": [
+    "sentinel_or_negated_flag_return_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "andi",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<idx>@IDENT@)[ \\t]*==[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\|\\|[ \\t]*!\\((?P<elem>[^;\\n]+?)\\.(?P<fld>@IDENT@)[ \\t]*&[ \\t]*(?P<mask>0[xX][0-9A-Fa-f]+|\\d+)\\)\\)[ \\t]*\\{\\n[ \\t]*return[ \\t]+(?P<ret>[^;\\n]+);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^beq \\$\\w+, \\$\\w+, \\S+[\\s\\S]*?^andi (?P<r>\\$\\w+), \\$\\w+, (?:0x)?{mask}\\n^bnez (?P=r), \\S+\\n^nop\\n(?:\\S+:\\n)?^j \\S+$"
+        }
+      ],
+      "replace": "{lead}if ({idx} != {k}) {\n{lead}    __typeof__(&{elem}) __ent = &{elem};\n{lead}    if (!(__ent->{fld} & {mask})) {\n{lead}        return {ret};\n{lead}    }\n{lead}} else {\n{lead}    return {ret};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "sentinel_or_negated_flag_return_nested_if"
+  }
+}
