@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "m2c_load_block_dxt_unsigned_ladder_expression",
+  "description": "The 8 bit and 32 bit twin of m2c_load_block_dxt_ladder_expression: m2c's ladder for the last word of the SDK's gDPLoadBlock when the texture's width is a `u16`, `a = W; c = a >> 3; d = 0x800; if (c != 0) d = c + 0x7FF; l = (((a * H) + 1) >> 1) - 1; if (l >= 0x800) l = 0x7FF; if (c != 0) r = (d / c) & 0xFFF; else r = d & 0xFFF; word = ((l & 0xFFF) << 12) | 0x07000000 | r;`, written back as the one expression `MIN(texels - 1, 2047)` and `CALC_DXT(w, bytes)` expand to. The width is non-negative, so GCC shifts it without a bias and reads it once, a shape the 16 bit rule (a biased quarter read twice) does not take. The shift gives the texel size (3: 8 bit, 1: 32 bit), written `w * 1 / 8` and `w * 4 / 8` as in the macro. A second site takes the 16 bit ladder when m2c reads the width straight from the texture both times, without the reload of its pointer that rule asks for, and allows pointer steps between the ladder and the store. Case: an N64 sprite drawer and its scaled twin (743 and 1144 instructions, KMC GCC 2.7.2 -O2 -mips3), four loads each: with only the three unsigned ladders left as m2c wrote them 4165 -> 0; m2c's drafts 49500 -> 44680 and 64319 -> 57114.",
+  "families": [
+    "m2c_load_block_dxt_unsigned_ladder_expression"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "div"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<e>[^;{}=]+?);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*(?P<c>@IDENT@) = \\(?(?:\\((?:s32|int)\\) )?(?P=a) >> (?P<s>[13])\\)?;\\s*(?P<d>@IDENT@) = 0x800;\\s*if \\((?:\\((?:s32|int)\\) )?(?P=c) (?:!=|>) 0\\) \\{\\s*(?P=d) = (?P=c) \\+ 0x7FF;\\s*\\}\\s*(?P<l>@IDENT@) = (?P<x>[^;{}=]+?) - 1;\\s*if \\((?P=l) >= 0x800\\) \\{\\s*(?P=l) = 0x7FF;\\s*\\}\\s*if \\((?:\\((?:s32|int)\\) )?(?P=c) (?:!=|>) 0\\) \\{\\s*(?P<r>@IDENT@) = \\((?P=d) / (?:\\((?:s32|int)\\) )?(?P=c)\\) & 0xFFF;\\s*\\} else \\{\\s*(?P=r) = (?P=d) & 0xFFF;\\s*\\}[ \\t]*\\n(?P<mid2>[^{}]*?)[ \\t]*(?P<st>[^;{}=]+?) = (?:\\((?:s32|int|u32)\\) )?\\(?\\(\\((?P=l) & 0xFFF\\) << (?:0xC|12)\\) \\| (?P<t>0x0?[0-7]000000) \\| (?P=r)\\)?;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, 0x7FF$"
+        }
+      ],
+      "replace": "{mid}{mid2}{lead}{st} = {t} | ((({x} - 1 < 0x7FF ? {x} - 1 : 0x7FF) & 0xFFF) << 12) | (((0x800 + (1 > ({e} * {=(11 - 3 * s) / 2} / 8) ? 1 : ({e} * {=(11 - 3 * s) / 2} / 8)) - 1) / (1 > ({e} * {=(11 - 3 * s) / 2} / 8) ? 1 : ({e} * {=(11 - 3 * s) / 2} / 8))) & 0xFFF);",
+      "substitute": [
+        {
+          "group": "x",
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "({e})"
+        }
+      ],
+      "must_vanish": [
+        "a",
+        "c",
+        "d",
+        "l",
+        "r"
+      ],
+      "drop_unused": [
+        "a",
+        "c",
+        "d",
+        "l",
+        "r"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<w>[^;{}=]+?);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*(?P<b>@IDENT@) = (?P=a);\\s*if \\((?:\\(s32\\) )?(?P=a) < 0\\) \\{\\s*(?P=b) = (?P=a) \\+ 3;\\s*\\}\\s*(?P<c>@IDENT@) = \\(?(?:\\(s32\\) )?(?P=b) >> 2\\)?;\\s*(?P<d>@IDENT@) = 0x800;\\s*if \\((?P=c) > 0\\) \\{\\s*(?P=d) = (?P=c) \\+ 0x7FF;\\s*\\}\\s*(?P<f>@IDENT@) = (?P=w);\\s*(?P<l>@IDENT@) = \\((?P=f) \\* (?P<h>[^;{}=]+?)\\) - 1;\\s*if \\((?P=l) >= 0x800\\) \\{\\s*(?P=l) = 0x7FF;\\s*\\}\\s*(?P<g>@IDENT@) = (?P=f);\\s*if \\((?:\\(s32\\) )?(?P=f) < 0\\) \\{\\s*(?P=g) = (?P=f) \\+ 3;\\s*\\}\\s*(?P<o>@IDENT@) = \\(?(?:\\(s32\\) )?(?P=g) >> 2\\)?;\\s*if \\((?P=o) <= 0\\) \\{\\s*(?P<r>@IDENT@) = (?P=d) & 0xFFF;\\s*\\} else \\{\\s*(?P=r) = \\((?P=d) / (?P=o)\\) & 0xFFF;\\s*\\}[ \\t]*\\n(?P<mid2>[^{}]*?)[ \\t]*(?P<st>[^;{}=]+?) = (?:\\(s32\\) )?\\(?\\(\\((?P=l) & 0xFFF\\) << (?:0xC|12)\\) \\| (?P<t>0x0?[0-7]000000) \\| (?P=r)\\)?;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, 0x7FF$"
+        }
+      ],
+      "replace": "{mid}{mid2}{lead}{st} = {t} | ((({w} * {h} - 1 < 0x7FF ? {w} * {h} - 1 : 0x7FF) & 0xFFF) << 12) | (((0x800 + (1 > ({w} * 2 / 8) ? 1 : ({w} * 2 / 8)) - 1) / (1 > ({w} * 2 / 8) ? 1 : ({w} * 2 / 8))) & 0xFFF);",
+      "must_vanish": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "f",
+        "l",
+        "g",
+        "o",
+        "r"
+      ],
+      "drop_unused": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "f",
+        "l",
+        "g",
+        "o",
+        "r"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_load_block_dxt_unsigned_ladder_expression"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "callee_u16_param_andi_narrow",
+  "description": "The u16 counterpart of callee_s16_param_sra_narrow, for a call the module's callee_u16_param_narrow does not see: a callee whose prototype has a word parameter where the target masks that argument register to a halfword at the call (`andi $aN, $x, 0xFFFF` before the jal or in its slot). callee_u16_param_narrow reads the calls of the function's own body; when the call stands in a `static inline` helper of the file, taken there from its own match, only the prototype and the target's listing are left to go by. Case: a scaled N64 sprite drawer (1144 instructions, KMC GCC 2.7.2 -O2) with a matched size helper inlined, whose halfword counter was sign-extended (`sll; sra`) for a word parameter, 300 -> 0.",
+  "families": [
+    "callee_u16_param_andi_narrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[A-Za-z_][\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?P<pre>)[ \\t]*)(?:s32|int|u32)(?P<post>[ \\t]*[,)][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\nandi \\$a0, \\$\\w+, 0xFFFF|andi \\$a0, \\$\\w+, 0xFFFF\\n(?:[a-z][^\\n]*\\n)?jal {f})$"
+        }
+      ],
+      "replace": "{head}u16{post}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[A-Za-z_][\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?P<pre>[^,()]*,)[ \\t]*)(?:s32|int|u32)(?P<post>[ \\t]*[,)][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\nandi \\$a1, \\$\\w+, 0xFFFF|andi \\$a1, \\$\\w+, 0xFFFF\\n(?:[a-z][^\\n]*\\n)?jal {f})$"
+        }
+      ],
+      "replace": "{head}u16{post}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[A-Za-z_][\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?P<pre>[^,()]*,[^,()]*,)[ \\t]*)(?:s32|int|u32)(?P<post>[ \\t]*[,)][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\nandi \\$a2, \\$\\w+, 0xFFFF|andi \\$a2, \\$\\w+, 0xFFFF\\n(?:[a-z][^\\n]*\\n)?jal {f})$"
+        }
+      ],
+      "replace": "{head}u16{post}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[A-Za-z_][\\w \\t*]*?\\b(?P<f>@IDENT@)[ \\t]*\\((?P<pre>[^,()]*,[^,()]*,[^,()]*,)[ \\t]*)(?:s32|int|u32)(?P<post>[ \\t]*[,)][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:jal {f}\\nandi \\$a3, \\$\\w+, 0xFFFF|andi \\$a3, \\$\\w+, 0xFFFF\\n(?:[a-z][^\\n]*\\n)?jal {f})$"
+        }
+      ],
+      "replace": "{head}u16{post}"
+    }
+  ],
+  "children": {
+    "all": "callee_u16_param_andi_narrow"
+  }
+}

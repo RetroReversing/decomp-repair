@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "m2c_table_entry_touch_load_static_inline",
+  "description": "m2c's written-out copies of a small cache helper of the same file: an entry of a table behind a pointer gets the time of use and is loaded when it is empty, `p = off + T; p->time = now(); if (p->data == 0) { *(off + T) = load(A, (s16) id); flush(*(off + T), *size(A, (u32) (s16) id)); }`, each as one call of a `static inline` with an `s16` parameter that indexes the typed table. The pointer `T`, in memory, is read again after every call and the index is scaled once, as in the target; m2c's `off` local and raw sums tie the copies together instead. Where the next statement tests a halfword of the entry's data (`if (M2C_FIELD(*(s32 *)(T + off), u16 *, 2) & K)`), the call returns it, as the file's own flag getter does. The stride comes from the `off = (s16) id * K;` above. A second site takes the copy whose `now()` m2c doubled into both arms of the `if` before it. Case: an N64 sprite drawer and its scaled twin (743 and 1144 instructions, KMC GCC 2.7.2 -O2 -mips3), six copies each: with only the copies left as m2c wrote them 7160 -> 605, then typed_record_loops 0.",
+  "families": [
+    "m2c_table_entry_touch_load_static_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = \\(?(?P<o>@IDENT@) \\+ (?P<t>D_[0-9A-F]{8})\\)?;(?P<gap>[^{}]*?)\\s*M2C_FIELD\\((?P=p), s32 \\*, 4\\) = (?P<now>@IDENT@)\\(\\);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*if \\(M2C_FIELD\\((?P=p), s32 \\*, 0\\) == 0\\) \\{\\s*\\*\\(s32 \\*\\)\\((?P=o) \\+ (?P=t)\\) = (?P<load>@IDENT@)\\((?P<arc>@IDENT@), \\(s16\\) (?P<id>@IDENT@)\\);\\s*(?P<flush>@IDENT@)\\(\\*(?:\\(s32 \\*\\))+ ?\\((?P=o) \\+ (?P=t)\\), \\*\\(s32 \\*\\) ?(?P<size>@IDENT@)\\((?P=arc), (?:\\(u32\\) )?\\(s16\\) (?P=id)\\)\\);\\s*\\}(?P<skip>[^{}()]*?)(?P<if>\\s*(?:\\} else )?if \\()M2C_FIELD\\(\\*\\(s32 \\*\\)\\((?P=t) \\+ (?P=o)\\), u16 \\*, (?P<q>0x[0-9A-F]+|\\d+)\\)",
+      "nearest": "^[ \\t]*{o} = \\(s16\\) {id} \\* (?P<k>0x[0-9A-F]+|\\d+);",
+      "replace": "{gap}\n{mid}{skip}{if}__touch_table_entry_half_{q}((s16) {id})",
+      "drop_unused": [
+        "p"
+      ],
+      "declare_above": "static inline u16 __touch_table_entry_half_{q}(s16 id) { struct Entry { s32 data; s32 time; u8 pad[{k} - 8]; }; ((struct Entry *) {t})[id].time = {now}(); if (((struct Entry *) {t})[id].data == 0) { ((struct Entry *) {t})[id].data = (s32) {load}({arc}, id); {flush}(((struct Entry *) {t})[id].data, *(s32 *) {size}({arc}, id)); } { struct Entry *r = &((struct Entry *) {t})[id]; return *(u16 *) (r->data + {q}); } }"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<now>@IDENT@)\\(\\);\\s*\\} else \\{[ \\t]*\\n(?P<arm>[^{}]*?)[ \\t]*(?P=v) = (?P=now)\\(\\);\\s*\\}[ \\t]*\\n(?P<between>[^{}]*?)(?P<lead>[ \\t]*)(?P<p>@IDENT@) = \\(?(?P<o>@IDENT@) \\+ (?P<t>D_[0-9A-F]{8})\\)?;(?P<gap>[^{}]*?)\\s*M2C_FIELD\\((?P=p), s32 \\*, 4\\) = (?P=v);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*if \\(M2C_FIELD\\((?P=p), s32 \\*, 0\\) == 0\\) \\{\\s*\\*\\(s32 \\*\\)\\((?P=o) \\+ (?P=t)\\) = (?P<load>@IDENT@)\\((?P<arc>@IDENT@), \\(s16\\) (?P<id>@IDENT@)\\);\\s*(?P<flush>@IDENT@)\\(\\*(?:\\(s32 \\*\\))+ ?\\((?P=o) \\+ (?P=t)\\), \\*\\(s32 \\*\\) ?(?P<size>@IDENT@)\\((?P=arc), (?:\\(u32\\) )?\\(s16\\) (?P=id)\\)\\);\\s*\\}(?P<skip>[^{}()]*?)(?P<if>\\s*(?:\\} else )?if \\()M2C_FIELD\\(\\*\\(s32 \\*\\)\\((?P=t) \\+ (?P=o)\\), u16 \\*, (?P<q>0x[0-9A-F]+|\\d+)\\)",
+      "nearest": "^[ \\t]*{o} = \\(s16\\) {id} \\* (?P<k>0x[0-9A-F]+|\\d+);",
+      "replace": "{lead}} else {\n{arm}{lead}}\n{between}{gap}\n{mid}{skip}{if}__touch_table_entry_half_{q}((s16) {id})",
+      "drop_unused": [
+        "p",
+        "v"
+      ],
+      "declare_above": "static inline u16 __touch_table_entry_half_{q}(s16 id) { struct Entry { s32 data; s32 time; u8 pad[{k} - 8]; }; ((struct Entry *) {t})[id].time = {now}(); if (((struct Entry *) {t})[id].data == 0) { ((struct Entry *) {t})[id].data = (s32) {load}({arc}, id); {flush}(((struct Entry *) {t})[id].data, *(s32 *) {size}({arc}, id)); } { struct Entry *r = &((struct Entry *) {t})[id]; return *(u16 *) (r->data + {q}); } }"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<now>@IDENT@)\\(\\);\\s*\\} else \\{[ \\t]*\\n(?P<arm>[^{}]*?)[ \\t]*(?P=v) = (?P=now)\\(\\);\\s*\\}[ \\t]*\\n(?P<between>[^{}]*?[ \\t]*(?P<o>@IDENT@) = \\(s16\\) (?P<id>@IDENT@) \\* (?P<k>0x[0-9A-F]+|\\d+);[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<p>@IDENT@) = \\(?(?P=o) \\+ (?P<t>D_[0-9A-F]{8})\\)?;(?P<gap>[^{}]*?)\\s*M2C_FIELD\\((?P=p), s32 \\*, 4\\) = (?P=v);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*if \\(M2C_FIELD\\((?P=p), s32 \\*, 0\\) == 0\\) \\{\\s*\\*\\(s32 \\*\\)\\((?P=o) \\+ (?P=t)\\) = (?P<load>@IDENT@)\\((?P<arc>@IDENT@), \\(s16\\) (?P=id)\\);\\s*(?P<flush>@IDENT@)\\(\\*(?:\\(s32 \\*\\))+ ?\\((?P=o) \\+ (?P=t)\\), \\*\\(s32 \\*\\) ?(?P<size>@IDENT@)\\((?P=arc), (?:\\(u32\\) )?\\(s16\\) (?P=id)\\)\\);\\s*\\}(?P<skip>[^{}()]*?)(?P<if>\\s*(?:\\} else )?if \\()M2C_FIELD\\(\\*\\(s32 \\*\\)\\((?P=t) \\+ (?P=o)\\), u16 \\*, (?P<q>0x[0-9A-F]+|\\d+)\\)",
+      "replace": "{lead}} else {\n{arm}{lead}}\n{between}{gap}\n{mid}{skip}{if}__touch_table_entry_half_{q}((s16) {id})",
+      "drop_unused": [
+        "p",
+        "v"
+      ],
+      "declare_above": "static inline u16 __touch_table_entry_half_{q}(s16 id) { struct Entry { s32 data; s32 time; u8 pad[{k} - 8]; }; ((struct Entry *) {t})[id].time = {now}(); if (((struct Entry *) {t})[id].data == 0) { ((struct Entry *) {t})[id].data = (s32) {load}({arc}, id); {flush}(((struct Entry *) {t})[id].data, *(s32 *) {size}({arc}, id)); } { struct Entry *r = &((struct Entry *) {t})[id]; return *(u16 *) (r->data + {q}); } }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = \\(?(?P<o>@IDENT@) \\+ (?P<t>D_[0-9A-F]{8})\\)?;(?P<gap>[^{}]*?)\\s*M2C_FIELD\\((?P=p), s32 \\*, 4\\) = (?P<now>@IDENT@)\\(\\);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*if \\(M2C_FIELD\\((?P=p), s32 \\*, 0\\) == 0\\) \\{\\s*\\*\\(s32 \\*\\)\\((?P=o) \\+ (?P=t)\\) = (?P<load>@IDENT@)\\((?P<arc>@IDENT@), \\(s16\\) (?P<id>@IDENT@)\\);\\s*(?P<flush>@IDENT@)\\(\\*(?:\\(s32 \\*\\))+ ?\\((?P=o) \\+ (?P=t)\\), \\*\\(s32 \\*\\) ?(?P<size>@IDENT@)\\((?P=arc), (?:\\(u32\\) )?\\(s16\\) (?P=id)\\)\\);\\s*\\}",
+      "nearest": "^[ \\t]*{o} = \\(s16\\) {id} \\* (?P<k>0x[0-9A-F]+|\\d+);",
+      "replace": "{lead}__touch_table_entry((s16) {id});{gap}\n{mid}",
+      "drop_unused": [
+        "p"
+      ],
+      "declare_above": "static inline void __touch_table_entry(s16 id) { struct Entry { s32 data; s32 time; u8 pad[{k} - 8]; }; ((struct Entry *) {t})[id].time = {now}(); if (((struct Entry *) {t})[id].data == 0) { ((struct Entry *) {t})[id].data = (s32) {load}({arc}, id); {flush}(((struct Entry *) {t})[id].data, *(s32 *) {size}({arc}, id)); } }"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<now>@IDENT@)\\(\\);\\s*\\} else \\{[ \\t]*\\n(?P<arm>[^{}]*?)[ \\t]*(?P=v) = (?P=now)\\(\\);\\s*\\}[ \\t]*\\n(?P<between>[^{}]*?)(?P<lead>[ \\t]*)(?P<p>@IDENT@) = \\(?(?P<o>@IDENT@) \\+ (?P<t>D_[0-9A-F]{8})\\)?;(?P<gap>[^{}]*?)\\s*M2C_FIELD\\((?P=p), s32 \\*, 4\\) = (?P=v);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*if \\(M2C_FIELD\\((?P=p), s32 \\*, 0\\) == 0\\) \\{\\s*\\*\\(s32 \\*\\)\\((?P=o) \\+ (?P=t)\\) = (?P<load>@IDENT@)\\((?P<arc>@IDENT@), \\(s16\\) (?P<id>@IDENT@)\\);\\s*(?P<flush>@IDENT@)\\(\\*(?:\\(s32 \\*\\))+ ?\\((?P=o) \\+ (?P=t)\\), \\*\\(s32 \\*\\) ?(?P<size>@IDENT@)\\((?P=arc), (?:\\(u32\\) )?\\(s16\\) (?P=id)\\)\\);\\s*\\}",
+      "nearest": "^[ \\t]*{o} = \\(s16\\) {id} \\* (?P<k>0x[0-9A-F]+|\\d+);",
+      "replace": "{lead}} else {\n{arm}{lead}}\n{between}{lead}__touch_table_entry((s16) {id});{gap}\n{mid}",
+      "drop_unused": [
+        "p",
+        "v"
+      ],
+      "declare_above": "static inline void __touch_table_entry(s16 id) { struct Entry { s32 data; s32 time; u8 pad[{k} - 8]; }; ((struct Entry *) {t})[id].time = {now}(); if (((struct Entry *) {t})[id].data == 0) { ((struct Entry *) {t})[id].data = (s32) {load}({arc}, id); {flush}(((struct Entry *) {t})[id].data, *(s32 *) {size}({arc}, id)); } }"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<now>@IDENT@)\\(\\);\\s*\\} else \\{[ \\t]*\\n(?P<arm>[^{}]*?)[ \\t]*(?P=v) = (?P=now)\\(\\);\\s*\\}[ \\t]*\\n(?P<between>[^{}]*?[ \\t]*(?P<o>@IDENT@) = \\(s16\\) (?P<id>@IDENT@) \\* (?P<k>0x[0-9A-F]+|\\d+);[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<p>@IDENT@) = \\(?(?P=o) \\+ (?P<t>D_[0-9A-F]{8})\\)?;(?P<gap>[^{}]*?)\\s*M2C_FIELD\\((?P=p), s32 \\*, 4\\) = (?P=v);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*if \\(M2C_FIELD\\((?P=p), s32 \\*, 0\\) == 0\\) \\{\\s*\\*\\(s32 \\*\\)\\((?P=o) \\+ (?P=t)\\) = (?P<load>@IDENT@)\\((?P<arc>@IDENT@), \\(s16\\) (?P=id)\\);\\s*(?P<flush>@IDENT@)\\(\\*(?:\\(s32 \\*\\))+ ?\\((?P=o) \\+ (?P=t)\\), \\*\\(s32 \\*\\) ?(?P<size>@IDENT@)\\((?P=arc), (?:\\(u32\\) )?\\(s16\\) (?P=id)\\)\\);\\s*\\}",
+      "replace": "{lead}} else {\n{arm}{lead}}\n{between}{lead}__touch_table_entry((s16) {id});{gap}\n{mid}",
+      "drop_unused": [
+        "p",
+        "v"
+      ],
+      "declare_above": "static inline void __touch_table_entry(s16 id) { struct Entry { s32 data; s32 time; u8 pad[{k} - 8]; }; ((struct Entry *) {t})[id].time = {now}(); if (((struct Entry *) {t})[id].data == 0) { ((struct Entry *) {t})[id].data = (s32) {load}({arc}, id); {flush}(((struct Entry *) {t})[id].data, *(s32 *) {size}({arc}, id)); } }"
+    }
+  ],
+  "children": {
+    "all": "m2c_table_entry_touch_load_static_inline"
+  }
+}
