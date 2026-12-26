@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_shifted_counter_carried_step_for",
-  "description": "m2c's counted do-while over a narrow counter it carries three ways: the `s16` counter, a word holding it shifted up (the `sll 16; sra 16` of its sign extension) and a copy stepped ahead that is set again wherever a branch's delay slot held the `addiu`, in comma expressions and in arms: `i = 0; sh = 0 << 0x10; do { t = sh >> 0x10; n = i; n += 1; if (A[t] && (B || (n = i + 1, C))) { ..; n = i + 1; } i = n; sh = i << 0x10; } while (n < 8);`, written as the loop it was, `for (i = 0; i < 8; i++) { t = i; if (A[t] && (B || (C))) { .. } }`. Every `sh >> 0x10` reads the counter, every `n = i + 1` (statement or comma operand), `n = i; n += 1;`, `i = n;` and `sh = i << 0x10;` (bare or in a `do { } while (0)` fence) goes, and so do both locals; there is no child while the body still names either of them, so a step that is not the counter plus one is left alone. The same program then: the bound is a non-zero literal, so the first pass runs either way; the body has no `continue` or `goto`; the counter is declared `s16` and is not stepped or assigned an expression anywhere after its start. m2c_shifted_counter_shadow reads the shadow but keeps the do-while and the carried copy; dropping only the comma assignments scored worse in the case below, the step is the loop as a whole. Case: a 190-instruction N64 function with two such loops over 8 slots (KMC GCC 2.7.2 -O2): 8760 -> 7140, both loops in one child.",
+  "description": "m2c's counted do-while over a narrow counter it carries three ways: the `s16` counter, a word holding it shifted up (the `sll 16; sra 16` of its sign extension) and a copy stepped ahead that is set again wherever a branch's delay slot held the `addiu`, in comma expressions and in arms: `i = 0; sh = 0 << 0x10; do { t = sh >> 0x10; n = i; n += 1; if (A[t] && (B || (n = i + 1, C))) { ..; n = i + 1; } i = n; sh = i << 0x10; } while (n < 8);`, written as the loop it was, `for (i = 0; i < 8; i++) { t = i; if (A[t] && (B || (C))) { .. } }`. Every `sh >> 0x10` reads the counter, every `n = i + 1` (statement or comma operand), `n = i; n += 1;`, `i = n;` and `sh = i << 0x10;` (bare or in a `do { } while (0)` fence) goes, and so do both locals; there is no child while the body still names either of them, so a step that is not the counter plus one is left alone. The same program then: the bound is a non-zero literal, so the first pass runs either way; the body has no `continue` or `goto`; the counter is declared `s16` and is not stepped or assigned an expression anywhere after its start. m2c_shifted_counter_shadow reads the shadow but keeps the do-while and the carried copy; dropping only the comma assignments scored worse in the case below, the step is the loop as a whole. Case: a 190-instruction N64 function with two such loops over 8 slots (KMC GCC 2.7.2 -O2): 8760 -> 7140, both loops in one child. The second and third sites are the same loop under m2c's entry test, the bound not a literal: `i = 0; if ((s16) n > 0) { sh = 0 << 0x10; do { .. } while (t < (s16) n); }`, and the test on a value known to be zero there, `if (z == 0) { .. i = 0; if (z < G) {`: the entry test is the `for`'s own first test, so it goes with the locals. There the counter may be declared `u16` and is read as `(s16) i` (what the shifts did), and `sh >> 0xF` (or, in the third, `sh >> 0xC`) is that value times 2 (16). Case: a 982-instruction N64 inventory drawer from m2c's untouched draft (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), three such loops in one child: 23004 -> 19239.",
   "families": [
     "m2c_shifted_counter_carried_step_for"
   ],
@@ -59,6 +59,125 @@
         "sh"
       ],
       "replace": "{lead}for ({i} = 0; {i} < {k}; {i}++) {{body}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?![\\s\\S]*\\b(?P=i) ?(?:[-+*/%|&^]|<<|>>)=|[\\s\\S]*\\b(?P=i) ?(?:\\+\\+|--)|[\\s\\S]*(?:\\+\\+|--|&) ?(?P=i)\\b|[\\s\\S]*\\b(?P=i) = (?!@IDENT@;))[ \\t]*if \\((?P<k>\\(s16\\) @IDENT@|@IDENT@) > 0\\) \\{[ \\t]*\\n[ \\t]*(?P<sh>@IDENT@) = 0 << 0x10;[ \\t]*\\n[ \\t]*do \\{(?P<body>@BODY@)\\} while \\((?:\\(s16\\) )?(?P<n>@IDENT@) < (?P=k)\\);\\s*\\}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\(?\\b{sh} >> 0x10\\)?",
+          "replace": "(s16) {i}",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\(\\b{sh} >> 0xF\\)",
+          "replace": "((s16) {i} * 2)",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\b{n} = {i} \\+ 1, ",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?:^|(?<=\\n))[ \\t]*(?:do \\{\\s*{sh} = {i} << 0x10;\\s*\\} while \\(0\\);|{n} = {i} \\+ 1;|{n} = {i};|{n} \\+= 1;|{i} = {n};|{sh} = {i} << 0x10;)[ \\t]*\\n",
+          "replace": ""
+        }
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:s16|short|u16)"
+          }
+        }
+      ],
+      "must_vanish": [
+        "n",
+        "sh"
+      ],
+      "drop_unused": [
+        "n",
+        "sh"
+      ],
+      "replace": "{lead}for ({i} = 0; (s16) {i} < {k}; {i}++) {{body}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?![\\s\\S]*\\b(?P=i) ?(?:[-+*/%|&^]|<<|>>)=|[\\s\\S]*\\b(?P=i) ?(?:\\+\\+|--)|[\\s\\S]*(?:\\+\\+|--|&) ?(?P=i)\\b|[\\s\\S]*\\b(?P=i) = (?!@IDENT@;))[ \\t]*if \\((?P<z>@IDENT@) < (?P<k>\\(s32\\) @IDENT@|@IDENT@)\\) \\{[ \\t]*\\n[ \\t]*(?P<sh>@IDENT@) = 0 << 0x10;[ \\t]*\\n[ \\t]*do \\{(?P<body>@BODY@)\\} while \\((?:\\(s16\\) )?(?P<n>@IDENT@) < (?P=k)\\);\\s*\\}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\(?\\b{sh} >> 0x10\\)?",
+          "replace": "(s16) {i}",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\(\\b{sh} >> 0xC\\)",
+          "replace": "((s16) {i} * 16)",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\b{n} = {i} \\+ 1, ",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?:^|(?<=\\n))[ \\t]*(?:do \\{\\s*{sh} = {i} << 0x10;\\s*\\} while \\(0\\);|{n} = {i} \\+ 1;|{n} = {i};|{n} \\+= 1;|{i} = {n};|{sh} = {i} << 0x10;)[ \\t]*\\n",
+          "replace": ""
+        }
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:s16|short|u16)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bif \\({z} == 0\\) \\{"
+          }
+        }
+      ],
+      "must_vanish": [
+        "n",
+        "sh"
+      ],
+      "drop_unused": [
+        "n",
+        "sh"
+      ],
+      "replace": "{lead}for ({i} = 0; (s16) {i} < {k}; {i}++) {{body}}"
     }
   ],
   "children": {
