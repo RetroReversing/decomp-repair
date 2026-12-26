@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "frame_record_above_call_result_declared_in_block",
+  "description": "A frame record (`V sp140;`) used only after a call that returns a record, where the target gives that call's result the frame slot just below it (`addiu $a0, $sp, 0x130`): GCC 2.7.2 hands out frame slots in the order it meets them, so the record was declared in the block after the call, not at the top of the function. Its declaration moves to the head of the first `if` block behind the call. Case: a 618-instruction N64 function that stops a moving character at a rotated obstacle (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 506 -> 500 (six stack rows) in the chain from m2c's draft to 0; needs m2c_filled_float_record_and_result_member first.",
+  "families": [
+    "frame_record_above_call_result_declared_in_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) (?P<x>sp(?P<n>[0-9A-F]{2,3}));\\n(?=(?:(?!\\b(?P=x)\\b)[\\s\\S])*?^[ \\t]*\\*\\((?P=t) \\*\\)[^=;\\n]+ = (?P<f>@IDENT@)\\([^;\\n]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, (?i:{=hex(n) - 16:x})$"
+        }
+      ],
+      "replace": "",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?:extern )?@SAME:t@ @SAME:f@\\(",
+      "replace": "{same:t} {same:f}(",
+      "required": true,
+      "present": true
+    },
+    {
+      "match": "^(?P<call>[ \\t]*[^=;\\n]+ = @SAME:f@\\([^;\\n]*\\);\\n)(?P<mid>[^{}]*?)(?P<ind>[ \\t]*)if (?P<c>@PARENS@)(?P<o>\\s*\\{\\n)(?P<in>[ \\t]*)",
+      "required": true,
+      "replace": "{call}{mid}{ind}if {c}{o}{in}{same:t} {same:x};\n{in}"
+    }
+  ],
+  "children": {
+    "all": "frame_record_above_call_result_declared_in_block"
+  }
+}
