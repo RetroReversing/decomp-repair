@@ -1096,6 +1096,14 @@ fn a_parameter_token_is_the_functions_own_name_and_a_companion_needs_company() {
 }
 
 #[test]
+fn a_parameter_token_may_stand_in_the_replacement_alone() {
+    let rule = with_sites(r#"{"match": "\\bg\\(\\);", "replace": "g(@PARAM0@);"}"#);
+    let source = "void f(void *obj) {\n    g();\n}\n";
+    assert_eq!(only_child(&rule, source, "").unwrap(), source.replace("g()", "g(obj)"));
+    assert!(only_child(&rule, "void f(void) {\n    g();\n}\n", "").is_none());
+}
+
+#[test]
 fn a_present_site_has_to_be_there_and_changes_nothing_alone() {
     let rule = with_sites(
         r#"{"match": "\\bkeep\\((?P<v>@IDENT@)\\)", "present": true, "required": true, "replace": "keep({v})"},
