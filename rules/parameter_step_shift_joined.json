@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "parameter_step_shift_joined",
+  "description": "A parameter stepped and then shifted in place by two compound statements, `n += 1;` `n >>= 8;`, written as the one assignment it was, `n = (n + 1) >> 8;`. As two statements the parameter is written twice, so GCC computes the sum in the parameter's own register; as one the sum is a temporary, which the target shows (`addiu $v1, $s2, 0x1; sra $s2, $v1, 8`). Only where the target has that pair. A 128-instruction N64 bounce response (KMC GCC 2.7.2 -G0 -mips3 -O2): 161 -> 116 after `array_triple_struct_copy`, and existing families reach 0 from there.",
+  "families": [
+    "parameter_step_shift_joined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sra",
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<k>\\d+)[ \\t]*;\\s*(?P=v)[ \\t]*>>=[ \\t]*(?P<n>\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), (?P<s>\\$\\w+), 0x{=k:X}\\nsr[al] (?!(?P=t),)\\$\\w+, (?P=t), {n}$"
+        }
+      ],
+      "replace": "{lead}{v} = ({v} + {k}) >> {n};"
+    }
+  ],
+  "children": {
+    "all": "parameter_step_shift_joined"
+  }
+}

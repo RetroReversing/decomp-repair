@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "array_triple_struct_copy",
-  "description": "Three consecutive indexed word copies (`dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];`) rewritten as a single 3-word struct assignment (`*(__repair_word3_t *)dst = *(__repair_word3_t *)src;`). Under IDO -O2, three separate element assignments emit three `lw` followed by three `sw` directly to stack offsets, whereas a 3-word struct copy emits IDO's block-copy sequence (`addiu $t5, $sp, off` with interleaved `lw`/`sw` through `$t5`, using `$at`/`$t8` on IDO 5.3). Matched N64 `func_80315764` (`aero-fighters-assaul`, 200 insns, `ido-5.3 -O2`): 1015 -> 30 (with block-scoped arrays on IDO 7.1) -> 0 (IDO 5.3). The same copy read through m2c's `M2C_FIELD(p, s32 *, 0)`, `4` and `8`, also with its last two words staged in a block's locals (as `store_value_before_stores` leaves it), is the same record assignment: GCC 2.7.2 moves it as one block, three `lw` then three `sw`, on an N64 target 551 -> 0 (KMC GCC 2.7.2 -O2).",
+  "description": "Three consecutive indexed word copies (`dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];`) rewritten as a single 3-word struct assignment (`*(__repair_word3_t *)dst = *(__repair_word3_t *)src;`). Under IDO -O2, three separate element assignments emit three `lw` followed by three `sw` directly to stack offsets, whereas a 3-word struct copy emits IDO's block-copy sequence (`addiu $t5, $sp, off` with interleaved `lw`/`sw` through `$t5`, using `$at`/`$t8` on IDO 5.3). Matched N64 `func_80315764` (`aero-fighters-assaul`, 200 insns, `ido-5.3 -O2`): 1015 -> 30 (with block-scoped arrays on IDO 7.1) -> 0 (IDO 5.3). The same copy read through m2c's `M2C_FIELD(p, s32 *, 0)`, `4` and `8`, also with its last two words staged in a block's locals (as `store_value_before_stores` leaves it), is the same record assignment: GCC 2.7.2 moves it as one block, three `lw` then three `sw`, on an N64 target 551 -> 0 (KMC GCC 2.7.2 -O2). The other direction, from a frame array into a pointer (`M2C_FIELD(p, s32 *, 0) = a[1]; .. 4) = a[2]; .. 8) = a[3];`, also with the last word staged in a block's local, fenced or not), only when the target loads three words off `$sp` and then stores the three: a 128-instruction N64 bounce response, 355 -> 161 (KMC GCC 2.7.2 -O2), 0 after `parameter_step_shift_joined`.",
   "families": [
     "array_triple_struct_copy",
     "array_triple_struct_copy_one"
@@ -78,6 +78,105 @@
         }
       ],
       "replace": "{lead}*(__repair_word3_t *){dst} = *(__repair_word3_t *){src};"
+    },
+    {
+      "match": "(?P<lead>(?<![A-Za-z0-9_]))M2C_FIELD\\s*\\(\\s*(?P<dst>@IDENT@)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?:0x)?0\\s*\\)\\s*=\\s*(?P<src>@IDENT@)\\s*\\[\\s*(?P<k>\\d+)\\s*\\]\\s*;\\s*M2C_FIELD\\s*\\(\\s*(?P=dst)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?:0x)?4\\s*\\)\\s*=\\s*(?P=src)\\s*\\[\\s*(?P<k1>\\d+)\\s*\\]\\s*;\\s*M2C_FIELD\\s*\\(\\s*(?P=dst)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?:0x)?8\\s*\\)\\s*=\\s*(?P=src)\\s*\\[\\s*(?P<k2>\\d+)\\s*\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k1",
+            "plus": 1
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<y>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<z>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=x), 0x0\\((?P<r>\\$\\w+)\\)\\nsw (?P=y), 0x4\\((?P=r)\\)\\nsw (?P=z), 0x8\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *){dst} = *(__repair_word3_t *)&{src}[{k}];"
+    },
+    {
+      "match": "(?P<lead>(?<![A-Za-z0-9_]))do\\s*\\{\\s*M2C_FIELD\\s*\\(\\s*(?P<dst>@IDENT@)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?:0x)?0\\s*\\)\\s*=\\s*(?P<src>@IDENT@)\\s*\\[\\s*(?P<k>\\d+)\\s*\\]\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*\\{\\s*(?:@INTEGER@|__typeof__\\s*@PARENS@)\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=src)\\s*\\[\\s*(?P<k2>\\d+)\\s*\\]\\s*;\\s*do\\s*\\{\\s*M2C_FIELD\\s*\\(\\s*(?P=dst)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?:0x)?4\\s*\\)\\s*=\\s*(?P=src)\\s*\\[\\s*(?P<k1>\\d+)\\s*\\]\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*do\\s*\\{\\s*M2C_FIELD\\s*\\(\\s*(?P=dst)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?:0x)?8\\s*\\)\\s*=\\s*(?P=t)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k1",
+            "plus": 1
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<y>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<z>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=x), 0x0\\((?P<r>\\$\\w+)\\)\\nsw (?P=y), 0x4\\((?P=r)\\)\\nsw (?P=z), 0x8\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *){dst} = *(__repair_word3_t *)&{src}[{k}];"
+    },
+    {
+      "match": "(?P<lead>(?<![A-Za-z0-9_]))M2C_FIELD\\s*\\(\\s*(?P<dst>@IDENT@)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?:0x)?0\\s*\\)\\s*=\\s*(?P<src>@IDENT@)\\s*\\[\\s*(?P<k>\\d+)\\s*\\]\\s*;\\s*\\{\\s*(?:@INTEGER@|__typeof__\\s*@PARENS@)\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=src)\\s*\\[\\s*(?P<k2>\\d+)\\s*\\]\\s*;\\s*M2C_FIELD\\s*\\(\\s*(?P=dst)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?:0x)?4\\s*\\)\\s*=\\s*(?P=src)\\s*\\[\\s*(?P<k1>\\d+)\\s*\\]\\s*;\\s*M2C_FIELD\\s*\\(\\s*(?P=dst)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?:0x)?8\\s*\\)\\s*=\\s*(?P=t)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k1",
+            "plus": 1
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<y>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<z>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=x), 0x0\\((?P<r>\\$\\w+)\\)\\nsw (?P=y), 0x4\\((?P=r)\\)\\nsw (?P=z), 0x8\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *){dst} = *(__repair_word3_t *)&{src}[{k}];"
     }
   ],
   "prepend_unless_declared": {
