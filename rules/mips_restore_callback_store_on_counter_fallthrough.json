@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "mips_restore_callback_store_on_counter_fallthrough",
+  "description": "Restore a missing default callback store after a signed counter threshold. The target must match the negative-selector dispatch, the counter update, the same owner pointer and slot, and both returning callback stores. Reuse the default callback and assignment already present in the source. IDO 5.3 MIPS I: 1385 to 720.",
+  "families": [
+    "mips_restore_callback_store_on_counter_fallthrough"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 106,
+  "gate": [
+    {
+      "asm_has": [
+        "negu",
+        "slti",
+        "beqz",
+        "bgez",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<outer>[ \\t]+)(?P<kept>if \\((?P<selector>@IDENT@) < 0\\) \\{\\n(?P<inner>[ \\t]+)(?P<status>@IDENT@) = 9;\\n(?P=inner)(?P<reset>@IDENT@) = 0;\\n(?P=inner)if \\(\\((?P<temp>@IDENT@) = -(?P=selector)\\) == 1 \\|\\| (?P=temp) == 0x[Bb]\\) \\{\\n[ \\t]+(?P<slot>\\*\\(void \\(\\*\\*\\*\\)\\(void\\)\\)(?P<owner>@IDENT@)) = (?P<default>@IDENT@);\\n[ \\t]+return;\\n(?P=inner)\\}\\n(?P=inner)if \\((?P=temp) == 0x[Aa]\\) \\{\\n[ \\t]+(?P=slot) = (?P<other>@IDENT@);\\n[ \\t]+return;\\n(?P=inner)\\}\\n(?P=inner)(?P<counter>\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=owner) \\+ (?P<counter_off>0x[0-9a-fA-F]+)\\)) = (?P=counter) \\+ 1;\\n(?P=inner)if \\((?P=counter) < 3\\) \\{\\n[ \\t]+(?P=slot) = (?P<small>@IDENT@);\\n[ \\t]+return;\\n(?P=inner)\\}\\n)[ \\t]*\\n(?=(?P=outer)\\}\\s*\\}\\s*\\Z)",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "default",
+            "from": [
+              "small",
+              "other",
+              "owner"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "small",
+            "from": [
+              "other",
+              "owner"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<sel>(?!\\$at,)\\$\\w+), %hi\\({selector}\\)\\nlh (?P=sel), %lo\\({selector}\\)\\((?P=sel)\\)\\nlui (?!(?P=sel),)\\$\\w+, [^\\n]+\\nbnez (?P=sel), (?P<negative>\\.L\\w+)\\nnop\\n[\\s\\S]*?(?P=negative):\\nbgez (?P=sel), (?P<end>\\.L\\w+)\\naddiu (?P<nine>(?!(?P=sel),|\\$at,)\\$\\w+), \\$zero, 0x9\\nlui \\$at, %hi\\({status}\\)\\nsb (?P=nine), %lo\\({status}\\)\\(\\$at\\)\\nlui \\$at, %hi\\({reset}\\)\\nsb \\$zero, %lo\\({reset}\\)\\(\\$at\\)\\naddiu \\$at, \\$zero, 0x1\\nnegu (?P<kind>(?!\\$at,)\\$\\w+), (?P=sel)\\nbeq (?P=kind), \\$at, (?P<one>\\.L\\w+)\\nlui (?P<callback_one>(?!\\$at,|(?P=kind),)\\$\\w+), %hi\\({default}\\)\\naddiu \\$at, \\$zero, 0x[Aa]\\nbeq (?P=kind), \\$at, (?P<ten>\\.L\\w+)\\nlui (?P<callback_ten>(?!\\$at,|(?P=kind),|(?P=callback_one),)\\$\\w+), %hi\\({other}\\)\\naddiu \\$at, \\$zero, 0x[Bb]\\nbne (?P=kind), \\$at, (?P<tail>\\.L\\w+)\\n(?P=one):\\nlui (?P<root>(?!(?P=callback_one),|(?P=callback_ten),)\\$\\w+), %hi\\({owner}\\)\\naddiu (?P=root), (?P=root), %lo\\({owner}\\)\\nlw (?P<obj_one>(?!(?P=callback_one),)\\$\\w+), 0x0\\((?P=root)\\)\\naddiu (?P=callback_one), (?P=callback_one), %lo\\({default}\\)\\njr \\$ra\\nsw (?P=callback_one), 0x0\\((?P=obj_one)\\)\\n(?P=ten):\\nlui (?P=root), %hi\\({owner}\\)\\naddiu (?P=root), (?P=root), %lo\\({owner}\\)\\nlw (?P<obj_ten>(?!(?P=callback_ten),)\\$\\w+), 0x0\\((?P=root)\\)\\naddiu (?P=callback_ten), (?P=callback_ten), %lo\\({other}\\)\\njr \\$ra\\nsw (?P=callback_ten), 0x0\\((?P=obj_ten)\\)\\n(?P=tail):\\nlui (?P=root), %hi\\({owner}\\)\\naddiu (?P=root), (?P=root), %lo\\({owner}\\)\\nlw \\$\\w+, 0x0\\((?P=root)\\)\\nlui \\$\\w+, %hi\\({small}\\)\\nlw \\$\\w+, {counter_off}\\(\\$\\w+\\)\\n[\\s\\S]*?(?P=end):\\njr \\$ra\\nnop$"
+        },
+        {
+          "asm_matches": "^lui (?P<sel>(?!\\$at,)\\$\\w+), %hi\\({selector}\\)\\nlh (?P=sel), %lo\\({selector}\\)\\((?P=sel)\\)\\nlui (?!(?P=sel),)\\$\\w+, [^\\n]+\\nbnez (?P=sel), (?P<negative>\\.L\\w+)\\nnop\\n[\\s\\S]*?(?P=negative):\\nbgez (?P=sel), (?P<end>\\.L\\w+)\\naddiu (?P<nine>(?!(?P=sel),|\\$at,)\\$\\w+), \\$zero, 0x9\\nlui \\$at, %hi\\({status}\\)\\nsb (?P=nine), %lo\\({status}\\)\\(\\$at\\)\\nlui \\$at, %hi\\({reset}\\)\\nsb \\$zero, %lo\\({reset}\\)\\(\\$at\\)\\naddiu \\$at, \\$zero, 0x1\\nnegu (?P<kind>(?!\\$at,)\\$\\w+), (?P=sel)\\nbeq (?P=kind), \\$at, (?P<one>\\.L\\w+)\\nlui (?P<callback_one>(?!\\$at,|(?P=kind),)\\$\\w+), %hi\\({default}\\)\\naddiu \\$at, \\$zero, 0x[Aa]\\nbeq (?P=kind), \\$at, (?P<ten>\\.L\\w+)\\nlui (?P<callback_ten>(?!\\$at,|(?P=kind),|(?P=callback_one),)\\$\\w+), %hi\\({other}\\)\\naddiu \\$at, \\$zero, 0x[Bb]\\nbne (?P=kind), \\$at, (?P<tail>\\.L\\w+)\\n[\\s\\S]*?(?P=tail):\\nlui (?P<root>\\$\\w+), %hi\\({owner}\\)\\naddiu (?P=root), (?P=root), %lo\\({owner}\\)\\nlw (?P<obj>(?!\\$at,|(?P=root),)\\$\\w+), 0x0\\((?P=root)\\)\\nlui (?P<callback_small>(?!\\$at,|(?P=root),|(?P=obj),)\\$\\w+), %hi\\({small}\\)\\nlw (?P<count0>(?!(?P=root),|(?P=obj),|(?P=callback_small),)\\$\\w+), {counter_off}\\((?P=obj)\\)\\nlui (?P<callback_default>(?!\\$at,|(?P=root),|(?P=obj),|(?P=callback_small),|(?P=count0),)\\$\\w+), %hi\\({default}\\)\\naddiu (?P<increment>(?!(?P=root),|(?P=obj),|(?P=callback_small),|(?P=callback_default),)\\$\\w+), (?P=count0), 0x1\\nsw (?P=increment), {counter_off}\\((?P=obj)\\)\\nlw (?P=obj), 0x0\\((?P=root)\\)\\naddiu (?P=callback_small), (?P=callback_small), %lo\\({small}\\)\\nlw (?P<count1>(?!(?P=obj),|(?P=callback_small),|(?P=callback_default),)\\$\\w+), {counter_off}\\((?P=obj)\\)\\naddiu (?P=callback_default), (?P=callback_default), %lo\\({default}\\)\\nslti \\$at, (?P=count1), 0x3\\nbeqz \\$at, (?P<fallthrough>\\.L\\w+)\\nnop\\njr \\$ra\\nsw (?P=callback_small), 0x0\\((?P=obj)\\)\\n(?P=fallthrough):\\nsw (?P=callback_default), 0x0\\((?P=obj)\\)\\n(?P=end):\\njr \\$ra\\nnop$"
+        }
+      ],
+      "replace": "{outer}{kept}{inner}{slot} = {default};\n"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<prototype>[ \\t]*(?:extern[ \\t]+)?void[ \\t]+@SAME:default@\\([ \\t]*void[ \\t]*\\)[ \\t]*;)(?=[ \\t]*$)",
+      "present": true,
+      "required": true,
+      "replace": "{prototype}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<owner_decl>[ \\t]*extern[ \\t]+void[ \\t]*\\*[ \\t]*@SAME:owner@[ \\t]*;)(?=[ \\t]*$)",
+      "present": true,
+      "required": true,
+      "replace": "{owner_decl}"
+    }
+  ],
+  "children": {
+    "all": "mips_restore_callback_store_on_counter_fallthrough",
+    "require_all_sites": true
+  }
+}
