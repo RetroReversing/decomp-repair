@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "frame_pair_full_reads_through_member_pointers_scope",
+  "description": "Two neighbouring members of a frame record set from two full reads through pointers, `v.a = o->t->k[o->i].x; v.b = o->t->k[o->i].y;`, stored through the members' addresses in a scope of their own, `do { s16 *__first = &v.a; s16 *__second = &v.b; *__first = ..; *__second = ..; } while (0);`, as a macro round an out-parameter getter leaves them. The first store sits between the reads, so cse makes the second address again; stored through a plain halfword pointer it does not conflict with the record reads, so the first scheduler moves it below them (`lhu; lhu; sh; sh`), and the loop notes of the scope stop it from sinking further. Without the scope both stores sink past the statements that follow (1770), with plain member stores the first stays above the second read (1040). frame_pair_stores_through_member_pointers is the same pair read by way of locals. A block that holds only the pair and the pointer they read through, `{ T *q = o->t; v.a = ..; v.b = ..; }`, becomes the scope itself, its declaration first. Case: a sprite list drawer of 350 instructions (N64 puzzle game, sn-n64-272-0006 -G0 -mips3 -mgp32 -mfp32 -O2), 1040 -> 745.",
+  "families": [
+    "frame_pair_full_reads_through_member_pointers_scope"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{[ \\t]*\\n[ \\t]*(?P<decl>@IDENT@[ \\t]*\\*[ \\t]*(?P<q>@IDENT@)[ \\t]*=[ \\t]*[^;{}\\n]*;)[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\.(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;={}\\n]*->[^;={}\\n]*);[ \\t]*\\n[ \\t]*(?P=v)\\.(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;={}\\n]*->[^;={}\\n]*);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "a",
+            "type": "(?P<ta>s16|u16|s8|u8)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "b",
+            "type": "(?P<tb>s16|u16|s8|u8)"
+          }
+        },
+        {
+          "asm_matches": "^l[hb]u? (?P<r1>\\$\\w+), [^\\n]*\\nl[hb]u? (?P<r2>\\$\\w+), [^\\n]*\\ns[hb] (?P=r1), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\ns[hb] (?P=r2), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}do { {decl} {type_of:ta} *__first = &{v}.{a}; {type_of:tb} *__second = &{v}.{b}; *__first = {e1}; *__second = {e2}; } while (0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\.(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;={}\\n]*->[^;={}\\n]*);[ \\t]*\\n[ \\t]*(?P=v)\\.(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;={}\\n]*->[^;={}\\n]*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "a",
+            "type": "(?P<ta>s16|u16|s8|u8)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "b",
+            "type": "(?P<tb>s16|u16|s8|u8)"
+          }
+        },
+        {
+          "asm_matches": "^l[hb]u? (?P<r1>\\$\\w+), [^\\n]*\\nl[hb]u? (?P<r2>\\$\\w+), [^\\n]*\\ns[hb] (?P=r1), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\ns[hb] (?P=r2), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}do { {type_of:ta} *__first = &{v}.{a}; {type_of:tb} *__second = &{v}.{b}; *__first = {e1}; *__second = {e2}; } while (0);"
+    }
+  ],
+  "children": {
+    "all": "frame_pair_full_reads_through_member_pointers_scope"
+  }
+}

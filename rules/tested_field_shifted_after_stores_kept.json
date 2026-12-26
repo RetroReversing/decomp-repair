@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "tested_field_shifted_after_stores_kept",
+  "description": "A halfword member tested by mask at the head of an `if` and read again, shifted, a few stores into the arm, `if (E & 0xF000) { .. w = (r->f >> 9) & 0x78;`, where the target loads it once and shifts the tested register (`lhu $a0; andi $v0, $a0, 0xF000; .. srl $v0, $a0, 9`): the member is read into a halfword local before the test and the local is used for both. The stores between may alias the member, so cse cannot join two reads. Case: a sprite list drawer of 350 instructions (N64 puzzle game, sn-n64-272-0006 -G0 -mips3 -mgp32 -mfp32 -O2), 485 -> 160.",
+  "families": [
+    "tested_field_shifted_after_stores_kept"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<e>(?:\\(\\([^()]*\\)[ \\t]*@IDENT@\\)|@IDENT@)->(?P<f>@IDENT@))[ \\t]*&[ \\t]*(?P<m>0x[0-9A-Fa-f]+)\\)[ \\t]*\\{(?P<mid>[^{}]*?)=[ \\t]*\\((?P<p>@IDENT@)->(?P=f)[ \\t]*>>[ \\t]*(?P<k>\\d+)\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?andi \\$\\w+, (?P=r), {m}\\n[\\s\\S]*?^srl \\$\\w+, (?P=r), {k}$"
+        }
+      ],
+      "declare": "u16 __tested;",
+      "replace": "{lead}__tested = {e};\n{lead}if (__tested & {m}) {{mid}= (__tested >> {k})"
+    }
+  ],
+  "children": {
+    "all": "tested_field_shifted_after_stores_kept"
+  }
+}

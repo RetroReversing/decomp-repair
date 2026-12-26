@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "scaled_products_and_masked_flags_whole_statements",
+  "description": "A block that scales by magnitudes and masks a flag word, its statements put back together, all in one child. `v = (p->f << K) & M;` becomes `v = p->f; v = (v << K) & M;`: the word is loaded into the variable that then loses it, so cse has no register left holding the field and a later read of `p->f` in the block loads it again, as the target does. A product by an absolute value spread over the block, `a = abs(v); s *= a; .. s >>= K;` or the same with the absolute value written by hand (`a = v; if (a < 0) { a = -a; }`), becomes `s = (s * abs(v)) >> K;`: abs() is one instruction pattern with its own branch, so the block is not cut and the `mflo` sinks below the next one, and no local for it is shared between arms. Each step alone is worse. Case: both arms of a sprite list drawer of 350 instructions (N64 puzzle game, sn-n64-272-0006 -G0 -mips3 -mgp32 -mfp32 -O2), 745 -> 485, then 0 with tested_field_shifted_after_stores_kept, the library's local_web_split, second_offset_local_in_block_after_first_sum and indirect_call_index_argument_every_call.",
+  "families": [
+    "scaled_products_and_masked_flags_whole_statements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mflo"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\((?P<f>@IDENT@->@IDENT@)[ \\t]*<<[ \\t]*(?P<k>\\w+)\\)[ \\t]*&[ \\t]*(?P<m>0x[0-9A-Fa-f]+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {f};\n{lead}{v} = ({v} << {k}) & {m};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*abs\\((?P<v>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)[ \\t]*\\*=[ \\t]*(?P=a);(?=[\\s\\S]*?^[ \\t]*(?P=s)[ \\t]*>>=[ \\t]*(?P<k>\\w+);)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "s",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{s} = ({s} * abs({v})) >> {k};",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "^[ \\t]*{s}[ \\t]*>>=[ \\t]*{k};[ \\t]*\\n",
+          "replace": ""
+        }
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "must_vanish": [
+        "a"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=a)[ \\t]*<[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n?[ \\t]*(?P=a)[ \\t]*=[ \\t]*-[ \\t]*(?P=a);[ \\t]*\\n?[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)[ \\t]*\\*=[ \\t]*(?P=a);(?=[\\s\\S]*?^[ \\t]*(?P=s)[ \\t]*>>=[ \\t]*(?P<k>\\w+);)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "s",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{s} = ({s} * abs({v})) >> {k};",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "^[ \\t]*{s}[ \\t]*>>=[ \\t]*{k};[ \\t]*\\n",
+          "replace": ""
+        }
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "must_vanish": [
+        "a"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:int|s32)[ \\t]+abs\\s*\\(",
+    "text": "int abs(int);\n"
+  },
+  "children": {
+    "all": "scaled_products_and_masked_flags_whole_statements",
+    "require_all_sites": true
+  }
+}

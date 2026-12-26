@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "inline_helper_unsigned_offset_and_constant_first",
+  "description": "A `static inline` position helper that returns a sum in two arms, `u16 k = E * 72; .. if (c) { return x + (s16) (v + 8) - (k + 0x40); } return x + v - (k + 0x40);`, with the narrow offset local a word (`u32`) and the constant's sum written first, `(v + 8) + x`. A halfword offset is widened once before the test; as a word each arm uses the product itself and the copy the target makes for the second arm (`move $a1, $a2` in the branch's slot) appears. Written after `x`, the constant is folded into it (`x + 8 + v`); first, it stays on `v`. The parts: the word alone 880 -> 180, the order after it -> 150. Case: a ball-landing step of 391 instructions with three such positions (N64 puzzle game, sn-n64-272-0006 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "inline_helper_unsigned_offset_and_constant_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)u16 (?P<k>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;\\n]*\\*[^;\\n]*);",
+      "replace": "{lead}u32 {k} = {e};"
+    },
+    {
+      "in": "helpers",
+      "match": "return (?P<x>@IDENT@) \\+ (?:\\(s16\\)[ \\t]*)?\\((?P<v>@IDENT@) \\+ (?P<c>\\w+)\\) - \\((?P<k>@SAME:k@) \\+ (?P<d>\\w+)\\);",
+      "replace": "return ({v} + {c}) + {x} - ({k} + {d});"
+    }
+  ],
+  "children": {
+    "all": "inline_helper_unsigned_offset_and_constant_first",
+    "require_all_sites": true
+  }
+}

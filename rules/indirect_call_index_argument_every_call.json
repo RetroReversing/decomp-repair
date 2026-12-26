@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "indirect_call_index_argument_every_call",
+  "description": "A method called through a pointer in two places, once with a last argument the other call lacks, `o->vt->f(o, g, i)` in a loop and `o->vt->f(o, g)` in the other arm, where the argument was loaded at the head of the function from a member, `i = c->n; g = c->t[i];`. The short call passes it too: it is still in its argument register there, so no instruction shows it and m2c leaves it out. The head is written `g = c->t[c->n]; i = c->n;`, so that the loaded word gets a register of its own that lives into the short call and takes that call's register, while `i` keeps its stack home. Each half alone is worse or the same (15, 1150); both 15 -> 0. Case: a sprite list drawer of 350 instructions (N64 puzzle game, sn-n64-272-0006 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "indirect_call_index_argument_every_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<n>(?P<c>@IDENT@)->@IDENT@);[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<t>(?P=c)->@IDENT@)\\[(?P=i)\\];",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{g} = {t}[{n}];\n{lead}{i} = {n};"
+    },
+    {
+      "match": "(?P<call>@IDENT@->[\\w>-]+\\([^;(){}]*@SAME:g@), (?P<last>@SAME:i@)\\);",
+      "present": true,
+      "required": true,
+      "replace": "{call}, {last});"
+    },
+    {
+      "match": "(?P<short>@SAME:call@)\\);",
+      "required": true,
+      "replace": "{short}, {same:i});"
+    }
+  ],
+  "children": {
+    "all": "indirect_call_index_argument_every_call",
+    "require_all_sites": true
+  }
+}
