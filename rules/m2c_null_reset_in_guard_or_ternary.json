@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "m2c_null_reset_in_guard_or_ternary",
+  "description": "m2c's `p = NULL; if (!(a & 0xFF)) { b = f(..); p = NULL; if (!(b & 0xFF)) { p = G; } }`, with `p = NULL` written twice because GCC put it in both branches' delay slots: one choice, `p = ((a & 0xFF) || f(..)) ? NULL : G;`.. KMC GCC 2.7.2 -mips3 -O2, a 290-instruction N64 weapon-fire function: 3260 -> 3040 after m2c_byte_flags_u8_inline_predicate_result, and without it the finished source is 125.",
+  "families": [
+    "m2c_null_reset_in_guard_or_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@) = (?P<z>NULL|0);\\s*if \\(!\\(?(?P<a>@IDENT@(?: & 0x[fF]{2})?)\\)?\\) \\{\\s*(?P<b>@IDENT@) = (?P<call>@IDENT@@PARENS@);\\s*(?P=p) = (?P=z);\\s*if \\(!\\(?(?P=b)(?: & 0x[fF]{2})?\\)?\\) \\{\\s*(?P=p) = (?P<g>[^;{}=]+?);\\s*\\}\\s*\\}(?![\\s\\S]*(?<![\\w.>])(?P=b)\\b)",
+      "drop_unused": [
+        "b"
+      ],
+      "replace": "{l}{p} = (({a}) || {call}) ? {z} : {g};"
+    }
+  ],
+  "children": {
+    "all": "m2c_null_reset_in_guard_or_ternary"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "m2c_null_or_global_argument_staged_in_arms",
+  "description": "An argument m2c stages in the arms of an `if` around another call, `if (c != 0) { a = NULL; } else { f(G, K); a = NULL; if (c == 0) { a = G; } } r = g(a, ..);`: the source calls `f` in a plain `if (c == 0)` and passes the choice itself, `r = g((c != 0) ? NULL : G, ..);`. GCC threads the second test for the arm that skipped the call, so the draft's nesting is its work (`bnel c, L; move a0, zero; ..; bnez c, L; move a0, zero; lw a0, G`). KMC GCC 2.7.2 -mips3 -O2, a 290-instruction N64 weapon-fire function: m2c's draft 6421 -> 6021, and without it the finished source is 695.",
+  "families": [
+    "m2c_null_or_global_argument_staged_in_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>@IDENT@|\\([^;{}()=]+\\)) != 0\\) \\{\\s*(?P<a>@IDENT@) = (?P<z>NULL|0);\\s*\\} else \\{\\s*(?P<call>[^;{}=]+\\([^;{}]*\\);)\\s*(?P=a) = (?P=z);\\s*if \\((?P=c) == 0\\) \\{\\s*(?P=a) = (?P<g>[^;{}=]+?);\\s*\\}\\s*\\}\\s*(?P<r>(?:@IDENT@ = )?@IDENT@\\()(?P=a)(?P<e>[^;{}]*;)(?![\\s\\S]*(?<![\\w.>])(?P=a)\\b)",
+      "drop_unused": [
+        "a"
+      ],
+      "replace": "{l}if ({c} == 0) {\n{l}    {call}\n{l}}\n{l}{r}({c} != 0) ? {z} : {g}{e}"
+    }
+  ],
+  "children": {
+    "all": "m2c_null_or_global_argument_staged_in_arms"
+  }
+}
