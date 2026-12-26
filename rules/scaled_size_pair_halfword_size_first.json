@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "scaled_size_pair_halfword_size_first",
+  "description": "A float size truncated once and its negation, both `s32` locals added to halfwords read in memory and stored to halfwords (`size = p->f; neg = -size; v[0].x = X + neg; v[1].x = Y + size;`), as `s16` locals with the size written first in its sums (`size + Y`). As `s16` the truncated value and the sum get other lengths in the scheduler and the size is the sum's first operand (`addu $v0, $a1, $v0`). The types or the order alone change nothing. KMC GCC 2.7.2 -O2, an N64 action game's animated shard drawers: 35 -> 20 (declaration and sums in one child), 0 with far_statement_moves putting the vertex pointer's copy above the size.",
+  "families": [
+    "scaled_size_pair_halfword_size_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<s>[A-Za-z_]\\w*) = (?P<e>[^;=\\n]+);(?P<gap>\\s*)(?P<n>[A-Za-z_]\\w*) = -(?P=s);",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "asm_matches": "^trunc\\.w\\.s (?P<f>\\$\\w+), \\$\\w+\\nmfc1 (?P<r>\\$\\w+), (?P=f)$[\\s\\S]*^addu \\$\\w+, (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}{s} = {e};{gap}{n} = -{s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?:s32|int) @SAME:s@;",
+      "replace": "{lead}s16 {same:s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?:s32|int) @SAME:n@;",
+      "replace": "{lead}s16 {same:n};"
+    },
+    {
+      "match": "(?P<at>= )(?P<x>[^;=\\n]+?) \\+ @SAME:s@;",
+      "replace": "{at}{same:s} + {x};"
+    }
+  ],
+  "children": {
+    "all": "scaled_size_pair_halfword_size_first",
+    "require_all_sites": true
+  }
+}

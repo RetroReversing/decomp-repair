@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "global_array_element_members_pointer_sum",
+  "description": "Members of one element of a global record array read by a global index, `T[i].x1`, written through the element's address, `(T + i)->x1`, at every read. GCC 2.7.2 -G0 folds the array form into the load (`lui $v0, %hi(T); addu $v0, $v0, $a1; lw $v0, %lo(T)($v0)`, once for each member); the pointer sum forms the address in a register (`addu $a1, $a1, $s3; lw $v0, 0x0($a1); lw $v1, 0x4($a1)`). The SDK's packet macros take such a pointer (`gDPSetHilite1Tile(pkt, tile, &hilite[i], w, h)`). KMC GCC 2.7.2 -O2, an N64 action game's animated shard drawer: 1780 -> 0; a pointer local set above gave 120.",
+  "families": [
+    "global_array_element_members_pointer_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<g>[A-Za-z_]\\w*)\\[(?P<i>[A-Za-z_]\\w*)\\]\\.(?P<m>[A-Za-z_]\\w*)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[A-Za-z_]\\w* \\[\\w*\\]"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\({g}\\)$[\\s\\S]*^addu (?P<e>\\$\\w+), \\$\\w+, (?P=b)$[\\s\\S]*^lw \\$\\w+, 0x[0-9A-F]+\\((?P=e)\\)$"
+        }
+      ],
+      "replace": "({g} + {i})->{m}"
+    }
+  ],
+  "children": {
+    "all": "global_array_element_members_pointer_sum"
+  }
+}

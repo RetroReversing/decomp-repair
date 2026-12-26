@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "frame_matrix_first_call_inline_forwarder",
+  "description": "A frame matrix handed to a call by itself (`guMtxIdentF(m);`) and filled and passed on afterwards, where the target makes its address anew for each use (`addiu $a0, $sp, 0x90` twice) and ours keeps it in a saved register: the call goes through a one-line `static inline` forwarder, as an SDK-style helper inlined from the same file does. The parameter is then a pseudo of its own whose address cse does not share with the later uses; a pointer local, a block or a record matrix changes nothing. KMC GCC 2.7.2 -O2, an N64 action game's animated shard drawer (320 instructions): 1031 -> 0 with the rest in place, 3011 -> 2035 before it.",
+  "families": [
+    "frame_matrix_first_call_inline_forwarder",
+    "frame_matrix_first_call_inline_forwarder_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<m>@IDENT@)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "f32 \\[\\w+\\](?:\\[4\\])?"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, (?P<k>0x[0-9A-F]+)\\n(?:[^\\n]*\\n)??jal \\w+\\n[\\s\\S]*^addiu \\$a[0-3], \\$sp, (?P=k)$"
+        }
+      ],
+      "replace": "{lead}{f}_frame({m});",
+      "declare_above": "static inline void {f}_frame(void *m) { {f}(m); }"
+    }
+  ],
+  "children": {
+    "all": "frame_matrix_first_call_inline_forwarder",
+    "each": {
+      "family": "frame_matrix_first_call_inline_forwarder_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

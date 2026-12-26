@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "pool_pointer_copied_after_first_guard",
+  "description": "A pointer to the next free elements of a pool, set in its declaration (`Vert *v = &POOL[COUNT];`) and first used after an `if` block, where the target forms it in a scratch register and copies it to a saved one behind that block (`addu $a2, $v1, $v0; ..; addu $s5, $a2, $zero`): the sum is a start pointer's and the pointer the function goes on with is set from it after the block. KMC GCC 2.7.2 -O2, an N64 action game's animated shard drawers: 140 -> 35, then 20 with scaled_size_pair_halfword_size_first and 0 with far_statement_moves; m2c's own `v = POOL + (COUNT * 0x10);` form the same way.",
+  "families": [
+    "pool_pointer_copied_after_first_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<ty>[A-Za-z_]\\w*) \\*(?P<v>[A-Za-z_]\\w*) = (?P<e>&[A-Za-z_]\\w*\\[[A-Za-z_]\\w*\\]);(?P<mid>[^{}]*?\\n(?P=lead)if \\([^{}\\n]*\\) \\{@BODY@\\})(?=\\s*[^\\s}])(?!\\s*else\\b)(?![\\s\\S]*[^=!<>]= (?P=v);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<q>\\$[av]\\d), \\$\\w+, \\$\\w+$[\\s\\S]*^addu \\$s\\d, (?P=q), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{ty} *{v}__start = {e};\n{lead}{ty} *{v};{mid}\n{lead}{v} = {v}__start;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<v>[A-Za-z_]\\w*) = (?P<e>[A-Za-z_]\\w* \\+ \\([A-Za-z_]\\w* \\* 0x[0-9A-F]+\\));(?P<mid>[^{}]*?\\n(?P=lead)if \\([^{}\\n]*\\) \\{@BODY@\\})(?=\\s*[^\\s}])(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<t>\\w+ \\*+)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<q>\\$[av]\\d), \\$\\w+, \\$\\w+$[\\s\\S]*^addu \\$s\\d, (?P=q), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{v}__start = {e};{mid}\n{lead}{v} = {v}__start;",
+      "declare": "{type_of:t}{v}__start;"
+    }
+  ],
+  "children": {
+    "all": "pool_pointer_copied_after_first_guard"
+  }
+}
