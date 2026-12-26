@@ -342,7 +342,7 @@ fn decoded_block(p: &[Packet], u: &Unit) -> Option<Load> {
     let format = w0[0].get(21, 3)?;
     same(&format, &w0[1].get(21, 3)?)?;
     same(&format, &w0[5].get(21, 3)?)?;
-    let (load, size) = (w0[0].number(19, 2, u)?, w0[5].number(19, 2, u)?);
+    let (load, size) = (w0[0].number(19, 2, u)?, w0[5].get(19, 2)?);
     let place = w0[5].number(0, 9, u)?;
     if w0[1].number(19, 2, u)? != load || w0[1].number(9, 9, u)? != 0 || w0[1].number(0, 9, u)? != place {
         return None;
@@ -356,7 +356,7 @@ fn decoded_block(p: &[Packet], u: &Unit) -> Option<Load> {
         p[0].w1.clone(),
         format,
         num(load),
-        num(size),
+        size,
         num(w0[0].number(0, 12, u)? + 1),
         num(place),
         last,
@@ -1143,6 +1143,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             locals.extend(v.iter().filter(|v| v.ty.dims.is_empty() && v.storage.is_empty() && v.name != "__pkt").map(|v| v.name.clone()));
         }
     });
+    // a parameter that is set again holds a value like a local
+    each(&func.body, &mut |s| locals.extend(sets(s).filter(|(n, _)| func.params.iter().any(|p| p.name == *n)).map(|(n, _)| n.to_string())));
     let mut seen = BTreeSet::new();
     let mut out = vec![];
     let Some(opening) = view(source, name).map(|v| v.opening) else { return vec![] };
