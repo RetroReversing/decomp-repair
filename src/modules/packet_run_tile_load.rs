@@ -298,14 +298,18 @@ fn given(e: E, n: &E, above: bool) -> E {
     map_kids(e, &mut |k| given(k, n, above))
 }
 
-/// `(x < 0 ? x + 3 : x) >> 2` is `x / 4`.
+/// `(x < 0 ? x + 3 : x) >> 2` is `x * 2 / 8`, and `(x < 0 ? x + 7 : x) >> 3` is `x / 8`.
 fn divided(e: E, u: &Unit) -> E {
     let e = map_kids(e, &mut |k| divided(k, u));
     if let E::Bin(">>", a, k) = &e {
         if let (E::Tern(c, more, x), Some(k @ 1..=15)) = (bare(a), fold(k, u)) {
             let negative = matches!(&**c, E::Bin("<", y, z) if alike(y) == alike(x) && fold(z, u) == Some(0));
             if negative && beyond(x, more).and_then(|n| fold(&n, u)) == Some((1 << k) - 1) {
-                return bin("/", (**x).clone(), num(1 << k));
+                // a halfword's quarter has no test of its sign; the SDK's bytes of a row over 8 have
+                return match k {
+                    2 => bin("/", bin("*", (**x).clone(), num(2)), num(8)),
+                    k => bin("/", (**x).clone(), num(1 << k)),
+                };
             }
         }
     }
@@ -321,13 +325,22 @@ fn row_step(e: &E, u: &Unit) -> Option<E> {
         }
     });
     let n = words?;
+    // `(w >> k) > 0` tests the sign of bytes over 8, which a shift doesn't have
+    let mut signed = false;
+    walk(e, &mut |x| signed |= matches!(x, E::Bin(">" | "<=", a, z) if matches!(**z, E::Num(0, _)) && alike(a) == alike(&n)));
     let strip = |e: E| match bare(&e) {
         E::Bin("&", a, m) if fold(m, u) == Some(0xFFF) => bare(a).clone(),
         e => e.clone(),
     };
     let one = strip(given(e.clone(), &n, false));
     let E::Bin("/", over, by) = strip(given(e.clone(), &n, true)) else { return None };
-    (fold(&one, u) == Some(0x800) && alike(&by) == alike(&n) && beyond(&n, &over).and_then(|k| fold(&k, u)) == Some(0x7FF)).then(|| divided(n, u))
+    (fold(&one, u) == Some(0x800) && alike(&by) == alike(&n) && beyond(&n, &over).and_then(|k| fold(&k, u)) == Some(0x7FF)).then(|| match divided(n, u) {
+        E::Bin(">>", x, k) if signed => match fold(&k, u) {
+            Some(k @ 1..=3) => bin("/", bin("*", *x, num(8 >> k)), num(8)),
+            _ => E::Bin(">>", x, k),
+        },
+        n => n,
+    })
 }
 
 /// Set image, set tile 7, load sync, load block, pipe sync, set tile 0 and set tile size, taken apart.
@@ -586,7 +599,38 @@ impl Values<'_> {
     }
 }
 
+/// One packet that sets a tile or its size, as the macro the loads are made of.
+fn tile(p: &Packet, u: &Unit) -> Option<S> {
+    let (w0, w1) = (Fields::of(&p.w0, u), Fields::of(&p.w1, u));
+    let get = |f: &Fields, fields: &[(i64, i64)]| fields.iter().map(|(at, width)| f.get(*at, *width)).collect::<Option<Vec<E>>>();
+    let (name, args) = match w0.constant >> 24 & 0xFF {
+        0xF2 => ("__TileCmd", [vec![E::Num(0xF2, "0xF2".into())], get(&w1, &[(24, 3)])?, get(&w0, &[(12, 12), (0, 12)])?, get(&w1, &[(12, 12), (0, 12)])?].concat()),
+        0xF5 if w0.number(0, 9, u) == Some(0) => ("__SetTile", [get(&w0, &[(21, 3), (19, 2), (9, 9)])?, get(&w1, &[(24, 3), (20, 4), (18, 2), (14, 4), (10, 4), (8, 2), (4, 4), (0, 4)])?].concat()),
+        _ => return None,
+    };
+    Some(S::Expr(E::Call(Box::new(id(name)), [vec![p.cursor.clone()], args].concat())))
+}
+
 impl Pass<'_> {
+    /// The single packets the loads left that set a tile.
+    fn tiles(&self, body: Vec<S>, env: &mut Env) -> Vec<S> {
+        let mut out = vec![];
+        for mut s in body {
+            if let Some((n, v)) = sets(&s).filter(|(n, v)| self.values.locals.contains(*n) && !effects(v)) {
+                self.values.set(env, n, v);
+            } else if self.values.chosen(env, &s) {
+            } else if let Some(p) = self.values.packet(env, &s, None) {
+                if let (Some(call), S::Block(b)) = (tile(&p, self.values.unit), &s) {
+                    out.extend(b.iter().skip(2).filter(|s| sets(s).is_some() || matches!(s, S::If(..))).cloned());
+                    s = call;
+                }
+            } else {
+                self.values.past(env, &mut s, &mut |b, env| self.tiles(b, env));
+            }
+            out.push(s);
+        }
+        out
+    }
     fn list(&mut self, body: Vec<S>, env: &mut Env) -> Vec<S> {
         let mut out: Vec<S> = vec![];
         let mut run: Vec<(usize, Packet)> = vec![];
@@ -1151,7 +1195,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     for keep in [false, true] {
         let mut pass = Pass { values: Values { unit: &unit, locals: &locals, keep }, loads: vec![] };
         let mut body = pass.list(flat(func.body.clone()), &mut Env::new());
-        let loads = pass.loads;
+        let loads = std::mem::take(&mut pass.loads);
+        body = pass.tiles(body, &mut Env::new());
         // a tile's arguments are written out at each use in the source, which is where its words come from
         if loads.is_empty() || keep && loads.iter().all(|l| !l.block) {
             break;
@@ -1276,7 +1321,15 @@ mod tests {
         let made = |t: &str| variants(&cs(t), &cs("f"), &[]).into_iter().map(|(_, t)| t.iter().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>();
         let found = made(&draft);
         // the mask is no constant, the step's four cases are one division, and the copies and their ifs are gone
-        assert!(found[0].contains("void f(s32 image, u16 w, u16 h, s32 x, s32 y, s32 m, s32 p) { __LoadTextureBlock(G, image, 0, 2, 2, 1, 0, w * h - 1, __TILE_DXT(w / 4), (s32) (w * 2 + 7) >> 3, x, y, x + w - 1, y + h - 1, p, 0, 0, 0, m, 0, 0); }"), "{found:?}");
+        assert!(found[0].contains("void f(s32 image, u16 w, u16 h, s32 x, s32 y, s32 m, s32 p) { __LoadTextureBlock(G, image, 0, 2, 2, 1, 0, w * h - 1, __TILE_DXT(w * 2 / 8), (s32) (w * 2 + 7) >> 3, x, y, x + w - 1, y + h - 1, p, 0, 0, 0, m, 0, 0); }"), "{found:?}");
+        // half as many words, told by the sign, are bytes over 8 as well; told by zero they are a shift
+        let half = draft.replace("b = a; if (a < 0) { b = a + 3; } b = b >> 2;", "b = a >> 1;").replace("d = a; if (a < 0) { d = a + 3; } d = d >> 2;", "d = a >> 1;");
+        assert!(made(&half)[0].contains("__TILE_DXT(w * 4 / 8)"), "{:?}", made(&half));
+        let zero = half.replace("if (b > 0) { c = b + 0x7FF; }", "if (b != 0) { c = b + 0x7FF; }").replace("if (d <= 0) {", "if (d == 0) {");
+        assert!(made(&zero)[0].contains("__TILE_DXT(w >> 1)"), "{:?}", made(&zero));
+        // a single packet that sets a tile next to a load is written like the load's own
+        let more = format!("{}f(0, 0, 0, 0, 0, 0, 0);\n{}{}}}\n", draft.strip_suffix("}\n").unwrap(), packet("0xF5480200", "0x0100C011"), packet("(s32) (((x & 0xFFF) << 0xC) | ((y & 0xFFF) | 0xF2000000))", "0x0103C03C"));
+        assert!(made(&more)[0].contains("__SetTile(G, 2, 1, 1, 1, 0, 0, 3, 0, 0, 1, 1); __TileCmd(G, 0xF2, 1, x, y, 0x3C, 0x3C); }"), "{:?}", made(&more));
         // a corner in smaller units, shifted before its mask
         let fine = draft.replace("(((x * 4) & 0xFFF) << 0xC) | (((y * 4) & 0xFFF) |", "(((x >> 3) & 0xFFC) << 0xC) | (((y * 4) & 0xFFF) |").replace("((x + (w & 0xFFFF) - 1) * 4) & 0xFFF", "((x >> 5) + w) * 4");
         assert!(made(&fine)[0].contains(">> 3, x >> 5, y, "), "{:?}", made(&fine));
