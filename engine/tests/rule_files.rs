@@ -2044,6 +2044,19 @@ fn a_fold_is_written_into_a_later_fold_and_a_scalar_beside_arithmetic_keeps_its_
 }
 
 #[test]
+fn an_element_read_and_stored_through_its_address_is_written_out() {
+    let rule = with_sites(r#"{"match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>&[^;\\n]+);[ \\t]*\\n", "replace": "", "inline_reads": {"local": "t", "value": "e"}, "drop_unused": ["t"]}"#);
+    let source = "void f(s32 i, s32 k) {\n    s8 *temp_p;\n    temp_p = &T[i][M[k] % 21];\n    if (*temp_p < 0) {\n        *temp_p = 9;\n    } else if (3 * *temp_p >= 0xA) {\n        *temp_p += 1;\n    }\n}\n";
+    let want = "void f(s32 i, s32 k) {\n    if (T[i][M[k] % 21] < 0) {\n        T[i][M[k] % 21] = 9;\n    } else if (3 * T[i][M[k] % 21] >= 0xA) {\n        T[i][M[k] % 21] += 1;\n    }\n}\n";
+    assert_eq!(only_child(&rule, source, "").unwrap(), want);
+    // the local itself stored to, or a product with it, is not an element
+    assert!(only_child(&rule, &source.replace("*temp_p += 1", "temp_p += 1"), "").is_none());
+    assert!(only_child(&rule, &source.replace("*temp_p += 1", "k *temp_p = 1"), "").is_none());
+    // nor is a name of the element stored to before its last read
+    assert!(only_child(&rule, &source.replace("*temp_p = 9;", "k = 9;"), "").is_none());
+}
+
+#[test]
 fn a_guard_and_arithmetic_read_what_an_earlier_site_bound() {
     // a word of a frame matrix read after the last mention of the matrix, whose offset the first site bound
     let rule = with_sites(

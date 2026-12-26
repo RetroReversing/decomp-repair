@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "element_address_local_written_out",
+  "description": "A local that holds an element's address, `p = &T[i][M[i][k].id % 21];`, with the reads and stores through it (`if (*p < 0) { *p = 9; } else if (*p >= 10) { *p = 0; }`) each writing the element out. m2c names the address GCC's cse found; the source wrote the subscripts every time, and only then does loop strength reduction see the address as the target's (the base added inside the loop, no pointer of its own stepped beside the counter). Only a local assigned once and used after it in its block, and the declaration goes with it. KMC GCC 2.7.2, a character screen's input: 2342 -> 491, once the table is declared with its byte elements.",
+  "families": [
+    "element_address_local_written_out"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<e>&[ \\t]*[A-Za-z_]\\w*\\[[^;\\n=]*\\][^;\\n=]*);[ \\t]*\\n",
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "element_address_local_written_out",
+    "each": {
+      "family": "element_address_local_written_out",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

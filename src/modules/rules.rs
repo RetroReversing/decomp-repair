@@ -2414,6 +2414,7 @@ fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], 
     };
     let scalar = stars.is_empty() && SCALARS.contains(&kind.as_str()) && !points(part, value);
     let operator = holds_operator(value);
+    let element = !operator && written.first() == Some(&'&') && stars.len() == 1;
     let (from, to) = (statement.0 - part.opening, statement.1 - part.opening);
     // the end of the block the statement is in
     let mut depth = 0i64;
@@ -2443,6 +2444,15 @@ fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], 
         let before: String = body[..a].iter().rev().filter(|c| !c.is_whitespace()).take(2).collect();
         let stored = re(r"^(?:=(?!=)|\+\+|--|(?:<<|>>|[-+*/%|&^])=)").match_at(&cs(&after), 0).is_some();
         let address = before.starts_with('&') && !before.starts_with("&&");
+        // `*p` of an element's address, `p = &T[i].m;`, is the element, which may be stored to as well
+        if element && before.starts_with('*') {
+            let star = body[..a].iter().rposition(|&c| c == '*').unwrap();
+            let unary = body[..star].iter().rev().find(|c| !c.is_whitespace()).is_none_or(|&c| "(,;{}=<>!&|+-*/%~?:[".contains(c));
+            if unary && !after.starts_with("->") && !after.starts_with(['[', '(', '.']) {
+                reads.push((part.opening + star, part.opening + b, strip(&written[1..]).to_vec()));
+                continue;
+            }
+        }
         let arithmetic = after.starts_with('+') || after.starts_with('-') && !after.starts_with("->") || after.starts_with('[') || before.starts_with('+') || before.starts_with('-');
         if stored || address || before == "++" || before == "--" || arithmetic && !same_type && !(scalar && !after.starts_with('[')) {
             return None;
