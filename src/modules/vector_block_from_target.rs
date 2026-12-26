@@ -13,8 +13,8 @@
 //! the store that uses it, and a search on that text then moves statements over the values they read. The block's meaning is still
 //! in the target: its loads, float operations and stores are followed register by register, each store is one statement over the
 //! members and frame slots as they were then, and three stores to neighbouring places are one vector's.
-//! The statements stand vector by vector, in the order of each one's first store, and only when every member still has the value
-//! the target read there.
+//! The statements stand vector by vector, in the order of each one's first store (one child) or its last (the other), and only when
+//! every member still has the value the target read there.
 //!
 //! The draft's run is replaced only when it stores to the same members through one pointer as the target's block, and nothing else reads
 //! the locals it sets.
@@ -261,7 +261,7 @@ fn leaves(v: &V, f: &mut dyn FnMut(&Place, usize)) {
 }
 
 /// The block's stores vector by vector, or `None` when one would read another value than the target did.
-fn ordered(b: &Block, names: &Names) -> Option<Vec<usize>> {
+fn ordered(b: &Block, names: &Names, last: bool) -> Option<Vec<usize>> {
     let mut round: BTreeMap<Place, usize> = BTreeMap::new();
     let mut groups: Vec<((bool, i64, usize), Vec<usize>)> = vec![];
     for (k, s) in b.stores.iter().enumerate() {
@@ -276,6 +276,9 @@ fn ordered(b: &Block, names: &Names) -> Option<Vec<usize>> {
             Some(g) => g.1.push(k),
             None => groups.push((key, vec![k])),
         }
+    }
+    if last {
+        groups.sort_by_key(|g| g.1.last().copied());
     }
     for g in &mut groups {
         g.1.sort_by_key(|&k| b.stores[k].to.clone());
@@ -390,7 +393,7 @@ fn unused(list: &mut Vec<S>, named: &BTreeMap<String, usize>) {
     list.retain(|s| !matches!(s, S::Decl(v) if v.is_empty()));
 }
 
-fn written(source: &[char], header: &[char], name: &str, b: &Block) -> Option<Text> {
+fn written(source: &[char], header: &[char], name: &str, b: &Block, last: bool) -> Option<Text> {
     let mut d = load_plain(source, header, name)?;
     d.body = d.func.body.iter().filter(|s| !matches!(s, S::Decl(_))).cloned().collect();
     let mut at: [BTreeSet<i64>; 2] = Default::default();
@@ -438,7 +441,7 @@ fn written(source: &[char], header: &[char], name: &str, b: &Block) -> Option<Te
     let mut body = std::mem::take(&mut d.body);
     let done = replace(&mut body, &want, b.size, &d, &|pointer| {
         let names = Names { members: members.clone(), slots: slots.clone(), pointer: cast(Ty::to(&record), id(pointer)), vectors: vectors.clone() };
-        let order = ordered(b, &names)?;
+        let order = ordered(b, &names, last)?;
         let mut stored: BTreeMap<Place, usize> = BTreeMap::new();
         Some(order.into_iter().map(|k| {
             let s = &b.stores[k];
@@ -486,8 +489,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let (n, listing): (String, String) = (name.iter().collect(), asm.iter().collect());
     let mut out: Vec<(Text, Text)> = vec![];
     for b in blocks(&listing) {
-        if let Some(made) = written(source, header, &n, &b).filter(|m| m != source) {
-            out.push((cs(FAMILY), made));
+        for last in [false, true] {
+            if let Some(made) = written(source, header, &n, &b, last).filter(|m| m != source && !out.iter().any(|o| o.1 == *m)) {
+                out.push((cs(FAMILY), made));
+            }
         }
     }
     out
@@ -525,6 +530,17 @@ mod tests {
         assert!(one.contains(&want), "{one}");
         assert!(one.contains("    BlockVecf64 v0;\n    BlockVecf64 v18;\n    u8 pad30[0x10];\n    BlockVecf64 v40;\n} BlockRecord;"), "{one}");
         assert!(!one.contains("sp18") && !one.contains(" t;"), "{one}");
+    }
+
+    #[test]
+    fn the_other_child_stands_in_the_order_of_the_last_stores() {
+        let sum = |k: i64| format!("ldc1 $fv0, {k}($a0)\nldc1 $fv1, {}($a0)\nadd.d $fv0, $fv0, $fv1\nsdc1 $fv0, {k}($a0)\n", k + 0x18);
+        let copy = |k: i64| format!("ldc1 $fv0, {}($a0)\nsdc1 $fv0, {k}($a0)\n", k + 0x20);
+        let asm = format!("glabel move\nbeqz $a1, .L1\nnop\n{}{}{}{}{}{}.L1:\njr $ra\nnop\n", sum(0), copy(0x40), copy(0x48), copy(0x50), sum(8), sum(0x10));
+        let two = all(DRAFT, &asm);
+        assert_eq!(two.len(), 2);
+        assert!(two[0].find("v0.z +=") < two[0].find("v40.x ="), "{}", two[0]);
+        assert!(two[1].find("v40.z =") < two[1].find("v0.x +="), "{}", two[1]);
     }
 
     #[test]
