@@ -21,6 +21,11 @@
 //! (one child) or where it is read (the other), the shifted value as `(s16) (y + K)` of the counter with the same step.
 //! Counters that hold plain numbers stay as they are.
 //!
+//! A last child goes on to what the cursors walked: a table read byte by byte at `i * 3 + 0..2` is declared as the rows it is, `extern u8
+//! t[][3];` read as `t[i][k]`. GCC 2.x then makes one cursor per table itself, with the offsets in the loads; the same reads through a cast or
+//! a sum give every read a register of its own (10777 against 3228 in the case behind this). It writes a number held in a local out where
+//! it is read, and takes the counter's step apart as the shifted copy's shows it: `sp94 + 0x1A0000 + 0x70000` is `y += 0x1A; y += 7;`.
+//!
 //! Assignments m2c folded into a call's arguments become statements first, where nothing evaluated before them reads what they set.
 //!
 //! Why no rule: a cursor is recognised by its start, its step and every read of it together, against another local's start and step.
@@ -167,6 +172,21 @@ struct Way<'a> {
     arrays: &'a dyn Fn(&str) -> bool,
     /// The addresses are set at the head of each pass, or read where they are used.
     head: bool,
+    /// The counter's steps are the source's own, one by one, with the loop's own counter last.
+    apart: bool,
+}
+
+/// The numbers a step adds, in the order written.
+fn parts(e: &E, n: &str, out: &mut Vec<i64>) {
+    match e {
+        E::Bin("+", a, b) => {
+            parts(a, n, out);
+            parts(b, n, out);
+        }
+        E::Num(k, _) => out.push(*k),
+        E::Asg("=" | "+=", _, v) => parts(v, n, out),
+        _ => {}
+    }
 }
 
 /// The loop at `list[k..k + 2]`, rewritten; what it needs set before stays there.
@@ -221,6 +241,7 @@ fn turned(list: &mut Vec<S>, k: usize, w: &Way) -> Option<()> {
     let work = body[..from].to_vec();
     let mut gone: Vec<String> = vec![];
     let mut heads = vec![];
+    let mut split: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     for (n, by) in &steps {
         let (Some((_, start)), Some((ty, _))) = (starts.get(n), w.vars.get(n)) else { continue };
         if *n == i || inner.contains(n) || after(n) {
@@ -237,6 +258,13 @@ fn turned(list: &mut Vec<S>, k: usize, w: &Way) -> Option<()> {
                 let off = (at >> 16) - first;
                 let sum = if off == 0 { id(y) } else if off > 0 { bin("+", id(y), num(off)) } else { bin("-", id(y), num(-off)) };
                 let was = bin(">>", id(n), num(16));
+                let mut own = vec![];
+                body[from..].iter().filter(|s| step(s).is_some_and(|x| x.0 == *n)).for_each(|s| if let S::Expr(e) = s {
+                    parts(e, n, &mut own);
+                });
+                if w.apart && own.len() > 1 && own.iter().all(|k| *k > 0 && k % 0x10000 == 0) {
+                    split.insert(y.clone(), own.iter().map(|k| k >> 16).collect());
+                }
                 map_body(&mut body, &mut |e| unshifted(e, &was, n, &cast(Ty::of("s16"), sum.clone())));
                 gone.push(n.clone());
                 continue;
@@ -257,6 +285,16 @@ fn turned(list: &mut Vec<S>, k: usize, w: &Way) -> Option<()> {
         }
     }
     body.retain(|s| !step(s).is_some_and(|(n, _)| gone.contains(&n)));
+    if w.apart {
+        let (last, rest): (Vec<S>, Vec<S>) = body.into_iter().partition(|s| step(s).is_some_and(|x| x.0 == i));
+        body = rest;
+        body.extend(last);
+        for (y, own) in &split {
+            if let Some(at) = body.iter().rposition(|s| step(s).is_some_and(|x| x.0 == *y)) {
+                body.splice(at..=at, own.iter().map(|k| S::Expr(E::Asg("+=", Box::new(id(y)), Box::new(num(*k))))));
+            }
+        }
+    }
     let mut whole = vec![S::If(bin(">=", id(&i), most), vec![S::Break], vec![])];
     whole.extend(heads);
     whole.append(&mut body);
@@ -311,6 +349,159 @@ fn trimmed(body: &mut Vec<S>) {
     go(body, &named);
 }
 
+/// A byte address as a table, what is counted in it and a constant.
+#[derive(Default, Clone)]
+struct Place {
+    table: Option<String>,
+    counted: Vec<(String, i64)>,
+    at: i64,
+}
+
+fn byte(t: &Ty) -> bool {
+    t.func.is_none() && matches!(t.base.as_str(), "u8" | "s8" | "char" | "void" | "unsigned char" | "signed char")
+}
+
+fn place(e: &E, bytes: &dyn Fn(&str) -> bool, rows: &BTreeMap<String, Place>) -> Option<Place> {
+    match e {
+        E::Id(n) if bytes(n) => Some(Place { table: Some(n.clone()), ..Place::default() }),
+        E::Id(n) => Some(rows.get(n).cloned().unwrap_or(Place { counted: vec![(n.clone(), 1)], ..Place::default() })),
+        E::Num(k, _) => Some(Place { at: *k, ..Place::default() }),
+        E::Cast(t, a) if t.ptr == 1 && byte(t) => place(a, bytes, rows),
+        E::Bin("*", a, k) => match (&**a, &**k) {
+            (E::Id(n), E::Num(k, _)) if !bytes(n) && !rows.contains_key(n) => Some(Place { counted: vec![(n.clone(), *k)], ..Place::default() }),
+            _ => None,
+        },
+        E::Bin("+", a, b) => {
+            let (mut a, b) = (place(a, bytes, rows)?, place(b, bytes, rows)?);
+            if a.table.is_some() && b.table.is_some() {
+                return None;
+            }
+            a.table = a.table.or(b.table);
+            a.counted.extend(b.counted);
+            a.at += b.at;
+            Some(a)
+        }
+        _ => None,
+    }
+}
+
+/// `t[i][k]` for every read of a byte table at `i * n + k`, and the tables with their row lengths. A table with any other mention stays.
+fn byte_rows(body: &mut Vec<S>, bytes: &dyn Fn(&str) -> bool, vars: &BTreeMap<String, (Ty, Option<E>)>) -> BTreeMap<String, i64> {
+    // `row = i * 3 + t;`, set once
+    let mut sets: BTreeMap<String, Vec<E>> = BTreeMap::new();
+    each_expr(body, &mut |e| if let E::Asg(_, a, v) = e {
+        if let E::Id(n) = &**a {
+            sets.entry(n.clone()).or_default().push((**v).clone());
+        }
+    });
+    let mut rows = BTreeMap::new();
+    for (n, v) in &sets {
+        let pointer = vars.get(n).is_some_and(|(t, first)| t.ptr == 1 && byte(t) && t.dims.is_empty() && first.is_none());
+        if let ([v], true) = (&v[..], pointer) {
+            if let Some(p) = place(v, bytes, &BTreeMap::new()).filter(|p| p.table.is_some() && p.counted.len() == 1) {
+                rows.insert(n.clone(), p);
+            }
+        }
+    }
+    let found = |e: &E, rows: &BTreeMap<String, Place>| -> Option<(String, String, i64, i64)> {
+        let p = match e {
+            E::Un("*", a) => {
+                if !matches!(&**a, E::Cast(t, _) if t.ptr == 1 && byte(t) && t.base != "void") {
+                    return None;
+                }
+                place(a, bytes, rows)?
+            }
+            E::Index(a, k) => place(&bin("+", (**a).clone(), (**k).clone()), bytes, rows)?,
+            _ => return None,
+        };
+        let (table, [(i, n)]) = (p.table?, &p.counted[..]) else { return None };
+        (*n > 1 && p.at >= 0 && p.at < *n).then(|| (table, i.clone(), *n, p.at))
+    };
+    fn put(e: E, at: &dyn Fn(&E) -> Option<(String, String, i64, i64)>, good: &BTreeMap<String, i64>) -> E {
+        if let Some((t, i, _, k)) = at(&e).filter(|x| good.contains_key(&x.0)) {
+            let row = E::Index(Box::new(id(&t)), Box::new(id(&i)));
+            return E::Index(Box::new(row), Box::new(num(k)));
+        }
+        map_kids(e, &mut |x| put(x, at, good))
+    }
+    let mut lengths: BTreeMap<String, i64> = BTreeMap::new();
+    let mut mixed = vec![];
+    each_expr(body, &mut |e| if let Some((t, _, n, _)) = found(e, &rows) {
+        if *lengths.entry(t.clone()).or_insert(n) != n {
+            mixed.push(t);
+        }
+    });
+    lengths.retain(|t, _| !mixed.contains(t));
+    // what would be left of each table once its reads and its rows' sets are gone
+    loop {
+        let mut next = body.clone();
+        map_body(&mut next, &mut |e| put(e, &|e| found(e, &rows), &lengths));
+        let own = |s: &S| matches!(s, S::Expr(E::Asg("=", a, _)) if matches!(&**a, E::Id(n) if rows.get(n).is_some_and(|p| p.table.as_ref().is_some_and(|t| lengths.contains_key(t)))));
+        drop_all(&mut next, &own);
+        let bad: Vec<String> = lengths
+            .keys()
+            .filter(|t| {
+                let mut left = 0;
+                each_expr(&next, &mut |e| left += (*e == id(t)) as usize);
+                let mut reads = 0;
+                each_expr(&next, &mut |e| reads += matches!(e, E::Index(r, _) if matches!(&**r, E::Index(b, _) if **b == id(t))) as usize);
+                left != reads || rows.iter().any(|(n, p)| p.table.as_ref() == Some(t) && count(&next, n) > 0)
+            })
+            .cloned()
+            .collect();
+        if bad.is_empty() {
+            *body = next;
+            return lengths;
+        }
+        lengths.retain(|t, _| !bad.contains(t));
+    }
+}
+
+fn drop_all(list: &mut Vec<S>, gone: &dyn Fn(&S) -> bool) {
+    list.retain(|s| !gone(s));
+    for s in list.iter_mut() {
+        bodies_mut(s).into_iter().for_each(|b| drop_all(b, gone));
+    }
+}
+
+/// A number a local holds from its one assignment on, written where it is read.
+fn held_numbers(body: &mut Vec<S>, vars: &BTreeMap<String, (Ty, Option<E>)>) {
+    let mut values: Vec<(String, E)> = vec![];
+    for (k, s) in body.iter().enumerate() {
+        let S::Expr(E::Asg("=", a, v)) = s else { continue };
+        let (E::Id(n), E::Num(..)) = (&**a, &**v) else { continue };
+        let word = vars.get(n).is_some_and(|(t, first)| t.ptr == 0 && t.dims.is_empty() && first.is_none() && matches!(t.base.as_str(), "s32" | "int"));
+        let mut others = 0;
+        each_expr(body, &mut |e| others += matches!(e, E::Asg(_, x, _) | E::Post(_, x) | E::Un("++" | "--" | "&", x) if **x == id(n)) as usize);
+        if word && others == 1 && count(&body[..k], n) == 0 {
+            values.push((n.clone(), (**v).clone()));
+        }
+    }
+    for (n, v) in values {
+        drop_all(body, &|s| matches!(s, S::Expr(E::Asg("=", a, _)) if **a == id(&n)));
+        map_body(body, &mut |e| swap(e, &id(&n), &v));
+    }
+}
+
+/// The source with its tables declared as rows, or nothing when a declaration is not one of the source's own.
+fn declared(source: Text, was: &[char], unit: &super::c_tree::Unit, rows: &BTreeMap<String, i64>) -> Option<Text> {
+    let mut edits = vec![];
+    for (t, n) in rows {
+        let top = unit.tops.iter().find(|d| d.is_extern && matches!(&d.vars[..], [v] if v.name == *t))?;
+        let ty = Ty { ptr: 0, quals: String::new(), dims: vec![-1, *n], ..Ty::of("u8") };
+        edits.push((top.start, top.end, format!("extern {};", ty.declare(t))));
+    }
+    edits.sort();
+    let mut out = source;
+    for (a, b, text) in edits.into_iter().rev() {
+        if out.get(a..b)? != was.get(a..b)? {
+            return None;
+        }
+        out.splice(a..b, text.chars());
+    }
+    Some(out)
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let n: String = name.iter().collect();
     let Some((unit, func)) = read(source, header, &n) else { return vec![] };
@@ -323,7 +514,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let mut body = func.body.clone();
         opened(&mut body);
         hoisted(&mut body);
-        if !everywhere(&mut body, &Way { vars: &vars, arrays: &arrays, head }) {
+        if !everywhere(&mut body, &Way { vars: &vars, arrays: &arrays, head, apart: false }) {
             return vec![];
         }
         trimmed(&mut body);
@@ -331,6 +522,17 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if !out.iter().any(|o| o.1 == made) {
             out.push((cs(FAMILY), made));
         }
+    }
+    let mut body = func.body.clone();
+    opened(&mut body);
+    hoisted(&mut body);
+    everywhere(&mut body, &Way { vars: &vars, arrays: &arrays, head: false, apart: true });
+    held_numbers(&mut body, &vars);
+    let bytes = |n: &str| unit.globals.get(n).is_some_and(|t| t.ptr == 0 && t.dims.len() == 1 && byte(t)) && !vars.contains_key(n);
+    let rows = byte_rows(&mut body, &bytes, &vars);
+    trimmed(&mut body);
+    if let Some(made) = declared(rewritten(source, &unit, &func, &body), source, &unit, &rows).filter(|m| !out.iter().any(|o| o.1 == *m)) {
+        out.push((cs(FAMILY), made));
     }
     out
 }
@@ -360,13 +562,25 @@ mod tests {
     #[test]
     fn the_test_stays_at_the_top_and_the_cursors_come_from_the_counter() {
         let out = all(DRAFT);
-        assert_eq!(out.len(), 2);
+        assert_eq!(out.len(), 3);
         let one = &out[0];
         assert!(one.contains("    while (1) {\n        if (i >= 4) {\n            break;\n        }\n"), "{one}");
         assert!(one.contains("        rec = (s32 *) &D_recs + i * 0x32;\n") && one.contains("        cur = (u8 *) D_table + i * 3;\n"), "{one}");
         assert!(one.contains("put(2, (s16) (y + 1), rec[3], 0, 0);") && !one.contains("high") && !one.contains("goto"), "{one}");
         assert!(one.contains("        y += 0x21;\n        inset += 0x16;\n        i += 1;\n    }"), "{one}");
         assert!(out[1].contains("((s32 *) &D_recs + i * 0x32)[3]") && !out[1].contains("rec "), "{}", out[1]);
+    }
+
+    #[test]
+    fn byte_rows_are_declared_and_the_counters_steps_stand_apart() {
+        let text = DRAFT.replace("s32 *rec;", "s32 *rec;\n    s32 two;").replace("    inset = 0;", "    inset = 0;\n    two = 2;").replace("rec[3], 0, 0", "rec[3], two, 0").replace("cur[1]", "*(u8 *) ((s8 *) t + 2)");
+        let rows = all(&text.replace("cur = D_table", "cur = D_other").replace("extern s32 D_mode;", "extern s32 D_mode;\nextern char D_other[];")).remove(2);
+        assert!(rows.contains("extern u8 D_table[][3];") && rows.contains("put(1, y, D_table[i][0], D_table[i][2], 0x100 - inset);"), "{rows}");
+        assert!(rows.contains("        y += 0x1A;\n        y += 7;\n        inset += 0x16;\n        i += 1;\n    }"), "{rows}");
+        assert!(rows.contains("[3], 2, 0);") && !rows.contains("two"), "{rows}");
+        // the table is passed on too: it stays what it is
+        let other = all(&text.replace("put(2, ", "put(D_table, ")).remove(2);
+        assert!(other.contains("extern u8 D_table[];") && !other.contains("D_table[i]["), "{other}");
     }
 
     #[test]
