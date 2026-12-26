@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "empty_row_early_return_row_pointer_in_guard",
+  "description": "A row of a global table left early when it is empty, then walked by a counted loop that names the row in full: `if (T[1].n == 0) { return 1; } k = 30.0f; for (i = 0; i < 5; i++) { .. T[1].s[i].p .. } return 1;`. The target tests the row the other way round, takes the row's address inside the guard and has the return twice (one `li $v0` after the jump): `if (T[1].n != 0) { row = &T[1]; k = 30.0f; for (..) { .. row->s[i].p .. } return 1; } return 1;`. Case: a N64 action game's bounds check, SN GCC 2.8.1 -O2: 3101 -> 2387.",
+  "families": [
+    "empty_row_early_return_row_pointer_in_guard"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<t>@IDENT@)\\[(?P<k>\\w+)\\]\\.(?P<m>\\w+) == 0\\)\\s*\\{\\s*return (?P<v>[^;{}]+);\\s*\\}[ \\t]*\\n(?P<z>(?:[ \\t]*@IDENT@ = [-\\w.]+;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [-\\w.]+;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [-\\w.]+;[ \\t]*\\n)?)(?P<f>[ \\t]*for \\([^\\n]*\\) \\{)(?P<body>@BODY@)\\}[ \\t]*\\n[ \\t]*return (?P=v);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<rec>\\w+) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "declare": "{type_of:rec} *__row_{t};",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){t}\\[{k}\\]\\.",
+          "replace": "__row_{t}->"
+        }
+      ],
+      "replace": "{l}if ({t}[{k}].{m} != 0) {\n{l}    __row_{t} = &{t}[{k}];\n{z}{f}{body}}\n{l}    return {v};\n{l}}\n{l}return {v};"
+    }
+  ],
+  "children": {
+    "all": "empty_row_early_return_row_pointer_in_guard"
+  }
+}

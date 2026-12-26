@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "loop_bound_table_word_own_symbol",
+  "description": "A counted loop whose bound is one word of a global table, read into a local above it: `n = D_80010000[1]; for (i = 0; i < n; i++) { .. }`. The word is a global of its own in the source, `D_80010004`, tested by the loop itself: the splitter gave its address to the symbol in front of it. The local holds a register across the loop, and a read through the table shares its address with the table's other words. Case: a N64 action game's actor motion, two loops, SN GCC 2.8.1 -O2: 1920 -> 800, then the float literals 0.",
+  "families": [
+    "loop_bound_table_word_own_symbol"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@) = (?P<g>D_(?P<a>[0-9A-F]{8}))\\[(?P<k>[1-9]\\d?)\\];[ \\t]*\\n(?P<gap>(?:[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?)(?P<h>[ \\t]*for \\([^;\\n]*; @IDENT@ < )(?P=n)(?P<e>;[^;\\n]*\\) \\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>s32|u32|int) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "gap",
+            "word": "{n}"
+          }
+        }
+      ],
+      "declare_above": "extern {type_of:t} D_{=hex(a) + 4 * k:08X};",
+      "drop_unused": [
+        "n"
+      ],
+      "replace": "{gap}{h}D_{=hex(a) + 4 * k:08X}{e}"
+    }
+  ],
+  "children": {
+    "all": "loop_bound_table_word_own_symbol"
+  }
+}
