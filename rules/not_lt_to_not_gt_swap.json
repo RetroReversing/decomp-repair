@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "not_lt_to_not_gt_swap",
+  "families": [
+    "not_lt_to_not_gt_swap",
+    "not_lt_to_not_gt_swap_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "description": "When a negated float/double comparison `!(A < B)` is compiled to MIPS `c.lt.d`/`c.lt.s` with the two operand registers swapped (`$f0` vs `$f2`), writing `!(B > A)` keeps the same IEEE-754 negated comparison semantics (including NaN) while flipping the operand load order in GCC 2.7.2. Case: `func_8003DC98` (91 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **30 -> 0**.",
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "!\\((?P<a>(?:->|[^()<>&|;,!?])+?)[ \\t]*<[ \\t]*(?P<b>(?:->|[^()<>&|;,!?])+?)\\)",
+      "where": [
+        {
+          "asm_matches": "^c\\.lt\\.d \\$f\\w+, \\$f\\w+$"
+        }
+      ],
+      "replace": "!({b} > {a})"
+    }
+  ],
+  "children": {
+    "all": "not_lt_to_not_gt_swap",
+    "each": {
+      "family": "not_lt_to_not_gt_swap_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
