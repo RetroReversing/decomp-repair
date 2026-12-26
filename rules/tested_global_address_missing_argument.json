@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "tested_global_address_missing_argument",
+  "description": "A call in the arm of a test of a global's first word, `if (G == p) { f(x); }`, that lost its second argument: the target makes the global's address in $a1 before the test, reads the word through it (`lui $a1, %hi(G); addiu $a1, $a1, %lo(G); ..; lw $v0, 0x0($a1); bne ..`) and calls with $a1 still holding it. m2c sees $a1 only as the load's base, or its caller drops the argument because the callee was thought to take one. The call gets it back, `f(x, &G)`, the callee's one-parameter prototype takes it, and the test reads the global as a record's first member: with a scalar read GCC 2.7.2 folds the address into the load. The argument alone is worse (435) and the member alone changes nothing (315); together 315 -> 0 on a 47-instruction N64 list relink (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), where the hook record's owner is compared and the hook moved to the next object.",
+  "families": [
+    "tested_global_address_missing_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<g>@IDENT@)(?P<t>[ \\t]*[!=]=[ \\t]*[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<ci>[ \\t]*(?:@IDENT@[ \\t]*=[ \\t]*)?)(?P<f>@IDENT@)\\((?P<x>(?:[^,;{}()\\n]|@PARENS@)+)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a1, %hi\\({g}\\)\\naddiu \\$a1, \\$a1, %lo\\({g}\\)\\n[\\s\\S]{0,160}?\\nlw \\$\\w+, 0x0\\(\\$a1\\)\\n[\\s\\S]{0,60}?\\njal "
+        }
+      ],
+      "replace": "{il}if (((struct { __typeof__({g}) m0; } *) &{g})->m0{t}) {\n{ci}{f}({x}, &{g});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[^\\n;{}()]*\\b@SAME:f@[ \\t]*\\([ \\t]*(?!void[ \\t]*\\))[^,;{}()\\n]+)\\)[ \\t]*;",
+      "replace": "{h}, void *);",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "tested_global_address_missing_argument"
+  }
+}
