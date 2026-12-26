@@ -289,6 +289,11 @@ impl Cx {
                     _ => return None,
                 }
             }
+            // `p += 0x330 / 4;`
+            E::Bin("/", a, b) => match (self.lin(a).constant()?, self.lin(b).constant()?) {
+                (x, y) if y > 0 && x >= 0 && x % y == 0 => Lin { t: vec![], c: x / y },
+                _ => return None,
+            },
             E::Bin("<<", a, b) => {
                 let k = self.lin(b).constant().filter(|k| (0..31).contains(k))?;
                 self.lin(a).scale(1 << k)

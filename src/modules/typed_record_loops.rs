@@ -13,10 +13,11 @@
 //! GCC's and IDO's loop optimisers make the target's byte offsets and cursors from indexed records; from m2c's own
 //! offsets they make others, and either half of the rewrite alone scores no better. The function is read into a tree
 //! (`c_tree`), its gotos become loops (`loop_tree`), each local that steps by a constant becomes a sum over one counter
-//! (`loop_inductions`), and every access's strides and offsets give the record types (`record_layout`). A child is only
+//! (`loop_inductions`), the ways out become early returns (`loop_returns`), and every access's strides and offsets give the record types (`record_layout`). A child is only
 //! returned when an interpreter finds no difference from the source on made-up memories (`tree_run`).
 use super::c_tree::*;
 use super::loop_inductions::*;
+use super::loop_returns::*;
 use super::loop_tree::*;
 use super::loop_types::*;
 use super::record_layout::*;
@@ -63,6 +64,10 @@ pub struct Options {
     pub reread: bool,
     /// A cursor m2c split at each step is one local again.
     pub joined: bool,
+    /// The function returns where m2c jumped to its one return, and what follows a counted loop follows it.
+    pub returns: bool,
+    /// A pointer just stored in a global is read from there.
+    pub stored: bool,
 }
 
 struct Emit<'a> {
@@ -733,9 +738,16 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
     if by.is_empty() {
         return;
     }
+    // `*(M2C_UNK *) ((s8 *) &D + off)` says no type either
+    fn uncast(e: &E) -> &E {
+        match e {
+            E::Cast(t, a) if t.ptr == 1 && t.base == "M2C_UNK" => a,
+            _ => e,
+        }
+    }
     fn go(e: E, cx: &Cx, by: &BTreeMap<String, Ty>) -> E {
         let to = match &e {
-            E::Un("*", p) if matches!(**p, E::Bin("+", ..)) => cx.lin(p).t.iter().find_map(|(a, k)| match a {
+            E::Un("*", p) if matches!(uncast(p), E::Bin("+", ..)) => cx.lin(p).t.iter().find_map(|(a, k)| match a {
                 E::Un("&", x) if *k == 1 => match &**x {
                     E::Id(n) => by.get(n).cloned(),
                     _ => None,
@@ -745,7 +757,7 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
             _ => None,
         };
         match (to, map_kids(e, &mut |k| go(k, cx, by))) {
-            (Some(t), E::Un(op, p)) => un(op, cast(t.pointer(), *p)),
+            (Some(t), E::Un(op, p)) => un(op, cast(t.pointer(), uncast(&p).clone())),
             (_, e) => e,
         }
     }
@@ -868,6 +880,8 @@ pub struct Prepared {
     pub places: BTreeMap<String, i64>,
     /// The constants the target compares with, and whether as unsigned.
     pub bounds: BTreeSet<(bool, i64)>,
+    /// The target cuts no register it counts in to a halfword.
+    whole: bool,
 }
 
 /// A name two blocks declare gets one of its own in each: `{ s8 *p = a; .. } { s8 *p = b; .. }`.
@@ -958,6 +972,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     let mut body = plain_loops(body);
     settle(&mut body, &cx);
     say_widths(&mut body, &cx, asm);
+    say_words(&mut body, &cx, asm);
     say_bytes(&mut body, &cx, &immediates(asm));
     signed_counters(&body, &mut cx);
     let mut places = addresses(&cx, asm);
@@ -991,7 +1006,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
             }
         }
     }
-    Some(Prepared { cx, func, original, body, keep, taken, places, bounds, named, held: Names::new(), shared: vec![], arrays: Names::new(), traces: vec![] })
+    Some(Prepared { whole: counts_in_words(asm), cx, func, original, body, keep, taken, places, bounds, named, held: Names::new(), shared: vec![], arrays: Names::new(), traces: vec![] })
 }
 
 /// Whether an assignment's value is worth carrying to its uses: a constant, a copy or a sum without memory reads.
@@ -1622,9 +1637,9 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     drop_dead(&mut body, &p.cx.vars, &p.keep);
     map_body(&mut body, &mut no_zero);
     map_body(&mut body, &mut |e| no_shift(e, &p.cx));
-    sink_starts(&mut body, &p.cx, &p.keep);
+    sink_starts(&mut body, &p.cx, &p.keep, &|_| false);
     unnest(&mut body);
-    sink_starts(&mut body, &p.cx, &p.keep);
+    sink_starts(&mut body, &p.cx, &p.keep, &|_| false);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
     if tails {
         // without the steps that stood between a jump and its label
@@ -1690,7 +1705,8 @@ fn unnest(body: &mut Vec<S>) {
 }
 
 /// `x = 0; if (c) { ... loop over x }`: the start moves to the arms that read it, where the loop takes it.
-fn sink_starts(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+/// `later`: what the code after this block still reads, as the `return x;` that `if (c) { x = 1; }` leaves at 0.
+fn sink_starts(body: &mut Vec<S>, cx: &Cx, keep: &Names, later: &dyn Fn(&str) -> bool) {
     let mut k = 0;
     while k < body.len() {
         let mut found = None;
@@ -1702,7 +1718,7 @@ fn sink_starts(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
                         if let S::If(c, a, b) = &body[j] {
                             let mut looped = false;
                             each(one, &mut |s| looped |= matches!(s, S::Loop(b) if writes(b).0.contains(n)));
-                            if looped && !uses(c, n) && !own_reads_later(&body[j + 1..], n) {
+                            if looped && !uses(c, n) && !own_reads_later(&body[j + 1..], n).unwrap_or_else(|| later(n)) {
                                 let reads = |b: &Vec<S>| {
                                     let mut y = false;
                                     each_expr(b, &mut |e| y |= *e == id(n));
@@ -1739,28 +1755,38 @@ fn sink_starts(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
         }
         k += 1;
     }
-    for s in body.iter_mut() {
-        for b in bodies_mut(s) {
-            sink_starts(b, cx, keep);
+    for k in 0..body.len() {
+        let (first, rest) = body.split_at_mut(k + 1);
+        // a loop's next pass reads too
+        let again = matches!(first[k], S::Loop(_) | S::While(..) | S::Do(..) | S::For(..)).then(|| first[k].clone());
+        let after = |n: &str| {
+            let mut y = false;
+            if let Some(s) = &again {
+                y = bodies(s).iter().any(|b| own_reads_later(b, n) == Some(true));
+            }
+            y || own_reads_later(rest, n).unwrap_or_else(|| later(n))
+        };
+        for b in bodies_mut(&mut first[k]) {
+            sink_starts(b, cx, keep, &after);
         }
     }
 }
 
-/// Whether `n` is read in these statements before one of them sets it.
-fn own_reads_later(rest: &[S], n: &str) -> bool {
+/// Whether `n` is read in these statements before one of them sets it; `None` when they do neither.
+fn own_reads_later(rest: &[S], n: &str) -> Option<bool> {
     for s in rest {
         if let S::Expr(E::Asg("=", x, v)) = s {
             if **x == id(n) {
-                return uses(v, n);
+                return Some(uses(v, n));
             }
         }
         let mut y = matches!(s, S::Label(_) | S::Goto(_) | S::Continue | S::Break);
         each_expr(std::slice::from_ref(s), &mut |e| y |= *e == id(n));
         if y {
-            return true;
+            return Some(true);
         }
     }
-    false
+    None
 }
 
 /// Puts each run of stores to members of one record element in the members' order. False when that changes nothing.
@@ -1804,6 +1830,85 @@ fn order_stores(body: &mut Vec<S>, cx: &Cx, layout: &Layout, counters: &Names) -
     any
 }
 
+/// The operands of an instruction line.
+fn operands<'a>(line: &'a str, op: &str) -> Option<Vec<&'a str>> {
+    let t = line.rsplit("*/").next().unwrap_or(line).trim();
+    let (o, rest) = t.split_once(char::is_whitespace)?;
+    (o == op).then(|| rest.split(',').map(|x| x.trim()).collect())
+}
+
+/// Whether no register the target steps by one is cut to a halfword, as a `u16` counter is before each use.
+fn counts_in_words(asm: &str) -> bool {
+    let stepped: BTreeSet<&str> = asm.lines().filter_map(|l| operands(l, "addiu")).filter(|o| o.len() == 3 && o[0] == o[1] && number(o[2]) == Some(1)).map(|o| o[0]).collect();
+    !asm.lines().any(|l| {
+        let cut = operands(l, "andi").filter(|o| o.len() == 3 && number(o[2]) == Some(0xFFFF));
+        let shift = || operands(l, "sll").filter(|o| o.len() == 3 && number(o[2]) == Some(16));
+        cut.or_else(shift).map_or(false, |o| stepped.contains(o[1]))
+    })
+}
+
+/// m2c's `u16 i` of a loop whose counter the target never cuts: a word counts the same up to a small constant. Returns
+/// the types those had.
+fn word_counters(body: &[S], p: &mut Prepared) -> BTreeMap<String, Ty> {
+    let mut fine: BTreeMap<String, usize> = BTreeMap::new();
+    each(body, &mut |s| {
+        let S::For(Some(E::Asg("=", a, from)), Some(E::Bin("<", b, to)), Some(E::Post("++", c)), _) = s else { return };
+        if let (E::Id(n), E::Num(0.., _), E::Num(0..=0x7FFF, _), true) = (&**a, &**from, &**to, a == b && a == c) {
+            *fine.entry(n.clone()).or_default() += 2;
+        }
+    });
+    let mut set: BTreeMap<String, usize> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) = e {
+            *set.entry(show(a)).or_default() += 1;
+        }
+    });
+    let mut had = BTreeMap::new();
+    for (n, k) in fine {
+        let Some(t) = p.cx.vars.get(&n).map(|t| p.cx.unit.plain(t)) else { continue };
+        let word = match t.base.as_str() {
+            "u16" if t.ptr == 0 && t.dims.is_empty() => "u32",
+            "s16" if t.ptr == 0 && t.dims.is_empty() => "s32",
+            _ => continue,
+        };
+        if set.get(&n) != Some(&k) || p.keep.contains(&n) || p.func.params.iter().any(|v| v.name == n) {
+            continue;
+        }
+        had.extend(p.cx.vars.insert(n.clone(), Ty::of(word)).map(|t| (n, t)));
+    }
+    had
+}
+
+/// `*(D_80010002 + off) = (s32) x` with `extern char D_80010002[];`, where the target loads and stores words there.
+fn say_words(body: &mut Vec<S>, cx: &Cx, asm: &str) {
+    let mut by: BTreeMap<&str, bool> = BTreeMap::new();
+    for line in asm.lines() {
+        let t = line.rsplit("*/").next().unwrap_or(line).trim();
+        let (Some(op), Some(at)) = (t.split_whitespace().next(), t.find("%lo(")) else { continue };
+        if op != "addiu" {
+            let name = t[at + 4..].split([')', '+', ' ']).next().unwrap_or("");
+            *by.entry(name).or_insert(true) &= matches!(op, "lw" | "sw");
+        }
+    }
+    let bytes = |t: &Ty| t.ptr == 0 && matches!(t.base.as_str(), "char" | "s8" | "u8");
+    by.retain(|n, word| *word && !cx.unit.given.contains_key(*n) && cx.unit.globals.get(*n).map_or(false, |t| bytes(t) && t.dims == [-1]));
+    fn go(e: E, cx: &Cx, by: &BTreeMap<&str, bool>) -> E {
+        let word = match &e {
+            E::Un("*", p) if cx.ty(&e).map_or(false, |t| t.ptr == 0 && t.dims.is_empty() && cx.unit.size(&t) == Some(1)) => {
+                cx.lin(p).t.iter().any(|(a, k)| *k == 1 && matches!(a, E::Un("&", x) if matches!(&**x, E::Id(n) if by.contains_key(n.as_str()))))
+            }
+            _ => false,
+        };
+        match map_kids(e, &mut |k| go(k, cx, by)) {
+            E::Un("*", p) if word => un("*", cast(Ty::to("s32"), *p)),
+            e => e,
+        }
+    }
+    if !by.is_empty() {
+        map_body(body, &mut |e| go(e, cx, &by));
+    }
+}
+
 /// `D[(s16) i]` in every place that needs it: the target cuts the counter to a halfword each time, so it is one. Returns
 /// the types those had.
 fn halfword_counters(body: &mut Vec<S>, p: &mut Prepared, count: &Names) -> BTreeMap<String, Ty> {
@@ -1842,8 +1947,17 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         open_loops(&mut body);
     }
     let constant = if o.reread { read_constants(&mut body, p) } else { Names::new() };
-    if o.switches && switches(&mut body) == 0 {
+    if o.switches && switches(&mut body) + range_switches(&mut body, &p.cx) == 0 {
         return None;
+    }
+    if o.stored && !through_stored(&mut body, &p.cx) {
+        return None;
+    }
+    if o.returns {
+        if !leave_early(&mut body, &p.cx, &p.keep) {
+            return None;
+        }
+        drop_dead(&mut body, &p.cx.vars, &p.keep);
     }
     let mut body = write_loops(body, &p.cx, None);
     unsigned_bounds(&mut body, p);
@@ -1857,11 +1971,13 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         let keep = p.keep.union(&p.held).cloned().collect();
         inline_single(&mut body, &p.cx, &keep);
     }
+    let whole = if p.whole { word_counters(&body, p) } else { BTreeMap::new() };
     if o.shared {
         share_counters(&mut body, &p.cx, &p.func.params, &p.keep);
     }
     let count = counters(&body, &p.cx, o.cursors);
-    let wide = halfword_counters(&mut body, p, &count);
+    let mut wide = halfword_counters(&mut body, p, &count);
+    wide.extend(whole);
     let mut found = Finder { cx: &p.cx, counters: &count, trips: BTreeMap::new(), out: vec![], stored: false };
     found.list(&body);
     let acc = found.out;
@@ -2238,6 +2354,7 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
     let cut = |v: &Var| match p.cx.vars.get(&v.name) {
         Some(t) if *t == Ty::of("s16") && p.cx.unit.plain(&v.ty) != *t => t.clone(),
         Some(t) if *t == Ty::of("s32") && v.ty == Ty::of("u32") => t.clone(),
+        Some(t) if ["s16", "u16"].iter().any(|h| p.cx.unit.plain(&v.ty) == Ty::of(h)) => t.clone(),
         _ => v.ty.clone(),
     };
     let typed = |v: &Var| layout.typed.get(&v.name).or_else(|| layout.typed.get(&format!("&{}", v.name)).filter(|t| t.name == v.name)).map_or_else(|| cut(v), |t| t.ty.clone());
@@ -2299,6 +2416,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     // the work grows with both: a big function gets the likeliest forms only, a huge one none
     let work = nested * size(&p.body);
     let forms = if work > 8_000 { 11 } else { 18 };
+    let ways = if work > 8_000 { 2 } else { 6 };
     if nested == 0 || work > 40_000 || p.cx.vars.len() > 1_000 || !trace(&mut p) {
         return out;
     }
@@ -2329,7 +2447,19 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if !any {
         return out;
     }
-    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, joined: false };
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, joined: false, returns: false, stored: false };
+    // the ways out and the stored pointers go together with a switch or with each other: few functions have any
+    let early = [(true, true, true), (false, true, true), (true, true, false), (true, false, true), (false, true, false), (false, false, true)];
+    for (switches, returns, stored) in early.into_iter().take(ways) {
+        let o = Options { switches, returns, stored, flat: stored, ..with(true, false) };
+        p.held = body.1.clone();
+        if let Some((t, _, layout)) = child(source, &mut p, &body.0, o) {
+            if !layout.typed.is_empty() && !out.iter().any(|x| x.1 == t) {
+                out.push((cs(FAMILY), t));
+            }
+        }
+    }
+    let most = out.len() + 9;
     for o in [
         Options { joined: true, reread: true, ..with(true, false) },
         Options { joined: true, ..with(true, false) },
@@ -2354,7 +2484,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     .into_iter()
     .take(forms)
     {
-        if o.open && !open || o.joined && joined.is_none() || o.elements && elements.0 == walked.0 || o.cursors && walked.0 == body.0 || o.held && held.0 == body.0 || out.len() > 8 {
+        if o.open && !open || o.joined && joined.is_none() || o.elements && elements.0 == walked.0 || o.cursors && walked.0 == body.0 || o.held && held.0 == body.0 || out.len() >= most {
             continue;
         }
         let (body, own) = if o.joined { joined.as_ref().unwrap() } else if o.elements { &elements } else if o.cursors { &walked } else if o.held { &held } else { &body };
