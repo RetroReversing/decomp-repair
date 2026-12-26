@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "count_times_choice_scaled_in_place",
+  "description": "A float local set to an integer times one of two factors, `f32 t = n * (C ? A : B);` (either operand order, a declaration or an assignment), written as the converted count and then the scale, `f32 t = n; t *= C ? A : B;`. The count's conversion then goes straight into the local's own register (`cvt.s.d $f20, $f2; mul.s $f20, $f20, $f0`) where the product converts into a scratch register first (`cvt.s.d $f2, $f2; mul.s $f20, $f2, $f0`). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1035-instruction N64 actor movement update: 10 -> 0 on the finished source with this one step undone.",
+  "families": [
+    "count_times_choice_scaled_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?![^\\n]*(?:\\+\\+|--))f32 (?P<t>@IDENT@) = (?P<n>@IDENT@)[ \\t]*\\*[ \\t]*\\((?P<c>[^;{}?:\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>[^;{}?:\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;{}?:\\n]+?)\\)[ \\t]*;[ \\t]*\\n(?!\\s*(?:(?:const|struct|unsigned|signed|register|static|volatile)\\b|@IDENT@[ \\t*]+@IDENT@[ \\t]*[;=\\[,]))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "[us]32|int|[us]16|[us]8"
+          }
+        }
+      ],
+      "replace": "{i}f32 {t} = {n};\n\n{i}{t} *= {c:strip} ? {a:strip} : {b:strip};\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?![^\\n]*(?:\\+\\+|--))(?P<t>@IDENT@) = (?P<n>@IDENT@)[ \\t]*\\*[ \\t]*\\((?P<c>[^;{}?:\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>[^;{}?:\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;{}?:\\n]+?)\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "[us]32|int|[us]16|[us]8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{i}{t} = {n};\n{i}{t} *= {c:strip} ? {a:strip} : {b:strip};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?![^\\n]*(?:\\+\\+|--))f32 (?P<t>@IDENT@) = \\((?P<c>[^;{}?:\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>[^;{}?:\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;{}?:\\n]+?)\\)[ \\t]*\\*[ \\t]*(?P<n>@IDENT@)[ \\t]*;[ \\t]*\\n(?!\\s*(?:(?:const|struct|unsigned|signed|register|static|volatile)\\b|@IDENT@[ \\t*]+@IDENT@[ \\t]*[;=\\[,]))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "[us]32|int|[us]16|[us]8"
+          }
+        }
+      ],
+      "replace": "{i}f32 {t} = {n};\n\n{i}{t} *= {c:strip} ? {a:strip} : {b:strip};\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?![^\\n]*(?:\\+\\+|--))(?P<t>@IDENT@) = \\((?P<c>[^;{}?:\\n]+?)[ \\t]*\\?[ \\t]*(?P<a>[^;{}?:\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;{}?:\\n]+?)\\)[ \\t]*\\*[ \\t]*(?P<n>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "[us]32|int|[us]16|[us]8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{i}{t} = {n};\n{i}{t} *= {c:strip} ? {a:strip} : {b:strip};"
+    }
+  ],
+  "children": {
+    "all": "count_times_choice_scaled_in_place"
+  }
+}

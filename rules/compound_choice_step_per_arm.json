@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "compound_choice_step_per_arm",
+  "description": "A lvalue stepped by a conditional, `L -= C ? A : B;` (`+=`, `*=` and `/=` alike), written as the compound step in each arm, `if (C) { L -= A; } else { L -= B; }`. The arms' step and store are cross-jumped into one, but the store now ends a block: the target stores the result and loads it again for the next statement (`sub.s; swc1 $fv0, 0x38($s1); .. lwc1 $fv0, 0x38($s1)`), where the conditional keeps the value in a register and moves the store into a branch slot. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1035-instruction N64 actor movement update: 415 -> 0 on the finished source with this one step undone.",
+  "families": [
+    "compound_choice_step_per_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?![^\\n]*(?:\\+\\+|--))(?P<l>[*A-Za-z_][^;={}?:\\n]*?)[ \\t]*(?P<op>[-+*/])=[ \\t]*(?P<c>(?:[^;{}?:()\\n]|@PARENS@)+)\\?[ \\t]*(?P<a>(?:[^;{}?:()\\n]|@PARENS@)+):[ \\t]*(?P<b>(?:[^;{}?:()\\n]|@PARENS@)+);",
+      "replace": "{i}if ({c:strip}) {\n{i}    {l:strip} {op}= {a:strip};\n{i}} else {\n{i}    {l:strip} {op}= {b:strip};\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?![^\\n]*(?:\\+\\+|--))(?P<l>[*A-Za-z_][^;={}?:\\n]*?)[ \\t]*(?P<op>[-+*/])=[ \\t]*\\((?P<c>(?:[^;{}?:()\\n]|@PARENS@)+)\\?[ \\t]*(?P<a>(?:[^;{}?:()\\n]|@PARENS@)+):[ \\t]*(?P<b>(?:[^;{}?:()\\n]|@PARENS@)+)\\)[ \\t]*;",
+      "replace": "{i}if ({c:strip}) {\n{i}    {l:strip} {op}= {a:strip};\n{i}} else {\n{i}    {l:strip} {op}= {b:strip};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "compound_choice_step_per_arm"
+  }
+}
