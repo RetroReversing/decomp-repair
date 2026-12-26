@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "id": "m2c_member_cursor_masked_counter_shared_step_for",
+ "description": "m2c's guarded do-while over records whose cursor starts at a member (`p = BASE + 2;`, reads at 0, 1, 2 and 6), with a word counter stepped at the end of every arm (`i += 1;`, or a `goto` to the last arm's step) and masked at each use (`(u32) (i & 0xFFFF) < (u16) COUNT`), written as the loop it came from: `for (i = 0, p = BASE; i < COUNT; i++, p += SIZE)` with a u16 counter, `continue;` for each jump to the step and every member offset counted from the record's start. GCC's strength reduction makes the biased register itself (it starts at the first member the loop reads, so the arm order is kept as the target has it), the counter's zero lands beside the hoisted constants, and jump2 copies the shared step into the branch slots. Half of it is worse: with the cursor left at the member 2373, with the counter left a word 414 (a searched best at 180). Case: a 68-instruction N64 cache-ageing loop (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): 180 -> 0 from the searched best, 2128 -> 0 from m2c's draft.",
+ "families": [
+  "m2c_member_cursor_masked_counter_shared_step_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\((?P<count>[^;{}\\n]+?) != 0\\) \\{[ \\t]*\\n(?P<pre>[ \\t]*@IDENT@ = [^;{}\\n]+;)?\\s*(?P<p>@IDENT@) = (?P<base>[^;{}\\n]+?) \\+ (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P<in>[ \\t]*)do \\{[ \\t]*\\n(?P<body>(?:(?!\\n(?P=in)\\})[\\s\\S])*?\\n)(?P<lab>@IDENT@):[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) \\+= 1;[ \\t]*\\n(?P<close>[ \\t]*\\}[ \\t]*\\n)(?:[ \\t]*(?:do )?\\{ @IDENT@ = (?P=p); \\}(?: while \\(0\\);)?[ \\t]*\\n)?[ \\t]*(?P=p) (?:\\+=|= @IDENT@ \\+) (?P<size>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P=in)\\} while \\((?:\\(u32\\) )?\\((?P=c) & 0xFFFF\\) < (?:\\(u16\\) )?(?P=count)\\);[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+   "required": true,
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:void|u8|s8|char) \\*"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "c",
+      "type": "(?:s32|u32|int)"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\b{c} = 0;"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "body",
+      "word": "while"
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "group": "body",
+     "match": "\\bgoto {lab};",
+     "replace": "continue;"
+    },
+    {
+     "group": "body",
+     "match": "^[ \\t]*{c} \\+= 1;[ \\t]*\\n",
+     "replace": "",
+     "optional": true
+    },
+    {
+     "group": "body",
+     "match": "\\b{c} & 0xFFFF\\b",
+     "replace": "{c}",
+     "optional": true
+    },
+    {
+     "group": "body",
+     "match": "\\bM2C_FIELD\\({p}, (?P<ty>\\w+ \\*+), (?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+     "replace": "M2C_FIELD({p}, {ty}, {=o + k})"
+    }
+   ],
+   "replace": "{pre}\n{lead}for ({c} = 0, {p} = (void *) ({base}); {c} < {count}; {c}++, {p} += {size}) {\n{body}{close}{lead}}"
+  },
+  {
+   "match": "^(?P<l2>[ \\t]*)(?:s32|u32|int) @SAME:c@(?: = 0)?;",
+   "required": true,
+   "replace": "{l2}u16 {same:c};"
+  },
+  {
+   "match": "^[ \\t]*@SAME:c@ = 0;[ \\t]*\\n",
+   "replace": "",
+   "companion": true
+  }
+ ],
+ "children": {
+  "all": "m2c_member_cursor_masked_counter_shared_step_for",
+  "require_all_sites": false
+ }
+}
