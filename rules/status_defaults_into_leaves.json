@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "status_defaults_into_leaves",
+  "description": "A status local set to 0 in front of each nested test and overridden inside, with one arm that returns a call's masked result itself (`r = 0; if (p) { if (kind == 0) { ..; r = 0; if (q) { f(..); r = 1; } } else { x = g(); r = 0; if (x > C) { ..; if (b) { ..; return h(b) & 0xFF; } r = 0; } } } return r & 0xFF;`), written with every leaf setting it once: each default in its own `else`, and the call's result into the same local (`r = h(b);`). It is what an inlined `u8` helper with a `return` per leaf expands to. With the defaults in front the local is live across the calls and takes a saved register ($s0, which the real saved value then loses); set in the leaves it sits in $v0, reorg copies each `move $v0, $zero` into a branch slot, and the leaves share one `andi $v0, $v0, 0xff`. Every default moved alone, or the call's result alone, scores worse than the whole. join_store_into_leaves moves one default at a time and does not touch the return. Case: an N64 game's archive entry loader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 116 instructions): the last step to 0, after clamped_call_size_stepped_in_place and join_store_into_leaves.",
+  "families": [
+    "status_defaults_into_leaves"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<i0>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<a>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<i1>[ \\t]*)if[ \\t]*\\((?P<b>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<pre>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)^(?P<i2>[ \\t]*)(?P=r)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<q>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<b1>(?:(?!\\b(?P=r)\\b)[^{}])*?)[ \\t]*(?P=r)[ \\t]*=[ \\t]*(?P<k>\\w+)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b2>(?:(?!\\b(?P=r)\\b)[^{}])*?)^[ \\t]*(?P=r)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<b3>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)^(?P<i3>[ \\t]*)if[ \\t]*\\((?P<d>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<b4>(?:(?!\\b(?P=r)\\b)[^{}])*?)[ \\t]*return[ \\t]+(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*\\))[ \\t]*&[ \\t]*(?P<mask>0[xX][fF]{2}|255)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P=r)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*return[ \\t]+(?P=r)[ \\t]*&[ \\t]*(?P=mask)[ \\t]*;",
+      "replace": "{i0}if ({a:strip}) {\n{i1}if ({b:strip}) {\n{pre}{i2}if ({q:strip}) {\n{b1}\n{i2}    {r} = {k};\n{i2}} else {\n{i2}    {r} = 0;\n{i2}}\n{i1}} else {\n{b2}{i2}if ({c:strip}) {\n{b3}{i3}if ({d:strip}) {\n{b4}\n{i3}    {r} = {call:strip};\n{i3}} else {\n{i3}    {r} = 0;\n{i3}}\n{i2}} else {\n{i2}    {r} = 0;\n{i2}}\n{i1}}\n{i0}} else {\n{i0}    {r} = 0;\n{i0}}\n{i0}return {r} & {mask};"
+    }
+  ],
+  "children": {
+    "all": "status_defaults_into_leaves"
+  }
+}
