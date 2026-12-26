@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "arm_word_table_as_pointer_table",
+  "description": "A word table declared `extern s32 T[];` declared as a table of pointers, `extern void *T[];`. On GCC 3.0 the table's address then loads before a neighbouring global's store (`ldr rT; str; lsls; ldr`) where an integer table's loads after it: the alias analysis tells the two apart by type. Case: a ring buffer read after its index is stored (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi), 210 -> 0 with only this change.",
+  "families": [
+    "arm_word_table_as_pointer_table"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr",
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bextern\\s+(?:s32|u32|int)\\s+(?P<n>D_\\w+)\\s*\\[(?P<k>\\d*)\\]\\s*;",
+      "replace": "extern void *{n}[{k}];",
+      "in": "declarations"
+    }
+  ],
+  "children": {
+    "all": "arm_word_table_as_pointer_table"
+  }
+}
