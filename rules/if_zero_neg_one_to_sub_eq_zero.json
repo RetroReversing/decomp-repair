@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "if_zero_neg_one_to_sub_eq_zero",
+  "description": "Rewrites a branchy zero-to-neg-one guard `x = expr; if (x == 0) { x = -1; }` into the branchless `x = expr; x -= (x == 0);` when the target asm computes `sltiu $v, $r, 1; subu $r, $r, $v`. Under KMC GCC 2.7.2 `-O2` and `-O2 -g`, `if (limit == 0) { limit = -1; }` scores `460`, whereas `limit -= (limit == 0);` emits the exact `sltiu/subu` (`0` on `rainbow-six/func_80043D4C` with `w = arg0->cur;` placed before `limit`). Verified byte-identical `diff -u` output against `c17.c` (`0` on both default `-O2` and `-O2 -g`).",
+  "families": [
+    "if_zero_neg_one_to_sub_eq_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<rhs>[^;\\n]+);\\n(?P=lead)if \\((?P=v) == 0\\) \\{\\s*(?P=v) = -1;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "sltiu\\s+\\$\\w+,\\s*(?P<r>\\$\\w+),\\s*(?:0x)?1\\b[\\s\\S]{0,120}?subu\\s+(?P=r),\\s*(?P=r),\\s*\\$\\w+"
+        }
+      ],
+      "replace": "{lead}{v} = {rhs};\n{lead}{v} -= ({v} == 0);"
+    }
+  ],
+  "children": {
+    "all": "if_zero_neg_one_to_sub_eq_zero"
+  }
+}
