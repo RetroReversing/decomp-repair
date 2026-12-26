@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "hoist_alloc_size_before_free_guard",
+  "description": "When a pool re-initializer checks `if (ptr != NULL) { free(ptr); }` and then calls `ptr = alloc(n * sizeof(T));`, hoisting `s32 _size = n * sizeof(T);` before the `if` puts the byte size into a callee-saved register (`$s1`) before the conditional free call (matching GCC 2.7.2's `-O2 -g` codegen and frame size). Seen on `rainbow-six/func_8001A4E0` (`924 -> 0` under `-O2 -g`, `1084 -> 160` under `-O2`; also matches sibling `func_80006CF0`).",
+  "families": [
+    "hoist_alloc_size_before_free_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<ptr>@IDENT@) != NULL\\) \\{\\s*(?P<free>@IDENT@)\\((?P=ptr)\\);\\s*\\}\\s*(?P=ptr) = (?P<alloc>@IDENT@)\\((?P<sz>[^;\\n]+\\*[^;\\n]+)\\);",
+      "replace": "{lead}{\n{lead}    s32 _size = {sz};\n{lead}    if ({ptr} != NULL) {\n{lead}        {free}({ptr});\n{lead}    }\n{lead}    {ptr} = {alloc}(_size);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_alloc_size_before_free_guard"
+  }
+}
