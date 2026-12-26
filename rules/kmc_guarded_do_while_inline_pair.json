@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "kmc_guarded_do_while_inline_pair",
+  "families": [
+    "kmc_guarded_do_while_inline_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "description": "Under KMC GCC 2.7.2 with `-O2 -g`, a guarded `do-while` loop that caches a global halfword counter (`cp = (s16 *)(BASE + OFF); arr = cp + 1;`) and indexes `cp[0]` and `arr[j]` inside the loop holds extra saved registers instead of emitting direct global loads. Collapsing `if (C) { cp = ...; arr = cp + 1; do { ... } while (C); }` to `while (C) { ... }`, substituting `*(s16 *)(BASE + OFF)` and `*(s16 *)(BASE + OFF + 2 + j * 2)`, and dropping the unused `cp`/`arr` locals recovers the exact instruction and register schedule. Case: rainbow-six `func_800615EC` (87 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): composed after `kmc_nested_continue_to_pos_if`, drops `617` -> `312` (`0` once unused `pad[2]` is dropped).",
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "slt",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\((?P<cond>\\*\\(s16 \\*\\)\\((?P<base>D_[0-9A-Fa-f]{8})[ \\t]*\\+[ \\t]*(?P<off>0x[0-9A-Fa-f]+)\\)[ \\t]*<[ \\t]*@IDENT@)\\)[ \\t]*\\{\\n[ \\t]*(?P<cp>@IDENT@)[ \\t]*=[ \\t]*\\(s16 \\*\\)\\((?P=base)[ \\t]*\\+[ \\t]*(?P=off)\\);\\n[ \\t]*(?P<arr>@IDENT@)[ \\t]*=[ \\t]*(?P=cp)[ \\t]*\\+[ \\t]*1;\\n[ \\t]*do[ \\t]*\\{\\n(?P<body>[\\s\\S]*?)\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=cond)\\);\\n(?P=ind)\\}",
+      "required": true,
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){cp}\\[0\\]",
+          "replace": "*(s16 *)({base} + {off})"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){arr}\\[(?P<idx>@IDENT@)\\]",
+          "replace": "*(s16 *)({base} + 0x{=hex(off) + 2:X} + {idx} * 2)"
+        }
+      ],
+      "must_vanish": [
+        "cp",
+        "arr"
+      ],
+      "drop_unused": [
+        "cp",
+        "arr"
+      ],
+      "replace": "{ind}while ({cond}) {\n{body}\n{ind}}",
+      "where": [
+        {
+          "asm_matches": "lh[ \t]+\\$\\w+,[ \t]*0x0\\(\\$\\w+\\)\nslt[ \t]+\\$\\w+,[ \t]*\\$\\w+,[ \t]*\\$\\w+\nbeqz"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "kmc_guarded_do_while_inline_pair"
+  }
+}
