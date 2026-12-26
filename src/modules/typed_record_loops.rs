@@ -2684,6 +2684,49 @@ fn moved_together(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
 }
 
 /// The tree with loops over one counter, before any type is made.
+/// The locals set once to a float cut to an integer and read more than once, `n = (u32) x;`: the target cuts it once, and a
+/// copy at each use would cut it again.
+fn converted_once(body: &[S], cx: &Cx) -> Names {
+    let mut sets: BTreeMap<String, (usize, bool, usize)> = BTreeMap::new();
+    each_expr(body, &mut |e| match e {
+        E::Asg(op, a, v) if matches!(**a, E::Id(_)) => {
+            let c = sets.entry(show(a)).or_default();
+            c.0 += 1;
+            c.1 = *op == "=" && matches!(&**v, E::Cast(t, x) if !t.is_float() && cx.ty(x).map_or(false, |t| t.is_float()));
+        }
+        E::Id(n) => sets.entry(n.clone()).or_default().2 += 1,
+        _ => {}
+    });
+    sets.into_iter().filter(|(n, c)| cx.is_local(n) && c.0 == 1 && c.1 && c.2 > 2).map(|x| x.0).collect()
+}
+
+/// The addresses the function works out from a parameter m2c took for a number, `f(arg1 + i * 0xB0 + 0x2C)`, when it also
+/// reads memory through it: what is passed on is a member or a row of the same records.
+fn passed_on(body: &[S], cx: &Cx, counters: &Names, acc: &[Access]) -> Vec<Access> {
+    let number = |n: &String| cx.func_params.contains(n) && cx.vars.get(n).map_or(false, |t| t.ptr == 0 && t.dims.is_empty());
+    let read: Names = acc.iter().filter(|a| a.ty.is_some()).filter_map(|a| if let E::Id(n) = &a.base { Some(n.clone()) } else { None }).filter(number).collect();
+    fn go(e: &E, cx: &Cx, counters: &Names, read: &Names, out: &mut Vec<Access>) {
+        // an access has its own address: only the terms of that are looked at
+        if let (E::Un("*", _) | E::Index(..) | E::Mem(..), Some((l, _))) = (e, cx.address(e)) {
+            return l.t.iter().for_each(|(a, _)| if !matches!(a, E::Un("&", _)) && a != e { go(a, cx, counters, read, out) });
+        }
+        if matches!(e, E::Bin("+", ..)) {
+            if let Some((base, rest)) = split(&cx.lin(e), cx, counters) {
+                if matches!(&base, E::Id(n) if read.contains(n)) {
+                    out.push(Access { base, trips: vec![None; rest.t.len()], rest, ty: None, stored: false, first: 0 });
+                    return;
+                }
+            }
+        }
+        kids(e).into_iter().for_each(|k| go(k, cx, counters, read, out));
+    }
+    let mut out = vec![];
+    if !read.is_empty() {
+        each(body, &mut |s| own(s).into_iter().for_each(|e| go(e, cx, counters, &read, &mut out)));
+    }
+    out
+}
+
 fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: bool) -> (Vec<S>, Names) {
     // `p = &t[n]` with several reads of it stays a local when `locals` says so
     let mut held = Names::new();
@@ -2701,6 +2744,7 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
         });
         held.extend(sets.into_iter().filter(|x| x.1 .0 == 1 && x.1 .1 && x.1 .2 > 2).map(|x| x.0));
     }
+    held.append(&mut converted_once(&p.body, &p.cx));
     let mut body = p.body.clone();
     join_tests(&mut body);
     let mut body = if tails { structure_tails(body) } else { structure_turned(body) };
@@ -2709,6 +2753,7 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     own_steps(&mut body, &p.cx, &p.keep);
     go_on_at_the_end(&mut body, &p.cx);
     after_the_test(&mut body, &p.cx);
+    mirrored(&mut body, &p.cx, &p.keep);
     if !cursors {
         lockstep(&mut body, &p.cx, &p.keep);
         moved_together(&mut body, &p.cx, &p.keep);
@@ -3276,6 +3321,8 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     acc.extend(more);
     // device registers are no record of the game's
     acc.retain(|a| !matches!(&a.base, E::Id(n) if p.cx.vars.get(n).map_or(false, |t| t.ptr > 0 && t.quals.contains("volatile"))));
+    let passed = passed_on(&body, &p.cx, &count, &acc);
+    acc.extend(passed);
     let places = p.places.clone();
     // the pointers that step, with how far when it is always the same
     let mut stepped: BTreeMap<String, Option<i64>> = BTreeMap::new();
@@ -4054,6 +4101,45 @@ mod tests {
     }
 
     /// Three symbols of one record and a walking pointer.
+    #[test]
+    fn a_row_passed_on_and_a_doubled_counter_are_the_records() {
+        // `twice` is always `n * 2`, the member at 0x1C is only passed on, and the float is cut to an integer once
+        let source = "\
+s32 func_1(s32 arg0, u32 arg1, f32 arg2) {
+    s32 start;
+    s32 n;
+    s32 twice;
+    s32 at;
+    u32 done;
+    void *row;
+
+    start = (u32) arg2;
+    n = start;
+    done = 0;
+    twice = n * 2;
+    do {
+        at = (twice + n) * 0x10;
+        row = arg0 + at;
+        if (*(s32 *) ((s8 *) row + 8) & 1) {
+            *(s32 *) ((s8 *) row + 8) = 4;
+            func_80010100(arg0 + at + 0x1C);
+            func_80010200(arg0 + (n * 0x14 + 0x3C8));
+            done += 1;
+            *(f32 *) ((s8 *) row + 0x34) = 2.0f;
+            *(s32 *) ((s8 *) (arg0 + n * 0x14) + 0x3D4) = 0;
+        }
+        n += 1;
+        n &= -((u32) n < 0x14U);
+        twice = n * 2;
+    } while ((n != start) & (done < arg1));
+    return done;
+}
+";
+        let forms = run(source, "s32 func_80010100(s32);\ns32 func_80010200(s32);\n");
+        let good = |f: &String| f.contains("(s32) &arg0->unk8[n].unk14") && f.contains("(s32) &arg0->unk3C8[n]") && f.contains("n = start;") && !f.contains("twice");
+        assert!(forms.iter().any(good), "{}", forms.join("\n---\n"));
+    }
+
     #[test]
     fn a_goto_loop_over_fields_becomes_one_over_records() {
         let made = run(r#"extern u8 D_80200000[];
