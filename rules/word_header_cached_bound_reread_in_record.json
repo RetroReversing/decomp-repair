@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "word_header_cached_bound_reread_in_record",
+  "description": "A table header read as `s32 *h = (s32 *)arg0;` whose count is kept in a local over the loop that converts the table (`count = h[0]; .. for (i = 0; i < count; i++)`, a copy of the count too): the words become members of a record (`h->words[k]`) and the loop reads the count again. GCC 2.7.2 treats h[0] as a plain scalar and h[k] as part of a record, so the count is scheduled over the member stores and rereading it alone is worse (275 -> 1535, with the record 0; the target loads the word again at the loop's end and copies the base address into a register of its own). The count must have no other use.",
+  "families": [
+    "word_header_cached_bound_reread_in_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 \\*(?P<h>@IDENT@) = \\(s32 \\*\\)\\s*(?P<p>@IDENT@);(?P<mid1>(?:[^{}]*?\\n)?)(?P<l2>[ \\t]*)(?P<cnt>@IDENT@) = (?P=h)\\[(?P<k>[0-9]\\w*)\\];(?P<mid2>[^{}]*?)(?:\\b(?P<key>@IDENT@) = (?P=cnt);(?P<mid3>[^{}]*?))?\\bfor \\((?P<init>[^;(){}]*); (?P<i>@IDENT@) < (?P<bound>@IDENT@); ",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "bound",
+            "of": [
+              "cnt",
+              "key"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "bound",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}WordHeader_View *{h} = (WordHeader_View *){p};{mid1}{mid2}{mid3}for ({init}; {i} < {h}->words[{k}]; ",
+      "substitute": [
+        {
+          "match": "(?<![\\w.>&]){h}\\[(?P<ix>[0-9]\\w*)\\]",
+          "replace": "{h}->words[{ix}]",
+          "optional": true,
+          "group": "mid1"
+        },
+        {
+          "match": "(?<![\\w.>&]){h}\\[(?P<ix>[0-9]\\w*)\\]",
+          "replace": "{h}->words[{ix}]",
+          "optional": true,
+          "group": "mid2"
+        },
+        {
+          "match": "(?<![\\w.>&]){h}\\[(?P<ix>[0-9]\\w*)\\]",
+          "replace": "{h}->words[{ix}]",
+          "optional": true,
+          "region": "body"
+        },
+        {
+          "region": "after",
+          "match": "^[ \\t]*{bound} = {cnt};[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "cnt",
+        "bound"
+      ],
+      "must_vanish": [
+        "cnt",
+        "bound"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bWordHeader_View\\s*;",
+    "text": "typedef struct WordHeader_View {\n    s32 words[1];\n} WordHeader_View;\n"
+  },
+  "children": {
+    "all": "word_header_cached_bound_reread_in_record"
+  }
+}
