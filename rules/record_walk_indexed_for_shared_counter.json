@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "record_walk_indexed_for_shared_counter",
+  "description": "m2c's walk over a freshly allocated array of records (`p = alloc(..); if (n > 0) { i = 0; do { ..; i += 1; p += K; } while (i < n); }`) followed by a second counted loop with a counter of its own, as the source has them: `for (i = 0; i < n; i++) { p = base + i * K; .. }` and a second `for` on the same `i`; an unused `volatile u64 pad[2]` a search left for the frame goes too (the dropped multiples of `i` leave the hole). With one counter for both loops the counter outranks the reduced pointer and takes `$s0`, the pointer `$s1`. Each step alone is worse (45 -> 57..335), together 45 -> 0. Case: libultra's n_audio synthesizer set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 156 instructions).",
+  "families": [
+    "record_walk_indexed_for_shared_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<p>@IDENT@) = (?P<init>[^;{}=\\n]+);\\s*if \\((?P<lim>[^;{}\\n]+?) > 0\\) \\{\\s*(?P<c>@IDENT@) = 0;\\s*do \\{[ \\t]*\\n(?P<body>@BODY@)\\n(?P<ib>[ \\t]*)(?:(?P=c) \\+= 1|(?P=c)\\+\\+|(?P=c) = (?P=c) \\+ 1);\\s*(?P=p) \\+= (?P<k>\\w+);\\s*\\} while \\((?P=c) < (?P=lim)\\);\\s*\\}\\s*?\\n[ \\t]*(?P<d>@IDENT@) = 0;[ \\t]*\\n(?P<mid>(?:[^;{}\\n]*;[ \\t]*\\n)?(?:[^;{}\\n]*;[ \\t]*\\n)?(?:[^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*if \\((?P<lim2>[^;{}\\n]+?) > 0\\) \\{\\s*do \\{[ \\t]*\\n(?P<body2>@BODY@)\\n[ \\t]*(?:(?P=d) \\+= 1|(?P=d)\\+\\+|(?P=d) = (?P=d) \\+ 1);\\s*\\} while \\((?P=d) < (?P=lim2)\\);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<rec>\\w[\\w ]*\\*+)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{c}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "c",
+              "p"
+            ]
+          }
+        }
+      ],
+      "declare": "{type_of:rec}__records;",
+      "replace": "{il}__records = {init};\n{il}for ({c} = 0; {c} < {lim}; {c}++) {\n{ib}{p} = __records + {c} * {k};\n{body}\n{il}}\n{mid}{il}for ({c} = 0; {c} < {lim2}; {c}++) {\n{body2}\n{il}}",
+      "substitute": [
+        {
+          "group": "body2",
+          "match": "(?<![\\w.>&]){d}\\b",
+          "replace": "{c}"
+        }
+      ],
+      "must_vanish": [
+        "d"
+      ],
+      "drop_unused": [
+        "d"
+      ]
+    },
+    {
+      "match": "^[ \\t]*volatile (?:u64|s64) (?P<pad>@IDENT@)\\[\\d+\\];\\n",
+      "companion": true,
+      "must_vanish": [
+        "pad"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "record_walk_indexed_for_shared_counter"
+  }
+}
