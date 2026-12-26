@@ -12,6 +12,12 @@
 //! 7, 8 and 10 while the game also sent 1, 3 and 4 to case 0's arm and 9 to case 8's: 1 -> 0.
 //!
 //! Children: every missing label added at once, then one child per arm that gains labels.
+//!
+//! A missing value can also have an arm of its own that repeats the default's: `case 1: case 6: x = 0; break; default:
+//! x = 0; break;`. m2c writes such equal arms once, under `default:`. The target tells them apart: the range check in
+//! front of the table branches to the real default, while the repeated arm's address is entered through the table alone.
+//! With the assembly, such values get a copy of the default's arm, before `default:` (an N64 racing game's speed
+//! `switch`, IDO 5.3 -O1: 500 -> 0).
 use super::csource::blank;
 use super::integer_repair_support::view;
 use super::{cs, RustRepairMeta};
@@ -20,7 +26,7 @@ use std::collections::BTreeMap;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "jump_table_missing_cases",
     families: &["jump_table_missing_cases"],
-    needs: &["source", "name", "tables"],
+    needs: &["source", "name", "tables", "asm"],
     order: 80,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -127,7 +133,76 @@ pub(crate) fn labels(clean: &[char], open: usize, close: usize) -> Option<BTreeM
     Some(out)
 }
 
-pub fn variants(source: &[char], name: &[char], tables: &[(i64, Vec<i64>)]) -> Vec<(Vec<char>, Vec<char>)> {
+/// Whether a branch or jump of `asm` names the code label at `address` (`.L8015EDC8`, `L_8015EDC8`).
+fn branched_to(asm: &str, address: i64) -> bool {
+    let label = format!("{:08X}", address as u32);
+    asm.lines().any(|line| {
+        let code = line.rsplit("*/").next().unwrap_or("").trim_start();
+        (code.starts_with('b') || code.starts_with('j')) && code.to_uppercase().contains(&label)
+    })
+}
+
+/// The switch's own `default:` arm: (offset of its line, its statements ending in a `break;`, `return` or `goto`). `None`
+/// without one, when the arm before falls into it, or when it holds a label (two copies would define it twice).
+fn default_arm(source: &[char], clean: &[char], open: usize, close: usize) -> Option<(usize, String)> {
+    let mut depth = 0i64;
+    let mut at = None;
+    for i in open..close {
+        match clean[i] {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            'd' if depth == 1 && clean[i..close].starts_with(&['d', 'e', 'f', 'a', 'u', 'l', 't'])
+                && !(clean[i - 1].is_ascii_alphanumeric() || clean[i - 1] == '_') =>
+            {
+                at = Some(i);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let at = at?;
+    let colon = (at..close).find(|&k| clean[k] == ':')?;
+    if clean[at + 7..colon].iter().any(|c| !c.is_whitespace()) {
+        return None;
+    }
+    let line = (0..at).rev().find(|&k| clean[k] == '\n')? + 1;
+    if clean[line..at].iter().any(|c| !c.is_whitespace()) {
+        return None;
+    }
+    let leaves = |text: &str| -> bool {
+        let last = text.trim_end().trim_end_matches(';').rsplit(|c| c == ';' || c == '}' || c == '{' || c == ':').next().unwrap_or("").trim();
+        text.trim_end().ends_with(';') && (last == "break" || last.starts_with("return") || last.starts_with("goto ") || last == "continue")
+    };
+    let before: String = clean[open + 1..line].iter().collect();
+    if !leaves(&before) {
+        return None;
+    }
+    let mut end = close;
+    let mut depth = 0i64;
+    for i in colon + 1..close {
+        match clean[i] {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            'c' if depth == 0 && clean[i..close].starts_with(&['c', 'a', 's', 'e', ' ']) && clean[i - 1].is_whitespace() => {
+                end = (0..i).rev().find(|&k| clean[k] == '\n')? + 1;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let shown: String = clean[colon + 1..end].iter().collect();
+    if shown.contains(':') || shown.trim().is_empty() {
+        return None;
+    }
+    let mut body: String = source[colon + 1..end].iter().collect::<String>().trim_end().trim_start_matches('\n').to_string();
+    if !leaves(&shown) {
+        let indent: String = body.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+        body.push_str(&format!("\n{indent}break;"));
+    }
+    Some((line, body))
+}
+
+pub fn variants(source: &[char], name: &[char], tables: &[(i64, Vec<i64>)], asm: &str) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
     };
@@ -152,6 +227,7 @@ pub fn variants(source: &[char], name: &[char], tables: &[(i64, Vec<i64>)]) -> V
                 host.entry(targets[(v - low) as usize]).or_insert(v);
             }
             let mut adds: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+            let mut own: BTreeMap<i64, Vec<i64>> = BTreeMap::new(); // entered by no `case` of the C
             for (k, &addr) in targets.iter().enumerate() {
                 let v = low + k as i64;
                 if have.contains_key(&v) {
@@ -159,13 +235,17 @@ pub fn variants(source: &[char], name: &[char], tables: &[(i64, Vec<i64>)]) -> V
                 }
                 if let Some(&h) = host.get(&addr) {
                     adds.entry(h).or_default().push(v);
+                } else {
+                    own.entry(addr).or_default().push(v);
                 }
             }
-            if adds.is_empty() {
+            own.retain(|addr, _| !asm.is_empty() && !branched_to(asm, *addr));
+            let copy = if own.is_empty() { None } else { default_arm(source, &clean, open, close) };
+            if adds.is_empty() && copy.is_none() {
                 continue;
             }
             let indent_of = |line: usize| -> String { clean[line..].iter().take_while(|c| **c == ' ' || **c == '\t').collect() };
-            let build = |only: Option<i64>| -> Vec<char> {
+            let build = |only: Option<i64>, copied: bool| -> Vec<char> {
                 // Insert in descending offset order so earlier offsets stay valid.
                 let mut inserts: Vec<(usize, String)> = adds
                     .iter()
@@ -176,6 +256,13 @@ pub fn variants(source: &[char], name: &[char], tables: &[(i64, Vec<i64>)]) -> V
                         (line, vs.iter().map(|v| format!("{ind}case {v}:\n")).collect::<String>())
                     })
                     .collect();
+                if let (true, Some((line, body))) = (copied, &copy) {
+                    let ind = indent_of(*line);
+                    let arms = own.values().map(|vs| {
+                        vs.iter().map(|v| format!("{ind}case {v}:\n")).collect::<String>() + body + "\n"
+                    });
+                    inserts.push((*line, arms.collect::<String>()));
+                }
                 inserts.sort_by(|a, b| b.0.cmp(&a.0));
                 let mut cand = source.to_vec();
                 for (at, text) in inserts {
@@ -184,12 +271,15 @@ pub fn variants(source: &[char], name: &[char], tables: &[(i64, Vec<i64>)]) -> V
                 }
                 cand
             };
-            let mut plans: Vec<Option<i64>> = vec![None];
+            let mut plans: Vec<(Option<i64>, bool)> = if adds.is_empty() { vec![] } else { vec![(None, false)] };
             if adds.len() > 1 {
-                plans.extend(adds.keys().map(|h| Some(*h)));
+                plans.extend(adds.keys().map(|h| (Some(*h), false)));
             }
-            for only in plans {
-                let cand = build(only);
+            if copy.is_some() {
+                plans.push((None, true));
+            }
+            for (only, copied) in plans {
+                let cand = build(only, copied);
                 if cand != source && seen.insert(cand.clone()) {
                     out.push((cs(FAMILY), cand));
                 }
@@ -225,7 +315,8 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "jump_table_missing_cases.variants" => {
             let tables = if a.len() > 2 { parse_tables(a[2]) } else { vec![] };
-            let v = variants(&text(a[0]), &text(a[1]), &tables);
+            let asm: String = if a.len() > 3 { text(a[3]).iter().collect() } else { String::new() };
+            let v = variants(&text(a[0]), &text(a[1]), &tables, &asm);
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -247,7 +338,7 @@ mod tests {
         // 0,1,3 -> case 0's arm; 2 -> case 2; 4 -> default; 8,9 -> case 8.
         let a0 = 0x100;
         let tables = vec![(0, vec![a0, a0, 0x200, a0, 0x400, 0x400, 0x400, 0x400, 0x300, 0x300])];
-        let res = variants(&cs(SWITCH), &cs("f"), &tables);
+        let res = variants(&cs(SWITCH), &cs("f"), &tables, "");
         let all = st(&res[0].1);
         assert!(all.contains("    case 1:\n    case 3:\n    case 0:\n        a = 1;"));
         assert!(all.contains("    case 9:\n    case 8:\n        a = 3;"));
@@ -267,7 +358,26 @@ mod tests {
     }
 
     #[test]
+    fn a_value_only_the_table_enters_gets_a_copy_of_the_default_arm() {
+        // 1, 3 -> 0x80000400, which nothing branches to; 4 -> 0x80000500, where the range check goes.
+        let tables = vec![(0, vec![0x80000100, 0x80000400, 0x80000200, 0x80000400, 0x80000500, 0x80000500, 0x80000500, 0x80000500, 0x80000300])];
+        let asm = "/* 0 80000008 10200001 */  beqz  $at, .L80000500\n/* 0 80000010 0 */  jr  $t9\n";
+        let res = variants(&cs(SWITCH), &cs("f"), &tables, asm);
+        assert_eq!(res.len(), 1);
+        assert!(st(&res[0].1).contains("        break;\n    case 1:\n    case 3:\n        a = 4;\n        break;\n    default:\n        a = 4;\n        break;\n"));
+        assert!(!st(&res[0].1).contains("case 4:"));
+        // Without the assembly nothing tells the copy from the default.
+        assert!(variants(&cs(SWITCH), &cs("f"), &tables, "").is_empty());
+        // The arm before falls into the default; the default defines a label.
+        assert!(variants(&cs(&SWITCH.replace("a = 3;\n        break;", "a = 3;")), &cs("f"), &tables, asm).is_empty());
+        assert!(variants(&cs(&SWITCH.replace("a = 4;", "again: a = 4;")), &cs("f"), &tables, asm).is_empty());
+        // A last arm with no break of its own: the copy needs one.
+        let open = variants(&cs(&SWITCH.replace("a = 4;\n        break;", "a = 4;")), &cs("f"), &tables, asm);
+        assert!(st(&open[0].1).contains("    case 3:\n        a = 4;\n        break;\n    default:\n        a = 4;\n    }"));
+    }
+
+    #[test]
     fn no_table_no_children() {
-        assert!(variants(&cs(SWITCH), &cs("f"), &[]).is_empty());
+        assert!(variants(&cs(SWITCH), &cs("f"), &[], "").is_empty());
     }
 }
