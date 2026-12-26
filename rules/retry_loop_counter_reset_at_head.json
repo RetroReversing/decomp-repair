@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "retry_loop_counter_reset_at_head",
+  "description": "A counter cleared before a retry loop and again as its last statement, `n = 0; ... do { k = n; ..; if (n != 2 || ..) { break; } n = 0; } while (1);`, cleared once at the head of the loop instead: `do { n = 0; k = n; ..; if (..) { break; } } while (1);`. The clear at the head is what the back branch steals for its delay slot and what the block before the loop takes for the slot of its last call, so reorg meets that call while its slot is still empty and turns `move $a0, $s0` after `move $s0, $v0` into `move $a0, $v0`. Case: a 454-instruction N64 menu (SN GCC 2.7.2 build 0006 -G0 -mips3 -O2), 5 -> 0.",
+  "families": [
+    "retry_loop_counter_reset_at_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)do\\s*\\{[ \\t]*\\n(?P<body>@BODY@)(?P<exit>if\\s*@PARENS@\\s*(?:\\{\\s*break;\\s*\\}|break;))\\s*(?P<n>@IDENT@)\\s*=\\s*0;\\s*\\}\\s*while\\s*\\(1\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{n}\\s*=\\s*0;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{ind}do {\n{ind}    {n} = 0;\n{body}{exit}\n{ind}} while (1);"
+    }
+  ],
+  "children": {
+    "all": "retry_loop_counter_reset_at_head"
+  }
+}

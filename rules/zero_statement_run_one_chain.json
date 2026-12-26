@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "zero_statement_run_one_chain",
+  "description": "Three neighbouring statements that clear globals, `A = 0; B = C = D = 0; E = F = G = 0;`, written as one chain in the opposite order with the last statement's innermost target outermost: `G = E = F = B = C = D = A = 0;`. In a chain only the innermost target's address is short-lived; the others live long enough for loop.c to hoist them out of the enclosing loop, and reload then forms them again in $a3 beside $v0. Case: a 184-instruction N64 game loop (SN GCC 2.7.2 build 0006 -G0 -mips3 -O2), 30 -> 10.",
+  "families": [
+    "zero_statement_run_one_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<a>[\\w.]+) = 0;\\n[ \\t]*(?P<b>[\\w.]+ = [\\w.= ]*[\\w.]) = 0;\\n[ \\t]*(?P<c>[\\w.]+(?: = [\\w.= ]*[\\w.])?) = (?P<g>[\\w.]+) = 0;\\n",
+      "where": [
+        {
+          "asm_matches": "^lui\\s+\\$a3, %hi\\("
+        }
+      ],
+      "replace": "{ind}{g} = {c} = {b} = {a} = 0;\n"
+    }
+  ],
+  "children": {
+    "all": "zero_statement_run_one_chain"
+  }
+}
