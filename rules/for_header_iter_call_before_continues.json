@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "for_header_iter_call_before_continues",
+  "description": "When a `for (o = next(x); o != NULL; o = next(o))` loop has `if (cond) continue;` guards and the target asm calls `jal next` with a `nop` delay slot while hoisting `move $a0, $sN` into preceding branch delay slots (`beq`/`bnez`/`bne`), move the iterator advance `o = next(o);` out of the `for` header and duplicate it before each `continue;` and at the end of the loop body. GCC 2.7.2 `jump2` cross-jumps the duplicated calls back into one `jal next; nop` while `reorg` hoists `move $a0, $sN` into every guard's delay slot. Case: `func_8003C33C` (68 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **845 -> 0**.",
+  "families": [
+    "for_header_iter_call_before_continues"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "nop"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)for[ \\t]*\\((?P<o>@IDENT@)[ \\t]*=[ \\t]*(?P<fn>@IDENT@)\\((?P<init>[^;\\n()]+)\\);[ \\t]*(?P=o)[ \\t]*!=[ \\t]*NULL;[ \\t]*(?P=o)[ \\t]*=[ \\t]*(?P=fn)\\((?P=o)\\)\\)[ \\t]*\\{(?P<body>[\\s\\S]*?)\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "^jal\\s+\\S+\\s*\\n\\s*nop$"
+        },
+        {
+          "asm_matches": "^move\\s+\\$a0,\\s*\\$s\\d+|^addu\\s+\\$a0,\\s*\\$s\\d+,\\s*\\$zero$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "if[ \\t]*\\((?P<cond>[^;\\n]+)\\)[ \\t]*continue;",
+          "replace": "if ({cond}) { {o} = {fn}({o}); continue; }"
+        }
+      ],
+      "replace": "{ind}for ({o} = {fn}({init}); {o} != NULL; ) {{body}\n{ind}    {o} = {fn}({o});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "for_header_iter_call_before_continues"
+  }
+}
