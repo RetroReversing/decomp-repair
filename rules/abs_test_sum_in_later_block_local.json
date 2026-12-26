@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "abs_test_sum_in_later_block_local",
+  "description": "A sum tested through its absolute value, `if (fabsf(p->d + (A + B + C)) < r) { .. f32 dz = E; .. dz = SQUARES; .. }`, written as the target adds it (`A + B + C + p->d`) and held in the float local the block below sets and later sets again, which becomes one local of the function: `dz = (A + B + C) + p->d; if (fabsf(dz) < r) { .. dz = E; ..`. As a nameless sum GCC's local-alloc ties the result to the sum's own register, so turning the operands round alone exchanges the block's two float registers (5 -> 40); a local used in both blocks is given its register after them, and the last loaded addend keeps the target's. A declaration right after the local's is split so the block's declarations stay first. Case: a 69-instruction N64 sphere against mesh test (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 5 -> 0; the block's other three locals give 15 to 75.",
+  "families": [
+    "abs_test_sum_in_later_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<abs>fabsf|fabs|__builtin_fabsf|__builtin_fabs)\\((?P<d>[^;{}()=,]+?)[ \\t]*\\+[ \\t]*(?P<sum>@PARENS@)\\)[ \\t]*(?P<cmp>[<>]=?[^;{}=]+)\\)(?P<open>\\s*\\{[ \\t]*\\n)(?P<pre>[^{}]*?)^(?P<in>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*=(?P<e>[^;{}]*);[ \\t]*\\n[ \\t]*(?P=ty)[ \\t]+(?P<w>@IDENT@)[ \\t]*=(?P<f>[^;{}]*);[ \\t]*\\n(?![ \\t]*(?:f32|float)[ \\t]+@IDENT@[ \\t]*[=;,])(?=[^{}]*?(?<![\\w.>])(?P=v)[ \\t]*=(?!=))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "sum",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cmp",
+            "word": "{v}"
+          }
+        }
+      ],
+      "declare": "{ty} {v};",
+      "replace": "{lead}{v} = {sum} + {d};\n{lead}if ({abs}({v}) {cmp}){open}{pre}{in}{ty} {w};\n{in}{v} ={e};\n{in}{w} ={f};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<abs>fabsf|fabs|__builtin_fabsf|__builtin_fabs)\\((?P<d>[^;{}()=,]+?)[ \\t]*\\+[ \\t]*(?P<sum>@PARENS@)\\)[ \\t]*(?P<cmp>[<>]=?[^;{}=]+)\\)(?P<open>\\s*\\{[ \\t]*\\n)(?P<pre>[^{}]*?)^(?P<in>[ \\t]*)(?P<ty>f32|float)[ \\t]+(?P<v>@IDENT@)[ \\t]*=(?P<e>[^;{}]*);[ \\t]*\\n(?![ \\t]*(?:f32|float)[ \\t]+@IDENT@[ \\t]*[=;,])(?=[^{}]*?(?<![\\w.>])(?P=v)[ \\t]*=(?!=))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "sum",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cmp",
+            "word": "{v}"
+          }
+        }
+      ],
+      "declare": "{ty} {v};",
+      "replace": "{lead}{v} = {sum} + {d};\n{lead}if ({abs}({v}) {cmp}){open}{pre}{in}{v} ={e};\n"
+    }
+  ],
+  "children": {
+    "all": "abs_test_sum_in_later_block_local"
+  }
+}
