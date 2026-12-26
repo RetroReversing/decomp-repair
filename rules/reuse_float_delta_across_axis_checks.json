@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "reuse_float_delta_across_axis_checks",
+  "description": "In a 3-axis bounding-box check using separate `f32 dx`, `f32 dy`, `f32 dz` locals (fabs check on `dx` and `dy`, range check on `dz`), reusing the first `f32` local across all three axes (`dx = ...; ... dx = ...; ... dx = ...;`) flips GCC 2.7.2's `$f0`/`$f2` operand register order on the `dz` subtraction. Seen on `rainbow-six/func_80024F4C` (`gcc-2.7.2-kmc -O2 -g`, `15 -> 0`, 3 regalloc rows).",
+  "families": [
+    "reuse_float_delta_across_axis_checks"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead1>[ \\t]*)f32 (?P<d1>@IDENT@) = (?P<e1>[^;\\n]+);\\s*if \\((?P=d1) < 0\\.0f\\) \\{\\s*(?P=d1) = -(?P=d1);\\s*\\}\\s*if \\((?P=d1) < (?P<hi>[^)\\n]+)\\) \\{[ \\t]*\\n(?P<lead2>[ \\t]*)f32 (?P<d2>@IDENT@) = (?P<e2>[^;\\n]+);\\s*if \\((?P=d2) < 0\\.0f\\) \\{\\s*(?P=d2) = -(?P=d2);\\s*\\}\\s*if \\((?P=d2) < (?P=hi)\\) \\{[ \\t]*\\n(?P<lead3>[ \\t]*)f32 (?P<d3>@IDENT@) = (?P<e3>[^;\\n]+);\\s*if \\((?P=d3) >= (?P<lo>[^&\\n]+?) && (?P=d3) < (?P=hi)\\)",
+      "replace": "{lead1}f32 {d1} = {e1};\n{lead1}if ({d1} < 0.0f) {\n{lead1}    {d1} = -{d1};\n{lead1}}\n{lead1}if ({d1} < {hi}) {\n{lead2}{d1} = {e2};\n{lead2}if ({d1} < 0.0f) {\n{lead2}    {d1} = -{d1};\n{lead2}}\n{lead2}if ({d1} < {hi}) {\n{lead3}{d1} = {e3};\n{lead3}if ({d1} >= {lo} && {d1} < {hi})"
+    }
+  ],
+  "children": {
+    "all": "reuse_float_delta_across_axis_checks"
+  }
+}
