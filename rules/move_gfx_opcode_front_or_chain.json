@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "move_gfx_opcode_front_or_chain",
+  "description": "In an N64 RDP/F3DEX command word assignment where a high-byte opcode constant (e.g. `0xED000000` for `gDPSetScissor`) is OR'd at the end of a bitwise-OR chain (`hi | (lo | 0xED000000)` or `hi | lo | 0xED000000`), moving the opcode constant to the front (`0xED000000 | hi | lo`) matches the SDK macro's evaluation order and GCC 2.7.2's instruction schedule and register choice (`rainbow-six/func_80013C30`: `455 -> 0` under both `-O2` and `-O2 -g`).",
+  "families": [
+    "move_gfx_opcode_front_or_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;=\\n]+?) = (?P<hi>[^;\\n|]+?) \\| \\((?P<lo>[^;\\n|]+?) \\| (?P<op>0x[0-9A-Fa-f]{2}000000)\\);",
+      "replace": "{lead}{lhs} = {op} | {hi} | {lo};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;=\\n]+?) = (?P<hi>[^;\\n|]+?) \\| (?P<lo>[^;\\n|]+?) \\| (?P<op>0x[0-9A-Fa-f]{2}000000);",
+      "replace": "{lead}{lhs} = {op} | {hi} | {lo};"
+    }
+  ],
+  "children": {
+    "all": "move_gfx_opcode_front_or_chain"
+  }
+}
