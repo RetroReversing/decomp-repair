@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_pair_word_in_byte_local",
+  "description": "A two-byte word put together from bytes (`lo | (hi << 8)`) that m2c keeps in an `s8` or `u8` local, because it typed the local from the byte loads: the byte type truncates the high half, and the target keeps the whole halfword in the register. The local becomes `u16`. Case: a 55-instruction GBA code-encoder (gcc 3.0 -Os) whose draft scored 2697 and 1667 with this one change.",
+  "families": [
+    "m2c_byte_pair_word_in_byte_local"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<all>[ \\t]*(?P<n>@IDENT@)[ \\t]*=[^=;{}][^;{}]*(?:<<[ \\t]*(?:8|0x8)\\b[^;{}|]*\\)[ \\t]*\\||\\|[ \\t]*\\([^;{}|]*<<[ \\t]*(?:8|0x8)\\b)[^;{}]*;)",
+      "present": true,
+      "replace": "{all}"
+    },
+    {
+      "match": "\\b(?:s8|u8)(?P<gap>[ \\t]+)@SAME:n@[ \\t]*;",
+      "replace": "u16{gap}{same:n};"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_pair_word_in_byte_local"
+  }
+}
