@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "buffered_bit7_flag_to_direct_field",
+  "families": [
+    "buffered_bit7_flag_to_direct_field"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "description": "When a byte read into a local (`u8 v = rhs;`) sets a bit-7 flag clear and masked copy (`if (v >= 0x80) { p->flag = 0; v &= 0x7F; p->def = v; }`, with optional `do { ... } while (0);`) followed by a guarded store `if (...) { p->dst = v; }`, while target MIPS stores the unmasked byte to `p->dst` in the `bnez` delay slot, masks and re-stores it, reloads it with `lbu`, clears `p->flag`, and writes `p->def`, the original code operated directly on `p->dst` without the buffered local or guard. Case: `func_80066574` (346 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), **685 -> 0**.",
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "sb",
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)u8[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;{}]+);\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*>=[ \\t]*0x80\\)\\s*\\{\\n[ \\t]*(?P<flag>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*0;\\n[ \\t]*(?:do[ \\t]*\\{[ \\t]*)?(?P=v)[ \\t]*&=[ \\t]*0x7[fF];[ \\t]*(?P<def>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P=v);(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?\\n[ \\t]*\\}\\n[ \\t]*if[ \\t]*\\([^\\n{}]+\\)\\s*\\{\\n[ \\t]*(?P<dst>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P=v);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0x7[fF]$"
+        },
+        {
+          "asm_matches": "^sb (\\$\\w+), (0x[0-9A-Fa-f]+\\(\\$\\w+\\))\\nandi (\\$\\w+), \\1, 0x7[fF]\\nsb \\3, \\2\\nlbu \\$\\w+, \\2$"
+        }
+      ],
+      "replace": "{lead}{dst} = {rhs};\n{lead}if ({dst} >= 0x80)\n{lead}{\n{lead}  {dst} &= 0x7F;\n{lead}  {flag} = 0;\n{lead}  {def} = {dst};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "buffered_bit7_flag_to_direct_field"
+  }
+}
