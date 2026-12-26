@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "byte_extern_halfword_loads_retyped",
+  "families": [
+    "byte_extern_halfword_loads_retyped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "description": "m2c's `extern u8 G;` for a global that the target only ever loads as a halfword (`lhu $a0, %lo(G)($a0)`, never `lb`, `lbu` or `lw`): the declaration is `extern u16 G;`, every read at once. m2c takes the byte from a header that once guessed it, and every use then loads one byte of the two. field_width writes a cast at one read a child, so three reads take three steps. KMC GCC 2.7.2 -O2, mission-impossible func_8006CCB8 (a text line breaker, the draft's `D_8008E708`, three reads): 870 -> 270 once its loops are written out.",
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<l>[ \\t]*extern[ \\t]+)u8 (?P<g>\\w+);",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:lb|lbu|lh|lw|sb|sw) \\$\\w+, %lo\\({g}\\)\\()[\\s\\S]*?^lhu \\$\\w+, %lo\\({g}\\)\\("
+        }
+      ],
+      "replace": "{l}u16 {g};"
+    }
+  ],
+  "children": {
+    "all": "byte_extern_halfword_loads_retyped"
+  }
+}

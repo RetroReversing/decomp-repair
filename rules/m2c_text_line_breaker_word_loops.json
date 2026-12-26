@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_text_line_breaker_word_loops",
+  "families": [
+    "m2c_text_line_breaker_word_loops"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "description": "m2c's draft of a text line breaker, whose three loops m2c could only write with a `goto`, an if-tree on the character and a `do`/`while` with the bounds test repeated in two arms, written as the loops of the source: the scan for the next word (`do { c = *cur; switch (c) { case 0: case 9: .. done = 1; break; default: if (in the font) { c -= lo; *w += glyph width; } cur++; } } while (!done);`), `switch (*str++)` with the end, new line and space cases when the word is empty, and `while (str < end)` over the word's characters otherwise. The word's width is a frame halfword the scan writes through a pointer (`u16 *__w = &sp0;`, m2c's stand-in `u8 sp[256]`, `move $t5, $sp; sh $zero, 0($t5)`), the scan's end is copied to a block local (`move $t0, $a3`), and the flags, the character and the total tested with `& 0xFFFF` are the unsigned narrow locals the target masks. The game had the scan as a static inline taking the string and `&width`; in place it gives the same code. KMC GCC 2.7.2 -O2, mission-impossible func_8006CCB8 (the height of a wrapped text): 10227 -> 1725; with byte_extern_halfword_loads_retyped, compound_two_reads_and_constant_as_own_sum, success_return_past_else and m2c_arm_table_element_address_one_local: 0. The same loops in the text drawer func_8006CFA8: 27845 -> 23975 (its display-list packets remain).",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)do \\{\\n[ \\t]*(?P<cur>\\w+) = (?P<str>\\w+);\\n[ \\t]*(?P<done>\\w+) = 0;\\n[ \\t]*(?P<w>\\w+) = 0;\\n(?P<lab>\\w+):\\n[ \\t]*(?P<c>\\w+) = \\*(?P=cur);\\n[ \\t]*(?P<k>\\w+) = (?P=c) & 0xFF;\\n[ \\t]*switch \\((?P=k)\\) \\{(?P<cases>[^{}]*?)[ \\t]*default:\\n[ \\t]*(?P<lo>\\w+) = (?P<lox>[^;\\n]+);\\n[ \\t]*(?P<k2>\\w+) = (?P=c) & 0xFF;\\n[ \\t]*(?P=cur) \\+= 1;\\n[ \\t]*if \\(\\((?P=k2) >= (?P=lo)\\) && \\((?P<hi>[^;\\n]+) >= (?P=k2)\\)\\) \\{\\n[ \\t]*(?P<acc>\\*?\\w+) \\+= (?P<e0>[^;\\n]*?)\\(\\((?P=c) - (?P=lo)\\) & 0xFF\\)(?P<e1>[^;\\n]*);\\n[ \\t]*\\}\\n[ \\t]*break;\\n[ \\t]*\\}\\n[ \\t]*if \\(!\\((?P=done) & 0xFF\\)\\) \\{\\n[ \\t]*goto (?P=lab);\\n[ \\t]*\\}\\n",
+      "replace": "{l}do {\n{l}    u16 *__w = &{w};\n{l}    u8 *__end;\n\n{l}    {cur} = {str};\n{l}    {done} = 0;\n{l}    *__w = 0;\n{l}    do {\n{l}        {c} = *{cur};\n{l}        switch ({c}) {{cases}{l}        default:\n{l}            if (({c} >= {lox}) && ({hi} >= {c})) {\n{l}                {c} -= {lox};\n{l}                *__w += {e0}{c}{e1};\n{l}            }\n{l}            {cur} += 1;\n{l}            break;\n{l}        }\n{l}    } while (!({done} & 0xFF));\n{l}    __end = {cur};\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<wl>[ \\t]*\\w+ = @SAME:w@ & 0xFFFF;\\n)?(?P<l>[ \\t]*)if \\(\\w+ == 0\\) \\{\\n[ \\t]*(?P<t>\\w+) = \\*@SAME:str@;\\n[ \\t]*@SAME:str@ \\+= 1;\\n[ \\t]*if \\((?P=t) != (?P<k1>\\w+)\\) \\{\\n[ \\t]*if \\(\\(s32\\) (?P=t) < \\w+\\) \\{\\n[ \\t]*if \\((?P=t) != 0\\) \\{\\n[ \\t]*(?P<v>\\w+) = (?P<f>\\w+) & 0xFF;\\n[ \\t]*if \\((?P=t) != (?P<k2>\\w+)\\) \\{\\s*\\} else \\{(?P<nl>[^{}]*?)[ \\t]*goto (?P<b>\\w+);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=f) = 1;\\n[ \\t]*goto (?P=b);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n[ \\t]*goto (?P=b);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P<tv>\\w+) = (?P<x>\\w+) \\+ (?P<adv>[^;\\n]+);\\n[ \\t]*(?P=x) = (?P=tv);\\n[ \\t]*(?P=v) = (?P=f) & 0xFF;\\n[ \\t]*if \\((?P=tv) >= (?P<lim>[^;\\n]+)\\) \\{(?P<nl2>[^{}]*?)[ \\t]*goto (?P=b);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n",
+      "replace": "{wl}{l}if ({same:w} == 0) {\n{l}    switch (*{same:str}++) {\n{l}    case 0:\n{l}        {f} = 1;\n{l}        break;\n{l}    case {k2}:{nl}{l}        break;\n{l}    case {k1}:\n{l}        {x} += {adv};\n{l}        if ({x} >= {lim}) {{nl2}{l}        }\n{l}        break;\n{l}    }\n{l}} else {\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>\\w+) = @SAME:f@ & 0xFF;\\n[ \\t]*if \\((?P<v2>\\w+) != 0\\) \\{\\n(?P<lo1>[ \\t]*\\w+ = [^;\\n]+;\\n)?[ \\t]*do \\{\\n(?P<lo2>[ \\t]*\\w+ = [^;\\n&]+;\\n)?[ \\t]*(?P<ch>\\w+) = \\*@SAME:str@ & 0xFF;\\n[ \\t]*@SAME:str@ \\+= 1;\\n[ \\t]*if \\((?P<ge>(?P=ch) >= \\w+)\\) \\{\\n[ \\t]*(?P<v3>\\w+) = [^;\\n]+;\\n[ \\t]*if \\((?P<le>[^;\\n]+ >= (?P=ch))\\) \\{\\n(?P<use>@BODY@)[ \\t]*goto (?P<b2>\\w+);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n(?P=b2):\\n[ \\t]*(?P=v3) = [^;\\n]+;\\n[ \\t]*\\}\\n[ \\t]*\\} while \\((?P=v3) != 0\\);\\n@SAME:b@:\\n[ \\t]*(?P=v) = @SAME:f@ & 0xFF;\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\} while \\((?P=v) == 0\\);\\n",
+      "replace": "{l}while ({same:str} < __end) {\n{lo1}{lo2}{l}    {ch} = *{same:str};\n{l}    {same:str} += 1;\n{l}    if (({ge}) && ({le})) {\n{use}{l}    }\n{l}}\n        }\n    } while (!({same:f} & 0xFF));\n",
+      "required": true,
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{v2} = \\(u32\\) [^;\\n]+;\\n",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 @SAME:done@;",
+      "replace": "{l}u8 {same:done};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 @SAME:f@;",
+      "replace": "{l}u8 {same:f};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)u32 @SAME:ch@;",
+      "replace": "{l}u8 {same:ch};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(!\\((?P<tot>\\w+) & 0xFFFF\\)\\)",
+      "replace": "{l}if (!({tot} & 0xFFFF))",
+      "present": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 @SAME:tot@;",
+      "replace": "{l}u16 {same:tot};"
+    },
+    {
+      "match": "^[ \\t]*u8 sp\\[256\\];\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_text_line_breaker_word_loops"
+  }
+}

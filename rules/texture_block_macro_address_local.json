@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "texture_block_macro_address_local",
+  "families": [
+    "texture_block_macro_address_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "A texture-block load macro given the image's address as a member read, `gDPLoadTextureBlock_4b(gfx++, t->addr, 3, t->w, h);`, with the address read into a local first: `{ u32 __tex_addr = t->addr; gDPLoadTextureBlock_4b(gfx++, __tex_addr, 3, t->w, h); }`. The macro uses the address after it has stored the packet's first word and stepped the list pointer, so without the local the target's load, which comes before the packets, is placed after the first store and the registers of the whole block move. Only the address: the width and height stay in the macro (all of them in locals: 415 -> 5295). KMC GCC 2.7.2 -O2, mission-impossible func_8006DB84 (a text drawer loading its font's pages): 415 -> 0.",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<m>gDPLoad\\w*Texture\\w*)\\((?P<g>[^,;\\n]+), (?P<a>\\w+->\\w+), (?P<z>[^;\\n]*)\\);",
+      "replace": "{l}{ u32 __tex_addr = {a}; {m}({g}, __tex_addr, {z}); }"
+    }
+  ],
+  "children": {
+    "all": "texture_block_macro_address_local"
+  }
+}
