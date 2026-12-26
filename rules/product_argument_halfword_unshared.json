@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "product_argument_halfword_unshared",
+  "description": "A call that passes a product and the same product with a low bit or'ed in, `f(a, i * 20, y, (i * 20) | 1, ..)` (a rectangle's two edges, i a byte counter), the first written `(s16) (i * 20)`. Written alike, cse computes the product once and the `ori` reads the first argument's register; the target shifts the shared factor twice (`sll $a1, $a3, 2; ..; sll $a3, $a3, 2; ori $a3, $a3, 1`). The halfword conversion makes the two values different at cse and combine then drops it, since a byte times a small constant fits, so it costs no instruction. The game's own C keeps the edges in s16 locals (`s16 x = i * 20; s16 x2 = x + 1;`, also exact); `(u16)` and `s32` or `u16` locals change nothing. Case: an N64 screen-divider drawer with four loops (168 instructions, KMC GCC 2.7.2 -G0 -mips3 -O2): 490 -> 0, all four sites at once.",
+  "families": [
+    "product_argument_halfword_unshared"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<sep>[(,][ \\t]*)(?P<e>(?P<v>@IDENT@)[ \\t]*\\*[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+))(?P<mid>,[^;{}]*?\\([ \\t]*(?P=e)[ \\t]*\\)[ \\t]*\\|[ \\t]*(?:0x)?1\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<t>\\$\\w+), (?P<k>[0-9]+)\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?sll (?P=t), (?P=t), (?P=k)\\nori (?P=t), (?P=t), "
+        }
+      ],
+      "replace": "{sep}(s16) ({e}){mid}"
+    }
+  ],
+  "children": {
+    "all": "product_argument_halfword_unshared"
+  }
+}
