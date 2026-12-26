@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "float_default_zero_if_to_ternary",
+  "description": "A float field loaded into a local with a default constant applied on zero (`v = src; if (v == 0.0f) { v = K; } dst = v;`, or m2c's `t = src; v = K; if (t != 0.0f) { v = t; } dst = v;`), rewritten as a direct ternary store `dst = (src != 0.0f) ? src : K;`. Under KMC GCC 2.7.2 -O2 -g, the `if` form emits `bc1fl` storing the loaded register directly instead of `bc1fl; mov.s $f0, $f2; swc1 $f0`. Case: rainbow-six `func_800342B4` (66 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 510 -> 0.",
+  "families": [
+    "float_default_zero_if_to_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "c.eq.s",
+        "bc1fl",
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<src>[^;\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) == 0\\.0f?\\) \\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<k>-?[0-9]+(?:\\.[0-9]+)?f?);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<dst>[^;=\\n]+?)[ \\t]*=[ \\t]*(?P=v);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "src",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "replace": "{ind}{dst} = ({src} != 0.0f) ? {src} : {k};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<src>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?[0-9]+(?:\\.[0-9]+)?f?);[ \\t]*\\n[ \\t]*if \\((?P=t) != 0\\.0f?\\) \\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=t);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<dst>[^;=\\n]+?)[ \\t]*=[ \\t]*(?P=v);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "replace": "{ind}{dst} = ({src} != 0.0f) ? {src} : {k};"
+    }
+  ],
+  "children": {
+    "all": "float_default_zero_if_to_ternary"
+  }
+}
