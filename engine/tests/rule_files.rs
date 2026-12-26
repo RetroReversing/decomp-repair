@@ -993,6 +993,14 @@ fn never_read_after_lets_an_assignment_go_only_when_nothing_reads_it() {
     assert!(holds("{ for (i = 0; i < 4; i++) { if (i) { for (j = 0; j < 4; j++) { t = a; g(t|); } } } }"));
     assert!(!holds("{ for (i = 0; i < 4; i++) { g(t); while (x) { t = a; g(t|); } } }"));
     assert!(!holds("{ x = 0|; goto out; out: t = 1; }"));
+    // a block that is a statement of its own sets it for the lines after it too; an arm's or a loop's block does not
+    assert!(holds("{ x = 0|; { s32 *p = &y; t = a; *p = t; } g(t); }"));
+    assert!(holds("{ switch (x) { case 0: x = 0|; break; case 1: { t = a; } g(t); break; case 2: { { t = b; } } g(t); } }"));
+    assert!(!holds("{ x = 0|; { if (y) { t = a; } } g(t); }"));
+    assert!(!holds("{ x = 0|; if (y) { { t = a; } } g(t); }"));
+    assert!(!holds("{ x = 0|; while (y) { t = a; } g(t); }"));
+    assert!(!holds("{ x = 0|; do { t = a; } while (y); g(t); }"));
+    assert!(!holds("{ switch (x) { case 0: x = 0|; break; case 1: { t = a; } break; case 2: g(t); } }"));
     // the site ends right before the assignment, and a `for` sets it in its first clause
     assert!(holds("{ x = 0;| t = 1; g(t); }"));
     assert!(!holds("{ if (x)| t = 1; g(t); }"));

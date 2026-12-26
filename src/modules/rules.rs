@@ -1325,7 +1325,8 @@ fn unset_local(clean: &[char], opening: usize, end: usize, wanted: &str) -> Opti
 
 /// `never_read_after`: whether the local `name` is never read after `from` before it is assigned again, so that the
 /// assignment before `from` can go. An assignment counts in its own block and the blocks inside it, until the next
-/// `case` label; a site in a loop, or a later `goto` or label, refuses (another path could reach a read).
+/// `case` label, and past the end of a block that is a statement of its own (`{ s32 *p = &y; t = a; *p = t; } g(t);`, no
+/// arm's or loop's body); a site in a loop, or a later `goto` or label, refuses (another path could reach a read).
 pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize, name: &[char]) -> bool {
     let end = end.min(clean.len());
     if name.is_empty() || from > end || opening > from {
@@ -1414,15 +1415,24 @@ fn set_before_read_on(clean: &[char], opening: usize, end: usize, from: usize, n
     let n: String = escape(name).iter().collect();
     let token = super::rx(&[&cs(&format!(r"[{{}}]|\b(?:case|default)\b|(?<![\w.])(?<!->){n}(?!\w)"))], 0);
     let (mut depth, mut assigned): (i64, Option<i64>) = (0, None);
+    // the blocks opened since `from` that are statements of their own (`{ x = ..; }` after `;`, `{`, `}` or a `case`'s
+    // colon, not the body of an `if`, `else`, loop or `switch`): what such a block sets, the lines after it see too
+    let mut plain: Vec<bool> = vec![];
+    // whether `assigned` is a block's own declaration of the name: another variable, gone at the block's end
+    let mut shadow = false;
     for m in finditer(&token, rest, 0, rest.len()) {
         let (a, b) = (m[0].unwrap(), m[1].unwrap());
         match rest[a] {
-            '{' => depth += 1,
+            '{' => {
+                depth += 1;
+                plain.push(matches!(strip(&clean[opening..from + a]).last(), Some(';' | '{' | '}' | ':')));
+            }
             '}' => {
                 depth -= 1;
                 if assigned.is_some_and(|d| d > depth) {
-                    assigned = None;
+                    assigned = if plain.last() == Some(&true) && assigned == Some(depth + 1) && !shadow { Some(depth) } else { None };
                 }
+                plain.pop();
             }
             _ if rest[a..b] != *name => {
                 if assigned == Some(depth) {
@@ -1444,6 +1454,7 @@ fn set_before_read_on(clean: &[char], opening: usize, end: usize, from: usize, n
                     && after.get(1) != Some(&'=')
                     && re(r"[;{}]\s*(?!(?:return|goto|case|else|do|sizeof)\b)[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*[\s*]+$").search(&clean[(from + a).saturating_sub(80).max(opening)..from + a], 0).is_some();
                 if declared {
+                    shadow = assigned.is_none() || shadow;
                     assigned = assigned.or(Some(depth));
                 } else if store && starts {
                     let value = rest[b..].split(|&c| c == ';').next().unwrap_or(&[]);
@@ -1451,6 +1462,7 @@ fn set_before_read_on(clean: &[char], opening: usize, end: usize, from: usize, n
                         if super::rx(&[&cs(&format!(r"(?<![\w.]){n}(?!\w)"))], 0).search(value, 0).is_some() {
                             return false;
                         }
+                        shadow = false;
                         assigned = Some(depth);
                     }
                 } else if assigned.is_none() {
