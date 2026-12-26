@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "m2c_found_flag_search_goto_test_as_while_index",
+  "description": "m2c's draft of a found-flag search over fixed-size records, `f = 0; ..; r = 0; if (n != 0) { c = (FIRST * K) + BASE; do { if (cmp(c) != 0) { c += K; n -= 1; goto L; } FOUND } else { L: v = f == 0; } } while (v & (n != 0)); }`, where GCC threaded the loop's test into the found arm's exits (`v = 1 == 0;`). Written as the loop it came from: `while (f == 0 && n != 0) { if (cmp(BASE + i * K) == 0) { FOUND } else { i += 1; n -= 1; } }`, every record read through the index, so GCC makes the cursor itself behind the guard. Two companions go with it when they are there: the hash call whose result only scales into the bucket's address is taken before the flag is cleared and the table is loaded (m2c read the table before the call, and scaled a typed pointer), and a narrow count becomes a word. Then goto_shared_tail finishes it. Case: a 103-instruction N64 asset look-up that loads on a miss (KMC GCC 2.7.2 -G0 -mips3 -O2) and its twin: each 5359 -> 175 in this one child -> 0. Sibling of found_flag_search_cursor_index_base, whose loop has a plain test at its foot.",
+  "families": [
+    "m2c_found_flag_search_goto_test_as_while_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<zero>NULL|0);[ \\t]*\\n[ \\t]*if \\((?P<n>@IDENT@) != 0\\) \\{[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = \\((?P<first>[^;{}\\n]+?) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\+ (?P<base>[^;{}\\n]+);[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<in>[ \\t]*)if \\((?P<miss>[^;{}\\n]+?) != 0\\) \\{[ \\t]*\\n(?P<step>[^{}]+?\\n)[ \\t]*goto (?P<lab>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<hit>@BODY@)[ \\t]*else \\{[ \\t]*\\n(?P=lab):[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<f>@IDENT@) == 0;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} while \\((?P=v) & \\((?P=n) != 0\\)\\);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "n",
+              "r",
+              "f",
+              "v"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "n",
+              "r",
+              "v"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "base",
+            "word": "{c}"
+          }
+        }
+      ],
+      "declare": "s32 __first_{c}; u8 *__base_{c};",
+      "substitute": [
+        {
+          "group": "step",
+          "match": "(?<![\\w.>&]){c}\\s*(?:\\+=\\s*{k}|=\\s*(?:\\([^();]*\\)\\s*)?\\(?\\s*{c}\\s*\\+\\s*{k}\\s*\\)?)\\s*;",
+          "replace": "__first_{c} += 1;"
+        },
+        {
+          "group": "miss",
+          "match": "(?<![\\w.>&]){c}\\b",
+          "replace": "(__base_{c} + __first_{c} * {k})"
+        },
+        {
+          "group": "hit",
+          "match": "(?<![\\w.>&]){c}\\b",
+          "replace": "(__base_{c} + __first_{c} * {k})"
+        },
+        {
+          "group": "hit",
+          "match": "goto {lab};|(?<![\\w.>]){v} = [^;=\\n]+ == 0;",
+          "replace": ";",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{r} = {zero};\n{lead}__first_{c} = {first};\n{lead}__base_{c} = (u8 *) ({base});\n{lead}while ({f} == 0 && {n} != 0) {\n{in}if ({miss} == 0) {\n{hit}{in}} else {\n{step}{in}}\n{lead}}"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead2>[ \\t]*)(?P<flag>@SAME:f@) = 0;[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) = (?P<load>[^;{}()\\n]*(?:\\([^;{}()\\n]*\\))?);[ \\t]*\\n[ \\t]*(?P<q>@IDENT@) = (?:\\([^();\\n]*\\) ?)?(?P=t) \\+ \\(\\((?P<call>@IDENT@\\([^;{}()\\n]*\\)) & (?P<mask>0x[0-9A-Fa-f]+|\\d+)\\) \\* (?P<w>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "declare": "s32 __hash_{q};",
+      "replace": "{lead2}__hash_{q} = {call} & {mask};\n{lead2}{flag} = 0;\n{lead2}{t} = {load};\n{lead2}{q} = (u8 *) {t} + __hash_{q} * {w};"
+    },
+    {
+      "companion": true,
+      "in": "body",
+      "match": "^(?P<lead3>[ \\t]*)(?:u16|s16|u8) (?P<cnt>@SAME:n@);",
+      "replace": "{lead3}s32 {cnt};"
+    }
+  ],
+  "children": {
+    "all": "m2c_found_flag_search_goto_test_as_while_index"
+  }
+}
