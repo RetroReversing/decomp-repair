@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "s16_field_word_local_range_test",
+  "description": "A signed halfword struct field (`s16`) checked by an unsigned range test and then compared again (`if ((u32) s.f >= 13U) { return 0; } if (s.f != ...)`), cached into a function-scope `s32` local (`s32 f; ... f = s.f; if ((u32) f >= 13U) { return 0; } if (f != ...)`). Under KMC GCC 2.7.2 -O2 -g, `fold-const` folds the direct member range test into `(u16)s.f >= 13`, forcing `lhu` followed by `sll 16; sra 16;`, whereas loading into a function-scope `s32` local emits a single `lh` and `sltiu`. Case: `func_80063630` (70 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **400 -> 0** (`byte-identical`, and **560 -> 160** under `-O2`).",
+  "families": [
+    "s16_field_word_local_range_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 115,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\(\\(u32\\) (?P<base>@IDENT@)\\.(?P<mem>@IDENT@) >= (?P<n>0x[0-9A-Fa-f]+|\\d+)U?\\) \\{",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "mem",
+            "type": "s16|short"
+          }
+        },
+        {
+          "asm_matches": "lh[ \\t]+(?P<r>\\$\\w+),[^\\n]*\\nsltiu[ \\t]+\\$\\w+,[ \\t]+(?P=r),[ \\t]+(?:0x[0-9A-Fa-f]+|\\d+)"
+        }
+      ],
+      "declare": "s32 __hw;",
+      "replace": "{ind}__hw = {base}.{mem};\n{ind}if ((u32) __hw >= {n}U) {",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{base}\\.{mem}\\b",
+          "replace": "__hw"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "s16_field_word_local_range_test"
+  }
+}
