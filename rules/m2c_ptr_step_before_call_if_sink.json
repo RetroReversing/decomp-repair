@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_ptr_step_before_call_if_sink",
+  "description": "When m2c hoists a delay-slot pointer increment (`p += K;`) above `if (callee(..., p, ...) != 0) { ... goto loop; }` (skipping element 0 when GCC reorg placed `addiu $sN, $sN, K` in the `beqz $v0` delay slot after `jal callee`), sink `p += K;` into the mismatch branch right after the `if`. Case: `func_80039068` (44 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **722 -> 522** (and **0** with `stage_mul9_shift_before_call`).",
+  "families": [
+    "m2c_ptr_step_before_call_if_sink"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "beqz",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<step>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P=ind)if[ \\t]*\\((?P<callee>@IDENT@)\\((?P<args>[^;\\n]*\\b(?P=p)\\b[^;\\n]*)\\)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[^{}]*?)(?P=ind)[ \\t]+goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "^beqz\\s+\\$v0,\\s*\\S+\\s*\\n\\s*addiu\\s+(?P<rs>\\$s\\d+),\\s*(?P=rs),\\s*(?:0x)?[0-9a-fA-F]+$"
+        }
+      ],
+      "replace": "{ind}if ({callee}({args}) != 0) {\n{ind}    {p} += {step};\n{body}{ind}    goto {lbl};\n{ind}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_ptr_step_before_call_if_sink",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
