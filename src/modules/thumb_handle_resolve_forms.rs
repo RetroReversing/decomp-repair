@@ -582,6 +582,18 @@ impl<'a> Machine<'a> {
                 return Some((var.value.clone()?, var.kind.clone()));
             }
         }
+        // the entry read through a record a typed draft made for it (`typed_draft`): `struct { u16 unk0; } *r; r->unk0`
+        if t.len() > 2 && t[t.len() - 2].text == "->" {
+            let of = &t[..t.len() - 2];
+            if of.len() == 1 || of[0].text == "(" && after_close(of, 0) == Some(of.len()) {
+                let was = (self.effects.clone(), self.base_read, self.late_effect);
+                let read = self.unary(of).filter(|(_, kind)| kind.stars == 1 && first_halfword(self.world.source, &kind.base).is_some_and(|m| m == t[t.len() - 1].text));
+                if let Some((value, _)) = read {
+                    return Some((self.load(2, value), Type::new("u16", 0)));
+                }
+                (self.effects, self.base_read, self.late_effect) = was;
+            }
+        }
         // a call of a helper of the file
         if t.len() > 2 && t[1].text == "(" && after_close(t, 1) == Some(t.len()) {
             if let Some(helper) = self.world.helpers.get(&t[0].text) {
@@ -667,6 +679,23 @@ impl<'a> Machine<'a> {
         self.late_effect |= self.base_read;
         Some((Value::Opaque(text, true), Type::default()))
     }
+}
+
+/// The first member of the record type `name` when that is a `u16`: `typedef struct { u16 unk0; } name;`.
+fn first_halfword(source: &str, name: &str) -> Option<String> {
+    places(source, name).into_iter().find_map(|at| {
+        let head = source[..at].trim_end().strip_suffix('}')?;
+        if !source[at + name.len()..].trim_start().starts_with(';') {
+            return None;
+        }
+        let open = head.rfind('{')?;
+        let words = head[..open].trim_end();
+        if words.contains("union") && words.rfind("union") > words.rfind("struct") || !head[..open].contains("typedef") {
+            return None;
+        }
+        let t = tokens(&head[open + 1..]);
+        (t.len() >= 3 && t[0].text == "u16" && is_ident(&t[1].text) && t[2].text == ";").then(|| t[1].text.clone())
+    })
 }
 
 trait TransposeNone<T> {
@@ -1221,6 +1250,10 @@ fn site_of(file: &File, world: &World, t: &[Tok], run: &[(usize, usize)], block:
                 wanted.push(x.text.clone());
             }
         }
+    }
+    // a run that ends in a statement of the program's own reached past the resolve, and would put that in front of it
+    if stays.last() == Some(&true) {
+        return None;
     }
     let mut declares = own(&into);
     let mut kept = (String::new(), String::new());
@@ -1871,6 +1904,26 @@ mod tests {
     fn children(c: &str) -> Vec<(String, String)> {
         let s = format!("{TOP}{c}");
         variants(&cs(&s), &cs("f"), &cs("")).into_iter().map(|(f, b)| (f.iter().collect(), b.iter().collect())).collect()
+    }
+
+    #[test]
+    fn a_statement_after_the_resolve_stays_after_it() {
+        let c = "void f(Obj *a, int i) {\n    Obj *o;\n    u8 *h;\n    u32 base;\n    h = (u8 *)gTable[i];\n    base = gBank;\n    if (h) h = (u8 *)(*(u16 *)h + base);\n    o = a;\n    use((Obj *)h);\n    use(o);\n}\n";
+        let all = children(c);
+        assert!(!all.is_empty());
+        for (_, b) in &all {
+            let after = b.find("o = a;").unwrap();
+            assert!(b.rfind("+= __base").or(b.rfind("+ __base")).or(b.rfind("h = __repair_")).unwrap() < after, "{b}");
+        }
+    }
+
+    #[test]
+    fn the_entry_read_through_a_typed_drafts_record_is_the_handle_too() {
+        let c = "typedef struct {\n    u16 unk0;\n} Rec_h;\nvoid f(Obj *a) {\n    Rec_h *h;\n    Rec_o *o;\n    h = (Rec_h *) a->handle;\n    if ((u16 *) h != NULL) {\n        o = (Rec_o *) (u16 *) h;\n        if ((u16 *) (u8 *) (u16 *) h != NULL) {\n            o = (Rec_o *) (h->unk0 + gBank);\n        }\n    } else {\n        o = (Rec_o *) NULL;\n    }\n    o->a = 1;\n}\n";
+        assert!(children(c).iter().any(|(_, b)| !b.contains("h->unk0") && b.contains("gBank") && b.contains("o->a = 1;")));
+        // another member, or a first member of another width, is no entry
+        assert!(children(&c.replace("    u16 unk0;", "    u16 unk;\n    u16 unk0;")).is_empty());
+        assert!(children(&c.replace("u16 unk0;", "s16 unk0;")).is_empty());
     }
 
     const ONE: &str = "void f(int i) {\n    Obj *o;\n    u16 *h = (u16 *)gTable[i];\n    u32 base = gBank;\n    if (h) h = (u16 *)(*h + base);\n    o = (Obj *)h;\n    o->a = 1;\n}\n";
