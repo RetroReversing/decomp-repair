@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "frame_vector_zero_member_in_order",
+  "description": "A frame vector's stores written x, z, y with a constant z, `v.x = A; v.z = 0; v.y = B;` (a search's order, which fits while something else in the block is still wrong), in member order: `v.x = A; v.y = B; v.z = 0;`. The first scheduler sinks the constant's store by itself. Case: an N64 sprite step towards a target position (SN GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 140 -> 0 after first_call_ignored_second_parameter; alone, before it, 155 -> 820.",
+  "families": [
+    "frame_vector_zero_member_in_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\.x\\s*=\\s*(?P<x>[^;{}]+);(?P<g1>\\s*)(?P=v)\\.z\\s*=\\s*(?P<z>-?(?:0x[0-9a-fA-F]+|\\d+)(?:\\.\\d*f?)?);(?P<g2>\\s*)(?P=v)\\.y\\s*=\\s*(?P<y>[^;{}]+);",
+      "replace": "{lead}{v}.x = {x};{g1}{v}.y = {y};{g2}{v}.z = {z};"
+    }
+  ],
+  "children": {
+    "all": "frame_vector_zero_member_in_order"
+  }
+}
