@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "value_stored_three_times_chained_assignment",
+  "description": "One value stored to three places from a local, `t = E; A = t; B = t; C = t;` (a camera's look point, its target and its probe), written as the chained assignment `C = B = A = E;`. GCC expands a chain's destinations outermost first, so the address of `C` is formed before the inner stores and is the one a neighbouring store reaches from (`addiu $s0, $s0, %lo(C)`, then `swc1 $f0, -0xc($s0)` for `A`); as statements the first store forms its own and the pair is the other way round. The local has no other use. paired_store_chain writes the two-store form. All the runs in one child, and one child a run: the runs are independent, and one of them may be what decides. Case: a 561-instruction N64 camera routine, KMC GCC 2.7.2 -O2: 11250 -> 10800 on m2c's draft, and the chain's last step, 1215 -> 0, without the globals written as one record.",
+  "families": [
+    "value_stored_three_times_chained_assignment",
+    "value_stored_three_times_chained_assignment_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);\\n[ \\t]*(?P<a>[^\\n;=]+) = (?P=t);\\n[ \\t]*(?P<b>[^\\n;=]+) = (?P=t);\\n[ \\t]*(?P<c>[^\\n;=]+) = (?P=t);(?!\\n[^\\n;=]+ = (?P=t);)(?![\\s\\S]*(?<![\\w.>])(?P=t)\\b)",
+      "replace": "{l}{c} = {b} = {a} = {e};",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "value_stored_three_times_chained_assignment",
+    "each": {
+      "family": "value_stored_three_times_chained_assignment_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_word_double_arms_unsigned_to_float",
+  "description": "A u32 converted to float as m2c drafts it when it is read from memory: the word and its double in locals of their own and an arm for each sign, `t = E; d = (f64) t; if (t >= 0) { v = (f32) d; } else { v = (f32) (d + D_K); }`, `D_K` the 2^32 the compiler keeps in its own constants. Written as the conversion it is, `v = (f32) (u32) (E);`. With the double in a local GCC adds into another register than the one it converts from (`add.d $f0, $f2, $f0` for the target's `add.d $f2, $f2, $f0`) or keeps a jump over an arm. Either order of the arms. m2c_unsigned_to_float_ladder_fold and loaded_unsigned_double_ladder_inline read the spellings that add 4294967296.0 to the result. Case: a 561-instruction N64 camera routine, KMC GCC 2.7.2 -O2: 11250 -> 10940 on m2c's draft, 1225 -> 1215 near the end of the chain, a step of 11250 -> 0.",
+  "families": [
+    "m2c_word_double_arms_unsigned_to_float"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.w"
+      ]
+    },
+    {
+      "asm_has": [
+        "add.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);\\n[ \\t]*(?P<d>@IDENT@) = \\(f64\\) (?P=t);\\n[ \\t]*if \\((?P=t) >= 0\\) \\{\\s*(?P<v>@IDENT@) = \\(f32\\) (?P=d);\\s*\\} else \\{\\s*(?P=v) = \\(f32\\) \\((?P=d) \\+ (?:D_[0-9A-F]{8}|4294967296\\.0)\\);\\s*\\}",
+      "replace": "{l}{v} = (f32) (u32) ({e});",
+      "drop_unused": [
+        "t",
+        "d"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>[^;{}\\n]+);\\n[ \\t]*(?P<d>@IDENT@) = \\(f64\\) (?P=t);\\n[ \\t]*if \\((?:!\\((?P=t) >= 0\\)|(?P=t) < 0)\\) \\{\\s*(?P<v>@IDENT@) = \\(f32\\) \\((?P=d) \\+ (?:D_[0-9A-F]{8}|4294967296\\.0)\\);\\s*\\} else \\{\\s*(?P=v) = \\(f32\\) (?P=d);\\s*\\}",
+      "replace": "{l}{v} = (f32) (u32) ({e});",
+      "drop_unused": [
+        "t",
+        "d"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_word_double_arms_unsigned_to_float"
+  }
+}

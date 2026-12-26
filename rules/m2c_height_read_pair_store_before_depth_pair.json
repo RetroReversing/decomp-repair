@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_height_read_pair_store_before_depth_pair",
+  "description": "A point stored to two vectors of globals, its height read from memory and converted (`t = (f32) M2C_FIELD(p, s16 *, K); Y1 = t; Y2 = t;`) after the depth's two stores (`Z1 = z; Z2 = z;`) in m2c's draft, `Z1` and `Z2` each 4 above `Y1` and `Y2`: that is the scheduler's order, the depth being ready in a register while the height's load and conversion wait. The source writes x, y, z, so the height's three statements go before the depth's two. Written last, its load comes a slot late (`lh` one row down). m2c_vector_components_scheduled_z_before_y is the same for components computed before a call. Case: a 561-instruction N64 camera routine with two such points, KMC GCC 2.7.2 -O2: 11250 -> 10510 on m2c's draft, 1345 -> 1225 near the end of the chain, a step of 11250 -> 0.",
+  "families": [
+    "m2c_height_read_pair_store_before_depth_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)D_(?P<z1>[0-9A-F]{8}) = (?P<tz>@IDENT@);\\n[ \\t]*D_(?P<z2>[0-9A-F]{8}) = (?P=tz);\\n[ \\t]*(?P<ty>temp_\\w+) = (?P<e>\\(f32\\) (?:M2C_FIELD\\([^;{}()\\n]+\\)|@IDENT@));\\n[ \\t]*D_(?P<y1>[0-9A-F]{8}) = (?P=ty);\\n[ \\t]*D_(?P<y2>[0-9A-F]{8}) = (?P=ty);",
+      "where": [
+        {
+          "number_holds": "hex(z1) - hex(y1) == 4"
+        },
+        {
+          "number_holds": "hex(z2) - hex(y2) == 4"
+        }
+      ],
+      "replace": "{l}{ty} = {e};\n{l}D_{y1} = {ty};\n{l}D_{y2} = {ty};\n{l}D_{z1} = {tz};\n{l}D_{z2} = {tz};"
+    }
+  ],
+  "children": {
+    "all": "m2c_height_read_pair_store_before_depth_pair"
+  }
+}
