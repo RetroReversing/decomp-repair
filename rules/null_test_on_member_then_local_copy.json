@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "null_test_on_member_then_local_copy",
+  "description": "A pointer read into a local and tested, `p = T[i].q; if (p == NULL) { continue; }`, with the test made on the member itself and the local set after it: `if (T[i].q == NULL) { continue; } p = T[i].q;`; likewise `p = E; if (p != NULL) { ...` as `if (E != NULL) { p = E; ...`. CSE reads the member once either way, but the value tested is then a temporary of its own and the local a copy of it: `lw $v0, ..; beql $v0, $zero, NEXT; ..; move $s1, $v0`, where the local tested directly is loaded into its kept register. Only when the target copies a loaded and tested register into a kept one in that way. Case: SN GCC 2.8.1 -O2 -mfp64, a 343-instruction N64 placement test over a list of actors, the step to its exact source.",
+  "families": [
+    "null_test_on_member_then_local_copy",
+    "null_test_on_member_then_local_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<e>(?![^;\\n]*\\w\\()[^=;{}\\n]*(?:->|\\.|\\])[^=;{}\\n]*);\\n[ \\t]*if \\((?P=v) == (?P<z>NULL|0)\\)(?P<body> \\{\\s*(?:continue|break|return[^;{}]*|goto @IDENT@);\\s*\\}| (?:continue|break|return[^;{}]*|goto @IDENT@);)\\n",
+      "where": [
+        {
+          "asm_matches": "\\blw +(?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?[^\\n]*\\bbeq(?:zl?|l?) +(?P=r)\\b[^\\n]*\\n(?:[^\\n]*\\n)?[^\\n]*\\b(?:move|addu|or) +\\$s[0-8], (?P=r)\\b"
+        }
+      ],
+      "replace": "{l}if ({e} == {z}){body}\n{l}{v} = {e};\n"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<e>(?![^;\\n]*\\w\\()[^=;{}\\n]*(?:->|\\.|\\])[^=;{}\\n]*);\\n[ \\t]*if \\((?P=v) != (?P<z>NULL|0)\\) \\{\\n",
+      "where": [
+        {
+          "asm_matches": "\\blw +(?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?[^\\n]*\\bbeq(?:zl?|l?) +(?P=r)\\b[^\\n]*\\n(?:[^\\n]*\\n)?[^\\n]*\\b(?:move|addu|or) +\\$s[0-8], (?P=r)\\b"
+        }
+      ],
+      "replace": "{l}if ({e} != {z}) {\n{l}    {v} = {e};\n"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<e>(?![^;\\n]*\\w\\()[^=;{}\\n]*(?:->|\\.|\\])[^=;{}\\n]*);\\n[ \\t]*if \\((?P=v) != (?P<z>NULL|0)\\s*&&\\s*(?P<rest>[^;{}]+)\\) \\{(?P<body>@BODY@)\\}(?!\\s*else)",
+      "where": [
+        {
+          "asm_matches": "\\blw +(?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?[^\\n]*\\bbeq(?:zl?|l?) +(?P=r)\\b[^\\n]*\\n(?:[^\\n]*\\n)?[^\\n]*\\b(?:move|addu|or) +\\$s[0-8], (?P=r)\\b"
+        }
+      ],
+      "replace": "{l}if ({e} != {z}) {\n{l}    {v} = {e};\n{l}    if ({rest}) {{body}}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "null_test_on_member_then_local_copy",
+    "each": {
+      "family": "null_test_on_member_then_local_copy_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
