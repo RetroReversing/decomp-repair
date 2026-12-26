@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "zero_init_before_nonzero_const_init",
+  "description": "Two adjacent integer constant initializations in the wrong order, `a = K; b = 0;` (where `K` is a small nonzero constant), swapped to `b = 0; a = K;`. On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, initializing the zeroed loop counter before the hoisted nonzero constant emits `move $r, $zero` before `sw $sN; addiu $sN, $zero, K`. Gated on that order in the target assembly. Case: a 58-instruction N64 slot allocator (`func_80012F84`), 215 -> 0 under `-g` (375 -> 0 overall).",
+  "families": [
+    "zero_init_before_nonzero_const_init"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<k>[1-9]\\d*)\\s*;[ \\t]*\\n(?P=lead)(?P<b>@IDENT@)\\s*=\\s*0\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|or|move) \\$\\w+, \\$zero(?:, \\$zero)?\\n(?:sw \\$\\w+, [^\\n]+\\n)?addiu \\$\\w+, \\$zero, (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{lead}{b} = 0;\n{lead}{a} = {k};"
+    }
+  ],
+  "children": {
+    "all": "zero_init_before_nonzero_const_init"
+  }
+}
