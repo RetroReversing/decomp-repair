@@ -17,13 +17,20 @@
 //!
 //! `same_line_store_reverse` only joins a run in source order or full reverse order, so it cannot
 //! reach a non-reversal permutation like moving the last statement back to position 2.
+//!
+//! `switch_arm_assignment_order` gives arms an order no sibling has yet. GCC merges the equal ends of a switch's arms
+//! (cross-jumping), so arms that differ only in their numbers score worse when one of them is reordered alone: every arm
+//! that reads the same but for its numbers takes the new order at once. (A Thumb switch of six arms and a default, GCC 3.0
+//! -Os: three twin arms and the default each needed an order of their own.)
 use std::collections::HashMap;
 
+use super::integer_repair_support::{address_taken, edit, view};
+use super::pattern_repairs::{re, Edit};
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "switch_arm_same_line_order",
-    families: &["switch_arm_same_line_order"],
+    families: &["switch_arm_same_line_order", "switch_arm_assignment_order"],
     needs: &["source", "name"],
     order: 182,
     lanes: &["draft", "beam", "local"],
@@ -36,6 +43,11 @@ const FAMILY: &str = "switch_arm_same_line_order";
 const MIN_RUN: usize = 2;
 const MAX_RUN: usize = 6;
 const MAX_CHILDREN: usize = 48;
+const TOGETHER: &str = "switch_arm_assignment_order";
+/// 24 orders of an arm at most.
+const MAX_ORDERED: usize = 4;
+/// Four kinds of arm with four assignments each.
+const MAX_TOGETHER: usize = 92;
 
 /// `LHS = RHS;` on one line: (indent, lhs, rhs).
 fn assignment(line: &str) -> Option<(String, String, String)> {
@@ -177,7 +189,121 @@ struct CaseArmRun {
     stmts: Vec<String>,
 }
 
-pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+/// Whether two assignments to locals may change places: neither reads what the other sets, and a call keeps its place
+/// among other calls and reads of memory.
+fn may_swap(a: &(String, String, String), b: &(String, String, String)) -> bool {
+    let reads_memory = |r: &str| r.contains("->") || r.contains(['*', '[', '.']) || r.contains("M2C_FIELD");
+    let (call_a, call_b) = (looks_like_call(&squash(&a.2)), looks_like_call(&squash(&b.2)));
+    a.1 != b.1
+        && !mentions(&a.2, &b.1)
+        && !mentions(&b.2, &a.1)
+        && !(call_a && (call_b || reads_memory(&b.2)))
+        && !(call_b && reads_memory(&a.2))
+}
+
+/// Whether `name` is a local of any type whose address nothing takes (`locals_for` knows integers declared alone; an arm
+/// sets pointers and floats too).
+fn is_local(body: &[char], name: &str) -> bool {
+    if name.is_empty() || !name.bytes().all(word_byte) {
+        return false;
+    }
+    let declared = re(&format!(
+        r"(?:\A|[;{{}}])\s*(?!(?:return|goto|case|else)\b)[A-Za-z_]\w*(?:\s+\w+)*[\s*]+(?:\w+(?:\s*=[^;,()]*)?\s*,[\s*]*)*{name}\s*[;,=]"
+    ));
+    declared.search(body, 0).is_some() && !address_taken(body, &cs(name))
+}
+
+/// Every order of `0..count` but the written one.
+fn orders(count: usize) -> Vec<Vec<usize>> {
+    let mut all: Vec<Vec<usize>> = vec![vec![]];
+    for _ in 0..count {
+        all = all
+            .iter()
+            .flat_map(|head| {
+                (0..count).filter(|i| !head.contains(i)).map(|i| [head.as_slice(), &[i]].concat()).collect::<Vec<_>>()
+            })
+            .collect();
+    }
+    all.remove(0);
+    all
+}
+
+/// The arms that read alike but for their numbers, each kind in every order its assignments allow.
+fn together(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    // (line start, line end, text) of the function's body, comments and strings blanked
+    let mut lines: Vec<(usize, usize, String)> = vec![];
+    let mut at = part.opening;
+    while at < part.end {
+        let stop = (at..part.end).find(|&i| part.clean[i] == '\n').unwrap_or(part.end);
+        lines.push((at, stop, part.clean[at..stop].iter().collect()));
+        at = stop + 1;
+    }
+    type Arm = Vec<(usize, usize, (String, String, String))>;
+    let number = re(r"\b(?:0[xX][0-9A-Fa-f]+|\d+)[uU]?\b");
+    let mut kinds: Vec<(String, Vec<Arm>)> = vec![];
+    let mut i = 0;
+    while i < lines.len() {
+        i += 1;
+        if !is_case_label(&lines[i - 1].2) {
+            continue;
+        }
+        let mut arm: Arm = vec![];
+        while let Some(found) = lines.get(i).and_then(|l| assignment(&l.2)) {
+            arm.push((lines[i].0, lines[i].1, found));
+            i += 1;
+        }
+        let ends = lines.get(i).is_some_and(|l| is_arm_end(&l.2));
+        if !ends || !(MIN_RUN..=MAX_ORDERED).contains(&arm.len()) || arm.iter().any(|s| !is_local(part.body(), &s.2 .1)) {
+            continue;
+        }
+        let text: Vec<char> = arm.iter().flat_map(|s| source[s.0..=s.1.min(source.len() - 1)].to_vec()).collect();
+        let key: String = super::wave3_m_util::sub(&number, &cs("0"), &text, 0).iter().collect();
+        match kinds.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, arms)) => arms.push(arm),
+            None => kinds.push((key, vec![arm])),
+        }
+    }
+    if kinds.iter().map(|(_, arms)| arms.len()).sum::<usize>() < 2 {
+        return vec![]; // one arm shares no end with another
+    }
+    // the kind with most arms first: no reordering of a single arm reaches it
+    kinds.sort_by_key(|(_, arms)| std::cmp::Reverse(arms.len()));
+    let mut out = vec![];
+    for (_, arms) in &kinds {
+        for order in orders(arms[0].len()) {
+            let allowed = arms.iter().all(|arm| {
+                (0..order.len()).all(|a| {
+                    (a + 1..order.len()).all(|b| order[a] < order[b] || may_swap(&arm[order[a]].2, &arm[order[b]].2))
+                })
+            });
+            if !allowed {
+                continue;
+            }
+            if out.len() >= MAX_TOGETHER {
+                return out;
+            }
+            let edits: Vec<Edit> = arms
+                .iter()
+                .flat_map(|arm| {
+                    order.iter().enumerate().filter(|(slot, from)| slot != *from).map(|(slot, &from)| {
+                        (arm[slot].0, arm[slot].1, source[arm[from].0..arm[from].1].to_vec())
+                    })
+                })
+                .collect();
+            out.push((cs(TOGETHER), edit(source, &edits)));
+        }
+    }
+    out
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let mut out = same_line(source);
+    out.extend(together(source, name));
+    out
+}
+
+fn same_line(source: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let text: String = source.iter().collect();
     let lines: Vec<&str> = text.split('\n').collect();
     let parsed: Vec<Option<(String, String, String)>> = lines.iter().map(|l| assignment(l)).collect();
@@ -331,8 +457,58 @@ mod tests {
     fn kids(src: &str) -> Vec<String> {
         variants(&src.chars().collect::<Vec<_>>(), &cs("f"))
             .into_iter()
+            .filter(|(family, _)| *family == cs(FAMILY))
             .map(|(_, c)| c.into_iter().collect())
             .collect()
+    }
+
+    fn ordered(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"))
+            .into_iter()
+            .filter(|(family, _)| *family == cs(TOGETHER))
+            .map(|(_, c)| c.into_iter().collect())
+            .collect()
+    }
+
+    #[test]
+    fn arms_alike_but_for_their_numbers_take_an_order_together() {
+        let src = "\
+void f(int k) {
+    int a, b;
+    switch (k) {
+    case 0:
+        a = 2;
+        b = 0;
+        break;
+    case 1:
+        a = 4;
+        b = 0;
+        break;
+    default:
+        a = g(3);
+        b = 0;
+        break;
+    }
+    h(a, b);
+}
+";
+        let out = ordered(src);
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(out[0].contains("case 0:\n        b = 0;\n        a = 2;\n        break;"));
+        assert!(out[0].contains("case 1:\n        b = 0;\n        a = 4;\n        break;"));
+        assert!(out[0].contains("default:\n        a = g(3);\n        b = 0;\n"));
+        assert!(out[1].contains("default:\n        b = 0;\n        a = g(3);\n") && out[1].contains("a = 4;\n        b = 0;"));
+    }
+
+    #[test]
+    fn an_assignment_that_reads_another_or_is_no_locals_keeps_its_place() {
+        let arms = |first: &str, second: &str| {
+            format!("int s;\nvoid f(int k, int *p) {{\n    int *a, b = 0;\n    switch (k) {{\n    case 0:\n        {first}\n        {second}\n        break;\n    case 1:\n        {first}\n        {second}\n        break;\n    }}\n    h(a, b);\n}}\n")
+        };
+        assert_eq!(ordered(&arms("a = 1;", "b = 2;")).len(), 1);
+        assert!(ordered(&arms("a = 1;", "b = a;")).is_empty());
+        assert!(ordered(&arms("a = g(1);", "b = *p;")).is_empty());
+        assert!(ordered(&arms("a = g(1);", "s = 2;")).is_empty());
     }
 
     #[test]
