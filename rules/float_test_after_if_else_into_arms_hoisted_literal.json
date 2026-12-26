@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "float_test_after_if_else_into_arms_hoisted_literal",
+  "families": [
+    "float_test_after_if_else_into_arms_hoisted_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*@PARENS@)\\s*\\{(?P<a>@BODY@)\\}\\s*else\\s*\\{(?P<b>@BODY@\\b(?P<v>@IDENT@) = [^;{}]+;)\\s*\\}\\s*if\\s*\\(\\s*(?P=v)\\s*(?P<op>[<>]=?)\\s*(?P<k>-?[\\d.]+(?:e-?\\d+)?f)\\s*\\)\\s*\\{(?P<t>[^{}]*)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{head} {{a}{lead}    if ({v} {op} {k}) {{t}}\n{lead}} else {{b}\n{lead}    if ({v} {op} {k}) {{t}}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*@PARENS@)\\s*\\{(?P<a>@BODY@)\\}\\s*else\\s*\\{(?P<b>@BODY@\\b(?P<v>@IDENT@) = [^;{}]+;)\\s*\\}\\s*if\\s*\\(\\s*(?P=v)\\s*(?P<op>[<>]=?)\\s*(?P<k>@IDENT@)\\s*\\)\\s*\\{(?P<t>[^{}]*)\\}(?!\\s*else\\b)",
+      "nearest": "^[ \\t]*{k} = (?P<lit>-?[\\d.]+(?:e-?\\d+)?f);",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{head} {{a}{lead}    if ({v} {op} {lit}) {{t}}\n{lead}} else {{b}\n{lead}    if ({v} {op} {lit}) {{t}}\n{lead}}"
+    }
+  ],
+  "description": "In a loop, `if (a) { ..; v = x; } else { ..; v = y; } if (v < K) { .. }` with the test in each arm on the literal: the two reads of the literal are matched and hoisted out of the loop in their own place, and the arms' tests are joined again afterwards. A single test leaves the literal in the loop, a local for it puts the load before the loop's other hoisted values (SN GCC 2.8.1 -O2: 355 -> 0).",
+  "children": {
+    "all": "float_test_after_if_else_into_arms_hoisted_literal"
+  }
+}

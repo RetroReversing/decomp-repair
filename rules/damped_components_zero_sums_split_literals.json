@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "damped_components_zero_sums_split_literals",
+  "families": [
+    "damped_components_zero_sums_split_literals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) = 0\\.0f;(?P<call>\\s*@IDENT@\\()(?P=b)(?P<args>,[^;{}]*;)\\s*(?P<a>@IDENT@) = (?P=b);\\s*(?:do\\s*\\{\\s*)?(?P<c>@IDENT@) = (?P=b);\\s*(?:\\}\\s*while\\s*\\(0\\);\\s*)?(?P<i>@IDENT@) = (?P=c);(?P<mid>[^{}]*?)\\bfor\\s*\\(\\s*;",
+      "replace": "{lead}{call:strip}0.0f{args}\n{lead}{a} = 0.0f;\n{lead}{b} = 0.0f;\n{lead}{c} = 0.0f;{mid}for ({i} = 0.0f;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<d>@IDENT@)\\[2\\];\\s*(?P<x>@IDENT@) \\+= (?P=d)\\[0\\];\\s*(?P=x) \\*= (?P<k>[\\w.]+);\\s*(?P<z>@IDENT@) \\+= (?P=t);\\s*(?P=z) \\*= (?P=k);\\s*(?P<y>@IDENT@) \\+= (?P=d)\\[1\\];\\s*(?P=y) \\*= (?P=k);\\s*(?P<sx>@IDENT@) \\+= (?P=x);\\s*(?P<sy>@IDENT@) \\+= (?P=y);\\s*(?P<sz>@IDENT@) \\+= (?P=z);",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}{x} += {d}[0];\n{lead}{x} *= {k};\n{lead}{sx} += {x};\n{lead}{y} += {d}[1];\n{lead}{z} += {d}[2];\n{lead}{z} *= {k};\n{lead}{y} *= {k};\n{lead}{sy} += {y};\n{lead}{sz} += {z};"
+    }
+  ],
+  "description": "Three components stepped, damped and summed in a float-counted loop. The search kept one zero copied through the sums and the counter, and a local for the third component; the source sets each sum to 0.0f, starts the counter in the `for`, and reads the components in place in x, y, z order. Half of it is worth little (zeros 520, body 45); both together 550 -> 0 (SN GCC 2.8.1 -O2), once the pool reads are literals.",
+  "children": {
+    "all": "damped_components_zero_sums_split_literals",
+    "require_all_sites": true
+  }
+}
