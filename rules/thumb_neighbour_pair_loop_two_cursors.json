@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_neighbour_pair_loop_two_cursors",
+  "description": "A counted loop over neighbouring elements, `for (j = 0; j < n - 1; j++) { if (f(list[j], list[j + 1]) > 0) { .. } }`, as two cursors set and stepped in the `for` header: `for (j = 0, a = list, b = list + 1; j < n - 1; j++, a++, b++)` with `*a` and `*b`. The target steps two pointers by the element's size (`adds r5, #4; adds r4, #4`), where GCC 3.0 makes one pointer of the subscripts and reads the second element at an offset from it. Case: a bubble sort in a GBA game (gcc-3.0-gba -Os), 5474 -> 2235.",
+  "families": [
+    "thumb_neighbour_pair_loop_two_cursors"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "\\bfor \\((?P<j>@IDENT@) = 0; (?P<cond>[^;{}\\n]+); (?:(?P=j)\\+\\+|\\+\\+(?P=j)|(?P=j) \\+= 1)\\) \\{(?=[^\\0]*?\\b(?P<l>@IDENT@)\\[(?P=j) \\+ 1\\])(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "l",
+            "type": "(?P<type>\\w+ \\*+)"
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<a>r\\d+), (?P<s>#0x[0-9A-F]+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?adds (?!(?P=a),)r\\d+, (?P=s)$"
+        }
+      ],
+      "declare": "{type_of:type}__this_{l}; {type_of:type}__next_{l};",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){l}\\[{j} \\+ 1\\](?![ \\t]*(?:->|\\[|\\.))",
+          "replace": "*__next_{l}"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){l}\\[{j}\\](?![ \\t]*(?:->|\\[|\\.))",
+          "replace": "*__this_{l}"
+        }
+      ],
+      "replace": "for ({j} = 0, __this_{l} = {l}, __next_{l} = {l} + 1; {cond}; {j}++, __this_{l}++, __next_{l}++) {{body}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_neighbour_pair_loop_two_cursors",
+      "max": 3
+    }
+  }
+}
