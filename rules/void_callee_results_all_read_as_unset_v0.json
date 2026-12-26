@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "void_callee_results_all_read_as_unset_v0",
+  "description": "A callee whose matched C is `void` though it ends in a call whose result it hands on (a finder), and m2c's draft of a caller that uses that result after many of its calls: `find(a, id); .. use(unset_v0, x);`. Every such call of the function takes its result in one child, `unset_v0 = find(a, id);`, with the prototype `s32`, whatever statement stands between and however the result is read. The rules for one shape of the read (a whole argument, a first argument, a copy, a store) each leave the other calls reading a local nothing sets. Case: a 1170-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that looks another object up at twenty calls: 51216 -> 47505 from the draft in one child, where the one-shape rules took it to 50506 in two steps.",
+  "families": [
+    "void_callee_results_all_read_as_unset_v0"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 29,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)(?P<a>@PARENS@);(?=[ \\t]*\\n(?:(?![^\\n]*\\bunset_v0\\b)[^\\n{}:]*;[ \\t]*\\n)?(?![^\\n]*\\bunset_v0 = )[^\\n]*\\bunset_v0\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\n(?:(?!jal|j |b)[^\\n]+\\n)?(?:(?!jal|j |b)[^\\n]+\\n)?(?:(?!jal|j |b)[^\\n]+\\n)?(?:(?!jal|j |b)[^\\n]+\\n)?(?:addu|move|or) \\$\\w+, \\$v0(?:, \\$zero)?$|^jal {f}\\n[^\\n]+\\n(?:(?:j|b) [^\\n]+\\n)?s[bhw] \\$v0, "
+        }
+      ],
+      "replace": "{i}unset_v0 = {f}{a};"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>(?:extern )?)void (?P<f>@IDENT@)(?=\\()",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]+\\n(?:(?!jal|j |b)[^\\n]+\\n)?(?:(?!jal|j |b)[^\\n]+\\n)?(?:(?!jal|j |b)[^\\n]+\\n)?(?:(?!jal|j |b)[^\\n]+\\n)?(?:addu|move|or) \\$\\w+, \\$v0(?:, \\$zero)?$|^jal {f}\\n[^\\n]+\\n(?:(?:j|b) [^\\n]+\\n)?s[bhw] \\$v0, "
+        }
+      ],
+      "replace": "{h}s32 {f}"
+    }
+  ],
+  "children": {
+    "all": "void_callee_results_all_read_as_unset_v0"
+  }
+}

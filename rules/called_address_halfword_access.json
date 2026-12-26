@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "called_address_halfword_access",
+  "description": "A read or store through the address a callee returns, which m2c writes as a word because the callee's own matched C returns `s32`: `x = *(s32 *) var(p, id);`, `*(s32 *) var(p, id) = x;`. When the target reaches that address right after the call only with halfword instructions (`jal var; lhu $s0, 0x0($v0)`, `sh $s1, 0x0($v0)`, `lh`), it is `*(s16 *) var(p, id)`, at every such place in one child. As words these are a different program. Case: a 1170-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with an accessor for a script's variables, eleven places: 51216 -> 49966 from the draft, 47505 -> 46255 after void_callee_results_all_read_as_unset_v0.",
+  "families": [
+    "called_address_halfword_access"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 31,
+  "sites": [
+    {
+      "match": "\\*\\((?:s32|u32) \\*\\) ?(?P<f>@IDENT@)(?P<a>@PARENS@)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?^jal {f}\\n[^\\n]+\\n(?:lw|sw|lb|lbu|sb|lwc1|swc1) \\$\\w+, 0x0\\(\\$v0\\)$)[\\s\\S]*?^jal {f}\\n[^\\n]+\\n(?:lhu?|sh) \\$\\w+, 0x0\\(\\$v0\\)$"
+        }
+      ],
+      "replace": "*(s16 *) {f}{a}"
+    }
+  ],
+  "children": {
+    "all": "called_address_halfword_access"
+  }
+}
