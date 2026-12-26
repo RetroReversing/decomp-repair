@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "swap_trailing_global_and_param_stores",
+  "description": "Swaps two adjacent indexed word stores at the end of a struct-entry init where the later-offset parameter store precedes the earlier-offset global store (`*(s32 *)(base + off2 + idx) = param; *(s32 *)(base + off1 + idx) = global;` -> global store first). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), issuing the global load/store first lets the scheduler hoist `lw` from the global before both stores (`7660 -> 0` on an N64 159-instruction HUD bar initializer).",
+  "families": [
+    "swap_trailing_global_and_param_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 169,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)\\*\\((?P<ty>s32|u32) \\*\\)\\((?P<base>@IDENT@) \\+ (?P<o2>0x[0-9a-fA-F]+) \\+ (?P<idx>@IDENT@)\\) = (?P<v2>@IDENT@);\\n(?P=ind)\\*\\((?P=ty) \\*\\)\\((?P=base) \\+ (?P<o1>0x[0-9a-fA-F]+) \\+ (?P=idx)\\) = (?P<v1>@IDENT@);",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "o1",
+            "from": [
+              "o2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "v2"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}*({ty} *)({base} + {o1} + {idx}) = {v1};\n{ind}*({ty} *)({base} + {o2} + {idx}) = {v2};"
+    }
+  ],
+  "children": {
+    "all": "swap_trailing_global_and_param_stores"
+  }
+}
