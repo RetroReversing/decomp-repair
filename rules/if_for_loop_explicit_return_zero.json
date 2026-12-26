@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "if_for_loop_explicit_return_zero",
+  "description": "When an `if (cond) { for (...) { ... return ...; } } return 0;` block has no explicit `return 0;` after the loop inside the `if`, duplicating `return 0;` inside the `if` right after the `for` loop (`if (cond) { for (...) { ... return ...; } return 0; } return 0;`) prevents KMC GCC 2.7.2 (`-O2 -g`) from folding the loop fallthrough with the outer `beqz` exit and restores the `beqz`/`bnez`/`j` epilogue layout. Case: `func_8001F100` (112 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **1535 -> 0**.",
+  "families": [
+    "if_for_loop_explicit_return_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bnez",
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n]+)\\)[ \\t]*\\{\\n(?P<ind2>[ \\t]+)for[ \\t]*\\((?P<hdr>[^\\n]+)\\)[ \\t]*\\{\\n(?P<fbody>[\\s\\S]+?)\\n(?P=ind2)\\}\\n(?P=ind)\\}\\n(?P=ind)return[ \\t]+(?P<k>0|NULL);\\n",
+      "where": [
+        {
+          "asm_matches": "^j \\S+\\n(?:addu \\$v0, \\$zero, \\$zero|move \\$v0, \\$zero)$"
+        }
+      ],
+      "replace": "{ind}if ({cond}) {\n{ind2}for ({hdr}) {\n{fbody}\n{ind2}}\n{ind2}return {k};\n{ind}}\n{ind}return {k};\n"
+    }
+  ],
+  "children": {
+    "all": "if_for_loop_explicit_return_zero"
+  }
+}
