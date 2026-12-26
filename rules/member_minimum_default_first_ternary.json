@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "id": "member_minimum_default_first_ternary",
+  "description": "m2c's minimum (or maximum) of two members, read again in each arm and staged in a word local before the store, `v = p[2]; if (p[5] < p[2]) { v = p[5]; } s[0] = v;`, written as the MIN macro's one conditional expression with the default arm first, `s[0] = p[2] <= p[5] ? p[2] : p[5];`, at every such place together, when `v` is not read again. The macro reads the kept member once as a word for the compare and once as a halfword for the store (`lh; lh; lhu; slt; bnel`), and each expression takes its own temporaries and frame room; the staged form has one word read of each. The other order of the arms (`p[5] < p[2] ? p[5] : p[2]`) loads the two members the other way round. KMC GCC 2.7.2 -O2, three N64 functions that spread effects over a wall's box (97 instructions each): 3576 -> 1825 alone, and 0 with `out_vector_scalar_homes`, `float_argument_prototype` and `default_into_else`.",
+  "families": [
+    "member_minimum_default_first_ternary",
+    "member_minimum_default_first_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@(?:->|\\.|\\[)[\\w.\\[\\]>-]*);\\s*if \\((?P<y>@IDENT@(?:->|\\.|\\[)[\\w.\\[\\]>-]*) < (?P=x)\\)\\s*(?:\\{\\s*(?P=v) = (?P=y);\\s*\\}|(?P=v) = (?P=y);)\\s*(?P<s>[^;={}]+?) = (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{s} = {x} <= {y} ? {x} : {y};"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@(?:->|\\.|\\[)[\\w.\\[\\]>-]*);\\s*if \\((?P=x) > (?P<y>@IDENT@(?:->|\\.|\\[)[\\w.\\[\\]>-]*)\\)\\s*(?:\\{\\s*(?P=v) = (?P=y);\\s*\\}|(?P=v) = (?P=y);)\\s*(?P<s>[^;={}]+?) = (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{s} = {x} <= {y} ? {x} : {y};"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@(?:->|\\.|\\[)[\\w.\\[\\]>-]*);\\s*if \\((?P=x) < (?P<y>@IDENT@(?:->|\\.|\\[)[\\w.\\[\\]>-]*)\\)\\s*(?:\\{\\s*(?P=v) = (?P=y);\\s*\\}|(?P=v) = (?P=y);)\\s*(?P<s>[^;={}]+?) = (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{s} = {y} <= {x} ? {x} : {y};"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@(?:->|\\.|\\[)[\\w.\\[\\]>-]*);\\s*if \\((?P<y>@IDENT@(?:->|\\.|\\[)[\\w.\\[\\]>-]*) > (?P=x)\\)\\s*(?:\\{\\s*(?P=v) = (?P=y);\\s*\\}|(?P=v) = (?P=y);)\\s*(?P<s>[^;={}]+?) = (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{s} = {y} <= {x} ? {x} : {y};"
+    }
+  ],
+  "children": {
+    "all": "member_minimum_default_first_ternary",
+    "each": {
+      "family": "member_minimum_default_first_ternary_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
