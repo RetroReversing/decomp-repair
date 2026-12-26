@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "byte_cursor_entry_pointers_record_members",
+  "description": "The pointers of a table entry read as words through a byte cursor, `e = ((char *) (&T)) + (i * 0xC); a = *((s32 **) (e + 8)); b = *((s32 **) (e + 0));` (a `volatile` cast on one of them is a search's stand-in), read as members of one record: `((Entry *) e)->w8`, `((Entry *) e)->w0`. GCC 2.x marks a member read as inside a record (MEM_IN_STRUCT_P) and a cast read as a scalar; a scalar at a varying address may be changed by a store to a global, a record member may not, so the scheduler keeps other edges and the block's values take other argument registers. Case: a 242-instruction N64 swept-sphere test, SN GCC 2.8.1 -G0 -mips3 -O2: nine register rows, 45 -> 0.",
+  "families": [
+    "byte_cursor_entry_pointers_record_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\(\\((?P<c>char|u8|s8) \\*\\) \\(?(?P<g>&?@IDENT@)\\)?\\) \\+ \\(?(?P<i>@IDENT@ \\* (?:0x[0-9A-Fa-f]+|\\d+))\\)?;",
+      "replace": "{lead}{v} = ({c} *) {g} + {i};",
+      "required": true
+    },
+    {
+      "match": "\\*\\(\\((?:s32|u32|void) \\*(?: ?volatile \\*|\\*)\\) \\((?P<w>@SAME:v@) \\+ (?:0(?:x0)?)\\)\\)",
+      "replace": "((__EntryWords *) {w})->w0"
+    },
+    {
+      "match": "\\*\\(\\((?:s32|u32|void) \\*(?: ?volatile \\*|\\*)\\) \\((?P<w>@SAME:v@) \\+ (?:(?:0x)?4)\\)\\)",
+      "replace": "((__EntryWords *) {w})->w4"
+    },
+    {
+      "match": "\\*\\(\\((?:s32|u32|void) \\*(?: ?volatile \\*|\\*)\\) \\((?P<w>@SAME:v@) \\+ (?:(?:0x)?8)\\)\\)",
+      "replace": "((__EntryWords *) {w})->w8"
+    },
+    {
+      "match": "\\*\\(\\((?:s32|u32|void) \\*(?: ?volatile \\*|\\*)\\) \\((?P<w>@SAME:v@) \\+ (?:(?:0x[cC]|12))\\)\\)",
+      "replace": "((__EntryWords *) {w})->wC"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__EntryWords;",
+    "text": "typedef struct { void *w0; void *w4; void *w8; void *wC; } __EntryWords;\n"
+  },
+  "children": {
+    "all": "byte_cursor_entry_pointers_record_members"
+  }
+}
