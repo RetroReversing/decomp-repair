@@ -258,7 +258,7 @@ pub fn moves(source: &[char], name: &[char], asm: &[char]) -> Vec<Text> {
     }
     let clean = &l.part.clean;
     let fresh = (0..).map(|n| if n == 0 { "alike_".to_string() } else { format!("alike{n}_") }).find(|n| re(&format!(r"\b{n}\b")).search(clean, 0).is_none()).unwrap();
-    let bit = 16 + re(r"&\s*0x[0-9a-fA-F]+0000\b").find_all(source).len() % 12;
+    let bit = 16 + re(r"&\s*0[xX][0-9a-fA-F]+0000\b").find_all(source).len() % 12;
     let seams: Vec<Vec<usize>> = blocks.iter().map(|b| seams(&l, b)).collect();
     let mut out: Vec<(usize, Text)> = vec![];
     // one address every block takes: a local of the function set once above them, which can then be weighed
