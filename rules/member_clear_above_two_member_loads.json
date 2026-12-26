@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "member_clear_above_two_member_loads",
+  "description": "A member cleared just after two other members of the same record are loaded, `next = p->next; prev = p->prev; p->used = 0;` (or m2c's M2C_FIELD spelling), written with the clear first. The scheduler moves both loads above the store again, so the listing shows them first; but the store stands between them and a read of the same member in the test above (`if (p->prev && p->prev->next != p) return;`), so cse can't reuse that value: the target loads the member twice, where ours has a `move` from the first load. Case: a 104-instruction N64 realloc with the heap's free inlined (KMC GCC 2.7.2 -O2 -mips3), 215 -> 0, from m2c's draft (after m2c_flag_byte_size24_word_record and m2c_result_copy_before_branches_dropped) and from the typed source alike.",
+  "families": [
+    "member_clear_above_two_member_loads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<loads>[ \\t]*(?P<a>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), [^;,()]+\\*, (?P<k1>-?(?:0x)?[0-9A-Fa-f]+)\\);\\n[ \\t]*(?P<b>@IDENT@) = M2C_FIELD\\((?P=p), [^;,()]+\\*, (?P<k2>-?(?:0x)?[0-9A-Fa-f]+)\\);\\n)(?P<st>[ \\t]*M2C_FIELD\\((?P=p), [^;,()]+\\*, (?P<k3>-?(?:0x)?[0-9A-Fa-f]+)\\) = 0U?;\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k3",
+            "from": [
+              "k1",
+              "k2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{st}{loads}"
+    },
+    {
+      "match": "^(?P<loads>[ \\t]*(?P<a>@IDENT@) = (?P<p>@IDENT@)->(?P<k1>@IDENT@);\\n[ \\t]*(?P<b>@IDENT@) = (?P=p)->(?P<k2>@IDENT@);\\n)(?P<st>[ \\t]*(?P=p)->(?P<k3>@IDENT@) = 0;\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k3",
+            "from": [
+              "k1",
+              "k2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{st}{loads}"
+    },
+    {
+      "match": "^(?P<loads>[ \\t]*(?P<a>@IDENT@) = (?P<p>@IDENT@)->(?P<k1>@IDENT@);\\n[ \\t]*(?P<b>@IDENT@) = (?P=p)->(?P<k2>@IDENT@);\\n)(?P<st>[ \\t]*(?P=p)->(?P<k3>@IDENT@) = 0;\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k3",
+            "from": [
+              "k1",
+              "k2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{st}{loads}",
+      "in": "helpers"
+    }
+  ],
+  "children": {
+    "all": "member_clear_above_two_member_loads"
+  }
+}
