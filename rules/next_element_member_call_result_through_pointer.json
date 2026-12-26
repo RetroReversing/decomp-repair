@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "next_element_member_call_result_through_pointer",
+  "description": "Two arms of a `switch` each store a call's result into the same member of the next element (`p[1].flags = f(0x1A) | K;` ... `p[1].flags = f(0x1B) | K;`), where the target sets that element's address before the branch (`adds r5, r6, #0; adds r5, #8`) and stores through it: the element's address held in a local declared before the `switch`, in a block of its own, and the two stores written through it. The program is unchanged when the arms do not assign `p`. A record list builder (GCC 3.0 -Os, Thumb): 1250 -> 0.",
+  "families": [
+    "next_element_member_call_result_through_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>switch[ \\t]*\\([^\\n{};]*\\)[ \\t]*\\{(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)(?<![\\w.>\\]])(?P<p>@IDENT@)\\[1\\][ \\t]*\\.[ \\t]*(?P<m>@IDENT@)[ \\t]*=(?!=)(?P<mid>[ \\t]*@IDENT@[ \\t]*\\((?=(?:(?!\\n(?P=lead)\\})[\\s\\S])*\\n(?P=lead)\\})(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)(?<![\\w.>\\]])(?P=p)\\[1\\][ \\t]*\\.[ \\t]*(?P=m)[ \\t]*=(?!=)(?P<tail>[ \\t]*@IDENT@[ \\t]*\\((?:(?!\\n(?P=lead)\\})[\\s\\S])*)\\n(?P=lead)\\}",
+      "replace": "{lead}{\n{lead}__typeof__({p} + 0) {p}_next = {p} + 1;\n{lead}{head}{p}_next->{m} ={mid}{p}_next->{m} ={tail}\n{lead}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "next_element_member_call_result_through_pointer"
+  }
+}
