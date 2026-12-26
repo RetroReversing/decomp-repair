@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "constant_word_factor_halfword_sum",
+  "description": "A word local that only ever holds small constants (`s32 h; h = 0xC; if (c) { h = 0xA; }`) and is the factor of a halfword counter in a sum cast or passed to a halfword, `(s16) ((y + (i * h)) - 7)`, declared `s16`. GCC only narrows the product, and so drops the counter's own sign extension (`sll 16; sra 16` before `mult`), when both factors are halfwords. Case: an N64 objective list (242 instructions, KMC GCC 2.7.2 -O2) that multiplies its row's register directly (`mult $s2, $s4; mflo; addu; addiu -7; sll 16; sra 16`), 2143 -> 0 with everything else right.",
+  "families": [
+    "constant_word_factor_halfword_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)s32 (?P<v>@IDENT@);(?=[\\s\\S]*\\(s16\\) \\([^;{}]*\\b(?P<i>@IDENT@) \\* (?P=v)\\b)(?![\\s\\S]*\\b(?P=v) = (?!(?:0x[0-9A-Fa-f]{1,3}|\\d{1,4});))(?![\\s\\S]*(?:&(?P=v)\\b|\\b(?P=v) (?:[-+*/|&^]|<<|>>)=|\\b(?P=v)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=v)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s16|short"
+          }
+        },
+        {
+          "asm_matches": "^(?:nop|(?!sra |andi )\\S[^\\n]*)\\nmult \\$s\\d, \\$s\\d\\nmflo (?P<m>\\$\\w+)\\n[\\s\\S]*?\\nsll \\$\\w+, \\$\\w+, 16$"
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "constant_word_factor_halfword_sum"
+  }
+}

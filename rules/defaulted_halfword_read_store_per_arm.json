@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "defaulted_halfword_read_store_per_arm",
+  "description": "A halfword read, defaulted when zero and stored to a global, as m2c drafts it, `v = E; if (v == 0) { v = K; } G = v;`, written with a store in each arm and the read in place, `if (E != 0) { G = E; } else { G = K; }`, every such run in one child. The local lives across two blocks, so global.c colours it after the pointer the reads go through, and the two exchange registers; cse makes the arm's second read a copy that is gone after cross-jumping merges the stores (`lhu $v0, 6($a0); beql $v0, $zero, L; li $v0, K; L: sh $v0`). A `?:` moves the second read above the first store. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2) taking its fog range from a file, 295 -> 0 with everything else right (`?:`: 1100).",
+  "families": [
+    "defaulted_halfword_read_store_per_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>M2C_FIELD\\([^;{}=]*\\)|@IDENT@->@IDENT@|\\*\\([^;{}=]*\\));\\s*if \\((?P=v) == 0\\) \\{\\s*(?P=v) = (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}\\s*(?P<g>D_\\w+|g[A-Z]\\w*) = (?P=v);(?!(?:(?!\\b(?P=v) = )[\\s\\S])*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), 0x\\w+\\(\\$\\w+\\)\\nbeql (?P=r), \\$zero, \\S+\\naddiu (?P=r), \\$zero, \\S+\\n(?:\\S+:\\n)?lui \\$at, %hi\\({g}\\)\\n(?:jal \\S+\\n)?sh (?P=r), %lo\\({g}\\)\\(\\$at\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({e} != 0) {\n{lead}    {g} = {e};\n{lead}} else {\n{lead}    {g} = {k};\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "defaulted_halfword_read_store_per_arm"
+  }
+}

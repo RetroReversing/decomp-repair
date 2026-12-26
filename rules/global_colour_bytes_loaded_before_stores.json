@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "global_colour_bytes_loaded_before_stores",
+  "description": "Three byte globals set from three neighbouring bytes of one record, where the target loads all three before the first store (`lbu; lbu; lbu; lui $at; sb; lui $at; sb; lui $at; sb`): the bytes are read into three `u8` locals first and then stored. Written as three assignments, each load sits beside its store in one register; written as one record copy, the globals are addressed through a register (`lui; addiu; sb 0(r)`). The sites: m2c's draft, `t = M2C_FIELD(p, u8 *, 9); A = (u8) M2C_FIELD(p, s32 *, 8); B = t; C = M2C_FIELD(p, u8 *, 0xA);`, whose first read is the word's top byte on a big-endian target and not its low one, the same with the accessor written out, and plain members, `A = p->r; B = p->g; C = p->b;`. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2) taking its fog colour from a file, 645 -> 0 with everything else right.",
+  "families": [
+    "global_colour_bytes_loaded_before_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), u8 \\*, (?:0x)?(?P<k1>[0-9A-F]+)\\);\\s*(?P<g0>@IDENT@) = \\(u8\\) M2C_FIELD\\((?P=p), [su]32 \\*, (?:0x)?(?P<k0>[0-9A-F]+)\\);\\s*(?P<g1>@IDENT@) = (?P=t);\\s*(?P<g2>@IDENT@) = M2C_FIELD\\((?P=p), u8 \\*, (?:0x)?(?P<k2>[0-9A-F]+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "(?i)^lbu (?P<a>\\$\\w+), 0x{k0}\\((?P<p>\\$\\w+)\\)\\nlbu (?P<b>\\$\\w+), 0x{k1}\\((?P=p)\\)\\nlbu (?P<c>\\$\\w+), 0x{k2}\\((?P=p)\\)\\nlui \\$at, %hi\\({g0}\\)\\nsb (?P=a), %lo\\({g0}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u8 __first = M2C_FIELD({p}, u8 *, 0x{k0});\n{lead}    u8 __third;\n\n{lead}    {t} = M2C_FIELD({p}, u8 *, 0x{k1});\n{lead}    __third = M2C_FIELD({p}, u8 *, 0x{k2});\n{lead}    {g0} = __first;\n{lead}    {g1} = {t};\n{lead}    {g2} = __third;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\*\\(u8 \\*\\) ?\\(\\([su]8 \\*\\) ?(?P<p>@IDENT@) \\+ (?:0x)?(?P<k1>[0-9A-F]+)\\);\\s*(?P<g0>@IDENT@) = (?:\\(u8\\) ?\\*\\([su]32 \\*\\)|\\*\\(u8 \\*\\)) ?\\(\\([su]8 \\*\\) ?(?P=p) \\+ (?:0x)?(?P<k0>[0-9A-F]+)\\);\\s*(?P<g1>@IDENT@) = (?P=t);\\s*(?P<g2>@IDENT@) = \\*\\(u8 \\*\\) ?\\(\\([su]8 \\*\\) ?(?P=p) \\+ (?:0x)?(?P<k2>[0-9A-F]+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "(?i)^lbu (?P<a>\\$\\w+), 0x{k0}\\((?P<p>\\$\\w+)\\)\\nlbu (?P<b>\\$\\w+), 0x{k1}\\((?P=p)\\)\\nlbu (?P<c>\\$\\w+), 0x{k2}\\((?P=p)\\)\\nlui \\$at, %hi\\({g0}\\)\\nsb (?P=a), %lo\\({g0}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u8 __first = *(u8 *) ((s8 *) {p} + 0x{k0});\n{lead}    u8 __third;\n\n{lead}    {t} = *(u8 *) ((s8 *) {p} + 0x{k1});\n{lead}    __third = *(u8 *) ((s8 *) {p} + 0x{k2});\n{lead}    {g0} = __first;\n{lead}    {g1} = {t};\n{lead}    {g2} = __third;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g0>@IDENT@) = (?P<e0>(?P<p>@IDENT@)->[\\w.\\[\\]]+);\\s*(?P<g1>@IDENT@) = (?P<e1>(?P=p)->[\\w.\\[\\]]+);\\s*(?P<g2>@IDENT@) = (?P<e2>(?P=p)->[\\w.\\[\\]]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g0",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g1",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g2",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<a>\\$\\w+), \\w+\\((?P<p>\\$\\w+)\\)\\nlbu (?P<b>\\$\\w+), \\w+\\((?P=p)\\)\\nlbu (?P<c>\\$\\w+), \\w+\\((?P=p)\\)\\nlui \\$at, %hi\\({g0}\\)\\nsb (?P=a), %lo\\({g0}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u8 __first = {e0};\n{lead}    u8 __second = {e1};\n{lead}    u8 __third = {e2};\n\n{lead}    {g0} = __first;\n{lead}    {g1} = __second;\n{lead}    {g2} = __third;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_colour_bytes_loaded_before_stores"
+  }
+}

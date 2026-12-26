@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "defaulted_guard_member_or_ternary",
+  "description": "The middle of a guard `if ((G == 0 || p == 0) && ..)` whose second value is a local or parameter, written `(G != 0 ? p == 0 : 1)`. GCC 2.7.2 folds an `||` whose right side is a simple comparison into a bitwise `|` of two flags (fold-const.c fold_truthop: `sltiu; sltiu; or; beqz`), whichever way it is spelled (`!(G && p)`, `!G || !p`); the target tests the two one after the other (`lbu $v0, %lo(G); beqz $v0, L; nop; bnez $s6, ..`), which the conditional gives. In a loop the folded form also hoists the flag of the local and moves every saved register. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2), 3342 -> 0 with everything else right.",
+  "families": [
+    "defaulted_guard_member_or_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\(?(?P<g>@IDENT@) == 0\\)? \\|\\| \\(?(?P<p>@IDENT@) == 0\\)?\\)(?= &&)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:lbu|lb|lhu|lh|lw) (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\nbeqz (?P=r), \\S+\\nnop\\nbnez \\$\\w+, \\S+$"
+        }
+      ],
+      "replace": "({g} != 0 ? {p} == 0 : 1)"
+    }
+  ],
+  "children": {
+    "all": "defaulted_guard_member_or_ternary"
+  }
+}

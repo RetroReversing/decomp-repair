@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "negated_byte_parameter_quotient_uncast",
+  "description": "`(s8) -x / 2` on a signed byte `x` where the target halves the negated value with no extension between (`negu $v0, $s0; srl $v1, $v0, 31; addu; sra 1`): `-x / 2`. m2c gives the negation the byte's own type; C negates an int. Case: an N64 objective list (242 instructions, KMC GCC 2.7.2 -O2) that centres its rows, 660 -> 0 with everything else right.",
+  "families": [
+    "negated_byte_parameter_quotient_uncast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(s8\\) ?-(?P<x>@IDENT@) / 2\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s8|signed char|char"
+          }
+        },
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), \\$\\w+\\nsrl \\$\\w+, (?P=r), 31$"
+        }
+      ],
+      "replace": "-{x} / 2"
+    }
+  ],
+  "children": {
+    "all": "negated_byte_parameter_quotient_uncast"
+  }
+}
