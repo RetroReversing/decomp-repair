@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "ternary_arg_to_if_else_local",
+  "description": "Splits a ternary inside a nested call argument (`f(g(cond ? A : B));`) into an explicit `if (cond == 0) { __arg = B; } else { __arg = A; } f(g(__arg));` using a block-scoped `s32` local. Under KMC GCC 2.7.2 -O2 -g, evaluating the ternary directly inside `g(...)` alters the branch/delay-slot schedule (`240` vs `0`), whereas assigning a local in an inverted `if (cond == 0) ... else ...` emits the exact `bnez` / `j` / `jal` shape. Case: `func_8005A800` (143 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **240 -> 0**.",
+  "families": [
+    "ternary_arg_to_if_else_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]+)(?P<outer>@IDENT@)\\((?P<inner>@IDENT@)\\((?P<cond>[^?;\\n]+)[ \\t]+\\?[ \\t]+(?P<t>[^:;\\n]+)[ \\t]+:[ \\t]+(?P<f>[^);\\n]+)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "^bnez\\s+\\$[a-z0-9]+,"
+        }
+      ],
+      "replace": "{ind}{\n{ind}    s32 __r_arg;\n{ind}    if ({cond} == 0) {\n{ind}        __r_arg = {f};\n{ind}    } else {\n{ind}        __r_arg = {t};\n{ind}    }\n{ind}    {outer}({inner}(__r_arg));\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "ternary_arg_to_if_else_local"
+  }
+}
