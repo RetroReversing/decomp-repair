@@ -362,8 +362,8 @@ impl<'a> Maker<'a> {
         }
         let low = with.iter().map(|a| a.low).min()?;
         let high = with.iter().map(|a| a.low).max()?;
-        // t[i] and t[i + 1]
-        let next = || with.iter().all(|a| a.low < low + s || a.low < low + 2 * s && with.iter().any(|b| b.low == a.low - s));
+        // t[i] and t[i + 1], and t[i - 1] with them
+        let next = || with.iter().all(|a| a.low < low + s || a.low < low + 3 * s && with.iter().any(|b| b.low == a.low - s));
         (high - low < s || next()).then_some(s)
     }
 
@@ -739,7 +739,9 @@ impl<'a> Maker<'a> {
                     continue;
                 }
             }
-            if low < 0 {
+            // `p[i - 1]` beside `p[i]`: the row before has the members of the row
+            let before = |s: i64| low >= -s && accs.iter().filter(|a| a.low < 0).all(|a| !a.k.is_empty() && accs.iter().any(|b| b.k == a.k && b.low == a.low + s));
+            if low < 0 && !s.map_or(false, |s| step.is_none() && before(s)) {
                 continue;
             }
             let s = match step {

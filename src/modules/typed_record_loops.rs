@@ -21,6 +21,7 @@ use super::loop_inductions::*;
 use super::loop_lockstep::*;
 use super::loop_offsets::*;
 use super::loop_returns::*;
+use super::loop_row_bases::*;
 use super::loop_search::*;
 use super::loop_spelling::*;
 use super::loop_tree::*;
@@ -83,6 +84,10 @@ pub struct Options {
     pub rows: bool,
     /// A loop reads a pointer through the copy of it the draft made.
     pub copies: bool,
+    /// Pointers that walk step where the loop counts: `for (..; i++, p++)`.
+    pub header: bool,
+    /// A list is walked by a `for`.
+    pub lists: bool,
 }
 
 struct Emit<'a> {
@@ -543,7 +548,8 @@ fn counters(body: &[S], cx: &Cx, cursors: bool) -> BTreeSet<String> {
             },
             _ => None,
         };
-        if let Some(E::Post(_, a) | E::Asg(_, a, _)) = step {
+        // (`p = p->next` counts nothing)
+        if let Some(E::Post(_, a) | E::Asg(_, a, _)) = step.filter(|e| !matches!(e, E::Asg("=", _, v) if cx.loads(v))) {
             if let E::Id(n) = &**a {
                 let far = step.and_then(|e| step_of(&S::Expr(e.clone()), cx)).map_or(false, |s| s.1.abs() >= 4);
                 if !(cursors && far) {
@@ -1556,6 +1562,10 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     if !good {
         return None;
     }
+    let own = addressed(&func.body);
+    half_rows(&mut func.body, &cx, asm);
+    one_value_at_label(&mut func.body, &cx);
+    rows_in_each_arm(&mut func.body, &cx, &own);
     for g in held_addresses(&func.body, &cx) {
         cx.unit.globals.insert(g, Ty::to("u8"));
     }
@@ -3587,6 +3597,9 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         drop_dead(&mut body, &p.cx.vars, &p.keep);
     }
     let mut body = write_loops(body, &p.cx, None);
+    if o.lists && !list_loops(&mut body, &p.cx, &p.keep) {
+        return None;
+    }
     named_sum(&mut body, &p.cx, &p.keep);
     one_position(&mut body, &p.cx, &p.keep);
     counted_down(&mut body, &p.cx, &p.keep);
@@ -3705,7 +3718,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         return None;
     }
     let rows = if o.rows { hold_rows(&mut body, p, &mut layout) } else { vec![] };
-    let good = (!o.rows || !rows.is_empty()) && (!o.copies || own_copies(&mut body, p, &mut layout));
+    let good = (!o.header || steps_in_header(&mut body, &p.cx)) && (!o.rows || !rows.is_empty()) && (!o.copies || own_copies(&mut body, p, &mut layout));
     let text = if good { write(source, p, &body, &layout) } else { None };
     let good = text.is_some() && agrees(p, &body, &layout);
     for n in &rows {
@@ -4253,7 +4266,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if !any && !rows {
         return out;
     }
-    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, whole: false, param_copies: false, joined: false, returns: false, stored: false, table: false, rows: false, copies: false };
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, whole: false, param_copies: false, joined: false, returns: false, stored: false, table: false, rows: false, copies: false, header: false, lists: false };
     // the ways out and the stored pointers go together with a switch or with each other: few functions have any
     let early = [(true, true, true), (false, true, true), (true, true, false), (true, false, true), (false, true, false), (false, false, true)];
     for (switches, returns, stored) in early.into_iter().take(ways) {
@@ -4274,6 +4287,32 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
         }
     }
+    if walked.0 != body.0 {
+        p.held = walked.1.clone();
+        if let Some((t, _, layout)) = child(source, &mut p, &walked.0, Options { header: true, ..with(true, true) }) {
+            if !layout.typed.is_empty() && !out.iter().any(|x| x.1 == t) {
+                out.push((cs(FAMILY), t));
+            }
+        }
+    }
+    // a cursor no loop could count, for it steps in one arm, and the lists
+    let mut stepped = body.0.clone();
+    let (keep, mut taken) = (p.keep.clone(), p.taken.clone());
+    let vars = p.cx.vars.clone();
+    let own = own_index(&mut stepped, &mut p.cx, &keep, &mut taken);
+    let flat = |inlined| Options { flat: true, ..with(inlined, false) };
+    for o in [Options { lists: true, ..flat(true) }, Options { lists: true, ..flat(false) }, Options { lists: true, shared: false, ..flat(true) }, flat(true), flat(false)] {
+        if !own && !o.lists {
+            continue;
+        }
+        p.held = body.1.clone();
+        if let Some((t, _, layout)) = child(source, &mut p, &stepped, o) {
+            if !layout.typed.is_empty() && !out.iter().any(|x| x.1 == t) {
+                out.push((cs(FAMILY), t));
+            }
+        }
+    }
+    p.cx.vars = vars;
     if steps_apart(&asm) {
         for o in [Options { table: true, ..with(true, false) }, Options { table: true, ..with(false, false) }] {
             p.held = body.1.clone();
@@ -4327,8 +4366,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if forms > 11 {
         let row = |o: Options| Options { rows: true, ..o };
         let copy = |o: Options| Options { copies: true, ..o };
-        let flat = Options { flat: true, ..with(false, false) };
-        for o in [row(flat), row(with(true, false)), copy(with(true, false)), copy(with(false, false))] {
+        for o in [row(flat(false)), row(with(true, false)), copy(with(true, false)), copy(with(false, false))] {
             if o.rows && nested < 2 {
                 continue;
             }
