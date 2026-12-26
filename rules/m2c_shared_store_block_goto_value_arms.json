@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_store_block_goto_value_arms",
+  "description": "m2c's store shared through a label in the outer `else`: `w = K; if (c) { ..; if (!(t & 1)) { if (t & 4) { w = A; goto L; } S = B; } else { w = C; goto L; } } else { L: S = w; }`, written as one store an arm, `if (t & 1) { S = C; } else if (t & 4) { S = A; } else { S = B; }` and `S = K;` in the outer `else`. Cross-jumping merges the tails again; the shared local ties the arms' values to one register. KMC GCC 2.7.2 -mips3 -O2, a 290-instruction N64 weapon-fire function that sets a shot's power: m2c's draft 6421 -> 5881, and without it the finished source is 540.",
+  "families": [
+    "m2c_shared_store_block_goto_value_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<w>@IDENT@) = (?P<k>[^;{}=]+);\\s*if \\((?P<c>[^;{}]+)\\) \\{(?P<pre>[^{}]*?)\\n(?P<m>[ \\t]*)if \\(!\\((?P<t1>[^;{}]+?)\\)\\) \\{\\s*if \\((?P<t2>[^;{}]+?)\\) \\{\\s*(?P=w) = (?P<a>[^;{}]+);\\s*goto (?P<g>@IDENT@);\\s*\\}\\s*(?P<s>[^;{}=]+?) = (?P<b>[^;{}]+);\\s*\\} else \\{\\s*(?P=w) = (?P<d>[^;{}]+);\\s*goto (?P=g);\\s*\\}\\s*\\} else \\{\\s*(?P=g):\\s*(?P=s) = (?P=w);\\s*\\}(?![\\s\\S]*\\b(?:(?P=w)|(?P=g))\\b)",
+      "drop_unused": [
+        "w"
+      ],
+      "replace": "{l}if ({c}) {{pre}\n{m}if ({t1}) {\n{m}    {s} = {d};\n{m}} else if ({t2}) {\n{m}    {s} = {a};\n{m}} else {\n{m}    {s} = {b};\n{m}}\n{l}} else {\n{l}    {s} = {k};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_store_block_goto_value_arms"
+  }
+}

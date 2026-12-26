@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_flags_u8_inline_predicate_result",
+  "description": "m2c's flags `f = 1; if (!(G & K)) { f = 0; }` and `if (G & K) { f = 1; } else { f = 0; }`, each read later as `f & 0xFF`, written as the result of a `static inline` predicate that returns `u8`, `f = __repair_bit_set(G & K);`, every flag of the function in one child. The target makes 0 or 1 in a register in two arms, masks it with `andi 0xFF` and tests it (`bnez x, M; li v0, 1; move v0, zero; M: andi v0, v0, 0xFF; bnez v0, ..`); GCC threads a plain flag away. The flag's own tests stay as they are, so other statements may stand between the set and the test, and the test may be one term of a `||`; masked_flag_u8_inline_predicate rewrites a set directly followed by its whole `if`. KMC GCC 2.7.2 -mips3 -O2, a 290-instruction N64 weapon-fire function that asks the same state bit three times: m2c's draft 6421 -> 4205; the first of the five draft rules that take it to 0 (docs/learnings/function/kmc-weapon-fire-state-bit-predicates-from-draft.md in decompdecomp). A second function of the game with eight such flags, a large message handler: 145694 -> 99796 in one child.",
+  "families": [
+    "m2c_byte_flags_u8_inline_predicate_result",
+    "m2c_byte_flags_u8_inline_predicate_result_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_bit_set\\s*\\(\\s*s32",
+    "text": "static inline u8 __repair_bit_set(s32 v) { if (v) return 1; return 0; }\n"
+  },
+  "sites": [
+    {
+      "match": "(?P<f>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*if[ \\t]*\\([ \\t]*![ \\t]*\\([ \\t]*(?P<x>(?:[^;{}=<>!&|?]|->){1,160}?&[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)[ \\t]*\\)[ \\t]*\\)\\s*\\{\\s*(?P=f)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}(?!\\s*else\\b)(?=[\\s\\S]*?\\((?P=f)(?: & 0x[fF]{2})?\\))",
+      "where": [
+        {
+          "asm_matches": "^bnezl? \\$\\w+, [^\\n]*\\naddiu (?P<s>\\$\\w+), \\$zero, 0x1\\n(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "{f} = __repair_bit_set({x});"
+    },
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<x>(?:[^;{}=<>!&|?]|->){1,160}?&[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)[ \\t]*\\)\\s*\\{\\s*(?P<f>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=f)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}(?=[\\s\\S]*?\\((?P=f)(?: & 0x[fF]{2})?\\))",
+      "where": [
+        {
+          "asm_matches": "^j [^\\n]*\\naddiu (?P<s>\\$\\w+), \\$zero, 0x1\\n(?:\\S+:\\n)?(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "{f} = __repair_bit_set({x});"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_flags_u8_inline_predicate_result",
+    "each": {
+      "family": "m2c_byte_flags_u8_inline_predicate_result_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

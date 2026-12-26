@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "comparison_flag_xor_one_conjunct_logical_not",
+  "description": "`(v ^ 1) & (a != K)` and `(a == K) & (v ^ 1)`, where `v` holds `(a == A) | (a == B)`, as `!(v & 0xFF) & (a != K)`: with an `xor` written out GCC's fold turns the `&` of two truth values in a condition into two branches, and with the `!` it keeps the target's `xori; sltu; and; beqz`. Every such conjunct in one child: one alone leaves the other's branches. The last assignment of `v` must be an `|` of two comparisons, so `^ 1` and `!` are the same value. KMC GCC 2.7.2 -mips3 -O2, a 290-instruction N64 weapon-fire function: m2c's draft 6421 -> 5531, and without it the finished source is 1230.",
+  "families": [
+    "comparison_flag_xor_one_conjunct_logical_not"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\^[ \\t]*1[ \\t]*\\)(?=[ \\t]*&(?!&))",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{v} = \\([^;|]{1,60}? == [^();|]{1,40}\\) \\| \\([^;|]{1,60}? == [^();|]{1,40}\\);(?![\\s\\S]*\\b{v} [-+*|&^]?= )"
+          }
+        },
+        {
+          "asm_matches": "^xori (?P<a>\\$\\w+), \\$\\w+, 0x1\\n[\\s\\S]{0,160}?^and (?P<b>\\$\\w+), (?:(?P=a), \\$\\w+|\\$\\w+, (?P=a))$"
+        }
+      ],
+      "replace": "!({v} & 0xFF)"
+    },
+    {
+      "match": "(?<=[^&]& )\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\^[ \\t]*1[ \\t]*\\)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{v} = \\([^;|]{1,60}? == [^();|]{1,40}\\) \\| \\([^;|]{1,60}? == [^();|]{1,40}\\);(?![\\s\\S]*\\b{v} [-+*|&^]?= )"
+          }
+        },
+        {
+          "asm_matches": "^xori (?P<a>\\$\\w+), \\$\\w+, 0x1\\n[\\s\\S]{0,160}?^and (?P<b>\\$\\w+), (?:(?P=a), \\$\\w+|\\$\\w+, (?P=a))$"
+        }
+      ],
+      "replace": "!({v} & 0xFF)"
+    }
+  ],
+  "children": {
+    "all": "comparison_flag_xor_one_conjunct_logical_not"
+  }
+}
