@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "halfword_result_copied_word_callee",
+  "description": "`g = f(..); h = g;` with both locals `s16` and `f` declared `s16`, where the target keeps the result in one saved register and its copy in another (`addu $s3, $v0, $zero; .. addu $s0, $s3, $zero`): the callee is declared `s32`, so the result is narrowed on its way into `g` and the two locals are not one register. A callee whose own C has no `return` in some path, or was drafted `void`, is often declared too narrow by its callers. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1035-instruction N64 actor movement update: 595 -> 0 on the finished source with the prototype narrow; 525 -> 0 with `g` a word.",
+  "families": [
+    "halfword_result_copied_word_callee"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\b(?P<g>@IDENT@) = (?P<f>@IDENT@)\\((?P<x>[^;{}]*)\\);(?P<s>\\s*)(?P<h>@IDENT@) = (?P=g);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16|s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "s16"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$s\\d), \\$v0, \\$zero\\n(?:[^\\n]*\\n)?addu \\$s\\d, (?P=r), \\$zero$"
+        }
+      ],
+      "present": true,
+      "required": true,
+      "replace": "{g} = {f}({x});{s}{h} = {g};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>(?:extern )?)s16 (?P<d>@SAME:f@)(?=[ \\t]*\\()",
+      "required": true,
+      "replace": "{e}s32 {d}"
+    }
+  ],
+  "children": {
+    "all": "halfword_result_copied_word_callee"
+  }
+}
