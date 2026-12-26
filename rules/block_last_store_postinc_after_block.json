@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "block_last_store_postinc_after_block",
+  "description": "A bare block whose last statement stores a global and steps it in the same expression, `{ Gfx *g = gfx++; g->w0 = K; g->w1 = (u32) M++; }`, written with the plain value stored and the step as a statement of its own after the block: `{ .. g->w1 = (u32) M; } M++;`. Nothing else in the block names the global. Why the target's source had it so was not worked out; measured on the one case: an N64 racing game's recursive display-list walker (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 503 instructions) with a matrix cursor stored in a packet's second word, 5330 -> 5090 alone and 3930 -> 3690 after call_flag_goto_test_into_arms.",
+  "families": [
+    "block_last_store_postinc_after_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 706,
+  "sites": [
+    {
+      "match": "(?<=[;{}]\\n)(?P<l2>[ \\t]*)\\{\\n(?P<body>[^{}]*?)(?<=\\n)(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]+?) = (?P<cast>\\([\\w ]+\\*?\\) ?)?(?P<g>@IDENT@)\\+\\+;\\n(?P=l2)\\}[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lhs",
+            "word": "{g}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*[\\w ]+[ *]{g}(?:\\[[^\\]]*\\])?(?: = [^;]*)?;"
+          }
+        }
+      ],
+      "replace": "{l2}{\n{body}{lead}{lhs} = {cast}{g};\n{l2}}\n{l2}{g}++;\n"
+    }
+  ],
+  "children": {
+    "all": "block_last_store_postinc_after_block"
+  }
+}
