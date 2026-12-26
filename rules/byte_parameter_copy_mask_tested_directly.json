@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "byte_parameter_copy_mask_tested_directly",
+  "description": "A word parameter copied to a word local at the top whose mask is then held in a variable a later statement gives another value (`v = arg1; p = ..; m = arg1 & 0xF0; if (m != 0) { .. switch (x) { case 0: m = 1; ..`), with the copy a byte (`u8 v`) and the mask tested where it is computed (`if (arg1 & 0xF0)`). GCC's cse makes a same-width copy that outlives the parameter the value's name, so the mask reads the saved register (`andi $v1, $s1, 0xf0`); a byte copy is another mode, so the parameter stays in its argument register and the mask is taken there (`move $s1, $a1; andi $a1, $a1, 0xf0`). Only where the copy is later read as `v & 0xFF`; each half alone is worse.",
+  "families": [
+    "byte_parameter_copy_mask_tested_directly"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int|unsigned int)[ \\t]+(?P<v>@IDENT@);(?P<decls>[^{}]*?)\\b(?P=v) = (?P<p>@IDENT@);(?P<mid>[^{}]*?)^(?P<at>[ \\t]*)(?P<m>@IDENT@) = (?:(?P=p)|(?P=v)) & (?P<k>0x[0-9A-Fa-f]{1,2}|\\d{1,2});\\s*if \\((?P=m)(?: != 0)?\\) \\{(?=[\\s\\S]*\\b(?P=v) & 0x(?:FF|ff)\\b)(?=(?:(?!\\b(?P=m)\\b)[\\s\\S])*\\b(?P=m) = (?!=)(?![^;]*\\b(?P=m)\\b))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "v",
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:move|addu) \\$s\\d, (?P<a>\\$a\\d)(?:, \\$zero)?\\n[\\s\\S]{0,120}?^andi (?P=a), (?P=a), "
+        }
+      ],
+      "replace": "{lead}u8 {v};{decls}{v} = {p};{mid}{at}if ({p} & {k}) {"
+    }
+  ],
+  "children": {
+    "all": "byte_parameter_copy_mask_tested_directly"
+  }
+}
