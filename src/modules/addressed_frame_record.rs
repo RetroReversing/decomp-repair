@@ -26,6 +26,21 @@
 //! The record is declared where its first member's declaration was; every `spYY` use becomes `spXX.unk<YY-XX>` and
 //! `&spXX` becomes `&spXX.unk0` (same type and value). Each record is offered with and without one trailing `s32`
 //! word, and, when the function declares an unused `char`/`u8`/`s8` array (a frame pad), with and without it.
+//!
+//! One more child takes a whole run of such locals as one record (`frame_run`): locals that are only stored to and never
+//! passed, beside others passed by address. GCC keeps no store to a scalar nothing reads, so a target that has them all
+//! stored them in an object that some call reaches, and the passed neighbours are its vector members:
+//!
+//! ```c
+//! s8 sp18; s8 sp19; s16 sp1A;           typedef struct { s8 unk0; s8 unk1; s16 unk2; f32 unk4[3]; s32 unk10[3];
+//! f32 sp1C; s32 sp28;                                     f32 unk1C; } Sp18Record;
+//! f32 sp34;                      ->     Sp18Record sp18;
+//! sp18 = kind; sp34 = 1.0f;             sp18.unk0 = kind; sp18.unk1C = 1.0f;
+//! copy(&sp1C, p);                       copy(sp18.unk4, p);
+//! ```
+//!
+//! A passed member with room to the next one is an array of its type that fills it. Measured on a 90-instruction N64
+//! emitter set-up (KMC GCC 2.7.2 `-O2 -g -mfp32`), fifteen locals: 7496 -> 3247.
 
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::Edit;
@@ -388,7 +403,122 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
         }
     }
+    if out.len() < LIMIT {
+        let found = Found { source, clean, body: (body_from, body_to), locals: &locals, walls: &walls, pads: &unused_pads, line: definition_line(source, part.opening, name) };
+        out.extend(frame_run(&found).into_iter().map(|c| (cs("addressed_frame_record"), c)).filter(|c| !out.contains(c)).collect::<Vec<_>>());
+    }
     out
+}
+
+/// What `variants` read of a function's frame.
+struct Found<'a> {
+    source: &'a [char],
+    clean: &'a [char],
+    body: (usize, usize),
+    locals: &'a [Local],
+    walls: &'a [u64],
+    pads: &'a [Pad],
+    line: usize,
+}
+
+/// How the body uses a frame local.
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    /// Its address is passed, and nothing else is done with it.
+    Passed,
+    /// Every mention is a statement `spXX = value;`.
+    Stored,
+    Other,
+}
+
+/// The largest member array a gap is read as: past it the room is another object's.
+const ROOM: u64 = 0x40;
+
+/// The run of frame locals from the first only-stored or passed one to the last, as one record (see the header).
+fn frame_run(f: &Found) -> Vec<Vec<char>> {
+    let (from, to) = f.body;
+    let uses = |l: &Local| -> Vec<usize> {
+        let declared = |p: usize| f.locals.iter().any(|d| p >= d.start && p < d.end);
+        occurrences(f.clean, from, to, &l.name).into_iter().filter(|&u| !declared(u)).collect()
+    };
+    let how = |l: &Local| -> Use {
+        let at = uses(l);
+        if at.is_empty() {
+            return Use::Other;
+        }
+        let n = l.name.len();
+        if at.iter().all(|&u| address_taken_at(f.clean, from, u) && next(f.clean, u + n) != Some('.')) {
+            return Use::Passed;
+        }
+        let stored = |&u: &usize| {
+            let before = f.clean[from..u].iter().rev().find(|c| !c.is_whitespace());
+            let eq = (u + n..to).find(|&i| !f.clean[i].is_whitespace());
+            matches!(before, None | Some(';' | '{' | '}')) && eq.is_some_and(|i| f.clean[i] == '=' && f.clean.get(i + 1) != Some(&'='))
+        };
+        if at.iter().all(stored) { Use::Stored } else { Use::Other }
+    };
+    let mut sorted: Vec<(&Local, Use)> = f.locals.iter().map(|l| (l, how(l))).collect();
+    sorted.sort_by_key(|(l, _)| l.offset);
+    // Runs of locals that touch: a passed one reaches the next local, another ends where its type does (and its alignment).
+    let mut runs: Vec<Vec<(&Local, Use, u64)>> = vec![vec![]];
+    for (k, &(l, u)) in sorted.iter().enumerate() {
+        if u == Use::Other {
+            runs.push(vec![]);
+            continue;
+        }
+        let after = sorted.get(k + 1).map(|(n, _)| n.offset);
+        let wall = f.walls.iter().copied().filter(|&w| w > l.offset).min();
+        let room = after.into_iter().chain(wall).min().map_or(l.size, |n| n - l.offset);
+        let joined = after.is_some() && wall.is_none_or(|w| Some(w) > after);
+        let count = if u == Use::Passed && joined && room % l.size == 0 && room <= ROOM { (room / l.size).max(1) } else { 1 };
+        let ends = l.offset + count * l.size;
+        runs.last_mut().unwrap().push((l, u, count));
+        let touches = joined && sorted.get(k + 1).is_some_and(|(n, _)| n.offset >= ends && n.offset == ends.div_ceil(n.size) * n.size);
+        if !touches {
+            runs.push(vec![]);
+        }
+    }
+    let mut out = vec![];
+    for run in runs {
+        let passed = run.iter().filter(|m| m.1 == Use::Passed).count();
+        // One store in front of a passed local is what tells the record from two objects side by side.
+        if passed == 0 || run.len() - passed < 2 || run[0].1 != Use::Stored {
+            continue;
+        }
+        let base = run[0].0.offset;
+        // The compiler lays the record out as the frame has it only when its first member is as aligned as any other.
+        let (head, ty) = (&run[0].0.name, format!("Sp{base:X}Record"));
+        if run.iter().any(|(l, ..)| (l.offset - base) % l.size != 0) || !occurrences(f.source, 0, f.source.len(), &ty).is_empty() {
+            continue;
+        }
+        let mut fields = String::new();
+        let mut edits: Vec<Edit> = vec![];
+        let first = run.iter().map(|(l, ..)| l.start).min().unwrap();
+        for &(l, u, count) in &run {
+            let member = field(l.offset - base);
+            let extent = if count > 1 { format!("[{count}]") } else { String::new() };
+            fields.push_str(&format!("{} {}{member}{extent}; ", l.base, "*".repeat(l.stars)));
+            for at in uses(l) {
+                // `&sp1C` of a vector member is the member's name; the `&` goes with it.
+                let amp = (from..at).rev().find(|&i| f.clean[i] == '&').filter(|_| u == Use::Passed && count > 1);
+                edits.push((amp.unwrap_or(at), at + l.name.len(), cs(&format!("{head}.{member}"))));
+            }
+            let declared = if l.start == first { format!("{}{ty} {head};\n", l.indent) } else { String::new() };
+            edits.push((l.start, l.end, cs(&declared)));
+        }
+        edits.push((f.line, f.line, cs(&format!("typedef struct {{ {fields}}} {ty};\n"))));
+        out.push(edit(f.source, &edits));
+        if !f.pads.is_empty() {
+            edits.extend(f.pads.iter().map(|p| (p.start, p.end, vec![])));
+            out.push(edit(f.source, &edits));
+        }
+    }
+    out
+}
+
+/// The first character from `at` on that is not blank.
+fn next(text: &[char], at: usize) -> Option<char> {
+    text[at.min(text.len())..].iter().copied().find(|c| !c.is_whitespace())
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -405,6 +535,57 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const EMITTER: &str = "\
+void copy(f32 *, f32 *);
+void set(s32 *, s32);
+void f(s8 kind, f32 *p) {
+    s8 sp18;
+    s8 sp19;
+    s16 sp1A;
+    f32 sp1C;
+    s32 sp28;
+    f32 sp34;
+    s32 sp38;
+    f32 sp48;
+
+    sp19 = 6;
+    sp18 = kind;
+    sp1A = 9;
+    copy(&sp1C, p);
+    set(&sp28, 1);
+    sp38 = 0xFA;
+    sp34 = 1.0f;
+    sp48 = 2.0f;
+}
+";
+
+    /// The children that take the locals from `sp18` on as one record.
+    fn whole(source: &str) -> Vec<String> {
+        let texts = variants(&cs(source), &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect::<String>());
+        texts.filter(|t| t.contains("} Sp18Record;")).collect()
+    }
+
+    #[test]
+    fn stored_and_passed_locals_side_by_side_are_one_record() {
+        let made = whole(EMITTER);
+        assert_eq!(made.len(), 1);
+        let text = &made[0];
+        // `sp48` lies apart: another object's
+        assert!(text.contains("typedef struct { s8 unk0; s8 unk1; s16 unk2; f32 unk4[3]; s32 unk10[3]; f32 unk1C; s32 unk20; } Sp18Record;\nvoid f("), "{text}");
+        assert!(text.contains("{\n    Sp18Record sp18;\n    f32 sp48;\n"), "{text}");
+        assert!(text.contains("sp18.unk1 = 6;\n    sp18.unk0 = kind;") && text.contains("copy(sp18.unk4, p);\n    set(sp18.unk10, 1);\n    sp18.unk20 = 0xFA;"), "{text}");
+    }
+
+    #[test]
+    fn a_local_that_is_read_ends_the_run() {
+        // read again: a scalar with a home of its own, so what is left has no store in front of a passed local
+        let read = EMITTER.replace("sp48 = 2.0f;", "sp48 = sp1A + sp18 + sp19;");
+        assert!(whole(&read).is_empty());
+        // nothing passed: GCC would have dropped these stores
+        let alone = EMITTER.replace("copy(&sp1C, p);", "").replace("set(&sp28, 1);", "");
+        assert!(whole(&alone).is_empty());
+    }
 
     const INIT: &str = "\
 typedef struct S_80126778 { s32 unk0; } S_80126778;
