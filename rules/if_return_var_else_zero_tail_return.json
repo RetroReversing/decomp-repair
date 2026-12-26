@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "if_return_var_else_zero_tail_return",
+  "description": "Rewrite a trailing `if (cond) { ... return var; } return 0;` (where `var` is a local integer) into a single-exit `if (cond) { ... } else { var = 0; } return var;`. Matches KMC GCC 2.7.2 -O2 -g branch layout and epilogue sign-extension shift on `rainbow-six/func_8002974C` (`1130 -> 0`).",
+  "families": [
+    "if_return_var_else_zero_tail_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\([^\\n]+\\)[ \\t]*\\{)(?P<body>[\\s\\S]+?)\\n(?P=lead)    return (?P<var>@IDENT@);\\n(?P=lead)\\}\\n(?P=lead)return (?P<val>0|1|-1);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{head}{body}\n{lead}} else {\n{lead}    {var} = {val};\n{lead}}\n{lead}return {var};"
+    }
+  ],
+  "children": {
+    "all": "if_return_var_else_zero_tail_return"
+  }
+}
