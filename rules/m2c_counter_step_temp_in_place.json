@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "m2c_counter_step_temp_in_place",
+  "description": "m2c's temporary for a counter's next value, `t = v + 1; if (c) { v = t; .. g((s16) t); }` or `t = v + 1; *p += 1; v = t; if (T[t] ..)`, written as the counter stepped where it is set, `if (c) { v += 1; .. g(v); }`. reorg moves the sum into the branch's slot by itself, and the reads after the step are the counter's. Only when the temporary is read once after the copy. The second form asks for a counter wider than a byte, where the two read alike. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 3902 -> 3127 (alone on the finished source 795 -> 0).",
+  "families": [
+    "m2c_counter_step_temp_in_place",
+    "m2c_counter_step_temp_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<v>@IDENT@) \\+ 1;\\s*(?P<head>if \\([^;{}\\n]*\\)\\s*\\{\\s*)(?P=v) = (?:\\(\\w+\\) ?)?(?P=t);(?P<mid>[^{}]*?)(?:\\((?:s16|s8|u8|u16)\\) ?)?\\b(?P=t)\\b(?P<rest>[^;{}]*;)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^\\s*sll (?P<r>\\$\\w+), \\$\\w+, 16\\n\\s*sra \\$\\w+, (?P=r), 16$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}{head}{v} += 1;{mid}{v}{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<v>@IDENT@) \\+ 1;\\n(?P<step>[^;{}\\n]*;\\n)?[ \\t]*(?P=v) = (?:\\(\\w+\\) ?)?(?P=t);\\s*(?P<test>if \\([^;{}\\n]*?)\\b(?P=t)\\b(?P<rest>[^;{}\\n]*\\)\\s*\\{)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^\\s*sll (?P<r>\\$\\w+), \\$\\w+, 16\\n\\s*sra \\$\\w+, (?P=r), 16$"
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s16|s32|int|short)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{step}{lead}{v} += 1;\n{lead}{test}{v}{rest}"
+    }
+  ],
+  "children": {
+    "all": "m2c_counter_step_temp_in_place",
+    "each": {
+      "family": "m2c_counter_step_temp_in_place_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

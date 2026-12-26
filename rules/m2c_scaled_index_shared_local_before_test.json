@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_scaled_index_shared_local_before_test",
+  "description": "Two arms that each read a row of one table, the first through an index local (`t1 = v * K;`), the second with its index in the scaling below a test, `if (c) { t2 = ((n * 2) + 1) * K; .. }`: the second sets the same index local above the test, `v = (n * 2) + 1; if (c) { t2 = v * K; .. }`. GCC 2.7.2 distributes the constant of `(x + 1) * K`, and the target has the sum in a register of its own before the test and scales that (`addiu $a0, $v0, 1; li; bne; sll $v0, $a0, 2`). Only when the local is not read again. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 2242 -> 1662.",
+  "families": [
+    "m2c_scaled_index_shared_local_before_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l0>[ \\t]*)(?P<t1>temp_\\w+) = (?P<v>var_\\w+) \\* (?P<k>0x[0-9A-Fa-f]+);(?P<mid>[\\s\\S]*?\\belse\\s*\\{[ \\t]*\\n)(?P<lead>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\)(?P<br>\\s*\\{\\s*)(?P<t2>temp_\\w+) = \\((?P<i>\\([^;{}\\n]+\\) \\+ (?P<n>[1-9]))\\) \\* (?P=k);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^\\s*addiu (?P<r>\\$\\w+), \\$\\w+, 0x{n}\\n(?:|[^\\n]*\\n|[^\\n]*\\n[^\\n]*\\n|[^\\n]*\\n[^\\n]*\\n[^\\n]*\\n)\\s*sll \\$\\w+, (?P=r), 2$"
+        }
+      ],
+      "replace": "{l0}{t1} = {v} * {k};{mid}{lead}{v} = {i};\n{lead}if ({c}){br}{t2} = {v} * {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_scaled_index_shared_local_before_test"
+  }
+}

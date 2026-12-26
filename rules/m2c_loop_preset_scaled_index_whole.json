@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_loop_preset_scaled_index_whole",
+  "description": "m2c's local for the part of `n * 20` that sits in a loop's entry and in the slot of its back branch, `v = n * 4; L: t = (v + n) * 4; .. v = n * 4; goto L;`, written whole at the loop's head, `L: t = n * 0x14; .. goto L;`. The `sll` was the head's first instruction and reorg copied it into the slot of the jump back. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 3127 -> 2507.",
+  "families": [
+    "m2c_loop_preset_scaled_index_whole"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>var_\\w+) = (?P<n>@IDENT@) \\* 4;\\s*^(?P<label>@IDENT@):\\s*(?P<t>@IDENT@) = \\((?P=v) \\+ (?P=n)\\) \\* 4;(?![\\s\\S]*\\b(?P=v)\\b(?! = (?P=n) \\* 4;))",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{label}:\n{lead}{t} = {n} * 0x14;",
+      "required": true,
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@SAME:v@) = @SAME:n@ \\* 4;\\s*goto @SAME:label@;",
+      "replace": "{lead}goto {same:label};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_loop_preset_scaled_index_whole"
+  }
+}
