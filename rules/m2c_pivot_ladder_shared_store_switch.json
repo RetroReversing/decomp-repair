@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_pivot_ladder_shared_store_switch",
+  "description": "m2c's three-case tree with the middle case first and one store shared by a label, `if (v != B) { if (v < P) { if (v != A) { } else { a } } else if (v != C) { } else { c; t = E; goto L; } } else { L: G = F; }`, as `switch (v)` with each arm's own store, `G = F;` and `G = E;`. The jump into the label lost the value `t` (cross-jumping had merged only the two `sw`). Case: a 226-instruction N64 menu message loop (KMC GCC 2.7.2 -G0 -mips3 -O2), its saved best 2855 -> 2065 -> 605 -> 205 -> 0 by goto_loop_two_exit_tests_as_while_or, m2c_pivot_ladder_shared_store_switch, m2c_pivot_dispatch_shared_store_switch and split_word_halfword_copy_one_record_type; this step 2065 -> 605.",
+  "families": [
+    "m2c_pivot_ladder_shared_store_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<b>\\d+)\\) \\{\\s*if \\((?P=v) < (?P<p>\\d+)\\) \\{\\s*if \\((?P=v) != (?P<a>\\d+)\\) \\{\\s*\\} else \\{(?P<A>@BODY@)\\}\\s*\\} else if \\((?P=v) != (?P<c>\\d+)\\) \\{\\s*\\} else \\{(?P<C>[^{}]*?)(?P<t>@IDENT@) = (?P<e>[^;{}]+);\\s*goto (?P<lab>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*(?P=lab):\\s*(?P<g>@IDENT@) = (?P<f>[^;{}]+);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "f",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "p"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "p",
+            "op": ">",
+            "than": "a"
+          }
+        }
+      ],
+      "replace": "{ind}switch ({v}) {\n{ind}case {a}:\n{A}\n{ind}break;\n{ind}case {b}:\n{ind}{g} = {f};\n{ind}break;\n{ind}case {c}:\n{ind}{C}\n{ind}{g} = {e};\n{ind}break;\n{ind}}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_pivot_ladder_shared_store_switch"
+  }
+}
