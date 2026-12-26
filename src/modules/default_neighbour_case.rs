@@ -68,8 +68,10 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         if low >= 1 {
             added.push(low - 1);
         }
-        let short = |count: i128| count < 5 || high - low > 10 * count;
-        if short(nodes) && !short(nodes + 1) {
+        let short = |count: i128, range: i128| count < 5 || range > 10 * count;
+        // the label below the lowest may make the table already
+        let below = low >= 1 && !short(nodes + 1, high - low + 1);
+        if short(nodes, high - low) && !short(nodes + 1, high - low) && !below {
             added.extend((low..high).find(|v| !values.contains(v)));
         }
         let at = open_at + 1 + default[0].unwrap();
