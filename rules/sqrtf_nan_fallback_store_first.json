@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "sqrtf_nan_fallback_store_first",
+  "description": "m2c's inline square root with its NaN retry written out and a store between the two, `v = sqrtf(e); p[6] = a + q->z; if (v != v) { v = f(v, a); }`, as the store and then the compiler's own square root, `p[6] = a + q->z; v = sqrtf(e);`. GCC's builtin expands to `sqrt.s; c.eq.s; bc1t; jal sqrtf`, a block of its own: the store was written before the call and scheduled down into the branch's slot, so it is taken only when the target has a store there. sqrtf_nan_fallback drops the retry alone, which leaves the store behind the check and is worse (1081 -> 1152), so neither half is kept by a greedy search. Case: a 232-instruction N64 object thrower (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1081 -> 0.",
+  "families": [
+    "sqrtf_nan_fallback_store_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<call>(?:__builtin_)?sqrtf\\([^;{}\\n]*\\));\\s*(?P<store>(?![^;]*\\b(?P=v)\\b)[^;{}]+ = [^;{}]+;)\\s*if \\((?P=v) != (?P=v)\\) \\{\\s*(?P=v) = (?P<f>@IDENT@)\\((?P=v)\\b[^;{}]*\\);\\s*\\}",
+      "replace": "{lead}{store}\n{lead}{v} = {call};",
+      "where": [
+        {
+          "asm_matches": "^bc1t \\S+\\ns(?:w|h|b|wc1) [^\\n]+\\njal "
+        }
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:f32|float)[ \\t]+sqrtf\\s*\\(",
+    "text": "f32 sqrtf(f32);\n"
+  },
+  "children": {
+    "all": "sqrtf_nan_fallback_store_first"
+  }
+}
