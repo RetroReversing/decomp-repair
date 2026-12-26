@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_unsigned_four_case_compare_tree_switch",
+  "description": "m2c's compare tree for a `switch` on an unsigned value with cases 0 to 3, `if (x != 1) { if (x >= 1U) { if (x != 2) { if (x == 3) C } else B } else Z } else A`, written back as the `switch`. As the `if`s it compiles `cmp x, #0; beq` where the `switch` has `cmp x, #1; blo`. Case: a GBA dispatcher (gcc-3.0 -O2), 350 -> 0 after the frame record and the void indirect call.",
+  "families": [
+    "m2c_unsigned_four_case_compare_tree_switch"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)if \\((?P<x>@IDENT@) != 1\\) \\{\\s*if \\((?P=x) >= 1U\\) \\{\\s*if \\((?P=x) != 2\\) \\{\\s*if \\((?P=x) == 3\\) \\{\\s*(?P<c>[^{}]*;)\\s*\\}\\s*\\} else \\{\\s*(?P<b>[^{}]*;)\\s*\\}\\s*\\} else \\{\\s*(?P<z>[^{}]*;)\\s*\\}\\s*\\} else \\{\\s*(?P<a>[^{}]*;)\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({x}) {\n{lead}case 0:\n{lead}    {z}\n{lead}    break;\n{lead}case 1:\n{lead}    {a}\n{lead}    break;\n{lead}case 2:\n{lead}    {b}\n{lead}    break;\n{lead}case 3:\n{lead}    {c}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_unsigned_four_case_compare_tree_switch"
+  }
+}
