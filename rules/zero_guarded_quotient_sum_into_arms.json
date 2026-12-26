@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "zero_guarded_quotient_sum_into_arms",
+  "description": "A quotient guarded against zero, `if (q != 0) { v = n / q; } else { v = m; }`, followed by the one sum that reads it, `r = a - v + b;`, written with the sum in each arm (`r = a - n / q + b;` / `r = a - m + b;`), m2c's halving `(s32) (h + (h >> 0x1F)) >> 1` as `/ 2`; and, where the rest is `if (r >= 0) { .. }`, a copy of the sum taken inside the guard for the body to change (`y = r;`). GCC 2.7.2 merges the two sums again after allocation (cross-jumping), but cse saw a label after them: the members they read are loaded a second time below the join (`lw $v0, 0x48($s3)` .. `lw $a1, 0x48($s3)`), which one sum after the join never gives. The sign in the target: a member read twice with no store, call or label in between. KMC GCC 2.7.2 -O2, the sky drawer of an N64 game (202 instructions): m2c's shape 1580 -> 350; the whole function was exact with this, a float local taken over by a later factor and a sum added in two steps.",
+  "families": [
+    "zero_guarded_quotient_sum_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<q>@IDENT@)(?P<t>[ \\t]*!=[ \\t]*0)?\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<n>[^;{}=]+?)[ \\t]*/[ \\t]*(?P=q)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<m>[^;{}=]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=]+);[ \\t]*\\n[ \\t]*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<a>\\(*)\\(s32\\)[ \\t]*\\((?P=h)[ \\t]*\\+[ \\t]*\\((?P=h)[ \\t]*>>[ \\t]*(?:0x1F|31)\\)\\)[ \\t]*>>[ \\t]*1\\)[ \\t]*-[ \\t]*(?P=v)\\b(?P<b>[^;{}=]*);",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "h"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}if ({q}{t}) {\n{i}    {r} = {a}(s32) ({e}) / 2) - ({n} / {q}){b};\n{i}} else {\n{i}    {r} = {a}(s32) ({e}) / 2) - ({m}){b};\n{i}}",
+      "drop_unused": [
+        "v",
+        "h"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<q>@IDENT@)(?P<t>[ \\t]*!=[ \\t]*0)?\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<n>[^;{}=]+?)[ \\t]*/[ \\t]*(?P=q)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<m>[^;{}=]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<w>[ \\t]*@IDENT@[ \\t]*=[ \\t]*[^;{}=]+;[ \\t]*\\n)?[ \\t]*(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=]*?)-[ \\t]*(?P=v)\\b(?P<b>[^;{}=]*);",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}if ({q}{t}) {\n{w}{i}    {r} = {a}- ({n} / {q}){b};\n{i}} else {\n{w}{i}    {r} = {a}- ({m}){b};\n{i}}",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "companion": true,
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<g>@SAME:r@)(?P<c>[ \\t]*>=[ \\t]*0)\\)[ \\t]*\\{[ \\t]*\\n(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "never_read_after": "g"
+        }
+      ],
+      "declare": "s32 {g}__kept;",
+      "replace": "{i}if ({g}{c}) {\n{i}    {g}__kept = {g};\n{body}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){g}\\b",
+          "replace": "{g}__kept"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "zero_guarded_quotient_sum_into_arms"
+  }
+}
