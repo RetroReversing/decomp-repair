@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "u16_ptr_member_bit_clear_s16",
+  "description": "A struct halfword-pointer field typed `u16 *f;` cleared through a pointer member (`*p->f &= ~K;`) where the target MIPS assembly loads a negative mask (`addiu $sN, $zero, -K`), loads the member pointer (`lw $p, off($base)`), and clears bits via `lhu $v, 0x0($p); and $v, $v, $sN; sh $v, 0x0($p);` instead of folding `~K` into `andi`. KMC GCC 2.7.2 folds `*p->f &= ~0xF` through `u16 *` to `andi 0xFFF0`, whereas `s16 *` keeps the sign-extended negative mask in a register (`addiu -0x10` + `and`). Retyping the field to `s16 *f;` matches the target mask emission. Case: N64 `func_80023788` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 261 instructions): 515 -> 15 (then loop-index reuse `j`/`i` to 0).",
+  "families": [
+    "u16_ptr_member_bit_clear_s16",
+    "u16_ptr_member_bit_clear_s16_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "lhu",
+        "and",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)(?:u16|unsigned short)\\s*\\*\\s*(?P<f>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu\\s+(?P<m>\\$[a-z0-9]+),\\s*\\$zero,\\s*-(?:0x[0-9a-fA-F]+|[0-9]+)$[\\s\\S]*?^lw\\s+(?P<p>\\$[a-z0-9]+),\\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\\(\\$[a-z0-9]+\\)\\n(?:beqz\\s+(?P=p),\\s*[^\\n]+\\nnop\\n)?lhu\\s+(?P<v>\\$[a-z0-9]+),\\s*(?:0x0|0)\\((?P=p)\\)\\n\\s*and\\s+(?P=v),\\s*(?P=v),\\s*(?P=m)\\n\\s*sh\\s+(?P=v),\\s*(?:0x0|0)\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}s16 *{f};"
+    }
+  ],
+  "children": {
+    "all": "u16_ptr_member_bit_clear_s16",
+    "each": {
+      "family": "u16_ptr_member_bit_clear_s16_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
