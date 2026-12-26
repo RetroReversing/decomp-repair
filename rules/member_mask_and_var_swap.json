@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "member_mask_and_var_swap",
+  "description": "Swaps the operands of a bitwise `&` between a struct member and a local/global variable (`menu->okMask & pressed` -> `pressed & menu->okMask`). Under KMC GCC 2.7.2 -O2 -g, GCC keeps the written operand order in the `and` instruction (`and $v0, $v0, $t0` vs `and $v0, $t0, $v0`), closing pure register-order diffs on bitmask checks. Case: `func_8005F0F8` (183 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **30 -> 0** (`byte-identical`).",
+  "families": [
+    "member_mask_and_var_swap",
+    "member_mask_and_var_swap_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\([ \\t]*)(?P<lhs>@IDENT@->@IDENT@)[ \\t]+&[ \\t]+(?P<rhs>@IDENT@)(?P<post>[ \\t]*\\))",
+      "where": [
+        {
+          "asm_matches": "^and\\s+\\$[a-z0-9]+,\\s*\\$[a-z0-9]+,\\s*\\$[a-z0-9]+$"
+        }
+      ],
+      "replace": "{pre}{rhs} & {lhs}{post}"
+    }
+  ],
+  "children": {
+    "all": "member_mask_and_var_swap",
+    "each": {
+      "family": "member_mask_and_var_swap_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
