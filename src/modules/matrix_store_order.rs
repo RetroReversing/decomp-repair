@@ -11,6 +11,9 @@
 //! A chain that fills several places of that same matrix (`m[3][0] = m[3][1] = .. = 0.0f;`) has no place in either order:
 //! the run is also tried with such chains left where they stand. KMC GCC 2.7.2 -g, a part's display list whose 3x3
 //! rotation is copied column by column before the zeros: 66 -> 0, against 660 with the chain sorted in.
+//!
+//! A whole last row (three stores or more) is also kept after the others: a look-at matrix's rotation column by column,
+//! then its translation row. KMC GCC 2.7.2 -O2, 173 instructions: 1375 -> 0, against 190 with the rows in order.
 use super::integer_repair_support::view;
 use super::pattern_repairs::{re, re_m};
 use super::{cs, RustRepairMeta};
@@ -114,7 +117,16 @@ fn grid_orders(source: &[char], body: &[char], opening: usize, chains_stay: bool
         }
         let mut columns = run.clone();
         columns.sort_by_key(|s| (s.1 .1, s.1 .0));
-        for order in [rows, columns] {
+        // the rows above in column order and the last one (a translation) after them
+        let last = rows[rows.len() - 1].1 .0;
+        let mut kept = columns.clone();
+        kept.sort_by_key(|s| s.1 .0 == last);
+        let whole_last = kept.iter().filter(|s| s.1 .0 == last).count() >= 3 && kept[0].1 .0 != last;
+        let mut orders = vec![rows, columns];
+        if whole_last {
+            orders.push(kept);
+        }
+        for order in orders {
             let written: Text = order.iter().flat_map(|s| source[s.2..s.3].to_vec()).collect();
             let mut child = source.to_vec();
             child.splice(run[0].2..run[run.len() - 1].3, written);
@@ -164,6 +176,14 @@ mod tests {
         assert!(out.iter().any(|c| c.contains(&wanted)), "{out:?}");
         // the order with the chain among them is still offered
         assert!(out.iter().any(|c| c.contains("m[0][2] = r[0][2];\n    m[0][3] = m[1][3] = 0.0f;\n    m[1][0]")), "{out:?}");
+    }
+
+    #[test]
+    fn a_whole_last_row_may_stay_after_the_columns() {
+        let stores = |order: &[(u8, u8)]| order.iter().map(|(i, j)| format!("    m[{i}][{j}] = v{i}{j};\n")).collect::<String>();
+        let src = format!("void f(int (*m)[4]) {{\n{}}}\n", stores(&[(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2)]));
+        let out: Vec<String> = variants(&cs(&src), &cs("f")).iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(out.iter().any(|c| c.contains(&stores(&[(0, 0), (1, 0), (0, 1), (1, 1), (2, 0), (2, 1), (2, 2)]))), "{out:?}");
     }
 
     #[test]
