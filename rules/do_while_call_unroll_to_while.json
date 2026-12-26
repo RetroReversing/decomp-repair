@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "do_while_call_unroll_to_while",
+  "description": "Unrolls a single-statement call-assignment `do { lhs = fn(args); } while (cond);` into a primed `lhs = fn(args); while (cond) { lhs = fn(args); }` when the condition has a disjunction (`||`). Under KMC GCC 2.7.2 `-O2 -g`, the `while` form prevents loop.c from hoisting the second comparison constant into a saved register (`$s0`), keeps the constant in the delay slot of the first `beq`, and reloads `lhs` after the loop where `do-while` reuses the register. Case: rainbow-six `func_80061F34` (66 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `1056 -> 0` (exact).",
+  "families": [
+    "do_while_call_unroll_to_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)do \\{\\n[ \\t]*(?P<stmt>(?P<lhs>[^;={}\\n]+?) = (?P<fn>@IDENT@)\\([^;\\n]*\\));\\n(?P=ind)\\} while \\((?P<cond>[^;\\n]+\\|\\|[^;\\n]+)\\);",
+      "where": [
+        {
+          "asm_matches": "beq\\s+\\$\\w+,\\s*\\$\\w+,\\s*\\.L[0-9A-Fa-f]+\\naddiu\\s+\\$\\w+,\\s*\\$zero,"
+        }
+      ],
+      "replace": "{ind}{stmt};\n{ind}while ({cond}) {\n{ind}    {stmt};\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "do_while_call_unroll_to_while"
+  }
+}
