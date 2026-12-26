@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_symbol_rows_by_load_width",
+  "description": "A table read through a symbol m2c could not type, `*((M2C_UNK *)((s8 *)&D_800A8E9E + (*p * 0x10)))` with `extern M2C_UNK D_800A8E9E;`, where each member of the row's record is a symbol of its own and all of them are read as words: the symbol declared as an array of rows of that size, its member as wide as the target reads it (`lh` s16, `lhu` u16, `lbu` u8; a word member is left as it is), and read by subscript, `D_800A8E9E[*p].v`. The word read is wrong for a narrower member (it takes the next member in too), and the byte sum makes GCC form the row's offset apart from the address; a cast of the symbol's address (`((Row *)&D)[i].v`) does not do it either (4389 against 0 in the case below), the declaration has to be an array. The row's size is read from the target too (`sll 4; lui %hi(D); addu; lh %lo(D)`: a power of two), and every such symbol is done in one child. Joining the symbols into one record is a separate step the bytes do not need. m2c_unknown_symbol_byte_offset_halfword reads m2c's other spelling, `*(&D + off)`. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 982-instruction N64 inventory drawer: 7129 -> 0 on the matched source with this one step undone, 23004 -> 17129 on m2c's untouched draft.",
+  "families": [
+    "m2c_unknown_symbol_rows_by_load_width"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "\\*\\(\\(M2C_UNK \\*\\)\\(\\(s8 \\*\\)&(?P<g>@IDENT@) \\+ \\((?P<i>(?:[^()\\n;{}]|@PARENS@){1,120}?) \\* (?:0x[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]+|[4-9])\\)\\)\\)(?![\\s\\S]*(?<!\\(s8 \\*\\))&(?P=g)\\b)",
+      "replace": "{g}[{i}].v",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?P<sh>[2-9])\\nlui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddu (?P=r), (?P=r), \\$\\w+\\n(?:lhu?|lbu) \\$\\w+, %lo\\({g}\\)\\("
+        }
+      ]
+    },
+    {
+      "match": "\\*\\(\\(M2C_UNK \\*\\)\\(\\(s8 \\*\\)&(?P<g>@IDENT@) \\+ (?P<o>@IDENT@)\\)\\)(?![\\s\\S]*(?<!\\(s8 \\*\\))&(?P=g)\\b)",
+      "replace": "*((__typeof__({g}[0].v) *)((s8 *)&{g} + {o}))",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?P<sh>[2-9])\\nlui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddu (?P=r), (?P=r), \\$\\w+\\n(?:lhu?|lbu) \\$\\w+, %lo\\({g}\\)\\("
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<l>[ \\t]*)extern M2C_UNK (?P<d>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?P<sh>[2-9])\\nlui (?P<r>\\$\\w+), %hi\\({d}\\)\\naddu (?P=r), (?P=r), \\$\\w+\\nlh \\$\\w+, %lo\\({d}\\)\\("
+        }
+      ],
+      "replace": "{l}typedef struct { s16 v; u8 pad[(1 << {asm:sh}) - 2]; } __repair_row_{d};\n{l}extern __repair_row_{d} {d}[];"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<l>[ \\t]*)extern M2C_UNK (?P<d>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?P<sh>[2-9])\\nlui (?P<r>\\$\\w+), %hi\\({d}\\)\\naddu (?P=r), (?P=r), \\$\\w+\\nlhu \\$\\w+, %lo\\({d}\\)\\("
+        }
+      ],
+      "replace": "{l}typedef struct { u16 v; u8 pad[(1 << {asm:sh}) - 2]; } __repair_row_{d};\n{l}extern __repair_row_{d} {d}[];"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<l>[ \\t]*)extern M2C_UNK (?P<d>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, (?P<sh>[2-9])\\nlui (?P<r>\\$\\w+), %hi\\({d}\\)\\naddu (?P=r), (?P=r), \\$\\w+\\nlbu \\$\\w+, %lo\\({d}\\)\\("
+        }
+      ],
+      "replace": "{l}typedef struct { u8 v; u8 pad[(1 << {asm:sh}) - 1]; } __repair_row_{d};\n{l}extern __repair_row_{d} {d}[];"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_symbol_rows_by_load_width"
+  }
+}
