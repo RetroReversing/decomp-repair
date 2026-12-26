@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "masked_counter_copy_ahead_of_step_u16_for",
+  "description": "A counted loop on a word counter that keeps a masked copy one step ahead, `i = 0; .. t = 0 & 0xFFFF; do { .. T[t] .. (i & 0xFFFF) * K ..; t = (i + 1) & 0xFFFF; i++; } while ((u32) (i & 0xFFFF) < 5U);`, as the halfword counter it was: `u16 i; .. for (; i < 5U; i++) { .. T[i] .. i * K .. }`, the copy gone. The spelling is what the library's own loop families leave of m2c's `i += 1; t = i & 0xFFFF;`, which u16_counter_loop takes and this one it does not; the declaration alone (m2c_masked_do_while_counter_u16) makes it worse. Case: a 287-instruction N64 cheat page (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3252 -> 2627 after typed_record_loops.",
+  "families": [
+    "masked_counter_copy_ahead_of_step_u16_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = 0(?: & 0xFFFF)?;[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n(?P<body>@BODY@)\\} while \\((?:\\(u32\\) )?\\((?P<i>@IDENT@) & 0xFFFF\\) < (?P<n>[^;{}\\n]+)\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "^[ \\t]*{t} = \\({i} \\+ 1\\) & 0xFFFF;[ \\t]*\\n[ \\t]*(?:{i}\\+\\+|{i} \\+= 1|{i} = {i} \\+ 1);[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "group": "body",
+          "match": "\\({i} & 0xFFFF\\)",
+          "replace": "{i}",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){t}\\b(?! =)",
+          "replace": "{i}"
+        }
+      ],
+      "replace": "{l}for (; {i} < {n}; {i}++) {\n{body}}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "companion": true,
+      "match": "^(?P<d>[ \\t]*)(?:s32|u32) @SAME:i@;",
+      "replace": "{d}u16 {same:i};"
+    }
+  ],
+  "children": {
+    "all": "masked_counter_copy_ahead_of_step_u16_for",
+    "require_all_sites": true
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "byte_table_and_invented_record_tail_one_record",
+  "description": "One strided table under two symbols: its leading bytes read as a flat byte table through a word offset, `extern s8 D_800899FC[]; .. t = (s16) a * 0x14; .. D_800899FC[t + i]`, and its later fields through the record the library invented at their own address, `typedef struct { .. u8 pad8[0xC]; } Rec_D_80089A04; extern Rec_D_80089A04 D_80089A04[]; .. D_80089A04[a].unk4`. Both become members of one record at the lower address (`D_800899FC[a].__lead[i]`, `D_800899FC[a].unk4`), the tail pad shorter by the distance between the symbols, the offset local dropped. As two symbols GCC keeps one register more across the calls than the target has. Case: a 287-instruction N64 cheat page (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3252 -> 3167 after typed_record_loops, and 937 -> 0 as the last edit.",
+  "families": [
+    "byte_table_and_invented_record_tail_one_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^typedef struct \\{\\n(?P<mem>[^{}]*?)(?P<pi>[ \\t]*)u8 (?P<pn>\\w+)\\[(?P<pz>0x[0-9A-Fa-f]+|\\d+)\\];\\n\\} (?P<rt>Rec_D_(?P<hr>[0-9A-F]{8}));\\n(?P<mid>[\\s\\S]*?)^extern (?P<bt>[su]8) D_(?P<hl>[0-9A-F]{8})\\[\\];\\n(?P<m2>[\\s\\S]*?)^extern (?P=rt) D_(?P=hr)\\[\\];",
+      "replace": "typedef struct {\n    {bt} __lead[{=hex(hr) - hex(hl)}];\n{mem}{pi}u8 {pn}[{=pz - (hex(hr) - hex(hl))}];\n} {rt};\n{mid}{m2}extern {rt} D_{hl}[];"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?:\\(s16\\) )?(?P<a>@IDENT@) \\* (?:0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?=[\\s\\S]*?(?<!\\w)D_(?P<lo>@SAME:hl@)\\[(?P=t) \\+ )",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<!\\w)D_{lo}\\[{t} \\+ (?P<x>[^\\]\\n;]+)\\]",
+          "replace": "D_{lo}[{a}].__lead[{x}]"
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?<!\\w)D_@SAME:hr@\\[",
+      "replace": "D_{same:hl}["
+    }
+  ],
+  "children": {
+    "all": "byte_table_and_invented_record_tail_one_record",
+    "require_all_sites": true
+  }
+}
