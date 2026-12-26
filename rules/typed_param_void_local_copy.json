@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "typed_param_void_local_copy",
+  "description": "A single-parameter function declared `void F(T *p)` where the MIPS target copies `$a0` into `$a3` (`addu $a3, $a0, $zero`) and later reads fields off `$a3` instead of `$a0`: the original callback took `void *` and copied it into a typed local (`void F(void *rule_arg0) { T *p = rule_arg0; ... }`). Under KMC GCC 2.7.2 -O2 -g, that local copy introduces the exact `move $a3, $a0` before `bc1f` and switches the trailing loads to `$a3`. Case: rainbow-six `func_80042D48` (95 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 120 -> 0 on typed C, 340 -> 405 on untyped `best.c` until typed `Pad`/`Gfx` structs drop it to 120, then 120 -> 0.",
+  "families": [
+    "typed_param_void_local_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "required": true,
+      "match": "(?<![\\w,])\\b(?P<ty>(?!void\\b)@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)(?![\\w,])",
+      "where": [
+        {
+          "asm_matches": "^addu \\$a3, \\$a0, \\$zero$"
+        },
+        {
+          "asm_matches": "\\(\\$a3\\)$"
+        }
+      ],
+      "replace": "void *rule_arg0"
+    },
+    {
+      "in": "body",
+      "companion": true,
+      "required": true,
+      "match": "\\{(?P<rest>[\\s\\S]*)\\}",
+      "replace": "{\n    {same:ty} *{same:p} = rule_arg0;{rest}}"
+    }
+  ],
+  "children": {
+    "all": "typed_param_void_local_copy"
+  }
+}
