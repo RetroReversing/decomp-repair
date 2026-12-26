@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ido_call_halfwords_from_root_and_published_child",
+  "families": [
+    "ido_call_halfwords_from_root_and_published_child"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "description": "Correct a transferred draft that passes a root halfword and the address of a published global word. When the target loads its two argument halfwords through the root and the newly published pointer, take their offsets from the loads, put the subtraction on the root argument, and read back the published pointer for the nested value. Case: two 24-instruction N64 state dispatch wrappers (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^[ \\t]*(?P<g>@IDENT@) = \\*\\(int \\*\\) \\(\\(char \\*\\) \\(\\*\\(int \\*\\) \\(\\(char \\*\\) &(?P<root>@IDENT@) \\+ 0x0\\)\\) \\+ (?P<pointer>0[xX][0-9a-fA-F]+)\\);\\s+(?P<call>@IDENT@)\\(\\(\\*\\(unsigned short \\*\\) \\(\\(char \\*\\) \\(\\*\\(int \\*\\) \\(\\(char \\*\\) &(?P=root) \\+ 0x0\\)\\) \\+ (?P<original>0[xX][0-9a-fA-F]+)\\)\\) - 1, &(?P=g)\\);\\s+(?P<middle>@IDENT@)\\(\\);\\s+(?P<last>@IDENT@)\\(\\*\\(short \\*\\) \\(\\(char \\*\\) \\(\\*\\(int \\*\\) \\(\\(char \\*\\) &(?P=root) \\+ 0x0\\)\\) \\+ (?P<final>0[xX][0-9a-fA-F]+)\\)\\);(?=\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({root}\\)\\nlw (?P=r), %lo\\({root}\\)\\((?P=r)\\)\\naddiu \\$sp, \\$sp, -0x[0-9a-fA-F]+\\nsw \\$ra, 0x[0-9a-fA-F]+\\(\\$sp\\)\\nlw (?P<p>\\$\\w+), (?P<load>0x[0-9a-fA-F]+)\\((?P=r)\\)\\nlui (?P<addr>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=addr), (?P=addr), %lo\\({g}\\)\\nsw (?P=p), (?:0x0|0)?\\((?P=addr)\\)\\nlhu \\$a0, (?P<index>0x[0-9a-fA-F]+)\\((?P=r)\\)\\nlhu \\$a1, (?P<nested>0x[0-9a-fA-F]+)\\((?P=p)\\)\\njal {call}\\naddiu \\$a0, \\$a0, -0x1\\njal {middle}$"
+        },
+        {
+          "number_holds": "hex(load) == hex(pointer) && hex(nested) == hex(original)"
+        },
+        {
+          "asm_matches": "^jal {middle}\\nnop\\nlui (?P<b>\\$\\w+), %hi\\({root}\\)\\nlw (?P=b), %lo\\({root}\\)\\((?P=b)\\)\\nnop\\nlh \\$a0, {final}\\((?P=b)\\)\\njal {last}$"
+        }
+      ],
+      "replace": "    {g} = *(void **)((u8 *){root} + {asm:load});\n    {call}(*(u16 *)((u8 *){root} + {asm:index}) - 1, *(u16 *)((u8 *){g} + {asm:nested}));\n    {middle}();\n    {last}(*(s16 *)((u8 *){root} + {final}));"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<head>[ \\t]*(?:M2C_UNK|s32|int|void)[ \\t]+@SAME:call@\\(s32,[ \\t]*)(?:M2C_UNK|s32|int)[ \\t]*\\*(?P<tail>\\);)",
+      "replace": "{head}u16{tail}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^[ \\t]*extern[ \\t]+(?:M2C_UNK|s32|int)[ \\t]+(?P<w>@SAME:g@);",
+      "replace": "extern void *{w};"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "^(?P<root_decl>[ \\t]*extern[ \\t]+void[ \\t]*\\*[ \\t]*@SAME:root@;)",
+      "replace": "{root_decl}"
+    }
+  ],
+  "children": {
+    "all": "ido_call_halfwords_from_root_and_published_child"
+  }
+}
