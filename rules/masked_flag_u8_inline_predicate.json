@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "masked_flag_u8_inline_predicate",
+  "description": "A bit test whose 0 or 1 the target makes in a register in two arms, masks to a byte and tests again, `beqz x, L; j M; li v0, 1; L: move v0, zero; M: andi v0, v0, 0xFF; beqz v0, ..`: written as a `static inline` predicate that returns `u8`, `if (__repair_bit_set(G & K))`. m2c drafts it as a flag set in an `if`/`else` and tested with `& 0xFF`, and searches fold that to `((G & K) != 0) & 0xFF`, whose mask GCC drops with the flag; only the inlined `u8` return keeps both. The sibling for a zeroed flag tested without a mask (an `s8` return) is flag_test_through_byte_inline_predicate. KMC GCC 2.7.2 -mips3 -O2, an N64 height check behind a state flag: 610 -> 0 in one step.",
+  "families": [
+    "masked_flag_u8_inline_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*\\([ \\t]*\\([ \\t]*(?P<x>(?:[^;{}=<>!&|?]|->){1,160}?&[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)[ \\t]*\\)[ \\t]*(?:!=[ \\t]*0|\\?[ \\t]*1[ \\t]*:[ \\t]*0)[ \\t]*\\)[ \\t]*&[ \\t]*0x[fF]{2}[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<t>\\$\\w+), [^\\n]*\\n[^\\n]*\\nj [^\\n]*\\naddiu (?P<r>\\$\\w+), \\$zero, 0x1\\n(?:\\S+:\\n)?(?:addu|move|daddu) (?P=r), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "if (__repair_bit_set({x}))"
+    },
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<x>(?:[^;{}=<>!&|?]|->){1,160}?&[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)[ \\t]*\\)\\s*\\{\\s*(?P<f>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=f)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}(?P<mid>(?:\\s*@IDENT@[ \\t]*=[ \\t]*-?[0-9]+[ \\t]*;)?)\\s*if[ \\t]*\\([ \\t]*(?P=f)[ \\t]*&[ \\t]*0x[fF]{2}[ \\t]*\\)(?![\\s\\S]*\\b(?P=f)\\b)",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<t>\\$\\w+), [^\\n]*\\n[^\\n]*\\nj [^\\n]*\\naddiu (?P<r>\\$\\w+), \\$zero, 0x1\\n(?:\\S+:\\n)?(?:addu|move|daddu) (?P=r), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "{mid:strip}\n    if (__repair_bit_set({x}))"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_bit_set\\s*\\(\\s*s32",
+    "text": "static inline u8 __repair_bit_set(s32 v) { if (v) return 1; return 0; }\n"
+  },
+  "children": {
+    "each": {
+      "family": "masked_flag_u8_inline_predicate",
+      "max": 8
+    }
+  }
+}
