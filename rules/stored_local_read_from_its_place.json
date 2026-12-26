@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "stored_local_read_from_its_place",
+  "families": [
+    "stored_local_read_from_its_place"
+  ],
+  "order": 1000,
+  "description": "A local set and stored to a member on the next line, then read by the statements that follow (`t = E; p->a = t; .. t->m .. t % 8`), as the store of the value itself with each later read made from the member: `p->a = E; .. p->a->m .. p->a % 8`. m2c names the register that held the value; GCC's cse puts the reads back in that register wherever nothing stored in between, but the local as a variable of its own takes part in register allocation for as long as it lives. field_pointer_local_read_again reads such a local from where it was loaded; this from where it was stored. Case: an actor updater (SN GCC 2.7.2 -O2) that hands one pointer on to another member: 1660 -> 1100.",
+  "sites": [
+    {
+      "match": "^(?P<ws>[ \\t]*)(?P<t>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<e>[^;\\n=]+);[ \\t]*\\n[ \\t]*(?P<d>(?:[A-Za-z_]\\w*\\((?:[^;=\\n]*)\\)|\\*[ \\t]*\\([^;=\\n]*|[A-Za-z_]\\w*(?:->|\\[)[^;=\\n]*))[ \\t]*=[ \\t]*(?P=t);[ \\t]*\\n",
+      "replace": "{ws}{d} = {e};\n",
+      "inline_reads": {
+        "local": "t",
+        "value": "d"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "stored_local_read_from_its_place",
+    "each": {
+      "family": "stored_local_read_from_its_place",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
