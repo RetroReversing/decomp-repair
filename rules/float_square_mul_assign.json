@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "float_square_mul_assign",
+  "families": [
+    "float_square_mul_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites a hoisted float square `sq = a * a;` as `sq = a; sq *= a;` when the MIPS target has `mtc1` of the operand, `mul.s` into a callee-saved float register, and two callee-saved `sdc1` saves. On KMC GCC 2.7.2 `-O2 -g`, this changes `global.c`'s float register allocation order and swaps `$fs0`/`$fs1` (`$f20`/`$f22`) between the hoisted square and the loop's running best value. Case: rainbow-six `func_8002486C` (72 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `u5_i_found_off.c` 105 -> 60, `w1_sent.c` 45 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "sdc1",
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<sq>@IDENT@)[ \\t]*=[ \\t]*(?P<a>@IDENT@)[ \\t]*\\*[ \\t]*(?P=a)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "mul\\.s[ \\t]+\\$fs[0-9]+,[ \\t]*\\$\\w+,[ \\t]*\\$\\w+"
+        }
+      ],
+      "replace": "{lead}{sq} = {a};\n{lead}{sq} *= {a};"
+    }
+  ],
+  "children": {
+    "all": "float_square_mul_assign"
+  }
+}
