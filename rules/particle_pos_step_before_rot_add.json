@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "particle_pos_step_before_rot_add",
+  "description": "Reorders three constant float additions (`p->r0 += K; p->r1 += K; p->r2 += K;`) after the following three velocity-scaled position steps (`p->x += p->vx * dt; p->y += p->vy * dt; p->z += p->vz * dt;`). Under KMC GCC 2.7.2 -O2 -g, scheduling `pos += vel * dt` before the angle additions keeps `add.d` / `mul.s` dependencies in target order (`func_80008100`, 111 insns: `t1.c` 1801 -> `t2.c` 16; `t7.c` 1791 -> `t12.c` 16).",
+  "families": [
+    "particle_pos_step_before_rot_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<r1>@IDENT@->@IDENT@\\s*\\+=\\s*(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d+)?f?);\\n)(?P<r2>(?P=ind)@IDENT@->@IDENT@\\s*\\+=\\s*(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d+)?f?);\\n)(?P<r3>(?P=ind)@IDENT@->@IDENT@\\s*\\+=\\s*(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d+)?f?);)\\n(?P<p1>(?P=ind)@IDENT@->@IDENT@\\.@IDENT@\\s*\\+=\\s*@IDENT@->@IDENT@\\.@IDENT@\\s*\\*\\s*@IDENT@;\\n)(?P<p2>(?P=ind)@IDENT@->@IDENT@\\.@IDENT@\\s*\\+=\\s*@IDENT@->@IDENT@\\.@IDENT@\\s*\\*\\s*@IDENT@;\\n)(?P<p3>(?P=ind)@IDENT@->@IDENT@\\.@IDENT@\\s*\\+=\\s*@IDENT@->@IDENT@\\.@IDENT@\\s*\\*\\s*@IDENT@;)",
+      "replace": "{p1}{p2}{p3}\n{ind}{r1}{r2}{r3}"
+    }
+  ],
+  "children": {
+    "all": "particle_pos_step_before_rot_add"
+  }
+}
