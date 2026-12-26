@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_last_branch_arg_copy_s2",
+  "families": [
+    "m2c_last_branch_arg_copy_s2"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "When an early-return `if (cmp(s1, &sym) == 0)` chain ends in a trailing bitwise-OR store `if (cmp(s1, &last) == 0) { arg->f |= bit; }` and the MIPS target copies `arg` into a second callee-saved register in the first call's delay slot (`addu $s2, $s0, $zero`) and updates the final branch through `$s2` (`lw/ori/sw off($s2)`), declares an initialized local copy `void *__arg_copy = arg;` used only on that final branch. Under KMC GCC 2.7.2 `-O2 -g`, introducing that local copy recovers the exact 3-saved-reg (`$s0..$s2`) frame and shared epilogue. Case: rainbow-six `func_8004748C` (95 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 1237 -> 0 (1397 -> 160 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "bnez",
+        "ori",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\((?P<fn>@IDENT@)\\((?P<s1>@IDENT@),[ \\t]*&(?P<sym>D_[0-9A-Fa-f]{8})\\)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{\\n(?P<in>[ \\t]*)M2C_FIELD\\((?P<arg>@IDENT@),[ \\t]*s32 \\*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*\\(M2C_FIELD\\((?P=arg),[ \\t]*s32 \\*,[ \\t]*(?P=off)\\)[ \\t]*\\|[ \\t]*(?P<bit>0x[0-9A-Fa-f]+|\\d+)\\);\\n(?P=ind)\\}(?=\\s*\\})",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "jal\\s+{fn}\\s*\\n\\s*addu\\s+\\$s2,\\s*\\$s0,\\s*\\$zero"
+        },
+        {
+          "asm_matches": "ori\\s+\\$\\w+,\\s*\\$\\w+,\\s*(?:0x)?{bit}\\b\\s*\\n\\s*sw\\s+\\$\\w+,\\s*{off}\\(\\$s2\\)"
+        }
+      ],
+      "declare": "void *__arg_copy_{arg} = {arg};",
+      "replace": "{ind}if ({fn}({s1}, &{sym}) == 0) {\n{in}M2C_FIELD(__arg_copy_{arg}, s32 *, {off}) = (s32) (M2C_FIELD(__arg_copy_{arg}, s32 *, {off}) | {bit});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_last_branch_arg_copy_s2"
+  }
+}
