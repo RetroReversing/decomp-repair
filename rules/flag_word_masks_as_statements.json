@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "flag_word_masks_as_statements",
+  "description": "One expression of three to six constant masks on a flag word, `p->f = ((((p->f | A) & B) & C) | D) & E;`, written as the statements it came from, `p->f |= A; p->f &= B; p->f &= C; p->f |= D; p->f &= E;`. GCC 2.8's flow pass deletes a store that the next store to the same place overwrites, so the statements leave one store and look like one expression; but in the expression the front end folds two masks in a row into one constant (`& ~0x10000 & ~0x10`), and the scheduler and the allocator see other pseudos. The target shows it by `and` twice in a row with constants an expression would have merged. Case: a 44-instruction N64 state set-up, SN GCC 2.8.1 -G0 -mips3 -O2: 2255 -> 1290 (300 a float literal), then flag_word_update_below_other_word 0.",
+  "families": [
+    "flag_word_masks_as_statements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "and",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[A-Za-z_*(](?:(?!\\+\\+|--|\\w\\()[^=;{}\\n])*?) = \\(\\(\\(\\(\\((?P=x) ?(?P<o1>[|&]) ?(?P<k1>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o2>[|&]) ?(?P<k2>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o3>[|&]) ?(?P<k3>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o4>[|&]) ?(?P<k4>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o5>[|&]) ?(?P<k5>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o6>[|&]) ?(?P<k6>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);",
+      "replace": "{lead}{x} {o1}= {k1};\n{lead}{x} {o2}= {k2};\n{lead}{x} {o3}= {k3};\n{lead}{x} {o4}= {k4};\n{lead}{x} {o5}= {k5};\n{lead}{x} {o6}= {k6};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[A-Za-z_*(](?:(?!\\+\\+|--|\\w\\()[^=;{}\\n])*?) = \\(\\(\\(\\((?P=x) ?(?P<o1>[|&]) ?(?P<k1>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o2>[|&]) ?(?P<k2>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o3>[|&]) ?(?P<k3>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o4>[|&]) ?(?P<k4>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o5>[|&]) ?(?P<k5>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);",
+      "replace": "{lead}{x} {o1}= {k1};\n{lead}{x} {o2}= {k2};\n{lead}{x} {o3}= {k3};\n{lead}{x} {o4}= {k4};\n{lead}{x} {o5}= {k5};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[A-Za-z_*(](?:(?!\\+\\+|--|\\w\\()[^=;{}\\n])*?) = \\(\\(\\((?P=x) ?(?P<o1>[|&]) ?(?P<k1>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o2>[|&]) ?(?P<k2>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o3>[|&]) ?(?P<k3>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o4>[|&]) ?(?P<k4>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);",
+      "replace": "{lead}{x} {o1}= {k1};\n{lead}{x} {o2}= {k2};\n{lead}{x} {o3}= {k3};\n{lead}{x} {o4}= {k4};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[A-Za-z_*(](?:(?!\\+\\+|--|\\w\\()[^=;{}\\n])*?) = \\(\\((?P=x) ?(?P<o1>[|&]) ?(?P<k1>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o2>[|&]) ?(?P<k2>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?)\\) ?(?P<o3>[|&]) ?(?P<k3>~?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);",
+      "replace": "{lead}{x} {o1}= {k1};\n{lead}{x} {o2}= {k2};\n{lead}{x} {o3}= {k3};"
+    }
+  ],
+  "children": {
+    "all": "flag_word_masks_as_statements"
+  }
+}
