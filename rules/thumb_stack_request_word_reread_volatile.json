@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_stack_request_word_reread_volatile",
+  "description": "A local word array filled and passed by address, one of whose words is stored and then tested: `req[0] = mode; if (mode != 2)`. The target writes the word and reads it straight back from the stack (`str r3, [sp]; ldr r3, [sp]; cmp r3, #2`), so the array is volatile and the test reads the element: `volatile s32 req[2]; ... req[0] = mode; if (req[0] != 2)`. Both edits together: the volatile alone changes nothing. A GBA request block in a 56-instruction function (gcc-3.0-gba -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): 240 -> 0.",
+  "families": [
+    "thumb_stack_request_word_reread_volatile"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>s32|u32|int)[ \\t]+(?P<a>@IDENT@)\\[(?P<n>\\d+)\\];(?P<mid>[\\s\\S]*?\\n)(?P<sind>[ \\t]*)(?P<b>@IDENT@)\\[(?P<k>\\d+)\\][ \\t]*=[ \\t]*(?P<v>@IDENT@);[ \\t]*\\n(?P<pre>[ \\t]*if[ \\t]*\\()(?P<c>@IDENT@)(?P<op>[ \\t]*(?:!=|==|<=|>=|<|>))",
+      "where": [
+        {"group_equals_any": {"group": "b", "of": ["a"]}},
+        {"group_equals_any": {"group": "c", "of": ["v"]}},
+        {"asm_matches": "^str r\\d, \\[sp(?:, #\\w+)?\\]\\nldr r\\d, \\[sp(?:, #\\w+)?\\]$"}
+      ],
+      "replace": "{ind}volatile {t} {a}[{n}];{mid}{sind}{b}[{k}] = {v};\n{pre}{b}[{k}]{op}"
+    }
+  ],
+  "children": {
+    "all": "thumb_stack_request_word_reread_volatile"
+  }
+}
