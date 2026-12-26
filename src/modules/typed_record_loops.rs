@@ -17,6 +17,7 @@
 //! returned when an interpreter finds no difference from the source on made-up memories (`tree_run`).
 use super::c_tree::*;
 use super::loop_inductions::*;
+use super::loop_lockstep::*;
 use super::loop_returns::*;
 use super::loop_tree::*;
 use super::loop_types::*;
@@ -2638,7 +2639,10 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     one_exit(&mut body, &p.cx, &p.keep);
     arm_steps(&mut body, &p.cx, &p.keep);
     own_steps(&mut body, &p.cx, &p.keep);
+    go_on_at_the_end(&mut body, &p.cx);
+    after_the_test(&mut body, &p.cx);
     if !cursors {
+        lockstep(&mut body, &p.cx, &p.keep);
         moved_together(&mut body, &p.cx, &p.keep);
     }
     for _ in 0..3 {
@@ -2681,6 +2685,7 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     if tails {
         join_arms(&mut body);
     }
+    count_down(&mut body, &p.cx, &p.keep);
     (body, held)
 }
 
@@ -3702,6 +3707,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         each(b, &mut |s| n += matches!(s, S::Label(_)) as usize);
         n
     };
+    let mut shape = structure(p.body.clone());
+    let latched = latches(&mut shape, &p.cx, &p.keep);
+    let mut on = shape.clone();
+    if left(&shape) > 0 && one_way_on(&mut on) {
+        on = structure(on);
+        if left(&on) < left(&shape) {
+            p.body = on;
+        }
+    }
+    if latched && left(&shape) <= left(&structure(p.body.clone())) {
+        p.body = shape;
+    }
     let shape = structure(p.body.clone());
     let tails = left(&shape) > 0 && left(&structure_tails(p.body.clone())) < left(&shape);
     let body = loops(&mut p, false, false, false, tails);
@@ -5281,5 +5298,106 @@ loop_1:
 }
 "#, "");
         assert!(made.iter().any(|t| t.contains("arg0->a[i] = (arg0->a[i] + arg0->b[i]) & 0x1FF;") && t.contains("i < arg0->n; i++") && t.contains("func_2(arg0->a[i],") && !t.contains("*p") && !t.contains("volatile")), "{made:#?}");
+    }
+
+    /// Two arrays written beside one count in every arm, the words of one kept in a byte buffer: the count is the subscript of
+    /// both, and a loop whose arms go on from its middle is a `for` that breaks.
+    #[test]
+    fn a_count_stepped_in_every_arm_subscripts_the_arrays_beside_it() {
+        let made = run(r#"typedef struct { u8 n; u8 kind[4]; } Desk;
+extern s32 D_80010000;
+void func_2(s32, s32);
+void func_1(Desk *arg0) {
+    u8 sp10[8];
+    u8 sp18[16];
+    s32 i;
+    s32 n;
+    s32 k;
+    u8 *p;
+    s32 *q;
+
+    i = 0;
+    n = 0;
+    p = sp10;
+    q = (s32 *) sp18;
+loop_1:
+    if (i < 4) {
+        if (arg0->kind[i] & 2) {
+            *p = 0x58;
+            *q = 6;
+            q += 1;
+            p += 1;
+            n += 1;
+            if (D_80010000 != 0) {
+                goto block_5;
+            }
+        } else {
+            *p = 0x2D;
+            *q = 8;
+            q += 1;
+            p += 1;
+            n += 1;
+block_5:
+            i += 1;
+            goto loop_1;
+        }
+    }
+    for (k = 0; k < n; k++) {
+        func_2(sp10[k], ((s32 *) sp18)[k]);
+    }
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("s32 sp18[4];") && t.contains("sp10[n] = 0x58;") && t.contains("sp18[n] = 6;") && t.contains("i < 4; i++") && t.contains("break;") && !t.contains("goto") && !t.contains("*q") && !t.contains("*p")), "{made:#?}");
+    }
+
+    /// The bits read by a loop that keeps its own test in a local, arms that all jump to one place, and `do .. while (j != -1)`
+    /// behind its own test.
+    #[test]
+    fn a_kept_test_is_the_loops_test_and_a_count_down_to_minus_one_is_a_while() {
+        let made = run(r#"extern s32 D_80010000[];
+s32 func_2(void);
+s32 func_1(s32 arg0, s32 arg1, s32 bits) {
+    s32 more;
+    s32 v;
+    s32 j;
+    s32 *p;
+
+    if (arg0 < arg1) {
+loop_1:
+        if (bits == 0) {
+            D_80010000[arg0] = 1;
+            arg0 += 1;
+            more = arg0 < arg1;
+            goto block_9;
+        }
+        v = bits & 3;
+        if (bits < 2) {
+            bits = func_2();
+            v = bits & 3;
+        }
+        if (arg1 >= arg0 + v) {
+            j = v - 1;
+            if (j != -1) {
+                p = &D_80010000[arg0];
+                do {
+                    *p = 0;
+                    p += 1;
+                    j -= 1;
+                    arg0 += 1;
+                } while (j != -1);
+            }
+            more = arg0 < arg1;
+            goto block_9;
+        }
+        return 8;
+block_9:
+        if (more != 0) {
+            goto loop_1;
+        }
+    }
+    return 0;
+}
+"#, "");
+        assert!(made.iter().any(|t| !t.contains("more") && !t.contains("goto") && t.contains("j--") && t.contains("D_80010000[arg0] = 0;") && t.contains("arg0 < arg1") && t.matches("v = bits & 3;").count() == 1), "{made:#?}");
     }
 }
