@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "shared_ret0_tail_after_return1",
+  "description": "Threads two `return 0;` exits (an earlier `store; return 0;` and a tail `if (cond) { return 0; } } return 1;`) to a single `ret0: return 0;` label placed after `return 1;`. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), this reproduces a standalone `move $v0, $zero` label right after `j .Lend; addiu $v0, $zero, 1` and eliminates the early `move $v0, $zero` emitted before `addiu $v1, $zero, 1; j .Lend; sw $v1`. Case: rainbow-six func_80033718 (164 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 180 -> 0.",
+  "families": [
+    "shared_ret0_tail_after_return1"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind1>[ \\t]*)(?P<store>[A-Za-z_][\\w.>\\[\\]-]*[ \\t]*=[ \\t]*1;)[ \\t]*\\n(?P=ind1)return[ \\t]+0;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "j[ \\t]+\\S+\\n[ \\t]*addiu[ \\t]+\\$v0,[ \\t]*\\$zero,[ \\t]*(?:0x1|1)\\n(?:\\.L\\w+:\\n)?[ \\t]*(?:addu|move)[ \\t]+\\$v0,[ \\t]*\\$zero,[ \\t]*\\$zero"
+        }
+      ],
+      "replace": "{ind1}{store}\n{ind1}goto ret0;"
+    },
+    {
+      "match": "^(?P<ind2>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n;{}]+)\\)[ \\t]*\\{\\n[ \\t]*return[ \\t]+0;\\n(?P=ind2)\\}\\n(?P<cbrace>[ \\t]*)\\}\\n(?P<r1ind>[ \\t]*)return[ \\t]+1;\\n(?P<fend>\\})",
+      "required": true,
+      "replace": "{ind2}if ({cond}) {\n{ind2}    goto ret0;\n{ind2}}\n{cbrace}}\n{r1ind}return 1;\nret0:\n{r1ind}return 0;\n{fend}"
+    }
+  ],
+  "children": {
+    "all": "shared_ret0_tail_after_return1"
+  }
+}
