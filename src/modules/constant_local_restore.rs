@@ -108,6 +108,33 @@ fn st(t: &[char]) -> String {
 type Found = (Vec<(usize, usize)>, Vec<(usize, usize)>, Text);
 
 /// `_locals(source, name)`.
+/// Whether the `&` that ends `before` takes an address. After `)` it does when the group is a cast (`(s32 *) &x`), and masks
+/// when the group is an operand: `(p->m0) & x`, `f(a) & x`, `(a + 1) & x`.
+fn address_of(before: &[char]) -> bool {
+    if re(r"[\w\]]\s*&$").search(before, 0).is_some() {
+        return false;
+    }
+    let left = rstrip(&before[..before.len() - 1]);
+    if left.last() != Some(&')') {
+        return true;
+    }
+    let mut depth = 0;
+    let Some(open) = (0..left.len()).rev().find(|&k| {
+        depth += match left[k] {
+            ')' => 1,
+            '(' => -1,
+            _ => 0,
+        };
+        depth == 0
+    }) else {
+        return true;
+    };
+    if re(r"\w\Z").search(rstrip(&left[..open]), 0).is_some() && re(r"\b(?:return|if|while|case|sizeof)\s*\Z").search(&left[..open], 0).is_none() {
+        return false;
+    }
+    re(r"\s*[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*[\s*]*\Z").match_at(&left[open + 1..left.len() - 1], 0).is_some()
+}
+
 fn locals(source: &[char], name: &[char]) -> Result<Vec<Found>, ()> {
     let Some(part) = view(source, name) else { return Ok(vec![]) };
     let clean = &part.clean;
@@ -163,7 +190,7 @@ fn locals(source: &[char], name: &[char]) -> Result<Vec<Found>, ()> {
             let written = written_re.match_at(after, 0).is_some()
                 || ends("++")
                 || ends("--")
-                || (ends("&") && !ends("&&") && re(r"[\w\]]\s*&$").search(before, 0).is_none());
+                || (ends("&") && !ends("&&") && address_of(before));
             if written || value.is_none() {
                 broke = true;
                 break;
@@ -257,6 +284,17 @@ mod tests {
         assert_eq!(run(&SRC.replace("mark = n;", "mark = 1;")), vec![exact()]);
         let apart = SRC.replace("    mark = n;\n    p = g(arg0);\n", "    p = g(arg0);\n    mark = n;\n");
         assert_eq!(run(&apart), vec![exact()]);
+    }
+
+    #[test]
+    fn a_mask_after_a_group_reads_the_local() {
+        let of = |e: &str| run(&format!("s32 f(Rec *p, s32 a) {{\n    u32 lit;\n\n    lit = 0xFFFFFF;\n    return {e};\n}}\n"));
+        assert_eq!(of("(((Rec *) p)->m0) & lit").len(), 1);
+        assert_eq!(of("g(a) & lit").len(), 1);
+        assert_eq!(of("(a + 4) & lit").len(), 1);
+        assert!(of("*(s32 *) &lit").is_empty());
+        assert!(of("g(&lit)").is_empty());
+        assert!(of("(s32) &lit").is_empty());
     }
 
     #[test]
