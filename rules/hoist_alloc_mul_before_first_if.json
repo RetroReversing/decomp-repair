@@ -8,7 +8,7 @@
     "mips"
   ],
   "order": 96,
-  "description": "When target MIPS assembly computes a scaled parameter (`sll ...; addu ...; sll $s1, ...`) before the function's first `beqz`, hoisting `s32 __dr_size = arg * expr;` from inside a guarded call `alloc(arg * expr)` up to the top of the function (just after C89 declarations) matches KMC GCC 2.7.2's saved-register hoisting. Case: `func_80006CF0` (39 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), 914 -> 0 (note `saved_best`'s `kind = 0;` -> `*p = 0;` is already covered by `single_use_inline`).",
+  "description": "When target MIPS assembly computes a scaled parameter (`sll ...; addu ...; sll $s1, ...`) before the function's first `beqz`, hoisting `s32 __dr_size = arg * expr;` from inside a guarded call `alloc(arg * expr)` up to the top of the function (just after C89 declarations) matches KMC GCC 2.7.2's saved-register hoisting. Case: `func_80006CF0` (39 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), 914 -> 0 (note `saved_best`'s `kind = 0;` -> `*p = 0;` is already covered by `single_use_inline`). Widened the gap before `sll $s[1-7]` from 80 chars to up to 6 lines and allowed an optional blank line after declarations so 2-step multiplies interleaved with global loads (e.g. `rainbow-six` `func_80005090`, 89 insns, 1864 -> 0 under `gcc-2.7.2-kmc -O2 -g`) also match.",
   "gate": [
     {
       "asm_has": [
@@ -19,10 +19,10 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<d1>@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<d2>(?:[ \\t]*@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)?)(?P<d3>(?:[ \\t]*@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)?)(?P<mid>(?:[ \\t]*if\\b[\\s\\S]*?))(?P<call>\\b@IDENT@[ \\t]*\\()[ \\t]*(?P<mul>(?P<arg>arg\\d+)[ \\t]*\\*[ \\t]*(?:sizeof\\([^()]+\\)|0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
+      "match": "^(?P<lead>[ \\t]*)(?P<d1>@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)(?P<d2>(?:[ \\t]*@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)?)(?P<d3>(?:[ \\t]*@IDENT@[ \\t*]+@IDENT@[ \\t]*;[ \\t]*\\n)?)(?P<blank>[ \\t]*\\n)?(?P<mid>(?:[ \\t]*if\\b[\\s\\S]*?))(?P<call>\\b@IDENT@[ \\t]*\\()[ \\t]*(?P<mul>(?P<arg>arg\\d+)[ \\t]*\\*[ \\t]*(?:sizeof\\([^()]+\\)|0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)",
       "where": [
         {
-          "asm_matches": "^sll \\$\\w+, \\$s0, \\d+\\naddu \\$\\w+, \\$\\w+, \\$s0\\n[\\s\\S]{0,80}?sll \\$s[1-7], \\$\\w+, \\d+"
+          "asm_matches": "^sll \\$\\w+, \\$s0, \\d+\\naddu \\$\\w+, \\$\\w+, \\$s0\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sll \\$s[1-7], \\$\\w+, \\d+"
         },
         {
           "group_lacks": {
@@ -31,7 +31,7 @@
           }
         }
       ],
-      "replace": "{lead}{d1}{d2}{d3}{lead}s32 __dr_size = {mul};\n{mid}{call}__dr_size)"
+      "replace": "{lead}{d1}{d2}{d3}{lead}s32 __dr_size = {mul};\n{blank}{mid}{call}__dr_size)"
     }
   ],
   "children": {
