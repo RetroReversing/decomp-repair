@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "struct_pad_array_to_index_plus_one",
+  "description": "A struct member array preceded by a pad equal to one element size (`u8 pad[S]; T arr[N];`) indexed as `arr[i]`, rewritten as `T arr[N + 1];` indexed as `arr[i + 1]` when the target assembly initializes the loop's byte offset register to `S` (`addiu $sK, $zero, S`) instead of `0`. On KMC GCC 2.7.2 `-O2 -g`, `pad[S]` + `arr[i]` starts the offset register at `0` and folds `S` into the field offset (`lw $v1, (S+F)($v0)`), whereas `arr[N + 1]` + `arr[i + 1]` starts the offset register at `S` and loads from `F($v0)`. Case: a 47-instruction N64 slot updater (rainbow-six func_8002AB3C, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 350 -> 0.",
+  "families": [
+    "struct_pad_array_to_index_plus_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "(?P<lead>[ \\t]*)u8[ \\t]+pad0?\\[(?P<sz>0[xX][0-9A-Fa-f]+)\\];[ \\t]*\\n[ \\t]*(?P<ty>@IDENT@)[ \\t]+(?P<arr>@IDENT@)\\[(?P<n>[1-9][0-9]*)\\];",
+      "where": [
+        {
+          "asm_matches": "(?i)addiu\\s+\\$s\\d+,\\s*\\$zero,\\s*{sz}\\b"
+        }
+      ],
+      "replace": "{lead}{ty} {arr}[{=n + 1}];"
+    },
+    {
+      "required": true,
+      "companion": true,
+      "match": "->(?P<arr>@SAME:arr@)\\[(?P<idx>@IDENT@)\\]",
+      "replace": "->{arr}[{idx} + 1]"
+    }
+  ],
+  "children": {
+    "all": "struct_pad_array_to_index_plus_one"
+  }
+}
