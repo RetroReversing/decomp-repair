@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "scaled_offset_local_word_row_index",
+  "description": "A row's byte offset kept in a local and added to a global byte pointer at every access, `off = i * 12; *(s32 *)(G + off + 4) = v; if (*(s32 *)(G + off) == 0) ..`, written as a subscript of a row of words each time: `((Row *) G)[i].w[1]`, the local gone. GCC then computes the scaled index after the pointer's load, adds it first (`addu $a0, $s1, $a0`) and shares it across the calls by cse, where the local puts the pointer first and moves a store before a later call's arguments. Only word reads and writes, a stride and offsets that are multiples of 4, and no other use of the local. Case: a 40-instruction N64 resource loader (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 390 -> 0.",
+  "families": [
+    "scaled_offset_local_word_row_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:@INTEGER@[ \\t]+)?(?P<o>@IDENT@) = (?P<i>@IDENT@) \\* (?P<k>(?:0[xX][0-9A-Fa-f]*[048cC]|(?:\\d*[02468])?[048]|\\d*[13579][26]));[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "optional": true,
+          "match": "\\*\\((?:s32|int) \\*\\)[ ]?\\((?P<g>@IDENT@) \\+ {o} \\+ (?P<c>(?:0[xX][0-9A-Fa-f]*[048cC]|(?:\\d*[02468])?[048]|\\d*[13579][26]))\\)",
+          "replace": "((__row_{o} *) {g})[{i}].w[{=c / 4}]"
+        },
+        {
+          "region": "after",
+          "optional": true,
+          "match": "\\*\\((?:s32|int) \\*\\)[ ]?\\((?P<h>@IDENT@) \\+ {o}\\)",
+          "replace": "((__row_{o} *) {h})[{i}].w[0]"
+        }
+      ],
+      "must_vanish": [
+        "o"
+      ],
+      "declare_above": "typedef struct { s32 w[{=k / 4}]; } __row_{o};",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "scaled_offset_local_word_row_index"
+  }
+}
