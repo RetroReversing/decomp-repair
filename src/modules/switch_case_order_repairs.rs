@@ -6,6 +6,11 @@
 //! before each `break`'s jump with the code before the switch's end first, then with the other arms', so which arm stands
 //! last says which arms share a tail and where the shared copy stays (a 600-instruction GBA text editor whose target kept
 //! one of five equal tails apart, GCC 3.0 -O2: 3760 -> 0 with every arm's own C unchanged).
+//!
+//! A Thumb switch through a jump table (`ldr r3, [r3, r2]; mov pc, r3`) has its table right after the jump, whether the
+//! listing decoded it or shows its bytes, so the arms are offered in the order of the addresses in it, whatever their
+//! number: that is the order the source had them in, but for arms whose code was cross-jumped into another's. m2c and a
+//! plain reading write them by value (a 160-instruction GBA text editor's five arms, GCC 3.0 -O2: 3430 -> 250).
 use super::csource::{blank, find, strip};
 use super::goto_structure_repairs::Arena;
 use super::mips_returns::instructions;
@@ -267,6 +272,99 @@ fn hoisted_orders(texts: &[Text], runs: &[Vec<i128>]) -> Vec<Vec<usize>> {
     orders
 }
 
+/// A Thumb jump table read from the listing: the addresses by index, the value index 0 stands for, and the address an
+/// index past the table goes to.
+struct ThumbTable {
+    targets: Vec<i128>,
+    base: i128,
+    beyond: Option<i128>,
+}
+
+fn thumb_tables(asm: &[char]) -> Vec<ThumbTable> {
+    let text: String = asm.iter().collect();
+    let hex = |w: &str| i128::from_str_radix(w.trim_start_matches("0x").trim_start_matches("0X"), 16).ok();
+    let immediate = |w: Option<&&str>| -> Option<i128> {
+        let w = w?.strip_prefix('#')?;
+        if w.starts_with("0x") || w.starts_with("0X") { hex(w) } else { w.parse().ok() }
+    };
+    // a label the listing makes from an address: `_080038E8`
+    let label = |w: &str| w.strip_prefix('_').filter(|h| h.len() == 8).and_then(hex);
+    let mut out = vec![];
+    let (mut count, mut base, mut beyond): (Option<i128>, i128, Option<i128>) = (None, 0, None);
+    let mut reading: Option<(usize, Vec<i128>, Vec<i128>)> = None; // entries wanted, bytes not yet a word, words
+    for line in text.lines() {
+        let code = line.split('@').next().unwrap_or("").replace(',', " ");
+        let words: Vec<&str> = code.split_whitespace().collect();
+        let Some(&op) = words.first() else { continue };
+        if let Some((wanted, bytes, entries)) = reading.as_mut() {
+            let mut data = op.ends_with(':') || op.starts_with(".align");
+            if op == ".byte" {
+                data = true;
+                bytes.extend(words[1..].iter().filter_map(|w| hex(w)));
+                while bytes.len() >= 4 {
+                    entries.push(bytes.drain(..4).enumerate().map(|(i, b)| b << (8 * i)).sum());
+                }
+            } else if op == ".4byte" || op == ".word" {
+                data = true;
+                entries.extend(words[1..].iter().filter_map(|w| label(w).or_else(|| hex(w))));
+            }
+            if entries.len() >= *wanted {
+                entries.truncate(*wanted);
+                // every entry is a halfword's address close to the others, or these bytes are no table
+                let near = entries.iter().max().zip(entries.iter().min()).is_some_and(|(a, b)| a - b < 0x8000 && *b > 0x10000);
+                if near && entries.iter().all(|e| e % 2 == 0) {
+                    out.push(ThumbTable { targets: std::mem::take(entries), base, beyond });
+                }
+            } else if data {
+                continue;
+            }
+            reading = None;
+            (count, base, beyond) = (None, 0, None);
+        }
+        if op.ends_with(':') || op == "bl" {
+            (count, base, beyond) = (None, 0, None);
+        } else if op == "subs" || op == "sub" {
+            base = immediate(words.last()).unwrap_or(0);
+        } else if op == "cmp" {
+            count = immediate(words.last()).map(|n| n + 1);
+        } else if op == "bhi" {
+            beyond = words.get(1).and_then(|w| label(w));
+        } else if op == "mov" && words.get(1) == Some(&"pc") {
+            if let Some(n) = count.filter(|n| (2..=512).contains(n)) {
+                reading = Some((n as usize, vec![], vec![]));
+            }
+        }
+    }
+    out
+}
+
+/// The arms in the order of their code in the target, by the first jump table that has every case (`None`: none has, or
+/// they are in that order).
+fn table_order(groups: &[Group], texts: &[Text], tables: &[ThumbTable]) -> Option<Vec<usize>> {
+    // an arm that runs off the switch's end can't stand before another
+    let leaves = re(r"\b(?:break|continue|return\b[^;]*|goto\s+\w+)\s*;[\s}]*$");
+    if leaves.search(texts.last()?, 0).is_none() {
+        return None;
+    }
+    let addresses = tables.iter().find_map(|table| {
+        groups
+            .iter()
+            .map(|g| {
+                g.2.iter()
+                    .map(|v| match v {
+                        Some(v) => usize::try_from(v - table.base).ok().and_then(|i| table.targets.get(i).copied()),
+                        None => table.beyond,
+                    })
+                    .collect::<Option<Vec<i128>>>()
+                    .and_then(|a| a.into_iter().min())
+            })
+            .collect::<Option<Vec<i128>>>()
+    })?;
+    let mut order: Vec<usize> = (0..groups.len()).collect();
+    order.sort_by_key(|&i| addresses[i]);
+    order.iter().enumerate().any(|(i, &k)| i != k).then_some(order)
+}
+
 fn variants_r(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(Text, Text)>> {
     let Some(sp) = find(source, name) else { return Ok(vec![]) };
     let clean = blank(source);
@@ -283,6 +381,7 @@ fn variants_r(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(Text, Text
     let mut last: Vec<Text> = vec![];
     let lower_targets = lower_empty_targets(asm)?;
     let region = &clean[opening..end];
+    let tables = thumb_tables(asm);
     for hit in finditer(&re(r"\bswitch\s*\("), region, 0, region.len()) {
         let paren = opening + hit[1].unwrap() - 1;
         let Some(after) = close(&clean, paren, '(', ')').filter(|&e| e != 0) else { continue };
@@ -296,7 +395,7 @@ fn variants_r(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(Text, Text
             continue;
         }
         let texts: Vec<Text> = groups.iter().map(|g| { let mut t = rstrip_nl_space(&source[g.0..g.1]).to_vec(); t.push('\n'); t }).collect();
-        for order in hoisted_orders(&texts, &hoisted_runs(asm)) {
+        for order in table_order(&groups, &texts, &tables).into_iter().chain(hoisted_orders(&texts, &hoisted_runs(asm))) {
             let first = source[..groups[0].0].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
             let stop = source[..(body_close - 1).min(source.len())].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
             let mut text = source[..first].to_vec();
@@ -448,5 +547,35 @@ mod hoisted_order_tests {
         // an arm that falls into the next one keeps its place, and so do all
         let falls = build(&[1, 2, 3, 4, 5]).replacen("        }\n        break;\n    case 3", "        }\n    case 3", 1);
         assert!(run(&falls).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "void f(u32 key) {\n    switch (key) {\n    case 0:\n        a();\n        break;\n    case 1:\n        b();\n        break;\n    case 2:\n        c();\n        break;\n    case 3:\n        d();\n        break;\n    case 4:\n        return;\n    }\n    e();\n}\n";
+
+    fn first_order(asm: &str) -> Option<Vec<char>> {
+        let made = variants(&cs(SOURCE), &cs("f"), &cs(asm)).unwrap();
+        made.first().map(|(_, t)| {
+            let text: String = t.iter().collect();
+            text.split("case ").skip(1).map(|p| p.chars().next().unwrap()).collect()
+        })
+    }
+
+    #[test]
+    fn arms_follow_the_addresses_of_a_thumb_jump_table() {
+        let head = "f:\n\tcmp r4, #0x04\n\tbhi _08001060\n\tldr r2, _08001080 @ =0x08001010\n\tlsls r3, r4, #0x02\n\tldr r3, [r3, r2]\n\tmov pc, r3\n";
+        // arms at 0x1030, 0x1040, 0x1024, 0x1050, 0x1038
+        let bytes = "\t.byte 0x30, 0x10, 0x00, 0x08, 0x40, 0x10, 0x00, 0x08, 0x24, 0x10, 0x00, 0x08\n\t.byte 0x50, 0x10, 0x00, 0x08, 0x38, 0x10, 0x00, 0x08, 0x40, 0x4A\n";
+        let words = "_08001010:\n\t.4byte _08001030\n\t.4byte _08001040\n\t.4byte _08001024\n\t.4byte _08001050\n\t.4byte _08001038\n_08001024:\n\tbl c\n";
+        for table in [bytes, words] {
+            assert_eq!(first_order(&format!("{head}{table}")), Some(vec!['2', '0', '4', '1', '3']), "{table}");
+        }
+        // no table: the first child is an arm moved to the end, as before
+        assert_eq!(first_order("f:\n\tbx lr\n"), Some(vec!['0', '1', '2', '4', '3']));
+        // bytes that are no addresses
+        assert_eq!(first_order(&format!("{head}\t.byte {}\n", ["0xFF"; 20].join(", "))), Some(vec!['0', '1', '2', '4', '3']));
     }
 }

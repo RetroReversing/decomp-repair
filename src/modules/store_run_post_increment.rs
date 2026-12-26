@@ -66,7 +66,8 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         let p: String = escape(&pointer).iter().collect();
         let word = re(&format!(r"(?<![\w.>]){p}\b"));
         let r0 = hits[run[0]][0].unwrap();
-        if re(&format!(r"\b{IDENT}\s*\*\s*{p}\s*[;=]")).search(slice(&clean, part.opening, r0), 0).is_none() { continue; }
+        // (a pointer to a named type, or to `__typeof__(..)`, as the library's own rules declare one)
+        if re(&format!(r"(?:\b{IDENT}|\b__typeof__\s*\([^;{{}}]*\))\s*\*\s*{p}\s*[;=]")).search(slice(&clean, part.opening, r0), 0).is_none() { continue; }
         if re(r"(?:\A|[;{}:])\s*\Z").search(slice(&clean, 0, r0), 0).is_none() { continue; }
         if run.iter().any(|&h| word.search(grp(&clean, &hits[h], 4).unwrap(), 0).is_some()) { continue; }
         let tail = slice(&clean, hits[*run.last().unwrap()][1].unwrap(), part.end);
@@ -103,5 +104,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "store_run_post_increment.variants" => Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(f), s(t)])))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn steps_a_pointer_declared_by_name_or_by_typeof() {
+        for kind in ["u8 ", "__typeof__(g->text[0]) "] {
+            let source = format!("void f(int c) {{\n    {kind}*p;\n    p = find(c);\n    *p = c;\n    p[1] = 0;\n}}\n");
+            let made: Vec<String> = variants(&cs(&source), &cs("f")).unwrap().iter().map(|(_, t)| t.iter().collect()).collect();
+            assert!(made.contains(&source.replace("*p = c;\n    p[1] = 0;", "*p++ = c;\n    p[0] = 0;")), "{kind}: {made:?}");
+        }
+        assert!(variants(&cs("void f(int c) {\n    *p = c;\n    p[1] = 0;\n}\n"), &cs("f")).unwrap().is_empty());
     }
 }

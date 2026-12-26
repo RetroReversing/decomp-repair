@@ -15,6 +15,16 @@
 //! The object's address uses are written as the array's name; where it is also read or written as a value, the array
 //! keeps the declared type and those uses become `spN[0]`. One child sizes every undersized object at once (each at its
 //! call length, else its room), then one per object and size.
+//!
+//! An object already declared as an array keeps its element type and gets the count its room holds (`s32 sp4[16]` with
+//! 16 bytes of room: `s32 sp4[4]`): uses like `(&sp4[0])[i]` stay as they are, so bytes in their place would be another
+//! program that happens to score better. GCC gives the first declared local the highest address, so the child that sizes
+//! the objects is also offered with their declarations in that order (offset 0 last).
+//!
+//! `arm_stack_store_into_object`: the word m2c passes as a last argument because the target stores it at `[sp]` before
+//! the call (`f(p, sp, 0)`), when that is no argument: the call's own register for it is never set, and only a fifth
+//! argument goes on the stack. The object at sp+0 is what the call takes, so the store goes into it
+//! (`*(s32 *)sp = 0; f(p, sp);`) and the prototype loses the parameter.
 use std::collections::HashSet;
 
 use super::integer_repair_support::{edit, view};
@@ -23,7 +33,7 @@ use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "arm_frame_stack_object",
-    families: &["arm_frame_stack_object"],
+    families: &["arm_frame_stack_object", "arm_stack_store_into_object"],
     needs: &["source", "name", "asm"],
     order: 93,
     lanes: &["draft", "beam", "local"],
@@ -33,6 +43,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const FAMILY: &str = "arm_frame_stack_object";
+const STORE_FAMILY: &str = "arm_stack_store_into_object";
 const LARGEST: i64 = 0x4000;
 const LIMIT: usize = 24;
 type Text = Vec<char>;
@@ -127,6 +138,8 @@ struct Object {
     name: String,
     kind: String,
     element: i64,
+    /// Declared as an array: its element type is known, and its uses rely on it.
+    array: bool,
     /// `type name` or `type name[n]` in the declaration.
     declaration: (usize, usize),
     /// `&name` spans (rewritten to `name`).
@@ -137,20 +150,49 @@ struct Object {
 }
 
 impl Object {
-    fn edits(&self, size: i64) -> Vec<Edit> {
-        let typed = if self.values.is_empty() && !self.kind.ends_with('*') && self.element != 1 {
+    /// The declaration with a new size, without its semicolon.
+    fn declared(&self, size: i64) -> String {
+        let typed = if !self.array && self.values.is_empty() && !self.kind.ends_with('*') && self.element != 1 {
             ("u8".to_string(), size)
         } else {
             (self.kind.clone(), size / self.element)
         };
         let count = if typed.1 > 9 { format!("0x{:X}", typed.1) } else { typed.1.to_string() };
         let space = if typed.0.ends_with('*') { "" } else { " " };
-        let mut out: Vec<Edit> =
-            vec![(self.declaration.0, self.declaration.1, cs(&format!("{}{space}{}[{count}]", typed.0, self.name)))];
+        format!("{}{space}{}[{count}]", typed.0, self.name)
+    }
+
+    fn edits(&self, size: i64) -> Vec<Edit> {
+        let mut out = vec![(self.declaration.0, self.declaration.1, cs(&self.declared(size)))];
+        out.extend(self.uses());
+        out
+    }
+
+    fn uses(&self) -> Vec<Edit> {
+        let mut out: Vec<Edit> = vec![];
         out.extend(self.addressed.iter().map(|&(a, b)| (a, b, cs(&self.name))));
         out.extend(self.values.iter().map(|&(a, b)| (a, b, cs(&format!("{}[0]", self.name)))));
         out
     }
+}
+
+/// A call's or a prototype's list cut at its own commas.
+fn arguments(list: &str) -> Vec<String> {
+    let mut parts = vec![String::new()];
+    let mut depth = 0i32;
+    for c in list.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(String::new());
+                continue;
+            }
+            _ => {}
+        }
+        parts.last_mut().unwrap().push(c);
+    }
+    parts
 }
 
 /// The constant arguments of the calls that take `name` (or `&name`) as an argument.
@@ -160,24 +202,132 @@ fn call_lengths(body: &str, name: &str) -> Vec<i64> {
     let own = re(&format!(r"^\s*(?:\([^()]*\*\s*\)\s*)?(?&)?\s*{name}\s*$"));
     let mut out = vec![];
     for m in finditer(&pattern, &chars, 0, chars.len()) {
-        let arguments = s(group(&chars, &m, 2));
-        let mut parts = vec![String::new()];
-        let mut depth = 0i32;
-        for c in arguments.chars() {
-            match c {
-                '(' => depth += 1,
-                ')' => depth -= 1,
-                ',' if depth == 0 => {
-                    parts.push(String::new());
-                    continue;
-                }
-                _ => {}
-            }
-            parts.last_mut().unwrap().push(c);
-        }
+        let parts = arguments(&s(group(&chars, &m, 2)));
         if parts.iter().any(|p| own.search(&cs(p), 0).is_some()) {
             out.extend(parts.iter().filter_map(|p| number(p)));
         }
+    }
+    out
+}
+
+/// For each `bl callee`, whether the straight code above it stores a word at `[sp]` and never sets the register of
+/// argument `last` (0 to 3). Before the first call that register may still hold one of the function's own `parameters`.
+fn stack_words(asm: &str, callee: &str, last: usize, parameters: usize) -> Vec<bool> {
+    let mut out = vec![];
+    let (mut stored, mut set) = (false, last < parameters);
+    let register = format!("r{last}");
+    let mut begun = false;
+    for line in asm.lines() {
+        let code = line.split('@').next().unwrap_or("").replace(',', " , ").to_ascii_lowercase();
+        let words: Vec<&str> = code.split_whitespace().filter(|w| *w != ",").collect();
+        let Some(&op) = words.first() else { continue };
+        if op.starts_with('.') || op.contains("func_start") {
+            continue;
+        }
+        if op.ends_with(':') {
+            if !begun {
+                continue; // the function's own label
+            }
+            // a branch may arrive here with the register set
+            (stored, set) = (false, true);
+            continue;
+        }
+        begun = true;
+        if op == "bl" {
+            if words.get(1) == Some(&callee.to_ascii_lowercase().as_str()) {
+                out.push(stored && !set);
+            }
+            // the call destroys r0 to r3: what they held before it is no argument of the next one
+            (stored, set) = (false, false);
+            continue;
+        }
+        if op.starts_with('b') && !op.starts_with("bic") {
+            continue;
+        }
+        if op == "str" {
+            let address = words[2..].concat();
+            stored |= address == "[sp]"
+                || address.strip_prefix("[sp#").and_then(|v| number(v.strip_suffix(']')?)) == Some(0);
+        } else if op.starts_with("ldm") || op == "pop" {
+            set = true;
+        } else if !op.starts_with("str") && !op.starts_with("cmp") && !op.starts_with("cmn") && !op.starts_with("tst") {
+            set |= words.get(1) == Some(&register.as_str());
+        }
+    }
+    out
+}
+
+/// The last argument of a call that takes the object at sp+0, stored into that object instead (see the module's text).
+fn stores(source: &[char], clean: &[char], (opening, end): (usize, usize), asm: &str, bottom: &[(String, bool)]) -> Vec<Text> {
+    let mut out: Vec<Text> = vec![];
+    let mut done: HashSet<String> = HashSet::new();
+    let call = re(r"\b([A-Za-z_]\w*)[ \t]*\(((?:[^();{}]|\((?:[^();{}]|\([^();{}]*\))*\))*)\)");
+    let calls = finditer(&call, clean, opening, end);
+    let own = finditer(&re(r"\(([^{}]*)\)\s*$"), clean, clean[..opening].iter().rposition(|&c| matches!(c, ';' | '}')).map_or(0, |i| i + 1), opening);
+    let parameters = own.first().map_or(4, |m| arguments(&s(group(clean, m, 1))).iter().filter(|p| !matches!(p.trim(), "" | "void")).count());
+    let plain = re(r"^(?:\([A-Za-z_][\w \t]*\**\)[ \t]*)?-?\w+$");
+    for m in &calls {
+        let callee = s(group(clean, m, 1));
+        if !done.insert(callee.clone()) {
+            continue;
+        }
+        let same: Vec<_> = calls.iter().filter(|c| s(group(clean, c, 1)) == callee).collect();
+        let count = arguments(&s(group(clean, m, 2))).len();
+        if !(2..=4).contains(&count) {
+            continue;
+        }
+        let words = stack_words(asm, &callee, count - 1, parameters);
+        if words.len() != same.len() || !words.iter().all(|w| *w) {
+            continue;
+        }
+        let mut edits: Vec<Edit> = vec![];
+        for c in &same {
+            let list = s(group(clean, c, 2));
+            let parts = arguments(&list);
+            let value = parts[parts.len() - 1].trim().to_string();
+            let object = parts[..parts.len() - 1].iter().find_map(|p| {
+                bottom.iter().find(|(n, _)| re(&format!(r"^\s*(?:\([^()]*\*\s*\)\s*)?&?\s*{n}\s*$")).search(&cs(p), 0).is_some())
+            });
+            let (Some((object, array)), true) = (object, parts.len() == count && plain.search(&cs(&value), 0).is_some()) else {
+                break;
+            };
+            // the statement the call is in must be a plain one: the store goes on a line of its own above it
+            let mut start = c[0].unwrap();
+            while start > opening && !matches!(clean[start - 1], ';' | '{' | '}' | ':') {
+                start -= 1;
+            }
+            while clean[start].is_whitespace() {
+                start += 1;
+            }
+            let head = s(&clean[start..c[0].unwrap()]);
+            let guarded = re(r"\b(?:else|do|while|for|case)\b|&&|\|\||\?|\bif\b.*\)\s*$").search(&cs(&head), 0).is_some();
+            if guarded {
+                break;
+            }
+            let line = (opening..start).rev().find(|&i| clean[i] == '\n').map_or(start, |i| i + 1);
+            let lead = s(&clean[line..start]);
+            if !lead.trim().is_empty() {
+                break;
+            }
+            let address = if *array { object.clone() } else { format!("&{object}") };
+            edits.push((start, start, cs(&format!("*(s32 *) {address} = {value};\n{lead}"))));
+            let cut = c[4].unwrap() + list.chars().count() - parts[parts.len() - 1].chars().count() - 1;
+            edits.push((cut, c[5].unwrap(), vec![]));
+        }
+        if edits.len() != same.len() * 2 {
+            continue;
+        }
+        let prototype = re(&format!(r"\b{callee}[ \t]*\(((?:[^();{{}}]|\([^();{{}}]*\))*)\)[ \t]*;"));
+        for p in finditer(&prototype, clean, 0, opening) {
+            let list = s(group(clean, &p, 1));
+            let parts = arguments(&list);
+            if parts.len() == count {
+                let to = p[3].unwrap();
+                edits.push((to - parts[count - 1].chars().count() - 1, to, vec![]));
+            }
+        }
+        edits.sort_by_key(|e| e.0);
+        out.push(edit(source, &edits));
     }
     out
 }
@@ -187,15 +337,17 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let (opening, end) = (part.opening, part.end);
-    let declaration = re_m(r"^[ \t]*([A-Za-z_]\w*(?:[ \t]*\*+)?)([ \t]*)(sp([0-9A-F]+))([ \t]*\[[ \t]*(0x[0-9A-Fa-f]+|[0-9]+)[ \t]*\])?[ \t]*;");
+    let declaration = re_m(r"^[ \t]*([A-Za-z_]\w*(?:[ \t]*\*+)?)([ \t]*)(sp([0-9A-F]*))([ \t]*\[[ \t]*(0x[0-9A-Fa-f]+|[0-9]+)[ \t]*\])?[ \t]*;");
     let hits = finditer(&declaration, clean, opening, end);
-    let offsets: Vec<i64> = hits.iter().filter_map(|m| i64::from_str_radix(&s(group(clean, m, 4)), 16).ok()).collect();
+    // `sp` itself is the object at sp+0
+    let offset_of = |m: &Vec<Option<usize>>| i64::from_str_radix(&format!("0{}", s(group(clean, m, 4))), 16).ok();
+    let offsets: Vec<i64> = hits.iter().filter_map(offset_of).collect();
     let body = s(&clean[opening..end]);
     let mut objects: Vec<Object> = vec![];
     for m in &hits {
         let kind = s(group(clean, m, 1)).trim().to_string();
         let local = s(group(clean, m, 3));
-        let Ok(offset) = i64::from_str_radix(&s(group(clean, m, 4)), 16) else { continue };
+        let Some(offset) = offset_of(m) else { continue };
         let Some(element) = width(&kind) else { continue };
         let array = m[10].is_some();
         let old = if array {
@@ -274,22 +426,45 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         while stop > start && clean[stop - 1].is_whitespace() {
             stop -= 1;
         }
-        objects.push(Object { name: local, kind, element, declaration: (start, stop), addressed, values, sizes });
+        objects.push(Object { name: local, kind, element, array, declaration: (start, stop), addressed, values, sizes });
     }
     let mut out: Vec<(Text, Text)> = vec![];
     let mut seen: HashSet<Text> = HashSet::new();
-    let mut offer = |edits: Vec<Edit>| {
-        let child = edit(source, &edits);
+    let mut offer = |family: &str, child: Text| {
         if child != source && seen.insert(child.clone()) && out.len() < LIMIT {
-            out.push((cs(FAMILY), child));
+            out.push((cs(family), child));
         }
     };
     if objects.len() > 1 {
-        offer(objects.iter().flat_map(|o| o.edits(o.sizes[0])).collect());
+        offer(FAMILY, edit(source, &objects.iter().flat_map(|o| o.edits(o.sizes[0])).collect::<Vec<Edit>>()));
+    }
+    // the same with the frame's declarations written from its top down
+    let mut order: Vec<usize> = (0..hits.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(offset_of(&hits[i])));
+    if !objects.is_empty() && hits.iter().all(|m| offset_of(m).is_some()) && order.iter().enumerate().any(|(i, &j)| i != j) {
+        let line = |i: usize| (hits[i][2].unwrap(), hits[i][0].unwrap() + s(group(clean, &hits[i], 0)).chars().count() - 1);
+        let mut edits: Vec<Edit> = objects.iter().flat_map(Object::uses).collect();
+        for (i, &j) in order.iter().enumerate() {
+            let (a, b) = line(j);
+            let text = match objects.iter().find(|o| o.declaration.0 == a) {
+                Some(o) => cs(&o.declared(o.sizes[0])),
+                None => source[a..b].to_vec(),
+            };
+            let (a, b) = line(i);
+            edits.push((a, b, text));
+        }
+        offer(FAMILY, edit(source, &edits));
     }
     for object in &objects {
         for &size in &object.sizes {
-            offer(object.edits(size));
+            offer(FAMILY, edit(source, &object.edits(size)));
+        }
+    }
+    let bottom: Vec<(String, bool)> =
+        hits.iter().filter(|m| offset_of(m) == Some(0)).map(|m| (s(group(clean, m, 3)), m[10].is_some())).collect();
+    if !bottom.is_empty() {
+        for child in stores(source, clean, (opening, end), &s(asm), &bottom) {
+            offer(STORE_FAMILY, child);
         }
     }
     out
@@ -333,6 +508,50 @@ mod tests {
         );
     }
 
+    fn children(src: &str, asm: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &cs(asm)).iter().map(|(_, t)| s(t)).collect()
+    }
+
+    #[test]
+    fn an_array_keeps_its_element_type() {
+        let asm = "f:\n push {lr}\n sub sp, #0x14\n bl fill\n";
+        let src = "s32 f(void) {\n    s32 sp4[16];\n    s32 sp0;\n    s32 i;\n    fill(&sp4[0], &sp0);\n    return (&sp4[0])[i] + sp0;\n}\n";
+        let res = children(src, asm);
+        assert_eq!(res, vec![src.replace("sp4[16]", "sp4[4]")]);
+    }
+
+    #[test]
+    fn orders_the_declarations_from_the_top_of_the_frame() {
+        let asm = "f:\n push {lr}\n sub sp, #0x28\n bl fill\n";
+        let src = "void f(void) {\n    s32 sp0;\n    u8 sp20[8];\n\n    fill(&sp0, sp20);\n}\n";
+        let res = children(src, asm);
+        assert_eq!(res.len(), 2, "{res:?}");
+        assert!(res.iter().any(|t| t.contains("    u8 sp20[8];\n    u8 sp0[0x20];\n\n    fill(sp0, sp20);")), "{res:?}");
+        assert!(res.iter().any(|t| t.contains("    u8 sp0[0x20];\n    u8 sp20[8];\n")), "{res:?}");
+    }
+
+    const STORED: &str = "void begin(s32 *, void *, s32);\n\nvoid f(s32 *p) {\n    u8 sp[256];\n    s32 sp20;\n\n    begin(p, sp, 0);\n    finish(sp, &sp20);\n}\n";
+
+    #[test]
+    fn a_word_stored_at_the_bottom_of_the_frame_goes_into_its_object() {
+        let asm = "f:\n push {r4, lr}\n sub sp, #0x28\n adds r4, r0, #0\n bl start\n movs r6, #0\n str r6, [sp, #0x000]\n adds r0, r4, #0\n mov r1, sp\n bl begin\n add r1, sp, #0x20\n mov r0, sp\n bl finish\n";
+        let res = children(STORED, asm);
+        let want = STORED.replace("void *, s32)", "void *)").replace("begin(p, sp, 0)", "*(s32 *) sp = 0;\n    begin(p, sp)");
+        assert!(res.contains(&want), "{res:?}");
+        assert!(res.iter().any(|t| t.contains("    u8 sp20[8];\n    u8 sp[0x20];\n")), "{res:?}");
+        // the same as the function's first call: a register its own parameters don't reach
+        let first = asm.replace("f:\n", "\tthumb_func_start f\nf: @ 0x08000000\n").replace(" bl start\n", "");
+        assert!(children(STORED, &first).contains(&want));
+        let three = STORED.replace("f(s32 *p)", "f(s32 *p, s32 b, s32 c)");
+        assert!(children(&three, &first).iter().all(|t| t.contains("begin(p, sp, 0)")));
+        // the third argument's register is set: a real argument
+        let real = children(STORED, &asm.replace("mov r1, sp\n bl begin", "mov r1, sp\n movs r2, #0\n bl begin"));
+        assert!(!real.is_empty() && real.iter().all(|t| t.contains("begin(p, sp, 0)")), "{real:?}");
+        // nothing is stored at sp+0
+        let kept = children(STORED, &asm.replace(" str r6, [sp, #0x000]\n", ""));
+        assert!(!kept.is_empty() && kept.iter().all(|t| t.contains("begin(p, sp, 0)")), "{kept:?}");
+    }
+
     #[test]
     fn offers_the_call_length_the_room_and_a_combined_child() {
         let asm = "f:\n sub sp, #0x20\n bl g\n";
@@ -340,7 +559,8 @@ mod tests {
         let res: Vec<String> = variants(&cs(src), &cs("f"), &cs(asm)).iter().map(|(_, t)| s(t)).collect();
         assert!(res[0].contains("s32 sp0[4];") && res[0].contains("char sp10[0x10];"), "{res:?}");
         assert!(res[0].contains("g(sp0, 0xA)") && res[0].contains("x = sp0[0];"), "{res:?}");
-        assert!(res.len() == 3, "{res:?}");
+        // combined, combined with the declarations from the top down, and one for each object
+        assert!(res.len() == 4, "{res:?}");
         // a buffer already the frame's size, and a function with no frame, get nothing
         let sized = "void f(void) {\n    u8 sp0[0x20];\n    g(sp0);\n}\n";
         assert!(variants(&cs(sized), &cs("f"), &cs(asm)).is_empty());
