@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "default_stub_forwards_swapped_callback_parameters",
+  "description": "A dispatcher `F(T a, U *b)` that calls the object's own callback with its parameters turned round, `cb(b, a)`, or a default stub when it is NULL, `if (cb == NULL) { stub(); return; }`, the stub drafted with no arguments because it ignores them: the target sets nothing up before the stub's call and keeps `b` in $a1 (`bnez $v1; move $v0, $a0; jal stub; nop`), because both parameters are passed on, `stub(a, b);`. Without them GCC gives `b` the register $a0 of the callback's first argument and copies both parameters at the entry. The search's copy of the second parameter (`b = b_in;`) goes with it: the arguments alone 215 -> 415, the copy alone 235, together 0. Case: a 15-instruction N64 callback dispatcher (KMC GCC 2.7.2 -G0 -mips3 -O2), 215 -> 0.",
+  "families": [
+    "default_stub_forwards_swapped_callback_parameters"
+  ],
+  "order": 64,
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(\\);(?=\\s*return;\\s*\\}[\\s{]*(?:do \\{ )*(?P<cb>@IDENT@)\\([^;()]*, (?P<a>@PARAM0@)\\);)",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?P<ta>\\w[\\w ]*(?: \\*+)?)"
+          }
+        },
+        {
+          "asm_matches": "^bnez (?P<r>\\$\\w+), .*\\n(?:addu|move) \\$v0, \\$a0(?:, \\$zero)?\\njal \\S+\\nnop\\n"
+        }
+      ],
+      "replace": "{lead}{f}({a}, @PARAM1@);"
+    },
+    {
+      "match": "^[ \\t]*(?P<x>@IDENT@) = (?P<p>@PARAM1@);\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:if|while|for|do|switch|goto|return)\\b"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){x}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "x"
+      ],
+      "drop_unused": [
+        "x"
+      ],
+      "companion": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[^\\n;(){}]*\\b)(?P<f>@SAME:f@)\\((?:void)?\\);",
+      "required": true,
+      "replace": "{lead}{f}();"
+    }
+  ],
+  "children": {
+    "all": "default_stub_forwards_swapped_callback_parameters"
+  }
+}
