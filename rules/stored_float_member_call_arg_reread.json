@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "stored_float_member_call_arg_reread",
+  "description": "A float member stored from an array element and passed to the call that follows (`p->f = arr[i]; fn(..., arr[i]);`), rewritten to read the argument back from the stored member (`p->f = arr[i]; fn(..., p->f);`). In GCC 2.7.2 (`-O2 -g`), re-reading `arr[i]` emits a second `lwc1` load and shifts `$sp` indexing, whereas passing `p->f` reuses the single float register loaded for the store (`lwc1 $fv0, 0x28($v0); swc1 $fv0, 0x8($s0); swc1 $fv0, 0x10($sp)`). Case: `func_80062A78` (126 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **750 -> 0**.",
+  "families": [
+    "stored_float_member_call_arg_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<place>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P<expr>@IDENT@\\[[^\\]\\n]+\\])[ \\t]*;(?P<mid>\\n[ \\t]*@IDENT@\\([^;\\n]+,[ \\t]*)(?P=expr)(?P<post>[ \\t]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^swc1 (?P<f>\\$f\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?swc1 (?P=f), "
+        }
+      ],
+      "replace": "{lead}{place} = {expr};{mid}{place}{post}"
+    }
+  ],
+  "children": {
+    "all": "stored_float_member_call_arg_reread"
+  }
+}
