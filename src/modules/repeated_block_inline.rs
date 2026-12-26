@@ -45,7 +45,7 @@ const PARAMS: usize = 6;
 const BLOCKS: usize = 3;
 const LONGEST: usize = 600;
 
-type Names = BTreeSet<String>;
+pub(super) type Names = BTreeSet<String>;
 
 /// A place in the function: which of its statement lists, and where in it.
 type Place = (usize, usize);
@@ -132,21 +132,23 @@ fn leaves(body: &[S]) -> bool {
     out(body, false, false) || body.iter().any(|s| matches!(s, S::Decl(_)))
 }
 
-fn quiet(e: &E) -> bool {
+pub(super) fn quiet(e: &E) -> bool {
     let mut quiet = true;
     walk(e, &mut |x| quiet &= !matches!(x, E::Call(..) | E::Asg(..) | E::Post(..) | E::Un("++" | "--", _) | E::Str(_) | E::Init(_)));
     quiet
 }
 
 /// Two runs read side by side into one: what differs becomes a parameter, a local each sets for itself keeps the first's name.
-struct Merge<'a> {
-    set: [&'a Names; 2],
+pub(super) struct Merge<'a> {
+    pub(super) set: [&'a Names; 2],
     /// The first run's own locals and what the second calls them.
-    pairs: BTreeMap<String, String>,
-    holes: Vec<(E, E)>,
+    pub(super) pairs: BTreeMap<String, String>,
+    pub(super) holes: Vec<(E, E)>,
+    /// How many values may differ.
+    pub(super) most: usize,
 }
 
-fn hole(k: usize) -> String {
+pub(super) fn hole(k: usize) -> String {
     format!("value{}", if k == 0 { String::new() } else { (k + 1).to_string() })
 }
 
@@ -172,7 +174,7 @@ impl Merge<'_> {
         }
         let k = self.holes.iter().position(|(x, y)| x == a && y == b).unwrap_or(self.holes.len());
         if k == self.holes.len() {
-            if k == HOLES {
+            if k == self.most {
                 return None;
             }
             self.holes.push((a.clone(), b.clone()));
@@ -181,7 +183,7 @@ impl Merge<'_> {
     }
 
     /// `place`: the expression is written to or its address taken, so it can't be a value handed over.
-    fn e(&mut self, a: &E, b: &E, place: bool) -> Option<E> {
+    pub(super) fn e(&mut self, a: &E, b: &E, place: bool) -> Option<E> {
         let kept = (self.pairs.clone(), self.holes.clone());
         if let Some(e) = self.same(a, b, place) {
             return Some(e);
@@ -308,7 +310,7 @@ impl Reader<'_> {
         let local = |names: Names| names.into_iter().filter(|n| self.types.contains_key(n)).collect::<Names>();
         let ((one, _), (two, _)) = (touched(x, &self.types), touched(y, &self.types));
         let (one, two) = (local(one), local(two));
-        let mut m = Merge { set: [&one, &two], pairs: BTreeMap::new(), holes: vec![] };
+        let mut m = Merge { set: [&one, &two], pairs: BTreeMap::new(), holes: vec![], most: HOLES };
         let body = m.list(x, y)?;
         Some((body, m.pairs, m.holes))
     }
@@ -528,9 +530,14 @@ fn own_mention(s: &S, name: &str) -> bool {
     found
 }
 
-/// `flags`: the compiler's. IDO's C front end has no inline functions.
+/// IDO's C front end has no inline functions.
+pub(super) fn no_inline(flags: &[String]) -> bool {
+    flags.iter().any(|f| f == "-non_shared" || f == "-Xcpluscomm" || f.starts_with("-Wab,"))
+}
+
+/// `flags`: the compiler's.
 pub fn variants(source: &[char], name: &[char], header: &[char], flags: &[String]) -> Vec<(Vec<char>, Vec<char>)> {
-    if flags.iter().any(|f| f == "-non_shared" || f == "-Xcpluscomm" || f.starts_with("-Wab,")) {
+    if no_inline(flags) {
         return vec![];
     }
     let name: String = name.iter().collect();
