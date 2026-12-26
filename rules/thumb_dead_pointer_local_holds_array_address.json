@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_dead_pointer_local_holds_array_address",
+  "description": "A local handed to a release call and dead after it, then a stack buffer filled by one call and passed to the next: the source reused the dead local for the buffer's address before the second call (`p = buf; g(.., p, ..)`), which gives the dead value and the buffer address one register and reorders the others. gcc-3.0-gba -Os, a message box (heap string freed, sprintf into a 0x200 buffer, show): the last step, 20 -> 0.",
+  "families": [
+    "thumb_dead_pointer_local_holds_array_address"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>(?P<p>@IDENT@) = [^;]*;[\\s\\S]*?\\b@IDENT@\\([^;]*\\b(?P=p)\\);[\\s\\S]*?\\b@IDENT@\\((?P<buf>@IDENT@), [^;]*\\);[ \\t]*\\n)(?P<l2>[ \\t]*)(?P<head>(?:return )?@IDENT@\\([^;]*?, )(?P=buf)(?P<tail>(?:, [^;]*)?\\);)",
+      "where": [
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{lead}{pre}{l2}{p} = {buf};\n{l2}{head}{p}{tail}"
+    }
+  ],
+  "children": {
+    "all": "thumb_dead_pointer_local_holds_array_address"
+  }
+}
