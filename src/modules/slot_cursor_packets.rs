@@ -200,6 +200,9 @@ impl Packets<'_> {
             }
             if let Some(at) = self.address(run, v) {
                 if n == self.cursor {
+                    if at < 0 {
+                        return Some(false);
+                    }
                     run.at = at;
                 } else {
                     self.copies.insert(n.to_string());
@@ -321,6 +324,36 @@ impl Packets<'_> {
         Some(())
     }
 
+    /// `cur[-2] = a; cur[-1] = b;`: the packet before the cursor written anew, as a step back and a packet.
+    fn rewound(&self, body: &mut Vec<S>) {
+        for s in body.iter_mut() {
+            for b in bodies_mut(s) {
+                self.rewound(b);
+            }
+        }
+        let own = BTreeSet::from([self.cursor.to_string()]);
+        let from = Run::default();
+        let word = |s: &S| match s {
+            S::Expr(E::Asg("=", a, v)) if !uses(v, self.cursor) => self.place(&from, a),
+            _ => None,
+        };
+        let Some(first) = body.iter().position(|s| matches!(word(s), Some(-8 | -4))) else { return };
+        let Some(n) = body[first + 1..].iter().position(|s| mentions(s, &own) || leaves(s) || !matches!(s, S::Expr(_))) else { return };
+        let last = first + 1 + n;
+        let (Some(a), Some(b)) = (word(&body[first]), word(&body[last])) else { return };
+        if (a, b) != (-8, -4) && (a, b) != (-4, -8) {
+            return;
+        }
+        let by = |op, k| asg(id(self.cursor), E::Cast(self.cursor_type.clone(), Box::new(bin(op, cast(Ty::to("s8"), id(self.cursor)), num(k)))));
+        for (k, at) in [(first, a + 8), (last, b + 8)] {
+            if let S::Expr(E::Asg(_, place, _)) = &mut body[k] {
+                **place = un("*", cast(Ty::to("s32"), bin("+", cast(Ty::to("s8"), id(self.cursor)), num(at))));
+            }
+        }
+        body.insert(last + 1, by("+", 8));
+        body.insert(first, by("-", 8));
+    }
+
     fn list(&mut self, body: &[S]) -> Option<Vec<S>> {
         self.list_from(body, None)
     }
@@ -396,7 +429,7 @@ impl Packets<'_> {
                 }
                 let starts = match s {
                     S::Expr(E::Asg("=", a, v)) => match &**a {
-                        E::Id(_) => self.address(&fresh, v).is_some() || self.steps(v),
+                        E::Id(_) => self.address(&fresh, v).is_some_and(|at| at >= 0) || self.steps(v),
                         a => self.place(&fresh, a).is_some(),
                     },
                     _ => false,
@@ -658,6 +691,7 @@ fn packets(source: &[char], name: &str, header: &[char], out: &mut Vec<(Text, Te
             let mut known = locals.clone();
             known.insert(cursor.clone(), ty.clone());
             let mut p = Packets { unit: &unit, cursor, cursor_type: ty.clone(), locals: known, bytes, made: 0, copies: BTreeSet::new(), late };
+            p.rewound(&mut sunken);
             let body = p.list(&sunken)?;
             (p.made > 1).then_some((body, p.copies))
         });
@@ -737,6 +771,15 @@ mod tests {
         assert!(found[0].contains("w1 = (s32) &A;") && found[0].contains("w1 = (s32) &B;"), "{}", found[0]);
         assert_eq!(found[0].matches("0xE7000000").count(), 1);
         assert_eq!(found[1].matches("0xE7000000").count(), 2);
+    }
+
+    #[test]
+    fn the_packet_before_the_cursor_written_anew_is_a_step_back() {
+        let two = "    sp10 = *out;\n    t = sp10;\n    sp10 = t + 8;\n    *(s32 *)((s8 *) t + 0) = 0xE7000000;\n    *(s32 *)((s8 *) t + 4) = 0;\n    if (c) {\n        *(s32 *)((s8 *) sp10 - 8) = c | 0xF2000000;\n        c = c * 2;\n        *(s32 *)((s8 *) sp10 - 4) = c;\n    }\n    g(0);\n    u = sp10;\n    sp10 = u + 8;\n    *(s32 *)((s8 *) u + 0) = 0xE6000000;\n    *(s32 *)((s8 *) u + 4) = 0;\n";
+        let found = texts(two);
+        assert!(found.iter().any(|t| t.contains(&format!("if (c) {{ sp10 = (s32 *) ((s8 *) sp10 - 8); {NEW}__pkt->w0 = c | 0xF2000000; c = c * 2; __pkt->w1 = (s32) c; }} }} g(0);"))), "{found:?}");
+        // one word of it alone is no packet
+        assert!(texts(&two.replace("        *(s32 *)((s8 *) sp10 - 4) = c;\n", "")).is_empty());
     }
 
     #[test]

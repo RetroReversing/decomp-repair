@@ -491,6 +491,25 @@ fn cursors_of(unit: &Unit, body: &[S], locals: &BTreeSet<String>) -> BTreeSet<St
     out
 }
 
+/// A display-list pointer in the frame, whose address is passed on, as m2c steps it: `cur += 8; cur += 0x10;`.
+fn slots_of(func: &Func, locals: &BTreeSet<String>) -> BTreeMap<String, Ty> {
+    let mut stepped = BTreeSet::new();
+    each_expr(&func.body, &mut |e| {
+        if let E::Asg("+=", a, k) = e {
+            if let (E::Id(n), E::Num(8, _)) = (&**a, &**k) {
+                stepped.insert(n.clone());
+            }
+        }
+    });
+    let mut out = BTreeMap::new();
+    each(&func.body, &mut |s| {
+        if let S::Decl(v) = s {
+            out.extend(v.iter().filter(|v| v.ty.ptr > 0 && v.ty.dims.is_empty() && stepped.contains(&v.name) && !locals.contains(&v.name)).map(|v| (v.name.clone(), v.ty.clone())));
+        }
+    });
+    out
+}
+
 /// The clipped arm's `gSPScisTextureRectangle`, from the plain arm's macro.
 fn clipped(body: &mut Vec<S>, locals: &BTreeSet<String>) -> bool {
     let mut any = false;
@@ -1159,8 +1178,28 @@ fn finished(source: &[char], name: &str, header: &[char], bits: bool) -> Option<
     Some(cs(&all_parameters(&t, &func)))
 }
 
-/// The source with each path's packets written in its own arm.
-fn arms(source: &[char], name: &str, header: &[char]) -> Option<Text> {
+/// What every arm of an `if` ends with, other than its packets' words, behind the `if`.
+fn ends_once(body: &mut Vec<S>, pointers: &BTreeSet<String>, moved: &mut usize) {
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            ends_once(b, pointers, moved);
+        }
+    }
+    for k in (0..body.len()).rev() {
+        let mut end = vec![];
+        if let S::If(_, a, b) = &mut body[k] {
+            while a.last().is_some_and(|s| Some(s) == b.last() && word_store(s).is_none_or(|(p, _)| !pointers.iter().any(|n| uses(p, n))) && !leaves(std::slice::from_ref(s))) {
+                end.extend(a.pop());
+                b.pop();
+            }
+        }
+        *moved += end.len();
+        body.splice(k + 1..k + 1, end.into_iter().rev());
+    }
+}
+
+/// The source with each path's packets written in its own arm; and with the arms' other ends written once.
+fn arms(source: &[char], name: &str, header: &[char]) -> Option<(Text, Option<Text>)> {
     let part = super::integer_repair_support::view(source, &cs(name))?;
     let clean: String = part.clean[part.opening..part.end].iter().collect();
     if !clean.contains("goto ") {
@@ -1171,7 +1210,9 @@ fn arms(source: &[char], name: &str, header: &[char]) -> Option<Text> {
         return None;
     }
     let locals = locals_of(&func);
-    let cursors = cursors_of(&unit, &func.body, &locals);
+    let mut cursors = cursors_of(&unit, &func.body, &locals);
+    let slots = slots_of(&func, &locals);
+    cursors.extend(slots.keys().cloned());
     if cursors.is_empty() {
         return None;
     }
@@ -1192,23 +1233,30 @@ fn arms(source: &[char], name: &str, header: &[char]) -> Option<Text> {
             return None;
         }
         let at = body.iter().take_while(|s| matches!(s, S::Decl(_))).count();
-        let ty = unit.tops.iter().flat_map(|t| &t.vars).find(|v| cursors.contains(&v.name)).map_or(Ty::to("void"), |v| v.ty.clone());
+        let slot = slots.values().next().cloned();
+        let ty = slot.unwrap_or_else(|| unit.tops.iter().flat_map(|t| &t.vars).find(|v| cursors.contains(&v.name)).map_or(Ty::to("void"), |v| v.ty.clone()));
         body.insert(at, S::Decl(vec![Var { name: "_pkt".into(), ty, init: None, storage: String::new() }]));
     }
     tidy(&mut body, true);
-    unread(&mut body, &locals);
-    as_fields(&mut body, &source.iter().collect::<String>());
+    let (mut once, mut moved) = (body.clone(), 0);
+    let pointers = locals.iter().chain(&cursors).cloned().chain(["_pkt".to_string()]).collect();
+    ends_once(&mut once, &pointers, &mut moved);
+    for b in [&mut body, &mut once] {
+        unread(b, &locals);
+        as_fields(b, &source.iter().collect::<String>());
+    }
     if body == func.body || leaves(&func.body) && size(&body) > MOST {
         return None;
     }
-    Some(written(source, part.opening, func.end, &body))
+    let text = |b: &[S]| written(source, part.opening, func.end, b);
+    Some((text(&body), (moved > 0).then(|| text(&once))))
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Out {
     let n: String = name.iter().collect();
     let text: String = source.iter().collect();
     let word = |w: &str| text.contains(w) || text.contains(&w.to_lowercase());
-    if !["0xE4000000", "0xE5000000", "0xF5000000", "0xFD", "0xE1000000"].iter().any(|w| word(w)) {
+    if !["0xE4000000", "0xE5000000", "0xF5", "0xFD", "0xE1000000"].iter().any(|w| word(w)) {
         return vec![];
     }
     let mut out: Out = vec![];
@@ -1221,7 +1269,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Out {
         // a cursor parameter's cast it cannot declare is no C
         super::gbi_macro_commands::variants(t, name, header).unwrap_or_default().into_iter().map(|v| v.1).filter(|t| !t.iter().collect::<String>().contains("extern void *(*(")).take(1).collect()
     };
-    let armed = arms(source, &n, header);
+    let (armed, once) = arms(source, &n, header).map_or((None, None), |(a, o)| (Some(a), o));
     let plain = if armed.is_none() { plain_words(source, &n, header) } else { None };
     let start = armed.clone().or_else(|| plain.clone()).unwrap_or(source.to_vec());
     let mut made = macros(&start);
@@ -1248,7 +1296,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Out {
             None => {}
         }
     }
-    if let Some(t) = armed {
+    for t in armed.into_iter().chain(once) {
         add(FAMILY, t);
     }
     out
@@ -1332,6 +1380,47 @@ block_7:
         assert!(t.contains("} else if (flags & 4) {\n") && t.contains("0xf000, 0x400);") && t.contains("} else {\n            gSPTextureRectangle("), "{t}");
         // and with the two bits tested apart
         assert!(out.iter().any(|v| v.1.contains("} else if ((flags & 4) && (flags & 8)) {")), "{out:?}");
+    }
+
+    #[test]
+    fn a_cursor_in_the_frame_is_one_too_and_the_arms_other_ends_stand_once() {
+        let source = "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+void g(void **);
+void f(void **arg0, s32 arg1, s32 arg2) {
+    void *sp10;
+    s32 v;
+
+    sp10 = *arg0;
+    if (arg1 != 0) {
+        if (arg1 == 2) {
+            v = 0xF5100000;
+            goto tail;
+        }
+        v = 0xF5080000;
+tail:
+        M2C_FIELD(sp10, s32 *, 0) = v;
+        M2C_FIELD(sp10, s32 *, 4) = 0;
+        sp10 += 8;
+        sp10 += 0x10;
+        M2C_FIELD(sp10, s32 *, 8) = 0xE7000000;
+        M2C_FIELD(sp10, s32 *, 0xC) = 0;
+    }
+    if (arg2 != 0) {
+        g(&sp10);
+        goto done;
+    }
+    arg1 = 0;
+done:
+    *arg0 = sp10;
+}
+";
+        let out = run(source);
+        let squeezed: Vec<String> = out.iter().map(|v| v.1.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+        let arm = |z: &str| format!("M2C_FIELD(sp10, s32 *, 0) = 0xF5{z}0000; M2C_FIELD(sp10, s32 *, 4) = 0; _pkt = sp10; sp10 = _pkt + 0x8; sp10 = _pkt + 0x10; M2C_FIELD(_pkt, s32 *, 8) = 0xE7000000; M2C_FIELD(_pkt, s32 *, 0xC) = 0; }}");
+        assert!(squeezed.iter().any(|t| t.contains(&format!("void *sp10; void *_pkt; sp10 = *arg0; if (arg1 != 0) {{ if (arg1 == 2) {{ {} else {{ {} }}", arm("10"), arm("08")))), "{squeezed:?}");
+        // every way ends with the store: once behind the `if` in a child of its own
+        assert!(squeezed.iter().any(|t| t.ends_with("g(&sp10); *arg0 = sp10; } else { arg1 = 0; *arg0 = sp10; } }")), "{squeezed:?}");
+        assert!(squeezed.iter().any(|t| t.ends_with("g(&sp10); } else { arg1 = 0; } *arg0 = sp10; }")), "{squeezed:?}");
     }
 
     #[test]
