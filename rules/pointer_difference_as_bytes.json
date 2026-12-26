@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "pointer_difference_as_bytes",
+  "description": "m2c's distance in bytes between two typed pointers, `((p + (n * 8)) - q) + 8`, which C counts in elements (the sum scaled again, the difference shifted down): both pointers cast to bytes, `(((s8 *)p + (n * 8)) - (s8 *)q) + 8`. pointer_byte_offset_cast casts the first alone, which does not compile against a typed `q`. A GBA cheat device's list edit (gcc-3.0-gba -mthumb): 695 -> 5 after pointer_byte_offset_cast, then 0 with goto_two_value_search_walk_while.",
+  "families": [
+    "pointer_difference_as_bytes"
+  ],
+  "order": 81,
+  "sites": [
+    {
+      "match": "\\((?:\\((?:s8|u8|char) \\*\\) ?)?(?P<p>@IDENT@) \\+ (?P<n>\\([^;{}\\n]{1,120}? \\* (?:0x[0-9A-Fa-f]+|\\d+)\\)|@IDENT@|0x[0-9A-Fa-f]+|\\d+)\\) - (?P<q>@IDENT@)\\b(?!\\s*(?:\\[|\\(|->|\\.))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<tp>(?:s32|u32|int|s16|u16|f32) \\*)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?P<tq>(?:s32|u32|int|s16|u16|f32) \\*)"
+          }
+        }
+      ],
+      "replace": "((s8 *){p} + {n}) - (s8 *){q}"
+    }
+  ],
+  "children": {
+    "all": "pointer_difference_as_bytes"
+  }
+}

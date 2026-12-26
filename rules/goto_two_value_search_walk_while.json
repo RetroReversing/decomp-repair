@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "goto_two_value_search_walk_while",
+  "description": "m2c's walk over a list to the first entry holding either of two values, `t = M2C_FIELD(b, s32 *, 8); n = 1; p = b + 8; if ((t != x) && (t != K)) { loop: p += 8; u = *p; n += 1; if (u != x) { if (u == K) { } else { goto loop; } } }`, written as the loop it was: `n = 1; p = b + 8; while ((*p != x) && (*p != K)) { p += 8; n += 1; }`. The first test reads the same word, `p` being `b + 8` with `b` a `void *`, and GCC copies it above the loop itself; through m2c's own locals the setup is scheduled another way. A GBA cheat device's list edit (gcc-3.0-gba -mthumb): 5 -> 0 once its byte sums are cast.",
+  "families": [
+    "goto_two_value_search_walk_while"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<b>@IDENT@), (?:s32|u32) \\*, (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n(?P<pre>(?:[ \\t]*(?!(?P=b)\\b)@IDENT@ = [^;{}\\n]+;\\n)??(?:[ \\t]*(?!(?P=b)\\b)@IDENT@ = [^;{}\\n]+;\\n)??)[ \\t]*(?P<p>@IDENT@) = (?P=b) \\+ (?P=o);\\n(?P<post>(?:[ \\t]*(?!(?P=p)\\b)@IDENT@ = [^;{}\\n]+;\\n)??(?:[ \\t]*(?!(?P=p)\\b)@IDENT@ = [^;{}\\n]+;\\n)??)[ \\t]*if \\(\\(?(?P=t) != (?P<x>@IDENT@)\\)? && \\(?(?P=t) != (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)?\\) \\{\\n[ \\t]*(?P<l>@IDENT@):\\n(?P<step>[ \\t]*(?:\\(s8 \\*\\) ?)?(?P=p) \\+= [^;{}\\n]+;\\n)[ \\t]*(?P<u>@IDENT@) = \\*(?P=p);\\n(?P<work>(?:[ \\t]*(?!(?P=p)\\b)@IDENT@ (?:=|\\+=|-=) [^;{}\\n]+;\\n)?(?:[ \\t]*(?!(?P=p)\\b)@IDENT@ (?:=|\\+=|-=) [^;{}\\n]+;\\n)?)[ \\t]*if \\((?P=u) != (?P=x)\\) \\{\\n[ \\t]*if \\((?P=u) == (?P=k)\\) \\{\\s*\\} else \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "void \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|u32) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b",
+              "x",
+              "t",
+              "u"
+            ]
+          }
+        }
+      ],
+      "must_vanish": [
+        "t",
+        "u",
+        "l"
+      ],
+      "drop_unused": [
+        "t",
+        "u"
+      ],
+      "replace": "{pre}{ind}{p} = {b} + {o};\n{post}{ind}while ((*{p} != {x}) && (*{p} != {k})) {\n{step}{work}{ind}}"
+    }
+  ],
+  "children": {
+    "all": "goto_two_value_search_walk_while"
+  }
+}
