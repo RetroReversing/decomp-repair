@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "two_global_offsets_split_add_assign",
+  "description": "Two pointer locals initialized from the same global base plus distinct constant offsets (`p = (char *)&D + off1; q = (char *)&D + off2;`), rewritten as `p = (char *)&D; p += off1; q = (char *)&D; q += off2;` (with `void *` locals widened to `char *`) when the target assembly loads both addresses with separate `lui %hi(D + off)` instructions instead of computing the second from the first. KMC GCC 2.7.2 CSEs `(char *)&D + off1` and `(char *)&D + off2` into `addiu $s1, $s0, (off2 - off1)` (250), whereas splitting each into base and `+=` emits the two separate `lui`/`addiu` pairs matching the original separate globals. Case: an N64 setup wrapper (rainbow-six func_80046FEC, 32 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 250 -> 0.",
+  "families": [
+    "two_global_offsets_split_add_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\)&(?P<sym>D_[0-9A-Fa-f]{8})[ \\t]*\\+[ \\t]*(?P<off1>0[xX][0-9A-Fa-f]+);\\n[ \\t]*(?P<q>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\)&(?P=sym)[ \\t]*\\+[ \\t]*(?P<off2>0[xX][0-9A-Fa-f]+);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "(?i)lui\\s+\\$\\w+,\\s*%hi\\({sym}\\s*\\+\\s*{off1}\\)[\\s\\S]*?lui\\s+\\$\\w+,\\s*%hi\\({sym}\\s*\\+\\s*{off2}\\)"
+        }
+      ],
+      "replace": "{ind}{p} = (char *)&{sym};\n{ind}{p} += {off1};\n{ind}{q} = (char *)&{sym};\n{ind}{q} += {off2};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<di>[ \\t]*)void[ \\t]*\\*(?P<dn>@SAME:p@);",
+      "replace": "{di}char *{dn};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<di>[ \\t]*)void[ \\t]*\\*(?P<dn>@SAME:q@);",
+      "replace": "{di}char *{dn};"
+    }
+  ],
+  "children": {
+    "all": "two_global_offsets_split_add_assign"
+  }
+}
