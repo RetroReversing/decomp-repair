@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "zero_call_result_bare_return",
+  "description": "A value function that leaves when a call answers zero, `if (f(..) == 0) { return 0; }` or `if (f(..) != 0) { .. } return 0;` (also spelled as a `goto` to a shared `return 0;`), where the target's `beqz $v0` after the `jal` goes straight to the epilogue while the other zero exits clear `$v0` on their way there: the source left with a bare `return;`, so `$v0` still holds the call's zero. With `return 0;` GCC shares one `move $v0, $zero` block and the branch goes to that. SN GCC 2.8.1 -G0 -mips3 -O2: 10 -> 0 on a 213-instruction function, one branch target.",
+  "families": [
+    "zero_call_result_bare_return",
+    "zero_call_result_bare_return_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*if\\s*\\(\\s*(?:!\\s*(?P<f>@IDENT@)\\s*@PARENS@|(?P<g>@IDENT@)\\s*@PARENS@\\s*==\\s*0)\\s*\\)\\s*\\{?\\s*)return\\s+0\\s*;",
+      "where": [
+        {
+          "asm_matches": "^jal (?:{f}|{g})\\n.*\\nbeqz \\$v0, (?P<exit>\\S+)\\n[\\s\\S]*^j (?P=exit)\\naddu \\$v0, \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{head}return;"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*if\\s*\\(\\s*(?P<f>@IDENT@)\\s*@PARENS@\\s*(?:!=\\s*0\\s*)?\\)\\s*\\{(?P<body>@BODY@)\\}\\s*)return\\s+0\\s*;",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n.*\\nbeqz \\$v0, (?P<exit>\\S+)\\n[\\s\\S]*^j (?P=exit)\\naddu \\$v0, \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{head}return;"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*if\\s*\\(\\s*(?P<f>@IDENT@)\\s*@PARENS@\\s*(?:!=\\s*0\\s*)?\\)\\s*\\{(?P<body>@BODY@)\\}\\s*)goto\\s+(?P<label>@IDENT@)\\s*;",
+      "where": [
+        {
+          "body_through": {
+            "has": "^[ \\t]*{label}\\s*:\\s*return\\s+0\\s*;"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n.*\\nbeqz \\$v0, (?P<exit>\\S+)\\n[\\s\\S]*^j (?P=exit)\\naddu \\$v0, \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{head}return;"
+    }
+  ],
+  "children": {
+    "all": "zero_call_result_bare_return",
+    "each": {
+      "family": "zero_call_result_bare_return_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
