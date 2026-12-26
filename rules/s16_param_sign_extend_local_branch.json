@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "s16_param_sign_extend_local_branch",
+  "description": "A signed-halfword branch testing a parameter directly (`if (p >= 0) { dst = v + p; } else { dst = v - p; }`), rewritten to stage `p` in an `s32` local (`{ s32 __n = p; if (__n >= 0) { dst = v + __n; } else { dst = v - __n; } }`) when the target assembly sign-extends the parameter in place before branching (`sll $r, $r, 16; sra $r, $r, 16; bltz $r`). On KMC GCC 2.7.2, testing `s16 p` directly branches on the shifted temp (`sll $v0, $a2, 16; bltz $v0`) and swaps register operands, whereas staging `p` into an `s32` local emits the exact `sll`/`sra`/`bltz` sequence in `$a2` and fixes register allocation. Case: a 38-instruction N64 UV-scroll leaf (rainbow-six func_80028624, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 and -O2 -g), 125 -> 0.",
+  "families": [
+    "s16_param_sign_extend_local_branch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "sra",
+        "bltz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<p>@IDENT@) >= 0\\) \\{\\n(?P<bi>[ \\t]*)(?P<dst>[^;={}\\n]+?) = (?P<v>@IDENT@) \\+ (?P=p);\\n(?P=ind)\\} else \\{\\n(?P=bi)(?P=dst) = (?P=v) - (?P=p);\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "(?i)sll\\s+(?P<r>\\$\\w+),\\s*(?P=r),\\s*16\\n\\s*sra\\s+(?P=r),\\s*(?P=r),\\s*16\\n\\s*bltz\\s+(?P=r),"
+        }
+      ],
+      "replace": "{ind}{ s32 __n = {p};\n{ind}  if (__n >= 0) {\n{bi}{dst} = {v} + __n;\n{ind}  } else {\n{bi}{dst} = {v} - __n;\n{ind}  } }"
+    }
+  ],
+  "children": {
+    "all": "s16_param_sign_extend_local_branch"
+  }
+}
