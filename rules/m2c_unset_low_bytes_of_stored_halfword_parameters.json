@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_low_bytes_of_stored_halfword_parameters",
+  "description": "A halfword parameter stored to its home at entry and read back a byte at a time. m2c writes the store as `sp92 = arg4;` and each read of the low byte as the unset local `unksp93`. The reads become the parameter itself (a byte store of it is the same load) and the copy goes. Takes a site only when the target has `sh` to that home, and only for the byte one after the stored halfword (big endian). Case: an N64 wall-segment spawner (KMC GCC 2.7.2 -O2), four parameters: 8389 -> 7197.",
+  "families": [
+    "m2c_unset_low_bytes_of_stored_halfword_parameters"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<h>sp(?P<hi>[0-9A-F]+)) = (?P<a>@IDENT@);[ \\t]*\\n(?=[\\s\\S]*?\\b(?P<u>unksp(?P<lo>[0-9A-F]+))\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "(?:s16|u16)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:s16|u16)"
+          }
+        },
+        {
+          "asm_matches": "^sh \\$\\w+, 0x{hi}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bunksp{=hex(hi) + 1:X}\\b",
+          "replace": "{a}"
+        },
+        {
+          "region": "after",
+          "match": "\\b{h}\\b",
+          "replace": "{a}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "h",
+        "u"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_low_bytes_of_stored_halfword_parameters"
+  }
+}

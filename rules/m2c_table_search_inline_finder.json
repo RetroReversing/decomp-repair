@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_table_search_inline_finder",
-  "description": "m2c's draft of a table search (a free slot) that the source had as an inline finder: `i = 0; if (N > 0) { p = T; loop: if ((F(p, s8 *, a) != x) && (F(p, u8 *, b) != y)) { i += 1; p += Z; if (i < N) { goto loop; } } } if (i == N) { d = NULL; } else { out = (u16) i; d = T + (i * Z); }`, once or several times in one function. Written as `d = __find_T(&out);` with one `static inline` finder that takes the index's address. Where the target keeps that address in a register (`addiu $a3, $sp, 0x10; ... sh $a0, 0($a3)`) m2c loses the store and uses the counter itself afterwards: the second site passes the counter's address. The frame, the reloaded count and table, and the reads of the index from its stack home then fall as in the target. Case: a 197-instruction N64 table-entry set-up that claims two slots (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from m2c's untouched draft 7205 -> 3295, then 495, 70 and 0 with halfword_triple_word_and_half_copy_record, m2c_call_slot_field_copy_back_to_run and m2c_field_record_view.",
+  "description": "m2c's draft of a table search (a free slot) that the source had as an inline finder: `i = 0; if (N > 0) { p = T; loop: if ((F(p, s8 *, a) != x) && (F(p, u8 *, b) != y)) { i += 1; p += Z; if (i < N) { goto loop; } } } if (i == N) { d = NULL; } else { out = (u16) i; d = T + (i * Z); }`, once or several times in one function. Written as `d = __find_T(&out);` with one `static inline` finder that takes the index's address. Where the target keeps that address in a register (`addiu $a3, $sp, 0x10; ... sh $a0, 0($a3)`) m2c loses the store and uses the counter itself afterwards: the second site passes the counter's address. The frame, the reloaded count and table, and the reads of the index from its stack home then fall as in the target. Case: a 197-instruction N64 table-entry set-up that claims two slots (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from m2c's untouched draft 7205 -> 3295, then 495, 70 and 0 with halfword_triple_word_and_half_copy_record, m2c_call_slot_field_copy_back_to_run and m2c_field_record_view. Up to six statements that do not name the counter may stand between its zero and the guard (they stay in front), and the compared values must be literals: a compare against a local built a helper naming a variable out of its scope. Case: a 442-instruction N64 wall-segment spawner that claims three slots (KMC GCC 2.7.2 -O2), 17366 -> 11926 after m2c_loop_literal_local_compare.",
   "families": [
     "m2c_table_search_inline_finder"
   ],
@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P<lab>@IDENT@):[ \\t]*\\n[ \\t]*if \\(\\(M2C_FIELD\\((?P=p), (?P<t1>\\w+) \\*, (?P<k1>\\w+)\\) != (?P<v1>\\w+)\\) && \\(M2C_FIELD\\((?P=p), (?P<t2>\\w+) \\*, (?P<k2>\\w+)\\) != (?P<v2>\\w+)\\)\\) \\{[ \\t]*\\n[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<z>\\w+);[ \\t]*\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{[ \\t]*\\n[ \\t]*goto (?P=lab);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=i) == (?P=n)\\) \\{[ \\t]*\\n[ \\t]*(?P<d>@IDENT@) = NULL;[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P<o>@IDENT@) = (?:\\([su]16\\) ?)?(?P=i);[ \\t]*\\n[ \\t]*(?P=d) = (?P=g) \\+ \\((?P=i) \\* (?P=z)\\);[ \\t]*\\n[ \\t]*\\}",
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<gap>(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?)[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P<lab>@IDENT@):[ \\t]*\\n[ \\t]*if \\(\\(M2C_FIELD\\((?P=p), (?P<t1>\\w+) \\*, (?P<k1>\\w+)\\) != (?P<v1>\\d\\w*)\\) && \\(M2C_FIELD\\((?P=p), (?P<t2>\\w+) \\*, (?P<k2>\\w+)\\) != (?P<v2>\\d\\w*)\\)\\) \\{[ \\t]*\\n[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<z>\\w+);[ \\t]*\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{[ \\t]*\\n[ \\t]*goto (?P=lab);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=i) == (?P=n)\\) \\{[ \\t]*\\n[ \\t]*(?P<d>@IDENT@) = NULL;[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P<o>@IDENT@) = (?:\\([su]16\\) ?)?(?P=i);[ \\t]*\\n[ \\t]*(?P=d) = (?P=g) \\+ \\((?P=i) \\* (?P=z)\\);[ \\t]*\\n[ \\t]*\\}",
       "where": [
         {
           "declared_as": {
@@ -26,7 +26,7 @@
           }
         }
       ],
-      "replace": "{lead}{d} = __find_{g}((s16 *) &{o});",
+      "replace": "{gap}{lead}{d} = __find_{g}((s16 *) &{o});",
       "drop_unused": [
         "p",
         "i"
@@ -34,7 +34,7 @@
       "declare_above": "static inline void *__find_{g}(s16 *out) { s32 i; for (i = 0; i < {n}; i++) { if ((M2C_FIELD((u8 *) {g} + i * {z}, {t1} *, {k1}) == {v1}) || (M2C_FIELD((u8 *) {g} + i * {z}, {t2} *, {k2}) == {v2})) { break; } } if (i == {n}) { return NULL; } *out = i; return (u8 *) {g} + i * {z}; }"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P<lab>@IDENT@):[ \\t]*\\n[ \\t]*if \\(\\(M2C_FIELD\\((?P=p), (?P<t1>\\w+) \\*, (?P<k1>\\w+)\\) != (?P<v1>\\w+)\\) && \\(M2C_FIELD\\((?P=p), (?P<t2>\\w+) \\*, (?P<k2>\\w+)\\) != (?P<v2>\\w+)\\)\\) \\{[ \\t]*\\n[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<z>\\w+);[ \\t]*\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{[ \\t]*\\n[ \\t]*goto (?P=lab);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=i) == (?P=n)\\) \\{[ \\t]*\\n[ \\t]*(?P<d>@IDENT@) = NULL;[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=d) = (?P=g) \\+ \\((?P=i) \\* (?P=z)\\);[ \\t]*\\n[ \\t]*\\}",
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<gap>(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?(?:(?![^\\n;]*\\b(?P=i)\\b)[ \\t]*[^\\n;{}]+;[ \\t]*\\n)?)[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P<lab>@IDENT@):[ \\t]*\\n[ \\t]*if \\(\\(M2C_FIELD\\((?P=p), (?P<t1>\\w+) \\*, (?P<k1>\\w+)\\) != (?P<v1>\\d\\w*)\\) && \\(M2C_FIELD\\((?P=p), (?P<t2>\\w+) \\*, (?P<k2>\\w+)\\) != (?P<v2>\\d\\w*)\\)\\) \\{[ \\t]*\\n[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<z>\\w+);[ \\t]*\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{[ \\t]*\\n[ \\t]*goto (?P=lab);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=i) == (?P=n)\\) \\{[ \\t]*\\n[ \\t]*(?P<d>@IDENT@) = NULL;[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=d) = (?P=g) \\+ \\((?P=i) \\* (?P=z)\\);[ \\t]*\\n[ \\t]*\\}",
       "where": [
         {
           "declared_as": {
@@ -49,7 +49,7 @@
           }
         }
       ],
-      "replace": "{lead}{d} = __find_{g}((s16 *) &{i});",
+      "replace": "{gap}{lead}{d} = __find_{g}((s16 *) &{i});",
       "drop_unused": [
         "p"
       ],

@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_dead_frame_saves_drop",
+  "description": "m2c's copies of a caller-saved register kept across a call, `sp3C = var_a3;`, whose frame local nothing reads: the target stores the register before the call and loads it after, which the compiler does by itself for a local live over the call. The dead stores and their locals go. Takes a site only when the target has the `sw` and the `lw` of one $a, $t or $v register at that slot. No score of its own; the later loop and finder rules need the statements out of the way. Case: an N64 wall-segment spawner (KMC GCC 2.7.2 -O2), 17266 -> 17266.",
+  "families": [
+    "m2c_dead_frame_saves_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<h>sp(?P<k>[0-9A-F]+)) = (?P<v>@IDENT@);[ \\t]*\\n(?![\\s\\S]*\\b(?P=h)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{h}\\b(?! *;)"
+          }
+        },
+        {
+          "asm_matches": "^sw (?P<r>\\$[atv]\\d), 0x{k}\\(\\$sp\\)\\n[\\s\\S]*?^lw (?P=r), 0x{k}\\(\\$sp\\)$"
+        }
+      ],
+      "drop_unused": [
+        "h"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_dead_frame_saves_drop"
+  }
+}

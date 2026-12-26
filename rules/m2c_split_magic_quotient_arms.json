@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_split_magic_quotient_arms",
+  "description": "m2c's two arms of an absolute difference divided by a constant, `if (t >= 0) { hi = MULT_HI(t, M); v = t >> 0x1F; } else { u = b - a; hi = MULT_HI(u, M); v = u >> 0x1F; }`, with the shift and the sign subtracted after the join, `(hi >> S) - v` (GCC merged the common end of the two divisions). Each arm gets its whole quotient, `hi = (MULT_HI(t, M) >> S) - (t >> 0x1F)`, and the join reads `hi`, which is the spelling magic_high_divide turns into `t / 6400`. The score can rise a little by itself. Case: an N64 wall-segment spawner (KMC GCC 2.7.2 -O2, 442 instructions), two sites: 11926 -> 12169, then magic_high_divide -> 8389.",
+  "families": [
+    "m2c_split_magic_quotient_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>@IDENT@) >= 0\\) \\{[ \\t]*\\n[ \\t]*(?P<hi>@IDENT@) = MULT_HI\\((?P=t), (?P<m>\\w+)\\);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P=t) >> 0x1F;[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n(?P<set>[ \\t]*(?P<u>@IDENT@) = [^;{}]+;[ \\t]*\\n)[ \\t]*(?P=hi) = MULT_HI\\((?P=u), (?P=m)\\);[ \\t]*\\n[ \\t]*(?P=v) = (?P=u) >> 0x1F;[ \\t]*\\n[ \\t]*\\}(?=[\\s\\S]*?\\((?P=hi) >> (?P<s>\\w+)\\) - (?P=v)\\b)",
+      "replace": "{lead}if ({t} >= 0) {\n{lead}    {hi} = (MULT_HI({t}, {m}) >> {s}) - ({t} >> 0x1F);\n{lead}} else {\n{set}{lead}    {hi} = (MULT_HI({u}, {m}) >> {s}) - ({u} >> 0x1F);\n{lead}}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\({hi} >> {s}\\) - {v}\\b",
+          "replace": "{hi}"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_split_magic_quotient_arms"
+  }
+}
