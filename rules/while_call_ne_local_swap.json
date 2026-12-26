@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "while_call_ne_local_swap",
+  "description": "A `while` condition comparing a call result against a local with the call on the left (`while (f(...) != x)`), rewritten with the local first (`while (x != f(...))`). Same semantics (pure local read). Under KMC GCC 2.7.2, operand order in `!=` decides `beq $sN, $v0` vs `beq $v0, $sN`. Guarded on `beq`/`bne` with a saved register first and `$v0` second in the MIPS target assembly. Case: a 26-instruction N64 bit-position loop (`rainbow-six/func_800515D0`, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 5 -> 0 (325 -> 320 without `-g`).",
+  "families": [
+    "while_call_ne_local_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>\\bwhile[ \\t]*\\([ \\t]*)(?P<call>@IDENT@@PARENS@)[ \\t]*(?P<op>!=|==)[ \\t]*(?P<x>@IDENT@)(?=[ \\t]*\\))",
+      "where": [
+        {
+          "asm_matches": "^(?:beq|bne|beql|bnel) \\$s[0-7], \\$v0,"
+        }
+      ],
+      "replace": "{lead}{x} {op} {call}"
+    }
+  ],
+  "children": {
+    "all": "while_call_ne_local_swap"
+  }
+}
