@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "return_call_ne_zero",
+  "description": "A returned call `return f(...);` where the target MIPS assembly normalises the callee's return value with `sltu $v0, $zero, $v0` immediately after `jal f` (and its delay slot), rewritten as `return f(...) != 0;`. Case: N64 `func_80038908` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 195 instructions): 100 -> 0.",
+  "families": [
+    "return_call_ne_zero",
+    "return_call_ne_zero_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 75,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<fn>@IDENT@)(?P<args>@PARENS@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^jal\\s+{fn}\\n(?:[^\\n]*\\n)?sltu\\s+\\$v0,\\s*\\$(?:zero|0),\\s*\\$v0$"
+        }
+      ],
+      "replace": "{lead}return {fn}{args} != 0;"
+    }
+  ],
+  "children": {
+    "all": "return_call_ne_zero",
+    "each": {
+      "family": "return_call_ne_zero_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
