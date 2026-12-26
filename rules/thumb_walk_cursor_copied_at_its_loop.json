@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_walk_cursor_copied_at_its_loop",
-  "description": "A byte pointer set from a value long before the loop that walks it (`p = (u8 *)f(); ...; n = 0; while (n--) { if (*p++ ...`), written as that value kept in a variable of its own and the walking pointer assigned at the loop: `p_src = (u8 *)f(); ...; n = 0; p = p_src; while (...)`. The target keeps the value in a saved register and copies it into a low one just before the loop (`adds r0, r7, #0`). A 59-instruction GBA function (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi): 155 -> 0.",
+  "description": "A byte pointer set from a value long before the loop that walks it (`p = (u8 *)f(); ...; n = 0; while (n--) { if (*p++ ...`), written as that value kept in a variable of its own and the walking pointer assigned at the loop: `p_src = (u8 *)f(); ...; n = 0; p = p_src; while (...)`. The target keeps the value in a saved register and copies it into a low one just before the loop (`adds r0, r7, #0`). A 59-instruction GBA function (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi): 155 -> 0. The same for a word fill whose countdown a draft keeps in two locals and a goto loop (`p = f(); t = g(); ...; n = t - 1; if (n != -1) { L: { *p = n; ...`): the count becomes one local, decremented before the cursor is copied. The count then lives across the calls and past the copy, so GCC 3.0 gives it the saved register after the one holding the cursor's first value (gcc-3.0-gba -Os): 35 -> 0.",
   "families": [
     "thumb_walk_cursor_copied_at_its_loop"
   ],
@@ -20,6 +20,37 @@
     {
       "match": "^(?P<dind>[ \\t]+)(?P<type>u8|s8|u16|s16|u32|s32)[ \\t]*\\*[ \\t]*(?P<var>@IDENT@);(?P<between>[\\s\\S]*?)\\n(?P<ind>[ \\t]+)(?P=var)[ \\t]*=[ \\t]*(?P<init>[^;{}\\n]+);[ \\t]*(?P<mid>\\n(?:(?!\\b(?P=var)\\b)[\\s\\S])*?\\n)(?P<li>[ \\t]+)(?P<head>(?:while|for)\\b(?:(?!\\b(?:while|for|do)\\b)[\\s\\S])*?\\*[ \\t]*(?P=var)\\+\\+)",
       "replace": "{dind}{type} *{var};\n{dind}{type} *{var}_src;{between}\n{ind}{var}_src = {init};{mid}{li}{var} = {var}_src;\n{li}{head}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]+)(?P<var>@IDENT@) = (?P<init>[^;{}\\n]+);[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=var)\\b)[^{}])*?)[ \\t]*(?P<t>@IDENT@) = (?P<count>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n(?P<rest>(?:(?!\\b(?:(?P=var)|(?P=t))\\b)[^{}])*?)[ \\t]*(?P<n>@IDENT@) = (?:\\(\\(s8 \\*\\) ?(?P=t) - 1\\)|(?P=t) - 1);[ \\t]*\\n(?P<loop>[ \\t]*if \\((?P=n) != -1\\) \\{\\s*(?P<label>@IDENT@): ?\\{?\\s*\\*(?P=var) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?P<cursor>(?:u8|s8|u16|s16|u32|s32) \\*)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "t",
+              "var"
+            ]
+          }
+        }
+      ],
+      "declare": "{type_of:cursor}{var}_src;",
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{ind}{var}_src = {init};\n{mid}{ind}{n} = (s32) {count};\n{rest}{ind}{n} = {n} - 1;\n{ind}{var} = {var}_src;\n{loop}"
     }
   ],
   "children": {
