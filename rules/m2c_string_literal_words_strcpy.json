@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "m2c_string_literal_words_strcpy",
+  "description": "m2c's copy of a string literal into a frame buffer, drafted as a pointer to the literal and one scalar local per loaded word (`t = \"~TEXT ..\"; sp68 = M2C_FIELD(t, s32 *, 0); .. sp76 = M2C_FIELD(t, s8 *, 0xE); f(&sp68, t);`, or the first word alone once typed_draft has dropped the others as unread), written as what GCC opens in line: a `char` buffer of the block and `strcpy(sp68, \"~TEXT ..\");`. An initialised `char b[] = \"..\"` gives `lwl`/`lwr` pairs instead of the aligned `lw`s, because only the built-in strcpy knows the literal's alignment. The buffer is declared in the block that fills it, so its slot follows the ones already given out, and it reaches to the next local's slot, rounded down to eight bytes. The literal's leftover register as a second call argument goes too. Case: an N64 mission briefing screen (615 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 8707 -> 8100 on the way from its draft to 0, and 1148 -> 0 with every other edit made.",
+  "families": [
+    "m2c_string_literal_words_strcpy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "literals": true,
+      "present": true,
+      "match": "^(?P<l>[ \\t]*)s32 (?P<a>sp(?P<ah>[0-9A-F]{2,3}));(?=[\\s\\S]*?\\{\\s*@IDENT@ = \"[^\"\\\\\\n]*\";\\s*(?P=a) = [^;]*;(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?\\s*(?P<z>sp\\w+) = )(?=[\\s\\S]*?\\b(?P=z);\\s*@IDENT@[ \\t*]+sp(?P<bh>[0-9A-F]{2,3})\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{ah}$"
+        },
+        {
+          "number_holds": "hex(bh) - hex(ah) >= 8 && hex(bh) - hex(ah) <= 1024"
+        }
+      ],
+      "replace": "{l}s32 {a};"
+    },
+    {
+      "literals": true,
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<str>\"[^\"\\\\\\n]*\");\\s*(?P<b>@SAME:a@) = (?:M2C_FIELD\\((?P=t), s32 \\*, 0\\)|\\*\\(s32 \\*\\) ?(?:\\(s8 \\*\\) ?)?(?P=t));(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?(?:\\s*sp\\w+ = [^;]*;)?",
+      "replace": "{open}{lead}char {same:a}[0x{=0x{same:bh} - 0x{same:ah} - (0x{same:bh} - 0x{same:ah}) % 8:X}];\n\n{lead}strcpy({same:a}, {str});",
+      "substitute": [
+        {
+          "region": "block",
+          "match": ", {t}\\)",
+          "replace": ")",
+          "optional": true
+        },
+        {
+          "region": "block",
+          "match": "&{b}\\b",
+          "replace": "{b}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "literals": true,
+      "present": true,
+      "match": "^(?P<l2>[ \\t]*)s32 (?P<a2>sp(?P<ah2>[0-9A-F]{2,3}));(?=[\\s\\S]*?\\{\\s*@IDENT@ = \"[^\"\\\\\\n]*\";\\s*(?P=a2) = [^;]*;(?!\\s*sp\\w+ = ))(?=\\s*@IDENT@[ \\t*]+sp(?P<bh2>[0-9A-F]{2,3})\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{ah2}$"
+        },
+        {
+          "number_holds": "hex(bh2) - hex(ah2) >= 8 && hex(bh2) - hex(ah2) <= 1024"
+        }
+      ],
+      "replace": "{l2}s32 {a2};"
+    },
+    {
+      "literals": true,
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<str>\"[^\"\\\\\\n]*\");\\s*(?P<b>@SAME:a2@) = (?:M2C_FIELD\\((?P=t), s32 \\*, 0\\)|\\*\\(s32 \\*\\) ?(?:\\(s8 \\*\\) ?)?(?P=t));",
+      "replace": "{open}{lead}char {same:a2}[0x{=0x{same:bh2} - 0x{same:ah2} - (0x{same:bh2} - 0x{same:ah2}) % 8:X}];\n\n{lead}strcpy({same:a2}, {str});",
+      "substitute": [
+        {
+          "region": "block",
+          "match": ", {t}\\)",
+          "replace": ")",
+          "optional": true
+        },
+        {
+          "region": "block",
+          "match": "&{b}\\b",
+          "replace": "{b}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_string_literal_words_strcpy"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\bstrcpy\\s*\\(",
+    "text": "char *strcpy(char *, const char *);\n"
+  }
+}

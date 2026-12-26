@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "scalar_extern_element_of_declared_table",
+  "description": "A halfword extern whose address lies in a table of records the file already declares, `typedef struct { s16 unk0; u8 pad2[4]; } Rec; extern Rec D_80089E24[]; extern s16 D_80089E54;`, read as that element's member, `D_80089E24[8].unk0`, at every such name in one child. m2c names each constant subscript by its own address, and GCC 2.x assumes that a store through a record pointer cannot reach a scalar extern, so it lifts the scalar's load above display-list packets the target writes first; an element of a table keeps its place. Only for a record of a halfword and a byte pad (typed_draft's spelling), where the distance divides evenly by the record's size and the table is subscripted later in the body. scalar_extern_inside_declared_record does it for one record that is not a table. Case: an N64 mission briefing screen (615 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 4973 -> 3894 on the way from its draft to 0, and 3700 -> 870 with the packets in order.",
+  "families": [
+    "scalar_extern_element_of_declared_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "match": "^(?P<x>typedef struct (?:@IDENT@ )?\\{\\s*s16 (?P<m>@IDENT@);\\s*u8 @IDENT@\\[(?P<k>\\w+)\\];\\s*\\} (?P<R>@IDENT@);)(?=[\\s\\S]*?^extern (?P=R) (?P<T>D_[0-9A-F]{8})\\[\\];)",
+      "replace": "{x}"
+    },
+    {
+      "match": "(?<![\\w.>&])(?P<g>D_[0-9A-F]{8})\\b(?![ \\t]*[\\[(.])(?=[\\s\\S]*?\\b(?P<t>@SAME:T@)\\[)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        },
+        {
+          "number_holds": "address(g) - address(t) > 0 && address(g) - address(t) <= 1024"
+        }
+      ],
+      "replace": "{t}[{=(address(g) - address(t)) / (2 + {same:k})}].{same:m}"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "match": "^(?P<xu>typedef struct (?:@IDENT@ )?\\{\\s*u16 (?P<mu>@IDENT@);\\s*u8 @IDENT@\\[(?P<ku>\\w+)\\];\\s*\\} (?P<Ru>@IDENT@);)(?=[\\s\\S]*?^extern (?P=Ru) (?P<Tu>D_[0-9A-F]{8})\\[\\];)",
+      "replace": "{xu}"
+    },
+    {
+      "match": "(?<![\\w.>&])(?P<g>D_[0-9A-F]{8})\\b(?![ \\t]*[\\[(.])(?=[\\s\\S]*?\\b(?P<t>@SAME:Tu@)\\[)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        },
+        {
+          "number_holds": "address(g) - address(t) > 0 && address(g) - address(t) <= 1024"
+        }
+      ],
+      "replace": "{t}[{=(address(g) - address(t)) / (2 + {same:ku})}].{same:mu}"
+    }
+  ],
+  "children": {
+    "all": "scalar_extern_element_of_declared_table"
+  }
+}

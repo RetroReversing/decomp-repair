@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "record_first_word_argument_read_lhu_parameter",
+  "description": "record_first_word_argument_read_lhu for a record table that is the function's own parameter: `Rec *arg0` in the signature and `f((s32) arg0[i].unk0)` in the body, where the target loads the argument with `lhu $a0, 0x0($r)` in the call's slot and never a word there. typed_draft made the first member an `s32` because m2c wrote the read as a word for a callee that takes one; it is a `u16` and two bytes of pad. Case: an N64 mission briefing screen (615 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 200 -> 0, the last step from its draft.",
+  "families": [
+    "record_first_word_argument_read_lhu_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<c>(?:\\(s32\\) ?)?)(?<![\\w.>])(?P<rows>@IDENT@)\\[(?P<i>[^\\[\\];]*)\\]\\.(?P<m>unk0)\\)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bjal {f}\\nlw \\$a0, 0x0\\(\\$)[\\s\\S]*?\\bjal {f}\\nlhu \\$a0, 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "present": true,
+      "required": true,
+      "replace": "{f}({c}{rows}[{i}].{m})"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?P<T>@IDENT@) \\*(?P<r>@SAME:rows@)\\b",
+      "present": true,
+      "required": true,
+      "replace": "{T} *{r}"
+    },
+    {
+      "in": "declarations",
+      "match": "^typedef struct \\{\\n(?P<in>[ \\t]*)(?:s32|u32) (?P<k>unk0);(?P<rest>[^{}]*)\\} (?P<R>@SAME:T@);",
+      "required": true,
+      "replace": "typedef struct {\n{in}u16 {k};\n{in}u8 pad2[2];{rest}} {R};"
+    }
+  ],
+  "children": {
+    "all": "record_first_word_argument_read_lhu_parameter",
+    "require_all_sites": true
+  }
+}

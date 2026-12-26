@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "stack_text_buffer_extent",
-  "description": "A byte buffer on the stack that m2c sized by the bytes it saw used, `char sp30[8]; u16 sp40;`, given all the bytes up to the next local, `char sp30[0x10];`. The locals' names are the target's stack offsets, so the gap shows the source's size: a call that formats text into the buffer never shows it. Every local after a short buffer sits too low, and the frame is too small. Only where the target passes the buffer's address on. The scalar counterparts are stack_object_size and stack_object_extent. SN GCC 2.8.1 -G0 -mips3 -O2, a 530-instruction N64 tournament screen: 247 -> 219.",
+  "description": "A byte buffer on the stack that m2c sized by the bytes it saw used, `char sp30[8]; u16 sp40;`, given all the bytes up to the next local, `char sp30[0x10];`. The locals' names are the target's stack offsets, so the gap shows the source's size: a call that formats text into the buffer never shows it. Every local after a short buffer sits too low, and the frame is too small. Only where the target passes the buffer's address on. The scalar counterparts are stack_object_size and stack_object_extent. SN GCC 2.8.1 -G0 -mips3 -O2, a 530-instruction N64 tournament screen: 247 -> 219. A buffer drafted past the next local, `char sp28[64]; Rec *sp60;`, is cut back to it the same way (`char sp28[0x38];`), and a decimal length of two or three digits is read too: an N64 mission briefing screen (615 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 274 -> 220.",
   "families": [
     "stack_text_buffer_extent"
   ],
@@ -21,7 +21,19 @@
       "match": "^(?P<l>[ \\t]*)(?P<k>char|u8|s8) sp(?P<a>[0-9A-Fa-f]{2,3})\\[(?:0x|(?=\\d\\]))(?P<n>[0-9A-Fa-f]+)\\];(?P<s>[ \\t]*\\n[ \\t]*@IDENT@[ \\t*]+)sp(?P<b>[0-9A-Fa-f]{2,3})(?=;|\\[)",
       "where": [
         {
-          "number_holds": "hex(b) - hex(a) > hex(n) && hex(b) - hex(a) <= 256"
+          "number_holds": "hex(b) - hex(a) > 0 && hex(b) - hex(a) != hex(n) && hex(b) - hex(a) <= 256"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{a}$"
+        }
+      ],
+      "replace": "{l}{k} sp{a}[0x{=hex(b) - hex(a):X}];{s}sp{b}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<k>char|u8|s8) sp(?P<a>[0-9A-Fa-f]{2,3})\\[(?P<n>\\d{2,3})\\];(?P<s>[ \\t]*\\n[ \\t]*@IDENT@[ \\t*]+)sp(?P<b>[0-9A-Fa-f]{2,3})(?=;|\\[)",
+      "where": [
+        {
+          "number_holds": "hex(b) - hex(a) > 0 && hex(b) - hex(a) != n && hex(b) - hex(a) <= 256"
         },
         {
           "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{a}$"
