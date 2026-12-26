@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "pointer_member_loaded_through_spare_local",
+  "description": "The first of a run of pointers read from a record's members and then tested, `out = G.tris; vert = G.verts; mesh = G.meshes; if (..)`, loaded through another local of its type that the function sets again later, `dst = G.tris; out = dst;`. GCC 2.x's sched1 holds back a load whose register is set only once (a value being born) until just before its use; a local with several sets is not one, so its load is issued where it is written, and the copy costs nothing. Not for a local that is set elsewhere too, nor through one the run or its test mentions. Case: a 640-instruction N64 object breaker (SN GCC 2.8.1 -O2 -mfp64): 190 -> 0.",
+  "families": [
+    "pointer_member_loaded_through_spare_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<v>@IDENT@(?:\\.|->)[\\w.>-]+);(?P<r>\\n[^{}()+*/?]*;\\n[ \\t]*if @PARENS@)",
+      "spare_local": {
+        "as": "s",
+        "like": "t"
+      },
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){t}\\s*(?:=(?!=)|\\+\\+|--|[-+]=)|(?:\\+\\+|--){t}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "has": "(?<![\\w.>]){s}\\s*=(?!=)"
+          }
+        }
+      ],
+      "replace": "{l}{s} = {v};\n{l}{t} = {s};{r}"
+    }
+  ],
+  "children": {
+    "all": "pointer_member_loaded_through_spare_local"
+  }
+}

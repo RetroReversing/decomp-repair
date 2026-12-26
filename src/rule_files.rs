@@ -307,16 +307,17 @@ fn site_problems(site: &Json) -> Option<Vec<String>> {
         let Some(spec) = site.get(key) else { continue };
         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("");
         let (name, wanted) = (text("as"), text("type"));
+        let like = key == "spare_local" && keys(spec) == BTreeSet::from(["as", "like"]) && compiled.names.contains_key(text("like"));
         let good = matches!(spec, Json::Object(_))
-            && keys(spec) == BTreeSet::from(["as", "type"])
             && is_name(name)
             && !compiled.names.contains_key(name)
-            && !wanted.is_empty()
+            && (like || keys(spec) == BTreeSet::from(["as", "type"]))
+            && (like || !wanted.is_empty())
             && wanted.chars().count() <= MAX_PATTERN
             && compile(wanted).is_ok()
             && !rules::fail_on_repeated_group(&self::chars(wanted));
         if !good {
-            nearest.push(format!("\"{key}\" is {{\"as\": a lower-case name \"match\" has no group for, \"type\": regex}}: the declaration of a local with its name taken out, as `s32`"));
+            nearest.push(format!("\"{key}\" is {{\"as\": a lower-case name \"match\" has no group for, \"type\": regex}}: the declaration of a local with its name taken out, as `s32`{}", if key == "spare_local" { "; or \"like\": a group of \"match\" that names a local, for one declared as it is" } else { "" }));
         } else if site.get("in").and_then(Json::as_str).is_some_and(|place| place != "body") {
             nearest.push(format!("\"{key}\" is for a site in the body"));
         } else {
@@ -1384,7 +1385,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
             nearest: site.get("nearest").and_then(Json::as_str).map(str::to_string),
             spare_local: site.get("spare_local").map(|spec| {
                 let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
-                (name("as"), name("type"))
+                (name("as"), if spec.get("like").is_some() { rules::Spare::Like(name("like")) } else { rules::Spare::Type(name("type")) })
             }),
             unset_local: site.get("unset_local").map(|spec| {
                 let name = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
