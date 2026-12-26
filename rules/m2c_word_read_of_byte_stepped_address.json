@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_word_read_of_byte_stepped_address",
+  "description": "m2c's word read through an integer address that then steps by one, `*(s32 *)p; p += 1;`: a byte stream, so the read is a byte, `*(u8 *)p`. Only when the target loads bytes and `p` is declared an integer (a typed pointer would step by its size). Case: a 102-instruction GBA serial send (GCC 3.0 -Os).",
+  "families": [
+    "m2c_word_read_of_byte_stepped_address"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(\\s*s32\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)(?P<tail>\\s*;[ \\t]*\\n\\s*(?P=p)\\s*\\+=\\s*1\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "*(u8 *){p}{tail}"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_read_of_byte_stepped_address"
+  }
+}
