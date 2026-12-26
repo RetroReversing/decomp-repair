@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "tested_table_read_in_spare_local",
+  "description": "A table element read twice or more in one test and assigned in the arm it guards, `if (A[T[n - 1]].mode == 1 && B[T[n - 1]] == 0) { best = T[n - 1];`, read once into a local of the same type that the function already has and no longer needs there: `j = T[n - 1]; if (A[j].mode == 1 && B[j] == 0) { best = j;`. GCC 2.x's cse makes one load of it either way, but keeps the value in a register of its own; the original's local shares one with that local's other uses. Not when the test or the arm in front of the assignment calls something or stores. Case: a 1,000-instruction N64 racing game's target picker (KMC GCC 2.7.2 -O2): 520 -> 470, then the locals one register holds merged.",
+  "families": [
+    "tested_table_read_in_spare_local"
+  ],
+  "order": 150,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>(?:[^\\n(){};=]|[=!<>]=)*?(?<![\\w.>])(?P<v>@IDENT@\\[[^\\[\\]\\n(){};=]+\\])(?:[^\\n(){};=]|[=!<>]=)*(?<![\\w.>])(?P=v)(?:[^\\n(){};=]|[=!<>]=)*)\\) \\{\\n(?P<m>[ \\t]*)(?P<t>@IDENT@) = (?P=v);",
+      "spare_local": {
+        "as": "s",
+        "like": "t"
+      },
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:un)?signed \\w+|\\w+"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "c",
+          "match": "(?<![\\w.>]){v}",
+          "replace": "{s}"
+        }
+      ],
+      "replace": "{l}{s} = {v};\n{l}if ({c}) {\n{m}{t} = {s};"
+    }
+  ],
+  "children": {
+    "all": "tested_table_read_in_spare_local",
+    "each": {
+      "family": "tested_table_read_in_spare_local",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
