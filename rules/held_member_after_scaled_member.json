@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "held_member_after_scaled_member",
+  "description": "Two members read from one record pointer one after the other, the first held as it is and the second scaled, `x = M2C_FIELD(p, s32 *, 8); y = M2C_FIELD(p, s32 *, 0x10) * 8;` before `if (x != y)`, read in the other order: the source computed the scaled one first and read the plain one in the test. Every such pair at once, and each alone. Case: a GBA cursor-movement function with two pairs (GCC 3.0 -mthumb -Os): 50 -> 0, one pair 25.",
+  "families": [
+    "held_member_after_scaled_member",
+    "held_member_after_scaled_member_one"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 142,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), (?P<t>\\w+ \\*), (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@) = (?P<r>M2C_FIELD\\((?P=p), \\w+ \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\) (?:\\*|<<) (?:0x[0-9A-Fa-f]+|\\d+));(?=[ \\t]*\\n[ \\t]*if \\((?:(?P=x) [!=<>]=? (?P=y)|(?P=y) [!=<>]=? (?P=x))\\))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{y} = {r};\n{l}{x} = M2C_FIELD({p}, {t}, {k});"
+    }
+  ],
+  "children": {
+    "all": "held_member_after_scaled_member",
+    "each": {
+      "family": "held_member_after_scaled_member_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
