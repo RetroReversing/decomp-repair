@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "global_step_rotated_guard_while",
+  "description": "m2c's rotated loop that steps a global until a table read at it agrees, the step held in a local that is set before the entry test and again at the bottom: `v = (u16) G + 1; if (T[G] != K) { do { G = v; if (v >= N) { G = 0; } v = (u16) G + 1; } while (T[G] != K); }`, written as the loop it came from, `while (T[G] != K) { G++; if (G >= N) { G = 0; } }`. The local is only the first instruction of the body that reorg copied into the branch slots, and every such loop of the function goes at once. The two tests must be the same text (typed_record_loops makes them so from a raw draft). The same program when the local is as wide as the global (the judge decides): it is not read afterwards. Case: a 223-instruction N64 current-item selector with two such loops (KMC GCC 2.7.2 -O2 -mips3), m2c's draft 6718 -> 5699 by typed_record_loops -> 3275 by this -> 0 by step_temp_search_do_while_for.",
+  "families": [
+    "global_step_rotated_guard_while",
+    "global_step_rotated_guard_while_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?:\\((?:u16|s16|u8|s8|s32|u32)\\)\\s*)?(?P<g>@IDENT@)\\s*(?P<op>[+-])\\s*(?P<k>\\w+)\\s*;\\s*if\\s*\\((?P<c>[^;{}\\n]+)\\)\\s*\\{\\s*do\\s*\\{\\s*(?P=g)\\s*=\\s*(?P=v)\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*(?P<rel>[<>]=?|==)\\s*(?:\\((?:s32|int)\\)\\s*)?(?P<n>[\\w.>-]+)\\s*\\)\\s*\\{\\s*(?P=g)\\s*=\\s*(?P<r>[^;{}]+);\\s*\\}\\s*(?P=v)\\s*=\\s*(?:\\((?:u16|s16|u8|s8|s32|u32)\\)\\s*)?(?P=g)\\s*(?P=op)\\s*(?P=k)\\s*;\\s*\\}\\s*while\\s*\\((?P=c)\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "g",
+              "n",
+              "r"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{lead}while ({c}) {\n{lead}    {g} {op}= {k};\n{lead}    if ({g} {rel} {n}) {\n{lead}        {g} = {r};\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_step_rotated_guard_while",
+    "each": {
+      "family": "global_step_rotated_guard_while_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
