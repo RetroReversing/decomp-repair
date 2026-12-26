@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "extern_struct_const_qualifier",
+  "description": "Adds `const` to a read-only `extern T D_XXXXXXXX;` struct/record declaration (`extern const T D_XXXXXXXX;`). Under KMC GCC 2.7.2 -O2 -g, marking a read-only layout struct `const` sets `RTX_UNCHANGING_P` on its loads and changes `local-alloc.c` tie-breaking on member reads/subtractions, turning a 3-way `$s0`/`$s1`/`$s2` rotation and tied `$s0`/`$v1` scratch load into an exact match. Case: `func_8005D740` (150 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **75 -> 0** (`byte-identical`).",
+  "families": [
+    "extern_struct_const_qualifier"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<ty>(?!const\\b|(?:unsigned|signed|char|short|int|long|float|double|void)\\b|[su](?:8|16|32|64)\\b|f(?:32|64)\\b)@IDENT@)(?P<rest>[ \\t]+(?P<sym>D_[0-9A-Fa-f]{8})[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^l(?:b|bu|h|hu|w|wc1|dc1) \\$[a-z0-9]+, %lo\\({sym}\\)\\(\\$[a-z0-9]+\\)$"
+        }
+      ],
+      "replace": "{lead}const {ty}{rest}"
+    }
+  ],
+  "children": {
+    "all": "extern_struct_const_qualifier"
+  }
+}
