@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_fill_or_return_for",
+  "families": [
+    "m2c_goto_fill_or_return_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "description": "m2c's counted loop that fills a table and gives up at the first empty result, as a goto loop whose failing side is a return that an earlier test jumps to: `if (n != 0) { p = T; top: BODY if (x != 0) { i += 1; p += 4; if (i >= n) { goto out; } goto top; } fail: return 1; } out:`. It is `for (; i < n; i++) { BODY if (x == 0) { return 1; } }` with the table indexed, and the earlier jump its own `return 1;` (GCC merges the two). Case: an N64 part loader that names its models by number (KMC GCC 2.7.2 -O2 -g).",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<n>@IDENT@) != 0\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>&?@IDENT@);\\n[ \\t]*(?P<top>\\w+):;?\\n(?P<body>(?:(?!goto |if \\()[^{}])*\\n)(?P<m>[ \\t]*)if \\((?P<x>[^;{}\\n]+) != 0\\) \\{\\n[ \\t]*(?P<i>@IDENT@) \\+= 1;\\n[ \\t]*(?P=p) \\+= (?P<s>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*if \\((?P=i) >= (?P=n)\\) \\{\\n[ \\t]*goto (?P<out>\\w+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=top);\\n[ \\t]*\\}\\n[ \\t]*(?P<k>\\w+):;?\\n[ \\t]*(?P<ret>return[^;{}\\n]*;)\\n(?P=l)\\}\\n[ \\t]*(?P=out):;?\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{p}\\b",
+          "replace": "(s8 *) {b} + {i} * {s}"
+        },
+        {
+          "group": "x",
+          "optional": true,
+          "match": "\\b{p}\\b",
+          "replace": "(s8 *) {b} + {i} * {s}"
+        },
+        {
+          "region": "before",
+          "match": "\\bgoto {k};",
+          "replace": "{ret}"
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p",
+        "k",
+        "out"
+      ],
+      "replace": "{l}for (; {i} < {n}; {i}++) {\n{body}{m}if ({x} == 0) {\n{m}    {ret}\n{m}}\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_fill_or_return_for"
+  }
+}
