@@ -713,6 +713,9 @@ impl<'a> Parser<'a> {
                     self.need(")")?;
                     let address = E::Bin("+", Box::new(E::Cast(Ty::to("s8"), Box::new(base))), Box::new(k));
                     E::Un("*", Box::new(E::Cast(ty, Box::new(address))))
+                } else if let Some(kind) = builtin(&w).filter(|_| self.is("(")) {
+                    self.unit.globals.insert(w.clone(), Ty { func: Some(String::new()), ..Ty::of(kind) });
+                    E::Id(w)
                 } else if w == "M2C_BITWISE" || w.starts_with("__builtin") && w != "__builtin_memcpy" || w == "asm" || w == "__asm__" || w == "M2C_ERROR" {
                     return None;
                 } else {
@@ -1374,6 +1377,35 @@ pub fn subst(e: E, name: &str, by: &E) -> E {
 }
 
 /// Reads the header's and the source's declarations and the function `name`.
+/// What the compiler's own functions a source calls by name return.
+fn builtin(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "__builtin_fabsf" | "__builtin_sqrtf" => "f32",
+        "__builtin_fabs" | "__builtin_sqrt" => "f64",
+        "__builtin_abs" => "s32",
+        _ => return None,
+    })
+}
+
+/// The source with the function's body written as `body`. A record the function declares inside itself, with a tag, goes
+/// above the definition: the tree has no place for it.
+pub fn rewritten(source: &[char], unit: &Unit, func: &Func, body: &[S]) -> Vec<char> {
+    let mut text = String::new();
+    print(body, 1, &mut text);
+    let opening = (func.start..func.end).find(|&k| source[k] == '{').unwrap_or(func.start);
+    let mut out = source[..func.start].to_vec();
+    for record in &unit.local {
+        out.extend(record.chars());
+        out.push('\n');
+    }
+    out.extend_from_slice(&source[func.start..=opening]);
+    out.push('\n');
+    out.extend(text.chars());
+    out.push('}');
+    out.extend_from_slice(&source[func.end..]);
+    out
+}
+
 pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)> {
     let mut unit = Unit::default();
     if let Some(t) = lex(header) {
@@ -1404,5 +1436,15 @@ mod tests {
         assert!(!out.contains("anon") && out.contains("struct { f32 m[9]; s32 n; } "), "{out}");
         let S::Decl(vars) = &func.body[0] else { panic!() };
         assert!(unit.records.contains_key(&vars[0].ty.base));
+    }
+
+    #[test]
+    fn a_body_with_its_own_record_and_a_builtin_is_written_again() {
+        let source = cs("s32 k;\nvoid f(f32 x) {\n    struct P { f32 a; };\n    struct P p;\n\n    p.a = __builtin_fabsf(x);\n    g(&p);\n}\ns32 z;\n");
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let out: String = rewritten(&source, &unit, &func, &func.body).into_iter().collect();
+        assert!(out.starts_with("s32 k;\nstruct P") && out.contains(";\nvoid f(f32 x) {\n    struct P p;"), "{out}");
+        assert!(out.contains("p.a = __builtin_fabsf(x);") && out.ends_with("}\ns32 z;\n"), "{out}");
+        assert!(read(&cs("void f(void) {\n    __builtin_trap();\n}\n"), &[], "f").is_none());
     }
 }
