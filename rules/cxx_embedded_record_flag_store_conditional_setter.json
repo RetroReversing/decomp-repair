@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "cxx_embedded_record_flag_store_conditional_setter",
+  "description": "C++ only (the file must show it: a base class, `virtual`, `class`, `operator` or `A::b`). A 0 or 1 stored to a byte member of a record embedded in another, `self->fx.on = 1;`, where the target first takes the embedded record's address and stores through it (`addiu $v0, $s0, 0x1C0`, `addiu $t0, $zero, 0x1`, `sb $t0, 0xAC($v0)`), keeping that address for the calls that follow, while ours folds the two offsets into one store off the outer pointer and takes the address again at each use. The store was an inline member function of the embedded record that tests its argument, `void set(u8 v) { if (v) on = 1; else on = 0; }`, called `self->fx.set(1);`: the member function gets `this`, the record's address, as a value of its own, and the branch on a constant is folded only after that address has been given its register. The rule adds such a member function beside the member's declaration and calls it. A plain store, or a member function that only assigns, folds. IDO 5.3 NCC (MIPSpro 7.2.1 C++ front end) -O2 -mips2, a 696-instruction N64 function: 1437 -> 0.",
+  "families": [
+    "cxx_embedded_record_flag_store_conditional_setter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@)->(?P<rec>@IDENT@)\\.(?P<m>@IDENT@) = (?P<v>[01]);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$(?:v[01]|t\\d|a[0-3])), \\$s\\d, 0x[0-9A-Fa-f]+\\n(?:addiu \\$\\w+, \\$zero, (?:0x)?1\\n)?sb \\$\\w+, 0x[0-9A-Fa-f]+\\((?P=r)\\)$"
+        },
+        {
+          "body_through": {
+            "lacks": "__set_{m}\\("
+          }
+        }
+      ],
+      "replace": "{lead}{b}->{rec}.__set_{m}({v});"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<decl>\\b(?P<ty>u8|s8|char|unsigned char|signed char|bool) @SAME:m@;)(?![^{}]*__set_@SAME:m@\\()",
+      "replace": "{decl} void __set_{same:m}({ty} v) { if (v) {same:m} = 1; else {same:m} = 0; }"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "(?P<cxx>\\bvirtual\\b|\\bclass @IDENT@|\\bstruct @IDENT@ ?: ?(?:public |private )?@IDENT@ ?\\{|\\boperator\\b|@IDENT@::@IDENT@)",
+      "replace": "{cxx}"
+    }
+  ],
+  "children": {
+    "all": "cxx_embedded_record_flag_store_conditional_setter",
+    "require_all_sites": true
+  }
+}
