@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "stage_indexed_entry_ptr_call_arg",
+  "description": "When a call argument reads `base->entries[base->idx].field`, staging `s = base; idx = s->idx; e = &s->entries[idx];` before the call flips GCC 2.7.2's local-alloc register choice for the base/index/element temporaries (keeping `base` and `entries` in `$v1`, `idx` in `$a1`, and the shifted index in `$v0`). Seen on `rainbow-six/func_80051638` (`gcc-2.7.2-kmc -O2 -g`, `40 -> 0`, 8 regalloc rows).",
+  "families": [
+    "stage_indexed_entry_ptr_call_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;\\n=]+? = )?(?P<fn>@IDENT@)\\((?P<args>[^;\\n]+?), (?P<base>@IDENT@)->(?P<arr>@IDENT@)\\[(?P=base)->(?P<idx>@IDENT@)\\]\\.(?P<fld>@IDENT@)\\);",
+      "replace": "{lead}{\n{lead}    __typeof__({base}) _s = {base};\n{lead}    __typeof__(_s->{idx}) _idx = _s->{idx};\n{lead}    __typeof__(&_s->{arr}[_idx]) _e = &_s->{arr}[_idx];\n{lead}    {lhs}{fn}({args}, _e->{fld});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "stage_indexed_entry_ptr_call_arg"
+  }
+}
