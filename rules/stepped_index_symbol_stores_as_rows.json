@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "stepped_index_symbol_stores_as_rows",
+  "description": "One record of a global table filled through a byte offset computed once, `t = N + (N * 0x13); *(s32 *) ((s8 *) A + t) = x; n = N + 1; N = n; *(s32 *) ((s8 *) B + t) = y; ..`, where N is a global index and each store names a field by its own symbol. The source subscripted the table with N at every store and stepped N after them: `((Row *) A)[N].m0 = x; ((Row *) B)[N].m0 = y; n = N + 1; N = n;`, Row being one s32 padded to the stride. Same values and addresses. GCC 2.7.2 then keeps the scaled index in $v0 and the stored constant in $a0; with the offset in a local they are the other way round and the counter's step is scheduled before the second constant. A one-pass do { } while (0) round the step and the later stores is opened with it (870 with the fence kept). Either half alone is worse (the stores moved above the step 490, the byte sums written out 2810, 3260), together 70 -> 0. Case: an N64 sound-event ring writer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 66 instructions).",
+  "families": [
+    "stepped_index_symbol_stores_as_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<i>@IDENT@) \\+ \\((?P=i) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n(?![^{}]*\\w\\()(?P<first>[ \\t]*\\*[^{}]*?;[ \\t]*\\n)(?P<open>[ \\t]*)do \\{\\s*(?P<n>@IDENT@) = (?P=i) \\+ 1;[ \\t]*\\n(?P<back>[ \\t]*(?P=i) = (?P=n);[ \\t]*\\n)(?P<rest>[ \\t]*\\*[^{}]*;[ \\t]*\\n)(?P<tail>@BODY@)\\}\\s*while \\(0\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{n}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "first",
+          "match": "\\*\\s*\\(?\\s*\\(s32 \\*\\)\\s*\\(\\s*(?:\\(s8 \\*\\)\\s*)?(?P<g>&?@IDENT@) \\+ {t}\\s*\\)\\s*\\)?(?= = )",
+          "replace": "((StoreRow{=k + 1:x} *) {g})[{i}].m0"
+        },
+        {
+          "group": "rest",
+          "match": "\\*\\s*\\(?\\s*\\(s32 \\*\\)\\s*\\(\\s*(?:\\(s8 \\*\\)\\s*)?(?P<g>&?@IDENT@) \\+ {t}\\s*\\)\\s*\\)?(?= = )",
+          "replace": "((StoreRow{=k + 1:x} *) {g})[{i}].m0"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "declare_above": "typedef struct { s32 m0; u8 pad[{=k - 3:x}]; } StoreRow{=k + 1:x};",
+      "replace": "{first}{rest}{open}{n} = {i} + 1;\n{back}{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<i>@IDENT@) \\+ \\((?P=i) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n(?![^{}]*\\w\\()(?P<first>[ \\t]*\\*[^{}]*?;[ \\t]*\\n)(?P<open>[ \\t]*)(?P<n>@IDENT@) = (?P=i) \\+ 1;[ \\t]*\\n(?P<back>[ \\t]*(?P=i) = (?P=n);[ \\t]*\\n)(?P<rest>[ \\t]*\\*[^{}]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{n}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "first",
+          "match": "\\*\\s*\\(?\\s*\\(s32 \\*\\)\\s*\\(\\s*(?:\\(s8 \\*\\)\\s*)?(?P<g>&?@IDENT@) \\+ {t}\\s*\\)\\s*\\)?(?= = )",
+          "replace": "((StoreRow{=k + 1:x} *) {g})[{i}].m0"
+        },
+        {
+          "group": "rest",
+          "match": "\\*\\s*\\(?\\s*\\(s32 \\*\\)\\s*\\(\\s*(?:\\(s8 \\*\\)\\s*)?(?P<g>&?@IDENT@) \\+ {t}\\s*\\)\\s*\\)?(?= = )",
+          "replace": "((StoreRow{=k + 1:x} *) {g})[{i}].m0"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "declare_above": "typedef struct { s32 m0; u8 pad[{=k - 3:x}]; } StoreRow{=k + 1:x};",
+      "replace": "{first}{rest}{open}{n} = {i} + 1;\n{back}"
+    }
+  ],
+  "children": {
+    "all": "stepped_index_symbol_stores_as_rows"
+  }
+}
