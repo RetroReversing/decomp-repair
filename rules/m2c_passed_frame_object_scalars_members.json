@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "m2c_passed_frame_object_scalars_members",
+  "description": "An object on the stack that m2c declares as one unknown word (`M2C_UNK sp28;`) because the function only passes its address, with the members it writes itself drafted as scalars above it (`s8 sp3B; f32 sp6C;`): one record up to the next local whose address is taken, `struct { u8 pad0[19]; s8 m3B; u8 pad1[48]; f32 m6C; u8 pad2[56]; } sp28;`. As scalars nothing reads them, so the compiler drops the object's id and angle stores the target has, and typed_draft and record_view_merge delete the statements from the C as well, which can't be undone later: this one has to come first. Case: a 347-instruction N64 viewer screen (KMC GCC 2.7.2 -mips3 -O2), one of five new steps from m2c's draft (13793) to 0: left out 0 -> 1821.",
+  "families": [
+    "m2c_passed_frame_object_scalars_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_UNK sp(?P<a>[0-9A-F]+);\\n[ \\t]*(?P<t1>[su]8) sp(?P<b>[0-9A-F]+);\\n[ \\t]*(?P<t2>[fsu]32) sp(?P<c>[0-9A-F]+);(?=\\n[ \\t]*\\w+ \\**sp(?P<d>[0-9A-F]+);[\\s\\S]*?&sp(?P=d)\\b)(?=[\\s\\S]*?&sp(?P=a)\\b)",
+      "replace": "{i}struct { u8 pad0[{=hex(b) - hex(a)}]; {t1} m{b}; u8 pad1[{=hex(c) - hex(b) - 1}]; {t2} m{c}; u8 pad2[{=hex(d) - hex(c) - 4}]; } sp{a};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])sp{b}\\b",
+          "replace": "sp{a}.m{b}"
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])sp{c}\\b",
+          "replace": "sp{a}.m{c}"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_UNK sp(?P<a>[0-9A-F]+);\\n[ \\t]*(?P<t2>[fsu]32) sp(?P<c>[0-9A-F]+);(?=\\n[ \\t]*\\w+ \\**sp(?P<d>[0-9A-F]+);[\\s\\S]*?&sp(?P=d)\\b)(?=[\\s\\S]*?&sp(?P=a)\\b)",
+      "replace": "{i}struct { u8 pad0[{=hex(c) - hex(a)}]; {t2} m{c}; u8 pad2[{=hex(d) - hex(c) - 4}]; } sp{a};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])sp{c}\\b",
+          "replace": "sp{a}.m{c}"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_UNK sp(?P<a>[0-9A-F]+);\\n[ \\t]*(?P<t1>[su]8) sp(?P<b>[0-9A-F]+);(?=\\n[ \\t]*\\w+ \\**sp(?P<d>[0-9A-F]+);[\\s\\S]*?&sp(?P=d)\\b)(?=[\\s\\S]*?&sp(?P=a)\\b)",
+      "replace": "{i}struct { u8 pad0[{=hex(b) - hex(a)}]; {t1} m{b}; u8 pad1[{=hex(d) - hex(b) - 1}]; } sp{a};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])sp{b}\\b",
+          "replace": "sp{a}.m{b}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_passed_frame_object_scalars_members"
+  }
+}

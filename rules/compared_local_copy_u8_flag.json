@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "compared_local_copy_u8_flag",
+  "description": "A frame scalar copied to a local that is only compared with a constant much later (`t = sp; .. return -(t == 2);`), where the target makes the comparison at the copy and keeps the 0 or 1 in a saved register (`xori; sltiu; move $fp`): the source set a byte flag there, `flag = sp == 2;`. A word flag is computed straight into the saved register and loses the `move` (165). Case: a 347-instruction N64 viewer screen (KMC GCC 2.7.2 -mips3 -O2), one of five new steps from m2c's draft (13793) to 0: left out 0 -> 845.",
+  "families": [
+    "compared_local_copy_u8_flag"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>temp_\\w+|var_\\w+) = (?P<x>@IDENT@);(?=[\\s\\S]*?\\((?P=t) == (?P<k>[0-9]|0x[0-9A-F]+)\\))",
+      "where": [
+        {
+          "asm_matches": "^xori (?P<r>\\$\\w+), \\$\\w+, 0x{=k:X}\\nsltiu (?P=r), (?P=r), 0x1\\n(?:jal \\S+\\n)?(?:addu|move|daddu) \\$(?:s\\d|fp), (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "declare": "u8 __is_{t};",
+      "replace": "{i}__is_{t} = {x} == {k};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\({t} == {k}\\)",
+          "replace": "__is_{t}"
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "compared_local_copy_u8_flag"
+  }
+}

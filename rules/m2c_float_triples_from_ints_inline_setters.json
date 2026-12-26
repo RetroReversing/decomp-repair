@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_float_triples_from_ints_inline_setters",
+  "description": "Two neighbouring float triples set from integers, `A = 0; A4 = (f32) p->y; A8 = (f32) p->z; B = 0; B8 = 0; B4 = (f32) p->r;` with the zeros drafted as words: each triple is a record of three floats set by a `static inline` function that takes `s32`s (`setA(0, p->y, p->z); setB(0, p->r, 0);`). The target loads the integers of a triple before its first store and stores the zeros as words between the conversions; plain record members put all the loads first. Case: a 347-instruction N64 viewer screen (KMC GCC 2.7.2 -mips3 -O2), one of five new steps from m2c's draft (13793) to 0: left out 0 -> 600; plain record members with no setters 2624, and the same setters over separate `f32` externs 600.",
+  "families": [
+    "m2c_float_triples_from_ints_inline_setters"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)D_(?P<a>[0-9A-F]{8}) = 0;\\s*D_(?P<a4>[0-9A-F]{8}) = \\(f32\\) (?P<y>[^;{}\\n]+);\\s*D_(?P<a8>[0-9A-F]{8}) = \\(f32\\) (?P<z>[^;{}\\n]+);\\s*D_(?P<b>[0-9A-F]{8}) = 0;\\s*D_(?P<b8>[0-9A-F]{8}) = 0;\\s*D_(?P<b4>[0-9A-F]{8}) = \\(f32\\) (?P<r>[^;{}\\n]+);",
+      "where": [
+        {
+          "asm_matches": "%lo\\(D_{a4}(?<=D_{=hex(a) + 4:08X})\\)"
+        },
+        {
+          "asm_matches": "%lo\\(D_{a8}(?<=D_{=hex(a) + 8:08X})\\)"
+        },
+        {
+          "asm_matches": "%lo\\(D_{b4}(?<=D_{=hex(b) + 4:08X})\\)"
+        },
+        {
+          "asm_matches": "%lo\\(D_{b8}(?<=D_{=hex(b) + 8:08X})\\)"
+        }
+      ],
+      "replace": "{i}__set_{a}(0, {y}, {z});\n{i}__set_{b}(0, {r}, 0);",
+      "declare_above": "static inline void __set_{a}(s32 x, s32 y, s32 z) { D_{a}.x = x; D_{a}.y = y; D_{a}.z = z; } static inline void __set_{b}(s32 x, s32 y, s32 z) { D_{b}.x = x; D_{b}.y = y; D_{b}.z = z; }"
+    },
+    {
+      "match": "^(?P<x>[ \\t]*extern )[sf]32 D_@SAME:a@;",
+      "in": "declarations",
+      "companion": true,
+      "replace": "{x}struct { f32 x, y, z; } D_{same:a};"
+    },
+    {
+      "match": "^(?P<x2>[ \\t]*extern )[sf]32 D_@SAME:b@;",
+      "in": "declarations",
+      "companion": true,
+      "replace": "{x2}struct { f32 x, y, z; } D_{same:b};"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_triples_from_ints_inline_setters"
+  }
+}
