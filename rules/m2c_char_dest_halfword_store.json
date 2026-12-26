@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_char_dest_halfword_store",
+  "description": "Adds missing `(u16 *)` cast on untyped `char[]` destination stores whose right-hand side reads `*(u16 *)(...)` (`*(G + off) = *(u16 *)(...);` -> `*(u16 *)(G + off) = *(u16 *)(...);`) when the target emits `sh`. m2c drafts untyped byte-array destinations as `sb` stores when the LHS cast is dropped (e.g., rainbow-six func_80061748, 220 insns, where all 20 stores lost their `(u16 *)` cast; casting all sites together fixes every `sb -> sh` mismatch).",
+  "families": [
+    "m2c_char_dest_halfword_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)\\*\\((?P<lhs>[^;\\n]+)\\)[ \\t]*=[ \\t]*(?P<rhs>\\*\\([ \\t]*(?:u16|s16)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([^;\\n]+\\));",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "sh[ \\t]+\\$[a-z0-9]+,[ \\t]*[^\\n]+"
+        }
+      ],
+      "replace": "{ind}*(u16 *)({lhs}) = {rhs};"
+    }
+  ],
+  "children": {
+    "all": "m2c_char_dest_halfword_store"
+  }
+}
