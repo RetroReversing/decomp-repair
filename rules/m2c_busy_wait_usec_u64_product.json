@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "id": "m2c_busy_wait_usec_u64_product",
+  "description": "m2c's drafted halves of a busy wait on libultra's clock, `start = osGetTime() * 1000000 / clock_rate; while (start + usec > osGetTime() * 1000000 / clock_rate) {}`: each read is seven statements (`t * 0x1F`, `t * 0x3D09`, the carries, `div(hi, t * 0xF4240, D, D + 4)`) and the 64-bit comparison two `goto`s to adjacent labels. Written back as `u64` arithmetic, the divisor one `u64` global and the division routine's prototype `u64 f(u64, u64)`. A literal wait of whole milliseconds is the inlined copy of a helper that scales its own parameter (`static inline void wait_ms(s32 ms) { start = ..; ms *= 1000; while (..) {} }`, called with 15): a literal in the loop, a local and a macro each leave other registers. The helper itself (`k = arg0 * 0x3E8;` hoisted above the loop by the draft) scales the parameter after the first read. A stale last argument, the quotient's low half that m2c hands to the next call, goes with it. m2c_busy_wait_microseconds_u64 is the sibling for a wait divided by 3000. Cases, three functions of one N64 save file (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from m2c's drafts: the 106-instruction helper 18353 -> 0 in this one step, 194 instructions 23578 -> 4463, 181 instructions 21077 -> 1586.",
+  "families": [
+    "m2c_busy_wait_usec_u64_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?=\\S)(?P<t1>@IDENT@) = (?P<c1>@IDENT@)\\([^;()\\n]*\\);\\n[ \\t]*@IDENT@ = (?P=t1);\\n[ \\t]*(?P<w1>@IDENT@) = \\(u32\\) (?P=t1);\\n[ \\t]*@IDENT@ = (?P=w1) \\* 0x1F;\\n[ \\t]*@IDENT@ = [^;\\n]+;\\n[ \\t]*@IDENT@ = (?P=w1) \\* 0x3D09;\\n[ \\t]*(?P<r1>@IDENT@) = (?P<f>@IDENT@)\\([^;\\n]+, (?P=w1) \\* 0xF4240, (?P<g>@IDENT@), (?P<g2>@IDENT@)\\);\\n[ \\t]*(?P<h1>@IDENT@) = (?P=r1);\\n[ \\t]*(?P<l1>@IDENT@) = \\(u32\\) (?P=r1);\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?)(?P<L1>@IDENT@):\\n(?P<L2>@IDENT@):\\n[ \\t]*(?P<e>@IDENT@) = (?P=l1) \\+ (?P<k>(?:0x)?[0-9A-F]+);\\n[ \\t]*(?P<y>@IDENT@) = (?P=e) < [^;\\n]+;\\n[ \\t]*(?P<eh>@IDENT@) = (?P=h1) \\+ \\((?P=k) >> 0x1F\\) \\+ (?P=y);\\n[ \\t]*(?P<t2>@IDENT@) = (?P<c2>@IDENT@)\\([^;()\\n]*\\);\\n[ \\t]*@IDENT@ = (?P=t2);\\n[ \\t]*(?P<w2>@IDENT@) = \\(u32\\) (?P=t2);\\n[ \\t]*@IDENT@ = (?P=w2) \\* 0x1F;\\n[ \\t]*@IDENT@ = [^;\\n]+;\\n[ \\t]*@IDENT@ = (?P=w2) \\* 0x3D09;\\n[ \\t]*(?P<r2>@IDENT@) = (?P=f)\\([^;\\n]+, (?P=w2) \\* 0xF4240, (?P=g), (?P=g2)\\);\\n[ \\t]*(?P<h2>@IDENT@) = (?P=r2);\\n[ \\t]*(?P<l2>@IDENT@) = \\(u32\\) (?P=r2);\\n[ \\t]*if \\((?P=h2) < (?P=eh)\\) \\{\\s*goto (?P=L1);\\s*\\}\\s*if \\(\\((?P=eh) == (?P=h2)\\) && \\((?:@IDENT@|\\(u32\\) (?P=r2)) < (?P=e)\\)\\) \\{\\s*goto (?P=L2);\\s*\\}(?P<nl>\\s*)(?P<c>@IDENT@)\\((?P<a0>[^;,\\n]+), (?P=l2)\\);",
+      "drop_unused": [
+        "t1",
+        "w1",
+        "r1",
+        "h1",
+        "l1",
+        "e",
+        "y",
+        "eh",
+        "t2",
+        "w2",
+        "r2",
+        "h2"
+      ],
+      "replace": "{l}__repair_wait_ms({=hex(k) / 1000});{nl}{c}({a0});",
+      "where": [
+        {
+          "number_holds": "hex(k) % 1000 == 0"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?=\\S)(?P<t1>@IDENT@) = (?P<c1>@IDENT@)\\([^;()\\n]*\\);\\n[ \\t]*@IDENT@ = (?P=t1);\\n[ \\t]*(?P<w1>@IDENT@) = \\(u32\\) (?P=t1);\\n[ \\t]*@IDENT@ = (?P=w1) \\* 0x1F;\\n[ \\t]*@IDENT@ = [^;\\n]+;\\n[ \\t]*@IDENT@ = (?P=w1) \\* 0x3D09;\\n[ \\t]*(?P<r1>@IDENT@) = (?P<f>@IDENT@)\\([^;\\n]+, (?P=w1) \\* 0xF4240, (?P<g>@IDENT@), (?P<g2>@IDENT@)\\);\\n[ \\t]*(?P<h1>@IDENT@) = (?P=r1);\\n[ \\t]*(?P<l1>@IDENT@) = \\(u32\\) (?P=r1);\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?)(?P<L1>@IDENT@):\\n(?P<L2>@IDENT@):\\n[ \\t]*(?P<e>@IDENT@) = (?P=l1) \\+ (?P<k>(?:0x)?[0-9A-F]+);\\n[ \\t]*(?P<y>@IDENT@) = (?P=e) < [^;\\n]+;\\n[ \\t]*(?P<eh>@IDENT@) = (?P=h1) \\+ \\((?P=k) >> 0x1F\\) \\+ (?P=y);\\n[ \\t]*(?P<t2>@IDENT@) = (?P<c2>@IDENT@)\\([^;()\\n]*\\);\\n[ \\t]*@IDENT@ = (?P=t2);\\n[ \\t]*(?P<w2>@IDENT@) = \\(u32\\) (?P=t2);\\n[ \\t]*@IDENT@ = (?P=w2) \\* 0x1F;\\n[ \\t]*@IDENT@ = [^;\\n]+;\\n[ \\t]*@IDENT@ = (?P=w2) \\* 0x3D09;\\n[ \\t]*(?P<r2>@IDENT@) = (?P=f)\\([^;\\n]+, (?P=w2) \\* 0xF4240, (?P=g), (?P=g2)\\);\\n[ \\t]*(?P<h2>@IDENT@) = (?P=r2);\\n(?:[ \\t]*(?P<l2>@IDENT@) = \\(u32\\) (?P=r2);\\n)?[ \\t]*if \\((?P=h2) < (?P=eh)\\) \\{\\s*goto (?P=L1);\\s*\\}\\s*if \\(\\((?P=eh) == (?P=h2)\\) && \\((?:@IDENT@|\\(u32\\) (?P=r2)) < (?P=e)\\)\\) \\{\\s*goto (?P=L2);\\s*\\}",
+      "drop_unused": [
+        "t1",
+        "w1",
+        "r1",
+        "h1",
+        "l1",
+        "e",
+        "y",
+        "eh",
+        "t2",
+        "w2",
+        "r2",
+        "h2"
+      ],
+      "replace": "{l}__repair_wait_ms({=hex(k) / 1000});",
+      "where": [
+        {
+          "number_holds": "hex(k) % 1000 == 0"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?=\\S)(?P<t1>@IDENT@) = (?P<c1>@IDENT@)\\([^;()\\n]*\\);\\n[ \\t]*@IDENT@ = (?P=t1);\\n[ \\t]*(?P<w1>@IDENT@) = \\(u32\\) (?P=t1);\\n[ \\t]*@IDENT@ = (?P=w1) \\* 0x1F;\\n[ \\t]*@IDENT@ = [^;\\n]+;\\n[ \\t]*@IDENT@ = (?P=w1) \\* 0x3D09;\\n[ \\t]*(?P<r1>@IDENT@) = (?P<f>@IDENT@)\\([^;\\n]+, (?P=w1) \\* 0xF4240, (?P<g>@IDENT@), (?P<g2>@IDENT@)\\);\\n[ \\t]*(?P<h1>@IDENT@) = (?P=r1);\\n[ \\t]*(?P<l1>@IDENT@) = \\(u32\\) (?P=r1);\\n[ \\t]*(?P<k0>@IDENT@) = (?P<x>@PARAM0@) \\* (?P<n>(?:0x)?[0-9A-F]+);\\n(?P<L1>@IDENT@):\\n(?P<L2>@IDENT@):\\n[ \\t]*(?P<e>@IDENT@) = (?P=l1) \\+ (?P<k>(?P=k0));\\n[ \\t]*(?P<y>@IDENT@) = (?P=e) < [^;\\n]+;\\n[ \\t]*(?P<eh>@IDENT@) = (?P=h1) \\+ \\((?P=k) >> 0x1F\\) \\+ (?P=y);\\n[ \\t]*(?P<t2>@IDENT@) = (?P<c2>@IDENT@)\\([^;()\\n]*\\);\\n[ \\t]*@IDENT@ = (?P=t2);\\n[ \\t]*(?P<w2>@IDENT@) = \\(u32\\) (?P=t2);\\n[ \\t]*@IDENT@ = (?P=w2) \\* 0x1F;\\n[ \\t]*@IDENT@ = [^;\\n]+;\\n[ \\t]*@IDENT@ = (?P=w2) \\* 0x3D09;\\n[ \\t]*(?P<r2>@IDENT@) = (?P=f)\\([^;\\n]+, (?P=w2) \\* 0xF4240, (?P=g), (?P=g2)\\);\\n[ \\t]*(?P<h2>@IDENT@) = (?P=r2);\\n(?:[ \\t]*(?P<l2>@IDENT@) = \\(u32\\) (?P=r2);\\n)?[ \\t]*if \\((?P=h2) < (?P=eh)\\) \\{\\s*goto (?P=L1);\\s*\\}\\s*if \\(\\((?P=eh) == (?P=h2)\\) && \\((?:@IDENT@|\\(u32\\) (?P=r2)) < (?P=e)\\)\\) \\{\\s*goto (?P=L2);\\s*\\}",
+      "drop_unused": [
+        "t1",
+        "w1",
+        "r1",
+        "h1",
+        "l1",
+        "e",
+        "y",
+        "eh",
+        "t2",
+        "w2",
+        "r2",
+        "h2",
+        "k0"
+      ],
+      "replace": "{l}do {\n{l}    u64 __wait_start = {f}(osGetTime() * 1000000ULL, {g});\n\n{l}    {x} *= {n};\n{l}    while (__wait_start + {x} > {f}(osGetTime() * 1000000ULL, {g})) {\n{l}    }\n{l}} while (0);"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?=\\S)(?P<t1>@IDENT@) = (?P<c1>@IDENT@)\\([^;()\\n]*\\);\\n[ \\t]*@IDENT@ = (?P=t1);\\n[ \\t]*(?P<w1>@IDENT@) = \\(u32\\) (?P=t1);\\n[ \\t]*@IDENT@ = (?P=w1) \\* 0x1F;\\n[ \\t]*@IDENT@ = [^;\\n]+;\\n[ \\t]*@IDENT@ = (?P=w1) \\* 0x3D09;\\n[ \\t]*(?P<r1>@IDENT@) = (?P<f>@IDENT@)\\([^;\\n]+, (?P=w1) \\* 0xF4240, (?P<g>@IDENT@), (?P<g2>@IDENT@)\\);\\n[ \\t]*(?P<h1>@IDENT@) = (?P=r1);\\n[ \\t]*(?P<l1>@IDENT@) = \\(u32\\) (?P=r1);\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?)(?P<L1>@IDENT@):\\n(?P<L2>@IDENT@):\\n[ \\t]*(?P<e>@IDENT@) = (?P=l1) \\+ (?P<k>@IDENT@);\\n[ \\t]*(?P<y>@IDENT@) = (?P=e) < [^;\\n]+;\\n[ \\t]*(?P<eh>@IDENT@) = (?P=h1) \\+ \\((?P=k) >> 0x1F\\) \\+ (?P=y);\\n[ \\t]*(?P<t2>@IDENT@) = (?P<c2>@IDENT@)\\([^;()\\n]*\\);\\n[ \\t]*@IDENT@ = (?P=t2);\\n[ \\t]*(?P<w2>@IDENT@) = \\(u32\\) (?P=t2);\\n[ \\t]*@IDENT@ = (?P=w2) \\* 0x1F;\\n[ \\t]*@IDENT@ = [^;\\n]+;\\n[ \\t]*@IDENT@ = (?P=w2) \\* 0x3D09;\\n[ \\t]*(?P<r2>@IDENT@) = (?P=f)\\([^;\\n]+, (?P=w2) \\* 0xF4240, (?P=g), (?P=g2)\\);\\n[ \\t]*(?P<h2>@IDENT@) = (?P=r2);\\n(?:[ \\t]*(?P<l2>@IDENT@) = \\(u32\\) (?P=r2);\\n)?[ \\t]*if \\((?P=h2) < (?P=eh)\\) \\{\\s*goto (?P=L1);\\s*\\}\\s*if \\(\\((?P=eh) == (?P=h2)\\) && \\((?:@IDENT@|\\(u32\\) (?P=r2)) < (?P=e)\\)\\) \\{\\s*goto (?P=L2);\\s*\\}",
+      "drop_unused": [
+        "t1",
+        "w1",
+        "r1",
+        "h1",
+        "l1",
+        "e",
+        "y",
+        "eh",
+        "t2",
+        "w2",
+        "r2",
+        "h2"
+      ],
+      "replace": "{mid}{l}do {\n{l}    u64 __wait_start = {f}(osGetTime() * 1000000ULL, {g});\n\n{l}    while (__wait_start + {k} > {f}(osGetTime() * 1000000ULL, {g})) {\n{l}    }\n{l}} while (0);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>[ \\t]*extern[ \\t]+)s32 @SAME:g@;",
+      "replace": "{e}u64 {same:g};",
+      "companion": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>[ \\t]*(?:extern[ \\t]+)?u64) @SAME:f@\\([^;()]*\\);",
+      "replace": "{e} {same:f}(u64, u64);",
+      "companion": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>[^\\n;()]*) @SAME:c@\\((?P<q>[^,;()]+), [^,;()]+\\);",
+      "replace": "{e} {same:c}({q});",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_busy_wait_usec_u64_product"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_wait_ms\\s*\\(\\s*s32",
+    "text": "static inline void __repair_wait_ms(s32 ms) {\n    u64 start = {same:f}(osGetTime() * 1000000ULL, {same:g});\n\n    ms *= 1000;\n    while (start + ms > {same:f}(osGetTime() * 1000000ULL, {same:g})) {\n    }\n}\n"
+  }
+}

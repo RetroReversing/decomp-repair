@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "masked_equal_flag_u8_inline_predicate",
+  "description": "m2c's flag from an equality test, masked and tested (`v = 0; if (a() == b) { v = 1; } if (!(v & 0xFF)) {`), where the target makes the byte in a register and masks it, `bne a, b, L; move r, zero; li r, 1; L: andi r, r, 0xFF; beqz r, ..`: an inlined `static inline u8` predicate. GCC threads the jumps of a local flag and drops the mask; the narrow return keeps both. Also as the first term of an `||`. flag_test_through_byte_inline_predicate (compared with a literal, unmasked) and masked_flag_u8_inline_predicate (a bit test) are the siblings. Cases, two N64 save-file checksum tests (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 937 -> 537 and 1586 -> 611.",
+  "families": [
+    "masked_equal_flag_u8_inline_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<x>[^;{}\\n]+?) == (?P<y>[^;{}\\n=<>&|]+)\\) \\{\\s*(?P=f) = 1;\\s*\\}\\s*if \\((?P<o>\\(?)!\\((?P=f) & 0x[fF]{2}\\)",
+      "where": [
+        {
+          "asm_matches": "^bnel? (?P<v>\\$\\w+), \\$\\w+, [^\\n]*\\n(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, 0x1\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "drop_unused": [
+        "f"
+      ],
+      "replace": "{l}if ({o}!__repair_words_equal({x}, {y})"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_words_equal\\s*\\(\\s*s32",
+    "text": "static inline u8 __repair_words_equal(s32 a, s32 b) { if (a == b) return 1; return 0; }\n"
+  },
+  "children": {
+    "all": "masked_equal_flag_u8_inline_predicate"
+  }
+}
