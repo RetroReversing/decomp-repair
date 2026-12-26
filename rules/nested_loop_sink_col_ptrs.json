@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "nested_loop_sink_col_ptrs",
+  "description": "In a nested 2D loop, column base pointers computed before the inner loop (`T *ps = src + x; T *pd = dst + x; for (y = ...) { T *p = &pd[y * w]; *p = ps[y * w]; ... }`) sunk into the inner loop with `src` before `dst` (`for (y = ...) { T *q = src + x + y * w; T *p = dst + x + y * w; *p = *q; ... }`). Under KMC GCC 2.7.2 -O2 -g, sinking both expressions into the inner loop causes `loop.c` to hoist both invariant copies into the inner loop preheader (`move $t6, $a0; move $t5, $a1;`) and reduce `src + x` / `dst + x` to outer-loop givs (`$a0`/`$a1`). Case: `func_80016BC8` (64 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **245 -> 0** (`byte-identical`, and **405 -> 160** under `-O2`).",
+  "families": [
+    "nested_loop_sink_col_ptrs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*(?P<ps>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@)[ \\t]*\\+[ \\t]*(?P<x>@IDENT@);[ \\t]*\\n[ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*(?P<pd>@IDENT@)[ \\t]*=[ \\t]*(?P<dst>@IDENT@)[ \\t]*\\+[ \\t]*(?P=x);[ \\t]*\\n[ \\t]*(?P<hdr>for[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{)[ \\t]*\\n(?P<in>[ \\t]*)(?P=ty)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&(?P=pd)\\[(?P<off>[^\\]\\n]+)\\];[ \\t]*\\n[ \\t]*\\*(?P=p)[ \\t]*=[ \\t]*(?P=ps)\\[(?P=off)\\];",
+      "where": [
+        {
+          "asm_matches": "blez[ \\t]+\\$\\w+,[ \\t]+\\.?\\w+\\n[^\\n]*\\naddu[ \\t]+\\$\\w+,[ \\t]+\\$\\w+,[ \\t]+\\$zero\\naddu[ \\t]+\\$\\w+,[ \\t]+\\$\\w+,[ \\t]+\\$zero"
+        }
+      ],
+      "replace": "{ind}{hdr}\n{in}{ty} *{ps} = {src} + {x} + {off};\n{in}{ty} *{p} = {dst} + {x} + {off};\n{in}*{p} = *{ps};",
+      "must_vanish": [
+        "pd"
+      ]
+    }
+  ],
+  "children": {
+    "all": "nested_loop_sink_col_ptrs"
+  }
+}
