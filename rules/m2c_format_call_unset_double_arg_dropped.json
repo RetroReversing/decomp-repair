@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_format_call_unset_double_arg_dropped",
+  "description": "m2c's hallucinated leading `(f64) unset_fN` argument in a vararg format call (`sprintf(buf, fmt, (f64) unset_f7, (f64) x, (f64) y, (f64) z)`) when MIPS o32 passes the first real `double` in `$a2:$a3` (`cvt.d.s` + `mfc1 $a3` + `mfc1 $a2`). Dropping the never-written `(f64) unset_fN,` argument and its unused declaration removes the bogus `$f20` spill and shrinks the frame to match the target. Case: `func_80012684` (77 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **1267 -> 1005** (and `cand_d.c` byte-identical).",
+  "families": [
+    "m2c_format_call_unset_double_arg_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.s",
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)\\((?P<args>[^;\\n{}]*?), \\(f64\\) (?P<u_var>unset_f\\w+), (?P<rest>\\(f64\\) [^;\\n{}]+)\\);",
+      "where": [
+        {
+          "asm_matches": "mfc1\\s+\\$a3,\\s*\\$\\w+\\n[^\\n]*\\nmfc1\\s+\\$a2,\\s*\\$\\w+"
+        }
+      ],
+      "drop_unused": [
+        "u_var"
+      ],
+      "replace": "{lead}{fn}({args}, {rest});"
+    }
+  ],
+  "children": {
+    "all": "m2c_format_call_unset_double_arg_dropped"
+  }
+}
