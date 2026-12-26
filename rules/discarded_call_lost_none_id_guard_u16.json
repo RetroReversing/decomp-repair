@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "discarded_call_lost_none_id_guard_u16",
+  "description": "m2c's `f(a);` for a callee it declared `void`, followed by the rest of the block, where the target masks the callee's result to a halfword and leaves the block when it is a constant kept in a register (`ori $s3, $zero, 0xFFFF; ..; jal f; ..; andi $v0, $v0, 0xFFFF; beq $v0, $s3, ..`): the test is lost, not dead. Written back, `if (f(a) != 0xFFFF) { REST }`, with the callee's prototype given a `u16` return. masked_call_argument_u16_return and unset_result_tested_after_call need the mask or the unset local to be in the C; here nothing of the test is. Case: a 165-instruction N64 task scheduler (KMC GCC 2.7.2 -O2 -mips3), 400 -> 0; the word-returning callee compared through a `u16` cast of the next call's result was 930.",
+  "families": [
+    "discarded_call_lost_none_id_guard_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\{(?P<head>@BODY@)\\n(?P<lead>[ \\t]*)(?P<f>@IDENT@)(?P<args>@PARENS@);[ \\t]*\\n(?P<rest>@BODY@)\\n(?P<close>[ \\t]*)\\}",
+      "where": [
+        {
+          "asm_matches": "^ori (?P<r>\\$\\w+), \\$zero, (?P<none>0x\\w+)\\n[\\s\\S]*?\\njal {f}\\n[^\\n]+\\nandi \\$v0, \\$v0, 0xFFFF\\nbeql? \\$v0, (?P=r), "
+        }
+      ],
+      "replace": "{{head}\n{lead}if ({f}{args} != {asm:none}) {\n{rest}\n{lead}}\n{close}}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>(?:extern )?)void (?P<g>@SAME:f@)\\(",
+      "required": true,
+      "replace": "{ext}u16 {g}("
+    }
+  ],
+  "children": {
+    "all": "discarded_call_lost_none_id_guard_u16",
+    "require_all_sites": true
+  }
+}
