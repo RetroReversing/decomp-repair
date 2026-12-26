@@ -182,6 +182,34 @@ fn saved_global_copies(clean: &[char], opening: usize, end: usize) -> Vec<(usize
     out
 }
 
+/// Where some narrow locals are a call's outputs (`load(id, &width, &height)`), what the children above miss: a callee stores
+/// those at their own width, so they stay as they are. Each other local the first eight places left out, then all the others
+/// together. A 530-instruction N64 screen reads twelve such outputs before its one narrow row counter: only the child that
+/// widens every local reached the counter, with sixteen bytes of stack too many (5823 -> 889, and 877 with the outputs kept).
+fn unaddressed_locals(source: &[char], clean: &[char], opening: usize, end: usize, found: &[(usize, usize)], locals: &[(usize, usize)]) -> Vec<(String, Text)> {
+    let body = sl(clean, opening, end);
+    let named = re(&format!(r"\s+({IDENT})"));
+    let plain: Vec<(usize, usize)> = locals
+        .iter()
+        .copied()
+        .filter(|&(_, stop)| {
+            let Some(m) = named.match_at(clean, stop) else { return false };
+            let local = st(grp(clean, &m, 1).unwrap());
+            re(&format!(r"(?:[(,=?:]|\*\s*\)|\breturn)\s*&\s*{local}\b")).search(body, 0).is_none()
+        })
+        .collect();
+    if plain.len() == locals.len() {
+        return vec![];
+    }
+    let late = found.iter().skip(8).filter(|place| plain.contains(place)).take(8);
+    let mut out: Vec<(String, Text)> = late.map(|&(a, b)| (FAMILY.to_string(), replace(source, a, b, "s32"))).collect();
+    if plain.len() > 1 {
+        let text = plain.iter().rev().fold(source.to_vec(), |text, &(a, b)| replace(&text, a, b, "s32"));
+        out.push((FAMILY.to_string(), text));
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(sp) = find(source, name) else { return vec![] };
     let clean = blank(source);
@@ -263,6 +291,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         result.push((FAMILY.to_string(), text));
     }
+    result.extend(unaddressed_locals(source, &clean, opening, end, &found, &locals));
     let copies = saved_global_copies(&clean, opening, end);
     for &(start, stop) in &copies {
         result.push((FAMILY.to_string(), replace(source, start, stop, "s32")));
@@ -306,6 +335,20 @@ mod tests {
         assert_eq!(got[0], source.replacen("s16 a = gA", "s32 a = gA", 1));
         assert_eq!(got[1], source.replacen("s16 b = gB", "s32 b = gB", 1));
         assert_eq!(got[2], source.replacen("s16 a = gA", "s32 a = gA", 1).replacen("s16 b = gB", "s32 b = gB", 1));
+    }
+
+    #[test]
+    fn a_local_a_call_fills_keeps_its_width() {
+        let outputs: String = (0..8).map(|i| format!("    s16 o{i};\n")).collect();
+        let reads: String = (0..8).map(|i| format!("    load(&o{i});\n")).collect();
+        let source = format!("void f(void) {{\n{outputs}    s16 y;\n    u8 a;\n    y = 72;\n    a = g(y);\n{reads}    h(y & a);\n}}\n");
+        let got = run(&source);
+        let (y, a) = (source.replace("s16 y;", "s32 y;"), source.replace("u8 a;", "s32 a;"));
+        assert!(got.contains(&y) && got.contains(&a));
+        assert_eq!(got.last().unwrap(), &y.replace("u8 a;", "s32 a;"));
+        // none filled by a call: the children are the older ones alone
+        let own = source.replace("&o", "o");
+        assert!(!run(&own).contains(&own.replace("s16 y;", "s32 y;")));
     }
 
     #[test]
