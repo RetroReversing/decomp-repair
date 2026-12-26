@@ -191,8 +191,7 @@ impl Flat {
                 }
                 Op::Store(E::Asg(op, a, v)) => {
                     let new = value(v, &known);
-                    // only what a joined tail does with the value each way brings
-                    if new == **v || !constant(&new) || out.len() == CARRIED {
+                    if !constant(&new) || out.len() == CARRIED {
                         return None;
                     }
                     out.push(S::Expr(E::Asg(op, Box::new(value(a, &known)), Box::new(new))));
@@ -279,8 +278,12 @@ impl Rewrite<'_> {
                         (false, true) => ka,
                         _ => over(&ka, &kb),
                     };
-                    if has_entry(s) {
-                        known.clear();
+                    // a jump into an arm brings other values to what follows, unless that arm never gets there
+                    let enters = |list: &[S], new: &[S]| list.iter().any(has_entry) && !ends(new);
+                    if let S::If(_, was_a, was_b) = s {
+                        if enters(was_a, &a) || enters(was_b, &b) {
+                            known.clear();
+                        }
                     }
                     let mut call = false;
                     walk(c, &mut |e| if let E::Asg(..) = e { call = true });
@@ -765,5 +768,11 @@ mod tests {
         let t = &run("s32 h(s32 *);\ns32 f(s32 *p) {\n    if (h(p) != 0) {\n        p[1] = 2;\n        p[2] = 2;\nloop_2:\n        if (p[0] > 3) {\n            p[0] -= 1;\n            goto loop_2;\n        }\n        goto block_5;\n    }\n    if (h(p) == 0) {\nblock_5:\n        return 1;\n    }\n    return 0;\n}\n")[0];
         assert!(t.contains("while (p[0] > 3) {") && !t.contains("goto"), "{t}");
         assert!(run("s32 h(s32 *);\ns32 f(s32 *p) {\n    if (p[0]) {\n        goto block_5;\n    }\n    if (h(p) == 0) {\nblock_5:\n        h(p);\n        return 1;\n    }\n    return 0;\n}\n").is_empty());
+    }
+
+    #[test]
+    fn a_status_carried_past_calls_to_one_store_is_stored_on_each_way_out() {
+        let t = &run("s32 h(s32);\nvoid f(s32 *p, s32 a) {\n    s32 v;\n\n    if (a == 0) {\n        goto block_4;\n    }\n    v = 1;\n    if (h(1) != 0) {\n        v = 1;\n        if (h(2) == 0) {\n            goto done;\n        }\nblock_4:\n        v = 1;\n        if (h(3) == 0) {\n            goto done;\n        }\n        v = 3;\n    }\ndone:\n    p[0] = v;\n}\n")[0];
+        assert!(t.contains("    if (h(3) == 0) {\n        p[0] = 1;\n        return;\n    }\n") && t.contains("p[0] = 3;") && !t.contains("s32 v;"), "{t}");
     }
 }
