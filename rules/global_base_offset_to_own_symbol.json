@@ -8,7 +8,7 @@
     "mips"
   ],
   "order": 98,
-  "description": "A global base plus hex offset `(char *)D_BASE + 0xOFF` (or `D_BASE + 0xOFF` when `D_BASE` is a `char[]`) rewritten as its own address-named symbol `D_<BASE+OFF>` (`extern char D_...[];`) when the MIPS target assembly loads it with its own `lui $r, %hi(D_BASE + 0xOFF)`. Without separate symbols, GCC 2.7.2 CSE-folds multiple offsets from the same base into `addiu` from one `lui`, breaking instruction selection and store scheduling. Case: rainbow-six `func_80016300` (35 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 750 -> 0.",
+  "description": "A global base plus hex offset `(char *)D_BASE + 0xOFF` (or `D_BASE + 0xOFF` when `D_BASE` is a `char[]`) rewritten as its own address-named symbol `D_<BASE+OFF>` (`extern char D_...[];`) when the MIPS target assembly loads it with its own `lui $r, %hi(D_BASE + 0xOFF)`. Without separate symbols, GCC 2.7.2 CSE-folds multiple offsets from the same base into `addiu` from one `lui`, breaking instruction selection and store scheduling. Case: rainbow-six `func_80016300` (35 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 750 -> 0. Also covers `M2C_FIELD(&D_BASE, T *, 0xOFF)` scalars (rainbow-six `func_80051D24`, 21 insns, `gcc-2.7.2-kmc -O2 -g`: 450 -> 0, 865 -> 770 under `-O2`).",
   "gate": [
     {
       "asm_has": [
@@ -26,6 +26,16 @@
         }
       ],
       "declare_above": "extern char D_{=hex(a) + hex(off):08X}[];",
+      "replace": "D_{=hex(a) + hex(off):08X}"
+    },
+    {
+      "match": "M2C_FIELD\\([ \\t]*&D_(?P<a>8[0-9A-Fa-f]{7}),[ \\t]*(?P<ty>u8|s8|u16|s16|u32|s32|f32|f64)[ \\t]*\\*,[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{a}[ \\t]*\\+[ \\t]*{off}\\)"
+        }
+      ],
+      "declare_above": "extern {ty} D_{=hex(a) + hex(off):08X};",
       "replace": "D_{=hex(a) + hex(off):08X}"
     }
   ],
