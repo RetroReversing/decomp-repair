@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "switch_set_pointer_tail_in_arms_identical_guard",
+  "description": "A switch whose arms only pick an address for a pointer local (`case 0: p = &A; break; case 1: p = &B; break; default: return;`), followed by a call that takes the pointer and more statements: the tail copied into every arm with the pointer as that arm's own local, and the statements after the first call under a guard on the pointer with identical arms (`case 0: { T *p_arm = &A; f(p_arm, ..); if (p_arm) { g(); } else { g(); } } break;`). The pointer is then live across its call when registers are allotted, so its address is built in a saved register (`lui $s0, %hi(A); addiu $s0, $s0, %lo(A)` in each arm, `move $a0, $s0` in the merged tail); cross-jumping merges the copies and the guard on an address is folded away. The copied statements hold no `break`, and nothing in them names the pointer. Taken only when the target loads the first two arms' addresses into a saved register. The author's spelling is unknown; the guard changes nothing the program does. Case: an N64 puzzle game's indicator sprites (SN GCC 2.8.1 -O2), 503 -> 0.",
+  "families": [
+    "switch_set_pointer_tail_in_arms_identical_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch \\((?P<k>[^;{}]+)\\) \\{\\s*case (?P<c0>[^:{};]+):\\s*(?P<p>@IDENT@)\\s*=\\s*&(?P<x0>@IDENT@)\\s*;\\s*break;\\s*case (?P<c1>[^:{};]+):\\s*(?P=p)\\s*=\\s*&(?P<x1>@IDENT@)\\s*;\\s*break;\\s*case (?P<c2>[^:{};]+):\\s*(?P=p)\\s*=\\s*&(?P<x2>@IDENT@)\\s*;\\s*break;\\s*(?P<dflt>default:\\s*return;)\\s*\\}\\s*(?P<pre>@IDENT@\\((?:[^;{}]*, ?)?)(?P=p)(?P<post>(?:, ?[^;{}]*)?\\);)\\s*(?P<rest>(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b)[^{}])+;)(?=\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>\\w+ \\*)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r0>\\$s\\d), %hi\\({x0}\\)$"
+        },
+        {
+          "asm_matches": "^lui (?P<r1>\\$s\\d), %hi\\({x1}\\)$"
+        }
+      ],
+      "replace": "{lead}switch ({k}) {\n{lead}case {c0}: {\n{lead}    {type_of:t}{p}_arm = &{x0};\n{lead}    {pre}{p}_arm{post}\n{lead}    if ({p}_arm) {\n{lead}        {rest:strip}\n{lead}    } else {\n{lead}        {rest:strip}\n{lead}    }\n{lead}} break;\n{lead}case {c1}: {\n{lead}    {type_of:t}{p}_arm = &{x1};\n{lead}    {pre}{p}_arm{post}\n{lead}    if ({p}_arm) {\n{lead}        {rest:strip}\n{lead}    } else {\n{lead}        {rest:strip}\n{lead}    }\n{lead}} break;\n{lead}case {c2}: {\n{lead}    {type_of:t}{p}_arm = &{x2};\n{lead}    {pre}{p}_arm{post}\n{lead}    if ({p}_arm) {\n{lead}        {rest:strip}\n{lead}    } else {\n{lead}        {rest:strip}\n{lead}    }\n{lead}} break;\n{lead}{dflt}\n{lead}}\n",
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)switch \\((?P<k>[^;{}]+)\\) \\{\\s*case (?P<c0>[^:{};]+):\\s*(?P<p>@IDENT@)\\s*=\\s*&(?P<x0>@IDENT@)\\s*;\\s*break;\\s*case (?P<c1>[^:{};]+):\\s*(?P=p)\\s*=\\s*&(?P<x1>@IDENT@)\\s*;\\s*break;\\s*(?P<dflt>default:\\s*return;)\\s*\\}\\s*(?P<pre>@IDENT@\\((?:[^;{}]*, ?)?)(?P=p)(?P<post>(?:, ?[^;{}]*)?\\);)\\s*(?P<rest>(?:(?!\\bbreak\\b|\\bcase\\b|\\bdefault\\b)[^{}])+;)(?=\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>\\w+ \\*)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r0>\\$s\\d), %hi\\({x0}\\)$"
+        },
+        {
+          "asm_matches": "^lui (?P<r1>\\$s\\d), %hi\\({x1}\\)$"
+        }
+      ],
+      "replace": "{lead}switch ({k}) {\n{lead}case {c0}: {\n{lead}    {type_of:t}{p}_arm = &{x0};\n{lead}    {pre}{p}_arm{post}\n{lead}    if ({p}_arm) {\n{lead}        {rest:strip}\n{lead}    } else {\n{lead}        {rest:strip}\n{lead}    }\n{lead}} break;\n{lead}case {c1}: {\n{lead}    {type_of:t}{p}_arm = &{x1};\n{lead}    {pre}{p}_arm{post}\n{lead}    if ({p}_arm) {\n{lead}        {rest:strip}\n{lead}    } else {\n{lead}        {rest:strip}\n{lead}    }\n{lead}} break;\n{lead}{dflt}\n{lead}}\n",
+      "drop_unused": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "switch_set_pointer_tail_in_arms_identical_guard"
+  }
+}
