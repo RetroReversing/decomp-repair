@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "frame_array_unused_first_element_dropped",
+  "description": "A local array whose element 0 is never named, `s16 sp[8];` with only `sp[1]`..`sp[7]`, declared one element smaller with every subscript one lower, so its elements sit at the start of its frame slot. The reverse of array_index_from_one, which a search takes early when another mistake (a call argument too many) hides what the offsets cost; once that is gone every store and load of the array is one element too high. Only an array whose every mention is a literal subscript above 0. Case: an N64 line-of-sight test over the corners of a box (238 instructions, KMC GCC 2.7.2 -G0 -mips3 -O2): 36 -> 0 after converted_scratch_fourth_argument_dropped.",
+  "families": [
+    "frame_array_unused_first_element_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:[su](?:8|16|32)|f32|int|short|char)[ \\t]+)(?P<a>@IDENT@)\\[(?P<n>[2-9]|[1-9][0-9]+)\\];(?![\\s\\S]*\\b(?P=a)\\b(?!\\[[1-9][0-9]*\\]))",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){a}\\[(?P<k>[1-9][0-9]*)\\]",
+          "replace": "{a}[{=k - 1}]"
+        }
+      ],
+      "replace": "{lead}{a}[{=n - 1}];"
+    }
+  ],
+  "children": {
+    "all": "frame_array_unused_first_element_dropped"
+  }
+}
