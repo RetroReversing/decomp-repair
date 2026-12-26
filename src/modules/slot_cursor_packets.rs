@@ -27,6 +27,10 @@
 //! the `if`, a begun one is finished in each arm, and so are words stored after the join through a pointer the arms set.
 //! Twelve packets of a 158-instruction screen fade hang on one read that way: 20 -> 0, which no order of the stores gives.
 //!
+//! A run may also start from a value loaded from a table and never stored to the cursor by itself (`t = T[i]; ..; G = t + 8;`).
+//! The original has that store: flow.c drops it when the first packet's step follows it, so it is written next to it, after
+//! everything else that stands between the words (one place earlier it leaves two more instructions).
+//!
 //! A cursor in a register (`interleaved_step_packets`) is stepped as `p = cur++; q = cur++;` with the words filled in later,
 //! in the scheduler's order, and constants waiting in locals. The constants are put in the words and a second child sets the
 //! flags between the packets after them. A sprite list drawer (SN GCC 2.8.1 `-O2 -mgas`): 650 -> 0 in one child. The second
@@ -113,6 +117,8 @@ struct Run {
     others: Vec<(usize, S)>,
     constants: BTreeMap<String, E>,
     events: usize,
+    /// what the cursor starts from when the run is not written off the cursor's own value
+    load: Option<E>,
 }
 
 struct Packets<'a> {
@@ -263,6 +269,19 @@ impl Packets<'_> {
         if run.at % 8 != 0 || run.at < 0 || run.words.len() as i64 != count * 2 || !(0..count * 2).all(|k| run.words.contains_key(&(k * 4))) {
             return None;
         }
+        if let Some(from) = &run.load {
+            // the store of the loaded cursor stands next to the first packet's step, where flow.c drops it
+            for (event, s) in &run.others {
+                let written = assigned(s);
+                let named = matches!(s, S::Expr(E::Asg(_, a, _)) if matches!(**a, E::Id(_)));
+                let read = |e: &E| written.iter().any(|n| uses(e, n));
+                if !named || read(from) || run.words.values().any(|w| w.event < *event && read(&w.value)) {
+                    return None;
+                }
+            }
+            out.extend(run.others.drain(..).map(|(_, s)| s));
+            out.push(asg(id(self.cursor), E::Cast(self.cursor_type.clone(), Box::new(from.clone()))));
+        }
         let pair = |p: i64| (&run.words[&(p * 8)], &run.words[&(p * 8 + 4)]);
         let store = |member: &str, w: &Word| {
             let plain = matches!(w.value, E::Num(..) | E::Cast(Ty { ptr: 0, .. }, _)) || member == "w0";
@@ -344,7 +363,7 @@ impl Packets<'_> {
                 }
                 for b in bodies_mut(&mut s) {
                     let words = begun.iter().map(|(at, value)| (*at, Word { value: value.clone(), event: 0 })).collect();
-                    let next = Run { copies: copies.clone(), constants: constants.clone(), at: ahead, words, others: vec![], events: 1 };
+                    let next = Run { copies: copies.clone(), constants: constants.clone(), at: ahead, words, others: vec![], events: 1, load: None };
                     *b = self.list_from(&std::mem::take(b), Some(next))?;
                 }
                 out.push(s);
@@ -360,6 +379,21 @@ impl Packets<'_> {
                 }
                 // a copy of the cursor or a step starts a run; a word stored through the cursor itself does too
                 let mut fresh = Run { constants: held.clone(), ..Run::default() };
+                // `t = TABLE[i];` with the words through it and then `cursor = t + 8;`
+                let loaded = sets(s).filter(|(n, v)| self.locals.get(*n).is_some_and(|t| t.is_ptr()) && *n != self.cursor && !effects(v) && !matches!(v, E::Num(..))).filter(|(n, _)| {
+                    let own = BTreeSet::from([self.cursor.to_string()]);
+                    let probe = Run { copies: BTreeMap::from([(n.to_string(), 0)]), ..Run::default() };
+                    let steps = |s: &S| sets(s).is_some_and(|(c, v)| c == self.cursor && self.address(&probe, v).is_some_and(|at| at >= 8));
+                    let before = rest.iter().take_while(|s| matches!(s, S::Expr(e) if !matches!(e, E::Call(..))) && !mentions(s, &own) && sets(s).is_none_or(|(m, _)| m != *n)).count();
+                    rest.get(before).is_some_and(steps)
+                });
+                if let (Some((n, v)), false, true) = (loaded, again, !self.address(&fresh, sets(s).map_or(&E::Num(0, String::new()), |x| x.1)).is_some()) {
+                    fresh.copies.insert(n.to_string(), 0);
+                    fresh.load = Some(v.clone());
+                    self.copies.insert(n.to_string());
+                    open = Some(fresh);
+                    break;
+                }
                 let starts = match s {
                     S::Expr(E::Asg("=", a, v)) => match &**a {
                         E::Id(_) => self.address(&fresh, v).is_some() || self.steps(v),
@@ -741,5 +775,14 @@ mod tests {
         let packets = "{ __Packet *__pkt = (__Packet *) c; c = (Cmd *) (__pkt + 1); __pkt->w0 = 0xE7000000; __pkt->w1 = 0; } { __Packet *__pkt = (__Packet *) c; c = (Cmd *) (__pkt + 1); __pkt->w0 = 0xFA000000; __pkt->w1 = (s32) a; }";
         assert!(found[0].1.contains(&format!("c = g(a); on = 0; {packets} h(c, on);")), "{}", found[0].1);
         assert!(found[1].1.contains(&format!("c = g(a); {packets} on = 0; h(c, on);")), "{}", found[1].1);
+    }
+
+    #[test]
+    fn a_cursor_loaded_from_a_table_is_set_next_to_the_first_packet() {
+        let source = "extern void *G;\nextern s32 *T;\nextern s32 X;\nvoid f(s32 a) {\n    void *t;\n    t = T[a];\n    *(s32 *) ((s8 *) t + 0) = 0xE1000000;\n    X = 0;\n    G = t + 8;\n    G = t + 0x10;\n    *(s32 *) ((s8 *) t + 4) = a;\n    *(s32 *) ((s8 *) t + 8) = 0xE7000000;\n    *(s32 *) ((s8 *) t + 0xC) = 0;\n}\n";
+        let found = squeezed(source);
+        assert!(found[0].1.contains("{ X = 0; G = (void *) T[a]; { __Packet *__pkt = (__Packet *) G; G = (void *) (__pkt + 1); __pkt->w0 = 0xE1000000; __pkt->w1 = (s32) a; }"), "{}", found[0].1);
+        // the word reads what the statement that would go first sets
+        assert!(squeezed(&source.replace("t + 0) = 0xE1000000", "t + 0) = X")).is_empty());
     }
 }
