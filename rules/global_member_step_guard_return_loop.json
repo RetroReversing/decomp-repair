@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "global_member_step_guard_return_loop",
+  "description": "A global record's member stepped through a pointer local and a value local, `p = G; t = p->m; ..; p->m = t + n;`, written `G->m += n;`, together with the entry test's arm returning by itself (`if (h == NULL) { *len = 0; return v; } ..` for `} else { .. } return v;`) and m2c's one-goto loop as a `do`. The compound update gives the global's pointer and the member the target's two registers, the second `return` gives the returned local the extra use that puts it in the first saved register, and the loop keeps the weights. Alone or in pairs they tie or are worse; together 25 -> 0 (KMC GCC 2.7.2, libultra's n_alAudioFrame).",
+  "families": [
+    "global_member_step_guard_return_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<g>@IDENT@);\\s*(?P<t>@IDENT@) = (?P<pre>(?:M2C_FIELD\\()?)(?P=p)(?P<post>,[^;\\n]*?\\)|->@IDENT@);(?P<mid>[^{}]{0,200}?)\\n[ \\t]*(?P=pre)(?P=p)(?P=post) = (?P=t) \\+ (?P<n>@IDENT@);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{mid:strip}\n{lead}{pre}{g}{post} += {n};",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>[^;{}\\n]+ = [^;{}\\n]+;)[ \\t]*\\n(?P<close>[ \\t]*)\\} else \\{(?=@BODY@\\}\\s*return (?P<v>@IDENT@);\\s*\\}?\\s*\\Z)",
+      "companion": true,
+      "replace": "{lead}{store}\n{lead}return {v};\n{close}}\n{close}{"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<label>@IDENT@):\\s*\\{(?=@BODY@\\}\\s*if \\([^;{}\\n]+\\)\\s*\\{\\s*goto (?P=label);\\s*\\})",
+      "companion": true,
+      "replace": "{lead}do {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\}\\s*if \\((?P<test>[^;{}\\n]+)\\)\\s*\\{\\s*goto @SAME:label@;\\s*\\}",
+      "companion": true,
+      "replace": "{lead}} while ({test});"
+    }
+  ],
+  "children": {
+    "all": "global_member_step_guard_return_loop"
+  }
+}
