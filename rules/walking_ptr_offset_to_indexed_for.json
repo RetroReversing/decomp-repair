@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "walking_ptr_offset_to_indexed_for",
+  "description": "A guarded `do-while` loop that walks a base pointer `p = base;` alongside a counter `i = 0;` and updates `p[K]` before passing it to a call (`v = p[K] + D; p[K] = v; f(v); i++; p++;`), rewritten as a plain `for (i = 0; i < N; i++)` indexing `base[i + K]`. Under KMC GCC 2.7.2 -O2 -g, walking `p` lets the compiler fold `addiu $s0, $a0, K*4` with `lw/sw 0($s0)` instead of keeping `base` in `$s0` with `lw/sw (K*4)($s0)`. Case: rainbow-six `func_800236FC` (24 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 500 -> 0 (saved default 660, 150 closer attempt).",
+  "families": [
+    "walking_ptr_offset_to_indexed_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "bnez",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@);[ \\t]*\\n[ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P=p)\\[(?P<k>\\d+)\\][ \\t]*\\+[ \\t]*(?P<d>@IDENT@);[ \\t]*\\n[ \\t]*(?P=p)\\[(?P=k)\\][ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P=v)\\);[ \\t]*\\n[ \\t]*(?P=i)\\+\\+;[ \\t]*\\n[ \\t]*(?P=p)\\+\\+;[ \\t]*\\n[ \\t]*\\} while \\((?P=i) < (?P<n>\\d+)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "base",
+              "i",
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    {v} = {base}[{i} + {k}] + {d};\n{ind}    {base}[{i} + {k}] = {v};\n{ind}    {fn}({v});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "walking_ptr_offset_to_indexed_for"
+  }
+}
