@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_switch_setup_lifted_dead_loop_arms",
+  "description": "An if/else-if chain on one value whose third-or-later arm is a `switch`, `} else if (c1) { A } else if (x == K) { switch (p) { .. } } else if (c3) { C } ..`, where the target has the switch's setup two compares above its own, in the block of the compare before `c1`'s (`addiu $t2, $a3, -1`, `sltiu $at, $t2, 8`, `bne ..`, `sll $t2, $t2, 2` in the slot, and only later `beqz $at` and the table's `lui $at, %hi(jtbl..)`), where ours keeps it beside the table jump. IDO's assembler pass (as1) lifts the setup along edges it believes can be taken and then deletes, so the child gives it those edges: the arm before the switch's and the switch's compare go in `do { if (z) break; if (c1) { do { while (z && x) {} if (z) break; } while (z ? 0 : 0); A goto done; } if (x != K) { goto next; } } while (z ? 0 : 0);`, the switch follows that loop, and the rest of the chain stands after `next:`. `z` is a local the function sets to 0 where it declares it and has not set again (`nearest`). The three parts only pay together, so they are one child. IDO 7.1 -O2 -mips2, an 804-instruction N64 function of a C++ game: 610 -> 0. See decompdecomp's docs/learnings/finding/ido-as1-branch-setup-lift-past-dead-edges.md.",
+  "families": [
+    "ido_switch_setup_lifted_dead_loop_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\} else if \\((?P<c1>[^(){}\\n]+)\\) \\{(?P<b1>@BODY@)\\} else if \\((?P<x>[^(){}\\n=]+?) == (?P<k>[^(){}\\n=]+)\\) \\{(?P<b2>\\s*switch @PARENS@ \\{@BODY@\\}\\s*)\\} else if \\((?P<c3>[^(){}\\n]+)\\) \\{(?P<b3>@BODY@)\\}(?P<t4>(?: else if \\([^(){}\\n]+\\) \\{@BODY@\\})?)(?P<t5>(?: else \\{@BODY@\\})?)",
+      "nearest": "^[ \\t]*(?:s32|int) (?P<z>@IDENT@) = 0;",
+      "where": [
+        {
+          "asm_matches": "^sltiu \\$at, \\$\\w+, \\w+\\nbnel? \\$\\w+, \\$\\w+, [^\\n]*\\nsll [^\\n]*\\n[\\s\\S]*?^beqz \\$at, [^\\n]*\\nlui \\$at, %hi\\("
+        },
+        {
+          "body_through": {
+            "lacks": "__chain_done"
+          }
+        }
+      ],
+      "replace": "} else {\n    do {\n        if ({z}) break;\n        if ({c1}) {\n            do { while ({z} && {x}) {} if ({z}) break; } while ({z} ? 0 : 0);{b1}goto __chain_done;\n        }\n        if ({x} != {k}) {\n            goto __chain_next;\n        }\n    } while ({z} ? 0 : 0);{b2}goto __chain_done;\n__chain_next:\n    if ({c3}) {{b3}}{t4}{t5}\n    }\n__chain_done:;"
+    }
+  ],
+  "children": {
+    "all": "ido_switch_setup_lifted_dead_loop_arms"
+  }
+}
