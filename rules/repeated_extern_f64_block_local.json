@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "repeated_extern_f64_block_local",
+  "description": "An `extern f64` constant read three times in one `if (...) { ... }` block across stores (`+ D_X` / `- D_X` / `* D_X` / `/ D_X` three times), where GCC 2.7.2 KMC assumes a store could alias the global and reloads it (`lui $at; ldc1`): cache it in a block-local `f64 repair_f64 = D_X;` at the start of the `if` body and replace the three reads with `repair_f64`. Also guards that the target loads the symbol once with `ldc1`. Case: rainbow-six/func_80052348 (33 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 220 -> 0 from saved best.",
+  "families": [
+    "repeated_extern_f64_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\bif\\s*\\([^;{}]*\\)\\s*\\{\\s*)(?P<a1>[^;{}]*?[+\\-*/]\\s*)(?P<g>D_[0-9A-Fa-f]+)\\b(?P<a2>[^;{}]*;\\s*[^;{}]*?[+\\-*/]\\s*)(?P=g)\\b(?P<a3>[^;{}]*;\\s*[^;{}]*?[+\\-*/]\\s*)(?P=g)\\b(?P<a4>[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, %hi\\({g}\\)\\nldc1 \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{open}f64 repair_f64 = {g};\n        {a1}repair_f64{a2}repair_f64{a3}repair_f64{a4}"
+    }
+  ],
+  "children": {
+    "all": "repeated_extern_f64_block_local"
+  }
+}
