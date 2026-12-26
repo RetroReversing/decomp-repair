@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "byte_fn_table_call_offset_local_record_cell",
+  "description": "A call through a table of function pointers that a draft reads with byte arithmetic, the column offset in a local set just before it and the table itself as a stray last argument (`off = n * 4; r = ((void *(*)(void *, void *, s32, void *))(*(void **)(T + off + k * 56)))(a, b, k, T);`, `extern u8 T[];`), as a call of a record cell of a two-dimensional table: `r = T[k][n].fn(a, b, k);` with `typedef struct { void *(*fn)(void *, void *, s32); } T__Cell; extern T__Cell T[][14];` (the row stride over the pointer's 4 bytes gives the columns). A member of an element goes through GCC's get_inner_reference, which forms the whole offset first, column product then row product, and adds the table's address to it. The table argument was m2c's reading of the address left in $a3. Case: an N64 puzzle game's ball queue update (SN GCC 2.7.2 -O2), 2000 -> 1660 by this alone; a typed halfword-pair table and an s16 row local are the other steps to 0. The table's every other use must fit the new type, or the child does not compile.",
+  "families": [
+    "byte_fn_table_call_offset_local_record_cell"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 142,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<off>@IDENT@) = (?P<e>[^;{}\\n]+?) \\* 4;\\s*(?P<lhs>return |[^;{}\\n]*? = )?\\(\\((?P<ret>\\w[\\w ]*\\**)\\(\\*\\)\\((?P<params>[^()]*?), void \\*\\)\\)\\(\\*\\(void \\*\\*\\)\\((?P<t>@IDENT@) \\+ (?P=off) \\+ (?P<k>@IDENT@) \\* (?P<c>\\d+|0x[0-9A-Fa-f]+)\\)\\)\\)\\(\\s*(?P<args>[^;{}]*?),\\s*(?P=t)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8 \\[\\]"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{lhs}{t}[{k}][{e}].fn({args});",
+      "drop_unused": [
+        "off"
+      ]
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^[ \\t]*extern[ \\t]+u8[ \\t]+@SAME:t@\\[\\];",
+      "replace": "typedef struct { {same:ret}(*fn)({same:params}); } {same:t}__Cell;\nextern {same:t}__Cell {same:t}[][{={same:c} / 4}];"
+    }
+  ],
+  "children": {
+    "all": "byte_fn_table_call_offset_local_record_cell"
+  }
+}
