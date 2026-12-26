@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "if_eq_zero_const_arg_to_split_calls",
+  "families": [
+    "if_eq_zero_const_arg_to_split_calls"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "When the MIPS target emits `beql $v0, $zero, L_A; move $a0, ...; j L_CALL; addiu $a1, $zero, B; L_A: addiu $a1, $zero, A; L_CALL: jal FN`, rewrites `if (COND == 0) { var = A; } else { var = B; } FN(arg0, var, arg2);` (or ternary `FN(arg0, (COND == 0) ? A : B, arg2);`) into `if (COND != 0) { FN(arg0, B, arg2); } else { FN(arg0, A, arg2); }` so KMC GCC 2.7.2 `-O2 -g` emits the exact `beql` + `j` tail-merge shape instead of `bnez`. Case: rainbow-six `func_800361CC` (178 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `t9_fix.c` / `t9_ne0_eq1_lit.c` 360 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "addiu",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\((?P<cond>[^;\\n{}]+?)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>0x[0-9A-Fa-f]+|\\d+);\\n(?P=ind)\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<b>0x[0-9A-Fa-f]+|\\d+);\\n(?P=ind)\\}\\n(?P=ind)(?P<fn>@IDENT@)\\((?P<a0>[^,\\n]+),[ \\t]*(?P=v),[ \\t]*(?P<a2>[^)\\n]+)\\);",
+      "required": false,
+      "where": [
+        {
+          "asm_matches": "beql[ \\t]+\\$\\w+,[ \\t]*\\$zero,[ \\t]*\\S+\\n[^\\n]+\\nj[ \\t]+\\S+\\naddiu[ \\t]+\\$a1,[ \\t]*\\$zero,[ \\t]*(?:0x)?{b}\\n[^\\n]+:\\naddiu[ \\t]+\\$a1,[ \\t]*\\$zero,[ \\t]*(?:0x)?{a}\\n[^\\n]+:\\njal[ \\t]+{fn}"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{ind}if ({cond} != 0) {\n{ind}    {fn}({a0}, {b}, {a2});\n{ind}} else {\n{ind}    {fn}({a0}, {a}, {a2});\n{ind}}"
+    },
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<fn>@IDENT@)\\((?P<a0>[^,\\n]+),[ \\t]*\\((?P<cond>[^;\\n{}]+?)[ \\t]*==[ \\t]*0\\)[ \\t]*\\?[ \\t]*(?P<a>0x[0-9A-Fa-f]+|\\d+)[ \\t]*:[ \\t]*(?P<b>0x[0-9A-Fa-f]+|\\d+),[ \\t]*(?P<a2>[^)\\n]+)\\);",
+      "required": false,
+      "where": [
+        {
+          "asm_matches": "beql[ \\t]+\\$\\w+,[ \\t]*\\$zero,[ \\t]*\\S+\\n[^\\n]+\\nj[ \\t]+\\S+\\naddiu[ \\t]+\\$a1,[ \\t]*\\$zero,[ \\t]*(?:0x)?{b}\\n[^\\n]+:\\naddiu[ \\t]+\\$a1,[ \\t]*\\$zero,[ \\t]*(?:0x)?{a}\\n[^\\n]+:\\njal[ \\t]+{fn}"
+        }
+      ],
+      "replace": "{ind}if ({cond} != 0) {\n{ind}    {fn}({a0}, {b}, {a2});\n{ind}} else {\n{ind}    {fn}({a0}, {a}, {a2});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "if_eq_zero_const_arg_to_split_calls"
+  }
+}
