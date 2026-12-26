@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_later_scaled_argument_before_guard",
+  "description": "A later call's pointer, a base plus a scaled count, `if (n != 0) { f(p, ..); } .. f(p + (n << 6), ..);`, worked out in a local above the guard that tests the count: `q = p + (n << 6); if (n != 0) { f(p, ..); } .. f(q, ..);`. The target shifts the count and adds the base just before it compares the count, and keeps the sum in a saved register over the calls. GCC computes an argument written in the call only there. Case: a GBA packed-asset loader (gcc-3.0-gba -Os), 1465 -> 0.",
+  "families": [
+    "thumb_later_scaled_argument_before_guard"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(?(?P<n>@IDENT@|M2C_FIELD@PARENS@)\\)? != 0\\) \\{(?=[^\\0]*?[(,] ?(?P<p>@IDENT@) \\+ \\(\\(?(?P=n)\\)? << (?P<k>\\d+)\\)[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<type>\\w+ \\*+)"
+          }
+        },
+        {
+          "asm_matches": "^lsls (?P<t>r\\d+), (?P<c>r\\d+), #0x0*{=k:X}\\n(?:[^\\n]+\\n)?adds (?P<q>r[4-7]), (?:r\\d+, (?P=t)|(?P=t), r\\d+)\\n(?:[^\\n]+\\n)?cmp (?P=c), #0x0+$"
+        }
+      ],
+      "declare": "{type_of:type}__scaled_{p};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "{p} \\+ \\(\\(?{n}\\)? << {k}\\)",
+          "replace": "__scaled_{p}"
+        }
+      ],
+      "replace": "{lead}__scaled_{p} = {p} + ({n} << {k});\n{lead}if ({n} != 0) {"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_later_scaled_argument_before_guard",
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_call_value_and_zero_words",
+  "description": "A guarded call with five arguments of which m2c kept three, `if (n != 0) { f(p, 2, 0); }`: the target still has n in r2 from the test, sets r3 to the constant and stores that at [sp], so the call is `f(p, 2, n, 0, 0)`. m2c took the word stored at [sp] for the third argument. Every such call to the function at once, and the prototype in the file gets the two parameters. Case: a GBA packed-asset loader (gcc-3.0-gba -Os), 2255 -> 1465, then 0 with thumb_later_scaled_argument_before_guard.",
+  "families": [
+    "thumb_guarded_call_value_and_zero_words"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "sites": [
+    {
+      "match": "(?P<head>\\bif \\(\\(?(?P<e>@IDENT@|M2C_FIELD@PARENS@|\\*@IDENT@|@IDENT@->\\w+)\\)? != 0\\) \\{\\s*)(?P<f>@IDENT@)\\((?P<a>[^,;{}]+), (?P<b>[^,;{}]+), (?P<v>-?\\w+)\\);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^cmp r2, #0x0+\\nbeq [^\\n](?:[^\\n]|\\n(?!b|(?:ldr|ldrh|ldrb|ldrsh|ldrsb|movs|mov|adds|add|subs|lsls|lsrs|asrs|ands|orrs|eors|muls|negs|mvns) r2\\b))*?\\nstr r3, \\[sp(?:, #0x0+)?\\](?:[^\\n]|\\n(?!b|(?:ldr|ldrh|ldrb|ldrsh|ldrsb|movs|mov|adds|add|subs|lsls|lsrs|asrs|ands|orrs|eors|muls|negs|mvns) r2\\b))*?\\nbl {f}$"
+        }
+      ],
+      "replace": "{head}{f}({a}, {b}, {e}, {v}, {v});"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b@SAME:f@\\((?P<ps>[^(),;]+,[^(),;]+,[^(),;]+))\\);",
+      "replace": "{h}, s32, s32);"
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_call_value_and_zero_words"
+  }
+}
