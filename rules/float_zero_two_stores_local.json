@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "float_zero_two_stores_local",
+  "description": "Two `0.0f` stores to float fields/members (`lhs1 = 0.0f; ... lhs2 = 0.0f;`), rewritten to share a local `f32 z; z = 0.0f; lhs1 = z; ... lhs2 = z;` when the target assembly loads zero into an FP register with `mtc1 $zero` and stores it with `swc1` instead of `sw $zero`. On GCC 2.7.2, plain `= 0.0f` stores are lowered to integer `sw $zero`, whereas sharing a `f32` zero local keeps the zero in an FP register across intervening statements and emits `mtc1 $zero` + `swc1`. Complements `float_zero_local_store_pairs_chained` (which goes the other direction when `mtc1 $zero` is repeated). Case: an N64 AI steering routine (rainbow-six func_800308D0, 241 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 1021 -> 361 (went on to match at 0).",
+  "families": [
+    "float_zero_two_stores_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<d>^[ \\t]*f32[ \\t]+@IDENT@[ \\t]*;[ \\t]*\\n)(?![ \\t]*f32[ \\t]+)(?=[\\s\\S]*?^[ \\t]*[A-Za-z_]\\w*(?:->|\\.)[A-Za-z_]\\w*[ \\t]*=[ \\t]*0\\.0f;[\\s\\S]*?^[ \\t]*[A-Za-z_]\\w*(?:->|\\.)[A-Za-z_]\\w*[ \\t]*=[ \\t]*0\\.0f;)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "mtc1\\s+\\$zero,\\s*(?P<fz>\\$\\w+)[\\s\\S]*?swc1\\s+(?P=fz),\\s*[0-9A-Fa-fx]+\\(\\$\\w+\\)[\\s\\S]*?swc1\\s+(?P=fz),\\s*[0-9A-Fa-fx]+\\(\\$\\w+\\)"
+        },
+        {
+          "lacks": "\\bz\\b"
+        }
+      ],
+      "replace": "{d}    f32 z;\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs1>[A-Za-z_]\\w*(?:->|\\.)[A-Za-z_]\\w*)[ \\t]*=[ \\t]*0\\.0f;[ \\t]*\\n(?P<mid>[\\s\\S]*?\\n)(?P<lead2>[ \\t]*)(?P<lhs2>[A-Za-z_]\\w*(?:->|\\.)[A-Za-z_]\\w*)[ \\t]*=[ \\t]*0\\.0f;",
+      "required": true,
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "z"
+          }
+        }
+      ],
+      "replace": "{lead}z = 0.0f;\n{lead}{lhs1} = z;\n{mid}{lead2}{lhs2} = z;"
+    }
+  ],
+  "children": {
+    "all": "float_zero_two_stores_local"
+  }
+}
