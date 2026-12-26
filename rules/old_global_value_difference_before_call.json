@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "old_global_value_difference_before_call",
+  "description": "The old value of a float global kept only to be subtracted after a call, `o = G; G = n; .. f(..); .. (n - o) * K`, where the difference is taken before the store: `o = n - G; G = n; .. f(..); .. o * K`. The target subtracts at once (`lwc1 $fv0, %lo(G); swc1 $ft1, %lo(G); sub.s $fs2, $ft1, $fv0; jal`) and keeps one value over the calls; m2c names the load instead, so both the old and the new value need a saved float register and the frame grows by 8. Only when the old value has no other use and the new one is not set again in between. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 533-instruction N64 view and position update taken from m2c's draft to 0 (docs/learnings/function/kmc-position-record-ends-and-decay-arms-from-draft.md in decompdecomp): 677 -> 35 on that step.",
+  "families": [
+    "old_global_value_difference_before_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<o>@IDENT@) = (?P<g>D_\\w+);\\s*(?P=g) = (?P<n>@IDENT@);(?P<m>(?:(?!\\b(?P=o)\\b|(?<![\\w.>])(?P=n) [-+*/]?= )[\\s\\S])*?\\w\\((?:(?!\\b(?P=o)\\b|(?<![\\w.>])(?P=n) [-+*/]?= )[\\s\\S])*?;(?:(?!\\b(?P=o)\\b|(?<![\\w.>])(?P=n) [-+*/]?= )[\\s\\S])*?)\\((?P=n) - (?P=o)\\)(?![\\s\\S]*\\b(?P=o)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{o}\\b[ \\t]*="
+          }
+        }
+      ],
+      "replace": "{i}{o} = {n} - {g};\n{i}{g} = {n};{m}{o}"
+    }
+  ],
+  "children": {
+    "all": "old_global_value_difference_before_call"
+  }
+}

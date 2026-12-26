@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_unsigned_quotient_signed_narrow_local",
+  "description": "m2c's `t = (u32) (s32) (x) / 0x10;` read only as `(s8) t`, where the target rounds a negative value before the shift (`bltzl v0, L; addiu v0, v0, 0xF; L: srl s2, v0, 4`): a signed division kept in a byte, `s8 t; t = x / 0x10;`. GCC shifts with `srl` because the byte's upper bits are not read, which m2c takes for an unsigned division, and the rounding of a negative value is lost: the draft is another program. Every such quotient of the function in one child; the casts at the reads go. Any power of two, `s16` too. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 533-instruction N64 view and position update taken from m2c's draft to 0 (docs/learnings/function/kmc-position-record-ends-and-decay-arms-from-draft.md in decompdecomp): 625 -> 0 with everything else right.",
+  "families": [
+    "m2c_unsigned_quotient_signed_narrow_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = \\(u32\\) (?:\\(s32\\) )?\\(?(?P<x>@IDENT@)\\)? / (?P<n>0x[0-9A-Fa-f]+|\\d+);(?=[\\s\\S]*?\\((?P<k>s8|s16)\\) ?(?P=t)\\b)(?![\\s\\S]*?[^\\w\\s).>]\\s*(?P=t)\\b)(?![\\s\\S]*?\\((?!(?P=k)\\))[\\w *]+\\)\\s*(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32"
+          }
+        },
+        {
+          "asm_matches": "^b(?:ltzl|gez) (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?addiu (?P=r), (?P=r), 0x{=n - 1:X}\\n[\\s\\S]*?srl \\$\\w+, (?P=r), \\d+$"
+        }
+      ],
+      "replace": "{i}{t} = {x} / {n};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\bu32 {t};",
+          "replace": "{k} {t};"
+        },
+        {
+          "region": "body",
+          "match": "\\({k}\\) ?{t}\\b",
+          "replace": "{t}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unsigned_quotient_signed_narrow_local"
+  }
+}
