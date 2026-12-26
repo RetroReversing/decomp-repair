@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "clamped_count_chained_unsigned_halfword",
+  "description": "In a chained store of a clamped byte count to a signed halfword and the original byte field, use the unsigned view of the halfword to retain the target copy into the subsequent byte store. Require a byte input reduced by a positive constant and clamped at zero, the signed halfword pointer, and the matching halfword store followed by a byte copy in the target. IDO 5.3 -O2 -mips1, 20 to 0 after ordinary store chaining and local declaration order in an N64 state handler.",
+  "families": [
+    "clamped_count_chained_unsigned_halfword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<before>^[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*->\\s*(?P<m>@IDENT@)\\s*-\\s*(?:0[xX](?:[1-9a-fA-F]|[0-9a-fA-F]{2})|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*<=\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*0\\s*;\\s*@IDENT@\\(\\s*\\)\\s*;\\s*@IDENT@\\(\\s*\\)\\s*;\\s*(?P<flag>(?!(?P=v)\\b)@IDENT@)\\s*=\\s*-?(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*;\\s*(?P=base)\\s*->\\s*@IDENT@\\s*=\\s*&?@IDENT@\\s*;\\s*\\}\\s*else\\s*\\{\\s*@IDENT@\\(\\s*(?P=v)\\s*&\\s*(?:0[xX][fF]{2}|255)\\s*\\)\\s*;\\s*\\}\\s*(?P=base)\\s*->\\s*(?P=m)\\s*=\\s*)(?P<p>@IDENT@)\\s*\\[\\s*(?P<index>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\](?P<after>\\s*=\\s*(?P=v)\\s*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "m",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s16|short|signed short) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\A(?![\\s\\S]*&[ \\t]*{v}\\b)[\\s\\S]*?^[ \\t]*(?:s32|int|signed int)[ \\t]+{v}[ \\t]*;[ \\t]*$"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<home>\\$\\w+), 0x[0-9a-fA-F]+\\(\\$sp\\)\\nlui (?P<g>\\$\\w+), [^\\n]+\\nsh (?P<value>\\$s\\d), (?P<h>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=home)\\)\\nlw (?P=g), [^\\n]*\\((?P=g)\\)\\n(?:move (?P<move>\\$\\w+), (?P=value)|or (?P<or>\\$\\w+), (?P=value), \\$zero)\\nsb (?(move)(?P=move)|(?P=or)), 0x[0-9a-fA-F]+\\((?P=g)\\)$",
+          "holds": "h == index * 2"
+        }
+      ],
+      "replace": "{before}((u16 *){p})[{index}]{after}"
+    }
+  ],
+  "children": {
+    "all": "clamped_count_chained_unsigned_halfword"
+  }
+}
