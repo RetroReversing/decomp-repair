@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_three_case_pivot1_switch",
+  "families": [
+    "m2c_three_case_pivot1_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "When GCC 2.7.2 compiles a 4-case `switch (x)` with an empty `case 0: break;` alongside `case 1`, `case 2`, `case 3`, its binary-search tree picks pivot `1` (`beq x, 1; slti v0, x, 2; bnez v0, end; beq x, 2; beq x, 3; j end`). m2c omits the empty `case 0:` and emits a nested `if (x != 1) { if (x >= 2) { if (x != 2) { if (x != 3) return; S3; } else { S2; } } } else { S1; }`. Restoring `switch (x) { case 0: break; case 1: ... case 2: ... case 3: ... }` forces pivot `1` back. Case: `func_80022348` (27 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **430 -> 0** (and **590 -> 160** under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*!=[ \\t]*1[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*>=[ \\t]*2[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*!=[ \\t]*2[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*!=[ \\t]*3[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*return[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<s3>[\\s\\S]+?)[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<s2>[\\s\\S]+?)[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<s1>[\\s\\S]+?)(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$v0, \\$zero, 0?x?1\\nbeq \\$\\w+, \\$v0, \\S+\\n[\\s\\S]{0,40}?slti \\$v0, \\$\\w+, 0?x?2\\nbnez \\$v0, "
+        }
+      ],
+      "replace": "{lead}switch ({x}) {\n{lead}    case 0:\n{lead}        break;\n{lead}    case 1:\n{s1}{lead}        break;\n{lead}    case 2:\n{s2}{lead}        break;\n{lead}    case 3:\n{s3}{lead}        break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_three_case_pivot1_switch"
+  }
+}
