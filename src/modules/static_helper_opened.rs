@@ -110,9 +110,18 @@ fn arguments(clean: &[char], open: usize) -> Option<(Vec<(usize, usize)>, usize)
 fn hoisted(block: &str) -> Option<(Vec<String>, String)> {
     let chars = cs(block);
     let one = re(&format!(r"\s*((?!return\b|goto\b)(?:(?:struct|unsigned|signed|volatile)\s+)*{IDENT}(?:\s*\*+\s*|\s+))({IDENT})\s*(=[^;]*)?;"));
+    // `u32 a, b;`: plain names of one type, none set
+    let several = re(&format!(r"\s*((?!return\b|goto\b)(?:(?:struct|unsigned|signed|volatile)\s+)*{IDENT}\s+)({IDENT}(?:\s*,\s*{IDENT})+)\s*;"));
     let (mut at, mut names, mut sets) = (0, vec![], String::new());
-    while let Some(m) = one.match_at(&chars, at) {
+    loop {
         let part = |s: usize, e: usize| chars[s..e].iter().collect::<String>();
+        if let Some(m) = several.match_at(&chars, at) {
+            let kind = part(m[2]?, m[3]?);
+            names.extend(part(m[4]?, m[5]?).split(',').map(|n| format!("{} {}", kind.trim(), n.trim())));
+            at = m[1]?;
+            continue;
+        }
+        let Some(m) = one.match_at(&chars, at) else { break };
         let (kind, name) = (part(m[2]?, m[3]?), part(m[4]?, m[5]?));
         names.push(format!("{}{}{name}", kind.trim(), if kind.trim().ends_with('*') { "" } else { " " }));
         if let (Some(s), Some(e)) = (m[6], m[7]) {
@@ -280,7 +289,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     // the caller's words; a helper's own names must not hide them
     let taken = slice(clean, part.opening, part.end).to_vec();
     let mut out: Vec<Text> = vec![];
-    for (plain, hoist, shared) in [(false, false, false), (true, false, false), (false, true, false), (false, true, true)] {
+    for (plain, hoist, shared) in [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, true, true)] {
         // every call of the function, then of one helper, then one by one
         let mut groups: Vec<Vec<usize>> = vec![];
         if known.len() > 1 {
@@ -366,6 +375,15 @@ mod tests {
     fn the_helpers_locals_can_be_the_functions_and_shared_by_two_calls() {
         let out = all(&format!("{PICK}void f(T *a, T *x) {{\n    x = pick(a, 3);\n    x = pick(x, 4);\n}}\n"));
         assert!(out.iter().any(|t| t.contains("T *p;\n    u32 k;\n    u32 n;\n    { p = a; k = 3; n = p->n; if (n) p = p->next + k; x = (p); }\n    { p = x; k = 4; n = p->n;")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_line_of_several_names_goes_to_the_functions_top_too() {
+        let helper = "static inline void put(T *o, u8 n) {\n    T *q; u32 a, b;\n    a = o->a; b = 0; q = o->q; q->c = b; D = n;\n}\n";
+        let out = all(&format!("{helper}void f(T *t, u8 k) {{\n    put(t, k);\n    put(t, 2);\n}}\n"));
+        let names = ["T *q;", "T *q_2;", "u32 a;", "u32 a_2;", "u32 b;", "u32 b_2;"].map(|n| format!("    {n}\n")).concat();
+        let want = format!("{names}    {{ a = (t)->a; b = 0; q = (t)->q; q->c = b; D = (k); }}\n    {{ a_2 = (t)->a; b_2 = 0; q_2 = (t)->q; q_2->c = b_2; D = (2); }}\n");
+        assert!(out.iter().any(|t| t.contains(&want)), "{out:#?}");
     }
 
     #[test]
