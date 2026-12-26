@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "float_old_value_loop_post_step",
+  "description": "A loop tested on the old value of a float that steps by a constant read from the pool, `while (((t = y, y -= K, t)) != 0.0f)` with a `y -= K;` before it, written as the post-decrement it is when K is 1.0f: `y -= 1.0f;` and `while (y-- != 0.0f)`, and `y += K` as `y++`, with a local K set to 1.0f where it was read. The rule does not read K's value; the judge decides. SN GCC 2.8.1 -O2 copies the old value and hoists the loop's own 1.0f in another order than for a named temporary and step. comma_postdec_test_fold covers integers stepped by a literal 1. Case: a 90-instruction N64 integer-power routine (powf): 95 -> 0, only with all the edits together (130 to 795 for fewer).",
+  "families": [
+    "float_old_value_loop_post_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\bwhile \\(\\(+(?P<t>@IDENT@) = (?P<x>@IDENT@), (?P=x) -= (?P<k>(?:\\*\\s*\\(*\\s*(?:const\\s+)?(?:f32|float)(?:\\s+const)?\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+\\s*\\)*|@IDENT@(?:\\(\\s*\\))?|1\\.0f)), (?P=t)\\)+ != 0(?:\\.0f?)?\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "(?<![\\w.>]){k} = \\*\\s*\\(*\\s*(?:const\\s+)?(?:f32|float)(?:\\s+const)?\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+\\s*\\)*;",
+          "replace": "{k} = 1.0f;",
+          "optional": true
+        }
+      ],
+      "replace": "while ({x}-- != 0.0f)"
+    },
+    {
+      "match": "\\bwhile \\(\\(+(?P<t>@IDENT@) = (?P<x>@IDENT@), (?P=x) \\+= (?P<k>(?:\\*\\s*\\(*\\s*(?:const\\s+)?(?:f32|float)(?:\\s+const)?\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+\\s*\\)*|@IDENT@(?:\\(\\s*\\))?|1\\.0f)), (?P=t)\\)+ != 0(?:\\.0f?)?\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "(?<![\\w.>]){k} = \\*\\s*\\(*\\s*(?:const\\s+)?(?:f32|float)(?:\\s+const)?\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+\\s*\\)*;",
+          "replace": "{k} = 1.0f;",
+          "optional": true
+        }
+      ],
+      "replace": "while ({x}++ != 0.0f)"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) -= (?P<k>(?:\\*\\s*\\(*\\s*(?:const\\s+)?(?:f32|float)(?:\\s+const)?\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+\\s*\\)*|@IDENT@(?:\\(\\s*\\))?|1\\.0f));",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "replace": "{lead}{x} -= 1.0f;"
+    }
+  ],
+  "children": {
+    "all": "float_old_value_loop_post_step"
+  }
+}

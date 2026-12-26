@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "narrow_global_refill_stored_twice",
+  "description": "A halfword or byte global filled from a stream cursor, `G = *s->cursor++;`, followed by a store of itself, `G = G;`, as a byte-order macro that does nothing on a big-endian machine leaves it (`G = BIG16(G);`). Same value. SN GCC 2.8.1 -O2 with -mno-split-addresses -fforce-addr drops the second store late, but until then it is one more use of the hoisted `&G`: combine no longer folds the address into the store, and the address gets its register earlier. Taken only when the target forms the global's whole address in a register. Case: a 117-instruction N64 bit reader with two refills: 300 -> 0 for both together (255 and 45 for one).",
+  "families": [
+    "narrow_global_refill_stored_twice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = \\*(?P<c>[A-Za-z_][\\w.>\\[\\]-]*)\\+\\+;(?!\\s*(?P=g) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u16|s16|u8|s8|unsigned short|short|unsigned char|signed char)"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({g}\\)$"
+        }
+      ],
+      "replace": "{lead}{g} = *{c}++;\n{lead}{g} = {g};"
+    }
+  ],
+  "children": {
+    "all": "narrow_global_refill_stored_twice"
+  }
+}
