@@ -44,13 +44,12 @@ fn callee_signature(text: &[char], callee: &str, suffix: &str, named: bool) -> O
     let [hit] = found.as_slice() else { return None };
     let sig = signature(group(text, hit, 1), group(text, hit, 2), named)?;
     (abi_type(&sig.0)
-        && !sig.1.is_empty()
         && sig.1.len() <= ARGUMENTS.len()
         && sig.1.iter().all(|ty| abi_type(ty)))
     .then_some(sig)
 }
 
-fn contract(context: &[char], clean: &[char], callee: &str) -> Option<Signature> {
+pub(super) fn contract(context: &[char], clean: &[char], callee: &str) -> Option<Signature> {
     if let Some(confirmed) = callee_signature(clean, callee, r"\{", true) {
         return Some(confirmed);
     }
