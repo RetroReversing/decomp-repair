@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "kmc_g_hoist_loop_cmp_const",
+  "families": [
+    "kmc_g_hoist_loop_cmp_const"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Under KMC GCC 2.7.2 with `-O2 -g`, a `do-while` loop preceded by `f = D_SYM;` whose body begins with `if (v == K)` schedules `ldc1` of `D_SYM` ahead of `addiu $r, $zero, K`. Declaring `s32 __dr_cmp_k;` beside `v` and placing `__dr_cmp_k = K;` immediately before `f = D_SYM;` schedules `addiu $r, $zero, K` before `ldc1` (matching the target loop preheader). Sibling of `kmc_g_hoist_loop_store_const`. Case: rainbow-six `func_8003A20C` (171 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `t2_sp40_2.c` 660 -> 0 (`934` -> `860` under `-O2` with `sp40[2]`), `base.c` 674 -> 614.",
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "ldc1",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*=[ \\t]*(?P<d>D_[0-9A-Fa-f]{8});[ \\t]*\\n[ \\t]*do[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<v>@IDENT@)[ \\t]*==[ \\t]*(?P<k>\\d+)\\)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "addiu[ \\t]+\\$\\w+,[ \\t]*\\$zero,[ \\t]*(?:0x)?{k}\\nlui[ \\t]+\\$at,[ \\t]*%hi\\({d}\\)\\nldc1[ \\t]+"
+        }
+      ],
+      "replace": "{lead}__dr_cmp_k = {k};\n{lead}{f} = {d};\n{lead}do {\n{lead}    if ({v} == __dr_cmp_k)"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<di>[ \\t]*)s32[ \\t]+@SAME:v@;",
+      "required": true,
+      "replace": "{di}s32 {same:v};\n{di}s32 __dr_cmp_k;"
+    }
+  ],
+  "children": {
+    "all": "kmc_g_hoist_loop_cmp_const"
+  }
+}
