@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "compare_kept_over_store_tested_again",
+  "description": "A comparison m2c kept in a local over an `if` that sets it to the same comparison and then changes what it compares, `v = T[i] < 4; if (T[i] < 0) { v = T[i] < 4; T[i] = 3; } if (v == 0) ..`, tested where it is used, `if (!(T[i] < 4)) ..`: the target loads the element again behind the store (`lw; slti` in the arm's end and before it, which jump threading made of one test). KMC GCC 2.7.2, a character screen's input: 376 -> 166.",
+  "families": [
+    "compare_kept_over_store_tested_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<c>[^;=\\n]*[^;=\\n<>](?:<|>|<=|>=|==|!=) [^;=\\n]*);[ \\t]*\\n(?P<head>[ \\t]*if \\([^;{}\\n]+\\) \\{[ \\t]*\\n)[ \\t]*(?P=v) = (?P=c);[ \\t]*\\n(?P<body>@BODY@)\\}(?P<gap>[ \\t]*\\n[ \\t]*)if \\((?P=v) == 0\\)",
+      "replace": "{head}{body}}{gap}if (!({c}))",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "compare_kept_over_store_tested_again",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
