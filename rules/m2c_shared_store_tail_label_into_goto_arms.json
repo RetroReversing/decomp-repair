@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_store_tail_label_into_goto_arms",
+  "description": "m2c writes arms that end alike, merged by GCC's cross-jumping, as one arm with a label and a jump from each other: `if (c) { ..; v = E; goto L; } ..` and `if (d) { ..; v = F; L: G = v; S; S } else { .. } goto next;`. Every jump gets the tail itself, `G = E; S; S goto next;`, and the label's own arm `G = F;`, so the staged value goes and each arm is whole again; the compiler merges them once more. The tail is the store of the staged value and one or two assignments, and the jump after the label's `if`/`else` (`goto`, `continue` or `break`) follows each copy. Case: a 791-instruction N64 wall collision routine (GCC 2.7.2 KMC -O2 -mips3), 18897 -> 18217 with three jumps to one label.",
+  "families": [
+    "m2c_shared_store_tail_label_into_goto_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ld>[ \\t]*)(?P<v>@IDENT@) = (?P<f>[^;={}\\n]+);[ \\t]*\\n(?P<l>block_\\w+):[ \\t]*\\n[ \\t]*(?P<g>@IDENT@) = (?P=v);[ \\t]*\\n(?P<tail>[ \\t]*[^;={}\\n]+ = [^;={}\\n]+;[ \\t]*\\n(?:[ \\t]*[^;={}\\n]+ = [^;={}\\n]+;[ \\t]*\\n)?)(?P<els>[ \\t]*\\} else \\{[ \\t]*\\n@BODY@\\}[ \\t]*\\n)(?P<nl>[ \\t]*)(?P<next>goto \\w+|continue|break);",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^(?P<ol>[ \\t]*){v} = (?P<e>[^;={}\\n]+);[ \\t]*\\n[ \\t]*goto {l};",
+          "replace": "{ol}{g} = {e};\n{tail}{ol}{next};"
+        }
+      ],
+      "must_vanish": [
+        "l"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{ld}{g} = {f};\n{tail}{els}{nl}{next};"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_store_tail_label_into_goto_arms"
+  }
+}
