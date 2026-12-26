@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_global_record_step_into_segment_packet",
+  "description": "A record allocated from a global cursor and handed to the display list by its physical address (`gSPViewport(gfx++, K0_TO_PHYS(vp++))`), which a searched m2c draft steps too early: `G += 0x10; ..; { void *f; do { c = G; f = c; } while (0); gRawWords(cur++, W, f - 0x80000000); }` (so the packet even holds the stepped address), written as the macro's argument, `gRawWords(cur++, W, (u32) (G++) - 0x80000000);`, with the `extern void *G;` typed as a record of that size. The step's own statement before or after the packet gives other orders (2305, 3260). Case: a viewport and scissor set-up on N64, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 2350 -> 725.",
+  "families": [
+    "m2c_global_record_step_into_segment_packet"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[1-9][0-9]*);[ \\t]*(?=[^{}]*(?:\\{[^{}]*\\}[^{}]*)?\\{[ \\t]*void[ \\t]*\\*(?P<f0>@IDENT@);)",
+      "replace": "{lead}"
+    },
+    {
+      "match": "\\{[ \\t]*void[ \\t]*\\*(?P<f>@IDENT@);\\s*do[ \\t]*\\{\\s*(?P<c>@IDENT@)[ \\t]*=[ \\t]*@SAME:g@;[ \\t]*(?P=f)[ \\t]*=[ \\t]*(?P=c);[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*(?P<pkt>gRawWords\\([ \\t]*@IDENT@\\+\\+,[ \\t]*0x[0-9A-Fa-f]+,[ \\t]*)(?P=f)[ \\t]*-[ \\t]*0x80000000\\);[ \\t]*\\}",
+      "replace": "{pkt}(u32) ({same:g}++) - 0x80000000);"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern[ \\t]+void[ \\t]*\\*[ \\t]*@SAME:g@;",
+      "replace": "typedef struct { s16 half[{same:k} / 2]; } Rec_{same:g};\nextern Rec_{same:g} *{same:g};"
+    }
+  ],
+  "children": {
+    "all": "m2c_global_record_step_into_segment_packet",
+    "require_all_sites": true
+  }
+}

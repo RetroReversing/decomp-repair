@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_step_after_next_packet",
+  "description": "Three display-list packets m2c writes through one copy of the cursor (`t = CUR; t->m0 = A; t->m4 = G - 0x80000000; t->m8 = C; CUR = t + 8; CUR = t + 0x10; G += 0x40; CUR = t + 0x18; t->m10 = E; t->m14 = F; t->mC = D;`), written as the three `gRawWords(CUR++, ..)` they came from, with the matrix cursor's step after the SECOND packet, where the target's stores have it (gSPMatrix, gSPPerspNormalize, then `G++`). With the step inside or right after the first packet two instructions stay swapped (210 more). Only where the function already writes packets with gRawWords through that cursor. Case: a viewport and projection set-up on N64, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 725 -> 220 after m2c_global_record_step_into_segment_packet (2350 -> 1845 alone).",
+  "families": [
+    "m2c_matrix_step_after_next_packet"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<cur>@IDENT@);[ \\t]*\\n[ \\t]*\\(*(?:\\(\\([^()\\n]*\\*\\)[ \\t]*)?(?P=t)\\)*->\\w*?0\\)*[ \\t]*=[ \\t]*(?P<w0>[^;=]+);[ \\t]*\\n[ \\t]*\\(*(?:\\(\\([^()\\n]*\\*\\)[ \\t]*)?(?P=t)\\)*->\\w*?4\\)*[ \\t]*=[ \\t]*(?P<w1>[^;=]+);[ \\t]*\\n[ \\t]*\\(*(?:\\(\\([^()\\n]*\\*\\)[ \\t]*)?(?P=t)\\)*->\\w*?8\\)*[ \\t]*=[ \\t]*(?P<w2>[^;=]+);[ \\t]*\\n[ \\t]*(?:\\{[^{}]*\\{[^{}]*\\}[^{}]*\\}[ \\t]*\\n[ \\t]*)?(?P=cur)[ \\t]*=[ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?:0x10|16);[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<k>0x40|64);[ \\t]*\\n[ \\t]*(?P=cur)[ \\t]*=[ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?:0x18|24);[ \\t]*\\n[ \\t]*\\(*(?:\\(\\([^()\\n]*\\*\\)[ \\t]*)?(?P=t)\\)*->\\w*?10\\)*[ \\t]*=[ \\t]*(?P<w4>[^;=]+);[ \\t]*\\n[ \\t]*(?:do[ \\t]*\\{[ \\t]*\\n[ \\t]*)?\\(*(?:\\(\\([^()\\n]*\\*\\)[ \\t]*)?(?P=t)\\)*->\\w*?14\\)*[ \\t]*=[ \\t]*(?P<w5>[^;=]+);[ \\t]*\\n[ \\t]*\\(*(?:\\(\\([^()\\n]*\\*\\)[ \\t]*)?(?P=t)\\)*->\\w*?C\\)*[ \\t]*=[ \\t]*(?P<w3>[^;=]+);(?:[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bgRawWords\\([ \\t]*{cur}\\+\\+,"
+          }
+        }
+      ],
+      "replace": "{lead}gRawWords({cur}++, {w0:strip}, {w1:strip});\n{lead}gRawWords({cur}++, {w2:strip}, {w3:strip});\n{lead}{g} += {k};\n{lead}gRawWords({cur}++, {w4:strip}, {w5:strip});"
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_step_after_next_packet"
+  }
+}
