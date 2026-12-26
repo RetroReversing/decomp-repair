@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "frame_word_run_record_copy",
-  "description": "Three word copies from offsets 0, 4 and 8 of one global into consecutive subscripts of a frame array, as m2c writes a record copy into its one big `sp` array: one three-word record assignment. GCC then moves the block from one base register (three loads, three stores) where the word copies load each `%lo(G)` apart. An N64 clipping routine (KMC GCC 2.7.2 -O2): 3580 -> 1495.",
+  "description": "Three word copies from offsets 0, 4 and 8 of one global into consecutive subscripts of a frame array, as m2c writes a record copy into its one big `sp` array: one three-word record assignment. GCC then moves the block from one base register (three loads, three stores) where the word copies load each `%lo(G)` apart. An N64 clipping routine (KMC GCC 2.7.2 -O2): 3580 -> 1495. The same between two runs of one frame array (`sp[16] = sp[24]; sp[17] = sp[25]; sp[18] = sp[26];`) or two frame arrays (`a[0] = b[0]; ..`), where the target loads all three words before it stores one: the block move clobbers four scratch registers, so a value live across it goes to the next one ($a2, not $a1). An N64 best-of-eight-directions search (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 15 -> 0.",
   "families": [
     "frame_word_run_record_copy"
   ],
@@ -49,6 +49,74 @@
         }
       ],
       "replace": "{lead}*(__repair_word3_t *)&{dst}[{k0}] = *(__repair_word3_t *)&{src};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:do \\{ )?)(?P<dst>@IDENT@)\\[(?P<k0>(?:0x[0-9A-Fa-f]+|\\d+))\\] = (?P=dst)\\[(?!(?P=k0)\\])(?P<j0>(?:0x[0-9A-Fa-f]+|\\d+))\\];\\n[ \\t]*(?P=dst)\\[(?!(?P=j0)\\])(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\] = (?P=dst)\\[(?!(?P=k0)\\])(?P<j1>(?:0x[0-9A-Fa-f]+|\\d+))\\];\\n[ \\t]*(?P=dst)\\[(?!(?P=j0)\\])(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\] = (?P=dst)\\[(?!(?P=k0)\\])(?P<j2>(?:0x[0-9A-Fa-f]+|\\d+))\\];",
+      "nearest": "^[ \\t]*[su]32 {dst}\\[\\w+\\];",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k0",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k0",
+            "plus": 2
+          }
+        },
+        {
+          "group_compares": {
+            "group": "j1",
+            "op": "==",
+            "than": "j0",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "j2",
+            "op": "==",
+            "than": "j0",
+            "plus": 2
+          }
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *)&{dst}[{k0}] = *(__repair_word3_t *)&{dst}[{j0}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:do \\{ )?)(?P<dst>@IDENT@)\\[0\\] = (?P<src>@IDENT@)\\[0\\];\\n[ \\t]*(?P=dst)\\[1\\] = (?P=src)\\[1\\];\\n[ \\t]*(?P=dst)\\[2\\] = (?P=src)\\[2\\];",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "[su]32 \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "[su]32 \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, 0x[0-9A-F]+\\(\\$sp\\)\\nlw \\$\\w+, 0x[0-9A-F]+\\(\\$sp\\)\\nlw \\$\\w+, 0x[0-9A-F]+\\(\\$sp\\)\\nsw \\$\\w+, 0x[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *){dst} = *(__repair_word3_t *){src};"
     }
   ],
   "prepend_unless_declared": {
