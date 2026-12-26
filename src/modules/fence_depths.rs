@@ -14,7 +14,8 @@
 //!    [[site, 1]])`), each with `-dl -dg -dp`, and keeps the `.lreg` and `.greg` dumps and the assembly.
 //! 3. `solve(name, base, rows, probes, limit)`: which register the target gives each value (the judge's rows, paired
 //!    with the assembly's insn numbers), what a fence at each site adds to each value (the probes), and a beam search
-//!    over a replay of `find_reg` for the depths that make every value land in the target's register.
+//!    over a replay of `find_reg` for the depths that make every value land in the target's register. Before it, `ladder`:
+//!    the values put in order one pair at a time, for a long function where a dozen of them have far to go.
 //! 4. `apply` writes a plan; the caller judges it.
 //!
 //! Three kinds of site: a statement; the test of an `if` without `else` (`if (c) S` as `if (!(c)) goto past;`, the test
@@ -49,7 +50,11 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 const MAX_DEPTH: usize = 15;
 /// How many more fences one step of the search puts at a site: near weights are told apart one by one, far ones reached in few steps.
 const MORE: [usize; 7] = [1, 2, 3, 4, 5, 8, 13];
-const MAX_SITES: usize = 160;
+const MAX_SITES: usize = 640;
+/// The search tries this many moves; the ladder looks at them all.
+const MAX_MOVES: usize = 160;
+/// How many pairs the ladder puts right before it gives up: two values in a circle never end.
+const LADDER: usize = 2000;
 const WIDTH: usize = 120;
 const STEPS: usize = 12;
 /// The annealing the beam falls back to.
@@ -152,6 +157,9 @@ fn plain_if(clean: &[char], start: usize, end: usize) -> Option<(usize, usize)> 
 /// calls (a fence in a helper weights every inlined copy of it).
 pub fn sites(source: &[char], name: &[char]) -> Vec<Site> {
     let mut out = every_site(source, name);
+    if out.len() > MAX_SITES {
+        out.retain(|s| s.kind == Kind::Statement);
+    }
     out.truncate(MAX_SITES);
     out
 }
@@ -610,20 +618,47 @@ pub fn wants(name: &str, base: &Compile, rows: &[Row]) -> Option<Vec<(usize, usi
     Some(votes.iter().filter_map(|(&p, &(w, n))| table.registers.get(&p).map(|&r| (p, r, w, n))).collect())
 }
 
+/// Two values that live together cannot want one register: a stray row said so of the one with fewer operands. When
+/// the rows say nothing of a value and its rivals want every register the target uses but one, it wants that one; as many
+/// such rivals as registers left share them, the lowest to the one with the most references.
+fn one_each(table: &Table, want: Vec<Option<(usize, usize)>>, used: u32) -> Vec<Option<(usize, usize)>> {
+    let taken = |k: usize, (reg, votes): (usize, usize)| table.values[k].rivals.iter().any(|&r| want[r].is_some_and(|w| w.0 == reg && w.1 > votes));
+    let mut out: Vec<Option<(usize, usize)>> = (0..want.len()).map(|k| want[k].filter(|&w| !taken(k, w))).collect();
+    let mut open: Vec<usize> = (0..out.len()).filter(|&k| out[k].is_none()).collect();
+    open.sort_by_key(|&k| std::cmp::Reverse(table.values[k].refs));
+    let rest = |out: &[Option<(usize, usize)>], k: usize| table.values[k].rivals.iter().filter_map(|&r| out[r]).fold(used & !FIXED, |u, w| u & !(1 << w.0));
+    // the certain ones first
+    for most in [1, HARD as u32] {
+        for &k in &open {
+            let left = rest(&out, k);
+            if out[k].is_some() || left == 0 || left.count_ones() > most {
+                continue;
+            }
+            let mates = open.iter().filter(|&&o| out[o].is_none() && table.values[k].rivals.contains(&o) && rest(&out, o) == left).count();
+            if left.count_ones() == 1 || left.count_ones() as usize == mates + 1 {
+                out[k] = Some((left.trailing_zeros() as usize, 1));
+            }
+        }
+    }
+    out
+}
+
 /// `(value, rivals)`: one of the rivals has to be placed before the value, or it takes the register that rival wants.
 fn orders(table: &Table, want: &[Option<(usize, usize)>]) -> Vec<(usize, Vec<usize>)> {
     let mut out = vec![];
     for (k, v) in table.values.iter().enumerate() {
         let Some((mine, _)) = want[k] else { continue };
-        let class = if v.classes[0] >> mine & 1 == 1 { v.classes[0] } else { v.classes[1] };
+        let preferred = v.classes[0] >> mine & 1 == 1;
+        let class = if preferred { v.classes[0] } else { v.classes[1] };
         let barred = v.hard | if v.crosses_calls { CALL_USED } else { FIXED };
         let cheap = |r: usize| CALL_USED >> r & 1 == 1;
         for other in 0..HARD {
             if other == mine || class >> other & 1 == 0 || barred >> other & 1 == 1 {
                 continue;
             }
-            // registers that cost no save are tried before the saved ones, each lot in number order
-            let first = (cheap(other) && !cheap(mine)) || (cheap(other) == cheap(mine) && other < mine);
+            // every register of the preferred class is tried before the first outside it; in a class those that cost no
+            // save before the saved ones, each lot in number order
+            let first = (!preferred && v.classes[0] >> other & 1 == 1) || (cheap(other) && !cheap(mine)) || (cheap(other) == cheap(mine) && other < mine);
             let holders: Vec<usize> = v.rivals.iter().copied().filter(|&r| want[r].is_some_and(|w| w.0 == other)).collect();
             if first && !holders.is_empty() {
                 out.push((k, holders));
@@ -683,6 +718,36 @@ pub struct Answer {
     /// How many of those are block-local values, which `local-alloc` places: no plan here is about them.
     pub local: usize,
     pub plans: Vec<Plan>,
+}
+
+/// The depths that bring every value before the rivals it has to precede, one pair at a time from the lowest priority up:
+/// a value raised over the one below it may have to be passed by the one above, which comes later. Each time by the effect
+/// that changes the fewest instructions and raises it most for what it does to the others. On a long function many values are out of order at once and some
+/// must go tens of fences up; the search's few steps from the start do not get there (354 instructions, twelve values
+/// that live everywhere: 8120 -> 4920 by the search in twelve minutes, 0 by this).
+fn ladder(table: &Table, start: &[i64], orders: &[(usize, Vec<usize>)], effects: &[(Vec<(usize, i64)>, Vec<(usize, usize)>)]) -> Option<Vec<usize>> {
+    let (mut refs, mut depth) = (start.to_vec(), vec![0; effects.len()]);
+    for _ in 0..LADDER {
+        let weight: Vec<i64> = table.values.iter().zip(&refs).map(|(v, &r)| priority(r, v)).collect();
+        let behind = orders.iter().filter_map(|(k, holders)| {
+            let best = holders.iter().copied().max_by_key(|&h| weight[h])?;
+            (weight[best] <= weight[*k]).then_some((*k, best))
+        });
+        let Some((below, value)) = behind.min_by_key(|&(k, _)| weight[k]) else { return Some(depth) };
+        let cheapest = (0..effects.len()).filter(|&e| depth[e] < effects[e].1.len() * MAX_DEPTH).filter_map(|e| {
+            let own = effects[e].0.iter().find(|a| a.0 == value && a.1 > 0)?.1;
+            let others: f64 = effects[e].0.iter().filter(|a| a.0 != value).map(|a| a.1.abs() as f64).sum();
+            Some((effects[e].1[0].0, others / own as f64, e))
+        });
+        let (.., e) = cheapest.min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)))?;
+        // a little further than a tie, for a length that moves by one
+        let goal = weight[below] + weight[below] / 50 + 1;
+        while depth[e] < effects[e].1.len() * MAX_DEPTH && priority(refs[value], &table.values[value]) < goal {
+            depth[e] += 1;
+            effects[e].0.iter().for_each(|&(k, n)| refs[k] += n);
+        }
+    }
+    None
 }
 
 struct State {
@@ -753,12 +818,17 @@ fn anneal(most: &[usize], before: usize, limit: usize, wrong: impl Fn(&[usize]) 
 /// One compile: its `.lreg` dump, `.greg` dump and assembly.
 pub type Compile = (String, String, String);
 
+/// The registers the target's instructions name.
+fn registers_of(rows: &[Row]) -> u32 {
+    rows.iter().flat_map(|r| r.1.split(|c: char| !c.is_alphanumeric())).filter_map(register).fold(0, |u, r| u | 1 << r)
+}
+
 /// `solve(name, base, rows, probes, limit)`; `probes` are `(site, compile with that site one deep)`.
 pub fn solve(name: &str, base: &Compile, rows: &[Row], probes: &[(usize, Compile)], limit: usize) -> Option<Answer> {
     let table = read_table(&base.0, &base.1, name)?;
     let asm = assembly(&base.2, name);
     let votes = wanted(&table, section(&base.0, name)?, &asm, rows);
-    let want: Vec<Option<(usize, usize)>> = table.values.iter().map(|v| votes.get(&v.pseudo).copied()).collect();
+    let want = one_each(&table, table.values.iter().map(|v| votes.get(&v.pseudo).copied()).collect(), registers_of(rows));
     let start: Vec<i64> = table.values.iter().map(|v| v.refs).collect();
     let now = replay(&table, &start);
     let mut answer = Answer {
@@ -795,13 +865,22 @@ pub fn solve(name: &str, base: &Compile, rows: &[Row], probes: &[(usize, Compile
         let weight: Vec<f64> = table.values.iter().zip(refs).map(|(v, &r)| ((priority(r, v) + 1) as f64).ln()).collect();
         orders.iter().map(|(k, holders)| holders.iter().map(|&h| weight[*k] - weight[h]).fold(f64::INFINITY, f64::min)).filter(|&d| d >= 0.0).map(|d| d + 0.05).sum::<f64>()
     };
+    let mut found: Vec<(usize, usize, Vec<usize>)> = vec![];
+    if let Some(depth) = ladder(&table, &start, &orders, &effects) {
+        let mut refs = start.clone();
+        for ((adds, _), &d) in effects.iter().zip(&depth) {
+            adds.iter().for_each(|&(k, n)| refs[k] += n * d as i64);
+        }
+        found.push((wrong(&refs), depth.iter().sum(), depth));
+        found.retain(|f| f.0 < before);
+    }
     let mut seen: HashMap<Vec<i64>, usize> = HashMap::from([(start.clone(), 0)]);
     let mut beam = vec![State { rank: distance(&start), cost: 0, refs: start.clone(), depth: vec![0; effects.len()] }];
-    let mut found: Vec<(usize, usize, Vec<usize>)> = vec![];
-    for _ in 0..STEPS {
+    let steps = if found.first().is_some_and(|f| f.0 == 0) && effects.len() > MAX_MOVES { 0 } else { STEPS };
+    for _ in 0..steps {
         let mut next = vec![];
         for state in &beam {
-            for (e, (adds, sites)) in effects.iter().enumerate() {
+            for (e, (adds, sites)) in effects.iter().enumerate().take(MAX_MOVES) {
                 for more in MORE {
                     if state.depth[e] + more > sites.len() * MAX_DEPTH {
                         break;
@@ -827,7 +906,7 @@ pub fn solve(name: &str, base: &Compile, rows: &[Row], probes: &[(usize, Compile
             break;
         }
     }
-    if !found.iter().any(|f| f.0 == 0) {
+    if effects.len() <= MAX_MOVES && !found.iter().any(|f| f.0 == 0) {
         let refs_at = |depth: &[usize]| {
             let mut refs = start.clone();
             for (d, (adds, _)) in depth.iter().zip(&effects) {
@@ -1014,6 +1093,42 @@ mod tests {
         assert_eq!(answer.wrong, [(20, 0, 1, 1), (21, 1, 0, 1)]);
         assert_eq!(answer.plans[0], Plan { wrong: 0, depths: vec![(7, 2)] });
         assert_eq!(wants("f", &base, &rows(&[("movs r1, #5", "movs r0, #5"), ("movs r0, #7", "movs r1, #7")])).unwrap(), [(20, 0, 1, 1), (21, 1, 0, 1)]);
+    }
+
+    #[test]
+    fn a_ladder_of_many_values_is_climbed_from_the_bottom() {
+        // eight values that all live together, the last with the most references: the target gives them r0 to r7 in order
+        let value = |k: usize| Value {
+            pseudo: 20 + k, refs: 4 + k as i64, length: 100, size: 1, classes: [0xFF, 0x1FFFF], crosses_calls: false, hard: 1 << 13, prefers: 0, rivals: (0..8).filter(|&o| o != k).collect(),
+        };
+        let table = Table { values: (0..8).map(value).collect(), registers: BTreeMap::new(), taken: 0 };
+        let want: Vec<Option<(usize, usize)>> = (0..8).map(|r| Some((r, 1))).collect();
+        let start: Vec<i64> = table.values.iter().map(|v| v.refs).collect();
+        // a statement of each value alone, and one of all of them, which helps nobody
+        let mut effects: Vec<(Vec<(usize, i64)>, Vec<(usize, usize)>)> = (0..8).map(|k| (vec![(k, 1)], vec![(0, k), (0, 20 + k)])).collect();
+        effects.push(((0..8).map(|k| (k, 1)).collect(), vec![(0, 9)]));
+        let depth = ladder(&table, &start, &orders(&table, &want), &effects).unwrap();
+        let refs: Vec<i64> = start.iter().zip(&depth).map(|(r, &d)| r + d as i64).collect();
+        assert_eq!(replay(&table, &refs), (0..8).map(Some).collect::<Vec<_>>());
+        assert_eq!((depth[7], depth[8]), (0, 0));
+        // one in r12 has tried every low register first, r7 too, though a call spares that one
+        let mut high = want.clone();
+        high[0] = Some((12, 1));
+        assert!(orders(&table, &high).contains(&(0, vec![7])));
+        // a stray row that gives the last the first's register is not believed
+        let mut stray = want.clone();
+        (stray[0], stray[7]) = (Some((0, 9)), Some((0, 1)));
+        assert_eq!(one_each(&table, stray.clone(), 0)[7], None);
+        // and the one register left over is the last's
+        assert_eq!(one_each(&table, stray, 0xFF)[7], Some((7, 1)));
+        // two left over go by their references, and three for two values are not told apart
+        let mut two = want.clone();
+        (two[2], two[7]) = (None, None);
+        let told = one_each(&table, two.clone(), 0xFF);
+        assert_eq!((told[2], told[7]), (Some((7, 1)), Some((2, 1))));
+        assert_eq!(one_each(&table, two, 0x1FF)[7], None);
+        // no statement raises the first: no plan, and no endless climb
+        assert_eq!(ladder(&table, &start, &orders(&table, &want), &effects[1..8]), None);
     }
 
     #[test]
