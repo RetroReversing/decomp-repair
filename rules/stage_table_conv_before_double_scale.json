@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "stage_table_conv_before_double_scale",
+  "description": "Splits `v = (f32)arr[idx] * A / B;` into `v = arr[idx]; v = v * A / B;` when the target assembly stages `mtc1` + `cvt.s.w` in a different FP register than the following `cvt.d.s` destination (`mtc1 $r, $fA; nop; cvt.s.w $fA, $fA; cvt.d.s $fB, $fA` with `$fA != $fB`). Assigning the table element to `v` first binds `cvt.s.w` to `v`'s FP register instead of `$f0`. Case: rainbow-six `func_80012BFC` (116 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **15 -> 0**.",
+  "families": [
+    "stage_table_conv_before_double_scale"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "cvt.s.w",
+        "cvt.d.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(f32\\)[ \\t]*(?P<arr>@IDENT@\\[[^;\\n]+\\])[ \\t]*\\*[ \\t]*(?P<mul>[^;*/\\n]+?)[ \\t]*/[ \\t]*(?P<div>[^;\\n]+?)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "mtc1\\s+\\$\\w+,\\s*(?P<fsrc>\\$f\\w+)\\s*\\n(?:nop\\s*\\n)?cvt\\.s\\.w\\s+(?P=fsrc),\\s*(?P=fsrc)\\s*\\ncvt\\.d\\.s\\s+(?!(?P=fsrc)\\b)\\$f\\w+,\\s*(?P=fsrc)"
+        }
+      ],
+      "replace": "{lead}{v} = {arr};\n{lead}{v} = {v} * {mul} / {div};"
+    }
+  ],
+  "children": {
+    "all": "stage_table_conv_before_double_scale"
+  }
+}
