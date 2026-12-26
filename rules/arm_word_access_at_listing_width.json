@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "arm_word_access_at_listing_width",
+  "description": "m2c's `*(s32 *)p` through an address it kept in an integer local, in a function whose listing never reads or writes a word through a register: every one written at the width the listing does use, `*(u8 *)p` where it has only byte accesses, `*(u16 *)p` or `*(s16 *)p` where it has only halfword ones. As words the program is another one. Words on the stack and from the literal pool don't count. A GBA cheat device's text filter (gcc-3.0-gba -Os -mthumb): 2195 -> 820.",
+  "families": [
+    "arm_word_access_at_listing_width"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "\\*\\((?:s32|u32|int) \\*\\) ?(?P<v>\\(?@IDENT@\\b)(?!\\s*(?:\\(|->|\\.|\\[))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:ldm|stm))(?![\\s\\S]*^(?:ldr|str|ldrh|strh|ldrsh|ldrsb)[ \\t][^\\n]*\\[r)[\\s\\S]*?^(?:ldrb|strb)[ \\t][^\\n]*\\[r"
+        }
+      ],
+      "replace": "*(u8 *){v}"
+    },
+    {
+      "match": "\\*\\((?:s32|u32|int) \\*\\) ?(?P<v>\\(?@IDENT@\\b)(?!\\s*(?:\\(|->|\\.|\\[))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:ldm|stm))(?![\\s\\S]*^(?:ldr|str|ldrb|strb|ldrsb|ldrsh)[ \\t][^\\n]*\\[r)[\\s\\S]*?^(?:ldrh|strh)[ \\t][^\\n]*\\[r"
+        }
+      ],
+      "replace": "*(u16 *){v}"
+    },
+    {
+      "match": "\\*\\((?:s32|u32|int) \\*\\) ?(?P<v>\\(?@IDENT@\\b)(?!\\s*(?:\\(|->|\\.|\\[))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:ldm|stm))(?![\\s\\S]*^(?:ldr|str|ldrb|strb|ldrsb|ldrh)[ \\t][^\\n]*\\[r)[\\s\\S]*?^(?:ldrsh)[ \\t][^\\n]*\\[r"
+        }
+      ],
+      "replace": "*(s16 *){v}"
+    }
+  ],
+  "children": {
+    "all": "arm_word_access_at_listing_width"
+  }
+}
