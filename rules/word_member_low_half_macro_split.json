@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "word_member_low_half_macro_split",
+  "description": "A record of three words whose last word's low half is also read and stored through a macro cast, `#define M(i) (*(u16 *) ((u8 *) &ARR[i] + 10))`: the last word is two halfwords, `u16 c; u16 c_lo;`, and the macro names the member (`ARR[i].c_lo`). The draft reads the whole word where the target reads its high half with `lhu`. A 138-instruction N64 sound-slot update (KMC GCC 2.7.2): 1315 -> 315 alone, 0 with m2c_goto_masked_halfword_counter_do_for (either order).",
+  "families": [
+    "word_member_low_half_macro_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<h>typedef struct(?: @IDENT@)? \\{\\s*[su]32 @IDENT@;\\s*[su]32 @IDENT@;\\s*)[su]32 (?P<c>@IDENT@);(?P<t>\\s*\\} (?P<T>@IDENT@);)(?P<mid>[\\s\\S]*?^extern (?P=T) (?P<A>@IDENT@)\\[\\];[\\s\\S]*?^#define @IDENT@\\((?P<p>@IDENT@)\\) )\\(\\*\\(u16 \\*\\) ?\\(\\((?:u8|s8|char) \\*\\) ?&(?P=A)\\[(?P=p)\\] \\+ (?:10|0xA)\\)\\)",
+      "replace": "{h}u16 {c};\n    u16 {c}_lo;{t}{mid}({A}[{p}].{c}_lo)"
+    }
+  ],
+  "children": {
+    "all": "word_member_low_half_macro_split"
+  }
+}
