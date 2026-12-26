@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "indexed_store_copy_readback",
+  "description": "A source word from an indexed table, held in a local for two consecutive stores, can be stored through the first destination pointer and read back for the second store. The destination pointer and value local must use the same integer word type, the first destination is an element of the same table, and the source has no volatile declarations before the stores. IDO 5.3 -O2 -mips1 forwards the stored word and lets the pointer compete for its own register. An equivalent typed draft of a 43-instruction N64 record reset matched from 35 to 0.",
+  "families": [
+    "indexed_store_copy_readback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\A(?P<declarations>(?:(?!\\bvolatile\\b)[\\s\\S])+?)\\Z",
+      "present": true,
+      "replace": "{declarations}"
+    },
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<parameters>(?:(?!\\bvolatile\\b)[\\s\\S])+?)\\Z",
+      "present": true,
+      "replace": "{parameters}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*&\\s*(?P<src>@IDENT@)\\s*\\[\\s*(?P<index>@IDENT@)\\s*\\]\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=src)\\s*\\[\\s*(?P<sub>@IDENT@|@IDENT@\\s*&\\s*~\\s*(?:0x[0-9a-fA-F]+|\\d+))\\s*\\]\\s*;\\s*\\*\\s*(?P=dst)\\s*=\\s*(?P=v)\\s*;\\s*(?P<other>@IDENT@)\\s*\\[\\s*(?P=index)\\s*\\]\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\A\\{(?=(?:(?!\\bvolatile\\b)[^{}])*\\Z)(?:[^{}]*?^[ \\t]*(?P<word>int|s32|u32)[ \\t]+\\*\\s*{dst}\\s*;[^{}]*?^[ \\t]*(?P=word)[ \\t]+{v}\\s*;|[^{}]*?^[ \\t]*(?P<word2>int|s32|u32)[ \\t]+{v}\\s*;[^{}]*?^[ \\t]*(?P=word2)[ \\t]+\\*\\s*{dst}\\s*;)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?:int|s32|u32) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "(?:int|s32|u32) \\[\\d*\\]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "dst",
+              "index",
+              "src",
+              "other"
+            ]
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{lead}{dst} = &{src}[{index}];\n{lead}*{dst} = {src}[{sub}];\n{lead}{other}[{index}] = *{dst};"
+    }
+  ],
+  "children": {
+    "all": "indexed_store_copy_readback",
+    "require_all_sites": true
+  }
+}
