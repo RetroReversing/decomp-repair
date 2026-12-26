@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "hoist_spilled_locals_above_ptrs",
+  "description": "Hoists three trailing scalar declarations (count, bound, loop index) and the paired pointer local above the leading pointer declarations in the order (bound, index, count, ptr). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), reload assigns 64-bit-aligned spill slots in pseudo birth/declaration order, so moving those four declarations to the top fixes the 2-pair spill-slot swap (`0x64..0x7C`: `12 -> 0` on an N64 266-instruction geometry function).",
+  "families": [
+    "hoist_spilled_locals_above_ptrs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 168,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?ms)^(?P<ind>[ \\t]*)(?P<t0>@IDENT@)[ \\t]+\\*(?P<p0>@IDENT@);[ \\t]*\\n(?P<mid>[^}{]*?)(?P=ind)(?P<sp_t>@IDENT@)[ \\t]+\\*(?P<sp_n>@IDENT@);[ \\t]*\\n(?P=ind)(?P=sp_t)[ \\t]+\\*(?P<v_n>@IDENT@);[ \\t]*\\n(?P=ind)(?P<h_t>@IDENT@)[ \\t]+\\*(?P<h_n>@IDENT@);[ \\t]*\\n(?P=ind)(?P<ts>s32|u32|int)[ \\t]+(?P<n_a>@IDENT@);[ \\t]*\\n(?P=ind)(?P=ts)[ \\t]+(?P<n_cb>@IDENT@);[ \\t]*\\n(?P=ind)(?P=ts)[ \\t]+(?P<n_mi>@IDENT@);[ \\t]*\\n(?P=ind)(?P=ts)[ \\t]+(?P<n_it>@IDENT@);[ \\t]*\\n",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "sw[ \\t]+\\$[a-z0-9]+,[ \\t]*0x[0-9a-fA-F]+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{ind}{ts} {n_mi};\n{ind}{ts} {n_it};\n{ind}{ts} {n_cb};\n{ind}{sp_t} *{sp_n};\n{ind}{t0} *{p0};\n{mid}{ind}{sp_t} *{v_n};\n{ind}{h_t} *{h_n};\n{ind}{ts} {n_a};\n"
+    }
+  ],
+  "children": {
+    "all": "hoist_spilled_locals_above_ptrs"
+  }
+}
