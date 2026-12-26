@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "read_base_before_cursor_step",
+  "description": "When a cursor pointer is initialized from a field/pointer expression, dereferenced to read a header count, and immediately advanced (`p = base; count = *(s16 *)p; p += 2;`), GCC 2.7.2 allocates `p` to a callee-saved register before the load (`lw $s0, 4($v1); lh $s2, ($s0); addiu $s0, $s0, 2`). Reading through `base` first and initializing `p = base + step` lets GCC keep the initial load in a caller-saved temporary (`lw $v0, 4($v1); lh $s2, ($v0); addiu $s0, $v0, 2`). Seen on `rainbow-six/func_8005F83C` (70 insns, `gcc-2.7.2-kmc -O2 -g`: `cand5.c` `15 -> 0`, 3 regalloc rows fixed).",
+  "families": [
+    "read_base_before_cursor_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ptr>@IDENT@) = (?P<base>[^;,()=\\n]+);[ \\t]*\\n[ \\t]*(?P<cnt>@IDENT@) = \\*\\((?P<ty>[^*)\\n]+?)[ \\t]*\\*\\)(?P=ptr);[ \\t]*\\n[ \\t]*(?P=ptr) \\+= (?P<step>[^;\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "cnt",
+            "from": [
+              "ptr"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{cnt} = *({ty} *){base};\n{lead}{ptr} = {base} + {step};"
+    }
+  ],
+  "children": {
+    "all": "read_base_before_cursor_step"
+  }
+}
