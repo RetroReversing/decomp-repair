@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "ido_fold_indexed_byte_addresses",
+  "description": "Inline pure addresses formed from a static byte-array base and a scaled local index throughout the block that uses them. All addresses go in one child, since dropping a subset can leave the same IDO frame size. Unsigned-byte dereferences are restricted to byte stores and low-nibble tests, so their result is preserved for character arrays too. N64 controller motor worker, IDO 7.1 -O2 -mips1: the smaller frame and a separate declaration_front step yield 5 -> 0.",
+  "families": [
+    "ido_fold_indexed_byte_addresses"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*0[xX][0-9A-Fa-f]+[ \\t]*\\));[ \\t]*\\n",
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "void \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:char|u8) \\[\\]"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32[ \\t]+{i}[ \\t]*;"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&[ \\t(]*{i}\\b|\\b(?:goto|case|default)\\b"
+          }
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?P<b>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*0[xX][0-9A-Fa-f]+[ \\t]*\\));[ \\t]*\\n(?![\\s\\S]*\\b(?P=i)[ \\t]*(?:=(?!=)|\\+\\+|--|[-+*/%&|^]=))",
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:char|u8) \\[\\]"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32[ \\t]+{i}[ \\t]*;"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)(&[ \\t(]*{i}\\b)|(?<!\\*)\\b{t}\\b(?![ \\t]*;)|\\*{t}\\b(?![ \\t]*(?:;|=(?!=)|&=[ \\t]*0[xX][Ff]{2}0[Ff]\\b|&[ \\t]*0[xX][Ff]\\b|&[ \\t]*0[xX][Ff]{2}0[Ff]\\b))|^(?![ \\t]*\\*{t}[ \\t]*=)[^\\n]*\\*{t}[ \\t]*&[ \\t]*0[xX][Ff]{2}0[Ff]\\b|\\b(?:goto|case|default)\\b"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "\\*{t}\\b",
+          "replace": "*({e})"
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_fold_indexed_byte_addresses"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "multu",
+        "mflo",
+        "addu",
+        "lbu",
+        "sb",
+        "jal"
+      ]
+    }
+  ]
+}
