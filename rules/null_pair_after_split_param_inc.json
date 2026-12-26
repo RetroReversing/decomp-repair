@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "null_pair_after_split_param_inc",
+  "families": [
+    "null_pair_after_split_param_inc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "description": "When a function initializes two pointer locals to `NULL` before computing `d = p + 1; if (d == K)`, splitting the increment into `d = p; d++;` and moving both `NULL` initializations between `d++;` and `if (d == K)` lets KMC GCC 2.7.2 `-O2 -g` load `p` directly into its callee-saved register (`lw $s4, 0x7c($sp)`) and schedule both `sw $zero` stores cleanly around the prologue/branch. Case: rainbow-six `func_8005FCB0` (210 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `650 -> 115` (-535 pts, 231/231 insns exact).",
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<a>@IDENT@) = NULL;\\n(?P=ind)(?P<b>@IDENT@) = NULL;\\n(?P=ind)(?P<d>@IDENT@) = (?P<p>@IDENT@) \\+ 1;\\n(?P=ind)if \\((?P=d) == (?P<k>[0-9]+|0[xX][0-9A-Fa-f]+)\\)",
+      "where": [
+        {
+          "asm_matches": "addiu[ \\t]+\\$s[0-7],[ \\t]*\\$s[0-7],[ \\t]*(?:0x)?1$"
+        }
+      ],
+      "replace": "{ind}{d} = {p};\n{ind}{d}++;\n{ind}{a} = NULL;\n{ind}{b} = NULL;\n{ind}if ({d} == {k})"
+    }
+  ],
+  "children": {
+    "all": "null_pair_after_split_param_inc"
+  }
+}
