@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "flip_or_ge_pair_to_le",
+  "description": "Flip `(lhs) >= rhs` to `rhs <= lhs` inside chained `||` conditions. On KMC GCC 2.7.2 -O2 -g, swapping operands flips the evaluation order of the shift/add/sub into `$v0`/`$v1`, eliminating `slt`/`bnel` operand swaps.",
+  "families": [
+    "flip_or_ge_pair_to_le",
+    "flip_or_ge_pair_to_le_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 88,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<op>\\|\\|[ \\t]*)\\((?P<lhs>[^;\\n{}()]+)\\)[ \\t]*>=[ \\t]*(?P<rhs>[^;\\n{}()]+?)(?=[ \\t]*(?:\\|\\||\\)|\\n))",
+      "replace": "{op}{rhs:strip} <= {lhs:strip}"
+    }
+  ],
+  "children": {
+    "all": "flip_or_ge_pair_to_le",
+    "each": {
+      "family": "flip_or_ge_pair_to_le_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
