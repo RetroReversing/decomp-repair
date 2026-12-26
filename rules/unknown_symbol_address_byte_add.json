@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unknown_symbol_address_byte_add",
-  "description": "m2c's `index + &sym` with `extern M2C_UNK sym;` (a ROM or data base address) written `index + (u8 *) &sym`. An `M2C_UNK` is a word, so the draft's sum scales the index by 4 (`sll v0, index, 2` that the target lacks); the target adds it unscaled. Case: an N64 loader (SN GCC 2.8.1 -O2) whose m2c draft needed this beside its switch and pointer fixes (220 -> 0).",
+  "description": "m2c's `index + &sym` with `extern M2C_UNK sym;` (a ROM or data base address) written `index + (u8 *) &sym`. An `M2C_UNK` is a word, so the draft's sum scales the index by 4 (`sll v0, index, 2` that the target lacks); the target adds it unscaled. Case: an N64 loader (SN GCC 2.8.1 -O2) whose m2c draft needed this beside its switch and pointer fixes (220 -> 0). The same sum with a constant inside a word cast, `off + ((M2C_UNK *)((s8 *)&sym + 0xC4))` (or `s32 *`, after a step has typed the symbol), loses the cast where the target adds that constant by itself (`addiu $s1, $s1, 0xc4`): a 267-instruction N64 camera function (KMC GCC 2.7.2 -O2), 430 -> 60, the extra `sll 5` and 54 register rows gone.",
   "families": [
     "unknown_symbol_address_byte_add",
     "unknown_symbol_address_byte_add_one"
@@ -18,6 +18,24 @@
         }
       ],
       "replace": "{i} + (u8 *) &{n}"
+    },
+    {
+      "match": "(?P<i>\\b@IDENT@)[ \\t]*\\+[ \\t]*\\(\\((?:M2C_UNK|s32) \\*\\)[ \\t]*\\((?P<sum>\\(s8 \\*\\)[ \\t]*&?(?P<n>D_[0-9A-Fa-f]{8}) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+))\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "asm_matches": "%lo\\({n}\\)"
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), {k}$"
+        }
+      ],
+      "replace": "{i} + ({sum})"
     }
   ],
   "children": {
