@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "particle_spawn_pos_z_before_callbacks",
+  "description": "In a particle-spawner loop body where a field copy (`p->z = src->z;`) and a float literal store (`p->vz = 0.635f;`) follow two function-pointer callback assignments and a tag store (`p->update = f1; p->vz = c; p->draw = f2; p->tag = t; p->z = src->z;`), reorders them to `p->z = src->z; p->vz = c; p->update = f1; p->draw = f2; p->tag = t;` when the target assembly loads the float literal before the loop (`mtc1 $at, $fsN`) and materializes the first callback inside the loop. Under KMC GCC 2.7.2 `-O2 -g`, this drops the callback hoist from `$s5` and hoists the float constant into `$fs1`, matching the exact frame and store schedule. Case: rainbow-six `func_80007A50` (100 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `1874 -> 0` (exact, after `const_float_global_loop_hoist` `1959 -> 1874`).",
+  "families": [
+    "particle_spawn_pos_z_before_callbacks"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "swc1",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<s_fn1>(?P<p>@IDENT@)->(?P<f1>@IDENT@) = (?P<fn1>func_[0-9A-Fa-f]{8});)\\n(?P=ind)(?P<s_lit>(?P=p)->(?P<flit>@IDENT@) = -?(?:[0-9]+\\.[0-9]+|\\.[0-9]+)[fF]?;)\\n(?P=ind)(?P<s_fn2>(?P=p)->(?P<f2>@IDENT@) = (?P<fn2>func_[0-9A-Fa-f]{8});)\\n(?P=ind)(?P<s_tag>(?P=p)->(?P<ftag>@IDENT@) = (?P<tag>@IDENT@);)\\n(?P=ind)(?P<s_cpy>(?P=p)->(?P<fcpy>@IDENT@) = (?P<src>@IDENT@)->(?P<scpy>@IDENT@);)",
+      "where": [
+        {
+          "asm_matches": "mtc1\\s+\\$at,\\s*\\$fs[0-5]"
+        },
+        {
+          "asm_matches": "lui\\s+\\$v0,\\s*%hi\\({fn1}\\)"
+        }
+      ],
+      "replace": "{ind}{s_cpy}\n{ind}{s_lit}\n{ind}{s_fn1}\n{ind}{s_fn2}\n{ind}{s_tag}"
+    }
+  ],
+  "children": {
+    "all": "particle_spawn_pos_z_before_callbacks"
+  }
+}
