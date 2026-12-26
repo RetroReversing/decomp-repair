@@ -123,8 +123,12 @@ fn jumps(s: &S) -> bool {
 
 /// An `if` whose every jump lands in it, and that nothing outside jumps into, with no way out of the function.
 fn closed(s: &S) -> bool {
+    closed_list(std::slice::from_ref(s))
+}
+
+fn closed_list(list: &[S]) -> bool {
     let (mut to, mut at, mut returns) = (BTreeSet::new(), BTreeSet::new(), false);
-    each(std::slice::from_ref(s), &mut |x| match x {
+    each(list, &mut |x| match x {
         S::Goto(l) => {
             to.insert(l.clone());
         }
@@ -181,6 +185,8 @@ struct Paths<'a> {
     locals: &'a BTreeSet<String>,
     made: usize,
     depth: usize,
+    /// `if (a) { ..; goto L; } if (b) { ..; L: .. }` is done with where the last of its jumps lands.
+    grouped: bool,
 }
 
 /// What runs from each label to the function's end.
@@ -213,7 +219,11 @@ impl Paths<'_> {
         }
         let mut out: Vec<S> = vec![];
         let mut before = before.clone();
+        let mut done = 0;
         for (k, s) in list.iter().enumerate() {
+            if k < done {
+                continue;
+            }
             self.made += size(std::slice::from_ref(s));
             if self.made > MOST {
                 return None;
@@ -250,7 +260,22 @@ impl Paths<'_> {
                         before.extend(assigned(std::slice::from_ref(s)));
                         continue;
                     }
-                    if jumps(s) || carried() {
+                    let group = (k + 2..=list.len()).filter(|_| self.grouped && jumps(s)).find(|&m| m - k < list.len() && closed_list(&list[k..m]));
+                    if let Some(m) = group {
+                        let set = assigned(&list[k..m]);
+                        let read = list[m..].iter().take_while(|s| !matches!(s, S::If(..))).any(|s| word_store(s).is_some_and(|(_, v)| set.iter().any(|n| !before.contains(n) && uses(v, n))));
+                        if !read {
+                            let whole = std::mem::take(&mut self.tails);
+                            tails(&list[k..m], &[], &mut self.tails);
+                            let once = self.path(&list[k..m], &before);
+                            self.tails = whole;
+                            out.extend(once?);
+                            before.extend(set);
+                            done = m;
+                            continue;
+                        }
+                    }
+                    if jumps(s) || !self.grouped && carried() {
                         let a = self.path(&[&a[..], rest].concat(), &before)?;
                         let b = self.path(&[&b[..], rest].concat(), &before)?;
                         out.push(S::If(c.clone(), a, b));
@@ -258,6 +283,19 @@ impl Paths<'_> {
                         return Some(out);
                     }
                     out.push(s.clone());
+                }
+                // a loop whose jumps all land in its body
+                S::Loop(_) | S::While(..) | S::Do(..) | S::For(..) if jumps(s) && self.grouped && closed(s) => {
+                    let mut whole = s.clone();
+                    let inside: BTreeSet<String> = before.difference(&assigned(std::slice::from_ref(s))).cloned().collect();
+                    for b in bodies_mut(&mut whole) {
+                        let outer = std::mem::take(&mut self.tails);
+                        tails(b, &[], &mut self.tails);
+                        let once = self.path(b, &inside);
+                        self.tails = outer;
+                        *b = once?;
+                    }
+                    out.push(whole);
                 }
                 S::Loop(_) | S::While(..) | S::Do(..) | S::For(..) | S::Switch(..) | S::Block(_) if jumps(s) => return None,
                 _ => out.push(s.clone()),
@@ -388,6 +426,13 @@ fn tidy(body: &mut Vec<S>, last: bool) {
         for b in bodies_mut(s) {
             tidy(b, last && k + 1 == n);
         }
+        // the arm that only jumped to what follows
+        if let S::If(c, a, b) = s {
+            if a.is_empty() && !b.is_empty() {
+                *c = not(c);
+                std::mem::swap(a, b);
+            }
+        }
     }
     if last && body.last() == Some(&S::Return(None)) {
         body.pop();
@@ -488,6 +533,25 @@ fn cursors_of(unit: &Unit, body: &[S], locals: &BTreeSet<String>) -> BTreeSet<St
     for t in unit.tops.iter().filter(|t| t.is_extern) {
         out.extend(t.vars.iter().filter(|v| v.ty.ptr > 0 && v.ty.dims.is_empty() && set.contains(&v.name) && !locals.contains(&v.name)).map(|v| v.name.clone()));
     }
+    out
+}
+
+/// A display-list pointer in the frame, whose address is passed on, as m2c steps it: `cur += 8; cur += 0x10;`.
+fn slots_of(func: &Func, locals: &BTreeSet<String>) -> BTreeMap<String, Ty> {
+    let mut stepped = BTreeSet::new();
+    each_expr(&func.body, &mut |e| {
+        if let E::Asg("+=", a, k) = e {
+            if let (E::Id(n), E::Num(8, _)) = (&**a, &**k) {
+                stepped.insert(n.clone());
+            }
+        }
+    });
+    let mut out = BTreeMap::new();
+    each(&func.body, &mut |s| {
+        if let S::Decl(v) = s {
+            out.extend(v.iter().filter(|v| v.ty.ptr > 0 && v.ty.dims.is_empty() && stepped.contains(&v.name) && !locals.contains(&v.name)).map(|v| (v.name.clone(), v.ty.clone())));
+        }
+    });
     out
 }
 
@@ -766,6 +830,47 @@ fn steps_from_one_base(list: &mut Vec<S>, cursors: &BTreeSet<String>, made: &mut
         };
     }
     list.insert(first, asg(id(&base), id(&cursor)));
+}
+
+/// `cur += 8; .. [0] = a; .. [4] = b; .. t = cur;`: the same with one step. A packet written at the cursor and left
+/// there would be written over through `t`, so the words go before the step.
+fn lone_steps(list: &mut Vec<S>, cursors: &BTreeSet<String>, made: &mut usize) {
+    for s in list.iter_mut() {
+        for b in bodies_mut(s) {
+            lone_steps(b, cursors, made);
+        }
+    }
+    for k in 0..list.len() {
+        let cursor = match &list[k] {
+            S::Expr(E::Asg("+=", a, v)) => match (&**a, &**v) {
+                (E::Id(n), E::Num(8, _)) if cursors.contains(n) => n.clone(),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        let mut named = (k + 1..list.len()).filter(|&i| {
+            let mut any = false;
+            each_expr(&list[i..i + 1], &mut |e| any |= is_id(e, &cursor));
+            any
+        });
+        let (Some(a), Some(b), Some(copy)) = (named.next(), named.next(), named.next()) else { continue };
+        let at = |i: usize| match word_store(&list[i]) {
+            Some((E::Cast(_, p), v)) if !uses(v, &cursor) => match &**p {
+                E::Bin("+", _, k) => match **k {
+                    E::Num(k, _) => Some(k),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        let packet = matches!((at(a), at(b)), (Some(0), Some(4)) | (Some(4), Some(0)));
+        if packet && sets(&list[copy]).is_some_and(|(_, v)| is_id(v, &cursor)) {
+            let step = list.remove(k);
+            list.insert(b, step);
+            *made += 1;
+        }
+    }
 }
 
 /// The source with the words as the packet reader takes them.
@@ -1159,8 +1264,28 @@ fn finished(source: &[char], name: &str, header: &[char], bits: bool) -> Option<
     Some(cs(&all_parameters(&t, &func)))
 }
 
-/// The source with each path's packets written in its own arm.
-fn arms(source: &[char], name: &str, header: &[char]) -> Option<Text> {
+/// What every arm of an `if` ends with, other than its packets' words, behind the `if`.
+fn ends_once(body: &mut Vec<S>, pointers: &BTreeSet<String>, moved: &mut usize) {
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            ends_once(b, pointers, moved);
+        }
+    }
+    for k in (0..body.len()).rev() {
+        let mut end = vec![];
+        if let S::If(_, a, b) = &mut body[k] {
+            while a.last().is_some_and(|s| Some(s) == b.last() && word_store(s).is_none_or(|(p, _)| !pointers.iter().any(|n| uses(p, n))) && !leaves(std::slice::from_ref(s))) {
+                end.extend(a.pop());
+                b.pop();
+            }
+        }
+        *moved += end.len();
+        body.splice(k + 1..k + 1, end.into_iter().rev());
+    }
+}
+
+/// The source with each path's packets written in its own arm; and with the arms' other ends written once.
+fn arms(source: &[char], name: &str, header: &[char], grouped: bool) -> Option<(Text, Option<Text>)> {
     let part = super::integer_repair_support::view(source, &cs(name))?;
     let clean: String = part.clean[part.opening..part.end].iter().collect();
     if !clean.contains("goto ") {
@@ -1171,11 +1296,13 @@ fn arms(source: &[char], name: &str, header: &[char]) -> Option<Text> {
         return None;
     }
     let locals = locals_of(&func);
-    let cursors = cursors_of(&unit, &func.body, &locals);
+    let mut cursors = cursors_of(&unit, &func.body, &locals);
+    let slots = slots_of(&func, &locals);
+    cursors.extend(slots.keys().cloned());
     if cursors.is_empty() {
         return None;
     }
-    let mut p = Paths { tails: BTreeMap::new(), locals: &locals, made: 0, depth: 0 };
+    let mut p = Paths { tails: BTreeMap::new(), locals: &locals, made: 0, depth: 0, grouped };
     tails(&func.body, &[], &mut p.tails);
     // a label in a loop or a switch has no tail here, so its jumps decline
     let params: BTreeSet<String> = func.params.iter().map(|v| v.name.clone()).collect();
@@ -1185,6 +1312,9 @@ fn arms(source: &[char], name: &str, header: &[char]) -> Option<Text> {
     let carriers: BTreeSet<String> = locals.difference(&read_elsewhere).cloned().collect();
     carried_in(&mut body, &carriers, &cursors);
     step_words(&mut body);
+    if grouped {
+        lone_steps(&mut body, &cursors, &mut 0);
+    }
     let mut based = 0;
     steps_from_one_base(&mut body, &cursors, &mut based);
     if based > 0 {
@@ -1192,23 +1322,30 @@ fn arms(source: &[char], name: &str, header: &[char]) -> Option<Text> {
             return None;
         }
         let at = body.iter().take_while(|s| matches!(s, S::Decl(_))).count();
-        let ty = unit.tops.iter().flat_map(|t| &t.vars).find(|v| cursors.contains(&v.name)).map_or(Ty::to("void"), |v| v.ty.clone());
+        let slot = slots.values().next().cloned();
+        let ty = slot.unwrap_or_else(|| unit.tops.iter().flat_map(|t| &t.vars).find(|v| cursors.contains(&v.name)).map_or(Ty::to("void"), |v| v.ty.clone()));
         body.insert(at, S::Decl(vec![Var { name: "_pkt".into(), ty, init: None, storage: String::new() }]));
     }
     tidy(&mut body, true);
-    unread(&mut body, &locals);
-    as_fields(&mut body, &source.iter().collect::<String>());
+    let (mut once, mut moved) = (body.clone(), 0);
+    let pointers = locals.iter().chain(&cursors).cloned().chain(["_pkt".to_string()]).collect();
+    ends_once(&mut once, &pointers, &mut moved);
+    for b in [&mut body, &mut once] {
+        unread(b, &locals);
+        as_fields(b, &source.iter().collect::<String>());
+    }
     if body == func.body || leaves(&func.body) && size(&body) > MOST {
         return None;
     }
-    Some(written(source, part.opening, func.end, &body))
+    let text = |b: &[S]| written(source, part.opening, func.end, b);
+    Some((text(&body), (moved > 0).then(|| text(&once))))
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Out {
     let n: String = name.iter().collect();
     let text: String = source.iter().collect();
     let word = |w: &str| text.contains(w) || text.contains(&w.to_lowercase());
-    if !["0xE4000000", "0xE5000000", "0xF5000000", "0xFD", "0xE1000000"].iter().any(|w| word(w)) {
+    if !["0xE4000000", "0xE5000000", "0xF5", "0xFD", "0xE1000000"].iter().any(|w| word(w)) {
         return vec![];
     }
     let mut out: Out = vec![];
@@ -1221,7 +1358,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Out {
         // a cursor parameter's cast it cannot declare is no C
         super::gbi_macro_commands::variants(t, name, header).unwrap_or_default().into_iter().map(|v| v.1).filter(|t| !t.iter().collect::<String>().contains("extern void *(*(")).take(1).collect()
     };
-    let armed = arms(source, &n, header);
+    let (mut armed, once) = arms(source, &n, header, false).map_or((None, None), |(a, o)| (Some(a), o));
+    let grouped = arms(source, &n, header, true).map(|a| a.0);
+    armed = armed.or_else(|| grouped.clone());
     let plain = if armed.is_none() { plain_words(source, &n, header) } else { None };
     let start = armed.clone().or_else(|| plain.clone()).unwrap_or(source.to_vec());
     let mut made = macros(&start);
@@ -1248,7 +1387,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Out {
             None => {}
         }
     }
-    if let Some(t) = armed {
+    for t in armed.into_iter().chain(once).chain(grouped) {
         add(FAMILY, t);
     }
     out
@@ -1332,6 +1471,99 @@ block_7:
         assert!(t.contains("} else if (flags & 4) {\n") && t.contains("0xf000, 0x400);") && t.contains("} else {\n            gSPTextureRectangle("), "{t}");
         // and with the two bits tested apart
         assert!(out.iter().any(|v| v.1.contains("} else if ((flags & 4) && (flags & 8)) {")), "{out:?}");
+    }
+
+    #[test]
+    fn a_cursor_in_the_frame_is_one_too_and_the_arms_other_ends_stand_once() {
+        let source = "#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
+void g(void **);
+void f(void **arg0, s32 arg1, s32 arg2) {
+    void *sp10;
+    s32 v;
+
+    sp10 = *arg0;
+    if (arg1 != 0) {
+        if (arg1 == 2) {
+            v = 0xF5100000;
+            goto tail;
+        }
+        v = 0xF5080000;
+tail:
+        M2C_FIELD(sp10, s32 *, 0) = v;
+        M2C_FIELD(sp10, s32 *, 4) = 0;
+        sp10 += 8;
+        sp10 += 0x10;
+        M2C_FIELD(sp10, s32 *, 8) = 0xE7000000;
+        M2C_FIELD(sp10, s32 *, 0xC) = 0;
+    }
+    if (arg2 != 0) {
+        g(&sp10);
+        goto done;
+    }
+    arg1 = 0;
+done:
+    *arg0 = sp10;
+}
+";
+        let out = run(source);
+        let squeezed: Vec<String> = out.iter().map(|v| v.1.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+        let arm = |z: &str| format!("M2C_FIELD(sp10, s32 *, 0) = 0xF5{z}0000; M2C_FIELD(sp10, s32 *, 4) = 0; _pkt = sp10; sp10 = _pkt + 0x8; sp10 = _pkt + 0x10; M2C_FIELD(_pkt, s32 *, 8) = 0xE7000000; M2C_FIELD(_pkt, s32 *, 0xC) = 0; }}");
+        assert!(squeezed.iter().any(|t| t.contains(&format!("void *sp10; void *_pkt; sp10 = *arg0; if (arg1 != 0) {{ if (arg1 == 2) {{ {} else {{ {} }}", arm("10"), arm("08")))), "{squeezed:?}");
+        // every way ends with the store: once behind the `if` in a child of its own
+        assert!(squeezed.iter().any(|t| t.ends_with("g(&sp10); *arg0 = sp10; } else { arg1 = 0; *arg0 = sp10; } }")), "{squeezed:?}");
+        assert!(squeezed.iter().any(|t| t.ends_with("g(&sp10); } else { arg1 = 0; } *arg0 = sp10; }")), "{squeezed:?}");
+    }
+
+    #[test]
+    fn jumps_that_land_in_the_next_if_or_in_their_own_loop_are_done_with_there() {
+        let source = format!("{HEAD}void g(s32);
+void f(s32 arg0, s32 arg1, s32 arg2) {{
+    s32 v;
+    s32 w;
+    void *t;
+
+    if (arg0 == 1) {{
+        v = 0xF5100000;
+        goto tail;
+    }}
+    if (arg0 == 2) {{
+        v = 0xF5080000;
+tail:
+        M2C_FIELD(cur, s32 *, 0) = v;
+        M2C_FIELD(cur, s32 *, 4) = 0;
+        cur += 8;
+    }}
+    if (arg1 == 0xFF) {{
+        w = 1;
+    }} else {{
+        w = 2;
+    }}
+    cur += 8;
+    M2C_FIELD(cur, s32 *, 0) = 0xE200001C;
+    M2C_FIELD(cur, s32 *, 4) = w;
+    t = cur;
+    cur = t + 8;
+    M2C_FIELD(t, s32 *, 0) = 0xE7000000;
+    M2C_FIELD(t, s32 *, 4) = 0;
+    do {{
+        if (arg2 == 3) {{
+            goto next;
+        }}
+        g(arg2);
+next:
+        arg2 -= 1;
+    }} while (arg2 != 0);
+}}
+");
+        let out = run(&source);
+        let squeezed: Vec<String> = out.iter().map(|v| v.1.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+        let arm = |z: &str| format!("M2C_FIELD(cur, s32 *, 0) = 0xF5{z}0000; M2C_FIELD(cur, s32 *, 4) = 0; cur += 8; }}");
+        // the tail in both arms, everything behind them once, and the words before the step they were written from
+        let whole = format!("if (arg0 == 1) {{ {} else if (arg0 == 2) {{ {} if (arg1 == 0xFF) {{ w = 1; }} else {{ w = 2; }} M2C_FIELD(cur, s32 *, 0) = 0xE200001C; M2C_FIELD(cur, s32 *, 4) = w; cur += 8; t = cur;", arm("10"), arm("08"));
+        assert!(squeezed.iter().any(|t| t.contains(&whole) && t.contains("do { if (arg2 != 3) { g(arg2); } arg2 -= 1; } while (arg2 != 0);")), "{squeezed:?}");
+        // without a copy of the cursor behind them the words may stand at the new place
+        let other = run(&source.replace("    t = cur;\n    cur = t + 8;", "    t = arg0;\n    cur = t + 8;"));
+        assert!(other.iter().all(|v| !v.1.split_whitespace().collect::<Vec<_>>().join(" ").contains("= w; cur += 8;")), "{other:?}");
     }
 
     #[test]
