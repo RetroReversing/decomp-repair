@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "id": "m2c_member_cursor_word_counter_record_for",
+ "description": "m2c's guarded do-while over a global table of records whose cursor starts at a member (`if (COUNT > 0) { p = BASE + 0x18; do { ..reads at 0x86, -0xC, 0.. i += 1; .. p += SIZE; } while (i < COUNT); }`), with a word counter stepped in every arm, written as the loop it came from: `for (; i < COUNT; i++, p += SIZE)` with every access a member of the record counted from its start. The member accesses matter as much as the loop: a store through a plain `s32 *` may change the global COUNT, so GCC 2.7.2 reads it again on each pass, while a store to a structure member at a varying address can not, and loop.c hoists the one read. Each half alone is worse. Case: a 32-instruction N64 sound routine (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32), where ten attempts had stopped at 740.",
+ "families": [
+  "m2c_member_cursor_word_counter_record_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\((?P<count>@IDENT@) > 0\\) \\{[ \\t]*\\n(?P<pre>(?:[ \\t]*@IDENT@ = [^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*(?P<p>@IDENT@) = (?P<base>[^;{}\\n]+?) \\+ (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P<in>[ \\t]*)do \\{[ \\t]*\\n(?P<body>(?:(?!\\n(?P=in)\\})[\\s\\S])*?\\n)[ \\t]*(?P=p) (?:\\+=|= (?P=p) \\+) (?P<size>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P=in)\\} while \\((?P<c>@IDENT@) < (?P=count)\\);[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:void|u8|s8|char) \\*"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "c",
+      "type": "(?:s32|int)"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\b{c} = 0;"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "body",
+      "word": "while"
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "group": "body",
+     "match": "^[ \\t]*{c} \\+= 1;[ \\t]*\\n",
+     "replace": ""
+    },
+    {
+     "group": "body",
+     "match": "\\bM2C_FIELD\\({p}, (?P<ty>\\w+(?: \\*+)?) \\*, (?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+     "replace": "((struct { u8 head[{=k + o:x}]; {ty} m; } *) {p})->m",
+     "optional": true
+    },
+    {
+     "group": "body",
+     "match": "\\bM2C_FIELD\\({p}, (?P<ty>\\w+(?: \\*+)?) \\*, -(?P<o>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+     "replace": "((struct { u8 head[{=k - o:x}]; {ty} m; } *) {p})->m",
+     "optional": true
+    }
+   ],
+   "replace": "{pre}{lead}for ({p} = (void *) ({base}); {c} < {count}; {c}++, {p} += {size}) {\n{body}{lead}}"
+  }
+ ],
+ "children": {
+  "all": "m2c_member_cursor_word_counter_record_for"
+ }
+}
