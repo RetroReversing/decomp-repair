@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_lost_stack_arguments_of_two_picks",
+  "description": "A nine-argument call whose stack words m2c lost. The target stores a constant at 0x10($sp), a halfword converted to float at 0x14, one pick of two constants by a global at 0x18, another at 0x1C and a constant at 0x20 (a sprite spawner's alpha, size, frames and life for PAL or NTSC, and kind). m2c keeps the last two as fifth and sixth argument and leaves an empty `if` where the first pick was: `if (G != 0) { } v = 0x12C; if (G == 0) { v = 0xFA; } f(a, b, c, d, v, 4);`. All five are written back, `f(a, b, c, d, 100, (f32) (s16) var_s3, G != 0 ? 30 : 25, G != 0 ? 0x12C : 0xFA, 4)`, the missing ones read from the target. The call goes through a cast to a nine-parameter prototype: m2c declares the callee `f()`, which would promote the float to a double, and its other calls in the draft may still have fewer arguments. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an 1842-instruction N64 effect spawner's untouched draft: 12 calls at once, 103736 -> 68431.",
+  "families": [
+    "m2c_lost_stack_arguments_of_two_picks"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<g>@IDENT@) != 0\\) \\{\\s*\\}\\s*(?P<v>@IDENT@) = (?P<k1>0x[0-9A-Fa-f]+|\\d+);\\s*if \\((?P=g) == 0\\) \\{\\s*(?P=v) = (?P<k2>0x[0-9A-Fa-f]+|\\d+);\\s*\\}\\s*(?P<f>@IDENT@)\\((?P<a>[^;{}\\n()]*), (?P=v), (?P<k5>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$v0, \\$zero, (?P<c>\\w+)\\nsw \\$v0, 0x10\\(\\$sp\\)\\nsll \\$v0, \\$(?P<r>s\\d), 16\\nsra \\$v0, \\$v0, 16\\nmtc1 \\$v0, \\$fv0\\nnop\\ncvt\\.s\\.w \\$fv0, \\$fv0\\nlui \\$v0, %hi\\({g}\\)\\nlw \\$v0, %lo\\({g}\\)\\(\\$v0\\)\\n[^j]*?beqz \\$v0, \\S+\\nswc1 \\$fv0, 0x14\\(\\$sp\\)\\nj \\S+\\naddiu \\$v0, \\$zero, (?P<x>\\w+)\\n(?: ?\\.L\\w+:\\n)?addiu \\$v0, \\$zero, (?P<y>\\w+)\\n(?: ?\\.L\\w+:\\n)?sw \\$v0, 0x18\\(\\$sp\\)\\nlui \\$v0, %hi\\({g}\\)\\nlw \\$v0, %lo\\({g}\\)\\(\\$v0\\)\\nbnez \\$v0, \\S+\\naddiu \\$v0, \\$zero, 0x{=k1:X}\\naddiu \\$v0, \\$zero, 0x{=k2:X}\\n"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{l}((void (*)(s32, s32, void *, void *, s32, f32, s32, s32, s32)) {f})({a}, {asm:c}, (f32) (s16) var_{asm:r}, {g} != 0 ? {asm:x} : {asm:y}, {g} != 0 ? {k1} : {k2}, {k5});"
+    }
+  ],
+  "children": {
+    "all": "m2c_lost_stack_arguments_of_two_picks"
+  }
+}

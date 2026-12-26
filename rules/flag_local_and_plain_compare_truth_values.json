@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "flag_local_and_plain_compare_truth_values",
+  "description": "A 0/1 local set from a comparison and tested with a plain comparison of a variable and a constant, `t = p->kind == 1; if (t & (n == -2))`, as m2c writes the target's `xori; sltiu; and; beqz`, and m2c's sign-bit form of `n >= 0`, `if (t & ((u32) ~n >> 0x1F))` (`nor; srl 31; and`): the flag compared too, `if ((t != 0) & (n == -2))`, `if ((t != 0) & (n >= 0))`. With the bare local GCC 2.7.2 makes two branches of the `&` (`bne; andi $v0, $v1, 1; beqz`); with a comparison on both sides it is one TRUTH_AND_EXPR, computed whole, as the source's `if (p->kind == 1 && n == -2)` is. Every such test of the function goes at once. flag_and_masked_compare_not_short_circuit is the same step for a flag set to 0 and 1 and a masked compare. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an 1842-instruction N64 effect spawner: 3020 -> 0 from the finished source with this undone, 103736 -> 101168 on m2c's untouched draft.",
+  "families": [
+    "flag_local_and_plain_compare_truth_values"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif \\((?P<v>@IDENT@) & \\((?P<c>@IDENT@ (?:==|!=|<=|>=|<|>) -?(?:0x[0-9A-Fa-f]+|\\d+))\\)\\)(?= \\{)",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>])(?:{v}) = [^;{}]* == [^;{}]*;"
+          }
+        },
+        {
+          "asm_matches": "^and \\$(?P<t>\\w+), \\$\\w+, \\$\\w+\\nbeqz \\$(?P=t), "
+        }
+      ],
+      "replace": "if (({v} != 0) & ({c}))"
+    },
+    {
+      "match": "\\bif \\((?P<v>@IDENT@) & \\(\\((?:u32|unsigned int)\\) ~(?P<a>@IDENT@) >> (?:0x1F|31)\\)\\)(?= \\{)",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>])(?:{v}) = [^;{}]* == [^;{}]*;"
+          }
+        },
+        {
+          "asm_matches": "^and \\$(?P<t>\\w+), \\$\\w+, \\$\\w+\\nbeqz \\$(?P=t), "
+        }
+      ],
+      "replace": "if (({v} != 0) & ({a} >= 0))"
+    }
+  ],
+  "children": {
+    "all": "flag_local_and_plain_compare_truth_values"
+  }
+}
