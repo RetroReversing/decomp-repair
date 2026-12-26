@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "float_ge_body_to_lt_early_return",
+  "description": "Inverts a top-level trailing `if (x >= C) { BODY }` in a `void` function into an early-return guard `if (x < C) { return; } BODY` when the target assembly uses `c.lt.d`/`c.lt.s` with `bc1t` to jump to the epilogue instead of `c.le.d`/`c.le.s` with `bc1f`. On GCC 2.7.2, `>=` emits `c.le; bc1f` while `<` early-return emits `c.lt; bc1t` (and preserves exact IEEE NaN semantics only when matching the target's exact branch condition). Case: an N64 breadcrumb trail updater (rainbow-six func_80033A50, 85 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 400 -> 0 (and 910 -> 510 at -O2).",
+  "families": [
+    "float_ge_body_to_lt_early_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1t"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<lhs>@IDENT@)[ \\t]*>=[ \\t]*(?P<rhs>-?[0-9]+(?:\\.[0-9]+)?f?)\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[\\s\\S]+?)\\n(?P=lead)\\}[ \\t]*(?=\\n\\})",
+      "where": [
+        {
+          "asm_matches": "c\\.lt\\.[ds]\\s+\\$\\w+,\\s*\\$\\w+[\\s\\S]*?bc1tl?\\s+"
+        }
+      ],
+      "replace": "{lead}if ({lhs} < {rhs}) {\n{lead}    return;\n{lead}}\n{body}"
+    }
+  ],
+  "children": {
+    "all": "float_ge_body_to_lt_early_return"
+  }
+}
