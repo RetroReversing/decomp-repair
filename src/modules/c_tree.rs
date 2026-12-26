@@ -1479,11 +1479,48 @@ fn builtin(name: &str) -> Option<&'static str> {
     })
 }
 
+/// `body` with its field accesses as the draft spells them: `M2C_FIELD(p, u16 *, 4)`, which the reader opens to
+/// `*(u16 *) ((s8 *) p + 4)`. 700 rules and most text modules look for m2c's own spelling, so a rewrite that printed every access
+/// opened hid the rest of the function from them. Only for a source that has the macro and uses it in this function.
+pub fn field_spelling(source: &[char], func: &Func, body: &[S]) -> Vec<S> {
+    let mut body = body.to_vec();
+    let has = |t: &[char], w: &str| {
+        let w: Vec<char> = w.chars().collect();
+        t.windows(w.len()).any(|x| x == &w[..])
+    };
+    if has(&source[..func.start], "#define M2C_FIELD(") && has(&source[func.start..func.end], "M2C_FIELD(") {
+        map_body(&mut body, &mut spelled_field);
+    }
+    body
+}
+
+fn spelled_field(e: E) -> E {
+    let e = map_kids(e, &mut spelled_field);
+    let E::Un("*", place) = &e else { return e };
+    let E::Cast(ty, address) = &**place else { return e };
+    let bytes = |a: &E| match a {
+        E::Cast(t, p) if t.ptr == 1 && t.base == "s8" && t.quals.is_empty() && t.dims.is_empty() => Some((**p).clone()),
+        _ => None,
+    };
+    // a function's or an array's address has no name the macro takes
+    if ty.ptr == 0 || ty.func.is_some() || !ty.dims.is_empty() {
+        return e;
+    }
+    let field = match &**address {
+        E::Bin("+", a, k) if matches!(**k, E::Num(..)) => bytes(a).map(|p| (p, (**k).clone())),
+        a => bytes(a).map(|p| (p, num(0))),
+    };
+    match field {
+        Some((p, k)) => E::Call(Box::new(id("M2C_FIELD")), vec![p, E::Id(ty.declare("").trim_end().to_string()), k]),
+        None => e,
+    }
+}
+
 /// The source with the function's body written as `body`. A record the function declares inside itself, with a tag, goes
 /// above the definition: the tree has no place for it.
 pub fn rewritten(source: &[char], unit: &Unit, func: &Func, body: &[S]) -> Vec<char> {
     let mut text = String::new();
-    print(body, 1, &mut text);
+    print(&field_spelling(source, func, body), 1, &mut text);
     let opening = (func.start..func.end).find(|&k| source[k] == '{').unwrap_or(func.start);
     let mut out = source[..func.start].to_vec();
     for record in &unit.local {
@@ -1547,6 +1584,21 @@ pub fn read_up_to(source: &[char], header: &[char], name: &str, most: usize) -> 
 mod tests {
     use super::super::cs;
     use super::*;
+
+    #[test]
+    fn a_draft_keeps_its_field_spelling() {
+        let body = "void f(void *p, s32 i) {\n    M2C_FIELD(p, u16 *, 4) = M2C_FIELD(M2C_FIELD(p, s16 **, 0xC), s16 *, 0) + 1;\n    *(s32 *) ((s8 *) p + i) = 2;\n    *(u8 *) p = 3;\n}\n";
+        let source = cs(&format!("#define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))\n{body}"));
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let out: String = rewritten(&source, &unit, &func, &func.body).into_iter().collect();
+        assert!(out.contains("    M2C_FIELD(p, u16 *, 4) = M2C_FIELD(M2C_FIELD(p, s16 **, 0xC), s16 *, 0) + 1;"), "{out}");
+        assert!(out.contains("*(s32 *) ((s8 *) p + i) = 2;") && out.contains("*(u8 *) p = 3;"), "{out}");
+        // a source without the macro has nothing to name it by
+        let plain = cs("void f(void *p) {\n    *(u16 *) ((s8 *) p + 4) = 1;\n}\n");
+        let (unit, func) = read(&plain, &[], "f").unwrap();
+        let out: String = rewritten(&plain, &unit, &func, &func.body).into_iter().collect();
+        assert!(out.contains("*(u16 *) ((s8 *) p + 4) = 1;") && !out.contains("M2C_FIELD"), "{out}");
+    }
 
     #[test]
     fn the_files_own_place_macros_are_read() {

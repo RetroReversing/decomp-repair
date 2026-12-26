@@ -4150,7 +4150,7 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
     if any {
         out.push('\n');
     }
-    print(body, 1, &mut out);
+    print(&field_spelling(source, &p.func, body), 1, &mut out);
     out.push('}');
     // a record without a tag that a local or a cast names now
     let text = out.split_off(from);
