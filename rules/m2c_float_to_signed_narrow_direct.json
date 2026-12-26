@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_float_to_signed_narrow_direct",
+  "description": "m2c writes a float stored in a halfword as two conversions, `p->x = (s16) (s32) f;`; GCC 2.7.2 converts to the word first and narrows it as a second step, which schedules another way than the one conversion of `p->x = f;`. The inner word cast dropped at every such float (an `f32 *` field, a float local, a typed member) in one child. Under GCC 2.7.2 both forms make trunc.w.s, mfc1, sh; the registers and the store before the conversion differ. Cases: a 630-instruction N64 skeleton walker with twelve such stores (KMC GCC 2.7.2 -O2 -mips3), its half-typed draft 1860 -> 60 and m2c's draft 25880 -> 24370; a saved draft of another N64 function 25722 -> 23991. Most other drafts tried did not change.",
+  "families": [
+    "m2c_float_to_signed_narrow_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "trunc.w.d",
+        "cvt.w.s",
+        "cvt.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<t>s16|s8|short)\\) ?\\((?:s32|int)\\) ?(?=M2C_FIELD\\([^;]{1,120}?, f32 \\*, \\w+\\))",
+      "replace": "({t}) "
+    },
+    {
+      "match": "\\((?P<t>s16|s8|short)\\) ?\\((?:s32|int)\\) ?(?P<v>@IDENT@)(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float|f64|double"
+          }
+        }
+      ],
+      "replace": "({t}) {v}"
+    },
+    {
+      "match": "\\((?P<t>s16|s8|short)\\) ?\\((?:s32|int)\\) ?(?=\\(\\(@IDENT@ \\*\\) ?@IDENT@\\)->\\w+[ \\t]*;)",
+      "replace": "({t}) "
+    }
+  ],
+  "children": {
+    "all": "m2c_float_to_signed_narrow_direct"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "vector_update_stores_member_order",
+  "description": "A float vector stepped or scaled in place through one pointer, its three statements in the order x, z, y: m2c lists the stores as the scheduler left them (`M2C_FIELD(p, f32 *, 0) = M2C_FIELD(p, f32 *, 0) * K;`, then offset 8, then 4), and the source wrote x, y, z (KMC GCC 2.7.2 schedules the store of y after that of z when the converted x is read back next). The typed form (`p->x *= K; p->z *= K; p->y *= K;`) too. Case: a 630-instruction N64 skeleton walker (KMC GCC 2.7.2 -O2 -mips3), the finished source with that pair the other way round 40 -> 0, a half-typed draft 98 -> 58; m2c's draft alone gets slightly worse (25880 -> 26020).",
+  "families": [
+    "vector_update_stores_member_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<x>[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), f32 \\*, 0\\) = [^;]*M2C_FIELD\\((?P=p), f32 \\*, 0\\)[^;]*;\\n)(?P<z>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, 8\\) = [^;]*M2C_FIELD\\((?P=p), f32 \\*, 8\\)[^;]*;\\n)(?P<y>[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, 4\\) = [^;]*M2C_FIELD\\((?P=p), f32 \\*, 4\\)[^;]*;\\n)",
+      "replace": "{x}{y}{z}"
+    },
+    {
+      "match": "^(?P<x>[ \\t]*(?P<p>@IDENT@)(?P<d>->|\\.)x (?P<o>[-+*/])= [^;]*;\\n)(?P<z>[ \\t]*(?P=p)(?P=d)z (?P=o)= [^;]*;\\n)(?P<y>[ \\t]*(?P=p)(?P=d)y (?P=o)= [^;]*;\\n)",
+      "replace": "{x}{y}{z}"
+    }
+  ],
+  "children": {
+    "all": "vector_update_stores_member_order"
+  }
+}
