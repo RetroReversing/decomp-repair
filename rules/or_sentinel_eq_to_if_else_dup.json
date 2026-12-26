@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "or_sentinel_eq_to_if_else_dup",
+  "description": "Splits a sentinel short-circuit OR guard (`if (idx == 0xFF || !(expr)) { BODY }`) into `if (idx != 0xFF) { if (!(expr)) { BODY } } else { BODY }`. Under KMC GCC 2.7.2 (`-O2 -g`), the `||` form emits a different branch layout around the sentinel test (`lbu; beq $v0, 0xFF`) and shifts the `sll` delay slot, whereas writing the duplicated `if`/`else` restores the `beq` with `sll` in its delay slot and cross-jumps the shared `BODY`. Case: `func_800273A8` (221 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **640 -> 580** (and **0** with `Entry *ent = &D_8007E6A0->entries[idx];` hoisted in the `if` arm).",
+  "families": [
+    "or_sentinel_eq_to_if_else_dup"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<v>@IDENT@)[ \\t]*==[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\|\\|[ \\t]*(?P<c2>[^\\n]+)\\)[ \\t]*\\{\\n(?P<body>[^{}]+?)\\n(?P=ind)\\}\\n",
+      "where": [
+        {
+          "asm_matches": "^beq \\$\\w+, \\$\\w+, \\S+\\nsll \\$\\w+, \\$\\w+, [0-9]+$"
+        }
+      ],
+      "replace": "{ind}if ({v} != {k}) {\n{ind}    if ({c2}) {\n{body}\n{ind}    }\n{ind}} else {\n{body}\n{ind}}\n"
+    }
+  ],
+  "children": {
+    "all": "or_sentinel_eq_to_if_else_dup"
+  }
+}
