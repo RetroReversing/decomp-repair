@@ -168,7 +168,7 @@ pub fn record_copies(body: &mut Vec<S>, cx: &Cx) -> bool {
 
 /// The locals set once from memory, in order: what each would be read as again.
 pub fn loaded_once(d: &Draft) -> Vec<String> {
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let mut sets: BTreeMap<String, usize> = BTreeMap::new();
     let mut order = vec![];
     each_expr(&d.body, &mut |e| {
@@ -548,7 +548,7 @@ pub fn early_ways_out(body: &mut Vec<S>) -> bool {
 /// `var_r3_2 = var_r3 + n;` where var_r3 is read no more: the value stays in its register, so it is one local. m2c gives each
 /// value of a register its own.
 pub fn one_register(d: &mut Draft) -> bool {
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let mut any = false;
     for _ in 0..8 {
         let mut count = 0;

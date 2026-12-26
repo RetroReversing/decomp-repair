@@ -21,7 +21,7 @@
 //! header, a `while` with the steps in the body, every step in the header; then the loops alone and the locals alone.
 //! Cases (SN GCC 2.8.1 -O2): a do-while over an N64 lift's sub-steps with its speed limits in locals: 80 -> 0.
 use super::c_tree::{bodies, bodies_mut, each, each_expr, map_body, map_kids, read, rewritten, subst, walk, Ty, Unit, Var, E, S};
-use super::loop_tree::pure;
+use super::loop_tree::{frame_members, pure};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -122,6 +122,8 @@ fn dead_counters(body: &mut Vec<S>) -> bool {
             *all.entry(n).or_insert(1) -= 1;
         }
     });
+    // (a count in a stack object the function passes on is the callee's to read)
+    read.extend(frame_members(body));
     read.extend(all.into_iter().filter(|x| x.1 > 0).map(|x| x.0));
     let names: BTreeSet<String> = own.intersection(&counted).filter(|n| !read.contains(*n)).cloned().collect();
     fn drop(list: &mut Vec<S>, gone: &dyn Fn(&S) -> bool, names: &BTreeSet<String>) {
@@ -215,6 +217,8 @@ fn settings(body: &[S]) -> BTreeMap<String, (usize, Option<E>)> {
         }
         _ => {}
     });
+    // what a stack object the function passes on holds is not the local's one value
+    frame_members(body).into_iter().for_each(|n| out.entry(n).or_insert((0, None)).0 += 2);
     out
 }
 
@@ -307,6 +311,8 @@ fn as_global(body: &mut Vec<S>, unit: &Unit, params: &[Var], once: bool) {
             vars.extend(v.iter().cloned());
         }
     });
+    let members = frame_members(body);
+    vars.retain(|v| !members.contains(&v.name));
     for v in &vars {
         let own = |n: &str| vars.iter().filter(|w| w.name == n).count() + params.iter().filter(|w| w.name == n).count();
         if own(&v.name) != 1 || v.storage == "static" || !v.ty.dims.is_empty() || v.ty.quals.contains("volatile") {
@@ -369,6 +375,7 @@ fn unset(e: E, name: &str) -> E {
 fn own_step(body: &mut Vec<S>) {
     let mut reads: BTreeMap<String, usize> = BTreeMap::new();
     each_expr(body, &mut |e| if let E::Id(n) = e { *reads.entry(n.clone()).or_insert(0) += 1; });
+    frame_members(body).iter().for_each(|n| _ = reads.remove(n));
     fn go(list: &mut Vec<S>, reads: &BTreeMap<String, usize>, done: &mut Vec<String>) {
         for s in list.iter_mut() {
             if let S::Do(inner, test) = s {

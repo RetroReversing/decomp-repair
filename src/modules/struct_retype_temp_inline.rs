@@ -59,16 +59,16 @@ fn word_positions(text: &str, word: &str) -> Vec<usize> {
     out
 }
 
-fn replace_word(text: &str, word: &str, replacement: &str) -> String {
+fn replace_word(text: &str, word: &str, ty: &str, sum: &str) -> String {
     let positions = word_positions(text, word);
     if positions.is_empty() {
         return text.to_string();
     }
-    let mut out = String::with_capacity(text.len() + positions.len() * replacement.len());
+    let mut out = String::with_capacity(text.len() + positions.len() * (sum.len() + ty.len() + 6));
     let mut last = 0;
     for pos in positions {
         out.push_str(&text[last..pos]);
-        out.push_str(replacement);
+        out.push_str(&summed(text, pos, word, ty, sum));
         last = pos + word.len();
     }
     out.push_str(&text[last..]);
@@ -80,6 +80,23 @@ fn is_int_literal(s: &str) -> bool {
         !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit())
     } else {
         !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())
+    }
+}
+
+/// `expr` where the local `name` of type `ty` stood in `text` at `at`: bare when a call's argument, an assignment's side or
+/// parentheses hold it alone, in parentheses after a cast (which binds tighter than the `+`: `(Rec *) p + 0x10` is
+/// `0x10` records on), and as the local's own type elsewhere, `*q` or `q[2]`, since `p` may point at another.
+fn summed(text: &str, at: usize, name: &str, ty: &str, expr: &str) -> String {
+    let before = text[..at].trim_end();
+    let after = text[at + name.len()..].trim_start();
+    if before.ends_with(['(', ',', '=', '[']) && after.starts_with([')', ',', ';', ']']) {
+        return expr.to_string();
+    }
+    let cast = before.strip_suffix(')').is_some_and(|b| b.trim_end().ends_with('*') && b.rfind('(').is_some_and(|o| !b[o..].contains(')')));
+    if cast || ty.split_whitespace().collect::<String>() == "void*" {
+        format!("({expr})")
+    } else {
+        format!("(({ty}) ({expr}))")
     }
 }
 
@@ -231,6 +248,7 @@ fn inline_offset_ptr_temp(src: &str) -> Option<String> {
         if !is_ptr {
             continue;
         }
+        let ty = line.trim().trim_end_matches(';').trim_end().strip_suffix(var.as_str()).unwrap_or("").trim();
         let mut assign_idx = None;
         let mut base_ident = "";
         let mut rhs_expr = "";
@@ -272,6 +290,10 @@ fn inline_offset_ptr_temp(src: &str) -> Option<String> {
                 bad = true;
                 break;
             }
+            if assign_idx.is_none() {
+                bad = true; // read above its assignment: the last round's value
+                break;
+            }
             use_count += positions.len();
             last_use_idx = i;
         }
@@ -283,9 +305,7 @@ fn inline_offset_ptr_temp(src: &str) -> Option<String> {
         }
         // Make sure `base_ident` is not reassigned between `ai` and `last_use_idx`.
         let base_reassigned = lines[ai + 1..=last_use_idx].iter().any(|l| {
-            assign_line(l).is_some_and(|(lhs, _)| lhs == base_ident)
-                || l.contains(&format!("{base_ident}++"))
-                || l.contains(&format!("{base_ident}--"))
+            super::local_inline_repairs::changed(base_ident, &cs(l))
         });
         if base_reassigned {
             continue;
@@ -296,7 +316,7 @@ fn inline_offset_ptr_temp(src: &str) -> Option<String> {
                 continue;
             }
             if i > ai && !word_positions(l, &var).is_empty() {
-                out.push_str(&replace_word(l, &var, rhs_expr));
+                out.push_str(&replace_word(l, &var, ty, rhs_expr));
             } else {
                 out.push_str(l);
             }
@@ -399,6 +419,24 @@ void func_test(u8 *arg0, s32 arg1, s32 arg2, s32 arg3) {
         assert!(combined.contains("helper(arg0 + 0x48, &sp34);"), "{combined}");
         assert!(!combined.contains("temp_t0"), "{combined}");
         assert!(!combined.contains("temp_a0"), "{combined}");
+    }
+
+    fn offset_child(body: &str) -> String {
+        inline_offset_ptr_temp(&format!("void f(u8 *p) {{\n    f32 *q;\n{body}}}\n")).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_sum_after_a_cast_or_beside_an_operator_keeps_its_address() {
+        let made = offset_child("    q = p + 0x10;\n    ((PtrRec_q *) q)->f6 = 0;\n    q[2] = 1.0f;\n    *q = 2.0f;\n    g(q);\n");
+        assert!(made.contains("((PtrRec_q *) (p + 0x10))->f6 = 0;"), "{made}");
+        assert!(made.contains("((f32 *) (p + 0x10))[2] = 1.0f;") && made.contains("*((f32 *) (p + 0x10)) = 2.0f;"), "{made}");
+        assert!(made.contains("g(p + 0x10);"), "{made}");
+    }
+
+    #[test]
+    fn a_base_that_steps_before_the_last_use_is_left() {
+        assert_eq!(offset_child("    q = p + 0x10;\n    g(q);\n    p += 8;\n    g(q);\n"), "");
+        assert_eq!(offset_child("    g(q);\n    q = p + 0x10;\n    g(q);\n"), "");
     }
 
     #[test]

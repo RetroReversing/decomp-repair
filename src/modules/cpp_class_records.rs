@@ -26,7 +26,7 @@
 //! Why no rule: the records come from every access of the function, and a method from a run of stores of any length.
 use super::c_tree::{bin, bodies_mut, each, each_expr, id, map_body, show, uses, E, S};
 use super::draft_tree::{load_plain, render, Draft};
-use super::loop_tree::{addressed, drop_dead, writes};
+use super::loop_tree::{drop_dead, kept, writes};
 use super::typed_record_loops::{forms, Options};
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeMap;
@@ -417,7 +417,7 @@ fn put(list: &mut Vec<S>, x: &str, reads: usize, d: &Draft) -> bool {
 fn classed(base: &[char], header: &[char], name: &str, sorted: bool) -> Option<Text> {
     let mut d = load_plain(base, header, name)?;
     d.body = d.func.body.iter().filter(|s| !matches!(s, S::Decl(_))).cloned().collect();
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let mut body = std::mem::take(&mut d.body);
     for v in d.locals.iter().filter(|v| !keep.contains(&v.name) && v.ty.dims.is_empty()) {
         once(&mut body, &v.name, &d);

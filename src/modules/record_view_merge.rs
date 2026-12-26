@@ -21,6 +21,8 @@
 //!
 //! Only records nothing but a cast names are views; one a declaration uses, or another record holds, is the file's own.
 use super::c_tree::*;
+use super::loop_tree::frame_members;
+use super::record_layout::stack_offset;
 use super::{cs, float_literal_global, scaffolded_loops_plain, typed_draft, RustRepairMeta};
 use std::collections::BTreeSet;
 
@@ -200,6 +202,8 @@ fn limits(body: &mut Vec<S>) {
     };
     let mut names = BTreeSet::new();
     each(body, &mut |s| names.extend(big(s)));
+    let members = frame_members(body);
+    names.retain(|n| !members.contains(n));
     for n in names {
         let mut less = body.clone();
         fn gone(list: &mut Vec<S>, drop: &dyn Fn(&S) -> bool) {
@@ -213,7 +217,7 @@ fn limits(body: &mut Vec<S>) {
     }
 }
 
-/// Float locals nothing sets: m2c's name for the register that holds zero.
+/// Float locals nothing sets: m2c's name for the register that holds zero. (A stack cell is no register: a callee set it.)
 fn zeros(body: &mut Vec<S>) {
     let mut floats: BTreeSet<String> = BTreeSet::new();
     let mut set: BTreeSet<String> = BTreeSet::new();
@@ -234,7 +238,7 @@ fn zeros(body: &mut Vec<S>) {
             set.insert(n.clone());
         }
     });
-    floats.retain(|n| !set.contains(n));
+    floats.retain(|n| !set.contains(n) && stack_offset(n).is_none());
     if floats.is_empty() {
         return;
     }
@@ -320,6 +324,7 @@ fn staged(body: &mut Vec<S>) {
             }
         }
     }
+    let members = frame_members(body);
     let mut tried: Vec<S> = vec![];
     'again: loop {
         let mut all = vec![];
@@ -327,7 +332,7 @@ fn staged(body: &mut Vec<S>) {
         for path in all {
             for k in 0..at(body, &path).len() {
                 let Some((n, one, t, m)) = steps(at(body, &path), k) else { continue };
-                if tried.contains(&one) {
+                if tried.contains(&one) || members.contains(&t) {
                     continue;
                 }
                 tried.push(one.clone());

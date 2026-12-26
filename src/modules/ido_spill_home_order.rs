@@ -39,7 +39,7 @@ const FAMILY: &str = "ido_spill_home_order";
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
-    needs: &["source", "name", "rows", "header"],
+    needs: &["source", "name", "rows", "header", "flags"],
     order: 162,
     lanes: &["beam", "local"],
     archs: &["mips"],
@@ -94,7 +94,16 @@ fn single(line: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn variants(source: &[char], name: &[char], rows: &[Row], header: &[char]) -> Vec<(Text, Text)> {
+/// A GCC profile's flags: IDO's driver has none of these.
+fn gcc(flags: &[Text]) -> bool {
+    flags.iter().map(|f| f.iter().collect::<String>()).any(|f| ["-mgp", "-mfp", "-mcpu=", "-mtune=", "-march=", "-mabi=", "-mgas", "-f", "-B"].iter().any(|p| f.starts_with(p)))
+}
+
+pub fn variants(source: &[char], name: &[char], rows: &[Row], header: &[char], flags: &[Text]) -> Vec<(Text, Text)> {
+    // GCC lays its frame out another way: what a home says about the declarations is IDO's alone
+    if gcc(flags) {
+        return vec![];
+    }
     let plain = plain_declarations(source, name);
     let source = plain.as_deref().unwrap_or(source);
     let mut out: Vec<Text> = vec![];
@@ -203,6 +212,11 @@ fn written_in_place(code: &str, name: &str) -> Option<String> {
         if re(&format!(r"(?m)^\s*{read}\s*(?:[-+*/]|<<|>>)?=[^=]")).search(&cs(&after), 0).is_some() {
             return None;
         }
+    }
+    let all = &chars;
+    let from = m[1].unwrap();
+    if finditer(&word, all, from, all.len()).iter().any(|u| super::local_inline_repairs::stored_before(all, from, u[0].unwrap(), all.len(), &held)) {
+        return None;
     }
     let plain = re(r"^\w+(?:(?:->|\.)\w+)*$");
     let value = if plain.search(&held, 0).is_some() { value } else { format!("({value})") };
@@ -363,7 +377,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     if a.len() < 3 {
         return Some("ni".into());
     }
-    let v = variants(&text(a[0]), &text(a[1]), &decode_rows(a[2]), &text(a.get(3).copied().unwrap_or("")));
+    let v = variants(&text(a[0]), &text(a[1]), &decode_rows(a[2]), &text(a.get(3).copied().unwrap_or("")), &a.get(4).map_or(vec![], |f| items(f).iter().map(|x| text(x)).collect::<Vec<_>>()));
     Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
 }
 
@@ -376,7 +390,7 @@ mod tests {
     }
 
     fn one(src: &str, rows: &[Row]) -> Option<String> {
-        let out = variants(&cs(src), &cs("f"), rows, &[]);
+        let out = variants(&cs(src), &cs("f"), rows, &[], &[]);
         assert!(out.len() < 2, "{}", out.len());
         out.first().map(|(_, t)| t.iter().collect())
     }
@@ -414,7 +428,7 @@ mod tests {
             row("addiu $a0, $sp, 0x28", "addiu $a0, $sp, 0x30"),
             row("addiu $a3, $sp, 0x36", "addiu $a3, $sp, 0x26"),
         ];
-        let all: Vec<String> = variants(&cs(src), &cs("f"), &rows, &[]).iter().map(|(_, t)| t.iter().collect()).collect();
+        let all: Vec<String> = variants(&cs(src), &cs("f"), &rows, &[], &[]).iter().map(|(_, t)| t.iter().collect()).collect();
         assert!(all[0].contains("{\n    u16 k;\n    u8 c;\n    u64 t;\n    s32 a;\n    s32 b;\n"), "{all:#?}");
         assert!(all[1].contains("{\n    u16 k;\n    u8 c;\n    s32 a;\n    u64 t;\n    s32 b;\n"), "{all:#?}");
     }
@@ -431,7 +445,7 @@ mod tests {
         // Ours (frame 0x28): a 0x24, f 0x20, b 0x1C; the target has `b` at 0x24.
         let src = "void g(void) {\n    static s32 warned;\n    s32 a;\n    void (*f)(s32);\n    s32 b;\n\n    h(a, f, b);\n}\n";
         let rows = [row("addiu $sp, $sp, -0x28", "addiu $sp, $sp, -0x28"), row("sw $t5, 0x24($sp)", "sw $t5, 0x1c($sp)")];
-        let text = variants(&cs(src), &cs("g"), &rows, &[])[0].1.iter().collect::<String>();
+        let text = variants(&cs(src), &cs("g"), &rows, &[], &[])[0].1.iter().collect::<String>();
         assert!(text.contains("    static s32 warned;\n    s32 b;\n    s32 a;\n    void (*f)(s32);\n"), "{text}");
     }
 
@@ -440,7 +454,7 @@ mod tests {
         // Ours (frame 0x28): a 0x24, b 0x20; the target has `b` at 0x24. m2c's comment used to end the declarations.
         let src = "void g(void) {\n    s32 a;                 /* compiler-managed */\n    s32 b; // second\n\n    h(a, b);\n}\n";
         let rows = [row("addiu $sp, $sp, -0x28", "addiu $sp, $sp, -0x28"), row("sw $t5, 0x24($sp)", "sw $t5, 0x20($sp)")];
-        let all: Vec<String> = variants(&cs(src), &cs("g"), &rows, &[]).iter().map(|(_, t)| t.iter().collect()).collect();
+        let all: Vec<String> = variants(&cs(src), &cs("g"), &rows, &[], &[]).iter().map(|(_, t)| t.iter().collect()).collect();
         assert!(all.iter().any(|t| t.contains("{\n    s32 b;\n    s32 a;\n")), "{all:#?}");
     }
 
@@ -449,7 +463,7 @@ mod tests {
         let src = "void f(s32 n) {\n    s32 a;\n\n    if (n) {\n        s32 slot = get(n);\n        use(slot, a);\n    }\n}\n";
         // Ours: a 0x24, slot 0x20; the target has `slot` at the top.
         let rows = [row("addiu $sp, $sp, -0x28", "addiu $sp, $sp, -0x28"), row("sw $v0, 0x24($sp)", "sw $v0, 0x20($sp)")];
-        let all: Vec<String> = variants(&cs(src), &cs("f"), &rows, &[]).iter().map(|(_, t)| t.iter().collect()).collect();
+        let all: Vec<String> = variants(&cs(src), &cs("f"), &rows, &[], &[]).iter().map(|(_, t)| t.iter().collect()).collect();
         assert!(all.iter().any(|t| t.contains("    s32 slot;\n    s32 a;\n") && t.contains("slot = get(n);")), "{all:#?}");
     }
 
@@ -457,7 +471,7 @@ mod tests {
     fn an_unread_word_after_the_last_local_for_a_home_the_compiler_made() {
         let src = "void f(void) {\n    s32 a;\n\n    a = 1;\n    g(a);\n}\n";
         let rows = [row("addiu $sp, $sp, -0x28", "addiu $sp, $sp, -0x28"), row("sw $s0, 0x20($sp)", "sw $s0, 0x1c($sp)")];
-        let all: Vec<String> = variants(&cs(src), &cs("f"), &rows, &[]).iter().map(|(_, t)| t.iter().collect()).collect();
+        let all: Vec<String> = variants(&cs(src), &cs("f"), &rows, &[], &[]).iter().map(|(_, t)| t.iter().collect()).collect();
         assert!(all.iter().any(|t| t.contains("    s32 a;\n    s32 pad_end;\n")), "{all:#?}");
     }
 
@@ -470,7 +484,7 @@ mod tests {
             row("sw $v0, 0x1c($sp)", "sw $v0, 0x2c($sp)"),
             row("swc1 $f0, 0x18($sp)", "swc1 $f0, 0x20($sp)"),
         ];
-        let all: Vec<String> = variants(&cs(src), &cs("f"), &rows, &[]).iter().map(|(_, t)| t.iter().collect()).collect();
+        let all: Vec<String> = variants(&cs(src), &cs("f"), &rows, &[], &[]).iter().map(|(_, t)| t.iter().collect()).collect();
         assert!(
             all.iter().any(|t| t.contains("y = sine(keep);\n    y = y * 2.0f;") && t.contains("g(((f32 *) (p + 0x2C)));")),
             "{all:#?}"
@@ -478,10 +492,24 @@ mod tests {
     }
 
     #[test]
+    fn a_value_read_through_a_pointer_stays_in_its_local_past_a_store() {
+        let code = |store: &str| format!("    cur = *p;\n    if (T[cur + 1] == -1) {{ return 0; }}\n    {store}\n    val = T[cur + 1];\n");
+        assert!(written_in_place(&code("*p = cur + 1;"), "cur").is_none());
+        assert!(written_in_place(&code("*o = 1;"), "cur").unwrap().contains("val = T[(*p) + 1];"));
+    }
+
+    #[test]
+    fn a_gcc_profile_gets_no_child() {
+        let rows = [row("addiu $sp, $sp, -0x48", "addiu $sp, $sp, -0x48"), row("sw $t5, 0x40($sp)", "sw $t5, 0x44($sp)")];
+        let made = |flags: &str| variants(&cs(SOURCE), &cs("f"), &rows, &[], &flags.split_whitespace().map(cs).collect::<Vec<_>>()).len();
+        assert!(made("-O2 -mips2 -G 0 -non_shared") > 0 && made("-G0 -mips3 -mgp32 -mfp32 -O2") == 0);
+    }
+
+    #[test]
     fn reads_an_initialized_declaration_and_m2c_unknown_types() {
         let src = "void f(u8 *a) {\n    M2C_UNK x;\n    s32 *p = (s32 *) a;\n    s32 y;\n\n    g(x, p, y);\n}\n";
         let rows = [row("addiu $sp, $sp, -0x28", "addiu $sp, $sp, -0x28"), row("sw $t5, 0x24($sp)", "sw $t5, 0x1c($sp)")];
-        let text = variants(&cs(src), &cs("f"), &rows, &[])[0].1.iter().collect::<String>();
+        let text = variants(&cs(src), &cs("f"), &rows, &[], &[])[0].1.iter().collect::<String>();
         assert!(text.contains("    s32 y;\n    M2C_UNK x;\n    s32 *p;\n    p = (s32 *) a;\n"), "{text}");
     }
 

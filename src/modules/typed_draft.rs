@@ -516,6 +516,39 @@ mod tests {
         assert!(made.iter().any(|t| { let t: String = t.1.iter().collect(); t.contains("arg0->") && t.contains("->unk44 |= 0x20;") }), "{:#?}", made.iter().map(|t| t.1.iter().collect::<String>()).collect::<Vec<_>>());
     }
 
+    const OBJECT: &str = "typedef s32 M2C_UNK;\nextern u8 G;\nvoid use(M2C_UNK *);\ns32 more(void);\nvoid f(void *arg0) {\n    M2C_UNK sp28;\n    s8 sp3B;\n    f32 sp6C;\n    s32 spA0;\n    void *temp_v0;\n\n    temp_v0 = *(void **) ((s8 *) arg0 + 0x6C);\n    *(s32 *) ((s8 *) temp_v0 + 0x44) |= 0x20;\n    sp3B = (s8) G;\n    use(&sp28);\nloop_1:\n    sp6C += 1.0f;\n    use(&sp28);\n    if (more() != 0) {\n        goto loop_1;\n    }\n    *(s32 *) ((s8 *) arg0 + 0x24) = 7;\n    fill(&spA0);\n}\n";
+    const OBJECT_ASM: &str = "lw $v0, 0x6c($a0)\nlw $v1, 0x44($v0)\nsb $v0, 0x3b($sp)\nswc1 $f0, 0x6c($sp)\nsw $a1, 0x24($a0)\n";
+
+    #[test]
+    fn a_member_of_a_stack_object_passed_on_keeps_its_stores() {
+        let made = variants(&cs(OBJECT), &cs("f"), &cs(TYPES), &cs(OBJECT_ASM));
+        assert!(!made.is_empty());
+        for (_, t) in &made {
+            let t: String = t.iter().collect();
+            assert!(t.contains("sp3B = ") && t.contains("sp6C += 1.0f;"), "{t}");
+        }
+        // below the object nothing is a member of it
+        let below = OBJECT.replace("sp3B", "sp1B");
+        assert!(variants(&cs(&below), &cs("f"), &cs(TYPES), &cs(OBJECT_ASM)).iter().all(|(_, t)| !t.iter().collect::<String>().contains("sp1B")));
+        let merged = super::super::record_view_merge::variants(&cs(OBJECT), &cs("f"), &cs(TYPES), &cs(OBJECT_ASM), &[]);
+        assert!(!merged.is_empty());
+        for (_, t) in &merged {
+            let t: String = t.iter().collect();
+            assert!(t.contains("sp3B = ") && t.contains("sp6C += 1.0f;"), "{t}");
+        }
+    }
+
+    #[test]
+    fn what_a_call_may_have_put_in_a_stack_object_is_not_known() {
+        let source = cs("typedef s32 M2C_UNK;\nvoid use(M2C_UNK *);\nvoid put(s32);\nvoid f(void) {\n    M2C_UNK sp28;\n    s32 sp30;\n    sp30 = 1;\n    use(&sp28);\n    put(sp30);\n}\n");
+        for pass in [known_values as fn(&mut Draft), one_constants, split_locals] {
+            let mut d = load_plain(&source, &cs(TYPES), "f").unwrap();
+            pass(&mut d);
+            let t: String = render(&source, &d).into_iter().collect();
+            assert!(t.contains("sp30 = 1;") && t.contains("put(sp30);"), "{t}");
+        }
+    }
+
     #[test]
     fn a_function_without_anything_to_type_is_left() {
         assert!(children("s32 f(s32 a) {\nreturn a + 1;\n}\n", "").is_empty());

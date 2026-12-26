@@ -20,6 +20,7 @@
 //! docs/learnings in the app repository ("frame-size-only differences").
 use super::integer_repair_support::{address_taken, dominates, edit, view, View};
 use super::pattern_repairs::{re, re_m, slice};
+use super::record_layout::stack_offset;
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -772,6 +773,8 @@ fn fold_single_alias_locals(source: &[char], name: &[char]) -> Option<Vec<char>>
 }
 
 /// Drop locals that are assigned once to a side-effect-free expression and never read anywhere in the function.
+/// Not a frame cell above one whose address is taken: that is a member of the object the callee reads (loop_tree's
+/// `frame_members`).
 fn drop_dead_store_locals(source: &[char], name: &[char]) -> Option<Vec<char>> {
     let part = view(source, name)?;
     let clean = &part.clean;
@@ -780,8 +783,14 @@ fn drop_dead_store_locals(source: &[char], name: &[char]) -> Option<Vec<char>> {
     let list = assignments(clean, from, to);
     let count = |n: &str| list.iter().filter(|a| a.lhs == n).count();
     let mut edits: Vec<Edit> = vec![];
+    let words = text(body);
+    let words = words.split(|c: char| !is_id(c)).filter(|n| address_taken(body, &cs(n)));
+    let object = words.filter_map(stack_offset).min();
     for s1 in &list {
         if !is_ident(&s1.lhs) || count(&s1.lhs) != 1 || address_taken(body, &cs(&s1.lhs)) {
+            continue;
+        }
+        if object.zip(stack_offset(&s1.lhs)).is_some_and(|(low, at)| at > low) {
             continue;
         }
         if s1.rhs.contains('(') || s1.rhs.contains("++") || s1.rhs.contains("--") || s1.rhs.contains('=') {
@@ -1354,6 +1363,13 @@ mod tests {
     fn leaves_loops_and_branchy_reads_alone() {
         let src = "void f(u8 *arg0) {\n    void *sp2C;\n    void *t;\n    t = arg0 + 8;\n    sp2C = t;\n    if (a) {\n        g(t);\n    }\n}\n";
         assert!(run(src).iter().all(|t| !t.contains("sp2C = arg0 + 8;")), "folded a read inside a branch");
+    }
+
+    #[test]
+    fn a_member_of_an_object_passed_by_address_is_not_a_dead_store() {
+        let draft = |call: &str| format!("void f(s32 arg0) {{\n    s32 sp28;\n    s8 sp3B;\n    s32 t;\n    t = arg0;\n    sp3B = 1;\n    {call}\n    g(t);\n}}\n");
+        assert!(run(&draft("k(&sp28);")).iter().all(|t| t.contains("sp3B = 1;")), "{:?}", run(&draft("k(&sp28);")));
+        assert!(run(&draft("k(sp28);")).iter().any(|t| !t.contains("sp3B")), "{:?}", run(&draft("k(sp28);")));
     }
 
     #[test]
