@@ -4,6 +4,9 @@
 //! (and such a store sink below a load) while the global is a scalar, not while it is a record's member.
 //! A byte array the target steps off (`extern char D_A[];`) takes the globals stored or read at those offsets, and the
 //! `*(T *)((char *)D_A + k)` reads, as the members of one record.
+//! A block that stores three or more such globals (words or pointers) also gives the record's stores in member order,
+//! a search's own `__repair_hoisted` load put back where it is read: a load floats above a scalar's store until both the
+//! record and the order are the game's, so each edit alone scored worse than the draft.
 //! `variants(source, name, header, asm)` answers every case; `None` (`ni`) only where Python raises
 //! (`int(offset, 0)` of a decimal with a leading zero, or a number beyond 128 bits).
 use super::csource::splitlines;
@@ -172,12 +175,150 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         if let Some(edits) = group_edits(source, &part, g, &known) { if !edits.is_empty() { chosen.push(edits); } }
     }
     chosen.extend(byte_bases(source, &part, header, &found, &known).into_iter().take(LIMIT));
+    let ordered: Vec<Vec<Edit>> = member_order(&part, header, asm).into_iter().take(LIMIT).collect();
     let mut out: Vec<(Text, Text)> = chosen.iter().map(|e| (cs(FAMILY), edit(source, e))).collect();
     if chosen.len() > 1 {
         let all: Vec<Edit> = chosen.iter().flatten().cloned().collect();
         out.push((cs(FAMILY), edit(source, &all)));
     }
+    for edits in &ordered {
+        let child = edit(source, edits);
+        if out.iter().all(|(_, text)| *text != child) { out.push((cs(FAMILY), child)); }
+    }
     Some(out)
+}
+
+/// One statement of a block that stores a global: where it stands, the address, and the value's text.
+struct Store { start: usize, end: usize, address: i128, value: String }
+
+/// The store at `at` (after its blanks): `D_A = v;`, `(&D_A)[k] = v;` or a search's `{ T *held = &D_A; (*held) = v; }`.
+fn store_at(clean: &[char], at: usize, end: usize, known: &[(i128, Caps)]) -> Option<Store> {
+    let from = at + clean[at..end].iter().position(|c| !c.is_whitespace())?;
+    let text = |h: &Caps, k: usize| group(clean, h, k).iter().collect::<String>().trim().to_string();
+    let of = |name: &str| known.iter().find(|(_, h)| text(h, 2) == name);
+    let done = |h: &Caps, address: i128, value: usize| {
+        let (start, end) = span(h, 0);
+        Some(Store { start, end, address, value: text(h, value) })
+    };
+    if let Some(h) = re(r"([A-Za-z_]\w*)\s*=(?!=)\s*([^;{}]+);").match_at(clean, from) {
+        return done(&h, of(&text(&h, 1))?.0, 2);
+    }
+    if let Some(h) = re(r"\(\s*&\s*([A-Za-z_]\w*)\s*\)\s*\[\s*(-?\s*(?:0[xX][0-9a-fA-F]+|\d+))\s*\]\s*=(?!=)\s*([^;{}]+);").match_at(clean, from) {
+        let (address, declared) = of(&text(&h, 1))?;
+        let step = signed(&cs(&text(&h, 2).replace(' ', "")))?;
+        let to = address + step * width_of(&text(declared, 1))?;
+        return known.iter().any(|k| k.0 == to).then(|| done(&h, to, 3)).flatten();
+    }
+    let h = re(r"\{\s*[A-Za-z_]\w*\s*\*\s*(\w+)\s*=\s*&\s*([A-Za-z_]\w*)\s*;\s*\(?\s*\*\s*\1\s*\)?\s*=(?!=)\s*([^;{}]+);\s*\}").match_at(clean, from)?;
+    done(&h, of(&text(&h, 2))?.0, 3)
+}
+
+/// `size_of`, or a pointer's.
+fn width_of(kind: &str) -> Option<i128> {
+    if kind.ends_with('*') { Some(4) } else { size_of(&join_ws(&cs(kind))) }
+}
+
+/// Every block of stores to three or more adjoining globals, written as one record's members in member order.
+fn member_order(part: &View, header: &[char], asm: &[char]) -> Vec<Vec<Edit>> {
+    let clean = &part.clean;
+    let end = part.end.min(clean.len());
+    let extern_re = re_m(r"^[ \t]*extern[ \t]+((?:(?:un)?signed[ \t]+)?[A-Za-z_]\w*(?:[ \t]*\*)?)[ \t]*\b(D_([0-9A-Fa-f]{8}))[ \t]*;[ \t]*\n?");
+    let text = |h: &Caps, k: usize| group(clean, h, k).iter().collect::<String>().trim().to_string();
+    let mut known: Vec<(i128, Caps)> = vec![];
+    for h in finditer(&extern_re, clean, 0, part.opening) {
+        let name = text(&h, 2);
+        let word = re(&format!(r"\b{name}\b"));
+        let (from, to) = span(&h, 0);
+        let elsewhere = [&clean[..from], slice(clean, to, part.opening), slice(clean, end, clean.len())];
+        let address = i128::from_str_radix(&text(&h, 3), 16).unwrap();
+        if width_of(&text(&h, 1)).is_none() || word.search(header, 0).is_some() || elsewhere.iter().any(|t| word.search(t, 0).is_some()) { continue }
+        if re(&format!(r"%hi\(D_{address:08X}\)")).search(asm, 0).is_some() { known.push((address, h)); }
+    }
+    let mut out = vec![];
+    let mut at = part.opening + 1;
+    while at < end {
+        let mut stores: Vec<Store> = vec![];
+        let mut next = at;
+        while let Some(s) = store_at(clean, next, end, &known) {
+            next = s.end;
+            stores.push(s);
+        }
+        if let Some(edits) = ordered_block(part, &known, &stores) { out.push(edits); }
+        // on to the next statement's start
+        at = match clean[next.max(at)..end].iter().position(|c| matches!(c, ';' | '{' | '}')) {
+            Some(k) => next.max(at) + k + 1,
+            None => break,
+        };
+    }
+    out
+}
+
+fn ordered_block(part: &View, known: &[(i128, Caps)], stores: &[Store]) -> Option<Vec<Edit>> {
+    let clean = &part.clean;
+    let end = part.end.min(clean.len());
+    let group_: BTreeSet<i128> = stores.iter().map(|s| s.address).collect();
+    if group_.len() < 3 || group_.len() != stores.len() { return None }
+    let text = |h: &Caps, k: usize| group(clean, h, k).iter().collect::<String>().trim().to_string();
+    let find = |a: i128| known.iter().find(|k| k.0 == a).map(|k| &k.1).unwrap();
+    let addresses: Vec<i128> = group_.iter().copied().collect();
+    if addresses.windows(2).any(|w| w[1] - w[0] != width_of(&text(find(w[0]), 1)).unwrap_or(0)) { return None }
+    let base = addresses[0];
+    let first_name = text(find(base), 2);
+    let record = format!("Record_{first_name}");
+    if re(&format!(r"\b{record}\b")).search(clean, 0).is_some() { return None }
+    let member = |a: i128| format!("{first_name}.unk{:X}", a - base);
+    let names: Vec<String> = addresses.iter().map(|a| text(find(*a), 2)).collect();
+    let word = re(&format!(r"(?<![\w.>])(?:{})\b", names.join("|")));
+    // the values change places: none may call anything, set anything or read a member
+    let quiet = |v: &str| word.search(&cs(v), 0).is_none() && re(r"\b(?!M2C_FIELD\b|sizeof\b)[A-Za-z_]\w*\s*\(|\+\+|--|[^=!<>]=(?!=)").search(&cs(v), 0).is_none();
+    if !stores.iter().all(|s| quiet(&s.value)) { return None }
+    let mut edits: Vec<Edit> = vec![];
+    let fields: Vec<String> = addresses.iter().map(|a| {
+        let kind = text(find(*a), 1);
+        format!("    {kind}{}unk{:X};", if kind.ends_with('*') { "" } else { " " }, a - base)
+    }).collect();
+    let typed = format!("typedef struct {{\n{}\n}} {record};\nextern {record} {first_name};\n", fields.join("\n"));
+    let top = addresses.iter().map(|a| span(find(*a), 0)).min().unwrap();
+    for a in &addresses {
+        let (s, e) = span(find(*a), 0);
+        edits.push((s, e, if (s, e) == top { cs(&typed) } else { vec![] }));
+    }
+    let (from, to) = (stores.first()?.start, stores.last()?.end);
+    let mut values: Vec<(i128, String)> = stores.iter().map(|s| (s.address, s.value.clone())).collect();
+    // a load the search hoisted into a local of its own, read once, here: back where it is read
+    for h in finditer(&re_m(r"^[ \t]*(__repair_hoisted\w*)[ \t]*=(?!=)[ \t]*([^;{}]+);[ \t]*\n?"), clean, part.opening, end) {
+        let (local, load) = (text(&h, 1), text(&h, 2));
+        let uses = finditer(&re(&format!(r"\b{local}\b")), clean, part.opening, end);
+        let declared = finditer(&re_m(&format!(r"^[ \t]*[A-Za-z_]\w*[ \t*]*\b{local}[ \t]*;[ \t]*\n?")), clean, part.opening, end);
+        let [declaration] = declared.as_slice() else { continue };
+        if uses.len() != 3 || !quiet(&load) { continue }
+        let own = re(&format!(r"\b{local}\b"));
+        let Some(v) = values.iter_mut().find(|(_, v)| own.search(&cs(v), 0).is_some()) else { continue };
+        let mut depth = 0i32;
+        let loose = load.chars().any(|c| {
+            depth += match c { '(' | '[' => 1, ')' | ']' => -1, _ => 0 };
+            depth == 0 && "+-*/&|?^<".contains(c)
+        });
+        v.1 = v.1.replace(&local, &if loose { format!("({load})") } else { load });
+        for hit in [&h, declaration] {
+            let (s, e) = span(hit, 0);
+            edits.push((s, e, vec![]));
+        }
+    }
+    values.sort_by_key(|v| v.0);
+    let line = clean[..from].iter().rposition(|c| *c == '\n').map_or(0, |k| k + 1);
+    let indent: String = clean[line..from].iter().take_while(|c| c.is_whitespace()).collect();
+    let block: Vec<String> = values.iter().map(|(a, v)| format!("{} = {v};", member(*a))).collect();
+    edits.push((from, to, cs(&block.join(&format!("\n{indent}")))));
+    for u in finditer(&word, clean, part.opening + 1, end) {
+        let (s, e) = span(&u, 0);
+        if s >= from && e <= to { continue }
+        let name: String = clean[s..e].iter().collect();
+        let a = addresses[names.iter().position(|n| *n == name)?];
+        edits.push((s, e, cs(&member(a))));
+    }
+    edits.sort_by_key(|e| e.0);
+    Some(edits)
 }
 
 /// One record per byte array the target reaches other globals from: `extern char X[];` becomes a record whose members
@@ -337,6 +478,20 @@ mod tests {
     #[test]
     fn a_hole_or_two_globals_are_not_a_record() {
         assert!(run(&SOURCE.replace("D_80001008", "D_80001010"), &ASM.replace("D_80001008", "D_80001010")).is_empty());
+    }
+
+    #[test]
+    fn a_blocks_stores_take_member_order_with_the_hoisted_load_put_back() {
+        let source = "extern s32 *D_80001000;\nextern s32 D_80001004;\nextern s32 D_80001008;\nextern s32 D_8000100C;\nvoid f(s32 **t) {\n    s32 *__repair_hoisted;\n    __repair_hoisted = t[2];\n    if (t[1] == 0) {\n        D_80001000 = D_A;\n        (&D_8000100C)[-1] = 0x10;\n{\ns32 *held = &D_8000100C;\n(*held) = 0;\n}\n        D_80001004 = __repair_hoisted[6];\n        g();\n    }\n    h(D_80001008);\n}\n";
+        let asm = "lui $at, %hi(D_80001000)\nlui $at, %hi(D_80001004)\nlui $at, %hi(D_80001008)\nlui $at, %hi(D_8000100C)\n";
+        let out = run(source, asm);
+        assert_eq!(out.len(), 1);
+        let text: String = out[0].1.iter().collect();
+        assert!(text.contains("typedef struct {\n    s32 *unk0;\n    s32 unk4;\n    s32 unk8;\n    s32 unkC;\n} Record_D_80001000;"), "{text}");
+        assert!(text.contains("        D_80001000.unk0 = D_A;\n        D_80001000.unk4 = t[2][6];\n        D_80001000.unk8 = 0x10;\n        D_80001000.unkC = 0;\n        g();"), "{text}");
+        assert!(!text.contains("__repair_hoisted") && text.contains("h(D_80001000.unk8);"), "{text}");
+        // a value that calls something keeps its place
+        assert!(run(&source.replace("= 0x10;", "= k(1);"), asm).is_empty());
     }
 
     #[test]

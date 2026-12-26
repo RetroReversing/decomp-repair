@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "global_self_store_through_pointer",
+  "description": "A global stored back to itself, m2c's `G = G;` for a flag update with nothing to set, where the target forms G's address in a register and loads and stores through it (`lui; addiu $v0, $v0, %lo(G); lhu $v1, 0($v0); ..; sh $v1, 0($v0)`): written through a pointer set to the global, `{ T *p = &G; *p = *p; }`. GCC's cse deletes the plain self-store and with it four instructions; it keeps the one through the pointer. No volatile is needed. KMC GCC 2.7.2 -O2 (a 39-instruction camera-mode setter of an N64 game: with statement_slide, exact).",
+  "families": [
+    "global_self_store_through_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=g)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (\\$\\w+), \\$\\w+, %lo\\({g}\\)\\nl[bhw]u? (\\$\\w+), (?:0x)?0\\(\\1\\)\\n[^\\0]{0,120}?s[bhw] \\2, (?:0x)?0\\(\\1\\)$"
+        }
+      ],
+      "replace": "{il}{ __typeof__({g}) *self_ptr = &{g}; *self_ptr = *self_ptr; }"
+    }
+  ],
+  "children": {
+    "all": "global_self_store_through_pointer"
+  }
+}

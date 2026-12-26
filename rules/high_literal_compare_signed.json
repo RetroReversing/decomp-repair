@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "high_literal_compare_signed",
+  "description": "A word compared with a literal whose top bit is set (`p->move < 0xFFFEC000`, m2c's spelling of -0x14000) where the target builds that literal and compares with `slt`: the literal cast to `(s32)`. Unsuffixed it is unsigned, so the draft compares unsigned, which is another program. The assembly guard asks for the literal's own `lui` (and `ori`) and then `slt`. compared_stored_high_literal_signed does `==` and `!=`. Case: func_8004C078 of an N64 game, a 905-instruction camera and light sequence updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 11795 -> 0 in a chain of rules, one run of byte stores put in address order by hand: this step 1560 -> 735.",
+  "families": [
+    "high_literal_compare_signed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<op> (?:<|>|<=|>=) )(?P<k>0x[89A-Fa-f][0-9A-Fa-f]{7})(?![0-9A-Za-z])",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), \\({k} >> 16\\)\\n(?:ori (?P=r), (?P=r), \\({k} & 0xFFFF\\)\\n)?slt \\$\\w+, "
+        }
+      ],
+      "replace": "{op}(s32) {k}"
+    }
+  ],
+  "children": {
+    "all": "high_literal_compare_signed"
+  }
+}

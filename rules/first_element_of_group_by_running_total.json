@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "first_element_of_group_by_running_total",
+  "description": "The first element of a group addressed from the loop counter and the later ones from the running total stepped beside it, `f(&v[i * 4], ..); f(&v[n + 1], ..); f(&v[n + 2], ..);` with `n += 4` once a pass, written with the running total throughout: `f(&v[n], ..)`. Same element when both start at zero, which the judge checks as bytes. m2c and drafts read the strength-reduced cursor as the counter's; GCC derives it from the total, so its step is placed beside the total's and not beside the counter's (SN GCC 2.8.1, shadowman func_802B2A48, 38 -> 0 with the rest of the source as matched).",
+  "families": [
+    "first_element_of_group_by_running_total"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "&(?P<v>@IDENT@)\\[(?P<i>@IDENT@) \\* (?P<k>\\d+)\\](?=[^{}]*?&(?P=v)\\[(?P<n>@IDENT@) \\+ 1\\])",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\b{i}(?:\\+\\+|\\s*\\+= 1), {n} \\+= {k}\\)"
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\b{n} = 0;[^;]*\\b{i} = 0;"
+          }
+        }
+      ],
+      "replace": "&{v}[{n}]"
+    }
+  ],
+  "children": {
+    "all": "first_element_of_group_by_running_total"
+  }
+}

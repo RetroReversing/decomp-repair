@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "earlier_loop_steps_later_loops_count",
+  "description": "Two counted loops over the same array, K elements a pass: the later one steps a count of the elements beside its counter, `for (i = 0, n = 0; ..; i++, n += K)`, and the earlier one only multiplies, `for (i = 0; ..; i++) { a[i * K].x = ..; a[i * K + 1].x = ..; }`. The earlier loop is written with the same count, `n = 0; for (i = 0; ..; i++, n += K) { a[n].x = ..; a[n + 1].x = ..; }`. The values are the same; the count's extra references and live range change the allocation order of the loop's locals. The step alone does it, the subscripts follow for one spelling of the index. Case: an N64 action game's trail effect (SN GCC 2.8.1 -O2 -mips3, 448 instructions), two swapped float registers in the first loop, 135 -> 0.",
+  "families": [
+    "earlier_loop_steps_later_loops_count"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;(?P<test>[^;{}]*);\\s*(?P<step>(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*\\)\\s*\\{(?P<body>@BODY@)\\}(?=[\\s\\S]*?\\bfor\\s*\\([^;{}]*\\b(?P<n>@IDENT@)\\s*=\\s*0\\b[^;{}]*;[^;{}]*;[^;{}]*\\b(?P=n)\\s*\\+=\\s*(?P<k>\\d+))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = 0;\n{lead}for ({i} = 0;{test}; {step}, {n} += {k}) {{body}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<=\\[)\\s*(?:{i}\\s*\\*\\s*{k}|{k}\\s*\\*\\s*{i})\\b(?=\\s*(?:\\]|\\+))",
+          "replace": "{n}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "earlier_loop_steps_later_loops_count"
+  }
+}

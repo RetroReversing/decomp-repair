@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "stored_pointer_word_copied_before_float_run",
+  "description": "A record setter that stores its pointer parameter, then two to four converted floats, then a word read through the pointer, `R.p = a; R.x = (f32) b; R.y = (f32) c; R.z = (f32) d; R.w = M2C_FIELD(a, s32 *, 4);`, where the target loads the word straight after the pointer's store (`sw $a0, %lo(P)($at); lw $v0, 0x4($a0)`) and stores it last: the word's copy written second, `R.p = a; R.w = a->w; R.x = (f32) b; ..`. m2c lists the stores in the scheduler's order. KMC GCC 2.7.2 -mips3 -O2, an N64 camera keyframe setter: 1335 -> 460, or 4665 -> 3655 alone.",
+  "families": [
+    "stored_pointer_word_copied_before_float_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<s>[^=\\n]*?(?P<g>\\bD_[0-9A-Fa-f]+)\\b[^=\\n]*= (?P<a>@IDENT@);[ \\t]*\\n)(?P<run>[^=\\n]+= \\(f32\\)[^=\\n]*\\n(?:[^=\\n]+= \\(f32\\)[^=\\n]*\\n)?(?:[^=\\n]+= \\(f32\\)[^=\\n]*\\n)?(?:[^=\\n]+= \\(f32\\)[^=\\n]*\\n)?)(?P<w>[^=\\n]+= [^;=\\n]*(?:\\(|\\b)(?P=a)(?:->|\\)|,)[^;=\\n]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^sw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\nlw \\$\\w+, 0x\\w+\\((?P=r)\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{s}{w}{run}"
+    }
+  ],
+  "children": {
+    "all": "stored_pointer_word_copied_before_float_run"
+  }
+}

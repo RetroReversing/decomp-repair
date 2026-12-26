@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "word_table_base_local_before_if",
+  "description": "The start of a record's word table named inside the arm that reads it, `if (n <= p->count) { .. *(s32 *)((i * 4) + (p + 4)) .. }`, where the target makes `p + 4` in the test's own (not annulled) delay slot, `bnez $v0, L; addiu $a1, $v1, 4; sll $v0, $a0, 2; addu $v0, $v0, $a1`: the table was a pointer set before the test (`tbl = h->offsets; if (..) .. tbl[i]`). Written inside the arm, GCC folds the 4 into the load's displacement. KMC GCC 2.7.2 -O2 (a 28-instruction table lookup of an N64 game: 1275 -> 760 by narrow_masked_local, then 0 by this).",
+  "families": [
+    "word_table_base_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{(?=[^{}]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\))(?![^{}]*\\b(?P=v)[ \\t]*(?:=(?!=)|\\+=|-=|\\+\\+|--))(?P<a>[^{}]*?\\([ \\t]*(?P=i)[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)[ \\t]*\\+[ \\t]*)\\([ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P=off)[ \\t]*\\)(?P<b>[^{}]*)\\}(?P<e>\\s*else\\s*\\{[^{}]*\\})?(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^b(?:eqz|nez|eq|ne|lez|gtz|ltz|gez) [^\\n]*\\naddiu \\$\\w+, \\$\\w+, (?:0x)?{off}$"
+        }
+      ],
+      "replace": "{il}{ void *word_table = {v} + {off};\n{il}if {c} {{a}word_table{b}}{e} }"
+    }
+  ],
+  "children": {
+    "all": "word_table_base_local_before_if"
+  }
+}

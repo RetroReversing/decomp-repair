@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "shifted_three_term_sum_first_pair_swap",
+  "description": "A bracketed sum of three locals that is then scaled, `(y + top + height) << 2` or `(a + b + c) * 4` (the far edge of a rectangle in a macro's argument), written with its first two terms the other way round, `(top + y + height) << 2`. GCC keeps the first pair's order as the `addu`'s operand order, and a nearer edge `(y + top) << 2` in the same statement follows it (hypothesis: cse makes one sum for both). The whole-statement operand swaps do not reach inside a macro's argument. Case: a 624-instruction N64 image drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), one register row left, 5 -> 0; swapping the two-term edge instead changes nothing.",
+  "families": [
+    "shifted_three_term_sum_first_pair_swap",
+    "shifted_three_term_sum_first_pair_swap_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 190,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<a>@IDENT@) \\+ (?P<b>@IDENT@) \\+ (?P<c>@IDENT@)\\)(?P<op> (?:<<|\\*) \\w+)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({b} + {a} + {c}){op}"
+    }
+  ],
+  "children": {
+    "all": "shifted_three_term_sum_first_pair_swap",
+    "each": {
+      "family": "shifted_three_term_sum_first_pair_swap_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_stream_byte_then_optional_byte_postinc",
+  "description": "A byte read through a cursor kept in a record, and a second one only when a flag is set, which m2c writes from one copy of the cursor: `t = CUR; ..; CUR = t + 1; v = t[0]; if (c) { CUR = t + 2; D = t[1]; }`, as `v = *CUR++; if (c) { D = *CUR++; }`. Case: a 321-instruction N64 sequence note reader (KMC GCC 2.7.2 -G0 -mips3 -O2), 6830 -> 6650 alone.",
+  "families": [
+    "m2c_stream_byte_then_optional_byte_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<cur>M2C_FIELD\\([^;{}]*?, u8 \\*\\*, \\w+\\));(?P<mid>[^{}]*?)(?P=cur) = \\(u8 \\*\\) \\((?P=t) \\+ 1\\);\\s*(?P<c>@IDENT@) = M2C_FIELD\\((?P=t), u8 \\*, 0\\);\\s*if \\((?P<k>[^;{}]*)\\) \\{\\s*(?P=cur) = \\(u8 \\*\\) \\((?P=t) \\+ 2\\);\\s*(?P<d>[^;{}=]*?) = \\(u8\\) M2C_FIELD\\((?P=t), u8 \\*, 1\\);\\s*\\}(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{l}{mid:strip}\n{l}{c} = *{cur}++;\n{l}if ({k}) {\n{l}    {d} = *{cur}++;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_stream_byte_then_optional_byte_postinc"
+  }
+}

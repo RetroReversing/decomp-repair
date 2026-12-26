@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "chosen_literal_calls_into_arms_everywhere",
+  "description": "Every `v = c ? K1 : K2; s = f(v);` of a function (also written `s = f(c ? K1 : K2);`, as an if/else on `v`, or as a default and an override) becomes the call made in each arm, `if (c) { s = f(K1); } else { s = f(K2); }`, all of them in one child. GCC 2.7.2 turns a choice of two literals into arithmetic (`sltiu; negu; andi; ori`), where the target branches (`bnez; li K1; li K2`), and the arms' calls are cross-jumped back to one `jal`. Two `case`s of a `switch` whose tails are merged only stay merged when both have the shape: on a 260-instruction N64 menu routine (KMC GCC 2.7.2 -O2) one case alone took 1360 to 3050 or 2690, both to 220, and then `else_single_arm_swap` to 0.",
+  "families": [
+    "chosen_literal_calls_into_arms_everywhere"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 641,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    },
+    {
+      "asm_has": [
+        "bnez",
+        "beqz",
+        "bne",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(?(?P<c>(?:[^;{}?=!<>]|[=!<>]=|<|>|!)+?)[ \\t]*\\?[ \\t]*(?P<a>0x[0-9A-Fa-f]+|\\d+)[ \\t]*:[ \\t]*(?P<b>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)?[ \\t]*;\\s*(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\([ \\t]*(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {s} = {f}({a});\n{lead}} else {\n{lead}    {s} = {f}({b});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\([ \\t]*\\(?(?P<c>(?:[^;{}?=!<>]|[=!<>]=|<|>|!)+?)[ \\t]*\\?[ \\t]*(?P<a>0x[0-9A-Fa-f]+|\\d+)[ \\t]*:[ \\t]*(?P<b>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)?[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {s} = {f}({a});\n{lead}} else {\n{lead}    {s} = {f}({b});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}]+)\\)[ \\t]*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;\\s*\\}\\s*else[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;\\s*\\}\\s*(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\([ \\t]*(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {s} = {f}({a});\n{lead}} else {\n{lead}    {s} = {f}({b});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<b>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;\\s*if[ \\t]*\\((?P<c>[^;{}]+)\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<a>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;\\s*\\}\\s*(?P<s>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\([ \\t]*(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {s} = {f}({a});\n{lead}} else {\n{lead}    {s} = {f}({b});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "chosen_literal_calls_into_arms_everywhere"
+  }
+}

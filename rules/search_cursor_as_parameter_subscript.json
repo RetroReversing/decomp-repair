@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "search_cursor_as_parameter_subscript",
+  "description": "A counted search over two lists of one parameter, walked by a cursor beside the counter, as subscripts of the parameter: `v = list; for (i = 0; i < 2; i++) { if (v[0] == 0) { .. } v++; }` -> `for (i = 0; i < 2; i++) { if (((s32 *) list)[i] == 0) { .. } }`, and for a halfword list behind it `v = list; for (..) { if (id == *(s16 *) ((s8 *) v + 8)) { .. } v = (s32 *) ((s8 *) v + 8); }` -> `((s16 *) ((s8 *) list + 8))[i]`. In the second m2c scaled the target's step of 2 bytes by the word its cursor points to, so the draft reads past the list; the target must step a register by 2. IDO makes the cursors itself out of the subscripts, and puts the counter's zero before the cursor's copy, which the draft cannot. Case: a 740-instruction N64 script loader (IDO 5.3 -O2 -mips2), both loops in one child.",
+  "families": [
+    "search_cursor_as_parameter_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?:\\(s32 \\*\\) ?)*(?P<b>@IDENT@);[ \\t]*\\n(?P<f>[ \\t]*for \\((?P<c>@IDENT@) = 0; (?P=c) < [^;{}\\n]+; (?P=c)\\+\\+\\) \\{\\s*if \\()(?P<x>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*)(?:\\*(?P=v)\\b|(?P=v)\\[0\\])(?P<y>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*\\{(?:(?!\\b(?P=v)\\b)[^{}])*\\})\\s*(?P=v)(?:\\+\\+| \\+= 1);\\s*\\}",
+      "replace": "{f}{x}((s32 *) {b})[{c}]{y}\n{l}}",
+      "where": [
+        {
+          "asm_matches": "^addiu (\\$\\w+), \\1, 0x4$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?:\\(s32 \\*\\) ?)*(?P<b>@IDENT@);[ \\t]*\\n(?P<f>[ \\t]*for \\((?P<c>@IDENT@) = 0; (?P=c) < [^;{}\\n]+; (?P=c)\\+\\+\\) \\{\\s*if \\()(?P<x>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*)(?:M2C_FIELD\\((?P=v), s16 \\*, (?P<k>\\w+)\\)|\\*\\(s16 \\*\\) ?\\(\\(s8 \\*\\) ?(?P=v) \\+ (?P<k2>\\w+)\\))(?P<y>(?:(?!\\b(?P=v)\\b)[^;{}\\n])*\\{(?:(?!\\b(?P=v)\\b)[^{}])*\\})\\s*(?P=v) (?:= \\(s32 \\*\\) ?\\(\\(s8 \\*\\) ?(?P=v) \\+ (?:0x)?8\\)|\\+= 2);\\s*\\}",
+      "replace": "{f}{x}((s16 *) ((s8 *) {b} + {k}{k2}))[{c}]{y}\n{l}}",
+      "where": [
+        {
+          "asm_matches": "^addiu (\\$\\w+), \\1, 0x2$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "search_cursor_as_parameter_subscript"
+  }
+}

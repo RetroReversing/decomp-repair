@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_busy_wait_microseconds_u64",
+  "description": "libultra's busy wait, `while (f()) { end = (u32) OS_CYCLES_TO_USEC(osGetTime()) + N; while (OS_CYCLES_TO_USEC(osGetTime()) < end); }`, from m2c's drafted halves: `t = osGetTime(); lo = (u32) t; end = (u32) div((t << 6) | (lo >> 0x1A), lo << 6, 0, 0xBB8) + 0x7530; L: .. r = div(..); if (r < 0U) goto L; if (r == 0) { if ((u32) r >= end) {} else goto L; } goto TOP;`. The quotient is one `u64` division, `osGetTime() * 64 / 3000`, compared as 64 bits with a `u32` end (its high half is the zero m2c compares with), and the four gotos are two `while` loops. m2c's text is also wrong: it tests the whole quotient where the target tests its high half. elapsed_u64_halves_scaled_quotient is the same quotient of a time difference. Case: an N64 game's stage loop with two such waits, 323 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from m2c's draft 9123 -> 2858, then stepped_record_loops 1350, word_symbol_byte_offset 600, field_width 0.",
+  "families": [
+    "m2c_busy_wait_microseconds_u64"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>@IDENT@):\\n(?P<i>[ \\t]*)if \\((?P<c>@IDENT@\\(\\)) != 0\\) \\{\\n[ \\t]*(?P<t>@IDENT@) = osGetTime\\(\\);\\n[ \\t]*(?P<v>@IDENT@) = \\(u32\\) (?P=t);\\n[ \\t]*(?P<s>@IDENT@) = \\(u32\\) (?P<f>@IDENT@)\\(\\((?P=t) << 6\\) \\| \\((?P=v) >> 0x1A\\), (?P=v) << 6, 0, (?P<k>\\w+)\\) \\+ (?P<n>\\w+);\\n(?P<a>@IDENT@):\\n(?P<b>@IDENT@):\\n[ \\t]*(?P<t2>@IDENT@) = osGetTime\\(\\);\\n[ \\t]*(?P<v2>@IDENT@) = \\(u32\\) (?P=t2);\\n[ \\t]*(?P<r>@IDENT@) = (?P=f)\\(\\((?P=t2) << 6\\) \\| \\((?P=v2) >> 0x1A\\), (?P=v2) << 6, 0, (?P=k)\\);\\n[ \\t]*(?P<w>@IDENT@) = (?P=r);\\n[ \\t]*if \\((?P=w) < 0U\\) \\{\\n[ \\t]*goto (?P=a);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=w) == 0\\) \\{\\n[ \\t]*if \\(\\(u32\\) (?P=r) >= (?P=s)\\) \\{\\s*\\} else \\{\\n[ \\t]*goto (?:(?P=a)|(?P=b));\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}",
+      "replace": "{i}while ({c} != 0) {\n{i}    {s} = (u32) (osGetTime() * 64 / {k}) + {n};\n{i}    while (osGetTime() * 64 / {k} < {s}) {\n{i}    }\n{i}}"
+    },
+    {
+      "match": "^(?P<l>@IDENT@):\\n(?P<i>[ \\t]*)if \\((?P<c>@IDENT@\\(\\)) != 0\\) \\{\\n[ \\t]*(?P<t>@IDENT@) = osGetTime\\(\\);\\n[ \\t]*(?P<v>@IDENT@) = \\(u32\\) (?P=t);\\n[ \\t]*(?P<s>@IDENT@) = \\(u32\\) (?P<f>@IDENT@)\\(\\((?P=t) << 6\\) \\| \\((?P=v) >> 0x1A\\), (?P=v) << 6, 0, (?P<k>\\w+)\\) \\+ (?P<n>\\w+);\\n(?P<a>@IDENT@):\\n[ \\t]*(?P<t2>@IDENT@) = osGetTime\\(\\);\\n[ \\t]*(?P<v2>@IDENT@) = \\(u32\\) (?P=t2);\\n[ \\t]*(?P<r>@IDENT@) = (?P=f)\\(\\((?P=t2) << 6\\) \\| \\((?P=v2) >> 0x1A\\), (?P=v2) << 6, 0, (?P=k)\\);\\n[ \\t]*(?P<w>@IDENT@) = (?P=r);\\n[ \\t]*if \\((?P=w) < 0U\\) \\{\\n[ \\t]*goto (?P=a);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=w) == 0\\) \\{\\n[ \\t]*if \\(\\(u32\\) (?P=r) >= (?P=s)\\) \\{\\s*\\} else \\{\\n[ \\t]*goto (?P=a);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}",
+      "replace": "{i}while ({c} != 0) {\n{i}    {s} = (u32) (osGetTime() * 64 / {k}) + {n};\n{i}    while (osGetTime() * 64 / {k} < {s}) {\n{i}    }\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_busy_wait_microseconds_u64"
+  }
+}

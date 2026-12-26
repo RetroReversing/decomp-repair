@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "stepped_triple_new_value_locals",
+  "description": "Three float loop values stepped together and then converted, `r += dr; g += dg; b += db; R = r; G = g; B = b;` (integers read back a byte at a time), written with each new value in a local that both stores read: `f32 nr = r + dr; ..; r = nr; R = nr; ..`. The target then adds into a scratch register and moves the sum into the saved one (`add.s $f0, $f22, $f28; mov.s $f22, $f0`), where the step in place adds into the saved register itself. An N64 ribbon drawer (SN GCC 2.8.1 -O2 -mfp64): with it 3236 -> 0.",
+  "families": [
+    "stepped_triple_new_value_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v1>@IDENT@) \\+= (?P<d1>@IDENT@);\\n[ \\t]*(?P<v2>@IDENT@) \\+= (?P<d2>@IDENT@);\\n[ \\t]*(?P<v3>@IDENT@) \\+= (?P<d3>@IDENT@);\\n[ \\t]*(?P<k1>@IDENT@) = (?P=v1);\\n[ \\t]*(?P<k2>@IDENT@) = (?P=v2);\\n[ \\t]*(?P<k3>@IDENT@) = (?P=v3);",
+      "where": [
+        {
+          "asm_matches": "^add\\.s (?P<a>\\$f\\w+), (?P<b>\\$fs\\w+), \\$fs\\w+$"
+        },
+        {
+          "asm_matches": "^mov\\.s \\$fs\\w+, \\$f[tv]\\w+$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    f32 __repair_new_{v1} = {v1} + {d1};\n{lead}    f32 __repair_new_{v2} = {v2} + {d2};\n{lead}    f32 __repair_new_{v3} = {v3} + {d3};\n{lead}    {v1} = __repair_new_{v1};\n{lead}    {k1} = __repair_new_{v1};\n{lead}    {v2} = __repair_new_{v2};\n{lead}    {k2} = __repair_new_{v2};\n{lead}    {v3} = __repair_new_{v3};\n{lead}    {k3} = __repair_new_{v3};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "stepped_triple_new_value_locals"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "postdec_guard_above_zero",
-  "description": "A post-decremented word tested in an `if`, `if (p->n-- != 0) {`, written as the unsigned `if ((unsigned int) p->n-- > 0) {`. GCC 2.7.2 turns the `!= 0` into a compare of the stepped value with -1 (`addiu $v1, $zero, -1; beq`), where `> 0` keeps the old value and tests it (`addiu $v0, $v1, -1; beqz $v1`). Only when the target steps a register into another and branches on the old one against zero. The same truth value for any width. Case: a 283-instruction N64 follow-camera update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from a typed rewrite: 465 -> 155, and 0 with existing families (embedded_assign_first_use, independent_statement_swap).",
+  "description": "A post-decremented word tested in an `if`, `if (p->n-- != 0) {`, written as the unsigned `if ((unsigned int) p->n-- > 0) {`. GCC 2.7.2 turns the `!= 0` into a compare of the stepped value with -1 (`addiu $v1, $zero, -1; beq`), where `> 0` keeps the old value and tests it (`addiu $v0, $v1, -1; beqz $v1`). Also a loop test, `while (n--)`, as `while ((unsigned int) n-- > 0)`, when the target copies the old count, branches on the copy and steps the count after it (`addu $v0, $s0, $zero; bnez $v0; addiu $s0, $s0, -1`). The `if` form only when the target steps a register into another and branches on the old one against zero. The same truth value for any width. Case: a 283-instruction N64 follow-camera update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from a typed rewrite: 465 -> 155, and 0 with existing families (embedded_assign_first_use, independent_statement_swap). Loop case: gzip's inflate_dynamic, 812 instructions, three repeat loops over one unsigned count (same compiler and flags): 3175 -> 0. Also the equal test, `if (n-- == 0)`, as `if ((unsigned int) n-- <= 0)`, when the target copies the old count, branches on the copy and steps the count in the slot (a 344-instruction N64 title-screen fader, same compiler and flags: 400 -> 0).",
   "families": [
     "postdec_guard_above_zero"
   ],
@@ -23,6 +23,24 @@
       "where": [
         {
           "asm_matches": "^addiu (?P<n>\\$\\w+), (?P<o>\\$\\w+), -(?:0x)?1\\n(?:beqz|bnez) (?P=o), "
+        }
+      ]
+    },
+    {
+      "match": "\\bif \\((?P<z>@IDENT@)-- == 0\\)",
+      "where": [
+        {
+          "asm_matches": "^(?:move|addu) (?P<c>\\$\\w+), (?P<o>\\$\\w+)(?:, \\$zero)?\\n(?:beqz|bnez) (?P=c), .*\\naddiu (?P=o), (?P=o), -(?:0x)?1\\b"
+        }
+      ],
+      "replace": "if ((unsigned int) {z}-- <= 0)"
+    },
+    {
+      "match": "\\bwhile \\((?P<w>@IDENT@)--(?: != 0)?\\)",
+      "replace": "while ((unsigned int) {w}-- > 0)",
+      "where": [
+        {
+          "asm_matches": "^(?:move|addu) (?P<c>\\$\\w+), (?P<o>\\$\\w+)(?:, \\$zero)?\\nbnez (?P=c), .*\\naddiu (?P=o), (?P=o), -(?:0x)?1\\b"
         }
       ]
     }

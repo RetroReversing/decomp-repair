@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_search_or_chain_nested_for",
+  "description": "m2c's goto search through a pointer table whose miss tests are one `||` chain with the loads in commas, `loop: r = NULL; if ((i < n()) && ((a = *p, (T1 == 0)) || !(T2) || (S3, !(T3)) || (S4, !(T4)))) { p += 4; i += 1; goto loop; } return r;`, written as the `for` over nested tests it came from: `for (; i < n(); p += 4, i += 1) { a = *p; if (T1) { if (T2) { S3; if (T3) { S4; if (T4) { return a; } } } } } return NULL;`. A saved best that returns `a` for `r` (the uninitialised pointer when nothing is found) is put right too. Case: a KMC GCC 2.7.2 -O2 search for the object under a point (68 instructions), 1684 -> 1200 on the saved best; with squared_differences_kept_in_frame_vector_ends 75, and the library's own store_run_move and float_compare_sides_swap make it 0.",
+  "families": [
+    "m2c_goto_search_or_chain_nested_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<L>loop_\\d+):[ \\t]*\\n(?P<l>[ \\t]*)(?P<r>@IDENT@) = (?:NULL|0);\\s*if \\((?P<c>@PARENS@) && \\(\\((?P<a>@IDENT@) = (?P<e>[^;{},]+), \\((?P<t1>@PARENS@) == 0\\)\\) \\|\\| !(?P<t2>@PARENS@) \\|\\| \\((?P<s3>[^;{}]+?), !(?P<t3>@PARENS@)\\) \\|\\| \\((?P<s4>[^;{}]+?), !(?P<t4>@PARENS@)\\)\\)\\) \\{\\s*(?P<x>[^;{}]+);\\s*(?P<y>[^;{}]+);\\s*goto (?P=L);\\s*\\}\\s*return (?:(?P=r)|(?P=a));\\s*\\}\\s*\\Z",
+      "replace": "{l}for (; {c}; {x}, {y}) {\n{l}    {a} = {e};\n{l}    if ({t1}) {\n{l}        if {t2} {\n{l}            {s3};\n{l}            if {t3} {\n{l}                {s4};\n{l}                if {t4} {\n{l}                    return {a};\n{l}                }\n{l}            }\n{l}        }\n{l}    }\n{l}}\n{l}return NULL;\n}",
+      "substitute": [
+        {
+          "group": "s4",
+          "match": ", {r} = {a}(?![\\w.\\[(-])",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "group": "s3",
+          "match": ", (?P<n>[A-Za-z_]\\w*) = ",
+          "replace": ";\n{l}            {n} = ",
+          "optional": true
+        },
+        {
+          "group": "s4",
+          "match": ", (?P<m>[A-Za-z_]\\w*) = ",
+          "replace": ";\n{l}                {m} = ",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "r"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_search_or_chain_nested_for"
+  }
+}

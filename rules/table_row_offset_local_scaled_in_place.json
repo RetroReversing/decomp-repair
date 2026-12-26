@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "table_row_offset_local_scaled_in_place",
+  "description": "Every `table[G].rows[i].f |= K;` and `table[G].rows[i].f & K` of a function, `G` a global byte, takes the table's row offset from a block-local that is scaled in place: `{ s16 __row = G; __row *= sizeof(T); ... }`. GCC 2.7.2's cse shares `G * 20` and the loaded row pointer between accesses however the plain subscript is cast; a variable that is overwritten kills those entries, so the target's `sll; addu; sll; lui; lw` chain is computed again at each access while `G` and `i * 20` stay shared. A subscript that adds a constant (`rows[i + 1]`) is left plain. All sites in one child. Matched a 168-instruction N64 menu routine (KMC GCC 2.7.2 -O2) with `scaled_row_offset_halfword_copy`.",
+  "families": [
+    "table_row_offset_local_scaled_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 642,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tab>@IDENT@)\\[(?P<g>@IDENT@)\\]\\.(?P<m>@IDENT@)\\[(?P<e>(?![^\\]]*\\+ *\\d)[^\\[\\]]+)\\]\\.(?P<f>@IDENT@)[ \\t]*(?P<op>\\|=|&=|\\^=)[ \\t]*(?P<k>[^;{}]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u8"
+          }
+        },
+        {
+          "size_of": {
+            "group": "tab",
+            "as": "n"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "tab",
+            "type": "(?P<rec>\\w+) \\[\\w*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{ s16 __row = {g}; __row *= {=n}; { __typeof__(&{tab}[0].{m}[0]) __p = (({type_of:rec} *)((u8 *){tab} + __row))->{m}; __p[{e}].{f} {op} {k}; } }"
+    },
+    {
+      "match": "(?<![\\w.>&])(?P<tab>@IDENT@)\\[(?P<g>@IDENT@)\\]\\.(?P<m>@IDENT@)\\[(?P<e>(?![^\\]]*\\+ *\\d)[^\\[\\]]+)\\]\\.(?P<f>@IDENT@)[ \\t]*&(?!&)[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u8"
+          }
+        },
+        {
+          "size_of": {
+            "group": "tab",
+            "as": "n"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "tab",
+            "type": "(?P<rec>\\w+) \\[\\w*\\]"
+          }
+        }
+      ],
+      "replace": "({ s16 __row = {g}; __row *= {=n}; (({type_of:rec} *)((u8 *){tab} + __row))->{m}[{e}].{f} & {k}; })"
+    }
+  ],
+  "children": {
+    "all": "table_row_offset_local_scaled_in_place"
+  }
+}

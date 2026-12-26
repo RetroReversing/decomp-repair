@@ -1,0 +1,231 @@
+{
+  "schema": 1,
+  "id": "cast_word_triples_plain_or_staged_record_copies",
+  "description": "Three neighbouring words copied from one record to another, spelled with m2c's expanded casts, `(*(s32 *)((s8 *)d + 0xB4)) = (s32) (*(s32 *)((s8 *)s + 0x28)); ..`, as the 12-byte record assignment they were: plainly in order, with the last two stores exchanged, or with one, two or three of the words staged in temporaries by a search (also the last word of the next triple staged inside this one). A site is taken only when the target loads exactly those three offsets off one base and then stores the three, GCC's block move. The last loaded word left in an argument register and read by m2c as the next call's last argument is dropped with its prototype's parameter. expanded_cast_word_triple_copy takes only three temporaries in order without the outer parentheses. All of a function's triples go in one child: eight of them in a 231-instruction N64 object spawner (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 3420 -> 0; one alone gives 3430 to 2075.",
+  "families": [
+    "cast_word_triples_plain_or_staged_record_copies"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<stale>@IDENT@) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<s>@IDENT@) \\+ (?P<b2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*(?:do \\{ )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<d>@IDENT@) \\+ (?P<d0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);(?: \\} while \\(0\\);)?\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?P=stale);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b1",
+            "op": "==",
+            "than": "b",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b2",
+            "op": "==",
+            "than": "b",
+            "plus": 8
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s32 x, y, z; } RuleWordTriple;",
+      "replace": "{ind}*(RuleWordTriple *) ((s8 *) {d} + {d0}) = *(RuleWordTriple *) ((s8 *) {s} + {b});",
+      "drop_unused": [
+        "stale"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<d>@IDENT@) \\+ (?P<d0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<s>@IDENT@) \\+ (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*(?P<t>@IDENT@) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?P=t);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b1",
+            "op": "==",
+            "than": "b",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b2",
+            "op": "==",
+            "than": "b",
+            "plus": 8
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s32 x, y, z; } RuleWordTriple;",
+      "replace": "{ind}*(RuleWordTriple *) ((s8 *) {d} + {d0}) = *(RuleWordTriple *) ((s8 *) {s} + {b});",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<d>@IDENT@) \\+ (?P<d0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<s>@IDENT@) \\+ (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*(?P<t>@IDENT@) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<e2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<f0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<e>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<f1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<e1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<f2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?P=t);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b2",
+            "op": "==",
+            "than": "b",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "e2",
+            "op": "==",
+            "than": "e",
+            "plus": 8
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=e:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=e1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=e2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=f0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=f1:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=f2:X}\\((?P=q)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s32 x, y, z; } RuleWordTriple;",
+      "replace": "{ind}*(RuleWordTriple *) ((s8 *) {d} + {d0}) = *(RuleWordTriple *) ((s8 *) {s} + {b});\n{ind}*(RuleWordTriple *) ((s8 *) {d} + {f0}) = *(RuleWordTriple *) ((s8 *) {s} + {e});",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<s>@IDENT@) \\+ (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*(?P<u>@IDENT@) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*(?P<v>@IDENT@) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<d>@IDENT@) \\+ (?P<d0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?P=t);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?P=u);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?P=v);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b1",
+            "op": "==",
+            "than": "b",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b2",
+            "op": "==",
+            "than": "b",
+            "plus": 8
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s32 x, y, z; } RuleWordTriple;",
+      "replace": "{ind}*(RuleWordTriple *) ((s8 *) {d} + {d0}) = *(RuleWordTriple *) ((s8 *) {s} + {b});",
+      "drop_unused": [
+        "t",
+        "u",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<u>@IDENT@) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<s>@IDENT@) \\+ (?P<b1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*(?P<v>@IDENT@) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<d>@IDENT@) \\+ (?P<d0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?P=u);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?P=v);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b1",
+            "op": "==",
+            "than": "b",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b2",
+            "op": "==",
+            "than": "b",
+            "plus": 8
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s32 x, y, z; } RuleWordTriple;",
+      "replace": "{ind}*(RuleWordTriple *) ((s8 *) {d} + {d0}) = *(RuleWordTriple *) ((s8 *) {s} + {b});",
+      "drop_unused": [
+        "u",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<d>@IDENT@) \\+ (?P<d0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<s>@IDENT@) \\+ (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b1",
+            "op": "==",
+            "than": "b",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b2",
+            "op": "==",
+            "than": "b",
+            "plus": 8
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s32 x, y, z; } RuleWordTriple;",
+      "replace": "{ind}*(RuleWordTriple *) ((s8 *) {d} + {d0}) = *(RuleWordTriple *) ((s8 *) {s} + {b});"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<d>@IDENT@) \\+ (?P<d0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<s>@IDENT@) \\+ (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);\\s*\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) = (?:\\(s32\\) )?\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b1",
+            "op": "==",
+            "than": "b",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b2",
+            "op": "==",
+            "than": "b",
+            "plus": 8
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s32 x, y, z; } RuleWordTriple;",
+      "replace": "{ind}*(RuleWordTriple *) ((s8 *) {d} + {d0}) = *(RuleWordTriple *) ((s8 *) {s} + {b});"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<args>[^;(){}]*), @SAME:stale@\\)",
+      "companion": true,
+      "replace": "{f}({args})"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[^\\n;(){}]*\\b)(?P<fn>@SAME:f@)\\((?P<ps>[^;(){}]*), s32\\);",
+      "companion": true,
+      "replace": "{head}{fn}({ps});"
+    }
+  ],
+  "children": {
+    "all": "cast_word_triples_plain_or_staged_record_copies"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "addressed_global_store_volatile_cast",
+  "description": "A plain store to a scalar global, `G = v;`, where the target builds G's address and stores through it (`lui $v1, %hi(G); addiu $v1, $v1, %lo(G); ..; sb $zero, 0x0($v1)`) instead of `lui $at, %hi(G); sb $zero, %lo(G)($at)`: the store twin of addressed_global_read_volatile_cast. GCC 2.7.2's combine folds the address into a plain store (and into one to a scalar declared volatile), but not into a volatile store whose address was expanded into a register, so the game's G was an element of a volatile array, a flag another thread waits on. Written `*(volatile T *)&G = v;` with T from the store's width. Case: a 127-instruction N64 frame-buffer and thread setup (gcc-2.7.2-kmc -O2 -mips3): alone 1205 -> 525, a step of 1205 -> 0.",
+  "families": [
+    "addressed_global_store_volatile_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<g>@IDENT@) = (?P<v>[^=;{}\\n][^;{}\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\n(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?sb \\$\\w+, 0x0\\((?P=r)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s8|u8|char|signed char|unsigned char"
+          }
+        }
+      ],
+      "replace": "{ind}*(volatile s8 *)&{g} = {v};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<g>@IDENT@) = (?P<v>[^=;{}\\n][^;{}\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\n(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?sh \\$\\w+, 0x0\\((?P=r)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16|u16|short|unsigned short"
+          }
+        }
+      ],
+      "replace": "{ind}*(volatile s16 *)&{g} = {v};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<g>@IDENT@) = (?P<v>[^=;{}\\n][^;{}\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\n(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?sw \\$\\w+, 0x0\\((?P=r)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32|u32|int|unsigned int"
+          }
+        }
+      ],
+      "replace": "{ind}*(volatile s32 *)&{g} = {v};"
+    }
+  ],
+  "children": {
+    "all": "addressed_global_store_volatile_cast"
+  }
+}

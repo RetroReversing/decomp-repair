@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "void_call_result_inside_next_statement",
+  "description": "A callee declared `void` whose `$v0` the next statement uses inside an expression, as m2c's unset local: `step(); turn(v, ((unset_v0 << 0xA) & 0x7FFF) + 0x4000);` is `turn(v, ((step() << 0xA) & 0x7FFF) + 0x4000);` with `step` declared `s32` (a matched callee that ends with another function's result, a random number's step above all). The draft shifts a word nothing sets. void_call_result_read_as_unset_v0 takes a copy of the result, m2c_unset_v0_passed_to_next_call the result as the whole argument and m2c_unset_result_added_after_call a sum it is added to. Every site of the function goes in one child. Case: a 412-instruction N64 exhaust-particle updater, KMC GCC 2.7.2.",
+  "families": [
+    "void_call_result_inside_next_statement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}\\n]*)\\);\\n(?P<b>[ \\t]*(?!if\\b|while\\b|for\\b|return\\b)(?![^;\\n]*\\bunset_v0\\b[^;\\n]*\\bunset_v0\\b)[^;{}\\n]*[(+\\-*/&|^<>~!][ \\t]*)(?P<u>unset_v0)(?P<r>[ \\t]*(?:<<|>>|[&|^*/%+\\-<>])[^;{}\\n]*;)",
+      "replace": "{b}{f}({a}){r}",
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "companion": true,
+      "match": "^(?P<h>[ \\t]*(?:extern )?)void (?P<f>@SAME:f@)\\(",
+      "replace": "{h}s32 {f}("
+    }
+  ],
+  "children": {
+    "all": "void_call_result_inside_next_statement"
+  }
+}

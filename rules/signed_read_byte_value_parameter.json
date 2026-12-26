@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "id": "signed_read_byte_value_parameter",
+ "description": "A byte parameter m2c typed `u8` (KMC GCC 2.7.2 loads it from the stack with `lbu`) that the function only ever reads as `(s8) p`: the parameter is `s8`. A `u8` keeps the byte home and tests the byte; an `s8` is widened once with `sll 24; sra 24` in front of a loop that tests it. A read without the cast, or a write, refuses it. Case: a 207-instruction N64 grid line walk (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1354 -> 15 once its loops are `for`s; nothing on m2c's goto form.",
+ "families": [
+  "signed_read_byte_value_parameter"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 94,
+ "gate": [
+  {
+   "asm_has": [
+    "sra"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "\\(s8\\)[ \\t]*(?P<p>@IDENT@)\\b(?![ \\t]*(?:\\(|\\[|->|\\.))",
+   "present": true,
+   "required": true,
+   "replace": "(s8) {p}"
+  },
+  {
+   "in": "signature",
+   "match": "\\bu8(?P<sp>[ \\t]+)@SAME:p@\\b",
+   "required": true,
+   "replace": "s8{sp}{same:p}"
+  }
+ ],
+ "children": {
+  "all": "signed_read_byte_value_parameter"
+ }
+}

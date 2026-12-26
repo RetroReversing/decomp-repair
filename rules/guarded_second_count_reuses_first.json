@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "guarded_second_count_reuses_first",
+  "description": "A second counter zeroed inside its loop's guard, `half = n / 2; .. if (T) { m = 0; do { .. m += 1; .. } while (..); }`, where the first count is dead after the division: one local, zeroed right after the division, `half = n / 2; n = 0; .. if (T) { do { .. n += 1; ..`. The target zeroes the first count's own saved register between the division's steps (`sll $v1, $s3, 16; addu $s3, $zero, $zero; sra`). disjoint_local_merge joins the two only when the zero already stands outside the guard, and joining them in place is worse (585). Case: a 167-instruction N64 list drawer (KMC GCC 2.7.2 -O2): 380 -> 295, on the way to 0.",
+  "families": [
+    "guarded_second_count_reuses_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "move"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = (?P<c>@IDENT@) / (?P<k>0x[0-9A-Fa-f]+|\\d+);(?P<mid>(?:(?!\\b(?P=c)\\b)[^{}])*?\\{\\n)[ \\t]*(?P<h>@IDENT@) = 0;\\n(?P<loop>[ \\t]*do \\{)(?![\\s\\S]*\\b(?P=c)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "s16"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{h} ="
+          }
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<r>\\$s\\d), 16\\n(?:addu (?P=r), \\$zero, \\$zero|move (?P=r), \\$zero)$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){h}\\b",
+          "replace": "{c}"
+        }
+      ],
+      "replace": "{lead}{d} = {c} / {k};\n{lead}{c} = 0;{mid}{loop}"
+    }
+  ],
+  "children": {
+    "all": "guarded_second_count_reuses_first"
+  }
+}

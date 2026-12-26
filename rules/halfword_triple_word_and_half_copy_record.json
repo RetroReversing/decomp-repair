@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "halfword_triple_word_and_half_copy_record",
-  "description": "A record of three halfwords copied through pointers with alignment 2: KMC GCC moves it as an unaligned word (lwl/lwr, swl/swr) and an `lh`/`sh` for the tail, both loads before the first store. m2c drafts the two halves, `M2C_FIELD(d, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(s, M2C_UNK *, K)); M2C_FIELD(d, s16 *, 4) = M2C_FIELD(s, s16 *, K + 4);`, and searches settle on a packed word struct and a halfword store, `*d = *(U32P *) (s + K); *(s16 *) ((s8 *) d + 4) = *(s16 *) (s + K + 4);`, whose tail is `lhu` after the store. Written as one assignment each, `*(HalfwordTriple *) d = *(HalfwordTriple *) (s + K);`. m2c_halfword_triple_unaligned_copy_record takes only a triple read from data into three frame locals. Case: a 26-instruction N64 leaf that copies two such vectors out of a table's row (KMC GCC 2.7.2 -O2 -mips3), 410 -> 0.",
+  "description": "A record of three halfwords copied through pointers with alignment 2: KMC GCC moves it as an unaligned word (lwl/lwr, swl/swr) and an `lh`/`sh` for the tail, both loads before the first store. m2c drafts the two halves, `M2C_FIELD(d, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(s, M2C_UNK *, K)); M2C_FIELD(d, s16 *, 4) = M2C_FIELD(s, s16 *, K + 4);`, and searches settle on a packed word struct and a halfword store, `*d = *(U32P *) (s + K); *(s16 *) ((s8 *) d + 4) = *(s16 *) (s + K + 4);`, whose tail is `lhu` after the store. Written as one assignment each, `*(HalfwordTriple *) d = *(HalfwordTriple *) (s + K);`. m2c_halfword_triple_unaligned_copy_record takes only a triple read from data into three frame locals. Case: a 26-instruction N64 leaf that copies two such vectors out of a table's row (KMC GCC 2.7.2 -O2 -mips3), 410 -> 0. Also the whole copy through one packed six-byte record, `*(Hdr6 *) &p->m0 = *(Hdr6 *) q;` with `struct { s32 v; s16 w; } __attribute__((packed))`, whose tail GCC moves as two bytes (`lb`/`sb` twice): only where the target has `lwl/lwr/lh` and then `swl/swr/sh`. Case: a 133-instruction N64 effect-slot setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3375 -> 3055 alone.",
   "families": [
     "halfword_triple_word_and_half_copy_record"
   ],
@@ -41,6 +41,16 @@
       ],
       "declare_above": "typedef struct { s16 v[3]; } HalfwordTriple;",
       "replace": "{lead}*(HalfwordTriple *) {d} = *(HalfwordTriple *) ({s} + {k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>(?!HalfwordTriple\\b)@IDENT@) \\*\\) ?(?P<d>&?@IDENT@(?:->@IDENT@)?) = \\*\\((?P=t) \\*\\) ?(?P<s>&?@IDENT@(?:->@IDENT@)?);",
+      "where": [
+        {
+          "asm_matches": "^lwl (?P<w>\\$\\w+), (?:0x)?0\\((?P<a>\\$\\w+)\\)\\nlwr (?P=w), (?:0x)?3\\((?P=a)\\)\\nlh (?P<h>\\$\\w+), (?:0x)?4\\((?P=a)\\)\\nswl (?P=w), \\w+\\((?P<b>\\$\\w+)\\)\\nswr (?P=w), \\w+\\((?P=b)\\)\\nsh (?P=h), \\w+\\((?P=b)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s16 v[3]; } HalfwordTriple;",
+      "replace": "{lead}*(HalfwordTriple *) {d} = *(HalfwordTriple *) {s};"
     }
   ],
   "children": {

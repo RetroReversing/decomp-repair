@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "indexed_word_table_offset_member_array",
+  "description": "`T[i + 0x1B]` of a word table, where the target adds the scaled index to the table and leaves the constant in the load (`addu $v0, $v0, $v1`, `lw $v1, 0x6C($v0)`): the word is in an array inside a record, `((struct { u8 pad[0x6C]; s32 v[1]; } *) T)->v[i]`. The same address. GCC adds the 0x1B to a subscript before it scales it, and keeps a member's distance for the load. Case: an N64 menu builder reading a slot's status behind a header (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -mfp64), the last step of typed_record_loops' child: 250 -> 0.",
+  "families": [
+    "indexed_word_table_offset_member_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&\\]])(?P<b>@IDENT@)\\[(?P<i>[^\\[\\];,+?{}]+) \\+ (?P<k>0x[0-9A-Fa-f]+)\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?P<el>s32|u32|int) \\[\\w*\\]"
+          }
+        },
+        {
+          "asm_matches": "^l[wbh]\\w* \\$\\w+, 0x{=hex(k) * 4:X}\\(\\$(?!sp\\b)\\w+\\)"
+        }
+      ],
+      "replace": "((struct { u8 pad[0x{=hex(k) * 4:X}]; {type_of:el} v[1]; } *) {b})->v[{i}]"
+    }
+  ],
+  "children": {
+    "all": "indexed_word_table_offset_member_array"
+  }
+}

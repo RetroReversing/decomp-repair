@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "record_cursor_start_index_in_one_sum",
+  "description": "A record cursor set to a list held in another record and then advanced by the first index, `rec = (T *) col->records; rec += start;`, written as one sum, `rec = (T *) col->records + start;`. In two statements the list is loaded straight into the cursor. In one, the load has a temporary of its own, which local allocation puts in `$v1`; the cursor's copy from it makes `$v1` the register the cursor prefers, and the others that live beside it keep clear of it. Case: a 209-instruction N64 collision test (SN GCC 2.8.1 -G0 -mips3 -O2 -ffast-math): 180 -> 60, all its integer registers right.",
+  "families": [
+    "record_cursor_start_index_in_one_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<b>(?:\\(\\w+ \\*\\) ?)?@IDENT@->@IDENT@);[ \\t]*\\n[ \\t]*(?P=r) \\+= (?P<i>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{r} = {b} + {i};"
+    }
+  ],
+  "children": {
+    "all": "record_cursor_start_index_in_one_sum"
+  }
+}

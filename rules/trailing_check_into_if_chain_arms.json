@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "trailing_check_into_if_chain_arms",
+  "description": "In a loop, `if (A) { ..; v = f(..); } else if (B) { .. } if (v == K) { g(..); }`: the check after the chain written at the end of the first arm and again in the other, `if (A) { ..; v = f(..); if (v == K) { .. } } else { if (B) { .. } if (v == K) { .. } }`. GCC 2.7.2's loop.c hoists a compared constant only when two compares in the loop share it, and jump2 then merges the two copies back into one: the target has one compare, against a constant kept in a saved register (`addiu $s5, $zero, -8` before the loop, `bne $s0, $s5` in it), where ours loads the constant beside the compare and gives the saved register to another value (KMC GCC 2.7.2 -G0 -mips3 -O2, 1120 -> 0).",
+  "families": [
+    "trailing_check_into_if_chain_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<a>[^;{}]+?)\\)\\s*\\{(?P<s>[^{}]*?\\b(?P<v>@IDENT@)\\s*=\\s*[^;{}=][^;{}]*;)\\s*\\}\\s*else\\s+(?P<arm>if\\s*\\([^;{}]+?\\)\\s*\\{@BODY@\\})\\s*(?P<check>if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<k>-?\\w+)\\s*\\)\\s*\\{[^{}]*\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$(?:s\\d|fp)), \\$zero, (?:-0x|0x)"
+        }
+      ],
+      "replace": "{lead}if ({a}) {{s}\n{lead}    {check}\n{lead}} else {\n{lead}    {arm}\n{lead}    {check}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "trailing_check_into_if_chain_arms"
+  }
+}

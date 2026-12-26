@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_masked_halfword_counter_do_for",
+  "description": "m2c's counted loop over a halfword counter whose body leaves through gotos: `v = 0; do { .. v += 1; goto L2; .. goto L1; .. L1: v += 1; L2: w = v & 0xFFFF; } } while (w < 8U);` with a word `v` read as `v & 0xFFFF`, written as the loop it was, `for (v = 0; v < 8; v++)` over a `u16 v` with `continue` for the gotos and each arm's own copy of the step dropped. KMC GCC 2.7.2 duplicates the step into the arms (`j; addiu $s2, $s2, 1`) and masks the counter at the head and the test by itself; with the word counter the loop is no counted one and the arms keep values in other registers. A 138-instruction N64 sound-slot update: 1315 -> 1010, then 0 with the record's last word split in two halfwords (word_member_low_half_macro_split).",
+  "families": [
+    "m2c_goto_masked_halfword_counter_do_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?:s32|u32|int) (?P<v>@IDENT@);(?=[\\s\\S]*?@IDENT@:\\s*(?P=v) \\+= 1;\\s*@IDENT@:\\s*(?P<w>@IDENT@) = (?P=v) & 0xFFFF;[\\s}]*\\} while \\((?P=w) < [0-9]+U?\\);)",
+      "replace": "{i}u16 {v};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 0;\\s*do \\{(?=[\\s\\S]*?@IDENT@:\\s*(?P=v) \\+= 1;\\s*@IDENT@:\\s*(?P<w>@IDENT@) = (?P=v) & 0xFFFF;[\\s}]*\\} while \\((?P=w) < (?P<n>[0-9]+)U?\\);)",
+      "replace": "{i}for ({v} = 0; {v} < {n}; {v}++) {"
+    },
+    {
+      "match": "^[ \\t]*(?P<a>@IDENT@):\\s*(?P<v>@IDENT@) \\+= 1;\\s*(?P<b>@IDENT@):\\s*(?P<w>@IDENT@) = (?P=v) & 0xFFFF;(?P<c>[\\s}]*\\}) while \\((?P=w) < [0-9]+U?\\);",
+      "replace": "{c}"
+    },
+    {
+      "match": "(?P<v>@IDENT@) \\+= 1;\\s*goto (?P<b>@IDENT@);(?=[\\s\\S]*?@IDENT@:\\s*(?P=v) \\+= 1;\\s*(?P=b):\\s*(?P<w>@IDENT@) = (?P=v) & 0xFFFF;[\\s}]*\\} while \\((?P=w) < [0-9]+U?\\);)",
+      "replace": "continue;"
+    },
+    {
+      "match": "goto (?P<l>@IDENT@);(?=[\\s\\S]*?(?:(?P=l):\\s*(?P<v>@IDENT@) \\+= 1;\\s*@IDENT@|@IDENT@:\\s*(?P<v2>@IDENT@) \\+= 1;\\s*(?P=l)):\\s*(?P<w>@IDENT@) = @IDENT@ & 0xFFFF;[\\s}]*\\} while \\((?P=w) < [0-9]+U?\\);)",
+      "replace": "continue;"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) \\+= 1;\\s*(?P<w>@IDENT@) = (?P=v) & 0xFFFF;[ \\t]*\\n(?=[\\s\\S]*?@IDENT@:\\s*(?P=v) \\+= 1;\\s*@IDENT@:\\s*(?P=w) = (?P=v) & 0xFFFF;[\\s}]*\\} while \\((?P=w) < [0-9]+U?\\);)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) \\+= 1;[ \\t]*\\n(?=[\\s\\S]*?@IDENT@:\\s*(?P=v) \\+= 1;\\s*@IDENT@:\\s*(?P<w>@IDENT@) = (?P=v) & 0xFFFF;[\\s}]*\\} while \\((?P=w) < [0-9]+U?\\);)",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<w>@IDENT@) = (?P<v>@IDENT@) & 0xFFFF;[ \\t]*\\n(?=[\\s\\S]*?@IDENT@:\\s*(?P=v) \\+= 1;\\s*@IDENT@:\\s*(?P=w) = (?P=v) & 0xFFFF;[\\s}]*\\} while \\((?P=w) < [0-9]+U?\\);)",
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<v>@IDENT@) & 0xFFFF\\b(?=[\\s\\S]*?@IDENT@:\\s*(?P=v) \\+= 1;\\s*@IDENT@:\\s*(?P<w>@IDENT@) = (?P=v) & 0xFFFF;[\\s}]*\\} while \\((?P=w) < [0-9]+U?\\);)",
+      "replace": "{v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_masked_halfword_counter_do_for"
+  }
+}

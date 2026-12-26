@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_arm_constant_kept_by_dead_test_next",
+  "description": "An arm's small constant (`if (g == 2) x = 0; else x = g + 1;`) that the target loads into a low register and then copies to x's high one: the constant goes through a word that a later statement sets again (a flag mask, a zero), with a test after it that is never true. Without the test cse hands the constant straight to x and reload picks the scratch; with it the word is a value of its own, in the register it has further down. Taken only for a word that is not read before that later statement. Here the second word set to a number after the choice, as `thumb_arm_constant_kept_by_dead_test` takes the first. GBA, old_agbcc -mthumb-interwork -O2: 2080 -> 475, and the fence solver takes that to 0.",
+  "families": [
+    "thumb_arm_constant_kept_by_dead_test_next"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 713,
+  "sites": [
+    {
+      "match": "\\bif \\((?P<g>@IDENT@) == (?P<c>\\d\\w*)\\)\\s*\\{?\\s*(?P<x>@IDENT@) = (?P<k>\\d\\w*);\\s*\\}?\\s*else\\s*(?P<other>\\{\\s*(?P=x) = [^;{}]+;\\s*\\}|(?P=x) = [^;{}]+;)(?=[\\s\\S]*?[;{}]\\s*@IDENT@ = \\d\\w*;[\\s\\S]*?[;{}]\\s*(?P<v>@IDENT@) = \\d\\w*;)",
+      "where": [
+        {
+          "set_before_next_read": "v"
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "g",
+              "x"
+            ]
+          }
+        }
+      ],
+      "replace": "{ u32 __tested = {g}; if ({g} == {c}) { {v} = {k}; if ((u16)__tested & 0x10000) {v} = __tested; {x} = {v}; } else {other} }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_arm_constant_kept_by_dead_test_next",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

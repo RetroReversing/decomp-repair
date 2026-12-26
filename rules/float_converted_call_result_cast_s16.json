@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "float_converted_call_result_cast_s16",
+  "description": "A call's word result that is only made a float, `s32 sins(s32); .. (f32) ((f64) sins(i & 0xFFFF) * K)`, where the target sign-extends it first (`jal sins; ..; sll $v0, $v0, 16; ..; sra $v0, $v0, 16; mtc1 $v0`), read as a halfword, `(f64) (s16) sins(..)`: the callee returns `s16` and the draft's prototype is a word too wide (a cast says it without touching a prototype the header may hold). KMC GCC 2.7.2 on the N64: 200 to 0, the last step of a rotation matrix.",
+  "families": [
+    "float_converted_call_result_cast_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<c>\\(f(?:32|64)\\)) ?(?P<f>@IDENT@)\\((?=[^;\\n]*\\) \\* )",
+      "replace": "{c} (s16) {f}(",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\n[^\\n]*\\nsll \\$v0, \\$v0, 16\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sra \\$v0, \\$v0, 16\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?mtc1 \\$v0, \\$f\\w+$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_converted_call_result_cast_s16"
+  }
+}

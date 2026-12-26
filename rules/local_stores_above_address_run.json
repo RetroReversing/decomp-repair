@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "local_stores_above_address_run",
+  "description": "A frame record filled with a run of symbol addresses (`a[14] = D_1; a[15] = D_2; ..`) and then with a few locals (`a[13] = (s32) (p); a[12] = (s32) (q); a[1] = arg0;`), as m2c writes it from the target's order: the locals' stores before the addresses. GCC 2.7.2's scheduler sinks the stores of values already in registers below the `lui; addiu; sw` triples, last address store in the `jal`'s slot, so a target that ends the run with them had them first; written last they stay after the last address store and `addiu $a0, $sp, K` sinks too. An N64 set-up function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), with its record copies written whole: 125 -> 120, then `explicit_loop_backedge` 20 and one statement swap 0.",
+  "families": ["local_stores_above_address_run"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "^(?P<run>[ \\t]*(?P<a>@IDENT@)\\[\\d+\\] = &?D_\\w+;[^(){}]+?\\n)(?P<s1>[ \\t]*(?P=a)\\[\\d+\\] = \\(s32\\) ?\\(?(?P<p1>@IDENT@)\\)?;[ \\t]*\\n)(?P<s2>[ \\t]*(?P=a)\\[\\d+\\] = \\(s32\\) ?\\(?(?P<p2>@IDENT@)\\)?;[ \\t]*\\n)(?P<s3>(?:[ \\t]*(?P=a)\\[\\d+\\] = \\(s32\\) ?\\(?@IDENT@\\)?;[ \\t]*\\n)?)(?P<s4>(?:[ \\t]*(?P=a)\\[\\d+\\] = (?:arg\\d+|@IDENT@);[ \\t]*\\n)?)",
+      "where": [
+        {"asm_matches": "^jal \\w+\\nsw \\$\\w+, \\w+\\(\\$sp\\)$"}
+      ],
+      "replace": "{s1}{s2}{s3}{s4}{run}"
+    }
+  ],
+  "children": {"all": "local_stores_above_address_run"}
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "byte_row_scalar_store_width",
+  "description": "A word or halfword stored through a row of bytes, `*((((u8 (*)[4])list)[i])) = p;`, as the element it is: `((s32 *) list)[i] = (s32) p;`. A draft that knows only the scale of an index writes the element as an array of that many bytes; dereferencing the row then stores one byte (`sb`) where the target stores all of them. Taken only when the target indexes with that scale (`sll` by 2 with a `sw`, by 1 with an `sh`). Case: a 740-instruction N64 script loader (IDO 5.3 -O2 -mips2), three sites: 2949 -> 2559.",
+  "families": [
+    "byte_row_scalar_store_width"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w)\\]] )\\*(?P<o>\\(*)\\(\\(u8 \\(\\*\\)\\[4\\]\\) ?(?P<b>@IDENT@)\\)\\[(?P<i>[\\w.]+)\\](?P<c>\\)*) = (?P<e>[^;{}=]+);",
+      "replace": "((s32 *) {b})[{i}] = (s32) {e};",
+      "where": [
+        {
+          "asm_matches": "^sll [^\\n]+, 0?x?2$[\\s\\S]*?^sw "
+        }
+      ]
+    },
+    {
+      "match": "(?<![\\w)\\]] )\\*(?P<o>\\(*)\\(\\(u8 \\(\\*\\)\\[2\\]\\) ?(?P<b>@IDENT@)\\)\\[(?P<i>[\\w.]+)\\](?P<c>\\)*) = (?P<e>[^;{}=]+);",
+      "replace": "((s16 *) {b})[{i}] = {e};",
+      "where": [
+        {
+          "asm_matches": "^sll [^\\n]+, 0?x?1$[\\s\\S]*?^sh "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "byte_row_scalar_store_width"
+  }
+}

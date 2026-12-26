@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "state_field_start_reads_uncached",
+  "description": "A change of a state field that keeps the new value in a local over two constant stores, `t = F(p, 0xBC); F(p, 0xA0) = 1; F(p, 0xA4) = 0; if (F(p, 0xA8) != t) { F(p, 0xA8) = t; .. }`, written with the field read where it is compared and where it is stored (an animation or mode setter macro, opened once per use). GCC joins the two reads again, but the first load of the pair is then the compare's left side, and a block that already compared the value keeps its own load. Every site goes in one child, since the copies' tails are cross-jumped. Case: a 305-instruction N64 camera controller with seven copies (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 620 -> 180; frame_vector_middle_load_in_order then gives 0.",
+  "families": [
+    "state_field_start_reads_uncached"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:(?:s32|u32|int) )?(?P<t>@IDENT@) = (?P<load>@IDENT@\\([^;=\\n]*\\)|@IDENT@->[^;=\\n(]*|\\*\\([^;=\\n]*\\));\\n(?P<mid>[^\\n{}=;]+ = -?\\w+;\\n[^\\n{}=;]+ = -?\\w+;\\n)(?P<test>[ \\t]*if \\([^\\n{};=!]+ != )(?P=t)(?P<open>\\) \\{\\n[^\\n{}=;]+ = )(?P=t);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{mid}{test}{load}{open}{load};",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "state_field_start_reads_uncached"
+  }
+}

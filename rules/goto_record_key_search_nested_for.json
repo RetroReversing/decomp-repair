@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "goto_record_key_search_nested_for",
+  "description": "m2c's goto form of a search for the record whose bytes equal a typed sequence, counters masked at each use (`i & 0xFFFF`): outer `L1: S = 1; j = 0; if (N > 0) { t = 0; L2: if (A[(i & 0xFFFF) * K + t] == B[t]) { j += 1; t = j & 0xFFFF; if (t < N) goto L2; } else { S = 0; } } if (!S) { i += 1; if (E == 0) goto L3; goto L1; } goto L4;`, written as two `for` loops over `u16` counters that leave with `break`: `for (i = 0; E != 0; i++) { S = 1; for (j = 0; j < N; j++) { if (A[i * K + j] != B[j]) { S = 0; break; } } if (S) { break; } }`. GCC 2.7.2 then copies the exit tests and hoists the row's address, as the target has it. Case: an N64 button-sequence reader, 4855 -> 3220.",
+  "families": [
+    "goto_record_key_search_nested_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\([^;{}]+ != 0\\) \\{\\n(?P<L1>@IDENT@):\\n[ \\t]*(?P<s>@IDENT@) = 1;\\n[ \\t]*(?P<j>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>[^;{}<>]+) > 0\\) \\{\\n[ \\t]*(?P<t>@IDENT@) = 0;\\n(?P<L2>@IDENT@):\\n[ \\t]*if \\((?P<a>@IDENT@)\\[\\((?P=i) & 0xFFFF\\) \\* (?P<k>\\w+) \\+ (?P=t)\\] == (?P<b>@IDENT@)\\[(?P=t)\\]\\) \\{\\n[ \\t]*(?P=j) \\+= 1;\\n[ \\t]*(?P=t) = (?P=j) & 0xFFFF;\\n[ \\t]*if \\(\\((?P=j) & 0xFFFF\\) < (?P=n)\\) \\{\\s*goto (?P=L2);\\s*\\}\\s*\\} else \\{\\s*(?P=s) = 0;\\s*\\}\\s*\\}\\s*if \\(!\\((?P=s) & 0xFF\\)\\) \\{\\s*(?P=i) \\+= 1;\\s*if \\((?P<e>[^;{}]+) == 0\\) \\{\\s*goto (?P<L3>@IDENT@);\\s*\\}\\s*goto (?P=L1);\\s*\\}\\s*goto (?P<L4>@IDENT@);\\s*\\}\\n(?P=L3):\\n(?P<rest>[ \\t]*if \\(!\\((?P=s) & 0xFF\\)\\) \\{[^{}]*\\}\\n)(?P=L4):\\n",
+      "replace": "{l}for ({i} = 0; {e} != 0; {i}++) {\n{l}    {s} = 1;\n{l}    for ({j} = 0; {j} < {n}; {j}++) {\n{l}        if ({a}[{i} * {k} + {j}] != {b}[{j}]) {\n{l}            {s} = 0;\n{l}            break;\n{l}        }\n{l}    }\n{l}    if ({s} & 0xFF) {\n{l}        break;\n{l}    }\n{l}}\n{rest}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<v>@SAME:i@);",
+      "companion": true,
+      "replace": "{l}u16 {v};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<v>@SAME:j@);",
+      "companion": true,
+      "replace": "{l}u16 {v};"
+    }
+  ],
+  "children": {
+    "all": "goto_record_key_search_nested_for"
+  }
+}

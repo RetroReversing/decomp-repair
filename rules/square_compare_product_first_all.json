@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "square_compare_product_first_all",
+  "description": "A squared value compared with a scaled one, `(k * d) <= (t * t)`, written with the square first, `(t * t) >= (k * d)`, at every such test of the function at once. The comparison is the same (false for a NaN either way); GCC evaluates the side written first first, so the square is made before the product (`mul.s $f2, $f8, $f8; mul.s $f0, $f20, $f0; c.le.s $f0, $f2`). float_compare_sides_swap offers one test at a time, 15 points each. Case: an N64 view-cone test of a box's eight corners, 368 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 400 -> 280.",
+  "families": [
+    "square_compare_product_first_all"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<p>\\(?@IDENT@ \\* @IDENT@\\)?) <= (?P<q>\\((?P<t>@IDENT@) \\* (?P=t)\\)|(?P<u>@IDENT@) \\* (?P=u))\\)",
+      "replace": "({q} >= {p})"
+    }
+  ],
+  "children": {
+    "all": "square_compare_product_first_all"
+  }
+}

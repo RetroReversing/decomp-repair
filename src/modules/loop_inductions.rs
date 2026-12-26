@@ -90,6 +90,12 @@ pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
                 return 1;
             }
         }
+        // an element m2c would have written `&arg2[x]`: a masked number it adds as it is counts bytes
+        let named = |n: &str| ["arg", "var_", "temp_"].iter().any(|p| n.strip_prefix(p).map_or(false, |r| !r.is_empty()));
+        let masked = |e: &E| matches!(e, E::Bin("&", _, _));
+        if matches!(p, E::Id(n) if cx.is_local(n) && named(n)) && matches!(&l.t[..], [(a, 1)] if masked(a)) {
+            return 1;
+        }
         let g = grain(&l, cx, &set, 3);
         if g == 0 || g % z != 0 {
             return z;
@@ -326,6 +332,8 @@ fn step_statement(x: &str, c: i64, cx: &Cx) -> S {
 }
 
 struct Rewrite<'a> {
+    /// What each held before the first pass, where the loop leaves that alone.
+    starts: &'a BTreeMap<String, Lin>,
     cx: &'a Cx,
     steps: &'a Steps,
     counter: &'a str,
@@ -365,6 +373,17 @@ impl Rewrite<'_> {
         if t.ptr > 0 {
             if l == Lin::default() {
                 return id(x);
+            }
+            // `i = n - 1; p = &r->t[i];`, both stepping down: `&r->t[i]` with no `n` in it
+            if let Some(from) = self.starts.get(x).filter(|f| f.t.len() > 1) {
+                let at = from.clone().add(&l, 1);
+                if let Some(b) = at.t.iter().position(|t| t.1 == 1 && matches!(&t.0, E::Id(_) | E::Mem(..)) && self.cx.ty(&t.0).map_or(false, |t| t.ptr > 0 || !t.dims.is_empty())) {
+                    let mut rest = at.clone();
+                    let (base, _) = rest.t.remove(b);
+                    if matches!(&rest.t[..], [(i, _)] if *i == id(self.counter)) {
+                        return cast(t.clone(), bin("+", cast(Ty::to("s8"), base), rest.show()));
+                    }
+                }
             }
             cast(t.clone(), bin("+", cast(Ty::to("s8"), id(x)), l.show()))
         } else {
@@ -649,7 +668,16 @@ impl Loops<'_> {
             _ => None,
         };
         // the counter: an integer that steps by one from a known start, the one the test reads first
-        let start = |x: &str| known.get(x).filter(|l| l.t.iter().all(|t| !written.iter().any(|w| uses(&t.0, w)) && !self.cx.loads(&t.0))).cloned();
+        // (`i = n - 1; p = &t[i];`: where `p` starts, said with what the loop leaves alone)
+        let fixed_start = |x: &str| {
+            known.get(x).map(|l| {
+                l.t.iter().fold(Lin { t: vec![], c: l.c }, |acc, (a, k)| match a {
+                    E::Id(n) if n != x && written.contains(n) && known.contains_key(n) => acc.add(&known[n], *k),
+                    a => acc.add(&Lin::atom(a.clone()), *k),
+                })
+            })
+        };
+        let start = |x: &str| fixed_start(x).filter(|l| l.t.iter().all(|t| !written.iter().any(|w| uses(&t.0, w)) && !self.cx.loads(&t.0)));
         let mut family: BTreeMap<String, (String, i64)> = BTreeMap::new();
         let mut kept: Vec<String> = vec![];
         if self.cursors {
@@ -702,6 +730,13 @@ impl Loops<'_> {
             pick.push((if in_test { 0 } else { 4 } + if *c < 0 { 2 } else { 0 } + !plain as i32, x.clone()));
         }
         pick.sort();
+        // `t[n] = v; j -= 1; n += 1;` until `j` is -1, with `n` read after the loop: nothing here is said with a counter
+        let after = live.after_loop(s);
+        let counts = |x: &String| steps[x] == 1 && start(x).is_none() && self.cx.vars[x].ptr == 0 && after.as_ref().map_or(false, |a| a.contains(x));
+        let down = |x: &String| steps[x] == -1 && test.map_or(false, |t| uses(t, x));
+        if !self.cursors && steps.len() == 2 && steps.keys().any(counts) && steps.keys().any(down) {
+            return None;
+        }
         let mut before = vec![];
         let starts: BTreeMap<String, Lin> = steps.keys().filter_map(|x| Some((x.clone(), start(x)?))).collect();
         let up = steps.values().filter(|c| **c > 0).count();
@@ -724,14 +759,17 @@ impl Loops<'_> {
                 let fixed = match t {
                     E::Bin("<" | ">" | "<=" | ">=" | "==" | "!=", a, b) => {
                         let l = self.cx.lin(a).add(&self.cx.lin(b), -1);
-                        let l = l.t.iter().fold(Lin { t: vec![], c: l.c }, |acc, (a, k)| match a {
-                            E::Id(n) => match known.get(n) {
-                                Some(v) => acc.add(v, *k),
-                                None => acc.add(&Lin::atom(a.clone()), *k),
-                            },
-                            a => acc.add(&Lin::atom(a.clone()), *k),
-                        });
-                        l.constant().is_some()
+                        // (`p = q; .. while (p < q + 0x54)`: what `q` was loaded from doesn't matter)
+                        let from = |all: bool| {
+                            l.t.iter().fold(Lin { t: vec![], c: l.c }, |acc, (a, k)| match a {
+                                E::Id(n) => match known.get(n).filter(|_| all || steps.contains_key(n)) {
+                                    Some(v) => acc.add(v, *k),
+                                    None => acc.add(&Lin::atom(a.clone()), *k),
+                                },
+                                a => acc.add(&Lin::atom(a.clone()), *k),
+                            })
+                        };
+                        from(true).constant().is_some() || from(false).constant().is_some()
                     }
                     _ => false,
                 };
@@ -753,7 +791,8 @@ impl Loops<'_> {
         // what the variables hold after the loop: only when every way out agrees with the counter
         let after = live.after_loop(s);
         let mut later = vec![];
-        for x in steps.keys() {
+        let mut apart = vec![];
+        'steps: for x in steps.keys() {
             let after = after.as_ref()?;
             let gone = out.gone.iter().any(|(l, _)| live.at_label(l).map_or(false, |n| n.contains(x)));
             if gone {
@@ -768,13 +807,19 @@ impl Loops<'_> {
                 let done = b.get(x).copied().unwrap_or(0);
                 let want = if tail && at + 1 == n { own } else { 0 };
                 if done != want {
-                    return None;
+                    // (`n++` in every pass that wrote something: a count of its own, read after the loop)
+                    if kept.contains(x) || family.contains_key(x) {
+                        return None;
+                    }
+                    apart.push(x.clone());
+                    continue 'steps;
                 }
             }
             if !kept.contains(x) {
                 later.push(x.clone());
             }
         }
+        steps.retain(|x, _| !apart.contains(x));
         // p = &t[i] at the top of the pass
         let mut tops = Names::new();
         let mut top: Vec<S> = vec![];
@@ -797,7 +842,7 @@ impl Loops<'_> {
                 tops.insert(r);
             }
         }
-        let r = Rewrite { tops: &tops, cx: self.cx, steps: &steps, counter: &counter, kept: &kept, family: &family, k, at: Default::default() };
+        let r = Rewrite { starts: &starts, tops: &tops, cx: self.cx, steps: &steps, counter: &counter, kept: &kept, family: &family, k, at: Default::default() };
         let mut st = Steps::new();
         let mut new = r.list(body.clone(), &mut st, tail);
         if falls && !tail {
@@ -831,6 +876,17 @@ fn unsigned(e: &E, cx: &Cx) -> bool {
     cx.promoted(e).map_or(false, |t| t.ptr > 0 || t.base == "u32")
 }
 
+/// The comparison with its sides the other way round.
+fn turned(op: &'static str) -> &'static str {
+    match op {
+        "<" => ">",
+        ">" => "<",
+        "<=" => ">=",
+        ">=" => "<=",
+        o => o,
+    }
+}
+
 /// A comparison of the counter with a constant, solved: `(s32) (p + i * 8) < (s32) (p + 0x20)` is `i < 4`.
 pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
     match e {
@@ -841,6 +897,15 @@ pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
             }
             let l = cx.lin(a).add(&cx.lin(b), -1);
             let (k, c) = (l.coef(counter), l.c);
+            // `n - 1 > i - 1` is `i < n`
+            if let (true, 1 | -1, 0, [x, y]) = (l.t.len() == 2, k, c, &l.t[..]) {
+                let ((n, m), word) = (if x.0 == id(counter) { y } else { x }, |e: &E| cx.promoted(e).map_or(false, |t| t.ptr == 0 && t.base == "s32"));
+                let moved = cx.lin(a).c != 0 && cx.lin(b).c != 0;
+                if *m == -k && moved && word(a) && word(b) && word(n) && word(&id(counter)) {
+                    let op = if k > 0 { *op } else { turned(op) };
+                    return bin(op, id(counter), n.clone());
+                }
+            }
             if l.t.len() != 1 || k == 0 {
                 return e.clone();
             }
@@ -848,14 +913,7 @@ pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
                 return e.clone();
             }
             // k * i + c op 0
-            let flip = |op: &'static str| match op {
-                "<" => ">",
-                ">" => "<",
-                "<=" => ">=",
-                ">=" => "<=",
-                o => o,
-            };
-            let (op, k, c) = if k < 0 { (flip(op), -k, -c) } else { (*op, k, c) };
+            let (op, k, c) = if k < 0 { (turned(op), -k, -c) } else { (*op, k, c) };
             let up = |n: i64| n.div_euclid(k) + (n.rem_euclid(k) != 0) as i64;
             let (op, n) = match op {
                 "<" => ("<", up(-c)),
@@ -866,7 +924,7 @@ pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
                 _ => return e.clone(),
             };
             // addresses compare unsigned, and so does the counter they were made from
-            let u = (unsigned(a, cx) || unsigned(b, cx)) && n > 0 && !cx.vars.get(counter).map_or(false, |t| t.base == "u32" || t.ptr > 0);
+            let u = !matches!(op, "==" | "!=") && (unsigned(a, cx) || unsigned(b, cx)) && n > 0 && !cx.vars.get(counter).map_or(false, |t| t.base == "u32" || t.ptr > 0);
             bin(op, id(counter), if u { E::Num(n, format!("{}U", show(&num(n)))) } else { num(n) })
         }
         e => e.clone(),
@@ -1026,13 +1084,13 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
                     }
                 }
                 let a = write_loops(a, cx, Some(&g));
-                let b = write_loops(b, cx, None);
+                let b = write_loops(b, cx, Some(&canon(&not(&c), cx)));
                 // if (0 < n) { for (i = 0; i < n; i++) ... }: the loop has the test
                 if b.is_empty() {
                     if let Some(S::For(Some(E::Asg(_, x, v)), Some(t), _, _)) = a.last() {
                         let pure_before = a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && !cx.loads(v)));
                         if let E::Id(n) = &**x {
-                            if pure_before && canon(&subst(t.clone(), n, v), cx) == g {
+                            if pure_before && canon(&known_tests(subst(t.clone(), n, v), cx), cx) == g {
                                 out.extend(a);
                                 continue;
                             }
@@ -1049,6 +1107,28 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
         }
     }
     out
+}
+
+/// A pointer's `!= end`, now the counter's own `i != 4`: `i < 4` when it counts up to there by one.
+fn below(old: &E, new: E, step: i64, from: Option<&E>, cx: &Cx) -> E {
+    match (&new, from.and_then(|v| cx.lin(v).constant())) {
+        (E::Bin("!=", i, n), Some(v)) if new != *old && step == 1 && matches!(**n, E::Num(m, _) if v < m) => bin("<", (**i).clone(), (**n).clone()),
+        _ => new,
+    }
+}
+
+/// `ok & (0 < 8)` is `ok & 1`.
+fn known_tests(e: E, cx: &Cx) -> E {
+    match e {
+        E::Bin("&", a, b) => {
+            let one = |e: E| match decide(&e, cx) {
+                Some(y) if matches!(e, E::Bin("<" | ">" | "<=" | ">=" | "==" | "!=", ..)) => num(y as i64),
+                _ => e,
+            };
+            bin("&", one(*a), one(*b))
+        }
+        e => e,
+    }
 }
 
 /// Where a counter starts: the statement of `above` that sets it, with nothing after that reads it or changes the value.
@@ -1083,13 +1163,33 @@ fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
     let n = b.len();
     // head-tested
     let tail_step = n >= 3 && exit(b.last()).is_some() && step_text(&b[n - 2], cx).is_some();
+    // while (1) { if (i >= n) break; ...; i++; if (failed) break; } with failed clear at the start: the loop tests both
+    if let (Some(t), Some(f), true) = (exit(b.first()), exit(b.last()), tail_step) {
+        let flag = match &f {
+            E::Bin("==" | "!=", a, k) if matches!(**k, E::Num(..)) => Some(&**a),
+            E::Un("!", a) => Some(&**a),
+            a => Some(a),
+        };
+        if let (Some((x, c)), Some(E::Id(flag))) = (step_text(&b[n - 2], cx), flag) {
+            let clear = start(flag, above).map_or(false, |(_, v)| decide(&subst(f.clone(), flag, &v), cx) == Some(true)) || guard.map_or(false, |g| g == canon(&f, cx));
+            let mut rest = b[1..n - 2].to_vec();
+            if clear && cx.is_local(flag) && uses(&t, &x) && steps_before_continue(&mut rest, &b[n - 2]) {
+                let init = start(&x, above).map(|(k, v)| {
+                    above.remove(k);
+                    v
+                });
+                let test = bin("&&", f.clone(), solve(&t, &x, cx));
+                return S::For(init.map(|v| E::Asg("=", Box::new(id(&x)), Box::new(v))), Some(test), Some(plus(&x, c)), write_loops(rest, cx, None));
+            }
+        }
+    }
     if let (Some(t), false) = (exit(b.first()), tail_step) {
         let mut rest = b[1..].to_vec();
         if let Some((x, c)) = rest.last().and_then(|s| step_text(s, cx)) {
             let step = rest.pop().unwrap();
             if steps_before_continue(&mut rest, &step) {
-                let t = solve(&t, &x, cx);
                 let from = start(&x, above);
+                let t = below(&t, solve(&t, &x, cx), c, from.as_ref().map(|f| &f.1), cx);
                 let init = from.map(|(k, v)| {
                     above.remove(k);
                     v
@@ -1105,9 +1205,9 @@ fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
         if n >= 2 {
             if let Some((x, c)) = step_text(&b[n - 2], cx) {
                 let mut rest = b[..n - 2].to_vec();
-                let t = solve(&t, &x, cx);
                 let from = start(&x, above);
-                let first = from.as_ref().map(|(_, v)| subst(t.clone(), &x, v));
+                let t = below(&t, solve(&t, &x, cx), c, from.as_ref().map(|f| &f.1), cx);
+                let first = from.as_ref().map(|(_, v)| known_tests(subst(t.clone(), &x, v), cx));
                 let sure = first.map_or(false, |f| decide(&f, cx) == Some(true) || guard.map_or(false, |g| g == canon(&f, cx)));
                 if sure && steps_before_continue(&mut rest, &b[n - 2]) {
                     let init = from.map(|(k, v)| {

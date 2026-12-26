@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "two_index_flat_subscript_pointer_steps",
+  "description": "A flat table read by a column and a scaled row in one expression, `n = ((s16 *)t + col)[row * 4];`, or its two halves around the store that sets the row (`p = (s16 *)t + col; i = row; o->row = i; n = p[i * 4];`), written as a pointer stepped twice: `s16 *p = (s16 *)t; p += col; p += row * 4; n = *p;`. The same address. SN GCC 2.8.1 then loads the table before the indices and adds each into the pointer's own register (`addu $a0, $a0, $v0` twice) where the one expression sums into the index's. Asks for two such sums into one register. Case: a 250-instruction N64 camera state machine, 525 -> 1, the last step a jump table's labels.",
+  "families": ["two_index_flat_subscript_pointer_steps"],
+  "archs": ["mips"],
+  "order": 98,
+  "gate": [{"asm_has": ["addu"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<st>(?P<o>@IDENT@)->@IDENT@ = (?P=o)->@IDENT@;)\\n[ \\t]*(?P<n>@IDENT@) = \\(\\((?P<t>s16|u16|s8|u8|s32|u32) \\*\\)[ \\t]*(?P<b>[\\w.>-]+) \\+ (?P<c>[\\w.>-]+)\\)\\[(?P<r>[\\w.>-]+) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\];",
+      "where": [{"asm_matches": "addu (?P<p>\\$\\w+), (?P=p), \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P=p), (?P=p), \\$\\w+\\n"}],
+      "replace": "{lead}{st}\n{lead}{\n{lead}    {t} *__cell = ({t} *){b};\n{lead}    __cell += {c};\n{lead}    __cell += {r} * {k};\n{lead}    {n} = *__cell;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<rec>@IDENT@) \\*(?P<s>@IDENT@) = (?P<g>@IDENT@);\\n[ \\t]*(?P<t>s16|u16|s8|u8|s32|u32) \\*(?P<p>@IDENT@) = \\((?P=t) \\*\\)[ \\t]*(?P=s)->(?P<tab>@IDENT@) \\+ (?P=s)->(?P<c>@IDENT@);\\n[ \\t]*[us]\\d+ (?P<i>@IDENT@) = (?P=s)->(?P<r>@IDENT@);\\n[ \\t]*(?P=s)->(?P<d>@IDENT@) = (?P=i);\\n[ \\t]*(?P<n>@IDENT@) = (?P=p)\\[(?P=i) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+)\\];",
+      "where": [{"asm_matches": "addu (?P<q>\\$\\w+), (?P=q), \\$\\w+\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu (?P=q), (?P=q), \\$\\w+\\n"}],
+      "replace": "{lead}{t} *{p};\n{lead}{g}->{d} = {g}->{r};\n{lead}{p} = ({t} *){g}->{tab};\n{lead}{p} += {g}->{c};\n{lead}{p} += {g}->{d} * {k};\n{lead}{n} = *{p};"
+    }
+  ],
+  "children": {
+    "all": "two_index_flat_subscript_pointer_steps",
+    "each": {"family": "two_index_flat_subscript_pointer_steps", "when_sites_over": 1, "max": 4}
+  }
+}

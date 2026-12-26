@@ -1,0 +1,301 @@
+{
+  "schema": 1,
+  "id": "staged_word_block_move_struct_copy",
+  "description": "GCC's block move (movstrsi) of a record, read back with loaded words staged in temporaries: m2c's `do` loop whose last word waits in a local because its register is an argument register (`t = s[0xC]; d[0] = s[0]; ..; d[0xC] = t; s += 0x10; d += 0x10;`, then `t`, `s` and `d` handed to the next call as stale arguments, which go too), or the same loop on word pointers with all four words staged and a `goto`. Both are one record assignment. m2c_block_move_struct_copy takes only the loop with no temporary (KMC GCC 2.7.2; docs/learnings/function/kmc-grid-header-record-assignment-staged-words.md).",
+  "families": [
+    "staged_word_block_move_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@) = (?P<to>[^;{}]+?);\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@) = (?P<from>[^;{}]+?);\\s*do \\{\\s*(?P<t>@IDENT@) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0xC|12)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x)?0\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x)?0\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x4|4)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x4|4)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x8|8)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x8|8)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0xC|12)\\) = (?P=t);\\s*(?P=src) \\+= 0x10;\\s*(?P=dst) \\+= 0x10;\\s*\\} while \\((?P=src) != \\(?(?P<base>[^;{}]+?) \\+ (?P<end>0x[0-9A-Fa-f]+)\\)?\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x)?0\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x)?0\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x4|4)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x4|4)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x8|8)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x8|8)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": ", {t}(?=[,)])",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": ", {src}(?=[,)])",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": ", {dst}(?=[,)])",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t",
+        "src",
+        "dst"
+      ],
+      "drop_unused": [
+        "t",
+        "src",
+        "dst"
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[{=end / 4 + 3}]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@) = (?P<to>[^;{}]+?);\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@) = (?P<from>[^;{}]+?);\\s*do \\{\\s*(?P<t>@IDENT@) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0xC|12)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x)?0\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x)?0\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x4|4)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x4|4)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x8|8)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x8|8)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0xC|12)\\) = (?P=t);\\s*(?P=src) \\+= 0x10;\\s*(?P=dst) \\+= 0x10;\\s*\\} while \\((?P=src) != \\(?(?P<base>[^;{}]+?) \\+ (?P<end>0x[0-9A-Fa-f]+)\\)?\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x)?0\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x)?0\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x4|4)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x4|4)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": ", {t}(?=[,)])",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": ", {src}(?=[,)])",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": ", {dst}(?=[,)])",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t",
+        "src",
+        "dst"
+      ],
+      "drop_unused": [
+        "t",
+        "src",
+        "dst"
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[{=end / 4 + 2}]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@) = (?P<to>[^;{}]+?);\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@) = (?P<from>[^;{}]+?);\\s*do \\{\\s*(?P<t>@IDENT@) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0xC|12)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x)?0\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x)?0\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x4|4)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x4|4)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x8|8)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x8|8)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0xC|12)\\) = (?P=t);\\s*(?P=src) \\+= 0x10;\\s*(?P=dst) \\+= 0x10;\\s*\\} while \\((?P=src) != \\(?(?P<base>[^;{}]+?) \\+ (?P<end>0x[0-9A-Fa-f]+)\\)?\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x)?0\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x)?0\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": ", {t}(?=[,)])",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": ", {src}(?=[,)])",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": ", {dst}(?=[,)])",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t",
+        "src",
+        "dst"
+      ],
+      "drop_unused": [
+        "t",
+        "src",
+        "dst"
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[{=end / 4 + 1}]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@) = (?P<to>[^;{}]+?);\\s*(?P<src>(?!(?P=dst)\\b)@IDENT@) = (?P<from>[^;{}]+?);\\s*do \\{\\s*(?P<t>@IDENT@) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0xC|12)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x)?0\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x)?0\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x4|4)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x4|4)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0x8|8)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=src), s32 \\*, (?:0x8|8)\\);\\s*M2C_FIELD\\((?P=dst), s32 \\*, (?:0xC|12)\\) = (?P=t);\\s*(?P=src) \\+= 0x10;\\s*(?P=dst) \\+= 0x10;\\s*\\} while \\((?P=src) != \\(?(?P<base>[^;{}]+?) \\+ (?P<end>0x[0-9A-Fa-f]+)\\)?\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": ", {t}(?=[,)])",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": ", {src}(?=[,)])",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": ", {dst}(?=[,)])",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t",
+        "src",
+        "dst"
+      ],
+      "drop_unused": [
+        "t",
+        "src",
+        "dst"
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[{=end / 4 + 0}]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<src>@IDENT@) = (?P<from>[^;{}]+?);\\s*(?P<dst>(?!(?P=src)\\b)@IDENT@) = (?P<to>[^;{}]+?);\\s*(?P<endp>@IDENT@) = (?P<base>[^;{}]+?) \\+ (?P<words>0x[0-9A-Fa-f]+|\\d+);\\s*(?:(?P<l>@IDENT@):\\s*(?:\\{\\s*)?(?P<t0>@IDENT@) = (?P=src)\\[0\\];\\s*(?P<t1>@IDENT@) = (?P=src)\\[1\\];\\s*(?P<t2>@IDENT@) = (?P=src)\\[2\\];\\s*(?P<t3>@IDENT@) = (?P=src)\\[3\\];\\s*(?P=dst)\\[0\\] = (?P=t0);\\s*(?P=dst)\\[1\\] = (?P=t1);\\s*(?P=dst)\\[2\\] = (?P=t2);\\s*(?P=dst)\\[3\\] = (?P=t3);\\s*(?P=src) \\+= 4;\\s*(?P=dst) \\+= 4;\\s*(?:\\}\\s*)?if \\((?P=src) != (?P=endp)\\) (?:\\{\\s*)?goto (?P=l);(?:\\s*\\})?)\\s*(?P=t0) = (?P=src)\\[0\\];\\s*(?P=t1) = (?P=src)\\[1\\];\\s*(?P=t2) = (?P=src)\\[2\\];\\s*(?P=dst)\\[0\\] = (?P=t0);\\s*(?P=dst)\\[1\\] = (?P=t1);\\s*(?P=dst)\\[2\\] = (?P=t2);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "(?:s32|u32) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?:s32|u32) \\*"
+          }
+        }
+      ],
+      "must_vanish": [
+        "src",
+        "dst",
+        "endp"
+      ],
+      "drop_unused": [
+        "src",
+        "dst",
+        "endp",
+        "t0",
+        "t1",
+        "t2",
+        "t3"
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[{=words + 3}]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<src>@IDENT@) = (?P<from>[^;{}]+?);\\s*(?P<dst>(?!(?P=src)\\b)@IDENT@) = (?P<to>[^;{}]+?);\\s*(?P<endp>@IDENT@) = (?P<base>[^;{}]+?) \\+ (?P<words>0x[0-9A-Fa-f]+|\\d+);\\s*(?:(?P<l>@IDENT@):\\s*(?:\\{\\s*)?(?P<t0>@IDENT@) = (?P=src)\\[0\\];\\s*(?P<t1>@IDENT@) = (?P=src)\\[1\\];\\s*(?P<t2>@IDENT@) = (?P=src)\\[2\\];\\s*(?P<t3>@IDENT@) = (?P=src)\\[3\\];\\s*(?P=dst)\\[0\\] = (?P=t0);\\s*(?P=dst)\\[1\\] = (?P=t1);\\s*(?P=dst)\\[2\\] = (?P=t2);\\s*(?P=dst)\\[3\\] = (?P=t3);\\s*(?P=src) \\+= 4;\\s*(?P=dst) \\+= 4;\\s*(?:\\}\\s*)?if \\((?P=src) != (?P=endp)\\) (?:\\{\\s*)?goto (?P=l);(?:\\s*\\})?)\\s*(?P=t0) = (?P=src)\\[0\\];\\s*(?P=t1) = (?P=src)\\[1\\];\\s*(?P=dst)\\[0\\] = (?P=t0);\\s*(?P=dst)\\[1\\] = (?P=t1);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "(?:s32|u32) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?:s32|u32) \\*"
+          }
+        }
+      ],
+      "must_vanish": [
+        "src",
+        "dst",
+        "endp"
+      ],
+      "drop_unused": [
+        "src",
+        "dst",
+        "endp",
+        "t0",
+        "t1",
+        "t2",
+        "t3"
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[{=words + 2}]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<src>@IDENT@) = (?P<from>[^;{}]+?);\\s*(?P<dst>(?!(?P=src)\\b)@IDENT@) = (?P<to>[^;{}]+?);\\s*(?P<endp>@IDENT@) = (?P<base>[^;{}]+?) \\+ (?P<words>0x[0-9A-Fa-f]+|\\d+);\\s*(?:(?P<l>@IDENT@):\\s*(?:\\{\\s*)?(?P<t0>@IDENT@) = (?P=src)\\[0\\];\\s*(?P<t1>@IDENT@) = (?P=src)\\[1\\];\\s*(?P<t2>@IDENT@) = (?P=src)\\[2\\];\\s*(?P<t3>@IDENT@) = (?P=src)\\[3\\];\\s*(?P=dst)\\[0\\] = (?P=t0);\\s*(?P=dst)\\[1\\] = (?P=t1);\\s*(?P=dst)\\[2\\] = (?P=t2);\\s*(?P=dst)\\[3\\] = (?P=t3);\\s*(?P=src) \\+= 4;\\s*(?P=dst) \\+= 4;\\s*(?:\\}\\s*)?if \\((?P=src) != (?P=endp)\\) (?:\\{\\s*)?goto (?P=l);(?:\\s*\\})?)\\s*(?P=t0) = (?P=src)\\[0\\];\\s*(?P=dst)\\[0\\] = (?P=t0);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "(?:s32|u32) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?:s32|u32) \\*"
+          }
+        }
+      ],
+      "must_vanish": [
+        "src",
+        "dst",
+        "endp"
+      ],
+      "drop_unused": [
+        "src",
+        "dst",
+        "endp",
+        "t0",
+        "t1",
+        "t2",
+        "t3"
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[{=words + 1}]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<src>@IDENT@) = (?P<from>[^;{}]+?);\\s*(?P<dst>(?!(?P=src)\\b)@IDENT@) = (?P<to>[^;{}]+?);\\s*(?P<endp>@IDENT@) = (?P<base>[^;{}]+?) \\+ (?P<words>0x[0-9A-Fa-f]+|\\d+);\\s*(?:(?P<l>@IDENT@):\\s*(?:\\{\\s*)?(?P<t0>@IDENT@) = (?P=src)\\[0\\];\\s*(?P<t1>@IDENT@) = (?P=src)\\[1\\];\\s*(?P<t2>@IDENT@) = (?P=src)\\[2\\];\\s*(?P<t3>@IDENT@) = (?P=src)\\[3\\];\\s*(?P=dst)\\[0\\] = (?P=t0);\\s*(?P=dst)\\[1\\] = (?P=t1);\\s*(?P=dst)\\[2\\] = (?P=t2);\\s*(?P=dst)\\[3\\] = (?P=t3);\\s*(?P=src) \\+= 4;\\s*(?P=dst) \\+= 4;\\s*(?:\\}\\s*)?if \\((?P=src) != (?P=endp)\\) (?:\\{\\s*)?goto (?P=l);(?:\\s*\\})?)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "(?:s32|u32) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?:s32|u32) \\*"
+          }
+        }
+      ],
+      "must_vanish": [
+        "src",
+        "dst",
+        "endp"
+      ],
+      "drop_unused": [
+        "src",
+        "dst",
+        "endp",
+        "t0",
+        "t1",
+        "t2",
+        "t3"
+      ],
+      "replace": "{lead}{ struct m2c_block { s32 w[{=words + 0}]; }; *(struct m2c_block *) ({to:strip}) = *(struct m2c_block *) ({from:strip}); }"
+    }
+  ],
+  "children": {
+    "all": "staged_word_block_move_struct_copy"
+  }
+}

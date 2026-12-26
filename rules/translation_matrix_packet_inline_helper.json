@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "translation_matrix_packet_inline_helper",
+  "description": "A translation matrix built, converted with guMtxF2L into a heap word pointer, sent as a matrix packet through the display-list cursor and flushed (`f(&M, x, y, z); guMtxF2L(&M, D); g->w0 = ..; g->w1 = D - 0x80000000; osWritebackDCache(D, 0x40); cursor = g + 8; D += 0x40;`): one `static inline` helper that takes the cursor's address and the object. It puts the cursor's frame word first and keeps its value in a saved register over the calls.",
+  "families": [
+    "translation_matrix_packet_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<f>@IDENT@)\\((?P<m>&?@IDENT@), (?:M2C_BITWISE\\(s32, )?\\(f32\\) (?P<e1>\\(\\(\\(@IDENT@ \\*\\) (?P<obj>@IDENT@)\\)->@IDENT@\\))\\)?, (?:M2C_BITWISE\\(s32, )?\\(f32\\) (?P<e2>@PARENS@)\\)?, (?:M2C_BITWISE\\(s32, )?\\(f32\\) (?P<e3>@PARENS@)\\)?\\);\\s*guMtxF2L\\((?P=m), (?P<d>@IDENT@)\\);\\s*(?P<st>\\(\\(\\((?P<rt>@IDENT@) \\*\\) (?P<g>@IDENT@)\\)->@IDENT@\\) = \\w+;\\s*\\(\\(\\((?P=rt) \\*\\) (?P=g)\\)->@IDENT@\\) = [^;{}]+;)\\s*osWritebackDCache\\((?P=d), 0x40\\);\\s*(?P<c>@IDENT@) = (?P=g) \\+ (?:8|2);\\s*(?P=d) \\+= 0x40;",
+      "replace": "__matrix_packet(&{c}, {obj});",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "obj",
+            "type": "void \\*"
+          }
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<r>[ \\t]*@IDENT@ \\**@SAME:f@)\\(void \\*, s32, s32, s32\\);",
+      "replace": "{r}(void *, f32, f32, f32);"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__matrix_packet\\b",
+    "text": "static inline void __matrix_packet(s32 **cursor, void *{same:obj}) {\n    s32 *{same:g} = *cursor;\n\n    {same:f}({same:m}, {same:e1}, {same:e2}, {same:e3});\n    guMtxF2L({same:m}, {same:d});\n    {same:st}\n    osWritebackDCache({same:d}, 0x40);\n    {same:g} += 2;\n    *cursor = {same:g};\n    {same:d} += 0x40;\n}\n\n"
+  },
+  "children": {
+    "all": "translation_matrix_packet_inline_helper"
+  }
+}

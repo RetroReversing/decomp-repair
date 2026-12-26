@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "goto_arm_outlined_before_label",
-  "description": "An arm that ends in `goto L;` moved out of line to just before `L:` (`if (c) { ARM goto L; } REST L:` as `if (c) { goto outline_L; } REST goto L; outline_L: ARM L:`). KMC GCC 2.7.2 lays blocks out in source order, so a target whose guard branches forward to the arm (`bnel`), with the other path and its `j` to the join in between, needs the arm written after REST. Case: a 63-instruction N64 ID-list insert (`gcc-2.7.2-kmc -G0 -mips3 -O2 -g`): 2500 -> 0.",
+  "description": "An arm that ends in `goto L;` moved out of line to just before `L:` (`if (c) { ARM goto L; } REST L:` as `if (c) { goto outline_L; } REST goto L; outline_L: ARM L:`). KMC GCC 2.7.2 lays blocks out in source order, so a target whose guard branches forward to the arm (`bnel`), with the other path and its `j` to the join in between, needs the arm written after REST. Case: a 63-instruction N64 ID-list insert (`gcc-2.7.2-kmc -G0 -mips3 -O2 -g`): 2500 -> 0. The arm ends at its own `goto` (no closing brace at the `if`'s indentation inside it), so a bare guard `if (a) { goto L; }` in front no longer swallows the text up to a later one: an N64 table loader of 210 instructions, 1030 -> 570.",
   "families": [
     "goto_arm_outlined_before_label"
   ],
@@ -11,7 +11,7 @@
   "order": 100,
   "sites": [
     {
-      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<arm>[ \\t]*[^ \\t\\n}][\\s\\S]*?)^[ \\t]*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P<mid>[ \\t]*[^ \\te\\n][\\s\\S]*?)^(?P<lind>[ \\t]*)(?P=lab):[ \\t]*\\n",
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<c>[^{};]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<arm>[ \\t]*(?!goto\\b)[^ \\t\\n}](?:(?!^(?P=ind)\\})[\\s\\S])*?)^[ \\t]*goto[ \\t]+(?P<lab>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P<mid>[ \\t]*[^ \\te\\n][\\s\\S]*?)^(?P<lind>[ \\t]*)(?P=lab):[ \\t]*\\n",
       "replace": "{ind}if ({c}) {\n{ind}    goto outline_{lab};\n{ind}}\n{mid}{lind}goto {lab};\noutline_{lab}:\n{arm}{lind}{lab}:\n",
       "where": [
         {"group_lacks": {"group": "arm", "word": "break"}},

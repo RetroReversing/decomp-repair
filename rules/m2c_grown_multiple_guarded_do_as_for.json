@@ -1,0 +1,42 @@
+{
+ "schema": 1,
+ "id": "m2c_grown_multiple_guarded_do_as_for",
+ "description": "m2c's rotated form of a loop that grows its variable by a multiple of itself, `x = 1; if (n > 1) { t = 1 * 2; do { x = t + x + 1; t = x * 2; } while (x < n); }`, written as the loop it came from, `x = 1; for (; x < n; x = x * 3 + 1) { }`: t is GCC's own shift of the multiply, copied into the branch's delay slot, and with it as a local the guard compares the constant (`slti`) where the target compares x (`slt`). The guard's constant must be x's start, the shift's factor 2 (so x * 3), and t is read nowhere else after the loop. Case: a 90-instruction N64 shell sort's gap seed (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1180 -> 570, then 0 with goto_backward_loop and the other steps.",
+ "families": [
+  "m2c_grown_multiple_guarded_do_as_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 92,
+ "gate": [
+  {
+   "asm_has": [
+    "slt"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<c>\\d+);\\n(?P<mid>(?:(?!\\b(?:(?P=x)|goto)\\b)[^{}])*?)(?P=lead)if \\((?P<n>@IDENT@) > (?P=c)\\) \\{\\n[ \\t]*(?P<t>@IDENT@) = (?P=c) \\* 2;\\n[ \\t]*do \\{\\n[ \\t]*(?P=x) = (?P=t) \\+ (?P=x) \\+ (?P<k>\\d+);\\n[ \\t]*(?P=t) = (?P=x) \\* 2;\\n[ \\t]*\\} while \\((?P=x) < (?P=n)\\);\\n(?P=lead)\\}\\n(?![\\s\\S]*\\b(?P=t)\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "x",
+      "kind": "integer"
+     }
+    },
+    {
+     "declared_type": {
+      "group": "n",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{lead}{x} = {c};\n{mid}{lead}for (; {x} < {n}; {x} = {x} * 3 + {k}) {\n{lead}}\n"
+  }
+ ],
+ "children": {
+  "all": "m2c_grown_multiple_guarded_do_as_for"
+ }
+}

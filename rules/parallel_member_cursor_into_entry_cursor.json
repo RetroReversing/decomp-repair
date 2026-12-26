@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "parallel_member_cursor_into_entry_cursor",
+  "description": "A second cursor that only walks one member of the entries a first cursor walks, `e = &TABLE; .. q = (u16 *)((u8 *) &TABLE + 8); do { .. *q .. q += 6; e += 3; } while (..);`, read as that member through the entry's own cursor: `((__Entry_q *) e)->m`, with the second cursor gone. The second register is loop.c's reduced member address (`addiu $s2, $s0, 8`), which it sets after the loop's hoisted constants; a cursor written in the C is set before them. Case: a 109-instruction N64 sorted draw-list loop, KMC GCC 2.7.2 -G0 -mips3 -O2: 490 -> 270, or 220 -> 0 after pointee_packet_word_views_record_members.",
+  "families": [
+    "parallel_member_cursor_into_entry_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<q>@IDENT@) = \\((?P<t>[su](?:8|16|32)|f32) \\*\\)\\s*\\(\\(?(?:u8|s8|char) \\*\\)\\s*(?P<g>&?@IDENT@)\\)? \\+ (?P<k>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)\\);[ \\t]*\\n",
+      "nearest": "^[ \\t]*(?P<e>@IDENT@) = (?:\\([^;()]*\\)\\s*)?{g};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{q} \\+= \\d+;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>)])\\*{q}\\b(?!\\s*(?:\\+\\+|--|\\[|->))",
+          "replace": "((__Entry_{q} *) {e})->m"
+        },
+        {
+          "region": "after",
+          "match": "(?P<adv>^[ \\t]*{e} \\+= \\d+;)",
+          "replace": "{adv}"
+        }
+      ],
+      "declare": "typedef struct { u8 pad[{k}]; {t} m; } __Entry_{q};",
+      "drop_unused": [
+        "q"
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "parallel_member_cursor_into_entry_cursor"
+  }
+}

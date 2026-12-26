@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "float_quotient_every_site_divided_in_place",
+  "description": "A float local set to a parenthesised numerator over another local, `t = (a * b - c * d) / den;`, written at every such statement of the function as two, `t = a * b - c * d; t /= den;`. As one expression GCC 2.7.2 keeps the numerator in a pseudo of its block, given a scratch register (`sub.s $f0, $f0, $f2; div.s $f6, $f0, $f4`), and the function-wide registers of the other locals move with it; in two statements the numerator is made in the quotient's own register (`sub.s $f6, $f2, $f0; div.s $f6, $f6, $f8`). `compound_operand_split` offers one site a child (and all sites only together with every other split it finds), so a search pays a step for each arm. Case: a 796-instruction N64 segment test against sloped areas, the same quotient in four switch arms (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 300 -> 0 in one child, where one site at a time took 300 -> 60 -> 40 -> 20 and the search's cap.",
+  "families": [
+    "float_quotient_every_site_divided_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = \\((?P<num>[^;{}=\\n?]+)\\) / (?!(?P=t)\\b)(?P<d>@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s (?P<q>\\$\\w+), [^\\n]*\\n(?:nop\\n)*div\\.s (?P=q), (?P=q), "
+        }
+      ],
+      "replace": "{l}{t} = {num};\n{l}{t} /= {d};"
+    }
+  ],
+  "children": {
+    "all": "float_quotient_every_site_divided_in_place"
+  }
+}

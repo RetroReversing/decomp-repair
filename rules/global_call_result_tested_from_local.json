@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "global_call_result_tested_from_local",
+  "description": "A pointer a call returns, stored to a global and then tested and passed on through the global, `G = f(n); if (G != NULL) { h(.., G); }`, with the result kept in a local first: `t = f(n); G = t; if (t != NULL) { h(.., t); }`. The target tests and passes the register the result is in; read through the global, the compiler gives the value and the argument words around it other registers. The mirror of m2c_call_result_global_passed_on (an IDO -O2 shape). Case: an N64 action game's spark effect (SN GCC 2.8.1 -O2 -mips3, 450 instructions), 220 -> 0.",
+  "families": [
+    "global_call_result_tested_from_local",
+    "global_call_result_tested_from_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<call>(?:\\([\\w ]+\\*+\\)\\s*)?@IDENT@@PARENS@)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=g)\\s*(?P<test>(?:[!=]=\\s*(?:NULL|0)\\s*)?)\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<ty>\\w+ \\*+)"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}__result_{g} = {call};\n{lead}{g} = __result_{g};\n{lead}if (__result_{g} {test}) {{body}}",
+      "declare": "{type_of:ty}__result_{g};",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){g}\\b(?!\\s*=[^=])",
+          "replace": "__result_{g}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "global_call_result_tested_from_local",
+    "each": {
+      "family": "global_call_result_tested_from_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

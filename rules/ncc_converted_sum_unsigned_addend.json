@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "ncc_converted_sum_unsigned_addend",
+  "description": "C++ (IDO's NCC front end): a converted float plus a small constant kept in a local that later statements add another constant to, `t = (s32) (a / b) + 0x10; u = t + 0x1D00;`, its addend written unsigned, `+ 0x10U`. With both addends signed the front end folds them into one addition from the converted value (`addiu a3, v0, 0x1D10`); the target adds twice, the second time to the first sum's register (`trunc.w.s; mfc1; addiu v0, v0, 0x10; addiu a3, v0, 0x1D00`). An unsigned addend is not folded, and the value is the same. Every such statement with the same constant changes in one child: one alone scores worse. Asks for a C++ file and for the target's two additions behind the conversion. Case: a 649-instruction N64 HUD drawer (ido-5.3-ncc -O2 -mips2), 5133 -> 4670; either statement alone 6025 and 7734.",
+  "families": [
+    "ncc_converted_sum_unsigned_addend"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*\\([^;{}]*[*/][^;{}]*\\)[ \\t]*\\+[ \\t]*)(?P<k>0x[0-9A-F]+|[1-9][0-9]*);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^trunc\\.w\\.s \\$f\\w+, \\$f\\w+\\n(?:(?![bj]|trunc|addiu)[^\\n]*\\n)?(?:(?![bj]|trunc|addiu)[^\\n]*\\n)?(?:(?![bj]|trunc|addiu)[^\\n]*\\n)?addiu (?P<r>\\$\\w+), \\$\\w+, {k}\\n(?:(?![bj])[^\\n]*\\n)?(?:(?![bj])[^\\n]*\\n)?(?:(?![bj])[^\\n]*\\n)?addiu \\$\\w+, (?P=r), (?:0x)?[1-9]"
+        }
+      ],
+      "replace": "{head}{k}U;"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<cpp>\\bextern[ \\t]{4,})",
+      "present": true,
+      "required": true,
+      "replace": "{cpp}"
+    }
+  ],
+  "children": {
+    "all": "ncc_converted_sum_unsigned_addend"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "narrow_local_reused_as_argument_into_calls",
+  "description": "One narrow local (`s16 x`, `u8 x`) set from a computed value and passed once in the very next statement, a call, at two or more places of the function (each arm of an if/else its own, `x = (0xA5 - (width(text(K)) & 0xFFFF)) / 2 + 0x4D; draw(a, x, y, text(K), 0);`), written as the argument itself at every place in one child, with the cast that keeps its width, and the local gone. frame_copy_local_fold does this for a local set once; a reused one keeps its pseudo in the shared register and leaves `sra $s0; move $a1,$s0` where each argument is its own value. The arms' calls then join again by cross-jumping. Taken only when every use of the local is such a pair (`must_vanish`). Case: a 135-instruction N64 text menu (KMC GCC 2.7.2 -O2), after three frame_copy_local_fold steps: 355 -> 130, then masked_parameter_narrow 60 and constant_local_restore 0; without it the same chain stops at 225.",
+  "families": [
+    "narrow_local_reused_as_argument_into_calls"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;{}\\n]*\\([^;{}\\n]*);\\n[ \\t]*(?P<f>@IDENT@)\\((?P<pre>(?:[^;{}\\n]*, )?)(?P=v)(?P<post>(?:, [^;{}\\n]*)?)\\);(?=[\\s\\S]*^[ \\t]*(?P=v) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<t>[su](?:8|16))"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}{f}({pre}({type_of:t}) ({e}){post});"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;{}\\n]*\\([^;{}\\n]*);\\n[ \\t]*(?P<f>@IDENT@)\\((?P<pre>(?:[^;{}\\n]*, )?)(?P=v)(?P<post>(?:, [^;{}\\n]*)?)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<t>[su](?:8|16))"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{v} = "
+          }
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}{f}({pre}({type_of:t}) ({e}){post});"
+    }
+  ],
+  "children": {
+    "all": "narrow_local_reused_as_argument_into_calls"
+  }
+}

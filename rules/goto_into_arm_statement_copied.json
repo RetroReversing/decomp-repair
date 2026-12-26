@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_into_arm_statement_copied",
+  "description": "A statement two arms share through a jump into the second, `if (a) goto L; ... if (b) { L: x = y - z; }`, written in both arms: `if (a) { x = y - z; goto past; } ... if (b) { x = y - z; } past: ;`. GCC's cross-jumping joins the two copies again after register allocation, so the code can be the same, but until then each arm's values are locals of its own block and get their registers in it; with the jump the statement has two ways in, and what it reads must sit in one register over both. The new label stands right behind the arm, where falling out of it leads, so the program does what it did. A GBA sound fade of about 70 instructions (old_agbcc -mthumb-interwork -O2), registers only: a step on the way from 280 to 0.",
+  "families": [
+    "goto_into_arm_statement_copied"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 131,
+  "sites": [
+    {
+      "match": "\\bgoto[ \\t]+(?P<l>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=l)\\b)[\\s\\S])*?\\{\\s*)(?P=l)\\s*:(?!:)\\s*(?P<s>[^;{}:?]+;)\\s*\\}(?!\\s*else\\b)",
+      "replace": "{ {s} goto past_{l}; }{mid}{s} } past_{l}: ;"
+    }
+  ],
+  "children": {
+    "each": { "family": "goto_into_arm_statement_copied", "max": 4 }
+  }
+}

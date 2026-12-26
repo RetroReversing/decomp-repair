@@ -1,0 +1,37 @@
+{
+ "schema": 1,
+ "id": "pointed_mask_read_before_second_call",
+ "description": "A halfword read through one call's returned pointer and masked by a second call's result in the same test, `if (*f(x) & g(y))`, where the target reads it before the second call and keeps the value (`jal f; lhu $s0, 0($v0); jal g; .. sll $s0, 16; sra $s0, 16; and`): the value went to an `s16` local first, `m = *f(x); if (g(y) & m)`. Written as one expression GCC keeps the pointer across the second call and reads afterwards. Either order of the two calls is taken. Case: a 562-instruction N64 pass that marks which objects are in view (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 515 -> 0 as the last step.",
+ "families": [
+  "pointed_mask_read_before_second_call"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)if \\(\\*(?P<f>@IDENT@)(?P<a>@PARENS@) & (?P<g>@IDENT@)(?P<b>@PARENS@)\\)",
+   "where": [
+    {
+     "asm_matches": "^lhu \\$s\\d, (?:0x)?0\\(\\$v0\\)\\njal "
+    }
+   ],
+   "declare": "s16 {f}_mask;",
+   "replace": "{l}{f}_mask = *{f}{a};\n{l}if ({g}{b} & {f}_mask)"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)if \\((?P<g>@IDENT@)(?P<b>@PARENS@) & \\*(?P<f>@IDENT@)(?P<a>@PARENS@)\\)",
+   "where": [
+    {
+     "asm_matches": "^lhu \\$s\\d, (?:0x)?0\\(\\$v0\\)\\njal "
+    }
+   ],
+   "declare": "s16 {f}_mask;",
+   "replace": "{l}{f}_mask = *{f}{a};\n{l}if ({g}{b} & {f}_mask)"
+  }
+ ],
+ "children": {
+  "all": "pointed_mask_read_before_second_call"
+ }
+}

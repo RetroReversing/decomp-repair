@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "halfword_table_walk_pointer_local_for",
+  "description": "m2c's walk of a table of records up to a zero halfword, `if (T != 0) { do { BODY; n = i + 1; i = n; } while (*(s32 *)((n * 6) + &T) != 0); }` with the element read as `*(s32 *)((i * 6) + &T)` or through `p = (i * 6) + &T;`, written as a `for` that indexes a pointer local set to the table: `{ s8 *list = (s8 *) &T; for (i = 0; *(s16 *) (list + i * 6) != 0; i++) { BODY } }` (often a small inlined helper that takes the list). The local keeps the table's address in one register for every read, where an indexed global gets a `lui %hi` at each. KMC GCC 2.7.2 -O2. Case: an N64 briefing screen that loads and frees a list of models.",
+  "families": [
+    "halfword_table_walk_pointer_local_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<t>@IDENT@) != 0\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P<p>@IDENT@) = \\((?P<i>@IDENT@) \\* (?P<k>\\w+)\\) \\+ &(?P=t);\\n(?P<body>[^{}]*?)[ \\t]*(?P<n>@IDENT@) = (?P=i) \\+ 1;\\n[ \\t]*(?P=i) = (?P=n);\\n[ \\t]*\\} while \\(\\*\\(s(?:16|32) \\*\\)\\(\\((?P=n) \\* (?P=k)\\) \\+ &(?P=t)\\) != 0\\);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "[su]16"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({t}\\)\\nlhu? \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({p}, ",
+          "replace": "M2C_FIELD({i} * {k} + __list, "
+        }
+      ],
+      "replace": "{l}{\n{l}    s8 *__list = (s8 *) &{t};\n\n{l}    for ({i} = 0; *(s16 *) ({i} * {k} + __list) != 0; {i}++) {\n{body}{l}    }\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<t>@IDENT@) != 0\\) \\{\\n[ \\t]*do \\{\\n(?P<body>[^{}]*?)[ \\t]*(?P<n>@IDENT@) = (?P<i>@IDENT@) \\+ 1;\\n[ \\t]*(?P=i) = (?P=n);\\n[ \\t]*\\} while \\(\\*\\(s(?:16|32) \\*\\)\\(\\((?P=n) \\* (?P<k>\\w+)\\) \\+ &(?P=t)\\) != 0\\);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "[su]16"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({t}\\)\\nlhu? \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*\\(s(?:16|32) \\*\\)\\(\\({i} \\* {k}\\) \\+ &{t}\\)",
+          "replace": "*(s16 *) ({i} * {k} + __list)",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "= \\({i} \\* {k}\\) \\+ &{t};",
+          "replace": "= {i} * {k} + __list;",
+          "optional": true
+        }
+      ],
+      "replace": "{l}{\n{l}    s8 *__list = (s8 *) &{t};\n\n{l}    for ({i} = 0; *(s16 *) ({i} * {k} + __list) != 0; {i}++) {\n{body}{l}    }\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "halfword_table_walk_pointer_local_for"
+  }
+}

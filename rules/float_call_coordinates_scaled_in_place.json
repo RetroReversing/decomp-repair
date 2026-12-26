@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "float_call_coordinates_scaled_in_place",
+  "description": "A call whose first two arguments are floats scaled by a global and narrowed, `f((s16) (((x - ox) * sx + ox) * SX), (s16) (((y - oy) * sy + oy) * SY), ..);`, with both values in f32 locals of the call's block, set and then scaled: `{ f32 px; f32 py; px = ..; py = ..; px *= SX; py *= SY; f((s16) px, (s16) py, ..); }`. A pseudo set twice is not a birth to GCC 2.8.1's first scheduler, so the two address chains no longer jump ahead of the argument stores. func_802217EC (N64, sn-n64-281): 3572 -> 0, every instruction right before and only their order wrong.",
+  "families": [
+    "float_call_coordinates_scaled_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(\\s*\\(\\s*(?P<t>s16|s32)\\s*\\)\\s*\\(\\s*(?P<a>@PARENS@)\\s*\\*\\s*(?P<ga>@IDENT@)\\s*\\)\\s*,\\s*\\(\\s*(?P=t)\\s*\\)\\s*\\(\\s*(?P<b>@PARENS@)\\s*\\*\\s*(?P<gb>@IDENT@)\\s*\\)\\s*,(?P<rest>[^;{}]*);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "scaled_x"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    f32 scaled_x;\n{lead}    f32 scaled_y;\n{lead}    scaled_x = {a};\n{lead}    scaled_y = {b};\n{lead}    scaled_x *= {ga};\n{lead}    scaled_y *= {gb};\n{lead}    {f}(({t}) scaled_x, ({t}) scaled_y,{rest};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_call_coordinates_scaled_in_place"
+  }
+}

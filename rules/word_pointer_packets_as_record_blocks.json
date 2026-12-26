@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "word_pointer_packets_as_record_blocks",
+  "families": [
+    "word_pointer_packets_as_record_blocks"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<g>@IDENT@);\\s*(?P=g) \\+= 2;\\s*(?P=p)\\[0\\] = (?P<a>[^;{}\\n]+);\\s*(?P=p)\\[1\\] = (?P<c>@PARENS@) \\? (?P<b>[^;:?{}\\n]+) : (?P<d>[^;:?{}\\n]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        }
+      ],
+      "declare_above": "typedef struct { u32 w0, w1; } WordPacket;",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{lead}if {c} {\n{lead}    { WordPacket *packet = (WordPacket *) {g}; {g} += 2; packet->w0 = {a}; packet->w1 = {b}; }\n{lead}} else {\n{lead}    { WordPacket *packet = (WordPacket *) {g}; {g} += 2; packet->w0 = {a}; packet->w1 = {d}; }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<g>@IDENT@);\\s*(?P=g) \\+= 2;\\s*(?P=p)\\[0\\] = (?P<a>[^;{}\\n]+);\\s*(?P=p)\\[1\\] = (?P<b>[^;{}\\n]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        }
+      ],
+      "declare_above": "typedef struct { u32 w0, w1; } WordPacket;",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{lead}{ WordPacket *packet = (WordPacket *) {g}; {g} += 2; packet->w0 = {a}; packet->w1 = {b}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\[0\\] = (?P<a>[^;{}\\n]+);\\s*(?P=g)\\[1\\] = (?P<b>[^;{}\\n]+);\\s*(?P=g) \\+= 2;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        }
+      ],
+      "declare_above": "typedef struct { u32 w0, w1; } WordPacket;",
+      "replace": "{lead}{ WordPacket *packet = (WordPacket *) {g}; {g} += 2; packet->w0 = {a}; packet->w1 = {b}; }"
+    }
+  ],
+  "children": {
+    "all": "word_pointer_packets_as_record_blocks"
+  }
+}

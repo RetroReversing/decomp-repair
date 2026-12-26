@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "reinterpreted_float_value_before_step",
+  "description": "A word read from a stream and stored as the float it holds, `w = F(..); pos += 4; p->t = *(f32 *) &w;`, with the float taken into a local before the position steps: `w = F(..); value = *(f32 *) &w; pos += 4; p->t = value;`. IDO schedules the `lwc1` from the frame by where the statement stands: written after the step, the load waits for the store's address, takes the next register and shifts every float register after it. One child a site, as one record may have one field read this way and the others not. A site is taken only when the target loads a float through a register or `$sp` after a call. Case: a 740-instruction N64 script loader (IDO 5.3 -O2 -mips2), the time of each entry: 753 -> 338, and 3968 -> 3618 on the first draft.",
+  "families": [
+    "reinterpreted_float_value_before_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    },
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<w>@IDENT@) = (?P<v>[^;{}\\n]*\\);)[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) (?P<s>\\+= [^;{}\\n]+;|= (?P=p) \\+ [^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P<d>(?!(?:f32|float)\\b)[^;{}\\n=]+) = \\*\\((?P<t>f32|float) \\*\\) ?&(?P=w);",
+      "replace": "{l}{w} = {v}\n{l}{w}__value = *({t} *) &{w};\n{l}{p} {s}\n{l}{d} = {w}__value;",
+      "declare": "{t} {w}__value;",
+      "where": [
+        {
+          "asm_matches": "^jal [^\\n]+\\n[\\s\\S]*?^lwc1 "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {"family": "reinterpreted_float_value_before_step", "max": 16}
+  }
+}

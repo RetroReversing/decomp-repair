@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "screen_quotients_before_scaled_store",
+  "families": [
+    "screen_quotients_before_scaled_store"
+  ],
+  "description": "A point given in pixels turned into a view direction, as m2c writes it: `v[0] = ((((f32) *x / 160.0f) - 1.0f) * d) / m0; v[2] = -1.0f; v[1] = (-(((f32) *y / 120.0f) - 1.0f) * d) / m1;`, one statement after the other. The target divides both coordinates before it subtracts, scales or stores anything, so the quotients are locals set first, and the constant component is stored after the two (`lui`/`mtc1`/`swc1` after the last `div.s`). GCC keeps a statement's work together across the 1.0f both use, so no other order gives it. KMC GCC 2.7.2 -O2, a cursor-to-ray function: 2985 -> 1245 (the quotients alone 1755, the constant alone 2640).",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l1>[^;={}\\n]+?) = (?P<a1>[^;={}\\n]*?)\\(\\(f32\\) (?P<c1>\\*@IDENT@|@IDENT@(?:\\[\\w+\\])?) / (?P<k1>\\d+(?:\\.\\d*)?f)\\)(?P<b1> - 1(?:\\.0)?f\\)[^;={}\\n]*);\\n(?P<mid>[ \\t]*[^;={}\\n]+? = -?\\d+(?:\\.\\d*)?f;\\n)?[ \\t]*(?P<l2>[^;={}\\n]+?) = (?P<a2>[^;={}\\n]*?)\\(\\(f32\\) (?P<c2>\\*@IDENT@|@IDENT@(?:\\[\\w+\\])?) / (?P<k2>\\d+(?:\\.\\d*)?f)\\)(?P<b2> - 1(?:\\.0)?f\\)[^;={}\\n]*);(?P<nl>[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^cvt\\.s\\.w (?P<p>\\$\\w+), \\$\\w+\\ndiv\\.s (?P=p), (?P=p), \\$\\w+\\n(?:(?!sub\\.s|jal |cvt)[^\\n]*\\n)?(?:(?!sub\\.s|jal |cvt)[^\\n]*\\n)?(?:(?!sub\\.s|jal |cvt)[^\\n]*\\n)?(?:(?!sub\\.s|jal |cvt)[^\\n]*\\n)?(?:(?!sub\\.s|jal |cvt)[^\\n]*\\n)?(?:(?!sub\\.s|jal |cvt)[^\\n]*\\n)?(?:(?!sub\\.s|jal |cvt)[^\\n]*\\n)?cvt\\.s\\.w (?P<q>\\$\\w+), \\$\\w+\\ndiv\\.s (?P=q), (?P=q), \\$\\w+\\n"
+        }
+      ],
+      "declare": "f32 __quotient_x, __quotient_y;",
+      "replace": "{lead}__quotient_x = (f32) {c1} / {k1};\n{lead}__quotient_y = (f32) {c2} / {k2};\n{lead}{l1} = {a1}__quotient_x{b1};\n{lead}{l2} = {a2}__quotient_y{b2};\n{mid}"
+    }
+  ],
+  "children": {
+    "all": "screen_quotients_before_scaled_store"
+  }
+}

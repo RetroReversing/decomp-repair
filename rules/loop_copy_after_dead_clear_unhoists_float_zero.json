@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "loop_copy_after_dead_clear_unhoists_float_zero",
+  "families": [
+    "loop_copy_after_dead_clear_unhoists_float_zero",
+    "loop_copy_after_dead_clear_unhoists_float_zero_one"
+  ],
+  "description": "A plain copy `q = p;` in a loop body gets a dead `q = 0;` in front of it, the same program: the copy sets `q` at once. GCC 2.7.2's loop pass counts the body's instructions before flow analysis deletes the dead clear, and it hoists a constant only while the body is short enough for its threshold, so one more counted instruction leaves the `0.0f` of a `< 0.0f` test to be loaded afresh at each test, as the target does, instead of in a saved float register with 8 more bytes of frame. Taken only when the body compares with `0.0f` and the target loads a zero right before a float compare. Case: a 572-instruction N64 navigation-mesh walk (KMC GCC 2.7.2 -O2): 946 -> 0 in one child.",
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<q>@IDENT@) = (?!(?P=q);)(?P<p>@IDENT@);[ \\t]*$",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "body_before": {
+            "has": "< 0\\.0f\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?:s32|u32|int)|\\w+ \\*+"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<z>\\$f\\w+)\\n(?:nop\\n)?c\\.\\w+\\.s \\$f\\w+, (?P=z)$"
+        }
+      ],
+      "replace": "{l}{q} = 0;\n{l}{q} = {p};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_copy_after_dead_clear_unhoists_float_zero_one",
+      "when_sites_over": 1,
+      "max": 2
+    },
+    "all": "loop_copy_after_dead_clear_unhoists_float_zero"
+  }
+}

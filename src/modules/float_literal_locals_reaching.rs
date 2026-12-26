@@ -52,7 +52,7 @@ struct Block {
     open: usize,
     close: usize,
     looping: bool,
-    /// `do { .. } while (0);`: its statements run once, in order
+    /// `do { .. } while (0);` or a bare `{ .. }`: its statements run once, in order
     fence: bool,
 }
 
@@ -67,7 +67,8 @@ fn blocks(clean: &[char], from: usize, to: usize) -> Vec<Block> {
             let Some(o) = open.pop() else { continue };
             let start = o.saturating_sub(200).max(from);
             let looping = head.search(slice(clean, start, o), 0).is_some();
-            let fence = looping && once.search(slice(clean, i, (i + 60).min(clean.len())), 0).is_some();
+            let bare = o > from && clean[from..o].iter().rev().find(|c| !c.is_whitespace()).is_none_or(|c| matches!(c, ';' | '{' | '}'));
+            let fence = bare || looping && once.search(slice(clean, i, (i + 60).min(clean.len())), 0).is_some();
             out.push(Block { open: o, close: i, looping: looping && !fence, fence });
         }
     }
@@ -307,6 +308,13 @@ mod tests {
         assert_eq!(out, "void f(P *p) {\n    f32 c;\n\n    step(); p->y = (p->x);\n    c = g(1);\n    h(3.0f, 2.0f, c, c);\n}\n");
         // the copied field may change in the call beside its read
         assert!(child("    a = 1.0f;\n    g(a);\n    a = p->x;\n    p->y = g(p) + a;\n").is_none());
+    }
+
+    #[test]
+    fn a_set_in_a_bare_block_reaches_what_follows_it() {
+        let c = child("    { a = 2.0f; }\n    p->x = a;\n").unwrap();
+        assert!(c.contains("p->x = 2.0f;") && !c.contains("f32 a;"), "{c}");
+        assert!(child("    if (p->m) { a = 2.0f; }\n    p->x = a;\n").is_none());
     }
 
     #[test]

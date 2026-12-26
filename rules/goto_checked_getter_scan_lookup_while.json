@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "goto_checked_getter_scan_lookup_while",
+  "description": "m2c's goto loop that scans a counted table through a bounds-checked getter (`if (p->tab != 0) { v = 0; if (i < n) v = tab[off]; } else v = 0; if (cmp(a, v) != 0) { i += 1; off += K; if (i < n) goto loop; }`) and then looks the found index up into the same local, `v = 0; if (k != -1) v = get(p, k); return v;`. The source is `while (i < n && cmp(a, tab != 0 && i < n ? tab[i * K] : 0) != 0) i++;` with a result local of its own that is 0 from the start, which the target keeps in a saved register across the loop (KMC GCC 2.7.2, 961 -> 0; docs/learnings/function/kmc-checked-getter-scan-own-result-local.md).",
+  "families": [
+    "goto_checked_getter_scan_lookup_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) = 0;\\s*(?P<i>@IDENT@) = 0;\\s*(?P<v>@IDENT@) = 0;\\s*if \\([^;{}]+? != 0\\) \\{\\s*(?:(?P=o) = 0;\\s*)?(?P<l>@IDENT@):\\s*if \\((?P<g>[^;{}]+?) != 0\\) \\{\\s*(?P=v) = 0;\\s*if \\((?P=i) < (?P<n1>[^;{}]+?)\\) \\{\\s*(?P=v) = (?P<pre>[^;{}]*?)\\b(?P=o)\\b(?P<post>[^;{}]*?);\\s*\\}\\s*\\} else \\{\\s*(?P=v) = 0;\\s*\\}\\s*if \\((?P<call>[^;{}]+?)\\b(?P=v)\\) != 0\\) \\{\\s*(?P=i) \\+= 1;\\s*(?P=o) \\+= (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if \\((?P=i) < (?P<n>[^;{}]+?)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}",
+      "drop_unused": [
+        "o"
+      ],
+      "replace": "{lead}{i} = 0;\n{lead}while ({i} < {n} && {call}({g} != 0 && {i} < {n1}) ? {pre}({i} * {s}){post} : 0) != 0) {\n{lead}    {i}++;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)(?P<r>@SAME:v@) = 0;\\s*if \\((?P<k>@IDENT@ != -1U?)\\) \\{\\s*(?P=r) = (?P<c>[^;{}]+);\\s*\\}\\s*return (?P=r);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?P<rt>[\\w ]+?(?: \\*+)?)"
+          }
+        }
+      ],
+      "declare": "{type_of:rt} __found_{r} = 0;",
+      "drop_unused": [
+        "r"
+      ],
+      "replace": "{lead2}if ({k}) {\n{lead2}    __found_{r} = {c};\n{lead2}}\n{lead2}return __found_{r};"
+    }
+  ],
+  "children": {
+    "all": "goto_checked_getter_scan_lookup_while",
+    "require_all_sites": true
+  }
+}

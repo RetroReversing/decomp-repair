@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "fenced_pointer_copy_in_arm_unwrapped",
+  "description": "A search's one-shot copy of a pointer for one read, `{ void *__fence_p; do { __fence_p = p; } while (0); v = __fence_p->m - K; }`, written as the statement on the pointer itself, `v = p->m - K;`. The program is the same; the copy only bent the register allocation of a source that was wrong elsewhere, and it hides the statement from repairs that compare its text with the lines around it. Case: a 905-instruction N64 sequence updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): alone 5830 -> 5890, but reset_then_step_field_in_place then reaches both of its blocks, not one.",
+  "families": [
+    "fenced_pointer_copy_in_arm_unwrapped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\{\\s*[\\w ]+\\*\\s*(?P<x>__fence_\\w+);\\s*do \\{ (?P=x) = (?P<p>@IDENT@); \\} while \\(0\\);\\s*(?P<st>[^;{}]*;)\\s*\\}",
+      "replace": "{st}",
+      "substitute": [
+        {
+          "group": "st",
+          "match": "(?<![\\w.>]){x}\\b",
+          "replace": "{p}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "fenced_pointer_copy_in_arm_unwrapped"
+  }
+}

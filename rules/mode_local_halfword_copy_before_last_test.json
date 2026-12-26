@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "mode_local_halfword_copy_before_last_test",
+  "description": "A word local set once and compared with constants in two or more places, its last test read through a halfword copy made just above it (`state = mode; if (state != 3)`). The target copies the value's saved register right before the branch on the copy (`addu $s2, $s4, $zero` / `beq $s2, $v0`). A word copy is folded away by cse and changes nothing; a halfword one stays, takes the last reference from the word local, and so changes which value global allocation serves first. SN GCC 2.8.1 -O2, a 533-instruction N64 camera function: 2530 -> 0 (s16 or u16 alike; a byte copy 2700).",
+  "families": [
+    "mode_local_halfword_copy_before_last_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) (?P<op>[=!]=) (?P<k>-?(?:0[xX][0-9A-Fa-f]{1,3}|\\d{1,4}))\\)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<c>\\$s\\d), \\$s\\d, \\$zero\\nb(?:eq|ne) (?P=c), "
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bif \\((?:[^\\n]*[(& |])?{v} [=!]= "
+          }
+        }
+      ],
+      "declare": "s16 __{v}_state;",
+      "replace": "{lead}__{v}_state = {v};\n{lead}if (__{v}_state {op} {k})"
+    }
+  ],
+  "children": {
+    "all": "mode_local_halfword_copy_before_last_test"
+  }
+}

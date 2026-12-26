@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "halfword_column_pair_record_array_loops",
+  "description": "Two loops over a table of two-halfword records that m2c drafts through byte arrays (`*(u16 *)(D_y + t * 4)`, `*(u16 *)(D_id + (s >> 0xE))`) and shifted copies of the counter: `for` loops with an s16 counter over one array of `{ u16 id; s16 y; }`, half the count (`(n + ((u32) (n << 0x10) >> 0x1F)) >> 1`) taken into an s16 local before the first.",
+  "families": [
+    "halfword_column_pair_record_array_loops"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@) = 0;\\s*if\\s*\\((?P<n>@IDENT@) > 0\\)\\s*\\{\\s*(?P<s>@IDENT@) = 0 << 0x10;\\s*(?P<l>@IDENT@):\\s*\\{\\s*(?P<x>@IDENT@) = (?P=s) >> 0x10;\\s*\\*\\(u16 \\*\\)\\((?P<ty>@IDENT@) \\+ \\((?P=x) \\* 4\\)\\) = \\(\\((?P=x) - \\(\\(s32\\) \\((?P=n) \\+ \\(\\(u32\\) \\((?P=n) << 0x10\\) >> 0x1F\\)\\) >> 1\\)\\) \\* (?P<k>\\w+)\\) \\+ (?P<o>\\w+);\\s*(?P<m>@IDENT@) = (?P=v) \\+ 1;\\s*(?P=v) = (?P=m);\\s*(?P=s) = (?P=v) << 0x10;\\s*\\}\\s*if\\s*\\((?P=m) < (?P=n)\\)\\s*goto (?P=l);\\s*\\}(?=[\\s\\S]*?(?P<i1>@IDENT@) = 0;\\s*if\\s*\\([^;{}]*\\)\\s*\\{\\s*@IDENT@ = 0 << 0x10;\\s*do\\b)(?=[\\s\\S]*?\\*\\(u16 \\*\\)\\((?P<tid1>@IDENT@) \\+ @IDENT@\\))",
+      "replace": "__half_{n} = {n} / 2;\n    for ({i1} = 0; {i1} < {n}; {i1}++) {\n        {tid1}[{i1}].y = ({i1} - __half_{n}) * {k} + {o};\n    }",
+      "required": true,
+      "declare": "s16 __half_{n};",
+      "drop_unused": [
+        "s",
+        "x",
+        "v"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "i1",
+            "type": "s16"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<i>@IDENT@) = 0;\\s*if\\s*\\((?P<w3>@IDENT@) > 0\\)\\s*\\{\\s*(?P<s2>@IDENT@) = 0 << 0x10;\\s*do\\s*\\{\\s*(?P<t>@IDENT@) = (?P=s2) >> 0xE;(?=[^{}]*?\\*\\(u16 \\*\\)\\((?P<tid>@IDENT@) \\+ (?P=t)\\))",
+      "replace": "for ({i} = 0; {i} < {same:n}; {i}++) {",
+      "required": true,
+      "drop_unused": [
+        "s2",
+        "t"
+      ]
+    },
+    {
+      "match": "\\*\\(u16 \\*\\)\\(@SAME:tid@ \\+ @SAME:t@\\)",
+      "replace": "{same:tid}[{same:i}].id"
+    },
+    {
+      "match": "\\*\\(u16 \\*\\)\\(@SAME:ty@ \\+ @SAME:t@\\)",
+      "replace": "{same:tid}[{same:i}].y"
+    },
+    {
+      "match": "(?P<m2>@IDENT@) = @SAME:i@ \\+ 1;\\s*@SAME:i@ = (?P=m2);\\s*@SAME:s2@ = @SAME:i@ << 0x10;\\s*\\}\\s*while\\s*\\((?P=m2) < @SAME:n@\\);\\s*\\}",
+      "replace": "}",
+      "required": true,
+      "drop_unused": [
+        "m2"
+      ]
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^extern char @SAME:tid@\\[\\];",
+      "replace": "typedef struct { u16 id; s16 y; } __Pair_{same:tid};\nextern __Pair_{same:tid} {same:tid}[];"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^extern char @SAME:ty@\\[\\];\\n?",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "halfword_column_pair_record_array_loops"
+  }
+}

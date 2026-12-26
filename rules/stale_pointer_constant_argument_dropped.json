@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "stale_pointer_constant_argument_dropped",
+  "description": "A small constant picked in two arms that m2c holds in a pointer local because the register is still live at a call: `f32 *n; n = (f32 *)0xA; .. n = (f32 *)0x14; .. hi = n + top; f(x, n, v, &v[1]);`. It is a count: an integer local, added as one (the pointer sum counts in words, which is another program), and no argument: `f`'s first argument is a float, which takes the place of `$a0`, so the call is `f(x, v, &v[1])` and the prototype, which m2c left empty (a float then goes as a double), says so. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 4005 -> 3490 on a ray against ellipse test.",
+  "families": [
+    "stale_pointer_constant_argument_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>\\w+)[ \\t]*\\*[ \\t]*(?P<n>@IDENT@);(?=[\\s\\S]*\\b(?P=n)[ \\t]*=[ \\t]*\\((?P=ty) \\*\\)[ \\t]*(?:0x)?[0-9A-F]+;)",
+      "required": true,
+      "replace": "{lead}s32 {n};"
+    },
+    {
+      "match": "\\b(?P<m>@SAME:n@)[ \\t]*=[ \\t]*\\(\\w+ \\*\\)[ \\t]*(?P<k>(?:0x)?[0-9A-Fa-f]+);",
+      "required": true,
+      "replace": "{m} = {k};"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<x>-?(?:M2C_FIELD@PARENS@|@IDENT@)),[ \\t]*@SAME:n@,[ \\t]*(?P<r>(?P<p>@IDENT@),[ \\t]*&(?P=p)\\[1\\]\\);)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "\\bjal {f}\\n"
+        }
+      ],
+      "replace": "{f}({x}, {r}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*[\\w ]+[ *]+)(?P<g>@SAME:f@)\\([ \\t]*\\);",
+      "required": true,
+      "replace": "{h}{g}(f32, f32 *, f32 *);"
+    }
+  ],
+  "children": {
+    "all": "stale_pointer_constant_argument_dropped"
+  }
+}

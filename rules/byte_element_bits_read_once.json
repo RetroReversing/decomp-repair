@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "byte_element_bits_read_once",
+  "description": "Two bits of one byte of a local buffer unpacked into two stores, each reading the byte again: `p[0xC] = buf[2] >> 7; p[0xD] = (buf[2] >> 6) & 1;`. A store lies between the reads, so GCC loads the byte twice (`lbu` twice from the stack); the target loads it once and shifts the one register twice. The byte is read into a `u8` local first. A `s32` local gives `sra` in place of `srl`. SN GCC 2.8.1 N64, a saved game's unpacker: with its float literal written out, 540 -> 0 (the literal alone 255 -> 540, charged for data not yet in place).",
+  "families": [
+    "byte_element_bits_read_once"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d1>[^;{}=\\n]+) = (?P<buf>@IDENT@)\\[(?P<i>\\w+)\\] >> (?P<n>\\d+);[ \\t]*\\n[ \\t]*(?P<d2>[^;{}=\\n]+) = \\(+(?:\\((?:short|s16|int|s32|u8|u32|u16)\\) ?)?(?P=buf)\\[(?P=i)\\]\\)? >> (?P<k>\\d+)\\) & (?P<mask>\\w+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "buf",
+            "type": "(?:u8|unsigned char) \\[\\w+\\]"
+          }
+        }
+      ],
+      "declare": "u8 __bits_{buf}_{i};",
+      "replace": "{lead}__bits_{buf}_{i} = {buf}[{i}];\n{lead}{d1} = __bits_{buf}_{i} >> {n};\n{lead}{d2} = (__bits_{buf}_{i} >> {k}) & {mask};"
+    }
+  ],
+  "children": {
+    "all": "byte_element_bits_read_once"
+  }
+}

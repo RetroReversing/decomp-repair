@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "count_zero_test_reads_member_before_local",
+  "description": "A member loaded into a local, tested for zero with an early return and then used as a bound, `n = p->count; if (n == 0) { return; } if (n <= 0) { return; }`, written as the source had it: the member itself is tested and the local set after the test, `if (p->count == 0) { return; } n = p->count;`. Same value (nothing runs between the two reads). SN GCC 2.8.1 keeps one load either way, but the local is then born after the first branch, a pseudo of its own copied from the tested one: with nearly every saved register taken it is spilled to the frame and another local takes the register (shadowman func_802B50D0, 3702 -> 0 with the rest of the source as matched).",
+  "families": [
+    "count_zero_test_reads_member_before_local",
+    "count_zero_test_reads_member_before_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<m>@IDENT@->@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P=n) == 0\\)(?P<ret>\\s*(?:\\{\\s*return;\\s*\\}|return;))(?=\\s*if \\((?P=n) <= 0\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({m} == 0){ret}\n{lead}{n} = {m};"
+    }
+  ],
+  "children": {
+    "all": "count_zero_test_reads_member_before_local",
+    "each": {
+      "family": "count_zero_test_reads_member_before_local_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

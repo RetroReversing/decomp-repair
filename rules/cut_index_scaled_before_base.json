@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "cut_index_scaled_before_base",
+  "description": "An element's address on an array read through a cast, `(T *) (BASE + (i & 0xFFFF) * 4)`, with the scaled index written first: `(T *) ((i & 0xFFFF) * 4 + BASE)`. A sum of integers keeps its written order in GCC 2.7.2 (`addu $v1, $v1, $v0` with the index in `$v1`, the base loaded into `$v0` first), where a pointer subscript puts the base first; which of the two takes `$v0` follows. Every such sum at once. Case: an N64 table loader of 210 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 44 -> 14 and, with its counter `u16`, 30 -> 0.",
+  "families": [
+    "cut_index_scaled_before_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<t>(?:@IDENT@ )?@IDENT@ \\*+)\\) ?\\((?P<b>@IDENT@@PARENS@|@IDENT@) \\+ (?P<x>\\(@IDENT@ & 0xFFFF\\) \\* (?:0x[0-9A-Fa-f]+|\\d+))\\)",
+      "replace": "({t}) ({x} + {b})"
+    }
+  ],
+  "children": {
+    "all": "cut_index_scaled_before_base"
+  }
+}

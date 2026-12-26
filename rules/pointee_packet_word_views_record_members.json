@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "pointee_packet_word_views_record_members",
+  "description": "A two-word display-list packet taken from a cursor the function has a pointer to, `g = *arg0; *arg0 = g + 8; ((s32 *) g)[0] = 0xB7000000; ((s32 *) g)[1] = K;` (or m2c's `M2C_FIELD(g, s32 *, 0)`), stored through members of one record as the SDK's Gfx is: `((__PktWords *) g)->w0 = ..; ((__PktWords *) g)->w1 = ..;`. GCC 2.x marks a member store as inside a record (MEM_IN_STRUCT_P); a cast store is a scalar at a varying address, which may change any global, so a global read after the packet can't be scheduled above its stores. The target reads the global between the cursor's step and the first word's store. Case: a 109-instruction N64 sorted draw-list loop, KMC GCC 2.7.2 -G0 -mips3 -O2: 490 -> 220, then 0 with parallel_member_cursor_into_entry_cursor.",
+  "families": [
+    "pointee_packet_word_views_record_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\*(?P<p>@IDENT@);\\s*(?P<step>\\*(?P=p) = [^;{}=\\n]*\\b(?P=v)\\b[^;{}=\\n]*;)\\s*(?:\\(\\([su]32 \\*\\)[ \\t]*(?P=v)\\)\\[0\\]|M2C_FIELD\\((?P=v), [su]32 \\*, 0(?:x0)?\\)|\\*\\([su]32 \\*\\)[ \\t]*(?P=v)\\b) = (?P<a>\\(?0x[B-Fb-f][0-9A-Fa-f]{7}\\b[^;{}\\n]*);\\s*(?:\\(\\([su]32 \\*\\)[ \\t]*(?P=v)\\)\\[1\\]|M2C_FIELD\\((?P=v), [su]32 \\*, (?:0x)?4\\)) = (?P<b>[^;{}\\n]+);",
+      "replace": "{lead}{v} = *{p};\n{lead}{step}\n{lead}((__PktWords *) {v})->w0 = {a};\n{lead}((__PktWords *) {v})->w1 = {b};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__PktWords;",
+    "text": "typedef struct { u32 w0; u32 w1; } __PktWords;\n"
+  },
+  "children": {
+    "all": "pointee_packet_word_views_record_members"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "second_masked_byte_through_first_unsigned_local",
+  "families": [
+    "second_masked_byte_through_first_unsigned_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<v0>@IDENT@) = (?P<f>\\w+)\\(\\);\\s*if \\(!\\((?P=v0) & \\(s8\\) (?P<u>@IDENT@)\\)\\)",
+      "replace": "{v0} = {f}();\n    if (!({v0} & (s8) {u}))",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "u",
+            "type": "u8"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<g>@SAME:f@)\\(\\);\\s*if \\(!\\((?P=v) & (?P<t>@IDENT@)\\)\\)(?P<b1>\\s*\\{[^{}]*\\}\\s*if \\()(?P=t)(?P<b2> & \\w+\\)\\s*\\{[^{}]*\\}\\s*if \\((?:!\\()?)(?P=t)(?P<b3> & \\w+\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s8"
+          }
+        }
+      ],
+      "replace": "{lead}{same:u} = {t};\n{lead}{v} = {g}();\n{lead}if (!({v} & (s8) {same:u})){b1}{same:u}{b2}{same:u}{b3}"
+    }
+  ],
+  "children": {
+    "all": "second_masked_byte_through_first_unsigned_local"
+  }
+}

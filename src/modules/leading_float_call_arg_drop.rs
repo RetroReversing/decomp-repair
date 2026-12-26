@@ -14,6 +14,11 @@
 //! and `n <= 4`. Dropping the leading scalar float prefix from the prototype and every call site
 //! restores the real O32 argument layout (`func_802AFC48` in Aero Fighters Assault: 467 -> 20 on
 //! `best.c`, 467 -> 0 on the plain tail).
+//!
+//! With the target's code at hand, a float the target sets up for the call is left alone: `$f12` written before the `jal`
+//! (or in its delay slot) and read by nothing in between is an argument, while a value m2c only found live there was
+//! written for an instruction that reads it. Without that, the drop on a real float was a wrong program that scored
+//! better (a KMC GCC 2.7.2 bounding box: 3095 -> 2635, a dead end at 590, where the edit needed was another).
 use super::aero_text::{match_close, split_top, text, trim_span};
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{finditer, re};
@@ -22,7 +27,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "leading_float_call_arg_drop",
     families: &["leading_float_call_arg_drop"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 96,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -56,12 +61,59 @@ fn is_keyword(ident: &str) -> bool {
     )
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+/// Whether some call of `callee` in the listing gets a float set up in `$f12` for it alone.
+fn float_set_up(asm: &str, callee: &str) -> bool {
+    let float = |r: &str| matches!(r.trim(), "$f12" | "$fa0");
+    let lines: Vec<(String, Vec<String>)> = asm
+        .lines()
+        .filter_map(|l| {
+            let l = l.rsplit("*/").next().unwrap_or(l).trim();
+            let (op, rest) = l.split_once(char::is_whitespace).unwrap_or((l, ""));
+            let code = !op.is_empty() && !op.starts_with('.') && !op.contains(':') && !matches!(op, "glabel" | "endlabel");
+            code.then(|| (op.to_string(), rest.split(',').map(|r| r.trim().to_string()).collect()))
+        })
+        .collect();
+    // 1: written, unread; 0: neither or read
+    let mut held = false;
+    let mut step = |held: &mut bool, (op, regs): &(String, Vec<String>)| {
+        let to = match op.as_str() {
+            "mtc1" | "dmtc1" => 1,
+            _ if op.starts_with("swc1") || op.starts_with("sdc1") || op.starts_with("c.") || op == "mfc1" => usize::MAX,
+            _ => 0,
+        };
+        if regs.iter().enumerate().any(|(k, r)| k != to && float(r)) {
+            *held = false;
+        }
+        if regs.get(to).is_some_and(|r| float(r)) {
+            *held = true;
+        }
+    };
+    let mut k = 0;
+    while k < lines.len() {
+        if lines[k].0 == "jal" || lines[k].0 == "jalr" {
+            if let Some(slot) = lines.get(k + 1) {
+                step(&mut held, slot);
+            }
+            if held && lines[k].1.first().is_some_and(|r| r == callee) {
+                return true;
+            }
+            held = false;
+            k += 1;
+        } else {
+            step(&mut held, &lines[k]);
+        }
+        k += 1;
+    }
+    false
+}
+
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
     };
     let clean = &part.clean;
     let fname = text(name, 0, name.len());
+    let asm: String = asm.iter().collect();
 
     // Find local prototypes before the function definition: `... callee(<params>);`
     let proto_re = re(r"(?<![\w.>])([A-Za-z_]\w*)\s*\(([^()]*)\)\s*;");
@@ -152,7 +204,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if !all_match || parsed_sites.is_empty() {
             continue;
         }
+        let real = float_set_up(&asm, &callee);
         seen_callees.push(callee);
+        if real {
+            continue;
+        }
 
         // Emit dropping all `lead_floats` first, then (if `lead_floats == 2`) dropping just 1.
         let drop_counts: Vec<usize> = if lead_floats == 2 { vec![2, 1] } else { vec![1] };
@@ -186,7 +242,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "leading_float_call_arg_drop.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &text(a.get(2).copied().unwrap_or("")));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -198,7 +254,7 @@ mod tests {
     use super::*;
 
     fn run(src: &str, func: &str) -> Vec<String> {
-        variants(&cs(src), &cs(func))
+        variants(&cs(src), &cs(func), &[])
             .into_iter()
             .map(|(_, t)| t.iter().collect())
             .collect()
@@ -274,5 +330,18 @@ void f(f32 *p, f32 a, f32 b)
 }
 ";
         assert!(run(src, "f").is_empty());
+    }
+
+    #[test]
+    fn a_float_the_target_sets_up_stays() {
+        let src = "void g(f32, s16, s32 *);\nvoid f(f32 *p, s16 n, s32 *q)\n{\n  g(*p, n, q);\n}\n";
+        let kids = |asm: &str| variants(&cs(src), &cs("f"), &cs(asm)).len();
+        let set_up = "/* 0 80000000 C48C0000 */  lwc1       $fa0, 0x0($a0)\n/* 4 */  jal        g\n/* 8 */   addu       $a1, $a2, $zero\n";
+        assert_eq!(kids(set_up), 0);
+        assert_eq!(kids("  jal g\n   mtc1 $zero, $f12\n"), 0);
+        // read by an instruction of the function's own, or set up for another call
+        assert_eq!(kids("  lwc1 $f12, 0($a0)\n  add.s $f0, $f12, $f0\n  jal g\n   nop\n"), 1);
+        assert_eq!(kids("  lwc1 $f12, 0($a0)\n  jal h\n   nop\n  jal g\n   nop\n"), 1);
+        assert_eq!(kids(""), 1);
     }
 }

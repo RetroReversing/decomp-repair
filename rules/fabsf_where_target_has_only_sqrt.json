@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "fabsf_where_target_has_only_sqrt",
+  "description": "`x = fabsf(E);` (or `__builtin_fabsf`) in a draft whose target has `sqrt.s` and no `abs.s` anywhere, written `sqrtf(E)`. A search swaps the two because both are one instruction with the same registers around it, and the wrong one can score better while other statements are out of place. SN GCC 2.8.1 -O2, a 123-instruction N64 sweep set-up: the draft's fabsf scored 2075 and sqrtf 4500, and only from there the order of the vector statements leads on (325, then 0). Alone it is usually a worse child, which is right: the program was wrong.",
+  "families": [
+    "fabsf_where_target_has_only_sqrt"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?:__builtin_)?fabsf(?=\\s*\\()",
+      "replace": "sqrtf",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\babs\\.[sd])[\\s\\S]*?\\bsqrt\\.s"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "fabsf_where_target_has_only_sqrt"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\bsqrtf\\s*\\(",
+    "text": "f32 sqrtf(f32);\n"
+  }
+}

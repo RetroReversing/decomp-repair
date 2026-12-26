@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "float_join_result_arm_returns",
+  "description": "An `f64` local that only joins the results of the two arms ending a float function, `f64 r; .. if (c) { ..; r = A; } else { ..; r = B; } return (f32) r;`, written as a `return (f32) (..);` in each arm. The joined local lives across blocks, so global.c allocates it after local-alloc has given `$f0` to an arm's own operands, and it gets `$f2`; with a return per arm nothing is joined, and each arm's operands and result take the target's registers. The second arm must hold no block of its own (fold a conversion ladder in it first). Case: a pair of N64 table lookups for arc sine and arc cosine, 94 and 97 instructions (KMC GCC 2.7.2 -O2 -mips3), after mask_local_retype and unsigned_conversion_arms: 30 -> 0 each.",
+  "families": ["float_join_result_arm_returns"],
+  "archs": ["mips"],
+  "gate": [{"asm_has": ["cvt.s.d"]}],
+  "sites": [
+    {
+      "match": "(?<![\\w.>*])(?P<v>@IDENT@)\\s*=\\s*(?P<a>[^;={}]+?)\\s*;(?P<mid>\\s*\\}\\s*else\\s*\\{[^{}]*?)(?<![\\w.>*])(?P=v)\\s*=\\s*(?P<b>[^;={}]+?)\\s*;(?P<close>\\s*\\})\\s*return\\s*\\(\\s*f32\\s*\\)\\s*(?P=v)\\s*;(?P<end>\\s*\\}?\\s*)\\Z",
+      "where": [
+        {"body_before": {"has": "\\n[ \\t]*(?:f64|double)[ \\t]+{v}[ \\t]*;"}}
+      ],
+      "replace": "return (f32) ({a});{mid}return (f32) ({b});{close}{end}"
+    }
+  ],
+  "children": {"all": "float_join_result_arm_returns"}
+}

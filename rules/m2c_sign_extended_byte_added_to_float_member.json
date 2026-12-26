@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_sign_extended_byte_added_to_float_member",
+  "description": "A signed byte a game sign-extends by hand and adds to a float member: m2c's `b = E; f = SUM; M = f; if (b & 0x80) { v = (b & 0xFF) - 0x100; } else { v = b & 0xFF; } M = f + (f32) v;` as `M = SUM; { u8 b = E; M += (b & 0x80) ? b - 0x100 : b; }`. Case: a 321-instruction N64 sequence note reader (KMC GCC 2.7.2 -G0 -mips3 -O2), 6830 -> 6045 alone.",
+  "families": [
+    "m2c_sign_extended_byte_added_to_float_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<b>@IDENT@) = (?P<e>[^;{}]*);\\s*(?P<f>@IDENT@) = (?P<sum>[^;{}]*);\\s*(?P<m>[^;{}=]*?) = (?P=f);\\s*if \\((?P=b) & 0x80\\) \\{\\s*(?P<v>@IDENT@) = \\((?P=b) & 0xFF\\) - 0x100;\\s*\\} else \\{\\s*(?P=v) = (?P=b) & 0xFF;\\s*\\}\\s*(?P=m) = (?:\\(f32\\) )?\\((?P=f) \\+ \\(f32\\) (?P=v)\\);(?![\\s\\S]*\\b(?:(?P=f)|(?P=v)|(?P=b))\\b)",
+      "replace": "{l}{m} = {sum};\n{l}{ u8 __{b}_byte = {e};\n{l}{m} += (__{b}_byte & 0x80) ? __{b}_byte - 0x100 : __{b}_byte; }"
+    }
+  ],
+  "children": {
+    "all": "m2c_sign_extended_byte_added_to_float_member"
+  }
+}

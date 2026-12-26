@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "slot_start_tail_inline",
+  "description": "The caller's half of an inlined slot player in m2c's draft: `a = r; if (r != 0xFFFF) { T[r].c = snd; T[r].p = pos; T[r].d = delay; if (((delay & 0xFFFF) == 0xFFFF) || (pos == own()) || (v = -1, (pos == 0))) { v = 0xFF; } t = play(snd & 0xFFFF, vol, pan, 0, v); T[a].id = t; if (t != 0) { if (pos == 0) { } else if (G == 0) { } else { fx(t, G); } } else { goto L; } } else L: a = 0xFFFF;`, where the target loads the two frame bytes into saved registers before the priority test and copies the slot (`lbu $s0, 0x18($sp); lbu $s1, 0x19($sp); .. addu $s4, $a0, $zero`): the start is a `static inline` function given the slot, the sound and the two bytes, with an inline s16 priority inside, and the slot local is a u16. Goes with goto_slot_search_inline_finder. Case: the sound-slot allocator of an N64 stealth-action game (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 144 instructions): 2278 -> 0 after the finder, 3778 -> 2625 alone.",
+  "families": [
+    "slot_start_tail_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<a>@IDENT@) = (?P<r>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P=r) != 0xFFFF\\) \\{[ \\t]*\\n[ \\t]*(?P<T>@IDENT@)\\[(?P=r)\\]\\.(?P<c>\\w+) = (?P<snd>@IDENT@);[ \\t]*\\n[ \\t]*(?P=T)\\[(?P=r)\\]\\.(?P<p>\\w+) = (?P<pos>@IDENT@);[ \\t]*\\n[ \\t]*(?P=T)\\[(?P=r)\\]\\.(?P<d>\\w+) = (?P<del>@IDENT@);[ \\t]*\\n[ \\t]*if \\(\\(\\((?P=del) & 0xFFFF\\) == 0xFFFF\\) \\|\\| \\((?P=pos) == (?P<own>@IDENT@)\\(\\)\\) \\|\\| \\((?P<pr>@IDENT@) = -1, \\((?P=pos) == 0\\)\\)\\) \\{[ \\t]*\\n[ \\t]*(?P=pr) = 0xFF;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) = (?P<play>@IDENT@)\\((?P=snd) & 0xFFFF, \\(s32\\) (?P<vol>@IDENT@), \\(s32\\) (?P<pan>@IDENT@), 0, \\(s32\\) (?P=pr)\\);[ \\t]*\\n[ \\t]*(?P=T)\\[(?P=a)\\]\\.(?P<id>\\w+) = (?P=t);[ \\t]*\\n[ \\t]*if \\((?P=t) != 0\\) \\{[ \\t]*\\n[ \\t]*if \\((?P=pos) == 0\\) \\{[ \\t]*\\n[ \\t]*\\} else if \\((?P<g>@IDENT@) == 0\\) \\{[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P<fx>@IDENT@)\\((?P=t), (?P=g)\\);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*goto (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=b):[ \\t]*\\n[ \\t]*(?P=a) = 0xFFFF;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*return (?P=a);",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$s\\d, 0x\\w+\\(\\$sp\\)\\nlbu \\$s\\d, 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "        __slot = {r};\n        if (__slot != 0xFFFF) {\n            {T}[__slot].{c} = {snd};\n            {T}[__slot].{p} = {pos};\n            {T}[__slot].{d} = {del};\n            __slot = __start_{T}(__slot, {snd}, {pos}, {del}, {vol}, {pan});\n        }\n    } else {\n        __slot = 0xFFFF;\n    }\n    return __slot;",
+      "declare": "u16 __slot;",
+      "declare_above": "static inline s16 __prio_{T}(s32 pos, u16 delay) { if (delay == 0xFFFF || pos == {own}() || pos == 0) { return 0xFF; } return -1; } static inline u16 __start_{T}(u16 slot, u16 snd, s32 pos, u16 delay, u8 vol, u8 pan) { s32 id; id = {play}(snd, vol, pan, 0, __prio_{T}(pos, delay)); {T}[slot].{id} = id; if (id != 0) { if (pos != 0 && {g} != 0) { {fx}(id, {g}); } return slot; } return 0xFFFF; };"
+    }
+  ],
+  "children": {
+    "all": "slot_start_tail_inline"
+  }
+}

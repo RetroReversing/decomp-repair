@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "negated_bit_and_limit_as_or",
+  "description": "A negated pair of a bit test and an upper limit, `!((x >> K) & 1 & (v < N))`, written out as `(!((x >> K) & 1) || v >= N)`: GCC compiles the negated product as its branches, while the target flips the bit (`xori .., 1; andi .., 1`), compares the limit the other way round and joins both with `or`. Case: a 646-instruction N64 function that aims a shot from a character or an object at everything in its way (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1750 -> 0.",
+  "families": [
+    "negated_bit_and_limit_as_or"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "!\\((?P<b>\\((?:@PARENS@|\\w+)\\w* >> \\w+\\)) & 1 &&? \\(?(?P<v>@IDENT@) < (?P<n>\\w+)\\)?\\)",
+      "replace": "(!({b} & 1) || {v} >= {n})"
+    }
+  ],
+  "children": {
+    "all": "negated_bit_and_limit_as_or"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "halfword_count_or_fallback_result",
+  "description": "m2c's result of a function that counts what it found and falls back to an earlier halfword, `r = n & 0xFFFF; if (n == 0) { ..; r = old & 0xFFFF; } return r;` with `s32 n`, written with the counter itself holding the result, `if (n == 0) { ..; n = old; } return n & 0xFFFF;`, and `n` an `s16`. The target tests `sll $v0, n, 16; bnez` and puts `move n, old; andi $v0, n, 0xFFFF` in the arm. Case: an N64 routine that rebuilds a list of 16 halfword indices and puts the old list back when nothing was found (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 160 instructions), 515 -> 205, and with adjacent_block_saves_one_record 0 (the `s16` alone 515).",
+  "families": [
+    "halfword_count_or_fallback_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<n>@IDENT@)[ \\t]*&[ \\t]*0xFFFF[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P=n)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{(?P<body>[^{}]*?\\n)(?P<in>[ \\t]*)(?P=r)[ \\t]*=[ \\t]*(?P<old>@IDENT@)[ \\t]*&[ \\t]*0xFFFF[ \\t]*;\\s*\\}\\s*return[ \\t]+(?P=r)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "old",
+            "type": "s16|u16|short|unsigned short"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}if ({n} == 0) {{body}{in}{n} = {old};\n{ind}}\n{ind}return {n} & 0xFFFF;",
+      "drop_unused": [
+        "r"
+      ],
+      "must_vanish": [
+        "r"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?:s32|int)[ \\t]+@SAME:n@[ \\t]*;",
+      "replace": "{ind}s16 {same:n};"
+    }
+  ],
+  "children": {
+    "all": "halfword_count_or_fallback_result",
+    "require_all_sites": true
+  }
+}

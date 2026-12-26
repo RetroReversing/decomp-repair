@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "global_table_stepped_by_loop_as_element",
+  "description": "A loop over a table that steps the global pointer to it, `i = 0; .. do { .. M2C_FIELD(G, T, 8) ..; i += 1; ..; G += K; } while (i < N);` (a search's folding of m2c's cursor into the global), which moves the table for good: the target keeps the step in a register and never stores it back. Each read is the element of the unmoved table by the counter, `(G + i * K)`, and the counter steps last, where the source's `for` has it. loop.c then makes the pointer itself. Taken only when the target reads the global and never writes it stepped by K. Case: a 239-instruction N64 inventory list builder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 780 -> 60; the element reads alone 220. byte_offset_append_counter_scaled closes the rest.",
+  "families": [
+    "global_table_stepped_by_loop_as_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do \\{\\n(?P<h>(?:(?!\\bdo\\b|\\bwhile\\b)[^\\0])+?)^(?P<in>[ \\t]*)(?P<i>@IDENT@) \\+= 1;\\n(?P<t>[ \\t]*[^;{}\\n]+;\\n(?:[ \\t]*[^;{}\\n]+;\\n)?)[ \\t]*(?:do \\{ )?(?P<g>@IDENT@) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);(?: \\} while \\(0\\);)?\\n(?P<end>[ \\t]*)\\} while \\((?P=i) < (?P<n>[^;{}\\n]+)\\);",
+      "nearest": "^[ \\t]*{i} = 0;",
+      "replace": "{lead}do {\n{h}{t}{in}{i} += 1;\n{end}} while ({i} < {n});",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "{i}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^addiu (?P<s>\\$\\w+), \\$\\w+, {k}\\n(?:[^\\n]*\\n)?sw (?P=s), %lo\\({g}\\)\\()[\\s\\S]*?^lw \\$\\w+, %lo\\({g}\\)\\("
+        }
+      ],
+      "substitute": [
+        {
+          "group": "h",
+          "match": "\\b{g}\\b",
+          "replace": "({g} + {i} * {k})",
+          "optional": true
+        },
+        {
+          "group": "t",
+          "match": "\\b{g}\\b",
+          "replace": "({g} + {i} * {k})",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "global_table_stepped_by_loop_as_element"
+  }
+}

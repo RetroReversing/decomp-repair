@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "default_entry_table_reread_in_else",
+  "description": "A table entry with a stand-in for its empty value, `v = T[i].m; if (v == -1) { v = E; }`, written with the entry read by the test and again by the arm, `if (T[i].m != -1) { v = T[i].m; } else { v = E; }`. The target loads the halfword twice (`lh` for the compare, `lhu` for the value) and moves the second into v's register in the branch's slot. SN GCC 2.8.1 -O2, an N64 action game's level start: 1390 -> 350, the rest then exact with two other edits.",
+  "families": [
+    "default_entry_table_reread_in_else",
+    "default_entry_table_reread_in_else_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;{}=()]*\\[[^;{}=]*\\][^;{}=]*);[ \\t]*\\n[ \\t]*if \\((?P<t>@IDENT@) == (?P<k>-?\\w+)\\)\\s*(?:\\{\\s*(?P=v) = (?P<d>[^;{}=]+);\\s*\\}|(?P=v) = (?P<d2>[^;{}=]+);)(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "t",
+            "of": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({e} != {k}) { {v} = {e}; } else { {v} = {d}{d2}; }"
+    }
+  ],
+  "children": {
+    "all": "default_entry_table_reread_in_else",
+    "each": {
+      "family": "default_entry_table_reread_in_else_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

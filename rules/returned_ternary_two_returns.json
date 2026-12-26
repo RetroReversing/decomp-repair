@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "returned_ternary_two_returns",
+  "description": "A function's result picked by a conditional expression, `return (c) ? a : b;`, written as two returns, `if (c) { return a; } return b;`. GCC 2.7.2 gives the expression one result register both arms copy into and merges them, while two returns each load `$v0` themselves, so the first value is tested in its own register and copied in the branch's slot (`lw $v1; bne $v1, $a0; move $v0, $v1; lw $v0`). Case: a 108-instruction N64 area height search (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 15 -> 0 after conditional_ternary.",
+  "families": [
+    "returned_ternary_two_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+(?P<c>@PARENS@)[ \\t]*\\?[ \\t]*(?P<a>[^;{}?:\\n]+?)[ \\t]*:[ \\t]*(?P<b>[^;{}?:\\n]+?)[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?:\\)|\\belse)\\s*\\Z"
+          }
+        }
+      ],
+      "replace": "{lead}if {c} {\n{lead}    return {a};\n{lead}}\n{lead}return {b};"
+    }
+  ],
+  "children": {
+    "all": "returned_ternary_two_returns"
+  }
+}

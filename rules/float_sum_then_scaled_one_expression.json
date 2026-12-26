@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "float_sum_then_scaled_one_expression",
+  "description": "A float local set to a sum or difference and scaled by a literal in the next statement, `v = a + b; v = v * 2.0f;`, written as one expression, `v = (a + b) * 2.0f;`. In two statements the sum is the local's own register (`add.s $f20, $f13, $f3; add.s $f20, $f20, $f20`); in one it is a temporary (`add.s $f0, $f13, $f3; add.s $f20, $f0, $f0`). `float_step_chain_expression` joins longer chains that name the local first; this is the single pair. Case: one arm of a 188-instruction N64 quaternion to Euler angles (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 10 -> 0, the last step after `arm_tail_behind_next_label_moved_back` and `float_zero_chain_reversed` (1165 -> 120 -> 10).",
+  "families": [
+    "float_sum_then_scaled_one_expression"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<s>(?:(?!\\b(?P=v)\\b)[^;{}=?<>&|\"])+ [+-] (?:(?!\\b(?P=v)\\b)[^;{}=?<>&|\"])+);\\s*(?P=v) (?:= (?P=v) \\*|\\*=) (?P<k>-?[0-9]+\\.[0-9]*f?);",
+      "replace": "{l}{v} = ({s:strip}) * {k};"
+    }
+  ],
+  "children": {
+    "all": "float_sum_then_scaled_one_expression"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "add.s",
+        "sub.s"
+      ]
+    }
+  ]
+}

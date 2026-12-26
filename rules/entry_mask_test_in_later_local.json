@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "entry_mask_test_in_later_local",
+  "description": "A masked difference tested once in the first statement (`if ((u32) ((p->a - p->b) & 0xFFF) < 0x400U) { p->a = p->b; }`) while the target keeps the masked value in a register of its own (`andi $v1, $v0, 0xfff; sltiu $v0, $v1, 0x400` where ours overwrites `$v0`): it was stored in a local the function uses again later. That local is allocated globally, so the block before the branch changes its registers and the parameters' copies move into the prologue's order. A fresh local of its own changes nothing (480 -> 480). A 197-instruction N64 camera update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 480 -> 0.",
+  "families": [
+    "entry_mask_test_in_later_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<cast>u32|s32)\\) ?\\((?P<value>\\([^;{}=<>!]+\\) & (?P<mask>0x[0-9A-Fa-f]+))\\) < (?P<k>0x[0-9A-Fa-f]+)U?\\) \\{(?=(?P<mid>[^\\0]*?)^[ \\t]*(?P<n>@IDENT@) = (?!@PARAM0@;|@PARAM1@;)[^;=]+;)",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<v>\\$\\w+), (?P<w>\\$\\w+), {mask}\\nsltiu? (?P=w), (?P=v), {k}$"
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {value};\n{lead}if (({cast}) {n} < {k}) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<value>\\([^;{}=<>!]+\\) & (?P<mask>0x[0-9A-Fa-f]+)) < (?P<k>0x[0-9A-Fa-f]+)U?\\) \\{(?=(?P<mid>[^\\0]*?)^[ \\t]*(?P<n>@IDENT@) = (?!@PARAM0@;|@PARAM1@;)[^;=]+;)",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<v>\\$\\w+), (?P<w>\\$\\w+), {mask}\\nsltiu? (?P=w), (?P=v), {k}$"
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {value};\n{lead}if ({n} < {k}) {"
+    }
+  ],
+  "children": {
+    "all": "entry_mask_test_in_later_local"
+  }
+}

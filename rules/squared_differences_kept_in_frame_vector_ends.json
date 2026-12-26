@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "squared_differences_kept_in_frame_vector_ends",
+  "description": "Two float differences that m2c keeps in scalars and squares in a test, `x = A - B; ..; y = C - D; .. if ((x * x) < R) .. if ((y * y) < S)`, where the target stores each square in the frame, 8 bytes apart, and never reads it back (`mul.s $f4, $f4, $f4; swc1 $f4, 0x10($sp)` .. `swc1 $f2, 0x18($sp)`): m2c drops the dead stores, but the squares are the ends of a three-float vector whose middle one is never set, `f32 v[3]; v[0] = (A - B) * (A - B); v[2] = (C - D) * (C - D);`. converted_pair_kept_in_frame_vector_ends is the sibling for integer conversions. Case: a KMC GCC 2.7.2 -O2 search for the object under a point (68 instructions), 1200 -> 75 after m2c_goto_search_or_chain_nested_for, then 0 with the library's own families.",
+  "families": [
+    "squared_differences_kept_in_frame_vector_ends"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<x>@IDENT@) = (?P<a>[^;{}=]+ - [^;{}=]+);(?P<mid>[^{}]*?)^[ \\t]*(?P<y>@IDENT@) = (?P<b>[^;{}=]+ - [^;{}=]+);(?=[\\s\\S]*\\((?P=x) \\* (?P=x)\\)[\\s\\S]*\\((?P=y) \\* (?P=y)\\))",
+      "where": [
+        {
+          "asm_matches": "(?:^mul\\.s (?P<p0>\\$\\w+), (?P<d0>\\$\\w+), (?P=d0)\\n(?:(?!swc1)[^\\n]*\\n)?swc1 (?P=p0), 0x10\\(\\$sp\\)\\n[\\s\\S]*?mul\\.s (?P<q0>\\$\\w+), (?P<f0>\\$\\w+), (?P=f0)\\n(?:(?!swc1)[^\\n]*\\n)?swc1 (?P=q0), 0x18\\(\\$sp\\)$)|(?:^mul\\.s (?P<p1>\\$\\w+), (?P<d1>\\$\\w+), (?P=d1)\\n(?:(?!swc1)[^\\n]*\\n)?swc1 (?P=p1), 0x18\\(\\$sp\\)\\n[\\s\\S]*?mul\\.s (?P<q1>\\$\\w+), (?P<f1>\\$\\w+), (?P=f1)\\n(?:(?!swc1)[^\\n]*\\n)?swc1 (?P=q1), 0x20\\(\\$sp\\)$)"
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "declare": "f32 __frame_ends[3];",
+      "must_vanish": [
+        "x",
+        "y"
+      ],
+      "drop_unused": [
+        "x",
+        "y"
+      ],
+      "replace": "{l}__frame_ends[0] = ({a}) * ({a});{mid}{l}__frame_ends[2] = ({b}) * ({b});"
+    },
+    {
+      "match": "\\(@SAME:x@ \\* @SAME:x@\\)",
+      "replace": "__frame_ends[0]"
+    },
+    {
+      "match": "\\(@SAME:y@ \\* @SAME:y@\\)",
+      "replace": "__frame_ends[2]"
+    }
+  ],
+  "children": {
+    "all": "squared_differences_kept_in_frame_vector_ends"
+  }
+}

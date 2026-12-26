@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "goto_range_test_as_absolute_value",
+  "description": "m2c's reading of `if (ABS(v) < K) { BODY } else ..`, the negative arm jumping into the positive test's block: `if (v < 0.0f) { if (!(-v < K)) { goto no; } goto yes; } if (v < K) { yes: BODY } else { goto no; }`, written as the one test it was, `if (((v < 0.0f) ? -v : v) < K) { BODY }`. The label `yes` has no other jump. GCC threads the conditional into both compares, so the target has `c.lt.s` against K twice. Case: a 149-instruction N64 object proximity loop (gcc-2.7.2-kmc -O2 -mips3): alone 1185 -> 525, a step of 1185 -> 0.",
+  "families": [
+    "goto_range_test_as_absolute_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<v>@IDENT@) < (?P<z>0(?:\\.0f?)?)\\) \\{\\s*if \\(!\\(-(?P=v) < (?P<k>[^;{}()\\n]+)\\)\\) \\{\\s*goto (?P<no>@IDENT@);\\s*\\}\\s*goto (?P<yes>@IDENT@);\\s*\\}\\s*if \\((?P=v) < (?P=k)\\) \\{\\s*(?P=yes):(?![\\s\\S]*\\bgoto (?P=yes);)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto {yes};"
+          }
+        }
+      ],
+      "replace": "{ind}if ((({v} < {z}) ? -{v} : {v}) < {k}) {"
+    }
+  ],
+  "children": {
+    "all": "goto_range_test_as_absolute_value"
+  }
+}

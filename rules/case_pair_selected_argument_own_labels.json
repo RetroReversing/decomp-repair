@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "case_pair_selected_argument_own_labels",
+  "description": "Two labels of a `switch` in front of one call whose first argument asks which of them it was, `case A: case B: v = f(x == A, 1);` (or `x == B ? p : q`): each label makes the call with its own constant, `case A: v = f(1, 1); goto L; case B: v = f(0, 1); L:`. In the target the jump table gives the two cases different addresses, `j L; addiu $a0, $zero, 1` and `addu $a0, $zero, $zero` (GCC 2.7.2 merges the two calls), where one label with a comparison gives one address and a `bne` or `xori; sltiu`. (KMC GCC 2.7.2 -G0 -mips3 -O2; with a function's two such pairs written this way 1740 -> 1120.)",
+  "families": [
+    "case_pair_selected_argument_own_labels",
+    "case_pair_selected_argument_own_label_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)case\\s+(?P<k1>-?\\w+)\\s*:\\s*case\\s+(?P<k2>-?(?P<d>\\w+))\\s*:\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\s*\\(\\s*\\(?\\s*(?P<x>@IDENT@)\\s*==\\s*(?P=k1)\\s*\\)?\\s*(?P<rest>,[^;{}()]*)?\\)\\s*;",
+      "replace": "{lead}case {k1}:\n{lead}    {v} = {f}(1{rest});\n{lead}    goto __case_{d}_call;\n{lead}case {k2}:\n{lead}    {v} = {f}(0{rest});\n__case_{d}_call:"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)case\\s+(?P<k1>-?\\w+)\\s*:\\s*case\\s+(?P<k2>-?(?P<d>\\w+))\\s*:\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\s*\\(\\s*\\(?\\s*(?P<x>@IDENT@)\\s*==\\s*(?P=k2)\\s*\\)?\\s*(?P<rest>,[^;{}()]*)?\\)\\s*;",
+      "replace": "{lead}case {k1}:\n{lead}    {v} = {f}(0{rest});\n{lead}    goto __case_{d}_call;\n{lead}case {k2}:\n{lead}    {v} = {f}(1{rest});\n__case_{d}_call:"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)case\\s+(?P<k1>-?\\w+)\\s*:\\s*case\\s+(?P<k2>-?(?P<d>\\w+))\\s*:\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\s*\\(\\s*\\(?\\s*(?P<x>@IDENT@)\\s*==\\s*(?P=k1)\\s*\\?\\s*(?P<yes>-?\\w+)\\s*:\\s*(?P<no>-?\\w+)\\s*\\)?\\s*(?P<rest>,[^;{}()]*)?\\)\\s*;",
+      "replace": "{lead}case {k1}:\n{lead}    {v} = {f}({yes}{rest});\n{lead}    goto __case_{d}_call;\n{lead}case {k2}:\n{lead}    {v} = {f}({no}{rest});\n__case_{d}_call:"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)case\\s+(?P<k1>-?\\w+)\\s*:\\s*case\\s+(?P<k2>-?(?P<d>\\w+))\\s*:\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\s*\\(\\s*\\(?\\s*(?P<x>@IDENT@)\\s*==\\s*(?P=k2)\\s*\\?\\s*(?P<yes>-?\\w+)\\s*:\\s*(?P<no>-?\\w+)\\s*\\)?\\s*(?P<rest>,[^;{}()]*)?\\)\\s*;",
+      "replace": "{lead}case {k1}:\n{lead}    {v} = {f}({no}{rest});\n{lead}    goto __case_{d}_call;\n{lead}case {k2}:\n{lead}    {v} = {f}({yes}{rest});\n__case_{d}_call:"
+    }
+  ],
+  "children": {
+    "all": "case_pair_selected_argument_own_labels",
+    "each": {
+      "family": "case_pair_selected_argument_own_label_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

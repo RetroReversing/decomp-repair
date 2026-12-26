@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "call_test_default_into_else_arm",
+  "description": "A local set to a constant just before an `if` on a call whose first arm sets it again before reading it (`v = -1; if (f(..) == 0) { v = E; .. } else { ..`), the constant set at the head of the `else` arm instead. Same meaning. Written before the call the constant is live across it and takes a slot above the `jal` (or a branch slot of a `switch` in front); in the `else` arm GCC's reorg puts it in the slot of the call's own `bnez`, as the target has. Every site at once, and each alone. Case: an N64 save menu whose two states read a slot this way (KMC GCC 2.7.2 -O2), 2680 -> 0. const_init_into_else_arm needs a then arm that never names the local.",
+  "families": [
+    "call_test_default_into_else_arm",
+    "call_test_default_into_else_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\n(?P<head>(?P=lead)if\\s*\\((?:(?!\\b(?P=v)\\b)[^{};\\n])*\\((?:(?!\\b(?P=v)\\b)[^{};\\n])*\\)\\s*\\{[ \\t]*\\n)(?P<pre>(?:(?!\\b(?P=v)\\b)[^{}])*?)^(?P<ind>[ \\t]+)(?P=v)(?P<set>\\s*=(?!=)(?:(?!\\b(?P=v)\\b)[^;{}])*;[ \\t]*\\n)(?P<then>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)(?P<els>\\n?(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{pre}{ind}{v}{set}{then}{els}{ind}{v} = {k};\n"
+    }
+  ],
+  "children": {
+    "all": "call_test_default_into_else_arm",
+    "each": {
+      "family": "call_test_default_into_else_arm_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

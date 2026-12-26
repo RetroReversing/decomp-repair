@@ -1,0 +1,51 @@
+{
+ "schema": 1,
+ "id": "unknown_frame_byte_low_half_of_halfword_home",
+ "description": "m2c's name for a frame byte it saw nobody write, `x = unksp29;`, where the byte is the low half of a halfword the draft stored just before, `sp28 = arg0;` with `s16 sp28` (big endian): the read is that variable narrowed, `x = (u8) sp28;`. An addressable halfword parameter lives in its frame home, and the target loads its low byte from there (`sh $a0, 0x28($sp); ..; lbu $s2, 0x29($sp)`). Without the step the draft reads a local nothing sets, so every score it reaches is of a wrong program. Case: a 374-instruction N64 menu loop (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), m2c's draft 9718 -> 9423, and 1180 -> 1160 near the end of the library's chain.",
+ "families": [
+  "unknown_frame_byte_low_half_of_halfword_home"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "gate": [
+  {
+   "asm_has": [
+    "lbu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "\\b(?P<h>sp(?P<hi>[0-9A-F]+)) = (?P<a>\\w+);(?P<m>[\\s\\S]*?)\\b(?P<x>@IDENT@) = (?P<u>unksp(?P<lo>[0-9A-F]+));",
+   "where": [
+    {
+     "declared_as": {
+      "group": "h",
+      "type": "(?:s16|u16)"
+     }
+    },
+    {
+     "number_holds": "hex(lo) == hex(hi) + 1"
+    },
+    {
+     "group_lacks": {
+      "group": "m",
+      "word": "{h}"
+     }
+    },
+    {
+     "asm_matches": "^lbu \\$\\w+, (?:0x)?{lo}\\(\\$sp\\)$"
+    }
+   ],
+   "drop_unused": [
+    "u"
+   ],
+   "replace": "{h} = {a};{m}{x} = (u8) {h};"
+  }
+ ],
+ "children": {
+  "all": "unknown_frame_byte_low_half_of_halfword_home"
+ }
+}

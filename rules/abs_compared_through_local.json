@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "abs_compared_through_local",
+  "description": "A float absolute value written inside the test that uses it, `if (ABS(d) < p->z) {` (the macro, or its conditional spelled out over a local), given a local of its own first: `a = ABS(d); if (a < p->z) {`. Inside the test GCC compares each arm of the conditional by itself, `c.lt.s` twice with a `neg.s` between them; where the target makes the value once (`mov.s; neg.s` after `bc1f`) and compares it after the join, the source kept it in a local or in an inline helper. Every such test of the function goes together. Case: a 398-instruction N64 function that tests a ray against lists of boxes (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 2615 -> 5, then 0 with pointer_slot_base_local.",
+  "families": [
+    "abs_compared_through_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<abs>(?:ABS|FABS|ABSF)\\((?P<v>@IDENT@)\\)|\\(\\(\\(?(?P<w>@IDENT@)\\)? < 0\\.0f\\) \\? -\\(?(?P=w)\\)? : \\(?(?P=w)\\)?\\)) (?P<op><=?|>=?) (?P<k>[^;{}&|?]+)\\) \\{",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b__abs_value\\b"
+          }
+        }
+      ],
+      "declare": "f32 __abs_value;",
+      "replace": "{l}__abs_value = {abs};\n{l}if (__abs_value {op} {k}) {"
+    }
+  ],
+  "children": {
+    "all": "abs_compared_through_local"
+  }
+}

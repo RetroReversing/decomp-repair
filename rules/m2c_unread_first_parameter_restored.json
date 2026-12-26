@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "m2c_unread_first_parameter_restored",
+  "description": "A definition whose first parameter is m2c's `arg1` gets the unread `arg0` back: `void f(void *arg1, s32 arg4)` as `void f(s32 arg0, void *arg1, s32 arg4)`. m2c numbers parameters by the register or stack word they arrive in and leaves out one the function never reads, so every later one moves a register down, and one that came on the stack is taken from a register. The name is the evidence: `arg1` in first place, with nothing before it. Case: a 175-instruction N64 push-out test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with the fifth argument on the stack: 460 -> 0 as the last step.",
+  "families": [
+    "m2c_unread_first_parameter_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<![,\\w] )(?<![,\\w*])(?P<first>(?:const |struct |unsigned )?\\b\\w+[ *]+arg1(?:_in)?\\b)",
+      "replace": "s32 arg0, {first}"
+    }
+  ],
+  "children": {
+    "all": "m2c_unread_first_parameter_restored"
+  }
+}

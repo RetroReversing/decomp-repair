@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "typeof_staged_load_store_before_parameter_store",
+  "description": "`G = arg; { __typeof__((E) + 0) t = E; H = K; I = t; }`: a loaded member staged in a block-local above a constant store and stored after it, which stands in for a straight run of setter stores. The load and its store were one statement in front of the parameter's store: `I = E; G = arg; H = K;`; the scheduler then delays the store into the next call's slot by itself. KMC GCC 2.7.2 -mips3 -O2, an N64 camera setter after masked_flag_guard_chain_u8_inline_predicates and or_assign_global_through_block_pointer: 120 -> 0 (dropping the block alone keeps 120, or gives 785 with the constant first).",
+  "families": [
+    "typeof_staged_load_store_before_parameter_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@);\\s*\\{\\s*__typeof__[ \\t]*\\([ \\t]*\\((?P<e>[^;{}=]+?)\\)[ \\t]*\\+[ \\t]*0[ \\t]*\\)[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P=e);\\s*(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?);\\s*(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P=t);\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "g",
+              "h"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{i} = {e};\n{ind}{g} = {p};\n{ind}{h} = {k};"
+    }
+  ],
+  "children": {
+    "all": "typeof_staged_load_store_before_parameter_store"
+  }
+}

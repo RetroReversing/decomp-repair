@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "converted_scratch_argument_after_float_dropped",
+  "description": "A halfword local passed as the second argument of a call whose first is a float, when the function only loads it to convert it: `x = M2C_FIELD(p, s16 *, K); .. (f32) x; .. f(F, x, a, b);` written `f(F, a, b)`, the parameter dropped from the prototype too. The first float goes in $f12 and the next argument in $a1, so $a0 is not an argument at all: the third halfword of a triple sits there because $v0 and $v1 hold the other two, and m2c reads the leftover as one. Guard: the target loads a halfword into $a0 and moves it to the FPU. converted_scratch_fourth_argument_dropped is the same leftover in $a3; its prototype site drops the last parameter, so the two can't share a rule. Case: an N64 function that blends two halfword vectors into a float one (KMC GCC 2.7.2, -G0 -mips3 -O2), 825 -> 735, then field_pointer_local_read_again gives 0.",
+  "families": [
+    "converted_scratch_argument_after_float_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\b(?P<x>@IDENT@)[ \\t]*=[ \\t]*[^;{}=]*\\b(?:s16|u16)\\b[^;{}=]*;(?:(?!\\b(?P=x) ?=(?!=))[\\s\\S])*?\\(f32\\)[ \\t]*(?P=x)[ \\t]*;(?:(?!\\b(?P=x)\\b)[\\s\\S])*?\\b(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\([ \\t]*(?:M2C_FIELD@PARENS@|@IDENT@|\\*@PARENS@)),[ \\t]*(?P=x)[ \\t]*(?=,)",
+      "where": [
+        {
+          "asm_matches": "^lhu? \\$a0, [^\\n]+\\n[\\s\\S]*?^mtc1 \\$a0, "
+        }
+      ],
+      "replace": "{pre}"
+    },
+    {
+      "match": "(?P<head>\\b@SAME:f@[ \\t]*\\([ \\t]*(?:f32|float)[^,();]*),[ \\t]*(?:s16|u16|s32)[ \\t]*\\w*(?=,)",
+      "in": "declarations",
+      "replace": "{head}"
+    }
+  ],
+  "children": {
+    "all": "converted_scratch_argument_after_float_dropped"
+  }
+}

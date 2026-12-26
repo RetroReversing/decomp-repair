@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "float_zero_chain_reversed",
+  "description": "Three to six float locals cleared in one chain, `c = b = a = 0.0f;`, with the chain written the other way round, `a = b = c = 0.0f;`. The rightmost local gets the one `mtc1 $zero` and the others are `mov.s` copies of it, from right to left, so a target that builds the zero in another local's register (every later register row follows it) shows the chain's order. Case: a 188-instruction N64 quaternion to Euler angles, six locals (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 120 -> 10, where the last 10 are `v = p + q; v = v * 2.0f;` in one arm.",
+  "families": [
+    "float_zero_chain_reversed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<b>@IDENT@) = (?P<c>@IDENT@) = (?P<d>@IDENT@) = (?P<e>@IDENT@) = (?P<f>@IDENT@) = (?P<v>0(?:\\.0*)?f?);",
+      "replace": "{l}{f} = {e} = {d} = {c} = {b} = {a} = {v};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<b>@IDENT@) = (?P<c>@IDENT@) = (?P<d>@IDENT@) = (?P<e>@IDENT@) = (?P<v>0(?:\\.0*)?f?);",
+      "replace": "{l}{e} = {d} = {c} = {b} = {a} = {v};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<b>@IDENT@) = (?P<c>@IDENT@) = (?P<d>@IDENT@) = (?P<v>0(?:\\.0*)?f?);",
+      "replace": "{l}{d} = {c} = {b} = {a} = {v};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<b>@IDENT@) = (?P<c>@IDENT@) = (?P<v>0(?:\\.0*)?f?);",
+      "replace": "{l}{c} = {b} = {a} = {v};"
+    }
+  ],
+  "children": {
+    "all": "float_zero_chain_reversed"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "negative_local_set_after_member_stores",
+  "description": "A local set to a negative constant (`index = -1;`) above a run of plain stores, one of which stores the same constant (`state.b[slot] = -1;`), set just below that store instead. With the local first, GCC's cse sees that its register already holds the constant and stores that register itself (`sb $s3, 0x4A($v1)`). With the local set after the store the two constants stay apart until reload, whose own cse then turns the second load into a register copy, and the scheduler has already lifted the local's `addiu` to the top of the block: `addiu $s3, $zero, -0x1 ... addu $v0, $s3, $zero ... sb $v0, 0x4A($v1)`. The guard asks for that copy in the target. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64: a 445-instruction N64 object spawner whose switch has seven such arms, 1665 -> 0 as the last step.",
+  "families": [
+    "negative_local_set_after_member_stores",
+    "negative_local_set_after_member_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*-(?P<n>[0-9]{1,5});[ \\t]*\\n(?P<run>[^{}():]*?[\\]\\w]\\s*=\\s*-(?P=n);[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<s>\\$s\\d), \\$zero, -0x{=n:X}$[\\s\\S]*?^addu \\$\\w+, (?P=s), \\$zero$"
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{run}{lead}{v} = -{n};\n"
+    }
+  ],
+  "children": {
+    "all": "negative_local_set_after_member_stores",
+    "each": {
+      "family": "negative_local_set_after_member_stores_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

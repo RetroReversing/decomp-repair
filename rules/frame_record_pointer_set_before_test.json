@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "frame_record_pointer_set_before_test",
+  "description": "A frame record whose address is passed twice in one arm of an `if`/`else`, `if (c) { .. f(e, &box); g(p, i, &box, ..); } else ..`, where the target computes `addiu $sN, $sp, K` in the delay slot of the test's own branch and passes that saved register in this arm while the other arm computes the address again. The source set a pointer to the record before the test and used it in the first arm only: `b = &box; if (c) { .. f(e, b); g(p, i, b, ..); } else ..`. Set inside the arm, the copy falls into the next branch's slot instead. Case: a 170-instruction N64 display-list drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1126 -> 0 where the greedy chain of every other family stopped at 855.",
+  "families": [
+    "frame_record_pointer_set_before_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?m)^(?P<di>[ \\t]+)(?P<t>@IDENT@) (?P<v>@IDENT@);(?P<mid>\\n[^@]*?\\n)(?P<ind>[ \\t]+)if \\((?P<c>[^{};\\n]+)\\) \\{(?P<a>[^{}]*?(?:\\{[^{}]*?)?)&(?P=v)\\b(?P<b>[^{}]*?)&(?P=v)\\b(?P<z>[^{}]*\\}(?:\\s*\\})?\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?:beqz?|bnez?) [^\\n]*\\naddiu \\$s\\d, \\$sp, (?:0x)?\\w+$"
+        }
+      ],
+      "replace": "{di}{t} {v};\n{di}{t} *{v}_ptr;{mid}{ind}{v}_ptr = &{v};\n{ind}if ({c}) {{a}{v}_ptr{b}{v}_ptr{z}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "frame_record_pointer_set_before_test",
+      "max": 4
+    }
+  }
+}

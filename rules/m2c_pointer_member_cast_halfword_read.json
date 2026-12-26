@@ -1,0 +1,26 @@
+{
+ "schema": 1,
+ "id": "m2c_pointer_member_cast_halfword_read",
+ "description": "m2c's halfword read of a member that it typed as a pointer elsewhere, `(s16) M2C_FIELD(p, void **, 4)`, written as the halfword read it is, `M2C_FIELD(p, s16 *, 4)`: one offset of an untyped parameter holds a pointer in one record and a halfword in another (each `switch` arm casts the parameter to its own record), and m2c gives both reads the first type. On a big-endian target the cast loads the word (or its low half, two bytes on) where the target has `lh $v0, 4($s1)`. bitwise_float_field_narrow_read does the same for a member typed `f32`. Every such read whose offset the target loads as a halfword goes in one child. Case: a 219-instruction N64 display-list depth sorter's append (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 450 -> 0 as the last step.",
+ "families": [
+  "m2c_pointer_member_cast_halfword_read"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 40,
+ "sites": [
+  {
+   "match": "\\((?P<t>s16|u16)\\) M2C_FIELD\\((?P<p>@IDENT@), (?:void|s8|u8|s32|M2C_UNK) \\*\\*, (?P<o>(?:0x)?[0-9A-Fa-f]+)\\)",
+   "where": [
+    {
+     "asm_matches": "^lhu? \\$\\w+, (?:0x)?{o}\\(\\$\\w+\\)"
+    }
+   ],
+   "replace": "M2C_FIELD({p}, {t} *, {o})"
+  }
+ ],
+ "children": {
+  "all": "m2c_pointer_member_cast_halfword_read"
+ }
+}

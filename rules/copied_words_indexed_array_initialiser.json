@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "copied_words_indexed_array_initialiser",
+  "description": "Three words of a record filled one by one and copied whole into a second record that is only read by number, `t.a = A; t.b = B; t.c = C; d = t; .. ((s32 *)&d)[i]`, as the initialised array they were: `s32 d[3] = { A, B, C }; .. d[i]`. GCC 2.8 builds an initialiser that is not constant in a stack temporary and block-copies it, which a draft writes as two records. The two give the same stores, but the initialiser stands in the declarations and clobbers its temporary first, so the prologue's saves and the loop's constants are scheduled round it differently. Case: SN GCC 2.8.1 -O2, a 120-instruction N64 particle burst.",
+  "families": [
+    "copied_words_indexed_array_initialiser"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<ty>@IDENT@) (?P<d>@IDENT@);(?=[\\s\\S]*\\n[ \\t]*(?P<t>@IDENT@)\\.@IDENT@ = (?P<a>(?:D_\\w+|-?\\w+));\\n[ \\t]*(?P=t)\\.@IDENT@ = (?P<b>(?:D_\\w+|-?\\w+));\\n[ \\t]*(?P=t)\\.@IDENT@ = (?P<c>(?:D_\\w+|-?\\w+));\\n[ \\t]*(?P=d) = (?P=t);[\\s\\S]*\\(\\(s32 \\*\\) ?&(?P=d)\\)\\[)",
+      "replace": "{l}s32 {d}[3] = { {a}, {b}, {c} };",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\(\\(s32 \\*\\) ?&{d}\\)\\[",
+          "replace": "{d}["
+        }
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*(?P<t2>@IDENT@)\\.@IDENT@ = (?:D_\\w+|-?\\w+);\\n[ \\t]*(?P=t2)\\.@IDENT@ = (?:D_\\w+|-?\\w+);\\n[ \\t]*(?P=t2)\\.@IDENT@ = (?:D_\\w+|-?\\w+);\\n[ \\t]*@SAME:d@ = (?P=t2);\\n",
+      "replace": "",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "copied_words_indexed_array_initialiser",
+    "require_all_sites": true
+  }
+}

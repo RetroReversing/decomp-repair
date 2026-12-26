@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "running_count_step_into_for_header",
+  "description": "A counted loop whose body ends by adding a constant to a second counter, `for (i = 0; i < n; i++) { ..; count += 4; }`, with the addition in the loop's step, `for (i = 0; i < n; i++, count += 4) { .. }`. Same meaning; a body with `continue` is left alone. SN GCC 2.8.1: the two additions reach the scheduler in the other order, which swaps them and the two induction variables' starting copies in the preheader. Found matching a 431-instruction trail renderer of an N64 action game that writes `verts[count + k]` (30 -> 0).",
+  "families": [
+    "running_count_step_into_for_header"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<init>[^;{}\\n]*); (?P<test>[^;{}\\n]*); (?P<i>@IDENT@)\\+\\+\\) \\{\\n(?P<body>@BODY@)^[ \\t]*(?P<c>@IDENT@) \\+= (?P<k>[0-9]+);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({init}; {test}; {i}++, {c} += {k}) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "running_count_step_into_for_header"
+  }
+}

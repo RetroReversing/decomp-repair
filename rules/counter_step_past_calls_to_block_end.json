@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "counter_step_past_calls_to_block_end",
+  "description": "A counter stepped between two calls of a straight run that never names it again, `draw(1); n += 1; .. f(p); .. g(q); }`, moved to the end of its block. A call does not end a basic block for GCC 2.7.2's scheduler and the counter sits in a saved register, so the step rises over the later calls to the first ready slot among an earlier call's arguments (`addiu $a2, $zero, 1; addiu $s0, $s0, 1; ..; jal f`), and m2c writes it there. Any place below that call gave the same bytes; the end is the source's likely one. counter_step_before_draw_to_continue is the case before a `continue`. Case: an N64 inventory screen loop, 178 instructions (KMC GCC 2.7.2 -G0 -mips3 -O2): 210 -> 0 after m2c_packet_literal_trailing_argument_drop.",
+  "families": [
+    "counter_step_past_calls_to_block_end"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<n>@IDENT@)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+)[ \\t]*;[ \\t]*\\n(?P<mid>[^{}:]*?\\b@IDENT@\\([^{}:;]*\\);(?:[^{}:]*;)?[ \\t]*\\n)(?P<close>[ \\t]*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "return"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s[0-7]), (?P=r), 0x1\\n(?!jal|j |b)[^\\n]+\\n(?:(?!jal|j |b)[^\\n]+\\n)??(?:(?!jal|j |b)[^\\n]+\\n)??(?:(?!jal|j |b)[^\\n]+\\n)??(?:(?!jal|j |b)[^\\n]+\\n)??(?:(?!jal|j |b)[^\\n]+\\n)??(?:(?!jal|j |b)[^\\n]+\\n)??(?:(?!jal|j |b)[^\\n]+\\n)??(?:(?!jal|j |b)[^\\n]+\\n)??(?:(?!jal|j |b)[^\\n]+\\n)??jal "
+        }
+      ],
+      "replace": "{mid}{ind}{n} += 1;\n{close}"
+    }
+  ],
+  "children": {
+    "all": "counter_step_past_calls_to_block_end"
+  }
+}

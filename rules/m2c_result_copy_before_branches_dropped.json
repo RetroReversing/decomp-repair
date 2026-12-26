@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "m2c_result_copy_before_branches_dropped",
+  "description": "m2c's second name for the returned pointer: GCC fills the slots of the branches to `return p;` with `move $v0, $sN`, so the draft sets `v = p;` before each test on the way (also as a comma step in a condition, `(v = p, (..))`) and once more at the shared label, `block_N: v = p; } return v;`. Every copy is dropped and p itself returned; the first name alone keeps v live across the tests and takes a register the target does not. Refused when v is ever set to anything else. Case: a 104-instruction N64 realloc with free inlined (KMC GCC 2.7.2 -O2 -mips3), 540 -> 215 after m2c_flag_byte_size24_word_record, then member_clear_above_two_member_loads -> 0.",
+  "families": [
+    "m2c_result_copy_before_branches_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*block_\\d+:)\\n[ \\t]*(?P<r>@IDENT@) = (?P<s>@IDENT@);\\n(?P<close>[ \\t]*\\}\\n)(?P<ind>[ \\t]*)return (?P=r);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{r} = (?!{s}[;,])"
+          }
+        }
+      ],
+      "replace": "{lead} ;\n{close}{ind}return {s};"
+    },
+    {
+      "match": "^[ \\t]*(?P<r>@IDENT@) = (?P<s>@IDENT@);\\n(?![\\s\\S]*?\\b(?P=r) = (?!(?P=s)[;,]))(?=[\\s\\S]*^[ \\t]*block_\\d+:\\n[ \\t]*(?P=r) = (?P=s);\\n[ \\t]*\\}\\n[ \\t]*return (?P=r);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{r} = (?!{s}[;,])"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<r>@IDENT@) = (?P<s>@IDENT@), (?=\\()(?![\\s\\S]*?\\b(?P=r) = (?!(?P=s)[;,]))(?=[\\s\\S]*^[ \\t]*block_\\d+:\\n[ \\t]*(?P=r) = (?P=s);\\n[ \\t]*\\}\\n[ \\t]*return (?P=r);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "s"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{r} = (?!{s}[;,])"
+          }
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_result_copy_before_branches_dropped"
+  }
+}

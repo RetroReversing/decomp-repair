@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "thumb_appended_index_step_apart",
+  "description": "An element appended with the count stepped inside the subscript, `table[count++] = v;`, as two statements, `table[count] = v; count++;`. Inside the subscript the old count is copied for the address and the new one is stored before the element; apart, old_agbcc stores the element first and adds to the value it still holds. Only for a plain array name and a value that does not name the count, so the order can not be seen. A GBA string spawner of 142 instructions (old_agbcc -mthumb-interwork -O2): 1125 -> 1060, all else equal.",
+  "families": [
+    "thumb_appended_index_step_apart"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 131,
+  "sites": [
+    {
+      "match": "(?<![\\w.>\\])])(?P<t>@IDENT@)\\[(?P<c>@IDENT@)\\+\\+\\]\\s*=(?!=)\\s*(?P<v>(?:(?!\\b(?P=c)\\b)[^;{}])+);",
+      "replace": "{ {t}[{c}] = {v}; {c}++; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_appended_index_step_apart",
+      "max": 4
+    }
+  }
+}

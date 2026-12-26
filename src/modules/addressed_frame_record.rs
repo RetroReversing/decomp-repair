@@ -22,7 +22,7 @@
 //! the record, its tail word and the pad dropped; the struct for the second block (`&sp50`) was not needed.
 //!
 //! Children, per address-taken `spXX` scalar local: the members are the declared scalar `spYY` locals from `XX` up to
-//! the next address-taken `spZZ`, at offsets their types align (gaps become `s32`/`s8 [n]` members); at least two.
+//! the next address-taken `spZZ` or the next `spZZ` declared as an array or a record (it keeps its own place), at offsets their types align (gaps become `s32`/`s8 [n]` members); at least two.
 //! The record is declared where its first member's declaration was; every `spYY` use becomes `spXX.unk<YY-XX>` and
 //! `&spXX` becomes `&spXX.unk0` (same type and value). Each record is offered with and without one trailing `s32`
 //! word, and, when the function declares an unused `char`/`u8`/`s8` array (a frame pad), with and without it.
@@ -225,6 +225,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     while i < body_to && clean[i] != '\n' {
         i += 1;
     }
+    // m2c names that are declared as something else (`f32 sp28[3];`): they keep their place, so a record ends before them.
+    let mut walls: Vec<u64> = Vec::new();
     let mut line_start = i + 1;
     while line_start < body_to {
         let mut e = line_start;
@@ -253,6 +255,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             if !looks_decl {
                 break;
             }
+            let declared = t.split('[').next().unwrap_or(t).trim_end_matches(';').trim_end();
+            let name = declared.rsplit([' ', '\t', '*']).next().unwrap_or("");
+            walls.extend(name.strip_prefix("sp").and_then(|h| u64::from_str_radix(h, 16).ok()));
         }
         line_start = e + 1;
     }
@@ -282,7 +287,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
 
     let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
     for (k, &base) in bases.iter().enumerate() {
-        let limit = bases.get(k + 1).copied().unwrap_or(u64::MAX);
+        let wall = walls.iter().copied().filter(|&w| w > base).min().unwrap_or(u64::MAX);
+        let limit = bases.get(k + 1).copied().unwrap_or(u64::MAX).min(wall);
         let mut members: Vec<&Local> = locals.iter().filter(|l| l.offset >= base && l.offset < limit).collect();
         members.sort_by_key(|l| l.offset);
         if members.len() < 2 || members.windows(2).any(|w| w[0].offset == w[1].offset) {
@@ -500,5 +506,13 @@ void f(void)
 }
 ";
         assert!(variants(&cs(odd), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn a_declared_array_ends_the_record() {
+        let src = "void f(void)\n{\n  s16 sp10;\n  s16 sp12;\n  f32 sp18;\n  f32 sp28[3];\n  f32 sp38;\n  g(&sp10, sp28);\n  sp12 = 1;\n  sp18 = 0.0f;\n  sp38 = 2.0f;\n}\n";
+        let out: String = variants(&cs(src), &cs("f"))[0].1.iter().collect();
+        assert!(out.contains("f32 sp28[3];") && out.contains("f32 sp38;") && out.contains("sp38 = 2.0f;"), "{out}");
+        assert!(out.contains("sp10.unk8 = 0.0f;"), "{out}");
     }
 }

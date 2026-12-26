@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "field_macro_member_access",
+  "description": "A file's own raw field macro, `#define FLD(p, t, o) (*(t *)((u8 *)(p) + (o)))` (or m2c's `M2C_FIELD`, whose type argument is the pointer's), defined as a member of a one-member record at the same address: `(((struct { t v; } *)((u8 *)(p) + (o)))->v)`. Every access keeps its address, width and signedness; it only becomes a structure reference (MEM_IN_STRUCT_P). GCC 2.x's true_dependence lets a load of a scalar global at a fixed address pass a store through a varying address only when that store is a member's, and its cse forgets less after one, so a function written through the macro reloads and orders its globals differently everywhere at once. field_macro_struct_retype gives one base a record view and needs its base to be a plain local; offset_store_one_member_record does single written-out stores. Case: an N64 table loader of 210 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), its entries read through a macro of a macro: 570 -> 170, and 1940 -> 1540 on the searched near-match.",
+  "families": [
+    "field_macro_member_access"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*#[ \\t]*define[ \\t]+@IDENT@\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*(?P<t>@IDENT@)[ \\t]*,[ \\t]*(?P<o>@IDENT@)[ \\t]*\\)[ \\t]*)\\([ \\t]*\\*[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<b>s8|u8|char|unsigned char|signed char)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=p)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=o)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)[ \\t]*$",
+      "replace": "{h}(((struct { {t} v; } *)(({b} *)({p}) + ({o})))->v)"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*#[ \\t]*define[ \\t]+@IDENT@\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*(?P<t>@IDENT@)[ \\t]*,[ \\t]*(?P<o>@IDENT@)[ \\t]*\\)[ \\t]*)\\([ \\t]*\\*[ \\t]*\\([ \\t]*(?P=t)[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<b>s8|u8|char|unsigned char|signed char)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=p)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=o)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)[ \\t]*$",
+      "replace": "{h}(((struct { __typeof__(*({t}) 0) v; } *)(({b} *)({p}) + ({o})))->v)"
+    }
+  ],
+  "children": {
+    "all": "field_macro_member_access"
+  }
+}

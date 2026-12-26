@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "halfword_cast_word_locals_narrow",
+  "families": [
+    "halfword_cast_word_locals_narrow"
+  ],
+  "description": "Word locals that only take a float expression narrowed twice, `s32 lo; .. lo = (s16) (s32) (E);`, declared as the halfwords they are, `s16 lo; .. lo = E;`, all of them in one child: GCC sign-extends a halfword where it is read, after the other bounds were converted, and a word local where it is set (KMC GCC 2.7.2 -O2, a point-in-cell test whose four bounds are truncated floats: 5470 -> 2475 alone, 0 after inlining the two tested fields).",
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<v>@IDENT@);(?=[\\s\\S]*?\\b(?P=v) = \\(s16\\) ?\\(s32\\) ?\\()(?![\\s\\S]*?\\b(?P=v)(?:\\+\\+|--| [-+*/&|^]=| = (?!\\(s16\\) ?\\(s32\\) ?\\()))",
+      "replace": "{lead}s16 {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\(s16\\) ?\\(s32\\) ?\\((?P<e>[^;{}\\n]*);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({e};"
+    }
+  ],
+  "children": {
+    "all": "halfword_cast_word_locals_narrow"
+  }
+}

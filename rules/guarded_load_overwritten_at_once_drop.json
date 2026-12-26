@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guarded_load_overwritten_at_once_drop",
+  "description": "A guarded assignment whose local the next statement sets again without reading it, `if (p != 0) q = *(void **) p; q = TABLE + p->id * 12;` (a search's stand-in to move registers), dropped with its test: GCC 2.7.2 deletes the load but the test's use of `p` stays in the allocation. Case: a 153-instruction N64 rotated bounding box, KMC GCC 2.7.2 -G0 -mips3 -O2: 1650 -> 1545, and 100 -> 0 as the last step.",
+  "families": [
+    "guarded_load_overwritten_at_once_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*if \\([^;{}()]*\\) (?:\\{\\s*)?(?P<q>@IDENT@) = \\*[^;{}=]*;(?P<c>\\s*\\})?[ \\t]*\\n(?=[ \\t]*(?P=q) = (?:(?!\\b(?P=q)\\b)[^;{}])*;)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "guarded_load_overwritten_at_once_drop"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "compared_dot_product_before_scaled_call",
+  "description": "A dot product read only in a comparison with a call's scaled result, `b = y / n; ..; if (!((f32) ((f64) cosine(i) * K) < ((a * u) + (b * v)))) {`, computed where its operands are complete instead: `b = y / n; dot = (a * u) + (b * v); ..; if (!(.. < dot))`. The target multiplies and adds before the call and keeps the sum in a saved float register; m2c folds the sum into the comparison, so its four factors live across the call. KMC GCC 2.7.2 on the N64: 1396 to 579 by this step alone.",
+  "families": [
+    "compared_dot_product_before_scaled_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<set>(?P<b>@IDENT@) = [^;{}=]+;\\n)(?P<mid>[\\s\\S]*?)(?P<test>\\bif \\((?:!\\()?\\(f32\\) \\(\\(f64\\) @IDENT@\\([^;{}]*?\\) \\* @IDENT@\\) < )\\((?P<dot>\\((?P<a>@IDENT@) \\* @IDENT@(?:\\[\\d\\])?\\) \\+ \\((?P=b) \\* @IDENT@(?:\\[\\d\\])?\\))\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{l}{set}{l}__dot = {dot};\n{mid}{test}__dot",
+      "declare": "f32 __dot;"
+    }
+  ],
+  "children": {
+    "all": "compared_dot_product_before_scaled_call"
+  }
+}

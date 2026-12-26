@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "scalar_extern_inside_declared_record",
+  "description": "A scalar extern whose address lies inside a record the file already declares, `extern struct { u8 pad[0x14]; s32 flags; } D_80030E40; extern s32 D_80030E54;`, used as that record's member, `D_80030E40.flags`. A draft names the same word twice, once from each arm of an if, and GCC 2.x then orders the scalar's store before a table's load where the member's stays put. Only for a record of one byte pad and one member, both externs named by their addresses. SN GCC 2.8.1 -O2, a flag word in a level start of an N64 action game: 1180 -> 0.",
+  "families": [
+    "scalar_extern_inside_declared_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<x>extern struct \\{ u8 @IDENT@\\[(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\]; (?P<t>(?:unsigned )?(?:s8|u8|s16|u16|s32|u32|f32|int|short|char|float)) (?P<m>@IDENT@); \\} D_(?P<a>[0-9A-F]{8});[ \\t]*\\n(?P<mid>[\\s\\S]*?))^extern (?P=t) D_(?P<b>[0-9A-F]{8});[ \\t]*\\n",
+      "where": [
+        {
+          "number_holds": "hex(b) - hex(a) == k"
+        }
+      ],
+      "replace": "{x}"
+    },
+    {
+      "match": "(?<![\\w.>&])D_@SAME:b@\\b(?![ \\t]*[\\[(.])",
+      "replace": "D_{same:a}.{same:m}"
+    }
+  ],
+  "children": {
+    "all": "scalar_extern_inside_declared_record"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "float_unsigned_ladder_halfword_store_test",
+  "description": "GCC's inline float to unsigned conversion stored in a halfword and tested, as a draft writes it: `if (t < 2147483648.0f) { v = (s32) t; } else { v = (s32) (t - 2147483648.0f) | H; } *(s16 *)(p + k) = (s16) v; if (v & 0xFFFF) {`, with H the literal 0x80000000 or a local that holds it (the target keeps the `lui 0x8000` in a saved register round the loop), written as the one assignment it was, `if ((*(u16 *)(p + k) = (u32) t) != 0) {`. The value tested is the halfword stored, so the target copies the word in each arm, stores it and masks the same register (`sh; andi 0xFFFF; beql`); with the word tested GCC masks it in each arm. unsigned_conversion_ladder_stores takes ladders that store in both arms. Case: a radius damage loop over an object list (KMC GCC 2.7.2 -G0 -mips3 -O2), 1215 -> 0.",
+  "families": [
+    "float_unsigned_ladder_halfword_store_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if \\((?P<t>@IDENT@) < (?:2147483648\\.0f?|2\\.1474836e9f)\\) \\{\\s*(?P<v>@IDENT@) = \\(s32\\) (?P=t);\\s*\\} else \\{\\s*(?P=v) = \\(?\\(s32\\) \\((?P=t) - (?:2147483648\\.0f?|2\\.1474836e9f)\\) \\| 0x80000000U?\\)?;\\s*\\}\\s*\\*\\([su]16 \\*\\) ?(?P<a>\\([^;{}=\\n]+\\)) = (?:\\([su]16\\) )?(?P=v);\\s*if \\(\\(?(?P=v) & 0xFFFF\\)?(?: != 0)?\\) \\{(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^(?![ \\t]*(?:s32|int|u32|long)\\b)[^\\n]*\\b{v}\\b"
+          }
+        },
+        {
+          "asm_matches": "^sh (?P<x>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$\\w+\\)\\nandi (?P=x), (?P=x), 0xFFFF\\nb(?:eq|ne)(?:zl?|l) "
+        }
+      ],
+      "replace": "if ((*(u16 *) {a} = (u32) {t}) != 0) {"
+    },
+    {
+      "match": "if \\((?P<t>@IDENT@) < (?:2147483648\\.0f?|2\\.1474836e9f)\\) \\{\\s*(?P<v>@IDENT@) = \\(s32\\) (?P=t);\\s*\\} else \\{\\s*(?P=v) = \\(?\\(s32\\) \\((?P=t) - (?:2147483648\\.0f?|2\\.1474836e9f)\\) \\| (?P<h>@IDENT@)\\)?;\\s*\\}\\s*\\*\\([su]16 \\*\\) ?(?P<a>\\([^;{}=\\n]+\\)) = (?:\\([su]16\\) )?(?P=v);\\s*if \\(\\(?(?P=v) & 0xFFFF\\)?(?: != 0)?\\) \\{(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^(?![ \\t]*(?:s32|int|u32|long)\\b)[^\\n]*\\b{v}\\b"
+          }
+        },
+        {
+          "asm_matches": "^sh (?P<x>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$\\w+\\)\\nandi (?P=x), (?P=x), 0xFFFF\\nb(?:eq|ne)(?:zl?|l) "
+        },
+        {
+          "body_before": {
+            "has": "\\b{h} = 0x80000000U?;"
+          }
+        }
+      ],
+      "replace": "if ((*(u16 *) {a} = (u32) {t}) != 0) {"
+    }
+  ],
+  "children": {
+    "all": "float_unsigned_ladder_halfword_store_test"
+  }
+}
