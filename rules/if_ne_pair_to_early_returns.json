@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "if_ne_pair_to_early_returns",
+  "description": "A trailing void-function guard `if (x != A && x != B) { body }` written as two separate early returns `if (x == A) { return; } if (x == B) { return; } body`. KMC GCC 2.7.2 collapses `if (x != 1 && x != 2)` (and `if (x == 1 || x == 2) return;`) into `addiu/sltiu`, whereas separate early returns emit the exact two-`beq` chain (`beq $v1, $v0, end; ... beq $v1, $v0, end;`). Case: `func_80007CD0` (90 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **1265 -> 610** (and **1425 -> 770** under `-O2`).",
+  "families": [
+    "if_ne_pair_to_early_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<x>@IDENT@) != (?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+)) && (?P=x) != (?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n(?![\\s\\S]*\\breturn[ \\t]+[^;\\s])(?P<body>[\\s\\S]+?)\\n(?P=ind)\\}(?P<close>\\n[ \\t]*\\}\\n\\})",
+      "where": [
+        {
+          "asm_matches": "beq[ \\t]+\\$\\w+,[ \\t]+\\$\\w+,[ \\t]+(?P<lbl>\\.?\\w+)[\\s\\S]*?beq[ \\t]+\\$\\w+,[ \\t]+\\$\\w+,[ \\t]+(?P=lbl)"
+        }
+      ],
+      "replace": "{ind}if ({x} == {a}) {\n{ind}    return;\n{ind}}\n{ind}if ({x} == {b}) {\n{ind}    return;\n{ind}}\n{body}{close}"
+    }
+  ],
+  "children": {
+    "all": "if_ne_pair_to_early_returns"
+  }
+}
