@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_tested_member_volatile_local",
+  "description": "A halfword or byte member that both an `if` and its arm read, `if (p->y <= q->y) { out[n] = q->y; .. }`, loaded once in front through a volatile read, `t = *(volatile u16 *) &q->y; if (p->y <= t) { out[n] = t; .. }`. old_agbcc finds the second read equal to the first anyway, but shares a register it chooses itself; the local is a variable of its own whose place and weight can then be steered, and the volatile load is neither moved nor combined with a widening. Only for an arm without calls or blocks, so nothing between the reads can be meant to change the member. One child a site. A GBA rectangle routine of about 290 instructions (old_agbcc -mthumb-interwork -O2): 610 -> 0 as the first step, with never-true arms (never_true_arm, dead_arm_loads) and fences after it.",
+  "families": [
+    "thumb_tested_member_volatile_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 126,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w#])if[ \\t]*\\((?P<a>[^;{}()]*?)(?<![\\w.>&*])(?P<base>@IDENT@)->(?P<member>@IDENT@)(?![\\w.(\\[]|->)(?P<b>[^;{}()]*)\\)\\s*\\{(?P<c>[^{}()]*?)(?<![\\w.>&*])(?P=base)->(?P=member)(?![\\w.(\\[]|->|\\s*(?:=(?!=)|\\+\\+|--|[-+*/&|^]=))(?P<d>[^{}()]*)\\}",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "member",
+            "type": "(?P<kind>[us](?:8|16))"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\belse|\\))\\s*$"
+          }
+        }
+      ],
+      "declare": "u32 __tested;",
+      "replace": "__tested = *(volatile {type_of:kind} *) &{base}->{member}; if ({a}__tested{b}) { {c}__tested{d} }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_tested_member_volatile_local",
+      "max": 4
+    }
+  }
+}
