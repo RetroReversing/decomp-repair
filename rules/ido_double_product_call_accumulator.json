@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "ido_double_product_call_accumulator",
+  "description": "Remove two unused word slots before a stack-passed float following two doubles, and return a cached double product after multiplying it by a call result with compound assignment. The target uses the incoming float at offset 16 and moves the product accumulator to the return register in the delay slot. Case: a 28-instruction N64 scalar math helper (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 226 to 0. Removing the two word slots alone scored 225.",
+  "families": [
+    "ido_double_product_call_accumulator"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "required": true,
+      "match": "(?<=\\()(?P<head>[ \\t]*(?:f64|double)[ \\t]+@IDENT@[ \\t]*,[ \\t]*(?:f64|double)[ \\t]+@IDENT@[ \\t]*,[ \\t]*)(?:s32|u32|int)[ \\t]+(?P<pad0>@IDENT@)[ \\t]*,[ \\t]*(?:s32|u32|int)[ \\t]+(?P<pad1>@IDENT@)[ \\t]*,[ \\t]*(?P<tail>(?:f32|float)[ \\t]+(?P<angle>@IDENT@)[ \\t]*)$",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\b(?:{pad0}|{pad1})\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x(?P<frame>[0-9a-fA-F]+)$[\\s\\S]*?^lwc1 (?P<argreg>\\$f\\w+), 0x(?P<off>[0-9a-fA-F]+)\\(\\$sp\\)$[\\s\\S]*?^div\\.s \\$f\\w+, (?P=argreg), \\$f\\w+$"
+        },
+        {
+          "number_holds": "hex(off) - hex(frame) == 16"
+        }
+      ],
+      "replace": "{head}{tail}"
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>    |\\t)return[ \\t]+(?P<acc>@IDENT@)[ \\t]*\\*[ \\t]*(?P<rhs>\\([ \\t]*(?:f64|double)[ \\t]*\\)[ \\t]*(?P<call>@IDENT@)(?=[^;{}\\n]*\\b@SAME:angle@\\b)@PARENS@);[ \\t]*(?=\\s*\\})",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:f64|double)[ \\t]+{acc}[ \\t]*;[ \\t]*$[\\s\\S]*?^[ \\t]*{acc}[ \\t]*=[ \\t]*\\w+[ \\t]*\\*[ \\t]*\\w+;[ \\t]*$"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "&[ \\t]*{acc}\\b"
+          }
+        },
+        {
+          "asm_matches": "^jal {call}$[\\s\\S]*?^mul\\.d (?P<reg>\\$f\\w+), (?P=reg), \\$f\\w+$\\n(?:lw \\$ra, [^\\n]+\\n)?addiu \\$sp, \\$sp, [^\\n]+\\njr \\$ra\\nmov\\.d \\$fv0, (?P=reg)$"
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{acc}"
+          }
+        }
+      ],
+      "replace": "{lead}{acc} *= {rhs};\n{lead}return {acc};"
+    }
+  ],
+  "children": {
+    "all": "ido_double_product_call_accumulator"
+  }
+}
