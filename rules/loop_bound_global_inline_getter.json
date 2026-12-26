@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "id": "loop_bound_global_inline_getter",
+ "description": "A counted loop whose bound is a global read on every pass, `for (i = 0; i < D_X; i++)`, where the target tests at the top of the loop (`lh $v1, %lo(D_X); sll; sra; slt; beqz <end>`) and every pass jumps back to it: the bound came through a `static inline` getter, `i < get_D_X()`. GCC 2.7.2 copies a plain exit test to the loop's end and enters past it; an inlined body in the condition stops that, and with the test at the top the loop's other values take other saved registers. Case: a 562-instruction N64 pass that marks which objects are in view (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3760 -> 1505 with this step.",
+ "families": [
+  "loop_bound_global_inline_getter"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "\\bfor \\((?P<i>@IDENT@) = (?P<z>\\w+); (?P=i) < (?P<g>D_[0-9A-Fa-f]{8}); (?P<step>[^;{}()]*)\\)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "s16"
+     }
+    },
+    {
+     "asm_matches": "^lh \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:s[lr]\\w+ [^\\n]+\\n[^\\n]+\\n)?slt \\$\\w+, \\$\\w+, \\$\\w+\\nbeqz "
+    }
+   ],
+   "declare_above": "static inline s16 get_{g}(void) { return {g}; };",
+   "replace": "for ({i} = {z}; {i} < get_{g}(); {step})"
+  },
+  {
+   "match": "\\bfor \\((?P<i>@IDENT@) = (?P<z>\\w+); (?P=i) < (?P<g>D_[0-9A-Fa-f]{8}); (?P<step>[^;{}()]*)\\)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "s32"
+     }
+    },
+    {
+     "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:s[lr]\\w+ [^\\n]+\\n[^\\n]+\\n)?slt \\$\\w+, \\$\\w+, \\$\\w+\\nbeqz "
+    }
+   ],
+   "declare_above": "static inline s32 get_{g}(void) { return {g}; };",
+   "replace": "for ({i} = {z}; {i} < get_{g}(); {step})"
+  },
+  {
+   "match": "\\bfor \\((?P<i>@IDENT@) = (?P<z>\\w+); (?P=i) < (?P<g>D_[0-9A-Fa-f]{8}); (?P<step>[^;{}()]*)\\)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "u16"
+     }
+    },
+    {
+     "asm_matches": "^lhu \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:s[lr]\\w+ [^\\n]+\\n[^\\n]+\\n)?slt \\$\\w+, \\$\\w+, \\$\\w+\\nbeqz "
+    }
+   ],
+   "declare_above": "static inline u16 get_{g}(void) { return {g}; };",
+   "replace": "for ({i} = {z}; {i} < get_{g}(); {step})"
+  }
+ ],
+ "children": {
+  "all": "loop_bound_global_inline_getter"
+ }
+}

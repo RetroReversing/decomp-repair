@@ -1,0 +1,41 @@
+{
+ "schema": 1,
+ "id": "frame_vector_last_element_store_in_order",
+ "description": "m2c's store of a frame vector's last element left where the scheduler put it, several statements after the first two (`v[0] = a; .. v[1] = b; w[0] = ..; w[1] = ..; .. t = C; v[2] = t; w[2] = ..;`), written straight after the second, `v[1] = b; t = C; v[2] = t;`. The first vectors of a run are in order already; the last one's third load only waits for a register, so with it in place the compiler makes the target's order by itself. Only when the statements between start another vector and never name the vector's element or the local, and the element is a literal 2 after 1 of the same vector; every such vector goes in one child. frame_vector_middle_load_in_order and frame_vector_zero_member_in_order move the other elements. Case: a 457-instruction N64 routine that pushes two objects apart and tests the four corners of the moved box (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 4468 -> 1005 with this step.",
+ "families": [
+  "frame_vector_last_element_store_in_order"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "^(?P<a>[ \\t]*(?P<v>@IDENT@)\\[1\\] = [^;{}=\\n]+;[ \\t]*\\n)(?P<mid>[^{}]*?\\w\\[0\\] = [^{}]*?;[ \\t]*\\n)(?P<b>^[ \\t]*(?P<t>@IDENT@) = [^;{}=\\n]+;[ \\t]*\\n)(?P<mid2>[^{}]*?)(?P<c>^[ \\t]*(?P=v)\\[2\\] = (?P=t);[ \\t]*\\n)",
+   "where": [
+    {
+     "group_lacks": {
+      "group": "mid",
+      "word": "{t}"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "mid2",
+      "word": "{t}"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "v",
+      "type": "f32 \\[3\\]"
+     }
+    }
+   ],
+   "replace": "{a}{b}{c}{mid}{mid2}"
+  }
+ ],
+ "children": {
+  "all": "frame_vector_last_element_store_in_order"
+ }
+}
