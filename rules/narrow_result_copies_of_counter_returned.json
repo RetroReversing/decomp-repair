@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "narrow_result_copies_of_counter_returned",
+  "description": "m2c's narrow result local that only ever holds a copy of a word counter, `v = n; if (a) { v = n; if (b) { n += 1; ... } v = n; } else { v = n; } return v;` with `s16 v; s32 n;`, is the counter returned from a narrow function: every copy dropped and `return (s16) n;`. m2c writes a copy on each path because the target fills each branch's delay slot with the return's `sll $v0, $s1, 16`; kept as statements they take a register of their own (`move $v1, $s1`).",
+  "families": [
+    "narrow_result_copies_of_counter_returned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<n>@IDENT@);[ \\t]*\\n(?P<mid>[\\s\\S]*)\\breturn\\s*\\(?\\s*(?P=v)\\s*\\)?\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<t>s16|u16|s8|u8|short|unsigned short)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s32|u32|int|unsigned int"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "^[ \\t]*{v} = {n};[ \\t]*\\n",
+          "replace": ""
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{mid}return ({type_of:t}) {n};"
+    }
+  ],
+  "children": {
+    "all": "narrow_result_copies_of_counter_returned"
+  }
+}

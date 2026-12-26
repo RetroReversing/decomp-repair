@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "raised_flag_tested_through_byte_copy",
+  "description": "A word flag cleared, raised in one `if` and then tested, `f = 0; if (A || B) { f = 1; } if (f) {..}`, tested through a byte copy, `f = 0; if (A || B) { f = 1; } r = f; if (r) {..}` (or `f = A || B; if (f && C)`): the body of an inline predicate that counts in a word and returns a byte. The copy narrows, so KMC GCC 2.7.2 keeps it in its own register and the branch over `f = 1` takes a copy of it into its delay slot (`beqz $v1; move $v0, $a1; li $a1, 1; move $v0, $a1; beqz $v0`). A copy of the flag's own width, or a cast in the test, is folded away.",
+  "families": [
+    "raised_flag_tested_through_byte_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq",
+        "bnez",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<f>@IDENT@)\\s*=\\s*0\\s*;\\s*\\n[ \\t]*if\\s*@PARENS@\\s*\\{\\s*(?P=f)\\s*=\\s*1\\s*;\\s*\\}[ \\t]*\\n)(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P=f)\\s*(?:!=\\s*0\\s*)?(?P<end>\\)|&&)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "s32|u32|int|unsigned int|unsigned"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move) (?P<c>\\$\\w+), (?P<r>\\$\\w+)(?:, \\$zero)?\\n(?:\\.L\\w+:\\n)?(?:\\.L\\w+:\\n)?(?:addiu|li) (?P=r), (?:\\$zero, )?(?:0x)?1\\n(?:\\.L\\w+:\\n)?(?:\\.L\\w+:\\n)?(?:addu|move) (?P=c), (?P=r)(?:, \\$zero)?\\n(?:\\.L\\w+:\\n)?(?:\\.L\\w+:\\n)?(?:beqz|bnez) (?P=c),"
+        }
+      ],
+      "declare": "u8 __{f}_byte;",
+      "replace": "{head}{lead}__{f}_byte = {f};\n{lead}if (__{f}_byte{end}"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*(?P<f>@IDENT@)\\s*=\\s*[^;{}=][^;{}]*\\|\\|[^;{}]*;[ \\t]*\\n)(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P=f)\\s*(?:!=\\s*0\\s*)?(?P<end>\\)|&&)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "s32|u32|int|unsigned int|unsigned"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move) (?P<c>\\$\\w+), (?P<r>\\$\\w+)(?:, \\$zero)?\\n(?:\\.L\\w+:\\n)?(?:\\.L\\w+:\\n)?(?:addiu|li) (?P=r), (?:\\$zero, )?(?:0x)?1\\n(?:\\.L\\w+:\\n)?(?:\\.L\\w+:\\n)?(?:addu|move) (?P=c), (?P=r)(?:, \\$zero)?\\n(?:\\.L\\w+:\\n)?(?:\\.L\\w+:\\n)?(?:beqz|bnez) (?P=c),"
+        }
+      ],
+      "declare": "u8 __{f}_byte;",
+      "replace": "{head}{lead}__{f}_byte = {f};\n{lead}if (__{f}_byte{end}"
+    }
+  ],
+  "children": {
+    "all": "raised_flag_tested_through_byte_copy"
+  }
+}
