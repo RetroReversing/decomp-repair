@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "id": "call_argument_scale_compound_before",
+  "description": "An argument expression using a call-result local can update that local first if it is dead after the call. The float case moves an operation out of a call assignment. The IDO integer cases express a scaled halfword added to a locally held index as +=, or scale and offset an index as *= followed by +=. The target must use the matching shift/subtract and argument delay slot. In one 32-instruction N64 state transition under IDO 5.3 -O2 -mips1, the source scored 20 before either edit, 15 with the add, 5 with the scale and offset, and 0 with both.",
   "families": ["call_argument_scale_compound_before"],
   "archs": ["mips"],
   "order": 900,
@@ -14,6 +15,50 @@
         {"group_lacks": {"group": "e", "word": "{v}"}}
       ],
       "replace": "{lead}{v} {op}= {e};\n{lead}{v} = {pre}{v}{post}"
+    },
+    {
+      "match": "^(?P<indent>[ \\t]*)(?P<callee>@IDENT@)[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<field>\\*\\([ \\t]*s16[ \\t]*\\*[ \\t]*\\)@PARENS@|M2C_FIELD\\([ \\t]*@IDENT@[ \\t]*,[ \\t]*s16[ \\t]*\\*[ \\t]*,[ \\t]*0[xX][0-9A-Fa-f]+[ \\t]*\\))[ \\t]*\\*[ \\t]*3[ \\t]*\\)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32[ \\t]+{v}[ \\t]*;"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&[ \\t(]*{v}\\b"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "asm_matches": "^sll (?P<scaled>\\$t\\d), (?P<value>\\$t\\d), (?:0[xX])?2\\nsubu (?P=scaled), (?P=scaled), (?P=value)\\njal {callee}\\naddu \\$a0, \\$v0, (?P=scaled)$"
+        }
+      ],
+      "replace": "{indent}{v} += {field} * 3;\n{indent}{callee}({v});"
+    },
+    {
+      "match": "^(?P<indent>[ \\t]*)(?P<callee>@IDENT@)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\*[ \\t]*3[ \\t]*\\)[ \\t]*\\+[ \\t]*2[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32[ \\t]+{v}[ \\t]*;"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&[ \\t(]*{v}\\b"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "asm_matches": "^sll (?P<scaled>\\$t\\d), \\$v0, (?:0[xX])?2\\nsubu (?P=scaled), (?P=scaled), \\$v0\\njal {callee}\\naddiu \\$a0, (?P=scaled), (?:0[xX])?2$"
+        }
+      ],
+      "replace": "{indent}{v} *= 3;\n{indent}{v} += 2;\n{indent}{callee}({v});"
     }
   ],
   "children": {"all": "call_argument_scale_compound_before", "each": {"family": "call_argument_scale_compound_before", "when_sites_over": 1, "max": 6}}
