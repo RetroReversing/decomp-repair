@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ido_double_zero_return_lanes",
+  "description": "A draft with a single terminal float zero return becomes a double zero return when the target clears the odd lane before its final floating branch and clears the even lane on the shared return. Guard the whole target path so unrelated uses of the odd lane do not change the signature. IDO 5.3 -O2 -mips1: a 34-instruction N64 clamp, 350 -> 0.",
+  "families": [
+    "ido_double_zero_return_lanes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.d",
+        "mtc1",
+        "bc1f",
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\b(?:f32|float)(?P<space>[ \\t]+)\\Z",
+      "replace": "f64{space}"
+    },
+    {
+      "match": "\\breturn\\s+0\\.0[fF]\\s*;(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\breturn\\b"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?!\\b(?:b|beq|bne|blez|bgtz|bltz|bgez|beql|bnel|blezl|bgtzl|bltzl|bgezl|bltzal|bgezal|bc1f|bc1t|bc1fl|bc1tl|j|jr|jalr)\\b)[\\s\\S])*?^c\\.le\\.d (?:\\$fv0|\\$f0), (?:\\$fa0|\\$f12)\\nmtc1 \\$zero, (?:\\$fv0f|\\$f1)\\nbc1f (?P<tail>\\.L\\w+)\\n(?P<restore>lw \\$ra, [^\\n]+\\(\\$sp\\))\\nswc1 (?:\\$fa0f|\\$f13), [^\\n]+\\nswc1 (?:\\$fa0|\\$f12), [^\\n]+\\n(?P=restore)\\n(?P=tail):\\nmtc1 \\$zero, (?:\\$fv0|\\$f0)\\njr \\$ra\\naddiu \\$sp, \\$sp, (?:0x[0-9a-fA-F]+|\\d+)(?:\\nendlabel [^\\n]+)?\\s*\\Z"
+        }
+      ],
+      "replace": "return 0.0;"
+    }
+  ],
+  "children": {
+    "all": "ido_double_zero_return_lanes",
+    "require_all_sites": true
+  }
+}
