@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_vector_components_scheduled_z_before_y",
+  "description": "Three components computed into float locals in the order GCC's scheduler left them, x, z, y, and stored the same way: `t0 = X; t2 = Z; t1 = Y; v[0] = t0; v[2] = t2; v[1] = t1;`, then passed as `f(t0, t1, t2)`. The third float argument goes through `$a2` (`mfc1`), so its load and subtraction are moved up above the second's; the source has one component a statement in order, `t0 = X; v[0] = t0; t1 = Y; v[1] = t1; t2 = Z; v[2] = t2;`. In a loop the order also numbers the hoisted member addresses. Case: an N64 camera path follower of 282 instructions (KMC GCC 2.7.2 -O2 -mips3), the last step from its draft: 30 -> 0.",
+  "families": [
+    "m2c_vector_components_scheduled_z_before_y",
+    "m2c_vector_components_scheduled_z_before_y_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "mfc1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t0>@IDENT@) = (?P<x>[^\\n]+?);\\n[ \\t]*(?P<t2>@IDENT@) = (?P<z>[^\\n]+?);\\n[ \\t]*(?P<t1>@IDENT@) = (?P<y>[^\\n]+?);\\n[ \\t]*(?P<v>@IDENT@)\\[0\\] = (?P=t0);\\n[ \\t]*(?P=v)\\[2\\] = (?P=t2);\\n[ \\t]*(?P=v)\\[1\\] = (?P=t1);(?=\\n[^;{}\\n]*\\b@IDENT@\\((?P=t0), (?P=t1), (?P=t2)\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f32|float) \\[\\w+\\]"
+          }
+        },
+        {
+          "asm_matches": "^mfc1 \\$a2, \\$f\\w+$"
+        }
+      ],
+      "replace": "{l}{t0} = {x};\n{l}{v}[0] = {t0};\n{l}{t1} = {y};\n{l}{v}[1] = {t1};\n{l}{t2} = {z};\n{l}{v}[2] = {t2};"
+    }
+  ],
+  "children": {
+    "all": "m2c_vector_components_scheduled_z_before_y",
+    "each": {
+      "family": "m2c_vector_components_scheduled_z_before_y_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

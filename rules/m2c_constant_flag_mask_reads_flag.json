@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_constant_flag_mask_reads_flag",
+  "description": "A loop's byte flag that m2c replaced by the constants it holds: `s = 0;` at the top, `if (!(0 & 0xFF)) { do { .. s = 1; .. v = 1 & 0xFF; } while (v == 0); }`. GCC keeps the flag in a register and masks it again at both tests (`andi $v0, $s1, 0xFF; bnez`), which the constants fold away, so the tests read the flag, `if (!(s & 0xFF))` and `v = s & 0xFF;`: a `u8` flag's `while (!done)`. The flag is the local set to 0 before the guard and to 1 in the loop before the mask. Case: an N64 camera path follower of 282 instructions (KMC GCC 2.7.2 -O2 -mips3): 3880 -> 3205, 3051 -> 1055 and 2881 -> 885 at three stages of its draft.",
+  "families": [
+    "m2c_constant_flag_mask_reads_flag"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(!\\(0 & (?P<m>0xFF|0xFFFF)\\)\\) \\{\\n(?P<a>[\\s\\S]*?\\b(?P<s>@IDENT@) = 1;[\\s\\S]*?\\b(?P<v>@IDENT@) = )1 & (?P=m);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "s",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{s} = 0;"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$s\\d, {m}$"
+        }
+      ],
+      "replace": "{l}if (!({s} & {m})) {\n{a}{s} & {m};"
+    }
+  ],
+  "children": {
+    "all": "m2c_constant_flag_mask_reads_flag"
+  }
+}
