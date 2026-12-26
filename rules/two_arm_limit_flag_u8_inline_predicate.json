@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "two_arm_limit_flag_u8_inline_predicate",
+  "description": "A yes-or-no test picked by a global in two arms (a time over a limit at 60 or at 50 frames a second), whose 0 or 1 the target makes in a register in both arms, joins, masks to a byte and tests again: `beqz v0, M; li v0, 1; j M; move v0, zero; ..; bnez v0, M; move v0, zero; li v0, 1; M: andi v0, v0, 0xFF; beqz v0, ..`. m2c drafts it as `if (G != 0) { f = 1; if (((t - H) / 60) < N) { f = 0; } } else { f = 0; if (((t - H) / 50) >= N) { f = 1; } } if (f & 0xFF)`; GCC drops the mask of a flag that is a local of the function, whatever its width (`u8`, or both arms written out: no change), so the test was a `static inline u8` function of the file that returns in each arm. The rule writes that function from the arms, the value read just before as its parameter: when the arms start from different defaults both are written `if (over) { return 1; } return 0;` (as drafted 320, so written 0), else as drafted. The siblings for one test instead of two arms are masked_flag_u8_inline_predicate and m2c_byte_flags_u8_inline_predicate_result. KMC GCC 2.7.2 -mips3 -O2, a 982-instruction N64 inventory drawer: 1100 -> 0 in one step.",
+  "families": [
+    "two_arm_limit_flag_u8_inline_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?P<h>\\b(?P<t>@IDENT@) = [^;{}]+;\\s*)if \\((?P<c>[0-9A-FD_x&<>=!() ]{1,60}?)\\) \\{\\s*(?P<f>@IDENT@) = 1;\\s*if \\((?P<x>(?:(?P=t)|\\(s32\\)|\\(u32\\)|[0-9A-FD_x]|[-+*/%&|^<>=!() ]){1,160}?)\\) \\{\\s*(?P=f) = 0;\\s*\\}\\s*\\} else \\{\\s*(?P=f) = 0;\\s*if \\((?P<y>(?:(?P=t)|\\(s32\\)|\\(u32\\)|[0-9A-FD_x]|[-+*/%&|^<>=!() ]){1,160}?)\\) \\{\\s*(?P=f) = 1;\\s*\\}\\s*\\}\\s*if \\((?P=f)(?: & 0x[fF]{2})?\\)(?=\\s*\\{)(?![\\s\\S]*\\b(?P=f)\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?:\\S+:\\n)?andi (?P<r>\\$\\w+), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "{h}if (__repair_{f}_limit({t}))",
+      "declare_above": "static inline u8 __repair_{f}_limit(s32 {t}) { if ({c}) { if (!({x})) { return 1; } return 0; } else { if ({y}) { return 1; } return 0; } }",
+      "drop_unused": [
+        "f"
+      ]
+    },
+    {
+      "match": "(?P<h>\\b(?P<t>@IDENT@) = [^;{}]+;\\s*)if \\((?P<c>[0-9A-FD_x&<>=!() ]{1,60}?)\\) \\{\\s*(?P<f>@IDENT@) = 0;\\s*if \\((?P<x>(?:(?P=t)|\\(s32\\)|\\(u32\\)|[0-9A-FD_x]|[-+*/%&|^<>=!() ]){1,160}?)\\) \\{\\s*(?P=f) = 1;\\s*\\}\\s*\\} else \\{\\s*(?P=f) = 1;\\s*if \\((?P<y>(?:(?P=t)|\\(s32\\)|\\(u32\\)|[0-9A-FD_x]|[-+*/%&|^<>=!() ]){1,160}?)\\) \\{\\s*(?P=f) = 0;\\s*\\}\\s*\\}\\s*if \\((?P=f)(?: & 0x[fF]{2})?\\)(?=\\s*\\{)(?![\\s\\S]*\\b(?P=f)\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?:\\S+:\\n)?andi (?P<r>\\$\\w+), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "{h}if (__repair_{f}_limit({t}))",
+      "declare_above": "static inline u8 __repair_{f}_limit(s32 {t}) { if ({c}) { if ({x}) { return 1; } return 0; } else { if (!({y})) { return 1; } return 0; } }",
+      "drop_unused": [
+        "f"
+      ]
+    },
+    {
+      "match": "(?P<h>\\b(?P<t>@IDENT@) = [^;{}]+;\\s*)if \\((?P<c>[0-9A-FD_x&<>=!() ]{1,60}?)\\) \\{\\s*(?P<f>@IDENT@) = (?P<a>[01]);\\s*if \\((?P<x>(?:(?P=t)|\\(s32\\)|\\(u32\\)|[0-9A-FD_x]|[-+*/%&|^<>=!() ]){1,160}?)\\) \\{\\s*(?P=f) = (?P<b>[01]);\\s*\\}\\s*\\} else \\{\\s*(?P=f) = (?P<d>[01]);\\s*if \\((?P<y>(?:(?P=t)|\\(s32\\)|\\(u32\\)|[0-9A-FD_x]|[-+*/%&|^<>=!() ]){1,160}?)\\) \\{\\s*(?P=f) = (?P<e>[01]);\\s*\\}\\s*\\}\\s*if \\((?P=f)(?: & 0x[fF]{2})?\\)(?=\\s*\\{)(?![\\s\\S]*\\b(?P=f)\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?:\\S+:\\n)?andi (?P<r>\\$\\w+), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), "
+        }
+      ],
+      "replace": "{h}if (__repair_{f}_test({t}))",
+      "declare_above": "static inline u8 __repair_{f}_test(s32 {t}) { if ({c}) { if ({x}) { return {b}; } return {a}; } else { if ({y}) { return {e}; } return {d}; } }",
+      "drop_unused": [
+        "f"
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "two_arm_limit_flag_u8_inline_predicate",
+      "max": 4
+    }
+  }
+}
