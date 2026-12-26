@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_rot_out_temps",
+  "description": "A 2x3 matrix rotation drafted by m2c with six input temporaries and a negated sine local (`t0 = ((Rec *)p)->f0; ... t5 = ((Rec *)p)->f5; neg = -s; ((Rec *)p)->f0 = (f32)((c * t0) + (s * t1)); ... ((Rec *)p)->f5 = (f32)((neg * t4) + (c * t5));`), rewritten with six output temporaries reading `((Rec *)p)->f*` directly and `-s` inline, then stored back. Matches the original source's load/multiply/store scheduling under KMC GCC 2.7.2 -O2 -g (`lwc1 c; lwc1 m0; mul.s; lwc1 s; lwc1 m10; mul.s; ...`). Case: rainbow-six `func_80010978` (60 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 630 -> 0 (490 -> 460 under `-O2`, 330 -> 300 under `as0004`).",
+  "families": [
+    "m2c_matrix_rot_out_temps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "neg.s",
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t0>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\((?P<ty>@IDENT@)[ \\t]*\\*\\) ?(?P<p>@IDENT@)\\)->(?P<f0>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<t1>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P<f1>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P<f2>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<t3>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P<f3>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<t4>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P<f4>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<t5>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P<f5>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<neg>@IDENT@)[ \\t]*=[ \\t]*-(?P<s>@IDENT@);[ \\t]*\\n[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P=f0)\\)[ \\t]*=[ \\t]*\\(f32\\) ?\\(\\((?P<c>@IDENT@) \\* (?P=t0)\\) \\+ \\((?P=s) \\* (?P=t1)\\)\\);[ \\t]*\\n[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P=f2)\\)[ \\t]*=[ \\t]*\\(f32\\) ?\\(\\((?P=c) \\* (?P=t2)\\) \\+ \\((?P=s) \\* (?P=t3)\\)\\);[ \\t]*\\n[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P=f4)\\)[ \\t]*=[ \\t]*\\(f32\\) ?\\(\\((?P=c) \\* (?P=t4)\\) \\+ \\((?P=s) \\* (?P=t5)\\)\\);[ \\t]*\\n[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P=f1)\\)[ \\t]*=[ \\t]*\\(f32\\) ?\\(\\((?P=neg) \\* (?P=t0)\\) \\+ \\((?P=c) \\* (?P=t1)\\)\\);[ \\t]*\\n[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P=f3)\\)[ \\t]*=[ \\t]*\\(f32\\) ?\\(\\((?P=neg) \\* (?P=t2)\\) \\+ \\((?P=c) \\* (?P=t3)\\)\\);[ \\t]*\\n[ \\t]*\\(\\(\\((?P=ty)[ \\t]*\\*\\) ?(?P=p)\\)->(?P=f5)\\)[ \\t]*=[ \\t]*\\(f32\\) ?\\(\\((?P=neg) \\* (?P=t4)\\) \\+ \\((?P=c) \\* (?P=t5)\\)\\);",
+      "replace": "{ind}{\n{ind}    f32 rule_r0 = ({c} * (({ty} *){p})->{f0}) + ({s} * (({ty} *){p})->{f1});\n{ind}    f32 rule_r1 = ({c} * (({ty} *){p})->{f2}) + ({s} * (({ty} *){p})->{f3});\n{ind}    f32 rule_r2 = ({c} * (({ty} *){p})->{f4}) + ({s} * (({ty} *){p})->{f5});\n{ind}    f32 rule_r3 = (-{s} * (({ty} *){p})->{f0}) + ({c} * (({ty} *){p})->{f1});\n{ind}    f32 rule_r4 = (-{s} * (({ty} *){p})->{f2}) + ({c} * (({ty} *){p})->{f3});\n{ind}    f32 rule_r5 = (-{s} * (({ty} *){p})->{f4}) + ({c} * (({ty} *){p})->{f5});\n{ind}    (({ty} *){p})->{f0} = rule_r0;\n{ind}    (({ty} *){p})->{f2} = rule_r1;\n{ind}    (({ty} *){p})->{f4} = rule_r2;\n{ind}    (({ty} *){p})->{f1} = rule_r3;\n{ind}    (({ty} *){p})->{f3} = rule_r4;\n{ind}    (({ty} *){p})->{f5} = rule_r5;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_rot_out_temps"
+  }
+}
