@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "hoist_byte_key_mask_before_loop_copies",
+  "description": "Stages `s32 key = arg0 & 0xFF;` inside a guarded loop preheader before `bound = n; e = p;` when the target emits `andi $a0, $a0, 0xFF` before the two preheader register copies (`move $a2, $v1; move $v1, $v0;`). Under KMC GCC 2.7.2 -O2 -g, comparing `e->id == (u8)arg0` inside the loop schedules the `andi` after those copies. Case: rainbow-six `func_8001C828` (23 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 60 -> 0 (760 default).",
+  "families": [
+    "hoist_byte_key_mask_before_loop_copies"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "blez",
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<n>@IDENT@)[ \\t]*>[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\n(?P<in>[ \\t]*)(?P<t1>@IDENT@)[ \\t]+(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=n);\\n(?P=in)(?P<t2>@IDENT@[ \\t]*\\*[ \\t]*)(?P<e>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@);\\n(?P<body>[\\s\\S]*?)(?P<cmp>(?P=e)->@IDENT@[ \\t]*==[ \\t]*)(?:\\(u8\\)[ \\t]*)?(?P<key>@IDENT@)(?P<tail>[\\s\\S]*?\\n(?P=ind)\\})",
+      "where": [
+        {
+          "asm_matches": "(?i)andi \\$a0, \\$a0, 0xff\\s*\\n(?:addu|move|or) \\$\\w+, \\$\\w+(?:, \\$zero)?\\s*\\n(?:addu|move|or) \\$\\w+, \\$\\w+(?:, \\$zero)?"
+        },
+        {
+          "group_differs": {
+            "group": "key",
+            "from": [
+              "b",
+              "e",
+              "p",
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}if ({n} > 0) {\n{in}s32 __key_m = {key} & 0xFF;\n{in}{t1} {b} = {n};\n{in}{t2}{e} = {p};\n{body}{cmp}__key_m{tail}"
+    }
+  ],
+  "children": {
+    "all": "hoist_byte_key_mask_before_loop_copies"
+  }
+}
