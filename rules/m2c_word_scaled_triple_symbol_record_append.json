@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "id": "m2c_word_scaled_triple_symbol_record_append",
+ "description": "m2c's append to a global table of 12-byte records whose three members it names as word symbols of their own, `t = N * 3; *(&D_X0 + t) = (s32) p; *(&D_X4 + t) = (s32) v; *(&D_X8 + t) = k; N += 1;`, written as the table it is, `D_X0[N].m0 = p; D_X0[N].m4 = v; D_X0[N].m8 = k; N += 1;`. Through the word symbols the draft converts a float to an integer (`trunc.w.s; swc1`) and stores the halfword member as a word; the target has a plain `swc1` and `sh`. Only when the symbols' names are 4 and 8 apart and the target stores a halfword at the third. counter_scaled_pair_stores_as_record_append does the two-member form with byte casts and the counter stepped first. Case: a 219-instruction N64 display-list depth sorter's append (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 2505 -> 1480 with this step, and 770 -> 0 when it is the last one.",
+ "families": [
+  "m2c_word_scaled_triple_symbol_record_append"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<n>D_[0-9A-Fa-f]{8}) \\* (?:0x3|3);[ \\t]*\\n[ \\t]*\\*\\(&D_(?P<a>[0-9A-Fa-f]{8}) \\+ (?P=t)\\) = (?:\\(s32\\) )?(?P<v>@IDENT@);[ \\t]*\\n[ \\t]*\\*\\(&D_(?P<b>[0-9A-Fa-f]{8}) \\+ (?P=t)\\) = (?:\\(s32\\) )?(?P<w>@IDENT@);[ \\t]*\\n[ \\t]*\\*\\(&D_(?P<c>[0-9A-Fa-f]{8}) \\+ (?P=t)\\) = (?:\\(s32\\) )?(?P<x>@IDENT@);",
+   "where": [
+    {
+     "number_holds": "hex(b) - hex(a) == 4 && hex(c) - hex(a) == 8"
+    },
+    {
+     "declared_as": {
+      "group": "v",
+      "type": "void \\*"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "w",
+      "type": "f32"
+     }
+    },
+    {
+     "asm_matches": "^sh \\$\\w+, %lo\\(D_{c}\\)"
+    }
+   ],
+   "replace": "{lead}D_{a}[{n}].m0 = {v};\n{lead}D_{a}[{n}].m4 = {w};\n{lead}D_{a}[{n}].m8 = {x};",
+   "must_vanish": [
+    "t"
+   ],
+   "drop_unused": [
+    "t"
+   ]
+  },
+  {
+   "in": "declarations",
+   "match": "^[ \\t]*extern[ \\t]+(?:M2C_UNK|void \\*|[su]32|f32)[ \\t]*D_(?P<a2>@SAME:a@);",
+   "required": true,
+   "replace": "typedef struct {\n    void *m0;\n    f32 m4;\n    u16 m8;\n} Rec_D_{same:a};\nextern Rec_D_{same:a} D_{same:a}[];"
+  }
+ ],
+ "children": {
+  "all": "m2c_word_scaled_triple_symbol_record_append"
+ }
+}
