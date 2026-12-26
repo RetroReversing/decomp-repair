@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "split_byte_triple_third_store_to_second",
+  "description": "Three narrow parameters stored to three consecutive bytes of a record (a colour), the third store left further down where the scheduler put it: `d->mC = r; d->mD = g; d->m24 = 0; ..; d->mE = b;`. The third store moves up behind the second, over stores into the same record only (never a call). Takes a site only when the target loads a byte from the stack and stores it at the third offset. Every site together and each alone. Case: an N64 wall-segment spawner drafted by m2c (KMC GCC 2.7.2 -O2, 442 instructions), four sites: 865 -> 235, one alone 655 to 745.",
+  "families": [
+    "split_byte_triple_third_store_to_second",
+    "split_byte_triple_third_store_to_second_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 643,
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*[^\\n;=]*\\b(?P<d>@IDENT@)\\)?(?:, \\w+ \\*, 0x|->m|->f)(?P<k0>[0-9A-F]+)\\)* = (?P<pa>(?!__|sp[0-9])@IDENT@);[ \\t]*\\n(?:(?![^\\n]*\\(\\))[^\\n;{}]*;[ \\t]*\\n)??[^\\n;=]*\\b(?P=d)\\)?(?:, \\w+ \\*, 0x|->m|->f)(?P<k>[0-9A-F]+)\\)* = (?P<pb>@IDENT@);[ \\t]*\\n)(?P<gap>(?:(?![^\\n]*\\(\\))[ \\t]*(?:\\}|[^\\n;{}]*\\b(?P=d)\\b[^\\n;{}]*;|\\w+ = \\w+;)[ \\t]*\\n)(?:(?![^\\n]*\\(\\))[ \\t]*(?:\\}|[^\\n;{}]*\\b(?P=d)\\b[^\\n;{}]*;|\\w+ = \\w+;)[ \\t]*\\n)??(?:(?![^\\n]*\\(\\))[ \\t]*(?:\\}|[^\\n;{}]*\\b(?P=d)\\b[^\\n;{}]*;|\\w+ = \\w+;)[ \\t]*\\n)??(?:(?![^\\n]*\\(\\))[ \\t]*(?:\\}|[^\\n;{}]*\\b(?P=d)\\b[^\\n;{}]*;|\\w+ = \\w+;)[ \\t]*\\n)??(?:(?![^\\n]*\\(\\))[ \\t]*(?:\\}|[^\\n;{}]*\\b(?P=d)\\b[^\\n;{}]*;|\\w+ = \\w+;)[ \\t]*\\n)??(?:(?![^\\n]*\\(\\))[ \\t]*(?:\\}|[^\\n;{}]*\\b(?P=d)\\b[^\\n;{}]*;|\\w+ = \\w+;)[ \\t]*\\n)??)(?P<c>[^\\n;=]*\\b(?P=d)\\)?(?:, [su]8 \\*, 0x|->m|->f)(?P<k2>[0-9A-F]+)\\)* = (?P<pc>(?!__|sp[0-9])@IDENT@);[ \\t]*\\n)",
+      "where": [
+        {
+          "number_holds": "hex(k) == hex(k0) + 1"
+        },
+        {
+          "number_holds": "hex(k2) == hex(k) + 1"
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), \\w+\\(\\$sp\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sb (?P=r), 0x{k2}\\("
+        }
+      ],
+      "replace": "{a}{c}{gap}"
+    }
+  ],
+  "children": {
+    "all": "split_byte_triple_third_store_to_second",
+    "each": {
+      "family": "split_byte_triple_third_store_to_second_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
