@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "member_copy_then_xor_in_place",
+  "description": "A word member set from a halfword member with bits flipped, `d->f = s->h ^ 0xC;`, written as the copy and the change of the member, `d->f = s->h; d->f ^= 0xC;`. GCC narrows the one-statement form to the halfword and extends it again (`lhu; xori; sll 16; sra 16`); the copy is a sign-extending load (`lh`) and the exclusive or is then the word's. SN GCC 2.8.1 -G0 -mips3 -O2, a 1361-instruction N64 door state machine.",
+  "families": [
+    "member_copy_then_xor_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@(?:->|\\.)[\\w.>\\-]+)[ \\t]*=[ \\t]*(?P<s>@IDENT@(?:->|\\.)[\\w.>\\-]+)[ \\t]*\\^[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), .*\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?xori \\$\\w+, (?P=r), "
+        }
+      ],
+      "replace": "{lead}{d} = {s};\n{lead}{d} ^= {k};"
+    }
+  ],
+  "children": {
+    "all": "member_copy_then_xor_in_place"
+  }
+}
