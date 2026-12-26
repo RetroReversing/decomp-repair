@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_search_bounded_member_getter_while",
+  "description": "m2c's goto search of a counted table by a call on a member, `i = 0; if (T->n != 0) { s = 0; loop: if (T->g != 0) { v = 0; if (i < T->n) { v = F(s + T->base, M); } } else { v = 0; } if (f(x, v) != 0) { i += 1; s += K; if (i < T->n) { goto loop; } } }`, written as the `while` with a call it came from: `while (i < T->n) { if (f(x, get(T, i)) == 0) { break; } i += 1; }`, `get` an inline getter that checks the member and the index and returns 0 otherwise. The stepped offset is the loop optimizer's, so its frame slot replaces the draft's `volatile u64` pad. The steps only pay off together (getter alone 1772, with the loop but the pad kept 14, all 0). Case: a 66-instruction N64 name lookup (KMC GCC 2.7.2 -G0 -mips3 -O2), 565 -> 0; a matched neighbour of 43 instructions has the same search.",
+  "families": [
+    "m2c_goto_search_bounded_member_getter_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=[ \\t]*\\S)(?:[ \\t]*volatile u64 (?P<pad>@IDENT@);[ \\t]*\\n(?![\\s\\S]*\\b(?P=pad)\\b))?(?P<decls>[\\w *;\\s]*?)^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*if \\((?:\\(u32\\) ?)?M2C_FIELD\\((?P<p>@IDENT@), (?:u32|s32) \\*, (?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\) != 0\\) \\{\\s*(?P<s>@IDENT@) = 0;\\s*(?P<l>@IDENT@):\\s*if \\(M2C_FIELD\\((?P=p), (?:s32|u32) \\*, (?P<g>(?:0x[0-9A-Fa-f]+|\\d+))\\) != 0\\) \\{\\s*(?P<v>@IDENT@) = 0;\\s*if \\((?P=i) < (?:\\(u32\\) ?)?M2C_FIELD\\((?P=p), (?:u32|s32) \\*, (?P=c)\\)\\) \\{\\s*(?P=v) = M2C_FIELD\\(\\((?P=s) \\+ M2C_FIELD\\((?P=p), (?:s32) \\*, (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\), s32 \\*, (?P<m>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\s*\\}\\s*\\} else \\{\\s*(?P=v) = 0;\\s*\\}\\s*if \\((?P<f>@IDENT@)\\((?P<pre>[\\w, ]*)(?P=v)\\) != 0\\) \\{\\s*(?P=i) \\+= 1;\\s*(?P=s) \\+= (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if \\((?P=i) < (?:\\(u32\\) ?)?M2C_FIELD\\((?P=p), (?:u32|s32) \\*, (?P=c)\\)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}(?![\\s\\S]*\\b(?:(?P=l)|(?P=s)|(?P=v))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), {k}$"
+        }
+      ],
+      "drop_unused": [
+        "s",
+        "v"
+      ],
+      "replace": "{decls}{lead}{i} = 0;\n{lead}while ({i} < M2C_FIELD({p}, u32 *, {c})) {\n{lead}    if ({f}({pre}__repair_bounded_member((char *) {p}, {i})) == 0) {\n{lead}        break;\n{lead}    }\n{lead}    {i} += 1;\n{lead}}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_bounded_member\\s*\\(char ",
+    "text": "static __inline__ s32 __repair_bounded_member(char *t, u32 i) { if (*(s32 *) (t + {same:g}) != 0) { if (i < *(u32 *) (t + {same:c})) { return *(s32 *) (i * {same:k} + *(s32 *) (t + {same:b}) + {same:m}); } return 0; } return 0; }\n"
+  },
+  "children": {
+    "all": "m2c_goto_search_bounded_member_getter_while"
+  }
+}
