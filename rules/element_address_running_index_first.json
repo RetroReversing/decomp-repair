@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "element_address_running_index_first",
+  "description": "The address of element F * K + N of a table, handed on as a packet word: `(u32)&V[F * 16] + N * 16`, `&V[F * 16] + N` or `&V[N + F * 16]` written `&V[N] + F * 16`, the running index next to the base. SN GCC 2.7.2 then loads N first, shifts both indices apart and adds the base to F's. Taken only when the target has those six instructions (two lh of globals, two sll, two addu); the byte form takes the literal as the element's size and leaves a wrong guess to the judge. Case: the vertex address of a 480-instruction N64 sprite quad builder (sn-n64-272-0006 -G0 -mips3 -mgp32 -mfp32 -O2): 2510 -> 2470, 2905 -> 2470 from the flat subscript.",
+  "families": [
+    "element_address_running_index_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "&(?P<v>@IDENT@)\\[(?P<f>@IDENT@(?:\\[0\\])?) \\* (?P<k>\\d+)\\] \\+ (?P<n>@IDENT@)(?=\\s*[),;])",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<ra>\\$\\w+), %lo\\(\\S+\\)\\(\\$\\w+\\)\\nlh (?P<rb>\\$\\w+), %lo\\(\\S+\\)\\(\\$\\w+\\)\\nsll (?P=ra), (?P=ra), \\d+\\nsll (?P=rb), (?P=rb), \\d+\\naddu (?P=rb), (?P=rb), \\$\\w+\\naddu (?P=ra), (?P=ra), (?P=rb)$"
+        }
+      ],
+      "replace": "&{v}[{n}] + {f} * {k}"
+    },
+    {
+      "match": "\\(u32\\)\\s*&(?P<v>@IDENT@)\\[(?P<f>@IDENT@(?:\\[0\\])?) \\* (?P<k>\\d+)\\] \\+ (?P<n>@IDENT@) \\* (?P<s>\\d+)(?=\\s*[),;])",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<ra>\\$\\w+), %lo\\(\\S+\\)\\(\\$\\w+\\)\\nlh (?P<rb>\\$\\w+), %lo\\(\\S+\\)\\(\\$\\w+\\)\\nsll (?P=ra), (?P=ra), \\d+\\nsll (?P=rb), (?P=rb), \\d+\\naddu (?P=rb), (?P=rb), \\$\\w+\\naddu (?P=ra), (?P=ra), (?P=rb)$"
+        }
+      ],
+      "replace": "(u32)(&{v}[{n}] + {f} * {k})"
+    },
+    {
+      "match": "&(?P<v>@IDENT@)\\[(?P<n>@IDENT@) \\+ (?P<f>@IDENT@(?:\\[0\\])?) \\* (?P<k>\\d+)\\](?=\\s*[),;])",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<ra>\\$\\w+), %lo\\(\\S+\\)\\(\\$\\w+\\)\\nlh (?P<rb>\\$\\w+), %lo\\(\\S+\\)\\(\\$\\w+\\)\\nsll (?P=ra), (?P=ra), \\d+\\nsll (?P=rb), (?P=rb), \\d+\\naddu (?P=rb), (?P=rb), \\$\\w+\\naddu (?P=ra), (?P=ra), (?P=rb)$"
+        }
+      ],
+      "replace": "(&{v}[{n}] + {f} * {k})"
+    },
+    {
+      "match": "&(?P<v>@IDENT@)\\[(?P<f>@IDENT@(?:\\[0\\])?) \\* (?P<k>\\d+) \\+ (?P<n>@IDENT@)\\](?=\\s*[),;])",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<ra>\\$\\w+), %lo\\(\\S+\\)\\(\\$\\w+\\)\\nlh (?P<rb>\\$\\w+), %lo\\(\\S+\\)\\(\\$\\w+\\)\\nsll (?P=ra), (?P=ra), \\d+\\nsll (?P=rb), (?P=rb), \\d+\\naddu (?P=rb), (?P=rb), \\$\\w+\\naddu (?P=ra), (?P=ra), (?P=rb)$"
+        }
+      ],
+      "replace": "(&{v}[{n}] + {f} * {k})"
+    }
+  ],
+  "children": {
+    "all": "element_address_running_index_first"
+  }
+}
