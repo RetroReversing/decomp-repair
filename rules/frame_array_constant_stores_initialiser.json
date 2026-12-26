@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "frame_array_constant_stores_initialiser",
+  "description": "A small frame array filled with constants one element at a time at the head of a function, `s32 g[2]; ..; p = o->p; g[0] = 1; g[1] = 4;`, written as its initialiser, `s32 g[2] = {1, 4};`. m2c only sees the stores; GCC 2.8 expands an initialiser where the declaration stands, before the first statement, and marks its stores as a constructor's, so the first load through a parameter is scheduled below them while the prologue's saves stay above. Moving the statements above that load is not the same code. Case: a 350-instruction N64 door state machine, SN GCC 2.8.1 -G0 -mips3 -O2, one load out of order: 60 beside the literal charge -> 0 (the stores moved above the load 1230).",
+  "families": [
+    "frame_array_constant_stores_initialiser"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sw",
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*@INTEGER@ (?P<a>@IDENT@)\\[(?:4|0x4)\\]);(?P<mid>(?:(?!\\b(?P=a)\\b|:)[^{}])*?)\\n[ \\t]*(?P=a)\\[0\\] = (?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);\\n[ \\t]*(?P=a)\\[1\\] = (?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);\\n[ \\t]*(?P=a)\\[2\\] = (?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);\\n[ \\t]*(?P=a)\\[3\\] = (?P<k3>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);",
+      "replace": "{decl} = {{k0}, {k1}, {k2}, {k3}};{mid}"
+    },
+    {
+      "match": "^(?P<decl>[ \\t]*@INTEGER@ (?P<a>@IDENT@)\\[(?:3|0x3)\\]);(?P<mid>(?:(?!\\b(?P=a)\\b|:)[^{}])*?)\\n[ \\t]*(?P=a)\\[0\\] = (?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);\\n[ \\t]*(?P=a)\\[1\\] = (?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);\\n[ \\t]*(?P=a)\\[2\\] = (?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);",
+      "replace": "{decl} = {{k0}, {k1}, {k2}};{mid}"
+    },
+    {
+      "match": "^(?P<decl>[ \\t]*@INTEGER@ (?P<a>@IDENT@)\\[(?:2|0x2)\\]);(?P<mid>(?:(?!\\b(?P=a)\\b|:)[^{}])*?)\\n[ \\t]*(?P=a)\\[0\\] = (?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);\\n[ \\t]*(?P=a)\\[1\\] = (?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);",
+      "replace": "{decl} = {{k0}, {k1}};{mid}"
+    }
+  ],
+  "children": {
+    "all": "frame_array_constant_stores_initialiser"
+  }
+}
