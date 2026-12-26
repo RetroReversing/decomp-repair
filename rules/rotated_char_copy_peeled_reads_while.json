@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "rotated_char_copy_peeled_reads_while",
+  "description": "m2c's rotated copy of a string up to either of two characters into a global buffer: `t = *p; c = (u8) *p; if ((t != K) & (t != 0)) { q = &G; do { *q = c; q += 1; p += 1; t2 = *p; c = (u8) *p; i += 1; } while ((t2 != K) & (t2 != 0)); }`, written as the loop it came from, the buffer subscripted by the counter that starts at 0: `while (*p != K && *p != 0) { (&G)[i++] = *p; p += 1; }`. GCC 2.7.2 copies the test and the first reads to the loop's end, joins the two tests with `and`, and makes the walking pointer from the counter itself (`addu $a3, $t1, $v0`). The copying sibling of rotated_char_scan_peeled_reads_while. Taken only when the temporaries are used nowhere else. KMC GCC 2.7.2 -mips3 -O2, an N64 text recolouring that keeps its first line apart: 1879 -> 1104, and with the loops and the cursor rewritten too 784 -> 0.",
+  "families": [
+    "rotated_char_copy_peeled_reads_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = \\*(?P<p>@IDENT@);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = \\(u8\\) \\*(?P=p);[ \\t]*\\n[ \\t]*if \\(\\((?P=t) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) (?P<op>&&?) \\((?P=t) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\) \\{\\s*(?P<q>@IDENT@) = &(?P<g>@IDENT@);\\s*do\\s*\\{\\s*\\*(?P=q) = (?P=c);\\s*(?P=q) \\+= 1;\\s*(?P=p) \\+= 1;\\s*(?P<t2>@IDENT@) = \\*(?P=p);\\s*(?P=c) = \\(u8\\) \\*(?P=p);\\s*(?P<i>@IDENT@) \\+= 1;\\s*\\} while \\(\\((?P=t2) != (?P=a)\\) (?P=op) \\((?P=t2) != (?P=b)\\)\\);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s8|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|char)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{i} (?:[-+*/|&^]|<<|>>)?= (?!0;)|\\b{i}(?:\\+\\+|--)|(?:\\+\\+|--){i}\\b"
+          }
+        }
+      ],
+      "must_vanish": [
+        "t",
+        "t2",
+        "c",
+        "q"
+      ],
+      "replace": "{ind}while (*{p} != {a} && *{p} != {b}) {\n{ind}    (&{g})[{i}++] = *{p};\n{ind}    {p} += 1;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "rotated_char_copy_peeled_reads_while"
+  }
+}
