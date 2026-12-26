@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_nested_pair_flag_byte_predicate",
+  "description": "m2c's flag for two nested tests, `v = 0; if (A == 0) { v = 0; if (B == 0) { v = 1; } } if (!(v & 0xFF)) {`, where the target clears the result in the delay slot of each branch and masks it at the join, `bnez a, L; move v0, zero; ..; bnez b, L; move v0, zero; li v0, 1; L: andi v0, v0, 0xFF; bnez v0, ..`: written as a `static inline` predicate that reads both values itself, `if (A == 0 && B == 0) { return 1; } return 0;`, and returns `u8`. The local keeps one clear for both paths and other branches. The sibling of masked_flag_u8_inline_predicate (one bit test) and flag_test_through_byte_inline_predicate (no mask). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 146-instruction N64 mission clock: 410 -> 0, its last step.",
+  "families": [
+    "m2c_nested_pair_flag_byte_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>*])(?:@INTEGER@\\s+)?(?P<f>@IDENT@) = 0;\\s*if \\((?P<a>(?:[^;{}=<>!&|?()]|->){1,120}?) (?P<o>==|!=) 0\\) \\{\\s*(?:(?P=f) = 0;\\s*)?if \\((?P<b>(?:[^;{}=<>!&|?()]|->){1,120}?) (?P<p>==|!=) 0\\) \\{\\s*(?P=f) = 1;\\s*\\}\\s*\\}\\s*if \\((?P<n>!?)\\(?(?P=f) & 0x[fF]{2}\\)?\\)(?=\\s*\\{)(?![\\s\\S]*\\b(?P=f)\\b)",
+      "where": [
+        {
+          "asm_matches": "^b(?:ne|eq)zl? [^\\n]*, (?P<l>\\S+)\\n(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, 0x1\\n(?P=l):?\\nandi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)(?:zl?|l)? (?P=r), "
+        }
+      ],
+      "replace": "if ({n}__repair_both_tests())",
+      "drop_unused": [
+        "f"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_both_tests\\s*\\(",
+    "text": "static inline u8 __repair_both_tests(void) { if ({same:a} {same:o} 0 && {same:b} {same:p} 0) { return 1; } return 0; }\n"
+  },
+  "children": {
+    "each": {
+      "family": "m2c_nested_pair_flag_byte_predicate",
+      "max": 4
+    }
+  }
+}

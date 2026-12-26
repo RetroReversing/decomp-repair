@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "halfword_pointer_compound_unit_step",
+  "description": "A halfword stepped by one through a pointer to it, `*p -= 1;`, written `(*p)--;` (and `*p += 1;` as `(*p)++;`): GCC 2.7.2 computes the stepped value of the compound assignment beside its store, where the decrement operator makes it first, before the statements between (`addiu v1, v1, -1` in the delay slot of the test above, the result kept in the loaded value's register). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 146-instruction N64 mission clock that borrows a minute: 215 -> 0, its last step.",
+  "families": [
+    "halfword_pointer_compound_unit_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<t>s16|u16) \\*(?P<p>@IDENT@) = (?P<m>[^{}]*(?:\\{[^{};]*)?[^{}]*?)(?:\\(\\*(?P=p)\\)|\\*(?P=p)) -= 1;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), -0x1$"
+        }
+      ],
+      "replace": "{t} *{p} = {m}(*{p})--;"
+    },
+    {
+      "match": "\\b(?P<t>s16|u16) \\*(?P<p>@IDENT@) = (?P<m>[^{}]*(?:\\{[^{};]*)?[^{}]*?)(?:\\(\\*(?P=p)\\)|\\*(?P=p)) \\+= 1;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), 0x1$"
+        }
+      ],
+      "replace": "{t} *{p} = {m}(*{p})++;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "halfword_pointer_compound_unit_step",
+      "max": 4
+    }
+  }
+}
