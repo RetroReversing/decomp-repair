@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "round_up_align_two_steps",
+  "description": "A round-up alignment written as one assignment (`v = (EXPR + K) & ~K;`), split into two (`v = EXPR; v = (v + K) & ~K;`). Under KMC GCC 2.7.2 (`-O2 -g`), the one-line form allocates the rounded value to `$s0` and adds in place (`lw $s0; addiu $v0, -16; addiu $s0, $s0, 0xF; and $s0, $s0, $v0`), while the two-step form keeps the loaded value in `$s1`, adds into `$v1` (`addiu $v1, $s1, 0xF; and $s1, $v1, $v0`), and swaps `$s0`/`$s1` across the function. Case: N64 Rainbow Six `func_80021E20` (36 instructions, `gcc-2.7.2-kmc -O2 -g`): 45 -> 0 (205 -> 0 from default flags).",
+  "families": [
+    "round_up_align_two_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 171,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "addiu",
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?P<expr>[^;\\n+]+?)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*&\\s*~\\s*(?P=k)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "expr",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lw \\$(?P<r>s[0-7]), [^\\n]+\\n(?:addiu \\$(?!(?P=r)\\b)\\w+, \\$zero, -0x[0-9A-Fa-f]+\\n)?addiu \\$(?P<t>v[01]|t[0-9]|a[0-3]), \\$(?P=r), (?:0x[0-9A-Fa-f]+|\\d+)\\nand \\$(?P=r), \\$(?P=t), \\$\\w+"
+        }
+      ],
+      "replace": "{lead}{v} = {expr};\n{lead}{v} = ({v} + {k}) & ~{k};"
+    }
+  ],
+  "children": {
+    "all": "round_up_align_two_steps"
+  }
+}
