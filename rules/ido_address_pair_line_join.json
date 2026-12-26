@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "ido_address_pair_line_join",
+  "description": "Join two adjacent casted address assignments onto one source line. The target must build the high halves in source order and complete the low halves in reverse order, using two distinct saved registers. This lets IDO schedule both address expressions together while preserving C statement order. Verified on an IDO 5.3 -O2 -mips1 wrapper: 20 to 0.",
+  "families": [
+    "ido_address_pair_line_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 105,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<statement1>(?P<local1>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:[us](?:8|16|32)|char|void)[ \\t]*\\*[ \\t]*\\)[ \\t]*&[ \\t]*(?P<symbol1>@IDENT@)[ \\t]*;)[ \\t]*\\n(?P=lead)(?P<statement2>(?P<local2>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:[us](?:8|16|32)|char|void)[ \\t]*\\*[ \\t]*\\)[ \\t]*&[ \\t]*(?P<symbol2>@IDENT@)[ \\t]*;)[ \\t]*$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "local1",
+            "from": [
+              "local2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "symbol1",
+            "from": [
+              "symbol2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r1>\\$s[0-7]), %hi\\({symbol1}\\)\\nlui (?P<r2>(?!(?P=r1),)\\$s[0-7]), %hi\\({symbol2}\\)\\naddiu (?P=r2), (?P=r2), %lo\\({symbol2}\\)\\naddiu (?P=r1), (?P=r1), %lo\\({symbol1}\\)$"
+        }
+      ],
+      "replace": "{lead}{statement1} {statement2}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "ido_address_pair_line_join",
+      "when_sites_over": 0,
+      "max": 6
+    }
+  }
+}
