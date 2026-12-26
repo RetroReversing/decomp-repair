@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_failed_test_ladder_shared_body_else_if_chain",
+  "description": "m2c's reading of three alternatives with one body, `if (A && P && f()) { BODY } else if (B && Q && g()) { BODY } else if (C && R && h()) { BODY }`, whose copies GCC merges by cross-jumping: the first two tests negated and joined (`((a != K) || !(P) || (f() == 0)) && (..)`), the third inside with `goto block_9`, the body under that label in the `else` arm (or already written out in both places by the permuter, the third test through a local), and `v = hit == 0; .. if (v & (S))` after it. Written as the else-if chain with the body in every arm, and the test as `if ((hit == 0) && (S))`. One `||` test with one body is not the same: with the body in each arm cse keeps the addresses of the frame records the test passed (`addiu $s4, $sp, 0x38; move $a3, $s4`) for the body's call, each arm then sets the same saved registers, and the arms merge; with one body they are computed again. Two frame arrays of one size declared in descending `spXX` order are put in ascending order in the same child (KMC GCC gives the first one declared the lower address). The same `==` compares, products and calls run in the same order. Cases: scooby-doo/func_80065114 and func_80065490, two 223-instruction recursive wall sweeps (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 2070 -> 290 in one child (the chain alone 3815, with the declarations 895), then the family `fence_strip` 0.",
+  "families": [
+    "m2c_failed_test_ladder_shared_body_else_if_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(\\((?P<a>[^;{}|&]+?) != (?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\) \\|\\| !(?P<p>@PARENS@) \\|\\| \\((?P<f>@IDENT@@PARENS@) == 0\\)\\) && \\(\\((?P<b>[^;{}|&]+?) != (?P=k)\\) \\|\\| !(?P<q>@PARENS@) \\|\\| \\((?P<g>@IDENT@@PARENS@) == 0\\)\\)\\) \\{\\s*if \\(\\((?P<c>[^;{}|&]+?) == (?P=k)\\) && (?P<r>@PARENS@)\\) \\{\\s*(?P<v>@IDENT@) = (?:0 == 0|1);\\s*if \\((?P<h>@IDENT@@PARENS@) != 0\\) \\{\\s*goto (?P<M>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*goto (?P<L>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*(?P=M):[ \\t]*\\n(?P<body>(?![^{}:]*\\b(?:goto|return|break|continue)\\b)[^{}:?]+;[ \\t]*\\n)[ \\t]*(?P=L):\\s*(?P=v) = (?P<hit>@IDENT@) == 0;\\s*\\}\\s*if \\((?P=v) & (?P<s>@PARENS@)\\)(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))",
+      "replace": "{lead}if (({a} == {k}) && {p} && ({f} != 0)) {\n{body}{lead}} else if (({b} == {k}) && {q} && ({g} != 0)) {\n{body}{lead}} else if (({c} == {k}) && {r} && ({h} != 0)) {\n{body}{lead}}\n{lead}if (({hit} == 0) && {s})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(\\((?P<a>[^;{}|&]+?) != (?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\) \\|\\| !(?P<p>@PARENS@) \\|\\| \\((?P<f>@IDENT@@PARENS@) == 0\\)\\) && \\(\\((?P<b>[^;{}|&]+?) != (?P=k)\\) \\|\\| !(?P<q>@PARENS@) \\|\\| \\((?P<g>@IDENT@@PARENS@) == 0\\)\\)\\) \\{\\s*(?:do \\{ )?(?:do \\{ )?(?P<x>@IDENT@) = (?P<c>[^;{}]+?);(?: \\} while \\(0\\);)?(?: \\} while \\(0\\);)?\\s*if \\(\\((?!(?P=x)\\b)@IDENT@ == (?P=x)\\) && (?P<r>@PARENS@)\\) \\{\\s*(?P<v>@IDENT@) = (?:0 == 0|1);\\s*if \\((?P<h>@IDENT@@PARENS@) != 0\\) \\{\\s*(?P<s1>[^;{}]+;)\\s*(?P<s2>[^;{}]+;)\\s*(?P<s3>[^;{}]+;)\\s*(?P<s4>[^;{}]+;)\\s*goto (?P<L>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*goto (?P=L);\\s*\\}\\s*\\} else \\{\\s*(?P<M>@IDENT@):[ \\t]*\\n\\s*(?P=s1)\\s*(?P=s2)\\s*(?P=s3)\\s*(?P=s4)\\s*(?P=L):\\s*(?P=v) = (?P<hit>@IDENT@) == 0;\\s*\\}\\s*if \\((?P=v) & (?P<s>@PARENS@)\\)(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b(?!\\s*=(?!=)))",
+      "replace": "{lead}if (({a} == {k}) && {p} && ({f} != 0)) {\n{lead}    {s1}\n{lead}    {s2}\n{lead}    {s3}\n{lead}    {s4}\n{lead}} else if (({b} == {k}) && {q} && ({g} != 0)) {\n{lead}    {s1}\n{lead}    {s2}\n{lead}    {s3}\n{lead}    {s4}\n{lead}} else if (({c} == {k}) && {r} && ({h} != 0)) {\n{lead}    {s1}\n{lead}    {s2}\n{lead}    {s3}\n{lead}    {s4}\n{lead}}\n{lead}if (({hit} == 0) && {s})"
+    },
+    {
+      "match": "^(?P<l>[ \\t]+)(?P<ty>@IDENT@) sp(?P<x>[0-9]+)(?P<n>\\[[0-9]+\\]);[ \\t]*\\n[ \\t]+(?P=ty) sp(?P<y>[0-9]+)(?P=n);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "x",
+            "op": ">",
+            "than": "y"
+          }
+        }
+      ],
+      "replace": "{l}{ty} sp{y}{n};\n{l}{ty} sp{x}{n};"
+    }
+  ],
+  "children": {
+    "all": "m2c_failed_test_ladder_shared_body_else_if_chain"
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "word_triple_copy_stale_last_argument",
+  "description": "Three neighbouring words copied from one record to another through temporaries, the last of them then passed to the next call as a trailing argument, `b = s->m10; c = s->m14; d->m48 = s->mC; d->m4C = b; d->m50 = c; f(p, d, c);` (m2c's member or M2C_FIELD spelling, the call in a fence or not), written as the 12-byte record copy the game made and the call without that argument, `*(StaleTriple *) &d->m48 = *(StaleTriple *) &s->mC; f(p, d);`, the prototype's last `s32` dropped with it. GCC's block move leaves its third word in an argument register that is free (`lw $v0; lw $v1; lw $a2; sw; sw; sw; jal`) and m2c takes the leftover for an argument. As a real argument it makes the scheduler emit the first argument's `move $a0` after the stores; without it that move goes up before the preceding store, which uses `$a0` as its base. Only when the target loads the third word into `$a0..$a3` and the `jal` follows its store. `word_triple_record_copy` is the case with every argument stale and the copy going to the frame. Case: scooby-doo/func_8003F548, a 73-instruction N64 actor set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 65 -> 0.",
+  "families": [
+    "word_triple_copy_stale_last_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) = \\(*(?:\\(s32\\) ?)?\\(*\\((?P<ts>@IDENT@) \\*\\) (?P<s>@IDENT@)\\)->(?P<mb>@IDENT@)\\)*;\\s*(?P<c>@IDENT@) = \\(*(?:\\(s32\\) ?)?\\(*\\((?P=ts) \\*\\) (?P=s)\\)->(?P<mc>@IDENT@)\\)*;\\s*\\(*(?:\\(s32\\) ?)?\\(*\\((?P<td>@IDENT@) \\*\\) (?P<d>@IDENT@)\\)->(?P<da>@IDENT@)\\)* = \\(*(?:\\(s32\\) ?)?\\(*\\((?P=ts) \\*\\) (?P=s)\\)->(?P<ma>@IDENT@)\\)*;\\s*\\(*(?:\\(s32\\) ?)?\\(*\\((?P=td) \\*\\) (?P=d)\\)->(?P<db>@IDENT@)\\)* = (?P=b);\\s*\\(*(?:\\(s32\\) ?)?\\(*\\((?P=td) \\*\\) (?P=d)\\)->(?P<dc>@IDENT@)\\)* = (?P=c);\\s*(?P<fence>do \\{ )?(?P<f>@IDENT@)\\((?P<args>[^;{}]+), (?P=c)\\);(?: \\} while \\(0\\);)?(?![\\s\\S]*\\b(?P=c)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), \\w+\\((?P=r)\\)\\nlw (?P<z>\\$a[0-3]), \\w+\\((?P=r)\\)\\nsw (?P=x), \\w+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), \\w+\\((?P=q)\\)\\nsw (?P=z), \\w+\\((?P=q)\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{lead}*(StaleTriple *) &(({td} *) {d})->{da} = *(StaleTriple *) &(({ts} *) {s})->{ma};\n{lead}{f}({args});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = \\(*(?:\\(s32\\) ?)?\\(*\\((?P<ts>@IDENT@) \\*\\) (?P<s>@IDENT@)\\)->(?P<mc>@IDENT@)\\)*;\\s*\\(*(?:\\(s32\\) ?)?\\(*\\((?P<td>@IDENT@) \\*\\) (?P<d>@IDENT@)\\)->(?P<da>@IDENT@)\\)* = \\(*(?:\\(s32\\) ?)?\\(*\\((?P=ts) \\*\\) (?P=s)\\)->(?P<ma>@IDENT@)\\)*;\\s*\\(*(?:\\(s32\\) ?)?\\(*\\((?P=td) \\*\\) (?P=d)\\)->(?P<db>@IDENT@)\\)* = \\(*(?:\\(s32\\) ?)?\\(*\\((?P=ts) \\*\\) (?P=s)\\)->(?P<mb>@IDENT@)\\)*;\\s*\\(*(?:\\(s32\\) ?)?\\(*\\((?P=td) \\*\\) (?P=d)\\)->(?P<dc>@IDENT@)\\)* = (?P=c);\\s*(?P<fence>do \\{ )?(?P<f>@IDENT@)\\((?P<args>[^;{}]+), (?P=c)\\);(?: \\} while \\(0\\);)?(?![\\s\\S]*\\b(?P=c)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), \\w+\\((?P=r)\\)\\nlw (?P<z>\\$a[0-3]), \\w+\\((?P=r)\\)\\nsw (?P=x), \\w+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), \\w+\\((?P=q)\\)\\nsw (?P=z), \\w+\\((?P=q)\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{lead}*(StaleTriple *) &(({td} *) {d})->{da} = *(StaleTriple *) &(({ts} *) {s})->{ma};\n{lead}{f}({args});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P<s>@IDENT@), s32 \\*, (?P<mb>\\w+)\\);\\s*(?P<c>@IDENT@) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=s), s32 \\*, (?P<mc>\\w+)\\);\\s*(?:\\(s32\\) ?)?M2C_FIELD\\((?P<d>@IDENT@), s32 \\*, (?P<da>\\w+)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=s), s32 \\*, (?P<ma>\\w+)\\);\\s*(?:\\(s32\\) ?)?M2C_FIELD\\((?P=d), s32 \\*, (?P<db>\\w+)\\) = (?P=b);\\s*(?:\\(s32\\) ?)?M2C_FIELD\\((?P=d), s32 \\*, (?P<dc>\\w+)\\) = (?P=c);\\s*(?P<fence>do \\{ )?(?P<f>@IDENT@)\\((?P<args>[^;{}]+), (?P=c)\\);(?: \\} while \\(0\\);)?(?![\\s\\S]*\\b(?P=c)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), \\w+\\((?P=r)\\)\\nlw (?P<z>\\$a[0-3]), \\w+\\((?P=r)\\)\\nsw (?P=x), \\w+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), \\w+\\((?P=q)\\)\\nsw (?P=z), \\w+\\((?P=q)\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{lead}*(StaleTriple *) ((s8 *) {d} + {da}) = *(StaleTriple *) ((s8 *) {s} + {ma});\n{lead}{f}({args});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P<s>@IDENT@), s32 \\*, (?P<mc>\\w+)\\);\\s*(?:\\(s32\\) ?)?M2C_FIELD\\((?P<d>@IDENT@), s32 \\*, (?P<da>\\w+)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=s), s32 \\*, (?P<ma>\\w+)\\);\\s*(?:\\(s32\\) ?)?M2C_FIELD\\((?P=d), s32 \\*, (?P<db>\\w+)\\) = (?:\\(s32\\) ?)?M2C_FIELD\\((?P=s), s32 \\*, (?P<mb>\\w+)\\);\\s*(?:\\(s32\\) ?)?M2C_FIELD\\((?P=d), s32 \\*, (?P<dc>\\w+)\\) = (?P=c);\\s*(?P<fence>do \\{ )?(?P<f>@IDENT@)\\((?P<args>[^;{}]+), (?P=c)\\);(?: \\} while \\(0\\);)?(?![\\s\\S]*\\b(?P=c)\\b)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), \\w+\\((?P=r)\\)\\nlw (?P<z>\\$a[0-3]), \\w+\\((?P=r)\\)\\nsw (?P=x), \\w+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), \\w+\\((?P=q)\\)\\nsw (?P=z), \\w+\\((?P=q)\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{lead}*(StaleTriple *) ((s8 *) {d} + {da}) = *(StaleTriple *) ((s8 *) {s} + {ma});\n{lead}{f}({args});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*)(?P<f>@IDENT@)\\((?P<ps>[^;{}()]*), s32\\);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), \\w+\\((?P=r)\\)\\nlw (?P<z>\\$a[0-3]), \\w+\\((?P=r)\\)\\nsw (?P=x), \\w+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), \\w+\\((?P=q)\\)\\nsw (?P=z), \\w+\\((?P=q)\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{head}{f}({ps});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bStaleTriple[ \\t]*;",
+    "text": "typedef struct { s32 w[3]; } StaleTriple;\n"
+  },
+  "children": {
+    "all": "word_triple_copy_stale_last_argument"
+  }
+}
