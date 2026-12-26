@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_pool_literal_second_argument_forwarded",
-  "description": "A call whose second argument is a pool address and whose third is a small constant, `copy(dst, (u8 *) 0x03001B90, 0xA4)` or `copy(dst, D_03001B90, 0xA4)`, made through a `static inline` that only forwards its three parameters, the address as a literal, where the target loads r1 last (`movs r2, #0xA4; adds r0, r6, #0; ldr r1, =K; bl copy`) and ours loads it first. GCC 2.96 puts a costly literal written in a call in a register of its own ahead of every argument; through an inline's parameter it is substituted into the argument's own load. Neither half works alone: the literal in a direct call and the symbol through the inline both change nothing. The three-parameter sibling of thumb_pool_literal_fourth_argument_forwarded. A GBA save-block writer, 92 instructions (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 200 -> 0.",
+  "description": "A call whose second argument is a pool address and whose third is a small constant, `copy(dst, (u8 *) 0x03001B90, 0xA4)` or `copy(dst, D_03001B90, 0xA4)`, made through a `static inline` that only forwards its three parameters, the address as a literal, where the target loads r1 last (`movs r2, #0xA4; adds r0, r6, #0; ldr r1, =K; bl copy`) and ours loads it first. GCC 2.96 puts a costly literal written in a call in a register of its own ahead of every argument; through an inline's parameter it is substituted into the argument's own load. Neither half works alone: the literal in a direct call and the symbol through the inline both change nothing. The second parameter may be an integer (m2c declares it `s32`), and the first argument a constant (`movs r2; movs r0; ldr r1`), where the literal reaches it as a pointer the compiler converts. The three-parameter sibling of thumb_pool_literal_fourth_argument_forwarded. A GBA save-block writer, 92 instructions (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks): 200 -> 0. A GBA cheat-menu loop (gcc-3.0-gba -O2 -mthumb -mthumb-interwork): 60 -> 0.",
   "families": [
     "thumb_pool_literal_second_argument_forwarded"
   ],
@@ -22,7 +22,7 @@
       "match": "(?<![\\w.>])(?P<f>@IDENT@)\\([ \\t]*(?P<a>[^,;(){}]+),[ \\t]*(?:\\([^(),;{}]*\\*[ \\t]*\\)[ \\t]*)?(?:0x|&?D_)(?P<h>[0-9A-Fa-f]{8})[ \\t]*,[ \\t]*(?P<k>0x[0-9A-Fa-f]{1,2}|\\d{1,3})[ \\t]*\\)",
       "where": [
         {
-          "asm_matches": "^movs r2, #\\w+\\n(?:adds r0, [^\\n]+\\n)?ldr r1, \\S+ @ =0x(?i:{h})\\nbl {f}$"
+          "asm_matches": "^movs r2, #\\w+\\n(?:(?:adds|movs) r0, [^\\n]+\\n)?ldr r1, \\S+ @ =0x(?i:{h})\\nbl {f}$"
         }
       ],
       "replace": "{f}__forward3({a}, (void *) 0x{h}, {k})"
@@ -30,7 +30,7 @@
     {
       "in": "declarations",
       "required": true,
-      "match": "^(?P<ext>[ \\t]*(?:extern[ \\t]+)?)(?P<ret>(?:struct[ \\t]+)?@IDENT@(?:[ \\t]*\\*+[ \\t]*|[ \\t]+))(?P<f2>@SAME:f@)[ \\t]*\\([ \\t]*(?P<p1>(?:const[ \\t]+)?(?:struct[ \\t]+)?@IDENT@(?:[ \\t]*\\*+)?)(?:[ \\t]*\\b@IDENT@)?[ \\t]*,[ \\t]*(?P<p2>(?:const[ \\t]+)?(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*+)(?:[ \\t]*\\b@IDENT@)?[ \\t]*,[ \\t]*(?P<p3>(?:struct[ \\t]+)?@IDENT@)(?:[ \\t]+@IDENT@)?[ \\t]*\\)[ \\t]*;",
+      "match": "^(?P<ext>[ \\t]*(?:extern[ \\t]+)?)(?P<ret>(?:struct[ \\t]+)?@IDENT@(?:[ \\t]*\\*+[ \\t]*|[ \\t]+))(?P<f2>@SAME:f@)[ \\t]*\\([ \\t]*(?P<p1>(?:const[ \\t]+)?(?:struct[ \\t]+)?@IDENT@(?:[ \\t]*\\*+)?)(?:[ \\t]*\\b@IDENT@)?[ \\t]*,[ \\t]*(?P<p2>(?:const[ \\t]+)?(?:struct[ \\t]+)?@IDENT@(?:[ \\t]*\\*+)?)(?:[ \\t]*\\b@IDENT@)?[ \\t]*,[ \\t]*(?P<p3>(?:struct[ \\t]+)?@IDENT@)(?:[ \\t]+@IDENT@)?[ \\t]*\\)[ \\t]*;",
       "replace": "{ext}{ret}{f2}({p1}, {p2}, {p3});\nstatic inline {ret}{f2}__forward3({p1} first, {p2} second, {p3} third) { return {f2}(first, second, third); }"
     }
   ],
