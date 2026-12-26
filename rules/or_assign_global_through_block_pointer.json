@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "or_assign_global_through_block_pointer",
+  "description": "A flag word set in place, `G |= K;`, where the target forms the global's address in a register and loads and stores through it (`lui $a0; addiu $a0, $a0, %lo(G); lhu $v1, 0x0($a0); ori; sh $v1, 0x0($a0)`), other stores scheduled between: written through a pointer of the global's own type, `{ u16 *p = &G; *p |= K; }`. Plain compound assignment loads and stores the symbol itself. One child writes it in place, the other right after the block that closes before the straight stores in front of it (a setter called first thing after a guard). KMC GCC 2.7.2 -mips3 -O2, four N64 camera functions after masked_flag_guard_chain_u8_inline_predicates: 755 -> 0, 860 -> 20, 1220 -> 700, 1855 -> 1820.",
+  "families": [
+    "or_assign_global_through_block_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*\\})(?P<mid>\\n[^{}:]*?\\n)[ \\t]*(?P<g>@IDENT@)[ \\t]*(?P<op>[|&^])[ \\t]*?=[ \\t]*(?P<k>[^;{}=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>[us]\\d+)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?l[hbw]u? (?P<v>\\$\\w+), 0x0\\((?P=r)\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{g}"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\w[ \\t]*\\([^{}:]*\\Z"
+          }
+        }
+      ],
+      "replace": "{ind}\n    { {type_of:t} *__word = &{g}; *__word {op}= {k}; }{mid}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<g>@IDENT@)[ \\t]*(?P<op>[|&^])[ \\t]*?=[ \\t]*(?P<k>[^;{}=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>[us]\\d+)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?l[hbw]u? (?P<v>\\$\\w+), 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{ind}{ {type_of:t} *__word = &{g}; *__word {op}= {k}; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "or_assign_global_through_block_pointer",
+      "max": 4
+    }
+  }
+}
