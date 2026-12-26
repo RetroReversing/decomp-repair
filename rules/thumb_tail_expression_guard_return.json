@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "thumb_tail_expression_guard_return",
+  "description": "A function ending `if (x == K) { BODY } return E;` with E a sum or difference written as the early return `if (x != K) { return E; } BODY return E;` (and the same from `!=` to `==`). `guard_tail_return_hoist` does this only for a name or a number. Same value on every path. GCC 3.0 -Os -mthumb keeps a copy into an argument register in BODY (`adds r1, r4, #0` before the first call, r1 still holding the parameter) only when a label stands between the test and the call, which the early return leaves and the wrapped form does not; a 30-instruction GBA record walk: 130 -> 0 with this step alone.",
+  "families": [
+    "thumb_tail_expression_guard_return"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<l>(?:M2C_FIELD@PARENS@|\\*?@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?))[ \\t]*==[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{(?P<b>@BODY@)\\}[ \\t]*\\n(?P=i)return[ \\t]+(?P<e>[^;\\n]*[ \\t][-+][ \\t][^;\\n]*);(?![\\s\\S]*;)",
+      "replace": "{i}if ({l} != {k}) {\n{i}    return {e};\n{i}}{b}{i}return {e};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<l>(?:M2C_FIELD@PARENS@|\\*?@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?))[ \\t]*!=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{(?P<b>@BODY@)\\}[ \\t]*\\n(?P=i)return[ \\t]+(?P<e>[^;\\n]*[ \\t][-+][ \\t][^;\\n]*);(?![\\s\\S]*;)",
+      "replace": "{i}if ({l} == {k}) {\n{i}    return {e};\n{i}}{b}{i}return {e};"
+    }
+  ],
+  "children": {
+    "all": "thumb_tail_expression_guard_return"
+  }
+}
