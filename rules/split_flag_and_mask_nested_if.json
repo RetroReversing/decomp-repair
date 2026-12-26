@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "split_flag_and_mask_nested_if",
+  "description": "Splits `if (prefix && !(f & K1) && !(f & K2)) { BODY }` into `if (prefix && !(f & K1)) { if (!(f & K2)) { BODY } }` when the target tests the two flag masks with separate `andi` instructions. Under KMC GCC 2.7.2 -O2 -g, keeping both `!(f & K1) && !(f & K2)` in the same `if` folds them into a single `andi (K1|K2)`. Case: rainbow-six `func_8003B6C0` (36 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 455 -> 0.",
+  "families": [
+    "split_flag_and_mask_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<pre>[^;\\n]+?)[ \\t]*&&[ \\t]*!\\((?P<f>(?:->|[^;&|\\n()])+?)[ \\t]*&[ \\t]*(?P<k1>0[xX][0-9A-Fa-f]+|\\d+)\\)[ \\t]*&&[ \\t]*!\\((?P=f)[ \\t]*&[ \\t]*(?P<k2>0[xX][0-9A-Fa-f]+|\\d+)\\)\\)[ \\t]*\\{\\n(?P<body>[\\s\\S]*?)\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "(?i)andi \\$\\w+, (?P<r>\\$\\w+), (?:0x)?{k1}\\s*\\n[^\\n]+\\n[^\\n]+\\n\\s*andi \\$\\w+, (?P=r), (?:0x)?{k2}"
+        }
+      ],
+      "replace": "{ind}if ({pre} && !({f} & {k1})) {\n{ind}    if (!({f} & {k2})) {\n{body}\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "split_flag_and_mask_nested_if"
+  }
+}
