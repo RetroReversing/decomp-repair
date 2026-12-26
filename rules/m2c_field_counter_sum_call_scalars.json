@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_field_counter_sum_call_scalars",
+  "description": "Rewrites a pair of `M2C_FIELD(&D_80xxxxxx, s32 *, 0xOFF)` global counter increment (`tmp = ... + 1; ... = tmp;`) and accumulator (`... = (s32)(... + add);`) updates followed by calls reading them into standalone scalar `extern s32 D_{base+off}` globals. Under KMC GCC 2.7.2 -O2 -g, large struct-offset globals (`+0x5274`, `+0x3507C`) keep base-address registers live or mis-schedule `lui`/`lw`/`sw` around calls, whereas standalone scalar externs fold cleanly to `%hi/%lo` (`func_8002528C`, 211 insns: `u1.c` 1755 -> `v3.c` 0 with both scalars; `v1.c` 600 -> 0).",
+  "families": [
+    "m2c_field_counter_sum_call_scalars"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*M2C_FIELD\\(&D_(?P<b1>8[0-9A-Fa-f]{7}),\\s*s32\\s*\\*\\s*,\\s*(?P<o1>0x[0-9A-Fa-f]+|\\d+)\\)\\s*\\+\\s*1;\\n(?P=ind)M2C_FIELD\\(&D_(?P=b1),\\s*s32\\s*\\*\\s*,\\s*(?P=o1)\\)\\s*=\\s*(?P=tmp);",
+      "declare_above": "extern s32 D_{=hex(b1) + o1:08X};",
+      "replace": "{ind}{tmp} = ++D_{=hex(b1) + o1:08X};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)M2C_FIELD\\(&D_(?P<b2>8[0-9A-Fa-f]{7}),\\s*s32\\s*\\*\\s*,\\s*(?P<o2>0x[0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*\\(s32\\)\\s*\\(M2C_FIELD\\(&D_(?P=b2),\\s*s32\\s*\\*\\s*,\\s*(?P=o2)\\)\\s*\\+\\s*(?P<add>[^;\\n]+)\\);\\n(?P<mid>[^\\n]+\\n)(?P<c2pre>(?P=ind)@IDENT@\\([^;\\n]*?)M2C_FIELD\\(&D_(?P=b2),\\s*s32\\s*\\*\\s*,\\s*(?P=o2)\\)(?P<c2post>\\);)",
+      "declare_above": "extern s32 D_{=hex(b2) + o2:08X};",
+      "replace": "{ind}D_{=hex(b2) + o2:08X} += {add};\n{mid}{c2pre}D_{=hex(b2) + o2:08X}{c2post}"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_counter_sum_call_scalars"
+  }
+}
