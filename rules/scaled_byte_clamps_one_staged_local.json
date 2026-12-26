@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "scaled_byte_clamps_one_staged_local",
+  "description": "A run of colour channels each scaled, clamped to 0xFF and stored through a local of its own (`a = (u32) (p[0] * k) >> 12; if (a >= 0x100) { a = 0xFF; } q[0] = a; b = (u32) (p[1] * k) >> 12; ..`), as m2c drafts it, written through one shared u32 local that takes the byte first (`v = p[0]; v = (v * k) >> 12; ..`). The value then spans blocks, so global.c gives it one register, and the load lands in that register instead of the product's. The shared local alone and the staged load alone change nothing (KMC GCC 2.7.2 colour scaler, 30 -> 0, twice).",
+  "families": [
+    "scaled_byte_clamps_one_staged_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<keep>@IDENT@)\\s*=\\s*(?:\\((?:u32|unsigned int)\\)\\s*)?\\((?P<read>[^;={}\\n]*?[^;={}\\s*])\\s*\\*\\s*(?P<scale>@IDENT@)\\)\\s*>>\\s*(?P<bits>\\w+)\\s*;\\s*(?P<test>if\\s*\\(\\s*)(?P=keep)(?P<rel>\\s*(?:>=\\s*(?:0x100|256)|>\\s*(?:0xFF|255))U?\\s*\\)\\s*\\{\\s*)(?P=keep)(?P<cap>\\s*=\\s*(?:0xFF|255)U?\\s*;\\s*\\}\\s*[^;={}\\n]+?\\s*=\\s*(?:\\(\\w+\\)\\s*)?)(?P=keep)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "keep",
+            "type": "u32|unsigned int"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:>=\\s*(?:0x100|256)|>\\s*(?:0xFF|255))U?\\s*\\)\\s*\\{"
+          }
+        }
+      ],
+      "replace": "{lead}{keep} = {read};\n{lead}{keep} = ({keep} * {scale}) >> {bits};\n{lead}{test}{keep}{rel}{keep}{cap}{keep};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?:\\((?:u32|unsigned int)\\)\\s*)?\\((?P<read>[^;={}\\n]*?[^;={}\\s*])\\s*\\*\\s*(?P<scale>@IDENT@)\\)\\s*>>\\s*(?P<bits>\\w+)\\s*;\\s*(?P<test>if\\s*\\(\\s*)(?P=v)(?P<rel>\\s*(?:>=\\s*(?:0x100|256)|>\\s*(?:0xFF|255))U?\\s*\\)\\s*\\{\\s*)(?P=v)(?P<cap>\\s*=\\s*(?:0xFF|255)U?\\s*;\\s*\\}\\s*[^;={}\\n]+?\\s*=\\s*(?:\\(\\w+\\)\\s*)?)(?P=v)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u32|unsigned int"
+          }
+        }
+      ],
+      "replace": "{lead}{same:keep} = {read};\n{lead}{same:keep} = ({same:keep} * {scale}) >> {bits};\n{lead}{test}{same:keep}{rel}{same:keep}{cap}{same:keep};",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "scaled_byte_clamps_one_staged_local",
+    "require_all_sites": true
+  }
+}
