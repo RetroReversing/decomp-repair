@@ -13,8 +13,8 @@
 //!
 //! A load off a held pointer keeps that pointer in a register over the whole function, and GCC orders a scalar's store against
 //! a pointer's differently from a record member's. The accesses change only together: a global with half of them typed scores
-//! worse. A base the project renamed has its address from the target's listing: one taken right below a
-//! scalar's, about as often as the source mentions the name.
+//! worse. A base the project renamed has its address from the instruction words of the target's
+//! listing.
 //!
 //! Children: every such global at once, then each alone. Only globals the source itself declares, once.
 //!
@@ -142,15 +142,20 @@ fn named_address(n: &str) -> Option<i64> {
     (n.len() - at == 8 && n[at..].starts_with('8')).then(|| i64::from_str_radix(&n[at..], 16).ok())?
 }
 
-/// The addresses the listing takes with `%lo`, and how often.
-fn listed(asm: &str) -> BTreeMap<i64, usize> {
-    let mut out = BTreeMap::new();
-    for part in asm.split("%lo(").skip(1) {
-        if let Some(a) = part.split(')').next().and_then(named_address) {
-            *out.entry(a).or_default() += 1;
+/// Where the listing's symbols are, from the instruction words beside them: `/* 27C64 80027C64 3C028009 */ lui $v0, %hi(panel)` and
+/// `/* .. 2450ED80 */ addiu $s0, $v0, %lo(panel)` put `panel` at 0x8008ED80 whatever it is called.
+fn listed(asm: &str) -> BTreeMap<String, i64> {
+    let (mut high, mut low): (BTreeMap<&str, i64>, BTreeMap<&str, i64>) = Default::default();
+    for line in asm.lines() {
+        let Some((note, code)) = line.trim_start().strip_prefix("/*").and_then(|l| l.split_once("*/")) else { continue };
+        let Some(word) = note.split_whitespace().last().filter(|w| w.len() == 8).and_then(|w| i64::from_str_radix(w, 16).ok()) else { continue };
+        for (kind, to) in [("%hi(", &mut high), ("%lo(", &mut low)] {
+            if let Some(n) = code.split_once(kind).and_then(|x| x.1.split_once(')')).map(|x| x.0).filter(|n| !n.contains(['+', '-', ' '])) {
+                to.insert(n, word & 0xFFFF);
+            }
         }
     }
-    out
+    high.into_iter().filter_map(|(n, h)| low.get(n).map(|l| (n.to_string(), (h << 16) + if *l >= 0x8000 { l - 0x10000 } else { *l }))).collect()
 }
 
 struct Found {
@@ -161,26 +166,18 @@ struct Found {
 
 fn found(d: &Draft, asm: &str, given: &dyn Fn(&str) -> bool) -> BTreeMap<String, Found> {
     let mut all = vec![];
-    let mut mentions: BTreeMap<String, usize> = BTreeMap::new();
+    let mut mentions: BTreeSet<String> = BTreeSet::new();
     super::c_tree::each(&d.body, &mut |s| own(s).into_iter().for_each(|e| places(e, d, &mut all)));
     super::c_tree::each_expr(&d.body, &mut |e| if let E::Id(n) = e {
         if !d.cx.is_local(n) && d.cx.unit.globals.contains_key(n) {
-            *mentions.entry(n.clone()).or_default() += 1;
+            mentions.insert(n.clone());
         }
     });
     let is_scalar = |n: &str| all.iter().any(|p| p.0 == n) && all.iter().all(|p| p.0 != n || p.1 == 0) && d.cx.unit.globals[n].dims.is_empty();
-    let mut at: BTreeMap<String, i64> = mentions.keys().filter_map(|n| Some((n.clone(), named_address(n)?))).collect();
-    // a renamed base: an address the listing takes right below a scalar's, for the name the source mentions about as often
-    let known: BTreeSet<i64> = at.values().copied().collect();
-    let below = |a: i64| at.iter().any(|(s, v)| is_scalar(s) && *v > a && *v - a < REACH);
-    let free: Vec<(i64, usize)> = listed(asm).into_iter().filter(|(a, _)| !known.contains(a) && below(*a)).collect();
-    for (a, times) in free {
-        let mut near: Vec<(usize, &String)> = mentions.iter().filter(|(n, _)| named_address(n).is_none() && !d.cx.unit.globals[*n].dims.is_empty()).map(|(n, k)| (k.abs_diff(times), n)).collect();
-        near.sort();
-        if let Some((off, n)) = near.first().filter(|x| near.get(1).map_or(true, |y| y.0 > x.0)) {
-            if *off <= (times / 4).max(1) {
-                at.insert(n.to_string(), a);
-            }
+    let mut at: BTreeMap<String, i64> = mentions.iter().filter_map(|n| Some((n.clone(), named_address(n)?))).collect();
+    for (n, a) in listed(asm) {
+        if mentions.contains(&n) {
+            at.entry(n).or_insert(a);
         }
     }
     let mut out: BTreeMap<String, Found> = BTreeMap::new();
@@ -352,7 +349,7 @@ mod tests {
     #[test]
     fn a_renamed_base_has_its_address_from_the_listing() {
         let named = DRAFT.replace("D_80002000", "panel");
-        let asm = "lui $a0, %hi(D_80002000)\naddiu $a0, $a0, %lo(D_80002000)\n";
+        let asm = "/* 0 80001000 3C048000 */  lui $a0, %hi(panel)\n/* 4 80001004 24842000 */  addiu $a0, $a0, %lo(panel)\n";
         assert!(all(&named, asm)[0].contains("panel.m10 = arg0;"));
         assert!(all(&named, "")[0].contains("D_80002010 = arg0;"));
     }
