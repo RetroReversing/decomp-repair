@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "frame_buffer_words_block_copy",
+  "description": "The words of a symbol copied one by one into a byte buffer of the frame, `*(s32 *) sp18 = M2C_FIELD(&D, s32 *, 0); *(s32 *) &sp18[0x4] = M2C_FIELD(&D, s32 *, 4); ..`, as m2c_unknown_frame_bytes writes m2c's split of a string's or record's initialiser: one assignment of a record of that many words, which GCC copies with its block move (all loads, then all stores).",
+  "families": [
+    "frame_buffer_words_block_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(s32 \\*\\) (?P<a>@IDENT@) = M2C_FIELD\\(&(?P<s>@IDENT@), s32 \\*, 0\\);\\s*\\*\\(s32 \\*\\) &(?P=a)\\[0x4\\] = M2C_FIELD\\(&(?P=s), s32 \\*, (?:4|0x4)\\);\\s*\\*\\(s32 \\*\\) &(?P=a)\\[0x8\\] = M2C_FIELD\\(&(?P=s), s32 \\*, (?:8|0x8)\\);(?!\\s*\\*\\(s32 \\*\\) &(?P=a)\\[0xc\\] = )",
+      "replace": "{lead}*(Words3 *) {a} = *(Words3 *) &{s};",
+      "declare_above": "typedef struct { s32 w[3]; } Words3;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(s32 \\*\\) (?P<a>@IDENT@) = M2C_FIELD\\(&(?P<s>@IDENT@), s32 \\*, 0\\);\\s*\\*\\(s32 \\*\\) &(?P=a)\\[0x4\\] = M2C_FIELD\\(&(?P=s), s32 \\*, (?:4|0x4)\\);\\s*\\*\\(s32 \\*\\) &(?P=a)\\[0x8\\] = M2C_FIELD\\(&(?P=s), s32 \\*, (?:8|0x8)\\);\\s*\\*\\(s32 \\*\\) &(?P=a)\\[0xc\\] = M2C_FIELD\\(&(?P=s), s32 \\*, (?:12|0xC)\\);(?!\\s*\\*\\(s32 \\*\\) &(?P=a)\\[0x10\\] = )",
+      "replace": "{lead}*(Words4 *) {a} = *(Words4 *) &{s};",
+      "declare_above": "typedef struct { s32 w[4]; } Words4;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(s32 \\*\\) (?P<a>@IDENT@) = M2C_FIELD\\(&(?P<s>@IDENT@), s32 \\*, 0\\);\\s*\\*\\(s32 \\*\\) &(?P=a)\\[0x4\\] = M2C_FIELD\\(&(?P=s), s32 \\*, (?:4|0x4)\\);(?!\\s*\\*\\(s32 \\*\\) &(?P=a)\\[0x8\\] = )",
+      "replace": "{lead}*(Words2 *) {a} = *(Words2 *) &{s};",
+      "declare_above": "typedef struct { s32 w[2]; } Words2;"
+    }
+  ],
+  "children": {
+    "all": "frame_buffer_words_block_copy"
+  }
+}
