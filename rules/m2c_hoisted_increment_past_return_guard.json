@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_hoisted_increment_past_return_guard",
+  "description": "m2c's counter whose increment GCC hoisted above an early-return guard into the branch's delay slot (`t = G + 1; if (C) { G = 0; return; } G = t; if (t == K) {`), written as the source had it: `if (C) { G = 0; return; } G++; if (G == K) {`, dropping the unused temporary. Sibling of `m2c_hoisted_guard_increment` for early-return guards that do not read `t`. On KMC GCC 2.7.2 -g, keeping `t = G + 1` hoisted above the guard extends its lifetime across the test and swaps `$v1` and `$a0` between the loaded value and the counter. Case: a 31-instruction N64 cheat-code sequence checker (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), 35 -> 0 (335 -> 0 with `-g`).",
+  "families": [
+    "m2c_hoisted_increment_past_return_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P<guard>(?P=lead)if\\s*\\([^;\\n]+\\)\\s*\\{[ \\t]*\\n(?P=lead)[ \\t]+[^;\\n]+;[ \\t]*\\n(?P=lead)[ \\t]+return\\s*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n)(?P=lead)(?P=g)\\s*=\\s*(?P=t)\\s*;(?P<tail>[ \\t]*\\n(?P=lead)if\\s*\\(\\s*\\(*\\s*)(?P=t)\\b(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "guard",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{guard}{lead}{g}++;{tail}{g}",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_hoisted_increment_past_return_guard"
+  }
+}
