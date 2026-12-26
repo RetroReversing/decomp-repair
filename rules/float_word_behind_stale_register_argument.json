@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "float_word_behind_stale_register_argument",
+  "description": "A call with an integer that is a float's bits as its third argument, `f(p, q, 0x41A00000)`, where the target puts that very word in `$a1` in the call's delay slot: the second argument is only what the register held before, and the call is `f(p, 20.0f)`. The prototype goes with it, `f(void *, f32)`. Case: a 201-instruction N64 set-up method (ido-7.1-ncc -O2 -mips2), the call at its end: 231 -> 36, because the stale argument kept the parameter in another saved register.",
+  "families": [
+    "float_word_behind_stale_register_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^,;{}]+?),[ \\t]*(?P<stale>@IDENT@)[ \\t]*,[ \\t]*(?P<k>0x[34BC][0-9A-F]{3}0000)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\nlui \\$a1, \\((?P<word>{k}) >> 16\\)$"
+        }
+      ],
+      "replace": "{f}({a}, {asm:word:f32});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+\\**@SAME:f@\\([^,;()]+,)[^,;()]+,[ \\t]*(?:s32|u32|int)\\b[^,;()]*\\)[ \\t]*;",
+      "replace": "{head} f32);"
+    }
+  ],
+  "children": {
+    "all": "float_word_behind_stale_register_argument",
+    "require_all_sites": true
+  }
+}
