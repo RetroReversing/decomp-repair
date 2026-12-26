@@ -12,8 +12,7 @@
   "gate": [
     {
       "asm_has": [
-        "lbu",
-        "lb"
+        "lbu"
       ]
     }
   ],
