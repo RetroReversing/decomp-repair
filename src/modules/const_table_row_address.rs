@@ -14,6 +14,9 @@
 //! record is padded to the stride of the address, or `T[i]` would multiply by something else.
 //! Case: SN GCC 2.8.1 -O2, a 41-instruction weapon loader: 120 -> 0; const and subscripts without the inlining 902,
 //! without the const 1635. The rule `row_pointer_reads_const_table_subscripts` does `row = &T[i];` with nothing staged.
+//!
+//! A row read through several partial records, `((Rec_a *) t)->m4 .. ((Rec_b *) u)->mC` with `t` and `u` the same row, gets
+//! one record made of all the members read.
 use super::c_tree::{bodies, bodies_mut, each, each_expr, fold, id, map_body, map_kids, read, rewritten, subst, walk, Ty, Unit, Var, E, S};
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeMap;
@@ -149,6 +152,154 @@ fn rows(body: &[S], unit: &Unit, params: &[Var]) -> Vec<Row> {
     out
 }
 
+/// `{ u8 *bp = T; t = bp + i * K; }` as `t = T + i * K;`: a block that only names a value for itself.
+fn unblocked(list: &mut Vec<S>) {
+    let mut k = 0;
+    while k < list.len() {
+        for b in bodies_mut(&mut list[k]) {
+            unblocked(b);
+        }
+        let S::Block(inner) = &list[k] else {
+            k += 1;
+            continue;
+        };
+        let Some(S::Decl(vars)) = inner.first() else {
+            k += 1;
+            continue;
+        };
+        let mut rest = inner[1..].to_vec();
+        let set = sets(&rest);
+        let good = vars.iter().all(|v| v.init.as_ref().is_some_and(super::loop_tree::pure) && !set.contains_key(&v.name))
+            && !rest.iter().any(|s| matches!(s, S::Decl(_) | S::Label(_)));
+        if !good {
+            k += 1;
+            continue;
+        }
+        for v in vars {
+            let value = v.init.clone().unwrap_or_else(|| id(&v.name));
+            map_body(&mut rest, &mut |e| subst(e, &v.name, &value));
+        }
+        let len = rest.len();
+        list.splice(k..=k, rest);
+        k += len;
+    }
+}
+
+/// A row as partial records read it: the locals that hold its address, and each member read with its type.
+struct View {
+    table: String,
+    index: E,
+    stride: i64,
+    locals: Vec<String>,
+    carriers: Vec<String>,
+    members: BTreeMap<i64, Ty>,
+}
+
+/// The record a pointer cast in front of a local reads it as.
+fn viewed(e: &E) -> Option<(&Ty, &str)> {
+    match e {
+        E::Cast(t, a) if t.ptr == 1 => match &**a {
+            E::Id(n) => Some((t, n)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn views(body: &[S], unit: &Unit, params: &[Var]) -> Vec<View> {
+    let mut vars: Vec<Var> = vec![];
+    each(body, &mut |s| {
+        if let S::Decl(v) = s {
+            vars.extend(v.iter().cloned());
+        }
+    });
+    let set = sets(body);
+    let local = |n: &str| vars.iter().chain(params).filter(|v| v.name == n).count();
+    let once: BTreeMap<String, E> = vars
+        .iter()
+        .filter(|v| local(&v.name) == 1 && v.storage.is_empty())
+        .filter_map(|v| match &set.get(&v.name)?[..] {
+            [Some(e)] => Some((v.name.clone(), e.clone())),
+            _ => None,
+        })
+        .collect();
+    let mut out: Vec<View> = vec![];
+    for (name, value) in &once {
+        let mut carriers = vec![];
+        let E::Bin("+", a, b) = open(value, &once, &mut carriers, 0) else { continue };
+        let is_table = |e: &E| matches!(e, E::Id(n) if local(n) == 0 && unit.globals.get(n).is_some_and(|t| t.dims.len() == 1 && t.ptr == 0));
+        let (table, scaled) = if is_table(&a) { (a, b) } else { (b, a) };
+        let (E::Id(table), E::Bin("*", index, k)) = (&*table, &*scaled) else { continue };
+        let Some(stride) = fold(k, unit).filter(|_| is_table(&id(table))) else { continue };
+        let mut still = true;
+        walk(index, &mut |e| match e {
+            E::Id(n) => still &= local(n) == 1 && (params.iter().any(|p| p.name == *n) && !set.contains_key(n) || once.contains_key(n)),
+            E::Num(..) | E::Bin(..) | E::Cast(..) => {}
+            _ => still = false,
+        });
+        // only members of the records it is cast to, read
+        let (mut all, mut read, mut good) = (0, 0, still);
+        let mut members: BTreeMap<i64, Ty> = BTreeMap::new();
+        each_expr(body, &mut |e| match e {
+            E::Id(n) if n == name => all += 1,
+            E::Mem(a, m, true) => {
+                let Some((t, _)) = viewed(a).filter(|v| v.1 == name) else { return };
+                read += 1;
+                let record = unit.record(&unit.plain(&Ty { ptr: 0, ..t.clone() }));
+                let Some(member) = record.and_then(|r| r.members.iter().find(|x| x.name == *m)) else {
+                    good = false;
+                    return;
+                };
+                good &= members.get(&member.at).is_none_or(|t| *t == member.ty);
+                members.insert(member.at, member.ty.clone());
+            }
+            E::Asg(_, a, _) | E::Post(_, a) | E::Un("&" | "++" | "--", a) => {
+                good &= !matches!(&**a, E::Mem(a, _, true) if viewed(a).is_some_and(|v| v.1 == name));
+            }
+            _ => {}
+        });
+        let inits = usize::from(!vars.iter().any(|v| v.name == *name && v.init.is_some()));
+        if !good || read == 0 || all != read + inits {
+            continue;
+        }
+        match out.iter_mut().find(|v| v.table == *table && v.stride == stride && v.index == **index) {
+            Some(v) if members.iter().all(|(at, t)| v.members.get(at).is_none_or(|u| u == t)) => {
+                v.locals.push(name.clone());
+                v.carriers.extend(carriers);
+                v.members.extend(members);
+            }
+            Some(_) => {}
+            None => out.push(View { table: table.clone(), index: (**index).clone(), stride, locals: vec![name.clone()], carriers, members }),
+        }
+    }
+    out
+}
+
+/// One record of the members with the holes filled, as a type of its own; none when two overlap.
+fn one_record(view: &View, unit: &Unit, name: &str) -> Option<String> {
+    let mut text = String::from("typedef struct {\n");
+    let mut at = 0;
+    for (from, ty) in &view.members {
+        let size = unit.size(&unit.plain(ty))?;
+        if *from < at {
+            return None;
+        }
+        if *from > at {
+            text.push_str(&format!("    char pad{at:X}[{}];\n", from - at));
+        }
+        text.push_str(&format!("    {};\n", ty.declare(&format!("unk{from:X}"))));
+        at = from + size;
+    }
+    if at > view.stride {
+        return None;
+    }
+    if at < view.stride {
+        text.push_str(&format!("    char pad{at:X}[{}];\n", view.stride - at));
+    }
+    text.push_str(&format!("}} {name};\n"));
+    Some(text)
+}
+
 /// The assignments to the names dropped, with their declarations.
 fn drop_all(list: &mut Vec<S>, names: &[String]) {
     list.retain(|s| !matches!(s, S::Expr(E::Asg("=", a, _)) if matches!(&**a, E::Id(n) if names.contains(n))));
@@ -221,6 +372,57 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         return vec![];
     }
     let mut out: Vec<(Text, Text)> = vec![];
+    let mut plain = func.body.clone();
+    unblocked(&mut plain);
+    for view in views(&plain, &unit, &func.params) {
+        let ty = format!("Row_{}", view.table);
+        let Some(top) = unit.tops.iter().find(|t| t.is_extern && t.vars.iter().any(|v| v.name == view.table)) else { continue };
+        if top.vars.len() != 1 || top.vars[0].ty.quals.contains("const") || unit.typedefs.contains_key(&ty) {
+            continue;
+        }
+        let Some(record) = one_record(&view, &unit, &ty) else { continue };
+        let mut body = plain.clone();
+        drop_all(&mut body, &view.locals);
+        let element = E::Index(Box::new(id(&view.table)), Box::new(view.index.clone()));
+        fn at(e: E, view: &View, unit: &Unit, element: &E) -> E {
+            match map_kids(e, &mut |k| at(k, view, unit, element)) {
+                E::Mem(a, m, true) => {
+                    let member = viewed(&a).filter(|v| view.locals.iter().any(|l| l == v.1)).and_then(|(t, _)| {
+                        unit.record(&unit.plain(&Ty { ptr: 0, ..t.clone() }))?.members.iter().find(|x| x.name == m)
+                    });
+                    match member {
+                        Some(x) => E::Mem(Box::new(element.clone()), format!("unk{:X}", x.at), false),
+                        None => E::Mem(a, m, true),
+                    }
+                }
+                e => e,
+            }
+        }
+        map_body(&mut body, &mut |e| at(e, &view, &unit, &element));
+        let mut named = vec![];
+        each_expr(&body, &mut |e| if let E::Id(n) = e { named.push(n.clone()) });
+        let free: Vec<String> = view.carriers.iter().filter(|c| named.iter().filter(|n| n == c).count() <= 1).cloned().collect();
+        drop_all(&mut body, &free);
+        let (mut all, mut subscripts) = (0, 0);
+        each_expr(&body, &mut |e| match e {
+            E::Id(n) if *n == view.table => all += 1,
+            E::Index(a, _) if **a == id(&view.table) => subscripts += 1,
+            _ => {}
+        });
+        if all != subscripts {
+            continue;
+        }
+        let mut short = body.clone();
+        inlined(&mut short, &view.table);
+        for list in [short, body] {
+            let mut text = rewritten(source, &unit, &func, &list);
+            text.splice(func.start..func.start, cs(&format!("{record}extern const {ty} {}[];\n", view.table)));
+            text.splice(top.start..top.end, cs(""));
+            if !out.iter().any(|o| o.1 == text) {
+                out.push((cs(FAMILY), text));
+            }
+        }
+    }
     for row in rows(&func.body, &unit, &func.params) {
         let Some(top) = unit.tops.iter().find(|t| t.is_extern && t.vars.iter().any(|v| v.name == row.table)) else { continue };
         if top.vars.len() != 1 || top.vars[0].ty.quals.contains("const") {
@@ -336,5 +538,16 @@ mod tests {
     fn a_record_declared_after_the_table() {
         let out = all(&LOAD.replace("extern char T[];\n", "").replace("typedef struct", "extern char T[];\ntypedef struct"));
         assert!(out[0].contains("s16 c; char pad_end[4]; } Row;") && !out[0].contains("extern char T") && out[0].contains("extern const Row T[];\nvoid f("), "{}", out[0]);
+    }
+
+    #[test]
+    fn partial_views_of_one_row_become_one_record() {
+        let source = "typedef struct { char pad0[4]; s32 m4; } Rec_a;\ntypedef struct { s16 m0; char pad2[6]; u8 m8; } Rec_b;\nextern char T[];\nvoid f(s32 n) {\n    void *t;\n    void *u;\n\n    { u8 *bp = T; t = bp + n * 0x10; }\n    g(((Rec_a *) t)->m4);\n    { u8 *bp = T; u = bp + n * 0x10; }\n    g(((Rec_b *) u)->m0, ((Rec_b *) u)->m8);\n}\n";
+        let out = all(source);
+        assert!(out[0].contains("typedef struct {\n    s16 unk0;\n    char pad2[2];\n    s32 unk4;\n    u8 unk8;\n    char pad9[7];\n} Row_T;\nextern const Row_T T[];\nvoid f(s32 n) {"), "{}", out[0]);
+        assert!(out[0].contains("{\n    g(T[n].unk4);\n    g(T[n].unk0, T[n].unk8);\n}"), "{}", out[0]);
+        // an s32 over the bytes of another member, and a store
+        assert!(all(&source.replace("char pad2[6]; u8 m8", "char pad2[3]; u8 m8")).is_empty());
+        assert!(all(&source.replace("g(((Rec_a *) t)->m4);", "((Rec_a *) t)->m4 = 1;")).iter().all(|t| t.contains("((Rec_a *) t)->m4 = 1")));
     }
 }
