@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "unread_pad_record_scalar",
+  "description": "A frame record of one word and a pad nothing reads, `struct { s32 handle; s32 pad[2]; } r;`, that a search added to size the frame, written as the scalar it holds: `s32 r;` with `r.handle` as `r`. An agent or a search that reaches the target's frame size with a pad while the C is short of a spill or an extension blocks the right edit: narrowing the fifth argument makes GCC's frame 8 bytes larger by itself (KMC GCC 2.7.2, a menu drawer: the pad dropped alone 200 -> 217, the narrowed parameter alone 17, together 0).",
+  "families": [
+    "unread_pad_record_scalar"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)struct\\s*\\{\\s*(?P<type>s32|u32|int|f32|void[ \\t]*\\*)\\s*(?P<m>@IDENT@)\\s*;\\s*(?:s32|u32|int|s16|u16|s8|u8|char)\\s+(?P<pad>_?(?:pad|unused|filler)\\w*)\\s*\\[\\s*\\w+\\s*\\]\\s*;\\s*\\}\\s*(?P<v>@IDENT@)\\s*;",
+      "replace": "{lead}{type} {v};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\s*\\.\\s*{m}\\b",
+          "replace": "{v}"
+        }
+      ],
+      "must_vanish": [
+        "pad"
+      ]
+    }
+  ],
+  "children": {
+    "all": "unread_pad_record_scalar"
+  }
+}
