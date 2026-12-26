@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "repeated_error_return_end_label",
+  "description": "An error code returned from several checks, `if (c) { return 5; } ... if (d) { return 5; } ... return ret;`, sent to one labelled return at the end of the function: `goto return_5;` at each and `return_5: return 5;` after the last return. GCC's second jump pass merges equal returns into the last written one, which stands in the middle of the function; the target keeps the block (`addiu $v0, $zero, 5`) right before the epilogue, every check branches down to it, and the other merged `return ret` block falls in front of it. libultra's osPfsAllocateFile as an N64 action game's SN GCC 2.8.1 build has it (-G0 -mips3 -O2 -mfp64, 233 instructions), from the published source: 1285 -> 0 in this one child.",
+  "families": [
+    "repeated_error_return_end_label"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\breturn (?P<k>-?[1-9][0-9]*);(?P<mid>[\\s\\S]*\\breturn (?P=k);[\\s\\S]*\\n)(?P<ind>[ \\t]*)return (?P<last>[^;{}\\n]+);[ \\t]*\\n(?P<close>\\}?)(?![\\s\\S]*\\breturn\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "last",
+            "from": [
+              "k"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$v0, \\$zero, -?0x[0-9A-Fa-f]+\\n(?:[^\\n]*\\n)?lw \\$ra, "
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "\\breturn {k};",
+          "replace": "goto return_code;"
+        }
+      ],
+      "replace": "goto return_code;{mid}{ind}return {last};\nreturn_code:\n{ind}return {k};\n{close}"
+    }
+  ],
+  "children": {
+    "all": "repeated_error_return_end_label"
+  }
+}
