@@ -164,6 +164,59 @@ pub fn byte_offsets(body: &mut Vec<S>, cx: &Cx, keep: &Names) -> bool {
     false
 }
 
+/// `p = i * 6 + G; x = p->a - q->a; y = p->b - q->b;` with a `void *p` that only names the row for the next statements:
+/// `G[i].a`, read where it is used while nothing is stored in between.
+pub fn rows_in_place(body: &mut Vec<S>, cx: &Cx, keep: &Names) -> bool {
+    let whole = body.clone();
+    let count = |b: &[S], n: &str| {
+        let mut k = 0;
+        each_expr(b, &mut |e| k += matches!(e, E::Id(x) if x == n) as usize);
+        k
+    };
+    fn go(b: &mut Vec<S>, cx: &Cx, keep: &Names, count: &dyn Fn(&[S], &str) -> usize, whole: &[S]) -> bool {
+        let mut any = false;
+        let mut k = 0;
+        while k < b.len() {
+            for x in bodies_mut(&mut b[k]) {
+                any |= go(x, cx, keep, count, whole);
+            }
+            let found = (|| {
+                let S::Expr(E::Asg("=", a, v)) = &b[k] else { return None };
+                let E::Id(n) = &**a else { return None };
+                let untyped = cx.is_local(n) && !keep.contains(n) && cx.vars.get(n).map_or(false, |t| t.ptr == 1 && t.base == "void" && t.dims.is_empty());
+                if !untyped || !pure(v) || !cx.loads(v) || uses(v, n) || !cx.lin(v).t.iter().any(|t| t.1.abs() > 1) {
+                    return None;
+                }
+                let mut left = count(whole, n) - 1;
+                let mut j = k + 1;
+                while left > 0 {
+                    let s = b.get(j)?;
+                    let (gone, stores) = writes(std::slice::from_ref(s));
+                    let mut changed = gone.contains(n) || matches!(s, S::Label(_) | S::Goto(_) | S::Case(_) | S::Default) || !bodies(s).is_empty();
+                    walk(v, &mut |e| changed |= matches!(e, E::Id(x) if gone.contains(x)));
+                    left = left.checked_sub(count(&b[j..=j], n))?;
+                    // (its own store comes after what it reads)
+                    if changed && !matches!(s, S::Expr(_)) || (stores || changed) && left > 0 || gone.contains(n) {
+                        return None;
+                    }
+                    j += 1;
+                }
+                Some((n.clone(), cast(cx.vars[n].clone(), (**v).clone()), j))
+            })();
+            if let Some((n, v, end)) = found.filter(|f| f.2 > k + 1) {
+                let mut some: Vec<S> = b.drain(k + 1..end).collect();
+                map_body(&mut some, &mut |e| subst(e, &n, &v));
+                b.splice(k..=k, some);
+                any = true;
+                continue;
+            }
+            k += 1;
+        }
+        any
+    }
+    go(body, cx, keep, &count, &whole)
+}
+
 /// `v = t[i].x; r[i].x = v + (t[j].x - v) * f;`: a value read from memory for the next statement alone, read there again.
 pub fn reads_in_place(body: &mut Vec<S>, cx: &Cx, keep: &Names) -> bool {
     fn go(b: &mut Vec<S>, total: &BTreeMap<String, usize>, cx: &Cx, keep: &Names) -> bool {
