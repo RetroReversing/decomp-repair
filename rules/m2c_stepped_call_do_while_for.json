@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_stepped_call_do_while_for",
+  "description": "A guarded m2c `do-while` loop that steps a byte offset `off += stride;` and passes `M2C_FIELD(p, s32 *, f) + off + mo` to a single call (`off = 0; if (n > 0) { do { i += 1; f(M2C_FIELD(p, s32 *, field) + off + mo); off += stride; } while (i < n); }`), rewritten as a plain `for (i = 0; i < n; i++)` calling `f((s32)((s8 *)M2C_FIELD(p, s32 *, field) + i * stride + mo));`. Eliminates the extra callee-saved register (`s5` -> `s4`) under KMC GCC 2.7.2 -O2 -g. Case: rainbow-six `func_8001B064` (61 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 623 -> 14 on saved `best.c` (643 -> 174 under `-O2`), and 631 -> 0 once unused `volatile u64 scratch;` is dropped.",
+  "families": [
+    "m2c_stepped_call_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "blez",
+        "slt",
+        "bnez",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<off>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*(?P<i>@IDENT@)[ \\t]*\\+=[ \\t]*1;[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<base>M2C_FIELD\\([^;\\n]+?\\))[ \\t]*\\+[ \\t]*(?P=off)[ \\t]*\\+[ \\t]*(?P<mo>0[xX][0-9a-fA-F]+)\\);[ \\t]*\\n[ \\t]*(?P=off)[ \\t]*\\+=[ \\t]*(?P<stride>0[xX][0-9a-fA-F]+);[ \\t]*\\n[ \\t]*\\} while \\((?P=i) < (?P=n)\\);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "jal {fn}\\naddiu \\$a0, \\$a0, {mo}\\nslt \\$\\w+, \\$\\w+, \\$\\w+\\nbnez \\$\\w+, \\S+\\naddiu \\$\\w+, \\$\\w+, {stride}"
+        }
+      ],
+      "replace": "{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{ind}    {fn}((s32)((s8 *)({base}) + {i} * {stride} + {mo}));\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_stepped_call_do_while_for"
+  }
+}
