@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_skip_or_found_scan_for",
+  "families": [
+    "m2c_goto_skip_or_found_scan_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "description": "m2c's counted scan of a record table for the first entry that passes two tests, as a goto loop with the skip written `if ((A) || (r = p, (F(p, K) == 0))) { p += STEP; if (i >= n) { goto out; } goto loop; }`, the found arm after it leaving through a label whose call and return a later arm shares. It is `for (i = 0; i < n; i++) { if (!(A) && (F(T[i], K) != 0)) { r = &T[i]; BODY call; return r; } }`: the table indexed (GCC steps the pointer itself), the shared tail written in the arm, which GCC's cross-jumping merges again. Case: an N64 node-pool insert (KMC GCC 2.7.2 -O2 -g).",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) > 0U?\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>&?@IDENT@);\\n[ \\t]*(?P<top>\\w+):;?\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*if \\(\\((?P<a>[^;{}\\n]+)\\) \\|\\| \\((?P<r>@IDENT@) = (?P=p), \\((?P<c>[^;{}\\n]+) == 0\\)\\)\\) \\{\\n[ \\t]*(?P=p) \\+= (?P<s>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*if \\((?P=i) >= (?P=n)\\) \\{\\n[ \\t]*goto (?P<out>\\w+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=top);\\n[ \\t]*\\}\\n(?P<body>(?:(?!goto )[^{}])*\\n)[ \\t]*goto (?P<k>\\w+);\\n[ \\t]*\\}\\n[ \\t]*(?P=out):;?\\n(?P<mid>(?:(?!(?P=k):)[\\s\\S])*)(?P=k):;?\\n(?P<tail>(?:[^;{}\\n]+;\\n)?[ \\t]*return[^;{}\\n]*;\\n)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "a",
+          "match": "\\b{p}\\b",
+          "replace": "(s8 *) {b} + {i} * {s}"
+        },
+        {
+          "group": "c",
+          "match": "\\b{p}\\b",
+          "replace": "(s8 *) {b} + {i} * {s}"
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "replace": "{l}for ({i} = 0; {i} < {n}; {i}++) {\n{l}    if (!({a}) && ({c} != 0)) {\n{l}        {r} = (s8 *) {b} + {i} * {s};\n{body}{tail}{l}    }\n{l}}\n{mid}{tail}"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_skip_or_found_scan_for"
+  }
+}
