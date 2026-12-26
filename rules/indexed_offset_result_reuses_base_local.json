@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "indexed_offset_result_reuses_base_local",
+  "families": [
+    "indexed_offset_result_reuses_base_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "For a byte-indexed offset-table accessor, keep the pointer read used to find the table, read the pointer field again as the base of the final sum, and stage the sum in the existing base local. The target has one base load, holds its value in an argument register, and adds it to the looked-up offset in $v1 before the return-slot store. IDO 7.1 -O2 produced 20 with a single source read and a separate result local, 10 with the repeated read, and 0 with the local reused.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)[ \\t]*=[ \\t]*(?P<read>\\*[ \\t]*\\([ \\t]*(?P<kind>(?:u8|s8|char|unsigned[ \\t]+char|signed[ \\t]+char)[ \\t]*\\*[ \\t]*\\*)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<obj>@IDENT@)[ \\t]*\\+[ \\t]*(?P<field>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<result>@IDENT@)[ \\t]*=[ \\t]*(?:(?P=base)|(?P=read))[ \\t]*\\+[ \\t]*(?P<lookup>\\([ \\t]*\\*[ \\t]*\\([ \\t]*(?:u32|s32|int|unsigned[ \\t]+int)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=base)[ \\t]*\\+[ \\t]*(?P<table>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\)[ \\t]*\\)[ \\t]*\\[[ \\t]*\\*[ \\t]*(?P<cursor>@IDENT@)(?:\\+\\+)?[ \\t]*\\])[ \\t]*;[ \\t]*\\n[ \\t]*(?P<store>\\*[ \\t]*\\([ \\t]*(?P=kind)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=obj)[ \\t]*\\+[ \\t]*(?P<dst>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*\\))[ \\t]*=[ \\t]*(?P=result)[ \\t]*;(?=[ \\t]*\\n[ \\t]*return[ \\t]+(?P=cursor)(?:[ \\t]*\\+[ \\t]*1)?[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "base",
+            "from": [
+              "result",
+              "obj",
+              "cursor"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "result",
+            "from": [
+              "obj",
+              "cursor"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "field",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)^lw (?P<b>\\$a[23]), {field}\\((?P<objreg>\\$a[0-3])\\)\\nlbu (?P<idx>\\$\\w+), (?:0x0|0)?\\((?P<src>\\$a[0-3])\\)\\naddiu \\$v0, (?P=src), (?:0x1|1)\\nlw (?P<tbl>\\$\\w+), {table}\\((?P=b)\\)\\nsll (?P<scaled>\\$\\w+), (?P=idx), (?:0x2|2)\\naddu (?P<slot>\\$\\w+), (?P=tbl), (?P=scaled)\\nlw (?P<off>\\$\\w+), (?:0x0|0)?\\((?P=slot)\\)\\naddu \\$v1, (?P=off), (?P=b)\\njr \\$ra\\nsw \\$v1, {dst}\\((?P=objreg)\\)$"
+        }
+      ],
+      "replace": "{lead}{base} = {read};\n{lead}{base} = {read} + {lookup};\n{lead}{store} = {base};",
+      "drop_unused": [
+        "result"
+      ]
+    }
+  ],
+  "children": {
+    "all": "indexed_offset_result_reuses_base_local"
+  }
+}
