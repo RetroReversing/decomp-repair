@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "arm_store_neighbour_symbol_kept_apart",
+  "description": "The last store of an `if (v == K)` arm to a global that a later arm stores too (`if (v == 2) { A = x; B = y; C = 0; G = 2; return; } ... G = v;`), written with the value itself through the arm's own neighbouring global: `*(s16 *)((u8 *)&A + 6) = v;`. The target ends the arm with `j; sh $v1, %lo(G)($at)`, v's own register, and keeps that store apart from the shared one. Written `G = v;` it is cross-jumped into the shared tail (850): GCC 2.7.2's jump.c compares the two stores as RTL and SYMBOL_REFs by name (rtx_renumbered_equal_p), so the same address reached as another symbol plus an offset is not equal; the literal K keeps them apart too but costs a `li`. The original most likely wrote the arm through a record or a pointer to it. Same value, since v is K there. Taken only where the target has that store in the slot of a `j`. Case: a 35-instruction N64 mode setter (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 105 -> 0.",
+  "families": [
+    "arm_store_neighbour_symbol_kept_apart"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bif ?\\( ?(?P<v>@IDENT@) == (?P<k>-?\\w+) ?\\)\\s*\\{[^{}]*?(?<![\\w.>])(?P<b>D_(?P<hi>[0-9A-F]{6})(?P<bl>[0-9A-F]{2})) = [^{}]*?)(?<![\\w.>])(?P<g>D_(?P=hi)(?P<gl>[0-9A-F]{2})) = (?:(?P=k)|(?P=v));(?P<end>\\s*(?:return;\\s*)?\\})(?=[\\s\\S]*(?<![\\w.>])(?P=g) = (?P=v);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>\\w+)"
+          }
+        },
+        {
+          "asm_matches": "^j [^\\n]+\\ns[bhw] \\$(?!zero)\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{head}*({type_of:t} *)((u8 *)&{b} + {=hex(gl) - hex(bl)}) = {v};{end}"
+    }
+  ],
+  "children": {
+    "all": "arm_store_neighbour_symbol_kept_apart"
+  }
+}
