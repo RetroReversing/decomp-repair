@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "step_before_goto_loop_end_as_header_step",
+  "families": [
+    "step_before_goto_loop_end_as_header_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "A `for` loop whose cursor step stands twice, before a jump to the end of the body and at the end, `for (..; i++) { if (A) { p++; goto end; } BODY p++; end:; }`, as an early arm folded out of a compare ladder leaves it. The step is the loop's own and the jump a `continue`: `for (..; i++, p++) { if (A) { continue; } BODY }`. GCC then steps the cursor in one place, after the arms join. Case: an N64 HUD element drawer (KMC GCC 2.7.2 -O2 -g).",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)for \\((?P<h>[^{}\\n]*; [^;{}\\n]*; [^;{}\\n]+)\\) \\{\\n(?P<a>(?:(?!\\n(?P=l)\\}|goto )[\\s\\S])*?)(?P<ind>[ \\t]*)(?P<s>@IDENT@(?:\\+\\+| \\+= [^;{}\\n]+));\\n[ \\t]*goto (?P<k>\\w+);\\n(?P<b>(?:(?!\\n(?P=l)\\}|\\bgoto )[\\s\\S])*?)[ \\t]*(?P=s);\\n[ \\t]*(?P=k):;?\\n(?P=l)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "while"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "for"
+          }
+        }
+      ],
+      "replace": "{l}for ({h}, {s}) {\n{a}{ind}continue;\n{b}{l}}"
+    }
+  ],
+  "children": {
+    "all": "step_before_goto_loop_end_as_header_step"
+  }
+}
