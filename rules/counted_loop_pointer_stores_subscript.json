@@ -1,0 +1,89 @@
+{
+ "schema": 1,
+ "id": "counted_loop_pointer_stores_subscript",
+ "description": "A counted `do`/`while` that steps a pointer beside a zero-based counter and both reads and writes through it, `i = 0; .. do { v = *p; ..; *p += k; ..; i++; p++; } while (i < N);`, written with the counter as the subscript: `v = p[i]; ..; p[i] += k; ..; i++;`. The counter pays for nothing in the target: loop.c makes the same walked pointer from the subscript. What changes is aliasing: GCC 2.7.2 marks a subscripted read or store as part of an aggregate, so a store through `p[i]` cannot change a plain scalar global and the loop pass hoists that global's load, where a store through `*p` keeps it inside the loop. The body only uses the pointer as `*p`, has no `continue`, and nothing reads the pointer after the loop. Case: a 181-instruction N64 path cleaner that nudges each cell of a route away from walls (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 4405 -> 3650 from the saved best, and 3100 -> 0 from the plain typed `for (i = 0; i < p->n; i++, pt++)`, which the second site reads.",
+ "families": [
+  "counted_loop_pointer_stores_subscript"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "sites": [
+  {
+   "match": "\\b(?P<i>@IDENT@)\\s*=\\s*0\\s*;(?P<mid>(?:(?!\\bdo\\b|\\bfor\\b|\\bwhile\\b|\\b(?P=i) ?(?:=[^=]|\\+\\+|\\+=))[^}])*?)do\\s*\\{(?=[\\s\\S]*?(?:\\b(?P=i)(?:\\+\\+|\\s*\\+=\\s*1|\\s*=\\s*(?P=i)\\s*\\+\\s*1)\\s*;\\s*)?\\b(?P<p>@IDENT@)(?:\\+\\+|\\s*\\+=\\s*1|\\s*=\\s*(?P=p)\\s*\\+\\s*1)\\s*;\\s*(?:\\b(?P=i)(?:\\+\\+|\\s*\\+=\\s*1|\\s*=\\s*(?P=i)\\s*\\+\\s*1)\\s*;\\s*)?\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<)(?P<body>(?:(?!(?<!\\*)(?<!\\* )\\b(?P=p)\\b|\\bdo\\b)[\\s\\S])*?\\*\\s*(?P=p)\\s*(?:=[^=]|[-+|&^]=)(?:(?!(?<!\\*)(?<!\\* )\\b(?P=p)\\b|\\bdo\\b)[\\s\\S])*?)\\s*(?P=p)(?:\\+\\+|\\s*\\+=\\s*1|\\s*=\\s*(?P=p)\\s*\\+\\s*1)\\s*;(?P<tail>(?:\\s*\\b(?P=i)(?:\\+\\+|\\s*\\+=\\s*1|\\s*=\\s*(?P=i)\\s*\\+\\s*1)\\s*;)?\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<[^;{}]*;)(?![\\s\\S]*\\b(?P=p)\\b)",
+   "where": [
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "i"
+      ]
+     }
+    },
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:unsigned |signed )?\\w+ \\*"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "body",
+      "word": "continue"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "mid",
+      "word": "{p}"
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "group": "body",
+     "match": "\\*\\s*{p}\\b",
+     "replace": "{p}[{i}]"
+    }
+   ],
+   "replace": "{i} = 0;{mid}do {{body}{tail}"
+  },
+  {
+   "match": "\\bfor\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;(?P<test>[^;{}]*);\\s*(?:(?P=i)\\s*\\+\\+\\s*,\\s*)?(?P<p>@IDENT@)\\s*\\+\\+(?:\\s*,\\s*(?P=i)\\s*\\+\\+)?\\s*\\)\\s*\\{(?P<body>(?=[\\s\\S]*?\\*\\s*(?P=p)\\s*(?:=[^=]|[-+|&^]=))@BODY@)\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+   "where": [
+    {
+     "group_differs": {
+      "group": "p",
+      "from": [
+       "i"
+      ]
+     }
+    },
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:unsigned |signed )?\\w+ \\*"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "test",
+      "word": "{p}"
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "group": "body",
+     "match": "\\*\\s*{p}\\b",
+     "replace": "{p}[{i}]"
+    }
+   ],
+   "replace": "for ({i} = 0;{test}; {i}++) {{body}}"
+  }
+ ],
+ "children": {
+  "all": "counted_loop_pointer_stores_subscript"
+ }
+}
