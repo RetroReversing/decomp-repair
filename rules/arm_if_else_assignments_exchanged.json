@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "arm_if_else_assignments_exchanged",
+  "description": "`if (c != K) s = f(n); else s = g(n);` written `if (c == K) s = g(n); else s = f(n);` (and `==` to `!=`): an `if`/`else` whose arms are one assignment each, with the test negated and the arms exchanged. Which arm is written first decides which is laid out behind the branch and the order the two arms take reload registers in, though the target's layout can look like either. Case: a GBA printf routine choosing between a signed and an unsigned number formatter (gcc-3.0-gba -Os), 70 -> 30.",
+  "families": [
+    "arm_if_else_assignments_exchanged"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<x>(?:->|[^;{}\\n|&=!<>?])+?)!=(?P<k>[ \\t]*[^;{}\\n|&=!<>?()]+)\\)(?P<o>[ \\t]*\\n[ \\t]*)(?P<a>@IDENT@[ \\t]*=[^;{}\\n]*;)(?P<m>[ \\t]*\\n[ \\t]*else[ \\t]*\\n[ \\t]*)(?P<b>@IDENT@[ \\t]*=[^;{}\\n]*;)",
+      "replace": "{lead}if ({x}=={k}){o}{b}{m}{a}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<x>(?:->|[^;{}\\n|&=!<>?])+?)!=(?P<k>[ \\t]*[^;{}\\n|&=!<>?()]+)\\)(?P<o>[ \\t]*\\{\\s*)(?P<a>@IDENT@[ \\t]*=[^;{}\\n]*;)(?P<m>\\s*\\}[ \\t]*else[ \\t]*\\{\\s*)(?P<b>@IDENT@[ \\t]*=[^;{}\\n]*;)",
+      "replace": "{lead}if ({x}=={k}){o}{b}{m}{a}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<x>(?:->|[^;{}\\n|&=!<>?])+?)==(?P<k>[ \\t]*[^;{}\\n|&=!<>?()]+)\\)(?P<o>[ \\t]*\\n[ \\t]*)(?P<a>@IDENT@[ \\t]*=[^;{}\\n]*;)(?P<m>[ \\t]*\\n[ \\t]*else[ \\t]*\\n[ \\t]*)(?P<b>@IDENT@[ \\t]*=[^;{}\\n]*;)",
+      "replace": "{lead}if ({x}!={k}){o}{b}{m}{a}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<x>(?:->|[^;{}\\n|&=!<>?])+?)==(?P<k>[ \\t]*[^;{}\\n|&=!<>?()]+)\\)(?P<o>[ \\t]*\\{\\s*)(?P<a>@IDENT@[ \\t]*=[^;{}\\n]*;)(?P<m>\\s*\\}[ \\t]*else[ \\t]*\\{\\s*)(?P<b>@IDENT@[ \\t]*=[^;{}\\n]*;)",
+      "replace": "{lead}if ({x}!={k}){o}{b}{m}{a}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "arm_if_else_assignments_exchanged",
+      "max": 8
+    }
+  }
+}
