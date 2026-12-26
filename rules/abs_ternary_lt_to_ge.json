@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "abs_ternary_lt_to_ge",
+  "description": "When an integer absolute-value ternary is written `(x < 0) ? -x : x` and the target emits `bgez $r1, L; addu $r0, $r1, $zero; negu $r0, $r0` (or `move $r0, $r1`), flip the ternary polarity to `(x >= 0) ? x : -x`. On KMC GCC 2.7.2 `-O2 -g`, this switches the branch polarity and swaps `$v0`/`$v1` in the preceding address calculation. Case: rainbow-six `func_8002BA18` (254 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `40 -> 0` (exact match, all 271/271 lines).",
+  "families": [
+    "abs_ternary_lt_to_ge"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "bgez",
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<x>@IDENT@) < 0\\) \\? -(?P=x) : (?P=x)",
+      "where": [
+        {
+          "asm_matches": "bgez[ \\t]+\\$[a-z0-9]+,[^\\n]+\\n[ \\t]*(?:addu[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*\\$zero|move[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+)\\n[ \\t]*negu[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+"
+        }
+      ],
+      "replace": "({x} >= 0) ? {x} : -{x}"
+    }
+  ],
+  "children": {
+    "all": "abs_ternary_lt_to_ge"
+  }
+}
