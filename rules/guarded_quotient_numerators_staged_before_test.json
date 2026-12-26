@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "guarded_quotient_numerators_staged_before_test",
-  "description": "m2c writes the sums a guarded arm divides inside the arm: `t = W; if (t != 0.0f) { *px = (X) / t; *py = ((Y) / t) * k + c; return; }`. Where the target computes every numerator above the branch (all loads and multiplies before `c.eq.s`/`bc1t`, only the divides in the arm), the source staged them in locals before the divisor's own statement: `__numerator_px = X; __numerator_py = Y; t = W; if (t != 0.0f) { *px = __numerator_px / t; .. }`. One local per quotient, named after the statement's destination; each statement is put before the line that sets the divisor (`stage_before_nearest`), in the order of the quotients. All quotients of the arm go together. Case: a float projection leaf on N64, SN64 GCC 2.8.1 -O2: 8315 -> 595, and float_literal_global takes that to 0.",
+  "description": "m2c writes the sums a guarded arm divides inside the arm: `t = W; if (t != 0.0f) { *px = (X) / t; *py = ((Y) / t) * k + c; return; }`. Where the target computes every numerator above the branch (all loads and multiplies before `c.eq.s`/`bc1t`, only the divides in the arm), the source staged them in locals before the divisor's own statement: `__numerator_px = X; __numerator_py = Y; t = W; if (t != 0.0f) { *px = __numerator_px / t; .. }`. One local per quotient, named after the statement's destination; each statement is put before the line that sets the divisor (`stage_before_nearest`), in the order of the quotients. All quotients of the arm go together. Case: a float projection leaf on N64, SN64 GCC 2.8.1 -O2: 8315 -> 595, and float_literal_global takes that to 0. Second site: the same arm behind m2c's ladder of a compared divisor, `t = W; v = 1; if (t == 0.0f) { v = 0; } w = 1; if (t == 0.0f) { w = 0; } if (v & w) { a = (X) / t; b = (Y) / t; .. }` (the source's `ok1 = t != 0.0f; ok2 = t != 0.0f; if (ok1 & ok2)`), also with a search's `do { } while (0)` round the quotients. Case: two segment intersection tests on N64, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 1131 -> 311, then float_web_rehome and stack_params_entry_copy take it to 0; and 2684 -> 1359, then frame_scalars_every_other_word_array.",
   "families": [
     "guarded_quotient_numerators_staged_before_test"
   ],
@@ -30,6 +30,37 @@
         {
           "body_before": {
             "has": "\\bif[ \\t]*\\([ \\t]*{t}[ \\t]*!=[ \\t]*0(?:\\.0?f?)?[ \\t]*\\)[ \\t]*\\{[^{}]*\\Z"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "num",
+            "word": "{t}"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b__numerator_{d}\\b"
+          }
+        }
+      ],
+      "declare": "f32 __numerator_{d};",
+      "stage_before_nearest": "__numerator_{d} = {num};",
+      "replace": "{lead}{dst} = {pre}__numerator_{d} / {t}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:do[ \\t]*\\{[ \\t]*)?(?:do[ \\t]*\\{[ \\t]*)?)(?P<dst>\\*?(?P<d>@IDENT@))[ \\t]*=[ \\t]*(?P<pre>\\(*)(?P<num>@PARENS@)[ \\t]*/[ \\t]*(?P<t>@IDENT@)\\b",
+      "nearest": "^[ \\t]*{t}[ \\t]*=[ \\t]*(?P<w>[^;{}=]+);(?=[^{}]*\\b{t}[ \\t]*[!=]=[ \\t]*0(?:\\.0?f?)?[ \\t]*[;)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bif[ \\t]*\\([ \\t]*[A-Za-z_]\\w*[ \\t]*&[ \\t]*[A-Za-z_]\\w*[ \\t]*\\)\\s*\\{[^{}]*(?:\\bdo[ \\t]*\\{[ \\t]*(?:do[ \\t]*\\{)?[^{}]*(?:\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*)?(?:\\}[ \\t]*while[ \\t]*\\(0\\);)?[^{}]*)?(?:\\bdo[ \\t]*\\{[ \\t]*(?:do[ \\t]*\\{)?[^{}]*(?:\\}[ \\t]*while[ \\t]*\\(0\\);[ \\t]*)?(?:\\}[ \\t]*while[ \\t]*\\(0\\);)?[^{}]*)?\\Z"
           }
         },
         {

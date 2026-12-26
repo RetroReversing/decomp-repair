@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "packet_opcode_local_last_operand_first",
+  "description": "A display-list packet's opcode that m2c loads into a local and ORs in last (`k = 0xED000000; gRawWords(gfx++, (x << 12) | y | k, ..);`), written as the SDK macro has it, the opcode first: `gRawWords(gfx++, 0xED000000 | (x << 12) | y, ..);`, and the local gone. GCC 2.7.2 associates the OR by its written order, so the target ORs the opcode into the second field first. Case: a scissor packet on N64, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 220 -> 0 after m2c_matrix_step_after_next_packet.",
+  "families": [
+    "packet_opcode_local_last_operand_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<op>0x[0-9A-Fa-f]{2}000000);[ \\t]*\\n?(?=\\s*gRawWords\\()",
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?P<pkt>\\bgRawWords\\([ \\t]*@IDENT@\\+\\+,[ \\t]*)(?P<rest>[^;,{}]+?)[ \\t]*\\|[ \\t]*@SAME:v@[ \\t]*,",
+      "replace": "{pkt}{same:op} | {rest},"
+    }
+  ],
+  "children": {
+    "all": "packet_opcode_local_last_operand_first",
+    "require_all_sites": true
+  }
+}

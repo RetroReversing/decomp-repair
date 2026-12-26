@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "frame_scalars_every_other_word_array",
+  "description": "Four float frame scalars that are only set (`f32 sp0; f32 sp8; f32 sp10; f32 sp18;`), each kept in memory by the `(void)&temp;` a search wrote for the value stored there: one frame array, `f32 pts[8]`, whose elements the source filled at those offsets (the x and z of a segment's two ends, the y slots never set), with every `(void)&temp;` dropped in the same child. The array alone is worse (1359 -> 1644), with the address statements dropped it is 950: they keep the temporaries out of registers. Taken only when the target stores a float to each of the four slots in that order. Case: a segment against an offset wall test on N64, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 1359 -> 950 after guarded_quotient_numerators_staged_before_test, then five existing families take it to 0.",
+  "families": [
+    "frame_scalars_every_other_word_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32[ \\t]+(?P<p>sp(?P<a>[0-9A-F]+));\\s*f32[ \\t]+(?P<q>sp(?P<b>[0-9A-F]+));\\s*f32[ \\t]+(?P<r>sp(?P<c>[0-9A-F]+));\\s*f32[ \\t]+(?P<s>sp(?P<d>[0-9A-F]+));",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{a}\\(\\$sp\\)$[\\s\\S]*^swc1 \\$\\w+, 0x{b}\\(\\$sp\\)$[\\s\\S]*^swc1 \\$\\w+, 0x{c}\\(\\$sp\\)$[\\s\\S]*^swc1 \\$\\w+, 0x{d}\\(\\$sp\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){p}(?=[ \\t]*=(?!=))",
+          "replace": "__pts[0]"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){q}(?=[ \\t]*=(?!=))",
+          "replace": "__pts[{=(hex(b) - hex(a)) / 4}]"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){r}(?=[ \\t]*=(?!=))",
+          "replace": "__pts[{=(hex(c) - hex(a)) / 4}]"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){s}(?=[ \\t]*=(?!=))",
+          "replace": "__pts[{=(hex(d) - hex(a)) / 4}]"
+        }
+      ],
+      "must_vanish": [
+        "p",
+        "q",
+        "r",
+        "s"
+      ],
+      "replace": "{lead}f32 __pts[{=(hex(d) - hex(a)) / 4 + 2}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*(?:do[ \\t]*\\{[ \\t]*)?(?:do[ \\t]*\\{[ \\t]*)?)\\(void\\)[ \\t]*&[ \\t]*@IDENT@;[ \\t]*\\n?",
+      "companion": true,
+      "replace": "{lead}"
+    }
+  ],
+  "children": {
+    "all": "frame_scalars_every_other_word_array"
+  }
+}
