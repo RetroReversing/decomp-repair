@@ -1,0 +1,45 @@
+{
+ "schema": 1,
+ "id": "switch_arm_parameter_copy",
+ "description": "A `switch` arm that reads the function's pointer parameter through a copy of its own, `case 0: o = arg0; if (o->kind != 1) { .. }` (each arm casts the untyped parameter to that arm's record), where m2c reads the parameter itself. The target copies the parameter's saved register in the slot of the arm's first branch (`addu $s0, $s1, $zero`) and reads later members through the copy. Only arms that begin with a test or a nested switch on a member are offered, one child with every such arm and one per arm. Case: a 219-instruction N64 display-list depth sorter's append (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1576 -> 780 with this step, and 806 -> 0 when it is the last one.",
+ "families": [
+  "switch_arm_parameter_copy"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)case (?P<k>\\w+):[ \\t]*\\n(?=[^\\n]*\\b(?P<p>@PARAM0@)\\b)(?P<body>(?:[^\\n{}]*\\n)?[ \\t]*(?:if|switch) \\([^\\n]*\\{[ \\t]*\\n[\\s\\S]*?)(?=^(?P=lead)(?:case |default|\\}))",
+   "where": [
+    {
+     "asm_matches": "^addu \\$[sa]\\d, \\$s\\d, \\$zero$"
+    },
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "void \\*"
+     }
+    }
+   ],
+   "replace": "{lead}case {k}:\n{lead}    {p}_{k} = {p};\n{body}",
+   "declare": "void *{p}_{k};",
+   "substitute": [
+    {
+     "group": "body",
+     "match": "\\b{p}\\b",
+     "replace": "{p}_{k}"
+    }
+   ]
+  }
+ ],
+ "children": {
+  "all": "switch_arm_parameter_copy",
+  "each": {
+   "family": "switch_arm_parameter_copy",
+   "when_sites_over": 1,
+   "max": 6
+  }
+ }
+}
