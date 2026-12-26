@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_call_goto_arguments_in_place",
+  "description": "m2c's call shared by two arms through a `goto` into the other arm's end, both arguments staged in locals and one of them also stored: `v = X; s = v; w = Y; goto L; } } else { v = P; w = Q; s = v; L: r = f(a, v, w, z); if ((r != 0) && (c)) { g(..); } }`. Each arm gets its own copy with the values read in place, and the `&&` of the copied tail is two nested tests: `s = X; r = f(a, s, Y, z); if (r != 0) { if (c) { g(..); } }`. GCC 2.7.2 cross-jumps the two copies again, so the arms keep one `jal`, and it branches on `r` first where the joined `&&` becomes `sltu; sltu; and`. A 56-instruction N64 positional sound call (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), m2c's draft: 1885 -> 1240, then 0 with the call's fifth argument (stack_constant_fifth_argument); the copies with the `&&` kept 1745.",
+  "families": [
+    "m2c_shared_call_goto_arguments_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i1>[ \\t]*)(?P<v>@IDENT@) = (?P<x>[^;{}\\n]+);\\n[ \\t]*(?P<s>@IDENT@) = (?P=v);\\n[ \\t]*(?P<w>@IDENT@) = (?P<y>[^;{}\\n]+);\\n[ \\t]*goto (?P<l>@IDENT@);\\n(?P<mid>[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n|[ \\t]*\\} else \\{\\n)[ \\t]*(?P=v) = (?P<p>[^;{}\\n]+);\\n[ \\t]*(?P=w) = (?P<q>[^;{}\\n]+);\\n[ \\t]*(?P=s) = (?P=v);\\n(?P=l):\\n(?P<i2>[ \\t]*)(?P<r>@IDENT@) = (?P<f>@IDENT@)\\((?P<a>[^,;(){}\\n]+), (?P=v), (?P=w)(?P<z>[^;(){}\\n]*)\\);\\n[ \\t]*if \\(\\((?P=r) != 0\\) && (?P<c>@PARENS@)\\) \\{\\n[ \\t]*(?P<g>[^;{}\\n]+;)\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto {l};"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "w",
+              "s",
+              "r"
+            ]
+          }
+        }
+      ],
+      "replace": "{i1}{s} = {x};\n{i1}{r} = {f}({a}, {s}, {y}{z});\n{i1}if ({r} != 0) {\n{i1}    if {c} {\n{i1}        {g}\n{i1}    }\n{i1}}\n{mid}{i2}{s} = {p};\n{i2}{r} = {f}({a}, {s}, {q}{z});\n{i2}if ({r} != 0) {\n{i2}    if {c} {\n{i2}        {g}\n{i2}    }\n{i2}}\n",
+      "drop_unused": [
+        "v",
+        "w"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_call_goto_arguments_in_place"
+  }
+}
