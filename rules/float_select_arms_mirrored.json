@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "float_select_arms_mirrored",
+  "description": "A float maximum or minimum stored from the arms of an if/else, written from the other side: `if (a > b) { D = a; } else { D = b; }` as `if (a < b) { D = b; } else { D = a; }` (and `<` as `>`), and the same for the conditional `D = (a > b) ? a : b;` as `D = (a < b) ? b : a;`. GCC puts the compare's operands in the order written (`c.lt.s $f0, $f2` with a in `$f0`), and the arm laid out first decides which value the branch-likely slot stores; the two spellings differ only when a is NaN, which the compare direction in the target settles. Each value then gets the target's float register. Case: South Park: Chef's Luv Shack (SN GCC 2.8.1 sn-n64-281 -G0 -mips3 -O2 -mfp32), func_801164F0, an 11-instruction setter `p->f130 = max(arg1, 10.0f)`: with the pool word as the literal (float_literal_global) the mirrored arms are exact, 15 -> 0, and 10 -> 25 -> 0 from the saved best with its pool-word local.",
+  "families": [
+    "float_select_arms_mirrored",
+    "float_select_arms_mirrored_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>(?:->|[^;{}<>=!&|?:\\n])+?)\\s*>\\s*(?P<b>(?:->|[^;{}<>=!&|?:\\n])+?)\\s*\\)\\s*\\{\\s*(?P<d>[^;{}=\\n]+?)\\s*=\\s*(?P=a)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=d)\\s*=\\s*(?P=b)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({a} < {b}) {\n{lead}    {d} = {b};\n{lead}} else {\n{lead}    {d} = {a};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>(?:->|[^;{}<>=!&|?:\\n])+?)\\s*<\\s*(?P<b>(?:->|[^;{}<>=!&|?:\\n])+?)\\s*\\)\\s*\\{\\s*(?P<d>[^;{}=\\n]+?)\\s*=\\s*(?P=a)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=d)\\s*=\\s*(?P=b)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({a} > {b}) {\n{lead}    {d} = {b};\n{lead}} else {\n{lead}    {d} = {a};\n{lead}}"
+    },
+    {
+      "match": "(?P<lead>=\\s*)\\(\\s*(?P<a>(?:->|[^;{}<>=!&|?:\\n])+?)\\s*>\\s*(?P<b>(?:->|[^;{}<>=!&|?:\\n])+?)\\s*\\)\\s*\\?\\s*(?P=a)\\s*:\\s*(?P=b)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}({a} < {b}) ? {b} : {a};"
+    },
+    {
+      "match": "(?P<lead>=\\s*)\\(\\s*(?P<a>(?:->|[^;{}<>=!&|?:\\n])+?)\\s*<\\s*(?P<b>(?:->|[^;{}<>=!&|?:\\n])+?)\\s*\\)\\s*\\?\\s*(?P=a)\\s*:\\s*(?P=b)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}({a} > {b}) ? {b} : {a};"
+    }
+  ],
+  "children": {
+    "all": "float_select_arms_mirrored",
+    "each": {
+      "family": "float_select_arms_mirrored_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
