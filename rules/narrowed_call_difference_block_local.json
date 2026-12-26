@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "narrowed_call_difference_block_local",
+  "description": "GCC 2.8: a halved difference of a narrowed call result, `v = (u32) (K - (s16) f(x)) >> 1;`, keeps the result in a narrow block local, `{ s16 w = f(x); v = (u32) (K - w) >> 1; }`, at every site, and a store back of the value just copied (`v = s; s = v;`) goes. The conversion's own instruction replaces the dead store in the loop's count, which decides whether loop.c hoists a constant compared once.",
+  "families": [
+    "narrowed_call_difference_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*\\((?P<u>u32|unsigned int)\\)\\s*\\((?P<k>0x[0-9A-Fa-f]+|\\d+)[uU]?\\s*-\\s*\\((?P<t>s16|s8|short)\\)\\s*(?P<call>@IDENT@@PARENS@)\\)\\s*>>\\s*(?P<sh>\\d+)\\s*;",
+      "replace": "{lead}{ {t} __narrow = {call}; {var} = ({u}) ({k} - __narrow) >> {sh}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<s>@IDENT@)\\s*;\\s*\\n[ \\t]*(?P=s)\\s*=\\s*(?P=v)\\s*;",
+      "replace": "{lead}{v} = {s};"
+    }
+  ],
+  "children": {
+    "all": "narrowed_call_difference_block_local"
+  }
+}
