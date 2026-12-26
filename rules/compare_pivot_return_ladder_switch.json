@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "compare_pivot_return_ladder_switch",
+  "description": "m2c's compare tree for a three-case switch whose arms return, pivot tested first and the range test written twice: `if (v != B) { if (v >= CU) { if (v == C) { c } return K; } if (v < CU) { if (v != A) { return K; } a; return r; } <never reached copy of the C arm> } b`, as `switch (v) { case C: c return K; case A: a; return r; default: return K; case B: break; } b`. GCC's `beq` pivot, `sltiu`, `beq` ladder, with the arms in the order C, A, B. The block after the second range test is dropped: both range tests have returned before it. gotos between the arms may stay. Case: a 77-instruction N64 collision callback (KMC GCC 2.7.2 -O2 -mips3, 620 -> 0).",
+  "families": [
+    "compare_pivot_return_ladder_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<p>(?:0x)?[0-9A-Fa-f]+)\\)\\s*\\{\\s*if \\((?P=v) >= (?P<c>(?:0x)?[0-9A-Fa-f]+)U?\\)\\s*\\{\\s*if \\((?P=v) == (?P<h>(?:0x)?[0-9A-Fa-f]+)\\)\\s*\\{(?P<hb>@BODY@)\\}\\s*return (?P<r>(?:0x)?[0-9A-Fa-f]+);\\s*\\}\\s*if \\((?P=v) < (?P=c)U?\\)\\s*\\{\\s*if \\((?P=v) != (?P<l>(?:0x)?[0-9A-Fa-f]+)\\)\\s*\\{\\s*return (?P=r);\\s*\\}(?P<lb>@BODY@return [^;{}]+;\\s*)\\}(?P<dead>@BODY@)\\}",
+      "replace": "{i}switch ({v}) {\n{i}case {h}:{hb}\n{i}    return {r};\n{i}case {l}:{lb}\n{i}default:\n{i}    return {r};\n{i}case {p}:\n{i}    break;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "compare_pivot_return_ladder_switch"
+  }
+}
