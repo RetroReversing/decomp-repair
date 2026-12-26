@@ -36,7 +36,7 @@ fn text(slice: &[char]) -> String {
     slice.iter().collect()
 }
 
-fn blanks(t: &[char], mut at: usize) -> usize {
+pub fn blanks(t: &[char], mut at: usize) -> usize {
     while t.get(at).is_some_and(|c| c.is_whitespace()) {
         at += 1;
     }
@@ -44,7 +44,7 @@ fn blanks(t: &[char], mut at: usize) -> usize {
 }
 
 /// One past the bracket closing the one at `open`.
-fn past(t: &[char], open: usize) -> Option<usize> {
+pub fn past(t: &[char], open: usize) -> Option<usize> {
     let mut depth = 0i64;
     for (i, c) in t.iter().enumerate().skip(open) {
         match c {
@@ -61,13 +61,13 @@ fn past(t: &[char], open: usize) -> Option<usize> {
     None
 }
 
-fn word_at(t: &[char], at: usize, word: &str) -> bool {
+pub fn word_at(t: &[char], at: usize, word: &str) -> bool {
     let end = at + word.len();
     t.len() >= end && t[at..end].iter().copied().eq(word.chars()) && !t.get(end).is_some_and(|c| c.is_alphanumeric() || *c == '_')
 }
 
 /// One past the statement at `at` (an `if` with all its arms).
-fn statement(t: &[char], at: usize) -> Option<usize> {
+pub fn statement(t: &[char], at: usize) -> Option<usize> {
     let at = blanks(t, at);
     if t.get(at) == Some(&'{') {
         return past(t, at);
@@ -133,7 +133,7 @@ fn onward(t: &[char], mut at: usize, body: usize) -> Option<usize> {
 }
 
 /// `word` as `by` wherever it is a name of its own (not a member).
-fn rename(t: &str, word: &str, by: &str) -> String {
+pub fn rename(t: &str, word: &str, by: &str) -> String {
     let t = cs(t);
     let mut out = String::new();
     let mut last = 0;
