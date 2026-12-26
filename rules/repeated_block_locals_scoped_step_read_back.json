@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "repeated_block_locals_scoped_step_read_back",
+  "description": "One body repeated under two tests (a stepped, masked byte global and its partner written out through two calls: an inlined setter), as the draft shares its locals: `v = G1; t = (G2 + d) & M; G2 = t; G1 = v; s = t; .. v = s; .. (v << K)`. Each block gets its own locals (no local crosses the blocks), the step is written on the global and read back (`G2 = (G2 + d) & M; v = G1; s = G2; G1 = v;`), and the second value's own mask, which combine dropped as redundant, is written again (`(v & M) << K`). One combined child: the edits are worse or partial alone. Case: a 74-instruction N64 leaf caller, KMC GCC 2.7.2 -O2, 460 -> 0.",
+  "families": [
+    "repeated_block_locals_scoped_step_read_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{\\n(?P<d1>[^{}=()]*?)[ \\t]*(?:u8|u16|u32|s32) (?P<t>@IDENT@);\\n(?P<d2>[^{}=()]*?)\\n(?P<lead>[ \\t]*)if \\((?P<c1>[^;{}\\n]+)\\) \\{\\n(?P<body>(?P<in>[ \\t]*)(?P<v>@IDENT@) = (?P<g1>@IDENT@);\\n[ \\t]*(?P=t) = (?P<e>\\((?P<g2>@IDENT@) [^;{}\\n]*\\) & (?P<m>(?:0x[0-9A-Fa-f]+|\\d+)));\\n[ \\t]*(?P=g2) = (?P=t);\\n[ \\t]*(?P=g1) = (?P=v);\\n[ \\t]*(?P<s>@IDENT@) = (?P=t);\\n(?P<x>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[\\s\\S])*?)(?P<r>[ \\t]*(?P=v) = (?P=s);\\n(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b|<<)[\\s\\S])*?)\\((?P=v) << (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\)(?P<y>(?:(?!\\b(?P=t)\\b|\\b(?P=s)\\b)[^{}])*\\}\\n[^{}]*))(?P=lead)\\}\\n\\s*if \\((?P<c2>[^;{}\\n]+)\\) \\{\\n(?P=body)(?P=lead)\\}\\n(?=\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g1",
+            "from": [
+              "g2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "v",
+              "t"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{\n{lead}if ({c1}) {\n{d1}{d2}\n{in}{g2} = {e};\n{in}{v} = {g1};\n{in}{s} = {g2};\n{in}{g1} = {v};\n{x}{r}(({v} & {m}) << {k}){y}{lead}}\n{lead}if ({c2}) {\n{d1}{d2}\n{in}{g2} = {e};\n{in}{v} = {g1};\n{in}{s} = {g2};\n{in}{g1} = {v};\n{x}{r}(({v} & {m}) << {k}){y}{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "repeated_block_locals_scoped_step_read_back"
+  }
+}
