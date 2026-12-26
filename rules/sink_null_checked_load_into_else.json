@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "sink_null_checked_load_into_else",
+  "description": "A local assigned a pointer member right before a null check (`x = p->f; if (x == NULL) { A; } else { B; }`, where `A` does not reference `x`), rewritten to test `p->f == NULL` directly and assign `x = p->f;` inside the `else` arm (after up to four block-local declarations, keeping C89 valid). Under KMC GCC 2.7.2 `-O2 -g`, assigning `x` before the branch puts `p->f` directly into a saved register (`lw $s1, K($s0); bnez $s1, L; nop`), whereas assigning `x` only in the `else` arm keeps `p->f` in `$v0` across `bnez` and lets `reorg` fill `bnez`'s delay slot with the call argument setup and the call's delay slot with `move $s1, $v0`. Guarded on `bnez $v0, ...` and `move $s[0-7], $v0` (or `addu $s[0-7], $v0, $zero`) in the target assembly. Case: a 31-instruction N64 linked-list append (`rainbow-six/func_80043A50`, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 270 -> 0 (290 -> 160 without `-g`).",
+  "families": [
+    "sink_null_checked_load_into_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>@IDENT@->@IDENT@);\\s*if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*==[ \\t]*(?:NULL|0)[ \\t]*\\)[ \\t]*\\{(?P<then>[^{}]*)\\}[ \\t]*else[ \\t]*\\{(?P<el>[ \\t]*\\n)(?P<d1>[ \\t]*@IDENT@[ \\t]+\\**@IDENT@[ \\t]*;[ \\t]*\\n)?(?P<d2>[ \\t]*@IDENT@[ \\t]+\\**@IDENT@[ \\t]*;[ \\t]*\\n)?(?P<d3>[ \\t]*@IDENT@[ \\t]+\\**@IDENT@[ \\t]*;[ \\t]*\\n)?(?P<d4>[ \\t]*@IDENT@[ \\t]+\\**@IDENT@[ \\t]*;[ \\t]*\\n)?",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "then",
+            "word": "{x}"
+          }
+        },
+        {
+          "asm_matches": "^(?:bnez|bne) \\$v0,"
+        },
+        {
+          "asm_matches": "^(?:move \\$s[0-7], \\$v0|addu \\$s[0-7], \\$v0, \\$zero)$"
+        }
+      ],
+      "replace": "{lead}if ({expr} == NULL) {{then}} else {{el}{d1}{d2}{d3}{d4}{lead}    {x} = {expr};\n"
+    }
+  ],
+  "children": {
+    "all": "sink_null_checked_load_into_else"
+  }
+}
