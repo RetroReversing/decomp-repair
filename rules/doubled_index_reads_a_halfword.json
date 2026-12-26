@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "doubled_index_reads_a_halfword",
+  "description": "m2c reads an element handed on as an argument at the width of the register, not of the load: `k = id(x) * 2; ... f(*(s32 *)(k + table), ...)` reads a word at an index scaled for halfwords. Where the target loads halfwords (lhu, lh) these reads are `*(u16 *)` or `*(s16 *)`, all of them at once. The word read is a different program; an index stepped by two into a table of words is refused by the judge. A switch of an N64 game with four such loops (KMC GCC 2.7.2 -O2): 4447 -> 3247.",
+  "families": [
+    "doubled_index_reads_a_halfword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK)\\s*\\*\\s*\\)\\s*(?P<at>\\(\\s*(?P<k>@IDENT@)\\s*\\+\\s*(?:@IDENT@\\s*)?(?:@PARENS@|@IDENT@)\\s*\\))(?!\\s*=(?!=))",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{k}\\s*=\\s*[^;=]*\\*\\s*2\\s*;"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<i>\\$\\w+), \\$\\w+, 1\\n(?:(?!j|b|sll)[^\\n]*\\n)?(?:(?!j|b|sll)[^\\n]*\\n)?(?:(?!j|b|sll)[^\\n]*\\n)?(?:(?!j|b|sll)[^\\n]*\\n)?lhu \\$\\w+, (?:0x0|0)?\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(u16 *){at}"
+    },
+    {
+      "match": "\\*\\s*\\(\\s*(?:s32|u32|int|M2C_UNK)\\s*\\*\\s*\\)\\s*(?P<at>\\(\\s*(?P<k>@IDENT@)\\s*\\+\\s*(?:@IDENT@\\s*)?(?:@PARENS@|@IDENT@)\\s*\\))(?!\\s*=(?!=))",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{k}\\s*=\\s*[^;=]*\\*\\s*2\\s*;"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<i>\\$\\w+), \\$\\w+, 1\\n(?:(?!j|b|sll)[^\\n]*\\n)?(?:(?!j|b|sll)[^\\n]*\\n)?(?:(?!j|b|sll)[^\\n]*\\n)?(?:(?!j|b|sll)[^\\n]*\\n)?lh \\$\\w+, (?:0x0|0)?\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*(s16 *){at}"
+    }
+  ],
+  "children": {
+    "all": "doubled_index_reads_a_halfword"
+  }
+}
