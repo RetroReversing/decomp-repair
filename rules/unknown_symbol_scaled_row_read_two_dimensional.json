@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "unknown_symbol_scaled_row_read_two_dimensional",
+  "description": "m2c's read of a table row's first halfword through a symbol it could not type, `*((M2C_UNK *)((s8 *)&T + (i * 6)))` with `extern M2C_UNK T;`, a word where the target loads a halfword (`lhu %lo(T)`): `extern u16 T[][6 / 2];` and `T[i][0]`. In a loop the byte cast keeps the table's address in a saved register; the row subscript goes through the symbol. KMC GCC 2.7.2 -O2. Case: an N64 briefing screen; with the same step for a second table 3655 -> 5.",
+  "families": [
+    "unknown_symbol_scaled_row_read_two_dimensional"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "\\*\\(\\((?:M2C_UNK|[su](?:16|32)) \\*\\)\\(\\(s8 \\*\\)&(?P<t>@IDENT@) \\+ \\((?P<x>@IDENT@|\\([^;{}()]*\\)) \\* (?P<k>\\d+|0x[0-9A-Fa-f]+)\\)\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, %lo\\({t}\\)\\("
+        }
+      ],
+      "replace": "{t}[{x}][0]"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "companion": true,
+      "match": "^extern M2C_UNK (?P<t>@SAME:t@);",
+      "replace": "extern u16 {t}[][{same:k} / 2];"
+    }
+  ],
+  "children": {
+    "all": "unknown_symbol_scaled_row_read_two_dimensional"
+  }
+}

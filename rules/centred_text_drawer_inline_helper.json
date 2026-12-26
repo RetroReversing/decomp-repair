@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "centred_text_drawer_inline_helper",
+  "description": "A run that sets a font and colour in three calls, draws one text centred, `f(&g, (s16) (((s32) (K - (w(t) & 0xFFFF)) / 2) + C), y, t, z);`, and sets the font back, which m2c writes out at every place: one `static inline` drawer of the display list's address and the text, called there. In it the width goes to a local, then the limit to another, `n = w(t); lim = K; f(g, (lim - (n & 0xFFFF)) / 2 + C, y, t, z);`. The helper's pointer parameter keeps `&g` in a saved register, the width taken before the call lets GCC 2.7.2 compute the position in `$a1` itself, and the limit's own local keeps the constant in the loop and ahead of the mask (`addiu $a1, $zero, K; andi $v0, $v0, 0xFFFF; subu`). On the matched source the limit's local alone is 180 -> 0. Case: an N64 briefing screen with three frame loops.",
+  "families": [
+    "centred_text_drawer_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<h1>[^;{}\\n&]+;)\\n^[ \\t]*(?P<h2>[^;{}\\n&]+;)\\n^[ \\t]*(?P<h3>[^;{}\\n&]+;)\\n^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<g>@IDENT@), \\(s16\\) \\(\\(\\(s32\\) \\((?P<k>\\w+) - \\((?P<w>@IDENT@)\\((?P<t>@IDENT@)\\) & 0xFFFF\\)\\) / 2\\) \\+ (?P<c>\\w+)\\), (?P<y>\\w+), (?P=t), (?P<z>\\w+)\\);\\n^[ \\t]*(?P<h4>[^;{}\\n&]+;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, {k}\\nandi (?P<v>\\$\\w+), \\$\\w+, 0xFFFF\\nsubu \\$\\w+, (?P=r), (?P=v)$"
+        }
+      ],
+      "declare_above": "static inline void __draw_centred(s32 *__g, s32 __t) { s32 __n; s32 __lim; {h1} {h2} {h3} __n = {w}(__t); __lim = {k}; {f}(__g, (__lim - (__n & 0xFFFF)) / 2 + {c}, {y}, __t, {z}); {h4} };",
+      "replace": "{l}__draw_centred(&{g}, {t});"
+    }
+  ],
+  "children": {
+    "all": "centred_text_drawer_inline_helper"
+  }
+}
