@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "thumb_scan_cursor_volatile",
+  "description": "A list scan whose word cursor the game declared volatile: `s32 *p; ... do { if (*p == key) n++; p += 2; } while (*p != end);` as `volatile s32 *p`. The target loads `*p` at the head of the loop body and again for the loop test (`ldr r3, [r2]; cmp r3, r5; ...; adds r2, #8; ldr r3, [r2]; cmp r3, r4; bne`); with a plain pointer GCC 3.0 keeps the test's value and copies it (`mov ip, r3`) for the next pass. A 40-instruction GBA function (gcc-3.0-gba -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): 315 -> 0.",
+  "families": [
+    "thumb_scan_cursor_volatile"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>s32|u32|int)[ \\t]+\\*(?P<v>@IDENT@);(?P<mid>[\\s\\S]*?\\bwhile[ \\t]*\\([ \\t]*\\*)(?P<c>@IDENT@)(?P<tail>[ \\t]*(?:!=|==))",
+      "where": [
+        {"group_equals_any": {"group": "c", "of": ["v"]}},
+        {"asm_matches": "^ldr r\\d, \\[r\\d(?:, #(?:0x)?0+)?\\]\\ncmp r\\d, r\\d\\nbne \\w+$"}
+      ],
+      "replace": "{ind}volatile {t} *{v};{mid}{c}{tail}"
+    }
+  ],
+  "children": {
+    "all": "thumb_scan_cursor_volatile"
+  }
+}
