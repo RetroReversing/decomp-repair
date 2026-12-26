@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_zeroed_pointer_is_loop_counter",
+  "families": [
+    "m2c_zeroed_pointer_is_loop_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "description": "m2c's one local for `$a0` that is an address at the top, `v = &G;`, `v = NULL;` at the end of each arm, a leftover argument of a call, and then the counter of the loop after them, `do { v += 1; .. } while ((s32) v < N);`. The arms only clear the counter in their jump's delay slot: the local is an integer set to 0 once before the loop, and nothing passes it.",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)do \\{(?P<body>(?:(?!\\n(?P=l)\\})[\\s\\S])*)\\n(?P=l)\\} while \\(\\(s32\\) (?P<v>@IDENT@) < (?P<n>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "(?m)^[ \\t]*{v} = (?:&@IDENT@|NULL);[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "before",
+          "optional": true,
+          "match": "\\({v} = NULL, (?P<c>[^;{}\\n]*)\\)\\) \\{",
+          "replace": "{c}) {"
+        },
+        {
+          "region": "before",
+          "optional": true,
+          "match": ", {v}\\)(?=;)",
+          "replace": ")"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{v}_n"
+        }
+      ],
+      "declare": "s32 {v}_n;",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{l}{v}_n = 0;\n{l}do {{body}\n{l}} while ({v}_n < {n});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<a>M2C_UNK @IDENT@\\([^();\\n]*), s32 \\*\\);",
+      "replace": "{a});",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_zeroed_pointer_is_loop_counter"
+  }
+}
