@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "signed_halfword_lookup_reuses_parameter",
+  "description": "A leaf that casts its word index to signed halfword for a signed-halfword lookup, then uses the lookup result for an out pointer and a word return. Declare the index as s16 and replace the input in place with the lookup result. Require the MIPS target to narrow and home the first parameter, then load the lookup into the first parameter register. IDO 5.3 -O2 -mips1, 22 instructions: 195 to 0.",
+  "families": [
+    "signed_halfword_lookup_reuses_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s16[ \\t]+(?P<t>@IDENT@);[ \\t]*\\n[ \\t]*\\n[ \\t]*(?P=t)[ \\t]*=[ \\t]*(?P<index>@IDENT@)\\[[ \\t]*\\(s16\\)[ \\t]*(?P<a>@IDENT@)[ \\t]*\\];[ \\t]*\\n[ \\t]*\\*(?P<out>@IDENT@)[ \\t]*=[ \\t]*(?P<records>@IDENT@)[ \\t]*\\+[ \\t]*(?P=t)[ \\t]*\\*[ \\t]*(?P<n>0[xX][0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n[ \\t]*return[ \\t]+(?P<values>@IDENT@)\\[(?P=t)\\];[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "index",
+            "type": "s16 \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<shift>\\$\\w+), \\$a0, (?:16|0x10)\\nsra \\$\\w+, (?P=shift), (?:16|0x10)\\nsw \\$a0, (?:0x0|0)\\(\\$sp\\)\\nlui \\$a0, %hi\\({index}\\)\\nsll \\$\\w+, \\$\\w+, (?:1|0x1)\\naddu \\$a0, \\$a0, \\$\\w+\\nlh \\$a0, %lo\\({index}\\)\\(\\$a0\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "[^\\s{]"
+          }
+        }
+      ],
+      "replace": "{lead}{a} = {index}[{a}];\n{lead}*{out} = {records} + {a} * {n};\n{lead}return {values}[{a}];\n"
+    },
+    {
+      "in": "signature",
+      "match": "\\bs32[ \\t]+@SAME:a@(?=[ \\t]*,)",
+      "companion": true,
+      "replace": "s16 {same:a}"
+    }
+  ],
+  "children": {
+    "all": "signed_halfword_lookup_reuses_parameter",
+    "require_all_sites": true
+  }
+}
