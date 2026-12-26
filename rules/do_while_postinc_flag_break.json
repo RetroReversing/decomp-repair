@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "do_while_postinc_flag_break",
+  "description": "Rewrites `do { BODY } while (!(*ptr++ & mask));` into `while (1) { BODY; if (*ptr & mask) { break; } ptr++; }`. Under KMC GCC 2.7.2 `-O2 -g`, the post-increment in the `while` condition causes loop peeling/duplication and expands the frame (`0x80 -> 0x88`), while testing `*ptr & mask` before `ptr++` inside `while (1)` produces the clean `andi; beqz; addiu` tail. Case: rainbow-six `func_8002716C` (143 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `2406 -> 710` (`t2.c -> u2.c`), and exact **`0`** once `start.x/y/z` precedes `end.x/y/z` (`v1_dw.c -> v1.c`).",
+  "families": [
+    "do_while_postinc_flag_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)do \\{\\n(?P<body>@BODY@)\\n(?P=ind)\\} while \\(!\\(\\*(?P<ptr>@IDENT@)\\+\\+ & (?P<mask>0x[0-9A-Fa-f]+|\\d+)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "andi\\s+\\$\\w+,\\s*\\$\\w+,\\s*{mask}\\nbeqz\\s+\\$\\w+,"
+        }
+      ],
+      "replace": "{ind}while (1) {\n{body}\n{ind}    if (*{ptr} & {mask}) {\n{ind}        break;\n{ind}    }\n{ind}    {ptr}++;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "do_while_postinc_flag_break"
+  }
+}
