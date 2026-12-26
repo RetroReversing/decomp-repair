@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "arm_goto_else_arm_shared_tail_early_returns",
+  "description": "m2c's tail shared by two arms of a void function's closing if/else, reached by a `goto` from the first arm's `&&` test into the second arm's empty-`if`/`else` (`if (m != K) { A; if ((a != 0) && (b != 0)) { goto L; } } else { B; if (c != 0) { } else { L: T } }`), written as the tail after the if/else with early returns and the `== K` arm first (`if (m == K) { B; if (c != 0) return; } else { A; if (!(a)) return; if (!(b)) return; } T`). The compiler then keeps the target's block order (`beq` to the tail, `b` to the end). A GBA cheat device's code handler (gcc-3.0-gba -O2 -mthumb): 210 -> 0.",
+  "families": [
+    "arm_goto_else_arm_shared_tail_early_returns",
+    "arm_goto_else_arm_shared_tail_early_returns_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<m>[^{}\\n]+?) != (?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\) \\{[ \\t]*\\n(?P<pre>[^{}]*?)[ \\t]*if \\(\\((?P<a>[^{}\\n]+?) != 0\\) && \\((?P<b>[^{}\\n]+?) != 0\\)\\) \\{\\s*goto (?P<tag>@IDENT@);\\s*\\}\\s*\\} else \\{[ \\t]*\\n(?P<pre2>[^{}]*?)[ \\t]*if \\((?P<c>[^{}\\n]+?) != 0\\) \\{\\s*\\} else \\{\\s*\\n[ \\t]*(?P=tag):[ \\t]*\\n(?P<tail>@BODY@)\\n[ \\t]*\\}\\s*\\}(?=\\s*\\}\\s*$)",
+      "replace": "{lead}if ({m} == {k}) {\n{pre2}{lead}    if ({c} != 0) return;\n{lead}} else {\n{pre}{lead}    if (!({a})) return;\n{lead}    if (!({b})) return;\n{lead}}\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "arm_goto_else_arm_shared_tail_early_returns",
+    "each": {
+      "family": "arm_goto_else_arm_shared_tail_early_returns_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
