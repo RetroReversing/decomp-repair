@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_vtx_tri_z_before_colors",
+  "families": [
+    "m2c_vtx_tri_z_before_colors"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "In a 3-vertex N64 `Vtx` triangle setup where m2c placed the third vertex's Z coordinate (`vtx[2].z = ...;`) after the 12 RGBA vertex-color byte stores, hoists `vtx[2].z` immediately after `vtx[2].y` and before the 12 color-byte stores. Under KMC GCC 2.7.2 `-O2 -g`, this matches the exact `lhu $a1, 0x3C($s1)` preload and `sb` color-store register schedule. Case: rainbow-six `func_800089A4` (86 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `t1_gfx_sep.c` 545 -> 0 (705 -> 160 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<v>@IDENT@)\\[2\\]\\.y[ \\t]*=[ \\t]*(?P<yval>[^;\\n]+);\\n(?P<cols>(?P=ind)(?P=v)\\[0\\]\\.r[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[0\\]\\.g[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[0\\]\\.b[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[0\\]\\.a[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[1\\]\\.r[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[1\\]\\.g[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[1\\]\\.b[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[1\\]\\.a[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[2\\]\\.r[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[2\\]\\.g[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[2\\]\\.b[ \\t]*=[^;\\n]+;\\n(?P=ind)(?P=v)\\[2\\]\\.a[ \\t]*=[^;\\n]+;\\n)(?P=ind)(?P=v)\\[2\\]\\.z[ \\t]*=[ \\t]*(?P<zval>[^;\\n]+);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lhu[ \\t]+\\$\\w+,[ \\t]*0x[0-9A-Fa-f]+\\(\\$\\w+\\)[\\s\\S]{0,600}sh[ \\t]+\\$\\w+,[ \\t]*0x24\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{ind}{v}[2].y = {yval};\n{ind}{v}[2].z = {zval};\n{cols}"
+    }
+  ],
+  "children": {
+    "all": "m2c_vtx_tri_z_before_colors"
+  }
+}
