@@ -8,6 +8,8 @@ pub struct Cx {
     /// Locals and parameters.
     pub vars: BTreeMap<String, Ty>,
     pub func_params: Vec<String>,
+    /// The low byte of a word comes first.
+    pub little: bool,
 }
 
 /// A sum in bytes (or units, for integers): each atom's coefficient, and the constant. An address atom is `&symbol`.

@@ -260,7 +260,12 @@ impl Walk<'_> {
             }
             S::Switch(_, b) => {
                 self.bad.extend(writes(b).0);
-                each(b, &mut |s| self.label |= matches!(s, S::Label(_)));
+                // (a label only the cases jump down to is followed)
+                each(b, &mut |s| {
+                    if let S::Label(l) = s {
+                        self.label |= jumps(b, l) != self.jumped.get(l).copied().unwrap_or(0);
+                    }
+                });
                 let out = std::mem::take(&mut self.out);
                 let _ = self.list(b, st.clone());
                 let inner = std::mem::replace(&mut self.out, out);

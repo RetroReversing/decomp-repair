@@ -462,6 +462,8 @@ impl<'a> Run<'a> {
         }
         match s {
             S::If(..) | S::Block(_) => Ok(f),
+            // (a tail another case shares)
+            S::Switch(..) => Ok(if matches!(f, Flow::Break) { Flow::On } else { f }),
             S::Loop(_) => match f {
                 Flow::On | Flow::Continue => self.one(s),
                 Flow::Break => Ok(Flow::On),

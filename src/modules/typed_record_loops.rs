@@ -176,6 +176,16 @@ impl Emit<'_> {
                     }
                     return un("*", self.raw(&on, &rest, &ty));
                 }
+                // `*(f32 *) ((s8 *) sp10 + i * 4)` with `f32 sp10[3]`
+                if let (true, Some((E::Un("&", x), rest))) = (matches!(e, E::Un("*", _)), split(&l, self.cx, self.counters)) {
+                    if let E::Id(n) = &*x {
+                        let own = self.cx.vars.get(n).filter(|t| t.dims.len() == 1 && t.inner().as_ref() == Some(&ty) && !rest.t.is_empty());
+                        let index = |e: &E| self.expr(e.clone(), Use::Read);
+                        if let Some(p) = own.and_then(|t| navigate(self.cx, id(n), t, &rest, Some((&ty, how)), &index)) {
+                            return p;
+                        }
+                    }
+                }
             }
         }
         match e {
@@ -697,14 +707,22 @@ fn addresses(cx: &Cx, asm: &str) -> BTreeMap<String, i64> {
     out
 }
 
-/// The type of the one load or store width the target uses at `%lo(symbol)`, for the symbols it never reads as a word.
-fn widths(asm: &str) -> BTreeMap<String, Ty> {
-    let mut all: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
-    for line in asm.lines() {
-        let t = line.rsplit("*/").next().unwrap_or(line).trim();
+/// The type of the one load or store width the target uses at `%lo(symbol + distance)`.
+fn widths(asm: &str) -> BTreeMap<(String, i64), Ty> {
+    let mut all: BTreeMap<(String, i64), BTreeSet<&str>> = BTreeMap::new();
+    let lines: Vec<&str> = asm.lines().map(|l| l.rsplit("*/").next().unwrap_or(l).trim()).collect();
+    // a plain copy of a signed halfword is `lhu` and `sh`, which don't say the sign
+    let copied = |at: usize, r: &str| {
+        let next = lines[at + 1..].iter().take(8).find(|l| l.split([',', ' ', '\t', '(', ')']).any(|w| w == r));
+        next.map_or(false, |l| l.split_once(char::is_whitespace).map_or(false, |(op, x)| matches!(op, "sh" | "sb") && x.trim().split(',').next() == Some(r)))
+    };
+    for (at_line, t) in lines.iter().copied().enumerate() {
         let (Some((op, rest)), Some(at)) = (t.split_once(char::is_whitespace), t.find("%lo(")) else { continue };
-        let name = t[at + 4..].split([')', '+', ' ']).next().unwrap_or("");
+        let inside = t[at + 4..].split(')').next().unwrap_or("");
+        let (name, plus) = inside.split_once('+').map_or((inside, 0), |(n, k)| (n, number(k.trim()).unwrap_or(0)));
         let ty = match op {
+            "lhu" if copied(at_line, rest.split(',').next().unwrap_or("").trim()) => "?16",
+            "lbu" if copied(at_line, rest.split(',').next().unwrap_or("").trim()) => "?8",
             "lh" => "s16",
             "lhu" => "u16",
             "lb" => "s8",
@@ -713,17 +731,18 @@ fn widths(asm: &str) -> BTreeMap<String, Ty> {
             // a store doesn't say the sign
             "sh" => "?16",
             "sb" => "?8",
+            "lw" | "sw" => "s32",
             _ if rest.contains(")(") => "",
             _ => continue,
         };
-        all.entry(name.to_string()).or_default().insert(ty);
+        all.entry((name.trim().to_string(), plus)).or_default().insert(ty);
     }
     fn one<'a>(v: &BTreeSet<&'a str>) -> Option<&'a str> {
         match v.iter().copied().collect::<Vec<_>>()[..] {
             ["?16"] => Some("s16"),
             ["?8"] => Some("u8"),
             ["?16", t @ ("s16" | "u16")] | ["?8", t @ ("s8" | "u8")] => Some(t),
-            [t @ ("s16" | "u16" | "s8" | "u8" | "f32")] => Some(t),
+            [t @ ("s16" | "u16" | "s8" | "u8" | "f32" | "s32")] => Some(t),
             _ => None,
         }
     }
@@ -731,29 +750,43 @@ fn widths(asm: &str) -> BTreeMap<String, Ty> {
 }
 
 /// `*(&D_80010002 + off)` with `extern M2C_UNK D_80010002;`: m2c left the type out, and the target's instruction says it.
+/// With `extern char D_80010002[];` every access has a cast, `*(s32 *) (D_80010002 + off)`, whose type is as much a guess,
+/// and so is a word where the target loads a halfword.
 fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
-    let mut by = widths(asm);
-    // (or an array of bytes an earlier rewrite made to count in)
-    by.retain(|n, _| cx.unit.globals.get(n).map_or(false, |t| t.ptr == 0 && (t.base == "M2C_UNK" || t.base == "char" && t.dims.len() == 1)));
+    let by = widths(asm);
     if by.is_empty() {
         return;
     }
-    // `*(M2C_UNK *) ((s8 *) &D + off)` says no type either
-    fn uncast(e: &E) -> &E {
-        match e {
-            E::Cast(t, a) if t.ptr == 1 && t.base == "M2C_UNK" => a,
-            _ => e,
+    fn uncast(mut e: &E) -> &E {
+        while let E::Cast(t, a) = e {
+            if t.ptr == 0 {
+                break;
+            }
+            e = a;
         }
+        e
     }
-    fn go(e: E, cx: &Cx, by: &BTreeMap<String, Ty>) -> E {
+    fn go(e: E, cx: &Cx, by: &BTreeMap<(String, i64), Ty>) -> E {
         let to = match &e {
-            E::Un("*", p) if matches!(uncast(p), E::Bin("+", ..)) => cx.lin(p).t.iter().find_map(|(a, k)| match a {
-                E::Un("&", x) if *k == 1 => match &**x {
-                    E::Id(n) => by.get(n).cloned(),
+            E::Un("*", p) if matches!(uncast(p), E::Bin("+", ..)) => (|| {
+                let l = cx.lin(p);
+                let name = l.t.iter().find_map(|(a, k)| match a {
+                    E::Un("&", x) if *k == 1 => if let E::Id(n) = &**x { Some(n) } else { None },
                     _ => None,
-                },
-                _ => None,
-            }),
+                })?;
+                let new = by.get(&(name.clone(), l.c))?;
+                let (old, own) = (cx.ty(&e)?, cx.unit.globals.get(name)?);
+                if own.ptr > 0 || own.func.is_some() || !old.dims.is_empty() || cx.unit.record(&old).is_some() {
+                    return None;
+                }
+                let untyped = own.base == "M2C_UNK";
+                let bytes = matches!(own.base.as_str(), "char" | "s8" | "u8") && own.dims.len() == 1;
+                let (z, n) = (cx.unit.size(&old), cx.unit.size(new));
+                let word = *new == Ty::of("s32");
+                // a word may be anything of its size
+                let differs = z != n || !word && old != *new && (untyped || bytes || old.is_float() != new.is_float());
+                (differs && (untyped || !cx.unit.given.contains_key(name))).then(|| new.clone())
+            })(),
             _ => None,
         };
         match (to, map_kids(e, &mut |k| go(k, cx, by))) {
@@ -762,6 +795,101 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
         }
     }
     map_body(body, &mut |e| go(e, cx, &by));
+}
+
+/// `s32 *p = &D; ... p += 0x15;` where the target adds 0x15: `p` walks bytes, and m2c only guessed at words. So do its copies.
+fn byte_cursors(body: &[S], cx: &mut Cx, asm: &str) {
+    // `addiu $t0, $t0, 0x15`
+    let mut steps = BTreeSet::new();
+    for line in asm.lines() {
+        let Some(at) = line.find("addiu ") else { continue };
+        if let [d, a, k] = line[at + 6..].split(',').map(|x| x.trim()).collect::<Vec<_>>()[..] {
+            if d == a && d != "$sp" {
+                steps.extend(number(k));
+            }
+        }
+    }
+    let word = |cx: &Cx, n: &str| cx.vars.get(n).map_or(false, |t| t.ptr == 1 && t.dims.is_empty() && matches!(t.base.as_str(), "s32" | "M2C_UNK"));
+    let mut found = Names::new();
+    each_expr(body, &mut |e| {
+        let E::Asg("+=", p, k) = e else { return };
+        if let (E::Id(p), E::Num(k, _)) = (&**p, &**k) {
+            if word(cx, p) && k % 4 != 0 && steps.contains(k) && !steps.contains(&(k * 4)) {
+                found.insert(p.clone());
+            }
+        }
+    });
+    if found.is_empty() {
+        return;
+    }
+    each_expr(body, &mut |e| {
+        if let E::Asg("=", a, b) = e {
+            if let (E::Id(a), E::Id(b)) = (&**a, &**b) {
+                if found.contains(b) && word(cx, a) && !cx.func_params.contains(a) {
+                    found.insert(a.clone());
+                }
+            }
+        }
+    });
+    for n in found {
+        cx.vars.insert(n, Ty::to("s8"));
+    }
+}
+
+/// The symbols whose address the target adds something to: `lui $at, %hi(X); addu $at, $at, $s0; lw $v0, %lo(X)($at)`.
+fn indexed(asm: &str) -> Names {
+    let mut out = Names::new();
+    // the register with the high half, its symbol, and whether something was added
+    let mut high: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    for line in asm.lines() {
+        let t = line.rsplit("*/").next().unwrap_or(line).trim();
+        let Some((op, rest)) = t.split_once(char::is_whitespace) else { continue };
+        let parts: Vec<&str> = rest.split(',').map(|x| x.trim()).collect();
+        let named = |tag: &str| rest.split(tag).nth(1).and_then(|x| x.split([')', '+']).next()).map(|x| x.trim().to_string());
+        if let (Some(n), false) = (named("%lo("), op == "addiu") {
+            let base = rest.rsplit('(').next().unwrap_or("").trim_end_matches(')');
+            if high.get(base).map_or(false, |h| h.0 == n && h.1) {
+                out.insert(n);
+            }
+        }
+        if let ("lui", Some(n)) = (op, named("%hi(")) {
+            high.insert(parts[0].to_string(), (n, false));
+        } else if let ("addu", [d, a, b]) = (op, &parts[..]) {
+            let from = high.get(*a).or(high.get(*b)).map(|h| h.0.clone());
+            match from {
+                Some(n) => high.insert(d.to_string(), (n, true)),
+                None => high.remove(*d),
+            };
+        } else if !op.starts_with('s') && !op.starts_with('b') {
+            high.remove(parts[0]);
+        }
+    }
+    out
+}
+
+/// `*(s32 *) (D_80010004 + off)` with `extern s32 D_80010004;`: m2c left the `&` out, for the target adds to the address.
+fn say_addresses(body: &mut Vec<S>, cx: &Cx, asm: &str) {
+    let mut by = indexed(asm);
+    by.retain(|n| !cx.is_local(n) && cx.unit.globals.get(n).map_or(false, |t| t.ptr == 0 && t.dims.is_empty() && t.func.is_none() && !cx.unit.plain(t).is_float() && cx.unit.record(t).is_none()));
+    if by.is_empty() {
+        return;
+    }
+    fn sum(e: E, by: &Names) -> E {
+        match e {
+            E::Id(n) if by.contains(&n) => cast(Ty::to("s8"), un("&", id(&n))),
+            E::Bin("+", a, b) => bin("+", sum(*a, by), sum(*b, by)),
+            E::Cast(t, a) if t.ptr > 0 => cast(t, sum(*a, by)),
+            e => e,
+        }
+    }
+    fn go(e: E, by: &Names) -> E {
+        let e = map_kids(e, &mut |k| go(k, by));
+        match e {
+            E::Un("*", p) if matches!(&*p, E::Cast(t, x) if t.ptr > 0 && matches!(**x, E::Bin("+", ..))) => un("*", sum(*p, by)),
+            e => e,
+        }
+    }
+    map_body(body, &mut |e| go(e, &by));
 }
 
 /// Steps by the function called: those the target takes in the call's delay slot, or in the slot of the branch on its
@@ -940,7 +1068,9 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     if twice || raw || size(&func.body) > 2500 {
         return None;
     }
-    let mut cx = Cx { unit, vars, func_params: func.params.iter().map(|p| p.name.clone()).collect() };
+    // `jr $ra` as the listing's word
+    let little = asm.contains("0800E003");
+    let mut cx = Cx { unit, vars, func_params: func.params.iter().map(|p| p.name.clone()).collect(), little };
     // the declarations go to the top; what they set becomes a statement
     let mut body = vec![];
     let mut decls = vec![];
@@ -971,6 +1101,8 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     body.extend(lift(func.body.clone(), &mut decls)?);
     let mut body = plain_loops(body);
     settle(&mut body, &cx);
+    byte_cursors(&body, &mut cx, asm);
+    say_addresses(&mut body, &cx, asm);
     say_widths(&mut body, &cx, asm);
     say_words(&mut body, &cx, asm);
     say_bytes(&mut body, &cx, &immediates(asm));
@@ -985,17 +1117,21 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     taken.extend(cx.unit.globals.keys().cloned());
     taken.extend(cx.unit.typedefs.keys().cloned());
     let mut keep = addressed(&body);
-    // `&sp10` walked over: what m2c calls sp14, sp18... above it may be more of the same array
-    let lowest = keep.iter().filter(|n| cx.vars.get(*n).map_or(false, |t| t.dims.is_empty())).filter_map(|n| stack_offset(n)).min();
-    if let Some(low) = lowest {
-        // (one that steps is a variable the compiler had no register for, not the rest of an array)
-        let mut steps = Names::new();
-        each(&body, &mut |s| {
-            if let Some((x, _)) = step_of(s, &cx) {
-                steps.insert(x);
-            }
-        });
-        keep.extend(cx.vars.keys().filter(|n| stack_offset(n).map_or(false, |at| at > low) && !steps.contains(*n)).cloned());
+    // `&sp10` walked over: what m2c calls sp14, sp18... above it may be more of the same array, up to one that can't be:
+    // an array of its own, or a pointer m2c saw spilled there
+    // (one that steps is a variable the compiler had no register for, not the rest of an array)
+    let mut steps = Names::new();
+    each(&body, &mut |s| {
+        if let Some((x, _)) = step_of(s, &cx) {
+            steps.insert(x);
+        }
+    });
+    let mut frame: Vec<(i64, &String, &Ty)> = cx.vars.iter().filter_map(|(n, t)| Some((stack_offset(n)?, n, t))).collect();
+    frame.sort_by_key(|x| x.0);
+    let lows: Vec<usize> = (0..frame.len()).filter(|&k| frame[k].2.dims.is_empty() && keep.contains(frame[k].1)).collect();
+    for k in lows {
+        let own = |t: &Ty| !t.dims.is_empty() || t.ptr > 0 && frame[k].2.ptr == 0;
+        keep.extend(frame[k + 1..].iter().take_while(|x| !own(x.2)).filter(|x| !steps.contains(x.1)).map(|x| x.1.clone()));
     }
     let mut bounds = BTreeSet::new();
     let named = asm.split("%lo(").skip(1).filter_map(|x| x.split(')').next()).map(|x| x.to_string()).collect();
@@ -1057,7 +1193,7 @@ fn carry_fixed(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
         let (1, Some(v)) = (k, v) else { continue };
         let l = cx.lin(&v);
         let symbol = l.t.len() == 1 && l.t[0].1 == 1 && matches!(&l.t[0].0, E::Un("&", x) if matches!(&**x, E::Id(g) if !cx.is_local(g)));
-        if !symbol || !carried(cx, &n, &v, keep) || cx.func_params.contains(&n) {
+        if !(symbol || l.constant().is_some()) || !carried(cx, &n, &v, keep) || cx.func_params.contains(&n) {
             continue;
         }
         let by = as_type(cx, &n, &v);
@@ -1476,6 +1612,13 @@ impl Reread<'_> {
         }
         Ok(now)
     }
+    /// Whether the scalar may be a member of a record in the array.
+    fn near(&self, n: &str, array: &str) -> bool {
+        match (self.p.places.get(n), self.p.places.get(array)) {
+            (Some(n), Some(a)) => (0..0x1000).contains(&(n - a)),
+            _ => false,
+        }
+    }
     /// Whether nothing in `s` can change the value.
     fn stays(&self, s: &S, v: &E) -> bool {
         let cx = &self.p.cx;
@@ -1506,12 +1649,16 @@ impl Reread<'_> {
         }
         let mut all = vec![];
         reads(v, cx, &mut all);
+        let plain: Vec<_> = all.iter().map(|e| if let E::Id(n) = e { Some(n.clone()) } else { None }).collect();
         let read: Vec<_> = all.into_iter().map(|e| place(e)).collect();
         each_expr(std::slice::from_ref(s), &mut |e| match e {
             E::Call(..) => good = false,
             E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) if !matches!(&**a, E::Id(n) if cx.is_local(n)) => {
                 let to = place(a);
-                good &= read.iter().all(|r| match (r, &to) {
+                // `D_80010000[n].x = 1;` leaves the scalar D_80020000 alone
+                let array = cx.address(a).and_then(|(l, _)| l.t.iter().find_map(|(x, _)| if let E::Un("&", x) = x { Some(show(x)) } else { None }));
+                good &= read.iter().zip(&plain).all(|(r, n)| match (r, &to) {
+                    _ if matches!((n, &array), (Some(n), Some(a)) if n != a && !self.near(n, a)) => true,
                     (Some((x, n)), Some((y, m))) => {
                         let d = y.clone().add(x, -1);
                         // the same element, another member; or arrays far from each other
@@ -1589,6 +1736,121 @@ fn no_zero(e: E) -> E {
     }
 }
 
+/// `(s32) &D_80010008[i] < (s32) &D_80010200`: the loop optimiser compares a walking address with where the array ends, the
+/// next symbol. With both addresses known that is `i < 0x3F`.
+fn symbol_bounds(e: E, p: &Prepared) -> E {
+    let e = map_kids(e, &mut |k| symbol_bounds(k, p));
+    let E::Bin(op @ ("<" | ">" | "<=" | ">=" | "==" | "!="), a, b) = &e else { return e };
+    let d = p.cx.lin(a).add(&p.cx.lin(b), -1);
+    let mut left = Lin { t: vec![], c: d.c };
+    let mut symbols = 0;
+    for (x, k) in &d.t {
+        match x {
+            E::Un("&", s) => {
+                let at = if let E::Id(n) = &**s { p.places.get(n) } else { None };
+                let Some(at) = at else { return e };
+                left.c += at * k;
+                symbols += k;
+            }
+            x => left.t.push((x.clone(), *k)),
+        }
+    }
+    match &left.t[..] {
+        [(E::Id(n), k)] if d.t.len() == 3 && symbols == 0 && k.abs() > 1 && left.c.abs() < 0x10_0000 && p.cx.is_local(n) => {
+            let far = Lin { t: vec![(id(n), *k)], c: 0 };
+            solve(&bin(op, far.show(), num(-left.c)), n, &p.cx)
+        }
+        _ => e,
+    }
+}
+
+/// `n = 0; p = &t[i].m; ... { *p = x; p++; n++; }`: a pointer that only moves where a count does is `&t[i].m[n]`. GCC makes
+/// such a pointer from the count; one of m2c's own it keeps beside it.
+fn moved_together(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut sets: BTreeMap<String, usize> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) = e {
+            if let E::Id(n) = &**a {
+                *sets.entry(n.clone()).or_default() += 1;
+            }
+        }
+    });
+    fn pair(b: &[S], p: &str, n: &str, cx: &Cx) -> Option<(i64, i64)> {
+        for (k, s) in b.iter().enumerate() {
+            if let Some((_, by)) = step_of(s, cx).filter(|x| x.0 == p) {
+                let near = [k.checked_sub(1), Some(k + 1)];
+                let own = near.into_iter().flatten().filter_map(|j| step_of(b.get(j)?, cx)).find(|x| x.0 == n)?;
+                return Some((by, own.1));
+            }
+            if let Some(x) = bodies(s).into_iter().find_map(|b| pair(b, p, n, cx)) {
+                return Some(x);
+            }
+        }
+        None
+    }
+    fn go(b: &mut Vec<S>, cx: &Cx, keep: &Names, sets: &BTreeMap<String, usize>) {
+        for s in b.iter_mut() {
+            for x in bodies_mut(s) {
+                go(x, cx, keep, sets);
+            }
+        }
+        let mut k = 0;
+        while k < b.len() {
+            let found = (|| {
+                let S::Expr(E::Asg("=", x, from)) = &b[k] else { return None };
+                let E::Id(p) = &**x else { return None };
+                if sets.get(p) != Some(&2) || keep.contains(p) || cx.func_params.contains(p) || cx.vars.get(p).map_or(true, |t| t.ptr == 0 || !t.dims.is_empty()) || !pure(from) {
+                    return None;
+                }
+                // set beside it: n = 0
+                let (n, start) = b.iter().enumerate().find_map(|(j, s)| match s {
+                    S::Expr(E::Asg("=", y, v)) if j != k => match (&**y, &**v) {
+                        (E::Id(n), E::Num(v, _)) if sets.get(n) == Some(&2) && !keep.contains(n) && pair(&b[k + 1..], p, n, cx).is_some() => Some((n.clone(), *v)),
+                        _ => None,
+                    },
+                    _ => None,
+                })?;
+                let (by, one) = pair(&b[k + 1..], p, &n, cx)?;
+                // a pointer that moves in every pass is an induction like any other
+                let always = b[k + 1..].iter().any(|s| matches!(s, S::Loop(b) if b.iter().any(|s| step_of(s, cx).map_or(false, |x| x.0 == *p))));
+                if one.abs() != 1 || always {
+                    return None;
+                }
+                // where it starts is the same all along
+                let (written, _) = writes(&b[k + 1..]);
+                let mut same = true;
+                walk(from, &mut |e| match e {
+                    E::Id(x) => same &= !written.contains(x) || !cx.is_local(x) && {
+                        let last = b.iter().rposition(|s| { let mut y = false; each_expr(std::slice::from_ref(s), &mut |e| y |= *e == id(p)); y }).unwrap_or(k);
+                        !writes(&b[k + 1..=last.max(k)]).0.contains(x)
+                    },
+                    E::Un("*", _) | E::Index(..) | E::Mem(..) => same = false,
+                    _ => {}
+                });
+                same.then(|| (p.clone(), cx.lin(from).add(&Lin { t: vec![(id(&n), by * one)], c: -start * by * one }, 1), cx.vars[p].clone()))
+            })();
+            if let Some((p, sum, t)) = found {
+                b.remove(k);
+                fn drop(b: &mut Vec<S>, p: &str, cx: &Cx) {
+                    b.retain(|s| step_of(s, cx).map_or(true, |x| x.0 != p));
+                    b.iter_mut().for_each(|s| bodies_mut(s).into_iter().for_each(|b| drop(b, p, cx)));
+                }
+                drop(b, &p, cx);
+                let mut rest = sum.clone();
+                let whole = match sum.t.iter().position(|t| t.1 == 1 && matches!(t.0, E::Un("&", _))) {
+                    Some(j) => bin("+", cast(Ty::to("s8"), rest.t.remove(j).0), rest.show()),
+                    None => sum.show(),
+                };
+                let now = cast(t, whole);
+                map_body(b, &mut |e| subst(e, &p, &now));
+                continue;
+            }
+            k += 1;
+        }
+    }
+    go(body, cx, keep, &sets);
+}
+
 /// The tree with loops over one counter, before any type is made.
 fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: bool) -> (Vec<S>, Names) {
     // `p = &t[n]` with several reads of it stays a local when `locals` says so
@@ -1609,8 +1871,11 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     }
     let mut body = p.body.clone();
     join_tests(&mut body);
-    let mut body = if tails { structure_tails(body) } else { structure(body) };
+    let mut body = if tails { structure_tails(body) } else { structure_turned(body) };
     own_steps(&mut body, &p.cx, &p.keep);
+    if !cursors {
+        moved_together(&mut body, &p.cx, &p.keep);
+    }
     for _ in 0..3 {
         let keep = p.keep.clone();
         let cx = &p.cx;
@@ -1635,15 +1900,20 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     settle(&mut body, &p.cx);
     drop_unread(&mut body, &p.cx, &p.keep);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
+    map_body(&mut body, &mut |e| symbol_bounds(e, p));
     map_body(&mut body, &mut no_zero);
     map_body(&mut body, &mut |e| no_shift(e, &p.cx));
     sink_starts(&mut body, &p.cx, &p.keep, &|_| false);
     unnest(&mut body);
     sink_starts(&mut body, &p.cx, &p.keep, &|_| false);
     drop_dead(&mut body, &p.cx.vars, &p.keep);
-    if tails {
+    let mut labels = false;
+    each(&body, &mut |s| labels |= matches!(s, S::Label(_)));
+    if tails || labels {
         // without the steps that stood between a jump and its label
-        body = structure(body);
+        body = structure_turned(body);
+    }
+    if tails {
         join_arms(&mut body);
     }
     (body, held)
@@ -2248,7 +2518,7 @@ fn agrees(p: &Prepared, body: &[S], layout: &Layout) -> bool {
     for (n, t) in &layout.externs {
         unit.globals.insert(n.clone(), t.clone());
     }
-    let new = Cx { unit, vars, func_params: p.cx.func_params.clone() };
+    let new = Cx { unit, vars, func_params: p.cx.func_params.clone(), little: p.cx.little };
     let place = |n: &str| placed(p, n);
     let shared = &p.shared;
     let in_memory = |n: &str| p.arrays.contains(n);
@@ -3206,5 +3476,170 @@ loop_1:
         let source = "extern char D_80001000[];\nextern char D_80001004[];\nvoid func_1(s32 arg0, void *arg1) {\n    char *var_v1;\n    s32 temp_v0;\n    s32 var_a1;\n    *(void **)(D_80001000 + arg0 * 0x3C) = arg1;\n    *(s32 *)(D_80001004 + arg0 * 0x3C) = 5;\n    var_a1 = 1;\n    var_v1 = D_80001004;\n    do {\n        temp_v0 = *(s32 *)(var_v1 + arg0 * 0x3C);\n        var_v1 += 4;\n        *(s32 *)(D_80001004 + arg0 * 0x3C + var_a1 * 4) = temp_v0 + 0x800;\n        var_a1 += 1;\n    } while (var_a1 < 8);\n}\n";
         let got = run(source, "");
         assert!(got.iter().any(|c| c.contains("void *unk0;") && c.contains("].unk4[var_a1 - 1] + 0x800")), "{got:?}");
+    }
+
+    /// `char` arrays read through casts m2c made up: the target's instructions say the types. An address the target adds
+    /// a constant to, whose bytes are read as symbols of their own, is a row of an array of rows. A pointer spilled above
+    /// an addressed local is no part of it.
+    #[test]
+    fn members_have_the_targets_types_and_rows() {
+        let source = r#"extern char D_80200000[];
+extern char D_80200004[];
+extern char D_8020001C[];
+extern char D_80200020[];
+extern char D_80200024[];
+extern char D_8020002A[];
+void func_2(void *, void *);
+void func_1(void) {
+    f32 sp10[3];
+    s32 sp20;
+    f32 *sp34;
+    s32 var_v0;
+    s32 var_v1;
+    char *var_a0;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    sp34 = sp10;
+loop_1:
+    if (*(s32 *)((u8 *)D_8020002A + var_v1) & 1) {
+        var_a0 = sp34;
+        *(f32 *)var_a0 = *(s32 *)((u8 *)D_8020001C + var_v1);
+        sp10[1] = *(s32 *)((u8 *)D_80200020 + var_v1);
+        sp10[2] = *(s32 *)((u8 *)D_80200024 + var_v1);
+        func_2(&sp20, var_v1 + (u8 *)D_80200004 + 0x18);
+        *(s32 *)((u8 *)D_80200000 + var_v1) = 2;
+    }
+    var_v0 += 1;
+    var_v1 += 0x2C;
+    if (var_v0 < 0x10) {
+        goto loop_1;
+    }
+}
+"#;
+        let asm = "lbu $v0, %lo(D_8020002A)($v0)
+lwc1 $f0, %lo(D_8020001C)($at)
+lwc1 $f0, %lo(D_80200020)($at)
+lwc1 $f0, %lo(D_80200024)($at)
+sh $v0, %lo(D_80200000)($at)
+";
+        let made: Vec<String> = variants(&cs(source), &cs("func_1"), &[], &cs(asm)).into_iter().map(|(_, t)| t.into_iter().collect()).collect();
+        let one = made.iter().find(|t| t.contains("&D_80200000[var_v0].unk4[2]")).unwrap_or_else(|| panic!("{made:?}"));
+        for part in ["s16 unk0;", "f32 unk4[3][3];", "u8 unk2A;", "= D_80200000[var_v0].unk4[2][0];", "sp10[2] = D_80200000[var_v0].unk4[2][2];", "unk0 = 2;"] {
+            assert!(one.contains(part), "{part}: {one}");
+        }
+        assert!(!one.contains("sp34"), "{one}");
+    }
+
+    /// m2c left the `&` out of members of one record, bounds its loop by the symbol after the array, reads a word's low half
+    /// and jumps over a return to the end of the pass.
+    #[test]
+    fn scalars_indexed_by_address_are_members() {
+        let source = r#"extern s32 D_80200000;
+extern s32 D_80200004;
+extern s32 D_80200080;
+extern s32 D_80200084;
+void func_2(s32, s16);
+s32 func_1(void) {
+    s32 var_v0;
+    s32 var_v1;
+    u8 *var_s0;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    var_s0 = (u8 *)&D_80200000;
+loop_1:
+    func_2(var_v0, *(s16 *)((u8 *)&D_80200004 + var_v1 + 2));
+    if (*(s32 *)(D_80200000 + var_v1) == 3) {
+        if (D_80200084 == 0) {
+            if (D_80200080 != 0) {
+                *(s32 *)(D_80200000 + var_v1) = 1;
+                goto block_2;
+            }
+            return 0;
+        }
+        return 8;
+    }
+block_2:
+    *(s32 *)((u8 *)&D_80200004 + var_v1) = 5;
+    var_v1 += 8;
+    var_s0 += 8;
+    var_v0 += 1;
+    if ((s32)var_s0 < (s32)&D_80200080) {
+        goto loop_1;
+    }
+    return -1;
+}
+"#;
+        let asm = "/* 0 80200000 */ lui $at, %hi(D_80200000)
+/* 4 80200004 */ addu $at, $at, $s0
+/* 8 80200008 */ lw $v0, %lo(D_80200000)($at)
+";
+        let made: Vec<String> = variants(&cs(source), &cs("func_1"), &[], &cs(asm)).into_iter().map(|(_, t)| t.into_iter().collect()).collect();
+        let one = made.first().unwrap_or_else(|| panic!("none"));
+        for part in ["func_2(var_v0, (s16) D_80200000[var_v0].unk4);", "if (D_80200000[var_v0].unk0 == 3)", "var_v0 < 0x10"] {
+            assert!(one.contains(part), "{part}: {one}");
+        }
+        assert!(!one.contains("goto") && !one.contains("block_2"), "{one}");
+    }
+
+    /// m2c's `s32 *` steps by 5 where the target adds 5 bytes; two cases share a tail, and jump to the loop's step block.
+    #[test]
+    fn cases_sharing_a_tail_in_a_goto_loop() {
+        let source = r#"extern s8 D_80200000;
+extern s32 D_80200040;
+extern s32 D_80200060;
+extern s32 D_80200080;
+void func_2(s32, s32);
+void func_1(void) {
+    s32 *var_s0;
+    s32 *var_s1;
+    s32 var_a0;
+    s32 var_s2;
+    s32 temp_t0;
+    s32 var_s4;
+
+    if (D_80200080 > 0) {
+        var_s0 = &D_80200000;
+        var_s1 = &D_80200040;
+        var_s2 = 0;
+        var_s4 = 1;
+loop_2:
+        switch (*var_s1) {
+        case 1:
+            var_a0 = *(s8 *)((s8 *)var_s0 + 1);
+block_5:
+            func_2(var_a0, var_s4);
+            goto block_9;
+        case 2:
+            var_a0 = *(s8 *)((s8 *)var_s0 + 2);
+            goto block_5;
+        case 3:
+            func_2(0, 0);
+            goto block_9;
+        }
+block_9:
+        temp_t0 = var_s2 + 1;
+        var_s0 += 5;
+        var_s1 = (s32 *)((s8 *)var_s1 + 4);
+        var_s4 += 3;
+        var_s2 = temp_t0;
+        if (temp_t0 < D_80200080) {
+            goto loop_2;
+        }
+    }
+}
+"#;
+        let asm = "/* 0 80200100 00000000 */ addiu $s0, $s0, 0x5
+/* 4 80200104 00000000 */ addiu $s1, $s1, 0x4
+/* 8 80200108 00000000 */ addiu $s4, $s4, 0x3
+";
+        let made: Vec<String> = variants(&cs(source), &cs("func_1"), &[], &cs(asm)).into_iter().map(|(_, t)| t.into_iter().collect()).collect();
+        let one = made.first().unwrap_or_else(|| panic!("none"));
+        for part in ["for (var_s2 = 0; var_s2 < D_80200080; var_s2++)", "switch (D_80200040[var_s2])", "D_80200000[var_s2].unk1", "D_80200000[var_s2].unk2", "var_s2 * 3 + 1"] {
+            assert!(one.contains(part), "{part}: {one}");
+        }
+        assert!(!one.contains("block_5") && !one.contains("loop_2"), "{one}");
+        assert_eq!(one.matches("func_2(var_a0").count(), 2, "{one}");
     }
 }

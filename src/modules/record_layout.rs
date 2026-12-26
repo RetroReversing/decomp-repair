@@ -396,6 +396,39 @@ impl<'a> Maker<'a> {
         }
     }
 
+    /// The address of a row, `D_B + i * s + 0x24` where the target adds 0x24 to D_B's own address: what is at D_B is an
+    /// array of rows, `T m[4][3]`, and that is `m[3]`. A member at 0x24 is one symbol for GCC, a row is added. The row's
+    /// own elements, read by symbols of their own, say how wide it is. Returns those arrays as accesses.
+    fn rows(&self, group: &[(String, i64)], by: &BTreeMap<String, Vec<&Access>>, accs: &[Acc], s: i64) -> Vec<Acc> {
+        let mut out: Vec<Acc> = vec![];
+        if s == 0 {
+            return out;
+        }
+        for (n, off) in group {
+            for a in &by[&format!("&{n}")] {
+                let c = a.rest.c;
+                if a.ty.is_some() || c <= 0 || c >= s || a.rest.t.iter().any(|t| t.1 != s) || a.rest.t.len() != 1 {
+                    continue;
+                }
+                let within = |b: &Acc, from: i64, to: i64| (from..to).contains(&(b.low - off).rem_euclid(s));
+                let at = |x: i64| accs.iter().find(|b| b.ty.is_some() && b.k.len() == 1 && within(b, x, x + 1)).and_then(|b| b.ty.clone());
+                let Some(t) = at(c).filter(|t| t.ptr == 0) else { continue };
+                let z = self.size(&t);
+                let wide = (1..=4).take_while(|j| z > 0 && (*j == 1 || at(c + (j - 1) * z).as_ref() == Some(&t))).last().unwrap_or(1);
+                let Some(w) = (2..=wide).rev().map(|j| j * z).find(|w| c % w == 0) else { continue };
+                let end = c + w;
+                // anything else in there is a member of its own
+                let other = accs.iter().any(|b| b.ty.is_some() && within(b, 0, end) && (b.ty.as_ref() != Some(&t) || b.k.len() != 1));
+                if other || off + end > s && group[0].1 == 0 || out.iter().any(|b| b.low == *off) {
+                    continue;
+                }
+                let trip = a.trips.first().copied().flatten();
+                out.push(Acc { low: *off, c: *off, k: vec![(s, trip), (w, Some(end / w)), (z, Some(w / z))], ty: Some(t), stored: true });
+            }
+        }
+        out
+    }
+
     /// Types for every symbol and pointer in `accesses` that is worth one.
     pub fn solve(&mut self, accesses: &[Access], addresses: &BTreeMap<String, i64>, constant_bases: bool, stepped: &BTreeMap<String, Option<i64>>) {
         // symbols, with the stride of each
@@ -465,6 +498,7 @@ impl<'a> Maker<'a> {
                     accs.push(Self::acc(a, *off));
                 }
             }
+            accs.extend(self.rows(&group, &by, &accs, s));
             // `for (i = 1..) D_B[i - 1]` with D_B four bytes into the record reaches back over what is before D_B: the
             // array starts at its own symbol when something of another kind is stored there
             if s > 0 {
@@ -662,6 +696,13 @@ pub fn navigate(cx: &Cx, place: E, cur: &Ty, rest: &Lin, want: Option<(&Ty, Use)
     }
     // a scalar read as another type of its size
     let (w, how) = want?;
+    // `lh` at a word's low half is the word cut to a halfword
+    let whole = |t: &Ty| t.ptr == 0 && t.dims.is_empty() && !t.is_float() && u.record(t).is_none();
+    if let (Some(z), Some(n), true) = (u.size(&cur), u.size(w), rest.t.is_empty() && how == Use::Read && whole(w) && whole(&cur)) {
+        if n < z && z <= 4 && !cx.little && rest.c == z - n {
+            return Some(cast(w.clone(), place));
+        }
+    }
     if rest.t.is_empty() && rest.c == 0 && w.dims.is_empty() && u.size(w) == u.size(&cur) && u.record(w).is_none() {
         if !w.is_float() && !cur.is_float() {
             if how == Use::Write {
