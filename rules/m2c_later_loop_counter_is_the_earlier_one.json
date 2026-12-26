@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_later_loop_counter_is_the_earlier_one",
+  "description": "Two loops one after the other, each stepping an `s32` counter of its own from the same small constant (`i = 1; .. i += 1; .. while (i < n); .. j = 1; .. j += 1; .. if (j < n) goto loop;`), written with one counter for both, the first not mentioned again once the second is set; the `do { p += 8; j += 1; q += 8; } while (0);` fence a search left round the second loop's steps is opened in the same child. m2c names each live range apart. GCC gives one variable of two loops one pseudo, whose life conflicts with everything live in either, so the first loop's counter also stays out of the registers the second loop's reduced pointers take; the fence hides that step from loop.c. Each half alone is worse, which is why they are one child. Case: a 200-instruction N64 table builder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), whose first counter sat in $a0 for the target's $a3: merged alone 290, opened alone 105, both 80 from 30, then stepped_record_loops 15.",
+  "families": [
+    "m2c_later_loop_counter_is_the_earlier_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<all>[ \\t]*(?P<a>@IDENT@) = (?P<k>\\d);)$(?=[\\s\\S]*?\\b(?P=a) \\+= 1;[\\s\\S]*?\\} while \\((?P=a) (?:<|!=) @IDENT@\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{all}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<b>(?!@SAME:a@\\b)@IDENT@) = @SAME:k@;$(?![\\s\\S]*\\b@SAME:a@\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!s32 )\\b{b}\\b"
+          }
+        }
+      ],
+      "replace": "{l}{same:a} = {same:k};",
+      "required": true
+    },
+    {
+      "match": "(?<!s32 )\\b(?P<m>@SAME:b@)\\b(?! \\+= 1;)",
+      "replace": "{same:a}",
+      "drop_unused": [
+        "m"
+      ],
+      "must_vanish": [
+        "m"
+      ]
+    },
+    {
+      "match": "\\bdo \\{\\s*(?P<p>(?:@IDENT@ \\+= \\w+;\\s+)?)@SAME:b@ \\+= 1;(?P<n>(?:\\s+@IDENT@ \\+= \\w+;)?)\\s+\\} while \\(0\\);",
+      "replace": "{p}{same:a} += 1;{n}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_later_loop_counter_is_the_earlier_one"
+  }
+}
