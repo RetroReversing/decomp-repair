@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_m2c_rect_fill_rows_as_while_counts",
+  "description": "m2c's two-level fill of a rectangle of halfwords (a tile map window), a goto row loop around a guarded do/while, each count pre-decremented against -1, with the cursor stepped in bytes: written as two `while (n--)` loops, the row count a full word, the row skip and the fill value in locals set before the first row, and the cursor stepped in elements. Case: a GBA cheat device's window clear (44 instructions, GCC 3.0 -Os): 4370 -> 0.",
+  "families": [
+    "thumb_m2c_rect_fill_rows_as_while_counts"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<rows>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P<top>@IDENT@):[ \\t]*\\n[ \\t]*(?P=v) -= 1;[ \\t]*\\n[ \\t]*if \\((?P=v) != -1U?\\) \\{[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = (?P<cnt>[^;\\n]+?) - 1;[ \\t]*\\n[ \\t]*if \\((?P=w) != -1\\) \\{[ \\t]*\\n[ \\t]*(?P<label>@IDENT@): \\{[ \\t]*\\n[ \\t]*(?P=w) -= 1;[ \\t]*\\n[ \\t]*\\*(?P<p>@IDENT@) = (?P<val>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P=p) \\+= [12];[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=w) != -1\\) goto (?P=label);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P=p) \\+= \\(?(?P<skip>0x[0-9A-Fa-f]+ - [^;\\n]+?)(?:\\) \\* 2)?;[ \\t]*\\n[ \\t]*goto (?P=top);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "val",
+            "word": "{w}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "val",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cnt",
+            "word": "{p}"
+          }
+        }
+      ],
+      "declare": "s32 __skip_{p}; s16 __fill_{p};",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bu16 {v};",
+          "replace": "s32 {v};",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}__skip_{p} = {skip};\n{lead}__fill_{p} = {val};\n{lead}{v} = {rows};\n{lead}while ({v}--) {\n{lead}    {w} = {cnt};\n{lead}    while ({w}--) {\n{lead}        *{p} = __fill_{p};\n{lead}        {p} += 1;\n{lead}    }\n{lead}    {p} += __skip_{p};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_m2c_rect_fill_rows_as_while_counts"
+  }
+}
