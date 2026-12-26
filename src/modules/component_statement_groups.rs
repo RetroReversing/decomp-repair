@@ -730,16 +730,21 @@ fn walk_count(e: &E, name: &str, n: &mut usize) {
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    keeping(source, name, header, &BTreeSet::new())
+}
+
+/// The same with the float locals in `keep` staying what they are, statements of their own: a factor that several components share.
+pub fn keeping(source: &[char], name: &[char], header: &[char], keep: &BTreeSet<String>) -> Vec<(Text, Text)> {
     // the reader takes no compiler builtins; as plain names the calls are carried along
     let text: String = source.iter().collect();
     if !text.contains("__builtin_") {
-        return grouped(source, name, header);
+        return grouped(source, name, header, keep);
     }
-    let out = grouped(&cs(&text.replace("__builtin_", "builtin__")), name, header);
+    let out = grouped(&cs(&text.replace("__builtin_", "builtin__")), name, header, keep);
     out.into_iter().map(|(f, t)| (f, cs(&t.iter().collect::<String>().replace("builtin__", "__builtin_")))).collect()
 }
 
-fn grouped(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+fn grouped(source: &[char], name: &[char], header: &[char], keep: &BTreeSet<String>) -> Vec<(Text, Text)> {
     let name: String = name.iter().collect();
     let Some((unit, func)) = read(source, header, &name) else { return vec![] };
     let mut decls = vec![];
@@ -765,9 +770,9 @@ fn grouped(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)>
             }
         }
     });
-    let floats: BTreeSet<String> = decls.iter().filter(|v| unit.plain(&v.ty).is_float() && v.ty.dims.is_empty() && v.ty.ptr == 0 && !v.ty.quals.contains("volatile") && v.storage != "static" && !taken.contains(&v.name)).map(|v| v.name.clone()).collect();
+    let floats: BTreeSet<String> = decls.iter().filter(|v| !keep.contains(&v.name) && unit.plain(&v.ty).is_float() && v.ty.dims.is_empty() && v.ty.ptr == 0 && !v.ty.quals.contains("volatile") && v.storage != "static" && !taken.contains(&v.name)).map(|v| v.name.clone()).collect();
     let frame = floats.iter().filter(|n| slot(n)).cloned().chain(decls.iter().filter(|v| slot(&v.name) && taken.contains(&v.name) && v.ty.dims.is_empty()).map(|v| v.name.clone())).collect();
-    let others = decls.iter().filter(|v| v.ty.dims.is_empty() && !floats.contains(&v.name) && !taken.contains(&v.name) && !v.ty.quals.contains("volatile") && v.storage != "static" && (v.ty.ptr > 0 || unit.size(&v.ty).is_some_and(|s| s <= 4) && unit.record(&v.ty).is_none())).map(|v| v.name.clone()).collect();
+    let others = decls.iter().filter(|v| v.ty.dims.is_empty() && !floats.contains(&v.name) && !taken.contains(&v.name) && !v.ty.quals.contains("volatile") && v.storage != "static" && (keep.contains(&v.name) || v.ty.ptr > 0 || unit.size(&v.ty).is_some_and(|s| s <= 4) && unit.record(&v.ty).is_none())).map(|v| v.name.clone()).collect();
     let names = Names { floats, frame, others };
     let arrays: BTreeSet<String> = decls.iter().filter(|v| !v.ty.dims.is_empty() && v.ty.ptr == 0 && v.storage != "static").map(|v| v.name.clone()).collect();
     let mut found = vec![];
