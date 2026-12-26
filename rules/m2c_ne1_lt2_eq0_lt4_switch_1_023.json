@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_ne1_lt2_eq0_lt4_switch_1_023",
+  "families": [
+    "m2c_ne1_lt2_eq0_lt4_switch_1_023"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "When m2c lowers a 4-case switch (cases 0, 2, 3 sharing arm `B` and case 1 having arm `A`) into `if (v != 1) { if (v < 2) { if (v == 0) { B } } else if (v < 4) { B } } else { A }`, replacing it with `switch (v) { case 1: A break; case 0: case 2: case 3: B break; }` restores the `case 1:`-first block layout and branch orientation. On KMC GCC 2.7.2 `-O2 -g`, `case 0: case 2: case 3:` first scores `240` while `case 1:` first scores `0`. Case: rainbow-six `func_8001AB34` (47 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): 580 -> 0 (`740` -> `160` under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beqz",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<v>@IDENT@)[ \\t]*!=[ \\t]*1\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*<[ \\t]*2\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<b>\\S[^;\\n{}]*;)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P=v)[ \\t]*<[ \\t]*4\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=b)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<a>\\S[^;\\n{}]*;)[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "slti[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*(?:0x2|2)\\n[^\\n]+\\nslti[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*(?:0x4|4)\\n[^\\n]*beqz[ \\t]+"
+        }
+      ],
+      "replace": "{ind}switch ({v}) {\n{ind}case 1:\n{ind}    {a}\n{ind}    break;\n{ind}case 0:\n{ind}case 2:\n{ind}case 3:\n{ind}    {b}\n{ind}    break;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_ne1_lt2_eq0_lt4_switch_1_023"
+  }
+}
