@@ -738,9 +738,16 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
     if by.is_empty() {
         return;
     }
+    // `*(M2C_UNK *) ((s8 *) &D + off)` says no type either
+    fn uncast(e: &E) -> &E {
+        match e {
+            E::Cast(t, a) if t.ptr == 1 && t.base == "M2C_UNK" => a,
+            _ => e,
+        }
+    }
     fn go(e: E, cx: &Cx, by: &BTreeMap<String, Ty>) -> E {
         let to = match &e {
-            E::Un("*", p) if matches!(**p, E::Bin("+", ..)) => cx.lin(p).t.iter().find_map(|(a, k)| match a {
+            E::Un("*", p) if matches!(uncast(p), E::Bin("+", ..)) => cx.lin(p).t.iter().find_map(|(a, k)| match a {
                 E::Un("&", x) if *k == 1 => match &**x {
                     E::Id(n) => by.get(n).cloned(),
                     _ => None,
@@ -750,7 +757,7 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
             _ => None,
         };
         match (to, map_kids(e, &mut |k| go(k, cx, by))) {
-            (Some(t), E::Un(op, p)) => un(op, cast(t.pointer(), *p)),
+            (Some(t), E::Un(op, p)) => un(op, cast(t.pointer(), uncast(&p).clone())),
             (_, e) => e,
         }
     }

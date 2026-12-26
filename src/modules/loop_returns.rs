@@ -490,6 +490,33 @@ loop_5:
         assert!(!one.contains("goto") && !one.contains("].unk4 = 1;"), "{one}");
     }
 
+    /// `*(M2C_UNK *) ((s8 *) &D_80200004 + off)` has the width of the target's load.
+    #[test]
+    fn a_symbol_behind_a_cast_has_the_targets_width() {
+        let made = run(r#"typedef s32 M2C_UNK;
+extern M2C_UNK D_80200000;
+extern M2C_UNK D_80200004;
+extern s32 D_80200100;
+void func_1(s32 arg0) {
+    s32 var_a1;
+    s32 var_v1;
+
+    var_a1 = 0;
+    var_v1 = 0;
+loop_1:
+    if (*((M2C_UNK *)((s8 *)&D_80200004 + var_v1)) == arg0) {
+        *((M2C_UNK *)((s8 *)&D_80200000 + var_v1)) = 1;
+    }
+    var_a1 += 1;
+    var_v1 += 0x48;
+    if (var_a1 < 0xD) {
+        goto loop_1;
+    }
+}
+"#, "lh $v0, %lo(D_80200004)($v0)\nsw $v0, %lo(D_80200000)($at)\n");
+        assert!(made.iter().any(|t| t.contains("s16 unk4;") && t.contains("].unk4 == arg0")), "{made:?}");
+    }
+
     /// A counter cut to a halfword in the target stays one.
     #[test]
     fn a_cut_counter_stays_a_halfword() {
