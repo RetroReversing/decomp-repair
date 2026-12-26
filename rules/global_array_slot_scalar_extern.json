@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "global_array_slot_scalar_extern",
+  "description": "A fixed pointer or word slot indexed inside a global array (`D_800E2FB0[0x6430 / 4]`) rewritten as its own scalar extern symbol (`extern Node *D_800E93E0; ... D_800E93E0`) when the target assembly loads and stores it with two separate `%hi`/`%lo` pairs and no `addiu %lo` address build. GCC 2.7.2 CSEs `D_BASE + OFF` into a base register (`$a0`) for array and struct-member spellings (505/655), whereas a scalar extern emits the two separate `lui` pairs. Case: an N64 free-list pop leaf (rainbow-six func_8001A598, 10 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 505 -> 0.",
+  "families": [
+    "global_array_slot_scalar_extern"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<sym>D_(?P<a>[0-9A-Fa-f]{8}))\\s*\\[\\s*(?P<k>0[xX][0-9A-Fa-f]+)\\s*/\\s*4\\s*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<elem>.+) \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*%hi\\({sym}\\s*\\+\\s*{k}\\)[\\s\\S]*?lui\\s+\\$\\w+,\\s*%hi\\({sym}\\s*\\+\\s*{k}\\)"
+        }
+      ],
+      "declare_above": "extern {type_of:elem} D_{=hex(a) + hex(k):08X};",
+      "replace": "D_{=hex(a) + hex(k):08X}"
+    }
+  ],
+  "children": {
+    "all": "global_array_slot_scalar_extern"
+  }
+}
