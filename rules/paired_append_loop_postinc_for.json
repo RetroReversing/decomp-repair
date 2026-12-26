@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "paired_append_loop_postinc_for",
+  "description": "m2c's draft of a loop that appends two halfwords a pass through a halfword counter: `i = 0; if (N != 0) { do { t1 = i + 1; t2 = i << 0x10; t3 = t1 + 1; i = t3; *((t2 >> 0xF) + BASE) = a; *(((t1 << 0x10) >> 0xF) + BASE) = b; q += K; } while (t3 < N); }`, written as the source's `for (i = 0; i < N;) { BASE[i++] = a; BASE[i++] = b; q += K; }` with BASE a `s16 *` member. The draft keeps the shifted copies as locals of their own (and may store words), which costs a saved register's worth of rows. Taken only when the target stores halfwords and the three temporaries are gone afterwards. Case, a 329-instruction N64 path starter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 6012 -> 4957 on the way to 0.",
+  "families": [
+    "paired_append_loop_postinc_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*\\n\\s*if \\((?P<n>[^;{}\\n]+?) != 0\\) \\{\\s*do \\{\\s*(?P<a>@IDENT@) = (?P=i) \\+ 1;\\s*(?P<b>@IDENT@) = (?P=i) << 0x10;\\s*(?P<c>@IDENT@) = (?P=a) \\+ 1;\\s*(?P=i) = (?P=c);\\s*\\*(?:\\([su](?:16|32) \\*\\))?\\(\\((?P=b) >> 0xF\\) \\+ M2C_FIELD\\((?P<p>@IDENT@), [^;{}()\\n]+?, (?P<off>\\w+)\\)\\) = (?P<v>[^;{}\\n]+);\\s*\\*(?:\\([su](?:16|32) \\*\\))?\\(\\((?:\\(s32\\) ?)?\\((?P=a) << 0x10\\) >> 0xF\\) \\+ M2C_FIELD\\((?P=p), [^;{}()\\n]+?, (?P=off)\\)\\) = (?P<w>[^;{}\\n]+);\\s*(?P<step>@IDENT@ \\+= \\w+;)\\s*\\} while \\((?P=c) < (?:\\(s32\\) ?)?(?P=n)\\);\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n};) {\n{lead}    M2C_FIELD({p}, s16 **, {off})[{i}++] = {v};\n{lead}    M2C_FIELD({p}, s16 **, {off})[{i}++] = {w};\n{lead}    {step}\n{lead}}",
+      "drop_unused": [
+        "a",
+        "b",
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "paired_append_loop_postinc_for"
+  }
+}
