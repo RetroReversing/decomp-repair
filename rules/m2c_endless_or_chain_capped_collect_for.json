@@ -1,0 +1,35 @@
+{
+ "schema": 1,
+ "id": "m2c_endless_or_chain_capped_collect_for",
+ "description": "m2c's endless form of a list walk that collects entries up to a cap, `for (;;) { if (i < f()) { t = *p; if (A || B || (STORE, n += 1, r = K, (n != K))) { i += 1; p += 4; continue; } } else { r = n; } break; } return r;`, written as the loop it came from: `for (; i < f(); i += 1, p += 4) { t = *p; if (A || B) { continue; } STORE; n += 1; if (n == K) { return K; } } return n;`. Two returns let GCC widen the counter only on the way out of the list's end. Case: a 121-instruction N64 walk over a list of objects that collects those near an actor (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 385 -> 0 as the last step.",
+ "families": [
+  "m2c_endless_or_chain_capped_collect_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 92,
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)for \\(;;\\)\\s*\\{\\s*if \\((?P<i>@IDENT@) < (?P<e>[^;{}\\n]+)\\) \\{\\n(?P<t>[ \\t]*@IDENT@ = [^;{}\\n]+;\\n)?[ \\t]*if \\((?P<c>[^;{}\\n]+?) \\|\\| \\((?P<st>[^;{},\\n]+), (?P<n>@IDENT@) \\+= 1, (?P<r>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|\\d+), \\((?P=n) != (?P=k)\\)\\)\\) \\{\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P<p>@IDENT@ \\+= \\d+);\\n[ \\t]*continue;\\n\\s*\\}\\n\\s*\\} else \\{\\n[ \\t]*(?P=r) = (?P=n);\\n\\s*\\}\\n\\s*break;\\n\\s*\\}\\n[ \\t]*return (?P=r);",
+   "where": [
+    {
+     "declared_type": {
+      "group": "i",
+      "kind": "integer"
+     }
+    },
+    {
+     "declared_type": {
+      "group": "n",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{l}for (; {i} < {e}; {i} += 1, {p}) {\n{t}{l}    if ({c}) {\n{l}        continue;\n{l}    }\n{l}    {st};\n{l}    {n} += 1;\n{l}    if ({n} == {k}) {\n{l}        return {k};\n{l}    }\n{l}}\n{l}return {n};"
+  }
+ ],
+ "children": {
+  "all": "m2c_endless_or_chain_capped_collect_for"
+ }
+}

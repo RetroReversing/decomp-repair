@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "id": "m2c_comma_midpoint_distance_frame_vector",
+ "description": "The x and z of a midpoint minus a position, `a = (E / 2.0f) - M2C_FIELD(q, f32 *, 0x18), b = (F / 2.0f) - M2C_FIELD(q, f32 *, 0x20), .. (a * a) + (b * b)` in m2c's comma chain, where the target stores each of them to the frame twice, 8 bytes apart (`swc1 $ft0, 0x10($sp)`): the members of a three-float vector set to the midpoints first and then stepped by `-=`. The middle member is never set, as the function reads only two. Case: a 121-instruction N64 walk over a list of objects that collects those near an actor (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 817 -> 385, then 0 with the other steps.",
+ "families": [
+  "m2c_comma_midpoint_distance_frame_vector"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 64,
+ "gate": [
+  {
+   "asm_has": [
+    "swc1"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "\\b(?P<a>@IDENT@) = \\((?P<e>(?:(?!\\b(?P=a)\\b)[^;{}\\n])+? / 2\\.0f)\\) - (?P<f>M2C_FIELD\\((?P<q>@IDENT@), f32 \\*, (?P<o>0x[0-9A-Fa-f]+|\\d+)\\)), (?P<b>@IDENT@) = \\((?P<e2>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}\\n])+? / 2\\.0f)\\) - (?P<f2>M2C_FIELD\\((?P=q), f32 \\*, (?P<o2>0x[0-9A-Fa-f]+|\\d+)\\)), (?P<mid>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;{}\\n])*?)\\((?P=a) \\* (?P=a)\\) \\+ \\((?P=b) \\* (?P=b)\\)(?![\\s\\S]*\\b(?:(?P=a)|(?P=b))\\b)",
+   "required": true,
+   "where": [
+    {
+     "group_compares": {
+      "group": "o2",
+      "op": "==",
+      "than": "o",
+      "plus": 8
+     }
+    },
+    {
+     "asm_matches": "^swc1 (?P<r>\\$\\w+), 0x10\\(\\$sp\\)$[\\s\\S]*?^swc1 (?P<s>\\$\\w+), 0x18\\(\\$sp\\)$[\\s\\S]*?^swc1 (?P=r), 0x10\\(\\$sp\\)$[\\s\\S]*?^swc1 (?P=s), 0x18\\(\\$sp\\)$"
+    }
+   ],
+   "replace": "{a}.x = {e}, {a}.z = {e2}, {a}.x -= {f}, {a}.z -= {f2}, {mid}({a}.x * {a}.x) + ({a}.z * {a}.z)"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)f32 @SAME:a@;[ \\t]*\\n",
+   "required": true,
+   "replace": "{l}struct { f32 x, y, z; } {same:a};\n"
+  },
+  {
+   "match": "^[ \\t]*f32 @SAME:b@;[ \\t]*\\n",
+   "required": true,
+   "replace": ""
+  }
+ ],
+ "children": {
+  "all": "m2c_comma_midpoint_distance_frame_vector"
+ }
+}
