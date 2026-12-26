@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "list_walk_two_cursors_one_for",
+  "description": "m2c's walk over a list of N-byte entries between two addresses, with GCC's second cursor K bytes into the entry: `v = S; if (v < E) { w = v + 4; do { .. M2C_FIELD(w, u16 *, -2) ..; v += 8; w += 8; } while (v < E); }` or the same loop on gotos with its exit inside, `L: ..; v += 8; w += 8; if (v >= E) { X } goto L;`. Both as `for (..; v < E; v += 8)` with every access through `v` at its own offset, all loops of the function in one child.",
+  "families": [
+    "list_walk_two_cursors_one_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 706,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<s>[^;{}]+);\\s*if \\((?P<c>(?P=v) < [^\\n{}]+)\\) \\{\\s*(?P<w>@IDENT@) = (?P=v) \\+ (?P<k>\\w+);\\s*do \\{(?P<body>(?:(?!\\b(?:(?P=v)|(?P=w)) [-+]?= |\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)[ \\t]*(?P=v) \\+= (?P<n>\\w+);\\s*(?P=w) \\+= (?P=n);\\s*\\} while \\((?P=c)\\);",
+      "replace": "{lead}for ({v} = {s}; {c}; {v} += {n}) {{body}{lead}}\n{lead}{",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({w}, (?P<t>\\w+ \\**), (?P<o>-?\\w+)\\)",
+          "replace": "M2C_FIELD({v}, {t}, {=o + k})",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "w"
+      ],
+      "drop_unused": [
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>(?P<v>@IDENT@) < (?P<e>[^\\n{}]+))\\) \\{\\s*(?P<w>@IDENT@) = (?P=v) \\+ (?P<k>\\w+);\\s*(?P<L>\\w+):(?P<body>(?:(?!\\b(?:(?P=v)|(?P=w)) [-+]?= |\\n(?P=lead)\\}|\\bcontinue\\b)[\\s\\S])*?\\n)[ \\t]*(?P=v) \\+= (?P<n>\\w+);\\s*(?P=w) \\+= (?P=n);\\s*if \\((?P=v) >= (?P=e)\\) \\{(?P<x>[^{}]*)\\}\\s*goto (?P=L);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{L}"
+          }
+        }
+      ],
+      "replace": "{lead}for (; {c}; {v} += {n}) {{body};\n{lead}}\n{lead}{{x}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({w}, (?P<t>\\w+ \\**), (?P<o>-?\\w+)\\)",
+          "replace": "M2C_FIELD({v}, {t}, {=o + k})",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "w"
+      ],
+      "drop_unused": [
+        "w"
+      ]
+    }
+  ],
+  "children": {
+    "all": "list_walk_two_cursors_one_for"
+  }
+}

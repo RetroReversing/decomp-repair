@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "pointer_cell_read_as_word",
+  "description": "A cell of pointers read as a signed byte, `*(s8 *) q` with `void **q` (the draft pass gives an untyped `*q` in a sum the narrowest type): read as the word it holds, `*(s32 *) q`.",
+  "families": [
+    "pointer_cell_read_as_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 55,
+  "sites": [
+    {
+      "match": "\\*\\(s8 \\*\\) ?(?P<q>@IDENT@)\\b(?!\\[|->|\\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "(?:void|M2C_UNK) \\*\\*"
+          }
+        }
+      ],
+      "replace": "*(s32 *) {q}"
+    }
+  ],
+  "children": {
+    "all": "pointer_cell_read_as_word"
+  }
+}
