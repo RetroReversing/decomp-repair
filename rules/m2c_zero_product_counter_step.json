@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_product_counter_step",
+  "description": "A counter m2c knew to be zero, folded into a product and into its own step: `V = 0; .. f((y + (0 * W)) - 7); .. V = 1; g(..);`, written back as `V * W` and `V += 1;`, the step after the next call when that call does not mention the counter. The target multiplies the counter's register (`mult $s2, $s4`) and steps it (`addiu $s2, $s2, 1`), so the source named the counter. The step alone and the product alone are each only part of it. Case: an N64 objective list (242 instructions, KMC GCC 2.7.2 -O2), 515 -> 0 with everything else right.",
+  "families": [
+    "m2c_zero_product_counter_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b0 \\* (?P<w>@IDENT@)\\b(?P<mid>(?:(?!\\b0 \\* )[\\s\\S])*?)^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 1;(?P<call>\\s*@IDENT@\\((?:[^;{}])*\\);)?",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{v} = 0;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), 0x1$"
+        }
+      ],
+      "replace": "{v} * {w}{mid}{lead}{call:strip}\n{lead}{v} += 1;"
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_product_counter_step"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "address_taken_run_twice_static_inline",
+  "description": "A run that fills a local from a call, hands its address to two or three more calls and its value to a last one, written out twice, `x = f(); g(&x); h(&x); k(&x); m(x); .. x = f(); g(&x); h(&x); k(&x); m(x);`, and nothing else using the local: a `static inline` function with a local of its own, called twice. A local whose address is taken is given its frame slot for the whole function, and GCC keeps `&x` in a saved register over the calls; an inlined function's frame is a temporary slot, given back after each call and shared with the next (two different objects at one `$sp` offset in the target), and its address is formed again at each call (`addiu $a0, $sp, 0x18` every time). repeated_run_helper only takes runs with no local. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2) that draws two empty frames before it starts, 1133 -> 0 with everything else right.",
+  "families": [
+    "address_taken_run_twice_static_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<f>@IDENT@)\\(\\);\\s*(?P<c1>@IDENT@\\(&(?P=x)\\);)\\s*(?P<c2>@IDENT@\\(&(?P=x)\\);)\\s*(?P<c3>@IDENT@\\(&(?P=x)\\);)\\s*(?P<c4>@IDENT@\\((?P=x)\\);)(?P<mid>\\s*(?:@IDENT@\\(\\);)?\\s*)(?P=x) = (?P=f)\\(\\);\\s*(?P=c1)\\s*(?P=c2)\\s*(?P=c3)\\s*(?P=c4)(?![\\s\\S]*\\b(?P=x)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?:&{x}\\b|\\b{x} =[^=]|[(,] ?{x}\\b)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "\\w+(?: \\w+)? ?\\**"
+          }
+        }
+      ],
+      "replace": "{lead}__address_taken_run();{mid}__address_taken_run();",
+      "drop_unused": [
+        "x"
+      ]
+    }
+  ],
+  "children": {
+    "all": "address_taken_run_twice_static_inline"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b__address_taken_run\\s*\\(",
+    "text": "static inline void __address_taken_run(void)\n{\n    __typeof__({same:f}()) {same:x} = {same:f}();\n\n    {same:c1}\n    {same:c2}\n    {same:c3}\n    {same:c4}\n}\n\n"
+  }
+}

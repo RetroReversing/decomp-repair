@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_buffer_pointer_run_twice_static_inline",
+  "description": "Two objects m2c drew as one: a small byte array at `sp18` that also holds a call's pointer, `u8 sp18[3]; .. sp18[0] = f(); g(sp18); h((u8 *) sp18); k(sp18); m(sp18[0]);`, the run written twice. The target stores and reloads the whole word (`sw $v0, 0x18($sp); .. lw $a0, 0x18($sp)`), so as a byte it is another program. The pointer is the local of a `static inline` function called twice, whose frame slot is given back after each call and shares the offset with the earlier buffer. address_taken_run_twice_static_inline takes the same run on a pointer local already typed. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2) that draws two empty frames before it starts.",
+  "families": [
+    "m2c_byte_buffer_pointer_run_twice_static_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\[0\\] = (?P<f>@IDENT@)\\(\\);\\s*(?P<c1>@IDENT@)\\((?:\\([us]8 \\*\\) ?)?(?P=x)\\);\\s*(?P<c2>@IDENT@)\\((?:\\([us]8 \\*\\) ?)?(?P=x)\\);\\s*(?P<c3>@IDENT@)\\((?:\\([us]8 \\*\\) ?)?(?P=x)\\);\\s*(?P<c4>@IDENT@)\\((?P=x)\\[0\\]\\);(?P<mid>\\s*(?:@IDENT@\\(\\);)?\\s*)(?P=x)\\[0\\] = (?P=f)\\(\\);\\s*(?P=c1)\\((?:\\([us]8 \\*\\) ?)?(?P=x)\\);\\s*(?P=c2)\\((?:\\([us]8 \\*\\) ?)?(?P=x)\\);\\s*(?P=c3)\\((?:\\([us]8 \\*\\) ?)?(?P=x)\\);\\s*(?P=c4)\\((?P=x)\\[0\\]\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "[us]8 \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^jal {c1}\\nsw \\$v0, (?P<o>0x\\w+)\\(\\$sp\\)\\n[\\s\\S]*?\\nlw \\$a0, (?P=o)\\(\\$sp\\)\\n(?:lui [^\\n]*\\n)?(?:addiu [^\\n]*\\n)?jal {c4}$"
+        }
+      ],
+      "replace": "{lead}__pointer_slot_run();{mid}__pointer_slot_run();"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_buffer_pointer_run_twice_static_inline"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b__pointer_slot_run\\s*\\(",
+    "text": "static inline void __pointer_slot_run(void)\n{\n    __typeof__({same:f}()) __slot = {same:f}();\n\n    {same:c1}((void *) &__slot);\n    {same:c2}((void *) &__slot);\n    {same:c3}((void *) &__slot);\n    {same:c4}(__slot);\n}\n\n"
+  }
+}

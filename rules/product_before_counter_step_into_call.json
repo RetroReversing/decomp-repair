@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "product_before_counter_step_into_call",
+  "description": "A product of a counter kept in a local over the counter's step, as m2c drafts it, `t = i * h; i += 1; f(.., (s16) (y + t), ..);`, written in the call with the step after it: `f(.., (s16) (y + (i * h)), ..); i += 1;`. The compiler fills the time before the call with the step (`mflo $a2; ..; addiu $s2, $s2, 1; addu $a2, $s0, $a2; ..; jal`), which m2c reads as an earlier statement; the local then lives in a register of its own. Taken when nothing else reads the local and the rest of the call does not mention the counter. Case: an N64 objective list (242 instructions, KMC GCC 2.7.2 -O2), 798 -> 0 with everything else right.",
+  "families": [
+    "product_before_counter_step_into_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<a>@IDENT@) \\* (?P<b>@IDENT@);\\s*(?P=a) (?:\\+= 1|= (?P=a) \\+ 1);\\s*(?P<pre>@IDENT@\\([^;{}]*?)\\b(?P=t)\\b(?P<post>[^;{}]*\\);)(?!(?:(?!\\b(?P=t) = )[\\s\\S])*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{t}"
+          }
+        },
+        {
+          "asm_matches": "^mult \\$\\w+, \\$\\w+\\nmflo (?P<p>\\$\\w+)\\n[\\s\\S]*?\\naddiu (?P<c>\\$s\\d), (?P=c), 0x1\\naddu (?P=p), \\$\\w+, (?P=p)\\n"
+        }
+      ],
+      "replace": "{lead}{pre}({a} * {b}){post}\n{lead}{a} += 1;",
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "product_before_counter_step_into_call"
+  }
+}
