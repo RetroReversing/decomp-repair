@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "clear_below_if_else_before_loop",
+  "description": "A local cleared just above an `if`/`else` that picks where a list walk starts (`prev = 0; if (c) { cur = a; } else { cur = b; } while ((cur != 0) & (cur != p)) { prev = cur; ..`), cleared after the arms instead: `if (c) { cur = a; } else { cur = b; } prev = 0; while (..)`. KMC GCC 2.7.2: the target's `move $a1, $zero` sits in the branch's delay slot either way, but only from below the arms does reorg put it into the arms' jumps first and then drop it there as redundant, which leaves `j LOOP_TEST; nop`; from above, the jumps take the loop test's first instruction. The walk's two tests joined with `&` go null test first when the target computes that one first. A 62-instruction list unlink: 600 -> 80 (clear) -> 0 (with the tests; the tests alone 810).",
+  "families": [
+    "clear_below_if_else_before_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<z>0|NULL)[ \\t]*;[ \\t]*\\n(?P<sel>(?P=il)if[ \\t]*\\((?P<c>[^\\n{};]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a>[ \\t]*@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n)?)(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>[ \\t]*@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n(?:[ \\t]*@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n)?)(?P=il)\\}[ \\t]*\\n)(?=(?:[ \\t]*while\\b|[ \\t]*for\\b|[ \\t]*@IDENT@[ \\t]*:(?!:)))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "sel",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^j \\S+\\nnop"
+        }
+      ],
+      "replace": "{sel}{il}{v} = {z};\n"
+    },
+    {
+      "match": "\\([ \\t]*(?P<l>(?P<x>@IDENT@)[ \\t]*!=[ \\t]*(?P<e>[^&|=!<>{};\\n]+?))[ \\t]*\\)[ \\t]*&[ \\t]*\\([ \\t]*(?P<n>(?P=x)[ \\t]*!=[ \\t]*(?:0|NULL))[ \\t]*\\)",
+      "companion": true,
+      "where": [
+        {
+          "asm_matches": "^sltu \\$\\w+, \\$zero, (?P<r>\\$\\w+)\\nxor \\$\\w+, (?P=r), \\$\\w+"
+        }
+      ],
+      "replace": "({n}) & ({l})"
+    }
+  ],
+  "children": {
+    "all": "clear_below_if_else_before_loop"
+  }
+}
