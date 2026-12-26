@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "float_abs_if_lt_to_not_lt",
+  "description": "Invert a float/double abs if/else branch from `if (x < 0.0f) { d = -x; } else { d = x; }` to `if (!(x < 0.0f)) { d = x; } else { d = -x; }` when the target assembly uses `c.lt.s`/`c.lt.d` with an annulled `bc1tl` delay-slot `neg.s`/`neg.d` reading the saved signed register. Under KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2 -g), swapping the branch sense preserves the exact `c.lt.s` opcode and changes which copy register `reorg` reads in the delay slot (`neg.s $f0, $f0` -> `neg.s $f0, $f20`). Case: `func_80037534` (175 insns): 5 -> 0.",
+  "families": [
+    "float_abs_if_lt_to_not_lt"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 169,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s",
+        "neg.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "bc1tl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)if[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*(?P<z>0\\.0f?)[ \\t]*\\)[ \\t]*\\{\\s*(?P<d>@IDENT@)[ \\t]*=[ \\t]*-[ \\t]*(?P=x)[ \\t]*;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=d)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:f32|f64|float|double)"
+          }
+        },
+        {
+          "asm_matches": "^c\\.lt\\.(?:s|d)[ \\t]+\\$f\\w+,[ \\t]*\\$f\\w+$"
+        },
+        {
+          "asm_matches": "^bc1tl[ \\t]+"
+        }
+      ],
+      "replace": "{lead}if (!({x} < {z})) {\n{lead}    {d} = {x};\n{lead}} else {\n{lead}    {d} = -{x};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_abs_if_lt_to_not_lt"
+  }
+}
