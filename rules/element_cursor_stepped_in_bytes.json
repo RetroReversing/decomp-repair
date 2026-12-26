@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "element_cursor_stepped_in_bytes",
+  "description": "m2c steps a typed cursor by its bytes, `f32 *v; .. v = sp10; do { i += 1; .. M2C_FIELD(v, f32 *, 0x28) ..; v += 4; } while (i < N);`, which moves it four elements: the loop as the array it walks, each `M2C_FIELD(v, T *, k)` as `((T *) ((s8 *) sp10 + k))[i]` over the counter from 0. Only a cursor whose step is the size of what every access through it reads.",
+  "families": [
+    "element_cursor_stepped_in_bytes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 705,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<b>@IDENT@);\\s*do \\{\\s*(?P<i>@IDENT@) \\+= 1;(?P<body>(?:(?!\\b(?P=v) (?:[-+]?=)|\\b(?P=i)\\b|\\n(?P=lead)\\})[\\s\\S])*?\\n)[ \\t]*(?P=v) \\+= 4;\\s*\\} while \\((?P=i) < (?P<n>\\w+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[fsu]32 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {{body}{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "M2C_FIELD\\({v}, (?P<at>[fsu]32) \\*, (?P<k>\\w+)\\)",
+          "replace": "(({at} *) ((s8 *) {b} + {k}))[{i}]"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "element_cursor_stepped_in_bytes"
+  }
+}
