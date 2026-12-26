@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "cursor_loop_element_for_shared_counter",
+  "description": "Two counted loops of a set-up function drafted as guarded `do` loops, the first stepping a pointer to the allocated array beside its counter, the second with a counter of its own (`p = alloc(..); if (n > 0) { i = 0; do { ..; i += 1; p += K; } while (i < n); } .. j = 0; .. if (m > 0) { do { ..; j += 1; } while (j < m); }`), written as two `for` loops over one counter, the pointer formed from the array at each pass (`p = base + i * K;`), an unused `volatile` array that stood in for the frame dropped. loop.c then makes the pointer itself, so the counter ranks above it and takes the first saved register, and the shared counter's second `for` gives the frame its size. The first loop alone scores 57, the second alone 72, both with two counters 85, all but the dropped array 12; together 45 -> 0 (KMC GCC 2.7.2, libultra's n_alSynNew).",
+  "families": [
+    "cursor_loop_element_for_shared_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<alloc>@IDENT@\\([^;{}\\n]*\\));\\s*if \\((?P<n>[^;{}\\n]+?) > 0\\) \\{\\s*(?P<i>@IDENT@) = 0;\\s*do \\{(?P<one>@BODY@)(?P=i) \\+= 1;\\s*(?P=p) \\+= (?P<k>\\w+);\\s*\\} while \\((?P=i) < (?P=n)\\);\\s*\\}[ \\t]*\\n(?P<pre>[^{}]*?)[ \\t]*(?P<j>@IDENT@) = 0;[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*if \\((?P<m>[^;{}\\n]+?) > 0\\) \\{\\s*do \\{(?P<two>@BODY@)(?P=j) \\+= 1;\\s*\\} while \\((?P=j) < (?P=m)\\);\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "j",
+            "from": [
+              "i",
+              "p"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<cursor>[\\w ]+ \\*+)"
+          }
+        }
+      ],
+      "declare": "{type_of:cursor}{p}_base;",
+      "substitute": [
+        {
+          "group": "two",
+          "match": "(?<![\\w.>&]){j}\\b",
+          "replace": "{i}"
+        }
+      ],
+      "replace": "{lead}{p}_base = {alloc};\n{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    {p} = {p}_base + {i} * {k};{one}\n{lead}}\n{pre}{mid}{lead}for ({i} = 0; {i} < {m}; {i}++) {{two}\n{lead}}",
+      "drop_unused": [
+        "j"
+      ],
+      "must_vanish": [
+        "j"
+      ]
+    },
+    {
+      "match": "^[ \\t]*volatile \\w+ (?P<s>@IDENT@)\\[\\w+\\];[ \\t]*\\n(?![\\s\\S]*\\b(?P=s)\\b)",
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "cursor_loop_element_for_shared_counter"
+  }
+}
