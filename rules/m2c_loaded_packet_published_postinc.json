@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_loaded_packet_published_postinc",
-  "description": "One display-list packet written through a cursor loaded from the caller's pointer and published right after it, m2c's `temp_a0 = *arg0; ..; M2C_FIELD(temp_a0, s32 *, 0) = 0x06000000; M2C_FIELD(temp_a0, M2C_UNK **, 4) = &D; *arg0 = temp_a0 + 8;` (or the cast form `*(s32 *) (s8 *) temp_a0`), as the SDK macro on one cursor local that every such place of the function shares: `__gfx = *arg0; ..; { __PktPair *__g = __gfx++; __g->w0 = ..; __g->w1 = ..; } *arg0 = __gfx;`. The target copies the cursor before the step and steps the loaded register (`addu $v1, $a0, $zero; addiu $a0, $a0, 0x8; sw ..($v1)`), which m2c's offsets fold away; a local per place gives the copies other registers. m2c_loaded_cursor_packet_arms does it for one cursor followed through arms. Case: a 158-instruction N64 entry drawer (KMC GCC 2.7.2 -G0 -mips3 -O2) that calls a display list before and after its loop, 5443 -> 4829 on m2c's draft, 2126 -> 1541 once its loop is typed, and then shipped families to 0.",
+  "description": "One display-list packet written through a cursor loaded from the caller's pointer and published right after it, m2c's `temp_a0 = *arg0; ..; M2C_FIELD(temp_a0, s32 *, 0) = 0x06000000; M2C_FIELD(temp_a0, M2C_UNK **, 4) = &D; *arg0 = temp_a0 + 8;` (or the cast form `*(s32 *) (s8 *) temp_a0`), as the SDK macro on one cursor local that every such place of the function shares: `__gfx = *arg0; ..; { __PktPair *__g = __gfx++; __g->w0 = ..; __g->w1 = ..; } *arg0 = __gfx;`. The target copies the cursor before the step and steps the loaded register (`addu $v1, $a0, $zero; addiu $a0, $a0, 0x8; sw ..($v1)`), which m2c's offsets fold away; a local per place gives the copies other registers. m2c_loaded_cursor_packet_arms does it for one cursor followed through arms. Case: a 158-instruction N64 entry drawer (KMC GCC 2.7.2 -G0 -mips3 -O2) that calls a display list before and after its loop, 5443 -> 4829 on m2c's draft, 2126 -> 1541 once its loop is typed, and then shipped families to 0. The second site is the packet whose cursor is published only at the function's end, with other statements and blocks between (the target keeps the stepped cursor in a saved register), written through offsets or as `t[0] = ..; t[1] = ..; .. *arg0 = t + 2;` on a word pointer. Case: a 181-instruction N64 billboard matrix setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1520 -> 300, then neighbour_globals_as_record 0.",
   "families": [
     "m2c_loaded_packet_published_postinc"
   ],
@@ -23,6 +23,26 @@
           "declared_as": {
             "group": "t",
             "type": "(?:void|[su]8|char) \\*"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move) \\$\\w+, (?P<r>\\$\\w+)(?:, \\$zero)?\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addiu (?P=r), (?P=r), 0x8$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\([\\w ]+\\*+\\) )?\\*(?P<p>@IDENT@);(?P<mid>(?:(?!\\b(?P=t)\\b|\\*(?P=p)\\b|\\b(?:goto|return|break|continue)\\b)[^{}])*?)\\n[ \\t]*(?:M2C_FIELD\\((?P=t), [su]32 \\*, 0\\)|(?P=t)\\[0\\]) = (?P<w0>[^;{}\\n]+);\\s*(?:M2C_FIELD\\((?P=t), [\\w ]+\\*+, 4\\)|(?P=t)\\[1\\]) = (?P<w1>[^;{}\\n]+);(?P<rest>(?:(?!\\b(?P=t)\\b|\\*(?P=p)\\b|\\breturn\\b)[\\s\\S])*?)\\n[ \\t]*\\*(?P=p) = (?:(?P=t) \\+ (?:2|8|0x8)|\\([\\w ]+\\*+\\) \\(\\([\\w ]+\\*\\) (?P=t) \\+ (?:8|0x8)\\));(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{lead}__gfx = (__PktPair *) *{p};{mid}\n{lead}{ __PktPair *__g = __gfx++; __g->w0 = {w0:strip}; __g->w1 = (u32) ({w1:strip}); }{rest}\n{lead}*{p} = (void *) __gfx;",
+      "declare": "__PktPair *__gfx;",
+      "declare_above": "typedef struct { u32 w0; u32 w1; } __PktPair;",
+      "drop_unused": [
+        "t"
+      ],
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:void|[su]8|char|[su]32|int) \\*"
           }
         },
         {
