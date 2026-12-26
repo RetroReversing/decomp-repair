@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "split_offset_second_pair_fresh_locals",
+  "description": "When two separate split-offset pointer pairs (`p = (char *)&D; p += off1; q = (char *)&D; q += off2;`) reuse the same two locals `p` and `q`, GCC 2.7.2 ties their live ranges across the intervening call and schedules `$s0` (`q`) before `$a0` (`p`) in both blocks. Giving the second pair its own fresh locals (`p_2`, `q_2`) and updating later references to `q` restores the target's `$a0`-first setup order in both blocks. Case: `func_80046E88` (89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **80 -> 0** (and **240 -> 160** under `-O2`).",
+  "families": [
+    "split_offset_second_pair_fresh_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@) = \\(char \\*\\)&(?P<sym>D_[0-9A-Fa-f]{8});\\n[ \\t]*(?P=p) \\+= (?P<off1>0[xX][0-9A-Fa-f]+);\\n[ \\t]*(?P<q>@IDENT@) = \\(char \\*\\)&(?P=sym);\\n[ \\t]*(?P=q) \\+= (?P<off2>0[xX][0-9A-Fa-f]+);\\n(?P<mid>[\\s\\S]+?)(?P=ind)(?P=p) = \\(char \\*\\)&(?P=sym);\\n[ \\t]*(?P=p) \\+= (?P=off1);\\n[ \\t]*(?P=q) = \\(char \\*\\)&(?P=sym);\\n[ \\t]*(?P=q) \\+= (?P=off2);\\n(?P<tail>[\\s\\S]+?)(?=\\n\\})",
+      "where": [
+        {
+          "asm_matches": "lui\\s+\\$a0,\\s*%hi\\({sym}\\s*\\+\\s*{off1}\\)[\\s\\S]*?lui\\s+\\$s0,\\s*%hi\\({sym}\\s*\\+\\s*{off2}\\)"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "tail",
+          "match": "\\b{p}\\b",
+          "replace": "__sp2_{p}"
+        },
+        {
+          "group": "tail",
+          "match": "\\b{q}\\b",
+          "replace": "__sp2_{q}"
+        }
+      ],
+      "replace": "{ind}{p} = (char *)&{sym};\n{ind}{p} += {off1};\n{ind}{q} = (char *)&{sym};\n{ind}{q} += {off2};\n{mid}{ind}__sp2_{p} = (char *)&{sym};\n{ind}__sp2_{p} += {off1};\n{ind}__sp2_{q} = (char *)&{sym};\n{ind}__sp2_{q} += {off2};\n{tail}"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<di>[ \\t]*)char \\*(?P<dp>@SAME:p@);",
+      "replace": "{di}char *{dp};\n{di}char *__sp2_{dp};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<di>[ \\t]*)char \\*(?P<dq>@SAME:q@);",
+      "replace": "{di}char *{dq};\n{di}char *__sp2_{dq};"
+    }
+  ],
+  "children": {
+    "all": "split_offset_second_pair_fresh_locals"
+  }
+}
