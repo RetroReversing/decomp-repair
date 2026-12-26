@@ -16,14 +16,14 @@
 //! is used (`lui $at; ori $at; mtc1 $at`); with another group between them it is hoisted, and with every callee-saved
 //! float register taken it goes to a saved integer register (`lui $sN; ori $sN` before the loop, `mtc1 $sN, $fM` in
 //! it, one more saved register and 8 bytes of frame). A 1374-line N64 update loop (KMC GCC 2.7.2 `-O2`) had six terms
-//! then four results: 4075 as written, 2060 with the groups as (max limit), (base limit), (min scale), (base scale).
+//! then four results: 3785 as written, 1770 with the groups as (max limit), (base limit), (min scale), (base scale).
 //! Moving one statement at a time never gets there (each single move is worse), and `statement_group_orders` looks
 //! at four neighbouring statements, not at ten.
 //!
 //! Gate: the target moves a constant from a saved integer register to a float register, and that constant is a float
 //! literal two groups of the run write. Children: every order of the groups (three or four of them, terms kept before
 //! their result in source order) in which the groups writing that literal are not neighbours: 2 children for three
-//! groups, 12 for four. On the loop above one of the 12 scored 2060 and the other 11 between 3785 and 5935; the
+//! groups, 12 for four. On the loop above one of the 12 scored 1770 and the other 11 between 3495 and 5645; the
 //! judge decides. Only locals are assigned and nothing is called, so every order computes the same values.
 //!
 //! No JSON rule: the groups are found from which statement reads which local (a dependency graph over a run of any
