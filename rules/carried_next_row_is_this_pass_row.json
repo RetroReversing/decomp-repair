@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "carried_next_row_is_this_pass_row",
+  "families": [
+    "carried_next_row_is_this_pass_row"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "A pointer that a loop carries from pass to pass beside the row pointer it equals: `v = T; for (i = 0; ..; i++) { p = &T[i]; f(v); .. v = &p[1]; }`. GCC had the row's address in a register for the next pass's first call, so m2c gave it a local of its own; in each pass it is `p`. Case: an N64 track-scene setup (KMC GCC 2.7.2 -O2 -g).",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<c>\\((?:@IDENT@) \\*+\\) ?)?(?P<t>@IDENT@);\\n(?P<h>[ \\t]*for \\((?P<i>@IDENT@) = 0; [^;{}\\n]*; (?P=i)\\+\\+\\) \\{\\n)(?P<a>(?:(?!\\n(?P=l)\\}|\\bcontinue\\b)[\\s\\S])*?[ \\t]*(?P<p>@IDENT@) = [^;{}&\\n]*&(?P=t)\\[(?P=i)\\];\\n)(?P<b>(?:(?!\\n(?P=l)\\}|\\bcontinue\\b|(?P=p) =|(?P=p) \\+=|(?P=p)\\+\\+)[\\s\\S])*\\n)[ \\t]*(?P=v) = [^;{}&\\n]*&(?P=p)\\[1\\];\\n(?P=l)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "b",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{c}{p}"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{h}{a}{b}{l}}"
+    }
+  ],
+  "children": {
+    "all": "carried_next_row_is_this_pass_row"
+  }
+}
