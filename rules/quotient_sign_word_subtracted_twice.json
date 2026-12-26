@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "quotient_sign_word_subtracted_twice",
+  "description": "A signed division by a constant in each arm of an `if`, with the sign word of its dividend still kept beside it and taken off after the join: `if (c) { q = (E) / 60; s = (E) >> 0x1F; } else { s = (E) >> 0x1F; q = (E) / 50; } return (q - s) >= n;`. The compiler's multiply by a magic number ends in that subtraction (`mult; mfhi; sra; sra 31; subu`), and cross-jumping merged the `subu` of the two arms, so a draft reads it as a statement of the source and the quotient comes out one too large for a negative dividend. The division has the sign in it already: `s` and both its assignments go, `(q - s)` is `q`, and a search's `do { q = ..; } while (0);` round a division is opened, since it only weighed the two locals. Case: a 38-instruction N64 elapsed-time test in PAL or NTSC frames (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 135 -> 105 with this step, then 0 with override_store_split, which puts the compare in both arms.",
+  "families": [
+    "quotient_sign_word_subtracted_twice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w)])\\([ \\t]*(?P<q>@IDENT@)[ \\t]*-[ \\t]*(?P<s>@IDENT@)[ \\t]*\\)(?![ \\t]*(?:->|\\.|\\[))",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{s} = [^;{}]*>> (?:0[xX]1[fF]|31);"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{q} = [^;{}]*/ (?:0[xX][0-9a-fA-F]+|\\d+);"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*{q} = [^;{}]*(?<!/ )(?<![\\w])(?:0[xX][0-9a-fA-F]+|[A-Za-z_]\\w*|\\))[ \\t]*;"
+          }
+        },
+        {
+          "asm_matches": "^sra (?P<w>\\$\\w+), \\$\\w+, 31$"
+        }
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "drop_unused": [
+        "s"
+      ],
+      "replace": "{q}"
+    },
+    {
+      "match": "^[ \\t]*@SAME:s@ = [^;{}]*>> (?:0[xX]1[fF]|31);[ \\t]*\\n",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "\\bdo[ \\t]*\\{\\s*(?P<a>@SAME:q@ = [^;{}]*;)\\s*\\}[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;",
+      "replace": "{a}"
+    }
+  ],
+  "children": {
+    "all": "quotient_sign_word_subtracted_twice"
+  }
+}
