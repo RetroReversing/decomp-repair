@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "loaded_table_pointer_record_ref",
+  "description": "A loader's result published in a global pointer and the table behind it relocated, `t = f(..); G = t; FIELD(G, 4) = (s32) t + FIELD(G, 4); .. q = G + K; .. *q += (s32) G;`, where the target keeps G's address in a register for the store and for every plain read of the value (`addiu $a2, $a2, %lo(G); sw $v0, 0x0($a2); .. lw $v0, 0x0($a2)`) yet loads G by name before each member access (`lui $a0, %hi(G); lw $a0, %lo(G)($a0)`): G is a one-member record, and a pointer to it taken after the call reads the value to add, while the members are reached through G itself. GCC 2.x cse.c (note_mem_written) keeps a scalar's known value over a store through an address that is a sum, so a scalar G is read once; a record's member is read again after each store. All in one child: the record alone, or the pointer alone, still shares one load. The draft's constant step and the loader's lost argument are other repairs. Case: a resource table's relocation in an N64 stealth-action game (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 41 instructions): 2669 -> 4 as one step, and guarded_do_mid_step_for makes it 0.",
+  "families": [
+    "loaded_table_pointer_record_ref"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*@PARENS@)\\s*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)\\s*=\\s*(?P=t)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\nsw \\$v0, (?:0x0)?\\((?P=r)\\)\\nlui (?P<q>\\$\\w+), %hi\\({g}\\)\\nlw (?P=q), %lo\\({g}\\)\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{lead}{t} = {call};\n{lead}__ref_{g} = &{g};\n{lead}__ref_{g}->m = {t};",
+      "declare": "__Rec_{g} *__ref_{g};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<!\\+= )\\(s32\\)\\s*(?:{t}|{g})\\b(?![ \\t]*(?:->|\\.|\\[))",
+          "replace": "(s32) __ref_{g}->m"
+        },
+        {
+          "region": "after",
+          "match": "(?<==)[ \\t]*{g}(?=[ \\t]*\\+)",
+          "replace": " __ref_{g}->m",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<=\\(){g}(?=[ \\t]*,)",
+          "replace": "{g}.m"
+        },
+        {
+          "region": "after",
+          "match": "\\*(?P<q>@IDENT@) \\+= \\(s32\\)\\s*{g}[ \\t]*;",
+          "replace": "*{q} = (void *) ((s32) __ref_{g}->m + (s32) *{q});",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>[ \\t]*extern[ \\t]+)(?P<ty>\\w+[ \\t]*\\*)[ \\t]*@SAME:g@[ \\t]*;",
+      "replace": "typedef struct { {ty} m; } __Rec_{same:g};\n{ext}__Rec_{same:g} {same:g};"
+    }
+  ],
+  "children": {
+    "all": "loaded_table_pointer_record_ref",
+    "require_all_sites": true
+  }
+}

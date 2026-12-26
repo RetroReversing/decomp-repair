@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "void_draft_first_call_lost_parameter",
+  "description": "m2c drafts a function that only hands its own first parameter on as `void f(void)`: the body's first call sets $a1 and leaves $a0 untouched from the entry to its `jal` and slot (`addiu $sp; sw $ra; jal g; addiu $a1, $zero, 0x6`), and is written with the $a1 value alone, `g(6);`. The parameter comes back, `void f(void *arg0)`, and leads the call, `g(arg0, 6);`; the callee's guessed one-word prototype is opened. m2c_call_missing_leading_parameter_argument does this for a draft that kept a parameter. Case: a resource table's relocation in an N64 stealth-action game (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 41 instructions): 2674 -> 2669 alone, and with loaded_table_pointer_record_ref and guarded_do_mid_step_for to 0.",
+  "families": [
+    "void_draft_first_call_lost_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:@IDENT@ = )?)(?P<f>@IDENT@)\\((?P<a>[^(),;]+)\\);",
+      "replace": "{lead}{f}(arg0, {a});",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\w\\("
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?!^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a0,)[\\s\\S])*?^(?:(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a1, [^\\n]*\\n(?:(?!^jalr? |^(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a0,)[\\s\\S])*?^jal {f}\\n(?!(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a0,)|jal {f}\\n(?:lw|lui|or|addiu|addu|subu|li|move|lb|lbu|lh|lhu|sll|sra|srl|andi|ori|mfc1) \\$a1, )"
+        },
+        {
+          "body_through": {
+            "lacks": "\\barg0\\b"
+          }
+        }
+      ]
+    },
+    {
+      "in": "signature",
+      "match": "\\bvoid\\b(?!\\s*[*\\w])",
+      "replace": "void *arg0"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<l>[\\w ]+[ *])@SAME:f@\\((?!void\\))[^(),;]+\\);",
+      "replace": "{l}{same:f}();"
+    }
+  ],
+  "children": {
+    "all": "void_draft_first_call_lost_parameter",
+    "require_all_sites": true
+  }
+}
