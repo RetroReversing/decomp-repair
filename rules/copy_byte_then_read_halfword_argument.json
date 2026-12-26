@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "copy_byte_then_read_halfword_argument",
+  "description": "An unsigned byte load held in a one-shot block feeds a signed halfword store and a masked call argument. Copy the byte directly to the halfword before the independent constant stores and read that halfword for the call. Lay out the constants in the target's halfword, zero-byte, one-byte order. Require disjoint fields and the same loaded register in the target's store and masked argument.",
+  "families": [
+    "copy_byte_then_read_halfword_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{[ \\t]*(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\*[ \\t]*\\(u8[ \\t]*\\*[ \\t]*\\)[ \\t]*@PARENS@)[ \\t]*;[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\)[ \\t]*;[ \\t\\r\\n]+\\*\\(s8[ \\t]*\\*[ \\t]*\\)\\((?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?P<one>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)[ \\t]*=[ \\t]*1;[ \\t\\r\\n]+\\*\\(s8[ \\t]*\\*[ \\t]*\\)\\((?P=base)[ \\t]*\\+[ \\t]*(?P<zero>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)[ \\t]*=[ \\t]*0;[ \\t\\r\\n]+\\*\\(u16[ \\t]*\\*[ \\t]*\\)\\((?P=base)[ \\t]*\\+[ \\t]*(?P<sentinel>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)[ \\t]*=[ \\t]*0[xX][fF]{4};[ \\t\\r\\n]+\\*\\(s16[ \\t]*\\*[ \\t]*\\)\\((?P=base)[ \\t]*\\+[ \\t]*(?P<id>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)[ \\t]*=[ \\t]*(?:\\(s16\\)[ \\t]*)?(?P=tmp)[ \\t]*;[ \\t\\r\\n]+(?P<call>@IDENT@)\\([ \\t]*(?P=base)[ \\t]*,[ \\t]*(?P=tmp)[ \\t]*&[ \\t]*0[xX][fF]{4}[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "(?:char|s8|u8|signed char|unsigned char) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*u8[ \\t]+{tmp}[ \\t]*;[ \\t]*$"
+          }
+        },
+        {
+          "number_holds": "one > zero && sentinel > one && id >= sentinel + 2"
+        },
+        {
+          "asm_matches": "^lbu (?P<value>\\$\\w+), [^\\n]+\\nsh \\$\\w+, (?P<h>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P<dst>\\$\\w+)\\)\\nsb \\$zero, (?P<z>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=dst)\\)\\nsb \\$\\w+, (?P<v>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=dst)\\)\\nsh (?P=value), (?P<out>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=dst)\\)\\n(?:sw (?P=dst), [^\\n]+\\n)?jal {call}\\nandi \\$a1, (?P=value), 0[xX][fF]{4}$",
+          "holds": "h == sentinel && z == zero && v == one && out == id"
+        }
+      ],
+      "drop_unused": [
+        "tmp"
+      ],
+      "must_vanish": [
+        "tmp"
+      ],
+      "replace": "{lead}*(s16 *)({base} + {id}) = {load};\n{lead}*(u16 *)({base} + {sentinel}) = 0xFFFF;\n{lead}*(s8 *)({base} + {zero}) = 0;\n{lead}*(s8 *)({base} + {one}) = 1;\n{lead}{call}({base}, *(u16 *)({base} + {id}));"
+    }
+  ],
+  "children": {
+    "all": "copy_byte_then_read_halfword_argument"
+  }
+}
