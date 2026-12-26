@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "u16_byte_local_as_s16",
+  "description": "Changes a `u16 <var>;` local assigned from a struct field (`<var> = p->field;`) to `s16 <var>;` when the target assembly loads the spilled halfword into `$t0` and copies it to a saved register (`lhu $t0, 0xXX($sp); addu/move $sN, $t0`) instead of loading directly into `$sN`. Under KMC GCC 2.7.2 (`-O2 -g`), storing a `u8` field into `s16` still emits `lbu` + `sh` + `lhu` (since `0..255` fits non-negative), while matching the exact `lhu $t0; move $sN, $t0` reload sequence and subsequent register scheduling. Case: rainbow-six func_8001B30C (128 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 165 -> 0.",
+  "families": [
+    "u16_byte_local_as_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u16|unsigned short)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*\\b(?P=v)[ \\t]*=[ \\t]*[A-Za-z_]\\w*->[A-Za-z_]\\w*;)",
+      "where": [
+        {
+          "asm_matches": "lhu[ \\t]+\\$t0,[ \\t]*0x[0-9a-fA-F]+\\(\\$sp\\)\\n[ \\t]*(?:addu|move)[ \\t]+\\$s[0-7],[ \\t]*\\$t0"
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "u16_byte_local_as_s16"
+  }
+}
