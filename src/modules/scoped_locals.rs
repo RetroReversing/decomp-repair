@@ -141,8 +141,6 @@ fn declarators(clean: &[char], from: usize, to: usize) -> Option<Vec<Declarator>
     Some(out)
 }
 
-/// `read(source, name)`: `None` when the function isn't there, or has something this can't follow (`asm`, `setjmp`, syntax
-/// the flow graph refuses).
 /// Blanks the `do {` and `} while (0);` of the one-shot loops between two places, those nothing jumps out of and that stand where a
 /// statement of a block can.
 fn unfence(clean: &mut Text, from: usize, to: usize) {
@@ -175,6 +173,23 @@ fn unfence(clean: &mut Text, from: usize, to: usize) {
     }
 }
 
+/// Blanks what a declaration says that has no flow: `__attribute__((packed))`, and the braces of `= { 0, 1 }` with what is in them.
+fn undress(clean: &mut Text, from: usize, to: usize) {
+    for m in finditer(&re(r"\b__attribute__\s*\("), clean, from, to) {
+        if let Some(e) = close_paren(clean, m[1].unwrap() - 1) {
+            clean[m[0].unwrap()..e].fill(' ');
+        }
+    }
+    for m in finditer(&re(r"(?<![=!<>])=\s*\{"), clean, from, to) {
+        let open = m[1].unwrap() - 1;
+        if let Some(e) = close(clean, open, '{', '}') {
+            clean[m[0].unwrap()..e].fill(' ');
+        }
+    }
+}
+
+/// `read(source, name)`: `None` when the function isn't there, or has something this can't follow (`asm`, `setjmp`, syntax
+/// the flow graph refuses).
 pub fn read(source: &[char], name: &[char]) -> Option<Locals> {
     let part = view(source, name)?;
     let clean = part.clean.clone();
@@ -184,6 +199,7 @@ pub fn read(source: &[char], name: &[char]) -> Option<Locals> {
     // fences have no flow of their own, and a hundred of them inside each other are deeper than the builder goes
     let mut open_part = part.clone();
     unfence(&mut open_part.clean, part.opening, part.end);
+    undress(&mut open_part.clean, part.opening, part.end);
     let flow = match Flow::build(open_part, &[]) {
         Ok(Some(flow)) => flow,
         _ => Flow::build(part.clone(), &[]).ok()??,
@@ -460,6 +476,13 @@ mod tests {
 
     fn var(l: &Locals, name: &str, nth: usize) -> usize {
         (0..l.vars.len()).filter(|&k| l.vars[k].name == cs(name)).nth(nth).unwrap()
+    }
+
+    #[test]
+    fn records_and_lists_with_braces_are_only_declarations() {
+        let l = read_("void f(u32 n) {\n    u32 k;\n    k = n;\n    { struct { u8 v; } __attribute__((packed)) z = { 0 }; u32 t[2] = { 1, k }; g(z.v, t); }\n    h(n);\n}\n");
+        let k = var(&l, "k", 0);
+        assert!(l.steps.iter().any(|s| s.reads.contains(&k)), "read in the braces");
     }
 
     #[test]

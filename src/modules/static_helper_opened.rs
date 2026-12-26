@@ -17,7 +17,7 @@ use crate::scan::py_isspace;
 type Text = Vec<char>;
 
 const FAMILY: &str = "static_helper_opened";
-const LIMIT: usize = 40;
+const LIMIT: usize = 60;
 /// The longest helper worth writing out, in characters.
 const LONGEST: usize = 2400;
 
@@ -142,8 +142,48 @@ fn hoisted(block: &str) -> Option<(Vec<String>, String)> {
     Some((names, sets + chars[at..].iter().collect::<String>().trim()))
 }
 
+/// The written-out statements with the helper's result worked out in the caller's own local `to` from the start, not copied there at the
+/// end: `T *e = *s; e = f(e); x = e;` as `x = (T *) *s; x = (T *) f(x);`. One value is then in one register all the way, which no copy gives
+/// when the helper's local is allocated first. `None` when the local is used in a way this does not follow.
+fn worked_out_in(block: &str, local: &str, to: &str, kind: &str) -> Option<String> {
+    let (declared, body) = hoisted(block)?;
+    let chars = cs(&body);
+    let word: String = escape(&cs(local)).iter().collect();
+    let mine = re(&format!(r"([\w\s]+?\**)\s*\b{word}\Z"));
+    let own = declared.iter().find_map(|d| mine.match_at(&cs(d), 0).map(|m| text(&cs(d)[m[2].unwrap()..m[3].unwrap()])))?;
+    let rest: String = declared.iter().filter(|d| mine.match_at(&cs(d), 0).is_none()).map(|d| format!("{d}; ")).collect();
+    let plain = |t: &str| t.replace(' ', "");
+    let alike = plain(&own) == plain(kind);
+    let read = if alike { to.to_string() } else { format!("(({own}) {to})") };
+    // a step or an address of it is not an assignment this follows; `a & e` is only a use
+    let name = format!(r"(?<![\w.>]){word}\b");
+    if re(&format!(r"(?:\+\+|--)\s*{name}|{name}\s*(?:\+\+|--)|(?:^|[^\w)\]\s&]|\breturn)\s*&\s*{name}|{name}\s*(?:/|%)=")).search(&chars, 0).is_some() {
+        return None;
+    }
+    let set = re(&format!(r"{name}\s*([-+|&^*]|<<|>>)?=(?!=)\s*"));
+    let uses = |part: &[char]| -> String { rename(part, &cs(local), &cs(&read)).iter().collect() };
+    let (mut out, mut at) = (rest, 0);
+    while let Some(m) = set.search(&chars, at) {
+        let (start, value) = (m[0]?, m[1]?);
+        // a statement of its own, not a part of an expression
+        let before = (0..start).rev().find(|&k| !py_isspace(chars[k])).map_or(';', |k| chars[k]);
+        let end = (value..chars.len()).find(|&k| chars[k] == ';')?;
+        if !matches!(before, ';' | '{' | '}' | ')') || set.search(slice(&chars, 0, end), value).is_some() {
+            return None;
+        }
+        let mut given = uses(&chars[value..end]).trim().to_string();
+        if let Some(s) = m[2] {
+            given = format!("{read} {} ({given})", chars[s..m[3]?].iter().collect::<String>());
+        }
+        out += &uses(&chars[at..start]);
+        out += &if alike { format!("{to} = {given};") } else { format!("{to} = ({kind}) ({given});") };
+        at = end + 1;
+    }
+    Some(out + &uses(&chars[at..]))
+}
+
 /// The edits that write one call out; `plain`: an argument that is a name or a number stands for a parameter the helper never sets.
-fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: bool, hoist: bool, taken: &[char]) -> Option<Vec<Edit>> {
+fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: bool, hoist: bool, into: &[(String, String)], taken: &[char]) -> Option<Vec<Edit>> {
     let clean = &part.clean;
     let (args, end) = arguments(clean, open)?;
     if args.len() != h.params.len() {
@@ -215,18 +255,32 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
     }
     let with = |edits: Vec<Edit>| -> Option<Vec<Edit>> { Some(above.iter().cloned().chain(edits).collect()) };
     let after = (end..=stop).find(|&k| !py_isspace(clean[k]))?;
-    if lead_from == at && after == stop {
+    if lead_from == at && after == stop && into.is_empty() {
         return with(vec![(at, stop + 1, cs(&format!("{{ {binds}{body} }}")))]);
     }
-    let result: String = result?.iter().collect();
+    let result: String = result?.iter().collect::<String>().trim().to_string();
     // `x = helper(..);`, the target a plain place
     let assigned = re(&format!(r"({IDENT}(?:(?:->|\.){IDENT})*)\s*=\s*(\([\w\s]+\**\s*\)\s*)?\Z")).match_at(slice(clean, 0, at), lead_from);
     if let (Some(m), true) = (assigned, after == stop) {
         let (target, cast) = (text(&clean[m[2].unwrap()..m[3].unwrap()]), m[4].map_or(String::new(), |s| text(&clean[s..m[5].unwrap()])));
+        // the value itself: its casts say nothing to a word
+        let value = re(&format!(r"(?:\(\s*[\w\s]+\**\s*\)\s*)*({IDENT})\s*\Z")).match_at(&cs(&result), 0).map(|m| cs(&result)[m[2].unwrap()..m[3].unwrap()].iter().collect::<String>());
+        if let (Some((_, kind)), Some(local)) = (into.iter().find(|v| v.0 == target), value) {
+            let block = format!("{binds}{body}");
+            // an argument that names the local still means its old value
+            let named = re(&format!(r"(?<![\w.>]){target}\b")).search(&cs(&block), 0).is_some();
+            return if named { None } else { with(vec![(lead_from, stop + 1, cs(&format!("{{ {} }}", worked_out_in(&block, &local, &target, kind)?)))]) };
+        }
+        if !into.is_empty() {
+            return None;
+        }
         let first = target.split(['-', '.']).next().unwrap_or("").trim().to_string();
         if !names.iter().any(|n| n.1.iter().collect::<String>() == first) {
             return with(vec![(lead_from, stop + 1, cs(&format!("{{ {binds}{body} {target} = {cast}({result}); }}")))]);
         }
+    }
+    if !into.is_empty() {
+        return None;
     }
     // anywhere else: the result in a local of its own first, when nothing is done before the call
     let ahead = &clean[lead_from..at];
@@ -289,7 +343,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     // the caller's words; a helper's own names must not hide them
     let taken = slice(clean, part.opening, part.end).to_vec();
     let mut out: Vec<Text> = vec![];
-    for (plain, hoist, shared) in [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, true, true)] {
+    // the caller's word-sized locals, and how each is declared
+    let words: Vec<(String, String)> = read(source, name)
+        .map(|l| l.vars.iter().filter(|v| !v.pinned && v.bytes() == Some(4)).map(|v| (v.name.iter().collect(), v.spelled())).collect())
+        .unwrap_or_default();
+    let shapes = [(false, false, false, false), (true, false, false, false), (false, true, false, false), (true, true, false, false), (false, true, true, false), (false, false, false, true), (true, false, false, true)];
+    for (plain, hoist, shared, into) in shapes {
+        if into && words.is_empty() {
+            continue;
+        }
         // every call of the function, then of one helper, then one by one
         let mut groups: Vec<Vec<usize>> = vec![];
         if known.len() > 1 {
@@ -309,7 +371,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             for (n, &k) in group.iter().enumerate() {
                 let (callee, at, open) = &calls[k];
                 let Some(h) = of(callee) else { continue };
-                if let Some(more) = opened(&part, h, *at, *open, if group.len() > 1 && !shared { n } else { 0 }, plain, hoist, &taken) {
+                if let Some(more) = opened(&part, h, *at, *open, if group.len() > 1 && !shared { n } else { 0 }, plain, hoist, if into { &words } else { &[] }, &taken) {
                     // two calls in one statement: the first only
                     // locals the calls share are declared once
                     let more: Vec<Edit> = more.into_iter().filter(|m| m.0 != part.opening + 1 || m.0 != m.1 || !edits.contains(m)).collect();
@@ -375,6 +437,17 @@ mod tests {
     fn the_helpers_locals_can_be_the_functions_and_shared_by_two_calls() {
         let out = all(&format!("{PICK}void f(T *a, T *x) {{\n    x = pick(a, 3);\n    x = pick(x, 4);\n}}\n"));
         assert!(out.iter().any(|t| t.contains("T *p;\n    u32 k;\n    u32 n;\n    { p = a; k = 3; n = p->n; if (n) p = p->next + k; x = (p); }\n    { p = x; k = 4; n = p->n;")), "{out:#?}");
+    }
+
+    #[test]
+    fn the_result_can_be_worked_out_in_the_callers_own_local() {
+        let find = "static inline void *find(u16 **s, int *b) {\n    u32 e; u32 k;\n    e = (u32) *s; k = *b;\n    if (e) { e = *(u16 *) e; e += k; }\n    return (void *) e;\n}\n";
+        let out = all(&format!("{find}{PICK}void f(T *a) {{\n    T *x;\n    x = (T *) find(&S, &B);\n    a = pick(x, 3);\n    x = pick(x, 3);\n    g(x, a);\n}}\n"));
+        let want = "k = *b;\n    if (((u32) x)) { x = (T *) (*(u16 *) ((u32) x)); x = (T *) (((u32) x) + (k)); } }";
+        assert!(out.iter().any(|t| t.contains("x = (T *) ((u32) *s); ") && t.contains(want) && !t.contains("x = (T *) ((void *)")), "{out:#?}");
+        assert!(out.iter().any(|t| t.contains("{ u32 k; u32 n; a = x; k = 3; n = a->n; if (n) a = a->next + k; }")), "{out:#?}");
+        // the argument is the local itself: its old value is still read
+        assert!(!out.iter().any(|t| t.contains("{ x = x;")), "{out:#?}");
     }
 
     #[test]
