@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "pair_record_member_flat_subscript",
+  "description": "A global array of records of two words read through a computed index, `extern Pair T[];` with `T[i + G].a` and `T[i + G].b`, written as the flat words the original read, `(&T[0].a)[(i + G) * 2]` and `(&T[0].b)[(i + G) * 2]`. Inside a loop KMC GCC 2.7.2 then hoists two addresses, the table's and the word after it (`lui $s3; addiu $s3; addiu $s4, $s3, 4`, which the rule asks the target for), and adds the scaled index to each; the record form puts the symbol in the load's own address, `lui; addu; lw %lo(T)($r)`, and saves two registers fewer. pair_table_flat_subscript is the same step for `s32 T[n][2]` with a plain counter. Case: a 916-instruction N64 text and gauge drawer (KMC GCC 2.7.2 -O2), its text-line loop, 3462 -> 16.",
+  "families": [
+    "pair_record_member_flat_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "match": "(?P<all>typedef struct(?: \\w+)? \\{\\s*(?:s32|u32|int) (?P<a>\\w+);\\s*(?:s32|u32|int) (?P<b>\\w+);\\s*\\} (?P<rec>\\w+);[\\s\\S]*?\\bextern (?P=rec) (?P<t>\\w+)\\[\\];)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$s\\d), %hi\\({t}\\)\\naddiu (?P=r), (?P=r), %lo\\({t}\\)\\naddiu \\$s\\d, (?P=r), 0x4$"
+        }
+      ],
+      "replace": "{all}"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:t@\\[(?P<e>[^\\[\\];{}\\n]+)\\]\\.@SAME:a@\\b",
+      "replace": "(&{same:t}[0].{same:a})[({e}) * 2]"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:t@\\[(?P<e2>[^\\[\\];{}\\n]+)\\]\\.@SAME:b@\\b",
+      "replace": "(&{same:t}[0].{same:b})[({e2}) * 2]"
+    }
+  ],
+  "children": {
+    "all": "pair_record_member_flat_subscript",
+    "require_all_sites": true
+  }
+}
