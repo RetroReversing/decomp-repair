@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "counted_constant_rows_dead_first_arm",
+  "description": "Three constants stored to globals 4 bytes apart and their number passed on, `if (c) { A = K0; B = K1; C = K2; f(3, 0, 0); .. }`, as rows filled through a counter: `n = 0; if (c) { for (i = 0; i < n; i++) { } if (n != 0) { T[0][0] = K0; T[0][1] = n; f(1, 0, 0); return; } T[n++][0] = K0; .. f(n, 0, 0); .. }`, `extern s16 T[][2];`. GCC 2.7.2 knows every index here and stores to plain addresses, but the counter leaves its marks: a zero moved into a register nobody reads (often in the guard's delay slot), 8 frame bytes for each step after the first, and arguments set before the first store. The loop that never runs hides the counter's value from cse, and the arm that is never taken gives the second argument's register another set. What the source had in that arm can't be told from the code, so the arm is scaffolding. Only for halfword globals 4 bytes apart (rows of two). A frame array that only makes room goes in the same child. Case: a 23-instruction N64 menu routine (KMC GCC 2.7.2 -O2): 360 -> 0; with the loop and not the arm 65, neither 364.",
+  "families": [
+    "counted_constant_rows_dead_first_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 130,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if (?P<c>@PARENS@) \\{\\n(?P<i>[ \\t]*)(?P<a>@IDENT@) = (?P<x>-?\\w+);\\n[ \\t]*(?P<b>@IDENT@) = (?P<y>-?\\w+);\\n[ \\t]*(?P<d>@IDENT@) = (?P<z>-?\\w+);\\n[ \\t]*(?P<f>@IDENT@)\\((?:3|0x3)(?P<r>,[\\w, -]*)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?P<t>s16|u16|short|unsigned short)"
+          }
+        },
+        {
+          "number_holds": "address(b) - address(a) == 4 && address(d) - address(b) == 4"
+        },
+        {
+          "asm_matches": "^addu \\$v\\d, \\$zero, \\$zero$"
+        },
+        {
+          "body_around": {
+            "lacks": "\\b(?:{a}|{b}|{d})\\b"
+          }
+        }
+      ],
+      "declare": "s16 {a}_n = 0, {a}_i;",
+      "replace": "{l}if {c} {\n{i}for ({a}_i = 0; {a}_i < {a}_n; {a}_i++) {\n{i}}\n{i}if ({a}_n != 0) {\n{i}    {a}[0][0] = {x};\n{i}    {a}[0][1] = {a}_n;\n{i}    {f}(1{r});\n{i}    return;\n{i}}\n{i}{a}[{a}_n++][0] = {x};\n{i}{a}[{a}_n++][0] = {y};\n{i}{a}[{a}_n++][0] = {z};\n{i}{f}({a}_n{r});"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^extern (?P<ty>[\\w ]+) (?P<v>@SAME:a@);",
+      "replace": "extern {ty} {v}[][2];"
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*(?:volatile )?(?:[su](?:8|16|32|64)|f32|f64) (?P<pad>@IDENT@)\\[\\w+\\];\\n",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\b{pad}\\b"
+          }
+        }
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "counted_constant_rows_dead_first_arm"
+  }
+}
