@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "m2c_case_range_tree_value_switch",
+  "description": "m2c's balanced compare tree for a `switch` with a two-label case, two outer cases on each side and a default, whose arms each set one local: `if (t < P + 2) { if (t < P) { if (t != A) { if (t == B) { v = b; } else { v = -1; } } else { v = a; } } else { v = c; } } else if (t != D) { v = -1; if (t != E) { } else { BODY } } else { v = d; }`. Written as `switch (t) { default: v = 0xFFFF; break; case B: case D: .. case A: .. case P: case P + 1: .. case E: BODY break; }`: GCC 2.x builds the tree from the labels, the default first in the source gives the constant in the `beq` delay slot of the last test, and B and D share one arm when they set the same value. The target's `ori $a1, $zero, 0xFFFF` says the local is `u16`, so the local and the parameter it is passed to go from `s16` to `u16` in the same child (left `s16`, with `-1`, the switch alone is 1300 worse). Not covered by assignment_tree_switch, which wants plain values in every arm (one arm here steps a global counter). Case: a 292-instruction N64 object update loop (KMC GCC 2.7.2 -G0 -mips3 -O2), 6391 -> 2961 in one child, then the older families to 0; without it the chain stopped at 820.",
+  "families": [
+    "m2c_case_range_tree_value_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?:\\(s32\\) )?(?P<t>@IDENT@) < (?P<hi>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*if \\((?:\\(s32\\) )?(?P=t) < (?P<lo>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*if \\((?P=t) != (?P<a>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*if \\((?P=t) == (?P<b>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*(?P<v>@IDENT@) = (?P<vb>[^;{}\\n]+);\\s*\\} else \\{\\s*(?P=v) = -1;\\s*\\}\\s*\\} else \\{\\s*(?P=v) = (?P<va>[^;{}\\n]+);\\s*\\}\\s*\\} else \\{\\s*(?P=v) = (?P<vc>[^;{}\\n]+);\\s*\\}\\s*\\} else if \\((?P=t) != (?P<d>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*(?P=v) = -1;\\s*if \\((?P=t) != (?P<e>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\} else \\{(?P<body>@BODY@)\\}\\s*\\} else \\{\\s*(?P=v) = (?P<vd>[^;{}\\n]+);\\s*\\}",
+      "replace": "{lead}switch ({t}) {\n{lead}    default: {v} = 0xFFFF; break;\n{lead}    case {b}:\n{lead}    case {d}: {v} = {vb}; break;\n{lead}    case {a}: {v} = {va}; break;\n{lead}    case {lo}:\n{lead}    case {=hi - 1}: {v} = {vc}; break;\n{lead}    case {e}: {body}{lead}        break;\n{lead}}",
+      "where": [
+        {
+          "asm_matches": "^ori (?P<r>\\$\\w+), \\$zero, (?:0xFFFF|65535)$"
+        },
+        {
+          "group_compares": {
+            "group": "hi",
+            "op": "==",
+            "than": "lo",
+            "plus": 2
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "vd",
+            "of": [
+              "vb"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?:\\(s32\\) )?(?P<t>@IDENT@) < (?P<hi>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*if \\((?:\\(s32\\) )?(?P=t) < (?P<lo>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*if \\((?P=t) != (?P<a>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*if \\((?P=t) == (?P<b>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*(?P<v>@IDENT@) = (?P<vb>[^;{}\\n]+);\\s*\\} else \\{\\s*(?P=v) = -1;\\s*\\}\\s*\\} else \\{\\s*(?P=v) = (?P<va>[^;{}\\n]+);\\s*\\}\\s*\\} else \\{\\s*(?P=v) = (?P<vc>[^;{}\\n]+);\\s*\\}\\s*\\} else if \\((?P=t) != (?P<d>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*(?P=v) = -1;\\s*if \\((?P=t) != (?P<e>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\} else \\{(?P<body>@BODY@)\\}\\s*\\} else \\{\\s*(?P=v) = (?P<vd>[^;{}\\n]+);\\s*\\}",
+      "replace": "{lead}switch ({t}) {\n{lead}    default: {v} = 0xFFFF; break;\n{lead}    case {b}: {v} = {vb}; break;\n{lead}    case {d}: {v} = {vd}; break;\n{lead}    case {a}: {v} = {va}; break;\n{lead}    case {lo}:\n{lead}    case {=hi - 1}: {v} = {vc}; break;\n{lead}    case {e}: {body}{lead}        break;\n{lead}}",
+      "where": [
+        {
+          "asm_matches": "^ori (?P<r>\\$\\w+), \\$zero, (?:0xFFFF|65535)$"
+        },
+        {
+          "group_compares": {
+            "group": "hi",
+            "op": "==",
+            "than": "lo",
+            "plus": 2
+          }
+        },
+        {
+          "group_differs": {
+            "group": "vd",
+            "from": [
+              "vb"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<all>[ \\t]*(?P<f>@IDENT@)\\([^;{}()\\n]*\\b@SAME:v@\\);)",
+      "replace": "{all}",
+      "present": true,
+      "required": true
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)s16 @SAME:v@;",
+      "replace": "{lead}u16 {same:v};"
+    },
+    {
+      "companion": true,
+      "in": "declarations",
+      "match": "^(?P<pre>[\\w ]+?\\**@SAME:f@\\([^;{}()\\n]*)\\bs16\\)(?P<rest>;[^\\n]*)",
+      "replace": "{pre}u16){rest}"
+    }
+  ],
+  "children": {
+    "all": "m2c_case_range_tree_value_switch"
+  }
+}
