@@ -487,7 +487,10 @@ impl<'a> Maker<'a> {
             let mut group = vec![(first.clone(), 0)];
             let mut j = k + 1;
             if let (Some(at), true) = (at, s > 0) {
-                let start = at + lowest(&first).div_euclid(s) * s;
+                // (`&D_80010004 - 4`: the record starts below its lowest symbol)
+                let offsets: Vec<i64> = by[&format!("&{first}")].iter().map(|a| Self::acc(a, 0)).filter(|a| !a.k.is_empty()).map(|a| a.low).collect();
+                let below = lowest(&first);
+                let start = if (1 - s..0).contains(&below) && offsets.iter().all(|x| x - below < s) { at + below } else { at + below.div_euclid(s) * s };
                 while j < symbols.len() && symbols[j].2 == s && symbols[j].1.map_or(false, |b| b + lowest(&symbols[j].0) < start + s) {
                     group.push((symbols[j].0.clone(), symbols[j].1.unwrap() - at));
                     j += 1;
@@ -610,6 +613,15 @@ impl<'a> Maker<'a> {
             let inside = accs.iter().filter(|a| !a.k.is_empty()).map(|a| a.low).min();
             let s = Self::stride(&accs).filter(|s| inside.map_or(false, |l| l < *s));
             let low = accs.iter().map(|a| a.low).min().unwrap_or(0);
+            // `p[i]` and `p[n - 1]` of a pointer that already has the type they are read as
+            if let Some(to) = self.cx.vars.get(name).filter(|t| t.ptr == 1 && t.dims.is_empty() && step.is_none() && strided).and_then(|t| t.inner()) {
+                let z = self.size(&to);
+                let one = |a: &Acc| a.low % z == 0 && a.k.iter().all(|k| k.0 % z == 0) && a.ty.as_ref().map_or(true, |t| self.size(t) == z && !t.is_float() == !to.is_float());
+                if z > 0 && self.cx.unit.record(&to).is_none() && accs.iter().all(one) {
+                    self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: to.pointer(), shift: 0, loaded: false });
+                    continue;
+                }
+            }
             if low < 0 {
                 continue;
             }
