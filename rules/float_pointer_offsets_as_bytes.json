@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_pointer_offsets_as_bytes",
-  "description": "A draft's byte offsets left on a word-typed global or pointer (`&X + 0x70`, `p += 0x30` on f32), written as byte arithmetic where the target adds that very constant (KMC GCC 2.7.2; judged 18641 -> 18351 on a 509-instruction menu screen).",
+  "description": "A draft's byte offsets left on a word- or halfword-typed global or on a word pointer (`&X + 0x70`, `(u16 *) &X - 0x84`, `&X[0] + 0x40`, `p += 0x30` on f32), written as byte arithmetic where the target adds that very constant. C scales such an offset by the element, so the draft forms another address. Cases (KMC GCC 2.7.2): 18641 -> 18351 on a 509-instruction menu screen; 4742 -> 4292 on m2c's draft of a 245-instruction camera routine whose globals are neighbours in one record.",
   "families": [
     "float_pointer_offsets_as_bytes"
   ],
@@ -11,34 +11,64 @@
   "order": 100,
   "sites": [
     {
-      "match": "(?<![\\w&)\\]] )(?<![\\w&)\\]])&\\s*(?P<x>@IDENT@)\\s*(?P<op>\\+)\\s*(?P<k>0x[0-9A-Fa-f]+)\\b",
+      "match": "\\((?P<ty>[su](?:16|32)|f32) \\*\\)\\s*&\\s*(?P<x>@IDENT@)(?P<z>(?:\\[0\\])?)\\s*(?P<op>\\+)\\s*(?P<k>0x[0-9A-Fa-f]+)\\b",
       "where": [
         {
           "declared_as": {
             "group": "x",
-            "type": "(?P<ty>f32|s32|u32)"
+            "type": "(?:[su](?:8|16|32)|f32)(?: \\[\\w*\\])?"
           }
         },
         {
           "asm_matches": "^addiu \\$\\w+, \\$\\w+, {k}$"
         }
       ],
-      "replace": "({type_of:ty} *) ((s8 *) &{x} {op} {k})"
+      "replace": "({ty} *) ((s8 *) &{x}{z} {op} {k})"
     },
     {
-      "match": "(?<![\\w&)\\]] )(?<![\\w&)\\]])&\\s*(?P<x>@IDENT@)\\s*(?P<op>\\-)\\s*(?P<k>0x[0-9A-Fa-f]+)\\b",
+      "match": "\\((?P<ty>[su](?:16|32)|f32) \\*\\)\\s*&\\s*(?P<x>@IDENT@)(?P<z>(?:\\[0\\])?)\\s*(?P<op>\\-)\\s*(?P<k>0x[0-9A-Fa-f]+)\\b",
       "where": [
         {
           "declared_as": {
             "group": "x",
-            "type": "(?P<ty>f32|s32|u32)"
+            "type": "(?:[su](?:8|16|32)|f32)(?: \\[\\w*\\])?"
           }
         },
         {
           "asm_matches": "^addiu \\$\\w+, \\$\\w+, -{k}$"
         }
       ],
-      "replace": "({type_of:ty} *) ((s8 *) &{x} {op} {k})"
+      "replace": "({ty} *) ((s8 *) &{x}{z} {op} {k})"
+    },
+    {
+      "match": "(?<![\\w&)\\]] )(?<![\\w&)\\]])&\\s*(?P<x>@IDENT@)(?P<z>(?:\\[0\\])?)\\s*(?P<op>\\+)\\s*(?P<k>0x[0-9A-Fa-f]+)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<ty>f32|[su]32|[su]16)(?: \\[\\w*\\])?"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, {k}$"
+        }
+      ],
+      "replace": "({type_of:ty} *) ((s8 *) &{x}{z} {op} {k})"
+    },
+    {
+      "match": "(?<![\\w&)\\]] )(?<![\\w&)\\]])&\\s*(?P<x>@IDENT@)(?P<z>(?:\\[0\\])?)\\s*(?P<op>\\-)\\s*(?P<k>0x[0-9A-Fa-f]+)\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<ty>f32|[su]32|[su]16)(?: \\[\\w*\\])?"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, -{k}$"
+        }
+      ],
+      "replace": "({type_of:ty} *) ((s8 *) &{x}{z} {op} {k})"
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*(?P<op>\\+)=\\s*(?P<k>0x[0-9A-Fa-f]+)\\s*;",
