@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "float_bits_argument_prototype",
+  "description": "A float literal m2c passes as its bits after an address, to a callee it leaves unprototyped: `s32 f(); .. f(&sp20, 0x3E800000);` becomes `s32 f(void *, f32); .. f(&sp20, 0.25f);`. Both load the word with one `lui`, but GCC 2.7.2 puts the float constant's before the address in the jal's slot (`lui $a1, (0x3E800000 >> 16); jal f; addiu $a0, $sp, 0x20`), the integer's after it. A prototype alone would convert the integer. One N64 name-entry screen (KMC GCC 2.7.2 -O2 -g, 266 instructions): 120 -> 0, its last step.",
+  "families": [
+    "float_bits_argument_prototype"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<fn>@IDENT@)\\((?P<p>&?@IDENT@),[ \\t]*(?P<k>0x(?:3[A-F]|4[0-6]|B[A-F]|C[0-6])[0-9A-F]{2}0000)\\)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lui \\$a1, \\((?P<bits>{k}) >> 16\\)$\\njal \\S+\\naddiu \\$a0, \\$sp, 0x[0-9A-F]+$"
+        }
+      ],
+      "replace": "{fn}({p}, {asm:bits:f32})"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|int|M2C_UNK)[ \\t*]+)@SAME:fn@[ \\t]*\\([ \\t]*\\)[ \\t]*;",
+      "replace": "{head}{same:fn}(void *, f32);"
+    }
+  ],
+  "children": {
+    "all": "float_bits_argument_prototype",
+    "require_all_sites": true
+  }
+}
