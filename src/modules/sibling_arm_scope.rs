@@ -170,7 +170,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         .iter()
         .map(|p| re(&format!(r"\*\s*{}\s*;", escape(p).iter().collect::<String>())))
         .collect();
-    for (_, child) in local_web_split::variants(source, name) {
+    for (_, child) in local_web_split::splits(source, name) {
         if unscoped.iter().any(|r| r.search(&child, 0).is_none()) {
             bases.push((child, true));
         }

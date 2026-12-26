@@ -247,7 +247,7 @@ fn tail_variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, 
         return Ok(vec![]);
     }
     let mut out: Vec<Text> = vec![copies[0].clone()];
-    out.extend(local_web_split::variants(&copies[0], name).into_iter().map(|(_, c)| c));
+    out.extend(local_web_split::splits(&copies[0], name).into_iter().map(|(_, c)| c));
     out.extend(copies[1..].iter().cloned());
     out.truncate(LIMIT);
     Ok(out.into_iter().map(|x| (TAIL_FAMILY.to_string(), x)).collect())
