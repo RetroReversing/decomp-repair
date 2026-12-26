@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "if_ne_zero_cleanup_return_flip",
+  "description": "A trailing guard `if (E != 0) { S; return A; } S; return B;` with the same single cleanup statement `S;` in both returning exits, flipped to `if (E == 0) { S; return B; } S; return A;` when the target MIPS assembly branches with `beqz`. In KMC GCC 2.7.2, flipping the test reverses the branch polarity (`bnez` -> `beqz`) and the order of the two return-constant blocks at the shared epilogue. Case: N64 `func_80061090` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 142 instructions): 5120 -> 0 (fixing `bnez` -> `beqz` and the `return 0`/`return 6` epilogue order).",
+  "families": [
+    "if_ne_zero_cleanup_return_flip",
+    "if_ne_zero_cleanup_return_flip_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<e>@IDENT@@PARENS@|@PARENS@|@IDENT@) != 0\\) \\{\\n(?P<in>[ \\t]+)(?P<s>[^;{}]+;)\\n(?P=in)return (?P<a>[^;{}]+);\\n(?P=lead)\\}\\n(?P=lead)(?P=s)\\n(?P=lead)return (?P<b>[^;{}]+);",
+      "where": [],
+      "replace": "{lead}if ({e} == 0) {\n{in}{s}\n{in}return {b};\n{lead}}\n{lead}{s}\n{lead}return {a};"
+    }
+  ],
+  "children": {
+    "all": "if_ne_zero_cleanup_return_flip",
+    "each": {
+      "family": "if_ne_zero_cleanup_return_flip_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
