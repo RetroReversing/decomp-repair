@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "twin_byte_cursors_record_step",
+  "description": "A loop over an array of records walked by two byte cursors taken from a member's address, `a = r->m; b = a; do { j++; x = *(s16 *)(a - 6); y = *(s16 *)(a - 4); a = b + 0x3C; f(.., b, ..); b = a; } while (..)`, written on the record pointer itself: `do { x = *(s16 *)(r->m - 6); y = *(s16 *)(r->m - 4); b = r->m; f(.., b, ..); j++; r = (void *) ((char *) r + 0x3C); } while (..)` (`r++` when that is the record size). With the member's address set after the reads GCC's loop pass makes the one address register the target has, `r->m`, reads the other members off it and steps it from itself; two cursors step one from the other (`addiu $s0, $a1, 0x3c`). The counter's step stands before the pointer's at the loop's end: the other order is 210, a step at the head 260. Case: a 70-instruction N64 vertex transform walker (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 5 -> 0.",
+  "families": [
+    "twin_byte_cursors_record_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<i0>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<r>@IDENT@)->(?P<m>@IDENT@);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=a);[ \\t]*\\n(?P<do>[ \\t]*do\\s*\\{[ \\t]*\\n)(?P<i>[ \\t]*)(?P<j>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1);[ \\t]*\\n(?P<x>[ \\t]*@IDENT@[ \\t]*=[ \\t]*\\*\\([\\w ]+\\*\\)[ \\t]*\\()(?P=a)(?P<k1>[ \\t]*[-+][ \\t]*\\w+\\);[ \\t]*\\n)(?P<y>[ \\t]*@IDENT@[ \\t]*=[ \\t]*\\*\\([\\w ]+\\*\\)[ \\t]*\\()(?P=a)(?P<k2>[ \\t]*[-+][ \\t]*\\w+\\);[ \\t]*\\n)[ \\t]*(?P=a)[ \\t]*=[ \\t]*(?P=b)[ \\t]*\\+[ \\t]*(?P<s>0[xX][0-9a-fA-F]+|\\d+);[ \\t]*\\n(?P<call>[ \\t]*@IDENT@@PARENS@;[ \\t]*\\n)[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P=a);[ \\t]*\\n(?P<end>[ \\t]*\\}[ \\t]*while\\b[^;{}]*;)(?![^{}]*(?<![\\w.>])(?P=r)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{a}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "a"
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "replace": "{do}{x}{r}->{m}{k1}{y}{r}->{m}{k2}{i}{b} = {r}->{m};\n{call}{i}{j}++;\n{i}{r} = (void *) ((char *) {r} + {s});\n{end}"
+    }
+  ],
+  "children": {
+    "all": "twin_byte_cursors_record_step"
+  }
+}
