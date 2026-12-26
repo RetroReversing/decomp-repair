@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "j",
+            "b"
+          ]
+        }
+      ]
+    }
+  ],
+  "id": "if_arm_loop_exit_returns_with_count_copy",
+  "description": "if_arm_loop_exit_returns_function_tail's loop exit together with what it makes visible: the other arm reads a copy of the tested count (`m = n;` before `if (!(n & 1))`), all but its last subtracted half, `k - n / 2`, which reads the count itself. With the loop's end note before the arm's label GCC 2.7.2's cse no longer knows m == n there, so the target keeps the copy (`move $v1, $a1`), n in a saved register, and halves n a second time before the loop. Each half alone is no better. Case: a puzzle game's score popup, digits laid out from the middle (SN GCC 2.7.2, 261 instructions), together with the digit offsets' spelling 2829 -> 0.",
+  "families": [
+    "if_arm_loop_exit_returns_with_count_copy"
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\bvoid[ \\t]+$",
+      "present": true,
+      "required": true,
+      "replace": "void "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<cond>[^\\n;{}]*\\b(?P<n>@IDENT@) (?:& 1|% 2)\\b[^\\n;{}]*)\\) \\{\\n(?P<head>(?:(?!\\bdo \\{)[^{}])*)(?P<ind>[ \\t]*)do \\{\\n(?P<loop>@BODY@)\\} while \\((?P<test>[^;\\n]+)\\);\\n(?P=lead)\\} else \\{\\n(?P<early>[\\s\\S]*)(?P<late>- (?P=n) / 2\\b)(?P<rest>[^{}]*\\} while \\([^;\\n]+\\);\\n)(?P=lead)\\}\\n(?P<tail>(?P=lead)[^\\s{}][^{}]*;[ \\t]*\\n)(?P<end>\\s*\\}?\\s*)\\Z",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?P<ty>s16|u16|short|s8|u8|s32|int)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "return"
+          }
+        }
+      ],
+      "declare": "{type_of:ty} {n}__copy;",
+      "substitute": [
+        {
+          "group": "early",
+          "match": "(?<![\\w.>&]){n} / 2\\b",
+          "replace": "{n}__copy / 2"
+        },
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){n} / 2\\b",
+          "replace": "{n}__copy / 2",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{n}__copy = {n};\n{lead}if ({cond}) {\n{head}{ind}for (;;) {\n{loop}    if (!({test})) {\n{tail}{ind}        return;\n{ind}    }\n{ind}}\n{lead}} else {\n{early}{late}{rest}{lead}}\n{tail}{end}"
+    }
+  ],
+  "children": {
+    "require_all_sites": true,
+    "all": "if_arm_loop_exit_returns_with_count_copy"
+  }
+}

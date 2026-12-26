@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "id": "odd_half_step_offset_kept_apart",
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "description": "A value plus or minus an odd multiple of half a step whose offset the target finishes in its own register before the add (`sll r; addiu r, r, 4; subu v, v, r`). `v - (E * 2 + 1) * 4` gives `ori r, r, 4` (combine sees the shifted sum's low bits are clear) and `v - (E * 8 + 4)` is folded to `(v - 4) - E * 8`: with the step unsigned, `v - (E * 8u + 4)`, neither happens. `v + E * 8 - 4` adds the constant last: `v + (E * 2 - 1) * 4` adds it to the offset. Case: a puzzle game's score popup (SN GCC 2.7.2, 261 instructions), 200 -> 0 and 65 -> 0 as last steps.",
+  "families": [
+    "odd_half_step_offset_kept_apart",
+    "odd_half_step_offset_kept_apart_one"
+  ],
+  "sites": [
+    {
+      "match": "- \\((?P<e>@PARENS@) \\* 2 \\+ 1\\) \\* (?P<k>\\d+)(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, \\d+\\naddiu (?P=r), (?P=r), {=k:x}\\n(?:[^\\n]+\\n)?subu \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "- ({e} * {=k * 2}u + {k})"
+    },
+    {
+      "match": "- \\((?P<e>@PARENS@) \\* (?P<s>\\d+) \\+ (?P<k>\\d+)\\)(?! \\*)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, \\d+\\naddiu (?P=r), (?P=r), {=k:x}\\n(?:[^\\n]+\\n)?subu \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "- ({e} * {s}u + {k})"
+    },
+    {
+      "match": "\\+ (?P<e>@PARENS@) \\* (?P<s>8|16|32|64) - (?P<k>4|8|16|32);",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$\\w+, \\d+\\naddiu (?P=r), (?P=r), -{=k:x}\\n(?:[^\\n]+\\n)?addu \\$\\w+, \\$\\w+, (?P=r)$"
+        },
+        {
+          "group_compares": {
+            "group": "s",
+            "op": ">",
+            "than": "k"
+          }
+        }
+      ],
+      "replace": "+ ({e} * {=s / k} - 1) * {k};"
+    }
+  ],
+  "children": {
+    "all": "odd_half_step_offset_kept_apart",
+    "each": {
+      "family": "odd_half_step_offset_kept_apart_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

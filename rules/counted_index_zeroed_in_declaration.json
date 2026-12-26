@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "id": "counted_index_zeroed_in_declaration",
-  "description": "An append index set to zero right before the loop that stores through it (`k = 0; .. list[k++] = v;`), set in its declaration instead (`s32 k = 0;`). The target builds the store cursor from a register (`move $v0, $sN; sll $v0, $v0, 2; addu $v1, $v0, $list`) where ours starts it at the list itself: GCC 2.8.1 knows a zero set inside the block and folds the scaled index away, and a zero set at function entry is past a loop it cannot see through.",
+  "description": "An append index set to zero right before the loop that stores through it (`k = 0; .. list[k++] = v;`), set in its declaration instead (`s32 k = 0;`). The target builds the store cursor from a register (`move $v0, $sN; sll $v0, $v0, 2; addu $v1, $v0, $list`) where ours starts it at the list itself: GCC 2.8.1 knows a zero set inside the block and folds the scaled index away, and a zero set at function entry is past a loop it cannot see through. The index may be a halfword, and stepped in the statement after the store (`buf[n] = c; n++;`): SN GCC 2.7.2 then clears its saved register in the prologue, before the calls the loop comes after (a puzzle game's score popup, 445 -> 0 as the last step).",
   "families": ["counted_index_zeroed_in_declaration"],
   "archs": ["mips"],
   "order": 70,
   "gate": [{"asm_has": ["sll"]}],
   "sites": [
     {
-      "match": "(?P<lead>\\n[ \\t]*)(?P<type>s32|u32|int) (?P<k>@IDENT@);(?P<mid>[\\s\\S]*?)\\n[ \\t]*(?P=k)\\s*=\\s*0;(?P<tail>[\\s\\S]*?\\[\\s*(?P=k)\\+\\+\\s*\\])",
+      "match": "(?P<lead>\\n[ \\t]*)(?P<type>s16|u16|s32|u32|int) (?P<k>@IDENT@);(?P<mid>[\\s\\S]*?)\\n[ \\t]*(?P=k)\\s*=\\s*0;(?P<tail>[\\s\\S]*?\\[\\s*(?P=k)(?:\\+\\+\\s*\\]|\\s*\\] = [^;{}]*;\\s*(?P=k)\\+\\+;))",
       "replace": "{lead}{type} {k} = 0;{mid}{tail}"
     }
   ],

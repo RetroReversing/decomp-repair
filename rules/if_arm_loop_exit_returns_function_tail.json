@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "j",
+            "b"
+          ]
+        }
+      ]
+    }
+  ],
+  "id": "if_arm_loop_exit_returns_function_tail",
+  "description": "A void function's `if (c) { ..; do { LOOP } while (t); } else { .. } TAIL` whose first arm's loop leaves the function itself: `for (;;) { LOOP if (!(t)) { TAIL return; } }`, the tail written out at the loop's exit (cross-jumping merges the two copies again, so no instruction is added). GCC 2.7.2's cse follows a branch into the other arm only when a BARRIER stands right before its label (cse.c, cse_end_of_basic_block); the loop's end note now stands between them, so the other arm no longer knows what was computed before the test: it computes a value again, or reads a copy of a variable through the copy's own register. Often worse alone: if_arm_loop_exit_returns_with_count_copy offers it with such a copy. Case: a puzzle game's score popup (SN GCC 2.7.2, 261 instructions).",
+  "families": [
+    "if_arm_loop_exit_returns_function_tail"
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\bvoid[ \\t]+$",
+      "present": true,
+      "required": true,
+      "replace": "void "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<cond>[^\\n;{}]*)\\) \\{\\n(?P<head>(?:(?!\\bdo \\{)[^{}])*)(?P<ind>[ \\t]*)do \\{\\n(?P<loop>@BODY@)\\} while \\((?P<test>[^;\\n]+)\\);\\n(?P=lead)\\} else \\{\\n(?P<other>@BODY@)(?P=lead)\\}\\n(?P<tail>(?P=lead)[^\\s{}][^{}]*;[ \\t]*\\n)(?P<end>\\s*\\}?\\s*)\\Z",
+      "replace": "{lead}if ({cond}) {\n{head}{ind}for (;;) {\n{loop}    if (!({test})) {\n{tail}{ind}        return;\n{ind}    }\n{ind}}\n{lead}} else {\n{other}{lead}}\n{tail}{end}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "return"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "require_all_sites": true,
+    "all": "if_arm_loop_exit_returns_function_tail"
+  }
+}

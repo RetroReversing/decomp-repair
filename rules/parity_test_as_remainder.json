@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "parity_test_as_remainder",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "andi"
+          ]
+        }
+      ]
+    }
+  ],
+  "description": "A counter's parity test, `!(n & 1)`, written as a remainder, `n % 2 == 0`. The instructions are the same (`andi v, r, 1`) but in GCC 2.7.2 the remainder's operand keeps the counter's own register where the mask is given the register of the sum the counter was just set from (`andi $v0, $a1, 1` for the target's `andi $v0, $s1, 1`). Case: a puzzle game's score popup (SN GCC 2.7.2), 5 -> 0.",
+  "families": [
+    "parity_test_as_remainder"
+  ],
+  "sites": [
+    {
+      "match": "!\\((?P<n>@IDENT@) & 1\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s8|s16|s32|short|int"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0x1$"
+        }
+      ],
+      "replace": "{n} % 2 == 0"
+    },
+    {
+      "match": "\\((?P<n>@IDENT@) & 1\\) == 0\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s8|s16|s32|short|int"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0x1$"
+        }
+      ],
+      "replace": "{n} % 2 == 0"
+    },
+    {
+      "match": "\\bif \\((?P<n>@IDENT@) & 1\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s8|s16|s32|short|int"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0x1$"
+        }
+      ],
+      "replace": "if ({n} % 2 != 0)"
+    }
+  ],
+  "children": {
+    "all": "parity_test_as_remainder"
+  }
+}
