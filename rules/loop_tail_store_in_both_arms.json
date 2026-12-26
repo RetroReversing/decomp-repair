@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "loop_tail_store_in_both_arms",
+  "description": "A loop body that ends in `if (C) { A } S;`, S one store of a sum or an element's address to memory, written with the store in both ways out: `if (C) { A S } else { S }`. The program is the same, and GCC's jump pass merges the two stores back into one, but the loop's reduced pointers and offsets have been counted at two uses more by then, so global.c gives them their registers before the counter and the kept key. Seen under KMC GCC 2.7.2 -O2 (`beql` with the address sum in its slot, the same sum again in the arm, one store after both).",
+  "families": [
+    "loop_tail_store_in_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<test>@PARENS@)[ \\t]*\\{(?P<arm>@BODY@)\\}[ \\t]*\\n(?P<sl>[ \\t]*)(?P<store>(?P<dst>[^=;{}\\n]*(?:->|\\]|\\*)[^=;{}\\n]*?)[ \\t]*=(?!=)[ \\t]*(?P<val>[^=;{}\\n]*(?:\\+|&@IDENT@\\[)[^=;{}\\n]*);)[ \\t]*\\n(?=[ \\t]*\\})",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}if {test} {{arm}    {store}\n{lead}} else {\n{lead}    {store}\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "loop_tail_store_in_both_arms"
+  }
+}

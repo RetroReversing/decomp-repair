@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "counted_for_guard_by_equal_local",
+  "description": "A counted `for` whose counter starts at the literal another local was just set to, `n = 1; k = ..; for (i = 1; i < N; i++) { .. n++; .. }`, behind a first test written on that local: `if (n < N) for (i = 1; i < N; i++) { .. }`. Same program: both hold the literal. GCC's cse tests the loop's entry on whichever equal register lives longer, so a counter shared with a later loop takes the test (`slt $v0, $a1, $s1`) where the target tests the other local's saved register and sets the counter after it (`slt $v0, $s0, $s1; beqz $v0; addiu $a3, $zero, 1`). Seen under KMC GCC 2.7.2 -O2.",
+  "families": [
+    "counted_for_guard_by_equal_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?\\d+|0[xX][0-9a-fA-F]+)[ \\t]*;[ \\t]*\\n(?:[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n]*;[ \\t]*\\n)?)(?P<fl>[ \\t]*)(?P<for>for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;[ \\t]*(?P=i)[ \\t]*(?P<op><=?|!=)[ \\t]*(?P<lim>[\\w.>\\-]+)[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "n",
+              "lim"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{head}{fl}if ({n} {op} {lim}) {for}"
+    }
+  ],
+  "children": {
+    "all": "counted_for_guard_by_equal_local"
+  }
+}
