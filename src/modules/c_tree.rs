@@ -677,13 +677,6 @@ impl<'a> Parser<'a> {
                 self.need(")")?;
                 return Some(E::SizeOf(ty));
             }
-            // `sizeof(local)`: kept as a call, so that whoever renames or removes the local sees it
-            if self.is("(") {
-                self.i += 1;
-                let e = self.expr()?;
-                self.need(")")?;
-                return Some(E::Call(Box::new(id("sizeof")), vec![e]));
-            }
             return None;
         }
         self.postfix()
@@ -1463,13 +1456,5 @@ mod tests {
         assert!(out.starts_with("s32 k;\nstruct P") && out.contains(";\nvoid f(f32 x) {\n    struct P p;"), "{out}");
         assert!(out.contains("p.a = __builtin_fabsf(x);") && out.ends_with("}\ns32 z;\n"), "{out}");
         assert!(read(&cs("void f(void) {\n    __builtin_trap();\n}\n"), &[], "f").is_none());
-    }
-
-    #[test]
-    fn the_size_of_a_local_is_read() {
-        let source = cs("void f(void) {\n    s32 r[4];\n\n    g(r, sizeof(r), sizeof(s32));\n}\n");
-        let (unit, func) = read(&source, &[], "f").unwrap();
-        let out: String = rewritten(&source, &unit, &func, &func.body).into_iter().collect();
-        assert!(out.contains("g(r, sizeof(r), sizeof(s32));"), "{out}");
     }
 }
