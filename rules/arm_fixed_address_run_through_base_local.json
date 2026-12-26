@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "arm_fixed_address_run_through_base_local",
+  "description": "A run of stores m2c spells at consecutive fixed addresses, `*(s16 *)0x07000000 = x; *(s16 *)0x07000002 = y; ..` (an OAM entry, a register block), written through one local pointer set at the head of the function: the target keeps the base in a register across the code above and stores with offsets. The second site writes a byte parameter stored as `(s16) argN` as a full word parameter masked at the store (`argN & 0xFF`), which GCC ANDs at the use instead of narrowing at entry. Case: a GBA cheat device's sprite cursor (46 instructions, GCC 3.0 -Os): 2155 -> 660 by the base pointer, 2180 (worse) by the mask alone, 0 with both.",
+  "families": [
+    "arm_fixed_address_run_through_base_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "strh",
+        "str",
+        "strb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)\\*\\((?P<t>[su]16|[su]32|[su]8) \\*\\)\\s*(?P<a>0x[0-9A-Fa-f]+) = (?P<x>[^;\\n]+);[ \\t]*\\n[ \\t]*\\*\\((?P=t) \\*\\)\\s*(?P<b>0x[0-9A-Fa-f]+) = (?P<y>[^;\\n]+);[ \\t]*\\n[ \\t]*\\*\\((?P=t) \\*\\)\\s*(?P<c>0x[0-9A-Fa-f]+) = (?P<z>[^;\\n]+);[ \\t]*\\n",
+      "declare": "{t} *__regs_{a} = ({t} *) {a};",
+      "replace": "{ind}__regs_{a}[({a} - {a}) / sizeof({t})] = {x};\n{ind}__regs_{a}[({b} - {a}) / sizeof({t})] = {y};\n{ind}__regs_{a}[({c} - {a}) / sizeof({t})] = {z};\n",
+      "substitute": [
+        {
+          "group": "x",
+          "match": "\\((?:s16|u16)\\) (?P<n>arg\\d)\\b",
+          "replace": "{n} & 0xFF",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)\\*\\((?P<t>[su]16|[su]32|[su]8) \\*\\)\\s*(?P<a>0x[0-9A-Fa-f]+) = (?P<x>[^;\\n]+);[ \\t]*\\n[ \\t]*\\*\\((?P=t) \\*\\)\\s*(?P<b>0x[0-9A-Fa-f]+) = (?P<y>[^;\\n]+);[ \\t]*\\n",
+      "declare": "{t} *__regs_{a} = ({t} *) {a};",
+      "replace": "{ind}__regs_{a}[({a} - {a}) / sizeof({t})] = {x};\n{ind}__regs_{a}[({b} - {a}) / sizeof({t})] = {y};\n",
+      "substitute": [
+        {
+          "group": "x",
+          "match": "\\((?:s16|u16)\\) (?P<n>arg\\d)\\b",
+          "replace": "{n} & 0xFF",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "arm_fixed_address_run_through_base_local"
+  }
+}
