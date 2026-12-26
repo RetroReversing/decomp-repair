@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "stepped_copy_clamp_result_local",
+  "description": "m2c's clamp of a stepped value with the two locals the wrong way round, `t = v - K; if (x >= t) { v = t; } else { v = E; } f(v);`: the target steps v in its own saved register (`addu $s0, $s0, $v0; sltu $v0, $v1, $s0`), works each arm out in a scratch register and copies that back into v once after the join (`move $v0, $s0` in one arm, `and $v0, ..` in the other, then `move $s0, $v0; jal; move $a0, $s0`), so v is stepped in place and t is the clamp's result: `v -= K; if (x >= v) { t = v; } else { t = E; } v = t; f(v);`. A search that held v's copy alive by declaring the call's one argument `volatile long long` gets that prototype back as a word in the same child, since the wide argument is worse once the copy is there (KMC GCC 2.7.2, a 79-instruction N64 resource loader: 120 -> 0 from the plain draft, 30 -> 0 from the search's best, where every other family stopped at 30).",
+  "families": ["stepped_copy_clamp_result_local"],
+  "archs": ["mips"],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?<![\\w.>*])(?P<t>@IDENT@)\\s*=\\s*(?P<v>@IDENT@)\\s*(?P<op>[-+])\\s*(?P<k>0[xX][0-9A-Fa-f]+[uU]?|\\d+[uU]?)\\s*;(?P<g0>\\s*)if\\s*\\(\\s*(?P<x>(?:(?!\\b(?:(?P=v)|(?P=t))\\b)[^;{}<>=!&|?])+?)\\s*(?P<c>>=|<=|<|>)\\s*(?P=t)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=t)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<e>(?:(?!\\b(?:(?P=v)|(?P=t))\\b)[^;{}=])+?)\\s*;\\s*\\}(?P<g1>\\s*)(?P<r>(?:@IDENT@\\s*=\\s*)?)(?P<f>@IDENT@)(?=\\s*\\(\\s*(?P=v)\\s*\\)\\s*;(?![\\s\\S]*\\b(?P=t)\\b))",
+      "where": [
+        {"declared_as": {"group": "v", "type": "s32|u32|int|unsigned int"}},
+        {"declared_as": {"group": "t", "type": "s32|u32|int|unsigned int"}},
+        {"asm_matches": "^(?:addu|addiu|subu) (?P<s>\\$\\w+), (?P=s), [^\\n]+\\nsltu? \\$\\w+, \\$\\w+, (?P=s)\\n[\\s\\S]{0,90}?^(?:addu \\$\\w+, (?P=s), \\$zero|move \\$\\w+, (?P=s))\\n[\\s\\S]{0,90}?^(?:addu (?P=s), \\$\\w+, \\$zero|move (?P=s), \\$\\w+)$"}
+      ],
+      "replace": "{v} {op}= {k};{g0}if ({x} {c} {v}) { {t} = {v}; } else { {t} = {e}; }{g1}{v} = {t};{g1}{r}{f}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\b@SAME:f@\\s*\\(\\s*)volatile\\s+long\\s+long(?=\\s*\\)\\s*;)",
+      "replace": "{head}s32"
+    }
+  ],
+  "children": {"all": "stepped_copy_clamp_result_local"}
+}
