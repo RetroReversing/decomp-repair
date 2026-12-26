@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "arm_switch_arm_constant_store_through_local",
+  "description": "A switch arm that stores a constant through a stepped pointer and then assigns something else (`*p++ = 0x15; o.kind = c; break;`, or the two the other way round), written with the constant in a local set first: `arm_stored = 0x15; o.kind = c; *p++ = arm_stored; break;`. Every arm at once; where the other value is itself a constant, its store stays first and the local is set after it. Thumb GCC 3.0 then loads the constant before the other store and the arms share one byte store with its step, as in the target. Case: a GBA command packet builder (gcc-3.0-gba -Os), 690 -> 0.",
+  "families": [
+    "arm_switch_arm_constant_store_through_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*(?P<p>@IDENT@)\\+\\+[ \\t]*=[ \\t]*(?P<k>(?:-?0x[0-9A-Fa-f]+|-?[0-9]+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<other>[A-Za-z_][\\w.\\[\\]>-]*[ \\t]*=(?![ \\t]*(?:-?0x[0-9A-Fa-f]+|-?[0-9]+)[ \\t]*;)[ \\t]*[^;{}=\\n]+;)[ \\t]*\\n(?P<tail>[ \\t]*break[ \\t]*;)",
+      "declare": "s32 arm_stored;",
+      "replace": "{lead}arm_stored = {k};\n{lead}{other}\n{lead}*{p}++ = arm_stored;\n{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<other>[A-Za-z_][\\w.\\[\\]>-]*[ \\t]*=(?![ \\t]*(?:-?0x[0-9A-Fa-f]+|-?[0-9]+)[ \\t]*;)[ \\t]*[^;{}=\\n]+;)[ \\t]*\\n[ \\t]*\\*(?P<p>@IDENT@)\\+\\+[ \\t]*=[ \\t]*(?P<k>(?:-?0x[0-9A-Fa-f]+|-?[0-9]+))[ \\t]*;[ \\t]*\\n(?P<tail>[ \\t]*break[ \\t]*;)",
+      "declare": "s32 arm_stored;",
+      "replace": "{lead}arm_stored = {k};\n{lead}{other}\n{lead}*{p}++ = arm_stored;\n{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*(?P<p>@IDENT@)\\+\\+[ \\t]*=[ \\t]*(?P<k>(?:-?0x[0-9A-Fa-f]+|-?[0-9]+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<other>[A-Za-z_][\\w.\\[\\]>-]*[ \\t]*=[ \\t]*(?:-?0x[0-9A-Fa-f]+|-?[0-9]+)[ \\t]*;)[ \\t]*\\n(?P<tail>[ \\t]*break[ \\t]*;)",
+      "declare": "s32 arm_stored;",
+      "replace": "{lead}{other}\n{lead}arm_stored = {k};\n{lead}*{p}++ = arm_stored;\n{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<other>[A-Za-z_][\\w.\\[\\]>-]*[ \\t]*=[ \\t]*(?:-?0x[0-9A-Fa-f]+|-?[0-9]+)[ \\t]*;)[ \\t]*\\n[ \\t]*\\*(?P<p>@IDENT@)\\+\\+[ \\t]*=[ \\t]*(?P<k>(?:-?0x[0-9A-Fa-f]+|-?[0-9]+))[ \\t]*;[ \\t]*\\n(?P<tail>[ \\t]*break[ \\t]*;)",
+      "declare": "s32 arm_stored;",
+      "replace": "{lead}{other}\n{lead}arm_stored = {k};\n{lead}*{p}++ = arm_stored;\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "arm_switch_arm_constant_store_through_local"
+  }
+}
