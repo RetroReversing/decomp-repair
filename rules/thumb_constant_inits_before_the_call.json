@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_inits_before_the_call",
+  "description": "Constant initialisers of integer locals written after a call that fills a pointer (`t = alloc(n); G = t; step = 0xACC9; value = 0; count = 1; for (i = 0; ...`), written before the call, the loop's start among them: `step = 0xACC9; value = 0; i = 0; count = 1; t = alloc(n); G = t; for (; ...`. The target keeps the four loop values in saved registers (r4-r7) although they are set after the `bl` (the scheduler moves the constants past the call), and the call's result stays in r0 through the loop. A 57-instruction GBA function (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi): 1260 -> 0.",
+  "families": [
+    "thumb_constant_inits_before_the_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 3005,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<call>[ \\t]+@IDENT@[ \\t]*=[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n(?:[ \\t]+@IDENT@[ \\t]*=[ \\t]*@IDENT@;[ \\t]*\\n)?)(?P<i1>[ \\t]+(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+);[ \\t]*\\n)(?P<i2>[ \\t]+(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+);[ \\t]*\\n)(?P<i3>[ \\t]+(?P<v3>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+);[ \\t]*\\n)(?P<ind>[ \\t]+)for[ \\t]*\\([ \\t]*(?P<fv>@IDENT@)[ \\t]*=[ \\t]*(?P<fc>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v1",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v2",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v3",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "fv",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i1}{i2}{ind}{fv} = {fc};\n{i3}{call}{ind}for (;"
+    },
+    {
+      "match": "^(?P<call>[ \\t]+@IDENT@[ \\t]*=[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n(?:[ \\t]+@IDENT@[ \\t]*=[ \\t]*@IDENT@;[ \\t]*\\n)?)(?P<i1>[ \\t]+(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+);[ \\t]*\\n)(?P<i2>[ \\t]+(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+);[ \\t]*\\n)(?P<i3>[ \\t]+(?P<v3>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+);[ \\t]*\\n)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v1",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v2",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v3",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i1}{i2}{i3}{call}"
+    },
+    {
+      "match": "^(?P<call>[ \\t]+@IDENT@[ \\t]*=[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n(?:[ \\t]+@IDENT@[ \\t]*=[ \\t]*@IDENT@;[ \\t]*\\n)?)(?P<i1>[ \\t]+(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+);[ \\t]*\\n)(?P<i2>[ \\t]+(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+);[ \\t]*\\n)(?P<ind>[ \\t]+)for[ \\t]*\\([ \\t]*(?P<fv>@IDENT@)[ \\t]*=[ \\t]*(?P<fc>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v1",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v2",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "fv",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i1}{ind}{fv} = {fc};\n{i2}{call}{ind}for (;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_constant_inits_before_the_call",
+      "max": 3
+    }
+  }
+}
