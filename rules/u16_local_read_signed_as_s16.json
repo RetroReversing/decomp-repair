@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "u16_local_read_signed_as_s16",
+  "description": "A `u16 v;` that every read casts to `s16` (`v = -1U; ... v = i; ... if ((s16) v == -1)`), declared as what it is read as: `s16 v;`. Both keep the same sixteen bits and every read is signed, so the program is the same. m2c takes the unsigned type from a halfword counter copied into it. GCC then loads a negative constant as 0xFFFF (`ori $s3, $zero, 0xFFFF`) where the target loads it sign-extended (`addiu $s3, $zero, -1`). Case: an N64 function that adds a record to the nearest zone and keeps the zone's number, -1 for none (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 321 instructions): 305 -> 165.",
+  "families": [
+    "u16_local_read_signed_as_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u16|unsigned short)\\s+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?\\(s16\\)\\s?(?P=v)\\b)(?![\\s\\S]*?(?<!\\(s16\\))(?<!\\(s16\\) )(?<![\\w.>])(?P=v)\\b(?!\\s*=(?!=)))",
+      "replace": "{lead}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "u16_local_read_signed_as_s16"
+  }
+}

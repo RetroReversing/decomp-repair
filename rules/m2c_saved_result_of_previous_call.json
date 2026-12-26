@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_saved_result_of_previous_call",
+  "description": "m2c gives an integer result to the wrong one of two neighbouring calls when it is copied to a saved register in the second call's delay slot (`jal F; ..; jal G; move $sN, $v0`): the draft has `F(args); r = G();`, often with F and G declared `void F(..); s32 G(void);` to suit, where the source was `r = F(args); G();`. F is called through a cast so that the draft's own `void` prototype still compiles. m2c_discarded_call_result_shift is the float form (`mov.s $fs2, $fv0`) of runs of one callee. Case: a 131-instruction N64 EEPROM writer that unlocks its message queue between osEepromLongWrite and the use of its result (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 4255 -> 4195 alone and the last wrong call of the program.",
+  "families": [
+    "m2c_saved_result_of_previous_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[^;\\n]*)\\);\\n[ \\t]*(?P<r>@IDENT@) = (?P<g>@IDENT@)\\([ \\t]*\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jal \\w+\\n(?!(?:addu|move|or) \\$s\\d, \\$v0)[^\\n]*\\njal \\w+\\n(?:addu|move|or) \\$s\\d, \\$v0(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{ind}{r} = ((s32 (*)()) {f})({args});\n{ind}{g}();"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_saved_result_of_previous_call",
+      "max": 4
+    }
+  }
+}

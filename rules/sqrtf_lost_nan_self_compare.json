@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sqrtf_lost_nan_self_compare",
+  "description": "A float copy tested against itself with a call on the failing arm, `v = x; if (v != v) { p->m = z; v = f(x, junk); }`, in C that no longer has the square root the target does: the compiler's own `sqrtf` (`sqrt.s; c.eq.s; bc1t; jal sqrtf`) with the root dropped when a search replaced `sqrtf` by the callee's address name. It becomes `p->m = z; v = sqrtf(x);`: the store was written before the call and scheduled into the branch's slot, and the arguments after the first are leftover registers. Without the root the C is another program, so nothing downstream can match. Case: a 72-instruction N64 bounding-box set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 675 -> 540, from where m2c_value_temporaries_readback and local_web_split reach 0. sqrtf_nan_fallback and sqrtf_nan_fallback_store_first want the sqrtf call still there.",
+  "families": [
+    "sqrtf_lost_nan_self_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<v>@IDENT@) = (?P<x>[^;{}\\n]+);\\s*if \\((?P=v) != (?P=v)\\) \\{\\s*(?P<store>(?![^;]*\\b(?P=v)\\b)[^;{}=]+ = [^;{}]+;)\\s*(?P=v) = (?P<f>@IDENT@)\\((?:(?P=v)|(?P=x))(?:, [^;{}\\n]*)?\\);\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{store}\n{lead}{v} = sqrtf({x});",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^sqrt\\.s [^\\n]+\\n(?:nop\\n)?(?:nop\\n)?c\\.eq\\.s [^\\n]+\\n(?:nop\\n)?(?:nop\\n)?bc1t "
+        },
+        {
+          "asm_matches": "^bc1t \\S+\\ns(?:w|h|b|wc1) [^\\n]+\\njal "
+        }
+      ]
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<v>@IDENT@) = (?P<x>[^;{}\\n]+);\\s*if \\((?P=v) != (?P=v)\\) \\{\\s*(?P=v) = (?P<f>@IDENT@)\\((?:(?P=v)|(?P=x))(?:, [^;{}\\n]*)?\\);\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{v} = sqrtf({x});",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^sqrt\\.s [^\\n]+\\n(?:nop\\n)?(?:nop\\n)?c\\.eq\\.s [^\\n]+\\n(?:nop\\n)?(?:nop\\n)?bc1t "
+        }
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:f32|float)[ \\t]+sqrtf\\s*\\(",
+    "text": "f32 sqrtf(f32);\n"
+  },
+  "children": {
+    "all": "sqrtf_lost_nan_self_compare"
+  }
+}

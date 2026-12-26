@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "void_call_result_read_as_unset_v0",
+  "description": "A call whose matched C returns nothing but leaves its last call's result in $v0, which m2c then reads as a local nothing sets: `void f(void); .. f(); i = 0; t = unset_v0; .. g(unset_v0, x);`. The caller used the result, so f returns a word: `s32 f(void); .. t = f();`, and `t` stands for the unset local at every later read. One constant set may stand between. unset_result_assigned_from_call takes the plain case and is at its ten sites; it leaves the later reads of the unset local. saved_result_dropped_call_argument then gives the last call the argument m2c lost. Case: an N64 briefing screen (KMC GCC 2.7.2), 320 -> 0 with that step.",
+  "families": [
+    "void_call_result_read_as_unset_v0"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\(\\);\\n(?P<mid>(?:[ \\t]*@IDENT@ = \\w+;\\n)?)[ \\t]*(?P<v>@IDENT@) = (?P<u>unset_v0);\\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){u}\\b",
+          "replace": "{v}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "u"
+      ],
+      "replace": "{l}{v} = {f}();\n{mid}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "companion": true,
+      "match": "^void (?P<f>@SAME:f@)\\((?P<a>[^;()]*)\\);",
+      "replace": "s32 {f}({a});"
+    }
+  ],
+  "children": {
+    "all": "void_call_result_read_as_unset_v0"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "biased_cursor_guarded_loop_record_walk",
+  "description": "A guarded counted loop whose cursor starts K elements into the first record, `i = 0; if (n != 0) { p = base + K; do { p[-1] ..; p[0] ..; i++; p += S; } while (i < n); }` (the strength-reduced form GCC's loop pass prints), written as the walk over whole records it came from: `w = base; for (i = 0; i < n; i++) { p = w + K; ..; w += S; }`. The loop pass then makes the biased pointer itself after the guard, and the base is loaded ahead of it (`lw $v0, 0($s0); lw $v1, 4($s0); beqz $v0; ..; addiu $a1, $v1, 0xC`). `!= 0` only for an unsigned counter, `> 0` for either; the cursor is read nowhere after the loop. Case: a 92-instruction N64 file-header loader (KMC GCC 2.7.2 -O2): 1040 -> 27, then call_buffer_stale_slot_trim 15 and tested_addend_sum_before_test 0; the library's best without it was 205.",
+  "families": [
+    "biased_cursor_guarded_loop_record_walk"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>[^;{}\\n]+?) != 0\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>[^;{}\\n]+?) \\+ (?P<k>\\d+|0x[0-9A-Fa-f]+);\\n[ \\t]*do \\{\\n(?![^{}]*\\b(?:continue|goto|break|return)\\b)(?![^{}]*\\b(?P=p)(?:\\+\\+|--| = | [-+]= )[^{}]*\\b(?P=p) \\+= )(?P<body>[^{}]*?;\\n)(?P<in>[ \\t]*)(?:(?P=i)\\+\\+|(?P=i) \\+= 1);\\n[ \\t]*(?P=p) \\+= (?P<s>\\w+);\\n[ \\t]*\\} while \\((?P=i) < (?P=n)\\);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:u8|u16|u32|unsigned int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ptr>\\w+ \\*)"
+          }
+        }
+      ],
+      "declare": "{type_of:ptr}__walk_{p};",
+      "replace": "{lead}__walk_{p} = {b};\n{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{in}{p} = __walk_{p} + {k};\n{body}{in}__walk_{p} += {s};\n{lead}}"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>[^;{}\\n]+?) > 0\\) \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P<b>[^;{}\\n]+?) \\+ (?P<k>\\d+|0x[0-9A-Fa-f]+);\\n[ \\t]*do \\{\\n(?![^{}]*\\b(?:continue|goto|break|return)\\b)(?![^{}]*\\b(?P=p)(?:\\+\\+|--| = | [-+]= )[^{}]*\\b(?P=p) \\+= )(?P<body>[^{}]*?;\\n)(?P<in>[ \\t]*)(?:(?P=i)\\+\\+|(?P=i) \\+= 1);\\n[ \\t]*(?P=p) \\+= (?P<s>\\w+);\\n[ \\t]*\\} while \\((?P=i) < (?P=n)\\);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:[su](?:8|16|32)|int|unsigned int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ptr>\\w+ \\*)"
+          }
+        }
+      ],
+      "declare": "{type_of:ptr}__walk_{p};",
+      "replace": "{lead}__walk_{p} = {b};\n{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{in}{p} = __walk_{p} + {k};\n{body}{in}__walk_{p} += {s};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "biased_cursor_guarded_loop_record_walk"
+  }
+}

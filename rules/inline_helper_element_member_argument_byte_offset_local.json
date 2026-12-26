@@ -1,0 +1,35 @@
+{
+ "schema": 1,
+ "id": "inline_helper_element_member_argument_byte_offset_local",
+ "description": "A call of a `static` or `inline` helper of the file whose first argument is an array member of a record element, `scale(s->nodes[i].world, k, c);`, given that argument as a byte offset held in a local: `{ s32 __off = i * sizeof(s->nodes[0]) + ((u8 *) s->nodes[0].world - (u8 *) &s->nodes[0]); scale((void *) (__off + (u8 *) s->nodes), k, c); }`. Same address. Written as the subscript, GCC forms the element's address and then adds the member's offset inside the inlined body, so the body's first access goes through the element pointer (`0x50($v1)`) before the member pointer exists; with the whole offset in one local the product and the member offset are one value (`i * size + 0x50`) added to the base once, and every access of the body is relative to the member. The member's offset and the element's size are written as C constant expressions, so the rule needs neither number. Case: a 880-instruction N64 skeleton node update (SN GCC 2.8.1 -O2 -mfp32) whose trailing matrix scale is such a helper: 205 -> 0.",
+ "families": [
+  "inline_helper_element_member_argument_byte_offset_local",
+  "inline_helper_element_member_argument_byte_offset_local_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 85,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<b>@IDENT@(?:->@IDENT@)?)\\[(?P<i>@IDENT@)\\]\\.(?P<m>@IDENT@), (?P<rest>[^;{}]*)\\);",
+   "where": [
+    {
+     "helper_like": {
+      "group": "f",
+      "definition": ".*"
+     }
+    }
+   ],
+   "replace": "{lead}{\n{lead}    s32 __off = {i} * sizeof({b}[0]) + ((u8 *) {b}[0].{m} - (u8 *) &{b}[0]);\n{lead}    {f}((void *) (__off + (u8 *) {b}), {rest});\n{lead}}"
+  }
+ ],
+ "children": {
+  "all": "inline_helper_element_member_argument_byte_offset_local",
+  "each": {
+   "family": "inline_helper_element_member_argument_byte_offset_local_one",
+   "when_sites_over": 1,
+   "max": 4
+  }
+ }
+}

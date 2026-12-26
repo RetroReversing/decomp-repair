@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "relocated_header_sections_pointer_base",
+  "description": "A loaded file's header relocated in place, `p->m0 = (s32 *) (base + (p->m0 - off));` for three section pointers with `base` a word: the target adds with the base first (`addu $v0, $s0, $v0`), so the base is a pointer, `(u8 *) base + ((s32) p->m0 - off)`. With it the two section addresses are stored in the owner before the first relocation (`q = base + K; owner->b = p; owner->c = q;`) and the first section's list is read after the last one, where a search had mixed them to make up for the operand order. The base alone gives 165 -> 150, the stores alone 540, the read alone 305; all three 0. Case: a 105-instruction N64 bank-file loader (KMC GCC 2.7.2 -O2 -mips3).",
+  "families": [
+    "relocated_header_sections_pointer_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<q>@IDENT@) = (?P<t>@IDENT@) \\+ (?P<k>\\w+);\\n(?P<ra>[ \\t]*[^;\\n]+? = \\([su]32 \\*\\) \\((?P=t) \\+ \\([^;\\n]+ - (?:(?P<o>@IDENT@))\\)\\);\\n)(?P<sq>[ \\t]*[^;=\\n]+ = (?P=q);\\n)(?P<v>[ \\t]*@IDENT@ = [^;=\\n]+;\\n)(?P<sp>[ \\t]*[^;=\\n]+ = @IDENT@;)(?P<fence>(?:\\s*@IDENT@:\\s*\\{\\s*\\}\\s*if \\(0\\)\\s*\\{\\s*goto @IDENT@;\\s*\\})?[ \\t]*\\n)(?P<rb>[ \\t]*[^;\\n]+? = \\([su]32 \\*\\) \\((?P=t) \\+ \\([^;\\n]+ - (?:(?P=o))\\)\\);\\n[ \\t]*[^;\\n]+? = \\([su]32 \\*\\) \\((?P=t) \\+ \\([^;\\n]+ - (?:(?P=o))\\)\\);\\n)",
+      "where": [
+        {
+          "asm_matches": "^subu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\naddu (?P=r), \\$s\\d, (?P=r)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "ra",
+          "match": "\\({t} \\+ \\((?P<x>[^;\\n]+) - {o}\\)\\)",
+          "replace": "((u8 *) {t} + ((s32) {x} - {o}))"
+        },
+        {
+          "group": "rb",
+          "match": "\\({t} \\+ \\((?P<x>[^;\\n]+) - {o}\\)\\)",
+          "replace": "((u8 *) {t} + ((s32) {x} - {o}))"
+        }
+      ],
+      "replace": "{l}{q} = {t} + {k};\n{sp}\n{sq}{ra}{fence}{rb}{v}"
+    }
+  ],
+  "children": {
+    "all": "relocated_header_sections_pointer_base"
+  }
+}

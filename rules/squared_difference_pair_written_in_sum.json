@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "squared_difference_pair_written_in_sum",
+  "description": "Two float differences kept in locals only to be squared in the next statement, `dx = A; dy = B; if ((s32) ((dx * dx) + (dy * dy)) < r)`, written out in the sum: `((A) * (A)) + ((B) * (B))` (the source's distance macro). Neither difference has a call or a side effect and neither local is read again before it is next set. Named, KMC GCC 2.7.2 loads the second difference's operands in written order; written twice, CSE keeps one difference and the subtrahend is loaded first (`lwc1 $ft0, z(b); lwc1 $fv0, z(a)`). Every site of the function at once. Case: a 149-instruction N64 object proximity loop (gcc-2.7.2-kmc -O2 -mips3), 125 -> 0 as the last step.",
+  "families": [
+    "squared_difference_pair_written_in_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<a>@IDENT@) = (?P<x>(?:(?!\\w\\(|\\+\\+|--)[^;{}\\n=])+?);\\n[ \\t]*(?P<b>@IDENT@) = (?P<y>(?:(?!\\w\\(|\\+\\+|--)[^;{}\\n=])+?);\\n(?P<head>[ \\t]*(?:if \\(|@IDENT@ = )[^;{}\\n]*?)\\(?(?P=a) \\* (?P=a)\\)? \\+ \\(?(?P=b) \\* (?P=b)\\b\\)?(?=(?:(?!\\b(?P=a)\\b)[\\s\\S])*(?:\\b(?P=a)[ \\t]*=(?!=)|\\Z))(?=(?:(?!\\b(?P=b)\\b)[\\s\\S])*(?:\\b(?P=b)[ \\t]*=(?!=)|\\Z))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "y",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{a}"
+          }
+        }
+      ],
+      "replace": "{head}(({x}) * ({x})) + (({y}) * ({y}))",
+      "drop_unused": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "squared_difference_pair_written_in_sum"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "stored_sum_local_clamp_in_place",
+  "description": "A member stepped through a local that is then clamped, `v = (s16) (M + e); M = v; if (v >= K) { M = K1; } else if (v < 0) { M = 0; }`, written on the member itself, `M += e; if (M >= K) { M = K1; } else if (M < 0) { M = 0; }`. GCC 2.7.2 then stores the raw sum and extends it afterwards (`addu; sh; sll 16; sra 16; slti`), where the local extends before the store (`addu; sll; sra; slti; sh`). A later call that still passes the local as its last argument (a draft's stale $a1) loses that argument, and so does its prototype. func_80041CB8 (KMC GCC 2.7.2).",
+  "families": [
+    "stored_sum_local_clamp_in_place"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?:\\(s16\\) ?)?\\((?P<m>[\\w.\\[\\]>-]+) \\+ (?P<e>[\\w.]+)\\);\\s*(?:do \\{ )?(?P=m) = (?P=v);(?: \\} while \\(0\\);)?(?P<gap>\\s*)if \\((?P=v) (?P<op>>=?) (?P<k>\\w+)\\) \\{(?P<a>\\s*(?P=m) = \\w+;\\s*)\\}(?P<el>\\s*else )if \\((?P=v) < 0\\) \\{(?P<b>\\s*(?P=m) = \\w+;\\s*)\\}",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "where": [
+        {
+          "asm_matches": "^sh (?P<r>\\$\\w+), [^\\n]*\\nsll (?P<s>\\$\\w+), (?P=r), (?:16|0x10)\\nsra \\$\\w+, (?P=s), (?:16|0x10)$"
+        }
+      ],
+      "replace": "{lead}{m} += {e};{gap}if ({m} {op} {k}) {{a}}{el}if ({m} < 0) {{b}}"
+    },
+    {
+      "match": "(?P<f>@IDENT@)\\((?P<args>[^;{}]*?), @SAME:v@\\);",
+      "companion": true,
+      "replace": "{f}({args});"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\b@SAME:f@\\([^;(){}]*), [^;(){},]*\\);",
+      "companion": true,
+      "replace": "{head});"
+    }
+  ],
+  "children": {
+    "all": "stored_sum_local_clamp_in_place"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "switch_arm_dead_count_local_to_sibling_store",
+  "description": "m2c's draft of a loader's `switch` whose arms each publish four globals (table, count, second table, second count) and share one cross-jumped tail in the target: in most arms the count's store was lost, the count only loaded into a local nothing useful reads (`v = D_a; w = D_b; T = &D_c; ...`), while one arm kept it (`N = D_a; w = D_b; T = &D_c; ...`). The kept arm names the global; every other arm of the same shape stores to it again. A different program from the draft, the target's: the lost store is the `sw` in the shared tail. The target must load the arm's own count word. Case: a 342-instruction N64 asset-table loader with ten arms (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3390 -> 1600; the typed rewrite is exact.",
+  "families": [
+    "switch_arm_dead_count_local_to_sibling_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "(?P<all>^[ \\t]*(?P<count>@IDENT@) = D_\\w+;[ \\t]*\\n[ \\t]*(?P<rest>@IDENT@) = D_\\w+;[ \\t]*\\n[ \\t]*(?P<base>@IDENT@) = &D_\\w+;[ \\t]*\\n)",
+      "replace": "{all}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*(?:u32|s32|int|unsigned int) {count};"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dead>@IDENT@) = (?P<v>D_\\w+);(?P<mid>[ \\t]*\\n[ \\t]*@SAME:rest@ = D_\\w+;[ \\t]*\\n[ \\t]*@SAME:base@ = &D_\\w+;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dead",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({v}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{same:count} = {v};{mid}"
+    }
+  ],
+  "children": {
+    "all": "switch_arm_dead_count_local_to_sibling_store"
+  }
+}

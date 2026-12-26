@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "box_overlap_byte_predicate",
+  "description": "Two rectangles of halfwords tested for overlap, `if (x1 >= r->x0 && r->x1 >= x0 && z1 >= r->z0 && r->z1 >= z0) {`, written as a static inline predicate that takes the eight sides as `s16`, leaves with `return 0;` at each failing pair and returns `u8`. The target loads the record's sides before the first test (three of them with `lhu`, extended by `sll`/`sra` only at their test), clears the result in the delay slot of every branch (`bnez v0, L; move v0, zero`), sets it to 1 at the end and tests it after `andi v0, v0, 0xFF`: an inline's narrow arguments are evaluated first, and only a ladder of returns keeps one branch per pair (the same helper as one `return a && b && c && d;` gives `xori`/`and` instead, 2285 where the ladder is exact). The sibling of record_range_test_byte_predicate (a point in a rectangle). Cases (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): a 60-instruction N64 search for an area that meets a rectangle, 2390 -> 420 from its saved draft and 2500 -> 0 from a typed loop; a 64-instruction list of the areas that meet a tree node, 4635 -> 0.",
+  "families": [
+    "box_overlap_byte_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "lhu",
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif \\((?!\\()(?:(?P<c>\\w+(?:->\\w+|\\[\\w+\\])?) >= (?P<e>\\w+(?:->\\w+|\\[\\w+\\])?)|(?P<eq>\\w+(?:->\\w+|\\[\\w+\\])?) <= (?P<cq>\\w+(?:->\\w+|\\[\\w+\\])?)) && (?:(?P<g>\\w+(?:->\\w+|\\[\\w+\\])?) >= (?P<a>\\w+(?:->\\w+|\\[\\w+\\])?)|(?P<aq>\\w+(?:->\\w+|\\[\\w+\\])?) <= (?P<gq>\\w+(?:->\\w+|\\[\\w+\\])?)) && (?:(?P<d>\\w+(?:->\\w+|\\[\\w+\\])?) >= (?P<f>\\w+(?:->\\w+|\\[\\w+\\])?)|(?P<fq>\\w+(?:->\\w+|\\[\\w+\\])?) <= (?P<dq>\\w+(?:->\\w+|\\[\\w+\\])?)) && (?:(?P<h>\\w+(?:->\\w+|\\[\\w+\\])?) >= (?P<b>\\w+(?:->\\w+|\\[\\w+\\])?)|(?P<bq>\\w+(?:->\\w+|\\[\\w+\\])?) <= (?P<hq>\\w+(?:->\\w+|\\[\\w+\\])?))\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^lhu [\\s\\S]*^bnez \\$\\w+, (?P<l>\\S+)\\n(?:addu|move) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, 0x1\\n(?P=l):?\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF\\nb(?:eq|ne)(?:zl?|l)? (?P=r), "
+        }
+      ],
+      "replace": "if (box_overlap_pair({a}{aq}, {b}{bq}, {c}{cq}, {d}{dq}, {e}{eq}, {f}{fq}, {g}{gq}, {h}{hq})) {"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bbox_overlap_pair\\s*\\(\\s*s16",
+    "text": "static inline u8 box_overlap_pair(s16 ax0, s16 az0, s16 ax1, s16 az1, s16 bx0, s16 bz0, s16 bx1, s16 bz1) {\n    if (bx0 > ax1) { return 0; }\n    if (bx1 < ax0) { return 0; }\n    if (bz0 > az1) { return 0; }\n    if (bz1 < az0) { return 0; }\n    return 1;\n}\n"
+  },
+  "children": {
+    "all": "box_overlap_byte_predicate"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_u16_result_held_across_call_word_shift_pair",
+  "description": "A u16 result kept across another call and then compared with a constant, `u16 f(..); u16 r; r = f(..); g(..); v = 0; if (r == K) { v = 1; }`, called through a word prototype with the narrowing written as statements after the second call: `u32 f(..); u32 r; .. v = 0; r <<= 16; r >>= 16; if (r == K) ..`. A u16 prototype narrows the result right after its own call; the target keeps the raw word across the next call and shifts it there. Taken when the target copies r0 to a saved register right after a call and shifts that register left after a later one. The prototype changes in this file only. Case: a 38-instruction GBA cheat device header check (GCC 3.0 -O2 -mthumb -mthumb-interwork), 1135 -> 0.",
+  "families": [
+    "thumb_u16_result_held_across_call_word_shift_pair"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<f>@IDENT@)\\((?P<a>[^;{}\\n]*)\\);(?P<mid>[ \\t]*\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n)(?P<init>[ \\t]*@IDENT@ = 0;[ \\t]*\\n)(?P<l2>[ \\t]*)if \\((?P=r) == (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)(?![\\s\\S]*(?<!\\w)(?P=r)(?!\\w))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "u16"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!\\w){r} [-+|&^*]?="
+          }
+        },
+        {
+          "asm_matches": "^bl [^\\n]*\\n(?:(?!bl )(?!\\w+ \\w+, r0(?:, #0(?:x0+)?)?\\n)[^\\n]*\\n)?(?:(?!bl )(?!\\w+ \\w+, r0(?:, #0(?:x0+)?)?\\n)[^\\n]*\\n)?(?:adds|movs|mov) (?P<s>r[4-7]), r0(?:, #0(?:x0+)?)?\\n(?:(?!bl )[^\\n]*\\n)?(?:(?!bl )[^\\n]*\\n)?(?:(?!bl )[^\\n]*\\n)?(?:(?!bl )[^\\n]*\\n)?bl [^\\n]*\\n(?:(?!bl )[^\\n]*\\n)?(?:(?!bl )[^\\n]*\\n)?(?:(?!bl )[^\\n]*\\n)?lsls r\\d, (?P=s), #0x10\\n"
+        }
+      ],
+      "replace": "{lead}{r} = {f}({a});{mid}{init}{l2}{r} <<= 16;\n{l2}{r} >>= 16;\n{l2}if ({r} == {k})"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<l3>[ \\t]*)u16 (?P<own>@SAME:r@);",
+      "replace": "{l3}u32 {own};"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<ext>(?:extern )?)u16 (?P<fn>@SAME:f@)\\(",
+      "replace": "{ext}u32 {fn}("
+    }
+  ],
+  "children": {
+    "all": "thumb_u16_result_held_across_call_word_shift_pair"
+  }
+}

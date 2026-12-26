@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "packed_block_header_init_bitfield_record",
+  "description": "The first block of a heap set up through casts: its 0x10-byte header keeps a flag byte and a 24-bit size in the word at 8, drafted as `G = p; w8 = (w8 & 0xFF000000) | (((END - (p - K)) + 7) & ~7 & 0xFFFFFF); byte 8 = 0; G's word 0xC = 0; word 4 = 0; word 0 = 0;`. GCC folds the two masks into 0xFFFFF8 where the target keeps both (`and` with -8, then with 0xFFFFFF), which is a bit-field store. The child writes a record with `u32 flag : 8; u32 size : 24;`, the block's offset `p - K` in a local set before `G = p`, and G's word last. The parts only pay off together: the record's member stores are what lets the scheduler load G before the stores through p, so without it the right order scores 690. Case: a 28-instruction N64 heap start (KMC GCC 2.7.2 -O2 -mips3), 770 -> 0; its matched neighbour has the same code inlined.",
+  "families": [
+    "packed_block_header_init_bitfield_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<g>@IDENT@) = (?P<p>@IDENT@);\\n[ \\t]*(?:\\*\\(s32 \\*\\)\\((?P=p) \\+ 8\\)|M2C_FIELD\\((?P=p), s32 \\*, 8\\)) = \\((?:\\*\\(s32 \\*\\)\\((?P=p) \\+ 8\\)|M2C_FIELD\\((?P=p), s32 \\*, 8\\)) & 0xFF000000\\) \\| \\(\\(\\((?P<e>@IDENT@) - \\((?P=p) (?P<op>[-+]) (?P<k>0x[0-9A-Fa-f]+)\\)\\) \\+ 7\\) & (?:~7|-8) & 0xFFFFFF\\);\\n[ \\t]*(?:\\*\\(u8 \\*\\)\\((?P=p) \\+ 8\\)|M2C_FIELD\\((?P=p), u8 \\*, 8\\)) = 0;\\n[ \\t]*(?:\\*\\(s32 \\*\\)\\((?P=g) \\+ 0xC\\)|M2C_FIELD\\((?P=g), s32 \\*, 0xC\\)) = 0;\\n[ \\t]*(?:\\*\\(s32 \\*\\)\\((?P=p) \\+ 4\\)|M2C_FIELD\\((?P=p), s32 \\*, 4\\)) = 0;\\n[ \\t]*(?:\\*\\(s32 \\*\\)\\((?P=p) \\+ 0\\)|M2C_FIELD\\((?P=p), s32 \\*, 0\\)) = 0;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "declare": "s32 __{p}_offset;",
+      "replace": "{ind}__{p}_offset = {p} {op} {k};\n{ind}{g} = {p};\n{ind}((__header24 *){p})->size = ({e} - __{p}_offset + 7) & ~7;\n{ind}((__header24 *){p})->flag = 0;\n{ind}((__header24 *){p})->w1 = 0;\n{ind}((__header24 *){p})->w0 = 0;\n{ind}((__header24 *){g})->w3 = 0;"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}[ \\t]*__header24;",
+    "text": "typedef struct { s32 w0; s32 w1; u32 flag : 8; u32 size : 24; s32 w3; } __header24;\n"
+  },
+  "children": {
+    "all": "packed_block_header_init_bitfield_record"
+  }
+}

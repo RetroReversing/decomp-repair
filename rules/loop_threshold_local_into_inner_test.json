@@ -1,0 +1,54 @@
+{
+ "schema": 1,
+ "id": "loop_threshold_local_into_inner_test",
+ "description": "A threshold computed into a local above a search loop and only read by a test inside it, `f = n->g + n->h; p = list; q = 0; while (p != 0) { ..; if (p->g + p->h >= f) break; .. }`, written back into that test: `if (p->g + p->h >= n->g + n->h) break;`. When nothing in the loop changes the sum GCC 2.7.2's loop pass hoists it, and with it the load of the pointer it goes through, which then stays in a register after the loop (`lw a2, %lo(NEW); lhu; lhu; addu a3` above the loop and `sw v0, 0x14(a2)` below it), where the local leaves a pointer loaded again for the statements after. The local must not be read elsewhere. loop_bound_local_back_into_the_test and loop_bound_copy_global_read do it for a counted loop's own bound. Case: the sorted insert of a 381-instruction N64 path search (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 1360 -> 205 in one step, after which typed_member_slide gives 0.",
+ "families": [
+  "loop_threshold_local_into_inner_test"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 95,
+ "sites": [
+  {
+   "match": "^[ \\t]*(?P<f>@IDENT@) = (?P<e>[^;={}\\n]*(?:->|\\.|\\bD_|M2C_FIELD)[^;={}\\n]*);[ \\t]*\\n(?P<mid>(?:[ \\t]*[\\w*][^\\n;{}]*;[ \\t]*\\n)?(?:[ \\t]*[\\w*][^\\n;{}]*;[ \\t]*\\n)?(?:[ \\t]*[\\w*][^\\n;{}]*;[ \\t]*\\n)?)(?P<head>[ \\t]*(?:while \\([^;{}\\n]*\\)|for \\([^{}\\n]*\\)|do) \\{)(?=[\\s\\S]*?\\bif \\([^;{}\\n]*\\b(?P=f)\\b)(?P<body>@BODY@)\\}(?![\\s\\S]*\\b(?P=f)\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "f",
+      "kind": "integer"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "mid",
+      "word": "{f}"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "head",
+      "word": "{f}"
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "group": "body",
+     "match": "(?<![\\w.>&]){f}\\b(?! *(?:=[^=]|\\+\\+|--|[-+*|&]=))",
+     "replace": "({e})"
+    }
+   ],
+   "replace": "{mid}{head}{body}}",
+   "drop_unused": [
+    "f"
+   ]
+  }
+ ],
+ "children": {
+  "each": {
+   "family": "loop_threshold_local_into_inner_test",
+   "max": 6
+  }
+ }
+}

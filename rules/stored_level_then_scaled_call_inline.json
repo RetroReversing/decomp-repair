@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "stored_level_then_scaled_call_inline",
+  "description": "The same small constant stored to two byte globals, each just before a call, `A = 7; f(1, 0x7FFF); B = 7; f(2, 0x3FFF);`, where the target loads it again for each store (`addiu $v0, $zero, 0x7; .. sb $v0`) and ours keeps it in a saved register across the call: the stores and calls are an inlined setter called with constants, whose `if (v != 0) { v = scaled; }` folds away but leaves the label that ends cse.c's block. Written as that code in place, one block a store: `{ u16 v = 7; A = v; if (v != 0) { v = 0x7FFF; } f(1, v); }`. A matched neighbour that calls the setter with variables shows its real body. Case: an N64 stealth-action game's sound set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 188 instructions): 655 -> 15, then 0 with the loop's word in the shared local.",
+  "families": [
+    "stored_level_then_scaled_call_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<k>[1-9]\\d{0,2});[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<x>\\w+), (?P<v>0x[0-9A-F]+)\\);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = (?P=k);[ \\t]*\\n[ \\t]*(?P=f)\\((?P<y>\\w+), (?P<w>0x[0-9A-F]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^sb (?P<r>\\$v\\d), %lo\\({a}\\)\\(\\$at\\)\\njal {f}\\n(?:(?!^jal )[\\s\\S])*?^addiu (?P=r), \\$zero, 0x{=k:X}\\n(?:(?!^jal )[\\s\\S])*?^sb (?P=r), %lo\\({b}\\)\\(\\$at\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{\n{l}    u16 __v = {k};\n{l}    {a} = __v;\n{l}    if (__v != 0) {\n{l}        __v = {v};\n{l}    }\n{l}    {f}({x}, __v);\n{l}}\n{l}{\n{l}    u16 __v = {k};\n{l}    {b} = __v;\n{l}    if (__v != 0) {\n{l}        __v = {w};\n{l}    }\n{l}    {f}({y}, __v);\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "stored_level_then_scaled_call_inline"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_absolute_differences_compared_goto_ternaries",
+  "description": "Two absolute differences compared, which m2c untangles into gotos to both arms, `a = x1 - x0; if (a < 0) { a = x0 - x1; } b = z1 - z0; if (b >= 0) { if (a >= b) { goto L2; } goto L1; } if (a < (z0 - z1)) { L1: T } else { L2: E }`, written as the one test the ABS macro gives, `if (((x1 - x0) < 0 ? x0 - x1 : x1 - x0) < ((z1 - z0) < 0 ? z0 - z1 : z1 - z0)) { T } else { E }`. GCC's jump pass threads the second conditional into the comparison, one copy of the test in each of its arms. KMC GCC 2.7.2 -mips3 -O2, an N64 camera path segment setter: 410 -> 60 as the last step but one, 4855 -> 4655 after m2c_halfword_run_postincrement_cursor.",
+  "families": [
+    "m2c_absolute_differences_compared_goto_ternaries"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@) = (?P<x1>[^;{}\\n]+?) - (?P<x0>[^;{}\\n]+?);\\s*if \\((?P=a) < 0\\) \\{\\s*(?P=a) = (?P=x0) - (?P=x1);\\s*\\}\\s*(?P<b>@IDENT@) = (?P<z1>[^;{}\\n]+?) - (?P<z0>[^;{}\\n]+?);\\s*if \\((?P=b) >= 0\\) \\{\\s*if \\((?P=a) >= (?P=b)\\) \\{\\s*goto (?P<l2>@IDENT@);\\s*\\}\\s*goto (?P<l1>@IDENT@);\\s*\\}\\s*if \\((?P=a) < \\((?P=z0) - (?P=z1)\\)\\) \\{\\s*(?P=l1):[ \\t]*\\n(?P<t>@BODY@)\\} else \\{\\s*(?P=l2):[ \\t]*\\n",
+      "where": [
+        {
+          "never_read_after": "b"
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "{a}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "a",
+        "b"
+      ],
+      "replace": "{i}if ((({x1} - {x0}) < 0 ? {x0} - {x1} : {x1} - {x0}) < (({z1} - {z0}) < 0 ? {z0} - {z1} : {z1} - {z0})) {\n{t}} else {\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_absolute_differences_compared_goto_ternaries"
+  }
+}

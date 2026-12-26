@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "lost_frame_scalar_snapshot_compared_with_itself",
+  "description": "m2c drops the copy of a frame scalar that the target reads into a saved register just before a call taking the scalar's address (`lhu $s0, 0x1E($sp); ..; jal f` with `$sp + 0x1E` in an argument), so the later test compares the scalar with itself: `f(.., &sp1E, ..); .. if ((s16) sp1E != (s16) sp1E)`. The copy is put back before the last such call, `__before_sp1E = sp1E; f(.., &sp1E, ..);`, and one side of the test reads it. m2c_lost_parameter_copy_compared_with_itself is the same loss for a float parameter. Case: an N64 screen loop that polls until a frame counter changes (KMC GCC 2.7.2 -O2), 1800 -> 200, then 0 with saved_result_dropped_call_argument.",
+  "families": [
+    "lost_frame_scalar_snapshot_compared_with_itself"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 118,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>(?:@IDENT@ = )?@IDENT@\\([^;{}\\n]*&(?P<v>sp(?P<k>[0-9A-F]+))\\b[^;{}\\n]*\\);)(?=(?:(?!&(?P=v)\\b)[\\s\\S])*?\\((?P<t>[su](?:8|16|32))\\) (?P=v) (?P<op>[!=]=) \\((?P=t)\\) (?P=v)(?!\\w))",
+      "where": [
+        {
+          "asm_matches": "^l[hbw]u? \\$s\\d, 0x{k}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{i}__before_{v} = {v};\n{i}{c}",
+      "declare": "{t} __before_{v};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\({t}\\) {v} {op} \\({t}\\) {v}(?!\\w)",
+          "replace": "__before_{v} {op} ({t}) {v}"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>(?:@IDENT@ = )?@IDENT@\\([^;{}\\n]*&(?P<v>sp(?P<k>[0-9A-F]+))\\b[^;{}\\n]*\\);)(?=(?:(?!&(?P=v)\\b)[\\s\\S])*?(?<![\\w)] )(?<![\\w.>])(?P=v) (?P<op>[!=]=) (?P=v)(?!\\w))",
+      "where": [
+        {
+          "asm_matches": "^l[hbw]u? \\$s\\d, 0x{k}\\(\\$sp\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<ty>[su](?:8|16|32))"
+          }
+        }
+      ],
+      "replace": "{i}__before_{v} = {v};\n{i}{c}",
+      "declare": "{type_of:ty} __before_{v};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>)] )(?<![\\w.>]){v} {op} {v}(?!\\w)",
+          "replace": "__before_{v} {op} {v}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "lost_frame_scalar_snapshot_compared_with_itself"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "cleared_frame_record_padded_to_size",
+  "description": "A frame record m2c built from the members the function uses, `struct anon57 { s32 sp10; .. s16 sp22; }`, that the function clears past its end, `_memset(&r, 0, 0x24)`: the record is as long as what is cleared, so it gets padding, `u8 pad[0x10]`. m2c's member names say where each stands in the frame. Without it the frame is short and the call writes past the record. Case: an N64 function that draws ten sprites from a table (SN GCC 2.8.1 -G0 -mips3 -O2 -mgas -mfp64), typed_record_loops' child 20 -> 0.",
+  "families": [
+    "cleared_frame_record_padded_to_size"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<all>\\bstruct (?P<tag>@IDENT@) (?P<v>@IDENT@);[\\s\\S]*?\\b_?(?:memset\\(&(?P=v), 0,|bzero\\(&(?P=v),) 0x(?P<n>[0-9A-F]+)\\))",
+      "present": true,
+      "replace": "{all}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\bstruct @SAME:tag@ \\{ (?:struct )?\\w+ sp(?P<a>[0-9A-F]+);[^{}]*?\\b[us]16 sp(?P<z>[0-9A-F]+);) \\}",
+      "where": [
+        {
+          "number_holds": "hex({same:n}) > hex(z) - hex(a) + 2"
+        }
+      ],
+      "replace": "{h} u8 pad[0x{=hex({same:n}) - hex(z) + hex(a) - 2:X}]; }"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\bstruct @SAME:tag@ \\{ (?:struct )?\\w+ sp(?P<a>[0-9A-F]+);[^{}]*?\\b(?:[us]32|f32|int) sp(?P<z>[0-9A-F]+);) \\}",
+      "where": [
+        {
+          "number_holds": "hex({same:n}) > hex(z) - hex(a) + 4"
+        }
+      ],
+      "replace": "{h} u8 pad[0x{=hex({same:n}) - hex(z) + hex(a) - 4:X}]; }"
+    }
+  ],
+  "children": {
+    "all": "cleared_frame_record_padded_to_size"
+  }
+}

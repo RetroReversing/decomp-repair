@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "stack_parameter_compare_addressed_read",
+  "description": "A parameter passed on the stack and read once, in a compare, read through its own address there: `if (find != 1)` as `if (*&find != 1)`. SN GCC 2.8.1 marks a plain stack parameter's register as equivalent to its stack word, and local-alloc.c doubles the live length of such a register, which halves its priority in global.c; the address takes the mark away (the ADDRESSOF is purged again, so the instructions are the same), and the parameter is allocated before a neighbour it lost to. Register rows only: two saved registers exchanged, one of them loaded from the caller's frame in the prologue. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64 (an N64 action game's emitter spawner, 263 instructions): 60 -> 0 as the last step.",
+  "families": [
+    "stack_parameter_compare_addressed_read",
+    "stack_parameter_compare_addressed_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?:if|while|switch)\\s*\\(\\s*!?\\s*\\(*\\s*)(?P<p>@PARAM4@)\\b(?!\\s*(?:[-+]{2}|=(?!=)|\\[|\\(|->|\\.))(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$(?P<r>s\\d|fp), 0x[0-9A-F]+\\(\\$sp\\)\\nlw \\$(?P=r), 0x[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{head}*&{p}"
+    },
+    {
+      "match": "(?P<head>\\b(?:if|while|switch)\\s*\\(\\s*!?\\s*\\(*\\s*)(?P<p>@PARAM5@)\\b(?!\\s*(?:[-+]{2}|=(?!=)|\\[|\\(|->|\\.))(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$(?P<r>s\\d|fp), 0x[0-9A-F]+\\(\\$sp\\)\\nlw \\$(?P=r), 0x[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{head}*&{p}"
+    },
+    {
+      "match": "(?P<head>\\b(?:if|while|switch)\\s*\\(\\s*!?\\s*\\(*\\s*)(?P<p>@PARAM6@)\\b(?!\\s*(?:[-+]{2}|=(?!=)|\\[|\\(|->|\\.))(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$(?P<r>s\\d|fp), 0x[0-9A-F]+\\(\\$sp\\)\\nlw \\$(?P=r), 0x[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{head}*&{p}"
+    },
+    {
+      "match": "(?P<head>\\b(?:if|while|switch)\\s*\\(\\s*!?\\s*\\(*\\s*)(?P<p>@PARAM7@)\\b(?!\\s*(?:[-+]{2}|=(?!=)|\\[|\\(|->|\\.))(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$(?P<r>s\\d|fp), 0x[0-9A-F]+\\(\\$sp\\)\\nlw \\$(?P=r), 0x[0-9A-F]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{head}*&{p}"
+    }
+  ],
+  "children": {
+    "all": "stack_parameter_compare_addressed_read",
+    "each": {
+      "family": "stack_parameter_compare_addressed_read_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

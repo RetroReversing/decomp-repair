@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_record_moved_through_frame_copy",
+  "description": "A four-word record moved to an address that may overlap it, through a record on the stack: m2c loads the four words into temporaries, stores them to `sp0` and `sp4[0..2]`, computes the destination and stores the same four temporaries there (a flag byte's `lbu` elsewhere even types the third as a byte). Written as `sp0 = *(R *) p; x = E; *(R *) x = sp0;` with one four-word record local. The target reads the words back from the stack, which the temporaries never do. Case: a 104-instruction N64 heap shrink (KMC GCC 2.7.2 -O2 -mips3), 2885 -> 1220.",
+  "families": [
+    "m2c_record_moved_through_frame_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^[ \\t]*[^;{}()=]+?\\b(?P<a>@IDENT@);\\n[ \\t]*s32 (?P<b>@IDENT@)\\[3\\];\\n(?=[\\s\\S]*^[ \\t]*(?P=a) = @IDENT@;\\n[ \\t]*(?P=b)\\[0\\] = @IDENT@;\\n[ \\t]*(?P=b)\\[1\\] = @IDENT@;\\n[ \\t]*(?P=b)\\[2\\] = @IDENT@;\\n)",
+      "replace": "    __words4 {a};\n"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t0>@IDENT@) = (?:\\(@IDENT@(?: \\*)?\\) )?M2C_FIELD\\((?:(?P<s>@IDENT@)), [^;,]+, 0\\);\\n[ \\t]*(?P<t1>@IDENT@) = (?:\\(@IDENT@(?: \\*)?\\) )?M2C_FIELD\\((?:(?P=s)), [^;,]+, 4\\);\\n[ \\t]*(?P<t2>@IDENT@) = (?:\\(@IDENT@(?: \\*)?\\) )?M2C_FIELD\\((?:(?P=s)), [^;,]+, 8\\);\\n[ \\t]*(?P<t3>@IDENT@) = (?:\\(@IDENT@(?: \\*)?\\) )?M2C_FIELD\\((?:(?P=s)), [^;,]+, 0xC\\);\\n[ \\t]*(?P<a>@IDENT@) = (?P=t0);\\n[ \\t]*(?P<b>@IDENT@)\\[0\\] = (?P=t1);\\n[ \\t]*(?P=b)\\[1\\] = (?P=t2);\\n[ \\t]*(?P=b)\\[2\\] = (?P=t3);\\n(?P<mid>[ \\t]*(?P<x>@IDENT@) = [^;{}]+;)\\n[ \\t]*M2C_FIELD\\((?P=x), [^;,]+, 0\\) = (?:\\(@IDENT@(?: \\*)?\\) )?(?P=t0);\\n[ \\t]*M2C_FIELD\\((?P=x), [^;,]+, 4\\) = (?:\\(@IDENT@(?: \\*)?\\) )?(?P=t1);\\n[ \\t]*M2C_FIELD\\((?P=x), [^;,]+, 8\\) = (?:\\(@IDENT@(?: \\*)?\\) )?(?P=t2);\\n[ \\t]*M2C_FIELD\\((?P=x), [^;,]+, 0xC\\) = (?:\\(@IDENT@(?: \\*)?\\) )?(?P=t3);",
+      "replace": "{ind}{a} = *(__words4 *) {s};\n{mid}\n{ind}*(__words4 *) {x} = {a};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}[ \\t]*__words4;",
+    "text": "typedef struct { s32 w[4]; } __words4;\n"
+  },
+  "children": {
+    "all": "m2c_record_moved_through_frame_copy"
+  }
+}

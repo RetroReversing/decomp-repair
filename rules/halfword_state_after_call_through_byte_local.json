@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "halfword_state_after_call_through_byte_local",
+  "description": "A small constant stored to a halfword member right after a call, in several arms (`f(x, -1, 50); p->dir = 2;`), stored through one `s8` local, `f(x, -1, 50); held = 2; p->dir = held;`. The tests above compare the same member with the same constants, so cse holds 1 and 2 as words and stores those, which keeps them in saved registers over the calls; a constant in a byte register is not the word cse knows, and each arm loads its own (`j L; addiu $v0, $zero, 0x3`). An inline helper with an `s8` parameter compiles the same; an `s32` or `u16` one changes nothing. All arms at once: one alone is worse. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, an N64 camera turner of 362 instructions with twelve such arms: 13804 -> 4795, then `float_constant_pick_call_in_arms` 0.",
+  "families": [
+    "halfword_state_after_call_through_byte_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<call>@IDENT@\\([^;{}\\n]*\\);)[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)->(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<k>[1-9])[ \\t]*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:u16|s16|short|unsigned short)"
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\b{p}->{m} == [1-9]\\b"
+          }
+        },
+        {
+          "asm_matches": "^j \\S+\\naddiu \\$\\w+, \\$zero, 0x[1-9]$"
+        }
+      ],
+      "replace": "{i}{call}\n{i}__held_{m} = {k};\n{i}{p}->{m} = __held_{m};",
+      "declare": "s8 __held_{m};"
+    }
+  ],
+  "children": {
+    "all": "halfword_state_after_call_through_byte_local"
+  }
+}

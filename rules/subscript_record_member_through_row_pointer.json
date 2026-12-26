@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "subscript_record_member_through_row_pointer",
+  "description": "An element's address whose subscript is a member of another array's element, `c = &a->corners[a->groups[i].first];`: the inner element through a pointer local of its own, `g = &a->groups[i]; c = &a->corners[g->first];`. The local's address is one expression, base first (`addu v1, v1, v0; lhu a0, 6(v1)`); inside the subscript GCC 2.8.1 (SN) adds the base to the index and takes the other register. SN GCC 2.8.1 -O2 (a room lighting loop of an N64 game: 10 -> 0, isolated byte judge). A declaration keeps its place, an assignment gets a block.",
+  "families": [
+    "subscript_record_member_through_row_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>(?:struct[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*(?P<dst>@IDENT@)\\s*=\\s*&\\s*(?P<outer>[A-Za-z_][\\w.>-]*)\\s*\\[\\s*(?P<row>[A-Za-z_][\\w.>-]*\\[[^\\[\\];{}]+\\])\\s*\\.\\s*(?P<m>@IDENT@)\\s*\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ty",
+            "from": [
+              "dst"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}__typeof__(&{row}) {dst}_row = &{row};\n{lead}{ty} *{dst} = &{outer}[{dst}_row->{m}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*&\\s*(?P<outer>[A-Za-z_][\\w.>-]*)\\s*\\[\\s*(?P<row>[A-Za-z_][\\w.>-]*\\[[^\\[\\];{}]+\\])\\s*\\.\\s*(?P<m>@IDENT@)\\s*\\]\\s*;",
+      "replace": "{lead}{ __typeof__(&{row}) {dst}_row = &{row}; {dst} = &{outer}[{dst}_row->{m}]; }"
+    }
+  ],
+  "children": {
+    "all": "subscript_record_member_through_row_pointer"
+  }
+}

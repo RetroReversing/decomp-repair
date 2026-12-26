@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_packet_literal_trailing_argument_drop",
+  "description": "m2c's extra last argument that repeats the literal the statement just before the call stored, `dl[1] = 0x64009D00; f(p, 1, 1, 0x64009D00);`: GCC held the packet's second word in the first free argument register and stored it from the call's delay slot (`jal f; sw $a3, 0x4($v1)`), so m2c took the register for an argument. The argument goes, with the one in the prototype. repeated_store_argument_unfenced is the case of a variable stored in the record passed first. Case: an N64 inventory screen loop, 178 instructions (KMC GCC 2.7.2 -G0 -mips3 -O2): 335 -> 210, then counter_step_past_calls_to_block_end 0.",
+  "families": [
+    "m2c_packet_literal_trailing_argument_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*[^;={}\\n]+ = \\(?(?P<k>0x[0-9A-Fa-f]{5,8})U?\\)?;\\s*)(?P<f>@IDENT@)\\((?P<x>[^;{}\\n]+?), \\(?(?P=k)U?\\)?\\);",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\nsw \\$a[1-3], 0x4\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{f}({x});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[^\\n;{}()=]*\\b)@SAME:f@\\((?P<t>[^()\\n]+), [^,()\\n]+\\);",
+      "replace": "{h}{same:f}({t});"
+    }
+  ],
+  "children": {
+    "all": "m2c_packet_literal_trailing_argument_drop"
+  }
+}

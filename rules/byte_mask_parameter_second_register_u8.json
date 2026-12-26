@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "byte_mask_parameter_second_register_u8",
+  "families": [
+    "byte_mask_parameter_second_register_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "description": "A word parameter that is only ever ANDed with bytes, where the target keeps it in two registers, the argument's own (`and $v0, $v0, $a2` in most arms) and an unmasked copy made near the entry (`move $t1, $a2`) that the last arm uses with the operands the other way round (`and $v0, $t1, $v0`): the parameter is u8. GCC then has the parameter's byte and its zero extension as two values; the first pass of cse shares the extension along one path of blocks, a later block extends the byte again, and combine drops both masks because the other operand is a byte. As s32 there is one value and one register, and no spelling, copy or inline helper makes the second. Case: a 200-instruction N64 grid test (KMC GCC 2.7.2 -O2), typed from the target: 635 as s32 (u32 635, u16 1135, s16 and s8 1535), 0 as u8.",
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)[ \\t]+(?P<p>\\w*?(?P<n>[0-3]))\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu \\$(\\w+), \\$a{n}, \\$zero|move \\$(\\w+), \\$a{n})$[\\s\\S]*^and \\$\\w+, \\$(?:\\1|\\2), \\$v[01]$"
+        },
+        {
+          "asm_matches": "^and \\$\\w+, \\$v[01], \\$a{n}$"
+        }
+      ],
+      "replace": "u8 {p}"
+    }
+  ],
+  "children": {
+    "all": "byte_mask_parameter_second_register_u8"
+  }
+}

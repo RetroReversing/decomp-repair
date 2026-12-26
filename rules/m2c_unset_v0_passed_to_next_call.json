@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_v0_passed_to_next_call",
+  "description": "m2c's `f(..); x = g(unset_v0);`, where f is declared void and the target moves `$v0` into `$a0` in the delay slot of the `jal g` right after `jal f`: f returns a value and it is g's argument, `x = g(f(..));`, with f's prototype given an s32 result and the unset local dropped. Every such pair of the function goes in one child. One or two plain statements m2c put between the two calls follow the assignment, as nothing stands between the two `jal`s in the target but the slot; one that calls, or that mentions x, is refused. Case: a 73-instruction N64 script command (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1011 -> 450, then narrow_widening 250, callee_return_wide 50 and goto_paths_written_out 0.",
+  "families": [
+    "m2c_unset_v0_passed_to_next_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)(?P<fa>@PARENS@);[ \\t]*\\n(?P<mid>(?:[ \\t]*(?![^;\\n]*\\b(?!M2C_FIELD\\b)\\w+\\()(?![^;\\n]*unset_v0)[^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*(?![^;\\n]*\\b(?!M2C_FIELD\\b)\\w+\\()(?![^;\\n]*unset_v0)[^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*(?P<x>@IDENT@) = (?P<g>@IDENT@)\\((?:\\([^()]*\\) ?)?unset_v0\\);[ \\t]*\\n",
+      "replace": "{lead}{x} = {g}({f}{fa});\n{mid}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\njal {g}\\n(?:addu \\$a0, \\$v0, \\$zero|move \\$a0, \\$v0)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*s32 unset_v0;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>(?:extern )?)void (?P<n>@SAME:f@)(?=\\()",
+      "replace": "{ext}s32 {n}"
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_v0_passed_to_next_call"
+  }
+}

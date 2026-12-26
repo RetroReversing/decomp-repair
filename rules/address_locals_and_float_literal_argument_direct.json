@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "address_locals_and_float_literal_argument_direct",
+  "description": "Three search locals around a loop of calls, taken out together: a frame vector's address set in both arms of an `if` (`if (c) { k = 1; q = &v; } else { q = &v; }`), a second vector's address set just before the `do` (`p = &w;`), and a float literal held for the loop's arguments (`one = 1.0f; .. f(one)`). Each is written at its uses (`&v`, `&w`, `f(1.0f)`): the address set in both arms leaves two copies the target has not, and the held literal is loaded before the loop's other constants. The loop optimizer hoists them itself, in the target's order. SN GCC 2.8.1 -G0 -mips3 -O2, a 284-instruction N64 beam drawer with an address and two draws per point: 1040 -> 0 (literal alone 90, either address alone about 1000).",
+  "families": [
+    "address_locals_and_float_literal_argument_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>if\\s*@PARENS@\\s*\\{[^{}]*?;)\\s*(?P<q>@IDENT@)\\s*=\\s*(?P<x>&\\s*@IDENT@)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=q)\\s*=\\s*(?P=x)\\s*;\\s*\\}",
+      "replace": "{lead}{h}\n{lead}}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){q}(?!\\w)",
+          "replace": "{x}"
+        }
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "drop_unused": [
+        "q"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<w>&\\s*@IDENT@(?:\\.@IDENT@)?)\\s*;[ \\t]*\\n(?=\\s*do\\b)",
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){p}(?!\\w)",
+          "replace": "{w}"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<f>@IDENT@)\\s*=\\s*(?P<k>\\d+\\.\\d*f)\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<=[(,])(?P<s>\\s*){f}(?=\\s*[,)])",
+          "replace": "{s}{k}"
+        }
+      ],
+      "must_vanish": [
+        "f"
+      ],
+      "drop_unused": [
+        "f"
+      ]
+    }
+  ],
+  "children": {
+    "all": "address_locals_and_float_literal_argument_direct",
+    "require_all_sites": true
+  }
+}

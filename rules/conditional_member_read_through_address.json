@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "conditional_member_read_through_address",
+  "description": "A store of one of two members of one record picked by a condition, `d->v = c ? p->a : p->b;`, written as one read through the picked address, `d->v = *(c ? &p->a : &p->b);`: the target forms the two addresses in the arms (`addiu $v0, $v1, 4` in the branch's delay slot, `addiu $v0, $v1, 8` after it) and has one `lw $v0, 0($v0)` at the join, where the plain conditional loads in each arm. SN GCC 2.8.1 -G0 -mips3 -O2, a 1361-instruction N64 door state machine: 6010 -> 0.",
+  "families": [
+    "conditional_member_read_through_address"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>[^;{}=?\\n]+?)[ \\t]*=[ \\t]*(?P<c>[^;{}=?\\n]+?)[ \\t]*\\?[ \\t]*(?P<p>@IDENT@)->(?P<a>@IDENT@)[ \\t]*:[ \\t]*(?P=p)->(?P<b>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P<s>\\$\\w+), (?:0x)?[0-9A-Fa-f]+\\n(?:.*\\n)?(?:.*\\n)?addiu (?P=r), (?P=s), (?:0x)?[0-9A-Fa-f]+\\n(?:.*\\n)?(?:.*\\n)?l[whb]u? \\$\\w+, (?:0x)?0\\((?P=r)\\)"
+        }
+      ],
+      "replace": "{lead}{d} = *({c} ? &{p}->{a} : &{p}->{b});"
+    }
+  ],
+  "children": {
+    "all": "conditional_member_read_through_address"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "call_lost_middle_zero_from_sibling",
+  "description": "A call one argument shorter than another call of the same function in the body: `f(a, 0, 0, 0, -1, X, 0)` in one arm and `f(b, 0, 0, 0, X, 0)` in the other, where m2c lost the fifth argument because the target stores that zero in the branch's delay slot, away from the call (`beql $a0, $s1, L; sw $zero, 0x10($sp)`). The zero goes back in before X. A `(void) &b;` a search added to keep b in the frame goes with it. Not the same program: the lost argument is one the target passes. Case: an N64 navigation follower (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 169 instructions), 212 -> 0 together; the argument alone 320, the statement alone 362.",
+  "families": [
+    "call_lost_middle_zero_from_sibling"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<b>@IDENT@), 0, 0, 0, (?P<x>@IDENT@(?:\\([^;{}()]*(?:\\*, [^;{}()]*)?\\))?), 0\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{f}\\([^;{}]*, 0, 0, 0, -?\\w+, {x}, 0\\);"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$zero, 0x10\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{f}({b}, 0, 0, 0, 0, {x}, 0);"
+    },
+    {
+      "match": "^[ \\t]*\\(void\\)\\s*&@SAME:b@;[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "call_lost_middle_zero_from_sibling"
+  }
+}

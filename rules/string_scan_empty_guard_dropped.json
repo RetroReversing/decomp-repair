@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "string_scan_empty_guard_dropped",
+  "description": "A guard that tests a string's first byte round a scan whose `while` tests the same byte again, `if (*s != 0) { p = s; on = 0; while (*p != 0) { .. } }`: the guard is the loop's own first test (GCC's duplicated loop exit), so the block stands bare. Written twice, GCC keeps both branches. KMC GCC 2.7.2 -O2, a 109-instruction N64 message-text setter: 941 -> 751 (836 -> 646, 536 -> 236 behind the other steps).",
+  "families": [
+    "string_scan_empty_guard_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\([ \\t]*\\*(?:\\(u8 \\*\\)[ \\t]*)?(?P<s>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*(?P<nl>\\n[ \\t]*)?\\{(?P<h>[ \\t]*\\n(?:[ \\t]*@IDENT@[ \\t]*=[ \\t]*-?\\w+;[ \\t]*\\n)?[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P=s);[ \\t]*\\n(?:[ \\t]*@IDENT@[ \\t]*=[ \\t]*-?\\w+;[ \\t]*\\n)?(?P<j>[ \\t]*)while[ \\t]*\\([ \\t]*\\(?\\*(?P=p)\\)?[ \\t]*!=[ \\t]*0[ \\t]*\\))(?=[\\s\\S]*?\\n(?P=j)\\}[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?![ \\t]*else\\b))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}{{h}"
+    }
+  ],
+  "children": {
+    "all": "string_scan_empty_guard_dropped"
+  }
+}

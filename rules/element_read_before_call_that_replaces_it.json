@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "element_read_before_call_that_replaces_it",
+  "description": "An element of a global table replaced by an expression on a call's result inside a loop, `T[i][j] = f(..) * K;`, with the element read first into a local nothing uses: `{ __typeof__(T[i][j]) old = T[i][j]; T[i][j] = f(..) * K; }`. The target forms the element's address before the `jal` and keeps it in a saved register; ours forms it after the call. flow deletes the dead read but cse has by then given its address to the store, so the address is live across the call. The original most likely had a use of the old value that was compiled out. SN GCC 2.8.1 -G0 -mips3 -O2, an N64 action game's waving banner (528 instructions): 8864 -> 3690 when found.",
+  "families": [
+    "element_read_before_call_that_replaces_it"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@\\[@IDENT@\\]\\[@IDENT@\\]) = (?P<x>@IDENT@@PARENS@[^;{}=]*);",
+      "replace": "{lead}{\n{lead}    __typeof__({e}) old_element = {e};\n\n{lead}    {e} = {x};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "element_read_before_call_that_replaces_it",
+    "each": {
+      "family": "element_read_before_call_that_replaces_it",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

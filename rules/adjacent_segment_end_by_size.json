@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "adjacent_segment_end_by_size",
+  "description": "Two calls in a row given neighbouring segments, `x = f(A, B); y = f(B, C);`, where the target builds B's address anew for each call (`lui $a1, %hi(B); addiu $a1, $a1, %lo(B)` and later `lui $a0, %hi(B); addiu $a0, $a0, %lo(B)`) and ours keeps it in a saved register: the source named two symbols, the first segment's end and the second's start, that share an address. The first is written from its own start, `f(A, A + size)`, the size being the distance of the two D_ names: the linked bytes are the same and cse.c no longer sees one expression. Case: an N64 stealth-action game's sound set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 188 instructions): 2520 -> 1285 alone, 0 with its companions.",
+  "families": [
+    "adjacent_segment_end_by_size"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?P<f>@IDENT@)\\((?P<a>D_(?P<ah>[0-9A-F]{5,8})), (?P<b>D_(?P<bh>[0-9A-F]{5,8}))\\);(?=[ \\t]*\\n[^\\n;{}]*\\b(?P=f)\\((?P=b), D_[0-9A-F]{5,8}\\);)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$a1, %lo\\({b}\\)$[\\s\\S]*?^addiu \\$a0, \\$a0, %lo\\({b}\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:u8|s8|char) \\[\\]"
+          }
+        }
+      ],
+      "replace": "{f}({a}, {a} + 0x{=hex(bh) - hex(ah):X});"
+    }
+  ],
+  "children": {
+    "all": "adjacent_segment_end_by_size"
+  }
+}

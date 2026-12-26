@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "unsigned_ladder_scaled_product_arms",
+  "families": [
+    "unsigned_ladder_scaled_product_arms"
+  ],
+  "description": "A float step that differs only in its double factor between two arms (`if (tv) { d = (f64) n; if ((s32) n < 0) { d += K; } k = A; r = (f64) (p->speed * (f32) d); } else { .. B .. } .. (f32) (r * k)`), as m2c writes `tv ? p->speed * (f32) n * A : p->speed * (f32) n * B` with n unsigned: both hand-written u32 conversions folded and the factor multiplied in its own arm. GCC's cross jumping merged the two multiplications; the conversions and the factors each score worse alone (KMC GCC 2.7.2 -O2 animation frame stepper; one step from the m2c draft).",
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "bgez"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>[^;{}\\n]*)\\) \\{\\s*(?P<v1>@IDENT@) = \\(f64\\) (?:\\(s32\\) )?(?P<n1>@IDENT@);\\s*if \\((?:\\(s32\\) )?(?P=n1) < 0\\)\\s*\\{\\s*(?P=v1) \\+= (?P<b1>@IDENT@);\\s*\\}\\s*(?P<k>@IDENT@) = (?P<c1>[\\w.]+);\\s*(?P<r>@IDENT@) = \\(f64\\) \\((?P<e1>[^;{}\\n]*?) \\* \\(f32\\) (?P=v1)\\);\\s*\\}\\s*else\\s*\\{\\s*(?P<v2>@IDENT@) = \\(f64\\) (?:\\(s32\\) )?(?P<n2>@IDENT@);\\s*if \\((?:\\(s32\\) )?(?P=n2) < 0\\)\\s*\\{\\s*(?P=v2) \\+= (?P<b2>@IDENT@);\\s*\\}\\s*(?P=k) = (?P<c2>[\\w.]+);\\s*(?P=r) = \\(f64\\) \\((?P<e2>[^;{}\\n]*?) \\* \\(f32\\) (?P=v2)\\);\\s*\\}(?P<mid>[^;{}]*?)\\(f32\\) \\((?P=r) \\* (?P=k)\\)(?![\\s\\S]*\\b(?:(?P=r)|(?P=k))\\b)",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({b1}\\)"
+        },
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({b2}\\)"
+        }
+      ],
+      "replace": "{lead}if ({t}) {\n{lead}    {r} = {e1} * (f32) (u32) {n1} * {c1};\n{lead}} else {\n{lead}    {r} = {e2} * (f32) (u32) {n2} * {c2};\n{lead}}{mid}(f32) {r}"
+    }
+  ],
+  "children": {
+    "all": "unsigned_ladder_scaled_product_arms"
+  }
+}

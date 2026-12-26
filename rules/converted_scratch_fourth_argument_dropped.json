@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "converted_scratch_fourth_argument_dropped",
+  "description": "A fourth call argument that only repeats the halfword the statement just before the call converted to a float, `v[2] = (f32) x[3]; if (f(a, v, 0, x[3]) & 0xFF)`, dropped at every call with its prototype's last parameter. The third halfword of the triple sits in `$a3` because `$v0` and `$v1` hold the other two and `$a0`-`$a2` are already set for the call, so m2c reads the leftover `$a3` as an argument. As one, it is loaded first (it prefers `$a3`) and the three loads come out in another order. Guard: the target loads a halfword into `$a3` and moves it to the FPU. Case: an N64 line-of-sight test over the corners of a box (238 instructions, nine calls, KMC GCC 2.7.2 -G0 -mips3 -O2): 476 -> 36, then 0 with frame_array_unused_first_element_dropped; from the draft that had the array at its own offsets 506 -> 0.",
+  "families": [
+    "converted_scratch_fourth_argument_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>=[ \\t]*\\(f32\\)[^;{}=]*?(?P<x>@IDENT@(?:\\[[0-9]+\\])?)[^;{}=]*;\\s*(?:if[ \\t]*\\([ \\t]*|@IDENT@[ \\t]*=[ \\t]*)?\\(?(?P<f>@IDENT@)\\([^(),;]+,[^(),;]+,[^(),;]+),[ \\t]*(?P=x)\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu? \\$a3, [^\\n]+\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?mtc1 \\$a3, "
+        }
+      ],
+      "replace": "{lead})"
+    },
+    {
+      "match": "(?P<head>\\b@SAME:f@[ \\t]*\\([^();]*),[^(),;]+\\)[ \\t]*;",
+      "in": "declarations",
+      "replace": "{head});"
+    }
+  ],
+  "children": {
+    "all": "converted_scratch_fourth_argument_dropped"
+  }
+}

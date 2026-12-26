@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "frame_rate_magic_divide_arms",
+  "description": "Ticks turned into frames by the video standard, `if (tv) { v = MULTU_HI(x, 0xAAAAAAAB); } else { v = MULTU_HI(x, 0xCCCCCCCD); } if ((s32) (v >> 2) > 0)`, back as the source's divisions: `v = x / 6;` and `v = x / 5;`, tested as `(s32) v > 0`. The compiler merged the arms' equal shift after the join, so m2c sees a high product with no shift in either arm and reads no division. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 4040 -> 2150 from the saved best of a 390-instruction meter.",
+  "families": [
+    "frame_rate_magic_divide_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bMULTU_HI\\((?P<x>(?:@PARENS@|@IDENT@)),[ \\t]*0xAAAAAAAB\\);(?P<m>\\s*\\}[ \\t]*else[ \\t]*\\{\\s*)(?P<v>@IDENT@)(?P<e>[ \\t]*=[ \\t]*)MULTU_HI\\((?P<y>(?:@PARENS@|@IDENT@)),[ \\t]*0xCCCCCCCD\\);(?P<n>\\s*\\}\\s*if[ \\t]*\\(\\(s32\\)[ \\t]*)\\((?P=v)[ \\t]*>>[ \\t]*2\\)(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{x} / 6U;{m}{v}{e}{y} / 5U;{n}{v}"
+    }
+  ],
+  "children": {
+    "all": "frame_rate_magic_divide_arms"
+  }
+}

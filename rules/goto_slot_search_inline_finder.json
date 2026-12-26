@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "goto_slot_search_inline_finder",
+  "description": "A slot allocator inlined into its only caller, as m2c drafts it: a `goto` loop over a small table that keeps the last slot with the same key and the one with the lowest handle and stops at a free one, then `if (v < 8U) { s = i; goto L; } s = oldest; if (same != 0xFFFF) { s = same; } ..; stop(T[s].id, ..); L:`, its counters guessed as s32 with `& 0xFFFF` reads. Written back as a `static inline u16` finder with a plain `for`, `u16` slots and one result local, called with the key: the slot, the copies and the constant kept in a register then fall as in the target. The words the draft gave the stop call past its zero were left in $a2/$a3 by the loop. The caller's tail is slot_start_tail_inline. Case: the sound-slot allocator of an N64 stealth-action game (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 144 instructions): 3778 -> 2278, then 0.",
+  "families": [
+    "goto_slot_search_inline_finder"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<old>@IDENT@) = 0xFFFF;[ \\t]*\\n[ \\t]*if \\((?P<vol>@IDENT@) != 0\\) \\{[ \\t]*\\n[ \\t]*(?P<same>@IDENT@) = 0xFFFF;[ \\t]*\\n[ \\t]*(?P<min>@IDENT@) = -1U;[ \\t]*\\n[ \\t]*(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = 0;[ \\t]*\\n[ \\t]*(?P<lab>@IDENT@):[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = (?P<T>@IDENT@)\\[(?P=x)\\]\\.(?P<id>\\w+);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P=i) & 0xFFFF;[ \\t]*\\n[ \\t]*if \\((?P=w) != 0\\) \\{[ \\t]*\\n[ \\t]*if \\((?P=T)\\[(?P=x)\\]\\.(?P<d>\\w+) != 0xFFFF\\) \\{[ \\t]*\\n[ \\t]*if \\((?P=T)\\[(?P=x)\\]\\.(?P<c>\\w+) == (?P<key>\\([^;{}\\n]*\\)|\\w+)\\) \\{[ \\t]*\\n[ \\t]*(?P=same) = (?P=i);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=w) < (?P=min)\\) \\{[ \\t]*\\n[ \\t]*(?P=old) = (?P=i);[ \\t]*\\n[ \\t]*(?P=min) = (?P=w);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*(?P=x) = (?P=i) & 0xFFFF;[ \\t]*\\n[ \\t]*if \\(\\(u32\\) \\((?P=i) & 0xFFFF\\) >= (?P<n>\\d+)U\\) \\{[ \\t]*\\n[ \\t]*(?P=v) = (?P=i) & 0xFFFF;[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*goto (?P=lab);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=v) < (?P=n)U\\) \\{[ \\t]*\\n[ \\t]*(?P<s>@IDENT@) = (?P=i);[ \\t]*\\n[ \\t]*goto (?P<b>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P=s) = (?P=old);[ \\t]*\\n[ \\t]*if \\(\\((?P=same) & 0xFFFF\\) != 0xFFFF\\) \\{[ \\t]*\\n[ \\t]*(?P=s) = (?P=same);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<r>@IDENT@) = (?P=s) & 0xFFFF;[ \\t]*\\n[ \\t]*if \\((?P=r) != 0xFFFF\\) \\{[ \\t]*\\n[ \\t]*(?P<stop>@IDENT@)\\((?P=T)\\[(?P=r)\\]\\.(?P=id), 0[^;\\n]*\\);[ \\t]*\\n[ \\t]*(?P=b):[ \\t]*\\n[ \\t]*(?P=r) = (?P=s) & 0xFFFF;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n",
+      "replace": "    if ({vol} != 0) {\n        {r} = __find_{T}({key});\n",
+      "declare_above": "static inline u16 __find_{T}(u16 key) { u16 oldest = 0xFFFF; u16 same = 0xFFFF; u32 min = -1; u16 i; u16 r; for (i = 0; i < {n}; i++) { if ({T}[i].{id} == 0) { break; } if ({T}[i].{d} != 0xFFFF) { if ({T}[i].{c} == key) { same = i; } if ((u32) {T}[i].{id} < min) { oldest = i; min = {T}[i].{id}; } } } if (i < {n}) { r = i; } else { r = oldest; if (same != 0xFFFF) { r = same; } if (r != 0xFFFF) { {stop}({T}[r].{id}, 0); } } return r; };"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[ \\t]*(?:extern )?void @SAME:stop@\\(s32, s32), [^;\\n]*\\);",
+      "replace": "{h});"
+    }
+  ],
+  "children": {
+    "all": "goto_slot_search_inline_finder"
+  }
+}

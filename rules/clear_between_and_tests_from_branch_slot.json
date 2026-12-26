@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "clear_between_and_tests_from_branch_slot",
+  "description": "`if (A && B) { p->m = 0; REST }` where the target clears the member in the delay slot of the second test's branch: the store runs whenever A holds, so the source had it between the two tests, `if (A) { p->m = 0; if (B) { REST } }`. m2c reads the delay slot as belonging to the fallthrough arm. The meaning changes to the target's; the rule only applies when the target has `bne`/`beq` with `sh`/`sb`/`sw $zero` in its slot and no else arm follows. SN GCC 2.8.1. Found matching a 395-instruction state switch of an N64 action game (1780 -> 0).",
+  "families": [
+    "clear_between_and_tests_from_branch_slot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>(?:[^;{}()&|]|@PARENS@)+?)\\s*&&\\s*(?P<b>(?:[^;{}()&|]|@PARENS@)+?)\\s*\\)\\s*\\{\\s*\\n(?P<store>[ \\t]*[^;{}=\\n]+?(?:->|\\.)@IDENT@ = 0;)[ \\t]*\\n(?P<rest>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?:bne|beq) \\$\\w+, \\$\\w+, \\S+\\ns[hbw] \\$zero, (?:0x[0-9A-F]+|[0-9]+)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}if ({a:strip}) {\n{store}\n{lead}    if ({b:strip}) {\n{rest}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "clear_between_and_tests_from_branch_slot"
+  }
+}

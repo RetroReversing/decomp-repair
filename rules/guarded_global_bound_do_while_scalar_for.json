@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "guarded_global_bound_do_while_scalar_for",
+  "families": [
+    "guarded_global_bound_do_while_scalar_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = D_(?P<a>[0-9A-F]{8})\\[(?P<k>\\d+)\\];\\s*(?P<i>@IDENT@) = 0;\\s*if \\((?P=n) > 0\\)\\s*\\{\\s*s32 (?P<b>@IDENT@);\\s*s32 (?P<p>@IDENT@) = (?P<c>\\d+);\\s*(?P<f>@IDENT@) = (?P<fl>[\\d.]+(?:e-?\\d+)?f);\\s*(?P=b) = (?P=n);\\s*do\\s*\\{(?P<body>@BODY@)\\}\\s*while \\(\\+\\+(?P=i) < (?P=b)\\);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^blez (?P<r>\\$\\w+), [^\\n]*\\n[^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu \\$\\w+, (?P=r), \\$zero$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){p}\\b",
+          "replace": "{c}"
+        },
+        {
+          "group": "body",
+          "match": "\\(&{f}\\)\\[0\\]|(?<![\\w.>&]){f}\\b",
+          "replace": "{fl}"
+        }
+      ],
+      "declare_above": "extern s32 D_{=hex(a) + k * 4:08X};",
+      "replace": "{lead}for ({i} = 0; {i} < D_{=hex(a) + k * 4:08X}; {i}++)\n{lead}{{body}}"
+    }
+  ],
+  "description": "A counted loop kept as m2c's guard and do-while with the bound copied (`n = D[1]; i = 0; if (n > 0) { bound = n; do { .. } while (++i < bound); }`) and its constants held in locals, as one `for` testing the word itself by its own scalar extern, the constants in place: the store through a pointer cannot touch a plain scalar, so loop.c hoists the read and leaves the target's register copy after the guard, in its place among the hoisted constants (SN GCC 2.8.1 -O2: 360 -> 0; with `D[1]` as an element 3175).",
+  "children": {
+    "all": "guarded_global_bound_do_while_scalar_for"
+  }
+}

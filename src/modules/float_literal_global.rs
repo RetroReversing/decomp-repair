@@ -82,6 +82,10 @@ pub fn literal(word: i128) -> Option<String> {
         return None;
     }
     let word = word as u32;
+    // FLT_MAX, the start of a search for the least: outside the range a scale or a distance has, and no other word's shape
+    if word & 0x7FFF_FFFF == 0x7F7F_FFFF {
+        return Some(if word >> 31 == 1 { "(-3.4028235e+38f)" } else { "3.4028235e+38f" }.to_string());
+    }
     let exponent = ((word >> 23) & 0xFF) as i32;
     if exponent == 0 || exponent == 0xFF || !(-32 <= exponent - 127 && exponent - 127 < 32) {
         return None;
@@ -240,6 +244,46 @@ pub fn reads(part: &View, symbol: &[char]) -> Option<Spans> {
     if spans.is_empty() { None } else { Some(spans) }
 }
 
+/// The reads of an automatic symbol's address in two more spellings a search leaves: a member of an anonymous record at a raw
+/// base, `((struct { char pad[0x2008]; volatile f32 value; } *) 0x100000)->value`, and through a helper that only casts,
+/// `*as_float(0x102008)`. `None` when one of them is written or its address taken: the word is a variable.
+pub(crate) fn placed_reads(part: &View, symbol: &[char], types: &str) -> Option<Spans> {
+    let address = i64::from_str_radix(txt(symbol).strip_prefix("D_")?, 16).ok()?;
+    let body = &part.clean;
+    let number = |t: &[char]| {
+        let t = txt(t).to_lowercase();
+        t.strip_prefix("0x").map_or_else(|| t.parse().ok(), |h| i64::from_str_radix(h, 16).ok())
+    };
+    let mut spans = vec![];
+    let record = format!(
+        r"\(\(struct \{{ (?:char|u8|s8) \w+\[(?P<n>0[xX][0-9A-Fa-f]+|\d+)\]; (?:volatile )?(?:{types}) (?P<m>\w+); \}} \*\) ?(?P<b>0[xX][0-9A-Fa-f]+)\)->(?P<f>\w+)\b"
+    );
+    for m in finditer(&re(&record), body, part.opening, part.end) {
+        if let (Some(pad), Some(base)) = (number(group(body, &m, 1)), number(group(body, &m, 3))) {
+            if pad + base == address && group(body, &m, 2) == group(body, &m, 4) {
+                spans.push((m[0]?, m[1]?));
+            }
+        }
+    }
+    let helper = format!(
+        r"\b(?:{types})\s*\*\s*(?P<h>{IDENT})\(\s*(?:int|s32|u32|unsigned|unsigned int)\s+(?P<a>\w+)\s*\)\s*\{{\s*return\s+\((?:{types}) \*\)\s*\(?(?P<u>\w+)\)?\s*;\s*\}}"
+    );
+    for m in finditer(&re(&helper), body, 0, part.opening) {
+        if group(body, &m, 2) != group(body, &m, 3) {
+            continue;
+        }
+        let call = format!(r"\*\s*{}\(\s*(?P<n>0[xX][0-9A-Fa-f]+)\s*\)", esc(group(body, &m, 1)));
+        for c in finditer(&re(&call), body, part.opening, part.end) {
+            if number(group(body, &c, 1)) == Some(address) {
+                spans.push((c[0]?, c[1]?));
+            }
+        }
+    }
+    let (written, taken) = (re(r"\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))"), re(r"(?:(?<!&)&|\+\+|--)\s*$"));
+    let whole = |&(start, end): &(usize, usize)| written.match_at(slice_from(body, end), 0).is_none() && taken.search(slice(body, 0, start), 0).is_none();
+    spans.iter().all(whole).then_some(spans)
+}
+
 fn address_reads(part: &View, symbol: &[char]) -> Option<Spans> {
     let auto = fullmatch(&[&cs(r"D_([0-9A-Fa-f]{8})")], 0, symbol)?;
     let hexd: Text = group(symbol, &auto, 1).iter().copied().skip_while(|c| *c == '0').collect();
@@ -271,6 +315,7 @@ fn address_reads(part: &View, symbol: &[char]) -> Option<Spans> {
         }
         spans.push((start, end));
     }
+    spans.extend(placed_reads(part, symbol, "f32|float")?);
     if spans.is_empty() { None } else { Some(spans) }
 }
 
@@ -344,11 +389,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     let mut sorted: Vec<&(Text, i128)> = words.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
     sorted.truncate(SCAN);
+    // a raw pool word that is 0.0 may be a variable: only beside another word of the pool that is plainly a constant
+    let pool = sorted.iter().any(|(s, w)| literal(*w).is_some() && raw_float_loads(s, asm));
     for (symbol, word) in sorted {
         if fullmatch(&[&cs(IDENT)], 0, symbol).is_none() || symbol == name {
             continue;
         }
-        let Some(text) = literal(*word) else { continue };
+        let zero = || (*word == 0 && pool && raw_float_loads(symbol, asm)).then(|| "0.0f".to_string());
+        let Some(text) = literal(*word).or_else(zero) else { continue };
         let text = cs(&text);
         if !float_loads(symbol, asm) && !raw_float_loads(symbol, asm) {
             continue;
@@ -381,6 +429,14 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     if edits.len() > 1 {
         let flat: Vec<Edit> = edits.iter().flatten().cloned().collect();
         all.push(edit(source, &flat));
+    }
+    // the function's raw double constants in the same child: one of the two kinds alone reads like a step back
+    for widened in [false, true] {
+        let doubles = super::double_literal_global::raw_edits(&part, asm, words, widened);
+        if !edits.is_empty() && !doubles.is_empty() {
+            let flat: Vec<Edit> = edits.iter().flatten().cloned().chain(doubles).collect();
+            all.push(edit(source, &flat));
+        }
     }
     for t in all {
         let item = (FAMILY.to_string(), t);
@@ -442,5 +498,27 @@ mod tests {
         assert!(texts.iter().any(|t| t.contains("p[0] = (0.05f) * p[1];") && t.contains("p[2] = 0.05f;")), "{texts:?}");
         let none = variants(&source, &cs("f"), &[], &cs(ASM.replace("lwc1       $fv0", "lw         $v0").as_str()), &words);
         assert!(none.is_empty(), "a word loaded into an integer register is not a float literal");
+    }
+
+    #[test]
+    fn a_record_at_a_raw_base_and_a_casting_helper_are_reads_too() {
+        let asm = "lui $at, 0x10\nlwc1 $f22, 0x2008($at)\nlui $at, 0x10\nlwc1 $f2, 0x200C($at)\nlui $at, 0x10\nldc1 $f4, 0x2018($at)\n";
+        let source = "inline static f32 *as_float(int a) { return (f32 *) a; }\nvoid f(f32 *p) {\n    p[0] = ((struct { char pad[0x2008]; volatile f32 value; } *)0x100000)->value;\n    p[1] = *as_float(0x10200C) + *((f64 *) 0x102018);\n}\n";
+        let words = [(cs("D_00102008"), 0x7F7FFFFF_i128), (cs("D_0010200C"), 0x428C0000), (cs("D_00102018"), 0x4072C00000000000)];
+        let texts = |source: &str| variants(&cs(source), &cs("f"), &[], &cs(asm), &words).iter().map(|(_, t)| txt(t)).collect::<Vec<_>>();
+        let out = texts(source);
+        assert!(out.iter().any(|t| t.contains("p[0] = 3.4028235e+38f;") && t.contains("p[1] = 70.0f + 300.0;")), "{out:?}");
+        let written = texts(&source.replace("p[0] = ((struct", "p[0] = 1.0f;\n    ((struct").replace("->value;", "->value = 2.0f;"));
+        assert!(!written.iter().any(|t| t.contains("3.4028235e+38f")), "{written:?}");
+    }
+
+    #[test]
+    fn a_raw_zero_counts_only_beside_a_constant() {
+        let asm = "lui $at, 0x10\nlwc1 $f22, 0x2008($at)\nlui $at, 0x10\nlwc1 $f2, 0x200C($at)\n";
+        let source = "void f(f32 *p) {\n    p[0] = *(f32 *) 0x102008 + *(f32 *) 0x10200C;\n}\n";
+        let texts = |second: i128| variants(&cs(source), &cs("f"), &[], &cs(asm), &[(cs("D_00102008"), 0), (cs("D_0010200C"), second)]).iter().map(|(_, t)| txt(t)).collect::<Vec<_>>();
+        let both = texts(0x3F800000);
+        assert!(both.iter().any(|t| t.contains("p[0] = 0.0f+ 1.0f;")), "{both:?}");
+        assert!(texts(0).is_empty());
     }
 }

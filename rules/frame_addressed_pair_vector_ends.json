@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "frame_addressed_pair_vector_ends",
+  "description": "Two frame floats 8 bytes apart whose addresses go to one call side by side, `f(ang, &sp40, &sp48);`, are the first and the last element of a three-float vector whose middle one is never set: `f32 sp40[3];`, `f(ang, &sp40[0], &sp40[2]);`. As scalars their homes are 4 apart. `frame_float_pair_vector_ends` leaves floats whose address is taken alone. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 2051 -> 0 on a 363-instruction ray against ellipse test with that pair as scalars.",
+  "families": [
+    "frame_addressed_pair_vector_ends"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*f32 sp(?P<h2>[0-9A-F]+);[ \\t]*\\n(?=[\\s\\S]*&sp(?P<h0>[0-9A-F]+),[ \\t]*&sp(?P=h2)\\))",
+      "required": true,
+      "where": [
+        {
+          "number_holds": "hex(h2) - hex(h0) == 8"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{h0}$"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{h2}$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\bf32 sp@SAME:h0@;",
+      "required": true,
+      "replace": "f32 sp{same:h0}[3];"
+    },
+    {
+      "match": "(?<![\\w.>])(?<!f32 )sp@SAME:h0@\\b(?!\\[)",
+      "required": true,
+      "replace": "sp{same:h0}[0]"
+    },
+    {
+      "match": "(?<![\\w.>])(?<!f32 )sp@SAME:h2@\\b(?!\\[)",
+      "required": true,
+      "replace": "sp{same:h0}[2]"
+    }
+  ],
+  "children": {
+    "all": "frame_addressed_pair_vector_ends"
+  }
+}

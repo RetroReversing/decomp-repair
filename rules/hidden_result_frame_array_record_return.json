@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "hidden_result_frame_array_record_return",
+  "families": [
+    "hidden_result_frame_array_record_return"
+  ],
+  "description": "m2c's draft of a function that returns a three-word record: the hidden result pointer is the first parameter, the record is a frame array copied out word by word at the end (`*(f32 *) out = v[0]; *(s32 *) ((u8 *) out + 4) = *(s32 *) &v[1]; *(f32 *) ((u8 *) out + 8) = v[2]; return out;`). The target copies all three words with `lw`/`sw` in one block, which is GCC's own record copy, so the array becomes a record, the parameter goes and the function returns the record. The words that are never set stay unset, as in the target. KMC GCC 2.7.2 -O2, a line and box test returning a vector: 2302 -> 937, then 0 with the second frame vector (frame_float_pair_vector_ends).",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<elem>(?:f32|s32|u32|float|int))[ \\t]+(?P<arr>@IDENT@)\\[3\\][ \\t]*;(?=[\\s\\S]*=[^;=]*\\b(?P=arr)\\[2\\]\\s*;\\s*return\\b)",
+      "required": true,
+      "replace": "{lead}__result_words_{elem} {arr};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\(\\(\\s*(?:u8|s8|char)\\s*\\*\\)\\s*@PARAM0@\\s*\\+\\s*(?:0x)?0\\)|M2C_FIELD\\(@PARAM0@,\\s*\\w+ \\*,\\s*(?:0x)?0\\)|\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*@PARAM0@)\\s*=\\s*(?:\\(\\w+\\)\\s*)?(?:\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*&\\s*)?(?P<v>@SAME:arr@)\\[0\\]\\s*;\\s*(?:\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\(\\(\\s*(?:u8|s8|char)\\s*\\*\\)\\s*@PARAM0@\\s*\\+\\s*(?:0x)?4\\)|M2C_FIELD\\(@PARAM0@,\\s*\\w+ \\*,\\s*(?:0x)?4\\))\\s*=\\s*(?:\\(\\w+\\)\\s*)?(?:\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*&\\s*)?(?P=v)\\[1\\]\\s*;\\s*(?:\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*\\(\\(\\s*(?:u8|s8|char)\\s*\\*\\)\\s*@PARAM0@\\s*\\+\\s*(?:0x)?8\\)|M2C_FIELD\\(@PARAM0@,\\s*\\w+ \\*,\\s*(?:0x)?8\\))\\s*=\\s*(?:\\(\\w+\\)\\s*)?(?:\\*\\s*\\(\\s*\\w+\\s*\\*\\s*\\)\\s*&\\s*)?(?P=v)\\[2\\]\\s*;\\s*return\\s+(?:\\(\\s*\\w+\\s*\\*\\s*\\)\\s*)?@PARAM0@\\s*;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lw (?P<a>\\$\\w+), 0x(?P<o>[0-9A-Fa-f]+)\\(\\$sp\\)\\nlw (?P<b>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<c>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=a), 0x0\\((?P<p>\\$\\w+)\\)\\nsw (?P=b), 0x4\\((?P=p)\\)\\nsw (?P=c), 0x8\\((?P=p)\\)\\n"
+        }
+      ],
+      "replace": "{lead}return {v};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){v}\\[(?!3\\]\\s*;)",
+          "replace": "{v}.v["
+        }
+      ]
+    },
+    {
+      "in": "signature",
+      "required": true,
+      "match": "[^,()]*\\*\\s*@PARAM0@\\s*,\\s*",
+      "replace": ""
+    },
+    {
+      "in": "return_type",
+      "required": true,
+      "match": "\\b(?:void|M2C_UNK|(?:f32|s32|u32|float|int)|u8|s8)[ \\t]*\\*[ \\t]*(?=@IDENT@\\s*\\Z|\\Z)",
+      "replace": "__result_words_{same:elem} "
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__result_words_{same:elem}\\s*;",
+    "text": "typedef struct { {same:elem} v[3]; } __result_words_{same:elem};\n"
+  },
+  "children": {
+    "all": "hidden_result_frame_array_record_return",
+    "require_all_sites": true
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "call_argument_element_address_sum_local",
+  "description": "The address of a pointer member's element passed first to a call, `f(&t->runs[k & 0xFF], ..)`, computed into a fresh pointer local as an integer sum with the scaled index first, `f(e = (E *)((k & 0xFF) * sizeof(E) + (s32)t->runs), ..)`. When f is a static inline, SN GCC 2.8.1 -O2 expands the first argument before the second one's address, and `addu` takes the scaled index first. indexed_member_address_integer_sum covers the statement `e = &t->runs[i];`. Case: a 257-instruction N64 Huffman stream decoder (-mno-split-addresses -fforce-addr), its run-copy helper's call: 240 -> 0; the local alone, without the integer sum, stops at 5.",
+  "families": [
+    "call_argument_element_address_sum_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\(&(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>[^\\[\\]{};,]+)\\],",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<elem>\\w+) \\*"
+          }
+        }
+      ],
+      "declare": "{type_of:elem} *__elem_{m};",
+      "replace": "{f}(__elem_{m} = ({type_of:elem} *)(({i}) * sizeof({type_of:elem}) + (s32){p}->{m}),"
+    }
+  ],
+  "children": {
+    "all": "call_argument_element_address_sum_local"
+  }
+}

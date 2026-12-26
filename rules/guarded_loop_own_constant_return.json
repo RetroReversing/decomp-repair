@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "guarded_loop_own_constant_return",
+  "description": "A function that ends `if (n != 0) { for (..) { .. } } return K;`, with the same return written as the guard's last statement too: `if (n != 0) { for (..) { .. } return K; } return K;`. Where the target sets the result twice, once in the loop's exit that jumps to the epilogue and once for the untaken guard (`addiu $v0, $zero, 1; j; nop; addiu $v0, $zero, 1`), and ours has one. The two are joined only as far as the jump. 1460 -> 0. Case: a 194-instruction N64 test over two slot lists (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
+  "families": [
+    "guarded_loop_own_constant_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^\\n{};]+)\\) \\{\\n(?P<b>(?:(?!\\n(?P=l)\\})[\\s\\S])*?\\n(?P<i>[ \\t]+)for \\((?:(?!\\n(?P=l)\\})[\\s\\S])*?\\n(?P=i)\\}\\n)(?P=l)\\}\\s*?\\n[ \\t]*return (?P<k>\\d+);\\s*$",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$v0, \\$zero, (?:0x)?{k}$\\n^j \\w+$\\n^nop$[\\s\\S]{0,60}?^addiu \\$v0, \\$zero, (?:0x)?{k}$"
+        }
+      ],
+      "replace": "{l}if ({c}) {\n{b}{i}return {k};\n{l}}\n{l}return {k};\n"
+    }
+  ],
+  "children": {
+    "all": "guarded_loop_own_constant_return"
+  }
+}

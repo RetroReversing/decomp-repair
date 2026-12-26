@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "float_floor_borrow_flag_ternary",
+  "families": [
+    "float_floor_borrow_flag_ternary"
+  ],
+  "description": "A float rounded down through a borrow flag, `k = 0; [one store;] if (!(x >= 0.0f)) { k = 1; } n = (s32) x - k;` (or `- (x >= 0.0f ? 0 : 1)`), written as the conditional it was, `n = (x >= 0.0f) ? (s32) x : (s32) x - 1;`. GCC 2.7.2 if-converts the two arms into the same flag, but the merged conversion lands in another register order (KMC GCC 2.7.2 -O2: 15 -> 0 with the wrap loops written as whiles, on an animation frame stepper).",
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k>@IDENT@) = 0;(?P<mid>(?:\\s*[^;={}\\n]+ = [\\w>.-]+;)?)\\s*if \\(!\\((?P<x>[^;{}()\\n]+|[^;{}\\n]+) >= 0\\.0f\\)\\)\\s*\\{\\s*(?P=k) = 1;\\s*\\}\\s*(?P<n>@IDENT@) = \\(s32\\) ?(?P=x) - (?P=k);(?![\\s\\S]*\\b(?P=k)\\b)",
+      "replace": "{mid}\n{lead}{n} = ({x} >= 0.0f) ? (s32) {x} : (s32) {x} - 1;"
+    },
+    {
+      "match": "(?P<n>@IDENT@) = \\(s32\\) ?(?P<x>[^;{}()\\n?]+) - \\((?P=x) >= 0\\.0f \\? 0 : 1\\);",
+      "replace": "{n} = ({x} >= 0.0f) ? (s32) {x} : (s32) {x} - 1;"
+    }
+  ],
+  "children": {
+    "all": "float_floor_borrow_flag_ternary"
+  }
+}

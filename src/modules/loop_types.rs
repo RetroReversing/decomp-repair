@@ -104,6 +104,8 @@ impl Cx {
                 _ => true,
             },
             E::Id(n) => !self.is_local(n) && self.name_type(n).map_or(true, |t| t.dims.is_empty() && t.func.is_none()),
+            // an array member is an address: `r->t` in `r->t + i`
+            E::Mem(..) if self.ty(e).map_or(false, |t| !t.dims.is_empty()) => self.loads(&un("&", e.clone())),
             E::Un("*", _) | E::Index(..) | E::Mem(..) | E::Call(..) => true,
             e => kids(e).iter().any(|k| self.loads(k)),
         }
@@ -257,6 +259,8 @@ impl Cx {
                 }
             }
             E::Un("&", a) => self.address(a)?.0,
+            // an array member is where it starts: `r->t` in `r->t + i`
+            E::Mem(..) if self.ty(e).map_or(false, |t| !t.dims.is_empty()) => self.address(e)?.0,
             E::Un("-", a) if !self.ty(a)?.is_float() => self.lin(a).scale(-1),
             E::Cast(t, a) => {
                 let t = self.unit.plain(t);

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_search_then_best_scan_shared_call_for",
+  "description": "m2c's goto form of two counted walks over one record array that share a call: a guarded search for a key (`loop_8: i += 1; if (p->key != k) { p += S; if (i >= N) { again; goto block_11; } goto loop_8; } goto block_21;`), then a scan that takes the first free record or remembers the best one (`loop_14: if (p->used != 0) { .. goto loop_14; } block_21: r = f(p, ..);`). Written as two `for (i = 0, p = G; i < N; i++, p += S)` loops with one counter, the call and a jump to the end in each hit, and `if (t) { r = f(best, ..); } else { r = 0; }` after them. The statement m2c repeats when the search runs out must be the one just before the guard. The first site also gives the scan's `unset_tN` best record its value where the best score is taken. Case: a 72-instruction N64 sound-channel picker (KMC GCC 2.7.2 -G0 -mips3 -O2), 2205 -> 1049, then m2c_call_lost_parameters_before_stack_argument 0.",
+  "families": [
+    "m2c_goto_search_then_best_scan_shared_call_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<re>@IDENT@ = [^{};]*;)\\s*(?P<if>if \\([^{};]*\\) \\{)\\s*(?P<p>@IDENT@) = (?P<g>@IDENT@);\\s*(?P<i>@IDENT@) = 0;\\s*if \\((?P<n>@IDENT@) > 0\\) \\{\\s*(?P<l1>@IDENT@):\\s*(?P=i) \\+= 1;\\s*if \\((?P<e>[^{};]*?) != (?P<k>[^{};]*)\\) \\{\\s*(?P=p) \\+= (?P<s>\\w+);\\s*if \\((?P=i) >= (?P=n)\\) \\{\\s*(?P=re)\\s*goto (?P<b1>@IDENT@);\\s*\\}\\s*goto (?P=l1);\\s*\\}\\s*goto (?P<hit>@IDENT@);\\s*\\}\\s*goto (?P<b2>@IDENT@);\\s*\\}\\s*(?P=b1):\\s*(?P=p) = (?P=g);\\s*(?P=b2):\\s*(?P<j>@IDENT@) = 0;\\s*if \\((?P=n) > 0\\) \\{\\s*(?P<l2>@IDENT@):\\s*if \\((?P<f>[^{};]*?) != 0\\) \\{\\s*(?P=j) \\+= 1;(?P<body>[^{}]*\\{[^{}]*if \\((?P<x>@IDENT@) < (?P<y>@IDENT@)\\) \\{\\s*(?P=y) = (?P=x);)(?P<rest>\\s*\\}\\s*\\}\\s*)(?P=p) \\+= (?P=s);\\s*if \\((?P=j) >= (?P=n)\\) \\{\\s*goto (?P<miss>@IDENT@);\\s*\\}\\s*goto (?P=l2);\\s*\\}\\s*(?P=hit):\\s*(?P<r>@IDENT@) = (?P<call>[^{};]*;)\\s*\\} else \\{\\s*(?P=miss):\\s*(?P=r) = 0;\\s*if \\((?P<t>[^{};]*)\\) \\{\\s*(?P<last>[^{};()]*\\((?P<best>unset_\\w+)[^{};]*;)\\s*\\}\\s*\\}",
+      "replace": "{l}{re}\n{l}{if}\n{l}    for ({i} = 0, {p} = {g}; {i} < {n}; {i}++, {p} += {s}) {\n{l}        if ({e} == {k}) {\n{l}            {r} = {call}\n{l}            goto {miss};\n{l}        }\n{l}    }\n{l}}\n{l}{re}\n{l}for ({i} = 0, {p} = {g}; {i} < {n}; {i}++, {p} += {s}) {\n{l}    if ({f} == 0) {\n{l}        {r} = {call}\n{l}        goto {miss};\n{l}    }\n{l}    {body} {best} = {p};{rest}\n{l}}\n{l}if ({t}) {\n{l}    {last}\n{l}} else {\n{l}    {r} = 0;\n{l}}\n{miss}:"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<re>@IDENT@ = [^{};]*;)\\s*(?P<if>if \\([^{};]*\\) \\{)\\s*(?P<p>@IDENT@) = (?P<g>@IDENT@);\\s*(?P<i>@IDENT@) = 0;\\s*if \\((?P<n>@IDENT@) > 0\\) \\{\\s*(?P<l1>@IDENT@):\\s*(?P=i) \\+= 1;\\s*if \\((?P<e>[^{};]*?) != (?P<k>[^{};]*)\\) \\{\\s*(?P=p) \\+= (?P<s>\\w+);\\s*if \\((?P=i) >= (?P=n)\\) \\{\\s*(?P=re)\\s*goto (?P<b1>@IDENT@);\\s*\\}\\s*goto (?P=l1);\\s*\\}\\s*goto (?P<hit>@IDENT@);\\s*\\}\\s*goto (?P<b2>@IDENT@);\\s*\\}\\s*(?P=b1):\\s*(?P=p) = (?P=g);\\s*(?P=b2):\\s*(?P<j>@IDENT@) = 0;\\s*if \\((?P=n) > 0\\) \\{\\s*(?P<l2>@IDENT@):\\s*if \\((?P<f>[^{};]*?) != 0\\) \\{\\s*(?P=j) \\+= 1;(?P<body>@BODY@?)(?P=p) \\+= (?P=s);\\s*if \\((?P=j) >= (?P=n)\\) \\{\\s*goto (?P<miss>@IDENT@);\\s*\\}\\s*goto (?P=l2);\\s*\\}\\s*(?P=hit):\\s*(?P<r>@IDENT@) = (?P<call>[^{};]*;)\\s*\\} else \\{\\s*(?P=miss):\\s*(?P=r) = 0;\\s*if \\((?P<t>[^{};]*)\\) \\{\\s*(?P<last>[^{};]*;)\\s*\\}\\s*\\}",
+      "replace": "{l}{re}\n{l}{if}\n{l}    for ({i} = 0, {p} = {g}; {i} < {n}; {i}++, {p} += {s}) {\n{l}        if ({e} == {k}) {\n{l}            {r} = {call}\n{l}            goto {miss};\n{l}        }\n{l}    }\n{l}}\n{l}{re}\n{l}for ({i} = 0, {p} = {g}; {i} < {n}; {i}++, {p} += {s}) {\n{l}    if ({f} == 0) {\n{l}        {r} = {call}\n{l}        goto {miss};\n{l}    }\n{l}    {body}\n{l}}\n{l}if ({t}) {\n{l}    {last}\n{l}} else {\n{l}    {r} = 0;\n{l}}\n{miss}:"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_search_then_best_scan_shared_call_for"
+  }
+}

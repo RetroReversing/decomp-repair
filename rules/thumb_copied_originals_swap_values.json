@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_copied_originals_swap_values",
+  "description": "Two values copied into second locals after a handle resolve, each original then cleared (`a = h; h = 0; o = p; p = 0;`), where the target keeps the copies in r8 and never saves r7: each original is overwritten with the other's copy instead of 0, the parameter copied first. The overwrites are dead and compile to nothing, but until flow deletes them cse can't put the older original back in the copy's place, and a 0 it would keep in a register for the next stores. Taken only when neither original is read again. GBA, old_agbcc -mthumb-interwork -O2: with the resolve in its slots form 1220 -> 0.",
+  "families": [
+    "thumb_copied_originals_swap_values"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 710,
+  "sites": [
+    {
+      "match": "\\b(?P<a>@IDENT@) = (?P<h>@IDENT@);\\s*(?P=h) = 0;\\s*(?P<o>@IDENT@) = (?P<p>@IDENT@);\\s*(?P=p) = 0;",
+      "where": [
+        {
+          "never_read_after": "h"
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "h",
+              "o",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o",
+            "from": [
+              "h",
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{o} = {p}; {a} = {h}; {h} = (__typeof__({h})) {o}; {p} = (__typeof__({p})) {a};"
+    }
+  ],
+  "children": {
+    "all": "thumb_copied_originals_swap_values"
+  }
+}

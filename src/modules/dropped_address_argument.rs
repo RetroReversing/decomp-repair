@@ -1,4 +1,7 @@
 //! dropped_address_argument.py: a trailing argument m2c dropped that the target sets to a symbol's address.
+//! A leading one too: m2c writes `f(fmt, x)` where the target has `$a0` = `buf`, `$a1` = `fmt`, `$a2` = x. The shift shows when
+//! the call's first argument is the symbol the target holds in `$a1`; `buf` goes in front, and a local that only holds
+//! `buf` (`base = buf;` at the head of the function) is written as `buf`, so that every use shares the arm's own address.
 //! Public: `variants(source, name, asm, arch, header)` (`asm` and `arch` are `None` for Python's `None`). `None` (`ni`) only where
 //! the Python raises (the rewritten function not found again).
 use super::csource::blank;
@@ -157,6 +160,59 @@ fn apply_choice(source: &[char], name: &[char], header: &[char], part: &View, ch
     declare(edit(source, &edits), name, &symbols)
 }
 
+/// The address in `$a0` that a call lost in front, where the C's first argument is the symbol in `$a1`: one child with every such
+/// call, the locals that only hold an added symbol written as it.
+fn leading(source: &[char], name: &[char], part: &View, asm: &[char]) -> Option<Text> {
+    let mut edits = vec![];
+    let mut symbols: Vec<Text> = vec![];
+    for (callee, registers) in sites(asm) {
+        if full(IDENT, &callee).is_none() { continue; }
+        // by the symbol, not by place: GCC joins equal calls, so there are often fewer than in the C
+        let of = |values: &[(String, Text)], register: &str| values.iter().find(|(r, _)| r == register).map(|(_, v)| v.clone());
+        let pairs: Vec<(Option<Text>, Option<Text>)> = registers.iter().map(|v| (of(v, "a0"), of(v, "a1"))).collect();
+        for (start, end) in calls(part, &callee) {
+            let arguments = split_args(slice(&part.clean, start, end));
+            let Some(&(a, b)) = arguments.first() else { continue };
+            let argument = &slice(&part.clean, start, end)[a..b];
+            let Some((Some(first), Some(second))) = pairs.iter().find(|p| p.1.as_ref().is_some_and(|x| re(&format!(r"\b{}\b", txt(x))).search(argument, 0).is_some())) else { continue };
+            if pairs.iter().any(|p| p.0.as_ref() == Some(second) || (p.1.as_ref() == Some(second) && p.0.as_ref() != Some(first))) { continue; }
+            // the symbol itself, `&` and casts allowed: anything added to it is another address
+            let own = format!(r"\s*(?:\([\w ]+\**\)\s*)*&?{}\s*", txt(second));
+            if first == second || arguments.len() > 3 || full(&own, argument).is_none() {
+                continue;
+            }
+            let mut passed = first.clone();
+            passed.extend(cs(", "));
+            edits.push((start, start, passed));
+            if !symbols.contains(first) { symbols.push(first.clone()); }
+        }
+    }
+    if edits.is_empty() { return None; }
+    let body = slice(&part.clean, part.opening, part.end);
+    for symbol in &symbols {
+        let set = re_m(&format!(r"^[ \t]*({IDENT})[ \t]*=[ \t]*{}[ \t]*;[ \t]*\n", txt(symbol)));
+        for m in super::pattern_repairs::finditer(&set, body, 0, body.len()) {
+            let local = txt(group(body, &m, 1));
+            let sets = re(&format!(r"(?<![\w.>]){local}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?&)\s*{local}\b|\+\+\s*{local}\b|--\s*{local}\b|(?<![\w.>]){local}\s*(?:\+\+|--)"));
+            let decl = re_m(&format!(r"^[ \t]*(?:[su](?:8|16|32)|char|void|M2C_UNK)[ \t]*\*[ \t]*{local}[ \t]*;[ \t]*\n"));
+            let Some(d) = decl.search(body, 0) else { continue };
+            if super::pattern_repairs::finditer(&sets, body, 0, body.len()).len() != 1 { continue; }
+            for u in super::pattern_repairs::finditer(&re(&format!(r"(?<![\w.>]){local}\b")), body, 0, body.len()) {
+                let (x, y) = span(&u, 0);
+                if [&d, &m].iter().all(|s| x < span(s, 0).0 || y > span(s, 0).1) {
+                    edits.push((part.opening + x, part.opening + y, symbol.clone()));
+                }
+            }
+            for s in [&d, &m] {
+                let (x, y) = span(s, 0);
+                edits.push((part.opening + x, part.opening + y, vec![]));
+            }
+        }
+    }
+    edits.sort_by_key(|e| e.0);
+    declare(edit(source, &edits), name, &symbols)
+}
+
 /// `variants(source, name, asm=None, arch=None, header='')`; `None` is `ni`.
 pub fn variants(source: &[char], name: &[char], asm: Option<&[char]>, arch: Option<&[char]>, header: &[char]) -> Option<Vec<(String, Text)>> {
     if let Some(a) = arch {
@@ -195,6 +251,9 @@ pub fn variants(source: &[char], name: &[char], asm: Option<&[char]>, arch: Opti
     for choice in choices.iter().take(LIMIT) {
         out.push((FAMILY.to_string(), apply_choice(source, name, header, &part, choice)?));
     }
+    if let Some(t) = leading(source, name, &part, asm) {
+        out.insert(0, (FAMILY.to_string(), t));
+    }
     Some(out)
 }
 
@@ -208,5 +267,32 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             variants(&text(a[0]), &text(a[1]), asm.as_deref(), arch.as_deref(), &header).map(|v| list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "s32 print();\nextern char gRows[];\nextern char kName[];\nextern char kText[];\nvoid f(s32 arg0) {\n    char *base;\n\n    base = gRows;\n    if (arg0) {\n        print(kName, arg0 ? 1 : 2);\n        print(base + 0x20, kText);\n    }\n}\n";
+    const ASM: &str = "glabel f\n    lui $s0, %hi(gRows)\n    addiu $s0, $s0, %lo(gRows)\n    addu $a0, $s0, $zero\n    lui $a1, %hi(kName)\n    jal print\n     addiu $a1, $a1, %lo(kName)\n    addiu $a0, $s0, 0x20\n    lui $a1, %hi(kText)\n    jal print\n     addiu $a1, $a1, %lo(kText)\n    jr $ra\n     nop\n";
+
+    fn run(source: &str, asm: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f"), Some(&cs(asm)), Some(&cs("mips")), &[]).unwrap().iter().map(|v| txt(&v.1)).collect()
+    }
+
+    #[test]
+    fn an_address_lost_in_front_is_written_and_its_base_local_goes() {
+        let out = run(SOURCE, ASM);
+        assert!(out[0].contains("print(gRows, kName, arg0 ? 1 : 2);\n        print(gRows + 0x20, kText);") && !out[0].contains("base"), "{}", out[0]);
+        // a local that moves on is left alone
+        let moved = run(&SOURCE.replace("print(base + 0x20, kText);", "base += 0x20; print(base, kText);"), ASM);
+        assert!(moved[0].contains("print(gRows, kName") && moved[0].contains("base = gRows;"), "{}", moved[0]);
+    }
+
+    #[test]
+    fn a_call_that_has_its_first_argument_is_left_alone() {
+        assert!(run(&SOURCE.replace("print(kName", "print(gRows, kName"), ASM).is_empty());
+        assert!(run(SOURCE, &ASM.replace("addu $a0, $s0, $zero", "addiu $a0, $sp, 0x10")).is_empty());
     }
 }

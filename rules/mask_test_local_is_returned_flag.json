@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "mask_test_local_is_returned_flag",
+  "description": "A one-bit test returned as 1 or 0, m2c's `v = 1; if (!(G & M)) { v = 0; } return v;`, written with the masked word and the answer in one local and a return in each arm: `v = G & M; if (v) { v = 1; return v; } v = 0; return v;`. GCC 2.7.2 makes the plain spellings branchless: the draft and `if (G & M) return 1; return 0;` are `andi; sltu`, `(G & M) ? 1 : 0` is `srl; andi 1`; one local with a single return after an if/else gives `bnel; li`. The target keeps the branch: `andi $v0, $v0, M; bnez $v0; li $v0, 1; move $v0, $zero`. A `static inline` byte predicate called in the return compiles to the same bytes. Cases: five 8-instruction N64 flag getters (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), m2c's draft 500 -> 0 each.",
+  "families": [
+    "mask_test_local_is_returned_flag"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 1;\\n(?P=l)if \\(!\\((?P<e>[^;{}\\n]+?) & (?P<m>0x[0-9A-Fa-f]+|\\d+)\\)\\) \\{\\n(?P<in>[ \\t]*)(?P=v) = 0;\\n(?P=l)\\}\\n(?P=l)return (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, {m}\\nbnez (?P=r), [^\\n]+\\naddiu \\$v0, \\$zero, 0x1\\naddu \\$v0, \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{l}{v} = {e} & {m};\n{l}if ({v}) {\n{in}{v} = 1;\n{in}return {v};\n{l}}\n{l}{v} = 0;\n{l}return {v};"
+    }
+  ],
+  "children": {
+    "all": "mask_test_local_is_returned_flag"
+  }
+}

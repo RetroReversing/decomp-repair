@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "halfword_callee_word_prototype_literal_zero",
+  "description": "A callee declared with an s16 first parameter, `void f(s16, ..);`, called in a loop with a sum, `f(G + 0x4d, ..)`, whose target loads and adds with no `sll`/`sra` (`addiu $a0, $a0, 0x4d; jal f`), and a float local set to 0.0f in that loop and only passed on: the parameter declared `s32` and the local written as `0.0f` where it is passed. The halfword prototype's two conversion instructions are combined away later, but loop.c counts them: SN GCC 2.8.1 hoists a constant used twice only while the loop has few enough instructions, so with them the target's `li $fp, 1` stays in the loop and an address takes its register. The literal alone is much worse (60 -> 930), the prototype alone changes nothing, together 0 (SN GCC 2.8.1 -mips3 -O2, a level menu of four icons a row).",
+  "families": [
+    "halfword_callee_word_prototype_literal_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = 0\\.0f;\\n",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&]){v}\\b(?=\\s*[,)])",
+          "replace": "0.0f"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)),",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^addiu \\$a0, \\$\\w+, \\w+\\n(?:(?!sra|sll|jal)[a-z][^\\n]*\\n)?(?:(?!sra|sll|jal)[a-z][^\\n]*\\n)?(?:(?!sra|sll|jal)[a-z][^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({a},"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern )?\\w+ @SAME:f@\\()(?:s16|short)(?P<post>[ \\t]*[,)])",
+      "replace": "{head}s32{post}"
+    }
+  ],
+  "children": {
+    "all": "halfword_callee_word_prototype_literal_zero",
+    "require_all_sites": true
+  }
+}

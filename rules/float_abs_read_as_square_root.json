@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "float_abs_read_as_square_root",
+  "description": "A float replaced by its absolute value, `d = fabsf(d);`, written `d = sqrtf(d);` when the target has a `sqrt.s` and no `abs.s`: a draft that took the one single-operand instruction for the other, as after a squared distance. A wrong program rather than a spelling, so nothing else reaches the match while it stands. SN GCC 2.8.1 -G0 -mips3 -O2, a 162-instruction N64 light collector.",
+  "families": [
+    "float_abs_read_as_square_root"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?:__builtin_)?fabsf?[ \\t]*\\([ \\t]*(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^abs\\.s\\b)[\\s\\S]*?^sqrt\\.s\\b"
+        }
+      ],
+      "replace": "{lead}{v} = sqrtf({v});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bsqrtf[ \\t]*\\(",
+    "text": "float sqrtf(float);\n"
+  },
+  "children": {
+    "all": "float_abs_read_as_square_root"
+  }
+}

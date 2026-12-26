@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "float_zero_local_store_pairs_chained",
+  "description": "One float local set to 0.0f at the head of the function and only stored, two members at a time in each arm (`z = 0.0f; .. p[2] = z; p[0] = z; .. p[2] = z; p[0] = z;`), where the target makes the zero in every arm (`mtc1 $zero, $fN` between the arm's load and its store): written in each arm as the chain the source had, `p[0] = p[2] = 0.0f;`, which stores in the same order, and the local dropped. Two plain `= 0.0f` stores are word stores of $zero under KMC GCC 2.7.2, so a search invents the shared local to get `swc1`. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 movement limiter with four arms, 109 instructions, 540 -> 0.",
+  "families": [
+    "float_zero_local_store_pairs_chained"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<z>@IDENT@)[ ]*=[ ]*0(?:\\.0*)?f?;[ \\t]*\\n",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$\\w+\\n[\\s\\S]*?\\nmtc1 \\$zero, \\$\\w+$"
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "z"
+      ],
+      "must_vanish": [
+        "z"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>[^;{}=\\n]+?)[ ]*=[ ]*@SAME:z@;[ \\t]*\\n[ \\t]*(?P<b>[^;{}=\\n]+?)[ ]*=[ ]*@SAME:z@;",
+      "required": true,
+      "replace": "{lead}{b} = {a} = 0.0f;"
+    }
+  ],
+  "children": {
+    "all": "float_zero_local_store_pairs_chained"
+  }
+}

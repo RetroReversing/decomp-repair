@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "m2c_stepped_table_cursors_as_rows",
+  "description": "m2c's draft of a GCC loop over parallel tables: cursors set above the loop and stepped beside the counter (`p = T; q = T + 0xA; do { ..p..q.. q += 0x20; i += 1; p += 0x20; } while (i < 16);`), byte offsets stepped by a row's size (`off + U` with `off += 0x1E;`, beside a counter's own step or alone in an arm) and an element address by shift (`(i << 5) + (T + 0xE)`), all written as rows of the table: `((char (*)[0x20]) T)[i]`, `((s8 (*)[0x1E]) U)[n]`. GCC 2.7.2's loop.c makes those cursors itself from the counter; as locals they take other saved registers, an extra one spills the result and the frame grows. An offset alone in its arm becomes a counter of its own, which leaves no instruction. Half of them is hardly better (2902, 2042 of 2902), all together one child: an N64 controller-pak file list (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) 3277 -> 110, then `shared_reload_result_in_else_arms` 0.",
+  "families": [
+    "m2c_stepped_table_cursors_as_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = &?(?P<t>D_\\w+) \\+ (?P<o>0x[0-9A-Fa-f]+);\\n(?=[^\\0]*?^[ \\t]*(?P=p) \\+= (?P<k>0x[0-9A-Fa-f]+);[^{}]*\\} while \\((?P<i>@IDENT@) <)",
+      "replace": "",
+      "drop_unused": [
+        "p"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{p} \\+= {k};\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?<=[ (]){p}(?=[,)])",
+          "replace": "&((char (*)[{k}]) {t})[{i}][{o}]"
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = &?(?P<t>D_\\w+);\\n(?=[^\\0]*?^[ \\t]*(?P=p) \\+= (?P<k>0x[0-9A-Fa-f]+);[^{}]*\\} while \\((?P<i>@IDENT@) <)",
+      "replace": "",
+      "drop_unused": [
+        "p"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{p} \\+= {k};\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?<=[ (]){p}(?=[,)])",
+          "replace": "((char (*)[{k}]) {t})[{i}]"
+        }
+      ]
+    },
+    {
+      "match": "\\((?P<i>@IDENT@) << 5\\) \\+ \\(&?(?P<t>D_\\w+) \\+ (?P<o>0x[0-9A-Fa-f]+)\\)",
+      "replace": "&((char (*)[0x20]) {t})[{i}][{o}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) \\+= (?P<k>0x[0-9A-Fa-f]+);\\n(?=(?:[ \\t]*@IDENT@ \\+= 0x[0-9A-Fa-f]+;\\n)?[ \\t]*(?P<i>@IDENT@) \\+= 1;)",
+      "replace": "",
+      "drop_unused": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "(?<![\\w.>&+] ){v} \\+ &?(?P<u>D_\\w+)",
+          "replace": "((s8 (*)[{k}]) {u})[{i}]"
+        },
+        {
+          "region": "before",
+          "match": "^[ \\t]*{v} = 0;\\n",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "(?P<c>^[ \\t]*(?P<i>@IDENT@) \\+= 1;\\n)[ \\t]*(?P<v>@IDENT@) \\+= 0x20;\\n",
+      "replace": "{c}",
+      "drop_unused": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\*\\((?P<ty>[su]32) \\*\\)\\(&?(?P<u>D_\\w+) \\+ {v}\\)",
+          "replace": "*({ty} *)&{u}[{i} << 5]"
+        },
+        {
+          "region": "before",
+          "match": "^[ \\t]*{v} = 0;\\n",
+          "replace": ""
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) \\+= (?P<k>0x[0-9A-Fa-f]+);\\n(?![ \\t]*@IDENT@ \\+= )",
+      "replace": "{l}{v}++;\n",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "(?<![\\w.>&+] ){v} \\+ &?(?P<u>D_\\w+)",
+          "replace": "((s8 (*)[{k}]) {u})[{v}]"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_stepped_table_cursors_as_rows"
+  }
+}

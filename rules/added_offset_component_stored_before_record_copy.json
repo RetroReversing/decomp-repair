@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "added_offset_component_stored_before_record_copy",
+  "description": "The last component of a local vector, `r.z += p->pos.z;`, kept in a float local instead and stored into the vector just before the vector is copied whole: `t = r.z + p->pos.z; .. d->x = nx; dz = t - c->pos.z; d->y = ny; r.z = t; c->pos = r; d->z = dz;`, for a delta m2c wrote as `d->x = nx; dz = r.z - c->pos.z; c->pos = r; d->y = ny; d->z = dz;`. The copy reads the vector, so the stores stay between the subtraction and the copy, which is where the target has them. SN GCC 2.8.1 -mips3 -O2, a camera hand-over, in both copies of its tail at once: 130 -> 0 after returning_ladder_offset_transform_tail_into_arms.",
+  "families": [
+    "added_offset_component_stored_before_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<r>@IDENT@)\\.(?P<z>@IDENT@) \\+= (?P<add>[^;={}]+);(?P<mid>[^{}]*?;\\s*(?P<d>@IDENT@)->@IDENT@ = @IDENT@;\\s*)(?P<dz>@IDENT@) = (?P=r)\\.(?P=z) - (?P<sub>[^;={}]+);(?P<s1>\\s*)(?P<copy>[^;={}]+ = (?P=r);)(?P<s2>\\s*)(?P<dy>(?P=d)->@IDENT@ = @IDENT@;)(?=\\s*(?P=d)->@IDENT@ = (?P=dz);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dz",
+            "type": "(?P<ft>f32|float)"
+          }
+        }
+      ],
+      "declare": "{type_of:ft} __sum_{r}_{z};",
+      "replace": "__sum_{r}_{z} = {r}.{z} + {add};{mid}{dz} = __sum_{r}_{z} - {sub};{s1}{dy}{s1}{r}.{z} = __sum_{r}_{z};{s2}{copy}"
+    }
+  ],
+  "children": {
+    "all": "added_offset_component_stored_before_record_copy"
+  }
+}

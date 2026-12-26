@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "passed_word_global_first_record_member",
+  "description": "A word global stored by name and later passed by address, `G = 0; ..; f(&G);`, where the target keeps G's address in a saved register for both (`addiu $s0, $s0, %lo(G); sw $zero, 0x0($s0); ..; addu $a0, $s0, $zero`) and ours stores through `$at` and builds the address again: G is the first member of a record, so its store takes the record's address. The extern becomes a one-member record and the reads and writes its member. Case: the configuration record an N64 stealth-action game fills field by field for its music library (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 188 instructions): 1285 -> 655 after adjacent_segment_end_by_size, 0 with its companions.",
+  "families": [
+    "passed_word_global_first_record_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<v>[^;{}\\n=]+);(?=[\\s\\S]*?[(,][ \\t]*&(?P=g)[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), %lo\\({g}\\)\\nsw \\$\\w+, (?:0x0)?\\((?P=r)\\)$[\\s\\S]*?^(?:addu|move|or) \\$a\\d, (?P=r)(?:, \\$zero)?$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{g}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{g}.m = {v};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){g}\\b(?!\\s*\\.)",
+          "replace": "{g}.m",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>[ \\t]*extern[ \\t]+)(?P<ty>s32|u32|int)[ \\t]+@SAME:g@[ \\t]*;",
+      "replace": "typedef struct { {ty} m; } __Rec_{same:g};\n{ext}__Rec_{same:g} {same:g};"
+    }
+  ],
+  "children": {
+    "all": "passed_word_global_first_record_member",
+    "require_all_sites": true
+  }
+}

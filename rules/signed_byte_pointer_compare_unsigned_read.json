@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "signed_byte_pointer_compare_unsigned_read",
+  "description": "A byte read through an `s8 *` and compared with 0 or a constant below 0x80 (`*arg0 == 0`, `*arg0 == 0xA`) where the target loads it unsigned right before the branch (`lbu $v0, 0x0($s0); beqz $v0`): the read is `*(u8 *) arg0`, the same test. KMC GCC 2.7.2 -O2, a 109-instruction N64 message-text setter whose scan loop reads the same bytes signed: 941 -> 641 (341 behind the empty-guard step).",
+  "families": [
+    "signed_byte_pointer_compare_unsigned_read",
+    "signed_byte_pointer_compare_unsigned_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w)\\]])\\(\\*(?P<p>@IDENT@)[ \\t]*(?P<o>[!=]=)[ \\t]*(?P<k>0|0x[0-7]?[0-9A-Fa-f]|[1-9][0-9]?)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s8|char|signed char) \\*"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), 0x0\\(\\$\\w+\\)\\n(?:beqz|bnez|beq|bne|beql|bnel) (?P=r), "
+        }
+      ],
+      "replace": "(*(u8 *) {p} {o} {k})"
+    }
+  ],
+  "children": {
+    "all": "signed_byte_pointer_compare_unsigned_read",
+    "each": {
+      "family": "signed_byte_pointer_compare_unsigned_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

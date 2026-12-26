@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "float_complement_factor_dead_local_sum_in_two_steps",
+  "description": "An integer scaled by a complement and then summed in a call's argument, `t = (s32) ((1.0f - (E)) * (f32) (B)); f(.., t + (X), ..);`, as the source had it: the complement kept in an `f32` local the function no longer needs (`k = 1.0f - (E); t = (s32) ((f32) (B) * k);`) and the second term added to the local before the call (`t += X; f(.., t, ..);`). GCC 2.7.2 then gives the complement the float register of the older local instead of one of the expression's temporaries, and keeps `t` in its saved register through the sum (`addu $s0, $s0, $v0` where the argument's own sum goes to `$v0` and moves the call's other arguments above it). KMC GCC 2.7.2 -O2, the sky drawer of an N64 game (202 instructions): the local alone 285 -> 265, the sum alone 285 -> 20, together 0.",
+  "families": [
+    "float_complement_factor_dead_local_sum_in_two_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*\\(\\((?P<k>[0-9.]+f?[ \\t]*-[ \\t]*@PARENS@)\\)[ \\t]*\\*[ \\t]*\\(f32\\)[ \\t]*(?P<b>@PARENS@)\\);[ \\t]*\\n[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}]*?,[ \\t]*)(?P=t)[ \\t]*\\+[ \\t]*(?P<x>@PARENS@)(?P<rest>[ \\t]*[,)][^;{}]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{t}"
+          }
+        }
+      ],
+      "spare_local": {
+        "as": "s",
+        "type": "f32|float"
+      },
+      "replace": "{i}{s} = {k};\n{i}{t} = (s32) ((f32) {b} * {s});\n{i}{t} += {x};\n{i}{call}{t}{rest}"
+    }
+  ],
+  "children": {
+    "all": "float_complement_factor_dead_local_sum_in_two_steps"
+  }
+}

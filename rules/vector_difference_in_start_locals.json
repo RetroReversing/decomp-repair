@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "vector_difference_in_start_locals",
+  "description": "A direction taken between two points copied into frame vectors, `a[0] = E; a[1] = 0; a[2] = F; ... d[0] = b[0] - a[0]; d[1] = 0; d[2] = b[2] - a[2];`, whose start coordinates were float locals that the difference overwrites: `ax = E; a[0] = ax; .. ax = b[0] - ax; .. d[0] = ax;`. A local set twice has the register of its first value, so GCC's `sub.s` writes over the start coordinate (`sub.s $f4, $f0, $f4`) and comes before the store of the end coordinate; read back from the vector the difference takes the end's register. A search's `__typeof__` block round the middle of it is opened with it. Each half alone is no better or worse. Case: a 52-instruction N64 segment trace (KMC GCC 2.7.2 -O2 -mips3): 210 -> 0.",
+  "families": [
+    "vector_difference_in_start_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@)\\[0\\] = (?P<e>[^;=\\n]+);\\n[ \\t]*(?P=a)\\[1\\] = (?P<z>0|0\\.0f);\\n[ \\t]*(?P=a)\\[2\\] = (?P<f>[^;=\\n]+);(?=[\\s\\S]*?\\[0\\] = @IDENT@\\[0\\] - (?P=a)\\[0\\];)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:f32|float) \\[[34]\\]"
+          }
+        },
+        {
+          "asm_matches": "^sub\\.s (?P<r>\\$\\w+), \\$\\w+, (?P=r)$"
+        }
+      ],
+      "declare": "f32 __{a}_x, __{a}_z;",
+      "replace": "{l}__{a}_x = {e};\n{l}{a}[0] = __{a}_x;\n{l}{a}[1] = {z};\n{l}__{a}_z = {f};\n{l}{a}[2] = __{a}_z;",
+      "companion": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)\\{\\n[ \\t]*__typeof__\\([^;\\n]*\\) (?P<c>@IDENT@) = (?P<g>[^;\\n]+);\\n[ \\t]*(?P<d>@IDENT@)\\[0\\] = (?P<b>@IDENT@)\\[0\\] - @SAME:a@\\[0\\];\\n[ \\t]*(?P=b)\\[1\\] = (?P<z>0|0\\.0f);\\n[ \\t]*(?P=d)\\[1\\] = (?P=z);\\n[ \\t]*(?P=b)\\[2\\] = (?P=c);\\n[ \\t]*\\}",
+      "replace": "{l}__{same:a}_x = {b}[0] - __{same:a}_x;\n{l}{b}[1] = {z};\n{l}{b}[2] = {g};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>@IDENT@)\\[0\\] = (?P<b>@IDENT@)\\[0\\] - (?P<s>@SAME:a@)\\[0\\];\\n[ \\t]*(?P=d)\\[1\\] = (?P<z>0|0\\.0f);\\n[ \\t]*(?P=d)\\[2\\] = (?P=b)\\[2\\] - (?P=s)\\[2\\];",
+      "replace": "{l}__{same:a}_x = {b}[0] - __{same:a}_x;\n{l}__{same:a}_z = {b}[2] - __{same:a}_z;\n{l}{d}[0] = __{same:a}_x;\n{l}{d}[1] = {z};\n{l}{d}[2] = __{same:a}_z;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:d@\\[2\\] = (?P<b>@IDENT@)\\[2\\] - @SAME:a@\\[2\\];",
+      "replace": "{l}__{same:a}_z = {b}[2] - __{same:a}_z;\n{l}{same:d}[0] = __{same:a}_x;\n{l}{same:d}[1] = {same:z};\n{l}{same:d}[2] = __{same:a}_z;"
+    }
+  ],
+  "children": {
+    "all": "vector_difference_in_start_locals"
+  }
+}

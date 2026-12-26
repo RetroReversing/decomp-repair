@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "constant_quotient_through_length_local",
+  "description": "A global set to a constant and, up to eight plain stores later, a constant divided by the same one (`frames = 0xC; level = 0xFF0000; .. step = 0xFF010000 / 12;`) where the target has a real signed `div` with its checks and stores the quotient last: the length and the quotient are locals set first, `len = 0xC; q = (s32) N / len; frames = len; .. step = q;`. The front end expands a division by a variable before cse knows its value; the literal is folded, and an unsuffixed numerator above 0x7FFFFFFF folds unsigned, to another number. constant_quotient_by_global_just_set divides by the global itself and allows only zero stores between. Case: func_8004C078 of an N64 game, a 905-instruction camera and light sequence updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 11795 -> 0 in a chain of rules, one run of byte stores put in address order by hand: this step 2970 -> 1560.",
+  "families": [
+    "constant_quotient_through_length_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<g>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n(?P<mid>(?:[ \\t]*[^;{}()\\n=]+ = [^;{}\\n]+;[ \\t]*\\n|[ \\t]*\\(\\([^;{}\\n]*\\)->\\w+ = [^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}()\\n=]+ = [^;{}\\n]+;[ \\t]*\\n|[ \\t]*\\(\\([^;{}\\n]*\\)->\\w+ = [^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}()\\n=]+ = [^;{}\\n]+;[ \\t]*\\n|[ \\t]*\\(\\([^;{}\\n]*\\)->\\w+ = [^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}()\\n=]+ = [^;{}\\n]+;[ \\t]*\\n|[ \\t]*\\(\\([^;{}\\n]*\\)->\\w+ = [^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}()\\n=]+ = [^;{}\\n]+;[ \\t]*\\n|[ \\t]*\\(\\([^;{}\\n]*\\)->\\w+ = [^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}()\\n=]+ = [^;{}\\n]+;[ \\t]*\\n|[ \\t]*\\(\\([^;{}\\n]*\\)->\\w+ = [^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}()\\n=]+ = [^;{}\\n]+;[ \\t]*\\n|[ \\t]*\\(\\([^;{}\\n]*\\)->\\w+ = [^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}()\\n=]+ = [^;{}\\n]+;[ \\t]*\\n|[ \\t]*\\(\\([^;{}\\n]*\\)->\\w+ = [^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*(?P<q>@IDENT@) = (?P<n>-?0x[0-9A-Fa-f]+|-?\\d+) / (?P<d>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "d",
+            "op": "==",
+            "than": "k"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{g}"
+          }
+        },
+        {
+          "asm_matches": "^div \\$zero, \\$\\w+, \\$\\w+\\nbnez [^\\n]*\\nnop\\nbreak "
+        }
+      ],
+      "replace": "{ind}__quotient_len = {k};\n{ind}__quotient_step = (s32) {n} / __quotient_len;\n{ind}{g} = __quotient_len;\n{mid}{ind}{q} = __quotient_step;",
+      "declare": "s32 __quotient_len, __quotient_step;"
+    }
+  ],
+  "children": {
+    "all": "constant_quotient_through_length_local"
+  }
+}

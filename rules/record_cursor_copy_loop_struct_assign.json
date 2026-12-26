@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "record_cursor_copy_loop_struct_assign",
+  "description": "A block copy kept as a loop over record cursors, `d = (R *) D; s = (R *) (S - 0x100); e = (R *) (S - 0xC0); do { *d = *s; s++; d++; } while (s != e);`, written as the one record assignment it was (GCC's movstrsi loop, four words a pass). expand_block_move copies the destination's address into a cursor of its own (`lui $v0; addiu $v0; move $a2, $v0`) and orders the two cursors itself, which no spelling of the loop does (KMC GCC 2.7.2 -O2, a matrix table's set-up: 285 -> 0).",
+  "families": [
+    "record_cursor_copy_loop_struct_assign",
+    "record_cursor_copy_loop_struct_assign_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = \\(\\s*\\w+ \\*\\s*\\)\\s*(?P<to>[^;=\\n]+);\\n[ \\t]*(?P<s>@IDENT@) = \\(\\s*\\w+ \\*\\s*\\)\\s*\\((?P<base>@IDENT@) - (?P<a>0x[0-9A-Fa-f]+|[0-9]+)\\);\n[ \\t]*(?P<e>@IDENT@) = \\(\\s*\\w+ \\*\\s*\\)\\s*\\((?P=base) - (?P<b>0x[0-9A-Fa-f]+|[0-9]+)\\);\\n[ \\t]*do \\{\\n[ \\t]*\\*(?P=d) = \\*(?P=s);\\n(?:[ \\t]*(?P=s)\\+\\+;\\n[ \\t]*(?P=d)\\+\\+;\\n|[ \\t]*(?P=d)\\+\\+;\\n[ \\t]*(?P=s)\\+\\+;\\n)[ \\t]*\\} while \\((?P=s) != (?P=e)\\);",
+      "where": [
+        {
+          "never_read_after": "d"
+        },
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "e"
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[{=(a - b) / 4}]; } BlockCopy{=a - b:X}_Rec;",
+      "replace": "{lead}*(BlockCopy{=a - b:X}_Rec *) {to} = *(BlockCopy{=a - b:X}_Rec *) ({base} - {a});",
+      "drop_unused": [
+        "d",
+        "s",
+        "e"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = \\(\\s*\\w+ \\*\\s*\\)\\s*(?P<to>[^;=\\n]+);\\n[ \\t]*(?P<s>@IDENT@) = \\(\\s*\\w+ \\*\\s*\\)\\s*(?P<base>@IDENT@);\n[ \\t]*(?P<e>@IDENT@) = \\(\\s*\\w+ \\*\\s*\\)\\s*\\((?:\\(\\s*\\w+ \\*\\s*\\)\\s*)?(?P=base) \\+ (?P<b>0x[0-9A-Fa-f]+|[0-9]+)\\);\\n[ \\t]*do \\{\\n[ \\t]*\\*(?P=d) = \\*(?P=s);\\n(?:[ \\t]*(?P=s)\\+\\+;\\n[ \\t]*(?P=d)\\+\\+;\\n|[ \\t]*(?P=d)\\+\\+;\\n[ \\t]*(?P=s)\\+\\+;\\n)[ \\t]*\\} while \\((?P=s) != (?P=e)\\);",
+      "where": [
+        {
+          "never_read_after": "d"
+        },
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "e"
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[{=(b + 0) / 4}]; } BlockCopy{=b + 0:X}_Rec;",
+      "replace": "{lead}*(BlockCopy{=b + 0:X}_Rec *) {to} = *(BlockCopy{=b + 0:X}_Rec *) {base};",
+      "drop_unused": [
+        "d",
+        "s",
+        "e"
+      ]
+    }
+  ],
+  "children": {
+    "all": "record_cursor_copy_loop_struct_assign",
+    "each": {
+      "family": "record_cursor_copy_loop_struct_assign_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "float_constant_pick_call_in_arms",
+  "description": "A float constant picked by one test and passed to one call, `v = A; if (c) { v = B; } f(v);`, written as the call in each arm, `if (c) { f(B); } else { f(A); }`. jump.c merges the two calls again, so the instructions are the same but for one thing: the join before the call was a label two arms reach, and GCC's cse forgets what it knew there, where it follows a one-armed `if` straight through (cse_skip_blocks). The target then loads a global's high half again after the call (`jal f; lui $s1, %hi(G)`) though $s1 already holds it. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, an N64 camera turner of 362 instructions with two such picks: 4795 -> 0, as the last step; `c ? B : A` in the argument and an if/else that still stages the local both stay at 4795.",
+  "families": [
+    "float_constant_pick_call_in_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>-?\\d+\\.\\d*f?|\\*[ \\t]*\\([ \\t]*(?:const[ \\t]+)?f32[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-Fa-f]+)[ \\t]*;\\s*if[ \\t]*\\((?P<c>[^\\n{};]*)\\)[ \\t]*(?:\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>-?\\d+\\.\\d*f?|\\*[ \\t]*\\([ \\t]*(?:const[ \\t]+)?f32[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-Fa-f]+)[ \\t]*;\\s*\\}|\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<b2>-?\\d+\\.\\d*f?|\\*[ \\t]*\\([ \\t]*(?:const[ \\t]+)?f32[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-Fa-f]+)[ \\t]*;)\\s*(?P<f>@IDENT@)\\([ \\t]*(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{i}if ({c}) {\n{i}    {f}({b}{b2});\n{i}} else {\n{i}    {f}({a});\n{i}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_constant_pick_call_in_arms"
+  }
+}

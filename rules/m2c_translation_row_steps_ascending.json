@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_translation_row_steps_ascending",
+  "description": "The camera subtracted from a frame matrix's translation row, `row[2] -= Z; row[0] -= X; row[1] -= Y;`, in the order of the row, `row[0]`, `row[1]`, `row[2]`. m2c writes the three in the order of their stores, and GCC's scheduler puts the last one first when a call follows (its slot takes another store). Only for one array and three plain globals. Case: an N64 debug box drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 372 instructions), 66 -> 0, the last step from m2c's draft.",
+  "families": [
+    "m2c_translation_row_steps_ascending"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<z>[ \\t]*(?P<m>@IDENT@)\\[2\\] [-+]= @IDENT@;\\n)(?P<x>[ \\t]*(?P=m)\\[0\\] [-+]= @IDENT@;\\n)(?P<y>[ \\t]*(?P=m)\\[1\\] [-+]= @IDENT@;\\n)",
+      "replace": "{x}{y}{z}"
+    }
+  ],
+  "children": {
+    "all": "m2c_translation_row_steps_ascending"
+  }
+}

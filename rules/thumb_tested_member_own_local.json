@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_tested_member_own_local",
+  "description": "A member tested in an `if` and not kept, `if (p->link) {`, loaded into a local of its own first, `t = p->link; if (t) {`. The code is the same; what changes is that the load is a statement, so the one-shot loops the fence solver puts around it weigh the pointer it reads through and not the test's jump. A GBA actor routine whose member address and resolved pointer had swapped r4 and r7, old_agbcc -mthumb-interwork -O2: 75 -> 0 with the handle's dead bit test (thumb_handle_resolve_forms) and loops nine and three deep, 75 at best without this local.",
+  "families": [
+    "thumb_tested_member_own_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 126,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<base>@IDENT@)->(?P<member>@IDENT@)[ \\t]*\\)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "member",
+            "type": "(?P<kind>\\w+ \\*+)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\belse|\\))\\s*$"
+          }
+        }
+      ],
+      "declare": "{type_of:kind}__tested;",
+      "replace": "{lead}__tested = {base}->{member};\n{lead}if (__tested)"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_tested_member_own_local",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "scaled_subtraction_pair_in_place",
+  "description": "Two neighbouring float statements that each take a term off a value and then a scaled part of the same term, `v->x = d.x - tx - tx * k; v->z = d.z - tz - tz * k;` (a velocity losing its part along a normal, and `bounce` times that part again), written in stages with the term scaled in its own local: `x = d.x - tx; z = d.z - tz; tx = tx * k; tz = tz * k; v->x = x - tx; v->z = z - tz;`. The same operations in the same order for each value. KMC GCC 2.7.2 then keeps the scaled term in the term's register (`mul.s $f10, $f10, $f16`) and does both values before the first store; as one expression the product takes a register of its own and every float register after it moves. The second site takes the terms spelled out as products, `d.x - n->x * dot - n->x * dot * k`, and names them first. With it, a sum over the same kind of difference earlier in the function (`out->x = p.x + (d.x - n->x * dot);` and its z) names its two products in the same locals, which is what gives both blocks the same registers.",
+  "families": [
+    "scaled_subtraction_pair_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l1>[A-Za-z_][\\w.>\\[\\]-]*) = (?P<a>[A-Za-z_][\\w.>\\[\\]-]*) - (?P<t>@IDENT@) - (?P=t) \\* (?P<k>@IDENT@);[ \\t]*\\n[ \\t]*(?P<l2>[A-Za-z_][\\w.>\\[\\]-]*) = (?P<b>[A-Za-z_][\\w.>\\[\\]-]*) - (?P<u>@IDENT@) - (?P=u) \\* (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "u",
+              "k"
+            ]
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "u"
+        },
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "declare": "f32 __rest_a, __rest_b;",
+      "replace": "{lead}__rest_a = {a} - {t};\n{lead}__rest_b = {b} - {u};\n{lead}{t} = {t} * {k};\n{lead}{u} = {u} * {k};\n{lead}{l1} = __rest_a - {t};\n{lead}{l2} = __rest_b - {u};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l1>[A-Za-z_][\\w.>\\[\\]-]*) = (?P<a>[A-Za-z_][\\w.>\\[\\]-]*) - (?P<n>[A-Za-z_][\\w.>\\[\\]-]*) \\* (?P<d>@IDENT@) - (?P=n) \\* (?P=d) \\* (?P<k>@IDENT@);[ \\t]*\\n[ \\t]*(?P<l2>[A-Za-z_][\\w.>\\[\\]-]*) = (?P<b>[A-Za-z_][\\w.>\\[\\]-]*) - (?P<o>[A-Za-z_][\\w.>\\[\\]-]*) \\* (?P=d) - (?P=o) \\* (?P=d) \\* (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "o"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "declare": "f32 __rest_a, __rest_b, __term_a, __term_b;",
+      "replace": "{lead}__term_a = {n} * {d};\n{lead}__term_b = {o} * {d};\n{lead}__rest_a = {a} - __term_a;\n{lead}__rest_b = {b} - __term_b;\n{lead}__term_a = __term_a * {k};\n{lead}__term_b = __term_b * {k};\n{lead}{l1} = __rest_a - __term_a;\n{lead}{l2} = __rest_b - __term_b;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l1>[A-Za-z_][\\w.>\\[\\]-]*) = (?P<p>[A-Za-z_][\\w.>\\[\\]-]*) \\+ \\((?P<a>[A-Za-z_][\\w.>\\[\\]-]*) - (?P<n>[A-Za-z_][\\w.>\\[\\]-]*) \\* (?P<d>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<l2>[A-Za-z_][\\w.>\\[\\]-]*) = (?P<q>[A-Za-z_][\\w.>\\[\\]-]*) \\+ \\((?P<b>[A-Za-z_][\\w.>\\[\\]-]*) - (?P<o>[A-Za-z_][\\w.>\\[\\]-]*) \\* (?P=d)\\);",
+      "companion": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "o"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "declare": "f32 __rest_a, __rest_b, __term_a, __term_b;",
+      "replace": "{lead}__term_a = {n} * {d};\n{lead}__term_b = {o} * {d};\n{lead}{l1} = {p} + ({a} - __term_a);\n{lead}{l2} = {q} + ({b} - __term_b);"
+    }
+  ],
+  "children": {
+    "all": "scaled_subtraction_pair_in_place"
+  }
+}

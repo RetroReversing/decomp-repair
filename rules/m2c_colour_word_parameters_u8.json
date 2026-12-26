@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_colour_word_parameters_u8",
+  "families": [
+    "m2c_colour_word_parameters_u8"
+  ],
+  "description": "GCC: m2c's word parameters packed into a colour word, `(arg1 << 0x18) | ((arg2 & 0xFF) << 0x10) | ((arg3 & 0xFF) << 8)`, all three declared u8 in one child with the masks dropped (the compiler writes them itself), and a search's fence round the published cursor step (`{ void *__fence_t; do { __fence_t = t; } while (0); G = __fence_t + 8; }`) opened in the same child. The top channel shows no mask in the target since the shift drops those bits, so m2c leaves it a word. What tells the width is the entry: GCC copies word parameters out of $a1..$a3 before anything else, but a u8 parameter's copy is a conversion, scheduled among the first statements' instructions (`lui $v1; lui $t1; ..; move $t4, $a1; move $t5, $a2`). Case: a 158-instruction N64 rectangle fill (KMC GCC 2.7.2 -O2): the parameters alone 260 (no change), the fence alone 345, both 20.",
+  "archs": [
+    "mips"
+  ],
+  "order": 185,
+  "sites": [
+    {
+      "match": "\\((?P<r>@IDENT@) << (?P<s>0x18|24)\\) \\| \\(\\((?P<g>@IDENT@) & 0xFF\\) << (?P<t>0x10|16)\\) \\| \\(\\((?P<b>@IDENT@) & 0xFF\\) << (?P<u>8|0x8)\\)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^(?:lui|ori|lw|lbu|addiu) [^\\n]*\\n(?:move|addu) \\$\\w+, \\$a[1-3](?:, \\$zero)?$"
+        }
+      ],
+      "replace": "({r} << {s}) | ({g} << {t}) | ({b} << {u})"
+    },
+    {
+      "in": "signature",
+      "required": true,
+      "match": "\\b(?:s32|u32|int)[ \\t]+(?P<p>@SAME:r@)\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "replace": "u8 {p}"
+    },
+    {
+      "in": "signature",
+      "required": true,
+      "match": "\\b(?:s32|u32|int)[ \\t]+(?P<p>@SAME:g@)\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "replace": "u8 {p}"
+    },
+    {
+      "in": "signature",
+      "required": true,
+      "match": "\\b(?:s32|u32|int)[ \\t]+(?P<p>@SAME:b@)\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "replace": "u8 {p}"
+    },
+    {
+      "companion": true,
+      "match": "\\{ void \\*(?P<f>__fence_@IDENT@); do \\{ (?P=f) = (?P<c>@IDENT@); \\} while \\(0\\); (?P<glob>@IDENT@) = (?P=f) \\+ (?P<k>8|0x8); \\}",
+      "replace": "{glob} = {c} + {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_colour_word_parameters_u8"
+  }
+}

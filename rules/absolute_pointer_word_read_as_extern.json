@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "absolute_pointer_word_read_as_extern",
+  "families": [
+    "absolute_pointer_word_read_as_extern"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<t>(?:void|struct\\s+\\w+|@IDENT@)\\s*\\*)\\s*\\*\\s*\\)\\s*0x(?P<a>[1-9A-Fa-f][0-9A-Fa-f]{5})\\b",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), \\(0x{a} >> 16\\)$"
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, \\(0x{a} & 0xFFFF\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare_above": "extern {t} D_{=hex(a) + 0:X};",
+      "replace": "D_{=hex(a) + 0:X}"
+    }
+  ],
+  "description": "A pointer global of the game's own data read through its absolute address, `*(void **) 0x217C14`, as an `extern` pointer named by the address: the symbol's %hi and %lo are two scheduled instructions, the literal address one unsplit load, so the `lui` moves above its neighbours (SN GCC 2.8.1 -O2: 70 -> 10, and 0 with the float-to-unsigned conversion written as a cast).",
+  "children": {
+    "all": "absolute_pointer_word_read_as_extern"
+  }
+}

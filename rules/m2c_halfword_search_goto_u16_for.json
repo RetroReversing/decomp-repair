@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_halfword_search_goto_u16_for",
+  "description": "m2c's search of a record table by a halfword counter, `i = 0; .. if (N != 0) { v = 0 & 0xFFFF; loop: if (T[v].id != (K & 0xFFFF)) { i += 1; v = i & 0xFFFF; if ((u32) (i & 0xFFFF) < (u16) N) { goto loop; } } REST }`, or with the found arm in an `else` (`else { S }`), written as the loops they came from, `for (i = 0; i < N; i++) { if (T[i].id == K) { break; } } REST` and `for (..) { if (T[i].id == K) { S break; } }`, the counter declared u16 and the masked copy of it gone. In the first form REST must open with the counter's own test against N, so nothing runs when N is 0. func_80041AFC (KMC GCC 2.7.2).",
+  "families": [
+    "m2c_halfword_search_goto_u16_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<n>@IDENT@) != 0\\) \\{\\s*(?P<v>@IDENT@) = 0(?: & 0xFFFF)?;\\s*(?P<l>@IDENT@):\\s*if \\((?P<t>@IDENT@)\\[(?P=v)\\](?P<f>\\.\\w+|) != \\(?(?P<k>@IDENT@)(?: & 0xFFFF\\))?\\) \\{\\s*(?P<i>@IDENT@) \\+= 1;\\s*(?P=v) = (?P=i) & 0xFFFF;\\s*if \\((?:\\(u32\\) ?)?\\((?P=i) & 0xFFFF\\) < (?:\\(u16\\) ?)?(?P=n)\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}(?=\\s*(?:@IDENT@ = (?P=i) & 0xFFFF;\\s*)?if \\(\\(?(?:\\((?P=i) & 0xFFFF\\)|(?P=i)|@IDENT@) < (?:\\(u16\\) ?)?(?P=n)\\)?\\) \\{)",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    if ({t}[{i}]{f} == (u16) {k}) {\n{lead}        break;\n{lead}    }\n{lead}}\n{lead}{"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<n>@IDENT@) != 0\\) \\{\\s*(?P<v>@IDENT@) = 0(?: & 0xFFFF)?;\\s*(?P<l>@IDENT@):\\s*if \\((?P<t>@IDENT@)\\[(?P=v)\\](?P<f>\\.\\w+|) != \\(?(?P<k>@IDENT@)(?: & 0xFFFF\\))?\\) \\{\\s*(?P<i>@IDENT@) \\+= 1;\\s*(?P=v) = (?P=i) & 0xFFFF;\\s*if \\((?:\\(u32\\) ?)?\\((?P=i) & 0xFFFF\\) >= (?:\\(u16\\) ?)?(?P=n)\\) \\{\\s*\\} else \\{\\s*goto (?P=l);\\s*\\}\\s*\\} else \\{(?P<s>[^{}]*?)\\s*\\}\\s*\\}",
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    if ({t}[{i}]{f} == (u16) {k}) {{s}\n{lead}        break;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<d>@SAME:i@);",
+      "companion": true,
+      "replace": "{lead}u16 {d};"
+    }
+  ],
+  "children": {
+    "all": "m2c_halfword_search_goto_u16_for"
+  }
+}

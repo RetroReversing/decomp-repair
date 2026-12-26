@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "scanned_byte_local_word_in_endless_loop",
+  "description": "A byte local that only walks a byte string to a stop character, `u8 c; .. for (c = *s; c != 0 && c != K;) { c = *++s; }`, held in a word (`s32 c;`), and in the same child the braced block a trailing `goto` repeats, `loop: { .. goto loop; }`, written as `while (1) { .. }`. The value is the same: the pointer reads unsigned bytes. GCC weighs references by loop depth, so only a real loop gives the target's local registers, and only with the word local does loop.c leave the stop character's `li` inside the outer loop (its life falls below the hoisting threshold). Case: libultra's _Printf (SN GCC 2.8.1, -mno-split-addresses -fforce-addr), 337 instructions: 175 -> 0 with both, 516 with the loop alone.",
+  "families": [
+    "scanned_byte_local_word_in_endless_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]+)(?:u8|unsigned char) (?P<v>@IDENT@);\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<l2>[ \\t]*)for \\((?P=v) = \\*(?P<p>@IDENT@); (?P=v) != (?P<z>[^;&|]+) && (?P=v) != (?P<k>[^;&|]+);[ \\t]*\\) \\{\\s*(?P=v) = \\*\\+\\+(?P=p);\\s*\\}(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=[^=])(?![\\s\\S]*(?:\\+\\+|--)[ \\t]*(?P=v)\\b)(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:\\+\\+|--))(?![\\s\\S]*&[ \\t]*(?P=v)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "{l1}s32 {v};\n{mid}{l2}for ({v} = *{p}; {v} != {z} && {v} != {k};) {\n{l2}    {v} = *++{p};\n{l2}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<label>@IDENT@):[ \\t]*\\n(?P<lead>[ \\t]*)\\{(?=(?:(?!\\b(?:break|continue|(?P=label))\\b)[\\s\\S])*?goto (?P=label);[ \\t]*\\n(?P=lead)\\})",
+      "replace": "{lead}while (1) {"
+    },
+    {
+      "match": "^[ \\t]*goto @SAME:label@;[ \\t]*\\n(?P<tail>[ \\t]*)\\}",
+      "replace": "{tail}}"
+    }
+  ],
+  "children": {
+    "all": "scanned_byte_local_word_in_endless_loop"
+  }
+}

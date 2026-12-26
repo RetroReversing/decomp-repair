@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "wide_divide_helper_calls_as_operators",
+  "description": "A quotient and remainder pair through the compiler's 64-bit runtime helpers, `d[0] = f(n, x, y); d[1] = g(n, x, y);` with the divisor in two words (`u64 n, s32 x, s32 y`), written as the operators on 64-bit parameters, `d[0] = n / x; d[1] = n % x;` with `s64 n, s64 x`, and the unused word that only filled the pair's alignment dropped. GCC emits a runtime division as a library call, whose copies the scheduler places after the other saved registers; an ordinary call to the same address hoists one save. Case: a 34-instruction quotient and remainder routine (SN GCC 2.8.1 -O2), stuck at 120 through 90 attempts: 120 -> 0.",
+  "families": [
+    "wide_divide_helper_calls_as_operators"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>@PARAM0@)\\[0\\] = (?P<f>@IDENT@)\\((?P<n>@IDENT@), (?P<x>@IDENT@), (?P<y>@IDENT@)\\);\\s*(?P=d)\\[1\\] = (?!(?P=f)\\b)@IDENT@\\((?P=n), (?P=x), (?P=y)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:u64|s64)"
+          }
+        }
+      ],
+      "replace": "{l}{d}[0] = {n} / {x};\n{l}{d}[1] = {n} % {x};"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<w>u64|s64) \\*(?P<d>@IDENT@), (?:s32|u32) @IDENT@, (?:u64|s64) @SAME:n@, (?:s32|u32) @SAME:x@, (?:s32|u32) @SAME:y@",
+      "replace": "{w} *{d}, s64 {same:n}, s64 {same:x}"
+    }
+  ],
+  "children": {
+    "all": "wide_divide_helper_calls_as_operators"
+  }
+}

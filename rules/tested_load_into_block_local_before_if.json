@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "tested_load_into_block_local_before_if",
+  "description": "A member or element read tested against zero and read again into a local as the first statement of the block, `if (p[i].x != 0) { u32 v = p[i].x; ..`, written with the local set before the test: `v = p[i].x; if (v != 0) { ..`. GCC's cse joins the two reads either way, but the draft's test keeps a register of its own and the local becomes a copy (`lw $v0; beqz $v0; move $v1, $v0`), where the target loads the local's register and tests that. Case: a 450-instruction N64 menu drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 210 -> 0; no other family of 1,916 judged children improved on 210.",
+  "families": [
+    "tested_load_into_block_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<e>[^;{}\\n=]*(?:->|\\.|\\[|\\*)[^;{}\\n=]*?) != (?P<z>0|NULL)\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<t>u8|u16|u32|s8|s16|s32|f32|int|@IDENT@ \\*) ?(?P<v>@IDENT@) = (?P=e);[ \\t]*\\n",
+      "declare": "{t} {v};",
+      "replace": "{i}{v} = {e};\n{i}if ({v} != {z}) {\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<e>[^;{}\\n=]*(?:->|\\.|\\[|\\*)[^;{}\\n=]*?) != (?P<z>0|NULL)\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P=e);[ \\t]*\\n",
+      "replace": "{i}{v} = {e};\n{i}if ({v} != {z}) {\n"
+    }
+  ],
+  "children": {
+    "all": "tested_load_into_block_local_before_if",
+    "each": {
+      "family": "tested_load_into_block_local_before_if",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

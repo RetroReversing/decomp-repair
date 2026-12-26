@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "float_member_postdecrement_tested",
+  "description": "A float member read into a local, stored back less one and the old value tested, `v = p->f; p->f = v - 1.0f; if (v <= Z) ..`, written as the post-decrement in the test, `if (p->f-- <= Z) ..`. GCC copies the old value first (`mov.s $f2, $f0; sub.s $f0, $f0, $f1; c.le.s $f2, ..`), where the local leaves the old value in place and puts the difference in a register of its own, without the copy. A `do { } while (0)` round the read goes with it. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, an N64 enemy state machine of 494 instructions: 1535 -> 520 as the first step.",
+  "families": [
+    "float_member_postdecrement_tested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?:do[ \\t]*\\{[ \\t]*)?(?:do[ \\t]*\\{[ \\t]*)?(?:do[ \\t]*\\{[ \\t]*)?(?:do[ \\t]*\\{[ \\t]*)?(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<m>@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+)[ \\t]*;(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?(?:[ \\t]*\\}[ \\t]*while[ \\t]*\\(0\\);)?\\s*(?P=m)[ \\t]*=[ \\t]*(?P=v)[ \\t]*-[ \\t]*1\\.0f?[ \\t]*;[ \\t]*\\n(?P<mid>\\s*(?:@IDENT@[ \\t]*=[ \\t]*-?[\\d.]+f?[ \\t]*;[ \\t]*\\n)?)(?P<j>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*(?P<op><=|<|>=|>)[ \\t]*(?P<z>[^(){};\\n]+)\\)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "z",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^mov\\.s (?P<o>\\$\\w+), (?P<n>\\$\\w+)\\nsub\\.s (?P=n), (?P=n), \\$\\w+$"
+        }
+      ],
+      "replace": "{mid}{j}if ({m}-- {op} {z:strip})",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_member_postdecrement_tested"
+  }
+}

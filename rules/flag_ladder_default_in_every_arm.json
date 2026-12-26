@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "flag_ladder_default_in_every_arm",
+  "description": "A small constant picked by a flag ladder that m2c writes as one default, repeated ahead of the tests and in a comma, `v = K; if (!a && (v = K, b)) { if (f1) { if (c1) { v = X; .. } } else if (f2) { v = K; if (c2) { v = Y; } } else { v = K; if (f3) { if (c3) { v = Z; } } } }`, with the default as the `else` of every test, where the source had it. The target sets the default in the delay slot of each failing branch and again ahead of the later tests, one register load per path; a default set once is one load. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 4040 -> 3040 from the saved best of a 390-instruction meter, 1715 -> 720 after two other steps.",
+  "families": [
+    "flag_ladder_default_in_every_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>\\w+);\\s*if[ \\t]*\\((?P<a>[^;{}\\n]+?)[ \\t]*&&[ \\t]*\\((?P=v)[ \\t]*=[ \\t]*(?P=k),[ \\t]*(?P<b>@PARENS@)\\)\\)[ \\t]*\\{\\s*if[ \\t]*\\((?P<f1>[^;{}\\n]+)\\)[ \\t]*\\{\\s*if[ \\t]*\\((?P<c1>[^;{}\\n]+)\\)[ \\t]*\\{(?P<x>\\s*(?P=v)[ \\t]*=[ \\t]*\\w+;@BODY@)\\}\\s*\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P<f2>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P=k);\\s*if[ \\t]*\\((?P<c2>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<y>(?P=v)[ \\t]*=[ \\t]*\\w+;)\\s*\\}\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P=k);\\s*if[ \\t]*\\((?P<f3>[^;{}\\n]+)\\)[ \\t]*\\{\\s*if[ \\t]*\\((?P<c3>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<z>(?P=v)[ \\t]*=[ \\t]*\\w+;)\\s*\\}\\s*\\}\\s*\\}\\s*\\}",
+      "replace": "{lead}if ({a} && {b}) {\n{lead}    if ({f1}) {\n{lead}        if ({c1}) {{x}} else {\n{lead}            {v} = {k};\n{lead}        }\n{lead}    } else if ({f2}) {\n{lead}        if ({c2}) {\n{lead}            {y}\n{lead}        } else {\n{lead}            {v} = {k};\n{lead}        }\n{lead}    } else if ({f3}) {\n{lead}        if ({c3}) {\n{lead}            {z}\n{lead}        } else {\n{lead}            {v} = {k};\n{lead}        }\n{lead}    } else {\n{lead}        {v} = {k};\n{lead}    }\n{lead}} else {\n{lead}    {v} = {k};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "flag_ladder_default_in_every_arm"
+  }
+}

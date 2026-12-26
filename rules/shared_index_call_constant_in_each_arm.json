@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "shared_index_call_constant_in_each_arm",
+  "description": "m2c's index constant kept in a variable for one call two arms share: `v = K1; if (a) { .. v = K1; .. } goto L;` in one arm and `v = K2; if (b) { .. v = K2; .. } L: f(T[v - i], 0);` in the other. The variable is only the constant a delay slot loads again on every path; each arm called with its own literal, `f(T[K1 - i], 0);` and `f(T[K2 - i], 0);`, and jump2 merges the tails again behind the constant. Case: func_8004C078 of an N64 game, a 905-instruction camera and light sequence updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 11795 -> 0 in a chain of rules, one run of byte stores put in address order by hand: this step 420 -> 185.",
+  "families": [
+    "shared_index_call_constant_in_each_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P<head>[ \\t]*if \\([^;{}\\n]*\\)[ \\t]*\\n?[ \\t]*)\\{(?P<body>@BODY@)\\}[ \\t]*\\n[ \\t]*(?P<label>@IDENT@):[ \\t]*\\n(?P<pre>[^;{}=]*?\\([^;{}=]*?)\\b(?P=v)\\b(?P<post>[^;{}=]*\\);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{head}{{body}}\n{pre}{k}{post}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "[ \\t]*\\b{v} = {k};[ \\t]*\\n",
+          "replace": ""
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@SAME:v@) = (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P<head>[ \\t]*if \\([^;{}\\n]*\\)[ \\t]*\\n?[ \\t]*)\\{(?P<body>@BODY@)\\}[ \\t]*\\n[ \\t]*goto @SAME:label@;",
+      "replace": "{head}{{body}}\n{same:pre}{k}{same:post}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "[ \\t]*\\b{v} = {k};[ \\t]*\\n",
+          "replace": ""
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "shared_index_call_constant_in_each_arm",
+    "require_all_sites": true
+  }
+}

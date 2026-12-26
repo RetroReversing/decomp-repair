@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "picked_first_argument_nested_call_into_arms",
+  "description": "An if/else that only picks one value, one to six temporaries that each hold a call's result, and a closing call on them in that order (`if (c) { v = A; } else { v = B; } t = g(1); u = g(2); return f(v, t, u, g(3));`), written as the whole nested call in each arm: `if (c) { return f(A, g(1), g(2), g(3)); } else { return f(B, g(1), g(2), g(3)); }`. GCC's jump2 joins the two copies again after allocation, so the picked value is a register of its own per arm (one refs count each, ranked below the values it is passed with) and the argument registers are set more than once, which takes away the first scheduler's preference for the last moves. The tell: the target copies `$v0` to a saved register after the join, in the delay slot of the next call.",
+  "families": [
+    "picked_first_argument_nested_call_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+);\\s*\\}[ \\t]*\\n[ \\t]*(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t3>@IDENT@)[ \\t]*=[ \\t]*(?P<e3>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t4>@IDENT@)[ \\t]*=[ \\t]*(?P<e4>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t5>@IDENT@)[ \\t]*=[ \\t]*(?P<e5>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t6>@IDENT@)[ \\t]*=[ \\t]*(?P<e6>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<ret>(?:return[ \\t]+)?)(?P<f>@IDENT@)\\((?:\\([^()\\n]*\\)[ \\t]*)?(?P=v),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t1),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t2),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t3),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t4),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t5),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t6)(?P<rest>(?:,[^;{}\\n]*)?)\\);(?=\\s*(?:return;\\s*)?\\}\\s*\\Z)",
+      "replace": "{lead}if {c} {\n{lead}    {ret}{f}({a:strip}, {e1:strip}, {e2:strip}, {e3:strip}, {e4:strip}, {e5:strip}, {e6:strip}{rest});\n{lead}} else {\n{lead}    {ret}{f}({b:strip}, {e1:strip}, {e2:strip}, {e3:strip}, {e4:strip}, {e5:strip}, {e6:strip}{rest});\n{lead}}",
+      "must_vanish": [
+        "v",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+);\\s*\\}[ \\t]*\\n[ \\t]*(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t3>@IDENT@)[ \\t]*=[ \\t]*(?P<e3>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t4>@IDENT@)[ \\t]*=[ \\t]*(?P<e4>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t5>@IDENT@)[ \\t]*=[ \\t]*(?P<e5>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<ret>(?:return[ \\t]+)?)(?P<f>@IDENT@)\\((?:\\([^()\\n]*\\)[ \\t]*)?(?P=v),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t1),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t2),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t3),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t4),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t5)(?P<rest>(?:,[^;{}\\n]*)?)\\);(?=\\s*(?:return;\\s*)?\\}\\s*\\Z)",
+      "replace": "{lead}if {c} {\n{lead}    {ret}{f}({a:strip}, {e1:strip}, {e2:strip}, {e3:strip}, {e4:strip}, {e5:strip}{rest});\n{lead}} else {\n{lead}    {ret}{f}({b:strip}, {e1:strip}, {e2:strip}, {e3:strip}, {e4:strip}, {e5:strip}{rest});\n{lead}}",
+      "must_vanish": [
+        "v",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+);\\s*\\}[ \\t]*\\n[ \\t]*(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t3>@IDENT@)[ \\t]*=[ \\t]*(?P<e3>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t4>@IDENT@)[ \\t]*=[ \\t]*(?P<e4>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<ret>(?:return[ \\t]+)?)(?P<f>@IDENT@)\\((?:\\([^()\\n]*\\)[ \\t]*)?(?P=v),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t1),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t2),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t3),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t4)(?P<rest>(?:,[^;{}\\n]*)?)\\);(?=\\s*(?:return;\\s*)?\\}\\s*\\Z)",
+      "replace": "{lead}if {c} {\n{lead}    {ret}{f}({a:strip}, {e1:strip}, {e2:strip}, {e3:strip}, {e4:strip}{rest});\n{lead}} else {\n{lead}    {ret}{f}({b:strip}, {e1:strip}, {e2:strip}, {e3:strip}, {e4:strip}{rest});\n{lead}}",
+      "must_vanish": [
+        "v",
+        "t1",
+        "t2",
+        "t3",
+        "t4"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+);\\s*\\}[ \\t]*\\n[ \\t]*(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t3>@IDENT@)[ \\t]*=[ \\t]*(?P<e3>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<ret>(?:return[ \\t]+)?)(?P<f>@IDENT@)\\((?:\\([^()\\n]*\\)[ \\t]*)?(?P=v),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t1),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t2),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t3)(?P<rest>(?:,[^;{}\\n]*)?)\\);(?=\\s*(?:return;\\s*)?\\}\\s*\\Z)",
+      "replace": "{lead}if {c} {\n{lead}    {ret}{f}({a:strip}, {e1:strip}, {e2:strip}, {e3:strip}{rest});\n{lead}} else {\n{lead}    {ret}{f}({b:strip}, {e1:strip}, {e2:strip}, {e3:strip}{rest});\n{lead}}",
+      "must_vanish": [
+        "v",
+        "t1",
+        "t2",
+        "t3"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+);\\s*\\}[ \\t]*\\n[ \\t]*(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<ret>(?:return[ \\t]+)?)(?P<f>@IDENT@)\\((?:\\([^()\\n]*\\)[ \\t]*)?(?P=v),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t1),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t2)(?P<rest>(?:,[^;{}\\n]*)?)\\);(?=\\s*(?:return;\\s*)?\\}\\s*\\Z)",
+      "replace": "{lead}if {c} {\n{lead}    {ret}{f}({a:strip}, {e1:strip}, {e2:strip}{rest});\n{lead}} else {\n{lead}    {ret}{f}({b:strip}, {e1:strip}, {e2:strip}{rest});\n{lead}}",
+      "must_vanish": [
+        "v",
+        "t1",
+        "t2"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+);\\s*\\}[ \\t]*\\n[ \\t]*(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}=\\n]*\\)[ \\t]*);[ \\t]*\\n[ \\t]*(?P<ret>(?:return[ \\t]+)?)(?P<f>@IDENT@)\\((?:\\([^()\\n]*\\)[ \\t]*)?(?P=v),[ \\t]*(?:\\([^()\\n]*\\)[ \\t]*)?(?P=t1)(?P<rest>(?:,[^;{}\\n]*)?)\\);(?=\\s*(?:return;\\s*)?\\}\\s*\\Z)",
+      "replace": "{lead}if {c} {\n{lead}    {ret}{f}({a:strip}, {e1:strip}{rest});\n{lead}} else {\n{lead}    {ret}{f}({b:strip}, {e1:strip}{rest});\n{lead}}",
+      "must_vanish": [
+        "v",
+        "t1"
+      ]
+    }
+  ],
+  "children": {
+    "all": "picked_first_argument_nested_call_into_arms"
+  }
+}

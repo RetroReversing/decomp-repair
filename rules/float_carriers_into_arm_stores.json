@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_carriers_into_arm_stores",
+  "description": "Three float carriers m2c sets in both arms of an if and reads once each in the two stores after it, `if (c) { a = t * K; b = L; s = t * M; } else { .. } v.z = s; p.y = (a * t) + (t * b) + G;`, written back as both stores in each arm. GCC's jump pass had merged the arms' equal ends, which is where m2c's carriers come from. Only when both arms hold exactly the three assignments (in any order) and the stores follow at once; the carriers must not be read again. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 785 -> 270 with the rest of the function restored.",
+  "families": [
+    "float_carriers_into_arm_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<test>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<a1>[^;{}]+);\\s*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<b1>[^;{}]+);\\s*(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P<c1>[^;{}]+);\\s*\\}[ \\t]*else[ \\t]*\\{(?=[^{}]*?\\b(?P=a)[ \\t]*=[ \\t]*(?P<a2>[^;{}]+);)(?=[^{}]*?\\b(?P=b)[ \\t]*=[ \\t]*(?P<b2>[^;{}]+);)(?=[^{}]*?\\b(?P=c)[ \\t]*=[ \\t]*(?P<c2>[^;{}]+);)\\s*[^;{}]+;\\s*[^;{}]+;\\s*[^;{}]+;\\s*\\}\\s*(?P<d>[^;={}]+?)[ \\t]*=[ \\t]*(?P=c)[ \\t]*;\\s*(?P<e>[^;={}]+?)[ \\t]*=[ \\t]*(?P<x>[^;{}]*?)\\b(?P=a)\\b(?P<y>[^;{}]*?)\\b(?P=b)\\b(?P<z>[^;{}]*);(?![\\s\\S]*\\b(?:(?P=a)|(?P=b)|(?P=c))\\b)",
+      "replace": "{lead}if ({test}) {\n{lead}    {d} = {c1};\n{lead}    {e} = {x}({a1}){y}({b1}){z};\n{lead}} else {\n{lead}    {d} = {c2};\n{lead}    {e} = {x}({a2}){y}({b2}){z};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_carriers_into_arm_stores"
+  }
+}

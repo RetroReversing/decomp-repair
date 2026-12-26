@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "mask_constant_stale_second_argument_dropped",
+  "description": "A call given an alignment mask's constant as a second argument, `f(n * 0x10, -0x40)`, because m2c found it still in $a1: the target loads it there to mask earlier values (`addiu $a1, $zero, -0x40; ..; and $v1, $v1, $a1`) and sets only $a0 for the call. Dropped: `f(n * 0x10)`. For a callee with no matched C, where callee_arity_trim has nothing to read. Passed, GCC keeps a second copy of the constant for the masks. Case: a 127-instruction N64 frame-buffer and thread setup (gcc-2.7.2-kmc -O2 -mips3): 1205 -> 1090 alone, 115 -> 0 as the last step.",
+  "families": [
+    "mask_constant_stale_second_argument_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^,;{}\\n]+), (?P<k>-(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$zero, {k}\\n(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?(?:(?!jal )[^\\n]*\\n)?and \\$\\w+, \\$\\w+, \\$a1\\n(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?(?:(?!jal |[^\\n]*\\$a1\\b)[^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({a});"
+    }
+  ],
+  "children": {
+    "all": "mask_constant_stale_second_argument_dropped"
+  }
+}

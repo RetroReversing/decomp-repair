@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "inline_helper_vector_flat_pointer",
+  "description": "A `static` or `inline` helper that fills or reads a vector parameter by its members (`out->x = ..; out->y = ..; out->z = ..;`), written through a float pointer set at the helper's head, `f32 *__flat_out = &out->x;`, with `out->x`, `out->y`, `out->z` as `__flat_out[0]`, `[1]`, `[2]`. GCC marks a member access (COMPONENT_REF) as part of a structure and a plain `*p` at offset 0 not, so once the helper is inlined on a frame vector its first component is an ordinary scalar: a later store through a record pointer no longer makes cse forget it, and the scheduler may let its store sink below stores to other records, while y and z, read or written at `p + 1` and `p + 2`, stay as they were. The target's sign is a transform whose y and z are stored at once and whose x is stored several statements later (`swc1 $f1, 0x34($sp); swc1 $f3, 0x38($sp); .. swc1 $f4, 0x30($sp); jal`), or whose y and z are loaded again after a store through a pointer and x is not. Each site is a helper; every helper of the file changes in one child, or one at a time. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, an N64 action game: a 275-instruction point fader 3666 -> 0 and a 217-instruction muzzle effect 3756 -> 0, each by the result's pointer alone.",
+  "families": [
+    "inline_helper_vector_flat_pointer",
+    "inline_helper_vector_flat_pointer_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<ind>[ \\t]*)(?P<body>(?=\\S)(?:(?!\\*__flat_)[^{}])*?(?<![\\w.>])(?P<o>@IDENT@)->(?P<mx>x)[ \\t]*=(?!=)[^;{}]+;\\s*(?P=o)->y[ \\t]*=(?!=)[^;{}]+;\\s*(?P=o)->z[ \\t]*=(?!=)[^{}]*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "mx",
+            "type": "(?P<t>f32|float)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){o}->x\\b",
+          "replace": "__flat_{o}[0]"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){o}->y\\b",
+          "replace": "__flat_{o}[1]"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){o}->z\\b",
+          "replace": "__flat_{o}[2]"
+        }
+      ],
+      "replace": "{ind}{type_of:t} *__flat_{o} = &{o}->x;\n{ind}{body}"
+    }
+  ],
+  "children": {
+    "all": "inline_helper_vector_flat_pointer",
+    "each": {
+      "family": "inline_helper_vector_flat_pointer_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

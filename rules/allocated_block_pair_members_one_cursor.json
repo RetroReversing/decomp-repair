@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "allocated_block_pair_members_one_cursor",
+  "description": "One allocation holding a header, a two-pointer record and a buffer, drafted as addresses off the block, `p = alloc(..); o->f = p; if (p != NULL) { p->pair = &p->sub; p->pair->lo = (char *) p + 0x30; p->pair->hi = (char *) p + 0x6C; .. }`, where the target steps one register through all three (`addiu $a0, $a0, 0x28; sw; addiu $a0, $a0, 0x8; sw; addiu $a0, $a0, 0x3C; sw`) and stores the null in a branch slot. It is one byte cursor that is the call's result, the block's base copied from it inside the test and the null stored in the `else`. Search fences and a volatile read-back round the members go with it. A cursor started from the base folds back into sums (1085); this 845 -> 10, the 10 being a raw halfword read elsewhere, 0 with that read as an extern. The member form of allocated_block_pair_carved_by_one_cursor. Case: a 73-instruction N64 object setup (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
+  "families": [
+    "allocated_block_pair_members_one_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:\\{ )?(?P<p>@IDENT@) = (?P<call>@IDENT@@PARENS@);(?: \\})?\\s*(?P<store>@IDENT@->@IDENT@) = (?P=p);\\s*if \\((?P=p) != (?:NULL|0)\\)\\s*\\{\\s*(?P=p)->(?P<f>@IDENT@) = &(?P=p)->@IDENT@;\\s*(?:(?P<q>@IDENT@) = [^;{}]*?(?P=p)->(?P=f)\\)?;\\s*)?(?:(?P=p)->(?P=f)|(?P=q))->(?P<a>@IDENT@) = \\((?:char|u8|s8|void) \\*\\) ?(?P=p) \\+ (?P<n1>0x[0-9A-Fa-f]+);\\s*(?:do \\{ )?(?:(?P=p)->(?P=f)|(?P=q))->(?P<b>@IDENT@) = \\((?:char|u8|s8|void) \\*\\) ?(?P=p) \\+ (?P<n2>0x[0-9A-Fa-f]+);(?: \\} while \\(0\\);)?\\s*(?:do \\{ )?(?P<r1>(?P=p)->@IDENT@ = 0;)(?: \\} while \\(0\\);)?\\s*(?:do \\{ )?(?P<r2>(?P=p)->@IDENT@ = 0;)(?: \\} while \\(0\\);)?\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<c>\\$\\w+), (?P=c), 0x[0-9A-Fa-f]+$[\\s\\S]{1,160}?^addiu (?P=c), (?P=c), 0x8$[\\s\\S]{1,160}?^addiu (?P=c), (?P=c), 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "{l}{\n{l}  u8 *__cursor = (u8 *){call};\n{l}  if (__cursor != NULL) {\n{l}    {p} = (void *)__cursor;\n{l}    {store} = {p};\n{l}    __cursor += {n1} - 8;\n{l}    {p}->{f} = (void *)__cursor;\n{l}    __cursor += 8;\n{l}    {p}->{f}->{a} = (void *)__cursor;\n{l}    __cursor += {n2} - {n1};\n{l}    {p}->{f}->{b} = (void *)__cursor;\n{l}    {r1}\n{l}    {r2}\n{l}  } else {\n{l}    {store} = NULL;\n{l}  }\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "allocated_block_pair_members_one_cursor"
+  }
+}

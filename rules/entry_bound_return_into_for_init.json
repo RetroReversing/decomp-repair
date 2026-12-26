@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "entry_bound_return_into_for_init",
+  "description": "A search loop's entry test written as its own early return, `i = 0; if (G == 0) { return; } id = a; for (; i < G; i++) { .. } if (i < G) { .. } }`, written as the loop it came from, `id = a; for (i = 0; i < G; i++) { .. }`. The function ends with the block guarded by `i < G`, so with G at 0 both leave without doing anything; GCC 2.7.2 copies the loop's test to its entry and threads the zero case to the return by itself, while the separate return leaves a second `beqz` on the same count. func_80041CB8 (KMC GCC 2.7.2) needed it with stored_sum_local_clamp_in_place and the parameter typed u16.",
+  "families": [
+    "entry_bound_return_into_for_init"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*if \\((?P<g>@IDENT@) == 0\\) (?:\\{\\s*return;\\s*\\}|return;)(?P<mid>(?:\\s*(?:\\(void\\) 0|@IDENT@ = [^;{}()]+);)?)(?P<gap>\\s*)for \\(; (?P=i) < (?P=g); (?P<step>[^;{}()]+)\\) \\{(?P<body>@BODY@)\\}(?P<tail>\\s*if \\((?P=i) < (?P=g)\\) \\{@BODY@\\}\\s*\\}?\\s*)\\Z",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{g}"
+          }
+        }
+      ],
+      "replace": "{lead}{mid:strip}{gap}for ({i} = 0; {i} < {g}; {step}) {{body}}{tail}"
+    }
+  ],
+  "children": {
+    "all": "entry_bound_return_into_for_init"
+  }
+}

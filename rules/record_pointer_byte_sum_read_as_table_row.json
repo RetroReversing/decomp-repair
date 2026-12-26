@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "record_pointer_byte_sum_read_as_table_row",
+  "description": "A record pointer computed once as a byte sum with the index first (`e = (Rec *)(i * sizeof(Rec) + (s32)TABLE);`) and then only read through (`p->v.x = e->v.x; ...`), as the table's own rows read in place: `p->v.x = TABLE[i].v.x;`. The sum is then made where the first member is read, after the stores between, so the index's word copy takes the next argument register and the table's `lui` is scheduled above them. SN GCC 2.8.1 -G0 -mips3 -O2, one 81-instruction N64 path setter: 100 -> 0; `e = &TABLE[i];` alone is worse (215). Only for a table declared as a pointer or an array.",
+  "families": [
+    "record_pointer_byte_sum_read_as_table_row"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<e>@IDENT@)\\s*=\\s*\\(\\s*(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<i>@IDENT@)\\s*\\*\\s*sizeof\\s*\\(\\s*(?P=t)\\s*\\)\\s*\\+\\s*\\(\\s*(?:s32|u32|int)\\s*\\)\\s*(?P<g>@IDENT@)\\s*\\)\\s*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "\\w+ (?:\\*|\\[\\w*\\])"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){e}\\s*->",
+          "replace": "{g}[{i}]."
+        }
+      ],
+      "must_vanish": [
+        "e"
+      ],
+      "drop_unused": [
+        "e"
+      ]
+    }
+  ],
+  "children": {
+    "all": "record_pointer_byte_sum_read_as_table_row"
+  }
+}

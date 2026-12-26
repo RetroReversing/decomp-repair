@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_wrapped_step_in_place",
+  "description": "m2c's step of an index that wraps at both ends, made through a temporary: `t = i + f(..); if (t < 0) { i = n - 1; } else { i = t & -(t < n); }` (GCC writes the upper wrap `if (i >= n) i = 0;` branch-free as `slt; negu; and`; a search may add a word copy of t in the else arm), written as the source had it, one variable stepped and wrapped in place: `i += f(..); if (i < 0) { i = n - 1; } else if (i >= n) { i = 0; }`. With the temporary the sum is a second pseudo, and it takes the register of the masked value. wrap_index_step_merge is the search loop's form and m2c_cyclic_step_arms_shared_index the one with constant steps. Taken for an index of 16 or 32 bits. Case: a 114-instruction N64 menu loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 165 -> 150, then signed_byte_prototype_minus_one_unsigned 0, where `prove_chain --families all --combine 8` had stopped at 165 after 3000 variants.",
+  "families": [
+    "m2c_wrapped_step_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?m)^(?P<d>[ \\t]+(?:s16|short|s32|int) (?P<i>@IDENT@);)(?P<mid>\\n[^@]*?\\n)(?P<ind>[ \\t]*)(?P<t>@IDENT@) = (?P=i) \\+ (?P<step>[^;{}=]+);\\s*if \\((?P=t) < 0\\)\\s*\\{\\s*(?P=i) = (?P<last>[^;{}=]+);\\s*\\}\\s*else\\s*\\{\\s*(?:(?P<w>@IDENT@) = (?P=t);\\s*(?P=i) = (?P=w) & -\\((?P=w) < (?P<n>\\([^(){};]+\\)|[^(){};]+)\\)|(?P=i) = (?P=t) & -\\((?P=t) < (?P<n2>\\([^(){};]+\\)|[^(){};]+)\\));\\s*\\}(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{d}{mid}{ind}{i} += {step};\n{ind}if ({i} < 0) {\n{ind}    {i} = {last};\n{ind}} else if ({i} >= {n}{n2}) {\n{ind}    {i} = 0;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_wrapped_step_in_place"
+  }
+}

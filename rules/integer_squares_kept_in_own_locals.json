@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "integer_squares_kept_in_own_locals",
+  "description": "A sum of squared integer differences written inline (`d = x * x + y * y;`), or with one square in a local of its own (`a = x * x; y = E; d = a + y * y;`), as each difference squared in place before the sum: `x = x * x; y = y * y; d = x + y;`. The target multiplies and leaves the product in the difference's own register (`mult $a0, $a0; mflo $a0`) where the inline form takes a new one. Only where the differences are not read again before they are set.",
+  "families": [
+    "integer_squares_kept_in_own_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>(?:return\\b|@IDENT@\\s*=)[^;{}\\n]*?)(?P<x>@IDENT@)\\s*\\*\\s*(?P=x)\\s*\\+\\s*(?P<y>@IDENT@)\\s*\\*\\s*(?P=y)\\s*\\+\\s*(?P<z>@IDENT@)\\s*\\*\\s*(?P=z)(?!\\s*\\*)(?=(?:[^;]*;)(?:(?!\\b(?P=x)\\b)[\\s\\S])*(?:\\Z|\\b(?P=x)\\s*=(?!=)))(?=(?:[^;]*;)(?:(?!\\b(?P=y)\\b)[\\s\\S])*(?:\\Z|\\b(?P=y)\\s*=(?!=)))(?=(?:[^;]*;)(?:(?!\\b(?P=z)\\b)[\\s\\S])*(?:\\Z|\\b(?P=z)\\s*=(?!=)))(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "z",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {x} * {x};\n{lead}{y} = {y} * {y};\n{lead}{z} = {z} * {z};\n{lead}{pre}{x} + {y} + {z}{post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*\\*\\s*(?P=x)\\s*;(?P<mid>\\s*)(?P<y>@IDENT@)\\s*=(?P<e>[^;{}]*);\\s*(?P<pre>(?:return\\b|@IDENT@\\s*=)[^;{}\\n]*?)\\b(?P=a)\\s*\\+\\s*(?P=y)\\s*\\*\\s*(?P=y)(?!\\s*\\*)(?=(?:[^;]*;)(?:(?!\\b(?P=a)\\b)[\\s\\S])*(?:\\Z|\\b(?P=a)\\s*=(?!=)))(?=(?:[^;]*;)(?:(?!\\b(?P=x)\\b)[\\s\\S])*(?:\\Z|\\b(?P=x)\\s*=(?!=)))(?=(?:[^;]*;)(?:(?!\\b(?P=y)\\b)[\\s\\S])*(?:\\Z|\\b(?P=y)\\s*=(?!=)))(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {x} * {x};{mid}{y} ={e};\n{lead}{y} = {y} * {y};\n{lead}{pre}{x} + {y}{post}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>(?:return\\b|@IDENT@\\s*=)[^;{}\\n]*?)(?P<x>@IDENT@)\\s*\\*\\s*(?P=x)\\s*\\+\\s*(?P<y>@IDENT@)\\s*\\*\\s*(?P=y)(?!\\s*[*+])(?=(?:[^;]*;)(?:(?!\\b(?P=x)\\b)[\\s\\S])*(?:\\Z|\\b(?P=x)\\s*=(?!=)))(?=(?:[^;]*;)(?:(?!\\b(?P=y)\\b)[\\s\\S])*(?:\\Z|\\b(?P=y)\\s*=(?!=)))(?P<post>[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {x} * {x};\n{lead}{y} = {y} * {y};\n{lead}{pre}{x} + {y}{post}"
+    }
+  ],
+  "children": {
+    "all": "integer_squares_kept_in_own_locals"
+  }
+}

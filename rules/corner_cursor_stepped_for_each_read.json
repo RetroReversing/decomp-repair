@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "corner_cursor_stepped_for_each_read",
+  "description": "Three corners read off one cursor with a single step, `a = p->v; p++; b = p->v; c = p[1].v;`, written with the step before every read after the first, `a = p->v; p++; b = p->v; p++; c = p->v;`. GCC folds the second step into the load's offset, so the target shows one `addiu` either way, but only the stepped form leaves all three loads before the address arithmetic. p must not be read again before it is set. SN GCC 2.8.1 -O2, the facing test of an N64 action game's face list (an inline): 2385 -> 0.",
+  "families": [
+    "corner_cursor_stepped_for_each_read",
+    "corner_cursor_stepped_for_each_read_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<a>@IDENT@) = (?P<p>@IDENT@)->(?P<m>@IDENT@);\\s*(?P=p)\\+\\+;\\s*(?P<b>@IDENT@) = (?P=p)->(?P=m);)\\s*(?P<c>@IDENT@) = (?P=p)\\[1\\]\\.(?P=m);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{head} {p}++; {c} = {p}->{m};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?P<a>@IDENT@) = (?P<p>@IDENT@)->(?P<m>@IDENT@);\\s*(?P=p)\\+\\+;\\s*(?P<b>@IDENT@) = (?P=p)->(?P=m);)\\s*(?P<c>@IDENT@) = (?P=p)\\[1\\]\\.(?P=m);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{head} {p}++; {c} = {p}->{m};",
+      "in": "helpers"
+    }
+  ],
+  "children": {
+    "all": "corner_cursor_stepped_for_each_read",
+    "each": {
+      "family": "corner_cursor_stepped_for_each_read_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

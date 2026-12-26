@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "truncated_float_scaled_in_place",
+  "description": "An integer made from a float and then scaled by a float in one expression, `r = (s32) ((f32) (s32) (E) * K);`, written as the two statements it was: `r = (s32) (E); r = r * K;`. The first truncation then goes to the variable's own register (`mfc1 $s2; mtc1 $s2`) and not to a temporary, and the variable has one more set, which moves it up in the register allocation. Case: a 149-instruction N64 object proximity loop (gcc-2.7.2-kmc -O2 -mips3): its last step, 40 -> 0, two saved registers exchanged.",
+  "families": [
+    "truncated_float_scaled_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<r>@IDENT@) = \\(s32\\) \\(\\(f32\\) \\(s32\\) (?P<e>@PARENS@) \\* (?P<k>[-\\w.]+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{r}"
+          }
+        }
+      ],
+      "replace": "{ind}{r} = (s32) {e};\n{ind}{r} = {r} * {k};"
+    }
+  ],
+  "children": {
+    "all": "truncated_float_scaled_in_place"
+  }
+}

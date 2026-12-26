@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "paired_vector_chain_one_vector_first",
+  "description": "Two vectors of one record set from the same three values with a chain a component, `r->a.x = r->b.x = E1; r->a.y = r->b.y = E2; r->a.z = r->b.z = E3;`, written as the inner vector whole and then the outer one copied from it, `r->b.x = E1; r->b.y = E2; r->b.z = E3; r->a.x = r->b.x; ..`. The order of the six stores and the float registers follow the statements: the target stores `0x1C, 0x24` and then `0x10, 0x18` where the chains give `0x1C, 0x10, 0x24, 0x18`. Every such block of the function in one child. Case: a 194-instruction N64 step-and-sweep test with two blocks (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 1255 -> 0.",
+  "families": [
+    "paired_vector_chain_one_vector_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>[A-Za-z_][\\w.\\[\\]>-]*?(?:\\.|->))(?P<x>\\w+) = (?P<b>[A-Za-z_][\\w.\\[\\]>-]*?(?:\\.|->))(?P=x) = (?P<e1>(?:(?!(?P=a)|(?P=b))[^;={}])+);\\s*(?P=a)(?P<y>\\w+) = (?P=b)(?P=y) = (?P<e2>(?:(?!(?P=a)|(?P=b))[^;={}])+);\\s*(?P=a)(?P<z>\\w+) = (?P=b)(?P=z) = (?P<e3>(?:(?!(?P=a)|(?P=b))[^;={}])+);",
+      "replace": "{l}{b}{x} = {e1:strip};\n{l}{b}{y} = {e2:strip};\n{l}{b}{z} = {e3:strip};\n{l}{a}{x} = {b}{x};\n{l}{a}{y} = {b}{y};\n{l}{a}{z} = {b}{z};"
+    }
+  ],
+  "children": {
+    "all": "paired_vector_chain_one_vector_first"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ]
+}

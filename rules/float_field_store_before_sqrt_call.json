@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "float_field_store_before_sqrt_call",
+  "description": "A float computed into a local, `y = E;`, used in a `sqrtf` argument and stored to its field only after the call, `v = sqrtf(..); p->z = y;`, stored where it is computed instead, above the statements that read other fields for the argument. The store may change those fields, so they are loaded again (`lwc1` of a field just stored). GCC 2.7.2's inline square root ends in a branch round the library call (`sqrt.s; c.eq.s; bc1t`), and the target has the field's `swc1` in that branch's slot: the store is above the call in the source, and the value needs no saved register or frame slot. `sqrt_call_sink_to_use` only moves the call below the store, which leaves the store under those reads. A search's `(void)&x;` between the two goes with it.",
+  "families": [
+    "float_field_store_before_sqrt_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<y>@IDENT@) = (?P<e>[^;={}]+);(?P<mid>[^{}]*?)\\n[ \\t]*(?P<v>@IDENT@) = sqrtf\\((?P<a>[^;{}]+)\\);\\s*(?P<d>(?:\\*\\([^;={}\\n]+|M2C_FIELD\\([^;={}\\n]+\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+)) = (?P=y);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^sqrt\\.s (?P<r>\\$\\w+), \\$\\w+\\nc\\.eq\\.s (?P=r), (?P=r)\\n(?:nop\\n)*bc1t \\S+\\nswc1 (?!(?P=r),)\\$\\w+, \\w+\\(\\$\\w+\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "\\n[ \\t]*\\(void\\) ?&@IDENT@;",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{y} = {e};\n{lead}{d} = {y};{mid}\n{lead}{v} = sqrtf({a});"
+    }
+  ],
+  "children": {
+    "all": "float_field_store_before_sqrt_call"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "goto_masked_index_table_scan_for",
+  "description": "m2c's goto form of a scan of a record table by a halfword index, whose masked copy survives as a word: `v = 0; if (LIM != 0) { w = 0 & 0xFFFF; loop_2: if (*(TAB + (w * 6)) != 0) { v += 1; w = v & 0xFFFF; if ((u32) (v & 0xFFFF) < (u8) LIM) { goto loop_2; } } t = v & 0xFFFF; if (t < (u8) LIM) { o = t * 6; ..`, written as the loop it was, `for (v = 0; v < LIM; v++) { if (TAB[v] == 0) { break; } }`, with the masked copies after it read as the index itself. A real loop lets the loop pass keep LIM in a register over the scan and read it again after it. The stride is written `(v * 3) << 1`: the address then forms in a register as a record member's does (`lui; addu; lbu`), where `v * 6` on the byte symbol goes through `$at`. The guard before the scan goes too (100 with it): the test after the loop answers an empty table. The loop alone is 465 or 455, the spelled stride only pays off with it. Case: a 39-instruction N64 controller read (KMC GCC 2.7.2 -G0 -mips3 -O2), from m2c's draft: 545 -> 0 in one child.",
+  "families": [
+    "goto_masked_index_table_scan_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<lim>@IDENT@) != 0\\) \\{\\n[ \\t]*(?P<w>@IDENT@) = 0 & 0xFFFF;\\n(?P<l>loop_\\d+):\\n(?P<in>[ \\t]*)if \\(\\*\\((?P<tab>@IDENT@) \\+ \\((?P=w) \\* (?P<k>6|10|12|14|18|20|24|28)\\)\\) != 0\\) \\{\\n[ \\t]*(?P=v) \\+= 1;\\n[ \\t]*(?P=w) = (?P=v) & 0xFFFF;\\n[ \\t]*if \\(\\(u32\\) \\((?P=v) & 0xFFFF\\) < (?:\\(u8\\) |\\(u16\\) )?(?P=lim)\\) \\{\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{i}{v} = 0;\n{i}{\n{in}for ({v} = 0; {v} < {lim}; {v}++) {\n{in}    if (*({tab} + (({v} * {=k / 2}) << 1)) == 0) {\n{in}        break;\n{in}    }\n{in}}\n",
+      "must_vanish": [
+        "l",
+        "w"
+      ],
+      "drop_unused": [
+        "w"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = @SAME:v@ & 0xFFFF;\\n(?P<c>[ \\t]*if \\()(?P=t)(?P<d> < (?:\\(u8\\) |\\(u16\\) )?@SAME:lim@\\) \\{\\n[ \\t]*@IDENT@ = )(?P=t)(?P<e> \\* \\d+;)",
+      "replace": "{c}{same:v}{d}{same:v}{e}",
+      "drop_unused": [
+        "t"
+      ],
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "goto_masked_index_table_scan_for"
+  }
+}

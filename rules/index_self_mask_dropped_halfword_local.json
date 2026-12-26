@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "index_self_mask_dropped_halfword_local",
+  "description": "A word local that holds a halfword index, read as `v & 0xFFFF` everywhere and once cut in place on a line of its own, `v &= 0xFFFF;` (an earlier search's edit): the local declared `u16` and the line dropped. Every value it is given is cut on assignment as it was at each read. The in-place cut starts a second value in GCC, which takes another saved register than the index the target keeps through the function (its `andi` goes to a temporary each time). Case: an N64 table loader of 210 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 1940 -> 1660, a step no single family found.",
+  "families": [
+    "index_self_mask_dropped_halfword_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)s32 (?P<v>@IDENT@);(?P<mid>[\\s\\S]*?\\b(?P=v) & 0xFFFF\\b[\\s\\S]*?)^[ \\t]*(?P=v) (?:&= 0xFFFF|= (?P=v) & 0xFFFF);[ \\t]*\\n(?!(?:[\\s\\S]*?[^\\w])?(?P=v) (?:<|>|-|\\+) )",
+      "replace": "{l}u16 {v};{mid}"
+    }
+  ],
+  "children": {
+    "all": "index_self_mask_dropped_halfword_local"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_macro_global_pointer_reread_at_join_call",
+  "description": "A global record pointer named by a macro that reads a word, `#define G ((T *)*(s32 *)K)`, with the one call right after an `if` that stores through it reading the pointer as a pointer, `if (G->a != 0) { G->b = 1; } f((*(T **)K)->b, (*(T **)K)->c);`. The two reads have different types, so GCC keeps no copy of the word on the path that skips the store and loads it again at the join. Every read in one spelling, either one, scores the same as before: the split is the repair. Taken when the target loads the pointer and then both members right before a call. Case: a 56-instruction GBA cheat device function (GCC 3.0 -O2 -mthumb -mthumb-interwork, and GCC 2.96), 25 -> 0.",
+  "families": [
+    "thumb_macro_global_pointer_reread_at_join_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "^#define[ \\t]+(?P<g>@IDENT@)[ \\t]+\\(\\((?P<type>@IDENT@) \\*\\) ?\\*\\((?:s32|u32|int) \\*\\) ?(?P<k>0x[0-9A-Fa-f]+)\\)",
+      "replace": "#define {g} (({type} *)*(s32 *){k})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\}(?P<gap>[ \\t]*\\n[ \\t]*)(?P<f>@IDENT@)\\((?P<h>@SAME:g@)->(?P<m1>\\w+), (?P=h)->(?P<m2>\\w+)\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bif \\([^{};\\n]*(?<!\\w){h}->[^{};]*\\) \\{[^{}]*(?<!\\w){h}->\\w+ = [^{}]*\\Z"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<p>r\\d), \\[r\\d+(?:, #0x0+)?\\]\\nldr[bh]? r0, \\[(?P=p), #\\w+\\]\\nldr[bh]? r1, \\[(?P=p), #\\w+\\]\\nbl "
+        }
+      ],
+      "replace": "{lead}}{gap}{f}((*({same:type} **){same:k})->{m1}, (*({same:type} **){same:k})->{m2});"
+    }
+  ],
+  "children": {
+    "all": "thumb_macro_global_pointer_reread_at_join_call"
+  }
+}

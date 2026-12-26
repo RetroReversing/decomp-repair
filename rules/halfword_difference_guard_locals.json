@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "halfword_difference_guard_locals",
+  "description": "Two float differences m2c tests as `(((s32) (a - b) << 0x10) != 0) || (v = 0, (((s32) (c - d) << 0x10) != 0))` around the whole body, written as the source's early return on two locals: `dx = a - b; dz = c - d; if ((s16) dx == 0 && (s16) dz == 0) { return 0; }`. The target does both subtractions before the first test, so both are statements of their own; tested in place the second is only done when the first is zero. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 755 -> 0 with the body restored.",
+  "families": [
+    "halfword_difference_guard_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\(\\(+\\(s32\\)[ \\t]*\\((?P<a>[^;{}\\n]+?)\\)[ \\t]*<<[ \\t]*(?:0x10|16)\\)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\|\\|[ \\t]*\\((?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<n>\\w+),[ \\t]*\\(+\\(s32\\)[ \\t]*\\((?P<b>[^;{}\\n]+?)\\)[ \\t]*<<[ \\t]*(?:0x10|16)\\)[ \\t]*!=[ \\t]*0\\)+[ \\t]*\\{(?=[\\s\\S]*\\}\\s*return[ \\t]+(?P=v);\\s*\\}?\\s*\\Z)",
+      "declare": "f32 __dx, __dz;",
+      "replace": "{lead}__dx = {a};\n{lead}__dz = {b};\n{lead}if ((s16) __dx == 0 && (s16) __dz == 0) {\n{lead}    return {n};\n{lead}}\n{lead}{"
+    }
+  ],
+  "children": {
+    "all": "halfword_difference_guard_locals"
+  }
+}

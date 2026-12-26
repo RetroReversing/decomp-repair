@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "member_chain_element_member_integer_sum",
+  "description": "A member of an element of an array reached through pointers, `m = a->b->items[i].m;`, with the element's address written as an integer sum, the scaled index first: `((T *)(i * sizeof(T) + (s32)a->b->items))->m`. GCC 2.8.1 (SN) then adds base to index (`addu v0, v0, v1`) where the subscript adds index to base and takes the other register for the sum. element_address_int_base_local and pointer_index_order do this for a table named by one identifier. SN GCC 2.8.1 -O2 (an emitter of an N64 game: 65 -> 0, isolated byte judge). Every such statement in one child, and one child for each.",
+  "families": [
+    "member_chain_element_member_integer_sum",
+    "member_chain_element_member_integer_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<base>[A-Za-z_][\\w.]*(?:->|\\.)[\\w.>-]*\\w)\\s*\\[(?P<idx>[^\\[\\];{}]+)\\]\\s*\\.\\s*(?P<m>@IDENT@)\\s*;",
+      "replace": "{lead}{dst} = ((__typeof__(&{base}[0]))(({idx:strip}) * sizeof({base}[0]) + (s32){base}))->{m};"
+    }
+  ],
+  "children": {
+    "all": "member_chain_element_member_integer_sum",
+    "each": {
+      "family": "member_chain_element_member_integer_sum_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

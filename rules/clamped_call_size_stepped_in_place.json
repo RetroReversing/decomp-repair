@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "clamped_call_size_stepped_in_place",
+  "description": "A size that starts as a call's result, is tested, reduced by a constant and capped, with a local for each step (`n = f(); if (n > C) { t = n - K; if (M >= t) { w = t; } else { w = E; } g(w);`), written as one size stepped in place (`w = f(); if (w > C) { w -= K; if (M >= w) { t = w; } else { t = E; } w = t; g(w);`), `t` holding only the choice, as an inlined min helper's result does. With three locals GCC 2.7.2 gives the call's result a caller-saved register of its own ($a0) and sets the saved register in both arms; stepped in place the size lives in $s0 from the call on and the arms meet in $v0 (`move $v0, $s0` / `and $v0, ..`, then `move $s0, $v0`). Case: an N64 game's archive entry loader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 116 instructions): 1520 -> 1275 from the saved best, and 0 with join_store_into_leaves and status_defaults_into_leaves.",
+  "families": [
+    "clamped_call_size_stepped_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<i0>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*\\))[ \\t]*;[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@[ \\t]*=[ \\t]*[^;{}()\\n]+;[ \\t]*\\n)?)(?P<i1>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=n)[ \\t]*(?P<cmp>>=?)[ \\t]*(?P<lim>\\w+)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<i2>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P=n)[ \\t]*-[ \\t]*(?P<k>\\w+)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<m>(?:(?!\\b(?:(?P=n)|(?P=t))\\b)[^;{}\\n])+?)(?P<cmp2>>=?|<=?)[ \\t]*(?P=t)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<w>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=w)[ \\t]*=[ \\t]*(?P<e>(?:(?!\\b(?:(?P=n)|(?P=t)|(?P=w))\\b)[^;{}\\n])+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "never_read_after": "n"
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "group_differs": {
+            "group": "w",
+            "from": [
+              "n",
+              "t"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i0}{w} = {call:strip};\n{mid}{i1}if ({w} {cmp} {lim}) {\n{i2}{w} -= {k};\n{i2}if ({m:strip} {cmp2} {w}) {\n{i2}    {t} = {w};\n{i2}} else {\n{i2}    {t} = {e:strip};\n{i2}}\n{i2}{w} = {t};\n"
+    }
+  ],
+  "children": {
+    "all": "clamped_call_size_stepped_in_place"
+  }
+}

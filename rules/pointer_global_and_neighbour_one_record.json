@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "pointer_global_and_neighbour_one_record",
+  "description": "A pointer (or word) global and a scalar some bytes above it, declared on consecutive lines as externs of their own, where the target takes the upper one's address into a register and loads the lower one off it (`addiu $s3, $s3, %lo(D_HI)` .. `lw $a0, -0x18($s3)`): GCC only reaches one global from another's address when both are members of one record. Both become members of one record at the lower address, and a local that only holds the upper one's address (`flag = &D_HI; .. *flag`), which a search adds to get that register, goes in the same child: the record with the pointer local ties, the local dropped alone is worse (960 -> 1558), together 0. neighbour_globals_record takes no pointer globals. Case: a 103-instruction N64 loop over trigger boxes (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 960 -> 0.",
+  "families": [
+    "pointer_global_and_neighbour_one_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*extern[ \\t]+(?P<t>[A-Za-z_]\\w*(?:[ \\t]+\\w+)?[ \\t]*\\*+|s32[ \\t]|u32[ \\t]|f32[ \\t])[ \\t]*(?P<lo>D_(?P<a>[0-9A-F]{8}))[ \\t]*;[ \\t]*\\n[ \\t]*extern[ \\t]+(?P<u>(?:s8|u8|s16|u16|s32|u32|f32)[ \\t])[ \\t]*(?P<hi>D_(?P<b>[0-9A-F]{8}))[ \\t]*;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({hi}\\)$[\\s\\S]*?^l(?:w|wc1) \\$\\w+, -0x{=hex(b) - hex(a):X}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "typedef struct { {t:strip} head; char pad[{=hex(b) - hex(a) - 4:x}]; {u:strip} tail; } Rec_{lo};\nextern Rec_{lo} {lo};"
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&@SAME:hi@[ \\t]*;[ \\t]*\\n",
+      "replace": "",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "(?:(?<=\\breturn )|(?<!\\w )(?<!\\w))\\*[ \\t]*@SAME:p@\\b",
+      "replace": "{same:lo}.tail"
+    },
+    {
+      "match": "(?<![\\w.])@SAME:lo@\\b",
+      "replace": "{same:lo}.head"
+    },
+    {
+      "match": "(?<![\\w.])@SAME:hi@\\b",
+      "replace": "{same:lo}.tail"
+    }
+  ],
+  "children": {
+    "all": "pointer_global_and_neighbour_one_record"
+  }
+}

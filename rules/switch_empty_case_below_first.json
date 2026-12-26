@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "switch_empty_case_below_first",
-  "description": "GCC's binary compare tree for a `switch` roots at the middle case, so three cases (3, 4, 5) test 4 first. When the target tests 3 first (`beq v1,3; slti v1,4; bnez DEFAULT; beq v1,4; beq v1,5`), the source had one more case below them that only breaks, which leaves no instruction of its own. Adds `case (K) - 1: break;` above the first case K of a switch (N64 KMC GCC 2.7.2 -O2 -g state machine: 650 -> 0; switch_extra_case_above_* only add cases above and only on ARM `bhi`). A function with several switches also gets one child per switch, since only one of them may lack the case (SN GCC 2.8.1, six switches: all at once 9460, the right one 360 -> 0).",
+  "description": "GCC's binary compare tree for a `switch` roots at the middle case, so three cases (3, 4, 5) test 4 first. When the target tests 3 first (`beq v1,3; slti v1,4; bnez DEFAULT; beq v1,4; beq v1,5`), the source had one more case below them that only breaks, which leaves no instruction of its own. Adds `case (K) - 1: break;` above the first case K of a switch (N64 KMC GCC 2.7.2 -O2 -g state machine: 650 -> 0; switch_extra_case_above_* only add cases above and only on ARM `bhi`). A function with several switches also gets one child per switch, since only one of them may lack the case (SN GCC 2.8.1, six switches: all at once 9460, the right one 360 -> 0). A second site does the same below a first `case 0`: cases 0, 1 and 2 test 1 first, and with a `case -1` that only leaves the switch the tree of four roots at 0 (`beqz v1,0; blez v1,DEFAULT; beq v1,1; beq v1,2`): SN GCC 2.8.1 -G0 -mips3 -O2, a 123-instruction N64 state step on a signed byte: 1575 -> 0 (its default returned -1 after the switch, which is what the -1 state means).",
   "families": [
     "switch_empty_case_below_first",
     "switch_empty_case_below_first_one"
@@ -21,6 +21,15 @@
     {
       "match": "(?P<head>\\bswitch[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<indent>[ \\t]*)case[ \\t]+(?P<k>[1-9][0-9]*)[ \\t]*:",
       "replace": "{head}{indent}case ({k}) - 1:\n{indent}    break;\n{indent}case {k}:"
+    },
+    {
+      "match": "(?P<head>\\bswitch[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<indent>[ \\t]*)case[ \\t]+0[ \\t]*:(?![\\s\\S]*\\bcase[ \\t]+-1\\b)",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<r>\\$\\w+), .*\\n.*\\nblez (?P=r), "
+        }
+      ],
+      "replace": "{head}{indent}case -1:\n{indent}    break;\n{indent}case 0:"
     }
   ],
   "children": {

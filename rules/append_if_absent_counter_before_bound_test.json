@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "append_if_absent_counter_before_bound_test",
+  "description": "A value appended to a bounded list unless it is there already (`if (G < K) { scan with return; A[G] = v; G++; }`), its saved form a guarded do-while over byte offsets with a parameter copy, a cached count and a frame pad, or m2c's draft of it (a goto loop with the append in the outer test's else). Written with the counter started before the bound test, one `for (; i < G; i++)`, subscripts and `G++`, all in one child because each piece alone scores worse. GCC then fills the first branch's slot with the counter's start and copies the parameter by itself. Case: an N64 list of at most 30 words with an s16 count (KMC GCC 2.7.2, -G0 -mips3 -O2), 820 -> 0.",
+  "families": [
+    "append_if_absent_counter_before_bound_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*volatile[ \\t]+u8[ \\t]+(?P<pad>@IDENT@)\\[\\d+\\];\\n(?P<decls>[^{}()=]*?;)\\s*(?P<lead>[ \\t]*)(?:(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>@PARAM0@);\\s*)if[ \\t]*\\([ \\t]*(?P<G>@IDENT@)[ \\t]*<[ \\t]*(?P<K>\\w+)[ \\t]*\\)[ \\t]*\\{\\s*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P=G);\\s*if[ \\t]*\\([ \\t]*(?P=G)[ \\t]*>[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;\\s*do[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*\\*\\((?P<T>(?:unsigned[ \\t]+)?\\w+)[ \\t]*\\*\\)[ \\t]*\\([^;{}\\n]*?\\b(?P=i)\\b[^;{}\\n]*?\\+[ \\t]*(?P<A>@IDENT@)[ \\t]*\\)[ \\t]*==[ \\t]*(?P=v)[ \\t]*\\)[ \\t]*\\{\\s*return;\\s*\\}\\s*(?P=i)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1);\\s*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P=G)[ \\t]*\\);\\s*\\}\\s*\\*\\((?P=T)[ \\t]*\\*\\)[ \\t]*\\([^;{}\\n]*?\\b(?P=G)\\b[^;{}\\n]*?\\+[ \\t]*(?P=A)[ \\t]*\\)[ \\t]*=[ \\t]*(?P=v);\\s*(?P=G)[ \\t]*=[ \\t]*(?P=n)[ \\t]*\\+[ \\t]*1;\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "decls",
+            "word": "{pad}"
+          }
+        }
+      ],
+      "replace": "{decls}\n\n{lead}{i} = 0;\n{lead}if ({G} < {K}) {\n{lead}    for (; {i} < {G}; {i}++) {\n{lead}        if ((({T} *) {A})[{i}] == {a}) {\n{lead}            return;\n{lead}        }\n{lead}    }\n{lead}    (({T} *) {A})[{G}] = {a};\n{lead}    {G}++;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>@PARAM0@);\\s*)if[ \\t]*\\([ \\t]*(?P<G>@IDENT@)[ \\t]*<[ \\t]*(?P<K>\\w+)[ \\t]*\\)[ \\t]*\\{\\s*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P=G);\\s*if[ \\t]*\\([ \\t]*(?P=G)[ \\t]*>[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;\\s*do[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*\\*\\((?P<T>(?:unsigned[ \\t]+)?\\w+)[ \\t]*\\*\\)[ \\t]*\\([^;{}\\n]*?\\b(?P=i)\\b[^;{}\\n]*?\\+[ \\t]*(?P<A>@IDENT@)[ \\t]*\\)[ \\t]*==[ \\t]*(?P=v)[ \\t]*\\)[ \\t]*\\{\\s*return;\\s*\\}\\s*(?P=i)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1);\\s*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P=G)[ \\t]*\\);\\s*\\}\\s*\\*\\((?P=T)[ \\t]*\\*\\)[ \\t]*\\([^;{}\\n]*?\\b(?P=G)\\b[^;{}\\n]*?\\+[ \\t]*(?P=A)[ \\t]*\\)[ \\t]*=[ \\t]*(?P=v);\\s*(?P=G)[ \\t]*=[ \\t]*(?P=n)[ \\t]*\\+[ \\t]*1;\\s*\\}",
+      "replace": "{lead}{i} = 0;\n{lead}if ({G} < {K}) {\n{lead}    for (; {i} < {G}; {i}++) {\n{lead}        if ((({T} *) {A})[{i}] == {a}) {\n{lead}            return;\n{lead}        }\n{lead}    }\n{lead}    (({T} *) {A})[{G}] = {a};\n{lead}    {G}++;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;\\s*if[ \\t]*\\([ \\t]*(?P<G>@IDENT@)[ \\t]*<[ \\t]*(?P<K>\\w+)[ \\t]*\\)[ \\t]*\\{\\s*(?P<o>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*<<[ \\t]*(?:0x10|16);\\s*if[ \\t]*\\([ \\t]*(?P=G)[ \\t]*>[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*(?P<l>@IDENT@):\\s*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P=i)[ \\t]*\\+[ \\t]*1;\\s*if[ \\t]*\\([ \\t]*\\*\\((?P<T>(?:unsigned[ \\t]+)?\\w+)[ \\t]*\\*\\)[ \\t]*\\(\\((?P=o)[ \\t]*>>[ \\t]*\\w+\\)[ \\t]*\\+[ \\t]*(?P<A>@IDENT@)\\)[ \\t]*!=[ \\t]*(?P<a>@IDENT@)\\)[ \\t]*\\{\\s*(?P=i)[ \\t]*=[ \\t]*(?P=t);\\s*(?P=o)[ \\t]*=[ \\t]*(?P=i)[ \\t]*<<[ \\t]*(?:0x10|16);\\s*if[ \\t]*\\((?P=t)[ \\t]*>=[ \\t]*(?P=G)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P<e>@IDENT@);\\s*\\}\\s*goto[ \\t]+(?P=l);\\s*\\}\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=e):\\s*\\*\\((?P=T)[ \\t]*\\*\\)[ \\t]*\\(\\((?P=G)[ \\t]*\\*[ \\t]*\\w+\\)[ \\t]*\\+[ \\t]*(?P=A)\\)[ \\t]*=[ \\t]*(?P=a);\\s*(?P=G)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+|=[ \\t]*(?P=G)[ \\t]*\\+[ \\t]*1);\\s*\\}\\s*\\}",
+      "replace": "{lead}{i} = 0;\n{lead}if ({G} < {K}) {\n{lead}    for (; {i} < {G}; {i}++) {\n{lead}        if ((({T} *) {A})[{i}] == {a}) {\n{lead}            return;\n{lead}        }\n{lead}    }\n{lead}    (({T} *) {A})[{G}] = {a};\n{lead}    {G}++;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "append_if_absent_counter_before_bound_test"
+  }
+}

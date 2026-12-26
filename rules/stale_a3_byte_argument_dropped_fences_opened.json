@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "stale_a3_byte_argument_dropped_fences_opened",
+  "description": "m2c's fourth argument of a call that is only the byte still in $a3 from the stores before it (`f(G, p + 0x50, buf, buf[2]);`, where an earlier call of the same function passes three), dropped at every call, with the search's `do { } while (0)` fences opened in the same child. The target keeps the third byte in $a3 because no argument needs it, and with nothing fenced sched moves the next call's `lw $a0` and `addiu $a1` up to the previous `jal`. Each half alone is worse (KMC GCC 2.7.2 -O2, a camera's light colours: 480; the arguments alone 505, the fences alone 700, together 0).",
+  "families": [
+    "stale_a3_byte_argument_dropped_fences_opened"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{\\s*(?P<f>@IDENT@)\\((?P<args>[^,;(){}]+,[^,;(){}]+,[^,;(){}]+), (?P<x>@IDENT@)\\[(?P<k>\\w+)\\]\\);\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{f}\\([^,;(){}]+,[^,;(){}]+,[^,;(){}]+\\);"
+          }
+        },
+        {
+          "asm_matches": "^lbu \\$a3, \\w+\\(\\$sp\\)$[\\s\\S]*?^sb \\$a3, [^\\n]+$[\\s\\S]*?^jal {f}$"
+        }
+      ],
+      "replace": "{lead}{f}({args});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[^,;(){}]+,[^,;(){}]+,[^,;(){}]+), (?P<x>@IDENT@)\\[(?P<k>\\w+)\\]\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{f}\\([^,;(){}]+,[^,;(){}]+,[^,;(){}]+\\);"
+          }
+        },
+        {
+          "asm_matches": "^lbu \\$a3, \\w+\\(\\$sp\\)$[\\s\\S]*?^sb \\$a3, [^\\n]+$[\\s\\S]*?^jal {f}$"
+        }
+      ],
+      "replace": "{lead}{f}({args});"
+    },
+    {
+      "match": "\\bdo\\s*\\{(?P<b>@BODY@)\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        }
+      ],
+      "companion": true,
+      "replace": "{b:strip}"
+    }
+  ],
+  "children": {
+    "all": "stale_a3_byte_argument_dropped_fences_opened"
+  }
+}

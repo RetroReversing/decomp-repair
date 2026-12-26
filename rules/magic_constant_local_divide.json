@@ -1,0 +1,92 @@
+{
+ "schema": 1,
+ "id": "magic_constant_local_divide",
+ "description": "m2c's local for a division's magic number, `m = 0x55555556;` in front of a loop that says `MULT_HI(x, m) - (x >> 0x1F)`, dropped and the division written: `x / 3` (also 6, 5 and 10). The local is GCC's own hoisted constant, spilled when no register is free; magic_high_divide reads the constant only inside the call. Only a local set once and read once. `MULT_HI` is an undeclared function, so without this the draft is a different program. Case: a 90-instruction N64 shell sort (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1595 -> 1180.",
+ "families": [
+  "magic_constant_local_divide"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 50,
+ "gate": [
+  {
+   "asm_has": [
+    "mult"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^[ \\t]*(?P<m>@IDENT@) = 0x55555556;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=m)\\b)[\\s\\S])*?)MULT_HI\\((?P<x>@IDENT@), (?P=m)\\) - \\((?P=x) >> 0x1F\\)(?![\\s\\S]*\\b(?P=m)\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "x",
+      "kind": "integer"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "\\b{m}\\b(?!;)"
+     }
+    }
+   ],
+   "replace": "{mid}{x} / 3"
+  },
+  {
+   "match": "^[ \\t]*(?P<m>@IDENT@) = 0x2AAAAAAB;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=m)\\b)[\\s\\S])*?)MULT_HI\\((?P<x>@IDENT@), (?P=m)\\) - \\((?P=x) >> 0x1F\\)(?![\\s\\S]*\\b(?P=m)\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "x",
+      "kind": "integer"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "\\b{m}\\b(?!;)"
+     }
+    }
+   ],
+   "replace": "{mid}{x} / 6"
+  },
+  {
+   "match": "^[ \\t]*(?P<m>@IDENT@) = 0x66666667;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=m)\\b)[\\s\\S])*?)\\(MULT_HI\\((?P<x>@IDENT@), (?P=m)\\) >> 1\\) - \\((?P=x) >> 0x1F\\)(?![\\s\\S]*\\b(?P=m)\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "x",
+      "kind": "integer"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "\\b{m}\\b(?!;)"
+     }
+    }
+   ],
+   "replace": "{mid}{x} / 5"
+  },
+  {
+   "match": "^[ \\t]*(?P<m>@IDENT@) = 0x66666667;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=m)\\b)[\\s\\S])*?)\\(MULT_HI\\((?P<x>@IDENT@), (?P=m)\\) >> 2\\) - \\((?P=x) >> 0x1F\\)(?![\\s\\S]*\\b(?P=m)\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "x",
+      "kind": "integer"
+     }
+    },
+    {
+     "body_before": {
+      "lacks": "\\b{m}\\b(?!;)"
+     }
+    }
+   ],
+   "replace": "{mid}{x} / 10"
+  }
+ ],
+ "children": {
+  "all": "magic_constant_local_divide"
+ }
+}
