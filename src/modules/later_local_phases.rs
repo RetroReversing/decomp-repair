@@ -71,6 +71,14 @@ pub fn region(clean: &[char], nodes: &[Node], index: isize, variable: &[char], d
     if w.walk(index).ok()? {
         let mut out: Vec<usize> = w.visited.into_iter().collect();
         out.sort_by_key(|&n| nodes[n].start);
+        // `a = t - 10; if (t < 10) a = 0; use(a);`: the use is dominated by the first set and takes the second one's value
+        // too, over a path that is not in the region. Giving only the region another local would lose that value.
+        let live = |n: usize| nodes[n].live.iter().any(|l| l == variable);
+        let inside = |n: usize| out.contains(&n) && n as isize != index;
+        let entered = nodes.iter().enumerate().any(|(from, node)| !out.contains(&from) && node.successors.iter().any(|&to| to >= 0 && inside(to as usize) && live(to as usize)));
+        if entered {
+            return Some(vec![]);
+        }
         Some(out)
     } else {
         Some(vec![])
@@ -105,5 +113,26 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(region(&clean, &nodes, int(a[1]), &text(a[2]), &doms).map_or("ni".into(), |v| list(&v, |x| x.to_string())))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(span: (isize, isize), to: &[isize], defines: &str, live: &str) -> Node {
+        let names = |t: &str| t.split_whitespace().map(cs).collect::<Vec<_>>();
+        Node { start: span.0, end: span.1, successors: to.to_vec(), defines: names(defines), live: names(live) }
+    }
+
+    /// 0: `a = t;`, 1: `if (t)`, 2: `a = 0;`, 3: `use(a);`
+    #[test]
+    fn a_use_another_set_reaches_is_no_region() {
+        let text = cs("a = t; if (t) a = 0; use(a);");
+        let dom: HashMap<isize, Vec<isize>> = [(0, vec![0]), (1, vec![0, 1]), (2, vec![0, 1, 2]), (3, vec![0, 1, 3])].into_iter().collect();
+        let set = |second: &str| vec![node((0, 6), &[1], "a", "t"), node((7, 13), &[2, 3], "", "a t"), node((14, 20), &[3], second, if second.is_empty() { "a" } else { "" }), node((21, 28), &[], "", "a")];
+        assert_eq!(region(&text, &set("a"), 0, &cs("a"), &dom), Some(vec![]));
+        let text = cs("a = t; if (t) b = 0; use(a);");
+        assert_eq!(region(&text, &set(""), 0, &cs("a"), &dom), Some(vec![0, 1, 2, 3]));
     }
 }
