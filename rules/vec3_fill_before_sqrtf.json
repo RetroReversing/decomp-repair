@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "vec3_fill_before_sqrtf",
+  "description": "A 3-element vector fill right after a builtin `sqrtf(...)` call (`len = sqrtf(u); v[0] = ...; v[1] = ...; v[2] = ...;`), moved before the `sqrtf` call (`v[0] = ...; v[1] = ...; v[2] = ...; len = sqrtf(u);`). Under KMC GCC 2.7.2 -O2 -g, `sqrtf` expands to `sqrt.s; c.eq.s; bc1t; jal func_80069D50`: when the fill comes before `sqrtf` and does not depend on its result (nor `u` on `v`), GCC schedules the vector stores into the `sqrt.s` latency before `c.eq.s` (putting the last `swc1` in the `bc1t` delay slot) and reloads `v[0..1]` after the NaN-fallback `jal`. Case: Rainbow Six N64 `func_80035590` (149 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 1865 -> 0.",
+  "families": [
+    "vec3_fill_before_sqrtf"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<sqrt>[ \\t]*(?P<res>@IDENT@) = (?:__builtin_)?sqrtf\\((?P<arg>[^;\\n{}]+)\\);[ \\t]*\\n)(?P<fill>[ \\t]*(?P<v>@IDENT@)\\[0\\] = [^;\\n{}]+;[ \\t]*\\n[ \\t]*(?P=v)\\[1\\] = [^;\\n{}]+;[ \\t]*\\n[ \\t]*(?P=v)\\[2\\] = [^;\\n{}]+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "fill",
+            "word": "{res}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arg",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^bc1t \\S+\\ns(?:w|h|b|wc1) [^\\n]+\\njal "
+        }
+      ],
+      "replace": "{fill}{sqrt}"
+    }
+  ],
+  "children": {
+    "all": "vec3_fill_before_sqrtf"
+  }
+}
