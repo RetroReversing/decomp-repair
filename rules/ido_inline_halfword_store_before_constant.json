@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "ido_inline_halfword_store_before_constant",
+  "description": "A single-use local saves a global halfword before getting a message pointer. The first halfword is then set to a constant, and the second to the local. Read the global in the second halfword store and write that statement before the constant store. IDO then generates the global load in a temporary register and schedules the constant store ahead of the loaded store. The target must load that global unsigned and store its value at offset two, after a constant store at offset zero of the same base. This combines the inline with the order change done separately by m2c_loaded_store_above_constant_stores for M2C_FIELD runs. N64 message sender of 23 instructions, IDO 7.1 -O2 -mips2, 50 -> 0.",
+  "families": [
+    "ido_inline_halfword_store_before_constant"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<value>@IDENT@);[ \\t]*\\n(?P<base_line>[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*0[xX][0-9A-Fa-f]+;[ \\t]*\\n)(?P<constant>(?P<indent>[ \\t]*)\\*\\([su]16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n)(?P<store>[ \\t]*\\*\\(u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?:2|0[xX]2)[ \\t]*\\)[ \\t]*=[ \\t]*)(?P=tmp);",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<value_reg>\\$\\w+), %lo\\({value}\\)\\(\\$\\w+\\)\\n[\\s\\S]*?^addiu (?P<const_reg>\\$\\w+), \\$zero, (?:0[xX][0-9A-Fa-f]+|[0-9]+)\\n[\\s\\S]*?^sh (?P=const_reg), (?:0[xX]0|0)?\\((?P<pointer_reg>\\$\\w+)\\)\\n(?:jal \\w+\\n)?sh (?P=value_reg), (?:0[xX])?2\\((?P=pointer_reg)\\)$"
+        }
+      ],
+      "drop_unused": [
+        "tmp"
+      ],
+      "must_vanish": [
+        "tmp"
+      ],
+      "replace": "{base_line}{store}{value};\n{indent}{constant:strip}"
+    },
+    {
+      "match": "^(?=[ \\t]*u16[ \\t]+@SAME:tmp@[ \\t]*;)",
+      "required": true,
+      "present": true,
+      "replace": ""
+    },
+    {
+      "match": "^(?=[ \\t]*u8[ \\t]*\\*[ \\t]*@SAME:p@[ \\t]*;)",
+      "required": true,
+      "present": true,
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^(?=[ \\t]*extern[ \\t]+u16[ \\t]+@SAME:value@[ \\t]*;)",
+      "required": true,
+      "present": true,
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^(?=[ \\t]*extern[ \\t]+(?:u8|s8|char)[ \\t]*\\*[ \\t]*@SAME:base@[ \\t]*;)",
+      "required": true,
+      "present": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "ido_inline_halfword_store_before_constant"
+  }
+}
