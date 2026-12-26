@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "split_byte_triple_third_store_to_second",
-  "description": "Three narrow parameters stored to three consecutive bytes of a record (a colour), the third store left further down where the scheduler put it: `d->mC = r; d->mD = g; d->m24 = 0; ..; d->mE = b;`. The third store moves up behind the second, over stores into the same record only (never a call). Takes a site only when the target loads a byte from the stack and stores it at the third offset. Every site together and each alone. Case: an N64 wall-segment spawner drafted by m2c (KMC GCC 2.7.2 -O2, 442 instructions), four sites: 865 -> 235, one alone 655 to 745.",
+  "description": "Three narrow parameters stored to three consecutive bytes of a record (a colour), the third store left further down where the scheduler put it: `d->mC = r; d->mD = g; d->m24 = 0; ..; d->mE = b;`. The third store moves up behind the second, over stores into the same record only (never a call). Takes a site only when the target loads a byte from the stack and stores it at the third offset. Every site together and each alone. Case: an N64 wall-segment spawner drafted by m2c (KMC GCC 2.7.2 -O2, 398 instructions), four sites: 865 -> 235, one alone 655 to 745.",
   "families": [
     "split_byte_triple_third_store_to_second",
     "split_byte_triple_third_store_to_second_one"

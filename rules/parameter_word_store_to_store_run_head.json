@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "parameter_word_store_to_store_run_head",
-  "description": "A run of stores that starts with a field read into a block local (the shape loaded_field_copy_read_at_store_run_head writes), inside a loop, with a parameter's word stored in the middle of the run where m2c found it. The store moves to the run's head. loop.c takes the values a loop only reads out in the order the body uses them, so the place of `d->m14 = arg1;` against the first `= 1;` decides which of the two comes first before the loop. Takes a site only when the target loads the word from the stack and stores it at that offset. Case: an N64 wall-segment spawner drafted by m2c (KMC GCC 2.7.2 -O2, 442 instructions), 130 -> 10.",
+  "description": "A run of stores that starts with a field read into a block local (the shape loaded_field_copy_read_at_store_run_head writes), inside a loop, with a parameter's word stored in the middle of the run where m2c found it. The store moves to the run's head. loop.c takes the values a loop only reads out in the order the body uses them, so the place of `d->m14 = arg1;` against the first `= 1;` decides which of the two comes first before the loop. Takes a site only when the target loads the word from the stack and stores it at that offset. Case: an N64 wall-segment spawner drafted by m2c (KMC GCC 2.7.2 -O2, 398 instructions), 130 -> 10.",
   "families": [
     "parameter_word_store_to_store_run_head",
     "parameter_word_store_to_store_run_head_one"
