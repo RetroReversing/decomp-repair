@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "mul_const_associate_left",
+  "description": "Reassociates an integer triple product `a * (b * K)` to `(a * K) * b` (the plain-identifier companion to `product_constant_to_other_factor`). Under GCC 2.7.2, which factor carries the constant multiplier `K` decides which register is scaled via `sll`/`addu` and changes `global.c` allocation priority across the whole function. Case: `rainbow-six` `func_8001D628` (127 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **100 -> 0** (byte-identical to verified `q1.c`).",
+  "families": [
+    "mul_const_associate_left"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 200,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<a>@IDENT@) \\* \\((?P<b>@IDENT@) \\* (?P<k>[2-9]|[1-9][0-9]+)U?\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({a} * {k}) * {b}"
+    }
+  ],
+  "children": {
+    "all": "mul_const_associate_left"
+  }
+}
