@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "repeated_default_pick_shared_base",
+  "description": "A pointer picked twice between the same two addresses, `f(p->on ? p->buf[1] : p->buf[0]); .. g->w1 = p->on ? p->buf[1] : p->buf[0];` (or `v = p->buf[0]; if (p->on) { v = p->buf[1]; }` twice), with the default address held in one local set before the first pick: `__pick_base = p->buf[0];` and `!p->on ? __pick_base : p->buf[1]` at both. The target forms the default once in a saved register and copies it in each test's delay slot (`addiu $s2, $s1, 0xc8; beqz $v0, L; addu $a0, $s2, $zero`), which the rule asks for twice; GCC forms the address again at the second pick, since a call and a label stand between. Case: a 152-instruction N64 model drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) written from the target with typed records, 1448 -> 0 from the conditionals and 773 -> 0 from the default form.",
+  "families": [
+    "repeated_default_pick_shared_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>[^;{}\\n?]*?(?:\\(|= ?|, ?))(?P<open>\\(?)(?P<c>[^?:;{}()&|,=\\n]+) \\? (?P<f>&?@IDENT@->@IDENT@(?:\\[\\d+\\])?|@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)) : (?P<e>&?@IDENT@->@IDENT@(?:\\[\\d+\\])?|@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+))(?P<mid>(?:\\)|,|;)[\\s\\S]*?(?:\\(|= ?|, ?))(?P=c) \\? (?P=f) : (?P=e)(?=\\)|,|;)",
+      "replace": "{lead}__pick_base = (void *) ({e});\n{lead}{pre}{open}!({c:strip}) ? __pick_base : {f}{mid}!({c:strip}) ? __pick_base : {f}",
+      "declare": "void *__pick_base;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$\\w+, (?:0x)?[0-9A-Fa-f]+$[\\s\\S]*?^beqz \\$\\w+, \\S+\\naddu \\$\\w+, (?P=r), \\$zero$[\\s\\S]*?^beqz \\$\\w+, \\S+\\naddu \\$\\w+, (?P=r), \\$zero$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>&?@IDENT@->@IDENT@(?:\\[\\d+\\])?|@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+));(?P<a>\\s*if \\((?P<c>[^?:;{}()&|,=\\n]+)\\) \\{\\s*(?P=v) = (?P<f>&?@IDENT@->@IDENT@(?:\\[\\d+\\])?|@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+));\\s*\\})(?P<mid>[\\s\\S]*?[;{}]\\s*)(?P<w>@IDENT@) = (?P=e);(?=\\s*if \\((?P=c)\\) \\{\\s*(?P=w) = (?P=f);\\s*\\})",
+      "replace": "{lead}__pick_base = (void *) ({e});\n{lead}{v} = __pick_base;{a}{mid}{w} = __pick_base;",
+      "declare": "void *__pick_base;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$\\w+, (?:0x)?[0-9A-Fa-f]+$[\\s\\S]*?^beqz \\$\\w+, \\S+\\naddu \\$\\w+, (?P=r), \\$zero$[\\s\\S]*?^beqz \\$\\w+, \\S+\\naddu \\$\\w+, (?P=r), \\$zero$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "repeated_default_pick_shared_base"
+  }
+}
