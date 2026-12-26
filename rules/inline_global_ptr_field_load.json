@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "inline_global_ptr_field_load",
+  "description": "When a local pointer is loaded from a global pointer and immediately dereferenced once (`h = D_X; p = h->field;`) without being read again, folds it into `p = D_X->field;`. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), dropping the reused local stops the allocator from keeping `D_X` in a saved register (`$s2`) across earlier blocks (`z12.c: 60 -> z1.c: 0` on rainbow-six func_8002B22C, 200 insns).",
+  "families": [
+    "inline_global_ptr_field_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<tmp>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*(?P<glob>D_[0-9A-Fa-f]+);\\n(?P=ind)(?P<dst>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*(?P=tmp)->(?P<field>[A-Za-z_][A-Za-z0-9_]*);",
+      "required": true,
+      "where": [
+        {
+          "never_read_after": "tmp"
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "tmp"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lui[ \\t]+\\$v[01],[ \\t]*%hi\\([^\\n]+\\)\\n[ \\t]*lw[ \\t]+\\$v[01],[ \\t]*%lo\\([^\\n]+\\)\\n[ \\t]*lw[ \\t]+\\$s[0-7],"
+        }
+      ],
+      "replace": "{ind}{dst} = {glob}->{field};"
+    }
+  ],
+  "children": {
+    "all": "inline_global_ptr_field_load"
+  }
+}
