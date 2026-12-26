@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "halfword_parameter_masked_copies_goto_as_tests",
+  "description": "m2c's tests of a halfword parameter kept in a saved register (`addu $s1, $a0, $zero`, then `andi $v1, $s1, 0xFFFF` before each compare, often in a branch's delay slot): the draft has a word parameter, a local set to `arg0 & 0xFFFF` in every arm and `goto`s into the outer `else` where the arms share that mask. Three shapes: `if (A && (v = p & 0xFFFF, (B != 0))) { if (v == K) { f(); goto L; } } else { L: v = p & 0xFFFF; } if (v == K2)`; `if ((p & 0xFFFF) != K) { v = ..; goto L1; } <if/else that sets w> if (w == K) { if (X) { ..; return; } goto L2; } L1: L2: if ((v == K2)`; and `if (A) { v = ..; if ((u32) (p & 0xFFFF) >= K) { f(); goto L; } } else { L: v = ..; } if (v == K1) { if ((u16) G >= N1) { goto M1; } goto M2; } M1: if ((v == K2) && ((u16) G < N2)) { M2:`. Written as one test per condition on a `u16` parameter: `if (A && B) { if (p == K) { f(); } }`, `if (p == K && X)`, `if ((p == K1 && G < N1) || (p == K2 && G < N2))`; the compiler shares the masks and fills the slots itself. KMC GCC 2.7.2 -mips3 -O2, an N64 camera's state clear with all three shapes: 4495 -> 2705 in one step; scalar_global_array_view, stored_temp_reread and scalar_global_as_array then give 230, and or_guard_delay_slot_bit_test_read_in_place 0.",
+  "families": [
+    "halfword_parameter_masked_copies_goto_as_tests"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if[ \\t]*\\((?P<c>[^;{}]+?)[ \\t]*&&[ \\t]*\\(\\b(?P<v>@IDENT@)\\b[ \\t]*=[ \\t]*\\b(?P<p>@IDENT@)\\b[ \\t]*&[ \\t]*0xFFFF,[ \\t]*\\((?P<d>[^;{}]+?)[ \\t]*!=[ \\t]*0\\)\\)\\)[ \\t]*\\{\\s*if[ \\t]*\\(\\b(?P=v)\\b[ \\t]*==[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*\\{(?P<call>[^{}]*?)\\s*goto[ \\t]+\\b(?P<l>@IDENT@)\\b;\\s*\\}\\s*\\}\\s*else[ \\t]*\\{\\s*\\b(?P=l)\\b:\\s*\\b(?P=v)\\b[ \\t]*=[ \\t]*\\b(?P=p)\\b[ \\t]*&[ \\t]*0xFFFF;\\s*\\}\\s*if[ \\t]*\\(\\b(?P=v)\\b[ \\t]*==[ \\t]*(?P<k2>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addu \\$s\\d, \\$a\\d, \\$zero\\n"
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P<s>\\$s\\d), 0xFFFF\\n"
+        }
+      ],
+      "replace": "if ({c} && {d}) {\n            if ({p} == {k}) {{call}\n            }\n        }\n        if ({p} == {k2})"
+    },
+    {
+      "match": "if[ \\t]*\\(\\(\\b(?P<p>@IDENT@)\\b[ \\t]*&[ \\t]*0xFFFF\\)[ \\t]*!=[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*\\{\\s*\\b(?P<v>@IDENT@)\\b[ \\t]*=[ \\t]*\\b(?P=p)\\b[ \\t]*&[ \\t]*0xFFFF;\\s*goto[ \\t]+\\b(?P<l>@IDENT@)\\b;\\s*\\}\\s*if[ \\t]*\\((?P<c>[^;{}]+?)\\)[ \\t]*\\{(?P<a>[^{}]*?)\\b(?P<w>@IDENT@)\\b[ \\t]*=[ \\t]*\\b(?P=p)\\b[ \\t]*&[ \\t]*0xFFFF;\\s*\\}\\s*else[ \\t]*\\{(?P<b>[^{}]*?)\\b(?P=w)\\b[ \\t]*=[ \\t]*\\b(?P=p)\\b[ \\t]*&[ \\t]*0xFFFF;\\s*\\}\\s*\\b(?P=v)\\b[ \\t]*=[ \\t]*\\b(?P=p)\\b[ \\t]*&[ \\t]*0xFFFF;\\s*if[ \\t]*\\(\\b(?P=w)\\b[ \\t]*==[ \\t]*(?P=k)\\)[ \\t]*\\{\\s*if[ \\t]*\\((?P<x>[^;{}]+?)\\)[ \\t]*\\{(?P<r>[^{}]*?\\breturn\\b[^;{}]*;)\\s*\\}\\s*goto[ \\t]+\\b(?P<m>@IDENT@)\\b;\\s*\\}\\s*\\b(?P=l)\\b:\\s*\\b(?P=m)\\b:\\s*if[ \\t]*\\(\\(\\b(?P=v)\\b[ \\t]*==[ \\t]*(?P<k2>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addu \\$s\\d, \\$a\\d, \\$zero\\n"
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P<s>\\$s\\d), 0xFFFF\\n"
+        }
+      ],
+      "replace": "if ({p} == {k}) {\n            if ({c}) {{a}\n            } else {{b}\n            }\n        }\n        if ({p} == {k} && {x}) {{r}\n        }\n        if (({p} == {k2})"
+    },
+    {
+      "match": "if[ \\t]*\\((?P<c>[^;{}]+?)\\)[ \\t]*\\{\\s*\\b(?P<v>@IDENT@)\\b[ \\t]*=[ \\t]*\\b(?P<p>@IDENT@)\\b[ \\t]*&[ \\t]*0xFFFF;\\s*if[ \\t]*\\(\\(u32\\)[ \\t]*\\(\\b(?P=p)\\b[ \\t]*&[ \\t]*0xFFFF\\)[ \\t]*>=[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*\\{(?P<call>[^{}]*?)\\s*goto[ \\t]+\\b(?P<l>@IDENT@)\\b;\\s*\\}\\s*\\}\\s*else[ \\t]*\\{\\s*\\b(?P=l)\\b:\\s*\\b(?P=v)\\b[ \\t]*=[ \\t]*\\b(?P=p)\\b[ \\t]*&[ \\t]*0xFFFF;\\s*\\}\\s*if[ \\t]*\\(\\b(?P=v)\\b[ \\t]*==[ \\t]*(?P<k1>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*\\(u16\\)[ \\t]*\\b(?P<g>@IDENT@)\\b[ \\t]*>=[ \\t]*(?P<n1>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*\\{\\s*goto[ \\t]+\\b(?P<l1>@IDENT@)\\b;\\s*\\}\\s*goto[ \\t]+\\b(?P<l2>@IDENT@)\\b;\\s*\\}\\s*\\b(?P=l1)\\b:\\s*if[ \\t]*\\(\\(\\b(?P=v)\\b[ \\t]*==[ \\t]*(?P<k2>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*&&[ \\t]*\\([ \\t]*\\(u16\\)[ \\t]*\\b(?P=g)\\b[ \\t]*<[ \\t]*(?P<n2>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)\\)[ \\t]*\\{\\s*\\b(?P=l2)\\b:",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addu \\$s\\d, \\$a\\d, \\$zero\\n"
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P<s>\\$s\\d), 0xFFFF\\n"
+        }
+      ],
+      "replace": "if ({c}) {\n            if ({p} >= {k}) {{call}\n            }\n        }\n        if (({p} == {k1} && {g} < {n1}) || ({p} == {k2} && {g} < {n2})) {"
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "match": "\\b(?:s32|int|u32)[ \\t]+(?P<p>@SAME:p@)\\b",
+      "replace": "u16 {p}"
+    }
+  ],
+  "children": {
+    "all": "halfword_parameter_masked_copies_goto_as_tests"
+  }
+}
