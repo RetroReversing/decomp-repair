@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "gcc_saved_masked_byte_parameter_u8",
+  "description": "The GCC 2.7.2 companion to `m2c_masked_byte_parameters_u8`: when an `s32`/`u32`/`int` parameter `argN` is copied into a saved register (`addu $sM, $aN, $zero`) and zero-extended there (`andi $sM, $sM, 0xFF`) without homing to the stack, declares `u8 argN` and drops the `& 0xFF` mask in its read. Case: `rainbow-six` `func_8005B230` (85 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **200 -> 0** (byte-identical to verified `cand_a.c`; also **200 -> 0** under `-fno-expensive-optimizations -g`).",
+  "families": [
+    "gcc_saved_masked_byte_parameter_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 185,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)[ \\t]+arg(?P<n>[0-3])\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) (?P<r>\\$s[0-7]), \\$a{n}(?:, \\$zero)?$[\\s\\S]*?^andi (?P=r), (?P=r), 0xFF$"
+        }
+      ],
+      "replace": "u8 arg{n}"
+    },
+    {
+      "match": "(?<=\\()arg(?P<n>[0-3]) & 0xFF(?=\\))",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) (?P<r>\\$s[0-7]), \\$a{n}(?:, \\$zero)?$[\\s\\S]*?^andi (?P=r), (?P=r), 0xFF$"
+        }
+      ],
+      "replace": "arg{n}"
+    }
+  ],
+  "children": {
+    "all": "gcc_saved_masked_byte_parameter_u8"
+  }
+}
