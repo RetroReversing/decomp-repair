@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_branch_second_arg_multiarg_call_into_arms",
-  "description": "m2c's reading of GCC 2.x's cross-jumped multi-argument call (e.g. `sprintf(buf, fmt, arg1, arg2)`) after an `if`/`else`: each arm stores the call's second argument in a local (`var_a1 = A;` / `var_a1 = B;`), an optional delay-slot assignment or step (`var_s0 += 0x10;`) follows the join, and then `fn(x, var_a1, rest);`. Inlining `fn(x, A, rest);` and `fn(x, B, rest);` into the two arms (leaving the delay-slot statement after the `if`/`else`) restores GCC 2.7.2's cross-jumped call and delay-slot scheduling. Case: `func_800118A0` (187 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **985 -> 65** (and **1705 -> 1085** under `-O2`).",
+  "description": "m2c's reading of GCC 2.x's cross-jumped multi-argument call (e.g. `sprintf(buf, fmt, arg1, arg2)`) after an `if`/`else`: each arm stores the call's second argument in a local (`var_a1 = A;` / `var_a1 = B;`), an optional delay-slot assignment or step (`var_s0 += 0x10;`) follows the join, and then `fn(x, var_a1, rest);`. Inlining `fn(x, A, rest);` and `fn(x, B, rest);` into the two arms (leaving the delay-slot statement after the `if`/`else`) restores GCC 2.7.2's cross-jumped call and delay-slot scheduling. Case: `func_800118A0` (187 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **985 -> 65** (and **1705 -> 1085** under `-O2`). Widened first argument capture to accept single-level call/macro expressions such as `M2C_FIELD(...)`: `func_8004A478` (114 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **2155 -> 1670**.",
   "families": [
     "m2c_branch_second_arg_multiarg_call_into_arms"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<ind>[ \\t]*)if \\((?P<cond>[^\\n]+)\\) \\{\\n(?P<b1>[^{}]*?)(?P<v>@IDENT@) = (?P<a1>[^;\\n{}]+);\\n(?P=ind)\\} else \\{\\n(?P<b2>[^{}]*?)(?P=v) = (?P<a2>[^;\\n{}]+);\\n(?P=ind)\\}\\n(?P<mid>(?:[ \\t]*(?!(?P=v)\\b)@IDENT@ (?:\\+|-)?= [^;\\n{}]+;\\n)?)[ \\t]*(?P<fn>@IDENT@)\\((?P<x>[^,\\n()]+), (?P=v), (?P<rest>[^;\\n]+)\\);\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<cond>[^\\n]+)\\) \\{\\n(?P<b1>[^{}]*?)(?P<v>@IDENT@) = (?P<a1>[^;\\n{}]+);\\n(?P=ind)\\} else \\{\\n(?P<b2>[^{}]*?)(?P=v) = (?P<a2>[^;\\n{}]+);\\n(?P=ind)\\}\\n(?P<mid>(?:[ \\t]*(?!(?P=v)\\b)@IDENT@ (?:\\+|-)?= [^;\\n{}]+;\\n)?)[ \\t]*(?P<fn>@IDENT@)\\((?P<x>@IDENT@\\([^()\\n]+\\)|[^,\\n()]+), (?P=v), (?P<rest>[^;\\n]+)\\);\\n(?![\\s\\S]*\\b(?P=v)\\b)",
       "drop_unused": [
         "v"
       ],
