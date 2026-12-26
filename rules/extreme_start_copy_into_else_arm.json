@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "extreme_start_copy_into_else_arm",
+  "description": "The larger or smaller of two integers as m2c drafts it, a start that is then overwritten, `v = E; if (v < b) { v = b; }`, where the target loads E into one register, copies it to another (`lw $v0; lw $a0; move $v1, $v0; slt; bnel`) and compares the copy. The source had both arms (or a MAX macro with E written twice): `if (E < b) { v = b; } else { v = E; }`. GCC 2.7.2's jump pass after cse turns the arms back into a start and a guarded overwrite, but puts the start's copy between the compare and the branch, so the load's register is read by both and combine keeps the copy (KMC GCC 2.7.2 -O2; 105 -> 0). Only offered when the target has that load, copy and compare.",
+  "families": [
+    "extreme_start_copy_into_else_arm",
+    "extreme_start_copy_into_else_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<expr>[^;{}=]+?)\\s*;\\s*?\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*(?P<op><=?|>=?)\\s*(?P<bound>[^;{}=<>&|]+?)\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*(?P<again>[^;{}]+?)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "again",
+            "of": [
+              "bound"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "expr",
+            "word": "{var}"
+          }
+        },
+        {
+          "asm_matches": "^l[bhw]u? (?P<l>\\$\\w+), .*\\n(?:.*\\n)?(?:.*\\n)?(?:addu (?P<m>\\$\\w+), (?P=l), \\$zero|move (?P<n>\\$\\w+), (?P=l))\\n(?:.*\\n)?sltu? "
+        }
+      ],
+      "replace": "{lead}if ({expr} {op} {bound}) {\n{lead}    {var} = {bound};\n{lead}} else {\n{lead}    {var} = {expr};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "extreme_start_copy_into_else_arm",
+    "each": {
+      "family": "extreme_start_copy_into_else_arm_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
