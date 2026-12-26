@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "arm_sign_bias_halving_less_constant_in_place",
+  "description": "m2c's signed halving spelled out inside a larger expression, `t = ((s32) (n + ((u32) n >> 0x1F)) >> 1) - 1;`, written as the division back into its own local, `n /= 2; t = n - 1;`, when n is not read again before it is set: the target's `asrs r6, r3, #1; subs r3, r6, #1`. A GBA cheat device's hex-pair reader (gcc-3.0-gba -O2 -mthumb): 15 -> 0.",
+  "families": [
+    "arm_sign_bias_halving_less_constant_in_place",
+    "arm_sign_bias_halving_less_constant_in_place_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "asrs",
+        "asr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\(\\(s32\\) \\((?P<n>@IDENT@) \\+ \\(\\(u32\\) (?P=n) >> 0x1F\\)\\) >> 1\\) - (?P<k>0x[0-9A-Fa-f]+|[0-9]+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": ["n"]
+          }
+        },
+        {
+          "never_read_after": "n"
+        }
+      ],
+      "replace": "{lead}{n} /= 2;\n{lead}{t} = {n} - {k};"
+    }
+  ],
+  "children": {
+    "all": "arm_sign_bias_halving_less_constant_in_place",
+    "each": {
+      "family": "arm_sign_bias_halving_less_constant_in_place_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
