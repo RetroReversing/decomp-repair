@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "record_array_lead_word_store_first",
+  "description": "A record array named by the symbol of its second member, so the record's first word is stored through a cast one word before the element, `*(void **)((u8 *)&T[i] - 4) = p;`, often after the other members and beside a shared byte offset, `off = i * (s32)sizeof(R); (*(R *)((char *)(T) + off)).m = v;`. The word is a member too: the store goes through a record pointer, `((struct { void *v; } *)((u8 *)&T[i] - 4))->v = p;`, moves above the member store before it, and the elements are subscripted, the offset local dropped. A member store at a varying address does not order against the global count beside it (GCC 2.7.2 memory conflict test), the scalar store does. Each part alone is worse. global_record_after_one_element is a whole record before the symbol. Case: an N64 inventory insert (KMC GCC 2.7.2 -O2), 1825 -> 705, then carried_store_arms 110 and guard_over_for 0.",
+  "families": [
+    "record_array_lead_word_store_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)\\(\\*\\((?P<S>\\w+) \\*\\)\\(\\(char \\*\\)\\((?P<T>\\w+)\\) \\+ (?P<o>\\w+)\\)\\)\\.(?P<m>\\w+) = (?P<r>[^;=\\n]+);[ \\t]*\\n[ \\t]*\\*\\((?P<ty>\\w+ \\**)\\*\\)\\(\\((?:u8|s8|char) \\*\\)&(?P=T)\\[(?P<x>\\w+)\\] - (?P<k>4|0x4)\\) = (?P<e>[^;=\\n]+);",
+      "replace": "{i}((struct { {ty}v; } *)((u8 *)&{T}[{x}] - 4))->v = {e};\n{i}{T}[{x}].{m} = {r};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<T>\\w+)\\[(?P<x>\\w+)\\]\\.(?P<m>\\w+) = (?P<r>[^;=\\n]+);[ \\t]*\\n[ \\t]*\\*\\((?P<ty>\\w+ \\**)\\*\\)\\(\\((?:u8|s8|char) \\*\\)&(?P=T)\\[(?P=x)\\] - (?P<k>4|0x4)\\) = (?P<e>[^;=\\n]+);",
+      "replace": "{i}((struct { {ty}v; } *)((u8 *)&{T}[{x}] - 4))->v = {e};\n{i}{T}[{x}].{m} = {r};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)\\*\\((?P<ty>\\w+ \\**)\\*\\)\\(\\((?:u8|s8|char) \\*\\)&(?P<T>\\w+)\\[(?P<x>\\w+)\\] - (?P<k>4|0x4)\\) = (?P<e>[^;=\\n]+);",
+      "replace": "{i}((struct { {ty}v; } *)((u8 *)&{T}[{x}] - 4))->v = {e};"
+    },
+    {
+      "match": "\\(\\*\\((?P<S>\\w+) \\*\\)\\(\\(char \\*\\)\\((?P<T>\\w+)\\) \\+ (?P<o>\\w+)\\)\\)(?=\\.)",
+      "nearest": "^[ \\t]*{o} = (?P<x>\\w+) \\* (?:\\(s32\\)[ ]?)?sizeof\\({S}\\);",
+      "companion": true,
+      "replace": "{T}[{x}]"
+    },
+    {
+      "match": "^[ \\t]*(?P<o>\\w+) = (?P<x>\\w+) \\* (?:\\(s32\\) ?)?sizeof\\((?P<S>\\w+)\\);[ \\t]*\\n(?![\\s\\S]*(?<!\\) \\+ )\\b(?P=o)\\b)",
+      "companion": true,
+      "drop_unused": [
+        "o"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "record_array_lead_word_store_first"
+  }
+}
