@@ -1,0 +1,60 @@
+{
+ "schema": 1,
+ "id": "duplicate_tail_call_into_nested_if_else_arms",
+ "description": "One call statement after an `if (..) { .. } else { .. }` whose arms hold blocks of their own goes to the end of both arms (`duplicate_tail_call_into_if_else_arms` reads only flat arms). GCC 2.7.2 merges the two copies again after register allocation, but until then the call ends its block: a loop's `i++` after the `if` can't be scheduled above the last call's argument loads, and the registers of the loop's test change with it. The target shows an if/else inside the first arm whose `else` jumps into the second arm's copy. Case: the row loop of an 891-instruction N64 menu drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 165 -> 0 with this step.",
+ "families": [
+  "duplicate_tail_call_into_nested_if_else_arms",
+  "duplicate_tail_call_into_nested_if_else_arms_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 99,
+ "gate": [
+  {
+   "asm_has": [
+    "jal"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<ind>[ \\t]+)if \\((?P<cond>[^;\\n{}]+)\\) (?P<arms>\\{(?P<b1>@BODY@)\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{(?P<b2>@BODY@)\\n[ \\t]*\\})\\n[ \\t]*(?P<call>@IDENT@\\s*@PARENS@\\s*;)",
+   "where": [
+    {
+     "group_lacks": {
+      "group": "arms",
+      "word": "return"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "arms",
+      "word": "break"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "arms",
+      "word": "continue"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "arms",
+      "word": "goto"
+     }
+    }
+   ],
+   "replace": "{ind}if ({cond}) {{b1}\n{ind}    {call}\n{ind}} else {{b2}\n{ind}    {call}\n{ind}}"
+  }
+ ],
+ "children": {
+  "all": "duplicate_tail_call_into_nested_if_else_arms",
+  "each": {
+   "family": "duplicate_tail_call_into_nested_if_else_arms_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}
