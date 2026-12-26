@@ -19,7 +19,7 @@ type Text = Vec<char>;
 const FAMILY: &str = "static_helper_opened";
 const LIMIT: usize = 20;
 /// The longest helper worth writing out, in characters.
-const LONGEST: usize = 900;
+const LONGEST: usize = 2400;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "static_helper_opened",
@@ -27,7 +27,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     needs: &["source", "name"],
     order: 184,
     lanes: &["beam", "local"],
-    archs: &["arm"],
+    archs: &["arm", "mips"],
     directives: false,
     sdk: false,
 };
@@ -324,6 +324,15 @@ mod tests {
     fn a_void_helper_under_an_if_stays_one_statement() {
         let out = all("static inline void put(T *o, u8 v) {\n    o->a = v;\n    o->b = 0;\n}\nvoid f(T *a) {\n    if (a->x) put(a, a->y); else put(a, 1);\n}\n");
         assert!(out[0].contains("if (a->x) { T *o = a; u8 v = a->y; o->a = v;\n    o->b = 0; } else { T *o_2 = a;"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_long_void_helper_with_a_loop_is_opened_at_its_one_call() {
+        let long = "        if (p->k < r) {\n            p->n = n;\n            n++;\n        }\n".repeat(20);
+        assert!(long.len() > 900);
+        let out = all(&format!("static inline void walk(T *p, f32 r) {{\n    s32 n = 0;\n    do {{\n        if (n > 9) break;\n{long}        p = p->next;\n    }} while (p != 0);\n    D = n;\n}}\nvoid f(T *p, f32 r) {{\n    if (p->k < r) {{\n        walk(p, r);\n    }}\n}}\n"));
+        assert!(out[1].contains("        { T *p_1 = p; s32 n = 0;\n    do {") && out[1].contains("if (p_1->k < (r)) {") && !out[1].contains("walk(p, r);"), "{}", out[1]);
+        assert!(REPAIR_META.archs.contains(&"mips"));
     }
 
     #[test]
