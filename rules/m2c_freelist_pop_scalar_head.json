@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_freelist_pop_scalar_head",
+  "families": [
+    "m2c_freelist_pop_scalar_head"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Fixes m2c's freelist-pop draft where a head pointer behind `M2C_FIELD(D_BASE, T **, 0xOFF)` is popped and the function returns the new head instead of the popped node. When the MIPS target epilogue returns the loaded head register (`jr $ra; addu $v0, $r, $zero` after `lw $r, %lo(D_BASE + 0xOFF)`), declaring `extern void *D_<BASE+OFF>;` (breaking CSE on the reload/store), caching `node = D_<BASE+OFF>;`, advancing `D_<BASE+OFF> = *(void **)((u8 *)node + next_off);`, and returning `node` recovers the exact bytes. Case: rainbow-six `func_8001DA58` (14 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1005 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "beqz",
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\(M2C_FIELD\\(D_(?P<addr>8[0-9A-Fa-f]{7}),[ \\t]*(?P<ty>[^,]+),\\s*(?P<off>0x[0-9A-Fa-f]+)\\)[ \\t]*!=[ \\t]*NULL\\)[ \\t]*\\{\\n[ \\t]*M2C_FIELD\\(D_(?P=addr),[ \\t]*(?P=ty),[ \\t]*(?P=off)\\)[ \\t]*=[ \\t]*\\(void \\*\\)[ \\t]*M2C_FIELD\\(M2C_FIELD\\(D_(?P=addr),[ \\t]*(?P=ty),[ \\t]*(?P=off)\\),[ \\t]*(?P=ty),[ \\t]*(?P<next>\\d+|0x[0-9A-Fa-f]+)\\);\\n(?P<tail>[ \\t]*[^\\n{}]+;)\\n(?P=ind)\\}\\n(?P=ind)return[ \\t]*M2C_FIELD\\(D_(?P=addr),[ \\t]*(?P=ty),[ \\t]*(?P=off)\\);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$(?P<hr>\\w+),[ \\t]*%hi\\(D_{addr}[ \\t]*\\+[ \\t]*{off}\\)\\nlw[ \\t]+\\$(?P=hr),[ \\t]*%lo\\(D_{addr}[ \\t]*\\+[ \\t]*{off}\\)\\(\\$(?P=hr)\\)\\nbeqz[ \\t]+\\$(?P=hr),"
+        },
+        {
+          "asm_matches": "jr[ \\t]+\\$ra\\naddu[ \\t]+\\$v0,[ \\t]*\\$a0,[ \\t]*\\$zero"
+        }
+      ],
+      "declare_above": "extern void *D_{=hex(addr) + hex(off):08X};",
+      "replace": "{ind}void *__dr_node = D_{=hex(addr) + hex(off):08X};\n{ind}if (__dr_node != NULL) {\n{ind}    D_{=hex(addr) + hex(off):08X} = *(void **)((u8 *)__dr_node + {next});\n{tail}\n{ind}}\n{ind}return __dr_node;"
+    }
+  ],
+  "children": {
+    "all": "m2c_freelist_pop_scalar_head"
+  }
+}
