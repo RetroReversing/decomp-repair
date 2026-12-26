@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "narrow_store_mul_pow2_to_shift",
-  "description": "A power-of-two multiply (`* 0x10` / `* 16`, `* 0x8` / `* 8`, `* 0x4` / `* 4`, `* 0x2` / `* 2`) assigned to a narrow byte/halfword field or local (with optional `(s8)`/`(u8)`/`(s16)`/`(u16)` cast), rewritten as the left shift (`<< 4`, `<< 3`, `<< 2`, `<< 1`). Under KMC GCC 2.7.2 (`-O2 -g`), `* 0x10` after `if (v < 0x10)` keeps `lh $v1; slti $v0, $v1, 0x10; beqz $v0; nop; sll` (110), while `<< 4` moves the shift into the `beqz` delay slot and emits `lh $v0; move $v1, $v0; slti $v0, $v0, 0x10; beqz $v0; sll` (6, then 0 with `sp10[0x10]`). Case: N64 Rainbow Six `func_80008F30` (81 instructions, `gcc-2.7.2-kmc -O2 -g`): 110 -> 6 (then 0 with frame size).",
+  "description": "A power-of-two multiply (`* 0x10` / `* 16`, `* 0x8` / `* 8`, `* 0x4` / `* 4`, `* 0x2` / `* 2`) assigned to a narrow byte/halfword field or local (with optional `(s8)`/`(u8)`/`(s16)`/`(u16)` cast), rewritten as the left shift (`<< 4`, `<< 3`, `<< 2`, `<< 1`). Under KMC GCC 2.7.2 (`-O2 -g`), `* 0x10` after `if (v < 0x10)` keeps `lh $v1; slti $v0, $v1, 0x10; beqz $v0; nop; sll` (110), while `<< 4` moves the shift into the `beqz` delay slot and emits `lh $v0; move $v1, $v0; slti $v0, $v0, 0x10; beqz $v0; sll` (6, then 0 with `sp10[0x10]`). Case: N64 Rainbow Six `func_80008F30` (81 instructions, `gcc-2.7.2-kmc -O2 -g`): 110 -> 6 (then 0 with frame size). Extended with unparenthesized struct-field products (`p->m * K`, allowing a delay-slot instruction between `beqz` and `sll`); rainbow-six func_8000914C (17 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 320 -> 0 with no frame scaffolding.",
   "families": [
     "narrow_store_mul_pow2_to_shift"
   ],
@@ -53,6 +53,42 @@
         }
       ],
       "replace": "{lhs}({x} << 1);"
+    },
+    {
+      "match": "(?P<lhs>=\\s*)(?:\\(\\s*(?:s8|u8|s16|u16)\\s*\\)\\s*)?(?P<x>@IDENT@\\s*->\\s*@IDENT@)\\s*\\*\\s*(?:0x10|16)\\s*;",
+      "where": [
+        {
+          "asm_matches": "beqz \\$\\w+, \\S+\\n[^\\n]+\\nsll \\$\\w+, \\$\\w+, 4\\ns[bh] "
+        }
+      ],
+      "replace": "{lhs}{x} << 4;"
+    },
+    {
+      "match": "(?P<lhs>=\\s*)(?:\\(\\s*(?:s8|u8|s16|u16)\\s*\\)\\s*)?(?P<x>@IDENT@\\s*->\\s*@IDENT@)\\s*\\*\\s*(?:0x0?8|8)\\s*;",
+      "where": [
+        {
+          "asm_matches": "beqz \\$\\w+, \\S+\\n[^\\n]+\\nsll \\$\\w+, \\$\\w+, 3\\ns[bh] "
+        }
+      ],
+      "replace": "{lhs}{x} << 3;"
+    },
+    {
+      "match": "(?P<lhs>=\\s*)(?:\\(\\s*(?:s8|u8|s16|u16)\\s*\\)\\s*)?(?P<x>@IDENT@\\s*->\\s*@IDENT@)\\s*\\*\\s*(?:0x0?4|4)\\s*;",
+      "where": [
+        {
+          "asm_matches": "beqz \\$\\w+, \\S+\\n[^\\n]+\\nsll \\$\\w+, \\$\\w+, 2\\ns[bh] "
+        }
+      ],
+      "replace": "{lhs}{x} << 2;"
+    },
+    {
+      "match": "(?P<lhs>=\\s*)(?:\\(\\s*(?:s8|u8|s16|u16)\\s*\\)\\s*)?(?P<x>@IDENT@\\s*->\\s*@IDENT@)\\s*\\*\\s*(?:0x0?2|2)\\s*;",
+      "where": [
+        {
+          "asm_matches": "beqz \\$\\w+, \\S+\\n[^\\n]+\\nsll \\$\\w+, \\$\\w+, 1\\ns[bh] "
+        }
+      ],
+      "replace": "{lhs}{x} << 1;"
     }
   ],
   "children": {
