@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "halved_value_field_test_restored",
+  "description": "A test the draft lost round a statement that halves or negates a local: the target loads two fields of one record, compares them and skips the halving (`lw; lw; bne; srl 31; addu; sra 1`), where the draft halves always. The function compares the same two fields elsewhere (the same two offsets, `F(p, 0xA8) == F(p, 0xBC)`), so the test is written from that one, equal for a `bne` and different for a `beq`. Only a statement that is not already an `if`'s first. Case: a 300-instruction N64 vehicle's steering (KMC GCC 2.7.2 -O2): 1425 -> 635.",
+  "families": [
+    "halved_value_field_test_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "sites": [
+    {
+      "match": "(?P<x>(?:@IDENT@\\(@IDENT@, 0x|@IDENT@(?:->|\\.)(?:unk|field_|f|m)_?0*)(?P<a>[0-9A-Fa-f]+)\\)?) (?P<c>==|!=) (?P<y>(?:@IDENT@\\(@IDENT@, 0x|@IDENT@(?:->|\\.)(?:unk|field_|f|m)_?0*)(?P<b>[0-9A-Fa-f]+)\\)?)(?P<mid>[^\\w][\\s\\S]*?[;}][ \\t]*\\n)(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P=v) / 2;$",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x{a}\\((?P<p>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?lw (?P<s>\\$\\w+), 0x{b}\\((?P=p)\\)\\n(?:[^\\n]*\\n)?bne (?P=r), (?P=s), (?P<L>[.\\w]+)\\nsrl (?P<h>\\$\\w+), (?P<n>\\$\\w+), 31\\naddu (?P=h), (?P=n), (?P=h)\\nsra \\$\\w+, (?P=h), 1\\n(?P=L):?$"
+        }
+      ],
+      "replace": "{x} {c} {y}{mid}{l}if ({x} == {y}) {\n{l}    {v} = {v} / 2;\n{l}}"
+    },
+    {
+      "match": "(?P<x>(?:@IDENT@\\(@IDENT@, 0x|@IDENT@(?:->|\\.)(?:unk|field_|f|m)_?0*)(?P<a>[0-9A-Fa-f]+)\\)?) (?P<c>==|!=) (?P<y>(?:@IDENT@\\(@IDENT@, 0x|@IDENT@(?:->|\\.)(?:unk|field_|f|m)_?0*)(?P<b>[0-9A-Fa-f]+)\\)?)(?P<mid>[^\\w][\\s\\S]*?[;}][ \\t]*\\n)(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P=v) / 2;$",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x{a}\\((?P<p>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?lw (?P<s>\\$\\w+), 0x{b}\\((?P=p)\\)\\n(?:[^\\n]*\\n)?beq (?P=r), (?P=s), (?P<L>[.\\w]+)\\nsrl (?P<h>\\$\\w+), (?P<n>\\$\\w+), 31\\naddu (?P=h), (?P=n), (?P=h)\\nsra \\$\\w+, (?P=h), 1\\n(?P=L):?$"
+        }
+      ],
+      "replace": "{x} {c} {y}{mid}{l}if ({x} != {y}) {\n{l}    {v} = {v} / 2;\n{l}}"
+    },
+    {
+      "match": "(?P<x>(?:@IDENT@\\(@IDENT@, 0x|@IDENT@(?:->|\\.)(?:unk|field_|f|m)_?0*)(?P<a>[0-9A-Fa-f]+)\\)?) (?P<c>==|!=) (?P<y>(?:@IDENT@\\(@IDENT@, 0x|@IDENT@(?:->|\\.)(?:unk|field_|f|m)_?0*)(?P<b>[0-9A-Fa-f]+)\\)?)(?P<mid>[^\\w][\\s\\S]*?[;}][ \\t]*\\n)(?P<l>[ \\t]*)(?P<v>@IDENT@) = -(?P=v);$",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x{a}\\((?P<p>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?lw (?P<s>\\$\\w+), 0x{b}\\((?P=p)\\)\\n(?:[^\\n]*\\n)?bne (?P=r), (?P=s), (?P<L>[.\\w]+)\\n(?:nop\\n)?(?:negu (?P<n>\\$\\w+), (?P=n)|subu (?P<m>\\$\\w+), \\$zero, (?P=m))\\n(?P=L):?$"
+        }
+      ],
+      "replace": "{x} {c} {y}{mid}{l}if ({x} == {y}) {\n{l}    {v} = -{v};\n{l}}"
+    },
+    {
+      "match": "(?P<x>(?:@IDENT@\\(@IDENT@, 0x|@IDENT@(?:->|\\.)(?:unk|field_|f|m)_?0*)(?P<a>[0-9A-Fa-f]+)\\)?) (?P<c>==|!=) (?P<y>(?:@IDENT@\\(@IDENT@, 0x|@IDENT@(?:->|\\.)(?:unk|field_|f|m)_?0*)(?P<b>[0-9A-Fa-f]+)\\)?)(?P<mid>[^\\w][\\s\\S]*?[;}][ \\t]*\\n)(?P<l>[ \\t]*)(?P<v>@IDENT@) = -(?P=v);$",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), 0x{a}\\((?P<p>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?lw (?P<s>\\$\\w+), 0x{b}\\((?P=p)\\)\\n(?:[^\\n]*\\n)?beq (?P=r), (?P=s), (?P<L>[.\\w]+)\\n(?:nop\\n)?(?:negu (?P<n>\\$\\w+), (?P=n)|subu (?P<m>\\$\\w+), \\$zero, (?P=m))\\n(?P=L):?$"
+        }
+      ],
+      "replace": "{x} {c} {y}{mid}{l}if ({x} != {y}) {\n{l}    {v} = -{v};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "halved_value_field_test_restored"
+  }
+}
