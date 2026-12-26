@@ -93,7 +93,7 @@
           }
         },
         {
-          "asm_matches": "^sqrt\\.[sd] [^\\n]*\\n(?:lui|lw|lhu|lh|lbu|lwc1) [\\s\\S]{0,300}?^c\\.eq\\.[sd] "
+          "asm_matches": "^sqrt\\.[sd] [^\\n]*\\n(?:lui|lw|lhu|lh|lbu|lwc1) [\\s\\S]*?^c\\.eq\\.[sd] "
         }
       ],
       "replace": "{lead}{load}\n{lead2}{root}"
