@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "integer_abs_factor_through_local",
+  "description": "An integer absolute value as a factor of a float product, `x = x + v * ABS(x - p->a);` (the macro, or its conditional spelled out), given an integer local first: `d = ABS(x - p->a); x = x + v * d;`. Written in place, GCC 2.7.2 moves the conversion to float into both arms of the conditional and multiplies in each (`bltz; mtc1; cvt.s.w; j; mul.s` twice); the target picks the integer (`subu; bltzl; subu`) and converts once, after the join. Every such product of the function goes together. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an 1842-instruction N64 effect spawner with five of them: 8470 -> 0.",
+  "families": [
+    "integer_abs_factor_through_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "bltzl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>[^;{}?\\n]*[^=!<>]= ?[^;{}?\\n]* \\* )(?P<abs>(?:ABS|abs|IABS)@PARENS@|\\(\\((?P<e>[^;{}?\\n]+)\\) < 0 \\? -\\((?P=e)\\) : \\((?P=e)\\)\\));",
+      "where": [
+        {
+          "asm_matches": "^bltzl \\$(?P<r>\\w+), \\S+\\nsubu \\$(?P=r), \\$\\w+, \\$\\w+$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b__abs_distance\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:\\)|\\belse)[ \\t]*\\n?\\Z"
+          }
+        }
+      ],
+      "declare": "s32 __abs_distance;",
+      "replace": "{l}__abs_distance = {abs};\n{l}{s}__abs_distance;"
+    }
+  ],
+  "children": {
+    "all": "integer_abs_factor_through_local"
+  }
+}
