@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "o32_call_double_pair_extra_pointer",
+  "families": [
+    "o32_call_double_pair_extra_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "description": "Drop a stray pointer argument inserted between an O32 call's two leading doubles and its stack arguments. The source uses the same pointer to load the second and last double. The assembly passes the leading doubles in the FPU, two halfwords in the first two outgoing word slots, and the last double in the next aligned slot. Case: a 50-instruction N64 math wrapper (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 272 to 2 with the frame adjustment remaining.",
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "(?P<head>\\b(?P<callee>@IDENT@)\\(M2C_FIELD\\(@IDENT@, f64 \\*, (?:0x)?[0-9a-fA-F]+\\), M2C_FIELD\\((?P<ptr>@IDENT@), f64 \\*, (?P<second>(?:0x)?[0-9a-fA-F]+)\\), )(?P=ptr), (?P<tail>\\(s32\\) M2C_FIELD@PARENS@, \\(s32\\) M2C_FIELD@PARENS@, M2C_FIELD\\((?P=ptr), f64 \\*, (?P<last>(?:0x)?[0-9a-fA-F]+)\\)\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "ptr",
+            "type": "(?:void|u8|s8|char) \\*"
+          }
+        },
+        {
+          "asm_matches": "^lh (?P<i>\\$\\w+), [^\\n]+\\nlwc1 \\$fa0f, [^\\n]+\\nlwc1 \\$fa0, [^\\n]+\\nlwc1 \\$fa1f, {second}\\((?P<b>\\$\\w+)\\)\\nlwc1 \\$fa1, [^\\n]+\\((?P=b)\\)\\nsw (?P=i), 0x10\\(\\$sp\\)\\nlw \\$\\w+, [^\\n]+\\n(?:nop\\n)?lhu (?P<j>\\$\\w+), [^\\n]+\\n(?:nop\\n)?sw (?P=j), 0x14\\(\\$sp\\)\\nlwc1 (?P<f>\\$f\\w+), [^\\n]+\\((?P=b)\\)\\nlwc1 (?P=f)f, {last}\\((?P=b)\\)\\n(?:sw \\$\\w+, 0x[3-9a-fA-F][0-9a-fA-F]\\(\\$sp\\)\\n)?swc1 (?P=f), 0x1C\\(\\$sp\\)\\njal {callee}\\nswc1 (?P=f)f, 0x18\\(\\$sp\\)$"
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{callee}\\b"
+          }
+        }
+      ],
+      "replace": "{head}{tail}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?(?:f64|double)[ \\t]+@SAME:callee@\\((?:f64|double),[ \\t]*(?:f64|double),[ \\t]*)(?:void|u8|s8|char)[ \\t]*\\*,[ \\t]*(?P<tail>s32,[ \\t]*s32,[ \\t]*(?:f64|double)\\);)",
+      "replace": "{head}{tail}"
+    }
+  ],
+  "children": {
+    "all": "o32_call_double_pair_extra_pointer"
+  }
+}
