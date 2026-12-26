@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "global_address_local_set_twice_read_direct",
+  "description": "A pointer local set to one global's address in two or more blocks, `p = &G; if (p->a >= 16) ..; p = &G; s = p->b; .. f(x, p, p->c)`, is no local: the source names the global at every use. With the local each member read goes through a pseudo of its own, and GCC 2.8's scheduler cannot tell it is the base the call's argument already holds, so a stacked argument's store and the member load come in the other order (an N64 game, SN GCC 2.8.1 -O2 -mips3: 60 -> 0).",
+  "families": [
+    "global_address_local_set_twice_read_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=p)[ \\t]*=[ \\t]*&[ \\t]*(?P=g)[ \\t]*;)(?![\\s\\S]*(?<![\\w.>])(?P=p)[ \\t]*(?:\\+\\+|--|[-+]=|=(?!=)(?![ \\t]*&[ \\t]*(?P=g)[ \\t]*;)))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){p}[ \\t]*(?:=(?!=)|->|\\[)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?m)^[ \\t]*{p}[ \\t]*=[ \\t]*&[ \\t]*{g}[ \\t]*;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){p}[ \\t]*->[ \\t]*",
+          "replace": "{g}."
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){p}\\b(?![ \\t]*(?:->|=(?!=)))",
+          "replace": "&{g}"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "global_address_local_set_twice_read_direct"
+  }
+}

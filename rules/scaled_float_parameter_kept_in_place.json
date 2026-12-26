@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "id": "scaled_float_parameter_kept_in_place",
+  "description": "A float parameter scaled into a local that alone is read afterwards, `half = angle * 0.5f; .. half .. half ..`, was scaled in place, `angle *= 0.5f;`. GCC 2.8 counts the parameter's own copy and uses into the one pseudo, so it passes a loop's hoisted constants in global.c's order and takes the call-saved float register before them (`mul.s $fs2, ..` where the local gives `$fs2f`, with the hoisted 2^31 of a float-to-unsigned conversion in the other; an N64 game, SN GCC 2.8.1 -O2 -mips3: 50 -> 0).",
+  "families": [
+    "scaled_float_parameter_kept_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@PARAM0@)[ \\t]*\\*[ \\t]*(?P<k>\\d[\\w.]*|@IDENT@)[ \\t]*;(?![\\s\\S]*(?<![\\w.>])(?P=p)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){h}\\b[ \\t]*(?:[-+*/]?=(?!=))"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){h}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "must_vanish": [
+        "h"
+      ],
+      "replace": "{lead}{p} *= {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@PARAM1@)[ \\t]*\\*[ \\t]*(?P<k>\\d[\\w.]*|@IDENT@)[ \\t]*;(?![\\s\\S]*(?<![\\w.>])(?P=p)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){h}\\b[ \\t]*(?:[-+*/]?=(?!=))"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){h}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "must_vanish": [
+        "h"
+      ],
+      "replace": "{lead}{p} *= {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@PARAM2@)[ \\t]*\\*[ \\t]*(?P<k>\\d[\\w.]*|@IDENT@)[ \\t]*;(?![\\s\\S]*(?<![\\w.>])(?P=p)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){h}\\b[ \\t]*(?:[-+*/]?=(?!=))"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){h}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "must_vanish": [
+        "h"
+      ],
+      "replace": "{lead}{p} *= {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@PARAM3@)[ \\t]*\\*[ \\t]*(?P<k>\\d[\\w.]*|@IDENT@)[ \\t]*;(?![\\s\\S]*(?<![\\w.>])(?P=p)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "h",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){h}\\b[ \\t]*(?:[-+*/]?=(?!=))"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){h}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "must_vanish": [
+        "h"
+      ],
+      "replace": "{lead}{p} *= {k};"
+    }
+  ],
+  "children": {
+    "all": "scaled_float_parameter_kept_in_place"
+  }
+}
