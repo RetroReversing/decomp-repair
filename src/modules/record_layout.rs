@@ -626,7 +626,7 @@ impl<'a> Maker<'a> {
             // `p[i]` and `p[n - 1]` of a pointer that already has the type they are read as
             if let Some(to) = self.cx.vars.get(name).filter(|t| t.ptr == 1 && t.dims.is_empty() && step.is_none() && strided).and_then(|t| t.inner()) {
                 let z = self.size(&to);
-                let one = |a: &Acc| a.low % z == 0 && a.k.iter().all(|k| k.0 == z) && a.ty.as_ref().map_or(true, |t| self.size(t) == z && !t.is_float() == !to.is_float());
+                let one = |a: &Acc| a.low % z == 0 && a.k.iter().all(|k| k.0 % z == 0) && (a.k.is_empty() || a.k.iter().any(|k| k.0.abs() == z)) && a.ty.as_ref().map_or(true, |t| self.size(t) == z && !t.is_float() == !to.is_float());
                 if z > 0 && self.cx.unit.record(&to).is_none() && accs.iter().all(one) {
                     self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: to.pointer(), shift: 0, loaded: false });
                     continue;

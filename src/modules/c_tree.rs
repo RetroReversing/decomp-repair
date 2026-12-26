@@ -1089,7 +1089,11 @@ pub fn asg(a: E, b: E) -> S {
     S::Expr(E::Asg("=", Box::new(a), Box::new(b)))
 }
 pub fn cast(t: Ty, a: E) -> E {
-    E::Cast(t, Box::new(a))
+    match a {
+        // the same cast twice is one
+        E::Cast(u, x) if u == t => E::Cast(t, x),
+        a => E::Cast(t, Box::new(a)),
+    }
 }
 
 /// `!e`, by turning the comparison round where that is one.
