@@ -294,6 +294,27 @@ fn split_sums(source: &[char], owner: &[char], out: &mut Vec<(usize, Text)>) {
     }
 }
 
+/// `x = G;` with the address in `x` first, `x = (u32) &G; x = *(volatile u32 *) x;`: address and value then share one register. The
+/// volatile read keeps cse from writing the global's own address back into the load; a plain one is offered too.
+fn address_first(source: &[char], l: &Locals, out: &mut Vec<(usize, Text)>) {
+    let clean = &l.part.clean;
+    let whole = re(&format!(r"({IDENT})\s*=\s*(\(\s*[\w\s]+\**\s*\)\s*)?({IDENT})\s*;"));
+    for s in &l.steps {
+        let Some(m) = whole.match_at(clean, s.span.0) else { continue };
+        let part = |k: usize| m[k].zip(m[k + 1]).map(|(a, b)| clean[a..b].iter().collect::<String>()).unwrap_or_default();
+        let (me, cast, global) = (part(2), part(4), part(6));
+        let Some(v) = l.known(&cs(&me), s.span.0).map(|k| &l.vars[k]) else { continue };
+        if v.pinned || v.bytes() != Some(4) || l.known(&cs(&global), s.span.0).is_some() || m[1].unwrap() != s.span.1 {
+            continue;
+        }
+        let head = (0..s.span.0).rev().find(|&k| !py_isspace(clean[k])).map_or('{', |k| clean[k]);
+        for volatile in ["volatile ", ""] {
+            let text = format!("{me} = ({}) &{global}; {me} = {cast}*({volatile}__typeof__({global}) *) {me};", v.spelled());
+            out.push((3, edit(source, &[(s.span.0, s.span.1, cs(&if matches!(head, ';' | '{' | '}') { text } else { format!("{{ {text} }}") }))])));
+        }
+    }
+}
+
 /// `x = (u8) (4 | o->m | 8); ...; o->m = x;` with its last constant added where the value is stored: `w = 4 | o->m; ...; h = 8; w |= h;
 /// o->m = w;`. Written in one expression the two constants are folded into one, so a target that has both needs a statement between.
 fn late_constant(source: &[char], l: &Locals, out: &mut Vec<(usize, Text)>) {
@@ -526,6 +547,7 @@ pub fn moves(source: &[char], name: &[char], header: &[char]) -> Vec<Text> {
     }
     set_arguments(source, &l, &declarations, &mut out);
     late_constant(source, &l, &mut out);
+    address_first(source, &l, &mut out);
     for owner in owners(source, name) {
         split_sums(source, &owner, &mut out);
     }
@@ -618,6 +640,14 @@ mod tests {
         assert!(out.iter().any(|t| t.contains("g((u16 **)0x3000, (void *) (v = (u32 *) &bank));")), "{out:#?}");
         assert!(out.iter().any(|t| t.contains("g((void *) (v = (u32 *) (u16 **)0x3000), &bank);")), "{out:#?}");
         assert!(!out.iter().any(|t| t.contains(") &o)")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_globals_address_comes_first_in_the_word_that_gets_its_value() {
+        let out = all("extern u32 G;\nvoid f(T *o) {\n    u32 v;\n    T *p;\n    if (o) v = G;\n    p = (T *) H;\n    p = o;\n    g(v, p);\n}\n");
+        assert!(out.iter().any(|t| t.contains("if (o) { v = (u32) &G; v = *(volatile __typeof__(G) *) v; }")), "{out:#?}");
+        assert!(out.iter().any(|t| t.contains("p = (T *) &H; p = (T *) *(__typeof__(H) *) p;")), "{out:#?}");
+        assert!(!out.iter().any(|t| t.contains("&o;")), "{out:#?}");
     }
 
     #[test]
