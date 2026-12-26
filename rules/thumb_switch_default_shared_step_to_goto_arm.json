@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_switch_default_shared_step_to_goto_arm",
+  "description": "m2c puts the step two switch arms share in `default:` with a label and sends the other arm there, `default: A; block_6: p += 1; break; ... case 0x7E: B; goto block_6;`. The source may have had it the other way: `default: A; goto block_6; case 0x7E: B; block_6: p += 1; break;`, the arm that falls into the shared step written right after default. The arm order and which arm falls through decide GCC's block order and scheduling. Case: a GBA text layout routine (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi): 165 -> 55 by other families, then 45 with this and 0 with parameter_copy_drop.",
+  "families": [
+    "thumb_switch_default_shared_step_to_goto_arm"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)default:[ \\t]*\\n(?P<body>[\\s\\S]*?\\n)(?P<label>block_\\w+):[ \\t]*\\n(?P<tail>[^\\n{}]*;[ \\t]*\\n)(?P<brk>[ \\t]*break;[ \\t]*\\n)(?P<mid>(?:[\\s\\S]*?(?:break|continue|return\\b[^\\n;]*|goto \\w+);[ \\t]*\\n)?)(?P<case>[ \\t]*case [^\\n:?]+:[ \\t]*\\n)(?P<cbody>[^{}:]*?\\n)[ \\t]*goto (?P=label);[ \\t]*\\n",
+      "replace": "{ind}default:\n{body}{ind}    goto {label};\n{case}{cbody}{label}:\n{tail}{brk}{mid}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cbody",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cbody",
+            "word": "break"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_switch_default_shared_step_to_goto_arm"
+  }
+}
