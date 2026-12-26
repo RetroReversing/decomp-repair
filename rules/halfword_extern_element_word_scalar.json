@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "id": "halfword_extern_element_word_scalar",
+  "description": "A halfword array extern read at one fixed place, written as the scalar it is. `extern s16 X[]; .. X[1]` on a big-endian target is the low half of a word: a sum stored into a halfword narrows a word global's read to `lh %lo(X + 0x2)`, so `extern s32 X; .. X`. `extern s16 F[]; .. F[0]` is `extern s16 F; .. F`. A search writes the arrays to get the same load; the compiler sees them as memory in a structure, orders the loads otherwise and gives them other registers. Declaration and every read go together, in the function and in the static inline helpers it calls. SN GCC 2.7.2, a 480-instruction rotated sprite drawer: 6706 -> 1765 with its other cleaning steps done.",
+  "families": [
+    "halfword_extern_element_word_scalar"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern\\s+(?P<sign>s16|u16)\\s+(?P<v>@IDENT@)\\s*\\[\\s*\\]\\s*;",
+      "where": [
+        {
+          "asm_matches": "^(?:lhu? \\$\\w+, %lo\\({v} \\+ 0x2\\)\\(\\$\\w+\\)|addiu \\$\\w+, \\$\\w+, %lo\\({v}\\))$"
+        },
+        {
+          "asm_matches": "^lhu? \\$\\w+, (?:%lo\\({v} \\+ 0x2\\)|0x2)\\(\\$\\w+\\)$"
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){v}\\b(?!\\s*\\[\\s*1\\s*\\])|&\\s*{v}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}extern s32 {v};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern\\s+(?P<type>s16|u16)\\s+(?P<v>@IDENT@)\\s*\\[\\s*\\]\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lhu? \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){v}\\b(?!\\s*\\[\\s*0\\s*\\])|&\\s*{v}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}extern {type} {v};"
+    },
+    {
+      "in": "helpers",
+      "match": "(?<![\\w.>&])(?P<v>@IDENT@)\\s*\\[\\s*1\\s*\\](?!\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[su]16 \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^(?:lhu? \\$\\w+, %lo\\({v} \\+ 0x2\\)\\(\\$\\w+\\)|addiu \\$\\w+, \\$\\w+, %lo\\({v}\\))$"
+        },
+        {
+          "asm_matches": "^lhu? \\$\\w+, (?:%lo\\({v} \\+ 0x2\\)|0x2)\\(\\$\\w+\\)$"
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){v}\\b(?!\\s*\\[\\s*1\\s*\\])|&\\s*{v}\\b"
+          }
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "match": "(?<![\\w.>&])(?P<v>@IDENT@)\\s*\\[\\s*1\\s*\\](?!\\s*(?:[-+*/%&|^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[su]16 \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^(?:lhu? \\$\\w+, %lo\\({v} \\+ 0x2\\)\\(\\$\\w+\\)|addiu \\$\\w+, \\$\\w+, %lo\\({v}\\))$"
+        },
+        {
+          "asm_matches": "^lhu? \\$\\w+, (?:%lo\\({v} \\+ 0x2\\)|0x2)\\(\\$\\w+\\)$"
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){v}\\b(?!\\s*\\[\\s*1\\s*\\])|&\\s*{v}\\b"
+          }
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "in": "helpers",
+      "match": "(?<![\\w.>&])(?P<v>@IDENT@)\\s*\\[\\s*0\\s*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[su]16 \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^lhu? \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){v}\\b(?!\\s*\\[\\s*0\\s*\\])|&\\s*{v}\\b"
+          }
+        }
+      ],
+      "replace": "{v}"
+    },
+    {
+      "match": "(?<![\\w.>&])(?P<v>@IDENT@)\\s*\\[\\s*0\\s*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[su]16 \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^lhu? \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){v}\\b(?!\\s*\\[\\s*0\\s*\\])|&\\s*{v}\\b"
+          }
+        }
+      ],
+      "replace": "{v}"
+    }
+  ],
+  "children": {
+    "all": "halfword_extern_element_word_scalar"
+  }
+}
