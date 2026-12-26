@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "record_first_word_argument_read_lhu",
+  "description": "A record whose first member typed_draft and typed_record_loops made an `s32`, because m2c wrote the read as `*(s32 *)((i * 0x14) + p->rows)` for a callee that takes a word, where the target loads it with `lhu $a0, 0x0($r)` in the call's slot: the member is a `u16`. Taken when the function passes `x->rows[i].unk0` whole to a one-argument callee, `rows` is declared a pointer to that record, and the target never loads a word at offset 0 in that callee's slot. The two bytes behind it become a pad. Case: a 580-instruction N64 mission briefing screen (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), a text number in a table of messages reached through a pointer member: 800 -> 0 with every other edit made.",
+  "families": [
+    "record_first_word_argument_read_lhu"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<c>(?:\\(s32\\) ?)?)(?P<path>[^(),;{}]*(?:\\.|->))(?P<rows>@IDENT@)\\[(?P<i>[^\\[\\];]*)\\]\\.(?P<m>unk0)\\)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bjal {f}\\nlw \\$a0, 0x0\\(\\$)[\\s\\S]*?\\bjal {f}\\nlhu \\$a0, 0x0\\(\\$\\w+\\)$"
+        }
+      ],
+      "present": true,
+      "required": true,
+      "replace": "{f}({c}{path}{rows}[{i}].{m})"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)(?P<T>@IDENT@) \\*(?P<r>@SAME:rows@);",
+      "present": true,
+      "required": true,
+      "replace": "{lead}{T} *{r};"
+    },
+    {
+      "in": "declarations",
+      "match": "^typedef struct \\{\\n(?P<in>[ \\t]*)(?:s32|u32) (?P<k>unk0);(?P<rest>[^{}]*)\\} (?P<R>@SAME:T@);",
+      "required": true,
+      "replace": "typedef struct {\n{in}u16 {k};\n{in}u8 pad2[2];{rest}} {R};"
+    }
+  ],
+  "children": {
+    "all": "record_first_word_argument_read_lhu",
+    "require_all_sites": true
+  }
+}

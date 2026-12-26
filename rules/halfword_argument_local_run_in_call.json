@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "halfword_argument_local_run_in_call",
+  "description": "m2c's halfword temporary for a call's argument, set in the statement before the call in each arm of an `if`/`else` (`x = E; f(&g, x, 0x77, h(K), 0);`, as call_into_arms leaves a call it copied into the arms), or first of a run of three (`x = E; y = 0x77; z = h(K); f(&g, x, y, z, 0);`): written in the call, with the width the local gave it as a cast, `f(&g, (s16) (E), 0x77, h(K), 0);`. With the locals the arms' values share pseudos and the constant is loaded before the second call; written whole each arm is its own call and cross-jumping joins the tails as the target has them. Every such call goes in one child and the locals' declarations go. call_argument_local_pair_written_in_call does the pair without a cast. Case: a 580-instruction N64 mission briefing screen (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), after call_into_arms twice: 2295 -> 0.",
+  "families": [
+    "halfword_argument_local_run_in_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<e>[^;{}\\n]+);\\n[ \\t]*(?P<y>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P<z>@IDENT@) = (?P<h>[^;{}\\n]+);\\n[ \\t]*(?P<f>@IDENT@)\\((?P<pre>(?:&?@IDENT@, )?)(?P=x), (?P=y), (?P=z)(?P<post>(?:, [^;{}\\n]*)?)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s16"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "h",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "h",
+            "word": "{y}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "x",
+        "y",
+        "z"
+      ],
+      "replace": "{lead}{f}({pre}(s16) ({e}), {k}, {h}{post});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<e>[^;{}\\n]*\\([^;{}\\n]*);\\n[ \\t]*(?P<f>@IDENT@)\\((?P<pre>(?:&?@IDENT@, )?)(?P=x)(?P<post>(?:, [^;{}\\n]*)?)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s16"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{x}"
+          }
+        },
+        {
+          "never_read_after": "x"
+        }
+      ],
+      "drop_unused": [
+        "x"
+      ],
+      "replace": "{lead}{f}({pre}(s16) ({e}){post});"
+    }
+  ],
+  "children": {
+    "all": "halfword_argument_local_run_in_call"
+  }
+}
