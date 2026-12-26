@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "m2c_literal_address_call_parenthesised",
+  "description": "m2c prints a call through a function pointer held at a literal address as `*(T (**)(args))0xADDR(args)`, where the call binds tighter than the cast and the compiler stops with `called object is not a function`; the callee is parenthesised, `(*(T (**)(args))0xADDR)(args)`. Case: a GBA function (arm_call_via_r3 through a work-RAM pointer) whose machine draft never compiled, so it had no score.",
+  "families": [
+    "m2c_literal_address_call_parenthesised"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "\\*\\((?P<type>[A-Za-z_][\\w \\*]*\\(\\*\\*\\)\\([^()]*\\))\\)(?P<address>0x[0-9A-Fa-f]+)\\(",
+      "replace": "(*({type}){address})("
+    }
+  ],
+  "children": {
+    "all": "m2c_literal_address_call_parenthesised"
+  }
+}
