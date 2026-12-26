@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "split_base_offset_pair_after_call",
+  "description": "Two pointer setups at different offsets from the same global symbol (`p1 = (char *)&G + off1; p2 = (char *)&G + off2;`, with or without m2c's `__base_G = &G;`), followed by a call `r = f(...);` that does not reference them, where the target makes the call first and builds both addresses with separate `lui; addiu` pairs (`jal f; ... lui $r1, %hi(G + off1); addiu $r1, $r1, %lo(...); ... lui $r2, %hi(G + off2); addiu $r2, $r2, %lo(...)`). Hoisting the call and splitting each address into `p = (char *)&G; p += off;` prevents GCC from folding `p2 = p1 + (off2 - off1)` and matches KMC GCC 2.7.2's register setup order. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g on `func_800468B0` (same idiom in matched twins `func_8004671C`, `func_800467A0`, `func_80046FEC`): `best.c` 250 -> 0 (`410` -> `160` under `-O2`), `closer.c` 10 -> 0.",
+  "families": [
+    "split_base_offset_pair_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p1>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\)[ \\t]*&(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off1>0[xX][0-9a-fA-F]+);[ \\t]*\\n[ \\t]*(?P<p2>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\)[ \\t]*&(?P=g)[ \\t]*\\+[ \\t]*(?P<off2>0[xX][0-9a-fA-F]+);[ \\t]*\\n[ \\t]*(?P<call>(?P<r>@IDENT@)[ \\t]*=[ \\t]*@IDENT@\\((?![^;\\n]*\\b(?P=p1)\\b)(?![^;\\n]*\\b(?P=p2)\\b)[^;\\n]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\n[^\\n]*\\nlui (?P<r1>\\$\\w+), %hi\\({g} \\+ {off1}\\)\\naddiu (?P=r1), (?P=r1), %lo\\({g} \\+ \\({off1} & 0xFFFF\\)\\)\\n(?:[^\\n]*\\n)?lui (?P<r2>\\$\\w+), %hi\\({g} \\+ {off2}\\)\\naddiu (?P=r2), (?P=r2), %lo\\({g} \\+ \\({off2} & 0xFFFF\\)\\)$"
+        }
+      ],
+      "replace": "{lead}{call}\n{lead}{p1} = (char *)&{g};\n{lead}{p1} += {off1};\n{lead}{p2} = (char *)&{g};\n{lead}{p2} += {off2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)__base_(?P<g>@IDENT@)[ \\t]*=[ \\t]*&(?P=g);[ \\t]*\\n[ \\t]*(?P<p1>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\)__base_(?P=g)[ \\t]*\\+[ \\t]*(?P<off1>0[xX][0-9a-fA-F]+);[ \\t]*\\n[ \\t]*(?P<p2>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\)__base_(?P=g)[ \\t]*\\+[ \\t]*(?P<off2>0[xX][0-9a-fA-F]+);[ \\t]*\\n[ \\t]*(?P<call>(?P<r>@IDENT@)[ \\t]*=[ \\t]*@IDENT@\\((?![^;\\n]*\\b(?P=p1)\\b)(?![^;\\n]*\\b(?P=p2)\\b)[^;\\n]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\n[^\\n]*\\nlui (?P<r1>\\$\\w+), %hi\\({g} \\+ {off1}\\)\\naddiu (?P=r1), (?P=r1), %lo\\({g} \\+ \\({off1} & 0xFFFF\\)\\)\\n(?:[^\\n]*\\n)?lui (?P<r2>\\$\\w+), %hi\\({g} \\+ {off2}\\)\\naddiu (?P=r2), (?P=r2), %lo\\({g} \\+ \\({off2} & 0xFFFF\\)\\)$"
+        }
+      ],
+      "replace": "{lead}{call}\n{lead}{p1} = (char *)&{g};\n{lead}{p1} += {off1};\n{lead}{p2} = (char *)&{g};\n{lead}{p2} += {off2};"
+    }
+  ],
+  "children": {
+    "all": "split_base_offset_pair_after_call"
+  }
+}
