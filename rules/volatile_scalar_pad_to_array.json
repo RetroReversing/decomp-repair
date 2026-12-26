@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "volatile_scalar_pad_to_array",
+  "description": "A `volatile` scalar stack slot declared next to an unused one-word pad array (`volatile s32 sp10; s32 pad[1];`) rewritten as a non-volatile two-word array (`s32 pad[2];`, replacing every use of `sp10` with `pad[0]`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), `volatile` forces the store `sw $a1, 0x10($sp)` ahead of the call and leaves a `nop` in the `jal` delay slot (160), while the non-volatile two-word array keeps the same 0x20 frame, loads the slot, and lets reorg fill the `jal` delay slot with `sw $a1, 0x10($sp)` (0). Case: N64 Rainbow Six `func_8001FD54` (50 instructions, `gcc-2.7.2-kmc -O2 -g`): 160 -> 0.",
+  "families": [
+    "volatile_scalar_pad_to_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 167,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)volatile\\s+(?P<type>s32|u32|int|unsigned(?:\\s+int)?)\\s+(?P<v>@IDENT@)\\s*;[ \\t]*\\n(?P<plead>[ \\t]*)(?P=type)\\s+(?P<p>pad\\w*)\\s*\\[\\s*1\\s*\\]\\s*;[ \\t]*(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "asm_matches": "jal\\s+\\S+\\s*\\nsw\\s+\\$\\w+,\\s*[^\\n]*\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{lead}{type} {p}[2];",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{p}[0]"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<plead>[ \\t]*)(?P<type>s32|u32|int|unsigned(?:\\s+int)?)\\s+(?P<p>pad\\w*)\\s*\\[\\s*1\\s*\\]\\s*;[ \\t]*\\n(?P<lead>[ \\t]*)volatile\\s+(?P=type)\\s+(?P<v>@IDENT@)\\s*;[ \\t]*(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "asm_matches": "jal\\s+\\S+\\s*\\nsw\\s+\\$\\w+,\\s*[^\\n]*\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{plead}{type} {p}[2];",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{p}[0]"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "volatile_scalar_pad_to_array"
+  }
+}

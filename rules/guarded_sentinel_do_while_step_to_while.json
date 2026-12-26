@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "guarded_sentinel_do_while_step_to_while",
+  "description": "m2c's guarded sentinel do-while loop with a pre-loop pointer step and a reloaded element copy at the tail (`v = (T) *p; if (*p != K) { p = (P *)((s8 *)p + S); do { BODY; v = (T) *p; t = *p; p += 1; } while (t != K); }`), written back as the plain `while` loop it came from (`v = (T) *p; while (*p != K) { p += 1; BODY; v = (T) *p; }`). Under KMC GCC 2.7.2 (`-O2 -g`), the guarded do-while puts `addiu $s0, $s0, 2` in the pre-loop `beq` delay slot instead of `addiu $s1, $zero, -1` (20); the plain `while` puts the hoisted sentinel `-1` in the `beq` delay slot and the step on the fall-through (0). Case: N64 Rainbow Six `func_8002850C` (32 instructions, `gcc-2.7.2-kmc -O2 -g`): 20 -> 0 (180 -> 0 from default flags).",
+  "families": [
+    "guarded_sentinel_do_while_step_to_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 169,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<cast>\\(\\s*(?:u8|s8|u16|s16|u32|s32)\\s*\\)\\s*)?\\*(?P<p>@IDENT@)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*\\*(?P=p)\\s*!=\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*\\n[ \\t]*(?P=p)\\s*=\\s*(?:\\(\\s*[^)]+\\s*\\)\\s*)?\\(\\s*(?:\\(\\s*[^)]+\\s*\\)\\s*)?(?P=p)\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*;\\s*\\n[ \\t]*do\\s*\\{\\s*\\n(?P<body>[\\s\\S]*?)\\n[ \\t]*(?P=v)\\s*=\\s*(?P=cast)?\\*(?P=p)\\s*;\\s*\\n[ \\t]*(?P<t>@IDENT@)\\s*=\\s*\\*(?P=p)\\s*;\\s*\\n[ \\t]*(?P=p)\\s*\\+=\\s*1\\s*;\\s*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=t)\\s*!=\\s*(?P=k)\\s*\\)\\s*;\\s*\\n[ \\t]*\\}",
+      "replace": "{lead}{v} = {cast}*{p};\n{lead}while (*{p} != {k}) {\n{lead}    {p} += 1;\n{body}\n{lead}    {v} = {cast}*{p};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_sentinel_do_while_step_to_while"
+  }
+}

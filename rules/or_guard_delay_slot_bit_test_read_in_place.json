@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "or_guard_delay_slot_bit_test_read_in_place",
+  "description": "A bit test that the target computes in the delay slots of both branches of an `||` guard (`bnez a, L; andi $v0, $a1, 0x40; ..; bne $v0, $v1, end; andi $v0, $a1, 0x40; L: beqz $v0, ..`): m2c names it a local, set above the guard and again in the last term, `v = G & 0x40; if (A || (B && (v = G & 0x40, T))) { if ((v != 0) && ..`. The source tests it only inside, `if (A || (B && T)) { if ((G & 0x40) && ..`, and the compiler copies the `andi` from the branch target into both slots. KMC GCC 2.7.2 -mips3 -O2, an N64 camera state clear: the last step from its m2c draft, 230 -> 0 (alone on the draft it is worse, 5820 -> 6280).",
+  "families": [
+    "or_guard_delay_slot_bit_test_read_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\b(?P<v>@IDENT@)\\b[ \\t]*=[ \\t]*(?P<e>[^;{}=]+?& ?(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?);\\s*if[ \\t]*\\((?P<a>[^;{}]+?)[ \\t]*&&[ \\t]*\\(\\b(?P=v)\\b[ \\t]*=[ \\t]*(?P=e),[ \\t]*(?P<t>[^;{}]+?)\\)\\)\\)[ \\t]*\\{\\s*if[ \\t]*\\(\\((?P=v)\\b[ \\t]*!=[ \\t]*0\\)",
+      "where": [
+        {
+          "asm_matches": "^b(?:ne|eq)z? [^\\n]*\\nandi (?P<r>\\$\\w+), (?P<s>\\$\\w+), (?P<k>\\w+)\\n[\\s\\S]*?^b(?:ne|eq)z? [^\\n]*\\nandi (?P=r), (?P=s), (?P=k)\\n(?:[^\\n]*:\\n)?beqz (?P=r), "
+        }
+      ],
+      "replace": "{lead}if ({a} && {t})) {\n            if (({e})"
+    }
+  ],
+  "children": {
+    "all": "or_guard_delay_slot_bit_test_read_in_place"
+  }
+}

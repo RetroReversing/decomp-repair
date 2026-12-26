@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "m2c_member_cursor_loop_base_store_last",
+  "description": "m2c's strength-reduced loop over fixed-size records, `i = 0; if (N > 0) { q = p + K; do { ..q..; q += S; i++; p += S; } while (i < N); }`, as the counted loop over the record cursor alone, `for (i = 0; i < N; p += S, i++) { ..p + K + o.. }`, with the store at the member cursor's own offset 0 moved to the end of its block, all in one child. GCC 2.7.2's loop.c makes the second cursor from the last address it meets in the loop, so its base K names the member written last (m2c shows the scheduler's order, the store before a read-modify-write); any other order bases the cursor elsewhere and every offset in the loop differs. The cursor steps before the counter, which puts its reduced copy's step first and fills the skipping branch's slot with it (`bnel`). typed_record_loops writes the loop with m2c's store order and is worse alone. The loop is taken as `do`/`while` on m2c's copied counter with M2C_FIELD, or as a labelled `goto` loop with cast sums. Case: a 181-instruction N64 billboard matrix setup and particle ageing loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), goto form 1151 -> 470, where the loop alone is 2100, with the store moved 900 and with the step first 1670.",
+  "families": [
+    "m2c_member_cursor_loop_base_store_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*if \\((?P<n>[\\w.]+) > 0\\) \\{\\s*(?P<q>@IDENT@) = \\((?P<qt>[\\w ]+\\*)\\) \\((?:\\([\\w ]+\\*\\) )?(?P<p>@IDENT@) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\s*(?P<l>@IDENT@): \\{(?P<pre>(?:(?!\\b(?:continue|break|return|goto)\\b)[\\s\\S])*?)\\n(?P<ind>[ \\t]*)\\*(?P=q) = (?P<x>[^;{}\\n]+);(?P<after>[^{}]+;)(?P<post>\\s*\\}(?:(?!\\b(?:continue|break|return|goto)\\b)[\\s\\S])*?)\\s*(?P=q) = \\([\\w ]+\\*\\) \\(\\([\\w ]+\\*\\) (?P=q) \\+ (?P<s>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\s*(?P=i)\\+\\+;\\s*(?P=p) \\+= (?P=s);\\s*\\} if \\((?P=i) < (?P=n)\\) goto (?P=l);\\s*\\}(?![\\s\\S]*\\b(?P=q)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:s8|s16|s32|int|short)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, {k}\\n[\\s\\S]*?\\ns[wbh] \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "pre",
+          "match": "\\(\\([\\w ]+\\*\\) {q} \\+ (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "((char *) {p} + {=o + k:x})"
+        },
+        {
+          "group": "pre",
+          "match": "(?<=[-+=<>(] )\\*{q}\\b(?! \\+)",
+          "replace": "*({qt}) ((char *) {p} + {k})",
+          "optional": true
+        },
+        {
+          "group": "after",
+          "match": "\\(\\([\\w ]+\\*\\) {q} \\+ (?P<o_after>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "((char *) {p} + {=o_after + k:x})",
+          "optional": true
+        },
+        {
+          "group": "post",
+          "match": "\\(\\([\\w ]+\\*\\) {q} \\+ (?P<o_post>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "((char *) {p} + {=o_post + k:x})",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {p} += {s}, {i}++) {{pre}{after}\n{ind}*({qt}) ((char *) {p} + {k}) = {x};{post}\n{lead}}",
+      "must_vanish": [
+        "q"
+      ],
+      "drop_unused": [
+        "q"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*if \\((?P<n>[\\w.]+) > 0\\) \\{\\s*(?P<q>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));\\s*do \\{(?P<pre>(?:(?!\\b(?:continue|break|return|goto)\\b)[\\s\\S])*?)\\n(?P<ind>[ \\t]*)M2C_FIELD\\((?P=q), (?P<bt>[^,;()]+), 0\\) = (?P<x>[^;{}\\n]+);(?P<after>[^{}]+;)(?P<post>\\s*\\}(?:(?!\\b(?:continue|break|return|goto)\\b)[\\s\\S])*?)\\s*(?P=q) \\+= (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P<c>@IDENT@) = (?P=i) \\+ 1;\\s*(?P=i) = (?P=c);\\s*(?P=p) \\+= (?P=s);\\s*\\} while \\((?P=c) < (?P=n)\\);\\s*\\}(?![\\s\\S]*\\b(?P=q)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, {k}\\n[\\s\\S]*?\\ns[wbh] \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "pre",
+          "match": "M2C_FIELD\\({q}, (?P<t>[^,;()]+), (?P<o>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "M2C_FIELD({p}, {t}, {=o + k:x})"
+        },
+        {
+          "group": "after",
+          "match": "M2C_FIELD\\({q}, (?P<t_after>[^,;()]+), (?P<o_after>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "M2C_FIELD({p}, {t_after}, {=o_after + k:x})",
+          "optional": true
+        },
+        {
+          "group": "post",
+          "match": "M2C_FIELD\\({q}, (?P<t_post>[^,;()]+), (?P<o_post>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "M2C_FIELD({p}, {t_post}, {=o_post + k:x})",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {p} += {s}, {i}++) {{pre}{after}\n{ind}M2C_FIELD({p}, {bt}, {k}) = {x};{post}\n{lead}}",
+      "must_vanish": [
+        "q"
+      ],
+      "drop_unused": [
+        "q",
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_member_cursor_loop_base_store_last"
+  }
+}

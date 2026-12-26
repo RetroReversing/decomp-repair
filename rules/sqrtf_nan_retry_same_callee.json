@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "sqrtf_nan_retry_same_callee",
+  "description": "m2c's inline square root with its NaN retry where a rename gave both calls the retry's own name, `v = func_80073A30(e); if (v != v) { v = func_80073A30(e); }`, as the one square root it is, `v = __builtin_sqrtf(e);`. GCC expands `sqrtf` to `sqrt.s; c.eq.s; bc1t; jal sqrtf` only for its builtin; a search or an agent that writes the game's address name for `sqrtf` turns the first into a plain call, and sqrtf_nan_fallback reads only `sqrtf`. The rule asks for the target's own sequence before the `jal` of that same callee. Case: a 181-instruction N64 billboard matrix setup and particle ageing loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 2681 -> 2336 on the way from 5571 to 0.",
+  "families": [
+    "sqrtf_nan_retry_same_callee"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<f>(?!(?:__builtin_)?sqrtf\\b)@IDENT@)\\((?P<e>[^;{}\\n]*)\\);\\s*if \\((?P=v) != (?P=v)\\) \\{\\s*(?P=v) = (?P=f)\\((?P=e)\\);\\s*\\}",
+      "replace": "{lead}{v} = __builtin_sqrtf({e});",
+      "where": [
+        {
+          "asm_matches": "^sqrt\\.s [^\\n]+\\n(?:[^\\n]*\\n)?c\\.eq\\.s [^\\n]+\\n(?:nop\\n)?bc1t \\S+\\n[^\\n]+\\njal {f}$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "sqrtf_nan_retry_same_callee"
+  }
+}

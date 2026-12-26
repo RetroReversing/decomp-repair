@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "scaled_index_plus_offset_base_negated_subtract",
+  "description": "An element address m2c writes as an index plus an offset base, `q = idx + (void *)((u8 *)base + K);`, written as the subtraction of the negated base sum: `q = idx - (-(s32)((u8 *)base + K));`. SN GCC 2.8.1 reassociates the plain sum into `(idx + K) + base` (`addiu $v0, $v1, K; addu $s1, $v0, $base`); the subtraction of a negation keeps `base + K` as its own value and adds the index to it, `addiu $v0, $base, K; addu $s1, $v1, $v0`, as the target has it. The same spelling as the matched sibling's `temp_s3 - (-(s32)(base + 0x94))`. Case: a 99-instruction N64 sound-slot updater (sn-n64-281 -G0 -mips3 -O2 -mfp32), 10 -> 0; negated_offset_pointer_commute then exchanges the operands where the target wants them the other way round.",
+  "families": [
+    "scaled_index_plus_offset_base_negated_subtract"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 164,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>\\b@IDENT@ = )(?P<idx>@IDENT@) \\+ (?:\\((?:void|u8|s8|char) \\*\\))?\\(\\((?P<cast>(?:void|u8|s8|char)) \\*\\)(?P<base>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "replace": "{lead}{idx} - (-(s32)(({cast} *){base} + {k}));"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "scaled_index_plus_offset_base_negated_subtract",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

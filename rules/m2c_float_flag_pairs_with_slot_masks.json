@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "m2c_float_flag_pairs_with_slot_masks",
+  "description": "m2c's draft of a run of `if (flags & K) { x = ..; z = ..; if ((x <= X) & (z <= Z)) { .. } }` blocks. The two float comparisons come out as 0/1 locals (`v = 1; .. if (!(x <= X)) { v = 0; } b = 1; if (!(z <= Z)) { b = 0; }`), and the next block's mask, which the compiler put in a branch's delay slot, as a local set on both ways (`m = flags & 4; if (v & b) { ..; goto L; } } else { L: m = flags & 4; } .. if (m != 0)`). Written back whole: the bitwise `&` of the comparisons, each mask in its own test, no goto; a last pair `if (X != K) .. if (Z != K) .. if ((v | b) != 0)` as `(X == K) | (Z == K)`. All in one child. float_cmp_flag_pair_to_bitwise takes only pairs with nothing between the flags and the test. Case: KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 321-instruction N64 camera collision step, after m2c_two_triple_arrays_counted_by_own_member: 555 -> 245.",
+  "families": [
+    "m2c_float_flag_pairs_with_slot_masks"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s",
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 1;\\n[ \\t]*(?P<head>if \\([^;{}\\n]+\\) \\{\\n)(?P<pre>[^{}]*?)(?P<l2>[ \\t]*)if \\(!\\((?P<c1>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<b>@IDENT@) = 1;\\n[ \\t]*if \\(!\\((?P<c2>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=b) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<m>@IDENT@) = (?P<f>@IDENT@) & (?P<k>0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*if \\((?P=v) & (?P=b)\\) \\{\\n(?P<body>[^{}]*?)[ \\t]*goto (?P<g>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=g):\\n[ \\t]*(?P=m) = (?P=f) & (?P=k);\\n[ \\t]*\\}\\n",
+      "replace": "{l}{head}{pre}{l2}if (({c1}) & ({c2})) {\n{body}{l2}}\n{l}}\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bif \\({m} != 0\\)",
+          "replace": "if ({f} & {k})"
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "b",
+        "m"
+      ],
+      "must_vanish": [
+        "m",
+        "g"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 1;\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;{}]+;\\n)?)[ \\t]*if \\(!\\((?P<c1>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<b>@IDENT@) = 1;\\n[ \\t]*if \\(!\\((?P<c2>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=b) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<m>@IDENT@) = (?P<f>@IDENT@) & (?P<k>0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*if \\((?P=v) & (?P=b)\\) \\{",
+      "replace": "{mid}{l}if (({c1}) & ({c2})) {",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bif \\({m} != 0\\)",
+          "replace": "if ({f} & {k})"
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "b",
+        "m"
+      ],
+      "must_vanish": [
+        "m"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 1;\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;{}]+;\\n)?)[ \\t]*if \\(!\\((?P<c1>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<b>@IDENT@) = 1;\\n[ \\t]*if \\(!\\((?P<c2>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=b) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=v) & (?P=b)\\) \\{",
+      "replace": "{mid}{l}if (({c1}) & ({c2})) {",
+      "drop_unused": [
+        "v",
+        "b"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 1;\\n[ \\t]*if \\((?P<x1>[^;{}()\\n]+) != (?P<y1>[^;{}()\\n]+)\\) \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<b>@IDENT@) = 1;\\n[ \\t]*if \\((?P<x2>[^;{}()\\n]+) != (?P<y2>[^;{}()\\n]+)\\) \\{\\n[ \\t]*(?P=b) = 0;\\n[ \\t]*\\}\\n[ \\t]*if \\(\\((?P=v) \\| (?P=b)\\) != 0\\) \\{",
+      "replace": "{l}if (({x1} == {y1}) | ({x2} == {y2})) {",
+      "drop_unused": [
+        "v",
+        "b"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<m5>@IDENT@) = (?P<f5>@IDENT@) & (?P<k5>0x[0-9A-Fa-f]+|[0-9]+);\\n(?=[ \\t]*if \\()",
+      "replace": "",
+      "companion": true,
+      "drop_unused": [
+        "m5"
+      ],
+      "must_vanish": [
+        "m5"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_float_flag_pairs_with_slot_masks"
+  }
+}

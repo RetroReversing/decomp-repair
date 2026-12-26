@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "kmc_g_mul12_two_step_shifts",
+  "description": "A local assigned a product by 12 (`d = x * 0xC;` or `d = x * 12;`), split into two statements so the shift-and-add precedes the final shift by 2: `d = (x << 1) + x; d = d << 2;`. Under KMC GCC 2.7.2 with `-O2 -g`, the single multiply expression lets scheduling hoist a following independent `addiu` (such as `idx = idx + 1;`) between `addu` and the final `sll 2`; writing the multiply as two lines keeps the `sll 1; addu; sll 2` sequence intact ahead of the increment (hypothesis: line-number notes under `-g`). Guarded on the target assembly containing `sll $p, $q, 1; addu $p, $p, $q; sll $p, $p, 2`. Case: a 26-instruction N64 ring-buffer append (`rainbow-six/func_8000D9E8`, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 60 -> 0 with plain C (no `do-while` fences).",
+  "families": [
+    "kmc_g_mul12_two_step_shifts",
+    "kmc_g_mul12_two_step_shifts_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?:0x[Cc]|12)[Uu]?[ \\t]*\\)?[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<p>\\$\\w+), (?P<q>\\$\\w+), 1\\naddu (?P=p), (?P=p), (?P=q)\\nsll (?P=p), (?P=p), 2$"
+        }
+      ],
+      "replace": "{lead}{d} = ({x} << 1) + {x};\n{lead}{d} = {d} << 2;"
+    }
+  ],
+  "children": {
+    "all": "kmc_g_mul12_two_step_shifts",
+    "each": {
+      "family": "kmc_g_mul12_two_step_shifts_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
