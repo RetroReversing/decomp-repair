@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "switch_float_ge_to_lt_break",
+  "description": "Inside a `switch` case, a trailing `if (A >= B) { BODY } break;` (no `else`) inverted to `if (A < B) { break; } BODY break;` when the target assembly emits `c.lt.s` + `bc1t` instead of `c.le.s` + `bc1f`. Under KMC GCC 2.7.2 (`-O2 -g`), `>=` produces `c.le.s $f2, $f0; bc1f` (400) while `< ... break;` produces `c.lt.s $f0, $f2; bc1t` (0). Case: N64 Rainbow Six `func_80037FD4` (104 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): 400 -> 0.",
+  "families": [
+    "switch_float_ge_to_lt_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "bc1t"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>(?:->|[^;{}<>=!])+?)\\s*>=\\s*(?P<b>\\d+\\.\\d*f?)\\s*\\)\\s*\\{[ \\t]*\\n(?P<body>@BODY@)(?P=lead)\\}(?!\\s*else\\b)\\s*\\n(?P=lead)break\\s*;",
+      "where": [
+        {
+          "asm_matches": "c\\.lt\\.s\\s+\\$\\w+,\\s*\\$\\w+[\\s\\S]*?bc1t\\s+"
+        }
+      ],
+      "replace": "{lead}if ({a:strip} < {b}) {\n{lead}    break;\n{lead}}\n{body}{lead}break;"
+    }
+  ],
+  "children": {
+    "all": "switch_float_ge_to_lt_break"
+  }
+}
