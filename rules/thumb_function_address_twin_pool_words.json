@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "thumb_function_address_twin_pool_words",
+  "description": "Two arms that set one local to the same Thumb function's address, masked after the join, `if (c) v = (u32) f; else v = (u32) f; v &= M;`, where the target loads the address from two pool words, one an arm. Written with the mask in each arm and the second arm's address by its value, `v = (u32) &D_08000101 & M;`: one spelling makes one pool word and joins the arms, and a literal is folded with the mask. The address is read from the target. A GBA cheat device's draw setup (gcc-3.0-gba -Os -mthumb): 2602 -> 1445, then 0 with a later shift computed before the first store.",
+  "families": [
+    "thumb_function_address_twin_pool_words"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if (?P<c>\\([^;{}\\n]+\\))(?P<o1> ?\\{)?\\n[ \\t]*(?P<v>@IDENT@) = (?:\\((?:s32|u32|int)\\) ?)?&?(?P<f>@IDENT@);\\n(?P<e>[ \\t]*(?:\\} ?)?else ?(?:\\{)?\\n)[ \\t]*(?P=v) = (?:\\((?:s32|u32|int)\\) ?)?&?(?P=f);(?P<z>\\n[ \\t]*\\})?\\n[ \\t]*(?P=v) (?:&= |= (?P=v) & )(?P<m>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "asm_matches": "^ldr r\\d, (?P<l>\\S+) @ =0x(?P<a>08[0-9A-F]{6})$[\\s\\S]*^ldr r\\d, (?!(?P=l) )\\S+ @ =0x(?P=a)$"
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}if {c}{o1}\n{i}    {v} = (u32) {f} & {m};\n{e}{i}    {v} = (u32) &D_{asm:a} & {m};{z}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if (?P<c>\\([^;{}\\n]+\\))(?P<o1> ?\\{)?\\n[ \\t]*(?P<v>@IDENT@) = (?:\\((?:s32|u32|int)\\) ?)?&?(?P<f>@IDENT@);\\n(?P<e>[ \\t]*(?:\\} ?)?else ?(?:\\{)?\\n)[ \\t]*(?P=v) = 0x(?P<k>08[0-9A-F]{6});(?P<z>\\n[ \\t]*\\})?\\n[ \\t]*(?P=v) (?:&= |= (?P=v) & )(?P<m>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "asm_matches": "^ldr r\\d, (?P<l>\\S+) @ =0x(?P<a>{k})$[\\s\\S]*^ldr r\\d, (?!(?P=l) )\\S+ @ =0x(?P=a)$"
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}if {c}{o1}\n{i}    {v} = (u32) {f} & {m};\n{e}{i}    {v} = (u32) &D_{asm:a} & {m};{z}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if (?P<c>\\([^;{}\\n]+\\))(?P<o1> ?\\{)?\\n[ \\t]*(?P<v>@IDENT@) = 0x(?P<k>08[0-9A-F]{6});\\n(?P<e>[ \\t]*(?:\\} ?)?else ?(?:\\{)?\\n)[ \\t]*(?P=v) = (?:\\((?:s32|u32|int)\\) ?)?&?(?P<f>@IDENT@);(?P<z>\\n[ \\t]*\\})?\\n[ \\t]*(?P=v) (?:&= |= (?P=v) & )(?P<m>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "asm_matches": "^ldr r\\d, (?P<l>\\S+) @ =0x(?P<a>{k})$[\\s\\S]*^ldr r\\d, (?!(?P=l) )\\S+ @ =0x(?P=a)$"
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}if {c}{o1}\n{i}    {v} = (u32) &D_{asm:a} & {m};\n{e}{i}    {v} = (u32) {f} & {m};{z}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{asm:a}\\b *\\[\\]",
+    "text": "extern u8 D_{asm:a}[];\n"
+  },
+  "children": {
+    "all": "thumb_function_address_twin_pool_words"
+  }
+}
