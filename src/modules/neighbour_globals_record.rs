@@ -171,6 +171,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     for g in &groups {
         if let Some(edits) = group_edits(source, &part, g, &known) { if !edits.is_empty() { chosen.push(edits); } }
     }
+    chosen.extend(cursor_record(source, &part, header));
     chosen.extend(byte_bases(source, &part, header, &found, &known).into_iter().take(LIMIT));
     let mut out: Vec<(Text, Text)> = chosen.iter().map(|e| (cs(FAMILY), edit(source, e))).collect();
     if chosen.len() > 1 {
@@ -267,6 +268,121 @@ fn byte_bases(source: &[char], part: &View, header: &[char], links_: &BTreeSet<(
     out
 }
 
+/// Byte cursors set once to a global's address (`q = (u8 *) &D_A; q2 = q + 0xC0;`) and read as `*(T *)(q + K)`: every
+/// place they reach, and the globals declared among them, as the members of one record at the lowest address. With one
+/// symbol GCC derives the addresses from each other; a cursor and separate symbols are unrelated values to it.
+fn cursor_record(source: &[char], part: &View, header: &[char]) -> Option<Vec<Edit>> {
+    let clean = &part.clean;
+    let body = part.opening + 1;
+    let end = part.end.min(clean.len());
+    let whole = |m: &Caps, k: usize| group(clean, m, k).iter().collect::<String>();
+    let set = re(r"(?<=[;{}])\s*([A-Za-z_]\w*)\s*=\s*(?:\((?:u8|s8|char|void)\s*\*\)\s*)?(?:&\s*D_([0-9A-Fa-f]{8})|([A-Za-z_]\w*)\s*([+-])\s*(0[xX][0-9a-fA-F]+|\d+))\s*;");
+    let mut cursors: Vec<(String, i128)> = vec![];
+    let mut edits: Vec<Edit> = vec![];
+    for m in finditer(&set, clean, body, end) {
+        let own = whole(&m, 1);
+        let base = match (m[4].is_some(), m[6].is_some()) {
+            (true, _) => i128::from_str_radix(&whole(&m, 2), 16).ok()?,
+            _ => {
+                let Some(from) = cursors.iter().find(|c| c.0 == whole(&m, 3)) else { continue };
+                let by = signed(group(clean, &m, 5))?;
+                from.1 + if whole(&m, 4) == "-" { -by } else { by }
+            }
+        };
+        let declared = finditer(&re(&format!(r"(?<=[;{{}}])\s*(?:u8|s8|char|void)\s*\*\s*{own}\s*;")), clean, part.opening, end);
+        let written = finditer(&re(&format!(r"(?<![\w.>]){own}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){own}\s*(?:\+\+|--)|(?:\+\+|--|&)\s*{own}\b")), clean, body, end);
+        let [line] = &declared[..] else { continue };
+        if written.len() != 1 || cursors.iter().any(|c| c.0 == own) {
+            continue;
+        }
+        let (s, e) = span(line, 0);
+        edits.push((s, e, vec![]));
+        edits.push((span(&m, 0).0, span(&m, 0).1, vec!['\n']));
+        cursors.push((own, base));
+    }
+    if cursors.is_empty() {
+        return None;
+    }
+    // each place: its address, its type, and the text it replaces
+    let mut places: Vec<(i128, String, usize, usize)> = vec![];
+    let set_spans: Vec<(usize, usize)> = edits.iter().map(|e| (e.0, e.1)).collect();
+    for (own, base) in &cursors {
+        let read = re(&format!(r"\*\s*\(\s*((?:struct\s+)?[A-Za-z_]\w*)\s*(\*+)\s*\)\s*(?:\(\s*{own}\s*(?:([+-])\s*(0[xX][0-9a-fA-F]+|\d+)\s*)?\)|{own}\b)"));
+        let mut covered = vec![];
+        for m in finditer(&read, clean, body, end) {
+            let by = if m[8].is_some() { signed(group(clean, &m, 4))? } else { 0 };
+            let stars = whole(&m, 2).len() - 1;
+            let kind = if stars == 0 { whole(&m, 1) } else { format!("{} {}", whole(&m, 1), "*".repeat(stars)) };
+            let (s, e) = span(&m, 0);
+            places.push((base + if m[6].is_some() && whole(&m, 3) == "-" { -by } else { by }, kind, s, e));
+            covered.push((s, e));
+        }
+        for u in finditer(&re(&format!(r"(?<![\w.>]){own}\b")), clean, body, end) {
+            let at = span(&u, 0).0;
+            if !covered.iter().chain(&set_spans).any(|c| c.0 <= at && at < c.1) {
+                return None; // used as an address
+            }
+        }
+    }
+    let (low, high) = (places.iter().map(|p| p.0).min()?, places.iter().map(|p| p.0).max()?);
+    // the globals among them, and the ones the cursors start from
+    let extern_re = re_m(r"^[ \t]*extern[ \t]+((?:struct[ \t]+)?[A-Za-z_]\w*)[ \t]*(\**)[ \t]*(D_([0-9A-Fa-f]{8}))[ \t]*(\[[^\]]*\])?[ \t]*;[ \t]*\n?");
+    let mut first: Option<usize> = None;
+    for hit in finditer(&extern_re, clean, 0, part.opening) {
+        let address = i128::from_str_radix(&whole(&hit, 4), 16).ok()?;
+        if address < low || address > high {
+            continue;
+        }
+        let glob = whole(&hit, 3);
+        let (s, e) = span(&hit, 0);
+        let uses: Vec<(usize, usize)> = finditer(&re(&format!(r"(?<![\w.>]){glob}\b")), clean, 0, clean.len()).iter().map(|u| span(u, 0)).filter(|u| (u.0 < s || u.0 >= e) && !set_spans.iter().any(|c| c.0 <= u.0 && u.0 < c.1)).collect();
+        if hit[10].is_some() || re(&format!(r"\b{glob}\b")).search(header, 0).is_some() || uses.iter().any(|u| u.0 < body || u.0 >= end) {
+            return None;
+        }
+        let kind = if group(clean, &hit, 2).is_empty() { whole(&hit, 1) } else { format!("{} {}", whole(&hit, 1), whole(&hit, 2)) };
+        places.extend(uses.iter().map(|u| (address, kind.clone(), u.0, u.1)));
+        edits.push((s, e, vec![]));
+        first = Some(first.map_or(s, |f| f.min(s)));
+    }
+    let mut members: Vec<(i128, String)> = vec![];
+    places.sort();
+    for (address, kind, ..) in &places {
+        match members.last() {
+            Some(last) if last.0 == *address => {
+                if last.1 != *kind {
+                    return None;
+                }
+            }
+            _ => members.push((*address, kind.clone())),
+        }
+    }
+    if members.len() < 2 {
+        return None;
+    }
+    let base = format!("D_{low:08X}");
+    let record = format!("Record_{base}");
+    if re(&format!(r"\b{record}\b")).search(source, 0).is_some() {
+        return None;
+    }
+    let (mut lines, mut at) = (String::new(), low);
+    for (address, kind) in &members {
+        let size = if kind.contains('*') { 4 } else { size_of(kind)? };
+        if *address < at || address % size != 0 {
+            return None;
+        }
+        if *address > at {
+            lines += &format!("    u8 pad{:X}[0x{:X}];\n", at - low, address - at);
+        }
+        lines += &format!("    {kind}{}unk{:X};\n", if kind.ends_with('*') { "" } else { " " }, address - low);
+        at = address + size;
+    }
+    // the symbol of the lowest place may be the one the cursor started from, declared and never named again
+    let start = first?;
+    edits.push((start, start, cs(&format!("typedef struct {{\n{lines}}} {record};\nextern {record} {base};\n"))));
+    edits.extend(places.into_iter().map(|(address, _, s, e)| (s, e, cs(&format!("{base}.unk{:X}", address - low)))));
+    Some(edits)
+}
+
 fn group_edits(source: &[char], part: &View, group_: &BTreeSet<i128>, known: &[(i128, Caps)]) -> Option<Vec<Edit>> {
     let clean = &part.clean;
     let find = |a: i128| known.iter().find(|k| k.0 == a).map(|k| &k.1).unwrap();
@@ -348,5 +464,16 @@ mod tests {
         let text: String = out[0].1.iter().collect();
         assert!(text.contains("u8 pad0[0xC];\n    signed char unkC;\n    signed char unkD;\n} Record_D_80000000;\nextern Record_D_80000000 D_80000000;"));
         assert!(text.contains("g((char *)&D_80000000);\n    D_80000000.unkC = 1;"));
+    }
+
+    #[test]
+    fn byte_cursors_over_globals_are_one_record() {
+        let source = "extern u8 D_80010010;\nextern f32 D_80010018;\nextern void *D_80010024;\n\nvoid f(void) {\n    u8 *q;\n    u8 *q2;\n\n    q = (u8 *) &D_80010010;\n    q2 = q + 0x10;\n    g(*(f32 *)(q + 0) - D_80010018, *(void **)(q2 + 8), D_80010024);\n    *(s8 *)(q - 4) = 1;\n}\n";
+        let out = variants(&cs(source), &cs("f"), &[], &cs("nop")).unwrap();
+        let text: String = out[0].1.iter().collect();
+        assert!(text.contains("typedef struct {\n    s8 unk0;\n    u8 pad1[0x3];\n    f32 unk4;\n    u8 pad8[0x4];\n    f32 unkC;\n    u8 pad10[0x8];\n    void *unk18;\n    void *unk1C;\n} Record_D_8001000C;\nextern Record_D_8001000C D_8001000C;"), "{text}");
+        assert!(text.contains("g(D_8001000C.unk4 - D_8001000C.unkC, D_8001000C.unk1C, D_8001000C.unk18);\n    D_8001000C.unk0 = 1;") && !text.contains("q2"), "{text}");
+        // a cursor passed on is an address, not a member
+        assert!(variants(&cs(&source.replace("*(s8 *)(q - 4) = 1", "h(q)")), &cs("f"), &[], &cs("nop")).unwrap().is_empty());
     }
 }
