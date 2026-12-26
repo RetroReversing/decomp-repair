@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "packet_block_words_record_members",
+  "description": "A display-list packet that a library step wrote as one block on a word pointer, `{ s32 *__pkt = (s32 *) c; c = (void *) ((u8 *) c + 8); __pkt[0] = A; __pkt[1] = B; }` (m2c_loaded_cursor_packet_arms and its siblings), with its words as members of one record, as the SDK's Gfx has them: `{ __PktWords *__pkt = (__PktWords *) c; ..; __pkt->w0 = A; __pkt->w1 = B; }`. GCC 2.x marks a member store as inside a record (MEM_IN_STRUCT_P), and sched.c's anti_dependence lets a scalar's load at a fixed address sink below such a store; a store through a word pointer holds the load above it. In the target a float parameter's load from the stack (`lwc1 $fs0, 0x64($sp)`) stands after the first seven packets' stores, with the word pointer before them. Every packet in one child: they are one macro. pointee_packet_word_views_record_members does this for a packet published through the caller's pointer. Case: a 267-instruction N64 camera function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 60 -> 0 as the last step from m2c's draft.",
+  "families": [
+    "packet_block_words_record_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\{ s32 \\*__pkt = \\(s32 \\*\\) (?P<c>@IDENT@); (?P<step>(?P=c) = [^;{}\\n]+;) __pkt\\[0\\] = (?P<a>[^;{}\\n]+); __pkt\\[1\\] = (?P<b>[^;{}\\n]+); \\}",
+      "replace": "{ __PktWords *__pkt = (__PktWords *) {c}; {step} __pkt->w0 = {a}; __pkt->w1 = {b}; }"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__PktWords;",
+    "text": "typedef struct { u32 w0; u32 w1; } __PktWords;\n"
+  },
+  "children": {
+    "all": "packet_block_words_record_members"
+  }
+}
