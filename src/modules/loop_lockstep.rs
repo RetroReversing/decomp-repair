@@ -1,12 +1,14 @@
-//! What holds at each statement of a `c_tree` body, followed through its arms, loops and jumps, and two rewrites that
-//! need it. For `typed_record_loops`.
+//! What holds at each statement of a `c_tree` body, followed through its arms, loops and jumps, and three rewrites
+//! that need it. For `typed_record_loops`.
 //!
 //! * [`lockstep`]: a cursor m2c steps in several arms beside a count, `*p = 6; p++; n++;`, is `t[n]`.
+//! * [`on_the_count`]: a pointer that is wherever a count says, set again with it too, is `t[i][n]`.
 //! * [`latches`]: a flag every path sets to the loop's own test, `more = n < end; .. } while (more != 0);`, is that test.
 use super::c_tree::*;
 use super::loop_inductions::*;
 use super::loop_tree::*;
 use super::loop_types::*;
+use super::record_layout::{navigate, Use};
 use std::collections::BTreeMap;
 
 /// Follows `T` through a body. `at` sees every statement (its own expressions, not its arms) with what holds before it,
@@ -215,6 +217,236 @@ impl Cursor<'_> {
     }
 }
 
+/// Rewrites a statement's own expressions, not those of its arms.
+fn in_own(s: &mut S, f: &mut dyn FnMut(E) -> E) {
+    let hold: Vec<Vec<S>> = bodies_mut(s).into_iter().map(std::mem::take).collect();
+    let mut one = vec![std::mem::replace(s, S::Break)];
+    map_body(&mut one, f);
+    *s = one.remove(0);
+    for (x, y) in bodies_mut(s).into_iter().zip(hold) {
+        *x = y;
+    }
+}
+
+/// Where a pointer is, said with the locals as they are now, and what the count holds where that is known.
+#[derive(Clone, PartialEq)]
+struct Place {
+    n: String,
+    z: i64,
+    at: Option<Lin>,
+    count: Option<i64>,
+}
+
+impl Place {
+    /// The place as `base + z * n + c`.
+    fn on_count(&self) -> Option<Lin> {
+        let at = self.at.clone()?;
+        match at.coef(&self.n) {
+            k if k == self.z => Some(at),
+            0 => Some(at.add(&Lin { t: vec![(id(&self.n), self.z)], c: -self.z * self.count? }, 1)),
+            _ => None,
+        }
+    }
+    fn meet(a: &Place, b: &Place) -> Place {
+        let sorted = |x: Option<Lin>| x.map(|mut l| {
+            l.t.sort_by_key(|t| show(&t.0));
+            l
+        });
+        let (x, y) = (sorted(a.on_count()), sorted(b.on_count()));
+        let at = if a.at == b.at { a.at.clone() } else if x == y { x } else { None };
+        Place { at, count: a.count.filter(|_| a.count == b.count), ..a.clone() }
+    }
+    fn passes(&mut self, s: &S, p: &str, cx: &Cx) {
+        if let Some((x, c)) = step_of(s, cx) {
+            if x == p {
+                self.at = self.at.take().map(|l| l.add(&Lin { t: vec![], c }, 1));
+                return;
+            }
+            if x == self.n {
+                self.at = self.at.take().map(|l| {
+                    let k = l.coef(&x);
+                    l.add(&Lin { t: vec![], c: -k * c }, 1)
+                });
+                self.count = self.count.map(|v| v + c);
+                return;
+            }
+        }
+        let gone: Names = super::c_tree::own(s).into_iter().flat_map(|e| writes(&[S::Expr(e.clone())]).0).collect();
+        if gone.contains(&self.n) {
+            // the pointer stays where it is: the old count goes out of what says so
+            let (k, was) = (self.at.as_ref().map_or(0, |l| l.coef(&self.n)), self.count);
+            if k != 0 {
+                self.at = was.and_then(|v| Some(self.at.take()?.add(&Lin { t: vec![(id(&self.n), 1)], c: -v }, -k)));
+            }
+            self.count = match s {
+                S::Expr(E::Asg("=", x, v)) if **x == id(&self.n) => cx.lin(v).constant(),
+                _ => None,
+            };
+        }
+        if gone.contains(p) {
+            self.at = match s {
+                S::Expr(E::Asg("=", x, v)) if **x == id(p) && pure(v) && !uses(v, p) => Some(place_of(v, cx)).filter(|l| !l.t.iter().any(|t| cx.loads(&t.0))),
+                _ => None,
+            };
+        } else if self.at.as_ref().map_or(false, |l| l.t.iter().any(|t| gone.iter().any(|g| *g != self.n && uses(&t.0, g)))) {
+            self.at = None;
+        }
+    }
+}
+
+/// An address as a sum, with the rows of an array of arrays taken apart: `&r->t[i][k]`, `r->t[i]`.
+fn place_of(v: &E, cx: &Cx) -> Lin {
+    fn at(x: &E, cx: &Cx) -> Option<Lin> {
+        match x {
+            E::Index(a, k) if matches!(**a, E::Index(..)) && cx.ty(a).map_or(false, |t| !t.dims.is_empty()) => Some(at(a, cx)?.add(&cx.lin(k).scale(cx.unit.size(&cx.ty(x)?)?), 1)),
+            x => Some(cx.address(x)?.0),
+        }
+    }
+    match v {
+        E::Un("&", x) => at(x, cx),
+        x if cx.ty(x).map_or(false, |t| !t.dims.is_empty()) => at(x, cx),
+        _ => None,
+    }
+    .unwrap_or_else(|| cx.lin(v))
+}
+
+/// The element `at` says, as the source's own types write it.
+fn typed_place(at: &Lin, row: &Ty, cx: &Cx) -> Option<E> {
+    let (k, (base, _)) = at.t.iter().enumerate().find(|(_, t)| t.1 == 1 && (matches!(t.0, E::Un("&", _)) || cx.ty(&t.0).map_or(false, |t| t.ptr > 0 || !t.dims.is_empty())))?;
+    let mut rest = at.clone();
+    rest.t.remove(k);
+    let (place, ty) = match base {
+        E::Un("&", x) => ((**x).clone(), cx.ty(x)?),
+        x => {
+            let ty = cx.ty(x)?;
+            if !ty.dims.is_empty() {
+                (x.clone(), ty)
+            } else {
+                // `r->rows[i]`, or `r[i].x`
+                let one = ty.inner()?;
+                let z = cx.unit.size(&one).filter(|z| *z > 0)?;
+                if rest.t.iter().any(|t| t.1 % z == 0) || !(0..z).contains(&rest.c) || rest.t.is_empty() && one == *row {
+                    (x.clone(), Ty { dims: vec![-1], ..one })
+                } else {
+                    (un("*", x.clone()), one)
+                }
+            }
+        }
+    };
+    navigate(cx, place, &ty, &rest, Some((row, Use::Write)), &|e| e.clone())
+}
+
+/// `e` with the pointer `p` written as the element `at` says.
+fn element(e: &E, p: &str, at: &Lin, cx: &Cx) -> Option<E> {
+    let row = cx.vars[p].inner()?;
+    let z = cx.unit.size(&row)?;
+    let put = |by: i64| typed_place(&at.clone().add(&Lin { t: vec![], c: by * z }, 1), &row, cx);
+    let me = |x: &E| *x == id(p);
+    // `(T *) ((s8 *) p + 0x20)`
+    if let E::Cast(t, x) = e {
+        let l = cx.lin(x);
+        if *t == cx.vars[p] && uses(x, p) && l.coef(p) == 1 && l.c % z == 0 && l.t.iter().all(|(a, k)| *a == id(p) || k % z == 0 && !uses(a, p)) {
+            let more = Lin { t: l.t.iter().filter(|t| t.0 != id(p)).cloned().collect(), c: l.c };
+            return Some(un("&", typed_place(&at.clone().add(&more, 1), &row, cx)?));
+        }
+    }
+    Some(match e {
+        x if me(x) => un("&", put(0)?),
+        E::Un("*", x) if me(x) => put(0)?,
+        E::Mem(x, m, true) if me(x) => E::Mem(Box::new(put(0)?), m.clone(), false),
+        E::Bin("+", x, k) if me(x) && matches!(**k, E::Num(..)) => un("&", put(cx.lin(k).constant()?)?),
+        E::Index(x, k) if me(x) => {
+            let mut at = at.clone().add(&cx.lin(k).scale(z), 1);
+            at.t.retain(|t| t.1 != 0);
+            typed_place(&at, &row, cx)?
+        }
+        x => {
+            let mut good = true;
+            let new = map_kids(x.clone(), &mut |k| match element(&k, p, at, cx) {
+                Some(new) => new,
+                None => {
+                    good = false;
+                    k
+                }
+            });
+            return good.then_some(new);
+        }
+    })
+}
+
+/// `p = &t[i][k]; for (..) { .. p->x ..; p++; k++; if (k == 30) { p = t[i]; k = 0; } }`: a pointer that is wherever a count
+/// says, also where both are set again, is read as `t[i][k].x`. Everything else stays. Whether there was one.
+pub fn on_the_count(body: &mut Vec<S>, cx: &Cx, keep: &Names) -> bool {
+    let own = |n: &str| cx.is_local(n) && !keep.contains(n);
+    let mut any = false;
+    each_expr(body, &mut |e| any |= matches!(e, E::Cast(t, _) if t.quals.contains("volatile")));
+    if any {
+        return false;
+    }
+    for _ in 0..20 {
+        let mut steps: Vec<(String, i64)> = vec![];
+        each(body, &mut |s| steps.extend(step_of(s, cx)));
+        let of = |x: &str| steps.iter().filter(|s| s.0 == x).map(|s| s.1).collect::<Vec<_>>();
+        let mut names: Vec<&String> = steps.iter().map(|s| &s.0).filter(|n| own(n) && cx.vars[*n].dims.is_empty()).collect();
+        names.sort();
+        names.dedup();
+        let mut best: Option<((bool, i64), Vec<S>)> = None;
+        for p in names.iter().filter(|p| cx.vars[**p].ptr > 0) {
+            let mine = of(p);
+            for n in names.iter().filter(|n| cx.vars[**n].ptr == 0 && matches!(cx.unit.plain(&cx.vars[**n]).base.as_str(), "s32" | "u32" | "int")) {
+                let one = of(n).into_iter().min_by_key(|c| c.abs()).unwrap_or(0);
+                if one == 0 || mine[0] % one != 0 || mine[0] == 0 {
+                    continue;
+                }
+                let z = mine[0] / one;
+                let mut new = body.clone();
+                together(&mut new, p, n, cx);
+                let start = Place { n: n.to_string(), z, at: None, count: None };
+                let mut bad = false;
+                let followed = follow(&mut new, start, Place::meet, &mut |s, t, last| {
+                    let was = t.on_count();
+                    let moves = step_of(s, cx).map_or(false, |x| x.0 == **p) || matches!(s, S::Expr(E::Asg("=", x, _)) if **x == id(p));
+                    t.passes(s, p, cx);
+                    if !last || moves || !super::c_tree::own(s).iter().any(|e| uses(e, p)) {
+                        return;
+                    }
+                    let Some(l) = was else {
+                        bad = true;
+                        return;
+                    };
+                    in_own(s, &mut |e| match element(&e, p, &l, cx) {
+                        Some(new) => new,
+                        None => {
+                            bad = true;
+                            e
+                        }
+                    });
+                });
+                if bad || !followed {
+                    continue;
+                }
+                fn strip(b: &mut Vec<S>, p: &str, cx: &Cx) {
+                    b.retain(|s| step_of(s, cx).map_or(true, |x| x.0 != p) && !matches!(s, S::Expr(E::Asg("=", x, _)) if **x == id(p)));
+                    b.iter_mut().for_each(|s| bodies_mut(s).into_iter().for_each(|b| strip(b, p, cx)));
+                }
+                strip(&mut new, p, cx);
+                if count(&new, p) > 0 {
+                    continue;
+                }
+                let row = cx.vars[*p].inner().and_then(|t| cx.unit.size(&t)).unwrap_or(0);
+                let rank = (z != row, z.abs());
+                if best.as_ref().map_or(true, |b| rank < b.0) {
+                    best = Some((rank, new));
+                }
+            }
+        }
+        let Some((_, new)) = best else { break };
+        *body = new;
+        any = true;
+    }
+    any
+}
+
 /// `n += 1;` moves down to the cursor's own step when nothing between reads the count: the element is written before both.
 fn together(b: &mut Vec<S>, p: &str, n: &str, cx: &Cx) {
     for s in b.iter_mut() {
@@ -380,15 +612,8 @@ pub fn lockstep(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
                         return;
                     };
                     apart += (d != 0) as usize;
-                    // its own expressions only
                     let now = c.value(d);
-                    let hold: Vec<Vec<S>> = bodies_mut(s).into_iter().map(std::mem::take).collect();
-                    let mut one = vec![std::mem::replace(s, S::Break)];
-                    map_body(&mut one, &mut |e| subst(e, p, &now));
-                    *s = one.remove(0);
-                    for (x, y) in bodies_mut(s).into_iter().zip(hold) {
-                        *x = y;
-                    }
+                    in_own(s, &mut |e| subst(e, p, &now));
                 }
             });
             if bad || !followed {

@@ -259,8 +259,8 @@ impl Cx {
                 }
             }
             E::Un("&", a) => self.address(a)?.0,
-            // an array member is where it starts: `r->t` in `r->t + i`
-            E::Mem(..) if self.ty(e).map_or(false, |t| !t.dims.is_empty()) => self.address(e)?.0,
+            // an array member is where it starts, `r->t` in `r->t + i`, and so is a row, `t[i]` of `s32 t[][2]`
+            E::Mem(..) | E::Index(..) if self.ty(e).map_or(false, |t| !t.dims.is_empty()) => self.address(e)?.0,
             E::Un("-", a) if !self.ty(a)?.is_float() => self.lin(a).scale(-1),
             E::Cast(t, a) => {
                 let t = self.unit.plain(t);

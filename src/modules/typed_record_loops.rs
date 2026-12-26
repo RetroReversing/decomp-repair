@@ -20,6 +20,7 @@ use super::loop_inductions::*;
 use super::loop_lockstep::*;
 use super::loop_offsets::*;
 use super::loop_returns::*;
+use super::loop_spelling::*;
 use super::loop_tree::*;
 use super::loop_types::*;
 use super::record_layout::*;
@@ -112,7 +113,9 @@ impl Emit<'_> {
     /// The address as bytes from the typed base: when no member fits.
     fn raw(&self, on: &E, rest: &Lin, ty: &Ty) -> E {
         let rest = Lin { t: rest.t.iter().map(|(a, k)| (self.expr(a.clone(), Use::Read), *k)).collect(), c: rest.c };
-        let base = cast(Ty::to("u8"), on.clone());
+        // (a symbol that became one record is no address by itself)
+        let whole = matches!(on, E::Id(n) if self.layout.typed.values().any(|t| t.name == *n && !t.loaded && t.ty.ptr == 0 && t.ty.dims.is_empty()));
+        let base = cast(Ty::to("u8"), if whole { un("&", on.clone()) } else { on.clone() });
         let sum = if rest == Lin::default() { base } else { bin("+", base, rest.show()) };
         cast(ty.pointer(), sum)
     }
@@ -778,6 +781,96 @@ fn compound(e: E) -> E {
                     _ => "^=",
                 };
                 return E::Asg(op, a.clone(), y.clone());
+            }
+        }
+    }
+    e
+}
+
+/// The type of a place in the code as written with the layout's own declarations.
+fn new_type(e: &E, cx: &Cx, layout: &Layout) -> Option<Ty> {
+    match e {
+        E::Id(n) => layout.externs.iter().find(|x| x.0 == *n).map(|x| x.1.clone()).or_else(|| layout.typed.get(n).filter(|t| t.name == *n && !t.loaded).map(|t| t.ty.clone())).or_else(|| cx.ty(e)),
+        E::Index(a, _) => new_type(a, cx, layout)?.inner(),
+        E::Un("*", a) => new_type(a, cx, layout)?.inner(),
+        E::Mem(a, m, arrow) => {
+            let t = new_type(a, cx, layout)?;
+            let t = cx.unit.plain(&if *arrow { t.inner()? } else { t });
+            Some(cx.unit.record(&t)?.members.iter().find(|x| x.name == *m)?.ty.clone())
+        }
+        e => cx.ty(e),
+    }
+}
+
+/// `((Rec_item1 *) t[i].unk10)[k].unk2`, a word of a record made here that is only ever such a pointer: the member is one,
+/// `t[i].unk10[k].unk2`.
+fn pointer_members(body: &mut Vec<S>, cx: &mut Cx, layout: &mut Layout) {
+    for _ in 0..8 {
+        // each word member: the pointers it is cast to, and how often it is named at all
+        let mut seen: BTreeMap<(String, String), (BTreeSet<String>, usize, usize)> = BTreeMap::new();
+        let of = |e: &E, cx: &Cx| match e {
+            E::Mem(a, m, arrow) => {
+                let t = new_type(a, cx, layout)?;
+                let r = if *arrow || !t.dims.is_empty() { t.inner()? } else { t };
+                let r = cx.unit.plain(&r);
+                (r.ptr == 0 && r.dims.is_empty() && layout.records.iter().any(|x| x.0 == r.base)).then(|| (r.base, m.clone()))
+            }
+            _ => None,
+        };
+        each_expr(body, &mut |e| {
+            if let Some(k) = of(e, cx) {
+                seen.entry(k).or_default().2 += 1;
+            }
+            if let E::Cast(t, x) = e {
+                if let (true, Some(k)) = (t.ptr == 1 && t.dims.is_empty() && layout.records.iter().any(|r| r.0 == t.base), of(x, cx)) {
+                    let s = seen.entry(k).or_default();
+                    s.0.insert(t.base.clone());
+                    s.1 += 1;
+                }
+            }
+        });
+        let at = |n: &str| layout.records.iter().position(|r| r.0 == n);
+        let word = |r: &str, m: &str| cx.unit.records.get(r).and_then(|r| r.members.iter().find(|x| x.name == m)).map_or(false, |m| m.ty == Ty::of("s32") || m.ty == Ty::of("u32"));
+        let found = seen.into_iter().find_map(|((r, m), (to, cast, all))| {
+            let to = to.into_iter().next().filter(|_| cast == all)?;
+            let (own, other) = (at(&r)?, at(&to)?);
+            // the record pointed to is declared first
+            let apart = own != other && !layout.records[other].1.contains(&format!("{r} "));
+            let line = ["s32", "u32"].iter().map(|t| format!("    {t} {m};\n")).find(|l| layout.records[own].1.contains(l.as_str()));
+            (word(&r, &m) && apart).then_some((r, m, to, own, other, line?))
+        });
+        let Some((r, m, to, own, other, line)) = found else { return };
+        layout.records[own].1 = layout.records[own].1.replacen(&line, &format!("    {to} *{m};\n"), 1);
+        if other > own {
+            let first = layout.records.remove(other);
+            layout.records.insert(own, first);
+        }
+        if let Some(x) = cx.unit.records.get_mut(&r).and_then(|r| r.members.iter_mut().find(|x| x.name == m)) {
+            x.ty = Ty::to(&to);
+        }
+        let pointer = Ty::to(&to);
+        fn go(e: E, is: &dyn Fn(&E) -> bool, pointer: &Ty) -> E {
+            match map_kids(e, &mut |k| go(k, is, pointer)) {
+                E::Cast(t, x) if t == *pointer && is(&x) => *x,
+                e => e,
+            }
+        }
+        let (cx, layout) = (&*cx, &*layout);
+        let is = |x: &E| matches!(x, E::Mem(_, n, _) if *n == m) && new_type(x, cx, layout).as_ref() == Some(&pointer);
+        map_body(body, &mut |e| go(e, &is, &pointer));
+    }
+}
+
+/// `r->b = (s8) (r->b | 1);` with a byte for `b`: the store cuts the value anyway.
+fn cut_by_the_store(e: E, cx: &Cx) -> E {
+    if let E::Asg("=", a, b) = &e {
+        if let E::Cast(t, v) = &**b {
+            let whole = |t: &Ty| (t.ptr == 0 && t.dims.is_empty() && !t.is_float()).then(|| cx.unit.size(t)).flatten();
+            let same = matches!(&**v, E::Bin("+" | "-" | "|" | "&" | "^", x, _) if x == a);
+            if let (true, Some(to), Some(by), Some(_)) = (same, cx.ty(a).and_then(|t| whole(&t)), whole(t), cx.ty(v).and_then(|t| whole(&t))) {
+                if to <= by {
+                    return E::Asg("=", a.clone(), v.clone());
+                }
             }
         }
     }
@@ -3398,6 +3491,9 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         drop_dead(&mut body, &p.cx.vars, &p.keep);
     }
     let mut body = write_loops(body, &p.cx, None);
+    named_sum(&mut body, &p.cx, &p.keep);
+    one_position(&mut body, &p.cx, &p.keep);
+    counted_down(&mut body, &p.cx, &p.keep);
     unsigned_bounds(&mut body, p);
     if o.reread {
         reread(&mut body, p);
@@ -3493,11 +3589,13 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     copy_blocks(&mut body, p, &layout);
     let emit = Emit { cx: &p.cx, layout: &layout, counters: &count, failed: false.into() };
     map_body(&mut body, &mut |e| emit.expr(e, Use::Read));
-    map_body(&mut body, &mut compound);
+    map_body(&mut body, &mut |e| compound(cut_by_the_store(e, &p.cx)));
+    let failed = emit.failed.get();
+    pointer_members(&mut body, &mut p.cx, &mut layout);
     if o.reread {
         steps_in_memory(&mut body, &p.cx, p.again);
     }
-    if emit.failed.get() {
+    if failed {
         p.cx.unit.records = records;
         p.cx.unit.typedefs = typedefs;
         p.cx.vars.extend(wide);
@@ -4152,6 +4250,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
         }
     }
+    let mut counted = structure(p.body.clone());
+    if on_the_count(&mut counted, &p.cx, &p.keep) {
+        let (made, layout) = (write_loops(counted, &p.cx, None), Layout::default());
+        if let Some(t) = write(source, &p, &made, &layout).filter(|_| agrees(&p, &made, &layout)) {
+            if !out.iter().any(|x| x.1 == t) {
+                out.push((cs(FAMILY), t));
+            }
+        }
+    }
     if nested > 1 {
         if let Some(made) = inner_nests(&mut p) {
             let layout = Layout::default();
@@ -4762,7 +4869,7 @@ void func_1(s32 arg0) {
 }
 "#;
         let made = aimed(source, "    lwc1 $f0, ($v0)\n");
-        assert!(made.iter().any(|t| t.contains("f32 unk0[3];") && t.contains("_row *) gSlots[arg0].unk0)[var_a2].unk0[var_a0]")), "{made:?}");
+        assert!(made.iter().any(|t| t.contains("f32 unk0[3];") && t.contains("_row *unk0;") && t.contains("= gSlots[arg0].unk0[var_a2].unk0[var_a0]")), "{made:?}");
         // with a conversion in the target, the word may be an integer
         let made = aimed(source, "    lwc1 $f0, ($v0)\n    cvt.s.w $f0, $f0\n");
         assert!(made.iter().all(|t| !t.contains("f32 unk0[3];")), "{made:?}");
@@ -5986,5 +6093,134 @@ void func_1(Obj *arg0, Vert *arg1) {
 }
 "#, "");
         assert!(made.iter().any(|t| t.contains("arg1[i].y = arg1[i].z;") && t.contains("i < 8; i++") && t.contains("->unk14;")), "{made:#?}");
+    }
+
+    /// A pointer and a count that wrap together, and one stepped by four beside a count by four: read by the counts, with
+    /// everything else as it was.
+    #[test]
+    fn a_pointer_that_wraps_with_its_count_is_read_by_the_count() {
+        let made = run(r#"typedef struct { f32 x, y, z; } Vec;
+typedef struct { Vec pts[10][64]; f32 size; } Trail;
+typedef struct { s16 x, y; } Vtx;
+void func_2(Vtx *, f32);
+void func_1(Trail *arg0, Vtx *arg1, s32 arg2, s32 arg3) {
+    s32 i;
+    s32 j;
+    s32 k;
+    s32 count;
+    Vec *p;
+    Vtx *v;
+
+    for (i = 0; i < 10; i++) {
+        k = arg3;
+        count = 0;
+        p = &arg0->pts[i][k];
+        v = arg1;
+        for (j = 0; j < arg2; j++) {
+            func_2(v, p->x);
+            p++;
+            k++;
+            if (k == 30) {
+                p = arg0->pts[i];
+                k = 0;
+            }
+            func_2(v + 1, p->y);
+            v += 4;
+            count += 4;
+        }
+        func_2(arg1, count);
+    }
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("func_2(&arg1[count], arg0->pts[i][k].x);") && t.contains("func_2(&arg1[count + 1], arg0->pts[i][k].y);") && t.contains("count += 4;") && !t.contains("p = ") && !t.contains("v = ")), "{made:#?}");
+    }
+
+    /// `{ u8 *bp = T; t = bp + i * 0x34; }` three times over, each read through a view of its own: one record.
+    #[test]
+    fn partial_views_of_one_row_are_one_record() {
+        let made = run(r#"typedef struct { char pad0[0xC]; s32 mC; char pad10[4]; s16 m14; } Rec_a;
+typedef struct { char pad0[4]; s32 m4; } Rec_b;
+typedef struct { char pad0[0x16]; s16 m16; } Rec_c;
+extern char D_80010000[];
+extern s32 D_80020000;
+void func_2(s32, s32);
+void func_1(s32 arg0) {
+    u8 *temp_s0;
+    u8 *temp_s1;
+    void *temp_s2;
+
+    { u8 *bp = D_80010000; temp_s0 = bp + arg0 * 0x34; }
+    func_2(((Rec_a *) temp_s0)->mC, ((Rec_a *) temp_s0)->m14);
+    { u8 *bp = D_80010000; temp_s1 = bp + arg0 * 0x34; }
+    D_80020000 = ((Rec_b *) temp_s1)->m4;
+    temp_s2 = (u8 *) D_80010000 + arg0 * 0x34;
+    func_2(((Rec_c *) temp_s2)->m16, 1);
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("func_2(D_80010000[arg0].unkC, D_80010000[arg0].unk14);") && t.contains("D_80020000 = D_80010000[arg0].unk4;") && t.contains("func_2(D_80010000[arg0].unk16, 1);")), "{made:#?}");
+    }
+    /// A place in a ring counted on in copies of one register, tested by its own name; a tail that counts down.
+    #[test]
+    fn a_position_is_one_local_and_a_count_down_stays_one() {
+        let source = r#"extern u8 gFree[];
+extern s32 gCount;
+void func_1(void) {
+    s32 var_s1;
+    s32 var_s2;
+    s32 var_s0;
+    s32 var_s0_2;
+    s32 var_v0;
+
+    var_s1 = 0;
+    var_s2 = 0;
+    if (gCount > 0) {
+        do {
+            var_s0 = func_2(var_s1);
+            *(s32 *)((s8 *)gFree + (var_s0 * 8)) = 0;
+            var_s0_2 = var_s0 + 1;
+            func_3(var_s1);
+            if (var_s0_2 >= 4) {
+                var_s0_2 -= 4;
+            }
+            *(s32 *)((s8 *)gFree + (var_s0_2 * 8)) = var_s2;
+            var_s2 += 4;
+            var_s1 += 1;
+        } while (var_s1 < gCount);
+    }
+    var_v0 = 0xA0;
+    do {
+        *(s32 *)((s8 *)gFree + var_v0) = 1;
+        var_v0 -= 8;
+    } while (var_v0 >= 0);
+}
+"#;
+        let made = aimed(source, "");
+        assert!(made.iter().any(|t| t.contains("var_s0++;") || t.contains("var_s0 += 1;")), "{made:#?}");
+        assert!(made.iter().any(|t| t.contains("if (var_s0 >= 4) {")), "{made:#?}");
+        assert!(made.iter().any(|t| t.contains("= 0x14; ") && t.contains(">= 0; ") && t.contains("--) {")), "{made:#?}");
+    }
+    /// The neighbour four bytes on, declared as rows of two words, is the record's second member.
+    #[test]
+    fn a_neighbour_declared_as_rows_is_a_member() {
+        let source = r#"extern u8 D_80010000[];
+extern s32 D_80010004[][2];
+extern s32 gCount;
+void func_1(void) {
+    s32 i;
+    s32 k;
+
+    i = 0;
+    if (gCount > 0) {
+        do {
+            k = func_2(i);
+            *(s32 *)((s8 *)D_80010000 + (k * 8)) = 0;
+            D_80010004[k][0] = i;
+            i += 1;
+        } while (i < gCount);
+    }
+}
+"#;
+        let made = aimed(source, "");
+        assert!(made.iter().any(|t| t.contains("D_80010000[k].unk0 = 0;") && t.contains("D_80010000[k].unk4 = i;")), "{made:#?}");
     }
 }
