@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_call_missing_frame_record_argument",
+  "description": "The record m2c split into frame scalars and whose address it lost: `sp18 = 0x18; sp1C = 0x18; ..; f(X);`, where nothing reads the scalars and the target passes the address of the first in $a1, `addiu $a1, $sp, 0x18; jal f`. m2c takes the callee's one-parameter prototype. The call gets `&sp18` and the prototype a second parameter; addressed_frame_record then makes the scalars one record. m2c_call_missing_frame_matrix_argument does it for a matrix.",
+  "families": [
+    "m2c_call_missing_frame_record_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 55,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)sp(?P<k>[0-9A-F]+) = (?P<v>[^;{}]+);(?![\\s\\S]*&sp(?P=k)\\b)",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "(?i)^addiu \\$a1, \\$sp, 0x{k}\\n(?:(?!jal )[\\s\\S])*?^jal \\w+$"
+        }
+      ],
+      "replace": "{l}sp{k} = {v};"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b(?P<f>@IDENT@)\\([^,;()]+)(?=\\);)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "(?i)^addiu \\$a1, \\$sp, 0x{same:k}\\n(?:(?!jal )[\\s\\S])*?^jal {f}$"
+        }
+      ],
+      "replace": "{h}, void *"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:f@\\((?P<a>(?:[^;{}\\n(),]|@PARENS@)+)\\);",
+      "required": true,
+      "replace": "{l}{same:f}({a}, &sp{same:k});"
+    }
+  ],
+  "children": {
+    "all": "m2c_call_missing_frame_record_argument"
+  }
+}
