@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "halfword_externs_signed_by_loads",
+  "description": "Halfword globals declared `extern u16 G;` in a draft that reads them as `(s16) G` (the target loads them with `lh`; their steps, `G++`, load with `lhu` either way), all declared `extern s16 G;` in one child. The instructions are the same with the casts: GCC 2.7.2's combine folds the unsigned load and the cast's two shifts into one `lh`; but the frame can come out larger with every instruction right (hypothesis: the deleted shift's pseudo keeps a stack slot nothing reads), and it shrinks only when the last such global is signed, so one declaration at a time (global_scalar_type) shows no gain. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 982-instruction N64 inventory drawer with two list positions: 16 -> 0 (frame 0x70 -> 0x60), 16 with either one alone; the last step from m2c's untouched draft to a match.",
+  "families": [
+    "halfword_externs_signed_by_loads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\bextern u16 (?P<g>@IDENT@)(?=[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, %lo\\({g}\\)\\("
+        }
+      ],
+      "replace": "extern s16 {g}"
+    }
+  ],
+  "children": {
+    "all": "halfword_externs_signed_by_loads"
+  }
+}
