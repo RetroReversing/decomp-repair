@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "switch_leading_empty_default",
+  "description": "A `switch` without a `default` that has stacked labels (`case 76: case 77:`), written with `default: break;` as its first arm. Same meaning. GCC 2.x ends the compare tree of such a range with `slti; bnez end; j arm`; an empty default just below the dispatch gives that branch a label of its own, so jump.c turns it round: `slti; beqz arm; j end`, as the target has. Case: an N64 menu state machine of 1087 instructions (KMC GCC 2.7.2 -O2), 360 -> 0.",
+  "families": [
+    "switch_leading_empty_default",
+    "switch_leading_empty_default_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<out>[ \\t]*)(?P<head>switch\\s*\\([^;{}\\n]*\\)\\s*\\{[ \\t]*\\n)(?=(?P<ind>[ \\t]*)case\\b)(?=(?:(?!\\n(?P=out)\\})[\\s\\S])*?\\n?(?P=ind)case [^:\\n]+:[ \\t]*\\n(?P=ind)case\\b)(?!(?:(?!\\n(?P=out)\\})[\\s\\S])*\\n(?P=ind)default\\s*:)",
+      "replace": "{out}{head}{ind}default:\n{ind}    break;\n"
+    }
+  ],
+  "children": {
+    "all": "switch_leading_empty_default",
+    "each": {
+      "family": "switch_leading_empty_default_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
