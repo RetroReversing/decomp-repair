@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "quotient_arms_sign_word_conditional_return",
+  "description": "A signed division by a constant in each arm of an `if`, the sign word of its dividend kept beside it, and one narrowed `return` that takes it off: `if (c) { s = x >> 0x1F; q = x / 50; } else { q = x / 60; s = x >> 0x1F; } return (s16) (q - s);`, written as `return (c) ? (s16) (x / 50) : (s16) (x / 60);`. m2c writes this where cross-jumping merged the two divisions' closing `subu` and the narrowing shifts; the division has the sign in it already, so the draft's value is one too large for a negative dividend. quotient_sign_word_subtracted_twice takes the sign word away and keeps the `if`, which is worse here (795) because the arms then share one local; the conditional is what puts the result in `$v0` and the dividend's sign in its own register. Case: a 33-instruction N64 elapsed-time reading in PAL or NTSC frames (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 560 -> 0 in one child, from m2c's draft too.",
+  "families": [
+    "quotient_arms_sign_word_conditional_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\s*(?=[^{}]*\\}\\s*else\\s*\\{[^{}]*\\}\\s*return \\(?(?:\\([su](?:8|16)\\) ?)?\\((?P<q>@IDENT@) - (?P<s>@IDENT@)\\)\\)?;)(?:(?P=s) = [^;{}]*>> (?:0[xX]1[fF]|31);\\s*)?(?P=q) = (?P<a>[^;{}]*?/ (?:0[xX][0-9a-fA-F]+|\\d+));\\s*(?:(?P=s) = [^;{}]*>> (?:0[xX]1[fF]|31);\\s*)?\\}\\s*else\\s*\\{\\s*(?:(?P=s) = [^;{}]*>> (?:0[xX]1[fF]|31);\\s*)?(?P=q) = (?P<b>[^;{}]*?/ (?:0[xX][0-9a-fA-F]+|\\d+));\\s*(?:(?P=s) = [^;{}]*>> (?:0[xX]1[fF]|31);\\s*)?\\}\\s*return (?P<t>\\([su](?:8|16)\\) ?)?\\((?P=q) - (?P=s)\\);",
+      "where": [
+        {
+          "asm_matches": "^sra (?P<w>\\$\\w+), \\$\\w+, 31$"
+        }
+      ],
+      "must_vanish": [
+        "q",
+        "s"
+      ],
+      "drop_unused": [
+        "q",
+        "s"
+      ],
+      "replace": "{i}return ({c}) ? {t}({a}) : {t}({b});"
+    }
+  ],
+  "children": {
+    "all": "quotient_arms_sign_word_conditional_return"
+  }
+}
