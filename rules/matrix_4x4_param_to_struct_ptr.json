@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "matrix_4x4_param_to_struct_ptr",
+  "description": "A `f32 m[4][4]` parameter wrapped in a single-field struct pointer `typedef struct { f32 m[4][4]; } Matrix4x4; Matrix4x4 *m` (rewriting `m[...][...]` to `m->m[...][...]`) when the target MIPS assembly computes a diagonal element with separate row shift (`sll $r, $i, 4; addu $r, $r, $base`) and column shift (`sll $c, $i, 2; addu $c, $c, $r; lwc1`). In KMC GCC 2.7.2, a bare `f32 m[4][4]` parameter folds `m[i][i]` into `i * 5 * 4` (`sll 2; addu; sll 2`), whereas `mat->m[i][i]` keeps the separate row and column shifts. Case: N64 `func_800181E0` (Ken Shoemake `mat_to_quat`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 184 instructions): 2206 -> 0.",
+  "families": [
+    "matrix_4x4_param_to_struct_ptr"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "lwc1"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bMatrix4x4\\s*;",
+    "text": "typedef struct { f32 m[4][4]; } Matrix4x4;\n"
+  },
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?P<ty>f32|float)\\s+(?P<m>@IDENT@)\\[4\\]\\[4\\]",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P<i>\\$\\w+), 4\\naddu (?P<rp>\\$\\w+), (?P=r), \\$\\w+\\nsll (?P<c>\\$\\w+), (?P=i), 2\\naddu (?P<cp>\\$\\w+), (?P=c), (?P=rp)\\nlwc1 \\$\\w+, (?:0x0|0)\\((?P=cp)\\)$"
+        }
+      ],
+      "required": true,
+      "replace": "Matrix4x4 *{m}"
+    },
+    {
+      "match": "\\b@SAME:m@\\[",
+      "replace": "{same:m}->m["
+    }
+  ],
+  "children": {
+    "all": "matrix_4x4_param_to_struct_ptr"
+  }
+}
