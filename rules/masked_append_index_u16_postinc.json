@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "masked_append_index_u16_postinc",
+  "description": "An append at a halfword counter m2c keeps in a word and masks at every use, `j = i; buf[j & 0xFFFF] = v; i++;`, written as the source had it, `buf[i++] = v;` with `u16 i`. The target copies the counter, masks the copy and steps the counter itself after the store (`move $v0, $a2; andi $v0, $v0, 0xFFFF; ..; addiu $a2, $a2, 1`; the guard asks for the first two): the copy is the post-increment's own temporary, block-local, where a named `j` that the next loop also uses is another pseudo in another register. The two edits only pay off together (the word counter with the post-increment 105, the halfword with the copy kept 105). Taken only when every other use of the counter is masked, a step by one or a reset to 0. conditional_append_counter_step takes the append inside an arm with a terminator after it. Case: a 61-instruction N64 queue insert (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), 15 -> 0.",
+  "families": [
+    "masked_append_index_u16_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:(?P<j>@IDENT@) = (?P<i>@IDENT@);[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)\\[(?P=j) & 0xFFFF\\] = (?P<v>(?:(?!\\b(?:(?P=i)|(?P=j))\\b)[^;{}])+);[ \\t]*\\n[ \\t]*(?P=i)(?:\\+\\+| \\+= 1| = (?P=i) \\+ 1);)",
+      "where": [
+        {
+          "never_read_after": "j"
+        },
+        {
+          "asm_matches": "^(?:move (?P<t>\\$\\w+), \\$\\w+|(?:addu|or) (?P<u>\\$\\w+), \\$\\w+, \\$zero)\\nandi (?P<w>\\$\\w+), (?P=w), 0xFFFF$"
+        }
+      ],
+      "replace": "{l}{b}[{i}++] = {v};",
+      "required": true
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)[su]32 @SAME:i@;(?![\\s\\S]*(?<![\\w.>])@SAME:i@\\b(?!\\s*(?:& 0xFFFF\\b|\\+\\+;|\\+= 1;|= @SAME:i@ \\+ 1;|= 0;|\\+ 1;|;[ \\t]*\\n[ \\t]*@SAME:b@\\[@SAME:j@ & 0xFFFF\\])))",
+      "replace": "{d}u16 {same:i};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "masked_append_index_u16_postinc"
+  }
+}
