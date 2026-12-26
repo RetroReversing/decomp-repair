@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "thumb_fixed_global_later_read_through_pointer",
+  "description": "A pointer read from a fixed RAM address in two places, `a = *(void **)0x03000134; ... b = *(void **)0x03000134;` (m2c reads the global again where the target's later block reads it through a register it already holds): the address kept in a local set in a `do { } while (0);` above the first read, the later read through it, `do { pg = (void **)0x03000134; } while (0); a = *(void **)0x03000134; ... b = *pg;`. Same value. camelot-gcc -O2 -mthumb -freorder-blocks keeps the address in a saved register (`ldr r5, =0x03000134; ... ldr r2, [r5]`) only when the local cannot be propagated back as the constant, which the `do { } while (0);` gives; a 56-instruction GBA cursor mover: m2c's draft 235 -> 0 with this step alone.",
+  "families": [
+    "thumb_fixed_global_later_read_through_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\*\\(void[ \\t]*\\*\\*\\)[ \\t]*(?P<addr>0x0[23][0-9A-Fa-f]{6})[ \\t]*;[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<j>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\*\\(void[ \\t]*\\*\\*\\)[ \\t]*(?P=addr)[ \\t]*;",
+      "declare": "void **fixed_global_address;",
+      "replace": "{i}do {\n{i}    fixed_global_address = (void **){addr};\n{i}} while (0);\n{i}{a} = *(void **){addr};\n{mid}{j}{b} = *fixed_global_address;"
+    }
+  ],
+  "children": {
+    "all": "thumb_fixed_global_later_read_through_pointer"
+  }
+}
