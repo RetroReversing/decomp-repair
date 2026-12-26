@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_s16_list_remove_and_cb_for",
+  "families": [
+    "m2c_s16_list_remove_and_cb_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's `goto`-based `s16` list search, `do-while` shift-down copy, `-1` sentinel store, count decrement, and conditional callback (`if (id != -1) fn(id, arg0);`) over two offsets in a shared global buffer into clean `for` loops over typed `RuleItem14`/`RuleListS16` structs at their own addresses. Under KMC GCC 2.7.2 `-O2 -g`, this recovers the exact `0x20` frame, `s16` loads/stores, and `0xE`-stride callback check. Case: rainbow-six `func_80061354` (57 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 1215 -> 0 (1375 -> 760 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu",
+        "sh",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<i>@IDENT@) = 0;\\n(?P=ind)if \\(M2C_FIELD\\(D_(?P<ga>8[0-9A-F]{7}), s16 \\*, (?P<off_cnt>0x[0-9A-F]+)\\) > 0\\) \\{\\n[ \\t]*(?P<p1>@IDENT@) = \\(char \\*\\)D_(?P=ga) \\+ (?P=off_cnt) \\+ 2;\\n(?P<lbl1>@IDENT@):\\n[ \\t]*(?P<last>@IDENT@) = M2C_FIELD\\(D_(?P=ga), s16 \\*, (?P=off_cnt)\\) - 1;\\n[ \\t]*if \\(\\*\\(s16 \\*\\)(?P=p1) != (?P<arg>@IDENT@)\\) \\{\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=p1) \\+= 2;\\n[ \\t]*if \\((?P=i) >= M2C_FIELD\\(D_(?P=ga), s16 \\*, (?P=off_cnt)\\)\\) \\{\\n[ \\t]*goto (?P<lbl2>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=lbl1);\\n[ \\t]*\\}\\n(?P=ind)\\} else \\{\\n(?P=lbl2):\\n[ \\t]*(?P=last) = M2C_FIELD\\(D_(?P=ga), s16 \\*, (?P=off_cnt)\\) - 1;\\n(?P=ind)\\}\\n(?P=ind)(?P<offvar>@IDENT@) = (?P=i) \\* 2;\\n(?P=ind)if \\((?P=i) < (?P=last)\\) \\{\\n[ \\t]*(?P<base>@IDENT@) = \\(char \\*\\)D_(?P=ga) \\+ (?P<off_arr>0x[0-9A-F]+);\\n[ \\t]*(?P<dst>@IDENT@) = (?P=offvar) \\+ (?P=base);\\n[ \\t]*(?P<src>@IDENT@) = (?P=offvar) \\+ \\((?P=base) \\+ 2\\);\\n[ \\t]*do \\{\\n[ \\t]*(?P<tmp>@IDENT@) = \\*\\(u16 \\*\\)(?P=src);\\n[ \\t]*(?P=src) \\+= 2;\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*\\*\\(u16 \\*\\)(?P=dst) = (?P=tmp);\\n[ \\t]*(?P=dst) \\+= 2;\\n[ \\t]*\\} while \\((?P=i) < (?P=last)\\);\\n(?P=ind)\\}\\n(?P=ind)\\*\\(\\(char \\*\\)D_(?P=ga) \\+ (?P=off_arr) \\+ \\((?P=i) \\* 2\\)\\) = -1;\\n(?P=ind)M2C_FIELD\\(D_(?P=ga), s16 \\*, (?P=off_cnt)\\) = \\(s16\\) \\(\\(u16\\) M2C_FIELD\\(D_(?P=ga), s16 \\*, (?P=off_cnt)\\) - 1\\);\\n(?P=ind)(?P<id>@IDENT@) = \\*\\(D_(?P=ga) \\+ (?P<off_items>0x[0-9A-F]+) \\+ \\((?P=arg) \\* 0xE\\)\\);\\n(?P=ind)if \\((?P=id) != -1\\) \\{\\n[ \\t]*(?P<fn>@IDENT@)\\(\\(s32\\) (?P=id), (?P=arg)\\);\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*%hi\\(D_{ga}\\s*\\+\\s*{off_items}\\)"
+        },
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*%hi\\(D_{ga}\\s*\\+\\s*{off_cnt}\\)"
+        }
+      ],
+      "declare_above": "typedef struct { s16 id; u8 pad2[0xC]; } RuleItem14; typedef struct { s16 count; s16 items[4]; } RuleListS16; extern RuleItem14 D_{=hex(ga) + hex(off_items):08X}[]; extern RuleListS16 D_{=hex(ga) + hex(off_cnt):08X};",
+      "drop_unused": [
+        "p1",
+        "offvar",
+        "base",
+        "dst",
+        "src",
+        "tmp",
+        "id"
+      ],
+      "replace": "{ind}{last} = D_{=hex(ga) + hex(off_cnt):08X}.count;\n{ind}for ({i} = 0; {i} < {last}; {i}++) {\n{ind}    if (D_{=hex(ga) + hex(off_cnt):08X}.items[{i}] == {arg}) {\n{ind}        break;\n{ind}    }\n{ind}}\n{ind}for (; {i} < {last} - 1; {i}++) {\n{ind}    D_{=hex(ga) + hex(off_cnt):08X}.items[{i}] = D_{=hex(ga) + hex(off_cnt):08X}.items[{i} + 1];\n{ind}}\n{ind}D_{=hex(ga) + hex(off_cnt):08X}.items[{i}] = -1;\n{ind}D_{=hex(ga) + hex(off_cnt):08X}.count--;\n{ind}if (D_{=hex(ga) + hex(off_items):08X}[{arg}].id != -1) {\n{ind}    {fn}(D_{=hex(ga) + hex(off_items):08X}[{arg}].id, {arg});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_s16_list_remove_and_cb_for"
+  }
+}
