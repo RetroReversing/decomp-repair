@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "last_loop_counter_of_its_own",
+  "description": "The last of several `for` loops that share one counter, `for (j = 0; ..; j++)` more than once, given a counter of its own. A pseudo shared by all the loops has one live range over the whole function and one set of preferences, so the register it gets, and with it those of the cursors beside it, is decided by all of them together; a loop whose counter is another local leaves the others' registers as the target has them. `loop_counter_own` does a counter that the function also uses for something else. Case: SN GCC 2.8.1 -O2, a 299-instruction N64 model animator, $a1 and $a2 swapped through five inner loops: 125 -> 0 as the only edit.",
+  "families": [
+    "last_loop_counter_of_its_own"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 75,
+  "sites": [
+    {
+      "match": "\\bfor \\((?P<v>@IDENT@) = (?=[^;]*;[^;]*\\b(?P=v)\\b[^;]*;)(?![\\s\\S]*\\bfor \\((?P=v) = )",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bfor \\({v} = "
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "for ({v}_last = ",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{v}_last"
+        }
+      ],
+      "declare": "s32 {v}_last;",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "last_loop_counter_of_its_own"
+  }
+}
