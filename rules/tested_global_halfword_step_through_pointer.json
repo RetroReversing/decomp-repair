@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "tested_global_halfword_step_through_pointer",
+  "description": "A global halfword tested and then stepped down in the guarded arm, `if (G > 0 && H <= 0) { H = K; G -= 1; }`, where the target makes G's address in a register for the test and stores the stepped value through it (`lui a0; addiu a0; lh v0, 0(a0); blez ..; move v1, v0; ..; addiu v1, v1, -1; ..; sh v1, 0(a0)`): written through a pointer to it, `s16 *p = &G; if (*p > 0 && H <= 0) { H = K; (*p)--; }`, the other statements of the arm first. By name GCC folds the address into both accesses; with `*p -= 1` the step is made beside its store (halfword_pointer_compound_unit_step). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 146-instruction N64 mission clock that borrows a minute: 880 -> 0, its last step.",
+  "families": [
+    "tested_global_halfword_step_through_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\{\\s*if \\(\\(?(?P<g>@IDENT@) (?P<o>>|>=|!=|<|<=) (?P<k>-?\\w+)\\)?(?P<rest> && [^;{}]*)?\\) \\{(?P<a>[^{}]*?)\\s*(?<![\\w.>*&])(?P=g) (?:-= 1|= (?:\\([su]16\\) ?)?(?P=g) - 1);(?P<z>[^{}]*)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>s16|u16)"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\n(?:[^\\n]*\\n)?addiu (?P=r), (?P=r), %lo\\({g}\\)\\n(?:[^\\n]*\\n)?lhu? \\$\\w+, 0x0\\((?P=r)\\)\\nb"
+        }
+      ],
+      "replace": "{ {type_of:t} *__repair_stepped = &{g}; if ((*__repair_stepped {o} {k}){rest}) {{a}{z}\n(*__repair_stepped)--;\n}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "tested_global_halfword_step_through_pointer",
+      "max": 4
+    }
+  }
+}
