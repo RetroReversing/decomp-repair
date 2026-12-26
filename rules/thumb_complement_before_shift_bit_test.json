@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "thumb_complement_before_shift_bit_test",
+  "description": "One bit of a word read inverted, `f = 1 & ~(x >> 1);` (m2c's spelling of a `bics` with the constant 1), written with the complement inside the shift: `f = (~(u32) x >> 1) & 1;`. GCC 3.0's gcse and cse2 merge every `x >> 1` of the function, also across blocks, so when the function shifts the same value again the first spelling keeps one shift where the target has two. With the complement inside, gcse sees `(lshiftrt (not x) 1)`, another expression; combine only then moves the `not` out and still writes `lsrs; bics`. A signed shift keeps the two apart too but stays `asrs`, so the shifted value is read as u32. `!((x >> 1) & 1)`, `(x & 2) == 0` and an exclusive-or with 1 all merge. Case: a 210-instruction function of a GBA program (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi) that tests bit 1 of a length and then uses half of it: 200 -> 0 as the last edit.",
+  "families": [
+    "thumb_complement_before_shift_bit_test",
+    "thumb_complement_before_shift_bit_test_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 310,
+  "gate": [
+    {
+      "asm_has": [
+        "bics",
+        "bic"
+      ]
+    },
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w)])1[Uu]?\\s*&\\s*~\\(\\s*(?:\\(\\s*(?:s32|u32|int|unsigned int)\\s*\\)\\s*)?(?P<x>@IDENT@(?:->@IDENT@)?)\\s*>>\\s*(?P<k>\\d+)\\s*\\)(?=\\s*[;)])",
+      "replace": "(~(u32) {x} >> {k}) & 1"
+    },
+    {
+      "match": "~\\(\\s*(?:\\(\\s*(?:s32|u32|int|unsigned int)\\s*\\)\\s*)?(?P<x>@IDENT@(?:->@IDENT@)?)\\s*>>\\s*(?P<k>\\d+)\\s*\\)\\s*&\\s*1[Uu]?(?=\\s*[;)])",
+      "replace": "(~(u32) {x} >> {k}) & 1"
+    }
+  ],
+  "children": {
+    "all": "thumb_complement_before_shift_bit_test",
+    "each": {
+      "family": "thumb_complement_before_shift_bit_test_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
