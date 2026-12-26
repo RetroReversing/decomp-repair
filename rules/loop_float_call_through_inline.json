@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "loop_float_call_through_inline",
+  "description": "A call of a one-argument float function inside a loop, `v.x = f(p->r);`, made through a pass-through `static inline` helper, as a game's own wrapper does. The helper's argument and result copies are gone from the final code, but they are still there when loop.c counts the loop's instructions: a constant it moves out is worth `threshold * savings * lifetime` against that count, so a loop of 52 instructions hoists a literal read once (`1.0f`, then a third saved float register and a frame 8 bytes larger) where the target, whose count was a few higher, loads it in place. A statement or a local spelled another way changes nothing, as those copies are not made. One child sends every such call of the loop through its helper; one more per call. Case: a 135-instruction N64 particle emitter (sn-n64-281 -G0 -mips3 -O2 -mfp64): 2437 -> 0, with one or both calls.",
+  "families": [
+    "loop_float_call_through_inline",
+    "loop_float_call_through_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<to>@IDENT@(?:->|\\.)@IDENT@|@IDENT@) = (?P<f>@IDENT@)\\((?P<a>[^(),;{}\\n]+)\\)(?P<rest>[^(){};\\n]*);",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^(?:lwc1|mov\\.s) \\$fa0, [^\\n]*\\njal {f}\\nnop\\n(?:swc1|add\\.s|sub\\.s|mul\\.s|mov\\.s|div\\.s) [^\\n]*\\$fv0\\b"
+        }
+      ],
+      "declare_above": "static inline f32 __through_{f}(f32 x) { return {f}(x); };",
+      "replace": "{lead}{to} = __through_{f}({a}){rest};"
+    }
+  ],
+  "children": {
+    "all": "loop_float_call_through_inline",
+    "each": {
+      "family": "loop_float_call_through_inline_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "block_initialised_float_literal_inline",
+  "description": "A float local that a block declares with a literal, `f32 life = 8.0f;`, never set again: the literal written at each read and the local gone. block_float_literal_inline takes a local set by a statement of its own; this takes the declaration. As a user variable the constant's set and the loop's other constants are weighed apart; written inline, cse makes one constant of the reads and loop.c hoists that and leaves a later literal (`1.0f`) where it is used. Every such local goes in one child. Case: a 135-instruction N64 particle emitter (sn-n64-281 -G0 -mips3 -O2 -mfp64), its raw pool reads already literals: 2155 -> 0 from the saved best, and 2275 -> 0 from the plain `for` loop with the local put back.",
+  "families": [
+    "block_initialised_float_literal_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:f32|float) (?P<v>@IDENT@) = (?P<k>-?\\d+\\.\\d*(?:[eE][-+]?\\d+)?[fF]?);[ \\t]*\\n(?![\\s\\S]*(?:&(?P=v)\\b|\\b(?P=v)(?: ?[-+*/]?= ?[^=]|\\+\\+|--)))",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{k}"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "block_initialised_float_literal_inline"
+  }
+}
