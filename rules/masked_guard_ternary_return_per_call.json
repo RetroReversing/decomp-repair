@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "masked_guard_ternary_return_per_call",
+  "description": "m2c's early `if (!(r & 0xFF)) { return 0; }` around work that ends in `return (r & 0xFF) ? 0 : 1;` as one positive block: each call tested where it is made (`if (!(f(..) & 0xFF)) { return 1; }`) with one `return 0;` after it. GCC folds the conditional to `sltiu`; the target branches (`beqz; li 1; j; move 0`). Turning the guard or splitting the return alone scores worse.",
+  "families": [
+    "masked_guard_ternary_return_per_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<g>@IDENT@)\\s*&\\s*0x[Ff][Ff]\\s*\\)\\s*\\)\\s*\\{\\s*return\\s+0\\s*;\\s*\\}(?P<work>[^{}]*?)if\\s*\\((?P<c>[^;{}]*)\\)\\s*\\{\\s*(?P<r>@IDENT@)\\s*=\\s*(?P<f>@IDENT@\\([^;{}]*\\))\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=r)\\s*=\\s*(?P<h>@IDENT@\\([^;{}]*\\))\\s*;\\s*\\}\\s*return\\s*\\(\\s*(?P=r)\\s*&\\s*0x[Ff][Ff]\\s*\\)\\s*\\?\\s*0\\s*:\\s*1\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({g} & 0xFF) {{work}if ({c}) {\n{lead}        if (!({f} & 0xFF)) {\n{lead}            return 1;\n{lead}        }\n{lead}    } else if (!({h} & 0xFF)) {\n{lead}        return 1;\n{lead}    }\n{lead}}\n{lead}return 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<g>@IDENT@)\\s*&\\s*0x[Ff][Ff]\\s*\\)\\s*\\)\\s*\\{\\s*return\\s+0\\s*;\\s*\\}(?P<work>[^{}]*?)(?P<r>@IDENT@)\\s*=\\s*(?P<f>@IDENT@\\([^;{}]*\\))\\s*;\\s*return\\s*\\(\\s*(?P=r)\\s*&\\s*0x[Ff][Ff]\\s*\\)\\s*\\?\\s*0\\s*:\\s*1\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({g} & 0xFF) {{work}if (!({f} & 0xFF)) {\n{lead}        return 1;\n{lead}    }\n{lead}}\n{lead}return 0;"
+    }
+  ],
+  "children": {
+    "all": "masked_guard_ternary_return_per_call"
+  }
+}
