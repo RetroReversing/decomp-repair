@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "id": "member_store_pair_scalar_reads_record_global",
+  "description": "Two neighbouring stores fed by tables read at element 0, `p->q->m = T1[0]; G = T2[0];` (in either order), with T1 and T2 as the scalars they were and G stored as a one-member record: the loads then move above the stores in front of them, and the store to G stays behind the reload of the member's pointer. GCC 2.x lets an array element or a record member at a fixed address alias a member store at a varying one, and a scalar not, so each type alone moves the wrong rows (SN GCC 2.7.2 build 0006 -O2: from 390, scalars alone 900, the record alone 390, together 0).",
+  "families": [
+    "member_store_pair_scalar_reads_record_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu",
+        "lw",
+        "lb",
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@->[\\w>-]*\\w)[ \\t]*=[ \\t]*(?P<t1>D_[0-9A-Fa-f]+|[gs][A-Z]\\w*)\\[0\\][ \\t]*;[ \\t]*\\n[ \\t]*(?P<g>D_[0-9A-Fa-f]+|[gs][A-Z]\\w*)[ \\t]*=[ \\t]*(?P<t2>D_[0-9A-Fa-f]+|[gs][A-Z]\\w*)\\[0\\][ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "t2",
+              "g"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "t2"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t1",
+            "type": "(?:u8|s8|u16|s16|u32|s32|f32) \\[\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|u16|s16|u32|s32|f32)"
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = {t1};\n{lead}((struct { __typeof__({g}) v; } *) &{g})->v = {t2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>D_[0-9A-Fa-f]+|[gs][A-Z]\\w*)[ \\t]*=[ \\t]*(?P<t2>D_[0-9A-Fa-f]+|[gs][A-Z]\\w*)\\[0\\][ \\t]*;[ \\t]*\\n[ \\t]*(?P<dst>@IDENT@->[\\w>-]*\\w)[ \\t]*=[ \\t]*(?P<t1>D_[0-9A-Fa-f]+|[gs][A-Z]\\w*)\\[0\\][ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "t2",
+              "g"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "t2"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t1",
+            "type": "(?:u8|s8|u16|s16|u32|s32|f32) \\[\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|u16|s16|u32|s32|f32)"
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = {t1};\n{lead}((struct { __typeof__({g}) v; } *) &{g})->v = {t2};"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*extern\\b[\\w \\t]*[ \\t])(?P<n>@SAME:t1@)[ \\t]*\\[[ \\t]*\\][ \\t]*;",
+      "in": "declarations",
+      "required": true,
+      "replace": "{head}{n};"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*extern\\b[\\w \\t]*[ \\t])(?P<n>@SAME:t2@)[ \\t]*\\[[ \\t]*\\][ \\t]*;",
+      "in": "declarations",
+      "required": true,
+      "replace": "{head}{n};"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<u_t1>@SAME:t1@)\\[0\\]",
+      "replace": "{u_t1}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<u_t2>@SAME:t2@)\\[0\\]",
+      "replace": "{u_t2}"
+    }
+  ],
+  "children": {
+    "all": "member_store_pair_scalar_reads_record_global"
+  }
+}
