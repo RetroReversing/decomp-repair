@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "list_head_base_local_relink",
-  "description": "A list node moved to the front of a global list head: m2c holds the head's address in a pointer local (`head = (T **)G; n = head[1]; ...; head[0] = n; f(x, head);`), clears the back link before writing the next link, and passes the leftover address registers to the next call. The target reuses the address's %hi for G's first word, so the source indexed the global at every use (without the cast, which folds the address of G[1]), wrote the next link before clearing the back link and called f with nothing. The three edits score worse or no better apart, so they are one child. Case: an N64 memory-block free (40 instructions, SN GCC 2.7.2 -G0 -mips3 -O2), 315 -> 0.",
+  "description": "A list node moved to the front of a global list head: m2c holds the head's address in a pointer local (`head = (T **)G; n = head[1]; ...; head[0] = n; f(x, head);`), clears the back link before writing the next link, and passes the leftover address registers to the next call. The target reuses the address's %hi for G's first word, so the source indexed the global at every use (without the cast, which folds the address of G[1]), wrote the next link before clearing the back link and called f with nothing. The three edits score worse or no better apart, so they are one child. Case: an N64 memory-block free (40 instructions, SN GCC 2.7.2 -G0 -mips3 -O2), 315 -> 0. For a direct global list head read into a temporary, inline that first read into the forward link and write the forward link before clearing the back link. Keep the later read of the linked node in the temporary. IDO 7.1 -O2 -mips1: 30 -> 0 after the target profile was selected.",
   "families": [
     "list_head_base_local_relink"
   ],
@@ -25,9 +25,40 @@
         }
       ],
       "replace": "{before}{walk}{sym}[{first}];{middle}{lead}{old} = {sym}[{slot}];\n{lead}{node}->{next} = {old};\n{lead}{node}->{prev} = {zero};{after}{sym}[{slot}] = {node};\n{lead}((void (*)(void)){call})();"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<old>@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<node>@IDENT@)->(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P<zero>NULL|0)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=node)->(?P<next>@IDENT@)[ \\t]*=[ \\t]*(?P=old)[ \\t]*;(?=(?:(?!\\b(?P=old)\\b)[^{}])*?\\b(?P=sym)[ \\t]*=[ \\t]*(?P=node)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=old)[ \\t]*=[ \\t]*(?P=node)->(?P=next)[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "old",
+            "from": [
+              "sym",
+              "node"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "next",
+            "from": [
+              "prev"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<addr>\\$\\w+), %hi\\({sym}\\)\\n(?:[^\\n]+\\n)?addiu (?P=addr), (?P=addr), %lo\\({sym}\\)\\nlw (?P<load>\\$t[0-9]), (?:0x0|0)?\\((?P=addr)\\)\\nsw \\$zero, (?:0x[0-9a-fA-F]+|[0-9]+)\\((?P<node_reg>\\$\\w+)\\)\\nsw (?P=load), (?P<link>(?:0x[0-9a-fA-F]+|[0-9]+)?)\\((?P=node_reg)\\)\\n[\\s\\S]*?\\nsw (?P=node_reg), (?:0x0|0)?\\((?P=addr)\\)\\nlw \\$\\w+, (?P=link)\\((?P=node_reg)\\)$"
+        }
+      ],
+      "replace": "{lead}{node}->{next} = {sym};\n{lead}{node}->{prev} = {zero};"
     }
   ],
   "children": {
-    "all": "list_head_base_local_relink"
+    "all": "list_head_base_local_relink",
+    "each": {
+      "family": "list_head_base_local_relink",
+      "when_sites_over": 1,
+      "max": 4
+    }
   }
 }
