@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "double_sum_pair_split_add_assign",
+  "description": "Two consecutive double assignments that each sum two float expressions cast to f64 (`x = (f64)(a) + (f64)(b); y = (f64)(c) + (f64)(d);`, single- or wrapped two-line form), split so both first terms are assigned before both second terms are accumulated (`x = a; y = c; x += b; y += d;`). Under KMC GCC 2.7.2 (`-O2 -g` and `-O2 -fno-expensive-optimizations -g`), assigning both products to `x` and `y` before adding the base terms preserves the `mul.s`/`add.s` interleaving and `cvt.d.s`/`add.d` register allocation (`$f12` vs `$f10` and `half_x` in `$f10` vs `$f6`). Case: rainbow-six func_80057B78 (75 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g: 2905 -> 0 on v7.c, 2505 -> 0 on v5.c; -fno-expensive-optimizations -g: 550 -> 0).",
+  "families": [
+    "double_sum_pair_split_add_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.s",
+        "add.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\(f64\\)[ \\t]*\\((?P<a>[^\\n;]+)\\)(?:[ \\t]*\\n)?[ \\t]*\\+[ \\t]*\\(f64\\)[ \\t]*\\((?P<b>[^\\n;]+)\\);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*\\(f64\\)[ \\t]*\\((?P<c>[^\\n;]+)\\)(?:[ \\t]*\\n)?[ \\t]*\\+[ \\t]*\\(f64\\)[ \\t]*\\((?P<d>[^\\n;]+)\\);",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:f64|double)"
+          }
+        }
+      ],
+      "replace": "{ind}{x} = {a};\n{ind}{y} = {c};\n{ind}{x} += {b};\n{ind}{y} += {d};"
+    }
+  ],
+  "children": {
+    "all": "double_sum_pair_split_add_assign"
+  }
+}
