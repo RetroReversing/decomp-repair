@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "float_triple_passed_twice",
+  "description": "m2c's call of a callee it knows nothing of, with every register that could hold an argument: three floats passed in $f12, $f14 and $a2 (the third moved there with `mfc1`) come out as `f(x, y, p, z, x, y, z)`, the two float registers, what $a2 held before, the third float, and all three again. The call is `f(x, y, z);`, and the seven-parameter prototype made from it goes with it. Each half alone does not compile. Case: a 320-instruction N64 path set-up (KMC GCC 2.7.2 -O2), a length of three differences: 8761 -> 6725.",
+  "families": [
+    "float_triple_passed_twice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "mfc1",
+          "argc": 2,
+          "arg0": "$a2"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<f>@IDENT@)\\([ \\t]*(?P<x>[\\w.]+)[ \\t]*,[ \\t]*(?P<y>[\\w.]+)[ \\t]*,[ \\t]*(?P<stale>[^,;(){}]+?|\\([^,;{}]+?)[ \\t]*,[ \\t]*(?P<z>[\\w.]+)[ \\t]*,[ \\t]*(?P=x)[ \\t]*,[ \\t]*(?P=y)[ \\t]*,[ \\t]*(?P=z)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}$"
+        },
+        {
+          "group_differs": {
+            "group": "stale",
+            "from": [
+              "z"
+            ]
+          }
+        }
+      ],
+      "replace": "{f}({x}, {y}, {z})"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+\\**@SAME:f@\\()[ \\t]*f32[ \\t]*,[ \\t]*f32[ \\t]*,[^,;()]+,[ \\t]*f32[ \\t]*,[ \\t]*f32[ \\t]*,[ \\t]*f32[ \\t]*,[ \\t]*f32[ \\t]*\\)[ \\t]*;",
+      "replace": "{head}f32, f32, f32);"
+    }
+  ],
+  "children": {
+    "all": "float_triple_passed_twice",
+    "require_all_sites": true
+  }
+}
