@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "counter_zeroed_with_sums_then_for",
+  "description": "A counted walk that adds two sums, as a draft leaves it: `x = 0; y = 0; k = 0; ..; n = L; if (n != 0) { do { ..; k = k + 1; } while (k < n); } f(.., (s16) x / 2, (s16) y / 2);` with word sums. Written as the source had it: halfword sums, and a `for` that zeroes the counter again and reads the count in its test, the first zero kept beside the sums (`x = y = k = 0; ..; for (k = 0; k < L; k++)`). The second zero is what the target shows as `move k, y`: on the first assignment GCC 2.7.2's cse writes the constant, on the second it finds the counter already in the zero's class and copies the register that heads it, and the first becomes dead. The extra read of that sum also decides which sum gets which register. An N64 sound-bank walk (KMC GCC 2.7.2 -O2): 35 -> 0; the `for` with one zero 25, with word sums 244, the halfword sums alone 35.",
+  "families": [
+    "counter_zeroed_with_sums_then_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = 0;\\n[ \\t]*(?P<y>@IDENT@) = 0;\\n[ \\t]*(?P<k>@IDENT@) = 0;\\n(?P<mid>[^{}]*?\\n)[ \\t]*(?P<n>@IDENT@) = (?P<load>\\*\\([us]16 \\*\\) ?(?:@IDENT@|@PARENS@));\\n(?P<l2>[ \\t]*)if \\((?P=n) != 0\\) \\{\\n[ \\t]*do \\{\\n(?P<body>@BODY@)[ \\t]*(?P=k) (?:= (?P=k) \\+ 1|\\+= 1|\\+\\+);\\n[ \\t]*\\} while \\((?P=k) < (?P=n)\\);\\n[ \\t]*\\}\\n(?=[^{}]*\\(s16\\) ?\\(?(?P=x)\\b[^{}]*\\(s16\\) ?\\(?(?P=y)\\b)",
+      "where": [
+        {
+          "never_read_after": "n"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{n}"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<z>\\$\\w+), \\$zero, \\$zero\\n[\\s\\S]*?^addu \\$\\w+, (?P=z), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{x} = 0;\n{lead}{y} = 0;\n{lead}{k} = 0;\n{mid}{l2}for ({k} = 0; {k} < {load}; {k}++) {\n{body}}\n"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?:s32|int) @SAME:x@;",
+      "replace": "{l}s16 {same:x};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?:s32|int) @SAME:y@;",
+      "replace": "{l}s16 {same:y};"
+    }
+  ],
+  "children": {
+    "all": "counter_zeroed_with_sums_then_for"
+  }
+}
