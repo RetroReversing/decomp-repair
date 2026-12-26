@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "call_negative_byte_literal_unsigned",
+  "description": "A negative byte literal in a call's argument list, `f(0x86, 0x9A, -2);`, where the target loads the unsigned byte (`addiu $a2, $zero, 0xFE`): the parameter is `u8`, and m2c read the value through the callee's signed twin. Written `f(0x86, 0x9A, 0xFE)`. One literal per call; signed_byte_prototype_minus_one_unsigned is the one-argument case with a prototype. Case: an N64 text colour setter called without a prototype, 152 -> 2.",
+  "families": [
+    "call_negative_byte_literal_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}()]*?)-(?P<k>[1-9]\\d{0,2})(?P<b>(?:,[^;{}()]*)?)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$zero, 0x{=256 - k:X}$"
+        }
+      ],
+      "replace": "{lead}{f}({a}0x{=256 - k:X}{b});"
+    }
+  ],
+  "children": {
+    "all": "call_negative_byte_literal_unsigned"
+  }
+}
