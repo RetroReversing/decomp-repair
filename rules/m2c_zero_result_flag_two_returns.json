@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_zero_result_flag_two_returns",
-  "description": "m2c's result flag at the end of a function, `v = 0; if (C) { v = 1; } return v;`, made from the `move $v0, $zero` the scheduler put ahead of the test, written as the two returns it came from: `if (C) { return 1; } return 0;`. With the variable IDO -O2 uses another register and a branch-likely (`bc1tl; move $v0, $v1`) where the target branches over its own `li $v0, 1`. The arm does nothing else; result_flag_literal_guard_return takes one that does and turns the test round. On other drafts of the same game: 1200 -> 0, 1219 -> 5, 1260 -> 650 (twice), 1320 -> 930. Case: a 204-instruction N64 environment drawer that walks a model table and sends each part's render states (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft (5101) to 0 by library steps alone; this step 1548 -> 938.",
+  "description": "m2c's result flag at the end of a function, `v = 0; if (C) { v = 1; } return v;`, made from the `move $v0, $zero` the scheduler put ahead of the test, written as the two returns it came from: `if (C) { return 1; } return 0;`. With the variable IDO -O2 uses another register and a branch-likely (`bc1tl; move $v0, $v1`) where the target branches over its own `li $v0, 1`. The arm does nothing else; result_flag_literal_guard_return takes one that does and turns the test round. On other drafts of the same game: 1200 -> 0, 1219 -> 5, 1260 -> 650 (twice), 1320 -> 930. Case: a 204-instruction N64 environment drawer that walks a model table and sends each part's render states (ido-5.3 -O2 -mips2 -G 0 -non_shared), from m2c's untouched draft (5101) to 0 by library steps alone; this step 1548 -> 938. The second site takes the arm that sets the flag to a comparison, `if (C) { v = X >= Y; }`, as one more test: `if (C && X >= Y) { return 1; } return 0;`. With the variable GCC 2.7.2 keeps it in `$a3` and moves it to `$v0` at the end; as returns the zero is set in `$v0` in the first branch's slot and the tests go to `$v1`, while the last test is still the `slt; xori` value. `return C && X >= Y;` compiles like the variable. Case: a 20-instruction N64 point-in-box test (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), m2c's draft 270 -> 0.",
   "families": [
     "m2c_zero_result_flag_two_returns"
   ],
@@ -25,6 +25,21 @@
             ]
           }
         }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 0;\\n(?P=l)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n(?P<m>[ \\t]*)(?P=v) = (?P<t>(?:@PARENS@|[^;{}()\\n?&|^=])+? (?:[<>]=?|[!=]=) (?:@PARENS@|[^;{}()\\n?&|^=])+?);\\n(?P=l)\\}\\n(?P=l)return (?P=v);",
+      "replace": "{l}if (({c}) && ({t})) {\n{m}return 1;\n{l}}\n{l}return 0;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
       ]
     }
   ],
