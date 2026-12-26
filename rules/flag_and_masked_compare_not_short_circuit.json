@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "id": "flag_and_masked_compare_not_short_circuit",
+  "description": "A flag local tested together with a masked compare without a short circuit, `if (ok & !(p->flags & 3))` or `if (ok & ((p->flags & 3) == 1))` as m2c writes the target's `sltiu $v0, $v0, 1; and $v0, $s4, $v0; beqz`, or `if (ok && (p->flags & 3) == 1)`, with the flag compared too: `if ((ok != 0) & ((p->flags & 3) == 1))`. With the bare local GCC does not keep the truth value: jump.c and combine turn `ok & (x == 0)` into a branch and a copy of the flag (`bnez; move $v0, $s4`), and `&&` into two branches; a comparison on both sides is one TRUTH_AND_EXPR, computed whole, and the flag's own `sltu` folds away because it only holds 0 and 1. Every such test of the function goes at once: one of two alone is worse or no better. KMC GCC 2.7.2 -O2, an N64 camera routine placing corner points against a wall (704 instructions): 1320 -> 0 from the `&` form and 1740 -> 0 from `&&`.",
+  "families": [
+    "flag_and_masked_compare_not_short_circuit",
+    "flag_and_masked_compare_not_short_circuit_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<o>(?:\\(|&&|\\|\\|)\\s*)(?P<v>@IDENT@)\\s*&\\s*(?P<e>!\\s*@PARENS@)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sltiu (?P<r>\\$\\w+), (?P=r), (?:0x)?1\\nand \\$\\w+, \\$\\w+, (?P=r)$"
+        },
+        {
+          "body_before": {
+            "has": "(?<![\\w.>])(?:{v}) = [01];"
+          }
+        }
+      ],
+      "replace": "{o}({v} != 0) & {e}"
+    },
+    {
+      "match": "(?P<o>(?:\\(|&&|\\|\\|)\\s*)(?P<v>@IDENT@)\\s*&\\s*(?P<e>\\((?=[^;{}\\n]*==)@PARENS@\\s*==\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*\\))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sltiu (?P<r>\\$\\w+), (?P=r), (?:0x)?1\\nand \\$\\w+, \\$\\w+, (?P=r)$"
+        },
+        {
+          "body_before": {
+            "has": "(?<![\\w.>])(?:{v}) = [01];"
+          }
+        }
+      ],
+      "replace": "{o}({v} != 0) & {e}"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(?(?P<v>@IDENT@)(?:\\s*!=\\s*0)?\\s*\\)?\\s*&&\\s*\\(?(?P<e>@PARENS@\\s*==\\s*(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)?\\s*\\)(?=\\s*\\{)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sltiu (?P<r>\\$\\w+), (?P=r), (?:0x)?1\\nand \\$\\w+, \\$\\w+, (?P=r)$"
+        },
+        {
+          "body_before": {
+            "has": "(?<![\\w.>])(?:{v}) = [01];"
+          }
+        }
+      ],
+      "replace": "if (({v} != 0) & ({e}))"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(?(?P<v>@IDENT@)(?:\\s*!=\\s*0)?\\s*\\)?\\s*&&\\s*(?P<e>!\\s*@PARENS@)\\s*\\)(?=\\s*\\{)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sltiu (?P<r>\\$\\w+), (?P=r), (?:0x)?1\\nand \\$\\w+, \\$\\w+, (?P=r)$"
+        },
+        {
+          "body_before": {
+            "has": "(?<![\\w.>])(?:{v}) = [01];"
+          }
+        }
+      ],
+      "replace": "if (({v} != 0) & {e})"
+    }
+  ],
+  "children": {
+    "all": "flag_and_masked_compare_not_short_circuit",
+    "each": {
+      "family": "flag_and_masked_compare_not_short_circuit_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

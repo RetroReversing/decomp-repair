@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "arm_store_tail_run_into_both_arms",
+  "description": "An `if`/`else` that opens a block and whose arms each hold one store, followed to the block's end by a run of two to six stores, `if (c) { a = x; } else { a = y; } S1; S2; S3;`, with the whole run written at the end of both arms: `if (c) { a = x; S1; S2; S3; } else { a = y; S1; S2; S3; }`. Jump optimisation merges the run back into one copy after register allocation, so the instructions stay and only the registers of values live over the function change (a hoisted address and a flag exchange their saved registers). tail_statement_into_arms moves one statement a step, each worse than the last until all are in (245 -> 580 -> 845 -> 0), so the run goes at once. KMC GCC 2.7.2 -O2, an N64 camera routine placing corner points against a wall (704 instructions).",
+  "families": [
+    "arm_store_tail_run_into_both_arms",
+    "arm_store_tail_run_into_both_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<i>[ \\t]*)(?P<head>if\\s*@PARENS@\\s*\\{)[ \\t]*\\n(?P<ai>[ \\t]*)(?P<a>[\\w*][^;{}\\n:=]* = [^;{}\\n:]+;)[ \\t]*\\n[ \\t]*\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*(?P<b>[\\w*][^;{}\\n:=]* = [^;{}\\n:]+;)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<t>[ \\t]*[\\w*][^;{}\\n:=()]*? = [^;{}\\n:]+;[ \\t]*\\n[ \\t]*[\\w*][^;{}\\n:=()]*? = [^;{}\\n:]+;[ \\t]*\\n(?:[ \\t]*[\\w*][^;{}\\n:=()]*? = [^;{}\\n:]+;[ \\t]*\\n)?(?:[ \\t]*[\\w*][^;{}\\n:=()]*? = [^;{}\\n:]+;[ \\t]*\\n)?(?:[ \\t]*[\\w*][^;{}\\n:=()]*? = [^;{}\\n:]+;[ \\t]*\\n)?(?:[ \\t]*[\\w*][^;{}\\n:=()]*? = [^;{}\\n:]+;[ \\t]*\\n)?)(?=[ \\t]*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{open}{i}{head}\n{ai}{a}\n{t}{i}} else {\n{ai}{b}\n{t}{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "arm_store_tail_run_into_both_arms",
+    "each": {
+      "family": "arm_store_tail_run_into_both_arms_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_spilled_halfword_parameter_shift_in_place",
+  "description": "The spill slot of a halfword parameter's sign extension that m2c names as a word local: `sp54 = arg0 << 0x10;` at the entry and `f(sp54 >> 0x10, ..)` later, with the parameter itself read elsewhere (`if (arg0 == 1)`). The target shifts the argument register once (`sll $a0, $a0, 16`), keeps the extended value in a saved register and the shifted word in a frame slot (`sw $a0, 0x54($sp)` .. `lw $t0, 0x54($sp); sra $a0, $t0, 16`): both are the compiler's two copies of one `s16` parameter, and as drafted the parameter is shifted twice. The parameter is read in place and the word goes. The parameter must be declared `s16` and never set. KMC GCC 2.7.2 -O2, an N64 camera routine placing corner points against a wall (704 instructions).",
+  "families": [
+    "m2c_spilled_halfword_parameter_shift_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>@IDENT@)\\s*=\\s*(?:\\((?:s32|int)\\)\\s*)?(?P<p>@IDENT@)\\s*<<\\s*(?:0x10|16)\\s*;[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=p)\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))(?![\\s\\S]*(?<![\\w.>])(?P=s)\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s16|short"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$a\\d, 16\\n[\\s\\S]*?^sw (?P=r), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "required": true
+    },
+    {
+      "match": "\\(\\s*(?P<u>@SAME:s@)\\s*>>\\s*(?:0x10|16)\\s*\\)|(?<![\\w.>])(?P<u2>@SAME:s@)\\s*>>\\s*(?:0x10|16)(?=\\s*[,)])",
+      "replace": "{same:p}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_spilled_halfword_parameter_shift_in_place"
+  }
+}
