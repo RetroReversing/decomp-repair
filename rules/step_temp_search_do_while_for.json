@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "step_temp_search_do_while_for",
+  "description": "m2c's counted search whose next index is a local set at the head of the body and copied back at its end, `if (N != 0) { i = 0; do { t = i + 1; if (T[i].p == a) { G = (u16) i; break; } i = t; } while (t < (s32) N); }` (the start also above the guard), written as the `for (i = 0; i < N; i++) { if (T[i].p == a) { G = i; break; } }` it came from: the step is only the first instruction after the test, copied into its branch slot. The same program: neither the test nor the arm mentions the temporary, and nothing reads it afterwards. GCC 2.7.2 copies the `for`'s entry test itself. Case: the first loop of a 223-instruction N64 current-item selector (KMC GCC 2.7.2 -O2 -mips3), as typed_record_loops leaves m2c's goto loop: 3275 -> 0 after global_step_rotated_guard_while, 5699 -> 2704 alone.",
+  "families": [
+    "step_temp_search_do_while_for",
+    "step_temp_search_do_while_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<n>[\\w.]+)\\s*(?:!=|>)\\s*0\\s*\\)\\s*\\{\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*do\\s*\\{\\s*(?!(?:(?P=i)|(?P=n))\\b)(?P<t>@IDENT@)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;\\s*if\\s*\\((?P<c>[^;{}\\n]+)\\)\\s*\\{(?P<arm>[^{}]*?)break\\s*;\\s*\\}\\s*(?P=i)\\s*=\\s*(?P=t)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?:\\(\\s*(?:s32|int|u32)\\s*\\)\\s*)?(?P=t)\\s*<\\s*(?:\\(\\s*(?:s32|int|u32)\\s*\\)\\s*)?(?P=n)\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "{t}"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    if ({c}) {{arm}break;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P<n>[\\w.]+)\\s*(?:!=|>)\\s*0\\s*\\)\\s*\\{\\s*do\\s*\\{\\s*(?!(?:(?P=i)|(?P=n))\\b)(?P<t>@IDENT@)\\s*=\\s*(?P=i)\\s*\\+\\s*1\\s*;\\s*if\\s*\\((?P<c>[^;{}\\n]+)\\)\\s*\\{(?P<arm>[^{}]*?)break\\s*;\\s*\\}\\s*(?P=i)\\s*=\\s*(?P=t)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?:\\(\\s*(?:s32|int|u32)\\s*\\)\\s*)?(?P=t)\\s*<\\s*(?:\\(\\s*(?:s32|int|u32)\\s*\\)\\s*)?(?P=n)\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "{t}"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    if ({c}) {{arm}break;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "step_temp_search_do_while_for",
+    "each": {
+      "family": "step_temp_search_do_while_for_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
