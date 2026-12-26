@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "assigned_return_local_to_goto_done",
+  "description": "Rewrites `<var> = <expr>; return <var>;` exits to `<var> = <expr>; goto done;` and labels the function's trailing `<var> = <expr>; return <var>;` as `done: return <var>;` when the target keeps a `move/addu $v1, $zero` -> `move/addu $v0, $v1` shared return tail before restoring `$ra`. Under KMC GCC 2.7.2 (`-O2 -g`), separate `return ret;` exits allow the compiler to fold `ret = 0; return ret;` into `move $v0, $zero` and load `err` directly into `$v0` instead of routing through `$v1` and jumping to the shared tail. Case: rainbow-six func_8001FAFC (124 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 2410 -> 0.",
+  "families": [
+    "assigned_return_local_to_goto_done"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;\\n{}]+);[ \\t]*\\n(?P=ind)return[ \\t]+(?P=r);[ \\t]*\\n(?!\\})",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bdone\\s*:"
+          }
+        },
+        {
+          "asm_matches": "(?:addu|move)[ \\t]+\\$v1,[ \\t]*\\$zero(?:,[ \\t]*\\$zero)?\\n[ \\t]*(?:addu|move)[ \\t]+\\$v0,[ \\t]*\\$v1(?:,[ \\t]*\\$zero)?\\n(?:\\.L\\w+:\\n)?[ \\t]*lw[ \\t]+\\$ra,"
+        }
+      ],
+      "replace": "{ind}{r} = {rhs};\n{ind}goto done;\n"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;\\n{}]+);[ \\t]*\\n(?P=ind)return[ \\t]+(?P=r);[ \\t]*\\n\\}",
+      "required": true,
+      "replace": "{ind}{r} = {rhs};\ndone:\n{ind}return {r};\n}"
+    }
+  ],
+  "children": {
+    "all": "assigned_return_local_to_goto_done"
+  }
+}
