@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "result_overwritten_on_the_way_returns",
+  "description": "A result set before each test and overwritten inside it, `r = A; if (C) { ..; r = B; if (D) { r = E; } } return r;`, written as returns: `if (C) { ..; if (D) { return E; } return B; } return A;`. A and B are plain values of locals and constants, and the tests make no call and change nothing, so moving the values past them is safe. As one local the result is a global pseudo GCC 2.7.2 sets above each branch and copies to `$v0`; as returns each value is made in `$v0` where it is returned. flag_result_nested_returns does this for one comparison under a zero. Case: a 168-instruction N64 menu routine (KMC GCC 2.7.2 -O2): 330 -> 115, from where scaled_row_offset_halfword_copy reaches 0.",
+  "families": [
+    "result_overwritten_on_the_way_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<a>(?:(?!\\b(?P=v)\\b)[\\w |&^+\\-])+?);\\n(?P=l)if \\((?![^\\n]*(?:\\+\\+|--|\\w\\(|[^=!<>]=[^=]))(?P<c>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+)\\) \\{\\n(?P<s>(?:(?!\\b(?P=v)\\b)[^{}])*?)(?P<l2>[ \\t]*)(?P=v) = (?P<b>(?:(?!\\b(?P=v)\\b)[\\w |&^+\\-])+?);\\n(?P=l2)if \\((?![^\\n]*(?:\\+\\+|--|\\w\\(|[^=!<>]=[^=]))(?P<d>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+)\\) \\{\\n(?P<s2>(?:(?!\\b(?P=v)\\b)[^{}])*?)(?P<l3>[ \\t]*)(?P=v) = (?P<e>(?:(?!\\b(?P=v)\\b)[^;{}\\n])+);\\n(?P=l2)\\}\\n(?P=l)\\}\\n(?P=l)return (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{l}if ({c}) {\n{s}{l2}if ({d}) {\n{s2}{l3}return {e};\n{l2}}\n{l2}return {b};\n{l}}\n{l}return {a};"
+    }
+  ],
+  "children": {
+    "all": "result_overwritten_on_the_way_returns"
+  }
+}
