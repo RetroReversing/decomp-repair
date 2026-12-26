@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_str_map_goto_to_for_break",
+  "families": [
+    "m2c_str_map_goto_to_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's string-remapping `do-while` + `goto loop_N` table lookup (`if (c != T1[j]) { j += 2; if (j >= N) { *dst = c; } else { goto loop_N; } } else { *dst = T2[j]; }`) and trailing zero-pad `do-while` loop into clean indexed `for`/`while` loops assigning `c = T2[j]; break;` and writing `dst[i] = c;` once after the inner loop. Under KMC GCC 2.7.2 `-O2 -g`, removing the split stores and `goto` loop recovers the exact `0x28` stack frame, `bnel` exit, and register assignment. Case: rainbow-six `func_8001ECE0` (53 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 1143 -> 0 (1163 -> 160 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "bnel",
+        "slti",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\((?P<len>@IDENT@)[ \\t]*>[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<arg1>@IDENT@);\\n[ \\t]*(?P<src>@IDENT@)[ \\t]*=[ \\t]*(?P<arg0>@IDENT@);\\n[ \\t]*do[ \\t]*\\{\\n[ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*\\*(?P=src);\\n[ \\t]*if[ \\t]*\\(\\(u32\\)[ \\t]*\\((?P=c)[ \\t]*-[ \\t]*(?P<lo>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*<[ \\t]*(?P<span>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*\\{\\n[ \\t]*(?P=c)[ \\t]*-=[ \\t]*(?P<subv>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*\\}\\n[ \\t]*(?P<j>@IDENT@)[ \\t]*=[ \\t]*0;\\n(?P<lbl>@IDENT@):\\n[ \\t]*if[ \\t]*\\((?P=c)[ \\t]*!=[ \\t]*(?P<t1>@IDENT@)\\[(?P=j)\\]\\)[ \\t]*\\{\\n[ \\t]*(?P=j)[ \\t]*\\+=[ \\t]*2;\\n[ \\t]*if[ \\t]*\\((?P=j)[ \\t]*>=[ \\t]*(?P<lim>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*\\{\\n[ \\t]*\\*(?P=dst)[ \\t]*=[ \\t]*(?P=c);\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*goto[ \\t]*(?P=lbl);\\n[ \\t]*\\}\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*\\*(?P=dst)[ \\t]*=[ \\t]*(?P<t2>@IDENT@)\\[(?P=j)\\];\\n[ \\t]*\\}\\n[ \\t]*(?P=dst)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*(?P<i>@IDENT@)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*(?P=src)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=i)[ \\t]*<[ \\t]*(?P=len)\\);\\n(?P=ind)\\}\\n(?P=ind)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P=arg1)[ \\t]*\\+[ \\t]*(?P=i);\\n(?P=ind)if[ \\t]*\\((?P=i)[ \\t]*<[ \\t]*(?P<padlim>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*\\{\\n[ \\t]*do[ \\t]*\\{\\n[ \\t]*\\*(?P=p)[ \\t]*=[ \\t]*0;\\n[ \\t]*(?P=p)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=p)[ \\t]*<[ \\t]*(?P=arg1)[ \\t]*\\+[ \\t]*(?P=padlim)\\);\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "slti[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*{lim}"
+        }
+      ],
+      "drop_unused": [
+        "dst",
+        "src",
+        "p"
+      ],
+      "replace": "{ind}for ({i} = 0; {i} < {len}; {i}++) {\n{ind}    {c} = {arg0}[{i}];\n{ind}    if ((u32)({c} - {lo}) < {span}) {\n{ind}        {c} -= {subv};\n{ind}    }\n{ind}    for ({j} = 0; {j} < {lim}; {j} += 2) {\n{ind}        if ({c} == {t1}[{j}]) {\n{ind}            {c} = {t2}[{j}];\n{ind}            break;\n{ind}        }\n{ind}    }\n{ind}    {arg1}[{i}] = {c};\n{ind}}\n{ind}while ({i} < {padlim}) {\n{ind}    {arg1}[{i}] = 0;\n{ind}    {i}++;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_str_map_goto_to_for_break"
+  }
+}
