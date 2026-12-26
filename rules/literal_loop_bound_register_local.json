@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "literal_loop_bound_register_local",
-  "description": "A counted `for` from zero to a small literal, `for (i = 0; i < 8; i++)`, where the target keeps the bound in a register set once before the loop and tests the counter against it (`addiu $a3, $zero, 0x8` in the prologue, `slt $v0, $t2, $a3` at the loop's end, no `slti`): the bound was a variable set to the literal, `n = 8; for (i = 0; i < n; i++)`. KMC GCC 2.7.2 -O2 (cse.c) folds the known value into the entry test, which then goes, but loses it at the loop label, so the exit test copied to the bottom compares with the variable's register; with the literal it is `slti`. Case: a 512-instruction N64 standings update (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2) whose first of four loops sums a table into eight records: 600 -> 0 as the last step, the other three loops keep `slti`. An unsigned counter gives `sltu` against the register instead of `sltiu`: a 266-instruction N64 course load (-O2 -g) filling a pointer table of eight slots, 300 -> 0. The guard asks the target for the literal set into a register that a `slt` compares with; one child per loop, the judge picks.",
+  "description": "A counted `for` from zero to a small literal, `for (i = 0; i < 8; i++)`, where the target keeps the bound in a register set once before the loop and tests the counter against it (`addiu $a3, $zero, 0x8` in the prologue, `slt $v0, $t2, $a3` at the loop's end, no `slti`): the bound was a variable set to the literal, `n = 8; for (i = 0; i < n; i++)`. KMC GCC 2.7.2 -O2 (cse.c) folds the known value into the entry test, which then goes, but loses it at the loop label, so the exit test copied to the bottom compares with the variable's register; with the literal it is `slti`. Case: a 512-instruction N64 standings update (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2) whose first of four loops sums a table into eight records: 600 -> 0 as the last step, the other three loops keep `slti`. An unsigned counter gives `sltu` against the register instead of `sltiu`: a 266-instruction N64 course load (-O2 -g) filling a pointer table of eight slots, 300 -> 0. The guard asks the target for the literal set into a register that a `slt` compares with; one child per loop, the judge picks. A bound written `8U` (typed_record_loops, for a target that compares unsigned) gives an unsigned local: a 266-instruction N64 scene load, 300 -> 0.",
   "families": [
     "literal_loop_bound_register_local",
     "literal_loop_bound_register_local_one"
@@ -50,6 +50,38 @@
       ],
       "replace": "{lead}__bound_{k} = {k};\n{lead}for ({i} = 0; {i} < __bound_{k};",
       "declare": "s32 __bound_{k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<k>[2-9])[uU]\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "(?i)^addiu (?P<r>\\$\\w+), \\$zero, 0x{k}$[\\s\\S]*^sltu? \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{lead}__ubound_{k} = {k};\n{lead}for ({i} = 0; {i} < __ubound_{k};",
+      "declare": "u32 __ubound_{k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<k>0[xX][0-9A-Fa-f]+)[uU]\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "(?i)^addiu (?P<r>\\$\\w+), \\$zero, {k}$[\\s\\S]*^sltu? \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{lead}__ubound_{k} = {k};\n{lead}for ({i} = 0; {i} < __ubound_{k};",
+      "declare": "u32 __ubound_{k};"
     }
   ],
   "children": {
