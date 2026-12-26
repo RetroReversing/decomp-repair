@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "vector_chained_with_copy_whole_then_copied",
+  "description": "Two vectors set to the same three values a component at a time, `r.dir.x = r.move.x = E1; r.dir.y = r.move.y = E2; r.dir.z = r.move.z = E3;`, as one vector whole and then the other copied from it, `r.move.x = E1; r.move.y = E2; r.move.z = E3; r.dir.x = r.move.x; ..`. cse keeps the values just stored, so the copies leave no load in the target and a draft can only write the chains; but the order the statements are in decides where each float dies, and sched1 starts from that order. The vector written first is the chain's inner one. In all such places at once, and in each. Not when a value calls, or a later one reads the vector that is now written last. Case: a 194-instruction N64 step test (SN GCC 2.8.1 -O2 -mfp64) with two such places, its typed C with both undone: 1255 -> 0, one of them alone 675.",
+  "families": [
+    "vector_chained_with_copy_whole_then_copied",
+    "vector_chained_with_copy_whole_then_copied_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@(?:->|[\\w.\\[\\]])*?)(?P<a>\\.x|->x|\\[0\\]) = (?P<q>@IDENT@(?:->|[\\w.\\[\\]])*?)(?P<d>\\.x|->x|\\[0\\]) = (?![^;\\n]*@IDENT@\\()(?P<u>[^=;{}\\n]+);\\n[ \\t]*(?P=p)(?P<b>\\.y|->y|\\[1\\]) = (?P=q)(?P<e>\\.y|->y|\\[1\\]) = (?![^;\\n]*@IDENT@\\()(?![^;\\n]*(?<![\\w.>])(?P=p)(?![\\w]))(?P<v>[^=;{}\\n]+);\\n[ \\t]*(?P=p)(?P<c>\\.z|->z|\\[2\\]) = (?P=q)(?P<f>\\.z|->z|\\[2\\]) = (?![^;\\n]*@IDENT@\\()(?![^;\\n]*(?<![\\w.>])(?P=p)(?![\\w]))(?P<w>[^=;{}\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{q}{d} = {u};\n{l}{q}{e} = {v};\n{l}{q}{f} = {w};\n{l}{p}{a} = {q}{d};\n{l}{p}{b} = {q}{e};\n{l}{p}{c} = {q}{f};"
+    }
+  ],
+  "children": {
+    "all": "vector_chained_with_copy_whole_then_copied",
+    "each": {
+      "family": "vector_chained_with_copy_whole_then_copied_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
