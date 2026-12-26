@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_cycles_to_usec_elapsed_max",
+  "families": [
+    "m2c_cycles_to_usec_elapsed_max"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's garbled `OS_CYCLES_TO_USEC(osGetTime()) - start` elapsed-time calculation (`func_...((t << 6) | (lo >> 0x1A), lo << 6, 0, 0xBB8) - *((M2C_UNK *)((s8 *)&D_A + off_s4 + (i * 8)))`) plus its `D_A + off_t` store and `D_B + off_m` max update into clean address-named typed extern arrays (`extern u64 D_...[]; extern s32 D_...[]; extern s32 D_...[];`) with `s32 elapsed = ((osGetTime() * 64) / 3000) - D_u64[i];`. Under KMC GCC 2.7.2 `-O2 -g`, this recovers the exact `0x18` frame, `__udivdi3` call, dead high-word load, and `bnel` max store. Case: rainbow-six `func_80011D84` (37 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): 1730 -> 0 (1360 under `-O2`, where `func_8007B110` is GCC's `__udivdi3`).",
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "srl",
+        "or",
+        "jal",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "(?P<ind>[ \\t]*)(?P<t>@IDENT@) = osGetTime\\(\\);\\n(?P=ind)(?P<lo>@IDENT@) = \\(u32\\) (?P=t);\\n(?P=ind)(?P<s4>@IDENT@) = (?P<idx>@IDENT@) \\* 4;\\n(?P=ind)(?P<el>@IDENT@) = \\(u32\\) @IDENT@\\(\\((?P=t) << 6\\) \\| \\((?P=lo) >> 0x1A\\), (?P=lo) << 6, 0, 0xBB8\\) - \\*\\(\\(M2C_UNK \\*\\)\\(\\(s8 \\*\\)&D_(?P<a>8[0-9A-Fa-f]{7}) \\+ (?P<os4>0[xX][0-9A-Fa-f]+) \\+ \\((?P=idx) \\* 8\\)\\)\\);\\n(?P=ind)\\*\\(\\(M2C_UNK \\*\\)\\(\\(s8 \\*\\)&D_(?P=a) \\+ (?P<ot>0[xX][0-9A-Fa-f]+) \\+ (?P=s4)\\)\\) = (?P=el);\\n(?P=ind)(?P<mp>@IDENT@) = (?P=s4) \\+ \\(\\(char \\*\\)&D_(?P<b>8[0-9A-Fa-f]{7}) \\+ (?P<om>0[xX][0-9A-Fa-f]+)\\);\\n(?P=ind)if \\(\\*(?P=mp) < (?P=el)\\) \\{\\n[ \\t]*\\*(?P=mp) = (?P=el);\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "sll\\s+\\$\\w+,\\s*\\$v0,\\s*6\\s*\\n\\s*srl\\s+\\$\\w+,\\s*\\$v1,\\s*26"
+        },
+        {
+          "asm_matches": "addiu\\s+\\$a3,\\s*\\$zero,\\s*0xBB8"
+        },
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*%hi\\(D_{a}\\s*\\+\\s*{os4}\\)"
+        },
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*%hi\\(D_{b}\\s*\\+\\s*{om}\\)"
+        }
+      ],
+      "declare_above": "extern u64 D_{=hex(a) + hex(os4) - 4:08X}[]; extern s32 D_{=hex(a) + hex(ot):08X}[]; extern s32 D_{=hex(b) + hex(om):08X}[];",
+      "drop_unused": [
+        "mp",
+        "s4",
+        "lo",
+        "t"
+      ],
+      "replace": "{ind}{el} = ((osGetTime() * 64) / 3000) - D_{=hex(a) + hex(os4) - 4:08X}[{idx}];\n{ind}D_{=hex(a) + hex(ot):08X}[{idx}] = {el};\n{ind}if (D_{=hex(b) + hex(om):08X}[{idx}] < {el}) {\n{ind}    D_{=hex(b) + hex(om):08X}[{idx}] = {el};\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_cycles_to_usec_elapsed_max"
+  }
+}
