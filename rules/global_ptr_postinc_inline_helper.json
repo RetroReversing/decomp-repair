@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "global_ptr_postinc_inline_helper",
+  "description": "A post-incremented pointer member of a global struct (`p = G.m++;`), rewritten through a `static inline` accessor (`static inline T *__next_G_m(void) { return G.m++; }` and `p = __next_G_m();`) when the target loads and stores that symbol+offset via separate `%hi/%lo` sequences (`lui $v1, %hi(G+off); lw $v1, %lo(G+off)($v1) ... lui $at, %hi(G+off); sw ... %lo(G+off)($at)`) instead of sharing `addiu %lo` by CSE. On KMC GCC 2.7.2 -O2 -g, `G.m++`, `p = G.m; G.m = p + 1;`, `volatile`, and `do {} while (0)` all CSE-fold the address into `addiu $a0, $a0, %lo(G+off)`, whereas the inlined accessor emits the target's split `%hi/%lo` load and store directly. Case: a 78-instruction N64 matrix push function (rainbow-six func_800159C0, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 520 -> 0.",
+  "families": [
+    "global_ptr_postinc_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)\\.(?P<m>@IDENT@)\\+\\+[ \\t]*;",
+      "replace": "{lead}{p} = __next_{g}_{m}();",
+      "declare_above": "static inline {type_of:t} __next_{g}_{m}(void) { return {g}.{m}++; }",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>[A-Za-z_]\\w*\\s*\\*)"
+          }
+        },
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({g}\\s*\\+\\s*0x[0-9A-Fa-f]+\\)\\nlw \\$\\w+, %lo\\({g}\\s*\\+\\s*0x[0-9A-Fa-f]+\\)\\(\\$\\w+\\)[\\s\\S]{0,200}?lui \\$at, %hi\\({g}\\s*\\+\\s*0x[0-9A-Fa-f]+\\)\\nsw \\$\\w+, %lo\\({g}\\s*\\+\\s*0x[0-9A-Fa-f]+\\)\\(\\$at\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "global_ptr_postinc_inline_helper"
+  }
+}
