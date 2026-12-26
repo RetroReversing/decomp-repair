@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "float_or_eq_return_one_to_and_ne_return_zero",
+  "description": "Inverts `if (x == A || x == B) { return 1; } return 0;` (or sequential `if (x == A) { return 1; } if (x == B) { return 1; }`) via De Morgan into `if (x != A && x != B) { return 0; } return 1;`. Under KMC GCC 2.7.2 -O2 -g, the `||` / `==` form emits `bc1t` to return-1 on the second double compare, whereas the inverted `&&` / `!=` form emits `bc1fl` with `move $v0, $zero` in the delay slot. Case: rainbow-six `func_8003B63C` (33 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 200 -> 0 (735 default).",
+  "families": [
+    "float_or_eq_return_one_to_and_ne_return_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "c.eq.d",
+        "bc1t",
+        "bc1fl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<x>(?:->|[^;()=!<>\\n])+?)[ \\t]*==[ \\t]*(?P<a>-?[0-9]+\\.[0-9]+f?)[ \\t]*\\|\\|[ \\t]*(?P=x)[ \\t]*==[ \\t]*(?P<b>-?[0-9]+\\.[0-9]+f?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*return[ \\t]+1;[ \\t]*\\n(?P=ind)\\}(?:\\n(?P=ind)return[ \\t]+0;)?",
+      "where": [
+        {
+          "asm_matches": "c\\.eq\\.d \\$\\w+, \\$\\w+\\n(?:nop\\n)+bc1fl \\.?\\w+"
+        }
+      ],
+      "replace": "{ind}if ({x} != {a} && {x} != {b}) {\n{ind}    return 0;\n{ind}}\n{ind}return 1;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<x>(?:->|[^;()=!<>\\n])+?)[ \\t]*==[ \\t]*(?P<a>-?[0-9]+\\.[0-9]+f?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*return[ \\t]+1;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P=ind)if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*==[ \\t]*(?P<b>-?[0-9]+\\.[0-9]+f?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*return[ \\t]+1;[ \\t]*\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "c\\.eq\\.d \\$\\w+, \\$\\w+\\n(?:nop\\n)+bc1fl \\.?\\w+"
+        }
+      ],
+      "replace": "{ind}if ({x} != {a} && {x} != {b}) {\n{ind}    return 0;\n{ind}}\n{ind}return 1;"
+    }
+  ],
+  "children": {
+    "all": "float_or_eq_return_one_to_and_ne_return_zero"
+  }
+}
