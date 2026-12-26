@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_passed_vector_and_pointer_in_call_block",
+  "description": "Two frame locals one call fills through their addresses, a three-float vector nobody reads (m2c declares its first word, `f32 sp30;`) and the pointer behind it (`void *sp40;`), where the call is the first statement of a block and the pointer is used only there: the vector is written with its three floats and both are declared at the head of that block, `f32 sp30[3]; void *sp40;`. GCC gives a frame aggregate its slot when its scope opens and a scalar when its address is first taken, so a vector declared at the top of the function takes its slot before a pointer an earlier call fills (`&sp28`), and every slot moves; sized alone it scores worse. The slots must be 12 to 16 bytes apart, their addresses formed off $sp in the target. KMC GCC 2.7.2 -O2, an N64 camera routine placing corner points against a wall (704 instructions).",
+  "families": [
+    "m2c_passed_vector_and_pointer_in_call_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:M2C_UNK|f32|s32) sp(?P<a>[0-9A-F]+);[ \\t]*\\n(?P<mid>[^{}]*?)^[ \\t]*(?P<ty>\\w+ \\*+)sp(?P<b>[0-9A-F]+);[ \\t]*\\n(?=[\\s\\S]*&sp(?P=a)\\b)(?![\\s\\S]*(?<![&\\w])sp(?P=a)\\b)(?![\\s\\S]*&sp(?P=a)\\b[\\s\\S]*&sp(?P=a)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(b) - hex(a) >= 12 && hex(b) - hex(a) <= 16"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{a}$"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x{b}$"
+        }
+      ],
+      "replace": "{mid}",
+      "required": true
+    },
+    {
+      "match": "\\{[ \\t]*\\n(?P<lead>[ \\t]*)(?P<c>[^;{}\\n]*?)&sp(?P<u>@SAME:a@), &sp(?P<w>@SAME:b@)\\b(?=@BODY@\\}(?![\\s\\S]*(?<!\\w)sp(?P=w)\\b))",
+      "replace": "{\n{lead}f32 sp{u}[3];\n{lead}{same:ty}sp{w};\n\n{lead}{c}sp{u}, &sp{w}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_passed_vector_and_pointer_in_call_block"
+  }
+}
