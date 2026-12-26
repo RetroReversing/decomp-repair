@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "frame_vector_loaded_member_first",
+  "description": "A frame vector passed to a call and written in member order with one member loaded and the two others a constant zero, `v.x = 0; v.y = p->ry; v.z = 0;`, with the loaded member's store first: `v.y = p->ry; v.x = 0; v.z = 0;`. The load then leaves the block ahead of both zero stores (`lw $v0, 0x28($s4); addiu $s0, $sp, 0x98; move $a1, $s0; sw $zero, 0x48($sp); sw $zero, 0x50($sp)`), where member order puts the first zero above it. Case: a 589-instruction N64 camera update (KMC GCC 2.7.2 -G0 -mips3 -O2), its last two sites one at a time: 120 -> 60 -> 0 (the two whose loaded member is read through another pointer stay in member order there, so the child of all four is no better).",
+  "families": [
+    "frame_vector_loaded_member_first",
+    "frame_vector_loaded_member_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\.x\\s*=\\s*0;(?P<g1>\\s*)(?P=v)\\.y\\s*=\\s*(?P<y>[^;{}()=]*->[^;{}()=]*);(?P<g2>\\s*)(?P=v)\\.z\\s*=\\s*0;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "y",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v}.y = {y};{g1}{v}.x = 0;{g2}{v}.z = 0;"
+    }
+  ],
+  "children": {
+    "all": "frame_vector_loaded_member_first",
+    "each": {
+      "family": "frame_vector_loaded_member_first_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
