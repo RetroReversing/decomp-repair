@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_record_kept_and_copied_back",
+  "description": "m2c's frame words `sp20`, `sp24`, .. `sp3C` read one by one from consecutive words of a pointer in one place and stored one by one to consecutive words of a pointer in another (a record the function keeps a copy of): one record local, copied whole both ways, `rec = *(Rec *) q;` and `*(Rec *) p = rec;`, its address where m2c passes `&sp20`. GCC moves it four words at a time, loads before stores. m2c_filled_frame_words_copied_whole takes the stores alone, for a record a callee fills, and leaves the loads going to words nobody reads, so GCC drops them. Case: a 427-instruction N64 save-slot menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 19961 -> 15286 on m2c's draft with its gotos opened.",
+  "families": [
+    "m2c_frame_record_kept_and_copied_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>sp(?P<a>[0-9A-F]{2,3})) = M2C_FIELD\\((?P<p>@IDENT@), [su]32 \\*, 0\\);[ \\t]*\\n[^{}&<>+]{60,}\\n[ \\t]*sp(?P<z>[0-9A-F]{2,3}) = M2C_FIELD\\((?P=p), [su]32 \\*, (?P<n>(?:0x)?[0-9A-F]+)\\);",
+      "where": [
+        {
+          "number_holds": "hex(z) == hex(a) + hex(n)"
+        }
+      ],
+      "declare": "struct __kept_words { s32 w[{=hex(n) / 4 + 1}]; } __kept_record;",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "&{s}\\b(?! \\+)",
+          "replace": "((s32 *) &__kept_record)",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "s"
+      ],
+      "replace": "{l}__kept_record = *(struct __kept_words *) {p};"
+    },
+    {
+      "match": "^(?P<m>[ \\t]*)M2C_FIELD\\((?P<q>@IDENT@), [su]32 \\*, 0\\) = @SAME:s@;[ \\t]*\\n[^{}&<>+]{60,}\\n[ \\t]*M2C_FIELD\\((?P=q), [su]32 \\*, @SAME:n@\\) = sp@SAME:z@;",
+      "replace": "{m}*(struct __kept_words *) {q} = __kept_record;"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_record_kept_and_copied_back",
+    "require_all_sites": true
+  }
+}

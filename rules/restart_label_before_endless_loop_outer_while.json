@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "restart_label_before_endless_loop_outer_while",
+  "description": "A label in front of a set-up and the function's last statement, an endless loop that jumps back to it (`again: SETUP while (1) { .. goto again; .. }`), written as a loop round both: `while (1) { SETUP while (1) { .. goto again_next; .. } again_next: ; }`. The jump is what `break` out of the inner loop is, and it stays right inside a `switch`. With a real outer loop loop.c moves the constants of both loops to the prologue and weights the registers one level deeper: the frame is 8 bytes smaller and a flag gets a saved register in place of a stack word. The label is reached from inside the last loop only. Case: a 427-instruction N64 save-slot menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 2972 -> 0 as the last step.",
+  "families": [
+    "restart_label_before_endless_loop_outer_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<head>[\\s\\S]*?)^(?P<i>[ \\t]*)(?P<w>while \\(1\\)|for \\(;;\\)) \\{(?P<body>@BODY@)\\}(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{l}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{l}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\bgoto {l};",
+          "replace": "goto {l}_next;"
+        }
+      ],
+      "replace": "{i}while (1) {\n{head}{i}{w} {{body}}\n{i}{l}_next: ;\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "restart_label_before_endless_loop_outer_while"
+  }
+}
