@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "freelist_push_front_size_before_link",
+  "description": "When pushing a newly split node onto a singly linked free list, orders the field store (`nb->size = EXPR;`) before the link store (`nb->next = HEAD; HEAD = nb;`), handling both `nb->next = HEAD; nb->size = EXPR; HEAD = nb;` and `nb->next = HEAD; HEAD = nb; nb->size = EXPR;`. Case: `rainbow-six` `func_8001DB38` (104 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **1262 -> 652** (byte-identical to verified `cand_b.c`).",
+  "families": [
+    "freelist_push_front_size_before_link"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<n>@IDENT@)->(?P<nxt>@IDENT@) = (?P<h>@IDENT@);\\n(?P=ind)(?P=n)->(?P<sz>@IDENT@) = (?P<expr>[^;\\n{}]+);\\n(?P=ind)(?P=h) = (?P=n);\\n",
+      "where": [
+        {
+          "asm_matches": "^sw\\s+\\$\\w+,\\s*0x4\\("
+        }
+      ],
+      "replace": "{ind}{n}->{sz} = {expr};\n{ind}{n}->{nxt} = {h};\n{ind}{h} = {n};\n"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<n>@IDENT@)->(?P<nxt>@IDENT@) = (?P<h>@IDENT@);\\n(?P=ind)(?P=h) = (?P=n);\\n(?P=ind)(?P=n)->(?P<sz>@IDENT@) = (?P<expr>[^;\\n{}]+);\\n",
+      "where": [
+        {
+          "asm_matches": "^sw\\s+\\$\\w+,\\s*0x4\\("
+        }
+      ],
+      "replace": "{ind}{n}->{sz} = {expr};\n{ind}{n}->{nxt} = {h};\n{ind}{h} = {n};\n"
+    }
+  ],
+  "children": {
+    "all": "freelist_push_front_size_before_link"
+  }
+}
