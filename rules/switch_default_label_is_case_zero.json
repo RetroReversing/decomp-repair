@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "switch_default_label_is_case_zero",
+  "description": "A switch over an unsigned value whose `default:` arm answers only zero, written `case 0:` with no default. The target's compare tree tests 1, branches away below it (`bcc`), tests 2, and then falls out of the switch for every other value: `cmp r3, #1; beq; cmp r3, #1; bcc case0; cmp r3, #2; beq; <after the switch>`. With `default:` the other values run the zero arm instead. Covers `case 0: default:` (what default_neighbour_case writes) and a lone `default:`. GBA switch in a 69-instruction function (gcc-3.0-gba -O2 -mthumb -mthumb-interwork -mcpu=arm7tdmi): 470 -> 0 from the grouped labels.",
+  "families": [
+    "switch_default_label_is_case_zero"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "bcc"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<keep>\\bcase[ \\t]+0[ \\t]*:[ \\t]*\\n)[ \\t]*default[ \\t]*:[ \\t]*\\n",
+      "replace": "{keep}"
+    },
+    {
+      "match": "(?P<ind>\\n[ \\t]*)default[ \\t]*:(?=[ \\t]*\\n)",
+      "replace": "{ind}case 0:"
+    }
+  ],
+  "children": {
+    "all": "switch_default_label_is_case_zero"
+  }
+}
