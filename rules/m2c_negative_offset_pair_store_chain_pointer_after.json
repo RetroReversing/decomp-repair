@@ -1,0 +1,27 @@
+{
+ "schema": 1,
+ "id": "m2c_negative_offset_pair_store_chain_pointer_after",
+ "description": "One value stored to two places of a global that are only known by an offset back from the second, with a pointer to the first taken above them in m2c's draft: `p = D - 0xC; M2C_FIELD(D, f32 *, -0xC) = v; M2C_FIELD(D, f32 *, 0) = v;`, written as the source's chain with the pointer after it, `M2C_FIELD(D, f32 *, 0) = M2C_FIELD(D, f32 *, -0xC) = v; p = D - 0xC;`. GCC forms a chain's outermost address first, so `D` itself is in the register and the rest is reached from it (`lui $a1; addiu $a1, $a1, %lo(D); addiu $s0, $a1, -0xC; swc1 $f0, -0xC($a1); swc1 $f0, 0($a1)`); with the pointer set first the lower address is the one formed and the second store names `D` through `$at`. The chain alone changes nothing (2600). The target must have that sum and that store. All the places in one child. Case: a 310-instruction N64 camera routine, KMC GCC 2.7.2 -O2: 2600 -> 0 on the draft with everything else done, and a step of 5658 -> 3058 in the chain from 19378 to 0.",
+ "families": [
+  "m2c_negative_offset_pair_store_chain_pointer_after"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "sites": [
+  {
+   "in": "body",
+   "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@) = (?P<e>\\(?(?P<d>D_[0-9A-Fa-f]{8}) - (?P<k>0x[0-9A-Fa-f]+)\\)?);[ \\t]*\\n[ \\t]*(?P<a>M2C_FIELD\\((?P=d), (?P<t>\\w+ \\*), -(?P=k)\\)|\\*\\((?P<t2>\\w+ \\*)\\) ?\\(\\(s8 \\*\\) ?(?P=d) \\+ -(?P=k)\\)) = (?P<v>[\\w.]+(?:\\[\\w+\\])?);[ \\t]*\\n[ \\t]*(?P<b>M2C_FIELD\\((?P=d), (?P=t), 0\\)|\\*\\((?P=t2)\\) ?\\(\\(s8 \\*\\) ?(?P=d) \\+ 0\\)) = (?P=v);",
+   "where": [
+    {
+     "asm_matches": "^addiu \\$\\w+, \\$(?P<r>\\w+), -{k}\\n[\\s\\S]*?^swc1 \\$\\w+, -{k}\\(\\$(?P=r)\\)$"
+    }
+   ],
+   "replace": "{l}{b} = {a} = {v};\n{l}{p} = {e};"
+  }
+ ],
+ "children": {
+  "all": "m2c_negative_offset_pair_store_chain_pointer_after"
+ }
+}

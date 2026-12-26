@@ -1,0 +1,34 @@
+{
+ "schema": 1,
+ "id": "m2c_leading_float_arguments_of_pointer_call_dropped",
+ "description": "m2c gives a call the floats that only happened to be in $f12 and $f14 as leading arguments and pushes the real ones back, the last onto the stack: `f(temp_fa0, sp30, p, &D, 1)`, where the same function is called with three arguments elsewhere in the body (`f((u32) p, (u32) (D + 0x18), (void *) 1)`). The two leading names go, `f(p, &D, 1)`. Only a five-argument call whose first two arguments are plain names of f32 locals and whose callee has a three-argument call in the same function is touched; the arguments that stay are the target's $a0, $a1 and $a2. Dropping from the end, as the arity families do, keeps the floats and loses the pointers. Case: a 310-instruction N64 camera routine with two such calls, KMC GCC 2.7.2 -O2: 19378 -> 17242 on m2c's draft, 8646 -> 5658 as a step of the chain 19378 -> 0.",
+ "families": [
+  "m2c_leading_float_arguments_of_pointer_call_dropped"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "in": "body",
+   "match": "\\b(?P<f>func_[0-9A-Fa-f]{8})\\((?P<x>(?:temp_f|var_f|sp)\\w+)(?:\\[\\w+\\])?, (?P<y>(?:temp_f|var_f|sp)\\w+)(?:\\[\\w+\\])?, (?P<a>&?@IDENT@), (?P<b>&?@IDENT@), (?P<k>&?\\w+)\\)(?=[\\s\\S]*\\b(?P=f)\\((?:\\([^;{}(),]*\\) ?)?&?\\w+, (?:\\([^;{}(),]*\\) ?)?(?:[^;{}(),]+|\\([^;{}(),]+\\)), (?:\\([^;{}(),]*\\) ?)?&?\\w+\\))",
+   "where": [
+    {
+     "body_before": {
+      "has": "\\bf32 {x}\\b"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\bf32 {y}\\b"
+     }
+    }
+   ],
+   "replace": "{f}({a}, {b}, {k})"
+  }
+ ],
+ "children": {
+  "all": "m2c_leading_float_arguments_of_pointer_call_dropped"
+ }
+}
