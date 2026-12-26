@@ -17,7 +17,7 @@ use crate::scan::py_isspace;
 type Text = Vec<char>;
 
 const FAMILY: &str = "static_helper_opened";
-const LIMIT: usize = 20;
+const LIMIT: usize = 40;
 /// The longest helper worth writing out, in characters.
 const LONGEST: usize = 900;
 
@@ -106,8 +106,35 @@ fn arguments(clean: &[char], open: usize) -> Option<(Vec<(usize, usize)>, usize)
     Some((out, end))
 }
 
+/// The declarations a block starts with, and its statements with their initialisers as assignments.
+fn hoisted(block: &str) -> Option<(Vec<String>, String)> {
+    let chars = cs(block);
+    let one = re(&format!(r"\s*((?!return\b|goto\b)(?:(?:struct|unsigned|signed|volatile)\s+)*{IDENT}(?:\s*\*+\s*|\s+))({IDENT})\s*(=[^;]*)?;"));
+    let (mut at, mut names, mut sets) = (0, vec![], String::new());
+    while let Some(m) = one.match_at(&chars, at) {
+        let part = |s: usize, e: usize| chars[s..e].iter().collect::<String>();
+        let (kind, name) = (part(m[2]?, m[3]?), part(m[4]?, m[5]?));
+        names.push(format!("{}{}{name}", kind.trim(), if kind.trim().ends_with('*') { "" } else { " " }));
+        if let (Some(s), Some(e)) = (m[6], m[7]) {
+            let value = &chars[s..e];
+            // a second name after a comma, or a record's braces
+            if value.contains(&'{') || !arguments(&cs(&format!("({})", part(s, e))), 0).is_some_and(|a| a.0.len() == 1) {
+                return None;
+            }
+            sets += &format!("{name} {}; ", part(s, e).trim());
+        } else if m[6].is_none() && names.is_empty() {
+            return None;
+        }
+        at = m[1]?;
+    }
+    if names.is_empty() {
+        return None;
+    }
+    Some((names, sets + chars[at..].iter().collect::<String>().trim()))
+}
+
 /// The edits that write one call out; `plain`: an argument that is a name or a number stands for a parameter the helper never sets.
-fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: bool, taken: &[char]) -> Option<Vec<Edit>> {
+fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: bool, hoist: bool, taken: &[char]) -> Option<Vec<Edit>> {
     let clean = &part.clean;
     let (args, end) = arguments(clean, open)?;
     if args.len() != h.params.len() {
@@ -170,10 +197,17 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
         body = rename(&body, from, to);
         result = result.map(|r| rename(&r, from, to));
     }
-    let body: String = body.iter().collect::<String>().trim().to_string();
+    let mut body: String = body.iter().collect::<String>().trim().to_string();
+    let mut above = vec![];
+    if hoist {
+        let (declared, rest) = hoisted(&format!("{binds}{body}"))?;
+        above = declared.into_iter().map(|d| (part.opening + 1, part.opening + 1, cs(&format!("\n    {d};")))).collect();
+        (binds, body) = (String::new(), rest);
+    }
+    let with = |edits: Vec<Edit>| -> Option<Vec<Edit>> { Some(above.iter().cloned().chain(edits).collect()) };
     let after = (end..=stop).find(|&k| !py_isspace(clean[k]))?;
     if lead_from == at && after == stop {
-        return Some(vec![(at, stop + 1, cs(&format!("{{ {binds}{body} }}")))]);
+        return with(vec![(at, stop + 1, cs(&format!("{{ {binds}{body} }}")))]);
     }
     let result: String = result?.iter().collect();
     // `x = helper(..);`, the target a plain place
@@ -182,19 +216,19 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
         let (target, cast) = (text(&clean[m[2].unwrap()..m[3].unwrap()]), m[4].map_or(String::new(), |s| text(&clean[s..m[5].unwrap()])));
         let first = target.split(['-', '.']).next().unwrap_or("").trim().to_string();
         if !names.iter().any(|n| n.1.iter().collect::<String>() == first) {
-            return Some(vec![(lead_from, stop + 1, cs(&format!("{{ {binds}{body} {target} = {cast}({result}); }}")))]);
+            return with(vec![(lead_from, stop + 1, cs(&format!("{{ {binds}{body} {target} = {cast}({result}); }}")))]);
         }
     }
     // anywhere else: the result in a local of its own first, when nothing is done before the call
-    let ahead = &clean[start..at];
+    let ahead = &clean[lead_from..at];
     let loops = re(r"\b(?:while|for|do|case|default|else)\b").search(ahead, 0).is_some();
     // a call already closed was made first; one still open is made after its arguments
     let done = re(r"[\w\])]\s*\([^()]*\)|&&|\|\||\?|\+\+|--|=\s*[^=]*=").search(&rename(ahead, &cs("if"), &[]), 0).is_some();
     let declares = re(&format!(r"(?:(?:struct|unsigned|signed|const|volatile)\s+)*{IDENT}[\s*]+{IDENT}\s*(?:=|,)")).match_at(clean, start).is_some() && re(r"return\b").match_at(clean, start).is_none();
-    if loops || done || lead_from != start {
+    if loops || done {
         return None;
     }
-    if declares {
+    if declares && lead_from == start {
         // `T *p = helper(..)->m;`, the last declaration of its block: the declaration first, then the statements and the assignment
         let m = re(&format!(r"((?:(?:struct|unsigned|signed|const|volatile)\s+)*{IDENT}[\s*]+)({IDENT})\s*(=)")).match_at(clean, start)?;
         let next = (stop + 1..part.end).find(|&k| !py_isspace(clean[k]))?;
@@ -209,17 +243,20 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
         }
         let (kind, name): (String, String) = (clean[start..m[3]?].iter().collect(), clean[m[4]?..m[5]?].iter().collect());
         let own = (count + 1..).map(|n| format!("result_{n}")).find(|n| re(&format!(r"\b{n}\b")).search(taken, 0).is_none())?;
-        return Some(vec![
+        return with(vec![
             (part.opening + 1, part.opening + 1, cs(&format!("\n    {}{}{own};", h.kind, if h.kind.ends_with('*') { "" } else { " " }))),
             (start, m[7]?, cs(&format!("{kind}{name}; {{ {binds}{body} {own} = {result}; }} {name} ="))),
             (at, end, cs(&own)),
         ]);
     }
     let own = (count + 1..).map(|n| format!("result_{n}")).find(|n| re(&format!(r"\b{n}\b")).search(taken, 0).is_none())?;
-    Some(vec![
+    // the one statement of a loop or an arm: a block of its own
+    let (from, more) = if lead_from != start { ("{ ", " }") } else { ("", "") };
+    with(vec![
         (part.opening + 1, part.opening + 1, cs(&format!("\n    {}{}{own};", h.kind, if h.kind.ends_with('*') { "" } else { " " }))),
-        (start, start, cs(&format!("{{ {binds}{body} {own} = {result}; }} "))),
+        (lead_from, lead_from, cs(&format!("{from}{{ {binds}{body} {own} = {result}; }} "))),
         (at, end, cs(&own)),
+        (stop + 1, stop + 1, cs(more)),
     ])
 }
 
@@ -243,7 +280,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     // the caller's words; a helper's own names must not hide them
     let taken = slice(clean, part.opening, part.end).to_vec();
     let mut out: Vec<Text> = vec![];
-    for plain in [false, true] {
+    for (plain, hoist, shared) in [(false, false, false), (true, false, false), (false, true, false), (false, true, true)] {
         // every call of the function, then of one helper, then one by one
         let mut groups: Vec<Vec<usize>> = vec![];
         if known.len() > 1 {
@@ -256,12 +293,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             groups.extend((0..calls.len()).map(|k| vec![k]));
         }
         for group in groups {
+            if shared && group.len() < 2 {
+                continue;
+            }
             let mut edits: Vec<Edit> = vec![];
             for (n, &k) in group.iter().enumerate() {
                 let (callee, at, open) = &calls[k];
                 let Some(h) = of(callee) else { continue };
-                if let Some(more) = opened(&part, h, *at, *open, if group.len() > 1 { n } else { 0 }, plain, &taken) {
+                if let Some(more) = opened(&part, h, *at, *open, if group.len() > 1 && !shared { n } else { 0 }, plain, hoist, &taken) {
                     // two calls in one statement: the first only
+                    // locals the calls share are declared once
+                    let more: Vec<Edit> = more.into_iter().filter(|m| m.0 != part.opening + 1 || m.0 != m.1 || !edits.contains(m)).collect();
                     if more.iter().all(|m| edits.iter().all(|e| m.1 <= e.0 || e.1 <= m.0) && (m.0 == part.opening + 1 || edits.iter().all(|e| e.0 != m.0))) {
                         edits.extend(more);
                     }
@@ -312,6 +354,18 @@ mod tests {
         let out = all(&format!("{PICK}void f(T *a) {{\n    pick(a, 1)->m = 4;\n    if (pick(a, 2)->m) g(a);\n    if (a && pick(a, 3)->m) h(a);\n}}\n"));
         assert!(out[0].contains("T *result_1;") && out[0].contains("result_1 = p; } result_1->m = 4;") && out[0].contains("result_2 = p_2; } if (result_2->m) g(a);"), "{}", out[0]);
         assert!(out.iter().all(|t| t.contains("a && pick(a, 3)")), "a call that may not be made stays");
+    }
+
+    #[test]
+    fn a_loops_only_statement_gets_a_block() {
+        let out = all(&format!("{PICK}void f(T *a, s32 i) {{\n    for (; i; i--)\n        *pick(a, i) |= 4;\n}}\n"));
+        assert!(out[0].contains("for (; i; i--)\n        { { T *p = a;") && out[0].contains("result_1 = p; } *result_1 |= 4; }\n}"), "{}", out[0]);
+    }
+
+    #[test]
+    fn the_helpers_locals_can_be_the_functions_and_shared_by_two_calls() {
+        let out = all(&format!("{PICK}void f(T *a, T *x) {{\n    x = pick(a, 3);\n    x = pick(x, 4);\n}}\n"));
+        assert!(out.iter().any(|t| t.contains("T *p;\n    u32 k;\n    u32 n;\n    { p = a; k = 3; n = p->n; if (n) p = p->next + k; x = (p); }\n    { p = x; k = 4; n = p->n;")), "{out:#?}");
     }
 
     #[test]

@@ -371,6 +371,17 @@ fn set_arguments(source: &[char], l: &Locals, declarations: &[char], out: &mut V
             from = k + 1;
             count += 1;
             let text = &clean[a..z];
+            // an address the program names or writes as a number, in a free pointer or word
+            let address = re(&format!(r"(\([\w\s]+\*+\s*\)\s*)*(?:&\s*({IDENT})|(?<=\))\s*{NUMBER})\s*\Z")).match_at(slice(clean, 0, z), a).filter(|m| m[4].is_none() || l.known(&clean[m[4].unwrap()..m[5].unwrap()], a).is_none());
+            if address.is_some() {
+                let given: String = l.part.source[a..z].iter().collect::<String>().trim().to_string();
+                for (k, v) in l.vars.iter().enumerate() {
+                    if !v.pinned && v.bytes() == Some(4) && l.known(&v.name, open) == Some(k) && !s.reads.contains(&k) && !s.writes.contains(&k) && !s.live_out.contains(&k) {
+                        out.push((3, edit(source, &[(a, z, cs(&format!("(void *) ({} = ({}) {given})", v.name.iter().collect::<String>(), v.spelled())))])));
+                    }
+                }
+                continue;
+            }
             // something computed, and a number: arithmetic on what is loaded or cast
             if text.is_empty() || re(r"[-+*|&^]|<<|>>").search(text, 1.min(text.len())).is_none() || re(r"(?<![=!<>])=(?!=)|\+\+|--|\*\s*\)|\{").search(text, 0).is_some() {
                 continue;
@@ -599,6 +610,14 @@ mod tests {
         assert!(out.iter().any(|t| t.contains("v = (u32) (((R *) o)->s); if (8 & M2C_FIELD(((void*) v), u8 *, 0xC))")), "{out:#?}");
         let out = all("typedef struct S { u8 m; } S;\ntypedef struct { S *s; } T;\nvoid f(T *o) {\n    u32 v;\n    if (8 & o->s->m) {\n        v = g();\n        h(v);\n    }\n}\n");
         assert!(out.iter().any(|t| t.contains("v = (u32) o->s; if (8 & ((S*) v)->m)")), "{out:#?}");
+    }
+
+    #[test]
+    fn an_address_argument_is_set_in_a_free_pointer() {
+        let out = all("void f(T *o) {\n    u32 *v;\n    T *q = g((u16 **)0x3000, &bank);\n    v = o->z;\n    h(v, q, &o);\n}\n");
+        assert!(out.iter().any(|t| t.contains("g((u16 **)0x3000, (void *) (v = (u32 *) &bank));")), "{out:#?}");
+        assert!(out.iter().any(|t| t.contains("g((void *) (v = (u32 *) (u16 **)0x3000), &bank);")), "{out:#?}");
+        assert!(!out.iter().any(|t| t.contains(") &o)")), "{out:#?}");
     }
 
     #[test]
