@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "counted_for_literal_bound_not_equal",
+  "description": "A counted `for (i = 0; i < 8; i++)` with a literal bound, written `i != 8` where the target keeps the bound in a register (`addiu $t2, $zero, 8`) and closes the loop with `bne $t0, $t2`: GCC tests `i < 8` with `slti` and needs no register for it. The values are the same: the counter starts at a smaller literal, steps by one and is neither written nor addressed in the body. Offered only when the target has the literal in a register that a `bne` or `bnel` reads and has no `slti` or `sltiu` against it. Case: a 55-instruction N64 LZ decompressor's eight-flag loop (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), 575 -> 20, exact with the copy loop's count stepped first.",
+  "families": [
+    "counted_for_literal_bound_not_equal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<v>@IDENT@) = (?P<a>\\d+); (?P=v) < (?P<n>\\d+); (?:(?P=v)\\+\\+|\\+\\+(?P=v)|(?P=v) \\+= 1)\\)(?P<body> \\{\\n(?:(?!\\b(?P=v) ?(?:=[^=]|[-+*/&|^]=|<<=|>>=|\\+\\+|--)|(?:\\+\\+|--|&) ?(?P=v)\\b)[\\s\\S])*?\\n(?P=lead)\\})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "n",
+            "op": ">=",
+            "than": "a"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, 0x{=n:X}$[\\s\\S]*?^bnel? (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+),"
+        }
+      ],
+      "replace": "{lead}for ({v} = {a}; {v} != {n}; {v}++){body}"
+    }
+  ],
+  "children": {
+    "all": "counted_for_literal_bound_not_equal"
+  }
+}
