@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "scaled_index_field_store_through_pointer_member",
+  "description": "A word stored through a field macro at a scaled index plus an offset, `F32P(obj + idx * 4, 0x8C) = v;` (or `M2C_FIELD(obj + (idx * 4), s32 *, 0x8C) = v;`), as if the array were inside the object, where the target loads a pointer from that offset and indexes it (`lw $v0, 0x8c($v0); .. addu $v1, $v1, $v0; .. sw $a0, 0($v1)`): the store goes through the pointer member, with the value in a block-local first, so its loads come before the object's. The guard asks the target for the pointer's load, so the draft was another program. Case: a 335-instruction N64 animation command player (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 765 -> 0; without the local for the value the block's loads stay in another order.",
+  "families": [
+    "scaled_index_field_store_through_pointer_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<macro>[A-Z]\\w*)\\((?P<base>@IDENT@(?:@PARENS@)?) \\+ \\(?(?P<idx>@IDENT@(?:@PARENS@)?) \\* 4\\)?(?P<type>, @IDENT@ \\*)?, (?P<k>0x[0-9A-Fa-f]+)\\) = (?P<value>[^;{}=]+);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), {k}\\((?P=r)\\)\\n[^`]{0,160}?\\baddu (?P<a>\\$\\w+), (?:\\$\\w+, (?P=r)|(?P=r), \\$\\w+)\\n[^`]{0,80}?sw \\$\\w+, (?:0x0)?\\((?P=a)\\)"
+        }
+      ],
+      "replace": "{lead}{ s32 __element_value = {value}; (*(__typeof__({macro}({base}{type}, {k})) **) &{macro}({base}{type}, {k}))[{idx}] = __element_value; }"
+    }
+  ],
+  "children": {
+    "all": "scaled_index_field_store_through_pointer_member"
+  }
+}
