@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "scan_retest_failure_label_as_returns",
+  "description": "m2c's value found by a scan, its failure label shared by every arm and its join storing the result: `if (T != 0) { v = T; ..goto M;.. J: r = v; } else { M: r = K; } } return r;`, written with the failure as returns and the end mark tested first: `if (T == 0) { return K; } v = T; ..return K;.. J: return v;`. The draft's second test of the value (`{ u32 compared = T; if (compared != 0) { v = compared; .. } else { goto M; } }`) is dropped with it. GCC then keeps the value in the register it is returned in and lays the failure out once. Follows `goto_scan_loop_then_retest`. Case: a 60-instruction GBA message classifier (gcc-3.0-gba -Os), 965 -> 420.",
+  "families": [
+    "scan_retest_failure_label_as_returns"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<t>[^;{}\\n]+) != 0\\)\\s*\\{[ \\t]*\\n[ \\t]*\\{ u32 (?P<c>@IDENT@) = (?P<e>[^;{}\\n]+);\\s*if \\((?P=c) != 0\\)\\s*\\{\\s*(?P<v>@IDENT@) = (?P=c);[ \\t]*\\n(?P<body>@BODY@)(?<=\\n)[ \\t]*(?P<r>@IDENT@) = (?P=v);\\s*\\}\\s*else\\s*\\{\\s*goto (?P<m>@IDENT@);\\s*\\}\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=m):\\s*(?P=r) = (?P<k>-?(?:\\d+|0x[0-9A-Fa-f]+)U?);[ \\t]*\\n[ \\t]*\\}(?=[ \\t\\n}]*\\n[ \\t]*return (?P=r);\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{r}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\bgoto {m};",
+          "replace": "return {k};"
+        }
+      ],
+      "replace": "{lead}if ({t} == 0) {\n{lead}    return {k};\n{lead}}\n{lead}{v} = {e};\n{body}{lead}return {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<t>[^;{}\\n]+) != 0\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n(?P<body>@BODY@)(?<=\\n)[ \\t]*(?P<r>@IDENT@) = (?P=v);\\s*\\}\\s*else\\s*\\{\\s*(?P<m>@IDENT@):\\s*(?P=r) = (?P<k>-?(?:\\d+|0x[0-9A-Fa-f]+)U?);[ \\t]*\\n[ \\t]*\\}(?=[ \\t\\n}]*\\n[ \\t]*return (?P=r);\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{r}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\bgoto {m};",
+          "replace": "return {k};"
+        }
+      ],
+      "replace": "{lead}if ({t} == 0) {\n{lead}    return {k};\n{lead}}\n{lead}{v} = {e};\n{body}{lead}return {v};"
+    }
+  ],
+  "children": {
+    "all": "scan_retest_failure_label_as_returns"
+  }
+}
