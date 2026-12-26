@@ -72,7 +72,11 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, 
             result.push((FAMILY.chars().collect(), text));
         }
     }
-    if let Some(child) = address_scalars(source, &clean, opening, end, &marks) {
+    // a word the compiler spilled keeps the upper half of 8 bytes on a big-endian target: the array ends below them
+    if let Some(child) = address_scalars(source, &clean, opening, end, &marks, true) {
+        result.insert(0, (FAMILY.chars().collect(), child));
+    }
+    if let Some(child) = address_scalars(source, &clean, opening, end, &marks, false) {
         // The buffer it just sized may still have m2c's filler after it: offer the filler moved above it too.
         for more in variants(&child, name, asm).unwrap_or_default() {
             if more.1 != child && !padded.contains(&more) {
@@ -118,20 +122,22 @@ fn pad_above(source: &[char], clean: &[char], at: usize, end: usize, offset: i12
 /// A text buffer m2c declared as one scalar (`u8 sp18;`, then only `&sp18` handed to calls) is an array that runs to
 /// the next stack home: a crash screen's two 0x100-byte sprintf buffers, without which the frame is 0x200 short. All
 /// such scalars in one child, since the frame agrees only with every one of them sized.
-fn address_scalars(source: &[char], clean: &[char], opening: usize, end: usize, marks: &[i128]) -> Option<S> {
+fn address_scalars(source: &[char], clean: &[char], opening: usize, end: usize, marks: &[i128], spilled: bool) -> Option<S> {
     let scalar = re_m(r"^[ \t]*([A-Za-z_]\w*)\s+(sp([0-9A-Fa-f]{1,4}))\s*;");
     let homes: Vec<i128> = finditer(&re_m(r"^[ \t]*[A-Za-z_][\w \t*]*?\bsp([0-9A-Fa-f]{1,4})\b\s*[;\[=]"), clean, opening, end)
         .iter()
         .filter_map(|h| i128::from_str_radix(&clean[h[2]?..h[3]?].iter().collect::<String>(), 16).ok())
         .collect();
     let mut edits: Vec<(usize, usize, S)> = vec![];
+    let mut halves = false;
     for hit in finditer(&scalar, clean, opening, end) {
         let g = |k: usize| &clean[hit[2 * k].unwrap()..hit[2 * k + 1].unwrap()];
         let (kind, var, off_text) = (g(1), g(2), g(3));
         let Some(size) = size_of(&kind.iter().collect::<String>()) else { continue };
         let offset = i128::from_str_radix(&off_text.iter().collect::<String>(), 16).ok()?;
         let Some(later) = marks.iter().chain(homes.iter()).copied().filter(|&m| m > offset).min() else { continue };
-        let room = later - offset;
+        let half = spilled && later % 8 == 4 && offset % 8 == 0 && !homes.contains(&later);
+        let room = later - offset - if half { 4 } else { 0 };
         // Under 16 bytes an address-taken scalar is an ordinary out-parameter and its padding.
         if !(16..=0x400).contains(&room) || room % size != 0 {
             continue;
@@ -151,13 +157,14 @@ fn address_scalars(source: &[char], clean: &[char], opening: usize, end: usize, 
         if amps.is_empty() || amps.len() != mentions.len() {
             continue;
         }
+        halves |= half;
         let after = hit[5].unwrap();
         edits.push((after, after, format!("[0x{:X}]", room / size).chars().collect()));
         for (&at, m) in amps.iter().zip(&mentions) {
             edits.push((at, m[0].unwrap(), vec![]));
         }
     }
-    if edits.is_empty() {
+    if edits.is_empty() || spilled && !halves {
         return None;
     }
     edits.sort();
@@ -187,6 +194,15 @@ mod tests {
         let src = "void f(void)\n{\n    u8 sp18;\n    u8 sp118;\n    u32 sp218;\n\n    g(&sp18);\n    p = (s8 *) &sp118;\n    h(1, &sp218);\n}\n";
         let want = "void f(void)\n{\n    u8 sp18[0x100];\n    u8 sp118[0x100];\n    u32 sp218;\n\n    g(sp18);\n    p = (s8 *) sp118;\n    h(1, &sp218);\n}\n";
         assert_eq!(run(src, ASM), vec![want.to_string()]);
+    }
+
+    /// `sw $t0, 0x24($sp)` is a spill: its 8 bytes start at 0x20.
+    #[test]
+    fn an_array_ends_below_a_spilled_words_slot() {
+        let src = "void f(void)\n{\n    u8 sp10;\n\n    g(&sp10);\n}\n";
+        let want = |n: &str| format!("void f(void)\n{{\n    u8 sp10[{n}];\n\n    g(sp10);\n}}\n");
+        assert_eq!(run(src, "addiu $a0, $sp, 0x10\nsw $t0, 0x24($sp)\n"), vec![want("0x14"), want("0x10")]);
+        assert_eq!(run(src, "addiu $a0, $sp, 0x10\nsw $s0, 0x20($sp)\n"), vec![want("0x10")]);
     }
 
     #[test]

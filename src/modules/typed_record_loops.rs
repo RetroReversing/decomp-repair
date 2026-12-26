@@ -923,7 +923,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     if twice || raw || size(&func.body) > 2500 {
         return None;
     }
-    let cx = Cx { unit, vars, func_params: func.params.iter().map(|p| p.name.clone()).collect() };
+    let mut cx = Cx { unit, vars, func_params: func.params.iter().map(|p| p.name.clone()).collect() };
     // the declarations go to the top; what they set becomes a statement
     let mut body = vec![];
     let mut decls = vec![];
@@ -956,6 +956,10 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     settle(&mut body, &cx);
     say_widths(&mut body, &cx, asm);
     say_bytes(&mut body, &cx, &immediates(asm));
+    signed_counters(&body, &mut cx);
+    let mut places = addresses(&cx, asm);
+    renamed(&body, &cx, asm, &mut places);
+    say_narrow(&mut body, &cx, &places);
     after_call(&mut body, &cx, &slot_steps(asm));
     let original = body.clone();
     func.body = vec![S::Decl(decls)];
@@ -966,9 +970,15 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     // `&sp10` walked over: what m2c calls sp14, sp18... above it may be more of the same array
     let lowest = keep.iter().filter(|n| cx.vars.get(*n).map_or(false, |t| t.dims.is_empty())).filter_map(|n| stack_offset(n)).min();
     if let Some(low) = lowest {
-        keep.extend(cx.vars.keys().filter(|n| stack_offset(n).map_or(false, |at| at > low)).cloned());
+        // (one that steps is a variable the compiler had no register for, not the rest of an array)
+        let mut steps = Names::new();
+        each(&body, &mut |s| {
+            if let Some((x, _)) = step_of(s, &cx) {
+                steps.insert(x);
+            }
+        });
+        keep.extend(cx.vars.keys().filter(|n| stack_offset(n).map_or(false, |at| at > low) && !steps.contains(*n)).cloned());
     }
-    let places = addresses(&cx, asm);
     let mut bounds = BTreeSet::new();
     let named = asm.split("%lo(").skip(1).filter_map(|x| x.split(')').next()).map(|x| x.to_string()).collect();
     for line in asm.lines() {
@@ -1801,6 +1811,101 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
 }
 
 /// Globals where their names say, the others and the locals in memory far apart.
+/// `u32 var_s2;` that every test reads as `(s32) var_s2 < 5`: m2c took the type from a call it is passed to, and the
+/// target compares it signed. It is an `s32`.
+fn signed_counters(body: &[S], cx: &mut Cx) {
+    let mut tests: BTreeMap<String, [usize; 2]> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        let E::Bin("<" | ">" | "<=" | ">=" | "/" | "%" | ">>", a, b) = e else { return };
+        for (x, y) in [(a, b), (b, a)] {
+            match &**x {
+                E::Cast(t, n) if *t == Ty::of("s32") && matches!((&**n, &**y), (E::Id(_), E::Num(..))) => tests.entry(show(n)).or_default()[0] += 1,
+                x => walk(x, &mut |e| {
+                    if let E::Id(n) = e {
+                        tests.entry(n.clone()).or_default()[1] += 1;
+                    }
+                }),
+            }
+        }
+    });
+    for (n, [signed, other]) in tests {
+        if signed > 0 && other == 0 && !cx.func_params.contains(&n) && cx.vars.get(&n) == Some(&Ty::of("u32")) {
+            cx.vars.insert(n, Ty::of("s32"));
+        }
+    }
+}
+
+/// A symbol the source calls by another name than the target does: the one the target counts from by the same distances
+/// (`%lo(D_80010000 + 0x2)` and `&gTable + 2`), when one symbol of each fits.
+fn renamed(body: &[S], cx: &Cx, asm: &str, places: &mut BTreeMap<String, i64>) {
+    let mut at: BTreeMap<String, BTreeSet<i64>> = BTreeMap::new();
+    for line in asm.lines() {
+        let Some(k) = line.find("%lo(") else { continue };
+        let inside = line[k + 4..].split(')').next().unwrap_or("");
+        if let Some((n, k)) = inside.split_once('+') {
+            if let (true, Some(k)) = (address_of_name(n.trim()).is_some() && !cx.unit.globals.contains_key(n.trim()), number(k.trim())) {
+                at.entry(n.trim().to_string()).or_default().insert(k);
+            }
+        }
+    }
+    if at.is_empty() {
+        return;
+    }
+    let mut from: BTreeMap<String, BTreeSet<i64>> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if !matches!(e, E::Bin("+", ..)) {
+            return;
+        }
+        let l = cx.lin(e);
+        let mut names = l.t.iter().filter_map(|(a, k)| match a {
+            E::Un("&", x) if *k == 1 => match &**x {
+                E::Id(n) if !cx.is_local(n) && !places.contains_key(n) => Some(n.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        if let Some(n) = names.next() {
+            from.entry(n).or_default().insert(l.c);
+        }
+    });
+    let fits: Vec<(&String, &String)> = from.iter().flat_map(|(n, k)| at.iter().filter(|(_, j)| j.is_subset(k)).map(move |(d, _)| (n, d))).collect();
+    for (n, d) in &fits {
+        if fits.iter().filter(|f| f.0 == *n || f.1 == *d).count() == 1 {
+            places.insert(n.to_string(), address_of_name(d).unwrap());
+        }
+    }
+}
+
+/// `*(&t + 1 + off)` through a symbol with no type, at a place no word can be: a halfword, or a byte.
+fn say_narrow(body: &mut Vec<S>, cx: &Cx, places: &BTreeMap<String, i64>) {
+    let set = assigned(body, cx);
+    fn go(e: E, by: &dyn Fn(&E) -> Option<Ty>) -> E {
+        let to = by(&e);
+        match (to, map_kids(e, &mut |k| go(k, by))) {
+            (Some(t), E::Un(op, p)) => un(op, cast(t.pointer(), *p)),
+            (_, e) => e,
+        }
+    }
+    let by = |e: &E| {
+        let E::Un("*", p) = e else { return None };
+        if !matches!(cx.ty(p), Some(t) if t.ptr == 1 && matches!(t.base.as_str(), "M2C_UNK" | "s32")) {
+            return None;
+        }
+        let mut l = cx.lin(p);
+        let k = l.t.iter().position(|(a, k)| *k == 1 && matches!(a, E::Un("&", x) if matches!(&**x, E::Id(n) if cx.unit.globals.get(n).map_or(false, |t| t.base == "M2C_UNK" && t.ptr == 0))))?;
+        let n = show(&l.t.remove(k).0).trim_start_matches('&').to_string();
+        l.c += places.get(&n).copied().unwrap_or(0) & 3;
+        match grain(&l, cx, &set, 3) & 3 {
+            0 => None,
+            2 => Some(Ty::of("s16")),
+            _ => Some(Ty::of("u8")),
+        }
+    };
+    let mut new = body.clone();
+    map_body(&mut new, &mut |e| go(e, &by));
+    *body = new;
+}
+
 fn placed(p: &Prepared, n: &str) -> i64 {
     p.places.get(n).copied().or(address_of_name(n)).unwrap_or_else(|| {
         if let (Some(at), true) = (stack_offset(n), p.cx.vars.contains_key(n)) {
@@ -1936,13 +2041,34 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
     let mut out = String::new();
     let mut at = 0;
     let mut placed = decl.is_empty();
+    // a record of a type the source declares only further down goes right above the function
+    let words = |text: &str| lex(&cs(text)).unwrap_or_default().into_iter().filter_map(|(t, _, _)| if let T::Id(w) = t { Some(w) } else { None }).collect::<Vec<_>>();
+    let needed: BTreeSet<String> = words(&decl).into_iter().collect();
+    let above = {
+        let (mut depth, mut from, mut name, mut found) = (0i32, None, String::new(), 0);
+        for (t, at, _) in lex(source)?.into_iter().take_while(|t| t.1 < p.func.start) {
+            match t {
+                T::Id(w) if w == "typedef" && depth == 0 => from = Some(at),
+                T::Id(w) => name = w,
+                T::P("{") => depth += 1,
+                T::P("}") => depth -= 1,
+                T::P(";") if depth == 0 => {
+                    if from.take().is_some() && needed.contains(&name) {
+                        found = at;
+                    }
+                }
+                _ => {}
+            }
+        }
+        found
+    };
     for t in &p.cx.unit.tops {
         if !t.is_extern || t.start < at || !t.vars.iter().any(|v| layout.merged.contains(&v.name)) {
             continue;
         }
         out.push_str(&s(at, t.start));
         let mut one = vec![];
-        if !placed {
+        if !placed && t.start >= above {
             one.push(decl.trim_end().to_string());
             placed = true;
         }
@@ -1965,9 +2091,10 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
         out.push('\n');
     }
     let from = out.len();
-    // a counter that became a halfword
+    // a counter that became a halfword, or a signed one
     let cut = |v: &Var| match p.cx.vars.get(&v.name) {
         Some(t) if *t == Ty::of("s16") && p.cx.unit.plain(&v.ty) != *t => t.clone(),
+        Some(t) if *t == Ty::of("s32") && v.ty == Ty::of("u32") => t.clone(),
         _ => v.ty.clone(),
     };
     let typed = |v: &Var| layout.typed.get(&v.name).or_else(|| layout.typed.get(&format!("&{}", v.name)).filter(|t| t.name == v.name)).map_or_else(|| cut(v), |t| t.ty.clone());
@@ -2287,6 +2414,128 @@ void func_1(void) {
 }
 "#, "");
         assert!(made.iter().any(|t| t.contains("s16 var_v0;") && t.contains("D_80200000[var_v0].unk4 = -1;")), "{made:?}");
+    }
+
+    /// A type of the source that a member has, declared below the symbols.
+    #[test]
+    fn records_come_after_the_types_they_use() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200010[];
+typedef struct { s32 w[4]; } four_words;
+void func_1(void) {
+    s32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    do {
+        *(four_words *)(D_80200000 + var_v1) = *(four_words *)(D_80200010 + var_v1);
+        var_v0 += 1;
+        var_v1 += 0x20;
+    } while (var_v0 < 0x10);
+}
+"#, "");
+        assert!(!made.is_empty());
+        for t in &made {
+            let (Some(a), Some(b)) = (t.find("} four_words;"), t.find("    four_words unk0;")) else { panic!("{t}") };
+            assert!(a < b, "{t}");
+        }
+    }
+
+    /// m2c counts from a symbol it has no type for in bytes (`&D_80200000 + 2 + 0xA`), gives every read of it a word, and
+    /// keeps a `void *` and an offset the compiler spilled beside the counter.
+    #[test]
+    fn untyped_symbols_count_in_bytes() {
+        let made = run(r#"typedef s32 M2C_UNK;
+extern M2C_UNK gTable;
+extern M2C_UNK D_80200014;
+extern M2C_UNK gLinks;
+u8 *func_2(u8 *, u8 *);
+void func_3(void *);
+void func_1(void) {
+    u8 sp10;
+    void *sp24;
+    s32 sp2C;
+    s32 var_s0;
+    s32 var_s1;
+    u8 *var_s6;
+
+    var_s0 = 0;
+    var_s1 = 0;
+    var_s6 = &gTable + 2;
+    sp24 = &gTable + 2 + 0xA;
+    sp2C = 0;
+    do {
+        func_2(var_s6, &sp10);
+        *(&gTable + 1 + var_s1) = *(&gTable + 1 + var_s1) | 1;
+        *(&D_80200014 + var_s1) = 0;
+        *(s32 *) sp24 = 5;
+        *(&gLinks + sp2C) = 0;
+        var_s0 += 1;
+        var_s1 += 0x20;
+        var_s6 += 0x20;
+        sp24 += 0x20;
+        sp2C += 0x30;
+    } while (var_s0 < 4);
+}
+"#, "");
+        assert!(!made.is_empty());
+        assert!(made[0].contains("gTable[var_s0].unk1 |= 1;"), "{}", made[0]);
+        assert!(made[0].contains("func_2((u8 *) &gTable[var_s0].unk2, &sp10)") || made[0].contains("gTable[var_s0].unk2"), "{}", made[0]);
+        assert!(made[0].contains("gTable[var_s0].unkC = 5;"), "{}", made[0]);
+        assert!(made[0].contains("gLinks[var_s0].unk0 = 0;"), "{}", made[0]);
+        assert!(!made[0].contains("sp24") && !made[0].contains("sp2C"), "{}", made[0]);
+    }
+
+    #[test]
+    fn a_counter_tested_signed_is_signed() {
+        let made = run(r#"extern u8 D_80200000[];
+extern u8 D_80200004[];
+void func_2(u32);
+void func_1(void) {
+    u32 var_v0;
+    s32 var_v1;
+
+    var_v0 = 0;
+    var_v1 = 0;
+    do {
+        func_2(var_v0);
+        *(s32 *)(D_80200000 + var_v1) = 0;
+        *(s16 *)(D_80200004 + var_v1) = 1;
+        var_v0 += 1;
+        var_v1 += 8;
+    } while ((s32) var_v0 < 0x10);
+}
+"#, "");
+        assert!(!made.is_empty() && made[0].contains("    s32 var_v0;"), "{made:?}");
+    }
+
+    #[test]
+    fn a_renamed_symbol_is_the_one_counted_from_by_the_same_distance() {
+        let s = |t: &str| cs(t);
+        let source = r#"typedef s32 M2C_UNK;
+extern M2C_UNK gTable;
+extern M2C_UNK D_80200014;
+void func_2(u8 *);
+void func_1(void) {
+    s32 var_s0;
+    s32 var_s1;
+    u8 *var_s6;
+
+    var_s0 = 0;
+    var_s1 = 0;
+    var_s6 = &gTable + 2;
+    do {
+        func_2(var_s6);
+        *(&D_80200014 + var_s1) = 0;
+        var_s0 += 1;
+        var_s1 += 0x20;
+        var_s6 += 0x20;
+    } while (var_s0 < 4);
+}
+"#;
+        let made: Vec<String> = variants(&s(source), &s("func_1"), &s(""), &s("addiu $s6, $s6, %lo(D_80200000 + 0x2)\n")).into_iter().map(|(_, t)| t.into_iter().collect()).collect();
+        assert!(!made.is_empty() && made[0].contains("gTable[var_s0].unk14 = 0;"), "{made:?}");
     }
 
     #[test]
