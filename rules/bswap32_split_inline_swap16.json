@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "bswap32_split_inline_swap16",
+  "description": "A single-expression 32-bit byte-swap `v = ((((a & 0xFF) << 8) | ((a & 0xFF00) >> 8)) << 16) | ((((a >> 16) & 0xFF) << 8) | (a >> 24));` rewritten using a `static inline u32` 16-bit byte-swap helper split across two statements: `v = __bswap16_r(a) << 16; v |= __bswap16_r(a >> 16);`. Under KMC GCC 2.7.2 -O2 -g, the single expression merges/reorders the `srl 16` shift above the low-half swap and shifts `a >> 8` instead of `a >> 16; a >> 8`. Case: rainbow-six `func_8001D4C0` (20 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 550 -> 0 (710 default).",
+  "families": [
+    "bswap32_split_inline_swap16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "sll",
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\(\\((?P<a>@IDENT@)[ \\t]*&[ \\t]*0x[Ff][Ff]\\)[ \\t]*<<[ \\t]*8\\)[ \\t]*\\|[ \\t]*\\(\\((?P=a)[ \\t]*&[ \\t]*0x[Ff][Ff]00\\)[ \\t]*>>[ \\t]*8\\)\\)[ \\t]*<<[ \\t]*16\\)[ \\t]*\\|[ \\t]*\\(\\(\\(\\((?P=a)[ \\t]*>>[ \\t]*16\\)[ \\t]*&[ \\t]*0x[Ff][Ff]\\)[ \\t]*<<[ \\t]*8\\)[ \\t]*\\|[ \\t]*\\(\\((?P=a)[ \\t]*>>[ \\t]*24\\)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "(?i)srl \\$\\w+, \\$\\w+, (?:16|0x10)\\s*\\n\\s*andi \\$\\w+, \\$\\w+, 0xff\\s*\\n\\s*sll \\$\\w+, \\$\\w+, 8\\s*\\n\\s*srl \\$\\w+, \\$\\w+, 8"
+        }
+      ],
+      "replace": "{ind}{v} = __bswap16_r({a}) << 16;\n{ind}{v} |= __bswap16_r({a} >> 16);"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__bswap16_r\\s*\\(\\s*u32\\b",
+    "text": "static inline u32 __bswap16_r(u32 x) {\n    return ((x & 0xFF) << 8) | ((x & 0xFF00) >> 8);\n}\n"
+  },
+  "children": {
+    "all": "bswap32_split_inline_swap16"
+  }
+}
