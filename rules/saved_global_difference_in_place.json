@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "saved_global_difference_in_place",
+  "description": "A global's old value saved in a local, and at the end its difference with the global's new value stored to a halfword member: `t = G; a = p->x; F &= M; ... p->d = (s16) (t - G);` written as `a = p->x; F &= M; t = G; ... t -= G; p->d = t;`. The target subtracts in the saved register itself (`subu $s0, $s0, $v0; sh $s0`), where the one-expression spelling takes a new register for the result (`subu $v0, $s0, $v0; sh $v0`). A local set twice is no longer a single-set pseudo, so the first scheduler moves its load to the head of its block: the load therefore goes after the assignments that follow it, in the same child (the subtraction alone is worse). Case: a 70-instruction N64 function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 10 -> 270 with the subtraction alone, 0 with both; 272 children of the existing families and 53 merged pairs scored 10 or worse.",
+  "families": [
+    "saved_global_difference_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<load>(?P<t>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;)[ \\t]*\\n(?P<run>(?:(?![^\\n]*\\b(?:(?P=t)|(?P=g)|return|break|goto|continue)\\b)(?![^\\n]*@IDENT@\\s*\\([^)\\n]*\\)\\s*;)[ \\t]*[^\\n{}:;=]*[^\\n{}:;=!<>]=[^\\n{}:;=][^\\n{}:;]*;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?:(?P=t)|(?P=g)|return|break|goto|continue)\\b)(?![^\\n]*@IDENT@\\s*\\([^)\\n]*\\)\\s*;)[ \\t]*[^\\n{}:;=]*[^\\n{}:;=!<>]=[^\\n{}:;=][^\\n{}:;]*;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?:(?P=t)|(?P=g)|return|break|goto|continue)\\b)(?![^\\n]*@IDENT@\\s*\\([^)\\n]*\\)\\s*;)[ \\t]*[^\\n{}:;=]*[^\\n{}:;=!<>]=[^\\n{}:;=][^\\n{}:;]*;[ \\t]*\\n)?(?:(?![^\\n]*\\b(?:(?P=t)|(?P=g)|return|break|goto|continue)\\b)(?![^\\n]*@IDENT@\\s*\\([^)\\n]*\\)\\s*;)[ \\t]*[^\\n{}:;=]*[^\\n{}:;=!<>]=[^\\n{}:;=][^\\n{}:;]*;[ \\t]*\\n)?)(?P<mid>(?:(?!\\b(?P=t) ?(?:[-+*/|&^]|<<|>>)?=(?!=))[\\s\\S])*?)^(?P<in>[ \\t]*)(?P<dst>[^\\n;{}=]+?)\\s*=\\s*(?:\\(\\s*@INTEGER@\\s*\\)\\s*)?\\(?\\s*(?P=t)\\s*-\\s*(?P=g)\\s*\\)?\\s*;(?![\\s\\S]*?\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:u16|s16|u32|s32|int|short|unsigned short|unsigned int)"
+          }
+        },
+        {
+          "asm_matches": "^subu (?P<r>\\$s\\d), (?P=r), \\$\\w+\\n(?:[^\\n]*\\n)?sh (?P=r), "
+        }
+      ],
+      "replace": "{run}{lead}{load}\n{mid}{in}{t} -= {g};\n{in}{dst} = {t};"
+    }
+  ],
+  "children": {
+    "all": "saved_global_difference_in_place"
+  }
+}
