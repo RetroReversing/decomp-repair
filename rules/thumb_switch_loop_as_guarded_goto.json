@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_switch_loop_as_guarded_goto",
+  "description": "A loop around a `switch` whose target loads the same literal from the pool in more than one case, `ldr r3, =0x0FFFFFFF` twice: the loop optimizer did not hoist it, as it does for a `while` (into a spare high register, or a spill slot it then reloads). The loop written as a guarded `goto` loop, `if (c) { loop: ..; if (c) goto loop; }`, has no loop note. A GBA command list builder (gcc-3.0-gba -O2 -mthumb), 1750 -> 1045, 0 with its two companions.",
+  "families": [
+    "thumb_switch_loop_as_guarded_goto",
+    "thumb_switch_loop_as_guarded_goto_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while \\((?P<cond>[^\\n{}]+)\\) \\{\\n(?P<body>[\\s\\S]*?\\bswitch \\([\\s\\S]*?\\n)(?P=lead)\\}\\n",
+      "where": [
+        {
+          "asm_matches": "^ldr r\\d+, (?P<lit>[^\\[\\n ]+)[^\\n]*\\n[\\s\\S]*^ldr r\\d+, (?P=lit)(?![\\w.])"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond}) {\n{lead}switch_loop:\n{body}{lead}    if ({cond}) goto switch_loop;\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "thumb_switch_loop_as_guarded_goto",
+    "each": {
+      "family": "thumb_switch_loop_as_guarded_goto_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
