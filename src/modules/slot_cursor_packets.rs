@@ -61,7 +61,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     sdk: false,
 };
 
-fn sets(s: &S) -> Option<(&str, &E)> {
+pub(super) fn sets(s: &S) -> Option<(&str, &E)> {
     match s {
         S::Expr(E::Asg("=", a, v)) => match &**a {
             E::Id(n) => Some((n, v)),
@@ -72,7 +72,7 @@ fn sets(s: &S) -> Option<(&str, &E)> {
 }
 
 /// Everything a statement and the ones in it write by name.
-fn assigned(s: &S) -> BTreeSet<String> {
+pub(super) fn assigned(s: &S) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     each_expr(std::slice::from_ref(s), &mut |e| match e {
         E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--" | "&", a) => {
@@ -91,13 +91,13 @@ fn mentions(s: &S, names: &BTreeSet<String>) -> bool {
     y
 }
 
-fn effects(e: &E) -> bool {
+pub(super) fn effects(e: &E) -> bool {
     let mut y = false;
     walk(e, &mut |x| y |= matches!(x, E::Call(..) | E::Asg(..) | E::Post(..) | E::Un("++" | "--", _)));
     y
 }
 
-fn leaves(s: &S) -> bool {
+pub(super) fn leaves(s: &S) -> bool {
     let mut y = false;
     each(std::slice::from_ref(s), &mut |x| y |= matches!(x, S::Goto(_) | S::Label(_) | S::Return(_) | S::Break | S::Continue | S::Case(_) | S::Default));
     y
@@ -504,7 +504,7 @@ fn is_packet(s: &S) -> bool {
 }
 
 /// The packets, and calls after them, that both arms of an `if` end with, once after it.
-fn shared_ends(body: &mut Vec<S>, moved: &mut usize) {
+pub(super) fn shared_ends(body: &mut Vec<S>, moved: &mut usize) {
     let mut out = vec![];
     for mut s in std::mem::take(body) {
         for b in bodies_mut(&mut s) {
@@ -526,7 +526,7 @@ fn shared_ends(body: &mut Vec<S>, moved: &mut usize) {
 }
 
 /// Settings of locals nothing reads any more, and their declarations, dropped.
-fn unread(body: &mut Vec<S>, names: &BTreeSet<String>) {
+pub(super) fn unread(body: &mut Vec<S>, names: &BTreeSet<String>) {
     let mut read = BTreeSet::new();
     each_expr(body, &mut |e| {
         if let E::Id(n) = e {
@@ -566,7 +566,7 @@ fn unread(body: &mut Vec<S>, names: &BTreeSet<String>) {
 }
 
 /// `*(T *) ((s8 *) p + K)` in m2c's spelling, which other repairs read.
-fn as_fields(body: &mut Vec<S>, text: &str) {
+pub(super) fn as_fields(body: &mut Vec<S>, text: &str) {
     if !text.contains("define M2C_FIELD") {
         return;
     }
