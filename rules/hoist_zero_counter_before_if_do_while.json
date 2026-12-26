@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "hoist_zero_counter_before_if_do_while",
+  "description": "Hoists a loop counter's zero initialization above its enclosing `if (cond) { i = 0; do {` guard (`i = 0; if (cond) { do {`), provided `cond` does not mention `i` and `i` is an integer local. Under KMC GCC 2.7.2 -O2 -g, clearing `i` before the branch moves `move $sN, $zero` above `beqz` instead of after it, closing pure 2-instruction schedule/branch-offset diffs. Sibling to `counter_zero_start_before_call_guards` (which hoists above call guards). Case: `func_800083E0` (215 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **60 -> 0** (`byte-identical`).",
+  "families": [
+    "hoist_zero_counter_before_if_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]+)(?P<hdr>if[ \\t]*\\((?P<cond>[^;\\n{}]+)\\)[ \\t]*\\{[ \\t]*\\n)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n(?P<dw>[ \\t]+do[ \\t]*\\{)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^beqz\\s+\\$[a-z0-9]+,"
+        }
+      ],
+      "replace": "{ind}{v} = 0;\n{ind}{hdr}{dw}"
+    }
+  ],
+  "children": {
+    "all": "hoist_zero_counter_before_if_do_while"
+  }
+}
