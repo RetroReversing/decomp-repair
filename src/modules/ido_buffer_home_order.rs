@@ -266,7 +266,7 @@ fn without_product_locals(source: &[char], name: &[char]) -> Option<Text> {
     for m in finditer(&re(r"\n[ \t]*([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\s*\*\s*(0[xX][0-9a-fA-F]+|\d+)\s*;"), &before, 0, before.len()) {
         let get = |k: usize| string(&before[m[2 * k].unwrap()..m[2 * k + 1].unwrap()]);
         let (own, index, by) = (get(1), get(2), get(3));
-        let set = re(&format!(r"\b{own}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\b{own}\s*(?:\+\+|--)|&\s*{own}\b"));
+        let set = re(&format!(r"\b{own}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\b{own}\s*(?:\+\+|--)|(?&)\s*{own}\b"));
         // a write to the index ends the product's life unless control leaves there
         let moved = finditer(&re(&format!(r"(?<![\w.>]){index}\s*=(?!=)[^;]*;\s*(\w+)")), &before, m[1].unwrap(), before.len());
         let last = mentions(&before, &own).last()?.0;
@@ -326,7 +326,7 @@ fn with_short_flags(source: &[char], name: &[char]) -> Option<Text> {
     let mut edits = vec![];
     for m in finditer(&re(r"(?<=[;{])\s*(s32|int)\s+([A-Za-z_]\w*)\s*;"), &text, 0, text.len()) {
         let own = string(&text[m[4].unwrap()..m[5].unwrap()]);
-        let all = finditer(&re(&format!(r"(?<![\w.>]){own}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){own}\s*(?:\+\+|--)|&\s*{own}\b")), &text, 0, text.len()).len();
+        let all = finditer(&re(&format!(r"(?<![\w.>]){own}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){own}\s*(?:\+\+|--)|(?&)\s*{own}\b")), &text, 0, text.len()).len();
         let literal = finditer(&re(&format!(r"(?<![\w.>]){own}\s*=\s*-?\d+\s*;")), &text, 0, text.len()).len();
         if all > 1 && all == literal {
             edits.push((m[2].unwrap(), m[3].unwrap(), cs("s16")));

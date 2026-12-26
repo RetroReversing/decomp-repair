@@ -193,7 +193,7 @@ fn leading(source: &[char], name: &[char], part: &View, asm: &[char]) -> Option<
         let set = re_m(&format!(r"^[ \t]*({IDENT})[ \t]*=[ \t]*{}[ \t]*;[ \t]*\n", txt(symbol)));
         for m in super::pattern_repairs::finditer(&set, body, 0, body.len()) {
             let local = txt(group(body, &m, 1));
-            let sets = re(&format!(r"(?<![\w.>]){local}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|&\s*{local}\b|\+\+\s*{local}\b|--\s*{local}\b|(?<![\w.>]){local}\s*(?:\+\+|--)"));
+            let sets = re(&format!(r"(?<![\w.>]){local}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?&)\s*{local}\b|\+\+\s*{local}\b|--\s*{local}\b|(?<![\w.>]){local}\s*(?:\+\+|--)"));
             let decl = re_m(&format!(r"^[ \t]*(?:[su](?:8|16|32)|char|void|M2C_UNK)[ \t]*\*[ \t]*{local}[ \t]*;[ \t]*\n"));
             let Some(d) = decl.search(body, 0) else { continue };
             if super::pattern_repairs::finditer(&sets, body, 0, body.len()).len() != 1 { continue; }
