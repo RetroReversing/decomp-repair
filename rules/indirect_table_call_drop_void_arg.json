@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "indirect_table_call_drop_void_arg",
+  "families": [
+    "indirect_table_call_drop_void_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "Drops a hallucinated single argument from an indirect function-pointer table call `TBL[idx](arg)` (or `((T (*)(void *))TBL[idx])(arg)`) when the MIPS target has `lw $r, %lo(TBL)(...)` followed immediately by `jalr $r; nop` (empty delay slot, no `$a0` setup — m2c typically picks up a stray `$a0` loaded in an earlier branch delay slot for the other arm). Updates the `extern T (*TBL[])(void *);` declaration to `(void)` when present. Case: rainbow-six `func_80047610` (46 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `t2_reuse_arg0.c` 200 -> 0, `t1_split_ifelse.c` 275 -> 75, `t3_sep_syms.c` 200 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "jalr",
+        "nop"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<tbl>@IDENT@)\\[(?P<idx>[^\\]\\n]+)\\]\\([ \\t]*@IDENT@[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "lw[ \\t]+(?P<r>\\$\\w+),[ \\t]*%lo\\({tbl}\\)\\([^)]+\\)\\njalr[ \\t]+(?P=r)\\nnop"
+        }
+      ],
+      "replace": "{tbl}[{idx}]()"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+(?:s32|u32|void)[ \\t]+\\(\\*@SAME:tbl@\\[\\]\\))\\([ \\t]*void \\*[ \\t]*\\);",
+      "replace": "{lead}(void);"
+    }
+  ],
+  "children": {
+    "all": "indirect_table_call_drop_void_arg"
+  }
+}
