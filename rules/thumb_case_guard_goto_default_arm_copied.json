@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_case_guard_goto_default_arm_copied",
+  "description": "A case whose guard jumps back into the switch's default arm (`default: plain: copy(dst, src, 6); n = 6; break; case A: if (c) goto plain; ...; break;`), written with the arm's statements in both places and `default:` last: `case A: if (c) { copy(dst, src, 6); n = 6; } else { ... } break;`. GCC merges the two copies after register allocation (cross-jumping), so the instructions are the same, but while registers are given out every variable the arm names has one more reference, which can put it ahead of its equal. A 124-instruction GBA decoder (gcc-3.0-gba -Os and -O2 -mthumb) whose two cursors swapped r5 and r6: 95 -> 0. A local set just before a later case's call only to be its last argument (`t = dst + 6; f(s, src + 8, t);`, how a search had put those registers right) is written in the call again.",
+  "families": [
+    "thumb_case_guard_goto_default_arm_copied"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 3007,
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<s>[ \\t]*)switch[ \\t]*(?P<v>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<pre>[\\s\\S]*?)^(?P<d>[ \\t]*)default:\\s*(?P<lab>@IDENT@):[ \\t]*\\n(?P<arm>[^{}:]*?;[ \\t]*\\n)(?P<b>[ \\t]*)break;[ \\t]*\\n(?P<mid>[\\s\\S]*?)^(?P<l>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*(?:\\{\\s*)?goto[ \\t]+(?P=lab);(?:\\s*\\})?[ \\t]*\\n(?P<body>[\\s\\S]*?)^(?P=l)break;[ \\t]*\\n(?P<rest>[\\s\\S]*?)^(?P=s)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{lab}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{lab}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{lab}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "case"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<e>@IDENT@ [-+] \\w+);[ \\t]*\\n(?P<k>[ \\t]*@IDENT@\\([^;\\n]*, )(?P=t)\\);",
+          "replace": "{k}{e});",
+          "optional": true
+        }
+      ],
+      "replace": "{s}switch {v} {\n{pre}{mid}{l}if {c} {\n{arm}{l}} else {\n{body}{l}}\n{l}break;\n{rest}{d}default:\n{arm}{b}break;\n{s}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_case_guard_goto_default_arm_copied",
+    "require_all_sites": true
+  }
+}
