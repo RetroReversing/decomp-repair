@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "counter_reused_as_step_own_local",
+  "description": "A loop's counter that a draft uses again after the loop for a constant step, `for (..; i++) {..} .. i = 14; if (n == 3) { i = 10; } .. for (j = 0; j < n; j++) { ..; x += i; }`, because the target keeps both in one register: the step in a local of its own and the later loop counted in the counter, `step = 14; .. for (i = 0; i < n; i++) { ..; x += step; }`. The two counters are then one pseudo and the step another. Both changes in one child: the step's local alone is worse. Case: a 163-instruction N64 score panel (SN GCC 2.8.1 -O2 -mfp64), after tested_load_and_default_two_stored_conditionals: 45 -> 0; the step's local alone 95.",
+  "families": [
+    "counter_reused_as_step_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 110,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|[1-9]\\d*));(?=[\\s\\S]*?\\n[ \\t]*for \\((?P<w>@IDENT@) = 0; (?P=w) < [^;{}\\n]+; (?P=w)(?:\\+\\+| \\+= 1)\\) \\{[^{}]*[+-]= (?P=s);)",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){s}(?:\\+\\+| \\+= 1)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "s32|int"
+          }
+        },
+        {
+          "set_before_next_read": "w"
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "w"
+            ]
+          }
+        }
+      ],
+      "declare": "s32 {s}_step;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){s}\\b",
+          "replace": "{s}_step"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){w}\\b",
+          "replace": "{s}"
+        }
+      ],
+      "replace": "{l}{s}_step = {k};"
+    }
+  ],
+  "children": {
+    "all": "counter_reused_as_step_own_local"
+  }
+}

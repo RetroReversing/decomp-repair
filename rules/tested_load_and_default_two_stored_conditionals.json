@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "tested_load_and_default_two_stored_conditionals",
+  "description": "m2c's two values picked by tests and stored one after the other, `v = 6; t = p[i]; if (t != 0) { c = t + 0x30; } else { c = 0x2D; } a[n] = c; if (f & 1) { v = 8; } b[n] = v;`, as the two conditional expressions they were, `a[n] = p[i] != 0 ? p[i] + 0x30 : 0x2D; b[n] = (f & 1) ? 8 : 6;`. The value tested is written out in the arm too: held in a local it gets a register of its own type and the arms another, where cse gives the expression one. Either rewrite alone is worse here, as is the first with the local kept. Case: a 163-instruction N64 score panel (SN GCC 2.8.1 -O2 -mfp64), after narrowed_call_arguments: 410 -> 45; the first alone 920 and the second 450 with the local kept.",
+  "families": [
+    "tested_load_and_default_two_stored_conditionals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>@IDENT@) = (?P<a>-?\\w+);\\n[ \\t]*(?P<t>@IDENT@) = (?P<m>[\\w.>\\[\\]-]+);\\n[ \\t]*if \\((?P=t)(?P<c>(?: [!=<>]=? -?\\w+)?)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P=t)(?P<k>[^;{}\\n]*);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = (?P<e>-?\\w+);\\n[ \\t]*\\}\\n[ \\t]*(?P<x>[^=;{}\\n]+) = (?P=v);\\n[ \\t]*if (?P<q>@PARENS@) \\{\\n[ \\t]*(?P=d) = (?P<b>-?\\w+);\\n[ \\t]*\\}\\n[ \\t]*(?P<y>[^=;{}\\n]+) = (?P=d);",
+      "where": [
+        {
+          "set_before_next_read": "d"
+        },
+        {
+          "set_before_next_read": "t"
+        },
+        {
+          "set_before_next_read": "v"
+        }
+      ],
+      "drop_unused": [
+        "d",
+        "t",
+        "v"
+      ],
+      "replace": "{l}{x} = {m}{c} ? {m}{k} : {e};\n{l}{y} = {q} ? {b} : {a};"
+    }
+  ],
+  "children": {
+    "all": "tested_load_and_default_two_stored_conditionals"
+  }
+}
