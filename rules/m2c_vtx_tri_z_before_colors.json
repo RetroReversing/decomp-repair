@@ -24,7 +24,7 @@
       "required": true,
       "where": [
         {
-          "asm_matches": "lhu[ \\t]+\\$\\w+,[ \\t]*0x[0-9A-Fa-f]+\\(\\$\\w+\\)[\\s\\S]{0,600}sh[ \\t]+\\$\\w+,[ \\t]*0x24\\(\\$\\w+\\)"
+          "asm_matches": "sh[ \\t]+\\$\\w+,[ \\t]*0x24\\(\\$\\w+\\)"
         }
       ],
       "replace": "{ind}{v}[2].y = {yval};\n{ind}{v}[2].z = {zval};\n{cols}"
