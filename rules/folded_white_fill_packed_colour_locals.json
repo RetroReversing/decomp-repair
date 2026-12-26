@@ -1,0 +1,40 @@
+{
+ "schema": 1,
+ "id": "folded_white_fill_packed_colour_locals",
+ "description": "Two fill loops in a row that both store the literal 0xFFFF, where the target builds the second loop's value from channel registers, `andi $v0, $t3, 0xF800; ori $v0, $v0, 0x7C0; sll $v1, $a1, 1; or; ori 0x1` (a packed RGBA5551 colour written from locals, which GCC folds to 0xFFFF in the first loop only): the second store is written as the packed expression of two int locals, `(__red & 0xF800) | 0x7C0 | (__blue << 1) | 1`, with `__blue = 0x1F` set in the first loop's `for` initialiser and `__red = 0x1F << 11;` between the loops. Set where the first loop begins, the blue channel is a known constant in that loop (its store folds to `ori 0xFFFF`) and a register afterwards; the red one, set after it, is hoisted as `addiu -0x800`. Only when the target has that `andi 0xF800` / `ori 0x7C0` pair. Case: a 2-pass palette fill of two 8-halfword loops (SN GCC 2.8.1 -O2), a search-shaped best: 1040 -> 495 (0 with the outer loop top-tested with a leading break and the copy loop's counter separate).",
+ "families": [
+  "folded_white_fill_packed_colour_locals"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 80,
+ "gate": [
+  {
+   "asm_has": [
+    {
+     "op": [
+      "andi"
+     ],
+     "argc": 3,
+     "arg2": "0xF800"
+    }
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<pre>(?:do \\{ )?(?:do \\{ )?)for \\((?P<i1>[^;(){}]+); (?P<c1>[^;(){}]+); (?P<s1>[^;(){}]+)\\) \\{\\s*(?P<l1>[^;={}]+?) = 0xFFFFU?;\\s*\\}(?P<mid>(?: \\} while \\(0\\);)?)\\s*for \\((?P<i2>[^;(){}]+); (?P<c2>[^;(){}]+); (?P<s2>[^;(){}]+)\\) \\{\\s*(?P<l2>[^;={}]+?) = 0xFFFFU?;\\s*\\}",
+   "where": [
+    {
+     "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, 0xF800\\nori (?P=r), (?P=r), 0x7C0$"
+    }
+   ],
+   "replace": "{lead}{pre}for ({i1}, __blue = 0x1F; {c1}; {s1}) {\n{lead}    {l1} = 0xFFFF;\n{lead}}{mid}\n{lead}__red = 0x1F << 11;\n{lead}for ({i2}; {c2}; {s2}) {\n{lead}    {l2} = (__red & 0xF800) | 0x7C0 | (__blue << 1) | 1;\n{lead}}",
+   "declare": "s32 __red, __blue;"
+  }
+ ],
+ "children": {
+  "all": "folded_white_fill_packed_colour_locals"
+ }
+}
