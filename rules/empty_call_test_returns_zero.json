@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "empty_call_test_returns_zero",
+  "description": "A last test whose arm does nothing, so both paths return the same constant (`if (f() & 0xFF) { goto L; } L: return 2;`, or an empty arm; a search or a draft lost the arm's return), where the target returns 0 when it holds (`bnez $v0, end; move $v0, $zero; j end; addiu $v0, $zero, 2`): the arm goes to the function's final `return 0;`. Written as a `return 0;` of its own GCC 2.7.2 folds the pair into `sltiu; sll` (500, worse than the near-match's 300), so the two edits are one child. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 127-instruction N64 function: 300 -> 0.",
+  "families": [
+    "empty_call_test_returns_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+0[ \\t]*;(?=[ \\t]*\\n\\}?\\s*(?![\\s\\S]))",
+      "replace": "return_zero:\n{lead}return 0;",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}\\n]*@IDENT@[ \\t]*\\([^;{}\\n]*)\\)[ \\t]*\\{\\s*goto[ \\t]+(?P<g>@IDENT@)[ \\t]*;\\s*\\}\\s*(?P=g)[ \\t]*:\\s*return[ \\t]+(?P<k>[1-9]\\d{0,3})[ \\t]*;(?![\\s\\S]*\\bgoto[ \\t]+(?P=g)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{g}\\b"
+          }
+        },
+        {
+          "asm_matches": "^bnez \\$v0, (?P<l>\\.\\w+)\\n(?:addu \\$v0, \\$zero, \\$zero|move \\$v0, \\$zero)\\nj (?P=l)\\naddiu \\$v0, \\$zero, (?:0x{=k:X}|{k})$"
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{lead}    goto return_zero;\n{lead}}\n{lead}return {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}\\n]*@IDENT@[ \\t]*\\([^;{}\\n]*)\\)[ \\t]*\\{\\s*\\}\\s*return[ \\t]+(?P<k>[1-9]\\d{0,3})[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^bnez \\$v0, (?P<l>\\.\\w+)\\n(?:addu \\$v0, \\$zero, \\$zero|move \\$v0, \\$zero)\\nj (?P=l)\\naddiu \\$v0, \\$zero, (?:0x{=k:X}|{k})$"
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{lead}    goto return_zero;\n{lead}}\n{lead}return {k};"
+    }
+  ],
+  "children": {
+    "all": "empty_call_test_returns_zero"
+  }
+}
