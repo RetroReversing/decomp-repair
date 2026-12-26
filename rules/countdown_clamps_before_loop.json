@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "countdown_clamps_before_loop",
+  "description": "A count taken down and clamped at zero, scaled and clamped again, as GCC 2.7.2's branchless code leaves it in m2c's draft: `v = t - 10; if (t < 10) { v = 0; } for (..) { .. p->a = (s8) ((0x60 - v * 0x10) & ((s32) ~(0x60 - v * 0x10) >> 0x1F)); }`. The source clamps twice before the loop: `v = t; if (v < 10) { v = 0; } else { v -= 10; } v = 0x60 - v * 0x10; if (v < 0) { v = 0; } for (..) { .. p->a = v; }`. Both go in one child: the second clamp with the first left as m2c wrote it gains nothing. clamp_signed_bitmask_to_if reads the mask only as a whole statement on a plain local. Case: a 146-instruction N64 shadow quad (870 -> 60), KMC GCC 2.7.2.",
+  "families": [
+    "countdown_clamps_before_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:do \\{ (?:do \\{ )?)?(?P<v>@IDENT@) = (?P<t>@IDENT@) - (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));(?: \\} while \\(0\\);){0,2}\\n[ \\t]*if \\((?P=t) < (?P=k)\\) \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*\\}\\n(?P<mid>[\\s\\S]*?\\n)(?P<h>[ \\t]*[^\\n;=]*= )(?:\\(s8\\) |\\(u8\\) )?\\((?P<e>\\((?=[^()]*\\b(?P=v)\\b)(?:(?P=v)|[-+* 0-9a-fA-Fx])+\\)) & \\(\\(s32\\) ~(?P=e) >> (?:0x1F|31)\\)\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "h",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "e",
+          "match": "\\b{v}\\b",
+          "replace": "{v}_left"
+        }
+      ],
+      "declare": "s32 {v}_left;",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{l}{v}_left = {t};\n{l}if ({v}_left < {k}) {{\n{l}    {v}_left = 0;\n{l}}} else {{\n{l}    {v}_left -= {k};\n{l}}}\n{l}{v}_left = {e};\n{l}if ({v}_left < 0) {{\n{l}    {v}_left = 0;\n{l}}}\n{mid}{h}{v}_left;"
+    }
+  ],
+  "children": {
+    "all": "countdown_clamps_before_loop"
+  }
+}
