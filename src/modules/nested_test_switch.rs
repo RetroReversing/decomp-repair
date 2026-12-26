@@ -1,4 +1,8 @@
 //! nested_test_switch.py: two tests of one value that m2c nested inside each other, written as the `switch` they came from.
+//!
+//! The first may compare with a local that an enclosing test fixes: GCC knows `s` is 1 where `s == 1` holds and reuses its
+//! register for the constant, so m2c writes `if (s != 1) { .. } else { t = E; if (t != s) { if (t == 2) { b } } else { a } }`.
+//! That is `case 1:` (a two-direction state machine, KMC GCC 2.7.2 -g: 1295 -> 225).
 use super::integer_repair_support::{edit, view, IDENT, NUMBER};
 use super::pattern_repairs::{close, group, re, rstrip, slice, span, Edit};
 use super::wave3_m_util::{lstrip, strip};
@@ -82,6 +86,53 @@ fn reindent(text: &[char], indent: &[char]) -> Text {
     out.join(&'\n')
 }
 
+/// The number `local` has at `at`: some block round it is the arm where a test found it equal, and sets it nowhere.
+fn fixed(clean: &[char], from: usize, at: usize, local: &[char]) -> Option<Text> {
+    let v: String = super::escape(local).iter().collect();
+    let sets = re(&format!(r"\b{v}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|&)\s*{v}\b"));
+    let equal = re(&format!(r"\bif\s*\(\s*{v}\s*==\s*({NUMBER})\s*\)\Z"));
+    let other = re(&format!(r"\bif\s*\(\s*{v}\s*!=\s*({NUMBER})\s*\)\Z"));
+    let last_else = re(r"\}\s*else\Z");
+    let mut depth = 0;
+    for pos in (from + 1..at).rev() {
+        match clean[pos] {
+            '}' => depth += 1,
+            '{' if depth > 0 => depth -= 1,
+            '{' => {
+                let end = close(clean, pos, '{', '}')?;
+                if sets.search(&clean[pos..end], 0).is_some() {
+                    return None;
+                }
+                let head = rstrip(&clean[from..pos]);
+                if let Some(m) = equal.search(head, 0) {
+                    return Some(group(head, &m, 1).to_vec());
+                }
+                if let Some(m) = last_else.search(head, 0) {
+                    // the `if` whose block ends at this `}`
+                    let (mut k, mut inside) = (m[0].unwrap(), 0);
+                    loop {
+                        match head[k] {
+                            '}' => inside += 1,
+                            '{' => inside -= 1,
+                            _ => {}
+                        }
+                        if inside == 0 {
+                            break;
+                        }
+                        k = k.checked_sub(1)?;
+                    }
+                    let head = rstrip(&head[..k]);
+                    if let Some(m) = other.search(head, 0) {
+                        return Some(group(head, &m, 1).to_vec());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
@@ -89,10 +140,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut results = vec![];
     let mut every: Vec<Edit> = vec![];
     let whole = &clean[part.opening..part.end];
-    for outer in re(&format!(r"\bif\s*\(\s*({IDENT})\s*!=\s*({NUMBER})\s*\)")).find_all(whole) {
+    for outer in re(&format!(r"\bif\s*\(\s*({IDENT})\s*!=\s*({NUMBER}|{IDENT})\s*\)")).find_all(whole) {
         let start = part.opening + outer[0].unwrap();
         let variable = group(whole, &outer, 1).to_vec();
-        let first = group(whole, &outer, 2).to_vec();
+        let mut first = group(whole, &outer, 2).to_vec();
+        if !first[0].is_ascii_digit() && first[0] != '-' {
+            let Some(value) = fixed(clean, part.opening, start, &first) else { continue };
+            first = value;
+        }
         let Some(then) = block(clean, part.opening + outer[1].unwrap()) else { continue };
         let Some(otherwise) = else_at(clean, then.1) else { continue };
         let Some(other) = block(clean, otherwise) else { continue };
@@ -208,5 +263,24 @@ mod tests {
         assert!(out[1..].iter().all(|c| c.matches("switch (").count() == 1));
         // one site has the one child it always had
         assert_eq!(children(site("gA")).len(), 1);
+    }
+
+    #[test]
+    fn a_local_an_enclosing_test_fixes_is_its_case() {
+        let children = |body: &str| {
+            let source: Text = format!("void step(u8 *p) {{\n{body}}}\n").chars().collect();
+            let name: Text = "step".chars().collect();
+            variants(&source, &name).into_iter().map(|(_, t)| t.into_iter().collect::<String>()).collect::<Vec<_>>()
+        };
+        let inner = "        t = p[1];\n        if (t != s) {\n            if (t == 2) {\n                f(0);\n            }\n        } else {\n            f(1);\n        }\n";
+        let out = children(&format!("    s = p[0];\n    if (s != 1) {{\n        f(3);\n    }} else {{\n{inner}    }}\n"));
+        assert_eq!(out.len(), 1);
+        let (one, two) = (out[0].find("case 1:").unwrap(), out[0].find("case 2:").unwrap());
+        assert!(one < out[0].find("f(1)").unwrap() && out[0].find("f(1)").unwrap() < two && two < out[0].find("f(0)").unwrap(), "{}", out[0]);
+        assert_eq!(children(&format!("    s = p[0];\n    if (s == 1) {{\n{inner}    }}\n")).len(), 1);
+        // the other arm, a local set again, one no test fixes
+        assert!(children(&format!("    s = p[0];\n    if (s != 1) {{\n{inner}    }}\n")).is_empty());
+        assert!(children(&format!("    s = p[0];\n    if (s == 1) {{\n        s = p[2];\n{inner}    }}\n")).is_empty());
+        assert!(children(&format!("    s = p[0];\n{inner}")).is_empty());
     }
 }
