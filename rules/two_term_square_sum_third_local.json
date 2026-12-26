@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "two_term_square_sum_third_local",
+  "description": "A sum of two squares whose second difference sits in the local that a later three-term sum of the same function uses for its middle term (`y = E; y = y * y; d = x + y;` and further on `x + y + z`): the two-term sum holds the first and the last (`z = E; z = z * z; d = x + z;`), as a distance on the ground beside a distance in space does. Which local carries the value decides the registers of every one of them.",
+  "families": [
+    "two_term_square_sum_third_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<y>@IDENT@)(?P<e>\\s*=\\s*[^;{}=]*;\\s*)(?P=y)\\s*=\\s*(?P=y)\\s*\\*\\s*(?P=y)\\s*;(?P<pre>\\s*(?:return\\b|@IDENT@\\s*=)[^;{}]*?)\\b(?P<x>@IDENT@)\\s*\\+\\s*(?P=y)\\b(?P<post>\\s*[^\\s+*;{}][^;{}]*;|\\s*;)(?=[\\s\\S]*?\\b(?P=x)\\s*\\+\\s*(?P=y)\\s*\\+\\s*(?P<z>@IDENT@)\\b)(?=(?:(?!\\b(?P=y)\\b)[\\s\\S])*(?:\\Z|\\b(?P=y)\\s*=(?!=)))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "z",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "z",
+            "from": [
+              "x",
+              "y"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{z}{e}{z} = {z} * {z};{pre}{x} + {z}{post}"
+    }
+  ],
+  "children": {
+    "all": "two_term_square_sum_third_local"
+  }
+}
