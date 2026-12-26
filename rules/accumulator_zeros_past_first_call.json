@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "accumulator_zeros_past_first_call",
+  "description": "Three locals zeroed among the statements that prepare a call (`v.x = ..; hx = 0; v.y = ..; hy = 0; hz = 0; v.z = ..; f(m, &v, &c);`), written together after that call: `f(m, &v, &c); hx = 0; hy = 0; hz = 0;`. The target shows the zeros before the `jal` either way, because GCC's first scheduler moves them up across the call (a call only orders memory and hard registers), but from below they are placed after the arguments' set-up, which changes that whole block. `statement_sink_past_call` moves one at a time, and half the moves score worse than all of them. A 257-instruction N64 oriented-box overlap test (KMC GCC 2.7.2 -G0 -mips3 -O2), both of its tests at once: 1826 -> 0 (one at a time the chain stalls at 825).",
+  "families": [
+    "accumulator_zeros_past_first_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = 0;[ \\t]*\\n(?P<g1>(?:(?![ \\t]*@IDENT@[ \\t]*\\()[^\\n;{}]*[^\\n;{}=!<>]=[^\\n;{}=][^\\n;{}]*;[ \\t]*\\n)?(?:(?![ \\t]*@IDENT@[ \\t]*\\()[^\\n;{}]*[^\\n;{}=!<>]=[^\\n;{}=][^\\n;{}]*;[ \\t]*\\n)?(?:(?![ \\t]*@IDENT@[ \\t]*\\()[^\\n;{}]*[^\\n;{}=!<>]=[^\\n;{}=][^\\n;{}]*;[ \\t]*\\n)?)[ \\t]*(?P<b>@IDENT@) = 0;[ \\t]*\\n(?P<g2>(?:(?![ \\t]*@IDENT@[ \\t]*\\()[^\\n;{}]*[^\\n;{}=!<>]=[^\\n;{}=][^\\n;{}]*;[ \\t]*\\n)?(?:(?![ \\t]*@IDENT@[ \\t]*\\()[^\\n;{}]*[^\\n;{}=!<>]=[^\\n;{}=][^\\n;{}]*;[ \\t]*\\n)?(?:(?![ \\t]*@IDENT@[ \\t]*\\()[^\\n;{}]*[^\\n;{}=!<>]=[^\\n;{}=][^\\n;{}]*;[ \\t]*\\n)?)[ \\t]*(?P<c>@IDENT@) = 0;[ \\t]*\\n(?P<g3>(?:(?![ \\t]*@IDENT@[ \\t]*\\()[^\\n;{}]*[^\\n;{}=!<>]=[^\\n;{}=][^\\n;{}]*;[ \\t]*\\n)?(?:(?![ \\t]*@IDENT@[ \\t]*\\()[^\\n;{}]*[^\\n;{}=!<>]=[^\\n;{}=][^\\n;{}]*;[ \\t]*\\n)?(?:(?![ \\t]*@IDENT@[ \\t]*\\()[^\\n;{}]*[^\\n;{}=!<>]=[^\\n;{}=][^\\n;{}]*;[ \\t]*\\n)?)(?P<call>[ \\t]*@IDENT@[ \\t]*\\([^\\n;{}]*\\);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*[A-Za-z_]\\w*[ \\t]*\\([^\\n;{}]*\\);\\s*\\Z"
+          }
+        }
+      ],
+      "replace": "{g1}{g2}{g3}{call}\n{lead}{a} = 0;\n{lead}{b} = 0;\n{lead}{c} = 0;"
+    }
+  ],
+  "children": {
+    "all": "accumulator_zeros_past_first_call"
+  }
+}
