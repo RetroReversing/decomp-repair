@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_parallel_pair_do_while_for",
+  "families": [
+    "m2c_parallel_pair_do_while_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's parallel byte-pointer `do-while` loop over `M2C_FIELD(&D_BASE, s32 *, 0xCNT)` with two stepped `void *` cursors (`p2 = (char *)&D_BASE + OFF2; p1 = (char *)&D_BASE + OFF1; do { f1(p1); if (COND) { f2(p2); } p2 += S2; i += 1; p1 += S1; } while (...)`) into a clean `for (i = 0; i < D_<CNT>; i++)` loop over typed `struct { u8 data[S1]; }[]` and `struct { u8 data[S2]; }[]` address-named externs (dropping unused `p1`/`p2`). Under KMC GCC 2.7.2 `-O2 -g`, this matches register assignment (`$s0` counter, `$s1`/`$s2` pointers) and instruction scheduling exactly. Case: rainbow-six `func_800537E0` (46 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 865 -> 10 (`0` without `volatile u64 scratch;`; 1025 -> 170 / 160 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "blez",
+        "beql",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\((?P<guard>[^;\\n{}]*M2C_FIELD\\(&D_(?P<addr>8[0-9A-Fa-f]{7}),[ \\t]*s32 \\*,[ \\t]*(?P<cntoff>0x[0-9A-Fa-f]+)\\)[^;\\n{}]*)\\)[ \\t]*\\{\\n[ \\t]*(?P<p2>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\)&D_(?P=addr)[ \\t]*\\+[ \\t]*(?P<off2>0x[0-9A-Fa-f]+);\\n[ \\t]*(?P<p1>@IDENT@)[ \\t]*=[ \\t]*\\(char \\*\\)&D_(?P=addr)[ \\t]*\\+[ \\t]*(?P<off1>0x[0-9A-Fa-f]+);\\n[ \\t]*do[ \\t]*\\{\\n[ \\t]*(?P<f1>@IDENT@)\\((?P=p1)\\);\\n[ \\t]*if[ \\t]*\\(\\(u32\\)[ \\t]*\\(M2C_FIELD\\(&D_(?P<caddr>8[0-9A-Fa-f]{7}),[ \\t]*s32 \\*,[ \\t]*(?P<coff>0x[0-9A-Fa-f]+)\\)[ \\t]*-[ \\t]*(?P<clo>\\d+)\\)[ \\t]*<[ \\t]*2U\\)[ \\t]*\\{\\n[ \\t]*(?P<f2>@IDENT@)\\((?P=p2)\\);\\n[ \\t]*\\}\\n[ \\t]*(?P=p2)[ \\t]*\\+=[ \\t]*(?P<s2>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*(?P<i>@IDENT@)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*(?P=p1)[ \\t]*\\+=[ \\t]*(?P<s1>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=i)[ \\t]*<[ \\t]*M2C_FIELD\\(&D_(?P=addr),[ \\t]*s32 \\*,[ \\t]*(?P=cntoff)\\)\\);\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{addr}[ \\t]*\\+[ \\t]*{cntoff}\\)"
+        }
+      ],
+      "drop_unused": [
+        "p1",
+        "p2"
+      ],
+      "declare_above": "typedef struct { u8 data[{s1}]; } __dr_S1_{=hex(addr) + hex(off1):08X}; typedef struct { u8 data[{s2}]; } __dr_S2_{=hex(addr) + hex(off2):08X}; extern s32 D_{=hex(addr) + hex(cntoff):08X}; extern __dr_S1_{=hex(addr) + hex(off1):08X} D_{=hex(addr) + hex(off1):08X}[]; extern __dr_S2_{=hex(addr) + hex(off2):08X} D_{=hex(addr) + hex(off2):08X}[]; extern s32 D_{=hex(caddr) + hex(coff):08X};",
+      "replace": "{ind}for ({i} = 0; {i} < D_{=hex(addr) + hex(cntoff):08X}; {i}++) {\n{ind}    {f1}(&D_{=hex(addr) + hex(off1):08X}[{i}]);\n{ind}    if ((u32)(D_{=hex(caddr) + hex(coff):08X} - {clo}) < 2U) {\n{ind}        {f2}(&D_{=hex(addr) + hex(off2):08X}[{i}]);\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_parallel_pair_do_while_for"
+  }
+}
