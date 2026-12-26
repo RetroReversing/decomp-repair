@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_float_parameter_passed_on_as_word",
+  "families": [
+    "m2c_float_parameter_passed_on_as_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "description": "A stack parameter m2c types `f32` because the callee it is passed on to was guessed (or saved) with an `f32` there. The target loads it once into a saved integer register (`lw $s3, 0x38($sp)`) and moves that into `$a2` for the call: it is a word for this function, and so is the callee's third parameter. Case: an N64 voice-group pan (KMC GCC 2.7.2 -O2 -g).",
+  "sites": [
+    {
+      "match": "(?P<all>\\b(?P<f>@IDENT@)\\((?P<x>[^;{}]{1,120}?), (?P<y>-?\\w+), (?P<v>@PARAM4@), )",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$s\\d), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\n[\\s\\S]*?^(?:addu|or|move) \\$a2, (?P=r)(?:, \\$zero)?$"
+        }
+      ],
+      "present": true,
+      "required": true,
+      "replace": "{all}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bf32 (?P<p>@SAME:v@)(?=\\s*(?:,|\\)|$))",
+      "required": true,
+      "replace": "s32 {p}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+\\**@SAME:f@\\([^(),;]+, [^(),;]+, )f32(?=[,)])",
+      "required": true,
+      "replace": "{h}s32"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_parameter_passed_on_as_word"
+  }
+}
