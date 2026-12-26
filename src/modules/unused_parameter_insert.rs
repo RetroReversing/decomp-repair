@@ -162,7 +162,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let f32_seen = re(r"\bf32\b").search(&context, 0).is_some();
     // the target reads an argument register past the parameters and never `$a0`: the unread one comes first
     let words = ends.last().map_or(0, |e| e.1);
-    if !live.contains(&0) && live.contains(&1) && live.iter().any(|&n| n >= words) && ends.first().is_some_and(|e| !e.2 && e.1 == 1) {
+    // the last of five parameters is read from the stack: there m2c's own numbering, a list that starts at `arg1`, says it
+    let numbered = words >= 4 && re(r"^[^,]*\barg1\s*(?:,|$)").search(parameters, 0).is_some();
+    if !live.contains(&0) && live.contains(&1) && (numbered || live.iter().any(|&n| n >= words)) && ends.first().is_some_and(|e| !e.2 && e.1 == 1) {
         for kind in ["void *", "s32 "] {
             let ins: Text = format!("{kind}{UNUSED}, ").chars().collect();
             result.push((FAMILY.to_string(), edit(source, &[(start, start, ins)])));
@@ -210,6 +212,18 @@ mod tests {
         assert!(run("addu $s3, $a1, $zero\njr $ra\nnop\n").iter().any(|t| t.contains("f(void *unused_parameter, void *b)")));
         assert!(run("addu $s3, $a0, $a1\njr $ra\nnop\n").iter().all(|t| !t.contains("unused_parameter, void")));
     }
+    #[test]
+    fn a_leading_parameter_before_four_that_reach_the_stack() {
+        let run = |first: &str| {
+            let src = cs(&format!("void f(void *{first}, s32 b, s32 c, s32 d) {{\n    g({first}, b, c, d);\n}}\n"));
+            variants(&src, &cs("f"), &cs(""), &cs("lw $s0, 0x28($sp)\naddu $s3, $a1, $zero\njal g\nnop\n"))
+                .iter()
+                .any(|(_, t)| t.iter().collect::<String>().contains("f(void *unused_parameter, void *"))
+        };
+        assert!(run("arg1"));
+        assert!(!run("list"));
+    }
+
     use crate::modules::cs;
 
     fn inserts(asm: &str) -> Vec<String> {

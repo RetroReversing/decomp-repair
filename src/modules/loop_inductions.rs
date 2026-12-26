@@ -90,6 +90,12 @@ pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
                 return 1;
             }
         }
+        // an element m2c would have written `&arg2[x]`: a masked number it adds as it is counts bytes
+        let named = |n: &str| ["arg", "var_", "temp_"].iter().any(|p| n.strip_prefix(p).map_or(false, |r| !r.is_empty()));
+        let masked = |e: &E| matches!(e, E::Bin("&", _, _));
+        if matches!(p, E::Id(n) if cx.is_local(n) && named(n)) && matches!(&l.t[..], [(a, 1)] if masked(a)) {
+            return 1;
+        }
         let g = grain(&l, cx, &set, 3);
         if g == 0 || g % z != 0 {
             return z;
@@ -1026,13 +1032,13 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
                     }
                 }
                 let a = write_loops(a, cx, Some(&g));
-                let b = write_loops(b, cx, None);
+                let b = write_loops(b, cx, Some(&canon(&not(&c), cx)));
                 // if (0 < n) { for (i = 0; i < n; i++) ... }: the loop has the test
                 if b.is_empty() {
                     if let Some(S::For(Some(E::Asg(_, x, v)), Some(t), _, _)) = a.last() {
                         let pure_before = a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && !cx.loads(v)));
                         if let E::Id(n) = &**x {
-                            if pure_before && canon(&subst(t.clone(), n, v), cx) == g {
+                            if pure_before && canon(&known_tests(subst(t.clone(), n, v), cx), cx) == g {
                                 out.extend(a);
                                 continue;
                             }
@@ -1049,6 +1055,20 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
         }
     }
     out
+}
+
+/// `ok & (0 < 8)` is `ok & 1`.
+fn known_tests(e: E, cx: &Cx) -> E {
+    match e {
+        E::Bin("&", a, b) => {
+            let one = |e: E| match decide(&e, cx) {
+                Some(y) if matches!(e, E::Bin("<" | ">" | "<=" | ">=" | "==" | "!=", ..)) => num(y as i64),
+                _ => e,
+            };
+            bin("&", one(*a), one(*b))
+        }
+        e => e,
+    }
 }
 
 /// Where a counter starts: the statement of `above` that sets it, with nothing after that reads it or changes the value.
@@ -1083,6 +1103,26 @@ fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
     let n = b.len();
     // head-tested
     let tail_step = n >= 3 && exit(b.last()).is_some() && step_text(&b[n - 2], cx).is_some();
+    // while (1) { if (i >= n) break; ...; i++; if (failed) break; } with failed clear at the start: the loop tests both
+    if let (Some(t), Some(f), true) = (exit(b.first()), exit(b.last()), tail_step) {
+        let flag = match &f {
+            E::Bin("==" | "!=", a, k) if matches!(**k, E::Num(..)) => Some(&**a),
+            E::Un("!", a) => Some(&**a),
+            a => Some(a),
+        };
+        if let (Some((x, c)), Some(E::Id(flag))) = (step_text(&b[n - 2], cx), flag) {
+            let clear = start(flag, above).map_or(false, |(_, v)| decide(&subst(f.clone(), flag, &v), cx) == Some(true)) || guard.map_or(false, |g| g == canon(&f, cx));
+            let mut rest = b[1..n - 2].to_vec();
+            if clear && cx.is_local(flag) && uses(&t, &x) && steps_before_continue(&mut rest, &b[n - 2]) {
+                let init = start(&x, above).map(|(k, v)| {
+                    above.remove(k);
+                    v
+                });
+                let test = bin("&&", f.clone(), solve(&t, &x, cx));
+                return S::For(init.map(|v| E::Asg("=", Box::new(id(&x)), Box::new(v))), Some(test), Some(plus(&x, c)), write_loops(rest, cx, None));
+            }
+        }
+    }
     if let (Some(t), false) = (exit(b.first()), tail_step) {
         let mut rest = b[1..].to_vec();
         if let Some((x, c)) = rest.last().and_then(|s| step_text(s, cx)) {
@@ -1107,7 +1147,7 @@ fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
                 let mut rest = b[..n - 2].to_vec();
                 let t = solve(&t, &x, cx);
                 let from = start(&x, above);
-                let first = from.as_ref().map(|(_, v)| subst(t.clone(), &x, v));
+                let first = from.as_ref().map(|(_, v)| known_tests(subst(t.clone(), &x, v), cx));
                 let sure = first.map_or(false, |f| decide(&f, cx) == Some(true) || guard.map_or(false, |g| g == canon(&f, cx)));
                 if sure && steps_before_continue(&mut rest, &b[n - 2]) {
                     let init = from.map(|(k, v)| {
