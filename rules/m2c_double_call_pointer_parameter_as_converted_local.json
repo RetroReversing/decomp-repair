@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_double_call_pointer_parameter_as_converted_local",
+  "description": "m2c's first call of a double helper in a float leaf, given the function's pointer parameter where the target passes the double it has just converted: `t = (f64) arg1; c = (f32) cos(arg0); .. s = (f32) sin(t);` (m2c reads the untouched $a0 as the argument of a callee it has no prototype for; the double travels in $f12). The call takes the converted local, `c = (f32) cos(t);`. Taken only when the local is a double that a later call takes alone, the parameter is a pointer, and the target converts, calls and moves the converted register to $f12 in the delay slot (`cvt.d.s $fs2, $ft3; jal F; mov.d $fa0, $fs2`). Case: an N64 roll-pitch-heading matrix builder (SN GCC 2.8.1 -O2), 2175 -> 2070; float_leaf_fold and a typed matrix parameter are the other steps.",
+  "families": [
+    "m2c_double_call_pointer_parameter_as_converted_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 143,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?:do \\{ )?(?P<t>@IDENT@) = \\(f64\\) ?@IDENT@;(?: \\} while \\(0\\);)?\\s*(?:@IDENT@ = )?(?:\\(f32\\) ?)?@IDENT@\\()(?P<p>@PARAM0@)(?=\\);[^\\x00]*?\\((?P=t)\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*+"
+          }
+        },
+        {
+          "asm_matches": "^cvt\\.d\\.s (?P<r>\\$\\w+), \\$\\w+\\njal \\w+\\nmov\\.d \\$(?:fa0|f12), (?P=r)$"
+        }
+      ],
+      "replace": "{head}{t}"
+    }
+  ],
+  "children": {
+    "all": "m2c_double_call_pointer_parameter_as_converted_local"
+  }
+}
