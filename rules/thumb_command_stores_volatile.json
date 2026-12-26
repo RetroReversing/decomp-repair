@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_command_stores_volatile",
+  "description": "Stores to a device's or a flash chip's command addresses, which m2c writes through plain pointers (`*(s16 *)0x0A000AAA = 0xAA; *(s16 *)0x0A000554 = 0x55; *(s16 *)0x0A000AAA = 0x90;`), written through `volatile` unsigned ones, every store to a fixed address in the function in one child, `M2C_FIELD((void *)A, T *, k)` too. Taken only when one address is stored twice with no call or block between: to memory the first store would be dead, so the source says `volatile`, and without it GCC drops the store and moves the others. Case: a 100-instruction GBA flash ID read (gcc-3.0-gba -Os), 4765 -> 3075 after `thumb_goto_delay_loop_volatile_for`, then `thumb_fixed_reads_target_order` 1395.",
+  "families": [
+    "thumb_command_stores_volatile"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?<!volatile )\\*\\([su](?P<w>8|16|32) \\*\\)(?P<a>0x[0-9A-Fa-f]{7,8})(?P<eq> = [^;{}=][^;{}]*;)(?=(?:(?!\\w\\()[^{}])*?\\*\\([su](?:8|16|32) \\*\\)(?P=a) = )",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\*\\([su](?:8|16|32) \\*\\)(?P<z>0x[0-9A-Fa-f]{7,8}) = (?:(?!\\w\\()[^{}])*?\\*\\([su](?:8|16|32) \\*\\)(?P=z) = "
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<!volatile )\\*\\([su](?P<pw>8|16|32) \\*\\)(?P<pa>0x[0-9A-Fa-f]{7,8})(?= = [^=])",
+          "replace": "*(volatile u{pw} *){pa}",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "M2C_FIELD\\(\\(void \\*\\)(?P<fa>0x[0-9A-Fa-f]{7,8}), [su](?P<fw>8|16|32) \\*, (?P<fk>0x[0-9A-Fa-f]+|\\d+)\\)(?= = [^=])",
+          "replace": "*(volatile u{fw} *)0x{=fa + fk:08X}",
+          "optional": true
+        }
+      ],
+      "replace": "*(volatile u{w} *){a}{eq}"
+    }
+  ],
+  "children": {
+    "all": "thumb_command_stores_volatile"
+  }
+}
