@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "constant_store_arm_identical_guard",
+  "description": "An if/else whose two arms each store one constant to the same place, `if (c) { x = A; } else { x = B; }`, with the first store written in both arms of a guard on the function's first parameter: `if (c) { if (p) x = A; else x = A; } else { x = B; }`. The same program, and no code of its own (the two stores are merged). GCC 2.8.1's jump pass turns the plain form into `x = B; if (c) x = A;`; the delay-slot pass then moves the load of B into the branch's slot and leaves a mark that $v0 is in use there, so an earlier branch on the way to it whose slot loads $v0 comes out as a likely branch (`bnel` where the target has `bne`), however far above it stands. With the guard the jump pass does not see the pair and the earlier branch stays plain. Case: a 474-instruction N64 event handler (SN GCC 2.8.1 -O2 -mips3), its one row `bnel` for `bne`: 200 -> 0.",
+  "families": [
+    "constant_store_arm_identical_guard",
+    "constant_store_arm_identical_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<head>\\bif\\s*@PARENS@\\s*)\\{\\s*(?P<x>[\\w*(][^;{}=\\n]*?)\\s*=\\s*(?P<a>-?\\w+)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<b>-?\\w+)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^b(?:nez|eqz|ne|eq) [^\\n]*\\naddiu (?P<r>\\$\\w+), \\$zero, \\S+\\naddiu (?P=r), \\$zero, \\S+\\n(?:(?![bj])[^\\n]*\\n)?s[bhw] (?P=r), "
+        }
+      ],
+      "replace": "{head}{ if (@PARAM0@) {x} = {a}; else {x} = {a}; } else { {x} = {b}; }"
+    }
+  ],
+  "children": {
+    "all": "constant_store_arm_identical_guard",
+    "each": {
+      "family": "constant_store_arm_identical_guard_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "spilled_pointer_parameter_const_object",
+  "description": "A pointer parameter the target keeps in its stack home (`sw $a0, H($sp)` in the prologue and two or more `lw $r, H($sp)` in the body), declared a constant object: `T *const p`, as `this` is in C++. GCC marks a parameter declared const unchanging, and its stack home with it, so the second scheduler may move the reloads of `p` across stores, where the home of a plain `T *p` is a load that waits for every store before it. The meaning is the same; a body that assigns the parameter does not compile. const_pointer_parameter makes the pointed-to memory const instead, which this leaves alone. Case: a 142-instruction N64 method (SN GCC 2.8.1 -O2 -mips3), a halfword store and an address set-up two rows off each other: 180 -> 0.",
+  "families": [
+    "spilled_pointer_parameter_const_object"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<![^,(])(?P<lead>\\s*(?:const\\s+)?(?:(?:struct|unsigned|signed)\\s+)?@IDENT@\\s*\\*+)\\s*(?P<name>(?!const\\b)@IDENT@)(?=\\s*(?:,|\\)|$))",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a[0-3], (?P<h>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\n[\\s\\S]*?^lw \\$\\w+, (?P=h)\\(\\$sp\\)\\n[\\s\\S]*?^lw \\$\\w+, (?P=h)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}const {name}"
+    }
+  ],
+  "children": {
+    "all": "spilled_pointer_parameter_const_object"
+  }
+}
