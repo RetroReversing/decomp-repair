@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "id": "m2c_passed_frame_record_unread_members",
+  "description": "A record m2c split in the frame because the function only fills it and hands its address to a call: the first words become an array passed by name, `s32 sp28[3];`, and the other members scalars nothing reads, `s32 sp38; s32 *sp3C; s32 sp40; s8 sp44;`, whose stores the compiler then drops, so the frame comes out too short. The array and the one to four scalars declared after it become one record of the slot's whole size, up to the next named slot: `struct { s32 e[..]; s32 m38; s32 *m3C; s32 m40; s8 m44; u8 pad[..]; } sp28;`, `sp38 = 0;` as `sp28.m38 = 0;` and the array as `sp28.e`. Taken only when every scalar is stored and none is read, and the array is an argument of a call; every such record at once. Case: a 212-instruction N64 sound-library initialiser that fills a synthesizer and a voice configuration (KMC GCC 2.7.2 -G0 -mips3 -O2): 3114 -> 2956, then typed_record_loops, conditional_store_arms, neighbour_globals_as_record and independent_statement_swap to 0; without it the same steps stall at 801.",
+  "families": [
+    "m2c_passed_frame_record_unread_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 56,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>s8|u8|s16|u16|s32|u32|f32) sp(?P<lo4>[0-9A-F]{2,3})\\[\\d+\\];\\n[ \\t]*(?P<t1>@IDENT@(?: \\*)?) ?sp(?P<x1>[0-9A-F]{2,3});\\n[ \\t]*(?P<t2>@IDENT@(?: \\*)?) ?sp(?P<x2>[0-9A-F]{2,3});\\n[ \\t]*(?P<t3>@IDENT@(?: \\*)?) ?sp(?P<x3>[0-9A-F]{2,3});\\n[ \\t]*(?P<t4>@IDENT@(?: \\*)?) ?sp(?P<x4>[0-9A-F]{2,3});(?=\\n[ \\t]*@IDENT@[ *]+sp(?P<hi>[0-9A-F]{2,3})\\b[;\\[])(?=[\\s\\S]*[(,] ?sp(?P=lo4)[,)])(?![\\s\\S]*\\bsp(?P=x1)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x1) = )(?![\\s\\S]*\\bsp(?P=x2)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x2) = )(?![\\s\\S]*\\bsp(?P=x3)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x3) = )(?![\\s\\S]*\\bsp(?P=x4)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x4) = )",
+      "where": [
+        {
+          "number_holds": "hex(lo4) < hex(x1) && hex(x1) < hex(x2) && hex(x2) < hex(x3) && hex(x3) < hex(x4) && hex(x4) < hex(hi)"
+        }
+      ],
+      "replace": "{l}struct { {t} e[0x{=hex(x1) - hex(lo4):X} / sizeof({t})]; {t1} m{x1}; {t2} m{x2}; {t3} m{x3}; {t4} m{x4}; u8 pad[0x{=hex(hi) - hex(x4):X} - sizeof({t4})]; } sp{lo4};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bsp{x1}\\b",
+          "replace": "sp{lo4}.m{x1}"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{x2}\\b",
+          "replace": "sp{lo4}.m{x2}"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{x3}\\b",
+          "replace": "sp{lo4}.m{x3}"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{x4}\\b",
+          "replace": "sp{lo4}.m{x4}"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>s8|u8|s16|u16|s32|u32|f32) sp(?P<lo3>[0-9A-F]{2,3})\\[\\d+\\];\\n[ \\t]*(?P<t1>@IDENT@(?: \\*)?) ?sp(?P<x1>[0-9A-F]{2,3});\\n[ \\t]*(?P<t2>@IDENT@(?: \\*)?) ?sp(?P<x2>[0-9A-F]{2,3});\\n[ \\t]*(?P<t3>@IDENT@(?: \\*)?) ?sp(?P<x3>[0-9A-F]{2,3});(?=\\n[ \\t]*@IDENT@[ *]+sp(?P<hi>[0-9A-F]{2,3})\\b[;\\[])(?=[\\s\\S]*[(,] ?sp(?P=lo3)[,)])(?![\\s\\S]*\\bsp(?P=x1)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x1) = )(?![\\s\\S]*\\bsp(?P=x2)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x2) = )(?![\\s\\S]*\\bsp(?P=x3)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x3) = )",
+      "where": [
+        {
+          "number_holds": "hex(lo3) < hex(x1) && hex(x1) < hex(x2) && hex(x2) < hex(x3) && hex(x3) < hex(hi)"
+        }
+      ],
+      "replace": "{l}struct { {t} e[0x{=hex(x1) - hex(lo3):X} / sizeof({t})]; {t1} m{x1}; {t2} m{x2}; {t3} m{x3}; u8 pad[0x{=hex(hi) - hex(x3):X} - sizeof({t3})]; } sp{lo3};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bsp{x1}\\b",
+          "replace": "sp{lo3}.m{x1}"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{x2}\\b",
+          "replace": "sp{lo3}.m{x2}"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{x3}\\b",
+          "replace": "sp{lo3}.m{x3}"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{lo3}\\b",
+          "replace": "sp{lo3}.e"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>s8|u8|s16|u16|s32|u32|f32) sp(?P<lo2>[0-9A-F]{2,3})\\[\\d+\\];\\n[ \\t]*(?P<t1>@IDENT@(?: \\*)?) ?sp(?P<x1>[0-9A-F]{2,3});\\n[ \\t]*(?P<t2>@IDENT@(?: \\*)?) ?sp(?P<x2>[0-9A-F]{2,3});(?=\\n[ \\t]*@IDENT@[ *]+sp(?P<hi>[0-9A-F]{2,3})\\b[;\\[])(?=[\\s\\S]*[(,] ?sp(?P=lo2)[,)])(?![\\s\\S]*\\bsp(?P=x1)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x1) = )(?![\\s\\S]*\\bsp(?P=x2)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x2) = )",
+      "where": [
+        {
+          "number_holds": "hex(lo2) < hex(x1) && hex(x1) < hex(x2) && hex(x2) < hex(hi)"
+        }
+      ],
+      "replace": "{l}struct { {t} e[0x{=hex(x1) - hex(lo2):X} / sizeof({t})]; {t1} m{x1}; {t2} m{x2}; u8 pad[0x{=hex(hi) - hex(x2):X} - sizeof({t2})]; } sp{lo2};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bsp{x1}\\b",
+          "replace": "sp{lo2}.m{x1}"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{x2}\\b",
+          "replace": "sp{lo2}.m{x2}"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{lo2}\\b",
+          "replace": "sp{lo2}.e"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>s8|u8|s16|u16|s32|u32|f32) sp(?P<lo1>[0-9A-F]{2,3})\\[\\d+\\];\\n[ \\t]*(?P<t1>@IDENT@(?: \\*)?) ?sp(?P<x1>[0-9A-F]{2,3});(?=\\n[ \\t]*@IDENT@[ *]+sp(?P<hi>[0-9A-F]{2,3})\\b[;\\[])(?=[\\s\\S]*[(,] ?sp(?P=lo1)[,)])(?![\\s\\S]*\\bsp(?P=x1)\\b(?! = ))(?=[\\s\\S]*\\bsp(?P=x1) = )",
+      "where": [
+        {
+          "number_holds": "hex(lo1) < hex(x1) && hex(x1) < hex(hi)"
+        }
+      ],
+      "replace": "{l}struct { {t} e[0x{=hex(x1) - hex(lo1):X} / sizeof({t})]; {t1} m{x1}; u8 pad[0x{=hex(hi) - hex(x1):X} - sizeof({t1})]; } sp{lo1};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bsp{x1}\\b",
+          "replace": "sp{lo1}.m{x1}"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{lo1}\\b",
+          "replace": "sp{lo1}.e"
+        }
+      ]
+    },
+    {
+      "match": "\\bsp@SAME:lo4@\\b",
+      "companion": true,
+      "replace": "sp{same:lo4}.e"
+    }
+  ],
+  "children": {
+    "all": "m2c_passed_frame_record_unread_members"
+  }
+}
