@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "circle_height_negated_root_shared_local",
+  "families": [
+    "circle_height_negated_root_shared_local"
+  ],
+  "description": "Two circle heights in one function, `d = K - c; .. y = A - (f32) sqrt(N - d * d); .. c = M - c; y2 = B - (f32) sqrt(P - c * c);`, where the target allocates the first distance after a longer-lived float: the distance staged and squared in place, and the second root negated into the same local and added, `d = K; d -= c; .. sqrt(N - (d *= d)); .. d = -(f32) sqrt(P - c * c); y2 = B + d;`. The local is then used in two basic blocks, so global-alloc places it after local-alloc; combine writes the add of a negation back as the one sub.s (x + -y is x - y exactly). SN GCC 2.8.1 -O2: 75 -> 0 in one child; the first half alone stays at 75.",
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = (?P<k>\\d+\\.\\d*f) - (?P<c>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{d} = {k};\n{lead}{d} -= {c};"
+    },
+    {
+      "match": "\\((?:f32|float)\\) ?sqrt\\((?P<n>\\d+\\.\\d*f) - @SAME:d@ \\* @SAME:d@\\);",
+      "replace": "(f32) sqrt({n} - ({same:d} *= {same:d}));"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)(?P<x>[^;=\\n]+) = (?P<a>[^;=\\n]+?) - \\((?:f32|float)\\) ?sqrt\\((?P<m>\\d+\\.\\d*f) - (?P<e>@IDENT@) \\* (?P=e)\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{e} = \\d+\\.\\d*f - {e};"
+          }
+        }
+      ],
+      "replace": "{lead2}{same:d} = -(f32) sqrt({m} - {e} * {e});\n{lead2}{x} = {a} + {same:d};"
+    }
+  ],
+  "children": {
+    "all": "circle_height_negated_root_shared_local",
+    "require_all_sites": true
+  }
+}
