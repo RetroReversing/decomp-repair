@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_fenced_initialisers_into_both_arms",
+  "description": "Two to four variables given constants just after an `if`/`else` (with an optional plain copy after them, a walk's pointer), written at the end of both arms with the constants inside one `do { } while (0);`, as a macro leaves them: `if (c) { w = f() + 3; do { a = 0; b = 0; } while (0); p = q; } else { w = 3; do { a = 0; b = 0; } while (0); p = q; }`. Same values on every path. GCC cross-jumps the two copies back into one after register allocation, so the instructions do not move, but the variables' allocation priority changes (a longer live range, more references) and they take other registers. camelot-gcc -O2 -mthumb -freorder-blocks, an 80-instruction GBA text box sizer: 65 -> 85 with the block alone, 0 with the line count reused for its own clamp, the switch's first cases moved last and the unused third parameter declared.",
+  "families": [
+    "thumb_fenced_initialisers_into_both_arms"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*(?P<c>\\([^\\n]*\\))[ \\t]*\\{(?P<a>@BODY@)\\}[ \\t]*else[ \\t]*\\{(?P<b>@BODY@)\\}[ \\t]*\\n(?P<k>(?P=i)@IDENT@[ \\t]*=[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n(?P=i)@IDENT@[ \\t]*=[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n(?:(?P=i)@IDENT@[ \\t]*=[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n)?(?:(?P=i)@IDENT@[ \\t]*=[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n)?)(?P<p>(?:(?P=i)@IDENT@[ \\t]*=[ \\t]*@IDENT@[ \\t]*;[ \\t]*\\n)?)",
+      "replace": "{i}if {c} {{a}    do {\n{k}{i}    } while (0);\n{p}{i}} else {{b}    do {\n{k}{i}    } while (0);\n{p}{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "thumb_fenced_initialisers_into_both_arms"
+  }
+}
