@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "bound_checked_result_two_returns",
+  "description": "A function that ends by replacing its result with a literal when it is out of bounds, `if (v >= N) { v = -1; } return v;` (m2c's join of two returns), written as the two returns the source had: `if (v < N) { return v; } return -1;`. GCC 2.7.2's jump pass turns the two returns back into one conditional store, but into the return register itself (`move $v0, $s0; sltu $v1, $v0, $v1; beql $v1, $zero, L; addiu $v0, $zero, -1`), where the assigned local keeps its own register and is copied to $v0 last. The other order, `if (v >= N) { return -1; } return v;`, is a plain branch and not this code (460 on the case). Case: an N64 string table's lookup by name (KMC GCC 2.7.2 -O2 -G0 -mips3): 80 -> 75, then 0 with goto_backward_loop.",
+  "families": [
+    "bound_checked_result_two_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel",
+        "beqzl",
+        "bnezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<v>@IDENT@) >= (?P<n>[^;{}\\n&|?]+)\\) \\{\\s*(?P=v) = (?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?);\\s*\\}\\s*return (?P=v);(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^(?:move \\$v0, \\$\\w+|addu \\$v0, \\$\\w+, \\$zero)\\n(?:sltu?) (?P<c>\\$\\w+), \\$v0, \\$\\w+\\n(?:beql (?P=c), \\$zero|beqzl (?P=c)), .*\\n(?:addiu \\$v0, \\$zero, |li \\$v0, )"
+        }
+      ],
+      "replace": "{l}if ({v} < {n}) {\n{l}    return {v};\n{l}}\n{l}return {k};"
+    }
+  ],
+  "children": {
+    "all": "bound_checked_result_two_returns"
+  }
+}
