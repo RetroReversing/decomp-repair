@@ -564,12 +564,13 @@ impl<'a> Parser<'a> {
                 dims.push(self.length()?);
             }
             self.need(")")?;
-            if self.is("[") {
-                return None; // a pointer to an array
+            // a function's parameters, or the sides of the array a pointer is to: `f32 (*m)[3]`
+            let from = self.i;
+            self.i = self.closing(self.i)? + 1;
+            while self.is("[") && matches!(self.t[from].0, T::P("[")) {
+                self.i = self.closing(self.i)? + 1;
             }
-            let end = self.closing(self.i)?;
-            let args = self.raw(self.i, end + 1);
-            self.i = end + 1;
+            let args = self.raw(from, self.i);
             let base = if ty.ptr > 0 { format!("{} {}", ty.base, "*".repeat(ty.ptr)) } else { ty.base };
             return Some((Ty { base, quals: ty.quals, ptr: stars, dims, func: Some(args) }, name));
         }
