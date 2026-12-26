@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sqrtf_nan_check_load_first",
-  "description": "A plain read written right after an inlined square root, `c = sqrtf(e); s = v[1];`, moved above it: `s = v[1]; c = sqrtf(e);`. KMC GCC 2.7.2 expands `sqrtf` as `sqrt.s`, a `c.eq.s` NaN test and a `bc1t` over the library call (errno), so the block ends at that branch; a load written after the call stays behind the fallback, and the `c.eq.s`/`bc1t` gap is a `nop`. Written first, the scheduler moves the load into that gap (`sqrt.s $fa1, $fa0; c.eq.s $fa1, $fa1; lwc1 $fs0, 0x24($sp); bc1t`), and a site is taken only when the target has a load there. The moved statement reads an identifier, an element at a literal index or a member, and sets another variable than the root. Case: a 263-instruction N64 track-point frame builder (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), the last edit, 120 -> 0. The second site moves a sum, difference or product of two such reads the same way (`len = sqrtf(e); dt = G - p->t;`), when it does not read the root and the root's argument does not name what it sets, and only when the target has two loads between `sqrt.s` and `c.eq.s` (the value is then computed in the `bc1t` slot and lives across the fallback call, in a saved register). Case: an N64 racing camera's blend time read beside the length of its heading (same compiler), 6692 -> 5255.",
+  "description": "A plain read written right after an inlined square root, `c = sqrtf(e); s = v[1];`, moved above it: `s = v[1]; c = sqrtf(e);`. KMC GCC 2.7.2 expands `sqrtf` as `sqrt.s`, a `c.eq.s` NaN test and a `bc1t` over the library call (errno), so the block ends at that branch; a load written after the call stays behind the fallback, and the `c.eq.s`/`bc1t` gap is a `nop`. Written first, the scheduler moves the load into that gap (`sqrt.s $fa1, $fa0; c.eq.s $fa1, $fa1; lwc1 $fs0, 0x24($sp); bc1t`), and a site is taken only when the target has a load there. The moved statement reads an identifier, an element at a literal index or a member, and sets another variable than the root. Case: a 263-instruction N64 track-point frame builder (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), the last edit, 120 -> 0. The second site moves a sum, difference or product of two such reads the same way (`len = sqrtf(e); dt = G - p->t;`), when it does not read the root and the root's argument does not name what it sets, and only when the target has two loads between `sqrt.s` and `c.eq.s` (the value is then computed in the `bc1t` slot and lives across the fallback call, in a saved register). Case: an N64 racing camera's blend time read beside the length of its heading (same compiler), 6692 -> 5255. The third site takes a scaled or converted root and a sum of plain reads, `h = (s32) sqrt(..) * 5; g = p->g + cost[i];`: the root's library call would otherwise make every register the sum needs live across it; the target must load something between the root and its `c.eq`. The neighbour cost of a 381-instruction N64 path search (KMC GCC 2.7.2 -O2): 5825 -> 3400.",
   "families": [
     "sqrtf_nan_check_load_first"
   ],
@@ -12,12 +12,14 @@
   "gate": [
     {
       "asm_has": [
-        "sqrt.s"
+        "sqrt.s",
+        "sqrt.d"
       ]
     },
     {
       "asm_has": [
-        "c.eq.s"
+        "c.eq.s",
+        "c.eq.d"
       ]
     }
   ],
@@ -63,6 +65,35 @@
         },
         {
           "asm_matches": "^sqrt\\.s (?P<q>\\$\\w+), \\$\\w+\\n(?:lui \\$at, [^\\n]+\\n)?(?:lwc1|lw) [^\\n]+\\n(?:lwc1|lw) [^\\n]+\\nc\\.eq\\.s (?P=q), (?P=q)\\n"
+        }
+      ],
+      "replace": "{lead}{load}\n{lead2}{root}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<root>(?P<r>@IDENT@)\\s*=\\s*(?:\\(@INTEGER@\\)\\s*)?sqrtf?\\s*@PARENS@\\s*(?:[-+*/]\\s*[\\w.]+\\s*)?;)[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<load>(?P<v>@IDENT@)\\s*=\\s*(?P<src>(?![^;\\n]*@IDENT@\\()[^;=\\n]*(?:->|\\.|\\[)[^;=\\n]*)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "r"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "src",
+            "word": "{r}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "root",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^sqrt\\.[sd] [^\\n]*\\n(?:lui|lw|lhu|lh|lbu|lwc1) [\\s\\S]{0,300}?^c\\.eq\\.[sd] "
         }
       ],
       "replace": "{lead}{load}\n{lead2}{root}"
