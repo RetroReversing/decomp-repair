@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_and_or_guard_exit_as_nested_returns",
+  "description": "A guard that leaves the function through one exit, `if (a && (b || c)) goto fail; ... fail: return 0;` (or `return 0;` in its place), written as two tests that each return: `if (a) { if (b) return 0; if (c) return 0; }`. With one exit no label stands between the branch on `a` and what follows, so GCC's CSE follows the branch around the guard and keeps a constant compared in `a` in a saved register for a later test of it. With two returns a label stays inside, the path ends there and the constant is loaded again (`ldr r3, =K` twice, one register fewer pushed); the returns are joined again after register allocation. A 40-instruction GBA list check (gcc-3.0-gba -Os -mthumb): 680 -> 0, where -fno-expensive-optimizations had been needed.",
+  "families": [
+    "thumb_and_or_guard_exit_as_nested_returns"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 3008,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<a>[^;{}&|\\n]+?) && \\((?P<b>[^;{}&|\\n]+?) \\|\\| (?P<c>[^;{}&|\\n]+?)\\)\\)\\s*(?:\\{\\s*)?goto (?P<lab>@IDENT@);(?:\\s*\\})?(?P<tail>[^\\x00]*?)\\n[ \\t]*(?P=lab):[ \\t]*\\n(?P<r>[ \\t]*)return (?P<k>-?\\w+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{lab}"
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<x>r[0-7]), (?P<w>\\S+)[^\\n]*\\ncmp r[0-7], (?P=x)\\n[\\s\\S]*?^ldr r[0-7], (?P=w)"
+        }
+      ],
+      "replace": "{l}if ({a}) {\n{l}    if ({b}) return {k};\n{l}    if ({c}) return {k};\n{l}}{tail}\n{r}return {k};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<a>[^;{}&|\\n]+?) && \\((?P<b>[^;{}&|\\n]+?) \\|\\| (?P<c>[^;{}&|\\n]+?)\\)\\)\\s*(?:\\{\\s*)?return (?P<k>-?\\w+);(?:\\s*\\})?",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<x>r[0-7]), (?P<w>\\S+)[^\\n]*\\ncmp r[0-7], (?P=x)\\n[\\s\\S]*?^ldr r[0-7], (?P=w)"
+        }
+      ],
+      "replace": "{l}if ({a}) {\n{l}    if ({b}) return {k};\n{l}    if ({c}) return {k};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_and_or_guard_exit_as_nested_returns"
+  }
+}
