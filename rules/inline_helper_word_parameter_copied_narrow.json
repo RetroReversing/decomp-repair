@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "inline_helper_word_parameter_copied_narrow",
+  "description": "A word parameter of a `static inline` helper whose only use is the copy into a narrow local, `static inline void f(.., s32 i, ..) { u16 n; .. n = i; .. }`, declared with the local's own type. A helper taken from its own match often has `s32` there, because alone the two compile to the same bytes; expanded in a loop over a narrow counter, the word parameter extends the counter first (one more `andi`/`sll; sra` and a copy) where the target steps the copy of the counter itself. Case: an N64 sprite drawer (743 instructions, KMC GCC 2.7.2 -O2) with a matched table lookup inlined, 125 -> 0.",
+  "families": [
+    "inline_helper_word_parameter_copied_narrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>static (?:__inline__|__inline|inline) [^(){};]*\\((?:[^(){};]*, )?)(?:s32|int|u32) (?P<i>@IDENT@)(?P<rest>[^(){};]*\\)\\s*\\{)(?P<b0>[^{}]*?)\\b(?P<ty>[us](?:8|16)) (?P<n>@IDENT@);(?P<b1>[^{}]*?)(?<![\\w.>])(?P=n) = (?P=i);(?P<b2>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b0",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b2",
+            "word": "{i}"
+          }
+        }
+      ],
+      "replace": "{head}{ty} {i}{rest}{b0}{ty} {n};{b1}{n} = {i};{b2}}"
+    }
+  ],
+  "children": {
+    "all": "inline_helper_word_parameter_copied_narrow"
+  }
+}
