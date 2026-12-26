@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "step_guard_volatile_before_reload_loop",
+  "description": "A sentinel is stepped over before a scan loop that tests the same member, `if (p->f == 0) p++; while (p->f != ...) p++;`, and the target loads the member again at the loop head (the skip branch lands on the load, not past it). GCC threads the branch past the reload from the plain guard; reading the guard through `*(volatile __typeof__(p->f) *)&p->f` keeps it. GCC 3.0 Thumb list skip: 10 -> 0 (480 -> 0 under the other profile's shape).",
+  "families": [
+    "step_guard_volatile_before_reload_loop"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "if\\s*\\(\\s*(?:(?P<p>@IDENT@)->(?P<f>@IDENT@)\\s*==\\s*0|!\\s*(?P<p2>@IDENT@)->(?P<f2>@IDENT@))\\s*\\)(?P<tail>\\s*\\{?\\s*(?:(?P=p)|(?P=p2))\\+\\+\\s*;\\s*\\}?\\s*while\\s*\\([^;{]*(?:(?P=p)|(?P=p2))->(?:(?P=f)|(?P=f2))\\b)",
+      "replace": "if (*(volatile __typeof__({p}{p2}->{f}{f2}) *)&{p}{p2}->{f}{f2} == 0){tail}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "step_guard_volatile_before_reload_loop",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
