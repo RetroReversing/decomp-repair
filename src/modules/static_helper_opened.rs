@@ -7,6 +7,7 @@
 //! it is the step the register families (`shared_value_local`, `never_true_arm`, `fence_depths`) start from.
 //!
 //! `helper_call_expand` does the helpers that only return an expression.
+use super::never_true_arm::owners;
 use super::fence_depths::is_local;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{close, finditer, re, rstrip, slice, Edit};
@@ -350,7 +351,12 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
     ])
 }
 
+/// The calls in the function first, then those its own static helpers make.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    owners(source, name).iter().flat_map(|owner| owned(source, owner)).take(LIMIT).collect()
+}
+
+fn owned(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let mut calls: Vec<(Text, usize, usize)> = vec![];

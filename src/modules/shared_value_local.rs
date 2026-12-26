@@ -10,6 +10,7 @@
 //!
 //! One move a child: a value into another local, every value of a local into another, a value given a local of its own, two
 //! values that trade their locals, and, for a name declared in several blocks, all of those as one. A caller that composes children reaches the rest.
+use super::never_true_arm::owners;
 use super::value_webs::{explode, fits, Home, Webs};
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeMap;
@@ -35,7 +36,12 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 /// Every move, the likeliest first: values of the same type and near each other, then a pointer and a word, then splits.
+/// The function's first, then those in its own static helpers.
 pub fn moves(source: &[char], name: &[char]) -> Vec<Text> {
+    owners(source, name).iter().flat_map(|owner| owned(source, owner)).collect()
+}
+
+fn owned(source: &[char], name: &[char]) -> Vec<Text> {
     let Some(webs) = explode(source, name) else { return vec![] };
     let vars = &webs.written.vars;
     let of = |v: usize| -> Vec<usize> { (0..webs.home.len()).filter(|&w| webs.home[w] == v).collect() };
