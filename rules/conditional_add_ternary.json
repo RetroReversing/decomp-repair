@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "conditional_add_ternary",
+  "description": "A value read and then raised under a test, `n = p->count; if (c) n += p->more;`, as one ternary: `n = c ? p->count + p->more : p->count;`. In the sum both operands are fresh loads, so GCC orders and allocates them by the expression; `n += x` ties the sum to n's register and puts n first. m2c's `*(volatile T *)&x` around the addend goes too. Case: a 609-instruction GBA sound setup routine (agbcc -mthumb-interwork -O2), 90 -> 85 alone and 25 -> 20 behind thumb_call_first_argument_operation_in_call.",
+  "families": [
+    "conditional_add_ternary",
+    "conditional_add_ternary_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^=;{}?()\\n]*(?:->|\\.|\\[)[^=;{}?()\\n]*);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c>[^;{}\\n]*)\\)\\s*(?P=n)[ \\t]*\\+=[ \\t]*(?:\\*\\(volatile [^;{}\\n]*\\*\\)[ \\t]*&)?(?P<v>[\\w.>\\[\\]-]+);(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "v",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {c} ? {e:strip} + {v} : {e:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^=;{}?()\\n]*(?:->|\\.|\\[)[^=;{}?()\\n]*);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c>[^;{}\\n]*)\\)\\s*\\{\\s*(?P=n)[ \\t]*\\+=[ \\t]*(?:\\*\\(volatile [^;{}\\n]*\\*\\)[ \\t]*&)?(?P<v>[\\w.>\\[\\]-]+);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "v",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {c} ? {e:strip} + {v} : {e:strip};"
+    }
+  ],
+  "children": {
+    "all": "conditional_add_ternary",
+    "each": {
+      "family": "conditional_add_ternary_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

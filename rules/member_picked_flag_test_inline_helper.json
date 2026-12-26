@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "member_picked_flag_test_inline_helper",
+  "description": "A test that picks one of two flag bits by another member of the same object, `(o->a->flip ? o->flags & 4 : o->flags & 2)`, as a static inline that returns either: `static inline s32 f(T *o) { if (o->a->flip) return o->flags & 4; return o->flags & 2; }`. The result is then one variable set in two arms, where the ternary in a condition is jumped through without one, and the object's copy into the helper's parameter gives its register back. Case: a 470-instruction GBA input handler (old_agbcc -mthumb-interwork -O2), 2190 -> 2160.",
+  "families": [
+    "member_picked_flag_test_inline_helper"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?P<o>@IDENT@)(?P<c>->[\\w>.-]+)[ \\t]*\\?[ \\t]*(?P=o)(?P<x>->[\\w>.-]+)[ \\t]*&[ \\t]*(?P<a>\\w+)[ \\t]*:[ \\t]*(?P=o)(?P<y>->[\\w>.-]+)[ \\t]*&[ \\t]*(?P<b>\\w+)[ \\t]*\\)",
+      "replace": "picked_flag_{a}_{b}({o})"
+    },
+    {
+      "in": "signature",
+      "present": true,
+      "match": "\\b(?P<T>@IDENT@)[ \\t]*\\*[ \\t]*(?P<q>@SAME:o@)\\b",
+      "replace": "{T} *{q}"
+    },
+    {
+      "present": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<T>@IDENT@)[ \\t]*\\*[ \\t]*(?P<q>@SAME:o@)\\b(?P<z>[ \\t]*[=;,])",
+      "replace": "{lead}{T} *{q}{z}"
+    }
+  ],
+  "children": {
+    "all": "member_picked_flag_test_inline_helper"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\bpicked_flag_{same:a}_{same:b}[ \\t]*\\(",
+    "text": "static inline s32 picked_flag_{same:a}_{same:b}({same:T} *o) {\n    if (o{same:c})\n        return o{same:x} & {same:a};\n    return o{same:y} & {same:b};\n}\n"
+  }
+}

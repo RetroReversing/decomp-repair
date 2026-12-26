@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_global_mask_test_inline_helper",
+  "description": "One test of a halfword global's bit, `(G & 0x40)`, through a static inline that takes the mask: `static inline u16 __masked_G(u16 m) { return G & m; }`. The mask is then set into the parameter before the global is read (`mov r0, #0x40` above the `ldrh`), where the plain test reads the global first. Taken one test at a time, since a run of such tests often has one written each way, and as all of them. Case: a 470-instruction GBA input handler (old_agbcc -mthumb-interwork -O2), 2160 -> 2105 on one of two neighbouring tests.",
+  "families": [
+    "thumb_global_mask_test_inline_helper",
+    "thumb_global_mask_test_inline_helper_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?P<g>@IDENT@)[ \\t]*&[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u16|unsigned short)"
+          }
+        },
+        {
+          "asm_matches": "^movs? r\\d, #{k}\\n(?:_\\w+:\\n)?ldrh "
+        }
+      ],
+      "replace": "{g}_masked({k})"
+    }
+  ],
+  "children": {
+    "all": "thumb_global_mask_test_inline_helper",
+    "each": {
+      "family": "thumb_global_mask_test_inline_helper_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b{same:g}_masked[ \\t]*\\(",
+    "text": "static inline u16 {same:g}_masked(u16 m) { return {same:g} & m; }\n"
+  }
+}
