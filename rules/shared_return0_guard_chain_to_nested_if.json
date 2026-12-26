@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "shared_return0_guard_chain_to_nested_if",
+  "families": [
+    "shared_return0_guard_chain_to_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 75,
+  "description": "When a guard chain using a shared `return 0;` label (`if (c0) goto L; S1; if (c1) goto L; if (c2) goto L; S2; if (c3) { L: return 0; } return c4;`) prevents GCC 2.7.2 from hoisting `$v0 = 0` into the first `beqz` delay slot and ending with `xori $v0, $v0, 1`, rewriting it into `if (!(c0)) { S1; if (!(c1) && !(c2)) { S2; if (!(c3) && (c4)) { return 1; } } } return 0;` restores the exact branch and epilogue shape without hoisting `S2`. Case: `func_80048DAC` (36 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **670 -> 10** (only `andi $a0` vs `$v1` remains from assigning the call result to `temp_a0`).",
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c0>[^\\n{}]+)\\) \\{\\n[ \\t]*goto (?P<lbl>@IDENT@);\\n[ \\t]*\\}\\n(?P<s1>[ \\t]*[^\\n;{}]+;\\n)[ \\t]*if \\((?P<c1>[^\\n{}]+)\\) \\{\\n[ \\t]*goto (?P=lbl);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P<c2>[^\\n{}]+)\\) \\{\\n[ \\t]*goto (?P=lbl);\\n[ \\t]*\\}\\n(?P<s2>[ \\t]*[^\\n;{}]+;\\n)[ \\t]*if \\((?P<c3>[^\\n{}]+)\\) \\{\\n[ \\t]*(?P=lbl):\\n[ \\t]*return 0;\\n[ \\t]*\\}\\n[ \\t]*return (?P<c4>[^;\\n{}]+);",
+      "where": [
+        {
+          "asm_matches": "^xori \\$v0, \\$v0, 0x?1$"
+        },
+        {
+          "asm_matches": "^beqz \\$\\w+, \\S+\\naddu \\$v0, \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{lead}if (!({c0})) {\n{s1}{lead}    if (!({c1}) && !({c2})) {\n{s2}{lead}        if (!({c3}) && ({c4})) {\n{lead}            return 1;\n{lead}        }\n{lead}    }\n{lead}}\n{lead}return 0;"
+    }
+  ],
+  "children": {
+    "all": "shared_return0_guard_chain_to_nested_if"
+  }
+}
