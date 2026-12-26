@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "callee_filled_halfword_signed",
+  "description": "A `u16` local a callee fills through its address, `u16 cx = 0; .. f(id, &cx, &cy);`, declared `s16` when the target reads such a stack halfword back with `lh`: the callee's own C may say `u16 *`, since it only copies the bits, while its caller computes with signed values (`tex->ox - cx`). All of them in one child, then each alone. The callee's prototype is left as it is (GCC only warns about the pointer type). Case: an N64 sprite drawer that takes a sprite's centre from a matched getter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 1445 instructions), 800 -> 0.",
+  "families": [
+    "callee_filled_halfword_signed",
+    "callee_filled_halfword_signed_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)u16 (?P<v>@IDENT@)(?P<z>[ \\t]*=[ \\t]*0)?;(?=[^\\x00]*?[(,][ \\t]*&(?P=v)[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^lh \\$\\w+, \\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}s16 {v}{z};"
+    }
+  ],
+  "children": {
+    "all": "callee_filled_halfword_signed",
+    "each": {
+      "family": "callee_filled_halfword_signed_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "pointer_parameter_read_after_initialisers",
+  "description": "A cursor declared with what a pointer parameter points at, `Packet *gfx = *arg0;`, ahead of other locals with initialisers, read in a statement after the declarations instead: `Packet *gfx; Vtx *v = NULL; Tex *tex = NULL; ..; gfx = *arg0;`. With the read first GCC 2.7.2 loads through $a0 in the prologue and shares it; read after the other initialisers it goes through the parameter's reloaded stack home, as in the target: `sw $a0, K($sp); lw $t8, K($sp); ..; lw $s1, 0x0($t8)`. What stands between (up to the blank line after the declarations) must not name the cursor or the parameter, call anything or go through a record pointer. Case: an N64 sprite drawer of 1445 instructions that keeps its display-list cursor's address in the frame (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 810 -> 0 as the last step.",
+  "families": [
+    "pointer_parameter_read_after_initialisers"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<t>@IDENT@[ \\t]*\\*+[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@);[ \\t]*\\n(?P<rest>[^{}()>]*? = [^{}()>]*?;[ \\t]*\\n)(?=[ \\t]*\\n)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*\\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$a[0-3], (?P<k>\\w+)\\(\\$sp\\)\\n[\\s\\S]*?^lw (?P<b>\\$t\\d), (?P=k)\\(\\$sp\\)\\n[\\s\\S]*?^lw \\$\\w+, 0x0\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{lead}{t}{g};\n{rest}{lead}{g} = *{p};\n"
+    }
+  ],
+  "children": {
+    "all": "pointer_parameter_read_after_initialisers"
+  }
+}
