@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "pass_arg0_to_zero_arg_first_call",
+  "families": [
+    "pass_arg0_to_zero_arg_first_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "When m2c drafts a function's first call as zero-argument (`callee();` / `callee(void);`) because `arg0` was saved to `$s0` in the prologue and `$a0` was never overwritten before `jal callee; nop`, passing `arg0` (`callee(arg0);` and widening the prototype to `void *`) keeps `$a0` live across the preceding loads/stores and restores the prologue save order. Case: `func_8002DE24` (30 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), brief closer attempt **105 -> 5** (and **100 -> 0** with typed `Pair` copy).",
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t*]+)(?P<callee>@IDENT@)\\(void\\)(?=;)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or|move) \\$s0, \\$a0(?:, \\$zero)?\\n(?![\\s\\S]*?(?:(?:lw|lbu|lhu|lb|lh|lwl|lwr|addiu|addu|subu|or|ori|andi|and|sll|srl|sra|lui|move) \\$a0,|jal )[\\s\\S]*?jal {callee}\\b)[\\s\\S]*?\\njal {callee}\\nnop$"
+        }
+      ],
+      "replace": "{lead}{callee}(void *)"
+    },
+    {
+      "match": "\\b(?P<callee>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)\\(\\s*\\)(?=\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or|move) \\$s0, \\$a0(?:, \\$zero)?\\n(?![\\s\\S]*?(?:(?:lw|lbu|lhu|lb|lh|lwl|lwr|addiu|addu|subu|or|ori|andi|and|sll|srl|sra|lui|move) \\$a0,|jal )[\\s\\S]*?jal {callee}\\b)[\\s\\S]*?\\njal {callee}\\nnop$"
+        }
+      ],
+      "replace": "{callee}(arg0)"
+    }
+  ],
+  "children": {
+    "all": "pass_arg0_to_zero_arg_first_call"
+  }
+}
