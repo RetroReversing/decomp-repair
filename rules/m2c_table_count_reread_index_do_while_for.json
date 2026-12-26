@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_table_count_reread_index_do_while_for",
+  "description": "m2c's loop to a count held in a table row that a global picks, when GCC 2.7.2 has copied the exit test ahead of the loop and shared the start of the row's product with the body: `t = G; i = 0; [S;] if (C(t) != 0) { w = t * 4; do { BODY i += 1; w = G * 4; } while (i < (u32) C(G)); }`, where the body reads other tables at `(w + t) * 4`. Written as the loop it was, `S; for (i = 0; i < (u32) C(G); i++) { BODY }`, with `(G * 0x14)` for the split product and both temporaries dropped. Case: an 85-instruction N64 loader of a level's blocks (KMC GCC 2.7.2 -G0 -mips3 -O2): m2c's draft 4617 -> 3833, then 938 with m2c_unknown_word_table_long_rows and 0 with constant_term_stage, integer_pointer_sum and dead_debug_call_argument_area; without the two the search stops at 348.",
+  "families": [
+    "m2c_table_count_reread_index_do_while_for"
+  ],
+  "order": 64,
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<s>(?:[ \\t]*@IDENT@ = 0;\\n)?)(?P=lead)if \\((?P<c0>[^\\n;{}]*?)\\b(?P=t)\\b(?P<c1>[^\\n;{}]*?) != 0\\) \\{[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = (?P=t) \\* 4;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<body>[\\s\\S]*?)^[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*(?P=w) = (?P=g) \\* 4;[ \\t]*\\n[ \\t]*\\} while \\((?P=i) < (?P<cast>(?:\\(u32\\) )?)(?P=c0)(?P=g)(?P=c1)\\);[ \\t]*\\n(?P=lead)\\}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\(\\({w} \\+ {t}\\) \\* 4\\)",
+          "replace": "({g} * 0x14)",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){t}\\b(?! \\* 4| =)(?!\\) \\* 4)",
+          "replace": "{g}",
+          "optional": true
+        }
+      ],
+      "replace": "{s}{lead}for ({i} = 0; {i} < {cast}{c0}{g}{c1}; {i}++) {\n{body}{lead}}",
+      "must_vanish": [
+        "t",
+        "w"
+      ],
+      "drop_unused": [
+        "t",
+        "w"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_table_count_reread_index_do_while_for"
+  }
+}

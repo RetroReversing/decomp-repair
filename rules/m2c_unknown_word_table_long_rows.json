@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_word_table_long_rows",
+  "description": "A word of a global table m2c could not type, read at the offset of a row of 3, 5 or 6 words, `*(&D + (r * 0x14))` with `extern M2C_UNK D;` (`M2C_UNK` is a word, so C scales the byte offset by four a second time), written as the table's row, `extern s32 D[][5];` and `D[r][0]`, where the target loads it through the symbol's own low half (`sll 2; addu; sll 2; lui %hi(D); addu; lw %lo(D)`). Every such table in one child: a record table's members, each under its own symbol. m2c_unknown_word_table_rows does the same for rows of 1 and 2 words. Only the declaration gives the target's addressing; the cast `((s32 (*)[5]) &D)[r][0]` keeps the address in a register (3233 where the declaration scores 938). Also the product split over a branch, `w = r * 4; .. *(&D + ((w + r) * 4))`. Case: an 85-instruction N64 loader of a level's blocks (KMC GCC 2.7.2 -G0 -mips3 -O2): m2c's draft 4617 -> 1905, then 938 with m2c_table_count_reread_index_do_while_for and 0 with constant_term_stage, integer_pointer_sum and dead_debug_call_argument_area.",
+  "families": [
+    "m2c_unknown_word_table_long_rows"
+  ],
+  "order": 64,
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(&(?P<d>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* (?:0xC|12)\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P<x>\\$\\w+), 1\\naddu (?P=r), (?P=r), (?P=x)\\nsll (?P=r), (?P=r), 2\\nlui (?P<b>\\$\\w+), %hi\\({d}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({d}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{d}[{i}][0]"
+    },
+    {
+      "match": "\\*\\(&(?P<d>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* (?:0x18|24)\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P<x>\\$\\w+), 1\\naddu (?P=r), (?P=r), (?P=x)\\nsll (?P=r), (?P=r), 3\\nlui (?P<b>\\$\\w+), %hi\\({d}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({d}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{d}[{i}][0]"
+    },
+    {
+      "match": "\\*\\(&(?P<d>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* (?:0x14|20)\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$\\w+, (?P<x>\\$\\w+)\\nsll (?P=r), (?P=r), 2\\nlui (?P<b>\\$\\w+), %hi\\({d}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({d}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{d}[{i}][0]"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+M2C_UNK[ \\t]+(?P<d>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P<x>\\$\\w+), 1\\naddu (?P=r), (?P=r), (?P=x)\\nsll (?P=r), (?P=r), 2\\nlui (?P<b>\\$\\w+), %hi\\({d}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({d}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "companion": true,
+      "replace": "{lead}extern s32 {d}[][3];"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+M2C_UNK[ \\t]+(?P<d>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P<x>\\$\\w+), 1\\naddu (?P=r), (?P=r), (?P=x)\\nsll (?P=r), (?P=r), 3\\nlui (?P<b>\\$\\w+), %hi\\({d}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({d}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "companion": true,
+      "replace": "{lead}extern s32 {d}[][6];"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+M2C_UNK[ \\t]+(?P<d>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$\\w+, (?P<x>\\$\\w+)\\nsll (?P=r), (?P=r), 2\\nlui (?P<b>\\$\\w+), %hi\\({d}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({d}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "companion": true,
+      "replace": "{lead}extern s32 {d}[][5];"
+    },
+    {
+      "match": "\\*\\(&(?P<d>@IDENT@) \\+ \\(\\((?P<w>@IDENT@) \\+ (?P<i>@IDENT@)\\) \\* 4\\)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{w} = {i} \\* 4;"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$\\w+, (?P<x>\\$\\w+)\\nsll (?P=r), (?P=r), 2\\nlui (?P<b>\\$\\w+), %hi\\({d}\\)\\naddu (?P=b), (?P=b), (?P=r)\\nlw \\$\\w+, %lo\\({d}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{d}[{i}][0]"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_word_table_long_rows"
+  }
+}
