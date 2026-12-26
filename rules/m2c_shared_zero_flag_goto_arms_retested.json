@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_zero_flag_goto_arms_retested",
+  "description": "m2c's flag for a zero test that jump threading shared between two `if`s, `if (C) { v = G == 0; if (G == 0) { CALL; goto L; } } else { goto L; } } else { L: v = G == 0; } if ((v & w)) ..`, written as the source had it: the test last in the first condition and again in the second, `if (C && (G == 0)) { CALL; } } if (((G == 0) && (w != 0))) ..`. The compiler threads the second test from the first by itself (`bnez $v0, L; sltiu $v0, $v0, 1`). Case: a 362-instruction N64 message loop (KMC GCC 2.7.2 -G0 -mips3 -O2), 15 -> 0, the last step from the saved m2c best.",
+  "families": [
+    "m2c_shared_zero_flag_goto_arms_retested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>\\([^;{}\\n]*\\))\\) \\{\\s*(?P<v>@IDENT@) = (?P<g>@IDENT@) == 0;\\s*if \\((?P=g) == 0\\) \\{(?P<nl>\\s*)(?P<call>[^;{}]+;)\\s*goto (?P<l>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*goto (?P=l);\\s*\\}\\s*\\} else \\{\\s*(?P=l):\\s*(?P=v) = (?P=g) == 0;\\s*\\}(?P<n2>\\s*)if \\(\\((?P=v) & (?P<w>@IDENT@)\\)",
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{lead}if ({c} && ({g} == 0)) {{nl}{call}\n{lead}}\n{lead}}{n2}if ((({g} == 0) && ({w} != 0))"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_zero_flag_goto_arms_retested"
+  }
+}
