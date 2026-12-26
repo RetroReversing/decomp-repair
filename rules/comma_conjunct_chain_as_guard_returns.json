@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "comma_conjunct_chain_as_guard_returns",
+  "description": "m2c's one `if` for a run of tests that each return 1, every later test's work packed into a comma expression: `if ((!(A) || (v = 1, !(B))) && ((S, !(C)) || (v = 1, !(D))) && .. && (((S, (E)) && (F)) || ((S, v = 0, (G)) && (H)))) { v = 1; } return v;`, written as the statements it came from: `if (A) { if (B) { return 1; } } S; if (C) { if (D) { return 1; } } .. return 0;`. Same tests in the same order; `v` was only the result. As one expression GCC 2.7.2 keeps each statement's temporaries and the shared 0.0f alive across the whole chain (a saved float register and a larger frame). Case: an N64 view-cone test of a box's eight corners, 368 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 1947 -> 400.",
+  "families": [
+    "comma_conjunct_chain_as_guard_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1t",
+        "bc1tl",
+        "bnez",
+        "bnel",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(\\(!(?P<a>@PARENS@) \\|\\| \\((?P<v>@IDENT@) = 1, !(?P<b>@PARENS@)\\)\\) && ",
+      "replace": "{l}if {a} {\n{l}    if {b} {\n{l}        return 1;\n{l}    }\n{l}}\n"
+    },
+    {
+      "match": "\\(\\((?P<s>@IDENT@ = [^;{}]*?), !(?P<a>@PARENS@)\\) \\|\\| \\((?P<v>@SAME:v@) = 1, !(?P<b>@PARENS@)\\)\\) && ",
+      "replace": "    {s};\n    if {a} {\n        if {b} {\n            return 1;\n        }\n    }\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{v}"
+          }
+        }
+      ]
+    },
+    {
+      "required": true,
+      "match": "\\(\\(\\((?P<s>@IDENT@ = [^;{}]*?), (?P<a>@PARENS@)\\) && (?P<b>@PARENS@)\\) \\|\\| \\(\\((?P<t>@IDENT@ = [^;{}]*?), @SAME:v@ = 0, (?P<c>@PARENS@)\\) && (?P<d>@PARENS@)\\)\\)\\) \\{\\s*@SAME:v@ = 1;\\s*\\}\\s*return @SAME:v@;",
+      "replace": "    {s};\n    if {a} {\n        if {b} {\n            return 1;\n        }\n    }\n    {t};\n    if {c} {\n        if {d} {\n            return 1;\n        }\n    }\n    return 0;"
+    }
+  ],
+  "children": {
+    "all": "comma_conjunct_chain_as_guard_returns"
+  }
+}
