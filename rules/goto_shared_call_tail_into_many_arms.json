@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "goto_shared_call_tail_into_many_arms",
+  "description": "m2c's cross-jumped tail that many `switch` arms jump to with two argument locals set, `a = p; b = E; goto L;` with `L: f(a, b);` and a second label right after that call: the call is written in every such arm with its values in place, `f(p, E); goto M;`, all of them in one child. An arm that picks the second value, `a = p; if (c) { b = 1; } else { b = 0; } goto L;`, calls in both of its own. The original called in each arm (jump2 joined them), and the shared locals tie all the arms' values to one register each. goto_shared_call_two_arguments_per_arm takes one goto and a label at the end of an `if` arm. Case: a 1170-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) whose arms push their result in one shared call, twenty-one gotos: 51216 -> 41906 from the draft in one child, 46255 -> 37495 after void_callee_results_all_read_as_unset_v0 and called_address_halfword_access.",
+  "families": [
+    "goto_shared_call_tail_into_many_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "^(?P<all>(?P<L>@IDENT@):[ \\t]*\\n[ \\t]*(?P<f>@IDENT@\\((?:\\([^();]*\\) ?)?)(?P<a>@IDENT@)(?P<d>,(?: \\([^();]*\\))?) ?(?P<b>@IDENT@)\\);[ \\t]*\\n(?P<M>@IDENT@):)[ \\t]*$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{all}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:a@ = (?P<x>\\w+);[ \\t]*\\n[ \\t]*@SAME:b@ = (?P<y>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto @SAME:L@;",
+      "replace": "{l}{same:f}{x}{same:d} {y});\n{l}goto {same:M};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)@SAME:a@ = (?P<x>\\w+);[ \\t]*\\n(?P<if>[ \\t]*if [^\\n;]*\\{[ \\t]*\\n)(?P<i>[ \\t]*)@SAME:b@ = (?P<y>[^;{}\\n]+);(?P<else>\\s*\\}\\s*else \\{[ \\t]*\\n[ \\t]*)@SAME:b@ = (?P<z>[^;{}\\n]+);(?P<end>\\s*\\}[ \\t]*\\n)[ \\t]*goto @SAME:L@;",
+      "replace": "{if}{i}{same:f}{x}{same:d} {y});{else}{same:f}{x}{same:d} {z});{end}{l}goto {same:M};"
+    }
+  ],
+  "children": {
+    "all": "goto_shared_call_tail_into_many_arms"
+  }
+}
