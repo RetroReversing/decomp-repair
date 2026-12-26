@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "scalar_extern_addr_hoisted_as_array",
+  "families": [
+    "scalar_extern_addr_hoisted_as_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "description": "When a MIPS target hoists a scalar extern's address into a saved register (`lui $sN, %hi(D_x); addiu $sN, $sN, %lo(D_x); lh $r, ($sN);`) to share across a value read and a following `&D_x` address argument, declares it as a small array (`extern T D_x[2];`), passes `D_x` instead of `&D_x`, and reads `D_x[0]`. Distinct from `scalar_extern_read_as_unsized_array` (which only fires after `->field =` stores and keeps `&g[0]`). Case: rainbow-six `func_80052A00` (342 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `1961 -> 0`.",
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<ty>s8|u8|s16|u16|s32|u32)[ \\t]+(?P<g>D_[0-9A-Fa-f]{8})[ \\t]*;",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+(?P<r>\\$s\\d),[ \\t]*%hi\\({g}\\)\\n[ \\t]*addiu[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*%lo\\({g}\\)\\n[ \\t]*l(?:b|bu|h|hu|w)[ \\t]+\\$\\w+,[ \\t]*(?:0x0)?\\((?P=r)\\)"
+        }
+      ],
+      "replace": "{lead}{ty} {g}[2];"
+    },
+    {
+      "match": "&(?P<use>@SAME:g@)\\b",
+      "replace": "{use}"
+    },
+    {
+      "match": "(?<![\\w.&>])(?P<val>@SAME:g@)\\b(?![ \\t]*\\[)",
+      "in": "body",
+      "replace": "{val}[0]"
+    }
+  ],
+  "children": {
+    "all": "scalar_extern_addr_hoisted_as_array",
+    "require_all_sites": true
+  }
+}
