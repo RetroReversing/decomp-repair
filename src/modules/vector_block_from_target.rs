@@ -19,6 +19,10 @@
 //! The draft's run is replaced only when it stores to the same members through one pointer as the target's block, and nothing else reads
 //! the locals it sets.
 //!
+//! `vector_statement_swap`: two neighbouring vector statements (`a.x = ..; a.y = ..; a.z = ..;`) in the other order, when neither reads or
+//! stores what the other stores. The order of the last stores alone scores worse until the loop and the constants are right, so a search
+//! needs it as a step of its own.
+//!
 //! Why no rule: the statements come from following values through the target's registers, not from the draft's text.
 use super::c_tree::{bin, bodies_mut, cast, each_expr, id, un, Ty, Var, E, S};
 use super::draft_tree::{load_plain, render, Draft};
@@ -26,12 +30,14 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "vector_block_from_target";
+const SWAP: &str = "vector_statement_swap";
 /// Fewer stores than two vectors' are not worth reading the target for.
 const LEAST: usize = 6;
+const SWAPS: usize = 16;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, SWAP],
     needs: &["source", "name", "header", "asm"],
     order: 189,
     lanes: &["draft", "beam", "local"],
@@ -485,6 +491,53 @@ fn written(source: &[char], header: &[char], name: &str, b: &Block, last: bool) 
     Some(render(source, &d))
 }
 
+/// The vector a statement stores a component of, and which.
+fn component(s: &S) -> Option<(&E, usize)> {
+    let S::Expr(E::Asg(_, a, _)) = s else { return None };
+    let E::Mem(v, m, false) = &**a else { return None };
+    PART.iter().position(|p| p == m).map(|k| (&**v, k))
+}
+
+/// The vector the three statements at `k` store.
+fn vector_at(list: &[S], k: usize) -> Option<&E> {
+    let all: Vec<_> = list.get(k..k + 3)?.iter().map(component).collect::<Option<_>>()?;
+    all.iter().enumerate().all(|(j, c)| c.1 == j && c.0 == all[0].0).then_some(all[0].0)
+}
+
+fn mentions(list: &[S], v: &E) -> bool {
+    let mut any = false;
+    each_expr(list, &mut |e| any |= e == v || matches!(e, E::Un("*", _) | E::Index(..) | E::Call(..)));
+    any
+}
+
+/// The `n`th swap of the body, counted down.
+fn swapped(list: &mut Vec<S>, n: &mut usize) -> bool {
+    for k in 0..list.len() {
+        if let (Some(a), Some(b)) = (vector_at(list, k), vector_at(list, k + 3)) {
+            // members of one kind of place only: two names of one vector would hide in a pointer's
+            if !mentions(&list[k..k + 3], b) && !mentions(&list[k + 3..k + 6], a) {
+                if *n == 0 {
+                    list[k..k + 6].rotate_left(3);
+                    return true;
+                }
+                *n -= 1;
+            }
+        }
+        if bodies_mut(&mut list[k]).into_iter().any(|b| swapped(b, n)) {
+            return true;
+        }
+    }
+    false
+}
+
+fn swaps(source: &[char], name: &str, header: &[char]) -> Vec<(Text, Text)> {
+    let Some((unit, func)) = super::c_tree::read(source, header, name) else { return vec![] };
+    (0..SWAPS).map_while(|k| {
+        let mut body = func.body.clone();
+        swapped(&mut body, &mut { k }).then(|| (cs(SWAP), super::c_tree::rewritten(source, &unit, &func, &body)))
+    }).collect()
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let (n, listing): (String, String) = (name.iter().collect(), asm.iter().collect());
     let mut out: Vec<(Text, Text)> = vec![];
@@ -495,6 +548,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             }
         }
     }
+    out.extend(swaps(source, &n, header));
     out
 }
 
@@ -518,7 +572,7 @@ mod tests {
     const ASM: &str = "glabel move\nldc1 $ft5, %lo(D_80001000)($at)\nbeqz $a1, .L1\nnop\nldc1 $fv0, 0x0($a0)\nldc1 $fv1, 0x18($a0)\nadd.d $fv0, $fv0, $fv1\nldc1 $ft0, 0x8($a0)\nldc1 $fv1, 0x20($a0)\nsdc1 $fv0, 0x0($a0)\nmul.d $fv0, $fv0, $ft5\nadd.d $ft0, $ft0, $fv1\nsdc1 $fv0, 0x40($a0)\nsdc1 $ft0, 0x8($a0)\nldc1 $ft1, 0x10($a0)\nldc1 $fv1, 0x28($a0)\nmul.d $ft0, $ft0, $ft5\nadd.d $ft1, $ft1, $fv1\nsdc1 $ft1, 0x10($a0)\nmul.d $ft1, $ft1, $ft5\nsdc1 $ft0, 0x48($a0)\nsdc1 $ft1, 0x50($a0)\n.L1:\njr $ra\nnop\n";
 
     fn all(source: &str, asm: &str) -> Vec<String> {
-        variants(&cs(source), &cs("move"), &[], &cs(asm)).into_iter().map(|v| v.1.into_iter().collect()).collect()
+        variants(&cs(source), &cs("move"), &[], &cs(asm)).into_iter().filter(|v| v.0 == cs(FAMILY)).map(|v| v.1.into_iter().collect()).collect()
     }
 
     #[test]
@@ -554,5 +608,16 @@ mod tests {
         // the product reads the member before its sum is stored
         let asm = ASM.replace("mul.d $fv0, $fv0, $ft5\n", "ldc1 $fv0, 0x8($a0)\nmul.d $fv0, $fv0, $ft5\n");
         assert!(all(DRAFT, &asm).is_empty());
+    }
+
+    #[test]
+    fn neighbouring_vector_statements_swap_only_when_apart() {
+        let text = |c: &str| format!("typedef struct {{ f64 x, y, z; }} V;\ntypedef struct {{ V a; V b; V c; V d; }} R;\nvoid move(R *r) {{\n    r->a.x = r->d.x;\n    r->a.y = r->d.y;\n    r->a.z = r->d.z;\n    r->b.x = r->{c}.x;\n    r->b.y = r->{c}.y;\n    r->b.z = r->{c}.z;\n}}\n");
+        let out = variants(&cs(&text("c")), &cs("move"), &[], &[]);
+        assert_eq!(out.len(), 1);
+        let one: String = out[0].1.iter().collect();
+        assert!(one.find("r->b.z =") < one.find("r->a.x ="), "{one}");
+        // the second reads what the first stores
+        assert!(variants(&cs(&text("a")), &cs("move"), &[], &[]).is_empty());
     }
 }
