@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "zero_replaced_value_store_arms",
+  "description": "A loaded value that a constant replaces when it is zero, stored once after the test, `n = p->a; if (!n) { n = K; } q->b = n;` (with or without a `do { } while (0)` fence round the store), written as the store in each arm: `if (n != 0) { q->b = n; } else { q->b = K; }`. The target is the same `beql $v0, $zero, L; addiu $v0, $zero, K; L: sw $v0, ..`: the second jump pass joins the two stores again, but until then each is in its arm's own block, so the first scheduler can't move the store down among the next call's arguments, nor the call's other set-up round it. A fence round the single store holds it too, but starts a block of its own (sched.c: the insn after a loop note depends on everything before it) and changes the order of the arguments. As companions, in the same child, a float passed as its bits third behind two floats (`f(x, y, 0xC1F00000, ..)` with `f(f32, f32, s32, ..)`) becomes the literal and the prototype `f32`: the target's `lui $a2` is the same word either way, but the integer's set-up is scheduled elsewhere. SN GCC 2.8.1 (sn-n64-281 -G0 -mips3 -O2 -mfp64), an N64 flame spawner of 69 instructions kept at 20 through 4,467 permuter candidates: the arms alone 60, the float alone 20, together 0. The scheduler's reason is read from the order of the result, not traced.",
+  "families": [
+    "zero_replaced_value_store_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "beqzl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?:!\\s*(?P<v>@IDENT@)|(?P<w>@IDENT@)\\s*==\\s*0)\\s*\\)\\s*\\{\\s*(?P<n>@IDENT@)\\s*=\\s*(?P<k>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)\\s*(?:do\\s*\\{\\s*(?P<d1>[^=\\n]+?)\\s*=(?!=)\\s*(?P=n)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;|(?P<d2>(?!do\\b)[^=\\n]+?)\\s*=(?!=)\\s*(?P=n)\\s*;)",
+      "required": true,
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "n",
+            "of": [
+              "v",
+              "w"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "n"
+        },
+        {
+          "asm_matches": "(?i)^beq(?:z?l) (?P<r>\\$\\w+), (?:\\$zero, )?\\S+\\naddiu (?P=r), \\$zero, (?:{k}|0x{k})\\n(?:\\.?\\w+:\\n)?s[bhw] (?P=r), "
+        }
+      ],
+      "replace": "{lead}if ({n} != 0) {\n{lead}    {d1}{d2} = {n};\n{lead}} else {\n{lead}    {d1}{d2} = {k};\n{lead}}"
+    },
+    {
+      "companion": true,
+      "match": "\\b(?P<fn>@IDENT@)\\((?P<head>[^,;(){}]+(?:\\(\\))?,\\s*[^,;(){}]+(?:\\(\\))?,\\s*)(?P<bits>0[xX](?:3[A-Fa-f]|4[0-6]|[Bb][A-Fa-f]|[Cc][0-6])[0-9A-Fa-f]{2}0000)(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "(?i)^lui \\$a2, \\((?P<word>{bits}) >> 16\\)$"
+        }
+      ],
+      "replace": "{fn}({head}{asm:word:f32}"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]*?\\b)@SAME:fn@(?P<a>[ \\t]*\\([ \\t]*(?:f32|float)[ \\t]*\\w*,\\s*(?:f32|float)[ \\t]*\\w*,\\s*)(?:s32|u32|int|M2C_UNK|M2C_UNK32)(?P<t>[ \\t]*[,)\\w])",
+      "replace": "{h}{same:fn}{a}f32{t}"
+    }
+  ],
+  "children": {
+    "all": "zero_replaced_value_store_arms"
+  }
+}
