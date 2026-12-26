@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "id": "m2c_scissor_corner_unsigned_inline",
+  "description": "m2c's draft of the SDK's gDPSetScissor corners: `t = y - F->h; v = (f64) t; if (t < 0) { v += 4294967296.0; } .. (s32) ((f32) v * 4.0f)` is `(f32) (u32) (y - F->h)`, an unsigned edge, and the sum of a position and a size (`s = x + w;`) is written in the packet word. GCC 2.7.2 computes the operands in the word's own order only when the word is one expression.",
+  "families": [
+    "m2c_scissor_corner_unsigned_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<s>@IDENT@)\\s*=\\s*\\((?P<a>\\w+\\s*\\+\\s*\\w+)\\)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=s)\\s*-\\s*(?P<m>[^;=]+?)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P=t)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*\\+=\\s*(?:@IDENT@|4294967296\\.0)\\s*;\\s*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^add\\.d (?P<f>\\$\\w+), (?P=f), \\$\\w+$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\(f32\\)\\s*{v}\\b",
+          "replace": "(f32) (u32) ({a} - {m})"
+        }
+      ],
+      "must_vanish": [
+        "v",
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)\\s*=\\s*(?P<e>[^;=]+?)\\s*;\\s*(?P<v>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P=t)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*\\+=\\s*(?:@IDENT@|4294967296\\.0)\\s*;\\s*\\}[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^add\\.d (?P<f>\\$\\w+), (?P=f), \\$\\w+$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\(f32\\)\\s*{v}\\b",
+          "replace": "(f32) (u32) ({e})"
+        }
+      ],
+      "must_vanish": [
+        "v",
+        "t"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^(?:[ \\t]*\\(void\\)\\s*&\\s*(?P<q>@IDENT@)\\s*;[ \\t]*\\n)?[ \\t]*(?P<w>@IDENT@)\\s*=\\s*(?P<x>@IDENT@\\s*\\+\\s*@IDENT@)\\s*;[ \\t]*\\n",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "s32|int"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b{w}\\s*=(?!=)[^;]*;[\\s\\S]*\\b{w}\\s*=(?!=)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\(f32\\)\\s*{w}\\b",
+          "replace": "(f32) ({x})"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){w}\\b(?!\\s*=(?!=))",
+          "replace": "({x})",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "w"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_scissor_corner_unsigned_inline"
+  }
+}

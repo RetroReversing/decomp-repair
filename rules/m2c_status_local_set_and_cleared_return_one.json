@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_status_local_set_and_cleared_return_one",
+  "description": "m2c's status local around calls at the end of nested arms, `v = 1; if (f(..) == 0) { v = 0; } .. else { v = 0; } .. return v;`: the source had `if (f(..) != 0) { return 1; }` in each arm and one `return 0;` at the end. GCC 2.7.2 then merges the arms' calls and tests into one tail (`jal; nop; bnez $v0; li $v0, 1`), which the local prevents.",
+  "families": ["m2c_status_local_set_and_cleared_return_one"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*1\\s*;\\s*if\\s*\\(\\s*(?P<c>@IDENT@\\s*@PARENS@)\\s*==\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*0\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {"declared_type": {"group": "v", "kind": "integer"}},
+        {"asm_matches": "^bnez \\$v0, \\S+\\naddiu \\$v0, \\$zero, 0x1$"}
+      ],
+      "drop_unused": ["v"],
+      "must_vanish": ["v"],
+      "replace": "{lead}if ({c} != 0) {\n{lead}    return 1;\n{lead}}"
+    },
+    {
+      "match": "\\s*\\belse\\s*\\{\\s*@SAME:v@\\s*=\\s*0\\s*;\\s*\\}",
+      "companion": true,
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:v@\\s*=\\s*0\\s*;[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    },
+    {
+      "match": "\\breturn\\s+@SAME:v@\\s*;",
+      "companion": true,
+      "replace": "return 0;"
+    }
+  ],
+  "children": {"all": "m2c_status_local_set_and_cleared_return_one"}
+}

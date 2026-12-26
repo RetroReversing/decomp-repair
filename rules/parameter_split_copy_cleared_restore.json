@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "parameter_split_copy_cleared_restore",
+  "description": "A search's split of a parameter, renamed in the signature and copied at the top, `s32 a; .. a = a_in; a_in = 0;`: the parameter itself. The dead zero store is no source, and the copy keeps a register the target gives to other values (GCC 2.7.2 reloads the stacked parameter where it is used).",
+  "families": [
+    "parameter_split_copy_cleared_restore"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<a>@IDENT@)\\s*=\\s*(?P<p>(?P=a)_in)\\s*;\\s*(?P=p)\\s*=\\s*0\\s*;[ \\t]*\\n",
+      "must_vanish": [
+        "p"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?:s32|u32|int)\\s+@SAME:a@\\s*;[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    },
+    {
+      "in": "signature",
+      "match": "\\b@SAME:p@\\b",
+      "companion": true,
+      "replace": "{same:a}"
+    }
+  ],
+  "children": {
+    "all": "parameter_split_copy_cleared_restore",
+    "require_all_sites": true
+  }
+}
