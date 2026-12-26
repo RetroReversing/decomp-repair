@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "arm_three_halfword_stores_inline_u16",
+  "description": "Three halfword stores to consecutive fixed addresses, `*(s16 *)0x07000000 = y | 0x2000; ...4 = (n * 8) & 0x3FF;` (a GBA sprite's three OAM attributes), written as a static inline setter whose two first values are u16 and whose third is shifted and masked inside it. The target takes every constant, 0xFF too, from the literal pool: the values are built in halfword mode, which only the u16 parameters of the helper give. m2c types a masked parameter `u8`; it goes back to `s32` with the mask written. A GBA sprite put (gcc 3.0 -Os and -O2 -mthumb): 3170 -> 0 from m2c's draft.",
+  "families": [
+    "arm_three_halfword_stores_inline_u16"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 73,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?:s16|u16) \\*\\)(?P<pre>0x[0-9A-F]{7})0 = (?P<a>arg\\d+) (?P<ka>\\| 0x[0-9A-F]+);\\n[ \\t]*\\*\\((?:s16|u16) \\*\\)(?P=pre)2 = (?P<b>[^;\\n]+);\\n[ \\t]*\\*\\((?:s16|u16) \\*\\)(?P=pre)4 = \\((?P<v>[^;\\n]+) \\* 8\\) & (?P<m>0x[0-9A-F]+);(?![\\s\\S]*\\b(?P=a)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u8"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{a}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}__repair_put_halfwords((u16 *){pre}0, ({a} & 0xFF) {ka}, {b}, {v});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?:s16|u16) \\*\\)(?P<pre>0x[0-9A-F]{7})0 = (?P<x>[^;\\n|]+?) (?P<ka>\\| 0x[0-9A-F]+);\\n[ \\t]*\\*\\((?:s16|u16) \\*\\)(?P=pre)2 = (?P<b>[^;\\n]+);\\n[ \\t]*\\*\\((?:s16|u16) \\*\\)(?P=pre)4 = \\((?P<v>[^;\\n]+) \\* 8\\) & (?P<m>0x[0-9A-F]+);",
+      "replace": "{lead}__repair_put_halfwords((u16 *){pre}0, {x} {ka}, {b}, {v});"
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "match": "\\bu8 (?=@SAME:a@\\b)",
+      "replace": "s32 "
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_put_halfwords\\s*\\(u16 \\*",
+    "text": "static inline void __repair_put_halfwords(u16 *o, u16 a, u16 b, u32 c) {\n    o[0] = a;\n    o[1] = b;\n    o[2] = (c << 3) & {same:m};\n}\n"
+  },
+  "children": {
+    "all": "arm_three_halfword_stores_inline_u16"
+  }
+}
