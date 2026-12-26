@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "table_element_address_one_local",
+  "families": [
+    "table_element_address_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "A member of a table element that two arms each read through an address built from the same table pointer, once for a fixed entry, `x += (f->g - f->lo + 32)->w + n;`, and once or more for a character, `x += (f->g + c - f->lo)->w + n; t += (f->g + c - f->lo)->w;`, with the element's pointer held in one function-level local that both arms set. A value set in two blocks is allocated by global.c, so the `subu` no longer ties its result to the table pointer's register (target `subu $v0, $v1, $v0; lbu $v0, 0x107($v0)`, without it `subu $v1, $v1, $v0`). The constant goes before the subtraction (`f->g + 32 - f->lo`), else the `subu` sets a temporary of its own again. KMC GCC 2.7.2 -O2, mission-impossible func_8006CCB8: 10 -> 0. m2c_arm_table_element_address_one_local does it for m2c's offsets.",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>[^;\\n=]*=[^;\\n=]*?)\\((?P<g>(?P<f>\\w+)->(?P<m>\\w+))(?P<n1> \\+ \\w+)?(?P<lo> - (?P=f)->\\w+)(?P<n2> \\+ \\w+)?\\)->(?P<w>\\w+)(?P<z>[^;\\n]*);(?=[^{}]*\\n[ \\t]*(?:if|break|\\}))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "f",
+            "member": "m",
+            "type": "(?P<elem>\\w+) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\({g} "
+          }
+        }
+      ],
+      "declare": "{type_of:elem} *__element;",
+      "required": true,
+      "replace": "{l}__element = {g}{n1}{n2}{lo};\n{l}{h}__element->{w}{z};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<h>[^;\\n=]*=[^;\\n=]*?)\\((?P<e>@SAME:g@ (?:-|\\+ \\w+ -) \\w+->\\w+(?: \\+ \\w+)?)\\)->(?P<w>\\w+)(?P<z>[^;\\n]*);(?P<rest>[^{}]*)",
+      "required": true,
+      "replace": "{l}__element = {e};\n{l}{h}__element->{w}{z};{rest}",
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "\\({e}\\)->",
+          "replace": "__element->",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "table_element_address_one_local"
+  }
+}

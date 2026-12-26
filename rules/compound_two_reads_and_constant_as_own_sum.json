@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "compound_two_reads_and_constant_as_own_sum",
+  "families": [
+    "compound_two_reads_and_constant_as_own_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "A step by two byte reads and a constant, `y += p->a + p->b + 1;`, whose sum the target makes on its own and then adds (`addu $v0, $v0, $v1; addiu $v0, $v0, 1; addu $t3, $t3, $v0`), written as a block local first: `{ s32 __step_sum = p->a + p->b + 1; y += __step_sum; }` (or a `static inline` that returns it). In one statement GCC's fold spreads the sum out and adds the constant to y first (`addiu $v1, $t3, 1; addu $v0, $v0, $v1; addu $t3, $v1, $v0`); parentheses in the source change nothing. Every such step at once. A line break in a text layout, KMC GCC 2.7.2 -O2, mission-impossible func_8006CCB8: 860 -> 0 with the rest of the source right; its sibling func_8006CFA8 has the other order and the plain statement, which the assembly guard leaves alone.",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<y>\\w+) \\+= (?P<s>(?:M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\)|\\(\\(\\(\\w+ \\*\\) \\w+\\)->\\w+\\)|\\w+->\\w+) \\+ (?:M2C_FIELD\\(\\w+, \\w+ \\*, \\w+\\)|\\(\\(\\(\\w+ \\*\\) \\w+\\)->\\w+\\)|\\w+->\\w+) \\+ (?P<k>\\d));",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), 0x{k}\\n(?:j [^\\n]*\\n)?addu (?P<d>\\$\\w+), (?P=d), (?P=r)$"
+        }
+      ],
+      "replace": "{l}{ s32 __step_sum = {s}; {y} += __step_sum; }"
+    }
+  ],
+  "children": {
+    "all": "compound_two_reads_and_constant_as_own_sum"
+  }
+}
