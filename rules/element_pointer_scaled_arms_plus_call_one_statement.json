@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "element_pointer_scaled_arms_plus_call_one_statement",
+  "description": "A pointer to an array element taken before a call, the call's result in a local and a product by one of two constants picked by an `if`/`else`, summed into the element (`p = &G[i]; b = arg1; t = f(); if (C) { v = b * 6; } else { v = b * 5; } *p = v + t;`), written as the one statement it was: `G[i] = arg1 * (C ? 6 : 5) + f();`. For an assignment to an element GCC takes the array's address between the index's two shifts (`sll; lui; addiu; sra`), before it expands the right side with its call; a pointer local's index is one finished expression first (`sll; sra; lui`). The product written first with the call second gives the sum's operand order; with `f() + ..` the sum's operands are the other way round. KMC GCC 2.7.2: 60 -> 5 (`f()` first) -> 0.",
+  "families": [
+    "element_pointer_scaled_arms_plus_call_one_statement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?:&(?P<g>@IDENT@)\\[(?P<i>[^\\[\\]{};]+)\\]|(?P<g2>@IDENT@) \\+ (?P<i2>@IDENT@));\\s*(?P<b>@IDENT@) = (?P<a>@IDENT@);\\s*(?P<t>@IDENT@) = (?P<call>@IDENT@@PARENS@);\\s*if \\((?P<c>[^{};]+)\\) \\{\\s*(?P<v>@IDENT@) = (?P=b) \\* (?P<k>\\w+);\\s*\\} else \\{\\s*(?P=v) = (?P=b) \\* (?P<n>\\w+);\\s*\\}\\s*\\*(?P=p) = (?:(?P=v) \\+ (?P=t)|(?P=t) \\+ (?P=v));",
+      "drop_unused": [
+        "p",
+        "b",
+        "t",
+        "v"
+      ],
+      "must_vanish": [
+        "p",
+        "b",
+        "t",
+        "v"
+      ],
+      "replace": "{lead}{g}{g2}[{i}{i2}] = {a} * (({c}) ? {k} : {n}) + {call};"
+    }
+  ],
+  "children": {
+    "all": "element_pointer_scaled_arms_plus_call_one_statement"
+  }
+}
