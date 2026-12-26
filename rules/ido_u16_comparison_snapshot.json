@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ido_u16_comparison_snapshot",
+  "description": "A plain extern u16 global tested against two constants in a single short-circuit condition, read once into an s32 local at the start of the same block. The target must load the named global with lhu and compare that register twice. The two input expressions contain only equality tests, and an explicit unqualified declaration is required. Verified on IDO 7.1 -O2 -mips1: 5 to 0.",
+  "families": [
+    "ido_u16_comparison_snapshot"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<args>[ \\t]*void[ \\t]*)\\Z",
+      "present": true,
+      "required": true,
+      "replace": "{args}"
+    },
+    {
+      "in": "declarations",
+      "match": "\\A(?=[\\s\\S]*?^[ \\t]*extern[ \\t]+u16[ \\t]+(?P<global>@IDENT@)[ \\t]*;)(?P<declaration>(?:(?!\\b(?P=global)\\b)[\\s\\S])*^[ \\t]*extern[ \\t]+u16[ \\t]+(?P=global)[ \\t]*;(?:(?!\\b(?P=global)\\b)[\\s\\S])*)\\Z",
+      "present": true,
+      "required": true,
+      "replace": "{declaration}",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<base>\\$\\w+), %hi\\({global}\\)\\nlhu (?P<read>\\$\\w+), %lo\\({global}\\)\\((?P=base)\\)\\naddiu (?P<second>(?!(?P=read),)\\$\\w+), \\$zero, [^\\n]+\\nbeq (?P=read), \\$\\w+, [^\\n]+\\nnop\\nbne (?P=read), (?P=second), [^\\n]+$"
+        }
+      ]
+    },
+    {
+      "match": "(?P<opening>\\{[ \\t]*\\n)(?P<lead>[ \\t]+)if[ \\t]*\\(\\([ \\t]*(?P<g>@SAME:global@)[ \\t]*==[ \\t]*(?P<a>0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*\\)[ \\t]*\\|\\|[ \\t]*\\([ \\t]*(?P=g)[ \\t]*==[ \\t]*(?P<b>0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*\\)\\)[ \\t]*\\{",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "g",
+            "word": "value"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{g}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bvalue\\b"
+          }
+        }
+      ],
+      "replace": "{opening}{lead}s32 value = {g};\n{lead}if ((value == {a}) || (value == {b})) {"
+    }
+  ],
+  "children": {
+    "all": "ido_u16_comparison_snapshot",
+    "require_all_sites": true
+  }
+}
