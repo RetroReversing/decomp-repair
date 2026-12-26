@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "float_abs_diff_bc1f_mov_neg_staged",
+  "description": "A float absolute difference written `t = A - B; v = t; if (t < 0.0f) { v = -t; }` rewritten to stage both operands, zero the destination before the branch, and negate through `t`: `v = A; t = B; t = v - t; v = 0.0f; if (t < 0.0f) { t = -t; v = t; } else { v = t; }`. On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, this stops `reorg` from annulling `mov.s` into `bc1tl` and keeps the target's `lwc1 $f0; lwc1 $f2; sub.s $f2, $f0, $f2; mtc1 $zero, $f0; c.lt.s $f2, $f0; bc1f L; mov.s $f0, $f2; neg.s $f0, $f2`. Gated on that `bc1f; mov.s; neg.s` sequence in the target assembly. Case: a 141-instruction N64 proximity check (`func_800359B4`), 320 -> 0 under `-g` (385 -> 0 overall).",
+  "families": [
+    "float_abs_diff_bc1f_mov_neg_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1f",
+        "mov.s",
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<a>[^;\\n-]+?)\\s*-\\s*(?P<b>[^;\\n]+?);\\s*\\n(?P=lead)(?P<v>@IDENT@)\\s*=\\s*(?P=t);\\s*\\n(?P=lead)if\\s*\\(\\s*(?P=t)\\s*<\\s*0\\.0f\\s*\\)\\s*\\{\\s*\\n[ \\t]*(?P=v)\\s*=\\s*-(?P=t);\\s*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^bc1f [^\\n]+\\nmov\\.s (?P<d>\\$\\w+), (?P<s>\\$\\w+)\\nneg\\.s (?P=d), (?P=s)$"
+        }
+      ],
+      "replace": "{lead}{v} = {a:strip};\n{lead}{t} = {b:strip};\n{lead}{t} = {v} - {t};\n{lead}{v} = 0.0f;\n{lead}if ({t} < 0.0f) {\n{lead}    {t} = -{t};\n{lead}    {v} = {t};\n{lead}} else {\n{lead}    {v} = {t};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_abs_diff_bc1f_mov_neg_staged"
+  }
+}
