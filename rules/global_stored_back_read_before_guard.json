@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "global_stored_back_read_before_guard",
+  "description": "A global stored back from itself after an `if` (m2c's `G = G;`, or `G = (f32) (s16) (s32) G;` for a float narrowed on the way) is not a no-op: the target loads it before the branch and stores the kept value after it. m2c folds the load into the store because nothing in between writes the global. The value is a local read just before the `if` (`s16 G_arg = G; if (..) {..} G = (f32) G_arg;`), one per global, all in one child: these are the arguments of an inlined setter called with the globals it sets, evaluated before its first test. One global at a time is mostly no better (the registers of the others shift). Runs up to six times over its own result, so up to six globals move. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 camera state routine of 259 instructions whose six s16 parameters, pointer and two words were passed from the globals they are stored to: 7972 -> 2382 from the untouched draft in one child (one global alone 6832).",
+  "families": [
+    "global_stored_back_read_before_guard",
+    "global_stored_back_read_before_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<guard>if[ \\t]*@PARENS@[ \\t]*\\{@BODY@\\}(?:[ \\t\\n]*else[ \\t]*\\{@BODY@\\})?)(?P<mid>[^{}]*?)^(?P=l)(?P<g>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:f32|float)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<n>s16|s8|u16|u8)[ \\t]*\\)[ \\t]*(?:\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*)?(?P=g)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "declare": "{n} {g}_arg;",
+      "replace": "{l}{g}_arg = {g};\n{l}{guard}{mid}{l}{g} = (f32) {g}_arg;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<guard>if[ \\t]*@PARENS@[ \\t]*\\{@BODY@\\}(?:[ \\t\\n]*else[ \\t]*\\{@BODY@\\})?)(?P<mid>[^{}]*?)^(?P=l)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=g)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<ty>[us](?:8|16|32)|f32|int|float)"
+          }
+        }
+      ],
+      "declare": "{type_of:ty} {g}_arg;",
+      "replace": "{l}{g}_arg = {g};\n{l}{guard}{mid}{l}{g} = {g}_arg;"
+    }
+  ],
+  "children": {
+    "all": "global_stored_back_read_before_guard_one",
+    "nested": {
+      "family": "global_stored_back_read_before_guard",
+      "passes": 6
+    }
+  }
+}

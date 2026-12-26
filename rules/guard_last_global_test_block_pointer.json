@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "guard_last_global_test_block_pointer",
+  "description": "A global compared in the last `&&` term of a guard and read again in the test after the call that opens its body, `if (A && (G < K)) { f(..); if (G == 1 || G == 3 ..) ..`, where the target forms the global's address in a saved register and reads both times through it (`lui $s0; addiu $s0, $s0, %lo(G); lhu $v0, 0x0($s0); ..; jal f; lhu $v0, 0x0($s0)`): a pointer of the global's own type set in a block of its own after the other terms, `if (A) { u16 *p = &G; if (*p < K) { f(..); if (*p == 1 ..`. By name GCC 2.7.2 loads the symbol twice and saves no register, so the whole frame differs. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 camera state routine of 259 instructions: 1562 -> 755 in one step.",
+  "families": [
+    "guard_last_global_test_block_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<a>[^\\n;{}]*?)[ \\t]*&&[ \\t]*\\(?[ \\t]*(?:\\([ \\t]*(?:u8|u16|s8|s16|u32|s32)[ \\t]*\\)[ \\t]*)?(?P<g>@IDENT@)[ \\t]*(?P<op><=|>=|==|!=|<|>)[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uU]?)[ \\t]*\\)?\\)[ \\t]*\\{(?P<pre>[ \\t]*\\n[^{}]*?@IDENT@\\([^;{}]*\\);[^{}]*?)(?P<c>if[ \\t]*@PARENS@)(?P<rest>@BODY@)\\}(?![ \\t\\n]*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>[us](?:8|16|32))"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{g}"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), %lo\\({g}\\)\\nl[bhw]u? \\$\\w+, 0x0\\((?P=r)\\)\\n[\\s\\S]*?^jal [^\\n]*\\n[^\\n]*\\nl[bhw]u? \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "c",
+          "match": "(?<![\\w.>&]){g}\\b",
+          "replace": "*{g}_ptr"
+        }
+      ],
+      "replace": "{l}if ({a}) {\n{l}    {type_of:t} *{g}_ptr = &{g};\n{l}    if (*{g}_ptr {op} {k}) {{pre}{c}{rest}}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "guard_last_global_test_block_pointer"
+  }
+}
