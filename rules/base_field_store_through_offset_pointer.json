@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "base_field_store_through_offset_pointer",
+  "description": "A sub-record's first field stored through the object and its next field through the pointer to the sub-record, `t = v + K; ..; M2C_FIELD(v, T *, K) = a; M2C_FIELD(t, U *, 4) = b;`, with the first store written through that pointer too, `M2C_FIELD(t, T *, 0) = a;`. m2c names the object when GCC's cse had folded the pointer; where the target stores `sw r, 0(t)` after a join, the source used the pointer. Case: a 117-instruction N64 stage set-up (KMC GCC 2.7.2 -O2 -mips3), the last of five edits, 150 -> 0.",
+  "families": [
+    "base_field_store_through_offset_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\((?P<v>@IDENT@), (?P<ty>[^(){};]+), (?P<k>(?:0x)?[0-9A-Fa-f]+)\\) = (?P<e>[^{};]+);(?P<g>\\s*)M2C_FIELD\\((?P<t>@IDENT@), (?P<u>[^(){};]+), 4\\) = ",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b(?:{t} = (?:\\(\\w+ \\*\\) ?)?{v} \\+ {k};|(\\w+) = (?:\\(\\w+ \\*\\) ?)?{v} \\+ {k};\\s*{t} = \\1;)"
+          }
+        }
+      ],
+      "replace": "{i}M2C_FIELD({t}, {ty}, 0) = {e};{g}M2C_FIELD({t}, {u}, 4) = "
+    }
+  ],
+  "children": {
+    "all": "base_field_store_through_offset_pointer"
+  }
+}

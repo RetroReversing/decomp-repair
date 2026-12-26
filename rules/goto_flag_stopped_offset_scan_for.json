@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "goto_flag_stopped_offset_scan_for",
+  "description": "m2c's goto loop that turns a record's list of offsets into addresses, hands each to a call and keeps the results, until one call fails: `n = 0; if (0 == 0) { w = P; r = A; L: if (n < *A) { t = f(x, M2C_FIELD(r, s32 *, 4) + A); M2C_FIELD(w, s32 *, K) = t; if (t == 0) { fail = 1; } w += 4; r += 4; n += 1; if (fail == 0) { goto L; } } .. }`, as `for (n = 0; (fail == 0) && (n < *A); n++)` with both arrays subscripted by the counter. `if (0 == 0)` is the first test of the flag, folded by m2c; the cursors are GCC's strength-reduced subscripts. Case: a 117-instruction N64 stage set-up (KMC GCC 2.7.2 -O2 -mips3), 1380 -> 1175 alone and one of the five edits that end at 0.",
+  "families": [
+    "goto_flag_stopped_offset_scan_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<n>@IDENT@) = 0;\\s*if \\(0 == 0\\) \\{\\s*(?P<w>@IDENT@) = (?P<p>@IDENT@);\\s*(?P<r>@IDENT@) = (?P<a>@IDENT@);\\s*(?P<L>@IDENT@):\\s*if \\((?P=n) < (?P<lim>[^{};]+)\\) \\{\\s*(?P<t>@IDENT@) = (?P<f>@IDENT@)\\((?P<x>[^(){};]*), M2C_FIELD\\((?P=r), (?:const )?s32 \\*, (?P<k>(?:0x)?[0-9A-Fa-f]+)\\) \\+ (?P=a)\\);\\s*M2C_FIELD\\((?P=w), s32 \\*, (?P<o>(?:0x)?[0-9A-Fa-f]+)\\) = (?P=t);\\s*if \\((?P=t) == 0\\) \\{\\s*(?P<fl>@IDENT@) = 1;\\s*\\}\\s*(?P=w) \\+= 4;\\s*(?P=r) \\+= 4;\\s*(?P=n) \\+= 1;\\s*if \\((?P=fl) == 0\\) \\{\\s*goto (?P=L);\\s*\\}\\s*\\}(?P<rest>@BODY@)goto (?P<e>@IDENT@);\\s*\\}\\s*goto (?P=e);",
+      "replace": "{i}for ({n} = 0; ({fl} == 0) && ({n} < {lim}); {n}++) {\n{i}    {t} = {f}({x}, ((s32 *) ((s8 *) {a} + {k}))[{n}] + (s32) {a});\n{i}    ((s32 *) ((s8 *) {p} + {o}))[{n}] = {t};\n{i}    if ({t} == 0) {\n{i}        {fl} = 1;\n{i}    }\n{i}}\n{i}{ {rest:strip}\n{i}}\n{i}goto {e};"
+    }
+  ],
+  "children": {
+    "all": "goto_flag_stopped_offset_scan_for"
+  }
+}
