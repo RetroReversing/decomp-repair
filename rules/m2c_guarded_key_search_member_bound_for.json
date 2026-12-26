@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_guarded_key_search_member_bound_for",
+  "description": "m2c's search of a counted table for a 16-bit key, the count a member read into a local and tested twice: `i = 0; if (n != 0) { t = base; if (n != 0) { key &= 0xFFFF; p = t; loop_3: if (*(u16 *)p != key) { i += 1; p += 4; if (i < (s32) n) { goto loop_3; } } } ..`. It was one `for` that reads the member again in its test, `for (i = 0; i < h->count; i++) { if (t[i].key == (key & 0xFFFF)) break; }`: the test at the loop's entry keeps the `beqz` on the first read, and the read left over for it is a stack word, so the draft's pad goes. The report call's last arguments (`f(\"..\", key, i, n)`) are the search's registers, not arguments. Each part alone is worse (454, 899, 304), together 160 -> 0 (KMC GCC 2.7.2 -O2).",
+  "families": [
+    "m2c_guarded_key_search_member_bound_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<n>@IDENT@) != 0\\) \\{\\n(?P<in>[ \\t]*)(?P<base>@IDENT@) = (?P<sum>[^;{}\\n]+);\\n[ \\t]*if \\((?P=n) != 0\\) \\{\\n[ \\t]*(?P<key>@IDENT@) &= 0xFFFF;\\n[ \\t]*(?P<cur>@IDENT@) = (?P=base);\\n(?P<loop>loop_\\w+):\\n[ \\t]*if \\(\\*\\((?P<t>[us](?:8|16) \\*)\\) ?(?P=cur) != (?P=key)\\) \\{\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=cur) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*if \\((?P=i) < (?:\\(s32\\) )?(?P=n)\\) \\{\\n[ \\t]*goto (?P=loop);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "nearest": "^[ \\t]*{n} = (?P<m>M2C_FIELD\\(@IDENT@, u(?:8|16) \\*, \\w+\\)|@IDENT@->\\w+);",
+      "replace": "{l}if ({n} != 0) {\n{in}{base} = {sum};\n{in}for ({i} = 0; {i} < {m}; {i}++) {\n{in}    if (*({t})({i} * {k} + (char *) {base}) == ({key} & 0xFFFF)) {\n{in}        break;\n{in}    }\n{in}}\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<c>[ \\t]*@IDENT@\\(\"[^\"\\n]*\"), @SAME:key@, @SAME:i@, @SAME:n@\\);",
+      "literals": true,
+      "companion": true,
+      "replace": "{c});"
+    },
+    {
+      "match": "^[ \\t]*(?:char|u8|s8) (?:unused|pad)\\w*\\[\\w+\\];\\n",
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_guarded_key_search_member_bound_for"
+  }
+}
