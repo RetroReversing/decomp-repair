@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "local_sub_member_add_swap",
+  "description": "Swap an adjacent local decrement and struct-member increment that share the same step field (`x -= p->step; p->acc += p->step;` -> `p->acc += p->step; x -= p->step;`) when the target assembly contains `sub.s` and `add.s`. Under KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2 -g), putting the member increment before the local decrement causes GCC to reload `p->step` cleanly inside the loop instead of keeping a stale `mov.s` across the branch. Case: `func_800424D4` (69 insns, animation timer `while` loop): 415 -> 0.",
+  "families": [
+    "local_sub_member_add_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 171,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<loc>@IDENT@)[ \\t]*-=[ \\t]*(?P<p>@IDENT@)->(?P<step>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=p)->(?P<acc>@IDENT@)[ \\t]*\\+=[ \\t]*(?P=p)->(?P=step)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "acc",
+            "from": [
+              "step"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "loc",
+            "from": [
+              "p",
+              "step",
+              "acc"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{p}->{acc} += {p}->{step};\n{lead}{loc} -= {p}->{step};"
+    }
+  ],
+  "children": {
+    "all": "local_sub_member_add_swap"
+  }
+}
