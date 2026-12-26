@@ -1,4 +1,5 @@
 //! merge_disjoint_temporaries.py: m2c's `temp_s0`, `temp_s0_2`, ... (one value each, one after another) written as one variable.
+//! A register's `temp_`, `var_` and home slot (`sp40 = temp_v0;`) are also joined together, all in one child (register_runs).
 //! `dispatch` answers `ni` for a `None`/non-string argument and where the Python's `clean[position]` raises `IndexError`.
 use super::c_scan::close;
 use super::integer_repair_support::{address_taken, edit, view, View};
@@ -9,7 +10,7 @@ use super::csource::strip;
 
 type Text = Vec<char>;
 const FAMILY: &str = "merge_disjoint_temporaries";
-const LIMIT: usize = 8;
+const LIMIT: usize = 10;
 
 fn st(t: &[char]) -> String {
     t.iter().collect()
@@ -148,10 +149,10 @@ fn passed_on(clean: &[char], previous: &Member, member: &Member) -> bool {
     true
 }
 
-/// `_runs(part)`. `None`: Python raises.
-fn runs(part: &View) -> Option<Vec<Run>> {
+/// `_runs(part)`, and the runs of `register_runs`. `None`: Python raises.
+fn runs(part: &View) -> Option<(Vec<Run>, Vec<Run>)> {
     let (clean, lo, hi) = (&part.clean, part.opening, part.end);
-    let Some(spans_of_loops) = loops(clean, lo, hi)? else { return Some(vec![]) };
+    let Some(spans_of_loops) = loops(clean, lo, hi)? else { return Some((vec![], vec![])) };
     let decl_re = re_m(r"^[ \t]*(?P<type>[A-Za-z_][\w \t]*\**)[ \t]*(?P<name>(?:temp|var)_\w+)[ \t]*;[ \t]*\n?");
     let mut declared: Vec<(Text, Vec<((usize, usize), Text)>)> = vec![];
     for hit in finditer(&decl_re, clean, lo, hi) {
@@ -204,6 +205,7 @@ fn runs(part: &View) -> Option<Vec<Run>> {
             None => groups.push(((base, kind), vec![member])),
         }
     }
+    let roles = register_runs(part, &groups, &declared, &spans_of_loops);
     let mut out: Vec<Run> = vec![];
     for (_, mut members) in groups {
         members.sort_by_key(|m| m.first);
@@ -228,7 +230,87 @@ fn runs(part: &View) -> Option<Vec<Run>> {
         }
     }
     out.sort_by_key(|r| r[0].first);
-    Some(out)
+    Some((out, roles))
+}
+
+type Declared = Vec<(Text, Vec<((usize, usize), Text)>)>;
+
+/// One run per target register that has more than `runs` finds: `temp_R` and `var_R` alike, and the frame slot that is the
+/// register's home (`sp40`, set by `sp40 = temp_v0;`), which m2c shows as a local of its own where the register was
+/// needed for something else meanwhile. Where members overlap, those that end first stay, so the run is as long as it
+/// can be: a grouping that leaves one of the roles out is often worse than none, so it is offered whole.
+fn register_runs(part: &View, groups: &[((Text, String), Vec<Member>)], declared: &Declared, spans_of_loops: &[(usize, usize)]) -> Vec<Run> {
+    let (clean, lo, hi) = (&part.clean, part.opening, part.end);
+    let mut by: Vec<((Text, String), Vec<Member>, usize)> = vec![];
+    for ((base, kind), members) in groups {
+        let register: Text = base.iter().copied().skip_while(|&c| c != '_').skip(1).collect();
+        let key = (register, kind.clone());
+        match by.iter_mut().find(|(k, _, _)| *k == key) {
+            Some(slot) => {
+                slot.1.extend(members.iter().cloned());
+                slot.2 += 1;
+            }
+            None => by.push((key, members.clone(), 1)),
+        }
+    }
+    let home_decl = re_m(r"^[ \t]*(?P<type>[A-Za-z_][\w \t]*?)[ \t]+(?P<name>sp[0-9A-F]+)[ \t]*;[ \t]*\n?");
+    let copy = re(r"(?<![\w.>])(?P<to>sp[0-9A-F]+)\s*=\s*(?P<from>(?:temp|var)_\w+)\s*;");
+    for hit in finditer(&home_decl, clean, lo, hi) {
+        let (kind, home) = (st(strip(group(clean, &hit, 1))), group(clean, &hit, 2).to_vec());
+        let decl = (hit[0].unwrap(), hit[1].unwrap());
+        let copies: Vec<Text> =
+            finditer(&copy, clean, lo, hi).iter().filter(|c| group(clean, c, 1) == home).map(|c| group(clean, c, 2).to_vec()).collect();
+        let Some(slot) = by.iter_mut().find(|(k, members, _)| k.1 == kind && members.iter().any(|m| copies.contains(&m.name))) else { continue };
+        if declared.iter().any(|(n, _)| *n == home) || address_taken(slice(clean, lo, hi), &home) {
+            continue;
+        }
+        let spots: Vec<(usize, usize)> = mentions(clean, &home, lo, hi)
+            .into_iter()
+            .map(|(a, b)| (lo + a, lo + b))
+            .filter(|&(a, _)| !(decl.0 <= a && a < decl.1))
+            .collect();
+        let Some(&first) = spots.first() else { continue };
+        if re(r"=(?!=)").match_at(lstrip(slice_from(clean, first.1)), 0).is_none() {
+            continue;
+        }
+        slot.1.push(Member { name: home, first: first.0, last: spots[spots.len() - 1].1, spots, decl });
+        slot.2 += 1;
+    }
+    let mut out = vec![];
+    for (_, mut members, kinds) in by {
+        if kinds < 2 {
+            continue; // (one name's own run is `runs`')
+        }
+        members.sort_by_key(|m| (m.last, m.first));
+        let mut run: Run = vec![];
+        for member in members {
+            let fits = run.last().is_none_or(|previous| {
+                (previous.last <= member.first || passed_on(clean, previous, &member))
+                    && !spans_of_loops.iter().any(|&(a, b)| {
+                        previous.spots.iter().any(|&(x, _)| a <= x && x < b) && member.spots.iter().any(|&(x, _)| a <= x && x < b)
+                    })
+            });
+            if fits {
+                run.push(member);
+            }
+        }
+        if run.len() > 2 {
+            out.push(run);
+        }
+    }
+    out
+}
+
+/// `keep = keep;`, what is left of a register's copy to its home once both are one local.
+fn without_self_copies(text: &[char], kept: &[Text]) -> Text {
+    let mut edits = vec![];
+    for keep in kept {
+        let one = esc(keep);
+        for hit in re_m(&format!(r"^[ \t]*{one} = {one};[ \t]*\n")).find_all(text) {
+            edits.push((hit[0].unwrap(), hit[1].unwrap(), vec![]));
+        }
+    }
+    if edits.is_empty() { text.to_vec() } else { edit(text, &edits) }
 }
 
 fn merged(source: &[char], chosen: &[Run]) -> Text {
@@ -278,8 +360,8 @@ fn unfenced(text: &[char], name: &[char], kept: &[Text]) -> Option<Text> {
 /// `variants(source, name)`. `None`: Python raises.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
-    let all = runs(&part)?;
-    if all.is_empty() {
+    let (all, roles) = runs(&part)?;
+    if all.is_empty() && roles.is_empty() {
         return Some(vec![]);
     }
     let mut plans: Vec<Vec<Run>> = all.iter().map(|r| vec![r.clone()]).collect();
@@ -313,10 +395,14 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             }
         }
     }
+    let mut grouped: Vec<Vec<Run>> = roles.iter().map(|r| vec![r.clone()]).collect();
+    if roles.len() > 1 {
+        grouped.push(roles);
+    }
     let mut out: Vec<Text> = vec![];
-    for plan in &plans {
-        let m = merged(source, plan);
+    for plan in grouped.iter().chain(&plans) {
         let kept: Vec<Text> = plan.iter().map(|members| members[0].name.clone()).collect();
+        let m = without_self_copies(&merged(source, plan), &kept);
         let unf = unfenced(&m, name, &kept)?;
         out.push(m);
         out.push(unf);
@@ -347,5 +433,34 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DIAL: &str = "void f(s32 a) {\n    s32 sp40;\n    s32 temp_v0;\n    s32 var_v0;\n    s32 var_v0_2;\n    s32 var_v0_3;\n\n    if (a != 0) {\n        temp_v0 = angle(a) + 0x10;\n        show(temp_v0);\n        sp40 = temp_v0;\n        mark();\n    } else {\n        sp40 = 0;\n    }\n    draw(sp40);\n    var_v0 = a - 2;\n    if (var_v0 > 9) {\n        var_v0 -= 8;\n    }\n    draw(var_v0);\n    var_v0_2 = flags();\n    if (var_v0_2 & 1) {\n        var_v0_3 = a - 4;\n        draw(var_v0_3);\n        var_v0_2 = flags();\n    }\n    draw(var_v0_2);\n}\n";
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).unwrap().into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_registers_roles_and_its_home_are_one_local_in_one_child() {
+        let first = &children(DIAL)[0];
+        assert!(first.contains("temp_v0 = angle(a) + 0x10;") && !first.contains("temp_v0 = temp_v0;"), "{first}");
+        assert!(first.contains("temp_v0 = 0;") && first.contains("draw(temp_v0);") && !first.contains("sp40"), "{first}");
+        // of two that overlap the one that ends first stays, so the run is the longest
+        assert!(first.contains("temp_v0 -= 8;") && first.contains("temp_v0 = a - 4;"), "{first}");
+        assert!(first.contains("var_v0_2 = flags();") && !first.contains("s32 var_v0;") && !first.contains("var_v0_3"), "{first}");
+    }
+
+    #[test]
+    fn a_home_read_beside_its_register_stays_its_own_local() {
+        let beside = DIAL.replace("        mark();\n", "        draw(temp_v0);\n");
+        assert!(children(&beside).iter().all(|child| child.contains("s32 sp40;") || child.contains("s32 temp_v0;")));
+        let passed = DIAL.replace("draw(sp40);", "fill(&sp40);");
+        assert!(children(&passed).iter().all(|child| child.contains("s32 sp40;")));
     }
 }
