@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "divided_choice_in_both_arms",
+  "description": "A choice of two constants divided behind the `if`, `v = 0x800; if (!((a) & (b))) { v = 0x1000; } q = ((u32) (v / n) >> 1) * 2;`, with the division in each arm, `if (a && b) { q = 0x800 / n; } else { q = 0x1000 / n; } q = ((u32) q >> 1) * 2;`. GCC's cross-jumping merges the two equal divisions into the one the target shows, and m2c reads the constants as a value chosen before it; `&&` gives the target's two branches where `&` makes one value of the tests. KMC GCC 2.7.2, an image drawn in strips (a tile memory's rows for the texel format): 4890 -> 4452, and 3945 once the empty loops of a search round it are gone.",
+  "families": [
+    "divided_choice_in_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P=lead)if \\(!\\(\\((?P<p>[^()\\n]*)\\) & \\((?P<q>[^()\\n]*)\\)\\)\\) \\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<b>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P<open>(?P=lead)do \\{[ \\t]*\\n)?(?P<in>[ \\t]*)(?P<t>@IDENT@) = (?P<pre>[^;\\n=]*)\\((?P=v) / (?P<d>(?:\\([su](?:8|16|32)\\) )?(?:@PARENS@)?[\\w.>\\-]*)\\)(?P<post>[^;\\n]*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({p} && {q}) {\n{lead}    {t} = {a} / {d};\n{lead}} else {\n{lead}    {t} = {b} / {d};\n{lead}}\n{open}{in}{t} = {pre}{t}{post};",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P=lead)if \\((?P<c>[^!;{}\\n][^;{}\\n]*)\\) \\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<b>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P<open>(?P=lead)do \\{[ \\t]*\\n)?(?P<in>[ \\t]*)(?P<t>@IDENT@) = (?P<pre>[^;\\n=]*)\\((?P=v) / (?P<d>(?:\\([su](?:8|16|32)\\) )?(?:@PARENS@)?[\\w.>\\-]*)\\)(?P<post>[^;\\n]*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{lead}    {t} = {b} / {d};\n{lead}} else {\n{lead}    {t} = {a} / {d};\n{lead}}\n{open}{in}{t} = {pre}{t}{post};",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "divided_choice_in_both_arms",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
