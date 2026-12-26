@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "reuse_staged_global_ptr_two_branches",
+  "description": "When a global pointer `D_XXXXXXXX` is dereferenced directly in both a 3-axis vector-diff block and a later `if (D_XXXXXXXX->field < K) { D_XXXXXXXX->field = K; }` block (in two separate `case` arms/branches), staging the same function-scope local pointer `__typeof__(D_XXXXXXXX) __gp = D_XXXXXXXX;` in BOTH blocks shifts GCC 2.7.2's register choice for the loaded global pointer from `$v0` to `$v1`. Staging in only one branch changes nothing (`25`). Seen on `rainbow-six/func_8003DB80` (70 insns, `gcc-2.7.2-kmc -O2 -g`: `cand1.c` `25 -> 0`, 5 `$v0`/`$v1` regalloc rows fixed).",
+  "families": [
+    "reuse_staged_global_ptr_two_branches"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d1>[^=\\n]+)=[ \\t]*(?P<g>D_[0-9A-Fa-f]{8})->(?P<m1>@IDENT@)\\.(?P<f1>@IDENT@)(?P<r1>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P<d2>[^=\\n]+)=[ \\t]*(?P=g)->(?P=m1)\\.(?P<f2>@IDENT@)(?P<r2>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P<d3>[^=\\n]+)=[ \\t]*(?P=g)->(?P=m1)\\.(?P<f3>@IDENT@)(?P<r3>[^;\\n]+);(?P<mid>[\\s\\S]*?)\\n(?P<lead2>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=g)->(?P<fld>@IDENT@)[ \\t]*(?P<op>[<>!=]=?)[ \\t]*(?P<val>[^)\\n]+)\\)[ \\t]*\\{\\s*(?P=g)->(?P=fld)[ \\t]*=[ \\t]*(?P<rhs>[^;\\n]+);\\s*\\}",
+      "declare": "__typeof__({g}) __gp;",
+      "replace": "{lead}__gp = {g};\n{lead}{d1}= __gp->{m1}.{f1}{r1};\n{lead}{d2}= __gp->{m1}.{f2}{r2};\n{lead}{d3}= __gp->{m1}.{f3}{r3};{mid}\n{lead2}__gp = {g};\n{lead2}if (__gp->{fld} {op} {val}) {\n{lead2}    __gp->{fld} = {rhs};\n{lead2}}"
+    }
+  ],
+  "children": {
+    "all": "reuse_staged_global_ptr_two_branches"
+  }
+}
