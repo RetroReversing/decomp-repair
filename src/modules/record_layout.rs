@@ -372,6 +372,19 @@ impl<'a> Maker<'a> {
 
     /// `*(&sp10 + i * 4)`: `sp10` is an array, and `sp14` and `sp18` after it are its elements.
     fn stack_array(&mut self, name: &str, s: i64, by: &BTreeMap<String, Vec<&Access>>) {
+        // `u8 sp20[16]` that only words are read from and stored to: `s32 sp20[4]`
+        if let Some(Ty { dims, .. }) = self.cx.vars.get(name).filter(|t| t.dims.len() == 1 && t.inner().and_then(|t| self.cx.unit.size(&t)) == Some(1)) {
+            let accs: Vec<Acc> = by[&format!("&{name}")].iter().map(|a| Self::acc(a, 0)).collect();
+            let whole = |a: &Acc| a.low >= 0 && a.low % s == 0 && a.k.iter().all(|k| k.0 % s == 0) && a.ty.as_ref().map_or(true, |t| self.size(t) == s && self.cx.unit.record(t).is_none());
+            if s > 1 && dims[0] % s == 0 && accs.iter().all(whole) {
+                if let Some(t) = self.scalar(&accs.iter().collect::<Vec<_>>()) {
+                    let ty = Ty { dims: vec![dims[0] / s], ..t };
+                    self.out.typed.insert(format!("&{name}"), Typed { name: name.to_string(), ty, shift: 0, loaded: false });
+                    self.out.merged.insert(name.to_string());
+                }
+            }
+            return;
+        }
         let Some(at) = stack_offset(name) else { return };
         if self.out.typed.contains_key(&format!("&{name}")) || self.cx.vars.get(name).map_or(true, |t| !t.dims.is_empty() || self.cx.unit.record(t).is_some()) {
             return;
@@ -604,6 +617,11 @@ impl<'a> Maker<'a> {
                     format!("item{}", self.made)
                 }
             };
+            // two numbers added, `total = *p + n;`, and nothing read there: no address
+            let number = loaded && self.cx.ty(&v[0].base).map_or(false, |t| t.ptr == 0);
+            if number && v.iter().all(|a| a.ty.is_none() && a.rest.t.iter().all(|t| t.1.abs() == 1)) {
+                continue;
+            }
             let step = match stepped.get(name) {
                 Some(None) => continue,
                 Some(Some(s)) => Some(s.abs()),
@@ -652,7 +670,7 @@ impl<'a> Maker<'a> {
             let s = Self::stride(&accs).filter(|s| inside.map_or(false, |l| l < *s) && !behind(*s) && !header);
             let low = accs.iter().map(|a| a.low).min().unwrap_or(0);
             // `p[i]` and `p[n - 1]` of a pointer that already has the type they are read as
-            if let Some(to) = self.cx.vars.get(name).filter(|t| t.ptr == 1 && t.dims.is_empty() && step.is_none() && strided).and_then(|t| t.inner()) {
+            if let Some(to) = self.cx.vars.get(name).filter(|t| t.ptr == 1 && t.dims.is_empty() && t.base != "void" && step.is_none() && strided).and_then(|t| t.inner()) {
                 let z = self.size(&to);
                 let one = |a: &Acc| a.low % z == 0 && a.k.iter().all(|k| k.0 % z == 0) && (a.k.is_empty() || a.k.iter().any(|k| k.0.abs() == z)) && a.ty.as_ref().map_or(true, |t| self.size(t) == z && !t.is_float() == !to.is_float());
                 if z > 0 && self.cx.unit.record(&to).is_none() && accs.iter().all(one) {

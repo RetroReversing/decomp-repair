@@ -730,6 +730,13 @@ impl Loops<'_> {
             pick.push((if in_test { 0 } else { 4 } + if *c < 0 { 2 } else { 0 } + !plain as i32, x.clone()));
         }
         pick.sort();
+        // `t[n] = v; j -= 1; n += 1;` until `j` is -1, with `n` read after the loop: nothing here is said with a counter
+        let after = live.after_loop(s);
+        let counts = |x: &String| steps[x] == 1 && start(x).is_none() && self.cx.vars[x].ptr == 0 && after.as_ref().map_or(false, |a| a.contains(x));
+        let down = |x: &String| steps[x] == -1 && test.map_or(false, |t| uses(t, x));
+        if !self.cursors && steps.len() == 2 && steps.keys().any(counts) && steps.keys().any(down) {
+            return None;
+        }
         let mut before = vec![];
         let starts: BTreeMap<String, Lin> = steps.keys().filter_map(|x| Some((x.clone(), start(x)?))).collect();
         let up = steps.values().filter(|c| **c > 0).count();
@@ -784,7 +791,8 @@ impl Loops<'_> {
         // what the variables hold after the loop: only when every way out agrees with the counter
         let after = live.after_loop(s);
         let mut later = vec![];
-        for x in steps.keys() {
+        let mut apart = vec![];
+        'steps: for x in steps.keys() {
             let after = after.as_ref()?;
             let gone = out.gone.iter().any(|(l, _)| live.at_label(l).map_or(false, |n| n.contains(x)));
             if gone {
@@ -799,13 +807,19 @@ impl Loops<'_> {
                 let done = b.get(x).copied().unwrap_or(0);
                 let want = if tail && at + 1 == n { own } else { 0 };
                 if done != want {
-                    return None;
+                    // (`n++` in every pass that wrote something: a count of its own, read after the loop)
+                    if kept.contains(x) || family.contains_key(x) {
+                        return None;
+                    }
+                    apart.push(x.clone());
+                    continue 'steps;
                 }
             }
             if !kept.contains(x) {
                 later.push(x.clone());
             }
         }
+        steps.retain(|x, _| !apart.contains(x));
         // p = &t[i] at the top of the pass
         let mut tops = Names::new();
         let mut top: Vec<S> = vec![];
