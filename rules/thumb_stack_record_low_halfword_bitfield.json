@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_stack_record_low_halfword_bitfield",
+  "description": "m2c's draft of a stack record whose first member is a 16-bit bit-field and whose other members are halfwords: `s32 sp0; ... sp0 &= 0xFFFF0000; M2C_FIELD(&sp0, s16 *, 2) = a;` and the same at offsets 4 and 6, written as the record. The bit-field's clear is the word read, `ands` with 0xFFFF0000 and word store that no plain halfword store gives. A GBA screen-rectangle setup of 51 instructions (gcc-3.0 -O2 -mthumb): 1232 -> 0.",
+  "families": [
+    "thumb_stack_record_low_halfword_bitfield"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 127,
+  "gate": [
+    {
+      "asm_has": [
+        "ands"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)s32 (?P<s>sp@IDENT@|sp[0-9A-F]+);(?P<mid>[^{}]*?)(?P<in>\\n[ \\t]*)(?P=s) &= 0xFFFF0000;\\s*M2C_FIELD\\(&(?P=s), [su]16 \\*, 2\\) = (?P<a>[^;{}]+);\\s*M2C_FIELD\\(&(?P=s), [su]16 \\*, 4\\) = (?P<b>[^;{}]+);\\s*M2C_FIELD\\(&(?P=s), [su]16 \\*, 6\\) = (?P<c>[^;{}]+);",
+      "replace": "{lead}struct { unsigned int f0 : 16; unsigned short f2; unsigned short f4; unsigned short f6; } {s};{mid}{in}{s}.f0 = 0;{in}{s}.f2 = {a};{in}{s}.f4 = {b};{in}{s}.f6 = {c};"
+    }
+  ],
+  "children": {
+    "all": "thumb_stack_record_low_halfword_bitfield"
+  }
+}
