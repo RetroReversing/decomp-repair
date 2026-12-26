@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "switch_equal_returns_break_other_default",
+  "description": "A function's final switch whose arms each end `return K;` and whose last arm returns another constant (`case 0: ..; G = G + 1; return 0; .. default: ..; G = 0; return 1; }`): the equal returns written `break;` with one `return K;` after the switch. The result's `li $v0` is then a block of its own, so KMC GCC 2.7.2's first scheduler can't lift it into the arm's load delay: the arm's temporary gets $v0, not $v1, and the last arm sets its result after its store. switch_zero_returns_break_tail is the case where the last arm returns K too.",
+  "families": [
+    "switch_equal_returns_break_other_default"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\{(?![\\s\\S]*\\bswitch\\b[\\s\\S]*\\bswitch\\b)(?P<pre>(?:(?!\\breturn\\b)[\\s\\S])*?\\bswitch\\b(?:(?!\\breturn\\b)[\\s\\S])*?[;:}]\\s*)return[ \\t]+(?P<v>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?=\\s*(?:case\\b[^:\\n]*|default[ \\t]*):)",
+      "replace": "{{pre}break;",
+      "required": true
+    },
+    {
+      "match": "(?P<end>[;:}]\\s*)return[ \\t]+@SAME:v@[ \\t]*;(?=\\s*(?:case\\b[^:\\n]*|default[ \\t]*):)",
+      "replace": "{end}break;",
+      "required": true
+    },
+    {
+      "match": "return[ \\t]+(?!@SAME:v@[ \\t]*;)(?P<last>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;(?P<close>\\s*\\})(?=\\s*\\}\\s*(?![\\s\\S]))",
+      "replace": "return {last};{close}\n  return {same:v};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "switch_equal_returns_break_other_default",
+    "require_all_sites": true
+  }
+}
