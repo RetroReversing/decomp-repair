@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_tested_call_result_passed_as_third_argument",
+  "description": "Both arms of `if (1 & f())` call a function with the same two arguments, and the target copies f's result into r2 before the test (`movs r3, #1; adds r2, r0, #0; ands r3, r2`): it is the callees' third argument, which m2c drops because nothing between the test and the calls sets r2. The result gets a local, both calls pass it, and their two-word prototypes take a third. A GBA copy that picks a byte or halfword loop by the length's low bit, 26 instructions (gcc-3.0-gba -O2 -mthumb -mthumb-interwork): 130 -> 0.",
+  "families": [
+    "thumb_tested_call_result_passed_as_third_argument"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "ands"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?:1 & (?P<f>@IDENT@)\\(\\)|(?P<f2>@IDENT@)\\(\\) & 1)\\) \\{(?P<m1>\\s*)(?P<g>@IDENT@)\\((?P<a>@IDENT@), (?P<b>@IDENT@)\\);(?P<m2>\\s*\\} else \\{\\s*)(?P<h>@IDENT@)\\((?P=a), (?P=b)\\);(?P<m3>\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "^adds r2, r0, #(?:0x)?0+$"
+        }
+      ],
+      "declare": "s32 __third;",
+      "replace": "{lead}__third = {f}{f2}();\n{lead}if (__third & 1) {{m1}{g}({a}, {b}, __third);{m2}{h}({a}, {b}, __third);{m3}"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<t>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|M2C_UNK)[ \\t]+)@SAME:g@\\((?P<x>[^(),;]+), (?P<y>[^(),;]+)\\);",
+      "replace": "{t}{same:g}({x}, {y}, s32);"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<t>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|M2C_UNK)[ \\t]+)@SAME:h@\\((?P<x>[^(),;]+), (?P<y>[^(),;]+)\\);",
+      "replace": "{t}{same:h}({x}, {y}, s32);"
+    }
+  ],
+  "children": {
+    "all": "thumb_tested_call_result_passed_as_third_argument"
+  }
+}
