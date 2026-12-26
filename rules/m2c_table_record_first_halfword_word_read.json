@@ -1,0 +1,14 @@
+{
+ "schema": 1,
+ "id": "m2c_table_record_first_halfword_word_read",
+ "description": "m2c reads the first halfword of a record found through a table of pointers as a word, `*(s32 *)((D_B * 0x14) + *((M2C_UNK *)((s8 *)&D_T + (D_A * 0x14)))) == 0xC1`, where the target loads the pointer from the table, adds the scaled index and reads `lhu $v1, 0x0(..)`. The read is written `u16`, in m2c's raw form, with the table made a record array, or with the index behind an inline getter. Case: an 891-instruction N64 menu drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), seven compares, 7097 -> 5247.",
+ "families": ["m2c_table_record_first_halfword_word_read"],
+ "archs": ["mips"],
+ "order": 58,
+ "sites": [
+  {"match": "\\*\\((?:s32|M2C_UNK) \\*\\) ?(?P<e>\\(\\(?(?:get_)?D_[0-9A-Fa-f]{8}(?:\\(\\))? \\* 0x[0-9A-Fa-f]+\\)? \\+ (?:\\*\\(?\\((?:M2C_UNK|s32) \\*\\) ?\\(\\(s8 \\*\\) ?&)?(?P<t>D_[0-9A-Fa-f]{8}))",
+   "where": [{"asm_matches": "^lw (?P<p>\\$\\w+), %lo\\({t}\\)\\(\\$\\w+\\)\\n(?:[^\\n]+\\n[^\\n]+\\n[^\\n]+\\n)?addu (?P<q>\\$\\w+), \\$\\w+, (?P=p)\\nlhu \\$\\w+, 0x0\\((?P=q)\\)"}],
+   "replace": "*(u16 *){e}"}
+ ],
+ "children": {"all": "m2c_table_record_first_halfword_word_read"}
+}
