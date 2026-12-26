@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "loop_body_record_row_pointer_every_use",
+  "description": "A loop over a record table whose body reads and writes the row's members as `T[i].m` and passes `&T[i]` to a call: the row in a pointer of its own at the top of the body, `R *r = &T[i];`, and every use through it, `r->m` and `r`. The address passed keeps the pointer in a saved register, and the members after the call are read from it. (`loop_body_element_pointer_local` replaces the addresses only.) Case: an N64 path-node pool (KMC GCC 2.7.2 -O2 -g).",
+  "families": [
+    "loop_body_record_row_pointer_every_use"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<loop>(?:for|while)[ \\t]*\\([^{}\\n]*\\))[ \\t]*\\{(?P<decls>[^{}]*?)(?=\\n(?![ \\t]*@IDENT@ \\*__el_))(?=(?:(?!\\n(?P=lead)\\})[^;])*;(?:(?!\\n(?P=lead)\\})[\\s\\S])*?(?<!= )&(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\])(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<elem>\\w+) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?:\\(void \\*\\) )?&{t}\\[{i}\\](?![\\[.]|->)",
+          "replace": "__el_{t}"
+        },
+        {
+          "group": "body",
+          "match": "\\b{t}\\[{i}\\]\\.",
+          "replace": "__el_{t}->"
+        }
+      ],
+      "replace": "{lead}{loop} {{decls}\n{lead}    {type_of:elem} *__el_{t} = &{t}[{i}];{body}}"
+    }
+  ],
+  "children": {
+    "all": "loop_body_record_row_pointer_every_use"
+  }
+}
