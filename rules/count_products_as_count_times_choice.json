@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "id": "count_products_as_count_times_choice",
+ "description": "One count times one of two constants, chosen between two finished products: `C ? n * 6 : n * 5`, or m2c's `if (C) { v = n * 6; } else { v = n * 5; }`, written as the count times the choice, `n * (C ? 6 : 5)`. GCC 2.7.2's fold multiplies both arms out again but evaluates the count first, so a narrow count is sign extended once, before the branch (`sll $v0, $s2, 16; sra $a0, $v0, 16; beqz $v1`), where the products extend it in each arm; the difference also moves which constants a loop keeps in saved registers. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1061-instruction N64 shot effect with two such counts among a call's stack arguments: 2560 -> 0 on the finished source with this one step undone.",
+ "families": [
+  "count_products_as_count_times_choice",
+  "count_products_as_count_times_choice_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 64,
+ "sites": [
+  {
+   "match": "(?P<o>[(,=]\\s*|\\breturn )(?P<c>!?@IDENT@(?:@PARENS@)?(?: (?:==|!=|<|>|<=|>=) \\w+)?)\\s*\\?\\s*(?P<x>@IDENT@(?:(?:->|\\.)\\w+)?) \\* (?P<a>\\w+)\\s*:\\s*(?P=x) \\* (?P<b>\\w+)(?=\\s*[,);])",
+   "where": [
+    {
+     "group_differs": {
+      "group": "a",
+      "from": [
+       "b"
+      ]
+     }
+    }
+   ],
+   "replace": "{o}{x} * ({c} ? {a} : {b})"
+  },
+  {
+   "match": "(?P<o>[(,=]\\s*|\\breturn )(?P<c>!?@IDENT@(?:@PARENS@)?(?: (?:==|!=|<|>|<=|>=) \\w+)?)\\s*\\?\\s*\\((?P<x>@IDENT@(?:(?:->|\\.)\\w+)?) \\* (?P<a>\\w+)\\)\\s*:\\s*\\((?P=x) \\* (?P<b>\\w+)\\)(?=\\s*[,);])",
+   "where": [
+    {
+     "group_differs": {
+      "group": "a",
+      "from": [
+       "b"
+      ]
+     }
+    }
+   ],
+   "replace": "{o}{x} * ({c} ? {a} : {b})"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)if \\((?P<c>!?@IDENT@(?:@PARENS@)?(?: (?:==|!=|<|>|<=|>=) \\w+)?)\\) \\{\\s*(?P<v>@IDENT@) = (?P<x>@IDENT@(?:(?:->|\\.)\\w+)?) \\* (?P<a>\\w+);\\s*\\} else \\{\\s*(?P=v) = (?P=x) \\* (?P<b>\\w+);\\s*\\}",
+   "where": [
+    {
+     "group_differs": {
+      "group": "a",
+      "from": [
+       "b"
+      ]
+     }
+    }
+   ],
+   "replace": "{l}{v} = {x} * ({c} ? {a} : {b});"
+  }
+ ],
+ "children": {
+  "all": "count_products_as_count_times_choice",
+  "each": {
+   "family": "count_products_as_count_times_choice_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}

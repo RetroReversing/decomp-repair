@@ -1,0 +1,35 @@
+{
+ "schema": 1,
+ "id": "saved_value_read_back_from_frame_member",
+ "description": "A value computed into a local and then stored to a member of a frame record (`z = E; pos.z = z;`), kept so a later loop that steps the member can start again from it, written the way round that stores first and saves what was stored: `pos.z = E; z = pos.z;`. The target computes the value in the store's own scratch register and copies it into the saved one afterwards (`addiu $v0, $v0, -0x19; sh $v0, 0x64($sp); .. addu $fp, $v0, $zero`), where the local first computes straight into the saved register and takes a better one. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1061-instruction N64 shot effect: 505 -> 0 on the finished source with this one step undone.",
+ "families": [
+  "saved_value_read_back_from_frame_member",
+  "saved_value_read_back_from_frame_member_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 64,
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}=\\n]*[^;{}=\\w\\n][^;{}=\\n]*);\\n[ \\t]*(?P<m>@IDENT@\\.@IDENT@(?:\\.@IDENT@)?) = (?P=t);",
+   "where": [
+    {
+     "group_lacks": {
+      "group": "e",
+      "word": "{t}"
+     }
+    }
+   ],
+   "replace": "{l}{m} = {e};\n{l}{t} = {m};"
+  }
+ ],
+ "children": {
+  "all": "saved_value_read_back_from_frame_member",
+  "each": {
+   "family": "saved_value_read_back_from_frame_member_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}
