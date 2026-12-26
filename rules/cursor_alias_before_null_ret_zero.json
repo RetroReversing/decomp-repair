@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "cursor_alias_before_null_ret_zero",
+  "families": [
+    "cursor_alias_before_null_ret_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "description": "Stages a cursor alias `dst = buf;` before an allocation's `if (buf == NULL) { return 0; }` guard and turns the following `dst = buf + K;` into `dst += K;` when the MIPS target puts `addu $t, $s, $zero` in the `bnez $s` delay slot. Distinct from `packet_cursor_copy_before_null_test` (which handles void-returning display-list packet writes `m->w0 = A; m->w1 = B; draw(dl + 1, ...)`). Case: rainbow-six `func_8003EE44` (142 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `115 -> 0`.",
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<buf>@IDENT@) = (?P<call>@IDENT@\\([^;]*\\));\\n(?P=lead)(?P<guard>if \\((?P=buf) == (?:NULL|0)\\) \\{\\s*return 0;\\s*\\})\\n(?P<mid>[\\s\\S]{0,200}?)\\n(?P=lead)(?P<dst>@IDENT@) = (?P=buf) \\+ (?P<k>0[xX][0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "asm_matches": "bnez[ \\t]+\\$s\\d,[ \\t]*\\S+\\n[ \\t]*addu[ \\t]+\\$\\w+,[ \\t]*\\$s\\d,[ \\t]*\\$zero"
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "\\w+[ \\t]*\\*"
+          }
+        }
+      ],
+      "replace": "{lead}{buf} = {call};\n{lead}{dst} = {buf};\n{lead}{guard}\n{mid}\n{lead}{dst} += {k};"
+    }
+  ],
+  "children": {
+    "all": "cursor_alias_before_null_ret_zero"
+  }
+}
