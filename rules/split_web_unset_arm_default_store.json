@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "split_web_unset_arm_default_store",
+  "description": "A search step that split a local's webs left the store after an `if`/`else` reading a local only the else arm sets, while the default stays in the old one, read by nothing: `v = 0.0f; if (c) { .. } else { u = a / b; } S = u;`. On the taken path that stores an unset value, a wrong program that can still score near 0. Written as the store in each arm, the taken one storing the default: `if (c) { ..; S = 0.0f; } else { S = a / b; }`. cse gives the arm's zero the register of the compare's zero and jump2 joins the two stores again, so the target shows one `swc1` behind the join and no second `mtc1`. m2c's own form (one local) is join_tail_arm_split's; this is the same store once the webs are apart. Case: a 65-instruction N64 bounding-box updater, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 20 -> 0 (four register rows).",
+  "families": [
+    "split_web_unset_arm_default_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d*)?f?));[ \\t]*\\n(?P=l)if \\((?P<c>(?:(?!\\b(?P=v)\\b)[^{};\\n])+)\\) \\{(?P<body>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n(?P=l)\\} else \\{(?P<e>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n(?P<i>[ \\t]*)(?P<u>@IDENT@) = (?P<x>(?:(?!\\b(?P=v)\\b)[^;=])+);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?P=l)(?P<s>(?:(?!\\b(?P=v)\\b)[^;=\\n])+) = (?:\\((?:f32|s32|s16|u16|s8|u8|u32)\\) ?)?(?P=u);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "u",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "never_read_after": "u"
+        },
+        {
+          "body_through": {
+            "lacks": "&{u}\\b|(?<![\\w.>]){u} *=(?!=)[\\s\\S]*(?<![\\w.>]){u} *=(?!=)"
+          }
+        }
+      ],
+      "replace": "{l}if ({c}) {{body}\n{i}{s} = {k};\n{l}} else {{e}\n{i}{s} = {x};\n{l}}",
+      "drop_unused": [
+        "u",
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "split_web_unset_arm_default_store",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
