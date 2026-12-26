@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "packet_matrix_step_after_its_command",
+  "description": "A matrix cursor stepped below a run of display-list commands, `CMD(G++, 0xDA380003, (s32) (M - 0x80000000)); CMD(..); CMD(..); M += 0x40;`, stepped right after the command that loads its matrix, as `gSPMatrix(G++, M, ..); M++;` is written. GCC 2.7.2 stores the step where it stands in the run of cursor stores. The commands between must not name it. Follows m2c_packet_chain_matrix_step_below and m2c_gbi_chain_cmd. Case: two N64 debug box drawers (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 372 and 343 instructions), 1375 -> 0 in the first.",
+  "families": [
+    "packet_matrix_step_after_its_command"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<pkt>[ \\t]*(?P<c>@IDENT@)\\((?P<g>@IDENT@)\\+\\+, [^;\\n]*\\b(?P<s>@IDENT@) - 0x80000000\\)\\);\\n)(?P<rest>[ \\t]*(?P=c)\\((?P=g)\\+\\+, [^{}=]*;\\n)(?P<step>[ \\t]*(?P=s) \\+= 0x40;\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{s}"
+          }
+        }
+      ],
+      "replace": "{pkt}{step}{rest}"
+    }
+  ],
+  "children": {
+    "all": "packet_matrix_step_after_its_command"
+  }
+}
