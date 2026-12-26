@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "nonneg_shift_test_inline",
-  "description": "m2c's branchless non-negative test kept in a local (`t = (u32) ~x >> 0x1F;` then `(a < n) & t` in the next statement) written back inline as `(x >= 0)`. GCC 2.7.2 compiles `(a < n) & (x >= 0)` to `nor/srl 31/slt/and` with no branch; with the shift in a local, or the test as `&&`, it branches (`beqz` twice, `andi 1`). Keeping `t = x >= 0;` as a local is worse, so the use is rewritten and the assignment dropped. The same test m2c already wrote inline, `((u32) ~x >> 0x1F)` as an operand, is written `(x >= 0)` too (KMC GCC 2.7.2, an N64 slot-callback dispatcher: 530 -> 10, then `reused_temp_split` 10 -> 0). A call's result tested the same way as a whole argument, `f(.., (u32) ~g(..) >> 0x1F)`, is written `(s32) g(..) >= 0`: with the shift KMC -g sets up the float argument before the `nor` (a results-screen function, 120 -> 0).",
+  "description": "m2c's branchless non-negative test kept in a local (`t = (u32) ~x >> 0x1F;` then `(a < n) & t` in the next statement) written back inline as `(x >= 0)`. GCC 2.7.2 compiles `(a < n) & (x >= 0)` to `nor/srl 31/slt/and` with no branch; with the shift in a local, or the test as `&&`, it branches (`beqz` twice, `andi 1`). Keeping `t = x >= 0;` as a local is worse, so the use is rewritten and the assignment dropped. The same test m2c already wrote inline, `((u32) ~x >> 0x1F)` as an operand, is written `(x >= 0)` too (KMC GCC 2.7.2, an N64 slot-callback dispatcher: 530 -> 10, then `reused_temp_split` 10 -> 0); `x` may be a member there (a texture loader: 905 -> 0). A call's result tested the same way as a whole argument, `f(.., (u32) ~g(..) >> 0x1F)`, is written `(s32) g(..) >= 0`: with the shift KMC -g sets up the float argument before the `nor` (a results-screen function, 120 -> 0).",
   "families": [
     "nonneg_shift_test_inline"
   ],
@@ -42,7 +42,7 @@
       "replace": "{mid}({x} >= 0) &"
     },
     {
-      "match": "\\(\\s*\\(\\s*u32\\s*\\)\\s*~\\s*(?P<x>@IDENT@)\\s*>>\\s*(?:0x1F|31)\\s*\\)",
+      "match": "\\(\\s*\\(\\s*u32\\s*\\)\\s*~\\s*(?P<x>(?:\\(\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@\\)|@IDENT@)(?:(?:->|\\.)@IDENT@)?|M2C_FIELD\\([^()]*\\))\\s*>>\\s*(?:0x1F|31)\\s*\\)",
       "replace": "({x} >= 0)"
     },
     {
