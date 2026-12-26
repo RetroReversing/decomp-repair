@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "narrow_index_ternary_slot_local",
+  "description": "A slot address with a narrow parameter as its index, a constant added under a flag, handed straight to a call: `f(out, &A[c ? i + 22 : i]);` (or `A + (c ? i + 22 : i)`) with `u16 i`. The target masks the index once above the flag's branch (`andi $v1, $s3, 0xffff; beqz $v0; addiu $a1, ..`) and forms the other arguments after the address: the index widened in an s32 local and the address set in a local before the call. The index local alone leaves the other argument's set-up and the mask above the test (330), the slot local alone 620; only together exact. Case: a 630-instruction N64 skeleton walker (KMC GCC 2.7.2 -O2 -mips3), the last step of the match: 585 -> 0.",
+  "families": [
+    "narrow_index_ternary_slot_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<pre>(?:[^;(){}]*, )?)&(?P<base>[^;,?]+)\\[(?P<c>[^;?:{}]+?) \\? (?P<p>@IDENT@) \\+ (?P<k>\\w+) : (?P=p)\\]\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u16|s16|u8|s8|unsigned short|short|unsigned char)"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __index = {p};\n{lead}    void *__slot = &{base}[{c} ? __index + {k} : __index];\n{lead}    {f}({pre}__slot);\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<pre>(?:[^;(){}]*, )?)(?P<base>[^;,?()]+) \\+ \\((?P<c>[^;?:{}]+?) \\? (?P<p>@IDENT@) \\+ (?P<k>\\w+) : (?P=p)\\)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u16|s16|u8|s8|unsigned short|short|unsigned char)"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __index = {p};\n{lead}    void *__slot = {base} + ({c} ? __index + {k} : __index);\n{lead}    {f}({pre}__slot);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "narrow_index_ternary_slot_local"
+  }
+}

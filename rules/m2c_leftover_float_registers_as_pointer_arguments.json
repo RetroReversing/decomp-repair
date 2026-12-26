@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "m2c_leftover_float_registers_as_pointer_arguments",
+  "description": "m2c's guess at calls to a callee nobody has declared when $f12 and $f14 hold leftovers: a pointer local or parameter written as a float's bits (`f((void *)(s32)M2C_BITS_F32(p), M2C_BITWISE(f32, n), q)`), two leftover float locals in front of a frame address the target puts in $a0 (`f(var_fa0, var_fa1, &sp88, ..)`), or in place of the real arguments of a recursive call (`f((void *)(s32)temp_fa0, temp_fa1, arg0)` inside `if (temp_s0 != 0)`, where the target sets $a0 from the first parameter, $a1 from $s0 and $a2 to a frame address). The arguments the target passes, with the callee's guessed prototype following; m2c_address_argument_float_guess has the calls whose arguments are addresses only. Cases: a 630-instruction recursive N64 skeleton walker (KMC GCC 2.7.2 -O2 -mips3), m2c's draft 28985 -> 25880, then frame_float_vectors 15955; saved drafts of three other N64 functions 28630 -> 25122, 15172 -> 14807, 3809 -> 3491.",
+  "families": [
+    "m2c_leftover_float_registers_as_pointer_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif \\((?P<v>temp_s(?P<n>\\d)(?:_\\d+)?) != 0\\) \\{\\n(?P<mid>[\\s\\S]*?)\\b(?P<f>@IDENT@)\\(\\(void \\*\\) ?\\(s32\\) ?temp_f\\w+, temp_f\\w+, (?P<p>@PARAM0@)\\);",
+      "where": [
+        {
+          "asm_matches": "^addu \\$a0, \\$s\\d, \\$zero\\naddu \\$a1, \\$s{n}, \\$zero\\naddiu \\$a2, \\$sp, 0x(?P<h>\\w+)\\njal {f}\\n"
+        }
+      ],
+      "replace": "if ({v} != 0) {\n{mid}{f}({p}, {v}, &sp{asm:h});"
+    },
+    {
+      "match": "\\b(?P<fnp>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?:\\(\\w+ \\*+\\) ?\\(s32\\) ?)?M2C_BITS_F32\\((?P<q>@IDENT@)\\), M2C_BITWISE\\(f32, (?P<w>@IDENT@)\\)(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "[\\w ]+ \\*+"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{fnp}({q}, {w}"
+    },
+    {
+      "match": "\\b(?P<fn>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?:\\(\\w+ \\*+\\) ?\\(s32\\) ?)?M2C_BITS_F32\\((?P<q>@IDENT@)\\)(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "[\\w ]+ \\*+"
+          }
+        }
+      ],
+      "replace": "{fn}({q}"
+    },
+    {
+      "match": "\\b(?P<g>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<fs>(?:temp|var)_f\\w+, (?:temp|var)_f\\w+, )(?=&sp(?P<at>[0-9A-F]+),)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, 0x{at}\\n"
+        }
+      ],
+      "replace": "{g}("
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<r>[\\w *]*?)\\b@SAME:g@\\(f32, f32, (?=\\w+ \\*)",
+      "replace": "{r}{same:g}("
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<r>[\\w *]*?)\\b@SAME:fnp@\\(f32, f32(?=[,)])",
+      "replace": "{r}{same:fnp}(void *, s32"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<r>[\\w *]*?)\\b@SAME:fn@\\(f32(?=[,)])",
+      "replace": "{r}{same:fn}(void *"
+    }
+  ],
+  "children": {
+    "all": "m2c_leftover_float_registers_as_pointer_arguments"
+  }
+}
