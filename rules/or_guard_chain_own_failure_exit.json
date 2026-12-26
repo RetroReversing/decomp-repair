@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "or_guard_chain_own_failure_exit",
+  "description": "m2c's joined failure test `t = x & M; ..; if (((G != t) && (.., t, ..)) || ((t = y & M, (H != t)) && (.., t, ..))) { FAIL; return; }` written as the two updates it was, each with its own copy of the failure block: `if (G != (x & M)) { if (..) { FAIL; return; } } if (H != (y & M)) { if (..) { FAIL; return; } }`, the masks in place of the shared local. GCC's jump2 cross-jumps the two blocks back into one; before that, cse sees two exits and masks `x` again for a later call instead of keeping the first mask in a saved register. The mask in place alone scores worse, and so does one shared `goto` exit. The second site is the same split where no local is shared. Case: a 143-instruction N64 song starter (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 365 -> 0.",
+  "families": ["or_guard_chain_own_failure_exit"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<x>@IDENT@ & (?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<ind>[ \\t]*)if \\(\\((?P<g>@PARENS@) && (?P<c>@PARENS@)\\) \\|\\| \\(\\((?P=t) = (?P<y>@IDENT@ & (?:0[xX][0-9A-Fa-f]+|\\d+)), (?P<h>@PARENS@)\\) && (?P<d>@PARENS@)\\)\\) \\{(?P<fail>[^{}]*\\breturn\\b[^;{}]*;\\s*)\\}(?!\\s*else\\b)",
+      "where": [
+        {"declared_type": {"group": "t", "kind": "integer"}},
+        {"never_read_after": "t"},
+        {"group_lacks": {"group": "mid", "word": "{t}"}},
+        {"group_lacks": {"group": "fail", "word": "{t}"}}
+      ],
+      "substitute": [
+        {"group": "g", "match": "(?<![\\w.>&]){t}\\b", "replace": "({x})"},
+        {"group": "c", "match": "(?<![\\w.>&]){t}\\b", "replace": "({x})"},
+        {"group": "h", "match": "(?<![\\w.>&]){t}\\b", "replace": "({y})"},
+        {"group": "d", "match": "(?<![\\w.>&]){t}\\b", "replace": "({y})"}
+      ],
+      "replace": "{mid}{ind}if {g} {\n{ind}if ({c}) {{fail}}\n{ind}}\n{ind}if {h} {\n{ind}if ({d}) {{fail}}\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\(\\((?P<g>@PARENS@) && (?P<c>@PARENS@)\\) \\|\\| \\((?P<h>@PARENS@) && (?P<d>@PARENS@)\\)\\) \\{(?P<fail>[^{}]*\\breturn\\b[^;{}]*;\\s*)\\}(?!\\s*else\\b)",
+      "replace": "{ind}if {g} {\n{ind}if ({c}) {{fail}}\n{ind}}\n{ind}if {h} {\n{ind}if ({d}) {{fail}}\n{ind}}"
+    }
+  ],
+  "children": {"all": "or_guard_chain_own_failure_exit"}
+}
