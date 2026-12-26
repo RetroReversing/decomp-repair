@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "member_copied_to_global_above_conversions_cast",
+  "description": "A record's word copied to a global, `G = ((T *) p)->m;`, that a draft writes after a run of `H = (f32) x;` stores, while the target loads it before the first conversion and stores it after the last (`lw $v1, 0x4($s1); sll; sra; mtc1; ..; sw $v1, %lo(G)`): it is the statement in front of the run, read through a cast byte offset, `G = *(s32 *) ((s8 *) p + 4);`. A named member and a store to a scalar global never alias for GCC 2.7.2, so with `->` the load moves above the stores in front of it too; the cast read keeps its place. Each half alone is no better. The offset is the target's own. KMC GCC 2.7.2 -mips3 -O2, a 171-instruction N64 camera function, after or_assign_global_through_block_pointer: 1820 -> 0.",
+  "families": [
+    "member_copied_to_global_above_conversions_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<first>@IDENT@[ \\t]*=[ \\t]*\\([ \\t]*f32[ \\t]*\\)[ \\t]*[^;{}]+;[ \\t]*\\n)(?P<mid>[^{}:]*?)[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*\\(*[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<p>@IDENT@)[ \\t]*\\)->(?P<m>@IDENT@)[ \\t]*\\)*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>[us]32)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<v>\\$\\w+), (?P<off>0x[0-9A-F]+)\\(\\$[as]\\d\\)\\nsll [^\\n]*\\nsra [^\\n]*\\nmtc1 [\\s\\S]*?^sw (?P=v), %lo\\({g}\\)\\(\\$at\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{g}"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\w[ \\t]*\\([^{}:]*\\Z"
+          }
+        }
+      ],
+      "replace": "{ind}{g} = *({type_of:t} *) ((s8 *) {p} + {asm:off});\n{ind}{first}{mid}"
+    }
+  ],
+  "children": {
+    "all": "member_copied_to_global_above_conversions_cast"
+  }
+}
