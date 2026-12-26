@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "id": "pointer_parameter_entry_copy_dropped",
+  "description": "A pointer local that is only a copy of a pointer parameter made at the function's entry, `void *arg0_2 = arg0;` or `arg0_2 = arg0;` before any branch, with neither of them assigned, stepped or its address taken afterwards: every use of the copy written as the parameter and the copy dropped. A copy of its own is a second web: GCC keeps the parameter in two saved registers where the target has one. Only a proposal (when the target does hold the parameter twice the child scores worse). The first four parameters. Case: a 98-instruction N64 list-menu builder (SN GCC 2.8.1 -G0 -mips3 -O2), on typed_record_loops' child 1783 -> 1100, and 818 -> 0 after cursor_stepped_beside_count_word_record_subscript.",
+  "families": [
+    "pointer_parameter_entry_copy_dropped"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:[A-Za-z_][\\w ]*?\\*+[ \\t]*)?(?P<x>@IDENT@) = (?P<p>@PARAM0@);\\n(?![\\s\\S]*(?:\\b(?:(?P=x)|(?P=p))\\s*(?:=(?!=)|\\+\\+|--|[-+*/|&^%]=|<<=|>>=)|&\\s*(?:(?P=x)|(?P=p))\\b|(?:\\+\\+|--)\\s*(?:(?P=x)|(?P=p))\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:if|while|for|do|switch|goto|return)\\b|:[ \\t]*$"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){x}\\b(?!\\s*;)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){x}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "x"
+      ],
+      "drop_unused": [
+        "x"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?:[A-Za-z_][\\w ]*?\\*+[ \\t]*)?(?P<x>@IDENT@) = (?P<p>@PARAM1@);\\n(?![\\s\\S]*(?:\\b(?:(?P=x)|(?P=p))\\s*(?:=(?!=)|\\+\\+|--|[-+*/|&^%]=|<<=|>>=)|&\\s*(?:(?P=x)|(?P=p))\\b|(?:\\+\\+|--)\\s*(?:(?P=x)|(?P=p))\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:if|while|for|do|switch|goto|return)\\b|:[ \\t]*$"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){x}\\b(?!\\s*;)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){x}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "x"
+      ],
+      "drop_unused": [
+        "x"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?:[A-Za-z_][\\w ]*?\\*+[ \\t]*)?(?P<x>@IDENT@) = (?P<p>@PARAM2@);\\n(?![\\s\\S]*(?:\\b(?:(?P=x)|(?P=p))\\s*(?:=(?!=)|\\+\\+|--|[-+*/|&^%]=|<<=|>>=)|&\\s*(?:(?P=x)|(?P=p))\\b|(?:\\+\\+|--)\\s*(?:(?P=x)|(?P=p))\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:if|while|for|do|switch|goto|return)\\b|:[ \\t]*$"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){x}\\b(?!\\s*;)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){x}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "x"
+      ],
+      "drop_unused": [
+        "x"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?:[A-Za-z_][\\w ]*?\\*+[ \\t]*)?(?P<x>@IDENT@) = (?P<p>@PARAM3@);\\n(?![\\s\\S]*(?:\\b(?:(?P=x)|(?P=p))\\s*(?:=(?!=)|\\+\\+|--|[-+*/|&^%]=|<<=|>>=)|&\\s*(?:(?P=x)|(?P=p))\\b|(?:\\+\\+|--)\\s*(?:(?P=x)|(?P=p))\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w[\\w ]* \\*+"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:if|while|for|do|switch|goto|return)\\b|:[ \\t]*$"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){x}\\b(?!\\s*;)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){x}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "x"
+      ],
+      "drop_unused": [
+        "x"
+      ]
+    }
+  ],
+  "children": {
+    "all": "pointer_parameter_entry_copy_dropped"
+  }
+}

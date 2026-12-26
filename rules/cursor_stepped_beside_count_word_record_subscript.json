@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "id": "cursor_stepped_beside_count_word_record_subscript",
+  "description": "A byte cursor over a table that a loop steps by one record's size in the same breath as a count it steps by one, `cur = TABLE; n = 0; .. { .. *(s32 *) ((s8 *) cur + 4) = v; .. cur += 0x10; n += 1; }`, when the step is not on every path of the loop (an arm that keeps an entry), so the count is not the loop's counter and typed_record_loops leaves the cursor: the word stores through it written as the count's subscript of the table as records of that many words, `((WordRecord_0x10 *) TABLE)[n].w[1] = (s32) (v);`, and the cursor, its start and its step dropped. The record is words only (the typedef goes above the function), so there is no child while anything else still uses the cursor (a read, a narrower store, a use after the loop). With a cursor GCC keeps a second induction register; subscripted by the count the address is the count's shift. A flat `((s32 *) TABLE)[n * 4 + 1]` is not the same code (3803 against 0 on the case). Case: a 98-instruction N64 list-menu builder (SN GCC 2.8.1 -G0 -mips3 -O2), on typed_record_loops' child 1783 -> 818, and 1100 -> 0 after pointer_parameter_entry_copy_dropped.",
+  "families": [
+    "cursor_stepped_beside_count_word_record_subscript"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) \\+= (?P<k>(?:0x[0-9A-Fa-f]*[048Cc]|[48]));\\n[ \\t]*(?P<step>(?P<n>@IDENT@)(?: \\+= 1|\\+\\+);)",
+      "nearest": "^[ \\t]*{c} = (?P<base>[A-Za-z_]\\w*);",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{n} = 0;"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\*\\((?:[su]32 \\*|[A-Za-z_]\\w* \\*\\*+)\\) \\(s8 \\*\\) {c} = (?P<v0>[^;{}]+);",
+          "replace": "((WordRecord_{k} *) {base})[{n}].w[0] = (s32) ({v0});",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\*\\((?:[su]32 \\*|[A-Za-z_]\\w* \\*\\*+)\\) \\(\\(s8 \\*\\) {c} \\+ (?P<o>(?:0x[0-9A-Fa-f]*[048Cc]|[048]))\\) = (?P<v1>[^;{}]+);",
+          "replace": "((WordRecord_{k} *) {base})[{n}].w[{=o / 4}] = (s32) ({v1});",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "M2C_FIELD\\({c}, (?:[su]32 \\*|[A-Za-z_]\\w* \\*\\*+), (?P<o2>(?:0x[0-9A-Fa-f]*[048Cc]|[048]))\\) = (?P<v2>[^;{}]+);",
+          "replace": "((WordRecord_{k} *) {base})[{n}].w[{=o2 / 4}] = (s32) ({v2});",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^[ \\t]*{c} = {base};\\n",
+          "replace": ""
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[{=k / 4}]; } WordRecord_{k};",
+      "replace": "{lead}{step}",
+      "must_vanish": [
+        "c"
+      ],
+      "drop_unused": [
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<step>(?P<n>@IDENT@)(?: \\+= 1|\\+\\+);)\\n[ \\t]*(?P<c>@IDENT@) \\+= (?P<k>(?:0x[0-9A-Fa-f]*[048Cc]|[48]));",
+      "nearest": "^[ \\t]*{c} = (?P<base>[A-Za-z_]\\w*);",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{n} = 0;"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\*\\((?:[su]32 \\*|[A-Za-z_]\\w* \\*\\*+)\\) \\(s8 \\*\\) {c} = (?P<v0>[^;{}]+);",
+          "replace": "((WordRecord_{k} *) {base})[{n}].w[0] = (s32) ({v0});",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\*\\((?:[su]32 \\*|[A-Za-z_]\\w* \\*\\*+)\\) \\(\\(s8 \\*\\) {c} \\+ (?P<o>(?:0x[0-9A-Fa-f]*[048Cc]|[048]))\\) = (?P<v1>[^;{}]+);",
+          "replace": "((WordRecord_{k} *) {base})[{n}].w[{=o / 4}] = (s32) ({v1});",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "M2C_FIELD\\({c}, (?:[su]32 \\*|[A-Za-z_]\\w* \\*\\*+), (?P<o2>(?:0x[0-9A-Fa-f]*[048Cc]|[048]))\\) = (?P<v2>[^;{}]+);",
+          "replace": "((WordRecord_{k} *) {base})[{n}].w[{=o2 / 4}] = (s32) ({v2});",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "^[ \\t]*{c} = {base};\\n",
+          "replace": ""
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[{=k / 4}]; } WordRecord_{k};",
+      "replace": "{lead}{step}",
+      "must_vanish": [
+        "c"
+      ],
+      "drop_unused": [
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "cursor_stepped_beside_count_word_record_subscript"
+  }
+}
