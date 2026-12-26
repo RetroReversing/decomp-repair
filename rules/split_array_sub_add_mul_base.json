@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "split_array_sub_add_mul_base",
+  "description": "Splits `base = arr[idx] - K + x * M;` into three separate statements `base = arr[idx]; base -= K; base += x * M;`. Under KMC GCC 2.7.2 -O2 -g, keeping the load, subtraction, and scaled addition in separate statements changes register selection and instruction ordering (`lw $s0, 0x10($v0); sll $v0, $v1, 2; addu $v0, $v0, $v1; addiu $s0, $s0, -5; addu $s0, $s0, $v0`), matching `func_8002C458` (131 insns: `u16.c` 295 -> `u20.c` 0; `u6.c` 295 -> `u17.c` 0).",
+  "families": [
+    "split_array_sub_add_mul_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<elem>@IDENT@(?:\\.@IDENT@)?\\[[^\\]\\n;]+\\])\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\+\\s*(?P<mul>@IDENT@\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}{dst} = {elem};\n{ind}{dst} -= {k};\n{ind}{dst} += {mul};"
+    }
+  ],
+  "children": {
+    "all": "split_array_sub_add_mul_base"
+  }
+}
