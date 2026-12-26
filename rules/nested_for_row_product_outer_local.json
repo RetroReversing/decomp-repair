@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "nested_for_row_product_outer_local",
+  "description": "A flat table read as `T[x + z * w]` in the inner of two counted loops, z the outer counter and w a global or member: the row's product as a local set once a row, `row = z * w; for (x = ..) { .. T[x + row] .. }`. loop.c can't move the product out itself when w is memory the loop's byte store may change, so a target with the `mult` above the inner loop's entry test had it written there. A 439-instruction N64 grid marker (KMC GCC 2.7.2 -G0 -mips3 -O2): 2805 -> 0 with both of its loop pairs at once (1430 and 1715 alone), and 3780 -> 1495 on the way from m2c's draft.",
+  "families": [
+    "nested_for_row_product_outer_local",
+    "nested_for_row_product_outer_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<out>for\\s*\\([^;{}\\n]*;[^;{}\\n]*;\\s*(?P<z>@IDENT@)\\s*\\+\\+[^;{}\\n]*\\)\\s*\\{\\s*\\n)(?P<pre>(?:[^{}]*?;[ \\t]*\\n)?)(?P<j>[ \\t]*)(?P<in>for\\s*\\([^;{}\\n]*;[^;{}\\n]*;\\s*(?P<x>@IDENT@)\\s*\\+\\+[^;{}\\n]*\\)\\s*\\{(?:(?!\\bfor\\b|\\bwhile\\b|\\n(?P=j)\\})[\\s\\S])*?[\\[(+]\\s*)(?P=x)\\s*\\+\\s*(?P=z)\\s*\\*\\s*(?P<w>@IDENT@(?:(?:\\.|->)@IDENT@)?)(?P<end>\\s*[\\])])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "z"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "in",
+            "word": "{w}"
+          }
+        }
+      ],
+      "declare": "s32 __row_{z};",
+      "replace": "{i}{out}{pre}{j}__row_{z} = {z} * {w};\n{j}{in}{x} + __row_{z}{end}"
+    }
+  ],
+  "children": {
+    "all": "nested_for_row_product_outer_local",
+    "each": {
+      "family": "nested_for_row_product_outer_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
