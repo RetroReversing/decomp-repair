@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "halfword_difference_shift_as_product",
+  "description": "A difference of two halfwords scaled by a power of two and taken as a halfword again, `y = K - ((n - i) << 5);` or `f(.., (s16) (K - (((s16) n - (s16) i) << 5)), ..)`, written as the product `(n - i) * 32`. GCC 2.7.2 narrows a halfword sum of a left shift down to its operands (the sign extensions of `n` and `i` go, and the difference is taken on the wide registers they came from), so the target's subtraction on the extended values, held in saved registers of their own, never comes from the shift; a multiplication by a constant is not narrowed that way here and gives the same `subu; sll`. Every such difference goes in one child: `n` stays live in its unextended register while one of them still reads it. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 982-instruction N64 inventory drawer with four of them: 1876 -> 0 on the matched source with this one step undone, 1049 -> 416 on the best the library reached from m2c's draft.",
+  "families": [
+    "halfword_difference_shift_as_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "sites": [
+    {
+      "match": "\\(\\((?P<a>\\(s16\\) ?@IDENT@) - (?P<b>\\(s16\\) ?@IDENT@)\\) << (?P<n>[1-9]|1[0-5])\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P=r), {n}$"
+        }
+      ],
+      "replace": "(({a} - {b}) * (1 << {n}))"
+    },
+    {
+      "match": "\\(\\((?P<a>@IDENT@) - (?P<b>@IDENT@)\\) << (?P<n>[1-9]|1[0-5])\\)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), (?P=r), {n}$"
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:s16|short)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:s16|short)"
+          }
+        }
+      ],
+      "replace": "(({a} - {b}) * (1 << {n}))"
+    }
+  ],
+  "children": {
+    "all": "halfword_difference_shift_as_product"
+  }
+}
