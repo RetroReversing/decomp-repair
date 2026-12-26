@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "for_byte_offset_to_element_index",
+  "description": "A counted `for` loop that steps an explicit byte offset beside the counter solely to form an element pointer, `for (i = 0, off = 0; i < count; i++, off += K) { T *e = (T *)((u8 *)base + off); ... }`, written as plain element indexing so GCC's `loop.c` strength-reduces the offset itself: `for (i = 0; i < count; i++) { T *e = &base[i]; ... }`. With the explicit `off = 0`, KMC GCC 2.7.2 (`-O2 -g`) places `move $a0, $zero` before `blez $a1` and changes the loop branch offset (70); letting `loop.c` emit it places `move $a0, $zero` after `mtc1 $zero, $ft0` (0). Case: N64 Rainbow Six `func_8001BD5C` (61 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): 70 -> 0 (and removes the need for `s32 pad[2]`).",
+  "families": [
+    "for_byte_offset_to_element_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*,\\s*(?P<off>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P<n>[^;]+?)\\s*;\\s*(?P=i)\\s*\\+\\+\\s*,\\s*(?P=off)\\s*\\+=\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{[ \\t]*\\n(?P<ind>[ \\t]*)(?P<type>@IDENT@)\\s*\\*\\s*(?P<e>@IDENT@)\\s*=\\s*\\(\\s*(?P=type)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<base>[^;+()]+?)\\s*\\+\\s*(?P=off)\\s*\\)\\s*;(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{off}"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n:strip}; {i}++) {\n{ind}{type} *{e} = &{base:strip}[{i}];{body}}",
+      "drop_unused": [
+        "off"
+      ]
+    }
+  ],
+  "children": {
+    "all": "for_byte_offset_to_element_index"
+  }
+}
