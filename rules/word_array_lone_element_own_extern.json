@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "word_array_lone_element_own_extern",
+  "description": "A global word array read or written at a constant subscript above 0, `extern s32 D_80052770[]; .. D_80052770[1]`, with each such element written as the scalar at its own address, `extern s32 D_80052774;`. The two link to the same bytes, but GCC marks an array element as part of a structure and a scalar not (MEM_IN_STRUCT_P), so with the scalar a store through a record at a varying address no longer conflicts with it (sched.c true_dependence, cse's invalidation): its load may be scheduled above stores to other records, where the element has to stay below them. The target shows it as a loop bound or a test operand loaded among earlier float stores. word_array_constant_elements_as_address_externs splits an array that a counted loop also walks; this one needs no loop. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a 310-instruction N64 player movement routine whose loop bound is a frame's tick count: 340 -> 0 as the only edit.",
+  "families": [
+    "word_array_lone_element_own_extern"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<sym>D_(?P<a>[0-9A-F]{8}))\\[\\s*(?P<k>0[xX][0-9A-Fa-f]+|[1-9]\\d*)\\s*\\]",
+      "where": [
+        {
+          "number_holds": "k >= 1"
+        },
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<ty>s32|u32|int|unsigned int|f32|float) \\[\\w*\\]"
+          }
+        }
+      ],
+      "declare_above": "extern {type_of:ty} D_{=hex(a) + k * 4:08X};",
+      "replace": "D_{=hex(a) + k * 4:08X}"
+    }
+  ],
+  "children": {
+    "all": "word_array_lone_element_own_extern"
+  }
+}
