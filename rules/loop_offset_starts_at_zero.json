@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "loop_offset_starts_at_zero",
+  "description": "A byte offset stepped by a loop that starts at a member's offset, `o = 8; do { .. p + o .. o += size; } while (..);`, started at 0 with the member's offset added where it is read, `p + (o + 8)`: the source counts from the data's start, `&p->data[o]`, and GCC folds the 8 into the address. With the 8 in the start value the offset can't be tied to the zero other locals start from. Only `o` set once besides its `o += ..`. KMC GCC 2.7.2, an image drawn in strips: 3178 -> 2868.",
+  "families": [
+    "loop_offset_starts_at_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|\\d+);(?P<rest>(?:(?!\\b(?P=o) =[^=])[^}])*?\\bdo \\{@BODY@\\b(?P=o) \\+= [^;\\n]*;)",
+      "where": [
+        {
+          "number_holds": "k > 0 && k < 256 && k / 4 * 4 == k"
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){o}\\b(?!\\s*(?:[-+*/|&^]?=(?!=)|\\+\\+|--|\\[))",
+          "replace": "({o} + {k})"
+        }
+      ],
+      "replace": "{lead}{o} = 0;{rest}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_offset_starts_at_zero",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
