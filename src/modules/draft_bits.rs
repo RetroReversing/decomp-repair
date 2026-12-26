@@ -102,8 +102,8 @@ fn field_name(m: &str, at: i64, n: i64) -> String {
 }
 
 /// The source with every byte that is only read and written by bits split into fields of type `base`. `signed`: a bit tested by
-/// its sign is a signed field, tested `< 0`.
-pub fn bit_fields(source: &[char], header: &[char], name: &str, base: &str, signed: bool) -> Option<Vec<char>> {
+/// its sign is a signed field, tested `< 0`. `big`: the first field stands at the top of its byte, as MIPS compilers place it.
+pub fn bit_fields(source: &[char], header: &[char], name: &str, base: &str, signed: bool, big: bool) -> Option<Vec<char>> {
     let mut d = load_plain(source, header, name)?;
     let cx = &d.cx;
     let mut fields: BTreeMap<(String, String), BTreeSet<(i64, i64)>> = BTreeMap::new();
@@ -162,13 +162,13 @@ pub fn bit_fields(source: &[char], header: &[char], name: &str, base: &str, sign
     let mut text = render(source, &d);
     for ((r, m), f) in &fields {
         let tested = |at: i64| signed && tested.contains(&((r.clone(), m.clone()), at, 1));
-        text = split_member(&text, r, m, f, base, &tested)?;
+        text = split_member(&text, r, m, f, base, &tested, big)?;
     }
     Some(text)
 }
 
 /// The record's text with `u8 m;` as fields.
-fn split_member(text: &[char], record: &str, m: &str, f: &BTreeSet<(i64, i64)>, base: &str, signed: &dyn Fn(i64) -> bool) -> Option<Vec<char>> {
+fn split_member(text: &[char], record: &str, m: &str, f: &BTreeSet<(i64, i64)>, base: &str, signed: &dyn Fn(i64) -> bool, big: bool) -> Option<Vec<char>> {
     let t: String = text.iter().collect();
     let tokens = lex(text)?;
     // `} Rec;` or `struct Rec {`
@@ -190,23 +190,26 @@ fn split_member(text: &[char], record: &str, m: &str, f: &BTreeSet<(i64, i64)>, 
     }
     let (from, to) = span?;
     let at = (from..to).find(|&k| word(k, m) && is(k + 1, ";") && matches!(&tokens[k - 1].0, T::Id(b) if b == "u8" || b == "s8"))?;
-    let mut out = String::new();
+    let mut out: Vec<String> = vec![];
     let mut next = 0;
     for (low, n) in f {
         if *low > next {
-            out.push_str(&format!("{base} {m}_pad{next} : {};\n    ", low - next));
+            out.push(format!("{base} {m}_pad{next} : {};", low - next));
         }
         let ty = if signed(*low) { base.replacen('u', "s", 1) } else { base.to_string() };
-        out.push_str(&format!("{ty} {} : {n};\n    ", field_name(m, *low, *n)));
+        out.push(format!("{ty} {} : {n};", field_name(m, *low, *n)));
         next = low + n;
     }
     if next < 8 {
-        out.push_str(&format!("{base} {m}_pad{next} : {};\n    ", 8 - next));
+        out.push(format!("{base} {m}_pad{next} : {};", 8 - next));
+    }
+    if big {
+        out.reverse();
     }
     let chars: Vec<char> = t.chars().collect();
     let (a, b) = (tokens[at - 1].1, tokens[at + 1].2);
     let mut new: Vec<char> = chars[..a].to_vec();
-    new.extend(out.trim_end().chars());
+    new.extend(out.join("\n    ").chars());
     new.extend(&chars[b..]);
     Some(new)
 }

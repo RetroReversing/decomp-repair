@@ -156,13 +156,18 @@ impl Out<'_> {
                 Then::Bits | Then::Signs => self.step(&t, &on, &|d| _ = member_run(d)).unwrap_or(t),
             };
             let t = self.step(&t, &on, &|d| _ = guards_of_loops(&mut d.body, &d.cx)).unwrap_or(t);
-            let bits = matches!(then, Then::Bits | Then::Signs).then(|| bit_fields(&t, self.header, self.name, "u8", *then == Then::Signs)).flatten();
+            let bits = matches!(then, Then::Bits | Then::Signs).then(|| bit_fields(&t, self.header, self.name, "u8", *then == Then::Signs, big_endian(self.asm))).flatten();
             if bits.is_none() && *then == Then::Signs {
                 continue;
             }
             self.add(bits.unwrap_or(t));
         }
     }
+}
+
+/// MIPS code (its registers have a `$`) whose `jr $ra` does not read as a little-endian word.
+fn big_endian(asm: &str) -> bool {
+    asm.contains('$') && !asm.contains("0800E003")
 }
 
 /// Which values a local holds are read from memory at each use.
@@ -434,11 +439,15 @@ mod tests {
     #[test]
     fn a_bit_only_tested_and_set_is_a_field() {
         let source = "typedef struct { u8 unk0; u8 unk1; } Thing;\nvoid f(Thing *p) {\nif ((s32) (p->unk0 << 0x1D) < 0) { p->unk1 = 3; }\np->unk0 = p->unk0 | 0x10;\n}\n";
-        let t: String = bit_fields(&cs(source), &cs(TYPES), "f", "u8", false).unwrap().into_iter().collect();
+        let t: String = bit_fields(&cs(source), &cs(TYPES), "f", "u8", false, false).unwrap().into_iter().collect();
         assert!(t.contains("u8 unk0_2 : 1;") && t.contains("if (p->unk0_2)") && t.contains("p->unk0_4 = 1;"), "{t}");
+        // on MIPS the first field is the top one
+        let big: String = bit_fields(&cs(source), &cs(TYPES), "f", "u8", false, true).unwrap().into_iter().collect();
+        assert!(big.find("unk0_4 : 1;").unwrap() < big.find("unk0_2 : 1;").unwrap() && big.contains("u8 unk0_pad5 : 3;\n    u8 unk0_4 : 1;"), "{big}");
+        assert!(big_endian("jr $ra") && !big_endian("0800E003 jr $ra") && !big_endian("bx lr"));
         // read whole somewhere: the byte stays
         let whole = source.replace("p->unk1 = 3;", "p->unk1 = p->unk0;");
-        assert!(bit_fields(&cs(&whole), &cs(TYPES), "f", "u8", false).is_none());
+        assert!(bit_fields(&cs(&whole), &cs(TYPES), "f", "u8", false, false).is_none());
     }
 
     #[test]
