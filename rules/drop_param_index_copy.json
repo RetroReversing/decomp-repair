@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "drop_param_index_copy",
+  "description": "A local copy of an integer parameter used as a stepped cursor (`s32 i; ... i = arg1; ... i++;`) where the parameter is never referenced again in the remainder of the function: drop the copy assignment and replace the local's uses with the parameter itself. In KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2 -g), removing the extra copy shifts register allocation onto the target's saved registers and chains `addiu $s0, $s0, 1` increments instead of recomputing offsets from the parameter. Case: a 142-instruction N64 quad vertex builder (`func_80057DE0`), 1125 -> 0 (1415 -> 460 under -O2).",
+  "families": [
+    "drop_param_index_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 166,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<local>@IDENT@)[ \\t]*=[ \\t]*(?P<param>arg[0-9]+)[ \\t]*;\\n(?P<rest>(?=[\\s\\S]*(?<![\\w.>])(?P=local)(?:\\+\\+|--|[ \\t]*[+-]=))[\\s\\S]*)$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "local",
+            "from": [
+              "param"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "local",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "param",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{param}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){local}\\b",
+          "replace": "{param}"
+        }
+      ],
+      "replace": "{rest}"
+    }
+  ],
+  "children": {
+    "all": "drop_param_index_copy"
+  }
+}
