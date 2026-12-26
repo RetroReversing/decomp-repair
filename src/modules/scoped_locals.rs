@@ -143,13 +143,51 @@ fn declarators(clean: &[char], from: usize, to: usize) -> Option<Vec<Declarator>
 
 /// `read(source, name)`: `None` when the function isn't there, or has something this can't follow (`asm`, `setjmp`, syntax
 /// the flow graph refuses).
+/// Blanks the `do {` and `} while (0);` of the one-shot loops between two places, those nothing jumps out of and that stand where a
+/// statement of a block can.
+fn unfence(clean: &mut Text, from: usize, to: usize) {
+    let head = re(r"do\s*\{");
+    let tail = re(r"\}\s*while\s*\(\s*0\s*\)\s*;");
+    let leaves = re(r"\b(?:break|continue)\b");
+    let mut open: Vec<usize> = vec![];
+    let mut pairs = vec![];
+    for at in from..to {
+        match clean[at] {
+            '{' => open.push(at),
+            '}' => {
+                let Some(start) = open.pop() else { return };
+                if let Some(m) = tail.match_at(clean, at) {
+                    let back = (from..start).rev().find(|&k| !py_isspace(clean[k])).unwrap_or(from);
+                    let word = back.saturating_sub(1);
+                    if back > from + 1 && head.match_at(clean, word).is_some() && matches!((from..word).rev().find(|&k| !py_isspace(clean[k])).map(|k| clean[k]), Some(';' | '{' | '}')) {
+                        pairs.push((word, start + 1, at, m[1].unwrap()));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for (a, b, c, d) in pairs {
+        if leaves.search(slice(clean, 0, c), b).is_none() {
+            clean[a..b].fill(' ');
+            clean[c..d].fill(' ');
+        }
+    }
+}
+
 pub fn read(source: &[char], name: &[char]) -> Option<Locals> {
     let part = view(source, name)?;
     let clean = part.clean.clone();
     if re(r"\b(?:asm|__asm__|setjmp|_setjmp|sigsetjmp|longjmp)\b").search(part.body(), 0).is_some() {
         return None;
     }
-    let flow = Flow::build(part.clone(), &[]).ok()??;
+    // fences have no flow of their own, and a hundred of them inside each other are deeper than the builder goes
+    let mut open_part = part.clone();
+    unfence(&mut open_part.clean, part.opening, part.end);
+    let flow = match Flow::build(open_part, &[]) {
+        Ok(Some(flow)) => flow,
+        _ => Flow::build(part.clone(), &[]).ok()??,
+    };
     let mut vars = parameters(&part, name)?;
     let records: Vec<(usize, usize)> = finditer(&re(&format!(r"\b(?:struct|union|enum)(?:\s+{IDENT})?\s*\{{")), &clean, part.opening + 1, part.end)
         .iter()
@@ -440,6 +478,13 @@ mod tests {
         assert!(l.disjoint(var(&l, "c", 0), var(&l, "h", 0)));
         let l = read_("void f(T *o) {\n    T *c;\n    c = o->next;\n    if (o->x) {\n        s32 h;\n        h = o->y << 8;\n        g(h);\n    }\n    g(c->z);\n}\n");
         assert!(!l.disjoint(var(&l, "c", 0), var(&l, "h", 0)));
+    }
+
+    #[test]
+    fn a_hundred_fences_are_no_nesting() {
+        let src = cs(&format!("void f(u32 *p) {{\n    u32 v;\n    {}v = *p;{}\n    if (v) do {{ g(v); }} while (0);\n    do {{ if (*p) break; g(1); }} while (0);\n}}\n", "do { ".repeat(120), " } while (0);".repeat(120)));
+        let l = read(&src, &cs("f")).unwrap();
+        assert!(l.steps.iter().any(|s| s.writes.contains(&1) && !s.live_in.contains(&1)));
     }
 
     #[test]

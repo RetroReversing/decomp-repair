@@ -151,6 +151,13 @@ fn plain_if(clean: &[char], start: usize, end: usize) -> Option<(usize, usize)> 
 /// `sites(source, name)`: in source order, the sites of the function and of the file's `static` or `inline` functions it
 /// calls (a fence in a helper weights every inlined copy of it).
 pub fn sites(source: &[char], name: &[char]) -> Vec<Site> {
+    let mut out = every_site(source, name);
+    out.truncate(MAX_SITES);
+    out
+}
+
+/// All of them, for a search that puts something else there than a fence.
+pub fn every_site(source: &[char], name: &[char]) -> Vec<Site> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let mut found = vec![];
@@ -194,7 +201,6 @@ pub fn sites(source: &[char], name: &[char]) -> Vec<Site> {
             out.extend(ands.into_iter().map(|and| Site { kind: Kind::Half { open, close, and }, start, end }));
         }
     }
-    out.truncate(MAX_SITES);
     out
 }
 
