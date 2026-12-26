@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "leading_equality_guard_into_switch",
+  "description": "A case left outside its `switch`, `if (v == 1) { A; return 0; } switch (v) { case 0: ..; break; case 5: ..; break; } return 0;`, put back among the cases in the order of the labels, its `return` a `break;` to the one after the switch. The target tests the middle case first (`beq v, 1, ..; slti t, v, 2`): GCC's balanced tree over all the cases, with the arms laid out in source order. ladder_trace_switch leaves the draft here when m2c wrote the pivot's arm first. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 128-instruction N64 screen fade: 2150 -> 0, its last step.",
+  "families": [
+    "leading_equality_guard_into_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if \\((?P<v>@IDENT@) == (?P<k>-?\\w+)\\) \\{(?P<body>[^{}]*?)\\s*return (?P<r>-?\\w+);\\s*\\}\\s*switch \\((?P=v)\\) \\{(?P<ws>\\s*)case (?P<n>-?\\w+):(?P<arm>[\\s\\S]*?)(?P<nx>\\n[ \\t]*)case (?P<m>-?\\w+):(?=[\\s\\S]*?\\n[ \\t]*\\}\\s*return (?P=r);\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^beql? (?P<x>\\$\\w+), \\$\\w+, [^\\n]*\\n[^\\n]*\\n(?:[^\\n]*\\n)?slti \\$\\w+, (?P=x), "
+        },
+        {
+          "number_holds": "n < k"
+        },
+        {
+          "number_holds": "k < m"
+        }
+      ],
+      "replace": "switch ({v}) {{ws}case {n}:{arm}{nx}case {k}:{body}{nx}    break;{nx}case {m}:"
+    },
+    {
+      "match": "if \\((?P<v>@IDENT@) == (?P<k>-?\\w+)\\) \\{(?P<body>[^{}]*?)\\s*return (?P<r>-?\\w+);\\s*\\}\\s*switch \\((?P=v)\\) \\{(?P<ws>\\s*)case (?P<n>-?\\w+):(?=[\\s\\S]*?\\n[ \\t]*\\}\\s*return (?P=r);\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^beql? (?P<x>\\$\\w+), \\$\\w+, [^\\n]*\\n[^\\n]*\\n(?:[^\\n]*\\n)?slti \\$\\w+, (?P=x), "
+        },
+        {
+          "number_holds": "k < n"
+        }
+      ],
+      "replace": "switch ({v}) {{ws}case {k}:{body}{ws}    break;{ws}case {n}:"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "leading_equality_guard_into_switch",
+      "max": 4
+    }
+  }
+}
