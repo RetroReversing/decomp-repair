@@ -86,7 +86,10 @@ pub fn rewrite(source: &[char], name: &[char], kinds: &[&str]) -> Option<Option<
                 if let Some(ty) = lookup(&types, &ptr) {
                     let second = fullmatch(&cat(&[&escape(&ind), &escape(&ptr), &cs(&format!(r"->({IDENT})\s*=\s*[^;{{}}]*;\s*"))]), &plain[i + 1]);
                     let step = fullmatch(&cat(&[&escape(&ind), &escape(&ptr), &cs(r"(?:\+\+|\s*\+=\s*1)\s*;\s*")]), &plain[i + 2]);
-                    if second.is_some() && step.is_some() && !(i..i + 2).any(|k| {
+                    // The last two stores of a longer record (`v->x = ..; v->y = ..; v->z = ..; v++;`) are no packet.
+                    let tail = i > 0
+                        && fullmatch(&cat(&[&escape(&ind), &escape(&ptr), &cs(&format!(r"->{IDENT}\s*=\s*[^;{{}}]*;\s*"))]), &plain[i - 1]).is_some();
+                    if !tail && second.is_some() && step.is_some() && !(i..i + 2).any(|k| {
                         let p = &plain[k];
                         let eq = find_ch(p, '=', 0, usize::MAX) as usize;
                         names(from(p, eq + 1), &ptr)
@@ -199,5 +202,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(rewrite(&text(a[0]), &text(a[1]), &kinds).map_or("ni".into(), |v| opt(v, |t| s(&t))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tail_of_a_longer_record_is_no_packet() {
+        let source = cs("void f(Vtx *v, Gfx *d) {\n    v->x = 1;\n    v->y = 2;\n    v->z = 3;\n    v++;\n    d->w0 = 4;\n    d->w1 = 5;\n    d++;\n    d->w0 = 6;\n    d->w1 = 7;\n    d++;\n}\n");
+        let out: String = variants(&source, &cs("f")).unwrap()[0].1.iter().collect();
+        assert!(out.contains("    v->x = 1;\n    v->y = 2;\n    v->z = 3;\n    v++;\n"), "{out}");
+        assert_eq!(out.matches("Gfx *_g = d++;").count(), 2, "{out}");
+        assert_eq!(out.matches("Vtx *_g").count(), 0, "{out}");
     }
 }
