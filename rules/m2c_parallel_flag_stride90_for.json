@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_parallel_flag_stride90_for",
+  "families": [
+    "m2c_parallel_flag_stride90_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "A counted `do-while` loop walking two parallel global arrays (`stride 8` flag words and `stride 0x90` byte-flag + buffer records) drafted as raw `D_BASE + off` pointer arithmetic (`p0 += 8; p1 += 0x90; i += 1; off += 0x90;`), rewritten as a plain `for (i = 0; i < N; i++)` over typed `RuleFlag8` and `RuleBuf90` extern arrays at their own addresses. On KMC GCC 2.7.2 `-O2 -g`, the typed `for` loop reproduces the exact `sb $zero, %lo(...)($at)` scheduling and register assignment. Case: rainbow-six `func_800208D4` (71 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): 750 -> 0 (`910` -> `460` under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "lui",
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*(?P<call0>@IDENT@\\(\\);)[ \\t]*\\n[ \\t]*(?P<p0>@IDENT@)[ \\t]*=[ \\t]*D_(?P<a>8[0-9A-Fa-f]{7})[ \\t]*\\+[ \\t]*(?P<off0>0[xX][0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*(?P<p1>@IDENT@)[ \\t]*=[ \\t]*D_(?P=a)[ \\t]*\\+[ \\t]*(?P<off1>0[xX][0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*(?P<offv>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*\\*\\(s32 \\*\\)(?P=p0) &= (?P<m1>0[xX][0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*\\*\\(s32 \\*\\)(?P=p0) &= (?P<m2>0[xX][0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*\\*\\(s32 \\*\\)(?P=p0) &= (?P<m3>0[xX][0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*\\*\\(u8 \\*\\)\\(D_(?P=a)[ \\t]*\\+[ \\t]*(?P<off2>0[xX][0-9A-Fa-f]+)[ \\t]*\\+[ \\t]*(?P=offv)\\) = 0;[ \\t]*\\n[ \\t]*if \\((?P<fn1>@IDENT@)\\(D_(?P=a)[ \\t]*\\+[ \\t]*(?P<off3>0[xX][0-9A-Fa-f]+),[ \\t]*(?P=p1),[ \\t]*(?P=i)\\) == 0\\) \\{[ \\t]*\\n[ \\t]*\\*\\(s32 \\*\\)(?P=p0) \\|= (?P<s1>0[xX][0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*\\*\\(s32 \\*\\)(?P=p0) \\|= (?P<s2>0[xX][0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*(?P<fn2>@IDENT@)\\((?P=p1)\\);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P=p0) \\+= 8;[ \\t]*\\n[ \\t]*(?P=p1) \\+= 0x90;[ \\t]*\\n[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*(?P=offv) \\+= 0x90;[ \\t]*\\n[ \\t]*\\} while \\((?P=i) < (?P<lim>\\d+)\\);",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{a}[ \\t]*\\+[ \\t]*{off2}\\)"
+        }
+      ],
+      "declare_above": "typedef struct { s32 flags; s32 pad; } RuleFlag8; typedef struct { u8 flag; u8 pad[3]; u8 buf[0x8C]; } RuleBuf90; extern RuleFlag8 D_{=hex(a) + hex(off0):08X}[]; extern RuleBuf90 D_{=hex(a) + hex(off2):08X}[]; extern char D_{=hex(a) + hex(off3):08X}[];",
+      "replace": "{ind}{call0}\n{ind}for ({i} = 0; {i} < {lim}; {i}++) {\n{ind}    D_{=hex(a) + hex(off0):08X}[{i}].flags &= {m1};\n{ind}    D_{=hex(a) + hex(off0):08X}[{i}].flags &= {m2};\n{ind}    D_{=hex(a) + hex(off0):08X}[{i}].flags &= {m3};\n{ind}    D_{=hex(a) + hex(off2):08X}[{i}].flag = 0;\n{ind}    if ({fn1}(D_{=hex(a) + hex(off3):08X}, D_{=hex(a) + hex(off2):08X}[{i}].buf, {i}) == 0) {\n{ind}        D_{=hex(a) + hex(off0):08X}[{i}].flags |= {s1};\n{ind}        D_{=hex(a) + hex(off0):08X}[{i}].flags |= {s2};\n{ind}        {fn2}(D_{=hex(a) + hex(off2):08X}[{i}].buf);\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_parallel_flag_stride90_for"
+  }
+}
