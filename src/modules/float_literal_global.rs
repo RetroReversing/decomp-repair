@@ -245,7 +245,8 @@ fn address_reads(part: &View, symbol: &[char]) -> Option<Spans> {
     let hexd: Text = group(symbol, &auto, 1).iter().copied().skip_while(|c| *c == '0').collect();
     let mut spans = vec![];
     let body = &part.clean;
-    let pattern = rx(&[&cs(&format!(r"\*\s*\(\s*(?:const\s+)?(?:f32|float)\s*\*\s*\)\s*\(?\s*0[xX]0*{}\b[uU]?\s*\)?", txt(&hexd)))], IGNORECASE);
+    // (`*((f32 *) 0x20E3D4)` too, as the permuter prints a saved C)
+    let pattern = rx(&[&cs(&format!(r"\*\s*\(?\s*\(\s*(?:const\s+)?(?:f32|float)\s*\*\s*\)\s*\(?\s*0[xX]0*{}\b[uU]?\s*\)?", txt(&hexd)))], IGNORECASE);
     let after_re = re(r"(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))");
     for m in finditer(&pattern, body, part.opening, part.end) {
         let (start, mut end) = (m[0].unwrap(), m[1].unwrap());
@@ -436,6 +437,9 @@ mod tests {
         let out = variants(&source, &cs("f"), &[], &cs(ASM), &words);
         let texts: Vec<String> = out.iter().map(|(_, t)| txt(t)).collect();
         assert!(texts.iter().any(|t| t.contains("p[0] = 0.05f") && t.contains("p[2] = 0.05f;")), "{texts:?}");
+        let printed = cs("void f(f32 *p) {\n    p[0] = (*((f32 *) 0x20E3D4)) * p[1];\n    p[2] = *((f32 *) 0x20E3D4);\n}\n");
+        let texts: Vec<String> = variants(&printed, &cs("f"), &[], &cs(ASM), &words).iter().map(|(_, t)| txt(t)).collect();
+        assert!(texts.iter().any(|t| t.contains("p[0] = (0.05f) * p[1];") && t.contains("p[2] = 0.05f;")), "{texts:?}");
         let none = variants(&source, &cs("f"), &[], &cs(ASM.replace("lwc1       $fv0", "lw         $v0").as_str()), &words);
         assert!(none.is_empty(), "a word loaded into an integer register is not a float literal");
     }
