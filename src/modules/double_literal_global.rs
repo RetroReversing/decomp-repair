@@ -194,6 +194,47 @@ fn holder_dropped(source: &[char], part: &View, read: (usize, usize), text: &[ch
     Some(edit(source, &edits))
 }
 
+/// The target loads the automatic name's address only with `ldc1`, through a `lui $at, 0x10` and an offset left as
+/// plain numbers (a module linked without its KSEG0 bit): `float_literal_global::raw_float_loads` for a double.
+fn raw_double_loads(symbol: &[char], asm: &[char]) -> bool {
+    let Some(wanted) = txt(symbol).strip_prefix("D_").and_then(|h| i64::from_str_radix(h, 16).ok()) else { return false };
+    let number = |t: &str| {
+        let (sign, t) = t.strip_prefix('-').map_or((1, t), |rest| (-1, rest));
+        t.strip_prefix("0x").map_or_else(|| t.parse().ok(), |h| i64::from_str_radix(h, 16).ok()).map(|v: i64| sign * v)
+    };
+    let (upper, through) = (re(r"lui\s+\$at\s*,\s*(\S+)$"), re(r"(\w+)\s.*,\s*(-?\w+)\(\$at\)$"));
+    let comment = re(r"/\*.*?\*/");
+    let (mut high, mut loads) = (None, 0);
+    for line in splitlines(asm) {
+        let code = strip(&sub(&comment, &cs(" "), line, 0)).to_vec();
+        if let Some(m) = upper.match_at(&code, 0) {
+            high = number(&txt(group(&code, &m, 1))).map(|v| (v & 0xFFFF) << 16);
+        } else if let (Some(base), Some(m)) = (high, through.match_at(&code, 0)) {
+            if number(&txt(group(&code, &m, 2))).is_some_and(|low| (base + low) & 0xFFFF_FFFF == wanted) {
+                if txt(group(&code, &m, 1)) != "ldc1" { return false; }
+                loads += 1;
+            }
+        }
+    }
+    loads > 0
+}
+
+/// The reads of `symbol` through its address, `*(f64 *)0x100790` or `*((f64 *) 0x100790)`; None when it is written.
+fn address_reads(part: &View, symbol: &[char]) -> Option<Vec<(usize, usize)>> {
+    let digits = txt(symbol).strip_prefix("D_")?.trim_start_matches('0').to_string();
+    let body = &part.clean;
+    let cast = r"\(\s*(?:const\s+)?(?:f64|double)\s*\*\s*\)\s*0[xX]0*";
+    let pattern = re(&format!(r"\*\s*(?:{cast}(?i:{digits})\b|\(\s*{cast}(?i:{digits})\s*\))"));
+    let (written, taken) = (re(r"\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))"), re(r"(?:(?<!&)&|\+\+|--)\s*$"));
+    let mut spans = vec![];
+    for m in finditer(&pattern, body, part.opening, part.end) {
+        let (start, end) = (m[0].unwrap(), m[1].unwrap());
+        if written.match_at(slice_from(body, end), 0).is_some() || taken.search(slice(body, 0, start), 0).is_some() { return None; }
+        spans.push((start, end));
+    }
+    if spans.is_empty() { None } else { Some(spans) }
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], words: &[(Text, i128)]) -> Vec<(String, Text)> {
     if words.is_empty() || asm.is_empty() { return vec![]; }
     let Some(part) = view(source, name) else { return vec![] };
@@ -208,6 +249,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     for &(ref symbol, ref word) in &sorted {
         if fullmatch(&[&cs(IDENT)], 0, symbol).is_none() || symbol == name { continue; }
         let Some(text) = literal(*word) else { continue };
+        if raw_double_loads(symbol, asm) {
+            if let Some(spans) = address_reads(&part, symbol) {
+                let text = cs(&text);
+                if spans.len() == 1 && dropped.len() < LIMIT {
+                    if let Some(child) = holder_dropped(source, &part, spans[0], &text) { dropped.push((child, text.clone())); }
+                }
+                edits.push((spans.iter().map(|&(s, e)| (s, e, text.clone())).collect(), text, false));
+            }
+            continue;
+        }
         if !double_loads(symbol, asm) { continue; }
         // a draft's `extern f64 D[];` read only as `D[0]` is the same constant: the literal stands for the whole read
         let array = !declared_double(symbol, &[header, source]) && declared_double_array(symbol, &[header, source]);
@@ -408,5 +459,18 @@ mod word_pair_tests {
         assert!(text.contains("g(6, 3, 0.995, 0);"), "{text}");
         assert!(text.contains("void g();"), "{text}");
         assert!(!text.contains("extern s32"), "{text}");
+    }
+
+    #[test]
+    fn a_double_read_through_its_address_becomes_the_literal() {
+        let asm = "    lui        $at, 0x10\n    ldc1       $fv0, 0x790($at)\n    lui        $at, 0x21\n    ldc1       $fv1, -0x4D70($at)\n";
+        let words = vec![(cs("D_00100790"), 0x3FE0000000000000_i128), (cs("D_0020B290"), 0x4008000000000000_i128)];
+        let run = |body: &str, asm: &str| -> Vec<String> {
+            variants(&cs(&format!("void f(f64 *p) {{\n{body}}}\n")), &cs("f"), &[], &cs(asm), &words).iter().map(|(_, t)| txt(t)).collect()
+        };
+        let texts = run("    p[0] = *((f64 *) 0x100790) * p[1];\n    p[2] = p[3] && *(f64 *)0x0020b290;\n", asm);
+        assert!(texts.iter().any(|t| t.contains("p[0] = 0.5 * p[1];") && t.contains("p[2] = p[3] && 3.0;")), "{texts:?}");
+        assert!(run("    *((f64 *) 0x100790) = p[1];\n", asm).is_empty(), "a store makes it a variable");
+        assert!(run("    p[0] = *(f64 *)0x100790;\n", &asm.replace("ldc1", "sdc1")).is_empty());
     }
 }
