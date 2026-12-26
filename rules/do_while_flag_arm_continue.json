@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "do_while_flag_arm_continue",
+  "description": "Inside an outer `do { ... loop_N: ... } while (flag == 0);` whose inner loop is m2c's `goto loop_N;`, an arm that sets the outer exit flag to a non-zero literal without leaving the inner loop, `if (cond) { flag = 1; } else { ... } ... goto loop_N; } while (flag == 0);`, given `continue;` right after the store so control jumps straight to the outer `while` test instead of falling through to the inner loop tail. Case: an N64 LZSS decompressor leaf (rainbow-six func_800223C0, 42 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 150 -> 0 in one edit (adding `continue;` after `var_t2 = 1;`).",
+  "families": [
+    "do_while_flag_arm_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "j",
+        "b"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<cond>@PARENS@|[^;{}()]+?)\\s*\\)\\s*\\{[ \\t]*\\n(?P<inner>[ \\t]*)(?P<flag>@IDENT@)\\s*=\\s*(?P<val>0x[1-9a-fA-F][0-9a-fA-F]*|[1-9][0-9]*)\\s*;[ \\t]*\\n(?P=lead)\\}(?P<rest>\\s*else\\s*\\{@BODY@\\}[^;{}]*?:[^}]*?\\bgoto\\s+@IDENT@\\s*;\\s*\\}?\\s*\\}\\s*while\\s*\\(\\s*(?:(?P=flag)\\s*==\\s*0|!\\s*(?P=flag))\\s*\\)\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "flag",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond:strip}) {\n{inner}{flag} = {val};\n{inner}continue;\n{lead}}{rest}"
+    }
+  ],
+  "children": {
+    "all": "do_while_flag_arm_continue"
+  }
+}
