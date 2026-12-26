@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "copy_loop_cursor_to_indexed_offset",
+  "description": "Inside a counted `for (i = 0; i < count; i++)` copy loop that walks a typed struct pointer `b++` and a byte destination cursor `dst += STRIDE` (`u8 *dst = buf; T *b = expr; for (i = 0; i < count; i++) { fn(&b->field[0][0], dst); dst += STRIDE; b++; }`), rewrites both to indexed expressions (`fn(&b[i].field[0][0], (u8 *)buf + i * STRIDE);`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), dropping `dst` and indexing `b[i]` shifts GCC's `global_alloc` priorities so `b`/`mdl`/`arg1` take `$s1` and `arg0` takes `$s2` (`base.c: 415 -> a4.c: 0` on rainbow-six func_8002EDC4, 167 insns).",
+  "families": [
+    "copy_loop_cursor_to_indexed_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)u8[ \\t]*\\*[ \\t]*(?P<dst>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*(?P<buf>[a-z_][A-Za-z0-9_]*);\\n(?P=ind)(?P<type>[A-Za-z_][\\w]*)[ \\t]*\\*[ \\t]*(?P<src>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*(?P<sexpr>[^\\n;{}]+);\\n(?P=ind)for[ \\t]*\\((?P<i>[a-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*0;[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>[a-z_][A-Za-z0-9_]*);[ \\t]*(?P=i)\\+\\+\\)[ \\t]*\\{\\n(?P<bind>[ \\t]*)(?P<fn>[A-Za-z_][\\w]*)[ \\t]*\\(&(?P=src)->(?P<fld>[A-Za-z_][A-Za-z0-9_\\[\\]]*),[ \\t]*(?P=dst)\\);\\n(?P=bind)(?P=dst)[ \\t]*\\+=[ \\t]*(?P<stride>0x[0-9A-Fa-f]+|[0-9]+);\\n(?P=bind)(?P=src)\\+\\+;\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "never_read_after": "dst"
+        },
+        {
+          "never_read_after": "src"
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src",
+              "buf",
+              "i",
+              "n"
+            ]
+          }
+        },
+        {
+          "asm_matches": "addiu[ \\t]+\\$s[0-7],[ \\t]*\\$s[0-7],[ \\t]*{stride}\\b"
+        }
+      ],
+      "replace": "{ind}{type} *{src} = {sexpr};\n{ind}for ({i} = 0; {i} < {n}; {i}++) {\n{bind}{fn}(&{src}[{i}].{fld}, (u8 *){buf} + {i} * {stride});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "copy_loop_cursor_to_indexed_offset"
+  }
+}
