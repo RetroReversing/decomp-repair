@@ -263,7 +263,7 @@ impl Ty {
 
 impl Unit {
     pub fn is_type(&self, w: &str) -> bool {
-        matches!(w, "struct" | "union" | "enum" | "const" | "volatile") || BASIC.iter().any(|b| b.0 == w) || self.typedefs.contains_key(w)
+        matches!(w, "struct" | "union" | "enum" | "const" | "volatile" | "__typeof__") || BASIC.iter().any(|b| b.0 == w) || self.typedefs.contains_key(w)
     }
     /// The type with typedefs of plain types taken away.
     pub fn plain(&self, t: &Ty) -> Ty {
@@ -472,6 +472,33 @@ impl<'a> Parser<'a> {
                 "__attribute__" => {
                     self.i += 1;
                     self.i = self.closing(self.i)? + 1;
+                    continue;
+                }
+                "__typeof__" if words.is_empty() && self.is_at(1, "(") => {
+                    let end = self.closing(self.i + 1)? + 1;
+                    let text = self.raw(self.i, end);
+                    self.i += 2;
+                    let e = self.expr()?;
+                    if self.i + 1 != end {
+                        return None;
+                    }
+                    self.i = end;
+                    // the type of a read through a cast, `*(T *) p + 0`, is T promoted; any other stays as written
+                    if let E::Bin("+", a, zero) = &e {
+                        if let (E::Un("*", c), E::Num(0, _)) = (&**a, &**zero) {
+                            if let E::Cast(t, _) = &**c {
+                                if t.ptr == 1 && t.dims.is_empty() && t.func.is_none() {
+                                    let plain = self.unit.plain(&Ty { ptr: 0, quals: String::new(), ..t.clone() });
+                                    if self.unit.record(&plain).is_none() {
+                                        let small = self.unit.size(&plain).is_some_and(|s| s < 4);
+                                        words.push(if small { "s32".into() } else { t.base.clone() });
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    words.push(text);
                     continue;
                 }
                 _ if words.is_empty() && self.unit.is_type(&w) => words.push(w),
@@ -1541,5 +1568,14 @@ mod tests {
         assert!(out.contains("struct C { s32 pad; s32 *next; };\nvoid f(") && out.contains("    struct C *c;\n"), "{out}");
         assert!(out.contains("    *(s32 *) ((u8 *) *(s32 *) ((u8 *) q + 4) + (8 + 4)) = SQ(3);"), "{out}");
         assert!(out.contains("    *(f32 *) c->next = 1.0f;"), "{out}");
+    }
+
+    #[test]
+    fn a_local_typed_by_an_expression_is_read() {
+        let source = cs("s32 A[4];\nvoid f(s32 *p, s32 i) {\n    __typeof__((*(u16 *)((u8 *)A + i)) + 0) a = *(u16 *)((u8 *)A + i);\n    __typeof__((*p) + 0) b = *p;\n\n    g(a, b);\n}\n");
+        let (_, func) = read(&source, &[], "f").unwrap();
+        let mut out = String::new();
+        print(&func.body, 1, &mut out);
+        assert!(out.contains("    s32 a = ") && out.contains("    __typeof__") && out.contains(" b = *p;"), "{out}");
     }
 }
