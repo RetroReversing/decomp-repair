@@ -964,6 +964,9 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
         if spec.get("type").is_some() {
             parts.insert("type");
         }
+        if spec.get("inner") == Some(&Json::Bool(true)) {
+            parts.insert("inner");
+        }
         let name = spec.get("as").and_then(Json::as_str).is_some_and(|n| compile(&format!("(?P<{n}>.)")).is_ok());
         let good = matches!(spec, Json::Object(_))
             && keys(spec) == parts
@@ -971,7 +974,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             && spec.get("offset").and_then(Json::as_str).and_then(|e| crate::int_expr::names(e, false)).is_some()
             && name
             && spec.get("type").is_none_or(|t| t.as_str().is_some_and(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN && compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p))));
-        return Some(if good { vec![] } else { vec!["\"member_at\" is {\"base\": g, \"offset\": expression, \"as\": name} with a group the pattern has: a record, a pointer to one or an array of them, the bytes into it, as `hex(sym) - hex(table)`, and the name its member there is written under as {type_of:name}; optionally \"type\": regex, how the member's own type reads".to_string()] });
+        return Some(if good { vec![] } else { vec!["\"member_at\" is {\"base\": g, \"offset\": expression, \"as\": name} with a group the pattern has: a record, a pointer to one or an array of them, the bytes into it, as `hex(sym) - hex(table)`, and the name its member there is written under as {type_of:name}; optionally \"type\": regex, how the member's own type reads, and \"inner\": true, to follow the offset into a member that is a record (`pos.x`)".to_string()] });
     }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["member_offset"]) {
         let spec = guard.get("member_offset").unwrap();
@@ -1331,7 +1334,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                     }
                     if let Some(spec) = g.get("member_at") {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
-                        let member_at = Some(rules::MemberAt { base: text("base"), offset: text("offset"), name: text("as"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string) });
+                        let member_at = Some(rules::MemberAt { base: text("base"), offset: text("offset"), name: text("as"), kind: spec.get("type").and_then(Json::as_str).map(str::to_string), inner: spec.get("inner").is_some() });
                         return Guard { member_at, ..Guard::default() };
                     }
                     if let Some(inside) = g.get("inside_loop") {

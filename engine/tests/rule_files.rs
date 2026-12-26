@@ -1269,6 +1269,32 @@ fn member_at_names_the_member_an_offset_lands_on() {
 }
 
 #[test]
+fn member_at_inner_follows_an_offset_into_a_member_that_is_a_record() {
+    let rule = |more: &str| with_sites(&format!(r#"{{"match": "\\bget\\((?P<p>\\w+)\\);", "where": [{{"asm_matches": "^lhu \\$v0, (?P<k>0x[0-9A-F]+)\\(\\$s0\\)$"}}, {{"member_at": {{"base": "p", "offset": "k", "as": "m"{more}}}}}], "replace": "use({{p}}->{{type_of:m}});"}}"#));
+    let source = "typedef struct { s16 x, y; } Pos;\ntypedef struct { Pos lo; s32 w; } Box;\ntypedef struct { s32 a; Pos pos; Pos many[2]; Box box; s16 last; } Obj;\nvoid f(Obj *o) {\n    get(o);\n}\n";
+    let child = |rule: &rf::Rule, offset: &str| only_child(rule, source, &format!("lhu $v0, {offset}($s0)\n"));
+    let inner = rule(r#", "inner": true"#);
+    assert!(child(&inner, "0x4").unwrap().contains("use(o->pos.x);"));
+    assert!(child(&inner, "0x6").unwrap().contains("use(o->pos.y);"));
+    // records in records, and a member that is no record as before
+    assert!(child(&inner, "0x12").unwrap().contains("use(o->box.lo.y);"));
+    assert!(child(&inner, "0x14").unwrap().contains("use(o->box.w);"));
+    assert!(child(&inner, "0x0").unwrap().contains("use(o->a);") && child(&inner, "0x18").unwrap().contains("use(o->last);"));
+    // inside a scalar, past the record; an array of records is named whole at its start and never entered
+    assert!(child(&inner, "0x2").is_none() && child(&inner, "0x5").is_none() && child(&inner, "0x1C").is_none());
+    assert!(child(&inner, "0x8").unwrap().contains("use(o->many);") && child(&inner, "0xA").is_none());
+    // "type" reads the innermost member
+    assert!(child(&rule(r#", "inner": true, "type": "s16""#), "0x6").is_some() && child(&rule(r#", "inner": true, "type": "Pos""#), "0x4").is_none());
+    // without it the record member itself is named, and an offset inside it is none
+    let outer = rule("");
+    assert!(child(&outer, "0x4").unwrap().contains("use(o->pos);") && child(&outer, "0x6").is_none());
+    let guarded = |guard: &str| with_site(&format!(r#"{{"where": [{guard}]}}"#));
+    refused(&guarded(r#"{"member_at": {"base": "v", "offset": "1", "as": "m", "inner": false}}"#), "\"member_at\" is");
+    refused(&guarded(r#"{"member_at": {"base": "v", "offset": "1", "as": "m", "inner": 1}}"#), "\"member_at\" is");
+    assert!(rf::problems(&guarded(r#"{"member_at": {"base": "v", "offset": "1", "as": "m", "inner": true}}"#)).is_empty());
+}
+
+#[test]
 fn a_biased_record_views_reads_become_its_members() {
     let rule = shipped("biased_record_view_member_update");
     let source = "typedef struct { char pad[0x30]; f32 x, y; } Two;\ntypedef struct { char pad[0x30]; f32 x, y; } M;\nvoid f(u8 *e, D *d) {\n    u8 *o;\n    M *v;\n    o = *(u8 **)(e + 0xC);\n    v = (M *)(o + 0xC0);\n    v->x = *(f32 *)(o + 0xF0) + d->x;\n    v = (M *)(o + 0x80);\n    v->y = *(f32 *)(o + 0xB4) + d->y * 16.0f;\n}\n";

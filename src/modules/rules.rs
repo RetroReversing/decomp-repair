@@ -47,7 +47,8 @@
 //! only pay off together and stand at one of many places.
 //! Also: the guard `{"member_at": {"base", "offset", "as"}}`: the record `base` is (or points at, or is an array of) has
 //! a member exactly `offset` bytes in, an `int_expr` over the site's groups and what its earlier `asm_matches` captured;
-//! `{type_of:as}` writes that member's name, so a load of `SYM + 7` the target makes can be written `T[i].m7`.
+//! `{type_of:as}` writes that member's name, so a load of `SYM + 7` the target makes can be written `T[i].m7`. With
+//! `"inner": true` an offset in a member that is itself a record is followed into it (`pos.x`, never an array's element).
 //! Also: `{"never_read_after": {"group": g, "until": "return"}}` looks only as far as the `return` that ends the site's
 //! block (`unread_until_return`): a local the other paths still read is dead on an early-return branch.
 //! Also: a site's `"unset_local": {"as": name, "type": regex}` lends the site a local the function reads and nothing sets
@@ -345,6 +346,9 @@ pub struct MemberAt {
     pub name: String,
     /// How the member's own type must read (`u8`, `s32 \*`), as a pattern for all of it.
     pub kind: Option<String>,
+    /// `"inner": true`: an offset that lands in a member that is itself a record (not an array of them) is followed into
+    /// it, and the name lent is the path (`pos.x`); `kind` then reads the innermost member.
+    pub inner: bool,
 }
 
 /// `member_offset`: the literal `offset` captured is the one `from` captured plus the place of member `member` in the
@@ -1922,7 +1926,7 @@ fn member_place(clean: &[char], header: &[char], record: &[char], member: &[char
 /// `member_at`: the name of the member that starts `offset` bytes into the record the variable `base` is, points at or is
 /// an array of (`R v`, `R *v`, `R v[]`), a `typedef struct` of the file or its header with members of known size. None
 /// when the offset falls inside a member or past the record, or when `kind` is given and the member's type reads otherwise.
-fn member_at(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], offset: i64, kind: Option<&str>) -> Option<Text> {
+fn member_at(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], offset: i64, kind: Option<&str>, inner: bool) -> Option<Text> {
     if base.is_empty() || offset < 0 {
         return None;
     }
@@ -1930,10 +1934,23 @@ fn member_at(clean: &[char], header: &[char], (top, end): (usize, usize), base: 
     let owner = cs(&owner);
     let record: String = re(r"^(?:struct )?([A-Za-z_]\w*)(?: \*| \[[^\]]*\])?\Z").search(&owner, 0).map(|m| owner[m[2].unwrap()..m[3].unwrap()].iter().collect())?;
     [clean.to_vec(), blank(header)].iter().find_map(|text| {
-        let fields = record_members(text, &record)?;
-        let (name, ty, stars, _, _) = fields.iter().find(|field| field.3 == offset)?;
-        let reads = if stars.is_empty() { ty.clone() } else { format!("{ty} {stars}") };
-        kind.is_none_or(|wanted| reads_as(wanted, &reads).is_some()).then(|| cs(name))
+        let (mut record, mut offset, mut path) = (record.clone(), offset, String::new());
+        // `inner`: a member that is a record of known layout, and not an array of them, is entered (four deep at most)
+        for _ in 0..4 {
+            let fields = record_members(text, &record)?;
+            let (name, ty, stars, at, size) = fields.iter().find(|field| if inner { field.3 <= offset && offset < field.3 + field.4 } else { field.3 == offset })?;
+            path.push_str(name);
+            let tag = ty.strip_prefix("struct ").unwrap_or(ty);
+            let single = || record_member(text, &cs(&record), &cs(name)).is_some_and(|reads| !reads.contains('['));
+            if inner && stars.is_empty() && *size > 0 && record_members(text, tag).is_some() && single() {
+                (offset, record) = (offset - at, tag.to_string());
+                path.push('.');
+                continue;
+            }
+            let reads = if stars.is_empty() { ty.clone() } else { format!("{ty} {stars}") };
+            return (*at == offset && kind.is_none_or(|wanted| reads_as(wanted, &reads).is_some())).then(|| cs(&path));
+        }
+        None
     })
 }
 
@@ -2745,7 +2762,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 if let Some(at) = &g.member_at {
                     let offset = crate::int_expr::value(&at.offset, &|n: &str| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)));
                     let base = strip(group_text(&code_text, &hit, names, &at.base).unwrap_or(&[]));
-                    let read = offset.and_then(|offset| member_at(&part.clean, header, (top, part.end), base, offset, at.kind.as_deref()));
+                    let read = offset.and_then(|offset| member_at(&part.clean, header, (top, part.end), base, offset, at.kind.as_deref(), at.inner));
                     types.extend(read.iter().map(|name| (at.name.clone(), name.clone())));
                     return read.is_some();
                 }
