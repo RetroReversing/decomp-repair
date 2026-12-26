@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "loop_abs_continue_to_nested_if",
+  "description": "Rewrites a pair of `if (ABS(x) >= K) { continue; } if (call()) { continue; } BODY break;` guards inside a `for` loop into nested positive tests `if (ABS(x) < K) { if (call() == 0) { BODY break; } }`. Under KMC GCC 2.7.2 -O2 -g, the nested positive form changes branch layout and loop tail merging, matching `func_8002A1B8` (131 insns: `t4.c`/`t5.c` 700 -> `t1.c` 0; `t11.c` without `ABS` also 700).",
+  "families": [
+    "loop_abs_continue_to_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\((?P<abs>ABS\\([^;\\n]+\\))\\s*>=\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\s*\\{\\n(?P=ind)    continue;\\n(?P=ind)\\}\\n(?P=ind)if\\s*\\((?P<call>@IDENT@\\([^;\\n]*\\))\\)\\s*\\{\\n(?P=ind)    continue;\\n(?P=ind)\\}\\n(?P<body>(?:[^\\n]+\\n)(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?)(?P=ind)    break;",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{ind}if ({abs} < {k}) {\n{ind}    if ({call} == 0) {\n{body}{ind}    break;\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "loop_abs_continue_to_nested_if"
+  }
+}
