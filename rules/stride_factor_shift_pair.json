@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "stride_factor_shift_pair",
-  "description": "A record stride m2c wrote as two products (`i * 0xA * 0x10`, or `(i + (i * 9)) * 0x10`), with the first factor written as the two shifts added that the target computes (`((i * 8) + (i << 1)) * 0x10`), every site in one child. SN GCC 2.8.1 folds `i * 0xA * 0x10` into one multiply by 160 (`sll 2; addu; sll 5`), and a 160-byte record subscript does the same, where the target has `sll 1; sll 3; addu; sll 4`; the two-shift factor keeps it. The guard asks the target for both shifts of one register and the add. Case: an N64 keyframe decoder (sn-n64-281 -O2), 1000 -> 0 as the last edit of a typed rewrite.",
+  "description": "A record stride m2c wrote as two products (`i * 0xA * 0x10`, or `(i + (i * 9)) * 0x10`), with the first factor written as the two shifts added that the target computes (`((i * 8) + (i << 1)) * 0x10`; a factor already written `i * 8 + i * 2` gets its shift), every site in one child. SN GCC 2.8.1 folds `i * 0xA * 0x10` into one multiply by 160 (`sll 2; addu; sll 5`), and a 160-byte record subscript does the same, where the target has `sll 1; sll 3; addu; sll 4`; the two-shift factor keeps it. The guard asks the target for both shifts of one register and the add. Case: an N64 keyframe decoder (sn-n64-281 -O2), 1000 -> 0 as the last edit of a typed rewrite.",
   "families": [
     "stride_factor_shift_pair"
   ],
@@ -72,6 +72,15 @@
         }
       ],
       "replace": "(({x} * 8) + ({x} << 1))"
+    },
+    {
+      "match": "(?<![\\w>.\\]/%*!~)-])(?<![\\w>.\\]/%*!~)-] )(?<!-> )(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?:0x8|8)[Uu]?[ \\t]*\\+[ \\t]*(?P=x)[ \\t]*\\*[ \\t]*(?:0x2|2)[Uu]?(?![ \\t]*[*/%]|\\w)",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 3\\n(?:[^\\n]*\\n)?addu "
+        }
+      ],
+      "replace": "{x} * 8 + ({x} << 1)"
     }
   ],
   "children": {

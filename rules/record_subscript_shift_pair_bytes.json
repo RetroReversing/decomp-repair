@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "id": "record_subscript_shift_pair_bytes",
+  "description": "A record array's element `T[i].m` whose stride the target works out as two shifts added and one more shift (`sll 1; sll 3; addu; sll 4` for 160 bytes), written as the byte address with that factor spelled out: `((R *) ((u8 *) T + (i * 8 + (i << 1)) * 16))->m`, every site in one child. SN GCC 2.8.1 multiplies a subscript of a 160-byte record as `sll 2; addu; sll 5`, and folds `i * 10 * 16` to the same; only a shift inside the sum keeps the target's order. The record's size and all three shifts are asked of the declaration and the target. Case: an N64 keyframe decoder (sn-n64-281 -O2). The spelled-out products are rule stride_factor_shift_pair's.",
+  "families": [
+    "record_subscript_shift_pair_bytes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?<![\\w.>\\])])(?P<arr>@IDENT@)\\[(?P<x>@IDENT@)\\]\\.",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?P<t>\\w+) (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "size_of": {
+            "group": "arr",
+            "as": "n"
+          }
+        },
+        {
+          "number_holds": "n == 160"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 3\\n(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=r), 4$"
+        }
+      ],
+      "replace": "(({type_of:t} *) ((u8 *) {arr} + ({x} * 8 + ({x} << 1)) * 16))->"
+    },
+    {
+      "match": "(?<![\\w.>\\])])(?P<arr>@IDENT@)\\[(?P<x>@IDENT@)\\]\\.",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?P<t>\\w+) (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "size_of": {
+            "group": "arr",
+            "as": "n"
+          }
+        },
+        {
+          "number_holds": "n == 80"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 3\\n(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=r), 3$"
+        }
+      ],
+      "replace": "(({type_of:t} *) ((u8 *) {arr} + ({x} * 8 + ({x} << 1)) * 8))->"
+    },
+    {
+      "match": "(?<![\\w.>\\])])(?P<arr>@IDENT@)\\[(?P<x>@IDENT@)\\]\\.",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?P<t>\\w+) (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "size_of": {
+            "group": "arr",
+            "as": "n"
+          }
+        },
+        {
+          "number_holds": "n == 320"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 3\\n(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=r), 5$"
+        }
+      ],
+      "replace": "(({type_of:t} *) ((u8 *) {arr} + ({x} * 8 + ({x} << 1)) * 32))->"
+    },
+    {
+      "match": "(?<![\\w.>\\])])(?P<arr>@IDENT@)\\[(?P<x>@IDENT@)\\]\\.",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?P<t>\\w+) (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "size_of": {
+            "group": "arr",
+            "as": "n"
+          }
+        },
+        {
+          "number_holds": "n == 96"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 2\\n(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=r), 4$"
+        }
+      ],
+      "replace": "(({type_of:t} *) ((u8 *) {arr} + ({x} * 4 + ({x} << 1)) * 16))->"
+    },
+    {
+      "match": "(?<![\\w.>\\])])(?P<arr>@IDENT@)\\[(?P<x>@IDENT@)\\]\\.",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?P<t>\\w+) (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "size_of": {
+            "group": "arr",
+            "as": "n"
+          }
+        },
+        {
+          "number_holds": "n == 48"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 2\\n(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=r), 3$"
+        }
+      ],
+      "replace": "(({type_of:t} *) ((u8 *) {arr} + ({x} * 4 + ({x} << 1)) * 8))->"
+    },
+    {
+      "match": "(?<![\\w.>\\])])(?P<arr>@IDENT@)\\[(?P<x>@IDENT@)\\]\\.",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?P<t>\\w+) (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "size_of": {
+            "group": "arr",
+            "as": "n"
+          }
+        },
+        {
+          "number_holds": "n == 192"
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<s>\\$\\w+), 1\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=s), 2\\n(?:[^\\n]*\\n)?addu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?sll \\$\\w+, (?P=r), 5$"
+        }
+      ],
+      "replace": "(({type_of:t} *) ((u8 *) {arr} + ({x} * 4 + ({x} << 1)) * 32))->"
+    }
+  ],
+  "children": {
+    "all": "record_subscript_shift_pair_bytes"
+  }
+}
