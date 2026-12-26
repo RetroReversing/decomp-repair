@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "kmc_g_hoist_a2_before_stack_arg",
+  "families": [
+    "kmc_g_hoist_a2_before_stack_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "Under KMC GCC 2.7.2 with `-O2 -g`, a 5-argument call whose inline 3rd argument is a pointer dereference (`f(a0, a1, p->f, a3, a4)`) evaluates `$a2` after storing the 5th argument to `0x10($sp)` and loading `$a1`. Lifting the 3rd argument into an `s32` local on the line before the call (`s32 a2 = p->f; f(a0, a1, a2, a3, a4);`) emits a debug line boundary that places `lw $a2` before `sw ..., 0x10($sp)` and `lw $a1`. Case: `func_800580E4` (17 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), 80 -> 0 (and 240 -> 160 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*(?P<a0>[^,;(){}]+)[ \\t]*,[ \\t]*(?P<a1>[^,;(){}]+)[ \\t]*,[ \\t]*(?P<a2>[^,;(){}]+->[^,;(){}]+)[ \\t]*,[ \\t]*(?P<a3>[^,;(){}]+)[ \\t]*,[ \\t]*(?P<a4>[^,;(){}]+)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a2, .+\\nsw \\$\\w+, 0x10\\(\\$sp\\)\\nlw \\$a1, .+\\njal \\S+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __dr_a2 = {a2:strip};\n{lead}    {fn}({a0:strip}, {a1:strip}, __dr_a2, {a3:strip}, {a4:strip});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "kmc_g_hoist_a2_before_stack_arg"
+  }
+}
