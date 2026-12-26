@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_euler_mtx_zeros_first_to_rowmajor",
+  "families": [
+    "m2c_euler_mtx_zeros_first_to_rowmajor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "description": "Reorders m2c's zero-first 4x4 Euler rotation matrix stores (`mC..m38 = 0; m8 = -sy; m0 = ...; m4 = ...; m18 = ...; m28 = ...; m3C = 1.0f; m10 = ...; m14 = ...; m20 = ...; m24 = ...;`) into clean row-major order. Under KMC GCC 2.7.2 `-O2 -g`, restoring row-major source order recovers the exact FP `mul.s`/`sub.s`/`add.s` register assignment and schedule. Case: rainbow-six `func_80010A68` (92 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 850 -> 0 (1550 -> 760 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "neg.s",
+        "add.s",
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<p>\\(\\(\\(@IDENT@ \\*\\) @IDENT@\\)->mC\\)) = 0;\\n(?P=ind)(?P<m1c>\\([^;\\n]+->m1C\\)) = 0;\\n(?P=ind)(?P<m2c>\\([^;\\n]+->m2C\\)) = 0;\\n(?P=ind)(?P<m30>\\([^;\\n]+->m30\\)) = 0;\\n(?P=ind)(?P<m34>\\([^;\\n]+->m34\\)) = 0;\\n(?P=ind)(?P<m38>\\([^;\\n]+->m38\\)) = 0;\\n(?P=ind)(?P<m8>\\([^;\\n]+->m8\\)) = (?P<v8>[^;\\n]+);\\n(?P=ind)(?P<m0>\\([^;\\n]+->m0\\)) = (?P<v0>[^;\\n]+);\\n(?P=ind)(?P<m4>\\([^;\\n]+->m4\\)) = (?P<v4>[^;\\n]+);\\n(?P=ind)(?P<m18>\\([^;\\n]+->m18\\)) = (?P<v18>[^;\\n]+);\\n(?P=ind)(?P<m28>\\([^;\\n]+->m28\\)) = (?P<v28>[^;\\n]+);\\n(?P=ind)(?P<m3c>\\([^;\\n]+->m3C\\)) = 1\\.0f;\\n(?P=ind)(?P<m10>\\([^;\\n]+->m10\\)) = (?P<v10>[^;\\n]+);\\n(?P=ind)(?P<m14>\\([^;\\n]+->m14\\)) = (?P<v14>[^;\\n]+);\\n(?P=ind)(?P<m20>\\([^;\\n]+->m20\\)) = (?P<v20>[^;\\n]+);\\n(?P=ind)(?P<m24>\\([^;\\n]+->m24\\)) = (?P<v24>[^;\\n]+);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "neg\\.s\\s+\\$\\w+,\\s*\\$\\w+"
+        },
+        {
+          "asm_matches": "lui\\s+\\$at,\\s*\\(0x3F800000\\s*>>\\s*16\\)"
+        }
+      ],
+      "replace": "{ind}{m0} = {v0};\n{ind}{m4} = {v4};\n{ind}{m8} = {v8};\n{ind}{p} = 0;\n{ind}{m10} = {v10};\n{ind}{m14} = {v14};\n{ind}{m18} = {v18};\n{ind}{m1c} = 0;\n{ind}{m20} = {v20};\n{ind}{m24} = {v24};\n{ind}{m28} = {v28};\n{ind}{m2c} = 0;\n{ind}{m30} = 0;\n{ind}{m34} = 0;\n{ind}{m38} = 0;\n{ind}{m3c} = 1.0f;"
+    }
+  ],
+  "children": {
+    "all": "m2c_euler_mtx_zeros_first_to_rowmajor"
+  }
+}
