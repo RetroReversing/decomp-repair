@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "for_elem_ptr_local_inline",
+  "description": "A loop-local element pointer (`T *e = &p->elems[i];` or `e = &p->elems[i];`) used only via member arrows (`e->field`) inside its block, inlined directly as `p->elems[i].field` (and dropping the unused local declaration if `e` vanishes). On KMC GCC 2.7.2 `-O2 -g`, indexing `p->elems[i]` directly instead of caching `&p->elems[i]` in a local flips the operand order of the stride addition (`addu $a0, $v0, $s0` -> `addu $a0, $s0, $v0`). Case: a 53-instruction N64 hit-test loop (rainbow-six func_8004A164, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 5 -> 0.",
+  "families": [
+    "for_elem_ptr_local_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 125,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:@IDENT@[ \\t]*\\*[ \\t]*)?(?P<e>@IDENT@)[ \\t]*=[ \\t]*&(?P<expr>@IDENT@->@IDENT@\\[@IDENT@\\]);[ \\t]*\\n(?P<rest>[\\s\\S]*?)(?=^\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "(?i)lw\\s+(?P<base>\\$v\\w),\\s*0x[0-9a-f]+\\(\\$\\w+\\)\\n\\s*addu\\s+\\$\\w+,\\s*\\$s\\d+,\\s*(?P=base)\\b"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){e}->",
+          "replace": "{expr}."
+        }
+      ],
+      "must_vanish": [
+        "e"
+      ],
+      "drop_unused": [
+        "e"
+      ],
+      "replace": "{rest}"
+    }
+  ],
+  "children": {
+    "all": "for_elem_ptr_local_inline"
+  }
+}
