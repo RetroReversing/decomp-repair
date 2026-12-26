@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "id": "m2c_float_flag_pair_as_call_arguments",
+ "description": "m2c's two float-comparison flags passed side by side to one call, `a = 1; if (!(x > 0.0f)) { a = 0; } b = 1; if (!(z > 0.0f)) { b = 0; } f(p, a, b, k);`, written as the comparisons in the call, `f(p, x > 0.0f, z > 0.0f, k);`. As locals both flags are registers of their own that every such call of the function shares; as arguments GCC sets `$a2` and `$a3` themselves in the branch's slot (`bc1t; addiu $a0, $sp, 0x48; addu $a2, $zero, $zero`). m2c lifts the first flag's `a = 1;` out of the arm when it filled the arm's branch slot; that is taken too. Flags read again before their next set are left alone, and so is a call behind a label something still jumps to; a label nothing jumps to any more, as goto_shared_call_inline leaves it, goes with the word staged above it. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1061-instruction N64 shot effect with seven such calls: 9610 -> 0 on the finished source with this one step undone; one at a time each is only partly better.",
+ "families": [
+  "m2c_float_flag_pair_as_call_arguments",
+  "m2c_float_flag_pair_as_call_arguments_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 63,
+ "gate": [
+  {
+   "asm_has": [
+    "bc1t",
+    "bc1f"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 1;\\n[ \\t]*if \\(!\\((?P<c1>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<w>@IDENT@) = 1;\\n[ \\t]*if \\(!\\((?P<c2>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=w) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<h>[^;{}\\n]*?@IDENT@\\((?:[^;{}\\n]*[(, ])?)(?P=v)(?P<m>, |, [^;{}\\n]*[(, ])(?P=w)(?P<r>(?:[,)][^;{}\\n]*)?\\)?;)(?![^\\n]*\\n(?:(?!(?<![\\w.>])(?:(?P=v)|(?P=w))\\b)[\\s\\S])*(?<![\\w.>])(?:(?P=v)|(?P=w))\\b(?! = ))",
+   "replace": "{l}{h}{c1}{m}{c2}{r}",
+   "drop_unused": [
+    "v",
+    "w"
+   ]
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)if \\(!\\((?P<c1>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<w>@IDENT@) = 1;\\n[ \\t]*if \\(!\\((?P<c2>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=w) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<h>[^;{}\\n]*?@IDENT@\\((?:[^;{}\\n]*[(, ])?)(?P=v)(?P<m>, |, [^;{}\\n]*[(, ])(?P=w)(?P<r>(?:[,)][^;{}\\n]*)?\\)?;)(?![^\\n]*\\n(?:(?!(?<![\\w.>])(?:(?P=v)|(?P=w))\\b)[\\s\\S])*(?<![\\w.>])(?:(?P=v)|(?P=w))\\b(?! = ))",
+   "replace": "{l}{h}{c1}{m}{c2}{r}",
+   "drop_unused": [
+    "v",
+    "w"
+   ],
+   "nearest": "^[ \\t]*{v} = (?P<one>1);"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 1;\\n[ \\t]*if \\(!\\((?P<c1>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<w>@IDENT@) = 1;\\n[ \\t]*if \\(!\\((?P<c2>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P=w) = 0;\\n[ \\t]*\\}\\n[ \\t]*(?P<s>@IDENT@) = (?P<k>\\w+);\\n[ \\t]*(?P<L>@IDENT@):\\n[ \\t]*(?P<h>[^;{}\\n]*?@IDENT@\\((?:[^;{}\\n]*[(, ])?)(?P=v)(?P<m>, |, [^;{}\\n]*[(, ])(?P=w)(?P<r>, (?:[^;{}\\n]*[(, ])?)(?P=s)(?P<q>\\)+;)(?![^\\n]*\\n(?:(?!(?<![\\w.>])(?:(?P=v)|(?P=w))\\b)[\\s\\S])*(?<![\\w.>])(?:(?P=v)|(?P=w))\\b(?! = ))(?![\\s\\S]*\\bgoto (?P=L);)",
+   "replace": "{l}{h}{c1}{m}{c2}{r}{k}{q}",
+   "drop_unused": [
+    "v",
+    "w",
+    "s"
+   ],
+   "where": [
+    {
+     "body_before": {
+      "lacks": "\\bgoto {L}\\b"
+     }
+    }
+   ]
+  }
+ ],
+ "children": {
+  "all": "m2c_float_flag_pair_as_call_arguments",
+  "each": {
+   "family": "m2c_float_flag_pair_as_call_arguments_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}
