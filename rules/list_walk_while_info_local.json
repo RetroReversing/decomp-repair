@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "list_walk_while_info_local",
+  "families": [
+    "list_walk_while_info_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "In a doubly-linked list walk `cur = cur->step; while (cur->sub->field != K && cur != end) { cur = cur->step; } if (cur->sub->field == K)`, caching `sub = cur->sub;` in a typed local (before the loop, after each step, and testing `sub->field` in both the loop condition and post-check) eliminates redundant loads and matches GCC 2.7.2's register assignment (`$a3` for `sub`). Case: rainbow-six `func_800581B8` (57 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `t7_while_after_step.c` 705 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=cur)->(?P<step>@IDENT@);[ \\t]*\\n(?P=ind)while[ \\t]*\\((?P=cur)->(?P<sub>@IDENT@)->(?P<fld>@IDENT@)[ \\t]*!=[ \\t]*(?P<k>\\d+)[ \\t]*&&[ \\t]*(?P=cur)[ \\t]*!=[ \\t]*(?P<end>[^;\\n{}()]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=cur)[ \\t]*=[ \\t]*(?P=cur)->(?P=step);[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P=ind)if[ \\t]*\\((?P=cur)->(?P=sub)->(?P=fld)[ \\t]*==[ \\t]*(?P=k)\\)",
+      "where": [
+        {
+          "asm_matches": "bne[ \\t]+\\$v0,[ \\t]*\\$\\w+,"
+        }
+      ],
+      "replace": "{ind}{cur} = {cur}->{step};\n{ind}{sub} = {cur}->{sub};\n{ind}while ({sub}->{fld} != {k} && {cur} != {end}) {\n{ind}    {cur} = {cur}->{step};\n{ind}    {sub} = {cur}->{sub};\n{ind}}\n{ind}if ({sub}->{fld} == {k})"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "^(?P<whole>[ \\t]*(?P<subty>@IDENT@)[ \\t]*\\*[ \\t]*@SAME:sub@[ \\t]*;)",
+      "replace": "{whole}"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<di>[ \\t]*)(?P<decl>(?:f32|s32|u32|void \\*)[ \\t]+@IDENT@[ \\t]*=[ \\t]*[^;\\n]+;)",
+      "required": true,
+      "replace": "{di}{decl}\n{di}{same:subty} *{same:sub};"
+    }
+  ],
+  "children": {
+    "all": "list_walk_while_info_local"
+  }
+}
