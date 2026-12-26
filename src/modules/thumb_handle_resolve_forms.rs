@@ -1222,6 +1222,10 @@ fn site_of(file: &File, world: &World, t: &[Tok], run: &[(usize, usize)], block:
             }
         }
     }
+    // a run that ends in a statement of the program's own reached past the resolve, and would put that in front of it
+    if stays.last() == Some(&true) {
+        return None;
+    }
     let mut declares = own(&into);
     let mut kept = (String::new(), String::new());
     for (k, &(a, b)) in run.iter().enumerate() {
@@ -1871,6 +1875,17 @@ mod tests {
     fn children(c: &str) -> Vec<(String, String)> {
         let s = format!("{TOP}{c}");
         variants(&cs(&s), &cs("f"), &cs("")).into_iter().map(|(f, b)| (f.iter().collect(), b.iter().collect())).collect()
+    }
+
+    #[test]
+    fn a_statement_after_the_resolve_stays_after_it() {
+        let c = "void f(Obj *a, int i) {\n    Obj *o;\n    u8 *h;\n    u32 base;\n    h = (u8 *)gTable[i];\n    base = gBank;\n    if (h) h = (u8 *)(*(u16 *)h + base);\n    o = a;\n    use((Obj *)h);\n    use(o);\n}\n";
+        let all = children(c);
+        assert!(!all.is_empty());
+        for (_, b) in &all {
+            let after = b.find("o = a;").unwrap();
+            assert!(b.rfind("+= __base").or(b.rfind("+ __base")).or(b.rfind("h = __repair_")).unwrap() < after, "{b}");
+        }
     }
 
     const ONE: &str = "void f(int i) {\n    Obj *o;\n    u16 *h = (u16 *)gTable[i];\n    u32 base = gBank;\n    if (h) h = (u16 *)(*h + base);\n    o = (Obj *)h;\n    o->a = 1;\n}\n";

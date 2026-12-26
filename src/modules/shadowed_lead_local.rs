@@ -29,13 +29,16 @@ use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "shadowed_lead_local";
 const SOME: &str = "shadowed_lead_local_some";
+const REST: &str = "shadowed_lead_local_rest";
+/// The subsets of `SOME`; the others are `REST`. The app judges every child of a family this small before it gives up.
+const MOST_SOME: usize = 24;
 /// Above this many blocks only all of them, all but one and one at a time are offered.
 const MAX_SUBSET_BLOCKS: usize = 6;
 const MAX_CHILDREN: usize = 64;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY, SOME],
+    families: &[FAMILY, SOME, REST],
     needs: &["source", "name"],
     order: 642,
     lanes: &["beam", "local"],
@@ -67,6 +70,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     if clean[open..end].contains('#') {
         return vec![];
     }
+    let body = blank(source);
     // the function's own declarations, and the first statement after them
     let mut own: Vec<(&str, &str)> = vec![];
     let mut at = open + 1;
@@ -108,9 +112,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 blocks.push((from, stop, close));
             }
         }
-        let outside: Vec<usize> = every.iter().copied().filter(|&u| !blocks.iter().any(|x| x.0 <= u && u < x.2)).collect();
+        let mut outside: Vec<usize> = every.iter().copied().filter(|&u| !blocks.iter().any(|x| x.0 <= u && u < x.2)).collect();
+        if blocks.is_empty() || foreign {
+            continue;
+        }
+        // a later block may use the function's local without a declaration of its own (`case 7: { a = f(o); g(a); }`)
+        let lead_ends = outside.partition_point(|&u| u < blocks[0].0);
+        let later = outside.len() > lead_ends;
+        outside.truncate(lead_ends);
         let (Some(&first), Some(&last)) = (outside.first(), outside.last()) else { continue };
-        if blocks.is_empty() || foreign || outside.len() < 2 || last > blocks[0].0 {
+        if outside.len() < 2 {
             continue;
         }
         // the whole statements of the body that hold those uses
@@ -126,6 +137,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
         let Some((from, to)) = span.and_then(|f| Some((f, statement_end(b, s)?))) else { continue };
         if to > blocks[0].0 || clean[from..to].contains("goto ") || !clean[from..to].contains('=') {
+            continue;
+        }
+        // what the lead leaves must not be what the later use reads
+        if later && !super::rules::never_read_after(&body, open, end, to, &cs(local)) {
             continue;
         }
         let from = from + b[from..].iter().take_while(|c| c.is_ascii_whitespace()).count();
@@ -147,8 +162,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         } else {
             vec![]
         };
-        masks.sort_by_key(|m| std::cmp::Reverse(m.count_ones()));
-        for mask in masks {
+        // every block first, then the counts with the most subsets: with six blocks 20 of the 62 others have three
+        masks.sort_by_key(|&m| (m != all, (2 * m.count_ones() as i32 - n as i32).abs()));
+        for (at, mask) in masks.into_iter().enumerate() {
             let mut child = head.clone();
             let mut seen = to;
             for (_, x) in blocks.iter().enumerate().filter(|(k, _)| mask >> k & 1 == 1) {
@@ -156,7 +172,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 seen = x.1;
             }
             child.push_str(&text[seen..]);
-            out.push((cs(if mask == all { FAMILY } else { SOME }), cs(&child)));
+            out.push((cs(if mask == all { FAMILY } else if at <= MOST_SOME { SOME } else { REST }), cs(&child)));
             if out.len() == MAX_CHILDREN {
                 return out;
             }
@@ -199,6 +215,25 @@ mod tests {
     #[test]
     fn a_later_read_of_the_functions_local_refuses() {
         assert!(children(&BEFORE.replace("    }\n}\n", "    }\n    h(a);\n}\n")).is_empty());
+    }
+
+    #[test]
+    fn a_later_block_that_sets_the_functions_local_first_keeps_it() {
+        let c = BEFORE.replace("    }\n    }\n}\n", "    }\n    case 3: {\n        a = m(o);\n        h(a);\n        break;\n    }\n    }\n}\n");
+        let got = children(&c);
+        assert_eq!(got.len(), 3);
+        assert!(got.iter().all(|(_, c)| c.contains("__lead_a |= 2;") && c.contains("case 3: {\n        a = m(o);\n        h(a);")));
+        assert!(children(&c.replace("a = m(o);", "a += m(o);")).is_empty());
+    }
+
+    #[test]
+    fn about_half_the_blocks_come_first_and_a_family_stays_small() {
+        let case = |n: usize| format!("    case {n}: {{\n        s32 a;\n        a = g(o);\n        h(a);\n        break;\n    }}\n");
+        let c = format!("void f(Rec *o) {{\n    s32 a;\n    a = o->x;\n    p(a);\n    switch (o->y) {{\n{}    }}\n}}\n", (0..6).map(case).collect::<String>());
+        let got = children(&c);
+        assert_eq!(got.len(), 63);
+        assert!(got[1..21].iter().all(|(f, c)| f == SOME && c.matches("s32 a;").count() == 4));
+        assert_eq!(got.iter().filter(|x| x.0 == SOME).count(), MOST_SOME);
     }
 
     #[test]
