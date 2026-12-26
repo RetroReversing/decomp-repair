@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "sum_conjunct_relation_mirror",
+  "description": "A comparison with a sum or difference on a side, one term of an `if`'s `&&`/`||` test, written with its operands the other way round: `if (T[*p].y - 10 <= top.y + d && ..)` as `if (top.y + d >= T[*p].y - 10 && ..)`. Same value. GCC 2.7.2 expands the operands in written order, so the order decides which side's loads come first; the compare itself is emitted alike (`c.le.s` with the registers in the target's order). `relational_operand_mirror` and the `lt_to_gt` rules leave a side with a sum inside `&&` alone. Case: a 791-instruction N64 wall collision routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), one float test of a platform's height: 60 -> 0.",
+  "families": [
+    "sum_conjunct_relation_mirror",
+    "sum_conjunct_relation_mirror_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "c.lt.s",
+        "slt",
+        "sltu",
+        "c.le.d",
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<h>\\bif[ \\t]*\\(|&&|\\|\\|)[ \\t]*(?P<a>(?=[^&|;{}\\n]*[^&|;{}\\n>-][ \\t][-+][ \\t])@IDENT@(?:[^;{}()&|<>=?,!\\n]|->)*?)[ \\t]*(?<![<>=!-])<=[ \\t]*(?P<b>@IDENT@(?:[^;{}()&|<>=?,!\\n]|->)*?)[ \\t]*(?=&&|\\|\\||\\)[ \\t]*(?:\\{|\\n))",
+      "replace": "{h} {b} >= {a} "
+    },
+    {
+      "match": "(?P<h>\\bif[ \\t]*\\(|&&|\\|\\|)[ \\t]*(?P<a>(?=[^&|;{}\\n]*[^&|;{}\\n>-][ \\t][-+][ \\t])@IDENT@(?:[^;{}()&|<>=?,!\\n]|->)*?)[ \\t]*(?<![<>=!-])>=[ \\t]*(?P<b>@IDENT@(?:[^;{}()&|<>=?,!\\n]|->)*?)[ \\t]*(?=&&|\\|\\||\\)[ \\t]*(?:\\{|\\n))",
+      "replace": "{h} {b} <= {a} "
+    },
+    {
+      "match": "(?P<h>\\bif[ \\t]*\\(|&&|\\|\\|)[ \\t]*(?P<a>(?=[^&|;{}\\n]*[^&|;{}\\n>-][ \\t][-+][ \\t])@IDENT@(?:[^;{}()&|<>=?,!\\n]|->)*?)[ \\t]*(?<![<>=!-])<(?![<=])[ \\t]*(?P<b>@IDENT@(?:[^;{}()&|<>=?,!\\n]|->)*?)[ \\t]*(?=&&|\\|\\||\\)[ \\t]*(?:\\{|\\n))",
+      "replace": "{h} {b} > {a} "
+    },
+    {
+      "match": "(?P<h>\\bif[ \\t]*\\(|&&|\\|\\|)[ \\t]*(?P<a>(?=[^&|;{}\\n]*[^&|;{}\\n>-][ \\t][-+][ \\t])@IDENT@(?:[^;{}()&|<>=?,!\\n]|->)*?)[ \\t]*(?<![<>=!-])>(?![>=])[ \\t]*(?P<b>@IDENT@(?:[^;{}()&|<>=?,!\\n]|->)*?)[ \\t]*(?=&&|\\|\\||\\)[ \\t]*(?:\\{|\\n))",
+      "replace": "{h} {b} < {a} "
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "sum_conjunct_relation_mirror_one",
+      "when_sites_over": 0,
+      "max": 12
+    }
+  }
+}
