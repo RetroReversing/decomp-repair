@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "range_test_member_equality_pair",
+  "description": "An unsigned two-value range test on a member or another memory read, `(u32)(p->state - 5) < 2U`, written as the two equalities GCC folded into it, `(p->state == 5 || p->state == 6)`. fold-const makes the same `addiu -5; sltiu 2` of both, but with the equalities the later tests of the same byte member go through an `andi 0xff` copy that the written range test lacks (seen in the output; the pass is not traced). range_test_equality_pair does this for a local; this is the same step where the operand is no plain name. KMC GCC 2.7.2 -O2, 170 -> 0.",
+  "families": [
+    "range_test_member_equality_pair",
+    "range_test_member_equality_pair_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "\\(\\s*(?:u32|unsigned(?: int)?)\\s*\\)\\s*\\(\\s*(?P<x>(?=[^;{}\\n&|]*(?:->|\\.|\\[|\\*))[^;{}\\n&|]+?)\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*(?:<\\s*2|<=\\s*1)[Uu]?(?!\\w)",
+      "replace": "({x} == {k} || {x} == {=k + 1})"
+    }
+  ],
+  "children": {
+    "all": "range_test_member_equality_pair",
+    "each": {
+      "family": "range_test_member_equality_pair_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
