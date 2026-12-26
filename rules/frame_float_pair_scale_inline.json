@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "frame_float_pair_scale_inline",
+  "description": "Two elements of one frame float array multiplied by the same double expression, `v[0] *= k * 1.7 / d; v[1] *= k * 1.7 / d;`, scaled by a `static inline` that takes the two addresses and the factor as a double, `scale_pair(&v[0], &v[1], k * 1.7 / d)`. Expanded, the factor is worked out once and both elements are read and written through their addresses; written out, GCC shares the factor but orders the reads and stores differently. Only a factor with a double literal and no parentheses is taken: its value is a double, so the products round as before. Case: a 1,586-instruction N64 camera mode dispatcher, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, the finished source without this edit: 1185 -> 0.",
+  "families": [
+    "frame_float_pair_scale_inline",
+    "frame_float_pair_scale_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_scale_float_pair\\s*\\(",
+    "text": "static inline void repair_scale_float_pair(f32 *a, f32 *b, f64 k) {\n    *a *= k;\n    *b *= k;\n}\n\n"
+  },
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\[(?P<i>\\d+)\\] \\*= (?P<k>(?![^;]*\\b(?P=v)\\b)(?=[^;]*\\b\\d+\\.\\d+(?![\\dfFlLeE]))[^;{}()=,?\\\"]+);[ \\t]*\\n[ \\t]*(?P=v)\\[(?P<j>\\d+)\\] \\*= (?P=k);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[\\d+\\]"
+          }
+        }
+      ],
+      "replace": "{lead}repair_scale_float_pair(&{v}[{i}], &{v}[{j}], {k});"
+    }
+  ],
+  "children": {
+    "all": "frame_float_pair_scale_inline",
+    "each": {
+      "family": "frame_float_pair_scale_inline_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

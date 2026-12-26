@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "frame_float_pair_inline_setter",
+  "description": "Two elements of one frame float array set from two sums or products side by side, `v[0] = a.x - p->x; v[1] = a.z - p->z;`, set by a `static inline` that takes the two addresses and the two values, `set_pair(&v[0], &v[1], .., ..)`. Expanded, both arguments are worked out before the first store and the stores go through the addresses, so the target loads the operands of both, keeps the values in registers and stores late, below the arithmetic that follows; two locals (frame_float_pair_difference_locals) are not the same (1360 where this gives 725). The right sides hold no call, assignment or read of the array by name, so the values are the same. Case: a 1,586-instruction N64 camera mode dispatcher, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, the finished source without this edit: 495 -> 0.",
+  "families": [
+    "frame_float_pair_inline_setter",
+    "frame_float_pair_inline_setter_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "add.s",
+        "mul.s"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_set_float_pair\\s*\\(",
+    "text": "static inline void repair_set_float_pair(f32 *a, f32 *b, f32 x, f32 y) {\n    *a = x;\n    *b = y;\n}\n\n"
+  },
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\[(?P<i>\\d+)\\] = (?P<x>(?![^;]*\\b(?P=v)\\b)[^;{}()=,?\\\"]+ [-+*] [^;{}()=,?\\\"]+);[ \\t]*\\n[ \\t]*(?P=v)\\[(?P<j>\\d+)\\] = (?P<y>(?![^;]*\\b(?P=v)\\b)[^;{}()=,?\\\"]+ [-+*] [^;{}()=,?\\\"]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[\\d+\\]"
+          }
+        }
+      ],
+      "replace": "{lead}repair_set_float_pair(&{v}[{i}], &{v}[{j}], {x}, {y});"
+    }
+  ],
+  "children": {
+    "all": "frame_float_pair_inline_setter",
+    "each": {
+      "family": "frame_float_pair_inline_setter_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
