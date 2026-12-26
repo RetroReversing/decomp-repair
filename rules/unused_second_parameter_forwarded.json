@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unused_second_parameter_forwarded",
-  "description": "A function that uses only its first parameter and calls another function with it first, `void F(T *a) { g(a); ..`, where the target sets nothing up in $a1 before that call: the second parameter arrives there and is passed on, `void F(T *a, s32 arg1) { g(a, arg1);`. No instruction changes, but $a1 is then set twice in the function, so the first scheduler of SN GCC 2.7.2 no longer treats a later `$a1 = k + 1` as the register's only set and launches it earlier. Case: a 91-instruction N64 sprite update (SN GCC 2.7.2 build 0006 -G0 -mips3 -O2), 215 -> 0.",
+  "description": "A function that uses only its first parameter and calls another function with it first, `void F(T *a) { g(a); ..`, where the target sets nothing up in $a1 before that call: the second parameter arrives there and is passed on, `void F(T *a, s32 arg1) { g(a, arg1);`. No instruction changes, but $a1 is then set twice in the function, so the first scheduler of SN GCC 2.7.2 no longer treats a later `$a1 = k + 1` as the register's only set and launches it earlier. Case: a 91-instruction N64 sprite update (SN GCC 2.7.2 build 0006 -G0 -mips3 -O2), 215 -> 0; a 116-instruction one with `&local` as the later `$a1`, 155 -> 140, then 0 with frame_vector_zero_member_in_order.",
   "families": [
     "unused_second_parameter_forwarded"
   ],
