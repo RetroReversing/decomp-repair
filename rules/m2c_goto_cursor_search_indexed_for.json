@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_cursor_search_indexed_for",
+  "description": "m2c's draft of a counted search through a table of records: a goto loop that steps a cursor beside the counter, `i = 0; if (n > 0U) { loop_3: if (p->id == x) { r = p; } else { block_9: i += 1; p += 0x5C; if (i < n) { goto loop_3; } } }`, with `goto block_9` in the failing arms. Written as the loop it was, `r = NULL; if (..) { for (i = 0; i < n; i++) { if (base[i].id == x) { r = &base[i]; break; } } }`, each record reached from the base and the counter; a result set to NULL inside the guard (unset when the guard fails) is set before it. The loop optimizer then makes the cursor itself, loads the base after the entry test and copies a global count to a register of its own (KMC GCC 2.7.2 -O2). A cursor kept in the C gets neither.",
+  "families": [
+    "m2c_goto_cursor_search_indexed_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<guard>if \\((?P<test>[^;{}\\n]+)\\) \\{)[ \\t]*\\n(?P<null>(?:[ \\t]*(?P<early>@IDENT@) = NULL;[ \\t]*\\n)?)(?P<in>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<n>[^;{}\\n]+?) > 0U?\\) \\{[ \\t]*\\n[ \\t]*(?P<loop>loop_\\w+):[ \\t]*\\n(?P<arms>[\\s\\S]*?\\n)(?P<tail>[ \\t]*)\\} else \\{[ \\t]*\\n(?:[ \\t]*block_\\w+:[ \\t]*\\n)?[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{[ \\t]*\\n[ \\t]*goto (?P=loop);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}",
+      "nearest": "^[ \\t]*{p} = (?P<base>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:void|char|s8|u8) \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arms",
+            "word": "{i}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "arms",
+          "match": "(?P<r>@IDENT@) = {p};",
+          "replace": "{r} = (void *) ((s8 *) {base} + {i} * {k});\n{tail}    break;"
+        },
+        {
+          "group": "arms",
+          "match": "\\} else \\{\\s*goto block_\\w+;\\s*\\}",
+          "replace": "}",
+          "optional": true
+        },
+        {
+          "group": "arms",
+          "match": "(?<![\\w.>&]){p}\\b(?!;)",
+          "replace": "((s8 *) {base} + {i} * {k})"
+        }
+      ],
+      "replace": "{null}{lead}{guard}\n{in}for ({i} = 0; {i} < {n}; {i}++) {\n{arms}{tail}}\n{in}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<guard>if \\((?P<test>[^;{}\\n]+)\\) \\{)[ \\t]*\\n(?P<null>(?:[ \\t]*(?P<early>@IDENT@) = NULL;[ \\t]*\\n)?)(?P<in>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<n>[^;{}\\n]+?) > 0U?\\) \\{[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<base>@IDENT@);[ \\t]*\\n[ \\t]*(?P<loop>loop_\\w+):[ \\t]*\\n(?P<arms>[\\s\\S]*?\\n)(?P<tail>[ \\t]*)\\} else \\{[ \\t]*\\n(?:[ \\t]*block_\\w+:[ \\t]*\\n)?[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*if \\((?P=i) < (?P=n)\\) \\{[ \\t]*\\n[ \\t]*goto (?P=loop);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:void|char|s8|u8) \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arms",
+            "word": "{i}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "arms",
+          "match": "(?P<r>@IDENT@) = {p};",
+          "replace": "{r} = (void *) ((s8 *) {base} + {i} * {k});\n{tail}    break;"
+        },
+        {
+          "group": "arms",
+          "match": "\\} else \\{\\s*goto block_\\w+;\\s*\\}",
+          "replace": "}",
+          "optional": true
+        },
+        {
+          "group": "arms",
+          "match": "(?<![\\w.>&]){p}\\b(?!;)",
+          "replace": "((s8 *) {base} + {i} * {k})"
+        }
+      ],
+      "replace": "{null}{lead}{guard}\n{in}for ({i} = 0; {i} < {n}; {i}++) {\n{arms}{tail}}\n{in}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_cursor_search_indexed_for"
+  }
+}
