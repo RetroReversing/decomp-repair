@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<lv>(?P<base>@IDENT@)(?:\\.@IDENT@|->@IDENT@)?)[ \\t]*=[ \\t]*(?P<e>[^=;{}\\n][^;{}\\n]*?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<call>(?!if\\b|while\\b|for\\b|switch\\b|return\\b|sizeof\\b)@IDENT@)(?P<pre>\\([^;{}\\n]*?,[ \\t]*|\\([ \\t]*)(?P=lv)(?P<post>[ \\t]*[,)][^;{}\\n]*);",
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>(?P<base>@IDENT@)(?:\\.@IDENT@|->@IDENT@|\\[0\\])?)[ \\t]*=[ \\t]*(?P<e>[^=;{}\\n][^;{}\\n]*?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<call>(?!if\\b|while\\b|for\\b|switch\\b|return\\b|sizeof\\b)@IDENT@)(?P<pre>\\([^;{}\\n]*?,[ \\t]*|\\([ \\t]*)(?P=lv)(?P<post>[ \\t]*[,)][^;{}\\n]*);",
       "where": [
         {
           "group_lacks": {

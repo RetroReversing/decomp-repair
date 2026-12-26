@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "literal_store_unsigned_extern",
+  "description": "A scalar extern m2c typed signed and that is stored a literal above the signed range, `extern s8 D; D = 0xFF;`: GCC loads the value cut to the type (`addiu $r, $zero, -1`), and the target loads 0xFF or 0x8000, so the extern is `u8` (`u16`). Taken for every signed narrow extern the target stores with `sb` (`sh`) and never loads with `lb` (`lh`), in one child, because the literals share a register. A word extern whose built address the target stores a byte through (`addiu $r, $r, %lo(D)`, `sb $v, 0x0($r)`) is `u8` too: m2c took its type from the pointer parameter it is handed to. KMC GCC 2.7.2 -G0 -mips3 -O2, a 608-instruction N64 object setup: 905 -> 255 after typed_record_loops, with the byte colour written 0xCC, 0xCC, 0xCC, 0xFF.",
+  "families": [
+    "literal_store_unsigned_extern"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)s8(?P<rest>[ \\t]+(?P<g>@IDENT@)(?:\\[\\])?[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^sb \\$[a-z0-9]+, %lo\\({g}\\)\\(\\$[a-z0-9]+\\)$"
+        }
+      ],
+      "replace": "{lead}u8{rest}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)s16(?P<rest>[ \\t]+(?P<g>@IDENT@)(?:\\[\\])?[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^sh \\$[a-z0-9]+, %lo\\({g}\\)\\(\\$[a-z0-9]+\\)$"
+        }
+      ],
+      "replace": "{lead}u16{rest}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?:s32|u32)(?P<rest>[ \\t]+(?P<g>@IDENT@)(?:\\[\\])?[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$[a-z0-9]+), (?P=r), %lo\\({g}\\)$(?:(?!\\njal)[^~])*?\\nsb \\$[a-z0-9]+, (?:0x)?0?\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}u8{rest}"
+    },
+    {
+      "match": "^(?P<store>[ \\t]*@IDENT@(?:\\[0\\])?[ \\t]*=[ \\t]*0[xX][89A-Fa-f][0-9A-Fa-f](?:[0-9A-Fa-f]{2})?[ \\t]*;)",
+      "replace": "{store}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "literal_store_unsigned_extern"
+  }
+}
