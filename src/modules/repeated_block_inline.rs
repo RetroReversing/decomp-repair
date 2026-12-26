@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "repeated_block_inline",
     families: &["repeated_block_inline"],
-    needs: &["source", "name", "header"],
+    needs: &["source", "name", "header", "flags"],
     order: 96,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -528,7 +528,11 @@ fn own_mention(s: &S, name: &str) -> bool {
     found
 }
 
-pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+/// `flags`: the compiler's. IDO's C front end has no inline functions.
+pub fn variants(source: &[char], name: &[char], header: &[char], flags: &[String]) -> Vec<(Vec<char>, Vec<char>)> {
+    if flags.iter().any(|f| f == "-non_shared" || f == "-Xcpluscomm" || f.starts_with("-Wab,")) {
+        return vec![];
+    }
     let name: String = name.iter().collect();
     let Some((unit, func)) = read(source, header, &name) else {
         return vec![];
@@ -616,7 +620,8 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "repeated_block_inline.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]));
+            let flags: Vec<String> = a.get(3).map(|f| items(f).into_iter().map(|w| text(w).into_iter().collect()).collect()).unwrap_or_default();
+            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]), &flags);
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -635,7 +640,7 @@ mod tests {
 
     fn children(body: &str) -> Vec<String> {
         let source = format!("{HEAD}{body}");
-        variants(&cs(&source), &cs("f"), &[]).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+        variants(&cs(&source), &cs("f"), &[], &[]).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
     }
 
     #[test]
@@ -657,6 +662,13 @@ mod tests {
         let out = children(&body);
         assert!(out[0].contains("static __inline__ s32 f_block(Path *p, s32 value) {") && out[0].contains("    return a;\n}"), "{}", out[0]);
         assert!(out[0].contains("a = f_block(p, 7);") && out[0].contains("c = f_block(p, 9);") && !out[0].contains("s32 d;"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_compiler_without_inline_functions_is_left_alone() {
+        let source = format!("{HEAD}void f(Path *p, s32 v) {{\n s16 buf[8]; u16 i;\n if (v & 1) {{ {} }} else {{ {} }}\n}}\n", block("buf", "i", "v"), block("buf", "i", "3"));
+        assert!(!variants(&cs(&source), &cs("f"), &[], &["-G0".to_string(), "-O2".to_string()]).is_empty());
+        assert!(variants(&cs(&source), &cs("f"), &[], &["-O2".to_string(), "-Xcpluscomm".to_string()]).is_empty());
     }
 
     #[test]
