@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_tail_split_arg_copy",
+  "families": [
+    "m2c_goto_tail_split_arg_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Splits m2c's shared `goto block_N;` tail merge out of a nested `if`/`else` (`if (hit != 0) { p = f(a, b, arg); if (*p == 0) { g(...); return; } goto block_N; } p = f(a, c, arg); if (*p != 0) { block_N: h(p, x, y, arg); }`) and adds a local copy of the trailing argument used on the `else` branch when the target copies that argument into a second saved register in the `beqz` delay slot. Under KMC GCC 2.7.2 `-O2 -g`, removing the `goto` merge and introducing the `else`-branch copy restores the 7-saved-reg layout (`$s3 = $s5`). Case: rainbow-six `func_80007E38` (95 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `draft.c` 1145 -> 0 (1201 -> 160 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bnez",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<res>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>@IDENT@)\\((?P<a1>[^,()]+),[ \\t]*(?P<b1>[^,()]+),[ \\t]*(?P<c1>[^,()]+)\\);\\n(?P=ind)if[ \\t]*\\((?P=res)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*(?P<f2>@IDENT@)\\((?P<a2>[^,()]+),[ \\t]*(?P<b2>[^,()]+),[ \\t]*(?P<param>@IDENT@)\\);\\n[ \\t]*if[ \\t]*\\(\\*(?P=ptr)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<f3>@IDENT@)\\((?P<gargs>[^;]+)\\);\\n[ \\t]*return;\\n[ \\t]*\\}\\n[ \\t]*goto[ \\t]*(?P<lbl>@IDENT@);\\n(?P=ind)\\}\\n(?P=ind)(?P=ptr)[ \\t]*=[ \\t]*(?P=f2)\\((?P=a2),[ \\t]*(?P<e2>[^,()]+),[ \\t]*(?P=param)\\);\\n(?P=ind)if[ \\t]*\\(\\*(?P=ptr)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\n(?P=lbl):\\n[ \\t]*(?P<f4>@IDENT@)\\((?P=ptr),[ \\t]*(?P<h1>[^,()]+),[ \\t]*(?P<h2>[^,()]+),[ \\t]*(?P=param)\\);\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "beqz\\s+\\$s\\d+,\\s*\\.L[0-9A-Fa-f]+\\s*\\n\\s*addu\\s+\\$s\\d+,\\s*\\$s\\d+,\\s*\\$zero"
+        }
+      ],
+      "declare": "s32 {param}_else = {param};",
+      "replace": "{ind}{res} = {f1}({a1}, {b1}, {c1});\n{ind}if ({res} != 0) {\n{ind}    {ptr} = {f2}({a2}, {b2}, {param});\n{ind}    if (*{ptr} == 0) {\n{ind}        {f3}({gargs});\n{ind}    } else {\n{ind}        {f4}({ptr}, {h1}, {h2}, {param});\n{ind}    }\n{ind}} else {\n{ind}    {ptr} = {f2}({a2}, {e2}, {param}_else);\n{ind}    if (*{ptr} != 0) {\n{ind}        {f4}({ptr}, {h1}, {h2}, {param}_else);\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_tail_split_arg_copy"
+  }
+}
