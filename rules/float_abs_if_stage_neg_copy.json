@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "float_abs_if_stage_neg_copy",
+  "description": "Stage the signed value through the destination local before negating (`if (x < 0.0f) { d = -x; } else { d = x; }` -> `if (x < 0.0f) { d = x; d = -d; } else { d = x; }`) when the target assembly uses `bc1f L; mov.s $d, $s; neg.s $d, $s`. Under KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2 -g), staging `d = x; d = -d;` changes `neg.s $d, $d` to `neg.s $d, $s` without inverting the branch. Case: `func_800305C4` (176 insns): 15 -> 10 (and 10 -> 0 with `float_while_single_stmt_one_line`).",
+  "families": [
+    "float_abs_if_stage_neg_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 169,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1f",
+        "mov.s",
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)if[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*(?P<z>0\\.0f?)[ \\t]*\\)[ \\t]*\\{\\s*(?P<d>@IDENT@)[ \\t]*=[ \\t]*-[ \\t]*(?P=x)[ \\t]*;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=d)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:f32|f64|float|double)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|f64|float|double)"
+          }
+        },
+        {
+          "asm_matches": "^bc1f [^\\n]+\\nmov\\.s (?P<regd>\\$\\w+), (?P<regs>\\$\\w+)\\nneg\\.s (?P=regd), (?P=regs)$"
+        }
+      ],
+      "replace": "{lead}if ({x} < {z}) {\n{lead}    {d} = {x};\n{lead}    {d} = -{d};\n{lead}} else {\n{lead}    {d} = {x};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_abs_if_stage_neg_copy"
+  }
+}

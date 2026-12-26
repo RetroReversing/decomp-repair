@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "float_while_single_stmt_one_line",
+  "description": "Collapse a single-statement multi-line float `while` loop (`while (cond) {\\n    stmt;\\n}`) onto one source line (`while (cond) { stmt; }`) when the target assembly has a float comparison loop (`c.lt.s` + `bc1t`). Under KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2 -g), merging the `.line` entry lets the `bc1t` backedge land on the loop body instruction instead of one instruction earlier. Case: `func_800305C4` (176 insns): 10 -> 0.",
+  "families": [
+    "float_while_single_stmt_one_line",
+    "float_while_single_stmt_one_line_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 170,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "bc1t"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)while[ \\t]*\\((?P<cond>[^;\\n{}]+?)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<body>[^;\\n{}]+;)[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^c\\.lt\\.s[ \\t]+\\$f\\w+,[ \\t]*\\$f\\w+$"
+        },
+        {
+          "asm_matches": "^bc1t[ \\t]+"
+        }
+      ],
+      "replace": "{lead}while ({cond}) { {body} }"
+    }
+  ],
+  "children": {
+    "all": "float_while_single_stmt_one_line",
+    "each": {
+      "family": "float_while_single_stmt_one_line_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
