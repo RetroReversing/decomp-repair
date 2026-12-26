@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "next_index_modulo_two_stepped_local",
+  "description": "A double-buffer index advanced by `G = (G + 1) % 2;`, or by an inline helper that returns it, where the target takes the even part off the sum's own register and stores that (`addiu $v1, $v1, 1; ..; subu $v1, $v1, $v0; sw $v1`): written through a local stepped in place, `n = G + 1; n -= n / 2 * 2; G = n;`. As `% 2` GCC 2.8.1 gives the remainder a register of its own. Case: a 183-instruction N64 video mode setter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 10 -> 0.",
+  "families": [
+    "next_index_modulo_two_stepped_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)\\s*\\(\\s*\\)\\s*;",
+      "where": [
+        {
+          "helper_like": {
+            "group": "f",
+            "definition": "\\((?:void)?\\) \\{ return \\((?P<gg>\\w+) \\+ 1\\) % 2; \\}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^subu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\nsw (?P=r), %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}__next = {g} + 1;\n{lead}__next -= __next / 2 * 2;\n{lead}{g} = __next;",
+      "declare": "s32 __next;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*\\(\\s*(?P=g)\\s*\\+\\s*1\\s*\\)\\s*%\\s*2\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^subu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\nsw (?P=r), %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}__next = {g} + 1;\n{lead}__next -= __next / 2 * 2;\n{lead}{g} = __next;",
+      "declare": "s32 __next;"
+    }
+  ],
+  "children": {
+    "all": "next_index_modulo_two_stepped_local"
+  }
+}
