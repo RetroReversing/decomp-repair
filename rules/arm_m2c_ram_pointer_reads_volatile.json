@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_m2c_ram_pointer_reads_volatile",
+  "description": "m2c's temporaries each read a pointer held at a fixed work-RAM address, `p = *(void **)0x03000134; .. q = *(s32 *)0x03000134;`, where the target loads it again in every region, also after blocks that wrote nothing it could alias. GCC 3.0 -O2 otherwise carries the first load across the joins, or hoists a copy onto the path that stored. Every such read is made volatile, in one child, `*(void * volatile *)0x03000134`. Case: a 90-instruction GBA scroll-position function (GCC 3.0), 930 -> 570.",
+  "families": [
+    "arm_m2c_ram_pointer_reads_volatile"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*@IDENT@ = )\\*\\((?P<type>void \\*|s32 |u32 )\\*\\)(?P<addr>0x0[23][0-9A-Fa-f]{6});",
+      "replace": "{lead}*({type:strip} volatile *){addr};"
+    }
+  ],
+  "children": {
+    "all": "arm_m2c_ram_pointer_reads_volatile"
+  }
+}
