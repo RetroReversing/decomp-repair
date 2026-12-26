@@ -120,7 +120,7 @@ fn type_of(l: &Locals, text: &[char], at: usize, declarations: &[char]) -> Optio
         let stars: String = squeezed[m[4].unwrap()..m[5].unwrap()].iter().collect();
         return Some(format!("{}{stars}", squeezed[m[2].unwrap()..m[3].unwrap()].iter().collect::<String>()));
     }
-    if let Some(m) = re(&format!(r"\(({IDENT})\)(?=[\w(])")).match_at(&squeezed, 0) {
+    if let Some(m) = re(&format!(r"\(({IDENT})\)(?=[\w(*&])")).match_at(&squeezed, 0) {
         return Some(squeezed[m[2].unwrap()..m[3].unwrap()].iter().collect());
     }
     let member = re(&format!(r"(?:->|\.)({IDENT})\Z")).search(&squeezed, 0);
@@ -640,6 +640,12 @@ mod tests {
         assert!(out.iter().any(|t| t.contains("g((u16 **)0x3000, (void *) (v = (u32 *) &bank));")), "{out:#?}");
         assert!(out.iter().any(|t| t.contains("g((void *) (v = (u32 *) (u16 **)0x3000), &bank);")), "{out:#?}");
         assert!(!out.iter().any(|t| t.contains(") &o)")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_load_behind_a_cast_has_the_casts_type() {
+        let out = all("void f(u16 *e, u32 b) {\n    if (e) e = (u16 *)((u32)*e + b);\n    g(e);\n}\n");
+        assert!(out.iter().any(|t| t.contains("if (e) { e = (u16 *) (u32) (u32)*e; e = (u16 *) ((u32) e + b); }")), "{out:#?}");
     }
 
     #[test]
