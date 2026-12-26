@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "masked_byte_argument_in_dead_word_local",
+  "description": "A masked byte kept in a `u8` local of its own, stored to a field and passed as a call's last argument at the end of a block, `v = (E) & 0x7F; p[k] = v; f(a, b, v); }`, computed in a word local the function already has and no longer reads, `w = (E) & 0x7F; p[k] = w; f(a, b, w); }`, with `v` gone. The word local is set in several blocks, so GCC 2.7.2 allocates it globally and copies it to the argument register first: the target has `andi $v1, $v0, 0x7F; move $a2, $v1; sb $a2` where a fresh local gives `andi $v0; sb $v0`. Case: a sound channel's volume and pan update (KMC GCC 2.7.2 -O2 -mips3), 15 -> 0.",
+  "families": [
+    "masked_byte_argument_in_dead_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;{}=]+ & (?P<k>0x[0-9A-F]+));(?P<n1>\\s*)(?P<dst>[^;{}=]+?) = (?P=v);(?P<n2>\\s*)(?P<f>@IDENT@)\\((?P<args>[^;{}]*, )(?P=v)\\);(?P<end>\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, {k}\\naddu (?P<a>\\$a\\d), (?P=r), \\$zero\\nsb (?P=a), "
+        }
+      ],
+      "spare_local": {
+        "as": "w",
+        "type": "u32|s32|int|unsigned int"
+      },
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}{w} = {e};{n1}{dst} = {w};{n2}{f}({args}{w});{end}"
+    }
+  ],
+  "children": {
+    "all": "masked_byte_argument_in_dead_word_local"
+  }
+}
