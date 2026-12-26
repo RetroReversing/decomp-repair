@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_address_argument_float_guess",
-  "description": "m2c's guess at a call to a function nobody has declared, when a float register happens to be live: every argument is an address (`f(&a, &b, &c)`), and m2c writes the leftover $f12 value and a NULL in front of them (`f(temp_fa0, NULL, &a, &b, &c)`), or the first address as a float's bits (`f(M2C_BITS_F32(&a), &b, &c)`). The addresses are the arguments: the leading pair and the macro dropped, every such call in one child. Case: a 160-instruction N64 look-at style matrix builder that normalises two vectors by the addresses of their components (IDO 5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 11983 -> 9567.",
+  "description": "m2c's guess at a call to a function nobody has declared, when a float register happens to be live: every argument is an address (`f(&a, &b, &c)`), and m2c writes the leftover $f12 value and a NULL in front of them (`f(temp_fa0, NULL, &a, &b, &c)`), or an address as a float's bits (`f(M2C_BITS_F32(&a), &b, &c)`, a member's address too: `M2C_BITS_F32(&v.x)`). The addresses are the arguments: the leading pair and the macro dropped, every such call in one child. A call of the same callee with two leftover float locals in front (`f(temp_fa0, temp_fa1, p, &b, 1)`) loses them too when a later call shows the callee takes an address first. Cases: a 160-instruction N64 look-at style matrix builder that normalises two vectors by the addresses of their components (IDO 5.3 -O2 -mips2 -G 0 -non_shared), m2c's draft 11983 -> 9567; a 457-instruction N64 routine that tests ten segments between frame vectors (KMC GCC 2.7.2 -O2), once `frame_float_vectors` has laid its frame out 18584 -> 6655.",
   "families": [
     "m2c_address_argument_float_guess"
   ],
@@ -15,8 +15,12 @@
       "replace": "{f}("
     },
     {
-      "match": "\\bM2C_BITS_F32\\([ \\t]*(?P<a>&@IDENT@)[ \\t]*\\)(?=[ \\t]*[,)])",
+      "match": "\\bM2C_BITS_F32\\([ \\t]*(?P<a>&@IDENT@(?:\\[[^\\[\\];\\n]*\\])?(?:(?:\\.|->)@IDENT@)?(?:\\.@IDENT@)?(?:\\[[^\\[\\];\\n]*\\])?)[ \\t]*\\)(?=[ \\t]*[,)])",
       "replace": "{a}"
+    },
+    {
+      "match": "\\b(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\([ \\t]*temp_f\\w+[ \\t]*,[ \\t]*temp_f\\w+[ \\t]*,[ \\t]*(?=&?@IDENT@[ \\t]*,)(?=[\\s\\S]*?\\b(?P=f)\\([ \\t]*M2C_BITS_F32\\([ \\t]*&)",
+      "replace": "{f}("
     }
   ],
   "children": {
