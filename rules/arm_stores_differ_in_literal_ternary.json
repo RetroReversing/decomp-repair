@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "arm_stores_differ_in_literal_ternary",
+  "description": "Both arms of an `if`/`else` store the same expression in the same place and differ in one integer literal, written in place or held by a block's own local (`if (x != 0xE) { s32 a; a = 0x58; p->x = a - w / 2; } else { s32 b; b = 0x23; p->x = b - w / 2; }`): one store with the literal chosen in it, `p->x = ((x != 0xE) ? 0x58 : 0x23) - w / 2;`. The compiler then loads the literal in the arms and does the arithmetic and the store once after them, where the target has them. A literal the test compares with through a local set just before it is written in the test. Every such pair in one child. arm_if_else_store_to_ternary takes plain variables with no local in the arms, and chooses the whole value. Case: a 249-instruction N64 menu arrow update (KMC GCC 2.7.2 -O2), 1750 -> 1055.",
+  "families": [
+    "arm_stores_differ_in_literal_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if \\((?P<x>[^;{}\\n&|]+?) (?P<op>[!=]=) (?P=t)\\) \\{\\n[ \\t]*(?:s32|int) (?P<a>@IDENT@);\\n[ \\t]*(?P=a) = (?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P<lhs>[^;{}=\\n]+?) = (?P<pre>[^;{}=\\n]*?)\\b(?P=a)\\b(?P<post>[^;{}=\\n]*);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?:s32|int) (?P<b>@IDENT@);\\n[ \\t]*(?P=b) = (?P<k2>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P=lhs) = (?P=pre)(?P=b)(?P=post);\\n[ \\t]*\\}$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{a}"
+          }
+        }
+      ],
+      "replace": "{l}{t} = {k};\n{l}{lhs} = {pre}(({x} {op} {k}) ? {k1} : {k2}){post};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?:s32|int) (?P<a>@IDENT@);\\n[ \\t]*(?P=a) = (?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P<lhs>[^;{}=\\n]+?) = (?P<pre>[^;{}=\\n]*?)\\b(?P=a)\\b(?P<post>[^;{}=\\n]*);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?:s32|int) (?P<b>@IDENT@);\\n[ \\t]*(?P=b) = (?P<k2>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P=lhs) = (?P=pre)(?P=b)(?P=post);\\n[ \\t]*\\}$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{a}"
+          }
+        }
+      ],
+      "replace": "{l}{lhs} = {pre}(({c}) ? {k1} : {k2}){post};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if \\((?P<x>[^;{}\\n&|]+?) (?P<op>[!=]=) (?P=t)\\) \\{\\n[ \\t]*(?P<lhs>[^;{}=\\n]+?) = (?P<pre>[^;{}=\\n]*?)(?<![\\w.])(?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+))(?![\\w.])(?P<post>[^;{}=\\n]*);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=lhs) = (?P=pre)(?P<k2>-?(?:0x[0-9A-Fa-f]+|\\d+))(?P=post);\\n[ \\t]*\\}$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{t} = {k};\n{l}{lhs} = {pre}(({x} {op} {k}) ? {k1} : {k2}){post};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P<lhs>[^;{}=\\n]+?) = (?P<pre>[^;{}=\\n]*?)(?<![\\w.])(?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+))(?![\\w.])(?P<post>[^;{}=\\n]*);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=lhs) = (?P=pre)(?P<k2>-?(?:0x[0-9A-Fa-f]+|\\d+))(?P=post);\\n[ \\t]*\\}$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{lhs} = {pre}(({c}) ? {k1} : {k2}){post};"
+    }
+  ],
+  "children": {
+    "all": "arm_stores_differ_in_literal_ternary"
+  }
+}
