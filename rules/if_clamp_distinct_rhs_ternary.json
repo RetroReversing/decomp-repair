@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "if_clamp_distinct_rhs_ternary",
+  "description": "Companion to `if_clamp_self_ternary` for a single-arm float clamp whose replacement value differs from the compared bound (`if (x >= 1.0f) { x = 0.99f; }` -> `x = (x >= 1.0f) ? 0.99f : x;`) and where the target uses non-likely FP branches (`bc1f`/`bc1t`, as GCC 2.7.2 emits). Under `gcc-2.7.2-kmc -O2 -g`, the `if` form places `bc1f` before `swc1` and allocates the replacement constant to `$f4`, whereas the ternary places `bc1f` after `swc1` with `mov.s $f0, $f4` in its delay slot and allocates the constant to `$f0` with `mov.s $f4, $f0` in the following branch slot. Seen on `rainbow-six/func_800345D0` (80 insns, `gcc-2.7.2-kmc -O2 -g`: `cand1.c` `505 -> 0`).",
+  "families": [
+    "if_clamp_distinct_rhs_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bc1f",
+        "bc1t"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*(?P<op><=|>=|<|>)[ \\t]*(?P<bound>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)[ \\t]*\\)[ \\t]*\\{\\s*(?P=var)[ \\t]*=[ \\t]*(?P<rhs>-?(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?|@IDENT@)[ \\t]*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "rhs",
+            "from": [
+              "bound",
+              "var"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{var} = ({var} {op} {bound}) ? {rhs} : {var};"
+    }
+  ],
+  "children": {
+    "all": "if_clamp_distinct_rhs_ternary"
+  }
+}
