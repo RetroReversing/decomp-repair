@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_read_then_next_as_postincrement",
+  "families": [
+    "m2c_byte_read_then_next_as_postincrement"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "description": "m2c's read through a byte cursor followed by the address of the next byte in another local, `v = *p; w = p + 1;`, written as the read that steps the cursor, `v = *p++; w = p;`: GCC then loads and steps the one register (`ldrb r7, [r6]; adds r6, #1`) where the draft forms the address in a second one and loads afterwards. Only when `p` is not named again before it is set from `w` (`p = w + n`). Case: a GBA script reader (gcc-3.0-gba -Os), 2115 -> 1115 with the loop as `for (;;)`.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\*(?P<p>@IDENT@);\\n[ \\t]*(?P<w>@IDENT@) = (?P=p) \\+ 1;(?=(?:(?!\\b(?P=p)\\b)[\\s\\S])*?\\b(?P=p) = (?P=w) \\+ )",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "w",
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = *{p}++;\n{lead}{w} = {p};"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_read_then_next_as_postincrement"
+  }
+}
