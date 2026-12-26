@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_copy_below_scaled_call_result",
+  "description": "A float copy that m2c shows above the statement keeping a call's scaled result, `x = angle; c = (f32) ((f64) cosine(i) * K); if (x < 0.0f) { .. }`, written below it, next to the test and loop that use it: `c = ..; x = angle;`. The copy is the argument of the next inlined helper; above the call it lives across it. The scheduler moved the target's `mov.s` up between the call's conversions, which is what the draft shows. KMC GCC 2.7.2 on the N64: with the unsigned conversions collapsed, 1457 to 0 (a rotation matrix from m2c's draft) and 1726 to 265.",
+  "families": [
+    "float_copy_below_scaled_call_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<copy>(?P<x>@IDENT@) = (?P<a>@IDENT@);\\n)(?P<call>[ \\t]*(?P<c>@IDENT@) = [^;\\n{}]*@IDENT@\\([^;\\n]*\\) \\* [^;\\n]*;\\n)(?=[ \\t]*if \\((?:(?P=x)|(?P=a)) < 0\\.0f\\) \\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{x}"
+          }
+        }
+      ],
+      "replace": "{call}{l}{copy}"
+    }
+  ],
+  "children": {
+    "all": "float_copy_below_scaled_call_result"
+  }
+}

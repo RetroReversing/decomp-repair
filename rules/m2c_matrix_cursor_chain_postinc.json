@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_matrix_cursor_chain_postinc",
+  "description": "A 4x4 float matrix written through a stepped pointer, as m2c drafts it: a new pointer for every step and each store four bytes past the last one, `M2C_FIELD(arg0, f32 *, 0) = c; t = arg0 + 4; M2C_FIELD(arg0, s32 *, 4) = 0; t2 = t + 4; M2C_FIELD(t, f32 *, 4) = -s; .. M2C_FIELD(t13 + 4, f32 *, 4) = 1.0f;`, written as the source had it, `*arg0++ = c; *arg0++ = 0; *arg0++ = -s; ..`, on an `f32 *` parameter. The draft's thirteen pointers are one register in the target (`addiu $s0, $s0, 4` after every store). KMC GCC 2.7.2 on the N64, two rotation matrices.",
+  "families": [
+    "m2c_matrix_cursor_chain_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\bvoid \\*(?P<q>@PARAM0@)\\b",
+      "replace": "f32 *{q}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)M2C_FIELD\\((?P<p>@PARAM0@), f32 \\*, 0\\)(?P<run> = [^;\\n]+;\\n[^{}]*?M2C_FIELD\\((?:\\(@IDENT@ \\+ 4\\)|@IDENT@ \\+ 4), f32 \\*, 4\\) = [^;\\n]+;\\n)(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$zero, (?:0x0)?\\((?P<r>\\$\\w+)\\)\\naddiu (?P=r), (?P=r), 0x4$"
+        }
+      ],
+      "replace": "{l}*{p}++{run}",
+      "substitute": [
+        {
+          "group": "run",
+          "match": "(?m)^[ \\t]*@IDENT@ = @IDENT@ \\+ 4;\\n",
+          "replace": ""
+        },
+        {
+          "group": "run",
+          "match": "M2C_FIELD\\((?:\\(@IDENT@ \\+ 4\\)|@IDENT@ \\+ 4|@IDENT@), (?:f32|s32) \\*, 4\\) = ",
+          "replace": "*{p}++ = "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_matrix_cursor_chain_postinc",
+    "require_all_sites": true
+  }
+}
