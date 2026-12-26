@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_untouched_register_parameter",
-  "description": "A call argument in $a1-$a3 that m2c wrote as another parameter (often the next one twice, `f(.., arg4, arg4)`) where the target sets nothing in that register in the call's block or the jal's slot: the register still holds the function's own parameter of that position, so the argument is that parameter (`f(.., arg3, arg4)`). Case: an N64 recursive track-index walker (KMC GCC 2.7.2 -G0 -mips3 -O2), 145 -> 45.",
+  "description": "A call argument in $a1-$a3 that m2c wrote as another parameter (often the next one twice, `f(.., arg4, arg4)`) where the target sets nothing in that register in the call's block or the jal's slot: the register still holds the function's own parameter of that position, so the argument is that parameter (`f(.., arg3, arg4)`). Case: an N64 recursive track-index walker (KMC GCC 2.7.2 -G0 -mips3 -O2), 145 -> 45. The last site is the argument m2c left out: the function's first call passes one argument to a callee that a later call here gives two, and the target writes nothing to $a1 from the entry to the end of that `jal`'s slot, so the second argument is the function's own second parameter (`f(G)` -> `f(G, arg1)`; the extra reference gives the parameter its saved register; an N64 object spawner, KMC GCC 2.7.2, 45 -> 0).",
   "families": [
     "call_untouched_register_parameter",
     "call_untouched_register_parameter_one"
@@ -44,6 +44,20 @@
         }
       ],
       "replace": "{head}arg3"
+    },
+    {
+      "match": "\\b(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<a>[^(),;{}]+)\\)(?=[^\\n]*;[\\s\\S]*?\\b(?P=callee)\\([^(),;{}]+,)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{callee}\\("
+          }
+        },
+        {
+          "asm_matches": "^glabel [^\\n]*(?:(?!\\njal |\\n(?:addiu|addu|andi|la|lb|lbu|lh|lhu|li|lui|lw|mfc1|move|or|ori|sll|slt|sltu|sra|srl|subu|xori) \\$a1,)[\\s\\S])*\\njal {callee}\\n(?![^\\n ]* \\$a1,)"
+        }
+      ],
+      "replace": "{callee}({a}, arg1)"
     }
   ],
   "children": {
