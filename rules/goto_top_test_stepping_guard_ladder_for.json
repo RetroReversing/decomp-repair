@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "id": "goto_top_test_stepping_guard_ladder_for",
+  "description": "m2c's goto form of a loop tested at the top whose guards each step the counter and go round again: `L: if (i < f()) { HEAD if (A) { i += 1; } else if (B) { i += 1; } else { WORK i += 1; } goto L; }`, written as the `for` with a `continue` a guard: `for (; i < f(); i++) { HEAD if (A) { continue; } if (B) { continue; } WORK }`. The copies of the step are branch-likely slots, not statements. Two to six guards. KMC GCC 2.7.2 -O2, two such loops in an N64 particle updater's draft of 901 instructions: 33109 -> 32114 (one of them 31839); in the matched source the loop written this way or as one && test is 0.",
+  "families": [
+    "goto_top_test_stepping_guard_ladder_for",
+    "goto_top_test_stepping_guard_ladder_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):\\s*?\\n[ \\t]*if (?P<c>@PARENS@) \\{\\n(?P<h>(?:(?!\\bif\\b|\\bgoto\\b|\\breturn\\b)[^{}])*?)[ \\t]*if (?P<a1>@PARENS@) \\{\\s*(?P<v>@IDENT@) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a2>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a3>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a4>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a5>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a6>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else \\{\\n(?P<b>@BODY@)^[ \\t]*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\}\\s*goto (?P=l);\\s*?\\n[ \\t]*\\}(?! else)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for (; {c}; {v}++) {\n{h}{lead}    if {a1} { continue; }\n{lead}    if {a2} { continue; }\n{lead}    if {a3} { continue; }\n{lead}    if {a4} { continue; }\n{lead}    if {a5} { continue; }\n{lead}    if {a6} { continue; }\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):\\s*?\\n[ \\t]*if (?P<c>@PARENS@) \\{\\n(?P<h>(?:(?!\\bif\\b|\\bgoto\\b|\\breturn\\b)[^{}])*?)[ \\t]*if (?P<a1>@PARENS@) \\{\\s*(?P<v>@IDENT@) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a2>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a3>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a4>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a5>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else \\{\\n(?P<b>@BODY@)^[ \\t]*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\}\\s*goto (?P=l);\\s*?\\n[ \\t]*\\}(?! else)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for (; {c}; {v}++) {\n{h}{lead}    if {a1} { continue; }\n{lead}    if {a2} { continue; }\n{lead}    if {a3} { continue; }\n{lead}    if {a4} { continue; }\n{lead}    if {a5} { continue; }\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):\\s*?\\n[ \\t]*if (?P<c>@PARENS@) \\{\\n(?P<h>(?:(?!\\bif\\b|\\bgoto\\b|\\breturn\\b)[^{}])*?)[ \\t]*if (?P<a1>@PARENS@) \\{\\s*(?P<v>@IDENT@) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a2>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a3>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a4>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else \\{\\n(?P<b>@BODY@)^[ \\t]*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\}\\s*goto (?P=l);\\s*?\\n[ \\t]*\\}(?! else)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for (; {c}; {v}++) {\n{h}{lead}    if {a1} { continue; }\n{lead}    if {a2} { continue; }\n{lead}    if {a3} { continue; }\n{lead}    if {a4} { continue; }\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):\\s*?\\n[ \\t]*if (?P<c>@PARENS@) \\{\\n(?P<h>(?:(?!\\bif\\b|\\bgoto\\b|\\breturn\\b)[^{}])*?)[ \\t]*if (?P<a1>@PARENS@) \\{\\s*(?P<v>@IDENT@) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a2>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a3>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else \\{\\n(?P<b>@BODY@)^[ \\t]*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\}\\s*goto (?P=l);\\s*?\\n[ \\t]*\\}(?! else)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for (; {c}; {v}++) {\n{h}{lead}    if {a1} { continue; }\n{lead}    if {a2} { continue; }\n{lead}    if {a3} { continue; }\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):\\s*?\\n[ \\t]*if (?P<c>@PARENS@) \\{\\n(?P<h>(?:(?!\\bif\\b|\\bgoto\\b|\\breturn\\b)[^{}])*?)[ \\t]*if (?P<a1>@PARENS@) \\{\\s*(?P<v>@IDENT@) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else if (?P<a2>@PARENS@) \\{\\s*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\} else \\{\\n(?P<b>@BODY@)^[ \\t]*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);\\s*\\}\\s*goto (?P=l);\\s*?\\n[ \\t]*\\}(?! else)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for (; {c}; {v}++) {\n{h}{lead}    if {a1} { continue; }\n{lead}    if {a2} { continue; }\n{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "goto_top_test_stepping_guard_ladder_for",
+    "each": {
+      "family": "goto_top_test_stepping_guard_ladder_for_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
