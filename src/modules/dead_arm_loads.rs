@@ -148,7 +148,7 @@ fn crowded_end(source: &[char], l: &Locals, asm: &[char], bit: u32) -> Vec<Text>
 
 pub fn moves(source: &[char], name: &[char], asm: &[char]) -> Vec<Text> {
     let Some(l) = read(source, name) else { return vec![] };
-    let bit = 16 + (finditer(&re(r"&\s*(?:0x[0-9a-fA-F]+0000\b|\(0x10000)"), &l.part.clean, l.part.opening, l.part.end).len() % 12) as u32;
+    let bit = 16 + (finditer(&re(r"(?:&\s*0[xX][0-9a-fA-F]+0000\b|&\s*\(0x10000)"), &l.part.clean, l.part.opening, l.part.end).len() % 12) as u32;
     let mut out = crowded_end(source, &l, asm, bit);
     out.extend(read_again(source, name, &l, bit));
     out
