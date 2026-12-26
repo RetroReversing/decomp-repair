@@ -89,6 +89,26 @@ fn take(list: &mut Vec<S>, unit: &Unit) -> Option<Start> {
     None
 }
 
+/// The constants the draft itself sets among the statements right above a test: each accounts for one slot.
+fn above(list: &[S], out: &mut Vec<i64>) {
+    let mut held: Vec<i64> = vec![];
+    for s in list {
+        let mut s = s.clone();
+        match &s {
+            S::Expr(E::Asg("=", a, b)) => match (&**a, &**b) {
+                (E::Id(_), E::Num(v, _)) => held.push(*v),
+                _ => held.clear(),
+            },
+            S::Decl(vars) => held.extend(vars.iter().filter_map(|v| if let Some(E::Num(v, _)) = v.init { Some(v) } else { None })),
+            S::If(..) | S::While(..) | S::For(..) => out.append(&mut held),
+            _ => held.clear(),
+        }
+        for b in bodies_mut(&mut s) {
+            above(b, out);
+        }
+    }
+}
+
 fn named(body: &[S], name: &str) -> usize {
     let mut n = 0;
     each_expr(body, &mut |e| n += usize::from(matches!(e, E::Id(m) if m == name)));
@@ -147,7 +167,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &str) -> V
         let mut body = func.body.clone();
         let mut left = n;
         let Some(start) = moved(&mut body, &mut left, &unit, &func.body) else { continue };
-        if !matches!(start.value, E::Num(v, _) if values.contains(&v)) {
+        let E::Num(value, _) = start.value else { continue };
+        // every start above a test in the child has a slot of its own in the target
+        let mut placed = vec![];
+        above(&body, &mut placed);
+        let times = |list: &[i64]| list.iter().filter(|v| **v == value).count();
+        if times(&placed) > times(&values) || !values.contains(&value) {
             continue;
         }
         if let Some(ty) = start.ty {
@@ -208,5 +233,7 @@ mod tests {
         assert!(all(&plain.replace("    }\n}", "    }\n    h(n);\n}"), ASM).is_empty());
         assert!(all(&plain.replace("p[0]", "n"), ASM).is_empty());
         assert!(all(plain, &ASM.replace("0x1", "0x2")).is_empty());
+        // the slot's constant is one the draft sets above another test
+        assert!(all(&plain.replace("    if (p[0]", "    m = 1;\n    if (p[2]) { h(m); }\n    if (p[0]").replace("s32 n;", "s32 n, m;"), ASM).is_empty());
     }
 }
