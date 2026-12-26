@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "fenced_loop_preheader_literal_locals_direct",
+  "description": "What a search leaves before a `for` loop: the statements that run once wrapped in `do { ... } while (0);`, the counter's start and float literals held in locals set inside that fence, `do { ..; i = 0; k = 22.0f; ..; } while (0); { for (; i < n; i++) { .. x - k .. } }`. All undone in one child: no fence, each literal where the loop reads it, the counter started in the `for`. SN GCC 2.8.1's loop.c then hoists the constants itself, after the statements before the loop, in the target's order and registers; each half alone is worse. SN GCC 2.8.1 -mips3 -O2, an emitter that throws three sparks from a moving point, from the saved best with its raw constant reads as literals: 810 -> 0.",
+  "families": [
+    "fenced_loop_preheader_literal_locals_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@) = (?P<k>(?!0\\.0f)-?\\d+\\.\\d*(?:e-?\\d+)?f);[ \\t]*(?=[^{}]*\\} while \\(0\\);\\s*\\{?\\s*for \\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){v}\\b(?!\\s*=[^=])",
+          "replace": "{k}",
+          "optional": true
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?P<i>@IDENT@) = 0;[ \\t]*(?=[^{}]*\\} while \\(0\\);\\s*\\{?\\s*for \\(;)",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bfor \\(;(?=\\s*{i} <)",
+          "replace": "for ({i} = 0;"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "do \\{(?=[^{}]*(?:\\{[^{}]*\\}[^{}]*)?\\} while \\(0\\);\\s*\\{?\\s*for \\()",
+      "replace": ""
+    },
+    {
+      "match": "\\} while \\(0\\);(?=\\s*\\{?\\s*for \\()",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "fenced_loop_preheader_literal_locals_direct"
+  }
+}
