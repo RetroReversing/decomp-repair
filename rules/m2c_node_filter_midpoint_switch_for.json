@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_node_filter_midpoint_switch_for",
+  "families": [
+    "m2c_node_filter_midpoint_switch_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's `do-while` node scan (with `M2C_FIELD` offsets, `(kind == cA) | (kind == cB)` bitwise guard, `var_a3 += 0x2C`, midpoint `min + (max - min) / 2.0f` stores, and 4-case `goto`-tailed `if` pivot tree) into a typed `for` loop with two separate `continue` guards (`if (kind == 0) continue; if (kind == cA || kind == cB) continue;`) and a clean 4-case `switch (kind)`, dropping dead `__repair_frame[8]`. Under KMC GCC 2.7.2 `-O2 -g`, this recovers the exact `0x8` frame, `$t3..$t9` hoisted switch constants, `$a2` midpoint cursor, and `beql`/`bnel` loop shape. Case: rainbow-six `func_800498F4` (83 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): 1920 -> 0 (100 under `-O2`, 1 missing `nop`).",
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel",
+        "div.s",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "(?P<ind>[ \\t]*)(?P<n>@IDENT@) = M2C_FIELD\\((?P<g>@IDENT@), s32 \\*\\*, (?P<on>0x[0-9A-F]+)\\);\\n(?P=ind)(?P<i>@IDENT@) = 0;\\n(?P=ind)if \\(M2C_FIELD\\((?P=g), s32 \\*, (?P<oc>0x[0-9A-F]+)\\) > 0\\) \\{\\n\\s*do \\{\\n\\s*(?P<k>@IDENT@) = \\*(?P=n) & (?P<mask>0x[0-9A-F]+);\\n\\s*if \\(\\((?P=k) != 0\\) && \\(\\(\\((?P=k) == (?P<ex1>0x[0-9A-F]+)\\) \\| \\((?P=k) == (?P<ex2>0x[0-9A-F]+)\\)\\) == 0\\)\\) \\{\\n\\s*(?P<cv>@IDENT@) = M2C_FIELD\\((?P<arg>@IDENT@), s32 \\*, (?P<oo>0x[0-9A-F]+)\\);\\n\\s*M2C_FIELD\\((?P=arg), s32 \\*, (?P=oo)\\) = \\(s32\\) \\((?P=cv) \\+ 1\\);\\n\\s*(?P<fx>@IDENT@) = M2C_FIELD\\((?P=n), f32 \\*, 0x14\\);\\n\\s*(?P<o>@IDENT@) = M2C_FIELD\\((?P=arg), s32 \\*, (?P<ot>0x[0-9A-F]+)\\) \\+ \\((?P=cv) \\* 0x14\\);\\n\\s*M2C_FIELD\\((?P=o), f32 \\*, 0\\) = \\(f32\\) \\((?P=fx) \\+ \\(\\(M2C_FIELD\\((?P=n), f32 \\*, 0x20\\) - (?P=fx)\\) / 2\\.0f\\)\\);\\n\\s*(?P<fy>@IDENT@) = M2C_FIELD\\((?P=n), f32 \\*, 0x18\\);\\n\\s*M2C_FIELD\\((?P=o), f32 \\*, 4\\) = \\(f32\\) \\((?P=fy) \\+ \\(\\(M2C_FIELD\\((?P=n), f32 \\*, 0x24\\) - (?P=fy)\\) / 2\\.0f\\)\\);\\n\\s*(?P<fz>@IDENT@) = M2C_FIELD\\((?P=n), f32 \\*, 0x1C\\);\\n\\s*M2C_FIELD\\((?P=o), f32 \\*, 8\\) = \\(f32\\) \\((?P=fz) \\+ \\(\\(M2C_FIELD\\((?P=n), f32 \\*, 0x28\\) - (?P=fz)\\) / 2\\.0f\\)\\);\\n\\s*M2C_FIELD\\((?P=o), s32 \\*, 0x10\\) = \\(s32\\) M2C_FIELD\\((?P=n), s32 \\*, 0x4\\);\\n\\s*if \\((?P=k) != (?P<c2>0x[0-9A-F]+)\\) \\{\\n\\s*if \\((?P=k) < (?P<piv>0x[0-9A-F]+)\\) \\{\\n\\s*if \\((?P=k) == (?P<c1>0x[0-9A-F]+)\\) \\{\\n\\s*M2C_FIELD\\((?P=o), s32 \\*, 0xC\\) = 0;\\n\\s*goto (?P<lbl>@IDENT@);\\n\\s*\\}\\n\\s*(?P=i) \\+= 1;\\n\\s*\\} else \\{\\n\\s*if \\((?P=k) == (?P<c3>0x[0-9A-F]+)\\) \\{\\n\\s*M2C_FIELD\\((?P=o), s32 \\*, 0xC\\) = 2;\\n\\s*goto (?P=lbl);\\n\\s*\\}\\n\\s*if \\((?P=k) == (?P<c4>0x[0-9A-F]+)\\) \\{\\n\\s*M2C_FIELD\\((?P=o), s32 \\*, 0xC\\) = 3;\\n\\s*goto (?P=lbl);\\n\\s*\\}\\n\\s*(?P=i) \\+= 1;\\n\\s*\\}\\n\\s*\\} else \\{\\n\\s*M2C_FIELD\\((?P=o), s32 \\*, 0xC\\) = 1;\\n\\s*goto (?P=lbl);\\n\\s*\\}\\n\\s*\\} else \\{\\n(?P=lbl):\\n\\s*(?P=i) \\+= 1;\\n\\s*\\}\\n\\s*(?P=n) \\+= 0x2C;\\n\\s*\\} while \\((?P=i) < M2C_FIELD\\((?P=g), s32 \\*, (?P=oc)\\)\\);\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "xori\\s+\\$\\w+,\\s*\\$\\w+,\\s*{ex1}"
+        },
+        {
+          "asm_matches": "xori\\s+\\$\\w+,\\s*\\$\\w+,\\s*{ex2}"
+        },
+        {
+          "asm_matches": "addiu\\s+\\$\\w+,\\s*\\$\\w+,\\s*0x2C"
+        }
+      ],
+      "declare_above": "typedef struct { f32 x, y, z; } __r_v3_t; typedef struct { s32 flags; s32 id; u8 pad8[0xC]; __r_v3_t min; __r_v3_t max; } __r_node_t; typedef struct { __r_v3_t pos; s32 type; s32 id; } __r_out_t; typedef struct { u8 pad0[{oc}]; s32 count; __r_node_t *nodes; } __r_world_t; typedef struct { u8 pad0[{ot}]; __r_out_t *out; s32 count; } __r_arg_t;",
+      "drop_unused": [
+        "fx",
+        "fy",
+        "fz",
+        "cv"
+      ],
+      "replace": "    {\n    {ind}__r_node_t *__rn = ((__r_world_t *){g})->nodes;\n    {ind}for ({i} = 0; {i} < ((__r_world_t *){g})->count; {i}++, __rn++) {\n    {ind}    __r_out_t *__ro;\n    {ind}    {k} = __rn->flags & {mask};\n    {ind}    if ({k} == 0) continue;\n    {ind}    if ({k} == {ex1} || {k} == {ex2}) continue;\n    {ind}    __ro = &((__r_arg_t *){arg})->out[((__r_arg_t *){arg})->count++];\n    {ind}    __ro->pos.x = __rn->min.x + (__rn->max.x - __rn->min.x) / 2.0f;\n    {ind}    __ro->pos.y = __rn->min.y + (__rn->max.y - __rn->min.y) / 2.0f;\n    {ind}    __ro->pos.z = __rn->min.z + (__rn->max.z - __rn->min.z) / 2.0f;\n    {ind}    __ro->id = __rn->id;\n    {ind}    switch ({k}) {\n    {ind}    case {c1}: __ro->type = 0; break;\n    {ind}    case {c2}: __ro->type = 1; break;\n    {ind}    case {c3}: __ro->type = 2; break;\n    {ind}    case {c4}: __ro->type = 3; break;\n    {ind}    }\n    {ind}}\n    }"
+    },
+    {
+      "required": false,
+      "match": "[ \\t]*u8 __repair_frame\\[8\\];\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_node_filter_midpoint_switch_for"
+  }
+}
