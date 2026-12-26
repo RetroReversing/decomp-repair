@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "copied_flag_member_tested_in_copy",
+  "description": "A flag member copied into another record, masked there, and then tested and stored again through the record it came from, `h.side = r.side; .. h.side &= 0x7F; if (.. (r.side & 0xF)) { h.side = (r.side & 0xF) | 0x40; }`, where the target loads the flag once and tests that register: the later reads are of the copy, `(h.side & 0xF)`. Read through the source record, a halfword there against the copy's byte, GCC keeps two values and the first store goes. Case: a 646-instruction N64 function that aims a shot from a character or an object at everything in its way (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 595 -> 0.",
+  "families": [
+    "copied_flag_member_tested_in_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*(?P<h>@IDENT@)\\.(?P<s>@IDENT@) = (?P<r>@IDENT@)\\.(?P<rs>@IDENT@);[ \\t]*\\n[^{}]*?^[ \\t]*(?P=h)\\.(?P=s) &= \\w+;[ \\t]*\\n)(?P<b>[ \\t]*if \\([^{};]*?\\b(?P=r)\\.(?P=rs) & \\w+[^{};]*\\) \\{[ \\t]*\\n[ \\t]*(?P=h)\\.(?P=s) = [^{};]*?\\b(?P=r)\\.(?P=rs) & \\w+[^{};]*;)",
+      "substitute": [
+        {
+          "group": "b",
+          "match": "(?<![\\w.>]){r}\\.{rs}\\b",
+          "replace": "{h}.{s}"
+        }
+      ],
+      "replace": "{a}{b}"
+    }
+  ],
+  "children": {
+    "all": "copied_flag_member_tested_in_copy"
+  }
+}
