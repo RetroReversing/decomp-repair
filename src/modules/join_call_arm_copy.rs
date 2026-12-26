@@ -1,4 +1,7 @@
 //! join_call_arm_copy.py: the call a switch's join makes, made at the end of each arm that reaches it.
+//!
+//! The switch has a `default`, or its cases are every value a range test in front of it lets through: m2c drafts a jump
+//! table's bounds check as `if (v > 5U) { } else { switch (v) { case 0: .. case 5: } .. }`, with no `default`.
 use super::csource::{blank, find, strip};
 use super::pattern_repairs::{close, finditer, group, re, slice};
 use super::{cs, escape};
@@ -71,6 +74,49 @@ fn switches(clean: &[char], start: usize, stop: usize) -> Vec<(usize, usize, usi
         pos += 1;
     }
     found
+}
+
+/// The switches of the function's own block and of the `else` blocks of its range tests.
+fn all_switches(clean: &[char], start: usize, stop: usize) -> Vec<(usize, usize, usize)> {
+    let mut found = switches(clean, start, stop);
+    for guard in range_guard().find_all(&clean[..stop]) {
+        let brace = guard[1].unwrap() - 1;
+        if guard[0].unwrap() < start {
+            continue;
+        }
+        if let Some(end) = truthy_close(clean, brace, '{', '}') {
+            found.extend(switches(clean, brace + 1, end - 1));
+        }
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// `if (v > N) { } else {`: what m2c writes for the bounds check of a jump table whose default is the function's end.
+fn range_guard() -> crate::pyre::Regex {
+    re(&format!(r"\bif\s*\(\s*({IDENT})\s*>\s*(0[xX][0-9A-Fa-f]+|\d+)[uU]?\s*\)\s*\{{\s*\}}\s*else\s*\{{"))
+}
+
+/// Whether the switch at `at` is the first statement behind such a test of its own selector and has a case for every value
+/// from 0 to the bound: one of its arms always runs.
+fn covered(clean: &[char], opening: usize, at: usize, brace: usize, after: usize) -> bool {
+    let head = slice(clean, opening, at);
+    let Some(guard) = range_guard().find_all(head).pop() else { return false };
+    if !strip(&head[guard[1].unwrap()..]).is_empty() {
+        return false;
+    }
+    let selector = slice(clean, at, brace);
+    let Some(name) = re(&format!(r"\Aswitch\s*\(\s*({IDENT})\s*\)\s*\Z")).match_at(selector, 0) else { return false };
+    if group(selector, &name, 1) != group(head, &guard, 1) {
+        return false;
+    }
+    let value = |t: &[char]| super::integer_repair_support::integer(t);
+    let Some(last) = value(group(head, &guard, 2)).filter(|n| (0..256).contains(n)) else { return false };
+    let body = slice(clean, brace, after);
+    let cases: Vec<i128> =
+        re(r"\bcase\s+(0[xX][0-9A-Fa-f]+|\d+)[uU]?\s*:").find_all(body).iter().filter_map(|m| value(group(body, m, 1))).collect();
+    (0..=last).all(|n| cases.contains(&n))
 }
 
 fn rfind_before(t: &[char], c: char, pos: usize) -> isize {
@@ -152,8 +198,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let callre = re(&format!(r"(?<![\w.>])({IDENT})\s*\("));
     let plain = re(r"^[\w\s,.+\-*/&|^~<>()\[\]]*$");
     let ws = re(r"\s*");
-    for (_at, brace, after) in switches(&clean, opening + 1, end - 1) {
-        if re(r"\bdefault\s*:").search(slice(&clean, brace, after), 0).is_none() {
+    for (at, brace, after) in all_switches(&clean, opening + 1, end - 1) {
+        if re(r"\bdefault\s*:").search(slice(&clean, brace, after), 0).is_none() && !covered(&clean, opening, at, brace, after) {
             continue;
         }
         let label = label_re.match_at(&clean, after);
@@ -280,5 +326,32 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }
         n if n.starts_with("join_call_arm_copy.") => Some("ni".into()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn guarded(cases: &str, bound: &str) -> Vec<String> {
+        let src = format!(
+            "int g(int);\nvoid f(unsigned int *p) {{\n    int v;\n    int r;\n    unsigned int k;\n\n    k = *p;\n    if (k > {bound}) {{\n\n    }} else {{\n        switch (k) {{\n{cases}        }}\n        r = g(v);\n        h(r);\n    }}\n}}\n"
+        );
+        variants(&cs(&src), &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    const TWO: &str = "        case 1:\n            v = 7;\n            break;\n        case 0:\n            v = 4;\n            break;\n";
+
+    #[test]
+    fn a_switch_behind_its_range_test_needs_no_default() {
+        let out = guarded(TWO, "1U");
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!(out[0].matches("{ r = g(v); break; }").count(), 2, "{}", out[0]);
+        assert!(!out[0].contains("        r = g(v);\n        h(r);"));
+    }
+
+    #[test]
+    fn a_value_without_a_case_leaves_the_call_where_it_is() {
+        assert!(guarded(TWO, "2U").is_empty());
     }
 }
