@@ -290,7 +290,7 @@ fn cursor_record(source: &[char], part: &View, header: &[char]) -> Option<Vec<Ed
             }
         };
         let declared = finditer(&re(&format!(r"(?<=[;{{}}])\s*(?:u8|s8|char|void)\s*\*\s*{own}\s*;")), clean, part.opening, end);
-        let written = finditer(&re(&format!(r"(?<![\w.>]){own}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){own}\s*(?:\+\+|--)|(?:\+\+|--|&)\s*{own}\b")), clean, body, end);
+        let written = finditer(&re(&format!(r"(?<![\w.>]){own}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\w.>]){own}\s*(?:\+\+|--)|(?:\+\+|--|(?&))\s*{own}\b")), clean, body, end);
         let [line] = &declared[..] else { continue };
         if written.len() != 1 || cursors.iter().any(|c| c.0 == own) {
             continue;
