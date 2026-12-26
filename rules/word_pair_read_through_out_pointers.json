@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "word_pair_read_through_out_pointers",
+  "description": "Two neighbouring halfword members read into two word locals (`x = p->pos.x; y = p->pos.y;`) that the target stores to neighbouring frame words as soon as it has them, though it goes on using the registers (`lh $v1; lh $a1; .. sw $v1, 0x10($sp); sw $a1, 0x14($sp)`): the locals had their addresses taken, by an inline getter with out-parameters. Written with a pointer to each. frame_pair_stores_through_member_pointers does the halfword pair in a record. SN GCC 2.7.2 -O2, a movement state of an N64 puzzle game: 1635 -> 275 (0 with one more local shared between two cases).",
+  "families": [
+    "word_pair_read_through_out_pointers"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>@IDENT@(?:->|\\.)[\\w.>\\[\\]-]*);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>@IDENT@(?:->|\\.)[\\w.>\\[\\]-]*);[ \\t]*$",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^sw (?P<r1>\\$[va]\\d), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?!(?P=r1))\\$[va]\\d, 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{ s32 *__first = &{x}; s32 *__second = &{y}; *__first = {e1}; *__second = {e2}; }"
+    }
+  ],
+  "children": {
+    "all": "word_pair_read_through_out_pointers"
+  }
+}
