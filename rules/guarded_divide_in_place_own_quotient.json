@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "guarded_divide_in_place_own_quotient",
+  "families": [
+    "guarded_divide_in_place_own_quotient"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "description": "A slope divided in place under a zero guard, `if (dx != 0.0f) { dz /= dx; }` and read from there on, written with a quotient of its own, `if (dx == 0.0f) { k = dz; } else { k = dz / dx; }`, its later reads in the block `k`. When the parts are members of a frame vector the target stores each once (`swc1 dx; swc1 dz` around the branch) and divides in the register that still holds the dividend: `k = dz;` is a copy that register allocation folds away, leaving `bc1t end; div.s`, which m2c reads as the in-place division; dividing the member itself stores the quotient again and keeps the globals in registers. Case: an N64 camera's wall side test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 441 instructions): 905 -> 0 as the last step from m2c's draft.",
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<d>[A-Za-z_][\\w.]*) != 0\\.0f?\\) \\{\\s*(?P<n>[A-Za-z_][\\w.]*) /= (?P=d);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "d"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^div\\.s (?P<q>\\$\\w+), (?P=q), \\$\\w+$"
+        }
+      ],
+      "replace": "{i}if ({d} == 0.0f) {\n{i}    __quotient = {n};\n{i}} else {\n{i}    __quotient = {n} / {d};\n{i}}",
+      "declare": "f32 __quotient;",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&]){n}(?![\\w.])(?!\\s*[-+*/]?=[^=])",
+          "replace": "__quotient"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "guarded_divide_in_place_own_quotient"
+  }
+}

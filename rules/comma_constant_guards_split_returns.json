@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "comma_constant_guards_split_returns",
+  "families": [
+    "comma_constant_guards_split_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "description": "m2c reads a run of guards that each return a constant, `if (A && B) return 1; if (C && D) return 2;`, as one test that sets the result in commas (GCC puts each `li $v0` in the slot of the branch to the end), and the goto cleanup leaves it as `if ((A && !(v = 1, !(B))) || (C && !(v = 2, !(D)))) { return v; }`, with a leading guard as `v = 1; if (M || (..) || (..)) { return v; }`, and a guard on two calls compared as `if (X && !(t = f(..), v = 3, t == g(..))) { return v; }`. Each is written as the guards it came from, one `return K;` a test, and `if (X && f(..) != g(..)) { return 3; }`. Same paths and values. Case: an N64 camera's wall side test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 441 instructions): 7413 -> 5018, a step of 13153 -> 0 from m2c's draft.",
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v0>@IDENT@) = (?P<k0>\\w+);\\s*if \\((?P<m>[^;{}|]+?) \\|\\| \\((?P<a>[^;{}]+?) && !\\((?P<v>@IDENT@) = (?P<k1>\\w+), !\\((?P<b>[^;{}]+?)\\)\\)\\) \\|\\| \\((?P<c>[^;{}]+?) && !\\((?P=v) = (?P<k2>\\w+), !\\((?P<d>[^;{}]+?)\\)\\)\\)\\) \\{\\s*return (?P=v);\\s*\\}",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "v0",
+            "of": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}if ({m}) {\n{i}    return {k0};\n{i}}\n{i}if (({a}) && ({b})) {\n{i}    return {k1};\n{i}}\n{i}if (({c}) && ({d})) {\n{i}    return {k2};\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\(\\((?P<a>[^;{}]+?) && !\\((?P<v>@IDENT@) = (?P<k1>\\w+), !\\((?P<b>[^;{}]+?)\\)\\)\\) \\|\\| \\((?P<c>[^;{}]+?) && !\\((?P=v) = (?P<k2>\\w+), !\\((?P<d>[^;{}]+?)\\)\\)\\)\\) \\{\\s*return (?P=v);\\s*\\}",
+      "replace": "{i}if (({a}) && ({b})) {\n{i}    return {k1};\n{i}}\n{i}if (({c}) && ({d})) {\n{i}    return {k2};\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<x>[^;{}]+?) && !\\((?P<t>@IDENT@) = (?P<e>[^;{}=]+?), (?P<v>@IDENT@) = (?P<k>\\w+), (?P=t) == (?P<f>[^;{}=]+?)\\)\\) \\{\\s*return (?P=v);\\s*\\}",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}if ({x} && {e} != {f}) {\n{i}    return {k};\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<x>[^;{}]+?) && !\\((?P<t>@IDENT@) = (?P<e>[^;{}=]+?), (?P<v>@IDENT@) = (?P<k>\\w+), \\((?P=t) == (?P<f>[^;{}=]+?)\\)\\)\\) \\{\\s*return (?P=v);\\s*\\}",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{i}if ({x} && {e} != {f}) {\n{i}    return {k};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "comma_constant_guards_split_returns"
+  }
+}
