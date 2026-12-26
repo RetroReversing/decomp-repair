@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_guard_set_goto_end_else_arm",
+  "description": "m2c's guard before the last work of a block, `if (x != K) { v = 1; goto end; } WORK; return v;` with `end: return v;` at the function's end: one `if (x == K) { WORK } else { v = 1; }` that leaves through the shared `return`. The second `return v;` was a reference too many (it moved v's saved register), and the guard's polarity decides the `bnel` with `li` in its slot. branch_polarity turns the arms but keeps the extra return (95, where arm_identical_tail_sink no longer helps). Case: a 194-instruction N64 save loader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 515 -> 95, then arm_identical_tail_sink 0.",
+  "families": [
+    "m2c_guard_set_goto_end_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<c>[^\\n&|]*?(?:&[^\\n&|]+)?) != (?P<k>[^\\n&|<>=()]+)\\) \\{[ \\t]*\\n(?P<i>[ \\t]*)(?P<v>@IDENT@) = (?P<x>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P<L>@IDENT@);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?P<b>[^{}:]*?\\n)(?P=l)return (?P=v);(?=[\\s\\S]*^(?P=L):[ \\t]*\\n[ \\t]*return (?P=v);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{l}if ({c} == {k}) {\n{b}{l}} else {\n{i}{v} = {x};\n{l}}\n{l}goto {L};"
+    }
+  ],
+  "children": {
+    "all": "m2c_guard_set_goto_end_else_arm"
+  }
+}

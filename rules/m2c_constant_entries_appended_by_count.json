@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "m2c_constant_entries_appended_by_count",
+  "description": "Three to six constants stored to every other halfword of a table and then a call given their literal number (`D_800A9870 = 0x355; D_800A9874 = 0x373; .. f(5, 0, 0);`): a menu's lines appended through a counter that starts at 0 at the function's top, `T[n++].id = 0x355; .. f(n, 0, 0);`. GCC folds every subscript, but each `n++` leaves a stale pseudo with a frame slot (a hole in the frame, 0x20 bytes for five) and the counter's `move $sN, $zero` may stay though nothing reads it. An unused second record filled the hole as well and was wrong. Cases, two N64 save functions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 537 -> 515 (the next two steps reach 0) and 611 -> 556 (then passed_frame_object and m2c_refinement, 0).",
+  "families": [
+    "m2c_constant_entries_appended_by_count"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>D_(?P<a0>[0-9A-F]{8})) = (?P<k0>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a1>[0-9A-F]{8}) = (?P<k1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a2>[0-9A-F]{8}) = (?P<k2>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a3>[0-9A-F]{8}) = (?P<k3>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a4>[0-9A-F]{8}) = (?P<k4>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a5>[0-9A-F]{8}) = (?P<k5>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?:0x)?6, ",
+      "where": [
+        {
+          "number_holds": "hex(a1) == hex(a0) + 4 && hex(a2) == hex(a0) + 8 && hex(a3) == hex(a0) + 12 && hex(a4) == hex(a0) + 16 && hex(a5) == hex(a0) + 20"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        }
+      ],
+      "declare": "s16 __count = 0;",
+      "replace": "{l}{g}[__count++].id = {k0};\n{l}{g}[__count++].id = {k1};\n{l}{g}[__count++].id = {k2};\n{l}{g}[__count++].id = {k3};\n{l}{g}[__count++].id = {k4};\n{l}{g}[__count++].id = {k5};\n{l}{f}(__count, "
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>D_(?P<a0>[0-9A-F]{8})) = (?P<k0>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a1>[0-9A-F]{8}) = (?P<k1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a2>[0-9A-F]{8}) = (?P<k2>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a3>[0-9A-F]{8}) = (?P<k3>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a4>[0-9A-F]{8}) = (?P<k4>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?:0x)?5, ",
+      "where": [
+        {
+          "number_holds": "hex(a1) == hex(a0) + 4 && hex(a2) == hex(a0) + 8 && hex(a3) == hex(a0) + 12 && hex(a4) == hex(a0) + 16"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        }
+      ],
+      "declare": "s16 __count = 0;",
+      "replace": "{l}{g}[__count++].id = {k0};\n{l}{g}[__count++].id = {k1};\n{l}{g}[__count++].id = {k2};\n{l}{g}[__count++].id = {k3};\n{l}{g}[__count++].id = {k4};\n{l}{f}(__count, "
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>D_(?P<a0>[0-9A-F]{8})) = (?P<k0>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a1>[0-9A-F]{8}) = (?P<k1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a2>[0-9A-F]{8}) = (?P<k2>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a3>[0-9A-F]{8}) = (?P<k3>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?:0x)?4, ",
+      "where": [
+        {
+          "number_holds": "hex(a1) == hex(a0) + 4 && hex(a2) == hex(a0) + 8 && hex(a3) == hex(a0) + 12"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        }
+      ],
+      "declare": "s16 __count = 0;",
+      "replace": "{l}{g}[__count++].id = {k0};\n{l}{g}[__count++].id = {k1};\n{l}{g}[__count++].id = {k2};\n{l}{g}[__count++].id = {k3};\n{l}{f}(__count, "
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>D_(?P<a0>[0-9A-F]{8})) = (?P<k0>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a1>[0-9A-F]{8}) = (?P<k1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*D_(?P<a2>[0-9A-F]{8}) = (?P<k2>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?:0x)?3, ",
+      "where": [
+        {
+          "number_holds": "hex(a1) == hex(a0) + 4 && hex(a2) == hex(a0) + 8"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        }
+      ],
+      "declare": "s16 __count = 0;",
+      "replace": "{l}{g}[__count++].id = {k0};\n{l}{g}[__count++].id = {k1};\n{l}{g}[__count++].id = {k2};\n{l}{f}(__count, "
+    },
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*extern[ \\t]+s16 @SAME:g@;",
+      "replace": "extern struct { s16 id; s16 other; } {same:g}[];",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_constant_entries_appended_by_count"
+  }
+}

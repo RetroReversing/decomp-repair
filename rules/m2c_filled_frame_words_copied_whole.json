@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_filled_frame_words_copied_whole",
+  "description": "m2c's frame words `sp10`, `sp14`, .. `sp2C`, the first passed by address to the callee that fills them and all of them stored one by one to consecutive words of a parameter: one record, copied whole (`*(Rec *) arg1 = rec;`), read everywhere else through a pointer local set at the top, which is what keeps the record's address in a saved register across the calls. m2c's `&sp10 + 0x12` is a byte offset and becomes one. m2c_frame_word_run_as_record is for words that hold separate values. Case: a 194-instruction N64 save loader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3141 -> 937 after m2c_busy_wait_usec_u64_product and s16_web_widened_with_raw_callee_prototypes.",
+  "families": [
+    "m2c_filled_frame_words_copied_whole"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), [su]32 \\*, 0\\) = (?P<s>sp(?P<a>[0-9A-F]{2,3}));[ \\t]*\\n[^{}&<>+]{60,}\\n[ \\t]*M2C_FIELD\\((?P=p), [su]32 \\*, (?P<n>(?:0x)?[0-9A-F]+)\\) = sp(?P<z>[0-9A-F]{2,3});",
+      "where": [
+        {
+          "number_holds": "hex(z) == hex(a) + hex(n)"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x0*{a}$"
+        }
+      ],
+      "declare": "struct __frame_words { s32 w[{=hex(n) / 4 + 1}]; } __frame_record, *__frame_ptr = &__frame_record;",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "&{s} \\+ (?P<k>(?:0x)?[0-9A-F]+)\\b",
+          "replace": "(u8 *) __frame_ptr + {k}",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "&{s}\\b(?! \\+)",
+          "replace": "((s32 *) __frame_ptr)"
+        }
+      ],
+      "drop_unused": [
+        "s"
+      ],
+      "replace": "{l}*(struct __frame_words *) {p} = __frame_record;"
+    }
+  ],
+  "children": {
+    "all": "m2c_filled_frame_words_copied_whole"
+  }
+}
