@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "loop_if_step_continue_to_else",
+  "description": "Inside a loop, an `if (cond) { ...; i++; continue; }` followed by the rest of the loop body and a matching `i++;` (`if (c) { A; i++; continue; } B; i++;`) rewritten as `if (c) { A; } else { B; } i++;`. On KMC GCC 2.7.2 `-O2 -g`, the `continue` with a duplicated counter step generates an extra branch and misses filling the `beqz $v0, loop; addiu $s2, $s2, 1` delay slot; folding into an `else` arm with one shared `i++;` matches both the branch layout and delay slots. Case: a 101-instruction N64 tokenizer (rainbow-six func_800461FC, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 1145 -> 0.",
+  "families": [
+    "loop_if_step_continue_to_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<cond>[^;{}\\n]+)\\) \\{\\n(?P<arm>[\\s\\S]*?)^[ \\t]*(?P<step>@IDENT@\\+\\+);[ \\t]*\\n[ \\t]*continue;[ \\t]*\\n(?P=ind)\\}(?!\\s*else\\b)\\n(?P<rest>[\\s\\S]*?)^[ \\t]*(?P=step);[ \\t]*\\n(?P<close>[ \\t]*\\})",
+      "where": [
+        {
+          "asm_matches": "(?i)beqz\\s+\\$v0,\\s*\\.L[0-9a-f]+\\n\\s*addiu\\s+\\$s\\d+,\\s*\\$s\\d+,\\s*1\\b"
+        }
+      ],
+      "replace": "{ind}if ({cond}) {\n{arm}{ind}} else {\n{rest}{ind}}\n{ind}{step};\n{close}"
+    }
+  ],
+  "children": {
+    "all": "loop_if_step_continue_to_else"
+  }
+}
