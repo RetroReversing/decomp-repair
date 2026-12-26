@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_guarded_clear_u8_inline_predicate",
-  "description": "m2c's inlined \"may the buttons be read again\" helper, `v = 1; if (G != 0) { v = 0; if (!(f() & K)) { G = 0; v = 1; } }` then `if (!(v & 0xFF))` or `if ((v & 0xFF))`, written as the call of a `static inline u8` predicate in the test itself, `if (!__G_cleared())`, with a `return` for each arm. The target makes 0 or 1 in a register in every arm, masks it with `andi 0xFF` and tests it; a plain word local takes a saved register, and a local that holds the predicate's result loses the `andi`. Case: a 310-instruction N64 menu loop driven by the analog stick (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 2887 -> 2157 in the greedy chain that takes m2c's draft from 6449 to 0.",
+  "description": "m2c's inlined \"may the buttons be read again\" helper, `v = 1; if (G != 0) { v = 0; if (!(f() & K)) { G = 0; v = 1; } }` then `if (!(v & 0xFF))` or `if ((v & 0xFF))`, written as the call of a `static inline u8` predicate in the test itself, `if (!__G_cleared())`, with a `return` for each arm. The target makes 0 or 1 in a register in every arm, masks it with `andi 0xFF` and tests it; a plain word local takes a saved register, and a local that holds the predicate's result loses the `andi`. Case: a 310-instruction N64 menu loop driven by the analog stick (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 2887 -> 2157 in the greedy chain that takes m2c's draft from 6449 to 0. One assignment that names neither local nor global may stand between the block and the test (m2c writes the branch's delay slot there, `w = s & 0xFF;`): it goes above the call; and the test may have single brackets, `if (v & 0xFF)`. A 427-instruction N64 save-slot menu has three such tests: 18392 -> 18097 on m2c's untouched draft.",
   "families": [
     "m2c_guarded_clear_u8_inline_predicate"
   ],
@@ -11,14 +11,14 @@
   "order": 63,
   "sites": [
     {
-      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 1;\\s*if \\((?P<g>@IDENT@) != 0\\) \\{\\s*(?P=v) = 0;\\s*if \\(!\\((?P<f>@IDENT@)\\(\\) & (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\) \\{\\s*(?P=g) = 0;\\s*(?P=v) = 1;\\s*\\}\\s*\\}\\s*if \\((?P<n>!?)\\((?P=v) & 0xFF\\)",
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 1;\\s*if \\((?P<g>@IDENT@) != 0\\) \\{\\s*(?P=v) = 0;\\s*if \\(!\\((?P<f>@IDENT@)\\(\\) & (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)\\) \\{\\s*(?P=g) = 0;\\s*(?P=v) = 1;\\s*\\}\\s*\\}\\s*(?P<mid>(?:(?![^;\\n]*\\b(?:(?P=v)|(?P=g))\\b)@IDENT@ = [^;{}()=\\n]+;\\s*)?)if \\((?P<n>!?)(?:\\((?P=v) & 0xFF\\)|(?P=v) & 0xFF)(?=\\))",
       "where": [
         {
           "asm_matches": "^andi \\$\\w+, \\$\\w+, {k}\\nbnezl? \\$\\w+, [^\\n]*\\n(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\nlui (?P<a>\\$\\w+), %hi\\({g}\\)\\nsb \\$zero, %lo\\({g}\\)\\((?P=a)\\)\\naddiu (?P=r), \\$zero, 0x1\\n(?:\\S+:\\n)?andi (?P=r), (?P=r), 0xFF"
         }
       ],
       "declare_above": "static inline u8 __{g}_cleared(void) { if ({g} != 0) { if (!({f}() & {k})) { {g} = 0; return 1; } return 0; } return 1; }",
-      "replace": "{i}if ({n}__{g}_cleared()",
+      "replace": "{i}{mid}if ({n}__{g}_cleared()",
       "drop_unused": [
         "v"
       ]

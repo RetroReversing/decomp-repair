@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_literal_flag_words_masked_tests_u8",
+  "description": "m2c's flags `s32 f;`, only ever set to 0 or 1 and tested as `f & 0xFF`: `u8` locals, all of a function's in one child, with the bitwise tests m2c makes of them, `(f & (x == 0))` and `(f | (x != 0))`, as the `&&` and `||` they were. GCC folds those back to one `and`/`or` with no mask because every set is known, and keeps `andi 0xFF` in a plain test; the types alone or the operators alone move other registers. masked_read_word_local_byte narrows one flag at a time. Case: a 427-instruction N64 save-slot menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with four such flags: 1775 -> 0 from its exact source with the flags as m2c writes them.",
+  "families": [
+    "m2c_literal_flag_words_masked_tests_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?:s32|int) (?P<v>@IDENT@);(?=[\\s\\S]*?\\b(?P=v) & 0xFF\\b)(?![\\s\\S]*?(?<![\\w.>])(?P=v) (?:[-+|&^*/%]|<<|>>)?= (?![01];))(?![\\s\\S]*?(?:&(?P=v)\\b|\\b(?P=v)(?:\\+\\+|--)|(?:\\+\\+|--)(?P=v)\\b))",
+      "replace": "{i}u8 {v};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\({v} & \\((?P<y>[^()&|=!<>]+(?:==|!=) 0)\\)\\)",
+          "replace": "({v} && {y})",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\({v} \\| \\((?P<z>[^()&|=!<>]+(?:==|!=) 0)\\)\\)",
+          "replace": "({v} || {z})",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_literal_flag_words_masked_tests_u8"
+  }
+}

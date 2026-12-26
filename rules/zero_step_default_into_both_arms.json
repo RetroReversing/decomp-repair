@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "zero_step_default_into_both_arms",
+  "description": "A step that is given a value when it is zero and then added, `if (d == 0) { d = 1; } s += d;`, written with the sum in both arms, `if (d != 0) { s += d; } else { d = 1; s += 1; }`. The same program; the target adds the register in one arm and the constant in the other (`addu $s1, $s1, $a3` just before `addiu $s1, $s1, 1`), and the one sum after the join gives a second pseudo. Case: a 427-instruction N64 save-slot menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 225 -> 0 as the last step (a menu that skips the slot being copied).",
+  "families": [
+    "zero_step_default_into_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<d>@IDENT@) == 0\\) \\{\\s*(?P=d) = (?P<k>[1-9]\\d*);\\s*\\}\\s*?\\n[ \\t]*(?P<s>@IDENT@) \\+= (?P=d);",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), (?P=r), \\$\\w+\\n(?:\\S+:\\n)?addiu (?P=r), (?P=r), {=k:x}$"
+        }
+      ],
+      "replace": "{i}if ({d} != 0) {\n{i}    {s} += {d};\n{i}} else {\n{i}    {d} = {k};\n{i}    {s} += {k};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "zero_step_default_into_both_arms"
+  }
+}
