@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "frame_vector_first_element_dropped",
+  "description": "A three-float frame vector whose first element is stored and never read: m2c drops the stores and declares the array from element 1, `f32 sp14[2];`, where the target stores to 0x10($sp) beside 0x14 and 0x18. The vector is `f32 sp10[3]` again, every subscript one higher, and the lost store is written where the draft has what it held: the third component of a cross product from the two the draft kept (`(A[1] * B[2]) - (A[2] * B[1])`), the global 4 bytes below the one element 1 copies, or the difference of products computed just before element 1's.",
+  "families": [
+    "frame_vector_first_element_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)f32 sp(?P<b>[0-9A-F]+)\\[2\\];",
+      "where": [
+        {
+          "asm_matches": "^swc1 \\$\\w+, 0x{=hex(b) - 4:X}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{l}f32 sp{=hex(b) - 4:X}[3];",
+      "substitute": [
+        {
+          "region": "after",
+          "optional": true,
+          "match": "(?P<t>@IDENT@) = (?=\\((?P<A>\\w+)\\[2\\] \\* (?P<B>\\w+)\\[0\\]\\) - \\((?P=A)\\[0\\] \\* [^;()]+\\);\\s*sp{b}\\[0\\] = (?P=t);\\s*sp{b}\\[1\\] = )",
+          "replace": "sp{=hex(b) - 4:X}[0] = ({A}[1] * {B}[2]) - ({A}[2] * {B}[1]);\n        {t} = "
+        },
+        {
+          "region": "after",
+          "optional": true,
+          "match": "(?P<y>@IDENT@) = \\*\\(&D_(?P<d>[0-9A-F]{8}) \\+ (?P<v>@IDENT@)\\);(?=\\s*[^;{}]*;\\s*sp{b}\\[0\\] = (?P=y);)",
+          "replace": "{y} = *(&D_{d} + {v});\n    sp{=hex(b) - 4:X}[0] = *(&D_{=hex(d) - 4:08X} + {v});"
+        },
+        {
+          "region": "after",
+          "optional": true,
+          "match": "(?P<x>@IDENT@) = (?P<e>\\([^;{}]*\\) - \\([^;{}]*\\));(?=\\s*(?P<z>@IDENT@) = [^;{}]*;\\s*sp{b}\\[0\\] = (?P=z);)",
+          "replace": "{x} = {e};\n    sp{=hex(b) - 4:X}[0] = {x};"
+        },
+        {
+          "region": "after",
+          "match": "\\bsp{b}\\[(?P<i>[01])\\]",
+          "replace": "sp{=hex(b) - 4:X}[{=i + 1}]"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "frame_vector_first_element_dropped"
+  }
+}
