@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_call_masked_by_halfword_bits_callee_u16",
+  "description": "A callee m2c declares `s32 f();` though the function only tests bits of a halfword of its result, `f() & 0xD000`: the prototype returns `u16`. combine folds the conversion into the `andi`, so the code around the call is the same, but it is one more instruction while loop.c compares a loop's length with what a hoisted constant saves; with the word prototype a float constant used twice leaves the loop, takes `$f24` and grows the frame. The call may stand in a `static inline` predicate already. m2c_masked_call_result_callee_u16 is the visible `& 0xFFFF`. Case: a 347-instruction N64 viewer screen (KMC GCC 2.7.2 -mips3 -O2), one of five new steps from m2c's draft (13793) to 0: left out 0 -> 1032.",
+  "families": [
+    "m2c_call_masked_by_halfword_bits_callee_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^;{}()]*)\\) & (?P<k>0x[0-9A-F]{1,4})\\b",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\nandi \\$\\w+, \\$v0, {k}$"
+        }
+      ],
+      "in": "helpers",
+      "present": true,
+      "replace": "{f}({a}) & {k}"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^;{}()]*)\\) & (?P<k>0x[0-9A-F]{1,4})\\b",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\nandi \\$\\w+, \\$v0, {k}$"
+        }
+      ],
+      "present": true,
+      "replace": "{f}({a}) & {k}"
+    },
+    {
+      "match": "^(?P<x>[ \\t]*(?:extern )?)(?:s32|M2C_UNK) (?P<f2>@SAME:f@)\\(",
+      "in": "declarations",
+      "required": true,
+      "replace": "{x}u16 {f2}("
+    }
+  ],
+  "children": {
+    "all": "m2c_call_masked_by_halfword_bits_callee_u16"
+  }
+}

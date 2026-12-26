@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_screen_loop_returning_arms_nested_while",
+  "description": "m2c's draft of a screen with two endless loops, an outer one that sets a page up and an inner one that draws it and reads the pad, whose tests each end the function: `loop_1: SETUP loop_2: DRAW if (!(ready)) { block_13: if (next()) { TAIL; goto loop_1; } goto loop_2; } if (!(A)) { if (!(B)) { if (!(C)) { goto block_13; } ARM_C } ARM_B } ARM_A`, written as `while (1) { SETUP while (1) { DRAW if (ready) { if (A) { ARM_A } if (B) { ARM_B } if (C) { ARM_C } } if (next()) { TAIL; break; } } }`. The arms and the tail stand inside the inner loop: loop.c moves the returning arms behind it in the target's order, and counts the tail's instructions when it decides which constants leave the loop (the tail after the loop instead costs a hoisted float and a larger frame, 0 -> 1032). Two or three tests. Case: a 347-instruction N64 viewer screen (KMC GCC 2.7.2 -mips3 -O2), one of five new steps from m2c's draft (13793) to 0: 13793 -> 8019 alone, where goto_draft_restructured, which leaves the arms and the tail behind labels, gives 9283.",
+  "families": [
+    "m2c_goto_screen_loop_returning_arms_nested_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)?(?P<L1>loop_\\d+):(?P<head>[^{}]*?)\\n[ \\t]*(?P<L2>loop_\\d+):(?P<body>[\\s\\S]*?)\\n[ \\t]*if \\(!\\((?P<c>[^\\n]+)\\)\\) \\{\\s*(?P<B>block_\\d+):\\s*if \\((?P<x>[^\\n]+)\\) \\{(?P<tail>[^{}]*?)\\n[ \\t]*goto (?P=L1);\\s*\\}\\s*goto (?P=L2);\\s*\\}\\s*if \\(!\\((?P<c1>[^\\n]+)\\)\\) \\{\\s*if \\(!\\((?P<c2>[^\\n]+)\\)\\) \\{\\s*if \\(!\\((?P<c3>[^\\n]+)\\)\\) \\{\\s*goto (?P=B);\\s*\\}(?P<a3>[^{}]*?\\breturn\\b[^;{}]*;)\\s*\\}(?P<a2>[^{}]*?\\breturn\\b[^;{}]*;)\\s*\\}(?P<a1>[^{}]*?\\breturn\\b[^;{}]*;)",
+      "replace": "    while (1) {{head}\n        while (1) {{body}\n            if (({c})) {\n                if ({c1}) {{a1}\n                }\n                if ({c2}) {{a2}\n                }\n                if ({c3}) {{a3}\n                }\n            }\n            if ({x}) {{tail}\n                break;\n            }\n        }\n    }"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)?(?P<L1>loop_\\d+):(?P<head>[^{}]*?)\\n[ \\t]*(?P<L2>loop_\\d+):(?P<body>[\\s\\S]*?)\\n[ \\t]*if \\(!\\((?P<c>[^\\n]+)\\)\\) \\{\\s*(?P<B>block_\\d+):\\s*if \\((?P<x>[^\\n]+)\\) \\{(?P<tail>[^{}]*?)\\n[ \\t]*goto (?P=L1);\\s*\\}\\s*goto (?P=L2);\\s*\\}\\s*if \\(!\\((?P<c1>[^\\n]+)\\)\\) \\{\\s*if \\(!\\((?P<c2>[^\\n]+)\\)\\) \\{\\s*goto (?P=B);\\s*\\}(?P<a2>[^{}]*?\\breturn\\b[^;{}]*;)\\s*\\}(?P<a1>[^{}]*?\\breturn\\b[^;{}]*;)",
+      "replace": "    while (1) {{head}\n        while (1) {{body}\n            if (({c})) {\n                if ({c1}) {{a1}\n                }\n                if ({c2}) {{a2}\n                }\n            }\n            if ({x}) {{tail}\n                break;\n            }\n        }\n    }"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_screen_loop_returning_arms_nested_while"
+  }
+}
