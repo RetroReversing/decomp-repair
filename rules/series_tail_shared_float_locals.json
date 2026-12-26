@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "series_tail_shared_float_locals",
+  "description": "The two arms of a sine's series, `return x + (c * ((f32) (E)));` and `s = x + (t * ((f32) (E)));`: the narrowed series in one float local that both arms set, the second arm's product back in its own cube local, and the converted quotient (`d = (f64) ((f32) n);`) in that same local instead of a double, first in both its products. Each step alone is worse or a few points; together they are the allocation of SN GCC 2.8.1's target.",
+  "families": [
+    "series_tail_shared_float_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead3>[ \\t]*)(?P<d>@IDENT@) = \\(f64\\) \\(\\(f32\\) (?P<n>@IDENT@)\\);(?P<mid>[^{}]*?)\\n(?P<l4>[ \\t]*)(?P<t>@IDENT@) = (?P<x4>@IDENT@) \\* (?!(?P=x4)\\b)(?P<xx>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f64|double"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "\\((?P<k>\\(\\*\\(\\(f64 \\*\\) \\w+\\)\\)|[0-9][\\w.+-]*) \\* {d}\\)",
+          "replace": "(((f64) {t}) * {k})",
+          "optional": true
+        },
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>&]){d}\\b",
+          "replace": "((f64) {t})"
+        }
+      ],
+      "drop_unused": [
+        "d"
+      ],
+      "must_vanish": [
+        "d"
+      ],
+      "replace": "{lead3}{t} = {n};{mid}\n{l4}{t} = {x4} * {xx};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<x>@IDENT@) \\+ \\((?P<t1>@SAME:t@) \\* \\(\\(f32\\) \\((?P<e>[^;{}\\n]+)\\)\\)\\);",
+      "declare": "f32 __series;",
+      "replace": "{lead}__series = {e};\n{lead}{t1} = {t1} * __series;\n{lead}{s} = {x} + {t1};"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)return (?P<x2>@IDENT@) \\+ \\((?P<c2>@IDENT@) \\* \\(\\(f32\\) \\((?P<e2>[^;{}\\n]+)\\)\\)\\);",
+      "declare": "f32 __series;",
+      "replace": "{lead2}__series = {e2};\n{lead2}return {x2} + {c2} * __series;"
+    }
+  ],
+  "children": {
+    "all": "series_tail_shared_float_locals",
+    "require_all_sites": true
+  }
+}

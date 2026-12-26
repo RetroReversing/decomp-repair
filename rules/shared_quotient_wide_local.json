@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "shared_quotient_wide_local",
+  "description": "A narrow local that holds a clamp's result in some switch cases and a quotient passed to a call in others (`level = (a * b) / 127; f(p, level, d);`): the quotients get one 32-bit local of their own. Inside one block GCC 2.8's combine leaves the narrow local's quotient a block-local value, which local-alloc puts in the first saved register before global-alloc places the function's main pointer there; one wide local shared by the cases is allocated after it.",
+  "families": [
+    "shared_quotient_wide_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>\\([^;{}\\n=]+\\) / [^;{}\\n=]+);(?P<rest>(?:\\n[^;{}\\n]*;)?(?:\\n[^;{}\\n]*;)?(?:\\n[^;{}\\n]*;)?\\n[^;{}\\n]*\\([^;{}\\n]*?)\\b(?P=v)\\b(?P<tail>[^;{}\\n]*\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s16|short|s8|u8|u16"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{v} = \\w+;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        }
+      ],
+      "declare": "s32 __wide_{v};",
+      "replace": "{lead}__wide_{v} = {e};{rest}__wide_{v}{tail}"
+    }
+  ],
+  "children": {
+    "all": "shared_quotient_wide_local"
+  }
+}

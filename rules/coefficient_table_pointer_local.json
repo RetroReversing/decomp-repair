@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "coefficient_table_pointer_local",
+  "description": "A polynomial over a float table's elements (`((T[4] * y) + T[3]) * y + T[2]`), the table read through a pointer local set just before it (`tab = T; .. tab[4] ..`). Under -mno-split-addresses SN GCC 2.8.1 forms a named table's address at the first element it reads (T + 0x20, the others at negative offsets); a target that forms the table's start and loads 0x20, 0x18, 0x10 from it read a pointer.",
+  "families": [
+    "coefficient_table_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1",
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stmt>(?:@IDENT@\\s*=|return\\b)[^;{}\\n]*?\\b(?P<t>D_@IDENT@|@IDENT@)\\[(?P<k>[2-9])\\][^;{}\\n]*?\\b(?P=t)\\[\\d+\\][^;{}\\n]*?\\b(?P=t)\\[\\d+\\][^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<elt>f64|f32|double|float) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({t}\\)\\nl[dw]c1 \\$\\w+, 0x[0-9A-Fa-f]+\\((?P=r)\\)"
+        }
+      ],
+      "declare": "{type_of:elt} *__tab_{t};",
+      "substitute": [
+        {
+          "group": "stmt",
+          "match": "\\b{t}\\[",
+          "replace": "__tab_{t}["
+        },
+        {
+          "region": "block",
+          "match": "\\b{t}\\[(?=\\d+\\][^;{}\\n]*;)",
+          "replace": "__tab_{t}[",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}__tab_{t} = {t};\n{lead}{stmt}"
+    }
+  ],
+  "children": {
+    "all": "coefficient_table_pointer_local"
+  }
+}

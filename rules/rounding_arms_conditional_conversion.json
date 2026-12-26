@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "rounding_arms_conditional_conversion",
+  "description": "SGI libm's ROUND written by a draft with a float local: `if (0.0f <= t) { r = t + a; } else { r = t - b; } n = (s32) r;` as the macro's one conversion of a conditional, `n = (s32) ((0.0f <= t) ? (t + a) : (t - b));`.",
+  "families": [
+    "rounding_arms_conditional_conversion"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "trunc.w.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<r>@IDENT@) = (?P<a>[^;{}\\n]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=r) = (?P<b>[^;{}\\n]+);\\s*\\}\\s*(?P<n>@IDENT@) = \\((?P<ty>s32|int)\\) (?P=r);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "f32|float|f64|double"
+          }
+        }
+      ],
+      "drop_unused": [
+        "r"
+      ],
+      "must_vanish": [
+        "r"
+      ],
+      "replace": "{lead}{n} = ({ty}) (({c}) ? ({a}) : ({b}));"
+    }
+  ],
+  "children": {
+    "all": "rounding_arms_conditional_conversion"
+  }
+}
