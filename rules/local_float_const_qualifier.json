@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "local_float_const_qualifier",
+  "description": "Adds `const` to a local float variable initialized from a numeric literal (`f32 c = 70.0f;` -> `const f32 c = 70.0f;`) when the variable is read elsewhere in the function and never reassigned, incremented/decremented, or address-taken. Under KMC GCC 2.7.2 `-O2 -g`, `TREE_READONLY` changes register allocation and instruction scheduling around float divisions and calls, letting a read-only local float constant live in the right register/slot where plain `f32` does not. Case: rainbow-six `func_8003BDEC` (178 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `f32 c70 = 70.0f;` -> `const f32 c70 = 70.0f;` turns the near-match into an exact match (score `0`).",
+  "families": [
+    "local_float_const_qualifier",
+    "local_float_const_qualifier_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "ldc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>f32|f64|float|double)[ \\t]+(?P<var>@IDENT@)(?P<rest>[ \\t]*=[ \\t]*-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?[fF]?[ \\t]*;)",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>&]){var}[ \\t]*(?:[-+*/|&^]=|=(?!=)|\\+\\+|--)|(?:\\+\\+|--)\\s*{var}\\b|&[ \\t]*{var}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "has": "(?<![\\w.>&]){var}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}const {ty} {var}{rest}"
+    }
+  ],
+  "children": {
+    "all": "local_float_const_qualifier",
+    "each": {
+      "family": "local_float_const_qualifier_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
