@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "word_sign_test_as_bit_field",
+  "description": "A loaded word's sign used as a 0 or 1, `T[*(s32 *) p < 0]`, where the target makes it with `slti $r, $r, 0` and ours with `srl $r, $r, 31`: the test read as a one-bit field at the top of the word, `((struct { u32 b : 1; u32 rest : 31; } *) p)->b != 0`. Same value on a big-endian machine. SN GCC 2.8.1 as C (its C++ front end gives the shift). func_802217EC (N64, sn-n64-281): 200 -> 0.",
+  "families": [
+    "word_sign_test_as_bit_field"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>[\\[(,=]|\\breturn\\b)(?P<sp>\\s*)\\*\\s*\\(\\s*(?:s32|int)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*<\\s*0(?=\\s*[\\]),;])",
+      "where": [
+        {
+          "asm_matches": "slti\\s+(?P<r>\\$\\w+), (?P=r), 0x0\\b"
+        }
+      ],
+      "replace": "{open}{sp}((struct { u32 b : 1; u32 rest : 31; } *) {p})->b != 0"
+    }
+  ],
+  "children": {
+    "all": "word_sign_test_as_bit_field"
+  }
+}
