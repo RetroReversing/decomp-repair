@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "word_table_read_as_byte_rows",
+  "description": "A table declared with word elements (`extern s32 T[][21];`) whose rows the code also steps by bytes, `*(u8 *) ((u8 *) T + (i * 0x54 + e))`, declared with byte elements, those accesses written `T[i][e]`. m2c gives a table it only knows by its address a word type, so the byte offset of the row it read (`+ 0x15` a pass) was taken for a count of words and came out four times too long. KMC GCC 2.7.2, a character screen's input: 3180 -> 2342, then element_address_local_written_out 491.",
+  "families": [
+    "word_table_read_as_byte_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(u8 \\*\\) ?\\(\\(u8 \\*\\) ?(?P<t>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* (?P<k>0x[0-9A-Fa-f]+|\\d+) \\+ (?P<e>[^();{}\\n]*(?:@PARENS@[^();{}\\n]*)?)\\)\\)",
+      "replace": "{t}[{i}][{e}]"
+    },
+    {
+      "match": "(?:\\((?:void|u8|s8) \\*\\) ?){1,2}\\(\\(u8 \\*\\) ?@SAME:t@ \\+ \\((?P<i>@IDENT@) \\* @SAME:k@ \\+ (?P<e>[^();{}\\n]*(?:@PARENS@[^();{}\\n]*)?)\\)\\)",
+      "companion": true,
+      "replace": "&{same:t}[{i}][{e}]"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:s32|u32|int)[ \\t]+@SAME:t@\\[\\]\\[(?P<n>0x[0-9A-Fa-f]+|\\d+)\\][ \\t]*;",
+      "where": [
+        {
+          "number_holds": "n * 4 == {same:k}"
+        }
+      ],
+      "replace": "extern s8 {same:t}[][{n}];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "word_table_read_as_byte_rows"
+  }
+}
