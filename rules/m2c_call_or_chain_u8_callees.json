@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_call_or_chain_u8_callees",
+  "description": "Three calls' results or'ed together and tested as a byte, `t = f(); t2 = t | g(); if ((t2 | h()) & 0xFF) {`: a `u8` stepped with `|=` over callees that return `u8` (`t = f(); t |= g(); t |= h(); if (t) {`). With word results combine ties the masked value to the sum's own register (`andi $s0, $s0, 0xff`), with byte callees it is a value of its own (`andi $v0, $s0, 0xff`); the locals or the prototypes alone change nothing or are worse. Case: a 186-instruction N64 menu loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 4306 -> 4296 from the best, 10 -> 0 at the end.",
+  "families": [
+    "m2c_call_or_chain_u8_callees"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "or"
+      ]
+    },
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<f>@IDENT@)(?P<fa>@PARENS@);[ \\t]*\\n[ \\t]*(?:(?P<u>@IDENT@) = (?P=t) \\| (?P<g>@IDENT@)(?P<ga>@PARENS@);[ \\t]*\\n[ \\t]*if \\(\\((?P=u) \\| (?P<h>@IDENT@)(?P<ha>@PARENS@)\\) & 0xFF\\))",
+      "replace": "{i}{t} = {f}{fa};\n{i}{t} |= {g}{ga};\n{i}{t} |= {h}{ha};\n{i}if ({t})",
+      "required": true,
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)s32 @SAME:t@;",
+      "replace": "{i}u8 {same:t};",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x>(?:extern )?)s32 (?=@SAME:f@\\([^;{}]*\\);)",
+      "replace": "{x}u8 ",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x>(?:extern )?)s32 (?=@SAME:g@\\([^;{}]*\\);)",
+      "replace": "{x}u8 ",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x>(?:extern )?)s32 (?=@SAME:h@\\([^;{}]*\\);)",
+      "replace": "{x}u8 ",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_call_or_chain_u8_callees"
+  }
+}
