@@ -8,6 +8,9 @@
 //! * [`list_loops`]: `if (a != NULL) { p = a; do { .. p = p->next; .. } while (p != NULL); }` is
 //!   `for (p = a; p != NULL; p = p->next) { .. }`, and lists walked one after the other share their pointer.
 //! * [`one_value_at_label`]: every way to a label sets `v = &T + 1` but one, which sets a local nothing reads to that: `v` too.
+//! * [`one_step_at_label`]: `i += 1; if (a) return; goto next; .. i += 1; next: ..`, a count each way to a label makes, is made there.
+//! * [`search_loops`]: `for (;;) { if (a) { ..; if (b) { ..; if (++i >= 5) break; continue; } break; } break; }` is
+//!   `for (i = 0; i < 5; i++) { if (!a) break; ..; if (!b) break; .. }`.
 //! * [`steps_in_header`]: `for (..; i++) { ..; p++; }` is `for (..; i++, p++) { .. }`.
 use super::c_tree::*;
 use super::loop_inductions::*;
@@ -263,6 +266,114 @@ pub fn steps_in_header(body: &mut Vec<S>, cx: &Cx) -> bool {
     any
 }
 
+/// `i += 1;` before a label and before every jump to it, with nothing between that reads `i`: once, after the label.
+pub fn one_step_at_label(body: &mut Vec<S>, cx: &Cx) {
+    fn labels(b: &[S], out: &mut Vec<(String, (String, i64))>, cx: &Cx) {
+        for k in 0..b.len() {
+            bodies(&b[k]).into_iter().for_each(|b| labels(b, out, cx));
+            if let (Some(x), Some(S::Label(l))) = (step_of(&b[k], cx).filter(|x| cx.is_local(&x.0)), b.get(k + 1)) {
+                out.push((l.clone(), x));
+            }
+        }
+    }
+    /// The step made on the way to a jump at `k` of the same list.
+    fn made(b: &[S], k: usize, x: &(String, i64), cx: &Cx) -> Option<usize> {
+        let at = (0..k).rev().find(|&j| times(&b[j..j + 1], &x.0) > 0)?;
+        let mut open = false;
+        each(&b[at..k], &mut |s| open |= matches!(s, S::Label(_) | S::Goto(_) | S::Break | S::Continue));
+        (!open && step_of(&b[at], cx).as_ref() == Some(x)).then_some(at)
+    }
+    fn go(b: &mut Vec<S>, l: &str, x: &(String, i64), cx: &Cx, change: bool) -> bool {
+        let mut k = 0;
+        while k < b.len() {
+            if !bodies_mut(&mut b[k]).into_iter().all(|b| go(b, l, x, cx, change)) {
+                return false;
+            }
+            if matches!(&b[k], S::Goto(n) if n == l) {
+                let Some(at) = made(b, k, x, cx) else { return false };
+                if change {
+                    b.remove(at);
+                    k -= 1;
+                }
+            }
+            if change && matches!(&b[k], S::Label(n) if n == l) {
+                b.swap(k - 1, k);
+            }
+            k += 1;
+        }
+        true
+    }
+    let mut found = vec![];
+    labels(body, &mut found, cx);
+    for (l, x) in found {
+        let mut jumps = 0;
+        each(body, &mut |s| jumps += matches!(s, S::Goto(n) if *n == l) as usize);
+        if jumps > 0 && go(body, &l, &x, cx, false) {
+            go(body, &l, &x, cx, true);
+        }
+    }
+}
+
+/// A loop that leaves at each test that fails, its count kept where the last one holds: counted from the top.
+pub fn search_loops(body: &mut Vec<S>, cx: &Cx, keep: &Names) -> bool {
+    /// `if (c) { ..; continue; } break;` at the end: what goes on is not in an arm.
+    fn flat(b: &mut Vec<S>) -> bool {
+        let mut any = false;
+        loop {
+            let arm = match &b[..] {
+                [.., S::If(_, x, y), S::Break] if y.is_empty() && ends(x) => 2,
+                [.., S::If(_, x, y)] if y[..] == [S::Break] && ends(x) => 1,
+                _ => return any,
+            };
+            b.truncate(b.len() + 1 - arm);
+            let Some(S::If(c, x, _)) = b.pop() else { unreachable!() };
+            b.push(S::If(not(&c), vec![S::Break], vec![]));
+            b.extend(x);
+            any = true;
+        }
+    }
+    let whole = body.clone();
+    fn go(b: &mut Vec<S>, whole: &[S], cx: &Cx, keep: &Names) -> bool {
+        let mut any = false;
+        for k in 0..b.len() {
+            bodies_mut(&mut b[k]).into_iter().for_each(|x| any |= go(x, whole, cx, keep));
+            let S::Loop(l) = &b[k] else { continue };
+            let mut l = l.clone();
+            if !flat(&mut l) {
+                continue;
+            }
+            if l.last() == Some(&S::Continue) {
+                l.pop();
+            }
+            let Some((at, i)) = l.iter().enumerate().find_map(|(at, s)| step_of(s, cx).filter(|x| x.1 == 1 && !keep.contains(&x.0) && cx.is_local(&x.0) && cx.vars[&x.0].ptr == 0).map(|x| (at, x.0))) else { continue };
+            // the way out at the end: `i + 1 >= 5` before the step, `i >= 5` after it
+            let most = |k: usize| {
+                let S::If(E::Bin(">=" | "==", a, n), x, y) = &l[k] else { return None };
+                let from = Lin::atom(id(&i)).add(&cx.lin(&num(if k < at { 1 } else { 0 })), 1);
+                (x[..] == [S::Break] && y.is_empty() && cx.lin(a) == from).then(|| cx.lin(n).constant()).flatten()
+            };
+            let Some((out, n)) = (0..l.len()).rev().find_map(|k| Some((k, most(k)?))) else { continue };
+            let (first, last) = (at.min(out), at.max(out));
+            let starts = b[..k].iter().rev().find(|s| times(std::slice::from_ref(*s), &i) > 0).and_then(|s| set(s)).filter(|x| x.0 == i).and_then(|x| cx.lin(x.1).constant());
+            // nothing outside the loop reads it, but for the values it is given
+            let outside = times(whole, &i) - times(&b[k..k + 1], &i);
+            let given = times_set(whole, &i) - times_set(&b[k..k + 1], &i);
+            if starts.map_or(true, |s| s >= n) || outside != given || times_set(&l, &i) != 1 || has_continue(&l) || times(&l[first + 1..last], &i) + times(&l[last + 1..], &i) > 0 {
+                continue;
+            }
+            let step = l[at].clone();
+            l.remove(last);
+            l.remove(first);
+            l.insert(0, S::If(bin(">=", id(&i), num(n)), vec![S::Break], vec![]));
+            l.push(step);
+            b[k] = S::Loop(l);
+            any = true;
+        }
+        any
+    }
+    go(body, &whole, cx, keep)
+}
+
 /// Loops over a list, tested before the first pass by the `if` around them.
 pub fn list_loops(body: &mut Vec<S>, cx: &Cx, keep: &Names) -> bool {
     let mut walked: Vec<String> = vec![];
@@ -353,5 +464,77 @@ pub fn one_value_at_label(body: &mut Vec<S>, cx: &Cx) {
         if ways[0] > 0 && ways[1] > 0 && ways[2] == 0 {
             put(body, &l, &v, &x);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::modules::typed_record_loops::variants;
+
+    /// Children with the white space of one line, for a target that has `asm`'s instructions.
+    fn run(source: &str, asm: &str) -> Vec<String> {
+        let cs = |s: &str| s.chars().collect::<Vec<char>>();
+        variants(&cs(source), &cs("func_1"), &[], &cs(asm)).into_iter().map(|x| x.1.into_iter().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")).collect()
+    }
+
+    const LISTS: &str = "void *grab(s32);\ns32 func_1(void *arg0) {\n    void *p;\n    void *q;\n    void *rows;\n    s32 n;\n\n    n = 0;\n    if (arg0 != NULL) {\n        p = arg0;\n        do {\n            p = *(void **) ((s8 *) p + 0x20);\n            n++;\n        } while (p != NULL);\n    }\n    rows = grab(n * 8);\n    n = 0;\n    if (arg0 != NULL) {\n        q = arg0;\n        do {\n            *(void **) ((s8 *) rows + n * 8 + 4) = q;\n            *(s32 *) ((s8 *) rows + n * 8) = *(s32 *) ((s8 *) q + 0x14);\n            q = *(void **) ((s8 *) q + 0x20);\n            n++;\n        } while (q != NULL);\n    }\n    return n;\n}\n";
+    const OWN: &str = "s32 grab(s32);\ns32 func_1(s32 *keys, s32 n) {\n    s32 t;\n    s32 v;\n    s32 i;\n    s32 last;\n\n    t = grab(0x100);\n    last = keys[0];\n    *(s32 *) ((s8 *) t + 8) = last;\n    v = t;\n    for (i = 1; i < n; i++) {\n        if (keys[i] != last) {\n            v += 0x10;\n            last = keys[i];\n            *(s32 *) ((s8 *) v + 8) = last;\n        }\n        *(s32 *) ((s8 *) v + 0xC) = i;\n    }\n    return t;\n}\n";
+    const WALK: &str = "extern s32 D_80010000;\nvoid put(s32, s32);\nvoid func_1(s32 n) {\n    s32 i;\n    void *p;\n\n    i = 0;\n    p = (u8 *) &D_80010000;\n    do {\n        put(*(s32 *) ((s8 *) p + 0), *(s16 *) ((s8 *) p + 4));\n        *(s16 *) ((s8 *) p + 6) = i;\n        i += 1;\n        p = (s8 *) p + 0xC;\n    } while (i < 8);\n}\n";
+    const SEARCH: &str = "extern s32 gHits;\nextern s32 gStep;\nextern s32 gSum;\nvoid func_1(void) {\n    s32 *a;\n    s32 *b;\n    s32 i;\n\n    a = &gHits;\n    i = 0;\n    for (;;) {\n        if (*(s32 *) ((s8 *) a + 0x1C) != -1) {\n            b = &gStep + 1;\n            if (*(s32 *) ((s8 *) a + 0x24) != 0) {\n                i += 1;\n                a += 3;\n                if (i >= 5) {\n                    a = &gStep + 1;\n                    goto done;\n                }\n                continue;\n            }\n            goto done;\n        }\n        break;\n    }\n    a = &gStep + 1;\ndone:\n    gSum = gSum + *a;\n}\n";
+    const ARMS: &str = "extern s32 gSpots;\nextern s32 gLanes;\nvoid func_1(s32 i, s32 k, f32 *out) {\n    s32 a;\n    s32 v;\n\n    if (k == -1) {\n        a = gSpots;\n        v = i * 2;\n    } else {\n        a = *(s32 *) ((s8 *) (k * 0x10 + gLanes) + 0xC);\n        v = i * 2;\n    }\n    out[0] = (f32) *(s16 *) ((s8 *) ((v + i) * 2 + a) + 4);\n    out[1] = (f32) (*(s16 *) (i * 6 + gSpots) - *(s16 *) ((s8 *) (i * 6 + gSpots) + -6));\n    out[2] = (f32) (*(s16 *) ((s8 *) (i * 6 + gSpots) + 2) - *(s16 *) ((s8 *) (i * 6 + gSpots) + -4));\n    out[3] = *(f32 *) (i * 6 + gSpots) + (f32) *(s16 *) ((s8 *) (i * 6 + gSpots) + 8);\n}\n";
+    const BUMP: &str = "extern s32 gHits;\ns32 pick(s32);\ns32 func_1(void) {\n    s32 i;\n    s32 *a;\n\n    a = &gHits;\n    i = 0;\n    for (;;) {\n        if (*(s32 *) ((s8 *) a + 0) != -1) {\n            if (*(s32 *) ((s8 *) a + 4) != 0) {\n                i += 1;\n                if (pick(*(s32 *) ((s8 *) a + 8)) != 0) {\n                    return 1;\n                }\n                goto next;\n            }\n            i = i + 1;\nnext:\n            a += 3;\n            if (i >= 5) {\n                goto done;\n            }\n            continue;\n        }\n        break;\n    }\ndone:\n    return 0;\n}\n";
+
+    #[test]
+    fn a_list_is_walked_by_a_for_and_two_share_their_pointer() {
+        let out = run(LISTS, "");
+        let head = "for (p = (Rec_p *) arg0; (void *) p != NULL; p = (Rec_p *) p->unk20) {";
+        assert!(out.iter().any(|t| t.matches(head).count() == 2 && !t.contains("*q;")), "{out:#?}");
+        // a pointer still read after its loop is the other list's own
+        let after = LISTS.replace("    rows = grab(n * 8);", "    rows = grab(n * 8);\n    p = grab(4);").replace("return n;", "return n + *(s32 *) ((s8 *) p + 0x14);");
+        let out = run(&after, "");
+        assert!(out.iter().all(|t| t.matches("for (p = ").count() < 2), "{out:#?}");
+    }
+
+    #[test]
+    fn a_cursor_that_steps_in_one_arm_counts_with_an_index() {
+        let out = run(OWN, "");
+        assert!(out.iter().any(|t| t.contains("index++; last = keys[i]; t[index].unk8 = last; } t[index].unkC = i;")), "{out:#?}");
+        // one that is handed on is a pointer
+        let handed = OWN.replace("    return t;", "    return v;");
+        assert!(run(&handed, "").iter().all(|t| !t.contains("index")));
+    }
+
+    #[test]
+    fn a_pointer_steps_in_the_header() {
+        let out = run(WALK, "");
+        assert!(out.iter().any(|t| t.contains("for (i = 0; i < 8; i++, p++) { put(p->unk0, p->unk4); p->unk6 = i; }")), "{out:#?}");
+        assert!(out.iter().any(|t| t.contains("p->unk6 = i; p++; }")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_search_that_leaves_at_each_failed_test_is_counted_from_the_top() {
+        let out = run(SEARCH, "");
+        assert!(out.iter().any(|t| t.contains("for (i = 0; i < 5; i++) {") && t.contains("== -1) { break; }") && !t.contains("goto")), "{out:#?}");
+        // a count read after the loop is what the last pass left
+        let read = SEARCH.replace("gSum = gSum + *a;", "gSum = gSum + *a + i;");
+        assert!(run(&read, "").iter().all(|t| !t.contains("i < 5")));
+    }
+
+    #[test]
+    fn a_count_made_on_each_way_to_a_label_is_made_there() {
+        let out = run(BUMP, "");
+        assert!(out.iter().any(|t| t.contains("for (i = 0; i < 5; i++) { if (gHits[i].unk0 == -1) { break; } if (gHits[i].unk4 != 0) { if (pick(gHits[i].unk8) != 0) { return 1; } } } return 0;")), "{out:#?}");
+        // one way counts twice as far
+        let other = BUMP.replace("i = i + 1;", "i = i + 2;");
+        assert!(run(&other, "").iter().all(|t| !t.contains("i < 5; i++")));
+    }
+
+    #[test]
+    fn rows_behind_a_base_each_arm_sets_are_written_in_the_arms() {
+        let out = run(ARMS, "lh $v0, 0($a0)\nlh $v0, 2($a0)\n");
+        let good = |t: &String| t.contains("extern Rec_gSpots *gSpots;") && t.contains("out[0] = (f32) gSpots[i].unk4;") && t.contains("out[0] = (f32) gLanes[k].unkC[i].unk4;") && t.contains("gSpots[i].unk0 - gSpots[i - 1].unk0") && t.contains("gSpots[i + 1].unk2");
+        assert!(out.iter().any(good), "{out:#?}");
+        // a target that loads no halfword says nothing of the float
+        assert!(run(ARMS, "").iter().all(|t| !good(t)));
     }
 }

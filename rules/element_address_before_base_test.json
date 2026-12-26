@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "element_address_before_base_test",
+  "description": "A test of an array's address around a test of one element, `if (p->rows != NULL) { if (p->rows[k].y < 0.0f) { .. } }`, where the target adds the index to the base in the delay slot of the base's own branch (`beqz $v1, L; addu $a0, $v1, $v0`). The source took the element's address first: `row = &p->rows[k]; if (p->rows != NULL) { if (row->y < 0.0f) { .. } }`. Tested inside, the index is scaled after the branch. Two sites: the base is a member, or a pointer local. Case: a 350-instruction N64 contact search (SN 2.8.1 -G0 -mips3 -O2), 2535 -> 1940 on the typed draft.",
+  "families": [
+    "element_address_before_base_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "(?m)^(?P<i>[ \\t]*)if \\((?P<b>@IDENT@)->(?P<m>@IDENT@) != (?:NULL|0)\\) \\{(?P<s>\\s*)if \\((?P=b)->(?P=m)\\[(?P<k>[^;{}\\[\\]]+)\\]\\.(?P<z>[^;{}\\n]*)\\) \\{",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "m",
+            "type": "(?P<row>\\w+ \\*)"
+          }
+        },
+        {
+          "asm_matches": "^beqz (?P<r>\\$\\w+), [^\\n]*\\naddu \\$\\w+, (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))$"
+        }
+      ],
+      "declare": "{type_of:row}__row_{m};",
+      "replace": "{i}__row_{m} = &{b}->{m}[{k}];\n{i}if ({b}->{m} != NULL) {{s}if (__row_{m}->{z}) {"
+    },
+    {
+      "match": "(?m)^(?P<i>[ \\t]*)if \\((?P<c>\\(s32\\) )?(?P<p>@IDENT@) != (?P<o>NULL|0)\\) \\{(?P<s>\\s*)if \\((?P=p)\\[(?P<k>[^;{}\\[\\]]+)\\]\\.(?P<z>[^;{}\\n]*)\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<row>\\w+ \\*)"
+          }
+        },
+        {
+          "asm_matches": "^beqz (?P<r>\\$\\w+), [^\\n]*\\naddu \\$\\w+, (?:(?P=r), \\$\\w+|\\$\\w+, (?P=r))$"
+        }
+      ],
+      "declare": "{type_of:row}__row_{p};",
+      "replace": "{i}__row_{p} = &{p}[{k}];\n{i}if ({c}{p} != {o}) {{s}if (__row_{p}->{z}) {"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "element_address_before_base_test",
+      "max": 4
+    }
+  }
+}

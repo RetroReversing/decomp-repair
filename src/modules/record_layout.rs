@@ -203,7 +203,14 @@ impl<'a> Maker<'a> {
         let mut accs = accs.to_vec();
         // the address of a row that starts on a member of its own isn't a row there: the row's members say where
         let own: Vec<_> = accs.iter().filter(|a| a.ty.is_some() && a.k.is_empty()).map(|a| a.low).collect();
-        accs.retain(|a| a.ty.is_some() || !a.k.first().map_or(false, |k| own.iter().any(|x| (a.low..a.low + k.0).contains(x))));
+        // nor is it one when the rows read are all further on, past a member of its own: `p = (u8 *) &D + i * 12` of
+        // `{ u8 pad[0x16]; s16 n; s32 m; Row rows[5]; }`, read at `p + 0x1C`
+        let rows: Vec<_> = accs.iter().filter(|a| a.ty.is_some()).filter_map(|a| Some((a.low, a.k.first()?.0))).collect();
+        let past = |a: &Acc, k: &(i64, Option<i64>)| {
+            let first = rows.iter().filter(|r| r.1 == k.0).map(|r| r.0).min();
+            first.map_or(false, |f| f >= a.low + k.0 && own.iter().any(|x| (a.low..f).contains(x)))
+        };
+        accs.retain(|a| a.ty.is_some() || !a.k.first().map_or(false, |k| own.iter().any(|x| (a.low..a.low + k.0).contains(x)) || past(a, k)));
         // bytes copied as one (`*(Bytes8 *) &t[i] = ...`) over members read on their own: the members say what is there
         let whole = accs.clone();
         for a in accs.iter_mut().filter(|a| a.ty.as_ref().map_or(false, |t| self.is_bytes(t))) {
@@ -363,7 +370,8 @@ impl<'a> Maker<'a> {
         let low = with.iter().map(|a| a.low).min()?;
         let high = with.iter().map(|a| a.low).max()?;
         // t[i] and t[i + 1], and t[i - 1] with them
-        let next = || with.iter().all(|a| a.low < low + s || a.low < low + 3 * s && with.iter().any(|b| b.low == a.low - s));
+        let first = if (-s..0).contains(&low) { 0 } else { low };
+        let next = || with.iter().all(|a| (first..first + s).contains(&a.low) || a.low < first + 2 * s && with.iter().any(|b| b.low == first + (a.low - first).rem_euclid(s)));
         (high - low < s || next()).then_some(s)
     }
 
@@ -530,7 +538,15 @@ impl<'a> Maker<'a> {
                     }
                     continue;
                 }
+                // rows that start past a member no row has are an array inside one record
+                let inside = |s: i64| {
+                    let read = |a: &&Acc| a.ty.is_some();
+                    let rows: BTreeSet<i64> = accs.iter().filter(read).filter(|a| !a.k.is_empty()).map(|a| a.low).collect();
+                    let first = rows.first().copied().unwrap_or(0);
+                    first >= s && accs.iter().filter(read).any(|a| a.k.is_empty() && (0..first).contains(&a.low) && !rows.iter().any(|r| (r - a.low) % s == 0))
+                };
                 match s {
+                    Some(s) if inside(s) => symbols.push((name.into(), addresses.get(name).copied(), 0)),
                     Some(s) => symbols.push((name.into(), addresses.get(name).copied(), s)),
                     None if accs.iter().any(|a| !a.k.is_empty()) => symbols.push((name.into(), addresses.get(name).copied(), 0)),
                     None if self.whole && !self.cx.unit.given.contains_key(name) && accs.iter().any(|a| a.low > 0) && accs.iter().all(|a| a.low >= 0) => symbols.push((name.into(), addresses.get(name).copied(), 0)),

@@ -772,3 +772,24 @@ fn a_calls_shifted_halves_are_named_first_from_m2cs_spelling_too() {
     assert!(out[0].contains("__got = spawn(3, (u16) ((__half_a) + 0x50), __half_b, __half_c); *(s32 *)0x03000010 = __got;"), "{}", out[0]);
     assert!(run(&src.replace("spawn(3, (u16)", "spawn(3, (s8)")).is_empty());
 }
+
+// an array's address tested around a test of one element, where the target adds the index in the delay slot of that branch
+const ELEMENT_TEST: &str = "typedef struct { f32 x; f32 y; } Row;\ntypedef struct { s32 pad; Row *rows; } Grid;\ns32 h(Grid *grid, s32 k) {\n    if (grid->rows != NULL) {\n        if (grid->rows[k].y < 0.0f) {\n            return 1;\n        }\n    }\n    return 0;\n}\n";
+const ELEMENT_ASM: &str = "glabel h\n/* 0 80001000 8C830004 */  lw         $v1, 0x4($a0)\n/* 4 80001004 10600004 */  beqz       $v1, .L80001018\n/* 8 80001008 00622021 */  addu       $a0, $v1, $v0\n.L80001018:\n/* C 8000100C 03E00008 */  jr         $ra\nendlabel h\n";
+
+#[test]
+fn an_elements_address_is_taken_before_the_test_of_its_array() {
+    use decomprepair_core::value::Value;
+    let run = |c: &str, asm: &str| registry::run("rule:element_address_before_base_test", &Context::new(c, "h").with("asm", Value::str(asm))).expect("the rule runs");
+    let words = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let out = run(ELEMENT_TEST, ELEMENT_ASM);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(words(&out[0].1).contains("__row_rows = &grid->rows[k]; if (grid->rows != NULL) { if (__row_rows->y < 0.0f) {"), "{out:?}");
+    // the array in a pointer local
+    let local = ELEMENT_TEST.replace("    if (grid->rows != NULL) {", "    Row *rows;\n\n    rows = grid->rows;\n    if (rows != NULL) {").replace("grid->rows[k]", "rows[k]");
+    let out = run(&local, ELEMENT_ASM);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(words(&out[0].1).contains("__row_rows = &rows[k]; if (rows != NULL) { if (__row_rows->y < 0.0f) {"), "{out:?}");
+    // the index is added after the branch: nothing
+    assert!(run(ELEMENT_TEST, &ELEMENT_ASM.replace("addu       $a0, $v1, $v0", "nop")).is_empty());
+}
