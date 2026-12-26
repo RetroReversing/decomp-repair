@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "vec3f_by_value_wrapper",
+  "description": "A 4-argument forwarding wrapper `void f(T arg0, f32 arg1, f32 arg2, f32 arg3) { g(arg0, arg1, arg2, arg3); }` whose target assembly stores and immediately reloads `$a1`, `$a2`, `$a3` through three consecutive stack home slots (`sw $a1, K($sp); lw $a1, K($sp); sw $a2, K+4($sp); lw $a2, K+4($sp); sw $a3, K+8($sp); lw $a3, K+8($sp)`). Those three words are a 12-byte `struct { f32 x, y, z; }` parameter passed by value, unpacked to `(arg0, v.x, v.y, v.z)` for the callee. Guarded on that exact MIPS `sw`/`lw` home-slot sequence in the target assembly and `require_all_sites: true` so signature and forwarding call change together. Case: a 14-instruction N64 wrapper (`rainbow-six/func_8002E014`, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 600 -> 0 with the true callee signature and zero `volatile` casts (760 -> 160 without `-g`, where `reorg` fills `jr $ra`'s slot).",
+  "families": [
+    "vec3f_by_value_wrapper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    },
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "required": true,
+      "match": "(?:f32|float)[ \\t]+arg1[ \\t]*,[ \\t]*(?:f32|float)[ \\t]+arg2[ \\t]*,[ \\t]*(?:f32|float)[ \\t]+arg3(?=[ \\t]*[,)])|[ \\t]*(?:f32|float)[ \\t]+arg1[ \\t]*,[ \\t]*(?:f32|float)[ \\t]+arg2[ \\t]*,[ \\t]*(?:f32|float)[ \\t]+arg3[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a1, (?P<off>0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\nlw \\$a1, (?P=off)\\(\\$sp\\)\\nsw \\$a2, (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\nlw \\$a2, (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\nsw \\$a3, (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\nlw \\$a3, (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": " __repair_vec3f_t __repair_v"
+    },
+    {
+      "required": true,
+      "match": "\\{[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)[ \\t]*\\([ \\t]*(?P<a0>@IDENT@)[ \\t]*,[ \\t]*arg1[ \\t]*,[ \\t]*arg2[ \\t]*,[ \\t]*arg3[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a1, (?P<off>0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\nlw \\$a1, (?P=off)\\(\\$sp\\)\\nsw \\$a2, (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\nlw \\$a2, (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\nsw \\$a3, (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\nlw \\$a3, (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{\n    {callee}({a0}, __repair_v.x, __repair_v.y, __repair_v.z);\n}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_vec3f_t\\b",
+    "text": "typedef struct { f32 x, y, z; } __repair_vec3f_t;\n"
+  },
+  "children": {
+    "all": "vec3f_by_value_wrapper",
+    "require_all_sites": true
+  }
+}
