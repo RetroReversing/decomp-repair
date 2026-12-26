@@ -1,0 +1,368 @@
+{
+  "schema": 1,
+  "id": "condition_product_into_float_parameter",
+  "description": "A float parameter scaled inside a condition into a local, `if ((v < (t = K * x)) || ...) ... t ...`, where nothing reads the parameter again, written as the parameter scaled in place with itself as the left operand: `(x = x * K)`, the local gone and its later reads the parameter's. float_param_in_place takes the same product as a statement of its own; a search that inlined it into the `if` hides it there. SN GCC 2.8.1 passes the float in an integer register, and the products' operands follow the web: `mtc1 $a1, $f4; mul.s $f1, $f4, $f1` in the target where the local gives `mul.s $f1, $f1, $f4`. The operand order alone (`t = x * K`) and the parameter alone (`x = K * x` on a memory operand) each score 35, from 5; together 0. Case: a 35-instruction N64 distance falloff (sn-n64-281 -G0 -mips3 -O2 -mfp64): 5 -> 0.",
+  "families": [
+    "condition_product_into_float_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<t>@IDENT@) = (?P<k>@PARENS@|@IDENT@->@IDENT@|@IDENT@|-?\\d+\\.\\d*f?) \\* (?P<p>@PARAM0@)\\)(?![\\s\\S]*(?:(?<![\\w.>])(?P=p)\\b|(?<![\\w.>])(?P=t) [-+*/]?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ],
+      "replace": "({p} = {p} * {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\((?P<t>@IDENT@) = (?P<p>@PARAM0@) \\* (?P<k>@PARENS@|@IDENT@->@IDENT@|@IDENT@|-?\\d+\\.\\d*f?)\\)(?![\\s\\S]*(?:(?<![\\w.>])(?P=p)\\b|(?<![\\w.>])(?P=t) [-+*/]?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ],
+      "replace": "({p} = {p} * {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\((?P<t>@IDENT@) = (?P<k>@PARENS@|@IDENT@->@IDENT@|@IDENT@|-?\\d+\\.\\d*f?) \\* (?P<p>@PARAM1@)\\)(?![\\s\\S]*(?:(?<![\\w.>])(?P=p)\\b|(?<![\\w.>])(?P=t) [-+*/]?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ],
+      "replace": "({p} = {p} * {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\((?P<t>@IDENT@) = (?P<p>@PARAM1@) \\* (?P<k>@PARENS@|@IDENT@->@IDENT@|@IDENT@|-?\\d+\\.\\d*f?)\\)(?![\\s\\S]*(?:(?<![\\w.>])(?P=p)\\b|(?<![\\w.>])(?P=t) [-+*/]?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ],
+      "replace": "({p} = {p} * {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\((?P<t>@IDENT@) = (?P<k>@PARENS@|@IDENT@->@IDENT@|@IDENT@|-?\\d+\\.\\d*f?) \\* (?P<p>@PARAM2@)\\)(?![\\s\\S]*(?:(?<![\\w.>])(?P=p)\\b|(?<![\\w.>])(?P=t) [-+*/]?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ],
+      "replace": "({p} = {p} * {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\((?P<t>@IDENT@) = (?P<p>@PARAM2@) \\* (?P<k>@PARENS@|@IDENT@->@IDENT@|@IDENT@|-?\\d+\\.\\d*f?)\\)(?![\\s\\S]*(?:(?<![\\w.>])(?P=p)\\b|(?<![\\w.>])(?P=t) [-+*/]?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ],
+      "replace": "({p} = {p} * {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\((?P<t>@IDENT@) = (?P<k>@PARENS@|@IDENT@->@IDENT@|@IDENT@|-?\\d+\\.\\d*f?) \\* (?P<p>@PARAM3@)\\)(?![\\s\\S]*(?:(?<![\\w.>])(?P=p)\\b|(?<![\\w.>])(?P=t) [-+*/]?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ],
+      "replace": "({p} = {p} * {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\((?P<t>@IDENT@) = (?P<p>@PARAM3@) \\* (?P<k>@PARENS@|@IDENT@->@IDENT@|@IDENT@|-?\\d+\\.\\d*f?)\\)(?![\\s\\S]*(?:(?<![\\w.>])(?P=p)\\b|(?<![\\w.>])(?P=t) [-+*/]?= ))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ],
+      "replace": "({p} = {p} * {k})",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "condition_product_into_float_parameter"
+  }
+}
