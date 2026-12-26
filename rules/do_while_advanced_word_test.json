@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "do_while_advanced_word_test",
+  "description": "A do-while loop stages the next word as a scalar, then steps its cursor by the same offset before testing the scalar against zero. Advance the cursor and test its pointee directly. Require plain word declarations, no surviving use of the old temporary, and a target load and cursor advance that share the same base and word stride. IDO can then use a scratch register for the branch value instead of allocating a local.",
+  "families": [
+    "do_while_advanced_word_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<word>@IDENT@)[ \\t]*=[ \\t]*(?:\\((?:s32|int)[ \\t]*\\)[ \\t]*)?(?P<cursor>@IDENT@)[ \\t]*\\[[ \\t]*(?P<stride>0[xX][0-9a-fA-F]+|[1-9][0-9]*)[ \\t]*\\][ \\t]*;[ \\t]*\\n(?P<step>[ \\t]*(?P=cursor)[ \\t]*\\+=[ \\t]*(?P=stride)[ \\t]*;)[ \\t]*\\n(?P=lead)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=word)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|int)[ \\t]+{word}[ \\t]*;[ \\t]*$"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|int)[ \\t]+\\*[ \\t]*{cursor}[ \\t]*;[ \\t]*$"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<value>\\$\\w+), (?P<bytes>0[xX][0-9a-fA-F]+|[0-9]+)\\((?P<base>\\$\\w+)\\)\\naddiu (?P=base), (?P=base), (?P=bytes)\\n(?:bnez (?P=value), [^\\n]+|bne (?P=value), \\$zero, [^\\n]+)$",
+          "holds": "bytes == stride * 4"
+        }
+      ],
+      "drop_unused": [
+        "word"
+      ],
+      "must_vanish": [
+        "word"
+      ],
+      "replace": "{lead}do {\n{step}\n{lead}} while (*{cursor} != 0);"
+    }
+  ],
+  "children": {
+    "all": "do_while_advanced_word_test"
+  }
+}
