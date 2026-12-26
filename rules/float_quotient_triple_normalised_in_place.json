@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_quotient_triple_normalised_in_place",
-  "description": "A vector normalised into other locals by a repeated quotient, `a = E1; b = E2; c = E3; l = sqrtf(a * a + b * b + c * c); x = a * (-1.0f / l); y = b * (-1.0f / l); z = c * (-1.0f / l);` (z may be b's own name, reused), written in place as the source has it: `x = E1; y = E2; z = E3; l = -1.0f / sqrtf(x * x + ..); x *= l; y *= l; z *= l;`. The later vectors of the function already scaled in place use the same length local, and a difference the search split in two (`v = (A); v -= (B);`) is one expression again: the parts only pay off together. GCC 2.7.2 keeps a component that lives across the later square roots in one place (a saved word register, a frame slot) only when it is one variable from the difference on. m2c_float_triple_normalised_in_place does the form with a zero-length test, normalize_magnitude_in_place the f64 length. Case: the general fixed-point look-at of an N64 game (225 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from the saved best with its matrix stores put right: 2971 -> 0; the triple alone 135, with the shared length local 105, with the joined difference 130.",
+  "description": "A vector normalised into other locals by a repeated quotient, `a = E1; b = E2; c = E3; l = sqrtf(a * a + b * b + c * c); x = a * (-1.0f / l); y = b * (-1.0f / l); z = c * (-1.0f / l);` (z may be b's own name, reused), written in place as the source has it: `x = E1; y = E2; z = E3; l = -1.0f / sqrtf(x * x + ..); x *= l; y *= l; z *= l;`. The later vectors of the function already scaled in place use the same length local, and a difference the search split in two (`v = (A); v -= (B);`) is one expression again: the parts only pay off together. GCC 2.7.2 keeps a component that lives across the later square roots in one place (a saved word register, a frame slot) only when it is one variable from the difference on. m2c_float_triple_normalised_in_place does the form with a zero-length test, normalize_magnitude_in_place the f64 length. Case: the general fixed-point look-at of an N64 game (225 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), from the saved best with its matrix stores put right: 2971 -> 0; the triple alone 135, with the shared length local 105, with the joined difference 130. The last two sites are m2c's own form of it, with a double quotient: `s = (a * a) + ..; l = sqrtf(s); r = (f32) (K / (f64) l); x = a * r; z = c * r; y = b * r;` (the products in any order, or written straight into the later expressions as `a * r`), m2c's NaN retry `if (l != l) { sp10 = ..; l = sqrtf(s); }` dropped with it, since GCC's inline square root makes it. Case: the SDK's look-at reflection lights (264 instructions, same compiler), from m2c's draft: 16096 -> 10492, all three vectors in one child.",
   "families": [
     "float_quotient_triple_normalised_in_place"
   ],
@@ -12,7 +12,8 @@
   "gate": [
     {
       "asm_has": [
-        "div.s"
+        "div.s",
+        "div.d"
       ]
     }
   ],
@@ -74,6 +75,48 @@
       "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>@PARENS@);[ \\t]*\\n[ \\t]*(?P=v) -= (?P<g>@PARENS@);",
       "replace": "{lead}{v} = {e} - {g};",
       "companion": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>temp_\\w+) = (?P<e1>[^;={}\\n]+);[ \\t]*\\n[ \\t]*(?P<b>temp_\\w+) = (?P<e2>(?:(?!\\b(?P=a)\\b)[^;={}\\n])+);[ \\t]*\\n[ \\t]*(?P<c>temp_\\w+) = (?P<e3>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;={}\\n])+);[ \\t]*\\n[ \\t]*(?P<s>temp_\\w+) = \\(?\\(?(?P=a) \\* (?P=a)\\)? \\+ \\(?(?P=b) \\* (?P=b)\\)?\\)? \\+ \\(?(?P=c) \\* (?P=c)\\)?;[ \\t]*\\n[ \\t]*(?P<l>(?:var|temp)_\\w+) = (?P<f>sqrtf|__builtin_sqrtf)\\((?P=s)\\);[ \\t]*\\n[ \\t]*(?:if \\((?P=l) != (?P=l)\\) \\{[ \\t]*\\n[ \\t]*(?:sp\\w+ = @IDENT@;[ \\t]*\\n[ \\t]*)?(?:sp\\w+ = @IDENT@;[ \\t]*\\n[ \\t]*)?(?P=l) = (?P=f)\\((?P=s)\\);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*)?(?P<r>temp_\\w+) = \\(f32\\) \\((?P<k>-?1\\.0|D_[0-9A-F]{8}) / \\(f64\\) (?P=l)\\);[ \\t]*\\n(?=[^{}]*?\\b(?P<x>temp_\\w+) = (?P=a) \\* (?P=r);)(?=[^{}]*?\\b(?P<y>temp_\\w+) = (?P=b) \\* (?P=r);)(?=[^{}]*?\\b(?P<z>temp_\\w+) = (?P=c) \\* (?P=r);)[ \\t]*temp_\\w+ = temp_\\w+ \\* (?P=r);[ \\t]*\\n[ \\t]*temp_\\w+ = temp_\\w+ \\* (?P=r);[ \\t]*\\n[ \\t]*temp_\\w+ = temp_\\w+ \\* (?P=r);",
+      "replace": "{lead}{x} = {e1};\n{lead}{y} = {e2};\n{lead}{z} = {e3};\n{lead}{l} = {k} / {f}(({x} * {x}) + ({y} * {y}) + ({z} * {z}));\n{lead}{x} *= {l};\n{lead}{y} *= {l};\n{lead}{z} *= {l};",
+      "where": [
+        {
+          "never_read_after": "a"
+        },
+        {
+          "never_read_after": "b"
+        },
+        {
+          "never_read_after": "c"
+        },
+        {
+          "never_read_after": "r"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>temp_\\w+) = (?P<e1>[^;={}\\n]+);[ \\t]*\\n[ \\t]*(?P<b>temp_\\w+) = (?P<e2>(?:(?!\\b(?P=a)\\b)[^;={}\\n])+);[ \\t]*\\n[ \\t]*(?P<c>temp_\\w+) = (?P<e3>(?:(?!\\b(?:(?P=a)|(?P=b))\\b)[^;={}\\n])+);[ \\t]*\\n[ \\t]*(?P<s>temp_\\w+) = \\(?\\(?(?P=a) \\* (?P=a)\\)? \\+ \\(?(?P=b) \\* (?P=b)\\)?\\)? \\+ \\(?(?P=c) \\* (?P=c)\\)?;[ \\t]*\\n[ \\t]*(?P<l>(?:var|temp)_\\w+) = (?P<f>sqrtf|__builtin_sqrtf)\\((?P=s)\\);[ \\t]*\\n[ \\t]*(?:if \\((?P=l) != (?P=l)\\) \\{[ \\t]*\\n[ \\t]*(?:sp\\w+ = @IDENT@;[ \\t]*\\n[ \\t]*)?(?:sp\\w+ = @IDENT@;[ \\t]*\\n[ \\t]*)?(?P=l) = (?P=f)\\((?P=s)\\);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*)?(?P<r>temp_\\w+) = \\(f32\\) \\((?P<k>-?1\\.0|D_[0-9A-F]{8}) / \\(f64\\) (?P=l)\\);(?=[ \\t]*\\n(?![^\\n]* = (?:(?P=a)|(?P=b)|(?P=c)) \\* (?P=r);))",
+      "replace": "{lead}{a} = {e1};\n{lead}{b} = {e2};\n{lead}{c} = {e3};\n{lead}{l} = {k} / {f}(({a} * {a}) + ({b} * {b}) + ({c} * {c}));\n{lead}{a} *= {l};\n{lead}{b} *= {l};\n{lead}{c} *= {l};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b(?P<v>{a}) \\* {r}\\b",
+          "replace": "{v}"
+        },
+        {
+          "region": "after",
+          "match": "\\b(?P<v>{b}) \\* {r}\\b",
+          "replace": "{v}"
+        },
+        {
+          "region": "after",
+          "match": "\\b(?P<v>{c}) \\* {r}\\b",
+          "replace": "{v}"
+        }
+      ],
+      "must_vanish": [
+        "r"
+      ]
     }
   ],
   "children": {
