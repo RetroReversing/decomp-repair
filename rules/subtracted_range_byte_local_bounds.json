@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "subtracted_range_byte_local_bounds",
+  "description": "Letter tests written on a word local by subtraction, `s32 c; c = *p; .. (u32) (c - 0x41) < 0x1AU`, where the target loads the byte unsigned beside a signed load of the same byte (`lb $v0, 0x0($a1); lbu $a0, 0x0($a1)`): the local is a byte and each test a pair of bounds, `u8 c; .. c >= 0x41 && c <= 0x5A`. Either half alone is worse (the byte local alone adds an `andi`). KMC GCC 2.7.2 -O2, a 109-instruction N64 message-text setter: 236 -> 0.",
+  "families": [
+    "subtracted_range_byte_local_bounds"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:s32|u32|int)[ \\t]+(?P<c>@IDENT@)[ \\t]*;(?=[\\s\\S]*\\b(?P=c)[ \\t]*=[ \\t]*\\*@IDENT@;)",
+      "where": [
+        {
+          "asm_matches": "^lb \\$\\w+, (?P<at>\\w+\\(\\$\\w+\\))\\nlbu \\$\\w+, (?P=at)$"
+        }
+      ],
+      "replace": "{l}u8 {c};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\(\\(u32\\)[ \\t]*\\({c}[ \\t]*-[ \\t]*(?P<lo>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*<[ \\t]*(?P<n>0x[0-9A-Fa-f]+|\\d+)U?\\)",
+          "replace": "({c} >= {lo} && {c} <= {=lo + n - 1:x})"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "subtracted_range_byte_local_bounds"
+  }
+}

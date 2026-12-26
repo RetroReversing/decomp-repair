@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "xor_toggle_flag_byte_local",
+  "description": "A word local toggled with `t ^= 1;` (or `t = t ^ 1;`) and then tested, where the target masks it before the test (`xori $a2, $a2, 0x1; andi $v0, $a2, 0xFF; beqz $v0`): the local is a byte, `u8 t;`. KMC GCC 2.7.2 -O2, a 109-instruction N64 message-text setter: 941 -> 836 (341 -> 236 behind the other steps, on the way to 0).",
+  "families": [
+    "xor_toggle_flag_byte_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?:s32|u32|int)[ \\t]+(?P<t>@IDENT@)(?P<i>[ \\t]*(?:=[^;,\\n]*)?);(?=[\\s\\S]*\\b(?P=t)[ \\t]*(?:\\^=[ \\t]*1|=[ \\t]*(?P=t)[ \\t]*\\^[ \\t]*1)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^xori (?P<r>\\$\\w+), (?P=r), 0x1\\n(?:[^\\n]*\\n)?andi \\$\\w+, (?P=r), 0x[fF][fF]$"
+        }
+      ],
+      "replace": "{l}u8 {t}{i};"
+    }
+  ],
+  "children": {
+    "all": "xor_toggle_flag_byte_local"
+  }
+}

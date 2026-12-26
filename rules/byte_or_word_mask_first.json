@@ -27,7 +27,7 @@
           "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?or (?P=r), \\$s\\d, (?P=r)$"
         }
       ],
-      "replace": "{l}{{ s32 __or_byte = {g}; {g} = {m} | __or_byte; }}"
+      "replace": "{l}{ s32 __or_byte = {g}; {g} = {m} | __or_byte; }"
     },
     {
       "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@(?:(?:->|\\.)@IDENT@)?)[ \\t]*=[ \\t]*(?P<m>@IDENT@)[ \\t]*\\|[ \\t]*(?P=g)[ \\t]*;",
@@ -36,7 +36,7 @@
           "asm_matches": "^lbu (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?or (?P=r), \\$s\\d, (?P=r)$"
         }
       ],
-      "replace": "{l}{{ s32 __or_byte = {g}; {g} = {m} | __or_byte; }}"
+      "replace": "{l}{ s32 __or_byte = {g}; {g} = {m} | __or_byte; }"
     }
   ],
   "children": {
