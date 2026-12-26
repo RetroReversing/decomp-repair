@@ -45,7 +45,7 @@
       "drop_unused": [
         "v"
       ],
-      "replace": "{l}{v}_left = {t};\n{l}if ({v}_left < {k}) {{\n{l}    {v}_left = 0;\n{l}}} else {{\n{l}    {v}_left -= {k};\n{l}}}\n{l}{v}_left = {e};\n{l}if ({v}_left < 0) {{\n{l}    {v}_left = 0;\n{l}}}\n{mid}{h}{v}_left;"
+      "replace": "{l}{v}_left = {t};\n{l}if ({v}_left < {k}) {\n{l}    {v}_left = 0;\n{l}} else {\n{l}    {v}_left -= {k};\n{l}}\n{l}{v}_left = {e};\n{l}if ({v}_left < 0) {\n{l}    {v}_left = 0;\n{l}}\n{mid}{h}{v}_left;"
     }
   ],
   "children": {
