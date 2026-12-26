@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "wrap_subtract_s16_temp",
+  "description": "A wrap-around subtraction staged in a word local (`s32 span = v - 1; *p = span - (max - min);`), rewritten as the compound subtraction `*p = v - ((max - min) + 1);` (and dropping an unused `volatile u32 scratch[2];` frame pad in a companion site when `-O2 -g` provides the frame). Under GCC 2.7.2 KMC `-O2 -g`, `s32 span` causes `andi $v0, $a1, 0xff` to be scheduled into the `beqz` delay slot (215), whereas the compound subtraction keeps `move $t0, $v1` in the delay slot and `addiu $v1, $t0, -1` after (4 with `scratch[2]`, 0 without). Case: rainbow-six/func_8005A520 (41 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 215 -> 0 from saved best.",
+  "families": [
+    "wrap_subtract_s16_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=lead)(?P<lhs>\\*[^=\\n]+?)[ \\t]*=[ \\t]*(?P=t)[ \\t]*-[ \\t]*\\((?P<diff>[^;\\n]+)\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{lhs} = {v} - (({diff}) + 1);"
+    },
+    {
+      "match": "^[ \\t]*volatile[ \\t]+u32[ \\t]+scratch\\[2\\][ \\t]*;[ \\t]*\\n",
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "wrap_subtract_s16_temp"
+  }
+}
