@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "row_view_symbol_base_first_tested_return",
+  "description": "A row view written with the scaled index first, `((struct __rows_G_c *)((i) * 0xc + G))->e[0]`, turned back into `((struct __rows_G_c *)G)->e[i]` where one element is tested and then returned from, `if (*(u16 *)(ELEM.m0 + 2) & 1) { return *(u16 *)ELEM.m0; }`. The sum of the other rows is index first and this one base first (`addu $v0, $v0, $s1`): the source held this row in a pointer local, `r = &G[i];`. Runs after `row_view_symbol_scaled_index_first`. Case: a command reader (KMC GCC 2.7.2 -O2 -mips3), 5 -> 0.",
+  "families": [
+    "row_view_symbol_base_first_tested_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}\\n]*?)\\(\\(struct (?P<n>__rows_\\w+?_(?P<k>[0-9A-Fa-f]+)) \\*\\)\\(\\((?P<i>\\w+)\\) \\* 0x(?P=k) \\+ (?P<g>@IDENT@)\\)\\)->e\\[0\\](?P<b>[^;{}\\n]*)\\) \\{(?P<nl>\\s*)return (?P<c>[^;{}\\n]*?)\\(\\(struct (?P=n) \\*\\)\\(\\((?P=i)\\) \\* 0x(?P=k) \\+ (?P=g)\\)\\)->e\\[0\\](?P<d>[^;{}\\n]*);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\((?P=r)\\)\\naddu (?P=r), (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}if ({a}((struct {n} *){g})->e[{i}]{b}) {{nl}return {c}((struct {n} *){g})->e[{i}]{d};"
+    }
+  ],
+  "children": {
+    "all": "row_view_symbol_base_first_tested_return"
+  }
+}
