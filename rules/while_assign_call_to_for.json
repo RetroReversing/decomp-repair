@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "while_assign_call_to_for",
+  "description": "Rewrites a `while ((x = expr) != NULL)` (or `!= 0`) loop into `for (x = expr; x != NULL; x = expr)`. Same C semantics (including across `continue`, since the `for` step re-evaluates the call just as the `while` condition does). On GCC 2.7.2, splitting the initial call from the back-edge call lets `jump.c` rotate the loop with the initial call entering the loop test directly (`j Ltest` with the first call before the tail test instead of duplicating/rotating the condition), matching loops originally written in `for` form. Case: an N64 vertical room raycast (rainbow-six func_80024528, 93 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 2830 -> 336 (and 2990 -> 496 at -O2; went on to match at 0).",
+  "families": [
+    "while_assign_call_to_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while\\s*\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}]*?\\))\\s*\\)\\s*(?P<op>!=\\s*(?:NULL|0))\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = {call}; {v} {op}; {v} = {call}) {"
+    }
+  ],
+  "children": {
+    "all": "while_assign_call_to_for"
+  }
+}
