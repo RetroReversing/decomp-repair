@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "loop_value_stepped_twice_in_place",
+  "description": "An offset and the length left, each stepped twice in a loop pass, which m2c gives a temporary for the value between the two steps: `t = off + n; u = left - n; ..; off = t + k; left = u - k;`, written as the two locals stepped in place, `off += n; left -= n; ..; off += k; left -= k;`. The temporaries are values of their own that live across the calls between the steps, so GCC gives them saved registers the target has not. An N64 function that draws wrapped, clipped text a line at a time (KMC GCC 2.7.2 -O2): 140 -> 0.",
+  "families": [
+    "loop_value_stepped_twice_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<v>@IDENT@) \\+ (?P<n>@IDENT@);\\n[ \\t]*(?P<u>@IDENT@) = (?P<w>@IDENT@) - (?P=n);\\n(?P<mid>@BODY@)^(?P<end>[ \\t]*)(?P=v) = (?P=t) \\+ (?P<k>@IDENT@);\\n[ \\t]*(?P=w) = (?P=u) - (?P=k);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v",
+              "u",
+              "w"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{w}"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<a>\\$s\\d), (?P=a), (?P<x>\\$\\w+)\\nsubu (?P<b>\\$s\\d), (?P=b), (?P=x)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{v}",
+          "optional": true
+        },
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){u}\\b",
+          "replace": "{w}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "u"
+      ],
+      "replace": "{lead}{v} += {n};\n{lead}{w} -= {n};\n{mid}{end}{v} += {k};\n{end}{w} -= {k};"
+    }
+  ],
+  "children": {
+    "all": "loop_value_stepped_twice_in_place"
+  }
+}
