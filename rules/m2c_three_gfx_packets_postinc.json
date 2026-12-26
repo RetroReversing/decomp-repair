@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_three_gfx_packets_postinc",
+  "description": "m2c's three-packet display-list run written through a `s8 *__run_D_...` base pointer and `M2C_FIELD` offsets (`+0/+4`, `+8/+0xC`, `+0x10/+0x14`) on a global cursor (`D_800E2FB0 + 0x7CFC`), rewritten as a scalar `Gfx *` cursor at the summed address with three bare `{ Gfx *_g = CUR++; _g->w0 = ...; _g->w1 = ...; }` blocks (not `do { ... } while (0)`, which blocks constant hoisting under `-O2 -g`). Case: N64 display-list builder (rainbow-six func_80009408, 109 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): m2c draft 120 -> rule child 0 (byte-identical).",
+  "families": [
+    "m2c_three_gfx_packets_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*s8\\s*\\*\\s*(?P<run>@IDENT@)\\s*=\\s*\\(s8\\s*\\*\\)\\s*&(?P<sym>D_(?P<a>[0-9A-Fa-f]{8}))\\s*;\\s*(?P<p>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\s*(?P=run)\\s*,\\s*M2C_UNK\\s*\\*\\*\\s*,\\s*(?P<off>0[xX][0-9A-Fa-f]+)\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=run)\\s*,\\s*M2C_UNK\\s*\\*\\*\\s*,\\s*(?P=off)\\s*\\)\\s*=\\s*\\(void\\s*\\*\\)\\s*\\(\\s*(?P=p)\\s*\\+\\s*8\\s*\\)\\s*;\\s*\\}\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*M2C_UNK\\s*\\*\\*\\s*,\\s*4\\s*\\)\\s*=\\s*(?P<w1a>[^;]+?)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*M2C_UNK\\s*\\*\\*\\s*,\\s*0[xX][Cc]\\s*\\)\\s*=\\s*(?P<w1b>[^;]+?)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?P<w0a>[^;]+?)\\s*;\\s*M2C_FIELD\\(\\s*&(?P=sym)\\s*,\\s*M2C_UNK\\s*\\*\\*\\s*,\\s*(?P=off)\\s*\\)\\s*=\\s*\\(void\\s*\\*\\)\\s*\\(\\s*(?P=p)\\s*\\+\\s*0[xX]10\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*8\\s*\\)\\s*=\\s*(?P<w0b>[^;]+?)\\s*;\\s*M2C_FIELD\\(\\s*&(?P=sym)\\s*,\\s*M2C_UNK\\s*\\*\\*\\s*,\\s*(?P=off)\\s*\\)\\s*=\\s*\\(void\\s*\\*\\)\\s*\\(\\s*(?P=p)\\s*\\+\\s*0[xX]18\\s*\\)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*0[xX]10\\s*\\)\\s*=\\s*(?P<w0c>[^;]+?)\\s*;\\s*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*s32\\s*\\*\\s*,\\s*0[xX]14\\s*\\)\\s*=\\s*(?P<w1c>[^;]+?)\\s*;",
+      "declare_above": "extern struct __RuleGfx *D_{=hex(a) + hex(off):08X};",
+      "replace": "{lead}{\n{lead}    struct __RuleGfx *_g = D_{=hex(a) + hex(off):08X}++;\n{lead}    _g->w0 = (u32)({w0a:strip});\n{lead}    _g->w1 = (u32)({w1a:strip});\n{lead}}\n{lead}{\n{lead}    struct __RuleGfx *_g = D_{=hex(a) + hex(off):08X}++;\n{lead}    _g->w0 = (u32)({w0b:strip});\n{lead}    _g->w1 = (u32)({w1b:strip});\n{lead}}\n{lead}{\n{lead}    struct __RuleGfx *_g = D_{=hex(a) + hex(off):08X}++;\n{lead}    _g->w0 = (u32)({w0c:strip});\n{lead}    _g->w1 = (u32)({w1c:strip});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_three_gfx_packets_postinc"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\bstruct\\s+__RuleGfx\\s*\\{",
+    "text": "struct __RuleGfx { u32 w0; u32 w1; };\n"
+  }
+}
