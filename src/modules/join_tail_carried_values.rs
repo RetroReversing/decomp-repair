@@ -25,6 +25,10 @@
 //! constant, an address or an unchanged local, or when it is read once with nothing in between that could change it;
 //! otherwise its assignment stays.
 //!
+//! A labelled tail too long to copy (over `MAX_RUN` statements) gives each path only its first statements, up to the last of
+//! `MAX_HEAD` that reads a value the paths carry, and the paths meet again behind them: three switch arms that each stored
+//! a member and went on to a screen's drawing in common (GCC 3.0 -mthumb -Os, 15 -> 0).
+//!
 //! The existing tail families copy without the values (`goto_arm_tail_inline`, `block_tail_into_if_arms`,
 //! `mid_label_run_copy`), take constants alone (`carrier_tail_copy`) or one call with one argument
 //! (`goto_selector_call_split`). Children: every shared tail at once, repeated until none is left; every label's; every
@@ -55,6 +59,7 @@ const MADE: &str = "join_";
 const LIMIT: usize = 12;
 const MAX_RUN: usize = 14;
 const MAX_RUN_CHARS: usize = 1200;
+const MAX_HEAD: usize = 4;
 const MAX_ROUNDS: usize = 40;
 
 /// Where control goes: a statement, the back of a loop, or the function's end.
@@ -267,6 +272,28 @@ fn run_from(f: &Fun, list: usize, idx: usize, trail: &[TI], through: bool) -> Op
         }
     }
     Some(Run { stmts, next: Some(f.after(&at(items.len() - 1))) })
+}
+
+/// The first statements of the tail behind `label` that read what every jump to it sets just before, and the way on to the
+/// rest of it. `None` when they read nothing carried, or nothing follows them.
+fn head_from(f: &Fun, label: usize, jumps: &[usize]) -> Option<Run> {
+    let at = *f.trails[label].last()?;
+    let items = &f.arena.lists[at.list][at.idx + 1..];
+    let set_by = |g: usize| -> Vec<usize> {
+        f.trails[g].last().map_or(vec![], |ti| before(f, ti.list, ti.idx))
+    };
+    let carried: Vec<String> = locals(f)
+        .into_iter()
+        .map(|x| x.0)
+        .filter(|n| jumps.iter().all(|&g| set_by(g).iter().any(|&s| assigned(&st(f.code(s)), n).is_some())))
+        .collect();
+    let plain = items.iter().take_while(|&&s| f.kind(s) == "simple" && !f.is_return(s) && !declaration(f.code(s))).count();
+    let last = items[..plain.min(MAX_HEAD)].iter().rposition(|&s| carried.iter().any(|n| word(n).search(f.code(s), 0).is_some()))?;
+    let rest = *items.get(last + 1)?;
+    if matches!(f.kind(rest), "goto" | "jump" | "case" | "label") {
+        return None;
+    }
+    Some(Run { stmts: items[..=last].to_vec(), next: Some(Point::At(rest)) })
 }
 
 /// A path's end: the statements just before it that run straight into it, and the text it replaces.
@@ -641,12 +668,17 @@ fn label_join(f: &Fun, label: usize) -> Option<Text> {
     let sts = &f.arena.sts;
     let trail = f.trails[label].clone();
     let at = *trail.last()?;
-    let run = run_from(f, at.list, at.idx + 1, &trail, true)?;
-    if run.stmts.is_empty() {
-        return None;
-    }
     let jumps: Vec<usize> = (0..sts.len()).filter(|&s| f.kind(s) == "goto" && sts[s].target.as_deref() == Some(f.arena.name(label))).collect();
     if jumps.is_empty() || jumps.len() > 8 {
+        return None;
+    }
+    let whole = run_from(f, at.list, at.idx + 1, &trail, true);
+    let head = whole.is_none();
+    let run = match whole {
+        Some(run) => run,
+        None => head_from(f, label, &jumps)?,
+    };
+    if run.stmts.is_empty() {
         return None;
     }
     let (first, last) = (run.stmts[0], *run.stmts.last()?);
@@ -699,7 +731,7 @@ fn label_join(f: &Fun, label: usize) -> Option<Text> {
             if let Some(&j) = items.get(place) {
                 if matches!(f.kind(j), "goto" | "jump") {
                     to = sts[j].end;
-                } else if f.kind(j) != "case" {
+                } else if f.kind(j) != "case" && !head {
                     return None;
                 }
             } else {
@@ -711,7 +743,7 @@ fn label_join(f: &Fun, label: usize) -> Option<Text> {
         }
         extra.push((sts[label].start, to, vec![]));
     }
-    rewrite(f, &run, &entries, extra, false)
+    rewrite(f, &run, &entries, extra, head)
 }
 
 /// The ends of `s`'s arms that fall out of it; `None` when an arm has no braces to put a copy in or the last `else` is missing.
@@ -896,6 +928,27 @@ mod tests {
         let out = run(&src);
         assert!(out[0].contains("case 1:\n        p->a = 5;\n        g(5, 1);\n        break;\n    case 2:\n        h(p);\n        p->a = 6;\n        g(6, 1);\n        break;\n    case 3:\n        h(p);\n    }\n"), "{}", out[0]);
         assert!(!out[0].contains("int n"), "{}", out[0]);
+    }
+
+    fn long_tail(first: &str) -> Vec<String> {
+        let rest: String = (0..16).map(|n| format!("        g({n}, k);\n")).collect();
+        run(&format!(
+            "{HEAD}void f(P *p, int k) {{\n    int n;\n\n    switch (k) {{\n    case 1:\n        n = 5;\nblock_9:\n        {first}\n{rest}        break;\n    case 2:\n        h(p);\n        n = 6;\n        goto block_9;\n    }}\n}}\n"
+        ))
+    }
+
+    #[test]
+    fn a_tail_too_long_to_copy_gives_each_path_the_statements_that_read_its_values() {
+        let out = long_tail("p->a = n;");
+        assert!(!out.is_empty());
+        assert!(out[0].contains("    case 1:\n        p->a = 5;\n") && out[0].contains("        h(p);\n        p->a = 6;\n        goto join_1;\n"), "{}", out[0]);
+        assert_eq!(out[0].matches("g(15, k);").count(), 1, "{}", out[0]);
+        assert!(out[0].contains("join_1:\n") && !out[0].contains("block_9") && !out[0].contains("int n"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_long_tail_that_reads_nothing_its_paths_carry_stays_shared() {
+        assert!(long_tail("p->a = k;").is_empty());
     }
 
     #[test]
