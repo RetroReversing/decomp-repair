@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "counted_guard_loop_through_record_members",
+  "description": "A flag stored in a record, then m2c's guarded count loop over the word the record's first pointer points at, `*(s32 *)(s + K) = 1; if (**s != 0) { G = 0; i = 0; do { BODY i += 1; } while (i < **s); }`, as a `for` loop with the global cleared above it and the flag, pointer and count read as members, `r->flag = 1; G = 0; for (i = 0; i < r->first->count; i++) { BODY }`. A member load passes the store to a scalar global in GCC 2.7.2's scheduler, so the clear lands before the branch. The second site is the same record's call loop with a stepped cursor, as an element read by the counter. Case: a 282-instruction N64 actor group updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 3460 -> 2109 -> 154 -> 134 -> 0 by parameter_offset_read_through_base_local, constant_quotient_by_global_just_set, chained_field_stores_as_two_record_stores and counted_guard_loop_through_record_members; this step 134 -> 0 (100 without the call loop).",
+  "families": [
+    "counted_guard_loop_through_record_members"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)\\(\\*\\(s32 \\*\\)\\(\\(s8 \\*\\) ?(?P<s>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+)\\)\\) = (?P<v>\\w+);\\n[ \\t]*if \\(\\*\\(\\*\\(u32 \\*\\*\\)\\(\\(s8 \\*\\) ?(?P=s) \\+ 0\\)\\) != 0\\) \\{\\s*\\n[ \\t]*(?P<g>@IDENT@) = 0;\\s*\\n[ \\t]*(?P<i>@IDENT@) = 0;\\s*\\n[ \\t]*do \\{(?P<body>@BODY@)(?P=i) \\+= 1;\\s*\\} while \\((?P=i) < (?:\\(u32\\) ?)?\\*\\(\\*\\(u32 \\*\\*\\)\\(\\(s8 \\*\\) ?(?P=s) \\+ 0\\)\\)\\);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "declare_above": "typedef struct { struct { u32 count; } *first; u8 pad[{=k - 4:x}]; s32 flag; } RuleCounted{k};",
+      "replace": "{ind}((RuleCounted{k} *) {s})->flag = {v};\n{ind}{g} = 0;\n{ind}for ({i} = 0; {i} < ((RuleCounted{k} *) {s})->first->count; {i}++) {\n{body}\n{ind}}"
+    },
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@) = (?P<s2>@IDENT@);\\n(?P<h>[ \\t]*for \\((?P<i2>@IDENT@) = 0; (?P=i2) < (?:\\(u32\\) ?)?\\*\\(\\*\\(u32 \\*\\*\\)\\(\\(s8 \\*\\) ?(?P=s2) \\+ 0\\)\\); (?P=i2)(?: \\+= 1|\\+\\+)\\) \\{)\\s*\\n[ \\t]*(?P<t>@IDENT@) = \\(?\\*\\(s32 \\*\\*\\)\\(\\(s8 \\*\\) ?(?P=c) \\+ (?P<o>0x[0-9A-Fa-f]+)\\)\\)?;\\s*\\n[ \\t]*(?P=c) \\+= 4;\\s*\\n(?P<ii>[ \\t]*)(?P<f>@IDENT@)\\((?P=t)\\);",
+      "companion": true,
+      "drop_unused": [
+        "t",
+        "c"
+      ],
+      "replace": "{h}\n{ii}{f}(*(s32 **) ((s8 *) {s2} + {i2} * 4 + {o}));"
+    }
+  ],
+  "children": {
+    "all": "counted_guard_loop_through_record_members"
+  }
+}
