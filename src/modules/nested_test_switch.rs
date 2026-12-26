@@ -89,7 +89,7 @@ fn reindent(text: &[char], indent: &[char]) -> Text {
 /// The number `local` has at `at`: some block round it is the arm where a test found it equal, and sets it nowhere.
 fn fixed(clean: &[char], from: usize, at: usize, local: &[char]) -> Option<Text> {
     let v: String = super::escape(local).iter().collect();
-    let sets = re(&format!(r"\b{v}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|&)\s*{v}\b"));
+    let sets = re(&format!(r"\b{v}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|(?&))\s*{v}\b"));
     let equal = re(&format!(r"\bif\s*\(\s*{v}\s*==\s*({NUMBER})\s*\)\Z"));
     let other = re(&format!(r"\bif\s*\(\s*{v}\s*!=\s*({NUMBER})\s*\)\Z"));
     let last_else = re(r"\}\s*else\Z");
