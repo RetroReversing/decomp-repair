@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "picked_first_argument_call_in_arms",
+  "description": "A call whose first argument each arm of an `if`/`else` picks into a local (`if (c) { v = A; } else { v = B; } f((s32) v, K, y);`), written as the call in both arms with the argument in place, `if (c) { f(A, K, y); } else { f(B, K, y); }`, every such call in one child: when several cases of a `switch` do this with the same call, jump2 merges all the calls' tails into one copy, and m2c writes the rest as a pick with the call after it. One call turned alone leaves the other cases' shape in place. The local's next mention, if any, sets it again. The same calls are made on every path. Case: a 982-instruction N64 menu input handler with three such cases (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 17968 -> 9694.",
+  "families": [
+    "picked_first_argument_call_in_arms",
+    "picked_first_argument_call_in_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<a>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<b>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<cast>(?:\\(\\w+(?: \\*+)?\\) )?)(?P=v)(?P<rest>, (?:(?!\\b(?P=v)\\b)[^;{}\\n])*)\\);[ \\t]*$(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b(?!\\s*=[^=]))",
+      "replace": "{i}if {c} {\n{i}    {f}({a}{rest});\n{i}} else {\n{i}    {f}({b}{rest});\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "picked_first_argument_call_in_arms",
+    "each": {
+      "family": "picked_first_argument_call_in_arms_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
