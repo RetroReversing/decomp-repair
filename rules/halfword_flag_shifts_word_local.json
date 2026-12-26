@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "halfword_flag_shifts_word_local",
+  "description": "One signed halfword read through `(u16)` in two bit tests of the same condition, `if ((((u16)id >> 5) & 1 & (id < K)) || (((u16)id >> 8) & 1 & (id < N))) {`, where the target masks it once (`andi $a1, $s4, 0xffff`) and shifts that word in both: `(u16)id >> n` alone is narrowed to a shift of the halfword's own register, and the test is split into branches; the source had the masked value in a `u32` local, `u = (u16)id;`. Case: a 646-instruction N64 function that aims a shot from a character or an object at everything in its way (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1030 -> 0.",
+  "families": [
+    "halfword_flag_shifts_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<p>[^;{}\\n]*?)\\(\\(u16\\) ?(?P<v>@IDENT@) >> (?P<j>\\d+)\\)(?P<q>[^;{}\\n]*?\\|\\|[^;{}\\n]*?)\\(\\(u16\\) ?(?P=v) >> (?P<k>\\d+)\\)(?P<s>[^;{}\\n]*)\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s16|short)"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0x(?:ffff|FFFF)$"
+        }
+      ],
+      "declare": "u32 __word_{v};",
+      "replace": "{l}__word_{v} = (u16){v};\n{l}if ({p}(__word_{v} >> {j}){q}(__word_{v} >> {k}){s}) {"
+    }
+  ],
+  "children": {
+    "all": "halfword_flag_shifts_word_local"
+  }
+}

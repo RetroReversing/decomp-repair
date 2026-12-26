@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "member_difference_above_two_member_copies",
+  "description": "A float member less another record's, taken in place after two member copies, `r.best.x = r.cur.x; r.best.z = r.cur.z; r.hit.y -= t->pos.y;`, written before them: the target loads the subtrahend ahead of the copies' stores (`lwc1` from the pointer, then the two `swc1`), which GCC's scheduler does not do across a store to memory. Case: a 646-instruction N64 function that aims a shot from a character or an object at everything in its way (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 280 -> 0.",
+  "families": [
+    "member_difference_above_two_member_copies"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<c>[ \\t]*(?P<o>@IDENT@)\\.(?P<m>\\w+)\\.\\w+ = (?P<o2>@IDENT@)\\.\\w+\\.\\w+;[ \\t]*\\n[ \\t]*(?P=o)\\.(?P=m)\\.\\w+ = (?P=o2)\\.\\w+\\.\\w+;)[ \\t]*\\n(?P<s>[ \\t]*(?P<r>@IDENT@)\\.(?P<n>\\w+)\\.\\w+ [-+]= (?P<t>@IDENT@)->[\\w.]+;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "m"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, \\S+\\(\\$(?!sp)\\w+\\)\\nlwc1 \\$\\w+, \\S+\\(\\$sp\\)\\nswc1 \\$\\w+, \\S+\\(\\$sp\\)\\nswc1 "
+        }
+      ],
+      "replace": "{s}\n{c}"
+    }
+  ],
+  "children": {
+    "all": "member_difference_above_two_member_copies"
+  }
+}
