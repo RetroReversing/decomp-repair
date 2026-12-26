@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "range_then_zero_test_field_reread",
+  "description": "m2c's byte loaded into a temporary and tested zero first, `t = p->b; if ((t == 0) || ((u32)(t - 1) < 2U)) {`, where the target branches on the range test and then on the zero test: written in the target's order with the field read in each test, `if (((u32)(p->b - 1) < 2U) || (p->b == 0)) {`. On a local GCC 2.7.2's fold_truthop joins the two comparisons into one value (`sltiu`; `sltiu`; `or`), so the order alone is worse; two reads of a member are not simple operands, stay two branches, and cse makes them one load again. Only where the temporary is not read afterwards. An N64 position setter (KMC GCC 2.7.2 -O2): 655, the order alone 755, the field alone 655, both 0.",
+  "families": [
+    "range_then_zero_test_field_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<load>\\*[^;\\n=]+|M2C_FIELD\\([^;\\n=]+\\));\\n[ \\t]*if \\(\\(*(?P=v) == 0\\)* \\|\\| \\(*\\((?:u32|unsigned int|unsigned)\\) ?\\((?P=v) - (?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+)U?)\\)\\)* < (?P<n>(?:0x[0-9A-Fa-f]+|[0-9]+)U?)\\)*\\) \\{",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P<a>\\$\\w+), -0x[0-9A-F]+\\nsltiu (?P=r), (?P=r), 0x[0-9A-F]+\\nbnez (?P=r), [^\\n]+\\n(?:nop|[^b\\n][^\\n]*)\\nbnez (?P=a), "
+        }
+      ],
+      "replace": "{lead}if (((u32)({load} - {k}) < {n}) || ({load} == 0)) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<load>\\*[^;\\n=]+|M2C_FIELD\\([^;\\n=]+\\));\\n[ \\t]*if \\(\\(*\\((?:u32|unsigned int|unsigned)\\) ?\\((?P=v) - (?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+)U?)\\)\\)* < (?P<n>(?:0x[0-9A-Fa-f]+|[0-9]+)U?)\\)* \\|\\| \\(*(?P=v) == 0\\)*\\) \\{",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P<a>\\$\\w+), -0x[0-9A-F]+\\nsltiu (?P=r), (?P=r), 0x[0-9A-F]+\\nbnez (?P=r), [^\\n]+\\n(?:nop|[^b\\n][^\\n]*)\\nbnez (?P=a), "
+        }
+      ],
+      "replace": "{lead}if (((u32)({load} - {k}) < {n}) || ({load} == 0)) {"
+    }
+  ],
+  "children": {
+    "all": "range_then_zero_test_field_reread"
+  }
+}
