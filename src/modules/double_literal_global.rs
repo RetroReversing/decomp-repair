@@ -15,11 +15,16 @@
 //! A shared `lui $at` needs the literal; two externs have two.
 //! A constant a draft declared `extern f64 D[];` and reads only as `D[0]` is taken the same way, the literal for the
 //! whole read (SN GCC 2.8.1, a 219-instruction double-math leaf with six such pool constants).
+//! With every literal in place, a constant stored to a byte global (`G = 1;`) is also offered below each of the plain
+//! stores that follow it. GCC 2.7.2's scheduler makes a store of a byte wait for a load from a fixed address (it may
+//! overlap; a wider store to a record is taken not to), and a literal is loaded from constant memory, which nothing
+//! overlaps: a draft tuned with the `extern f64` has its byte stores in an order only that dependence gave (a
+//! 73-instruction N64 function, KMC GCC 2.7.2: 100, the literals alone 290, with the store moved 0).
 //! Complete. `words` values are taken as `i128` (the callers pass non-negative ints; anything outside 0..2**64 has no literal).
 use super::csource::{blank, splitlines, strip};
 use super::float_literal_global::{py_repr, reads};
 use super::integer_repair_support::{edit, view, View, IDENT};
-use super::pattern_repairs::{finditer, group, re, re_m, slice, slice_from, Edit};
+use super::pattern_repairs::{finditer, group, re, re_m, slice, slice_from, span, Edit};
 use super::wave3_m_util::{fullmatch, sub};
 use super::{cs, escape};
 
@@ -255,6 +260,40 @@ pub(crate) fn raw_edits(part: &View, asm: &[char], words: &[(Text, i128)]) -> Ve
     out
 }
 
+/// The child with one constant byte store moved below each of the plain stores after it.
+fn byte_store_orders(child: &[char], name: &[char], header: &[char]) -> Vec<Text> {
+    let Some(part) = view(child, name) else { return vec![] };
+    let mut out = vec![];
+    let statement = re(r"\s*([^;{}\n]+;)");
+    let plain = re(r"\A(?![^=]*\b[A-Za-z_]\w*\s*\()[^=]*[\w)\]]\s*=(?!=)(?!.*\b(?!sizeof\b)[A-Za-z_]\w*\s*\()[^=;]*;\Z");
+    for m in finditer(&re(&format!(r"(?<=[;{{}}])\s*(({IDENT})\s*=\s*(?:0[xX][0-9a-fA-F]+|\d+)\s*;)")), &part.clean, part.opening, part.end) {
+        let (s, e) = span(&m, 1);
+        let global = esc(group(&part.clean, &m, 2));
+        let byte = re_m(&format!(r"^[ \t]*extern[ \t]+(?:volatile[ \t]+)?(?:u8|s8|char|unsigned char|signed char)[ \t]+{global}[ \t]*;"));
+        if byte.search(child, 0).is_none() && byte.search(header, 0).is_none() {
+            continue;
+        }
+        let line: Text = child[s..e].to_vec();
+        let mut at = e;
+        for _ in 0..LIMIT {
+            let Some(next) = statement.match_at(&part.clean, at) else { break };
+            let (from, to) = span(&next, 1);
+            let text = &part.clean[from..to];
+            if from >= part.end || plain.search(text, 0).is_none() || re(&format!(r"\b{global}\b")).search(text, 0).is_some() {
+                break;
+            }
+            let mut below = vec![' '];
+            below.extend(line.iter());
+            out.push(edit(child, &[(s, e, vec![]), (to, to, below)]));
+            at = to;
+        }
+        if out.len() >= 2 * LIMIT {
+            break;
+        }
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], words: &[(Text, i128)]) -> Vec<(String, Text)> {
     if words.is_empty() || asm.is_empty() { return vec![]; }
     let Some(part) = view(source, name) else { return vec![] };
@@ -297,8 +336,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     let pairs = word_pairs(source, &part, &sorted, asm);
     let mut all: Vec<(Text, Vec<&[char]>)> = edits.iter().take(LIMIT).map(|(one, text, _)| (edit(source, one), vec![text.as_slice()])).collect();
     let together: Vec<_> = edits.iter().filter(|(_, _, apart)| !apart).collect();
+    let mut whole: Option<Text> = if together.len() == 1 { all.first().map(|x| x.0.clone()) } else { None };
     if together.len() > 1 {
         let flat: Vec<Edit> = together.iter().flat_map(|(one, _, _)| one.iter().cloned()).collect();
+        whole = Some(edit(source, &flat));
         all.push((edit(source, &flat), together.iter().map(|(_, text, _)| text.as_slice()).collect()));
     }
     all.extend(dropped.iter().map(|(child, text)| (child.clone(), vec![text.as_slice()])));
@@ -311,6 +352,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     let freed = freed_stores(&out, name, header, asm);
     for item in freed {
         if !out.contains(&item) { out.push(item); }
+    }
+    for t in whole.iter().flat_map(|t| byte_store_orders(t, name, header)) {
+        out.push((FAMILY.to_string(), t));
     }
     out.extend(pairs.into_iter().map(|t| (FAMILY.to_string(), t)));
     out
@@ -407,6 +451,18 @@ mod tests {
 
     const SOURCE: &str = "extern f64 D_800DDFA8;\nextern f64 D_800DDFB8;\nvoid f(f32 a) {\n    f32 temp; f32 s; f32 r;\n    temp = (f32) ((f64) a * D_800DDFA8); s = temp;\n    r = (f32) (D_800DDFB8 / (f64) s);\n    temp = g(r);\n    h(temp);\n}\n";
     const ASM: &str = "lui $at, %hi(D_800DDFA8)\nlwc1 $ft2f, %lo(D_800DDFA8)($at)\nlwc1 $ft2, %lo(D_800DDFA8 + 0x4)($at)\nlui $at, %hi(D_800DDFBC)\nlwc1 $ft2, %lo(D_800DDFBC)($at)\nnop\nlwc1 $ft2f, %lo(D_800DDFB8)($at)\n";
+
+    #[test]
+    fn a_byte_store_moves_down_with_the_literal() {
+        let source = SOURCE.replace("extern f64 D_800DDFB8;", "extern u8 D_80020000;").replace("    r = (f32) (D_800DDFB8 / (f64) s);\n", "    D_80020000 = 1;\n    p->a = 0x20;\n    p->b = (f32) p->c; p->d = s;\n");
+        let words = vec![(cs("D_800DDFA8"), 0x401921FB53C8D4F1i128)];
+        let out: Vec<String> = variants(&cs(&source), &cs("f"), &cs(""), &cs(ASM), &words).iter().map(|(_, c)| txt(c)).collect();
+        assert!(out.iter().any(|c| c.contains("* 6.2831853)") && c.contains("p->a = 0x20; D_80020000 = 1;\n    p->b")), "{out:#?}");
+        assert!(out.iter().any(|c| c.contains("p->d = s; D_80020000 = 1;\n    temp = g(r);")), "{out:#?}");
+        // a word store has no such dependence, and a call ends the run
+        let word = source.replace("extern u8", "extern s32");
+        assert!(variants(&cs(&word), &cs("f"), &cs(""), &cs(ASM), &words).iter().all(|(_, c)| txt(c).contains("    D_80020000 = 1;\n    p->a")));
+    }
 
     #[test]
     fn takes_the_lwc1_pair_and_folds_the_reused_temporary() {
