@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "scalar_zero_init_sink_before_if",
+  "description": "A scalar local initialized to 0 in its declaration (`s32 ret = 0;`) that is not referenced by the statements leading up to a branch (`if (cond) {`), rewritten to declare the local uninitialized and assign `ret = 0;` right before that `if`. In GCC 2.7.2 (`-O2 -g`), declaring `ret = 0` at the top lifts `move $sN, $zero` into the entry block and changes saved-register tie-breaking, whereas assigning `ret = 0;` right before `if (cond)` lets GCC place `addu $sM, $zero, $zero` into the branch delay slot. Case: `func_8000CEB8` (84 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **1340 -> 0**.",
+  "families": [
+    "scalar_zero_init_sink_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<ty>s32|u32|s16|u16|s8|u8|int|unsigned int)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n(?P<mid>(?P=ind)if[ \\t]*\\([^\\n]+\\)[ \\t]*\\{\\n[^{}]+\\n(?P=ind)\\}\\n[\\s\\S]+?)(?P=ind)(?P<ifline>if[ \\t]*\\()",
+      "where": [
+        {
+          "asm_matches": "^addu \\$s[0-7], \\$zero, \\$zero$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{ind}{ty} {v};\n{mid}{ind}{v} = 0;\n{ind}{ifline}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<ty>s32|u32|s16|u16|s8|u8|int|unsigned int)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n(?P<mid>(?!(?P=ind)(?:s32|u32|s16|u16|s8|u8|f32|f64|int|unsigned|void|char|short|long|float|double)[ \\t]+)[^{}]+?)(?P=ind)(?P<ifline>if[ \\t]*\\()",
+      "where": [
+        {
+          "asm_matches": "^addu \\$s[0-7], \\$zero, \\$zero$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{ind}{ty} {v};\n{mid}{ind}{v} = 0;\n{ind}{ifline}"
+    }
+  ],
+  "children": {
+    "all": "scalar_zero_init_sink_before_if"
+  }
+}
