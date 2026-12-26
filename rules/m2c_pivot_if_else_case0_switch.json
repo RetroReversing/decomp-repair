@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_pivot_if_else_case0_switch",
+  "families": [
+    "m2c_pivot_if_else_case0_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "Rewrites m2c's `if (v != lim) { if (v != 1) { if (v >= 2) { if (v != 2) { if (v != 3) { return; } goto L_last; } a = K2; goto L_call; } } else { a = K1; goto L_call; } } else { L_last: a = K3; L_call: fn(arg, a, z); }` into `if (v == lim) { fn(arg, K3, z); return; } switch (v) { case 1: fn(arg, K1, z); break; case 2: fn(arg, K2, z); break; case 3: fn(arg, K3, z); break; case 0: default: break; }`. Under KMC GCC 2.7.2 `-O2 -g`, including `case 0:` alongside `default:` recovers the exact pivot order (`1`, `<2`, `2`, `3`) and `0xB`/`0xC`/`0xD` block ordering (whereas omitting `case 0:` scores `990`). Case: rainbow-six `func_800339A8` (42 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 1160 -> 0 (1320 -> 160 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\((?P<v>@IDENT@)[ \\t]*!=[ \\t]*(?P<lim>@IDENT@)\\)[ \\t]*\\{\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*1\\)[ \\t]*\\{\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*>=[ \\t]*2\\)[ \\t]*\\{\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*2\\)[ \\t]*\\{\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*3\\)[ \\t]*\\{\\n[ \\t]*return;\\n[ \\t]*\\}\\n[ \\t]*goto[ \\t]*(?P<l3>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<k2>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*goto[ \\t]*(?P<lc>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=a)[ \\t]*=[ \\t]*(?P<k1>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*goto[ \\t]*(?P=lc);\\n[ \\t]*\\}\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n(?P=l3):\\n[ \\t]*(?P=a)[ \\t]*=[ \\t]*(?P<k3>0x[0-9A-Fa-f]+|\\d+);\\n(?P=lc):\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<arg0>@IDENT@),[ \\t]*(?P=a),[ \\t]*(?P<z>0x[0-9A-Fa-f]+|\\d+)\\);\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "slti\\s+\\$\\w+,\\s*\\$\\w+,\\s*(?:0x)?2\\b"
+        }
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "replace": "{ind}if ({v} == {lim}) {\n{ind}    {fn}({arg0}, {k3}, {z});\n{ind}    return;\n{ind}}\n{ind}switch ({v}) {\n{ind}    case 1:\n{ind}        {fn}({arg0}, {k1}, {z});\n{ind}        break;\n{ind}    case 2:\n{ind}        {fn}({arg0}, {k2}, {z});\n{ind}        break;\n{ind}    case 3:\n{ind}        {fn}({arg0}, {k3}, {z});\n{ind}        break;\n{ind}    case 0:\n{ind}    default:\n{ind}        break;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_pivot_if_else_case0_switch"
+  }
+}
