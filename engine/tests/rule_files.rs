@@ -2357,3 +2357,20 @@ fn size_of_lends_the_bytes_of_a_record_for_the_step_the_target_makes() {
     let problem = rf::parse_rule(bad, "d/sized.json").err().map(|p| format!("{p:?}")).unwrap_or_default();
     assert!(problem.contains("size_of"), "{problem}");
 }
+
+#[test]
+fn offset_of_member_reaches_a_member_of_an_array_element() {
+    let text = r#"{"schema": 1, "id": "elem", "description": "d", "families": ["elem"], "archs": ["mips"], "order": 100, "children": {"all": "elem"},
+        "sites": [{"match": "(?P<g>@IDENT@)\\.(?P<arr>@IDENT@)\\[(?P<k>\\w+)\\]\\.(?P<m>@IDENT@)\\[(?P<c>\\w+)\\]",
+        "where": [{"offset_of_member": {"base": "g", "member": "arr", "element": "m", "as": "n", "stride_as": "s"}},
+                  {"member_at": {"base": "g", "offset": "n - 0x2A", "as": "first"}}],
+        "replace": "AT({=n:x}, {=s}, {type_of:first})"}]}"#;
+    let rule = rf::parse_rule(text, "d/elem.json").unwrap();
+    let source = "typedef struct { u16 flags; s16 time[2]; s16 unk6; s16 start[4]; u8 pad10[0x50 - 0x10]; } Slot;\ntypedef struct { s16 unk0; s16 first; s16 marker; s16 index; u8 padA[0x28 - 0x8]; Slot slots[9]; } Table;\nextern Table gTable;\nvoid f(void) {\n    x = gTable.slots[seg].start[path];\n}\n";
+    let got = rule.apply(source, "f", "", "");
+    assert!(format!("{got:?}").contains("AT(0x30, 80, index)"), "{got:?}");
+
+    let bad = text.replace(r#""element": "m", "#, "");
+    let problem = rf::parse_rule(&bad, "d/elem.json").err().map(|p| format!("{p:?}")).unwrap_or_default();
+    assert!(problem.contains("offset_of_member"), "{problem}");
+}
