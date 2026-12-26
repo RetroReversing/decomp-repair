@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "inline_tmp_shift_add_before_zero",
+  "description": "Simplifies a staged shift-add before zeroing (`{ T sz = a.f; a.f = 0; g += sz >> K; }` -> `g += a.f >> K; a.f = 0;`) when the target loads `a.f` and `g`, zeroes `a.f`, shifts right (`srl`), and stores `g`. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), staging `sz` across the zero store changes scheduling around the shift and store (`v10.c: 9291 -> v1.c: 9116` on rainbow-six func_8004D9CC, 134 insns, and the inline form hits `0` with separate externs).",
+  "families": [
+    "inline_tmp_shift_add_before_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "srl",
+        "addu",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)\\{\\n(?P<bind>[ \\t]*)(?:u32|s32|int|unsigned int)[ \\t]+(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<src>[^;\\n]+);\\n(?P=bind)(?P=src)[ \\t]*=[ \\t]*0;\\n(?P=bind)(?P<dst>[^;\\n]+?)[ \\t]*\\+=[ \\t]*(?P=tmp)[ \\t]*>>[ \\t]*(?P<sh>[0-9]+);\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "srl[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*(?:0x[0-9a-fA-F]+|[0-9]+)"
+        }
+      ],
+      "replace": "{ind}{dst} += {src} >> {sh};\n{ind}{src} = 0;"
+    }
+  ],
+  "children": {
+    "all": "inline_tmp_shift_add_before_zero"
+  }
+}
