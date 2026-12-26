@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "tested_row_byte_index_word_local",
+  "description": "A two-step table read whose row number is a byte global, `if (T[A][B][*p + 1] != -1) {` (T an array of row pointers or of tables), with the row number held in an `s32` local set just before: `__row_index = B; if (T[A][__row_index][*p + 1] != -1) {`. GCC expands the subscripts from the left, so the sum of T's address and `A * 4` comes before the load of B; where T's address is read again in a later block it stays in a register, and the first scheduler, which breaks ties by the order of expansion, then loads it (`lui; addiu %lo(T)`) ahead of B. An `s32` local makes the load of B an instruction of its own before the sum, and the two change places. A `u8` local changes nothing: its widening is expanded at the subscript again. Case: a 282-instruction N64 menu list stepper (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 140 -> 0 with nothing else changed, where 389 children of the other families and 17 spellings of the read did nothing.",
+  "families": [
+    "tested_row_byte_index_word_local",
+    "tested_row_byte_index_word_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if \\([^;{}\\n]*?)(?P<op>\\(\\([^;{}()\\n]*(?:\\(\\*\\)\\[\\w+\\])?\\) )?(?P<t>@IDENT@)\\[(?P<a>@IDENT@)\\](?P<cl>\\)?)\\[(?P<b>@IDENT@)\\](?P<tail>(?:\\[|\\.|->)[^;{}\\n]*\\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:volatile )?(?:u8|s8|u16|s16|unsigned char)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:volatile )?(?:u8|unsigned char)"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({b}\\)\\nlbu (?P<q>\\$\\w+), %lo\\({b}\\)\\((?P=r)\\)\\n(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?lui (?P<s>\\$\\w+), %hi\\({t}\\)\\naddiu (?P=s), (?P=s), %lo\\({t}\\)"
+        }
+      ],
+      "declare": "s32 __row_index;",
+      "replace": "{lead}__row_index = {b};\n{lead}{head}{op}{t}[{a}]{cl}[__row_index]{tail}"
+    }
+  ],
+  "children": {
+    "all": "tested_row_byte_index_word_local",
+    "each": {
+      "family": "tested_row_byte_index_word_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

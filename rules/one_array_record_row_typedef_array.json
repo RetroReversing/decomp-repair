@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "one_array_record_row_typedef_array",
+  "description": "A table row typed as a record whose only member is an array, `typedef struct { s16 v[10]; } Row; .. ((Row *) T[a])[b].v[i]` (m2c's and typed_draft's row type, or a hand-written one with `extern Row *T[]`), with the row type written as the array itself, `typedef s16 Row[10]; .. ((Row *) T[a])[b][i]`: a table of a table. The bytes read are the same, but GCC builds a member's address as (base + row * size) + index * width and a plain subscript as index * width + (base + row * size), and it keeps the loaded index alive for the scale, so the target's `sll $v1, $a2, 1` comes before the row's shifts and its registers follow. Case: a 282-instruction N64 menu list stepper (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 925 -> 140, and 0 with tested_row_byte_index_word_local.",
+  "families": [
+    "one_array_record_row_typedef_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<open>\\[[^\\[\\]\\n;{}]*\\])\\.(?P<m>@IDENT@)\\[",
+      "replace": "{open}["
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "typedef struct(?: \\w+)? \\{\\s*(?P<e>[us](?:8|16|32)|f32|char|short|int|float)\\s+@SAME:m@\\[(?P<n>\\w+)\\];\\s*\\} (?P<r>@IDENT@);",
+      "replace": "typedef {e} {r}[{n}];"
+    }
+  ],
+  "children": {
+    "all": "one_array_record_row_typedef_array",
+    "require_all_sites": true
+  }
+}

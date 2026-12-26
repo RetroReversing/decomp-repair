@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "search_miss_default_inline_finder",
+  "description": "A first-match search of a global table written with a result local that starts as the miss value and a `break`, `out = (R *) -1; for (i = 0; T[i].k != END; i++) { if (T[i].m == key) { out = &T[i]; break; } } *dst = out;`, once or several times in one function, as the `static inline` finder it was: `return &T[i];` in the loop, `return MISS;` after it, `*dst = __find_T(key);`. The target shows the return: the found arm (`lui; addiu %lo(T); j; addu`) lies away from the loop, behind an earlier jump and shared by the copies of the search, and each loop falls through to the miss value; the key is widened again at the head of each copy (`lhu; sll 16; sra 16`), the parameter's own conversion. With a `break` GCC keeps the result in one register over all copies. An `if (T[0].k != END)` round the loop is taken with it. Case: a 282-instruction N64 menu list stepper with four searches of two tables (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 2405 -> 0 in one child.",
+  "families": [
+    "search_miss_default_inline_finder"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*(?:@IDENT@:\\s*)?)(?P<out>@IDENT@) = (?P<miss>\\([^;{}()]*\\) ?-1|NULL|-1|0);(?:\\s*if \\((?P<g>@IDENT@)\\[0\\](?P<gt>[^;{}\\n]*)\\) \\{)?\\s*for \\((?P<i>@IDENT@) = 0; (?P<t>@IDENT@)\\[(?P=i)\\](?P<end>[^;{}\\n]*); (?P=i)(?:\\+\\+| \\+= 1)\\) \\{\\s*if \\((?P<test>[^;{}\\n]*?) == (?P<key>@IDENT@)\\) \\{\\s*(?P=out) = &(?P=t)\\[(?P=i)\\];\\s*break;\\s*\\}\\s*\\}(?(g)\\s*\\})\\s*(?P<dst>[^;{}\\n=]*[^;{}\\n= ]) = (?P=out);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "out",
+            "type": "(?P<ret>[\\w ]+ \\*)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?P<it>[su](?:8|16|32)|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "key",
+            "type": "(?P<kt>[su](?:8|16|32)|int)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "out",
+        "i"
+      ],
+      "declare_above": "static inline {type_of:ret}__find_{t}({type_of:kt} {key}) { {type_of:it} {i}; for ({i} = 0; {t}[{i}]{end}; {i}++) { if ({test} == {key}) { return &{t}[{i}]; } } return {miss}; }",
+      "replace": "{lead}{dst} = __find_{t}({key});"
+    }
+  ],
+  "children": {
+    "all": "search_miss_default_inline_finder"
+  }
+}
