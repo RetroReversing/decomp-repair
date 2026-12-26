@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "loop_else_arm_behind_return",
+  "description": "A loop whose whole body is a test with one or two statements in the first arm and a long `else` (one with blocks of its own), `while (A) { if (c) { s; } else { LARGE } } TAIL return r;`, with the long arm laid out behind the function's return: `while (A) { if (c) { s; next_arm: ; } else { goto far_arm; } } TAIL return r; far_arm: LARGE goto next_arm;`. GCC's reload hands out its spill registers in turn, in the order of the instructions, so the loop's own test takes its register before the arm's first constant only when the arm stands after the loop. Case: a GBA string formatter (GCC 3.0 -mthumb -Os), 225 -> 0.",
+  "families": [
+    "loop_else_arm_behind_return"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 141,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<head>(?:while|for)[ \\t]*\\([^{}\\n]*\\))[ \\t]*\\{[ \\t]*\\n(?P<j>[ \\t]*)if[ \\t]*\\((?P<c>[^{};\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<small>(?:[ \\t]*[^{};\\n]+;[ \\t]*\\n)(?:[ \\t]*[^{};\\n]+;[ \\t]*\\n)?)[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?=[^{}]*\\{)(?P<large>@BODY@)\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<tail>[^{}]*?)(?P<ret>^[ \\t]*return\\b[^{};]*;)\\s*\\}\\s*\\Z",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "large",
+            "word": "continue"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:next_arm|far_arm)\\b"
+          }
+        }
+      ],
+      "replace": "{i}{head} {\n{j}if ({c}) {\n{small}{j}next_arm:;\n{j}} else {\n{j}    goto far_arm;\n{j}}\n{i}}\n{tail}{ret}\nfar_arm:\n{large}\n{i}goto next_arm;\n}"
+    }
+  ],
+  "children": {
+    "all": "loop_else_arm_behind_return"
+  }
+}
