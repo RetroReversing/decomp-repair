@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "indexed_field_null_check_reuse_ptr",
+  "description": "A null check on an indexed struct array element's field repeated inside the body (`if (p->arr[p->idx].f != NULL) { ... p->arr[p->idx].f ... }`), rewritten to reuse an already-declared element pointer local (`e = &p->arr[p->idx]; if (e->f != NULL) { ... e->f ... }`) when the target assembly builds the element address into a saved register (`addu $sK, $v0, $sM; lw $a0, off($sK)`). On KMC GCC 2.7.2 `-O2 -g`, reusing the loop's pointer local keeps the address in `$s0` with the exact operand order (`$v0, $s1` instead of `$s1, $v0`). Case: a 69-instruction N64 weapon-slot updater (rainbow-six func_80039490, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 10 -> 0.",
+  "families": [
+    "indexed_field_null_check_reuse_ptr"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 115,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "lw",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ptr>@IDENT@) = &(?P<p>@IDENT@)->(?P<arr>@IDENT@)\\[(?P<li_i>@IDENT@)\\];(?P<mid>[\\s\\S]*?)^(?P<ind>[ \\t]*)if \\((?P=p)->(?P=arr)\\[(?P=p)->(?P<idx>@IDENT@)\\]\\.(?P<f>@IDENT@) != NULL\\) \\{(?P<body>[^{}]*?)(?P=p)->(?P=arr)\\[(?P=p)->(?P=idx)\\]\\.(?P=f)(?P<tail>[^{}]*?\\})",
+      "where": [
+        {
+          "asm_matches": "(?i)addu\\s+(?P<r>\\$s\\d+),\\s*\\$v\\d+,\\s*\\$s\\d+\\n\\s*lw\\s+\\$a0,\\s*0x[0-9a-f]+\\((?P=r)\\)\\n\\s*beqz\\s+\\$a0,"
+        }
+      ],
+      "replace": "{ptr} = &{p}->{arr}[{li_i}];{mid}{ind}{ptr} = &{p}->{arr}[{p}->{idx}];\n{ind}if ({ptr}->{f} != NULL) {{body}{ptr}->{f}{tail}"
+    }
+  ],
+  "children": {
+    "all": "indexed_field_null_check_reuse_ptr"
+  }
+}
