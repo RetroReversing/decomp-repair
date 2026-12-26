@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "halfword_global_mask_above_its_width_word_view",
+  "description": "A halfword global tested against a mask above its 16 bits, `(((s32) G & 0x0C000000) == 0x08000000)`, which is always zero: the target reads the whole word at the global's address (`lw v, 0x0(p)` where other reads of G are `lhu`; GCC merges `(G & 0x800) && !(G & 0x400)` on neighbouring bits into one word test) and m2c typed the load by the symbol's declaration. The word is read, `(*(s32 *)&G & 0x0C000000)`, so the test means what the target tests. The read through a pointer to the global set in the function, `(s32) *q & K`, the same. KMC GCC 2.7.2 -mips3 -O2, an N64 camera's state clear: 1695 -> 0 from the finished source with only this read changed.",
+  "families": [
+    "halfword_global_mask_above_its_width_word_view"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?:s32|u32|int)\\)[ \\t]*(?P<g>@IDENT@)[ \\t]*&[ \\t]*(?P<k>0x0*[0-9A-Fa-f]{1,4}0000[uU]?)(?![0-9A-Fa-f])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u16|s16|unsigned short|short)"
+          }
+        },
+        {
+          "asm_matches": "^(?:lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)|addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({g}\\)\\n[\\s\\S]*?^lw \\$\\w+, (?:0x0|0)?\\((?P=r)\\))$"
+        }
+      ],
+      "replace": "*(s32 *)&{g} & {k}"
+    },
+    {
+      "match": "\\((?:s32|u32|int)\\)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*&[ \\t]*(?P<k>0x0*[0-9A-Fa-f]{1,4}0000[uU]?)(?![0-9A-Fa-f])",
+      "nearest": "\\b{p}[ \\t]*=[ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u16|s16|unsigned short|short) \\*"
+          }
+        },
+        {
+          "asm_matches": "^(?:lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)|addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({g}\\)\\n[\\s\\S]*?^lw \\$\\w+, (?:0x0|0)?\\((?P=r)\\))$"
+        }
+      ],
+      "replace": "*(s32 *){p} & {k}"
+    }
+  ],
+  "children": {
+    "all": "halfword_global_mask_above_its_width_word_view"
+  }
+}
