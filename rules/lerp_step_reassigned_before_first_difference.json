@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "lerp_step_reassigned_before_first_difference",
+  "families": [
+    "lerp_step_reassigned_before_first_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "description": "Two piecewise-linear interpolations that share one step local, `step = (b1 - b0) >> 2; lo = b0 + step * i; hi = b0 + step * (i + 1); .. (hi - lo) ..; step = (a1 - a0) >> 2; va = step * x / den - step * y / den + (a0 + step * i);`, with both ends of both taken before either is used: `hi = lo + step; step = ..; lo2 = a0 + step * i; hi2 = lo2 + step; ..`. GCC's combine folds `(lo + step) - lo` to `step` only while `step` still holds the value `hi` was made from: with the second assignment between them the first difference stays in the code (`addu; subu`) and the second folds, as in the target.",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<lo>@IDENT@) = (?P<b>[\\w>.\\[\\]-]+) \\+ (?P<s>@IDENT@) \\* (?P<i>@IDENT@);\\s*(?P<hi>@IDENT@) = (?P=b) \\+ (?P=s) \\* \\((?P=i) \\+ 1\\);\\n(?P<mid>(?:(?!\\n(?P=l)(?P=s) = )[^{}])*\\n)[ \\t]*(?P=s) = (?P<e>[^;{}]+);\\s*(?P<va>@IDENT@) = (?P<r>[^;{}]+) \\+ \\((?P<b2>[\\w>.\\[\\]-]+) \\+ (?P=s) \\* (?P=i)\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{va}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "lo",
+            "type": "(?P<ty>[us]\\d+|int)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "r",
+          "match": "(?<![\\w.>]){s}\\b",
+          "replace": "({hi}_2 - {lo}_2)"
+        }
+      ],
+      "declare": "{type_of:ty} {lo}_2, {hi}_2;",
+      "replace": "{l}{lo} = {b} + {s} * {i};\n{l}{hi} = {lo} + {s};\n{l}{s} = {e};\n{l}{lo}_2 = {b2} + {s} * {i};\n{l}{hi}_2 = {lo}_2 + {s};\n{mid}{l}{va} = {r} + {lo}_2;"
+    }
+  ],
+  "children": {
+    "all": "lerp_step_reassigned_before_first_difference"
+  }
+}
