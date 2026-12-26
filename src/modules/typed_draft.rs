@@ -1,4 +1,5 @@
-//! Rust-only repair: an m2c draft for a GBA game written again as typed C, in one child.
+//! Rust-only repair: an m2c draft written again as typed C, in one child. Made for the GBA; what it needs of a draft is the
+//! same for MIPS, where it is offered too (GCC 2.7.2 and SN 2.8.1 drafts: about half score better after it, some by half).
 //!
 //! m2c writes a Thumb function as sums of addresses, gotos and one local for each value. Each step back to what the compiler
 //! was given scores worse until the others are there too, so the steps are made together: records and arrays of records
@@ -28,7 +29,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     needs: &["source", "name", "header", "asm"],
     order: 190,
     lanes: &["draft", "beam", "local"],
-    archs: &["thumb", "arm"],
+    archs: &["thumb", "arm", "mips"],
     directives: false,
     sdk: false,
 };
@@ -155,13 +156,18 @@ impl Out<'_> {
                 Then::Bits | Then::Signs => self.step(&t, &on, &|d| _ = member_run(d)).unwrap_or(t),
             };
             let t = self.step(&t, &on, &|d| _ = guards_of_loops(&mut d.body, &d.cx)).unwrap_or(t);
-            let bits = matches!(then, Then::Bits | Then::Signs).then(|| bit_fields(&t, self.header, self.name, "u8", *then == Then::Signs)).flatten();
+            let bits = matches!(then, Then::Bits | Then::Signs).then(|| bit_fields(&t, self.header, self.name, "u8", *then == Then::Signs, big_endian(self.asm))).flatten();
             if bits.is_none() && *then == Then::Signs {
                 continue;
             }
             self.add(bits.unwrap_or(t));
         }
     }
+}
+
+/// MIPS code (its registers have a `$`) whose `jr $ra` does not read as a little-endian word.
+fn big_endian(asm: &str) -> bool {
+    asm.contains('$') && !asm.contains("0800E003")
 }
 
 /// Which values a local holds are read from memory at each use.
@@ -433,11 +439,15 @@ mod tests {
     #[test]
     fn a_bit_only_tested_and_set_is_a_field() {
         let source = "typedef struct { u8 unk0; u8 unk1; } Thing;\nvoid f(Thing *p) {\nif ((s32) (p->unk0 << 0x1D) < 0) { p->unk1 = 3; }\np->unk0 = p->unk0 | 0x10;\n}\n";
-        let t: String = bit_fields(&cs(source), &cs(TYPES), "f", "u8", false).unwrap().into_iter().collect();
+        let t: String = bit_fields(&cs(source), &cs(TYPES), "f", "u8", false, false).unwrap().into_iter().collect();
         assert!(t.contains("u8 unk0_2 : 1;") && t.contains("if (p->unk0_2)") && t.contains("p->unk0_4 = 1;"), "{t}");
+        // on MIPS the first field is the top one
+        let big: String = bit_fields(&cs(source), &cs(TYPES), "f", "u8", false, true).unwrap().into_iter().collect();
+        assert!(big.find("unk0_4 : 1;").unwrap() < big.find("unk0_2 : 1;").unwrap() && big.contains("u8 unk0_pad5 : 3;\n    u8 unk0_4 : 1;"), "{big}");
+        assert!(big_endian("jr $ra") && !big_endian("0800E003 jr $ra") && !big_endian("bx lr"));
         // read whole somewhere: the byte stays
         let whole = source.replace("p->unk1 = 3;", "p->unk1 = p->unk0;");
-        assert!(bit_fields(&cs(&whole), &cs(TYPES), "f", "u8", false).is_none());
+        assert!(bit_fields(&cs(&whole), &cs(TYPES), "f", "u8", false, false).is_none());
     }
 
     #[test]
@@ -479,6 +489,15 @@ mod tests {
             guard_in_scopes(&mut load_plain(&source, &cs(TYPES), "f").unwrap())
         };
         assert!(guard(" return;") && !guard(""));
+    }
+
+    #[test]
+    fn a_mips_draft_without_a_loop_is_typed_too() {
+        let source = "extern s32 D_80100000;\nvoid f(void *arg0, s32 arg1) {\n    void *temp_v0;\n\n    temp_v0 = *(void **) ((s8 *) arg0 + 0x6C);\n    if (*(u8 *) ((s8 *) temp_v0 + 0x3B) != 3) {\n        *(s32 *) ((s8 *) temp_v0 + 0x44) |= 0x20;\n        *(s32 *) ((s8 *) arg0 + 0x24) = D_80100000 + arg1;\n    }\n}\n";
+        let asm = "lw $v0, 0x6c($a0)\nlbu $v1, 0x3b($v0)\nlw $v1, 0x44($v0)\nori $v1, $v1, 0x20\nsw $v1, 0x44($v0)\nsw $a1, 0x24($a0)\n";
+        let made = variants(&cs(source), &cs("f"), &[], &cs(asm));
+        assert!(REPAIR_META.archs.contains(&"mips"));
+        assert!(made.iter().any(|t| { let t: String = t.1.iter().collect(); t.contains("arg0->") && t.contains("->unk44 |= 0x20;") }), "{:#?}", made.iter().map(|t| t.1.iter().collect::<String>()).collect::<Vec<_>>());
     }
 
     #[test]
