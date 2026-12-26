@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "sink_tested_load_into_if",
+  "description": "A local loaded from a memory expression just before an `if` that tests it (`v = EXPR; if (v != 0) { ... }`), rewritten so the test reads `EXPR` directly and the assignment to `v` sits inside the `if` body (`if (EXPR != 0) { v = EXPR; ... }`). Under KMC GCC 2.7.2 (`-O2 -g`), testing `v` directly loads straight into `$s1` (`lw $s1; beqz $s1; move $a0, $s2`), while testing `EXPR` and sinking `v = EXPR;` makes GCC load into `$a1` for the test and copy `$a1` to `$s1` in the `beqz` delay slot (`lw $a1; beqz $a1; move $s1, $a1`). Case: N64 Rainbow Six `func_80036A68` (101 instructions, `gcc-2.7.2-kmc -O2 -g`): 20 -> 0 (180 -> 0 from default flags).",
+  "families": [
+    "sink_tested_load_into_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 170,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<expr>\\*[^;\\n]+|[\\w]+(?:->|\\.)[\\w]+)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*!=\\s*0\\s*\\)(?P<open>\\s*\\{\\s*\\n)(?P<blead>[ \\t]*)",
+      "where": [
+        {
+          "asm_matches": "lw \\$(?P<t>a[0-3]|v[01]|t[0-9]), [^\\n]+\\nbeqz \\$(?P=t), [^\\n]+\\n(?:move|addu|or) \\$s[0-7], \\$(?P=t)(?:, \\$zero)?"
+        }
+      ],
+      "replace": "{lead}if ({expr} != 0){open}{blead}{v} = {expr};\n{blead}"
+    }
+  ],
+  "children": {
+    "all": "sink_tested_load_into_if"
+  }
+}
