@@ -81,6 +81,7 @@
 //! Also: `{=expression}` in the `match` of a `substitute` entry, worked out from the site's groups and what its guards lent, so
 //! an entry can name the elements a slot covers (`{a}\[{=(hex(o) - hex(b)) / 4 + 1}\]`), not every one; and a site's
 //! `"declare_above"` may be a whole one-line `static inline` function, for a helper that names what the site captured.
+//! And `"spare_local": {"as": name, "like": group}`: a local declared as the one the group names is, whatever its type.
 //! Loading and validating rule files (`problems`, `compile_rule`, `files`, `signature`, `_load`, `repairs`) is in
 //! `crate::rule_files` (with the JSON reader `crate::json`); the dispatch arms for them are at the end of this file.
 //! `apply` takes the rule already compiled: Rust cannot hold Python's `Rule`, so `RuleSpec` carries the same fields as strings
@@ -735,7 +736,7 @@ pub struct SiteSpec {
     pub nearest: Option<String>,
     /// `"spare_local"`: (the group it is lent as, how its declaration reads), a local of the function that holds nothing
     /// anybody reads at the site (`spare_local`).
-    pub spare_local: Option<(String, String)>,
+    pub spare_local: Option<(String, Spare)>,
     /// `"unset_local"`: (the group it is lent as, how its declaration reads), a local of the function that is read and
     /// that nothing ever sets (`unset_local`).
     pub unset_local: Option<(String, String)>,
@@ -1262,6 +1263,13 @@ fn block_end(clean: &[char], from: usize, end: usize) -> usize {
         }
     }
     end
+}
+
+/// The declaration a `spare_local` must have: one that reads as a pattern, or as that of the local a group names.
+#[derive(Clone, Debug)]
+pub enum Spare {
+    Type(String),
+    Like(String),
 }
 
 /// `spare_local`: where the name stands of a local declared at the head of the body, whose declaration reads as `wanted`
@@ -2709,7 +2717,18 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 nearest_at = found[0];
                 hit.extend(found);
             }
-            if let Some((name, wanted)) = &site.spare_local {
+            if let Some((name, spare)) = &site.spare_local {
+                let like: String;
+                let wanted = match spare {
+                    Spare::Type(wanted) => wanted,
+                    Spare::Like(group) => {
+                        let Some(local) = group_text(&code_text, &hit, &names, group) else { continue };
+                        let head = slice(&part.clean, part.opening + 1, body_head(&part.clean, part.opening, part.end));
+                        let Some(reads) = declared_type_text(head, local) else { continue };
+                        like = escape(&cs(&reads)).iter().collect();
+                        &like
+                    }
+                };
                 let Some((a, b)) = spare_local(&part.clean, part.opening, part.end, (start, end), wanted) else { continue };
                 names.to_mut().insert(name.clone(), hit.len() / 2);
                 hit.extend([Some(a), Some(b)]);

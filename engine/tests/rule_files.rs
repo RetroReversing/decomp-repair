@@ -1878,6 +1878,21 @@ fn a_line_above_the_function_may_be_an_inline_helper() {
 }
 
 #[test]
+fn a_spare_local_is_declared_as_the_local_a_group_names() {
+    let rule = with_sites(
+        r##"{"match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<v>G\\.\\w+);", "spare_local": {"as": "s", "like": "t"}, "replace": "{l}{s} = {v};\n{l}{t} = {s};"}"##,
+    );
+    let source = "void f(void) {\n    s32 n;\n    Row *a, *b;\n    Row *c;\n    Cell *d;\n\n    n = 0;\n    a = G.rows;\n    d = G.cells;\n    c = a + 1;\n    use(a, c, d, n);\n}\n";
+    let out = only_child(&rule, source, "").unwrap();
+    // `c` is a Row * the function uses, set again before it is read; there is no other Cell * for `d`
+    assert!(out.contains("    n = 0;\n    c = G.rows;\n    a = c;\n    d = G.cells;\n"), "{out}");
+    let has = |site: &str| site_sentences(site, "");
+    assert_eq!(has(r##"{"spare_local": {"as": "n", "like": "v"}}"##), Vec::<String>::new());
+    assert!(has(r##"{"spare_local": {"as": "n", "like": "nope"}}"##).iter().any(|s| s.contains("\"like\"")));
+    assert!(has(r##"{"unset_local": {"as": "n", "like": "v"}}"##).iter().any(|s| s.contains("\"unset_local\" is")));
+}
+
+#[test]
 fn a_substitute_match_names_the_elements_arithmetic_gives() {
     // three floats a callee writes from the element at `o` on; the other elements of the word array stay words
     let rule = with_sites(
