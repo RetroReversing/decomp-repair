@@ -1,0 +1,51 @@
+{
+ "schema": 1,
+ "id": "converted_global_triple_staged_word_locals",
+ "description": "Three member reads converted to float and stored one after the other in three globals, `D_A = (f32) p->x; D_B = (f32) p->y; D_C = (f32) p->z;`, written as the inlined vector setter they came from: the three values read into `s32` locals of a block first, then each stored through a one-float record at its global's address (`((F32Member *) &D_A)->v = (f32) x;`). The same values at the same addresses. GCC 2.7.2 (KMC) then loads all three integers before the first store (`lh; lh; lh; mtc1; cvt.s.w; swc1; ...`), and a member store, unlike a store to a plain scalar, keeps a later load through a pointer (`lh` of the next vector's component) and the stores around it behind it; with plain globals the scheduler lifts that load above all three. The locals alone and the members alone leave the rows as they were or worse. Case: a 374-instruction N64 menu loop (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 300 -> 0.",
+ "families": [
+  "converted_global_triple_staged_word_locals"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "gate": [
+  {
+   "asm_has": [
+    "cvt.s.w"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<i>[ \\t]*)(?P<a>D_\\w+)\\s*=\\s*(?:\\(f32\\)\\s*)?(?P<x>(?:[^;{}=+*/?,\\n]|\\*\\))*->\\s*\\w+\\)*);\\s*(?P<b>D_\\w+)\\s*=\\s*(?:\\(f32\\)\\s*)?(?P<y>(?:[^;{}=+*/?,\\n]|\\*\\))*->\\s*\\w+\\)*);\\s*(?P<c>D_\\w+)\\s*=\\s*(?:\\(f32\\)\\s*)?(?P<z>(?:[^;{}=+*/?,\\n]|\\*\\))*->\\s*\\w+\\)*);",
+   "where": [
+    {
+     "group_differs": {
+      "group": "a",
+      "from": [
+       "b",
+       "c"
+      ]
+     }
+    },
+    {
+     "group_differs": {
+      "group": "b",
+      "from": [
+       "c"
+      ]
+     }
+    }
+   ],
+   "replace": "{i}{\n{i}    s32 rule_x = {x};\n{i}    s32 rule_y = {y};\n{i}    s32 rule_z = {z};\n{i}    ((F32Member *) &{a})->v = (f32) rule_x;\n{i}    ((F32Member *) &{b})->v = (f32) rule_y;\n{i}    ((F32Member *) &{c})->v = (f32) rule_z;\n{i}}"
+  }
+ ],
+ "prepend_unless_declared": {
+  "pattern": "\\bF32Member;",
+  "text": "typedef struct { f32 v; } F32Member;\n"
+ },
+ "children": {
+  "all": "converted_global_triple_staged_word_locals"
+ }
+}
