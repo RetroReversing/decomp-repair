@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "m2c_sign_mask_texture_rectangle_loaded_cursor",
+  "description": "m2c's draft of an N64 rectangle drawer that loads its display-list cursor from the caller's pointer, writes fixed two-word commands and ends in the SDK's gSPScisTextureRectangle with S and T zero, tile 0 and 1:1 steps (0x04000400). GCC 2.7.2 makes the macro's MAX((s16) v, 0) without a branch, so the draft has `(v * 4) & ((s32) ~(s16) (v * 4) >> 0x1F) & 0xFFC` for each corner and `(t & -(t < 1))` for the MIN of the corner's correction; m2c_scissored_texture_rectangle reads only the IDO form with `if`s, and m2c_loaded_cursor_packet_arms makes no child while the second correction stores the word again in an `if`. All in one child: the rectangle is the macro, its two left corners are clamped to zero in the parameters before it, every other command is one block on the one cursor local stepped with `++` on its own record type (a `void *` cursor stepped through a cast of its address goes to the stack, 7500; a word pointer copied before a byte step 2375), and the names m2c gave the cursor after each step go. The clamps' spelling (`if`, ternary or m2c's mask) and the type of the two far corners change nothing. Case: a 132-instruction N64 solid rectangle drawer (KMC GCC 2.7.2 -O2 -mips3), m2c's untouched draft 11190 -> 0 and the saved best with its record views 9865 -> 0.",
+  "families": [
+    "m2c_sign_mask_texture_rectangle_loaded_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<all>[ \\t]*(?P<c>(?:temp|var)_(?P<s>[a-z]\\d)) = \\*(?P<p>@IDENT@);)",
+      "replace": "{all}",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, 0x8$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>\\w+) = (?P<x>\\w+) & \\(\\(s32\\) ~(?P=x) >> 0x1F\\);\\s*(?P<b>\\w+) = (?P<y>\\w+) & \\(\\(s32\\) ~(?P=y) >> 0x1F\\);\\s*(?P<h>\\w+) = (?P=a) \\* 4;\\s*(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )(?:temp|var)_@SAME:s@(?:_\\d+)?(?:, [\\w ]+\\*+, |\\)->m)8\\) = (?:\\(s32\\) )?\\(\\(\\(\\((?P<xh>\\w+) \\* 4\\) & \\(\\(s32\\) ~\\(s16\\) \\((?P=xh) \\* 4\\) >> 0x1F\\) & 0xFFC\\) << 0xC\\) \\| \\(\\(\\((?P<yh>\\w+) \\* 4\\) & \\(\\(s32\\) ~\\(s16\\) \\((?P=yh) \\* 4\\) >> 0x1F\\) & 0xFFC\\) \\| 0xE4000000\\)\\);\\s*(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )(?:temp|var)_@SAME:s@(?:_\\d+)?(?:, [\\w ]+\\*+, |\\)->m)4\\) = (?:\\(s32\\) )?\\(\\(\\(\\((?P=a) \\* 4\\) & \\(\\(s32\\) ~(?P=h) >> 0x1F\\) & 0xFFC\\) << 0xC\\) \\| \\(\\((?P=b) \\* 4\\) & \\(\\(s32\\) ~\\(s16\\) \\((?P=b) \\* 4\\) >> 0x1F\\) & 0xFFC\\)\\);\\s*(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )(?:temp|var)_@SAME:s@(?:_\\d+)?(?:, [\\w ]+\\*+, |\\)->m)8\\) = 0xB4000000;\\s*if \\((?P=h) < 0\\) \\{\\s*(?P<v>\\w+) = (?P=h) \\* 8;\\s*(?P<o>\\w+) = \\((?P=v) & -\\((?P=v) < 1\\)\\) \\* -0x10000;\\s*\\} else \\{\\s*(?P=o) = 0;\\s*\\}\\s*(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )(?:temp|var)_@SAME:s@(?:_\\d+)?(?:, [\\w ]+\\*+, |\\)->m)4\\) = (?P=o);\\s*if \\((?P=b) & 0x8000\\) \\{\\s*(?P<w>\\w+) = \\(s32\\) \\((?P=b) << 0x12\\) >> 0xD;\\s*(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )(?:temp|var)_@SAME:s@(?:_\\d+)?(?:, [\\w ]+\\*+, |\\)->m)4\\) = (?:\\(s32\\) )?\\((?P=o) \\| \\(-\\((?P=w) & -\\((?P=w) < 1\\)\\) & 0xFFFF\\)\\);\\s*\\}\\s*(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )(?:temp|var)_@SAME:s@(?:_\\d+)?(?:, [\\w ]+\\*+, |\\)->m)8\\) = 0xB3000000;\\s*(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )(?:temp|var)_@SAME:s@(?:_\\d+)?(?:, [\\w ]+\\*+, |\\)->m)4\\) = 0x0?4000400;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0xE4000000 >> 16\\)$"
+        },
+        {
+          "asm_matches": "^lui \\$\\w+, \\(0xB4000000 >> 16\\)$"
+        },
+        {
+          "asm_matches": "^sll \\$(?P<r>\\w+), \\$\\w+, 18\\nsra \\$(?P=r), \\$(?P=r), 16\\nnor \\$(?P=r), \\$zero, \\$(?P=r)$"
+        }
+      ],
+      "replace": "{i}if ({x} < 0) { {x} = 0; }\n{i}if ({y} < 0) { {y} = 0; }\n{i}gSPScisTextureRectangle({same:c}++, {x} << 2, {y} << 2, {xh} << 2, {yh} << 2, 0, 0, 0, 0x400, 0x400);",
+      "drop_unused": [
+        "a",
+        "b",
+        "h",
+        "v",
+        "o",
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )@SAME:c@(?:, [\\w ]+\\*+, |\\)->m)0\\) = (?P<a1>[^;{}\\n]+);\\s*(?:(?:temp|var)_@SAME:s@(?:_\\d+)? = (?:temp|var)_@SAME:s@(?:_\\d+)? \\+ 8;\\s*)?(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )@SAME:c@(?:, [\\w ]+\\*+, |\\)->m)4\\) = (?:\\(s32\\) )?(?P<b1>[^;{}\\n]+);",
+      "replace": "{lead}{ GfxWords *__pkt = {same:c}++; __pkt->w0 = {a1:strip}; __pkt->w1 = {b1:strip}; }"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )(?P<q>(?:temp|var)_@SAME:s@(?:_\\d+)?)(?:, [\\w ]+\\*+, |\\)->m)8\\) = (?P<a2>[^;{}\\n]+);\\s*(?:(?:temp|var)_@SAME:s@(?:_\\d+)? = (?:temp|var)_@SAME:s@(?:_\\d+)? \\+ 8;\\s*)?(?:M2C_FIELD\\(|\\(\\(\\(Rec_\\w+ \\*\\) )(?P<n>(?:temp|var)_@SAME:s@(?:_\\d+)?)(?:, [\\w ]+\\*+, |\\)->m)4\\) = (?:\\(s32\\) )?(?P<b2>[^;{}\\n]+);",
+      "where": [
+        {
+          "body_through": {
+            "has": "^[ \\t]*{n} = {q} \\+ 8;"
+          }
+        }
+      ],
+      "replace": "{lead2}{ GfxWords *__pkt = {same:c}++; __pkt->w0 = {a2:strip}; __pkt->w1 = {b2:strip}; }"
+    },
+    {
+      "match": "^[ \\t]*(?P<t>(?!@SAME:c@\\b)(?:temp|var)_@SAME:s@(?:_\\d+)?) = (?:temp|var)_@SAME:s@(?:_\\d+)? \\+ 8;[ \\t]*\\n",
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead3>[ \\t]*)\\*@SAME:p@ = (?:temp|var)_@SAME:s@(?:_\\d+)? \\+ 8;",
+      "replace": "{lead3}*{same:p} = {same:c};",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead4>[ \\t]*)(?:void|s8|u8|s32|u32) \\*@SAME:c@;",
+      "replace": "{lead4}GfxWords *{same:c};",
+      "required": true
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*#define gSPScisTextureRectangle\\(",
+    "text": "typedef struct { u32 w0; u32 w1; } GfxWords;\n#define TR_MAX(a, b) (((a) > (b)) ? (a) : (b))\n#define TR_MIN(a, b) (((a) < (b)) ? (a) : (b))\n#define TR_SHIFTL(v, s, w) ((u32) (((u32) (v) & ((0x01 << (w)) - 1)) << (s)))\n#define TR_IMMP1(pkt, c, p0) { GfxWords *_g = (GfxWords *) (pkt); _g->w0 = TR_SHIFTL((c), 24, 8); _g->w1 = (u32) (p0); }\n#define TR_CLIP(p, d) (((s16) (d) < 0) ? (TR_MAX((((s16) (p) * (s16) (d)) >> 7), 0)) : (TR_MIN((((s16) (p) * (s16) (d)) >> 7), 0)))\n#define gSPScisTextureRectangle(pkt, xl, yl, xh, yh, tile, s, t, dsdx, dtdy) { \\\n    GfxWords *_g = (GfxWords *) (pkt); \\\n    _g->w0 = (TR_SHIFTL(0xE4, 24, 8) | TR_SHIFTL(TR_MAX((s16) (xh), 0), 12, 12) | TR_SHIFTL(TR_MAX((s16) (yh), 0), 0, 12)); \\\n    _g->w1 = (TR_SHIFTL((tile), 24, 3) | TR_SHIFTL(TR_MAX((s16) (xl), 0), 12, 12) | TR_SHIFTL(TR_MAX((s16) (yl), 0), 0, 12)); \\\n    TR_IMMP1(pkt, 0xB4, (TR_SHIFTL(((s) - (((s16) (xl) < 0) ? TR_CLIP(xl, dsdx) : 0)), 16, 16) | TR_SHIFTL(((t) - (((yl) < 0) ? TR_CLIP(yl, dtdy) : 0)), 0, 16))); \\\n    TR_IMMP1(pkt, 0xB3, (TR_SHIFTL((dsdx), 16, 16) | TR_SHIFTL((dtdy), 0, 16))); }\n"
+  },
+  "children": {
+    "all": "m2c_sign_mask_texture_rectangle_loaded_cursor"
+  }
+}
