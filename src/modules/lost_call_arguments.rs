@@ -70,6 +70,8 @@ struct State {
     words: BTreeMap<i64, V>,
     /// Frame words stored since the last call.
     fresh: BTreeSet<i64>,
+    /// Registers and frame words last written from a float register.
+    single: BTreeSet<String>,
 }
 
 struct Ins {
@@ -97,6 +99,7 @@ struct Call {
     regs: Regs,
     words: BTreeMap<i64, V>,
     fresh: BTreeSet<i64>,
+    single: BTreeSet<String>,
     float: [bool; 2],
 }
 
@@ -312,6 +315,12 @@ impl Listing {
         if is_store(op) {
             if let Some((V::Frame(k), _)) = a.get(1).and_then(|x| self.address(s, x, block)) {
                 let v = if matches!(op, "sw" | "swc1" | "s.s") { self.get(s, &a[0], block) } else { V::Some(at, "word".into()) };
+                let word = format!("word {k}");
+                if matches!(op, "swc1" | "s.s") && !matches!(v, V::Un("s32", _)) {
+                    s.single.insert(word);
+                } else {
+                    s.single.remove(&word);
+                }
                 s.words.insert(k, v);
                 s.fresh.insert(k);
             }
@@ -402,6 +411,11 @@ impl Listing {
         let new = new.filter(|v| depth(v) <= DEEP).unwrap_or_else(|| V::Some(at, a[0].clone()));
         // (`mtc1 $a0, $f2`, `ctc1`: the first operand is read)
         if op != "ctc1" {
+            if op == "mfc1" && !matches!(new, V::Un("s32", _)) {
+                s.single.insert(a[0].clone());
+            } else {
+                s.single.remove(&a[0]);
+            }
             s.regs.insert(a[0].clone(), new);
         }
     }
@@ -468,6 +482,7 @@ impl Listing {
             }
         }
         out.fresh = a.fresh.intersection(&b.fresh).copied().collect();
+        out.single = a.single.union(&b.single).cloned().collect();
         out
     }
 
@@ -544,7 +559,7 @@ impl Listing {
                     let from = (self.blocks[n].from..k).rev().find(|j| *j + 1 < k && self.ins[*j].op == "jal").map_or(self.blocks[n].from, |j| j + 2);
                     (from..=(k + 1).min(self.ins.len() - 1)).any(|j| j != k && (self.ins[j].args.first().map(String::as_str) == Some(r) && !is_store(&self.ins[j].op) || self.ins[j].op == "mtc1" && self.ins[j].args[1] == r))
                 };
-                out.push((k, Call { callee, regs: s.regs.clone(), words: s.words.clone(), fresh: s.fresh.clone(), float: [set("$fa0"), set("$fa1")] }));
+                out.push((k, Call { callee, regs: s.regs.clone(), words: s.words.clone(), fresh: s.fresh.clone(), single: s.single.clone(), float: [set("$fa0"), set("$fa1")] }));
             });
         }
         out.sort_by_key(|c| c.0);
@@ -556,7 +571,7 @@ impl Listing {
         let stack: Vec<(V, bool)> = (0..WORDS)
             .map(|k| 0x10 + 4 * k)
             .take_while(|k| *k < self.frame && c.fresh.contains(k) && !self.own.contains(k))
-            .map(|k| (c.words[&k].clone(), false))
+            .map(|k| (c.words[&k].clone(), c.single.contains(&format!("word {k}"))))
             .collect();
         if stack.is_empty() {
             return vec![];
@@ -567,7 +582,8 @@ impl Listing {
             if k < 2 && c.float[k] && (k == 0 || out[0].1) {
                 out.push((reg(["$fa0", "$fa1"][k]), true));
             } else {
-                out.push((reg(&format!("$a{k}")), false));
+                let r = format!("$a{k}");
+                out.push((reg(&r), c.single.contains(&r)));
             }
         }
         out.extend(stack);
@@ -945,10 +961,16 @@ struct Fix {
 #[allow(clippy::too_many_arguments)]
 fn fixed(l: &Listing, calls: &[Call], callee: &str, body: &[S], names: &mut Names, unit: &Unit) -> Option<Fix> {
     let sites: Vec<&Call> = calls.iter().filter(|c| c.callee == callee).collect();
-    let given: Vec<Vec<(V, bool)>> = sites.iter().map(|c| l.given(c)).collect();
+    let mut given: Vec<Vec<(V, bool)>> = sites.iter().map(|c| l.given(c)).collect();
     let most = given.iter().map(Vec::len).max()?;
     if most < 5 || given.iter().any(|g| g.len() != most) {
         return None;
+    }
+    // (a zero is stored from `$zero` whatever its type: one call that uses a float register tells for all)
+    for k in 0..most {
+        if given.iter().any(|g| g[k].1) {
+            given.iter_mut().for_each(|g| g[k].1 = true);
+        }
     }
     let mut body = body.to_vec();
     let mut args = called(&body, callee);
@@ -1212,6 +1234,13 @@ mod tests {
         // undeclared: declared
         let out = children("void f(void) {\n    g(0, 0, 0, 0x42340000);\n}\n", LOADED);
         assert!(out[0].contains("extern f32 D_LEVEL;\ns32 g(s32, s32, s32, s32, f32);\nvoid f("), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_constant_from_a_float_register_is_a_float() {
+        let asm = "glabel f\n  addiu $sp, $sp, -0x28\n  sw $ra, 0x20($sp)\n  lui $at, (0x42000000 >> 16)\n  mtc1 $at, $fs0\n  lui $at, (0x40800000 >> 16)\n  mtc1 $at, $fv0\n  addu $a0, $zero, $zero\n  addiu $a1, $zero, 0x2\n  mfc1 $a2, $fs0\n  addiu $a3, $zero, 0x3\n  jal g\n  swc1 $fv0, 0x10($sp)\n  lw $ra, 0x20($sp)\n  jr $ra\n  addiu $sp, $sp, 0x28\n";
+        let out = children("s32 g(s32, s32, s32);\nvoid f(void) {\n    g(0, 2, 3);\n}\n", asm);
+        assert!(out[0].contains("s32 g(s32, s32, f32, s32, f32);") && out[0].contains("g(0, 2, 32.0f, 3, 4.0f);"), "{}", out[0]);
     }
 
     #[test]
