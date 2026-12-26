@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "goto_scan_loop_inline_escape_while",
+  "description": "m2c's gotos for a scan of a zero-ended string with an escape value handled in the loop, whose arm falls into the loop's body (\"Flowgraph is not reducible\": GCC peeled the first test, so the escape is entered from two places), written back as `while (*s != 0) { if (*s == K) { s += 1; if (*s == 0) { break; } ARM } BODY }`. Case: a GBA text drawer (GCC 3.0 -mthumb, -Os and -O2 alike): 945 -> 0.",
+  "families": [
+    "goto_scan_loop_inline_escape_while"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\(\\*(?P<s>@IDENT@) == 0\\) \\{\\s*goto (?P<end>@IDENT@);\\s*\\}[ \\t]*\\n[ \\t]*if \\(\\*(?P=s) == (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\s*goto (?P<esc>@IDENT@);\\s*\\}[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@):[ \\t]*\\n(?P<body>(?:[ \\t]*(?![ \\t]|goto\\b|return\\b|break\\b|continue\\b)[^{};:\\n]+;[ \\t]*\\n)(?:[ \\t]*(?![ \\t]|goto\\b|return\\b|break\\b|continue\\b)[^{};:\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![ \\t]|goto\\b|return\\b|break\\b|continue\\b)[^{};:\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![ \\t]|goto\\b|return\\b|break\\b|continue\\b)[^{};:\\n]+;[ \\t]*\\n)?)[ \\t]*if \\(\\*(?P=s) == 0\\) \\{\\s*goto (?P=end);\\s*\\}[ \\t]*\\n[ \\t]*if \\(\\*(?P=s) != (?P=k)\\) \\{\\s*goto (?P=loop);\\s*\\}[ \\t]*\\n[ \\t]*(?:(?P=s) \\+= 1|(?P=s)\\+\\+|\\+\\+(?P=s));[ \\t]*\\n[ \\t]*if \\(\\*(?P=s) == 0\\) \\{\\s*goto (?P=end);\\s*\\}[ \\t]*\\n[ \\t]*(?P<mid>@IDENT@):[ \\t]*\\n(?P<arm>(?:[ \\t]*(?![ \\t]|goto\\b|return\\b|break\\b|continue\\b)[^{};:\\n]+;[ \\t]*\\n)(?:[ \\t]*(?![ \\t]|goto\\b|return\\b|break\\b|continue\\b)[^{};:\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![ \\t]|goto\\b|return\\b|break\\b|continue\\b)[^{};:\\n]+;[ \\t]*\\n)?(?:[ \\t]*(?![ \\t]|goto\\b|return\\b|break\\b|continue\\b)[^{};:\\n]+;[ \\t]*\\n)?)[ \\t]*goto (?P=loop);[ \\t]*\\n[ \\t]*(?P=end):[ \\t]*\\n[ \\t]*return;[ \\t]*\\n[ \\t]*(?P=esc):[ \\t]*\\n[ \\t]*(?:(?P=s) \\+= 1|(?P=s)\\+\\+|\\+\\+(?P=s));[ \\t]*\\n[ \\t]*if \\(\\*(?P=s) != 0\\) \\{\\s*goto (?P=mid);\\s*\\}[ \\t]*\\n[ \\t]*goto (?P=end);",
+      "replace": "{i}while (*{s} != 0) {\n{i}    if (*{s} == {k}) {\n{i}        {s} += 1;\n{i}        if (*{s} == 0) {\n{i}            break;\n{i}        }\n{arm}{i}    }\n{body}{i}}"
+    }
+  ],
+  "children": {
+    "all": "goto_scan_loop_inline_escape_while"
+  }
+}
