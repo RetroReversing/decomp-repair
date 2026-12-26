@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "stack_word_nibble_inserts_bitfield",
+  "description": "m2c's top-two-nibble packing of an address-taken stack word local (`w = (((w & 0x0FFFFFFF) | 0x30000000) & 0xF0FFFFFF) | ((v & 0xF) << 0x18); f(..., &w);`), written as an 8-byte record with two `u32 : 4` bit-fields and a trailing word (`struct { u32 n0 : 4; u32 n1 : 4; u32 rest : 24; s32 pad; } w; w.n0 = 0x3; w.n1 = v;`). Sibling of stack_word_byte_inserts_bitfield: the 8-byte bit-field record gives both the frame size and the read-modify-write scheduling (loading the word before the mask constants). Case: an N64 message sender (rainbow-six func_8001FE1C, 28 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): manual masks score 60 (`lw` after `lui/ori`), a 4-byte bit-field struct scores 445, and this 8-byte bit-field struct scores 0.",
+  "families": [
+    "stack_word_nibble_inserts_bitfield"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw",
+        "and",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int|unsigned\\s+int|unsigned)\\s+(?P<w>@IDENT@)\\s*;(?=[\\s\\S]*?^[ \\t]*(?P=w)\\s*=\\s*\\(\\s*\\(\\s*\\(\\s*(?P=w)\\s*&\\s*0[xX]0?[Ff]{7}\\s*\\)\\s*\\|\\s*0[xX][0-9A-Fa-f]0{7}\\s*\\)\\s*&\\s*0[xX][Ff]0[Ff]{6}\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*@IDENT@\\s*&\\s*0[xX][Ff]\\s*\\)\\s*<<\\s*(?:0[xX]18|24)\\s*\\)\\s*;)(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "replace": "{lead}struct { u32 n0 : 4; u32 n1 : 4; u32 rest : 24; s32 pad; } {w};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)\\s*=\\s*\\(\\s*\\(\\s*\\(\\s*(?P=w)\\s*&\\s*0[xX]0?[Ff]{7}\\s*\\)\\s*\\|\\s*0[xX](?P<d>[0-9A-Fa-f])0{7}\\s*\\)\\s*&\\s*0[xX][Ff]0[Ff]{6}\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*(?P<v>@IDENT@)\\s*&\\s*0[xX][Ff]\\s*\\)\\s*<<\\s*(?:0[xX]18|24)\\s*\\)\\s*;(?=[\\s\\S]*?&\\s*(?P=w)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{w}.n0 = 0x{d};\n{lead}{w}.n1 = {v};"
+    }
+  ],
+  "children": {
+    "all": "stack_word_nibble_inserts_bitfield"
+  }
+}
