@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "flag_test_through_byte_inline_predicate",
-  "description": "A test whose result the target makes in a register and tests again, `bgtz x, L; move v0, zero; li v0, 1; L: beqz v0, ..`, where the C is a plain `if (x <= 0) {` or a local flag (`s32 f = 0; if (x <= 0) f = 1; if (f)`, also volatile): written as a `static inline` predicate that returns `s8`, `if (__repair_byte_test(x))`. GCC 2.7.2 threads the jumps of the plain test, of a local flag of any width, of a statement expression and of an inline that returns `s32`, and the flag is gone; only the narrow return keeps it (a class's `bool empty()`). KMC GCC 2.7.2 -mips3 -O2, an N64 stack pop with an underflow check: 416 (volatile flag) and 460 (plain) -> 0.",
+  "description": "A test whose result the target makes in a register and tests again, `bgtz x, L; move v0, zero; li v0, 1; L: beqz v0, ..`, where the C is a plain `if (x <= 0) {` or a local flag (`s32 f = 0; if (x <= 0) f = 1; if (f)`, also volatile): written as a `static inline` predicate that returns `s8`, `if (__repair_byte_test(x))`. GCC 2.7.2 threads the jumps of the plain test, of a local flag of any width, of a statement expression and of an inline that returns `s32`, and the flag is gone; only the narrow return keeps it (a class's `bool empty()`). KMC GCC 2.7.2 -mips3 -O2, an N64 stack pop with an underflow check: 416 (volatile flag) and 460 (plain) -> 0. The flag may also be set in both arms (`if (x <= 0) { f = 1; } else { f = 0; } if (f != 0)`), and the target may lay the arms out the other way round, `bgtz x, L; ..; j M; li v0, 1; L: move v0, zero; M: beqz v0, ..`: the same stack's pop by a count, 510 -> 0.",
   "families": [
     "flag_test_through_byte_inline_predicate"
   ],
@@ -14,7 +14,16 @@
       "match": "(?<![\\w.>*])(?:(?:volatile[ \\t]+)?(?:@INTEGER@)[ \\t]+)?(?P<f>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P<x>(?:[^;{}=<>!&|?-]|->|-){1,160}?)[ \\t]*(?P<op><=|>=|==|!=|<|>)[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)\\s*(?:\\{\\s*)?(?P=f)[ \\t]*=[ \\t]*1[ \\t]*;\\s*(?:\\}\\s*)?if[ \\t]*\\([ \\t]*(?P=f)(?:[ \\t]*!=[ \\t]*0)?[ \\t]*\\)",
       "where": [
         {
-          "asm_matches": "^b\\w+ [^\\n]*\\n(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, 0x1\\n(?:\\S+:\\n)?b(?:eq|ne)zl? (?P=r), "
+          "asm_matches": "(?:^b\\w+ [^\\n]*\\n(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, 0x1\\n(?:\\S+:\\n)?b(?:eq|ne)zl? (?P=r), )|(?:^j \\S+\\naddiu (?P<q>\\$\\w+), \\$zero, 0x1\\n(?:\\S+:\\n)?(?:addu|move|daddu) (?P=q), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?b(?:eq|ne)zl? (?P=q), )"
+        }
+      ],
+      "replace": "if (__repair_byte_test({x}))"
+    },
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<x>(?:[^;{}=<>!&|?-]|->|-){1,160}?)[ \\t]*(?P<op><=|>=|==|!=|<|>)[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)\\s*\\{\\s*(?P<f>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;\\s*\\}\\s*else\\s*\\{\\s*(?P=f)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}\\s*if[ \\t]*\\([ \\t]*(?P=f)(?:[ \\t]*!=[ \\t]*0)?[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "(?:^b\\w+ [^\\n]*\\n(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, 0x1\\n(?:\\S+:\\n)?b(?:eq|ne)zl? (?P=r), )|(?:^j \\S+\\naddiu (?P<q>\\$\\w+), \\$zero, 0x1\\n(?:\\S+:\\n)?(?:addu|move|daddu) (?P=q), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?b(?:eq|ne)zl? (?P=q), )"
         }
       ],
       "replace": "if (__repair_byte_test({x}))"
@@ -23,7 +32,7 @@
       "match": "(?P<head>\\bif[ \\t]*\\([ \\t]*)(?P<x>(?:[^;{}=<>!&|?-]|->|-){1,160}?)[ \\t]*(?P<op><=|>=|==|!=|<|>)[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)",
       "where": [
         {
-          "asm_matches": "^b\\w+ [^\\n]*\\n(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, 0x1\\n(?:\\S+:\\n)?b(?:eq|ne)zl? (?P=r), "
+          "asm_matches": "(?:^b\\w+ [^\\n]*\\n(?:addu|move|daddu) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, 0x1\\n(?:\\S+:\\n)?b(?:eq|ne)zl? (?P=r), )|(?:^j \\S+\\naddiu (?P<q>\\$\\w+), \\$zero, 0x1\\n(?:\\S+:\\n)?(?:addu|move|daddu) (?P=q), \\$zero(?:, \\$zero)?\\n(?:\\S+:\\n)?b(?:eq|ne)zl? (?P=q), )"
         }
       ],
       "replace": "{head}__repair_byte_test({x}))"
