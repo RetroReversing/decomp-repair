@@ -31,6 +31,8 @@
 //! of) declares `member`, and the bytes it starts at are lent as the number `as` (`offset_of_member`), with what the
 //! named groups of an optional `"type"` read; and `{=expression}` in an `asm_matches` pattern, worked out from the site's
 //! groups and what its earlier guards lent, so a site can ask that the target names `D_{=hex(a) + k:08X}`.
+//! Also: `offset_of_member` with `"element"` reaches into an array of records (`G.slots[0].start`), and `"stride_as"`
+//! lends the size of one element.
 //! Also: the guard `{"size_of": {"group", "as"}}`: the bytes of the record (or scalar) the variable the group names is,
 //! points at or is an array of, lent as the number `as`, so a site can ask that the target steps by one record.
 //! Also: the `base` of `member_declared_as` may be a chain of members (`craft->hull`): the type of `craft->hull->motion`.
@@ -368,6 +370,11 @@ pub struct OffsetOf {
     /// How the member's declaration must read with its name taken out (`s8`, `u8 \[4\]`), as `member_declared_as` reads
     /// it; its named groups are lent as `{type_of:name}`.
     pub kind: Option<String>,
+    /// `element`: `member` is an array of records, and the group naming a member of one of them. The number lent is then
+    /// where that member of element 0 starts (`G.slots[0].start`), and `kind` reads its declaration.
+    pub element: Option<String>,
+    /// `stride_as`, beside `element`: the name one element's size is lent under.
+    pub stride: Option<String>,
 }
 
 /// `per_call`: the match of `pattern` in the listing `code` for the body's call of `callee` at `site` (a site outside
@@ -1788,6 +1795,81 @@ fn record_member(text: &[char], record: &[char], member: &[char]) -> Option<Stri
     })
 }
 
+/// A record's members as (name, type, stars, offset, element size), then its size and alignment, for records `layout`
+/// cannot read: members that are records themselves, and array lengths written as arithmetic (`u8 pad[0x50 - 0x10]`).
+/// None for a union, a bit-field, a function pointer or a type of unknown size.
+type Members = Vec<(String, String, String, i64, i64)>;
+fn member_layout(text: &[char], record: &str, depth: usize) -> Option<(Members, i64, i64)> {
+    let body = record_body(text, &cs(record))?;
+    if depth > 3 || body.contains(&':') || body.contains(&'(') {
+        return None;
+    }
+    let first = re(r"^((?:(?:const|volatile|unsigned|signed|struct|long)\s+)*[A-Za-z_]\w*)(?=[\s*])");
+    let declarator = re(r"^(\**)\s*(?:(?:const|volatile)\s+)?([A-Za-z_]\w*)\s*((?:\[[^\[\]]+\]\s*)*)\Z");
+    let dimension = re(r"\[([^\[\]]+)\]");
+    let (mut out, mut at, mut widest): (Members, i64, i64) = (vec![], 0, 1);
+    for statement in body.split(|c| *c == ';').map(strip).filter(|s| !s.is_empty()) {
+        let head = first.search(statement, 0)?;
+        let ty: String = statement[head[2]?..head[3]?].iter().collect::<String>().split_whitespace().filter(|w| !matches!(*w, "const" | "volatile")).collect::<Vec<_>>().join(" ");
+        for one in statement[head[3]?..].split(|c| *c == ',') {
+            let one = strip(one);
+            let m = declarator.search(one, 0)?;
+            let stars: String = one[m[2]?..m[3]?].iter().collect();
+            let name: String = one[m[4]?..m[5]?].iter().collect();
+            let (size, align) = match super::member_run_pointer_view::scalar_size(&ty, &stars) {
+                Some(size) => (size, size),
+                None => {
+                    let (_, size, align) = member_layout(text, ty.strip_prefix("struct ").unwrap_or(&ty), depth + 1)?;
+                    (size, align)
+                }
+            };
+            let dims = &one[m[6]?..m[7]?];
+            let mut count = 1i64;
+            for d in dimension.find_all(dims) {
+                let expression: String = dims[d[2]?..d[3]?].iter().collect();
+                count = count.checked_mul(crate::int_expr::value(&expression, &|_: &str| None).filter(|&n| n > 0)?)?;
+            }
+            at = (at + align - 1) / align * align;
+            widest = widest.max(align);
+            out.push((name, ty.clone(), stars, at, size));
+            at = at.checked_add(size.checked_mul(count)?)?;
+        }
+    }
+    Some((out, (at + widest - 1) / widest * widest, widest))
+}
+
+/// The members of the record type `record` as `layout` reads them, else as `member_layout` does.
+fn record_members(text: &[char], record: &str) -> Option<Members> {
+    super::member_run_pointer_view::layout(&text.iter().collect::<String>(), record).or_else(|| member_layout(text, record, 0).map(|r| r.0))
+}
+
+/// `offset_of_member` with `element`: where member `element` of element 0 of the record array `member` starts in the
+/// record the variable `base` is, points at or is an array of, the size of one element, and what `kind` reads.
+fn element_member(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char], element: &[char], kind: Option<&str>) -> Option<(u64, u64, Vec<(String, Text)>)> {
+    if base.is_empty() || member.is_empty() || element.is_empty() {
+        return None;
+    }
+    let owner = cs(&declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?);
+    let record: String = re(r"^(?:struct )?([A-Za-z_]\w*)(?: \*| \[[^\]]*\])?\Z").search(&owner, 0).map(|m| owner[m[2].unwrap()..m[3].unwrap()].iter().collect())?;
+    let (member, element): (String, String) = (member.iter().collect(), element.iter().collect());
+    [clean.to_vec(), blank(header)].iter().find_map(|text| {
+        let (_, inner, stars, offset, stride) = record_members(text, &record)?.into_iter().find(|f| f.0 == member)?;
+        if !stars.is_empty() {
+            return None;
+        }
+        let (_, ty, stars, within, _) = record_members(text, inner.strip_prefix("struct ").unwrap_or(&inner))?.into_iter().find(|f| f.0 == element)?;
+        let lent = match kind {
+            Some(wanted) => {
+                let owner = cs(inner.strip_prefix("struct ").unwrap_or(&inner));
+                let reads = record_member(text, &owner, &cs(&element)).unwrap_or_else(|| if stars.is_empty() { ty.clone() } else { format!("{ty} {stars}") });
+                reads_as(wanted, &reads)?
+            }
+            None => vec![],
+        };
+        Some((u64::try_from(offset + within).ok()?, u64::try_from(stride).ok()?, lent))
+    })
+}
+
 /// `offset_of_member`: where `member` starts in the record the variable `base` is, points at or is an array of (`R v`,
 /// `R *v`, `R v[]`), a `typedef struct` of the file or its header with members of known size, and what the named groups
 /// of `kind` read in the member's declaration (`reads_as`, as for `member_declared_as`). None when the record or the
@@ -1829,7 +1911,7 @@ fn member_place(clean: &[char], header: &[char], record: &[char], member: &[char
     }
     let (record, member): (String, String) = (record.iter().collect(), member.iter().collect());
     [clean.to_vec(), blank(header)].iter().find_map(|text| {
-        let fields = super::member_run_pointer_view::layout(&text.iter().collect::<String>(), &record)?;
+        let fields = record_members(text, &record)?;
         let spelled = |text: &str| text.split_whitespace().collect::<String>();
         let (_, base, stars, offset, _) = fields.iter().find(|field| field.0 == member)?;
         let same = kind.is_none_or(|kind| spelled(&kind.iter().collect::<String>()) == spelled(&format!("{base}{stars}")));
@@ -1848,7 +1930,7 @@ fn member_at(clean: &[char], header: &[char], (top, end): (usize, usize), base: 
     let owner = cs(&owner);
     let record: String = re(r"^(?:struct )?([A-Za-z_]\w*)(?: \*| \[[^\]]*\])?\Z").search(&owner, 0).map(|m| owner[m[2].unwrap()..m[3].unwrap()].iter().collect())?;
     [clean.to_vec(), blank(header)].iter().find_map(|text| {
-        let fields = super::member_run_pointer_view::layout(&text.iter().collect::<String>(), &record)?;
+        let fields = record_members(text, &record)?;
         let (name, ty, stars, _, _) = fields.iter().find(|field| field.3 == offset)?;
         let reads = if stars.is_empty() { ty.clone() } else { format!("{ty} {stars}") };
         kind.is_none_or(|wanted| reads_as(wanted, &reads).is_some()).then(|| cs(name))
@@ -2727,7 +2809,16 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 if let Some(of) = &g.offset_of {
                     let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
-                    let Some((place, lent)) = offset_of_member(&part.clean, header, (top, part.end), text(&of.base), text(&of.member), of.kind.as_deref()) else { return false };
+                    let found = match &of.element {
+                        None => offset_of_member(&part.clean, header, (top, part.end), text(&of.base), text(&of.member), of.kind.as_deref()),
+                        Some(element) => element_member(&part.clean, header, (top, part.end), text(&of.base), text(&of.member), text(element), of.kind.as_deref()).map(|(place, stride, lent)| {
+                            if let Some(name) = &of.stride {
+                                captured.push((name.clone(), cs(&stride.to_string())));
+                            }
+                            (place, lent)
+                        }),
+                    };
+                    let Some((place, lent)) = found else { return false };
                     // (the number goes where an `asm_matches` capture would: `number_holds` and `{=...}` read it there)
                     captured.push((of.name.clone(), cs(&place.to_string())));
                     types.extend(lent);

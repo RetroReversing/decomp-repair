@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "table_member_row_view_by_outer_counter",
+  "description": "A record table's member read by an outer loop counter, `G.arr[k].m[c]`, where the target keeps the table's row 0 as `lui/addiu (G + off1); addiu K`: `T *rowBase = (T *) &G.m1, *startRow = rowBase + K / sizeof(T);` and each read `*(T *) ((u8 *) (startRow + c) + k * stride)`, so loop.c hoists `startRow + c` and reduces it per outer step. Only for an `s16`/`u16` member the function never stores (KMC GCC 2.7.2, 2694 -> 10 beside outer_counter_narrow_copy_before_inner_loop).",
+  "families": [
+    "table_member_row_view_by_outer_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<g>@IDENT@)\\.(?P<arr>@IDENT@)\\[(?P<k>[^\\[\\]]+)\\]\\.(?P<m>@IDENT@)\\[(?P<c>@IDENT@)\\](?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "offset_of_member": {
+            "base": "g",
+            "member": "arr",
+            "element": "m",
+            "as": "n",
+            "stride_as": "s",
+            "type": "(?P<t>[su]16) \\[\\w+\\]"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\.{m}\\[[^\\[\\]]*\\]\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)"
+          }
+        },
+        {
+          "asm_matches": "addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\(\\w+(?: ?\\+ ?\\w+)?\\)\\naddiu (?P=r), (?P=r), (?P<step>0x[0-9A-F]+)"
+        },
+        {
+          "member_at": {
+            "base": "g",
+            "offset": "n - step",
+            "as": "first"
+          }
+        }
+      ],
+      "replace": "*({type_of:t} *) ((u8 *) ({m}Row + {c}) + ({k}) * {=s})",
+      "declare": "{type_of:t} *{m}Base = ({type_of:t} *) &{g}.{type_of:first}, *{m}Row = {m}Base + {=step / 2};"
+    }
+  ],
+  "children": {
+    "all": "table_member_row_view_by_outer_counter"
+  }
+}
