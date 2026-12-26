@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "failure_flag_tested_once_after_loop",
+  "description": "A flag tested before a loop that can clear it and again behind it, with the same failure call written in both places: `if (ok != 0) { n = 0; for (..) { .. ok = 0; break; .. } if (ok == 0) { fail(); } REST } else { fail(); }`. m2c writes the call twice when the compiler sent the first test straight to it. The source tests the flag once, behind the loop: `n = 0; if (ok != 0) { for (..) { .. } } if (ok == 0) { fail(); } else { REST }`. The constants the block starts with go above it, as REST is now outside. Case: a 342-instruction N64 asset check (1137 -> 122), KMC GCC 2.7.2 -O2.",
+  "families": [
+    "failure_flag_tested_once_after_loop"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<f>@IDENT@) != 0\\)\\s*\\{[ \\t]*\\n(?P<z>(?:[ \\t]*@IDENT@ = -?\\w+;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = -?\\w+;[ \\t]*\\n)?)(?P<body>@BODY@\\n)[ \\t]*if \\((?P=f) == 0\\)\\s*\\{\\s*(?P<x>[^{};]*;)\\s*\\}[ \\t]*\\n(?P<rest>@BODY@)\\}\\s*else\\s*\\{\\s*(?P=x)\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{f}"
+          }
+        }
+      ],
+      "replace": "{z}{l}if ({f} != 0) {\n{body}{l}}\n{l}if ({f} == 0) {\n{l}    {x}\n{l}} else {\n{rest}}"
+    }
+  ],
+  "children": {
+    "all": "failure_flag_tested_once_after_loop"
+  }
+}
