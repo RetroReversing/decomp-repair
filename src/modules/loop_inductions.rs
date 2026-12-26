@@ -84,6 +84,12 @@ pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
                 _ => 1,
             };
         }
+        // the target adds this very number, and never the number of bytes C would make of it (`&v->flags`, 15 bytes in)
+        if let (Some(k), false) = (l.constant(), minus) {
+            if k > 1 && k % z != 0 && immediates.contains(&k) && !immediates.contains(&(k * z)) {
+                return 1;
+            }
+        }
         let g = grain(&l, cx, &set, 3);
         if g == 0 || g % z != 0 {
             return z;
