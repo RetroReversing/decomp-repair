@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<elem>(?:f32|s32|u32|float|int))[ \\t]+(?P<arr>@IDENT@)\\[3\\][ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<elem>(?:f32|s32|u32|float|int))[ \\t]+(?P<arr>@IDENT@)\\[3\\][ \\t]*;(?=[\\s\\S]*=[^;=]*\\b(?P=arr)\\[2\\]\\s*;\\s*return\\b)",
       "required": true,
       "replace": "{lead}__result_words_{elem} {arr};"
     },
