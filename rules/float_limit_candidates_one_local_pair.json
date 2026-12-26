@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "id": "float_limit_candidates_one_local_pair",
+  "description": "Blocks that each work out a candidate pair and keep it when both are under the limits, `x1 = ..; z1 = ..; if ((x1 <= X) & (z1 <= Z)) { X = x1; Z = z1; }`, with other locals in every block (m2c names one per assignment): the original used one pair for all the blocks. Each pair alone is a block-local value of its own; shared, the two are allocated once for the function, before the limits and the values the blocks read, and nearly every float register follows. Merging one block at a time is no better, so all in one child. Case: KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 321-instruction N64 camera collision step, after m2c_float_flag_pairs_with_slot_masks: 245 -> 10, then masked_parameter_narrow -> 0.",
+  "families": [
+    "float_limit_candidates_one_local_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if \\(\\((?P<a>@IDENT@) (?P<o><=?|>=?) (?P<x>@IDENT@)\\) & \\((?P<b>@IDENT@) (?P=o) (?P<z>@IDENT@)\\)\\) \\{(?P<body>[^{}]*)\\}(?![\\s\\S]*\\((?P=a) (?P=o) (?P=x)\\))(?=[\\s\\S]*\\(@IDENT@ (?P=o) (?P=x)\\) & \\(@IDENT@ (?P=o) (?P=z)\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "x",
+              "z"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\({a} {o} {x}\\)"
+          }
+        }
+      ],
+      "declare": "f32 {x}_try, {z}_try;",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])(?<!f32 )(?<!float ){a}\\b",
+          "replace": "{x}_try"
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])(?<!f32 )(?<!float ){b}\\b",
+          "replace": "{z}_try"
+        },
+        {
+          "group": "body",
+          "optional": true,
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "{x}_try"
+        },
+        {
+          "group": "body",
+          "optional": true,
+          "match": "(?<![\\w.>]){b}\\b",
+          "replace": "{z}_try"
+        }
+      ],
+      "replace": "if (({x}_try {o} {x}) & ({z}_try {o} {z})) {{body}}",
+      "drop_unused": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "match": "if \\(\\((?P<a>@IDENT@) (?P<o><=?|>=?) (?P<x>@IDENT@)\\) & \\((?P<b>@IDENT@) (?P=o) (?P<z>@IDENT@)\\)\\) \\{(?P<body>[^{}]*)\\}(?![\\s\\S]*\\((?P=a) (?P=o) (?P=x)\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "x",
+              "z"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\((?!{a}\\b)\\w+ {o} {x}\\) & \\((?!{b}\\b)\\w+ {o} {z}\\)"
+          }
+        }
+      ],
+      "declare": "f32 {x}_try, {z}_try;",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])(?<!f32 )(?<!float ){a}\\b",
+          "replace": "{x}_try"
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>])(?<!f32 )(?<!float ){b}\\b",
+          "replace": "{z}_try"
+        },
+        {
+          "group": "body",
+          "optional": true,
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "{x}_try"
+        },
+        {
+          "group": "body",
+          "optional": true,
+          "match": "(?<![\\w.>]){b}\\b",
+          "replace": "{z}_try"
+        }
+      ],
+      "replace": "if (({x}_try {o} {x}) & ({z}_try {o} {z})) {{body}}",
+      "drop_unused": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_limit_candidates_one_local_pair"
+  }
+}
