@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "indexed_store_element_record",
-  "description": "An extern array of scalars or pointers stored into through a variable index, `extern void *T[]; ... T[n++] = entry;`, declared as an array of one-member records, `typedef struct { void *m; } T_Slot; extern T_Slot T[];`, and read as `T[n++].m`, where the target keeps the assembler's indexed store (`lui $at, %hi(T); addu $at, $at, $v1; sw $s0, %lo(T)($at)`). KMC GCC 2.7.2 expands the plain subscript with the table's address in a register of its own, and in a loop that has a call loop.c hoists that address into a saved register (one more `sw $s6`, a larger frame, `sw $s0, 0($v1)`); the member of a record array element leaves the address inside the store. A record cast on the plain array does not do it: the declaration has to change. An N64 function walking timed entries and collecting the ones it updates (KMC GCC 2.7.2 -O2 -g): 962 -> 0.",
+  "description": "An extern array of scalars or pointers stored into through a variable index, `extern void *T[]; ... T[n++] = entry;`, declared as an array of one-member records, `typedef struct { void *m; } T_Slot; extern T_Slot T[];`, and read as `T[n++].m`, where the target keeps the assembler's indexed store (`lui $at, %hi(T); addu $at, $at, $v1; sw $s0, %lo(T)($at)`). KMC GCC 2.7.2 expands the plain subscript with the table's address in a register of its own, and in a loop that has a call loop.c hoists that address into a saved register (one more `sw $s6`, a larger frame, `sw $s0, 0($v1)`); the member of a record array element leaves the address inside the store. A record cast on the plain array does not do it: the declaration has to change. An N64 function walking timed entries and collecting the ones it updates (KMC GCC 2.7.2 -O2 -g): 962 -> 0. An array that is already one of records is left alone, and an element's address becomes its member's, `&T[i].m`: a frame's task record filled in, with a halfword stored in a table and that element's address in the record (KMC GCC 2.7.2 -O2): 2425 -> 0.",
   "families": [
     "indexed_store_element_record"
   ],
@@ -23,6 +23,12 @@
     {
       "match": "\\b(?P<sym>@IDENT@)\\[(?P<i>[^\\[\\];{}]+)\\]",
       "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?:[us](?:8|16|32)|f32|\\w+ \\*+) \\[[^\\]]*\\]"
+          }
+        },
         {
           "asm_matches": "^s[bhw] \\$\\w+, %lo\\({sym}\\)\\(\\$at\\)$"
         }
