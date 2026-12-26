@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "loop_mask_invariant_set_again_before_start",
+  "description": "A parameter's mask held in a local for a first search loop (`v = arg1 & 0xFFFF; .. while (.. != v)`) and written out in the test of a second one (`p = ..; i = 0; while (.. != (arg1 & 0xFFFF))`): the local is set again ahead of the second loop's own start values and tested there. Written in the test, the mask is hoisted by GCC's loop pass to just before the loop, after the start values; the target computes it before them, as at the first loop (`andi; addiu; move`). KMC GCC 2.7.2, a lookup inlined twice: 60 -> 0.",
+  "families": [
+    "loop_mask_invariant_set_again_before_start"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<start>(?:@IDENT@ = [^;{}\\n]+;[ \\t]*\\n[ \\t]*)?@IDENT@ = [^;{}\\n]+;[ \\t]*\\n[ \\t]*(?:do \\{\\s*)?(?:while|for) \\([^{}]*?)\\((?P<p>@IDENT@) & (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)",
+      "nearest": "^[ \\t]*(?P<v>@IDENT@) = {p} & {k};",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "start",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {p} & {k};\n{lead}{start}{v}"
+    }
+  ],
+  "children": {
+    "all": "loop_mask_invariant_set_again_before_start"
+  }
+}
