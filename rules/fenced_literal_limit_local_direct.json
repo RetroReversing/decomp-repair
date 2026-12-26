@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "fenced_literal_limit_local_direct",
-  "description": "A float limit held in a local that is set inside a search's fence and set again to the same literal further on (`do { ..; v = 150.0f; ..stores.. } while (0); if (v < t) { if (t < 210.0f) { ..; return; } v = 150.0f; } if (t < v)`), as the literal at each comparison with the fence opened: `if (150.0f < t) ..; if (t < 150.0f)`. GCC loads the literal at its first test and reloads it on the path where its register was reused, which is what the second assignment stood for. Either half alone is worse (fence 725, literal 1685 or 995), so one child. Two sibling N64 enemy decision functions (88 and 82 instructions, SN GCC 2.8.1 -G0 -mips3 -O2): 305 -> 0 each.",
+  "description": "A float limit held in a local that is set inside a search's fence and set again to the same literal further on (`do { ..; v = 150.0f; ..stores.. } while (0); if (v < t) { if (t < 210.0f) { ..; return; } v = 150.0f; } if (t < v)`), as the literal at each comparison with the fence opened: `if (150.0f < t) ..; if (t < 150.0f)`. GCC loads the literal at its first test and reloads it on the path where its register was reused, which is what the second assignment stood for. Either half alone is worse (fence 725, literal 1685 in both), so one child. Two sibling N64 enemy decision functions (88 and 82 instructions, SN GCC 2.8.1 -G0 -mips3 -O2): 305 -> 0 each.",
   "families": [
     "fenced_literal_limit_local_direct"
   ],
