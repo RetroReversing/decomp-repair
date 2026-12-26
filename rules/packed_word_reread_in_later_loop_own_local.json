@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "packed_word_reread_in_later_loop_own_local",
+  "families": [
+    "packed_word_reread_in_later_loop_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "description": "One local that holds the same element of a table in two loops, `w = ((u32 *) a)[i + K]; ..` in the first and `w = ((u32 *) b)[i + K]; ..` in a later one, given its own name in the later loop. As one local it is one global pseudo with two lives; as two, each is local to its block, and local-alloc ties the last expression that reads it to its dying register (`andi $v1, $v1, 0x3fff`).",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]{8,}(?P<v>@IDENT@) = \\(\\((?P<t>[us](?:8|16|32)) \\*\\) (?P<q>@IDENT@)\\)\\[(?P<y>[^;\\]]+)\\];)(?P<mid>[\\s\\S]*?\\n)(?P<l2>[ \\t]{8,})(?P=v) = \\(\\((?P=t) \\*\\) (?P<q2>@IDENT@)\\)\\[(?P=y)\\];(?P<rest>[^{}]*)",
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{v}_later"
+        }
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "goto"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "declare": "{t} {v}_later;",
+      "replace": "{l}{mid}{l2}{v}_later = (({t} *) {q2})[{y}];{rest}"
+    }
+  ],
+  "children": {
+    "all": "packed_word_reread_in_later_loop_own_local"
+  }
+}
