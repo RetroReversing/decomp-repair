@@ -257,6 +257,33 @@ struct Finder<'a> {
     rows: Names,
 }
 
+/// The words `extern s32 G;` that hold an address: m2c gives a global no type, and all the function does with this one is
+/// `*(s16 *) ((s8 *) (i * 6 + G) + 2)`. Not one a header declares.
+fn held_addresses(body: &[S], cx: &Cx) -> Names {
+    let word = |n: &str| !cx.vars.contains_key(n) && !cx.unit.given.contains_key(n) && cx.unit.globals.get(n).map_or(false, |t| t.ptr == 0 && t.dims.is_empty() && t.func.is_none() && t.quals.is_empty() && matches!(&t.base[..], "s32" | "u32"));
+    fn walk(e: &E, cx: &Cx, word: &dyn Fn(&str) -> bool, rows: &mut Names, bad: &mut Names) {
+        if matches!(e, E::Bin("+" | "-", ..)) {
+            let l = cx.lin(e);
+            let base = l.t.iter().position(|t| t.1 == 1 && matches!(&t.0, E::Id(n) if word(n)));
+            if let (Some(k), true) = (base, l.t.iter().any(|t| t.1.abs() > 1)) {
+                let E::Id(n) = &l.t[k].0 else { unreachable!() };
+                rows.insert(n.clone());
+                l.t.iter().enumerate().filter(|x| x.0 != k).for_each(|x| walk(&x.1 .0, cx, word, rows, bad));
+                return;
+            }
+        }
+        if let E::Id(n) = e {
+            if word(n) {
+                bad.insert(n.clone());
+            }
+        }
+        kids(e).into_iter().for_each(|k| walk(k, cx, word, rows, bad));
+    }
+    let (mut rows, mut bad) = (Names::new(), Names::new());
+    each(body, &mut |s| own(s).into_iter().for_each(|e| walk(e, cx, &word, &mut rows, &mut bad)));
+    rows.difference(&bad).cloned().collect()
+}
+
 /// The `s32` parameters that are only ever `arg3 + i * 12 + 24`, handed to calls: pointers to records of 12 bytes nothing
 /// here reads. `arg3 + i * 4 + 4` could be a number as well.
 fn row_params(body: &[S], cx: &Cx) -> Names {
@@ -1528,6 +1555,9 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     map_body(&mut func.body, &mut |e| sized(e, &cx, &mut good));
     if !good {
         return None;
+    }
+    for g in held_addresses(&func.body, &cx) {
+        cx.unit.globals.insert(g, Ty::to("u8"));
     }
     // the declarations go to the top; what they set becomes a statement
     let mut body = vec![];
@@ -3079,6 +3109,7 @@ fn loops(p: &mut Prepared, cursors: bool, locals: bool, elements: bool, tails: b
     if tails {
         join_arms(&mut body);
     }
+    reloaded(&mut body, &p.cx, &p.keep);
     carried_reads(&mut body, &p.cx, &p.keep);
     count_down(&mut body, &p.cx, &p.keep);
     one_count(&mut body, &p.cx, &p.keep);
@@ -3568,6 +3599,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         count_in_place(&mut body, &p.cx, &p.keep);
         read_again(&mut body, &p.cx, &p.keep);
         let keep = p.keep.union(&p.held).cloned().collect();
+        rows_in_place(&mut body, &p.cx, &keep);
         inline_single(&mut body, &p.cx, &keep);
         guards_in_loops(&mut body, &p.cx);
     }
@@ -6328,6 +6360,74 @@ f32 func_1(s32 want) {
         assert!(out.iter().any(|t| t.contains("vec.x = q[0];\n                vp = &vec.x;\n                vp[1] = ")), "{all}");
         assert!(!all.contains("(&vec.x)[1]") && !all.contains("at += "), "{all}");
         assert!(out.iter().any(|t| t.contains("(want << 4) + gTable->unk1C")), "{all}");
+    }
+
+    /// A word global that holds an array's address is a pointer to its records, a row named for the next lines is read in
+    /// place, and an out-parameter's one store makes no record.
+    #[test]
+    fn a_word_that_holds_an_address_is_a_pointer_to_records() {
+        let source = r#"extern s32 gPoints;
+extern s32 gSlots;
+extern s32 gCount;
+void func_1(s32 arg0, void *arg1, s32 *out) {
+    f32 dx;
+    f32 dy;
+    f32 best;
+    s32 i;
+    void *p;
+
+    *out = -1;
+    best = 100.0f;
+    for (i = 0; i < gCount; i++) {
+        p = i * 6 + gPoints;
+        dx = (f32) (*(s16 *) ((s8 *) p + 0) - *(s16 *) ((s8 *) arg1 + 0));
+        dy = (f32) (*(s16 *) ((s8 *) p + 4) - *(s16 *) ((s8 *) arg1 + 4));
+        if (dx * dx + dy * dy < best && *(s32 *) ((s8 *) (i * 0x10 + gSlots) + 0xC) != arg0) {
+            best = dx * dx + dy * dy;
+            *out = i;
+        }
+    }
+}
+"#;
+        let out = run(source, "");
+        let all = out.join("\n");
+        assert!(!out.is_empty() && out.iter().all(|t| t.contains("s32 *out)") && t.contains("*out = i;")), "{all}");
+        assert!(out.iter().any(|t| t.contains("Rec_gPoints *gPoints;") && t.contains("gPoints[i].unk4 - ") && t.contains("gSlots[i].unkC != arg0")), "{all}");
+        // a word that is also a number stays one
+        let number = source.replace("*out = -1;", "*out = gSlots;");
+        assert!(run(&number, "").iter().all(|t| t.contains("extern s32 gSlots;")), "{all}");
+    }
+
+    /// `m = p->m;` above the loop and again at its end: the loop reads `p->m`.
+    #[test]
+    fn a_member_loaded_again_is_read_in_place() {
+        let source = r#"typedef struct { s32 n; s16 *v; } Mesh;
+typedef struct { s32 id; Mesh *mesh; } Obj;
+extern f32 gStep;
+void func_1(Obj *obj) {
+    Mesh *mesh;
+    f32 step;
+    s16 *q;
+    s32 i;
+
+    mesh = obj->mesh;
+    i = 0;
+    if (mesh->n > 0) {
+        step = gStep;
+        do {
+            q = &mesh->v[i];
+            *q = (s16) (*q * step);
+            i++;
+            mesh = obj->mesh;
+        } while (i < mesh->n);
+    }
+}
+"#;
+        let out = run(source, "");
+        assert!(out.iter().any(|t| t.contains("i < obj->mesh->n; i++)") && t.contains("obj->mesh->v)[i]") && !t.contains("    Mesh *mesh;")), "{}", out.join("\n"));
+        // read after the store, the old value is another one
+        let late = source.replace("            i++;\n", "            i++;\n            func_2(mesh);\n");
+        assert!(run(&late, "").iter().all(|t| t.contains("func_2(mesh)")));
     }
 
     #[test]

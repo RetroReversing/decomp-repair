@@ -122,7 +122,7 @@ impl<T: Clone + PartialEq> Flow<'_, T> {
 }
 
 /// Runs `at` over a body from `from`; whether it could: no jump back, no loop of another kind.
-fn follow<T: Clone + PartialEq>(b: &mut [S], from: T, meet: fn(&T, &T) -> T, at: &mut dyn FnMut(&mut S, &mut T, bool)) -> bool {
+pub fn follow<T: Clone + PartialEq>(b: &mut [S], from: T, meet: fn(&T, &T) -> T, at: &mut dyn FnMut(&mut S, &mut T, bool)) -> bool {
     let mut f = Flow { at, meet, gone: vec![], brk: vec![], cont: vec![], passed: Names::new(), last: true, failed: false };
     f.list(b, Some(from));
     !f.failed

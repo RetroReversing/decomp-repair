@@ -1,11 +1,13 @@
 //! A table search as the source had it, from the locals m2c carries round the loop. For `typed_record_loops`.
 //!
 //! * [`carried_reads`]: `v = t[0].id; do { .. v ..; i++; v = t[i].id; } while (v != -1);` reads `t[i].id` in both places.
+//! * [`reloaded`]: `m = p->m; .. do { .. m->a ..; m = p->m; } while (i < m->n);`, a value the target loads again, is `p->m`.
 //! * [`found_below`]: `if (t[0].id != -1) { for (i = 0; t[i].id != -1; i++) .. if (t[i].id != -1) { FOUND } }` needs no guard:
 //!   the test below the loop is false when the loop had nothing to look at.
 //! * [`default_at_label`]: `if (c) { ..; v = 0; if (d) { v = x; goto L; } } v = 0; L:` sets the default once, above.
 use super::c_tree::*;
 use super::loop_inductions::*;
+use super::loop_lockstep::follow;
 use super::loop_tree::*;
 use super::loop_types::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -109,6 +111,58 @@ fn one_carried(body: &mut Vec<S>, k: &mut usize, cx: &Cx, keep: &Names, known: &
         return true;
     }
     false
+}
+
+/// A local set to the same read of memory in two places or more: the source has no local, the compiler loaded the value
+/// again where something could have changed it. Read in place when every use still finds what the last load found.
+pub fn reloaded(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    let mut sets: BTreeMap<String, Vec<Option<E>>> = BTreeMap::new();
+    each_expr(body, &mut |e| match e {
+        E::Asg(op, x, v) => {
+            if let E::Id(n) = &**x {
+                sets.entry(n.clone()).or_default().push((*op == "=").then(|| (**v).clone()));
+            }
+        }
+        E::Post(_, x) | E::Un("++" | "--" | "&", x) => {
+            if let E::Id(n) = &**x {
+                sets.entry(n.clone()).or_default().push(None);
+            }
+        }
+        _ => {}
+    });
+    for (v, values) in sets {
+        let Some(value) = values[0].clone().filter(|_| values.len() > 1 && values.iter().all(|x| *x == values[0])) else { continue };
+        let plain = cx.is_local(&v) && !keep.contains(&v) && !cx.func_params.contains(&v) && matches!(value, E::Mem(..)) && pure(&value) && !uses(&value, &v);
+        // (the pointer it is read through is a local: nothing but an assignment changes that)
+        let mut names = Names::new();
+        walk(&value, &mut |e| if let E::Id(n) = e { names.insert(n.clone()); });
+        if !plain || names.iter().any(|n| !cx.is_local(n) || keep.contains(n)) {
+            continue;
+        }
+        let mut good = true;
+        let mut sets = 0;
+        let could = follow(&mut body.clone(), false, |a, b| *a && *b, &mut |s, fresh, last| {
+            if set(s).map_or(false, |(n, x)| n == v && *x == value) {
+                sets += last as usize;
+                *fresh = true;
+                return;
+            }
+            let own = own(s);
+            good &= !last || *fresh || !own.iter().any(|e| uses(e, &v));
+            for e in own {
+                let (gone, stores) = writes(&[S::Expr(e.clone())]);
+                *fresh &= !stores && names.iter().all(|n| !gone.contains(n));
+            }
+        });
+        if could && good && sets == values.len() {
+            fn drop(b: &mut Vec<S>, v: &str) {
+                b.retain(|s| set(s).map_or(true, |x| x.0 != v));
+                b.iter_mut().for_each(|s| bodies_mut(s).into_iter().for_each(|b| drop(b, v)));
+            }
+            drop(body, &v);
+            map_body(body, &mut |e| subst(e, &v, &value));
+        }
+    }
 }
 
 /// `t[i + 1 - 1]` is `t[i]`.

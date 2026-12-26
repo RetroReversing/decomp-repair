@@ -747,6 +747,16 @@ impl<'a> Maker<'a> {
                 Some(z) => Some(z),
                 None => s,
             };
+            // `*out = i;`, all there is of it: no record of one member. GCC 2.x lets a store to a member pass the read of a
+            // global, and the plain store holds it back
+            if let (false, None, false, Some(to)) = (loaded, step, strided, accs.first().and_then(|a| a.ty.clone())) {
+                if accs.iter().all(|a| a.low == 0 && a.ty.as_ref() == Some(&to)) && self.cx.unit.record(&to).is_none() {
+                    if self.cx.vars.get(name).map_or(false, |t| t.ptr == 1 && t.base == "void") {
+                        self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: to.pointer(), shift: 0, loaded: false });
+                    }
+                    continue;
+                }
+            }
             // rows only handed to calls, from a parameter m2c took for a number: words
             let unread = !loaded && accs.iter().all(|a| a.ty.is_none()) && self.cx.vars.get(name).map_or(false, |t| t.ptr == 0);
             let s = if unread { accs.iter().flat_map(|a| a.k.iter().map(|k| k.0)).min() } else { s };

@@ -1126,11 +1126,11 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
 }
 
 /// `if (0 < n) { for (i = 0; i < n; i++) ... }`: whether the loop that ends `a` tests `g` itself, with nothing before it
-/// that may not run without the test.
+/// that may not run without the test (a float global can be read either way).
 pub fn first_test(a: &[S], g: &str, cx: &Cx) -> bool {
     let Some(S::For(Some(E::Asg(_, x, v)), Some(t), _, _)) = a.last() else { return false };
     let E::Id(n) = &**x else { return false };
-    a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && !cx.loads(v)))
+    a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && (matches!(**v, E::Id(_)) && cx.ty(v).map_or(false, |t| t.is_float()) || !cx.loads(v))))
         && canon(&known_tests(subst(t.clone(), n, v), cx), cx) == g
 }
 
