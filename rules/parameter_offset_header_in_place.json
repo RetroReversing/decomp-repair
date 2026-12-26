@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "parameter_offset_header_in_place",
+  "description": "GCC 2.7.2: a header reached from a parameter that nothing reads again, `s32 k = *arg0 * 12 + 20; u32 *h = (u32 *)((char *)arg0 + k); .. *h .. (char *)h + 4`, was the parameter itself moved there, `arg0 = (s32 *)((char *)arg0 + (*arg0 * 12 + 20));`: one value keeps one register (`addu $a2, $a2, $v0`) where the local takes a second.",
+  "families": ["parameter_offset_header_in_place"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)\\s+(?P<k>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]*\\*\\s*@PARAM0@\\b[^;{}=]*);[ \\t]*\\n[ \\t]*(?:s32|u32|int)\\s*\\*\\s*(?P<h>@IDENT@)\\s*=\\s*\\([^()]*\\)\\s*\\(\\s*\\((?P<c>char|u8|s8)\\s*\\*\\)\\s*(?P<p>@PARAM0@)\\s*\\+\\s*(?P=k)\\s*\\)\\s*;",
+      "where": [
+        {"declared_as": {"group": "p", "type": "(?P<t>s32|u32|int) \\*"}},
+        {"asm_matches": "^addu (?P<r>\\$a\\d), (?P=r), \\$v\\d$"}
+      ],
+      "substitute": [{"region": "after", "match": "(?<![\\w.>]){h}\\b", "replace": "{p}"}],
+      "must_vanish": ["k", "h"],
+      "replace": "{lead}{p} = ({type_of:t} *)(({c} *){p} + ({e}));"
+    }
+  ],
+  "children": {"all": "parameter_offset_header_in_place"}
+}
