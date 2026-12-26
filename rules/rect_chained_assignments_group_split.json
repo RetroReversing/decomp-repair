@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "rect_chained_assignments_group_split",
+  "description": "Splits four consecutive chained struct-field assignments (`p->a1 = p->b1 = v1; ... p->a4 = p->b4 = v4;`) into two grouped runs: all four `p->a* = v*;` stores first, then all four `p->b* = v*;` stores. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), grouping the four base stores before the four copy stores reproduces the `cvt.s.w`/`swc1` ordering and eliminates the extra store/reload interleaving (`935 -> 0` on rainbow-six func_800133C0, 130 insns).",
+  "families": [
+    "rect_chained_assignments_group_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)->(?P<a1>@IDENT@)[ \\t]*=[ \\t]*(?P=p)->(?P<b1>@IDENT@)[ \\t]*=[ \\t]*(?P<v1>@IDENT@);\\n[ \\t]*(?P=p)->(?P<a2>@IDENT@)[ \\t]*=[ \\t]*(?P=p)->(?P<b2>@IDENT@)[ \\t]*=[ \\t]*(?P<v2>@IDENT@);\\n[ \\t]*(?P=p)->(?P<a3>@IDENT@)[ \\t]*=[ \\t]*(?P=p)->(?P<b3>@IDENT@)[ \\t]*=[ \\t]*(?P<v3>@IDENT@);\\n[ \\t]*(?P=p)->(?P<a4>@IDENT@)[ \\t]*=[ \\t]*(?P=p)->(?P<b4>@IDENT@)[ \\t]*=[ \\t]*(?P<v4>@IDENT@);",
+      "required": true,
+      "replace": "{ind}{p}->{a1} = {v1};\n{ind}{p}->{a2} = {v2};\n{ind}{p}->{a3} = {v3};\n{ind}{p}->{a4} = {v4};\n{ind}{p}->{b1} = {v1};\n{ind}{p}->{b2} = {v2};\n{ind}{p}->{b3} = {v3};\n{ind}{p}->{b4} = {v4};"
+    }
+  ],
+  "children": {
+    "all": "rect_chained_assignments_group_split"
+  }
+}
