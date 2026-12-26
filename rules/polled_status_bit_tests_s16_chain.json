@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "polled_status_bit_tests_s16_chain",
+  "description": "A polling state machine (`for (;;) { switch (state) { ... } }`) whose call result is only tested for bits: `r = f(..); if (r & A) { state--; continue; } state++; if (!(r & B)) goto done; continue;` on an `s32 r`, `done:` a shared `return`. The original's result is an `s16` tested by one `if / else if / else` chain that returns in its last arm. The extensions and the longer chain leave no instruction (combine folds them into the `andi`), but loop.c counts them before it decides which switch constants to hoist, so the target hoists `1` and not `2` where the draft hoists both or, with a search's `dead_count` counters, needs a named sentinel for the third. So the counters go, a local that only holds -1 becomes the literal, and the byte result local beside it is an `s16` too. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 60 instructions: the parts alone 40 to 754, together 40 -> 0.",
+  "families": [
+    "polled_status_bit_tests_s16_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<label>@IDENT@):[ \\t]*\\n(?P<out_lead>[ \\t]*)(?P<out>return\\b[^;{}]*;)",
+      "replace": "{out_lead}{out}",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "body_before": {
+            "has": "\\bgoto {label};"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n[ \\t]*if \\((?P=r) & (?P<a>\\w+)\\) \\{\\s*(?P<back>[^;{}]+;)\\s*(?P<go>continue|break);\\s*\\}\\s*(?P<on>[^;{}]+;)\\s*if \\(!\\((?P=r) & (?P<b>\\w+)\\)\\) \\{\\s*goto @SAME:label@;\\s*\\}\\s*(?P=go);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "s32|int"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{r} = {call};\n{lead}if ({r} & {a}) {\n{lead}    {back}\n{lead}} else if ({r} & {b}) {\n{lead}    {on}\n{lead}} else {\n{lead}    {same:out}\n{lead}}\n{lead}{go};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<call>@IDENT@@PARENS@);[ \\t]*\\n[ \\t]*if \\((?P=r) & (?P<a>\\w+)\\) \\{\\s*(?P<back>[^;{}]+;)\\s*(?P<go>continue|break);\\s*\\}\\s*(?P<on>[^;{}]+;)\\s*if \\(!\\((?P=r) & (?P<b>\\w+)\\)\\) \\{\\s*(?P<out>return\\b[^;{}]*;)\\s*\\}\\s*(?P=go);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "s32|int"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{r} = {call};\n{lead}if ({r} & {a}) {\n{lead}    {back}\n{lead}} else if ({r} & {b}) {\n{lead}    {on}\n{lead}} else {\n{lead}    {out}\n{lead}}\n{lead}{go};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int) @SAME:r@;",
+      "required": true,
+      "replace": "{lead}s16 {same:r};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s8 (?P<t>@IDENT@);",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\b{t} = (?P<callee>@IDENT@)\\(",
+          "replace": "{t} = {callee}("
+        }
+      ],
+      "replace": "{lead}s16 {t};"
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<k>@IDENT@) = -1;[ \\t]*\\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "== {k}\\b",
+          "replace": "== -1"
+        }
+      ],
+      "must_vanish": [
+        "k"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?:[ \\t]*\\n)?[ \\t]*\\belse\\s*\\{\\s*dead_count\\w*\\+\\+;\\s*(?:dead_count\\w*\\+\\+;\\s*)?\\}",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*dead_count\\w*\\+\\+;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?:u8|s16)[ \\t]+dead_count\\w*[ \\t]*=[ \\t]*0;[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "polled_status_bit_tests_s16_chain"
+  }
+}
