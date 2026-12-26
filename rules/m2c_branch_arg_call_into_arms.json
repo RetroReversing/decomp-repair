@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_branch_arg_call_into_arms",
+  "description": "m2c's reading of GCC 2.x's cross-jumped two-argument call after an `if`/`else`: each arm stores the call's second argument in a local (`var_a1 = A;` / `var_a1 = B;`), an optional delay-slot assignment (`temp_s0 = arg0 + 0x30;`) follows the join, and then `fn(arg, var_a1);`. Putting `fn(arg, A);` and `fn(arg, B);` back inside the two arms (leaving the delay-slot assignment after the `if`/`else`) lets GCC 2.7.2 cross-jump `jal fn` and place the delay-slot add in its slot. Case: `func_80025088` (53 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **680 -> 0** (and **840 -> 160** under `-O2`).",
+  "families": [
+    "m2c_branch_arg_call_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<cond>[^\\n]+)\\) \\{\\n(?P<b1>[\\s\\S]+?)[ \\t]*(?P<v>@IDENT@) = (?P<a1>[^;\\n{}]+);\\n(?P=ind)\\} else \\{\\n(?P<b2>[\\s\\S]+?)[ \\t]*(?P=v) = (?P<a2>[^;\\n{}]+);\\n(?P=ind)\\}\\n(?P<mid>(?:[ \\t]*(?!(?P=v)\\b)@IDENT@ = [^;\\n{}]+;\\n)?)[ \\t]*(?P<fn>@IDENT@)\\((?P<x>[^,\\n()]+), (?P=v)\\);\\n",
+      "where": [
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{ind}if ({cond}) {\n{b1}{ind}    {fn}({x}, {a1});\n{ind}} else {\n{b2}{ind}    {fn}({x}, {a2});\n{ind}}\n{mid}"
+    }
+  ],
+  "children": {
+    "all": "m2c_branch_arg_call_into_arms"
+  }
+}
