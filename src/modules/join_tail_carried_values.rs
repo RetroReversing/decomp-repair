@@ -834,6 +834,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
         add(labels(&f, s));
         add(ifs(&f, s));
     }
+    // a scratch one path sets again reads the merged run through one register: split per value in the same child
+    let split = out.first().and_then(|t| super::byte_flag_chain::variants(t, name, &[]).ok());
+    let split = split.into_iter().flatten().find(|(family, _)| family == "dead_scratch_web_split").map(|(_, t)| t);
+    if let Some(t) = split.filter(|t| !out.contains(t)) {
+        out.insert(1, t);
+    }
     out.into_iter().map(|t| (FAMILY, t)).collect()
 }
 
@@ -919,5 +925,31 @@ mod tests {
         assert_eq!(out[0].matches("w = g(q, k);").count(), 2, "{}", out[0]);
         assert_eq!(out[0].matches("p->a += ").count(), 4, "{}", out[0]);
         assert!(!out[0].contains("goto") && !out[0].contains("end:"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_scratch_one_path_sets_again_is_split_in_the_same_child() {
+        let src = "f32 step(f32, f32);
+void f(s32 i, f32 t, u8 *p) {
+    f32 a;
+    f32 b;
+    s32 o;
+
+    o = i * 0x30;
+    if (t == *(f32 *)(p + o)) {
+        a = *(f32 *)(T + o);
+        b = 0.0f;
+    } else {
+        g(o);
+        o = i * 0x30;
+        a = *(f32 *)(T + o);
+        b = t;
+    }
+    *(f32 *)(T + o) = step(b, a);
+}
+";
+        let out: Vec<String> = variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(out[0].matches("= step(").count() == 2 && !out[0].contains("o_web"), "{}", out[0]);
+        assert!(out[1].contains("o_web = i * 0x30;") && out[1].contains("*(f32 *)(T + o_web) = step(t, *(f32 *)(T + o_web));"), "{}", out[1]);
     }
 }
