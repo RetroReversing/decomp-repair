@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "m2c_negated_equality_or_one_local",
+  "description": "m2c's `-(x == K) | 1` (the sign GCC computes for `x == K ? -1 : 1`: xori, sltiu, negu, ori) used in a call's argument behind another call, written as the local it was, set before that call: `f(..); g((f32) (-(x == K) | 1) * k)` -> `s = (x == K) ? -1 : 1; f(..); g((f32) s * k)`. The target computes the sign in front of the first call and keeps it in a saved register; written in the argument it is computed after it. x is a local, which the first call can't change. Case: a 754-instruction N64 menu handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 10800 -> 6370.",
+  "families": [
+    "m2c_negated_equality_or_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\([^;{}\\n]*\\);)[ \\t]*\\n(?P=lead)(?P<head>@IDENT@\\([^;{}\\n]*?)\\(-\\((?P<x>@IDENT@) == (?P<k>-?\\w+)\\) \\| 1\\)(?P<rest>[^;{}\\n]*;)",
+      "declare": "s32 __sign_{x}_{k};",
+      "replace": "{lead}__sign_{x}_{k} = ({x} == {k}) ? -1 : 1;\n{lead}{call}\n{lead}{head}__sign_{x}_{k}{rest}"
+    }
+  ],
+  "children": {
+    "all": "m2c_negated_equality_or_one_local"
+  }
+}
