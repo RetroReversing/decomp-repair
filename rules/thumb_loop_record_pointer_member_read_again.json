@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_record_pointer_member_read_again",
+  "description": "A local holding a record's pointer member that a `for` reads its bound and elements through, `song = p->song; for (i = 0; i < song->count; i++) { c = song->chunk[i]; .. }`, read as `p->song` at every use, the later ones too. With the pointer in a local old_agbcc's loop pass strength-reduces the element address into a stepped pointer; read through the record again it can not tell the pointer stays, and scales the counter on every pass as the target does. Taken when the target scales an index by four itself (`lsls rX, rY, #2`). Case: a 286-instruction GBA sound driver size estimate (old_agbcc -mthumb-interwork -O2), 2034 -> 25; with the local also read past the loop 2405 -> 25. The bound or the element alone score 1425 and 2405.",
+  "families": [
+    "thumb_loop_record_pointer_member_read_again",
+    "thumb_loop_record_pointer_member_read_again_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>@IDENT@->@IDENT@);[ \\t]*\\n(?=[ \\t]*for \\([^;{}\\n]*;[^;{}\\n]*(?<![\\w.>])(?P=t)->[^;{}\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "[^\\[\\]]*\\w ?\\*"
+          }
+        },
+        {
+          "asm_matches": "^lsls r\\d, r\\d, #(?:2|0x2|0x02)$"
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_record_pointer_member_read_again",
+    "each": {
+      "family": "thumb_loop_record_pointer_member_read_again_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

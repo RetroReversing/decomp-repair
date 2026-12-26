@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_step_capped_between_limits",
+  "description": "m2c's step capped by two limits, `s = a; if (a > t) s = t; x = s; if ((t > hi) && (t = hi, (v - a) < t)) { x = v - t; } else if ((v > lo) && (t = lo, (v - a) < t)) { x = v - t; }`, as it was written: the smaller of the two as a conditional expression, each limit read through one pointer local, the value in a word local, the first arm leaving by a goto and the second arm's record in a local of its own. The step of the function's other arm (the value rounded down to a multiple) goes into the same local x and rereads the member. The reused pointer and word are what let both `x = v - t` be one block. Case: an 83-instruction GBA volume fade (old_agbcc -mthumb-interwork -O2), 1180 -> 570; the parts alone score 1255 to 2225.",
+  "families": [
+    "thumb_step_capped_between_limits"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{ )?if \\(+(?:\\((?:u32|s32)\\)[ \\t]*)?(?P<t>@IDENT@) > (?:\\((?:u32|s32)\\)[ \\t]*)?(?P<h>(?:\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)|M2C_FIELD\\(|)(?P<base>@IDENT@)[^;{}&|]*?)\\)*[ \\t]*&&[ \\t]*\\(*(?P=t) = (?P=h), \\(*(?:\\((?:u32|s32)\\)[ \\t]*)?\\(*(?P<v>(?P<vp>(?:\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)|M2C_FIELD\\(|))(?P=base)(?P<vs>[^;{}&|]*?)) - (?P<a>@IDENT@)\\)* < (?:\\((?:u32|s32)\\)[ \\t]*)?(?P=t)\\)+ \\{\\s*(?P<x>@IDENT@) = (?P=v) - (?P=t);\\s*\\} else if \\(+(?:\\((?:u32|s32)\\)[ \\t]*)?(?P=v) > (?:\\((?:u32|s32)\\)[ \\t]*)?(?P<l>(?P<lp>(?:\\(\\*\\(u8 \\*\\)\\(\\(s8 \\*\\)|M2C_FIELD\\(|))(?P=base)(?P<ls>[^;{}&|]*?))\\)*[ \\t]*&&[ \\t]*\\(*(?P=t) = (?P=l), \\(*(?:\\((?:u32|s32)\\)[ \\t]*)?\\(*(?P=v) - (?P=a)\\)* < (?:\\((?:u32|s32)\\)[ \\t]*)?(?P=t)\\)+ \\{\\s*(?P=x) = (?P=v) - (?P=t);\\s*\\}(?: \\} while \\(0\\);)?",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "u8 *__limit; void *__own = {base};",
+      "replace": "{lead}__limit = &{h};\n{lead}if ({v} > *__limit) { u32 __now = {v}; if ((s32) __now - {a} < *__limit) { {x} = __now - *__limit; goto __capped; } }\n{lead}__limit = &{lp}__own{ls};\n{lead}if ({vp}__own{vs} > *__limit) { u32 __now = {vp}__own{vs}; if ((s32) __now - {a} < *__limit) { {x} = __now - *__limit; } }\n{lead}__capped:"
+    },
+    {
+      "match": "^(?P<lead3>[ \\t]*)(?P<s>@IDENT@) = (?P<a3>@SAME:a@);\\s*(?:(?P<t3>@IDENT@) = [^;{}=]+;\\s*)?if \\((?:\\((?:u32|s32)\\)[ \\t]*)?(?P=a3) > (?:\\((?:u32|s32)\\)[ \\t]*)?(?P<t4>@SAME:t@)\\) \\{\\s*(?P=s) = (?P=t4);\\s*\\}(?=\\s*@SAME:x@ = (?P=s);)",
+      "replace": "{lead3}{s} = ({a3} > {same:v} ? {same:v} : {a3});"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)(?P<t2>@IDENT@) = (?P<v2>@SAME:v@);\\s*(?P<r>@IDENT@) = (?P<k>7|0x[137]?F|15|31|63) & (?P=t2);\\s*if \\((?P=r) == 0\\) \\{\\s*(?P=r) = (?P<n>\\w+);\\s*if \\((?:\\((?:u32|s32)\\)[ \\t]*)?(?P=t2) <= (?P<k2>\\w+?)U?\\) \\{\\s*(?P=r) = 0;\\s*\\}\\s*\\}\\s*if \\((?:\\((?:u32|s32)\\)[ \\t]*)?(?P<a2>@IDENT@) > (?:\\((?:u32|s32)\\)[ \\t]*)?(?P=r)\\) \\{\\s*(?P=a2) = (?:\\(u8\\) )?(?P=r);\\s*\\}\\s*(?P=v2) = (?:\\(u8\\) )?\\((?P=v2) - (?P=a2)\\);",
+      "replace": "{lead2}{same:x} = {v2} & {k};\n{lead2}if ({same:x} == 0) { {same:x} = {n}; if ({v2} <= {k2}) {same:x} = 0; }\n{lead2}if ({a2} > {same:x}) {a2} = {same:x};\n{lead2}{v2} -= {a2};"
+    }
+  ],
+  "children": {
+    "all": "thumb_step_capped_between_limits"
+  }
+}

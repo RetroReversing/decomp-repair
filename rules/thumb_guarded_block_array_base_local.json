@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_block_array_base_local",
+  "description": "A global array read by constant subscripts inside one guarded block, `if (test) { .. G[0] .. G[5] .. }`, with its address in a local set right before the guard, `base = G; if (test) { .. base[0] .. base[5] .. }`, in the block and in the macros above the function that subscript it. Under old_agbcc the local keeps one saved register for the whole block where the global is rebuilt, or shares a register, at each read. Case: a 354-instruction GBA score counter setup (old_agbcc -mthumb-interwork -O2), 6345 -> 5450 where the local set inside the block scores 5445, and with thumb_address_named_scalar_literal_one next 2225 against 2365.",
+  "families": [
+    "thumb_guarded_block_array_base_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<test>[^{};\\n]*)\\) \\{(?=[\\s\\S]*?(?<![\\w.>&])(?P<g>D_\\w+|g[A-Z]\\w*)\\[(?:0x[0-9A-Fa-f]+|\\d+)\\])(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<element>[^\\[\\]]+?) ?\\[\\w*\\]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{g}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){g}(?=\\[)",
+          "replace": "__base_{g}"
+        }
+      ],
+      "declare": "{type_of:element} *__base_{g};",
+      "replace": "{lead}__base_{g} = {g};\n{lead}if ({test}) {{body}}"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<head>#define[ \\t]+\\w+\\([^\\n]*?)(?<![\\w.>&])@SAME:g@(?=\\[)",
+      "replace": "{head}__base_{same:g}"
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_block_array_base_local"
+  }
+}
