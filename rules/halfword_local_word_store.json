@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "halfword_local_word_store",
+  "description": "A halfword local stored through a word cast, `*(s32 *) (base + i * 2) = t;` with `s16 t`, where the target stores it with strh: the store written at the value's width (`*(u16 *) (...)`). The word store also forces a sign extension the target has not got.",
+  "families": [
+    "halfword_local_word_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?:s32|u32|int)\\s*\\*\\s*\\)\\s*(?P<addr>@PARENS@)\\s*=\\s*(?P<v>@IDENT@)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(s16|u16)"
+          }
+        }
+      ],
+      "replace": "*(u16 *) {addr} = {v};"
+    }
+  ],
+  "children": {
+    "all": "halfword_local_word_store"
+  }
+}
