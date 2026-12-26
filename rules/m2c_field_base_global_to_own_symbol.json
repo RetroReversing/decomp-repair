@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_field_base_global_to_own_symbol",
+  "families": [
+    "m2c_field_base_global_to_own_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "description": "Rewrites array-base `M2C_FIELD(D_BASE, T *, 0xOFF)` (without `&`, emitted by m2c when `D_BASE` is `extern char D_BASE[];`) \u2014 including pointer-to-pointer `T **` \u2014 into its own address-named symbol `D_<BASE+OFF>` (`extern T D_...;`) when the MIPS target assembly loads it with `lui $r, %hi(D_BASE + 0xOFF)`. Complements `global_base_offset_to_own_symbol` (whose site 0 matches `D_BASE + 0xOFF` first, leaving site 1's `M2C_FIELD` unapplied when both appear in the same function, and whose site 1 requires `&D_BASE` and single-star scalar types only). Case: rainbow-six `func_80051810` (153 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `2659 -> 1380` (-1,279 pts) on its saved draft.",
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_FIELD\\([ \\t]*D_(?P<a>8[0-9A-Fa-f]{7}),[ \\t]*(?P<ty>(?:u8|s8|u16|s16|u32|s32|f32|f64)(?:[ \\t]*\\*)?)[ \\t]*\\*,[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{a}[ \\t]*\\+[ \\t]*{off}\\)"
+        }
+      ],
+      "declare_above": "extern {ty} D_{=hex(a) + hex(off):08X};",
+      "replace": "D_{=hex(a) + hex(off):08X}"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_base_global_to_own_symbol"
+  }
+}
