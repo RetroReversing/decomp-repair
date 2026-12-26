@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sqrt_call_sink_to_use",
-  "description": "A square root assigned before statements that read neither it nor its argument, `c = sqrtf(t); A; B; .. use(c)`, written just before its first use (or the block's next control statement): `A; B; .. c = sqrtf(t); use(c)`. GCC's builtin square root expands to `sqrt.s` and an errno check (`c.eq.s; bc1t; jal sqrtf`) that ends the basic block where the call is written, so the scheduler cannot move the statements written after it above the check, nor the check below them. The target shows the `sqrt.s` early (scheduled up) but its `c.eq.s`/`jal sqrtf` after the run. KMC GCC 2.7.2 -O2, an N64 vehicle update rotating a 3x2 block of floats by the angle: 1906 -> 951 alone, and the step a library chain could not take (760 -> 85, then the chain's store_run_order to 0).",
+  "description": "A square root assigned before statements that read neither it nor its argument, `c = sqrtf(t); A; B; .. use(c)`, written just before its first use (or the block's next control statement): `A; B; .. c = sqrtf(t); use(c)`. GCC's builtin square root expands to `sqrt.s` and an errno check (`c.eq.s; bc1t; jal sqrtf`) that ends the basic block where the call is written, so the scheduler cannot move the statements written after it above the check, nor the check below them. The target shows the `sqrt.s` early (scheduled up) but its `c.eq.s`/`jal sqrtf` after the run. KMC GCC 2.7.2 -O2, an N64 vehicle update rotating a 3x2 block of floats by the angle: 1906 -> 951 alone, and the step a library chain could not take (760 -> 85, then the chain's store_run_order to 0). The first site is m2c's root drafted above a call that the target makes first, `t = K - G * G; c = sqrtf(t); s = f(x);`, with `G` loaded right after `jal f`: the operand and the root go below the call together, `s = f(x); t = K - G * G; c = sqrtf(t);` (a 499-instruction N64 camera routine, KMC GCC 2.7.2 -O2: 1997 -> 1050 from the draft).",
   "families": [
     "sqrt_call_sink_to_use"
   ],
@@ -17,6 +17,15 @@
     }
   ],
   "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}\\n]*?\\b(?P<g>(?!func_)[A-Za-z_]\\w*)\\b(?!\\()[^;{}\\n]*);[ \\t]*\\n(?P<root>[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P=a)[ \\t]*\\)[ \\t]*;[ \\t]*\\n)(?P<call>[ \\t]*@IDENT@[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\((?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[^;{}\\n]*\\);[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\nlui \\$at, %hi\\({g}\\)\\nlwc1 \\$\\w+, %lo\\({g}\\)\\(\\$at\\)\\n[^j]*?sqrt\\.s "
+        }
+      ],
+      "replace": "{call}{lead}{a} = {e};\n{root}"
+    },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>(?:__builtin_)?sqrtf?[ \\t]*\\([ \\t]*(?P<a>@IDENT@)[ \\t]*\\))[ \\t]*;[ \\t]*\\n(?P<run>(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n(?![ \\t]*(?:return|goto|break|continue|case|default|else)\\b)(?![ \\t]*@IDENT@[ \\t]*:[^:])(?![^;\\n]*\\b(?:(?P=v)|(?P=a))\\b)[ \\t]*[^;{}\\n]+;[ \\t]*\\n)(?=[ \\t]*(?:\\}|(?:for|while|do|if|switch|return)\\b|[^;\\n]*\\b(?:(?P=v)|(?P=a))\\b))",
       "replace": "{run}{lead}{v} = {call};\n"
