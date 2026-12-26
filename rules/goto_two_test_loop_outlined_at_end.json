@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "goto_two_test_loop_outlined_at_end",
+  "description": "A two-test loop whose body GCC laid out after the function's end, as m2c prints it, `if (C) goto out; if (x == K) goto loop; out: ..rest..; loop: body; if (C) goto out; if (x != K) goto out; goto loop;`, written where it runs: `while (!(C) && x == K) { body } ..rest..`. Kept as gotos, the entry test and the loop's own are laid out apart. Only where the rest ends in a `goto` or a `return`, so nothing falls into the loop. A GBA cheat device's text filter (gcc-3.0-gba -Os -mthumb): 820 -> 100, then 0 with shared_value_local.",
+  "families": [
+    "goto_two_test_loop_outlined_at_end"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\s*goto (?P<out>@IDENT@);\\s*\\}\\n[ \\t]*if \\((?P<a>[^;{}\\n]+?) == (?P<k>[^;{}\\n=]+)\\) \\{\\s*goto (?P<l>@IDENT@);\\s*\\}\\n(?P=out):(?P<rest>(?:(?!\\b(?:(?P=out)|(?P=l))\\b)[\\s\\S])*?\\b(?:goto @IDENT@|return\\b[^;{}\\n]*);\\s*?\\n)[ \\t]*(?P=l):\\n(?P<body>(?:(?!\\b(?:goto|break|continue|return)\\b)[^{}])+?)[ \\t]*if \\((?P=c)\\) \\{\\s*goto (?P=out);\\s*\\}\\n[ \\t]*if \\((?P=a) != (?P=k)\\) \\{\\s*goto (?P=out);\\s*\\}\\n[ \\t]*goto (?P=l);\\n(?P<end>\\s*\\})",
+      "replace": "{i}while (!({c}) && {a} == {k}) {\n{body}{i}}{rest}{end}",
+      "must_vanish": [
+        "out",
+        "l"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\s*goto (?P<out>@IDENT@);\\s*\\}\\n[ \\t]*if \\((?P<a>[^;{}\\n]+?) != (?P<k>[^;{}\\n=]+)\\) \\{\\s*goto (?P<l>@IDENT@);\\s*\\}\\n(?P=out):(?P<rest>(?:(?!\\b(?:(?P=out)|(?P=l))\\b)[\\s\\S])*?\\b(?:goto @IDENT@|return\\b[^;{}\\n]*);\\s*?\\n)[ \\t]*(?P=l):\\n(?P<body>(?:(?!\\b(?:goto|break|continue|return)\\b)[^{}])+?)[ \\t]*if \\((?P=c)\\) \\{\\s*goto (?P=out);\\s*\\}\\n[ \\t]*if \\((?P=a) == (?P=k)\\) \\{\\s*goto (?P=out);\\s*\\}\\n[ \\t]*goto (?P=l);\\n(?P<end>\\s*\\})",
+      "replace": "{i}while (!({c}) && {a} != {k}) {\n{body}{i}}{rest}{end}",
+      "must_vanish": [
+        "out",
+        "l"
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_two_test_loop_outlined_at_end"
+  }
+}
