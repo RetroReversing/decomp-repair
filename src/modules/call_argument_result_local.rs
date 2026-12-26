@@ -33,6 +33,19 @@ fn type_of(clean: &[char], lhs: &[char]) -> Text {
     }
 }
 
+/// The code with every `M2C_FIELD(p, T *, k)` read as one name of the same length: a member read is no call, and its
+/// commas and parentheses are not the statement's.
+fn members_as_names(clean: &[char]) -> Text {
+    let mut out = clean.to_vec();
+    for hit in finditer(&re(r"(?<![\w.>])M2C_FIELD\s*\("), clean, 0, clean.len()) {
+        let (a, open) = (hit[0].unwrap(), hit[1].unwrap() - 1);
+        if let Some(end) = close(clean, open, '(', ')') {
+            out[a..end].fill('m');
+        }
+    }
+    out
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
@@ -47,7 +60,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let plain = re(&format!(r#"\A(?:{IDENT}|(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*|"[^"]*")\Z"#));
     let mut out: Vec<Text> = vec![];
     let body_start = part.opening + 1;
-    let clean = &part.clean;
+    let clean = &members_as_names(&part.clean);
     for hit in finditer(&statement, clean, body_start, part.end - 1) {
         let (es, ee) = span(&hit, 3);
         let expression = slice(clean, es, ee);
@@ -118,5 +131,27 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "call_argument_result_local.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("grow")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_member_read_in_m2c_spelling_is_part_of_the_argument() {
+        let out = run("void grow(s32 n) {\n    s32 buf;\n    buf = make(4, M2C_FIELD(*(void **)0x100, s32 *, 8) + n + 1, 8);\n}\n");
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(out[0].contains("temp = M2C_FIELD(*(void **)0x100, s32 *, 8) + n + 1;\n    temp = make(4, temp, 8);\n    buf = temp;"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_member_read_is_no_call() {
+        assert!(run("void grow(s32 n) {\n    s32 left;\n    left = n - M2C_FIELD(*(void **)0x100, s32 *, 0);\n}\n").is_empty());
+        assert!(run("void grow(void *p) {\n    s32 left;\n    left = make(M2C_FIELD(p, s32 *, 4));\n}\n").is_empty());
     }
 }
