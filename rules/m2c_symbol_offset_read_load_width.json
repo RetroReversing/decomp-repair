@@ -1,0 +1,26 @@
+{
+ "schema": 1,
+ "id": "m2c_symbol_offset_read_load_width",
+ "description": "m2c's reads of a table member at a byte offset with the load's type lost: `*((M2C_UNK *)((s8 *)&D_X + off))` is a word read where the target loads the symbol with `lh`, `lhu`, `lb` or `lbu`, and `*(&D_X + (i * 8))` on an `extern u16 D_X;` scales the byte offset once more by the element's size (`sll 4` for the target's `sll 3`). Each read is written at the target's width with the offset in bytes. A symbol the target loads with both signs is written signed, which is what GCC narrows to `lhu` when only the low half is used. Case: an 891-instruction N64 menu drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 9742 -> 7097.",
+ "families": ["m2c_symbol_offset_read_load_width"],
+ "archs": ["mips"],
+ "order": 58,
+ "sites": [
+  {"match": "\\((?:M2C_UNK|s32) \\*\\) ?\\(\\(s8 \\*\\) ?&(?P<g>D_[0-9A-Fa-f]{8}) \\+ ",
+   "where": [{"asm_matches": "^lh \\$\\w+, %lo\\({g}\\)\\("}],
+   "replace": "(s16 *)((s8 *)&{g} + "},
+  {"match": "\\((?:M2C_UNK|s32) \\*\\) ?\\(\\(s8 \\*\\) ?&(?P<g>D_[0-9A-Fa-f]{8}) \\+ ",
+   "where": [{"asm_matches": "^lhu \\$\\w+, %lo\\({g}\\)\\("}],
+   "replace": "(u16 *)((s8 *)&{g} + "},
+  {"match": "\\((?:M2C_UNK|s32) \\*\\) ?\\(\\(s8 \\*\\) ?&(?P<g>D_[0-9A-Fa-f]{8}) \\+ ",
+   "where": [{"asm_matches": "^lb \\$\\w+, %lo\\({g}\\)\\("}],
+   "replace": "(s8 *)((s8 *)&{g} + "},
+  {"match": "\\((?:M2C_UNK|s32) \\*\\) ?\\(\\(s8 \\*\\) ?&(?P<g>D_[0-9A-Fa-f]{8}) \\+ ",
+   "where": [{"asm_matches": "^lbu \\$\\w+, %lo\\({g}\\)\\("}],
+   "replace": "(u8 *)((s8 *)&{g} + "},
+  {"match": "(?<=\\*)\\(&(?P<g>D_[0-9A-Fa-f]{8}) \\+ (?P<o>@IDENT@|@PARENS@|@PARENS@ \\* 8|@IDENT@ \\* 8)\\)",
+   "where": [{"declared_as": {"group": "g", "type": "(?P<ty>u16|s16)"}}, {"asm_matches": "^sll \\$\\w+, \\$\\w+, 3\\n[\\s\\S]*?^lhu? \\$\\w+, %lo\\({g}\\)\\("}],
+   "replace": "({type_of:ty} *)((s8 *)&{g} + {o})"}
+ ],
+ "children": {"all": "m2c_symbol_offset_read_load_width"}
+}
