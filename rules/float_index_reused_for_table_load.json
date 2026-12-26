@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "float_index_reused_for_table_load",
+  "description": "A table lookup whose index is a truncated float expression, `r = T[(s32)(EXPR)];`, written with an `s32` index local reused for the table load itself: `s32 idx_; idx_ = (s32)(EXPR); idx_ = T[idx_]; r = idx_;`. On MIPS GCC 2.7.2 (`fix_truncdfsi2` clobbers `$v0`), reusing the integer local across the truncation and the `u16` table load makes `global.c` allocate the index to `$v1` and the `<< 1` shift to `$v0`, so `gas` expands `lhu $v1, T($v0)` to `lui $v1; addu $v1, $v1, $v0; lhu $v1` instead of using `$v0`. Gated on that `mfc1 $v1; ... sll $v0, $v1, 1; lui $v1; addu $v1, $v1, $v0; lhu $v1` sequence in the target. Case: a 48-instruction N64 inverse-trig table lookup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 30 -> 0 (265 -> 0 with `-g` and staging `r`).",
+  "families": [
+    "float_index_reused_for_table_load",
+    "float_index_reused_for_table_load_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<table>@IDENT@)\\[\\(s32\\)\\s*(?P<expr>@PARENS@)\\]\\s*;",
+      "where": [
+        {
+          "asm_matches": "^mfc1 \\$v1, \\$\\w+\\n(?:nop\\n)?sll \\$v0, \\$v1, 1\\nlui \\$v1, %hi\\(\\w+\\)\\naddu \\$v1, \\$v1, \\$v0\\nlhu \\$v1, %lo\\(\\w+\\)\\(\\$v1\\)$"
+        }
+      ],
+      "replace": "{lead}idx_ = (s32){expr};\n{lead}idx_ = {table}[idx_];\n{lead}{dst} = idx_;",
+      "declare": "s32 idx_;"
+    }
+  ],
+  "children": {
+    "all": "float_index_reused_for_table_load",
+    "each": {
+      "family": "float_index_reused_for_table_load_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
