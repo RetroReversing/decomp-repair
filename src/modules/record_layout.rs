@@ -117,6 +117,10 @@ struct Acc {
 pub struct Maker<'a> {
     /// Symbols the target reads by their own address: not a member at a distance from another.
     pub named: BTreeSet<String>,
+    /// A symbol read at several constant offsets is one record.
+    pub whole: bool,
+    /// How long a row is in a symbol that is only filled with constants, from [`rows`].
+    pub rows: BTreeMap<String, i64>,
     /// Halfwords the target reads through a register for each place of the row stay one table: `T[i * 6 + 1]`.
     pub table: bool,
     pub cx: &'a mut Cx,
@@ -138,7 +142,7 @@ fn type_rank(t: &Ty) -> i32 {
 
 impl<'a> Maker<'a> {
     pub fn new(cx: &'a mut Cx, taken: BTreeSet<String>) -> Self {
-        Maker { named: BTreeSet::new(), table: false, cx, out: Layout::default(), taken, left: 4000, made: 0 }
+        Maker { named: BTreeSet::new(), whole: false, rows: BTreeMap::new(), table: false, cx, out: Layout::default(), taken, left: 4000, made: 0 }
     }
 
     fn acc(a: &Access, shift: i64) -> Acc {
@@ -479,6 +483,7 @@ impl<'a> Maker<'a> {
                 match s {
                     Some(s) => symbols.push((name.into(), addresses.get(name).copied(), s)),
                     None if accs.iter().any(|a| !a.k.is_empty()) => symbols.push((name.into(), addresses.get(name).copied(), 0)),
+                    None if self.whole && !self.cx.unit.given.contains_key(name) && accs.iter().any(|a| a.low > 0) && accs.iter().all(|a| a.low >= 0) => symbols.push((name.into(), addresses.get(name).copied(), 0)),
                     None => {
                         if let Some(at) = addresses.get(name).filter(|_| !self.named.contains(name)) {
                             single.push((name.to_string(), *at));
@@ -585,6 +590,15 @@ impl<'a> Maker<'a> {
                 t.dims.insert(0, -1);
                 t
             } else {
+                // a table filled row by row: `t.unk0[2].unk4 = 7;`
+                if let Some(z) = self.rows.get(&first).copied().filter(|_| low == 0) {
+                    let n = accs.iter().map(|a| a.low / z + 1).max().unwrap_or(1);
+                    for a in accs.iter_mut().filter(|a| a.k.is_empty()) {
+                        a.low %= z;
+                        a.c %= z;
+                        a.k.push((z, Some(n)));
+                    }
+                }
                 let Some(t) = self.build(&accs, None, &rec) else { continue };
                 t
             };
@@ -650,6 +664,12 @@ impl<'a> Maker<'a> {
             let end = accs.iter().filter(|a| !a.k.is_empty()).map(|a| a.low + a.ty.as_ref().map_or(1, |t| self.size(t))).max().unwrap_or(0);
             let behind = |s: i64| inside.map_or(false, |l| end > s && end <= l + s && accs.iter().any(|a| a.k.is_empty() && a.ty.is_some()) && accs.iter().all(|a| !a.k.is_empty() || a.ty.is_none() || a.low < l));
             let s = Self::stride(&accs).filter(|s| inside.map_or(false, |l| l < *s) && !behind(*s) && !header);
+            // rows that go over the end of an element counted from the pointer are counted from their own first member
+            let over = |s: &i64| {
+                let end = accs.iter().map(|a| a.low + a.ty.as_ref().map_or(1, |t| self.size(t))).max().unwrap_or(0);
+                accs.iter().all(|a| !a.k.is_empty()) && inside.map_or(false, |l| l > 0 && end > *s && end - l <= *s)
+            };
+            let s = s.filter(|s| !self.whole || !over(s));
             let low = accs.iter().map(|a| a.low).min().unwrap_or(0);
             // `p[i]` and `p[n - 1]` of a pointer that already has the type they are read as
             if let Some(to) = self.cx.vars.get(name).filter(|t| t.ptr == 1 && t.dims.is_empty() && step.is_none() && strided).and_then(|t| t.inner()) {
@@ -680,7 +700,8 @@ impl<'a> Maker<'a> {
                 }
             }
             let Some(mut t) = self.build(&accs, s, &rec) else { continue };
-            if let (true, true, Some(z)) = (loaded, !t.dims.is_empty(), s) {
+            // (a sum that is only a value, `x->pos + x->step`, reads no row)
+            if let (true, true, Some(z)) = (loaded && accs.iter().any(|a| a.ty.is_some()), !t.dims.is_empty(), s) {
                 // rows behind a pointer read from memory: a record of one row
                 let mut n = format!("{rec}_row");
                 while self.taken.contains(&n) {
@@ -711,6 +732,55 @@ impl<'a> Maker<'a> {
             self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: t.pointer(), shift: 0, loaded: false });
         }
     }
+}
+
+/// The length of the rows of each symbol that is filled with constants, three rows or more: the places left out repeat, or
+/// one column has the same value in all of them while others don't.
+pub fn rows(body: &[S], cx: &Cx) -> BTreeMap<String, i64> {
+    let mut set: BTreeMap<String, Vec<(i64, i64, i64)>> = BTreeMap::new();
+    let mut other: BTreeSet<String> = BTreeSet::new();
+    each_expr(body, &mut |e| {
+        let (place, value) = match e {
+            E::Asg("=", a, v) => (&**a, if let E::Num(v, _) = &**v { Some(*v) } else { None }),
+            _ => return,
+        };
+        let Some((l, t)) = cx.address(place) else { return };
+        if let [(E::Un("&", g), 1)] = &l.t[..] {
+            match (value, cx.unit.size(&t)) {
+                (Some(v), Some(z)) if l.c >= 0 => set.entry(show(g)).or_default().push((l.c, z, v)),
+                _ => _ = other.insert(show(g)),
+            }
+        }
+    });
+    let mut out = BTreeMap::new();
+    for (n, mut v) in set {
+        v.sort();
+        v.dedup_by_key(|x| x.0);
+        let Some(last) = v.last() else { continue };
+        let end = last.0 + last.1;
+        if other.contains(&n) || v.len() < 6 || v[0].0 != 0 {
+            continue;
+        }
+        let gaps = v.windows(2).any(|w| w[1].0 > w[0].0 + w[0].1);
+        let wide = v.iter().map(|x| x.1).max().unwrap_or(1);
+        let good = (2..=64).map(|z| z * wide).find(|z| {
+            let rows = (end + z - 1) / z;
+            if rows < 3 || end <= z * (rows - 1) {
+                return false;
+            }
+            let row = |r: i64| v.iter().filter(move |x| x.0 / z == r).map(move |x| (x.0 % z, x.1)).collect::<Vec<_>>();
+            if v.iter().any(|x| x.0 % z + x.1 > *z) || (1..rows).any(|r| row(r) != row(0)) {
+                return false;
+            }
+            let column = |at: i64| v.iter().filter(move |x| x.0 % z == at).map(|x| x.2).collect::<BTreeSet<_>>().len();
+            let same = row(0).iter().filter(|c| column(c.0) == 1).count();
+            gaps || same > 0 && same < row(0).len()
+        });
+        if let Some(z) = good {
+            out.insert(n, z);
+        }
+    }
+    out
 }
 
 /// How the place `navigate` finds is used.
