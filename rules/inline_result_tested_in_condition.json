@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "inline_result_tested_in_condition",
+  "families": [
+    "inline_result_tested_in_condition"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "description": "The result of a static inline kept in a local only to be tested, `v = contains(list, node); if (v != 0) {`, tested in the condition itself, `if (contains(list, node)) {`. Expanded there, each `return 1` and `return 0` of the inline jumps straight to an arm; through the local the flag is set in a register and tested again. A body whose results are not constants compiles the same either way.",
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = (?P<g>@IDENT@)(?P<c>\\([^;{}\\n]*\\));\\s*if \\((?P=v) != 0\\) \\{",
+      "replace": "{i}if ({g}{c}) {",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<all>static (?:__inline__|inline|__inline) [us](?:8|16|32) @SAME:g@\\()",
+      "replace": "{all}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "inline_result_tested_in_condition"
+  }
+}
