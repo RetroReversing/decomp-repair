@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "hoist_flag_or_store_before_pair",
+  "description": "Hoists a struct-field bitwise-OR flag store (`p->f = g.m | MASK;`) ahead of a two-store tail pair (`p->a = x; p->b = 0;`) right after `p->z = 0;`. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), reading `g.m` before the symbol store causes GCC to hoist `&g.m` into a saved register across subsequent calls (`w1.c: 2495 -> w13.c: 1265` on rainbow-six func_800160AC, 149 insns).",
+  "families": [
+    "hoist_flag_or_store_before_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "ori",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<ptr>@IDENT@)->(?P<f0>@IDENT@)[ \\t]*=[ \\t]*0;\\n(?P=ind)(?P=ptr)->(?P<f1>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs1>[^;\\n]+);\\n(?P=ind)(?P=ptr)->(?P<f2>@IDENT@)[ \\t]*=[ \\t]*0;\\n(?P=ind)(?P=ptr)->(?P<f3>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@\\.[A-Za-z_]\\w*[ \\t]*\\|[ \\t]*(?:0x[0-9a-fA-F]+|[0-9]+));",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "f3",
+            "from": [
+              "f0",
+              "f1",
+              "f2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "ori[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*(?:0x[0-9a-fA-F]+|[0-9]+)"
+        }
+      ],
+      "replace": "{ind}{ptr}->{f0} = 0;\n{ind}{ptr}->{f3} = {base};\n{ind}{ptr}->{f1} = {rhs1};\n{ind}{ptr}->{f2} = 0;"
+    }
+  ],
+  "children": {
+    "all": "hoist_flag_or_store_before_pair"
+  }
+}
