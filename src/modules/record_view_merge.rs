@@ -373,6 +373,50 @@ fn finished(source: Text, header: &[char], name: &str) -> Vec<Text> {
     out
 }
 
+/// `static inline char *same(void *p) { return (char *) p; }`: a search's helper that gives back what it is given, by name
+/// with the type it gives it.
+fn identities(source: &[char], header: &[char]) -> Vec<(String, Ty)> {
+    let Some(tokens) = lex(source) else { return vec![] };
+    let mut out = vec![];
+    for (k, t) in tokens.iter().enumerate() {
+        let (T::Id(n), Some((T::P("("), ..))) = (&t.0, tokens.get(k + 1)) else { continue };
+        let line = tokens[..k].iter().rev().take(5).take_while(|t| !matches!(t.0, T::P(";" | "}"))).any(|t| matches!(&t.0, T::Id(w) if w == "inline" || w == "__inline__"));
+        if !line || out.iter().any(|x: &(String, Ty)| x.0 == *n) {
+            continue;
+        }
+        let Some((_, mut func)) = read(source, header, n) else { continue };
+        // (a function's type keeps its stars in the name)
+        while let Some(b) = func.ret.base.strip_suffix('*').map(|b| b.trim_end().to_string()) {
+            func.ret = Ty { base: b, ptr: func.ret.ptr + 1, ..func.ret };
+        }
+        if let ([p], [S::Return(Some(e))]) = (&func.params[..], &func.body[..]) {
+            let mut e = e;
+            while let E::Cast(t, a) = e {
+                if t.ptr == 0 && !matches!(t.base.as_str(), "s32" | "u32" | "int") && !t.is_float() {
+                    break;
+                }
+                e = a;
+            }
+            // (one that changes the kind of number does something)
+            if matches!(e, E::Id(x) if *x == p.name) && p.ty.is_float() == func.ret.is_float() && (func.ret.ptr > 0 || func.ret.is_float() || matches!(func.ret.base.as_str(), "s32" | "u32" | "int")) {
+                out.push((n.clone(), func.ret.clone()));
+            }
+        }
+    }
+    out
+}
+
+fn given_back(e: E, names: &[(String, Ty)]) -> E {
+    match map_kids(e, &mut |k| given_back(k, names)) {
+        E::Call(f, mut a) if a.len() == 1 => match names.iter().find(|n| matches!(&*f, E::Id(x) if *x == n.0)) {
+            Some((_, t)) if t.is_float() => a.remove(0),
+            Some((_, t)) => cast(t.clone(), a.remove(0)),
+            None => E::Call(f, a),
+        },
+        e => e,
+    }
+}
+
 /// `#define G_x (((View *) G)->x)`, a search's name for a member of a view, written out where it is read.
 fn written_out(source: &[char]) -> Option<Text> {
     let text: String = source.iter().collect();
@@ -422,6 +466,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
         return vec![];
     }
     let mut body = func.body.clone();
+    let same = identities(source, header);
+    if !same.is_empty() {
+        map_body(&mut body, &mut |e| given_back(e, &same));
+    }
     map_body(&mut body, &mut |e| lowered(e, &unit, &views));
     let viewed = body != func.body;
     let plain = rewritten(source, &unit, &func, &body);
@@ -513,6 +561,15 @@ mod tests {
         let asm = "    lui        $at, 0x21\n    lwc1       $f0, -0x1C2C($at)\n    swc1       $f0, 0x50($v0)\n";
         let made = variants(&cs(&source), &cs("f"), &[], &cs(asm), &[(cs("D_0020E3D4"), 0x42A00000)]);
         assert!(made.iter().any(|t| t.1.iter().collect::<String>().contains("->unk50 = 80.0f;")), "{}", made.iter().map(|t| t.1.iter().collect::<String>()).collect::<Vec<_>>().join("\n====\n"));
+    }
+
+    #[test]
+    fn a_helper_that_gives_back_its_argument_is_its_argument() {
+        let source = "static inline char *same(void *p)\n{\n    return (char *) p;\n}\nstatic inline f32 at(s32 p)\n{\n    return *(f32 *) p;\n}\nvoid f(void *a) {\n    *(f32 *) (same(a) + 4) = at(0x100);\n}\n";
+        let same = identities(&cs(source), &[]);
+        assert_eq!(same.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["same"]);
+        let made = variants(&cs(source), &cs("f"), &[], &cs("lwc1 $f0, 0x100($zero)\nswc1 $f0, 4($a0)\n"), &[]);
+        assert!(made.iter().any(|t| t.1.iter().collect::<String>().contains("a->unk4 = at(0x100);")), "{}", made.iter().map(|t| t.1.iter().collect::<String>()).collect::<Vec<_>>().join("\n====\n"));
     }
 
     #[test]
