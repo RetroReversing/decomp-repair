@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "squared_distance_sum_order_two_returns",
+  "description": "A squared distance compared with a limit and replaced by a literal when it is too far, `d = dz * dz + (dx * dx + dy * dy); if (!(d < r)) { d = K; } return d;`, written with the squares summed in the order they are named and a return for each outcome: `d = dx * dx + dy * dy + dz * dz; if (d < r) { return d; } return K;`. With the join GCC 2.8 keeps the sum and the literal in one value; with two returns the sum is already in $f0 and the target's additions run into it. Neither half changes the code's score alone. Case: a 22-instruction N64 distance test, SN GCC 2.8.1 -G0 -mips3 -O2: 70 -> 0, each half alone 70.",
+  "families": [
+    "squared_distance_sum_order_two_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s",
+        "c.lt.d",
+        "c.le.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<d>@IDENT@) = \\(*(?P<c>(?P<z>@IDENT@) \\* (?P=z))\\)* \\+ \\(*(?P<a>(?:\\([^()\\n]*\\)|@IDENT@) \\* @IDENT@)\\)* \\+ \\(*(?P<b>(?P<y>@IDENT@) \\* (?P=y))\\)*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "z",
+            "from": [
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{d} = {a} + {b} + {c};",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(!\\((?P<w>@SAME:d@) (?P<op><=?) (?P<r>[^(){};\\n]+)\\)\\)\\s*\\{\\s*(?P=w) = (?P<k>[^{};\\n]+);\\s*\\}\\s*return (?P=w);",
+      "replace": "{lead}if ({w} {op} {r})\n{lead}{\n{lead}  return {w};\n{lead}}\n{lead}return {k};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "squared_distance_sum_order_two_returns"
+  }
+}
