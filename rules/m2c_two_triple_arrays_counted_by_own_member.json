@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "m2c_two_triple_arrays_counted_by_own_member",
+  "description": "One x/y/z triple appended to two parallel arrays whose count is a member of the same record, as m2c writes it: a pointer formed back from the count's symbol (`p = &D_N - 0x2C0;`), then for each component `t = D_N * 0xC; M2C_FIELD((t + p), f32 *, 0x284) = v; *(&D_A + t) = v;`. Written as the record the target addresses (`addiu $a2, %lo(D_N); addiu $a0, $a2, -0x2C0`), one record symbol with both arrays and the count: `R.a[R.n][0] = R.b[R.n][0] = v;`, and every later `t = D_N * 0xC; *(&D_B + t) = *(&D_B + t) - e;` as `R.b[R.n][k] -= e;`. The count has to be a record member for GCC to read it again after each store: as a scalar extern a store through a varying address does not conflict with it, so cse keeps the first load. m2c's `&D_N - 0x2C0` on an s16 is also twice the distance. Reads both the raw draft and the byte-cast spelling (`*((f32 *)((s8 *)&D_A + t))`). Case: KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 321-instruction N64 camera collision step: m2c's draft 7535 -> 555, the saved best 5240 -> 555.",
+  "families": [
+    "m2c_two_triple_arrays_counted_by_own_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@) = &D_(?P<n>[0-9A-F]{8}) - 0x(?P<k>[0-9A-F]+);\\n[ \\t]*(?P<t1>@IDENT@) = D_(?P=n) \\* (?:0xC|12);\\n[ \\t]*M2C_FIELD\\(\\((?P=t1) \\+ (?P=p)\\), f32 \\*, 0x(?P<o1>[0-9A-F]+)\\) = (?P<v1>@IDENT@);\\n[ \\t]*\\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P<a1>[0-9A-F]{8}) \\+ (?P=t1)\\)+ = (?P=v1);\\n[ \\t]*(?P<w>@IDENT@) = (?P<val>[^;{}=]+);\\n[ \\t]*(?P<t2>@IDENT@) = D_(?P=n) \\* (?:0xC|12);\\n[ \\t]*M2C_FIELD\\(\\((?P=t2) \\+ (?P=p)\\), f32 \\*, 0x(?P<o2>[0-9A-F]+)\\) = (?P=w);\\n[ \\t]*\\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P<a2>[0-9A-F]{8}) \\+ (?P=t2)\\)+ = (?P=w);\\n[ \\t]*(?P<t3>@IDENT@) = D_(?P=n) \\* (?:0xC|12);\\n[ \\t]*M2C_FIELD\\(\\((?P=t3) \\+ (?P=p)\\), f32 \\*, 0x(?P<o3>[0-9A-F]+)\\) = (?P<v3>@IDENT@);\\n[ \\t]*\\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P<a3>[0-9A-F]{8}) \\+ (?P=t3)\\)+ = (?P=v3);\\n",
+      "where": [
+        {
+          "number_holds": "hex(a1) - hex(n) + hex(k) >= 0 && hex(o1) > hex(a1) - hex(n) + hex(k) && hex(k) > hex(o1) && hex(o2) == hex(o1) + 4 && hex(o3) == hex(o1) + 8 && hex(a2) == hex(a1) + 4 && hex(a3) == hex(a1) + 8 && (hex(o1) - (hex(a1) - hex(n) + hex(k))) % 12 == 0 && (hex(k) - hex(o1)) % 12 == 0"
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_{n}\\)\\n(?:.*\\n)?(?:.*\\n)?addiu \\$\\w+, (?P=r), -0x{k}$"
+        },
+        {
+          "never_read_after": "w"
+        }
+      ],
+      "declare_above": "typedef struct { u8 pad[{=hex(a1) - hex(n) + hex(k)}]; f32 a[{=(hex(o1) - (hex(a1) - hex(n) + hex(k))) / 12}][3]; f32 b[{=(hex(k) - hex(o1)) / 12}][3]; s16 n; } CountedTriples; extern CountedTriples D_{=hex(n) - hex(k):08X};",
+      "replace": "{l}D_{=hex(n) - hex(k):08X}.a[D_{=hex(n) - hex(k):08X}.n][0] = D_{=hex(n) - hex(k):08X}.b[D_{=hex(n) - hex(k):08X}.n][0] = {v1};\n{l}D_{=hex(n) - hex(k):08X}.a[D_{=hex(n) - hex(k):08X}.n][1] = D_{=hex(n) - hex(k):08X}.b[D_{=hex(n) - hex(k):08X}.n][1] = {val};\n{l}D_{=hex(n) - hex(k):08X}.a[D_{=hex(n) - hex(k):08X}.n][2] = D_{=hex(n) - hex(k):08X}.b[D_{=hex(n) - hex(k):08X}.n][2] = {v3};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "optional": true,
+          "match": "^(?P<l9>[ \\t]*)(?P<q>@IDENT@) = D_{n} \\* (?:0xC|12);\\n[ \\t]*\\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P<d>[0-9A-F]{8}) \\+ (?P=q)\\)+ = \\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P=d) \\+ (?P=q)\\)+ (?P<op>[-+]) (?P<e>[^;\\n]+);",
+          "replace": "{l9}D_{=hex(n) - hex(k):08X}.b[D_{=hex(n) - hex(k):08X}.n][{=(hex(d) - hex(n) + hex(k) - hex(o1)) / 4}] {op}= {e};"
+        }
+      ],
+      "drop_unused": [
+        "p",
+        "t1",
+        "t2",
+        "t3",
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<p>@IDENT@) = &D_(?P<n>[0-9A-F]{8}) - 0x(?P<k>[0-9A-F]+);\\n[ \\t]*(?P<t1>@IDENT@) = D_(?P=n) \\* (?:0xC|12);\\n[ \\t]*M2C_FIELD\\(\\((?P=t1) \\+ (?P=p)\\), f32 \\*, 0x(?P<o1>[0-9A-F]+)\\) = (?P<v1>@IDENT@);\\n[ \\t]*\\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P<a1>[0-9A-F]{8}) \\+ (?P=t1)\\)+ = (?P=v1);\\n[ \\t]*(?P<t2>@IDENT@) = D_(?P=n) \\* (?:0xC|12);\\n[ \\t]*M2C_FIELD\\(\\((?P=t2) \\+ (?P=p)\\), f32 \\*, 0x(?P<o2>[0-9A-F]+)\\) = (?P<v2>@IDENT@);\\n[ \\t]*\\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P<a2>[0-9A-F]{8}) \\+ (?P=t2)\\)+ = (?P=v2);\\n[ \\t]*(?P<t3>@IDENT@) = D_(?P=n) \\* (?:0xC|12);\\n[ \\t]*M2C_FIELD\\(\\((?P=t3) \\+ (?P=p)\\), f32 \\*, 0x(?P<o3>[0-9A-F]+)\\) = (?P<v3>@IDENT@);\\n[ \\t]*\\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P<a3>[0-9A-F]{8}) \\+ (?P=t3)\\)+ = (?P=v3);\\n",
+      "where": [
+        {
+          "number_holds": "hex(a1) - hex(n) + hex(k) >= 0 && hex(o1) > hex(a1) - hex(n) + hex(k) && hex(k) > hex(o1) && hex(o2) == hex(o1) + 4 && hex(o3) == hex(o1) + 8 && hex(a2) == hex(a1) + 4 && hex(a3) == hex(a1) + 8 && (hex(o1) - (hex(a1) - hex(n) + hex(k))) % 12 == 0 && (hex(k) - hex(o1)) % 12 == 0"
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_{n}\\)\\n(?:.*\\n)?(?:.*\\n)?addiu \\$\\w+, (?P=r), -0x{k}$"
+        }
+      ],
+      "declare_above": "typedef struct { u8 pad[{=hex(a1) - hex(n) + hex(k)}]; f32 a[{=(hex(o1) - (hex(a1) - hex(n) + hex(k))) / 12}][3]; f32 b[{=(hex(k) - hex(o1)) / 12}][3]; s16 n; } CountedTriples; extern CountedTriples D_{=hex(n) - hex(k):08X};",
+      "replace": "{l}D_{=hex(n) - hex(k):08X}.a[D_{=hex(n) - hex(k):08X}.n][0] = D_{=hex(n) - hex(k):08X}.b[D_{=hex(n) - hex(k):08X}.n][0] = {v1};\n{l}D_{=hex(n) - hex(k):08X}.a[D_{=hex(n) - hex(k):08X}.n][1] = D_{=hex(n) - hex(k):08X}.b[D_{=hex(n) - hex(k):08X}.n][1] = {v2};\n{l}D_{=hex(n) - hex(k):08X}.a[D_{=hex(n) - hex(k):08X}.n][2] = D_{=hex(n) - hex(k):08X}.b[D_{=hex(n) - hex(k):08X}.n][2] = {v3};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "optional": true,
+          "match": "^(?P<l9>[ \\t]*)(?P<q>@IDENT@) = D_{n} \\* (?:0xC|12);\\n[ \\t]*\\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P<d>[0-9A-F]{8}) \\+ (?P=q)\\)+ = \\*\\(+(?:\\w+ \\*\\)\\(\\((?:s8|u8|char) \\*\\))?&D_(?P=d) \\+ (?P=q)\\)+ (?P<op>[-+]) (?P<e>[^;\\n]+);",
+          "replace": "{l9}D_{=hex(n) - hex(k):08X}.b[D_{=hex(n) - hex(k):08X}.n][{=(hex(d) - hex(n) + hex(k) - hex(o1)) / 4}] {op}= {e};"
+        }
+      ],
+      "drop_unused": [
+        "p",
+        "t1",
+        "t2",
+        "t3"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_two_triple_arrays_counted_by_own_member"
+  }
+}
