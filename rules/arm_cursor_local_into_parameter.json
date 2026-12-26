@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "arm_cursor_local_into_parameter",
+  "description": "A `void *` local that starts a fixed number of bytes past a `void *` parameter and walks from there, `var_r4 = arg0 + 8; ... var_r4 += 8;`, written as the parameter stepped itself: `arg0 += 8; ... arg0 += 8;`. The target keeps one register for both (`adds r4, r0, #0` at entry, `adds r4, #0x08` after a call), where the second local costs a copy and another saved register. The parameter may be read before the step; after it only through M2C_FIELD at that same offset, which becomes offset 0 of the stepped pointer. A GBA list walk (gcc 3.0 -Os -mthumb), after m2c's goto loop was written as loops: 575 -> 0.",
+  "families": [
+    "arm_cursor_local_into_parameter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 71,
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<q>var_\\w+)[ \\t]*=[ \\t]*(?P<p>arg\\d+)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?![\\s\\S]*?(?:(?<!M2C_FIELD\\()\\b(?P=p)\\b|M2C_FIELD\\((?P=p), [^,()\\n]+, (?!(?P=k)\\))|\\b(?P=q)[ \\t]*=[^=]))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "void \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "void \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{q}[ \\t]*=[^=]"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}{p} += {k};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "M2C_FIELD\\({p}, (?P<t>[^,()\\n]+), {k}\\)",
+          "replace": "M2C_FIELD({p}, {t}, 0)",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&])\\b{q}\\b",
+          "replace": "{p}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "arm_cursor_local_into_parameter"
+  }
+}
