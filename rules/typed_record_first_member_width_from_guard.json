@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "id": "typed_record_first_member_width_from_guard",
+ "description": "A record type the library made for an element walk, `typedef struct { s32 unk0; u8 pad4[0x10]; } Rec_arg0;`, whose first member is a word only because m2c lost the type of the loop's read, while the guard in front of the loop reads the same member of element 0 as a halfword (`if (*(u16 *) (u8 *) arg0 != 0)`) and the target loads it with `lhu`: the member takes the guard's type and the pad behind it grows by the two bytes, so the record keeps its size. Case: a 38-instruction N64 free-slot search over 0x14-byte records (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): m2c's draft 1755, 200 after typed_record_loops, 0 with this.",
+ "families": [
+  "typed_record_first_member_width_from_guard"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "sites": [
+  {
+   "in": "signature",
+   "match": "\\b(?P<rec>\\w+) \\*(?P<q>@IDENT@)\\b",
+   "present": true,
+   "required": true,
+   "replace": "{rec} *{q}"
+  },
+  {
+   "match": "\\*\\((?P<ty>u16|s16) \\*\\) ?(?:\\(u8 \\*\\) ?)?@SAME:q@ (?P<op>!=|==) 0\\b",
+   "present": true,
+   "required": true,
+   "where": [
+    {
+     "asm_matches": "^lhu? \\$\\w+, 0x0\\(\\$\\w+\\)$"
+    },
+    {
+     "body_before": {
+      "lacks": "\\bdo \\{"
+     }
+    }
+   ],
+   "replace": "*({ty} *) (u8 *) {same:q} {op} 0"
+  },
+  {
+   "match": "\\b@SAME:q@\\[(?P<ix>[^\\]\\n;]+)\\]\\.(?P<m>\\w+) (?P<op2>!=|==) 0\\b",
+   "present": true,
+   "required": true,
+   "replace": "{same:q}[{ix}].{m} {op2} 0"
+  },
+  {
+   "in": "declarations",
+   "match": "^typedef struct(?: \\w+)? \\{\\s*(?:s32|u32) @SAME:m@;\\s*u8 (?P<pad>\\w+)\\[(?P<n>(?:0[xX][0-9A-Fa-f]+|\\d+))\\];(?P<rest>(?:[^{}]*))\\} @SAME:rec@;",
+   "required": true,
+   "replace": "typedef struct {\n    {same:ty} {same:m};\n    u8 {pad}[{=n + 2:x}];{rest}} {same:rec};"
+  }
+ ],
+ "children": {
+  "all": "typed_record_first_member_width_from_guard",
+  "require_all_sites": true
+ }
+}
