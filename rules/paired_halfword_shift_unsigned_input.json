@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "paired_halfword_shift_unsigned_input",
+  "description": "A signed halfword local is shifted into another signed halfword before an if and again at the end of its body. Cast both shift inputs to u16 together when the target shares both shift registers and stores the result as a halfword. An unsigned input preserves the assigned low 16 bits for shifts of 1 through 15. With IDO 5.3 the casts can rotate the result to the target temporary without adding instructions.",
+  "families": [
+    "paired_halfword_shift_unsigned_input"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<first>[ \\t]*(?P<out>@IDENT@)[ \\t]*=[ \\t]*)(?P<src>@IDENT@)(?P<shift1>[ \\t]*<<[ \\t]*(?P<shift>1[0-5]|[1-9]|0[xX][1-9a-fA-F])[ \\t]*;[ \\t]*\\n)(?P<between>[ \\t]*if[ \\t]*@PARENS@[ \\t]*\\{\\n@BODY@)^(?P<second>[ \\t]*(?P=out)[ \\t]*=[ \\t]*)(?P=src)(?P<shift2>[ \\t]*<<[ \\t]*(?P=shift)[ \\t]*;)(?=[ \\t]*\\n[ \\t]*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "out",
+            "type": "(?:s16|short|signed short)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "(?:s16|short|signed short)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "out",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<result>\\$\\w+), (?P<input>\\$\\w+), (?P<count>[0-9]+)\\n[\\s\\S]*?^sll (?P=result), (?P=input), (?P=count)\\n(?:\\.[^:\\n]+:\\n)?(?:jr \\$ra\\n)?sh (?P=result), [^\\n]+$",
+          "holds": "count == shift"
+        }
+      ],
+      "replace": "{first}((u16){src}){shift1}{between}{second}((u16){src}){shift2}"
+    }
+  ],
+  "children": {
+    "all": "paired_halfword_shift_unsigned_input"
+  }
+}
