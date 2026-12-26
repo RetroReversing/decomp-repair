@@ -10,16 +10,20 @@
 //! What a test may read decides whether it goes without a trace:
 //! - each test its own mask and its own reading of a value (`(u16)x`, `(u8)x`, `x >> 17`...), else `cse` shares it and it stays;
 //! - a value set in the same block, else `gcse` moves the reading out of the loop. When a block has none, a value from outside
-//!   that no path leads round to twice. `STRICT` leaves the test out when there is none, `LOOSE` takes any live one. Neither
-//!   is always the better one, so both are offered.
+//!   of which no path meets the same reading twice. When there is none either, the statement goes without a test.
+//!
+//! What the arm sets says two more things. It must not be what the value is anyway (`v3 = 0; if (..) v3 = 0;` stops nothing).
+//! And where the target keeps a value in a high register while low ones stand idle, the arm reads those: a register that
+//! something lives in is not free to take. An address loaded before a loop and again behind it is loaded on one arm of a
+//! test only, or `gcse` loads it in front of the loop.
 //!
 //! A call does not clobber a C variable: each scratch register gets a dead store of an odd constant after it, or a constant set
 //! again after the call is dropped and the value kept over it. Two blocks that end alike and jump to one label are merged by
 //! `cross_jump` where the target kept them; each gets its own copy of the first statement after the label, which folds back.
 //!
 //! What is left is the register order, which `fence_depths` solves (the locals are the target's registers, so its `v0` must
-//! be allocated first). Measured on four functions of one GBA game (old_agbcc -mthumb-interwork -O2), draft -> this and the
-//! fences: 680 -> 0 (90 instructions), 265 -> 0, 1815 -> 0 (354 instructions), 4334 -> 2600 (602 instructions).
+//! be allocated first). Measured on five functions of one GBA game (old_agbcc -mthumb-interwork -O2), draft -> this and the
+//! fences: 680 -> 0 (90 instructions), 265 -> 0, 585 -> 0 (226), 1815 -> 0 (354), 4334 -> 2575 (602).
 //!
 //! It is for the last mile: the C is the machine's, not the author's, and a readable match is better when one is in reach.
 //! A listing with anything unread (a jump table, a second epilogue, an instruction not known here) gets nothing.
@@ -30,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "thumb_register_transcription",
-    families: &["thumb_register_transcription", "thumb_register_transcription_loose"],
+    families: &["thumb_register_transcription"],
     needs: &["source", "name", "header", "asm"],
     order: 95,
     lanes: &["beam", "local"],
@@ -39,8 +43,6 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     sdk: false,
 };
 
-const STRICT: &str = "thumb_register_transcription";
-const LOOSE: &str = "thumb_register_transcription_loose";
 const MAX_STATEMENTS: usize = 1500;
 /// r0-r3 and r12: a call leaves nothing in them.
 const CLOBBERED: u16 = 0x100F;
@@ -273,10 +275,6 @@ impl File<'_> {
         }
     }
 
-    fn void(&self, name: &str) -> bool {
-        [self.source, self.header].iter().any(|t| re(&format!(r"(?<!\w)void\s+{name}\s*\(")).search(t, 0).is_some())
-    }
-
     /// The value of a literal pool word. An address `movs` and `lsls` could make must be a symbol's to be loaded.
     fn constant(&mut self, word: &str) -> Option<String> {
         let word = word.trim_start_matches('=').trim();
@@ -431,7 +429,7 @@ fn read(list: &Listing, file: &mut File, name: &str, parameters: &[String]) -> O
                         (format!("((u32 (*)())v{})", r?), Some(0))
                     }
                     None if mentions(file.header, &callee) => (format!("((u32 (*)()){callee})"), Some(0)),
-                    None => (callee.clone(), (!file.void(&callee)).then_some(0)),
+                    None => (callee.clone(), Some(0)),
                 };
                 push(&mut s, String::new(), sets, uses, Kind::Call);
                 s.last_mut()?.call = Some(Call {
@@ -667,11 +665,12 @@ fn liveness(s: &mut [Statement], next: &[Vec<usize>], result: u16) {
 struct Tests<'a> {
     s: &'a [Statement],
     next: &'a [Vec<usize>],
-    loose: bool,
     count: usize,
     /// The statements written behind each one, and the last of its block's reads of values the target never reads.
     behind: Vec<Vec<String>>,
     late: Vec<Vec<(usize, usize, usize)>>,
+    /// What a statement is written as when a test behind it is not enough.
+    instead: HashMap<usize, String>,
     /// The value each register holds (a copy has its source's; a frame address is negative), and which readings of it were tested.
     holds: HashMap<usize, i64>,
     values: i64,
@@ -682,8 +681,7 @@ struct Tests<'a> {
     shifted: u16,
     copied: HashMap<usize, usize>,
     recent: Vec<usize>,
-    sites: HashMap<usize, Vec<usize>>,
-    outside: u16,
+    sites: HashMap<usize, Vec<(usize, usize)>>,
 }
 
 fn reading(x: usize, how: usize) -> String {
@@ -692,6 +690,12 @@ fn reading(x: usize, how: usize) -> String {
         1 => format!("(u8)v{x}"),
         _ => format!("(v{x} >> {})", 13 + 2 * how),
     }
+}
+
+/// What a never-true arm sets a value to: not what it is, or the arm says nothing.
+fn other(z: &Statement) -> &'static str {
+    let zero = z.kind == Kind::Const && z.constant.as_deref().and_then(number) == Some(0);
+    if zero { "1" } else { "0" }
 }
 
 impl Tests<'_> {
@@ -705,14 +709,46 @@ impl Tests<'_> {
         self.count << 16
     }
 
-    fn write(&mut self, n: usize, x: usize, v: usize, to: usize) {
-        let Some(how) = self.free(x, [0, 1, 2, 3, 4]) else { return };
+    /// The next test, written behind `n`: a reading of a value.
+    fn test(&mut self, n: usize, (x, how): (usize, usize)) -> String {
         self.tested.insert((self.holds[&x], how));
-        if !has(self.here, x) || self.copied.contains_key(&x) {
-            self.sites.entry(self.copied.get(&x).copied().unwrap_or(x)).or_default().push(n);
-        }
+        self.sites.entry(self.copied.get(&x).copied().unwrap_or(x)).or_default().push((n, how));
         let mask = self.mask();
-        self.behind[n].push(format!("if ({} & 0x{mask:X}) v{v} = {to};", reading(x, how)));
+        format!("{} & 0x{mask:X}", reading(x, how))
+    }
+
+    fn write(&mut self, n: usize, read: (usize, usize), v: usize, to: &str) {
+        let test = self.test(n, read);
+        self.behind[n].push(format!("if ({test}) v{v} = {to};"));
+    }
+
+    /// Whether statement `n` loads an address again that was loaded before a loop every way out of which leads to `n`: `gcse`
+    /// would load it in front of that loop and keep it.
+    fn hoisted(&self, n: usize) -> bool {
+        let same = |m: &usize| self.s[*m].kind == Kind::Pool && self.s[*m].constant == self.s[n].constant;
+        let Some(first) = (0..n).find(same) else { return false };
+        (first..n).filter(|&m| matches!(self.s[m].kind, Kind::Goto | Kind::Branch)).any(|m| {
+            let Some(&head) = self.next[m].iter().find(|&&h| h <= m && h > first) else { return false };
+            let (mut seen, mut work) = (vec![false; self.s.len() + 1], vec![head]);
+            while let Some(m) = work.pop() {
+                if m == n || std::mem::replace(&mut seen[m], true) {
+                    continue;
+                }
+                work.extend(self.next.get(m).into_iter().flatten());
+            }
+            !seen[self.s.len()]
+        })
+    }
+
+    /// The low registers the target leaves unused all through the life of high register `h`, whose value statement `n` reads
+    /// last: without a conflict the allocator takes one of them.
+    fn idle(&self, h: usize, n: usize) -> Vec<usize> {
+        if h < 8 || has(self.s[n].after, h) {
+            return vec![];
+        }
+        let alive = |z: &&Statement| has(z.after, h) || z.uses.contains(&h);
+        let busy = self.s.iter().filter(alive).fold(0, |b, z| b | z.after | z.sets.map_or(0, |r| 1 << r));
+        (4..8).filter(|&r| !has(busy, r) && self.s.iter().any(|z| z.sets == Some(r))).collect()
     }
 
     /// The statements reachable from the end of `n` without `x` being set.
@@ -731,22 +767,24 @@ impl Tests<'_> {
         seen
     }
 
-    /// Whether a test of `x`, set outside this block, meets no second one on any path: `gcse` would move the two into one.
-    fn safe(&mut self, n: usize, x: usize) -> bool {
-        for z in self.s.iter().filter(|z| z.kind == Kind::Copy) {
-            let (to, from) = (z.sets.unwrap(), z.uses[0]);
-            let other = if to == x { from } else { to };
-            if (to == x || from == x) && (self.sites.contains_key(&other) || has(self.outside, other)) {
-                return false;
-            }
+    /// Whether a reading of `x`, set outside this block, meets no second one of its kind on any path, of `x` or a copy: `gcse`
+    /// would move the two into one.
+    fn safe(&self, n: usize, x: usize, how: usize) -> bool {
+        let made = |r: usize| self.sites.get(&r).into_iter().flatten().filter(move |site| site.1 == how);
+        let copies = self.s.iter().filter(|z| z.kind == Kind::Copy).filter_map(|z| match (z.sets?, z.uses[0]) {
+            (to, from) if to == x => Some(from),
+            (to, from) if from == x => Some(to),
+            _ => None,
+        });
+        if copies.into_iter().any(|r| made(r).next().is_some()) {
+            return false;
         }
-        self.outside |= 1 << x;
         let from = self.reach(n, x);
-        !from[n] && self.sites.get(&x).is_none_or(|w| w.iter().all(|&z| !from[z] && !self.reach(z, x)[n]))
+        !from[n] && made(x).all(|&(z, _)| !from[z] && !self.reach(z, x)[n])
     }
 
     /// The value a test behind statement `n`, which sets `v`, can read.
-    fn usable(&mut self, v: usize, n: usize) -> Option<usize> {
+    fn usable(&self, v: usize, n: usize) -> Option<(usize, usize)> {
         let out = self.s[n].after;
         let rest: Vec<usize> = self.recent.iter().rev().copied().filter(|&x| x != v).collect();
         let own = |t: &Self, x: usize| has(t.here, x) && !t.copied.contains_key(&x);
@@ -756,13 +794,14 @@ impl Tests<'_> {
         order.push(v);
         order.extend(rest.iter().filter(|&&x| has(self.here, x)));
         order.extend(rest.iter().filter(|&&x| has(out, x)));
-        order.into_iter().find(|&x| {
-            self.holds.get(&x).is_some_and(|&h| h >= 0)
+        order.into_iter().find_map(|x| {
+            let open = self.holds.get(&x).is_some_and(|&h| h >= 0)
                 && !self.constant.contains_key(&x)
                 && !has(self.shifted, x)
-                && (x == v || has(out | self.here, x))
-                && self.free(x, [0, 1, 2, 3, 4]).is_some()
-                && (self.loose || own(self, x) || self.safe(n, self.copied.get(&x).copied().unwrap_or(x)))
+                && (x == v || has(out | self.here, x));
+            let root = self.copied.get(&x).copied().unwrap_or(x);
+            let fits = |&how: &usize| !self.tested.contains(&(self.holds[&x], how)) && (own(self, x) || self.safe(n, root, how));
+            open.then(|| (0..READINGS).find(fits)).flatten().map(|how| (x, how))
         })
     }
 
@@ -782,7 +821,9 @@ impl Tests<'_> {
             if !matches!(z.kind, Kind::Const | Kind::Pool) {
                 later = z.uses.first().copied().or(later);
             } else if let (Kind::Const, Some(x), true) = (z.kind, later, self.behind[m].is_empty()) {
-                self.write(m, x, r, 0);
+                if let Some(how) = self.free(x, [0, 1, 2, 3, 4]) {
+                    self.write(m, (x, how), r, other(z));
+                }
             }
         }
     }
@@ -794,6 +835,12 @@ impl Tests<'_> {
             .collect();
         let [x] = known[..] else { return false };
         self.s[n + 1..].iter().take_while(|z| !ends(z.kind) && z.kind != Kind::Call).find(|z| z.sets == Some(x)).is_some_and(|z| matches!(z.kind, Kind::Const | Kind::Pool))
+    }
+
+    /// Whether `n` sets what its block's branch compares another register with: behind the branch `cse` takes that one for it.
+    fn compared(&self, n: usize) -> bool {
+        let (z, end) = (&self.s[n], self.s[n + 1..].iter().find(|z| ends(z.kind)));
+        z.kind == Kind::Const && end.is_some_and(|b| b.kind == Kind::Branch && b.uses.len() == 1 && z.sets != Some(b.uses[0]) && b.text.contains(&format!("= {}) goto", z.constant.as_deref().unwrap_or("?"))))
     }
 
     fn walk(&mut self) {
@@ -808,6 +855,7 @@ impl Tests<'_> {
         for (n, q) in s.iter().enumerate() {
             if q.kind == Kind::Label {
                 self.here = 0;
+                self.copied.clear();
                 let held: Vec<usize> = self.holds.iter().filter(|(_, &h)| h >= 0).map(|(&r, _)| r).collect();
                 for r in held {
                     let value = self.fresh();
@@ -829,7 +877,8 @@ impl Tests<'_> {
             }
             let Some(v) = q.sets else { continue };
             self.here |= 1 << v;
-            self.copied.remove(&v);
+            // a copy of what this overwrites is a value of its own from here
+            self.copied.retain(|&to, from| to != v && *from != v);
             if q.kind == Kind::Copy && !has(self.here, q.uses[0]) {
                 self.copied.insert(v, q.uses[0]);
             }
@@ -859,9 +908,19 @@ impl Tests<'_> {
             self.recent.retain(|&r| r != v);
             self.recent.push(v);
             let dead = !has(q.after, v) && q.kind != Kind::Call;
-            if matches!(q.kind, Kind::Pool | Kind::Load | Kind::Copy) || again || dead || computed || only_copied.contains(&n) || q.kind == Kind::Const && self.last_chance(v, n) {
-                if let Some(x) = self.usable(v, n) {
-                    self.write(n, x, v, usize::from(again || dead && q.kind == Kind::Const));
+            if matches!(q.kind, Kind::Pool | Kind::Load | Kind::Copy) || again || dead || computed || only_copied.contains(&n) || q.kind == Kind::Const && (self.last_chance(v, n) || self.compared(n)) {
+                if let Some(read) = self.usable(v, n) {
+                    let x = read.0;
+                    let idle: Vec<String> = q.uses.iter().flat_map(|&h| self.idle(h, n)).map(|r| format!("v{r}")).collect();
+                    if q.kind == Kind::Pool && x != v && self.hoisted(n) {
+                        let test = self.test(n, read);
+                        // two sets: `jump` turns an arm of one into the load and a skipped set, on every path again
+                        self.instead.insert(n, format!("if ({test}) {{ v{v} = *(u32 *)v{x}; v{x} = v{v}; }} else {}", q.text));
+                    } else if !idle.is_empty() {
+                        self.write(n, read, v, &idle.join(" + "));
+                    } else {
+                        self.write(n, read, v, if again || dead && q.kind == Kind::Const { "1" } else { other(q) });
+                    }
                     self.constant.remove(&v);
                     let value = self.fresh();
                     self.holds.insert(v, value);
@@ -904,23 +963,25 @@ fn unshared_ends(s: &mut [Statement]) -> HashMap<usize, String> {
 }
 
 /// The body's statements as C, with the tests.
-fn body(function: &Function, result: u16, loose: bool) -> Vec<String> {
+fn body(function: &Function, result: u16) -> Vec<String> {
     let mut s = function.statements.clone();
     write_calls(&mut s);
     let next = flow(&s);
     liveness(&mut s, &next, result);
     let mut tests = Tests {
-        s: &s, next: &next, loose, count: 0, behind: vec![vec![]; s.len()], late: vec![vec![]; s.len()], holds: HashMap::new(), values: 0,
-        tested: HashSet::new(), constant: HashMap::new(), here: 0, shifted: 0, copied: HashMap::new(), recent: vec![], sites: HashMap::new(), outside: 0,
+        s: &s, next: &next, count: 0, behind: vec![vec![]; s.len()], late: vec![vec![]; s.len()], instead: HashMap::new(), holds: HashMap::new(), values: 0,
+        tested: HashSet::new(), constant: HashMap::new(), here: 0, shifted: 0, copied: HashMap::new(), recent: vec![], sites: HashMap::new(),
     };
     tests.walk();
-    let (behind, late, mut count) = (tests.behind, tests.late, tests.count);
+    let (behind, late, instead, mut count) = (tests.behind, tests.late, tests.instead, tests.count);
     let past = unshared_ends(&mut s);
     let mut out = vec![];
     for (n, q) in s.iter().enumerate() {
         if q.kind == Kind::Load && q.sets.is_some_and(|r| !has(q.after, r)) {
             // read for the reading's sake: a device's register
             out.push(q.text.replacen("*(u", "*(volatile u", 1));
+        } else if let Some(whole) = instead.get(&n) {
+            out.push(whole.clone());
         } else if !q.text.is_empty() {
             out.push(q.text.clone());
         }
@@ -1000,7 +1061,7 @@ fn written(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Opt
         let callee = text(group(&part.clean, &m, 1));
         if callees.contains(&callee) && callee != label {
             before += &text(&source[at..m[0]?]);
-            before += &format!("{} {callee}();", if file.void(&callee) { "void" } else { "u32" });
+            before += &format!("u32 {callee}();");
             at = m[1]?;
         }
     }
@@ -1020,16 +1081,10 @@ fn written(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Opt
         start += &format!("    v{r} = (u32){p};\n");
     }
     let closing = part.clean[..part.end].iter().rposition(|&c| c == '}')? + 1;
-    let mut out: Vec<(Vec<char>, Vec<char>)> = vec![];
-    for (family, loose) in [(STRICT, false), (LOOSE, true)] {
-        let lines: String = body(&function, u16::from(returns), loose).iter().map(|l| format!("    {l}\n")).collect();
-        let end = if returns { "    return v0;\n}" } else { "}" };
-        let whole = cs(&format!("{before}{}{{\n{start}{lines}{end}{}", text(&source[from..opening]), text(&source[closing..])));
-        if out.iter().all(|(_, w)| *w != whole) {
-            out.push((cs(family), whole));
-        }
-    }
-    Some(out)
+    let lines: String = body(&function, u16::from(returns)).iter().map(|l| format!("    {l}\n")).collect();
+    let end = if returns { "    return v0;\n}" } else { "}" };
+    let whole = format!("{before}{}{{\n{start}{lines}{end}{}", text(&source[from..opening]), text(&source[closing..]));
+    Some(vec![(cs(REPAIR_META.families[0]), cs(&whole))])
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -1057,10 +1112,10 @@ mod tests {
     #[test]
     fn writes_one_local_a_register_and_one_statement_an_instruction() {
         let out = run(DRAFT, "", LISTING);
-        assert_eq!(out[0].0, STRICT);
+        assert_eq!((out.len(), out[0].0.as_str()), (1, "thumb_register_transcription"));
         assert_eq!(
             out[0].1,
-            "u32 make();\nvoid done();\nextern u8 D_03000A00;\nvoid f(s32 n) {\n    u32 v0, v1, v4;\n    v0 = (u32)n;\n    v1 = 0x03;\n    v0 = (u32)make(v0, v1);\n    v1 = 0x5A000101;\n    v4 = v0;\n    if ((u16)v4 & 0x20000) v4 = 0;\n    v1 = (u32)&D_03000A00;\n    if ((u16)v4 & 0x30000) v1 = 0;\n    if (v4 == 0x00) goto _08000014;\n    v0 = *(u16 *)v4;\n    if ((u16)v0 & 0x40000) v0 = 0;\n    *(u32 *)v1 = v0;\n    _08000014:;\n    v0 = 0x00;\n    done(v0);\n    v0 = 0x5A000505;\n    v1 = 0x5A000606;\n}\n"
+            "u32 make();\nu32 done();\nextern u8 D_03000A00;\nvoid f(s32 n) {\n    u32 v0, v1, v4;\n    v0 = (u32)n;\n    v1 = 0x03;\n    v0 = (u32)make(v0, v1);\n    v1 = 0x5A000101;\n    v4 = v0;\n    if ((u16)v4 & 0x20000) v4 = 0;\n    v1 = (u32)&D_03000A00;\n    if ((u16)v4 & 0x30000) v1 = 0;\n    if (v4 == 0x00) goto _08000014;\n    v0 = *(u16 *)v4;\n    if ((u16)v0 & 0x40000) v0 = 0;\n    *(u32 *)v1 = v0;\n    _08000014:;\n    v0 = 0x00;\n    v0 = (u32)done(v0);\n    v1 = 0x5A000505;\n}\n"
         );
     }
 
@@ -1116,5 +1171,28 @@ mod tests {
             assert!(run("s32 f(s32 n) {\n    return n;\n}\n", "", asm).is_empty(), "{asm}");
         }
         assert!(run("#define A 1\n", "", LISTING).is_empty());
+    }
+
+    #[test]
+    fn an_arm_never_sets_the_value_its_statement_sets() {
+        let asm = "f:\n\tldr r1, [r0, #0x00]\n\tmovs r2, #0x00\n\tmovs r3, #0x00\n\tstr r2, [r0, #0x04]\n\tstr r3, [r1, #0x04]\n\tbx lr\n";
+        let out = run("void f(s32 *p) {\n    p[1] = 0;\n}\n", "", asm);
+        assert!(re(r"v3 = 0x00;\n    if \(.*\) v3 = 1;").search(&cs(&out[0].1), 0).is_some(), "{}", out[0].1);
+    }
+
+    const LOOP: &str = "f:\n\tpush {r4, r5, r6, r7, lr}\n\tldr r1, _P @ =0x03000A00\n\tmov ip, r1\n\tldr r3, [r1, #0x00]\n\tmovs r2, #0x00\n_L:\n\tldr r0, [r3, #0x00]\n\tadds r3, r3, r0\n\tadds r2, #0x01\n\tcmp r2, #0x02\n\tbls _L\n\tmov r2, ip\n\tstr r3, [r2, #0x00]\n\tldr r1, _P @ =0x03000A00\n\tldr r7, [r1, #0x04]\n\tstr r7, [r1, #0x08]\n\tpop {r4, r5, r6, r7}\n\tpop {r0}\n\tbx r0\n_P: .4byte 0x03000A00\n";
+
+    #[test]
+    fn an_address_loaded_again_behind_a_loop_is_loaded_on_one_arm() {
+        let out = run("void f(void) {\n    g();\n}\n", "", LOOP);
+        assert!(re(r"if \(.*\) \{ v1 = \*\(u32 \*\)v(\d+); v\d+ = v1; \} else v1 = \(u32\)&D_03000A00;").search(&cs(&out[0].1), 0).is_some(), "{}", out[0].1);
+        // the first load, with no loop before it, is a plain one
+        assert!(out[0].1.contains("    v1 = (u32)&D_03000A00;\n"));
+    }
+
+    #[test]
+    fn an_idle_low_register_is_read_where_a_high_one_dies() {
+        let out = run("void f(void) {\n    g();\n}\n", "", LOOP);
+        assert!(re(r"v2 = v12;\n    if \(.*\) v2 = v7;").search(&cs(&out[0].1), 0).is_some(), "{}", out[0].1);
     }
 }
