@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "stray_word_before_two_frame_addresses",
+  "description": "A word a draft passes between a float first argument and two frame addresses, `f(-p->yaw, t, &x, &y)`, where the target gives the addresses in `$a1` and `$a2` (`addiu $a1, $sp, 0x10; ..; jal f; addiu $a2, $sp, 0x18`): `t` was only left in `$a0`, which a float first argument skips. Written `f(-p->yaw, &x, &y)`, with the prototype's word parameter gone. Case: a 181-instruction N64 grab test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) that turns an offset with a rotate helper whose matched C takes `(f32, f32 *, f32 *)`: 1380 -> 1756 alone, but the argument is wrong: with member_pointer_loaded_beside_its_twin 1149, then library families to 0.",
+  "families": [
+    "stray_word_before_two_frame_addresses"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<x>[^,;(){}]*(?:\\([^,;{}]*\\))?[^,;{}()]*), (?P<t>@IDENT@), (?P<b>&@IDENT@, &@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a1, \\$sp, [^\\n]+\\n(?:(?!jal )[^\\n]+\\n)?(?:(?!jal )[^\\n]+\\n)?jal {f}\\naddiu \\$a2, \\$sp, [^\\n]+$"
+        }
+      ],
+      "replace": "{f}({x}, {b});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "\\b(?P<g>@SAME:f@)\\(f32, [su](?:8|16|32), f32 \\*, f32 \\*\\);",
+      "replace": "{g}(f32, f32 *, f32 *);"
+    }
+  ],
+  "children": {
+    "all": "stray_word_before_two_frame_addresses"
+  }
+}
