@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_global_pointer_call_result_symbol_address",
+  "description": "A call's result stored in a pointer global m2c spells by its address, `*(s32 **)0x03000134 = f(x);`, when the target loads that address before the call (`ldr r6, =0x03000134; ...; bl f; str r0, [r6]`): the global is written as its symbol and its address goes into a local set just before the call, `__to_0x03000134 = (s32 **)&D_03000134; *__to_0x03000134 = f(x);`, and every other read of the address becomes `(s32 *) D_03000134`. With the literal address GCC 3.0 propagates the constant into the store and loads it after the call, local or not; with only the symbol it does the same. Case: a GBA screen setup (gcc-3.0-gba -O2): 350 -> 0.",
+  "families": ["thumb_global_pointer_call_result_symbol_address"],
+  "archs": ["arm"],
+  "order": 64,
+  "gate": [{"asm_has": ["bl"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*(?P<t>s32|u32|u16|s16|u8|s8|void)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6})[ \\t]*=[ \\t]*(?P<call>(?P<f>@IDENT@)@PARENS@)[ \\t]*;",
+      "where": [
+        {"asm_matches": "^ldr r\\d+, \\S+ @ =0x(?P<sym>{a})\\n[^:]{0,200}?^bl {f}$"}
+      ],
+      "declare": "{t} **__to_0x{a};",
+      "replace": "{lead}__to_0x{a} = ({t} **)&D_{a};\n{lead}*__to_0x{a} = {call};"
+    },
+    {
+      "match": "(?<![\\w\\])])(?<![\\w\\])] )\\*[ \\t]*\\([ \\t]*(?P<u>s32|u32|u16|s16|u8|s8|void)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x@SAME:a@(?![0-9A-Fa-f])(?![ \\t]*=(?!=))",
+      "companion": true,
+      "replace": "(({u} *) D_{same:a})"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{asm:sym}\\b",
+    "text": "extern void *D_{asm:sym};\n"
+  },
+  "children": {"all": "thumb_global_pointer_call_result_symbol_address"}
+}
