@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "halfword_pair_word_local_before_store",
+  "families": [
+    "halfword_pair_word_local_before_store"
+  ],
+  "description": "A word put together from two unsigned halfwords in the statement that stores it through a computed address, `p[(u16) d[0]] = (u16) d[2] + ((u16) d[1] << 16);`, read into a local first, `w = ((u16) d[1] << 16) + (u16) d[2]; p[(u16) d[0]] = w;`, taken only where the target loads the two halves one after the other before anything of the address and shifts the first. GCC expands the address of a one-statement store first, so its loads come before the value's and every register after them turns round; no order of the sum changes that. Case: a 325-instruction N64 keyframe command reader (KMC GCC 2.7.2 -O2): 425 -> 100 in one child (the sum kept low half first in the local: 130; the high half first without the local: 625).",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<dest>[^;=\\n{}]*[)\\]]) = (?P<lo>\\(u16\\) ?[^;=\\n+]+?) \\+ \\((?P<hi>\\(u16\\) ?[^;=\\n+]+?) << (?P<s>16|0x10)\\);",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<a>\\$\\w+), \\w+\\(\\$\\w+\\)\\nlhu \\$\\w+, \\w+\\(\\$\\w+\\)\\n[\\s\\S]*?^sll (?P=a), (?P=a), 16$"
+        }
+      ],
+      "declare": "s32 __halves;",
+      "replace": "{l}__halves = ({hi} << {s}) + {lo};\n{l}{dest} = __halves;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<dest>[^;=\\n{}]*[)\\]]) = \\((?P<hi>\\(u16\\) ?[^;=\\n+]+?) << (?P<s>16|0x10)\\) \\+ (?P<lo>\\(u16\\) ?[^;=\\n+]+?);",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<a>\\$\\w+), \\w+\\(\\$\\w+\\)\\nlhu \\$\\w+, \\w+\\(\\$\\w+\\)\\n[\\s\\S]*?^sll (?P=a), (?P=a), 16$"
+        }
+      ],
+      "declare": "s32 __halves;",
+      "replace": "{l}__halves = ({hi} << {s}) + {lo};\n{l}{dest} = __halves;"
+    }
+  ],
+  "children": {
+    "all": "halfword_pair_word_local_before_store"
+  }
+}
