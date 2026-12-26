@@ -55,6 +55,23 @@ fn every_field_of_every_repair_matches_the_python_registry() {
 }
 
 #[test]
+fn every_declared_module_can_be_run() {
+    // A module with `REPAIR_META` and no `dispatch` is listed and never answers: one was for 3,000 pull requests. Read from the
+    // source: `modules::FUNCTIONS` lists the arms of a `match` only, and many modules compare the name with an `if`.
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/modules");
+    let silent: Vec<_> = registry::declared()
+        .into_iter()
+        .filter(|repair| !repair.rule && repair.rust_only)
+        .map(|repair| repair.module)
+        .filter(|module| {
+            let source = std::fs::read_to_string(folder.join(format!("{module}.rs"))).unwrap_or_default();
+            !(source.contains("pub fn dispatch(") && source.contains(&format!("\"{module}.variants\"")))
+        })
+        .collect();
+    assert!(silent.is_empty(), "declared without a dispatch: {silent:?}");
+}
+
+#[test]
 fn the_list_is_sorted_by_order_then_module() {
     let list = registry::declared();
     assert!(list.windows(2).all(|w| (w[0].order, &w[0].module) < (w[1].order, &w[1].module)));
