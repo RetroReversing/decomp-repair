@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "switch_active_guard_early_break",
+  "description": "Rewrites switch-case `if (flag == 0) { flag = 1; [body] } else if (cond == 0) { flag = 0; }` guards into the inverted early-break form `if (flag != 0) { if (cond == 0) { flag = 0; } break; } flag = 1; [body]`, and hoists an identical `else` tail shared with the enclosing `if` so the fall-through calls are emitted once after the guard. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), this places the shared `cond == 0 -> flag = 0` cleanup block before the final arm's call and matches cross-jump targets across switch cases (`1210 -> 0` on rainbow-six func_800398C8, 102 insns).",
+  "families": [
+    "switch_active_guard_early_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jr",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<flag>[^\\n;{}!=]+)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P=flag)[ \\t]*=[ \\t]*1;\\n[ \\t]*(?P<l1>[^\\n{}]+;)\\n(?:[ \\t]*(?P<l2>[^\\n{}]+;)\\n)?[ \\t]*\\}[ \\t]*else[ \\t]*if[ \\t]*\\((?P<cond>[^\\n;{}]+)\\)[ \\t]*\\{\\n[ \\t]*(?P=flag)[ \\t]*=[ \\t]*0;\\n[ \\t]*\\}\\n(?P<oind>[ \\t]*)\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=l1)\\n(?:[ \\t]*(?P=l2)\\n)?(?P=oind)\\}",
+      "replace": "{ind}if ({flag:strip} != 0) {\n{ind}    if ({cond}) {\n{ind}        {flag:strip} = 0;\n{ind}    }\n{ind}    break;\n{ind}}\n{ind}{flag:strip} = 1;\n{oind}}\n{oind}{l1}\n{oind}{l2}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<flag>[^\\n;{}!=]+)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P=flag)[ \\t]*=[ \\t]*1;\\n(?P<body>(?:[ \\t]*[^\\n{}]+;\\n)?(?:[ \\t]*[^\\n{}]+;\\n)?(?:[ \\t]*[^\\n{}]+;\\n)?)[ \\t]*\\}[ \\t]*else[ \\t]*if[ \\t]*\\((?P<cond>[^\\n;{}]+)\\)[ \\t]*\\{\\n[ \\t]*(?P=flag)[ \\t]*=[ \\t]*0;\\n[ \\t]*\\}",
+      "replace": "{ind}if ({flag:strip} != 0) {\n{ind}    if ({cond}) {\n{ind}        {flag:strip} = 0;\n{ind}    }\n{ind}    break;\n{ind}}\n{ind}{flag:strip} = 1;\n{body}"
+    }
+  ],
+  "children": {
+    "all": "switch_active_guard_early_break"
+  }
+}
