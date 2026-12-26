@@ -18,7 +18,15 @@
 //! the call has to be written per arm in the same child (`join_tail_carried_values` does that part). Each way into the
 //! `jal` is run from the head of its block: a stored value is a frame slot (`sp4C`), the address of a local, one of the
 //! caller's own parameters (in a saved register, its home slot or the caller's stack), a constant, or a named word.
-//! The ways and the calls are paired in order; the child is made only when they are as many, and every value has a name.
+//! A call whose first argument is a symbol's word goes with the ways that load that symbol's word into `$a0`: a `switch`
+//! writes its cases in another order than the target's blocks. The others are paired in order; the child is made only when
+//! they are as many, and every value has a name.
+//!
+//! When the lost arguments are members of the symbols the first ones come from (`f(D_10, 0, 5, 0, *((u8 *) &D_10 + 5), 4)`),
+//! a second child declares all those symbols as one record and reads the members, and writes the value of a local that only
+//! ever holds one constant (`x = 0; f(D, 0, 5, x); return x;`) and of one that only carries the first argument where they
+//! are read: a scalar's address and its value are two
+//! loads GCC doesn't share, so the arguments alone score worse.
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::integer_repair_support::{calls, edit, split_args, view, View, IDENT};
@@ -39,7 +47,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 type Text = Vec<char>;
 
 const FAMILY: &str = "joined_call_stack_arguments";
-const LIMIT: usize = 6;
+const LIMIT: usize = 8;
 const MOST: usize = 6;
 
 fn st(t: &[char]) -> String {
@@ -191,6 +199,8 @@ fn copy(i: &Ins) -> Option<String> {
     }
 }
 
+/// The first argument at a `jal`, and the words at `0x10($sp)` and on.
+type Words = (Option<Val>, Vec<Option<Val>>);
 type Regs = BTreeMap<String, Val>;
 type Stored = BTreeMap<i64, Option<Val>>;
 
@@ -270,7 +280,7 @@ impl Listing {
     }
 
     /// The words at `0x10($sp)` and on after the instructions of `trace` and the delay slot of the `jal` they lead to.
-    fn words(&self, trace: &[usize], jal: usize) -> Vec<Option<Val>> {
+    fn words(&self, trace: &[usize], jal: usize) -> Words {
         let (mut regs, mut stored) = (Regs::new(), Stored::new());
         let mut k = 0;
         while k < trace.len() {
@@ -290,7 +300,7 @@ impl Listing {
         if jal + 1 < self.ins.len() {
             self.step(jal + 1, &mut regs, &mut stored);
         }
-        (0..MOST as i64).map_while(|k| stored.get(&(0x10 + 4 * k)).cloned()).collect()
+        (regs.get("$a0").cloned(), (0..MOST as i64).map_while(|k| stored.get(&(0x10 + 4 * k)).cloned()).collect())
     }
 
     /// The jumps to the block that starts at `top`, as the jump's place, and the code before it when that runs into it.
@@ -312,7 +322,7 @@ impl Listing {
     }
 
     /// Every way into a `jal callee`, no further back than its stack words need: where it comes from, and the words.
-    fn ways(&self, callee: &str) -> Vec<(usize, Vec<Option<Val>>)> {
+    fn ways(&self, callee: &str) -> Vec<(usize, Words)> {
         let mut out = vec![];
         for jal in (0..self.ins.len()).filter(|&k| self.ins[k].op == "jal" && self.ins[k].args.first().map(String::as_str) == Some(callee)) {
             let top = self.head(jal);
@@ -321,7 +331,7 @@ impl Listing {
             while let Some((from, trace, top, seen)) = open.pop() {
                 steps += 1;
                 let words = self.words(&trace, jal);
-                let known = !words.is_empty() && words.iter().all(Option::is_some);
+                let known = !words.1.is_empty() && words.1.iter().all(Option::is_some);
                 let more = if known || steps > 64 || seen.len() > 6 { vec![] } else { self.into(top) };
                 if more.is_empty() {
                     out.push((from, words));
@@ -409,12 +419,265 @@ fn named(value: &Val, l: &Listing, vars: &BTreeMap<String, (String, bool)>, para
     }
 }
 
+/// The way of each call, by the symbol whose word is its first argument; none when a call or a way has no such symbol, or
+/// a symbol's ways pass different words and aren't as many as its calls.
+fn by_first_argument(part: &View, sites: &[(usize, usize)], ways: &[(usize, Words)]) -> Option<Vec<(usize, Words)>> {
+    let mut groups: BTreeMap<&str, Vec<&(usize, Words)>> = BTreeMap::new();
+    for w in ways {
+        let Some(Val::Word(_, s, 0)) = &w.1 .0 else { return None };
+        groups.entry(s).or_default().push(w);
+    }
+    let mut calls_of: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (k, &(a, b)) in sites.iter().enumerate() {
+        let text = first_argument(part, a, b)?;
+        let mut named = groups.keys().filter(|s| re(&format!(r"\b{s}\b")).search(&text, 0).is_some());
+        let s = *named.next()?;
+        if named.next().is_some() {
+            return None;
+        }
+        calls_of.entry(s).or_default().push(k);
+    }
+    let mut out: Vec<Option<(usize, Words)>> = vec![None; sites.len()];
+    for (s, of) in calls_of {
+        let mut found = groups[s].clone();
+        if found.len() != of.len() {
+            // the same words on several ways: a block entered from more than one place
+            let mut kinds: Vec<&(usize, Words)> = vec![];
+            for w in found {
+                if !kinds.iter().any(|k| k.1 .1 == w.1 .1) {
+                    kinds.push(w);
+                }
+            }
+            found = kinds;
+        }
+        if found.len() == 1 {
+            found = vec![found[0]; of.len()];
+        }
+        if found.len() != of.len() {
+            return None;
+        }
+        for (k, w) in of.into_iter().zip(found) {
+            out[k] = Some(w.clone());
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// The first argument of the call whose arguments are `a..b`, a local's last value before it in its place.
+fn first_argument(part: &View, a: usize, b: usize) -> Option<Text> {
+    let args = slice(&part.clean, a, b);
+    let &(x, y) = split_args(args).first()?;
+    let text = st(&args[x..y]).trim().to_string();
+    if re(&format!(r"\A{IDENT}\Z")).search(&cs(&text), 0).is_none() {
+        return Some(cs(&text));
+    }
+    let set = re(&format!(r"(?<![\w.>])\b{text}\s*=(?!=)([^;]*);"));
+    let before = slice(&part.clean, part.opening, a);
+    match set.find_all(before).last() {
+        Some(m) => Some(before[m[2]?..m[3]?].to_vec()),
+        None => Some(cs(&text)),
+    }
+}
+
+/// How a symbol's word is read: the C type for a load.
+fn load_type(op: &str) -> Option<(&'static str, i64)> {
+    Some(match op {
+        "lw" => ("s32", 4),
+        "lh" => ("s16", 2),
+        "lhu" => ("u16", 2),
+        "lb" => ("s8", 1),
+        "lbu" => ("u8", 1),
+        _ => return None,
+    })
+}
+
+/// The symbols whose word is the first argument of `callee` and whose members are its lost ones, declared as one record.
+fn one_record(source: &[char], name: &[char], callee: &str, l: &Listing) -> Option<Text> {
+    let mut members: BTreeMap<i64, String> = BTreeMap::new();
+    let mut symbols: BTreeSet<String> = BTreeSet::new();
+    let mut inner = false;
+    for (_, (first, words)) in l.ways(callee) {
+        let Some(Val::Word(op, s, 0)) = first else { return None };
+        members.insert(0, op);
+        for w in words.into_iter().flatten() {
+            if let Val::Word(op, t, k) = w {
+                if t == s && k > 0 {
+                    inner = true;
+                    if members.insert(k, op.clone()).is_some_and(|o| o != op) {
+                        return None;
+                    }
+                }
+            }
+        }
+        symbols.insert(s);
+    }
+    if !inner || symbols.len() < 2 {
+        return None;
+    }
+    let part = view(source, name)?;
+    let record = format!("Rec_{callee}_first");
+    if re(&format!(r"\b{record}\b")).search(&part.clean, 0).is_some() {
+        return None;
+    }
+    let mut edits: Vec<Edit> = vec![];
+    for s in &symbols {
+        let decl = re(&format!(r"(?m)^extern\s+({IDENT}(?:\s*\*)*)\s*\b{s}\s*(\[\s*\w*\s*\])?\s*;[ \t]*\n?"));
+        let d = decl.search(&part.clean[..part.opening], 0)?;
+        let (kind, array) = (st(&part.clean[d[2]?..d[3]?]), d[4].is_some());
+        edits.push((d[0]?, d[1]?, vec![]));
+        // the members its own record names
+        if !array {
+            let body = re(&format!(r"(?s)struct\s*\w*\s*\{{([^{{}}]*)\}}\s*{}\s*;", kind.trim()));
+            if let Some(m) = body.search(&part.clean[..part.opening], 0) {
+                let text = &part.clean[m[2]?..m[3]?];
+                for f in re(r"\b(s32|u32|s16|u16|s8|u8|f32)\s+m([0-9A-Fa-f]+)\s*;").find_all(text) {
+                    let at = i64::from_str_radix(&st(&text[f[4]?..f[5]?]), 16).ok()?;
+                    let op = match st(&text[f[2]?..f[3]?]).as_str() {
+                        "s32" => "lw",
+                        "s16" => "lh",
+                        "u16" => "lhu",
+                        "s8" => "lb",
+                        "u8" => "lbu",
+                        _ => return None,
+                    };
+                    if members.insert(at, op.into()).is_some_and(|o| o != op) {
+                        return None;
+                    }
+                }
+            }
+        }
+        let uses = re(&format!(r"\*\((\w+) \*\) \(\(u8 \*\) &{s} \+ 0x([0-9A-F]+)\)|(?<![\w.>])({s})\b(\s*\[\s*0\s*\])?(\s*(?:\.|\[|=(?!=)))?"));
+        let from = part.opening;
+        for m in uses.find_all(&part.clean[from..part.end]) {
+            let (x, y) = (from + m[0]?, from + m[1]?);
+            if let Some(k) = m[4] {
+                edits.push((x, y, cs(&format!("{s}.m{}", st(&part.clean[from + k..from + m[5]?])))));
+                continue;
+            }
+            let before = part.clean[..x].iter().rev().find(|c| !c.is_whitespace());
+            let tail = m[10].map(|k| st(&part.clean[from + k..from + m[11].unwrap()]).trim().to_string());
+            match tail.as_deref() {
+                Some(".") if m[8].is_none() => continue,
+                None if before != Some(&'&') => edits.push((x, y, cs(&format!("{s}.m0")))),
+                _ => return None,
+            }
+        }
+    }
+    let mut fields = String::new();
+    let mut at = 0;
+    for (k, op) in &members {
+        let (ty, size) = load_type(op)?;
+        if *k < at || k % size != 0 {
+            return None;
+        }
+        if *k > at {
+            fields.push_str(&format!("char pad{at:X}[{}]; ", k - at));
+        }
+        fields.push_str(&format!("{ty} m{k:X}; "));
+        at = k + size;
+    }
+    let line = part.clean[..part.opening].iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
+    let externs: String = symbols.iter().map(|s| format!("extern {record} {s};\n")).collect();
+    edits.push((line, line, cs(&format!("typedef struct {{ {fields}}} {record};\n{externs}"))));
+    edits.sort_by_key(|e| e.0);
+    Some(edit(source, &edits))
+}
+
+/// Locals that only ever hold one constant, written as it: `x = 0; f(D, x); .. return x;` (a path that never set it has
+/// nothing better to pass).
+fn constant_locals(source: &[char], name: &[char], callee: &str) -> Option<Text> {
+    let mut text = source.to_vec();
+    let part = view(source, name)?;
+    let mut tried = BTreeSet::new();
+    for (a, b) in calls(&part, &cs(callee)) {
+        let args = slice(&part.clean, a, b);
+        tried.extend(split_args(args).into_iter().map(|(x, y)| st(&args[x..y]).trim().to_string()));
+    }
+    let known = locals(&part);
+    for v in tried.iter().filter(|v| known.get(*v).is_some_and(|k| !k.1)) {
+        let part = view(&text, name)?;
+        let set = re(&format!(r"(?<![\w.>])\b{v}\s*=(?!=)\s*(-?(?:0[xX][0-9a-fA-F]+|\d+))\s*;"));
+        let body = slice(&part.clean, part.opening, part.end);
+        let sets = set.find_all(body);
+        let Some(value) = sets.first().map(|m| st(&body[m[2].unwrap()..m[3].unwrap()])) else { continue };
+        let decl = re(&format!(r"(?m)^[ \t]*(?:[su](?:8|16|32)|M2C_UNK|int)\s+{v}\s*;[ \t]*\n")).find_all(body);
+        if decl.len() != 1 || sets.iter().any(|m| st(&body[m[2].unwrap()..m[3].unwrap()]) != value) {
+            continue;
+        }
+        let mut edits: Vec<Edit> = vec![];
+        let mut plain = true;
+        for m in re(&format!(r"(?<![\w.>])\b{v}\b")).find_all(body) {
+            let (x, y) = (m[0].unwrap(), m[1].unwrap());
+            if x >= decl[0][0].unwrap() && y <= decl[0][1].unwrap() {
+                continue;
+            }
+            if let Some(s) = sets.iter().find(|s| s[0] == Some(x)) {
+                let end = s[1].unwrap();
+                // alone on its line: the line goes; the whole body of an `if` stays an empty statement
+                let start = body[..x].iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
+                let own = body[start..x].iter().all(|c| c.is_whitespace()) && body.get(end) == Some(&'\n');
+                let before = body[..x].iter().rev().find(|c| !c.is_whitespace());
+                if own && matches!(before, Some('{' | '}' | ';' | ':')) {
+                    edits.push((part.opening + start, part.opening + end + 1, vec![]));
+                } else {
+                    edits.push((part.opening + x, part.opening + end, cs(";")));
+                }
+                continue;
+            }
+            let before: String = st(&body[..x]).trim_end().to_string();
+            let after = st(&body[y..(y + 8).min(body.len())]).trim_start().to_string();
+            let changed = after.starts_with("++") || after.starts_with("--") || before.ends_with("++") || before.ends_with("--") || before.ends_with('&');
+            let assigned = re(r"\A(?:[-+*/%&|^]|<<|>>)?=(?!=)").search(&cs(&after), 0).is_some();
+            if changed || assigned {
+                plain = false;
+                break;
+            }
+            edits.push((part.opening + x, part.opening + y, cs(&value)));
+        }
+        if plain {
+            edits.push((part.opening + decl[0][0].unwrap(), part.opening + decl[0][1].unwrap(), vec![]));
+            edits.sort_by_key(|e| e.0);
+            text = edit(&text, &edits);
+        }
+    }
+    Some(text)
+}
+
+/// `x = E; f(x, ..)` as `f(E, ..)`, when that is all the local is for.
+fn carried_first(source: &[char], name: &[char], callee: &str) -> Option<Text> {
+    let part = view(source, name)?;
+    let body = slice(&part.clean, part.opening, part.end);
+    let pairs = re(&format!(r"(?<![\w.>])({IDENT})\s*=(?!=)\s*([^;=]*);(\s*)({callee}\s*\(\s*)\1(?=\s*[,)])")).find_all(body);
+    let text = |m: &[Option<usize>], k: usize| st(&body[m[2 * k].unwrap()..m[2 * k + 1].unwrap()]);
+    let known = locals(&part);
+    let mut edits: Vec<Edit> = vec![];
+    for v in pairs.iter().map(|m| text(m, 1)).collect::<BTreeSet<String>>().iter().filter(|v| known.contains_key(*v)) {
+        let own: Vec<&Vec<Option<usize>>> = pairs.iter().filter(|m| text(m, 1) == **v).collect();
+        let Some(decl) = re(&format!(r"(?m)^[ \t]*[\w ]+?[ *]+{v}\s*;[ \t]*\n")).search(body, 0) else { continue };
+        let mentions = re(&format!(r"(?<![\w.>]){v}\b")).find_all(body).len();
+        if mentions != 1 + 2 * own.len() {
+            continue;
+        }
+        edits.push((part.opening + decl[0]?, part.opening + decl[1]?, vec![]));
+        for m in own {
+            edits.push((part.opening + m[0]?, part.opening + m[1]?, cs(&format!("{}{}", text(m, 4), text(m, 2).trim()))));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|e| e.0);
+    Some(edit(source, &edits))
+}
+
 /// Every call of `callee` with its lost arguments, and its prototype widened.
 fn widened(source: &[char], name: &[char], callee: &str, l: &Listing) -> Option<Text> {
     let part = view(source, name)?;
     let sites = calls(&part, &cs(callee));
     let mut ways = l.ways(callee);
-    if ways.len() < sites.len() && ways.windows(2).all(|w| w[0].1 == w[1].1) && !ways.is_empty() {
+    if let Some(paired) = by_first_argument(&part, &sites, &ways) {
+        ways = paired;
+    } else if ways.len() < sites.len() && ways.windows(2).all(|w| w[0].1 .1 == w[1].1 .1) && !ways.is_empty() {
         // the words are the same on every way
         ways = vec![ways[0].clone(); sites.len()];
     }
@@ -425,8 +688,8 @@ fn widened(source: &[char], name: &[char], callee: &str, l: &Listing) -> Option<
     let mut edits: Vec<Edit> = vec![];
     let mut kinds: Vec<String> = vec![];
     let mut symbols: BTreeSet<String> = BTreeSet::new();
-    let most = ways.iter().map(|w| w.1.len()).min()?;
-    for ((a, b), (_, words)) in sites.iter().zip(&ways) {
+    let most = ways.iter().map(|w| w.1 .1.len()).min()?;
+    for ((a, b), (_, (_, words))) in sites.iter().zip(&ways) {
         let have = split_args(slice(&part.clean, *a, *b)).len();
         if have == 4 + most {
             continue;
@@ -481,7 +744,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(&'static s
     if !l.ins.iter().any(|i| i.op == "sw" && i.args.get(1).is_some_and(|a| a == "0x10($sp)")) {
         return vec![];
     }
-    callees.retain(|c| l.ways(c).iter().all(|w| !w.1.is_empty() && w.1.iter().all(Option::is_some)));
+    callees.retain(|c| l.ways(c).iter().all(|w| !w.1 .1.is_empty() && w.1 .1.iter().all(Option::is_some)));
     let mut out: Vec<Text> = vec![];
     if callees.is_empty() {
         return vec![];
@@ -493,6 +756,14 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(&'static s
         let mut hits = 0;
         for c in &callees {
             if let Some(t) = widened(&all, name, c, &l) {
+                if let Some(typed) = one_record(&t, name, c, &l) {
+                    let plain = constant_locals(&typed, name, c).unwrap_or_else(|| typed.clone());
+                    for x in carried_first(&plain, name, c).into_iter().chain([plain, typed]) {
+                        if !out.contains(&x) {
+                            out.push(x);
+                        }
+                    }
+                }
                 all = t;
                 hits += 1;
             }
@@ -549,6 +820,34 @@ mod tests {
         let out = run(SOURCE, &asm);
         assert!(out[0].contains("extern u8 D_80001230[];\ns32 f(") && out[0].contains("g(arg0, 1, 2, 3, arg2, &D_80001230)"), "{}", out[0]);
         assert!(run(&SOURCE.replace("g(var_a0, 1, 2, 3)", "g(var_a0, 1, 2, 3, 4)"), ASM).is_empty());
+    }
+
+    const CASES: &str = "typedef struct { s32 m0; char pad4[1]; u8 m5; } Old;\nextern Old D_10;\nextern s32 D_20;\nextern s32 D_30[];\ns32 g();\ns32 f(s32 arg0) {\n    s32 var_a0;\n    s32 var_a3;\n\n    switch (arg0) {\n    case 1:\n        g(D_10.m0, 0, 1, 0, D_10.m5, 4);\n        var_a3 = 0;\n        var_a0 = D_30[0];\n        g(var_a0, 0, 5, var_a3);\n        break;\n    case 2:\n        var_a0 = D_20;\n        var_a3 = 0;\n        g(var_a0, 0, 5, var_a3);\n        break;\n    case 3:\n        var_a0 = D_10.m0;\n        g(var_a0, 0, 5, var_a3);\n        break;\n    }\n    return var_a3;\n}\n";
+
+    fn cases_asm() -> String {
+        let arm = |s: &str, k: &str| format!("lui $v0, %hi({s})\n    lw $a0, %lo({s})($v0)\n    addiu $v0, $v0, %lo({s})\n    lbu $v1, {k}($v0)\n    addiu $v0, $zero, 0x4\n    sw $v0, 0x14($sp)\n    j .L9\n     sw $v1, 0x10($sp)\n");
+        format!(
+            "glabel f\n    addiu $sp, $sp, -0x40\n.L1:\n    {}.L2:\n    {}.L3:\n    lui $v0, %hi(D_10)\n    lw $a0, %lo(D_10)($v0)\n    addiu $v0, $v0, %lo(D_10)\n    lbu $v1, 0x5($v0)\n    addiu $v0, $zero, 0x4\n    sw $v0, 0x14($sp)\n    jal g\n     sw $v1, 0x10($sp)\n.L4:\n    {}.L9:\n    jal g\n     addu $a1, $zero, $zero\n    jr $ra\n     addiu $sp, $sp, 0x40\n",
+            arm("D_20", "0x5"),
+            arm("D_10", "0x5"),
+            arm("D_30", "0x6")
+        )
+    }
+
+    #[test]
+    fn calls_go_with_the_way_that_loads_their_symbol_and_the_symbols_are_one_record() {
+        let out = run(CASES, &cases_asm());
+        let t = &out[0];
+        assert!(t.contains("typedef struct { s32 m0; char pad4[1]; u8 m5; u8 m6; } Rec_g_first;") && t.contains("extern Rec_g_first D_30;"), "{t}");
+        assert!(t.contains("        g(D_30.m0, 0, 5, 0, D_30.m6, 4);") && t.contains("g(D_20.m0, 0, 5, 0, D_20.m5, 4);"), "{t}");
+        assert!(t.contains("g(D_10.m0, 0, 1, 0, D_10.m5, 4);") && t.contains("return 0;") && !t.contains("var_a3"), "{t}");
+        assert!(!t.contains("var_a0") && out[1].contains("var_a0 = D_30.m0;\n        g(var_a0, 0, 5, 0, D_30.m6, 4);"), "{}", out[1]);
+        assert!(out[2].contains("return var_a3;"), "{}", out[2]);
+        // a local that holds two values stays; so does a symbol whose address is used
+        let two = run(&CASES.replace("var_a0 = D_20;\n        var_a3 = 0;", "var_a0 = D_20;\n        var_a3 = 1;"), &cases_asm());
+        assert!(two[0].contains("return var_a3;"), "{}", two[0]);
+        let kept = run(&CASES.replace("return var_a3;", "return *(&D_20 + var_a3);"), &cases_asm());
+        assert!(!kept.is_empty() && kept.iter().all(|t| !t.contains("Rec_g_first")), "{kept:?}");
     }
 
     #[test]
