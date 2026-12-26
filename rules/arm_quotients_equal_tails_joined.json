@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "arm_quotients_equal_tails_joined",
+  "description": "Two arms that each make a quotient by the same divisor in a temporary of their own and then run the same statements on it, `if (c) { t1 = (a + b) / d; R(t1); } else { t2 = (a - b) / d; R(t2); }`, as m2c writes one tail it found in two paths: the arms keep only their numerator, and the division and the tail follow once, `if (c) { t1 = a + b; } else { t1 = a - b; } t1 /= d; R(t1);`. Only when the tails are the same text apart from the temporary, which each reads twice, and the target has the division once. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 8257 -> 7399 from the saved best of a ray against ellipse test.",
+  "families": [
+    "arm_quotients_equal_tails_joined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<t>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<k>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a>[^;{}\\n]+)\\)[ \\t]*/[ \\t]*(?P<d>[\\w.>-]+(?:\\[\\w+\\])?);(?P<r0>[^{}]*?)\\b(?P=k)\\b(?P<r1>[^{}]*?)\\b(?P=k)\\b(?P<r2>[^{}]*?)\\}[ \\t]*else[ \\t]*\\{\\s*(?P<j>@IDENT@)[ \\t]*=[ \\t]*\\((?P<b>[^;{}\\n]+)\\)[ \\t]*/[ \\t]*(?P=d);(?P=r0)\\b(?P=j)\\b(?P=r1)\\b(?P=j)\\b(?P=r2)\\}(?![\\s\\S]*\\b(?:(?P=k)|(?P=j))\\b)",
+      "replace": "{lead}if ({t}) {\n{lead}    {k} = {a};\n{lead}} else {\n{lead}    {k} = {b};\n{lead}}\n{lead}{k} /= {d};{r0}{k}{r1}{k}{r2}"
+    }
+  ],
+  "children": {
+    "all": "arm_quotients_equal_tails_joined"
+  }
+}
