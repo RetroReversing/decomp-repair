@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_switch_value_passed_to_default_call",
+  "description": "A `switch`'s `default` arm that opens with a one-argument call of a constant (`default: r = f(0x08008034);`), with the switched value passed as a second argument (`f(0x08008034, x)`). The target still holds the value in r1, so it keeps it there for the compare and the table index; without the argument the value lands in r3 (`ldr r1; cmp r1` against `ldr r3; cmp r3`). Case: a GBA code printer of 138 instructions (gcc-3.0 -Os -mthumb), 15 -> 0.",
+  "families": [
+    "arm_switch_value_passed_to_default_call"
+  ],
+  "order": 188,
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>switch \\((?P<x>[A-Za-z_][\\w.>-]*)\\) \\{[\\s\\S]*?\\bdefault:\\s*(?:@IDENT@ = )?@IDENT@\\()(?P<a>(?:\\([A-Za-z_][\\w ]*\\*\\)\\s*)?(?:0[xX][0-9A-Fa-f]+|-?[0-9]+|&@IDENT@))\\);",
+      "replace": "{head}{a}, {x});"
+    }
+  ],
+  "children": {
+    "all": "arm_switch_value_passed_to_default_call"
+  }
+}
