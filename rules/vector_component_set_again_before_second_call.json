@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "vector_component_set_again_before_second_call",
+  "description": "A vector local filled with three constants and passed to a call, then only its y and z set for the next call: x was set again to the same constant, `v.x = K; v.y = ..; v.z = ..; f(&v); .. v.x = K; v.y = ..`. cse drops the repeated literal but the store stays, so its position and the constant's register are in the target (an N64 game, SN GCC 2.8.1 -O2: 130 -> 0; 45 more on each of two twins).",
+  "families": [
+    "vector_component_set_again_before_second_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\.(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?\\d[\\w.]*)[ \\t]*;\\s*(?P=v)\\.(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P<ky>-?\\d[\\w.]*)[ \\t]*;\\s*(?P=v)\\.(?P<z>@IDENT@)[ \\t]*=[ \\t]*(?P<kz>-?\\d[\\w.]*)[ \\t]*;(?P<mid>(?:(?!(?P=v)\\.)[^{}])*?&[ \\t]*(?P=v)\\b(?:(?!(?P=v)\\.)[^{}])*?;\\s*)(?P=v)\\.(?P=y)[ \\t]*=(?=[^{}]*?&[ \\t]*(?P=v)\\b)",
+      "replace": "{lead}{v}.{x} = {k};\n{lead}{v}.{y} = {ky};\n{lead}{v}.{z} = {kz};{mid}{v}.{x} = {k};\n{lead}{v}.{y} ="
+    }
+  ],
+  "children": {
+    "all": "vector_component_set_again_before_second_call"
+  }
+}
