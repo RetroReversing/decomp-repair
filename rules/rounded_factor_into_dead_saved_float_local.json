@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "rounded_factor_into_dead_saved_float_local",
+  "description": "A double scale of a value first rounded to float, in one statement, `v = (f32) (((f64) (f32) (X) * K) / D);`, where the target rounds into a saved float register and scales in the same one (`cvt.s.d $fs0, $fv1; cvt.d.s $fs0, $fs0; mul.d $fs0, $fs0, ..`): two statements through a float local the function is done with, one it handed to a call further up, `n = (f32) (X); v = (f32) (((f64) n * K) / D);`. That local lives over calls, so GCC's global allocator gave it the saved register; the cast alone, or a local of its own, is rounded in a scratch register. Case: a 499-instruction N64 camera routine turning a stick value into radians, KMC GCC 2.7.2 -O2: 10 -> 0, the last step from m2c's draft.",
+  "families": [
+    "rounded_factor_into_dead_saved_float_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "in": "body",
+      "match": "(?P<head>\\b@IDENT@\\((?P<n>@IDENT@), [^;{}\\n]*\\);[ \\t]*\\n[\\s\\S]*?)^(?P<lead>[ \\t]*)(?P<v>(?!(?P=n)\\b)@IDENT@) = \\(f32\\) \\(\\(\\(f64\\) \\(f32\\) (?P<x>@PARENS@) \\* (?P<k>[\\w.]+)\\) / (?P<d>[\\w.]+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "n"
+        },
+        {
+          "asm_matches": "^cvt\\.s\\.d (?P<r>\\$fs\\d), \\$f\\w+\\ncvt\\.d\\.s (?P=r), (?P=r)\\nmul\\.d (?P=r), (?P=r), "
+        }
+      ],
+      "replace": "{head}{lead}{n} = (f32) {x};\n{lead}{v} = (f32) (((f64) {n} * {k}) / {d});"
+    }
+  ],
+  "children": {
+    "all": "rounded_factor_into_dead_saved_float_local"
+  }
+}
