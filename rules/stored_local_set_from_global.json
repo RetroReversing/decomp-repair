@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "stored_local_set_from_global",
+  "description": "A pointer local computed, stored to a global and then walked by a loop (`a = E; G = a; .. while (..) { .. *a ..; a++; }`), written with the global stored first and the local read from it: `G = E; a = G;`. The instructions stay (cse forwards the stored value), but the copy starts the local's life after the store, so GCC 2.7.2's global.c gives it the lower argument register and a value loaded beside it the next one: `$a0` and `$a1` exchanged in every row. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 59-instruction table relocator: 60 -> 0, where eight other spellings of the loop and its set-up compiled to the same instructions.",
+  "families": [
+    "stored_local_set_from_global",
+    "stored_local_set_from_global_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<e>[^;{}=\\n]*[^;{}=\\s])[ \\t]*;[ \\t]*\\n[ \\t]*(?P<g>D_[0-9A-Fa-f]{8})[ \\t]*=(?!=)[ \\t]*(?P=a)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "[\\w ]+ \\*+"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[\\w ]+ \\*+"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{g} = {e};\n{lead}{a} = {g};"
+    }
+  ],
+  "children": {
+    "all": "stored_local_set_from_global",
+    "each": {
+      "family": "stored_local_set_from_global_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
