@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "record_fill_raw_index_store_before_pointer",
+  "description": "A record filled from globals in which a search left three marks: the record pointer copied twice behind fences with the first constant and a later call's address staged in locals (`{ T *q; s8 m = 3; do { o = G; } while (0); do { q = o; } while (0); v = D; q->f = m; }`), a table indexed by a halfword at a raw address (`o->b = T[*(s16 *)0x2120E0];`) stored after a pointer constant, and that call given the table as a stray second argument (`f(v, T);`, the register the target still holds the table's address in). Written plainly in one child: `o = G; o->f = 3;`, the halfword as `extern const s16 D_2120E0;` with its store first, and `f(D);`. The const read lets the scheduler start the lookup before the stores round it. Each edit alone is worse (400 to 1320 from 335), together 0. SN GCC 2.8.1 -G0 -mips3 -O2, a 120-instruction N64 object set-up.",
+  "families": [
+    "record_fill_raw_index_store_before_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{ @IDENT@ \\*(?P<q>@IDENT@); s8 (?P<m>@IDENT@) = (?P<k>\\w+);\\s*do \\{ (?P<o>@IDENT@) = (?P<g>@IDENT@); \\} while \\(0\\);\\s*do \\{ (?P=q) = (?P=o); \\} while \\(0\\);\\s*(?P<v>@IDENT@) = (?P<d>@IDENT@);\\s*(?P=q)->(?P<f>\\w+) = (?P=m);\\s*\\}",
+      "replace": "{lead}{o} = {g};\n{lead}{o}->{f} = {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s1>(?P<o>@IDENT@)->\\w+ = @IDENT@;)\\s*(?P<l>(?P=o)->\\w+ = (?P<t>@IDENT@))\\[\\*\\(s16 \\*\\)\\s*0x(?P<x>[0-9A-F]{6})\\];",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$v\\d), \\(0x{x} >> 16\\)\\nlh \\$\\w+, \\(0x{x} & 0xFFFF\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{l}[D_{x}];\n{lead}{s1}"
+    },
+    {
+      "match": "(?P<f>@IDENT@)\\((?P<v>@SAME:v@), @SAME:t@\\);",
+      "replace": "{f}({same:d});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{same:x}\\b",
+    "text": "extern const s16 D_{same:x};\n"
+  },
+  "children": {
+    "all": "record_fill_raw_index_store_before_pointer"
+  }
+}
