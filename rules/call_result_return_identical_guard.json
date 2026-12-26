@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "call_result_return_identical_guard",
+  "description": "An arm that ends `.. && f(p->m, p, ..) != 0) { if (g(..) != 0) { return K; } }`, where the target loads f's first argument from the parameter's own saved register (`addu $a1, $s0, $zero; ..; lw $a0, 0xAC($s0); jal f`) and ours from the argument copy (`lw $a0, 0xAC($a1)`). The last statement is written in both arms of a test of p, `if (p != 0) { S } else { S }`. Same program. local-alloc's optimize_reg_copy_1 rewrites the uses of p after `$a1 = p` to $a1 when p dies before the block ends; the test keeps p alive past the call, and the final jump pass merges the equal arms and drops the test. The original most likely tested a member there (a matched sibling has `if (p->x != 0) { g(A) } else { g(B) }`). Each site alone and all together. Case: an N64 collision test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 86 instructions), 5 -> 0 as the last step, on the second of two arms only.",
+  "families": [
+    "call_result_return_identical_guard",
+    "call_result_return_identical_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<read>[^,;{}]*?\\b(?P<p>@IDENT@)\\b[^,;{}]*), (?P=p),(?P<rest>[^;{}]*)\\{[ \\t]*\\n(?P<s>(?P<lead>[ \\t]*)if (?P<c>@PARENS@) \\{\\s*return (?P<k>\\w+);\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a0, \\w+\\(\\$s\\d\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}({read}, {p},{rest}{\n{lead}if ({p} != 0) {\n{s}\n{lead}} else {\n{s}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "call_result_return_identical_guard",
+    "each": {
+      "family": "call_result_return_identical_guard_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
