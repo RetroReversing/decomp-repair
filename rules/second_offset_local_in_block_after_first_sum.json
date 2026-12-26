@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "second_offset_local_in_block_after_first_sum",
+  "description": "Two offsets read together and used in two sums, `dx = r->dx; dy = r->dy; x = A + dx; y = B + dy; if (c) { x += ..dx..; } if (d) { y += ..dy..; }`, with the second offset declared in a block that starts after the first sum. The first sum's temporary and the second offset then have the same allocation priority, and GCC breaks the tie by number, the first made first: a local declared at the head of the function takes the lower register, one declared after the sum gets the next. Case: both arms of a sprite list drawer of 350 instructions (N64 puzzle game, sn-n64-272-0006 -G0 -mips3 -mgp32 -mfp32 -O2), 75 -> 15.",
+  "families": [
+    "second_offset_local_in_block_after_first_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dy>@IDENT@)[ \\t]*=[ \\t]*(?P<e>@IDENT@->@IDENT@);[ \\t]*\\n(?P<first>[ \\t]*(?P<x>@IDENT@)[ \\t]*=[^;={}\\n]*;[ \\t]*\\n)(?P<rest>[ \\t]*(?P<y>@IDENT@)[ \\t]*=[^;={}\\n]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([^{};]*\\)[ \\t]*\\{\\s*(?P=x)[ \\t]*[-+]=[^;{}]*;\\s*\\}\\s*if[ \\t]*\\([^{};]*\\)[ \\t]*\\{\\s*(?P=y)[ \\t]*[-+]=[^;{}]*;\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "dy"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "first",
+            "word": "{dy}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dy",
+            "type": "(?P<t>s32|u32|int)"
+          }
+        }
+      ],
+      "replace": "{first}{lead}{\n{lead}    {type_of:t} {dy} = {e};\n{rest}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "second_offset_local_in_block_after_first_sum"
+  }
+}
