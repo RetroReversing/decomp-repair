@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "record_zero_stores_after_leading_constant",
+  "description": "A run of stores to one record that starts with a constant and has three stores of zero scattered among computed values: the zeros written together right after the constant, their order kept. GCC's scheduler places a store of `$zero` anywhere, since it waits for nothing, but each computed value's live range and uses are counted in source order, so the scattered zeros exchange the registers of a halfword read once and an address held for the whole function. Gated on three zero stores in a row in the target. Case: a 129-instruction N64 viewport and scissor sender (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 60 -> 0.",
+  "families": [
+    "record_zero_stores_after_leading_constant"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sw",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<k>[ \\t]*(?P<p>@IDENT@)->[\\w\\[\\]]+\\s*=\\s*(?:0x[0-9A-Fa-f]+|[1-9]\\d*);[ \\t]*\\n)(?P<a>[ \\t]*(?P=p)->[\\w\\[\\]]+\\s*=\\s*(?!0;)[^;{}]+;[^{}]*?\\n)(?P<z1>[ \\t]*(?P=p)->[\\w\\[\\]]+\\s*=\\s*0;[ \\t]*\\n)(?P<b>(?:[^{}]*?\\n)?)(?P<z2>[ \\t]*(?P=p)->[\\w\\[\\]]+\\s*=\\s*0;[ \\t]*\\n)(?P<c>(?:[^{}]*?\\n)?)(?P<z3>[ \\t]*(?P=p)->[\\w\\[\\]]+\\s*=\\s*0;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "return"
+          }
+        },
+        {
+          "asm_matches": "^s[hwb] \\$zero, 0x\\w+\\((?P<r>\\$\\w+)\\)\\ns[hwb] \\$zero, 0x\\w+\\((?P=r)\\)\\ns[hwb] \\$zero, 0x\\w+\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{k}{z1}{z2}{z3}{a}{b}{c}"
+    }
+  ],
+  "children": {
+    "all": "record_zero_stores_after_leading_constant"
+  }
+}
