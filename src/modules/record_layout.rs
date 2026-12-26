@@ -164,6 +164,11 @@ impl<'a> Maker<'a> {
         (a.ptr > 0) != (b.ptr > 0) || a.is_float() != b.is_float() || self.size(a) != self.size(b)
     }
 
+    /// A record made to copy bytes: nothing but an array of them.
+    fn is_bytes(&self, t: &Ty) -> bool {
+        t.ptr == 0 && t.dims.is_empty() && self.cx.unit.record(t).map_or(false, |r| r.members.len() == 1 && self.cx.unit.size(&Ty { dims: vec![], ..r.members[0].ty.clone() }) == Some(1))
+    }
+
     /// The type that most accesses of one place use.
     fn scalar(&self, v: &[&Acc]) -> Option<Ty> {
         let mut n: Vec<(usize, Ty)> = vec![];
@@ -191,6 +196,14 @@ impl<'a> Maker<'a> {
         // the address of a row that starts on a member of its own isn't a row there: the row's members say where
         let own: Vec<_> = accs.iter().filter(|a| a.ty.is_some() && a.k.is_empty()).map(|a| a.low).collect();
         accs.retain(|a| a.ty.is_some() || !a.k.first().map_or(false, |k| own.iter().any(|x| (a.low..a.low + k.0).contains(x))));
+        // bytes copied as one (`*(Bytes8 *) &t[i] = ...`) over members read on their own: the members say what is there
+        let whole = accs.clone();
+        for a in accs.iter_mut().filter(|a| a.ty.as_ref().map_or(false, |t| self.is_bytes(t))) {
+            let z = a.ty.as_ref().map_or(0, |t| self.size(t));
+            if whole.iter().any(|b| b.k == a.k && (a.low..a.low + z).contains(&b.low) && b.ty.as_ref().map_or(false, |t| !self.is_bytes(t))) {
+                a.ty = None;
+            }
+        }
         // a word m2c couldn't type, with a half or a byte of its own inside it, is no word
         let all = accs.clone();
         for a in accs.iter_mut().filter(|a| a.ty.as_ref().map_or(false, |t| t.base == "M2C_UNK" && t.ptr == 0)) {

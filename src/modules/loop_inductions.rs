@@ -883,6 +883,18 @@ pub fn canon(e: &E, cx: &Cx) -> String {
                 ">=" => ("<=", b, a, y, x),
                 o => (o, a, b, x, y),
             };
+            // an unsigned byte or halfword is never below zero, however it is compared
+            let whole = |e: &E| {
+                let mut e = e;
+                while let E::Cast(t, a) = e {
+                    if t.ptr > 0 || !matches!(t.base.as_str(), "s32" | "u32" | "int") {
+                        break;
+                    }
+                    e = a;
+                }
+                cx.ty(e).map_or(false, |t| t.ptr == 0 && t.dims.is_empty() && matches!(cx.unit.plain(&t).base.as_str(), "u8" | "u16"))
+            };
+            let u = u || op == "<" && whole(b) || op == "<=" && x.constant() == Some(1) && whole(b);
             if u && op == "<" && x.constant() == Some(0) {
                 return format!("{} != 0", side(b));
             }
