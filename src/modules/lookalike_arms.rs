@@ -12,7 +12,7 @@
 //!   and declarations. A menu's cursor function from its sibling: 2620 -> 2190.
 //!
 //! Its types, statics and macros take new names where the open file already has those (`joined`: symbols both declare). An
-//! arm that reads a local of the look-alike's own body isn't taken.
+//! arm brings the locals it uses along.
 use super::csource::blank;
 use super::inline_sites_shared_by_goto::{blanks, past, rename, statement, word_at};
 use super::integer_repair_support::view;
@@ -36,8 +36,7 @@ const PREFIX: &str = "like_";
 const MAX_DONORS: usize = 3;
 /// Arms offered a call of one look-alike, the likeliest first.
 const MAX_ARMS: usize = 3;
-/// How alike two arms under one test must be to stand for each other, and an arm and a look-alike's whole body.
-const SAME_ARM: f64 = 0.4;
+/// How alike an arm and a look-alike's whole body must be.
 const SAME_BODY: f64 = 0.2;
 
 fn text(slice: &[char]) -> String {
@@ -236,10 +235,10 @@ fn cast(symbol: &str, theirs: &str) -> Option<String> {
     Some(if m.get(4).copied().flatten().is_some() { format!("(({kind} *){symbol})") } else { format!("(*({kind} *)&{symbol})") })
 }
 
-/// The file with the look-alike's part (`above`) over the function. A symbol both files declare, differently, takes the
+/// The file with the look-alike's part (`above`) over the function; `left`: what stays of the function's own code. A symbol both files declare, differently, takes the
 /// look-alike's declaration where that needs none of its types and stays indexed the same way (`volatile` is the usual
 /// difference, and it is worth more than the arm); otherwise the file's own stays and the look-alike's uses are cast.
-fn joined(before: &str, rest: &str, donor: &Donor, above: &str, taken: &str, header: &str) -> String {
+fn joined(before: &str, rest: &str, left: &str, donor: &Donor, above: &str, taken: &str, header: &str) -> String {
     let clean = blank(&cs(before));
     let mut kept: Vec<(usize, usize, String)> = vec![];
     let (mut declared, mut above, mut late) = (String::new(), above.to_string(), String::new());
@@ -259,7 +258,7 @@ fn joined(before: &str, rest: &str, donor: &Donor, above: &str, taken: &str, hea
         if squeezed(&clean[from..to]) == squeezed(&blank(&cs(declaration))) {
             continue;
         }
-        let elsewhere = says(&format!("{}{}", text(&clean[..from]), text(&clean[to..])), symbol) || says(&rest.replace(taken, ""), symbol);
+        let elsewhere = says(&format!("{}{}", text(&clean[..from]), text(&clean[to..])), symbol) || says(left, symbol);
         let shape = |d: &str| (d.contains('['), d.contains('('));
         if !elsewhere && typed {
             kept.push((from, to, String::new()));
@@ -317,6 +316,19 @@ fn bases(arm: &str, known: &str) -> Vec<String> {
     counts.into_iter().map(|c| c.0).collect()
 }
 
+/// Which of the arms two functions share to take: all of them first, then every fewer (the two often differ in one,
+/// and an arm written through a helper shows too little to tell which); past three arms, each one left out.
+fn choices(arms: usize) -> Vec<Vec<usize>> {
+    if arms > 3 {
+        let mut out = vec![(0..arms).collect::<Vec<_>>()];
+        out.extend((0..arms.min(6)).map(|k| (0..arms).filter(|i| *i != k).collect()));
+        return out;
+    }
+    let mut out: Vec<Vec<usize>> = (1..1usize << arms).map(|bits| (0..arms).filter(|k| bits >> k & 1 == 1).collect()).collect();
+    out.sort_by_key(|c| std::cmp::Reverse(c.len()));
+    out
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let found = donors(&text(callees));
     if found.is_empty() {
@@ -354,44 +366,68 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
         // its arms, under the same tests
         let theirs = cs(&donor.body);
         let their_clean = blank(&theirs);
-        let outer: Vec<String> = {
-            // what its own body declares: an arm that names one can't stand alone
-            let mut names: Vec<String> = donor.parameters.iter().filter_map(|p| p.rsplit(|c: char| !c.is_alphanumeric() && c != '_').next().map(String::from)).collect();
-            let mut at = blanks(&their_clean, 0);
-            while let Some(stop) = statement(&their_clean, at) {
-                let one = &their_clean[at..stop];
-                let Some(m) = re(r"\A(?:\w+\s+)+\**\s*(\w+)\s*(?:[=;,\[])").search(one, 0).filter(|_| !word_at(one, 0, "return") && !word_at(one, 0, "goto")) else { break };
-                names.push(text(&one[m[2].unwrap()..m[3].unwrap()]));
-                at = blanks(&their_clean, stop);
+        // what its own body declares: an arm brings the plain locals it uses along; one that reads a parameter or an
+        // initialised local can't stand alone
+        let mut outer: Vec<String> = donor.parameters.iter().filter_map(|p| p.rsplit(|c: char| !c.is_alphanumeric() && c != '_').next().map(String::from)).collect();
+        let mut locals: Vec<(String, Vec<String>)> = vec![];
+        let mut at = blanks(&their_clean, 0);
+        while let Some(stop) = statement(&their_clean, at) {
+            let one = text(&their_clean[at..stop]);
+            if re(r"\A(?!return\b|goto\b)(?:\w+\s+)+\**\s*\w+\s*[=;,\[]").search(&cs(&one), 0).is_none() {
+                break;
             }
-            names
-        };
+            let names: Vec<String> = one
+                .split(',')
+                .filter_map(|d| {
+                    let d = cs(d.split(['=', '[', ';']).next().unwrap_or(""));
+                    re(r"(\w+)\s*\Z").search(&d, 0).map(|m| text(group(&d, &m, 1)))
+                })
+                .collect();
+            if one.contains('=') { outer.extend(names) } else { locals.push((one, names)) }
+            at = blanks(&their_clean, stop);
+        }
         let donor_arms = arms(&their_clean, 0, their_clean.len());
-        let (mut new_body, mut taken, mut shift) = (body.clone(), vec![], 0usize);
+        let (mut shared, mut shift): (Vec<(usize, usize, String)>, usize) = (vec![], 0);
         for (test, from, to) in &own_arms {
-            if test.is_empty() || *from < shift {
+            if test.is_empty() || *from < shift || own_arms.iter().filter(|a| a.0 == *test).count() != 1 {
                 continue;
             }
             let same: Vec<_> = donor_arms.iter().filter(|a| a.0 == *test).collect();
             let [(_, theirs_from, theirs_to)] = same[..] else { continue };
-            let theirs_arm = text(&theirs[*theirs_from..*theirs_to]);
-            if own_arms.iter().filter(|a| a.0 == *test).count() != 1 || outer.iter().any(|n| says(&theirs_arm, n)) {
-                continue;
-            }
-            let mine = text(&source[*from..*to]);
-            shift = *to;
-            // (the arm the two functions differ in stays this one's)
-            if likeness(&mine, &theirs_arm) < SAME_ARM {
-                continue;
-            }
-            if squeezed(&cs(&mine)) != squeezed(&cs(&theirs_arm)) && new_body.matches(&mine).count() == 1 {
-                new_body = new_body.replace(&mine, &theirs_arm);
-                taken.push(theirs_arm);
+            let arm = text(&theirs[*theirs_from..*theirs_to]);
+            if !outer.iter().any(|n| says(&arm, n)) && squeezed(&source[*from..*to]) != squeezed(&cs(&arm)) {
+                shared.push((*from, *to, arm));
+                shift = *to;
             }
         }
-        if !taken.is_empty() {
-            let used = format!("{}{}", donor.declarations, taken.join("\n"));
-            out.push((cs(PORTED), cs(&joined(&before, &format!("{signature}{new_body}{after}"), &donor, &donor.declarations, &used, &header))));
+        for taken in choices(shared.len()) {
+            let mut taken: Vec<(usize, usize, String)> = taken.into_iter().map(|k| shared[k].clone()).collect();
+            let mut brought = String::new();
+            for (one, names) in &locals {
+                if !names.iter().any(|n| taken.iter().any(|t| says(&t.2, n))) {
+                    continue;
+                }
+                let mut one = one.clone();
+                for n in names.iter().filter(|n| says(&format!("{signature}{body}"), n)) {
+                    let new = format!("{PREFIX}{n}");
+                    one = rename(&one, n, &new);
+                    for t in &mut taken {
+                        t.2 = rename(&t.2, n, &new);
+                    }
+                }
+                brought.push_str(&format!("\n    {one}"));
+            }
+            let (mut new_body, mut left, mut at) = (brought, String::new(), opening);
+            for (from, to, arm) in &taken {
+                new_body.push_str(&text(&source[at..*from]));
+                left.push_str(&text(&source[at..*from]));
+                new_body.push_str(arm);
+                at = *to;
+            }
+            new_body.push_str(&text(&source[at..end]));
+            left.push_str(&text(&source[at..end]));
+            let used = taken.iter().fold(donor.declarations.clone(), |all, t| all + "\n" + &t.2);
+            out.push((cs(PORTED), cs(&joined(&before, &format!("{signature}{new_body}{after}"), &left, &donor, &donor.declarations, &used, &header))));
         }
         // its whole body, called from the arm that says the same
         let mut ranked: Vec<(f64, usize, usize)> = own_arms.iter().map(|(_, a, b)| (likeness(&text(&clean[*a..*b]), &format!("{}{}", donor.declarations, donor.body)), *a, *b)).collect();
@@ -425,7 +461,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
             let new_body = format!("{}{written}{}", text(&source[opening..from]), text(&source[to..end]));
             let above = format!("{}static inline {} {function}{} {{{}}}\n", donor.declarations, donor.returns, donor.signature, donor.body);
             let used = format!("{}{}", donor.declarations, donor.body);
-            let child = joined(&before, &format!("{signature}{new_body}{after}"), &donor, &above, &used, &header);
+            let child = joined(&before, &format!("{signature}{new_body}{after}"), &format!("{}{}", text(&source[opening..from]), text(&source[to..end])), &donor, &above, &used, &header);
             out.push((cs(INLINED), cs(&child)));
         }
     }
@@ -474,6 +510,26 @@ mod tests {
         }
         assert_eq!(ported[0].matches(" CUR;").count(), 2);
         assert!(!ported[0].contains("like_move(z)"));
+    }
+
+    #[test]
+    fn an_arm_brings_its_functions_locals() {
+        let donor = "extern u16 KEYS;\nextern s32 CUR1;\ns32 g(s32 z) {\n    s32 n, m; u8 *q;\n    if (KEYS & 2) {\n        n = CUR1;\n        CUR1 = n + 5;\n    }\n    if (KEYS & 4) {\n        CUR1 = z;\n    }\n    return 0;\n}\n";
+        let source = "extern u16 KEYS;\nextern s32 CUR1;\nvoid f(void) {\n    s32 n;\n    if (KEYS & 2) {\n        CUR1 += 5;\n    }\n    if (KEYS & 4) {\n        CUR1 = 0;\n    }\n}\n";
+        let ported: Vec<String> = run(source, donor).into_iter().filter(|c| c.0 == PORTED).map(|c| c.1).collect();
+        assert_eq!(ported.len(), 1);
+        for want in ["s32 like_n, m;", "like_n = CUR1;\n        CUR1 = like_n + 5;", "CUR1 = 0;"] {
+            assert!(ported[0].contains(want), "{want}\n{}", ported[0]);
+        }
+        assert!(!ported[0].contains("u8 *q"));
+    }
+
+    #[test]
+    fn every_choice_of_up_to_three_arms() {
+        assert_eq!(choices(0).len(), 0);
+        assert_eq!(choices(2), vec![vec![0, 1], vec![0], vec![1]]);
+        assert_eq!(choices(3).len(), 7);
+        assert_eq!(choices(20).len(), 7);
     }
 
     #[test]
