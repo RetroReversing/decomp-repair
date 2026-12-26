@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "doubled_difference_shift_as_halving",
+  "description": "A constant less twice a signed value, halved with a shift, `(0x10 - n * 2) >> 1` (m2c's `(s32) (0x10 - (n * 2)) >> 1`), written as the division it was, `(0x10 - n * 2) / 2`, at every place at once. The difference is even, so both give the same value, and the instructions are the same (`sll 1; subu; sra 1`): combine drops the sign-bias `srl 31; addu` of the division because the low bit is known to be 0. But the pseudo it drops keeps its references, and reload gives it an 8-byte frame slot nothing reads or writes. So the shift form has the target's code in a frame 8 bytes too small for each place. Case: a 916-instruction N64 text and gauge drawer (KMC GCC 2.7.2 -O2) with four such steps, frame 0x78 against 0x98, 16 -> 0.",
+  "families": [
+    "doubled_difference_shift_as_halving"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(s32\\) \\((?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)) - (?P<t>\\(@IDENT@ \\* 2\\)|@IDENT@ \\* 2)\\) >> 1(?!\\d)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<d>\\$\\w+), (?P=d), 1\\nsubu (?P<q>\\$\\w+), \\$\\w+, (?P=d)\\nsra (?P=q), (?P=q), 1$"
+        }
+      ],
+      "replace": "({k} - {t}) / 2"
+    },
+    {
+      "match": "(?<!\\) )(?<!\\))\\((?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)) - (?P<t>\\(@IDENT@ \\* 2\\)|@IDENT@ \\* 2)\\) >> 1(?!\\d)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<d>\\$\\w+), (?P=d), 1\\nsubu (?P<q>\\$\\w+), \\$\\w+, (?P=d)\\nsra (?P=q), (?P=q), 1$"
+        }
+      ],
+      "replace": "({k} - {t}) / 2"
+    }
+  ],
+  "children": {
+    "all": "doubled_difference_shift_as_halving"
+  }
+}
