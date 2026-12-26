@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "array_address_local_constant_elements_outside_loops",
+  "description": "A pointer local that holds a global array's address (`tbl = gTable;`), read at a constant subscript outside every loop (`f(tbl[0x2A], ..)`): those reads written through the array itself, `gTable[0x2A]`; the local stays for its other uses (a loop further down). Same value: the reads are taken only where every path passed the assignment and nothing set the local since. Case: an N64 racing game's slot set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 223 instructions) with four calls in a row reading one element: 3091 -> 2131 alone; after shared_constant_argument_choice and one_shot_unwrap (2039) -> 497, where the target keeps the table's address in a saved register across the calls (`lhu $a0, 0x54($s6)`) and the local's copy had it folded into each load.",
+  "families": [
+    "array_address_local_constant_elements_outside_loops"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 709,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<p>@IDENT@)\\[(?P<k>0x[0-9A-Fa-f]+|\\d+)\\]",
+      "nearest": "^[ \\t]*{p} = (?P<g>@IDENT@);",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "\\w+ \\[\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*"
+          }
+        }
+      ],
+      "replace": "{g}[{k}]"
+    }
+  ],
+  "children": {
+    "all": "array_address_local_constant_elements_outside_loops"
+  }
+}
