@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "halfword_parameter_reads_as_record_beside_counter",
+  "description": "A function that copies halfwords out of a `u16 *` (or `s16 *`) it only reads, `v->x = in[3];`, and steps a scalar global counter between the copies: the reads as members of a record, `((HalfwordRecord *) in)->h[3]`. GCC 2.7.2's scheduler lets a store to a scalar global pass a load marked as in a struct, so the target gathers several counter stores in one place; a load through a plain halfword pointer holds each store where it was written. Case: a 108-instruction N64 box-vertex leaf (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its output already a vertex record: 5055 -> 0.",
+  "families": [
+    "halfword_parameter_reads_as_record_beside_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)(?P<step>\\+\\+| \\+= 1);",
+      "replace": "{lead}{g}{step};",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<eq>= )(?P<p>@IDENT@)\\[(?P<k>[0-7])\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>u16|s16) \\*"
+          }
+        },
+        {
+          "never_written_through": "p"
+        }
+      ],
+      "declare_above": "typedef struct { {type_of:t} h[8]; } HalfwordRecord;",
+      "replace": "{eq}((HalfwordRecord *) {p})->h[{k}];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "halfword_parameter_reads_as_record_beside_counter"
+  }
+}
