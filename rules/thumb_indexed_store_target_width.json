@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_indexed_store_target_width",
+  "description": "m2c's word store at a base plus an index, `*(s32 *)(base + i) = e;`, written with the width the target stores there: `*(u8 *)(base + i) = e;` when it has a `strb r, [r, r]`, `u16` when it has a `strh r, [r, r]`. Taken only when the target has no register-indexed word store at all, so no store of the draft can be the word one. The wider store writes bytes the target never touches. `cast_store_target_byte_width` is the MIPS form, at a literal offset with a narrowing cast. Case: a 49-instruction GBA hex decoder (gcc-3.0-gba -Os), 200 -> 0.",
+  "families": [
+    "thumb_indexed_store_target_width"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?:s32|u32) \\*\\)[ \\t]*\\((?P<a>@IDENT@ \\+ (?:\\((?:s32|u32)\\)[ \\t]*)?@IDENT@)\\)(?=[ \\t]*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^str r\\d+, \\[r\\d+, r\\d+\\]$)[\\s\\S]*?^strb r\\d+, \\[r\\d+, r\\d+\\]$"
+        }
+      ],
+      "replace": "{lead}*(u8 *)({a})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?:s32|u32) \\*\\)[ \\t]*\\((?P<a>@IDENT@ \\+ (?:\\((?:s32|u32)\\)[ \\t]*)?@IDENT@)\\)(?=[ \\t]*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^str r\\d+, \\[r\\d+, r\\d+\\]$)[\\s\\S]*?^strh r\\d+, \\[r\\d+, r\\d+\\]$"
+        }
+      ],
+      "replace": "{lead}*(u16 *)({a})"
+    }
+  ],
+  "children": {
+    "all": "thumb_indexed_store_target_width",
+    "each": {
+      "family": "thumb_indexed_store_target_width",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
