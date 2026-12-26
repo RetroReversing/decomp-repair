@@ -199,7 +199,7 @@ fn build(source: &[char], name: &[char], asm: &[char]) -> Option<Text> {
         let from = (0..part.opening).rev().find(|&i| matches!(clean[i], ';' | '}')).map_or(0, |i| i + 1);
         re(&format!(r"\b\w+ {v}\s*[,)]")).search(slice(clean, from, part.opening), 0).is_some() || all(&format!(r"(?m)^[ \t]*(?:static )?{IDENT} {v};")).iter().any(|m| !text(group(clean, m, 0)).contains("static "))
     };
-    let kept = |v: &str| own(v) && all(&format!(r"&\s*{v}\b")).is_empty();
+    let kept = |v: &str| own(v) && all(&format!(r"(?&)\s*{v}\b")).is_empty();
     let same_since = |v: &str, from: usize, to: usize| {
         let between = slice(clean, from, to);
         re(&format!(r"\b{v}\s*(?:[-+*]?=(?!=)|\+\+|--)")).search(between, 0).is_none()
