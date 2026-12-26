@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "accumulated_float_sum_own_product_local",
+  "description": "A float sum accumulated from a product a local shared between two loops holds (`v = b * y; sum = v; sum += u;`) as one add, first product first, with the later product in a local of its own (`own = b * y; sum = u + own;`). A local set in two blocks is allocated by global.c after the block-local ones; its own local is placed by local-alloc, and the two products trade registers. The add's order alone and the local alone are each no better.",
+  "families": [
+    "accumulated_float_sum_own_product_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s",
+        "add.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>*])(?P<v>@IDENT@)(?P<eq>\\s*=\\s*[^;{}=]*\\*[^;{}=]*;\\s*)(?P<s>@IDENT@)\\s*=\\s*(?P=v)\\s*;\\s*(?P=s)\\s*\\+=\\s*(?P<u>@IDENT@)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<t>f32|float|f64|double)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "u",
+            "type": "f32|float|f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32|float|f64|double"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "v",
+              "u"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "__own_{v}",
+          "optional": true
+        }
+      ],
+      "declare": "{type_of:t} __own_{v};",
+      "replace": "__own_{v}{eq}{s} = {u} + __own_{v};"
+    }
+  ],
+  "children": {
+    "all": "accumulated_float_sum_own_product_local",
+    "each": {
+      "family": "accumulated_float_sum_own_product_local",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
