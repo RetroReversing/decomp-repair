@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "switch_arm_locals_from_function_local",
+  "description": "A function-level local that every `switch` arm using it sets first (`T *p; .. switch (op) { case 1: p = f(a); .. break; case 2: p = f(a); .. }`), declared in each of those arms' own blocks instead. One local for all the arms is one value to the register allocator, so it sits in the same saved register in every arm; a local of each arm's own gets the register that arm's other values leave it, as in a target that keeps the same call's result in `$s0` in one arm and in `$s1`, `$s2` or `$s3` in others. Only when each arm's first mention is the assignment and nothing reads the local before the first arm (a read after the switch does not compile), and never in a function with labels, whose arms may read each other's value. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 script interpreter of 1170 instructions with a stack pointer set in 35 arms: 840 -> 0 in one child.",
+  "families": [
+    "switch_arm_locals_from_function_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^[ \\t]+(?P<t>(?:struct |unsigned )?\\w+ \\**)(?P<v>@IDENT@);\\n(?=(?:(?!\\bcase\\b|\\b(?P=v)\\b)[\\s\\S])*\\bcase\\b)(?=[\\s\\S]*?\\n[ \\t]*(?P=v) = [\\s\\S]*?\\n[ \\t]*(?P=v) = )(?![\\s\\S]*?\\n[ \\t]*(?!default\\b)\\w+:[ \\t]*\\n)(?![\\s\\S]*?^[ \\t]*(?:case\\b[^\\n:]*|default):(?:(?!\\bcase\\b|\\bdefault\\b)(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b(?! = ))",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<h>[ \\t]*(?:case\\b[^\\n:]*|default):[ \\t]*\\{\\n)(?P<mid>(?:(?!\\bcase\\b|\\bdefault\\b)(?!\\b@SAME:v@\\b)[\\s\\S])*?)(?P<l>[ \\t]*)(?=@SAME:v@ = )",
+      "replace": "{h}{l}{same:t}{same:v};\n{mid}{l}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<h>(?:case\\b[^\\n:]*|default):)[ \\t]*\\n(?P<l>[ \\t]*)(?P<b>@SAME:v@ = (?:(?!\\bcase\\b|\\bdefault\\b)[\\s\\S])*?^(?P=l)(?:break|continue|return\\b[^;\\n]*);)[ \\t]*\\n",
+      "replace": "{i}{h} {\n{l}{same:t}{same:v};\n{l}{b}\n{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "switch_arm_locals_from_function_local"
+  }
+}
