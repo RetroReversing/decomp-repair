@@ -49,7 +49,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 const FAMILY: &str = "block_packets_as_gbi_macros";
 type Text = Vec<char>;
 
-const COMPOSITES: &str = "#ifndef G_IM_SIZ_8b\n#define G_IM_SIZ_8b 1\n#endif\n#ifndef G_IM_SIZ_16b\n#define G_IM_SIZ_16b 2\n#endif\n#ifndef G_IM_SIZ_32b\n#define G_IM_SIZ_32b 3\n#endif\n\
+pub(super) const COMPOSITES: &str = "#ifndef G_IM_SIZ_8b\n#define G_IM_SIZ_8b 1\n#endif\n#ifndef G_IM_SIZ_16b\n#define G_IM_SIZ_16b 2\n#endif\n#ifndef G_IM_SIZ_32b\n#define G_IM_SIZ_32b 3\n#endif\n\
 #ifndef G_IM_SIZ_8b_TILE_BYTES\n#define G_IM_SIZ_8b_TILE_BYTES 1\n#endif\n#ifndef G_IM_SIZ_16b_TILE_BYTES\n#define G_IM_SIZ_16b_TILE_BYTES 2\n#endif\n#ifndef G_IM_SIZ_32b_TILE_BYTES\n#define G_IM_SIZ_32b_TILE_BYTES 2\n#endif\n\
 #ifndef G_IM_SIZ_8b_LINE_BYTES\n#define G_IM_SIZ_8b_LINE_BYTES 1\n#endif\n#ifndef G_IM_SIZ_16b_LINE_BYTES\n#define G_IM_SIZ_16b_LINE_BYTES 2\n#endif\n#ifndef G_IM_SIZ_32b_LINE_BYTES\n#define G_IM_SIZ_32b_LINE_BYTES 2\n#endif\n\
 #ifndef gDPLoadTextureTile\n#define gDPLoadTextureTile(pkt, timg, fmt, siz, width, height, uls, ult, lrs, lrt, pal, cms, cmt, masks, maskt, shifts, shiftt) { gDPSetTextureImage(pkt, fmt, siz, width, timg); gDPSetTile(pkt, fmt, siz, (((((lrs) - (uls) + 1) * siz##_TILE_BYTES) + 7) >> 3), 0, 7, 0, cmt, maskt, shiftt, cms, masks, shifts); gDPLoadSync(pkt); gDPLoadTile(pkt, 7, (uls) << 2, (ult) << 2, (lrs) << 2, (lrt) << 2); gDPPipeSync(pkt); gDPSetTile(pkt, fmt, siz, (((((lrs) - (uls) + 1) * siz##_LINE_BYTES) + 7) >> 3), 0, 0, pal, cmt, maskt, shiftt, cms, masks, shifts); gDPSetTileSize(pkt, 0, (uls) << 2, (ult) << 2, (lrs) << 2, (lrt) << 2); }\n#endif\n\
@@ -409,6 +409,18 @@ fn palette_load(w: &[Item]) -> Option<Item> {
         255 if memory == 256 => Some(Item { name: "gDPLoadTLUT_pal256".to_string(), args: vec![image], before }),
         _ => None,
     }
+}
+
+/// The composite macro that these single-packet macros (name, arguments after the cursor) are, for a source that has
+/// them already.
+pub(super) fn composite(calls: &[(String, Vec<String>)]) -> Option<(String, Vec<String>)> {
+    let items: Vec<Item> = calls.iter().map(|(name, args)| Item { name: name.clone(), args: args.clone(), before: vec![] }).collect();
+    let found = match items.len() {
+        7 => tile_load(&items),
+        6 => palette_load(&items),
+        _ => None,
+    }?;
+    Some((found.name, found.args))
 }
 
 fn fold(items: Vec<Item>) -> Vec<Item> {
