@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "void_returns_last_loaded_global",
+  "description": "A void draft of a function whose target loads a global into $v0 near its end and never uses it before `jr $ra` (`lui $v0, %hi(G); lw $v0, %lo(G)($v0)`, no branch, call or other $v0 after it): the function returns that global, though no caller need read it. The return type becomes `s32` and `return G;` is added before the closing brace. No spelling of the void function gives the load, and the stores around it are scheduled differently without it. Sibling of void_returns_last_stored_global, which starts from a store. Case: a 189-instruction N64 frame set-up that ends a display list (KMC GCC 2.7.2 -G0 -mips3 -O2): 700 -> 0, where 220 children of the other families gave nothing.",
+  "families": [
+    "void_returns_last_loaded_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<last>^[ \\t]*(?![ \\t]*return\\b)[^\\n]*[;}][ \\t]*\\n)\\}\\s*\\Z",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v0, %lo\\((?P<g>[A-Za-z_]\\w*)\\)\\(\\$v0\\)(?:(?!\\$v0|\\njal|\\nj |\\nb|\\n\\.|\\njr)[\\s\\S])*\\njr \\$ra\\n(?![^\\n]*\\$v0)"
+        }
+      ],
+      "replace": "{last}    return {asm:g};\n}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)",
+      "replace": "s32"
+    }
+  ],
+  "children": {
+    "all": "void_returns_last_loaded_global",
+    "require_all_sites": true
+  }
+}
