@@ -36,7 +36,7 @@ const BLOCK: &str = "__LoadTextureBlock";
 /// The macros these repairs write: a call of one leaves every value as it was.
 const WRITTEN: [&str; 4] = [MACRO, BLOCK, "__FillRectangle", "__ClippedRectangle"];
 /// The longest value a local is replaced by, as text.
-const LONGEST: usize = 500;
+const LONGEST: usize = 900;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
@@ -69,7 +69,9 @@ const LOAD: &str = r"#define __LoadTextureTile@K@(g, i, f, z, n, w, uls, ult, lr
 
 /// The SDK's `gDPLoadTextureBlock`: the whole image as one block, with the highest texel cut off at 0x7FF inside the word.
 const LOAD_BLOCK: &str = r"#define __TILE_MIN(a, b) ((a) < (b) ? (a) : (b))
-#define __LoadTextureBlock(g, i, f, lz, z, n, m, lrs, dxt, line, lrw, lrh, p, cs, ct, ms, mt, ss, st) \
+#define __TILE_WORDS(n) (1 > (n) ? 1 : (n))
+#define __TILE_DXT(n) ((0x800 + __TILE_WORDS(n) - 1) / __TILE_WORDS(n))
+#define __LoadTextureBlock(g, i, f, lz, z, n, m, lrs, dxt, line, uls, ult, lrw, lrh, p, cs, ct, ms, mt, ss, st) \
     __PKT(g, __SH(0xFD, 24, 8) | __SH(f, 21, 3) | __SH(lz, 19, 2) | __SH((n) - 1, 0, 12), i) \
     __PKT(g, __SH(0xF5, 24, 8) | __SH(f, 21, 3) | __SH(lz, 19, 2) | __SH(m, 0, 9), \
         __SH(7, 24, 3) | __SH(ct, 18, 2) | __SH(mt, 14, 4) | __SH(st, 10, 4) | __SH(cs, 8, 2) | __SH(ms, 4, 4) | __SH(ss, 0, 4)) \
@@ -78,7 +80,7 @@ const LOAD_BLOCK: &str = r"#define __TILE_MIN(a, b) ((a) < (b) ? (a) : (b))
     __PKT(g, __SH(0xE7, 24, 8), 0) \
     __PKT(g, __SH(0xF5, 24, 8) | __SH(f, 21, 3) | __SH(z, 19, 2) | __SH(line, 9, 9) | __SH(m, 0, 9), \
         __SH(p, 20, 4) | __SH(ct, 18, 2) | __SH(mt, 14, 4) | __SH(st, 10, 4) | __SH(cs, 8, 2) | __SH(ms, 4, 4) | __SH(ss, 0, 4)) \
-    __TileCmd(g, 0xF2, 0, 0, 0, (lrw) << 2, (lrh) << 2)
+    __TileCmd(g, 0xF2, 0, (uls) << 2, (ult) << 2, (lrw) << 2, (lrh) << 2)
 ";
 
 /// The macros a text calls, with what they stand on.
@@ -227,6 +229,8 @@ struct Load {
     corner: [E; 2],
     /// Width and height, and whether they are 16 bits wide.
     size: [(E, bool); 2],
+    /// The far corner itself, where it isn't told as the near one and a size.
+    far: [Option<E>; 2],
     /// Palette and tile modes, in the macro's order.
     modes: Vec<E>,
     four: bool,
@@ -256,6 +260,68 @@ pub(super) fn bounded<'e>(s: &'e S, u: &Unit) -> Option<(&'e str, E)> {
     (m == n && least == top + 1).then(|| (n.as_str(), E::Tern(Box::new(bin("<", id(n), num(top))), Box::new(id(n)), Box::new(num(top)))))
 }
 
+/// The palette and the modes of the tile that is drawn with, which the tile it is loaded through shares.
+fn modes(drawn: &Fields, loaded: &Fields) -> Option<Vec<E>> {
+    let mut out = vec![drawn.get(20, 4)?];
+    for (at, width) in [(8, 2), (18, 2), (4, 4), (14, 4), (0, 4), (10, 4)] {
+        let v = drawn.get(at, width)?;
+        if alike(&v) != alike(&loaded.get(at, width)?) {
+            return None;
+        }
+        out.push(v);
+    }
+    Some(out)
+}
+
+/// A value on the way where `n` is above 0, or where it isn't.
+fn given(e: E, n: &E, above: bool) -> E {
+    if let E::Tern(c, a, b) = &e {
+        if let E::Bin(op, x, k) = &**c {
+            let holds = match (*op, &**k) {
+                (">" | "!=", E::Num(0, _)) => Some(above),
+                ("<=" | "==", E::Num(0, _)) => Some(!above),
+                _ => None,
+            };
+            if let Some(yes) = holds.filter(|_| alike(x) == alike(n)) {
+                return given(if yes { (**a).clone() } else { (**b).clone() }, n, above);
+            }
+        }
+    }
+    map_kids(e, &mut |k| given(k, n, above))
+}
+
+/// `(x < 0 ? x + 3 : x) >> 2` is `x / 4`.
+fn divided(e: E, u: &Unit) -> E {
+    let e = map_kids(e, &mut |k| divided(k, u));
+    if let E::Bin(">>", a, k) = &e {
+        if let (E::Tern(c, more, x), Some(k @ 1..=15)) = (bare(a), fold(k, u)) {
+            let negative = matches!(&**c, E::Bin("<", y, z) if alike(y) == alike(x) && fold(z, u) == Some(0));
+            if negative && beyond(x, more).and_then(|n| fold(&n, u)) == Some((1 << k) - 1) {
+                return bin("/", (**x).clone(), num(1 << k));
+            }
+        }
+    }
+    e
+}
+
+/// The step from row to row, `0x800 / n` rounded up with `n` at least 1, where the draft spells its cases out: `n`.
+fn row_step(e: &E, u: &Unit) -> Option<E> {
+    let mut words = None;
+    walk(e, &mut |x| {
+        if let E::Bin("/", _, n) = x {
+            words.get_or_insert_with(|| bare(n).clone());
+        }
+    });
+    let n = words?;
+    let strip = |e: E| match bare(&e) {
+        E::Bin("&", a, m) if fold(m, u) == Some(0xFFF) => bare(a).clone(),
+        e => e.clone(),
+    };
+    let one = strip(given(e.clone(), &n, false));
+    let E::Bin("/", over, by) = strip(given(e.clone(), &n, true)) else { return None };
+    (fold(&one, u) == Some(0x800) && alike(&by) == alike(&n) && beyond(&n, &over).and_then(|k| fold(&k, u)) == Some(0x7FF)).then(|| divided(n, u))
+}
+
 /// Set image, set tile 7, load sync, load block, pipe sync, set tile 0 and set tile size, taken apart.
 fn decoded_block(p: &[Packet], u: &Unit) -> Option<Load> {
     let w0: Vec<Fields> = p.iter().map(|p| Fields::of(&p.w0, u)).collect();
@@ -273,15 +339,10 @@ fn decoded_block(p: &[Packet], u: &Unit) -> Option<Load> {
     if w0[1].number(19, 2, u)? != load || w0[1].number(9, 9, u)? != 0 || w0[1].number(0, 9, u)? != place {
         return None;
     }
-    if w0[3].number(0, 24, u)? != 0 || w0[6].number(0, 24, u)? != 0 || w1[1].number(20, 4, u)? != 0 {
+    if w0[3].number(0, 24, u)? != 0 || w1[1].number(20, 4, u)? != 0 {
         return None;
     }
-    let mut modes = vec![w1[5].get(20, 4)?];
-    for (at, width) in [(8, 2), (18, 2), (4, 4), (14, 4), (0, 4), (10, 4)] {
-        let v = w1[5].get(at, width)?;
-        same(&v, &w1[1].get(at, width)?)?;
-        modes.push(v);
-    }
+    let modes = modes(&w1[5], &w1[1])?;
     let last = unbounded(&w1[3].get(12, 12)?, u)?;
     let head = vec![
         p[0].w1.clone(),
@@ -291,13 +352,17 @@ fn decoded_block(p: &[Packet], u: &Unit) -> Option<Load> {
         num(w0[0].number(0, 12, u)? + 1),
         num(place),
         last,
-        w1[3].get(0, 12)?,
+        match w1[3].get(0, 12)? {
+            step => row_step(&step, u).map_or(step, |n| E::Call(Box::new(id("__TILE_DXT")), vec![n])),
+        },
         w0[5].get(9, 9)?,
+        w0[6].corner(12, 2, u)?,
+        w0[6].corner(0, 2, u)?,
         w1[6].corner(12, 2, u)?,
         w1[6].corner(0, 2, u)?,
     ];
     let none = || (num(0), false);
-    Some(Load { cursor: p[0].cursor.clone(), head, corner: [num(0), num(0)], size: [none(), none()], modes, four: false, block: true })
+    Some(Load { cursor: p[0].cursor.clone(), head, corner: [num(0), num(0)], size: [none(), none()], far: [None, None], modes, four: false, block: true })
 }
 
 fn decoded(p: &[Packet], u: &Unit, lost: &dyn Fn(&E) -> bool) -> Option<Load> {
@@ -313,15 +378,7 @@ fn decoded(p: &[Packet], u: &Unit, lost: &dyn Fn(&E) -> bool) -> Option<Load> {
     if w1[1].number(24, 3, u) != Some(7) || w1[5].number(24, 3, u) != Some(0) {
         return None;
     }
-    let modes = [(8, 2), (18, 2), (4, 4), (14, 4), (0, 4), (10, 4)];
-    let mut told = vec![w1[5].get(20, 4)?];
-    for (at, width) in modes {
-        let v = w1[5].number(at, width, u)?;
-        if w1[1].number(at, width, u) != Some(v) {
-            return None;
-        }
-        told.push(num(v));
-    }
+    let told = modes(&w1[5], &w1[1])?;
     let load_size = w0[0].number(19, 2, u)?;
     let size = w0[5].number(19, 2, u)?;
     let four = size == 0 && load_size == 1;
@@ -346,12 +403,17 @@ fn decoded(p: &[Packet], u: &Unit, lost: &dyn Fn(&E) -> bool) -> Option<Load> {
         return None;
     }
     let mut spans = vec![];
+    let mut absolute = [None, None];
     for (k, at) in [(0, 12), (1, 0)] {
         let far = w1[6].corner(at, 2, u)?;
         let mut span = match (beyond(&corner[k], &far), fold(&corner[k], u)) {
             (Some(s), _) => s,
             (None, Some(0)) if lost(&far) && k == 0 => bin("-", width.clone(), num(1)),
             (None, Some(0)) if !lost(&far) => far,
+            (None, None) if !lost(&far) => {
+                absolute[k] = Some(far);
+                num(0)
+            }
             _ => return None,
         };
         let mut narrow = false;
@@ -368,9 +430,10 @@ fn decoded(p: &[Packet], u: &Unit, lost: &dyn Fn(&E) -> bool) -> Option<Load> {
         }
         spans.push((span, narrow));
     }
+    let far = absolute;
     let head = vec![p[0].w1.clone(), w0[0].get(21, 3)?, num(size), num(if size > 1 { 2 } else { 1 }), width];
     let [w, h] = <[(E, bool); 2]>::try_from(spans).ok()?;
-    Some(Load { cursor: p[0].cursor.clone(), head, corner, size: [w, h], modes: told, four, block: false })
+    Some(Load { cursor: p[0].cursor.clone(), head, corner, size: [w, h], far, modes: told, four, block: false })
 }
 
 /// `do { .. } while (0)` and blocks without declarations, as their statements.
@@ -423,6 +486,22 @@ impl Values<'_> {
             env.insert(n.to_string(), v);
         }
     }
+    /// A local an `if` gives one of two values, taken as `c ? a : b`.
+    pub(super) fn chosen(&self, env: &mut Env, s: &S) -> bool {
+        if let Some((n, v)) = bounded(s, self.unit).filter(|(n, _)| self.locals.contains(*n)) {
+            self.set(env, n, &v);
+            return true;
+        }
+        let Some((c, n, a, b)) = one_of_two(s) else { return false };
+        let before = id(n);
+        if !self.locals.contains(n) || b.is_none() && !env.contains_key(n) {
+            return false;
+        }
+        let part = |e: &E| Box::new(self.known(env, e));
+        let v = E::Tern(part(c), part(a), part(b.unwrap_or(&before)));
+        self.set(env, n, &v);
+        true
+    }
     /// A `__pkt` block's words; what it does besides goes to `others`, or refuses it.
     pub(super) fn packet(&self, env: &mut Env, s: &S, mut others: Option<&mut Vec<S>>) -> Option<Packet> {
         let S::Block(b) = s else { return None };
@@ -433,8 +512,7 @@ impl Values<'_> {
         let S::Expr(E::Asg("=", cursor, _)) = step else { return None };
         let (mut w0, mut w1) = (None, None);
         for s in &b[2..] {
-            if let Some((n, v)) = bounded(s, self.unit) {
-                self.set(env, n, &v);
+            if self.chosen(env, s) {
                 continue;
             }
             match s {
@@ -512,8 +590,7 @@ impl Pass<'_> {
                     continue;
                 }
             }
-            if let Some((n, v)) = bounded(&s, self.values.unit).filter(|(n, _)| self.values.locals.contains(*n)) {
-                self.values.set(env, n, &v);
+            if self.values.chosen(env, &s) {
                 out.push(s);
                 continue;
             }
@@ -524,7 +601,7 @@ impl Pass<'_> {
                     let last = run.len() - 7;
                     let words: Vec<Packet> = run.split_off(last).into_iter().map(|(at, p)| { run.push((at, Packet { cursor: num(0), w0: num(0), w1: num(0) })); p }).collect();
                     if let Some(mut load) = decoded(&words, self.values.unit, &|_| false) {
-                        for e in load.head.iter_mut().chain(&mut load.corner).chain(load.size.iter_mut().map(|s| &mut s.0)) {
+                        for e in load.head.iter_mut().chain(&mut load.corner).chain(load.size.iter_mut().map(|s| &mut s.0)).chain(load.far.iter_mut().flatten()) {
                             *e = self.values.named(e.clone(), env);
                         }
                         let at: BTreeSet<usize> = run[last..].iter().map(|r| r.0).collect();
@@ -565,11 +642,22 @@ fn holds(s: &S) -> usize {
     n
 }
 
+/// `if (c) { n = a; }` or `if (c) { n = a; } else { n = b; }`.
+fn one_of_two(s: &S) -> Option<(&E, &str, &E, Option<&E>)> {
+    let S::If(c, body, other) = s else { return None };
+    let [set] = body.as_slice() else { return None };
+    let (n, a) = sets(set).filter(|(_, v)| !effects(v) && !effects(c))?;
+    let b = match other.as_slice() {
+        [] => None,
+        [set] => Some(sets(set).filter(|(m, v)| *m == n && !effects(v))?.1),
+        _ => return None,
+    };
+    Some((c, n, a, b))
+}
+
 /// `if (n > K) { n = K; }`, whatever it compares, as the local and how often the condition reads it.
 pub(super) fn own_bound(s: &S) -> Option<(&str, usize)> {
-    let S::If(c, body, other) = s else { return None };
-    let ([set], true) = (body.as_slice(), other.is_empty() && !effects(c)) else { return None };
-    let (n, _) = sets(set).filter(|(_, v)| !effects(v))?;
+    let (c, n, _, _) = one_of_two(s)?;
     let mut reads = 0;
     walk(c, &mut |e| reads += usize::from(matches!(e, E::Id(x) if x == n)));
     Some((n, reads))
@@ -641,6 +729,16 @@ fn call(l: &Load, area: [E; 4]) -> S {
     S::Expr(E::Call(Box::new(id(&name)), args))
 }
 
+/// Drops the `if`s that only set locals nothing reads any more.
+fn emptied(body: &mut Vec<S>) {
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            emptied(b);
+        }
+    }
+    body.retain(|s| !matches!(s, S::If(c, a, b) if a.is_empty() && b.is_empty() && !effects(c)));
+}
+
 fn child(loads: &[Load], body: &[S], names: &BTreeSet<String>, unsigned: bool, height_first: bool) -> Vec<S> {
     let mut body = body.to_vec();
     let sizes: Vec<String> = loads.iter().map(|l| l.size.iter().map(|(e, _)| alike(e)).collect()).collect();
@@ -652,7 +750,7 @@ fn child(loads: &[Load], body: &[S], names: &BTreeSet<String>, unsigned: bool, h
         .iter()
         .map(|l| {
             let corner = |k: usize| if unsigned && !matches!(l.corner[k], E::Num(..)) { E::Cast(Ty::of("u32"), Box::new(l.corner[k].clone())) } else { l.corner[k].clone() };
-            let far = |k: usize| bin("+", corner(k), if l.size[k].1 { id(locals[k]) } else { l.size[k].0.clone() });
+            let far = |k: usize| if let Some(e) = &l.far[k] { e.clone() } else { bin("+", corner(k), if l.size[k].1 { id(locals[k]) } else { l.size[k].0.clone() }) };
             let mut out = if shared { vec![] } else { settings(l) };
             out.push(call(l, [corner(0), corner(1), far(0), far(1)]));
             out
@@ -667,6 +765,7 @@ fn child(loads: &[Load], body: &[S], names: &BTreeSet<String>, unsigned: bool, h
         let before = body.clone();
         self_read(&mut body, names);
         unread(&mut body, names);
+        emptied(&mut body);
         if body == before {
             break;
         }
@@ -842,12 +941,15 @@ impl Paths<'_> {
         let packets: Vec<Packet> = (0..end / 8).map(|k| Packet { cursor: id(self.cursor), w0: words[&(k * 8)].clone(), w1: words[&(k * 8 + 4)].clone() }).collect();
         let unset = |e: &E| self.types.keys().any(|n| n != self.cursor && uses(e, n));
         let loads: Vec<Load> = packets.chunks(7).map(|p| decoded(p, self.unit, &unset)).collect::<Option<_>>()?;
-        let read = |l: &Load| l.head.iter().chain(&l.corner).chain(l.size.iter().map(|s| &s.0)).any(unset);
+        let read = |l: &Load| l.head.iter().chain(&l.corner).chain(l.size.iter().map(|s| &s.0)).chain(l.far.iter().flatten()).any(unset);
         (!loads.iter().any(read)).then_some(loads)
     }
     fn arm(&self, words: &BTreeMap<i64, E>, end: i64) -> Option<Vec<S>> {
         let area = |l: &Load| {
             let far = |k: usize| {
+                if let Some(e) = &l.far[k] {
+                    return e.clone();
+                }
                 let size = if l.size[k].1 { E::Cast(Ty::of("u16"), Box::new(l.size[k].0.clone())) } else { l.size[k].0.clone() };
                 if matches!(l.corner[k], E::Num(0, _)) { size } else { bin("+", l.corner[k].clone(), size) }
             };
@@ -921,8 +1023,8 @@ impl Paths<'_> {
     }
 }
 
-/// Parameters every use of which narrows them, with the type they are narrowed to, and the uses without it.
-fn narrowed(body: &mut Vec<S>, func: &Func, u: &Unit) -> Vec<(String, &'static str)> {
+/// Parameters every use of which (or one at least) narrows them, with the type they are narrowed to, and the uses without it.
+fn narrowed(body: &mut Vec<S>, func: &Func, u: &Unit, every: bool) -> Vec<(String, &'static str)> {
     let kind = |e: &E| -> Option<(String, &'static str)> {
         match e {
             E::Cast(t, a) if t.ptr == 0 => match (&**a, t.base.as_str()) {
@@ -941,7 +1043,8 @@ fn narrowed(body: &mut Vec<S>, func: &Func, u: &Unit) -> Vec<(String, &'static s
         }
     };
     let mut out = vec![];
-    for p in func.params.iter().filter(|p| p.ty.ptr == 0 && matches!(p.ty.base.as_str(), "s32" | "u32" | "int")) {
+    for p in func.params.iter().filter(|p| p.ty.ptr == 0) {
+        let wide = matches!(p.ty.base.as_str(), "s32" | "u32" | "int");
         let (mut all, mut to) = (0, BTreeMap::new());
         each_expr(body, &mut |e| {
             all += usize::from(matches!(e, E::Id(n) if *n == p.name));
@@ -950,7 +1053,7 @@ fn narrowed(body: &mut Vec<S>, func: &Func, u: &Unit) -> Vec<(String, &'static s
             }
         });
         if let (1, Some((t, n))) = (to.len(), to.iter().next()) {
-            if *n == all {
+            if wide && (*n == all || !every) || p.ty.base == **t {
                 out.push((p.name.clone(), *t));
             }
         }
@@ -965,6 +1068,14 @@ fn narrowed(body: &mut Vec<S>, func: &Func, u: &Unit) -> Vec<(String, &'static s
         go(e, &kind, &out)
     });
     out
+}
+
+/// A signature with these parameters' types.
+fn declared(signature: &str, to: &[(String, &str)]) -> String {
+    to.iter().fold(signature.to_string(), |text, (n, t)| {
+        let at = super::rx(&[&cs(&format!(r"\b(?:s32|u32|int)(\s+){n}\b(?=\s*[,)])"))], 0);
+        super::csource::sub_with(&at, &cs(&text), |_, _| cs(&format!("{t} {n}"))).iter().collect()
+    })
 }
 
 fn returned(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(Text, Text)>> {
@@ -985,13 +1096,9 @@ fn returned(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(Text
     let mut body = p.switch(&path).or_else(|| p.tree(&path)).filter(|b| !b.is_empty())?;
     body.push(S::Return(Some(id(&cursor.name))));
     let mut slim = body.clone();
-    let to = narrowed(&mut slim, &func, &unit);
+    let to = narrowed(&mut slim, &func, &unit, true);
     let signature: String = source[func.start..opening].iter().collect();
-    let mut narrow = signature.clone();
-    for (n, t) in &to {
-        let at = super::rx(&[&cs(&format!(r"\b(?:s32|u32|int)(\s+){}\b(?=\s*[,)])", n))], 0);
-        narrow = super::csource::sub_with(&at, &cs(&narrow), |_, _| cs(&format!("{t} {n}"))).iter().collect();
-    }
+    let narrow = declared(&signature, &to);
     let mut out = vec![];
     for (signature, mut body) in [(narrow, slim), (signature, body)].into_iter().skip(usize::from(to.is_empty())) {
         as_fields(&mut body, &source.iter().collect::<String>());
@@ -1036,24 +1143,28 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let mut body = pass.list(flat(func.body.clone()), &mut Env::new());
         let loads = pass.loads;
         // a tile's arguments are written out at each use in the source, which is where its words come from
-        if loads.is_empty() || keep && loads.iter().any(|l| !l.block) {
+        if loads.is_empty() || keep && loads.iter().all(|l| !l.block) {
             break;
         }
         shared_ends(&mut body, &mut 0);
         for (unsigned, height_first) in [(true, true), (false, true), (true, false), (false, false)] {
-            let mut body = child(&loads, &body, &locals, unsigned, height_first);
-            as_fields(&mut body, &text);
-            let mut t: String = source[..func.start].iter().collect();
-            let mut printed = String::new();
-            print(&body, 1, &mut printed);
-            t.push_str(&macros(&printed));
-            t.extend(&source[func.start..opening]);
-            t.push_str("{\n");
-            t.push_str(&printed);
-            t.push('}');
-            t.extend(&source[func.end..]);
-            if seen.insert(t.clone()) {
-                out.push((cs(FAMILY), cs(&t)));
+            let wide = child(&loads, &body, &locals, unsigned, height_first);
+            let mut slim = wide.clone();
+            let to = narrowed(&mut slim, &func, &unit, false);
+            for (mut body, to) in [(slim, to), (wide, vec![])] {
+                as_fields(&mut body, &text);
+                let mut t: String = source[..func.start].iter().collect();
+                let mut printed = String::new();
+                print(&body, 1, &mut printed);
+                t.push_str(&macros(&printed));
+                t.push_str(&declared(&source[func.start..opening].iter().collect::<String>(), &to));
+                t.push_str("{\n");
+                t.push_str(&printed);
+                t.push('}');
+                t.extend(&source[func.end..]);
+                if seen.insert(t.clone()) {
+                    out.push((cs(FAMILY), cs(&t)));
+                }
             }
         }
     }
@@ -1106,8 +1217,8 @@ mod tests {
         for (a, b) in [("0x80200", "0x80100"), ("0xE6000000", "0xE8000000"), ("0xF2000000", "0xF3000000")] {
             assert!(variants(&cs(&draft(TAIL).replace(a, b)), &cs("f"), &[]).is_empty(), "{b}");
         }
-        // the far corner isn't read from the near one
-        assert!(variants(&cs(&draft(&TAIL.replace("r->s + n", "h + n"))), &cs("f"), &[]).is_empty());
+        // the tile drawn with has another palette mode than the one it is loaded through
+        assert!(variants(&cs(&draft(TAIL).replacen("0x80200", "0x80210", 1)), &cs("f"), &[]).is_empty());
     }
 
     #[test]
@@ -1126,11 +1237,38 @@ mod tests {
         let found = variants(&cs(&draft), &cs("f"), &[]);
         assert_eq!(found.len(), 1);
         let text = found[0].1.iter().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(text.contains("s32 h) { __LoadTextureBlock(G, (s32) im->data, fmt, 2, 1, 1, 0, ((u32) (im->w * h) >> 1) - 1, 0, im->w >> 3, im->w - 1, h - 1, 0, 2, 2, 0, 0, 0, 0); }"), "{text}");
+        assert!(text.contains("s32 h) { __LoadTextureBlock(G, (s32) im->data, fmt, 2, 1, 1, 0, ((u32) (im->w * h) >> 1) - 1, 0, im->w >> 3, 0, 0, im->w - 1, h - 1, 0, 2, 2, 0, 0, 0, 0); }"), "{text}");
         // a highest texel without the SDK's bound, or bounded elsewhere
         for (a, b) in [("if (n >= 0x800U) { n = 0x7FF; }", ""), ("0x800U", "0x400U")] {
             assert!(variants(&cs(&draft.replace(a, b)), &cs("f"), &[]).is_empty(), "{b}");
         }
+    }
+
+    #[test]
+    fn a_block_load_spelled_out_in_cases_is_one_macro() {
+        let packet = |a: &str, b: &str| format!("{{ __Packet *__pkt = (__Packet *) G; G = (void *) (__pkt + 1); __pkt->w0 = {a}; __pkt->w1 = {b}; }}\n");
+        let mask = "((m & 0xF) << 0xE)";
+        let words = [
+            packet("0xFD100000", "image"),
+            packet("0xF5100000", &format!("(s32) ({mask} | 0x07000000)")),
+            packet("0xE6000000", "0"),
+            "{ __Packet *__pkt = (__Packet *) G; G = (void *) (__pkt + 1); __pkt->w0 = 0xF3000000;
+                a = w & 0xFFFF; b = a; if (a < 0) { b = a + 3; } b = b >> 2; c = 0x800; if (b > 0) { c = b + 0x7FF; }
+                n = a * (h & 0xFFFF) - 1; if (n >= 0x800) { n = 0x7FF; }
+                d = a; if (a < 0) { d = a + 3; } d = d >> 2;
+                if (d <= 0) { e = c & 0xFFF; } else { e = (c / d) & 0xFFF; }
+                __pkt->w1 = (s32) (((n & 0xFFF) << 0xC) | 0x07000000 | e); }\n".into(),
+            packet("0xE7000000", "0"),
+            packet("(s32) (((((s32) ((w & 0xFFFF) * 2 + 7) >> 3) & 0x1FF) << 9) | 0xF5100000)", &format!("(s32) (((p & 0xF) << 0x14) | {mask})")),
+            packet("(s32) ((((x * 4) & 0xFFF) << 0xC) | (((y * 4) & 0xFFF) | 0xF2000000))", "(s32) ((((x + (w & 0xFFFF) - 1) * 4) & 0xFFF) << 0xC | (((y + (h & 0xFFFF) - 1) * 4) & 0xFFF))"),
+        ];
+        let draft = format!("typedef struct {{ s32 w0; s32 w1; }} __Packet;\nextern void *G;\nvoid f(s32 image, s32 w, s32 h, s32 x, s32 y, s32 m, s32 p) {{\n    s32 a; s32 b; s32 c; s32 d; s32 e; s32 n;\n    {}}}\n", words.concat());
+        let made = |t: &str| variants(&cs(t), &cs("f"), &[]).into_iter().map(|(_, t)| t.iter().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>();
+        let found = made(&draft);
+        // the mask is no constant, the step's four cases are one division, and the copies and their ifs are gone
+        assert!(found[0].contains("void f(s32 image, u16 w, u16 h, s32 x, s32 y, s32 m, s32 p) { __LoadTextureBlock(G, image, 0, 2, 2, 1, 0, w * h - 1, __TILE_DXT(w / 4), (s32) (w * 2 + 7) >> 3, x, y, x + w - 1, y + h - 1, p, 0, 0, 0, m, 0, 0); }"), "{found:?}");
+        // another rounding is another step: it stays as the draft has it
+        assert!(made(&draft.replace("0x7FF; }\n", "0x7FE; }\n").replace("b + 0x7FF", "b + 0x7FE")).iter().all(|t| !t.contains("__TILE_DXT(w")));
     }
 
     #[test]
