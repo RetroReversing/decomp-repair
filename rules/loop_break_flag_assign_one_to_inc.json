@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "loop_break_flag_assign_one_to_inc",
+  "description": "A boolean loop flag initialized to `0` (`flag = 0;`) and set with `flag = 1;` directly before `break;` inside a loop, rewritten as `flag++;` when the target MIPS assembly increments a register by 1 in place in a jump delay slot (`j L; addiu $r, $r, 0x1`). In KMC GCC 2.7.2, `flag = 1;` emits `addiu $s3, $zero, 1`, while `flag++;` preserves `addiu $s3, $s3, 1`. Case: N64 `func_80036494` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 373 instructions): 5 -> 0.",
+  "families": [
+    "loop_break_flag_assign_one_to_inc",
+    "loop_break_flag_assign_one_to_inc_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<f>@IDENT@) = 1;(?P<gap>\\s*)break;",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{f} = 0;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{f} (?:=(?! 0;)|\\|=|\\+=|\\+\\+|--)"
+          }
+        },
+        {
+          "asm_matches": "^j\\s+\\S+\\s*\\naddiu\\s+(?P<r>\\$[a-z0-9]+),\\s*(?P=r),\\s*(?:0x)?1\\b"
+        }
+      ],
+      "replace": "{lead}{f}++;{gap}break;"
+    }
+  ],
+  "children": {
+    "all": "loop_break_flag_assign_one_to_inc",
+    "each": {
+      "family": "loop_break_flag_assign_one_to_inc_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
