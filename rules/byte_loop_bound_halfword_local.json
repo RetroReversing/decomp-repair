@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "byte_loop_bound_halfword_local",
+  "description": "A loop's bound in a `u8` local, compared as `i < (s32) n` or `i >= (s32) n` with a halfword counter: `u8 n; .. n = E;` becomes `s16 n; .. n = (u8)(E);`. The value is the same, but GCC masks a byte local again where the loop reads it (`andi $a0, $t1, 0xFF`), and the target copies the register (`move $a0, $t1`). An int local (byte_local_widened_masked_assign) gives other registers here: 220 against 0. Only a local with that one assignment, no other write, no increment and no address taken is changed. Case: a two-level table's flag setter (KMC GCC 2.7.2 -O2), the last step from m2c's draft: 200 -> 0.",
+  "families": [
+    "byte_loop_bound_halfword_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]+)(?:u8|unsigned char) (?P<v>@IDENT@);\\n(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)^(?P<l2>[ \\t]+)(?P=v) = (?P<rhs>[^;\\n]+);$(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:[-+*/%|&^]|<<|>>)?=[^=])(?![\\s\\S]*(?:\\+\\+|--)[ \\t]*(?P=v)\\b)(?![\\s\\S]*\\b(?P=v)[ \\t]*(?:\\+\\+|--))(?![\\s\\S]*&[ \\t]*(?P=v)\\b)(?=[\\s\\S]*\\b@IDENT@ (?:<|>=) \\(s32\\) (?P=v)\\b)",
+      "replace": "{l1}s16 {v};\n{mid}{l2}{v} = (u8)({rhs});"
+    }
+  ],
+  "children": {
+    "all": "byte_loop_bound_halfword_local"
+  }
+}
