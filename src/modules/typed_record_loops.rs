@@ -3015,7 +3015,10 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     let count = counters(&body, &p.cx, o.cursors);
     let mut wide = halfword_counters(&mut body, p, &count);
     wide.extend(whole);
-    let mut found = Finder { cx: &p.cx, counters: &count, trips: BTreeMap::new(), out: vec![], stored: false };
+    // a number that is only ever a comparison, `k = x != 1;`, is one of two
+    let choice = |e: &E| matches!(e, E::Bin("==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||", ..) | E::Un("!", _) | E::Num(0 | 1, _));
+    let two: BTreeMap<String, i64> = assigned(&body, &p.cx).into_iter().filter(|(n, v)| !count.contains(n) && v.iter().all(|x| choice(&x.1)) && v.iter().any(|x| !matches!(x.1, E::Num(..)))).map(|(n, _)| (n, 2)).collect();
+    let mut found = Finder { cx: &p.cx, counters: &count, trips: two, out: vec![], stored: false };
     found.list(&body);
     let acc = found.out;
     // what is read through `p = &t[i]` is a member of `t`
@@ -4791,6 +4794,6 @@ void func_1(void *arg0) {
     } while ((u32) var_s1 < (u32) ((s8 *)temp_s6 + 0x3C));
 }
 "#, "");
-        assert!(made.iter().any(|t| t.contains("i < 3") && t.contains("temp_s6->unk4, ") && t.contains(" unk8[3];") && t.contains("temp_s6->unk8[i].unk0 != 1") && t.contains("[k + 2] != 0") && !t.contains("var_s1")), "{made:#?}");
+        assert!(made.iter().any(|t| t.contains("i < 3") && t.contains("temp_s6->unk4, ") && t.contains(" unk8[3];") && t.contains("temp_s6->unk8[i].unk0 != 1") && t.contains(".unk4[k]") && t.contains(".unkC[k] != 0") && !t.contains("var_s1")), "{made:#?}");
     }
 }
