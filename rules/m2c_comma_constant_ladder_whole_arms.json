@@ -1,0 +1,45 @@
+{
+ "schema": 1,
+ "id": "m2c_comma_constant_ladder_whole_arms",
+ "description": "m2c's `||` ladder that picks a constant in commas, `v = K0; if ((A) || (v = K1, (B)) || (v = K2, (C))) { *p = v; *q = -1; }`, written as the ladder the source had, one whole arm a test: `if (A) { *p = K0; *q = -1; } else if (B) { *p = K1; *q = -1; } ..`. GCC 2.7.2 merges the equal tails after register allocation; the target shows it by each `li $v0, K` in the slot of the branch that tests the next bit, all branching to one block of stores, and by a second block when cse's path of ten branches ends and a constant is no longer known in a register. Any `else` stays as it is. Case: the button ladder of an 891-instruction N64 menu drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), ten tests and then three in the `else`, 1305 -> 0 with this step.",
+ "families": [
+  "m2c_comma_constant_ladder_whole_arms"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<k>-?\\w+);\\n[ \\t]*if \\((?P<a>@PARENS@)(?P<rest> \\|\\| \\((?P=v) = [^;{}\\n]+)\\) \\{\\n(?P<pre>[^{}]*?)(?<![\\w.>])(?P=v)\\b(?P<post>[^{}]*)\\}",
+   "where": [
+    {
+     "group_lacks": {
+      "group": "post",
+      "word": "{v}"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "a",
+      "word": "{v}"
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "group": "rest",
+     "match": " \\|\\| \\({v} = (?P<n>-?\\w+), \\((?P<c>[^,;{}|]+)\\)\\)(?= \\|\\||$)",
+     "replace": " else if ({c}) {\n{ind}    {pre} {n}{post}\n{ind}}"
+    }
+   ],
+   "must_vanish": [
+    "v"
+   ],
+   "replace": "{ind}if {a} {\n{pre}{k}{post}}{rest}"
+  }
+ ],
+ "children": {
+  "all": "m2c_comma_constant_ladder_whole_arms"
+ }
+}
