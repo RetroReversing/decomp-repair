@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "reuse_local_for_guard_call_before_pair_test",
+  "families": [
+    "reuse_local_for_guard_call_before_pair_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites `if ((f1(...) == 0) && cond) { body } x = f2(...); f3((x != K1) & (x != K2));` as `x = f1(...); if (x == 0 && cond) { body } x = f2(...); f3((x != K1) & (x != K2));` when the MIPS target moves `f2`'s return value from `$v0` to `$a0` ahead of the two `xori`/`sltu` tests. On KMC GCC 2.7.2 `-O2 -g`, reusing `x` for the earlier guard call changes its register allocation class to `$a0` without disturbing an earlier dispatch register (`$v1`). Case: rainbow-six `func_8004E9A4` (68 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `u1_case0_goto.c` 125 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "xori",
+        "sltu",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\(\\((?P<f1>@IDENT@\\([^;\\n{}]+\\))[ \\t]*==[ \\t]*0\\)[ \\t]*&&[ \\t]*\\((?P<cond>[^;\\n{}]+)\\)\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[\\s\\S]*?\\n(?P=ind)\\})[ \\t]*\\n(?P=ind)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<f2>@IDENT@)\\(",
+      "where": [
+        {
+          "asm_matches": "jal[ \\t]+{f2}\\n[^\\n]+\\n(?:addu[ \\t]+\\$a0,[ \\t]*\\$v0,[ \\t]*\\$zero|move[ \\t]+\\$a0,[ \\t]*\\$v0)\\nxori[ \\t]+\\$\\w+,[ \\t]*\\$a0,"
+        }
+      ],
+      "replace": "{ind}{x} = {f1};\n{ind}if ({x} == 0 && {cond}) {\n{body}\n{ind}{x} = {f2}("
+    }
+  ],
+  "children": {
+    "all": "reuse_local_for_guard_call_before_pair_test"
+  }
+}
