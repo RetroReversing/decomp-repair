@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "call_sign_flag_arm_return_one",
+  "description": "`if (A) { v = 1; } else { t = f(); v = (u32) ((0 - t) | t) >> 0x1F; } return v;` (m2c's join of a two-predicate test) was two early returns: `if (A) { return 1; } if (f() != 0) { return 1; } return 0;`. GCC still makes the second test branchless (`rsbs; orrs; lsrs #31`), but with its own `adds r3, r0, #0` copy and the result built in r0. agbcc-family Thumb, gcc-3.0-gba -O2: a 20-instruction character-class predicate, 115 -> 0.",
+  "families": [
+    "call_sign_flag_arm_return_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{}\\n]+)\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*1\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^;{}]*\\))\\s*;\\s*(?P=v)\\s*=\\s*\\(u32\\)\\s*\\(\\(0\\s*-\\s*(?P=t)\\)\\s*\\|\\s*(?P=t)\\)\\s*>>\\s*0x1F\\s*;\\s*\\}\\s*return\\s+(?P=v)\\s*;",
+      "replace": "{lead}if ({c}) {\n{lead}    return 1;\n{lead}}\n{lead}if ({call} != 0) {\n{lead}    return 1;\n{lead}}\n{lead}return 0;"
+    }
+  ],
+  "children": {
+    "all": "call_sign_flag_arm_return_one"
+  }
+}
