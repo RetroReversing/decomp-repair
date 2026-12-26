@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "repeated_else_arm_row_values",
+  "description": "The second of two arms, which stores a float constant, two zeros and three members of a table's row (some negated) and ends in one more tested store, written as two arms with the same body: `if (p == 1) { .. } else if (p == 2) { S } else { S }`. In each copy the row is read through a pointer that is not const into locals of that copy, before any store, and the constant goes through a local both copies share. The second jump pass joins the two copies and drops the test, so the target shows one arm and no compare. Three things in the target ask for it. All three row loads stand above the two `sw $zero`: a load from a const table is free to sink below a store, so the reads are not const. The constant's register comes after the row's: a value set in one block goes to local-alloc, where the constant ($f2) beats the middle member ($f3) by an insn of life; set in both copies it is global, and gets what the locals leave ($f3). The later constant is in $f0, so the shared local is not the one the last store uses. SN GCC 2.8.1 (sn-n64-281 -G0 -mips3 -O2 -mfp64), an N64 spawn function of 119 instructions: 20 -> 0. The constant copied once per arm but with the const reads 445, the arm repeated without the locals 20, the locals without the repeat 15 with literals and 20 with the best's address reads.",
+  "families": [
+    "repeated_else_arm_row_values"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<p>@IDENT@) == (?P<n>[0-9]+)\\) \\{(?P<first>@BODY@)\\} else \\{\\s*f32 (?P<c>@IDENT@) = (?P<k>(?:\\*\\s*\\(f32 \\*\\)\\s*0[xX][0-9A-Fa-f]+|-?[0-9]+\\.[0-9]*f));\\s*(?P<e>@IDENT@)->(?P<z1>[\\w.]+) = 0(?:\\.0f)?;\\s*(?P=e)->(?P<z2>[\\w.]+) = 0(?:\\.0f)?;\\s*(?P=e)->(?P<dx>[\\w.]+) = (?P<sx>-?)(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<mx>@IDENT@);\\s*(?P=e)->(?P<dc>[\\w.]+) = (?P=c);\\s*(?P=e)->(?P<dy>[\\w.]+) = (?P<sy>-?)(?P=t)\\[(?P=i)\\]\\.(?P<my>@IDENT@);\\s*(?P=e)->(?P<dz>[\\w.]+) = (?P<sz>-?)(?P=t)\\[(?P=i)\\]\\.(?P<mz>@IDENT@);\\s*(?P<tail>if \\((?P=i) == (?:0[xX])?[0-9A-Fa-f]+\\) \\{\\s*(?P=e)->[\\w.]+ = (?:\\*\\s*\\(f32 \\*\\)\\s*0[xX][0-9A-Fa-f]+|-?[0-9]+\\.[0-9]*f);\\s*\\}\\s*)?\\}(?!\\s*else\\b)",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "dx",
+            "from": [
+              "dy",
+              "dz",
+              "dc"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<rec>\\w+) \\[[^\\]]*\\]"
+          }
+        }
+      ],
+      "declare": "f32 __shared_{c};",
+      "replace": "{lead}if ({p} == {n}) {{first}} else if ({p} == {=n + 1}) {\n{lead}    f32 __x;\n{lead}    f32 __y;\n{lead}    f32 __z;\n{lead}    __shared_{c} = {k};\n{lead}    __x = {sx}(({type_of:rec} *){t})[{i}].{mx};\n{lead}    __y = {sy}(({type_of:rec} *){t})[{i}].{my};\n{lead}    __z = {sz}(({type_of:rec} *){t})[{i}].{mz};\n{lead}    {e}->{z1} = 0;\n{lead}    {e}->{dc} = __shared_{c};\n{lead}    {e}->{z2} = 0;\n{lead}    {e}->{dx} = __x;\n{lead}    {e}->{dy} = __y;\n{lead}    {e}->{dz} = __z;\n{lead}    {tail:strip}\n{lead}} else {\n{lead}    f32 __x;\n{lead}    f32 __y;\n{lead}    f32 __z;\n{lead}    __shared_{c} = {k};\n{lead}    __x = {sx}(({type_of:rec} *){t})[{i}].{mx};\n{lead}    __y = {sy}(({type_of:rec} *){t})[{i}].{my};\n{lead}    __z = {sz}(({type_of:rec} *){t})[{i}].{mz};\n{lead}    {e}->{z1} = 0;\n{lead}    {e}->{dc} = __shared_{c};\n{lead}    {e}->{z2} = 0;\n{lead}    {e}->{dx} = __x;\n{lead}    {e}->{dy} = __y;\n{lead}    {e}->{dz} = __z;\n{lead}    {tail:strip}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "repeated_else_arm_row_values"
+  }
+}
