@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "scaled_matrix_copy_two_cursors",
+  "description": "The upper three rows of a 4x4 matrix copied to another with their first three columns scaled, `out[r][c] = m[r][c] * k;` twelve times (in each arm of an if with different scales), then row 3 written: the source stepped two cursors, `*d++ = *s++ * k;`, and went on with `d` for the last row. The target shows it by forming the address of element [3][0] in every arm (`addiu $v0, $sp, K`) and stepping it by 4 between the last row's stores. Case: a 630-instruction N64 skeleton walker (KMC GCC 2.7.2 -O2 -mips3), 1522 -> 0.",
+  "families": [
+    "scaled_matrix_copy_two_cursors"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@)\\[0\\]\\[0\\] = (?P<m>@IDENT@)\\[0\\]\\[0\\] \\* (?P<k>[\\w.]+);\\n[ \\t]*(?P=o)\\[0\\]\\[1\\] = (?P=m)\\[0\\]\\[1\\] \\* (?P=k);\\n[ \\t]*(?P=o)\\[0\\]\\[2\\] = (?P=m)\\[0\\]\\[2\\] \\* (?P=k);\\n[ \\t]*(?P=o)\\[0\\]\\[3\\] = (?P=m)\\[0\\]\\[3\\];\\n[ \\t]*(?P=o)\\[1\\]\\[0\\] = (?P=m)\\[1\\]\\[0\\] \\* (?P=k);\\n[ \\t]*(?P=o)\\[1\\]\\[1\\] = (?P=m)\\[1\\]\\[1\\] \\* (?P=k);\\n[ \\t]*(?P=o)\\[1\\]\\[2\\] = (?P=m)\\[1\\]\\[2\\] \\* (?P=k);\\n[ \\t]*(?P=o)\\[1\\]\\[3\\] = (?P=m)\\[1\\]\\[3\\];\\n[ \\t]*(?P=o)\\[2\\]\\[0\\] = (?P=m)\\[2\\]\\[0\\] \\* (?P=k);\\n[ \\t]*(?P=o)\\[2\\]\\[1\\] = (?P=m)\\[2\\]\\[1\\] \\* (?P=k);\\n[ \\t]*(?P=o)\\[2\\]\\[2\\] = (?P=m)\\[2\\]\\[2\\] \\* (?P=k);\\n[ \\t]*(?P=o)\\[2\\]\\[3\\] = (?P=m)\\[2\\]\\[3\\];",
+      "declare": "f32 *__dst, *__src;",
+      "replace": "{lead}__dst = &{o}[0][0];\n{lead}__src = &{m}[0][0];\n{lead}*__dst++ = *__src++ * {k};\n{lead}*__dst++ = *__src++ * {k};\n{lead}*__dst++ = *__src++ * {k};\n{lead}*__dst++ = *__src++;\n{lead}*__dst++ = *__src++ * {k};\n{lead}*__dst++ = *__src++ * {k};\n{lead}*__dst++ = *__src++ * {k};\n{lead}*__dst++ = *__src++;\n{lead}*__dst++ = *__src++ * {k};\n{lead}*__dst++ = *__src++ * {k};\n{lead}*__dst++ = *__src++ * {k};\n{lead}*__dst++ = *__src++;"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)@SAME:o@\\[3\\]\\[0\\] = (?P<e0>[^;]+);\\n[ \\t]*@SAME:o@\\[3\\]\\[1\\] = (?P<e1>[^;]+);\\n[ \\t]*@SAME:o@\\[3\\]\\[2\\] = (?P<e2>[^;]+);\\n[ \\t]*@SAME:o@\\[3\\]\\[3\\] = (?P<e3>[^;]+);",
+      "replace": "{l2}*__dst++ = {e0};\n{l2}*__dst++ = {e1};\n{l2}*__dst++ = {e2};\n{l2}*__dst = {e3};"
+    }
+  ],
+  "children": {
+    "all": "scaled_matrix_copy_two_cursors"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "transform_rows_accumulated_by_column",
+  "description": "A point put through a matrix, `x = m00 * vx + m10 * vy + m20 * vz (+ m30);` and the same for y and z, one statement a row, where the target multiplies a whole column by vx, then one by vy, then one by vz: the source set the three sums from the first column and added the others, `x = m00 * vx; y = m01 * vx; z = m02 * vx; x += m10 * vy; ..`. In the function's own body or in a static inline helper it calls. Cases: a 630-instruction N64 skeleton walker (KMC GCC 2.7.2 -O2 -mips3) 772 -> 0; an unmatched function of another N64 game 12940 -> 11740.",
+  "families": [
+    "transform_rows_accumulated_by_column"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t0>f32 |float )?(?P<x0>@IDENT@) = \\(?(?P<a0>[\\w.\\[\\]>-]+) \\* (?P<v0>[\\w.\\[\\]>-]+)\\)? \\+ \\(?(?P<b0>[\\w.\\[\\]>-]+) \\* (?P<v1>[\\w.\\[\\]>-]+)\\)? \\+ \\(?(?P<c0>[\\w.\\[\\]>-]+) \\* (?P<v2>[\\w.\\[\\]>-]+)\\)? \\+ (?P<d0>[\\w.\\[\\]>-]+);\\n+[ \\t]*(?P<t1>f32 |float )?(?P<x1>@IDENT@) = \\(?(?P<a1>[\\w.\\[\\]>-]+) \\* (?P=v0)\\)? \\+ \\(?(?P<b1>[\\w.\\[\\]>-]+) \\* (?P=v1)\\)? \\+ \\(?(?P<c1>[\\w.\\[\\]>-]+) \\* (?P=v2)\\)? \\+ (?P<d1>[\\w.\\[\\]>-]+);\\n+[ \\t]*(?P<t2>f32 |float )?(?P<x2>@IDENT@) = \\(?(?P<a2>[\\w.\\[\\]>-]+) \\* (?P=v0)\\)? \\+ \\(?(?P<b2>[\\w.\\[\\]>-]+) \\* (?P=v1)\\)? \\+ \\(?(?P<c2>[\\w.\\[\\]>-]+) \\* (?P=v2)\\)? \\+ (?P<d2>[\\w.\\[\\]>-]+);",
+      "replace": "{lead}{t0}{x0} = {a0} * {v0};\n{lead}{t1}{x1} = {a1} * {v0};\n{lead}{t2}{x2} = {a2} * {v0};\n{lead}{x0} += {b0} * {v1};\n{lead}{x1} += {b1} * {v1};\n{lead}{x2} += {b2} * {v1};\n{lead}{x0} += {c0} * {v2};\n{lead}{x1} += {c1} * {v2};\n{lead}{x2} += {c2} * {v2};\n{lead}{x0} += {d0};\n{lead}{x1} += {d1};\n{lead}{x2} += {d2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t0>f32 |float )?(?P<x0>@IDENT@) = \\(?(?P<a0>[\\w.\\[\\]>-]+) \\* (?P<v0>[\\w.\\[\\]>-]+)\\)? \\+ \\(?(?P<b0>[\\w.\\[\\]>-]+) \\* (?P<v1>[\\w.\\[\\]>-]+)\\)? \\+ \\(?(?P<c0>[\\w.\\[\\]>-]+) \\* (?P<v2>[\\w.\\[\\]>-]+)\\)?;\\n+[ \\t]*(?P<t1>f32 |float )?(?P<x1>@IDENT@) = \\(?(?P<a1>[\\w.\\[\\]>-]+) \\* (?P=v0)\\)? \\+ \\(?(?P<b1>[\\w.\\[\\]>-]+) \\* (?P=v1)\\)? \\+ \\(?(?P<c1>[\\w.\\[\\]>-]+) \\* (?P=v2)\\)?;\\n+[ \\t]*(?P<t2>f32 |float )?(?P<x2>@IDENT@) = \\(?(?P<a2>[\\w.\\[\\]>-]+) \\* (?P=v0)\\)? \\+ \\(?(?P<b2>[\\w.\\[\\]>-]+) \\* (?P=v1)\\)? \\+ \\(?(?P<c2>[\\w.\\[\\]>-]+) \\* (?P=v2)\\)?;",
+      "replace": "{lead}{t0}{x0} = {a0} * {v0};\n{lead}{t1}{x1} = {a1} * {v0};\n{lead}{t2}{x2} = {a2} * {v0};\n{lead}{x0} += {b0} * {v1};\n{lead}{x1} += {b1} * {v1};\n{lead}{x2} += {b2} * {v1};\n{lead}{x0} += {c0} * {v2};\n{lead}{x1} += {c1} * {v2};\n{lead}{x2} += {c2} * {v2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t0>f32 |float )?(?P<x0>@IDENT@) = \\(?(?P<a0>[\\w.\\[\\]>-]+) \\* (?P<v0>[\\w.\\[\\]>-]+)\\)? \\+ \\(?(?P<b0>[\\w.\\[\\]>-]+) \\* (?P<v1>[\\w.\\[\\]>-]+)\\)? \\+ \\(?(?P<c0>[\\w.\\[\\]>-]+) \\* (?P<v2>[\\w.\\[\\]>-]+)\\)? \\+ (?P<d0>[\\w.\\[\\]>-]+);\\n+[ \\t]*(?P<t1>f32 |float )?(?P<x1>@IDENT@) = \\(?(?P<a1>[\\w.\\[\\]>-]+) \\* (?P=v0)\\)? \\+ \\(?(?P<b1>[\\w.\\[\\]>-]+) \\* (?P=v1)\\)? \\+ \\(?(?P<c1>[\\w.\\[\\]>-]+) \\* (?P=v2)\\)? \\+ (?P<d1>[\\w.\\[\\]>-]+);\\n+[ \\t]*(?P<t2>f32 |float )?(?P<x2>@IDENT@) = \\(?(?P<a2>[\\w.\\[\\]>-]+) \\* (?P=v0)\\)? \\+ \\(?(?P<b2>[\\w.\\[\\]>-]+) \\* (?P=v1)\\)? \\+ \\(?(?P<c2>[\\w.\\[\\]>-]+) \\* (?P=v2)\\)? \\+ (?P<d2>[\\w.\\[\\]>-]+);",
+      "replace": "{lead}{t0}{x0} = {a0} * {v0};\n{lead}{t1}{x1} = {a1} * {v0};\n{lead}{t2}{x2} = {a2} * {v0};\n{lead}{x0} += {b0} * {v1};\n{lead}{x1} += {b1} * {v1};\n{lead}{x2} += {b2} * {v1};\n{lead}{x0} += {c0} * {v2};\n{lead}{x1} += {c1} * {v2};\n{lead}{x2} += {c2} * {v2};\n{lead}{x0} += {d0};\n{lead}{x1} += {d1};\n{lead}{x2} += {d2};",
+      "in": "helpers"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t0>f32 |float )?(?P<x0>@IDENT@) = \\(?(?P<a0>[\\w.\\[\\]>-]+) \\* (?P<v0>[\\w.\\[\\]>-]+)\\)? \\+ \\(?(?P<b0>[\\w.\\[\\]>-]+) \\* (?P<v1>[\\w.\\[\\]>-]+)\\)? \\+ \\(?(?P<c0>[\\w.\\[\\]>-]+) \\* (?P<v2>[\\w.\\[\\]>-]+)\\)?;\\n+[ \\t]*(?P<t1>f32 |float )?(?P<x1>@IDENT@) = \\(?(?P<a1>[\\w.\\[\\]>-]+) \\* (?P=v0)\\)? \\+ \\(?(?P<b1>[\\w.\\[\\]>-]+) \\* (?P=v1)\\)? \\+ \\(?(?P<c1>[\\w.\\[\\]>-]+) \\* (?P=v2)\\)?;\\n+[ \\t]*(?P<t2>f32 |float )?(?P<x2>@IDENT@) = \\(?(?P<a2>[\\w.\\[\\]>-]+) \\* (?P=v0)\\)? \\+ \\(?(?P<b2>[\\w.\\[\\]>-]+) \\* (?P=v1)\\)? \\+ \\(?(?P<c2>[\\w.\\[\\]>-]+) \\* (?P=v2)\\)?;",
+      "replace": "{lead}{t0}{x0} = {a0} * {v0};\n{lead}{t1}{x1} = {a1} * {v0};\n{lead}{t2}{x2} = {a2} * {v0};\n{lead}{x0} += {b0} * {v1};\n{lead}{x1} += {b1} * {v1};\n{lead}{x2} += {b2} * {v1};\n{lead}{x0} += {c0} * {v2};\n{lead}{x1} += {c1} * {v2};\n{lead}{x2} += {c2} * {v2};",
+      "in": "helpers"
+    }
+  ],
+  "children": {
+    "all": "transform_rows_accumulated_by_column",
+    "each": {
+      "family": "transform_rows_accumulated_by_column",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
