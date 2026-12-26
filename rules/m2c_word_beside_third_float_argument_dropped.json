@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_word_beside_third_float_argument_dropped",
+  "description": "A call m2c gives a word it found in $a2 beside the float that belongs there, `f(x, y, M2C_BITWISE(f32, t), z)`: with the two leading floats in $f12 and $f14 the third goes to $a2 (`mfc1 $a2, $fN` before the `jal`), so `z` is the third argument and the word an address the callee never takes. Dropping the last argument instead, as a count of the callee's parameters does, passes the word. The callee's empty prototype gets its three `f32`. Case: an N64 camera path follower of 282 instructions (KMC GCC 2.7.2 -O2 -mips3), whose loop sums the lengths of a path's segments: 10720 -> 6167 on the draft.",
+  "families": [
+    "m2c_word_beside_third_float_argument_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<x>[^;{}\\n(),]+), (?P<y>[^;{}\\n(),]+), M2C_BITWISE\\(f32, (?P<w>@IDENT@)\\), (?P<z>@IDENT@)\\)",
+      "where": [
+        {
+          "asm_matches": "^mfc1 \\$a2, \\$f\\w+$"
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{f}({x}, {y}, {z})"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "(?P<n>\\bf32 @SAME:f@)\\(\\);",
+      "replace": "{n}(f32, f32, f32);"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_beside_third_float_argument_dropped"
+  }
+}
