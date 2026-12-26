@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "call_second_argument_saved_parameter",
+  "description": "A call written with one argument, `f(&G);`, where the target also passes one of the function's own parameters in $a1 from the saved register it was copied to at entry (`addu $s3, $a1, $zero` .. `jal f; addu $a1, $s3, $zero`): `f(&G, arg1);`, with f's one-parameter prototype opened to `()`. m2c drops the argument when the project's matched C of f takes one parameter, which can be exact although f passes a second one on untouched in $a1 (libultra's `alInit(g, c)` calling `alSynNew(&g->drvr, c)`). `call_arity_from_registers` adds only constants, `call_untouched_register_parameter` only a parameter still in its own register. Case: libultra's amCreateAudioMgr, 265 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "call_second_argument_saved_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<i>^[ \\t]*|[{;] )(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<a>(?:\\([^(),;{}]*\\) ?)?[^(),;{}]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addu \\$(?P<s>s[0-7]|fp), \\$a1, \\$zero$[\\s\\S]*^jal {f}\\naddu \\$a1, \\$(?P=s), \\$zero$"
+        }
+      ],
+      "replace": "{i}{f}({a}, arg1);"
+    },
+    {
+      "match": "(?P<i>^[ \\t]*|[{;] )(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<a>(?:\\([^(),;{}]*\\) ?)?[^(),;{}]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addu \\$(?P<s>s[0-7]|fp), \\$a0, \\$zero$[\\s\\S]*^jal {f}\\naddu \\$a1, \\$(?P=s), \\$zero$"
+        }
+      ],
+      "replace": "{i}{f}({a}, arg0);"
+    },
+    {
+      "match": "(?P<i>^[ \\t]*|[{;] )(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<a>(?:\\([^(),;{}]*\\) ?)?[^(),;{}]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addu \\$(?P<s>s[0-7]|fp), \\$a2, \\$zero$[\\s\\S]*^jal {f}\\naddu \\$a1, \\$(?P=s), \\$zero$"
+        }
+      ],
+      "replace": "{i}{f}({a}, arg2);"
+    },
+    {
+      "match": "(?P<i>^[ \\t]*|[{;] )(?P<f>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<a>(?:\\([^(),;{}]*\\) ?)?[^(),;{}]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^addu \\$(?P<s>s[0-7]|fp), \\$a3, \\$zero$[\\s\\S]*^jal {f}\\naddu \\$a1, \\$(?P=s), \\$zero$"
+        }
+      ],
+      "replace": "{i}{f}({a}, arg3);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>(?:extern )?(?:void|s32|int|M2C_UNK|\\?) )@SAME:f@\\([^,;()]+\\);",
+      "replace": "{h}{same:f}();"
+    }
+  ],
+  "children": {
+    "all": "call_second_argument_saved_parameter"
+  }
+}
