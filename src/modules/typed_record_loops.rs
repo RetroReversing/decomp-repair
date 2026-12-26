@@ -2931,6 +2931,13 @@ fn write(source: &[char], p: &Prepared, body: &[S], layout: &Layout) -> Option<T
     Some(cs(&out))
 }
 
+/// `*(T *) (table + index * stride + K)`: a member of one row, or the row's address set apart.
+fn product_row(e: &E, cx: &Cx) -> bool {
+    let (E::Un("*", a) | E::Asg("=", _, a)) = e else { return false };
+    let l = cx.lin(a);
+    l.t.iter().any(|a| a.1 == 1 && matches!(a.0, E::Un("&", _))) && l.t.iter().any(|a| a.1 > 4)
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let name: String = name.iter().collect();
     let asm: String = asm.iter().collect();
@@ -2939,10 +2946,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let mut nested = 0;
     each(&structure(p.body.clone()), &mut |s| nested += matches!(s, S::Loop(_)) as usize);
     // the work grows with both: a big function gets the likeliest forms only, a huge one none
-    let work = nested * size(&p.body);
+    let work = nested.max(1) * size(&p.body);
     let forms = if work > 8_000 { 11 } else { 18 };
     let ways = if work > 8_000 { 2 } else { 6 };
-    if nested == 0 || work > 40_000 || p.cx.vars.len() > 1_000 || !trace(&mut p) {
+    // no loop to write: only rows named by a product (`*(T *) ((s8 *) &table + i * 0xC8 + K)`) make the reading worth it
+    let rows = nested == 0 && {
+        let mut n = 0;
+        each_expr(&p.body, &mut |e| n += product_row(e, &p.cx) as usize);
+        n > 0
+    };
+    if nested == 0 && !rows || work > 40_000 || p.cx.vars.len() > 1_000 || !trace(&mut p) {
         return out;
     }
     // labels left in the arms of an `if`: the tails the compiler shared, written in each arm
@@ -2969,7 +2982,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let mut any = false;
     each(&body.0, &mut |s| any |= matches!(s, S::Loop(_)));
     let open = jumps_back(&asm);
-    if !any {
+    if !any && !rows {
         return out;
     }
     let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, joined: false, returns: false, stored: false };
@@ -3040,6 +3053,15 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_row_named_by_a_parameter_needs_no_loop() {
+        let source = "extern s32 D_80010000;\nvoid func_1(s32 arg0) {\n    void *t;\n    t = (void *) ((s32) (arg0 * 0x18) + (s32) &D_80010000);\n    if (*(f64 *) ((s8 *) t + 8) < 1.0) {\n        *(s32 *) ((s8 *) t + 0x10) = 3;\n    }\n}\n";
+        let out = run(source, "");
+        assert!(out.iter().any(|t| t.contains("if (D_80010000[arg0].unk8 < 1.0) {\n        D_80010000[arg0].unk10 = 3;") && t.contains("f64 unk8;")), "{out:#?}");
+        // without a row there is nothing to type
+        assert!(run(&source.replace("(s32) (arg0 * 0x18) + ", ""), "").is_empty());
+    }
 
     fn run(source: &str, header: &str) -> Vec<String> {
         variants(&cs(source), &cs("func_1"), &cs(header), &[]).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
