@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_hoist_call_and_table_ptr_before_or_flag",
+  "description": "m2c's `if (((call(idx) > 0) && (M2C_FIELD(PTR, s32 *, K) == 0)) || (ret = 0, (C))) { ret = 1; }`, rewritten to hoist the call result and the table-entry pointer before clearing the flag: `s32 __ok = call(idx); void *__p = PTR; ret = 0; if ((__ok > 0 && M2C_FIELD(__p, s32 *, K) == 0) || (C)) { ret = 1; }`. On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, this keeps the table pointer load ahead of `blez` (matching the target's `lw $v1, %lo(T)($at); blez $v0, L; addu $a0, $zero, $zero`) and drops the `0x28` frame down to `0x20`. Gated on `lw ...; blez ...; addu $r, $zero, $zero` in the target assembly. Case: a 36-instruction N64 predicate (`func_8005E644`), 530 -> 0 (370 -> 0 under `-g`).",
+  "families": [
+    "m2c_hoist_call_and_table_ptr_before_or_flag"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "blez",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*\\((?P<call>@IDENT@\\([^;\\n]+?\\))\\s*>\\s*0\\)\\s*&&\\s*\\(M2C_FIELD\\((?P<ptr>\\*\\([^;\\n]+?\\)),\\s*s32 \\*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*==\\s*0\\)\\)\\s*\\|\\|\\s*\\((?P<ret>@IDENT@)\\s*=\\s*0,\\s*\\((?P<c2>[^;\\n]+?)\\)\\)\\)\\s*\\{\\s*\\n[ \\t]*(?P=ret)\\s*=\\s*1;\\s*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\([^\\n]+\\nblez \\$v0, [^\\n]+\\n(?:addu|or|move) \\$\\w+, \\$zero(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __ok = {call};\n{lead}    void *__p = (void *){ptr};\n{lead}    {ret} = 0;\n{lead}    if ((__ok > 0 && M2C_FIELD(__p, s32 *, {off}) == 0) || ({c2})) {\n{lead}        {ret} = 1;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_hoist_call_and_table_ptr_before_or_flag"
+  }
+}
