@@ -72,6 +72,29 @@ fn saved_parameters(instructions: &[Ins]) -> BTreeMap<String, usize> {
     copies.into_iter().filter(|(r, _)| written[r] == 1).collect()
 }
 
+/// Saved registers that hold one symbol's address for the whole function: written only by its `lui`/`addiu` pair.
+fn saved_symbols(instructions: &[Ins]) -> BTreeMap<String, String> {
+    let mut writes: BTreeMap<String, Vec<Option<(String, String)>>> = BTreeMap::new();
+    let saved = re(r"\$s[0-7]\Z");
+    for (op, operands) in instructions {
+        let pieces = pieces_of(operands);
+        let restore = (op == "lw" || op == "ld") && pieces.last().is_some_and(|p| p.ends_with("($sp)"));
+        if no_write(op) || restore || saved.match_at(&cs(&pieces[0]), 0).is_none() {
+            continue;
+        }
+        let half = pieces.last().and_then(|p| symbol_of(p)).filter(|s| match s.0.as_str() {
+            "hi" => op == "lui",
+            _ => (op == "addiu" || op == "daddiu") && pieces.len() == 3 && pieces[1] == pieces[0],
+        });
+        writes.entry(pieces[0].clone()).or_default().push(half);
+    }
+    let pair = |w: &[Option<(String, String)>]| match w {
+        [Some((h, a)), Some((l, b))] if h == "hi" && l == "lo" && a == b => Some(a.clone()),
+        _ => None,
+    };
+    writes.iter().filter_map(|(r, w)| Some((r.clone(), pair(w)?))).collect()
+}
+
 fn is_number(t: &str) -> bool {
     re(r"-?(?:0[xX][0-9a-fA-F]+|\d+)$").match_at(&cs(t), 0).is_some()
 }
@@ -82,7 +105,7 @@ fn symbol_of(t: &str) -> Option<(String, String)> {
     Some((st(group(&c, &m, 1)), st(group(&c, &m, 2))))
 }
 
-fn values(window: &[Ins], saved: &BTreeMap<String, usize>, parameters: &[String]) -> BTreeMap<String, Value> {
+fn values(window: &[Ins], saved: &BTreeMap<String, usize>, symbols: &BTreeMap<String, String>, parameters: &[String]) -> BTreeMap<String, Value> {
     let (mut values, mut high): (BTreeMap<String, Value>, BTreeMap<String, String>) = (BTreeMap::new(), BTreeMap::new());
     for (op, operands) in window {
         let pieces = pieces_of(operands);
@@ -112,6 +135,8 @@ fn values(window: &[Ins], saved: &BTreeMap<String, usize>, parameters: &[String]
                 value = Some(("constant", "0".to_string()));
             } else if let Some(i) = source.as_ref().and_then(|s| saved.get(s)).filter(|&&i| i < parameters.len()) {
                 value = Some(("parameter", parameters[*i].clone()));
+            } else if let Some(name) = source.as_ref().and_then(|s| symbols.get(s)) {
+                value = Some(("symbol", name.clone()));
             }
         }
         match value {
@@ -132,6 +157,7 @@ fn sites(asm: &[char], parameters: &[String]) -> Vec<(String, Vec<Value>)> {
     let (instructions, labels) = program(asm);
     let starts: BTreeSet<usize> = labels.values().copied().collect();
     let saved = saved_parameters(&instructions);
+    let symbols = saved_symbols(&instructions);
     let mut found: Vec<(String, Vec<Value>)> = vec![];
     for (index, (op, operands)) in instructions.iter().enumerate() {
         if op != "jal" {
@@ -147,7 +173,7 @@ fn sites(asm: &[char], parameters: &[String]) -> Vec<(String, Vec<Value>)> {
         }
         let mut window: Vec<Ins> = instructions[begin..index].to_vec();
         window.extend(instructions[(index + 1).min(instructions.len())..(index + 2).min(instructions.len())].iter().cloned());
-        let vals = values(&window, &saved, parameters);
+        let vals = values(&window, &saved, &symbols, parameters);
         let mut leading: Vec<Value> = vec![];
         for r in ARGUMENTS {
             match vals.get(r) {
@@ -286,5 +312,25 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod saved_symbol_tests {
+    use super::*;
+
+    const SOURCE: &str = "extern u8 D_80008000[];\nvoid other(void);\n\nvoid f(void) {\n    first(D_80008000);\n    other();\n}\n";
+
+    fn child(asm: &str) -> Option<String> {
+        variants(&cs(SOURCE), &cs("f"), Some(&cs(asm)), None, &[]).ok()?.first().map(|c| c.1.iter().collect())
+    }
+
+    #[test]
+    fn a_symbol_address_kept_in_a_saved_register() {
+        let asm = "lui $s1, %hi(D_80008000)\naddiu $s1, $s1, %lo(D_80008000)\njal first\naddu $a0, $s1, $zero\njal other\naddu $a0, $s1, $zero\nlw $s1, 0x14($sp)\njr $ra\nnop\n";
+        let out = child(asm).unwrap();
+        assert!(out.contains("    other(D_80008000);") && out.contains("void other();"), "{out}");
+        // Stepped later: no longer the symbol's address.
+        assert!(child(&asm.replace("lw $s1, 0x14($sp)\n", "addiu $s1, $s1, 4\n")).is_none());
     }
 }
