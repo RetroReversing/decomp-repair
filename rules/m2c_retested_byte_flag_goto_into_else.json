@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_retested_byte_flag_goto_into_else",
+  "description": "m2c's second test of a byte flag that the first arm may clear, `if (h & 0xFF) { v = h & 0xFF; if (C) { h = 0; ..; v = 0 & 0xFF; } x = s << 0x10; if (v == 0) { goto L; } t = x >> 0x10; } else { L: ..; y = s << 0x10; t = y >> 0x10; }`, written as the two tests it was: `if (h & 0xFF) { if (C) { h = 0; .. } } if (!(h & 0xFF)) { .. } t = (s16) s;`. The two halves of the shift are the scheduler's, filled into the branch slots of both arms. Case: a 310-instruction N64 menu loop driven by the analog stick (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 795 -> 300 in the greedy chain that takes m2c's draft from 6449 to 0; 635 -> 0 as the only edit left out of the finished source.",
+  "families": [
+    "m2c_retested_byte_flag_goto_into_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<a>@IDENT@) & 0xFF\\) \\{\\s*(?:s32 @IDENT@;\\s*)?(?P<v>@IDENT@) = (?P=a) & 0xFF;\\s*if (?P<c>@PARENS@) \\{(?P<b>@BODY@?)(?P=v) = 0(?: & 0xFF)?;\\s*\\}\\s*(?P<x>@IDENT@) = (?P<s>@IDENT@) << 0x10;\\s*if \\((?P=v) == 0\\) \\{\\s*goto (?P<l>@IDENT@);\\s*\\}\\s*(?P<t>@IDENT@) = (?P=x) >> 0x10;\\s*\\} else \\{\\s*(?:s32 @IDENT@;\\s*)?(?P=l):(?P<m>@BODY@?)(?P<y>@IDENT@) = (?P=s) << 0x10;\\s*(?P=t) = (?P=y) >> 0x10;\\s*\\}",
+      "replace": "{i}if ({a} & 0xFF) {\n{i}    if {c} {\n{i}        {b:strip}\n{i}    }\n{i}}\n{i}if (!({a} & 0xFF)) {\n{i}        {m:strip}\n{i}}\n{i}{t} = (s16) {s};"
+    }
+  ],
+  "children": {
+    "all": "m2c_retested_byte_flag_goto_into_else"
+  }
+}

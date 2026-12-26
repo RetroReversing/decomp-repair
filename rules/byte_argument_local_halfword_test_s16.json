@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "byte_argument_local_halfword_test_s16",
+  "description": "A local m2c declares `s8` because a call takes it as an `s8` argument, but tests as `(v << 0x10) != 0`: it is an `s16`, narrowed at the call only (`sll 16` for the test, `sll 24; sra 24` for the argument). The tests become plain. Case: a 310-instruction N64 menu loop driven by the analog stick (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 2157 -> 1435 in the greedy chain that takes m2c's draft from 6449 to 0; without it the chain stops at 545. signed_byte_result_shift_test_s16_locals is its pair for a call's `s8` result copied into a second local.",
+  "families": [
+    "byte_argument_local_halfword_test_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\((?P<v>@IDENT@) << (?:0x10|16)\\) (?P<o>[!=]=) 0\\b",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s8"
+          }
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<r>\\$s\\d), 16$[\\s\\S]*?^sll \\$a\\d, (?P=r), 24$"
+        }
+      ],
+      "replace": "{v} {o} 0",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)s8 @SAME:v@;",
+      "replace": "{i}s16 {same:v};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "byte_argument_local_halfword_test_s16"
+  }
+}

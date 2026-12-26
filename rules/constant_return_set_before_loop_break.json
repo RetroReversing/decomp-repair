@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "constant_return_set_before_loop_break",
+  "description": "A function's last `return 0;` whose value was set in the arm that leaves the loop, `{ G = 1; break; }`: a result local, `ret = 0; break;` there and `return ret;` at the end. The value is a constant, so nothing reads the register it was given and the end still says `move $v0, $zero`, but the set stays where it was written: `j L; move $sN, $zero` as the loop's way out. Case: a 310-instruction N64 menu loop driven by the analog stick (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 300 -> 0, the last step in the greedy chain that takes m2c's draft from 6449 to 0; 375 -> 0 as the only edit left out of the finished source.",
+  "families": [
+    "constant_return_set_before_loop_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<st>@IDENT@ = \\w+;)[ \\t]*\\n(?P<j>[ \\t]*)break;",
+      "where": [
+        {
+          "asm_matches": "^sb \\$\\w+, [^\\n]*\\nj \\S+\\naddu \\$s\\d, \\$zero, \\$zero\\n(?:\\S+:\\n)"
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "declare": "u8 __repair_ret;",
+      "replace": "{i}{st}\n{j}__repair_ret = 0;\n{j}break;",
+      "required": true
+    },
+    {
+      "match": "^(?P<e>[ \\t]*)return 0;(?=\\s*\\}?\\s*\\Z)",
+      "replace": "{e}return __repair_ret;",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "constant_return_set_before_loop_break"
+  }
+}
