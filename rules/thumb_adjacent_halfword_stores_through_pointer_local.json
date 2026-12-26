@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_adjacent_halfword_stores_through_pointer_local",
+  "description": "Two stores in a row to halfwords two bytes apart at literal addresses (`*(u16 *)0x08810000 = a; *(u16 *)0x08810002 = b;`), written through one volatile pointer local: the target keeps the base in a register and stores the second with `[rN, #2]`, where two literal casts load or add the address again. gcc-3.0-gba -Os, a flash bank switch: the last step of a match, 1025 -> 0.",
+  "families": [
+    "thumb_adjacent_halfword_stores_through_pointer_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>(?:volatile )?(?:u16|s16|vu16|vs16)) \\*\\)(?P<a>(?P<h>0x[0-9A-Fa-f]{3,7})0) = (?P<v>[^;{}]+);\\s*\\*\\((?P=t) \\*\\)(?P=h)2 = (?P<w>[^;{}]+);",
+      "replace": "{lead}{{\n{lead}    volatile u16 *pair = (volatile u16 *){a};\n{lead}    pair[0] = {v};\n{lead}    pair[1] = {w};\n{lead}}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>(?:volatile )?(?:u16|s16|vu16|vs16)) \\*\\)(?P<a>(?P<h>0x[0-9A-Fa-f]{3,7})4) = (?P<v>[^;{}]+);\\s*\\*\\((?P=t) \\*\\)(?P=h)6 = (?P<w>[^;{}]+);",
+      "replace": "{lead}{{\n{lead}    volatile u16 *pair = (volatile u16 *){a};\n{lead}    pair[0] = {v};\n{lead}    pair[1] = {w};\n{lead}}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>(?:volatile )?(?:u16|s16|vu16|vs16)) \\*\\)(?P<a>(?P<h>0x[0-9A-Fa-f]{3,7})8) = (?P<v>[^;{}]+);\\s*\\*\\((?P=t) \\*\\)(?P=h)[Aa] = (?P<w>[^;{}]+);",
+      "replace": "{lead}{{\n{lead}    volatile u16 *pair = (volatile u16 *){a};\n{lead}    pair[0] = {v};\n{lead}    pair[1] = {w};\n{lead}}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>(?:volatile )?(?:u16|s16|vu16|vs16)) \\*\\)(?P<a>(?P<h>0x[0-9A-Fa-f]{3,7})[Cc]) = (?P<v>[^;{}]+);\\s*\\*\\((?P=t) \\*\\)(?P=h)[Ee] = (?P<w>[^;{}]+);",
+      "replace": "{lead}{{\n{lead}    volatile u16 *pair = (volatile u16 *){a};\n{lead}    pair[0] = {v};\n{lead}    pair[1] = {w};\n{lead}}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_adjacent_halfword_stores_through_pointer_local"
+  }
+}
