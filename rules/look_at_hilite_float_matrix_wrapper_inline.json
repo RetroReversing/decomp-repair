@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "look_at_hilite_float_matrix_wrapper_inline",
+  "description": "The SDK's guLookAtHiliteF called with its twenty arguments on a frame matrix that only guMtxF2L reads next, `f(m, l, h, <15 floats>, 32, 32); guMtxF2L(m, dst);`, written as the SDK's own fixed-point wrapper (guLookAtHilite), `static inline` with the float matrix a local of its own. Written out in the caller, GCC 2.7.2 shares the ten zero arguments and the matrix's address in saved registers (a $f28 save, a frame 8 bytes larger); inlined, each literal is the parameter's own and is stored as `sw $zero` (the target's arguments), and the matrix sits last in the frame. KMC GCC 2.7.2 -O2, an N64 action game's highlighted shard drawer (409 instructions): 4617 -> 1780, then 0 with global_array_element_members_pointer_sum.",
+  "families": [
+    "look_at_hilite_float_matrix_wrapper_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<m>@IDENT@), (?P<args>[^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+, [^,;]+)\\);\\s*(?P<g>@IDENT@)\\((?P=m), (?P<dst>[^;]+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "f32 \\[(?:4|16)\\](?:\\[4\\])?"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$zero, 0x1C\\(\\$sp\\)$[\\s\\S]*^jal \\w+$"
+        }
+      ],
+      "replace": "{lead}{f}_fixed({dst}, {args});",
+      "declare_above": "static inline void {f}_fixed(void *m, void *l, void *h, f32 a0, f32 a1, f32 a2, f32 a3, f32 a4, f32 a5, f32 a6, f32 a7, f32 a8, f32 a9, f32 a10, f32 a11, f32 a12, f32 a13, f32 a14, s32 w, s32 t) { f32 mf[4][4]; {f}(mf, l, h, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, w, t); {g}(mf, m); }"
+    },
+    {
+      "match": "^[ \\t]*f32 @SAME:m@\\[\\w+\\](?:\\[4\\])?;\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "look_at_hilite_float_matrix_wrapper_inline"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "sdk_look_at_constant_axes_named_locals",
+  "description": "The SDK's guLookAtHiliteF cut down to a fixed camera: the look, right and up axes are constants (0, 0, -1; 1, 0, 0; 0, 1, 0) but still the function's nine locals. m2c writes each as the literal it holds (`t = arg12 + 0.0f`, `(a * 1.0f) + (b * 0.0f) + (c * 0.0f)`, `(f64) 0.0f * K`, `M2C_FIELD(arg0, s32 *, 0x10) = 0`), so GCC folds all of it where the target keeps four zeros and two ones in registers of their own (`mfc1 $s7, $fs3; mfc1 $fp, $fs3; mfc1 $s6, $fs3`). The nine locals are set behind the identity call and named at every place, all in one child, the up axis declared first. KMC GCC 2.7.2 -O2, an N64 action game's highlight set-up (356 instructions), m2c's draft: 12248 -> 6585, then sqrtf_nan_fallback 2815 and the rest by m2c_sdk_signed_fraction_bytes (0 once the second half shares the first's locals).",
+  "families": [
+    "sdk_look_at_constant_axes_named_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>[A-Za-z_]\\w*)\\((?:@PARAM0@)?\\);\\s*(?P<a>[A-Za-z_]\\w*) = (?P<p>[A-Za-z_]\\w*) \\+ 0\\.0f;\\s*(?P<b>[A-Za-z_]\\w*) = (?P<q>[A-Za-z_]\\w*) \\+ 0\\.0f;\\s*(?P<c>[A-Za-z_]\\w*) = (?P<r>[A-Za-z_]\\w*) \\+ -1\\.0f;",
+      "replace": "{lead}{f}(@PARAM0@);\n{lead}xLook = 0.0f;\n{lead}yLook = 0.0f;\n{lead}zLook = -1.0f;\n{lead}xRight = 1.0f;\n{lead}yRight = 0.0f;\n{lead}zRight = 0.0f;\n{lead}xUp = 0.0f;\n{lead}yUp = 1.0f;\n{lead}zUp = 0.0f;\n{lead}{a} = {p} + xLook;\n{lead}{b} = {q} + yLook;\n{lead}{c} = {r} + zLook;",
+      "declare": "f32 xUp, yUp, zUp, xLook, yLook, zLook, xRight, yRight, zRight;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>[A-Za-z_]\\w*) = (?P<p>[A-Za-z_]\\w*) \\+ 0\\.0f;\\s*(?P<b>[A-Za-z_]\\w*) = (?P<q>[A-Za-z_]\\w*) \\+ 0\\.0f;\\s*(?P<c>[A-Za-z_]\\w*) = (?P<r>[A-Za-z_]\\w*) \\+ -1\\.0f;",
+      "replace": "{lead}{a} = {p} + xLook;\n{lead}{b} = {q} + yLook;\n{lead}{c} = {r} + zLook;"
+    },
+    {
+      "match": "= (?P<c>[A-Za-z_]\\w*) \\* (?P<t>[A-Za-z_]\\w*) \\* 0\\.0f;",
+      "replace": "= {c} * {t};"
+    },
+    {
+      "match": "\\((?P<a>[A-Za-z_]\\w*) \\+ \\((?P<b>[A-Za-z_]\\w*) \\* 0\\.0f\\) \\+ (?P<c>[A-Za-z_]\\w*)\\)",
+      "replace": "(({a} * xRight) + ({b} * yRight) + ({c} * zRight))"
+    },
+    {
+      "match": "\\(\\((?P<a>[A-Za-z_]\\w*) \\* 0\\.0f\\) \\+ (?P<b>[A-Za-z_]\\w*) \\+ (?P<c>[A-Za-z_]\\w*)\\)",
+      "replace": "(({a} * xUp) + ({b} * yUp) + ({c} * zUp))"
+    },
+    {
+      "match": "\\(\\((?P<a>[A-Za-z_]\\w*) \\* 1\\.0f\\) \\+ \\((?P<b>[A-Za-z_]\\w*) \\* 0\\.0f\\) \\+ \\((?P<c>[A-Za-z_]\\w*) \\* 0\\.0f\\)\\)",
+      "replace": "(({a} * xRight) + ({b} * yRight) + ({c} * zRight))"
+    },
+    {
+      "match": "\\(\\((?P<a>[A-Za-z_]\\w*) \\* 0\\.0f\\) \\+ \\((?P<b>[A-Za-z_]\\w*) \\* 1\\.0f\\) \\+ \\((?P<c>[A-Za-z_]\\w*) \\* 0\\.0f\\)\\)",
+      "replace": "(({a} * xUp) + ({b} * yUp) + ({c} * zUp))"
+    },
+    {
+      "match": "\\(f64\\) 1\\.0f(?P<m1>[\\s\\S]*?)\\(f64\\) 0\\.0f(?P<m2>[\\s\\S]*?)\\(f64\\) 0\\.0f(?P<m3>[\\s\\S]*?)\\(f64\\) 0\\.0f(?P<m4>[\\s\\S]*?)\\(f64\\) 1\\.0f(?P<m5>[\\s\\S]*?)\\(f64\\) 0\\.0f",
+      "replace": "(f64) xRight{m1}(f64) yRight{m2}(f64) zRight{m3}(f64) xUp{m4}(f64) yUp{m5}(f64) zUp"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(@PARAM0@, \\w+ \\*, 0\\) = (?:1\\.0f|0x3F800000);\\s*M2C_FIELD\\(@PARAM0@, \\w+ \\*, 0x10\\) = (?:0|0\\.0f);\\s*M2C_FIELD\\(@PARAM0@, \\w+ \\*, 0x20\\) = (?:0|0\\.0f);\\s*M2C_FIELD\\(@PARAM0@, \\w+ \\*, 4\\) = (?:0|0\\.0f);\\s*M2C_FIELD\\(@PARAM0@, \\w+ \\*, 0x14\\) = (?:1\\.0f|0x3F800000);\\s*M2C_FIELD\\(@PARAM0@, \\w+ \\*, 0x24\\) = (?:0|0\\.0f);\\s*M2C_FIELD\\(@PARAM0@, \\w+ \\*, 8\\) = (?:0|0\\.0f);\\s*M2C_FIELD\\(@PARAM0@, \\w+ \\*, 0x18\\) = (?:0|0\\.0f);\\s*M2C_FIELD\\(@PARAM0@, \\w+ \\*, 0x28\\) = (?:-1\\.0f);",
+      "replace": "{lead}M2C_FIELD(@PARAM0@, f32 *, 0) = xRight;\n{lead}M2C_FIELD(@PARAM0@, f32 *, 0x10) = yRight;\n{lead}M2C_FIELD(@PARAM0@, f32 *, 0x20) = zRight;\n{lead}M2C_FIELD(@PARAM0@, f32 *, 4) = xUp;\n{lead}M2C_FIELD(@PARAM0@, f32 *, 0x14) = yUp;\n{lead}M2C_FIELD(@PARAM0@, f32 *, 0x24) = zUp;\n{lead}M2C_FIELD(@PARAM0@, f32 *, 8) = xLook;\n{lead}M2C_FIELD(@PARAM0@, f32 *, 0x18) = yLook;\n{lead}M2C_FIELD(@PARAM0@, f32 *, 0x28) = zLook;"
+    }
+  ],
+  "children": {
+    "all": "sdk_look_at_constant_axes_named_locals",
+    "require_all_sites": true
+  }
+}

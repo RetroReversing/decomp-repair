@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "halfword_member_sums_between_counter_steps_plain",
+  "description": "Halfword members of a record summed with a local and stored to vertices while a scalar global counts them between (`v[0].x = p->x0 + n; .. COUNT++; v[1].x = p->x1 + s; ..`), read as plain halfwords, `*(u16 *) ((u8 *) p + 0xB0)`, all at once (the original steps a `u16 *` cursor over them). A member read (MEM_IN_STRUCT_P) at a varying address can't alias the scalar counter for GCC 2.7.2's scheduler, so all the counter's stores sink below; a plain read waits for each store and the target's `sw COUNT` stay between the vertices. KMC GCC 2.7.2 -O2, two N64 vertex builders: 1350 -> 0 with the rest in place.",
+  "families": [
+    "halfword_member_sums_between_counter_steps_plain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?<==)(?P<pre> @IDENT@ \\+ )(?P<p>@IDENT@)->(?P<m>@IDENT@)(?=;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<t>[us]16)"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "p",
+            "member": "m",
+            "as": "n"
+          }
+        },
+        {
+          "body_around": {
+            "has": "^[ \\t]*[A-Za-z_]\\w*(?:\\+\\+| \\+= 1);"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\((?P<g>\\w+)\\)\\(\\$at\\)\\nlhu [\\s\\S]*^sw \\$\\w+, %lo\\((?P=g)\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{pre}*({type_of:t} *) ((u8 *) {p} + 0x{=n:X})"
+    },
+    {
+      "match": "(?<==)(?P<pre> )(?P<p>@IDENT@)->(?P<m>@IDENT@)(?= \\+ @IDENT@;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<t>[us]16)"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "p",
+            "member": "m",
+            "as": "n"
+          }
+        },
+        {
+          "body_around": {
+            "has": "^[ \\t]*[A-Za-z_]\\w*(?:\\+\\+| \\+= 1);"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\((?P<g>\\w+)\\)\\(\\$at\\)\\nlhu [\\s\\S]*^sw \\$\\w+, %lo\\((?P=g)\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{pre}*({type_of:t} *) ((u8 *) {p} + 0x{=n:X})"
+    }
+  ],
+  "children": {
+    "all": "halfword_member_sums_between_counter_steps_plain"
+  }
+}

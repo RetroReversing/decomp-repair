@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "counter_products_behind_counter_step",
+  "description": "Two locals computed from a counter just read and stepped, `t = p->a; p->a += p->b; ... x = p->vx * t; y = p->vz * t * (p->vy - t * K);`, written right behind the step instead of below the stores between: the target loads their fields next to the counter's (`lb t; lbu; lwc1; lwc1`), above every store, though the products themselves come late. Loads can't move above the stores by themselves. KMC GCC 2.7.2 -O2, an N64 action game's animated shard drawer: 2035 -> 1465; m2c's untouched draft 9164 -> 8689, a sibling's 15982 -> 14667.",
+  "families": [
+    "counter_products_behind_counter_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<step>(?P<t>@IDENT@) = (?P<p>@IDENT@)->(?P<c>@IDENT@);\\s*(?P=p)->(?P=c) (?:\\+= [^;{}]+|= [^;{}]+);)(?P<mid>[\\s\\S]*?)(?P<calc>\\n[ \\t]*(?P<x>@IDENT@) = (?P=p)->@IDENT@ \\* (?P=t);\\s*(?P<y>@IDENT@) = (?P=p)->@IDENT@ \\* (?P=t)\\b[^;{}]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{y}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "t"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lb \\$\\w+, 0x[0-9A-F]+\\((?P<b>\\$\\w+)\\)\\nlbu \\$\\w+, 0x[0-9A-F]+\\((?P=b)\\)\\nlwc1 \\$\\w+, 0x[0-9A-F]+\\((?P=b)\\)\\nlwc1 \\$\\w+, 0x[0-9A-F]+\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{lead}{step}{calc}{mid}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<step>(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), s8 \\*, (?P<k>0x[0-9A-F]+)\\);\\s*M2C_FIELD\\((?P=p), s8 \\*, (?P=k)\\) = [^;{}]+;)(?P<mid>[\\s\\S]*?)(?P<conv>\\n[ \\t]*(?P<c>@IDENT@) = \\(f32\\) (?P=t);)(?P<gap>(?:\\s*[A-Za-z_]\\w* \\+?= [^;{}]+;)?)(?P<calc>\\n[ \\t]*(?P<x>@IDENT@) = \\(s32\\) \\(M2C_FIELD\\((?P=p), [us]?\\w+ \\*, 0x[0-9A-F]+\\) \\* (?P=c)\\);\\s*(?P<y>@IDENT@) = [^;{}]*(?P=c)[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^lb \\$\\w+, 0x[0-9A-F]+\\((?P<b>\\$\\w+)\\)\\nlbu \\$\\w+, 0x[0-9A-F]+\\((?P=b)\\)\\nlwc1 \\$\\w+, 0x[0-9A-F]+\\((?P=b)\\)\\nlwc1 \\$\\w+, 0x[0-9A-F]+\\((?P=b)\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{y}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{c}"
+          }
+        }
+      ],
+      "replace": "{lead}{step}{conv}{calc}{mid}{gap}"
+    }
+  ],
+  "children": {
+    "all": "counter_products_behind_counter_step"
+  }
+}
