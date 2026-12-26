@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "kmc_nested_continue_to_pos_if",
+  "families": [
+    "kmc_nested_continue_to_pos_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Inside a `for` loop, converts a negative `if (lhs == K) { continue; }` guard followed by `j = 0; if (cnt > 0) { for (j = 0; j < cnt; j++) { BODY } } if (j == cnt) { break; }` into a positive `if (lhs != K) { for (j = 0; j < cnt; j++) { BODY } if (j == cnt) { break; } }` block. Under KMC GCC 2.7.2 `-O2 -g`, collapsing the `continue` guard and redundant `if (cnt > 0)` lets the compiler drop the extra jump and tighten loop register allocation. Case: rainbow-six `func_800615EC` (87 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 950 -> 617 (combined with dropping `cp`/`arr` locals and `pad[2]` -> 0).",
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<lhs>[^\\s;\\n{}][^\\n{}]*?)[ \\t]*==[ \\t]*(?P<k>\\d+|0x[0-9A-Fa-f]+)\\)[ \\t]*\\{\\n[ \\t]*continue;\\n(?P=ind)\\}\\n(?P=ind)(?P<j>@IDENT@)[ \\t]*=[ \\t]*0;\\n(?P=ind)if[ \\t]*\\((?P<cnt>[^;\\n{}]+)[ \\t]*>[ \\t]*0\\)[ \\t]*\\{\\n(?P<inner>[ \\t]*for[ \\t]*\\((?P=j)[ \\t]*=[ \\t]*0;[ \\t]*(?P=j)[ \\t]*<[ \\t]*(?P=cnt);[ \\t]*(?P=j)\\+\\+\\)[ \\t]*\\{[\\s\\S]*?\\n[ \\t]*\\})\\n(?P=ind)\\}\\n(?P=ind)if[ \\t]*\\((?P=j)[ \\t]*==[ \\t]*(?P=cnt)\\)[ \\t]*\\{\\n(?P=ind)[ \\t]*break;\\n(?P=ind)\\}",
+      "required": true,
+      "replace": "{ind}if ({lhs} != {k}) {\n{inner}\n{ind}    if ({j} == {cnt}) {\n{ind}        break;\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "kmc_nested_continue_to_pos_if"
+  }
+}
