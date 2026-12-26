@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_remainder_tail_in_arms",
+  "description": "A call's remainder by a constant taken in several arms and used once after them (`if (..) { .. r = rand() % 45; } else if (..) { .. r = rand() % 15; } else { .. r = rand() % 35; } p->m = r;`). GCC multiplies the quotient back in shifts and jump2 merges the arms' last instructions, the final subtractions always, so m2c hands three locals over the join: `t = f(); v = t; q = t / 45; a = q * 3; w = q * 0x30;` in the arms and `(v - (w - a))` at the use, and for a divisor whose high product it does not know `v = f(); h = MULT_HI(v, K); goto block;` with `block: a = ((s32) (h + v) >> 5) - (v >> 0x1F); w = a * 0x24;` in the last arm. Written back as `v = f() % N;` in every arm and `v` at the use, the arms joined as `else if` where one left by the goto, all in one child. The divisor of the last form is the target's own (`w - a` is N times the quotient). Case: an 847-instruction N64 particle spawner with seven such arms (KMC GCC 2.7.2 -O2).",
+  "families": [
+    "m2c_shared_remainder_tail_in_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<v>@IDENT@)\\s*-\\s*\\(\\s*(?P<w>@IDENT@)\\s*-\\s*(?P<a>@IDENT@)\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){w}\\s*=\\s*\\w+\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*;"
+          }
+        }
+      ],
+      "replace": "{v}",
+      "must_vanish": [
+        "w",
+        "a"
+      ],
+      "drop_unused": [
+        "w",
+        "a"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<f>@IDENT@\\s*\\(\\s*\\)|@IDENT@\\s*@PARENS@)\\s*;\\s*@SAME:v@\\s*=\\s*(?P=t)\\s*;\\s*(?P<q>@IDENT@)\\s*=\\s*(?P=t)\\s*/\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*@SAME:a@\\s*=\\s*(?P=q)\\s*\\*\\s*(?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*@SAME:w@\\s*=\\s*(?P=q)\\s*\\*\\s*(?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;",
+      "where": [
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}{same:v} = {f} % {k};",
+      "drop_unused": [
+        "t",
+        "q"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<f>@IDENT@\\s*\\(\\s*\\)|@IDENT@\\s*@PARENS@)\\s*;\\s*@SAME:v@\\s*=\\s*(?P=t)\\s*;\\s*@SAME:a@\\s*=\\s*(?P=t)\\s*/\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*@SAME:w@\\s*=\\s*@SAME:a@\\s*\\*\\s*(?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;",
+      "where": [
+        {
+          "group_compares": {
+            "group": "c",
+            "op": "==",
+            "than": "k",
+            "plus": 1
+          }
+        }
+      ],
+      "replace": "{lead}{same:v} = {f} % {k};",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:v@\\s*=\\s*(?P<f>@IDENT@\\s*\\(\\s*\\)|@IDENT@\\s*@PARENS@)\\s*;\\s*(?P<h>@IDENT@)\\s*=\\s*MULT_HI\\s*\\(\\s*@SAME:v@\\s*,\\s*\\w+\\s*\\)\\s*;\\s*(?P<l>@IDENT@)\\s*:\\s*@SAME:a@\\s*=\\s*\\(\\s*\\(s32\\)\\s*\\(\\s*(?P=h)\\s*\\+\\s*@SAME:v@\\s*\\)\\s*>>\\s*\\w+\\s*\\)\\s*-\\s*\\(\\s*@SAME:v@\\s*>>\\s*(?:0x1F|31)\\s*\\)\\s*;\\s*@SAME:w@\\s*=\\s*@SAME:a@\\s*\\*\\s*(?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;",
+      "replace": "{lead}{same:v} = {f} % {=c - 1};",
+      "must_vanish": [
+        "h"
+      ],
+      "drop_unused": [
+        "h"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:v@\\s*=\\s*(?P<f>@IDENT@\\s*\\(\\s*\\)|@IDENT@\\s*@PARENS@)\\s*;\\s*(?P<mid>(?:[\\w \\t.=]+;\\s*)?)@SAME:h@\\s*=\\s*MULT_HI\\s*\\(\\s*@SAME:v@\\s*,\\s*\\w+\\s*\\)\\s*;\\s*goto\\s+@SAME:l@\\s*;\\s*\\}\\s*if\\b(?=[\\s\\S]*?\\b@SAME:l@\\s*:\\s*@SAME:a@\\s*=[^;{}]*;\\s*@SAME:w@\\s*=\\s*@SAME:a@\\s*\\*\\s*(?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;)",
+      "replace": "{lead}{same:v} = {f} % {=c - 1};\n{lead}{mid:strip}\n    } else if"
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_remainder_tail_in_arms"
+  }
+}

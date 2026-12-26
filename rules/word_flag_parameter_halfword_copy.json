@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "word_flag_parameter_halfword_copy",
+  "description": "A word parameter of flags that the function stores narrowed first (`p->flags = (s16) arg5;`) and otherwise only tests by masks (`arg5 & 0x20`) or narrowed (`(s16) arg5 != 2`): the source kept it in a halfword local, `s16 flags = arg5;`, stored and tested. GCC 2.7.2 gives the copy a pseudo of its own (`addu $s6, $s1, $zero; sh $s6, 0xC6($s3)`): cse reads the tests off the parameter's register while it knows the two are equal and off the copy after the arms join, so the target tests both. Only where the target copies one saved register to another and stores the copy as a halfword. m2c shows one name for both. Case: an 847-instruction N64 particle spawner (KMC GCC 2.7.2 -O2): worse alone (7295 -> 7765 on the draft) and needed by the match, 4155 -> 0 with the library's older families after it.",
+  "families": [
+    "word_flag_parameter_halfword_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;=\\n{}]+?) = \\((?P<ty>[su]16)\\) ?(?P<p>@IDENT@);(?=[\\s\\S]*?(?<![\\w.>])(?P=p)\\b & \\w+[\\s\\S]*?(?<![\\w.>])(?P=p)\\b & \\w)(?![\\s\\S]*?(?<!\\([su]16\\) )(?<![\\w.>])(?P=p)\\b(?! & \\w))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32|int|u32"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<c>\\$s\\d), \\$s\\d, \\$zero\\nsh (?P=c), \\w+\\(\\$\\w+\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){p}\\b"
+          }
+        }
+      ],
+      "declare": "{ty} __half_{p} = {p};",
+      "replace": "{lead}{lhs} = __half_{p};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>])(?:\\([su]16\\) ?)?{p}\\b",
+          "replace": "__half_{p}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "word_flag_parameter_halfword_copy"
+  }
+}

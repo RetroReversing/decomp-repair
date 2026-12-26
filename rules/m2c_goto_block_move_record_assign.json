@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_goto_block_move_record_assign",
-  "description": "m2c's reading of GCC's block move (movstrsi) of one global record into another, left as a label, four word copies, two 0x10 cursor steps and a backward `goto` (`L: { ... } if (src != (&G + END)) goto L;`), written as the one assignment of a record of END bytes declared in its own block. Both cursors are set right before the label and neither is read after the loop. GCC 2.7.2 (KMC, N64, -O2 -g): an 80-byte video mode record copied from a global table, 2080 -> 820, after which the library's override_store_split, branch_orientation and binary_add_operands_stage_swap reach 0.",
+  "description": "m2c's reading of GCC's block move (movstrsi) of one global record into another, left as a label, four word copies, two 0x10 cursor steps and a backward `goto` (`L: { ... } if (src != (&G + END)) goto L;`), written as the one assignment of a record of END bytes declared in its own block. Both cursors are set right before the label and neither is read after the loop. GCC 2.7.2 (KMC, N64, -O2 -g): an 80-byte video mode record copied from a global table, 2080 -> 820, after which the library's override_store_split, branch_orientation and binary_add_operands_stage_swap reach 0. m2c's record-accessor drafts spell the words `(((Rec *) dst)->m4) = (s32) (((Rec *) src)->m4);`, keep the end in a local (`end = src + 0xC0;`) and write the up to three words left over after the loop: the record then has those words too. Case: a 200-byte particle record copied four times round a ring (847 instructions, KMC GCC 2.7.2 -O2), 7295 -> 6225.",
   "families": [
     "m2c_goto_block_move_record_assign"
   ],
@@ -29,6 +29,54 @@
         }
       ],
       "replace": "{lead}{first}\n{lead}{ typedef struct { s32 w[({end}) / 4]; } __block_record; *(__block_record *) {dst} = *(__block_record *) {src}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<ae>[^;{}\\n]+);\\s*(?P<b>@IDENT@) = (?P<be>[^;{}\\n]+);\\s*(?P<e>@IDENT@) = (?P<eb>(?P=a)|(?P=b)) \\+ (?P<end>0x[0-9A-Fa-f]*0);\\s*(?P<label>@IDENT@):\\s*\\(\\(\\(@IDENT@ \\*\\) (?P<dst>(?P=a)|(?P=b))\\)->m0\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P<src>(?!(?P=dst)\\b)(?P=eb))\\)->m0\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m4\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m4\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m8\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m8\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->mC\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->mC\\);\\s*(?:(?P=src) \\+= 0x10;\\s*(?P=dst) \\+= 0x10|(?P=dst) \\+= 0x10;\\s*(?P=src) \\+= 0x10);\\s*if \\((?P=src) != (?P=e)\\) \\{?\\s*goto (?P=label);(?:\\s*\\})?(?!\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m0\\))(?![\\s\\S]*\\b(?:(?P=dst)|(?P=src)|(?P=e)|(?P=label))\\b)",
+      "where": [
+        {
+          "asm_matches": "addiu \\$\\w+, \\$\\w+, {end}$"
+        }
+      ],
+      "replace": "{lead}{a} = {ae};\n{lead}{b} = {be};\n{lead}{ typedef struct { s32 w[({end}) / 4 + 0]; } __block_record; *(__block_record *) {dst} = *(__block_record *) {src}; }",
+      "drop_unused": [
+        "e"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<ae>[^;{}\\n]+);\\s*(?P<b>@IDENT@) = (?P<be>[^;{}\\n]+);\\s*(?P<e>@IDENT@) = (?P<eb>(?P=a)|(?P=b)) \\+ (?P<end>0x[0-9A-Fa-f]*0);\\s*(?P<label>@IDENT@):\\s*\\(\\(\\(@IDENT@ \\*\\) (?P<dst>(?P=a)|(?P=b))\\)->m0\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P<src>(?!(?P=dst)\\b)(?P=eb))\\)->m0\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m4\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m4\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m8\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m8\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->mC\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->mC\\);\\s*(?:(?P=src) \\+= 0x10;\\s*(?P=dst) \\+= 0x10|(?P=dst) \\+= 0x10;\\s*(?P=src) \\+= 0x10);\\s*if \\((?P=src) != (?P=e)\\) \\{?\\s*goto (?P=label);(?:\\s*\\})?\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m0\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m0\\);(?!\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m4\\))(?![\\s\\S]*\\b(?:(?P=dst)|(?P=src)|(?P=e)|(?P=label))\\b)",
+      "where": [
+        {
+          "asm_matches": "addiu \\$\\w+, \\$\\w+, {end}$"
+        }
+      ],
+      "replace": "{lead}{a} = {ae};\n{lead}{b} = {be};\n{lead}{ typedef struct { s32 w[({end}) / 4 + 1]; } __block_record; *(__block_record *) {dst} = *(__block_record *) {src}; }",
+      "drop_unused": [
+        "e"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<ae>[^;{}\\n]+);\\s*(?P<b>@IDENT@) = (?P<be>[^;{}\\n]+);\\s*(?P<e>@IDENT@) = (?P<eb>(?P=a)|(?P=b)) \\+ (?P<end>0x[0-9A-Fa-f]*0);\\s*(?P<label>@IDENT@):\\s*\\(\\(\\(@IDENT@ \\*\\) (?P<dst>(?P=a)|(?P=b))\\)->m0\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P<src>(?!(?P=dst)\\b)(?P=eb))\\)->m0\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m4\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m4\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m8\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m8\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->mC\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->mC\\);\\s*(?:(?P=src) \\+= 0x10;\\s*(?P=dst) \\+= 0x10|(?P=dst) \\+= 0x10;\\s*(?P=src) \\+= 0x10);\\s*if \\((?P=src) != (?P=e)\\) \\{?\\s*goto (?P=label);(?:\\s*\\})?\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m0\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m0\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m4\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m4\\);(?!\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m8\\))(?![\\s\\S]*\\b(?:(?P=dst)|(?P=src)|(?P=e)|(?P=label))\\b)",
+      "where": [
+        {
+          "asm_matches": "addiu \\$\\w+, \\$\\w+, {end}$"
+        }
+      ],
+      "replace": "{lead}{a} = {ae};\n{lead}{b} = {be};\n{lead}{ typedef struct { s32 w[({end}) / 4 + 2]; } __block_record; *(__block_record *) {dst} = *(__block_record *) {src}; }",
+      "drop_unused": [
+        "e"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<ae>[^;{}\\n]+);\\s*(?P<b>@IDENT@) = (?P<be>[^;{}\\n]+);\\s*(?P<e>@IDENT@) = (?P<eb>(?P=a)|(?P=b)) \\+ (?P<end>0x[0-9A-Fa-f]*0);\\s*(?P<label>@IDENT@):\\s*\\(\\(\\(@IDENT@ \\*\\) (?P<dst>(?P=a)|(?P=b))\\)->m0\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P<src>(?!(?P=dst)\\b)(?P=eb))\\)->m0\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m4\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m4\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m8\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m8\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->mC\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->mC\\);\\s*(?:(?P=src) \\+= 0x10;\\s*(?P=dst) \\+= 0x10|(?P=dst) \\+= 0x10;\\s*(?P=src) \\+= 0x10);\\s*if \\((?P=src) != (?P=e)\\) \\{?\\s*goto (?P=label);(?:\\s*\\})?\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m0\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m0\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m4\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m4\\);\\s*\\(\\(\\(@IDENT@ \\*\\) (?P=dst)\\)->m8\\) = (?:\\(s32\\) ?)?\\(\\(\\(@IDENT@ \\*\\) (?P=src)\\)->m8\\);(?![\\s\\S]*\\b(?:(?P=dst)|(?P=src)|(?P=e)|(?P=label))\\b)",
+      "where": [
+        {
+          "asm_matches": "addiu \\$\\w+, \\$\\w+, {end}$"
+        }
+      ],
+      "replace": "{lead}{a} = {ae};\n{lead}{b} = {be};\n{lead}{ typedef struct { s32 w[({end}) / 4 + 3]; } __block_record; *(__block_record *) {dst} = *(__block_record *) {src}; }",
+      "drop_unused": [
+        "e"
+      ]
     }
   ],
   "children": {

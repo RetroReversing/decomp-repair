@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "remainder_byte_stored_locals_s16",
+  "description": "Word locals that only ever take a remainder by a constant, one or more times (`s32 a; .. a = rand() % 35; .. else { a = rand() % 45; }`), and are only read by a store to a byte member (`p->m = a;`, or m2c's `p->m = (s8) a;`), declared as halfwords: `s16 a;`. Only the low byte is kept, so the program is the same. GCC 2.7.2's expand_divmod builds the quotient in the target of the remainder when that is a word (`subu $s4, $v1, $a0; sll $a0, $s4, 1; ..; subu $s4, $v0, $v1`), so a word local is set twice an arm, outranks the other saved registers and keeps the tails of the arms apart; a halfword target is not usable for it and the quotient stays in a temporary, as in the target. Two such locals go in one child. Case: an 847-instruction N64 particle spawner with seven arms of `rand() % K` (KMC GCC 2.7.2 -O2), 1420 -> 0.",
+  "families": [
+    "remainder_byte_stored_locals_s16",
+    "remainder_byte_stored_locals_s16_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    },
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)[ \\t]+(?P<v>@IDENT@)\\s*,\\s*(?P<w>@IDENT@)\\s*;(?=[\\s\\S]*?(?<![\\w.>])(?P=v)\\b\\s*=(?!=)[^;{}]*%\\s*\\w+\\s*;)(?=[\\s\\S]*?\\b(?P<xb>@IDENT@)\\s*(?:->|\\.)\\s*(?P<xm>@IDENT@)\\s*=\\s*(?:\\([su]8\\)\\s*)?(?P=v)\\s*;)(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b\\s*=(?!=)(?![^;{}]*%\\s*\\w+\\s*;))(?![\\s\\S]*?(?<!= )(?<!\\([su]8\\) )(?<!\\([su]8\\))(?<![\\w.>])(?P=v)\\b(?!\\s*=(?!=)))(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b\\s*[^;=\\s])(?![\\s\\S]*?^[ \\t]*@IDENT@\\s*=\\s*(?:\\([su]8\\)\\s*)?(?P=v)\\s*;)(?=[\\s\\S]*?(?<![\\w.>])(?P=w)\\b\\s*=(?!=)[^;{}]*%\\s*\\w+\\s*;)(?=[\\s\\S]*?\\b(?P<yb>@IDENT@)\\s*(?:->|\\.)\\s*(?P<ym>@IDENT@)\\s*=\\s*(?:\\([su]8\\)\\s*)?(?P=w)\\s*;)(?![\\s\\S]*?(?<![\\w.>])(?P=w)\\b\\s*=(?!=)(?![^;{}]*%\\s*\\w+\\s*;))(?![\\s\\S]*?(?<!= )(?<!\\([su]8\\) )(?<!\\([su]8\\))(?<![\\w.>])(?P=w)\\b(?!\\s*=(?!=)))(?![\\s\\S]*?(?<![\\w.>])(?P=w)\\b\\s*[^;=\\s])(?![\\s\\S]*?^[ \\t]*@IDENT@\\s*=\\s*(?:\\([su]8\\)\\s*)?(?P=w)\\s*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "xb",
+            "member": "xm",
+            "type": "(?:u8|s8)(?: at .*)?"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "yb",
+            "member": "ym",
+            "type": "(?:u8|s8)(?: at .*)?"
+          }
+        }
+      ],
+      "replace": "{lead}s16 {v}, {w};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)[ \\t]+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?(?<![\\w.>])(?P=v)\\b\\s*=(?!=)[^;{}]*%\\s*\\w+\\s*;)(?=[\\s\\S]*?\\b(?P<xb>@IDENT@)\\s*(?:->|\\.)\\s*(?P<xm>@IDENT@)\\s*=\\s*(?:\\([su]8\\)\\s*)?(?P=v)\\s*;)(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b\\s*=(?!=)(?![^;{}]*%\\s*\\w+\\s*;))(?![\\s\\S]*?(?<!= )(?<!\\([su]8\\) )(?<!\\([su]8\\))(?<![\\w.>])(?P=v)\\b(?!\\s*=(?!=)))(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b\\s*[^;=\\s])(?![\\s\\S]*?^[ \\t]*@IDENT@\\s*=\\s*(?:\\([su]8\\)\\s*)?(?P=v)\\s*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "xb",
+            "member": "xm",
+            "type": "(?:u8|s8)(?: at .*)?"
+          }
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)[ \\t]+(?P<v>@IDENT@)\\s*;(?=[\\s\\S]*?(?<![\\w.>])(?P=v)\\b\\s*=(?!=)[^;{}]*%\\s*\\w+\\s*;)(?=[\\s\\S]*?(?:->|\\.)\\s*@IDENT@\\s*\\)?\\s*=\\s*\\([su]8\\)\\s*(?P=v)\\s*;)(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b\\s*=(?!=)(?![^;{}]*%\\s*\\w+\\s*;))(?![\\s\\S]*?(?<!\\([su]8\\) )(?<![\\w.>])(?P=v)\\b(?!\\s*=(?!=)))(?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b\\s*[^;=\\s])",
+      "replace": "{lead}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "remainder_byte_stored_locals_s16",
+    "each": {
+      "family": "remainder_byte_stored_locals_s16_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
