@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "stepped_member_then_element_store_record_local",
+  "families": [
+    "stepped_member_then_element_store_record_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 102,
+  "description": "A record's index stepped and a constant then stored in the same record's array, `X->i++; X->a[X->max] = 0;`, through a record local: `e = X; e->i++; e->a[e->max] = 0;`. X is a macro or global that reads the record's pointer from memory: written three times GCC may load it again after the store, where the target loads it once and keeps it. Case: a GBA text editor key handler (gcc-3.0-gba -O2), 4145 -> 3430 after subscript_position_and_element_held, in a chain that ends at 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)->(?P<i>@IDENT@)\\+\\+;\\n[ \\t]*(?P=x)->(?P<a>@IDENT@)\\[(?P=x)->(?P<m>@IDENT@)\\] = (?P<v>-?\\w+);",
+      "declare": "__typeof__({x}) held_record;",
+      "replace": "{lead}held_record = {x};\n{lead}held_record->{i}++;\n{lead}held_record->{a}[held_record->{m}] = {v};"
+    }
+  ],
+  "children": {
+    "all": "stepped_member_then_element_store_record_local"
+  }
+}

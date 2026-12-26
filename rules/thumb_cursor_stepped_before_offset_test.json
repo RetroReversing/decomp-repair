@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "thumb_cursor_stepped_before_offset_test",
+  "description": "A cursor stepped at the head of an `if` whose test reads what it is stepped to: `if (*(s32 *)((s8 *)p + 8) != 4) { p = (void *)p + 8; ..` (m2c's draft, or `p[2]` with `p += 2`) as the step, then the test of `*p`: `p = (void *)p + 8; if (*(s32 *)p != 4) {`. m2c folds the step into the test's own offset. Taken only when the target steps the register and then loads through it at offset 0 (`adds r5, #8; ldr r3, [r5]`), and never when the else arm names the cursor, which would see it stepped. Case: a 43-instruction GBA list search (gcc-3.0-gba -Os), 210 -> 0.",
+  "families": [
+    "thumb_cursor_stepped_before_offset_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 118,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(+\\*\\((?P<t>[^()\\n]+\\*)\\)\\s*\\(\\(@IDENT@ \\*\\)\\s*\\(*(?:\\((?:void|@IDENT@) \\*\\)\\s*)?(?P<p>@IDENT@)\\)*\\s*\\+\\s*(?P<k>\\w+)\\)+\\s*(?P<op>[=!]=|[<>]=?)\\s*(?P<v>-?\\w+)\\)\\s*\\{\\n[ \\t]*(?P<step>(?P=p) = [^;\\n]*\\b(?P=p)\\)*\\s*\\+\\s*(?P=k)\\)*;|(?P=p) \\+= (?P=k);)[ \\t]*\\n(?P<body>@BODY@)\\}(?P<other>(?:\\s*else\\s*\\{@BODY@\\})?)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "other",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<r>r\\d+), (?:(?P=r), )?#0x0*{=k:X}\\nldr[a-z]* r\\d+, \\[(?P=r)(?:, #0x0+)?\\]$"
+        }
+      ],
+      "replace": "{lead}{step}\n{lead}if (*({t}) {p} {op} {v}) {\n{body}}{other}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(+M2C_FIELD\\((?P<p>@IDENT@), (?P<t>[^(),\\n]+\\*), (?P<k>\\w+)\\)+\\s*(?P<op>[=!]=|[<>]=?)\\s*(?P<v>-?\\w+)\\)\\s*\\{\\n[ \\t]*(?P<step>(?P=p) = [^;\\n]*\\b(?P=p)\\)*\\s*\\+\\s*(?P=k)\\)*;|(?P=p) \\+= (?P=k);)[ \\t]*\\n(?P<body>@BODY@)\\}(?P<other>(?:\\s*else\\s*\\{@BODY@\\})?)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "other",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<r>r\\d+), (?:(?P=r), )?#0x0*{=k:X}\\nldr[a-z]* r\\d+, \\[(?P=r)(?:, #0x0+)?\\]$"
+        }
+      ],
+      "replace": "{lead}{step}\n{lead}if (*({t}) {p} {op} {v}) {\n{body}}{other}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(+(?P<p>@IDENT@)\\[(?P<k>\\w+)\\]\\)*\\s*(?P<op>[=!]=|[<>]=?)\\s*(?P<v>-?\\w+)\\)\\s*\\{\\n[ \\t]*(?P<step>(?P=p) \\+= (?P=k);)[ \\t]*\\n(?P<body>@BODY@)\\}(?P<other>(?:\\s*else\\s*\\{@BODY@\\})?)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "other",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<r>r\\d+), (?:(?P=r), )?#0x[0-9A-F]+\\nldr[a-z]* r\\d+, \\[(?P=r)(?:, #0x0+)?\\]$"
+        }
+      ],
+      "replace": "{lead}{step}\n{lead}if (*{p} {op} {v}) {\n{body}}{other}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_cursor_stepped_before_offset_test",
+      "max": 4
+    }
+  }
+}
