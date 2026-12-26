@@ -296,7 +296,7 @@ fn by_counter(clean: &[char], (start, end): Span, walk: &Walk) -> Option<Vec<(us
         let ups = finditer(&re(&format!(r"(?m)^[ \t]*{c} \+= (?P<n>\d+);[ \t]*\n")), clean, begin.1, end);
         let ups: Vec<(Span, i64)> = ups.iter().filter_map(|m| Some(((m[0]?, m[1]?), number(&text(group(clean, m, 1)))?))).collect();
         // set only to 0 before the start, and stepped only by those lines after it
-        let sets = finditer(&re(&format!(r"\b{c}\s*(?:=(?!=)|\+\+|--|[-+*/&|^]=)|(?:\+\+|--)\s*{c}\b|&\s*{c}\b")), clean, begin.1, end);
+        let sets = finditer(&re(&format!(r"\b{c}\s*(?:=(?!=)|\+\+|--|[-+*/&|^]=)|(?:\+\+|--)\s*{c}\b|(?&)\s*{c}\b")), clean, begin.1, end);
         if ups.is_empty() || sets.len() != ups.len() {
             continue;
         }
