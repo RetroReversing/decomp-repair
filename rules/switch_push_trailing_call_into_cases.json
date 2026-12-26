@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "switch_push_trailing_call_into_cases",
+  "description": "Push a trailing call immediately after a four-case `switch` with `default` into each arm before `break;`. Under KMC GCC 2.7.2 -O2 -g, placing the call in each case keeps the call's struct/arg setup inside each case block and lets cross-jumping merge only the `jal` itself, eliminating `beql` / reordered field stores.",
+  "families": [
+    "switch_push_trailing_call_into_cases"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*switch\\s*\\([^\\n{}]+\\)\\s*\\{\\n)(?P<l0>[ \\t]*case\\b[^\\n:]+:\\n)(?P<b0>[^{}]*?)(?P<k0>(?P<i0>[ \\t]*)break;\\n)(?P<l1>[ \\t]*case\\b[^\\n:]+:\\n)(?P<b1>[^{}]*?)(?P<k1>(?P<i1>[ \\t]*)break;\\n)(?P<l2>[ \\t]*case\\b[^\\n:]+:\\n)(?P<b2>[^{}]*?)(?P<k2>(?P<i2>[ \\t]*)break;\\n)(?P<l3>[ \\t]*case\\b[^\\n:]+:\\n)(?P<b3>[^{}]*?)(?P<k3>(?P<i3>[ \\t]*)break;\\n)(?P<ld>[ \\t]*default:\\n)(?P<bd>[^{}]*?)(?P<kd>(?P<id>[ \\t]*)break;\\n)(?P<close>[ \\t]*\\}\\n)[ \\t]*(?P<call>@IDENT@\\s*\\([^\\n;{}]*\\)\\s*;)",
+      "replace": "{head}{l0}{b0}{i0}{call}\n{k0}{l1}{b1}{i1}{call}\n{k1}{l2}{b2}{i2}{call}\n{k2}{l3}{b3}{i3}{call}\n{k3}{ld}{bd}{id}{call}\n{kd}{close}"
+    }
+  ],
+  "children": {
+    "all": "switch_push_trailing_call_into_cases"
+  }
+}
