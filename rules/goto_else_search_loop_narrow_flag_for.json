@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "goto_else_search_loop_narrow_flag_for",
+  "description": "m2c's search loop whose miss jumps into the else arm, `i = 0; if (N != 0) { for (;;) { next = i + 1; if (T) { ..; if (f == 0) { goto step; } found = 1; } else { step: i = next; p++; if ((u32) next < N) { continue; } } break; } }`, written as the `for (; i < N; i++, p++) { if (T) { ..; if (f != 0) { found = 1; break; } } }` it was, with the 0/1 `s32 found` as an `s16` in the same child. The two belong together: under GCC 2.7.2 the loop's copied entry test `0 < N` is combined with the word flag's own `found = 0`, which leaves an unused 8-byte frame and swaps two registers (465 -> 865 with the loop alone); a narrow flag gives that test nothing to share (0). The loop note a `for` leaves also turns the first test's delay slot round, as the target has it. Case: a 53-instruction N64 search for the area a point is in (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 465 -> 0 after record_range_test_byte_predicate took the saved best from 1470.",
+  "families": [
+    "goto_else_search_loop_narrow_flag_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<n>\\w+) != 0\\) \\{\\s*for \\(;;\\)\\s*\\{\\s*(?P<next>@IDENT@) = (?P<i>@IDENT@) \\+ 1;\\s*if \\((?P<t>[^;{}\\n]+)\\) \\{(?P<b>(?:(?!\\bcontinue\\b|\\bbreak\\b|\\bgoto\\b)[^{}])*?)(?P<k>[ \\t]*)if \\((?P<f>@IDENT@) == 0\\) \\{\\s*goto (?P<g>@IDENT@);\\s*\\}\\s*(?P<r>@IDENT@) = 1;\\s*\\} else \\{\\s*(?P=g):\\s*(?P=i) = (?P=next);\\s*(?P<p>@IDENT@)(?:\\+\\+| \\+= 1);\\s*if \\((?:\\(u32\\) ?)?(?P=next) < (?P=n)\\) \\{\\s*continue;\\s*\\}\\s*\\}\\s*break;\\s*\\}\\s*\\}",
+      "required": true,
+      "drop_unused": [
+        "next"
+      ],
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*addiu \\$sp, \\$sp)[\\s\\S]*^jr \\$ra$"
+        }
+      ],
+      "replace": "{l}for (; {i} < {n}; {i}++, {p}++) {\n{l}    if ({t}) {{b}{k}if ({f} != 0) {\n{k}    {r} = 1;\n{k}    break;\n{k}}\n{l}    }\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)s32[ \\t]+(?P<v>@SAME:r@);",
+      "replace": "{l}s16 {v};"
+    }
+  ],
+  "children": {
+    "all": "goto_else_search_loop_narrow_flag_for"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "record_range_test_byte_predicate",
+  "description": "Two values tested against a rectangle's halfword members, `x >= r->x0 && x <= r->x1 && z >= r->z0 && z <= r->z1` (or m2c's form of it, `f = 0; if ((x >= e[0]) & (e[3] >= x)) { f = (z >= e[2]) & (e[4] >= z); }`), written as a static inline predicate that takes the six values as `s16` and returns `u8`. The target loads all four members before the first test (two of them with `lhu`, extended by `sll`/`sra` only where the second pair is compared), makes the result with `and` and copies it to another register before testing it: GCC evaluates an inline's narrow arguments first, and the byte return is that copy. With an int return the copy is missing (300 for 0). Case: a 53-instruction N64 search for the area a point is in (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 2825 -> 0 from the plain && form.",
+  "families": [
+    "record_range_test_byte_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![|&\\w] )(?P<x>\\w+) >= (?P<x0>(?:\\w+(?:->\\w+|\\[\\w+\\]))) && (?:(?P=x) <= (?P<x1>(?:\\w+(?:->\\w+|\\[\\w+\\])))|(?P<x1b>(?:\\w+(?:->\\w+|\\[\\w+\\]))) >= (?P=x)) && (?P<z>\\w+) >= (?P<z0>(?:\\w+(?:->\\w+|\\[\\w+\\]))) && (?:(?P=z) <= (?P<z1>(?:\\w+(?:->\\w+|\\[\\w+\\])))|(?P<z1b>(?:\\w+(?:->\\w+|\\[\\w+\\]))) >= (?P=z))(?![ \\t]*[&|])",
+      "where": [
+        {
+          "asm_matches": "^lhu [\\s\\S]*^and (?P<x>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:\\.?L\\w+:?\\n)?(?:addu (?P<c>\\$\\w+), (?P=x), \\$zero|move \\$\\w+, (?P=x))\\n(?:beql?|bnel?|beqzl?|bnezl?) \\$\\w+"
+        }
+      ],
+      "replace": "in_range_pair({x}, {z}, {x0}, {z0}, {x1}{x1b}, {z1}{z1b})"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\(\\((?P<x>\\w+) >= (?P<x0>(?:\\w+(?:->\\w+|\\[\\w+\\])))\\) & \\((?:(?P=x) <= (?P<x1>(?:\\w+(?:->\\w+|\\[\\w+\\])))|(?P<x1b>(?:\\w+(?:->\\w+|\\[\\w+\\]))) >= (?P=x))\\)\\) \\{\\s*(?P=f) = \\((?P<z>\\w+) >= (?P<z0>(?:\\w+(?:->\\w+|\\[\\w+\\])))\\) & \\((?:(?P=z) <= (?P<z1>(?:\\w+(?:->\\w+|\\[\\w+\\])))|(?P<z1b>(?:\\w+(?:->\\w+|\\[\\w+\\]))) >= (?P=z))\\);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^lhu [\\s\\S]*^and (?P<x>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:\\.?L\\w+:?\\n)?(?:addu (?P<c>\\$\\w+), (?P=x), \\$zero|move \\$\\w+, (?P=x))\\n(?:beql?|bnel?|beqzl?|bnezl?) \\$\\w+"
+        }
+      ],
+      "replace": "{l}{f} = in_range_pair({x}, {z}, {x0}, {z0}, {x1}{x1b}, {z1}{z1b});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bin_range_pair\\s*\\(",
+    "text": "static inline u8 in_range_pair(s16 x, s16 z, s16 x0, s16 z0, s16 x1, s16 z1) {\n    return x >= x0 && x <= x1 && z >= z0 && z <= z1;\n}\n"
+  },
+  "children": {
+    "all": "record_range_test_byte_predicate"
+  }
+}
