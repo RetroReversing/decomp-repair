@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_result_into_next_argument",
-  "description": "A call statement whose result is thrown away, `f(a);`, right before a call that the target hands `$v0` to (`jal f; ...; move $a1, $v0; ...; jal g`): the dropped result was that argument, `g(x, f(a), ..)`, and the guessed expression there goes. A `void f(..)` declaration becomes `s32`. KMC GCC 2.7.2, a 66-instruction N64 splash-screen wait: `loadModel(name); tex = loadTexture(&cursor, cursor, w, h);` is `tex = loadTexture(&cursor, loadModel(name), w, h);` (117 -> 97 alone from the saved best under -g, 57 -> 32 after the first-result fix).",
+  "description": "A call statement whose result is thrown away, `f(a);`, right before a call that the target hands `$v0` to (`jal f; ...; move $a1, $v0; ...; jal g`): the dropped result was that argument, `g(x, f(a), ..)`, and the guessed expression there goes. A `void f(..)` declaration becomes `s32`. KMC GCC 2.7.2, a 66-instruction N64 splash-screen wait: `loadModel(name); tex = loadTexture(&cursor, cursor, w, h);` is `tex = loadTexture(&cursor, loadModel(name), w, h);` (117 -> 97 alone from the saved best under -g, 57 -> 32 after the first-result fix). The second result may be cast on its way into the local: `lookup(h, i); p = (void *) resolve(NULL);` is `p = (void *) resolve(lookup(h, i));` (KMC GCC 2.7.2 -O2 -mips3, an 81-instruction N64 script command, 5 -> 0).",
   "families": [
     "call_result_into_next_argument"
   ],
@@ -17,7 +17,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<fargs>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<lhs>(?:@IDENT@[ \\t]*=[ \\t]*)?)(?P<g>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)[ \\t]*\\((?P<x>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*)(?P<rest>[ \\t]*(?:,[^;{}\\n]*)?\\)[ \\t]*;)",
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<fargs>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<lhs>(?:@IDENT@[ \\t]*=[ \\t]*(?:\\([ \\t]*@IDENT@[\\w \\t]*\\**[ \\t]*\\)[ \\t]*)?)?)(?P<g>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)[ \\t]*\\((?P<x>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*)(?P<rest>[ \\t]*(?:,[^;{}\\n]*)?\\)[ \\t]*;)",
       "where": [
         {
           "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^j]*?\\n)?(?:jal {g}\\n(?:addu \\$a0, \\$v0, \\$zero|move \\$a0, \\$v0)$|(?:addu \\$a0, \\$v0, \\$zero|move \\$a0, \\$v0)\\n(?:[^j]*?\\n)?jal {g}$)"
@@ -26,7 +26,7 @@
       "replace": "{lead2}{lhs}{g}({f}({fargs}){rest}"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<fargs>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<lhs>(?:@IDENT@[ \\t]*=[ \\t]*)?)(?P<g>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)[ \\t]*\\((?P<p0>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*),[ \\t]*(?P<x>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*)(?P<rest>[ \\t]*(?:,[^;{}\\n]*)?\\)[ \\t]*;)",
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<fargs>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<lhs>(?:@IDENT@[ \\t]*=[ \\t]*(?:\\([ \\t]*@IDENT@[\\w \\t]*\\**[ \\t]*\\)[ \\t]*)?)?)(?P<g>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)[ \\t]*\\((?P<p0>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*),[ \\t]*(?P<x>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*)(?P<rest>[ \\t]*(?:,[^;{}\\n]*)?\\)[ \\t]*;)",
       "where": [
         {
           "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^j]*?\\n)?(?:jal {g}\\n(?:addu \\$a1, \\$v0, \\$zero|move \\$a1, \\$v0)$|(?:addu \\$a1, \\$v0, \\$zero|move \\$a1, \\$v0)\\n(?:[^j]*?\\n)?jal {g}$)"
@@ -35,7 +35,7 @@
       "replace": "{lead2}{lhs}{g}({p0}, {f}({fargs}){rest}"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<fargs>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<lhs>(?:@IDENT@[ \\t]*=[ \\t]*)?)(?P<g>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)[ \\t]*\\((?P<p0>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*),[ \\t]*(?P<p1>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*),[ \\t]*(?P<x>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*)(?P<rest>[ \\t]*(?:,[^;{}\\n]*)?\\)[ \\t]*;)",
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\((?P<fargs>[^;{}\\n]*)\\)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<lhs>(?:@IDENT@[ \\t]*=[ \\t]*(?:\\([ \\t]*@IDENT@[\\w \\t]*\\**[ \\t]*\\)[ \\t]*)?)?)(?P<g>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)[ \\t]*\\((?P<p0>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*),[ \\t]*(?P<p1>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*),[ \\t]*(?P<x>[^,;{}()\\n]*(?:\\([^()\\n]*\\))?[^,;{}()\\n]*)(?P<rest>[ \\t]*(?:,[^;{}\\n]*)?\\)[ \\t]*;)",
       "where": [
         {
           "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^j]*?\\n)?(?:jal {g}\\n(?:addu \\$a2, \\$v0, \\$zero|move \\$a2, \\$v0)$|(?:addu \\$a2, \\$v0, \\$zero|move \\$a2, \\$v0)\\n(?:[^j]*?\\n)?jal {g}$)"
