@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ido_split_fixed_point_product_totals",
+  "families": [
+    "ido_split_fixed_point_product_totals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "description": "Stage both high masks and both product subtotals of a split signed fixed-point multiply. Keep the low chunks in signed locals and use unsigned multiplication, shift and addition where the low word can wrap. Require the target to stage both masked operands before the arithmetic shifts, and verify the low mask bounds the signed cross products and second subtotal. Case: a 24-instruction N64 fixed-point multiply (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 375 to 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]+)s32 (?P<la>@IDENT@);\\s+s32 (?P<lb>@IDENT@);\\s+s32 (?P<ha>@IDENT@);\\s+s32 (?P<hb>@IDENT@);\\s+(?P=ha) = \\(s32\\) \\((?P<a>@PARAM0@) & ~0x(?P<high>[0-9a-fA-F]+)\\) >> (?P<shift>\\d+|0[xX][0-9a-fA-F]+);\\s+(?P=la) = (?P=a) & 0x(?P<low>[0-9a-fA-F]+);\\s+(?P=hb) = \\(s32\\) \\((?P<b>@PARAM1@) & ~0x(?P=high)\\) >> (?P=shift);\\s+(?P=lb) = (?P=b) & 0x(?P=low);\\s+return \\(\\((?P=ha) \\* (?P=hb)\\) << (?P=shift)\\) \\+ \\((?P=la) \\* (?P=hb)\\) \\+ \\(\\(\\(s32\\) \\((?P=la) \\* (?P=lb)\\) >> (?P=shift)\\) \\+ \\((?P=ha) \\* (?P=lb)\\)\\);(?=\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<m>\\$\\w+), \\$zero, -0x(?P<mask>[0-9a-fA-F]+)\\nand (?P<x>\\$\\w+), \\$a0, (?P=m)\\nand (?P<y>\\$\\w+), \\$a1, (?P=m)\\nsra (?P<hy>\\$\\w+), (?P=y), (?P<n>8|12)\\nsra (?P<hx>\\$\\w+), (?P=x), (?P=n)\\nmultu (?P=hx), (?P=hy)\\nandi (?P<lx>\\$\\w+), \\$a0, 0x(?P<lm>[0-9a-fA-F]+)\\nandi (?P<ly>\\$\\w+), \\$a1, 0x(?P=lm)$"
+        },
+        {
+          "number_holds": "hex(mask) == hex(high) + 1 && n == shift && hex(lm) == hex(low) && (n - 8) * 960 + 255 == hex(low)"
+        }
+      ],
+      "replace": "{lead}s32 masked_a;\n{lead}s32 masked_b;\n{lead}s32 hi_a;\n{lead}s32 hi_b;\n{lead}s32 lo_a;\n{lead}s32 lo_b;\n{lead}u32 part1;\n{lead}s32 part2;\n\n{lead}masked_a = {a} & 0x{=4294967295 - hex(high):08X};\n{lead}masked_b = {b} & 0x{=4294967295 - hex(high):08X};\n{lead}hi_a = (s32)masked_a >> {asm:n};\n{lead}lo_a = {a} & 0x{low};\n{lead}hi_b = (s32)masked_b >> {asm:n};\n{lead}lo_b = {b} & 0x{low};\n{lead}part1 = (((u32) hi_a * (u32) hi_b) << {asm:n}) + (lo_a * hi_b);\n{lead}part2 = ((s32)(lo_a * lo_b) >> {asm:n}) + (hi_a * lo_b);\n{lead}return (s32) ((u32) part1 + (u32) part2);"
+    },
+    {
+      "required": true,
+      "present": true,
+      "in": "signature",
+      "match": "(?<=\\()(?P<formals>[ \\t]*s32[ \\t]+(?!(?:masked_a|masked_b|hi_a|hi_b|lo_a|lo_b|part1|part2)\\b)@SAME:a@,[ \\t]*s32[ \\t]+(?!(?:masked_a|masked_b|hi_a|hi_b|lo_a|lo_b|part1|part2)\\b)@SAME:b@[ \\t]*)$",
+      "replace": "{formals}"
+    }
+  ],
+  "children": {
+    "all": "ido_split_fixed_point_product_totals"
+  }
+}
