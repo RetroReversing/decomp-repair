@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "counter_scaled_pair_stores_as_record_append",
+  "description": "An append to a global table of records whose draft names two of the members as symbols of their own, 4 bytes apart, and scales the global counter by hand before stepping it: `i = D_N * 3; D_N += 1; *(void **)((s8 *)&D_X0 + i * 4) = p; *(f32 *)((s8 *)&D_X4 + i * 4) = v;`, written as the table it is, `D_X0[D_N].m0 = p; D_X0[D_N].m4 = v; D_N += 1;` with `typedef struct { void *m0; f32 m4; s32 m8[1]; } Rec_D_X0; extern Rec_D_X0 D_X0[];`. The target works out the index before it steps the counter in the same register (`sll; addu; sll; addiu $v1, $v1, 1; sw $v1`), where ours steps into a second one ahead of the index. Neither half alone does it: the counter stepped last with the cast stores is 910 to 1495 (each store may alias the counter, so it is read again), the record array indexed by a copy taken before the step stays at 250. Only when the symbols' address names are 4 apart, the record has at least 3 words, the stored values hold no call and never read the counter, and the index local is gone afterwards. Case: a 44-instruction N64 near-object list (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 250 -> 0.",
+  "families": [
+    "counter_scaled_pair_stores_as_record_append"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = (?P<c>D_[0-9A-Fa-f]{8}) \\* (?P<k>\\w+);[ \\t]*\\n(?P<step>[ \\t]*(?P=c) (?:\\+= 1|= (?P=c) \\+ 1);[ \\t]*\\n)[ \\t]*\\*\\s*\\(?\\((?P<t1>void \\*|[su]32 ?|f32 ?|int ?|float ?)\\*\\)\\s*\\(\\((?:s8|u8|char) \\*\\)\\s*&\\s*D_(?P<a>[0-9A-Fa-f]{8}) \\+ \\(?(?P=i) \\* 4\\)?\\)\\)? = (?P<v1>[^;{}()\\n]+);[ \\t]*\\n[ \\t]*\\*\\s*\\(?\\((?P<t2>void \\*|[su]32 ?|f32 ?|int ?|float ?)\\*\\)\\s*\\(\\((?:s8|u8|char) \\*\\)\\s*&\\s*D_(?P<b>[0-9A-Fa-f]{8}) \\+ \\(?(?P=i) \\* 4\\)?\\)\\)? = (?P<v2>[^;{}()\\n]+);",
+      "where": [
+        {
+          "number_holds": "k >= 3 && hex(b) - hex(a) == 4"
+        },
+        {
+          "group_lacks": {
+            "group": "v1",
+            "word": "{c}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "v2",
+            "word": "{c}"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bD_{a}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}D_{a}[{c}].m0 = {v1};\n{lead}D_{a}[{c}].m4 = {v2};\n{lead}{c} += 1;",
+      "must_vanish": [
+        "i"
+      ],
+      "drop_unused": [
+        "i"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*extern[ \\t]+(?:M2C_UNK|void \\*|[su]32|f32|int|float)[ \\t]*D_(?P<a2>@SAME:a@);",
+      "required": true,
+      "replace": "typedef struct {\n    {same:t1} m0;\n    {same:t2} m4;\n    s32 m8[{=({same:k}) - 2}];\n} Rec_D_{same:a};\nextern Rec_D_{same:a} D_{same:a}[];"
+    }
+  ],
+  "children": {
+    "all": "counter_scaled_pair_stores_as_record_append"
+  }
+}
