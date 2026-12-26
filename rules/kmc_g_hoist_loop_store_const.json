@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "kmc_g_hoist_loop_store_const",
+  "families": [
+    "kmc_g_hoist_loop_store_const"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Under KMC GCC 2.7.2 with `-O2 -g`, a `do-while` loop that stores an integer literal `*(s32 *)p = K;` keeps `addiu $r, $zero, K` after the preceding pointer bump unless the constant is hoisted into a local before the preceding float store. Declaring `s32 __dr_loop_k;` beside the counter and placing `__dr_loop_k = K;` right after `cnt = 0;` schedules `addiu $r, $zero, K` ahead of the float store and pointer bump. Case: rainbow-six `func_80028840` (34 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): 620 -> 0 (`720` -> `700` under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "lui",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cnt>@IDENT@)[ \\t]*=[ \\t]*0;(?P<mid>[\\s\\S]*?do[ \\t]*\\{[ \\t]*\\n[ \\t]*)\\*\\(s32 \\*\\)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|\\d+);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "addu[ \\t]+\\$\\w+,[ \\t]*\\$zero,[ \\t]*\\$zero\\naddiu[ \\t]+\\$\\w+,[ \\t]*\\$zero,[ \\t]*{k}\\nlui[ \\t]+\\$at,[ \\t]*%hi\\("
+        }
+      ],
+      "replace": "{lead}{cnt} = 0;\n{lead}__dr_loop_k = {k};{mid}*(s32 *){p} = __dr_loop_k;"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<di>[ \\t]*)s32[ \\t]+@SAME:cnt@;",
+      "required": true,
+      "replace": "{di}s32 {same:cnt};\n{di}s32 __dr_loop_k;"
+    }
+  ],
+  "children": {
+    "all": "kmc_g_hoist_loop_store_const"
+  }
+}
