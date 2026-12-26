@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "void_result_stored_then_tested",
+  "families": [
+    "void_result_stored_then_tested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 57,
+  "description": "A callee prototyped `void` whose result the caller stores and then tests, which m2c writes through its `unset_v0`: `f(x); M = (s32) unset_v0; if (unset_v0 != 0) {`. The callee returns the value: `M = f(x); if (M != 0) {`, with the prototype `s32`. Case: an N64 part loader that names its models by number (KMC GCC 2.7.2 -O2 -g).",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)(?P<a>\\([^;{}\\n]*\\));\\n[ \\t]*(?P<t>[^;{}=\\n]+?) = (?:\\(s32\\) )?(?P<u>unset_v0);\\n(?P<m>[ \\t]*)if \\(unset_v0 (?P<op>[!=]=) (?P<z>0|NULL)\\)",
+      "drop_unused": [
+        "u"
+      ],
+      "replace": "{l}{t} = {f}{a};\n{m}if ({t} {op} {z})"
+    },
+    {
+      "in": "declarations",
+      "match": "^void (?P<g>@SAME:f@)(?=\\()",
+      "required": true,
+      "replace": "s32 {g}"
+    }
+  ],
+  "children": {
+    "all": "void_result_stored_then_tested"
+  }
+}

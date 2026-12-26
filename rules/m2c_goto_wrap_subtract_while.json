@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_wrap_subtract_while",
+  "families": [
+    "m2c_goto_wrap_subtract_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "description": "m2c's wrap of a halfword member into range, as a goto loop that carries the value beside the member: `v = E; top: M = v; if ((u32) (v & 0xFFFF) >= n) { v = M - n; goto top; }`. It is `M = E; while (M >= n) { M -= n; }`. Case: an N64 part loader that names its models by number (KMC GCC 2.7.2 -O2 -g).",
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;{}\\n]+);\\n[ \\t]*(?P<top>\\w+):;?\\n[ \\t]*(?P<t>[^;{}=\\n]+?) = (?P=v);\\n[ \\t]*if \\((?:\\([us]32\\) )?\\((?P=v) & 0xFFFFU?\\) >= (?P<n>@IDENT@|0x[0-9A-Fa-f]+U?|\\d+U?)\\) \\{\\n[ \\t]*(?P=v) = (?P=t) - (?P=n);\\n[ \\t]*goto (?P=top);\\n(?P=l)\\}\\n",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{l}{t} = {e};\n{l}while ({t} >= {n}) {\n{l}    {t} -= {n};\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_wrap_subtract_while"
+  }
+}
