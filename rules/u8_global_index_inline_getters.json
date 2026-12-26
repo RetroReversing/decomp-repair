@@ -1,0 +1,49 @@
+{
+ "schema": 1,
+ "id": "u8_global_index_inline_getters",
+ "description": "Byte globals that index a table, `T[D_A].rows[D_B].key` (or m2c's `D_B * 0x14`), read several times where the target loads each byte once but multiplies it by the element's size again at every read (`lbu $a0, %lo(D_A)($a0)` once, then `sll $v0, $a0, 2; addu $v0, $v0, $a0; sll` before each compare): the index comes through a `static inline u8` getter. Each inlined call truncates its result into a byte register of its own, so GCC 2.7.2's cse keeps the load and not the products, and combine drops the extension. Every spelling without a call shares the products. All sites go into one child, since the sites of one table only agree together. Case: an 891-instruction N64 menu drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 9190 -> 0 with this step.",
+ "families": [
+  "u8_global_index_inline_getters"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 60,
+ "sites": [
+  {
+   "match": "\\[(?P<g>D_[0-9A-Fa-f]{8})\\](?!\\s*=[^=])",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "u8"
+     }
+    },
+    {
+     "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]*?^sll \\$\\w+, (?P=r), (?P<k>\\d+)\\n[\\s\\S]*?^b\\w+ [\\s\\S]*?^sll \\$\\w+, (?P=r), (?P=k)$"
+    }
+   ],
+   "declare_above": "static inline u8 get_{g}(void) { return {g}; };",
+   "replace": "[get_{g}()]"
+  },
+  {
+   "match": "(?<![\\w.&*>] )(?<![\\w.&*>])(?P<g>D_[0-9A-Fa-f]{8}) \\* (?P<n>0x[0-9A-Fa-f]+|\\d+)\\b",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "u8"
+     }
+    },
+    {
+     "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]*?^sll \\$\\w+, (?P=r), (?P<k>\\d+)\\n[\\s\\S]*?^b\\w+ [\\s\\S]*?^sll \\$\\w+, (?P=r), (?P=k)$"
+    }
+   ],
+   "declare_above": "static inline u8 get_{g}(void) { return {g}; };",
+   "replace": "get_{g}() * {n}"
+  }
+ ],
+ "children": {
+  "all": "u8_global_index_inline_getters"
+ }
+}
