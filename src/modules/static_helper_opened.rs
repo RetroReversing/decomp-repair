@@ -106,6 +106,30 @@ fn arguments(clean: &[char], open: usize) -> Option<(Vec<(usize, usize)>, usize)
     Some((out, end))
 }
 
+/// `*((T **) &x)`, what a parameter that took the address of a local leaves, as `x` where `x` is declared `T *`: with its address taken
+/// the local can share no register.
+fn read_directly(body: &[char], part: &View) -> Text {
+    let through = re(&format!(r"(?<![\w)\]]\s)(?<![\w)\]])\*\s*\(\s*(?:\(\s*([\w\s]+?)\s*(\*[\s*]*)\)\s*)?&\s*({IDENT})\s*\)(?!\s*(?:\[|->|\.))"));
+    let edits: Vec<Edit> = through
+        .find_all(body)
+        .iter()
+        .filter_map(|m| {
+            let name = &body[m[6]?..m[7]?];
+            let word: String = escape(name).iter().collect();
+            let declared = re(&format!(r"[;{{}}(,]\s*((?:(?:struct|unsigned|signed)\s+)*{IDENT})\s*(\**)\s*\b{word}\s*(?=[;,)=])"));
+            // the parameters too, which stand before the brace
+            let from = (0..part.opening).rev().find(|&k| matches!(part.clean[k], ';' | '}')).unwrap_or(0);
+            let d = declared.search(slice(&part.clean, 0, part.end), from)?;
+            let same = m[2].is_none_or(|s| {
+                let stars = body[m[4].unwrap()..m[5].unwrap()].iter().filter(|c| **c == '*').count();
+                text(&body[s..m[3].unwrap()]) == text(&part.clean[d[2].unwrap()..d[3].unwrap()]) && stars == d[5].unwrap() - d[4].unwrap() + 1
+            });
+            same.then(|| (m[0].unwrap(), m[1].unwrap(), name.to_vec()))
+        })
+        .collect();
+    edit(body, &edits)
+}
+
 /// The declarations a block starts with, and its statements with their initialisers as assignments.
 fn hoisted(block: &str) -> Option<(Vec<String>, String)> {
     let chars = cs(block);
@@ -231,7 +255,7 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
     let mut binds = String::new();
     for ((kind, name, set), &(s, e)) in h.params.iter().zip(&args) {
         let arg: String = part.source[s..e].iter().collect::<String>().trim().to_string();
-        let simple = re(&format!(r"&?{IDENT}\Z|0[xX][0-9a-fA-F]+\Z|\d+\Z")).match_at(&cs(&arg), 0).is_some();
+        let simple = re(&format!(r"(?:\(\s*[\w\s]+\*[\s*]*\)\s*)?&\s*{IDENT}\Z|{IDENT}\Z|0[xX][0-9a-fA-F]+\Z|\d+\Z")).match_at(&cs(&arg), 0).is_some();
         if plain && simple && !set {
             names.retain(|n| n.0 != *name);
             // the name the argument has may be a local of the helper: that one is renamed below, before this
@@ -245,6 +269,9 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
     for (from, to) in &names {
         body = rename(&body, from, to);
         result = result.map(|r| rename(&r, from, to));
+    }
+    if plain {
+        (body, result) = (read_directly(&body, part), result.map(|r| read_directly(&r, part)));
     }
     let mut body: String = body.iter().collect::<String>().trim().to_string();
     let mut above = vec![];
@@ -448,6 +475,14 @@ mod tests {
         assert!(out.iter().any(|t| t.contains("{ u32 k; u32 n; a = x; k = 3; n = a->n; if (n) a = a->next + k; }")), "{out:#?}");
         // the argument is the local itself: its old value is still read
         assert!(!out.iter().any(|t| t.contains("{ x = x;")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_local_whose_address_was_passed_is_read_itself() {
+        let pick = "static inline u16 *at(u16 **s, u32 *b) {\n    u16 *e;\n    e = *s;\n    if (e) e = (u16 *) (*e + *b);\n    return e;\n}\n";
+        let out = all(&format!("extern s32 D;\n{pick}void f(u16 *a) {{\n    u16 *x; u8 *w;\n    x = at((u16 **)&a, (u32 *)&D);\n    g(x);\n    x = at((u16 **)&w, (u32 *)&D);\n    g(x);\n}}\n"));
+        assert!(out.iter().any(|t| t.contains("{ x = a;\n    if (x) x = (u16 *) (*x + *((u32 *)&D)); }")), "{out:#?}");
+        assert!(!out.iter().any(|t| t.contains("= w;")), "another type stays: {out:#?}");
     }
 
     #[test]

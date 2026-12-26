@@ -304,6 +304,18 @@ fn rebased(body: &str, condition: &str) -> Option<(String, String)> {
     }
 }
 
+/// What `chain[i]` assigns, written without the locals whose own assignments go.
+fn standing(chain: &[Before], removed: &[usize], i: usize) -> String {
+    let mut value = chain[i].rhs.clone();
+    for &j in removed.iter().filter(|&&j| j > i && mentions(&chain[i].rhs, &chain[j].lhs) > 0) {
+        let to = standing(chain, removed, j);
+        let chars = cs(&value);
+        let edits: Vec<Edit> = re(&format!(r"\b{}\b", chain[j].lhs)).find_all(&chars).iter().map(|m| (m[0].unwrap(), m[1].unwrap(), cs(&to))).collect();
+        value = text(&edit(&chars, &edits));
+    }
+    if ident(&value) || value.starts_with('(') && closing(&value) == Some(value.len() - 1) { value } else { format!("({value})") }
+}
+
 /// A load just before the block whose first statements are `chain` and the guard at `at`: `target = E; if (.. target ..) {`.
 /// Its span, `E`, and the places the block's test reads `target`. Only when nothing outside that block reads the local.
 fn outer_load(f: &Function, clean: &[char], opening: usize, end: usize, at: usize, target: &str) -> Option<((usize, usize), String, Vec<(usize, usize, String)>)> {
@@ -476,11 +488,20 @@ fn site(f: &Function, clean: &[char], opening: usize, end: usize, from: usize) -
             addresses.push(((b.from, b.to), read[0].unwrap(), b.lhs.clone(), b.rhs.clone()));
         }
     }
-    let mut removed: Vec<(usize, usize)> = removed.into_iter().map(|i| (chain[i].from, chain[i].to)).collect();
+    // `x = p; y = x; if (x) ..`: with the first gone, what stays reads the value it had, `y = p`
     let mut reread = vec![];
+    for (k, b) in chain.iter().enumerate().filter(|(k, _)| !removed.contains(k)) {
+        let begin = b.from + text(&clean[b.from..b.to]).find('=').map_or(0, |i| i + 1);
+        for &i in removed.iter().filter(|&&i| i > k) {
+            for m in finditer(&re(&format!(r"\b{}\b", chain[i].lhs)), clean, begin, b.to) {
+                reread.push((m[0].unwrap(), m[1].unwrap(), standing(&chain, &removed, i)));
+            }
+        }
+    }
+    let mut removed: Vec<(usize, usize)> = removed.into_iter().map(|i| (chain[i].from, chain[i].to)).collect();
     if let Some((load, _, reads)) = outer {
         removed.push(load);
-        reread = reads;
+        reread.extend(reads);
     }
     Some(Site { from, to, removed, element, target, cast, pointer, base, addresses, reread })
 }
@@ -850,6 +871,13 @@ mod tests {
     }
 
     const HELPER: &str = "static inline u16 *resolve_entry(u16 *entry, u32 base) {\n    return entry ? (u16 *)(*entry + base) : entry;\n}\n\n";
+
+    #[test]
+    fn a_copy_taken_before_the_test_keeps_its_value() {
+        let out = children("extern s32 D_BASE;\nvoid f(u16 *a) {\n    u16 *p;\n    u16 *q;\n\n    p = a;\n    q = p;\n    if (p != NULL) {\n        p = D_BASE + (*p);\n    }\n    g(q);\n    h(p);\n}\n");
+        assert!(!out.is_empty());
+        assert!(out.iter().all(|t| t.contains("    q = a;\n    p = ") && !t.contains("p = a;")), "{}", out[0]);
+    }
 
     #[test]
     fn rebases_a_result_seeded_with_the_base() {
