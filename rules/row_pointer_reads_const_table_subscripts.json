@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "row_pointer_reads_const_table_subscripts",
+  "description": "A row of a global record table read through a pointer local, `Row *w = &T[i]; p->a = f(w->x, w->y); q->b = g(w->x, w->z);`, written as subscripts of a table declared const: `extern const Row T[];` and `f(T[i].x, T[i].y)` at each read. GCC lets a load pass an earlier store only when the object read is read-only (RTX_UNCHANGING_P), which comes from the declaration's const and is lost behind a pointer (a pointer to const changes nothing), so both edits are one child. The signs in the target: the arguments of the next call are loaded before the last call's result is stored, the store fills that call's delay slot, and in the prologue `sw $ra`/`sw $s1` come after the first argument loads (the loads pass the register saves too). The address is still formed once: CSE keeps it. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64 (an N64 action game's weapon loader, 41 instructions, 95 attempts at 120): 1905 -> 0; the subscripts without const 1635, const on the pointer alone 1905.",
+  "families": [
+    "row_pointer_reads_const_table_subscripts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:const[ \\t]+)?(?P<r>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@) = &(?P<t>@IDENT@)\\[(?P<i>@IDENT@(?:->@IDENT@|\\.@IDENT@)?(?: & (?:0x)?[0-9A-Fa-f]+)?)\\];[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=p)->[\\w.]+ (?:[-+|&^*/%]|<<|>>)?= )",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({t}\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}->"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){p}->",
+          "replace": "{t}[{i}]."
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = &(?P<t>@IDENT@)\\[(?P<i>@IDENT@(?:->@IDENT@|\\.@IDENT@)?(?: & (?:0x)?[0-9A-Fa-f]+)?)\\];[ \\t]*\\n",
+      "where": [
+        {
+          "never_written_through": "p"
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({t}\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}->"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){p}->",
+          "replace": "{t}[{i}]."
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<rest>(?!const\\b)@IDENT@[ \\t]+@SAME:t@[ \\t]*\\[[0-9A-Fa-fxX]{0,10}\\][ \\t]*;)",
+      "replace": "{lead}const {rest}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "row_pointer_reads_const_table_subscripts"
+  }
+}
