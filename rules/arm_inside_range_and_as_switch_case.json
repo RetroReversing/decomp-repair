@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "arm_inside_range_and_as_switch_case",
+  "description": "An arm run when a value is inside a range, `if (v <= H && v >= L) { body }` (either order), written as `switch ((u32) v) { case L ... H: body; break; }`: GCC folds the `&&` into one biased unsigned test (`subs; cmp; bhi`), where the target tests both bounds (`cmp H; bhi; cmp L; bcc`), which the rule asks of it. The cast is what makes the switch compare unsigned for a signed member. The other half of arm_outside_range_or_as_switch_default. A GBA cheat device's flag walk (gcc-3.0-gba -Os -mthumb): 450 -> 0.",
+  "families": [
+    "arm_inside_range_and_as_switch_case"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "bhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P<v>(?:\\((?:u32|s32)\\)[ \\t]*)?(?:M2C_FIELD@PARENS@|\\*?[ \\t]*@IDENT@(?:(?:->|\\.)@IDENT@)?))[ \\t]*<=[ \\t]*(?P<h>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)?[ \\t]*&&[ \\t]*\\(?[ \\t]*(?P=v)[ \\t]*>=[ \\t]*(?P<l>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)?[ \\t]*\\)\\s*\\{(?P<body>@BODY@)\\}(?![ \\t\\r\\n]*else\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "h",
+            "op": ">",
+            "than": "l"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "asm_matches": "^cmp (?P<r>r\\d+), #0x0*{=h:X}\\nbhi \\S+\\ncmp (?P=r), #0x0*{=l:X}\\n(?:bcc|blo|bcs|bhs) "
+        }
+      ],
+      "replace": "{lead}switch ((u32) {v}) {\n{lead}case {l} ... {h}:{body}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P<v>(?:\\((?:u32|s32)\\)[ \\t]*)?(?:M2C_FIELD@PARENS@|\\*?[ \\t]*@IDENT@(?:(?:->|\\.)@IDENT@)?))[ \\t]*>=[ \\t]*(?P<l>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)?[ \\t]*&&[ \\t]*\\(?[ \\t]*(?P=v)[ \\t]*<=[ \\t]*(?P<h>(?:\\d+|0[xX][0-9A-Fa-f]+))[uU]?[ \\t]*\\)?[ \\t]*\\)\\s*\\{(?P<body>@BODY@)\\}(?![ \\t\\r\\n]*else\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "h",
+            "op": ">",
+            "than": "l"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "asm_matches": "^cmp (?P<r>r\\d+), #0x0*{=h:X}\\nbhi \\S+\\ncmp (?P=r), #0x0*{=l:X}\\n(?:bcc|blo|bcs|bhs) "
+        }
+      ],
+      "replace": "{lead}switch ((u32) {v}) {\n{lead}case {l} ... {h}:{body}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_inside_range_and_as_switch_case"
+  }
+}
