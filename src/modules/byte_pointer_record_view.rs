@@ -185,7 +185,9 @@ fn refused(clean: &[char], base: usize, body: &[char], declared: &Declared, grou
     for (pointer, hits) in sites {
         for (_, _, offset, kind, _) in hits {
             let g = lookup(group_of, pointer).unwrap();
-            if lookup(members, g).unwrap().get(offset) != Some(kind) {
+            // one halfword read signed here and unsigned there keeps its cast, on the member
+            let known = lookup(members, g).unwrap().get(offset);
+            if known.map_or(true, |k| size_of(k) != size_of(kind)) {
                 out.push(g.clone());
             }
         }
@@ -305,6 +307,11 @@ fn records(source: &[char], name: &[char], only: Option<&Text>) -> R<Option<Vec<
         for (pointer, hits) in &sites {
             for (start, end, offset, kind, volatile) in hits {
                 let mut member = format!("{}->m{:X}", st(pointer), offset);
+                let known = lookup(&members, lookup(&group_of, pointer).unwrap()).unwrap().get(offset);
+                let same = known == Some(kind);
+                if !same && !(*volatile && keep) {
+                    member = format!("(*({} *) &{member})", st(kind));
+                }
                 if *volatile && keep {
                     let qualified = if st(kind) == "void *" { "void * volatile".to_string() } else { format!("volatile {}", st(kind)) };
                     member = format!("(*({qualified} *) &{member})");
@@ -457,5 +464,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             }
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_offset_read_signed_and_unsigned() {
+        let source = "void f(void) {\n    u8 *p;\n\n    p = g();\n    h(*(s16 *) (p + 4), *(u16 *) (p + 6));\n    if (*(u16 *) (p + 4) & 8) {\n        k(p);\n    }\n}\n";
+        let out: Vec<String> = variants(&cs(source), &cs("f"), &[]).unwrap().into_iter().map(|v| v.1.iter().collect()).collect();
+        assert!(out[0].contains("h(p->m4, p->m6);\n    if ((*(u16 *) &p->m4) & 8) {"), "{out:#?}");
+        // a word there is another member
+        assert!(variants(&cs(&source.replace("*(u16 *) (p + 4)", "*(s32 *) (p + 4)")), &cs("f"), &[]).unwrap().is_empty());
     }
 }
