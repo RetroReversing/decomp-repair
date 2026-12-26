@@ -9,17 +9,24 @@
 //! inserted at position K of one call (or of every call) whose callee has a prototype taking as many arguments as the
 //! call passes, with the prototype gaining an `s32` at K. The callee's other parameters keep their order. When `K == 0`,
 //! zero-argument calls (`callee()`) with a `callee(void)` or `callee()` prototype are also widened to `callee(arg0)` /
-//! `callee(s32)`. If a surviving parameter is named `argN_in` with a one-way `argN = argN_in;` (and optional
+//! `callee(s32)` when no contract is available. A known contract instead requires the whole
+//! incoming register prefix to reach the call, with a correctly typed prototype.
+//! If a surviving parameter is named `argN_in` with a one-way `argN = argN_in;` (and optional
 //! `argN_in = 0;`) copy scaffold, a combined child also collapses `argN_in` back to `argN`.
 use super::aero_text::{match_close, split_top, text, trim_span};
-use super::integer_repair_support::{edit, view};
-use super::pattern_repairs::{finditer, re};
+use super::argument_passthrough_to_callees::parameters;
+use super::callee_contracts::{type_name, Signature};
+use super::csource::blank;
+use super::forwarded_call_contracts::contract;
+use super::integer_repair_support::{calls, edit, view, View};
+use super::passthrough_argument_repairs::entry_arguments_reach_site;
+use super::pattern_repairs::{finditer, re, re_m, span, Edit};
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "passthrough_param_gap",
     families: &["passthrough_param_gap"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm", "header", "callees"],
     order: 92,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -30,6 +37,16 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 const FAMILY: &str = "passthrough_param_gap";
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    variants_with_contracts(source, name, &[], &[], &[])
+}
+
+pub fn variants_with_contracts(
+    source: &[char],
+    name: &[char],
+    asm: &[char],
+    header: &[char],
+    callees: &[char],
+) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let fname = text(name, 0, name.len());
@@ -64,6 +81,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let arg = format!("arg{gap}");
     // calls with a prototype of the same arity
     let mut sites = vec![];
+    let known_callees = blank(callees);
+    let header = blank(header);
     for m in finditer(&re(r"\b([A-Za-z_]\w*)\s*\("), clean, part.opening, part.end) {
         let callee = text(clean, m[2].unwrap(), m[3].unwrap());
         if callee == fname || matches!(callee.as_str(), "if" | "while" | "switch" | "for" | "return" | "M2C_FIELD") {
@@ -92,11 +111,27 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if proto_count != arg_count {
             continue;
         }
+        let known = (!callees.is_empty())
+            .then(|| contract(callees, &known_callees, &callee))
+            .flatten();
         if arg_count == 0 && k == 0 {
-            sites.push(vec![
-                (open + 1, close, cs(&arg)),
-                (pm[2].unwrap(), pm[3].unwrap(), cs("s32")),
-            ]);
+            if let Some(signature) = known {
+                if let Some(edits) =
+                    whole_prefix(&part, asm, &header, &callee, open, close, &signature)
+                {
+                    sites.push(edits);
+                }
+            } else {
+                sites.push(vec![
+                    (open + 1, close, cs(&arg)),
+                    (pm[2].unwrap(), pm[3].unwrap(), cs("s32")),
+                ]);
+            }
+        } else if known.is_some_and(|sig| {
+            sig.1.len() != arg_count + 1 || !prefix_reaches(asm, &cs(&callee), &[k])
+        }) {
+            // Keep prepared arguments, and do not add an unproven or incomplete input.
+            continue;
         } else if k < arg_count {
             let arg_at = trim_span(clean, args[k].0, args[k].1).0;
             let ty_at = trim_span(clean, tys[k].0, tys[k].1).0;
@@ -122,6 +157,75 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         out.push((cs(FAMILY), edit(source, &e)));
     }
     out
+}
+
+fn prefix_reaches(asm: &[char], callee: &[char], slots: &[usize]) -> bool {
+    !asm.is_empty() && entry_arguments_reach_site(asm, callee, slots, &[], None).unwrap_or(false)
+}
+
+/// Restore a direct empty call only when every argument named by the matched
+/// callee or its live-in-checked seed reaches the call in its entry register.
+fn whole_prefix(
+    part: &View,
+    asm: &[char],
+    header: &[char],
+    callee: &str,
+    open: usize,
+    close: usize,
+    signature: &Signature,
+) -> Option<Vec<Edit>> {
+    let name = cs(callee);
+    let slots: Vec<_> = (0..signature.1.len()).collect();
+    if slots.is_empty()
+        || calls(part, &name).len() != 1
+        || !prefix_reaches(asm, &name, &slots)
+        || re(&format!(r"\b{callee}\b")).search(header, 0).is_some()
+        || re(r"\barg0\b").search(part.body(), 0).is_some()
+    {
+        return None;
+    }
+    // A matched void result can replace m2c's integer guess only in a statement.
+    if signature.0 == "void"
+        && re(&format!(r"(?:\A|[;{{}}])\s*{callee}\s*\Z"))
+            .search(&part.clean[part.opening..open], 0)
+            .is_none()
+    {
+        return None;
+    }
+
+    let wrapper = parameters(part)?;
+    let mut arguments = Vec::new();
+    for (slot, callee_type) in signature.1.iter().enumerate() {
+        let wrapper_type = if slot == 0 {
+            // The ordinary gap insertion supplies a word, preserving the
+            // existing wrapper ABI and the types of its named parameters.
+            "s32".into()
+        } else {
+            let (ty, _) = wrapper.iter().find(|(_, index)| index == &slot)?;
+            type_name(ty)?
+        };
+        let value = format!("arg{slot}");
+        arguments.push(if &wrapper_type == callee_type {
+            value
+        } else {
+            format!("({callee_type}){value}")
+        });
+    }
+
+    let declaration = re_m(&format!(
+        r"^[ \t]*(?:extern[ \t]+)?([A-Za-z_]\w*(?:[ \t*]+\w+)*[ \t*]+)\b{callee}\s*\(([^()]*)\)\s*;"
+    ));
+    let prototypes = finditer(&declaration, &part.clean, 0, part.opening);
+    let [proto] = prototypes.as_slice() else {
+        return None;
+    };
+    let (result_start, result_end) = span(proto, 1);
+    let (args_start, args_end) = span(proto, 2);
+    Some(vec![
+        (result_start, result_end, cs(&format!("{} ", signature.0))),
+        (args_start, args_end, cs(&signature.1.join(", "))),
+        (open + 1, close, cs(&arguments.join(", "))),
+    ])
 }
 
 fn in_param_copy_edits(
@@ -171,7 +275,14 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "passthrough_param_gap.variants" => {
-            let v = variants(&text_of(a[0]), &text_of(a[1]));
+            let optional = |index| a.get(index).copied().map_or_else(Vec::new, text_of);
+            let v = variants_with_contracts(
+                &text_of(a[0]),
+                &text_of(a[1]),
+                &optional(2),
+                &optional(3),
+                &optional(4),
+            );
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -244,5 +355,44 @@ mod tests {
                 && !combined.contains("s32 arg1;"),
             "{combined}"
         );
+    }
+
+    #[test]
+    fn known_empty_call_uses_the_entire_reaching_callee_prefix() {
+        let source = "M2C_UNK helper();\ns32 f(s32 arg1, s32 arg2) {\n    helper();\n    return arg1 + arg2;\n}";
+        let target = "/* 00 80000000 AFA50004 */ sw $a1, 4($sp)
+             /* 04 80000004 0C000000 */ jal helper
+             /* 08 80000008 AFA60008 */ sw $a2, 8($sp)
+             /* 0C 8000000C 03E00008 */ jr $ra
+             /* 10 80000010 00000000 */ nop";
+        let definition =
+            "void helper(u8 *input, u8 *output, u32 size) { run(input, output, size); }";
+        let run = |source: &str, target: &str, definition: &str| {
+            variants_with_contracts(&cs(source), &cs("f"), &cs(target), &[], &cs(definition))
+        };
+        let children = run(source, target, definition);
+        assert_eq!(children.len(), 1);
+        let child: String = children[0].1.iter().collect();
+        assert!(child.contains("void helper(u8*, u8*, u32);"));
+        assert!(child.contains("f(s32 arg0, s32 arg1, s32 arg2)"));
+        assert!(child.contains("helper((u8*)arg0, (u8*)arg1, (u32)arg2);"));
+        assert!(run(
+            source,
+            &target.replace("sw $a2, 8($sp)", "move $a2, $zero"),
+            definition
+        )
+        .is_empty());
+        assert!(run(source, "", definition).is_empty());
+        assert!(run(source, target, "void helper(void) {}").is_empty());
+        assert!(run(
+            &source.replace("    helper();", "    arg2 = helper();"),
+            target,
+            definition
+        )
+        .is_empty());
+        let partial = source
+            .replace("helper();", "helper(arg0);")
+            .replace("M2C_UNK helper(arg0);", "M2C_UNK helper(s32);");
+        assert!(run(&partial, target, definition).is_empty());
     }
 }
