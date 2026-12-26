@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "searched_flag_loop_break_for",
+  "description": "A search loop that computes its own test again on both ways out, `i = 0; p = T; while (1) { f = i < N; if (found) { break; } i += 1; p++; if (i >= N) { f = i < N; break; } } if (f != 0) {`, as typed_record_loops leaves m2c's goto loop, or as the goto loop itself: `i = 0; p = T; for (; i < N; i++) { if (found) { break; } p++; } if (i < N) {`. GCC's loop pass computes the test for the bound and the statement after the loop reads it again, so m2c sees a flag.",
+  "families": [
+    "searched_flag_loop_break_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 706,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*(?P<init>[^;{}]+;)\\s*while \\(1\\) \\{\\s*(?P<f>@IDENT@) = (?P=i) < (?P<n>\\w+);\\s*if (?P<c>@PARENS@) \\{\\s*break;\\s*\\}\\s*(?P=i) \\+= 1;\\s*(?P<step>[^;{}]+);\\s*if \\((?P=i) >= (?P=n)\\) \\{\\s*(?P=f) = (?P=i) < (?P=n);\\s*break;\\s*\\}\\s*\\}\\s*if \\((?P=f) != 0\\) \\{(?![\\s\\S]*\\b(?P=f)\\b)",
+      "replace": "{lead}{i} = 0;\n{lead}{init}\n{lead}for (; {i} < {n}; {i}++) {\n{lead}    if {c} {\n{lead}        break;\n{lead}    }\n{lead}    {step};\n{lead}}\n{lead}if ({i} < {n}) {",
+      "drop_unused": [
+        "f"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*(?P<init>[^;{}]+;)\\s*(?P<L>\\w+):\\s*(?P<f>@IDENT@) = (?P=i) < (?P<n>\\w+);\\s*if \\((?P<c>(?:(?! != 0\\) \\{)[^\\n])+) != 0\\) \\{\\s*(?P=i) \\+= 1;\\s*(?P<step>[^;{}]+);\\s*if \\((?P=i) >= (?P=n)\\) \\{\\s*(?P=f) = (?P=i) < (?P=n);\\s*\\} else \\{\\s*goto (?P=L);\\s*\\}\\s*\\}\\s*if \\((?P=f) != 0\\) \\{(?![\\s\\S]*\\b(?P=f)\\b)",
+      "replace": "{lead}{i} = 0;\n{lead}{init}\n{lead}for (; {i} < {n}; {i}++) {\n{lead}    if ({c} == 0) {\n{lead}        break;\n{lead}    }\n{lead}    {step};\n{lead}}\n{lead}if ({i} < {n}) {",
+      "drop_unused": [
+        "f"
+      ]
+    }
+  ],
+  "children": {
+    "all": "searched_flag_loop_break_for"
+  }
+}

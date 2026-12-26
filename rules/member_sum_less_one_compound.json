@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "member_sum_less_one_compound",
+  "description": "`x = (u16) (w + (x - 1));` as `x += w - 1;`, x and w halfword or byte members: m2c casts the narrowed sum and writes the stepped old value last; GCC then reads the two members the other way round. Where they are u16 and the target adds -1 with addiu, both are read and written as s16, `*(s16 *) &x += *(s16 *) &w - 1;`: on unsigned halfwords GCC 2.7.2 narrows the constant to 0xFFFF and keeps it in a register.",
+  "families": [
+    "member_sum_less_one_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 707,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@)->(?P<x>\\w+) = \\(u16\\) \\((?P<wb>@IDENT@)->(?P<w>\\w+) \\+ \\((?P=b)->(?P=x) - (?P<k>\\w+)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "\\baddiu \\$?\\w+, ?\\$?\\w+, ?-(?:0x)?{k}\\b"
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "x",
+            "type": "u16"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "wb",
+            "member": "w",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{lead}*(s16 *) &{b}->{x} += *(s16 *) &{wb}->{w} - {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<p>[^;{}=]*?), u16 \\*, (?P<o>\\w+)\\) = \\(u16\\) \\(M2C_FIELD\\((?P<wp>[^;{}=]*?), u16 \\*, (?P<wo>\\w+)\\) \\+ \\(M2C_FIELD\\((?P=p), u16 \\*, (?P=o)\\) - (?P<k>\\w+)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "\\baddiu \\$?\\w+, ?\\$?\\w+, ?-(?:0x)?{k}\\b"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({p}, s16 *, {o}) += M2C_FIELD({wp}, s16 *, {wo}) - {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@(?:->|\\.)[\\w.>-]+|M2C_FIELD\\([^;{}=]*?\\)) = \\([us](?:16|8)\\) \\((?P<w>@IDENT@(?:->|\\.)[\\w.>-]+|M2C_FIELD\\([^;{}=]*?\\)) \\+ \\((?P=x) (?P<op>[+-]) (?P<k>\\w+)\\)\\);",
+      "replace": "{lead}{x} += {w} {op} {k};"
+    }
+  ],
+  "children": {
+    "all": "member_sum_less_one_compound"
+  }
+}
