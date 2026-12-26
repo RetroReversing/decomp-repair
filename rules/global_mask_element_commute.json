@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "global_mask_element_commute",
+  "description": "A test of a global mask against an element read through an address, with its operands exchanged: `if (!(gMask & *(u8 *) (cells + k)))` as `if (!(*(u8 *) (cells + k) & gMask))`, and the reverse; also against a record's member. GCC 2.7.2 expands the operand written first first, so the two loads trade places and registers. `bit_test_operand_commute` takes only `1 << i`. Case: a 362-instruction N64 path search (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 360 -> 140 near the end of a search.",
+  "families": [
+    "global_mask_element_commute",
+    "global_mask_element_commute_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<g>@IDENT@)\\s*&\\s*(?P<m>\\*\\(\\w+ \\*\\) ?@PARENS@|@IDENT@(?:->|\\.)@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "%lo\\({g}\\)"
+        }
+      ],
+      "replace": "({m} & {g})"
+    },
+    {
+      "match": "\\(\\s*(?P<m>\\*\\(\\w+ \\*\\) ?@PARENS@|@IDENT@(?:->|\\.)@IDENT@)\\s*&\\s*(?P<g>@IDENT@)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "%lo\\({g}\\)"
+        }
+      ],
+      "replace": "({g} & {m})"
+    }
+  ],
+  "children": {
+    "all": "global_mask_element_commute",
+    "each": {
+      "family": "global_mask_element_commute_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
