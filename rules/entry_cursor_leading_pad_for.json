@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "entry_cursor_leading_pad_for",
+  "description": "When a loop updates an RGB/3-byte field after matching an earlier `u16` id inside a `0x10`-byte entry, and the target assembly uses a single strength-reduced pointer anchored at the last byte with `-8(p)` for the id and `-2/-1/0(p)` for the three bytes, shifting `Entry`'s leading pad to 6 bytes (`Header` pad `0xC - 6`, `Entry` `{ u8 pad0[6]; u16 id; u8 pad1[4]; u8 r, g, b; u8 pad2[1]; }`) and stepping `Entry *p = hdr->entries; for (i = 0; i < hdr->count; i++, p++)` matches GCC 2.7.2's single-IV strength reduction. Seen on `rainbow-six/func_800287A8` (`gcc-2.7.2-kmc -O2 -g`, `cand21.c` `635 -> 0` and `cand1.c` `800 -> 0`).",
+  "families": [
+    "entry_cursor_leading_pad_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "typedef struct \\{\\s*u16 (?P<id>@IDENT@);\\s*u8 (?P<p1>@IDENT@)\\[(?P<p1n>0x[0-9A-Fa-f]+|[0-9]+)\\];\\s*u8 (?P<r>@IDENT@)[,;]\\s*(?:u8 )?(?P<g>@IDENT@)[,;]\\s*(?:u8 )?(?P<b>@IDENT@);\\s*u8 (?P<p2>@IDENT@)\\[7\\];\\s*\\} (?P<ety>@IDENT@);\\s*typedef struct \\{\\s*u16 (?P<cnt>@IDENT@);\\s*u8 (?P<hp>@IDENT@)\\[(?P<hpn>0x[0-9A-Fa-f]+|[0-9]+)\\];\\s*(?P=ety) (?P<arr>@IDENT@)\\[1\\];\\s*\\} (?P<hty>@IDENT@);",
+      "replace": "typedef struct {\n    u8 pad0[6];\n    u16 {id};\n    u8 {p1}[{p1n}];\n    u8 {r};\n    u8 {g};\n    u8 {b};\n    u8 {p2}[1];\n} {ety};\n\ntypedef struct {\n    u16 {cnt};\n    u8 {hp}[({hpn}) - 6];\n    {ety} {arr}[1];\n} {hty};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:(?P<p>@IDENT@) = (?P<hdr>@IDENT@)->@SAME:arr@;\\s*)?for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<h2>@IDENT@)->@SAME:cnt@; (?P=i)\\+\\+(?:, (?P=p)\\+\\+)?\\) \\{\\s*if \\((?:(?P=p)->|(?P=h2)->@SAME:arr@\\[(?P=i)\\]\\.)@SAME:id@ == (?P<val>[^)\\n]+)\\) \\{\\s*(?:(?P=p)->|(?P=h2)->@SAME:arr@\\[(?P=i)\\]\\.)@SAME:r@ = (?P<rv>[^;\\n]+);\\s*(?:(?P=p)->|(?P=h2)->@SAME:arr@\\[(?P=i)\\]\\.)@SAME:g@ = (?P<gv>[^;\\n]+);\\s*(?:(?P=p)->|(?P=h2)->@SAME:arr@\\[(?P=i)\\]\\.)@SAME:b@ = (?P<bv>[^;\\n]+);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "lhu \\$\\w+, -0?x?8\\(\\$\\w+\\)[\\s\\S]*?sb \\$\\w+, -0?x?2\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {same:ety} *_p = {h2}->{same:arr};\n{lead}    for ({i} = 0; {i} < {h2}->{same:cnt}; {i}++, _p++) {\n{lead}        if (_p->{same:id} == {val}) {\n{lead}            _p->{same:r} = {rv};\n{lead}            _p->{same:g} = {gv};\n{lead}            _p->{same:b} = {bv};\n{lead}        }\n{lead}    }\n{lead}}",
+      "drop_unused": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "entry_cursor_leading_pad_for",
+    "require_all_sites": true
+  }
+}
