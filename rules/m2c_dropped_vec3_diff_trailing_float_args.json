@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_dropped_vec3_diff_trailing_float_args",
+  "description": "Rewrites m2c's call with three inline trailing float differences (`return f(a0, a1, a2, e0 - f0, e1 - f1, e2 - f2) == 0;`) into three stores to a stack struct (`struct { f32 x, y, z; } __diff; __diff.x = ...; return f(a0, a1, a2) == 0;`) and drops the three trailing `f32` parameters from the callee prototype when the target MIPS assembly stores three `sub.s` results directly to stack slots before `jal f`. Case: rainbow-six `func_800353AC` (32 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): m2c draft 808 -> 85 (868 default; 0 with the function's 0x20 unused frame buffer).",
+  "families": [
+    "m2c_dropped_vec3_diff_trailing_float_args"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "swc1",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+(?P<f>@IDENT@)\\((?P<a0>[^;,(){}\\n]+),[ \\t]*(?P<a1>[^;,(){}\\n]+),[ \\t]*(?P<a2>[^;,(){}\\n]+),[ \\t]*(?P<e0>M2C_FIELD\\([^;\\n]+?\\) - M2C_FIELD\\([^;\\n]+?\\)),[ \\t]*(?P<e1>M2C_FIELD\\([^;\\n]+?\\) - M2C_FIELD\\([^;\\n]+?\\)),[ \\t]*(?P<e2>M2C_FIELD\\([^;\\n]+?\\) - M2C_FIELD\\([^;\\n]+?\\))\\)(?P<tail>[ \\t]*==[ \\t]*0)?;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^sub\\.s (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\nswc1 (?P=r), 0x[0-9A-Fa-f]+\\(\\$sp\\)[\\s\\S]*?^jal {f}$"
+        }
+      ],
+      "declare": "struct { f32 x, y, z; } __diff;",
+      "replace": "{lead}__diff.x = {e0};\n{lead}__diff.y = {e1};\n{lead}__diff.z = {e2};\n{lead}return {f}({a0}, {a1}, {a2}){tail};"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "\\b(?P<g>@SAME:f@)\\((?P<p0>[^,()\\n]+),[ \\t]*(?P<p1>[^,()\\n]+),[ \\t]*(?P<p2>[^,()\\n]+),[ \\t]*(?:f32|float),[ \\t]*(?:f32|float),[ \\t]*(?:f32|float)\\);",
+      "replace": "{g}({p0}, {p1}, {p2});"
+    }
+  ],
+  "children": {
+    "all": "m2c_dropped_vec3_diff_trailing_float_args"
+  }
+}
