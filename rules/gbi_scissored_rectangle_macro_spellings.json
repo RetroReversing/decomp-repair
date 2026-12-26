@@ -1,0 +1,38 @@
+{
+ "schema": 1,
+ "id": "gbi_scissored_rectangle_macro_spellings",
+ "description": "The spellings of gbi.h's scissored texture rectangle that SN GCC 2.8.1 -O2 needs, written into the macro definitions a file carries (a rule's `declarations` reach `#define` bodies). Three sites: (1) the `t` term of gSPScisTextureRectangle tests `(yl) < 0` without the `(s16)` cast its `s` term has, which is libultra's own spelling, where a hand-written copy casts both; (2) each of its two packet words is built in two locals, `{ u32 _v; u32 _u; _u = A | B; _v = _u | C; _g->words.w0 = _v; }`, where the header writes one expression `(A | B | C)`: the clamped corner then joins the word after the command byte and first corner are together, as the target's `or` order has it; (3) gImmp1's second word goes through a local, `{ u32 _p = (u32)(p0); _g->words.w1 = _p; }`. Every site in one child, and each alone. Case: a 394-instruction N64 sprite drawer (SN GCC 2.8.1 -O2 -mfp32) written with the SDK's macros: 2560 with the header's spellings; (1) alone 1680, (2) alone 1485, (3) alone 2105; all three 0.",
+ "families": [
+  "gbi_scissored_rectangle_macro_spellings",
+  "gbi_scissored_rectangle_macro_spellings_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 80,
+ "sites": [
+  {
+   "in": "declarations",
+   "match": "(?P<head>_SHIFTL\\(\\(\\(t\\)[\\s\\\\]*-[\\s\\\\]*\\(\\()\\(s16\\)\\s*(?P<yl>\\(yl\\)\\s*<\\s*0\\)[\\s\\\\]*\\?)",
+   "replace": "{head}{yl}"
+  },
+  {
+   "in": "declarations",
+   "match": "_g->words\\.(?P<w>w[01])\\s*=\\s*\\([\\s\\\\]*(?P<a>_SHIFTL\\([^;|]*?\\))[\\s\\\\]*\\|[\\s\\\\]*(?P<b>_SHIFTL\\(MAX\\([^;|]*?\\))[\\s\\\\]*\\|[\\s\\\\]*(?P<c>_SHIFTL\\(MAX\\([^;|]*?\\))[\\s\\\\]*\\)\\s*;",
+   "replace": "{ u32 _v; u32 _u; _u = {a} | {b}; _v = _u | {c}; _g->words.{w} = _v; }"
+  },
+  {
+   "in": "declarations",
+   "match": "_g->words\\.w1\\s*=\\s*\\((?:unsigned int|unsigned|u32)\\)\\s*\\(p0\\)\\s*;",
+   "replace": "{ u32 _p = (u32)(p0); _g->words.w1 = _p; }"
+  }
+ ],
+ "children": {
+  "all": "gbi_scissored_rectangle_macro_spellings",
+  "each": {
+   "family": "gbi_scissored_rectangle_macro_spellings_one",
+   "when_sites_over": 1,
+   "max": 4
+  }
+ }
+}
