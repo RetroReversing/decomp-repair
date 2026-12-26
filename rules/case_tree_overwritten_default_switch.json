@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "case_tree_overwritten_default_switch",
-  "description": "m2c's balanced compare tree for a three-case `switch` with a default whose arms each set one local, the outer cases' values set in branch delay slots and overwritten by the default: `if (v != B) { if (v < K) { x = a; if (v != A) { x = d; } } else { x = c; if (v != C) { x = d; } } } else { x = b; }`, written back as `switch (v) { case A: x = a; break; case B: x = b; break; case C: x = c; break; default: x = d; break; }`. The target tests the middle case first with `beq`, then `slti`. Case: an 83-instruction N64 area height search (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1230 -> 80, then switch_arm_integer_into_float_result 0.",
+  "description": "m2c's balanced compare tree for a three-case `switch` with a default whose arms each set one local, the outer cases' values set in branch delay slots and overwritten by the default: `if (v != B) { if (v < K) { x = a; if (v != A) { x = d; } } else { x = c; if (v != C) { x = d; } } } else { x = b; }` (or m2c's `goto` from the first `!= A` arm to a label on `x = d;` in the second), written back as `switch (v) { case A: x = a; break; case B: x = b; break; case C: x = c; break; default: x = d; break; }`. The target tests the middle case first with `beq`, then `slti`. Case: an 83-instruction N64 area height search (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1230 -> 80, then switch_arm_integer_into_float_result 0. The `goto` form: its 108-instruction sibling, 2705 -> 1865.",
   "families": [
     "case_tree_overwritten_default_switch"
   ],
@@ -24,6 +24,40 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(s32\\) ?)?(?P=v)\\s*<\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P<x>@IDENT@)\\s*=\\s*(?P<av>[^;{}]+);\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<d>[^;{}]+);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<cv>[^;{}]+);\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*(?P=d);\\s*\\}\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<bv>[^;{}]+);\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "k"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k",
+            "op": ">",
+            "than": "a"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}    {x} = {av};\n{lead}    break;\n{lead}case {b}:\n{lead}    {x} = {bv};\n{lead}    break;\n{lead}case {c}:\n{lead}    {x} = {cv};\n{lead}    break;\n{lead}default:\n{lead}    {x} = {d};\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\(s32\\) ?)?(?P=v)\\s*<\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P<x>@IDENT@)\\s*=\\s*(?P<av>[^;{}]+);\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*goto (?P<l>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<cv>[^;{}]+);\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=l):\\s*(?P=x)\\s*=\\s*(?P<d>[^;{}]+);\\s*\\}\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<bv>[^;{}]+);\\s*\\}(?![\\s\\S]*\\bgoto\\s+(?P=l)\\b)",
       "where": [
         {
           "group_compares": {
