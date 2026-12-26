@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "integer_deref_argument_target_width",
+  "description": "A read through an integer local passed as a call's first argument, `f((s32) *(s32 *) v)`, at the width the target loads it with: `lhu $a0, 0x0($s5); jal f` is `f(*(u16 *) v)`, `lh` an s16 and `lbu` a u8. m2c cannot type `*v` of an integer and the draft pass writes a word.",
+  "families": [
+    "integer_deref_argument_target_width"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 55,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?:\\(s32\\) ?)?\\*\\(s32 \\*\\) ?(?P<v>@IDENT@)(?P<z>[,)])",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$a0, 0x0\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}(*(u16 *) {v}{z}"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?:\\(s32\\) ?)?\\*\\(s32 \\*\\) ?(?P<v>@IDENT@)(?P<z>[,)])",
+      "where": [
+        {
+          "asm_matches": "^lh \\$a0, 0x0\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}(*(s16 *) {v}{z}"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?:\\(s32\\) ?)?\\*\\(s32 \\*\\) ?(?P<v>@IDENT@)(?P<z>[,)])",
+      "where": [
+        {
+          "asm_matches": "^lbu \\$a0, 0x0\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{f}(*(u8 *) {v}{z}"
+    }
+  ],
+  "children": {
+    "all": "integer_deref_argument_target_width"
+  }
+}

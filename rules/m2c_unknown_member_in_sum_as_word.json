@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_member_in_sum_as_word",
+  "description": "A pointer member of unknown pointee inside a byte sum, `f(M2C_FIELD(p, M2C_UNK **, 4) + 0x1C, ..)` or `n + M2C_FIELD(p, M2C_UNK **, 4) + 0x24`: `M2C_UNK *` is `s32 *`, so C scales the other terms by four (the target adds 0x1C, the draft 0x70). The member is read as the word it is, at every such place in one child. m2c_field_ptr_add_byte_type takes the sum that is assigned or dereferenced.",
+  "families": [
+    "m2c_unknown_member_in_sum_as_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 55,
+  "sites": [
+    {
+      "match": "(?<=, )M2C_FIELD\\((?P<p>@IDENT@), M2C_UNK \\*\\*, (?P<k>\\w+)\\)(?= \\+ (?:0x\\w+|\\d+)[,)])",
+      "replace": "M2C_FIELD({p}, s32 *, {k})"
+    },
+    {
+      "match": "(?<=\\()M2C_FIELD\\((?P<p>@IDENT@), M2C_UNK \\*\\*, (?P<k>\\w+)\\)(?= \\+ (?:0x\\w+|\\d+)[,)])",
+      "replace": "M2C_FIELD({p}, s32 *, {k})"
+    },
+    {
+      "match": "(?<=\\w \\+ )M2C_FIELD\\((?P<p>@IDENT@), M2C_UNK \\*\\*, (?P<k>\\w+)\\)",
+      "replace": "M2C_FIELD({p}, s32 *, {k})"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_member_in_sum_as_word"
+  }
+}
