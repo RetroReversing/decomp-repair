@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "drop_duplicate_trailing_return",
+  "description": "Drop a redundant `return <val>;` at the end of a block when the statement immediately after the closing brace is the exact same `return <val>;`, letting execution fall through to the single trailing return. Matches KMC GCC 2.7.2 -O2 -g register selection and branch layout on `rainbow-six/func_8002F5D0` (`15 -> 0`).",
+  "families": [
+    "drop_duplicate_trailing_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\n[ \\t]*return[ \\t]+(?P<val>[^;\\n]+);(?P<gap>[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*return[ \\t]+(?P=val);)",
+      "replace": "{gap}"
+    }
+  ],
+  "children": {
+    "all": "drop_duplicate_trailing_return"
+  }
+}
