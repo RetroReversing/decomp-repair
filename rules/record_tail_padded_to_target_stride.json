@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "record_tail_padded_to_target_stride",
+  "description": "A record whose members the target reads where the C has them, but whose size is another game's or an earlier build's: the loop steps the pointer loaded from the global by more bytes than the record has (`addiu $v1, $v1, 0x130` where the C's `++p` gives 0x120). The record gets a last member that fills it up to the target's step, `unsigned char tail_pad[0x130 - 0x120];`. Seen on C adapted from another game's matched twin (KMC GCC 2.7.2, 150 -> 0).",
+  "families": [
+    "record_tail_padded_to_target_stride"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<head>typedef struct(?:[ \\t]+@IDENT@)?\\s*\\{[^{}]*;)(?P<gap>\\s*)\\}\\s*(?P<rec>@IDENT@);(?P<mid>[\\s\\S]*?\\bextern\\s+(?P=rec)\\s*\\*\\s*(?P<sym>@IDENT@)\\s*;)",
+      "where": [
+        {
+          "size_of": {
+            "group": "sym",
+            "as": "n"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<base>\\$\\w+), %lo\\({sym}\\)\\(\\$\\w+\\)\\n[\\s\\S]*^addiu (?P=base), (?P=base), (?!0x{=n:X}$)(?P<step>0x[0-9A-F]{2,4})$"
+        }
+      ],
+      "replace": "{head}\n    unsigned char tail_pad[{asm:step} - {=n:x}];\n} {rec};{mid}"
+    }
+  ],
+  "children": {
+    "all": "record_tail_padded_to_target_stride"
+  }
+}
