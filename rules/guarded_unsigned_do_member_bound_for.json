@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "id": "guarded_unsigned_do_member_bound_for",
-  "description": "m2c's guarded loop whose bound is re-read at the foot, `i = 0; if (E != 0) { do { ..; i += 1; } while (i < (u32) E); }`, written as the `for` it came from, `i = 0; for (; i < (u32) E; i++) { .. }` (only other locals' assignments may stand between `i = 0;` and the guard; the body never says `continue`). Case: a 157-instruction N64 score-record function (SN GCC 2.8.1, -G0 -mips3 -O2): 230 once the member reads and merged arms are in, 110 -> 0 together.",
+  "description": "m2c's guarded loop whose bound is re-read at the foot, `i = 0; if (E != 0) { do { ..; i += 1; } while (i < (u32) E); }`, written as the `for` it came from, `i = 0; for (; i < (u32) E; i++) { .. }` (only other locals' assignments may stand between `i = 0;` and the guard; the body never says `continue`). Case: a 157-instruction N64 score-record function (SN GCC 2.8.1, -G0 -mips3 -O2): 230 once the member reads and merged arms are in, 110 -> 0 together. The guard may test the local that holds the first read, `n = E; .. i = 0; if ((u32) n > 0U) { do { .. } while ((u32) i < (u32) E); }`: the for reads the member there too (a GBA serial memory read, old_agbcc -mthumb-interwork -O1, exact behind thumb_halfword_transfer_buffer_cursors).",
   "families": [
     "guarded_unsigned_do_member_bound_for"
   ],
   "archs": [
-    "mips"
+    "mips",
+    "arm"
   ],
   "order": 98,
   "sites": [
@@ -27,6 +28,29 @@
         }
       ],
       "replace": "{lead}{i} = 0;{mid}\n{lead}for (; {i} < (u32) {e}; {i}++) {{body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?:\\(u32\\) )?(?P<n>@IDENT@) (?:> 0U?|!= 0)\\) \\{\\s*do \\{(?P<body>@BODY@)[ \\t]*(?<![\\w.>])(?P=i) \\+= 1;\\s*\\} while \\(\\(u32\\) (?P=i) < \\(u32\\) (?P<e>[^\\n]*?[^\\s\\w)][^\\n]*)\\);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){n} = {e};"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < (u32) {e}; {i}++) {{body}\n{lead}}"
     }
   ],
   "children": {

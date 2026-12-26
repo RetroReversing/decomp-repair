@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_transfer_buffer_cursors",
+  "description": "The frame buffer of a bit-serial halfword transfer, which m2c cuts into the array it passes and a cell at the offset where the answer starts (`s32 sp0[16]; u16 sp8;`), with its three halfword cursors stepped by bytes: one `u16 sp0[N]` as long as the count passed with it, the first cursor from the scaled word count (`(u16 *) (n * 2 + (u32) sp0) + 1`), the second from the cell's element, in one local, every step one element, and the result's cursor the parameter itself. Case: a 92-instruction GBA serial memory read (old_agbcc -mthumb-interwork -O1), 1430 -> 590, and exact with its fences off and guarded_unsigned_do_member_bound_for.",
+  "families": [
+    "thumb_halfword_transfer_buffer_cursors"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u8|s8|u16|s16|s32|u32) (?P<b>sp(?P<o>[0-9A-F]+))\\[\\w+\\];\\n[ \\t]*(?:u8|u16|s16) (?P<c>sp(?P<k>[0-9A-F]+))(?:\\[\\w+\\])?;(?=[\\s\\S]*?\\w+\\([^;{}]*, &?(?P=b)(?:\\[0\\])?, (?P<n>0x[0-9A-F]+|\\d+)U?\\);)",
+      "replace": "{lead}u16 {b}[{n}];"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)(?P<w>@IDENT@) = (?:\\(void \\*\\)\\(\\(char \\*\\)\\(\\(void \\*\\)\\()?&\\(&(?P<b2>@SAME:b@)\\[0\\]\\)\\[(?P<t>@IDENT@)\\](?:\\)\\) \\+ \\(s32\\)\\(2\\)\\)| \\+ 2);(?=[\\s\\S]*?^[ \\t]*(?P<r>@IDENT@) = &?@SAME:c@;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "[us]16 \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^(?P<i1>[ \\t]*){w} -= 2;",
+          "replace": "{i1}{w} -= 1;"
+        },
+        {
+          "region": "after",
+          "match": "\\*\\({w} - [12]\\)",
+          "replace": "*--{w}",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "^(?P<i2>[ \\t]*)(?:\\(s8 \\*\\) ?)?{r} \\+= 2;",
+          "replace": "{i2}{w} += 1;"
+        },
+        {
+          "region": "after",
+          "match": "\\*{r}\\b",
+          "replace": "*{w}"
+        }
+      ],
+      "replace": "{lead2}{w} = (u16 *) ({t} * 2 + (u32) {b2}) + 1;",
+      "drop_unused": [
+        "r"
+      ]
+    },
+    {
+      "match": "^(?P<lead3>[ \\t]*)@SAME:r@ = &?@SAME:c@;",
+      "replace": "{lead3}{same:w} = {same:b} + {=(hex({same:k}) - hex({same:o})) / 2};"
+    },
+    {
+      "match": "&@SAME:b@\\[0\\]",
+      "replace": "{same:b}"
+    },
+    {
+      "match": "^(?P<lead4>[ \\t]*)(?P<q>@IDENT@) = (?P<p>@PARAM1@) \\+ (?P<off>\\d*[02468]);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "[us]16 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us]32"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^(?P<i3>[ \\t]*)(?:{q} -= 2;|{q}--;\\s*{q}--;)",
+          "replace": "{i3}{p} -= 1;"
+        },
+        {
+          "region": "after",
+          "match": "\\*{q}\\b",
+          "replace": "*{p}"
+        }
+      ],
+      "replace": "{lead4}{p} += {=off / 2};",
+      "drop_unused": [
+        "q"
+      ]
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "match": "[us]32 (?P<own>@SAME:p@)\\b",
+      "replace": "u16 *{own}"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_transfer_buffer_cursors"
+  }
+}
