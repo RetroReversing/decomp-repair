@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "guarded_goto_walk_found_arm_returns",
+  "description": "m2c's guarded goto walk that ends in the arm of the element it looks for, `n = 0; if (test(c) && 0 < N) { loop: body; if (c != sel) { c += S; if (test(c) && n < N) { goto loop; } } else { found } }` at the end of a void function, written as the one loop it came from: `n = 0; while (test(c) && n < N) { body; if (c == sel) { found return; } c += S; }`. m2c folds the counter of the entry test to its literal (which another repair may have staged in a local of its own), but GCC compares the counter's register there when the loop is a real one. The found arm has to leave by `return`: a `break` is another program flow to GCC (290 where this is 0). Case: a 60-instruction GBA list walk (gcc-3.0-gba -Os), 5 -> 0.",
+  "families": [
+    "guarded_goto_walk_found_arm_returns"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = 0;\\n(?:[ \\t]*(?P<z>@IDENT@) = 0U?;[ \\t]*\\n)?\\s*?^(?P=lead)if \\((?P<entry>[^;{}\\n]+) && \\((?:0U?|(?P=n)|(?P=z)) < [^;{}\\n]+\\)\\) \\{\\n[ \\t]*(?P<l>@IDENT@):\\n(?P<body>(?:(?!\\b(?P=l)\\b)[\\s\\S])*?)^(?P<ind>[ \\t]*)if \\((?P<c>@IDENT@) != (?P<sel>@IDENT@)\\) \\{\\n[ \\t]*(?P<step>[^;{}\\n]*\\b(?P=c)\\b[^;{}\\n]*;)\\n[ \\t]*if \\((?P<cond>[^;{}\\n]+ && \\((?P=n) < [^;{}\\n]+\\))\\) \\{\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n(?P=ind)\\} else \\{\\n(?P<found>@BODY@)(?<=\\n)(?P=ind)\\}\\n(?P=lead)\\}(?=[\\s}]*\\Z)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "sel",
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{n} = 0;\n{lead}while ({cond}) {\n{body}{ind}if ({c} == {sel}) {\n{found}{ind}    return;\n{ind}}\n{ind}{step}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_goto_walk_found_arm_returns"
+  }
+}
