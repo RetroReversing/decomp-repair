@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "call_sum_constant_joins_first_term",
+  "description": "A sum written `A + (v - K)` as an argument, where the target loads A into one register, v into the argument register, steps v by -K and adds them (`lbu $v0; lw $a1; addiu $a1, $a1, -0x3B; addu $a1, $v0, $a1`): the source was `A - K + v`. GCC 2.7.2's fold turns each spelling into the other one's shape, so `A + (v - K)` steps A instead. Integers only (the sum wraps the same). Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 script interpreter of 1170 instructions that pops `opcode - 0x3B + count` words after an indirect call, at two places: 490 -> 0.",
+  "families": [
+    "call_sum_constant_joins_first_term"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "(?P<end>[\\w)\\]]) \\+ \\((?P<v>@IDENT@) - (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), -{k}\\n(?:(?:move|addu|or) \\$a\\d, [^\\n]+\\n)?(?:jal [^\\n]+\\n)?addu (?P=r), \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{end} - {k} + {v}"
+    }
+  ],
+  "children": {
+    "all": "call_sum_constant_joins_first_term"
+  }
+}
