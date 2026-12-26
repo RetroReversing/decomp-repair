@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "scalar_extern_scaled_subscript_rows",
+  "description": "A halfword table that a search kept as a scalar extern and reads through its address, `extern s16 D; if (D != 0) .. f((&D)[i]); .. (&D)[i * 3] != 0`, written as the table of rows it is, `extern s16 D[][3];`, `D[0][0]`, `D[i][0]`, where the target loads each element through the symbol's own low half (`lui b, %hi(D); addu b, b, r; lh %lo(D)(b)`). A subscript by the same index without the row's size reads the wrong element (the target scales both alike) and becomes the row's first member too. Under GCC 2.7.2 the cast keeps an 8-byte hole in the frame even with both subscripts right (6); only the declaration gives the target's frame. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 29-instruction N64 loop that frees a list's textures: 421 -> 0.",
+  "families": [
+    "scalar_extern_scaled_subscript_rows"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\(&(?P<d>@IDENT@)\\)\\[(?P<i>@IDENT@(?:[ \\t]*&[ \\t]*0xFF(?:FF)?)?)[ \\t]*\\*[ \\t]*(?P<k>[2-9]|[1-9][0-9]|0x[0-9A-Fa-f]{1,2})\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:s16|u16)"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<b>\\$\\w+), (?P=b), \\$\\w+\\nlhu? \\$\\w+, %lo\\({d}\\)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{d}[{i}][0]"
+    },
+    {
+      "match": "\\(&@SAME:d@\\)\\[@SAME:i@\\]",
+      "replace": "{same:d}[{same:i}][0]"
+    },
+    {
+      "match": "(?<![\\w.>&])@SAME:d@\\b(?=[ \\t]*(?:[=!<>]=|[<>)]))",
+      "replace": "{same:d}[0][0]"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bextern[ \\t]+(?:const[ \\t]+)?[A-Za-z_]\\w*[ \\t]+)@SAME:d@[ \\t]*;",
+      "replace": "{head}{same:d}[][{same:k}];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "scalar_extern_scaled_subscript_rows"
+  }
+}
