@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "m2c_constant_flag_sets_goto_else_tested_in_place",
+  "description": "m2c's second test of a byte flag set at the head of an arm: `if (C) { s = 1; .. v = 1 & 0xFF; if (A) { v = 1 & 0xFF; if (B) { v = 1 & 0xFF; if (D) { ..; goto L; } } } } else { L: v = s & 0xFF; } .. if (v == 0) {`. GCC masks the flag once at the join and reorg copies the `andi` into the slot of each branch that leaves the arm; m2c folds the copies to the constant and needs a `goto` into the `else` for the one path that reaches the join. Written as the test it was, `if ((s & 0xFF) == 0)`, with the copies, the label and the `goto` gone. Taken only when the arm's lines between never mention the flag. Case: a 931-instruction N64 camera corner routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 3464 -> 2671 in the greedy chain from its draft, 1111 -> 185 at another stage of it; nothing else in the library removed the goto.",
+  "families": [
+    "m2c_constant_flag_sets_goto_else_tested_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = 1 & (?P<m>0xFF|0xFFFF);[ \\t]*\\n(?P<b>[\\s\\S]*?)[ \\t]*goto (?P<l>@IDENT@);(?P<e>[\\s}]*\\})\\s*else \\{\\s*(?P=l):\\s*(?P=v) = (?P<s>@IDENT@) & (?P=m);\\s*\\}(?P<t>[^{}]*?)\\bif \\((?P=v) (?P<o>[!=]=) 0\\)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{s} = 1;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$s\\d, {m}$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "b",
+          "match": "^[ \\t]*{v} = 1 & {m};[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{b}{e}{t}if (({s} & {m}) {o} 0)"
+    }
+  ],
+  "children": {
+    "all": "m2c_constant_flag_sets_goto_else_tested_in_place"
+  }
+}
