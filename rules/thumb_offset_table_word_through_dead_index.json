@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_offset_table_word_through_dead_index",
+  "description": "An offset read from a table and added back to the table's address, where m2c typed the word as a byte (`t = i * 4 + K; r = (void *) (*((s8 *) base + t) + (s32) base);`): the target loads a word, into the register of the index that is dead by then. The word is staged in that index and added after the base (`i = *(s32 *) ((s8 *) base + t); r = (void *) ((s32) base + i);`). A GBA cheat device's string lookup (gcc-3.0-gba -Os or -O2 -mthumb): 205 -> 0, the word load alone 10.",
+  "families": [
+    "thumb_offset_table_word_through_dead_index",
+    "thumb_offset_table_word_through_dead_index_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = (?P<cast>\\([^;{}()\\n]*\\) ?)?\\(?\\(?\\*\\(?\\((?:s8|u8|char) \\*\\) ?(?P<base>@IDENT@) \\+ (?P<off>@IDENT@)\\)*(?: \\+ \\((?P<int>s32|u32|int)\\) ?(?P=base))\\)?;",
+      "nearest": "^[ \\t]*{off} = \\(*(?P<i>[A-Za-z_]\\w*) (?:\\*|<<) [^;{}\\n]+;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "never_read_after": "i"
+        },
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "base",
+              "off"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^ldr (?P<w>r\\d), \\[r\\d, r\\d\\]\\nadds? (?P=w), r\\d, (?P=w)$"
+        }
+      ],
+      "replace": "{lead}{i} = *(s32 *) ((s8 *) {base} + {off});\n{lead}{r} = {cast}(({int}) {base} + {i});"
+    }
+  ],
+  "children": {
+    "all": "thumb_offset_table_word_through_dead_index",
+    "each": {
+      "family": "thumb_offset_table_word_through_dead_index_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
