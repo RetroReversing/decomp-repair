@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "hoist_zero_vec3_init_before_copy",
+  "description": "Hoists a constant Vec3 initializer (`dir.x = 0.0f; dir.y = 0.0f; dir.z = C;`) above an immediately preceding start/end Vec3 copy block (`start.x = ...; start.y = ...; start.z = ...; end.x = start.x; end.y = start.y; end.z = start.z;`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), initializing `dir` first places its `sw $zero` / `swc1` stores at the top of the frame right after saving `$s0..$s7` (`v3.c: 1011 -> v1.c: 0` on rainbow-six func_80025C1C, 231 insns).",
+  "families": [
+    "hoist_zero_vec3_init_before_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "swc1",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<s1>@IDENT@)\\.(?P<fx>@IDENT@) = (?P<rx>[^;\\n]+);\\n(?P=ind)(?P=s1)\\.(?P<fy>@IDENT@) = (?P<ry>[^;\\n]+);\\n(?P=ind)(?P=s1)\\.(?P<fz>@IDENT@) = (?P<rz>[^;\\n]+);\\n(?P=ind)(?P<s2>@IDENT@)\\.(?P=fx) = (?P=s1)\\.(?P=fx);\\n(?P=ind)(?P=s2)\\.(?P=fy) = (?P=s1)\\.(?P=fy);\\n(?P=ind)(?P=s2)\\.(?P=fz) = (?P=s1)\\.(?P=fz);\\n(?P=ind)(?P<d>@IDENT@)\\.(?P=fx) = 0\\.0f;\\n(?P=ind)(?P=d)\\.(?P=fy) = 0\\.0f;\\n(?P=ind)(?P=d)\\.(?P=fz) = (?P<c>-?[0-9]+\\.[0-9]+f);",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "s1",
+              "s2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "sw[ \\t]+\\$zero,[ \\t]*0x[0-9a-fA-F]+\\(\\$sp\\)\\nsw[ \\t]+\\$zero,[ \\t]*0x[0-9a-fA-F]+\\(\\$sp\\)\\nswc1[ \\t]+"
+        }
+      ],
+      "replace": "{ind}{d}.{fx} = 0.0f;\n{ind}{d}.{fy} = 0.0f;\n{ind}{d}.{fz} = {c};\n{ind}{s1}.{fx} = {rx};\n{ind}{s1}.{fy} = {ry};\n{ind}{s1}.{fz} = {rz};\n{ind}{s2}.{fx} = {s1}.{fx};\n{ind}{s2}.{fy} = {s1}.{fy};\n{ind}{s2}.{fz} = {s1}.{fz};"
+    }
+  ],
+  "children": {
+    "all": "hoist_zero_vec3_init_before_copy"
+  }
+}
