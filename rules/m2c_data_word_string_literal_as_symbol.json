@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_data_word_string_literal_as_symbol",
+  "description": "m2c's string literal for data that is not text, `v = \"ddd\\0ddd\";` (an ambient light's bytes, 0x64 0x64 0x64 0x00 twice, read as characters) in the second packet of a light group, written as the symbol the target loads, `v = &D_800898F8;` with its extern: the first global whose address the target forms and the draft never names. The literal goes to the object's own .rodata, another address. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2) that sets one of two light groups, 7335 -> 7195 on the way from its draft to 0.",
+  "families": [
+    "m2c_data_word_string_literal_as_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "literals": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \"[^\"\\n]*\\\\0[^\"\\n]*\";(?=[^{}]*0x0?3880010;[^{}\"]*\\b(?P=v);)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\((?P<name>D_\\w+)\\)\\naddiu (?P=r), (?P=r), %lo\\((?P=name)\\)$",
+          "unnamed_in_body": "name"
+        }
+      ],
+      "replace": "{lead}{v} = (void *) &{asm:name};"
+    }
+  ],
+  "children": {
+    "all": "m2c_data_word_string_literal_as_symbol"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:name}\\b",
+    "text": "extern s32 {asm:name};\n"
+  }
+}

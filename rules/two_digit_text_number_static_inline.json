@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "two_digit_text_number_static_inline",
+  "description": "Two characters of a loaded text copied to a small frame buffer, ended, read as a number and the text freed: `x = f(..); b[0] = x[0]; b[2] = 0; b[1] = x[1]; i = g(b); h(x);`, written as a `static inline` that returns the number. The buffer's slot is then given back and the next call's local shares its offset (`sb $v0, 0x18($sp)` and later `sw $v0, 0x18($sp)`), which one function's own locals never do. Only where the target reuses the buffer's offset for a word. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2) reading its stage number, 7721 -> 7515 on the way from its draft to 0.",
+  "families": [
+    "two_digit_text_number_static_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<f>(?:\\(@IDENT@ ?\\*\\) ?)?@IDENT@)\\((?P<args>[^;{}]*)\\);\\s*(?P<b>@IDENT@)\\[0\\] = (?P<e0>[^;{}]*\\b(?P=x)\\b[^;{}]*);\\s*(?P=b)\\[2\\] = 0;\\s*(?P=b)\\[1\\] = (?P<e1>[^;{}]*\\b(?P=x)\\b[^;{}]*);\\s*(?P<i>@IDENT@) = (?P<g>@IDENT@)\\((?P=b)\\);\\s*(?P<h>@IDENT@)\\((?:\\(void \\*\\) ?)?(?P=x)\\);(?!(?:(?!\\b(?P=x) = )[\\s\\S])*\\b(?P=x)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:[us]8|char) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^sb \\$zero, \\w+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, (?P<o>0x\\w+)\\n[\\s\\S]*^sw \\$v0, (?P=o)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}{i} = __text_number();"
+    }
+  ],
+  "children": {
+    "all": "two_digit_text_number_static_inline"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b__text_number\\s*\\(",
+    "text": "static inline s32 __text_number(void)\n{\n    u8 __digits[3];\n    __typeof__({same:f}({same:args})) {same:x} = {same:f}({same:args});\n    s32 __number;\n\n    __digits[0] = {same:e0};\n    __digits[1] = {same:e1};\n    __digits[2] = 0;\n    __number = {same:g}(__digits);\n    {same:h}((void *) {same:x});\n    return __number;\n}\n\n"
+  }
+}

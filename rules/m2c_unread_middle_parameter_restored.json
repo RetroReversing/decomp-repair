@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_unread_middle_parameter_restored",
+  "description": "m2c leaves out a parameter the function never reads, and names the next one by its register: `s32 f(void *arg0, s8 arg2)` has no `arg1`, so `arg2` compiles to $a1 where the target reads $a2. The gap is filled with an unread word, `s32 f(void *arg0, s32 arg1, s8 arg2)`. Only for one word missing between two others, a target that reads the later register before its first call and does not touch the missing one there. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2) called with a word it ignores.",
+  "families": [
+    "m2c_unread_middle_parameter_restored"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?P<h>\\b(?!f32|f64|float|double|[su]64)@IDENT@[ \\t]*\\**[ \\t]*arg0),(?P<r>\\s*(?!f32|f64|float|double|[su]64)@IDENT@[ \\t]*\\**[ \\t]*arg2)\\b",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!\\bjal |\\bj |\\$a1\\b)[\\s\\S])*?, \\$a2\\b"
+        }
+      ],
+      "replace": "{h}, s32 arg1,{r}"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<h>\\b(?!f32|f64|float|double|[su]64)@IDENT@[ \\t]*\\**[ \\t]*arg1),(?P<r>\\s*(?!f32|f64|float|double|[su]64)@IDENT@[ \\t]*\\**[ \\t]*arg3)\\b",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!\\bjal |\\bj |\\$a2\\b)[\\s\\S])*?, \\$a3\\b"
+        }
+      ],
+      "replace": "{h}, s32 arg2,{r}"
+    }
+  ],
+  "children": {
+    "all": "m2c_unread_middle_parameter_restored"
+  }
+}

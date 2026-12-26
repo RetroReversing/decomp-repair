@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_hoisted_zero_flag_or_inverted_bit",
+  "description": "Two flags the target ors in a loop, as m2c drafts them: the second hoisted before the loop into a local, `F = p == 0;`, and the first a single bit inverted by shift, `(((((u32) (f() & 0xFFFF) >> 0xE) ^ 1) & 1) | F) != 0` (`srl $v0, $v0, 14; xori $v0, $v0, 1; andi $v0, $v0, 1; or; beqz`). They are two tests of zero, `((f() & (1 << 0xE)) == 0) | (p == 0)`, and the compiler moves the second out of the loop itself. Written as m2c has them the parameter's own extension is computed twice. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2), 110 -> 0 with everything else right.",
+  "families": [
+    "m2c_hoisted_zero_flag_or_inverted_bit"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@) = \\(?(?P<p>@IDENT@) == 0\\)?;\\n(?P<mid>(?:(?!\\b(?P=p) = )[\\s\\S])*?)\\(\\(\\(\\((?:\\(u32\\) ?\\((?P<c>@IDENT@\\([^;{}()]*\\)) & 0xFFFF\\)|\\(u32\\) ?(?P<d>@IDENT@(?:\\([^;{}()]*\\))?)) >> (?P<n>0x[0-9A-F]+|\\d+)\\) \\^ 1\\) & 1\\) \\| (?P=f)\\) != 0(?![\\s\\S]*\\b(?P=f)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{f}"
+          }
+        },
+        {
+          "asm_matches": "^xori (?P<r>\\$\\w+), (?P=r), 0x1\\nandi (?P=r), (?P=r), 0x1\\n(?:lw [^\\n]*\\n)?(?:nop\\n)?or "
+        }
+      ],
+      "replace": "{mid}(({c}{d} & (1 << {n})) == 0 | ({p} == 0))",
+      "drop_unused": [
+        "f"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_hoisted_zero_flag_or_inverted_bit"
+  }
+}

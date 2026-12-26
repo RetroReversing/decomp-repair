@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "sprintf_frame_buffer_draw_static_inline",
+  "description": "A line of text formatted into a frame buffer and drawn inside a loop, `s = a(); t = b(); sprintf(&buf, \"..\", s, t, (K / (s32) (n - o)) & 0xFFFF, c()); draw(&list, x, y, &buf, 0);` with the calls that set it up, written as a `static inline` taking the list and the difference, with the buffer in it. A buffer of the function's own keeps its address in a saved register across the loop (`move $a3, $s7`); an inlined one's is formed again at each use (`addiu $a3, $sp, 0x28`). The buffer takes 0x400 bytes, the usual size, where the frame has room for it. Case: an N64 mission main loop (788 instructions, KMC GCC 2.7.2 -O2) that prints its frame rate, 14857 -> 12735 from its draft.",
+  "families": [
+    "sprintf_frame_buffer_draw_static_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "literals": true,
+      "match": "(?<=\\{\\n)(?P<lead>[ \\t]*)(?P<pre>[\\w, ;()\\s]*?;)\\s*(?P<s>@IDENT@) = (?P<a>@IDENT@)\\(\\);\\s*(?P<t>@IDENT@) = (?P<c>@IDENT@)\\(\\);\\s*(?P<p>@IDENT@)\\(&?(?P<buf>@IDENT@), (?P<fmt>\"[^\"\\n]*\"), (?P=s), (?P=t), \\((?P<k>0x[0-9A-F]+|\\d+) / \\(s32\\) \\((?P<n>@IDENT@) - (?P<o>@IDENT@)\\)\\) & 0xFFFF, (?P<e>@IDENT@)\\(\\)\\);\\s*(?P<d>@IDENT@)\\(&(?P<list>@IDENT@), (?P<xy>\\w+, \\w+), &?(?P=buf), 0\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x4\\w\\w$"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x\\w+\\n[\\s\\S]*?\\bjal {d}$"
+        }
+      ],
+      "replace": "{lead}__draw_text_line((void *) &{list}, {n} - {o});"
+    }
+  ],
+  "children": {
+    "all": "sprintf_frame_buffer_draw_static_inline"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b__draw_text_line\\s*\\(",
+    "text": "static inline void __draw_text_line(void *__list, s32 __difference)\n{\n    char __text[0x400];\n    u16 __rate = {same:k} / __difference;\n    u32 __first;\n    s32 __second;\n\n    {same:pre}\n    __first = {same:a}();\n    __second = {same:c}();\n    {same:p}((void *) __text, {same:fmt}, __first, __second, __rate, {same:e}());\n    {same:d}(__list, {same:xy}, (void *) __text, 0);\n}\n\n"
+  }
+}
