@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "u16_field_test_cast_s16",
+  "description": "Casts a `u16` struct member tested against zero right after a halfword store (`p->f = <expr>; if (p->f != 0)`) to `(s16)p->f != 0` when MIPS target assembly tests the stored halfword via `sll $r, $r, 0x10; bnez/beqz $r` instead of `andi $r, $r, 0xffff`. Under KMC GCC 2.7.2 (`-O2 -g`), testing an unsigned halfword directly emits `andi 0xffff`, whereas casting the tested read to `s16` emits `sll 16`. Case: rainbow-six func_800453A8 (275 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 1110 -> 910 (and 0 paired with hoisting the shared loop item pointer local).",
+  "families": [
+    "u16_field_test_cast_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lhs>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;\\n]+);[ \\t]*\\n(?P<ind>[ \\t]*)if[ \\t]*\\((?P=lhs)[ \\t]*(?P<op>[!=]=)[ \\t]*0\\)",
+      "where": [
+        {
+          "asm_matches": "sh[ \\t]+(\\$\\w+),[ \\t]*0x[0-9a-fA-F]+\\(\\$\\w+\\)\\n[ \\t]*sll[ \\t]+\\1,[ \\t]*\\1,[ \\t]*(?:0x10|16)\\n[ \\t]*(?:bnez|beqz)[ \\t]+\\1,"
+        }
+      ],
+      "replace": "{lhs} = {rhs};\n{ind}if ((s16){lhs} {op} 0)"
+    }
+  ],
+  "children": {
+    "all": "u16_field_test_cast_s16"
+  }
+}
