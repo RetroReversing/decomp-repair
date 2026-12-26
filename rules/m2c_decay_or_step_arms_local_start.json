@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_decay_or_step_arms_local_start",
+  "description": "Two arms that each compute a float local from one global, one a decay and one a step, `if (c) { t = (f64) G; v = (f32) (t - (t * K * (f64) dt)); } else { v = (f32) ((f64) G + (E)); .. }` in m2c's draft, either arm first: the local starts as the global and each arm steps it, `v = G; if (c) { v -= v * K * dt; } else { v += E; .. }`. The target loads G once, before the branch, and does so in `v`'s own register (`lwc1 $fs1, %lo(G)($at)` above the `beql`); with a read in each arm the load goes to a scratch register. Taken when E does not name the local. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 533-instruction N64 view and position update taken from m2c's draft to 0 (docs/learnings/function/kmc-position-record-ends-and-decay-arms-from-draft.md in decompdecomp): 3657 -> 2220 on one of its two such locals, then branch_orientation 0; 1297 -> 672 on the other.",
+  "families": [
+    "m2c_decay_or_step_arms_local_start"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d",
+        "sub.d",
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<c>[^{};\\n]+)\\) \\{(?P<s0>\\s*)(?P<t>@IDENT@) = \\(f64\\) (?P<g>@IDENT@(?:\\.\\w+)?);\\s*(?P<v>@IDENT@) = \\(f32\\) \\((?P=t) - \\((?P=t) \\* (?P<k>[-+0-9.eE]+|D_[0-9A-F]{8}) \\* \\(f64\\) (?P<d>@IDENT@)\\)\\);(?P<s1>\\s*\\}\\s*else \\{\\s*)(?P=v) = \\(f32\\) \\(\\(f64\\) (?P=g) (?P<o>[-+]) (?P<e>\\([^;{}]*)\\);",
+      "must_vanish": [
+        "t"
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{i}{v} = {g};\n{i}if ({c}) {{s0}{v} -= {v} * {k} * {d};{s1}{v} {o}= {e};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<c>[^{};\\n]+)\\) \\{(?P<s0>\\s*)(?P<v>@IDENT@) = \\(f32\\) \\(\\(f64\\) (?P<g>@IDENT@(?:\\.\\w+)?) (?P<o>[-+]) (?P<e>\\([^;{}]*)\\);(?P<m>(?:(?!\\n(?P=i)\\}|\\b(?P=g)\\b)[\\s\\S])*?\\n(?P=i)\\}\\s*else \\{\\s*)(?P<t>@IDENT@) = \\(f64\\) (?P=g);\\s*(?P=v) = \\(f32\\) \\((?P=t) - \\((?P=t) \\* (?P<k>[-+0-9.eE]+|D_[0-9A-F]{8}) \\* \\(f64\\) (?P<d>@IDENT@)\\)\\);",
+      "must_vanish": [
+        "t"
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        }
+      ],
+      "replace": "{i}{v} = {g};\n{i}if ({c}) {{s0}{v} {o}= {e};{m}{v} -= {v} * {k} * {d};"
+    }
+  ],
+  "children": {
+    "all": "m2c_decay_or_step_arms_local_start"
+  }
+}

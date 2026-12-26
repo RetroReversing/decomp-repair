@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_globals_vector_ends",
+  "description": "Two `f32` globals 8 bytes apart, declared one after the other and with the word between them unnamed, are the x and z of a three-float record: `extern struct { f32 x; f32 y; f32 z; } D_A;`, `D_A.x`, `D_A.z`. The evidence is that the target forms the address of one of them and loads or stores through it at offset 0 (`lui s0, %hi(D_A); addiu s0, s0, %lo(D_A); lwc1 $fv1, 0($s0)`) where a plain scalar global is always reached with its own `lui $at`. global_struct_wrap gives the first global alone the address, which leaves the other one's stores in another order; tentative_global_pair_direct takes neighbours 4 bytes apart. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 533-instruction N64 view and position update taken from m2c's draft to 0 (docs/learnings/function/kmc-position-record-ends-and-decay-arms-from-draft.md in decompdecomp): 4030 -> 0 with everything else right; without it the draft stops at 2675.",
+  "families": [
+    "float_globals_vector_ends"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^extern f32 (?P<a>D_[0-9A-F]{8});[ \\t]*\\nextern f32 (?P<b>D_[0-9A-F]{8});",
+      "required": true,
+      "where": [
+        {
+          "number_holds": "address(b) - address(a) == 8"
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\((?:{a}|{b})\\)\\n[\\s\\S]*?^[ls]wc1 \\$\\w+, (?:0x0)?\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "extern struct { f32 x; f32 y; f32 z; } {a};"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:a@(?!\\w|[ \\t]*[\\[.])",
+      "replace": "{same:a}.x"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:b@(?!\\w|[ \\t]*[\\[.])",
+      "replace": "{same:a}.z"
+    }
+  ],
+  "children": {
+    "all": "float_globals_vector_ends"
+  }
+}
