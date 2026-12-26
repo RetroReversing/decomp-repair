@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_remove_compact_entry_ptr_for",
+  "families": [
+    "m2c_remove_compact_entry_ptr_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's broken `extern s32 D_...;` two-pass search-and-compact `do-while` loops over a 32-byte record pointer table (`temp = idx << 5; ... M2C_FIELD((temp + D_...), s32 *, 0x18)`) into clean typed `for` loops indexing `((RuleEntry32 *)D_...)[idx]` (fixing the int-to-pointer compile errors). Under KMC GCC 2.7.2 `-O2 -g`, restoring the typed pointer indexing and `for` loops produces an exact byte match including the `0x8` leaf frame. Case: rainbow-six `func_8003D468` (54 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` (compile error / 1570) -> 0 (160 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "beql",
+        "slt",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<ta>@IDENT@)[ \\t]*=[ \\t]*(?P<idx>@IDENT@)[ \\t]*<<[ \\t]*5;\\n(?P=ind)(?P<found>@IDENT@)[ \\t]*=[ \\t]*-1;\\n(?P=ind)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0;\\n(?P=ind)if[ \\t]*\\(M2C_FIELD\\(\\((?P=ta)[ \\t]*\\+[ \\t]*(?P<g>D_[0-9A-Fa-f]{8})\\),[ \\t]*s32 \\*,[ \\t]*0x18\\)[ \\t]*>[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<p1>@IDENT@)[ \\t]*=[ \\t]*(?P=ta)[ \\t]*\\+[ \\t]*(?P=g);\\n[ \\t]*do[ \\t]*\\{\\n[ \\t]*if[ \\t]*\\(\\*\\(s32 \\*\\)\\(\\((?P=i)[ \\t]*\\*[ \\t]*4\\)[ \\t]*\\+[ \\t]*(?P=p1)\\)[ \\t]*==[ \\t]*(?P<val>@IDENT@)\\)[ \\t]*\\{\\n[ \\t]*(?P=found)[ \\t]*=[ \\t]*(?P=i);\\n[ \\t]*\\}\\n[ \\t]*(?P=i)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*(?P=p1)[ \\t]*=[ \\t]*(?P=ta)[ \\t]*\\+[ \\t]*(?P=g);\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=i)[ \\t]*<[ \\t]*M2C_FIELD\\((?P=p1),[ \\t]*s32 \\*,[ \\t]*0x18\\)\\);\\n(?P=ind)\\}\\n(?P=ind)(?P<ta2>@IDENT@)[ \\t]*=[ \\t]*(?P=idx)[ \\t]*<<[ \\t]*5;\\n(?P=ind)if[ \\t]*\\((?P=found)[ \\t]*!=[ \\t]*-1\\)[ \\t]*\\{\\n[ \\t]*(?P<tv1>@IDENT@)[ \\t]*=[ \\t]*(?P=ta2)[ \\t]*\\+[ \\t]*(?P=g);\\n[ \\t]*(?P<i2>@IDENT@)[ \\t]*=[ \\t]*(?P=found);\\n[ \\t]*(?P<cnt>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P=tv1),[ \\t]*s32 \\*,[ \\t]*0x18\\)[ \\t]*-[ \\t]*1;\\n[ \\t]*M2C_FIELD\\((?P=tv1),[ \\t]*s32 \\*,[ \\t]*0x18\\)[ \\t]*=[ \\t]*(?P=cnt);\\n[ \\t]*(?P<v0>@IDENT@)[ \\t]*=[ \\t]*(?P=i2)[ \\t]*\\*[ \\t]*4;\\n[ \\t]*if[ \\t]*\\((?P=i2)[ \\t]*<[ \\t]*(?P=cnt)\\)[ \\t]*\\{\\n[ \\t]*(?P<a0>@IDENT@)[ \\t]*=[ \\t]*(?P=ta2)[ \\t]*\\+[ \\t]*(?P=g);\\n[ \\t]*do[ \\t]*\\{\\n[ \\t]*(?P<tv2>@IDENT@)[ \\t]*=[ \\t]*(?P=v0)[ \\t]*\\+[ \\t]*(?P=a0);\\n[ \\t]*M2C_FIELD\\((?P=tv2),[ \\t]*s32 \\*,[ \\t]*0\\)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*M2C_FIELD\\((?P=tv2),[ \\t]*s32 \\*,[ \\t]*4\\);\\n[ \\t]*(?P=i2)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*(?P=v0)[ \\t]*=[ \\t]*(?P=i2)[ \\t]*\\*[ \\t]*4;\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=i2)[ \\t]*<[ \\t]*M2C_FIELD\\((?P=a0),[ \\t]*s32 \\*,[ \\t]*0x18\\)\\);\\n[ \\t]*\\}\\n[ \\t]*\\*\\(s32 \\*\\)\\(\\((?P=i2)[ \\t]*\\*[ \\t]*4\\)[ \\t]*\\+[ \\t]*\\(\\((?P=idx)[ \\t]*<<[ \\t]*5\\)[ \\t]*\\+[ \\t]*(?P=g)\\)\\)[ \\t]*=[ \\t]*0;\\n(?P=ind)\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "sll\\s+\\$a3,\\s*\\$a1,\\s*5\\s*\\n\\s*addu"
+        },
+        {
+          "asm_matches": "lw\\s+\\$\\w+,\\s*0x18\\(\\$\\w+\\)"
+        }
+      ],
+      "declare_above": "typedef struct { s32 items[6]; s32 count; s32 pad; } RuleEntry32;",
+      "drop_unused": [
+        "ta",
+        "ta2",
+        "cnt",
+        "i2",
+        "v0",
+        "a0",
+        "tv2",
+        "tv1",
+        "p1"
+      ],
+      "replace": "{ind}{found} = -1;\n{ind}for ({i} = 0; {i} < ((RuleEntry32 *){g})[{idx}].count; {i}++) {\n{ind}    if (((RuleEntry32 *){g})[{idx}].items[{i}] == {val}) {\n{ind}        {found} = {i};\n{ind}    }\n{ind}}\n{ind}if ({found} != -1) {\n{ind}    ((RuleEntry32 *){g})[{idx}].count--;\n{ind}    for ({i} = {found}; {i} < ((RuleEntry32 *){g})[{idx}].count; {i}++) {\n{ind}        ((RuleEntry32 *){g})[{idx}].items[{i}] = ((RuleEntry32 *){g})[{idx}].items[{i} + 1];\n{ind}    }\n{ind}    ((RuleEntry32 *){g})[{idx}].items[{i}] = 0;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_remove_compact_entry_ptr_for"
+  }
+}
