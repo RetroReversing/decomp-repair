@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "global_vector_member_set_inline",
+  "description": "Three neighbouring stores that fill a float vector member of a global record, `G.to.x = a[0]; G.to.y = a[1]; G.to.z = a[2];`, through a `static inline` setter that names the record, `set_G_to(a[0], a[1], a[2])`: all three values are loaded before the first store, and GCC names each word through its own `lui $at` where the written-out stores go through an address already in a register (`swc1 $f0, -0x84($s0)`), which also frees that register. Case: an 810-instruction N64 camera routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), finished source without the setter 370 -> 0. Which run is a setter's is not told by its text (all of them at once 955, one 0): one child for each run, and one for all. A second case, 1155 instructions of the same file, 525 -> 0; no other family improved on either (1270 and 1342 children).",
+  "families": [
+    "global_vector_member_set_inline",
+    "global_vector_member_set_inline_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\.(?P<m>@IDENT@)\\.x[ \\t]*=[ \\t]*(?P<a>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*(?P=g)\\.(?P=m)\\.y[ \\t]*=[ \\t]*(?P<b>[^;{}=\\n]+);[ \\t]*\\n[ \\t]*(?P=g)\\.(?P=m)\\.z[ \\t]*=[ \\t]*(?P<c>[^;{}=\\n]+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{m}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{m}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*(?:struct[ \\t]+)?@IDENT@[ \\t]+{g}(?:[ \\t]*[;,=])"
+          }
+        }
+      ],
+      "replace": "{lead}set_{g}_{m}({a:strip}, {b:strip}, {c:strip});",
+      "declare_above": "static inline void set_{g}_{m}(f32 x, f32 y, f32 z) { {g}.{m}.x = x; {g}.{m}.y = y; {g}.{m}.z = z; }"
+    }
+  ],
+  "children": {
+    "all": "global_vector_member_set_inline",
+    "each": {
+      "family": "global_vector_member_set_inline_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

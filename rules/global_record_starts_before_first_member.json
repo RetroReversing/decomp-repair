@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "global_record_starts_before_first_member",
+  "description": "A global record of the file whose first member the function reads and writes, `typedef struct { s16 flags; ..} T; extern T D_800BAB08;`, declared 16 bytes earlier behind a pad, `extern T D_800BAAF8;`: the first member's address is then `symbol + 16` like every other member's. As the bare symbol it is a value of its own to GCC's cse (hypothesis), which relates the members that follow to whichever of their addresses is already in a register (`sh $v0, -0x54($s1)` where the target has `lui $at; sh $v0, %lo(D)($at)`, which the guard asks for), and that keeps the register alive through the arms. Case: an 1155-instruction N64 camera routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), first typed rewrite 8885 -> 5855; from the finished source 3310 -> 0. The linked addresses do not change.",
+  "families": [
+    "global_record_starts_before_first_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<open>typedef struct(?: @IDENT@)? \\{)(?P<members>[^{}]*)\\} (?P<t>@IDENT@);(?P<mid>(?:(?!\\btypedef\\b)[\\s\\S])*?)\\bextern (?P=t) D_(?P<a>[0-9A-F]{8});",
+      "replace": "{open}\n    u8 repair_before[0x10];{members}} {t};{mid}extern {t} D_{=hex(a) - 16:08X};",
+      "where": [
+        {
+          "asm_matches": "^s[bhw]c?1? \\$\\w+, %lo\\(D_{a}\\)\\(\\$at\\)$"
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<def>[ \\t]*#define @IDENT@ )D_(?P<b>@SAME:a@)(?![0-9A-F])",
+      "companion": true,
+      "replace": "{def}D_{=hex(b) - 16:08X}"
+    },
+    {
+      "in": "helpers",
+      "match": "(?<!\\w)D_(?P<c>@SAME:a@)(?![0-9A-F])",
+      "companion": true,
+      "replace": "D_{=hex(c) - 16:08X}"
+    },
+    {
+      "in": "body",
+      "match": "(?<!\\w)D_(?P<d>@SAME:a@)(?![0-9A-F])",
+      "companion": true,
+      "replace": "D_{=hex(d) - 16:08X}"
+    }
+  ],
+  "children": {
+    "all": "global_record_starts_before_first_member"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "list_fetched_before_counter_zeroed",
+  "description": "A counter zeroed just before the call that fetches the list it walks, `i = 0; list = f(); while (i < n()) { p = *list; ..; list++; i++; }`, zeroed after the call instead: both live the same length then, and GCC's allocator gives the counter the first saved register (a tie broken by pseudo number: hypothesis), while the delay slot still holds the zero (`jal f; addu $s1, $zero, $zero; addu $s2, $v0, $zero`), which makes the draft's order look right. Rows it fixes: the counter and the cursor in each other's `$sN`. Case: an 1155-instruction N64 camera routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 40 -> 0. fence_initialiser_run also reaches 0 there, with a fence; this is the plain statement order.",
+  "families": [
+    "list_fetched_before_counter_zeroed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P<call>[ \\t]*(?P<list>@IDENT@) = (?P<f>@IDENT@)\\([^;{}\\n]*\\);)[ \\t]*\\n(?=[ \\t]*(?:while|do|for|@IDENT@:|if)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "list"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{i}"
+          }
+        },
+        {
+          "asm_matches": "^jal \\w+\\naddu (?P<c>\\$s\\d), \\$zero, \\$zero\\naddu \\$s\\d, \\$v0, \\$zero$"
+        }
+      ],
+      "replace": "{call}\n{lead}{i} = 0;\n"
+    }
+  ],
+  "children": {
+    "all": "list_fetched_before_counter_zeroed"
+  }
+}
