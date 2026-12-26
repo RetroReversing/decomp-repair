@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "member_pointer_walk_to_record_step_for",
+  "description": "A record scan written as a pointer to one member stepped by a word count at the top of a guarded `do` (`if (i < n) { f32 *p = &v->z; do { p += 16; .. p[-2] ..; p += 16; i++; } while (i < n); }`), as a counted `for` whose body first steps the record: `for (; i < n; i++) { v++; .. (&v->z)[-2] .. }`. GCC's loop.c then makes the member address and its first step in the preheader (`addiu $a0, $a2, 0x2C; addiu $a0, $a0, 0x40`) and steps once, in the back branch's delay slot. The searched draft's second step made the same instructions with a branch one instruction too early, and read every other record.",
+  "families": [
+    "member_pointer_walk_to_record_step_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<i>@IDENT@)\\s*<\\s*(?P<n>@IDENT@)\\s*\\)\\s*\\{\\s*(?:(?:f32|float|s32|int|u32)\\s*\\*\\s*)?(?P<p>@IDENT@)\\s*=\\s*(?P<a>&\\s*(?P<v>@IDENT@)\\s*->\\s*@IDENT@)\\s*;\\s*do\\s*\\{\\s*\\n?[ \\t]*(?P=p)\\s*\\+=\\s*(?P<k>\\w+)\\s*;[ \\t]*\\n(?P<body>@BODY@)(?:(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=n)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&*]){p}\\s*\\+=\\s*{k}\\s*;[ \\t]*\\n[ \\t]*",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&*]){p}\\s*\\[",
+          "replace": "({a})["
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&*])\\*\\s*{p}\\b(?!\\s*(?:\\[|\\+\\+|--))",
+          "replace": "*({a})",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "replace": "{lead}for (; {i} < {n}; {i}++) {\n{lead}    {v}++;\n{body}}"
+    }
+  ],
+  "children": {
+    "all": "member_pointer_walk_to_record_step_for"
+  }
+}
