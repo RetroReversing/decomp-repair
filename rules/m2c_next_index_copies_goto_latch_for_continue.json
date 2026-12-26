@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "m2c_next_index_copies_goto_latch_for_continue",
+  "description": "KMC GCC 2.7.2 computes a loop's next narrow index in the slot of every branch to the latch, and m2c writes each copy: `if (n > 0) { do { .. v = i + 1; if (..) { v = i + 1; .. goto block_80; } .. block_80: v = i + 1; .. i = v; p += 2; } while (v < (s16) n); }`. The loop is `for (; i < (s16) n; i++, p += 2) { .. continue; .. }`: every copy goes (also `(v = i + 1, (x) != 0)` inside a test), and each jump to the latch label is a `continue`. The label must stand on a last copy with only closing braces after it. Not offered when the body has a loop or switch of its own.",
+  "families": [
+    "m2c_next_index_copies_goto_latch_for_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?=[\\s\\S]*?^(?P<l>block_\\w+):[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<i>@IDENT@) \\+ 1;[\\s}]*?\\n[ \\t]*(?P=i) = (?P=v);)(?P<lead>[ \\t]*)if \\((?:\\((?P<n>@IDENT@) << 0x10\\)|(?P<n2>@IDENT@)) > 0\\) \\{[ \\t]*\\n[ \\t]*do \\{(?P<body>[ \\t]*\\n@BODY@)^[ \\t]*(?P=i) = (?P=v);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) \\+= (?P<k>\\d+|0x[0-9A-Fa-f]+);[ \\t]*\\n[ \\t]*\\} while \\((?P=v) < (?P<lim>(?:\\(s16\\) )?@IDENT@)\\);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "while"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "switch"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "for"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "^[ \\t]*{l}:[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "group": "body",
+          "match": "\\bgoto {l};",
+          "replace": "continue;"
+        },
+        {
+          "group": "body",
+          "match": "^[ \\t]*{v} = {i} \\+ 1;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "group": "body",
+          "match": "\\({v} = {i} \\+ 1, ",
+          "replace": "(",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}for (; {i} < {lim}; {i}++, {p} += {k}) {{body}{lead}}",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_next_index_copies_goto_latch_for_continue"
+  }
+}

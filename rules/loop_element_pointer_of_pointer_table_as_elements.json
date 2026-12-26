@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "loop_element_pointer_of_pointer_table_as_elements",
+  "description": "A record pointer local set at the head of a loop's block to one element of a table reached through a global pointer, `w = &T[*list];` (or `&G.rows[i]`), then read as `w->m` and passed as `w`: every use in that block is the element itself, `T[*list].m` and `&T[*list]`, and the local goes. The module `element_pointer_direct_index` does this for a global array and leaves a pointer's table alone. GCC reads the table's pointer again after each store and call only when the source names the element there, and a pointer local's `addu` takes the table before the scaled index where a subscript's takes the index first. The local must have no other use; the rule does not prove that the index and the table are unchanged up to each use, the judge decides. Case: a 791-instruction N64 wall collision routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 21 uses in one loop body: 5 -> 0 with the table as a scalar pointer, 405 -> 0 as a member of a record.",
+  "families": [
+    "loop_element_pointer_of_pointer_table_as_elements"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = &(?P<t>@IDENT@(?:\\.@IDENT@)?)\\[(?P<i>\\*?@IDENT@)\\];[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "t",
+              "i"
+            ]
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>*&]){p}->",
+          "replace": "{t}[{i}]."
+        },
+        {
+          "region": "block",
+          "match": "(?<=[(,])(?P<b>[ \\t]*){p}(?=[ \\t]*[,)])",
+          "replace": "{b}&{t}[{i}]",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "loop_element_pointer_of_pointer_table_as_elements"
+  }
+}

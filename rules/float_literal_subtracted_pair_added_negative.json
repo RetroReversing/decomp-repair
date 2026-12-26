@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "float_literal_subtracted_pair_added_negative",
+  "description": "Two subtractions of one float literal from neighbouring statements, `a.x = b.x - 30.0f; a.z = b.z - 30.0f;`, written as additions of the negative literal, `b.x + -30.0f`, when the target loads a negative float constant. GCC 2.7.2 keeps `x - 30.0f` as `sub.s` with the positive constant and `x + -30.0f` as `add.s` with the negative one, so the source (often a macro's `(x) + (d)` with a negative argument) wrote the sum. `float_sub_to_add_neg` offers every subtraction of the function together or one alone; when others stay subtractions and the pair shares its constant, neither is the target. Case: a 791-instruction N64 wall collision routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), a box's two corners beside a `- 90.0` that stays: 550 -> 0, where the module's child stops at 200.",
+  "families": [
+    "float_literal_subtracted_pair_added_negative"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<a>=[ \\t]*[^;={}\\n]*?) - (?P<k>\\d+\\.\\d*f);(?P<m>[ \\t]*\\n[ \\t]*[^;={}\\n]+=[ \\t]*[^;={}\\n]*?) - (?P=k);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\(0x[CB][0-9A-F]{7} >> 16\\)$"
+        }
+      ],
+      "replace": "{a} + -{k};{m} + -{k};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_literal_subtracted_pair_added_negative",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
