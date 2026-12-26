@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "null_guard_return_to_nonnull_body",
+  "description": "A trailing null-check early return followed by straight-line statements and a return (`if (p == NULL) { return NULL; } BODY; return X;`, or `0`), inverted so the non-null path wraps the body (`if (p != NULL) { BODY; return X; } return NULL;`). The two are the same program, but KMC GCC 2.7.2 -O2 -g emits `bnez` instead of `beqz` at the test, placing the first instruction of the body's index calculation in the `bnez` delay slot and falling into `j epilogue; addu $v0, $zero, $zero` for the null return. Opposite polarity of `null_test_body_guard_return` and `tail_guard_literal_early_return`. Case: an 88-instruction N64 accessor (rainbow-six func_80004ED8, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 320 -> 0.",
+  "families": [
+    "null_guard_return_to_nonnull_body"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "bnezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*==[ \\t]*(?P<zero>NULL|0)[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]+(?P<ret>NULL|0)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<body>(?:(?!\\b(?:return|else|if|while|for|switch|do|goto|case|default)\\b)[^{}])+?)(?P=lead)return[ \\t]+(?P<val>[^;{}]+);[ \\t]*\\n(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}if ({p} != {zero}) {\n{body}{lead}    return {val:strip};\n{lead}}\n{lead}return {ret};\n"
+    }
+  ],
+  "children": {
+    "all": "null_guard_return_to_nonnull_body"
+  }
+}
