@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "id": "m2c_member_cursor_guarded_for_member_records",
- "description": "m2c's guarded walk over records whose cursor starts at a member, the counter stepped first and tested against a global (`i = 0; if (COUNT > 0) { n = 0; p = BASE + 0x18; L: { i += 1; if (M2C_FIELD(p, s32 *, 0x28) == x) { n += 1; M2C_FIELD(p, s32 *, -0xC) = y; } p += SIZE; } if (i < COUNT) goto L; }`, or a do-while), written as the loop it came from: `n = 0; p = BASE; for (i = 0; i < COUNT; i++) { .. p += SIZE; }` with every offset counted from the record's start and read or stored as a member of a record. The member is what counts: GCC 2.7.2 takes a store through a plain `*(s32 *)` as one that may change COUNT and loads it again each pass, while a record's member can't, so loop.c keeps COUNT in a register (`move $t1, $v0`) as the target does; its strength reduction makes the biased cursor itself. The clears m2c left inside the guard move out of it, which also gives n its value when COUNT is 0. The for loop with the plain casts is 625 (from 780), the cursor left at the member 2115. Case: a 28-instruction N64 voice-channel setter (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): 780 -> 0 from the searched best.",
+ "description": "m2c's guarded walk over records whose cursor starts at a member, the counter stepped first and tested against a global (`i = 0; if (COUNT > 0) { n = 0; p = BASE + 0x18; L: { i += 1; if (M2C_FIELD(p, s32 *, 0x28) == x) { n += 1; M2C_FIELD(p, s32 *, -0xC) = y; } p += SIZE; } if (i < COUNT) goto L; }`, or a do-while), written as the loop it came from: `n = 0; p = BASE; for (i = 0; i < COUNT; i++) { .. p += SIZE; }` with every offset counted from the record's start and read or stored as a member of a record. The member is what counts: GCC 2.7.2 takes a store through a plain `*(s32 *)` as one that may change COUNT and loads it again each pass, while a record's member can't, so loop.c keeps COUNT in a register (`move $t1, $v0`) as the target does; its strength reduction makes the biased cursor itself. The clears m2c left inside the guard move out of it, which also gives n its value when COUNT is 0. The for loop with the plain casts is 625 (from 780), the cursor left at the member 2115. The counter's earlier clear goes, since the `for` has its own (left in: 850). Case: a 28-instruction N64 voice-channel setter (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): 780 -> 0 from the searched best.",
  "families": [
   "m2c_member_cursor_guarded_for_member_records"
  ],
@@ -44,6 +44,11 @@
   {
    "companion": true,
    "match": "^[ \\t]*u8 __repair_frame\\[\\d+\\];[ \\t]*\\n(?![\\s\\S]*\\b__repair_frame\\b)",
+   "replace": ""
+  },
+  {
+   "companion": true,
+   "match": "^[ \\t]*@SAME:c@ = 0;[ \\t]*\\n(?=[ \\t]*if \\(@SAME:count@ > 0\\) \\{[ \\t]*\\n(?:[ \\t]*@IDENT@ = 0;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = 0;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = 0;[ \\t]*\\n)?[ \\t]*@SAME:p@ = )",
    "replace": ""
   }
  ],
