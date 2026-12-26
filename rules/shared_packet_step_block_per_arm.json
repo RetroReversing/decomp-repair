@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "shared_packet_step_block_per_arm",
+  "description": "A display-list command written by both arms of a test through the shared cursor with one step after them (`if (c) { d->w0 = A; d->w1 = B; } else { d->w0 = A; d->w1 = C; } d++;`), as a packet of its own in each arm, as the SDK macros write it: `{ Gfx *packet = d++; packet->w0 = A; packet->w1 = B; }`. KMC GCC 2.7.2 copies the cursor and steps it in each arm. gbi_block_cursor needs the step beside the stores.",
+  "families": [
+    "shared_packet_step_block_per_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<T>@IDENT@)\\s*\\*\\s*(?P<d>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?)(?P<test>\\bif\\s*\\([^;{}]*\\))\\s*\\{\\s*(?P=d)->(?P<a>@IDENT@)\\s*=\\s*(?P<v1>[^;{}]*);\\s*(?P=d)->(?P<b>@IDENT@)\\s*=\\s*(?P<v2>[^;{}]*);\\s*\\}\\s*else\\s*\\{\\s*(?P=d)->(?P=a)\\s*=\\s*(?P<v3>[^;{}]*);\\s*(?P=d)->(?P=b)\\s*=\\s*(?P<v4>[^;{}]*);\\s*\\}\\s*(?:(?P=d)\\+\\+|\\+\\+(?P=d)|(?P=d)\\s*\\+=\\s*1)\\s*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "v2",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "v4",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "packet"
+          }
+        }
+      ],
+      "replace": "{lead}{T} *{d};{mid}{test} {\n        {T} *packet = {d}++;\n        packet->{a} = {v1};\n        packet->{b} = {v2};\n    } else {\n        {T} *packet = {d}++;\n        packet->{a} = {v3};\n        packet->{b} = {v4};\n    }"
+    }
+  ],
+  "children": {
+    "all": "shared_packet_step_block_per_arm"
+  }
+}
