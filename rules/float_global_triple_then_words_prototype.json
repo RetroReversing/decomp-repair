@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "float_global_triple_then_words_prototype",
+  "description": "A callee m2c leaves unprototyped that takes a pointer, three floats and three words (a camera's object, eye and target), called once with a global position and once with zeros: `void *f(); .. f(cam, D_10, D_14, D_18, a, b, c); .. f(&other, 0, 0, 0, 0, 0, 0);`. The target loads the three globals straight into $a1-$a3 (`lw $a1, %lo(D_10)($a1)`, a float member read, where a plain f32 goes through the FPU) and builds the zeros there (`mtc1 $zero, $fv0; .. mfc1 $a1, $fv0; .. addu $a2, $a1, $zero; jal; addu $a3, $a1, $zero`), so the declaration becomes `f(void *, f32, f32, f32, s32, s32, s32);`, the globals are read as a record's float member and the zeros are `0.0f`: all of it or nothing, each half alone is worse or converts the words. gcc_prototype_float_zero_three_fpu_arguments has no arguments after the floats, float_global_argument_member_read needs the globals declared f32. One N64 name-entry screen (KMC GCC 2.7.2 -O2 -g, 266 instructions): 3045 -> 120, then float_bits_argument_prototype 0.",
+  "families": [
+    "float_global_triple_then_words_prototype"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<fn>@IDENT@)\\((?P<p>[^;\\n{}(),]+),[ \\t]*(?P<a>@IDENT@),[ \\t]*(?P<b>@IDENT@),[ \\t]*(?P<c>@IDENT@),[ \\t]*(?P<w>[^;\\n{}(),]+,[^;\\n{}(),]+,[^;\\n{}(),]+)\\)",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:s32|f32|int|M2C_UNK)"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$a1, %lo\\({a}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lw \\$a2, %lo\\({b}\\)\\(\\$\\w+\\)$"
+        },
+        {
+          "asm_matches": "^lw \\$a3, %lo\\({c}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{fn}({p}, ((struct { f32 x; } *) &{a})->x, ((struct { f32 x; } *) &{b})->x, ((struct { f32 x; } *) &{c})->x, {w})"
+    },
+    {
+      "match": "\\b@SAME:fn@\\((?P<q>[^;\\n{}(),]+),[ \\t]*0,[ \\t]*0,[ \\t]*0,[ \\t]*(?P<z>[^;\\n{}(),]+,[^;\\n{}(),]+,[^;\\n{}(),]+)\\)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, \\$(?P<f>f\\w+)$[\\s\\S]*?^mfc1 \\$a1, \\$(?P=f)$[\\s\\S]*?^addu \\$a2, \\$a1, \\$zero$\\njal \\S+\\naddu \\$a3, \\$a1, \\$zero$"
+        }
+      ],
+      "replace": "{same:fn}({q}, 0.0f, 0.0f, 0.0f, {z})"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?(?:void|s32|int|M2C_UNK)[ \\t*]+)@SAME:fn@[ \\t]*\\([ \\t]*\\)[ \\t]*;",
+      "replace": "{head}{same:fn}(void *, f32, f32, f32, s32, s32, s32);"
+    }
+  ],
+  "children": {
+    "all": "float_global_triple_then_words_prototype",
+    "require_all_sites": true
+  }
+}
