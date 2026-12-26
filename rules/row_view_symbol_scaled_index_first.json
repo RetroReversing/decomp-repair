@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "row_view_symbol_scaled_index_first",
-  "description": "A row view over a table whose address is held in an s32 global, `((struct __rows_G_48 *)G)->e[i].m0`, with the scaled index written before the base: `((struct __rows_G_48 *)((i) * 0x48 + G))->e[0].m0`. GCC then adds base to index (`addu $v0, $v0, $v1`) and the sum keeps the index's register. Case: N64 score screen drawer (SN GCC 2.8.1 -O2 -mfp32), 10 -> 0.",
+  "description": "A row view over a table whose address is held in an s32 global, `((struct __rows_G_48 *)G)->e[i].m0`, with the scaled index written before the base: `((struct __rows_G_48 *)((i) * 0x48 + G))->e[0].m0`. GCC then adds base to index (`addu $v0, $v0, $v1`) and the sum keeps the index's register. Case: N64 score screen drawer (SN GCC 2.8.1 -O2 -mfp32), 10 -> 0. The stride in the view's name may be lower-case hexadecimal, as `member_array_rows` writes it: a command reader (KMC GCC 2.7.2 -O2 -mips3), 135 -> 5.",
   "families": [
     "row_view_symbol_scaled_index_first"
   ],
@@ -11,7 +11,7 @@
   "order": 100,
   "sites": [
     {
-      "match": "\\(\\(struct (?P<n>__rows_\\w+?_(?P<k>[0-9A-F]+)) \\*\\)(?P<g>@IDENT@)\\)->e\\[(?P<i>[^\\[\\]{};]+)\\]",
+      "match": "\\(\\(struct (?P<n>__rows_\\w+?_(?P<k>[0-9A-Fa-f]+)) \\*\\)(?P<g>@IDENT@)\\)->e\\[(?P<i>[^\\[\\]{};]+)\\]",
       "where": [
         {
           "declared_as": {
