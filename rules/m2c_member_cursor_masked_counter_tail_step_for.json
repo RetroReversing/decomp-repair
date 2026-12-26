@@ -1,0 +1,72 @@
+{
+ "schema": 1,
+ "id": "m2c_member_cursor_masked_counter_tail_step_for",
+ "description": "m2c's guarded walk over records whose cursor starts at a member (`p = BASE + 4;` above `if (COUNT != 0) {`, reads at 4, -2 and 0), a word counter and the cursor both stepped at the end of the one body and the counter masked at each use (`(u32) (i & 0xFFFF) < (u16) COUNT`), as a do-while or on the goto that closes it, written as the loop it came from: `for (i = 0; i < COUNT; i++, p += SIZE)` with a u16 counter, `p = BASE;` and every member offset counted from the record's start. GCC's strength reduction makes the biased register itself. The same shape with a step in every arm is m2c_member_cursor_masked_counter_shared_step_for. Half of it is worse: the for loop with the cursor left at the member 1251 (from 305), the offsets alone 775, the counter left a word 12. Case: a 39-instruction N64 timeout sweep over an owner's table (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): 305 -> 0 from the searched best.",
+ "families": [
+  "m2c_member_cursor_masked_counter_tail_step_for"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 66,
+ "gate": [
+  {
+   "asm_has": [
+    "andi"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<base>[^;{}\\n]+?) \\+ (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*if \\((?P<count>[^;{}\\n]+?) != 0\\) \\{\\s*(?:do\\s*\\{|(?P<lab>@IDENT@):(?:[ \\t]*\\{)?)[ \\t]*\\n(?:[ \\t]*\\{[ \\t]*\\n)?(?P<body>(?:(?!\\bcontinue\\b|\\bwhile\\b|\\bgoto\\b)(?!(?<!M2C_FIELD\\()\\b(?P=p)\\b)[\\s\\S])+?\\n)[ \\t]*(?P<c>@IDENT@) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= (?P<size>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*(?:\\}\\s*)?(?:\\}\\s*while \\((?:\\(u32\\) )?\\((?P=c) & 0xFFFF\\) < (?:\\(u16\\) )?(?P=count)\\);|if \\((?:\\(u32\\) )?\\((?P=c) & 0xFFFF\\) < (?:\\(u16\\) )?(?P=count)\\)\\s*(?:goto (?P=lab);|\\{\\s*goto (?P=lab);\\s*\\}))\\s*\\}(?!\\s*else\\b)",
+   "required": true,
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:void|u8|s8|char) \\*"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "c",
+      "type": "(?:s32|u32|int)"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\b{c} = 0;"
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "group": "body",
+     "match": "\\b{c} & 0xFFFF\\b",
+     "replace": "{c}",
+     "optional": true
+    },
+    {
+     "group": "body",
+     "match": "\\bM2C_FIELD\\({p}, (?P<ty>\\w+ \\*+), (?P<o>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+     "replace": "M2C_FIELD({p}, {ty}, {=o + k})"
+    }
+   ],
+   "replace": "{lead}{p} = (void *) ({base});\n{lead}for ({c} = 0; {c} < {count}; {c}++, {p} += {size}) {\n{body}{lead}}"
+  },
+  {
+   "match": "^(?P<l2>[ \\t]*)(?:s32|u32|int) @SAME:c@(?: = 0)?;",
+   "required": true,
+   "replace": "{l2}u16 {same:c};"
+  },
+  {
+   "match": "^[ \\t]*@SAME:c@ = 0;[ \\t]*\\n",
+   "replace": "",
+   "companion": true
+  }
+ ],
+ "children": {
+  "all": "m2c_member_cursor_masked_counter_tail_step_for",
+  "require_all_sites": false
+ }
+}
