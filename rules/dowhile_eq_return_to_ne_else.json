@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "dowhile_eq_return_to_ne_else",
+  "description": "A `do { if (A == B) { return R; } STEP; } while (C);` search loop rewritten with the branch inverted and the step inside the `if`: `do { if (A != B) { STEP; } else { return R; } } while (C);`. Identical semantics in all cases (even when `C` is initially false). Under KMC GCC 2.7.2 `-O2`, putting `STEP` in the `!=` arm lets `reorg` emit `bnel` with the step in the branch-likely delay slot instead of falling through past an unconditional jump and duplicating/reordering the increment. Guarded on `bnel` in the target assembly. Case: a 14-instruction N64 byte-table search (`rainbow-six/func_80062E54`, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 and -O2 -g): 360 -> 0.",
+  "families": [
+    "dowhile_eq_return_to_ne_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P<a>[^;=(){}\\n]+?)[ \\t]*==[ \\t]*(?P<b>[^;=(){}\\n]+?)[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]+(?P<r>[^;{}]+?);\\s*\\}\\s*(?P<step>@IDENT@(?:\\+\\+|--|\\s*\\+=\\s*[^;{}]+|\\s*-=\\s*[^;{}]+));\\s*\\}[ \\t]*while[ \\t]*\\((?P<cond>[^;{}]+)\\)[ \\t]*;",
+      "replace": "{lead}do {\n{lead}    if ({a} != {b}) {\n{lead}        {step};\n{lead}    } else {\n{lead}        return {r};\n{lead}    }\n{lead}} while ({cond});"
+    }
+  ],
+  "children": {
+    "all": "dowhile_eq_return_to_ne_else"
+  }
+}
