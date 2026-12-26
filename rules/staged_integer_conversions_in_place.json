@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "staged_integer_conversions_in_place",
+  "description": "Members read into one reused integer local and converted a few statements later, `t = p->z; x = (f32) p->x; y = (f32) p->y; z = (f32) t;`, each converted where it is read, `z = (f32) p->z;`, at every place in one child, and the local gone. GCC 2.7.2's scheduler loads the three members together either way; the shared local ties the loads of two groups to one register. Case: a 153-instruction N64 rotated bounding box, KMC GCC 2.7.2 -G0 -mips3 -O2: 1440 -> 0 as the last step.",
+  "families": [
+    "staged_integer_conversions_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<m>[^;{}=\\n]+);[ \\t]*\\n(?P<mid>[^;{}\\n]+;[ \\t]*\\n(?:[^;{}\\n]+;[ \\t]*\\n)?(?:[^;{}\\n]+;[ \\t]*\\n)?(?:[^;{}\\n]+;[ \\t]*\\n)?)(?P<lead>[ \\t]*)(?P<d>[^;{}=\\n]+) = \\((?P<f>f32|float)\\) ?(?P=t);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{mid}{lead}{d} = ({f}) {m};"
+    }
+  ],
+  "children": {
+    "all": "staged_integer_conversions_in_place"
+  }
+}
