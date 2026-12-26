@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "eased_globals_arm_inline_helper",
+  "description": "An arm of an `if` that ends with three float locals stored to globals and each global next to them stepped towards its local, `G.to.x = a; G.to.z = b; G.x = G.x + (a - G.x); G.to.y = c; if (..) { G.y = c; } else { G.y += c - G.y; } G.z += b - G.z; } else {`: the body of a helper of the same file, inlined, `static inline void ease(f32 a, f32 b, f32 c)` (often `/ steps` with a constant 1, which folds away). Written out over the members of one record, GCC 2.7.2 forms the address of each stepped member (`lui $v0; addiu $v0; lwc1 0($v0)`) and keeps the record's in a saved register from the test before it; from the inlined copy every global is named through `$at` as in the target. Case: a 447-instruction N64 camera routine, KMC GCC 2.7.2 -O2: from the finished source with the block written out 2515 -> 0; from m2c's draft 5970 -> 3215 (4230 -> 3450 with plain globals), and the library's families go on to 0.",
+  "families": [
+    "eased_globals_arm_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "prepend_unless_declared": {
+    "pattern": "\\brepair_ease\\s*\\(",
+    "text": "static inline void repair_ease(f32 {same:a}, f32 {same:b}, f32 {same:c}) {\n    {same:run}\n}\n\n"
+  },
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<run>(?:D_[0-9A-F]{8}[.\\w]*|M2C_FIELD\\(&D_[0-9A-F]{8}, \\w+ \\*, \\w+\\)) = (?P<a>@IDENT@);\\n(?=[^{}]*[+(=] ?\\(?(?P=a) - (?:D_[0-9A-F]{8}[.\\w]*|M2C_FIELD\\(&D_[0-9A-F]{8}, \\w+ \\*, \\w+\\)))(?:[ \\t]*[^;{}\\n]+;\\n)??[ \\t]*(?:D_[0-9A-F]{8}[.\\w]*|M2C_FIELD\\(&D_[0-9A-F]{8}, \\w+ \\*, \\w+\\)) = (?P<b>@IDENT@);\\n(?:[ \\t]*[^;{}\\n]+;\\n)??[ \\t]*(?:D_[0-9A-F]{8}[.\\w]*|M2C_FIELD\\(&D_[0-9A-F]{8}, \\w+ \\*, \\w+\\)) = (?P<c>@IDENT@);\\n(?P<rest>@BODY@))(?P<end>\\n[ \\t]*\\}[ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{lead}repair_ease({a}, {b}, {c});{end}"
+    }
+  ],
+  "children": {
+    "all": "eased_globals_arm_inline_helper"
+  }
+}
