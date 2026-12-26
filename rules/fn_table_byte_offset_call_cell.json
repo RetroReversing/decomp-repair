@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "fn_table_byte_offset_call_cell",
+  "families": [
+    "fn_table_byte_offset_call_cell"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 1000,
+  "description": "m2c's call through a table of function pointers by bytes, `off = n * 4; ((R (*)(P)) (*(void **)(T + off + k * 56)))(..)` over `extern u8 T[]`, as the two-dimensional table of one-member records it is, `T[k][n].fn(..)` with 56 / 4 columns. A member of an element goes through GCC's get_inner_reference: the whole offset first, column product then row product, and the table's address added to it. When the table itself is the last argument, it is the address m2c read from the register the sum left it in, and goes with its parameter. In every arm that makes the call; also with the offset already written in the sum, which is what join_tail_carried_values leaves when the arms only set it. Case: an actor updater of 200-odd instructions (SN GCC 2.7.2): 2000 -> 1660. fn_table_call_record_cell writes the `.fn` once the table is already two-dimensional.",
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ws>[ \\t]*)(?P<off>@IDENT@)[ \\t]*=[ \\t]*(?P<n>\\([^;()\\n]*\\)|@IDENT@)[ \\t]*\\*[ \\t]*4;[ \\t]*\\n(?P<lead>[^;{}\\n]*?)\\(\\((?P<ret>[\\w ]+?[ \\t]*\\*?)[ \\t]*\\(\\*\\)\\((?P<ps>[^()]*?),[ \\t]*void[ \\t]*\\*[ \\t]*\\)\\)[ \\t]*\\(\\*\\(void[ \\t]*\\*\\*\\)[ \\t]*\\((?P<t>@IDENT@)[ \\t]*\\+[ \\t]*(?P=off)[ \\t]*\\+[ \\t]*(?P<k>@IDENT@)[ \\t]*\\*[ \\t]*(?P<s>\\d+|0x[0-9A-Fa-f]+)\\)\\)\\)[ \\t]*\\((?P<args>[^;]*?),[ \\t]*(?P=t)[ \\t]*\\);",
+      "replace": "{lead}{t}[{k}][{n}].fn({args});",
+      "declare_above": "typedef struct { {ret} (*fn)({ps}); } {t}__Cell; extern {t}__Cell {t}[][{=s / 4}];"
+    },
+    {
+      "match": "^(?P<ws>[ \\t]*)(?P<off>@IDENT@)[ \\t]*=[ \\t]*(?P<n>\\([^;()\\n]*\\)|@IDENT@)[ \\t]*\\*[ \\t]*4;[ \\t]*\\n(?P<lead>[^;{}\\n]*?)\\(\\((?P<ret>[\\w ]+?[ \\t]*\\*?)[ \\t]*\\(\\*\\)\\((?P<ps>[^()]*?)\\)\\)[ \\t]*\\(\\*\\(void[ \\t]*\\*\\*\\)[ \\t]*\\((?P<t>@IDENT@)[ \\t]*\\+[ \\t]*(?P=off)[ \\t]*\\+[ \\t]*(?P<k>@IDENT@)[ \\t]*\\*[ \\t]*(?P<s>\\d+|0x[0-9A-Fa-f]+)\\)\\)\\)[ \\t]*\\((?P<args>[^;]*?)\\);",
+      "replace": "{lead}{t}[{k}][{n}].fn({args});",
+      "declare_above": "typedef struct { {ret} (*fn)({ps}); } {t}__Cell; extern {t}__Cell {t}[][{=s / 4}];"
+    },
+    {
+      "match": "^(?P<lead>[^;{}\\n]*?)\\(\\((?P<ret>[\\w ]+?[ \\t]*\\*?)[ \\t]*\\(\\*\\)\\((?P<ps>[^()]*?),[ \\t]*void[ \\t]*\\*[ \\t]*\\)\\)[ \\t]*\\(\\*\\(void[ \\t]*\\*\\*\\)[ \\t]*\\((?P<t>@IDENT@)[ \\t]*\\+[ \\t]*\\(?(?P<n>\\([^;()\\n]*\\)|@IDENT@)[ \\t]*\\*[ \\t]*4\\)?[ \\t]*\\+[ \\t]*\\(?(?P<k>@IDENT@)[ \\t]*\\*[ \\t]*(?P<s>\\d+|0x[0-9A-Fa-f]+)\\)?\\)\\)\\)[ \\t]*\\((?P<args>[^;]*?),[ \\t]*(?P=t)[ \\t]*\\);",
+      "replace": "{lead}{t}[{k}][{n}].fn({args});",
+      "declare_above": "typedef struct { {ret} (*fn)({ps}); } {t}__Cell; extern {t}__Cell {t}[][{=s / 4}];"
+    },
+    {
+      "match": "^(?P<lead>[^;{}\\n]*?)\\(\\((?P<ret>[\\w ]+?[ \\t]*\\*?)[ \\t]*\\(\\*\\)\\((?P<ps>[^()]*?)\\)\\)[ \\t]*\\(\\*\\(void[ \\t]*\\*\\*\\)[ \\t]*\\((?P<t>@IDENT@)[ \\t]*\\+[ \\t]*\\(?(?P<n>\\([^;()\\n]*\\)|@IDENT@)[ \\t]*\\*[ \\t]*4\\)?[ \\t]*\\+[ \\t]*\\(?(?P<k>@IDENT@)[ \\t]*\\*[ \\t]*(?P<s>\\d+|0x[0-9A-Fa-f]+)\\)?\\)\\)\\)[ \\t]*\\((?P<args>[^;]*?)\\);",
+      "replace": "{lead}{t}[{k}][{n}].fn({args});",
+      "declare_above": "typedef struct { {ret} (*fn)({ps}); } {t}__Cell; extern {t}__Cell {t}[][{=s / 4}];"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^[ \\t]*extern[ \\t]+(?:u8|s8|char)[ \\t]+@SAME:t@\\[\\];[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "fn_table_byte_offset_call_cell"
+  }
+}
