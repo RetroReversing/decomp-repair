@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "negated_bound_conjuncts_sum_first",
+  "description": "The lower bound of a symmetric range test, `-b < c + h`, written with the sum first, `c + h > -b`, in every conjunct at once. GCC 2.7.2 loads a comparison's operands in written order, so each test's two loads and its `negu` move. `conjunct_relational_mirror` turns one conjunct a step. A 257-instruction N64 oriented-box overlap test with six of them (KMC GCC 2.7.2 -G0 -mips3 -O2): 480 -> 0, 80 a conjunct.",
+  "families": [
+    "negated_bound_conjuncts_sum_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>(?:\\(|&&|\\|\\|)\\s*)(?P<neg>-[A-Za-z_][\\w.>\\[\\]-]*) < (?P<sum>[A-Za-z_][\\w.>\\[\\]-]* \\+ @IDENT@)(?=\\s*(?:\\)|&&|\\|\\|))",
+      "where": [],
+      "replace": "{pre}{sum} > {neg}"
+    }
+  ],
+  "children": {
+    "all": "negated_bound_conjuncts_sum_first"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "loop_member_abs_maxima_direct",
+  "description": "m2c's reading of a loop that makes a vector's three members absolute and keeps each one's maximum: every member loaded to a temporary, negated when below zero, stored, and the first two read back (`t0 = p->x; t2 = p->z; if (t0 < 0) { t0 = -t0; } p->x = t0; t1 = p->y; a = p->x; .. if (hx < a) { hx = a; }`), written on the members: `p->x = abs(p->x); p->y = abs(p->y); p->z = abs(p->z); if (hx < p->x) { hx = p->x; } ..`. GCC's MIPS `abs` is one instruction to the scheduler (`bltzl; negu`), so the whole run is one block and the members' loads and stores interleave as the target shows; a written `if` splits it. Any spelling of the three members (they are matched as text). A 257-instruction N64 oriented-box overlap test (KMC GCC 2.7.2 -G0 -mips3 -O2), both loops at once: 4450 -> 2615, then `pointer_walk_to_index` 0; 2725 -> 2345 on an earlier saved best.",
+  "families": [
+    "loop_member_abs_maxima_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t0>@IDENT@) = (?P<x>[^\\n;{}=]+);\\s*(?P<t2>@IDENT@) = (?P<z>[^\\n;{}=]+);\\s*(?:if \\((?P=t0) < 0\\) \\{\\s*(?P=t0) = -(?P=t0);\\s*\\}|(?P=t0) = abs\\((?P=t0)\\);)\\s*(?P=x) = (?P=t0);\\s*(?P<t1>@IDENT@) = (?P<y>[^\\n;{}=]+);\\s*(?P<a>@IDENT@) = (?P=x);\\s*(?:if \\((?P=t2) < 0\\) \\{\\s*(?P=t2) = -(?P=t2);\\s*\\}|(?P=t2) = abs\\((?P=t2)\\);)\\s*(?P=z) = (?P=t2);\\s*(?:if \\((?P=t1) < 0\\) \\{\\s*(?P=t1) = -(?P=t1);\\s*\\}|(?P=t1) = abs\\((?P=t1)\\);)\\s*(?P=y) = (?P=t1);\\s*if \\((?P<h0>@IDENT@) < (?P=a)\\) \\{\\s*(?P=h0) = (?P=a);\\s*\\}\\s*(?P<a2>@IDENT@) = (?P=y);\\s*if \\((?P<h1>@IDENT@) < (?P=a2)\\) \\{\\s*(?P=h1) = (?P=a2);\\s*\\}\\s*if \\((?P<h2>@IDENT@) < (?P=t2)\\) \\{\\s*(?P=h2) = (?P=t2);\\s*\\}",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "z"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x} = abs({x});\n{lead}{y} = abs({y});\n{lead}{z} = abs({z});\n{lead}if ({h0} < {x}) { {h0} = {x}; }\n{lead}if ({h1} < {y}) { {h1} = {y}; }\n{lead}if ({h2} < {z}) { {h2} = {z}; }"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:int|s32)[ \\t]+abs\\s*\\(",
+    "text": "int abs(int);\n"
+  },
+  "children": {
+    "all": "loop_member_abs_maxima_direct"
+  }
+}

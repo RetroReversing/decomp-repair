@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "tail_pointer_step_pair_swap",
+  "description": "Two pointers stepped together just before a count-down loop's test, `p++; q++; } while (--n);` (or `p++; q++; n--; } while (n != 0 ..);`), stepped in the other order, in every such loop at once. The order picks which step reorg copies into the slot of the loop body's skipping branches (`beql $v0, $zero, L; addiu $s1, $s1, 0x10`), so one swap changes rows all over the loop. A 356-instruction N64 object-pair collision test with four inner and two outer such loops (KMC GCC 2.7.2 -G0 -mips3 -O2): 1930 -> 0; `loop_tail_update_order` then `loop_step_slide` stop at 175.",
+  "families": [
+    "tail_pointer_step_pair_swap",
+    "tail_pointer_step_pair_swap_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![A-Za-z0-9_.>+])(?P<p>@IDENT@)\\+\\+;(?P<gap>\\s*)(?P<q>@IDENT@)\\+\\+;(?P<end>\\s*(?:@IDENT@--;\\s*\\} while \\(|\\} while \\(--@IDENT@))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "q"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": ".*\\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": ".*\\*"
+          }
+        }
+      ],
+      "replace": "{q}++;{gap}{p}++;{end}"
+    }
+  ],
+  "children": {
+    "all": "tail_pointer_step_pair_swap",
+    "each": {
+      "family": "tail_pointer_step_pair_swap_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
