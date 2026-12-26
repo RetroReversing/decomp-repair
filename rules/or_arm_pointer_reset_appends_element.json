@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "or_arm_pointer_reset_appends_element",
+  "description": "m2c's pointer to a list's next element, set before an `||` test and again, to the same value, inside its second arm, `p = list + n; if ((a) || (p = list + n, (b))) { *p = x; n += 1; }`: the compiler formed the address once in each arm of the branch. Written as the append it is, `if ((a) || (b)) { list[n++] = x; }`, or `list[n--] = x` where the index steps down before the store (the pointer was formed from its old value). `or_arm_pointer_reassigned_store` keeps the pointer's expression and reads another spelling of the arm.",
+  "families": [
+    "or_arm_pointer_reset_appends_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<b>@IDENT@) \\+ (?P<i>@IDENT@);[ \\t]*\\n(?P<lead>[ \\t]*)if \\(\\((?P<c1>[^;{}\\n]+?)\\) \\|\\| \\((?P=p) = (?P=b) \\+ (?P=i), \\((?P<c2>[^;{}\\n]+)\\)\\)\\) \\{(?P<open>\\s*)\\*(?P=p) = (?P<x>[^;{}]+);\\s*(?P=i) \\+= 1;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>\\w+) \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{i}"
+          }
+        }
+      ],
+      "replace": "{lead}if (({c1}) || ({c2})) {{open}(({type_of:ty} *) {b})[{i}++] = {x};",
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<b>@IDENT@) \\+ (?P<i>@IDENT@);[ \\t]*\\n(?P<lead>[ \\t]*)if \\(\\((?P<c1>[^;{}\\n]+?)\\) \\|\\| \\((?P=p) = (?P=b) \\+ (?P=i), \\((?P<c2>[^;{}\\n]+)\\)\\)\\) \\{(?P<open>\\s*)(?P=i) -= 1;\\s*\\*(?P=p) = (?P<x>[^;{}]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>\\w+) \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{i}"
+          }
+        }
+      ],
+      "replace": "{lead}if (({c1}) || ({c2})) {{open}(({type_of:ty} *) {b})[{i}--] = {x};",
+      "drop_unused": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "or_arm_pointer_reset_appends_element"
+  }
+}
