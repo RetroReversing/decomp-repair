@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_call_through_loaded_word_drop_leftover",
+  "description": "thumb_call_through_loaded_word_argument where the argument before the pointer is a value the compiler left in a register and m2c took for an argument: `sub_X(a, b, 0xF000, *(s32 *)0x3000148);` written `(*(void (**)())0x3000148)(a, b);`. A GBA program (GCC 3.0 -O2 -mthumb): a 28-instruction screen setup, 980 to 400 as one step, exact with its register stores written plainly.",
+  "families": [
+    "thumb_call_through_loaded_word_drop_leftover"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "(?P<callee>\\bsub_[0-9A-F]{8})\\((?P<args>[^;()]*?),[ \\t]*[^,;()]+,[ \\t]*\\*\\([ \\t]*(?:s32|u32)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<addr>0x[0-9A-Fa-f]+)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldr r[0-3], \\[r[0-9](?:, #0x0+)?\\]\\n(?:[^b\\n][^\\n]*\\n)?(?:[^b\\n][^\\n]*\\n)?(?:[^b\\n][^\\n]*\\n)?bl {callee}$"
+        }
+      ],
+      "replace": "(*(void (**)()){addr})({args});"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_call_through_loaded_word_drop_leftover",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
