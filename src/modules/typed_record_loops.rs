@@ -840,6 +840,21 @@ fn new_type(e: &E, cx: &Cx, layout: &Layout) -> Option<Ty> {
     }
 }
 
+/// The records that record `k` names in its members, and those that they name.
+fn made_of(records: &[(String, String)], k: usize) -> BTreeSet<usize> {
+    let mut all = BTreeSet::new();
+    let mut next = vec![k];
+    while let Some(k) = next.pop() {
+        let words: BTreeSet<&str> = records[k].1.split(|c: char| !c.is_alphanumeric() && c != '_').collect();
+        for (j, r) in records.iter().enumerate() {
+            if j != k && words.contains(r.0.as_str()) && all.insert(j) {
+                next.push(j);
+            }
+        }
+    }
+    all
+}
+
 /// `((Rec_item1 *) t[i].unk10)[k].unk2`, a word of a record made here that is only ever such a pointer: the member is one,
 /// `t[i].unk10[k].unk2`.
 fn pointer_members(body: &mut Vec<S>, cx: &mut Cx, layout: &mut Layout) {
@@ -883,16 +898,28 @@ fn pointer_members(body: &mut Vec<S>, cx: &mut Cx, layout: &mut Layout) {
         let found = seen.into_iter().find_map(|((r, m), (to, cast, all))| {
             let to = to.into_iter().next().filter(|_| cast == all)?;
             let (own, other) = (at(&r)?, at(&to)?);
-            // the record pointed to is declared first
-            let apart = own != other && !layout.records[other].1.contains(&format!("{r} "));
+            // the record pointed to is declared first, which it can't be when it is made of this one
+            let apart = own != other && !made_of(&layout.records, other).contains(&own);
             let line = ["s32", "u32"].iter().map(|t| format!("    {t} {m};\n")).find(|l| layout.records[own].1.contains(l.as_str()));
             (word(&r, &m) && apart).then_some((r, m, to, own, other, line?))
         });
         let Some((r, m, to, own, other, line)) = found else { return };
         layout.records[own].1 = layout.records[own].1.replacen(&line, &format!("    {to} *{m};\n"), 1);
         if other > own {
-            let first = layout.records.remove(other);
-            layout.records.insert(own, first);
+            // with the records it is made of, in the order they have
+            let mut first = made_of(&layout.records, other);
+            first.insert(other);
+            first.retain(|k| *k > own);
+            let (mut k, mut moved) = (0, vec![]);
+            layout.records.retain(|x| {
+                let goes = first.contains(&k);
+                if goes {
+                    moved.push(x.clone());
+                }
+                k += 1;
+                !goes
+            });
+            layout.records.splice(own..own, moved);
         }
         if let Some(x) = cx.unit.records.get_mut(&r).and_then(|r| r.members.iter_mut().find(|x| x.name == m)) {
             x.ty = Ty::to(&to);
@@ -4492,6 +4519,15 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_record_is_made_of() {
+        let r = |n: &str, members: &str| (n.to_string(), format!("typedef struct {{\n{members}}} {n};\n"));
+        let all = [r("Own", "    s32 unk0;\n"), r("Slot", "    Cell unk0[2];\n"), r("Cell", "    Dot *unk0;\n"), r("Dot", "    Own unk0;\n"), r("SlotOwn", "    s32 unk0;\n")];
+        // through others too, and not by a part of a name
+        assert_eq!(made_of(&all, 1).into_iter().collect::<Vec<_>>(), [0, 2, 3]);
+        assert!(made_of(&all, 4).is_empty());
+    }
 
     #[test]
     fn numbered_rows_are_counted_by_the_local_that_ends_as_their_number() {

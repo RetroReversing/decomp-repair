@@ -376,6 +376,22 @@ mod tests {
         render(&source, &d).into_iter().collect()
     }
 
+    /// The parameter's word is a pointer to a record with rows of a third one: both are declared before the parameter's.
+    #[test]
+    fn a_record_moves_up_with_the_ones_it_is_made_of() {
+        let source = "void f(u8 *arg0) {\n    s32 temp_r0;\n    temp_r0 = *(s32 *) ((s8 *) arg0 + 8);\n    *(u16 *) ((s8 *) arg0 + 2) = *(u16 *) ((s8 *) temp_r0 + *(u8 *) arg0 * 0xC + 0x14);\n    *(s32 *) ((s8 *) arg0 + 0x10) = *(s32 *) ((s8 *) temp_r0 + *(u8 *) arg0 * 0xC + 0x10);\n}\n";
+        let all = children(source, "");
+        assert!(all.iter().any(|t| t.contains("    Rec_temp_r0 *unk8;\n")), "{all:#?}");
+        for t in &all {
+            for r in ["Rec_temp_r0_10", "Rec_temp_r0", "Rec_arg0"] {
+                let word = |x: &str| x.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == r);
+                if let Some(made) = t.find(&format!("}} {r};")) {
+                    assert!(!word(&t[..made]), "{r} is used before it is declared:\n{t}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_turned_loop_is_a_for_with_its_way_out_at_the_head() {
         let source = "void use(s32);\nextern s32 G;\nvoid f(u8 *arg0, u8 arg1) {\nu8 var_r4;\nu8 var_r5;\nvar_r4 = 0;\nif (arg1 > 0U) {\nvar_r5 = *arg0;\nif (G != 9) {\nloop_1:\nuse(var_r5);\nvar_r4 += 1;\nif (var_r4 < arg1) {\nvar_r5 = arg0[var_r4];\nif (G != 9) {\ngoto loop_1;\n}\n}\n}\n}\n}\n";
