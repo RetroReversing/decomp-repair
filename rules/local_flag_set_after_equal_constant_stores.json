@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "local_flag_set_after_equal_constant_stores",
+  "description": "A local flag set to a constant just before one to three stores of the same constant, `done = 1; p->busy = 1;`, set after them instead, `p->busy = 1; done = 1;`. GCC 2.x (cse.c): once the flag holds the constant, the stores below read the flag's register, so the flag gains references and may win a higher register in global.c than the original gave it, which renames registers through the whole function; set last, the stores take the constant from its own register. The stores name no use of the flag, so the program is the same. Case: a 2976-instruction N64 event-script interpreter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 28565 -> 0 with its two sites swapped back together.",
+  "families": [
+    "local_flag_set_after_equal_constant_stores",
+    "local_flag_set_after_equal_constant_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>(?!D_|[sg][A-Z])@IDENT@)\\s*=\\s*(?P<k>[1-9]\\d*|0x[0-9A-Fa-f]+)[ \\t]*;[ \\t]*\\n(?P<stores>[ \\t]*(?!(?P=v)\\b)[^\\n;={}]+?=(?!=)\\s*(?P=k)[ \\t]*;[ \\t]*\\n(?:[ \\t]*(?!(?P=v)\\b)[^\\n;={}]+?=(?!=)\\s*(?P=k)[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*(?!(?P=v)\\b)[^\\n;={}]+?=(?!=)\\s*(?P=k)[ \\t]*;[ \\t]*\\n)?)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "stores",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{stores}{lead}{v} = {k};\n"
+    }
+  ],
+  "children": {
+    "all": "local_flag_set_after_equal_constant_stores",
+    "each": {
+      "family": "local_flag_set_after_equal_constant_stores_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
