@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_condition_bit_shared_else_as_or",
+  "description": "m2c's reading of `if (A || B) { if (A) { Y } else { Z } W } else { X }`, where GCC tests A once and keeps the coprocessor's condition bit for the inner `if`: `c = A; if (!(A)) { if (!(B)) { X } else { c = A; goto L; } } else { L: if (c) { Y } else { Z } W }`, written as the `||` test it was, the flag and the label gone. A flag made of an integer takes a register and a test of its own. KMC GCC 2.7.2 -G0 -mips3 -O2, a 556-instruction N64 camera path routine (which side of a box a point lies on): 8259 -> 4549, a step of 26508 -> 0.",
+  "families": [
+    "m2c_condition_bit_shared_else_as_or"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bc1t",
+        "bc1f",
+        "bc1tl",
+        "bc1fl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>@IDENT@) = (?P<a>[^;{}\\n=]+?(?:[<>]=?|==) ?[^;{}\\n=]+?);\\s*if \\(!\\((?P=a)\\)\\) \\{\\s*if \\(!\\((?P<b>[^;{}\\n]+)\\)\\) \\{[ \\t]*\\n(?P<x>@BODY@)\\} else \\{\\s*(?P=c) = (?P=a);\\s*goto (?P<l>@IDENT@);\\s*\\}\\s*\\} else \\{\\s*(?P=l):\\s*if \\((?P=c)\\) \\{[ \\t]*\\n(?P<y>@BODY@)\\} else \\{[ \\t]*\\n(?P<z>@BODY@)\\}[ \\t]*\\n(?P<w>@BODY@)\\}(?![\\s\\S]*(?:\\bgoto (?P=l);|\\b(?P=c)\\b))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{c}\\b(?!;)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "replace": "{i}if (({a}) || ({b})) {\n{i}    if ({a}) {\n{y}} else {\n{z}}\n{w}} else {\n{x}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_condition_bit_shared_else_as_or"
+  }
+}

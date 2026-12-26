@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_seven_halfwords_box_record",
+  "description": "m2c's seven halfword locals at neighbouring frame homes, `u16 sp30; u16 sp32; s16 sp34; .. u16 sp3C;`, written as the one record they are, a box's two corners and its flags, `struct { s16 x0, y0, z0, x1, y1, z1; u16 flags; } __box;`, each use renamed to its member. Scalars whose address is never taken live in registers and lose every `sh`/`lh ..($sp)` of the target, those nobody reads their stores too; the target reads the coordinates back with `lh`, so they are signed. m2c_frame_halfwords_one_record does three. KMC GCC 2.7.2 -G0 -mips3 -O2, a 556-instruction N64 camera path routine that builds a slanted wall's box in the frame: 26508 -> 17928, the largest step but one from m2c's draft to 0.",
+  "families": [
+    "m2c_frame_seven_halfwords_box_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[su]16 sp(?P<k>[0-9A-F]*)(?:0;\\s*[su]16 sp(?P=k)2;\\s*[su]16 sp(?P=k)4;\\s*[su]16 sp(?P=k)6;\\s*[su]16 sp(?P=k)8;\\s*[su]16 sp(?P=k)A;\\s*[su]16 sp(?P=k)C;|2;\\s*[su]16 sp(?P=k)4;\\s*[su]16 sp(?P=k)6;\\s*[su]16 sp(?P=k)8;\\s*[su]16 sp(?P=k)A;\\s*[su]16 sp(?P=k)C;\\s*[su]16 sp(?P=k)E;))[su]16 (?P<a>sp\\w+);\\s*[su]16 (?P<b>sp\\w+);\\s*[su]16 (?P<c>sp\\w+);\\s*[su]16 (?P<d>sp\\w+);\\s*[su]16 (?P<e>sp\\w+);\\s*[su]16 (?P<f>sp\\w+);\\s*[su]16 (?P<g>sp\\w+);(?![\\s\\S]*&(?:(?P=a)|(?P=b)|(?P=c)|(?P=d)|(?P=e)|(?P=f)|(?P=g))\\b)",
+      "where": [
+        {
+          "asm_matches": "^sh \\$\\w+, 0x\\w+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^lh \\$\\w+, 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}struct { s16 x0, y0, z0, x1, y1, z1; u16 flags; } __box;"
+    },
+    {
+      "match": "\\b@SAME:a@\\b",
+      "replace": "__box.x0"
+    },
+    {
+      "match": "\\b@SAME:b@\\b",
+      "replace": "__box.y0"
+    },
+    {
+      "match": "\\b@SAME:c@\\b",
+      "replace": "__box.z0"
+    },
+    {
+      "match": "\\b@SAME:d@\\b",
+      "replace": "__box.x1"
+    },
+    {
+      "match": "\\b@SAME:e@\\b",
+      "replace": "__box.y1"
+    },
+    {
+      "match": "\\b@SAME:f@\\b",
+      "replace": "__box.z1"
+    },
+    {
+      "match": "\\b@SAME:g@\\b",
+      "replace": "__box.flags"
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_seven_halfwords_box_record"
+  }
+}
