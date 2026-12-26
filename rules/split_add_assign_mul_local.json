@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "split_add_assign_mul_local",
+  "description": "Split `dst += local * rhs;` into `local *= rhs; dst += local;` when `local` is an f32 local not read again afterward. Under KMC GCC 2.7.2 -O2 -g, multiplying into `local` keeps the product in `local`'s callee-saved FP register (`mul.s $f20, $f20, $f0`) instead of a scratch register (`mul.s $f0, $f20, $f0`).",
+  "families": [
+    "split_add_assign_mul_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 86,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[A-Za-z_][\\w.\\[\\]>-]*)\\s*\\+=\\s*(?P<loc>@IDENT@)\\s*\\*\\s*(?P<rhs>[^;\\n{}]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "loc",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "dst",
+            "word": "{loc}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{loc}"
+          }
+        },
+        {
+          "never_read_after": "loc"
+        }
+      ],
+      "replace": "{lead}{loc} *= {rhs:strip};\n{lead}{dst} += {loc};"
+    }
+  ],
+  "children": {
+    "all": "split_add_assign_mul_local"
+  }
+}
