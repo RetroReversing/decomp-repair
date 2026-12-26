@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ceil_log2_helper_halfword_counter",
+  "description": "A `static inline` power-of-two exponent helper with a word counter (`s32 n = 0; while ((x >> n) != 1) { n++; } if ((1 << n) < x) { n++; } return n;`), with the counter and the result as `s16`. With words GCC 2.7.2 steps the counter in place (`addiu $a2, $a2, 1; srav; bnel`) and adds the last test's result (`slt; addu`); with halfwords the step goes through a temporary (`move $a0, $v0; srav $v0, $v1, $v0; bne; addiu $v0, $a0, 1`) and the last step is a `bnel` over `addiu`. The result must be a signed halfword too. Case: the tile masks of a 1085-instruction N64 scaled sprite drawer written from its matched sibling (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 20725 -> 0; the counter alone 2850, u8 or u16 for both 3780.",
+  "families": [
+    "ceil_log2_helper_halfword_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "srav"
+      ]
+    },
+    {
+      "asm_has": [
+        "sllv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:static[ \\t]+(?:__)?inline(?:__)?|(?:__)?inline(?:__)?[ \\t]+static)[ \\t]+)(?P<r>\\w+)(?P<sig>[ \\t]+@IDENT@\\((?:s16|short) (?P<x>@IDENT@)\\)\\s*\\{\\s*)(?P<c>\\w+)(?P<d>[ \\t]+(?P<n>@IDENT@)(?: = 0;|;\\s*(?P=n) = 0;)\\s*(?:while \\(|for \\(; ?)\\(?(?P=x) >> (?P=n)\\)? != 1(?:\\)|; (?:(?P=n)\\+\\+|\\+\\+(?P=n))\\))\\s*(?:;|\\{?\\s*(?:(?P=n)\\+\\+;|(?P=n) \\+= 1;|(?P=n) = (?P=n) \\+ 1;)?\\s*\\}?)\\s*if \\(\\(?1 << (?P=n)\\)? < (?P=x)\\))",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<c0>\\$\\w+), (?P<t0>\\$\\w+), \\$zero\\nsrav (?P=t0), \\$\\w+, (?P=t0)\\nbne (?P=t0), \\$\\w+, [^\\n]*\\naddiu (?P=t0), (?P=c0), 0x1$"
+        }
+      ],
+      "replace": "{h}s16{sig}s16{d}"
+    }
+  ],
+  "children": {
+    "all": "ceil_log2_helper_halfword_counter"
+  }
+}
