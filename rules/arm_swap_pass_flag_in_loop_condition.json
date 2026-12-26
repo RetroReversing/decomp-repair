@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "arm_swap_pass_flag_in_loop_condition",
+  "families": [
+    "arm_swap_pass_flag_in_loop_condition"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0;\\s*(?P<cond>(?P=i)\\s*<\\s*[^;(){}&|]+?)\\s*;\\s*(?P<step>(?P=i)\\+\\+|\\+\\+(?P=i))\\s*\\)\\s*\\{(?P<head>\\s*(?P<f>@IDENT@)\\s*=\\s*0;)(?P<body>@BODY@)\\n[ \\t]*if\\s*\\(\\s*(?:!\\s*(?P=f)|(?P=f)\\s*==\\s*0)\\s*\\)\\s*(?:\\{\\s*break;\\s*\\}|break;)\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{f} = 1;\n{lead}for ({i} = 0; {cond} && {f}; {step}) {{head}{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "arm_swap_pass_flag_in_loop_condition"
+  }
+}
