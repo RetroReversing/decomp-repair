@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "id": "m2c_filled_float_record_and_result_member",
+  "description": "m2c's draft of a frame record of floats that one callee fills through its address, with one member then set from a three-word record another callee returns. m2c gives the record one word (`M2C_UNK sp10; f(&sp10, ..)`), each member read back an unset local (`s32 sp28;`, a vector `sp68` whose first mention is a read) and spells the returned record as a hidden first argument copied word by word (`g(&sp130, a, &sp10, 0); sp34 = sp130; sp38 = sp134; sp3C = sp138;`). The record runs to the next frame vector the function sets itself, so it is declared that long, `f32 sp10[36];`, its members are read at their offsets, and the call returns the record, `*(FrameVector *) &sp10[9] = g(a, &sp10, 0);` (GCC then copies it with three `lw`/`sw`). Run after frame_float_vectors. Case: a 618-instruction N64 function that stops a moving character at a rotated obstacle (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 5989 -> 2471, the second of eight steps that take m2c's draft from 31304 to 0.",
+  "families": [
+    "m2c_filled_float_record_and_result_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:M2C_UNK|s32|f32) sp(?P<lo>[0-9A-F]{2,3});\\n(?P<mid>[\\w \\t;\\n]+?)[ \\t]*FrameVector sp(?P<hi>[0-9A-F]{2,3});(?=(?:(?!\\bsp(?P=hi)\\b)[\\s\\S])*\\bsp(?P=hi)\\.[xyz] = )(?=[\\s\\S]*&sp(?P=lo)\\b)(?![\\s\\S]*(?<!&)\\bsp(?P=lo)\\b)",
+      "where": [
+        {
+          "number_holds": "hex(lo) < hex(hi) && (hex(hi) - hex(lo)) % 4 == 0"
+        }
+      ],
+      "replace": "{lead}f32 sp{lo}[{=(hex(hi) - hex(lo)) / 4}];\n{lead}FrameVector sp{hi};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<r0>sp(?P<n0>[0-9A-F]{2,3})), (?P<args>[^;{}\\n]*)\\);\\s*sp(?P<m0>[0-9A-F]{2,3}) = (?P=r0);\\s*sp(?P<m1>[0-9A-F]{2,3}) = (?P<r1>sp(?P<n1>[0-9A-F]{2,3}));\\s*sp(?P<m2>[0-9A-F]{2,3}) = (?P<r2>sp(?P<n2>[0-9A-F]{2,3}));",
+      "where": [
+        {
+          "number_holds": "hex(n1) == hex(n0) + 4 && hex(n2) == hex(n0) + 8 && hex(m1) == hex(m0) + 4 && hex(m2) == hex(m0) + 8 && hex(m0) > hex({same:lo}) && hex(m2) < hex({same:hi})"
+        }
+      ],
+      "drop_unused": [
+        "r0",
+        "r1",
+        "r2"
+      ],
+      "must_vanish": [
+        "r0",
+        "r1",
+        "r2"
+      ],
+      "replace": "{lead}*(FrameVector *) &sp{same:lo}[{=(hex(m0) - hex({same:lo})) / 4}] = {f}({args});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?:extern )?(?:M2C_UNK|void) \\*?@SAME:f@\\((?:M2C_UNK|void|f32|s32) \\*, (?P<rest>[^;\\n]*)\\);",
+      "replace": "",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^typedef struct \\{ f32 x; f32 y; f32 z; \\} FrameVector;",
+      "required": true,
+      "replace": "typedef struct { f32 x; f32 y; f32 z; } FrameVector;\nFrameVector {same:f}({same:rest});"
+    },
+    {
+      "match": "\\bsp(?P<xa>[0-9A-F]{2,3})\\.x\\b",
+      "companion": true,
+      "where": [
+        {
+          "number_holds": "hex(xa) > hex({same:lo}) && hex(xa) < hex({same:hi})"
+        }
+      ],
+      "replace": "sp{same:lo}[{=(hex(xa) - hex({same:lo}) + 0) / 4}]"
+    },
+    {
+      "match": "\\bsp(?P<ya>[0-9A-F]{2,3})\\.y\\b",
+      "companion": true,
+      "where": [
+        {
+          "number_holds": "hex(ya) > hex({same:lo}) && hex(ya) < hex({same:hi})"
+        }
+      ],
+      "replace": "sp{same:lo}[{=(hex(ya) - hex({same:lo}) + 4) / 4}]"
+    },
+    {
+      "match": "\\bsp(?P<za>[0-9A-F]{2,3})\\.z\\b",
+      "companion": true,
+      "where": [
+        {
+          "number_holds": "hex(za) > hex({same:lo}) && hex(za) < hex({same:hi})"
+        }
+      ],
+      "replace": "sp{same:lo}[{=(hex(za) - hex({same:lo}) + 8) / 4}]"
+    },
+    {
+      "match": "\\bsp(?P<s>[0-9A-F]{2,3})\\b(?!\\.)",
+      "companion": true,
+      "where": [
+        {
+          "number_holds": "hex(s) > hex({same:lo}) && hex(s) < hex({same:hi})"
+        }
+      ],
+      "replace": "sp{same:lo}[{=(hex(s) - hex({same:lo})) / 4}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_filled_float_record_and_result_member"
+  }
+}

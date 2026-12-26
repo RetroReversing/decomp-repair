@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "zeroed_flag_word_first_bit_or_assign",
+  "description": "A flag word cleared and then given bits in several arms, `v = 0; .. if (a) { v = 1; .. } if (b) { v |= 1; .. }`: m2c folds the first arm's or into a plain constant, because the word still holds zero there, but GCC 2.7.2 keeps `ori rX, rX, 1` in every arm. The first arm is written `v |= 1;` like the others. Case: a 618-instruction N64 function that stops a moving character at a rotated obstacle (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1971 -> 1771 alone, 786 -> 586 in the chain from m2c's draft to 0.",
+  "families": [
+    "zeroed_flag_word_first_bit_or_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<v>@IDENT@) = 0;)(?P<mid>(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)(?<![\\w.>])(?P=v) = (?P<k>0x[0-9A-Fa-f]+|\\d+);(?=[\\s\\S]*(?<![\\w.>])(?P=v) \\|= )",
+      "where": [
+        {
+          "number_holds": "k > 0"
+        },
+        {
+          "asm_matches": "^ori (?P<r>\\$\\w+), (?P=r), (?i:{=k:x})$[\\s\\S]*^ori (?P=r), (?P=r), 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "{head}{mid}{v} |= {k};"
+    }
+  ],
+  "children": {
+    "all": "zeroed_flag_word_first_bit_or_assign"
+  }
+}

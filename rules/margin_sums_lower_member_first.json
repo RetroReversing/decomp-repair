@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "margin_sums_lower_member_first",
+  "description": "Two limits, each a float member of one record plus the same margin, which m2c lists in the scheduler's order with other statements between them: `hz = p[0x18] + t; .. hx = p[0x10] + t;`. When the target loads the higher member first and stores between the two sums' instructions, the source had both sums together, the lower member first, above those stores: the loads then stay above the stores and get registers of their own. Case: a 618-instruction N64 function that stops a moving character at a rotated obstacle (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 1971 -> 1251 alone, 2471 -> 1751 in the chain from m2c's draft to 0.",
+  "families": [
+    "margin_sums_lower_member_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<h>[^;=\\n]*?[ (])(?P<o1>0x[0-9A-Fa-f]+|\\d+)(?P<c>\\)+) \\+ (?P<t>@IDENT@);\\n(?P<mid>[^{}]*?)[ \\t]*(?P<b>@IDENT@) = (?P=h)(?P<o2>0x[0-9A-Fa-f]+|\\d+)(?P=c) \\+ (?P=t);\\n",
+      "where": [
+        {
+          "number_holds": "o1 > o2"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 \\$f\\w+, (?i:{=o1:x})\\((?P<p>\\$\\w+)\\)\\n(?:(?!\\n[jb])[\\s\\S])*?\\nlwc1 \\$f\\w+, (?i:{=o2:x})\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}{b} = {h}{o2}{c} + {t};\n{lead}{a} = {h}{o1}{c} + {t};\n{mid}"
+    }
+  ],
+  "children": {
+    "all": "margin_sums_lower_member_first"
+  }
+}
