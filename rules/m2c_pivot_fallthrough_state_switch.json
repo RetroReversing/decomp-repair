@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_pivot_fallthrough_state_switch",
-  "description": "m2c's balanced compare tree for a 3-case state-machine `switch` (cases `0`, `1`, `2` with `0 -> 1 -> 2` fallthrough and a shared `default` resetting state and jumping to the trailing return): `if (v != 1) { if (v >= 2) { if (v != 2) { DEF; goto end; } goto c2; } if (v != 0) { DEF; goto end; } c0; goto c1; } c1: head; if (!(cond)) { c2: c2; return r1; } end: return r0;`. Rewriting it as `switch (v)` with fallthrough cases `0`, `1`, `2` and `default` restores GCC 2.7.2's pivot-1 compare tree (`beq $v1, $s1; slti $v0, $v1, 2; beql`) and `s1 = 1` saved register. Case: `func_8003D7D4` (63 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **620 -> 0** (and **780 -> 160** under `-O2`). Also covers the empty `case 2: break;` variant where `case 0` falls through into `case 1` with no `goto c2` (rainbow-six `func_800343BC`, 78 insns, `gcc-2.7.2-kmc -O2 -g`: 620 -> 0, 780 -> 160 under `-O2`). Also covers the duplicate-return variant where `default`'s `return 0;` label sits inside the `v != 0` arm and `case 1` writes a state field before falling into `case 2` (`func_8003AB4C`, 110 insns, `gcc-2.7.2-kmc -O2 -g`, **330 -> 10**, leaving only 2 `addu` operand swaps from `M2C_FIELD`).",
+  "description": "m2c's balanced compare tree for a 3-case state-machine `switch` (cases `0`, `1`, `2` with `0 -> 1 -> 2` fallthrough and a shared `default` resetting state and jumping to the trailing return): `if (v != 1) { if (v >= 2) { if (v != 2) { DEF; goto end; } goto c2; } if (v != 0) { DEF; goto end; } c0; goto c1; } c1: head; if (!(cond)) { c2: c2; return r1; } end: return r0;`. Rewriting it as `switch (v)` with fallthrough cases `0`, `1`, `2` and `default` restores GCC 2.7.2's pivot-1 compare tree (`beq $v1, $s1; slti $v0, $v1, 2; beql`) and `s1 = 1` saved register. Case: `func_8003D7D4` (63 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **620 -> 0** (and **780 -> 160** under `-O2`). Also covers the empty `case 2: break;` variant where `case 0` falls through into `case 1` with no `goto c2` (rainbow-six `func_800343BC`, 78 insns, `gcc-2.7.2-kmc -O2 -g`: 620 -> 0, 780 -> 160 under `-O2`). Also covers the duplicate-return variant where `default`'s `return 0;` label sits inside the `v != 0` arm and `case 1` writes a state field before falling into `case 2` (`func_8003AB4C`, 110 insns, `gcc-2.7.2-kmc -O2 -g`, **330 -> 10**, leaving only 2 `addu` operand swaps from `M2C_FIELD`). Also covers the void 3-case fallthrough variant with no default body and a shared tail label inside case 1 (`func_800357E4`, 116 insns, `gcc-2.7.2-kmc -O2 -g`: **725 -> 65**, leaving only `addu` operand swap from `M2C_FIELD` and `sp10[3]` store order).",
   "families": [
     "m2c_pivot_fallthrough_state_switch"
   ],
@@ -44,6 +44,15 @@
         }
       ],
       "replace": "{ind}switch ({v}) {\n{ind}case {c0}:\n{b0}{ind}case {c1}:\n{b1}{ind}    if ({cond}) {\n{ind}        return {r0};\n{ind}    }\n{b1s}{ind}case {c2}:\n{b2}{ind}default:\n{ind}    {def1}{ind}    return {r0};\n{ind}}\n"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<c1>\\d+)\\) \\{\\n[ \\t]*if \\((?P=v) >= (?P<c2>\\d+)\\) \\{\\n[ \\t]*if \\((?P=v) != (?P=c2)\\) \\{\\n[ \\t]*return;\\n[ \\t]*\\}\\n[ \\t]*goto (?P<lc2>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=v) != (?P<c0>\\d+)\\) \\{\\n[ \\t]*return;\\n[ \\t]*\\}\\n(?P<b0>[\\s\\S]+?)[ \\t]*goto (?P<lc1>@IDENT@);\\n(?P=ind)\\}\\n(?P=lc1):\\n(?P<b1>[\\s\\S]+?)[ \\t]*if \\((?P<cond1>[^\\n]+)\\) \\{\\n[ \\t]*if \\((?P<cond2>[^\\n]+)\\) \\{\\n(?P<b1_then>[\\s\\S]+?)[ \\t]*return;\\n[ \\t]*\\}\\n[ \\t]*goto (?P<lsh>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P<cond3>[^\\n]+)\\) \\{\\n(?P=lsh):\\n(?P<b1_sh>[\\s\\S]+?)[ \\t]*return;\\n[ \\t]*\\}\\n(?P<b1_fall>[\\s\\S]+?)(?P=lc2):\\n(?P<b2>[\\s\\S]+?)\\}",
+      "where": [
+        {
+          "asm_matches": "slti\\s+\\$\\w+,\\s*\\$\\w+,\\s*(?:0x)?2\\b"
+        }
+      ],
+      "replace": "{ind}switch ({v}) {\n{ind}case {c0}:\n{b0}{ind}case {c1}:\n{b1}{ind}    if ({cond1}) {\n{ind}        if ({cond2}) {\n{b1_then}{ind}            break;\n{ind}        }\n{b1_sh}{ind}        break;\n{ind}    }\n{ind}    if ({cond3}) {\n{b1_sh}{ind}        break;\n{ind}    }\n{b1_fall}{ind}case {c2}:\n{b2}{ind}    break;\n{ind}}\n}"
     }
   ],
   "children": {
