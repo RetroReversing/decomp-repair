@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "guarded_search_remove_shift_for",
+  "description": "A removal from a counted word list kept as a guarded do-while (or m2c's goto loop) with a cached count, an index copy or a frame pad: `for (i = 0; i < G; i++)` over the s16 count itself, the element's address as `i * 4 + B`, and in the found arm the count and then the next index as s32 locals before the move of the tail and `G--`.",
+  "families": [
+    "guarded_search_remove_shift_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:volatile|s16|u16|s32|u32) [^{}()=]*;\\s*(?P<i>@IDENT@) = 0;\\s*(?P<n>@IDENT@) = (?P<g>@IDENT@);\\s*if \\((?P=g) > 0\\) \\{\\s*do \\{\\s*(?P<x>@IDENT@) = (?P=i);\\s*(?P<p>@IDENT@) = \\(s32 \\*\\) ?(?P<b>@IDENT@) \\+ (?P=x);\\s*if \\(\\*(?P=p) == (?P<k>@IDENT@)\\) \\{\\s*(?P<f>@IDENT@)\\((?P=p), (?P=p) \\+ 1, \\((?:\\(s16\\) ?)?(?P=n) - \\((?P=x) \\+ 1\\)\\) \\* 4\\);\\s*(?P=g) = \\(u16\\) ?(?P=g) - 1;\\s*return;\\s*\\}\\s*(?P=i)(?:\\+\\+| = (?P=i) \\+ 1);\\s*\\} while \\((?P=i) < (?P=g)\\);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        }
+      ],
+      "replace": "{lead}s16 {i};\n\n{lead}for ({i} = 0; {i} < {g}; {i}++) {\n{lead}    s32 *{p} = (s32 *) ({i} * 4 + {b});\n\n{lead}    if (*{p} == {k}) {\n{lead}        s32 __count = {g};\n{lead}        s32 __next = {i} + 1;\n\n{lead}        {f}({p}, {p} + 1, (__count - __next) * 4);\n{lead}        {g}--;\n{lead}        return;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:volatile|s16|u16|s32|u32) [^{}()=]*;\\s*(?P<i>@IDENT@) = 0;\\s*if \\((?P<g>@IDENT@) > 0\\) \\{\\s*(?P<v>@IDENT@) = 0 << (?:0x10|16);\\s*(?P<l>@IDENT@):\\s*(?P<x>@IDENT@) = (?P=v) >> (?:0x10|16);\\s*(?P<p>@IDENT@) = (?:\\([^()]*\\) ?)?\\(?\\((?P=x) \\* 4\\) \\+ (?P<b>@IDENT@)\\)?;\\s*(?P<t>@IDENT@) = (?P=i) \\+ 1;\\s*if \\(\\*(?P=p) == (?P<k>@IDENT@)\\) \\{\\s*(?P<f>@IDENT@)\\((?P=p), (?P=p) \\+ [14], \\((?:\\(s16\\) ?)?(?:\\(u16\\) ?)?(?P=g) - \\((?P=x) \\+ 1\\)\\) \\* 4(?:, (?P=i))?\\);\\s*(?P=g) = \\(u16\\) ?(?P=g) - 1;\\s*return;\\s*\\}\\s*(?P=i) = (?P=t);\\s*(?P=v) = (?P=i) << (?:0x10|16);\\s*if \\((?P=t) >= (?P=g)\\) \\{\\s*\\} else \\{\\s*goto (?P=l);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        }
+      ],
+      "replace": "{lead}s16 {i};\n\n{lead}for ({i} = 0; {i} < {g}; {i}++) {\n{lead}    s32 *{p} = (s32 *) ({i} * 4 + {b});\n\n{lead}    if (*{p} == {k}) {\n{lead}        s32 __count = {g};\n{lead}        s32 __next = {i} + 1;\n\n{lead}        {f}({p}, {p} + 1, (__count - __next) * 4);\n{lead}        {g}--;\n{lead}        return;\n{lead}    }\n{lead}}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<pre>[^\\n;{}]*\\b@SAME:f@\\([^\\n,;()]*, [^\\n,;()]*, [^\\n,;()]*), (?:s16|s32)\\)",
+      "replace": "{pre})"
+    }
+  ],
+  "children": {
+    "all": "guarded_search_remove_shift_for"
+  }
+}
