@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_loop_literal_local_compare",
+  "description": "A literal that loop.c hoisted into a register, which m2c writes as a local set once before a `loop_N:` and compared inside it (`var_t0 = 0x28; loop_7: .. if (x == var_t0)`). The compare gets the literal back and the local goes, so the rules that read a search loop (m2c_table_search_inline_finder) see their shape. The score can rise a little by itself. Case: an N64 wall-segment spawner (KMC GCC 2.7.2 -O2), 17266 -> 17366, then the finder rule -> 11926.",
+  "families": [
+    "m2c_loop_literal_local_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>var_[a-z]\\w*) = (?P<k>-?(?:0x)?[0-9A-F]+);[ \\t]*\\n(?=[\\s\\S]*?\\bloop_\\w+:[\\s\\S]*?[!=]= (?P=t)\\))(?![\\s\\S]*^[ \\t]*(?P=t) (?:[-+*/%&|^]|<<|>>)?= )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|s16|u16|s8|u8)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{t}\\b(?! *;)"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$zero, {k}$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<op>[!=]=) {t}\\)",
+          "replace": "{op} {k})"
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_loop_literal_local_compare"
+  }
+}

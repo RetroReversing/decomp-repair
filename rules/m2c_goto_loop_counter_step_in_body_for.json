@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_loop_counter_step_in_body_for",
+  "description": "m2c's guarded goto loop whose counter is stepped in the middle of the body (the scheduler moved it away from the latch): `i = 0; if (n > 0) { loop_3: ..; i += 1; ..; if (i >= n) { goto out; } goto loop_3; } out:`, with or without a walked copy set at the preheader and again at the latch (`v = w;`). Written as `for (i = 0; i < n; i++) { .. }`, the copy read directly. Only when the body reads the counter nowhere else and nothing else jumps to the exit. Case: an N64 wall-segment spawner (KMC GCC 2.7.2 -O2), its inner and outer loop, one a pass: 6312 -> 7392 -> 6600, and the loop rules after it need the `for`.",
+  "families": [
+    "m2c_goto_loop_counter_step_in_body_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<w>@IDENT@);[ \\t]*\\n[ \\t]*(?P<loop>loop_\\w+):[ \\t]*\\n(?P<body>[\\s\\S]*?)^[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n(?P<rest>[\\s\\S]*?)^[ \\t]*(?P=v) = (?P=w);[ \\t]*\\n[ \\t]*if \\((?P=i) >= (?P=n)\\) \\{[ \\t]*\\n[ \\t]*goto (?P<out>block_\\w+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*goto (?P=loop);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=out):[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{loop}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto {out}\\b"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{v}\\b",
+          "replace": "{w}"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{body}{rest}{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<n>@IDENT@) > 0\\) \\{[ \\t]*\\n(?P<pre>(?:[ \\t]*@IDENT@ = [^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*(?P<loop>loop_\\w+):[ \\t]*\\n(?P<body>[\\s\\S]*?)^[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n(?P<rest>[\\s\\S]*?)^[ \\t]*if \\((?P=i) >= (?P=n)\\) \\{[ \\t]*\\n[ \\t]*(?P<out>return [^;{}\\n]*;)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*goto (?P=loop);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?=[ \\t]*(?P=out))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{loop}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{loop}"
+          }
+        }
+      ],
+      "replace": "{pre}{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{body}{rest}{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_loop_counter_step_in_body_for"
+  }
+}

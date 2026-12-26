@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "float_field_scaled_quotient_address_before_arms",
+  "description": "A float field set in the else arm to a quotient whose divisor picks one of two multiples of a narrow parameter, `d->f = (f32) (x) / (f32) (c ? n * 6 : n * 5);`, where the target takes the field's address in the slot of the branch to that arm (`addiu $a2, $s1, 0x20` .. `swc1 $f0, ($a2)`) and widens the parameter once before the test. The address goes in a pointer set before the if/else, and the parameter in an s32 local beside the store. A pointer set inside the arm lands one block later (120 on the case). Case: an N64 effect spawner (KMC GCC 2.7.2 -O2, 422 instructions), 1120 -> 0; the pointer alone 780, the local alone 310.",
+  "families": [
+    "float_field_scaled_quotient_address_before_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 642,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if (?P<c>@PARENS@) \\{(?P<arm>@BODY@)\\} else \\{(?P<pre>[^{}]*?)(?P<lv>(?P<d>@IDENT@)->[\\w.]+) = (?P<num>\\(f32\\) ?@PARENS@) / \\(f32\\) ?\\((?P<q>[^?;{}]*?) \\? (?P<p>@IDENT@) \\* (?P<m>\\w+) : (?P=p) \\* (?P<n>\\w+)\\);(?P<post>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s16|u16|s8|u8)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{d}\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$[av]\\d), \\$\\w+, \\w+\\n[\\s\\S]*?^swc1 \\$f\\w+, (?:0x0|0)?\\((?P=r)\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}f32 *__at = &{lv};\n{lead}if {c} {{arm}} else {{pre}{\n{lead}s32 __k = {p};\n{lead}*__at = {num} / (f32) ({q} ? __k * {m} : __k * {n});\n{lead}}{post}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_field_scaled_quotient_address_before_arms"
+  }
+}

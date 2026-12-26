@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "chain_arm_tail_zero_store_in_parameter_identical_guard",
+  "description": "An else-if chain whose arms all end in the same stores, `d->a = p2; d->b = p3; d->c = 0; d->e = K; }`, merged into one tail by the target. The zero store is written in both arms of a test of the parameter the later arms copy, `if (p4 != 0) { d->c = 0; } else { d->c = 0; }`. The same program and no code of its own: jump.c merges the equal arms after the registers are given out. Until then the test is a use of p4 in every arm, which lifts it over the other parameters in global.c's order (six more references: saved register $s3 instead of $s6), and it ends each block before the shared tail, so an arm that repeats the first one is jumped to whole. All arms together, and each alone. What the source tested there is unknown. Case: an N64 effect spawner (KMC GCC 2.7.2 -O2, 422 instructions), six arms: 4160 -> 0.",
+  "families": [
+    "chain_arm_tail_zero_store_in_parameter_identical_guard",
+    "chain_arm_tail_zero_store_in_parameter_identical_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 641,
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<d>@IDENT@)(?:->|\\.)\\w+ = (?P<a>@IDENT@);\\s*(?P=d)(?:->|\\.)\\w+ = (?P<b>@IDENT@);\\s*)(?P<z>(?P=d)(?:->|\\.)\\w+ = 0;)(?P<end>\\s*(?:(?P=d)(?:->|\\.)\\w+ = \\w+;\\s*)?\\})(?=\\s*else\\b[\\s\\S]*? = (?P<p>(?!(?P=a)\\b|(?P=b)\\b)(?:@PARAM2@|@PARAM3@|@PARAM4@|@PARAM5@))(?: [-+] \\w+)?;)",
+      "where": [
+        {
+          "asm_matches": "^s\\w (?P<x>\\$s\\d), \\w+\\((?P<o>\\$s\\d)\\)\\ns\\w \\$s\\d, \\w+\\((?P=o)\\)\\ns\\w \\$zero, \\w+\\((?P=o)\\)$"
+        },
+        {
+          "asm_matches": "^lh?u? \\$s\\d, \\w+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{head}if ({p} != 0) { {z} } else { {z} }{end}"
+    }
+  ],
+  "children": {
+    "all": "chain_arm_tail_zero_store_in_parameter_identical_guard",
+    "each": {
+      "family": "chain_arm_tail_zero_store_in_parameter_identical_guard_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
