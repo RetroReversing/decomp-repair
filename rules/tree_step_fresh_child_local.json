@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "tree_step_fresh_child_local",
+  "description": "A tree walk that puts the chosen child back into the node index in both arms, `if (bit) { n = A; } else { n = B; } if (T[n].f != K) { continue; } v = T[n].g; n = 0;`, with the child in a fresh local that is copied to the index only when the walk goes on. Same program. The index is then not live between the arms and the reset, so SN GCC 2.8.1 -O2 loads the child into a caller-saved register and copies it in the branch's delay slot, and the index's saved register changes. Case: a 257-instruction N64 Huffman stream decoder (-mno-split-addresses -fforce-addr): 400 -> 0.",
+  "families": [
+    "tree_step_fresh_child_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^;{}]+)\\) \\{\\s*(?P<n>@IDENT@) = (?P<a>[^;{}]+);\\s*\\} else \\{\\s*(?P=n) = (?P<b>[^;{}]+);\\s*\\}\\s*if \\((?P<t>@IDENT@)\\[(?P=n)\\](?P<f>[^;{}()&|]*?) != (?P<k>[^;{}()&|]+)\\) \\{\\s*continue;\\s*\\}\\s*(?P<v>@IDENT@) = (?P=t)\\[(?P=n)\\](?P<g>[^;{}]*);\\s*(?P=n) = 0;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?P<ty>\\w+)"
+          }
+        }
+      ],
+      "declare": "{type_of:ty} __next_{n};",
+      "replace": "{lead}if ({c}) {\n{lead}    __next_{n} = {a};\n{lead}} else {\n{lead}    __next_{n} = {b};\n{lead}}\n{lead}if ({t}[__next_{n}]{f} != {k}) {\n{lead}    {n} = __next_{n};\n{lead}    continue;\n{lead}}\n{lead}{v} = {t}[__next_{n}]{g};\n{lead}{n} = 0;"
+    }
+  ],
+  "children": {
+    "all": "tree_step_fresh_child_local"
+  }
+}
