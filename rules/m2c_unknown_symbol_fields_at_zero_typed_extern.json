@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_symbol_fields_at_zero_typed_extern",
+  "description": "A global m2c could not type because the code reads it with one width and writes it with another's sign, `extern M2C_UNK D_x;` with every use `M2C_FIELD(&D_x, s16 *, 0)`: written as `extern s16 D_x;` and `D_x`, and a step `(s16) ((u16) D_x + 1)` as `D_x + 1`. A cast of the address makes GCC form it in a register for a read and a store of one statement (`lui; addiu; lh 0($v1); sh 0($v1)`) where the target names the global at each (`lui $at, %hi; sh %lo($at)`). Taken only when the uses all name one type at offset 0. m2c_unknown_symbol_byte_offset_halfword and its kin type a read at an offset. Case: a 446-instruction N64 camera routine, KMC GCC 2.7.2 -O2: 12412 -> 10597 on m2c's draft after global_base_offset_to_own_symbol gives the halfword at +2 its own name.",
+  "families": [
+    "m2c_unknown_symbol_fields_at_zero_typed_extern"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "in": "body",
+      "match": "M2C_FIELD\\(&(?P<g>D_[0-9A-F]{8}), (?P<t>s8|u8|s16|u16|f32) \\*, 0\\)(?![\\s\\S]*M2C_FIELD\\(&(?P=g), (?!(?P=t) \\*, 0\\)))(?![\\s\\S]*(?<!M2C_FIELD\\(&)\\b(?P=g)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{g}\\b"
+          }
+        },
+        {
+          "asm_matches": "%lo\\({g}\\)\\("
+        }
+      ],
+      "replace": "{g}",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\(s16\\) \\(\\(u16\\) M2C_FIELD\\(&{g}, {t} \\*, 0\\) \\+ 1\\)",
+          "replace": "{g} + 1",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "(?<!\\(u16\\) )M2C_FIELD\\(&{g}, {t} \\*, 0\\)",
+          "replace": "{g}",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "extern M2C_UNK (?P<h>@SAME:g@);",
+      "replace": "extern {same:t} {h};"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_symbol_fields_at_zero_typed_extern"
+  }
+}
