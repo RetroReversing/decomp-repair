@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "m2c_indexed_pair_copy_record",
+  "description": "An 8-byte indexed pair copied inside a struct (`t = (M2C_FIELD(p, s32 *, idx) * 8) + p; dst = *(Pair *)(t + src); p->idx = 0; p->arr[0].a = a1; p->arr[p->idx].b = a2;`), rewritten as typed anonymous struct member accesses (a `Pair` array at `src`, a `Pair` field at `dst`, and an `s32` index at `idx`). Where raw pointer arithmetic leaves both `addu` instructions in the opposite operand order (score 10 under KMC GCC 2.7.2 -O2 -g), the typed struct-array copy keeps the first `addu` as `idx*8 + base` and flips the second to `base + idx*8`. Handles both m2c's split two-word copy and `__repair_words2`. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g on `func_8002DE9C`: `best.c` 275 -> 0 (`435` -> `160` under `-O2`), `closer.c` 10 -> 0.",
+  "families": [
+    "m2c_indexed_pair_copy_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\(M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P<idx>0[xX][0-9a-fA-F]+)\\)[ \\t]*\\*[ \\t]*8\\)[ \\t]*\\+[ \\t]*(?P=p);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P<dst>0[xX][0-9a-fA-F]+)\\)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*M2C_FIELD\\((?P=t),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P<src>0[xX][0-9a-fA-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P<dst2>0[xX][0-9a-fA-F]+)\\)[ \\t]*=[ \\t]*\\(s32\\)[ \\t]*M2C_FIELD\\((?P=t),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P<src2>0[xX][0-9a-fA-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P=idx)\\)[ \\t]*=[ \\t]*(?P<z>0);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P=src)\\)[ \\t]*=[ \\t]*(?P<v1>[^;\\n]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\((?P=p)[ \\t]*\\+[ \\t]*\\(M2C_FIELD\\((?P=p),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P=idx)\\)[ \\t]*\\*[ \\t]*8\\)\\),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P=src2)\\)[ \\t]*=[ \\t]*(?P<v2>[^;\\n]+);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "src2",
+            "op": "==",
+            "than": "src",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "dst2",
+            "op": "==",
+            "than": "dst",
+            "plus": 4
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r>\\$\\w+), {idx}\\((?P<b>\\$\\w+)\\)\\nsll (?P=r), (?P=r), 3\\naddu (?P=r), (?P=r), (?P=b)\\nlw \\$\\w+, {src}\\((?P=r)\\)\\nlw \\$\\w+, {src2}\\((?P=r)\\)\\nsw \\$\\w+, {dst}\\((?P=b)\\)\\nsw \\$\\w+, {dst2}\\((?P=b)\\)\\nsw \\$zero, {idx}\\((?P=b)\\)\\nlw (?P<r2>\\$\\w+), {idx}\\((?P=b)\\)\\nsw \\$\\w+, {src}\\((?P=b)\\)\\nsll (?P=r2), (?P=r2), 3\\naddu (?P=r2), (?P=b), (?P=r2)"
+        }
+      ],
+      "replace": "{ind}((struct { u8 p[{dst}]; RulePair2 saved; } *){p})->saved = ((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[((struct { u8 p[{idx}]; s32 idx; } *){p})->idx];\n{ind}((struct { u8 p[{idx}]; s32 idx; } *){p})->idx = {z};\n{ind}((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[0].a = {v1};\n{ind}((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[((struct { u8 p[{idx}]; s32 idx; } *){p})->idx].b = {v2};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\(M2C_FIELD\\((?P<p>@IDENT@),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P<idx>0[xX][0-9a-fA-F]+)\\)[ \\t]*\\*[ \\t]*8\\)[ \\t]*\\+[ \\t]*(?P=p);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*@IDENT@[ \\t]*\\*,[ \\t]*(?P<dst>0[xX][0-9a-fA-F]+)\\)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*@IDENT@[ \\t]*\\*\\)[ \\t]*\\([ \\t]*\\([ \\t]*s8[ \\t]*\\*\\)[ \\t]*(?P=t)[ \\t]*\\+[ \\t]*(?P<src>0[xX][0-9a-fA-F]+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P=idx)\\)[ \\t]*=[ \\t]*(?P<z>0);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P=src)\\)[ \\t]*=[ \\t]*(?P<v1>[^;\\n]+);[ \\t]*\\n[ \\t]*M2C_FIELD\\(\\((?P=p)[ \\t]*\\+[ \\t]*\\(M2C_FIELD\\((?P=p),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P=idx)\\)[ \\t]*\\*[ \\t]*8\\)\\),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P<src2>0[xX][0-9a-fA-F]+)\\)[ \\t]*=[ \\t]*(?P<v2>[^;\\n]+);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "src2",
+            "op": "==",
+            "than": "src",
+            "plus": 4
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r>\\$\\w+), {idx}\\((?P<b>\\$\\w+)\\)\\nsll (?P=r), (?P=r), 3\\naddu (?P=r), (?P=r), (?P=b)\\nlw \\$\\w+, {src}\\((?P=r)\\)\\nlw \\$\\w+, {src2}\\((?P=r)\\)\\nsw \\$\\w+, {dst}\\((?P=b)\\)\\nsw \\$\\w+, 0x[0-9A-Fa-f]+\\((?P=b)\\)\\nsw \\$zero, {idx}\\((?P=b)\\)\\nlw (?P<r2>\\$\\w+), {idx}\\((?P=b)\\)\\nsw \\$\\w+, {src}\\((?P=b)\\)\\nsll (?P=r2), (?P=r2), 3\\naddu (?P=r2), (?P=b), (?P=r2)"
+        }
+      ],
+      "replace": "{ind}((struct { u8 p[{dst}]; RulePair2 saved; } *){p})->saved = ((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[((struct { u8 p[{idx}]; s32 idx; } *){p})->idx];\n{ind}((struct { u8 p[{idx}]; s32 idx; } *){p})->idx = {z};\n{ind}((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[0].a = {v1};\n{ind}((struct { u8 p[{src}]; RulePair2 e[1]; } *){p})->e[((struct { u8 p[{idx}]; s32 idx; } *){p})->idx].b = {v2};"
+    }
+  ],
+  "children": {
+    "all": "m2c_indexed_pair_copy_record"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\bRulePair2\\b",
+    "text": "typedef struct { s32 a; s32 b; } RulePair2;\n"
+  }
+}
