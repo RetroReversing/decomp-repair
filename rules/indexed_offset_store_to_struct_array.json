@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "indexed_offset_store_to_struct_array",
+  "description": "Rewrites a byte-cast indexed word store `*(s32 *)((char *)p + idx * stride + off) = val;` (or `u32`, `f32`) to an anonymous struct-array member access `((struct { u8 pad[off]; struct { T f0; u8 rest[stride - 4]; } arr[1]; } *)p)->arr[idx].f0 = val;` when the target emits `addu r, base, scaled_idx` (base first). On KMC GCC 2.7.2 -O2 -g, the raw `(char *)p + idx * 8 + 0x128` form emits `addu $v0, $v0, $s0` (index first), whereas the typed struct-array member access flips the operand order to `addu $v0, $s0, $v0` (base first). Case: a 152-instruction N64 spawner (rainbow-six func_8002E058, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), `305 -> 0` from `cand_a.c`.",
+  "families": [
+    "indexed_offset_store_to_struct_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)\\*\\((?P<ty>s32|u32|f32)[ \\t]*\\*\\)\\(\\((?:char|u8|s8)[ \\t]*\\*\\)(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<idx>[^;{}*+]+?)[ \\t]*\\*[ \\t]*(?P<stride>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*=[ \\t]*(?P<val>[^;{}]+);",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<idxr>\\$\\w+), \\$\\w+, [1-9]\\naddu \\$\\w+, (?P<base>\\$s\\d), (?P=idxr)$"
+        }
+      ],
+      "replace": "{lead}((struct { u8 pad[{off}]; struct { {ty} f0; u8 rest[{stride} - 4]; } arr[1]; } *){p})->arr[{idx:strip}].f0 = {val:strip};"
+    }
+  ],
+  "children": {
+    "all": "indexed_offset_store_to_struct_array"
+  }
+}
