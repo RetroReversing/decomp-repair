@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "converted_byte_local_declared_u8",
+  "description": "A word local that only holds floats converted to unsigned and is stored to a byte member, `s32 alpha; .. alpha = (u32)(t / l * 255.0f); .. p->a = alpha;`, was a `u8`: the conversion's result then takes a register of its own, copied into the local where each arm ends (`mfc1 $v1; or $v1, $v1, $v0; .. addu $t0, $v1, $zero`), where the word local is converted into directly (an N64 game, SN GCC 2.8.1 -O2 -mips3: 1255 -> 0).",
+  "families": [
+    "converted_byte_local_declared_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*?(?<![\\w.>])(?P=v)[ \\t]*=[ \\t]*\\(u32\\)[ \\t]*\\()(?=[\\s\\S]*?(?:\\.|->)[ \\t]*@IDENT@[ \\t]*=[ \\t]*(?P=v)[ \\t]*;)(?![\\s\\S]*(?<![\\w.>])(?P=v)[ \\t]*=(?!=|[ \\t]*\\(u32\\)[ \\t]*\\())(?![\\s\\S]*(?<![\\w.>= \\t])[ \\t]*(?P=v)\\b(?![ \\t]*=(?!=)))",
+      "where": [
+        {
+          "asm_matches": "^mfc1 (?P<r>\\$\\w+), \\$\\w+\\n(?:nop\\n)?(?:or (?P=r), (?P=r), \\$\\w+\\n)?"
+        }
+      ],
+      "replace": "{lead}u8 {v};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "converted_byte_local_declared_u8",
+      "max": 4
+    }
+  }
+}
