@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_unset_counter_from_stepped_offset",
+  "families": [
+    "m2c_unset_counter_from_stepped_offset"
+  ],
+  "description": "A loop whose counter nothing sets, `off = -0x70; .. while (i < n - 4) { .. f(base + off); .. off += 0x1C; i++; .. }`: the draft lost the counter's start, and the offset stepped beside it is the counter times the stride. The offset's start over its stride is the counter's (-0x70 / 0x1C = -4), which the rule takes only when the target loads that very constant into a saved register; the counter is set there and the offset is written `i * 0x1C` at every use, its start and step dropped. GCC makes the running offset itself. The start alone is no match (the target sets the offset in the loop's preheader, after the entry test). Case: a 205-instruction N64 sound-voice update (KMC GCC 2.7.2 -O2, two voice tables, the counter from -4): the start alone 450 or 130 by its place, both 230 -> 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = -(?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<w>[ \\t]*while \\((?P<i>@IDENT@) < [^\\n]*\\{[ \\t]*\\n)(?=[\\s\\S]*?^[ \\t]*(?P=o) \\+= (?P<s>0x[0-9A-Fa-f]+|\\d+);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{o}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{i}(?: = |\\+\\+|--| [-+]= )"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$s\\d, \\$zero, -0x{=k / s:X}$"
+        }
+      ],
+      "replace": "{l}{i} = -0x{=k / s:X};\n{mid}{w}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{o} \\+= {s};[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){o}\\b(?! \\+=)",
+          "replace": "{i} * {s}"
+        }
+      ],
+      "drop_unused": [
+        "o"
+      ],
+      "must_vanish": [
+        "o"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_unset_counter_from_stepped_offset"
+  }
+}
