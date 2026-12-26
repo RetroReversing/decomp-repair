@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_comma_zero_or_guard_early_return",
+  "families": [
+    "m2c_comma_zero_or_guard_early_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "m2c's comma-zeroed OR-guard when GCC places `addu $v0, $zero, $zero` in the delay slot of the second early-exit branch: `if ((A != 0) || (v = 0, (B != C))) { BODY v = R; } return v;` (with or without outer parens around `A != 0` and `B != C`, and with `A` alone as a truth test). Written as the early return it came from, `if ((A == 0) && (B == C)) { return 0; } BODY return R;`, KMC GCC 2.7.2 keeps the zero in `$v0` directly in the branch slot instead of holding `v` in a live register across the join and copying it to `$v0` in the `jr $ra` slot, and keeps the body's reload at the merge label. Case: `func_80043CE4` (26 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), 335 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\(?(?P<a>(?:(?!&&|\\|\\|)[^;{}])+?)\\s*!=\\s*0\\)?[ \\t]*\\|\\|[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*,[ \\t]*\\(?(?P<b>(?:(?!&&|\\|\\|)[^;{}])+?)\\s*!=\\s*(?P<c>(?:(?!&&|\\|\\|)[^;{}])+?)\\)?[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{(?P<body>[\\s\\S]+?)\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<r>[^;{}]+?)[ \\t]*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)return[ \\t]+(?P=v)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "return"
+          }
+        },
+        {
+          "asm_matches": "^(?:beq|bne) \\$\\w+, \\$\\w+, \\S+\\n(?:addu|or|move) \\$\\w+, \\$zero(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}if (({a:strip} == 0) && ({b:strip} == {c:strip})) {\n{lead}    return 0;\n{lead}}{body}\n{lead}return {r:strip};"
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_zero_or_guard_early_return"
+  }
+}
