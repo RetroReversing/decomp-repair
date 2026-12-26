@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_or_literal_and_loads_one_pointer",
+  "description": "One wide literal used as an operand of an OR and as the address of two or more later volatile loads, `addr |= 0x08800000; .. i = *(volatile u32 *)0x08800000;`, held in one pointer local set just before the OR: `rom = (volatile u32 *)0x08800000; addr |= (u32) rom; .. i = *rom;`. GCC holds a literal inside one loop by itself, not across the OR, a call and several loops, so it builds the constant again in each; the target keeps the OR's register and loads through it later, which is what the assembly guard asks. loop_literal_held serves one loop only. Case: a GBA save-memory routine (gcc-3.0-gba -Os), 2265 -> 1025, then 0 with thumb_adjacent_halfword_stores_through_pointer_local.",
+  "families": [
+    "thumb_or_literal_and_loads_one_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) \\|= (?P<k>0x[0-9A-Fa-f]{5,8});(?=[\\s\\S]*?\\*\\((?P<t>volatile [us](?:8|16|32) \\*)\\) ?(?P=k)\\b[\\s\\S]*?\\*\\((?P=t)\\) ?(?P=k)\\b)",
+      "declare": "{t}__base_{k};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*\\({t}\\) ?{k}\\b",
+          "replace": "*__base_{k}"
+        }
+      ],
+      "where": [
+        {
+          "asm_matches": "^orrs? r\\d+, (?:r\\d+, )?(?P<b>r\\d+)$[\\s\\S]*^ldr[bh]? r\\d+, \\[(?P=b)(?:, #0x0+)?\\]$"
+        }
+      ],
+      "replace": "{lead}__base_{k} = ({t}) {k};\n{lead}{v} |= (u32) __base_{k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;{}=\\n]+) \\| (?P<k>0x[0-9A-Fa-f]{5,8});(?=[\\s\\S]*?\\*\\((?P<t>volatile [us](?:8|16|32) \\*)\\) ?(?P=k)\\b[\\s\\S]*?\\*\\((?P=t)\\) ?(?P=k)\\b)",
+      "declare": "{t}__base_{k};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*\\({t}\\) ?{k}\\b",
+          "replace": "*__base_{k}"
+        }
+      ],
+      "where": [
+        {
+          "asm_matches": "^orrs? r\\d+, (?:r\\d+, )?(?P<b>r\\d+)$[\\s\\S]*^ldr[bh]? r\\d+, \\[(?P=b)(?:, #0x0+)?\\]$"
+        }
+      ],
+      "replace": "{lead}__base_{k} = ({t}) {k};\n{lead}{v} = {e} | (u32) __base_{k};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_or_literal_and_loads_one_pointer",
+      "max": 3
+    }
+  }
+}
