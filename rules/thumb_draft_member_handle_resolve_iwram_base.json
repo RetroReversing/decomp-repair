@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_draft_member_handle_resolve_iwram_base",
-  "description": "m2c's resolve of a heap handle held in a record member (`h = a->f; if (h != NULL) { h = *h + *(s32 *)0x03000000; }`, h a `u16 *`) where the target loads the base's address from the literal pool, then the handle, then the base, and loads the offset into the handle's own register (`ldr r0, =0x03000000; ldr r6, [r1]; ldr r0, [r0]; ... ldrh r6, [r6]`): the slot's address and a named base (`D_03000000`) held in locals, the base read in a one-shot loop after the handle, and a dead bit 16 test of the offset (never true for a u16, compiles to nothing). A literal address in C is built with `movs; lsls`, so the name is needed for the pool load. A GBA actor state routine, old_agbcc -mthumb-interwork -O2: the m2c draft 2780 -> 2080.",
+  "description": "m2c's resolve of a heap handle held in a record member (`h = a->f; if (h != NULL) { h = *h + *(s32 *)0x03000000; }`, h a `u16 *`) where the target loads the base's address from the literal pool, then the handle, then the base, and loads the offset into the handle's own register (`ldr r0, =0x03000000; ldr r6, [r1]; ldr r0, [r0]; ... ldrh r6, [r6]`): the slot's address and a named base (`D_03000000`) held in locals, the base read in a one-shot loop after the handle, and a dead bit 16 test of the offset (never true for a u16, compiles to nothing). A literal address in C is built with `movs; lsls`, so the name is needed for the pool load. A GBA actor state routine, old_agbcc -mthumb-interwork -O2: the m2c draft 2780 -> 2080. The handle read from a fixed slot (`h = *(u16 **)0x03001234;`) is the same resolve, also with its handle and base staged in locals: a 108-instruction GBA object reset, 1010 -> 0 as the last step.",
   "families": [
     "thumb_draft_member_handle_resolve_iwram_base"
   ],
@@ -20,6 +20,14 @@
     {
       "match": "(?P<pre>\\bu16[ \\t]*\\*[ \\t]*(?P<var>@IDENT@)\\b[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=var)[ \\t]*=[ \\t]*(?P<slot>[^;{}=\\n]*->[ \\t]*[A-Za-z_]\\w*\\)*)[ \\t]*;[ \\t\\n]*if[ \\t]*\\([ \\t]*(?P=var)(?:[ \\t]*!=[ \\t]*(?:NULL|0))?[ \\t]*\\)[ \\t\\n]*\\{[ \\t\\n]*(?P=var)[ \\t]*=[ \\t]*\\*[ \\t]*(?P=var)[ \\t]*\\+[ \\t]*\\*[ \\t]*\\([ \\t]*(?:s32|u32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0*3000000[ \\t]*;[ \\t\\n]*\\}",
       "replace": "{pre}{lead}{\n{lead}    extern u32 D_03000000;\n{lead}    u16 **rr_slot = (u16 **)&({slot});\n{lead}    u32 *rr_anchor = &D_03000000;\n{lead}    u32 rr_base;\n{lead}    {var} = *rr_slot;\n{lead}    do { rr_base = *rr_anchor; } while (0);\n{lead}    if ({var} != 0) {\n{lead}        {var} = (u16 *)(u32)*{var};\n{lead}        if ((u32){var} & 0x10000) rr_base = 0;\n{lead}        {var} = (u16 *)((u32){var} + rr_base);\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "(?P<pre>\\bu16 \\*(?P<var>@IDENT@);[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P=var) = \\*\\(u16 \\*\\*\\) ?(?P<slot>0x0[23][0-9A-Fa-f]{6});\\s*if \\((?P=var)(?: != (?:NULL|0))?\\) \\{\\s*(?P=var) = \\*(?P=var) \\+ \\*\\((?:s32|u32) \\*\\) ?0x0*3000000;\\s*\\}",
+      "replace": "{pre}{lead}{\n{lead}    extern u32 D_03000000;\n{lead}    u16 **rr_slot = (u16 **){slot};\n{lead}    u32 *rr_anchor = &D_03000000;\n{lead}    u32 rr_base;\n{lead}    {var} = *rr_slot;\n{lead}    do { rr_base = *rr_anchor; } while (0);\n{lead}    if ({var} != 0) {\n{lead}        {var} = (u16 *)(u32)*{var};\n{lead}        if ((u32){var} & 0x10000) rr_base = 0;\n{lead}        {var} = (u16 *)((u32){var} + rr_base);\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "(?P<pre>\\bu16 \\*(?P<var>@IDENT@);[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\*\\(u16 \\*\\*\\) ?(?P<slot>0x0[23][0-9A-Fa-f]{6});\\s*if \\(\\(?(?P=t)\\)?(?: != (?:NULL|0))?\\) \\{\\s*(?P<a>@IDENT@) = \\((?:void|char) \\*\\) ?\\(?\\*\\((?:s32|u32) \\*\\) ?0x0*3000000\\)?;\\s*(?P=var) = \\(u32\\) ?(?P=a) \\+ \\(?\\*(?:(?P=var)|(?P=t))\\)?;\\s*\\}",
+      "replace": "{pre}{lead}{\n{lead}    extern u32 D_03000000;\n{lead}    u16 **rr_slot = (u16 **){slot};\n{lead}    u32 *rr_anchor = &D_03000000;\n{lead}    u32 rr_base;\n{lead}    {var} = *rr_slot;\n{lead}    do { rr_base = *rr_anchor; } while (0);\n{lead}    if ({var} != 0) {\n{lead}        {var} = (u16 *)(u32)*{var};\n{lead}        if ((u32){var} & 0x10000) rr_base = 0;\n{lead}        {var} = (u16 *)((u32){var} + rr_base);\n{lead}    }\n{lead}}"
     }
   ],
   "children": {

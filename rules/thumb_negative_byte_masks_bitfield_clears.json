@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "thumb_negative_byte_masks_bitfield_clears",
+  "description": "Every one-bit clear of a byte that m2c writes with a negative mask, `F = (u8) (-9 & F);`, written as a bit-field store, `((struct { u8 lo_:3; u8 f_:1; u8 hi_:4; } *) &F)->f_ = 0;`, all in one child (the mask staged in a local too, `t = -0x11 & F; F = (u8) t;` and `(t = -9, t &= F)`). m2c writes a negative mask where the target builds it with `movs; negs`, as old_agbcc does for a bit-field; a mask it writes as `0xF7` was loaded with one `movs`, a plain `&=`, and is left alone (byte_mask_bitfield's child of every byte takes those too: 1985 where this has 1335). Case: a 108-instruction GBA object reset (old_agbcc -mthumb-interwork -O2), 2980 -> 1335, then 435 with thumb_guarded_table_pointer_before_store and 0 with the handle resolve written out.",
+  "families": [
+    "thumb_negative_byte_masks_bitfield_clears"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "(?:(?<![\\w.>])(?P<t>@IDENT@) = (?P<a>-(?:0x0*)?2 & (?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)|(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) & -(?:0x0*)?2);[ \\t]*\\n[ \\t]*)?(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)) = \\((?:u8|s8)\\) ?(?:(?P=t);|\\((?:-(?:0x0*)?2 & (?P=lv)|(?P=lv) & -(?:0x0*)?2|(?P<k>@IDENT@) = -(?:0x0*)?2, (?P=k) &= (?P=lv))\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\n"
+        }
+      ],
+      "replace": "((struct { u8 f_:1; u8 hi_:7; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "(?:(?<![\\w.>])(?P<t>@IDENT@) = (?P<a>-(?:0x0*)?3 & (?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)|(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) & -(?:0x0*)?3);[ \\t]*\\n[ \\t]*)?(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)) = \\((?:u8|s8)\\) ?(?:(?P=t);|\\((?:-(?:0x0*)?3 & (?P=lv)|(?P=lv) & -(?:0x0*)?3|(?P<k>@IDENT@) = -(?:0x0*)?3, (?P=k) &= (?P=lv))\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\n"
+        }
+      ],
+      "replace": "((struct { u8 lo_:1; u8 f_:1; u8 hi_:6; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "(?:(?<![\\w.>])(?P<t>@IDENT@) = (?P<a>-(?:0x0*)?5 & (?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)|(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) & -(?:0x0*)?5);[ \\t]*\\n[ \\t]*)?(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)) = \\((?:u8|s8)\\) ?(?:(?P=t);|\\((?:-(?:0x0*)?5 & (?P=lv)|(?P=lv) & -(?:0x0*)?5|(?P<k>@IDENT@) = -(?:0x0*)?5, (?P=k) &= (?P=lv))\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\n"
+        }
+      ],
+      "replace": "((struct { u8 lo_:2; u8 f_:1; u8 hi_:5; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "(?:(?<![\\w.>])(?P<t>@IDENT@) = (?P<a>-(?:0x0*)?9 & (?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)|(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) & -(?:0x0*)?9);[ \\t]*\\n[ \\t]*)?(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)) = \\((?:u8|s8)\\) ?(?:(?P=t);|\\((?:-(?:0x0*)?9 & (?P=lv)|(?P=lv) & -(?:0x0*)?9|(?P<k>@IDENT@) = -(?:0x0*)?9, (?P=k) &= (?P=lv))\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\n"
+        }
+      ],
+      "replace": "((struct { u8 lo_:3; u8 f_:1; u8 hi_:4; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "(?:(?<![\\w.>])(?P<t>@IDENT@) = (?P<a>(?:-0x0*(?:11|11)|-17) & (?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)|(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) & (?:-0x0*(?:11|11)|-17));[ \\t]*\\n[ \\t]*)?(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)) = \\((?:u8|s8)\\) ?(?:(?P=t);|\\((?:(?:-0x0*(?:11|11)|-17) & (?P=lv)|(?P=lv) & (?:-0x0*(?:11|11)|-17)|(?P<k>@IDENT@) = (?:-0x0*(?:11|11)|-17), (?P=k) &= (?P=lv))\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\n"
+        }
+      ],
+      "replace": "((struct { u8 lo_:4; u8 f_:1; u8 hi_:3; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "(?:(?<![\\w.>])(?P<t>@IDENT@) = (?P<a>(?:-0x0*(?:21|21)|-33) & (?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)|(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) & (?:-0x0*(?:21|21)|-33));[ \\t]*\\n[ \\t]*)?(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)) = \\((?:u8|s8)\\) ?(?:(?P=t);|\\((?:(?:-0x0*(?:21|21)|-33) & (?P=lv)|(?P=lv) & (?:-0x0*(?:21|21)|-33)|(?P<k>@IDENT@) = (?:-0x0*(?:21|21)|-33), (?P=k) &= (?P=lv))\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\n"
+        }
+      ],
+      "replace": "((struct { u8 lo_:5; u8 f_:1; u8 hi_:2; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "(?:(?<![\\w.>])(?P<t>@IDENT@) = (?P<a>(?:-0x0*(?:41|41)|-65) & (?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)|(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) & (?:-0x0*(?:41|41)|-65));[ \\t]*\\n[ \\t]*)?(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)) = \\((?:u8|s8)\\) ?(?:(?P=t);|\\((?:(?:-0x0*(?:41|41)|-65) & (?P=lv)|(?P=lv) & (?:-0x0*(?:41|41)|-65)|(?P<k>@IDENT@) = (?:-0x0*(?:41|41)|-65), (?P=k) &= (?P=lv))\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\n"
+        }
+      ],
+      "replace": "((struct { u8 lo_:6; u8 f_:1; u8 hi_:1; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "(?:(?<![\\w.>])(?P<t>@IDENT@) = (?P<a>(?:-0x0*(?:81|81)|-129) & (?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)|(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@) & (?:-0x0*(?:81|81)|-129));[ \\t]*\\n[ \\t]*)?(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@->@IDENT@)) = \\((?:u8|s8)\\) ?(?:(?P=t);|\\((?:(?:-0x0*(?:81|81)|-129) & (?P=lv)|(?P=lv) & (?:-0x0*(?:81|81)|-129)|(?P<k>@IDENT@) = (?:-0x0*(?:81|81)|-129), (?P=k) &= (?P=lv))\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\n"
+        }
+      ],
+      "replace": "((struct { u8 lo_:7; u8 f_:1; } *) &{lv})->f_ = 0;"
+    }
+  ],
+  "children": {
+    "all": "thumb_negative_byte_masks_bitfield_clears"
+  }
+}

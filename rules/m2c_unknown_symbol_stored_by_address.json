@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_unknown_symbol_stored_by_address",
+  "description": "A symbol of unknown type stored into a pointer member by value, `extern M2C_UNK fn; .. M2C_FIELD(p, M2C_UNK **, 0x24) = fn;`, stored by its address, `= &fn;`. M2C_UNK is an int, so the store reads the symbol's first word, one load the target does not have; m2c itself writes `&fn` for a function kept in a member. Case: a 108-instruction GBA object reset (old_agbcc -mthumb-interwork -O2), 210 -> 0.",
+  "families": [
+    "m2c_unknown_symbol_stored_by_address"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "(?P<lv>M2C_FIELD\\([^;{}\\n]*, M2C_UNK \\*\\*, (?:0x)?[0-9A-Fa-f]+\\)) = (?P<g>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        }
+      ],
+      "replace": "{lv} = &{g};"
+    }
+  ],
+  "children": {
+    "all": "m2c_unknown_symbol_stored_by_address"
+  }
+}
