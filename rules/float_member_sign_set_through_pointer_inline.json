@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "float_member_sign_set_through_pointer_inline",
+  "description": "A float of a global record given a fixed sign in place, `G.x = (G.x < 0.0f) ? G.x : -G.x;` (or `? -G.x : G.x`, or m2c's `if`/`else` into a temporary stored back), through a pointer to it and a `static inline` function that returns from each arm, `{ f32 *p = &G.x; *p = f(*p); }`: the target forms the member's address in a register and loads and stores through it (`addiu $v0, %lo(G); lwc1 $fv1, 0($v0); .. swc1 $fv1, 0($v0)`), and each arm sets the result's own register (`mov.s` / `neg.s`). Written in place, through the pointer alone or through the function alone, GCC names the global in each access or folds the arms; only the two together are exact. Case: an 1155-instruction N64 camera routine (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), finished source with the four conditionals in place 4880 -> 0, pointer alone 4920, function alone 3805.",
+  "families": [
+    "float_member_sign_set_through_pointer_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@(?:\\.|->)[\\w.]+|D_[0-9A-F]{8})[ \\t]*=[ \\t]*\\(?(?P=x) < 0(?:\\.0f?)?\\)? \\? (?P=x) : -(?P=x);",
+      "replace": "{lead}{ f32 *__value = &{x}; *__value = repair_negative_size(*__value); }",
+      "declare_above": "static inline f32 repair_negative_size(f32 v) { if (v < 0.0f) { return v; } return -v; }",
+      "where": [
+        {
+          "asm_matches": "^neg\\.s "
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<x>@IDENT@(?:\\.|->)[\\w.]+|D_[0-9A-F]{8}) < 0(?:\\.0f?)?\\) \\{\\s*(?P<t>@IDENT@) = (?P=x);\\s*\\} else \\{\\s*(?P=t) = -(?P=x);\\s*\\}\\s*(?P=x) = (?P=t);",
+      "replace": "{lead}{ f32 *__value = &{x}; *__value = repair_negative_size(*__value); }",
+      "declare_above": "static inline f32 repair_negative_size(f32 v) { if (v < 0.0f) { return v; } return -v; }",
+      "where": [
+        {
+          "asm_matches": "^neg\\.s "
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@(?:\\.|->)[\\w.]+|D_[0-9A-F]{8})[ \\t]*=[ \\t]*\\(?(?P=x) < 0(?:\\.0f?)?\\)? \\? -(?P=x) : (?P=x);",
+      "replace": "{lead}{ f32 *__value = &{x}; *__value = repair_positive_size(*__value); }",
+      "declare_above": "static inline f32 repair_positive_size(f32 v) { if (v < 0.0f) { return -v; } return v; }",
+      "where": [
+        {
+          "asm_matches": "^neg\\.s "
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<x>@IDENT@(?:\\.|->)[\\w.]+|D_[0-9A-F]{8}) < 0(?:\\.0f?)?\\) \\{\\s*(?P<t>@IDENT@) = -(?P=x);\\s*\\} else \\{\\s*(?P=t) = (?P=x);\\s*\\}\\s*(?P=x) = (?P=t);",
+      "replace": "{lead}{ f32 *__value = &{x}; *__value = repair_positive_size(*__value); }",
+      "declare_above": "static inline f32 repair_positive_size(f32 v) { if (v < 0.0f) { return -v; } return v; }",
+      "where": [
+        {
+          "asm_matches": "^neg\\.s "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "float_member_sign_set_through_pointer_inline"
+  }
+}
