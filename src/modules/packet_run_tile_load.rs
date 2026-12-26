@@ -11,6 +11,9 @@
 //! A run whose image, tile, sync or size command isn't there, or whose two tiles have different modes, declines.
 //! Case: a glyph loader with one load per texel size, 422 instructions (KMC GCC 2.7.2): 12397 -> 0 in one child.
 //!
+//! With 0xF3 in fourth place the run is the SDK's `gDPLoadTextureBlock`: its highest texel, line and corner are taken as they are, and
+//! the draft's `if (n >= 0x800) { n = 0x7FF; }` between the words goes back into the word as the macro's `MIN(n, 0x7FF)`.
+//!
 //! `returned_cursor_tile_load` does the same for a function that is given the cursor and returns it (`gfx = f(gfx, size, ..)`), whose packets
 //! m2c writes at `gfx + K` through a local each, with the arms joined by gotos at a shared tail. No path is rebuilt as C: each is followed
 //! from the entry to its return with the locals' values, its words are put in order by their offsets, and one macro a path is
@@ -24,11 +27,14 @@ use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Text = Vec<char>;
-type Env = BTreeMap<String, E>;
+pub(super) type Env = BTreeMap<String, E>;
 
 const FAMILY: &str = "packet_run_tile_load";
 const RETURNED: &str = "returned_cursor_tile_load";
 const MACRO: &str = "__LoadTextureTile";
+const BLOCK: &str = "__LoadTextureBlock";
+/// The macros these repairs write: a call of one leaves every value as it was.
+const WRITTEN: [&str; 4] = [MACRO, BLOCK, "__FillRectangle", "__ClippedRectangle"];
 /// The longest value a local is replaced by, as text.
 const LONGEST: usize = 500;
 
@@ -43,7 +49,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     sdk: false,
 };
 
-const DEFINES: &str = r"#define __SH(v, s, w) ((u32) (((u32) (v) & ((1 << (w)) - 1)) << (s)))
+pub(super) const DEFINES: &str = r"#define __SH(v, s, w) ((u32) (((u32) (v) & ((1 << (w)) - 1)) << (s)))
 #define __PKT(g, a, b) { __Packet *_g = (__Packet *) (g); (g) = (void *) (_g + 1); _g->w0 = (a); _g->w1 = (u32) (b); }
 #define __SetTile(g, f, z, l, t, p, ct, mt, st, cs, ms, ss) \
     __PKT(g, __SH(0xF5, 24, 8) | __SH(f, 21, 3) | __SH(z, 19, 2) | __SH(l, 9, 9), \
@@ -61,6 +67,34 @@ const LOAD: &str = r"#define __LoadTextureTile@K@(g, i, f, z, n, w, uls, ult, lr
     __TileCmd(g, 0xF2, 0, (uls) << 2, (ult) << 2, (lrs) << 2, (lrt) << 2)
 ";
 
+/// The SDK's `gDPLoadTextureBlock`: the whole image as one block, with the highest texel cut off at 0x7FF inside the word.
+const LOAD_BLOCK: &str = r"#define __TILE_MIN(a, b) ((a) < (b) ? (a) : (b))
+#define __LoadTextureBlock(g, i, f, lz, z, n, m, lrs, dxt, line, lrw, lrh, p, cs, ct, ms, mt, ss, st) \
+    __PKT(g, __SH(0xFD, 24, 8) | __SH(f, 21, 3) | __SH(lz, 19, 2) | __SH((n) - 1, 0, 12), i) \
+    __PKT(g, __SH(0xF5, 24, 8) | __SH(f, 21, 3) | __SH(lz, 19, 2) | __SH(m, 0, 9), \
+        __SH(7, 24, 3) | __SH(ct, 18, 2) | __SH(mt, 14, 4) | __SH(st, 10, 4) | __SH(cs, 8, 2) | __SH(ms, 4, 4) | __SH(ss, 0, 4)) \
+    __PKT(g, __SH(0xE6, 24, 8), 0) \
+    __PKT(g, __SH(0xF3, 24, 8), __SH(7, 24, 3) | __SH(__TILE_MIN(lrs, 0x7FF), 12, 12) | __SH(dxt, 0, 12)) \
+    __PKT(g, __SH(0xE7, 24, 8), 0) \
+    __PKT(g, __SH(0xF5, 24, 8) | __SH(f, 21, 3) | __SH(z, 19, 2) | __SH(line, 9, 9) | __SH(m, 0, 9), \
+        __SH(p, 20, 4) | __SH(ct, 18, 2) | __SH(mt, 14, 4) | __SH(st, 10, 4) | __SH(cs, 8, 2) | __SH(ms, 4, 4) | __SH(ss, 0, 4)) \
+    __TileCmd(g, 0xF2, 0, 0, 0, (lrw) << 2, (lrh) << 2)
+";
+
+/// The macros a text calls, with what they stand on.
+fn macros(printed: &str) -> String {
+    let mut out = DEFINES.to_string();
+    for four in [false, true] {
+        if printed.contains(&format!("{MACRO}{}(", if four { "_4b" } else { "" })) {
+            out.push_str(&load_macro(four));
+        }
+    }
+    if printed.contains(&format!("{BLOCK}(")) {
+        out.push_str(LOAD_BLOCK);
+    }
+    out
+}
+
 fn load_macro(four: bool) -> String {
     let put = |k: &str, z: &str, w: &str, line: &str, s: &str| LOAD.replace("@K@", k).replace("@LZ@", z).replace("@W@", w).replace("@LINE@", line).replace("@S@", s);
     if four {
@@ -71,20 +105,20 @@ fn load_macro(four: bool) -> String {
 }
 
 /// One packet: the cursor it steps and its two words, every local in them replaced by its value.
-struct Packet {
-    cursor: E,
-    w0: E,
-    w1: E,
+pub(super) struct Packet {
+    pub(super) cursor: E,
+    pub(super) w0: E,
+    pub(super) w1: E,
 }
 
 /// A command word taken apart: its constant bits, and each value with the bit it starts at.
 #[derive(Default)]
-struct Fields {
-    constant: i64,
-    values: Vec<(i64, E)>,
+pub(super) struct Fields {
+    pub(super) constant: i64,
+    pub(super) values: Vec<(i64, E)>,
 }
 
-fn bare(e: &E) -> &E {
+pub(super) fn bare(e: &E) -> &E {
     match e {
         E::Cast(t, a) if t.ptr == 0 && matches!(t.base.as_str(), "s32" | "u32" | "int") => bare(a),
         e => e,
@@ -96,7 +130,7 @@ fn power(e: &E, u: &Unit) -> Option<i64> {
 }
 
 /// `e` as `value << shift`.
-fn shifted(e: &E, u: &Unit) -> (E, i64) {
+pub(super) fn shifted(e: &E, u: &Unit) -> (E, i64) {
     match bare(e) {
         E::Bin("<<", a, k) => fold(k, u).map_or((e.clone(), 0), |k| ((**a).clone(), k)),
         E::Bin("*", a, k) => power(k, u).map_or((e.clone(), 0), |k| ((**a).clone(), k)),
@@ -105,7 +139,7 @@ fn shifted(e: &E, u: &Unit) -> (E, i64) {
 }
 
 impl Fields {
-    fn of(e: &E, u: &Unit) -> Fields {
+    pub(super) fn of(e: &E, u: &Unit) -> Fields {
         let mut out = Fields::default();
         out.add(e, u);
         out
@@ -128,7 +162,7 @@ impl Fields {
         self.values.push((at, value));
     }
     /// The value of the field of `width` bits at `at`; a value shifted further is one that was scaled after its mask.
-    fn get(&self, at: i64, width: i64) -> Option<E> {
+    pub(super) fn get(&self, at: i64, width: i64) -> Option<E> {
         let mut found = self.values.iter().filter(|(k, _)| (at..at + width).contains(k));
         match (found.next(), found.next()) {
             (Some((k, v)), None) => Some(if *k == at { v.clone() } else { bin("<<", v.clone(), num(k - at)) }),
@@ -163,7 +197,7 @@ impl Fields {
 }
 
 /// An expression's text without the names m2c gave the record of each pointer: the same row is read through a record of its own each time.
-fn alike(e: &E) -> String {
+pub(super) fn alike(e: &E) -> String {
     fn plain(e: E) -> E {
         match map_kids(e, &mut plain) {
             E::Cast(t, a) if t.ptr > 0 => E::Cast(Ty::to("void"), a),
@@ -196,12 +230,83 @@ struct Load {
     /// Palette and tile modes, in the macro's order.
     modes: Vec<E>,
     four: bool,
+    /// A block load, whose arguments are all in `head`.
+    block: bool,
+}
+
+/// The highest texel of a block load, as the macro takes it: without its bound of 0x7FF.
+fn unbounded(e: &E, u: &Unit) -> Option<E> {
+    match bare(e) {
+        E::Tern(c, a, b) if fold(b, u) == Some(0x7FF) => match bare(c) {
+            E::Bin("<", x, k) if alike(x) == alike(a) && matches!(fold(k, u), Some(0x7FF | 0x800)) => Some((**a).clone()),
+            _ => None,
+        },
+        E::Bin("&", a, m) if fold(m, u) == Some(0xFFF) => unbounded(a, u),
+        e => fold(e, u).filter(|v| *v < 0x7FF).map(num),
+    }
+}
+
+/// `if (n >= 0x800) { n = 0x7FF; }`, a bound on one local: the local and its new value.
+pub(super) fn bounded<'e>(s: &'e S, u: &Unit) -> Option<(&'e str, E)> {
+    let S::If(E::Bin(op @ (">=" | ">"), n, k), body, other) = s else { return None };
+    let ([set], true, E::Id(n)) = (body.as_slice(), other.is_empty(), &**n) else { return None };
+    let (m, top) = sets(set)?;
+    let top = fold(top, u)?;
+    let least = fold(k, u)? + i64::from(*op == ">");
+    (m == n && least == top + 1).then(|| (n.as_str(), E::Tern(Box::new(bin("<", id(n), num(top))), Box::new(id(n)), Box::new(num(top)))))
+}
+
+/// Set image, set tile 7, load sync, load block, pipe sync, set tile 0 and set tile size, taken apart.
+fn decoded_block(p: &[Packet], u: &Unit) -> Option<Load> {
+    let w0: Vec<Fields> = p.iter().map(|p| Fields::of(&p.w0, u)).collect();
+    let w1: Vec<Fields> = p.iter().map(|p| Fields::of(&p.w1, u)).collect();
+    if w1[1].number(24, 3, u) != Some(7) || w1[5].number(24, 3, u) != Some(0) || w1[3].number(24, 3, u) != Some(7) {
+        return None;
+    }
+    let same = |a: &E, b: &E| (alike(a) == alike(b)).then_some(());
+    // the format and the load's size stand in the first two words, the format and the place in texture memory in both tiles
+    let format = w0[0].get(21, 3)?;
+    same(&format, &w0[1].get(21, 3)?)?;
+    same(&format, &w0[5].get(21, 3)?)?;
+    let (load, size) = (w0[0].number(19, 2, u)?, w0[5].number(19, 2, u)?);
+    let place = w0[5].number(0, 9, u)?;
+    if w0[1].number(19, 2, u)? != load || w0[1].number(9, 9, u)? != 0 || w0[1].number(0, 9, u)? != place {
+        return None;
+    }
+    if w0[3].number(0, 24, u)? != 0 || w0[6].number(0, 24, u)? != 0 || w1[1].number(20, 4, u)? != 0 {
+        return None;
+    }
+    let mut modes = vec![w1[5].get(20, 4)?];
+    for (at, width) in [(8, 2), (18, 2), (4, 4), (14, 4), (0, 4), (10, 4)] {
+        let v = w1[5].get(at, width)?;
+        same(&v, &w1[1].get(at, width)?)?;
+        modes.push(v);
+    }
+    let last = unbounded(&w1[3].get(12, 12)?, u)?;
+    let head = vec![
+        p[0].w1.clone(),
+        format,
+        num(load),
+        num(size),
+        num(w0[0].number(0, 12, u)? + 1),
+        num(place),
+        last,
+        w1[3].get(0, 12)?,
+        w0[5].get(9, 9)?,
+        w1[6].corner(12, 2, u)?,
+        w1[6].corner(0, 2, u)?,
+    ];
+    let none = || (num(0), false);
+    Some(Load { cursor: p[0].cursor.clone(), head, corner: [num(0), num(0)], size: [none(), none()], modes, four: false, block: true })
 }
 
 fn decoded(p: &[Packet], u: &Unit, lost: &dyn Fn(&E) -> bool) -> Option<Load> {
     let w0: Vec<Fields> = p.iter().map(|p| Fields::of(&p.w0, u)).collect();
     let w1: Vec<Fields> = p.iter().map(|p| Fields::of(&p.w1, u)).collect();
     let commands: Vec<i64> = w0.iter().map(|f| f.constant >> 24 & 0xFF).collect();
+    if commands == [0xFD, 0xF5, 0xE6, 0xF3, 0xE7, 0xF5, 0xF2] && p.iter().all(|x| x.cursor == p[0].cursor) {
+        return decoded_block(p, u);
+    }
     if commands != [0xFD, 0xF5, 0xE6, 0xF4, 0xE7, 0xF5, 0xF2] || p.iter().any(|x| x.cursor != p[0].cursor) {
         return None;
     }
@@ -265,11 +370,11 @@ fn decoded(p: &[Packet], u: &Unit, lost: &dyn Fn(&E) -> bool) -> Option<Load> {
     }
     let head = vec![p[0].w1.clone(), w0[0].get(21, 3)?, num(size), num(if size > 1 { 2 } else { 1 }), width];
     let [w, h] = <[(E, bool); 2]>::try_from(spans).ok()?;
-    Some(Load { cursor: p[0].cursor.clone(), head, corner, size: [w, h], modes: told, four })
+    Some(Load { cursor: p[0].cursor.clone(), head, corner, size: [w, h], modes: told, four, block: false })
 }
 
 /// `do { .. } while (0)` and blocks without declarations, as their statements.
-fn flat(body: Vec<S>) -> Vec<S> {
+pub(super) fn flat(body: Vec<S>) -> Vec<S> {
     let mut out = vec![];
     for mut s in body {
         for b in bodies_mut(&mut s) {
@@ -285,16 +390,23 @@ fn flat(body: Vec<S>) -> Vec<S> {
     out
 }
 
+/// The values the locals have at a statement, followed through the lists of a function.
+pub(super) struct Values<'a> {
+    pub(super) unit: &'a Unit,
+    pub(super) locals: &'a BTreeSet<String>,
+    /// Keep the locals that hold something read from memory or divided, in conditions and in what is taken out of the words.
+    pub(super) keep: bool,
+}
+
 struct Pass<'a> {
-    unit: &'a Unit,
-    locals: &'a BTreeSet<String>,
+    values: Values<'a>,
     loads: Vec<Load>,
 }
 
 const PLACE: &str = "__tile_load_";
 
-impl Pass<'_> {
-    fn known(&self, env: &Env, e: &E) -> E {
+impl Values<'_> {
+    pub(super) fn known(&self, env: &Env, e: &E) -> E {
         fn put(e: E, env: &Env) -> E {
             match e {
                 E::Id(n) => env.get(&n).cloned().unwrap_or(E::Id(n)),
@@ -303,7 +415,7 @@ impl Pass<'_> {
         }
         put(e.clone(), env)
     }
-    fn set(&self, env: &mut Env, n: &str, v: &E) {
+    pub(super) fn set(&self, env: &mut Env, n: &str, v: &E) {
         let v = self.known(env, v);
         env.remove(n);
         env.retain(|_, e| !uses(e, n));
@@ -311,7 +423,8 @@ impl Pass<'_> {
             env.insert(n.to_string(), v);
         }
     }
-    fn packet(&self, env: &mut Env, s: &S) -> Option<Packet> {
+    /// A `__pkt` block's words; what it does besides goes to `others`, or refuses it.
+    pub(super) fn packet(&self, env: &mut Env, s: &S, mut others: Option<&mut Vec<S>>) -> Option<Packet> {
         let S::Block(b) = s else { return None };
         let (Some(S::Decl(v)), Some(step)) = (b.first(), b.get(1)) else { return None };
         if v.len() != 1 || v[0].name != "__pkt" {
@@ -320,6 +433,10 @@ impl Pass<'_> {
         let S::Expr(E::Asg("=", cursor, _)) = step else { return None };
         let (mut w0, mut w1) = (None, None);
         for s in &b[2..] {
+            if let Some((n, v)) = bounded(s, self.unit) {
+                self.set(env, n, &v);
+                continue;
+            }
             match s {
                 S::Expr(E::Asg("=", a, v)) => match &**a {
                     E::Mem(_, m, true) if m == "w0" => w0 = Some(self.known(env, v)),
@@ -327,35 +444,95 @@ impl Pass<'_> {
                     E::Id(n) => self.set(env, n, v),
                     _ => return None,
                 },
-                _ => return None,
+                s => {
+                    let others = others.as_deref_mut()?;
+                    for n in assigned(s) {
+                        env.remove(&n);
+                        env.retain(|_, e| !uses(e, &n));
+                    }
+                    others.push(s.clone());
+                }
             }
         }
         Some(Packet { cursor: (**cursor).clone(), w0: w0?, w1: w1? })
     }
+    /// `e` with the locals named again that hold a part of it read from memory or divided.
+    pub(super) fn named(&self, e: E, env: &Env) -> E {
+        if !self.keep {
+            return e;
+        }
+        fn costly(v: &E) -> bool {
+            let mut y = false;
+            walk(v, &mut |x| y |= matches!(x, E::Bin("/" | "%", ..) | E::Mem(..) | E::Index(..) | E::Un("*", _)));
+            y
+        }
+        fn put(e: E, held: &[(&String, &E)]) -> E {
+            match held.iter().find(|(_, v)| **v == e) {
+                Some((n, _)) => id(n),
+                None => map_kids(e, &mut |k| put(k, held)),
+            }
+        }
+        let held: Vec<(&String, &E)> = env.iter().filter(|(_, v)| costly(v)).collect();
+        put(e, &held)
+    }
+    /// Goes past a statement that is no setting of a local, with `inside` for each list in it.
+    pub(super) fn past(&self, env: &mut Env, s: &mut S, inside: &mut dyn FnMut(Vec<S>, &mut Env) -> Vec<S>) {
+        if let S::If(c, ..) = &mut *s {
+            if !effects(c) && !self.keep {
+                *c = self.known(env, c);
+            }
+        }
+        let changed = assigned(s);
+        let looped = matches!(s, S::Loop(_) | S::While(..) | S::Do(..) | S::For(..));
+        if looped {
+            env.retain(|n, e| !changed.contains(n) && !changed.iter().any(|c| uses(e, c)));
+        }
+        for b in bodies_mut(s) {
+            let mut arm = env.clone();
+            *b = inside(std::mem::take(b), &mut arm);
+        }
+        env.retain(|n, e| !changed.contains(n) && !changed.iter().any(|c| uses(e, c)));
+        let mut calls = matches!(s, S::Label(_) | S::Case(_) | S::Default);
+        each_expr(std::slice::from_ref(s), &mut |e| calls |= matches!(e, E::Call(f, _) if !matches!(&**f, E::Id(n) if WRITTEN.iter().any(|w| n.starts_with(w)))));
+        if calls {
+            env.clear();
+        }
+    }
+}
+
+impl Pass<'_> {
     fn list(&mut self, body: Vec<S>, env: &mut Env) -> Vec<S> {
         let mut out: Vec<S> = vec![];
         let mut run: Vec<(usize, Packet)> = vec![];
         for mut s in body {
             if let Some((n, v)) = sets(&s) {
-                if self.locals.contains(n) && !effects(v) {
-                    self.set(env, n, v);
+                if self.values.locals.contains(n) && !effects(v) {
+                    self.values.set(env, n, v);
                     out.push(s);
                     continue;
                 }
             }
-            if let Some(p) = self.packet(env, &s) {
+            if let Some((n, v)) = bounded(&s, self.values.unit).filter(|(n, _)| self.values.locals.contains(*n)) {
+                self.values.set(env, n, &v);
+                out.push(s);
+                continue;
+            }
+            if let Some(p) = self.values.packet(env, &s, None) {
                 run.push((out.len(), p));
                 out.push(s);
                 if run.len() >= 7 {
                     let last = run.len() - 7;
                     let words: Vec<Packet> = run.split_off(last).into_iter().map(|(at, p)| { run.push((at, Packet { cursor: num(0), w0: num(0), w1: num(0) })); p }).collect();
-                    if let Some(load) = decoded(&words, self.unit, &|_| false) {
+                    if let Some(mut load) = decoded(&words, self.values.unit, &|_| false) {
+                        for e in load.head.iter_mut().chain(&mut load.corner).chain(load.size.iter_mut().map(|s| &mut s.0)) {
+                            *e = self.values.named(e.clone(), env);
+                        }
                         let at: BTreeSet<usize> = run[last..].iter().map(|r| r.0).collect();
                         // the locals set between and inside the packets stay in front, for what reads them later
                         let mut kept = vec![];
                         for (k, s) in out.drain(..).enumerate() {
                             match s {
-                                S::Block(b) if at.contains(&k) => kept.extend(b.into_iter().skip(2).filter(|s| sets(s).is_some())),
+                                S::Block(b) if at.contains(&k) => kept.extend(b.into_iter().skip(2).filter(|s| sets(s).is_some() || matches!(s, S::If(..)))),
                                 s => kept.push(s),
                             }
                         }
@@ -372,26 +549,10 @@ impl Pass<'_> {
                 continue;
             }
             run.clear();
-            if let S::If(c, ..) = &mut s {
-                if !effects(c) {
-                    *c = self.known(env, c);
-                }
-            }
-            let changed = assigned(&s);
-            let looped = matches!(s, S::Loop(_) | S::While(..) | S::Do(..) | S::For(..));
-            if looped {
-                env.retain(|n, e| !changed.contains(n) && !changed.iter().any(|c| uses(e, c)));
-            }
-            for b in bodies_mut(&mut s) {
-                let mut inside = env.clone();
-                *b = self.list(std::mem::take(b), &mut inside);
-            }
-            env.retain(|n, e| !changed.contains(n) && !changed.iter().any(|c| uses(e, c)));
-            let mut calls = matches!(s, S::Label(_) | S::Case(_) | S::Default);
-            each_expr(std::slice::from_ref(&s), &mut |e| calls |= matches!(e, E::Call(..)));
-            if calls {
-                env.clear();
-            }
+            let Pass { values, loads } = self;
+            let mut inner = Pass { values: Values { ..*values }, loads: std::mem::take(loads) };
+            self.values.past(env, &mut s, &mut |b, env| inner.list(b, env));
+            self.loads = inner.loads;
             out.push(s);
         }
         out
@@ -404,8 +565,18 @@ fn holds(s: &S) -> usize {
     n
 }
 
+/// `if (n > K) { n = K; }`, whatever it compares, as the local and how often the condition reads it.
+pub(super) fn own_bound(s: &S) -> Option<(&str, usize)> {
+    let S::If(c, body, other) = s else { return None };
+    let ([set], true) = (body.as_slice(), other.is_empty() && !effects(c)) else { return None };
+    let (n, _) = sets(set).filter(|(_, v)| !effects(v))?;
+    let mut reads = 0;
+    walk(c, &mut |e| reads += usize::from(matches!(e, E::Id(x) if x == n)));
+    Some((n, reads))
+}
+
 /// Settings that read nothing but the local they set, dropped where no one else reads it: `n = n & 0xFFFF;` keeps `n` alive by itself.
-fn self_read(body: &mut Vec<S>, names: &BTreeSet<String>) {
+pub(super) fn self_read(body: &mut Vec<S>, names: &BTreeSet<String>) {
     let (mut all, mut own) = (BTreeMap::new(), BTreeMap::new());
     each_expr(body, &mut |e| {
         if let E::Id(n) = e {
@@ -418,9 +589,12 @@ fn self_read(body: &mut Vec<S>, names: &BTreeSet<String>) {
             walk(v, &mut |e| reads += usize::from(matches!(e, E::Id(x) if x == n)));
             *own.entry(n.to_string()).or_insert(0usize) += reads;
         }
+        if let Some((n, reads)) = own_bound(s) {
+            *own.entry(n.to_string()).or_insert(0usize) += reads;
+        }
     });
     fn go(body: &mut Vec<S>, dead: &BTreeSet<String>) {
-        body.retain(|s| !sets(s).is_some_and(|(n, _)| dead.contains(n)));
+        body.retain(|s| !sets(s).is_some_and(|(n, _)| dead.contains(n)) && !own_bound(s).is_some_and(|(n, _)| dead.contains(n)));
         for s in body.iter_mut() {
             for b in bodies_mut(s) {
                 go(b, dead);
@@ -459,9 +633,12 @@ fn placed(body: &mut Vec<S>, calls: &[Vec<S>]) {
 fn call(l: &Load, area: [E; 4]) -> S {
     let mut args = vec![l.cursor.clone()];
     args.extend(l.head.iter().cloned());
-    args.extend(area);
+    if !l.block {
+        args.extend(area);
+    }
     args.extend(l.modes.iter().cloned());
-    S::Expr(E::Call(Box::new(id(&format!("{MACRO}{}", if l.four { "_4b" } else { "" }))), args))
+    let name = if l.block { BLOCK.to_string() } else { format!("{MACRO}{}", if l.four { "_4b" } else { "" }) };
+    S::Expr(E::Call(Box::new(id(&name)), args))
 }
 
 fn child(loads: &[Load], body: &[S], names: &BTreeSet<String>, unsigned: bool, height_first: bool) -> Vec<S> {
@@ -824,12 +1001,7 @@ fn returned(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(Text
         if !t.contains("} __Packet;") {
             t.push_str("typedef struct { s32 w0; s32 w1; } __Packet;\n");
         }
-        t.push_str(DEFINES);
-        for four in [false, true] {
-            if printed.contains(&format!("{MACRO}{}(", if four { "_4b" } else { "" })) {
-                t.push_str(&load_macro(four));
-            }
-        }
+        t.push_str(&macros(&printed));
         t.push_str(&signature);
         t.push_str("{\n");
         t.push_str(&printed);
@@ -845,7 +1017,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     if !text.contains(MACRO) && !text.contains("__pkt->w0") && ["0xE6000000", "0xF4", "0xF2", "return"].iter().all(|w| text.contains(w)) {
         return returned(source, name, header).unwrap_or_default();
     }
-    if !text.contains("__pkt->w0") || text.contains(MACRO) || text.contains("tile_width") || !text.to_uppercase().contains("XF2") {
+    if !text.contains("__pkt->w0") || text.contains(MACRO) || text.contains(BLOCK) || text.contains("tile_width") || !text.to_uppercase().contains("XF2") {
         return vec![];
     }
     let n: String = name.iter().collect();
@@ -856,33 +1028,33 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             locals.extend(v.iter().filter(|v| v.ty.dims.is_empty() && v.storage.is_empty() && v.name != "__pkt").map(|v| v.name.clone()));
         }
     });
-    let mut pass = Pass { unit: &unit, locals: &locals, loads: vec![] };
-    let mut body = pass.list(flat(func.body.clone()), &mut Env::new());
-    let loads = pass.loads;
-    if loads.is_empty() {
-        return vec![];
-    }
-    shared_ends(&mut body, &mut 0);
     let mut seen = BTreeSet::new();
     let mut out = vec![];
     let Some(opening) = view(source, name).map(|v| v.opening) else { return vec![] };
-    for (unsigned, height_first) in [(true, true), (false, true), (true, false), (false, false)] {
-        let mut body = child(&loads, &body, &locals, unsigned, height_first);
-        as_fields(&mut body, &text);
-        let mut t: String = source[..func.start].iter().collect();
-        t.push_str(DEFINES);
-        for four in [false, true] {
-            if loads.iter().any(|l| l.four == four) {
-                t.push_str(&load_macro(four));
-            }
+    for keep in [false, true] {
+        let mut pass = Pass { values: Values { unit: &unit, locals: &locals, keep }, loads: vec![] };
+        let mut body = pass.list(flat(func.body.clone()), &mut Env::new());
+        let loads = pass.loads;
+        // a tile's arguments are written out at each use in the source, which is where its words come from
+        if loads.is_empty() || keep && loads.iter().any(|l| !l.block) {
+            break;
         }
-        t.extend(&source[func.start..opening]);
-        t.push_str("{\n");
-        print(&body, 1, &mut t);
-        t.push('}');
-        t.extend(&source[func.end..]);
-        if seen.insert(t.clone()) {
-            out.push((cs(FAMILY), cs(&t)));
+        shared_ends(&mut body, &mut 0);
+        for (unsigned, height_first) in [(true, true), (false, true), (true, false), (false, false)] {
+            let mut body = child(&loads, &body, &locals, unsigned, height_first);
+            as_fields(&mut body, &text);
+            let mut t: String = source[..func.start].iter().collect();
+            let mut printed = String::new();
+            print(&body, 1, &mut printed);
+            t.push_str(&macros(&printed));
+            t.extend(&source[func.start..opening]);
+            t.push_str("{\n");
+            t.push_str(&printed);
+            t.push('}');
+            t.extend(&source[func.end..]);
+            if seen.insert(t.clone()) {
+                out.push((cs(FAMILY), cs(&t)));
+            }
         }
     }
     out
@@ -936,6 +1108,29 @@ mod tests {
         }
         // the far corner isn't read from the near one
         assert!(variants(&cs(&draft(&TAIL.replace("r->s + n", "h + n"))), &cs("f"), &[]).is_empty());
+    }
+
+    #[test]
+    fn a_block_load_keeps_its_bound_inside_the_word() {
+        let packet = |a: &str, b: &str| format!("{{ __Packet *__pkt = (__Packet *) G; G = (void *) (__pkt + 1); __pkt->w0 = {a}; __pkt->w1 = {b}; }}\n");
+        let words = [
+            packet("t | 0xFD100000", "(s32) im->data"),
+            packet("t | 0xF5100000", "0x07080200"),
+            packet("0xE6000000", "0"),
+            "{ __Packet *__pkt = (__Packet *) G; G = (void *) (__pkt + 1); __pkt->w0 = 0xF3000000; n = ((u32) (im->w * h) >> 1) - 1; if (n >= 0x800U) { n = 0x7FF; } __pkt->w1 = (s32) (((n & 0xFFF) << 0xC) | 0x07000000); }\n".into(),
+            packet("0xE7000000", "0"),
+            packet("(s32) (t | ((((im->w >> 3) & 0x1FF) << 9) | 0xF5080000))", "0x80200"),
+            packet("0xF2000000", "(s32) ((((im->w - 1) * 4) & 0xFFF) << 0xC | (((h - 1) * 4) & 0xFFF))"),
+        ];
+        let draft = format!("typedef struct {{ u16 w; u8 *data; }} Image;\ntypedef struct {{ s32 w0; s32 w1; }} __Packet;\nextern void *G;\nvoid f(Image *im, s32 fmt, s32 h) {{\n    s32 t;\n    u32 n;\n    t = (fmt & 7) << 0x15;\n    {}}}\n", words.concat());
+        let found = variants(&cs(&draft), &cs("f"), &[]);
+        assert_eq!(found.len(), 1);
+        let text = found[0].1.iter().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(text.contains("s32 h) { __LoadTextureBlock(G, (s32) im->data, fmt, 2, 1, 1, 0, ((u32) (im->w * h) >> 1) - 1, 0, im->w >> 3, im->w - 1, h - 1, 0, 2, 2, 0, 0, 0, 0); }"), "{text}");
+        // a highest texel without the SDK's bound, or bounded elsewhere
+        for (a, b) in [("if (n >= 0x800U) { n = 0x7FF; }", ""), ("0x800U", "0x400U")] {
+            assert!(variants(&cs(&draft.replace(a, b)), &cs("f"), &[]).is_empty(), "{b}");
+        }
     }
 
     #[test]
