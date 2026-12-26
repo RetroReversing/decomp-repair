@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_global_or_steps_read_again",
+  "description": "m2c's `t = G; u = t | 8; G = u; X; if (u & 4) { ..; G = t | 0x18; ..`: a flag set in a global, tested and set again, `G |= 8; X; if (G & 4) { ..; G |= 0x18; ..`. The second word already holds the first bit, so its constant may keep it; GCC folds the reads and the two ORs back into one. Both temporaries go; there is no child while either has another use. Case: a 791-instruction N64 wall collision routine (GCC 2.7.2 KMC -O2 -mips3), four such arms; the score does not move, the arms are the source's.",
+  "families": [
+    "m2c_global_or_steps_read_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<ld>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@);[ \\t]*\\n[ \\t]*(?P<u>@IDENT@) = (?P=t) \\| (?P<a>\\w+);[ \\t]*\\n[ \\t]*(?P=g) = (?P=u);[ \\t]*\\n(?P<x>(?:[ \\t]*@IDENT@ = \\w+;[ \\t]*\\n)?)(?P<il>[ \\t]*)if \\((?P=u) & (?P<b>\\w+)\\) \\{[ \\t]*\\n(?P<y>(?:[ \\t]*@IDENT@ = \\w+;[ \\t]*\\n)?)(?P<sl>[ \\t]*)(?P=g) = (?P=t) \\| (?P<c>\\w+);",
+      "must_vanish": [
+        "t",
+        "u"
+      ],
+      "drop_unused": [
+        "t",
+        "u"
+      ],
+      "replace": "{ld}{g} |= {a};\n{x}{il}if ({g} & {b}) {\n{y}{sl}{g} |= {c};"
+    }
+  ],
+  "children": {
+    "all": "m2c_global_or_steps_read_again"
+  }
+}
