@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "m2c_list_unlink_typed_node",
+  "families": [
+    "m2c_list_unlink_typed_node"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "description": "m2c's unlink of a node from a doubly linked list, `M2C_FIELD(M2C_FIELD(&N, T **, 0), void ***, 4) = (void **) M2C_FIELD(&N, void ***, 4); *M2C_FIELD(&N, void ***, 4) = M2C_FIELD(&N, T **, 0);`, through a node record: `n->next->prev = n->prev; n->prev->next = n->next;`. The member accesses tell the compiler which loads the first store can change; the casts of m2c's macro do not.",
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\(M2C_FIELD\\((?P<n>&?@IDENT@), [\\w ]+\\*\\*, 0\\), [\\w ]+\\*{2,3}, (?P<k>4|8)\\) = (?:\\([\\w ]+\\*+\\) ?)?M2C_FIELD\\((?P=n), [\\w ]+\\*{2,3}, (?P=k)\\);\\n[ \\t]*\\*M2C_FIELD\\((?P=n), [\\w ]+\\*{2,3}, (?P=k)\\) = (?:\\([\\w ]+\\*+\\) ?)?M2C_FIELD\\((?P=n), [\\w ]+\\*\\*, 0\\);",
+      "replace": "{i}((LinkedNode{k} *) {n})->next->prev = ((LinkedNode{k} *) {n})->prev;\n{i}((LinkedNode{k} *) {n})->prev->next = ((LinkedNode{k} *) {n})->next;",
+      "declare_above": "typedef struct LinkedNode{k} { struct LinkedNode{k} *next; u8 gap[{=k - 4}]; struct LinkedNode{k} *prev; } LinkedNode{k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_list_unlink_typed_node"
+  }
+}

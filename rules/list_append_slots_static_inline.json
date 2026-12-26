@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "list_append_slots_static_inline",
+  "families": [
+    "list_append_slots_static_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "The six two-word iterator slots of a C++ list append, as m2c_list_insert_iterator_slots writes them in a block of the caller, moved into the static inline the append is: `listAppend((ListLink *) pos, item);`. An inline's array gets its frame slots when the call is expanded, so a later inlined search shares the frame as in the target.",
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)\\{\\n[ \\t]*struct \\{ void \\*p; s32 pad; \\} slots\\[6\\];\\n[ \\t]*slots\\[1\\]\\.p = (?P<x>&?@IDENT@);\\n(?:[ \\t]*slots\\[5\\]\\.p = (?P<pos1>[^;{}\\n]+);\\n)?[ \\t]*slots\\[4\\]\\.p = (?P=x);\\n[ \\t]*slots\\[3\\]\\.p = (?P=x);\\n(?:[ \\t]*slots\\[5\\]\\.p = (?P<pos2>[^;{}\\n]+);\\n)?[ \\t]*(?P<fn>@IDENT@)\\((?P=x), &slots\\[5\\]\\.p\\);\\n[ \\t]*slots\\[2\\]\\.p = slots\\[3\\]\\.p;\\n[ \\t]*slots\\[0\\]\\.p = slots\\[1\\]\\.p;\\n[ \\t]*\\}",
+      "replace": "{i}listAppend_{fn}({pos1}{pos2}, {x});"
+    }
+  ],
+  "children": {
+    "all": "list_append_slots_static_inline"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\blistAppend_{same:fn}[ \\t]*\\([^;]*\\{",
+    "text": "typedef struct { void *p; s32 pad; } ListSlot;\nstatic __inline__ void listAppend_{same:fn}(void *pos, void *item) {\n    ListSlot slots[6];\n    slots[1].p = item;\n    slots[4].p = item;\n    slots[3].p = item;\n    slots[5].p = pos;\n    {same:fn}(item, &slots[5].p);\n    slots[2].p = slots[3].p;\n    slots[0].p = slots[1].p;\n}\n\n"
+  }
+}
