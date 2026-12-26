@@ -834,3 +834,74 @@ pub fn after_the_test(body: &mut Vec<S>, cx: &Cx) {
         k += 1;
     }
 }
+
+/// `v = b & 3; .. n + (v + 3) ..; j = v + 3;` with `v` read only as `v + 3` until then: `j = (b & 3) + 3; .. n + j ..`.
+pub fn one_count(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
+    /// `v + c` as `j`; false where `v` is read otherwise, or where the sign of `j` would change what is computed.
+    fn put(e: &mut E, v: &str, sum: &Lin, j: &str, same: bool, cx: &Cx) -> bool {
+        if !uses(e, v) {
+            return true;
+        }
+        if same && cx.lin(e).add(sum, -1).constant() == Some(0) && !matches!(e, E::Cast(..)) {
+            *e = id(j);
+            return true;
+        }
+        let wide = matches!(e, E::Bin("+" | "-", ..)) && cx.ty(e).map_or(false, |t| t.ptr == 0 && t.base == "u32");
+        let mut good = true;
+        let new = map_kids(e.clone(), &mut |mut k| {
+            good &= put(&mut k, v, sum, j, same || wide, cx);
+            k
+        });
+        *e = new;
+        good
+    }
+    fn go(b: &mut Vec<S>, total: &BTreeMap<String, usize>, cx: &Cx, keep: &Names) {
+        for s in b.iter_mut() {
+            bodies_mut(s).into_iter().for_each(|b| go(b, total, cx, keep));
+        }
+        let mut k = 1;
+        while k < b.len() {
+            let found = (|| {
+                let S::Expr(E::Asg("=", j, e)) = &b[k] else { return None };
+                let E::Id(j) = &**j else { return None };
+                let sum = cx.lin(e);
+                if sum.t.len() != 1 || sum.t[0].1 != 1 || sum.c == 0 {
+                    return None;
+                }
+                let v = b[..k].iter().rposition(|s| matches!(s, S::Expr(E::Asg("=", v, _)) if matches!(&**v, E::Id(v) if cx.is_local(v) && *v != *j && cx.lin(&id(v)).add(&sum, -1).constant().is_some())))?;
+                let S::Expr(E::Asg(_, name, from)) = &b[v] else { return None };
+                let E::Id(name) = &**name else { return None };
+                let (a, z) = (cx.vars.get(name)?, cx.vars.get(j)?);
+                let word = |t: &Ty| t.ptr == 0 && t.dims.is_empty() && matches!(&t.base[..], "s32" | "u32");
+                if keep.contains(name) || keep.contains(j) || !word(a) || !word(z) || total.get(name) != Some(&count(&b[v..=k], name)) || count(&b[v + 1..k], j) > 0 {
+                    return None;
+                }
+                let mut out = false;
+                each(&b[v + 1..k], &mut |s| out |= matches!(s, S::Goto(_) | S::Label(_) | S::Break | S::Continue | S::Case(_) | S::Default));
+                if out || writes(&b[v + 1..k]).0.contains(name) {
+                    return None;
+                }
+                let mut new = vec![asg(id(j), bin("+", (**from).clone(), num(sum.c)))];
+                let mut good = true;
+                let mut rest = b[v + 1..k].to_vec();
+                map_body(&mut rest, &mut |mut e| {
+                    good &= put(&mut e, name, &sum, j, a.base == z.base, cx);
+                    e
+                });
+                new.extend(rest);
+                good.then_some((v, new))
+            })();
+            if let Some((v, new)) = found {
+                b.splice(v..=k, new);
+            }
+            k += 1;
+        }
+    }
+    let mut total: BTreeMap<String, usize> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Id(n) = e {
+            *total.entry(n.clone()).or_default() += 1;
+        }
+    });
+    go(body, &total, cx, keep);
+}
