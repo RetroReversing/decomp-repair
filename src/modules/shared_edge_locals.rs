@@ -113,7 +113,8 @@ fn argument(clean: &[char], at: (usize, usize)) -> Arg {
 
 /// A value read from memory, without a call or a write and not a float's.
 fn computed(clean: &[char], (a, b): (usize, usize)) -> bool {
-    let text = &clean[a..b];
+    // a member as m2c writes one before the record is typed
+    let text = &super::csource::sub_with(&re(r"\bM2C_FIELD\(\w+, [su](?:8|16|32) \*, \w+\)"), &clean[a..b], |_, _| cs("p->m"));
     (re(r"->|\w\.\w|\[").search(text, 0).is_some())
         && re(r"[A-Za-z_]\w*\s*\(|(?<![=!<>])=(?!=)|\+\+|--|\bf(?:32|64)\b|\bfloat\b|\bdouble\b|\d\.|[?,\x22']").search(text, 0).is_none()
 }
@@ -320,6 +321,14 @@ mod tests {
             "void f(V *v) {\n    int edge_1;\n    int edge_3;\n    edge_3 = v->top;\n    if (edge_3 != 0) {\n        COLOUR(1);\n        FILL(0, 0, 479, edge_3 - 1);\n    }\n    edge_1 = v->y + v->h;\n    edge_3 = 240;\n    if (edge_1 != edge_3) {\n        FILL(0, edge_1, 479, edge_3 - 1);\n    }\n    edge_1 = v->top;\n    edge_3 = v->y + v->h;\n    COLOUR(v->c);\n    FILL(0, edge_1, 479, edge_3 - 1);\n}\n"
         );
         assert!(found[1].contains("COLOUR(v->c);\n    edge_1 = v->top;\n    edge_3 = v->y + v->h;\n    FILL("));
+    }
+
+    #[test]
+    fn a_field_read_through_a_macro_is_a_member() {
+        let fields = BANDS.replace("v->top", "M2C_FIELD(v, s32 *, 0x50)").replace("v->y", "M2C_FIELD(v, s32 *, 0x48)");
+        let found = texts(&fields);
+        assert!(found[0].contains("edge_3 = M2C_FIELD(v, s32 *, 0x50);\n    if (edge_3 != 0) {"), "{}", found[0]);
+        assert!(texts(&fields.replace("s32 *", "f32 *")).is_empty());
     }
 
     #[test]
