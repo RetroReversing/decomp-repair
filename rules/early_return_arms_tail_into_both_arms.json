@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "early_return_arms_tail_into_both_arms",
+  "description": "An `if`/`else` whose arms both end in an early return (`if (C) { A; if (f()) { return; } } else { B; if (g()) { return; } } T`), with the tail T of a void function written at the end of each arm: `if (C) { A; if (f()) { return; } T } else { B; if (g()) { return; } T }`. The program is unchanged. GCC cross-jumps two copies of the tail only from the last instruction that is alike, so where the target holds the first part of the tail twice (two `jal`s to one callee, two copies of the range test behind them) the source had it in both arms, usually as an inlined function. The tail may hold blocks but no return, label or jump. KMC GCC 2.7.2 -mips3 -O2, an N64 camera action's end, after masked_flag_guard_chain_u8_inline_predicates: 4415 -> 1065.",
+  "families": [
+    "early_return_arms_tail_into_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}\\n]*)\\)[ \\t]*\\{(?P<a>@BODY@\\{\\s*return;\\s*\\})\\s*\\}[ \\t]*else[ \\t]*\\{(?P<b>@BODY@\\{\\s*return;\\s*\\})\\s*\\}[ \\t]*\\n(?P<tail>[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([^;{}]*\\);[ \\t]*\\n@BODY@;)(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "goto"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n[\\s\\S]*^jal {f}$"
+        },
+        {
+          "body_through": {
+            "lacks": "^[ \\t]*(?:\\w+:(?!:)|goto\\b)"
+          }
+        }
+      ],
+      "replace": "{i}if ({c}) {{a}\n{tail}\n{i}} else {{b}\n{tail}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "early_return_arms_tail_into_both_arms"
+  }
+}
