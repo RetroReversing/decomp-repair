@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "switch_leading_cases_moved_last",
+  "description": "A `switch`'s first cases moved to its end: the leading labels that only `break;`, with the `default:` arm that follows them when there is one. m2c writes the arms in the order of the addresses it reads them from, which with `-freorder-blocks` is not the source's order: `case 0xD: case 0x9: break; default: n++; break; case 0: ...; break;` as `case 0: ...; break; case 0xD: case 0x9: break; default: n++; break;`. Only when the switch already ends in `break;`, so nothing falls into the moved arms. camelot-gcc -O2 -mthumb -freorder-blocks, an 80-instruction GBA text box sizer: 135 -> 0 as the last step.",
+  "families": [
+    "switch_leading_cases_moved_last"
+  ],
+  "archs": [
+    "arm",
+    "mips",
+    "ppc",
+    "x86"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)switch[ \\t]*(?P<c>\\([^\\n]*\\))[ \\t]*\\{[^\\n]*\\n(?P<g>[ \\t]*case[ \\t][^\\n:?]+:[ \\t]*\\n(?:[ \\t]*case[ \\t][^\\n:?]+:[ \\t]*\\n)?(?:[ \\t]*case[ \\t][^\\n:?]+:[ \\t]*\\n)?(?:[ \\t]*case[ \\t][^\\n:?]+:[ \\t]*\\n)?[ \\t]*break;[ \\t]*\\n(?:[ \\t]*default:[ \\t]*\\n(?:[ \\t]*[^\\n{}:]*;[ \\t]*\\n)?(?:[ \\t]*[^\\n{}:]*;[ \\t]*\\n)?(?:[ \\t]*[^\\n{}:]*;[ \\t]*\\n)?(?:[ \\t]*[^\\n{}:]*;[ \\t]*\\n)?[ \\t]*break;[ \\t]*\\n)?)(?P<r>@BODY@\\n[ \\t]*break;[ \\t]*\\n)(?=(?P=i)\\})",
+      "replace": "{i}switch {c} {\n{r}{g}"
+    }
+  ],
+  "children": {
+    "all": "switch_leading_cases_moved_last"
+  }
+}
