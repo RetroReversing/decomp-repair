@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_negated_shift_arms_halfword_return",
+  "description": "A halfword value returned as it is or negated, as m2c drafts it: each arm shifts it to the top of a word and the return shifts it back, `if (neg == 0) { r = d << 0x10; } else { r = d * -0x10000; } return r >> 0x10;` in an s32 function. The function returns s16 and the arms are one conditional: `return (neg == 0) ? d : -d;`. The compiler then makes the sign extension's shift pair itself, copied into each arm (KMC GCC 2.7.2 -O2: `beql; sll` and `negu; sll`, then one `sra`), where the draft's product gives `negu` after the shift. A search's `switch (neg) { case 0: .. default: .. }` for the same test is taken too.",
+  "families": [
+    "m2c_negated_shift_arms_halfword_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "negu",
+        "neg",
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "^(?P<pre>[ \\t]*(?:static[ \\t]+)?)(?:s32|int)\\b(?![ \\t]*\\*)",
+      "replace": "{pre}s16",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>[^;{}\\n]+)\\) \\{\\s*[ \\t]*(?P<x>@IDENT@) = (?P<v>@IDENT@) << 0x10;\\s*\\} else \\{\\s*[ \\t]*@IDENT@ = (?:(?P=v) \\* -0x10000|-(?P=v) << 0x10);\\s*\\}\\s*return (?P=x) >> 0x10;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}return ({t}) ? {v} : -{v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)switch \\((?P<t>@IDENT@)\\)\\s*\\{\\s*case 0:\\s*\\{\\s*[ \\t]*(?P<x>@IDENT@) = (?P<v>@IDENT@) << 0x10;\\s*\\}\\s*break;\\s*default:\\s*\\{\\s*[ \\t]*@IDENT@ = (?:(?P=v) \\* -0x10000|-(?P=v) << 0x10);\\s*\\}\\s*break;\\s*\\}\\s*return (?P=x) >> 0x10;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}return ({t} == 0) ? {v} : -{v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_negated_shift_arms_halfword_return"
+  }
+}
