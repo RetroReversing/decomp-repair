@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "id": "m2c_high_word_quotient_u16_steps",
+  "description": "m2c names the high word of a 16-bit division's magic product as `h = (t & 0xFFFF) / 7;` and leaves GCC's add-and-shift correction after it, `r = (h + (((t & 0xFFFF) - h) >> 1)) >> 2;`: the two lines are one division (7 with 2, 31 with 4, 63 with 5, 127 with 6). Written back as steps of one u16 local, `r = <dividend>; r /= 7;`, the word locals dropped: a quotient alone, with the dividend in a local of its own, keeps another register. Case: a 287-instruction N64 cheat page (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 840 -> 0 as the last step and 8411 -> 7576 on m2c's untouched draft.",
+  "families": [
+    "m2c_high_word_quotient_u16_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<half>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P<h>@IDENT@) = (?:\\((?P=t) & 0xFFFF\\)|(?P=t)) / (?P<d>7);[ \\t]*\\n[ \\t]*(?P<r>@IDENT@) = (?:\\(u32\\) )?\\((?P=h) \\+ \\(\\((?:u32|s32)\\) \\((?:\\((?P=t) & 0xFFFF\\)|(?P=t)) - (?P=h)\\) >> 1\\)\\) >> 2;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "t",
+              "h"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "h"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?:u32|s32|u16)"
+          }
+        },
+        {
+          "asm_matches": "^multu? "
+        }
+      ],
+      "replace": "{lead}{r} = {half};\n{lead}{r} /= {d};",
+      "drop_unused": [
+        "t",
+        "h"
+      ],
+      "must_vanish": [
+        "h"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<half>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P<h>@IDENT@) = (?:\\((?P=t) & 0xFFFF\\)|(?P=t)) / (?P<d>(?:31|0x1F));[ \\t]*\\n[ \\t]*(?P<r>@IDENT@) = (?:\\(u32\\) )?\\((?P=h) \\+ \\(\\((?:u32|s32)\\) \\((?:\\((?P=t) & 0xFFFF\\)|(?P=t)) - (?P=h)\\) >> 1\\)\\) >> 4;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "t",
+              "h"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "h"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?:u32|s32|u16)"
+          }
+        },
+        {
+          "asm_matches": "^multu? "
+        }
+      ],
+      "replace": "{lead}{r} = {half};\n{lead}{r} /= {d};",
+      "drop_unused": [
+        "t",
+        "h"
+      ],
+      "must_vanish": [
+        "h"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<half>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P<h>@IDENT@) = (?:\\((?P=t) & 0xFFFF\\)|(?P=t)) / (?P<d>(?:63|0x3F));[ \\t]*\\n[ \\t]*(?P<r>@IDENT@) = (?:\\(u32\\) )?\\((?P=h) \\+ \\(\\((?:u32|s32)\\) \\((?:\\((?P=t) & 0xFFFF\\)|(?P=t)) - (?P=h)\\) >> 1\\)\\) >> 5;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "t",
+              "h"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "h"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?:u32|s32|u16)"
+          }
+        },
+        {
+          "asm_matches": "^multu? "
+        }
+      ],
+      "replace": "{lead}{r} = {half};\n{lead}{r} /= {d};",
+      "drop_unused": [
+        "t",
+        "h"
+      ],
+      "must_vanish": [
+        "h"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<half>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P<h>@IDENT@) = (?:\\((?P=t) & 0xFFFF\\)|(?P=t)) / (?P<d>(?:127|0x7F));[ \\t]*\\n[ \\t]*(?P<r>@IDENT@) = (?:\\(u32\\) )?\\((?P=h) \\+ \\(\\((?:u32|s32)\\) \\((?:\\((?P=t) & 0xFFFF\\)|(?P=t)) - (?P=h)\\) >> 1\\)\\) >> 6;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "t",
+              "h"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "h"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "(?:u32|s32|u16)"
+          }
+        },
+        {
+          "asm_matches": "^multu? "
+        }
+      ],
+      "replace": "{lead}{r} = {half};\n{lead}{r} /= {d};",
+      "drop_unused": [
+        "t",
+        "h"
+      ],
+      "must_vanish": [
+        "h"
+      ]
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?:u32|s32) (?P<v>@SAME:r@);",
+      "replace": "{dl}u16 {v};",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_high_word_quotient_u16_steps"
+  }
+}
