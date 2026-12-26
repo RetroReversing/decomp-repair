@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "stage_indexed_entry_ptr_if_cond",
+  "description": "Sister rule to `stage_indexed_entry_ptr_call_arg`: when an `if` condition reads `base->arr[elem->idx].field == ...`, staging `__typeof__(&base->arr[elem->idx]) _r = &base->arr[elem->idx];` before the `if` flips GCC 2.7.2's local-alloc register choice for the base/index/array temporaries (`base` and `rooms` in `$v1`, `idx` in `$a0`, shifted index in `$v0`). Seen on `rainbow-six/func_80024B90` (123 insns, `gcc-2.7.2-kmc -O2 -g`: `cand1.c` `65 -> 0`, 13 regalloc rows fixed).",
+  "families": [
+    "stage_indexed_entry_ptr_if_cond"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<base>@IDENT@)->(?P<arr>@IDENT@)\\[(?P<elem>@IDENT@)->(?P<idx>@IDENT@)\\]\\.(?P<fld>@IDENT@)(?P<rest>[^\\n]+)\\)",
+      "replace": "{lead}__typeof__(&{base}->{arr}[{elem}->{idx}]) _r = &{base}->{arr}[{elem}->{idx}];\n{lead}if (_r->{fld}{rest})"
+    }
+  ],
+  "children": {
+    "all": "stage_indexed_entry_ptr_if_cond"
+  }
+}
