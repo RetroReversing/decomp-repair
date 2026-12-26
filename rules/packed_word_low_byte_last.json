@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "packed_word_low_byte_last",
+  "description": "A packed colour word whose unshifted low byte is written first, `a | (r << 0x18) | (g << 0x10) | (b << 8)`, written in the packet macro's order, high byte to low, `(r << 0x18) | (g << 0x10) | (b << 8) | a`: the target ORs the low byte into the sum of the others last (`or $t2, $t2, $v0`). GCC 2.7.2 keeps the written order. The reassociate family's neighbours of this order are close and stop there. Case: an N64 translucent rectangle drawer's primitive colour (KMC GCC 2.7.2 -O2), 1316 -> 870, and 446 -> 0 as the last step.",
+  "families": [
+    "packed_word_low_byte_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w|&+*<>-] )(?<![\\w.>])(?P<a>[A-Za-z_]\\w*) \\| (?P<r>\\(\\w+ << (?:0x18|24)\\)) \\| (?P<g>\\(\\w+ << (?:0x10|16)\\)) \\| (?P<b>\\(\\w+ << (?:8|0x8)\\))(?! *[|&+*<>-])",
+      "replace": "{r} | {g} | {b} | {a}"
+    }
+  ],
+  "children": {
+    "all": "packed_word_low_byte_last"
+  }
+}
