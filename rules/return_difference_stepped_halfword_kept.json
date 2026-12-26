@@ -8,7 +8,7 @@
     "mips"
   ],
   "order": 62,
-  "description": "A halfword return of a sum less a stepped halfword, `return (s16) (a + b + c - (y - 1));`, where the target steps y on its own and subtracts that (`addiu $v1, $s2, -1; subu $v0, $v0, $v1; sll; sra`): the step is narrowed too, `- (s16) (y - 1)`, as an `s16` local or argument would do it. Without the cast GCC's fold moves the constant to the other side (`addiu $v0, $v0, 1; subu $v0, $v0, $s2`); the narrowing itself leaves no instruction, since the result is narrowed anyway. KMC GCC 2.7.2 -O2, mission-impossible func_8006CFA8 (a text drawer that returns its height): 265 -> 110, then dead_backedge_label 0.",
+  "description": "A halfword return of a sum less a stepped halfword, `return (s16) (a + b + c - (y - 1));`, where the target steps y on its own and subtracts that (`addiu $v1, $s2, -1; subu $v0, $v0, $v1; sll; sra`): the step is narrowed too, `- (s16) (y - 1)`, with the cast in place (the step in an `s16` local instead scores worse than no cast). Without the cast GCC's fold moves the constant to the other side (`addiu $v0, $v0, 1; subu $v0, $v0, $s2`); the narrowing itself leaves no instruction, since the result is narrowed anyway. KMC GCC 2.7.2 -O2, mission-impossible func_8006CFA8 (a text drawer that returns its height): 265 -> 110, then dead_backedge_label 0.",
   "sites": [
     {
       "match": "^(?P<l>[ \\t]*)return (?P<c>\\((?:s16|short)\\) )\\((?P<a>[^;\\n]+) - \\((?P<y>\\w+) - (?P<k>\\d)\\)\\);",
