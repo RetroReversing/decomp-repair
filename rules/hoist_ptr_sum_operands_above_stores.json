@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "hoist_ptr_sum_operands_above_stores",
+  "description": "A trailing pointer-plus-offset store `rec->dst = (void *)((s8 *)rec->base + e->off);` after a run of member stores to `rec`, with both loads hoisted above the stores into block-local variables (`void *__base = rec->base; s32 __off = e->off; ... rec->dst = (void *)((s8 *)__base + __off);`). On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, this keeps the two loads right after the branch, avoids an early store of `masked`, and aligns register allocation (`$v1`, `$a0`, `$a2`, `$a3`, `$t0`). Gated on two consecutive `lw` loads followed by `addiu` and a store in the target assembly. Case: a 51-instruction N64 table lookup setter (`func_80019B90`), 355 -> 0 under `-g` (515 -> 0 overall).",
+  "families": [
+    "hoist_ptr_sum_operands_above_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<rec>@IDENT@)->(?P<first_f>@IDENT@) = (?P<first_rhs>[^;\\n]+);\\n(?P<stores>[^{}]*?)(?P=lead)(?P=rec)->(?P<dst>@IDENT@) = \\(void \\*\\)\\(\\(s8 \\*\\)(?P=rec)->(?P<base>@IDENT@) \\+ (?P<e>@IDENT@)->(?P<off>@IDENT@)\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "stores",
+            "word": "{base}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "stores",
+            "word": "{off}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "first_f",
+            "word": "{base}"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$v1, 0x?\\w+\\((?P<r>\\$\\w+)\\)\\nlw \\$a0, 0x?\\w+\\(\\$a0\\)\\naddiu \\$v0, \\$zero, 0x1\\ns[bhw] [^\\n]+\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}void *__base_{base} = {rec}->{base};\n{lead}s32 __off_{off} = {e}->{off};\n{lead}{rec}->{first_f} = {first_rhs};\n{stores}{lead}{rec}->{dst} = (void *)((s8 *)__base_{base} + __off_{off});"
+    }
+  ],
+  "children": {
+    "all": "hoist_ptr_sum_operands_above_stores"
+  }
+}
