@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "byte_parameter_read_after_first_call_mask_split",
+  "description": "A parameter copied to a narrow local at the top (`b = arg1;`) that nothing reads until after the first call, where its mask is stored and then tested through one reused scratch (`v = b & 0xFF; G = v; v = b & 0xFF; if (v != 0) ..`): the copy moved below the lines that never mention it and the stored mask given a local of its own. Written at the top the copy is an instruction of the entry block and GCC's scheduler places the first parameter's `andi` before the saved register's store; the parameter read after the call has its copy among the prologue's moves instead, and the scratch, no longer set twice there, takes the target's register. The copy alone is far worse and the split alone changes nothing (KMC GCC 2.7.2: 60, 430, 60, together 0).",
+  "families": [
+    "byte_parameter_read_after_first_call_mask_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) = (?P<p>@IDENT@);[ \\t]*\\n(?P<mid>[\\s\\S]*?^[ \\t]*@IDENT@\\([^;{}]*\\);[ \\t]*\\n)(?P<at>[ \\t]*)(?P<v>@IDENT@) = (?P=b) & (?P<k>0x(?:FF|ff)|255);[ \\t]*\\n(?P<store>[ \\t]*[^;{}=]+ = )(?P=v);[ \\t]*\\n(?P<again>[ \\t]*(?P=v) = (?P=b) & (?P=k);[ \\t]*\\n[ \\t]*if \\((?P=v)(?: != 0)?\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        }
+      ],
+      "declare": "s32 {v}_masked;",
+      "replace": "{mid}{at}{b} = {p};\n{at}{v}_masked = {b} & {k};\n{store}{v}_masked;\n{again}"
+    }
+  ],
+  "children": {
+    "all": "byte_parameter_read_after_first_call_mask_split"
+  }
+}
