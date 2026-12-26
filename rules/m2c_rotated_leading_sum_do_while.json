@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "m2c_rotated_leading_sum_do_while",
+  "description": "A search loop whose body starts with a sum, `do { t = i + d; if (t < 0) .. } while (c);`: GCC puts a copy of the sum before the loop and another in the closing branch's delay slot, and m2c draws both, `t = i + d; do { if (t < 0) ..; t = i + d; } while (c);`. Written back with the sum as the loop's first statement. Taken only when the condition does not name t and its next mention below the loop sets it, the two sums are the same text, and nothing in the loop leaves it (`break`, `continue`, `goto`). Case: a 383-instruction N64 mission select loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 2102 -> 0 as the last step, where every other family's best child was 1262. A search that steps again for either of two reasons has a third copy of the sum, and goto_draft_restructured draws it as `t = i + d; while (1) { ..; t = i + d; if (!(A)) { t = i + d; if (B) { break; } } }`: one `do { t = i + d; .. } while ((A) || !(B));` (4377 -> 2700 in the same function's chain from m2c's draft).",
+  "families": [
+    "m2c_rotated_leading_sum_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 59,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>@IDENT@ [-+] (?:@IDENT@|\\d+));\\s*do \\{[ \\t]*\\n(?P<b>@BODY@)(?<=[;}\\n])(?P<k>[ \\t]*)(?P=t) = (?P=e);\\s*\\} while \\((?P<c>(?:(?!\\b(?P=t)\\b)[^;{}])*)\\);(?!(?:(?!\\b(?P=t)\\b)[\\s\\S])*\\b(?P=t)\\b(?! = ))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        },
+        {
+          "asm_matches": "^(?P<s>addu \\$\\w+, \\$\\w+, \\$\\w+)\\n[\\s\\S]*?^b\\w+ [^\\n]*\\n ?(?P=s)$"
+        }
+      ],
+      "replace": "{l}do {\n{k}{t} = {e};\n{b}{l}} while ({c});"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>@IDENT@ [-+] (?:@IDENT@|\\d+));\\s*while \\(1\\) \\{[ \\t]*\\n(?P<b>@BODY@)(?<=[;}\\n])(?P<k>[ \\t]*)(?P=t) = (?P=e);\\s*if \\(!\\((?P<a>(?:(?!\\b(?P=t)\\b)[^;{}\\n])*)\\)\\) \\{\\s*(?P=t) = (?P=e);\\s*if \\((?P<c>(?:(?!\\b(?P=t)\\b)[^;{}\\n])*)\\) \\{\\s*break;\\s*\\}\\s*\\}\\s*\\}(?!(?:(?!\\b(?P=t)\\b)[\\s\\S])*\\b(?P=t)\\b(?! = ))",
+      "replace": "{l}do {\n{k}{t} = {e};\n{b}{l}} while (({a}) || !({c}));",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        },
+        {
+          "asm_matches": "^(?P<s>addu \\$\\w+, \\$\\w+, \\$\\w+)\\n[\\s\\S]*?^b\\w+ [^\\n]*\\n ?(?P=s)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_rotated_leading_sum_do_while"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "signed_byte_step_result_s16_local",
+  "description": "A step of -1, 0 or 1 that a call returns as `s8`, kept in an `s8` local, tested at once and then added to an index: `d = f(1); if ((d << 0x18) != 0) { .. t = i + d; .. }`. Where the target tests the shift itself and finishes the sign extension into a saved register in the branch's delay slot (`sll $v0, $v0, 24; beqz $v0; sra $s1, $v0, 24`), the local is an `s16` and the test is plain, `d != 0`: an `s8` local keeps the unextended byte across the block and is extended again at each sum. The callee keeps its `s8` return. signed_byte_result_shift_test_s16_locals is the form with a second copy tested as a halfword. Case: a 383-instruction N64 mission select loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1382 -> 0 as the last step.",
+  "families": [
+    "signed_byte_step_result_s16_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)s8 (?P<d>@IDENT@);(?=[\\s\\S]*?\\b(?P=d) = @IDENT@\\([^;{}]*\\);\\s*if \\((?:(?P=d)|(?P=d) != 0|\\(?(?P=d) << (?:0x18|24)\\)? != 0)\\) \\{[\\s\\S]*?@IDENT@ (?:\\+ (?P=d)|\\+= (?P=d));)(?![\\s\\S]*?[&*] ?(?P=d)\\b(?!\\s*=))",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<r>\\$\\w+), \\$v0, 24\\nbeqzl? (?P=r), [^\\n]*\\n ?sra \\$s\\d, (?P=r), 24$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\({d} << (?:0x18|24)\\) != 0",
+          "replace": "{d} != 0",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\b{d} << (?:0x18|24) != 0",
+          "replace": "{d} != 0",
+          "optional": true
+        }
+      ],
+      "replace": "{l}s16 {d};"
+    }
+  ],
+  "children": {
+    "all": "signed_byte_step_result_s16_local"
+  }
+}

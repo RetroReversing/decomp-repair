@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "guarded_endless_loop_flag_exit_while",
+  "description": "A page loop inside an endless loop, `while (1) { SETUP while (!done) { ..; if (quit) { TAIL return; } .. } REST }`, as goto_draft_restructured draws it from m2c's gotos: `while (1) { SETUP if (done == 0) { while (1) { ..; if (quit) { break; } ..; if (done != 0) { goto L; } } break; } L: REST } TAIL`. The flag test copied above the loop and the one at its end are one `while (done == 0)`, and the function's tail belongs in the leaving arm with a `return`: with a jump to the tail below the outer loop nothing changes (2700), in the arm it is 1010. Only in a void function whose inner loop has that one `break`. Case: a 383-instruction N64 mission select loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 2700 -> 1010.",
+  "families": [
+    "guarded_endless_loop_flag_exit_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\bvoid[ \\t]+$",
+      "replace": "void ",
+      "required": true,
+      "present": true
+    },
+    {
+      "required": true,
+      "match": "^(?P<o>[ \\t]*)while \\(1\\) \\{[ \\t]*\\n(?P<setup>(?:(?!\\bwhile \\(1\\))[\\s\\S])*?)^(?P<i>[ \\t]*)if \\((?P<f>@IDENT@) == 0\\) \\{\\s*?\\n[ \\t]*while \\(1\\) \\{[ \\t]*\\n(?P<x>(?:(?!\\bbreak\\b|\\bgoto\\b)[\\s\\S])*?)^(?P<b>[ \\t]*)break;[ \\t]*\\n(?P<y>(?:(?!\\bbreak\\b|\\bgoto\\b)[\\s\\S])*?)^[ \\t]*if \\((?P=f) != 0\\) \\{\\s*goto (?P<L>@IDENT@);\\s*\\}\\s*\\}\\s*break;\\s*\\}\\s*(?P=L):[ \\t]*\\n(?P<rest>(?:(?!\\bbreak\\b)[\\s\\S])*?)^(?P=o)\\}[ \\t]*\\n(?P<tail>(?P=o)[^\\s{}]@BODY@)(?P<end>\\s*\\}?\\s*)\\Z",
+      "replace": "{o}while (1) {\n{setup}{i}while ({f} == 0) {\n{x}{tail}{b}return;\n{y}{i}}\n{rest}{o}}\n{end}"
+    }
+  ],
+  "children": {
+    "all": "guarded_endless_loop_flag_exit_while",
+    "require_all_sites": true
+  }
+}
