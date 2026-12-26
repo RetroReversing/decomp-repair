@@ -232,7 +232,27 @@ fn address_reads(part: &View, symbol: &[char]) -> Option<Vec<(usize, usize)>> {
         if written.match_at(slice_from(body, end), 0).is_some() || taken.search(slice(body, 0, start), 0).is_some() { return None; }
         spans.push((start, end));
     }
+    spans.extend(super::float_literal_global::placed_reads(part, symbol, "f64|double")?);
     if spans.is_empty() { None } else { Some(spans) }
+}
+
+/// `0.0` for a raw pool pair whose word is zero: it may be a variable, so only beside another raw double that is plainly a
+/// constant (a pow() whose pool holds 0.0 three times, never stored to).
+fn raw_zero(symbol: &[char], word: i128, asm: &[char], words: &[(Text, i128)]) -> Option<String> {
+    let constant = |(s, w): &(Text, i128)| literal(*w).is_some() && raw_double_loads(s, asm);
+    (word == 0 && raw_double_loads(symbol, asm) && words.iter().any(constant)).then(|| "0.0".to_string())
+}
+
+/// Every raw double read of the function as its literal, for `float_literal_global`'s child with both kinds.
+pub(crate) fn raw_edits(part: &View, asm: &[char], words: &[(Text, i128)]) -> Vec<Edit> {
+    let mut out: Vec<Edit> = vec![];
+    for (symbol, word) in words {
+        let Some(text) = literal(*word).or_else(|| raw_zero(symbol, *word, asm, words)) else { continue };
+        if raw_double_loads(symbol, asm) {
+            out.extend(address_reads(part, symbol).unwrap_or_default().into_iter().map(|(s, e)| (s, e, cs(&text))));
+        }
+    }
+    out
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], words: &[(Text, i128)]) -> Vec<(String, Text)> {
@@ -248,7 +268,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     sorted.truncate(SCAN);
     for &(ref symbol, ref word) in &sorted {
         if fullmatch(&[&cs(IDENT)], 0, symbol).is_none() || symbol == name { continue; }
-        let Some(text) = literal(*word) else { continue };
+        let Some(text) = literal(*word).or_else(|| raw_zero(symbol, *word, asm, words)) else { continue };
         if raw_double_loads(symbol, asm) {
             if let Some(spans) = address_reads(&part, symbol) {
                 let text = cs(&text);
