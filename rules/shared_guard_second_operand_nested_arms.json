@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "shared_guard_second_operand_nested_arms",
+  "description": "A three-way chain whose first test is a conjunction and whose second test repeats its last operand, `if (a != 0 && b < 0) { X } else if (b < 0) { Y } else { Z }`, written as nested tests with Z in both arms, `if (a != 0) { if (b < 0) { X } else { Z } } else { if (b < 0) { Y } else { Z } }`. GCC works out the conjunction of two sign tests without a branch (`sltu; srl 31; and; beqz`, and in a loop hoists `a != 0` into a frame word), where the target tests each on its own (`beqz $fp; nop; bgez $s0`, then `bgez $s0` again for the other arm); jump.c merges the two copies of Z into one. An N64 function that builds a tree of objects from a table and attaches each to its parent (KMC GCC 2.7.2 -O2): 1032 -> 0.",
+  "families": [
+    "shared_guard_second_operand_nested_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>(?:[^&|;{}()]|@PARENS@)+?)\\s*&&\\s*(?P<b>(?:[^&|;{}()]|@PARENS@)+?)\\s*\\)\\s*\\{(?P<x>@BODY@)\\}\\s*else\\s+if\\s*\\(\\s*(?P=b)\\s*\\)\\s*\\{(?P<y>@BODY@)\\}\\s*else\\s*\\{(?P<z>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "^b[gl][te]zl? (?P<r>\\$\\w+), [\\s\\S]*?\\nb[gl][te]zl? (?P=r), "
+        }
+      ],
+      "replace": "{lead}if ({a}) {\n{lead}if ({b}) {{x}} else {{z}}\n{lead}} else {\n{lead}if ({b}) {{y}} else {{z}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "shared_guard_second_operand_nested_arms"
+  }
+}
