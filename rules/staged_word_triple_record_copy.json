@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "staged_word_triple_record_copy",
+  "description": "A search's staging block for three words copied between two records, `{ __typeof__((q[1]) + 0) t = q[1]; d[0] = q[0]; d[1] = t; } d[2] = q[2];` (or the first word staged, its stores fenced): one record assignment. GCC 2.7.2 copies a 12-byte record with three loads then three stores (`lw $v0; lw $v1; lw $a0; sw; sw; sw`), which three statements only imitate.",
+  "families": ["staged_word_triple_record_copy", "staged_word_triple_record_copy_one"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*__typeof__\\s*@PARENS@\\s*(?P<t>@IDENT@)\\s*=\\s*\\(\\*\\((?:s32|u32) \\*\\)\\(\\((?:s8|u8|char) \\*\\)\\s*(?P<q>@IDENT@) \\+ 4\\)\\)\\s*;\\s*(?P<d>@IDENT@)\\[0\\]\\s*=\\s*\\(\\*\\((?:s32|u32) \\*\\)\\(\\((?:s8|u8|char) \\*\\)\\s*(?P=q) \\+ 0\\)\\)\\s*;\\s*(?P=d)\\[1\\]\\s*=\\s*(?P=t)\\s*;\\s*\\}\\s*(?P=d)\\[2\\]\\s*=\\s*\\(\\*\\((?:s32|u32) \\*\\)\\(\\((?:s8|u8|char) \\*\\)\\s*(?P=q) \\+ 8\\)\\)\\s*;",
+      "where": [
+        {"declared_as": {"group": "d", "type": "(?:s32|u32) \\[3\\]"}},
+        {"asm_matches": "^lw (?P<a>\\$\\w+), 0x0\\((?P<b>\\$\\w+)\\)\\nlw (?P<c>\\$\\w+), 0x4\\((?P=b)\\)\\nlw (?P<e>\\$\\w+), 0x8\\((?P=b)\\)\\nsw (?P=a), \\w+\\(\\$sp\\)$"}
+      ],
+      "declare_above": "typedef struct { s32 v[3]; } WordTriple;",
+      "replace": "{lead}*(WordTriple *){d} = *(WordTriple *){q};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*__typeof__\\s*@PARENS@\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<s>@IDENT@)\\[0\\]\\s*;\\s*(?:do\\s*\\{\\s*)?\\(\\*\\((?:s32|u32) \\*\\)\\(\\((?:s8|u8|char) \\*\\)\\s*(?P<q>@IDENT@) \\+ 4\\)\\)\\s*=\\s*(?P=s)\\[1\\]\\s*;\\s*\\(\\*\\((?:s32|u32) \\*\\)\\(\\((?:s8|u8|char) \\*\\)\\s*(?P=q) \\+ 0\\)\\)\\s*=\\s*(?P=t)\\s*;\\s*(?:\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*)?\\}\\s*\\(\\*\\((?:s32|u32) \\*\\)\\(\\((?:s8|u8|char) \\*\\)\\s*(?P=q) \\+ 8\\)\\)\\s*=\\s*(?P=s)\\[2\\]\\s*;",
+      "where": [
+        {"declared_as": {"group": "s", "type": "(?:s32|u32) \\[3\\]"}},
+        {"asm_matches": "^sw (?P<a>\\$\\w+), 0x0\\((?P<b>\\$\\w+)\\)\\nsw \\$\\w+, 0x4\\((?P=b)\\)\\nsw \\$\\w+, 0x8\\((?P=b)\\)$"}
+      ],
+      "declare_above": "typedef struct { s32 v[3]; } WordTriple;",
+      "replace": "{lead}*(WordTriple *){q} = *(WordTriple *){s};"
+    }
+  ],
+  "children": {"all": "staged_word_triple_record_copy", "each": {"family": "staged_word_triple_record_copy_one", "when_sites_over": 1, "max": 6}}
+}

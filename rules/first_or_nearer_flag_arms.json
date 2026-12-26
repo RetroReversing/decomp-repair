@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "first_or_nearer_flag_arms",
+  "description": "A nearest-so-far search that m2c drafts as `if (CALL && ((t = f(..), (found == 0)) || (found = 1, ((t < best) != 0)))) { best = t; ..; found = 1; }`: two arms with the same body and the flag set once after them, `if (found == 0) { .. } else if (t < best) { .. } found = 1;`. GCC 2.7.2 merges the bodies into one and keeps `beqz found; slt; beqz` with the flag's `li 1` in the second branch's slot, where an `||` becomes `sltiu; or`.",
+  "families": ["first_or_nearer_flag_arms"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<c>@PARENS@)\\s*&&\\s*\\(\\s*\\(\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<f>@IDENT@\\s*@PARENS@)\\s*,\\s*\\(\\s*(?P<g>@IDENT@)\\s*==\\s*0\\s*\\)\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=g)\\s*=\\s*1\\s*,\\s*\\(\\s*\\(\\s*(?P=t)\\s*(?P<op><|>|<=|>=)\\s*(?P<b>@IDENT@)\\s*\\)\\s*!=\\s*0\\s*\\)\\s*\\)\\s*\\)\\s*\\)\\s*\\{(?P<body>[^{}]*?)[ \\t]*(?P=g)\\s*=\\s*1\\s*;\\s*\\}",
+      "where": [
+        {"asm_matches": "^slt \\$\\w+, \\$\\w+, \\$\\w+\\nbeqz \\$\\w+, \\S+\\naddiu \\$s\\d, \\$zero, 0x1$"}
+      ],
+      "replace": "{lead}if {c} {\n{lead}    {t} = {f};\n{lead}    if ({g} == 0) {{body}\n{lead}    } else if ({t} {op} {b}) {{body}\n{lead}    }\n{lead}    {g} = 1;\n{lead}}"
+    }
+  ],
+  "children": {"all": "first_or_nearer_flag_arms"}
+}
