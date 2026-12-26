@@ -1,0 +1,135 @@
+{
+  "schema": 1,
+  "id": "guarded_goto_parameter_cursor_for",
+  "description": "m2c's guarded goto loop over fixed-size records whose cursor is a copy of a `void *` parameter, `c = p + K; v = *(s32 *)(p + K); n = 0; if ((v != A) && (v != B)) { L: BODY c += K; w = *c; if ((w != A) && (w != B)) { goto L; } }`, written as `n = 0; for (p += K; *p != A && *p != B; p += K) { BODY }`: the source steps the parameter itself. A cursor of its own keeps the parameter's register busy and the loop's tail apart. One or two end values, the second also tested by m2c in a nested `if`. Case: a GBA function with one such loop in each arm of a two-way dispatch (GCC 3.0 -Os): 1165 -> 0, both loops at once.",
+  "families": [
+    "guarded_goto_parameter_cursor_for",
+    "guarded_goto_parameter_cursor_for_one"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 93,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>@IDENT@) = (?:\\([^()\\n]*\\) ?)?\\(?(?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)?;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?:\\*\\((?P<t>\\w+) \\*\\)\\(\\(s8 \\*\\)\\(?(?P=p)\\)? \\+ (?P=k)\\)|M2C_FIELD\\((?P=p), (?P<u>\\w+) \\*, (?P=k)\\));[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*if \\(\\(?(?P=v) != (?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+))[uU]?\\)? && \\(?(?P=v) != (?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+))[uU]?\\)?\\) \\{[ \\t]*\\n[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue)\\b|\\w:)[\\s\\S])+?)^[ \\t]*(?P=c) \\+= (?P=k);[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = \\*(?P=c);[ \\t]*\\n[ \\t]*if \\(\\(?(?P=w) != (?P=a)[uU]?\\)? && \\(?(?P=w) != (?P=b)[uU]?\\)?\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?P<e>\\w+) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "void \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{p}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*{c}\\b",
+          "replace": "*({type_of:e} *){p}"
+        }
+      ],
+      "replace": "{mid}{i}for ({p} += {k}; *({type_of:e} *){p} != {a} && *({type_of:e} *){p} != {b}; {p} += {k}) {\n{body}{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>@IDENT@) = (?:\\([^()\\n]*\\) ?)?\\(?(?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)?;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?:\\*\\((?P<t>\\w+) \\*\\)\\(\\(s8 \\*\\)\\(?(?P=p)\\)? \\+ (?P=k)\\)|M2C_FIELD\\((?P=p), (?P<u>\\w+) \\*, (?P=k)\\));[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*if \\(\\(?(?P=v) != (?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+))[uU]?\\)? && \\(?(?P=v) != (?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+))[uU]?\\)?\\) \\{[ \\t]*\\n[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue)\\b|\\w:)[\\s\\S])+?)^[ \\t]*(?P=c) \\+= (?P=k);[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = \\*(?P=c);[ \\t]*\\n[ \\t]*if \\((?P=w) != (?P=a)[uU]?\\) \\{\\s*if \\((?P=w) == (?P=b)[uU]?\\) \\{\\s*\\} else \\{\\s*goto (?P=l);\\s*\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?P<e>\\w+) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "void \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{p}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*{c}\\b",
+          "replace": "*({type_of:e} *){p}"
+        }
+      ],
+      "replace": "{mid}{i}for ({p} += {k}; *({type_of:e} *){p} != {a} && *({type_of:e} *){p} != {b}; {p} += {k}) {\n{body}{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>@IDENT@) = (?:\\([^()\\n]*\\) ?)?\\(?(?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)?;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?:\\*\\((?P<t>\\w+) \\*\\)\\(\\(s8 \\*\\)\\(?(?P=p)\\)? \\+ (?P=k)\\)|M2C_FIELD\\((?P=p), (?P<u>\\w+) \\*, (?P=k)\\));[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [^;{}\\n]*;[ \\t]*\\n)?)[ \\t]*if \\((?P=v) != (?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+))[uU]?\\) \\{[ \\t]*\\n[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue)\\b|\\w:)[\\s\\S])+?)^[ \\t]*(?P=c) \\+= (?P=k);[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = \\*(?P=c);[ \\t]*\\n[ \\t]*if \\((?P=w) != (?P=a)[uU]?\\) \\{\\s*goto (?P=l);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?P<e>\\w+) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "void \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{p}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*{c}\\b",
+          "replace": "*({type_of:e} *){p}"
+        }
+      ],
+      "replace": "{mid}{i}for ({p} += {k}; *({type_of:e} *){p} != {a}; {p} += {k}) {\n{body}{i}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_goto_parameter_cursor_for",
+    "each": {
+      "family": "guarded_goto_parameter_cursor_for_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
