@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "arm_nested_at_least_bound_local_before_if",
+  "description": "A `>=` test against a constant inside a positive-value test, `if (v > 0) { if (v >= 0x70) {`, where the target compares with the constant as written (`cmp r3, #0x70; blt`): GCC folds `v >= 0x70` to `v > 0x6F` (`cmp r3, #0x6F; ble`) unless the constant is in a local set before the outer `if`: `s32 bound_v = 0x70; if (v > 0) { if (v >= bound_v) {`. Case: a 90-instruction GBA scroll-position function (GCC 3.0), one of the steps from m2c's draft to 0, 350 -> 0 as the last one.",
+  "families": [
+    "arm_nested_at_least_bound_local_before_if"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 189,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<outer>[^;{}\\n]+)\\) \\{\\n(?P<inner>[ \\t]*)if \\((?P<var>@IDENT@) >= (?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\) \\{",
+      "where": [
+        {
+          "asm_matches": "(?i)^cmp r\\d+, #{k}\\n(?:blt|bge) "
+        }
+      ],
+      "replace": "{lead}s32 bound_{var} = {k};\n{lead}if ({outer}) {\n{inner}if ({var} >= bound_{var}) {"
+    }
+  ],
+  "children": {
+    "all": "arm_nested_at_least_bound_local_before_if"
+  }
+}
