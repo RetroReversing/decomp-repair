@@ -535,12 +535,13 @@ impl<'a> Parser<'a> {
                 dims.push(self.length()?);
             }
             self.need(")")?;
-            if self.is("[") {
-                return None; // a pointer to an array
+            // a function's parameters, or the sides of the array a pointer is to: `f32 (*m)[3]`
+            let from = self.i;
+            self.i = self.closing(self.i)? + 1;
+            while self.is("[") && matches!(self.t[from].0, T::P("[")) {
+                self.i = self.closing(self.i)? + 1;
             }
-            let end = self.closing(self.i)?;
-            let args = self.raw(self.i, end + 1);
-            self.i = end + 1;
+            let args = self.raw(from, self.i);
             let base = if ty.ptr > 0 { format!("{} {}", ty.base, "*".repeat(ty.ptr)) } else { ty.base };
             return Some((Ty { base, quals: ty.quals, ptr: stars, dims, func: Some(args) }, name));
         }
@@ -713,6 +714,9 @@ impl<'a> Parser<'a> {
                     self.need(")")?;
                     let address = E::Bin("+", Box::new(E::Cast(Ty::to("s8"), Box::new(base))), Box::new(k));
                     E::Un("*", Box::new(E::Cast(ty, Box::new(address))))
+                } else if let Some(kind) = builtin(&w).filter(|_| self.is("(")) {
+                    self.unit.globals.insert(w.clone(), Ty { func: Some(String::new()), ..Ty::of(kind) });
+                    E::Id(w)
                 } else if w == "M2C_BITWISE" || w.starts_with("__builtin") && w != "__builtin_memcpy" || w == "asm" || w == "__asm__" || w == "M2C_ERROR" {
                     return None;
                 } else {
@@ -760,7 +764,16 @@ impl<'a> Parser<'a> {
     }
 
     fn variables(&mut self, storage: String) -> Option<Vec<Var>> {
-        let base = self.base_type()?;
+        let mut base = self.base_type()?;
+        // a local of a record without a tag is written with the record, `struct { f32 m[9]; } m;`: the made-up name means
+        // nothing in C
+        if let Some(text) = self.unit.unnamed.get(&base.base) {
+            let kind = base.base.split(' ').next().unwrap_or_default();
+            let spelled = format!("{kind} {}", text[base.base.len()..].trim_matches([' ', ';']));
+            let record = self.unit.records.get(&base.base)?.clone();
+            self.unit.records.insert(spelled.clone(), record);
+            base.base = spelled;
+        }
         let mut out = vec![];
         while !self.eat(";") {
             let (ty, name) = self.declarator(base.clone())?;
@@ -1089,7 +1102,11 @@ pub fn asg(a: E, b: E) -> S {
     S::Expr(E::Asg("=", Box::new(a), Box::new(b)))
 }
 pub fn cast(t: Ty, a: E) -> E {
-    E::Cast(t, Box::new(a))
+    match a {
+        // the same cast twice is one
+        E::Cast(u, x) if u == t => E::Cast(t, x),
+        a => E::Cast(t, Box::new(a)),
+    }
 }
 
 /// `!e`, by turning the comparison round where that is one.
@@ -1365,7 +1382,41 @@ pub fn subst(e: E, name: &str, by: &E) -> E {
 }
 
 /// Reads the header's and the source's declarations and the function `name`.
+/// What the compiler's own functions a source calls by name return.
+fn builtin(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "__builtin_fabsf" | "__builtin_sqrtf" => "f32",
+        "__builtin_fabs" | "__builtin_sqrt" => "f64",
+        "__builtin_abs" => "s32",
+        _ => return None,
+    })
+}
+
+/// The source with the function's body written as `body`. A record the function declares inside itself, with a tag, goes
+/// above the definition: the tree has no place for it.
+pub fn rewritten(source: &[char], unit: &Unit, func: &Func, body: &[S]) -> Vec<char> {
+    let mut text = String::new();
+    print(body, 1, &mut text);
+    let opening = (func.start..func.end).find(|&k| source[k] == '{').unwrap_or(func.start);
+    let mut out = source[..func.start].to_vec();
+    for record in &unit.local {
+        out.extend(record.chars());
+        out.push('\n');
+    }
+    out.extend_from_slice(&source[func.start..=opening]);
+    out.push('\n');
+    out.extend(text.chars());
+    out.push('}');
+    out.extend_from_slice(&source[func.end..]);
+    out
+}
+
 pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)> {
+    read_up_to(source, header, name, 6000)
+}
+
+/// `read`, for a function of up to `most` statements and expressions: a module that does little with each can take more.
+pub fn read_up_to(source: &[char], header: &[char], name: &str, most: usize) -> Option<(Unit, Func)> {
     let mut unit = Unit::default();
     if let Some(t) = lex(header) {
         let mut p = Parser::new(&t, unit);
@@ -1377,6 +1428,34 @@ pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)
     }
     let t = lex(source)?;
     let mut p = Parser::new(&t, unit);
+    p.left = most;
     let f = p.file(Some(name));
     Some((p.unit, f?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::cs;
+    use super::*;
+
+    #[test]
+    fn a_local_of_a_record_without_a_tag_keeps_its_record() {
+        let source = cs("void f(void) {\n    struct { f32 m[9]; s32 n; } a, *p;\n\n    p = &a;\n    g(p->m, a.n);\n}\n");
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let mut out = String::new();
+        print(&func.body, 1, &mut out);
+        assert!(!out.contains("anon") && out.contains("struct { f32 m[9]; s32 n; } "), "{out}");
+        let S::Decl(vars) = &func.body[0] else { panic!() };
+        assert!(unit.records.contains_key(&vars[0].ty.base));
+    }
+
+    #[test]
+    fn a_body_with_its_own_record_and_a_builtin_is_written_again() {
+        let source = cs("s32 k;\nvoid f(f32 x) {\n    struct P { f32 a; };\n    struct P p;\n\n    p.a = __builtin_fabsf(x);\n    g(&p);\n}\ns32 z;\n");
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let out: String = rewritten(&source, &unit, &func, &func.body).into_iter().collect();
+        assert!(out.starts_with("s32 k;\nstruct P") && out.contains(";\nvoid f(f32 x) {\n    struct P p;"), "{out}");
+        assert!(out.contains("p.a = __builtin_fabsf(x);") && out.ends_with("}\ns32 z;\n"), "{out}");
+        assert!(read(&cs("void f(void) {\n    __builtin_trap();\n}\n"), &[], "f").is_none());
+    }
 }
