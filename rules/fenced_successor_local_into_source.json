@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "fenced_successor_local_into_source",
-  "description": "m2c's second local for a stepped value, `do { v = (u) + 1; } while (0);` with u never read again, stepped in place: `u = u + 1;` and v's later reads become u. The fence comes from an earlier search step and hides the pair from the rules that merge such locals (without the fence and with v kept the case is worse, 874). Takes a site only when the target steps a register in place by that amount. Case: an N64 wall-segment spawner drafted by m2c (KMC GCC 2.7.2 -O2, 442 instructions), 130 -> 120, and with parameter_word_store_to_store_run_head 10 -> 0, the last step from m2c's draft.",
+  "description": "m2c's second local for a stepped value, `do { v = (u) + 1; } while (0);` with u never read again, stepped in place: `u = u + 1;` and v's later reads become u. The fence comes from an earlier search step and hides the pair from the rules that merge such locals (without the fence and with v kept the case is worse, 874). Takes a site only when the target steps a register in place by that amount. Case: an N64 wall-segment spawner drafted by m2c (KMC GCC 2.7.2 -O2, 398 instructions), 130 -> 120, and with parameter_word_store_to_store_run_head 10 -> 0, the last step from m2c's draft.",
   "families": [
     "fenced_successor_local_into_source"
   ],
