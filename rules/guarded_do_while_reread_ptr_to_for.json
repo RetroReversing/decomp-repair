@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "guarded_do_while_reread_ptr_to_for",
+  "description": "A counted loop written as `i = 0; ptr = E; if (BOUND > 0) { do { BODY i++; ptr = E; } while (i < BOUND); }` (where the pointer is reloaded from the same expression before the back-edge test), restored to a plain `for`: `ptr = E; for (i = 0; i < BOUND; i++) { BODY ptr = E; }`. On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, the plain `for` produces the real `addiu $sp, -8` frame and `blez` entry guard without fake `s32 spare[2]` padding. Case: a 27-instruction N64 max-byte loop (`func_8004340C`), 560 -> 0 once `spare[2]` is removed (200 -> 0 from saved best under `-g`, 360 -> 0 overall).",
+  "families": [
+    "guarded_do_while_reread_ptr_to_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n(?P=lead)(?P<p>@IDENT@)\\s*=\\s*(?P<rhs>[^;\\n]+);[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<bound>[^\\n;]+?)\\s*>\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*do\\s*\\{[ \\t]*\\n(?P<body>[\\s\\S]*?)^[ \\t]*(?P=i)\\+\\+;\\s*\\n[ \\t]*(?P=p)\\s*=\\s*(?P=rhs);[ \\t]*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=bound)\\s*\\);[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {rhs};\n{lead}for ({i} = 0; {i} < {bound}; {i}++) {\n{body}{lead}    {p} = {rhs};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_do_while_reread_ptr_to_for"
+  }
+}
