@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "masked_flag_guard_chain_u8_inline_predicates",
+  "description": "A copy guarded by `if (v >= K) { a = 1; if ((u32)(v - B) >= N) a = 0; if (!(a & 0xFF)) { .. b = 1 or 0 from three nested tests ..; if (!(b & 0xFF)) goto skip; } }`: the original is one condition, `if (G < K || in_range() || in_state())`, whose last two terms are `static inline` predicates returning `u8`. Each inlined narrow result is a register set to 0 or 1, masked with `andi 0xFF` and tested, and each predicate loads the global again; flags in locals never keep both. The sibling for one masked bit test is masked_flag_u8_inline_predicate. KMC GCC 2.7.2 -mips3 -O2, an N64 camera start that copies three floats in some states: 1290 -> 0 in one step.",
+  "families": [
+    "masked_flag_guard_chain_u8_inline_predicates"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@);\\s*if[ \\t]*\\((?P=v)[ \\t]*>=[ \\t]*(?P<lo>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*\\{\\s*(?P<a>@IDENT@)[ \\t]*=[ \\t]*1;\\s*if[ \\t]*\\(\\(u32\\)[ \\t]*?\\((?P=v)[ \\t]*-[ \\t]*(?P<base>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*>=[ \\t]*(?P<n>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*\\{\\s*(?P=a)[ \\t]*=[ \\t]*0;\\s*\\}\\s*if[ \\t]*\\(!\\((?P=a)[ \\t]*&[ \\t]*0x[fF]{2}\\)\\)[ \\t]*\\{\\s*if[ \\t]*\\((?P=v)[ \\t]*&[ \\t]*(?P<bit>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*\\{\\s*(?P<b>@IDENT@)[ \\t]*=[ \\t]*0;\\s*if[ \\t]*\\((?P=v)[ \\t]*<[ \\t]*(?P<hi>(?:0x[0-9A-Fa-f]+|[0-9]+)[uU]?)\\)[ \\t]*\\{\\s*(?:(?P=b)[ \\t]*=[ \\t]*0;\\s*)?if[ \\t]*\\((?P<w>@IDENT@)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{\\s*(?P=b)[ \\t]*=[ \\t]*1;\\s*\\}\\s*\\}\\s*\\}\\s*else[ \\t]*\\{\\s*(?P=b)[ \\t]*=[ \\t]*0;\\s*\\}\\s*if[ \\t]*\\(!\\((?P=b)[ \\t]*&[ \\t]*0x[fF]{2}\\)\\)[ \\t]*\\{\\s*goto[ \\t]*(?P<l>@IDENT@);\\s*\\}\\s*\\}\\s*\\}(?P<body>[^{}:]*?)\\n[ \\t]*(?P=l):(?![\\s\\S]*\\b(?:(?P=v)|(?P=a)|(?P=b)|(?P=l))\\b)",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), (?P=r), 0xFF\\nb(?:eq|ne)zl? (?P=r), [^\\n]*\\n[\\s\\S]*?^andi (?P<q>\\$\\w+), (?P=q), 0xFF\\nb(?:eq|ne)zl? (?P=q), "
+        }
+      ],
+      "replace": "if ({g} < {lo} || __repair_in_range_{g}() || __repair_in_state_{g}()) {{body}\n    }\n"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_in_range_{same:g}\\s*\\(\\s*void",
+    "text": "static inline u8 __repair_in_range_{same:g}(void) { if ((u32) ({same:g} - {same:base}) < {same:n}) return 1; return 0; }\nstatic inline u8 __repair_in_state_{same:g}(void) { if (({same:g} & {same:bit}) && {same:g} < {same:hi} && {same:w} == 0) return 1; return 0; }\n"
+  },
+  "children": {
+    "all": "masked_flag_guard_chain_u8_inline_predicates"
+  }
+}
