@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_constant_switch_inline_selector",
+  "families": [
+    "m2c_goto_constant_switch_inline_selector"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<g>@IDENT@) == (?P<k1>\\w+)\\) \\{\\s*goto (?P<la>\\w+);\\s*\\}\\s*if \\((?:\\(\\s*s32\\s*\\)\\s*)?(?P=g) < (?P<n>\\w+)\\) \\{\\s*goto (?P<lb>\\w+);\\s*\\}\\s*goto (?P<lc>\\w+);\\s*(?P=lb):\\s*(?P<v>@IDENT@) = (?P<c0>\\w+);\\s*if \\((?:\\(\\s*s32\\s*\\)\\s*)?(?P=g) == (?P<k0>\\w+)\\) \\{\\s*goto (?P<j>\\w+);\\s*\\}\\s*(?P=v) = (?P<d>\\w+);\\s*goto (?P=j);\\s*(?P=lc):\\s*(?P=v) = (?P<c2>\\w+);\\s*if \\((?:\\(\\s*s32\\s*\\)\\s*)?(?P=g) == (?P<k2>\\w+)\\) \\{\\s*goto (?P=j);\\s*\\}\\s*(?P=v) = (?P=d);\\s*goto (?P=j);\\s*(?P=la):\\s*(?P=v) = (?P<c1>\\w+);\\s*\\n(?P=j):",
+      "replace": "{lead}{v} = select_{g}();"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bselect_{same:g}\\s*\\(",
+    "text": "static inline s32 select_{same:g}(void) {\n    s32 value;\n\n    switch ({same:g}) {\n    case {same:k0}: value = {same:c0}; break;\n    case {same:k1}: value = {same:c1}; break;\n    case {same:k2}: value = {same:c2}; break;\n    default: value = {same:d}; break;\n    }\n    return value;\n}\n\n"
+  },
+  "children": {
+    "all": "m2c_goto_constant_switch_inline_selector"
+  }
+}
