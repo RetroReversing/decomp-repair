@@ -7,6 +7,7 @@
 //! it is the step the register families (`shared_value_local`, `never_true_arm`, `fence_depths`) start from.
 //!
 //! `helper_call_expand` does the helpers that only return an expression.
+use super::never_true_arm::owners;
 use super::fence_depths::is_local;
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{close, finditer, re, rstrip, slice, Edit};
@@ -104,6 +105,37 @@ fn arguments(clean: &[char], open: usize) -> Option<(Vec<(usize, usize)>, usize)
         }
     }
     Some((out, end))
+}
+
+/// `*((T **) &x)`, what a parameter that took the address of a local leaves, as `x` where `x` is declared `T *`: with its address taken
+/// the local can share no register.
+fn read_directly(body: &[char], part: &View) -> Text {
+    let through = re(&format!(r"(?<![\w)\]]\s)(?<![\w)\]])\*\s*\(\s*(?:\(\s*([\w\s]+?)\s*(\*[\s*]*)\)\s*)?&\s*({IDENT})\s*\)(?!\s*(?:\[|->|\.))"));
+    let edits: Vec<Edit> = through
+        .find_all(body)
+        .iter()
+        .filter_map(|m| {
+            let name = &body[m[6]?..m[7]?];
+            let word: String = escape(name).iter().collect();
+            let declared = re(&format!(r"[;{{}}(,]\s*((?:(?:struct|unsigned|signed)\s+)*{IDENT})\s*(\**)\s*\b{word}\s*(?=[;,)=])"));
+            // the parameters too, which stand before the brace
+            let from = (0..part.opening).rev().find(|&k| matches!(part.clean[k], ';' | '}')).unwrap_or(0);
+            let d = declared.search(slice(&part.clean, 0, part.end), from)?;
+            let same = m[2].is_none_or(|s| {
+                let stars = body[m[4].unwrap()..m[5].unwrap()].iter().filter(|c| **c == '*').count();
+                text(&body[s..m[3].unwrap()]) == text(&part.clean[d[2].unwrap()..d[3].unwrap()]) && stars == d[5].unwrap() - d[4].unwrap() + 1
+            });
+            same.then(|| (m[0].unwrap(), m[1].unwrap(), name.to_vec()))
+        })
+        .collect();
+    edit(body, &edits)
+}
+
+/// `stem_N` for the call with this number, past every `stem_` the caller has: an earlier opening may have left some.
+fn numbered(stem: &str, count: usize, taken: &[char]) -> String {
+    let word: String = escape(&cs(stem)).iter().collect();
+    let most = re(&format!(r"\b{word}_(\d+)\b")).find_all(taken).iter().filter_map(|m| taken[m[2]?..m[3]?].iter().collect::<String>().parse::<usize>().ok()).max();
+    format!("{stem}_{}", most.unwrap_or(0) + count + 1)
 }
 
 /// The declarations a block starts with, and its statements with their initialisers as assignments.
@@ -225,13 +257,13 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
     for n in &h.names {
         let word: String = escape(n).iter().collect();
         if re(&format!(r"\b{word}\b")).search(taken, 0).is_some() || count > 0 {
-            names.push((n.clone(), cs(&format!("{}_{}", n.iter().collect::<String>(), count + 1))));
+            names.push((n.clone(), cs(&numbered(&n.iter().collect::<String>(), count, taken))));
         }
     }
     let mut binds = String::new();
     for ((kind, name, set), &(s, e)) in h.params.iter().zip(&args) {
         let arg: String = part.source[s..e].iter().collect::<String>().trim().to_string();
-        let simple = re(&format!(r"&?{IDENT}\Z|0[xX][0-9a-fA-F]+\Z|\d+\Z")).match_at(&cs(&arg), 0).is_some();
+        let simple = re(&format!(r"(?:\(\s*[\w\s]+\*[\s*]*\)\s*)?&\s*{IDENT}\Z|{IDENT}\Z|0[xX][0-9a-fA-F]+\Z|\d+\Z")).match_at(&cs(&arg), 0).is_some();
         if plain && simple && !set {
             names.retain(|n| n.0 != *name);
             // the name the argument has may be a local of the helper: that one is renamed below, before this
@@ -245,6 +277,9 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
     for (from, to) in &names {
         body = rename(&body, from, to);
         result = result.map(|r| rename(&r, from, to));
+    }
+    if plain {
+        (body, result) = (read_directly(&body, part), result.map(|r| read_directly(&r, part)));
     }
     let mut body: String = body.iter().collect::<String>().trim().to_string();
     let mut above = vec![];
@@ -305,14 +340,14 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
             return None;
         }
         let (kind, name): (String, String) = (clean[start..m[3]?].iter().collect(), clean[m[4]?..m[5]?].iter().collect());
-        let own = (count + 1..).map(|n| format!("result_{n}")).find(|n| re(&format!(r"\b{n}\b")).search(taken, 0).is_none())?;
+        let own = numbered("result", count, taken);
         return with(vec![
             (part.opening + 1, part.opening + 1, cs(&format!("\n    {}{}{own};", h.kind, if h.kind.ends_with('*') { "" } else { " " }))),
             (start, m[7]?, cs(&format!("{kind}{name}; {{ {binds}{body} {own} = {result}; }} {name} ="))),
             (at, end, cs(&own)),
         ]);
     }
-    let own = (count + 1..).map(|n| format!("result_{n}")).find(|n| re(&format!(r"\b{n}\b")).search(taken, 0).is_none())?;
+    let own = numbered("result", count, taken);
     // the one statement of a loop or an arm: a block of its own
     let (from, more) = if lead_from != start { ("{ ", " }") } else { ("", "") };
     with(vec![
@@ -323,7 +358,12 @@ fn opened(part: &View, h: &Helper, at: usize, open: usize, count: usize, plain: 
     ])
 }
 
+/// The calls in the function first, then those its own static helpers make.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    owners(source, name).iter().flat_map(|owner| owned(source, owner)).take(LIMIT).collect()
+}
+
+fn owned(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let mut calls: Vec<(Text, usize, usize)> = vec![];
@@ -448,6 +488,26 @@ mod tests {
         assert!(out.iter().any(|t| t.contains("{ u32 k; u32 n; a = x; k = 3; n = a->n; if (n) a = a->next + k; }")), "{out:#?}");
         // the argument is the local itself: its old value is still read
         assert!(!out.iter().any(|t| t.contains("{ x = x;")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_local_whose_address_was_passed_is_read_itself() {
+        let pick = "static inline u16 *at(u16 **s, u32 *b) {\n    u16 *e;\n    e = *s;\n    if (e) e = (u16 *) (*e + *b);\n    return e;\n}\n";
+        let out = all(&format!("extern s32 D;\n{pick}void f(u16 *a) {{\n    u16 *x; u8 *w;\n    x = at((u16 **)&a, (u32 *)&D);\n    g(x);\n    x = at((u16 **)&w, (u32 *)&D);\n    g(x);\n}}\n"));
+        assert!(out.iter().any(|t| t.contains("{ x = a;\n    if (x) x = (u16 *) (*x + *((u32 *)&D)); }")), "{out:#?}");
+        assert!(!out.iter().any(|t| t.contains("= w;")), "another type stays: {out:#?}");
+    }
+
+    #[test]
+    fn a_second_opening_does_not_take_a_name_of_the_first() {
+        let source = format!("{PICK}static inline void both(T *p) {{\n    T *q;\n    q = pick(p, 3);\n    g(q);\n}}\nvoid f(T *p) {{\n    both(p);\n    both(p->next);\n}}\n");
+        let once = all(&source);
+        let once = once.iter().find(|t| t.contains("T *p_1 = p;") && t.contains("T *p_2 = p->next;")).unwrap();
+        for text in all(once) {
+            for n in 1..9 {
+                assert!(!text.contains(&format!("T *p_{n} = p_{n};")), "{text}");
+            }
+        }
     }
 
     #[test]
