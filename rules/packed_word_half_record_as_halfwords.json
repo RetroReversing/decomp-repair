@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "packed_word_half_record_as_halfwords",
+  "description": "A six-byte record a search spelled as a packed word and a halfword, `typedef struct { u32 w; } __attribute__((packed)) U4; typedef struct { U4 w; s16 h; } Pkt;`, to get the target's `lwl`/`lwr` and `lh` for one assignment, `G = H;`. The game's record has only halfwords and bytes (libultra's OSContPad: `u16 button; s8 stick_x; s8 stick_y; u8 errno;`), whose alignment of 2 gives the same moves without the block-copy frame the packed member leaves (KMC GCC 2.7.2: 16 bytes too many). Its first member is a halfword, so a mask on the packed word, `H.w.w & 0x1000`, which reads the record's second halfword, becomes `H.first & 0x1000`: the target reads `0x0` of the record's address. Case: a 51-instruction N64 controller-pak check (KMC GCC 2.7.2 -O2 -mips3): 258 -> 0.",
+  "families": [
+    "packed_word_half_record_as_halfwords"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<first>typedef struct\\s*\\{\\s*(?:u32|s32) (?P<w>@IDENT@);\\s*\\}\\s*__attribute__\\s*\\(\\(\\s*(?:__)?packed(?:__)?\\s*\\)\\)\\s*(?P<u>@IDENT@);\\s*)typedef struct\\s*\\{\\s*(?P=u) (?P<m>@IDENT@);\\s*(?P<ht>[su]16) (?P<h>@IDENT@);\\s*\\}\\s*(?P<rec>@IDENT@);",
+      "replace": "{first}typedef struct { u16 first; u16 second; {ht} {h}; } {rec};"
+    },
+    {
+      "in": "body",
+      "match": "\\b(?P<g>@IDENT@)\\.@SAME:m@\\.@SAME:w@ & (?P<k>0x[0-9A-Fa-f]{1,4}|\\d{1,4})\\b",
+      "replace": "{g}.first & {k}",
+      "where": [
+        {
+          "asm_matches": "^lhu \\$\\w+, (?:0x0|0)?\\(\\$\\w+\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "packed_word_half_record_as_halfwords"
+  }
+}
