@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_vector_copy_scalars_joined",
+  "description": "A three-float frame record copied into three frame scalars whose names say they lie side by side, `sp38 = sp18.x; sp3C = sp18.y; sp40 = sp18.z;` with `f32 sp38; f32 sp3C; f32 sp40;`, written as the record copy, `sp38 = sp18;`, the three scalars one record. A halfword m2c kept in one of them where the slot is used again for a halfword vector, `sp38 = (s16) (s32) (e); sp3C = (s16) (s32) (f);`, is stored through the record's address as the halfword it is. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1035-instruction N64 actor movement update: 9549 -> 7630, after m2c_split_frame_vector_joined.",
+  "families": [
+    "m2c_frame_vector_copy_scalars_joined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 31,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>sp(?P<a>[0-9A-F]+)) = (?P<v>@IDENT@)\\.x;\\s*(?P<q>sp[0-9A-F]+) = (?P=v)\\.y;\\s*(?P<r>sp[0-9A-F]+) = (?P=v)\\.z;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<t>FrameVec3|V3|Vec3|Vec3f|FrameVector)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "f32"
+          }
+        }
+      ],
+      "required": true,
+      "replace": "{i}{p} = {v};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\b{p} = \\(s16\\) \\(s32\\)",
+          "replace": "*(s16 *) &{p} =",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\bsp{=hex(a) + 4:X} = \\(s16\\) \\(s32\\)",
+          "replace": "((s16 *) &{p})[2] =",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "\\bf32 {p};[^\\n]*\\n[ \\t]*f32 sp{=hex(a) + 4:X};[^\\n]*\\n[ \\t]*f32 sp{=hex(a) + 8:X};",
+          "replace": "{type_of:t} {p};"
+        }
+      ],
+      "must_vanish": [
+        "q",
+        "r"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_vector_copy_scalars_joined"
+  }
+}

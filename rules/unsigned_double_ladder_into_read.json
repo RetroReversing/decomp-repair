@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unsigned_double_ladder_into_read",
-  "description": "An unsigned argument or local converted to float by hand: `d = (f64) x; if (x < 0) { d += K; }` followed by the one statement that reads `(f32) d` (K is the 2^32 constant the target loads with ldc1) is `(f32) (u32) x` written where it is read, the double temporary no longer assigned. unsigned_double_bias_fold keeps the temporary, which scores the same and stops a greedy chain. Case: a 136-instruction KMC GCC 2.7.2 -O2 -g effect target placement, both ladders folded: 4547 -> 2445. Then stack_value_run_array and two more families reached 0.",
+  "description": "An unsigned argument or local converted to float by hand: `d = (f64) x; if (x < 0) { d += K; }` followed by the one statement that reads `(f32) d` (K is the 2^32 constant the target loads with ldc1) is `(f32) (u32) x` written where it is read, the double temporary no longer assigned. unsigned_double_bias_fold keeps the temporary, which scores the same and stops a greedy chain. Case: a 136-instruction KMC GCC 2.7.2 -O2 -g effect target placement, both ladders folded: 4547 -> 2445. Then stack_value_run_array and two more families reached 0. Also with one other statement between the conversion and its test, with two ladders of one value interleaved, with the read in an `if` test, and for `x * 2`, whose sign m2c tests as `x & 0x40000000`: in a 1035-instruction KMC actor movement update 11 of 12 `< 0` ladders fold, 7630 -> 6400.",
   "families": [
     "unsigned_double_ladder_into_read"
   ],
@@ -18,7 +18,94 @@
   ],
   "sites": [
     {
+      "match": "^[ \\t]*(?P<d>@IDENT@) = \\(f64\\) (?P<x>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P=x) < 0\\) \\{\\s*(?P=d) \\+= (?P<k>@IDENT@);\\s*\\}[ \\t]*\\n[ \\t]*(?P<e>@IDENT@) = \\(f64\\) (?P=x);[ \\t]*\\n(?P<a>[^;{}\\n]*?)\\(f32\\) (?P=d)\\b(?P<b>[^;{}\\n]*;[ \\t]*\\n)[ \\t]*if \\((?P=x) < 0\\) \\{\\s*(?P=e) \\+= (?P<j>@IDENT@);\\s*\\}[ \\t]*\\n(?P<before>[^;{}]*?)\\(f32\\) (?P=e)\\b(?P<after>[^;{}]*;)(?=(?:(?!\\b(?P=d)\\b)[\\s\\S])*?(?:\\b(?P=d)\\s*=(?!=)|\\Z))(?=(?:(?!\\b(?P=e)\\b)[\\s\\S])*?(?:\\b(?P=e)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        }
+      ],
+      "replace": "{a}(f32) (u32) {x}{b}{before}(f32) (u32) {x}{after}"
+    },
+    {
+      "match": "^[ \\t]*(?P<d>@IDENT@) = \\(f64\\) (?P<x>@IDENT@);[ \\t]*\\n(?P<mid>(?!\\s*(?P=x)\\s*[-+*/|&^]?=(?!=))(?!(?:[ \\t]*)(?:if|for|while|do|else|return|goto|switch|case|default)\\b)[^;{}\\n]+;[ \\t]*\\n)[ \\t]*if \\((?P=x) < 0\\) \\{\\s*(?P=d) \\+= (?P<k>@IDENT@);\\s*\\}[ \\t]*\\n(?P<before>[^;{}]*?)\\(f32\\) (?P=d)\\b(?P<after>[^;{}]*;)(?=(?:(?!\\b(?P=d)\\b)[\\s\\S])*?(?:\\b(?P=d)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "before",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "after",
+            "word": "{d}"
+          }
+        }
+      ],
+      "replace": "{mid}{before}(f32) (u32) {x}{after}"
+    },
+    {
       "match": "^[ \\t]*(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P<x>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*\\+=\\s*(?P<k>@IDENT@)\\s*;\\s*\\}[ \\t]*\\n(?P<before>[^;{}]*?)\\(f32\\)\\s*(?P=d)\\b(?P<after>[^;{}]*;)(?=(?:(?!\\b(?P=d)\\b)[\\s\\S])*?(?:\\b(?P=d)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "before",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "after",
+            "word": "{d}"
+          }
+        }
+      ],
+      "replace": "{before}(f32) (u32) {x}{after}"
+    },
+    {
+      "match": "^[ \\t]*(?P<d>@IDENT@) = \\(f64\\) \\((?P<x>@IDENT@) \\* 2\\);[ \\t]*\\n[ \\t]*if \\((?P=x) & 0x40000000\\) \\{\\s*(?P=d) \\+= (?P<k>@IDENT@);\\s*\\}[ \\t]*\\n(?P<before>[^;{}]*?)\\(f32\\) (?P=d)\\b(?P<after>[^;{}]*;)(?=(?:(?!\\b(?P=d)\\b)[\\s\\S])*?(?:\\b(?P=d)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "before",
+            "word": "{d}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "after",
+            "word": "{d}"
+          }
+        }
+      ],
+      "replace": "{before}(f32) (u32) ({x} * 2){after}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<d>@IDENT@) = \\(f64\\) \\((?P<x>@IDENT@) \\* 2\\);[ \\t]*\\n[ \\t]*if \\(!\\((?P=x) & 0x40000000\\)\\) \\{\\s*(?P<r>@IDENT@) = \\(f32\\) (?P=d);\\s*\\} else \\{\\s*(?P=r) = \\(f32\\) \\((?P=d) \\+ (?P<k>@IDENT@)\\);\\s*\\}(?=(?:(?!\\b(?P=d)\\b)[\\s\\S])*?(?:\\b(?P=d)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
+        }
+      ],
+      "replace": "{i}{r} = (f32) (u32) ({x} * 2);"
+    },
+    {
+      "match": "^[ \\t]*(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P<x>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*\\+=\\s*(?P<k>@IDENT@)\\s*;\\s*\\}[ \\t]*\\n(?P<before>[ \\t]*if \\([^;{}]*?)\\(f32\\)\\s*(?P=d)\\b(?P<after>[^;{}]*\\{)(?=(?:(?!\\b(?P=d)\\b)[\\s\\S])*?(?:\\b(?P=d)\\s*=(?!=)|\\Z))",
       "where": [
         {
           "asm_matches": "ldc1 \\$\\w+, %lo\\({k}\\)"
