@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_ceil_log2_loop_inline_helper",
+  "description": "m2c's copy of a power-of-two exponent helper, `n = 0; if (x != 1) { k = 1; do { n = k; k = n + 1; } while ((x >> k) != 1); } if ((1 << n) < x) { n += 1; }` (the smallest n with 1 << n >= x, a tile's mask field in a texture loader), written as a call of the `static inline` function it was inlined from, at every place at once. A pair whose results the next packet's word reads once each goes into that word (`((__ceil_log2(p->h) & 0xF) << 14) | ..`), as the SDK's tile macro takes them; staged in locals the same calls are far worse (raw draft 62777 -> 76112, in the word 52562). Parameter, counter and result are `s16`: the halfword counter's step through a temporary is what leaves `addu $a0, $v0, $zero; srav $v0, $v1, $v0; bne $v0, $a2, L; addiu $v0, $a0, 0x1` in the target, which the guard asks for. Case: the tile masks of a 1085-instruction N64 scaled sprite drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): the finished source with its twelve ladders written out as m2c writes them 38880 -> 0.",
+  "families": [
+    "m2c_ceil_log2_loop_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "srav"
+      ]
+    },
+    {
+      "asm_has": [
+        "sllv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<e>[^;=\\n]+);\\n[ \\t]*(?P<a>@IDENT@) = 0;\\n[ \\t]*if \\((?P=t) != 1\\) \\{\\n[ \\t]*(?P<k>@IDENT@) = 1;\\n[ \\t]*do \\{\\n[ \\t]*(?P=a) = (?P=k);\\n[ \\t]*(?P=k) = (?P=a) \\+ 1;\\n[ \\t]*\\} while \\(\\((?P=t) >> (?P=k)\\) != 1\\);\\n[ \\t]*\\}\\n[ \\t]*if \\(\\(1 << (?P=a)\\) < (?P=t)\\) \\{\\n[ \\t]*(?P=a) (?:\\+= 1|= (?P=a) \\+ 1);\\n[ \\t]*\\}\\n[ \\t]*(?P<u>@IDENT@) = (?P<g>[^;=\\n]+);\\n[ \\t]*(?P<b>@IDENT@) = 0;\\n[ \\t]*if \\((?P=u) != 1\\) \\{\\n[ \\t]*(?P<j>@IDENT@) = 1;\\n[ \\t]*do \\{\\n[ \\t]*(?P=b) = (?P=j);\\n[ \\t]*(?P=j) = (?P=b) \\+ 1;\\n[ \\t]*\\} while \\(\\((?P=u) >> (?P=j)\\) != 1\\);\\n[ \\t]*\\}\\n[ \\t]*if \\(\\(1 << (?P=b)\\) < (?P=u)\\) \\{\\n[ \\t]*(?P=b) (?:\\+= 1|= (?P=b) \\+ 1);\\n[ \\t]*\\}\\n(?P<m>[^{}]*?)^(?P<h>[^;{}\\n]*?)\\b(?P=a)\\b(?P<i>[^;{}\\n]*?)\\b(?P=b)\\b(?P<z>[^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<c>\\$\\w+), (?P<t>\\$\\w+), \\$zero\\nsrav (?P=t), \\$\\w+, (?P=t)\\nbne (?P=t), \\$\\w+, [^\\n]*\\naddiu (?P=t), (?P=c), 0x1$"
+        }
+      ],
+      "replace": "{m}{h}__ceil_log2({e}){i}__ceil_log2({g}){z}",
+      "drop_unused": [
+        "a",
+        "b",
+        "t",
+        "u",
+        "k",
+        "j"
+      ],
+      "must_vanish": [
+        "a",
+        "b",
+        "t",
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>@IDENT@) = 0;\\n[ \\t]*if \\((?P<x>@IDENT@) != 1\\) \\{\\n[ \\t]*(?P<k>@IDENT@) = 1;\\n[ \\t]*do \\{\\n[ \\t]*(?P=n) = (?P=k);\\n[ \\t]*(?P=k) = (?P=n) \\+ 1;\\n[ \\t]*\\} while \\(\\((?P=x) >> (?P=k)\\) != 1\\);\\n[ \\t]*\\}\\n[ \\t]*if \\(\\(1 << (?P=n)\\) < (?P=x)\\) \\{\\n[ \\t]*(?P=n) (?:\\+= 1|= (?P=n) \\+ 1);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^addu (?P<c>\\$\\w+), (?P<t>\\$\\w+), \\$zero\\nsrav (?P=t), \\$\\w+, (?P=t)\\nbne (?P=t), \\$\\w+, [^\\n]*\\naddiu (?P=t), (?P=c), 0x1$"
+        }
+      ],
+      "replace": "{l}{n} = __ceil_log2({x});",
+      "drop_unused": [
+        "k"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^static inline s16 __ceil_log2\\(",
+    "text": "static inline s16 __ceil_log2(s16 x) {\n    s16 n = 0;\n    while ((x >> n) != 1) {\n        n++;\n    }\n    if ((1 << n) < x) {\n        n++;\n    }\n    return n;\n}\n"
+  },
+  "children": {
+    "all": "m2c_ceil_log2_loop_inline_helper"
+  }
+}
