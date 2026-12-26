@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "float_parameter_two_offsets_in_place",
+  "description": "Two float locals that each start as the same parameter plus something, the first dead before the second is set (`x = arg0 + A; .. x -= C; .. y = arg0 + B; .. y ..`), written as the parameter itself changed in place from a saved copy: `t = arg0; arg0 = arg0 + A; .. arg0 = t + B; ..`, both locals gone. Taken when the target saves the argument first (`mov.d $ft0, $fa0`). KMC GCC 2.7.2 -O2 -mips3, an angle tested against two directions: 145 -> 30, then explicit_loop_backedge 25 and double_literal_global 0.",
+  "families": [
+    "float_parameter_two_offsets_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<p>@PARAM0@) \\+ (?P<a>[^;{}=]+);(?P<mid>[\\s\\S]*?\\n)(?P<lead2>[ \\t]*)(?P<y>@IDENT@) = (?P=p) \\+ (?P<b>[^;{}=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>f64|double|f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f64|double|f32|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^mov\\.[ds] \\$f\\w+, \\$fa0$"
+        }
+      ],
+      "declare": "{type_of:t} __saved_{p};",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){x}\\b",
+          "replace": "{p}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){y}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "must_vanish": [
+        "x",
+        "y"
+      ],
+      "drop_unused": [
+        "x",
+        "y"
+      ],
+      "replace": "{lead}__saved_{p} = {p};\n{lead}{p} = {p} + {a};{mid}{lead2}{p} = __saved_{p} + {b};"
+    }
+  ],
+  "children": {
+    "all": "float_parameter_two_offsets_in_place"
+  }
+}
