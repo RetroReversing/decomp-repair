@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "builtin_memcpy_to_byte_struct_copy",
+  "description": "When a `__builtin_memcpy(dst, src, N);` call (with constant hex or decimal length N) emits a library call instead of the target's inline alignment-tested dual copy loop (`or; andi 3; beqz` with `lwl`/`lwr`/`swl`/`swr` and `lw`/`sw` loops), rewrite it as a block-scoped 1-byte-aligned struct assignment `{ typedef struct { u8 b[N]; } _blk; *(_blk *)dst = *(_blk *)src; }`. On KMC GCC 2.7.2 `-O2 -g`, a struct of `u8` emits the inline dual copy loop directly (avoiding the out-of-line `memcpy` call). Case: rainbow-six `func_80062C70` (112 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `4300 -> 0` (exact match, all 122/122 lines).",
+  "families": [
+    "builtin_memcpy_to_byte_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr",
+        "swl",
+        "swr",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?:__builtin_memcpy|memcpy)\\([ \\t]*(?P<d>[^,;\\n]+?)[ \\t]*,[ \\t]*(?P<s>[^,;\\n]+?)[ \\t]*,[ \\t]*(?P<n>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\);",
+      "where": [
+        {
+          "asm_matches": "andi[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*(?:0x)?3\\n[ \\t]*beqz[ \\t]+"
+        }
+      ],
+      "replace": "{ind}{ typedef struct { u8 b[{n}]; } _blk; *(_blk *)({d}) = *(_blk *)({s}); }"
+    }
+  ],
+  "children": {
+    "all": "builtin_memcpy_to_byte_struct_copy"
+  }
+}
