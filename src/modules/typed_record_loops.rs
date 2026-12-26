@@ -1801,6 +1801,35 @@ fn both_tests(body: &mut Vec<S>) {
     }
 }
 
+/// Jumps to a label that ends a loop's body are `continue;`, or `break;` out of the switch that stands right before it.
+fn to_the_end(body: &mut Vec<S>) {
+    for s in body.iter_mut() {
+        bodies_mut(s).into_iter().for_each(to_the_end);
+        let (S::For(_, _, _, b) | S::While(_, b)) = s else { continue };
+        let Some(S::Label(l)) = b.last().cloned() else { continue };
+        fn go(b: &mut Vec<S>, l: &str, end: bool, switch: bool) {
+            let n = b.len();
+            for k in 0..n {
+                // nothing between the statement and the label
+                let last = end && (k + 1 == n || matches!(b.get(k + 1), Some(S::Label(x)) if x == l) || switch && matches!(b.get(k + 1), Some(S::Break)));
+                match &mut b[k] {
+                    S::Goto(x) if x == l => b[k] = if switch { S::Break } else { S::Continue },
+                    S::Switch(_, c) => go(c, l, false, last),
+                    S::Loop(_) | S::For(..) | S::While(..) | S::Do(..) => {}
+                    // an arm of an `if` keeps the switch it stands in
+                    s => bodies_mut(s).into_iter().for_each(|x| go(x, l, last, switch)),
+                }
+            }
+        }
+        go(b, &l, true, false);
+        let mut left = 0;
+        each(b, &mut |s| left += matches!(s, S::Goto(x) if *x == l) as usize);
+        if left == 0 {
+            b.pop();
+        }
+    }
+}
+
 /// One way out for a value worked out at each: `while (1) { v = E; if (c) break; ..; if (d) { v = E; break; } }` sets it
 /// after the loop, `if (c) { ..; return E; } rest; return E;` returns once, and a counter both arms start from zero is
 /// started in each.
@@ -3002,6 +3031,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         inline_single(&mut body, &p.cx, &keep);
     }
     both_tests(&mut body);
+    to_the_end(&mut body);
     let whole = if p.whole { word_counters(&body, p) } else { BTreeMap::new() };
     if !whole.is_empty() {
         map_body(&mut body, &mut |e| uncut(e, &p.cx, &whole));
@@ -4795,5 +4825,62 @@ void func_1(void *arg0) {
 }
 "#, "");
         assert!(made.iter().any(|t| t.contains("i < 3") && t.contains("temp_s6->unk4, ") && t.contains(" unk8[3];") && t.contains("temp_s6->unk8[i].unk0 != 1") && t.contains(".unk4[k]") && t.contains(".unkC[k] != 0") && !t.contains("var_s1")), "{made:#?}");
+    }
+
+    /// A jump out of a `switch` to the steps is `continue`; and a subscript with a whole row taken off, `p[n - n / 21 * 21]`,
+    /// stays one, though it has terms of more than an element beside the one that counts elements.
+    #[test]
+    fn jumps_to_the_steps_continue_and_remainders_subscript() {
+        let made = run(r#"extern s32 D_80200000;
+extern s32 D_80200100;
+extern s32 D_80300000[];
+void func_2(s32, s32);
+void func_1(s32 arg0) {
+    s32 *sp34;
+    s32 *sp44;
+    s32 *var_t0;
+    s32 temp_t0;
+    s32 temp_v0;
+    s32 temp_v1;
+    s32 var_s0;
+
+    var_s0 = 0;
+    if (arg0 > 0) {
+        sp34 = &D_80200000;
+        sp44 = &D_80200100;
+loop_2:
+        temp_v0 = D_80300000[var_s0];
+        switch (temp_v0) {
+        case 0:
+            func_2(var_s0, 1);
+            if (arg0 == 7) {
+                goto block_9;
+            }
+            func_2(var_s0, 2);
+            goto block_9;
+        case 1:
+            func_2(var_s0, 3);
+            break;
+        }
+        temp_v1 = temp_v0 / 21;
+        if (temp_v0 == 4) {
+            var_t0 = sp44;
+        } else {
+            var_t0 = sp34;
+        }
+        func_2(var_s0, *(var_t0 + (temp_v0 - ((temp_v1 * 0x14) + temp_v1))));
+block_9:
+        temp_t0 = var_s0 + 1;
+        sp34 += 0x15;
+        sp44 += 0x15;
+        var_s0 = temp_t0;
+        if (temp_t0 < arg0) {
+            goto loop_2;
+        }
+    }
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("continue;")) && !made[0].contains("block_9"), "{made:#?}");
+        assert!(made[0].contains("var_t0[temp_v0 - temp_v1 * 0x15]"), "{made:#?}");
     }
 }

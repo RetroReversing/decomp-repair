@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "split_remainder_byte_row_arms",
-  "description": "m2c_split_remainder_table_arms after typed_record_loops has typed the tables: a byte table's row read at a remainder, chosen by an `if`/`else`, that m2c split where jump2 had merged the arms' last instructions: `if (C) { a = E1; q = E1 / 21; t = (s8 *) &T1[i]; } else { .. &T2[i]; } v = *(t + (a - (q * 20 + q)));`, written as the whole read in each arm, `if (C) { v = T1[i][(E1) % 21 + (21 - 1 - 20) * ((E1) / 21)]; } else { v = T2[i][..]; }`. The second term is a constant zero that folds away when the multiplier is the divisor less one, and keeps the child the same program when it isn't. Both tables must be declared with the pointer's own byte type, and the split's locals be read nowhere else. Case: a 982-instruction N64 menu input handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), the last of three `switch` cases that share one call, 20243 -> 17968.",
+  "description": "m2c_split_remainder_table_arms after typed_record_loops has typed the tables: a byte table's row read at a remainder, chosen by an `if`/`else`, that m2c split where jump2 had merged the arms' last instructions: `if (C) { a = E1; q = E1 / 21; t = (s8 *) &T1[i]; } else { .. &T2[i]; } v = *(t + (a - (q * 20 + q)));`, written as the whole read in each arm, `if (C) { v = T1[i][(E1) % 21 + (21 - 1 - 20) * ((E1) / 21)]; } else { v = T2[i][..]; }`. The second term is a constant zero that folds away when the multiplier is the divisor less one, and keeps the child the same program when it isn't. Both tables must be declared with the pointer's own byte type, and the split's locals be read nowhere else. Case: a 982-instruction N64 menu input handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), the last of three `switch` cases that share one call, 20243 -> 17968. The module now folds the product and subscripts the pointer, `v = t[a - q * 0x15];`: the second site, where the term is zero when the factor is the divisor.",
   "families": [
     "split_remainder_byte_row_arms"
   ],
@@ -20,6 +20,34 @@
     {
       "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P<a>@IDENT@)\\s*=\\s*(?P<e1>[^{};]+?);\\s*(?P<q>@IDENT@)\\s*=\\s*(?P=e1)\\s*/\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*\\((?P<ty>s8|u8) \\*\\)\\s*&(?P<r1>(?P<g1>@IDENT@)\\[[^{};()]+?\\])\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=a)\\s*=\\s*(?P<e2>[^{};]+?);\\s*(?P=q)\\s*=\\s*(?P=e2)\\s*/\\s*(?P=n)\\s*;\\s*(?P=t)\\s*=\\s*\\((?P=ty) \\*\\)\\s*&(?P<r2>(?P<g2>@IDENT@)\\[[^{};()]+?\\])\\s*;\\s*\\}\\s*(?P<v>(?!(?:(?P=a)|(?P=q)|(?P=t))\\b)@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*(?P=t)\\s*\\+\\s*\\(\\s*(?P=a)\\s*-\\s*\\(\\s*(?P=q)\\s*\\*\\s*(?P<w>0x[0-9A-Fa-f]+|\\d+)\\s*\\+\\s*(?P=q)\\s*\\)\\s*\\)\\s*\\)\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=q)|(?P=t))\\b)",
       "replace": "{lead}if ({c:strip}) {\n{lead}    {v} = {r1}[({e1}) % {n} + ({n} - 1 - {w}) * (({e1}) / {n})];\n{lead}} else {\n{lead}    {v} = {r2}[({e2}) % {n} + ({n} - 1 - {w}) * (({e2}) / {n})];\n{lead}}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g1",
+            "type": "[su]8 \\[[^\\n]*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g2",
+            "type": "[su]8 \\[[^\\n]*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[=(,+\\-*/&|<>!\\[?]\\s*(?:{a}|{q}|{t})\\b(?!\\s*[;,]\\s*$)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "a",
+        "q",
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{\\s*(?P<a>@IDENT@)\\s*=\\s*(?P<e1>[^{};]+?);\\s*(?P<q>@IDENT@)\\s*=\\s*(?P=e1)\\s*/\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?:\\((?:s8|u8) \\*\\) )?\\((?P<ty>s8|u8) \\*\\)\\s*&(?P<r1>(?P<g1>@IDENT@)\\[[^{};()]+?\\])\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=a)\\s*=\\s*(?P<e2>[^{};]+?);\\s*(?P=q)\\s*=\\s*(?P=e2)\\s*/\\s*(?P=n)\\s*;\\s*(?P=t)\\s*=\\s*(?:\\((?:s8|u8) \\*\\) )?\\((?P=ty) \\*\\)\\s*&(?P<r2>(?P<g2>@IDENT@)\\[[^{};()]+?\\])\\s*;\\s*\\}\\s*(?P<v>(?!(?:(?P=a)|(?P=q)|(?P=t))\\b)@IDENT@)\\s*=\\s*(?P=t)\\s*\\[\\s*(?P=a)\\s*-\\s*(?P=q)\\s*\\*\\s*(?P<w>0x[0-9A-Fa-f]+|\\d+)\\s*\\]\\s*;(?![\\s\\S]*\\b(?:(?P=a)|(?P=q)|(?P=t))\\b)",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {v} = {r1}[({e1}) % {n} + ({n} - {w}) * (({e1}) / {n})];\n{lead}} else {\n{lead}    {v} = {r2}[({e2}) % {n} + ({n} - {w}) * (({e2}) / {n})];\n{lead}}",
       "where": [
         {
           "declared_as": {
