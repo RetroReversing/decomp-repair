@@ -204,6 +204,8 @@ impl Packets<'_> {
                         return Some(false);
                     }
                     run.at = at;
+                } else if !self.locals.contains_key(n) {
+                    return Some(false);
                 } else {
                     self.copies.insert(n.to_string());
                     run.copies.insert(n.to_string(), at);
@@ -327,6 +329,12 @@ impl Packets<'_> {
     /// `cur[-2] = a; cur[-1] = b;`: the packet before the cursor written anew, as a step back and a packet.
     fn rewound(&self, body: &mut Vec<S>) {
         for s in body.iter_mut() {
+            // `cur += 8;` is a step like the others
+            if let S::Expr(E::Asg("+=", n, k)) = s {
+                if matches!(&**n, E::Id(n) if n == self.cursor) {
+                    *s = asg(id(self.cursor), bin("+", id(self.cursor), (**k).clone()));
+                }
+            }
             for b in bodies_mut(s) {
                 self.rewound(b);
             }
@@ -365,7 +373,16 @@ impl Packets<'_> {
         let mut held: BTreeMap<String, E> = open.as_ref().map(|r| r.constants.clone()).unwrap_or_default();
         let mut rest: VecDeque<S> = body.to_vec().into();
         while let Some(s) = rest.pop_front() {
-            let s = &s;
+            // `G = t;` of a copy that is where the cursor is now keeps the cursor
+            let kept = match (&open, &s) {
+                (Some(run), S::Expr(E::Asg("=", a, v))) if self.place(run, a).is_none() => match (sets(&s), &**v) {
+                    (Some((n, _)), _) if n == self.cursor || self.locals.contains_key(n) => None,
+                    (_, E::Id(n)) if run.copies.get(n) == Some(&run.at) && !run.copies.keys().any(|n| uses(a, n)) => Some(asg((**a).clone(), id(self.cursor))),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let s = &kept.unwrap_or(s);
             if let Some(run) = &open {
                 held = run.constants.clone();
             }
@@ -429,7 +446,7 @@ impl Packets<'_> {
                 }
                 let starts = match s {
                     S::Expr(E::Asg("=", a, v)) => match &**a {
-                        E::Id(_) => self.address(&fresh, v).is_some_and(|at| at >= 0) || self.steps(v),
+                        E::Id(n) => (n == self.cursor || self.locals.contains_key(n)) && self.address(&fresh, v).is_some_and(|at| at >= 0) || self.steps(v),
                         a => self.place(&fresh, a).is_some(),
                     },
                     _ => false,
@@ -771,6 +788,12 @@ mod tests {
         assert!(found[0].contains("w1 = (s32) &A;") && found[0].contains("w1 = (s32) &B;"), "{}", found[0]);
         assert_eq!(found[0].matches("0xE7000000").count(), 1);
         assert_eq!(found[1].matches("0xE7000000").count(), 2);
+    }
+
+    #[test]
+    fn a_step_in_place_counts_and_a_global_keeps_the_cursor_not_its_copy() {
+        let found = squeezed("extern void *G;\nextern void *H;\nvoid f(s32 a) {\n    void *t;\n    void *u;\n    *(s32 *) ((s8 *) G + 0) = a;\n    *(s32 *) ((s8 *) G + 4) = 0xF1000000;\n    G += 8;\n    t = G;\n    u = t + 8;\n    G = u;\n    *(s32 *) ((s8 *) t + 0) = 0xE7000000;\n    *(s32 *) ((s8 *) t + 4) = 0;\n    H = u;\n}\n");
+        assert!(found.iter().any(|(_, t)| t.contains("__pkt->w0 = a; __pkt->w1 = 0xF1000000; }") && t.ends_with("__pkt->w0 = 0xE7000000; __pkt->w1 = 0; } H = G; }")), "{found:?}");
     }
 
     #[test]
