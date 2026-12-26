@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "call_argument_sra_halfword_cast",
+  "description": "An argument the target sign-extends for the call, `sll $r, $r, 16; .. sra $aN, $r, 16` before `jal f` or in its slot (or through a saved register moved to $aN), that the C passes whole: a sum, a difference or a `u16` local, `f(&g, n - 1, ..)`. m2c leaves the callee unprototyped (`s32 f();`), and a halfword temporary written into its call loses the width the local gave it. The argument is cast, `f(&g, (s16) (n - 1), ..)`, which is the same code as an `s16` parameter in the prototype, so a call that has one keeps its code. A local declared `s16` is left alone. The second, third and fourth arguments; every such call goes in one child, the last such argument of a call first (run it again for another one of the same call). callee_s16_param_sra_narrow does the same to a prototype that has an `s32` parameter. Case: a 580-instruction N64 mission briefing screen (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), four callees: 3774 -> 0 with every other edit made; one at a time 2840, 279, 205 and 300 -> 0.",
+  "families": [
+    "call_argument_sra_halfword_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\b(?P<f>@IDENT@)\\([^,(){};]*(?:@PARENS@)?[^,(){};]*, [^,(){};]*(?:@PARENS@)?[^,(){};]*, [^,(){};]*(?:@PARENS@)?[^,(){};]*, )(?P<arg>(?!\\((?:s16|short|u16|u8|s8)\\)|-?\\d|&|\\\"|\\(s32\\) ?&|@IDENT@[,)])[^,(){};]*(?:@PARENS@)?[^,(){};]*(?:@PARENS@)?[^,(){};]*)(?=[,)])",
+      "where": [
+        {
+          "asm_matches": "^(?:sra \\$a3, \\$\\w+, 16\\n[^j]*?jal {f}|jal {f}\\nsra \\$a3, \\$\\w+, 16|sra (?P<r>\\$s\\d), \\$\\w+, 16\\n[^j]*?addu \\$a3, (?P=r), \\$zero\\n[^j]*?jal {f}|sra (?P<t>\\$s\\d), \\$\\w+, 16\\n[^j]*?jal {f}\\naddu \\$a3, (?P=t), \\$zero)$"
+        }
+      ],
+      "replace": "{pre}(s16) ({arg})"
+    },
+    {
+      "match": "(?P<pre>\\b(?P<f>@IDENT@)\\([^,(){};]*(?:@PARENS@)?[^,(){};]*, [^,(){};]*(?:@PARENS@)?[^,(){};]*, [^,(){};]*(?:@PARENS@)?[^,(){};]*, )(?P<arg>@IDENT@)(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arg",
+            "type": "(?:u16|s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^(?:sra \\$a3, \\$\\w+, 16\\n[^j]*?jal {f}|jal {f}\\nsra \\$a3, \\$\\w+, 16|sra (?P<r>\\$s\\d), \\$\\w+, 16\\n[^j]*?addu \\$a3, (?P=r), \\$zero\\n[^j]*?jal {f}|sra (?P<t>\\$s\\d), \\$\\w+, 16\\n[^j]*?jal {f}\\naddu \\$a3, (?P=t), \\$zero)$"
+        }
+      ],
+      "replace": "{pre}(s16) {arg}"
+    },
+    {
+      "match": "(?P<pre>\\b(?P<f>@IDENT@)\\([^,(){};]*(?:@PARENS@)?[^,(){};]*, [^,(){};]*(?:@PARENS@)?[^,(){};]*, )(?P<arg>(?!\\((?:s16|short|u16|u8|s8)\\)|-?\\d|&|\\\"|\\(s32\\) ?&|@IDENT@[,)])[^,(){};]*(?:@PARENS@)?[^,(){};]*(?:@PARENS@)?[^,(){};]*)(?=[,)])",
+      "where": [
+        {
+          "asm_matches": "^(?:sra \\$a2, \\$\\w+, 16\\n[^j]*?jal {f}|jal {f}\\nsra \\$a2, \\$\\w+, 16|sra (?P<r>\\$s\\d), \\$\\w+, 16\\n[^j]*?addu \\$a2, (?P=r), \\$zero\\n[^j]*?jal {f}|sra (?P<t>\\$s\\d), \\$\\w+, 16\\n[^j]*?jal {f}\\naddu \\$a2, (?P=t), \\$zero)$"
+        }
+      ],
+      "replace": "{pre}(s16) ({arg})"
+    },
+    {
+      "match": "(?P<pre>\\b(?P<f>@IDENT@)\\([^,(){};]*(?:@PARENS@)?[^,(){};]*, [^,(){};]*(?:@PARENS@)?[^,(){};]*, )(?P<arg>@IDENT@)(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arg",
+            "type": "(?:u16|s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^(?:sra \\$a2, \\$\\w+, 16\\n[^j]*?jal {f}|jal {f}\\nsra \\$a2, \\$\\w+, 16|sra (?P<r>\\$s\\d), \\$\\w+, 16\\n[^j]*?addu \\$a2, (?P=r), \\$zero\\n[^j]*?jal {f}|sra (?P<t>\\$s\\d), \\$\\w+, 16\\n[^j]*?jal {f}\\naddu \\$a2, (?P=t), \\$zero)$"
+        }
+      ],
+      "replace": "{pre}(s16) {arg}"
+    },
+    {
+      "match": "(?P<pre>\\b(?P<f>@IDENT@)\\([^,(){};]*(?:@PARENS@)?[^,(){};]*, )(?P<arg>(?!\\((?:s16|short|u16|u8|s8)\\)|-?\\d|&|\\\"|\\(s32\\) ?&|@IDENT@[,)])[^,(){};]*(?:@PARENS@)?[^,(){};]*(?:@PARENS@)?[^,(){};]*)(?=[,)])",
+      "where": [
+        {
+          "asm_matches": "^(?:sra \\$a1, \\$\\w+, 16\\n[^j]*?jal {f}|jal {f}\\nsra \\$a1, \\$\\w+, 16|sra (?P<r>\\$s\\d), \\$\\w+, 16\\n[^j]*?addu \\$a1, (?P=r), \\$zero\\n[^j]*?jal {f}|sra (?P<t>\\$s\\d), \\$\\w+, 16\\n[^j]*?jal {f}\\naddu \\$a1, (?P=t), \\$zero)$"
+        }
+      ],
+      "replace": "{pre}(s16) ({arg})"
+    },
+    {
+      "match": "(?P<pre>\\b(?P<f>@IDENT@)\\([^,(){};]*(?:@PARENS@)?[^,(){};]*, )(?P<arg>@IDENT@)(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arg",
+            "type": "(?:u16|s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^(?:sra \\$a1, \\$\\w+, 16\\n[^j]*?jal {f}|jal {f}\\nsra \\$a1, \\$\\w+, 16|sra (?P<r>\\$s\\d), \\$\\w+, 16\\n[^j]*?addu \\$a1, (?P=r), \\$zero\\n[^j]*?jal {f}|sra (?P<t>\\$s\\d), \\$\\w+, 16\\n[^j]*?jal {f}\\naddu \\$a1, (?P=t), \\$zero)$"
+        }
+      ],
+      "replace": "{pre}(s16) {arg}"
+    }
+  ],
+  "children": {
+    "all": "call_argument_sra_halfword_cast"
+  }
+}
