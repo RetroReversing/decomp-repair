@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "m2c_else_goto_tail_dup_early_returns",
+  "families": [
+    "m2c_else_goto_tail_dup_early_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "m2c's shared `else`-hosted `goto` tail for a function that sets a field when `v == 0`, checks `v != K` and `A == B` otherwise, then runs a shared store/increment tail returning 1: `if (v != 0) { r = 0; if (v != K) { r = 0; if (A == B) { t = X; goto lbl; } } } else { S; t = Y; lbl: T; r = 1; U; } return r;`. Duplicating the tail into both arms with early `return 0;` guards lets KMC GCC 2.7.2 emit `beqz` over the `== 0` arm with `j`+`sll` directly into the shared store block instead of branching over a shared `return r`. Case: `func_8003D540` (25 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2` and `-O2 -g`), 390 -> 0 directly (inlining `{t} = {y}` into the `else` store fixes the final `addu` operand order; the general fallback site scores 5).",
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<r>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=c)[ \\t]*!=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=r)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<a>(?:(?!&&|\\|\\|)[^;{}])+?)[ \\t]*==[ \\t]*(?P<b>(?:(?!&&|\\|\\|)[^;{}])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<pre>[\\s\\S]+?)[ \\t]*(?P=t)[ \\t]*=[ \\t]*(?P<y>[^;{}]+?)[ \\t]*;[ \\t]*\\n(?P=lbl):[ \\t]*\\n(?P<st>[ \\t]*\\*\\([^;{}]+?\\()\\b(?P=t)\\b(?P<st2>[ \\t]*\\+[^;{}]+?\\)[ \\t]*=[^;{}]+?;[ \\t]*\\n)(?P<t1>[\\s\\S]*?)[ \\t]*(?P=r)[ \\t]*=[ \\t]*1[ \\t]*;[ \\t]*\\n(?P<t2>[\\s\\S]+?)(?P=lead)\\}[ \\t]*\\n(?P=lead)return[ \\t]+(?P=r)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t1",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t2",
+            "word": "goto"
+          }
+        },
+        {
+          "asm_matches": "^beqz \\$\\w+, \\S+[\\s\\S]*?\\nbeq \\$\\w+, \\$\\w+, \\S+\\n(?:addu|or|move) \\$\\w+, \\$zero"
+        }
+      ],
+      "replace": "{lead}if ({c} != 0) {\n{lead}    if ({c} == {k}) {\n{lead}        return 0;\n{lead}    }\n{lead}    if ({a:strip} != {b:strip}) {\n{lead}        return 0;\n{lead}    }\n{lead}    {t} = {x:strip};\n{st}{t}{st2}{t1}{t2}{lead}    return 1;\n{lead}}\n{pre}{st}({y:strip}){st2}{t1}{t2}{lead}return 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<r>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=c)[ \\t]*!=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=r)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<a>(?:(?!&&|\\|\\|)[^;{}])+?)[ \\t]*==[ \\t]*(?P<b>(?:(?!&&|\\|\\|)[^;{}])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<pre>[\\s\\S]+?)[ \\t]*(?P=t)[ \\t]*=[ \\t]*(?P<y>[^;{}]+?)[ \\t]*;[ \\t]*\\n(?P=lbl):[ \\t]*\\n(?P<t1>[\\s\\S]*?)[ \\t]*(?P=r)[ \\t]*=[ \\t]*1[ \\t]*;[ \\t]*\\n(?P<t2>[\\s\\S]+?)(?P=lead)\\}[ \\t]*\\n(?P=lead)return[ \\t]+(?P=r)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t1",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t2",
+            "word": "goto"
+          }
+        },
+        {
+          "asm_matches": "^beqz \\$\\w+, \\S+[\\s\\S]*?\\nbeq \\$\\w+, \\$\\w+, \\S+\\n(?:addu|or|move) \\$\\w+, \\$zero"
+        }
+      ],
+      "replace": "{lead}if ({c} != 0) {\n{lead}    if ({c} == {k}) {\n{lead}        return 0;\n{lead}    }\n{lead}    if ({a:strip} != {b:strip}) {\n{lead}        return 0;\n{lead}    }\n{lead}    {t} = {x:strip};\n{t1}{t2}{lead}    return 1;\n{lead}}\n{pre}{lead}{t} = {y:strip};\n{t1}{t2}{lead}return 1;"
+    }
+  ],
+  "children": {
+    "all": "m2c_else_goto_tail_dup_early_returns"
+  }
+}
