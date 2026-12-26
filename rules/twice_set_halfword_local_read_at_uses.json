@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "twice_set_halfword_local_read_at_uses",
+  "description": "One s16 local loaded from a member twice, each load serving the statements after it (`w = p->cx; .. a * w .. b * w ..; w = p->w; .. a * w .. b * w ..`), taken out: every use reads the member itself, the first group of uses the first one and the rest the second. The statements between store halfwords through the same record, so GCC 2.7.2 loads the member once in each statement (common subexpressions join the uses inside a statement), where the local is loaded once per group and, being the same local, holds one saved register over both. The local must be set exactly twice, at one level, and never have its address taken; field_pointer_local_read_again does the same for a pointer local. Case: a 212-instruction N64 function that moves a box's two corners by its size (KMC GCC 2.7.2 -O2 -mips3), 885 -> 0 as the last edit.",
+  "families": [
+    "twice_set_halfword_local_read_at_uses"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}=\\n]+);[ \\t]*\\n(?P<one>(?:(?!\\b(?P=v) = )[^{}])*?)[ \\t]*(?P=v)\\s*=\\s*(?P<f>[^;{}=\\n]+);[ \\t]*\\n(?P<two>(?:(?!\\b(?P=v) = )[^{}])*)(?=\\}?\\s*\\Z)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s16|short"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){v}\\s*=(?!=)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "f",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{one}{two}",
+      "substitute": [
+        {
+          "group": "one",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{e}"
+        },
+        {
+          "group": "two",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{f}"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "twice_set_halfword_local_read_at_uses"
+  }
+}
