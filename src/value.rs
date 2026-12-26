@@ -10,6 +10,8 @@ pub enum Value {
     Null,
     Bool(bool),
     Int(i64),
+    /// A JSON integer that does not fit 64 signed bits, as its digits: a negative double's bits (`words`) as a float lost the low ones.
+    Big(String),
     Float(f64),
     Str(String),
     List(Vec<Value>),
@@ -74,6 +76,7 @@ impl Value {
             Value::Null => "none".into(),
             Value::Bool(b) => (if *b { "1" } else { "0" }).into(),
             Value::Int(n) => n.to_string(),
+            Value::Big(digits) => digits.clone(),
             Value::Float(f) => f.to_string(),
             Value::Str(s) => format!("u:{}", escape_raw(s)),
             Value::List(v) | Value::Tuple(v) => format!("[{}]", v.iter().map(Value::to_wire).collect::<Vec<_>>().join(",")),
@@ -99,6 +102,7 @@ impl Value {
             Value::Null => out.push_str("null"),
             Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
             Value::Int(n) => out.push_str(&n.to_string()),
+            Value::Big(digits) => out.push_str(digits),
             Value::Float(f) => out.push_str(&format!("{f:?}")),
             Value::Str(s) => json_string(s, out),
             Value::List(v) => write_seq(out, indent, depth, '[', ']', v.iter().map(|x| (None, x))),
@@ -414,6 +418,8 @@ fn json_value(text: &str, at: &mut usize) -> Option<Value> {
             let number = &text[start..*at];
             if let Ok(n) = number.parse::<i64>() {
                 Some(Value::Int(n))
+            } else if number.strip_prefix('-').unwrap_or(number).bytes().all(|c| c.is_ascii_digit()) && number.len() > 1 {
+                Some(Value::Big(number.to_string()))
             } else {
                 number.parse::<f64>().ok().map(Value::Float)
             }
