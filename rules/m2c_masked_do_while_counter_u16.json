@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_do_while_counter_u16",
+  "description": "A loop counter m2c keeps in a word and masks where it is read, `s32 i; i = 0; .. do { t = i & 0xFFFF; ..; i += 1; } while ((u32) (i & 0xFFFF) < n);`, declared as the halfword it was: `u16 i;`. As a word, GCC's loop pass makes the masked copy or a product of the counter an induction variable of its own; a halfword counter is masked at each use. The counter is set to 0, stepped by 1 and nothing else. Case: a KMC GCC 2.7.2 -O2 scrolling credits loop (156 instructions), 1677 -> 1265 on the saved best, and 1010 -> 0 as the last edit of the exact source.",
+  "families": [
+    "m2c_masked_do_while_counter_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*)s32 (?P<v>@IDENT@);(?=[\\s\\S]*\\bwhile \\((?:\\(u32\\) )?\\((?P=v) & 0xFFFF\\) <)(?=[\\s\\S]*^[ \\t]*(?P=v) = 0;)(?=[\\s\\S]*^[ \\t]*(?P=v) (?:\\+= 1|= (?P=v) \\+ 1);)(?![\\s\\S]*(?<![\\w.>])(?P=v) (?:[-*/|&^%]|<<|>>)?= (?!0;|(?P=v) \\+ 1;))(?![\\s\\S]*(?<!&)&(?P=v)\\b)",
+      "replace": "{d}u16 {v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_do_while_counter_u16"
+  }
+}

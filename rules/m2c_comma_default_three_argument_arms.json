@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_comma_default_three_argument_arms",
+  "description": "m2c's one three-argument call after an `if` whose first argument is defaulted twice, before the test and in a comma inside it, `v = D; if (A && (v = D, B)) { v = K1; w = K2; x = K3; } else { w = D2; x = D3; } f(v, w, x);` (what GCC's filled branch slots look like once the two calls share one `jal`), written as the call it was in each arm: `if (A && B) { f(K1, K2, K3); } else { f(D, D2, D3); }`. The locals take registers of their own and add a copy into $a0 before the call. Typical source: a text colour chosen by a test on the string. Case: a KMC GCC 2.7.2 -O2 scrolling credits loop (156 instructions), 1677 -> 1592 on the saved best, and 940 -> 0 as the last edit of the exact source.",
+  "families": [
+    "m2c_comma_default_three_argument_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<d>-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*if \\((?P<a>[^;{}\\n]+?) && \\((?P=v) = (?P=d), (?P<b>[^;{}\\n]+)\\)\\) \\{\\s*(?P=v) = (?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P<w>@IDENT@) = (?P<k2>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P<x>@IDENT@) = (?P<k3>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\} else \\{\\s*(?P=w) = (?P<d2>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P=x) = (?P<d3>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}\\s*(?P<f>@IDENT@)\\((?P=v), (?P=w), (?P=x)\\);",
+      "replace": "{lead}if ({a} && {b}) {\n{lead}    {f}({k1}, {k2}, {k3});\n{lead}} else {\n{lead}    {f}({d}, {d2}, {d3});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_default_three_argument_arms"
+  }
+}
