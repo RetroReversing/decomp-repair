@@ -28,14 +28,27 @@ use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{close_paren, finditer, re, slice, Edit};
 use super::run_weight_scope::statement_end;
 use super::statement_scope_weight::breaks_out;
-use super::{cs, fmt};
+use super::{cs, fmt, RustRepairMeta};
 use crate::scan::py_isspace;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 type Text = Vec<char>;
 
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "fence_depths",
+    families: &["deep_statement_fence"],
+    needs: &["source", "name"],
+    order: 186,
+    lanes: &["beam", "local"],
+    archs: &["arm"],
+    directives: false,
+    sdk: false,
+};
+
 /// Loops one site may stand in. The matched sources of the games this came from go to five.
-const MAX_DEPTH: usize = 5;
+const MAX_DEPTH: usize = 15;
+/// How many more fences one step of the search puts at a site: near weights are told apart one by one, far ones reached in few steps.
+const MORE: [usize; 7] = [1, 2, 3, 4, 5, 8, 13];
 const MAX_SITES: usize = 160;
 const WIDTH: usize = 120;
 const STEPS: usize = 12;
@@ -183,7 +196,7 @@ pub fn sites(source: &[char], name: &[char]) -> Vec<Site> {
 }
 
 /// Whether the file's function is `static` or `inline`: fencing another one would change that function's own code.
-fn is_local(helper: &View) -> bool {
+pub fn is_local(helper: &View) -> bool {
     let line = helper.clean[..helper.opening].iter().rposition(|&c| matches!(c, ';' | '}')).map_or(0, |p| p + 1);
     re(r"\b(?:static|inline|__inline__)\b").search(slice(&helper.clean, line, helper.opening), 0).is_some()
 }
@@ -559,6 +572,14 @@ fn wanted(table: &Table, lreg: &str, asm: &[Line], rows: &[Row]) -> BTreeMap<usi
     votes.into_iter().filter_map(|(p, v)| v.into_iter().max_by_key(|&(r, n)| (n, std::cmp::Reverse(r))).map(|(r, n)| (p, (r, n)))).collect()
 }
 
+/// `wants(name, base, rows)`: (value, its register, the register the target has in its places, how many operands say so) for every
+/// value the rows speak of. Values with one wanted register that are never wanted together were one local (`value_webs.share`).
+pub fn wants(name: &str, base: &Compile, rows: &[Row]) -> Option<Vec<(usize, usize, usize, usize)>> {
+    let table = read_table(&base.0, &base.1, name)?;
+    let votes = wanted(&table, section(&base.0, name)?, &assembly(&base.2, name), rows);
+    Some(votes.iter().filter_map(|(&p, &(w, n))| table.registers.get(&p).map(|&r| (p, r, w, n))).collect())
+}
+
 /// `(value, rivals)`: one of the rivals has to be placed before the value, or it takes the register that rival wants.
 fn orders(table: &Table, want: &[Option<(usize, usize)>]) -> Vec<(usize, Vec<usize>)> {
     let mut out = vec![];
@@ -693,7 +714,7 @@ pub fn solve(name: &str, base: &Compile, rows: &[Row], probes: &[(usize, Compile
         let mut next = vec![];
         for state in &beam {
             for (e, (adds, sites)) in effects.iter().enumerate() {
-                for more in 1..=MAX_DEPTH {
+                for more in MORE {
                     if state.depth[e] + more > sites.len() * MAX_DEPTH {
                         break;
                     }
@@ -740,12 +761,26 @@ pub fn solve(name: &str, base: &Compile, rows: &[Row], probes: &[(usize, Compile
     Some(answer)
 }
 
+/// Depths one statement is offered at alone; one and two are other families' (`one_shot_scope`, `statement_scope_weight`).
+const ALONE: [usize; 3] = [5, 3, 9];
+const ALONE_LIMIT: usize = 72;
+
+/// `variants(source, name)`: one statement in a deep fence, the shortest statements first, for a caller without a compile to solve
+/// from. A small statement holds few names, so its weight goes to one or two values; the depth needed is often five or more.
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    let mut plain: Vec<(usize, usize)> = sites(source, name).iter().enumerate().filter(|(_, s)| s.kind == Kind::Statement).map(|(k, s)| (s.end - s.start, k)).collect();
+    plain.sort();
+    let pairs = ALONE.iter().flat_map(|&d| plain.iter().map(move |&(_, k)| (k, d)));
+    pairs.filter_map(|p| apply(source, name, &[p])).take(ALONE_LIMIT).map(|t| (cs("deep_statement_fence"), t)).collect()
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use fmt::*;
     let string = |t: &str| text(t).iter().collect::<String>();
     let pairs = |t: &str| items(t).iter().map(|p| items(p)).filter(|p| p.len() == 2).map(|p| (int(p[0]).max(0) as usize, int(p[1]).max(0) as usize)).collect::<Vec<_>>();
     let compile = |t: &[&str]| (string(t[0]), string(t[1]), string(t[2]));
     match name {
+        "fence_depths.variants" if a.len() >= 2 => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         "fence_depths.sites" if a.len() >= 2 => {
             let found = sites(&text(a[0]), &text(a[1]));
             let kind = |k: Kind| s(&cs(match k { Kind::Statement => "statement", Kind::Guard { .. } => "test", Kind::Half { .. } => "half" }));
@@ -769,6 +804,14 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
                 ])
             }))
         }
+        "fence_depths.wants" if a.len() >= 3 => {
+            let base = items(a[1]);
+            if base.len() != 3 {
+                return Some("ni".into());
+            }
+            let rows: Vec<Row> = items(a[2]).iter().map(|r| items(r)).filter(|r| r.len() == 3).map(|r| compile(&r)).collect();
+            Some(opt(wants(&string(a[0]), &compile(&base), &rows), |w| list(&w, |v| tuple(&[i(v.0), i(v.1), i(v.2), i(v.3)]))))
+        }
         n if n.starts_with("fence_depths.") => Some("ni".into()),
         _ => None,
     }
@@ -777,6 +820,13 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_statement_is_offered_five_deep_first() {
+        let out: Vec<String> = variants(&cs(SOURCE), &cs("f")).into_iter().map(|v| v.1.into_iter().collect()).collect();
+        assert!(out[0].contains(&format!("{}i++;{}", "do { ".repeat(5), " } while (0);".repeat(5))), "{}", out[0]);
+        assert!(out.len() <= ALONE_LIMIT);
+    }
 
     const SOURCE: &str = "static inline void set(T *a, s32 n) {\n    a->n = n;\n}\nvoid outside(T *a) {\n    a->n = 9;\n}\nvoid f(T *p, s32 k) {\n    s32 i = 0;\n    T *q;\n    q = p->next;\n    if (p->a && q->b) {\n        set(p, k);\n        outside(q);\n    }\n    while (i < k) {\n        if (p->b == i) break;\n        i++;\n    }\n    if (k) p->a = 1; else p->a = 2;\n}\n";
 
@@ -864,6 +914,7 @@ mod tests {
         assert_eq!((answer.values, answer.reproduced, answer.local), (2, 2, 0));
         assert_eq!(answer.wrong, [(20, 0, 1, 1), (21, 1, 0, 1)]);
         assert_eq!(answer.plans[0], Plan { wrong: 0, depths: vec![(7, 2)] });
+        assert_eq!(wants("f", &base, &rows(&[("movs r1, #5", "movs r0, #5"), ("movs r0, #7", "movs r1, #7")])).unwrap(), [(20, 0, 1, 1), (21, 1, 0, 1)]);
     }
 
     #[test]

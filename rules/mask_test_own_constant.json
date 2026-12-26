@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "mask_test_own_constant",
+  "description": "One of several tests of a flag bit, `if (flags & 8)`, computed in a word of its own that starts as the mask: `if (({ s32 mask__ = 8; mask__ &= flags; mask__; }))`. GCC 2.9's Thumb cse and gcse see the same constant in two tests and keep it in a high register (`movs rN, #8; mov r8, rN`, then `mov r0, r8`), which costs a saved register and moves every other value; a mask that the `&=` overwrites is not a constant any more, so each test loads its own (`movs r0, #8; ands r0, rX`). One child a test. A GBA list screen of 250 instructions (old_agbcc -mthumb-interwork -O2): 5840 -> 1390.",
+  "families": [
+    "mask_test_own_constant"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 131,
+  "gate": [
+    {
+      "asm_has": [
+        "and",
+        "ands"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<x>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?[A-Za-z_](?:\\w|->|\\.|\\[|\\])*)[ \\t]*&[ \\t]*(?P<k>0[xX][0-9A-Fa-f]{1,2}|[0-9]{1,3})[ \\t]*\\)",
+      "replace": "if (({ s32 mask__ = {k}; mask__ &= {x}; mask__; }))"
+    },
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<k>0[xX][0-9A-Fa-f]{1,2}|[0-9]{1,3})[ \\t]*&[ \\t]*(?P<x>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?[A-Za-z_](?:\\w|->|\\.|\\[|\\])*)[ \\t]*\\)",
+      "replace": "if (({ s32 mask__ = {k}; mask__ &= {x}; mask__; }))"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "mask_test_own_constant",
+      "max": 6
+    }
+  }
+}

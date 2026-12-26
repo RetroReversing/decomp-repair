@@ -1,0 +1,234 @@
+//! A test that is never true, `if ((u16)(u32) x & 0x10000) ...`, placed where its arm changes what GCC's Thumb register
+//! allocators see. It leaves no instruction: combine knows a `u16` has no bit 16 and folds the test, and jump2 deletes the arm,
+//! but only after both allocators and reload ran. Until then the arm is code like any other, so what it says decides:
+//!
+//! * `x = 0;` / `x++;`: another set of `x`, so its value is not known past the test, and `x` is live up to it (a longer life lowers
+//!   its place in global.c's order and adds conflicts);
+//! * `y = 0;`: the same for `y`, kept live over what stands between;
+//! * `y = (T) x;`: one more reference to `x` and `y`, in one-shot loops two or four more, when no real statement can carry the weight;
+//! * `if (x) y = 0;` with a real test, where `y` is set again before it is read: the store is dead and goes with its test, too;
+//! * two or three words read through `x` and live together: local-alloc gives them r0, r1 (r2), so every value live across the
+//!   arm loses those registers.
+//!
+//! `moves` lists each of them after every statement of the function and of the `static` helpers it calls; `variants` offers the ones
+//! that test what the statement before has just set, the places where the matched sources of the games this came from have them.
+use super::fence_depths::{is_local, sites, Kind};
+use super::integer_repair_support::{edit, view, IDENT};
+use super::pattern_repairs::{contains, finditer, re};
+use super::scoped_locals::{read, Locals, Var};
+use super::{cs, RustRepairMeta};
+use crate::scan::py_isspace;
+use std::collections::HashSet;
+
+type Text = Vec<char>;
+
+const FAMILY: &str = "never_true_arm";
+/// Children one pass offers; `moves` lists every one, for a search that has the time.
+const LIMIT: usize = 48;
+const MOST: usize = 4000;
+
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "never_true_arm",
+    families: &["never_true_arm"],
+    needs: &["source", "name"],
+    order: 182,
+    lanes: &["beam", "local"],
+    archs: &["arm"],
+    directives: false,
+    sdk: false,
+};
+
+fn plain(name: &[char]) -> String {
+    name.iter().collect()
+}
+
+/// `x` as a word.
+fn word(v: &Var) -> String {
+    if v.stars > 0 { format!("(u32) {}", plain(&v.name)) } else { plain(&v.name) }
+}
+
+/// (rank, place, text) of the arms for one function of the file.
+fn arms(source: &[char], owner: &[char], bit: usize) -> Vec<(usize, usize, String)> {
+    let Some(l) = read(source, owner) else { return vec![] };
+    let clean = &l.part.clean;
+    let mut out = vec![];
+    let mut seen = HashSet::new();
+    for site in sites(source, owner) {
+        if site.kind != Kind::Statement || site.start < l.part.opening || site.end > l.part.end || !seen.insert(site.end) {
+            continue;
+        }
+        let before = (0..site.start).rev().find(|&k| !py_isspace(clean[k])).map_or('{', |k| clean[k]);
+        let after = (site.end..clean.len()).find(|&k| !py_isspace(clean[k])).unwrap_or(site.end);
+        // the body of an `if` without braces, or what an `else` belongs to: no statement fits after it
+        if !matches!(before, ';' | '{' | '}' | ':') || clean[after..].starts_with(&['e', 'l', 's', 'e']) || clean[site.start] == '{' {
+            continue;
+        }
+        let already = re(r"\s*if \(\((?:u16|s32)\)").match_at(clean, site.end).is_some();
+        if already {
+            continue;
+        }
+        place(&l, site.start, site.end, bit, &mut out);
+    }
+    out
+}
+
+/// The locals that hold something at `at`: set by the statement before it, live there, or set on every way to it.
+fn known(l: &Locals, start: usize, at: usize) -> Vec<(usize, usize)> {
+    let first = l.steps.iter().filter(|s| start <= s.span.0 && s.span.1 <= at).flat_map(|s| s.writes.iter().copied()).collect::<HashSet<_>>();
+    let next = (at..l.part.end).find(|&k| !py_isspace(l.part.clean[k])).and_then(|k| l.step_at(k));
+    let mut out = vec![];
+    for (k, v) in l.vars.iter().enumerate() {
+        let shown = l.known(&v.name, at) == Some(k);
+        if !shown || v.pinned || v.bytes().is_none() {
+            continue;
+        }
+        if first.contains(&k) {
+            out.push((0, k));
+        } else if next.is_some_and(|n| l.steps[n].live_in.contains(&k)) {
+            out.push((1, k));
+        } else if v.param || l.steps.iter().any(|s| s.span.1 <= at && s.writes.contains(&k)) {
+            out.push((2, k));
+        }
+    }
+    out
+}
+
+fn place(l: &Locals, start: usize, at: usize, bit: usize, out: &mut Vec<(usize, usize, String)>) {
+    let values = known(l, start, at);
+    // a real test whose arm sets a local nobody reads before it is set again: flow deletes the store and jump2 the test, but
+    // its label stood there for cse and combine, which forget at a label what they knew of a register set more than once
+    let next = (at..l.part.end).find(|&k| !py_isspace(l.part.clean[k])).and_then(|k| l.step_at(k));
+    let idle = next.and_then(|n| {
+        (0..l.vars.len()).find(|&k| {
+            let v = &l.vars[k];
+            l.known(&v.name, at) == Some(k) && !v.pinned && !v.param && v.stars == 0 && v.bytes().is_some() && !l.steps[n].live_in.contains(&k)
+        })
+    });
+    if let Some(y) = idle {
+        for &(near, x) in values.iter().filter(|v| v.0 < 2 && v.1 != y) {
+            out.push((near * 10 + 5, at, format!(" if ({}) {} = 0;", plain(&l.vars[x].name), plain(&l.vars[y].name))));
+        }
+    }
+    for &(near, x) in &values {
+        let v = &l.vars[x];
+        let me = plain(&v.name);
+        // a `u32` in between, or the front end folds the test of a value that is a `u16` already
+        let test = format!("if ((u16)(u32) {me} & {:#X})", 0x10000usize << bit);
+        let base = near * 10;
+        out.push((base, at, format!(" {test} {me} = 0;")));
+        out.push((base + 1, at, format!(" {test} {me}++;")));
+        for &(other, y) in &values {
+            if y == x || other == 2 {
+                continue;
+            }
+            let w = &l.vars[y];
+            let you = plain(&w.name);
+            out.push((base + 4 + other, at, format!(" {test} {you} = 0;")));
+            if v.bytes() == Some(4) && w.bytes() == Some(4) {
+                let give = |depth: usize| format!(" {test} {{ {}{you} = ({}) {};{} }}", "do { ".repeat(depth), w.spelled(), word(v), " } while (0);".repeat(depth));
+                out.push((base + 6 + other, at, give(0)));
+                out.push((base + 8 + other, at, give(1)));
+                out.push((base + 8 + other, at, give(2)));
+            }
+        }
+        if v.bytes() == Some(4) {
+            let through = |n: usize| format!("((u32 *) {me})[{n}]");
+            let cast = if v.stars > 0 { format!("({}) ", v.spelled()) } else { String::new() };
+            out.push((base + 3, at, format!(" {test} {{ u32 a__ = {}; u32 b__ = {}; {me} = {cast}(a__ + b__); }}", through(1), through(2))));
+            out.push((base + 3, at, format!(" {test} {{ u32 a__ = {}; u32 b__ = {}; u32 c__ = {}; {me} = {cast}(a__ + b__ + c__); }}", through(1), through(2), through(3))));
+        }
+    }
+}
+
+/// The function and the `static` helpers it calls, those a helper calls too.
+pub fn owners(source: &[char], name: &[char]) -> Vec<Text> {
+    let mut out = vec![name.to_vec()];
+    let mut at = 0;
+    while at < out.len() && out.len() < 12 {
+        let Some(part) = view(source, &out[at]) else { break };
+        let body = part.body();
+        for m in finditer(&re(&format!(r"\b({IDENT})\s*\(")), body, 0, body.len()) {
+            let callee = body[m[2].unwrap()..m[3].unwrap()].to_vec();
+            if !out.contains(&callee) && view(source, &callee).is_some_and(|h| is_local(&h)) {
+                out.push(callee);
+            }
+        }
+        at += 1;
+    }
+    out
+}
+
+/// Every arm at every place, the likeliest first.
+pub fn moves(source: &[char], name: &[char]) -> Vec<Text> {
+    listed(source, name, MOST)
+}
+
+fn listed(source: &[char], name: &[char], limit: usize) -> Vec<Text> {
+    if !contains(source, "u32") {
+        return vec![];
+    }
+    // a bit of its own for every test, or cse sees the second is the first
+    let bit = re(r"\(\(u16\)\s*(?:\(u32\)\s*)?\(?\w+\)? & 0x[0-9A-Fa-f]+0000\)").find_all(source).len() % 12;
+    let mut all: Vec<(usize, usize, String)> = owners(source, name).iter().flat_map(|o| arms(source, o, bit)).collect();
+    all.sort_by_key(|a| a.0);
+    all.into_iter().take(limit).map(|(_, at, text)| edit(source, &[(at, at, cs(&text))])).collect()
+}
+
+pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+    listed(source, name, LIMIT).into_iter().map(|t| (cs(FAMILY), t)).collect()
+}
+
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "never_true_arm.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "never_true_arm.moves" => Some(list(&moves(&text(a[0]), &text(a[1])), |t| s(t))),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all(source: &str) -> Vec<String> {
+        moves(&cs(source), &cs("f")).into_iter().map(|t| t.into_iter().collect()).collect()
+    }
+
+    const F: &str = "typedef unsigned int u32;\nstatic inline u16 *lift(u16 *e, u32 b) {\n    e = (u16 *)(*e + b);\n    return e;\n}\nstatic inline u16 *get(T *t, u32 b) {\n    return lift(t->e, b);\n}\nvoid f(T *o, u32 b) {\n    T *s;\n    s = o;\n    if (o->x)\n        g(s);\n    else\n        g(o);\n    h(get(s, b));\n}\n";
+
+    #[test]
+    fn tests_what_was_just_set_first() {
+        let out = all(F);
+        assert!(out[0].contains("e = (u16 *)(*e + b);") && out.iter().any(|t| t.contains("s = o; if ((u16)(u32) s & 0x10000) s++;\n")), "{}", out[0]);
+        assert!(variants(&cs(F), &cs("f")).len() <= LIMIT);
+    }
+
+    #[test]
+    fn reaches_the_helpers_and_keeps_out_of_unbraced_bodies() {
+        let out = all(F);
+        assert!(out.iter().any(|t| t.contains("(*e + b); if ((u16)(u32) e & 0x10000) e = 0;")));
+        assert!(!out.iter().any(|t| t.contains("g(s); if") || t.contains("g(o); if ((u16)(u32) s & 0x10000) s = 0;\n    h")) || out.iter().any(|t| t.contains("g(o); if")), "after the whole if/else only");
+    }
+
+    #[test]
+    fn weights_another_local_and_blocks_registers() {
+        let out = all(F);
+        assert!(out.iter().any(|t| t.contains("{ do { do { b = (u32) (u32) s; } while (0); } while (0); }")));
+        assert!(out.iter().any(|t| t.contains("{ u32 a__ = ((u32 *) s)[1]; u32 b__ = ((u32 *) s)[2]; s = (T *) (a__ + b__); }")));
+    }
+
+    #[test]
+    fn a_real_test_sets_only_a_local_that_is_dead_there() {
+        let out = all("s32 f(u8 *p) {\n    s32 k;\n    s32 y;\n    k = p[1];\n    g(k);\n    y = p[2];\n    h(k, y);\n    return k;\n}\n").join("\n");
+        assert!(!out.contains("if (k) y = 0;"), "no u32 in the file, no advice");
+        let out = all("typedef unsigned int u32;\ns32 f(u8 *p) {\n    s32 k;\n    s32 y;\n    k = p[1];\n    g(k);\n    y = p[2];\n    h(k, y);\n    return k;\n}\n");
+        assert!(out.iter().any(|t| t.contains("k = p[1]; if (k) y = 0;")) && !out.iter().any(|t| t.contains("y = p[2]; if (k) y = 0;")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_second_test_takes_another_bit() {
+        let out = all(&F.replace("s = o;", "s = o; if ((u16)(u32) s & 0x10000) s = 0;"));
+        assert!(out.iter().all(|t| t.contains("& 0x20000)")));
+    }
+}
