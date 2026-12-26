@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "countdown_byte_fill_index",
-  "description": "A byte fill m2c read back as a pointer and a counter both walking down (`p = &D + K; i = K; do { *p = 0; i -= 1; p -= 1; } while (i >= 0);`), written as the counting-up loop GCC's loop pass reversed. countdown_loop_count_up covers a counter the body does not use; here the pointer walks with it. Case: an N64 routine that clears a small flag table (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 400 -> 0.",
+  "description": "A byte fill m2c read back as a pointer and a counter both walking down (`p = &D + K; i = K; do { *p = 0; i -= 1; p -= 1; } while (i >= 0);`), written as the counting-up loop GCC's loop pass reversed. countdown_loop_count_up covers a counter the body does not use; here the pointer walks with it. Case: an N64 routine that clears a small flag table (SN GCC 2.7.2 build 0006, -G0 -mips3 -O2), 400 -> 0. A word or halfword fill whose pointer starts on the last element's own symbol (`p = &END; for (i = K; i >= 0; i--) { *p-- = c; }`) is `for (i = 0; i <= K; i++) { (&END)[i - K] = c; }`: the constant is then hoisted ahead of the counter and the address (KMC GCC 2.7.2, zlib-style fixed table set-up, 80 -> 0).",
   "families": [
     "countdown_byte_fill_index"
   ],
@@ -39,6 +39,27 @@
         }
       ],
       "replace": "{mid}{lead}for ({i} = 0; {i} <= {k}; {i} += 1) {\n{lead}    ((s8 *) &{sym})[{i}] = {v};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = &(?P<sym>@IDENT@);[ \\t]*\\n[ \\t]*for \\((?P<i>@IDENT@) = (?P<k>0[xX][0-9A-Fa-f]+|[0-9]+); (?P=i) >= 0; (?P=i)--\\) \\{\\s*\\*(?P=p)-- = (?P<v>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+));\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "i"
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "asm_matches": "^s[wh] \\$\\w+, 0x0\\((?P<b>\\$\\w+)\\)\\naddiu (?P<c>\\$\\w+), (?P=c), -0x1\\nbgez (?P=c), \\.\\w+\\naddiu (?P=b), (?P=b), -0x[24]$"
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} <= {k}; {i}++) {\n{lead}    (&{sym})[{i} - {k}] = {v};\n{lead}}"
     }
   ],
   "children": {
