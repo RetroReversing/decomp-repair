@@ -1,4 +1,4 @@
-//! Rust-only repair: trailing call arguments the target passes in registers it never sets for the call.
+//! Rust-only repair: call arguments the target passes in registers it never sets for the call.
 //!
 //! m2c reads a call's arity from the argument registers set just before the `jal`, so a callee that also reads a value
 //! still sitting in `$a1`/`$a2` from earlier work gets too few arguments (`f(arg0)` where the target calls
@@ -12,7 +12,11 @@
 //! argument is the field the source already reads at that offset (`p->mA0`), the one its condition compared. Case: an
 //! IDO 5.3 results screen whose `formatText(&buf, &fmt)` in the `else` arm lacked the compared field (535 -> 205).
 //!
-//! The arguments are appended in register order while one of these names the next register. Without them the
+//! A short branch diamond can also hide leading arguments: the two arms call the same callee
+//! and write only the same suffix of argument registers. The complete call in C identifies the
+//! suffix arity and confirms that both calls forward the same incoming parameters.
+//!
+//! Trailing arguments are appended in register order while one of these names the next register. Without them the
 //! allocator gives the stored value a temporary and the parameter of that position its incoming register, so every row
 //! around them changes registers; with them the value is born in the argument register.
 //!
@@ -165,6 +169,66 @@ fn loaded_before_branch(rows: &[(String, Vec<String>)], j: usize, r: &str) -> Op
     None
 }
 
+/// Trace the two straight-line paths of an entry branch around sibling calls.
+fn sibling_prefix(
+    rows: &[(String, Vec<String>)],
+    first: usize,
+    second: usize,
+    arity: usize,
+    short_arity: usize,
+) -> Option<usize> {
+    let missing = arity.checked_sub(short_arity)?;
+    if short_arity == 0 || missing == 0 || arity > ARGS.len() {
+        return None;
+    }
+    let branch = rows[..first].iter().position(|(op, _)| is_control(op) || op == "label")?;
+    let (op, operands) = &rows[branch];
+    // Exclude likely branches, whose slots execute on only one of the two paths.
+    if !matches!(op.as_str(), "beq" | "bne" | "beqz" | "bnez" | "bgez" | "bgtz" | "blez" | "bltz") {
+        return None;
+    }
+    let label = operands.last()?;
+    let alternate = rows.iter().position(|(op, args)| op == "label" && args.first() == Some(label))?;
+    // The first arm cannot fall into the second. The branch and the jump each need an actual slot.
+    if branch + 1 >= first || first + 3 >= alternate || alternate >= second {
+        return None;
+    }
+    let jump = alternate - 2;
+    let (jump_op, jump_args) = &rows[jump];
+    if !matches!(jump_op.as_str(), "b" | "j") && !(jump_op == "jr" && jump_args.as_slice() == ["$ra"]) {
+        return None;
+    }
+    if rows.iter().filter(|(op, args)| is_control(op) && args.last() == Some(label)).count() != 1 {
+        return None;
+    }
+    let shared = rows[..branch].iter().chain(&rows[branch + 1..branch + 2]);
+    let first_arm = rows[branch + 2..first].iter().chain(&rows[first + 1..first + 2]);
+    let second_arm = rows[alternate + 1..second].iter().chain(rows.get(second + 1..second + 2)?);
+    let straight = |(op, _): &(String, Vec<String>)| op != "label" && !is_control(op);
+    if !shared.clone().all(straight)
+        || !first_arm.clone().all(straight)
+        || !rows[first + 2..jump].iter().all(straight)
+        || !straight(&rows[jump + 1])
+        || !second_arm.clone().all(straight)
+    {
+        return None;
+    }
+    for (index, reg) in ARGS.into_iter().enumerate() {
+        let changed = |(op, operands): &(String, Vec<String>)| writes(op, operands, reg);
+        if index < missing {
+            if shared.clone().any(changed) || first_arm.clone().any(changed) || second_arm.clone().any(changed) {
+                return None;
+            }
+        } else {
+            let expected_write = index < arity;
+            if first_arm.clone().any(changed) != expected_write || second_arm.clone().any(changed) != expected_write {
+                return None;
+            }
+        }
+    }
+    Some(missing)
+}
+
 /// The last field read at `offset` the body spells before `at`: `p->mA0`, `((T *) p)->unkA0`.
 fn field_read(clean: &[char], opening: usize, at: usize, offset: &str) -> Option<Text> {
     let spelled = re(&format!(
@@ -262,6 +326,29 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
             continue;
         }
         let proto = finditer(&re(&format!(r"\b{}\s*\(([^()]*)\)\s*;", escape(&cs(callee)).iter().collect::<String>())), clean, 0, part.opening).first().cloned();
+        // The complete sibling call already establishes the callee's C arity.
+        if let ([first_site, second_site], [first, second]) = (sites.as_slice(), sites_asm.as_slice()) {
+            let a = first_site[1].unwrap() - 1;
+            let b = second_site[1].unwrap() - 1;
+            if let (Some(a_end), Some(b_end)) = (match_close(clean, a), match_close(clean, b)) {
+                let full = split_top(clean, a + 1, a_end, ",");
+                let (start, end) = trim_span(source, b + 1, b_end);
+                let count = if start == end { 0 } else { split_top(clean, start, end, ",").len() };
+                if let Some(missing) = sibling_prefix(&rows, *first, *second, full.len(), count) {
+                    let prefix = (0..missing)
+                        .map(|i| {
+                            let p: String = names.get(i)?.as_ref()?.iter().collect();
+                            let (start, end) = full[i];
+                            (text(clean, start, end).trim() == p && !assigned(body, &p)).then_some(p)
+                        })
+                        .collect::<Option<Vec<_>>>();
+                    if let Some(prefix) = prefix {
+                        let child = edit(source, &[(start, start, cs(&format!("{}, ", prefix.join(", "))))]);
+                        out.push((cs(FAMILY), child));
+                    }
+                }
+            }
+        }
         let mut edits = vec![];
         let mut added_params: Vec<String> = vec![];
         let mut added_max = 0;
@@ -386,6 +473,20 @@ mod tests {
         // the load is overwritten before the branch: nothing to add
         let asm = asm.replace("slt $at, $a2, $t0", "addiu $a2, $a2, 1");
         assert!(all(src, &asm).iter().all(|t| t.contains("g(buf, &D);")));
+    }
+
+    #[test]
+    fn sibling_call_recovers_leading_parameters_only_on_the_unique_path() {
+        let src = "void g(int, int, void *); void f(int x, int y, int flag) { if (flag) { g(x, y, \"left, with comma\"); return; } g(\"right, with comma\"); }";
+        let asm = "glabel f\nbeqz $a2, .Lother\nnop\njal g\nmove $a2, $t0\nb .Lexit\nnop\n.Lother:\njal g\nmove $a2, $t1\n.Lexit:\njr $ra\nnop\n";
+        let repaired = |src: &str, asm: &str| all(src, asm).iter().any(|t| t.contains("g(x, y, \"right, with comma\");"));
+        assert!(repaired(src, asm));
+        assert!(!repaired(src, &asm.replace("beqz $a2, .Lother\nnop", "beqz $a2, .Lother\nmove $a0, $t2")));
+        assert!(!repaired(src, &asm.replace("b .Lexit", "b .Lother")));
+        assert!(!repaired(src, &asm.replace("move $a2, $t1", "move $a3, $t1")));
+        assert!(!repaired(src, &asm.replace("move $a2, $t0", "nop\nmove $a2, $t0")));
+        assert!(!repaired(&src.replace("g(\"right, with comma\");", "y = flag; g(\"right, with comma\");"), asm));
+        assert!(!repaired(&src.replace("g(x, y, \"left, with comma\")", "g(y, x, \"left, with comma\")"), asm));
     }
 
     #[test]
