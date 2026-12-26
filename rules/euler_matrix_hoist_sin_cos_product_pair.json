@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "euler_matrix_hoist_sin_cos_product_pair",
+  "description": "Hoists two repeated `(a * b)` float sub-products out of a 4x4 Euler rotation matrix's row-major assignments (`m[0][1] = d + (cz * sy) * sx; m[0][2] = e - (cz * sy) * cx; ... m[1][1] = f - (sz * sy) * sx; m[1][2] = g + (sz * sy) * cx;`) into `f32` locals assigned right before `m[0][0]`. Under GCC 2.7.2 KMC `-O2 -g`, computing `cz * sy` and `sz * sy` into locals before the matrix stores matches the target's exact `mul.s` schedule and register allocation. Case: rainbow-six `func_80010BD8` (89 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): `cand2.c` 725 -> 0.",
+  "families": [
+    "euler_matrix_hoist_sin_cos_product_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "add.s",
+        "sub.s",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<row0>(?P<m>@IDENT@(?:->|\\.)@IDENT@)\\[0\\]\\[0\\][ \\t]*=[^;\\n]+;\\n)[ \\t]*(?P=m)\\[0\\]\\[1\\][ \\t]*=[ \\t]*(?P<r01a>[^;\\n+]+?)\\+[ \\t]*\\((?P<p0>@IDENT@[ \\t]*\\*[ \\t]*@IDENT@)\\)[ \\t]*\\*[ \\t]*(?P<x1>@IDENT@);\\n[ \\t]*(?P=m)\\[0\\]\\[2\\][ \\t]*=[ \\t]*(?P<r02a>[^;\\n-]+?)-[ \\t]*\\((?P=p0)\\)[ \\t]*\\*[ \\t]*(?P<x2>@IDENT@);\\n(?P<mid>[\\s\\S]*?)[ \\t]*(?P=m)\\[1\\]\\[1\\][ \\t]*=[ \\t]*(?P<r11a>[^;\\n-]+?)-[ \\t]*\\((?P<p1>@IDENT@[ \\t]*\\*[ \\t]*@IDENT@)\\)[ \\t]*\\*[ \\t]*(?P=x1);\\n[ \\t]*(?P=m)\\[1\\]\\[2\\][ \\t]*=[ \\t]*(?P<r12a>[^;\\n+]+?)\\+[ \\t]*\\((?P=p1)\\)[ \\t]*\\*[ \\t]*(?P=x2);",
+      "where": [
+        {
+          "asm_matches": "^mul\\.s \\$\\w+, (?P<a>\\$\\w+), (?P<b>\\$\\w+)\\n^lwc1 \\$\\w+, [^\\n]+\\n^mul\\.s \\$\\w+, \\$\\w+, (?P=b)$"
+        }
+      ],
+      "declare": "f32 __p0, __p1;",
+      "replace": "{lead}__p0 = {p0};\n{lead}__p1 = {p1};\n{lead}{row0}{lead}{m}[0][1] = {r01a}+ __p0 * {x1};\n{lead}{m}[0][2] = {r02a}- __p0 * {x2};\n{mid}{lead}{m}[1][1] = {r11a}- __p1 * {x1};\n{lead}{m}[1][2] = {r12a}+ __p1 * {x2};"
+    }
+  ],
+  "children": {
+    "all": "euler_matrix_hoist_sin_cos_product_pair"
+  }
+}
