@@ -77,8 +77,9 @@ pub fn literal(value: i128) -> Option<String> {
     let number = f64::from_bits(bits);
     if !number.is_finite() { return None; }
     let mut text = py_repr(number);
-    if text.contains('e') || text.contains("inf") || text.contains("nan") { return None; }
-    if !text.contains('.') { text.push_str(".0"); }
+    // a small one keeps its exponent (`1.6059044372074283e-10`, a sine's coefficient); a large one is no source constant
+    if text.contains("inf") || text.contains("nan") || (text.contains('e') && !text.contains("e-")) { return None; }
+    if !text.contains('.') && !text.contains('e') { text.push_str(".0"); }
     Some(if text.starts_with('-') { format!("({text})") } else { text })
 }
 
@@ -236,6 +237,16 @@ fn address_reads(part: &View, symbol: &[char]) -> Option<Vec<(usize, usize)>> {
     if spans.is_empty() { None } else { Some(spans) }
 }
 
+/// The decimal one unit in the last place away, for a word that is a widened float less one unit (its low 29 bits
+/// all ones). GCC prints a double as decimal text and SN's assembler reads some of them back one unit off, so
+/// the word the ROM holds comes from the float's own decimal: `3DE61246 1FFFFFFF` from `1.6059044372074283e-10`, the
+/// decimal of `3DE61246 20000000`, while its own gives the latter (a sine of an N64 game, SN GCC 2.8.1).
+/// One unit *more* than a float (a lone low bit) is read back right: the same sine's `BE5AE645 60000001`
+/// matches with its own decimal.
+fn widened_neighbour(word: i128) -> Option<String> {
+    (word & 0x1FFF_FFFF == 0x1FFF_FFFF).then(|| literal(word + 1)).flatten()
+}
+
 /// `0.0` for a raw pool pair whose word is zero: it may be a variable, so only beside another raw double that is plainly a
 /// constant (a pow() whose pool holds 0.0 three times, never stored to).
 fn raw_zero(symbol: &[char], word: i128, asm: &[char], words: &[(Text, i128)]) -> Option<String> {
@@ -244,10 +255,12 @@ fn raw_zero(symbol: &[char], word: i128, asm: &[char], words: &[(Text, i128)]) -
 }
 
 /// Every raw double read of the function as its literal, for `float_literal_global`'s child with both kinds.
-pub(crate) fn raw_edits(part: &View, asm: &[char], words: &[(Text, i128)]) -> Vec<Edit> {
+/// `widened`: with `widened_neighbour`'s decimal where a word has one.
+pub(crate) fn raw_edits(part: &View, asm: &[char], words: &[(Text, i128)], widened: bool) -> Vec<Edit> {
     let mut out: Vec<Edit> = vec![];
     for (symbol, word) in words {
-        let Some(text) = literal(*word).or_else(|| raw_zero(symbol, *word, asm, words)) else { continue };
+        let near = if widened { widened_neighbour(*word) } else { None };
+        let Some(text) = near.or_else(|| literal(*word)).or_else(|| raw_zero(symbol, *word, asm, words)) else { continue };
         if raw_double_loads(symbol, asm) {
             out.extend(address_reads(part, symbol).unwrap_or_default().into_iter().map(|(s, e)| (s, e, cs(&text))));
         }
@@ -300,6 +313,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char], w
     if together.len() > 1 {
         let flat: Vec<Edit> = together.iter().flat_map(|(one, _, _)| one.iter().cloned()).collect();
         all.push((edit(source, &flat), together.iter().map(|(_, text, _)| text.as_slice()).collect()));
+    }
+    // the same with the decimals an assembler reads back one unit off
+    let near: Vec<(Text, Text)> = sorted.iter().filter_map(|(_, w)| Some((cs(&literal(*w)?), cs(&widened_neighbour(*w)?)))).collect();
+    if together.iter().any(|(_, text, _)| near.iter().any(|(own, _)| own == text)) {
+        let other = |t: &Text| near.iter().find(|(own, _)| own == t).map_or_else(|| t.clone(), |(_, n)| n.clone());
+        let flat: Vec<Edit> = together.iter().flat_map(|(one, _, _)| one.iter().map(|(s, e, t)| (*s, *e, other(t)))).collect();
+        all.push((edit(source, &flat), vec![]));
     }
     all.extend(dropped.iter().map(|(child, text)| (child.clone(), vec![text.as_slice()])));
     let folds: Vec<Text> = all.iter().filter_map(|(child, literals)| folded(child, literals)).collect();
@@ -443,6 +463,20 @@ mod tests {
         assert!(out.iter().any(|c| c == want), "{out:?}");
         let twice = src.replace("    g(r,", "    t = 1.0;\n    g(r,");
         assert!(variants(&cs(&twice), &cs("f"), &cs(""), &cs(ASM), &words).iter().all(|(_, c)| txt(c).contains("f64 t;")));
+    }
+
+    #[test]
+    fn a_widened_float_less_one_unit_is_also_written_as_the_floats_decimal() {
+        assert_eq!(literal(0x3DE6_1246_1FFF_FFFF).as_deref(), Some("1.605904437207428e-10"));
+        assert_eq!(widened_neighbour(0x3DE6_1246_1FFF_FFFF).as_deref(), Some("1.6059044372074283e-10"));
+        assert_eq!(widened_neighbour(0x3DE6_1246_2000_0000), None);
+        assert_eq!(widened_neighbour(0x4019_21FB_53C8_D4F1), None);
+        let src = "f64 f(f64 x) {\n    return x * *(f64 *) 0x102AA0 + *(f64 *) 0x102AA8;\n}\n";
+        let asm = "lui $at, 0x10\nldc1 $f2, 0x2AA0($at)\nlui $at, 0x10\nldc1 $f4, 0x2AA8($at)\n";
+        let words = vec![(cs("D_00102AA0"), 0x3DE6_1246_1FFF_FFFFi128), (cs("D_00102AA8"), 0x3FE0_0000_0000_0000i128)];
+        let out: Vec<String> = variants(&cs(src), &cs("f"), &cs(""), &cs(asm), &words).iter().map(|(_, c)| txt(c)).collect();
+        assert!(out.iter().any(|c| c.contains("x * 1.605904437207428e-10 + 0.5")), "{out:?}");
+        assert!(out.iter().any(|c| c.contains("x * 1.6059044372074283e-10 + 0.5")), "{out:?}");
     }
 
     #[test]
