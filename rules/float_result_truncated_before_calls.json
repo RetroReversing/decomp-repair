@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "float_result_truncated_before_calls",
+  "description": "A float local whose only later use is a conversion to an integer on the far side of other calls, `v = f(..); .. g(..); h((s32) v * k);`, converted where it was set: `v = f(..); n = (s32) v; .. g(..); h(n * k);`. The target converts at once and keeps the integer in a saved register (`trunc.w.s $f0, $f2; mfc1 $s2, $f0`), where the draft saves the float in `$f20` across the calls, with a larger frame. Case: a 148-instruction N64 path walker (KMC GCC 2.7.2 -O2) that keeps a segment's inlined-sqrtf length over a heading call: 1989 -> 350, then 0 with m2c_halfword_field_minus_one_signed and m2c_unknown_member_in_sum_as_word.",
+  "families": [
+    "float_result_truncated_before_calls"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "cvt.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;={}]*@PARENS@);(?!\\s*\\})(?P<mid>\\s(?:(?!\\b(?P=v)\\b)[\\s\\S])*?\\)(?:(?!\\b(?P=v)\\b)[\\s\\S])*?)\\(s32\\) ?(?P=v)\\b(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^(?:trunc|cvt)\\.w\\.s (?P<t>\\$f\\w+), \\$f\\w+\\nmfc1 \\$s\\d, (?P=t)$"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "return"
+          }
+        }
+      ],
+      "declare": "s32 {v}__word;",
+      "replace": "{lead}{v} = {e};\n{lead}{v}__word = (s32) {v};{mid}{v}__word"
+    }
+  ],
+  "children": {
+    "all": "float_result_truncated_before_calls"
+  }
+}
