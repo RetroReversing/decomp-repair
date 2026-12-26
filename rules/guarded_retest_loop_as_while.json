@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "guarded_retest_loop_as_while",
+  "families": [
+    "guarded_retest_loop_as_while",
+    "guarded_retest_loop_as_while_one"
+  ],
+  "description": "A `do { BODY } while (T);` (or `loop: BODY if (T) goto loop;`) inside `if (T) {`, directly or in an arm of one more test on something else (`if (n > c - 1) { if (p->flags & 1) { do { p->pos -= c; n -= c; } while (n > c - 1); } else { .. } }`), written as the `while (T) { BODY }` it was. GCC 2.7.2 copies a while loop's test to its end after cse and then drops the entry test it already knows, so the copy computes `c - 1` again in the loop; the do-while's test is hoisted out of it or shared with the guard's (KMC GCC 2.7.2 -O2: 550 -> 0 on an animation frame stepper that wraps its frame).",
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>[^;{}\\n]+)\\)(?P<open>\\s*\\{\\s*(?:if \\([^;{}]*\\)\\s*\\{\\s*(?:[^{}]*\\}\\s*else\\s*\\{\\s*)?)?)do\\s*\\{(?P<body>[^{}]*)\\}\\s*while \\((?P=t)\\);",
+      "replace": "{lead}if ({t}){open}while ({t}) { {body} }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>[^;{}\\n]+)\\)(?P<open>\\s*\\{\\s*(?:if \\([^;{}]*\\)\\s*\\{\\s*(?:[^{}]*\\}\\s*else\\s*\\{\\s*)?)?)(?P<l>@IDENT@):\\s*(?P<body>[^{}]*?)if \\((?P=t)\\)\\s*(?:goto (?P=l);|\\{\\s*goto (?P=l);\\s*\\})",
+      "replace": "{lead}if ({t}){open}while ({t}) { {body} }"
+    }
+  ],
+  "children": {
+    "all": "guarded_retest_loop_as_while",
+    "each": {
+      "family": "guarded_retest_loop_as_while_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
