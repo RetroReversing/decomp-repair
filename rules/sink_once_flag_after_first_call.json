@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "sink_once_flag_after_first_call",
+  "description": "Inside a one-shot guard `if (flag == 0) { flag = 1; fn(...); ... }`, moves `flag = 1;` directly after the first call (`if (flag == 0) { fn(...); flag = 1; ... }`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), setting the flag after the call fills the `jal`'s delay slot with `addiu $sN, $zero, 1` instead of scheduling it before `addiu $a0, $sp, K` (`270 -> 0` on rainbow-six func_8002D808, 165 insns).",
+  "families": [
+    "sink_once_flag_after_first_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<flag>@IDENT@)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{\\n(?P<bind>[ \\t]*)(?P=flag)[ \\t]*=[ \\t]*1;\\n(?P=bind)(?P<call>[A-Za-z_][\\w]*[ \\t]*\\([^\\n;{}]+\\);)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "jal[ \\t]+\\S+\\n[ \\t]*addiu[ \\t]+\\$s[0-7],[ \\t]*\\$zero,[ \\t]*(?:0x1|1)\\b"
+        }
+      ],
+      "replace": "{ind}if ({flag} == 0) {\n{bind}{call}\n{bind}{flag} = 1;"
+    }
+  ],
+  "children": {
+    "all": "sink_once_flag_after_first_call"
+  }
+}
