@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "loop_store_postinc_exit_value_temp",
+  "description": "A forever loop that stores at an indexed place, steps the index, computes the next value by a call and breaks on it (`*(u8 *) (B + i) = d(v) + '0'; i += 1; v = q(v, 10); if (v <= 0) break;`): the store takes `i++` and the next value goes through a local of its own that the test reads (GCC 3.0 Thumb, a number written out digit by digit). Both together: the post-increment alone changes nothing.",
+  "families": [
+    "loop_store_postinc_exit_value_temp"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while\\s*\\(1\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<pre>[^;{}\\n]*\\+\\s*)(?P<i>@IDENT@)(?P<post>\\)\\s*=\\s*[^;{}\\n]+;)[ \\t]*\\n[ \\t]*(?P=i)\\s*\\+=\\s*1;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<next>@IDENT@\\([^;{}\\n]*\\));[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*(?P<rel><=|==)\\s*0\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}while (1) {\n{in}__typeof__({v}) __next;\n\n{in}{pre}{i}++{post}\n{in}__next = {next};\n{in}{v} = __next;\n{in}if (__next {rel} 0)"
+    }
+  ],
+  "children": {
+    "all": "loop_store_postinc_exit_value_temp"
+  }
+}
