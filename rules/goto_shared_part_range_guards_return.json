@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "goto_shared_part_range_guards_return",
+  "description": "A part two paths share, which m2c gives the second path and enters from the first by `goto`: `if (t) { ..; s0 = v0; ..; s1 = v1; A = x - v0; B = y - v1; f(..); goto L; } if (!(p < lo) && !(hi < p)) { inner; A = x - s0; B = y - s1; f(..); L: rest } return r;`. Written as the source had it: the range tests are early returns in an else, and the shared statements follow the if once, `if (t) { .. } else { if (p < lo) return r; if (hi < p) return r; inner } A = x - s0; B = y - s1; f(..); rest return r;`. The two copies must be the same apart from the values just stored. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 4825 -> 4005 on a ray against ellipse test, 4788 -> 3490 with its calls' arguments right.",
+  "families": [
+    "goto_shared_part_range_guards_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<t>[^;{}\\n]+)\\)[ \\t]*\\{(?P<pre>[^{}]*?;)\\s*(?P<a>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?P<x>[^;{}\\n]+?)[ \\t]*-[ \\t]*(?P<v0>@IDENT@);\\s*(?P<b>[^;={}\\n]+?)[ \\t]*=[ \\t]*(?P<y>[^;{}\\n]+?)[ \\t]*-[ \\t]*(?P<v1>@IDENT@);\\s*(?P<call>@IDENT@\\([^;{}\\n]*\\);)\\s*goto[ \\t]+(?P<label>@IDENT@);\\s*\\}\\s*if[ \\t]*\\(!\\((?P<g1>[^;{}\\n]+)\\)[ \\t]*&&[ \\t]*!\\((?P<g2>[^;{}\\n]+)\\)\\)[ \\t]*\\{(?P<inner>@BODY@?)(?P=a)[ \\t]*=[ \\t]*(?P=x)[ \\t]*-[ \\t]*(?P<s0>[^;{}\\n]+);\\s*(?P=b)[ \\t]*=[ \\t]*(?P=y)[ \\t]*-[ \\t]*(?P<s1>[^;{}\\n]+);\\s*(?P=call)\\s*(?P=label):[ \\t]*;?(?P<rest>@BODY@)\\}\\s*return[ \\t]+(?P<r>@IDENT@);(?=\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "goto"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{s0}[ \\t]*=[ \\t]*{v0};"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{s1}[ \\t]*=[ \\t]*{v1};"
+          }
+        }
+      ],
+      "replace": "{lead}if ({t}) {{pre}\n{lead}} else {\n{lead}    if ({g1}) {\n{lead}        return {r};\n{lead}    }\n{lead}    if ({g2}) {\n{lead}        return {r};\n{lead}    }{inner}\n{lead}}\n{lead}{a} = {x} - {s0};\n{lead}{b} = {y} - {s1};\n{lead}{call}\n{lead}{{rest}}\n{lead}return {r};"
+    }
+  ],
+  "children": {
+    "all": "goto_shared_part_range_guards_return"
+  }
+}
