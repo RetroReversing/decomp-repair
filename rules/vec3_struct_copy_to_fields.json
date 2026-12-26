@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "vec3_struct_copy_to_fields",
+  "description": "Rewrites a 3-float vector struct assignment `dst = src;` (for vector fields `.pos`/`.vel`/`.rot`/`.dir`/`.norm`) into field-by-field copies `dst.x = src.x; dst.y = src.y; dst.z = src.z;` when the MIPS target asm copies 3 floats with `lwc1`/`swc1` instead of `lw`/`sw`. Under KMC GCC 2.7.2 `-O2 -g`, `arg0->hist[0].pos = arg0->pos;` emits `lw`/`sw` (`1260`), whereas copying `.x`, `.y`, `.z` individually emits `lwc1`/`swc1` (`0`). Seen on `rainbow-six/func_80033BA4` (`gcc-2.7.2-kmc -O2 -g`: `c1.c` `1260 -> 0`).",
+  "families": [
+    "vec3_struct_copy_to_fields"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[A-Za-z_][A-Za-z0-9_\\-\\.>\\[\\]]*\\.(?:pos|vel|rot|dir|norm)) = (?P<src>[A-Za-z_][A-Za-z0-9_\\-\\.>\\[\\]]*\\.(?:pos|vel|rot|dir|norm));",
+      "where": [
+        {
+          "asm_matches": "lwc1\\s+\\$f\\w+,\\s*(?:0x0\\()?\\$\\w+\\)[\\s\\S]{0,240}?swc1\\s+\\$f\\w+,\\s*0x[0-9a-fA-F]+\\(\\$\\w+\\)\\s*\\n\\s*swc1\\s+\\$f\\w+,\\s*0x[0-9a-fA-F]+\\(\\$\\w+\\)\\s*\\n\\s*swc1\\s+\\$f\\w+,\\s*0x[0-9a-fA-F]+\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{lead}{dst}.x = {src}.x;\n{lead}{dst}.y = {src}.y;\n{lead}{dst}.z = {src}.z;"
+    }
+  ],
+  "children": {
+    "all": "vec3_struct_copy_to_fields"
+  }
+}
