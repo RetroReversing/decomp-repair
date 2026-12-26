@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "strided_shift_store_to_cursor",
+  "description": "Convert a strided `for` loop that writes `dst[i >> K] = rhs;` into a post-incrementing byte cursor (`__cur = dst; for (...) { *__cur++ = rhs; }`) when the target assembly steps the destination pointer by 1 in the loop's delay slot (`addiu $a0, $a0, 1`). Matches GCC 2.7.2 -O2 -g on `rainbow-six/func_80045B70` (`925 -> 0`).",
+  "families": [
+    "strided_shift_store_to_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<hdr>for[ \\t]*\\((?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>[^;\\n]+);[ \\t]*(?P=i)[ \\t]*\\+=[ \\t]*(?P<step>[^)\\n]+)\\)[ \\t]*\\{\\n[ \\t]*)(?P<dst>@IDENT@)\\[(?P=i)[ \\t]*>>[ \\t]*[0-9]+\\][ \\t]*=[ \\t]*(?P<rhs>[^;\\n]+);",
+      "where": [
+        {
+          "asm_matches": "addiu\\s+\\$\\w+,\\s*\\$\\w+,\\s*(?:0x)?1\\b"
+        }
+      ],
+      "declare": "u8 *__cur;",
+      "replace": "{lead}__cur = {dst};\n{lead}{hdr}*__cur++ = {rhs};"
+    }
+  ],
+  "children": {
+    "all": "strided_shift_store_to_cursor"
+  }
+}
