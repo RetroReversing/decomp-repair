@@ -283,7 +283,7 @@ impl Pass<'_> {
                     at += took - 1;
                     self.made += 1;
                     self.clipped += 1;
-                    self.gone.extend(gone);
+                    self.gone.extend(gone.into_iter().filter(|n| self.values.locals.contains(n)));
                     continue;
                 }
             }
@@ -430,8 +430,9 @@ mod tests {
     fn a_clipped_rectangle_is_read_out_of_its_three_packets() {
         let last = packet("0xF1000000", "n -= 1; __pkt->w1 = (dx << 0x10) | (dy & 0xFFFF);");
         let locals = "s32 k; s32 far; s32 a; s32 b; s32 n;";
-        let got = children(locals, &format!("{CLIP}{last} g(n);"));
-        assert_eq!(got, ["s32 n; __ClippedRectangle(x * 4, (u32) (y * 4), (x + w) * 4, v->h * 4, 0, 0x20, 0, dx, dy); n += 8; n -= 1; g(n); }"]);
+        let got = children(locals, &format!("{CLIP}{last} g(n); {}", packet("0xE7000000", "__pkt->w1 = 0;")));
+        assert_eq!(got.len(), 1);
+        assert!(got[0].starts_with("s32 n; __ClippedRectangle(x * 4, (u32) (y * 4), (x + w) * 4, v->h * 4, 0, 0x20, 0, dx, dy); n += 8; n -= 1; g(n); { __Packet"), "{got:?}");
         // the ladder's local read afterwards, no floor on a corner, another command in between
         assert!(children(locals, &format!("{CLIP}{last} g(a);")).is_empty());
         assert!(children(locals, &format!("{}{last}", CLIP.replace("(~(s16) ((x + w) * 4) >> 0x1F) &", ""))).is_empty());
