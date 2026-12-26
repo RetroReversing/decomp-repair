@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "array_store_postinc_subscript_split",
+  "description": "Splits a post-incremented index inside an array element assignment (`arr[idx++] = rhs;`, including `obj.arr[idx++] = rhs;` and `obj->arr[idx++] = rhs;`) into the store followed by the increment (`arr[idx] = rhs; idx++;`). On GCC 2.7.2, moving `idx++` out of the subscript avoids holding the incremented copy across the store address build and shifts register/scheduling decisions around the store. Case: an N64 object constructor (rainbow-six func_8002E74C, 80 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 995 -> 535 (and 1655 -> 1195 at -O2; went on to match at 0).",
+  "families": [
+    "array_store_postinc_subscript_split",
+    "array_store_postinc_subscript_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:\\.@IDENT@|->@IDENT@)?)\\s*\\[\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*\\]\\s*=\\s*(?P<rhs>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "lhs",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{g}"
+          }
+        }
+      ],
+      "replace": "{lead}{lhs}[{g}] = {rhs};\n{lead}{g}++;"
+    }
+  ],
+  "children": {
+    "all": "array_store_postinc_subscript_split",
+    "each": {
+      "family": "array_store_postinc_subscript_split_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
