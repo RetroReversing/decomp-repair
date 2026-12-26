@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "frame_float_pair_difference_locals",
+  "description": "Two elements of one frame float array set from two sums or products side by side, `v[0] = a.x - p->x; v[1] = a.z - p->z;`, worked out in two locals of a block of their own first, `{ f32 x = ..; f32 z = ..; v[0] = x; v[1] = z; }`. The first store no longer stands between the two sets of loads, so GCC keeps both values in low registers and stores them together after the second subtraction. The right sides hold no call, assignment or read of the array by name, so the values are the same. Case: a 1,586-instruction N64 camera mode dispatcher, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, the finished source without this edit: 475 -> 0.",
+  "families": [
+    "frame_float_pair_difference_locals",
+    "frame_float_pair_difference_locals_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "add.s",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\[(?P<i>\\d+)\\] = (?P<x>(?![^;]*\\b(?P=v)\\b)[^;{}()=,?\\\"]+ [-+*] [^;{}()=,?\\\"]+);[ \\t]*\\n[ \\t]*(?P=v)\\[(?P<j>\\d+)\\] = (?P<y>(?![^;]*\\b(?P=v)\\b)[^;{}()=,?\\\"]+ [-+*] [^;{}()=,?\\\"]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32 \\[\\d+\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    f32 repair_x = {x};\n{lead}    f32 repair_y = {y};\n\n{lead}    {v}[{i}] = repair_x;\n{lead}    {v}[{j}] = repair_y;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "frame_float_pair_difference_locals",
+    "each": {
+      "family": "frame_float_pair_difference_locals_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
