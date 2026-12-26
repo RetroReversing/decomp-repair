@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "vec3_normalize_reuse_len_for_recip",
+  "description": "In a guarded 3-component vector normalize, reuse the length local for its own reciprocal (`len = num / len; v->x *= len; v->y *= len; v->z *= len;`) instead of introducing a separate `inv` local (`f32 inv = num / len;`). Under KMC GCC 2.7.2 `-O2 -g`, a single-set `inv` local gets `$f0` from `local-alloc` (`cvt.s.d $f0, $f0`), rotating the three component loads to `$f6`/`$f4`/`$f2`; reusing `len` makes it a multi-set `global.c` pseudo placed after the component loads, giving `cvt.s.d $f6, $f0` (`$ft1, $fv0`) and `$f4`/`$f2`/`$f0` for `x`/`y`/`z`. Guarded on `div.d` followed by `cvt.s.d $ft1/$f6, $fv0/$f0` in the MIPS target assembly. Case: a 31-instruction N64 vec3 normalize (`rainbow-six/func_8000EFB8`, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 50 -> 0.",
+  "families": [
+    "vec3_normalize_reuse_len_for_recip"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:f32|float)[ \\t]+(?P<inv>@IDENT@)[ \\t]*=[ \\t]*(?P<num>[^;{}]+?)[ \\t]*/[ \\t]*(?P<len>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<s1>[ \\t]*[^;{}]+?\\*=[ \\t]*)(?P=inv)(?P<e1>[ \\t]*;[ \\t]*\\n)(?P<s2>[ \\t]*[^;{}]+?\\*=[ \\t]*)(?P=inv)(?P<e2>[ \\t]*;[ \\t]*\\n)(?P<s3>[ \\t]*[^;{}]+?\\*=[ \\t]*)(?P=inv)(?P<e3>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^div\\.d \\$\\w+, \\$\\w+, \\$\\w+\\n[^\\n]*\\ncvt\\.s\\.d (?:\\$ft1|\\$f6), (?:\\$fv0|\\$f0)$"
+        }
+      ],
+      "replace": "{lead}{len} = {num} / {len};\n{s1}{len}{e1}{s2}{len}{e2}{s3}{len}{e3}"
+    }
+  ],
+  "children": {
+    "all": "vec3_normalize_reuse_len_for_recip"
+  }
+}
