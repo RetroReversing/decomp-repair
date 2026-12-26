@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "absolute_difference_pair_stored_in_record",
+  "description": "Two absolute differences stored in two members of one record, which m2c writes through a local each: `v = p->x - q->x; if (v < 0.0f) { v = -v; } out[0] = v; w = p->z - q->z; if (w < 0.0f) { w = -w; } out[2] = w;`. The source stored an ABS macro's value, `out[0] = (p->x - q->x) < 0.0f ? -(p->x - q->x) : (p->x - q->x);`: CSE leaves one subtraction and the result gets the ternary's own register, not the named local's. A store the scheduler moved between the difference and its test goes back above it. Case: a 775-instruction N64 function that finds where a ray meets a rotated box (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), four pairs, 2855 -> 2175 all at once.",
+  "families": [
+    "absolute_difference_pair_stored_in_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>(?![^;\\n]*\\b(?!M2C_FIELD\\b)@IDENT@\\()[^;=\\n]+ - [^;=\\n]+);\\n(?P<m>(?:[ \\t]*(?!(?P=v)\\b)[^;{}\\n]+ = [^;{}\\n]+;\\n)?)[ \\t]*if \\((?P=v) < 0(?:\\.0f?)?\\) \\{\\s*(?P=v) = -(?P=v);\\s*\\}\\s*(?P<d>[^;={}\\n]+[\\])]) = (?P=v);\\n^(?P<lead2>[ \\t]*)(?P<w>@IDENT@) = (?P<f>(?![^;\\n]*\\b(?!M2C_FIELD\\b)@IDENT@\\()[^;=\\n]+ - [^;=\\n]+);\\n(?P<n>(?:[ \\t]*(?!(?P=w)\\b)[^;{}\\n]+ = [^;{}\\n]+;\\n)?)[ \\t]*if \\((?P=w) < 0(?:\\.0f?)?\\) \\{\\s*(?P=w) = -(?P=w);\\s*\\}\\s*(?P<g>[^;={}\\n]+[\\])]) = (?P=w);\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "f",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "n",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{m}{lead}{d} = ({e}) < 0.0f ? -({e}) : ({e});\n{n}{lead2}{g} = ({f}) < 0.0f ? -({f}) : ({f});\n",
+      "must_vanish": [
+        "v",
+        "w"
+      ],
+      "drop_unused": [
+        "v",
+        "w"
+      ]
+    }
+  ],
+  "children": {
+    "all": "absolute_difference_pair_stored_in_record"
+  }
+}
