@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "searched_member_triple_record_copy",
+  "description": "Three neighbouring words of a record copied to the first three elements of a frame array, one of them staged in a temporary by a search and the others through one-shot scopes or an alias of the array (`do { t = M2C_FIELD(p, s32 *, 0x18); } while (0); do { s32 *q = a; q[1] = M2C_FIELD(p, s32 *, 0x1C); } while (0); do { a[0] = t; } while (0); a[2] = M2C_FIELD(p, s32 *, 0x20);`), or plainly in order, as the vector assignment the source had. Only when the target loads the three words into three registers and then stores them to the frame, GCC's block move. Case: a 278-instruction N64 camera control function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 763 -> 426.",
+  "families": [
+    "searched_member_triple_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{ |\\{ )*(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);(?: \\}(?: while \\(0\\);)?)*\\s*(?:do \\{ |\\{ )*s32 \\*(?P<q>@IDENT@) = (?P<a>@IDENT@); (?P=q)\\[1\\] = M2C_FIELD\\((?P=p), s32 \\*, (?P<k1>0x[0-9A-Fa-f]+|\\d+)\\);(?: \\}(?: while \\(0\\);)?)*\\s*(?:do \\{ |\\{ )*(?P=a)\\[0\\] = (?P=t);(?: \\}(?: while \\(0\\);)?)*\\s*(?:do \\{ |\\{ )*(?P=a)\\[2\\] = M2C_FIELD\\((?P=p), s32 \\*, (?P<k2>0x[0-9A-Fa-f]+|\\d+)\\);(?: \\}(?: while \\(0\\);)?)*",
+      "replace": "{lead}*(RuleMemberVec3s *) {a} = *(RuleMemberVec3s *) ((s8 *) {p} + {k});",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), {k}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P=r)\\)\\nsw (?P=x), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=y), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=z), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        },
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k",
+            "plus": 8
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\[0\\] = M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);\\s*(?P=a)\\[1\\] = M2C_FIELD\\((?P=p), s32 \\*, (?P<k1>0x[0-9A-Fa-f]+|\\d+)\\);\\s*(?P=a)\\[2\\] = M2C_FIELD\\((?P=p), s32 \\*, (?P<k2>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "replace": "{lead}*(RuleMemberVec3s *) {a} = *(RuleMemberVec3s *) ((s8 *) {p} + {k});",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), {k}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P=r)\\)\\nsw (?P=x), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=y), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=z), 0x[0-9A-Fa-f]+\\(\\$sp\\)$"
+        },
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k",
+            "plus": 8
+          }
+        }
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bRuleMemberVec3s\\s*;",
+    "text": "typedef struct { s32 x, y, z; } RuleMemberVec3s;\n"
+  },
+  "children": {
+    "all": "searched_member_triple_record_copy"
+  }
+}
