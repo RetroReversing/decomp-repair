@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_read_masked_above_its_width_word",
+  "description": "m2c's word local set from a signed byte of a record, `t = (s32) M2C_FIELD(p, s8 *, 0xC4);`, and then tested against a mask above its eight bits, `t & 0x280`, where the target loads a word and masks it: the record has a byte at the word's first byte and flags in its low half, and m2c gave both reads the byte's type. The read becomes the word the target loads. The draft tests the wrong bits, so this is a repair of the program, not a spelling: do it before typing the record. KMC GCC 2.7.2 -O2, an N64 particle updater of 901 instructions, from the draft: 33244 -> 33109 (the function matched later from a typed rewrite).",
+  "families": [
+    "m2c_byte_read_masked_above_its_width_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 20,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\(s32\\) )?M2C_FIELD\\((?P<p>[^;,{}]+), [su]8 \\*, (?P<k>\\w+)\\);(?=[\\s\\S]*?\\b(?P=t) & (?P<mk>0x[1-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]+)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), [^\\n]*$[\\s\\S]*?^andi \\$\\w+, (?P=r), {mk}$"
+        }
+      ],
+      "replace": "{lead}{t} = M2C_FIELD({p}, s32 *, {k});"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_read_masked_above_its_width_word"
+  }
+}
