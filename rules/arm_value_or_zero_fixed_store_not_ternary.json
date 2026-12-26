@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "arm_value_or_zero_fixed_store_not_ternary",
+  "description": "A fixed address stored a value or 0 by a test (`if (on) { *(vu16 *)A = v; } else { *(vu16 *)A = 0; }`, or `on ? v : 0`), written as one store with the zero chosen first, `*(u16 *)A = !on ? 0 : v;`. GCC 3.0 then takes the address once before the test, falls into the zero arm (`cmp r3, #0; bne; strh r3, [r2]`) and stores the tested register, known to be 0 there. The destination loses `volatile`, with which the compiler makes one shared store after a join instead. arm_if_else_store_to_ternary takes plain variables only and keeps the test's sense. A 35-instruction GBA colour blink (gcc-3.0-gba -Os -mthumb): 630 -> 0 from the draft's if/else alone.",
+  "families": [
+    "arm_value_or_zero_fixed_store_not_ternary"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 3006,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>@IDENT@)(?: != 0)?\\)\\s*\\{\\s*\\*\\((?:volatile |v)?(?P<ty>u16|s16|u8|s8|u32|s32) \\*\\) ?\\(?(?P<a>0x[0-9A-Fa-f]+)\\)? = (?P<v>[^;{}=?:,\\n]+);\\s*\\}\\s*else\\s*\\{\\s*\\*\\((?:volatile |v)?(?P=ty) \\*\\) ?\\(?(?P=a)\\)? = (?:0|(?P=c));\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^cmp (?P<c>r[0-7]), #(?:0x)?0+\\nbne \\S+\\nstr[bh]? (?P=c), \\[r[0-7]"
+        }
+      ],
+      "replace": "{lead}*({ty} *){a} = !{c} ? 0 : {v:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>@IDENT@)(?: != 0)?\\)\\s*\\*\\((?:volatile |v)?(?P<ty>u16|s16|u8|s8|u32|s32) \\*\\) ?\\(?(?P<a>0x[0-9A-Fa-f]+)\\)? = (?P<v>[^;{}=?:,\\n]+);\\s*else\\s+\\*\\((?:volatile |v)?(?P=ty) \\*\\) ?\\(?(?P=a)\\)? = (?:0|(?P=c));",
+      "where": [
+        {
+          "asm_matches": "^cmp (?P<c>r[0-7]), #(?:0x)?0+\\nbne \\S+\\nstr[bh]? (?P=c), \\[r[0-7]"
+        }
+      ],
+      "replace": "{lead}*({ty} *){a} = !{c} ? 0 : {v:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?:volatile |v)?(?P<ty>u16|s16|u8|s8|u32|s32) \\*\\) ?\\(?(?P<a>0x[0-9A-Fa-f]+)\\)? = \\(?(?P<c>@IDENT@)(?: != 0)?\\)? \\? (?P<v>[^;{}=?:,\\n]+) : (?:0|(?P=c));",
+      "where": [
+        {
+          "asm_matches": "^cmp (?P<c>r[0-7]), #(?:0x)?0+\\nbne \\S+\\nstr[bh]? (?P=c), \\[r[0-7]"
+        }
+      ],
+      "replace": "{lead}*({ty} *){a} = !{c} ? 0 : {v:strip};"
+    }
+  ],
+  "children": {
+    "all": "arm_value_or_zero_fixed_store_not_ternary"
+  }
+}
