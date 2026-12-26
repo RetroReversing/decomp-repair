@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "sqrtf_magnitude_guard_returned",
+  "description": "m2c's void draft of a function that ends in a guarded square root it never uses, `if (d != 0.0f) { v = sqrtf(d); if (v != v) { f(d); } }`, as the length it returns: `if (d != 0.0f) { return sqrtf(d); } return 0.0f;` with an f32 return type. The NaN retry is GCC's own expansion of the builtin (`sqrt.s; c.eq.s; bc1t; jal sqrtf`), and the result is only ever left in $f0, where the zero of the test already is, so m2c sees no return. Taken only in a void function whose body ends there. Neither half shows alone: sqrtf_nan_fallback drops the retry and leaves a dead result. Case: a 26-instruction N64 vector length with no direct callers (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 977 -> 0.",
+  "families": [
+    "sqrtf_magnitude_guard_returned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "c.eq.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<d>@IDENT@) != 0(?:\\.0f?)?\\) \\{\\s*(?P<v>@IDENT@) = (?P<call>(?:__builtin_)?sqrtf\\((?P=d)\\));\\s*(?:if \\((?P=v) != (?P=v)\\) \\{\\s*(?:(?P=v) = )?@IDENT@\\([^;{}]*\\);\\s*\\}\\s*)?\\}(?=\\s*\\}?\\s*\\Z)",
+      "replace": "{lead}if ({d} != 0.0f) {\n{lead}    return {call};\n{lead}}\n{lead}return 0.0f;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid(?=\\s*\\Z)",
+      "replace": "f32",
+      "required": true
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:f32|float)[ \\t]+sqrtf\\s*\\(",
+    "text": "f32 sqrtf(f32);\n"
+  },
+  "children": {
+    "all": "sqrtf_magnitude_guard_returned"
+  }
+}
