@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "id": "symmetric_clamp_bound_reread_chain",
+  "description": "A clamp to plus or minus one bound that m2c joins into one test through locals, `t = X; v = E; if ((v < t) || (t < (v = -v))) { O = v; } else { O = t; }` (either arm first, with a search's `do { } while (0)` fences), written as the chain the source had, with the value and the bound read in place: `if (X > E) { O = E; } else if (X < -E) { O = -E; } else { O = X; }`. cse names the reads itself, one pseudo a block, and the value is loaded before the bound because it is written first; m2c's locals give the negated bound or the last block another register, and one local for all blocks another again. All such clamps of the function go in one child. The fourth site takes a search's `t < (-v)` that stores `v` un-negated, only where the target negates a register in place. Case: an N64 game's box clip, three clamps of a vector (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 111 instructions): 10 -> 0.",
+  "families": [
+    "symmetric_clamp_bound_reread_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<t>@IDENT@) = (?P<x>(?![^;\\n]*(?:\\b[a-z]\\w*\\(|\\+\\+|--|[^=]=[^=]))\\*?\\w*(?:@PARENS@)?(?:@PARENS@)?[\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?);\\n[ \\t]*(?P<v>@IDENT@) = (?P<e>(?![^;\\n]*\\b(?P=t)\\b)(?![^;\\n]*(?:\\b[a-z]\\w*\\(|\\+\\+|--|[^=]=[^=]))\\*?\\w*(?:@PARENS@)?(?:@PARENS@)?[\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?);\\n[ \\t]*do \\{ if \\(!\\(\\(?(?P=v) < (?:(?P=t)|(?P=x))\\)? \\|\\| \\(?(?:(?P=t)|(?P=x)) < \\((?P=v) = -(?P=v)\\)\\)?\\)\\) (?=[\\s{]*(?:do \\{ )*(?P<o>(?:(?!\\w\\(|\\+\\+|--)[^;={}\\n])+?) = (?:(?P=t)|(?P=x));)(?:\\{\\s*(?P=o) = (?:(?P=t)|(?P=x));\\s*\\}|\\{\\s*do \\{ (?P=o) = (?:(?P=t)|(?P=x)); \\} while \\(0\\);\\s*\\}|\\{\\s*do \\{ do \\{ (?P=o) = (?:(?P=t)|(?P=x)); \\} while \\(0\\); \\} while \\(0\\);\\s*\\})\\s*else (?:\\{\\s*(?P=o) = (?P=v);\\s*\\}|\\{\\s*do \\{ (?P=o) = (?P=v); \\} while \\(0\\);\\s*\\}|\\{\\s*do \\{ do \\{ (?P=o) = (?P=v); \\} while \\(0\\); \\} while \\(0\\);\\s*\\}) \\} while \\(0\\);",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{il}if ({x} > {e}) {\n{il}    {o} = {e};\n{il}} else if ({x} < -{e}) {\n{il}    {o} = -{e};\n{il}} else {\n{il}    {o} = {x};\n{il}}",
+      "drop_unused": [
+        "t",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<t>@IDENT@) = (?P<x>(?![^;\\n]*(?:\\b[a-z]\\w*\\(|\\+\\+|--|[^=]=[^=]))\\*?\\w*(?:@PARENS@)?(?:@PARENS@)?[\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?);\\n[ \\t]*(?P<v>@IDENT@) = (?P<e>(?![^;\\n]*\\b(?P=t)\\b)(?![^;\\n]*(?:\\b[a-z]\\w*\\(|\\+\\+|--|[^=]=[^=]))\\*?\\w*(?:@PARENS@)?(?:@PARENS@)?[\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?);\\n[ \\t]*if \\(!\\(\\(?(?P=v) < (?:(?P=t)|(?P=x))\\)? \\|\\| \\(?(?:(?P=t)|(?P=x)) < \\((?P=v) = -(?P=v)\\)\\)?\\)\\) (?=[\\s{]*(?:do \\{ )*(?P<o>(?:(?!\\w\\(|\\+\\+|--)[^;={}\\n])+?) = (?:(?P=t)|(?P=x));)(?:\\{\\s*(?P=o) = (?:(?P=t)|(?P=x));\\s*\\}|\\{\\s*do \\{ (?P=o) = (?:(?P=t)|(?P=x)); \\} while \\(0\\);\\s*\\}|\\{\\s*do \\{ do \\{ (?P=o) = (?:(?P=t)|(?P=x)); \\} while \\(0\\); \\} while \\(0\\);\\s*\\})\\s*else (?:\\{\\s*(?P=o) = (?P=v);\\s*\\}|\\{\\s*do \\{ (?P=o) = (?P=v); \\} while \\(0\\);\\s*\\}|\\{\\s*do \\{ do \\{ (?P=o) = (?P=v); \\} while \\(0\\); \\} while \\(0\\);\\s*\\})",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{il}if ({x} > {e}) {\n{il}    {o} = {e};\n{il}} else if ({x} < -{e}) {\n{il}    {o} = -{e};\n{il}} else {\n{il}    {o} = {x};\n{il}}",
+      "drop_unused": [
+        "t",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<t>@IDENT@) = (?P<x>(?![^;\\n]*(?:\\b[a-z]\\w*\\(|\\+\\+|--|[^=]=[^=]))\\*?\\w*(?:@PARENS@)?(?:@PARENS@)?[\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?);\\n[ \\t]*(?P<v>@IDENT@) = (?P<e>(?![^;\\n]*\\b(?P=t)\\b)(?![^;\\n]*(?:\\b[a-z]\\w*\\(|\\+\\+|--|[^=]=[^=]))\\*?\\w*(?:@PARENS@)?(?:@PARENS@)?[\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?);\\n[ \\t]*if \\(\\(?(?P=v) < (?:(?P=t)|(?P=x))\\)? \\|\\| \\(?(?:(?P=t)|(?P=x)) < \\((?P=v) = -(?P=v)\\)\\)?\\) (?=[\\s{]*(?:do \\{ )*(?P<o>(?:(?!\\w\\(|\\+\\+|--)[^;={}\\n])+?) = (?P=v);)(?:\\{\\s*(?P=o) = (?P=v);\\s*\\}|\\{\\s*do \\{ (?P=o) = (?P=v); \\} while \\(0\\);\\s*\\}|\\{\\s*do \\{ do \\{ (?P=o) = (?P=v); \\} while \\(0\\); \\} while \\(0\\);\\s*\\})\\s*else (?:\\{\\s*(?P=o) = (?:(?P=t)|(?P=x));\\s*\\}|\\{\\s*do \\{ (?P=o) = (?:(?P=t)|(?P=x)); \\} while \\(0\\);\\s*\\}|\\{\\s*do \\{ do \\{ (?P=o) = (?:(?P=t)|(?P=x)); \\} while \\(0\\); \\} while \\(0\\);\\s*\\})",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{il}if ({x} > {e}) {\n{il}    {o} = {e};\n{il}} else if ({x} < -{e}) {\n{il}    {o} = -{e};\n{il}} else {\n{il}    {o} = {x};\n{il}}",
+      "drop_unused": [
+        "t",
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<t>@IDENT@) = (?P<x>(?![^;\\n]*(?:\\b[a-z]\\w*\\(|\\+\\+|--|[^=]=[^=]))\\*?\\w*(?:@PARENS@)?(?:@PARENS@)?[\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?);\\n[ \\t]*(?P<v>@IDENT@) = (?P<e>(?![^;\\n]*\\b(?P=t)\\b)(?![^;\\n]*(?:\\b[a-z]\\w*\\(|\\+\\+|--|[^=]=[^=]))\\*?\\w*(?:@PARENS@)?(?:@PARENS@)?[\\w.\\[\\]]*(?:->[\\w.\\[\\]]+)?);\\n[ \\t]*if \\(\\(?(?P=v) < (?:(?P=t)|(?P=x))\\)? \\|\\| \\(?(?:(?P=t)|(?P=x)) < \\(-(?P=v)\\)\\)?\\) (?=[\\s{]*(?:do \\{ )*(?P<o>(?:(?!\\w\\(|\\+\\+|--)[^;={}\\n])+?) = (?P=v);)(?:\\{\\s*(?P=o) = (?P=v);\\s*\\}|\\{\\s*do \\{ (?P=o) = (?P=v); \\} while \\(0\\);\\s*\\}|\\{\\s*do \\{ do \\{ (?P=o) = (?P=v); \\} while \\(0\\); \\} while \\(0\\);\\s*\\})\\s*else (?:\\{\\s*(?P=o) = (?:(?P=t)|(?P=x));\\s*\\}|\\{\\s*do \\{ (?P=o) = (?:(?P=t)|(?P=x)); \\} while \\(0\\);\\s*\\}|\\{\\s*do \\{ do \\{ (?P=o) = (?:(?P=t)|(?P=x)); \\} while \\(0\\); \\} while \\(0\\);\\s*\\})",
+      "where": [
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^negu (?P<r>\\$\\w+), (?P=r)$"
+        }
+      ],
+      "replace": "{il}if ({x} > {e}) {\n{il}    {o} = {e};\n{il}} else if ({x} < -{e}) {\n{il}    {o} = -{e};\n{il}} else {\n{il}    {o} = {x};\n{il}}",
+      "drop_unused": [
+        "t",
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "symmetric_clamp_bound_reread_chain"
+  }
+}
