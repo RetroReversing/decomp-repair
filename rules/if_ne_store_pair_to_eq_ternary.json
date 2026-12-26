@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "if_ne_store_pair_to_eq_ternary",
+  "families": [
+    "if_ne_store_pair_to_eq_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "When an `if`/`else` stores two expressions to the same destination (`if (C != K) { DST = A; } else { DST = B; }`) and target MIPS assembly uses `bnel` with the default store `sw` in its annulled delay slot (no preceding `beq`), rewriting the statement as the inverted ternary `DST = (C == K) ? B : A;` lets KMC GCC 2.7.2 load `A` first into `$a0` and fill the `bnel` delay slot with `sw $a0`. Case: `func_8005E40C` (142 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **510 -> 0** (and **530 -> 160** under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<c>(?:(?!&&|\\|\\|)[^;{}])+?)[ \\t]*!=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<dst>[^;{}]+?)[ \\t]*=[ \\t]*(?P<a>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=dst)[ \\t]*=[ \\t]*(?P<b>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^bnel \\$\\w+, \\$\\w+, \\S+\\nsw \\$\\w+, "
+        }
+      ],
+      "replace": "{lead}{dst:strip} = ({c:strip} == {k}) ? {b:strip} : {a:strip};"
+    }
+  ],
+  "children": {
+    "all": "if_ne_store_pair_to_eq_ternary"
+  }
+}
