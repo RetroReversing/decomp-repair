@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "inline_result_held_by_second_level",
+  "description": "A static inline's result tested by a `switch` or by `while ((t = next(p)) != K)`, returned through a second inline level that holds it in an unsigned local. Each level is one more pseudo, and SN GCC 2.8.1 copies the result once more before the compare tree; the unsigned local gives the tree its `sltiu`. A local inside the first level is not enough. Case: ten token parsers over a virtual call, N64: 105, 165, 200 and 305 -> 0.",
+  "families": [
+    "inline_result_held_by_second_level",
+    "inline_result_held_by_second_level_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<head>(?<![\\w.])switch\\s*\\(\\s*|(?<![\\w.])(?:while|if)\\s*\\(\\s*\\(\\s*@IDENT@\\s*=\\s*|(?<![\\w.>])@IDENT@\\s*=\\s*)(?P<f>@IDENT@)\\((?P<r>@IDENT@)\\)(?=\\s*\\)|;\\s*(?:if|switch)\\s*\\()",
+      "where": [
+        {
+          "helper_like": {
+            "group": "f",
+            "definition": "\\(.*\\) \\{.*return .*; \\}"
+          }
+        }
+      ],
+      "replace": "{head}({ __inline__ unsigned int held_{f}(__typeof__({r}) p_) { unsigned int v_ = {f}(p_); return v_; } held_{f}({r}); })"
+    }
+  ],
+  "children": {
+    "all": "inline_result_held_by_second_level",
+    "each": {
+      "family": "inline_result_held_by_second_level_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
