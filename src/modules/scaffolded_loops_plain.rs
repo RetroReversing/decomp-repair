@@ -245,7 +245,7 @@ fn in_place(body: &mut Vec<S>, unit: &Unit, params: &[Var]) {
         });
         let Some((name, value)) = found else { return };
         gone(body, &name);
-        map_body(body, &mut |e| simple(subst(e, &name, &value)));
+        map_body(body, &mut |e| simple(subst(unset(e, &name), &name, &value)));
     }
 }
 
@@ -724,6 +724,14 @@ mod tests {
     fn a_local_set_twice_keeps_its_place() {
         let out = all(&LIFT.replace("h(p);", "top = p->x;"));
         assert!(out[0].contains("p->x < top") && out[0].contains("G.n++"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_local_set_inside_an_expression_is_its_value() {
+        let source = "extern char T[];\nvoid f(s32 a, s32 b) {\n    char *base;\n\n    if (g(a + (base = T))) {\n        do { g(b + base); } while (0);\n    }\n}\n";
+        let out = all(source);
+        assert!(out.iter().any(|t| t.contains("g(a + T)") && t.contains("g(b + T)")), "{out:?}");
+        assert!(out.iter().all(|t| !t.contains("T = T")));
     }
 
     #[test]
