@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "cast_offset_store_before_zeros",
-  "description": "A parenthesized byte-offset store of a variable (`*((T *)((u8 *)base + off)) = val;`) sitting after zero-literal stores (`= 0.0f;` / `= 0;`) and an optional preceding store to the same base, hoisted ahead of them so the compiler loads `val` before issuing the zero stores (fixes IDO -O2 load-delay scheduling on m2c's cast-offset stores, where `store_run_move` does not match parenthesized `(u8 *)` casts and single-step swaps plateau).",
+  "description": "A parenthesized byte-offset store of a variable (`*((T *)((u8 *)base + off)) = val;`) sitting after zero-literal stores (`= 0.0f;` / `= 0;`) and an optional preceding store to the same base, hoisted ahead of them so the compiler loads `val` before issuing the zero stores (fixes IDO -O2 load-delay scheduling on m2c's cast-offset stores, where `store_run_move` does not match parenthesized `(u8 *)` casts and single-step swaps plateau). For a byte cursor copied into one halfword, hoist the copy before the adjacent clear and fold the cursor advance into the read when the target has that exact load and store order.",
   "families": [
     "cast_offset_store_before_zeros"
   ],
@@ -40,6 +40,31 @@
         }
       ],
       "replace": "{lead}{s3}\n{lead}{z1}\n{z2}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<zero>M2C_FIELD\\(\\s*(?P<base>@IDENT@)\\s*,\\s*(?P<type>(?:s|u)16)\\s*\\*\\s*,\\s*(?P<clear>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*=\\s*0\\s*;)[ \\t]*\\n[ \\t]*(?P<store_prefix>M2C_FIELD\\(\\s*(?P=base)\\s*,\\s*(?P=type)\\s*\\*\\s*,\\s*(?P<out>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*=\\s*(?:\\(\\s*(?:s|u)16\\s*\\)\\s*)?\\*\\s*)(?P<cursor>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*return\\s+(?P=cursor)\\s*\\+\\s*1\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "base",
+            "from": [
+              "cursor"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "clear",
+            "from": [
+              "out"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)^lbu (?P<value>\\$\\w+), (?:0x0|0)?\\((?P<src>\\$a[0-3])\\)\\naddiu \\$v0, (?P=src), (?:0x1|1)\\nsh \\$zero, {clear}\\((?P<dst>\\$a[0-3])\\)\\njr \\$ra\\nsh (?P=value), {out}\\((?P=dst)\\)$"
+        }
+      ],
+      "replace": "{lead}{store_prefix}{cursor}++;\n{lead}{zero}\n{lead}return {cursor};"
     }
   ],
   "children": {
