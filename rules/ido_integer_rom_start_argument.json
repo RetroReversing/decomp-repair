@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "ido_integer_rom_start_argument",
+  "description": "A ROM segment transfer written as f(start, destination, end - start), with the first argument expressed as a 32-bit integer and the length left as a byte difference. IDO 7.1 then builds the first address with lui $v0 followed by addiu $a0, $v0, instead of building both halves in $a0. The target must use that split address and subtract it into $a2 for the same call. The corresponding void-pointer parameter becomes s32 when the source declares it explicitly. Three N64 state transitions using the same segment transfer, IDO 7.1 -O2 -mips2: 10 -> 0 each.",
+  "families": [
+    "ido_integer_rom_start_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]*)(?P<callee>@IDENT@)[ \\t]*\\([ \\t]*(?P<start>D_(?:00)?(?P<rom>[0-9A-Fa-f]{5,6}))(?P<tail>[ \\t]*,[ \\t]*@IDENT@[ \\t]*,[ \\t]*(?P<end>D_(?:00)?(?P<end_rom>[0-9A-Fa-f]{5,6}))[ \\t]*-[ \\t]*(?P=start)[ \\t]*\\)[ \\t]*;)(?![\\s\\S]*\\b(?P=callee)[ \\t]*\\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "start",
+            "type": "(?:s8|u8|char) \\[\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "end",
+            "type": "(?:s8|u8|char) \\[\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{callee}[ \\t]*\\("
+          }
+        },
+        {
+          "asm_matches": "^lui \\$v0, %hi\\(D_0*{rom}\\)\\n[\\s\\S]*?^addiu \\$a0, \\$v0, %lo\\(D_0*{rom}\\)\\n[\\s\\S]*?^addiu (?P<end_reg>\\$\\w+), (?P=end_reg), %lo\\(D_0*{end_rom}\\)\\n[\\s\\S]*?^jal {callee}\\nsubu \\$a2, (?P=end_reg), \\$a0$"
+        }
+      ],
+      "replace": "{indent}{callee}((s32){start}{tail}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?=(?:[ \\t]*(?:extern[ \\t]+)?(?:s32|void|M2C_UNK)[ \\t]+@SAME:callee@[ \\t]*\\([ \\t]*)(?:(?:(?:void[ \\t]*\\*|s32)[ \\t]*,[ \\t]*void[ \\t]*\\*[ \\t]*,[ \\t]*s32[ \\t]*)?)(?:\\)[ \\t]*;))",
+      "required": true,
+      "present": true,
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?(?:s32|void|M2C_UNK)[ \\t]+@SAME:callee@[ \\t]*\\([ \\t]*)void[ \\t]*\\*(?P<tail>[ \\t]*,[ \\t]*void[ \\t]*\\*[ \\t]*,[ \\t]*s32[ \\t]*\\)[ \\t]*;)",
+      "companion": true,
+      "replace": "{head}s32{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_integer_rom_start_argument"
+  }
+}
