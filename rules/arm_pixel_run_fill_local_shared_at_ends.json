@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_pixel_run_fill_local_shared_at_ends",
-  "description": "A run of 8-bit pixels drawn in halfwords, the odd pixel at each end merged with what is on the screen: `if (x & 1) { *d = *(u8 *)d | (c << 8); .. } f = c | (c << 8); for (..) *d++ = f; if (n & 1) *d = (*d & 0xFF00) | c;`. The game kept the byte read at the left end and the masked halfword read at the right one in the fill's own local (`f = *(u8 *)d; *d = f | (c << 8);`), an unsigned halfword. GCC 3.0 then gives that one local r0 before the cursor is coloured, so the target has `ldrbne r0`, the fill in r0, the cursor in ip and `orrne r3, r3, r2`; with block temporaries the cursor takes r0 and the count stays in lr. Together 705 -> 0.",
+  "description": "A run of 8-bit pixels drawn in halfwords, the odd pixel at each end merged with what is on the screen: `if (x & 1) { *d = *(u8 *)d | (c << 8); .. } f = c | (c << 8); for (..) *d++ = f; if (n & 1) *d = (*d & 0xFF00) | c;`. The game kept the byte read at the left end and the masked halfword read at the right one in the fill's own local (`f = *(u8 *)d; *d = f | (c << 8);`), an unsigned halfword. GCC 3.0 then gives that one local r0 before the cursor is coloured, so the target has `ldrbne r0`, the fill in r0, the cursor in ip and `orrne r3, r3, r2`; with block temporaries the cursor takes r0 and the count stays in lr. The right end is matched as one statement or as a block local set, or-ed and stored in three. Together 705 -> 0.",
   "families": [
     "arm_pixel_run_fill_local_shared_at_ends"
   ],
@@ -47,8 +47,11 @@
     },
     {
       "match": "\\*(?P<e>@IDENT@)\\s*=\\s*\\(\\s*\\*(?P=e)\\s*&\\s*(?P<mask>0[xX][fF][fF]00)\\s*\\)\\s*\\|\\s*@SAME:colour@\\s*;",
-      "replace": "{ {same:fill} = *{e} & {mask}; *{e} = {same:fill} | {same:colour}; }",
-      "required": true
+      "replace": "{ {same:fill} = *{e} & {mask}; *{e} = {same:fill} | {same:colour}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u32|s32|int|u16)\\s+(?P<t>@IDENT@)\\s*=\\s*\\*(?P<e>@IDENT@)\\s*&\\s*(?P<mask>0[xX][fF][fF]00)\\s*;\\s*(?P=t)\\s*\\|=\\s*@SAME:colour@\\s*;\\s*\\*(?P=e)\\s*=\\s*(?P=t)\\s*;",
+      "replace": "{lead}{same:fill} = *{e} & {mask};\n{lead}*{e} = {same:fill} | {same:colour};"
     },
     {
       "match": "\\bs16\\s+@SAME:fill@\\s*;",
