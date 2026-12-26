@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "stored_component_pair_length_from_fields",
+  "description": "A two-component length whose components were kept in float locals and also stored, `dx = A; dx = dx / K; p->x = dx; dy = B; dy = dy / K; sum = dx * dx + dy * dy; len = sqrtf(sum); p->z = dy; p->len = len;`, written on the record's own members: `p->x = (A) / K; p->z = (B) / K; p->len = sqrtf(p->x * p->x + p->z * p->z);`. GCC reads the first member back after the second one's conversions and moves the second store past the square root by itself; the locals give other float registers and another order. Case: a function that picks an N64 object's collision box and stores its half sizes and their length (KMC GCC 2.7.2, -G0 -mips3 -O2), 807 -> 10 in one child, and pointer_slot_base_local takes the last rows to 0.",
+  "families": [
+    "stored_component_pair_length_from_fields"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<ex>[^;={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=x)\\s*=\\s*(?P=x)\\s*(?P<kx>[/*]\\s*[\\w.]+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fx>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=x)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)\\s*=\\s*(?P<ey>[^;={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=y)\\s*=\\s*(?P=y)\\s*(?P<ky>[/*]\\s*[\\w.]+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)\\s*=\\s*\\(?[ \\t]*(?P=x)\\s*\\*\\s*(?P=x)[ \\t]*\\)?\\s*\\+\\s*\\(?[ \\t]*(?P=y)\\s*\\*\\s*(?P=y)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)\\s*=\\s*(?P<c>\\w*sqrtf?)\\(\\s*(?P=s)\\s*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fy>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=y)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fn>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=n)[ \\t]*;(?![\\s\\S]*\\b(?P=x)\\b)(?![\\s\\S]*\\b(?P=y)\\b)(?![\\s\\S]*\\b(?P=s)\\b)(?![\\s\\S]*\\b(?P=n)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "s",
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{fx:strip} = ({ex:strip}) {kx};\n{lead}{fy:strip} = ({ey:strip}) {ky};\n{lead}{fn:strip} = {c}({fx:strip} * {fx:strip} + {fy:strip} * {fy:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<ex>[^;={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=x)\\s*=\\s*(?P=x)\\s*(?P<kx>[/*]\\s*[\\w.]+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fx>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=x)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)\\s*=\\s*(?P<ey>[^;={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=y)\\s*=\\s*(?P=y)\\s*(?P<ky>[/*]\\s*[\\w.]+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fy>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=y)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)\\s*=\\s*\\(?[ \\t]*(?P=x)\\s*\\*\\s*(?P=x)[ \\t]*\\)?\\s*\\+\\s*\\(?[ \\t]*(?P=y)\\s*\\*\\s*(?P=y)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)\\s*=\\s*(?P<c>\\w*sqrtf?)\\(\\s*(?P=s)\\s*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fn>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=n)[ \\t]*;(?![\\s\\S]*\\b(?P=x)\\b)(?![\\s\\S]*\\b(?P=y)\\b)(?![\\s\\S]*\\b(?P=s)\\b)(?![\\s\\S]*\\b(?P=n)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "s",
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{fx:strip} = ({ex:strip}) {kx};\n{lead}{fy:strip} = ({ey:strip}) {ky};\n{lead}{fn:strip} = {c}({fx:strip} * {fx:strip} + {fy:strip} * {fy:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<ex>[^;={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fx>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=x)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)\\s*=\\s*(?P<ey>[^;={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)\\s*=\\s*\\(?[ \\t]*(?P=x)\\s*\\*\\s*(?P=x)[ \\t]*\\)?\\s*\\+\\s*\\(?[ \\t]*(?P=y)\\s*\\*\\s*(?P=y)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)\\s*=\\s*(?P<c>\\w*sqrtf?)\\(\\s*(?P=s)\\s*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fy>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=y)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fn>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=n)[ \\t]*;(?![\\s\\S]*\\b(?P=x)\\b)(?![\\s\\S]*\\b(?P=y)\\b)(?![\\s\\S]*\\b(?P=s)\\b)(?![\\s\\S]*\\b(?P=n)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "s",
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{fx:strip} = {ex:strip};\n{lead}{fy:strip} = {ey:strip};\n{lead}{fn:strip} = {c}({fx:strip} * {fx:strip} + {fy:strip} * {fy:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<ex>[^;={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fx>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=x)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)\\s*=\\s*(?P<ey>[^;={}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fy>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=y)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<s>@IDENT@)\\s*=\\s*\\(?[ \\t]*(?P=x)\\s*\\*\\s*(?P=x)[ \\t]*\\)?\\s*\\+\\s*\\(?[ \\t]*(?P=y)\\s*\\*\\s*(?P=y)[ \\t]*\\)?[ \\t]*;[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)\\s*=\\s*(?P<c>\\w*sqrtf?)\\(\\s*(?P=s)\\s*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<fn>(?:\\*[ \\t]*\\([^;={}]*?|M2C_FIELD\\([^;={}]*?\\)|@IDENT@(?:->|\\.)[\\w.>\\[\\]-]+))\\s*=\\s*(?P=n)[ \\t]*;(?![\\s\\S]*\\b(?P=x)\\b)(?![\\s\\S]*\\b(?P=y)\\b)(?![\\s\\S]*\\b(?P=s)\\b)(?![\\s\\S]*\\b(?P=n)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "s",
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{fx:strip} = {ex:strip};\n{lead}{fy:strip} = {ey:strip};\n{lead}{fn:strip} = {c}({fx:strip} * {fx:strip} + {fy:strip} * {fy:strip});"
+    }
+  ],
+  "children": {
+    "all": "stored_component_pair_length_from_fields"
+  }
+}
