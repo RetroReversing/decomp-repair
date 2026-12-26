@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "arm_step_into_nested_argument_read",
+  "description": "A cursor m2c stepped ahead of the statement that still reads its old value, `p += 1; f(x, g(y, *p));`, written as `f(x, g(y, *p++));`. Thumb code loads the byte for the inner call, then steps the cursor among the outer call's arguments; m2c folds the inner call into the outer one and leaves the step above both, so the draft reads the next element. Taken only when the target steps a register it loaded through. Case: a GBA cheat device's character grid (40 instructions, GCC 3.0 -Os): 1385 -> 1330 alone, and typed_draft then reaches 0.",
+  "families": [
+    "arm_step_into_nested_argument_read"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@)\\s*\\+=\\s*1;[ \\t]*\\n(?P<mid>(?:[ \\t]*@IDENT@\\s*\\+=\\s*1;[ \\t]*\\n)?)(?P<head>[ \\t]*[^;{}\\n]*@IDENT@\\([^;{}\\n]*@IDENT@\\([^;{}\\n]*[(,]\\s*)\\*(?P=p)\\b(?P<tail>(?!\\s*(?:\\+\\+|=))[^;{}\\n]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{p}"
+          }
+        },
+        {
+          "asm_matches": "^ldr[bh]? \\w+, \\[(?P<q>r\\d)(?:, #(?:0x)?0+)?\\]\\n[\\s\\S]*?^adds (?P=q), #(?:0x)?0*[124]$"
+        }
+      ],
+      "replace": "{mid}{head}*{p}++{tail}"
+    }
+  ],
+  "children": {
+    "all": "arm_step_into_nested_argument_read"
+  }
+}
