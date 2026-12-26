@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "array_triple_struct_copy",
-  "description": "Three consecutive indexed word copies (`dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];`) rewritten as a single 3-word struct assignment (`*(__repair_word3_t *)dst = *(__repair_word3_t *)src;`). Under IDO -O2, three separate element assignments emit three `lw` followed by three `sw` directly to stack offsets, whereas a 3-word struct copy emits IDO's block-copy sequence (`addiu $t5, $sp, off` with interleaved `lw`/`sw` through `$t5`, using `$at`/`$t8` on IDO 5.3). Matched N64 `func_80315764` (`aero-fighters-assaul`, 200 insns, `ido-5.3 -O2`): 1015 -> 30 (with block-scoped arrays on IDO 7.1) -> 0 (IDO 5.3).",
+  "description": "Three consecutive indexed word copies (`dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];`) rewritten as a single 3-word struct assignment (`*(__repair_word3_t *)dst = *(__repair_word3_t *)src;`). Under IDO -O2, three separate element assignments emit three `lw` followed by three `sw` directly to stack offsets, whereas a 3-word struct copy emits IDO's block-copy sequence (`addiu $t5, $sp, off` with interleaved `lw`/`sw` through `$t5`, using `$at`/`$t8` on IDO 5.3). Matched N64 `func_80315764` (`aero-fighters-assaul`, 200 insns, `ido-5.3 -O2`): 1015 -> 30 (with block-scoped arrays on IDO 7.1) -> 0 (IDO 5.3). The same copy read through m2c's `M2C_FIELD(p, s32 *, 0)`, `4` and `8`, also with its last two words staged in a block's locals (as `store_value_before_stores` leaves it), is the same record assignment: GCC 2.7.2 moves it as one block, three `lw` then three `sw`, on an N64 target 551 -> 0 (KMC GCC 2.7.2 -O2).",
   "families": [
     "array_triple_struct_copy",
     "array_triple_struct_copy_one"
@@ -25,6 +25,48 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\[0\\]\\s*=\\s*(?P<src>@IDENT@)\\[0\\]\\s*;\\s*\\n[ \\t]*(?P=dst)\\[1\\]\\s*=\\s*(?P=src)\\[1\\]\\s*;\\s*\\n[ \\t]*(?P=dst)\\[2\\]\\s*=\\s*(?P=src)\\[2\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *){dst} = *(__repair_word3_t *){src};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\[0\\][ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P<src>@IDENT@)[ \\t]*,[ \\t]*(?:const[ \\t]+)?(?:s32|u32|int)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?0[ \\t]*\\)[ \\t]*;\\s*\\n[ \\t]*(?P=dst)\\[1\\][ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=src)[ \\t]*,[ \\t]*(?:const[ \\t]+)?(?:s32|u32|int)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*;\\s*\\n[ \\t]*(?P=dst)\\[2\\][ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=src)[ \\t]*,[ \\t]*(?:const[ \\t]+)?(?:s32|u32|int)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?8[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *){dst} = *(__repair_word3_t *){src};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*(?:@INTEGER@|__typeof__[ \\t]*@PARENS@)[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P<src>@IDENT@)[ \\t]*,[ \\t]*(?:const[ \\t]+)?(?:s32|u32|int)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*;\\s*(?:@INTEGER@|__typeof__[ \\t]*@PARENS@)[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=src)[ \\t]*,[ \\t]*(?:const[ \\t]+)?(?:s32|u32|int)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?8[ \\t]*\\)[ \\t]*;\\s*(?P<dst>@IDENT@)\\[0\\][ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=src)[ \\t]*,[ \\t]*(?:const[ \\t]+)?(?:s32|u32|int)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?0[ \\t]*\\)[ \\t]*;\\s*(?P=dst)\\[1\\][ \\t]*=[ \\t]*(?P=a)[ \\t]*;\\s*(?P=dst)\\[2\\][ \\t]*=[ \\t]*(?P=b)[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}*(__repair_word3_t *){dst} = *(__repair_word3_t *){src};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\[0\\][ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P<src>@IDENT@)[ \\t]*,[ \\t]*(?:const[ \\t]+)?(?:s32|u32|int)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?0[ \\t]*\\)[ \\t]*;\\s*\\{\\s*(?:@INTEGER@|__typeof__[ \\t]*@PARENS@)[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=src)[ \\t]*,[ \\t]*(?:const[ \\t]+)?(?:s32|u32|int)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?8[ \\t]*\\)[ \\t]*;\\s*(?P=dst)\\[1\\][ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=src)[ \\t]*,[ \\t]*(?:const[ \\t]+)?(?:s32|u32|int)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0x)?4[ \\t]*\\)[ \\t]*;\\s*(?P=dst)\\[2\\][ \\t]*=[ \\t]*(?P=b)[ \\t]*;\\s*\\}",
       "where": [
         {
           "group_differs": {
