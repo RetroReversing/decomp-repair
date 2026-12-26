@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "split_f32_cast_sub_assign",
+  "description": "Split `var = (f32)(expr) - rhs;` into `var = expr;` followed by `var -= rhs;` so the intermediate float rounding stays in `var`'s register.",
+  "families": [
+    "split_f32_cast_sub_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "sub.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*\\((?P<expr>[^;\\n]+)\\)\\s*-\\s*(?P<rhs>[^;\\n]+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{lhs}"
+          }
+        }
+      ],
+      "replace": "{lead}{lhs} = {expr:strip};\n{lead}{lhs} -= {rhs:strip};"
+    }
+  ],
+  "children": {
+    "all": "split_f32_cast_sub_assign"
+  }
+}
