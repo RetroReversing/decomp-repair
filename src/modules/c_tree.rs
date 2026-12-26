@@ -760,7 +760,16 @@ impl<'a> Parser<'a> {
     }
 
     fn variables(&mut self, storage: String) -> Option<Vec<Var>> {
-        let base = self.base_type()?;
+        let mut base = self.base_type()?;
+        // a local of a record without a tag is written with the record, `struct { f32 m[9]; } m;`: the made-up name means
+        // nothing in C
+        if let Some(text) = self.unit.unnamed.get(&base.base) {
+            let kind = base.base.split(' ').next().unwrap_or_default();
+            let spelled = format!("{kind} {}", text[base.base.len()..].trim_matches([' ', ';']));
+            let record = self.unit.records.get(&base.base)?.clone();
+            self.unit.records.insert(spelled.clone(), record);
+            base.base = spelled;
+        }
         let mut out = vec![];
         while !self.eat(";") {
             let (ty, name) = self.declarator(base.clone())?;
@@ -1379,4 +1388,21 @@ pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)
     let mut p = Parser::new(&t, unit);
     let f = p.file(Some(name));
     Some((p.unit, f?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::cs;
+    use super::*;
+
+    #[test]
+    fn a_local_of_a_record_without_a_tag_keeps_its_record() {
+        let source = cs("void f(void) {\n    struct { f32 m[9]; s32 n; } a, *p;\n\n    p = &a;\n    g(p->m, a.n);\n}\n");
+        let (unit, func) = read(&source, &[], "f").unwrap();
+        let mut out = String::new();
+        print(&func.body, 1, &mut out);
+        assert!(!out.contains("anon") && out.contains("struct { f32 m[9]; s32 n; } "), "{out}");
+        let S::Decl(vars) = &func.body[0] else { panic!() };
+        assert!(unit.records.contains_key(&vars[0].ty.base));
+    }
 }
