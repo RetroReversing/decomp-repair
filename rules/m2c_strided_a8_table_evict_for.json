@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_strided_a8_table_evict_for",
+  "families": [
+    "m2c_strided_a8_table_evict_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's pair of strided `0xA8` entry-eviction `do-while` loops (one indirect through a table struct at `+0x10` count / `+0x14` base with raw integer+offset pointer arithmetic, one direct over a global array stepping `var_s0 += 42`) into clean typed `for` loops using `RuleEvictEntryA8` / `RuleEvictTableA8` casts and a shared index/age local. On KMC GCC 2.7.2 `-O2 -g`, fixing the pointer-from-int stride and rewriting both `0xA8` loops as indexed `for` loops recovers the exact `0x30` stack frame, `move $s0, $v1`, and loop-increment branch-likely scheduling. Case: rainbow-six `func_80029190` (114 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `base.c` 947 -> 0 (1267 -> 320 under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "slt",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<idx>@IDENT@)[ \\t]*=[ \\t]*(?P<start>D_[0-9A-Fa-f]{8})[ \\t]*\\+[ \\t]*(?P<step>0x[0-9A-Fa-f]+);\\n(?P=ind)if[ \\t]*\\((?P=idx)[ \\t]*<[ \\t]*(?P<endg>D_[0-9A-Fa-f]{8})\\)[ \\t]*\\{\\n(?P<l1body>[\\s\\S]*?)\\n(?P=ind)\\}\\n(?P=ind)(?P<tv1>@IDENT@)[ \\t]*=[ \\t]*(?P<tbl>D_[0-9A-Fa-f]{8});\\n(?P=ind)(?P<i1>@IDENT@)[ \\t]*=[ \\t]*0;\\n(?P=ind)if[ \\t]*\\(M2C_FIELD\\((?P=tv1),[ \\t]*s32 \\*,[ \\t]*0x10\\)[ \\t]*>[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*(?P<off>@IDENT@)[ \\t]*=[ \\t]*0;\\n[ \\t]*do[ \\t]*\\{\\n[ \\t]*(?P<e1>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P=tv1),[ \\t]*s32 \\*,[ \\t]*0x14\\)[ \\t]*\\+[ \\t]*(?P=off);\\n[ \\t]*if[ \\t]*\\(M2C_FIELD\\((?P=e1),[ \\t]*s32 \\*,[ \\t]*4\\)[ \\t]*&[ \\t]*1\\)[ \\t]*\\{\\n[ \\t]*(?P<a1>@IDENT@)[ \\t]*=[ \\t]*(?P<fn_age>@IDENT@)\\(M2C_FIELD\\((?P=e1),[ \\t]*s32 \\*,[ \\t]*0xC\\)\\);\\n[ \\t]*if[ \\t]*\\(\\((?P=a1)[ \\t]*!=[ \\t]*0\\)[ \\t]*&&[ \\t]*\\((?P<lim>@IDENT@)[ \\t]*<[ \\t]*\\((?P<now>D_[0-9A-Fa-f]{8})[ \\t]*-[ \\t]*(?P=a1)\\)\\)\\)[ \\t]*\\{\\n[ \\t]*(?P<fn_free>@IDENT@)\\((?P=e1)\\);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*(?P=i1)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*(?P=off)[ \\t]*\\+=[ \\t]*0xA8;\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\((?P=i1)[ \\t]*<[ \\t]*M2C_FIELD\\((?P=tbl),[ \\t]*s32 \\*,[ \\t]*0x10\\)\\);\\n(?P=ind)\\}\\n(?P=ind)(?P<i2>@IDENT@)[ \\t]*=[ \\t]*0;\\n(?P=ind)(?P<e2>@IDENT@)[ \\t]*=[ \\t]*&(?P<arr>D_[0-9A-Fa-f]{8});\\n(?P=ind)do[ \\t]*\\{\\n[ \\t]*if[ \\t]*\\(M2C_FIELD\\((?P=e2),[ \\t]*s32 \\*,[ \\t]*4\\)[ \\t]*&[ \\t]*1\\)[ \\t]*\\{\\n[ \\t]*(?P<a2>@IDENT@)[ \\t]*=[ \\t]*(?P=fn_age)\\(M2C_FIELD\\((?P=e2),[ \\t]*s32 \\*,[ \\t]*0xC\\)\\);\\n[ \\t]*if[ \\t]*\\(\\((?P=a2)[ \\t]*!=[ \\t]*0\\)[ \\t]*&&[ \\t]*\\((?P=lim)[ \\t]*<[ \\t]*\\((?P=now)[ \\t]*-[ \\t]*(?P=a2)\\)\\)\\)[ \\t]*\\{\\n[ \\t]*(?P=fn_free)\\((?P=e2)\\);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*(?P=i2)[ \\t]*\\+=[ \\t]*1;\\n[ \\t]*(?P=e2)[ \\t]*\\+=[ \\t]*42;\\n(?P=ind)\\}[ \\t]*while[ \\t]*\\((?P=i2)[ \\t]*<[ \\t]*(?P<cnt>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "addiu\\s+\\$s\\d+,\\s*\\$s\\d+,\\s*0xA8"
+        }
+      ],
+      "declare_above": "typedef struct { u8 pad0[0x4]; s32 flags; u8 pad8[0x4]; s32 id; u8 pad10[0x98]; } RuleEvictEntryA8; typedef struct { u8 pad0[0x10]; s32 count; RuleEvictEntryA8 *entries; } RuleEvictTableA8;",
+      "declare": "RuleEvictEntryA8 *__evict_e;",
+      "drop_unused": [
+        "tv1",
+        "off",
+        "e1",
+        "e2",
+        "i1",
+        "i2",
+        "a2"
+      ],
+      "replace": "{ind}{idx} = {start} + {step};\n{ind}if ({idx} < {endg}) {\n{l1body}\n{ind}}\n{ind}for ({idx} = 0; {idx} < ((RuleEvictTableA8 *){tbl})->count; {idx}++) {\n{ind}    __evict_e = &((RuleEvictTableA8 *){tbl})->entries[{idx}];\n{ind}    if (__evict_e->flags & 1) {\n{ind}        {a1} = {fn_age}(__evict_e->id);\n{ind}        if ({a1} != 0 && ({now} - {a1}) > {lim}) {\n{ind}            {fn_free}(__evict_e);\n{ind}        }\n{ind}    }\n{ind}}\n{ind}for ({idx} = 0; {idx} < {cnt}; {idx}++) {\n{ind}    __evict_e = &((RuleEvictEntryA8 *)&{arr})[{idx}];\n{ind}    if (__evict_e->flags & 1) {\n{ind}        {a1} = {fn_age}(__evict_e->id);\n{ind}        if ({a1} != 0 && ({now} - {a1}) > {lim}) {\n{ind}            {fn_free}(__evict_e);\n{ind}        }\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_strided_a8_table_evict_for"
+  }
+}
