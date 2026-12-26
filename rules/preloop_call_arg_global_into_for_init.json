@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "preloop_call_arg_global_into_for_init",
+  "description": "A local initialized from a global right before a call that takes it, followed immediately by an empty-init `for` loop on that local (`v = G; f(..., v, ...); for (; v < END; step) {`), rewritten to pass `G` directly in the call and initialize `v = G` in the `for` header (`f(..., G, ...); for (v = G; v < END; step) {`). Under KMC GCC 2.7.2 (`-O2 -g`), assigning `v = G;` before the call forces `G` to be loaded into a callee-saved register before the call's other arguments, reversing the load order and callee-saved register assignment around the loop. Case: N64 `func_8005C3A4` (284 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 430 -> 0 (`c38.c -> c41.c`).",
+  "families": [
+    "preloop_call_arg_global_into_for_init"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<fn>@IDENT@)[ \\t]*\\((?P<pre>[^;\\n()]*?)(?<![\\w&.>])(?P=v)(?![\\w.>])(?P<post>[^;\\n()]*)\\)[ \\t]*;[ \\t]*\\n(?P=lead)for[ \\t]*\\([ \\t]*;[ \\t]*(?P<cond>[^;\\n{}]*\\b(?P=v)\\b[^;\\n{}]*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{fn}({pre}{g}{post});\n{lead}for ({v} = {g}; {cond};"
+    }
+  ],
+  "children": {
+    "all": "preloop_call_arg_global_into_for_init"
+  }
+}
