@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_difference_reuses_loop_local",
+  "description": "A later loop's stored expression with `K - i` inline where an earlier loop set a local to `K - j` (m2c's `temp = 0xF - i; *reg = (temp << 8) | i;` once, then `*reg = (s16) (((0xF - i) << 8) | i);`): the source used the same local in every loop (`movs r3, #0xF; subs r1, r3, r4` in each). Written inline, gcc 3.0 works in the store's halfword mode and takes the constant from the literal pool; a fresh local per loop gets the wrong registers. A GBA screen-fade function of 117 instructions (gcc-3.0-gba -Os): the last of three edits to 0.",
+  "families": [
+    "thumb_constant_difference_reuses_loop_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 127,
+  "gate": [
+    {
+      "asm_has": [
+        "subs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?P<t>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|[0-9]+) - @IDENT@;)(?P<mid1>[\\s\\S]*?)(?P<ind1>^[ \\t]*)(?P<lhs1>\\*[^;{}=\\n]*=[ \\t]*)(?P<pre1>[^;{}\\n]*?)\\((?P=k) - (?P<v1>@IDENT@)\\)(?P<post1>[^;{}\\n]*);(?P<mid2>[\\s\\S]*?)(?P<ind2>^[ \\t]*)(?P<lhs2>\\*[^;{}=\\n]*=[ \\t]*)(?P<pre2>[^;{}\\n]*?)\\((?P=k) - (?P<v2>@IDENT@)\\)(?P<post2>[^;{}\\n]*);(?![^\\0]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid2",
+            "word": "{t}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^movs (?P<r>r[0-7]), #(?:0x)?[0-9A-Fa-f]+\\nsubs r[0-7], (?P=r), r[0-9]+"
+        }
+      ],
+      "replace": "{head}{mid1}{ind1}{t} = {k} - {v1};\n{ind1}{lhs1}{pre1}{t}{post1};{mid2}{ind2}{t} = {k} - {v2};\n{ind2}{lhs2}{pre2}{t}{post2};"
+    },
+    {
+      "match": "(?P<head>(?P<t>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|[0-9]+) - @IDENT@;)(?P<mid1>[\\s\\S]*?)(?P<ind1>^[ \\t]*)(?P<lhs1>\\*[^;{}=\\n]*=[ \\t]*)(?P<pre1>[^;{}\\n]*?)\\((?P=k) - (?P<v1>@IDENT@)\\)(?P<post1>[^;{}\\n]*);(?![^\\0]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^movs (?P<r>r[0-7]), #(?:0x)?[0-9A-Fa-f]+\\nsubs r[0-7], (?P=r), r[0-9]+"
+        }
+      ],
+      "replace": "{head}{mid1}{ind1}{t} = {k} - {v1};\n{ind1}{lhs1}{pre1}{t}{post1};"
+    }
+  ],
+  "children": {
+    "all": "thumb_constant_difference_reuses_loop_local"
+  }
+}
