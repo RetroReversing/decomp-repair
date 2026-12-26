@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "global_pointer_word_rows_scaled_temp",
+  "description": "m2c's byte sums into a table of word records reached through a global byte pointer, the scaled index partly held in a temporary: `*(s32 *)(G + i * 12 + 4) = f(); t = i * 12; if (*(s32 *)(G + t) == 0) { *(s32 *)(G + t) = g(..); .. }`, written as the elements they are, `((Words *) G)[i].w[1] = f(); if (((Words *) G)[i].w[0] == 0) { .. }`, with a record of K/4 words and the temporary dropped, every site in one child. For an element GCC 2.7.2 forms the scaled index first and adds it before the loaded base (`addu $v1, $s1, $v1`), and it expands the store's address after the call on the right, so the store falls into the next call's delay slot; as byte sums both are the other way round, and dropping the temporary alone gives half (185). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 45-instruction resource lookup: 325 -> 5, then returned_member_element_row_local 0.",
+  "families": [
+    "global_pointer_word_rows_scaled_temp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*\\(?(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]*[048Cc]|\\d*(?:[02468][048]|[13579][26])|[48])\\)?[ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=i)[ \\t]*(?:[-+*/%&|^]?=(?!=)|\\+\\+|--))(?![\\s\\S]*\\b(?P=tmp)[ \\t]*(?:[-+*/%&|^]?=(?!=)|\\+\\+|--))(?=[\\s\\S]*\\*[ \\t]*\\([^()]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<g>D_[0-9A-Fa-f]{8})[ \\t]*\\+[ \\t]*(?P=tmp)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|char|unsigned char) \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        }
+      ],
+      "required": true,
+      "drop_unused": [
+        "tmp"
+      ],
+      "must_vanish": [
+        "tmp"
+      ],
+      "declare_above": "typedef struct { s32 w[{=k / 4}]; } __words_{g};",
+      "replace": ""
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?:s32|u32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*@SAME:g@[ \\t]*\\+[ \\t]*\\(?@SAME:i@[ \\t]*\\*[ \\t]*@SAME:k@\\)?[ \\t]*(?:\\+[ \\t]*(?P<off>0x[0-9A-Fa-f]*[048Cc]|\\d*(?:[02468][048]|[13579][26])|[48]))[ \\t]*\\)",
+      "companion": true,
+      "replace": "((__words_{same:g} *) {same:g})[{same:i}].w[{=off / 4}]"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?:s32|u32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*@SAME:g@[ \\t]*\\+[ \\t]*@SAME:tmp@[ \\t]*\\)",
+      "companion": true,
+      "replace": "((__words_{same:g} *) {same:g})[{same:i}].w[0]"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<t>(?:void|[us](?:8|16|32)|char)[ \\t]*\\*)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*@SAME:g@[ \\t]*\\+[ \\t]*@SAME:tmp@[ \\t]*\\)",
+      "companion": true,
+      "replace": "({t}) ((__words_{same:g} *) {same:g})[{same:i}].w[0]"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_word_rows_scaled_temp"
+  }
+}
