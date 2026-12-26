@@ -51,8 +51,84 @@ fn declared(text: &[char], symbol: &str) -> Option<String> {
     r.search(text, 0).map(|m| group(text, &m, 1).iter().collect())
 }
 
+/// Each `extern T D_X[];` (T a scalar of 2 bytes or more) whose every use in the function is `D_X[K]`, with at least two
+/// different K, written as one scalar per element under its own address's name. Only when the target loads each element
+/// by its own `%lo` (`%lo(D_X + 0x4)`): an array walked or indexed keeps one address in a register. To GCC two elements of
+/// one array may overlap what a third access touches where two globals don't, so its scheduler orders the loads otherwise
+/// (a logo screen, SN64 GCC 2.8.1: 5071 -> 4526, and 4210 -> 870 beside a `const` table).
+fn elements(source: &[char], clean: &[char], from: usize, opening: usize, end: usize, asm: &[char]) -> Option<S> {
+    let listing: String = asm.iter().collect();
+    let mut edits: Vec<(usize, usize, S)> = vec![];
+    let declared = re(r"\bextern\s+((?:const\s+)?(s16|u16|s32|u32|int|f32|float|f64|s64|u64))\s+(D_[0-9A-Fa-f]{8})\s*\[\s*\d*\s*\]\s*;");
+    for d in finditer(&declared, clean, 0, from) {
+        let (kind, base): (String, String) = (group(clean, &d, 1).iter().collect(), group(clean, &d, 3).iter().collect());
+        let size: i128 = match group(clean, &d, 2).iter().collect::<String>().as_str() {
+            "s16" | "u16" => 2,
+            "f64" | "s64" | "u64" => 8,
+            _ => 4,
+        };
+        let address = i128::from_str_radix(&base[2..], 16).ok()?;
+        let mut uses: Vec<(usize, usize, i128)> = vec![];
+        let mut sound = true;
+        for m in finditer(&re(&format!(r"\b{base}\b(\s*\[\s*{NUM}\s*\])?")), clean, 0, clean.len()) {
+            let (a, b) = (m[0].unwrap(), m[1].unwrap());
+            if a >= d[0].unwrap() && b <= d[1].unwrap() {
+                continue;
+            }
+            let inner = group(clean, &m, 1);
+            let before = clean[..a].iter().rev().find(|c| !c.is_whitespace());
+            let index: S = inner.iter().copied().filter(|c| !c.is_whitespace() && *c != '[' && *c != ']').collect();
+            match (a > opening && b <= end && before != Some(&'&') && !index.is_empty()).then(|| int0(&index)).flatten() {
+                Some(k) if k < 64 => uses.push((a, b, k)),
+                _ => sound = false,
+            }
+        }
+        let mut which: Vec<i128> = uses.iter().map(|u| u.2).collect();
+        which.sort();
+        which.dedup();
+        let shown = |k: i128| -> bool {
+            let (offset, name) = (k * size, format!("D_{:08X}", address + k * size));
+            (k > 0 && listing.contains(&format!("%lo({name})")))
+                || (k == 0 && listing.contains(&format!("%lo({base})")))
+                || (k > 0 && (listing.contains(&format!("%lo({base} + {offset:#x})")) || listing.contains(&format!("%lo({base} + 0x{offset:X})"))))
+        };
+        let free = |k: i128| k == 0 || re(&format!(r"\bD_{:08X}\b", address + k * size)).search(clean, 0).is_none();
+        if !sound || which.len() < 2 || !which.iter().all(|&k| shown(k) && free(k)) {
+            continue;
+        }
+        let name = |k: i128| if k == 0 { base.clone() } else { format!("D_{:08X}", address + k * size) };
+        let lines: Vec<String> = which.iter().map(|&k| format!("extern {kind} {};", name(k))).collect();
+        edits.push((d[0].unwrap(), d[1].unwrap(), chars(&lines.join("\n"))));
+        edits.extend(uses.iter().map(|&(a, b, k)| (a, b, chars(&name(k)))));
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort();
+    let mut text = source.to_vec();
+    for (a, b, new) in edits.into_iter().rev() {
+        text.splice(a..b, new);
+    }
+    Some(text)
+}
+
 /// `variants(source, name, asm='')`.
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, S)>> {
+    let mut out = at_register(source, name, asm)?;
+    let clean = blank(source);
+    if let Some(sp) = find(source, name) {
+        let opening = clean[sp.0..sp.1.min(clean.len())].iter().position(|&c| c == '{').map(|p| p + sp.0);
+        if let (Some(opening), false) = (opening, asm.is_empty()) {
+            if let Some(end) = close(&clean, opening, '{', '}') {
+                out.extend(elements(source, &clean, sp.0, opening, end, asm).map(|text| (chars(FAMILY), text)));
+            }
+        }
+    }
+    Some(out)
+}
+
+/// The byte offsets the target reads through `$at`, each as its own symbol.
+fn at_register(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(S, S)>> {
     let Some(sp) = find(source, name) else { return Some(vec![]) };
     if asm.is_empty() {
         return Some(vec![]);
@@ -179,5 +255,37 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "extern const f32 D_80010000[];\nextern s32 other[];\n\nvoid f(s32 x) {\n    put(x * D_80010000[0], x * D_80010000[1], other[2]);\n}\n";
+    const ASM: &str = "lwc1 $fv0, %lo(D_80010000)($v0)\nlwc1 $fv0, %lo(D_80010000 + 0x4)($v0)\n";
+
+    fn child(source: &str, asm: &str) -> Option<String> {
+        variants(&chars(source), &chars("f"), &chars(asm)).unwrap().first().map(|(_, t)| t.iter().collect())
+    }
+
+    #[test]
+    fn elements_the_target_addresses_apart_become_globals_of_their_own() {
+        assert_eq!(
+            child(SOURCE, ASM).unwrap(),
+            "extern const f32 D_80010000;\nextern const f32 D_80010004;\nextern s32 other[];\n\nvoid f(s32 x) {\n    put(x * D_80010000, x * D_80010004, other[2]);\n}\n"
+        );
+        assert!(child(SOURCE, &ASM.replace("D_80010000 + 0x4", "D_80010004")).is_some());
+    }
+
+    #[test]
+    fn an_array_used_as_one_stays() {
+        assert!(child(&SOURCE.replace("D_80010000[1]", "D_80010000[x]"), ASM).is_none());
+        assert!(child(&SOURCE.replace("D_80010000[1]", "*D_80010000"), ASM).is_none());
+        assert!(child(&SOURCE.replace("D_80010000[1]", "&D_80010000[1]"), ASM).is_none());
+        assert!(child(&SOURCE.replace("D_80010000[1]", "D_80010000[0]"), ASM).is_none());
+        // The target reads the second one from the first one's address, and no name for it is declared twice.
+        assert!(child(SOURCE, "lwc1 $fv0, %lo(D_80010000)($v0)\nlwc1 $fv0, 4($v0)\n").is_none());
+        assert!(child(&SOURCE.replace("extern s32 other[];", "extern s32 D_80010004;"), ASM).is_none());
     }
 }
