@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "global_table_read_twice_header_cursor",
+  "description": "A counted `for` from zero whose body reads one global table exactly twice, only as `T[i]`, beside other uses of the counter (`if (T[i] != 0) { f(U[i][k]); f(g(T[i])); }`), written with a cursor stepped in the header after the counter: `for (i = 0, p = T; i < N; i++, p++) { if (*p != 0) ..`. Where the target steps the table's register last, in the back branch's slot (`addiu $s2, $s2, 0x18; addiu $s3, $s3, 1; .. bnez; addiu $s1, $s1, 2`), ours, a pointer loop.c made, steps before the other table's row; the hoisted `lui` of that other table, left unread by the target, comes back with it. The global form of counted_subscript_cursor_step. 780 -> 0. Case: a 206-instruction N64 menu text drawer (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64).",
+  "families": [
+    "global_table_read_twice_header_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<test>[^;{}]*);[ \\t]*(?P=i)[ \\t]*\\+\\+[ \\t]*\\)[ \\t]*\\{(?P<b1>(?:(?!\\n(?P=ind)\\}|\\bD_)[\\s\\S])*?)(?<![\\w.>])(?P<t>D_[0-9A-Fa-f]{8})\\[(?P=i)\\](?!\\s*[\\[.])(?P<b2>(?:(?!\\b(?P=t)\\b|\\n(?P=ind)\\}|\\+\\+(?P=i)\\b|--(?P=i)\\b|&(?P=i)\\b|\\b(?P=i)(?: =[^=]|\\+\\+|--| \\+=| -=))[\\s\\S])*?)(?<![\\w.>])(?P=t)\\[(?P=i)\\](?!\\s*[\\[.])(?P<b3>(?:(?!\\b(?P=t)\\b|\\n(?P=ind)\\}|\\+\\+(?P=i)\\b|--(?P=i)\\b|&(?P=i)\\b|\\b(?P=i)(?: =[^=]|\\+\\+|--| \\+=| -=))[\\s\\S])*?\\n(?P=ind)\\})",
+      "where": [
+        {
+          "asm_matches": "^bnez \\$\\w+, \\.L\\w+$\\n^addiu (?P<r>\\$s\\d), (?P=r), 0x[1-8]$"
+        }
+      ],
+      "replace": "{ind}{\n{ind}__typeof__({t}[0]) *__cursor;\n{ind}for ({i} = 0, __cursor = {t};{test}; {i}++, __cursor++) {{b1}*__cursor{b2}*__cursor{b3}\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "global_table_read_twice_header_cursor"
+  }
+}
