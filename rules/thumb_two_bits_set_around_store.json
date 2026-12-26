@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_two_bits_set_around_store",
+  "description": "m2c's one statement for two flag bits set in the same byte, `p->cb = x; p->flags = (u8) (4 | p->flags | 8);`, as the two updates it was with the store between them: `p->flags |= 4; p->cb = x; p->flags |= 8;`. Taken when the target stores between the two `orrs`: written whole, both constants are there before the store and the value's registers move. Case: a 94-instruction GBA actor update (old_agbcc -mthumb-interwork -O2), 420 -> 0 behind lookalike_arm_inlined.",
+  "families": [
+    "thumb_two_bits_set_around_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>(?P<to>[^=;{}\\n]+?)[ \\t]*=[ \\t]*(?P<v>[^=;{}\\n]+);)[ \\t]*\\n[ \\t]*(?P<m>[^=;{}\\n]*->[^=;{}\\n]+?)[ \\t]*=[ \\t]*(?:\\((?:u8|u16|s8|s16|u32|s32)\\)[ \\t]*)?\\([ \\t]*(?P<a>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\|[ \\t]*(?P=m)[ \\t]*\\|[ \\t]*(?P<b>0[xX][0-9a-fA-F]+|\\d+)[ \\t]*\\);",
+      "where": [
+        {
+          "asm_matches": "^orrs (?P<r>r\\d), r\\d\\nstr[bh]? (?!(?P=r),)[^\\n]*\\nmovs r\\d, #[^\\n]*\\norrs (?P=r), r\\d$"
+        }
+      ],
+      "replace": "{lead}{m} |= {a};\n{lead}{store}\n{lead}{m} |= {b};"
+    }
+  ],
+  "children": {
+    "all": "thumb_two_bits_set_around_store"
+  }
+}
