@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_nested_halfword_pair_deref_chain",
+  "description": "An m2c draft that caches a global's pointer field into a temporary, null-checks it, and writes two adjacent `s16` values through a triple `M2C_FIELD` chain (`if (G != NULL) { t = M2C_FIELD(G, M2C_UNK **, K1); if (t != NULL) { **M2C_FIELD(t, s16 ***, K2) = a; M2C_FIELD(*M2C_FIELD(M2C_FIELD(G, M2C_UNK **, K1), s16 ***, K2), s16 *, 2) = b; } }`). Rewritten without caching `t` and using explicit `void *`/`s16 **` pointer casts (fixing the `void *` dereference error/warning and keeping `G` in `$v1` while reloading `G->K1` across the first `sh`). Case: a 16-instruction N64 setter (`rainbow-six/func_80044FB8`, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 and -O2 -g): 225 -> 0.",
+  "families": [
+    "m2c_nested_halfword_pair_deref_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*!=[ \\t]*NULL[ \\t]*\\)[ \\t]*\\{\\s*(?P<t>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P=g),[ \\t]*M2C_UNK \\*\\*,[ \\t]*(?P<k1>0x[0-9A-Fa-f]+|\\d+)\\);\\s*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*!=[ \\t]*NULL[ \\t]*\\)[ \\t]*\\{\\s*\\*\\*M2C_FIELD\\((?P=t),[ \\t]*s16 \\*\\*\\*,[ \\t]*(?P<k2>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*=[ \\t]*(?P<a>[^;{}]+);\\s*M2C_FIELD\\(\\*M2C_FIELD\\(M2C_FIELD\\((?P=g),[ \\t]*M2C_UNK \\*\\*,[ \\t]*(?P=k1)\\),[ \\t]*s16 \\*\\*\\*,[ \\t]*(?P=k2)\\),[ \\t]*s16 \\*,[ \\t]*2\\)[ \\t]*=[ \\t]*(?P<b>[^;{}]+);\\s*\\}\\s*\\}",
+      "replace": "{lead}if ({g} != NULL && *(void **)((u8 *){g} + {k1}) != NULL) {\n{lead}    *(*(s16 **)(*(void **)((u8 *)(*(void **)((u8 *){g} + {k1})) + {k2}))) = {a};\n{lead}    (*(s16 **)(*(void **)((u8 *)(*(void **)((u8 *){g} + {k1})) + {k2})))[1] = {b};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_nested_halfword_pair_deref_chain"
+  }
+}
