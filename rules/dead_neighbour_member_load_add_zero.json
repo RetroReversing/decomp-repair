@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "dead_neighbour_member_load_add_zero",
+  "description": "A member update whose value comes from a call (`p->pos.y += f(t) / 4096;`) where the target loads another member of the same record just before that call and nothing stores it afterwards (`lhu $a3, 0x28($s0)` ... `jal f` ... `sh $v0, 0x2a($s0)`): the original updated both members, one of them by zero (a `MOVE(o, dx, dy)` macro with `dx` 0). The compiler folds `x += 0` to nothing after it has already emitted the load, so a load nobody reads stays. The rule writes `p->pos.x += 0;` before the update, naming the member at the loaded offset (`member_at`). SN GCC 2.7.2 -O2, a 164-instruction N64 sprite update with two such sites: 480 -> 0.",
+  "families": [
+    "dead_neighbour_member_load_add_zero",
+    "dead_neighbour_member_load_add_zero_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=[;{}]\\n)^(?P<lead>[ \\t]*)(?P<b>@IDENT@)->(?P<path>[A-Za-z_][\\w.]*) \\+= (?P<e>[^;{}=]*@IDENT@@PARENS@[^;{}=]*);",
+      "where": [
+        {
+          "asm_matches": "^l[hbw]u? (?P<r>\\$(?:v[01]|t\\d|at)), (?P<k>0x[0-9A-Fa-f]+)\\(\\$s\\d\\)\\njal .*\\n(?!.*(?P=r)\\b).*$"
+        },
+        {
+          "member_at": {
+            "base": "b",
+            "offset": "k",
+            "as": "n",
+            "type": "[su](?:8|16|32)|short|int|char|unsigned \\w+",
+            "inner": true
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\+= 0;\\n\\Z"
+          }
+        }
+      ],
+      "replace": "{lead}{b}->{type_of:n} += 0;\n{lead}{b}->{path} += {e};"
+    }
+  ],
+  "children": {
+    "all": "dead_neighbour_member_load_add_zero",
+    "each": {
+      "family": "dead_neighbour_member_load_add_zero_one",
+      "when_sites_over": 1
+    }
+  }
+}
