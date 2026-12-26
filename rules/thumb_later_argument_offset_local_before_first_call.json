@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "thumb_later_argument_offset_local_before_first_call",
+  "description": "Two calls take the same local plus different constants (`f(x + 2, ..); g(x + 3, ..);`): the later sum is set in a local of its own ahead of the first call (`x3 = x + 3; f(x + 2, ..); g(x3, ..);`), so it is computed right after what set x and held in a saved register, as when the game kept both positions in variables.",
+  "families": [
+    "thumb_later_argument_offset_local_before_first_call",
+    "thumb_later_argument_offset_local_before_first_call_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\s*\\(\\s*(?P<x>@IDENT@)\\s*\\+\\s*(?P<a>\\d+)\\s*,[^;{}]*\\)\\s*;)(?=[^{}]*?\\(\\s*(?P=x)\\s*\\+\\s*(?P<b>\\d+)\\s*[,)])",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "s32 __{x}_at_{b};",
+      "replace": "{lead}__{x}_at_{b} = {x} + {b};\n{lead}{call}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){x}\\s*\\+\\s*{b}\\b(?=\\s*[,)+])",
+          "replace": "__{x}_at_{b}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_later_argument_offset_local_before_first_call",
+    "each": {
+      "family": "thumb_later_argument_offset_local_before_first_call_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
