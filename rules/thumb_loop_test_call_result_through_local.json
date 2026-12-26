@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_test_call_result_through_local",
+  "description": "A loop whose test replaces its own value with a call's result, `i++; } while ((n = f(n, k)) != 0);`, written with the result in a local taken before the step and copied after it: `q = f(n, k); i++; n = q; } while (q != 0);`. The target steps first and then copies and tests the result still in r0 (`bl; adds r6, #1; adds r5, r0, #0; cmp r0, #0`), and may store r0 as the known zero after the loop. The call must not depend on the stepped counter. A 30-instruction GBA decimal printer that calls its division helpers by name (gcc-3.0-gba -Os and -O2 -mthumb): 90 -> 0.",
+  "families": [
+    "thumb_loop_test_call_result_through_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 3009,
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@)\\+\\+;[ \\t]*\\n(?P<e>[ \\t]*)\\} while \\(\\((?P<n>@IDENT@) = (?P<f>@IDENT@)\\((?P<args>[^;{}()\\n]*)\\)\\) != 0\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?P<ty>s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "args",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^bl {f}\\nadds (?P<c>r[4-7]), #(?:0x)?0*1\\nadds r[4-7], r0, #(?:0x)?0+\\ncmp r0, #(?:0x)?0+$"
+        }
+      ],
+      "declare": "{type_of:ty} __{n}_next;",
+      "replace": "{l}__{n}_next = {f}({args});\n{l}{i}++;\n{l}{n} = __{n}_next;\n{e}} while (__{n}_next != 0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_test_call_result_through_local"
+  }
+}
