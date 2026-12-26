@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "float_accumulated_sum_own_local",
+  "description": "A float local stepped by another at the function's top level and read only as the sum from there, `r += q; .. r * r .. r + 1.0f`, with the sum in a local of its own: `r_sum = r + q; .. r_sum * r_sum .. r_sum + 1.0f`. global.c gives a value a preference for the register of every sum its variable is an operand of, so one variable for both hands the first half's temporaries the registers the later uses want (`sqrt.s $f2` where the target has `$f4`), while the sum still lands in the same saved register. Case: a 430-instruction N64 actor push-apart test (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 20 -> 0, the only difference left after ten spellings of the square root's own statement compiled alike.",
+  "families": [
+    "float_accumulated_sum_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 88,
+  "sites": [
+    {
+      "match": "^(?P<l>    |\\t)(?P<x>@IDENT@) (?:\\+= (?P<y>@IDENT@)|= (?P=x) \\+ (?P<w>@IDENT@));[ \\t]*$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<t>f32|float|f64|double)"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_around": {
+            "lacks": "\\bgoto\\b|&{x}\\b"
+          }
+        }
+      ],
+      "replace": "{l}{x}_sum = {x} + {y}{w};",
+      "declare": "{type_of:t} {x}_sum;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){x}\\b",
+          "replace": "{x}_sum"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_accumulated_sum_own_local",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}

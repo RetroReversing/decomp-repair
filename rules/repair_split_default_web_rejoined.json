@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "repair_split_default_web_rejoined",
+  "description": "A search's `__repair_v_1`, split from `v` between its default and the arm that overrides it: `v = K; .. if (c) { __repair_v_1 = K2; } .. __repair_v_1 * __repair_v_1`, so on the path that skips the arm the reads see a local nothing has set. A wrong program that still scores near its parent. The two are one local again. Case: a 430-instruction N64 actor push-apart test (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 2597 -> 2375 alone, a step of 7987 -> 0.",
+  "families": [
+    "repair_split_default_web_rejoined"
+  ],
+  "archs": [
+    "mips",
+    "ppc",
+    "arm",
+    "x86"
+  ],
+  "order": 87,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:f32|f64|float|double|s32|u32|s16|u16|s8|u8|int) __repair_(?P<v>[A-Za-z_]\\w*?)_(?P<n>\\d+);[ \\t]*\\n",
+      "where": [
+        {
+          "body_around": {
+            "has": "^(?P<i>[ \\t]*){v} = -?[\\w.]+;[\\s\\S]*?\\n(?P=i)if \\([^{};]*\\) \\{\\s*__repair_{v}_{n} = -?[\\w.]+;\\s*\\}(?!\\s*else\\b)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "^[ \\t]*__repair_{v}_{n} = [^;]+;[\\s\\S]*__repair_{v}_{n} = "
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\b__repair_{v}_{n}\\b",
+          "replace": "{v}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "repair_split_default_web_rejoined"
+  }
+}

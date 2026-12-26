@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "shared_magnitude_call_arms_to_tests",
+  "description": "Three tests of a call's absolute value on two paths, `if (e) { if (ABS(f(a)) < K && ABS(f(b)) < K) { return 0; } } else if (ABS(f(a)) < K) { return 0; }`, as m2c drafts them once GCC has cross-jumped the last test of both paths: labels and `goto`s from the first path into both arms of the second one's `if`/`else`, the argument handed over in two locals. The macro calls `f` once to test the sign and once more for the value, so each magnitude has three calls in the listing. Case: a 430-instruction N64 actor push-apart test (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 2597 -> 1287 alone, a step of 7987 -> 0.",
+  "families": [
+    "shared_magnitude_call_arms_to_tests"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 88,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s",
+        "neg.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<e>[^;{}\\n]+)\\) \\{\\s*if \\((?P<a>[^;{}\\n]+?) < (?P<z>0(?:\\.0f?)?)\\) \\{\\s*if \\(-(?P=a) < (?P<k>[\\w.]+)\\) \\{\\s*goto (?P<l1>@IDENT@);\\s*\\}\\s*goto (?P<out>@IDENT@);\\s*\\}\\s*if \\((?P=a) < (?P=k)\\) \\{\\s*(?P=l1):\\s*if \\((?P<f>@IDENT@)\\((?P<x>[^;{}\\n]+?)\\) < (?P=z)\\) \\{\\s*(?P<p>@IDENT@) = (?P=x);\\s*goto (?P<l2>@IDENT@);\\s*\\}\\s*(?P<q>@IDENT@) = (?P=x);\\s*goto (?P<l3>@IDENT@);\\s*(?:goto (?P<l4>@IDENT@);\\s*)?\\}\\s*goto (?P=out);\\s*\\}\\s*if \\((?P=f)\\((?P<y>[^;{}\\n]+?)\\) < (?P=z)\\) \\{\\s*(?P=p) = (?P=y);\\s*(?P=l2):\\s*(?P<r>@IDENT@) = -(?P=f)\\((?P=p)\\);\\s*\\} else \\{\\s*(?P=q) = (?P=y);\\s*(?P=l3):\\s*(?P=r) = (?P=f)\\((?P=q)\\);\\s*\\}\\s*(?:@IDENT@:\\s*)?if \\(!\\((?P=r) < (?P=k)\\)\\) \\{\\s*goto (?P=out);\\s*\\}\\s*(?P<s>[^{};]+;)\\s*\\}\\s*(?P=out):[ \\t]*\\n",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\bgoto (?:{l1}|{l2}|{l3}|{out});"
+          }
+        }
+      ],
+      "replace": "{l}if ({e}) {\n{l}    if ((({a} < {z}) ? -{a} : {a}) < {k} && (({f}({x}) < {z}) ? -{f}({x}) : {f}({x})) < {k}) {\n{l}        {s:strip}\n{l}    }\n{l}} else if ((({f}({y}) < {z}) ? -{f}({y}) : {f}({y})) < {k}) {\n{l}    {s:strip}\n{l}}\n{l}}\n",
+      "drop_unused": [
+        "p",
+        "q",
+        "r"
+      ],
+      "must_vanish": [
+        "p",
+        "q",
+        "r"
+      ]
+    }
+  ],
+  "children": {
+    "all": "shared_magnitude_call_arms_to_tests"
+  }
+}

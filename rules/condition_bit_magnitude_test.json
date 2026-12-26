@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "condition_bit_magnitude_test",
+  "description": "m2c's join of a compare inside an absolute-value macro, `if (x < 0.0f) { c = -x > K; } else { c = x > K; } if (!c) {`, back as the one test, `if (!((x < 0.0f ? -x : x) > K)) {`. The flag is the coprocessor's condition bit, which both arms leave for one `bc1t`/`bc1f`; as an integer it is made with `addiu 1`/`move 0` and tested with `bnez`. Case: a 430-instruction N64 actor push-apart test (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 2597 -> 2447 alone, a step of 7987 -> 0.",
+  "families": [
+    "condition_bit_magnitude_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 88,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s",
+        "neg.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<x>@IDENT@) < (?P<z>0(?:\\.0f?)?)\\) \\{\\s*(?P<c>@IDENT@) = \\(?-(?P=x) (?P<o>[<>]=?) (?P<k>[^;{}()\\n]+?)\\)?;\\s*\\} else \\{\\s*(?P=c) = \\(?(?P=x) (?P=o) (?P=k)\\)?;\\s*\\}\\s*if \\((?P<n>!?)(?P=c)\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|f64|float|double"
+          }
+        }
+      ],
+      "replace": "{l}if ({n}((({x} < {z}) ? -{x} : {x}) {o} {k})) {",
+      "drop_unused": [
+        "c"
+      ],
+      "must_vanish": [
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "condition_bit_magnitude_test"
+  }
+}
