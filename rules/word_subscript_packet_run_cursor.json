@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "word_subscript_packet_run_cursor",
-  "description": "A display list written word by word through a pointer local just assigned, `dl[0] = 0xFD100000; dl[1] = addr; dl[2] = 0xE8000000; dl[3] = 0; ..`, written as the SDK macros step it, one block a packet: `{ u32 *__pkt = dl; dl += 2; __pkt[0] = w0; __pkt[1] = w1; }`. The compiler then keeps one address per packet (`move $a2, $v0; addiu $v0, $v0, 8`) where the subscripts give constant offsets from one register. Two to eight packets, every command word a constant, the pointer not mentioned again. Case: a 101-instruction N64 palette loader in a loop (KMC GCC 2.7.2 -O2 -g), 4082 -> 480, then sum_shape 30.",
+  "description": "A display list written word by word through a word pointer local, `dl[0] = 0xFD100000; dl[1] = addr; dl[2] = 0xE8000000; dl[3] = 0; ..`, written as the SDK macros step it, one block a packet: `{ u32 *__pkt = dl; dl += 2; __pkt[0] = w0; __pkt[1] = w1; }`. The compiler then keeps one address per packet (`move $a2, $v0; addiu $v0, $v0, 8`) where the subscripts give constant offsets from one register. Any number of packets: the subscripts must follow each other from 0, which is checked pair by pair, up to the pointer's last mention or up to the store that publishes the list, `*arg0 = dl + 26;`, which becomes `*arg0 = dl;`. A pair whose first word is a non-zero literal below 0x01000000 and whose second is a command (`dl[10] = 0x205; dl[11] = 0xB7000000;`) has its words in the wrong order and is written the other way round. A search's scope over the run's first words (`do { dl[0] = ..; dl[1] = ..; dl[2] = ..; } while (0);`) is opened in the same child. Cases: a 101-instruction N64 palette loader in a loop (KMC GCC 2.7.2 -O2 -g), 4082 -> 480, then sum_shape 30; a 217-instruction N64 shadow quad drawer, thirteen packets (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 13540 -> 1045, then single_use_inline 0.",
   "families": [
     "word_subscript_packet_run_cursor"
   ],
@@ -11,27 +11,37 @@
   "order": 62,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\[0\\] = (?P<a0>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[1\\] = (?P<b0>[^;{}\\n]+);\\s*(?P=x)\\[2\\] = (?P<a1>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[3\\] = (?P<b1>[^;{}\\n]+);\\s*(?P=x)\\[4\\] = (?P<a2>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[5\\] = (?P<b2>[^;{}\\n]+);\\s*(?P=x)\\[6\\] = (?P<a3>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[7\\] = (?P<b3>[^;{}\\n]+);\\s*(?P=x)\\[8\\] = (?P<a4>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[9\\] = (?P<b4>[^;{}\\n]+);\\s*(?P=x)\\[10\\] = (?P<a5>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[11\\] = (?P<b5>[^;{}\\n]+);\\s*(?P=x)\\[12\\] = (?P<a6>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[13\\] = (?P<b6>[^;{}\\n]+);\\s*(?P=x)\\[14\\] = (?P<a7>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[15\\] = (?P<b7>[^;{}\\n]+);(?![\\s\\S]*\\b(?P=x)\\b)",
-      "nearest": "^[ \\t]*{x} = (?P<src>[^;=]+);",
+      "match": "(?:do )?\\{\\s*(?=(?P<x>@IDENT@)\\[0\\] = [^{}]*\\}(?: while \\(0\\);)?\\s*(?:(?P=x)\\[\\d+\\] = |\\*@IDENT@ = (?P=x) \\+ ))",
       "where": [
         {
           "declared_as": {
             "group": "x",
             "type": "(?P<t>(?:u32|s32|unsigned int|int) \\*)"
           }
-        },
-        {
-          "body_before": {
-            "lacks": "\\b{x}\\["
-          }
         }
       ],
-      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a0}; __pkt[1] = {b0}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a1}; __pkt[1] = {b1}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a2}; __pkt[1] = {b2}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a3}; __pkt[1] = {b3}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a4}; __pkt[1] = {b4}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a5}; __pkt[1] = {b5}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a6}; __pkt[1] = {b6}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a7}; __pkt[1] = {b7}; }"
+      "replace": "",
+      "companion": true
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\[0\\] = (?P<a0>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[1\\] = (?P<b0>[^;{}\\n]+);\\s*(?P=x)\\[2\\] = (?P<a1>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[3\\] = (?P<b1>[^;{}\\n]+);\\s*(?P=x)\\[4\\] = (?P<a2>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[5\\] = (?P<b2>[^;{}\\n]+);\\s*(?P=x)\\[6\\] = (?P<a3>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[7\\] = (?P<b3>[^;{}\\n]+);\\s*(?P=x)\\[8\\] = (?P<a4>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[9\\] = (?P<b4>[^;{}\\n]+);\\s*(?P=x)\\[10\\] = (?P<a5>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[11\\] = (?P<b5>[^;{}\\n]+);\\s*(?P=x)\\[12\\] = (?P<a6>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[13\\] = (?P<b6>[^;{}\\n]+);(?![\\s\\S]*\\b(?P=x)\\b)",
-      "nearest": "^[ \\t]*{x} = (?P<src>[^;=]+);",
+      "match": "(?P<lead>^[ \\t]*|(?<=[{;] ))(?P<x>@IDENT@)\\[(?P<i>\\d*[02468])\\] = (?P<a>0x[1-9A-Fa-f][0-9A-Fa-f]{0,5});\\s*(?P=x)\\[(?P<j>\\d+)\\] = (?P<b>0x[B-Fb-f][0-9A-Fa-f]{7});(?=\\s*(?:\\}(?: while \\(0\\);)?\\s*)?(?:(?P=x)\\[|\\*@IDENT@ = (?P=x) \\+ )(?P<n>\\d+)\\b)",
       "where": [
+        {
+          "group_compares": {
+            "group": "j",
+            "op": "==",
+            "than": "i",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "n",
+            "op": "==",
+            "than": "j",
+            "plus": 1
+          }
+        },
         {
           "declared_as": {
             "group": "x",
@@ -39,17 +49,33 @@
           }
         },
         {
-          "body_before": {
-            "lacks": "\\b{x}\\["
+          "body_through": {
+            "has": "\\A(?:(?!\\b{x}\\[)[\\s\\S])*\\b{x}\\[0\\] = 0x[B-Fb-f][0-9A-Fa-f]{7};"
           }
         }
       ],
-      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a0}; __pkt[1] = {b0}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a1}; __pkt[1] = {b1}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a2}; __pkt[1] = {b2}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a3}; __pkt[1] = {b3}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a4}; __pkt[1] = {b4}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a5}; __pkt[1] = {b5}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a6}; __pkt[1] = {b6}; }"
+      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {b}; __pkt[1] = {a}; }",
+      "companion": true
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\[0\\] = (?P<a0>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[1\\] = (?P<b0>[^;{}\\n]+);\\s*(?P=x)\\[2\\] = (?P<a1>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[3\\] = (?P<b1>[^;{}\\n]+);\\s*(?P=x)\\[4\\] = (?P<a2>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[5\\] = (?P<b2>[^;{}\\n]+);\\s*(?P=x)\\[6\\] = (?P<a3>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[7\\] = (?P<b3>[^;{}\\n]+);\\s*(?P=x)\\[8\\] = (?P<a4>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[9\\] = (?P<b4>[^;{}\\n]+);\\s*(?P=x)\\[10\\] = (?P<a5>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[11\\] = (?P<b5>[^;{}\\n]+);(?![\\s\\S]*\\b(?P=x)\\b)",
-      "nearest": "^[ \\t]*{x} = (?P<src>[^;=]+);",
+      "match": "(?P<lead>^[ \\t]*|(?<=[{;] ))(?P<x>@IDENT@)\\[(?P<i>\\d*[02468])\\] = (?P<a>[^;{}\\n]+);\\s*(?P=x)\\[(?P<j>\\d+)\\] = (?P<b>[^;{}\\n]+);(?=\\s*(?:\\}(?: while \\(0\\);)?\\s*)?(?:(?P=x)\\[|\\*@IDENT@ = (?P=x) \\+ )(?P<n>\\d+)\\b)",
       "where": [
+        {
+          "group_compares": {
+            "group": "j",
+            "op": "==",
+            "than": "i",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "n",
+            "op": "==",
+            "than": "j",
+            "plus": 1
+          }
+        },
         {
           "declared_as": {
             "group": "x",
@@ -57,17 +83,33 @@
           }
         },
         {
-          "body_before": {
-            "lacks": "\\b{x}\\["
+          "body_through": {
+            "has": "\\A(?:(?!\\b{x}\\[)[\\s\\S])*\\b{x}\\[0\\] = 0x[B-Fb-f][0-9A-Fa-f]{7};"
           }
         }
       ],
-      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a0}; __pkt[1] = {b0}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a1}; __pkt[1] = {b1}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a2}; __pkt[1] = {b2}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a3}; __pkt[1] = {b3}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a4}; __pkt[1] = {b4}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a5}; __pkt[1] = {b5}; }"
+      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a}; __pkt[1] = {b}; }",
+      "companion": true
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\[0\\] = (?P<a0>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[1\\] = (?P<b0>[^;{}\\n]+);\\s*(?P=x)\\[2\\] = (?P<a1>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[3\\] = (?P<b1>[^;{}\\n]+);\\s*(?P=x)\\[4\\] = (?P<a2>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[5\\] = (?P<b2>[^;{}\\n]+);\\s*(?P=x)\\[6\\] = (?P<a3>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[7\\] = (?P<b3>[^;{}\\n]+);\\s*(?P=x)\\[8\\] = (?P<a4>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[9\\] = (?P<b4>[^;{}\\n]+);(?![\\s\\S]*\\b(?P=x)\\b)",
-      "nearest": "^[ \\t]*{x} = (?P<src>[^;=]+);",
+      "match": "(?P<lead>^[ \\t]*|(?<=[{;] ))(?P<x>@IDENT@)\\[(?P<i>\\d*[02468])\\] = (?P<a>[^;{}\\n]+);\\s*(?:\\}(?: while \\(0\\);)?\\s*)(?P=x)\\[(?P<j>\\d+)\\] = (?P<b>[^;{}\\n]+);(?=\\s*(?:(?P=x)\\[|\\*@IDENT@ = (?P=x) \\+ )(?P<n>\\d+)\\b)",
       "where": [
+        {
+          "group_compares": {
+            "group": "j",
+            "op": "==",
+            "than": "i",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "n",
+            "op": "==",
+            "than": "j",
+            "plus": 1
+          }
+        },
         {
           "declared_as": {
             "group": "x",
@@ -76,38 +118,45 @@
         },
         {
           "body_before": {
-            "lacks": "\\b{x}\\["
+            "has": "(?:do )?\\{\\s*{x}\\[0\\] = [^{}]*\\Z"
           }
         }
       ],
-      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a0}; __pkt[1] = {b0}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a1}; __pkt[1] = {b1}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a2}; __pkt[1] = {b2}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a3}; __pkt[1] = {b3}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a4}; __pkt[1] = {b4}; }"
+      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a}; __pkt[1] = {b}; }",
+      "companion": true
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\[0\\] = (?P<a0>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[1\\] = (?P<b0>[^;{}\\n]+);\\s*(?P=x)\\[2\\] = (?P<a1>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[3\\] = (?P<b1>[^;{}\\n]+);\\s*(?P=x)\\[4\\] = (?P<a2>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[5\\] = (?P<b2>[^;{}\\n]+);\\s*(?P=x)\\[6\\] = (?P<a3>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[7\\] = (?P<b3>[^;{}\\n]+);(?![\\s\\S]*\\b(?P=x)\\b)",
-      "nearest": "^[ \\t]*{x} = (?P<src>[^;=]+);",
+      "match": "[ \\t]*\\}(?: while \\(0\\);)?[ \\t]*\\n?(?=\\s*(?:(?P<x>@IDENT@)\\[\\d+\\] = |\\*@IDENT@ = (?P<y>@IDENT@) \\+ ))",
       "where": [
         {
-          "declared_as": {
-            "group": "x",
-            "type": "(?P<t>(?:u32|s32|unsigned int|int) \\*)"
-          }
-        },
-        {
           "body_before": {
-            "lacks": "\\b{x}\\["
+            "has": "(?:do )?\\{\\s*{x}\\[0\\] = [^{}]*\\Z"
           }
         }
       ],
-      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a0}; __pkt[1] = {b0}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a1}; __pkt[1] = {b1}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a2}; __pkt[1] = {b2}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a3}; __pkt[1] = {b3}; }"
+      "replace": "\n",
+      "companion": true
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\[0\\] = (?P<a0>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[1\\] = (?P<b0>[^;{}\\n]+);\\s*(?P=x)\\[2\\] = (?P<a1>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[3\\] = (?P<b1>[^;{}\\n]+);\\s*(?P=x)\\[4\\] = (?P<a2>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[5\\] = (?P<b2>[^;{}\\n]+);(?![\\s\\S]*\\b(?P=x)\\b)",
-      "nearest": "^[ \\t]*{x} = (?P<src>[^;=]+);",
+      "match": "(?P<lead>^[ \\t]*|(?<=[{;] ))(?P<x>@IDENT@)\\[(?P<i>[2468]|[1-9]\\d*[02468])\\] = (?P<a>[^;{}\\n]+);\\s*(?P=x)\\[(?P<j>\\d+)\\] = (?P<b>[^;{}\\n]+);(?![\\s\\S]*\\b(?P=x)\\b)",
       "where": [
+        {
+          "group_compares": {
+            "group": "j",
+            "op": "==",
+            "than": "i",
+            "plus": 1
+          }
+        },
         {
           "declared_as": {
             "group": "x",
             "type": "(?P<t>(?:u32|s32|unsigned int|int) \\*)"
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\A(?:(?!\\b{x}\\[)[\\s\\S])*\\b{x}\\[0\\] = 0x[B-Fb-f][0-9A-Fa-f]{7};"
           }
         },
         {
@@ -116,11 +165,10 @@
           }
         }
       ],
-      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a0}; __pkt[1] = {b0}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a1}; __pkt[1] = {b1}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a2}; __pkt[1] = {b2}; }"
+      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a}; __pkt[1] = {b}; }"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\[0\\] = (?P<a0>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[1\\] = (?P<b0>[^;{}\\n]+);\\s*(?P=x)\\[2\\] = (?P<a1>0x[B-Fb-f][0-9A-Fa-f]{7});\\s*(?P=x)\\[3\\] = (?P<b1>[^;{}\\n]+);(?![\\s\\S]*\\b(?P=x)\\b)",
-      "nearest": "^[ \\t]*{x} = (?P<src>[^;=]+);",
+      "match": "^(?P<lead>[ \\t]*)\\*(?P<p>@IDENT@) = (?P<x>@IDENT@) \\+ (?P<n>\\d+);(?![\\s\\S]*\\b(?P=x)\\b)",
       "where": [
         {
           "declared_as": {
@@ -129,12 +177,17 @@
           }
         },
         {
+          "body_through": {
+            "has": "\\A(?:(?!\\b{x}\\[)[\\s\\S])*\\b{x}\\[0\\] = 0x[B-Fb-f][0-9A-Fa-f]{7};"
+          }
+        },
+        {
           "body_before": {
             "lacks": "\\b{x}\\["
           }
         }
       ],
-      "replace": "{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a0}; __pkt[1] = {b0}; }\n{lead}{ {type_of:t}__pkt = {x}; {x} += 2; __pkt[0] = {a1}; __pkt[1] = {b1}; }"
+      "replace": "{lead}*{p} = {x};"
     }
   ],
   "children": {
