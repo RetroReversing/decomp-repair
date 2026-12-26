@@ -68,6 +68,8 @@ pub struct Options {
     pub returns: bool,
     /// A pointer just stored in a global is read from there.
     pub stored: bool,
+    /// Rows of halfwords are one flat table.
+    pub table: bool,
 }
 
 struct Emit<'a> {
@@ -777,11 +779,54 @@ fn widths(asm: &str) -> BTreeMap<(String, i64), Ty> {
     all.into_iter().filter_map(|(n, v)| Some((n, Ty::of(one(&v)?)))).collect()
 }
 
+/// The same for a symbol whose address stays in a register: `addiu $s0, $v0, %lo(T)`, `addu $v1, $s1, $s0`,
+/// `lhu $v0, 0x0($v1)` reads a halfword at `T` plus an offset.
+fn walked_widths(asm: &str) -> BTreeMap<(String, i64), Ty> {
+    let mut held: BTreeMap<&str, (&str, bool)> = BTreeMap::new();
+    let mut all: BTreeMap<(String, i64), BTreeSet<&str>> = BTreeMap::new();
+    for l in asm.lines() {
+        let l = l.rsplit("*/").next().unwrap_or(l).trim();
+        let Some((op, rest)) = l.split_once(char::is_whitespace) else { continue };
+        let o: Vec<&str> = rest.split(',').map(|x| x.trim()).collect();
+        if let (Some((k, r)), 2) = (o.last().and_then(|x| x.strip_suffix(')')).and_then(|x| x.split_once('(')), o.len()) {
+            if let (Some((n, true)), Some(k)) = (held.get(r), number(k.trim())) {
+                all.entry((n.to_string(), k)).or_default().insert(match op {
+                    "lh" => "s16",
+                    "lhu" => "u16",
+                    "lb" => "s8",
+                    "lbu" => "u8",
+                    // a store says no sign, and a word may be anything
+                    _ => "",
+                });
+            }
+        }
+        if op.starts_with(['b', 'j']) || matches!(op, "sw" | "sh" | "sb" | "swc1" | "sdc1" | "nop" | "sd") {
+            if op.starts_with("jal") {
+                held.retain(|r, _| r.starts_with("$s") || *r == "$fp");
+            }
+            continue;
+        }
+        let symbol = o.get(2).filter(|_| op == "addiu").and_then(|x| x.strip_prefix("%lo(")).and_then(|x| x.strip_suffix(')')).filter(|x| !x.contains('+'));
+        let sum = if op == "addu" && o.len() == 3 {
+            let one: Vec<&(&str, bool)> = o[1..].iter().filter_map(|r| held.get(r)).collect();
+            if let [(n, false)] = one[..] { Some((*n, true)) } else { None }
+        } else {
+            None
+        };
+        held.remove(o[0]);
+        held.extend(symbol.map(|n| (n, false)).or(sum).map(|x| (o[0], x)));
+    }
+    all.into_iter().filter_map(|(k, v)| if let [t @ ("s16" | "u16" | "s8" | "u8")] = v.into_iter().collect::<Vec<_>>()[..] { Some((k, Ty::of(t))) } else { None }).collect()
+}
+
 /// `*(&D_80010002 + off)` with `extern M2C_UNK D_80010002;`: m2c left the type out, and the target's instruction says it.
 /// With `extern char D_80010002[];` every access has a cast, `*(s32 *) (D_80010002 + off)`, whose type is as much a guess,
 /// and so is a word where the target loads a halfword.
 fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
-    let by = widths(asm);
+    let mut by = widths(asm);
+    for (k, ty) in walked_widths(asm) {
+        by.entry(k).or_insert(ty);
+    }
     if by.is_empty() {
         return;
     }
@@ -794,12 +839,28 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
         }
         e
     }
-    fn go(e: E, cx: &Cx, by: &BTreeMap<(String, i64), Ty>) -> E {
+    // a local that only ever holds the symbol's address: `base = D_80010002;`
+    let same: BTreeMap<String, String> = assigned(body, cx)
+        .into_iter()
+        .filter_map(|(n, v)| {
+            let one = |e: &E| match &cx.lin(e) {
+                Lin { t, c: 0 } => match &t[..] {
+                    [(E::Un("&", x), 1)] => if let E::Id(g) = &**x { Some(g.clone()).filter(|g| !cx.is_local(g)) } else { None },
+                    _ => None,
+                },
+                _ => None,
+            };
+            let g = one(&v.first()?.1)?;
+            v.iter().all(|x| one(&x.1).as_ref() == Some(&g)).then_some((n, g))
+        })
+        .collect();
+    fn go(e: E, cx: &Cx, by: &BTreeMap<(String, i64), Ty>, same: &BTreeMap<String, String>) -> E {
         let to = match &e {
             E::Un("*", p) if matches!(uncast(p), E::Bin("+", ..)) => (|| {
                 let l = cx.lin(p);
                 let name = l.t.iter().find_map(|(a, k)| match a {
                     E::Un("&", x) if *k == 1 => if let E::Id(n) = &**x { Some(n) } else { None },
+                    E::Id(n) if *k == 1 => same.get(n),
                     _ => None,
                 })?;
                 let new = by.get(&(name.clone(), l.c))?;
@@ -817,12 +878,12 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
             })(),
             _ => None,
         };
-        match (to, map_kids(e, &mut |k| go(k, cx, by))) {
+        match (to, map_kids(e, &mut |k| go(k, cx, by, same))) {
             (Some(t), E::Un(op, p)) => un(op, cast(t.pointer(), uncast(&p).clone())),
             (_, e) => e,
         }
     }
-    map_body(body, &mut |e| go(e, cx, &by));
+    map_body(body, &mut |e| go(e, cx, &by, &same));
 }
 
 /// `*(s32 *) (i * 4 + t[k].f0)` with a two-byte `f0`, m2c's guess: nothing else there is an address, so the member is a
@@ -1101,6 +1162,8 @@ pub struct Prepared {
     blocks: Names,
     /// Every step in memory whose result is tested is loaded again for it: `sw $v0, 0x10($s4); lw $v0, 0($s0)`.
     again: bool,
+    /// The places in the frame the target takes the address of.
+    framed: BTreeSet<i64>,
 }
 
 /// A name two blocks declare gets one of its own in each: `{ s8 *p = a; .. } { s8 *p = b; .. }`.
@@ -1198,6 +1261,18 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     say_addresses(&mut body, &cx, asm);
     say_widths(&mut body, &cx, asm);
     say_words(&mut body, &cx, asm);
+    // `&p[n]` of a pointer takes no address of `p`
+    fn sums(e: E, cx: &Cx) -> E {
+        match map_kids(e, &mut |k| sums(k, cx)) {
+            E::Un("&", a) => match *a {
+                E::Index(p, n) if matches!(&*p, E::Id(x) if cx.vars.get(x).map_or(false, |t| t.ptr > 0 && t.dims.is_empty())) => bin("+", *p, *n),
+                a => un("&", a),
+            },
+            e => e,
+        }
+    }
+    map_body(&mut body, &mut |e| sums(e, &cx));
+    say_frame(&mut body, &cx);
     say_pointers(&mut body, &cx);
     say_floats(&mut body, &cx, asm);
     say_bytes(&mut body, &cx, &immediates(asm));
@@ -1212,6 +1287,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     taken.extend(cx.unit.globals.keys().cloned());
     taken.extend(cx.unit.typedefs.keys().cloned());
     let mut keep = addressed(&body);
+    row_numbers(&mut body, &mut cx, &mut taken, &keep);
     // `&sp10` walked over: what m2c calls sp14, sp18... above it may be more of the same array, up to one that can't be:
     // an array of its own, or a pointer m2c saw spilled there
     // (one that steps is a variable the compiler had no register for, not the rest of an array)
@@ -1237,7 +1313,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
             }
         }
     }
-    Some(Prepared { again, whole: counts_in_words(asm), blocks: blocks(asm), cx, func, original, body, keep, taken, places, bounds, named, held: Names::new(), shared: vec![], arrays: Names::new(), traces: vec![] })
+    Some(Prepared { again, framed: framed(asm), whole: counts_in_words(asm), blocks: blocks(asm), cx, func, original, body, keep, taken, places, bounds, named, held: Names::new(), shared: vec![], arrays: Names::new(), traces: vec![] })
 }
 
 /// Whether an assignment's value is worth carrying to its uses: a constant, a copy or a sum without memory reads.
@@ -1442,6 +1518,157 @@ fn plain_ranges(e: E) -> E {
         }
     }
     e
+}
+
+/// A place in the frame m2c gives by its distance from the stack pointer, `M2C_FIELD((sp + x), s32 *, 0xB8)`, as one in
+/// the local it names after that distance, `spB8`; and the end a pointer over `spA8` is compared with, `var_s1 != spB0`,
+/// as the distance from where it starts: the pointer's own array ends there.
+fn say_frame(body: &mut Vec<S>, cx: &Cx) {
+    let mut frame: Vec<(i64, String)> = cx.vars.iter().filter(|(n, _)| cx.is_local(n)).filter_map(|(n, _)| Some((stack_offset(n)?, n.clone()))).collect();
+    if frame.is_empty() {
+        return;
+    }
+    frame.sort();
+    let start = |n: &str| un("&", id(n));
+    let whole = |a: &E| match a {
+        E::Un("&", x) => match &**x {
+            E::Id(n) => Some(n.clone()),
+            _ => None,
+        },
+        E::Id(n) => Some(n.clone()),
+        _ => None,
+    };
+    let place = |e: &E| -> Option<E> {
+        let l = cx.lin(e);
+        let k = l.t.iter().position(|(a, k)| *k == 1 && whole(a).map_or(false, |n| n == "sp"))?;
+        let (at, n) = frame.iter().rev().find(|x| x.0 <= l.c)?;
+        let mut rest = l.clone();
+        rest.t.remove(k);
+        rest.c = 0;
+        let mut new = cast(Ty::to("s8"), start(n));
+        if !rest.t.is_empty() {
+            new = bin("+", new, rest.show());
+        }
+        Some(if l.c > *at { bin("+", new, num(l.c - at)) } else { new })
+    };
+    fn places(e: E, f: &dyn Fn(&E) -> Option<E>) -> E {
+        if let E::Un("*", p) = &e {
+            if let (Some(new), E::Cast(t, _)) = (f(p), &**p) {
+                return un("*", cast(t.clone(), new));
+            }
+        }
+        map_kids(e, &mut |k| places(k, f))
+    }
+    map_body(body, &mut |e| places(e, &place));
+    // where each pointer starts, one place in the frame for all its values but its own steps
+    let mut from: BTreeMap<String, String> = BTreeMap::new();
+    for (p, v) in assigned(body, cx) {
+        if cx.vars.get(&p).map_or(true, |t| t.ptr == 0) {
+            continue;
+        }
+        let mut to: Option<Option<String>> = None;
+        for (_, e) in &v {
+            let l = cx.lin(e);
+            if l.coef(&p) == 1 && l.t.len() == 1 || l.constant().is_some() {
+                continue;
+            }
+            let one = match &l.t[..] {
+                [(a, 1)] if l.c == 0 => whole(a).filter(|n| stack_offset(n).is_some() && cx.is_local(n)),
+                _ => None,
+            };
+            to = Some(match to {
+                Some(old) if old != one => None,
+                _ => one,
+            });
+        }
+        if let Some(Some(n)) = to {
+            from.insert(p, n);
+        }
+    }
+    let end = |p: &E, q: &E| -> Option<E> {
+        let mut x = p;
+        while let E::Cast(_, y) = x {
+            x = y;
+        }
+        let E::Id(x) = x else { return None };
+        let (l, a) = (cx.lin(q), from.get(x)?);
+        let n = match &l.t[..] {
+            [(b, 1)] if l.c == 0 => whole(b).filter(|n| cx.is_local(n) && n != a)?,
+            _ => return None,
+        };
+        let far = stack_offset(&n)? - stack_offset(a)?;
+        let t = cx.vars.get(x)?;
+        (far > 0 && !matches!(q, E::Id(_)) || far > 0 && !cx.vars[&n].dims.is_empty()).then(|| cast(t.clone(), bin("+", cast(Ty::to("s8"), start(a)), num(far))))
+    };
+    fn ends(e: E, f: &dyn Fn(&E, &E) -> Option<E>) -> E {
+        match map_kids(e, &mut |k| ends(k, f)) {
+            E::Bin(op @ ("!=" | "==" | "<" | ">" | "<=" | ">="), a, b) => {
+                if let Some(new) = f(&a, &b) {
+                    return bin(op, *a, new);
+                }
+                if let Some(new) = f(&b, &a) {
+                    return bin(op, new, *b);
+                }
+                bin(op, *a, *b)
+            }
+            e => e,
+        }
+    }
+    if !from.is_empty() {
+        map_body(body, &mut |e| ends(e, &end));
+    }
+}
+
+/// `t = cur + (x != 1) * 4; .. t->x .. t->y`, the address m2c worked out once for `r->x[k]` and `r->y[k]`: the number has
+/// a local, `k = x != 1;`, and each use counts from the cursor.
+fn row_numbers(body: &mut Vec<S>, cx: &mut Cx, taken: &mut Names, keep: &Names) {
+    let sets = assigned(body, cx);
+    let steps: Names = {
+        let mut out = Names::new();
+        each(body, &mut |s| out.extend(step_of(s, cx).map(|x| x.0)));
+        out
+    };
+    let mut found: Vec<(String, E, E)> = vec![];
+    for (p, v) in &sets {
+        let [(_, v)] = &v[..] else { continue };
+        if keep.contains(p) || !cx.vars[p].is_ptr() || !matches!(cx.vars[p].base.as_str(), "void" | "s32" | "M2C_UNK" | "u8" | "s8" | "char") {
+            continue;
+        }
+        let l = cx.lin(v);
+        let (plain, worked): (Vec<_>, Vec<_>) = l.t.iter().partition(|t| matches!(t.0, E::Id(_)));
+        let ([(cur, 1)], [(e, k)]) = (&plain[..], &worked[..]) else { continue };
+        // beside a cursor, with a number no plain name has
+        let near = matches!(cur, E::Id(c) if steps.contains(c) && !keep.contains(c));
+        if !near || !(2..=16).contains(k) || !matches!(e, E::Bin("==" | "!=" | "<" | ">" | "<=" | ">=" | "&", ..)) || !pure(e) {
+            continue;
+        }
+        let mut uses = [0, 0];
+        each_expr(body, &mut |e| {
+            uses[0] += (*e == id(p)) as usize;
+            uses[1] += matches!(e, E::Un("*", a) if matches!(&cx.lin(a).t[..], [(E::Id(n), 1)] if n == p)) as usize;
+        });
+        // (its set, and reads through it)
+        if uses[1] < 2 || uses[0] != uses[1] + 1 {
+            continue;
+        }
+        let Some(n) = ["k", "n", "m", "idx", "idx2", "idx3"].into_iter().find(|n| !taken.contains(*n)) else { continue };
+        taken.insert(n.into());
+        let new = Lin { t: vec![((*cur).clone(), 1), (id(n), *k)], c: l.c };
+        found.push((p.clone(), E::Asg("=", Box::new(id(n)), Box::new((*e).clone())), cast(cx.vars[p].clone(), new.show())));
+        cx.vars.insert(n.into(), Ty::of("s32"));
+    }
+    fn go(b: &mut Vec<S>, p: &str, set: &E) {
+        for s in b.iter_mut() {
+            if matches!(s, S::Expr(E::Asg("=", a, _)) if **a == id(p)) {
+                *s = S::Expr(set.clone());
+            }
+            bodies_mut(s).into_iter().for_each(|x| go(x, p, set));
+        }
+    }
+    for (p, set, value) in found {
+        go(body, &p, &set);
+        map_body(body, &mut |e| subst(e, &p, &value));
+    }
 }
 
 /// Whether the draft tests what it has just stepped in memory by reading it again (`*p = t - 1; if (*q == 0)`), every
@@ -2104,6 +2331,15 @@ fn symbol_bounds(e: E, p: &Prepared) -> E {
     let e = map_kids(e, &mut |k| symbol_bounds(k, p));
     let E::Bin(op @ ("<" | ">" | "<=" | ">=" | "==" | "!="), a, b) = &e else { return e };
     let d = p.cx.lin(a).add(&p.cx.lin(b), -1);
+    // `&t[i] < &t[n]` is `i < n`
+    if let ([(E::Id(x), k), (E::Id(y), j)], true) = (&d.t[..], [a, b].iter().any(|e| p.cx.promoted(e).map_or(false, |t| t.ptr > 0 || t.base == "u32"))) {
+        let word = |n: &String| p.cx.is_local(n) && p.cx.vars[n].ptr == 0 && matches!(p.cx.unit.plain(&p.cx.vars[n]).base.as_str(), "s32" | "int");
+        let one = |e: &E| p.cx.lin(e).t.iter().any(|t| matches!(t.0, E::Un("&", _)));
+        if *k == -*j && matches!(k.abs(), 4 | 8 | 12 | 16) && d.c == 0 && word(x) && word(y) && one(a) && one(b) {
+            let (x, y) = if p.cx.lin(a).coef(x) != 0 { (x, y) } else { (y, x) };
+            return bin(op, id(x), id(y));
+        }
+    }
     let mut left = Lin { t: vec![], c: d.c };
     let mut symbols = 0;
     for (x, k) in &d.t {
@@ -2471,6 +2707,10 @@ fn operands<'a>(line: &'a str, op: &str) -> Option<Vec<&'a str>> {
     (o == op).then(|| rest.split(',').map(|x| x.trim()).collect())
 }
 
+fn framed(asm: &str) -> BTreeSet<i64> {
+    asm.lines().filter_map(|l| operands(l, "addiu")).filter(|o| o.len() == 3 && matches!(o[1], "$sp" | "$29") && o[0] != o[1]).filter_map(|o| number(o[2])).collect()
+}
+
 fn blocks(asm: &str) -> Names {
     let (mut taken, mut read) = (Names::new(), Names::new());
     for l in asm.lines() {
@@ -2488,31 +2728,62 @@ fn blocks(asm: &str) -> Names {
 /// `sp10 = D[0]; sp14 = D[1]; ..` into an array the function walks, from a symbol the target copies through its address:
 /// one assignment of a record of that many words.
 fn copy_blocks(body: &mut Vec<S>, p: &mut Prepared, layout: &Layout) {
-    let from = |s: &S, cx: &Cx| -> Option<(String, String, i64)> {
+    // the place in the frame, the symbol and how far into it
+    let from = |s: &S, cx: &Cx| -> Option<(i64, String, i64)> {
         let S::Expr(E::Asg("=", a, v)) = s else { return None };
-        let E::Id(a) = &**a else { return None };
+        let mut v = &**v;
+        while let E::Cast(t, x) = v {
+            if t.is_float() || cx.unit.size(t) != Some(4) {
+                return None;
+            }
+            v = x;
+        }
         let word = |e: &E| cx.ty(e).map_or(false, |t| t.dims.is_empty() && cx.unit.size(&t) == Some(4) && cx.unit.record(&t).is_none());
-        let (l, _) = cx.address(v)?;
-        let ([(E::Un("&", d), 1)], true) = (&l.t[..], word(v) && cx.ty(&id(a)).map_or(false, |t| t.dims.is_empty() && cx.unit.size(&t) == Some(4))) else { return None };
-        let E::Id(d) = &**d else { return None };
-        Some((a.clone(), d.clone(), l.c))
+        if !word(a) || !word(v) {
+            return None;
+        }
+        let one = |e: &E| match cx.address(e) {
+            Some((Lin { t, c }, _)) => match &t[..] {
+                [(E::Un("&", x), 1)] => match &**x {
+                    E::Id(n) => Some((n.clone(), c)),
+                    E::Index(x, k) if **k == num(0) => if let E::Id(n) = &**x { Some((n.clone(), c)) } else { None },
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        let ((a, at), (d, c)) = (one(a)?, one(v)?);
+        Some((stack_offset(&a).filter(|_| cx.is_local(&a))? + at, d, c))
     };
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            copy_blocks(b, p, layout);
+        }
+    }
     let mut k = 0;
     while k < body.len() {
         let mut n = 0;
-        let mut first = None;
-        while let Some((a, d, c)) = body.get(k + n).and_then(|s| from(s, &p.cx)) {
-            let (Some(at), true) = (stack_offset(&a), p.blocks.contains(&d)) else { break };
-            let (a0, d0, _) = first.get_or_insert((a, d.clone(), at)).clone();
-            let start = stack_offset(&a0).unwrap_or(0);
-            if d != d0 || c != 4 * n as i64 || at != start + 4 * n as i64 {
+        let mut first: Option<(i64, String)> = None;
+        let mut seen: BTreeSet<i64> = BTreeSet::new();
+        while let Some((at, d, c)) = body.get(k + n).and_then(|s| from(s, &p.cx)) {
+            let start = (at - c, d);
+            if !p.blocks.contains(&start.1) || first.as_ref().map_or(false, |f| *f != start) || !seen.insert(c) {
                 break;
             }
+            first = Some(start);
             n += 1;
         }
-        // the whole of the array
-        if let (Some((a, d, _)), true) = (&first, n >= 3) {
-            let whole = layout.typed.get(&format!("&{a}")).map_or(false, |t| t.shift == 0 && t.name == *a && p.cx.unit.size(&t.ty) == Some(4 * n as i64));
+        let found = first.and_then(|(at, d)| {
+            let a = p.cx.vars.keys().find(|x| p.cx.is_local(x) && stack_offset(x) == Some(at))?;
+            Some((a.clone(), d, at))
+        });
+        // every word of it, from the first
+        let full = seen.iter().copied().eq((0..n as i64).map(|x| x * 4));
+        if let (Some((a, d, at)), true) = (&found, n >= 2 && full) {
+            let whole = n >= 3 && layout.typed.get(&format!("&{a}")).map_or(false, |t| t.shift == 0 && t.name == *a && p.cx.unit.size(&t.ty) == Some(4 * n as i64));
+            // (two words GCC stores in the frame one by one: only a compiler that takes the address of both is sure)
+            let whole = whole || p.framed.contains(at);
             if whole {
                 let mut name = format!("Words{n}");
                 while p.taken.contains(&name) {
@@ -2657,6 +2928,47 @@ fn halfword_counters(body: &mut Vec<S>, p: &mut Prepared, count: &Names) -> BTre
     wide
 }
 
+/// Whether the target steps three or more registers by one distance, longer than an element: `T[i * 6 + 1]`,
+/// `T[i * 6 + 2]` .. take one each, the members of `T[i]` share one.
+fn steps_apart(asm: &str) -> bool {
+    let mut by: BTreeMap<i64, BTreeSet<&str>> = BTreeMap::new();
+    for o in asm.lines().filter_map(|l| operands(l, "addiu")).filter(|o| o.len() == 3 && o[0] == o[1] && !matches!(o[0], "$sp" | "$29")) {
+        if let Some(n) = number(o[2]).filter(|n| *n > 4 && n % 2 == 0) {
+            by.entry(n).or_default().insert(o[0]);
+        }
+    }
+    by.values().any(|r| r.len() > 2)
+}
+
+/// `r.b = *(u8 *) (T + 0xB);` into a byte is the low half of the halfword at 0xA: `r.b = *(u16 *) (T + 0xA);`.
+fn whole_halves(body: &mut Vec<S>, cx: &Cx) {
+    let byte = |e: &E| cx.ty(e).map_or(false, |t| t.ptr == 0 && t.dims.is_empty() && matches!(cx.unit.plain(&t).base.as_str(), "u8" | "s8"));
+    fn go(e: E, byte: &dyn Fn(&E) -> bool, cx: &Cx) -> E {
+        match map_kids(e, &mut |k| go(k, byte, cx)) {
+            E::Asg("=", a, v) if byte(&a) => {
+                let mut x = &*v;
+                while let E::Cast(t, y) = x {
+                    if t.is_float() {
+                        break;
+                    }
+                    x = y;
+                }
+                if let (E::Un("*", q), true) = (x, byte(x)) {
+                    let l = cx.lin(q);
+                    let symbol = l.t.iter().any(|t| matches!(&t.0, E::Un("&", d) if matches!(&**d, E::Id(n) if !cx.is_local(n))));
+                    if symbol && l.c.rem_euclid(2) == 1 && l.t.iter().all(|t| t.1 % 2 == 0 || matches!(t.0, E::Un("&", _))) {
+                        let at = bin("-", cast(Ty::to("s8"), (**q).clone()), num(1));
+                        return E::Asg("=", a, Box::new(un("*", cast(Ty::to("u16"), at))));
+                    }
+                }
+                E::Asg("=", a, v)
+            }
+            e => e,
+        }
+    }
+    map_body(body, &mut |e| go(e, &byte, cx));
+}
+
 fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(Text, Vec<S>, Layout)> {
     let mut body = body.to_vec();
     let records = p.cx.unit.records.clone();
@@ -2697,6 +3009,9 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     if o.shared {
         share_counters(&mut body, &p.cx, &p.func.params, &p.keep);
     }
+    if o.table {
+        whole_halves(&mut body, &p.cx);
+    }
     let count = counters(&body, &p.cx, o.cursors);
     let mut wide = halfword_counters(&mut body, p, &count);
     wide.extend(whole);
@@ -2734,6 +3049,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     });
     let mut m = Maker::new(&mut p.cx, p.taken.clone());
     m.named = p.named.clone();
+    m.table = o.table;
     m.solve(&acc, &places, o.flat, &stepped);
     let mut layout = std::mem::take(&mut m.out);
     for g in constant {
@@ -3170,7 +3486,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if !any {
         return out;
     }
-    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, joined: false, returns: false, stored: false };
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, joined: false, returns: false, stored: false, table: false };
     // the ways out and the stored pointers go together with a switch or with each other: few functions have any
     let early = [(true, true, true), (false, true, true), (true, true, false), (true, false, true), (false, true, false), (false, false, true)];
     for (switches, returns, stored) in early.into_iter().take(ways) {
@@ -3179,6 +3495,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         if let Some((t, _, layout)) = child(source, &mut p, &body.0, o) {
             if !layout.typed.is_empty() && !out.iter().any(|x| x.1 == t) {
                 out.push((cs(FAMILY), t));
+            }
+        }
+    }
+    if steps_apart(&asm) {
+        for o in [Options { table: true, ..with(true, false) }, Options { table: true, ..with(false, false) }] {
+            p.held = body.1.clone();
+            if let Some((t, _, _)) = child(source, &mut p, &body.0, o) {
+                if !out.iter().any(|x| x.1 == t) {
+                    out.push((cs(FAMILY), t));
+                }
             }
         }
     }
@@ -4357,5 +4683,114 @@ void func_1(void) {
 }
 "#, "");
         assert!(made.iter().any(|t| t.contains("D_80200000[var_s5].unk10--;") && t.contains("if (D_80200000[var_s5].unk10 == 0)") && t.contains("D_80300000[var_s5].unkC = 0;") && t.matches("for (var_s5 = 0; var_s5 < 8; var_s5++)").count() == 2), "{made:#?}");
+    }
+
+    /// Places in the frame by their distance from the stack pointer, a loop that ends where the next local starts, and
+    /// two words copied through both addresses.
+    #[test]
+    fn frame_places_are_the_locals_there() {
+        let source = r#"extern s32 D_80200000;
+extern s32 D_80200010;
+void func_2(s32, s32);
+void func_1(s32 arg0, s32 arg1) {
+    u8 sp[256];
+    s32 sp20;
+    s32 sp28;
+    s32 sp30;
+    s32 *temp_a0;
+    s32 *var_s1;
+    s32 var_s2;
+    s32 var_s3;
+
+    if (arg0 != 0) {
+        M2C_FIELD(&sp28, s32 *, 4) = M2C_FIELD(&D_80200000, s32 *, 4);
+        M2C_FIELD(&sp28, s32 *, 0) = M2C_FIELD(&D_80200000, s32 *, 0);
+        M2C_FIELD(&sp20, s32 *, 4) = M2C_FIELD(&D_80200010, s32 *, 4);
+        M2C_FIELD(&sp20, s32 *, 0) = M2C_FIELD(&D_80200010, s32 *, 0);
+        var_s1 = &sp20;
+        temp_a0 = &var_s1[arg1];
+        var_s2 = 0;
+        do {
+            var_s3 = 0;
+            if ((u32) var_s1 < (u32) temp_a0) {
+                var_s3 = 1;
+            }
+            func_2(*var_s1 + var_s3, M2C_FIELD((sp + var_s2), s32 *, 0x28));
+            var_s1 += 1;
+            var_s2 += 4;
+        } while (var_s1 != &sp28);
+    }
+}
+"#;
+        let asm = "lui $t6, %hi(D_80200000)\naddiu $t6, $t6, %lo(D_80200000)\nlw $at, 0x0($t6)\naddiu $t5, $sp, 0x28\nlui $t0, %hi(D_80200010)\naddiu $t0, $t0, %lo(D_80200010)\naddiu $t9, $sp, 0x20\n";
+        let made = aimed(source, asm);
+        assert!(made.iter().any(|t| t.contains("i < 2; i++") && t.contains("if (i < arg1)") && t.contains("sp20[i]") && t.contains("sp28[i]") && t.matches("*(Words2 *) &D_802000").count() == 2), "{made:#?}");
+        // nothing says that both are copied through their addresses
+        assert!(aimed(source, "nop\n").iter().all(|t| !t.contains("Words2")));
+    }
+
+    /// Every place of a row has a register of its own in the target: one flat table of halfwords, not records.
+    #[test]
+    fn rows_read_through_a_register_each_are_a_flat_table() {
+        let source = r#"extern u8 D_80200000[];
+typedef struct { u16 a; u16 b; u8 c; } Out;
+extern Out D_80300000;
+void func_2(Out *);
+void func_1(void) {
+    u8 *base;
+    s32 var_s1;
+    s32 var_s2;
+    s32 var_s3;
+    s32 var_s4;
+
+    var_s4 = 0;
+    var_s3 = 6;
+    var_s2 = 4;
+    var_s1 = 2;
+    do {
+        base = D_80200000;
+        D_80300000.a = *(var_s1 + base);
+        D_80300000.b = *(var_s2 + base);
+        D_80300000.c = M2C_FIELD((var_s3 + base), u8 *, 1);
+        func_2(&D_80300000);
+        var_s1 += 8;
+        var_s2 += 8;
+        var_s3 += 8;
+        var_s4 += 1;
+    } while (var_s4 < 0xA);
+}
+"#;
+        let load = |r: &str| format!("addu $v0, {r}, $s0\nlhu $v0, 0x0($v0)\naddiu {r}, {r}, 0x8\n");
+        let head = "lui $v0, %hi(D_80200000)\naddiu $s0, $v0, %lo(D_80200000)\n";
+        let made = aimed(source, &format!("{head}{}{}addu $a0, $s3, $s0\nlbu $v0, 0x1($a0)\naddiu $s3, $s3, 0x8\n", load("$s1"), load("$s2")));
+        assert!(made.iter().any(|t| t.contains("extern u16 D_80200000[];") && t.contains("D_80200000[var_s4 * 4 + 1]") && t.contains("D_80200000[var_s4 * 4 + 3]")), "{made:#?}");
+        // one register for the row: records
+        let made = aimed(source, &format!("{head}{}", load("$s1")));
+        assert!(!made.is_empty() && made.iter().all(|t| !t.contains("* 4 + 1]")), "{made:#?}");
+    }
+
+    /// Rows behind members of their own record, over a cursor that starts at the record, with one of two places in each
+    /// chosen by a test m2c worked into an address.
+    #[test]
+    fn rows_behind_members_are_an_array_in_the_record() {
+        let made = run(r#"void func_2(s32, s32);
+void func_1(void *arg0) {
+    void *var_s1;
+    void *temp_s0;
+    s32 *temp_s6;
+
+    temp_s6 = M2C_FIELD(arg0, s32 **, 0x10);
+    var_s1 = temp_s6;
+    do {
+        temp_s0 = (s8 *)var_s1 + ((M2C_FIELD(var_s1, s32 *, 8) != 1) * 4);
+        func_2(M2C_FIELD(temp_s6, s32 *, 4), M2C_FIELD(temp_s0, s32 *, 0xC));
+        if (M2C_FIELD(temp_s0, s32 *, 0x14) != 0) {
+            func_2(0, M2C_FIELD(var_s1, s32 *, 8));
+        }
+        var_s1 = (s8 *)var_s1 + 0x14;
+    } while ((u32) var_s1 < (u32) ((s8 *)temp_s6 + 0x3C));
+}
+"#, "");
+        assert!(made.iter().any(|t| t.contains("i < 3") && t.contains("temp_s6->unk4, ") && t.contains(" unk8[3];") && t.contains("temp_s6->unk8[i].unk0 != 1") && t.contains("[k + 2] != 0") && !t.contains("var_s1")), "{made:#?}");
     }
 }

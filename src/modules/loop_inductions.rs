@@ -730,14 +730,17 @@ impl Loops<'_> {
                 let fixed = match t {
                     E::Bin("<" | ">" | "<=" | ">=" | "==" | "!=", a, b) => {
                         let l = self.cx.lin(a).add(&self.cx.lin(b), -1);
-                        let l = l.t.iter().fold(Lin { t: vec![], c: l.c }, |acc, (a, k)| match a {
-                            E::Id(n) => match known.get(n) {
-                                Some(v) => acc.add(v, *k),
-                                None => acc.add(&Lin::atom(a.clone()), *k),
-                            },
-                            a => acc.add(&Lin::atom(a.clone()), *k),
-                        });
-                        l.constant().is_some()
+                        // (`p = q; .. while (p < q + 0x54)`: what `q` was loaded from doesn't matter)
+                        let from = |all: bool| {
+                            l.t.iter().fold(Lin { t: vec![], c: l.c }, |acc, (a, k)| match a {
+                                E::Id(n) => match known.get(n).filter(|_| all || steps.contains_key(n)) {
+                                    Some(v) => acc.add(v, *k),
+                                    None => acc.add(&Lin::atom(a.clone()), *k),
+                                },
+                                a => acc.add(&Lin::atom(a.clone()), *k),
+                            })
+                        };
+                        from(true).constant().is_some() || from(false).constant().is_some()
                     }
                     _ => false,
                 };
@@ -872,7 +875,7 @@ pub fn solve(e: &E, counter: &str, cx: &Cx) -> E {
                 _ => return e.clone(),
             };
             // addresses compare unsigned, and so does the counter they were made from
-            let u = (unsigned(a, cx) || unsigned(b, cx)) && n > 0 && !cx.vars.get(counter).map_or(false, |t| t.base == "u32" || t.ptr > 0);
+            let u = !matches!(op, "==" | "!=") && (unsigned(a, cx) || unsigned(b, cx)) && n > 0 && !cx.vars.get(counter).map_or(false, |t| t.base == "u32" || t.ptr > 0);
             bin(op, id(counter), if u { E::Num(n, format!("{}U", show(&num(n)))) } else { num(n) })
         }
         e => e.clone(),
@@ -1057,6 +1060,14 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
     out
 }
 
+/// A pointer's `!= end`, now the counter's own `i != 4`: `i < 4` when it counts up to there by one.
+fn below(old: &E, new: E, step: i64, from: Option<&E>, cx: &Cx) -> E {
+    match (&new, from.and_then(|v| cx.lin(v).constant())) {
+        (E::Bin("!=", i, n), Some(v)) if new != *old && step == 1 && matches!(**n, E::Num(m, _) if v < m) => bin("<", (**i).clone(), (**n).clone()),
+        _ => new,
+    }
+}
+
 /// `ok & (0 < 8)` is `ok & 1`.
 fn known_tests(e: E, cx: &Cx) -> E {
     match e {
@@ -1128,8 +1139,8 @@ fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
         if let Some((x, c)) = rest.last().and_then(|s| step_text(s, cx)) {
             let step = rest.pop().unwrap();
             if steps_before_continue(&mut rest, &step) {
-                let t = solve(&t, &x, cx);
                 let from = start(&x, above);
+                let t = below(&t, solve(&t, &x, cx), c, from.as_ref().map(|f| &f.1), cx);
                 let init = from.map(|(k, v)| {
                     above.remove(k);
                     v
@@ -1145,8 +1156,8 @@ fn one_loop(b: Vec<S>, cx: &Cx, guard: Option<&str>, above: &mut Vec<S>) -> S {
         if n >= 2 {
             if let Some((x, c)) = step_text(&b[n - 2], cx) {
                 let mut rest = b[..n - 2].to_vec();
-                let t = solve(&t, &x, cx);
                 let from = start(&x, above);
+                let t = below(&t, solve(&t, &x, cx), c, from.as_ref().map(|f| &f.1), cx);
                 let first = from.as_ref().map(|(_, v)| known_tests(subst(t.clone(), &x, v), cx));
                 let sure = first.map_or(false, |f| decide(&f, cx) == Some(true) || guard.map_or(false, |g| g == canon(&f, cx)));
                 if sure && steps_before_continue(&mut rest, &b[n - 2]) {

@@ -115,6 +115,8 @@ struct Acc {
 pub struct Maker<'a> {
     /// Symbols the target reads by their own address: not a member at a distance from another.
     pub named: BTreeSet<String>,
+    /// Halfwords the target reads through a register for each place of the row stay one table: `T[i * 6 + 1]`.
+    pub table: bool,
     pub cx: &'a mut Cx,
     pub out: Layout,
     pub taken: BTreeSet<String>,
@@ -134,7 +136,7 @@ fn type_rank(t: &Ty) -> i32 {
 
 impl<'a> Maker<'a> {
     pub fn new(cx: &'a mut Cx, taken: BTreeSet<String>) -> Self {
-        Maker { named: BTreeSet::new(), cx, out: Layout::default(), taken, left: 4000, made: 0 }
+        Maker { named: BTreeSet::new(), table: false, cx, out: Layout::default(), taken, left: 4000, made: 0 }
     }
 
     fn acc(a: &Access, shift: i64) -> Acc {
@@ -554,7 +556,11 @@ impl<'a> Maker<'a> {
                 a.c -= low;
             }
             let rec = format!("Rec_{name}");
-            let ty = if s > 0 {
+            let halves = |a: &Acc| a.low % 2 == 0 && a.k.iter().all(|k| k.0 % 2 == 0) && a.ty.as_ref().map_or(false, |t| t.ptr == 0 && self.size(t) == 2);
+            let places: BTreeSet<i64> = accs.iter().map(|a| a.low).collect();
+            let ty = if self.table && s > 2 && places.len() > 2 && accs.iter().all(halves) {
+                Ty { dims: vec![-1], ..Ty::of(if accs.iter().all(|a| a.ty.as_ref().map_or(false, |t| t.base == "s16")) { "s16" } else { "u16" }) }
+            } else if s > 0 {
                 for a in accs.iter_mut() {
                     let whole = a.low.div_euclid(s);
                     a.low -= whole * s;
@@ -611,12 +617,16 @@ impl<'a> Maker<'a> {
             }
             // arrays that all start past one element are members of what is pointed to
             let inside = accs.iter().filter(|a| !a.k.is_empty()).map(|a| a.low).min();
-            let s = Self::stride(&accs).filter(|s| inside.map_or(false, |l| l < *s));
+            // so are rows behind members of its own, which a row that starts at the pointer would cut in two: `{ s32 n; Row
+            // rows[3]; }` read at 0x8 to 0x20 with rows of 0x18
+            let end = accs.iter().filter(|a| !a.k.is_empty()).map(|a| a.low + a.ty.as_ref().map_or(1, |t| self.size(t))).max().unwrap_or(0);
+            let behind = |s: i64| inside.map_or(false, |l| end > s && end <= l + s && accs.iter().any(|a| a.k.is_empty() && a.ty.is_some()) && accs.iter().all(|a| !a.k.is_empty() || a.ty.is_none() || a.low < l));
+            let s = Self::stride(&accs).filter(|s| inside.map_or(false, |l| l < *s) && !behind(*s));
             let low = accs.iter().map(|a| a.low).min().unwrap_or(0);
             // `p[i]` and `p[n - 1]` of a pointer that already has the type they are read as
             if let Some(to) = self.cx.vars.get(name).filter(|t| t.ptr == 1 && t.dims.is_empty() && step.is_none() && strided).and_then(|t| t.inner()) {
                 let z = self.size(&to);
-                let one = |a: &Acc| a.low % z == 0 && a.k.iter().all(|k| k.0 % z == 0) && a.ty.as_ref().map_or(true, |t| self.size(t) == z && !t.is_float() == !to.is_float());
+                let one = |a: &Acc| a.low % z == 0 && a.k.iter().all(|k| k.0 == z) && a.ty.as_ref().map_or(true, |t| self.size(t) == z && !t.is_float() == !to.is_float());
                 if z > 0 && self.cx.unit.record(&to).is_none() && accs.iter().all(one) {
                     self.out.typed.insert(n.clone(), Typed { name: name.clone(), ty: to.pointer(), shift: 0, loaded: false });
                     continue;
