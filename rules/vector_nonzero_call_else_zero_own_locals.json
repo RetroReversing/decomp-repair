@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "vector_nonzero_call_else_zero_own_locals",
-  "description": "A length taken only of a vector that is not all zero, `v[0] = x; ..; if (x != 0) goto L; if (y != 0) goto L; y = 0; if (z != 0) { L: y = length(v, y); }` (m2c's `||` with `y = 0` in its last test), then a running maximum of a sum, both in reused scratch locals, as source has them: the test on the array's own words, an `else` arm for the zero, and a local each for the length and the total. KMC GCC 2.7.2 then writes `move $a1, $zero` in the last branch's slot (a copy of the zero just tested before) and sums into the load's register. Every subset of the four edits is worse or barely better (20 -> 15..745), together 20 -> 0. Case: an N64 game's node-tree bounding radius (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 54 instructions).",
+  "description": "A length taken only of a vector that is not all zero, `v[0] = x; ..; if (x != 0) goto L; if (y != 0) goto L; y = 0; if (z != 0) { L: y = length(v, y); }` (m2c's `||` with `y = 0` in its last test), then a running maximum of a sum, both in reused scratch locals, as source has them: the test on the array's own words, an `else` arm for the zero, and a local each for the length and the total. KMC GCC 2.7.2 then writes `move $a1, $zero` in the last branch's slot (a copy of the zero just tested before) and sums into the load's register. The scratch passed as a second argument is what its register still held and goes too, with a two-parameter prototype's. Every subset of the edits is worse or barely better (20 -> 15..745), together 20 -> 0. Case: an N64 game's node-tree bounding radius (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 54 instructions).",
   "families": [
     "vector_nonzero_call_else_zero_own_locals"
   ],
@@ -11,7 +11,7 @@
   "order": 95,
   "sites": [
     {
-      "match": "^(?P<il>[ \\t]*)(?P<arr>@IDENT@)\\[0\\] = (?P<x>@IDENT@);(?P<m1>[^{}]*?)\\n[ \\t]*(?P=arr)\\[1\\] = (?P<y>@IDENT@);(?P<m2>[^{}]*?)\\n[ \\t]*(?P=arr)\\[2\\] = (?P<z>@IDENT@);\\s*(?:if \\((?P=x) != 0\\) goto (?P<l>@IDENT@);\\s*if \\((?P=y) != 0\\) goto (?P=l);\\s*(?P=y) = 0;\\s*if \\((?P=z) != 0\\) \\{\\s*(?P=l):;?|if \\(\\((?P=x) != 0\\) \\|\\| \\((?P=y) != 0\\) \\|\\| \\((?P=y) = 0, \\(?\\(?(?P=z) != 0\\)*\\) \\{)\\s*(?P=y) = (?P<call>@IDENT@\\([^;{}]*\\));\\s*\\}\\s*(?P<s>@IDENT@) = (?P<b>[^;{}=]*?)\\b(?P=y);\\s*(?P<t>@IDENT@) = (?P<e>[^;{}]+);\\s*if \\((?P<c>[^;{}<]*) < (?P=t)\\) \\{\\s*(?P<d>\\*[^;{}=]+?) = (?P=t);\\s*\\}",
+      "match": "^(?P<il>[ \\t]*)(?P<arr>@IDENT@)\\[0\\] = (?P<x>@IDENT@);(?P<m1>[^{}]*?)\\n[ \\t]*(?P=arr)\\[1\\] = (?P<y>@IDENT@);(?P<m2>[^{}]*?)\\n[ \\t]*(?P=arr)\\[2\\] = (?P<z>@IDENT@);\\s*(?:if \\((?P=x) != 0\\) goto (?P<l>@IDENT@);\\s*if \\((?P=y) != 0\\) goto (?P=l);\\s*(?P=y) = 0;\\s*if \\((?P=z) != 0\\) \\{\\s*(?P=l):;?|if \\(\\((?P=x) != 0\\) \\|\\| \\((?P=y) != 0\\) \\|\\| \\((?P=y) = 0, \\(?\\(?(?P=z) != 0\\)*\\) \\{)\\s*(?P=y) = (?P<fn>@IDENT@)\\((?P<args>[^;{}]*?)(?P<stray>, (?P=y))?\\);\\s*\\}\\s*(?P<s>@IDENT@) = (?P<b>[^;{}=]*?)\\b(?P=y);\\s*(?P<t>@IDENT@) = (?P<e>[^;{}]+);\\s*if \\((?P<c>[^;{}<]*) < (?P=t)\\) \\{\\s*(?P<d>\\*[^;{}=]+?) = (?P=t);\\s*\\}",
       "where": [
         {
           "declared_type": {
@@ -39,7 +39,13 @@
         }
       ],
       "declare": "s32 __length, __total;",
-      "replace": "{il}{arr}[0] = {x};{m1}\n{il}{arr}[1] = {y};{m2}\n{il}{arr}[2] = {z};\n{il}if (({arr}[0] != 0) || ({arr}[1] != 0) || ({arr}[2] != 0)) {\n{il}    __length = {call};\n{il}} else {\n{il}    __length = 0;\n{il}}\n{il}{s} = {b}__length;\n{il}__total = {e};\n{il}if ({c} < __total) {\n{il}    {d} = __total;\n{il}}"
+      "replace": "{il}{arr}[0] = {x};{m1}\n{il}{arr}[1] = {y};{m2}\n{il}{arr}[2] = {z};\n{il}if (({arr}[0] != 0) || ({arr}[1] != 0) || ({arr}[2] != 0)) {\n{il}    __length = {fn}({args});\n{il}} else {\n{il}    __length = 0;\n{il}}\n{il}{s} = {b}__length;\n{il}__total = {e};\n{il}if ({c} < __total) {\n{il}    {d} = __total;\n{il}}"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<head>[^\\n;(){}]*\\b@SAME:fn@\\([^\\n;(){},]*), (?:s32|int|M2C_UNK|\\?)(?: @IDENT@)?\\);",
+      "replace": "{head});"
     }
   ],
   "children": {
