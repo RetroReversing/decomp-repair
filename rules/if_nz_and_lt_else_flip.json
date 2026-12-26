@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "if_nz_and_lt_else_flip",
+  "description": "A guarded limit check `if (n != 0 && (A) < K) { OK } else { FAIL }` inverted by De Morgan's law to `if (n == 0 || (A) >= K) { FAIL } else { OK }` when the target MIPS assembly uses `slti`. In KMC GCC 2.7.2, flipping the test reverses the basic-block layout so the fail/cleanup block precedes the success block instead of trailing it. Case: N64 `func_8004A788` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 300 instructions): 1640 -> 0 (second site alone; flipping both sites from 4305 -> 0).",
+  "families": [
+    "if_nz_and_lt_else_flip",
+    "if_nz_and_lt_else_flip_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)if \\((?P<n>@IDENT@) != 0 && \\((?P<a>[^\\n;{}]+)\\) < (?P<k>[0-9a-fA-Fx]+)\\) \\{\\n(?P<ok>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\} else \\{\\n(?P<fail>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?)\\n(?P=lead)\\}",
+      "where": [],
+      "replace": "{lead}if ({n} == 0 || ({a}) >= {k}) {\n{fail}\n{lead}} else {\n{ok}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "if_nz_and_lt_else_flip",
+    "each": {
+      "family": "if_nz_and_lt_else_flip_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
