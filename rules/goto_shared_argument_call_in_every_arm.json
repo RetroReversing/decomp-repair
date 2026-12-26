@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "goto_shared_argument_call_in_every_arm",
+  "description": "m2c's one call for several arms, `v = K; goto L;` in each and `goto out; L: r = f(x, v); if (r) { .. } } out:` at the end, as the call and what follows it written in every arm with its own constant. GCC's cross-jumping merges the arms again from the end, up to the `jal`, so the target keeps the shared first argument's `move` in each arm (`move $a0, $s3; j L; li $a1, K`), which the staged local never gives. The second site drops arguments m2c read out of stale registers for a callee also called as `f()`; alone it is 460 and the first 425, together 0. Case: a 222-instruction N64 menu input handler (KMC GCC 2.7.2 -G0 -mips3 -O2), its saved best 745 -> 0.",
+  "families": [
+    "goto_shared_argument_call_in_every_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*goto (?P<out>@IDENT@);\\s*\\n[ \\t]*(?P<lab>@IDENT@):[ \\t]*\\n(?P<head>[ \\t]*(?:@IDENT@ = )?@IDENT@\\((?:[^;(){}]*, )?)(?P<v>@IDENT@)(?P<rest>(?:, [^;(){}]*)?\\);[ \\t]*\\n(?:[ \\t]*if @PARENS@ \\{@BODY@\\}[ \\t]*\\n)?)(?=[\\s}]*^[ \\t]*(?P=out):)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<ind>[ \\t]*){v} = (?P<k>-?\\w+);\\s*goto {lab};[ \\t]*\\n",
+          "replace": "{ind}{head}{k}{rest}\n{ind}goto {out};\n"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)(?!\\(\\s*\\))@PARENS@",
+      "companion": true,
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){f}\\(\\)"
+          }
+        }
+      ],
+      "replace": "{f}()"
+    }
+  ],
+  "children": {
+    "all": "goto_shared_argument_call_in_every_arm"
+  }
+}

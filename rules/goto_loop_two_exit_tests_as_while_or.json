@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "goto_loop_two_exit_tests_as_while_or",
+  "description": "m2c's loop with two tests, `loop: if (A) { body: BODY goto loop; } if (B) { goto body; }`, as `while (A || B) { BODY }`. GCC jumps to the tests at the loop's end and branches back twice (`bnez; .. bgtz`). Case: a 226-instruction N64 menu message loop (KMC GCC 2.7.2 -G0 -mips3 -O2), its saved best 2855 -> 2065 -> 605 -> 205 -> 0 by goto_loop_two_exit_tests_as_while_or, m2c_pivot_ladder_shared_store_switch, m2c_pivot_dispatch_shared_store_switch and split_word_halfword_copy_one_record_type; this step 2855 -> 2065.",
+  "families": [
+    "goto_loop_two_exit_tests_as_while_or"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<loop>@IDENT@):\\s*\\n[ \\t]*if \\((?P<a>[^;{}\\n]+)\\) \\{[ \\t]*\\n[ \\t]*(?P<blk>@IDENT@):[ \\t]*\\n(?P<body>@BODY@)goto (?P=loop);\\s*\\}\\s*if \\((?P<b>[^;{}\\n]+)\\) \\{\\s*goto (?P=blk);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{loop}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{blk}"
+          }
+        }
+      ],
+      "replace": "{ind}while (({a}) || ({b})) {\n{body}\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "goto_loop_two_exit_tests_as_while_or"
+  }
+}
