@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "byte_global_index_read_padded_member",
+  "description": "A byte global the draft reads several times as a table index, `(D << 6) + base` or `D * 0x40` with `extern u8 D;`, that the target loads again by name after every store through another pointer (a display list's words: `sw $v0, 0($a0); lui $v0, %hi(D); lbu $v0, %lo(D)($v0)`). GCC 2.7.2 holds that a scalar cannot alias a store to a struct or array member, so it moves the load above the packet's first word and shares the shifted index between the packet and the call after it. The game read a member of the record that also holds the matrices. Written as a member past a pad, `((struct { u8 pad[4]; u8 m; } *) ((s8 *) &D - 4))->m`: at offset 0 cse keeps the record's address in a saved register instead (2060 against 0). Case: a 209-instruction N64 camera function that sends two buffered matrices (KMC GCC 2.7.2 -O2 -mips3): 3210 -> 1150, then typed_record_loops -> 0.",
+  "families": [
+    "byte_global_index_read_padded_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&\\]])(?<!& )(?P<v>D_[0-9A-Fa-f]{8})\\b(?=\\s*(?:<<|\\*)\\s*\\d)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "asm_matches": "^sw [^\\n]*\\n(?:[^\\n]*\\n)??lui (?P<r>\\$\\w+), %hi\\({v}\\)\\nlbu \\$\\w+, %lo\\({v}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((struct { u8 pad[4]; u8 m; } *) ((s8 *) &{v} - 4))->m"
+    }
+  ],
+  "children": {
+    "all": "byte_global_index_read_padded_member"
+  }
+}
