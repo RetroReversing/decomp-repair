@@ -44,7 +44,7 @@ type Out = Vec<(String, Text)>;
 const FAMILY: &str = "joined_packet_tails";
 const CLIPPED: &str = "clipped_rectangle_twin";
 /// Statements a function may grow to.
-const MOST: usize = 3000;
+const MOST: usize = 9000;
 
 const SCISSORED: &str = "#ifndef gSPScisTextureRectangle\n#define __CLIP_MAX(a, b) ((a) > (b) ? (a) : (b))\n#define __CLIP_MIN(a, b) ((a) < (b) ? (a) : (b))\n#define gSPScisTextureRectangle(pkt, xl, yl, xh, yh, tile, s, t, dsdx, dtdy) { Gfx *_g = (Gfx *)(pkt); \
 _g->words.w0 = (_SHIFTL(0xE4, 24, 8) | _SHIFTL(__CLIP_MAX((s16)(xh), 0), 12, 12) | _SHIFTL(__CLIP_MAX((s16)(yh), 0), 0, 12)); \
@@ -121,6 +121,55 @@ fn jumps(s: &S) -> bool {
     any
 }
 
+/// An `if` whose every jump lands in it, and that nothing outside jumps into, with no way out of the function.
+fn closed(s: &S) -> bool {
+    let (mut to, mut at, mut returns) = (BTreeSet::new(), BTreeSet::new(), false);
+    each(std::slice::from_ref(s), &mut |x| match x {
+        S::Goto(l) => {
+            to.insert(l.clone());
+        }
+        S::Label(l) => {
+            at.insert(l.clone());
+        }
+        S::Return(_) => returns = true,
+        _ => {}
+    });
+    !returns && !to.is_empty() && to == at
+}
+
+/// Locals read where no assignment before in the lists around the read gives the value.
+fn escaping(list: &[S], known: &BTreeSet<String>, out: &mut BTreeSet<String>) {
+    let mut known = known.clone();
+    for s in list {
+        let set = sets(s).map(|(n, _)| n.to_string());
+        for e in own(s) {
+            let e = match (e, &set) {
+                (E::Asg("=", _, v), Some(_)) => v,
+                _ => e,
+            };
+            walk(e, &mut |x| {
+                if let E::Id(n) = x {
+                    if !known.contains(n) {
+                        out.insert(n.clone());
+                    }
+                }
+            });
+        }
+        let nested = bodies(s);
+        let looped = !matches!(s, S::If(..) | S::Block(_));
+        for b in &nested {
+            let inner = if looped { BTreeSet::new() } else { known.clone() };
+            escaping(b, &inner, out);
+        }
+        if !nested.is_empty() {
+            let mut changed = BTreeSet::new();
+            nested.iter().for_each(|b| changed.extend(assigned(b)));
+            known.retain(|n| !changed.contains(n));
+        }
+        known.extend(set);
+    }
+}
+
 fn size(body: &[S]) -> usize {
     let mut n = 0;
     each(body, &mut |_| n += 1);
@@ -188,6 +237,19 @@ impl Paths<'_> {
                         let both: BTreeSet<String> = always(a).intersection(&always(b)).filter(|n| self.locals.contains(*n) && !before.contains(*n)).cloned().collect();
                         !both.is_empty() && rest.iter().take_while(|s| !matches!(s, S::If(..))).any(|s| word_store(s).is_some_and(|(_, v)| both.iter().any(|n| uses(v, n))))
                     };
+                    let inside = assigned(std::slice::from_ref(s));
+                    let words_need = rest.iter().take_while(|s| !matches!(s, S::If(..))).any(|s| word_store(s).is_some_and(|(_, v)| inside.iter().any(|n| !before.contains(n) && uses(v, n))));
+                    if closed(s) && !words_need {
+                        // its jumps meet again at its end: what follows stays one
+                        let whole = std::mem::take(&mut self.tails);
+                        tails(std::slice::from_ref(s), &[], &mut self.tails);
+                        let a = self.path(a, &before);
+                        let b = self.path(b, &before);
+                        self.tails = whole;
+                        out.push(S::If(c.clone(), a?, b?));
+                        before.extend(assigned(std::slice::from_ref(s)));
+                        continue;
+                    }
                     if jumps(s) || carried() {
                         let a = self.path(&[&a[..], rest].concat(), &before)?;
                         let b = self.path(&[&b[..], rest].concat(), &before)?;
@@ -1118,7 +1180,10 @@ fn arms(source: &[char], name: &str, header: &[char]) -> Option<Text> {
     // a label in a loop or a switch has no tail here, so its jumps decline
     let params: BTreeSet<String> = func.params.iter().map(|v| v.name.clone()).collect();
     let mut body = p.path(&func.body, &params)?;
-    carried_in(&mut body, &locals, &cursors);
+    let mut read_elsewhere = BTreeSet::new();
+    escaping(&body, &BTreeSet::new(), &mut read_elsewhere);
+    let carriers: BTreeSet<String> = locals.difference(&read_elsewhere).cloned().collect();
+    carried_in(&mut body, &carriers, &cursors);
     step_words(&mut body);
     let mut based = 0;
     steps_from_one_base(&mut body, &cursors, &mut based);
