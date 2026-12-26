@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "fenced_vector_stores_grouped_zero_last",
+  "description": "A run of member stores whose tail a search fenced (`p->max.x = ..; do { p->end.x = ..; p->end.y = ..; p->max.y = ..; p->max.z = ..; p->end.z = ..; ... G = 0; p->u = 0; p->w = q->w; p->v = 0; } while (0);`): the fence and the interleaving are the search's stand-ins for the scheduler's order. Written as it was, one vector after the other with no fence, and the first of the two zero member stores after the second. Each edit alone is worse, so one child holds all three. SN GCC 2.8.1 -G0 -mips3 -O2, a 75-instruction N64 collision box set-up: fence alone 90 -> 560, vectors grouped alone 1955, zero store alone 855, together 0.",
+  "families": [
+    "fenced_vector_stores_grouped_zero_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{\\s*(?P<ax>(?P<a>[^;{}=\\n]+)\\.x\\s*=[^=;{}\\n][^;{}\\n]*;)\\s*(?P<ay>(?P=a)\\.y\\s*=[^=;{}\\n][^;{}\\n]*;)\\s*(?P<by>(?P<b>[^;{}=\\n]+)\\.y\\s*=[^=;{}\\n][^;{}\\n]*;)\\s*(?P<bz>(?P=b)\\.z\\s*=[^=;{}\\n][^;{}\\n]*;)\\s*(?P<az>(?P=a)\\.z\\s*=[^=;{}\\n][^;{}\\n]*;)[ \\t]*\\n(?P<mid>[^{}]*?)(?P<zl>^[ \\t]*)(?P<z1>@IDENT@(?:->|\\.)[\\w.]+\\s*=\\s*0;)[ \\t]*\\n(?P<m2>[^{}]*?)(?P<z2>^[ \\t]*@IDENT@(?:->|\\.)[\\w.]+\\s*=\\s*0;)\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{by}\n{lead}{bz}\n{lead}{ax}\n{lead}{ay}\n{lead}{az}\n{mid}{m2}{z2}\n{zl}{z1}"
+    }
+  ],
+  "children": {
+    "all": "fenced_vector_stores_grouped_zero_last"
+  }
+}
