@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_default_table_scan_flat",
+  "description": "m2c's draft of a function that turns a few codes away and looks the rest up in a zero-ended table: a `switch` whose `default` holds an endless loop with the found element's work inside it, every arm setting one result local. Written back as it was: each `case` an `if` that returns, `while (p->size != 0) { if (p->code == x) break; p++; }`, then `if (p->size != 0) { found work, returning } return NULL;`. The work after the loop is what makes the target read the element's end mark and code again; as arms of a switch, or through a result local, GCC 3.0 lays the exits out another way, so the steps are each worse alone (695 -> 1545, 2365) and are one child here. A GBA cheat device's record lookup (gcc-3.0-gba -Os -mthumb): 695 -> 0.",
+  "families": [
+    "m2c_switch_default_table_scan_flat"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch \\((?P<x>@IDENT@)\\) \\{\\n(?P<arms>[ \\t]*case (?:(?!\\bdefault\\b)[\\s\\S])*?)^[ \\t]*default:\\n[ \\t]*(?P<p>@IDENT@) = (?P<table>[^;{}\\n]+);\\n[ \\t]*(?:while \\(1\\)|for \\(;;\\)) \\{\\n[ \\t]*if \\((?P<end>[^;{}\\n]+) == 0\\) \\{\\n[ \\t]*(?P<r>@IDENT@) = (?P<none>NULL|0);\\n[ \\t]*break;\\n[ \\t]*\\}\\n[ \\t]*if \\((?P<key>[^;{}\\n]+) == (?P=x)\\) \\{\\n[ \\t]*(?P<t>@IDENT@) = (?P=end);\\n[ \\t]*if \\((?P=t) != 0\\) \\{\\n(?P<found>@BODY@)\\} else \\{\\n[ \\t]*(?P=r) = (?P=none);\\n(?:[ \\t]*break;\\n)?[ \\t]*\\}\\n[ \\t]*break;\\n[ \\t]*\\}\\n[ \\t]*(?P<step>(?P=p) = (?P=p) \\+ [^;{}\\n]+|(?P=p)\\+\\+|(?P=p) \\+= [^;{}\\n]+);\\n[ \\t]*\\}\\n[ \\t]*break;\\n[ \\t]*\\}\\n[ \\t]*return (?P=r);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "found",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "found",
+            "word": "break"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "x",
+              "r",
+              "t"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "arms",
+          "match": "^(?P<lb>[ \\t]*)case (?P<k>[^:;{}\\n]+):\\n(?P<work>(?:(?!\\b(?:case|break)\\b)[^{}])*?)(?P<in>[ \\t]*){r} = (?P<cv>[^;{}\\n]+);\\n[ \\t]*break;\\n",
+          "replace": "{lb}if ({x} == {k}) {\n{work}{in}return {cv};\n{lb}}\n"
+        },
+        {
+          "group": "found",
+          "match": "^(?P<fi>[ \\t]*){r} = (?P<fv>[^;{}\\n]+); *\\n(?P<after>(?:[^{}]*;\\n)?)",
+          "replace": "{after}{fi}return {fv};\n"
+        }
+      ],
+      "must_vanish": [
+        "r"
+      ],
+      "drop_unused": [
+        "r",
+        "t"
+      ],
+      "replace": "{arms}{lead}{p} = {table};\n{lead}while ({end} != 0) {\n{lead}    if ({key} == {x}) {\n{lead}        break;\n{lead}    }\n{lead}    {step};\n{lead}}\n{lead}if ({end} != 0) {\n{found}}\n{lead}return {none};"
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_default_table_scan_flat"
+  }
+}
