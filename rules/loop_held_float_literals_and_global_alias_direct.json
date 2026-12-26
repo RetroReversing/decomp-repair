@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "loop_held_float_literals_and_global_alias_direct",
+  "description": "What a search leaves around a `for` loop that fills records from a global one: a pointer to the global set just before the loop and read only as `p->m`, float literals held in locals set before the loop or right above their store, a zero stored to two members through such a local, and the loop's `if` in nested `do { } while (0)` fences. All taken away in one child: `G.m`, the literals at their uses, the zero pair as one chained store `q->c = q->a = 0.0f` (two plain `= 0.0f` stores of members come out as `sw $zero`), no fences. SN GCC 2.8.1's loop.c then hoists the global's address and every constant itself, in the target's order and registers. Each alone is worse or no better. SN GCC 2.8.1 -mips3 -O2, a ring of particles round the camera, from the saved best with its raw constant reads as literals: 7677 -> 0 after twin_counter_loop_u32_float_products_for.",
+  "families": [
+    "loop_held_float_literals_and_global_alias_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = &(?P<g>@IDENT@);\\n(?=[^{}]*?^[ \\t]*for \\()",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){p}->",
+          "replace": "{g}."
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    },
+    {
+      "match": "^(?P<ws>[ \\t]*)(?P<l1>[^;=\\n]+) = (?P<z>@IDENT@);\\n[ \\t]*(?P<l2>[^;=\\n]+) = (?P=z);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{z} = 0\\.0f;"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{z} = 0\\.0f;\\n",
+          "replace": ""
+        }
+      ],
+      "replace": "{ws}{l2} = {l1} = 0.0f;",
+      "must_vanish": [
+        "z"
+      ],
+      "drop_unused": [
+        "z"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<k>(?!0\\.0f)-?\\d+\\.\\d*(?:e-?\\d+)?f);\\n(?=[^{}]*?^[ \\t]*for \\()",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){v}\\b(?!\\s*=[^=])",
+          "replace": "{k}"
+        }
+      ],
+      "replace": "",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?:f32|float) (?P<w>@IDENT@) = (?P<k>-?\\d+\\.\\d*(?:e-?\\d+)?f);\\n",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&]){w}\\b(?!\\s*=[^=])",
+          "replace": "{k}"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "do \\{ (?:do \\{ )*(?=if \\()",
+      "replace": ""
+    },
+    {
+      "match": "\\}(?: \\} while \\(0\\);)+(?=\\n)",
+      "replace": "}"
+    }
+  ],
+  "children": {
+    "all": "loop_held_float_literals_and_global_alias_direct"
+  }
+}

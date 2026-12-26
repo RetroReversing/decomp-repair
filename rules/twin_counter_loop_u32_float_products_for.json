@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "twin_counter_loop_u32_float_products_for",
+  "description": "A bottom-tested loop with a count and the count times a constant stepped beside it, the product converted to float by hand as an unsigned word: `i = 0; .. a = i; for (;;) { { f64 d = (f64) a; if (a < 0) d += t; S = x + ((f32) d) ..; } .. i += 1; a += 0xB4; if (i >= 2U) break; }`, written `for (i = 0; i < 2; i++) { S = x + ((f32) (i * 180)) ..; .. }` with the second counter gone. SN GCC 2.8.1 makes the second counter itself and expands the unsigned conversion (`cvt.d.w; bltzl; add.d 4294967296.0; cvt.s.d`) with a constant loop.c hoists in the target's order; written by hand the constant is a local with a register and a place of its own. Only for an unsigned counter. SN GCC 2.8.1 -mips3 -O2, a ring of particles round the camera.",
+  "families": [
+    "twin_counter_loop_u32_float_products_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<i>(?!(?P=a)\\b)@IDENT@);\\n[ \\t]*for \\(;;\\)\\s*\\{(?P<body>@BODY@)^[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=a) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*if \\((?P=i) >= (?P<n>\\d+)U?\\) break;\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "(?:u32|unsigned int)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\{ f64 (?P<d>@IDENT@) = \\(f64\\) {a}; if \\({a} < 0\\) (?P=d) \\+= (?P<t>[^;{}]+); (?P<x>[^{};]*?)\\(\\(f32\\) (?P=d)\\)(?P<y>[^{};]*;) \\}",
+          "replace": "{x}((f32) ({i} * {=k})){y}"
+        },
+        {
+          "region": "before",
+          "match": "^[ \\t]*{i} = 0;\\n",
+          "replace": ""
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++)\n{lead}{{body}{lead}}",
+      "must_vanish": [
+        "a"
+      ],
+      "drop_unused": [
+        "a"
+      ]
+    }
+  ],
+  "children": {
+    "all": "twin_counter_loop_u32_float_products_for"
+  }
+}
