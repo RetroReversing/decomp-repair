@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "call_buffer_two_loop_slots_trim",
+  "description": "A stack array handed to calls in a function with two loops or more, sized by the draft to the whole hole in the frame (`s32 sp28[6]; .. sprintf(&sp28, ..)`), where our frame is then 16 bytes larger than the target's with every other instruction right: two 8-byte slots of the hole are stale slots nothing reads (hypothesis: one for each loop's halfword counter), so the original's array was 16 bytes smaller, `s32 sp28[6 - 4];`. call_buffer_stale_slot_trim takes 8 bytes for one such slot; with two, its single step still leaves another frame size (16 -> 16 in the judge's score), so a chain that only keeps better steps never takes the second. No element past the new end may be named by a constant subscript in the source: an array that is only passed on. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 982-instruction N64 inventory drawer whose two counted loops print a two-digit count into the buffer: 16 -> 0 (frame 0x70 -> 0x60).",
+  "families": [
+    "call_buffer_two_loop_slots_trim"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>(?:unsigned[ \\t]+)?char|u8|s8)[ \\t]+(?P<name>@IDENT@)[ \\t]*\\[[ \\t]*(?P<n>0x1[4-9A-Fa-f]|0x[2-9A-Fa-f][0-9A-Fa-f]|2[0-9]|[3-9][0-9]|[1-9][0-9][0-9])[ \\t]*\\][ \\t]*;(?![\\s\\S]*\\b(?P=name)\\[(?:0x[0-9A-Fa-f]+|[0-9]+)\\])(?=[\\s\\S]*?[(,][ \\t]*(?:\\([^()]*\\)[ \\t]*)?&?(?P=name)[ \\t]*[,)])(?=[\\s\\S]*?\\b(?:for|while)\\b[\\s\\S]*?\\b(?:for|while)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a[0-3], \\$sp, 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "{lead}{ty} {name}[{n} - 16];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>s32|u32|int|f32)[ \\t]+(?P<name>@IDENT@)[ \\t]*\\[[ \\t]*(?P<n>0x[5-9A-Fa-f]|0x[1-9A-Fa-f][0-9A-Fa-f]|[5-9]|[1-9][0-9])[ \\t]*\\][ \\t]*;(?![\\s\\S]*\\b(?P=name)\\[(?:0x[0-9A-Fa-f]+|[0-9]+)\\])(?=[\\s\\S]*?[(,][ \\t]*(?:\\([^()]*\\)[ \\t]*)?&?(?P=name)[ \\t]*[,)])(?=[\\s\\S]*?\\b(?:for|while)\\b[\\s\\S]*?\\b(?:for|while)\\b)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a[0-3], \\$sp, 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "{lead}{ty} {name}[{n} - 4];"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "call_buffer_two_loop_slots_trim",
+      "max": 4
+    }
+  }
+}
