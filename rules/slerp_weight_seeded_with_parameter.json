@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "slerp_weight_seeded_with_parameter",
+  "families": [
+    "slerp_weight_seeded_with_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "description": "The two weights of a slerp, `s0 = f((1.0f - t) * w) * inv; s1 = (flip ? -f(t * w) : f(t * w)) * inv;`, with the target copying the parameter to the second weight's register before the first call (`mov.s $fs0, $fs4`) and computing both arms from that copy: the second weight's local holds the parameter first, `s1 = t; s0 = f((1.0f - s1) * w) * inv; s1 = (flip ? -f(s1 * w) : f(s1 * w)) * inv;`, and the sums read it as the first factor (`a.x * s0 + s1 * b.x`). As one value the parameter keeps a single saved register, so the target's frame is one saved float register larger. Case: a 526-instruction N64 joint interpolator (KMC GCC 2.7.2 -O2): the copy 453 -> 20, the four products 20 -> 0; the greedy chain without this rule stalls at 200.",
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>[A-Za-z_]\\w*) = (?P<f>[A-Za-z_]\\w*)\\(\\(1\\.0f - (?P<t>[A-Za-z_]\\w*)\\) \\* (?P<w>[A-Za-z_]\\w*)\\) \\* (?P<inv>[A-Za-z_]\\w*);[ \\t]*\\n[ \\t]*(?P<b>[A-Za-z_]\\w*) = \\((?P<c>[A-Za-z_]\\w*) \\? -(?P=f)\\((?P=t) \\* (?P=w)\\) : (?P=f)\\((?P=t) \\* (?P=w)\\)\\) \\* (?P=inv);",
+      "where": [
+        {
+          "asm_matches": "^mov\\.s \\$fs\\d, \\$fs\\d$"
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a",
+              "t",
+              "w",
+              "inv"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b} = {t};\n{lead}{a} = {f}((1.0f - {b}) * {w}) * {inv};\n{lead}{b} = ({c} ? -{f}({b} * {w}) : {f}({b} * {w})) * {inv};"
+    },
+    {
+      "match": "(?<== )(?P<p>[A-Za-z_]\\w*(?:->|\\.)\\w+) \\* (?P<a>[A-Za-z_]\\w*) \\+ (?P<q>[A-Za-z_]\\w*(?:->|\\.)\\w+) \\* (?P<b>[A-Za-z_]\\w*)(?=;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{b} = \\(\\w+ \\? -(?P<f>\\w+)\\([^;?:]*\\) : \\w+\\([^;?:]*\\)\\) \\* \\w+;"
+          }
+        },
+        {
+          "asm_matches": "^mul\\.s \\$f[vt]\\d, \\$fs\\d, \\$fv\\d$"
+        }
+      ],
+      "replace": "{p} * {a} + {b} * {q}"
+    }
+  ],
+  "children": {
+    "all": "slerp_weight_seeded_with_parameter"
+  }
+}
