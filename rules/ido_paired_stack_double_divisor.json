@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "ido_paired_stack_double_divisor",
+  "description": "Recover a third double from a pair of guessed float parameters in a two-stage guarded division. The target loads both halves from the aligned incoming stack pair and compares and divides by that same double register. Preserve both zero-divisor branches and reuse their disjoint quotient locals. IDO 5.3 -O2 MIPS I: 335 to 0.",
+  "families": [
+    "ido_paired_stack_double_divisor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 106,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "c.eq.d",
+        "div.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "^(?P<return_type>[ \\t]*(?:static[ \\t]+)?f64[ \\t]+)$",
+      "present": true,
+      "required": true,
+      "replace": "{return_type}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<macro>#define M2C_BITWISE\\(type, expr\\) \\(\\(type\\)\\(expr\\)\\))$",
+      "present": true,
+      "required": true,
+      "replace": "{macro}"
+    },
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<leading>[ \\t]*f64[ \\t]+(?P<numerator>@IDENT@)[ \\t]*,[ \\t]*f64[ \\t]+(?P<first>@IDENT@)[ \\t]*,[ \\t]*)f32[ \\t]+(?P<pair>@IDENT@)[ \\t]*,[ \\t]*f32[ \\t]+(?P<half>@IDENT@)(?P<trailing>[ \\t]*)\\Z",
+      "required": true,
+      "replace": "{leading}f64 {pair}{trailing}"
+    },
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]+)f64[ \\t]+(?P<result>@IDENT@);\\s*f64[ \\t]+(?P<quotient>@IDENT@);\\s*if[ \\t]*\\([ \\t]*(?P<first_use>@SAME:first@)[ \\t]*==[ \\t]*0\\.0[ \\t]*\\)[ \\t]*\\{\\s*(?P=quotient)[ \\t]*=[ \\t]*0\\.0;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=quotient)[ \\t]*=[ \\t]*(?P<num>@SAME:numerator@)[ \\t]*/[ \\t]*(?P=first_use);\\s*\\}\\s*if[ \\t]*\\([ \\t]*M2C_BITWISE\\([ \\t]*f64[ \\t]*,[ \\t]*(?P<half_use>@SAME:half@)[ \\t]*\\)[ \\t]*==[ \\t]*0\\.0[ \\t]*\\)[ \\t]*\\{\\s*(?P=result)[ \\t]*=[ \\t]*0\\.0;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=result)[ \\t]*=[ \\t]*(?P=quotient)[ \\t]*/[ \\t]*M2C_BITWISE\\([ \\t]*f64[ \\t]*,[ \\t]*(?P=half_use)[ \\t]*\\);\\s*\\}\\s*return[ \\t]+(?P=result);(?=\\s*\\}\\s*\\Z)",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "result",
+            "from": [
+              "quotient",
+              "num",
+              "first_use",
+              "half_use"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<zero>\\$f\\w+)f\\nmtc1 \\$zero, (?P=zero)\\nlwc1 \\$fv0f, 0x10\\(\\$sp\\)\\nc\\.eq\\.d \\$fa1, (?P=zero)\\nlwc1 \\$fv0, 0x14\\(\\$sp\\)\\nbc1f (?P<div_first>\\.L\\w+)\\nnop\\nb (?P<join>\\.L\\w+)\\nmov\\.d \\$fv1, (?P=zero)\\n(?:nop\\n)?(?P=div_first):\\ndiv\\.d \\$fv1, \\$fa0, \\$fa1\\n(?P=join):\\nc\\.eq\\.d \\$fv0, (?P=zero)\\nnop\\nbc1f (?P<div_second>\\.L\\w+)\\nnop\\nmov\\.d \\$fv1, (?P=zero)\\njr \\$ra\\nmov\\.d \\$fv0, (?P=zero)\\n(?:nop\\n)?(?P=div_second):\\ndiv\\.d \\$fv1, \\$fv1, \\$fv0\\njr \\$ra\\nmov\\.d \\$fv0, \\$fv1$"
+        }
+      ],
+      "replace": "{open}{lead}f64 {result};\n{lead}if ({first_use} == 0.0) {\n{lead}{lead}{result} = 0.0;\n{lead}} else {\n{lead}{lead}{result} = {num} / {first_use};\n{lead}}\n{lead}if ({same:pair} == 0.0) {\n{lead}{lead}{result} = 0.0;\n{lead}} else {\n{lead}{lead}{result} = {result} / {same:pair};\n{lead}}\n{lead}return {result};"
+    }
+  ],
+  "children": {
+    "all": "ido_paired_stack_double_divisor",
+    "require_all_sites": true
+  }
+}
