@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "stored_halfword_run_reread_from_member",
+  "description": "One local stored to three or more members in a row (`p->a = v; p->b = v; p->c = v; p->q->d = v;`), where the target passes the value on through a chain of register copies (`move $v1, $a1; move $v0, $v1`) and stores each copy: the source read the first member back for every later store (`p->a = v; p->b = p->a; p->c = p->a; p->q->d = p->a;`). Each record store makes cse forget the member, so the loads stay until reload_cse turns them into copies. SN GCC 2.7.2 -O2, a movement state of an N64 puzzle game: 1000 -> 0 for two such runs, all else exact.",
+  "families": [
+    "stored_halfword_run_reread_from_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l0>[^;=\\n]*(?:->|M2C_FIELD\\()[^;=\\n]*?)[ \\t]*=[ \\t]*(?P<v>@IDENT@);[ \\t]*\\n[ \\t]*(?P<l1>[^;=\\n]*(?:->|M2C_FIELD\\()[^;=\\n]*?)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n[ \\t]*(?P<l2>[^;=\\n]*(?:->|M2C_FIELD\\()[^;=\\n]*?)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n[ \\t]*(?P<l3>[^;=\\n]*(?:->|M2C_FIELD\\()[^;=\\n]*?)[ \\t]*=[ \\t]*(?P=v);",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move|or) (?P<r1>\\$\\w+), \\$\\w+(?:, \\$zero)?\\n(?:lw [^\\n]*\\n)?(?:addu|move|or) \\$\\w+, (?P=r1)(?:, \\$zero)?\\ns[hb] [^\\n]*\\ns[hb] [^\\n]*\\ns[hb] [^\\n]*$"
+        }
+      ],
+      "replace": "{lead}{l0} = {v};\n{lead}{l1} = {l0};\n{lead}{l2} = {l0};\n{lead}{l3} = {l0};"
+    }
+  ],
+  "children": {
+    "all": "stored_halfword_run_reread_from_member"
+  }
+}

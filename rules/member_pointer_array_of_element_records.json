@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "member_pointer_array_of_element_records",
+  "description": "An array of pointers in a record, read with a constant and with a variable subscript (`f(p->a[0]); .. f(p->a[p->n]);`), becomes an array of one-member records, `p->a[p->n].v`: the address is then added base first (`addu $v0, $s1, $v0` for `addu $v0, $v0, $s1`). The pointer elements of member_array_of_element_records, which takes narrow and word scalars. SN GCC 2.7.2 -O2, a menu drawer of an N64 puzzle game: 5 -> 0.",
+  "families": [
+    "member_pointer_array_of_element_records"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>\\d+|[A-Za-z_][\\w.>-]*)\\]",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "\\w+ \\* ?\\[\\w+\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "->{m}\\["
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$s\\d, (?P=r)\\nlw \\$\\w+, [^\\n]*\\((?P=r)\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "->{m}\\[(?P<x>\\d+|[A-Za-z_][\\w.>-]*)\\]",
+          "replace": "->{m}[{x}].v"
+        }
+      ],
+      "replace": "{p}->{m}[{i}].v"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<t>\\w+) ?\\*[ \\t]*@SAME:m@\\[(?P<n>\\w+)\\];",
+      "replace": "struct { {t} *v; } {same:m}[{n}];"
+    }
+  ],
+  "children": {
+    "all": "member_pointer_array_of_element_records",
+    "require_all_sites": true
+  }
+}

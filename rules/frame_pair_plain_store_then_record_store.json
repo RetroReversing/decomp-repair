@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "frame_pair_plain_store_then_record_store",
+  "description": "Two halfwords read through one chain of pointers into locals and then stored to a frame pair (`y = o->c->i->y; x = o->c->i->x; p.y = y; p.x = x;`), where the target loads the chain's first pointer once, copies it and follows both copies (`lw $v0; move $v1, $v0; lw $v0, k($v0); lw $v1, k($v1)`) and reads the second member back from the frame after the next record store: one member is stored through a plain pointer (an inline getter's out-parameter) and the other as the record member it is. The plain store lets sched lift the second chain above it; only a record store is forgotten by cse at the next record store, so that member is loaded again. The first pair's second-written member is the plain one, and every later pair of the function stores the same member plainly, whichever is written first. frame_pair_stores_through_member_pointers stores both plainly, which keeps the second member in a register. SN GCC 2.7.2 -O2, a menu drawer of an N64 puzzle game: 1110 -> 5 in one child, then the pointer array as one-member records: 0.",
+  "families": [
+    "frame_pair_plain_store_then_record_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@(?:->|\\.)[\\w.>\\[\\]-]*?)->(?P<f1>\\w+);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P=p)->(?P<f2>\\w+);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\.(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=x);[ \\t]*\\n[ \\t]*(?P=v)\\.(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P=y);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "a",
+            "type": "(?P<ta>s16|u16|s8|u8)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "b",
+            "type": "s16|u16|s8|u8"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r1>\\$\\w+), [^\\n]*\\n(?:addu|move|or) (?P<r2>\\$\\w+), (?P=r1)(?:, \\$zero)?\\nlw (?P=r1), [^\\n]*\\((?P=r1)\\)\\nlw (?P=r2), [^\\n]*\\((?P=r2)\\)\\nl[hb]u? \\$\\w+, [^\\n]*\\((?P=r1)\\)\\nl[hb]u? \\$\\w+, [^\\n]*\\((?P=r2)\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\.{a}[ \\t]*="
+          }
+        }
+      ],
+      "replace": "{lead}{ {type_of:ta} *__plain = &{v}.{a}; *__plain = {p}->{f2}; {v}.{b} = {p}->{f1}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@(?:->|\\.)[\\w.>\\[\\]-]*?)->(?P<f1>\\w+);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P=p)->(?P<f2>\\w+);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\.(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=x);[ \\t]*\\n[ \\t]*(?P=v)\\.@SAME:a@[ \\t]*=[ \\t]*(?P=y);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "b",
+            "type": "(?P<ta>s16|u16|s8|u8)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r1>\\$\\w+), [^\\n]*\\n(?:addu|move|or) (?P<r2>\\$\\w+), (?P=r1)(?:, \\$zero)?\\nlw (?P=r1), [^\\n]*\\((?P=r1)\\)\\nlw (?P=r2), [^\\n]*\\((?P=r2)\\)\\nl[hb]u? \\$\\w+, [^\\n]*\\((?P=r1)\\)\\nl[hb]u? \\$\\w+, [^\\n]*\\((?P=r2)\\)$"
+        }
+      ],
+      "replace": "{lead}{ {type_of:ta} *__plain = &{v}.{same:a}; *__plain = {p}->{f2}; {v}.{b} = {p}->{f1}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@(?:->|\\.)[\\w.>\\[\\]-]*?)->(?P<f1>\\w+);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P=p)->(?P<f2>\\w+);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\.@SAME:a@[ \\t]*=[ \\t]*(?P=x);[ \\t]*\\n[ \\t]*(?P=v)\\.(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=y);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "v",
+            "member": "b",
+            "type": "(?P<ta>s16|u16|s8|u8)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r1>\\$\\w+), [^\\n]*\\n(?:addu|move|or) (?P<r2>\\$\\w+), (?P=r1)(?:, \\$zero)?\\nlw (?P=r1), [^\\n]*\\((?P=r1)\\)\\nlw (?P=r2), [^\\n]*\\((?P=r2)\\)\\nl[hb]u? \\$\\w+, [^\\n]*\\((?P=r1)\\)\\nl[hb]u? \\$\\w+, [^\\n]*\\((?P=r2)\\)$"
+        }
+      ],
+      "replace": "{lead}{ {type_of:ta} *__plain = &{v}.{same:a}; *__plain = {p}->{f1}; {v}.{b} = {p}->{f2}; }"
+    }
+  ],
+  "children": {
+    "all": "frame_pair_plain_store_then_record_store"
+  }
+}
