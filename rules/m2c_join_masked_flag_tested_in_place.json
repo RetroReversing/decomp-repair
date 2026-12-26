@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_join_masked_flag_tested_in_place",
+  "description": "A byte flag masked in every arm and in branch delay slots, which m2c draws as one local set before a shared label, `t = s & 0xFF;` in each arm and `if (t == 0)` at the join, with gotos to both sides of the last set: `block_32: t = s & 0xFF; } block_33: if (t == 0) {`. The source tests the flag at the join, `if ((s & 0xFF) == 0)`; reorg put the `andi` in the jumps' slots. With the local gone the two labels are one place and the goto families can draw the arms. Taken only when every set is the same mask of the same variable. Case: a 383-instruction N64 mission select loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): no gain alone, but with it first goto_draft_restructured draws the arms as one ladder, and a named chain goes from the draft (30117) to 0; without it one arm keeps a goto into the join.",
+  "families": [
+    "m2c_join_masked_flag_tested_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 57,
+  "sites": [
+    {
+      "match": "^(?P<a>[ \\t]*)(?P<t>@IDENT@) = (?P<s>@IDENT@) & 0xFF;(?P<m>\\s*\\}\\s*(?:@IDENT@:\\s*)?)if \\((?P=t) (?P<o>[!=]=) 0\\)",
+      "required": true,
+      "must_vanish": [
+        "t"
+      ],
+      "where": [
+        {
+          "asm_matches": "^ ?andi \\$\\w+, \\$\\w+, 0xFF$"
+        }
+      ],
+      "replace": "{a};{m}if (({s} & 0xFF) {o} 0)"
+    },
+    {
+      "match": "^(?P<lab>[ \\t]*@IDENT@:[ \\t]*\\n)(?P<l>[ \\t]*)@SAME:t@ = @SAME:s@ & 0xFF;",
+      "replace": "{lab}{l};"
+    },
+    {
+      "match": "^[ \\t]*@SAME:t@ = @SAME:s@ & 0xFF;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_join_masked_flag_tested_in_place"
+  }
+}

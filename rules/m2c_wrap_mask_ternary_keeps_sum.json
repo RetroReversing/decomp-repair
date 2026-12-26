@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_wrap_mask_ternary_keeps_sum",
+  "description": "The upper wrap of a stepped index that GCC writes branch-free, `v = t & -(t < n);` (`slt; negu; and` in m2c's draft), written as the conditional it was, `v = t < n ? t : 0;`, with the sum left in its own local. Every such mask is written in one child; the two are the same value for any t. m2c_wrapped_step_in_place steps the index itself and takes one site only when a sum local is shared by two steps, or is stepped at the end of a rotated loop. Case: a 383-instruction N64 mission select loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with two steps sharing one sum local: 70 -> 0 as the last step, both masks together (40 and 30 alone), where every other family's best child was 30.",
+  "families": [
+    "m2c_wrap_mask_ternary_keeps_sum",
+    "m2c_wrap_mask_ternary_keeps_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<v>@IDENT@) = (?P<t>@IDENT@) & -\\((?P=t) < (?P<n>\\([^(){};]+\\)|\\(\\w+\\) @IDENT@|[^(){};]+)\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sltu? (?P<r>\\$\\w+), \\$\\w+, [^\\n]*\\n(?:[^\\n]*\\n)??negu (?P=r), (?P=r)\\nand \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{v} = {t} < {n} ? {t} : 0;"
+    }
+  ],
+  "children": {
+    "all": "m2c_wrap_mask_ternary_keeps_sum",
+    "each": {
+      "family": "m2c_wrap_mask_ternary_keeps_sum_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

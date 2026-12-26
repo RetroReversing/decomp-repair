@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_shifted_halfword_counter_table_call_for",
+  "description": "m2c's loop over a table of words by an `s16` counter it carries shifted up: `i = 0; .. sh = 0 << 0x10; do { f(*(s32 *)((sh >> 0xE) + &D)); t = i + 1; i = t; sh = i << 0x10; } while (t < K);`, written as the loop it was, `for (i = 0; i < K; i++) { f(((s32 *) &D)[i]); }`. m2c's sum is a byte offset added to a word pointer, which C scales by four again (another address), and a typed draft takes its stride for 0x10. GCC 2.7.2 makes the `sll 16; sra 14` pair and the copy stepped ahead (`addiu $v0, $s0, 1; addu $s0, $v0, $zero`) from the plain loop. Every such loop is written in one child. Case: a 383-instruction N64 mission select loop with three of them (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "m2c_shifted_halfword_counter_table_call_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 0 << (?:0x10|16);\\s*do \\{(?P<pre>[^{}]*?)\\*\\((?P<ty>s32|u32|f32) \\*\\) ?\\(\\((?P=v) >> (?:0xE|14)\\) \\+ &(?P<g>@IDENT@)\\)(?P<post>[^{}]*?;)\\s*(?P<t>@IDENT@) = (?P<i>@IDENT@) \\+ 1;\\s*(?P=i) = (?P=t);\\s*(?P=v) = (?P=i) << (?:0x10|16);\\s*\\} while \\((?P=t) < (?P<k>\\w+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "s16|short"
+          }
+        },
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), (?P=r), 14\\nlui (?P<a>\\$\\w+), %hi\\({g}\\)"
+        }
+      ],
+      "replace": "{l}for ({i} = 0; {i} < {k}; {i}++) {{pre}(({ty} *) &{g})[{i}]{post}\n{l}}",
+      "drop_unused": [
+        "v",
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_shifted_halfword_counter_table_call_for"
+  }
+}
