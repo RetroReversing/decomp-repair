@@ -367,7 +367,7 @@ pub fn render(source: &[char], d: &Draft) -> Vec<char> {
     if any {
         text.push('\n');
     }
-    print(&d.body, 1, &mut text);
+    print(&field_spelling(source, &d.func, &d.body), 1, &mut text);
     text.push('}');
     for (n, t) in &d.cx.unit.unnamed {
         if text.contains(&format!("{n} ")) {
