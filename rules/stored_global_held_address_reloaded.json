@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "stored_global_held_address_reloaded",
+  "description": "A word global just stored and loaded again at once, where the target keeps the global's address in a register for the store and for a loop's read, and loads the global by name everywhere else (`lui $a2, %hi(G); addiu $a2, $a2, %lo(G); sw $v0, 0x0($a2); lui $a1, %hi(G); lw $a1, %lo(G)($a1); ..; lw $v0, 0x0($a2)`). A search reaches it with a volatile global and a volatile cast on the store, which leaves the loop's read by name. The source stores through a pointer local, `p = &G; *p = E;`, and reads `*p` in the loop: GCC 2.7.2's cse does not take the store through the pointer for one to G, so the read by name loads it again with no volatile. In one child: the store, the volatile dropped from the extern, and a loop's `*a += G;` as `*a = *p + *a;` (the global loaded first). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 59-instruction table relocator: 325 -> 60 (the store alone 565), then stored_local_set_from_global 0.",
+  "families": [
+    "stored_global_held_address_reloaded"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:\\*[ \\t]*\\([ \\t]*volatile[ \\t]+(?:@INTEGER@)[ \\t]*\\*[ \\t]*\\)[ \\t]*&[ \\t]*)?(?P<g>D_[0-9A-Fa-f]{8})[ \\t]*=(?!=)[ \\t]*(?P<e>[^;{}=\\n]+?)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)\\nsw \\$\\w+, 0x0\\((?P=r)\\)\\nlui (?P<q>\\$\\w+), %hi\\({g}\\)\\nlw (?P=q), %lo\\({g}\\)\\((?P=q)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:volatile )?(?P<held>s32|u32|int)(?: volatile)?"
+          }
+        }
+      ],
+      "required": true,
+      "declare": "{type_of:held} *__held_{g};",
+      "replace": "{lead}__held_{g} = &{g};\n{lead}*__held_{g} = {e};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>\\*[ \\t]*@IDENT@)[ \\t]*\\+=[ \\t]*@SAME:g@[ \\t]*;",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "companion": true,
+      "replace": "{lead}{a} = *__held_{same:g} + {a};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)volatile[ \\t]+(?P<t>s32|u32|int)[ \\t]+@SAME:g@[ \\t]*;",
+      "companion": true,
+      "replace": "{lead}{t} {same:g};"
+    }
+  ],
+  "children": {
+    "all": "stored_global_held_address_reloaded"
+  }
+}
