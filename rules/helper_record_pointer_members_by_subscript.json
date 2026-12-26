@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "helper_record_pointer_members_by_subscript",
+  "description": "A pointer to one record kept in a local of a static helper, `m = &T[p->id]; if (m->kind == 1) m->next = LAST;`, written as the record at each use, `T[p->id].kind`. The target works the address out again after a store that could change the index, where a draft's pointer keeps the first one (180 -> 170 on an SN GCC 2.8.1 N64 function whose helper is inlined twice; two merged rules take it to 0). The helpers' bodies only: in the function itself other families do this.",
+  "families": [
+    "helper_record_pointer_members_by_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^[ \\t]*(?P<q>@IDENT@)\\s*=\\s*&\\s*(?P<e>[A-Za-z_][\\w.]*\\[[A-Za-z_][\\w.>-]*\\])\\s*;[ \\t]*\\n(?P<rest>(?:(?!\\b(?P=q) ?(?:=(?!=)|\\+|-(?!>)|\\[|\\)|,))[\\s\\S])*)\\Z",
+      "replace": "{rest}",
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>*&]){q}->",
+          "replace": "{e}."
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "helper_record_pointer_members_by_subscript"
+  }
+}
