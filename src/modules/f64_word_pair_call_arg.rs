@@ -364,6 +364,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     out
 }
 
+pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
+    use super::fmt::*;
+    match name {
+        "f64_word_pair_call_arg.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -449,5 +457,11 @@ void f(s32 idx) {
 ";
         let res = variants(&cs(src), &cs("f"));
         assert!(res.is_empty());
+    }
+
+    #[test]
+    fn the_registry_reaches_it() {
+        // It was declared for weeks without a `dispatch`, so every caller got "no answer" and no child was ever judged.
+        assert!(dispatch("f64_word_pair_call_arg.variants", &["u:void f(void) {}", "u:f"]).is_some());
     }
 }

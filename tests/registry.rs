@@ -55,6 +55,18 @@ fn every_field_of_every_repair_matches_the_python_registry() {
 }
 
 #[test]
+fn every_declared_module_can_be_run() {
+    // A module with `REPAIR_META` and no `dispatch` is listed and never answers: one was for 3,000 pull requests.
+    let served: BTreeSet<&str> = decomprepair_core::modules::FUNCTIONS.iter().map(|(name, _)| *name).collect();
+    let silent: Vec<_> = registry::declared()
+        .into_iter()
+        .filter(|repair| !repair.rule && repair.rust_only && !served.contains(format!("{}.variants", repair.module).as_str()))
+        .map(|repair| repair.module)
+        .collect();
+    assert!(silent.is_empty(), "declared without a dispatch: {silent:?}");
+}
+
+#[test]
 fn the_list_is_sorted_by_order_then_module() {
     let list = registry::declared();
     assert!(list.windows(2).all(|w| (w[0].order, &w[0].module) < (w[1].order, &w[1].module)));
