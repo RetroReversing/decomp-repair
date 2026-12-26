@@ -996,9 +996,15 @@ pub fn canon(e: &E, cx: &Cx) -> String {
 /// An expression with its reads written one way.
 fn plain(e: &E, cx: &Cx) -> String {
     fn go(e: E, cx: &Cx) -> E {
-        if matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..)) {
+        let named = |e: &E| matches!(e, E::Un("&", a) if matches!(**a, E::Id(_)));
+        if named(&e) {
+            return e;
+        }
+        // a scalar symbol is read as the first row of a table over it is
+        let scalar = matches!(&e, E::Id(n) if !cx.is_local(n)) && cx.ty(&e).map_or(false, |t| t.dims.is_empty() && t.func.is_none());
+        if scalar || matches!(e, E::Un("*", _) | E::Index(..) | E::Mem(..)) {
             if let Some((l, t)) = cx.address(&e) {
-                let l = Lin { t: l.t.into_iter().map(|(a, k)| (map_kids(a, &mut |x| go(x, cx)), k)).collect(), c: l.c };
+                let l = Lin { t: l.t.into_iter().map(|(a, k)| (if named(&a) { a } else { map_kids(a, &mut |x| go(x, cx)) }, k)).collect(), c: l.c };
                 return un("*", cast(t.pointer_to_row(), l.show()));
             }
         }
