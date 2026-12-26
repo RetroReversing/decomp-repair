@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_flag_byte_size24_word_record",
+  "description": "m2c's hand arithmetic on a heap block header's word of a flag byte and a 24-bit size: `t = F(p, 8); u = (t & 0xFF000000) | (((t & 0xFFFFFF) - d) & 0xFFFFFF); x = b + (u & 0xFFFFFF); F(p, 8) = u;`, the same without the sum, `F(p, 8) = (F(p, 8) & 0xFF000000) | (E & 0xFFFFFF); F(p, 8) = 0;` (m2c types the flag's `sb` as a word) and a plain `(F(p, 8) & 0xFFFFFF)`, written as a record's bit-field members `size -= d`, `size = E; flag = 0`. GCC masks a bit-field store twice and reads it back from the word just stored, which no arithmetic on a local keeps. The first site is the function's opening when it gets the block from the address behind its 0x10-byte header: the size is rounded up in the parameter, the header pointer set by a step (`b = p; b -= 0x10;`, so that cse no longer knows b as p - 0x10 and the arms read through b, 8($t1), and not -8($t2)), and the next pointer read after the size. Case: a 104-instruction N64 heap shrink (KMC GCC 2.7.2 -O2 -mips3), its m2c draft 5725 -> 2885 by this rule, -> 1220 by m2c_record_moved_through_frame_copy, -> 110 by m2c_scratch_pointer_webs_one_local, -> 0 by store_run_order.",
+  "families": [
+    "m2c_flag_byte_size24_word_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<q>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), (?P<ty>[^;,()]+\\*), -0x10\\);\\n[ \\t]*(?P<w>@IDENT@) = M2C_FIELD\\((?P=p), s32 \\*, -8\\);\\n[ \\t]*(?P<b>@IDENT@) = (?P=p) - 0x10;\\n[ \\t]*(?P<a>@IDENT@) = (?P=w) & 0xFFFFFF;\\n[ \\t]*(?P<d>@IDENT@) = (?P=a) - \\(\\((?P<n>@IDENT@) \\+ 7\\) & (?:~7|-8)\\);",
+      "replace": "{ind}{n} = ({n} + 7) & ~7;\n{ind}{b} = {p};\n{ind}{b} -= 0x10;\n{ind}{d} = ((__flag8_size24 *)((s8 *){p} + (-8)))->size - {n};\n{ind}{q} = M2C_FIELD({p}, {ty}, -0x10);"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>-?(?:0x)?[0-9A-Fa-f]+)\\);\\n[ \\t]*(?P<u>@IDENT@) = \\((?P=t) & (?:0xFF000000|-0x1000000)\\) \\| \\(\\(\\((?P=t) & 0xFFFFFF\\) (?P<op>[-+]) (?P<d>@IDENT@)\\) & 0xFFFFFF\\);\\n[ \\t]*(?P<x>@IDENT@) = (?P<b>@IDENT@) \\+ \\((?P=u) & 0xFFFFFF\\);\\n[ \\t]*M2C_FIELD\\((?P=p), s32 \\*, (?P=k)\\) = (?P=u);",
+      "replace": "{ind}((__flag8_size24 *)((s8 *){p} + ({k})))->size {op}= {d};\n{ind}{x} = {b} + ((__flag8_size24 *)((s8 *){p} + ({k})))->size;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<u>@IDENT@) = \\((?P<t>@IDENT@) & (?:0xFF000000|-0x1000000)\\) \\| \\(\\((?P<a>@IDENT@) (?P<op>[-+]) (?P<d>@IDENT@)\\) & 0xFFFFFF\\);\\n[ \\t]*(?P<x>@IDENT@) = (?P<b>@IDENT@) \\+ \\((?P=u) & 0xFFFFFF\\);\\n[ \\t]*M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>-?(?:0x)?[0-9A-Fa-f]+)\\) = (?P=u);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{t} = M2C_FIELD\\({p}, s32 \\*, {k}\\);"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{a} = {t} & 0xFFFFFF;"
+          }
+        }
+      ],
+      "replace": "{ind}((__flag8_size24 *)((s8 *){p} + ({k})))->size {op}= {d};\n{ind}{x} = {b} + ((__flag8_size24 *)((s8 *){p} + ({k})))->size;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>-?(?:0x)?[0-9A-Fa-f]+)\\);\\n[ \\t]*M2C_FIELD\\((?P=p), s32 \\*, (?P=k)\\) = (?:\\(s32\\) )?\\(\\((?P=t) & (?:0xFF000000|-0x1000000)\\) \\| \\(\\(\\((?P=t) & 0xFFFFFF\\) (?P<op>[-+]) (?P<d>[^;]+)\\) & 0xFFFFFF\\)\\);",
+      "replace": "{ind}((__flag8_size24 *)((s8 *){p} + ({k})))->size {op}= {d};"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>-?(?:0x)?[0-9A-Fa-f]+)\\) = (?:\\(s32\\) )?\\(\\(M2C_FIELD\\((?P=p), s32 \\*, (?P=k)\\) & (?:0xFF000000|-0x1000000)\\) \\| \\(\\((?P<e>[^;]+)\\) & 0xFFFFFF\\)\\);\\n[ \\t]*M2C_FIELD\\((?P=p), (?:s32|u8|s8) \\*, (?P=k)\\) = 0;",
+      "replace": "{ind}((__flag8_size24 *)((s8 *){p} + ({k})))->size = {e};\n{ind}((__flag8_size24 *)((s8 *){p} + ({k})))->flag = 0;"
+    },
+    {
+      "match": "\\(M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<k>-?(?:0x)?[0-9A-Fa-f]+)\\) & 0xFFFFFF\\)",
+      "replace": "((__flag8_size24 *)((s8 *){p} + ({k})))->size"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\}[ \\t]*__flag8_size24;",
+    "text": "typedef struct { u32 flag : 8; u32 size : 24; } __flag8_size24;\n"
+  },
+  "children": {
+    "all": "m2c_flag_byte_size24_word_record"
+  }
+}
