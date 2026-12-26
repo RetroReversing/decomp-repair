@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "typed_cursor_packet_before_call_postinc_block",
+  "description": "A two-word packet written through a typed cursor right before the call that takes over the cursor, `p->unk0 = A; p->unk4 = B; p = f(e, &p[1], p);`, as the packet macro's block and the stepped cursor handed on, `{ T *__pkt = p++; __pkt->unk0 = A; __pkt->unk4 = B; } p = f(e, p);`. The trailing `p` is no argument: the macro's copy of the cursor was still in the next argument register and m2c passed it on, so it is dropped, at the call and in the callee's prototype (two callees at most; with a third the child does not compile and is dropped; a callee that really takes three makes a child the judge refuses). A second site takes the call that has no such trailing argument. Only when the target copies a register and stores through the copy up to a `jal`. Usually the state typed_record_loops leaves a display-list queue walker in. Case: a 91-instruction N64 draw-queue walker (SN GCC 2.8.1 -G0 -mips3 -O2), after typed_record_loops 670 -> 440, and 220 -> 0 after typed_cursor_last_packet_postinc_block.",
+  "families": [
+    "typed_cursor_packet_before_call_postinc_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<m>unk[04])[ \\t]*=(?!=)[ \\t]*(?P<x>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)->(?P<n>unk[04])[ \\t]*=(?!=)[ \\t]*(?P<y>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)[ \\t]*=[ \\t]*(?P<cast>(?:\\(\\s*@IDENT@\\s*\\*\\s*\\)[ \\t]*)?)(?P<f>@IDENT@)\\((?P<pre>(?:(?!\\b(?P=p)\\b)[^;{}])*?)(?P<ac>(?:\\(\\s*void\\s*\\*\\s*\\)[ \\t]*)?)&(?P=p)\\[1\\],[ \\t]*(?:\\(\\s*void\\s*\\*\\s*\\)[ \\t]*)?(?P=p)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<rec>\\w+) \\*"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move|or|daddu) (?P<c>\\$\\w+), \\$\\w+(?:, \\$zero)?\\n(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?sw \\$\\w+, 0x[04]\\((?P=c)\\)\\n(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?jal \\w+\\n"
+        },
+        {
+          "body_before": {
+            "lacks": "->unk[04][ \\t]*=[^;{}]+;\\s*{p}[ \\t]*=[^;{}]*&{p}\\[1\\],[ \\t]*(?:\\(\\s*void\\s*\\*\\s*\\)[ \\t]*)?{p}\\);"
+          }
+        }
+      ],
+      "replace": "{lead}{ {type_of:rec} *__pkt = {p}++; __pkt->{m} = {x:strip}; __pkt->{n} = {y:strip}; }\n{lead}{p} = {cast}{f}({pre}{ac}{p});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[^\\n;{}()=]*\\b)@SAME:f@\\((?P<t>[^()\\n]+), [^,()\\n]+\\);",
+      "replace": "{h}{same:f}({t});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<m>unk[04])[ \\t]*=(?!=)[ \\t]*(?P<x>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)->(?P<n>unk[04])[ \\t]*=(?!=)[ \\t]*(?P<y>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)[ \\t]*=[ \\t]*(?P<cast>(?:\\(\\s*@IDENT@\\s*\\*\\s*\\)[ \\t]*)?)(?P<f2>@IDENT@)\\((?P<pre>(?:(?!\\b(?P=p)\\b)[^;{}])*?)(?P<ac>(?:\\(\\s*void\\s*\\*\\s*\\)[ \\t]*)?)&(?P=p)\\[1\\],[ \\t]*(?:\\(\\s*void\\s*\\*\\s*\\)[ \\t]*)?(?P=p)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<rec>\\w+) \\*"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move|or|daddu) (?P<c>\\$\\w+), \\$\\w+(?:, \\$zero)?\\n(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?sw \\$\\w+, 0x[04]\\((?P=c)\\)\\n(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?jal \\w+\\n"
+        },
+        {
+          "body_before": {
+            "has": "->unk[04][ \\t]*=[^;{}]+;\\s*{p}[ \\t]*=[^;{}]*&{p}\\[1\\],[ \\t]*(?:\\(\\s*void\\s*\\*\\s*\\)[ \\t]*)?{p}\\);"
+          }
+        }
+      ],
+      "replace": "{lead}{ {type_of:rec} *__pkt = {p}++; __pkt->{m} = {x:strip}; __pkt->{n} = {y:strip}; }\n{lead}{p} = {cast}{f2}({pre}{ac}{p});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<h>[^\\n;{}()=]*\\b)@SAME:f2@\\((?P<t>[^()\\n]+), [^,()\\n]+\\);",
+      "replace": "{h}{same:f2}({t});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<m>unk[04])[ \\t]*=(?!=)[ \\t]*(?P<x>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)->(?P<n>unk[04])[ \\t]*=(?!=)[ \\t]*(?P<y>(?:(?!\\b(?P=p)\\b)[^;{}])+);\\s*(?P=p)[ \\t]*=[ \\t]*(?P<cast>(?:\\(\\s*@IDENT@\\s*\\*\\s*\\)[ \\t]*)?)(?P<g>@IDENT@)\\((?P<pre>(?:(?!\\b(?P=p)\\b)[^;{}])*?)(?P<ac>(?:\\(\\s*void\\s*\\*\\s*\\)[ \\t]*)?)&(?P=p)\\[1\\](?P<post>(?:(?!\\b(?P=p)\\b)[^;{}])*?)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<rec>\\w+) \\*"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move|or|daddu) (?P<c>\\$\\w+), \\$\\w+(?:, \\$zero)?\\n(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?sw \\$\\w+, 0x[04]\\((?P=c)\\)\\n(?:(?![jb])[^\\n]*\\n)?(?:(?![jb])[^\\n]*\\n)?jal \\w+\\n"
+        }
+      ],
+      "replace": "{lead}{ {type_of:rec} *__pkt = {p}++; __pkt->{m} = {x:strip}; __pkt->{n} = {y:strip}; }\n{lead}{p} = {cast}{g}({pre}{ac}{p}{post});"
+    }
+  ],
+  "children": {
+    "all": "typed_cursor_packet_before_call_postinc_block"
+  }
+}
