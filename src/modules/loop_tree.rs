@@ -219,6 +219,10 @@ pub fn statements(e: E) -> Vec<S> {
             let E::Asg(_, x, y) = *b else { unreachable!() };
             vec![S::Expr(E::Asg("=", x, y.clone())), S::Expr(E::Asg("=", a, y))]
         }
+        // `x <<= 16`: a value to carry like any other
+        E::Asg(op @ ("<<=" | ">>="), a, b) if matches!(*a, E::Id(_)) => {
+            vec![S::Expr(E::Asg("=", a.clone(), Box::new(bin(if op == "<<=" { "<<" } else { ">>" }, *a, *b))))]
+        }
         e => vec![S::Expr(e)],
     }
 }
@@ -680,21 +684,265 @@ fn copy_endings(body: &mut Vec<S>) {
     }
     lists(body, &mut |l| seek(l));
     let Some((l, run)) = found else { return };
-    fn put(b: &mut Vec<S>, l: &str, run: &[S]) {
-        let mut k = 0;
-        while k < b.len() {
-            if matches!(&b[k], S::Goto(g) if g == l) {
-                b.splice(k..=k, run.iter().cloned());
-                k += run.len();
-                continue;
+    run_for_goto(body, &l, &run);
+}
+
+/// Each `goto l` as the run of statements.
+fn run_for_goto(b: &mut Vec<S>, l: &str, run: &[S]) {
+    let mut k = 0;
+    while k < b.len() {
+        if matches!(&b[k], S::Goto(g) if g == l) {
+            b.splice(k..=k, run.iter().cloned());
+            k += run.len();
+            continue;
+        }
+        for x in bodies_mut(&mut b[k]) {
+            run_for_goto(x, l, run);
+        }
+        k += 1;
+    }
+}
+
+/// The most statements a shared tail may have, and all its copies together.
+const TAIL: usize = 14;
+const COPIES: usize = 60;
+
+/// `goto L` into an arm of an `if` elsewhere, which m2c writes for a tail the compiler shared (cross-jumping): the tail
+/// from L on is copied to each jump, followed by a jump to what comes after that `if`. False when no label is one.
+fn copy_tail(body: &mut Vec<S>, made: &mut usize) -> bool {
+    /// Finds the last arm with such a label below `list` and takes the label out: the label, its tail, and the one behind.
+    fn find(list: &mut Vec<S>, all: &BTreeMap<String, usize>, made: usize) -> Option<(String, Vec<S>)> {
+        for k in (0..list.len()).rev() {
+            let mut found = None;
+            if let S::If(_, a, b) = &mut list[k] {
+                for arm in [b, a] {
+                    if found.is_some() {
+                        break;
+                    }
+                    if let Some(at) = arm.iter().rposition(|s| matches!(s, S::Label(l) if all.contains_key(l))) {
+                        let S::Label(l) = arm[at].clone() else { unreachable!() };
+                        let tail = arm[at + 1..].to_vec();
+                        let mut plain = true;
+                        each(&tail, &mut |s| plain &= !matches!(s, S::Label(_) | S::Decl(_) | S::Case(_) | S::Default | S::Loop(_) | S::Switch(..)));
+                        let n = size(&tail);
+                        if plain && !breaks(&tail) && !continues(&tail) && n <= TAIL && n * all[&l] <= COPIES && gotos(&tail, &l) == 0 {
+                            arm.remove(at);
+                            found = Some((l, tail));
+                        }
+                    }
+                }
             }
-            for x in bodies_mut(&mut b[k]) {
-                put(x, l, run);
+            if let Some((l, mut run)) = found {
+                if !ends(&run) {
+                    let past = format!("__tail_{made}");
+                    run.push(S::Goto(past.clone()));
+                    list.insert(k + 1, S::Label(past));
+                }
+                return Some((l, run));
             }
-            k += 1;
+            for x in bodies_mut(&mut list[k]) {
+                if let Some(f) = find(x, all, made) {
+                    return Some(f);
+                }
+            }
+        }
+        None
+    }
+    let mut all: BTreeMap<String, usize> = BTreeMap::new();
+    each(body, &mut |s| {
+        if let S::Goto(l) = s {
+            *all.entry(l.clone()).or_default() += 1;
+        }
+    });
+    let Some((l, run)) = find(body, &all, *made) else { return false };
+    *made += 1;
+    run_for_goto(body, &l, &run);
+    true
+}
+
+/// `if (a) { if (b) { goto L; } }` is `if (a && b) { goto L; }`: one jump over what follows, which is then an `if`.
+fn join_jumps(body: &mut Vec<S>) -> bool {
+    let mut done = false;
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            done |= join_jumps(b);
+        }
+        let new = match s {
+            S::If(c, a, b) if b.is_empty() => match &a[..] {
+                [S::If(d, x, y)] if y.is_empty() && matches!(x[..], [S::Goto(_)]) => Some(S::If(chain("&&", c.clone(), d.clone()), x.clone(), vec![])),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(new) = new {
+            *s = new;
+            done = true;
         }
     }
-    put(body, &l, &run);
+    done
+}
+
+/// `structure`, with the tails the compiler shared written out in each arm again where labels are left.
+pub fn structure_tails(body: Vec<S>) -> Vec<S> {
+    let mut body = structure(body);
+    if join_jumps(&mut body) {
+        body = structure(body);
+    }
+    let most = size(&body) * 2 + COPIES;
+    let mut made = 0;
+    while made < 24 && size(&body) < most && copy_tail(&mut body, &mut made) {
+        body = structure(body);
+    }
+    body
+}
+
+/// `a || b || c` for `a || (b || c)`.
+fn chain(op: &'static str, a: E, b: E) -> E {
+    match b {
+        E::Bin(o, x, y) if o == op => bin(op, chain(op, a, *x), *y),
+        b => bin(op, a, b),
+    }
+}
+
+/// Arms that say the same become one: `if (a) X else if (b) X` is `if (a || b) X`, `if (a) { if (b) Y else X } else X`
+/// is `if (a && b) Y else X`.
+pub fn join_arms(body: &mut Vec<S>) {
+    for s in body.iter_mut() {
+        for b in bodies_mut(s) {
+            join_arms(b);
+        }
+        while let S::If(c, a, b) = s {
+            if a.is_empty() {
+                break;
+            }
+            let new = match (&a[..], &b[..]) {
+                (a, b) if a == b && pure(c) => {
+                    *s = S::Block(a.to_vec());
+                    break;
+                }
+                (_, [S::If(d, x, y)]) if x == a => S::If(chain("||", c.clone(), d.clone()), a.clone(), y.clone()),
+                (_, [S::If(d, x, y)]) if y == a => S::If(chain("||", c.clone(), not(d)), a.clone(), x.clone()),
+                ([S::If(d, x, y)], _) if x == b && !b.is_empty() => S::If(chain("||", not(c), d.clone()), b.clone(), y.clone()),
+                // (a test right above a loop is the first test of its `for`)
+                ([S::If(d, x, y)], _) if y == b && !matches!(x.last(), Some(S::Loop(_))) => S::If(chain("&&", c.clone(), d.clone()), x.clone(), b.clone()),
+                _ => break,
+            };
+            *s = new;
+        }
+    }
+    if body.iter().any(|s| matches!(s, S::Block(b) if !b.iter().any(|s| matches!(s, S::Decl(_))))) {
+        *body = std::mem::take(body).into_iter().flat_map(|s| match s {
+            S::Block(b) if !b.iter().any(|s| matches!(s, S::Decl(_))) => b,
+            s => vec![s],
+        }).collect();
+    }
+}
+
+/// `x == 4` or `x < 5`: the value looked at, and what the test says for a value of it.
+fn compared(c: &E) -> Option<(&E, &'static str, i64)> {
+    let E::Bin(op @ ("==" | "!=" | "<" | ">=" | ">" | "<="), a, b) = c else { return None };
+    match (&**a, &**b) {
+        (x, E::Num(k, t)) if pure(x) && !matches!(x, E::Num(..)) && !t.ends_with(['u', 'U']) => Some((x, op, *k)),
+        _ => None,
+    }
+}
+
+/// The compare tree GCC and IDO make of a `switch` with few cases, `if (x != 4) { if (x < 5) { if (x == 3) A } else if
+/// (x == 5) B } else C`, as that `switch`, its cases in the order of their values.
+pub fn switches(body: &mut Vec<S>) -> usize {
+    let mut n = 0;
+    for s in body.iter_mut() {
+        if let Some(new) = one_switch(s) {
+            *s = new;
+            n += 1;
+        }
+        for b in bodies_mut(s) {
+            n += switches(b);
+        }
+    }
+    n
+}
+
+fn one_switch(s: &S) -> Option<S> {
+    let S::If(c, ..) = s else { return None };
+    let (x, ..) = compared(c)?;
+    /// The tests of the tree below `s` and whether one of them splits the values in two.
+    fn tests(s: &[S], x: &E, out: &mut BTreeSet<i64>, split: &mut bool) {
+        if let [S::If(c, a, b)] = s {
+            if let Some((_, op, k)) = compared(c).filter(|t| t.0 == x) {
+                if matches!(op, "==" | "!=") {
+                    out.insert(k);
+                } else {
+                    *split = true;
+                }
+                tests(a, x, out, split);
+                tests(b, x, out, split);
+            }
+        }
+    }
+    fn leaf<'a>(s: &'a [S], x: &E, v: i64) -> &'a [S] {
+        if let [S::If(c, a, b)] = s {
+            if let Some((_, op, k)) = compared(c).filter(|t| t.0 == x) {
+                let yes = match op {
+                    "==" => v == k,
+                    "!=" => v != k,
+                    "<" => v < k,
+                    ">=" => v >= k,
+                    ">" => v > k,
+                    _ => v <= k,
+                };
+                return leaf(if yes { a } else { b }, x, v);
+            }
+        }
+        s
+    }
+    let whole = std::slice::from_ref(s);
+    let (mut at, mut split) = (BTreeSet::new(), false);
+    tests(whole, x, &mut at, &mut split);
+    if at.len() < 3 || !split {
+        return None;
+    }
+    // every value without a case of its own goes one way
+    let other = leaf(whole, x, i64::from(i32::MIN));
+    for v in at.iter().flat_map(|k| [k - 1, k + 1]).chain([i64::from(i32::MAX)]) {
+        if !at.contains(&v) && leaf(whole, x, v) != other {
+            return None;
+        }
+    }
+    let mut cases: Vec<(Vec<i64>, &[S])> = vec![];
+    for k in &at {
+        let to = leaf(whole, x, *k);
+        if to == other {
+            continue;
+        }
+        match cases.iter_mut().find(|c| c.1 == to) {
+            Some(c) => c.0.push(*k),
+            None => cases.push((vec![*k], to)),
+        }
+    }
+    let plain = |b: &[S]| {
+        let mut y = !breaks(b);
+        each(b, &mut |s| y &= !matches!(s, S::Label(_) | S::Decl(_)));
+        y
+    };
+    if cases.len() < 2 || !cases.iter().all(|c| plain(c.1)) || !plain(other) {
+        return None;
+    }
+    let mut out = vec![];
+    let mut arm = |head: Vec<S>, b: &[S]| {
+        out.extend(head);
+        out.extend(b.iter().cloned());
+        if !ends(b) {
+            out.push(S::Break);
+        }
+    };
+    for (k, b) in &cases {
+        arm(k.iter().map(|k| S::Case(num(*k))).collect(), b);
+    }
+    if !other.is_empty() {
+        arm(vec![S::Default], other);
+    }
+    Some(S::Switch(x.clone(), out))
 }
 
 fn drop_labels(body: &mut Vec<S>) {
@@ -1180,7 +1428,9 @@ fn carry_list(body: &mut Vec<S>, env: &mut Env, want: &dyn Fn(&str, &E) -> Optio
             }
             S::Block(b) => carry_list(b, env, want),
             S::Return(Some(e)) => put_in(e, env),
-            S::Label(_) | S::Case(_) | S::Default => env.clear(),
+            S::Label(_) => env.clear(),
+            // `env` is already what held before the switch, less what any case writes
+            S::Case(_) | S::Default => {}
             S::While(..) | S::For(..) => kill(env, &written),
             _ => {}
         }

@@ -68,6 +68,10 @@ pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
             return z;
         }
         let l = cx.lin(n);
+        // m2c counts from a symbol it has no type for in bytes
+        if l.constant().is_none() && matches!(p, E::Un("&", a) if matches!(&**a, E::Id(s) if cx.unit.globals.get(s).map_or(false, |t| t.base == "M2C_UNK" && t.ptr == 0))) {
+            return 1;
+        }
         let g = grain(&l, cx, &set, 3);
         if g == 0 || g % z != 0 {
             return z;

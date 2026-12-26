@@ -297,8 +297,13 @@ impl Cx {
                     }
                     a = x;
                 }
-                let E::Bin("<<", x, up) = a else { return None };
-                let (up, down) = (self.lin(up).constant()?, self.lin(b).constant()?);
+                let (x, up) = match a {
+                    E::Bin("<<", x, up) => (x, self.lin(up).constant()?),
+                    // the same after the sum was written out
+                    E::Bin("*", x, k) if matches!(**k, E::Num(0x10000, _)) => (x, 16),
+                    _ => return None,
+                };
+                let down = self.lin(b).constant()?;
                 let ty = match up {
                     16 => "s16",
                     24 => "s8",
@@ -348,14 +353,4 @@ fn strip_wide<'a>(mut e: &'a E, cx: &Cx) -> &'a E {
         e = a;
     }
     e
-}
-
-impl Ty {
-    /// The decayed form of an array of this: for a row type its element stands in, since only the address is used.
-    pub fn pointer_to_row(&self) -> Ty {
-        let mut t = self.clone();
-        t.dims.clear();
-        t.ptr += 1;
-        t
-    }
 }

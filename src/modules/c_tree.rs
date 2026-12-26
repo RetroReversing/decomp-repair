@@ -1063,6 +1063,16 @@ pub fn fold(e: &E, u: &Unit) -> Option<i64> {
     })
 }
 
+impl Ty {
+    /// The decayed form of an array of this: for a row type its element stands in, since only the address is used.
+    pub fn pointer_to_row(&self) -> Ty {
+        let mut t = self.clone();
+        t.dims.clear();
+        t.ptr += 1;
+        t
+    }
+}
+
 pub fn num(v: i64) -> E {
     E::Num(v, if v.abs() < 10 { v.to_string() } else if v < 0 { format!("-0x{:X}", -v) } else { format!("0x{v:X}") })
 }
