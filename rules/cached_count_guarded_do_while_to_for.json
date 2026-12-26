@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "cached_count_guarded_do_while_to_for",
+  "description": "A byte-search loop written with a cached count local and guarded `do/while`, `n = E; i = 0; if (n > 0) { p = BASE; do { i++; if (p[K] != 0) { return R; } p = BASE + i; } while (i < n); }`, restored to a plain `for` with the count inline: `for (i = 0; i < E; i++) { if ((BASE + i)[K] != 0) { return R; } }`, dropping unused `n` and `p`. Sibling of `guarded_do_while_reread_ptr_to_for`. On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, keeping the count inline in the `for` loop emits the real `addiu $sp, -8` frame and `blez` guard without fake `pad[8]` padding (310 with cached `n`, 0 inline). Gated on `blez` in the target assembly. Case: an 18-instruction N64 flag scan (`func_80039EB0`), 480 -> 0 (130 -> 0 under `-g`).",
+  "families": [
+    "cached_count_guarded_do_while_to_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<bound>[^;\\n]+);\\s*\\n(?P=lead)(?P<i>@IDENT@)\\s*=\\s*0;\\s*\\n(?P=lead)if\\s*\\(\\s*(?P=n)\\s*>\\s*0\\s*\\)\\s*\\{\\s*\\n[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<base>[^;\\n]+);\\s*\\n[ \\t]*do\\s*\\{\\s*\\n[ \\t]*(?P=i)\\+\\+;\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=p)\\[(?P<k>0x[0-9A-Fa-f]+|\\d+)\\]\\s*!=\\s*0\\s*\\)\\s*\\{\\s*\\n[ \\t]*return\\s+(?P<ret>[^;\\n]+);\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*(?P=p)\\s*=\\s*(?P=base)\\s*\\+\\s*(?P=i);\\s*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=n)\\s*\\);\\s*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {bound}; {i}++) {\n{lead}    if (({base} + {i})[{k}] != 0) {\n{lead}        return {ret};\n{lead}    }\n{lead}}",
+      "drop_unused": [
+        "n",
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "cached_count_guarded_do_while_to_for"
+  }
+}
