@@ -1370,6 +1370,11 @@ pub fn subst(e: E, name: &str, by: &E) -> E {
 
 /// Reads the header's and the source's declarations and the function `name`.
 pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)> {
+    read_up_to(source, header, name, 6000)
+}
+
+/// `read`, for a function of up to `most` statements and expressions: a module that does little with each can take more.
+pub fn read_up_to(source: &[char], header: &[char], name: &str, most: usize) -> Option<(Unit, Func)> {
     let mut unit = Unit::default();
     if let Some(t) = lex(header) {
         let mut p = Parser::new(&t, unit);
@@ -1381,6 +1386,7 @@ pub fn read(source: &[char], header: &[char], name: &str) -> Option<(Unit, Func)
     }
     let t = lex(source)?;
     let mut p = Parser::new(&t, unit);
+    p.left = most;
     let f = p.file(Some(name));
     Some((p.unit, f?))
 }

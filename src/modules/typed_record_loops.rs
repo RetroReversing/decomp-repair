@@ -62,6 +62,10 @@ pub struct Options {
     pub switches: bool,
     /// What a local holds is read from memory again.
     pub reread: bool,
+    /// A symbol read at several constant offsets gets a record too.
+    pub whole: bool,
+    /// A local that is only a parameter's copy stays.
+    pub param_copies: bool,
     /// A cursor m2c split at each step is one local again.
     pub joined: bool,
     /// The function returns where m2c jumped to its one return, and what follows a counted loop follows it.
@@ -3196,6 +3200,8 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
     }
     let mut acc = acc;
     acc.extend(more);
+    // device registers are no record of the game's
+    acc.retain(|a| !matches!(&a.base, E::Id(n) if p.cx.vars.get(n).map_or(false, |t| t.ptr > 0 && t.quals.contains("volatile"))));
     let places = p.places.clone();
     // the pointers that step, with how far when it is always the same
     let mut stepped: BTreeMap<String, Option<i64>> = BTreeMap::new();
@@ -3212,8 +3218,11 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         };
         stepped.entry(n).and_modify(|x| *x = x.filter(|x| Some(*x) == by)).or_insert(by.filter(|_| o.cursors));
     });
+    let filled = if o.whole { rows(&body, &p.cx) } else { BTreeMap::new() };
     let mut m = Maker::new(&mut p.cx, p.taken.clone());
     m.named = p.named.clone();
+    m.whole = o.whole;
+    m.rows = filled;
     m.table = o.table;
     m.solve(&acc, &places, o.flat, &stepped);
     let mut layout = std::mem::take(&mut m.out);
@@ -3429,6 +3438,49 @@ fn trace(p: &mut Prepared) -> bool {
     }
     (p.shared, p.arrays, p.traces) = (shared, arrays, traces);
     true
+}
+
+/// The locals that are a parameter's copy and nothing else.
+pub fn copies_of_params(body: &[S], cx: &Cx) -> Names {
+    let mut sets: BTreeMap<String, (usize, bool)> = BTreeMap::new();
+    each_expr(body, &mut |e| {
+        if let E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) = e {
+            if let E::Id(n) = &**a {
+                let param = |v: &E| matches!(&cx.lin(v), Lin { t, c: 0 } if matches!(&t[..], [(E::Id(p), 1)] if cx.func_params.contains(p)));
+                let c = sets.entry(n.clone()).or_default();
+                *c = (c.0 + 1, matches!(e, E::Asg("=", _, v) if param(v)));
+            }
+        }
+    });
+    let own = |n: &String| cx.func_params.contains(n);
+    sets.iter().filter(|(n, c)| **c == (1, true) && !own(n) && !sets.keys().any(|p| own(p))).map(|x| x.0.clone()).collect()
+}
+
+/// A function that other forms of it can be checked against.
+pub struct Checked(Prepared);
+
+impl Checked {
+    pub fn new(source: &[char], header: &[char], name: &str, asm: &str) -> Option<Checked> {
+        let mut p = prepare(source, header, name, asm)?;
+        if !trace(&mut p) {
+            return None;
+        }
+        // runs that don't come to an end count too, as far as they go: a loop that waits for a key ends on few memories
+        let place = |n: &str| placed(&p, n);
+        let in_memory = |n: &str| p.arrays.contains(n);
+        let on = tree_run::Setting { cx: &p.cx, params: &p.func.params, body: &p.original, addresses: &place, in_memory: &in_memory };
+        let more: Vec<_> = (100..140).filter_map(|seed| Some((seed, tree_run::run(&on, seed, &p.shared, 2_000)?))).collect();
+        p.traces.extend(more);
+        Some(Checked(p))
+    }
+
+    /// Whether the form does what the function does on a few made-up memories.
+    pub fn agrees(&self, form: &[char], header: &[char], asm: &str) -> bool {
+        let Some(q) = prepare(form, header, &self.0.func.name, asm) else { return false };
+        let new = Prepared { places: self.0.places.clone(), shared: self.0.shared.clone(), traces: self.0.traces.clone(), arrays: self.0.arrays.clone(), ..q };
+        let body = new.original.clone();
+        agrees(&new, &body, &Layout::default())
+    }
 }
 
 /// How many made-up memories a child is tried on.
@@ -3671,7 +3723,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if !any && !rows {
         return out;
     }
-    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, joined: false, returns: false, stored: false, table: false, rows: false, copies: false };
+    let with = |inlined, cursors| Options { shared: true, inlined, flat: false, ordered: false, open: false, cursors, held: false, elements: false, switches: false, reread: false, whole: false, param_copies: false, joined: false, returns: false, stored: false, table: false, rows: false, copies: false };
     // the ways out and the stored pointers go together with a switch or with each other: few functions have any
     let early = [(true, true, true), (false, true, true), (true, true, false), (true, false, true), (false, true, false), (false, false, true)];
     for (switches, returns, stored) in early.into_iter().take(ways) {
@@ -3746,6 +3798,40 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
                 if !out.iter().any(|x| x.1 == t) {
                     out.push((cs(FAMILY), t));
                 }
+            }
+        }
+    }
+    out
+}
+
+/// The forms `options` ask for, of a function with or without a loop: for `typed_draft`, whose drafts often have none.
+pub fn forms(source: &[char], name: &str, header: &[char], asm: &str, options: &[Options]) -> Vec<Text> {
+    let mut out: Vec<Text> = vec![];
+    let Some(mut p) = prepare(source, header, name, asm) else { return out };
+    let mut nested = 0;
+    each(&structure(p.body.clone()), &mut |s| nested += matches!(s, S::Loop(_)) as usize);
+    if (nested + 1) * size(&p.body) > 8_000 || p.cx.vars.len() > 400 || !trace(&mut p) {
+        return out;
+    }
+    let mut made: BTreeMap<(bool, bool, bool, bool), (Vec<S>, Names)> = BTreeMap::new();
+    // a pointer to registers is one the source has
+    p.keep.extend(p.cx.vars.iter().filter(|(_, t)| t.ptr > 0 && t.quals.contains("volatile")).map(|x| x.0.clone()));
+    let keep = p.keep.clone();
+    for o in options {
+        let key = (o.cursors, o.held || o.cursors, o.elements, o.param_copies);
+        p.keep = keep.clone();
+        if o.param_copies {
+            p.keep.extend(copies_of_params(&p.body, &p.cx));
+        }
+        if !made.contains_key(&key) {
+            let body = loops(&mut p, key.0, key.1, key.2, false);
+            made.insert(key, body);
+        }
+        let (body, own) = made[&key].clone();
+        p.held = own;
+        if let Some((t, ..)) = child(source, &mut p, &body, *o) {
+            if !out.contains(&t) {
+                out.push(t);
             }
         }
     }
