@@ -169,6 +169,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
 pub fn text_order(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut out = merges(source, name);
     out.extend(suffix_pairs_together(source, name).map(|child| (FAMILY.to_string(), child)));
+    if let Some(child) = suffix_pointers_together(source, name) {
+        if !out.iter().any(|(_, t)| *t == child) {
+            out.push((FAMILY.to_string(), child));
+        }
+    }
     out.extend(goto_pairs(source, name).into_iter().map(|child| (FAMILY.to_string(), child)));
     out
 }
@@ -618,6 +623,97 @@ fn suffix_pairs_together(source: &[char], name: &[char]) -> Option<Text> {
     (merged >= 2).then_some(text)
 }
 
+/// [`suffix_pairs_together`] for a function whose pairs are pointers too: two loops one after the other, each with a
+/// counter and a cursor of its own in m2c's draft (`var_r0`/`var_r4`, then `var_r0_2`/`var_r4_2`), written with one of
+/// each. The cursors' lives are followed along the paths (a goto loop included), as nothing else here merges pointers;
+/// the counters are merged as above, their signs may differ. Case: a GBA hex decoder over a stack buffer (gcc-3.0-gba
+/// -Os), 710 with neither, 145 and 705 with one of them, 0 with both. A cursor alone is offered only in a function made
+/// of `goto`s, where `pointer_local_merge` stands back.
+fn suffix_pointers_together(source: &[char], name: &[char]) -> Option<Text> {
+    let (mut text, mut merged) = (source.to_vec(), 0);
+    while merged < 4 {
+        let Some(next) = suffix_pointer_pair(&text, name) else { break };
+        text = next;
+        merged += 1;
+    }
+    if merged == 0 {
+        return None;
+    }
+    let suffixed = re(r"(\w+?)_\d+\Z");
+    for _ in 0..4 {
+        let locals = |text: &[char]| -> Vec<Text> {
+            view(text, name).map(|part| locals_for(&part).iter().map(|d| d.name(&part).to_vec()).collect()).unwrap_or_default()
+        };
+        let before = locals(&text);
+        let base = |n: &Text| suffixed.match_at(n, 0).map(|m| group(n, &m, 1).to_vec()).filter(|b| before.contains(b));
+        let pairs: Vec<(Text, Text)> = before.iter().filter_map(|n| base(n).map(|b| (n.clone(), b))).collect();
+        if pairs.is_empty() {
+            break;
+        }
+        let count = |text: &[char], name: &[char]| re(&format!(r"(?<![\w.>]){}\b", esc(name))).find_all(text).len();
+        let next = merges(&text, name).into_iter().filter(|(family, _)| family == FAMILY).map(|(_, child)| child).find(|child| {
+            let after = locals(child);
+            pairs.iter().any(|(n, b)| {
+                !after.contains(n) && after.len() + 1 == before.len() && count(child, b) + 1 == count(&text, b) + count(&text, n)
+            })
+        });
+        let Some(next) = next else { break };
+        text = next;
+        merged += 1;
+    }
+    let gotos = view(source, name).is_some_and(|part| re(r"\bgoto\b").search(part.body(), 0).is_some());
+    (merged >= 2 || gotos).then_some(text)
+}
+
+/// The first `X_N` pointer local written as its `X`, declared with the same type, where the two lives never cross.
+fn suffix_pointer_pair(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let declaration = re(&format!(r"(?<=[\n;{{])[ \t]*((?:(?:const|struct|unsigned|signed)[ \t]+)*{IDENT}[ \t]*\*+)[ \t]*({IDENT})[ \t]*;[ \t]*\n"));
+    let found = finditer(&declaration, &part.clean, part.opening + 1, part.end);
+    let names: Vec<Text> = found.iter().map(|m| group(&part.clean, m, 2).to_vec()).collect();
+    let suffixed = re(r"(\w+?)_\d+\Z");
+    // most functions stop here, before the flow is worked out
+    if !names.iter().any(|n| suffixed.match_at(n, 0).is_some_and(|m| names.iter().any(|b| b.as_slice() == group(n, &m, 1)))) {
+        return None;
+    }
+    struct Local {
+        kind: Text,
+        name: Text,
+        line: (usize, usize),
+    }
+    let (mut locals, mut decls): (Vec<Local>, Vec<Decl>) = (vec![], vec![]);
+    for m in &found {
+        let local = group(&part.clean, m, 2).to_vec();
+        let at = m[2].unwrap();
+        if block(&part.clean, at, part.opening).0 != part.opening || names.iter().filter(|n| **n == local).count() != 1
+            || address_taken(part.body(), &local) || !assigned_first(&part, &local, m[1].unwrap())
+        {
+            continue;
+        }
+        let end = m[5].unwrap() + part.clean[m[5].unwrap()..].iter().position(|&c| c == ';').unwrap() + 1;
+        locals.push(Local {
+            kind: group(&part.clean, m, 1).iter().copied().filter(|c| !c.is_whitespace()).collect(),
+            name: local,
+            line: span(m, 0),
+        });
+        decls.push(Decl { start: at, end, type_span: span(m, 1), name_span: span(m, 2) });
+    }
+    let flow = analyze(source, name, Some(&decls), false)?;
+    for gone in &locals {
+        let Some(m) = suffixed.match_at(&gone.name, 0) else { continue };
+        let Some(keep) = locals.iter().find(|l| l.name.as_slice() == group(&gone.name, &m, 1) && l.kind == gone.kind) else { continue };
+        if interfere(&flow, &keep.name, &gone.name) {
+            continue;
+        }
+        let mut edits: Vec<Edit> = vec![(gone.line.0, gone.line.1, vec![])];
+        for u in finditer(&re(&format!(r"(?<![\w.>]){}\b", esc(&gone.name))), &part.clean, gone.line.1, part.end) {
+            edits.push((u[0].unwrap(), u[1].unwrap(), keep.name.clone()));
+        }
+        return Some(apply(source, &edits));
+    }
+    None
+}
+
 fn merges(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let mut decls = locals_for(&part);
@@ -796,6 +892,25 @@ mod tests {
             let t: String = t.iter().collect();
             !t.contains("a_2") && !t.contains("b_2") && t.contains("use(a, b);\n    a = 3;")
         }), "{children:?}");
+    }
+
+    const TWO_LOOPS: &str = "void f(u8 *out) {\n    u8 buf[8];\n    u32 i;\n    u8 *p;\n    u8 *p_2;\n    s32 i_2;\n\n    p = buf;\n    i = 0;\n    do {\n        *p++ = g(i);\n        i += 1;\n    } while (i <= 7U);\n    p_2 = buf;\n    i_2 = 0;\n    do {\n        out[i_2] = *p_2;\n        i_2 += 1;\n        p_2 += 2;\n    } while ((u32) i_2 <= 3U);\n}\n";
+
+    #[test]
+    fn counters_and_cursors_of_two_loops_are_merged_in_one_child() {
+        let one = |t: &str| t.contains("p = buf;\n    i = 0;\n    do {\n        out[i] = *p;\n        i += 1;\n        p += 2;") && !t.contains("_2");
+        let kids = |src: &str| -> Vec<String> { variants(&cs(src), &cs("f")).iter().map(|(_, t)| t.iter().collect()).collect() };
+        let got = kids(TWO_LOOPS);
+        assert_eq!(got.iter().filter(|t| one(t)).count(), 1, "{got:#?}");
+        // the same with the first loop made of a goto
+        let gotos = TWO_LOOPS.replacen("do {", "again: {", 1).replace("} while (i <= 7U);", "}\n    if (i <= 7U) goto again;");
+        let got = kids(&gotos);
+        assert!(got.iter().any(|t| one(t)), "{got:#?}");
+        // the first cursor read after the second is set, or of another type: two variables
+        let read = kids(&TWO_LOOPS.replace("3U);\n", "3U);\n    h(p);\n"));
+        assert!(read.iter().all(|t| t.contains("p_2 = buf;")), "{read:#?}");
+        let other = kids(&TWO_LOOPS.replace("u8 *p_2;", "s8 *p_2;"));
+        assert!(other.iter().all(|t| t.contains("p_2 = buf;")), "{other:#?}");
     }
 
     #[test]
