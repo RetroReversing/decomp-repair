@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "absolute_value_closed_round_float_compare",
+  "description": "An absolute-value macro whose bracket was closed after the comparison: `if (.. && ABS(h < 10.0f))` for the `ABS(h) < 10.0f` that was meant. The macro tests and picks between the comparison's 0 or 1 and its negation, so the target makes the flag in a register, converts it to a float (`mtc1 $v1; cvt.s.w`), compares that with zero and picks `negu` or a move; m2c drafts the plain comparison. A site is taken only when the target has that chain. Written out here, as the draft may have no such macro. Case: an N64 flight step (IDO -O2 -mips2), 1785 -> 0.",
+  "families": [
+    "absolute_value_closed_round_float_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 88,
+  "sites": [
+    {
+      "match": "(?<=[(& ])(?P<c>[A-Za-z_][\\w.>\\[\\]-]* (?:<|<=|>|>=) -?\\d+\\.\\d*f)(?= &&|\\)+ \\{)",
+      "where": [
+        {
+          "asm_matches": "addiu\\s+(?P<f>\\$\\w+), \\$zero, 0x1\\n[^\\n]*mtc1\\s+(?P=f), (?P<w>\\$\\w+)\\n[^\\n]*\\n[^\\n]*mtc1\\s+\\$zero, \\$\\w+\\n[^\\n]*negu\\s+(?P<n>\\$\\w+), (?P=f)\\n[^\\n]*cvt\\.s\\.w\\s+\\$\\w+, (?P=w)\\n[^\\n]*c\\.lt\\.s[^\\n]*\\n[^\\n]*\\n[^\\n]*bc1f[^\\n]*\\n[^\\n]*\\n[^\\n]*\\n[^\\n]*or\\s+(?P=n), (?P=f), \\$zero"
+        }
+      ],
+      "replace": "(({c}) > 0.0f ? ({c}) : -({c}))"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "absolute_value_closed_round_float_compare",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
