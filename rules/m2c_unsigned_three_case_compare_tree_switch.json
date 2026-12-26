@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unsigned_three_case_compare_tree_switch",
-  "description": "m2c's compare tree for a `switch` on an unsigned value with cases 0 to 2, `if (x != 1) { if (x >= 1U) { if (x == 2) C } else Z } else A`, written back as the `switch`. As the `if`s it compiles `cmp x, #0; beq` where the `switch` has `cmp x, #1; bcc`. Case: a GBA dispatcher of 56 instructions (gcc-3.0 -O2 -mthumb), 350 -> 0 after its call results were passed on.",
+  "description": "m2c's compare tree for a `switch` on an unsigned value with cases 0 to 2, `if (x != 1) { if (x >= 1U) { if (x == 2) C } else Z } else A`, written back as the `switch`. As the `if`s it compiles `cmp x, #0; beq` where the `switch` has `cmp x, #1; bcc`. Case: a GBA dispatcher of 56 instructions (gcc-3.0 -O2 -mthumb), 350 -> 0 after its call results were passed on. A second site reads the form where two arms jump to a label at the start of the third arm's shared statements and the default only sets the result (`goto block_6;` ... `return r;`), writing the default to return and the shared statements after the `switch` (a GBA function of 116 instructions, draft 1555 -> the switch's rows gone).",
   "families": [
     "m2c_unsigned_three_case_compare_tree_switch"
   ],
@@ -18,6 +18,18 @@
         }
       ],
       "replace": "{lead}switch ({x}) {\n{lead}case 0:\n{lead}    {z}\n{lead}    break;\n{lead}case 1:\n{lead}    {a}\n{lead}    break;\n{lead}case 2:\n{lead}    {c}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)if \\((?P<x>@IDENT@) != 1\\) \\{\\s*if \\((?P=x) >= 1U\\) \\{\\s*if \\((?P=x) != 2\\) \\{(?P<d>[^{}]*?)\\}\\s*else \\{(?P<c>[^{}]*?)goto (?P<l>@IDENT@);\\s*\\}\\s*\\} else \\{(?P<z>[\\s\\S]*?)goto (?P=l);\\s*\\}\\s*\\} else \\{(?P<a>[\\s\\S]*?)^[ \\t]*(?P=l):(?P<tail>[\\s\\S]*?)^[ \\t]*\\}\\s*return (?P<r>@IDENT@);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({x}) {\n{lead}default:{d}    return {r};\n{lead}case 2:{c}    break;\n{lead}case 0:{z}    break;\n{lead}case 1:{a}    break;\n{lead}}\n{tail}{lead}return {r};"
     }
   ],
   "children": {
