@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "void_returns_guarded_call_result",
+  "description": "A void draft that ends in `if (t != 0) { g(t, ..); .. }`, t being an earlier call's result: the function returns the object that came through, `if (t != 0) { t = g(t, ..); .. } return t;`. Nothing in the listing sets $v0 for it (t is already there on both paths), so m2c writes void; what shows it is that the target never uses $v0 for a temporary after g's call, where ours takes it (`lw $a0; or $v1, $v1, $a0` against `lw $v0`). Any `do { } while (0)` fences a search put round the `if` go too. Only when the target branches on $v0, calls g and never names $v0 between that call's slot and `jr $ra`. Case: a 35-instruction N64 tree walk that ORs two calls' flags together, KMC GCC 2.7.2 -O2: 10 -> 0, where 150 children of the other families gave nothing.",
+  "families": [
+    "void_returns_guarded_call_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>(?:do \\{ ?){0,4})if \\((?P<t>@IDENT@)(?P<test> != (?:0|NULL))?\\) \\{\\s*(?P<g>@IDENT@)\\((?P=t)(?P<rest>[^;{}]*)\\);(?P<body>[^{}]*)\\}(?P<close>(?: ?\\} while \\(0\\);){0,4})(?P<end>\\s*\\}\\s*)\\Z",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^beqz \\$v0, [\\s\\S]*?^jal {g}\\n[^\\n]*\\n(?:(?!\\$v0)[\\s\\S])*?^jr \\$ra$"
+        }
+      ],
+      "replace": "{lead}if ({t}{test}) {\n{lead}    {t} = {g}({t}{rest});{body}}\n{lead}return {t};\n}\n"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)[ \\t]*",
+      "replace": "s32 "
+    }
+  ],
+  "children": {
+    "all": "void_returns_guarded_call_result",
+    "require_all_sites": true
+  }
+}
