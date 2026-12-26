@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_work_ram_addresses_as_externs",
+  "description": "m2c's reads at literal GBA work-RAM addresses written as named globals: a pointer cell `*(void **)0x03000060` or `*(s32 *)0x03000060` whose value is a record's address as `extern void *D_03000060;`, and members of a table at a literal address, `M2C_FIELD((void *)0x03000064, s32 *, 8)`, as elements of `extern s32 D_03000064[];`. GCC 3.0 shares and folds a literal address across the function; a symbol is loaded from the pool again at each use. Case: a GBA cursor-movement function of 298 instructions (-mthumb -Os): 5640 -> 3870, then join_tail_carried_values 590 and discarded_result_void 50.",
+  "families": [
+    "m2c_work_ram_addresses_as_externs"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "(?<=M2C_FIELD\\()\\*\\((?:void \\*|s32 |u32 )\\*\\)0x(?P<a>0[23][0-9A-F]{6})\\b",
+      "replace": "D_{a}",
+      "declare_above": "extern void *D_{a};"
+    },
+    {
+      "match": "(?P<l>^[ \\t]*)(?P<v>@IDENT@) = \\*\\((?:void \\*|s32 |u32 )\\*\\)0x(?P<a>0[23][0-9A-F]{6});",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "replace": "{l}{v} = D_{a};",
+      "declare_above": "extern void *D_{a};"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), (?P<t>s32|u32) \\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)",
+      "replace": "D_{a}[{=k / 4}]",
+      "declare_above": "extern {t} D_{a}[];"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), (?P<t>s16|u16) \\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)",
+      "replace": "D_{a}[{=k / 2}]",
+      "declare_above": "extern {t} D_{a}[];"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), (?P<t>s8|u8) \\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)",
+      "replace": "D_{a}[{=k / 1}]",
+      "declare_above": "extern {t} D_{a}[];"
+    }
+  ],
+  "children": {
+    "all": "m2c_work_ram_addresses_as_externs"
+  }
+}
