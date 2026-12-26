@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "else_if_float_sum_local_before_if",
+  "description": "`if (A) { ... } else if (a * b + c * d < limit * 0.75f)`, a float sum of products only the second test reads, worked out in a local ahead of the whole ladder: `sum = a * b + c * d; if (A) { ... } else if (sum < ...)`. The target multiplies and adds before the first test's load and branch (the add stands in the branch's delay slot); m2c moves the products to the one test that reads them. Case: KMC GCC 2.7.2 -O2 -mips3, a loop over zones that pushes a car back: 1265 -> 0, the last step after typed_record_loops and stack_object_extent.",
+  "families": [
+    "else_if_float_sum_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<first>@PARENS@)\\s*\\{(?P<body>@BODY@)\\}(?P<gap>\\s*)else if\\s*\\(\\s*(?P<sum>(?:[^;{}<>=!&|-]|->|-(?!>))+? \\* (?:[^;{}<>=!&|-]|->|-(?!>))+? [+-] (?:[^;{}<>=!&|-]|->|-(?!>))+? \\* (?:[^;{}<>=!&|-]|->|-(?!>))+?)\\s*(?P<op><=?|>=?)\\s*(?P<limit>(?:[^;{}<>=!&|-]|->|-(?!>))*\\d\\.\\d*f(?:[^;{}<>=!&|-]|->|-(?!>))*)\\)\\s*\\{",
+      "replace": "{lead}__float_sum = {sum};\n{lead}if {first} {{body}}{gap}else if (__float_sum {op} {limit}) {",
+      "declare": "f32 __float_sum;"
+    }
+  ],
+  "children": {
+    "all": "else_if_float_sum_local_before_if"
+  }
+}
