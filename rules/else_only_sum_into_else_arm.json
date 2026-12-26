@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "else_only_sum_into_else_arm",
+  "description": "A sum or difference set just before an `if`/`else` whose then arm and test never read it, `t = A + B; if (c) { .. } else { G = t; if (t >= n) .. }`, set at the head of the else arm instead. Same values: nothing reads t after the arms. reorg.c fills the test's delay slot from the taken arm either way, but t is then local to its block, so local-alloc gives it the arm's $v0 where the hoisted one is a global pseudo that takes the last operand's register ($a0). Case: an N64 menu page turner (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 166 instructions), 75 -> 60, and 15 -> 0 as the last step.",
+  "families": [
+    "else_only_sum_into_else_arm",
+    "else_only_sum_into_else_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[\\w.>\\[\\]-]+ [+-] [\\w.>\\[\\]-]+);[ \\t]*\\n[ \\t]*if (?P<c>@PARENS@) \\{(?P<then>@BODY@)\\}\\s*else \\{(?P<els>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "then",
+            "word": "{t}"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{lead}if {c} {{then}} else {\n{lead}    {t} = {e};{els}}"
+    }
+  ],
+  "children": {
+    "all": "else_only_sum_into_else_arm",
+    "each": {
+      "family": "else_only_sum_into_else_arm_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
