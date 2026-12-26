@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_sqrtf_nan_guard_to_builtin_return",
+  "description": "Collapses m2c's `void` wrapper around GCC's inline `sqrtf` NaN-fallback (`void f(f32 x) { f32 t; t = sqrtf(x); if (t != t) { func_ERR(); } }`) into `extern f32 sqrtf(f32); f32 f(f32 x) { return sqrtf(x); }`. GCC 2.7.2 KMC expands the declared `sqrtf` builtin directly to `sqrt.s; c.eq.s; bc1t; jal sqrtf`. Case: rainbow-six `func_80012AD8` (13 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 800 -> 0.",
+  "families": [
+    "m2c_sqrtf_nan_guard_to_builtin_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "sqrt.s",
+        "c.eq.s",
+        "bc1t"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32[ \\t]+(?P<t>@IDENT@);\\n\\s*(?P=t)[ \\t]*=[ \\t]*sqrtf\\((?P<x>@IDENT@)\\);\\n[ \\t]*if[ \\t]*\\((?P=t)[ \\t]*!=[ \\t]*(?P=t)\\)[ \\t]*\\{\\n[ \\t]*(?P<err>@IDENT@)\\(\\);\\n[ \\t]*\\}[ \\t]*(?=\\n\\})",
+      "where": [
+        {
+          "asm_matches": "^sqrt\\.s (?P<r>\\$\\w+), [^\\n]+\\n(?:nop\\n)*c\\.eq\\.s (?P=r), (?P=r)\\n(?:nop\\n)*(?:addiu \\$sp, [^\\n]+\\n)?bc1tl? \\S+\\n[^\\n]+\\njal {err}$"
+        }
+      ],
+      "required": true,
+      "replace": "{lead}return sqrtf({x});"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)",
+      "required": true,
+      "replace": "f32"
+    },
+    {
+      "in": "declarations",
+      "match": "^[ \\t]*M2C_UNK[ \\t]+@SAME:err@\\(\\);[ \\t]*\\n?",
+      "replace": ""
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:f32|float)[ \\t]+sqrtf\\s*\\(",
+    "text": "extern f32 sqrtf(f32);\n"
+  },
+  "children": {
+    "all": "m2c_sqrtf_nan_guard_to_builtin_return"
+  }
+}
