@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "high_byte_literal_store_unsigned",
+  "description": "A byte literal from 0x80 to 0xFF stored through a signed byte lvalue, `*(s8 *) p = 0x8C;` (also m2c's M2C_FIELD), as an unsigned one where the target loads the literal as it is (`addiu $v0, $zero, 0x8c`): through an s8 the compiler folds it to -0x74 first. Every such store goes in one child.",
+  "families": [
+    "high_byte_literal_store_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 707,
+  "sites": [
+    {
+      "match": "\\*\\((?:s8|char|signed char) \\*\\)(?P<p> ?(?:@IDENT@|@PARENS@)) = (?P<k>0x[89A-Fa-f][0-9A-Fa-f])U?;",
+      "where": [
+        {
+          "asm_matches": "(?i)\\b(?:li|addiu|ori) \\$?\\w+, ?(?:\\$?(?:zero|0), ?)?{k}\\b"
+        }
+      ],
+      "replace": "*(u8 *){p} = {k};"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<p>[^;{}=]*?), s8 \\*, (?P<o>\\w+)\\) = (?P<k>0x[89A-Fa-f][0-9A-Fa-f])U?;",
+      "where": [
+        {
+          "asm_matches": "(?i)\\b(?:li|addiu|ori) \\$?\\w+, ?(?:\\$?(?:zero|0), ?)?{k}\\b"
+        }
+      ],
+      "replace": "M2C_FIELD({p}, u8 *, {o}) = {k};"
+    }
+  ],
+  "children": {
+    "all": "high_byte_literal_store_unsigned"
+  }
+}
