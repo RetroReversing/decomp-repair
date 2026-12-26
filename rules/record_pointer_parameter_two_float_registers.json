@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "record_pointer_parameter_two_float_registers",
+  "description": "A record pointer whose two floats are all the function reads, `f(void *p)` with `*(f32 *) ((s8 *) p + 0)` and `*(f32 *) ((s8 *) p + 8)`, as the two floats themselves, `f(f32 p_x, f32 p_y)`: the C came from a matched twin that takes the record, but the target reads nothing through $a0 and takes $f12 and $f14 as they arrive.",
+  "families": [
+    "record_pointer_parameter_two_float_registers"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?:void|M2C_UNK|u8|s8) \\*\\s*(?P<p>@PARAM0@)\\b(?!\\s*,)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\(\\$a0\\))(?![\\s\\S]*^(?:lwc1|mtc1|(?:mov|add|sub|mul|div|neg|abs)\\.s|cvt\\.s\\.w) \\$fa[01]\\b)(?=[\\s\\S]*\\$fa1\\b)[\\s\\S]*?\\$fa0\\b"
+        }
+      ],
+      "replace": "f32 {p}_x, f32 {p}_y",
+      "required": true
+    },
+    {
+      "in": "body",
+      "match": "(?:\\*\\s*\\(f32 \\*\\)\\s*(?:@PARAM0@\\b|\\(\\((?:s8|u8|char) \\*\\)\\s*@PARAM0@ \\+ (?:0x)?0\\))|M2C_FIELD\\(@PARAM0@, f32 \\*, (?:0x)?0\\))",
+      "replace": "@PARAM0@_x",
+      "required": true
+    },
+    {
+      "in": "body",
+      "match": "(?:\\*\\s*\\(f32 \\*\\)\\s*\\(\\((?:s8|u8|char) \\*\\)\\s*@PARAM0@ \\+ |M2C_FIELD\\(@PARAM0@, f32 \\*, )(?P<k>(?:0x)?[1-9A-Fa-f][0-9A-Fa-f]*)\\)",
+      "replace": "@PARAM0@_y",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "record_pointer_parameter_two_float_registers",
+    "require_all_sites": true
+  }
+}
