@@ -22,21 +22,33 @@
 //! copied 6715, and with the three packets and the call that both arms of an `if` end with written once after it 1635,
 //! from where `field_macro_member_access` reaches 0.
 //!
+//! A global cursor (`global_cursor_packets_across_arms`) read once into a copy and stored back at every step is the same
+//! run, and goes on into both arms of an `if` when they store through the copy: the entry's whole packets are closed before
+//! the `if`, a begun one is finished in each arm, and so are words stored after the join through a pointer the arms set.
+//! Twelve packets of a 158-instruction screen fade hang on one read that way: 20 -> 0, which no order of the stores gives.
+//!
+//! A cursor in a register (`interleaved_step_packets`) is stepped as `p = cur++; q = cur++;` with the words filled in later,
+//! in the scheduler's order, and constants waiting in locals. The constants are put in the words and a second child sets the
+//! flags between the packets after them. A sprite list drawer (SN GCC 2.8.1 `-O2 -mgas`): 650 -> 0 in one child. The second
+//! word of a sync, 0 in every macro that makes one, may be missing.
+//!
 //! A JSON rule cannot say it: the offsets are sums along copies and no word may be left over. `joined_packet_tails` and
 //! `goto_carrier_tail_packets` want a global cursor, `gbi_cursor_chain_packets` one in a register.
 use super::c_tree::*;
 use super::integer_repair_support::view;
 use super::{cs, goto_paths_written_out, RustRepairMeta};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 type Text = Vec<char>;
 
 const FAMILY: &str = "slot_cursor_packets";
+const REGISTER: &str = "interleaved_step_packets";
+const GLOBAL: &str = "global_cursor_packets_across_arms";
 const RECORD: &str = "__Packet";
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
-    families: &[FAMILY],
+    families: &[FAMILY, GLOBAL, REGISTER],
     needs: &["source", "name", "header"],
     order: 57,
     lanes: &["draft", "beam", "local"],
@@ -112,6 +124,8 @@ struct Packets<'a> {
     bytes: bool,
     made: usize,
     copies: BTreeSet<String>,
+    /// statements between the words that no word reads go after the packets
+    late: bool,
 }
 
 impl Packets<'_> {
@@ -154,6 +168,16 @@ impl Packets<'_> {
         }
     }
 
+    fn constant(&self, n: &str, v: &E) -> bool {
+        self.locals.contains_key(n) && (matches!(v, E::Num(..)) || matches!(v, E::Un("&", a) if matches!(**a, E::Id(_))))
+    }
+
+    /// `cursor++` over a record of two words.
+    fn steps(&self, v: &E) -> bool {
+        let eight = || self.locals.get(self.cursor).and_then(|t| t.inner()).and_then(|t| self.unit.size(&t)) == Some(8);
+        matches!(v, E::Post("++", a) if matches!(&**a, E::Id(n) if n == self.cursor)) && eight()
+    }
+
     fn known(&self, run: &Run) -> BTreeSet<String> {
         run.copies.keys().cloned().chain([self.cursor.to_string()]).collect()
     }
@@ -162,6 +186,12 @@ impl Packets<'_> {
     fn take(&mut self, run: &mut Run, s: &S) -> Option<bool> {
         let event = run.events;
         if let Some((n, v)) = sets(s) {
+            if self.steps(v) {
+                self.copies.insert(n.to_string());
+                run.copies.insert(n.to_string(), run.at);
+                run.at += 8;
+                return Some(true);
+            }
             if let Some(at) = self.address(run, v) {
                 if n == self.cursor {
                     run.at = at;
@@ -203,7 +233,7 @@ impl Packets<'_> {
             run.constants.remove(&n);
         }
         if let Some((n, v)) = sets(s) {
-            if self.locals.contains_key(n) && (matches!(v, E::Num(..)) || matches!(v, E::Un("&", a) if matches!(**a, E::Id(_)))) {
+            if self.constant(n, v) {
                 run.constants.insert(n.to_string(), v.clone());
             }
         }
@@ -221,8 +251,15 @@ impl Packets<'_> {
     }
 
     /// The run's packets in order, with the statements between their words where they stood.
-    fn close(&mut self, run: Run, out: &mut Vec<S>) -> Option<()> {
+    fn close(&mut self, mut run: Run, out: &mut Vec<S>) -> Option<()> {
         let count = run.at / 8;
+        // the second word of a sync is 0 in every macro that makes one; a draft that lost its store has the first only
+        for p in 0..count {
+            let sync = run.words.get(&(p * 8)).filter(|w| matches!(w.value, E::Num(v, _) if matches!((v as u32) >> 24, 0xE6..=0xE9))).map(|w| w.event);
+            if let (Some(event), false) = (sync, run.words.contains_key(&(p * 8 + 4))) {
+                run.words.insert(p * 8 + 4, Word { value: num(0), event });
+            }
+        }
         if run.at % 8 != 0 || run.at < 0 || run.words.len() as i64 != count * 2 || !(0..count * 2).all(|k| run.words.contains_key(&(k * 4))) {
             return None;
         }
@@ -235,8 +272,9 @@ impl Packets<'_> {
         // each other statement goes before the first packet that is not whole yet
         let mut ahead: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
         for (k, (event, s)) in run.others.iter().enumerate() {
-            let slot = (0..count).find(|&p| pair(p).0.event.max(pair(p).1.event) > *event).unwrap_or(count);
             let written = assigned(s);
+            let free = self.late && sets(s).is_some_and(|(n, v)| self.locals.contains_key(n) && !effects(v)) && !run.words.values().any(|w| written.iter().any(|n| uses(&w.value, n)));
+            let slot = if free { count } else { (0..count).find(|&p| pair(p).0.event.max(pair(p).1.event) > *event).unwrap_or(count) };
             for p in slot..count {
                 for w in [pair(p).0, pair(p).1] {
                     // a word stored before the statement but written after it now must not read what it sets
@@ -265,9 +303,53 @@ impl Packets<'_> {
     }
 
     fn list(&mut self, body: &[S]) -> Option<Vec<S>> {
+        self.list_from(body, None)
+    }
+
+    /// `body` after the packets of a run whose copies its words may still go through.
+    fn list_from(&mut self, body: &[S], mut open: Option<Run>) -> Option<Vec<S>> {
         let mut out = vec![];
-        let mut open: Option<Run> = None;
-        for s in body {
+        // the constants that locals hold where a run may start
+        let mut held: BTreeMap<String, E> = open.as_ref().map(|r| r.constants.clone()).unwrap_or_default();
+        let mut rest: VecDeque<S> = body.to_vec().into();
+        while let Some(s) = rest.pop_front() {
+            let s = &s;
+            if let Some(run) = &open {
+                held = run.constants.clone();
+            }
+            // the arms of an `if` go on from the packets before it
+            let goes_on = matches!((&open, s), (Some(run), S::If(c, ..)) if mentions(s, &run.copies.keys().cloned().collect()) && !run.copies.keys().any(|n| uses(c, n)));
+            if goes_on {
+                let mut run = open.take()?;
+                // a packet with one word stored so far goes into the arms, which store the other
+                let whole = (0..run.at / 8).find(|p| !(run.words.contains_key(&(p * 8)) && run.words.contains_key(&(p * 8 + 4)))).unwrap_or(run.at / 8) * 8;
+                let begun: BTreeMap<i64, Word> = run.words.split_off(&whole);
+                let set_later = |w: &Word| run.others.iter().any(|(event, s)| *event > w.event && assigned(s).iter().any(|n| uses(&w.value, n)));
+                if begun.values().any(set_later) {
+                    return None;
+                }
+                let begun: Vec<(i64, E)> = begun.into_iter().map(|(at, w)| (at - whole, w.value)).collect();
+                let ahead = run.at - whole;
+                run.at = whole;
+                let copies: BTreeMap<String, i64> = run.copies.iter().map(|(n, at)| (n.clone(), at - whole)).collect();
+                let constants = run.constants.clone();
+                self.close(run, &mut out)?;
+                let mut s = s.clone();
+                // a word stored after the join belongs to a packet that each arm began
+                let names: BTreeSet<String> = copies.keys().cloned().collect();
+                let plain = rest.iter().take_while(|s| matches!(s, S::Expr(e) if !matches!(e, E::Call(..))) && !sets(s).is_some_and(|(n, _)| names.contains(n))).count();
+                if let Some(last) = rest.iter().take(plain).rposition(|s| mentions(s, &names)) {
+                    let after: Vec<S> = rest.drain(..=last).collect();
+                    bodies_mut(&mut s).into_iter().for_each(|b| b.extend(after.iter().cloned()));
+                }
+                for b in bodies_mut(&mut s) {
+                    let words = begun.iter().map(|(at, value)| (*at, Word { value: value.clone(), event: 0 })).collect();
+                    let next = Run { copies: copies.clone(), constants: constants.clone(), at: ahead, words, others: vec![], events: 1 };
+                    *b = self.list_from(&std::mem::take(b), Some(next))?;
+                }
+                out.push(s);
+                continue;
+            }
             for again in [false, true] {
                 if let Some(mut run) = open.take() {
                     if self.take(&mut run, s)? {
@@ -277,20 +359,40 @@ impl Packets<'_> {
                     self.close(run, &mut out)?;
                 }
                 // a copy of the cursor or a step starts a run; a word stored through the cursor itself does too
-                let mut fresh = Run::default();
+                let mut fresh = Run { constants: held.clone(), ..Run::default() };
                 let starts = match s {
                     S::Expr(E::Asg("=", a, v)) => match &**a {
-                        E::Id(_) => self.address(&fresh, v).is_some(),
+                        E::Id(_) => self.address(&fresh, v).is_some() || self.steps(v),
                         a => self.place(&fresh, a).is_some(),
                     },
                     _ => false,
                 };
                 if starts && !again {
+                    if self.late {
+                        // a flag set just before the packets as well
+                        for at in (out.len().saturating_sub(8)..out.len()).rev() {
+                            let flag = sets(&out[at]).filter(|(n, v)| self.locals.contains_key(*n) && matches!(v, E::Num(..))).map(|(n, _)| BTreeSet::from([n.to_string()]));
+                            if flag.is_some_and(|n| !out[at + 1..].iter().any(|s| mentions(s, &n))) {
+                                fresh.others.insert(0, (0, out.remove(at)));
+                            }
+                        }
+                        fresh.events = usize::from(!fresh.others.is_empty());
+                    }
                     if !self.take(&mut fresh, s)? {
                         return None;
                     }
                     open = Some(fresh);
                     break;
+                }
+                for n in assigned(s) {
+                    held.remove(&n);
+                }
+                let one = match s {
+                    S::Do(b, E::Num(0, _)) if b.len() == 1 => &b[0],
+                    s => s,
+                };
+                if let Some((n, v)) = sets(one).filter(|(n, v)| self.constant(n, v)) {
+                    held.insert(n.to_string(), v.clone());
                 }
                 let mut s = s.clone();
                 for b in bodies_mut(&mut s) {
@@ -305,6 +407,62 @@ impl Packets<'_> {
         }
         Some(out)
     }
+}
+
+/// The pointers that every way through `arm` sets from the cursor.
+fn begun(arm: &[S], cursor: &str) -> BTreeSet<String> {
+    let from = |v: &E| match v {
+        E::Post("++", c) => matches!(&**c, E::Id(n) if n == cursor),
+        E::Cast(_, c) => matches!(&**c, E::Id(n) if n == cursor),
+        E::Id(n) => n == cursor,
+        _ => false,
+    };
+    let mut out = BTreeSet::new();
+    for s in arm {
+        match s {
+            S::If(_, a, b) => out.extend(begun(a, cursor).intersection(&begun(b, cursor)).cloned()),
+            s => out.extend(sets(s).filter(|(_, v)| from(v)).map(|(n, _)| n.to_string())),
+        }
+    }
+    out
+}
+
+/// Words stored after an `if` through pointers that all its arms took from the cursor, stored in each arm.
+fn sunk(body: &mut Vec<S>, cursor: &str) {
+    let mut out: Vec<S> = vec![];
+    let mut rest: VecDeque<S> = std::mem::take(body).into();
+    while let Some(mut s) = rest.pop_front() {
+        // a fence round steps of the cursor
+        if let S::Do(b, E::Num(0, _)) = &s {
+            let mut inside = false;
+            each_expr(b, &mut |e| inside |= matches!(e, E::Post("++", c) if matches!(&**c, E::Id(n) if n == cursor)));
+            if inside && !b.iter().any(|s| leaves(s) || matches!(s, S::Decl(_))) {
+                for s in b.clone().into_iter().rev() {
+                    rest.push_front(s);
+                }
+                continue;
+            }
+        }
+        if let S::If(_, a, b) = &mut s {
+            let both: BTreeSet<String> = begun(a, cursor).intersection(&begun(b, cursor)).cloned().collect();
+            let plain: Vec<S> = rest.iter().take_while(|s| matches!(s, S::Expr(e) if !matches!(e, E::Call(..))) && !sets(s).is_some_and(|(n, _)| both.contains(n))).cloned().collect();
+            if plain.iter().any(|s| mentions(s, &both)) {
+                // what the statements that move take from the cursor themselves goes with them
+                let first = plain.iter().rposition(|s| mentions(s, &both)).unwrap_or(0);
+                let all: BTreeSet<String> = both.union(&begun(&plain[..first], cursor)).cloned().collect();
+                let last = plain.iter().rposition(|s| mentions(s, &all)).unwrap_or(first);
+                for t in rest.drain(..=last) {
+                    a.push(t.clone());
+                    b.push(t);
+                }
+            }
+        }
+        for b in bodies_mut(&mut s) {
+            sunk(b, cursor);
+        }
+        out.push(s);
+    }
+    *body = out;
 }
 
 fn is_packet(s: &S) -> bool {
@@ -368,7 +526,7 @@ fn unread(body: &mut Vec<S>, names: &BTreeSet<String>) {
                 drop_dead(b, dead);
             }
         }
-        body.retain(|s| !matches!(s, S::Decl(v) if v.is_empty()));
+        body.retain(|s| !matches!(s, S::Decl(v) if v.is_empty()) && !matches!(s, S::Do(b, E::Num(0, _)) if b.is_empty()));
     }
     drop_dead(body, &dead);
 }
@@ -429,10 +587,44 @@ fn packets(source: &[char], name: &str, header: &[char], out: &mut Vec<(Text, Te
             }
         }
     });
-    for (cursor, ty) in locals.iter().filter(|(n, t)| t.is_ptr() && passed.contains(*n)) {
+    // a cursor in the frame, or a global that the function moves
+    let mut cursors: Vec<(String, Ty, &str)> = locals.iter().filter(|(n, t)| t.is_ptr() && passed.contains(*n)).map(|(n, t)| (n.clone(), t.clone(), FAMILY)).collect();
+    let mut stepped: Vec<String> = vec![];
+    each_expr(&func.body, &mut |e| {
+        if let E::Asg("=", a, _) = e {
+            if let E::Id(n) = &**a {
+                if !locals.contains_key(n) && !func.params.iter().any(|p| p.name == *n) && !stepped.contains(n) {
+                    stepped.push(n.clone());
+                }
+            }
+        }
+    });
+    cursors.extend(stepped.into_iter().filter_map(|n| {
+        let ty = unit.globals.get(&n).or_else(|| unit.given.get(&n)).filter(|t| t.is_ptr())?.clone();
+        Some((n, ty, GLOBAL))
+    }));
+    // or a local in a register, `p = cursor++` a packet
+    let mut posted: Vec<String> = vec![];
+    each_expr(&func.body, &mut |e| {
+        if let E::Asg("=", _, v) = e {
+            if let E::Post("++", a) = &**v {
+                if let E::Id(n) = &**a {
+                    if !posted.contains(n) {
+                        posted.push(n.clone());
+                    }
+                }
+            }
+        }
+    });
+    cursors.extend(posted.into_iter().filter(|n| !passed.contains(n)).filter_map(|n| Some((n.clone(), locals.get(&n).filter(|t| t.is_ptr())?.clone(), REGISTER))));
+    for (cursor, ty, family, late) in cursors.iter().flat_map(|(c, t, f)| [false, true].map(|late| (c, t, f, late))) {
         let read = [true, false].into_iter().find_map(|bytes| {
-            let mut p = Packets { unit: &unit, cursor, cursor_type: ty.clone(), locals: locals.clone(), bytes, made: 0, copies: BTreeSet::new() };
-            let body = p.list(&func.body)?;
+            let mut sunken = func.body.clone();
+            sunk(&mut sunken, cursor);
+            let mut known = locals.clone();
+            known.insert(cursor.clone(), ty.clone());
+            let mut p = Packets { unit: &unit, cursor, cursor_type: ty.clone(), locals: known, bytes, made: 0, copies: BTreeSet::new(), late };
+            let body = p.list(&sunken)?;
             (p.made > 1).then_some((body, p.copies))
         });
         let Some((mut body, copies)) = read else { continue };
@@ -447,10 +639,12 @@ fn packets(source: &[char], name: &str, header: &[char], out: &mut Vec<(Text, Te
         let mut once = body.clone();
         let mut moved = 0;
         shared_ends(&mut once, &mut moved);
-        if moved > 0 {
-            out.push((cs(FAMILY), written(source, &func, part.opening, &once)));
+        for body in [&once, &body].into_iter().skip(usize::from(moved == 0)) {
+            let child = (cs(family), written(source, &func, part.opening, body));
+            if !out.contains(&child) {
+                out.push(child);
+            }
         }
-        out.push((cs(FAMILY), written(source, &func, part.opening, &body)));
     }
     Some(())
 }
@@ -458,7 +652,9 @@ fn packets(source: &[char], name: &str, header: &[char], out: &mut Vec<(Text, Te
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let n: String = name.iter().collect();
     let text: String = source.iter().collect();
-    if !["0xE7000000", "0xB7000000", "0xD9000000", "0xFB000000", "0x06000000", "0xDE000000", "0xF5"].iter().any(|w| text.contains(w)) || text.contains(RECORD) {
+    // a word that starts with a command's byte
+    let command = |w: &str| w.len() >= 8 && w.as_bytes()[..8].iter().all(u8::is_ascii_hexdigit) && matches!(w.as_bytes()[0], b'B' | b'D' | b'E' | b'F' | b'0');
+    if !text.split("0x").skip(1).any(command) || text.contains(RECORD) {
         return vec![];
     }
     let mut out = vec![];
@@ -513,5 +709,37 @@ mod tests {
     fn a_missing_word_or_a_copy_used_elsewhere_declines() {
         assert!(texts("    sp10 = *out;\n    t = sp10;\n    sp10 = t + 8;\n    *(s32 *)((s8 *) t + 0) = 0xE7000000;\n").is_empty());
         assert!(texts("    sp10 = *out;\n    t = sp10;\n    sp10 = t + 0x10;\n    *(s32 *)((s8 *) t + 0) = 0xE7000000;\n    *(s32 *)((s8 *) t + 4) = 0;\n    *(s32 *)((s8 *) t + 8) = 0xE7000000;\n    *(s32 *)((s8 *) t + 0xC) = 0;\n    g(t);\n").is_empty());
+    }
+
+    const RUN: &str = "extern void *G;\nvoid f(s32 a, s32 b) {\n    void *t;\n    s32 v;\n    t = G;\n    G = t + 8;\n    *(s32 *) ((s8 *) t + 0) = 0xE7000000;\n    *(s32 *) ((s8 *) t + 4) = 0;\n    G = t + 0x10;\n    *(s32 *) ((s8 *) t + 8) = 0xFA000000;\n    if (a) {\n        v = b;\n        *(s32 *) ((s8 *) t + 0xC) = 1;\n    } else {\n        v = 2;\n        *(s32 *) ((s8 *) t + 0xC) = 3;\n    }\n    G = t + 0x18;\n    *(s32 *) ((s8 *) t + 0x14) = v;\n    *(s32 *) ((s8 *) t + 0x10) = 0xF7000000;\n}\n";
+
+    fn squeezed(source: &str) -> Vec<(String, String)> {
+        variants(&cs(source), &cs("f"), &[]).into_iter().map(|(f, t)| (f.into_iter().collect(), t.into_iter().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))).collect()
+    }
+
+    #[test]
+    fn a_global_cursors_run_goes_on_into_both_arms() {
+        let found = squeezed(RUN);
+        assert_eq!(found[0].0, GLOBAL);
+        let body = &found[0].1;
+        assert!(!body.contains(" t = ") && !body.contains(" t +"), "{body}");
+        // the packet begun before the `if` is whole in each arm, and so is the one stored after it
+        let (before, arms) = body.split_once("if (a)").unwrap();
+        assert_eq!(before.matches("__pkt->w0").count(), 1);
+        let (one, other) = arms.split_once("else").unwrap();
+        assert!(one.contains("__pkt->w0 = 0xFA000000; v = b; __pkt->w1 = 1; }") && one.contains("__pkt->w0 = 0xF7000000;"), "{one}");
+        assert!(other.contains("__pkt->w0 = 0xFA000000; v = 2; __pkt->w1 = 3; }") && other.contains("__pkt->w0 = 0xF7000000; __pkt->w1 = 2; }"), "{other}");
+        // a word that is never stored
+        assert!(squeezed(&RUN.replace("    *(s32 *) ((s8 *) t + 0x14) = v;\n", "")).is_empty());
+    }
+
+    #[test]
+    fn interleaved_pointers_become_a_packet_each() {
+        let found = squeezed("typedef struct { u32 w0; u32 w1; } Cmd;\nvoid f(Cmd *dl, s32 a) {\n    Cmd *c;\n    Cmd *p;\n    Cmd *q;\n    s32 on;\n    c = g(a);\n    on = 0;\n    p = c++;\n    q = c++;\n    p->w0 = 0xE7000000;\n    q->w0 = 0xFA000000;\n    q->w1 = a;\n    h(c, on);\n}\n");
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].0, REGISTER);
+        let packets = "{ __Packet *__pkt = (__Packet *) c; c = (Cmd *) (__pkt + 1); __pkt->w0 = 0xE7000000; __pkt->w1 = 0; } { __Packet *__pkt = (__Packet *) c; c = (Cmd *) (__pkt + 1); __pkt->w0 = 0xFA000000; __pkt->w1 = (s32) a; }";
+        assert!(found[0].1.contains(&format!("c = g(a); on = 0; {packets} h(c, on);")), "{}", found[0].1);
+        assert!(found[1].1.contains(&format!("c = g(a); {packets} on = 0; h(c, on);")), "{}", found[1].1);
     }
 }
