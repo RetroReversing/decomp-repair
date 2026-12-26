@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_flag_set_in_both_arms_once_after",
+  "description": "m2c's reading of `if (flag) { f(x); } flag = 1;` whose store the target has twice, in the branch's delay slot and again after the call: `t = flag & 0xFF; if (t == 0) { flag = 1; } else { f(x); flag = 1; }`, written once after the `if`. reorg makes the second copy; two stores in the C give the flag one reference more and another saved register. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 1130 -> 0 on the finished source with only this left (on the draft it scores worse until the records are typed).",
+  "families": [
+    "m2c_flag_set_in_both_arms_once_after"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<f>@IDENT@) & 0xFF;\\s*if \\((?P=t) == 0\\)\\s*\\{\\s*(?P=f) = (?P<k>[1-9]\\d*);\\s*\\}\\s*else\\s*\\{\\s*(?P<call>[^;{}\\n]*\\([^;{}\\n]*\\);)\\s*(?P=f) = (?P=k);\\s*\\}(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{f}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}if (({f} & 0xFF) != 0) {\n{lead}    {call}\n{lead}}\n{lead}{f} = {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_flag_set_in_both_arms_once_after"
+  }
+}

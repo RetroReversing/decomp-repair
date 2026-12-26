@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_call_result_callee_u16",
+  "description": "A call whose result the target masks with `andi $r, $v0, 0xFFFF` right after the `jal`, tested as `if (f() & 0xFFFF)` under a prototype that returns a byte or a word: the prototype returns `u16` and the mask is the conversion, `if (f())`. Under a `u8` prototype GCC folds the mask to 0xff, whatever the callee's own C returns. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 6925 -> 6375.",
+  "families": [
+    "m2c_masked_call_result_callee_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?P<a>[^;{}()]*)\\) & 0xFFFF\\b(?=\\))",
+      "where": [
+        {
+          "asm_matches": "^\\s*jal {f}\\n[^\\n]*\\n\\s*andi \\$\\w+, \\$v0, 0xFFFF$"
+        }
+      ],
+      "replace": "{f}({a})",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<e>(?:extern )?)(?:u8|s8|s32|M2C_UNK) (?P<f>@SAME:f@)\\(",
+      "replace": "{e}u16 {f}(",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_call_result_callee_u16"
+  }
+}

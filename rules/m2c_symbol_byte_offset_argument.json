@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_symbol_byte_offset_argument",
+  "description": "m2c's address of a table row passed to a call, `f(t + &D, ..)` with `extern M2C_UNK D;` and `t = i * 0x14;`: `D` is a word there, so the C scales the byte offset by four again and passes the wrong address (`sll $v0, $t, 4` in place of the row's own offset). Written with the byte offset it is, `f((M2C_UNK *)((s8 *)&D + t), ..)`. Only for a local set to an index times a constant. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 2507 -> 2242.",
+  "families": [
+    "m2c_symbol_byte_offset_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "(?P<pre>[(,] ?)(?P<t>temp_\\w+) \\+ &(?P<sym>D_\\w+)(?P<post>[,)])",
+      "nearest": "^[ \\t]*{t} = [^;\\n]+ \\* (?P<k>0x[0-9A-Fa-f]+|[1-9]\\d+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "M2C_UNK"
+          }
+        }
+      ],
+      "replace": "{pre}(M2C_UNK *)((s8 *)&{sym} + {t}){post}"
+    }
+  ],
+  "children": {
+    "all": "m2c_symbol_byte_offset_argument"
+  }
+}

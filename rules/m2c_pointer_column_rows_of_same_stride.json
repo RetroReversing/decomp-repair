@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "m2c_pointer_column_rows_of_same_stride",
+  "description": "A column of row pointers in a table of 0x14-byte records, each pointing at more records of that size, read by m2c through byte offsets: `b = n * 0x14; o = i * 0x14; p = o + *(M2C_UNK *) ((s8 *) &D + b);`, then `p` and the sum again through the block. Written as subscripts, `&D[n].rows[i]`, at every use, with the column's own symbol an array of slots (`typedef struct { D_Row *rows; s32 pad[4]; } D_Slot;`), so no neighbouring symbol has to be merged and the members keep their m2c spelling. The offsets are cse's: as locals of the source they cross the calls in registers of their own and get copied (`move $s5, $s1`). Not taken when an index changes before the last use, or an offset is used in any other way. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 1662 -> 340.",
+  "families": [
+    "m2c_pointer_column_rows_of_same_stride"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>temp_\\w+) = (?P<n>@IDENT@) \\* (?P<k>0x14);\\n[ \\t]*(?P<o>temp_\\w+) = (?P<i>(?:\\(s16\\) )?(?P<iv>@IDENT@)) \\* (?P=k);\\n[ \\t]*(?P<p>temp_\\w+) = (?P=o) \\+ \\*\\(\\((?:M2C_UNK|s32) \\*\\)\\(\\(s8 \\*\\)&(?P<sym>@IDENT@) \\+ (?P=b)\\)\\);\n(?![\\s\\S]*\\b(?P=p) = )(?![\\s\\S]*\\b(?:(?P=n)|(?P=iv)) [-+|&^]?= [\\s\\S]*\\b(?:(?P=b)|(?P=o)|(?P=p))\\b)(?![\\s\\S]*\\b(?P=b)\\b(?!\\)\\)))(?![\\s\\S]*(?<!\\)\\) \\+ )\\b(?P=o)\\b(?! \\+ \\*\\(\\())",
+      "drop_unused": [
+        "b",
+        "o",
+        "p"
+      ],
+      "replace": "",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:{p}|{o}|{b}) = "
+          }
+        }
+      ],
+      "required": true,
+      "must_vanish": [
+        "b",
+        "o",
+        "p"
+      ]
+    },
+    {
+      "match": "\\b(?P<o>@SAME:o@) \\+ \\*\\(\\((?:M2C_UNK|s32) \\*\\)\\(\\(s8 \\*\\)&(?P<sym>@SAME:sym@) \\+ (?P<b>@SAME:b@)\\)\\)",
+      "replace": "&{sym}[{same:n}].rows[{same:i}]"
+    },
+    {
+      "match": "\\*\\(\\((?:M2C_UNK|s32) \\*\\)\\(\\(s8 \\*\\)&(?P<sym>@SAME:sym@) \\+ (?P<b>@SAME:b@)\\)\\) \\+ (?P<o>@SAME:o@)\\b",
+      "replace": "&{sym}[{same:n}].rows[{same:i}]"
+    },
+    {
+      "match": "(?<![\\w*])(?P<p>@SAME:p@)\\b(?! = )",
+      "replace": "(&{same:sym}[{same:n}].rows[{same:i}])"
+    },
+    {
+      "match": "\\*\\(\\((?:M2C_UNK|s32) \\*\\)\\(\\(s8 \\*\\)&(?P<sym>@SAME:sym@) \\+ \\((?P<n>@IDENT@) \\* 0x14\\)\\)\\) \\+ \\((?P<i>(?:\\(s16\\) )?@IDENT@) \\* 0x14\\)",
+      "replace": "&{sym}[{n}].rows[{i}]"
+    },
+    {
+      "match": "\\((?P<i>(?:\\(s16\\) )?@IDENT@) \\* 0x14\\) \\+ \\*\\(\\((?:M2C_UNK|s32) \\*\\)\\(\\(s8 \\*\\)&(?P<sym>@SAME:sym@) \\+ \\((?P<n>@IDENT@) \\* 0x14\\)\\)\\)",
+      "replace": "&{sym}[{n}].rows[{i}]"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern (?:M2C_UNK|s32) (?P<sym>@SAME:sym@);",
+      "replace": "typedef struct {sym}_Row { s32 w[5]; } {sym}_Row;\ntypedef struct { {sym}_Row *rows; s32 pad[4]; } {sym}_Slot;\nextern {sym}_Slot {sym}[];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_pointer_column_rows_of_same_stride"
+  }
+}

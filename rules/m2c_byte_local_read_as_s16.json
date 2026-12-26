@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_local_read_as_s16",
+  "description": "A local m2c typed `u8` or `s8` from its load or from a call's result, but reads as `(s16) v`, declared `s16`, a `(u8)` cast on a copy into it dropped. The target sign-extends it as a halfword at each use (`sll $r, $v, 16; sra $r, $r, 16`): the source loaded the byte into an `s16`. Under the byte type GCC masks (`andi 0xff`) or folds the extension away. All such locals in one child. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 5562 -> 3902.",
+  "families": [
+    "m2c_byte_local_read_as_s16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?:u8|s8) (?P<v>(?:var|temp)_\\w+);(?=[\\s\\S]*\\(s16\\) ?(?P=v)\\b)",
+      "where": [
+        {
+          "asm_matches": "^\\s*sll (?P<r>\\$\\w+), \\$\\w+, 16\\n\\s*sra \\$\\w+, (?P=r), 16$"
+        }
+      ],
+      "replace": "{lead}s16 {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<v>@SAME:v@) = \\((?:u8|s8)\\) ?(?P<t>@IDENT@);",
+      "replace": "{lead}{v} = {t};"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_local_read_as_s16"
+  }
+}

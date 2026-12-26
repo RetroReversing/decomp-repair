@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_comma_default_two_case_pick_switch",
+  "description": "m2c's comma ladder for a `switch` that sets one local from a signed value, `v = A; if ((E != 0) && (v = D, (E > 0))) { if (E != K) { } else { v = B; } }`, written as the switch it was: `switch (E) { case 0: v = A; break; case K: v = B; break; case -1: default: v = D; break; }`. The `blez` after the `beqz` is the bound GCC 2.x tests for a label just below the lowest case, so `case -1:` stands beside the `default:` (a switch without it tests only `beqz` and `beq`; with an arm of its own for -1 the value lands in another register). K is a literal, or a local an enclosing `if (k == 1)` has just compared, as cse left it in the target. The same program. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 4730 -> 4165 (alone on the finished source 680 -> 0).",
+  "families": [
+    "m2c_comma_default_two_case_pick_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=]+);\\s*if[ \\t]*\\(\\(?(?P<e>@IDENT@)[ \\t]*!=[ \\t]*0\\)?[ \\t]*&&[ \\t]*\\((?P=v)[ \\t]*=[ \\t]*(?P<d>-?\\w+),[ \\t]*\\(?(?P=e)[ \\t]*>[ \\t]*0\\)?\\)\\)\\s*\\{\\s*if[ \\t]*\\((?P=e)[ \\t]*!=[ \\t]*(?P<k>[1-9]\\d*)\\)\\s*\\{\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=]+);\\s*\\}\\s*\\}",
+      "replace": "{lead}switch ({e}) {\n{lead}case 0:\n{lead}    {v} = {a};\n{lead}    break;\n{lead}case {k}:\n{lead}    {v} = {b};\n{lead}    break;\n{lead}case -1:\n{lead}default:\n{lead}    {v} = {d};\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=]+);\\s*if[ \\t]*\\(\\(?(?P<e>@IDENT@)[ \\t]*!=[ \\t]*0\\)?[ \\t]*&&[ \\t]*\\((?P=v)[ \\t]*=[ \\t]*(?P<d>-?\\w+),[ \\t]*\\(?(?P=e)[ \\t]*>[ \\t]*0\\)?\\)\\)\\s*\\{\\s*if[ \\t]*\\((?P=e)[ \\t]*==[ \\t]*(?P<k>[1-9]\\d*)\\)\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=]+);\\s*\\}\\s*\\}",
+      "replace": "{lead}switch ({e}) {\n{lead}case 0:\n{lead}    {v} = {a};\n{lead}    break;\n{lead}case {k}:\n{lead}    {v} = {b};\n{lead}    break;\n{lead}case -1:\n{lead}default:\n{lead}    {v} = {d};\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=]+);\\s*if[ \\t]*\\(\\(?(?P<e>@IDENT@)[ \\t]*!=[ \\t]*0\\)?[ \\t]*&&[ \\t]*\\((?P=v)[ \\t]*=[ \\t]*(?P<d>-?\\w+),[ \\t]*\\(?(?P=e)[ \\t]*>[ \\t]*0\\)?\\)\\)\\s*\\{\\s*if[ \\t]*\\((?P=e)[ \\t]*!=[ \\t]*(?P<t>(?:\\(s16\\)[ \\t]*)?@IDENT@)\\)\\s*\\{\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=]+);\\s*\\}\\s*\\}",
+      "nearest": "^[ \\t]*if[ \\t]*\\({t}[ \\t]*==[ \\t]*(?P<k>[1-9]\\d*)\\)",
+      "replace": "{lead}switch ({e}) {\n{lead}case 0:\n{lead}    {v} = {a};\n{lead}    break;\n{lead}case {k}:\n{lead}    {v} = {b};\n{lead}    break;\n{lead}case -1:\n{lead}default:\n{lead}    {v} = {d};\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_default_two_case_pick_switch"
+  }
+}

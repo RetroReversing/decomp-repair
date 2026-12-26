@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_staged_arguments_call_in_both_arms",
+  "description": "m2c's three argument locals for one call two arms share, `p = E; q = A; if (.. p ..) { r = K1; } else { ..; q = A; r = K2; p = E; } X = f(p, q, r);`, written as the call in each arm with the values in place, `if (.. E ..) { X = f(E, A, K1); } else { ..; X = f(E, A, K2); }`. The locals are only the argument registers: jump2 merges the two calls again at the `jal`, and each arm's address and mask are its own again. Taken only when none of the three is named after the call. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 4165 -> 4145 (the finished source with the locals back in: 1355 -> 1130, then 0 with m2c_flag_set_in_both_arms_once_after).",
+  "families": [
+    "m2c_staged_arguments_call_in_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<e0>[^;{}\\n]+);\\s*(?P<q>@IDENT@) = (?P<e1>[^;{}\\n]+);\\s*if \\((?P<c0>[^;{}\\n]*)\\b(?P=p)\\b(?P<c1>[^;{}\\n]*)\\)\\s*\\{\\s*(?P<r>@IDENT@) = (?P<k0>-?\\w+);\\s*\\}\\s*else\\s*\\{(?P<body>@BODY@)\\n(?P<in>[ \\t]*)(?P=q) = (?P<f1>[^;{}\\n]+);\\s*(?P=r) = (?P<k1>-?\\w+);\\s*(?P=p) = (?P<f0>[^;{}\\n]+);\\s*\\}\\s*(?P<call>[^;{}\\n()]*?@IDENT@\\()(?P=p), (?P=q), (?P=r)\\);(?![\\s\\S]*\\b(?:(?P=p)|(?P=q)|(?P=r))\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c0}({e0}){c1}) {\n{in}{call}{e0}, {e1}, {k0});\n{lead}} else {{body}\n{in}{call}{f0}, {f1}, {k1});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_staged_arguments_call_in_both_arms"
+  }
+}

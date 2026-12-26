@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_arm_call_result_into_tested_local",
+  "description": "A call's result tested against a constant, `if (v == K) { t = g(..); .. t & 8 .. }`, whose arm m2c keeps the next call's result in a local of its own while `v` is not read again: both results in the one local, `if (v == K) { v = g(..); .. v & 8 .. }`. The two values then share the saved register the target has for both (`sra $s1, $v0, 24` after each `jal`), though the first does not live across a call. Case: a 308-instruction N64 briefing-message loop (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2) whose m2c draft goes 7719 -> 0 with its companions of the same pull request; this step 310 -> 0, the last one.",
+  "families": [
+    "m2c_arm_call_result_into_tested_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*if \\((?:\\(s16\\) ?)?(?P<v>temp_\\w+) == (?P<k>\\d+)\\)\\s*\\{\\s*)(?P<t>temp_\\w+) = (?P<call>@IDENT@\\([^;{}\\n]*\\));(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{t} = "
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{head}{v} = {call};",
+      "required": true,
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?<![\\w>.])(?<!s8 )(?<!s16 )(?<!s32 )(?<!u8 )(?<!u16 )(?P<t>@SAME:t@)\\b(?! = )",
+      "replace": "{same:v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_arm_call_result_into_tested_local"
+  }
+}
