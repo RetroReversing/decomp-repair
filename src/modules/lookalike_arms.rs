@@ -1,8 +1,8 @@
 //! Rust-only repair: a look-alike's C carried over to the arms of the open function it covers.
 //!
-//! The app appends look-alikes to `callees` (the matched C of the callees), each as a whole file between
-//! `/* look-alike NAME */` and `/* look-alike end */`: functions of the same game whose code is a run of this one's, or a
-//! near twin with a closer source. m2c's draft of an open function never says what its look-alike's C already does, and
+//! The app appends look-alikes to `callees` (the matched C of the callees), each a line `//| look-alike NAME` and its
+//! whole file with `//| ` before every line (a comment, so the families that read the callees' C never see it): functions
+//! of the same game whose code is a run of this one's, or a near twin with a closer source. m2c's draft of an open function never says what its look-alike's C already does, and
 //! its spelling (which local holds the handle, which helper is inlined) is what the last hundreds of points hang on.
 //!
 //! - The whole body: the look-alike's file goes above the function, itself as a `static inline`, and an arm (or the
@@ -54,12 +54,17 @@ fn says(t: &str, word: &str) -> bool {
 
 /// The look-alikes' (name, file) in the callees' text.
 fn donors(callees: &str) -> Vec<(String, String)> {
-    let t = cs(callees);
-    finditer(&re(r"/\* look-alike (\w+) \*/\n([\s\S]*?)\n/\* look-alike end \*/"), &t, 0, t.len())
-        .iter()
-        .map(|m| (text(group(&t, m, 1)), text(group(&t, m, 2))))
-        .take(MAX_DONORS)
-        .collect()
+    let mut out: Vec<(String, String)> = vec![];
+    for line in callees.lines() {
+        if let Some(name) = line.strip_prefix("//| look-alike ") {
+            out.push((name.trim().to_string(), String::new()));
+        } else if let (Some(code), Some(last)) = (line.strip_prefix("//|"), out.last_mut()) {
+            last.1.push_str(code.strip_prefix(' ').unwrap_or(code));
+            last.1.push('\n');
+        }
+    }
+    out.truncate(MAX_DONORS);
+    out
 }
 
 /// Every `if (TEST) ARM` of a body: the test squeezed, and the arm's span (without its braces).
@@ -443,7 +448,7 @@ mod tests {
     use super::*;
 
     fn run(source: &str, donor: &str) -> Vec<(String, String)> {
-        variants(&cs(source), &cs("f"), &[], &cs(&format!("s32 other(void) {{ return 1; }}\n/* look-alike g */\n{donor}\n/* look-alike end */")))
+        variants(&cs(source), &cs("f"), &[], &cs(&format!("s32 other(void) {{ return 1; }}\n//| look-alike g\n//| {}", donor.replace('\n', "\n//| "))))
             .into_iter()
             .map(|(f, t)| (text(&f), text(&t)))
             .collect()
