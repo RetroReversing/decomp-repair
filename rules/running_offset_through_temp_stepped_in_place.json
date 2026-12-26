@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "running_offset_through_temp_stepped_in_place",
+  "description": "A running offset moved twice in one pass through a temporary, `a = p + v; ..a..; p = a + w;` (m2c names the sum between two calls), written as the two steps of the offset itself: `p += v; ..p..; p += w;`. GCC 2.7.2 then keeps one saved register through the pass (`addu $s1, $s1, $v1` twice) and the order of the steps is the source's. KMC GCC 2.7.2 -O2, a text wrapping loop of an N64 game (183 instructions): the last step, 15 -> 0.",
+  "families": [
+    "running_offset_through_temp_stepped_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<mid>[^{}]*?;[ \\t]*\\n)[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?P=a)[ \\t]*\\+[ \\t]*(?P<w>@IDENT@)[ \\t]*;(?!(?:(?!\\b(?P=a)\\b)[\\s\\S])*\\b(?P=a)\\b(?![ \\t]*=[^=]))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{i}{p} += {v};\n{mid}{i}{p} += {w};",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "a"
+      ]
+    }
+  ],
+  "children": {
+    "all": "running_offset_through_temp_stepped_in_place"
+  }
+}

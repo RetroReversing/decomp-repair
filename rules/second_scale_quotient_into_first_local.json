@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "second_scale_quotient_into_first_local",
+  "description": "Two sizes turned into scales, the second one's quotient computed before the first's from the local that is also stored (`t2 = (f32) v / 55.0f; G = v; t1 = (f32) W / 60.0f; .. t1 ..; u = C; u -= (s32) (2.0f * t2); C = u; .. t2 ..`), as the source had it: one float local, the second quotient taken from the stored global after the first scale's last use, and the global stepped with `-=`. GCC 2.7.2 then has both scales in one register (`div.s $f12`, twice) and loads the stepped global after the first scale's stores. KMC GCC 2.7.2 -O2, a text box layout of an N64 game (183 instructions), after scaled_reciprocal_in_place (1265).",
+  "families": [
+    "second_scale_quotient_into_first_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*f32[ \\t]*\\)[ \\t]*(?P<v>@IDENT@)[ \\t]*/[ \\t]*(?P<k>[0-9.]+f?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n(?P<first>[ \\t]*(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*f32[ \\t]*\\)[^{}]*?;[ \\t]*\\n)(?P<f>[ \\t]*do\\s*\\{[ \\t]*\\n)?[ \\t]*(?P<u>@IDENT@)[ \\t]*=[ \\t]*(?P<c>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=u)[ \\t]*-=[ \\t]*(?P<x>[^;{}]*?)\\b(?P=b)\\b(?P<y>[^;{}]*);[ \\t]*\\n[ \\t]*(?P=c)[ \\t]*=[ \\t]*(?P=u)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "first",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "{i}{g} = {v};\n{first}{i}{a} = (f32) {g} / {k};\n{f}{i}{c} -= {x}{a}{y};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){b}\\b",
+          "replace": "{a}",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "b",
+        "u"
+      ],
+      "must_vanish": [
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "second_scale_quotient_into_first_local"
+  }
+}
