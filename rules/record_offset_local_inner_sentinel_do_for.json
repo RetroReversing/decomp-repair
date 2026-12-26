@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "record_offset_local_inner_sentinel_do_for",
+  "description": "A search's byte offset local for a record of a table, `s32 off; off = i * (s32)sizeof(T); (*(T *)((char *)(G) + off)).f ..`, round an inner walk to a zero sentinel written as a guarded do-while, `j = 0; if (X[0].k != 0) { do { BODY j++; } while (X[j].k != 0); }`: every use written as the element `G[i]` and the inner walk as `for (j = 0; X[j].k != 0; j++) { BODY }`. The local keeps the scaled index in one register over the inner loop; the target scales the index again there (`sra` of the shared `sll`, then `sll; addu; sll`). Each half is no better alone: the offset local dropped 545 -> 655, both 0. Case: a KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) N64 set-up function that clears a flag field in a table of records with sub-lists, 93 instructions.",
+  "families": [
+    "record_offset_local_inner_sentinel_do_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:s32|int) (?P<o>@IDENT@);[ \\t]*\\n[ \\t]*(?P=o) = (?P<i>@IDENT@) \\* (?:\\(s32\\)[ ]*)?sizeof\\((?P<T>@IDENT@)\\);[ \\t]*\\n(?P<pre>[^{}]*?)(?P<lead>^[ \\t]*)(?P<j>@IDENT@) = 0;[ \\t]*\\n[ \\t]*if \\((?P<h>[^;{}\\n]*?)\\[0\\](?P<m>[^;{}\\n\\[\\]]*?)\\) \\{\\s*do \\{[ \\t]*\\n(?P<body>@BODY@)^[ \\t]*(?:(?P=j)\\+\\+|(?P=j) \\+= 1|(?P=j) = (?P=j) \\+ 1);\\s*\\} while \\((?P=h)\\[(?P=j)\\](?P=m)\\);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "j"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "pre",
+          "match": "\\(\\*\\({T} \\*\\)\\(\\(char \\*\\)\\((?P<g1>\\w+)\\) \\+ {o}\\)\\)",
+          "replace": "{g1}[{i}]",
+          "optional": true
+        },
+        {
+          "group": "h",
+          "match": "\\(\\*\\({T} \\*\\)\\(\\(char \\*\\)\\((?P<g2>\\w+)\\) \\+ {o}\\)\\)",
+          "replace": "{g2}[{i}]"
+        },
+        {
+          "group": "body",
+          "match": "\\(\\*\\({T} \\*\\)\\(\\(char \\*\\)\\((?P<g3>\\w+)\\) \\+ {o}\\)\\)",
+          "replace": "{g3}[{i}]",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "o"
+      ],
+      "replace": "{pre}{lead}for ({j} = 0; {h}[{j}]{m}; {j}++) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "record_offset_local_inner_sentinel_do_for"
+  }
+}
