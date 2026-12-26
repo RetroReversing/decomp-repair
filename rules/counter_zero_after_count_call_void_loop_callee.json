@@ -1,0 +1,74 @@
+{
+ "schema": 1,
+ "id": "counter_zero_after_count_call_void_loop_callee",
+ "description": "m2c writes a loop counter's zero where the target's scheduler left it, before the stores and the call that returns the loop's count (`i = 0; *b = 0; *a = 0; n = count(x); if (n > 0) { do { get(x, i, &p); ...`), and gives the callee in the loop a return type nobody reads. The source is `n = count(x); for (i = 0; i < n; i++) { get(..`: the zero goes behind the call, where cse and the prologue's saves see the call first, and the loop's callee is `void` (a result register set by an unread result is live at the loop's head for the scheduler: hypothesis). A searched best's stand-in for the parameter's own sign extension, `t = arg0 << 16;` read as `(s16)(t >> 16)`, goes in the same edit. Neither half is enough: from m2c's draft the zero alone 430 -> 90, void alone 430, both 0; from the searched best (190) the zero alone 400, the zero and the parameter 90, all three 0. Case: a 48-instruction N64 function that sums two halfwords of each record a call hands back (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32).",
+ "families": [
+  "counter_zero_after_count_call_void_loop_callee"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 64,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n(?P<mid>[^{}()]*?)(?P<call>(?P=lead)(?P<n>@IDENT@) = @IDENT@\\((?P<args>[^;{}\\n]*)\\);[ \\t]*\\n)(?P<head>(?P=lead)if \\((?P=n) > 0\\) \\{[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*)(?P<f>@IDENT@)(?=\\([^;{}\\n]*\\);)",
+   "required": true,
+   "where": [
+    {
+     "declared_type": {
+      "group": "c",
+      "kind": "integer"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "mid",
+      "word": "{c}"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "args",
+      "word": "{c}"
+     }
+    }
+   ],
+   "replace": "{mid}{call}{lead}{c} = 0;\n{head}{f}"
+  },
+  {
+   "in": "declarations",
+   "match": "^(?P<ex>(?:extern[ \\t]+)?)(?:M2C_UNK |s32 |void \\*)@SAME:f@\\((?P<pr>[^;{}\\n]*)\\);",
+   "companion": true,
+   "replace": "{ex}void {same:f}({pr});"
+  },
+  {
+   "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<a>@PARAM0@) << (?:16|0x10);[ \\t]*\\n",
+   "companion": true,
+   "where": [
+    {
+     "declared_as": {
+      "group": "a",
+      "type": "s16"
+     }
+    }
+   ],
+   "substitute": [
+    {
+     "region": "after",
+     "match": "\\(s16\\) ?\\({t} >> (?:16|0x10)\\)",
+     "replace": "{a}"
+    }
+   ],
+   "must_vanish": [
+    "t"
+   ],
+   "drop_unused": [
+    "t"
+   ],
+   "replace": ""
+  }
+ ],
+ "children": {
+  "all": "counter_zero_after_count_call_void_loop_callee"
+ }
+}
