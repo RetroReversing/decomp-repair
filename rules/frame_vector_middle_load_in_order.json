@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "frame_vector_middle_load_in_order",
+  "description": "A frame vector whose middle element is loaded and whose outer ones are zero, set as `v[0] = 0; v[2] = 0; v[1] = E;`, written in index order. GCC 2.7.2's scheduler then puts the last zero store after the load, beside the call's arguments (`sw $zero, 0x38($sp); lw $v0, 0x28($s1); addiu ..; sw $zero, 0x40($sp); jal; sw $v0, 0x3c($sp)`), where the other order stores both zeros before it. Every site in one child. Case: a 305-instruction N64 camera controller with three such vectors (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 180 -> 0.",
+  "families": [
+    "frame_vector_middle_load_in_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<first>[ \\t]*(?P<v>@IDENT@)\\[0\\] = 0;[ \\t]*\\n)(?P<last>[ \\t]*(?P=v)\\[2\\] = 0;[ \\t]*\\n)(?P<middle>[ \\t]*(?P=v)\\[1\\] = [^;=\\n]*[(>*][^;=\\n]*;[ \\t]*\\n)",
+      "replace": "{first}{middle}{last}"
+    }
+  ],
+  "children": {
+    "all": "frame_vector_middle_load_in_order"
+  }
+}
