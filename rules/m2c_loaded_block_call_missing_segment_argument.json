@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_loaded_block_call_missing_segment_argument",
+  "description": "A second argument m2c drops because the callee's matched C takes one: a loaded block is stored to its global, tested and handed on, `G = x; if (x != 0) { f(x); ..`, where the target forms a ROM segment's address in $a1 right before that call (`sw $v0, %lo(G)($at); beqz; ..; lui $a1, %hi(D_H); addiu $a1, $a1, %lo(D_H); jal f; move $a0, $v0`): `f(x, D_H);`, the callee's prototype given the parameter. The symbol is written with its address in eight digits, since the same address usually ends the size of the load above and the source had two linker symbols there. Case: a 58-instruction N64 sound bank loader (KMC GCC 2.7.2 -G0 -mips3 -O2), two such calls: 982 -> 882, then 0 with rom_address_difference_second_name.",
+  "families": [
+    "m2c_loaded_block_call_missing_segment_argument"
+  ],
+  "order": 64,
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>^[ \\t]*(?P<g>@IDENT@) = (?P<x>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P=x) != (?:0|NULL)\\) \\{[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P=x))\\);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^sw \\$v0, %lo\\({g}\\)\\(\\$at\\)\\n(?:beqz?l? .*\\n.*\\n)?lui \\$a1, %hi\\(D_0*(?P<h>[1-9A-F][0-9A-F]{4,6})\\)\\naddiu \\$a1, \\$a1, %lo\\(D_0*(?P=h)\\)\\njal \\S+\\n(?:addu|move) \\$a0, \\$v0"
+        }
+      ],
+      "replace": "{pre}, (void *) D_{=hex(h):08X});",
+      "declare_above": "extern char D_{=hex(h):08X}[];"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern )?\\w+ \\**)(?P<f>@SAME:f@)\\((?P<t>s32|void \\*|M2C_UNK|)\\);",
+      "replace": "{lead}{f}();"
+    }
+  ],
+  "children": {
+    "all": "m2c_loaded_block_call_missing_segment_argument"
+  }
+}
