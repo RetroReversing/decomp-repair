@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "float_product_temp_into_difference",
+  "families": [
+    "float_product_temp_into_difference"
+  ],
+  "description": "One product of a cross product that m2c names because its register is read late, `t = v * w[1]; .. stores ..; out[0] = (len * w[2]) - t;`, written where it is used: `out[0] = (len * w[2]) - (v * w[1]);`. A named local is set before the stores between and is live across them, so global.c gives the neighbouring products each other's registers. Only when nothing between writes its operands and nothing reads it again. pure_temp_inline and expression_inline do not take a product read past stores. KMC GCC 2.7.2 -O2, a cursor-to-ray function: 35 -> 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<a>@IDENT@) \\* (?P<b>(?P<arr>@IDENT@)\\[\\w+\\]);[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=t)\\b|\\b(?P=a) =|\\b(?P=arr)\\[\\d\\] =)[^{}])*?) (?P<op>[-+]) (?P=t);(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|f64|float|double"
+          }
+        }
+      ],
+      "replace": "{mid} {op} ({a} * {b});"
+    }
+  ],
+  "children": {
+    "all": "float_product_temp_into_difference"
+  }
+}
