@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "stage_int_cast_before_float_sub",
+  "description": "Stage the integer truncation into the destination local before subtracting a floating-point term: `y = (s32)((s32)expr - rhs);` -> `y = (s32)expr; y = (s32)(y - rhs);`. Under KMC GCC 2.7.2 -O2 -g, keeping the truncated value in `y` allocates `y` to a callee-saved register (`mfc1 $s1, $f8; mtc1 $s1, $f0`) instead of a scratch register, freeing register allocation around it.",
+  "families": [
+    "stage_int_cast_before_float_sub"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 86,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s",
+        "trunc.w.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "cvt.d.w",
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*\\(\\s*(?P<cast>s32|int)\\s*\\)\\s*\\(\\s*\\(\\s*(?P=cast)\\s*\\)\\s*(?P<expr>[^;\\n{}]+?)\\s+-(?!>)\\s+(?P<rhs>[^;\\n{}]+?)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{dst}"
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = ({cast}){expr:strip};\n{lead}{dst} = ({cast})({dst} - {rhs:strip});"
+    }
+  ],
+  "children": {
+    "all": "stage_int_cast_before_float_sub"
+  }
+}
