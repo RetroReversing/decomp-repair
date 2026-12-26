@@ -233,6 +233,7 @@ pub fn structure(mut body: Vec<S>) -> Vec<S> {
     for _ in 0..40 {
         let before = body.clone();
         name_jumps(&mut body, &mut named);
+        copy_case_tails(&mut body);
         goto_loops(&mut body);
         let none = Falls::default();
         tidy(&mut body, &none);
@@ -326,6 +327,9 @@ fn goto_loops(body: &mut Vec<S>) {
         let mut inside: Vec<S> = body[p + 1..=q].to_vec();
         if breaks(&inside) || continues(&inside) {
             continue; // those of a loop around this one
+        }
+        if inside.iter().any(|s| matches!(s, S::Case(_) | S::Default)) {
+            continue; // a tail the cases of a `switch` share
         }
         if !to_continue(&mut inside, &l) {
             continue;
@@ -685,6 +689,50 @@ fn copy_endings(body: &mut Vec<S>) {
     lists(body, &mut |l| seek(l));
     let Some((l, run)) = found else { return };
     run_for_goto(body, &l, &run);
+}
+
+/// `case 4: ... L: A; goto M; case 5: ... goto L;`: the tail two cases share (cross-jumping), written out in each.
+fn copy_case_tails(body: &mut Vec<S>) {
+    let mut all: BTreeMap<String, usize> = BTreeMap::new();
+    each(body, &mut |s| {
+        if let S::Goto(l) = s {
+            *all.entry(l.clone()).or_default() += 1;
+        }
+    });
+    fn find(b: &mut Vec<S>, all: &BTreeMap<String, usize>) -> Option<(String, Vec<S>)> {
+        for s in b.iter_mut() {
+            if let S::Switch(_, b) = s {
+                for k in 0..b.len() {
+                    let S::Label(l) = &b[k] else { continue };
+                    let own = gotos(b, l);
+                    let n = (k + 1..b.len()).find(|&n| ends(&b[n..=n]) || matches!(b[n], S::Label(_) | S::Case(_) | S::Default | S::Decl(_)));
+                    let Some(n) = n.filter(|&n| own > 0 && all.get(l) == Some(&own) && ends(&b[n..=n])) else { continue };
+                    let run = b[k + 1..=n].to_vec();
+                    let mut plain = true;
+                    each(&run, &mut |s| plain &= !matches!(s, S::Label(_) | S::Loop(_) | S::Switch(..)));
+                    // `break` leaves the switch from any of its cases, but not from a loop or a switch in one
+                    let mut held = false;
+                    if breaks(&run) || continues(&run) {
+                        each(b, &mut |s| held |= matches!(s, S::Loop(_) | S::Do(..) | S::Switch(..)) && mentions_goto(s, l));
+                    }
+                    if plain && !held && gotos(&run, l) == 0 && size(&run) <= TAIL && size(&run) * own <= COPIES {
+                        let l = l.clone();
+                        b.remove(k);
+                        return Some((l, run));
+                    }
+                }
+            }
+            for x in bodies_mut(s) {
+                if let Some(f) = find(x, all) {
+                    return Some(f);
+                }
+            }
+        }
+        None
+    }
+    if let Some((l, run)) = find(body, &all) {
+        run_for_goto(body, &l, &run);
+    }
 }
 
 /// Each `goto l` as the run of statements.

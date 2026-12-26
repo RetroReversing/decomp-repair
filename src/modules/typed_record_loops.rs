@@ -797,6 +797,45 @@ fn say_widths(body: &mut Vec<S>, cx: &Cx, asm: &str) {
     map_body(body, &mut |e| go(e, cx, &by));
 }
 
+/// `s32 *p = &D; ... p += 0x15;` where the target adds 0x15: `p` walks bytes, and m2c only guessed at words. So do its copies.
+fn byte_cursors(body: &[S], cx: &mut Cx, asm: &str) {
+    // `addiu $t0, $t0, 0x15`
+    let mut steps = BTreeSet::new();
+    for line in asm.lines() {
+        let Some(at) = line.find("addiu ") else { continue };
+        if let [d, a, k] = line[at + 6..].split(',').map(|x| x.trim()).collect::<Vec<_>>()[..] {
+            if d == a && d != "$sp" {
+                steps.extend(number(k));
+            }
+        }
+    }
+    let word = |cx: &Cx, n: &str| cx.vars.get(n).map_or(false, |t| t.ptr == 1 && t.dims.is_empty() && matches!(t.base.as_str(), "s32" | "M2C_UNK"));
+    let mut found = Names::new();
+    each_expr(body, &mut |e| {
+        let E::Asg("+=", p, k) = e else { return };
+        if let (E::Id(p), E::Num(k, _)) = (&**p, &**k) {
+            if word(cx, p) && k % 4 != 0 && steps.contains(k) && !steps.contains(&(k * 4)) {
+                found.insert(p.clone());
+            }
+        }
+    });
+    if found.is_empty() {
+        return;
+    }
+    each_expr(body, &mut |e| {
+        if let E::Asg("=", a, b) = e {
+            if let (E::Id(a), E::Id(b)) = (&**a, &**b) {
+                if found.contains(b) && word(cx, a) && !cx.func_params.contains(a) {
+                    found.insert(a.clone());
+                }
+            }
+        }
+    });
+    for n in found {
+        cx.vars.insert(n, Ty::to("s8"));
+    }
+}
+
 /// The symbols whose address the target adds something to: `lui $at, %hi(X); addu $at, $at, $s0; lw $v0, %lo(X)($at)`.
 fn indexed(asm: &str) -> Names {
     let mut out = Names::new();
@@ -1062,6 +1101,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     body.extend(lift(func.body.clone(), &mut decls)?);
     let mut body = plain_loops(body);
     settle(&mut body, &cx);
+    byte_cursors(&body, &mut cx, asm);
     say_addresses(&mut body, &cx, asm);
     say_widths(&mut body, &cx, asm);
     say_words(&mut body, &cx, asm);
@@ -1153,7 +1193,7 @@ fn carry_fixed(body: &mut Vec<S>, cx: &Cx, keep: &Names) {
         let (1, Some(v)) = (k, v) else { continue };
         let l = cx.lin(&v);
         let symbol = l.t.len() == 1 && l.t[0].1 == 1 && matches!(&l.t[0].0, E::Un("&", x) if matches!(&**x, E::Id(g) if !cx.is_local(g)));
-        if !symbol || !carried(cx, &n, &v, keep) || cx.func_params.contains(&n) {
+        if !(symbol || l.constant().is_some()) || !carried(cx, &n, &v, keep) || cx.func_params.contains(&n) {
             continue;
         }
         let by = as_type(cx, &n, &v);
@@ -3541,5 +3581,65 @@ block_2:
             assert!(one.contains(part), "{part}: {one}");
         }
         assert!(!one.contains("goto") && !one.contains("block_2"), "{one}");
+    }
+
+    /// m2c's `s32 *` steps by 5 where the target adds 5 bytes; two cases share a tail, and jump to the loop's step block.
+    #[test]
+    fn cases_sharing_a_tail_in_a_goto_loop() {
+        let source = r#"extern s8 D_80200000;
+extern s32 D_80200040;
+extern s32 D_80200060;
+extern s32 D_80200080;
+void func_2(s32, s32);
+void func_1(void) {
+    s32 *var_s0;
+    s32 *var_s1;
+    s32 var_a0;
+    s32 var_s2;
+    s32 temp_t0;
+    s32 var_s4;
+
+    if (D_80200080 > 0) {
+        var_s0 = &D_80200000;
+        var_s1 = &D_80200040;
+        var_s2 = 0;
+        var_s4 = 1;
+loop_2:
+        switch (*var_s1) {
+        case 1:
+            var_a0 = *(s8 *)((s8 *)var_s0 + 1);
+block_5:
+            func_2(var_a0, var_s4);
+            goto block_9;
+        case 2:
+            var_a0 = *(s8 *)((s8 *)var_s0 + 2);
+            goto block_5;
+        case 3:
+            func_2(0, 0);
+            goto block_9;
+        }
+block_9:
+        temp_t0 = var_s2 + 1;
+        var_s0 += 5;
+        var_s1 = (s32 *)((s8 *)var_s1 + 4);
+        var_s4 += 3;
+        var_s2 = temp_t0;
+        if (temp_t0 < D_80200080) {
+            goto loop_2;
+        }
+    }
+}
+"#;
+        let asm = "/* 0 80200100 00000000 */ addiu $s0, $s0, 0x5
+/* 4 80200104 00000000 */ addiu $s1, $s1, 0x4
+/* 8 80200108 00000000 */ addiu $s4, $s4, 0x3
+";
+        let made: Vec<String> = variants(&cs(source), &cs("func_1"), &[], &cs(asm)).into_iter().map(|(_, t)| t.into_iter().collect()).collect();
+        let one = made.first().unwrap_or_else(|| panic!("none"));
+        for part in ["for (var_s2 = 0; var_s2 < D_80200080; var_s2++)", "switch (D_80200040[var_s2])", "D_80200000[var_s2].unk1", "D_80200000[var_s2].unk2", "var_s2 * 3 + 1"] {
+            assert!(one.contains(part), "{part}: {one}");
+        }
+        assert!(!one.contains("block_5") && !one.contains("loop_2"), "{one}");
+        assert_eq!(one.matches("func_2(var_a0").count(), 2, "{one}");
     }
 }
