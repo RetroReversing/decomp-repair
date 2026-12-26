@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "member_rows_stepped_as_records_in_header",
+  "description": "A counted loop that reads one row of a member array on each pass, `for (i = 0; i < N; i++) { .. p->rows[i][k].x .. }`, through a pointer to records that each hold a row, set and stepped in the loop's header: `for (i = 0, row = (void *) p->rows; i < N; i++, row++) { .. row->t[k].x .. }`. GCC 2.8.1 then keeps the row's address in a register stepped by the row's size and adds `k * size` to it; the flat pointer `row[k]` has the operands of that addu the other way round. Every use of the row in one child; `p` is a local the loop doesn't set. Case: a trail renderer of an N64 kart racer (SN GCC 2.8.1 -O2), on its typed draft: 3713 -> 1677.",
+  "families": [
+    "member_rows_stepped_as_records_in_header"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P<c>[^;{}\\n]+); (?P=i)\\+\\+\\) \\{(?=(?:(?!\\n(?P=l)\\})[\\s\\S])*?\\b(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P=i)\\]\\[)(?!(?:(?!\\n(?P=l)\\})[\\s\\S])*?(?:(?:\\+\\+|--|&) ?(?:(?P=p)|(?P=i))\\b(?!->)|(?<![\\w.>])(?:(?P=p)|(?P=i)) ?(?:[-+*/|&]?=[^=]|\\+\\+|--)))(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\n[ \\t]+\\w+ \\*{p}(?: = [^;]*)?;"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{p}->{m}\\[{i}\\]\\[",
+          "replace": "{m}_row->t["
+        }
+      ],
+      "replace": "{l}{\n{l}struct { __typeof__({p}->{m}[0]) t; } *{m}_row;\n{l}for ({i} = 0, {m}_row = (void *) {p}->{m}; {c}; {i}++, {m}_row++) {{body}}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "member_rows_stepped_as_records_in_header"
+  }
+}
