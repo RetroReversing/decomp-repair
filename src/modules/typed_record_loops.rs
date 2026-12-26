@@ -3549,6 +3549,7 @@ fn child(source: &[char], p: &mut Prepared, body: &[S], o: Options) -> Option<(T
         read_again(&mut body, &p.cx, &p.keep);
         let keep = p.keep.union(&p.held).cloned().collect();
         inline_single(&mut body, &p.cx, &keep);
+        guards_in_loops(&mut body, &p.cx);
     }
     both_tests(&mut body);
     to_the_end(&mut body);
@@ -6246,6 +6247,17 @@ void func_1(s32 arg0) {
         assert!(made.iter().any(|t| t.contains("func_2(D_80010000[arg0].unkC, D_80010000[arg0].unk14);") && t.contains("D_80020000 = D_80010000[arg0].unk4;") && t.contains("func_2(D_80010000[arg0].unk16, 1);")), "{made:#?}");
     }
     /// A place in a ring counted on in copies of one register, tested by its own name; a tail that counts down.
+    #[test]
+    fn the_search_loop_has_its_own_first_test() {
+        let source = "typedef unsigned int u32; typedef int s32; typedef signed char s8;\nextern s32 *gRecs; extern u32 gN;\ns32 func_1(s32 cur) {\n    s32 *p;\n    u32 i;\n    if (cur == 0) {\n        i = 0;\n        if (gN != 0) {\n            p = gRecs;\nloop_55:\n            i += 1;\n            if ((*(s32 *)((s8 *)p + 4) == 0) || (*(s32 *)((s8 *)p + 0) == 0)) {\n                p += 23;\n                if (i < (u32) gN) {\n                    goto loop_55;\n                }\n            } else {\n                *(s32 *)((s8 *)p + 8) = 1;\n            }\n        }\n    }\n    return cur;\n}\n";
+        let out = run(source, "");
+        let want = "for (i = 0; i < (u32) gN; i++) {";
+        let inside = format!("    if (cur == 0) {{\n        {want}\n            if (gRecs[i].unk4 != 0 && gRecs[i].unk0 != 0) {{");
+        assert!(out.iter().any(|t| t.contains(&inside)), "{}", out.join("\n"));
+        let early = format!("    if (cur != 0) {{\n        return cur;\n    }}\n    if (gN == 0) {{\n        return cur;\n    }}\n    p = (Rec_p *) gRecs;\n    {want}\n");
+        assert!(out.iter().any(|t| t.contains(&early)), "{}", out.join("\n"));
+    }
+
     #[test]
     fn a_position_is_one_local_and_a_count_down_stays_one() {
         let source = r#"extern u8 gFree[];

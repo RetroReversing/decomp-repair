@@ -1066,7 +1066,13 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
                         }
                     }
                 }
-                let made = one_loop(b, cx, guard, &mut out);
+                // `if (n == 0) { return v; }` just above: the loop starts with the test known as well
+                let left = out.iter().rev().find(|s| !matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v)));
+                let left = match left {
+                    Some(S::If(c, a, e)) if e.is_empty() && matches!(a.last(), Some(S::Return(_))) => Some(canon(&not(c), cx)),
+                    _ => None,
+                };
+                let made = one_loop(b, cx, left.as_deref().or(guard), &mut out);
                 out.push(made);
                 out.extend(past);
             }
@@ -1091,17 +1097,9 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
                 }
                 let a = write_loops(a, cx, Some(&g));
                 let b = write_loops(b, cx, Some(&canon(&not(&c), cx)));
-                // if (0 < n) { for (i = 0; i < n; i++) ... }: the loop has the test
-                if b.is_empty() {
-                    if let Some(S::For(Some(E::Asg(_, x, v)), Some(t), _, _)) = a.last() {
-                        let pure_before = a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && !cx.loads(v)));
-                        if let E::Id(n) = &**x {
-                            if pure_before && canon(&known_tests(subst(t.clone(), n, v), cx), cx) == g {
-                                out.extend(a);
-                                continue;
-                            }
-                        }
-                    }
+                if b.is_empty() && first_test(&a, &g, cx) {
+                    out.extend(a);
+                    continue;
                 }
                 out.push(S::If(c, a, b));
             }
@@ -1113,6 +1111,42 @@ pub fn write_loops(body: Vec<S>, cx: &Cx, guard: Option<&str>) -> Vec<S> {
         }
     }
     out
+}
+
+/// `if (0 < n) { for (i = 0; i < n; i++) ... }`: whether the loop that ends `a` tests `g` itself, with nothing before it
+/// that may not run without the test.
+fn first_test(a: &[S], g: &str, cx: &Cx) -> bool {
+    let Some(S::For(Some(E::Asg(_, x, v)), Some(t), _, _)) = a.last() else { return false };
+    let E::Id(n) = &**x else { return false };
+    a[..a.len() - 1].iter().all(|s| matches!(s, S::Expr(E::Asg("=", x, v)) if matches!(**x, E::Id(_)) && pure(v) && !cx.loads(v)))
+        && canon(&known_tests(subst(t.clone(), n, v), cx), cx) == g
+}
+
+/// The guards of loops once more: what stood between a test and its loop (`p = gTable;`) is now read where it is used.
+pub fn guards_in_loops(body: &mut Vec<S>, cx: &Cx) {
+    let mut k = 0;
+    while k < body.len() {
+        for b in bodies_mut(&mut body[k]) {
+            guards_in_loops(b, cx);
+        }
+        if matches!(&body[k], S::If(c, a, b) if b.is_empty() && first_test(a, &canon(c, cx), cx)) {
+            let S::If(_, a, _) = body.remove(k) else { unreachable!() };
+            let n = a.len();
+            body.splice(k..k, a);
+            k += n - 1;
+        }
+        // if (n == 0) { return v; } for (i = 0; i < n; i++) { .. } return v;
+        let same = |b: &[S], v: &S| matches!(b, [r @ S::Return(_)] if r == v);
+        if matches!(&body[k], S::If(_, a, b) if b.is_empty() && a.len() == 1 && matches!(a[0], S::Return(_))) {
+            let to = (k + 1..body.len()).find(|&j| !matches!(body[j], S::Expr(E::Asg("=", ..)))).unwrap_or(k);
+            let S::If(c, a, _) = &body[k] else { unreachable!() };
+            if to > k && body.get(to + 1).map_or(false, |v| same(a, v)) && first_test(&body[k + 1..=to], &canon(&not(c), cx), cx) {
+                body.remove(k);
+                continue;
+            }
+        }
+        k += 1;
+    }
 }
 
 /// A pointer's `!= end`, now the counter's own `i != 4`: `i < 4` when it counts up to there by one.
