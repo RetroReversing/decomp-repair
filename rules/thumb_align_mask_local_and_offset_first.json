@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "thumb_align_mask_local_and_offset_first",
+  "description": "A range rounded to a power of two, `a = x & ~0xFFF; n = ((x + len + 0xFFF) & ~0xFFF) - a;`, and the offset `(x - a)` used later: the source kept the mask in a local (`mask = 0xFFF`, so the compiler builds `~mask` with `mvns` and reuses `mask` for the add) and computed the offset before the size. gcc-3.0-gba -Os, a flash writer: 2550 -> 2260 with the mask, 0 with the offset computed first.",
+  "families": [
+    "thumb_align_mask_local_and_offset_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "mvns",
+        "mvn"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<x>@IDENT@) & ~(?P<k>0x[0-9A-Fa-f]*F+);\\n[ \\t]*(?P<b>@IDENT@) = \\(\\((?P<s>[^;{}]*?) \\+ (?P=k)\\) & ~(?P=k)\\) - (?P=a);(?P<mid>[\\s\\S]*?)\\((?P=x) - (?P=a)\\) \\+ (?P<t>@IDENT@)",
+      "replace": "{lead}u32 round_mask = {k};\n{lead}{a} = {x} & ~round_mask;\n{lead}u32 round_offset = {x} - {a};\n{lead}{b} = (({s} + round_mask) & ~round_mask) - {a};{mid}{t} + round_offset"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<x>@IDENT@) & ~(?P<k>0x[0-9A-Fa-f]*F+);\\n[ \\t]*(?P<b>@IDENT@) = \\(\\((?P<s>[^;{}]*?) \\+ (?P=k)\\) & ~(?P=k)\\) - (?P=a);",
+      "replace": "{lead}u32 round_mask = {k};\n{lead}{a} = {x} & ~round_mask;\n{lead}{b} = (({s} + round_mask) & ~round_mask) - {a};"
+    }
+  ],
+  "children": {
+    "all": "thumb_align_mask_local_and_offset_first"
+  }
+}
