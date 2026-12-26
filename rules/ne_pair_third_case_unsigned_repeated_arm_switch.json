@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ne_pair_third_case_unsigned_repeated_arm_switch",
+  "description": "m2c's ladder for a three-case switch on an unsigned value whose first two cases run the same statements, `if (!(((t = E) != 1) && (t != 0))) { Y } else { k = 3; if (t != k) { } else if (C) { X } }` (or the same test with its arms the other way round), as `switch ((u32) E) { case 0: Y break; case 1: Y break; case 3: if (C) { X } break; }`. GCC 2.7.2 gives adjacent labels that share an arm one range node (group_case_nodes) and tests it with `slti`/`sltiu`; the target's `beq 1; beqz; beq 3; j end` has a node a value, so the source wrote the arm out for each and cross-jumping merged the copies. Signed, the tree tests `slti 2` between them. Case: a 122-instruction N64 camera updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1005 -> 345; one shared arm 600 (unsigned) or 700 (signed), two signed arms 670.",
+  "families": [
+    "ne_pair_third_case_unsigned_repeated_arm_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 58,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(!\\(\\(\\((?P<t>@IDENT@) = (?P<v>M2C_FIELD@PARENS@|@IDENT@)\\) != (?P<a>\\d+)\\) && \\((?P=t) != (?P<b>\\d+)\\)\\)\\) \\{(?P<y>@BODY@)\\}\\s*else \\{\\s*(?:(?P<k>@IDENT@) = (?P<c>\\d+);\\s*if \\((?P=t) != (?P=k)\\)) \\{\\s*\\}\\s*else if (?P<x>@PARENS@ \\{@BODY@\\})\\s*\\}",
+      "replace": "{lead}switch ((u32) {v}) {\n{lead}case {b}:{y}\n{lead}    break;\n{lead}case {a}:{y}\n{lead}    break;\n{lead}case {c}:\n{lead}    if {x}\n{lead}    break;\n{lead}}",
+      "where": [
+        {
+          "asm_matches": "^beql? \\$\\w+, \\$\\w+, \\S+$"
+        },
+        {
+          "group_compares": {
+            "group": "a",
+            "op": "==",
+            "than": "b",
+            "plus": 1
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<v>@IDENT@) != (?P<a>\\d+)\\) && \\((?P=v) != (?P<b>\\d+)\\)\\) \\{\\s*(?:(?P<k>@IDENT@) = (?P<c>\\d+);\\s*if \\((?P=v) != (?P=k)\\)) \\{\\s*\\}\\s*else if (?P<x>@PARENS@ \\{@BODY@\\})\\s*\\}\\s*else \\{(?P<y>@BODY@)\\}",
+      "replace": "{lead}switch ((u32) {v}) {\n{lead}case {b}:{y}\n{lead}    break;\n{lead}case {a}:{y}\n{lead}    break;\n{lead}case {c}:\n{lead}    if {x}\n{lead}    break;\n{lead}}",
+      "where": [
+        {
+          "asm_matches": "^beql? \\$\\w+, \\$\\w+, \\S+$"
+        },
+        {
+          "group_compares": {
+            "group": "a",
+            "op": "==",
+            "than": "b",
+            "plus": 1
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "ne_pair_third_case_unsigned_repeated_arm_switch"
+  }
+}

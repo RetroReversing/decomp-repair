@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "staged_difference_abs",
+  "description": "An absolute difference whose minuend m2c staged in the result's own local, `v = A; v = v - B; if (v < 0) { v = -v; }`, as `v = abs(A - B);`: written as one expression GCC loads B's operands first and the difference gets a register of its own (abs_idiom alone keeps the staged load, and its register rows). Case: a 122-instruction N64 camera updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 40 points of register rows, 0 with this.",
+  "families": [
+    "staged_difference_abs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "negu",
+        "neg"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>[^;{}=]+);\\s*(?P=v) = (?P=v) - (?P<b>[^;{}=]+);\\s*if \\((?P=v) < 0\\) \\{\\s*(?P=v) = -(?P=v);\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{v} = abs({a} - {b});",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^bltzl? "
+        }
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:int|s32)[ \\t]+abs\\s*\\(",
+    "text": "int abs(int);\n"
+  },
+  "children": {
+    "all": "staged_difference_abs"
+  }
+}
