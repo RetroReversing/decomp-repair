@@ -1,0 +1,45 @@
+{
+ "schema": 1,
+ "id": "narrow_global_bound_test_scaled_index_cached",
+ "description": "A narrow unsigned global tested against a bound and read again as a scaled index in the guarded block, `if ((s32) G < 0x6E) { p = G * 0x6C + base; ... q = (G * 0x6C) + base; }`, read once into an int local declared at the head: `__index_G = G; if (__index_G < 0x6E) { p = __index_G * 0x6C + base; ... }`. m2c names the same register by the global at each use; the compiler then loads the global again for every product and compares the zero-extended load, where the target holds one `lhu` in a register across the block and multiplies that. Every later `G * K` of the function goes through the local, in one child; a statement that updates the global itself (`G += 1;`) is left as it is. Case: a 70-instruction append-a-record routine (SN GCC 2.8.1 -O2 -mfp32), the draft with its 0x50-byte word copy already a struct assignment and its offsets record members: 1760 -> 695.",
+ "families": [
+  "narrow_global_bound_test_scaled_index_cached"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 70,
+ "gate": [
+  {
+   "asm_has": [
+    "lhu",
+    "lbu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)if \\(\\((?:s32|int)\\) ?(?P<g>@IDENT@) < (?P<n>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "u16|u8|unsigned short|unsigned char"
+     }
+    }
+   ],
+   "replace": "{lead}__index_{g} = {g};\n{lead}if (__index_{g} < {n}) {",
+   "declare": "s32 __index_{g};",
+   "substitute": [
+    {
+     "region": "after",
+     "match": "(?<![\\w.>&]){g} \\* (?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\b",
+     "replace": "__index_{g} * {k}"
+    }
+   ]
+  }
+ ],
+ "children": {
+  "all": "narrow_global_bound_test_scaled_index_cached"
+ }
+}
