@@ -32,8 +32,8 @@ pub fn immediates(asm: &str) -> BTreeSet<i64> {
     out
 }
 
-/// m2c adds bytes to typed pointers (`s32 *p; p += 8` steps 8 bytes). Makes every such sum say what it means.
-pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
+/// What each local is set to or stepped by.
+pub fn assigned(body: &[S], cx: &Cx) -> BTreeMap<String, Vec<(bool, E)>> {
     let mut set: BTreeMap<String, Vec<(bool, E)>> = BTreeMap::new();
     each_expr(body, &mut |e| {
         if let E::Asg(op, a, b) = e {
@@ -44,24 +44,32 @@ pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
             }
         }
     });
-    fn grain(l: &Lin, cx: &Cx, set: &BTreeMap<String, Vec<(bool, E)>>, depth: usize) -> i64 {
-        let mut g = l.c.abs();
-        for (a, k) in &l.t {
-            let mut one = 1;
-            if let (E::Id(n), true) = (a, depth > 0) {
-                if let Some(v) = set.get(n) {
-                    one = 0;
-                    for (known, e) in v {
-                        let l = cx.lin(e);
-                        let l = Lin { t: l.t.iter().filter(|t| t.0 != *a).cloned().collect(), c: l.c };
-                        one = gcd(one, if *known { grain(&l, cx, set, depth - 1) } else { 1 });
-                    }
+    set
+}
+
+/// The largest number every value of `l` is a multiple of, as far as the assignments tell.
+pub fn grain(l: &Lin, cx: &Cx, set: &BTreeMap<String, Vec<(bool, E)>>, depth: usize) -> i64 {
+    let mut g = l.c.abs();
+    for (a, k) in &l.t {
+        let mut one = 1;
+        if let (E::Id(n), true) = (a, depth > 0) {
+            if let Some(v) = set.get(n) {
+                one = 0;
+                for (known, e) in v {
+                    let l = cx.lin(e);
+                    let l = Lin { t: l.t.iter().filter(|t| t.0 != *a).cloned().collect(), c: l.c };
+                    one = gcd(one, if *known { grain(&l, cx, set, depth - 1) } else { 1 });
                 }
             }
-            g = gcd(g, k * one);
         }
-        g
+        g = gcd(g, k * one);
     }
+    g
+}
+
+/// m2c adds bytes to typed pointers (`s32 *p; p += 8` steps 8 bytes). Makes every such sum say what it means.
+pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
+    let set = assigned(body, cx);
     let unit = |p: &E, n: &E, minus: bool| -> i64 {
         let z = cx.unit_of(p).unwrap_or(1);
         if z <= 1 {
@@ -69,8 +77,12 @@ pub fn say_bytes(body: &mut Vec<S>, cx: &Cx, immediates: &BTreeSet<i64>) {
         }
         let l = cx.lin(n);
         // m2c counts from a symbol it has no type for in bytes
-        if l.constant().is_none() && matches!(p, E::Un("&", a) if matches!(&**a, E::Id(s) if cx.unit.globals.get(s).map_or(false, |t| t.base == "M2C_UNK" && t.ptr == 0))) {
-            return 1;
+        let untyped = |a: &E| matches!(a, E::Un("&", a) if matches!(&**a, E::Id(s) if cx.unit.globals.get(s).map_or(false, |t| t.base == "M2C_UNK" && t.ptr == 0)));
+        if matches!(p, E::Un(..) | E::Bin(..)) && cx.lin(p).t.iter().any(|(a, k)| *k == 1 && untyped(a)) {
+            return match l.constant() {
+                Some(k) if immediates.contains(&(k * z)) && !immediates.contains(&k) => z,
+                _ => 1,
+            };
         }
         let g = grain(&l, cx, &set, 3);
         if g == 0 || g % z != 0 {

@@ -216,7 +216,12 @@ impl Cx {
         if let E::Un("&", a) = e {
             return self.unit.size(&self.ty(a)?);
         }
-        self.unit.size(&t.inner()?).map(|s| s.max(1))
+        let to = t.inner()?;
+        // GCC counts a `void *` in bytes
+        if to.ptr == 0 && to.dims.is_empty() && to.func.is_none() && to.base == "void" {
+            return Some(1);
+        }
+        self.unit.size(&to).map(|s| s.max(1))
     }
 
     /// Whether every value of `e` fits the narrow type (so a cast to it changes nothing).

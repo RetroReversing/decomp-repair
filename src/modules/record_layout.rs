@@ -254,7 +254,7 @@ impl<'a> Maker<'a> {
                 let same: Vec<&Acc> = accs[k..].iter().filter(|b| b.low == a.low && b.k.is_empty()).collect();
                 let t = self.scalar(&same);
                 // only its address is used, for a call: bytes up to the next member
-                let to = || accs[k..].iter().filter(|b| b.low > a.low).map(|b| b.low).min().or(extent).filter(|n| a.low > 0 && a.low % 4 == 0 && n - a.low >= 4);
+                let to = || accs[k..].iter().filter(|b| b.low > a.low).map(|b| b.low).min().or(extent).filter(|n| a.low > 0 && (a.low % 4 == 0 || a.low == at) && n - a.low >= 4);
                 let t = t.or_else(|| Some(Ty { dims: vec![to()? - a.low], ..Ty::of("u8") }));
                 let Some(t) = t else {
                     k += 1;

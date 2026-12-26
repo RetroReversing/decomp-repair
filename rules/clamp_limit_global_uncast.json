@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "clamp_limit_global_uncast",
+  "description": "A clamp that casts the limit it assigns, `if (G < (s8) x) { v = (s8) G; }`, without the cast: `v = G;`. m2c writes the cast because the clamped value came from a byte; the source assigned the limit as it is, and the compiler that compared it kept it in its register. With the cast KMC GCC 2.7.2 adds a sign extension (`sll; sra`) of the limit and keeps the limit's own load apart. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 288-instruction N64 save-slot loader with two such clamps: 1722 -> 1572.",
+  "families": ["clamp_limit_global_uncast", "clamp_limit_global_uncast_one"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "(?P<head>\\bif \\([ \\t]*(?P<g>@IDENT@)[ \\t]*[<>]=?[ \\t]*(?:\\((?:s8|s16)\\)[ \\t]*)?@IDENT@[ \\t]*\\)[ \\t]*\\{\\s*@IDENT@[ \\t]*=[ \\t]*)\\((?:s8|s16)\\)[ \\t]*(?P=g)[ \\t]*;",
+      "replace": "{head}{g};"
+    }
+  ],
+  "children": {
+    "all": "clamp_limit_global_uncast",
+    "each": { "family": "clamp_limit_global_uncast_one", "when_sites_over": 1, "max": 6 }
+  }
+}
