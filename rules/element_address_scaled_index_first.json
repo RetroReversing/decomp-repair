@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "element_address_scaled_index_first",
+  "description": "A local pointed at one record of a table through a pointer, `Row *row; .. row = &G.rows[G.index];`, with the scaled index first in the sum: `row = (Row *) (G.index * sizeof(Row) + (s32) G.rows);`. GCC writes the subscript's address as base + offset and an integer sum in the order it is given, so the target's `addu` with the shifted index as its first operand comes from the sum (45 -> 0 on an SN GCC 2.8.1 N64 function of 170 instructions, one operand order). The record's type is the one the local is declared with; only a table named by members or a plain name, and an index without a call or a store.",
+  "families": [
+    "element_address_scaled_index_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*(?P<t>[A-Z]\\w*)\\s*\\*\\s*(?P<p>@IDENT@)\\s*;[\\s\\S]*?^[ \\t]*)(?P=p)\\s*=\\s*&\\s*(?P<a>[A-Za-z_][\\w.>-]*)\\[(?P<i>[A-Za-z_][\\w.>-]*)\\]\\s*;",
+      "replace": "{decl}{p} = ({t} *) ({i} * sizeof({t}) + (s32) {a});"
+    }
+  ],
+  "children": {
+    "all": "element_address_scaled_index_first"
+  }
+}
