@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "for_member_array_walked_pointer",
+  "description": "Rewrites a counted `for` loop that indexes a struct's pointer-to-record member (`for (i = 0; i < n; i++) { ... p->elems[i].field ... &p->elems[i].pos ... return &p->elems[i]; }`) to walk a typed pointer local stepped beside the counter (`e = p->elems; for (i = 0; i < n; i++, e++) { ... e->field ... &e->pos ... return e; }`). On KMC GCC 2.7.2 -O2 -g, the indexed form rebuilds `p->elems + i * sizeof(*e)` at every use, whereas the walked pointer produces a basic induction variable (`addiu $s0, $s1, 8` before the loop and `addiu $s0, $s0, 0x14; addiu $s1, $s1, 0x14` at the tail). Complement of `loop_element_address_local_walked_pointer` (which requires a pre-existing `e = &p->elems[i];` local). Case: a 56-instruction N64 spatial search (rainbow-six func_80049F54, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), `3432 -> 0` from `cand_a.c`.",
+  "families": [
+    "for_member_array_walked_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<i>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*(?P<cond>[^;{}]+);[ \\t]*(?P=i)\\+\\+\\)[ \\t]*(?P<open>\\{)(?=(?:(?!\\bfor\\b)[\\s\\S])*?\\b(?P<p>@IDENT@)->(?P<m>@IDENT@)\\[(?P=i)\\])(?P<body>@BODY@)(?P<close>\\})",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<t>[A-Za-z_]\\w*)\\s*\\*"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), (?:0x[1-9A-Fa-f][0-9A-Fa-f]*|[2-9]|\\d{2,})$"
+        }
+      ],
+      "declare": "{type_of:t} *__walk_{m};",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "&{p}->{m}\\[{i}\\]\\.(?P<f>@IDENT@)",
+          "replace": "&__walk_{m}->{f}"
+        },
+        {
+          "group": "body",
+          "match": "&{p}->{m}\\[{i}\\]",
+          "replace": "__walk_{m}"
+        },
+        {
+          "group": "body",
+          "match": "{p}->{m}\\[{i}\\]\\.",
+          "replace": "__walk_{m}->"
+        }
+      ],
+      "replace": "{lead}__walk_{m} = {p}->{m};\n{lead}for ({i} = 0; {cond}; {i}++, __walk_{m}++) {open}{body}{close}"
+    }
+  ],
+  "children": {
+    "all": "for_member_array_walked_pointer"
+  }
+}
