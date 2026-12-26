@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "thumb_countdown_started_in_its_dead_parameter",
+  "description": "A countdown whose start is also scaled, `t = len - 1; shift = t * 4; i = t; while (i != -1) { ...; i--; }`, counted in the parameter the start was read from: `len = t;`, with `len` tested and stepped. A draft that merged both values writes `t = t;`. With a counter local (or one local for both) GCC 3.0 folds the copy away and computes `subs r1, #1` in place; with the parameter the difference keeps a register of its own (`subs r3, r1, #1; lsls r4, r3, #2; adds r1, r3, #0`). The parameter must be read nowhere else. A 39-instruction GBA hex printer (gcc-3.0-gba -Os -mthumb): 370 -> 0.",
+  "families": [
+    "thumb_countdown_started_in_its_dead_parameter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 3005,
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<p>@IDENT@) - 1;[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=p)\\b)[^{}])*?)(?P<l2>[ \\t]*)(?P<n>@IDENT@) = (?P=t);(?![\\s\\S]*?\\b(?P=p)\\b)(?=[\\s\\S]*?\\b(?P=n) != -1\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^subs (?P<d>r[0-7]), (?P<c>r[0-3]), #(?:0x)?0*1\\b[\\s\\S]{0,120}?\\nadds (?P=c), (?P=d), #(?:0x)?0+$"
+        }
+      ],
+      "replace": "{lead}{t} = {p} - 1;\n{mid}{l2}{p} = {t};",
+      "drop_unused": [
+        "n"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){n}\\b",
+          "replace": "{p}"
+        }
+      ]
+    },
+    {
+      "required": true,
+      "present": true,
+      "in": "signature",
+      "match": "\\b@SAME:p@\\b(?=\\s*[,)]|\\s*$)",
+      "replace": "{same:p}"
+    }
+  ],
+  "children": {
+    "all": "thumb_countdown_started_in_its_dead_parameter",
+    "require_all_sites": true
+  }
+}
