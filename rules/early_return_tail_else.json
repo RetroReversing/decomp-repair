@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "early_return_tail_else",
-  "description": "An arm that ends in `return v;` followed by the rest of the block ending in the same `return v;` (`if (c) { A; return v; } B; return v;`), written as the if/else with one return the source had: `if (c) { A } else { B } return v;`. m2c writes the early return when GCC 2.7.2 copies the return's `move $v0` into each path; with the two returns the compiler emits the tail's last step into the return value (`addiu $v0, $a0, 1` for `p++; return p;`), with one return it keeps `addiu $a0, $a0, 1; move $v0, $a0` as the target has. The first site also folds m2c's duplicate return node inside that arm, `w = v; if (d) { C; return v; } return w;` -> `if (d) { C } return v;` (the copy is v when the test fails, and named nowhere else); the third site is that fold alone. guard_shape writes the join through a new `ret` local, which keeps the returns apart (575 here). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 315 -> 0 on a 55-instruction N64 printf exponent writer (sign, then the digits reversed into a stack buffer and copied out), after its offset stores were written as `*p++`; the fold alone leaves 315. The copy may not be named in the inner arm or its test, where it would still hold the old value.",
+  "description": "An arm that ends in `return v;` followed by the rest of the block ending in the same `return v;` (`if (c) { A; return v; } B; return v;`), written as the if/else with one return the source had: `if (c) { A } else { B } return v;`. m2c writes the early return when GCC 2.7.2 copies the return's `move $v0` into each path; with the two returns the compiler emits the tail's last step into the return value (`addiu $v0, $a0, 1` for `p++; return p;`), with one return it keeps `addiu $a0, $a0, 1; move $v0, $a0` as the target has. The first site also folds m2c's duplicate return node inside that arm, `w = v; if (d) { C; return v; } return w;` -> `if (d) { C } return v;` (the copy is v when the test fails, and named nowhere else); the third site is that fold alone. guard_shape writes the join through a new `ret` local, which keeps the returns apart (575 here). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 315 -> 0 on a 55-instruction N64 printf exponent writer (sign, then the digits reversed into a stack buffer and copied out), after its offset stores were written as `*p++`; the fold alone leaves 315. The copy may not be named in the inner arm or its test, where it would still hold the old value. Also recover a shared final call when a positive status arm ends in a void return and the following negative status arm is separate in C, but the target branches from the positive arm to the same final call reached by the zero and negative paths. IDO 5.3 -O2 -mips1, 10 -> 0.",
   "families": [
     "early_return_tail_else",
     "early_return_tail_else_one"
@@ -22,6 +22,15 @@
     {
       "match": "^(?P<ind>[ \\t]*)(?P<copy>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=ind)if[ \\t]*\\((?![^\\n]*\\b(?P=copy)\\b)(?P<c2>(?:[^\\n=+\\-;{}]|==|!=|<=|>=|-(?![-=])|\\+(?![+=]))*)\\)[ \\t]*\\{(?P<b2>(?:(?!\\n(?P=ind)\\}|\\b(?P=copy)\\b)[\\s\\S])*?)\\n[ \\t]+return[ \\t]+(?P=v)[ \\t]*;[ \\t]*\\n(?P=ind)\\}[ \\t\\n]*\\n(?P=ind)return[ \\t]+(?P=copy)[ \\t]*;(?![\\s\\S]*\\b(?P=copy)\\b)",
       "replace": "{ind}if ({c2:strip}) {{b2}\n{ind}}\n{ind}return {v};"
+    },
+    {
+      "match": "^(?P<open>(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<status>@IDENT@)[ \\t]*>[ \\t]*0[ \\t]*\\)[ \\t]*\\{)(?P<pos>[^{}]*?)\\n[ \\t]+return[ \\t]*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=status)[ \\t]*<[ \\t]*0[ \\t]*\\)[ \\t]*\\{(?P<neg>[^{}]*?)\\n(?P=lead)\\}[ \\t]*\\n(?P<tail>[ \\t]*(?P<call>@IDENT@)\\([ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^blez (?P<r>\\$\\w+), (?P<neg_label>\\.L\\w+)\\n[\\s\\S]*?\\nb (?P<tail_label>\\.L\\w+)\\n[^\\n]+\\n(?P=neg_label):\\nbgez (?P=r), (?P=tail_label)\\n[\\s\\S]*?\\n(?P=tail_label):\\njal {call}\\n[^\\n]+\\nlw \\$ra, [^\\n]+$"
+        }
+      ],
+      "replace": "{open}{pos}\n{lead}} else if ({status} < 0) {{neg}\n{lead}}\n{tail}"
     }
   ],
   "children": {
