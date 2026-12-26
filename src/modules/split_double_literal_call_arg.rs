@@ -11,6 +11,13 @@
 //! declared `f64`/`double`) and IDO emits two separate `lui`s instead of one `lui $at`.
 //! Replacing the pair with the 8-byte double literal from `words` and adjusting the callee
 //! prototype closes `aero-fighters-assaul` `func_802D8898` from score 115 to 0.
+//!
+//! The same double written as immediates: `lui $a2, 0x4014` with a zero `$a3` is `5.0` in `$a2/$a3`, which a draft
+//! writes as the two integer literals `f(id, 1, 0x40140000, 0, 0)`. The pair in the third and fourth argument words
+//! becomes the literal (`f(id, 1, 5.0, 0)`) when the target loads that high half into `$a2` and the halves decode to
+//! a plain decimal; the prototype is handled as for the loaded pair. IDO then writes the low half as
+//! `addiu $a3, $zero, 0` where the integer `0` was `move $a3, $zero` (`aero-fighters-assaul`, ido-7.1-ncc -O2,
+//! 200 to 0).
 use std::collections::HashSet;
 
 use super::aero_text::{match_close, split_top, text, trim_span};
@@ -237,13 +244,176 @@ fn find_callee_proto(clean: &[char], before: usize, callee: &str) -> Option<Call
     None
 }
 
+/// The children of one collapsed pair: the callee's prototype made variadic or given an `f64` parameter when it
+/// lists one parameter per argument word, otherwise left as it is.
+#[allow(clippy::too_many_arguments)]
+fn push_children(
+    source: &[char],
+    clean: &[char],
+    before: usize,
+    callee: &str,
+    argc: usize,
+    pair_k: usize,
+    base_edits: &[Edit],
+    out: &mut Vec<(String, Text)>,
+    seen: &mut HashSet<Text>,
+) {
+    if let Some(proto) = find_callee_proto(clean, before, callee) {
+        if proto.params.len() == argc && !proto.params.iter().any(|p| p == "...") {
+            // Variant 1: varargs prototype (e.g. `s32 func(s32, ...);`) when pair_k >= 1.
+            if pair_k >= 1 {
+                let first_param = &proto.params[0];
+                let mut v_edits = base_edits.to_vec();
+                v_edits.push((
+                    proto.span.0,
+                    proto.span.1,
+                    cs(&format!("{} {callee}({first_param}, ...);", proto.ret_ty)),
+                ));
+                let cand = edit(source, &v_edits);
+                if seen.insert(cand.clone()) {
+                    out.push((FAMILY.to_string(), cand));
+                }
+            }
+            // Variant 2: fixed prototype replacing params[k], params[k+1] with `f64`.
+            let mut new_params = Vec::with_capacity(proto.params.len() - 1);
+            new_params.extend_from_slice(&proto.params[..pair_k]);
+            new_params.push("f64".to_string());
+            new_params.extend_from_slice(&proto.params[pair_k + 2..]);
+            let mut f_edits = base_edits.to_vec();
+            f_edits.push((
+                proto.span.0,
+                proto.span.1,
+                cs(&format!("{} {callee}({});", proto.ret_ty, new_params.join(", "))),
+            ));
+            let cand = edit(source, &f_edits);
+            if seen.insert(cand.clone()) {
+                out.push((FAMILY.to_string(), cand));
+            }
+            return;
+        }
+    }
+    // K&R, already varargs, or no prototype: keep it as it is.
+    let cand = edit(source, base_edits);
+    if seen.insert(cand.clone()) {
+        out.push((FAMILY.to_string(), cand));
+    }
+}
+
+/// The high halves the target loads into `$a2` as an immediate with nothing added: `lui $a2, 0x4014` (also spelled
+/// `(0x40140000 >> 16)`) not followed by an `ori`/`addiu` of `$a2`.
+fn find_asm_immediate_highs(asm: &[char]) -> HashSet<u32> {
+    let comment = re(r"/\*.*?\*/");
+    let codes: Vec<String> = splitlines(asm)
+        .into_iter()
+        .map(|line| {
+            let c = strip(&sub(&comment, &cs(" "), line, 0)).to_vec();
+            text(&c, 0, c.len())
+        })
+        .filter(|c| !c.is_empty())
+        .collect();
+    let mut out = HashSet::new();
+    for (i, code) in codes.iter().enumerate() {
+        let mut words = code.split_whitespace();
+        if words.next() != Some("lui") || words.next() != Some("$a2,") {
+            continue;
+        }
+        let rest: String = words.collect::<Vec<_>>().join(" ");
+        let (digits, shifted) = match rest.strip_prefix('(').and_then(|r| r.strip_suffix(">> 16)")) {
+            Some(inner) => (inner.trim().to_string(), true),
+            None => (rest.clone(), false),
+        };
+        let Some(hex) = digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0X")) else {
+            continue;
+        };
+        let Ok(value) = u32::from_str_radix(hex, 16) else {
+            continue;
+        };
+        let high = if shifted { value >> 16 } else { value };
+        if high == 0 || high > 0xFFFF {
+            continue;
+        }
+        let low_added = codes[i + 1..].iter().take(3).any(|next| {
+            let mut w = next.split_whitespace();
+            matches!(w.next(), Some("ori") | Some("addiu")) && w.next() == Some("$a2,") && w.next() == Some("$a2,")
+        });
+        if !low_added {
+            out.insert(high);
+        }
+    }
+    out
+}
+
+/// An integer literal's value: `0x40140000`, `0`, `5U`.
+fn integer_literal(arg: &str) -> Option<u64> {
+    let bare = strip_parens(arg).trim_end_matches(['u', 'U', 'l', 'L']);
+    if let Some(hex) = bare.strip_prefix("0x").or_else(|| bare.strip_prefix("0X")) {
+        return u64::from_str_radix(hex, 16).ok();
+    }
+    if bare.is_empty() || !bare.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    bare.parse::<u64>().ok()
+}
+
+/// The pair `0x40140000, 0` in the third and fourth argument words of a call, as the double it is.
+#[allow(clippy::too_many_arguments)]
+fn immediate_pairs(
+    source: &[char],
+    clean: &[char],
+    opening: usize,
+    end: usize,
+    fname: &str,
+    highs: &HashSet<u32>,
+    out: &mut Vec<(String, Text)>,
+    seen: &mut HashSet<Text>,
+) {
+    for m in finditer(&re(r"\b([A-Za-z_]\w*)\s*\("), clean, opening, end) {
+        let callee = text(clean, m[2].unwrap(), m[3].unwrap());
+        if callee == fname
+            || callee.starts_with("M2C_")
+            || matches!(callee.as_str(), "if" | "while" | "switch" | "for" | "return" | "sizeof")
+        {
+            continue;
+        }
+        let open = m[1].unwrap() - 1;
+        let Some(close) = match_close(clean, open) else {
+            continue;
+        };
+        let args = split_top(clean, open + 1, close, ",");
+        // The pair is `$a2/$a3`: the third and fourth words, after two one-word arguments.
+        if args.len() < 4 {
+            continue;
+        }
+        let (a0, b0) = trim_span(clean, args[2].0, args[2].1);
+        let (a1, b1) = trim_span(clean, args[3].0, args[3].1);
+        let (Some(high), Some(low)) = (integer_literal(&text(clean, a0, b0)), integer_literal(&text(clean, a1, b1))) else {
+            continue;
+        };
+        if high > 0xFFFF_FFFF || low > 0xFFFF_FFFF || high & 0xFFFF != 0 || !highs.contains(&((high >> 16) as u32)) {
+            continue;
+        }
+        let Some(lit) = literal(((high as i128) << 32) | low as i128) else {
+            continue;
+        };
+        // A plain decimal only (`5.0`, `0.995`): a long tail is an integer that happens to decode.
+        if lit.len() > 10 {
+            continue;
+        }
+        let base_edits: Vec<Edit> = vec![(a0, b1, cs(&lit))];
+        push_children(source, clean, opening, &callee, args.len(), 2, &base_edits, out, seen);
+        if out.len() >= MAX_CHILDREN {
+            return;
+        }
+    }
+}
+
 pub fn variants(
     source: &[char],
     name: &[char],
     asm: &[char],
     words: &[(Text, i128)],
 ) -> Vec<(String, Text)> {
-    if asm.is_empty() || words.is_empty() {
+    if asm.is_empty() {
         return vec![];
     }
     let Some(part) = view(source, name) else {
@@ -252,9 +422,16 @@ pub fn variants(
     let clean = &part.clean;
     let fname = text(name, 0, name.len());
 
+    let mut out: Vec<(String, Text)> = vec![];
+    let mut seen: HashSet<Text> = HashSet::new();
+    let highs = find_asm_immediate_highs(asm);
+    if !highs.is_empty() {
+        immediate_pairs(source, clean, part.opening, part.end, &fname, &highs, &mut out, &mut seen);
+    }
+
     let pairs = find_asm_double_pairs(asm);
-    if pairs.is_empty() {
-        return vec![];
+    if pairs.is_empty() || words.is_empty() || out.len() >= MAX_CHILDREN {
+        return out;
     }
 
     let mut resolved: Vec<(String, String, String)> = vec![];
@@ -269,11 +446,8 @@ pub fn variants(
         resolved.push((sym_hi, sym_lo, lit));
     }
     if resolved.is_empty() {
-        return vec![];
+        return out;
     }
-
-    let mut out: Vec<(String, Text)> = vec![];
-    let mut seen: HashSet<Text> = HashSet::new();
 
     for (sym_hi, sym_lo, lit) in &resolved {
         for m in finditer(&re(r"\b([A-Za-z_]\w*)\s*\("), clean, part.opening, part.end) {
@@ -336,54 +510,7 @@ pub fn variants(
                 base_edits.push((ext1.0, ext1.1, vec![]));
             }
 
-            if let Some(proto) = find_callee_proto(clean, part.opening, &callee) {
-                if proto.params.len() == args.len() && !proto.params.iter().any(|p| p == "...") {
-                    // Variant 1: varargs prototype (e.g. `s32 func(s32, ...);`) when pair_k >= 1.
-                    if pair_k >= 1 {
-                        let first_param = &proto.params[0];
-                        let mut v_edits = base_edits.clone();
-                        v_edits.push((
-                            proto.span.0,
-                            proto.span.1,
-                            cs(&format!("{} {callee}({first_param}, ...);", proto.ret_ty)),
-                        ));
-                        let cand = edit(source, &v_edits);
-                        if seen.insert(cand.clone()) {
-                            out.push((FAMILY.to_string(), cand));
-                        }
-                    }
-                    // Variant 2: fixed prototype replacing params[k], params[k+1] with `f64`.
-                    let mut new_params = Vec::with_capacity(proto.params.len() - 1);
-                    new_params.extend_from_slice(&proto.params[..pair_k]);
-                    new_params.push("f64".to_string());
-                    new_params.extend_from_slice(&proto.params[pair_k + 2..]);
-                    let mut f_edits = base_edits.clone();
-                    f_edits.push((
-                        proto.span.0,
-                        proto.span.1,
-                        cs(&format!(
-                            "{} {callee}({});",
-                            proto.ret_ty,
-                            new_params.join(", ")
-                        )),
-                    ));
-                    let cand = edit(source, &f_edits);
-                    if seen.insert(cand.clone()) {
-                        out.push((FAMILY.to_string(), cand));
-                    }
-                } else {
-                    // K&R or already varargs: keep prototype as-is.
-                    let cand = edit(source, &base_edits);
-                    if seen.insert(cand.clone()) {
-                        out.push((FAMILY.to_string(), cand));
-                    }
-                }
-            } else {
-                let cand = edit(source, &base_edits);
-                if seen.insert(cand.clone()) {
-                    out.push((FAMILY.to_string(), cand));
-                }
-            }
+            push_children(source, clean, part.opening, &callee, args.len(), pair_k, &base_edits, &mut out, &mut seen);
 
             if out.len() >= MAX_CHILDREN {
                 return out;
@@ -519,5 +646,59 @@ lw $a3, %lo(D_803435BC)($a3)
         let words = vec![(cs("D_803435B8"), 0x3FEF_D70A_3D70_A3D7i128)];
         let res = variants(&cs(src), &cs("g"), &cs(asm), &words);
         assert!(res.is_empty());
+    }
+
+    #[test]
+    fn immediate_pair_in_a2_a3_is_the_double() {
+        let src = "\
+void set_props(int, ...);
+void g(int id)
+{
+  set_props(id, 1, 0x40140000, 0, 0);
+  set_props(id, 2, 0, 0);
+}
+";
+        let asm = "\
+addiu $a1, $zero, 0x1
+lui $a2, (0x40140000 >> 16)
+addiu $a3, $zero, 0x0
+jal set_props
+sw $zero, 0x10($sp)
+";
+        let res = variants(&cs(src), &cs("g"), &cs(asm), &[]);
+        assert_eq!(res.len(), 1);
+        let first: String = res[0].1.iter().collect();
+        assert!(
+            first.contains("set_props(id, 1, 5.0, 0);")
+                && first.contains("set_props(id, 2, 0, 0);")
+                && first.contains("void set_props(int, ...);"),
+            "{first}"
+        );
+        // A fixed prototype of one parameter per word: variadic, or an f64 parameter.
+        let fixed = src.replace("void set_props(int, ...);", "void set_props(s32, s32, s32, s32, s32);");
+        let res = variants(&cs(&fixed), &cs("g"), &cs("lui $a2, 0x4014\njal set_props\n"), &[]);
+        assert_eq!(res.len(), 2);
+        let second: String = res[1].1.iter().collect();
+        assert!(second.contains("void set_props(s32, s32, f64, s32);"), "{second}");
+    }
+
+    #[test]
+    fn immediate_pair_declines_without_the_target_or_the_shape() {
+        let src = "\
+void set_props(int, ...);
+void g(int id)
+{
+  set_props(id, 1, 0x40140000, 0, 0);
+}
+";
+        // The target never loads that high half into $a2.
+        assert!(variants(&cs(src), &cs("g"), &cs("lui $a1, 0x4014\njal set_props\n"), &[]).is_empty());
+        // The high half has a low part added: an integer or an address.
+        assert!(variants(&cs(src), &cs("g"), &cs("lui $a2, 0x4014\nori $a2, $a2, 0x1234\njal set_props\n"), &[]).is_empty());
+        // Not the third and fourth words, and a value that is no plain decimal.
+        let other = src.replace("id, 1, 0x40140000, 0, 0", "id, 0x40140000, 0, 0, 0");
+        assert!(variants(&cs(&other), &cs("g"), &cs("lui $a2, 0x4014\njal set_props\n"), &[]).is_empty());
+        let odd = src.replace("0x40140000, 0, 0", "0x12340000, 0, 0");
+        assert!(variants(&cs(&odd), &cs("g"), &cs("lui $a2, 0x1234\njal set_props\n"), &[]).is_empty());
     }
 }
