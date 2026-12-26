@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "table_pair_reads_past_store_const",
+  "description": "`v = T[i].a; p->x = T[i].c; p->y = v;`, two floats of one table row with the first read staged in a local above the other's store, as in every arm of a `switch` over tables: `p->x = T[i].c; p->y = T[i].a;` with the record tables declared `extern const`. The target loads both before it stores either, which GCC 2.7.2's first scheduler does only for a const table (RTX_UNCHANGING_P); m2c names the early load instead. const_extern_read_table changes nothing while the local is there, and dropping the local alone is worse, so both are one child. KMC GCC 2.7.2 -G0 -mips3 -O2, a 608-instruction N64 object setup with eleven such arms: 255 -> 75.",
+  "families": [
+    "table_pair_reads_past_store_const"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<first>(?P<t>@IDENT@)\\[(?P<i>[^\\]\\n]+)\\]\\.@IDENT@);[ \\t]*\\n(?P<store>[ \\t]*[^=;{}\\n]+ = (?:\\(f32\\)[ \\t]*)?(?P=t)\\[(?P=i)\\]\\.@IDENT@;[ \\t]*\\n)(?P<last>[ \\t]*[^=;{}\\n]+ = )(?P=v);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 \\$[a-z0-9]+, %lo\\({t}\\)\\(\\$[a-z0-9]+\\)$"
+        }
+      ],
+      "replace": "{store}{last}{first};",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<type>(?!const\\b|[su](?:8|16|32|64)\\b|f32\\b|f64\\b|char\\b|int\\b|float\\b|double\\b)@IDENT@)(?P<rest>[ \\t]+(?P<g>@IDENT@)[ \\t]*\\[[0-9A-Fa-fxX]{0,10}\\][ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^lwc1 \\$[a-z0-9]+, %lo\\({g}\\)\\(\\$[a-z0-9]+\\)$"
+        }
+      ],
+      "replace": "{lead}const {type}{rest}"
+    }
+  ],
+  "children": {
+    "all": "table_pair_reads_past_store_const",
+    "require_all_sites": true
+  }
+}
