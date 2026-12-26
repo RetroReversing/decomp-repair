@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_scaled_field_record_element",
-  "description": "m2c's read of a table at a constant offset, `M2C_FIELD((((idx) * 4) + D), s32 *, 0xC)`, written as the element of a record's array, `((struct { char pad[0xC]; s32 e[1]; } *) D)->e[idx]`. The byte sum adds the table's base to the scaled index (`addu $s0, $s0, $v0; lw $v0, 0xc($s0)` when the base is kept across a call); the subscript adds it the other way round (`addu $v0, $v0, $s0; lw $v0, 0xc($v0)`). Same address and value. SN GCC 2.8.1 -O2, a 101-instruction N64 callback: 10 -> 0 (the draft alone 810 -> 800; with its two address-named globals also made members of their record, 0).",
+  "description": "m2c's read of a table at a constant offset, `M2C_FIELD((((idx) * 4) + D), s32 *, 0xC)`, written as the element of a record's array, `((struct { char pad[0xC]; s32 e[1]; } *) D)->e[idx]`. The byte sum adds the table's base to the scaled index (`addu $s0, $s0, $v0; lw $v0, 0xc($s0)` when the base is kept across a call); the subscript adds it the other way round (`addu $v0, $v0, $s0; lw $v0, 0xc($v0)`). Same address and value. SN GCC 2.8.1 -O2, a 101-instruction N64 callback: 10 -> 0 (the draft alone 810 -> 800; with its two address-named globals also made members of their record, 0). The base may also be the address the draft took of an untyped symbol, `(u8 *)&D` or `&D`, and the index a read through an anonymous record view (`((struct { char pad[0x30]; u8 v; } *) &G)->v`), as a draft has them once its global offsets are members: from the raw draft of the same callback, 3680 -> 2565 -> 1475 -> 460 by shipped families, then 460 -> 0 here.",
   "families": [
     "m2c_scaled_field_record_element",
     "m2c_scaled_field_record_element_one"
@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "M2C_FIELD\\(\\(\\((?P<idx>[^;{}]+?) \\* 4\\) \\+ (?P<base>@IDENT@)\\),\\s*(?P<type>s32|u32|f32)\\s*\\*,\\s*(?P<off>0x[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\)",
+      "match": "M2C_FIELD\\(\\(\\((?P<idx>[^;{}]+?|\\(\\(struct \\{[^{}]*\\} \\*\\)\\s*&?@IDENT@\\)->@IDENT@) \\* 4\\) \\+ (?P<base>(?:\\(u8 \\*\\)\\s*)?&?@IDENT@)\\),\\s*(?P<type>s32|u32|f32)\\s*\\*,\\s*(?P<off>0x[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\)",
       "replace": "(((struct { char __repair_pad[{off}]; {type} e[1]; } *){base})->e[{idx}])"
     }
   ],
