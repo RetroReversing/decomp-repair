@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "signed_byte_prototype_minus_one_unsigned",
+  "description": "A one-argument callee declared `void f(s8);` (its own C only stores the byte, so it matches either way) and called `f(-1)`, where the target loads 0xFF: the parameter was `u8`, `void f(u8);` with `f(0xFF)`. A signed prototype always loads -1 (`addiu $a0, $zero, -1`), whichever way the constant is written. Case: a KMC GCC 2.7.2 -O2 scrolling credits loop (156 instructions) setting a text alpha, 150 -> 0 as the last edit of the exact source.",
+  "families": [
+    "signed_byte_prototype_minus_one_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<e>(?:extern )?)void (?P<f>@IDENT@)\\(s8(?P<n>(?: @IDENT@)?)\\);",
+      "replace": "{e}void {f}(u8{n});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@SAME:f@)\\(-1\\);",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$zero, 0xFF$"
+        }
+      ],
+      "replace": "{lead}{f}(0xFF);"
+    }
+  ],
+  "children": {
+    "all": "signed_byte_prototype_minus_one_unsigned",
+    "require_all_sites": true
+  }
+}
