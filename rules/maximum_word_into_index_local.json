@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "maximum_word_into_index_local",
+  "description": "A largest-value search whose loaded word has a local of its own, `n = i & 0xFFFF; ..; t = *(s32 *) f(p, n); if (max < (u32) t) { max = t; }`, where the target loads the word into the saved register that held the call's index (`addu $a1, $s0, $zero; lw $s0, 0x0($v0); sltu $v0, $s2, $s0`) and ours into a scratch register: the source used one local for both, `n = *(s32 *) f(p, n); if (max < n) { max = n; }`. The spare local goes. Case: the last step of an N64 stealth-action game's sound set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 188 instructions): 15 -> 0.",
+  "families": [
+    "maximum_word_into_index_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}\\n]*?(?P<f>@IDENT@)\\([^;{}()\\n]*, (?P<n>@IDENT@)\\)[^;{}\\n]*);[ \\t]*\\n[ \\t]*if \\((?P<m>@IDENT@) < (?:\\([us]32\\) ?)?(?P=t)\\) \\{[ \\t]*\\n(?P<in>[ \\t]*)(?P=m) = (?P=t);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n(?:addu|move|or) \\$a\\d, (?P<r>\\$s\\d)(?:, \\$zero)?\\nlw (?P=r), 0x\\w+\\(\\$v0\\)\\nsltu? \\$v\\d, \\$s\\d, (?P=r)$"
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "u32|s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|s32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{n} = {e};\n{l}if ({m} < {n}) {\n{in}{m} = {n};\n{l}}",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "maximum_word_into_index_local"
+  }
+}
