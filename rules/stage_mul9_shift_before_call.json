@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "stage_mul9_shift_before_call",
+  "description": "When a loop-branch mismatch test (`if (callee(...) != 0) { ... goto loop; }`) is followed by a `* 9` (`* 0x9`) indexed load off a symbol (`*(&G + i * 9)` or `(&G)[i * 9]`) and the target asm computes `sll $sN, $sM, 3` before the `jal` (e.g. in the loop-exit delay slot) and `addu $v0, $sN, $sM` after it, stage `s32 _dr_s3 = i * 8;` in a block before the `if` and index `(&G)[_dr_s3 + i]`. Case: `func_80039068` (44 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **522 -> 0**.",
+  "families": [
+    "stage_mul9_shift_before_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "sll",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\((?P<callee>@IDENT@)\\((?P<args>[^;\\n]*)\\)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[^{}]*?)(?P=ind)[ \\t]+goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P=ind)(?P<lhs>[^;\\n=]+?)[ \\t]*(?P<op>\\|=|=)[ \\t]*\\*\\(&(?P<sym>@IDENT@)[ \\t]*\\+[ \\t]*(?P<idx>@IDENT@)[ \\t]*\\*[ \\t]*(?:9|0x9)\\);",
+      "where": [
+        {
+          "asm_matches": "^sll\\s+(?P<rd>\\$s\\d+),\\s*(?P<rs>\\$s\\d+),\\s*3$"
+        },
+        {
+          "asm_matches": "^addu\\s+\\$v0,\\s*\\$s\\d+,\\s*\\$s\\d+$"
+        }
+      ],
+      "replace": "{ind}{\n{ind}    s32 _dr_s3 = {idx} * 8;\n{ind}    if ({callee}({args}) != 0) {\n{body}{ind}        goto {lbl};\n{ind}    }\n{ind}    {lhs} {op} (&{sym})[_dr_s3 + {idx}];\n{ind}}"
+    },
+    {
+      "match": "(?P<ind>[ \\t]*)if[ \\t]*\\((?P<callee>@IDENT@)\\((?P<args>[^;\\n]*)\\)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[^{}]*?)(?P=ind)[ \\t]+goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P=ind)(?P<lhs>[^;\\n=]+?)[ \\t]*(?P<op>\\|=|=)[ \\t]*\\(&(?P<sym>@IDENT@)\\)\\[(?P<idx>@IDENT@)[ \\t]*\\*[ \\t]*(?:9|0x9)\\];",
+      "where": [
+        {
+          "asm_matches": "^sll\\s+(?P<rd>\\$s\\d+),\\s*(?P<rs>\\$s\\d+),\\s*3$"
+        },
+        {
+          "asm_matches": "^addu\\s+\\$v0,\\s*\\$s\\d+,\\s*\\$s\\d+$"
+        }
+      ],
+      "replace": "{ind}{\n{ind}    s32 _dr_s3 = {idx} * 8;\n{ind}    if ({callee}({args}) != 0) {\n{body}{ind}        goto {lbl};\n{ind}    }\n{ind}    {lhs} {op} (&{sym})[_dr_s3 + {idx}];\n{ind}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "stage_mul9_shift_before_call",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
