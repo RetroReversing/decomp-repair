@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "arm_three_case_tree_goto_default_switch",
+  "description": "m2c's balanced compare tree for a three-case switch inside a function whose join is a label, `t = E; if (t != K1) { if (t <= K1) { if (t != K0) { D; } a0 goto J; } if (t == K2) { a2 goto J; } D; } a1 J:` (D a `goto` or a `return`), written back as `switch (E) { case K0: a0 break; case K1: a1 break; case K2: a2 break; default: D; } J:`. K0 < K1 < K2, the arms are plain statements and any may be empty, and `t` is not read behind the join. Case: a 60-instruction GBA message classifier (gcc-3.0-gba -Os), 420 -> 10 after `scan_retest_failure_label_as_returns`, then `constant_operand_local` 0.",
+  "families": [
+    "arm_three_case_tree_goto_default_switch"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=t) != (?P<k1>\\d+|0x[0-9A-Fa-f]+)U?\\)\\s*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?:\\(s32\\)[ \\t]*)?(?P=t) <= (?P=k1)U?\\)\\s*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=t) != (?P<k0>\\d+|0x[0-9A-Fa-f]+)U?\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<d>goto @IDENT@|return[^;{}\\n]*);\\s*\\}[ \\t]*\\n(?P<a0>(?:(?!\\bgoto\\b)[^{}:])*?)(?<=\\n)[ \\t]*goto (?P<j>@IDENT@);\\s*\\}[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=t) == (?P<k2>\\d+|0x[0-9A-Fa-f]+)U?\\)\\s*\\{[ \\t]*\\n(?P<a2>(?:(?!\\bgoto\\b)[^{}:])*?)(?<=\\n)[ \\t]*goto (?P=j);\\s*\\}[ \\t]*\\n[ \\t]*(?P=d);\\s*\\}[ \\t]*\\n(?P<a1>(?:(?!\\bgoto\\b)[^{}:])*?)(?<=\\n)(?P<label>[ \\t]*(?P=j):)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": ">",
+            "than": "k0"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": ">",
+            "than": "k1"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({e}) {\n{lead}case {k0}:\n{a0}{lead}    break;\n{lead}case {k1}:\n{a1}{lead}    break;\n{lead}case {k2}:\n{a2}{lead}    break;\n{lead}default:\n{lead}    {d};\n{lead}}\n{label}"
+    }
+  ],
+  "children": {
+    "all": "arm_three_case_tree_goto_default_switch"
+  }
+}
