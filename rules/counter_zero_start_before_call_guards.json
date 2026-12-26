@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "counter_zero_start_before_call_guards",
+  "description": "A counter set to zero deep inside the guards of a start-up function, just before the endless loop that steps it (`if (a() != 0 && b() != 0) { ..; n = 0; ..; for (;;) { .. n++ .. } }`), where the target clears its saved register in the delay slot of the first guard's call: the start belongs before the guards, `n = 0; if (a() != 0 ..`. A repair that rebuilds the loop as a `for` (typed_record_loops) sinks the start beside the loop, which also moves the saved registers' stores. KMC GCC 2.7.2 -O2, the game thread of an N64 game (259 instructions): 220 -> 0.",
+  "families": [
+    "counter_zero_start_before_call_guards"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>if[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P<f>@IDENT@)[ \\t]*\\()(?P<mid>[^;]*\\{[\\s\\S]*?\\n)[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\b[ \\t]*="
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?!\\njal )[\\s\\S])*\\njal \\w+\\n(?:addu|move) \\$s\\d, \\$zero(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{i}{v} = 0;\n{i}{g}{mid}"
+    }
+  ],
+  "children": {
+    "all": "counter_zero_start_before_call_guards"
+  }
+}
