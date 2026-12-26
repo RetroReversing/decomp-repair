@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "for_counter_zeroed_with_locals_before",
+  "description": "A `for` whose counter starts at 0 after another local was set to 0 (`y = 0; ..; for (k = 0; ..)`), where the target copies that local's register into the counter's (`addu $k, $y, $zero`) instead of clearing it: the source zeroed the counter with the others and then again in the header, `y = 0; k = 0; ..; for (k = 0; ..)`. GCC 2.7.2's cse writes the constant for the first zero; at the second it finds the counter already in the zero's class, avoids the set of a register to itself and copies the register that heads the class, and flow drops the first. No order, chain or `k = y` gives the copy with one zero. An N64 sound-bank walk (KMC GCC 2.7.2 -O2): 35 -> 0.",
+  "families": [
+    "for_counter_zeroed_with_locals_before"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<y>@IDENT@) = 0;\\n(?P<mid>[^{}]*?)(?P<l2>[ \\t]*)for \\((?P<k>@IDENT@) = (?:0|(?P=y));",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{k}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{y}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<z>\\$\\w+), \\$zero, \\$zero\\n[\\s\\S]*?^addu \\$\\w+, (?P=z), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{y} = 0;\n{lead}{k} = 0;\n{mid}{l2}for ({k} = 0;"
+    }
+  ],
+  "children": {
+    "all": "for_counter_zeroed_with_locals_before"
+  }
+}
