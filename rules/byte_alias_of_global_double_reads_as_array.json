@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "byte_alias_of_global_double_reads_as_array",
+  "description": "m2c's byte pointer to a global, `u8 *s = (u8 *)&G;`, whose every use is a double read or store at a multiple of 8, `*(f64 *)(s + 0x18)`: the global is declared as the doubles it holds, `extern f64 G[];`, and each use is `G[3]`; the pointer goes. With the pointer the compiler keeps the global's address in a register and addresses every double off it; with the array (as with a record's members, which compile the same here) it forms each address where the original did. Writing the cast out at each use, `*(f64 *)((u8 *)&G + 0x18)`, is not the same and is worse. No child while the pointer has any other use (a word view, an address passed on), or the function names the global elsewhere, or the file does not declare it as a plain scalar extern. SN GCC 2.8.1 -O2 -mfp32, a 219-instruction N64 double-math leaf: 2665 -> 1700 on the draft after int_view_of_double_field and double_view_zero_word_stores_one_double, and 1020 -> 0 on the matched source with the pointer put back.",
+  "families": [
+    "byte_alias_of_global_double_reads_as_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*u8 \\*(?P<s>@IDENT@) = \\(u8 \\*\\) ?&(?P<g>@IDENT@);[ \\t]*\\n",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){g}\\b"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\*\\(f64 \\*\\) ?\\({s} \\+ (?P<k>0x[0-9A-Fa-f]*[08]|[08])\\)",
+          "replace": "{g}[{=k / 8}]"
+        },
+        {
+          "region": "body",
+          "match": "\\*\\(f64 \\*\\) ?{s}\\b(?! ?[-+\\[])",
+          "replace": "{g}[0]",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^extern (?:s32|u32|int|u8|s8|s16|u16|f32|f64|float|double|unsigned int) @SAME:g@;",
+      "replace": "extern f64 {same:g}[];"
+    }
+  ],
+  "children": {
+    "all": "byte_alias_of_global_double_reads_as_array",
+    "require_all_sites": true
+  }
+}

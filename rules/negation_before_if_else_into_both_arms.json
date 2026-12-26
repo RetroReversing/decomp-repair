@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "negation_before_if_else_into_both_arms",
+  "description": "A float negated into a local right before an if/else, `t = -x; if (c) { A } else { B }`, set at the head of each arm instead, `if (c) { t = -x; A } else { t = -x; B }`, as when each arm of the original computed its own. The compiler then negates after the branch in each arm (one `neg.d` per arm in the target) where ours negates once before it and keeps the value across the test. The test must not read the local. One child with every site, and one per site when there are several. SN GCC 2.8.1 -O2 -mfp32, a 219-instruction N64 double-math leaf: 1615 -> 1415 after staged_pair_updates_as_compound_assignments, 1700 -> 1510 without it.",
+  "families": [
+    "negation_before_if_else_into_both_arms",
+    "negation_before_if_else_into_both_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 110,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.d",
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = -(?P<x>[A-Za-z_][\\w.\\[\\]>-]*);\\n[ \\t]*if \\((?P<c>[^{};\\n]+)\\) \\{(?P<b1>@BODY@)\\} else \\{(?P<b2>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f64|f32|double|float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{lead}    {t} = -{x};{b1}} else {\n{lead}    {t} = -{x};{b2}}"
+    }
+  ],
+  "children": {
+    "all": "negation_before_if_else_into_both_arms",
+    "each": {
+      "family": "negation_before_if_else_into_both_arms_one",
+      "when_sites_over": 1
+    }
+  }
+}

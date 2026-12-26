@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "double_view_zero_word_stores_one_double",
+  "description": "m2c's two zero words for a double it did not see as one, through a pointer the function reads doubles from: `*(s32 *)(s + 0x20) = 0; *(s32 *)(s + 0x24) = 0;` becomes `*(f64 *)(s + 0x20) = 0.0;` when the function also reads `*(f64 *)(s + 0x20)`, and a zero word after a double already stored at the same place, `*(f64 *)(s + 0x18) = 0; *(s32 *)(s + 0x1C) = 0;`, goes (the double's store covers it). The second word is the first plus 4 (`group_compares`). The target stores one double (`mtc1 $zero` twice, `sdc1`). Alone this moves little; it leaves every use of the pointer a double read, which byte_alias_of_global_double_reads_as_array needs. SN GCC 2.8.1 -O2 -mfp32, a 219-instruction N64 double-math leaf after int_view_of_double_field: 2765 -> 2665, then that rule 1700.",
+  "families": [
+    "double_view_zero_word_stores_one_double"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "sdc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(s32 \\*\\) ?\\((?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]*[08]|[08])\\) = 0;\\s*\\*\\(s32 \\*\\) ?\\((?P=p) \\+ (?P<k4>\\w+)\\) = 0;",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k4",
+            "op": "==",
+            "than": "k",
+            "plus": 4
+          }
+        },
+        {
+          "body_around": {
+            "has": "\\*\\(f64 \\*\\) ?\\({p} \\+ {k}\\)"
+          }
+        }
+      ],
+      "replace": "{lead}*(f64 *)({p} + {k}) = 0.0;"
+    },
+    {
+      "match": "(?P<keep>\\*\\(f64 \\*\\) ?\\((?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]*[08]|[08])\\) = 0(?:\\.0)?;)\\s*\\*\\(s32 \\*\\) ?\\((?P=p) \\+ (?P<k4>\\w+)\\) = 0;",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k4",
+            "op": "==",
+            "than": "k",
+            "plus": 4
+          }
+        }
+      ],
+      "replace": "{keep}"
+    }
+  ],
+  "children": {
+    "all": "double_view_zero_word_stores_one_double"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "staged_pair_updates_as_compound_assignments",
+  "description": "m2c's staging of two chained updates through locals, `v = A; v += e; t = B + v; A = v; B = t;` (a velocity stepped and then added to a position), written as the compound assignments they were, `A += e; B += A;`, with the later reads of `t` reading `B`. No child while `t` is used in any other way. The library only proposes: whether `v` is read later, or `B` changes before a read of `t`, is the judge's to see. SN GCC 2.8.1 -O2 -mfp32, a 219-instruction N64 double-math leaf: 1700 -> 1615 (after byte_alias_of_global_double_reads_as_array).",
+  "families": [
+    "staged_pair_updates_as_compound_assignments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>[A-Za-z_][\\w.\\[\\]>-]*);\\n[ \\t]*(?P=v) \\+= (?P<e>[^;{}\\n=]+);\\n[ \\t]*(?P<t>@IDENT@) = (?P<b>[A-Za-z_][\\w.\\[\\]>-]*) \\+ (?P=v);\\n[ \\t]*(?P=a) = (?P=v);\\n[ \\t]*(?P=b) = (?P=t);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{b}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{a} += {e};\n{lead}{b} += {a};"
+    }
+  ],
+  "children": {
+    "all": "staged_pair_updates_as_compound_assignments"
+  }
+}
