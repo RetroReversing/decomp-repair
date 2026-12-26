@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "shadowed_block_pointer_outer_local",
+  "description": "A pointer declared again in an inner block, `{ T *p = G; ... }`, under a function-level local of the same name and type that other blocks use: the inner declaration goes and the block sets the outer local, `{ p = G; ... }`. The shadow is a value of its own that lives in one basic block, so GCC's local-alloc gives it the first free register ahead of the block's other temporaries; as one local over several blocks global.c allocates it after them, in the register it has in every block. Only register rows differ (the cursor in $v1 and the packet's constant in $a1, where the target has them in $a1 and $a0). Taken only where the outer local is not read after the block before it is set again. Case: an N64 text overlay with three display-list packet blocks, the last with a cursor of its own (KMC GCC 2.7.2 -G0 -mips3 -O2), 40 -> 0.",
+  "families": [
+    "shadowed_block_pointer_outer_local",
+    "shadowed_block_pointer_outer_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "\\{(?P<s>\\s*)(?P<ty>(?:struct[ \\t]+)?@IDENT@)\\s*\\*\\s*(?P<v>@IDENT@)(?P<rest>\\s*=(?!=)@BODY@\\})",
+      "replace": "{{s}{v}{rest}",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\A\\{?[^{}]*?\\b{ty}\\s*\\*\\s*{v}\\s*(?:=[^;{}]*)?;"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "shadowed_block_pointer_outer_local",
+    "each": {
+      "family": "shadowed_block_pointer_outer_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
