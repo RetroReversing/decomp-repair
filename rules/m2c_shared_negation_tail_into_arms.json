@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_shared_negation_tail_into_arms",
+  "description": "m2c's one tail `R = V - R;` that both arms of an if/else reach by goto (`if (A) { ..; if (C) { V = -K; if (B) goto L1; goto L2; } } else { ..; V = K0; if (D) { R -= K0; } else { L2: V = K; L1: R = V - R; } }`), written as the statements each arm had, `R = -K - R`, `R = K - R` and `R = K0 - R`, with the arms the other way round (`if (!(A))`): GCC cross-jumps the subtractions into the single `subu` the target has after allocation, so the constants take the short-lived register, and the arm that ends in the shared tail is laid out last. The draft's own `V = K0;` is dead, which is wrong code: the target branches to the subtraction with K0 still in the register. All of it at once: the arms' statements alone are worse. Case: an N64 fixed-point angle from two points (gcc-2.7.2-kmc -O2 -mips3, 129 instructions), 165 -> 0; in place without the exchanged arms 1110, a conditional expression in the first arm 200.",
+  "families": [
+    "m2c_shared_negation_tail_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if (?P<c>@PARENS@) \\{\\n(?P<s1>[^{}]*?)(?P<in>^[ \\t]*)if (?P<c1>@PARENS@) \\{\\s*(?P<v>@IDENT@) = (?P<k1>-?\\w+);\\s*if \\((?P<b>[^{};\\n]+)\\)\\s*(?:goto (?P<l1>@IDENT@);|\\{\\s*goto (?P<l1b>@IDENT@);\\s*\\})\\s*goto (?P<l2>@IDENT@);\\s*\\}\\s*\\} else \\{\\n(?P<s2>[^{}]*?)^[ \\t]*(?P=v) = (?P<k0>-?\\w+);\\s*if (?P<c2>@PARENS@) \\{\\s*(?P<r>@IDENT@) (?:-= (?P=k0)|= (?P=r) - (?P=k0));\\s*\\} else \\{\\s*(?:goto @IDENT@;\\s*)?(?P=l2):;?\\s*(?P=v) = (?P<k2>-?\\w+);\\s*(?P<l>@IDENT@):;?\\s*(?P=r) = (?P=v) - (?P=r);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if (!{c}) {\n{s2}{in}if {c2} {\n{in}    {r} -= {k0};\n{in}} else {\n{in}    {r} = {k0} - {r};\n{in}}\n{lead}} else {\n{s1}{in}if {c1} {\n{in}    if ({b}) {\n{in}        {r} = {k1} - {r};\n{in}    } else {\n{in}        {r} = {k2} - {r};\n{in}    }\n{in}}\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_shared_negation_tail_into_arms"
+  }
+}
