@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "scoped_float_const_mul_eq_u16",
+  "description": "When a `(u16)` store scales a float local by a float literal (`dst = (u16)(v * K);`) and the target loads the literal into `$fv1` (`$f2`) rather than `$fv0` (`$f0`) and multiplies into `$fv1` (`mtc1 $at, $fv1; nop; nop; mul.s $fv1, $fsN, $fv1`), rewrite it as `{ f32 k = K; k *= v; dst = (u16)k; }`. Case: rainbow-six `func_8001306C` (211 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `110 -> 0` (exact match, all 222/222 lines).",
+  "families": [
+    "scoped_float_const_mul_eq_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<dst>[\\w.>-]+) = \\(u16\\)\\((?P<v>@IDENT@) \\* (?P<k>[0-9]+\\.[0-9]+f)\\);\\n",
+      "where": [
+        {
+          "asm_matches": "mtc1[ \\t]+\\$at,[ \\t]*\\$(?:fv1|f2)\\n[ \\t]*nop\\n[ \\t]*nop\\n[ \\t]*mul\\.s[ \\t]+\\$(?:fv1|f2),[ \\t]*\\$(?:fs[0-7]|f2[02468]),[ \\t]*\\$(?:fv1|f2)\\b"
+        }
+      ],
+      "replace": "{ind}{\n{ind}    f32 k = {k};\n{ind}    k *= {v};\n{ind}    {dst} = (u16)k;\n{ind}}\n"
+    }
+  ],
+  "children": {
+    "all": "scoped_float_const_mul_eq_u16"
+  }
+}
