@@ -3,8 +3,8 @@
 //! m2c writes a Thumb function as sums of addresses, gotos and one local for each value. Each step back to what the compiler
 //! was given scores worse until the others are there too, so the steps are made together: records and arrays of records
 //! (`typed_record_loops`), tables at fixed addresses, `switch` from compare trees (`draft_switch`), loops and shared arms
-//! (`draft_loops`), bit-fields (`draft_bits`), frame cells as one array (`draft_frame`), clamps (`draft_clamps`), and the order
-//! the target shows (`draft_target`). The list of options below is short and fixed: at most `MOST` children.
+//! (`draft_loops`), a `for` that GCC turned round (`draft_rotated`), bit-fields (`draft_bits`), frame cells as one array
+//! (`draft_frame`), clamps (`draft_clamps`), and the order the target shows (`draft_target`). The list of options below is short and fixed: at most `MOST` children.
 //!
 //! A rule's sites are independent texts. This needs types, which value reaches which read, and what every jump leaves.
 //! Every step is run against the source on made-up memories and left out where the two differ (`Checked`).
@@ -13,6 +13,7 @@ use super::draft_bits::*;
 use super::draft_clamps::*;
 use super::draft_frame::*;
 use super::draft_loops::*;
+use super::draft_rotated::*;
 use super::draft_switch::*;
 use super::draft_target::*;
 use super::draft_tree::*;
@@ -99,6 +100,10 @@ impl Out<'_> {
             let t = self.step(&t, &on, &|d| _ = early_address(d, self.asm) | element_first(d)).unwrap_or(t);
             let t = match then {
                 Then::Nothing => t,
+                Then::Staged => {
+                    let t = self.step(&t, &on, &|d| _ = base_loaded_first(d, self.asm)).unwrap_or(t);
+                    self.step(&t, &on, &|d| _ = mask_before_stores(d, self.asm)).unwrap_or(t)
+                }
                 Then::Heads => {
                     let t = self.step(&t, &on, &|d| _ = member_run(d)).unwrap_or(t);
                     let new = self.step(&t, &on, &|d| {
@@ -177,6 +182,8 @@ enum Then {
     Signs,
     /// Clamps of a step against the record's members as an inline function.
     Clamps,
+    /// What the target loads first in a local of its own: a handle's base, a flag byte masked before other stores.
+    Staged,
     /// One local for each register, and the loops as they are written.
     Registers,
 }
@@ -211,6 +218,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     address_words(&mut d);
     dma_registers(&mut d, &asm);
     draft_faults(source, &mut d);
+    handle_width(&mut d, &asm);
     stored_at_once(&mut d);
     base_before_test(&mut d, &asm);
     name_addresses(&mut d, &asm);
@@ -219,6 +227,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     let plain = render(source, &d);
     let mut bases = vec![plain.clone()];
     let on = Checked::new(&plain, header, &name, &asm);
+    let mut turned = None;
     if let Some(on) = on {
         let steps: [&dyn Fn(&mut Draft); 9] = [
             &known_values,
@@ -253,6 +262,23 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
             now
         };
         bases.push(run(plain.clone(), &steps));
+        // a `for` with a way out at its head, which the compiler turned round
+        let mut t = run(plain.clone(), &[&|d| d.body = plain_loops(structure(std::mem::take(&mut d.body))), &|d| _ = copies_are_parameters(d), &|d| _ = call_width(d), &|d| split_locals(d), &|d| _ = stepped_global(d)]);
+        if let Some(names) = load_plain(&t, header, &name).map(|d| loaded_once(&d).into_iter().filter(|n| from_symbol(&d, n)).collect::<Vec<_>>()) {
+            t = o.again(&t, on, &names);
+        }
+        let any = std::cell::Cell::new(false);
+        let new = o.step(&t, on, &|d| {
+            d.body = plain_loops(std::mem::take(&mut d.body));
+            any.set(turned_loops(&mut d.body, &d.cx));
+        });
+        if let (Some(mut t), true) = (new, any.get()) {
+            let pairs = load_plain(&t, header, &name).map_or(vec![], |d| of_one_register(&d));
+            for (a, b) in pairs.iter().take(12) {
+                t = o.step(&t, on, &|d| map_body(&mut d.body, &mut |e| subst(e, b, &id(a)))).unwrap_or(t);
+            }
+            turned = Some(t);
+        }
         // one copy of what several arms share, at the end of the loop
         if let Some(t) = o.step(&plain, on, &|d| {
             d.body = plain_loops(std::mem::take(&mut d.body));
@@ -270,6 +296,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         bases.remove(0);
     } else {
         bases.dedup();
+    }
+    if let Some(t) = turned {
+        if let Some(t) = forms(&t, &name, header, &asm, &[all[1]]).pop() {
+            o.finish(t, &[(Again::Kept, Then::Nothing), (Again::Kept, Then::Staged)]);
+        }
     }
     for base in bases {
         // offsets worked out from memory are said again where they are used, so that every access shows its index
@@ -337,6 +368,12 @@ mod tests {
         rewrite(&mut body, &d.cx);
         d.body = body;
         render(&source, &d).into_iter().collect()
+    }
+
+    #[test]
+    fn a_turned_loop_is_a_for_with_its_way_out_at_the_head() {
+        let source = "void use(s32);\nextern s32 G;\nvoid f(u8 *arg0, u8 arg1) {\nu8 var_r4;\nu8 var_r5;\nvar_r4 = 0;\nif (arg1 > 0U) {\nvar_r5 = *arg0;\nif (G != 9) {\nloop_1:\nuse(var_r5);\nvar_r4 += 1;\nif (var_r4 < arg1) {\nvar_r5 = arg0[var_r4];\nif (G != 9) {\ngoto loop_1;\n}\n}\n}\n}\n}\n";
+        some(source, "", &["for (var_r4 = 0; var_r4 < arg1; var_r4++)", "var_r5 = arg0[var_r4];", "if (G == 9)"]);
     }
 
     #[test]
