@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_word_parameters_passed_on_float",
-  "description": "Parameters m2c types as words (`M2C_UNK arg2, M2C_UNK arg3`) because they arrive in `$a2`/`$a3` and only go on to a callee in the same registers, where the target holds them in float registers between the two (`mtc1 $a2, $fs4; .. mfc1 $a2, $fs4; .. jal f`): they are `f32`, and so are the callee's parameters at those places in the draft's prototype. As words they take saved integer registers. The first two of such a row are in `$f12`/`$f14`, which m2c types right. Case: a 211-instruction N64 model-part hit test (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 2554 -> 1293.",
+  "description": "Parameters m2c types as words (`M2C_UNK arg2, M2C_UNK arg3`) because they arrive in `$a2`/`$a3` and only go on to a callee in the same registers, where the target holds them in float registers between the two (`mtc1 $a2, $fs4; .. mfc1 $a2, $fs4; .. jal f`): they are `f32`, and so are the callee's parameters at those places in the draft's prototype. As words they take saved integer registers. The first two of such a row are in `$f12`/`$f14`, which m2c types right. Case: a 211-instruction N64 model-part hit test (IDO 5.3 -O2 -mips2 -G 0 -non_shared), 2554 -> 1293. The callee may take it in another argument register (`mtc1 $a3, $fs0; .. mfc1 $a2, $fs0`): KMC GCC 2.7.2 -G0 -mips3 -O2, 4644 -> 4025, the step before m2c_halfword_count_pointer_table_for.",
   "families": [
     "m2c_word_parameters_passed_on_float"
   ],
@@ -22,7 +22,7 @@
       "match": "\\bM2C_UNK (?P<a>arg(?P<n>[23]))\\b",
       "where": [
         {
-          "asm_matches": "^mtc1 \\$a{n}, (?P<r>\\$f\\w+)$[^\\0]*?^mfc1 \\$a{n}, (?P=r)$"
+          "asm_matches": "^mtc1 \\$a{n}, (?P<r>\\$f\\w+)$[^\\0]*?^mfc1 \\$a[123], (?P=r)$"
         }
       ],
       "replace": "f32 {a}"
