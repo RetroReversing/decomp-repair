@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "latched_test_goto_loop_while",
+  "description": "m2c's loop whose test is held in a flag: set before the label and again at the end of the body, `f = k < 7U; .. loop_80: if (f != 0) { ..; f = k < 7U; goto loop_80; }`, written as the loop it is, `while (k < 7U) { .. }`, with the flag's earlier settings of that test and the flag itself dropped. m2c gives the flag a local when the first test is computed ahead of other code (an arm that leaves between them); a `goto` loop gets none of GCC's loop notes, and the held flag is a value of its own. No child while the flag is still used otherwise (set to something else, or read), nor for a body with `break` or `continue`, which would then leave or repeat this loop. Another `goto` to the label makes a child that does not compile. folded_loop_test_inline is the form whose first test m2c folded to a constant. Case: the bit-refill loop of an inflate routine's code-length reader (505 instructions, SN GCC 2.8.1 -G0 -mips3 -O2), 3290 -> 2770 on a source with only that reader left as m2c drafted it.",
+  "families": [
+    "latched_test_goto_loop_while"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<L>@IDENT@):[ \\t]*\\n(?P<lead>[ \\t]*)if \\((?P<f>@IDENT@)(?: != 0)?\\)\\s*\\{(?P<body>@BODY@)\\b(?P=f) = (?P<cond>[^;{}\\n]+);\\s*goto (?P=L);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{f}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{f} = {cond};[ \\t]*\\n",
+          "replace": ""
+        }
+      ],
+      "replace": "{lead}while ({cond}) {{body}}",
+      "must_vanish": [
+        "f"
+      ],
+      "drop_unused": [
+        "f"
+      ]
+    }
+  ],
+  "children": {
+    "all": "latched_test_goto_loop_while"
+  }
+}
