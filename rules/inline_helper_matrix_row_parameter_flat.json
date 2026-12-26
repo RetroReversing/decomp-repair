@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "inline_helper_matrix_row_parameter_flat",
+  "description": "A `static` or `inline` helper that takes a float matrix as rows (`f32 (*m)[3]`) and reads `m[0][0]`, `m[0][1]`, ..., read instead through a flat pointer set at the helper's head, `f32 *__flat_m = (f32 *) m;`, with `m[r][c]` as `__flat_m[r * 3 + c]`. In GCC a read through a plain pointer at offset 0 is not marked as part of a structure while one through a row is, so once the helper is inlined on a frame matrix its first load no longer has to wait for an earlier store through a record pointer (sched.c true_dependence): the target loads the matrix's first element above the previous product's last store (`lwc1 $f3, 0x38($sp)`; `swc1 $f6, 8($s2)`). Written at the use, `*(f32 *) m` and `((f32 *) m)[k]` do not do it. Case: a 113-instruction N64 function with two inlined 3x3 products (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 70 -> 10, then 0 with literal_address_scalar_read_as_const_extern.",
+  "families": [
+    "inline_helper_matrix_row_parameter_flat"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "\\b(?P<t>f32|float)\\s*\\(\\s*\\*\\s*(?P<m>@IDENT@)\\s*\\)\\s*\\[\\s*3\\s*\\](?=[^;{}()]*\\)\\s*\\{)",
+      "replace": "{t} (*{m})[3]"
+    },
+    {
+      "in": "helpers",
+      "match": "^(?P<ind>[ \\t]*)(?P<body>(?=\\S)[^{}]*(?<![\\w.>])(?P<h>@SAME:m@)\\[\\d+\\]\\[\\d+\\][^{}]*;)",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){h}\\[(?P<r>\\d+)\\]\\[(?P<c>\\d+)\\]",
+          "replace": "__flat_{h}[{=r * 3 + c}]"
+        }
+      ],
+      "replace": "{ind}{same:t} *__flat_{h} = ({same:t} *) {h};\n{ind}{body}"
+    }
+  ],
+  "children": {
+    "all": "inline_helper_matrix_row_parameter_flat"
+  }
+}
