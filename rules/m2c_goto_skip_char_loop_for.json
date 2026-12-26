@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_skip_char_loop_for",
+  "description": "m2c's goto-only draft of a string walk with a skip character, `for (; *p != 0; p++) { if (*p == K) { p++; if (*p == 0) break; } else { BODY } }`: GCC copies the loop's test to the entry and the latch, so m2c sees an irreducible graph and leaves guards, labels and a jump back into the loop. Written as the for loop it was. A last `if (v == 0) { goto next; }` over the final statements becomes `if (v != 0) { .. }`, and the draft's padding `f32 unused_parameter` goes with it (on a soft-float processor it shifts every later argument). Case: a GBA text-map printer (gcc 3.0 -Os), 711 to exact with the halfword constant rewrite and one hoisted local.",
+  "families": [
+    "m2c_goto_skip_char_loop_for"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(\\*(?P<p>@IDENT@)\\) == 0\\) \\{\\s*goto (?P<end>@IDENT@);\\s*\\}\\s*if \\(\\(\\*(?P=p)\\) == (?P<k>\\w+)\\) \\{\\s*goto (?P<skip>@IDENT@);\\s*\\}\\s*(?P<loop>@IDENT@):\\n(?P<body>(?:(?!\\bgoto\\b)[^\\x00])*?)[ \\t]*if \\((?P<v>@IDENT@) == 0\\) \\{\\s*goto (?P<next>@IDENT@);\\s*\\}\\n(?P<opt>(?:(?!\\bgoto\\b)[^\\x00])*?)(?P=next):\\n[ \\t]*(?P=p) \\+= 1;\\s*if \\(\\(\\*(?P=p)\\) == 0\\) \\{\\s*goto (?P=end);\\s*\\}\\s*if \\(\\(\\*(?P=p)\\) != (?P=k)\\) \\{\\s*goto (?P=loop);\\s*\\}\\s*(?P=skip):\\n[ \\t]*(?P=p) \\+= 1;\\s*if \\(\\*(?P=p) != 0\\) \\{\\s*goto (?P=next);\\s*\\}\\s*(?P=end):\\n",
+      "replace": "{lead}for (; *{p} != 0; {p} += 1) {\n{lead}    if (*{p} == {k}) {\n{lead}        {p} += 1;\n{lead}        if (*{p} == 0) {\n{lead}            break;\n{lead}        }\n{lead}    } else {\n{body}{lead}        if ({v} != 0) {\n{opt}{lead}        }\n{lead}    }\n{lead}}\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(\\*(?P<p>@IDENT@)\\) == 0\\) \\{\\s*goto (?P<end>@IDENT@);\\s*\\}\\s*if \\(\\(\\*(?P=p)\\) == (?P<k>\\w+)\\) \\{\\s*goto (?P<skip>@IDENT@);\\s*\\}\\s*(?P<loop>@IDENT@):\\n(?P<body>(?:(?!\\bgoto\\b)[^\\x00])*?)(?P<cont>@IDENT@):\\n[ \\t]*(?P=p) \\+= 1;\\s*if \\(\\(\\*(?P=p)\\) == 0\\) \\{\\s*goto (?P=end);\\s*\\}\\s*if \\(\\(\\*(?P=p)\\) != (?P=k)\\) \\{\\s*goto (?P=loop);\\s*\\}\\s*(?P=skip):\\n[ \\t]*(?P=p) \\+= 1;\\s*if \\(\\*(?P=p) != 0\\) \\{\\s*goto (?P=cont);\\s*\\}\\s*(?P=end):\\n",
+      "replace": "{lead}for (; *{p} != 0; {p} += 1) {\n{lead}    if (*{p} == {k}) {\n{lead}        {p} += 1;\n{lead}        if (*{p} == 0) {\n{lead}            break;\n{lead}        }\n{lead}    } else {\n{body}{lead}    }\n{lead}}\n"
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "match": "f32[ \\t]+unused_parameter\\w*[ \\t]*,[ \\t]*",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_skip_char_loop_for"
+  }
+}

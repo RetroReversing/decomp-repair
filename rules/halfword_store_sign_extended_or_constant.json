@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "halfword_store_sign_extended_or_constant",
+  "description": "A store through a 16-bit pointer of `x | 0xFFFF9000`: m2c reads the sign-extended literal-pool word and writes it whole, but only the low half is stored and the source said `| 0x9000`; the wide spelling changes the compiler's constant and register use. Case: a GBA text-map printer (gcc 3.0 -Os), 711 to 411 alone, the last 300 of its exact match.",
+  "families": [
+    "halfword_store_sign_extended_or_constant"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*(?P<p>@IDENT@)(?P<post>\\+\\+)? = (?P<e>[^;{}\\n]+?) \\| 0xFFFF(?P<low>[0-9A-F]{4});",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b(?:s16|u16)[ \\t]*\\*[ \\t]*{p}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}*{p}{post} = {e} | 0x{low};"
+    }
+  ],
+  "children": {
+    "all": "halfword_store_sign_extended_or_constant",
+    "each": {
+      "family": "halfword_store_sign_extended_or_constant",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
