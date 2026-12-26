@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "arm_byte_frame_array_as_words",
+  "description": "A frame object declared as bytes that a call fills as words and the function reads by a word index, `u8 buf[0x10]; ... f(x, (s32 *) &buf[0], ...); ... (&buf[0])[i]` (how a frame repair sizes m2c's one-word local), declared as the words it holds: `s32 buf[4]; ... f(x, buf, ...); ... buf[i]`. The byte array reads a byte where the target loads a word at `base + (i << 2)`. A GBA cheat device's code list walk (gcc-3.0-gba -Os -mthumb): 565 -> 0 after arm_cursor_local_into_parameter, 775 -> 575 before it.",
+  "families": [
+    "arm_byte_frame_array_as_words"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u8|s8)[ \\t]+(?P<a>@IDENT@)\\[(?P<n>0[xX][0-9A-Fa-f]*[048Cc]|\\d*[02468][048]|\\d*[13579][26]|[48])\\];",
+      "where": [
+        {
+          "asm_matches": "^lsls? (?P<i>r\\d), r\\d, #0?x?0*2$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\((?P<wt>s32|u32|int) \\*\\) ?&{a}\\[0\\]",
+          "replace": "{a}"
+        },
+        {
+          "region": "after",
+          "match": "\\(&{a}\\[0\\]\\)\\[",
+          "replace": "{a}["
+        }
+      ],
+      "replace": "{lead}s32 {a}[{=n / 4}];"
+    }
+  ],
+  "children": {
+    "all": "arm_byte_frame_array_as_words"
+  }
+}
