@@ -349,6 +349,13 @@ impl<'a> Maker<'a> {
         (high - low < s || next()).then_some(s)
     }
 
+    /// `*(&sp10 + i * 4)` and `*(&sp10 + i * 4 + 0x10)`, two arrays in one local m2c knew no type of: the element.
+    fn spread(&self, accs: &[Acc]) -> Option<i64> {
+        let s = accs.iter().find_map(|a| a.k.first())?.0;
+        let one = |a: &Acc| a.k.len() == 1 && a.k[0].0 == s && a.k[0].1.is_some() && a.low >= 0 && a.low % s == 0 && a.ty.as_ref().map_or(true, |t| self.size(t) == s);
+        accs.iter().all(one).then_some(s)
+    }
+
     /// `*(&sp10 + i * 4)`: `sp10` is an array, and `sp14` and `sp18` after it are its elements.
     fn stack_array(&mut self, name: &str, s: i64, by: &BTreeMap<String, Vec<&Access>>) {
         let Some(at) = stack_offset(name) else { return };
@@ -358,6 +365,10 @@ impl<'a> Maker<'a> {
         let mut accs: Vec<Acc> = by[&format!("&{name}")].iter().map(|a| Self::acc(a, 0)).collect();
         let others: Vec<(String, i64)> = self.cx.vars.iter().filter_map(|(n, t)| Some((n.clone(), stack_offset(n)?, t.dims.is_empty()))).filter(|x| x.1 > at).map(|x| (x.0, x.1)).collect();
         let trip = accs.iter().filter_map(|a| a.k.first().and_then(|k| k.1)).max();
+        let trip = match self.spread(&accs) {
+            Some(_) if Self::stride(&accs).is_none() => accs.iter().filter_map(|a| Some(a.low / s + a.k.first()?.1?)).max(),
+            _ => trip,
+        };
         // as far as the counter goes, else to the next local it can't cover
         let Some(n) = trip.or_else(|| others.iter().map(|o| (o.1 - at) / s).min()) else { return };
         if !(1..=256).contains(&n) || accs.iter().any(|a| a.low < 0) {
@@ -446,7 +457,7 @@ impl<'a> Maker<'a> {
             let s = Self::stride(&accs);
             if let Some(name) = n.strip_prefix('&') {
                 if self.cx.is_local(name) {
-                    if let Some(s) = s {
+                    if let Some(s) = s.or_else(|| self.spread(&accs)) {
                         locals.push((name.to_string(), s));
                     }
                     continue;
@@ -618,7 +629,19 @@ impl<'a> Maker<'a> {
                     }
                 }
             }
-            let Some(t) = self.build(&accs, s, &rec) else { continue };
+            let Some(mut t) = self.build(&accs, s, &rec) else { continue };
+            if let (true, true, Some(z)) = (loaded, !t.dims.is_empty(), s) {
+                // rows behind a pointer read from memory: a record of one row
+                let mut n = format!("{rec}_row");
+                while self.taken.contains(&n) {
+                    n.push('_');
+                }
+                self.taken.insert(n.clone());
+                self.out.records.push((n.clone(), format!("typedef struct {{\n    {};\n}} {n};", t.declare("unk0"))));
+                self.cx.unit.records.insert(n.clone(), Record { members: vec![Member { name: "unk0".into(), ty: t.clone(), at: 0 }], size: z, align: z.min(4) });
+                self.cx.unit.typedefs.insert(n.clone(), Ty::of(&n));
+                t = Ty::of(&n);
+            }
             if !t.dims.is_empty() {
                 // a pointer to rows: `T (*p)[4]` isn't in the subset, so it stays as it is
                 continue;
