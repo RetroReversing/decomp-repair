@@ -36,7 +36,7 @@ const BLOCK: &str = "__LoadTextureBlock";
 /// The macros these repairs write: a call of one leaves every value as it was.
 const WRITTEN: [&str; 4] = [MACRO, BLOCK, "__FillRectangle", "__ClippedRectangle"];
 /// The longest value a local is replaced by, as text.
-const LONGEST: usize = 900;
+const LONGEST: usize = 4000;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
@@ -158,6 +158,14 @@ impl Fields {
         }
         let (inner, at) = shifted(e, u);
         let value = match bare(&inner) {
+            // `(x >> 3) & 0xFFC` is `(x >> 5) * 4` in twelve bits
+            E::Bin("&", a, m) if fold(m, u).is_some_and(|m| m > 0 && m & 3 != 3) => {
+                let low = i64::from(fold(m, u).unwrap_or(1).trailing_zeros());
+                match bare(a) {
+                    E::Bin(">>", x, k) if low > 0 && fold(k, u).is_some() => bin("<<", bin(">>", (**x).clone(), num(fold(k, u).unwrap_or(0) + low)), num(low)),
+                    _ => (**a).clone(),
+                }
+            }
             E::Bin("&", a, m) if fold(m, u).is_some() => (**a).clone(),
             x => x.clone(),
         };
