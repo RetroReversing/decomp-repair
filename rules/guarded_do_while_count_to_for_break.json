@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "guarded_do_while_count_to_for_break",
+  "description": "Rewrites `n = 0; if (p != NULL) do { BODY; p = p->next; n++; } while (n < LIMIT);` into a counted `for (n = 0; n < LIMIT; n++) { if (p == NULL) { break; } BODY; p = p->next; }`. Under KMC GCC 2.7.2 -O2 -g, the `for` form keeps `n = 0` initialized above the NULL guard and shifts `reorg`'s delay-slot choice and pointer setup so `addiu $s4, $v0, 8; lw $s0, 0x50($v0); move $s1, $zero; beqz $s0; move $a0, $s2` matches cleanly without `do { } while (0)` fences (`func_80062850`, 138 insns: `u3.c` 485 -> `x2.c` 0; `v8.c` 215 -> `x1.c` 0).",
+  "families": [
+    "guarded_do_while_count_to_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*0;\\n(?P=ind)if\\s*\\((?P<p>@IDENT@)\\s*!=\\s*NULL\\)\\s*do\\s*\\{\\n(?P<body>(?:[^\\n]+\\n)(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?)(?P=ind)    (?P=n)\\+\\+;\\n(?P=ind)\\}\\s*while\\s*\\((?P=n)\\s*<\\s*(?P<lim>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "replace": "{ind}for ({n} = 0; {n} < {lim}; {n}++) {\n{ind}    if ({p} == NULL) {\n{ind}        break;\n{ind}    }\n{body}{ind}}",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "guarded_do_while_count_to_for_break"
+  }
+}
