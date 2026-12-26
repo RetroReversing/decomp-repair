@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "float_le_to_not_gt",
+  "description": "A float/double `<=` comparison (`a <= b`) rewritten as `!(a > b)` when the target assembly uses `c.lt.d`/`c.lt.s` with `bc1t` instead of `c.le.d`/`c.le.s` with `bc1f`. Under KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2 -g), IEEE NaN semantics differ between `<=` and `!(>)`, so GCC preserves the exact compare opcode and branch sense. Case: a 128-instruction N64 blast/falloff loop (`func_80031EB0`): 800 -> 400 (and 400 -> 0 with `subscript_minus_one_index_local`).",
+  "families": [
+    "float_le_to_not_gt"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 168,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.d",
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<lhs>@IDENT@)[ \\t]*<=[ \\t]*(?P<rhs>-?[0-9]+\\.[0-9]+f?|@IDENT@)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "lhs",
+            "type": "(?:f32|f64|float|double)"
+          }
+        },
+        {
+          "asm_matches": "^c\\.lt\\.(?:d|s)[ \\t]+\\$f\\w+,[ \\t]*\\$f\\w+$"
+        },
+        {
+          "asm_matches": "^bc1t "
+        }
+      ],
+      "replace": "!({lhs} > {rhs})"
+    }
+  ],
+  "children": {
+    "all": "float_le_to_not_gt"
+  }
+}
