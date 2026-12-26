@@ -15,7 +15,7 @@
 //! 13386 -> 2425 -> 0 with `indexed_store_element_record`, from the match written with byte offsets.
 use super::c_tree::{bodies_mut, each, each_expr, id, map_kids, read, rewritten, walk, Ty, Unit, Var, E, S};
 use super::loop_tree::pure;
-use super::{cs, RustRepairMeta};
+use super::{cs, scaffolded_loops_plain, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FAMILY: &str = "symbol_columns_record_array";
@@ -595,7 +595,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         for (a, b, new) in edits.into_iter().rev() {
             text.splice(a..b, cs(&new));
         }
-        return vec![(cs(FAMILY), text)];
+        // what a search put beside it, weights and literals in locals, holds the registers of the old form: off in the same child
+        let name: Text = cs(&name);
+        let plain: Vec<Text> = scaffolded_loops_plain::variants(&text, &name, header).into_iter().map(|v| v.1).take(2).collect();
+        return std::iter::once(text).chain(plain).map(|t| (cs(FAMILY), t)).collect();
     }
 }
 
@@ -628,6 +631,14 @@ mod tests {
         assert!(out[0].contains("typedef struct {\n    s32 unk0;\n    u16 unk4;\n    char pad6[0x2];\n    s16 unk8;\n    char padA[0x6];\n} Row_D_80001000;\nextern Row_D_80001000 D_80001000[];\nextern s32 D_80002000[];\nextern s32 D_80003000[];\nvoid f("), "{}", out[0]);
         assert!(out[0].contains("{\n    D_80001000[frame].unk0 = D_80002000[frame];\n    D_80001000[frame].unk4 = n;\n    D_80001000[frame].unk8 = 2;\n    g(&D_80001000[n], D_80003000[frame]);\n}"), "{}", out[0]);
         assert!(!out[0].contains("extern char"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_searchs_weights_go_in_a_second_child() {
+        let source = DRAFT.replace("    s32 word;\n", "    s32 word;\n    u8 dead = 0;\n    f32 one = 1.0f;\n").replace("    row = n * 0x10;\n", "    dead++;\n    h(one);\n    row = n * 0x10;\n");
+        let out = all(&source);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].contains("dead++;") && !out[1].contains("dead") && out[1].contains("h(1.0f);") && out[1].contains("D_80001000[frame].unk4 = n;"), "{}", out[1]);
     }
 
     #[test]

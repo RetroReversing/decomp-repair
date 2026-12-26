@@ -88,6 +88,55 @@ fn opened(list: &mut Vec<S>) {
     *list = out;
 }
 
+/// Locals only ever started at a number and counted, `dead = 0; .. dead++;`: a search adds them for their weight. True when
+/// any went.
+fn dead_counters(body: &mut Vec<S>) -> bool {
+    let counts = |e: &E| match e {
+        E::Asg("=" | "+=" | "-=", a, v) if matches!(**v, E::Num(..)) => matches!(**a, E::Id(_)).then(|| (**a).clone()),
+        E::Post(_, a) | E::Un("++" | "--", a) if matches!(**a, E::Id(_)) => Some((**a).clone()),
+        _ => None,
+    };
+    let (mut own, mut read, mut counted) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    each(body, &mut |s| match s {
+        S::Decl(vars) => {
+            for v in vars {
+                let plain = v.ty.ptr == 0 && v.ty.dims.is_empty() && !v.ty.is_float() && v.storage.is_empty() && !v.ty.quals.contains("volatile");
+                if plain && v.init.as_ref().map_or(true, |e| matches!(e, E::Num(..))) {
+                    own.insert(v.name.clone());
+                }
+            }
+        }
+        S::Expr(e) if counts(e).is_some() => {
+            if let (Some(E::Id(n)), false) = (counts(e), matches!(e, E::Asg("=", ..))) {
+                counted.insert(n);
+            }
+        }
+        _ => {}
+    });
+    let mut all: BTreeMap<String, usize> = BTreeMap::new();
+    each_expr(body, &mut |e| if let E::Id(n) = e {
+        *all.entry(n.clone()).or_insert(0) += 1;
+    });
+    each(body, &mut |s| if let S::Expr(e) = s {
+        if let Some(E::Id(n)) = counts(e) {
+            *all.entry(n).or_insert(1) -= 1;
+        }
+    });
+    read.extend(all.into_iter().filter(|x| x.1 > 0).map(|x| x.0));
+    let names: BTreeSet<String> = own.intersection(&counted).filter(|n| !read.contains(*n)).cloned().collect();
+    fn drop(list: &mut Vec<S>, gone: &dyn Fn(&S) -> bool, names: &BTreeSet<String>) {
+        for s in list.iter_mut() {
+            if let S::Decl(vars) = s {
+                vars.retain(|v| !names.contains(&v.name));
+            }
+            bodies_mut(s).into_iter().for_each(|b| drop(b, gone, names));
+        }
+        list.retain(|s| !gone(s) && !matches!(s, S::Decl(v) if v.is_empty()));
+    }
+    drop(body, &|s| matches!(s, S::Expr(e) if matches!(counts(e), Some(E::Id(n)) if names.contains(&n))), &names);
+    !names.is_empty()
+}
+
 /// The statements of a block in the list around it, in a block of their own only when they declare something.
 fn put(inner: Vec<S>, out: &mut Vec<S>) {
     if !inner.iter().any(|s| matches!(s, S::Decl(_))) {
@@ -631,7 +680,8 @@ fn loop_at(list: &[S], k: usize, how: Spelling) -> Option<(usize, Vec<S>)> {
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let word = |w: &str| source.windows(w.len()).any(|x| x.iter().copied().eq(w.chars()));
-    if !word("do") && !word("goto") {
+    let loops = word("do") || word("goto");
+    if !loops && !word("++") && !word("+= 1") {
         return vec![];
     }
     let name: String = name.iter().collect();
@@ -642,6 +692,9 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         return vec![];
     }
     let mut open = func.body.clone();
+    if !dead_counters(&mut open) && !loops {
+        return vec![];
+    }
     opened(&mut open);
     let jumps = gotos(&open);
     backward(&mut open, &jumps);
@@ -660,13 +713,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
             kids.push(body);
         }
     };
-    let mut loops = false;
+    let mut any = false;
     for from in [&held, &deep] {
         for how in [Spelling::Counter, Spelling::While, Spelling::Header] {
             let mut body = from.clone();
             sunk(&mut body);
             if counted(&mut body, how) {
-                loops = true;
+                any = true;
                 add(body);
             }
         }
@@ -675,7 +728,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     if counted(&mut body, Spelling::Counter) {
         add(body);
     }
-    if held != open || loops {
+    if held != open || any || !loops {
         add(held.clone());
     }
     add(deep);
@@ -732,6 +785,15 @@ mod tests {
         let out = all(source);
         assert!(out.iter().any(|t| t.contains("g(a + T)") && t.contains("g(b + T)")), "{out:?}");
         assert!(out.iter().all(|t| !t.contains("T = T")));
+    }
+
+    #[test]
+    fn counters_nothing_reads_go_with_the_literals() {
+        let source = "void f(s32 a) {\n    u8 dead_0 = 0;\n    s32 n = 0;\n    f32 one = 1.0f;\n\n    g(one);\n    if (a) {\n        h(a);\n    } else {\n        dead_0++;\n    }\n    n++;\n    g(one, n);\n}\n";
+        let out = all(source);
+        assert!(out.iter().any(|t| !t.contains("dead_0") && !t.contains("one") && t.contains("g(1.0f, n);") && t.contains("n++;")), "{out:?}");
+        // no loop, no one-shot loop and no such counter: nothing to take off
+        assert!(all("void f(s32 a) {\n    s32 n = 0;\n\n    n++;\n    g(a, n);\n}\n").is_empty());
     }
 
     #[test]
