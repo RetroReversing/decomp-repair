@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "m2c_pfs_find_file_ext_struct",
+  "description": "Rewrites a raw-offset m2c `osPfsFindFile` wrapper (`sp18 = M2C_UNALIGNED32(D_...);` with `arg0 * 0x90` into `D_8008F630` and missing unused `arg1` parameter) into a 4-byte `Ext` struct copy (`typedef struct { u8 bytes[4]; } __r_ext_t;`, producing exact `lwl/lwr; swl/swr` without `__attribute__((packed))`), a single typed `__r_world_t` struct covering the company/game fields and `0x90`-stride `Slot` array, and the restored unused second parameter `(s32 arg0, s32 __r_unused, s32 *arg2)`. Under KMC GCC 2.7.2 `-O2 -g`, this recovers the exact `0x38` frame, `s0/s1/s2` saves, and `lui/addu/lbu` addressing (`2415 -> 0` on rainbow-six `func_8001F4D4`, 67 insns).",
+  "families": [
+    "m2c_pfs_find_file_ext_struct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr",
+        "swl",
+        "swr",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "in": "declarations",
+      "match": "M2C_UNK (?P<init>func_[0-9A-Fa-f]{8})\\(s32, M2C_UNK \\*\\);[^\\n]*",
+      "replace": "void {init}(s32);"
+    },
+    {
+      "required": true,
+      "in": "declarations",
+      "match": "s32 osPfsFindFile\\(void \\*, u16, s32, void \\*, M2C_UNK \\*, s32 \\*\\);[^\\n]*",
+      "replace": "s32 osPfsFindFile(void *, u16, s32, u8 *, u8 *, s32 *);"
+    },
+    {
+      "required": true,
+      "in": "declarations",
+      "match": "extern M2C_UNK (?P<ext>D_8[0-9A-Fa-f]{7});\\nextern u8 (?P<g>D_8[0-9A-Fa-f]{7})\\[\\];",
+      "replace": "typedef struct { u8 bytes[4]; } __r_ext_t;\ntypedef struct { u8 ready; u8 pad1[3]; u8 pfs[0x68]; s32 err; u8 pad70[0x20]; } __r_slot_t;\ntypedef struct { u8 pad0[0x243E0]; u16 company; u8 pad243E2[2]; s32 game_code; u8 game_name[16]; u8 pad243F8[0x2E4D8 - 0x243F8]; __r_slot_t slots[4]; } __r_pfs_world_t;\nextern __r_ext_t {ext};\nextern __r_pfs_world_t {g};"
+    },
+    {
+      "required": true,
+      "in": "signature",
+      "match": "s32 (?P<a>@IDENT@), s32 \\*(?P<out>@IDENT@)",
+      "replace": "s32 {a}, s32 __r_unused, s32 *{out}"
+    },
+    {
+      "required": true,
+      "match": "(?P<ind>[ \\t]*)M2C_UNK (?P<sp>sp[0-9A-Fa-f]+);",
+      "replace": "{ind}__r_ext_t {sp};"
+    },
+    {
+      "required": true,
+      "match": "(?P<ind>[ \\t]*)(?P<sp>@IDENT@) = M2C_UNALIGNED32\\((?P<ext>D_8[0-9A-Fa-f]{7})\\);\\n(?P=ind)if \\((?P<a>@IDENT@) < 0\\) \\{\\n[ \\t]*return (?P<err>0x[0-9A-Fa-f]+);\\n(?P=ind)\\}\\n(?P=ind)(?P<ts>@IDENT@) = (?P=a) \\* 0x90;\\n(?P=ind)if \\(\\*\\((?P<g>D_8[0-9A-Fa-f]{7}) \\+ 0x2E4D8 \\+ (?P=ts)\\) == 0\\) \\{\\n[ \\t]*(?P<init>func_[0-9A-Fa-f]{8})\\((?P=a), &(?P=ext)\\);\\n[ \\t]*if \\(\\*\\((?P=g) \\+ 0x2E4D8 \\+ (?P=ts)\\) == 0\\) \\{\\n[ \\t]*return \\*\\((?P=g) \\+ 0x2E544 \\+ (?P=ts)\\);\\n[ \\t]*\\}\\n(?P=ind)\\}\\n(?P=ind)(?P<lock>func_[0-9A-Fa-f]{8})\\(\\);\\n(?P=ind)(?P<res>@IDENT@) = osPfsFindFile\\(\\((?P=a) \\* 0x90\\) \\+ \\(\\(char \\*\\)(?P=g) \\+ 0x2E4DC\\), M2C_FIELD\\((?P=g), u16 \\*, 0x243E0\\), M2C_FIELD\\((?P=g), s32 \\*, 0x243E4\\), \\(char \\*\\)(?P=g) \\+ 0x243E8, &(?P=sp), &(?P<fno>@IDENT@)\\);",
+      "drop_unused": [
+        "ts"
+      ],
+      "replace": "{ind}{sp} = {ext};\n{ind}if ({a} < 0) {\n{ind}    return {err};\n{ind}}\n{ind}if ({g}.slots[{a}].ready == 0) {\n{ind}    {init}({a});\n{ind}    if ({g}.slots[{a}].ready == 0) {\n{ind}        return {g}.slots[{a}].err;\n{ind}    }\n{ind}}\n{ind}{lock}();\n{ind}{res} = osPfsFindFile({g}.slots[{a}].pfs, {g}.company, {g}.game_code, {g}.game_name, {sp}.bytes, &{fno});"
+    }
+  ],
+  "children": {
+    "all": "m2c_pfs_find_file_ext_struct"
+  }
+}
