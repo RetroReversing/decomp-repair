@@ -103,6 +103,10 @@ fn member(name: &str, m: &str) -> E {
 /// The slots read as members of their vectors.
 fn as_members(e: E, all: &[Vector]) -> E {
     let e = match e {
+        E::Index(a, i) if matches!((&*a, &*i), (E::Un("&", _), E::Num(0, _))) => {
+            let E::Un(_, a) = *a else { unreachable!() };
+            return as_members(*a, all);
+        }
         E::Index(a, i) => match (&*a, &*i) {
             (E::Id(n), E::Num(k @ 0..=2, _)) if all.iter().any(|v| v.array && v.name == *n) => {
                 return member(n, ["x", "y", "z"][*k as usize]);
@@ -141,6 +145,8 @@ fn holds(e: &E, what: &E) -> bool {
 
 fn root(e: &E) -> Option<&str> {
     match e {
+        // `sp10.v[2]`, a word of the record a function returns
+        E::Index(a, i) if matches!(**i, E::Num(..)) => root(a),
         E::Mem(a, _, false) => match &**a {
             E::Id(n) => Some(n),
             _ => None,
@@ -337,7 +343,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
     let mut folded = body.clone();
     sums(&mut folded);
     let total = counts(&folded);
-    carried(&mut folded, &total, &|n| all.iter().any(|v| v.name == n));
+    carried(&mut folded, &total, &|n| frame.iter().any(|v| v.name == n));
     let gone: Vec<String> = total.keys().filter(|n| !folded.iter().any(|s| {
         let mut hit = false;
         each_expr(std::slice::from_ref(s), &mut |e| hit |= uses(e, n));
