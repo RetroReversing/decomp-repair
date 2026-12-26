@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "m2c_six_word_store_run_double3_record_assignment",
+  "description": "The raw m2c draft of a 24-byte record assignment: six stores in a row, `M2C_FIELD(&G, s32 *, 0) = (s32) M2C_FIELD(p, s32 *, 8);` .. `M2C_FIELD(&G, s32 *, 0x14) = (s32) M2C_FIELD(p, s32 *, 0x1C);` -> `*(T *) &G = *(T *) ((s8 *) p + 8);` with T a record of three doubles, and the first double read or bumped through the word m2c gave it: `x = (f64) M2C_FIELD(&G, s32 *, 0);`, `M2C_FIELD(&G, s32 *, 0) = (f64) (M2C_BITWISE(f64, M2C_FIELD(&G, s32 *, 0)) + K);` as the double itself. The sibling of m2c_six_word_copy_double3_record_assignment, which reads the same move through six word temporaries. Case: a 137-instruction N64 camera setter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), two such copies.",
+  "families": [
+    "m2c_six_word_store_run_double3_record_assignment"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>&@IDENT@), [su]32 \\*, 0\\) = \\([su]32\\) M2C_FIELD\\((?P<src>@IDENT@), [su]32 \\*, (?P<k0>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, 4\\) = \\([su]32\\) M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k1>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, 8\\) = \\([su]32\\) M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k2>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, 0xC\\) = \\([su]32\\) M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k3>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, 0x10\\) = \\([su]32\\) M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k4>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst), [su]32 \\*, 0x14\\) = \\([su]32\\) M2C_FIELD\\((?P=src), [su]32 \\*, (?P<k5>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k0",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k0",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k3",
+            "op": "==",
+            "than": "k0",
+            "plus": 12
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k5",
+            "op": "==",
+            "than": "k0",
+            "plus": 20
+          }
+        }
+      ],
+      "replace": "{lead}*(__repair_double3_t *) {dst} = *(__repair_double3_t *) ((s8 *) {src} + {k0});"
+    },
+    {
+      "match": "M2C_FIELD\\((?P<dst>&@IDENT@), [su]32 \\*, 0\\) = \\(f64\\) \\(M2C_BITWISE\\(f64, M2C_FIELD\\((?P=dst), [su]32 \\*, 0\\)\\) (?P<sign>[-+]) (?P<by>[^;(){}\\n]+)\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "M2C_FIELD\\({dst}, [su]32 \\*, 0x14\\) = "
+          }
+        }
+      ],
+      "replace": "M2C_FIELD({dst}, f64 *, 0) {sign}= {by};"
+    },
+    {
+      "match": "= \\(f64\\) M2C_FIELD\\((?P<dst>&@IDENT@), [su]32 \\*, 0\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "M2C_FIELD\\({dst}, [su]32 \\*, 0x14\\) = "
+          }
+        }
+      ],
+      "replace": "= M2C_FIELD({dst}, f64 *, 0);"
+    }
+  ],
+  "children": {
+    "all": "m2c_six_word_store_run_double3_record_assignment"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_double3_t\\b",
+    "text": "typedef struct { f64 v[3]; } __repair_double3_t;\n"
+  }
+}
