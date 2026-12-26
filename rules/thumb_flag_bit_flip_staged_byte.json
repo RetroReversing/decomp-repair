@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_flag_bit_flip_staged_byte",
+  "description": "A one-bit member flipped through a flag, `{ int v = 0; if (!p->flip) v = 1; p->flip = v; }`, written on its byte: the byte in a local, tested with a shift pair (`b << 28 >> 31`), the new bit built in a local (`k = v & one; k <<= 3; n = -9; n &= b; n |= k;`) and `one` a local of the function that the next byte's `|= 1` takes too. The target tests with `lsls; cmp #0; blt`, keeps the byte's address and value, and has one register for the 1 of the mask and of the next byte's bit; the bit-field store reads the byte again and makes its own 1. The bit and both offsets are read from the target's code. A GBA object attach routine, old_agbcc -mthumb-interwork -O2: with the handle resolve's own form (thumb_handle_resolve_forms) and loop weights 1275 -> 0; alone it is worse.",
+  "families": [
+    "thumb_flag_bit_flip_staged_byte"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 126,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*(?:int|s32|u32|u8)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;\\s*if[ \\t]*\\([ \\t]*!(?P<p>@IDENT@)->(?P<m>@IDENT@)[ \\t]*\\)\\s*(?P=v)[ \\t]*=[ \\t]*1[ \\t]*;\\s*(?P=p)->(?P=m)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<at>r[0-7]), #0x(?P<ofs>[0-9A-Fa-f]+)\\nldrb (?P<byte>r[0-7]), \\[(?P=at), #0x0*\\]\\nlsls (?P<bit>r[0-7]), (?P=byte), #0x(?P<up>1[89A-Fa-f])\\ncmp (?P=bit), #0x0*\\nblt [^\\n]+\\nmovs (?P<new>r[0-7]), #0x0*1\\n(?:[^\\n]+:\\n)?movs (?P<one>r[0-7]), #0x0*1\\n"
+        }
+      ],
+      "declare": "int __one;",
+      "replace": "{lead}{ int __v; u8 *__at; u32 __byte;\n{lead}    __v = 0; __at = (u8 *){p} + 0x{asm:ofs}; __byte = *__at;\n{lead}    if (!(__byte << 0x{asm:up} >> 31)) __v = 1;\n{lead}    __one = 1; { int __k; int __n; __k = __v & __one; __k <<= 31 - 0x{asm:up}; __n = ~(1 << (31 - 0x{asm:up})); __n &= __byte; __n |= __k; *__at = __n; } }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:p@->(?P<n>@IDENT@)[ \\t]*=[ \\t]*1[ \\t]*;(?!\\s*\\w+->\\w+[ \\t]*=[ \\t]*1[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<at2>r[0-7]), #0x(?P<ofs2>[0-9A-Fa-f]+)\\nldrb (?P<was>r[0-7]), \\[(?P=at2), #0x0*\\]\\norrs (?P<one2>r[0-7]), (?P=was)\\nstrb (?P=one2), \\[(?P=at2), #0x0*\\]"
+        }
+      ],
+      "replace": "{lead}do { *((u8 *){same:p} + 0x{asm:ofs2}) |= __one; } while (0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_flag_bit_flip_staged_byte"
+  }
+}

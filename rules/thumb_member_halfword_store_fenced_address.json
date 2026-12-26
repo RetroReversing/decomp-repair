@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_member_halfword_store_fenced_address",
+  "description": "A halfword constant stored to a far member, `((T *)p)->far = 0xFFFF;`, with the member's address set first, inside two nested one-shot loops, and the store made through a one-member record. The target has the address in r0 and the literal in r1 (`adds r0, r1, #0; adds r0, #0xE4; ldr r1, =0xFFFF; strh r1, [r0]`): both are block-local, local-alloc hands out registers by references over live length, and the loops count the address's references up past the constant's. One loop is not enough, and through a plain `u16 *` the constant is loaded in halfword mode. GBA, old_agbcc -mthumb-interwork -O2, a level loader's last store after a handle resolve: with the resolve's own form (thumb_handle_resolve_forms) 35 -> 0; neither alone pays.",
+  "families": [
+    "thumb_member_halfword_store_fenced_address"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 126,
+  "sites": [
+    {
+      "match": "(?P<obj>\\(\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\)[ \\t]*@IDENT@\\)|\\b@IDENT@)->(?P<member>@IDENT@)[ \\t]*=[ \\t]*(?P<k>0x[0-9A-Fa-f]{3,4}|\\d{3,5})[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<at>r[0-7]), r[0-7], #0x0*\\nadds (?P=at), #0x[0-9A-Fa-f]+\\nldr (?P<lit>r[0-7]), [^\\n]*\\nstrh (?P=lit), \\[(?P=at), #0x0*\\]"
+        }
+      ],
+      "replace": "{ HalfMember__ *__at; do { do { __at = (HalfMember__ *)&{obj}->{member}; } while (0); } while (0); __at->value = {k}; }"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bHalfMember__\\b",
+    "text": "typedef struct { u16 value; } HalfMember__;\n"
+  },
+  "children": {
+    "all": "thumb_member_halfword_store_fenced_address",
+    "each": {
+      "family": "thumb_member_halfword_store_fenced_address",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
