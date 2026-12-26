@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "share_early_return_const_goto",
+  "description": "Shares an earlier `if (...) { return K; }` with a later `if (...) { return K; }` by placing a label on the first `return K;` and rewriting the second to `goto retK;`. Under KMC GCC 2.7.2 -O2 -g, branching backward to the single `return K;` keeps one `addiu $v0, $zero, K` block right after the first guard instead of flipping the branches and duplicating the return block. Sibling to `early_returns_goto_last_case_return` (which branches forward to a `switch`'s last case). Case: `func_80029980` (70 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **820 -> 0** (`byte-identical`).",
+  "families": [
+    "share_early_return_const_goto"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>if[ \\t]*\\([^;\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n)(?P<ind>[ \\t]+)return (?P<k>[0-9]+);(?P<mid>[\\s\\S]*?\\n[ \\t]+if[ \\t]*\\([^;\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n[ \\t]+)return (?P=k);",
+      "where": [
+        {
+          "asm_matches": "^beqz\\s+\\$v0,"
+        }
+      ],
+      "replace": "{lead}ret{k}:\n{ind}return {k};{mid}goto ret{k};"
+    }
+  ],
+  "children": {
+    "all": "share_early_return_const_goto"
+  }
+}
