@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "halfword_slti_mul8_to_shift3",
+  "description": "Rewrites a signed halfword multiplied by 8 into a left shift by 3 (`dst = src * 8;` -> `dst = src << 3;`) when the target MIPS assembly loads with `lh`, copies to a second register with `move $v1, $v0`, tests with `slti`, and shifts in the delay slot (`sll $v0, $v1, 3`) before `sb`. Under GCC 2.7.2 KMC `-O2 -g`, `* 8` skips the `move` and loads directly into `$v1`, while `<< 3` reproduces `lh $v0; move $v1, $v0; slti $v0, $v0, K`. Case: rainbow-six `func_80008C84` (80 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): `cand5_mul8.c` 116 -> `cand5.c` 0.",
+  "families": [
+    "halfword_slti_mul8_to_shift3"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "slti",
+        "sll",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;=\\n]+?)[ \\t]*=[ \\t]*(?P<src>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*\\*[ \\t]*8;",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), [^\\n]+\\n^(?:addu|move) (?P<t>\\$\\w+), (?P=r)(?:, \\$zero)?\\n^slti (?P=r), (?P=r), [^\\n]+\\n^beqz (?P=r), \\S+\\n^sll (?P=r), (?P=t), (?:0x)?3\\n^sb (?P=r), "
+        }
+      ],
+      "replace": "{lead}{dst} = {src} << 3;"
+    }
+  ],
+  "children": {
+    "all": "halfword_slti_mul8_to_shift3"
+  }
+}
