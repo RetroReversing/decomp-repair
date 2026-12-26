@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_pair_frame_cells",
+  "description": "m2c's one `M2C_UNK sp0;` for two halfwords a callee fills through `&sp0 + 2` and `&sp0`, read back as `M2C_FIELD(&sp0, u16 *, 2)` and `(.., 0)`: two halfword locals, the upper one declared first. `&sp0 + 2` on a word also points 8 bytes up, not 2. Case: a GBA code entry loop (gcc-3.0 -O2), 735 and more -> 0 with the function address test.",
+  "families": [
+    "thumb_halfword_pair_frame_cells"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "gate": [
+    {
+      "asm_has": [
+        "adds"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)M2C_UNK (?P<s>sp[0-9A-F]+);",
+      "replace": "{lead}u16 {s}_2;\n{lead}u16 {s};"
+    },
+    {
+      "match": "&(?P<s>sp[0-9A-F]+) \\+ 2\\b",
+      "replace": "&{s}_2"
+    },
+    {
+      "match": "M2C_FIELD\\(&(?P<s>sp[0-9A-F]+), u16 \\*, 2\\)",
+      "replace": "{s}_2"
+    },
+    {
+      "match": "M2C_FIELD\\(&(?P<s>sp[0-9A-F]+), u16 \\*, 0\\)",
+      "replace": "{s}"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_pair_frame_cells"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_function_address_null_test",
+  "description": "m2c prints a test of a function's address, which the target loads with its Thumb bit and compares with zero, as `if (0x0800776D != 0)`; a constant, so the compiler drops the branch. Written as the function's symbol, `sub_0800776C != 0`, declared where it is used. Case: a GBA code entry loop (gcc-3.0 -O2).",
+  "families": [
+    "thumb_function_address_null_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "if \\(0x(?P<h>08[0-9A-F]{5})1 != 0\\)",
+      "replace": "if (({ extern s32 sub_{h}0(void); sub_{h}0; }) != 0)"
+    },
+    {
+      "match": "if \\(0x(?P<h>08[0-9A-F]{5})3 != 0\\)",
+      "replace": "if (({ extern s32 sub_{h}2(void); sub_{h}2; }) != 0)"
+    },
+    {
+      "match": "if \\(0x(?P<h>08[0-9A-F]{5})5 != 0\\)",
+      "replace": "if (({ extern s32 sub_{h}4(void); sub_{h}4; }) != 0)"
+    },
+    {
+      "match": "if \\(0x(?P<h>08[0-9A-F]{5})7 != 0\\)",
+      "replace": "if (({ extern s32 sub_{h}6(void); sub_{h}6; }) != 0)"
+    },
+    {
+      "match": "if \\(0x(?P<h>08[0-9A-F]{5})9 != 0\\)",
+      "replace": "if (({ extern s32 sub_{h}8(void); sub_{h}8; }) != 0)"
+    },
+    {
+      "match": "if \\(0x(?P<h>08[0-9A-F]{5})B != 0\\)",
+      "replace": "if (({ extern s32 sub_{h}A(void); sub_{h}A; }) != 0)"
+    },
+    {
+      "match": "if \\(0x(?P<h>08[0-9A-F]{5})D != 0\\)",
+      "replace": "if (({ extern s32 sub_{h}C(void); sub_{h}C; }) != 0)"
+    },
+    {
+      "match": "if \\(0x(?P<h>08[0-9A-F]{5})F != 0\\)",
+      "replace": "if (({ extern s32 sub_{h}E(void); sub_{h}E; }) != 0)"
+    }
+  ],
+  "children": {
+    "all": "thumb_function_address_null_test"
+  }
+}

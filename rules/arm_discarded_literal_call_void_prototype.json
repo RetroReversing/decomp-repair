@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_discarded_literal_call_void_prototype",
+  "description": "A call through a function pointer at a literal address, with no argument and no result used, whose pointer type has an empty parameter list, `(*(void (**)())0xADDR)();`: GCC 3.0 loads the pointer into r0 and calls `_call_via_r0`, where `void (**)(void)` keeps it in r3 as the target does (`ldr r3, [r3]; bl _call_via_r3`). Case: a GBA code entry loop, 15 -> 0.",
+  "families": [
+    "arm_discarded_literal_call_void_prototype"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\(\\*\\((?:void|M2C_UNK) \\(\\*\\*\\)\\(\\)\\)(?P<a>0x[0-9A-Fa-f]+)\\)\\(\\);",
+      "replace": "{lead}(*(void (**)(void)){a})();"
+    }
+  ],
+  "children": {
+    "all": "arm_discarded_literal_call_void_prototype"
+  }
+}
