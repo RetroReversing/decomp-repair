@@ -1,0 +1,58 @@
+{
+ "schema": 1,
+ "id": "halfword_triple_word_and_half_copy_record",
+ "description": "Three halfwords copied from one place to another as an unaligned word and a halfword, m2c's `M2C_FIELD(p, M2C_UNK *, K) = M2C_UNALIGNED32(M2C_FIELD(&G, M2C_UNK *, J)); M2C_FIELD(p, s16 *, K + 4) = (s16) M2C_FIELD(&G, s16 *, J + 4);` (a macro it never defines, so the draft calls a function) or a search's packed one-word record and `t = *(s16 *)&G[4]; *(s16 *)((char *)p + 4) = t;`, written as the one record assignment it was, `*(HalfwordTriple *) p = *(HalfwordTriple *) &G;`. GCC copies a six-byte record of halfwords as `lwl; lwr; lh` through one address register, then `swl; swr; sh`; two statements store the word first and load the halfword through an address of its own. The draft's frame-local destination with elements of its own is m2c_halfword_triple_unaligned_copy_record. Case: a 10-instruction N64 function returning such a record through its hidden pointer (KMC GCC 2.7.2 -O2 -G0 -mips3 -mgp32 -mfp32): 305 -> 0 from the searched best.",
+ "families": [
+  "halfword_triple_word_and_half_copy_record",
+  "halfword_triple_word_and_half_copy_record_one"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 61,
+ "gate": [
+  {
+   "asm_has": [
+    "lwl"
+   ]
+  },
+  {
+   "asm_has": [
+    "swl"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<d>&?@IDENT@), M2C_UNK \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = M2C_UNALIGNED32\\(M2C_FIELD\\((?P<g>&?@IDENT@), M2C_UNK \\*, (?P<j>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\);\\n[ \\t]*M2C_FIELD\\((?P=d), [su]16 \\*, (?P<k4>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = (?:\\([su]16\\) )?M2C_FIELD\\((?P=g), [su]16 \\*, (?P<j4>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);",
+   "declare_above": "typedef struct { s16 v[3]; } HalfwordTriple;",
+   "where": [
+    {
+     "number_holds": "k4 == k + 4 && j4 == j + 4"
+    }
+   ],
+   "replace": "{lead}*(HalfwordTriple *) ((s8 *) {d} + {k}) = *(HalfwordTriple *) ((s8 *) {g} + {j});"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>@IDENT@) \\*\\) ?(?P<d>@IDENT@) = \\*\\((?P=t) \\*\\) ?(?P<g>&?@IDENT@)(?:\\[0\\])?;\\n[ \\t]*(?P<v>@IDENT@) = \\*\\([su]16 \\*\\) ?(?:(?P=g)\\[4\\]|\\((?:\\(\\w+ \\*\\) ?)?(?P=g) \\+ 4\\));\\n[ \\t]*\\*\\([su]16 \\*\\) ?\\((?:\\(\\w+ \\*\\) ?)?(?P=d) \\+ 4\\) = (?P=v);",
+   "declare_above": "typedef struct { s16 v[3]; } HalfwordTriple;",
+   "drop_unused": [
+    "v"
+   ],
+   "replace": "{lead}*(HalfwordTriple *) {d} = *(HalfwordTriple *) {g};"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>@IDENT@) \\*\\) ?(?P<d>@IDENT@) = \\*\\((?P=t) \\*\\) ?(?P<g>&?@IDENT@)(?:\\[0\\])?;\\n[ \\t]*\\*\\([su]16 \\*\\) ?\\((?:\\(\\w+ \\*\\) ?)?(?P=d) \\+ 4\\) = \\*\\([su]16 \\*\\) ?(?:(?P=g)\\[4\\]|\\((?:\\(\\w+ \\*\\) ?)?(?P=g) \\+ 4\\));",
+   "declare_above": "typedef struct { s16 v[3]; } HalfwordTriple;",
+   "replace": "{lead}*(HalfwordTriple *) {d} = *(HalfwordTriple *) {g};"
+  }
+ ],
+ "children": {
+  "all": "halfword_triple_word_and_half_copy_record",
+  "each": {
+   "family": "halfword_triple_word_and_half_copy_record_one",
+   "when_sites_over": 1,
+   "max": 7
+  }
+ }
+}
