@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "integer_difference_triple_stack_record",
+  "description": "A distance between two integer points whose difference record was on the stack, split by m2c into three floats: `a = (f32) (M2C_FIELD(p, s32 *, 0) - M2C_FIELD(q, s32 *, 0));` and the same at 4 and 8, then `t = (a * a) + (b * b) + (c * c);`, where the target also stores the three word differences to $sp. Declares the record in a block, stores each difference in its member in x, y, z order and converts the members. The f32 twin is float_difference_pair_stack_vector, which asks for swc1 and sub.s. Case: a 41-instruction N64 integer 3D distance, KMC GCC 2.7.2 -O2: the draft 1969 -> 1517, then 0 with sqrtf_nan_fallback, where a search had stopped at 184 with address-taken words.",
+  "families": [
+    "integer_difference_triple_stack_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.w"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<a>@IDENT@) = \\(f32\\) \\((?P<ea>M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, 0\\) - M2C_FIELD\\((?P<q>@IDENT@), s32 \\*, 0\\))\\);\\s*(?P<b>@IDENT@) = \\(f32\\) \\((?P<eb>M2C_FIELD\\((?P=p), s32 \\*, 4\\) - M2C_FIELD\\((?P=q), s32 \\*, 4\\))\\);\\s*(?P<c>@IDENT@) = \\(f32\\) \\((?P<ec>M2C_FIELD\\((?P=p), s32 \\*, 8\\) - M2C_FIELD\\((?P=q), s32 \\*, 8\\))\\);\\s*(?P<t>@IDENT@) = \\(*\\((?P=a) \\* (?P=a)\\) \\+ \\((?P=b) \\* (?P=b)\\)\\)* \\+ \\((?P=c) \\* (?P=c)\\);",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, 0x[0-9A-F]+\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{ind}{\n{ind}    struct { s32 x, y, z; } diffRec;\n\n{ind}    diffRec.x = {ea};\n{ind}    diffRec.y = {eb};\n{ind}    diffRec.z = {ec};\n{ind}    {a} = (f32) diffRec.x;\n{ind}    {b} = (f32) diffRec.y;\n{ind}    {c} = (f32) diffRec.z;\n{ind}    {t} = ({a} * {a}) + ({b} * {b}) + ({c} * {c});\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "integer_difference_triple_stack_record"
+  }
+}

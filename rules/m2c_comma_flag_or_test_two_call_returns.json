@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_comma_flag_or_test_two_call_returns",
+  "description": "m2c's predicate over two calls with set-up between them, `if ((f(..) == 0) || (x = 0, .., v = 1, (g(..) == 0))) { v = 0; } return v;`, and the form a search leaves of it, `v = 0; if (f(..) == 0) { } else if (x = 0, .., v = 1, (g(..) == 0)) { v = 0; } return v;`, written as the nested tests with literal returns they came from: `if (f(..) != 0) { x = 0, ..; if (g(..) != 0) { return 1; } } return 0;`. With the returns GCC 2.7.2 branches over the shared `move $v0, $zero` with `li $v0, 1` in the slot. A `return 0;` a search left at the end in place of `return v;` is read as the flag. Case: a 31-instruction N64 collision predicate, KMC GCC 2.7.2 -O2: the search's form 200 -> 0 in one child, m2c's draft 895 -> 211, then 0 with stack_locals_one_array.",
+  "families": [
+    "m2c_comma_flag_or_test_two_call_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<a>@IDENT@@PARENS@) == 0\\) \\|\\| \\((?P<st>[^;{}\\n()]*)\\b(?P<v>@IDENT@) = 1, \\(?(?P<b>@IDENT@@PARENS@) == 0\\)?\\)\\) \\{\\s*(?P=v) = 0;\\s*\\}\\s*return (?:(?P=v)|0);",
+      "replace": "{lead}if ({a} != 0) {\n{lead}    {st}{v} = 1;\n{lead}    if ({b} != 0) {\n{lead}        return 1;\n{lead}    }\n{lead}}\n{lead}return 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v0>@IDENT@) = 0;\\s*if \\((?P<a>@IDENT@@PARENS@) == 0\\) \\{\\s*\\} else if \\((?P<st>[^;{}\\n()]*)\\b(?P<v>@IDENT@) = 1, \\(?(?P<b>@IDENT@@PARENS@) == 0\\)?\\) \\{\\s*(?P=v) = 0;\\s*\\}\\s*return (?:(?P=v)|0);",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "v0",
+            "of": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({a} != 0) {\n{lead}    {st}{v} = 1;\n{lead}    if ({b} != 0) {\n{lead}        return 1;\n{lead}    }\n{lead}}\n{lead}return 0;"
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_flag_or_test_two_call_returns"
+  }
+}
