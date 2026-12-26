@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "gfx_scissor_opcode_first",
+  "description": "Moves a trailing GBI opcode word (`0xXX000000`, such as `gDPSetScissor`'s `0xED000000`) to the left of the bitwise-OR expression: `((a << 12) | (b | 0xED000000))` -> `(0xED000000 | (a << 12) | b)`. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), matching the SDK macro's left-to-right operand order shifts the register assignment for the scissor-corner conversion and eliminates the cascading mismatch (`455 -> 0` on rainbow-six func_80056D98, 147 insns).",
+  "families": [
+    "gfx_scissor_opcode_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "sll",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<lhs>[^\\n=;]+)[ \\t]*=[ \\t]*\\((?P<hi>[^\\n;]+<<[ \\t]*12)\\)[ \\t]*\\|[ \\t]*\\((?P<lo>[^\\n;|]+)\\|[ \\t]*(?P<op>0[xX][89A-Fa-f][0-9A-Fa-f]000000)\\);",
+      "required": true,
+      "replace": "{ind}{lhs:strip} = {op} | ({hi}) | {lo:strip};"
+    }
+  ],
+  "children": {
+    "all": "gfx_scissor_opcode_first"
+  }
+}
