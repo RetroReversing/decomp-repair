@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "arm_split_pair_reads_as_two_postincrements",
+  "description": "m2c's two bytes taken through one walking pointer, the second read first and the pointer stepped twice further down (`b = M2C_FIELD(p, u8 *, 1); x = f(M2C_FIELD(p, u8 *, 0)); ... p = p + 1 + 1;`), written as two post-incremented reads ahead of the call: the target's `ldrb; adds #1; ldrb; bl ... adds #1`. A GBA cheat device's hex-pair reader (gcc-3.0-gba -O2 -mthumb): 1820 -> 1615, and 200 then 15 with assignment_run_move and a shared counter.",
+  "families": [
+    "arm_split_pair_reads_as_two_postincrements",
+    "arm_split_pair_reads_as_two_postincrements_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), u8 \\*, 1\\);[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = (?P<f>@IDENT@)\\(M2C_FIELD\\((?P=p), u8 \\*, 0\\)\\);(?P<mid>[^{}]*?)\\n[ \\t]*(?P=p) = (?P=p) \\+ 1 \\+ 1;",
+      "replace": "{lead}{\n{lead}    u8 pair_first = *(u8 *){p};\n{lead}    {p} = (u8 *){p} + 1;\n{lead}    {b} = *(u8 *){p};\n{lead}    {p} = (u8 *){p} + 1;\n{lead}    {x} = {f}(pair_first);\n{lead}}{mid}"
+    }
+  ],
+  "children": {
+    "all": "arm_split_pair_reads_as_two_postincrements",
+    "each": {
+      "family": "arm_split_pair_reads_as_two_postincrements_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
