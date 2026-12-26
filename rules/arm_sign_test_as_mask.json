@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "arm_sign_test_as_mask",
+  "description": "A word's top bit tested through a signed cast, `if ((s32) v < 0)`, written as the mask `if (v & 0x80000000)` (and `>= 0` as `!(v & 0x80000000)`). GCC 3.0 compiles both to `cmp; bge`, but predicts a signed `< 0` as unlikely and moves the whole arm past the epilogue (`blt`), where the target keeps it in line. Case: a GBA cheat-list page (gcc-3.0-gba -Os -mthumb -mthumb-interwork -mcpu=arm7tdmi), a 162-instruction loop over a switch: 4675 -> 0 with only this change.",
+  "families": [
+    "arm_sign_test_as_mask"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bge",
+        "blt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*(?P<v>[A-Za-z_][\\w.]*(?:->[\\w.]+)?)\\s*<\\s*0\\s*\\)",
+      "replace": "if ({v} & 0x80000000)"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*(?P<v>[A-Za-z_][\\w.]*(?:->[\\w.]+)?)\\s*>=\\s*0\\s*\\)",
+      "replace": "if (!({v} & 0x80000000))"
+    }
+  ],
+  "children": {
+    "all": "arm_sign_test_as_mask"
+  }
+}
