@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "for_step_into_only_subscript",
+  "description": "A counted `for (k = I; C; k++)` whose whole body is one statement that names `k` once, in a subscript, written with the step in that subscript: `k = I; while (C) { t[n - k++].f |= 1; }`. GCC 2.7.2 then steps the counter before the store, in the block that computes the address, not after it, so its register is live across the access and the global allocator places it differently. A body with `?`, `&&` or `||` is left alone (the step might not run). for_step_into_tested_subscript does the same for a body that is one `if`. Case: a 168-instruction N64 menu routine (KMC GCC 2.7.2 -O2), after table_row_offset_local_scaled_in_place: 960 -> 115, from where scaled_row_offset_halfword_copy reaches 0.",
+  "families": [
+    "for_step_into_only_subscript",
+    "for_step_into_only_subscript_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)for\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<init>[^;{}]+?)\\s*;\\s*(?P<cond>[^;]+?)\\s*;\\s*(?:(?P=v)\\s*\\+\\+|\\+\\+\\s*(?P=v)|(?P=v)\\s*\\+=\\s*1)\\s*\\)\\s*\\{\\s*(?!(?:if|while|for|switch|return|do)\\b)(?P<a>(?:(?!\\b(?P=v)\\b|&&|\\|\\|)[^;{}?\\n])*\\[(?:(?!\\b(?P=v)\\b|&&|\\|\\|)[^;{}?\\n\\[\\]])*)\\b(?P=v)\\b(?P<b>(?:(?!\\b(?P=v)\\b)[^;{}?\\n\\[\\]])*\\](?:(?!\\b(?P=v)\\b|&&|\\|\\|)[^;{}?\\n])*);\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {init:strip};\n{l}while ({cond:strip}) {\n{l}    {a}{v}++{b};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "for_step_into_only_subscript",
+    "each": {
+      "family": "for_step_into_only_subscript_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
