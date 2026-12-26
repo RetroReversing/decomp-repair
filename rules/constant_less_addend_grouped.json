@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "constant_less_addend_grouped",
+  "description": "An integer sum written `a - K + b` (two members or names, a literal between them), written `a - (K - b)`: what b lacks of K taken from a, as a fade does with an alpha and the life left (`p->alpha - (0xFF - p->life)`). GCC 2.7.2's fold regroups `(a - K) + b` as `(b - K) + a`, so the constant leaves the other value (`addiu $v0, $v1, -K; addu $a2, $a0, $v0`); with `K - b` grouped it stays on a, first operand of the sum, as the target has it: `addiu $v0, $a0, -K; addu $a2, $v0, $v1`. The same value for integers; plain names must be declared as integers, and the target must add a negative constant and use that register as the first operand of the sum. Case: an N64 sprite drawer's primitive colour (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 1140 instructions), 10 -> 0. `b + (a - K)` stays 10, `b - K + a` is 280 there.",
+  "families": [
+    "constant_less_addend_grouped",
+    "constant_less_addend_grouped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>)\\]*/%-])(?<![*/%-] )(?P<a>@IDENT@(?:->|\\.)@IDENT@)\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|[1-9]\\d*)\\s*\\+\\s*(?P<b>@IDENT@(?:->|\\.)@IDENT@)(?!\\s*(?:[*/%\\[(.]|->|\\+\\+|--))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -(?:0x[0-9A-Fa-f]+|\\d+)\\n(?:j [^\\n]*\\n)?addu \\$\\w+, (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{a} - ({k} - {b})"
+    },
+    {
+      "match": "(?<![\\w.>)\\]*/%-])(?<![*/%-] )(?P<a>@IDENT@)\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|[1-9]\\d*)\\s*\\+\\s*(?P<b>@IDENT@)(?!\\s*(?:[*/%\\[(.]|->|\\+\\+|--))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -(?:0x[0-9A-Fa-f]+|\\d+)\\n(?:j [^\\n]*\\n)?addu \\$\\w+, (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{a} - ({k} - {b})"
+    }
+  ],
+  "children": {
+    "all": "constant_less_addend_grouped",
+    "each": {
+      "family": "constant_less_addend_grouped_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
