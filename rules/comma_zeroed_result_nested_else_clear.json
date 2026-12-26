@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "comma_zeroed_result_nested_else_clear",
+  "description": "m2c's one condition for two nested tests with stores between them, the result cleared first: `if ((t != -1) && (r = 0, A = 0, B = 0, r = f(t), (r != 0))) { WORK } else { done = 1; }`. The clear is dead there (the call overwrites `r`); the target has it in the first branch's delay slot (`beq $v0, $s3, ..; move $s0, $zero`), where reorg put it from the head of the branch's own target: the outer `else` cleared the result. Written `if (t != -1) { A = 0; B = 0; r = f(t); if (r != 0) { WORK } else { done = 1; } } else { r = 0; done = 1; }`, a search's `volatile` on the first global stored dropped with it (each alone is worse). Case: an 84-instruction N64 scene loop (KMC GCC 2.7.2 -O2 -mips3): 165 -> 0.",
+  "families": [
+    "comma_zeroed_result_nested_else_clear"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(\\((?P<t>@IDENT@) (?P<op>!=|==) (?P<k>-?\\w+)\\) && \\((?P<r>@IDENT@) = 0, (?P<list>(?P<g>@IDENT@) = [^;(){}]+), (?P=r) = (?P<call>@IDENT@\\([^;(){}]*\\)), \\(?(?P=r) != 0\\)?\\)\\) \\{(?P<body>@BODY@)\\} else \\{(?P<e>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{r}"
+          }
+        },
+        {
+          "asm_matches": "^(?:beq|bne) \\$\\w+, \\$\\w+, \\S+\\n(?:addu|or|move) \\$\\w+, \\$zero(?:, \\$zero)?$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "list",
+          "match": ", (?P<n>@IDENT@) = ",
+          "replace": ";\n{l}    {n} = ",
+          "optional": true
+        }
+      ],
+      "replace": "{l}if ({t} {op} {k}) {\n{l}    {list};\n{l}    {r} = {call};\n{l}    if ({r} != 0) {{body}} else {{e}}\n{l}} else {\n{l}    {r} = 0;{e}}"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern volatile (?P<ty>\\w+) (?P<v>@SAME:g@);",
+      "replace": "extern {ty} {v};"
+    }
+  ],
+  "children": {
+    "all": "comma_zeroed_result_nested_else_clear"
+  }
+}
