@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "aligned_byte_bitfield_rmw",
+  "description": "The byte form of field_rmw_bitfield: update the low seven bits of a byte and preserve its high bit through a bit-field. The target must load and store the same byte. Prove unsigned-int alignment from the relocated global address, the word stride of its runtime index, and the byte offset. Emit field order using the MIPS compiler's byte-order macros. The rule handles the measured inlined read form.",
+  "families": [
+    "field_rmw_bitfield"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 130,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "sb",
+        "sllv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<declaration>extern[ \\t]+u8[ \\t]+(?P<global>@IDENT@)\\[\\][ \\t]*;)[ \\t]*$",
+      "required": true,
+      "where": [
+        {
+          "number_holds": "address(global) % 4 == 0"
+        }
+      ],
+      "replace": "typedef struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int high : 1;\n    unsigned int bits : 7;\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int bits : 7;\n    unsigned int high : 1;\n#endif\n} __repair_bits_{global};\n{declaration}"
+    },
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<params>[ \\t]*s16[ \\t]+arg0[ \\t]*,[ \\t]*s16[ \\t]+arg1[ \\t]*,[ \\t]*s16[ \\t]+arg2[ \\t]*,[ \\t]*s16[ \\t]+arg3[ \\t]*)\\Z",
+      "present": true,
+      "required": true,
+      "replace": "{params}"
+    },
+    {
+      "match": "(?P<head>\\{[ \\t]*\\n(?P<lead>[ \\t]+)(?:s16[ \\t]+@IDENT@[ \\t]*;[ \\t]*\\n(?P=lead))?u8[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;\\s*(?P=p)[ \\t]*=[ \\t]*(?P<g>@SAME:global@)[ \\t]*\\+[ \\t]*\\([ \\t]*arg0[ \\t]*\\*[ \\t]*(?P<stride>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;[ \\t]*\\n)(?P=lead)(?P<lvalue>(?P=p)\\[[ \\t]*(?P<offset>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\])[ \\t]*=[ \\t]*\\(\\(\\(\\([ \\t]*u8[ \\t]*\\)[ \\t]*\\((?P=lvalue)\\)\\)[ \\t]*\\|[ \\t]*\\((?P<update>1[ \\t]*<<[ \\t]*arg1)\\)\\)[ \\t]*&[ \\t]*(?P<low>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)[ \\t]*\\|[ \\t]*\\(\\(\\([ \\t]*u8[ \\t]*\\)[ \\t]*\\((?P=lvalue)\\)\\)[ \\t]*&[ \\t]*(?P<preserve>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)[ \\t]*;",
+      "where": [
+        {
+          "number_holds": "stride == 4 && offset % 4 == 0 && low == 127 && preserve % 256 == 128"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{g}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b__repair_bits_{g}\\b"
+          }
+        },
+        {
+          "asm_matches": "(?i)^lui (?P<base>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=base), (?P=base), %lo\\({g}\\)\\nsll (?P<idx>\\$\\w+), \\$a0, (?:2|0x2)(?:(?!\\nj)[\\s\\S])*?\\naddu (?P<ptr>\\$\\w+), (?P=base), (?P=idx)\\nlbu (?P<byte>\\$\\w+), {offset}\\((?P=ptr)\\)(?:(?!\\n(?:j|sb))[\\s\\S])*?\\naddiu (?P<one>\\$\\w+), \\$zero, (?:1|0x1)(?:(?!\\n(?:j|sb))[\\s\\S])*?\\nsllv (?P<bit>\\$\\w+), (?P=one), \\$a1(?:(?!\\n(?:j|sb))[\\s\\S])*?\\nor (?P<merged>\\$\\w+), (?P=byte), (?P=bit)(?:(?!\\n(?:j|sb))[\\s\\S])*?\\nandi (?P<lo>\\$\\w+), (?P=merged), {low}\\nandi (?P<hi>\\$\\w+), (?P=byte), {preserve}\\nor (?P<out>\\$\\w+), (?P=lo), (?P=hi)(?:(?!\\n(?:j|sb))[\\s\\S])*?\\nsb (?P=out), {offset}\\((?P=ptr)\\)$"
+        }
+      ],
+      "replace": "{head}{lead}((__repair_bits_{g} *)&{lvalue})->bits |= ({update});"
+    }
+  ],
+  "children": {
+    "all": "field_rmw_bitfield",
+    "require_all_sites": true
+  }
+}
