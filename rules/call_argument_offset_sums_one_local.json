@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "call_argument_offset_sums_one_local",
+  "description": "Consecutive calls that pass one local plus a literal plus a base (`f(&a, len + 0x78 + buf, 4); f(b, len + 0x7C + buf, n);`), with the first sum of each held in one local assigned again before every call: `ofs = len + 0x78; f(&a, ofs + buf, 4); ofs = len + 0x7C; f(b, ofs + buf, n);`. Written in the argument, the last sum is a block-local value that local-alloc ties to the dying `len`, so it is formed in `len`'s saved register (`addiu $s1, $s1, 0x7c; addu $a1, $s1, $s0`); a local with two sets is left to global.c, whose copy preference gives it the argument register (`addiu $a1, $s1, 0x7C; addu $a1, $a1, $s0`), which the rule asks of the target. Case: an N64 game's save-slot writer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 108 instructions): 10 -> 0; its matched reader has the same local.",
+  "families": [
+    "call_argument_offset_sums_one_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<c1>@IDENT@\\((?:[^;\\n(){}]*, )?)(?P<x>@IDENT@) \\+ (?P<k1>0x[0-9A-Fa-f]+|\\d+) \\+ (?P<b>@IDENT@)(?P<r1>(?:, [^;\\n{}]*)?\\);)\\n[ \\t]*(?P<c2>@IDENT@\\((?:[^;\\n(){}]*, )?)(?P=x) \\+ (?P<k2>0x[0-9A-Fa-f]+|\\d+) \\+ (?P=b)(?P<r2>(?:, [^;\\n{}]*)?\\);)\\n[ \\t]*(?P<c3>@IDENT@\\((?:[^;\\n(){}]*, )?)(?P=x) \\+ (?P<k3>0x[0-9A-Fa-f]+|\\d+) \\+ (?P=b)(?P<r3>(?:, [^;\\n{}]*)?\\);)[ \\t]*$",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$a\\d), \\$s\\d, 0x[0-9A-Fa-f]+\\n(?:.*\\n)?addu (?P=r), (?P=r), \\$s\\d$"
+        }
+      ],
+      "replace": "{il}__sum_{x} = {x} + {k1};\n{il}{c1}__sum_{x} + {b}{r1}\n{il}__sum_{x} = {x} + {k2};\n{il}{c2}__sum_{x} + {b}{r2}\n{il}__sum_{x} = {x} + {k3};\n{il}{c3}__sum_{x} + {b}{r3}",
+      "declare": "s32 __sum_{x};"
+    },
+    {
+      "match": "^(?P<il>[ \\t]*)(?P<c1>@IDENT@\\((?:[^;\\n(){}]*, )?)(?P<x>@IDENT@) \\+ (?P<k1>0x[0-9A-Fa-f]+|\\d+) \\+ (?P<b>@IDENT@)(?P<r1>(?:, [^;\\n{}]*)?\\);)\\n[ \\t]*(?P<c2>@IDENT@\\((?:[^;\\n(){}]*, )?)(?P=x) \\+ (?P<k2>0x[0-9A-Fa-f]+|\\d+) \\+ (?P=b)(?P<r2>(?:, [^;\\n{}]*)?\\);)[ \\t]*$",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$a\\d), \\$s\\d, 0x[0-9A-Fa-f]+\\n(?:.*\\n)?addu (?P=r), (?P=r), \\$s\\d$"
+        }
+      ],
+      "replace": "{il}__sum_{x} = {x} + {k1};\n{il}{c1}__sum_{x} + {b}{r1}\n{il}__sum_{x} = {x} + {k2};\n{il}{c2}__sum_{x} + {b}{r2}",
+      "declare": "s32 __sum_{x};"
+    }
+  ],
+  "children": {
+    "all": "call_argument_offset_sums_one_local"
+  }
+}
