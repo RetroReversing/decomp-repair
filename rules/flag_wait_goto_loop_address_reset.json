@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "flag_wait_goto_loop_address_reset",
+  "families": [
+    "flag_wait_goto_loop_address_reset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@):\\s*\\{\\s*(?P<b>@IDENT@):\\s*if\\s*\\(\\s*(?P<g>@IDENT@)(?:\\s*!=\\s*0)?\\s*\\)\\s*(?:goto\\s+(?P=b)\\s*;|\\{\\s*goto\\s+(?P=b)\\s*;\\s*\\})\\s*\\}\\s*if\\s*\\(\\s*(?P<h>@IDENT@)(?:\\s*!=\\s*0)?\\s*\\)\\s*(?:goto\\s+(?P=a)\\s*;|\\{\\s*goto\\s+(?P=a)\\s*;\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:volatile )?(?P<ty>[us]8|[us]16|[us]32)"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)\\nl[bhw]u? (?P=r), (?:0x0|0)?\\((?P=r)\\)\\nbnez (?P=r), "
+        }
+      ],
+      "declare": "{type_of:ty} *__flag_{g} = &{g};",
+      "replace": "{lead}{a}:\n{lead}if (*__flag_{g} != 0 || {h} != 0) {\n{lead}    __flag_{g} = &{g};\n{lead}    goto {a};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@):\\s*if\\s*\\(\\s*(?P<g>@IDENT@)(?:\\s*!=\\s*0)?\\s*\\)\\s*(?:goto\\s+(?P=a)\\s*;|\\{\\s*goto\\s+(?P=a)\\s*;\\s*\\})\\s*if\\s*\\(\\s*(?P<h>@IDENT@)(?:\\s*!=\\s*0)?\\s*\\)\\s*(?:goto\\s+(?P=a)\\s*;|\\{\\s*goto\\s+(?P=a)\\s*;\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:volatile )?(?P<ty>[us]8|[us]16|[us]32)"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)\\nl[bhw]u? (?P=r), (?:0x0|0)?\\((?P=r)\\)\\nbnez (?P=r), "
+        }
+      ],
+      "declare": "{type_of:ty} *__flag_{g} = &{g};",
+      "replace": "{lead}{a}:\n{lead}if (*__flag_{g} != 0 || {h} != 0) {\n{lead}    __flag_{g} = &{g};\n{lead}    goto {a};\n{lead}}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>extern[ \\t]+)volatile[ \\t]+(?P<rest>[us](?:8|16|32)[ \\t]+@SAME:g@[ \\t]*;)",
+      "replace": "{ext}{rest}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "flag_wait_goto_loop_address_reset"
+  }
+}
