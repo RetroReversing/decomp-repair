@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "inline_helper_global_sum_other_order",
+  "description": "In a static inline helper the function calls, a global added to a parenthesised sum, with its operands the other way round: `v->x = VIEW + (o->x + dx);` as `v->x = (o->x + dx) + VIEW;`. commute_factor swaps the sums of the function itself, not those of its helpers, and the order decides which value the compiler loads first at every inlined copy. SN GCC 2.7.2, the last step of a 480-instruction rotated sprite drawer with a vertex helper: 2470 -> 0.",
+  "families": ["inline_helper_global_sum_other_order"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "(?P<lead>=[ \\t]*|\\([ \\t]*)(?P<v>@IDENT@)[ \\t]*\\+[ \\t]*(?P<sum>@PARENS@)(?P<end>[ \\t]*[;)])",
+      "where": [
+        {"declared_as": {"group": "v", "type": "(?:[su](?:8|16|32)|int|short|char|unsigned \\w+)"}},
+        {"asm_matches": "%lo\\({v}(?: \\+ 0x[0-9A-Fa-f]+)?\\)"}
+      ],
+      "replace": "{lead}{sum} + {v}{end}"
+    }
+  ],
+  "children": {"all": "inline_helper_global_sum_other_order", "each": {"family": "inline_helper_global_sum_other_order", "when_sites_over": 1, "max": 6}}
+}
