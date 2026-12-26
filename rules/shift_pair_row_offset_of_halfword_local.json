@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "shift_pair_row_offset_of_halfword_local",
+  "description": "m2c's byte offset of a table row picked by a narrow local, `p = ((s32) (v << 0x10) >> 0xA) + &G;` with `v` declared s32, written with the local's own type: `s16 v;` and `(s8 *) &G + ((s16) v << 6)`. The pair of shifts is the sign extension of the s16 local joined with its row's scale; with an s32 local GCC keeps the first shift apart from the local's own statement and the arms that set it (`v = a; if (F) v = a * 2;`) are built in another register. Case: a 199-instruction N64 billboard drawer (KMC GCC 2.7.2 -O2 -mips3), 950 -> 210 with its packets already written as blocks, needed by the match.",
+  "families": [
+    "shift_pair_row_offset_of_halfword_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "\\(\\(s32\\) \\((?P<v>@IDENT@) << 0x10\\) >> (?P<k>0x[0-9A-F]|\\d)\\) \\+ &(?P<g>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 16\\nsra \\$\\w+, \\$\\w+, {=k}$"
+        }
+      ],
+      "replace": "(s8 *) &{g} + ((s16) {v} << {=16 - k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int) @SAME:v@[ \\t]*;",
+      "replace": "{lead}s16 {same:v};"
+    }
+  ],
+  "children": {
+    "all": "shift_pair_row_offset_of_halfword_local",
+    "require_all_sites": true
+  }
+}

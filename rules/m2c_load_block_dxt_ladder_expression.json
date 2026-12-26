@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "m2c_load_block_dxt_ladder_expression",
+  "description": "m2c's ladder for the last word of the SDK's gDPLoadBlock inside gDPLoadTextureBlock, a dozen statements for `MIN(w * h - 1, 2047)` and `CALC_DXT(w, bytes)`: the width read, its signed quarter (`if (a < 0) b = a + 3; c = b >> 2;`), `d = 0x800; if (c > 0) d = c + 0x7FF;`, the clamp at 0x800, the quarter again and `(d / c2) & 0xFFF` in an else, written back as the one expression the macros expand to. The width's loads, the clamp and the division then come from one expression, in the target's order, and the word is a plain store again, so the packets around it stand in one straight line and can be written as `{ Gfx *_g = gfx++; .. }` blocks (gbi_cursor_chain_packets takes no run with an `if` in it). The bias gives the texel size (3: 16 bit, 1: 32 bit, 7: 8 bit), and the width is written `w * 2 / 8` as in the macro: `w / 4` compiles differently (2545 against 0). Case: a 199-instruction N64 billboard drawer (KMC GCC 2.7.2 -O2 -mips3), a needed part of 8095 -> 0.",
+  "families": [
+    "m2c_load_block_dxt_ladder_expression"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "div"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<w>[^;{}=]+?);[ \\t]*\\n(?P<mid>[^{}]*?)[ \\t]*(?P<b>@IDENT@) = (?P=a);\\s*if \\((?:\\(s32\\) )?(?P=a) < 0\\) \\{\\s*(?P=b) = (?P=a) \\+ (?P<n>[137]|0x[137]);\\s*\\}\\s*(?P<c>@IDENT@) = \\(?(?:\\(s32\\) )?(?P=b) >> (?P<s>[123])\\)?;\\s*(?P<d>@IDENT@) = 0x800;\\s*if \\((?P=c) > 0\\) \\{\\s*(?P=d) = (?P=c) \\+ 0x7FF;\\s*\\}\\s*(?P<q>@IDENT@) = (?P<e>[^;{}=]+?);\\s*(?P<f>@IDENT@) = (?P<x>[^;{}=]+?);\\s*(?P<l>@IDENT@) = \\((?P=f) \\* (?P<h>[^;{}=]+?)\\) - 1;\\s*if \\((?P=l) >= 0x800\\) \\{\\s*(?P=l) = 0x7FF;\\s*\\}\\s*[ \\t]*(?P<g>@IDENT@) = (?P=f);\\s*if \\((?:\\(s32\\) )?(?P=f) < 0\\) \\{\\s*(?P=g) = (?P=f) \\+ (?P=n);\\s*\\}\\s*(?P<o>@IDENT@) = \\(?(?:\\(s32\\) )?(?P=g) >> (?P=s)\\)?;\\s*if \\((?P=o) <= 0\\) \\{\\s*(?P<r>@IDENT@) = (?P=d) & 0xFFF;\\s*\\} else \\{\\s*(?P=r) = \\((?P=d) / (?P=o)\\) & 0xFFF;\\s*\\}\\s*(?P<st>[^;{}=]+?) = (?:\\(s32\\) )?\\(?\\(\\((?P=l) & 0xFFF\\) << (?:0xC|12)\\) \\| (?P<t>0x0?[0-7]000000) \\| (?P=r)\\)?;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, 0x7FF$"
+        }
+      ],
+      "replace": "{mid}{lead}{st} = {t} | ((({x} * {h} - 1 < 0x7FF ? {x} * {h} - 1 : 0x7FF) & 0xFFF) << 12) | (((0x800 + (1 > ({w} * {=8 / (n + 1)} / 8) ? 1 : ({w} * {=8 / (n + 1)} / 8)) - 1) / (1 > ({w} * {=8 / (n + 1)} / 8) ? 1 : ({w} * {=8 / (n + 1)} / 8))) & 0xFFF);",
+      "substitute": [
+        {
+          "group": "x",
+          "match": "(?<![\\w.>]){q}\\b",
+          "replace": "({e})",
+          "optional": true
+        },
+        {
+          "group": "h",
+          "match": "(?<![\\w.>]){q}\\b",
+          "replace": "({e})",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "q",
+        "f",
+        "l"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_load_block_dxt_ladder_expression"
+  }
+}
