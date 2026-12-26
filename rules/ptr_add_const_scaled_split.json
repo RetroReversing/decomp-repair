@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "ptr_add_const_scaled_split",
+  "description": "Splits a compound pointer advance combining a header byte constant and a scaled count (`p += C + n * S;`) into two sequential compound additions (`p += C; p += n * S;`). When reading a length-prefixed variable-stride record stream on GCC 2.7.2, splitting the header skip from the scaled skip avoids folding the constant into the scaled address and preserves the target's `addiu; sll; addu` sequence (and lets `reorg.c` fill the loop guard delay slot with `addu`). Case: an N64 collision query (rainbow-six func_80060170, 144 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 760 -> 365.",
+  "families": [
+    "ptr_add_const_scaled_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "sll",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<c>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\+[ \\t]*(?P<e>(?!(?P=p)\\b)@IDENT@[ \\t]*\\*[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*;",
+      "replace": "{ind}{p} += {c};\n{ind}{p} += {e};"
+    }
+  ],
+  "children": {
+    "all": "ptr_add_const_scaled_split"
+  }
+}
