@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "picked_constant_nested_call_into_arms",
+  "description": "A constant picked by an if/else for a call that is itself an argument of the next statement's call, `if (c) { k = 0x2C; } else { k = 0x2D; } f(buf, g(k), a, ..);`, with the inner call made in each arm and its result kept in a local: `if (c) { s = g(0x2C); } else { s = g(0x2D); } f(buf, s, a, ..);`. GCC joins the two calls again, but gives the result and the values read beside it other registers. A GBA cheat device's formatted message (gcc-3.0-gba -Os -mthumb): 1015 -> 30, then 0 with two families already here.",
+  "families": [
+    "picked_constant_nested_call_into_arms"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if (?P<c>\\([^;{}\\n]+\\)) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P<k1>(?:-?(?:0x[0-9A-Fa-f]+|\\d+)));\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = (?P<k2>(?:-?(?:0x[0-9A-Fa-f]+|\\d+)));\\n[ \\t]*\\}\\n(?P<pre>[ \\t]*(?:(?!\\b(?:if|while|for|return|goto|(?P=v))\\b)[^;{}\\n])*?[(,] ?)(?P<g>@IDENT@)\\((?P=v)\\)(?P<post> ?[,)][^;{}\\n]*;)$",
+      "declare": "__typeof__({g}({k1})) __picked_{v};",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{v}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{i}if {c} {\n{i}    __picked_{v} = {g}({k1});\n{i}} else {\n{i}    __picked_{v} = {g}({k2});\n{i}}\n{pre}__picked_{v}{post}"
+    }
+  ],
+  "children": {
+    "all": "picked_constant_nested_call_into_arms"
+  }
+}
