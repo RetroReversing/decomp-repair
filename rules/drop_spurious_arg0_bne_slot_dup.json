@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "drop_spurious_arg0_bne_slot_dup",
+  "families": [
+    "drop_spurious_arg0_bne_slot_dup"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "When m2c drafts a spurious single argument on a zero-argument callee (`callee(arg0);`) in the last arm of an `if`/`else if` chain because the preceding `bne` delay slot already loaded `$a0` from `$sN` for the shared post-chain call — and the target emits `bne ...; addu $a0, $sN, $zero; jal callee; nop; addu $a0, $sN, $zero;` — dropping `arg0` from the call and its declaration (`callee();` / `callee(void);`) restores the exact `jal callee; nop` and reload. Case: `func_800408E0` (140 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **200 -> 0** (and **520 -> 320** under `-O2`).",
+  "gate": [
+    {
+      "asm_has": [
+        "bne",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t*]+)(?P<callee>@IDENT@)\\((?:s32|u32|int|void \\*|M2C_UNK)\\)(?=;)",
+      "where": [
+        {
+          "asm_matches": "^bne \\$\\w+, \\$\\w+, \\S+\\n(?:addu|or|move) \\$a0, \\$s[0-7](?:, \\$zero)?\\njal {callee}\\nnop\\n(?:addu|or|move) \\$a0, \\$s[0-7](?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}{callee}(void)"
+    },
+    {
+      "match": "\\b(?P<callee>(?!if\\b|while\\b|for\\b|switch\\b|return\\b)@IDENT@)\\(\\s*arg0\\s*\\)(?=\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^bne \\$\\w+, \\$\\w+, \\S+\\n(?:addu|or|move) \\$a0, \\$s[0-7](?:, \\$zero)?\\njal {callee}\\nnop\\n(?:addu|or|move) \\$a0, \\$s[0-7](?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{callee}()"
+    }
+  ],
+  "children": {
+    "all": "drop_spurious_arg0_bne_slot_dup"
+  }
+}
