@@ -183,7 +183,7 @@ pub fn pool(asm: &str) -> BTreeSet<i64> {
 /// a fixed address is one through a symbol: `*(u8 *) (0x03001234 + 0x10)` is `*(u8 *) (D_03001234 + 0x10)`, with the symbol
 /// where the target's literal pool has it.
 pub fn name_addresses(d: &mut Draft, asm: &str) -> bool {
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     for _ in 0..4 {
         let before = d.body.clone();
         let cx = &d.cx;
@@ -489,7 +489,7 @@ fn split_tail(body: &mut Vec<S>, l: &str, run: &[S], past: &str) -> bool {
 
 /// `v = 0; *p = v;` is `*p = 0;`, and in the arm of `if (v == 0)` v is 0: a constant is read where it is known.
 pub fn known_values(d: &mut Draft) {
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let cx = &d.cx;
     carry(&mut d.body, &|x, e| {
         let e = if let E::Cast(_, a) = e { a } else { e };
@@ -582,7 +582,7 @@ pub fn register_webs(d: &mut Draft) {
 /// Pointers m2c steps by constants (`p = arg0 + 0xE0; q = p + 4; q->m4 = x;`) are the sum they come to: every access is
 /// written on what the first was counted from.
 pub fn carry_sums(d: &mut Draft) {
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let copies = super::typed_record_loops::copies_of_params(&d.body, &d.cx);
     let cx = &d.cx;
     for _ in 0..3 {
@@ -628,6 +628,7 @@ pub fn carry_sums(d: &mut Draft) {
 
 /// `if (c) { v = a; } else { v = b; } *p = v;` as `if (c) { *p = a; } else { *p = b; }`: the one store is the compiler's.
 pub fn stores_into_arms(d: &mut Draft) {
+    let members = frame_members(&d.body);
     let live = |body: &[S], n: &str| {
         let mut k = 0;
         each_expr(body, &mut |e| k += matches!(e, E::Id(x) if x == n) as usize);
@@ -674,7 +675,7 @@ pub fn stores_into_arms(d: &mut Draft) {
         }
     }
     let was = d.body.clone();
-    go(&mut d.body, &d.cx, &|n| live(&was, n));
+    go(&mut d.body, &d.cx, &|n| if members.contains(n) { 0 } else { live(&was, n) });
 }
 
 /// The function as it is written, with its declarations at the top: for a rewrite of single expressions.
@@ -791,7 +792,7 @@ pub fn draft_faults(source: &[char], d: &mut Draft) {
 
 /// A local set once, to a constant, is that constant.
 pub fn one_constants(d: &mut Draft) {
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let mut set: BTreeMap<String, (usize, Option<E>)> = BTreeMap::new();
     each_expr(&d.body, &mut |e| {
         if let E::Asg(_, a, _) | E::Post(_, a) | E::Un("++" | "--", a) = e {
@@ -987,7 +988,7 @@ fn next_reader(body: &[S], n: &str, r: &str, _path: &mut Vec<usize>) -> Option<S
 /// Each value of a local that is read apart from its others is a local of its own (m2c reuses names, a search shares them).
 pub fn split_locals(d: &mut Draft) {
     type State = BTreeMap<String, BTreeSet<usize>>;
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let mut jumps = false;
     each(&d.body, &mut |s| jumps |= matches!(s, S::Goto(_) | S::Label(_)));
     if jumps {
@@ -1184,7 +1185,7 @@ pub fn split_locals(d: &mut Draft) {
 
 /// `t = -9 & p->m; p->m = (u8) t;` with t read nowhere else is `p->m = (u8) (-9 & p->m);`.
 pub fn stored_at_once(d: &mut Draft) {
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     each_expr(&d.body, &mut |e| if let E::Id(n) = e { *seen.entry(n.clone()).or_default() += 1; });
     fn pair(a: &S, b: &S) -> Option<String> {

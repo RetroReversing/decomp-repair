@@ -18,7 +18,7 @@
 //! Why no rule: that the parameter is not read once the copy is made, and the local not before, is a question about the
 //! whole function. `parameter_copy_drop` does a copy at the head of the function whose local is never written.
 use super::c_tree::{bodies_mut, each, each_expr, id, map_body, own, read, rewritten, subst, uses, walk, Ty, Var, E, S};
-use super::loop_tree::{addressed, pure};
+use super::loop_tree::{addressed, frame_members, pure};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -92,7 +92,8 @@ fn without(list: &mut Vec<S>, v: &str, p: &str) {
 
 /// Every copy of a parameter whose two names never live together, dropped. Whether there was one.
 fn taken_over(body: &mut Vec<S>, params: &[Var], locals: &BTreeMap<String, Ty>, same: &dyn Fn(&Ty, &Ty) -> bool) -> bool {
-    let fixed = addressed(body);
+    let mut fixed = addressed(body);
+    fixed.extend(frame_members(body));
     let mut any = false;
     loop {
         let inside = looped(body);

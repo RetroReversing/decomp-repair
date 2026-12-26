@@ -145,6 +145,121 @@ pub fn block_end(clean: &[char], base: usize, start: usize, end: usize) -> Optio
     None
 }
 
+/// The names `expression` reads memory through (`*p`, `p->m`, `p[k]`, `M2C_FIELD(p, ..)`): what a store through one may change.
+fn read_through(expression: &[char]) -> BTreeSet<String> {
+    // a star before `)` or another star is a cast's, one after a value is a product's
+    if !has(r"->|\[|\bM2C_FIELD\s*\(|(?:^|[(,=+\-*/%&|^~<>!?:)])\s*\*+\s*[\w(]", expression) {
+        return BTreeSet::new();
+    }
+    re(r"(?<![\w.])(?<!->)[A-Za-z_]\w*(?!\s*\*+\s*\))").find_all(expression).iter().map(|m| st(&expression[m[0].unwrap()..m[1].unwrap()])).collect()
+}
+
+/// `p->m`, `p[3]` or `M2C_FIELD(p, T, 4)` whole, as the pointer and the place; two such places of one pointer that differ are apart.
+fn one_place(text: &[char]) -> Option<(String, String)> {
+    let text = strip(text);
+    let shape = re(r"^(?:M2C_FIELD\(\s*(\w+)\s*,[^,()]*,\s*(0[xX][0-9A-Fa-f]+|\d+)\s*\)|(\w+)\s*(->\s*\w+|\[\s*(?:0[xX][0-9A-Fa-f]+|\d+)\s*\])((?:\.\w+)*))$");
+    let m = shape.search(text, 0)?;
+    let part = |k: usize| m[2 * k].map_or(String::new(), |a| st(&text[a..m[2 * k + 1].unwrap()]));
+    Some(if m[2].is_some() { (part(1), format!("@{:?}", int0(&cs(&part(2))).ok()?)) } else { (part(3), part(4) + &part(5)) })
+}
+
+/// Where `text` stores through memory: `(position, what is stored to)`.
+fn stores(text: &[char]) -> Vec<(usize, Text)> {
+    let mut out = vec![];
+    for m in re(r"(?<![=!<>])(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--").find_all(text) {
+        let (at, end) = (m[0].unwrap(), m[1].unwrap());
+        let step = matches!(text[at..end], ['+', '+'] | ['-', '-']);
+        // what stands before it, back to where the expression starts
+        let (mut depth, mut k) = (0i32, at);
+        while k > 0 {
+            match text[k - 1] {
+                ')' | ']' => depth += 1,
+                '(' | '[' if depth == 0 => break,
+                '(' | '[' => depth -= 1,
+                ';' | '{' | '}' | ',' | '=' | '?' | ':' if depth == 0 => break,
+                _ => {}
+            }
+            k -= 1;
+        }
+        let mut place = strip(&text[k..at]).to_vec();
+        if step && place.is_empty() || step && matches!(place.last(), Some('+' | '-' | '*' | '/' | '&' | '|' | '<' | '>')) {
+            let stop = (end..text.len()).find(|&i| matches!(text[i], ';' | ',' | '{' | '}')).unwrap_or(text.len());
+            place = strip(&text[end..stop]).to_vec();
+        }
+        if has(r"->|\[|\*|\.|\bM2C_FIELD\b", &place) {
+            out.push((at, place));
+        }
+    }
+    out
+}
+
+/// Whether a read of `expression` at `position` may see a store made since `from`, through a pointer it reads memory through,
+/// or a call that was given that pointer: `cur = *p; *p = cur + 1; x = T[cur];` is not `x = T[*p];`. A store in an arm that
+/// doesn't lead to the read doesn't count; one later in a loop around the read does.
+pub fn stored_before(clean: &[char], from: usize, position: usize, stop: usize, expression: &[char]) -> bool {
+    let through = read_through(expression);
+    if through.is_empty() || position <= from {
+        return false;
+    }
+    let stop = stop.min(clean.len());
+    // the blocks opened since: which hold the read, and where each ends
+    let mut blocks: Vec<(usize, usize)> = vec![];
+    let mut open = vec![];
+    for k in from..stop {
+        match clean[k] {
+            '{' => open.push(k),
+            '}' => if let Some(o) = open.pop() { blocks.push((o, k)) },
+            _ => {}
+        }
+    }
+    let jumps = has(r"\bgoto\b", &clean[from..stop]);
+    let looped = |o: usize| has(r"\b(?:for|while)\s*\([^{};]*(?:;[^{};]*;[^{}]*)?\)\s*$|\bdo\s*$", &clean[from..o]);
+    let reach = blocks.iter().filter(|b| b.0 < position && position < b.1 && looped(b.0)).map(|b| b.1).max().unwrap_or(position);
+    let reach = if jumps { stop } else { reach };
+    // the arm at `k`, past `if (..)`: a block or one statement
+    let arm = |k: usize| -> usize {
+        let k = (k..stop).find(|&i| !clean[i].is_whitespace()).unwrap_or(stop);
+        blocks.iter().find(|b| b.0 == k).map_or_else(|| (k..stop).find(|&i| clean[i] == ';').unwrap_or(stop), |b| b.1)
+    };
+    let elsewhere = |at: usize| -> bool {
+        let Some(outer) = blocks.iter().filter(|b| b.0 < at && at < b.1 && !(b.0 < position && position < b.1)).max_by_key(|b| b.1 - b.0) else { return false };
+        if jumps || reach > position && at > position {
+            return false;
+        }
+        if has(r"(?:^|[;{}])\s*return\b[^;{}]*;\s*$", &clean[outer.0..outer.1]) {
+            return true;
+        }
+        let mut end = outer.1;
+        while let Some(m) = re(r"^\s*else\b(\s*if\s*\()?").match_at(&clean[end + 1..stop], 0) {
+            let mut k = end + 1 + m[1].unwrap();
+            if m[2].is_some() {
+                let mut depth = 1;
+                while k < stop && depth > 0 {
+                    depth += (clean[k] == '(') as i32 - (clean[k] == ')') as i32;
+                    k += 1;
+                }
+            }
+            end = arm(k);
+            if position <= end {
+                return true;
+            }
+        }
+        false
+    };
+    let region = &clean[from..reach.min(stop)];
+    let read = one_place(expression);
+    let named = |t: &[char]| through.iter().any(|n| has(&format!(r"(?<![\w.])(?<!->){n}\b"), t));
+    let stored = stores(region).into_iter().any(|(at, place)| {
+        let apart = matches!((&read, one_place(&place)), (Some(a), Some(b)) if a.0 == b.0 && a.1[..1] == b.1[..1] && !a.1.starts_with(&b.1) && !b.1.starts_with(&a.1));
+        named(&place) && !apart && !elsewhere(from + at)
+    });
+    stored || re(r"(?<!\w)(?!(?:if|while|for|switch|return|sizeof|M2C_FIELD)\b)[A-Za-z_]\w*\s*\(([^;{}]*)\)").find_all(region).iter().any(|m| {
+        let given = &region[m[2].unwrap()..m[3].unwrap()];
+        // the pointer itself, not what it points at
+        through.iter().any(|n| has(&format!(r"(?:^|,)\s*(?:\([^()]*\)\s*)?{n}\s*(?:,|\)|$)"), given)) && !elsewhere(from + m[0].unwrap())
+    })
+}
+
 fn spelled(clean: &[char], position: usize, local_len: usize, expression: &[char]) -> Text {
     if re(r"\w+\Z").match_at(expression, 0).map_or(false, |m| m[1] == Some(expression.len())) {
         return expression.to_vec();
@@ -180,13 +295,15 @@ pub fn variants(source: &[char], name: &[char], limit: usize) -> Vec<(Text, Text
             continue;
         }
         let uses: Vec<usize> = re(&format!(r"\b{l}\b")).find_all(body).iter().map(|h| end + h[0].unwrap()).collect();
+        let every = uses.len();
+        let uses: Vec<usize> = uses.into_iter().filter(|&u| !stored_before(clean, end, u, stop, &expression)).collect();
         let needed = if literal.match_at(&expression, 0).is_some() { 1 } else { 2 };
-        if uses.len() < needed || volatile_read(clean, &expression) {
+        if every < needed || uses.is_empty() || volatile_read(clean, &expression) {
             continue;
         }
         let edits: Vec<Vec<Edit>> = uses.iter().map(|&u| vec![(u, u + local.len(), spelled(clean, u, local.len(), &expression))]).collect();
         let mut groups = edits.clone();
-        if uses.len() > 1 {
+        if uses.len() > 1 && uses.len() == every {
             // with more uses than the limit has room for, the every-use child goes first or it is never made
             let at = if result.len() + uses.len() >= limit { 0 } else { groups.len() };
             groups.insert(at, edits.iter().flatten().cloned().collect());
@@ -380,6 +497,39 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn inlined(body: &str) -> Vec<String> {
+        let source = cs(&format!("extern s32 T[];\ns32 f(s32 *p, s32 *o) {{\n    s32 cur;\n    cur = *p;\n    if (T[cur + 1] == -1) {{ return 0; }}\n{body}}}\n"));
+        variants(&source, &cs("f"), 8).iter().map(|v| st(&v.1)).collect()
+    }
+
+    #[test]
+    fn a_value_read_through_a_pointer_is_not_read_again_after_a_store_through_it() {
+        for store in ["*p = cur + 1;", "*p += 1;", "(*p)++;", "++*p;", "p[0] = 3;", "*(s32 *) ((s8 *) p) = 2;", "M2C_FIELD(p, s32 *, 0) = 2;", "p->n = 2;", "bump(p);", "while (o[0]) { *p = 1; }"] {
+            let made = inlined(&format!("    {store}\n    return T[cur + 1];\n"));
+            assert!(made.iter().all(|t| t.contains("return T[cur + 1];")), "{store}: {made:#?}");
+        }
+        // no store, one through another pointer, a call given the value, and stores that don't lead to the read
+        for store in ["", "*o = 3;", "bump(*p);", "if (o) { *p = 1; return 2; }", "if (o) { *p = 1; } else"] {
+            let made = inlined(&format!("    {store}\n    return T[cur + 1];\n"));
+            assert!(made.iter().any(|t| t.contains("return T[(*p) + 1];")), "{store}: {made:#?}");
+        }
+    }
+
+    #[test]
+    fn a_store_later_in_a_loop_around_the_read_counts() {
+        let made = inlined("    while (o[0]) { o[1] = T[cur + 1]; *p = 3; }\n");
+        assert!(made.iter().all(|t| t.contains("o[1] = T[cur + 1];")), "{made:#?}");
+    }
+
+    #[test]
+    fn a_store_to_another_member_does_not_count() {
+        let run = |store: &str| {
+            let source = cs(&format!("void f(Rec *p) {{\n    s32 cur;\n    cur = p->n;\n    g(cur);\n    {store}\n    h(cur);\n}}\n"));
+            variants(&source, &cs("f"), 8).iter().any(|v| st(&v.1).contains("h((p->n));"))
+        };
+        assert!(run("p->m = 1;") && run("p[2] = z;") == false && !run("p->n = 1;") && !run("*p = z;"));
+    }
 
     #[test]
     fn a_volatile_read_is_not_made_again() {

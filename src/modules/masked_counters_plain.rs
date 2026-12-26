@@ -17,7 +17,7 @@
 //! Why no rule: which locals are narrow is a question about each of their reads, through each other, in nested loops.
 use super::c_tree::{asg, bin, bodies_mut, each, each_expr, id, map_body, map_kids, uses, walk, Ty, E, S};
 use super::draft_tree::{load_plain, render, Draft};
-use super::loop_tree::{addressed, pure};
+use super::loop_tree::{addressed, frame_members, kept, pure};
 use super::typed_record_loops::Checked;
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
@@ -83,7 +83,7 @@ fn set(s: &S) -> Option<(&str, &E)> {
 
 /// What each local is set to, or nothing for one that is stepped or has its address taken.
 fn sets(d: &Draft) -> BTreeMap<String, Option<Vec<E>>> {
-    let fixed = addressed(&d.body);
+    let fixed = kept(&d.body, &d.cx);
     let mut out: BTreeMap<String, Option<Vec<E>>> = d.locals.iter().map(|v| (v.name.clone(), Some(vec![]))).collect();
     each_expr(&d.body, &mut |e| match e {
         E::Asg(op, a, v) => {
@@ -143,7 +143,7 @@ fn copies(d: &Draft) -> Vec<(String, E)> {
 /// Locals nothing reads.
 fn unread(d: &mut Draft) {
     loop {
-        let mut read: BTreeSet<String> = addressed(&d.body).into_iter().collect();
+        let mut read: BTreeSet<String> = addressed(&d.body).into_iter().chain(frame_members(&d.body)).collect();
         fn go(e: &E, read: &mut BTreeSet<String>, top: bool) {
             match e {
                 E::Asg("=", a, v) if top && matches!(**a, E::Id(_)) => go(v, read, false),
@@ -162,7 +162,7 @@ fn unread(d: &mut Draft) {
 
 /// The word locals only the low half of which is ever read.
 fn halves(d: &Draft) -> BTreeSet<String> {
-    let fixed = addressed(&d.body);
+    let fixed = kept(&d.body, &d.cx);
     let word = |t: &Ty| t.ptr == 0 && t.dims.is_empty() && matches!(t.base.as_str(), "s32" | "u32") && !t.quals.contains("volatile");
     let mut out: BTreeSet<String> = d.locals.iter().filter(|v| word(&v.ty) && v.storage.is_empty() && !fixed.contains(&v.name)).map(|v| v.name.clone()).collect();
     // at least one read must say so

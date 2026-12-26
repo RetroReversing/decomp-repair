@@ -63,7 +63,7 @@ fn no_cast(mut e: &E) -> &E {
 /// `v = arg1;` with arg1 read nowhere else and v not set before: v is arg1. Of another sign, only while v is set nowhere else.
 pub fn copies_are_parameters(d: &mut Draft) -> bool {
     let mut any = false;
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let mut k = 0;
     while k < d.body.len() {
         let pair = match &d.body[k] {
@@ -107,7 +107,7 @@ pub fn copies_are_parameters(d: &mut Draft) -> bool {
 /// A word that only ever holds what one call returned is as wide as that.
 pub fn call_width(d: &mut Draft) -> bool {
     let mut any = false;
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     for k in 0..d.locals.len() {
         let v = &d.locals[k];
         if keep.contains(&v.name) || !matches!(v.ty, ref t if *t == Ty::of("u32") || *t == Ty::of("s32")) {
@@ -133,7 +133,7 @@ pub fn call_width(d: &mut Draft) -> bool {
 
 /// `t = G; .. t ..; t += 1; G = t; .. t ..` is `.. G ..; G += 1; .. G ..`: t is what the target holds of G between the calls.
 pub fn stepped_global(d: &mut Draft) -> bool {
-    let keep = addressed(&d.body);
+    let keep = kept(&d.body, &d.cx);
     let alike = |a: Option<&Ty>, b: Option<&Ty>| matches!((a, b), (Some(a), Some(b)) if a.base == b.base && a.ptr == b.ptr && a.dims.is_empty() && b.dims.is_empty() && !b.quals.contains("volatile"));
     fn go(b: &mut Vec<S>, whole: &[S], cx: &Cx, keep: &Names, alike: &dyn Fn(Option<&Ty>, Option<&Ty>) -> bool) -> bool {
         for k in 0..b.len() {

@@ -1,7 +1,7 @@
 //! loop_param_reuse_repairs.py: a loop that reuses a parameter as its offset variable (`alias_variants`, `temp_variants`,
 //! `variants(source, name, limit=8)`). Complete.
 use super::integer_repair_support::{edit, view};
-use super::local_inline_repairs::plain;
+use super::local_inline_repairs::{plain, stored_before};
 use super::pattern_repairs::{finditer, group, re, re_m, rstrip, lstrip, span, Edit};
 use super::wave21a_util::*;
 use super::wave3_m_util::{fullmatch, strip};
@@ -84,6 +84,11 @@ pub fn alias_variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text
             joined.extend_from_slice(rest);
             let changed = re(&format!(r"(?<![\w.>*]){local}\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|(?&)\s*{local}\b")).search(&joined, 0).is_some();
             if changed || re(&format!(r"\b{local}\b")).search(rest, 0).is_none() {
+                continue;
+            }
+            // its value was read before a store that a later read would see
+            let stale = |u: &Vec<Option<usize>>| stored_before(body, d1, d1 + u[0].unwrap(), body.len(), &expression);
+            if finditer(&re(&format!(r"\b{local}\b")), rest, 0, rest.len()).iter().any(stale) {
                 continue;
             }
             let mut wrapped = cs("(");

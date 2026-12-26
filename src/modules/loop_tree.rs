@@ -3,6 +3,7 @@
 use super::c_tree::*;
 use super::loop_inductions::decide;
 use super::loop_types::*;
+use super::record_layout::stack_offset;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Names = BTreeSet<String>;
@@ -1336,6 +1337,82 @@ pub fn addressed(body: &[S]) -> Names {
             }
         }
     });
+    out
+}
+
+/// The members of a stack object the function gives another its address of: m2c draws the object as one word it knows
+/// nothing of, `sp28`, and a local for each member the function sets itself, `sp3B`. Whoever is given `&sp28` reads `sp3B`, so
+/// its stores are not dead. Those are the frame cells above an addressed one with a store that nothing in `body` reads: ask
+/// it of the source as it came, since a rewrite leaves a spilled cursor without readers too.
+pub fn frame_members(body: &[S]) -> Names {
+    let own = addressed(body);
+    let Some(low) = own.iter().filter_map(|n| stack_offset(n)).min() else { return Names::new() };
+    // (what a `do` loop's next round reads is followed in a plain loop only)
+    let body = &plain_loops(body.to_vec());
+    let dead = Live::of(body).dead;
+    let (mut stored, mut read) = (Names::new(), Names::new());
+    let mut out = Names::new();
+    let mut at = 0;
+    each(body, &mut |s| {
+        // (`x += 1.0f;` reads x for itself alone)
+        let mine = match s {
+            S::Expr(E::Asg(_, a, v)) if pure(v) => Some(&**a),
+            S::Expr(E::Post(_, a) | E::Un("++" | "--", a)) => Some(&**a),
+            _ => None,
+        };
+        let mine = if let Some(E::Id(n)) = mine { Some(n) } else { None };
+        if let Some(n) = mine {
+            stored.insert(n.clone());
+            if dead.contains(&at) {
+                out.insert(n.clone());
+            }
+        }
+        own_reads(s, mine, &mut read);
+        at += 1;
+    });
+    out.extend(stored.into_iter().filter(|n| !read.contains(n)));
+    out.retain(|n| !own.contains(n) && stack_offset(n).is_some_and(|at| at > low));
+    out
+}
+
+fn own_reads(s: &S, mine: Option<&String>, read: &mut Names) {
+    for e in super::c_tree::own(s) {
+        walk(e, &mut |e| if let E::Id(n) = e {
+            if mine != Some(n) {
+                read.insert(n.clone());
+            }
+        });
+    }
+}
+
+/// `addressed`, the members of stack objects (`frame_members`), and every frame cell above one that nothing but its address is
+/// known of (`M2C_UNK sp28;`) or that lies within a record: a call given the object may set those, so no value is carried past
+/// it. As far as an array or a spilled pointer, which are their own, and not a cell that steps, which is a variable.
+pub fn kept(body: &[S], cx: &Cx) -> Names {
+    let mut out = addressed(body);
+    let mut frame: Vec<(i64, &String, &Ty)> = cx.vars.iter().filter_map(|(n, t)| Some((stack_offset(n)?, n, t))).collect();
+    frame.sort_by_key(|x| x.0);
+    let mut steps = Names::new();
+    each(body, &mut |s| if let S::Expr(E::Asg("+=" | "-=", a, _) | E::Post(_, a) | E::Un("++" | "--", a)) = s {
+        if let E::Id(n) = &**a {
+            steps.insert(n.clone());
+        }
+    });
+    let mut members = frame_members(body);
+    for (k, (at, n, t)) in frame.iter().enumerate() {
+        let end = if t.ptr > 0 || !t.dims.is_empty() || !out.contains(*n) {
+            continue;
+        } else if t.base.starts_with("M2C_UNK") {
+            i64::MAX
+        } else if cx.unit.record(t).is_some() {
+            at + cx.unit.size(t).unwrap_or(0)
+        } else {
+            continue;
+        };
+        let inside = frame[k + 1..].iter().take_while(|x| x.0 < end && x.2.dims.is_empty() && x.2.ptr == 0 && !out.contains(x.1));
+        members.extend(inside.filter(|x| !steps.contains(x.1)).map(|x| x.1.clone()));
+    }
+    out.extend(members);
     out
 }
 

@@ -1603,7 +1603,9 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     if !good {
         return None;
     }
-    let own = addressed(&func.body);
+    let mut own = addressed(&func.body);
+    let members = frame_members(&func.body);
+    own.extend(members.iter().cloned());
     half_rows(&mut func.body, &cx, asm);
     unsigned_conversions(&mut func.body, &cx);
     one_value_at_label(&mut func.body, &cx);
@@ -1677,6 +1679,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     taken.extend(cx.unit.globals.keys().cloned());
     taken.extend(cx.unit.typedefs.keys().cloned());
     let mut keep = addressed(&body);
+    keep.extend(members);
     row_numbers(&mut body, &mut cx, &mut taken, &keep);
     // `&sp10` walked over: what m2c calls sp14, sp18... above it may be more of the same array, up to one that can't be:
     // an array of its own, or a pointer m2c saw spilled there
