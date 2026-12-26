@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "id": "m2c_comma_store_cursor_counter_index",
+ "description": "m2c's store cursor stepped beside a counter inside a condition's comma chain, `p = &G; .. (*p = v, n += 1, .., p += 4, (n != K))`, written as the subscript it came from, `((&G)[n] = v, n += 1, .., (n != K))`. p is a `T **`, so m2c's `p += 4` even steps it 16 bytes where the target adds 4; GCC makes the cursor itself and sets it up after the loop's float constants. The counter starts at 0 and is stepped only there, and p is named nowhere else. A counter m2c typed s16 from the function's s16 result goes to s32 with it (the target steps it with no `sll; sra`; the subscript of an s16 is worse). Case: a 121-instruction N64 walk over a list of objects that collects those near an actor (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1608 -> 817, then 0 with the loop and frame vector steps.",
+ "families": [
+  "m2c_comma_store_cursor_counter_index"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 63,
+ "gate": [
+  {
+   "asm_has": [
+    "swc1",
+    "sw"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^[ \\t]*(?P<p>@IDENT@) = &(?P<g>@IDENT@);[ \\t]*\\n(?P<mid>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)\\(\\*(?P=p) = (?P<v>@IDENT@), (?P<n>@IDENT@) \\+= 1, (?P<r>(?:(?!\\b(?:(?P=p)|(?P=n))\\b)[^;{}()\\n])*)(?P=p) \\+= (?:4|1), (?![\\s\\S]*\\b(?:(?P=p)|(?P=n) [-+*]?=[^=])\\b)",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "(?:void|s32|M2C_UNK) \\*\\*?"
+     }
+    },
+    {
+     "declared_type": {
+      "group": "n",
+      "kind": "integer"
+     }
+    },
+    {
+     "body_before": {
+      "has": "\\b{n} = 0;"
+     }
+    }
+   ],
+   "replace": "{mid}((&{g})[{n}] = {v}, {n} += 1, {r}"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)s16 @SAME:n@;",
+   "replace": "{l}s32 {same:n};"
+  }
+ ],
+ "children": {
+  "all": "m2c_comma_store_cursor_counter_index"
+ }
+}
