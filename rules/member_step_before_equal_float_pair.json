@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "member_step_before_equal_float_pair",
+  "description": "Two float members given one value and then a state member stepped by one, `r->b = K; r->a = K; r->state++;`, as the source had them: the step first, then the two stores the other way round, `r->state++; r->a = K; r->b = K;`. m2c writes the stores in the order the scheduler left them. The target reads the state before it loads K and stores it back before the first float (`addiu $v0, $v0, 1; sb $v0, ..; swc1 ..`), which is the evidence the rule asks for. The two moves go in one child: the step first with the pair as m2c has it is still 20 off, the pair turned round with the step last is worse, 330 off. With K still read through its raw address the child is worse too (430 -> 600): the literal goes in first. Case: a 223-instruction N64 thrown-object state update (SN GCC 2.8.1 -G0 -mips3 -O2), all three after a record copy: 180 -> 0, not counting a flat charge for the literals' own words.",
+  "families": [
+    "member_step_before_equal_float_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)->(?P<b>@IDENT@) = (?P<k>(?:-?\\d+\\.\\d*f?|\\*\\(f32 \\*\\) ?0x[0-9A-Fa-f]+|@IDENT@));[ \\t]*\\n[ \\t]*(?P=r)->(?P<a>@IDENT@) = (?P=k);[ \\t]*\\n[ \\t]*(?P=r)->(?P<n>@IDENT@)(?P<step>\\+\\+| \\+= 1| = (?:\\([us]\\d+\\) ?)?(?P=r)->(?P=n) \\+ 1);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "n"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<v>\\$\\w+), (?P=v), (?:0x)?1\\ns[bhw] (?P=v), [^\\n]*\\nswc1 "
+        }
+      ],
+      "replace": "{lead}{r}->{n}{step};\n{lead}{r}->{a} = {k};\n{lead}{r}->{b} = {k};"
+    }
+  ],
+  "children": {
+    "all": "member_step_before_equal_float_pair"
+  }
+}
