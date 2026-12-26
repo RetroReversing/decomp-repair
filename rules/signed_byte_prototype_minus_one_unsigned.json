@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "signed_byte_prototype_minus_one_unsigned",
-  "description": "A one-argument callee declared `void f(s8);` (its own C only stores the byte, so it matches either way) and called `f(-1)`, where the target loads 0xFF: the parameter was `u8`, `void f(u8);` with `f(0xFF)`. A signed prototype always loads -1 (`addiu $a0, $zero, -1`), whichever way the constant is written. Case: a KMC GCC 2.7.2 -O2 scrolling credits loop (156 instructions) setting a text alpha, 150 -> 0 as the last edit of the exact source.",
+  "description": "A one-argument callee declared `void f(s8);` (its own C only stores the byte, so it matches either way) and called `f(-1)`, where the target loads 0xFF: the parameter was `u8`, `void f(u8);` with `f(0xFF)`. A signed prototype always loads -1 (`addiu $a0, $zero, -1`), whichever way the constant is written. Case: a KMC GCC 2.7.2 -O2 scrolling credits loop (156 instructions) setting a text alpha, 150 -> 0 as the last edit of the exact source. Extended to every negative byte literal (`f(-0x38)` where the target loads 0xC8), and to a callee left as `void f();`, where only the literals change: both arms of a 157-instruction N64 popup drawer (KMC GCC 2.7.2 -O2) set a text alpha to 0xFF and 0xC8, 600 -> 0 as the last edit. A callee declared `s8` still becomes `u8`.",
   "families": [
     "signed_byte_prototype_minus_one_unsigned"
   ],
@@ -18,22 +18,22 @@
   ],
   "sites": [
     {
-      "in": "declarations",
-      "match": "^(?P<e>(?:extern )?)void (?P<f>@IDENT@)\\(s8(?P<n>(?: @IDENT@)?)\\);",
-      "replace": "{e}void {f}(u8{n});"
-    },
-    {
-      "match": "^(?P<lead>[ \\t]*)(?P<f>@SAME:f@)\\(-1\\);",
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(-(?P<k>0x[0-9A-Fa-f]+|\\d+)\\);",
       "where": [
         {
-          "asm_matches": "^addiu \\$a0, \\$zero, 0xFF$"
+          "asm_matches": "^addiu \\$a0, \\$zero, 0x{=256 - k:X}$"
         }
       ],
-      "replace": "{lead}{f}(0xFF);"
+      "replace": "{lead}{f}(0x{=256 - k:X});"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<e>(?:extern )?)void (?P<g>@SAME:f@)\\(s8(?P<n>(?: @IDENT@)?)\\);",
+      "replace": "{e}void {g}(u8{n});"
     }
   ],
   "children": {
-    "all": "signed_byte_prototype_minus_one_unsigned",
-    "require_all_sites": true
+    "all": "signed_byte_prototype_minus_one_unsigned"
   }
 }
