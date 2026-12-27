@@ -360,13 +360,13 @@ mod tests {
 
     #[test]
     fn a_label_among_empty_cases_moves_inside_another_arms_if() {
-        let source = "void f(void) {\n    switch (g) {\n    case 0:\n        if (h()) {\n            a();\n            return;\n        }\n        break;\n    case 1:\n    case 2:\n        break;\n    case 3:\n        b();\n        break;\n    }\n}\n";
+        let source = "void f(void) {\n    switch (g) {\n    case 0:\n        if (h()) {\n            a();\n            return;\n        }\n        break;\n    case 1:\n    case 2:\n    case 4:\n        break;\n    case 3:\n        b();\n        break;\n    }\n}\n";
         // 2 goes into case 0's arm (0x100..0x400), not where 1 goes.
-        let tables = vec![(0, vec![0x100, 0x400, 0x180, 0x300])];
+        let tables = vec![(0, vec![0x100, 0x400, 0x180, 0x300, 0x400])];
         let out: Vec<String> = variants(&cs(source), &cs("f"), &tables).into_iter().map(|(_, t)| st(&t)).collect();
         assert_eq!(out[0], source.replace("    case 2:\n", "").replace("            a();", "            case 2:\n            a();"), "{out:?}");
         // Every value of the run going to one place: nothing moves.
-        let tables = vec![(0, vec![0x100, 0x400, 0x400, 0x300])];
+        let tables = vec![(0, vec![0x100, 0x400, 0x400, 0x300, 0x400])];
         assert!(variants(&cs(source), &cs("f"), &tables).is_empty());
     }
 
