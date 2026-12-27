@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_copied_pool_constant_argument",
-  "description": "A call whose third and fourth arguments are the same pool constant, drafted with 0 in one of the two places, `f(a, b, 0xFFF, 0, 0)` where the target loads the constant in one register and copies it to the other just before the call (`ldr r3, =0xFFF; ...; adds r2, r3, #0x0; bl f`): the 0 is the constant. A GBA scene step (agbcc -O2 -mthumb-interwork), 74 instructions: 205 -> 0, after a draft and every other family left it.",
+  "description": "A call whose third and fourth arguments are the same pool constant, drafted with 0 in one of the two places, `f(a, b, 0xFFF, 0, 0)` where the target loads the constant in one register and copies it to the other just before the call (`ldr r3, =0xFFF; ...; adds r2, r3, #0x0; bl f`): the 0 is the constant. A GBA scene step (agbcc -O2 -mthumb-interwork), 74 instructions: 205 -> 0, after a draft and every other family left it. The same for the second and third arguments (`ldr r2, =K; movs r0, #N; adds r1, r2, #0x0; movs r3, #0; b <shared call tail>`): `f(0x72, 0xFFF, 0, 0)` -> `f(0x72, 0xFFF, 0xFFF, 0)` (GBA scene step, agbcc -O2, 164 instructions: 205 -> 0).",
   "families": [
     "thumb_copied_pool_constant_argument",
     "thumb_copied_pool_constant_argument_one"
@@ -31,6 +31,24 @@
       "where": [
         {
           "asm_matches": "^ldr r2, \\S+ @ =0x0*(?i:{d})\\n(?:movs r[01], #\\w+\\n)?(?:str r[0-7], \\[sp[^\\n]*\\n)?(?:movs r[01], #\\w+\\n)?adds r3, r2, #0x00?\\nbl {f}$"
+        }
+      ],
+      "replace": "{f}({a}, {k}, {k}{rest}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\([ \\t]*(?P<a>[^,;(){}]+),[ \\t]*(?P<k>0x(?P<d>[0-9A-Fa-f]+))[ \\t]*,[ \\t]*0(?P<rest>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^ldr r2, \\S+ @ =0x0*(?i:{d})\\n(?:movs r[03], #\\w+\\n)?adds r1, r2, #0x00?\\n(?:movs r[03], #\\w+\\n)?(?:movs r[03], #\\w+\\n)?(?:bl {f}|b \\S+)$"
+        }
+      ],
+      "replace": "{f}({a}, {k}, {k}{rest}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<f>@IDENT@)\\([ \\t]*(?P<a>[^,;(){}]+),[ \\t]*0[ \\t]*,[ \\t]*(?P<k>0x(?P<d>[0-9A-Fa-f]+))(?P<rest>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^ldr r1, \\S+ @ =0x0*(?i:{d})\\n(?:movs r[03], #\\w+\\n)?adds r2, r1, #0x00?\\n(?:movs r[03], #\\w+\\n)?(?:movs r[03], #\\w+\\n)?(?:bl {f}|b \\S+)$"
         }
       ],
       "replace": "{f}({a}, {k}, {k}{rest}"
