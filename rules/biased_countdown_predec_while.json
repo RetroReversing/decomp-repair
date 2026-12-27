@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "biased_countdown_predec_while",
-  "description": "A rotated count-down whose counter starts one low without an enclosing guard, `v = E - 1; do { ...; v -= 1; } while (v != -1);`, written as `v = E; while (--v != -1) { ... }`. KMC GCC 2.7.2 -O2 emits no entry guard for the do-while form and can swap the counter and pointer saved registers; the pre-decrement while form emits the `addiu $s0, $s0, -1; beq $s0, -1, exit` guard and keeps -1 in a saved register for the latch. Case: a 44-instruction N64 loop (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 260 -> 0.",
+  "description": "A rotated count-down whose counter starts one low without an enclosing guard, `v = E - 1; do { ...; v -= 1; [tail;] } while (v != -1);`, written as `v = E; while (--v != -1) { ... [tail;] }`. KMC GCC 2.7.2 -O2 emits no entry guard for the do-while form and can swap the counter and pointer saved registers; the pre-decrement while form emits the `addiu $s0, $s0, -1; beq $s0, -1, exit` guard and keeps -1 in a saved register for the latch. Cases: a 44-instruction N64 loop (260 -> 0) and a 52-instruction Tarzan N64 loop with trailing `a0 += 0x20;` (335 -> 0), both KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2.",
   "families": [
     "biased_countdown_predec_while"
   ],
@@ -44,7 +44,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*-\\s*1\\s*;[ \\t]*\\n(?P<gap>(?:[ \\t]*\\n)*)(?P<dolead>[ \\t]*)do\\s*\\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|(?P=v))\\b)[\\s\\S])*?)[ \\t]*(?P=v)\\s*(?:-=\\s*1|--)\\s*;[ \\t]*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=v)\\s*!=\\s*-1\\s*\\)\\s*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*-\\s*1\\s*;(?P<gap>\\s*)(?P<dolead>[ \\t]*)do\\s*\\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|(?P=v))\\b)[\\s\\S])*?)[ \\t]*(?P=v)\\s*(?:-=\\s*1|--)\\s*;[ \\t]*\\n(?P<tail>(?:(?!\\b(?:continue|(?P=v))\\b)[^{}])*?)[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=v)\\s*!=\\s*-1\\s*\\)\\s*;",
       "where": [
         {
           "declared_type": {
@@ -53,7 +53,7 @@
           }
         }
       ],
-      "replace": "{lead}{v} = {e:strip};\n{gap}{dolead}while (--{v} != -1) {\n{b}{dolead}}"
+      "replace": "{lead}{v} = {e:strip};{gap}{dolead}while (--{v} != -1) {\n{b}{tail}{dolead}}"
     }
   ],
   "children": {
