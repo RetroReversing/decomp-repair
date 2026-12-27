@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "thumb_shifted_word_narrowed_back_before_test",
+  "description": "A word holding a narrow counter shifted high, tested as `if ((x >> 16) == K)` after the counter was stepped as `t = x >> 16;` earlier, given that last step too: `t = x >> 16; if (t == K)`. agbcc then keeps the shifted-down value in the counter's register (`lsrs r3, r0, #16; cmp r3, #5`), where the test of the expression gives `lsrs r0, r0, #16; cmp r0, #5`. Case: a GBA count of four records' halfwords (98 instructions): 10 -> 0.",
+  "families": [
+    "thumb_shifted_word_narrowed_back_before_test"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*>>[ \\t]*(?P<s>0[xX]10|16|0[xX]18|24)[ \\t]*\\)[ \\t]*(?P<op>==|!=)[ \\t]*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?)[ \\t]*\\)",
+      "nearest": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*{x}[ \\t]*>>[ \\t]*{s}[ \\t]*;",
+      "replace": "{lead}{t} = {x} >> {s};\n{lead}if ({t} {op} {k})"
+    }
+  ],
+  "children": {
+    "all": "thumb_shifted_word_narrowed_back_before_test"
+  }
+}
