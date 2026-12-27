@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "assign_into_if_zero",
+  "families": [
+    "assign_into_if_zero",
+    "assign_into_if_zero_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<expr>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*(?P<op>==|!=)\\s*(?P<rhs>0|NULL)\\s*\\)",
+      "replace": "{lead}if (({var} = {expr:strip}) {op} {rhs})"
+    }
+  ],
+  "children": {
+    "all": "assign_into_if_zero",
+    "each": {
+      "family": "assign_into_if_zero_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
