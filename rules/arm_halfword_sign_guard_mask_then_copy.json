@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "arm_halfword_sign_guard_mask_then_copy",
+  "description": "m2c's two copies of a narrow parameter made before its top-bit guard (`a = arg0; b = a; if ((s16) a >= 0) return K;`), written with one copy first, the guard as the mask test on the parameter, and the other copy after it (`b = arg0; if (!(0x8000 & arg0)) return K; a = arg0;`). agbcc keeps the second register copy and loads the 0x8000 mask only in this order: a GBA id-range test, agbcc -mthumb-interwork -O2, 630 -> 0 (the mask alone 665, the copies moved with the signed test 550).",
+  "families": [
+    "arm_halfword_sign_guard_mask_then_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<a>[A-Za-z_]\\w*)\\s*=\\s*(?P<p>[A-Za-z_]\\w*)\\s*;\\s*(?P<b>[A-Za-z_]\\w*)\\s*=\\s*(?P=a)\\s*;\\s*if\\s*\\(\\s*\\(\\s*s16\\s*\\)\\s*(?P=a)\\s*>=\\s*0\\s*\\)\\s*\\{\\s*return\\s+(?P<k>-?\\w+)\\s*;\\s*\\}",
+      "replace": "{b} = {p};\n    if (!(0x8000 & {p})) {\n        return {k};\n    }\n    {a} = {p};"
+    }
+  ],
+  "children": {
+    "all": "arm_halfword_sign_guard_mask_then_copy"
+  }
+}
