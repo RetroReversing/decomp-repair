@@ -22,7 +22,7 @@
     {
       "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@) = (?P<xe>[^;\\n]+);\\n(?P=ind)(?P<y>@IDENT@) = (?P<ye>[^;\\n]+);\\n(?P=ind)(?P<w>@IDENT@) = (?P<we>[^;\\n]+);\\n(?P=ind)if \\((?P=w) <= 0\\.0\\) \\{\\n(?P=ind)[ \\t]+(?P<l1>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<l2>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<l3>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<l4>[^\\n]+)\\n(?P=ind)\\} else \\{\\n(?P=ind)[ \\t]+(?P<r1>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<r2>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<r3>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<r4>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<r5>[^\\n]+)\\n(?P=ind)[ \\t]+\\}\\n(?P=ind)\\}",
       "required": true,
-      "replace": "{ind}{x} = {xe}; {y} = {ye}; {w} = {we}; if ({w} <= 0.0) {{ {l1} {l2} {l3} {l4} }} else {{ {r1} {r2} {r3} {r4} {r5} }} }}"
+      "replace": "{ind}{x} = {xe}; {y} = {ye}; {w} = {we}; if ({w} <= 0.0) { {l1} {l2} {l3} {l4} } else { {r1} {r2} {r3} {r4} {r5} } }"
     }
   ],
   "children": {
