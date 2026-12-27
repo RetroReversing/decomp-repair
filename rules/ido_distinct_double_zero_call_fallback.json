@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_distinct_double_zero_call_fallback",
+  "description": "Use a single-precision zero literal for the double fallback of a guarded call quotient when the target materializes separate zero register pairs for the comparison, second argument and fallback. IDO 5.3 -O2 -mips1: 470 to 0 on a 31-instruction N64 math wrapper.",
+  "families": [
+    "ido_distinct_double_zero_call_fallback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*if[ \\t]*\\([ \\t]*@PARAM0@[ \\t]*!=[ \\t]*0\\.0[ \\t]*\\)[ \\t]*\\{\\s*(?P<result>@IDENT@)[ \\t]*=[ \\t]*@IDENT@[ \\t]*\\([ \\t]*@PARAM0@[ \\t]*,[ \\t]*0[ \\t]*,[^;\\n]*\\)[ \\t]*/[ \\t]*(?:\\((?:f64|double)\\)[ \\t]*)?[1-9][0-9]*[ \\t]*;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=result)[ \\t]*=[ \\t]*)0\\.0(?P<tail>[ \\t]*;\\s*\\}\\s*return[ \\t]+(?P=result)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "result",
+            "type": "f64|double"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<cmp>\\$ft\\d+)f\\nmtc1 \\$zero, (?P=cmp)\\naddiu \\$sp, \\$sp, [^\\n]+\\nc\\.eq\\.d \\$fa0, (?P=cmp)\\nsw \\$ra, [^\\n]+\\(\\$sp\\)\\nbc1t (?P<fallback>\\.L\\w+)\\n[\\s\\S]*?^mtc1 \\$zero, \\$fa1f\\nmtc1 \\$zero, \\$fa1\\nswc1 [^\\n]+\\nswc1 [^\\n]+\\nswc1 [^\\n]+\\njal \\w+\\n[^\\n]+\\n[^\\n]+\\nmtc1 [^\\n]+\\nmtc1 [^\\n]+\\nb (?P<join>\\.L\\w+)\\ndiv\\.d \\$fv1, \\$fv0, \\$\\w+\\n(?P=fallback):\\nmtc1 \\$zero, \\$fv1f\\nmtc1 \\$zero, \\$fv1\\nnop\\n(?P=join):\\nlw \\$ra, [^\\n]+\\(\\$sp\\)\\naddiu \\$sp, \\$sp, [^\\n]+\\njr \\$ra\\nmov\\.d \\$fv0, \\$fv1$"
+        }
+      ],
+      "replace": "{head}0.0f{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_distinct_double_zero_call_fallback"
+  }
+}
