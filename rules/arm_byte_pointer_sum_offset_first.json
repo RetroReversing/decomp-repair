@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_byte_pointer_sum_offset_first",
-  "description": "A byte pointer plus a parenthesized offset under a pointer cast, `(T *)(base + (e))`, summed as integers with the offset first, `(T *)((e) + (u32)base)`: the same address, but agbcc and GCC 3.0 keep the written order for an integer sum while a pointer sum always puts the pointer first (`adds r0, r3, r1` against `adds r0, r1, r3`). Case: a GBA header check of 44 instructions (gcc-3.0-gba -O2), 5 -> 0.",
+  "description": "A byte pointer plus a parenthesized offset under a pointer cast, `(T *)(base + (e))`, summed as integers with the offset first, `(T *)((e) + (u32)base)`: the same address, but agbcc and GCC 3.0 keep the written order for an integer sum while a pointer sum always puts the pointer first (`adds r0, r3, r1` against `adds r0, r1, r3`). Case: a GBA header check of 44 instructions (gcc-3.0-gba -O2), 5 -> 0. The offset may also be an unparenthesized product, `(s16 *)(base + i * 0x7C)`: a record walk of 334 instructions (agbcc -O2), 5 -> 0.",
   "families": ["arm_byte_pointer_sum_offset_first"],
   "archs": ["arm"],
   "order": 121,
@@ -11,6 +11,11 @@
       "match": "\\(\\s*(?P<t>(?:const\\s+)?(?:struct\\s+)?@IDENT@\\s*\\*+)\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<e>@PARENS@)\\s*\\)",
       "where": [{"declared_as": {"group": "p", "type": "(?:u8|s8|char|unsigned char) \\*"}}],
       "replace": "({t})({e} + (u32){p})"
+    },
+    {
+      "match": "\\(\\s*(?P<t>(?:const\\s+)?(?:struct\\s+)?@IDENT@\\s*\\*+)\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*\\+\\s*(?P<e>@IDENT@\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)",
+      "where": [{"declared_as": {"group": "p", "type": "(?:u8|s8|char|unsigned char) \\*"}}],
+      "replace": "({t})(({e}) + (u32){p})"
     }
   ],
   "children": {"all": "arm_byte_pointer_sum_offset_first"}

@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_base_sum_as_extern_element",
+  "description": "A GBA table address written as an integer literal plus a scaled index, `(u16 *)(0x030037B0 + i * 2)` or `addr = 0x03001220 + (i * 2);`, written as the element of the array the game declared there, `&D_030037B0[i]` with `extern u16 D_030037B0[];`, where the target's literal pool holds the address. The add is the same, but the literal is a constant agbcc reloads into the next spill register while the symbol's address gets the lowest free one (`ldr r2; adds r4, r0, r2` against `ldr r1; adds r4, r0, r1`). Cases: two GBA functions of 58 and 64 instructions (agbcc -mthumb-interwork -O2), 10 -> 0 each. Only halfword and word strides.",
+  "families": [
+    "thumb_constant_base_sum_as_extern_element"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?P<c>u8|s8|u16|s16|u32|s32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*\\+[ \\t]*(?:\\([ \\t]*(?P<e>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*(?:\\*[ \\t]*2|<<[ \\t]*1)[ \\t]*\\)|(?P<f>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*\\*[ \\t]*2)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare": "extern u16 D_{a}[];",
+      "replace": "({c} *)&D_{a}[{e}{f}]"
+    },
+    {
+      "match": "(?<![=!<>])=[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*\\+[ \\t]*(?:\\([ \\t]*(?P<e>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*(?:\\*[ \\t]*2|<<[ \\t]*1)[ \\t]*\\)|(?P<f>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*\\*[ \\t]*2)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare": "extern u16 D_{a}[];",
+      "replace": "= (s32)&D_{a}[{e}{f}];"
+    },
+    {
+      "match": "\\([ \\t]*(?P<c>u8|s8|u16|s16|u32|s32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:\\([ \\t]*(?P<e>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*(?:\\*[ \\t]*2|<<[ \\t]*1)[ \\t]*\\)|(?P<f>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*\\*[ \\t]*2)[ \\t]*\\+[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare": "extern u16 D_{a}[];",
+      "replace": "({c} *)&D_{a}[{e}{f}]"
+    },
+    {
+      "match": "(?<![=!<>])=[ \\t]*(?:\\([ \\t]*(?P<e>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*(?:\\*[ \\t]*2|<<[ \\t]*1)[ \\t]*\\)|(?P<f>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*\\*[ \\t]*2)[ \\t]*\\+[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare": "extern u16 D_{a}[];",
+      "replace": "= (s32)&D_{a}[{e}{f}];"
+    },
+    {
+      "match": "\\([ \\t]*(?P<c>u8|s8|u16|s16|u32|s32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*\\+[ \\t]*(?:\\([ \\t]*(?P<e>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)|(?P<f>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*\\*[ \\t]*4)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare": "extern u32 D_{a}[];",
+      "replace": "({c} *)&D_{a}[{e}{f}]"
+    },
+    {
+      "match": "(?<![=!<>])=[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*\\+[ \\t]*(?:\\([ \\t]*(?P<e>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)|(?P<f>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*\\*[ \\t]*4)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare": "extern u32 D_{a}[];",
+      "replace": "= (s32)&D_{a}[{e}{f}];"
+    },
+    {
+      "match": "\\([ \\t]*(?P<c>u8|s8|u16|s16|u32|s32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?:\\([ \\t]*(?P<e>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)|(?P<f>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*\\*[ \\t]*4)[ \\t]*\\+[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare": "extern u32 D_{a}[];",
+      "replace": "({c} *)&D_{a}[{e}{f}]"
+    },
+    {
+      "match": "(?<![=!<>])=[ \\t]*(?:\\([ \\t]*(?P<e>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*(?:\\*[ \\t]*4|<<[ \\t]*2)[ \\t]*\\)|(?P<f>(?:\\*[ \\t]*\\([ \\t]*[us](?:8|16|32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x[0-9A-F]+|\\([ \\t]*[us](?:8|16|32)[ \\t]*\\)[ \\t]*@IDENT@|@IDENT@))[ \\t]*\\*[ \\t]*4)[ \\t]*\\+[ \\t]*0x(?P<a>0[238][0-9A-F]{6})(?![0-9A-Fa-f])[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare": "extern u32 D_{a}[];",
+      "replace": "= (s32)&D_{a}[{e}{f}];"
+    }
+  ],
+  "children": {
+    "all": "thumb_constant_base_sum_as_extern_element"
+  }
+}
