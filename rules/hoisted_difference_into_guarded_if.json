@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "hoisted_difference_into_guarded_if",
+  "description": "Sink `var = a - b;` hoisted just before `if (a >= b) { ... }` (and `<=`, `>`, `<` guards comparing the same operands) into the top of the `if` body so KMC GCC 2.7.2 can place the subtraction in the branch delay slot and allocate `$v0` to the difference (`bltzl $v0`). Verified on tarzan/func_80167F64 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, matching twin func_8016806C): 330 -> 0.",
+  "families": [
+    "hoisted_difference_into_guarded_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=(?!=)\\s*(?P<lhs>@IDENT@)\\s*-\\s*(?P<rhs>@IDENT@)\\s*;[ \\t]*\\n(?P<iflead>[ \\t]*)if\\s*\\(\\s*(?P=lhs)\\s*(?P<op>>=|<=|>|<)\\s*(?P=rhs)\\s*\\)\\s*\\{[ \\t]*\\n(?P<inlead>[ \\t]*)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "lhs",
+              "rhs"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:bnez|beqz|bne|beq) [^\\n]*\\nsubu? \\$\\w+, \\$\\w+, \\$\\w+"
+        }
+      ],
+      "replace": "{iflead}if ({lhs} {op} {rhs}) {\n{inlead}{var} = {lhs} - {rhs};\n{inlead}"
+    }
+  ],
+  "children": {
+    "all": "hoisted_difference_into_guarded_if"
+  }
+}
