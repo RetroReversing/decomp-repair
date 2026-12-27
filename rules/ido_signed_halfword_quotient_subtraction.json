@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ido_signed_halfword_quotient_subtraction",
+  "description": "A double quotient is converted to a signed word, subtracted from a signed halfword and assigned to a signed halfword. Narrow the converted quotient to a signed halfword before subtraction. The stored low 16 bits are the same under MIPS IDO's halfword conversion. The target's cvt.w.d, mfc1, subu and halfword spill prove the conversion shape. IDO 5.3 -O2 -mips1: a 65-instruction N64 coordinate update improved 90 to 0 when both quotient operands were narrowed.",
+  "families": [
+    "ido_signed_halfword_quotient_subtraction"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 86,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*(?P<dst>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*-\\s*)(?P<word>\\(\\s*(?:s32|int)\\s*\\)\\s*\\((?=[^;\\n]*\\s/\\s)[^;{}\\n]*\\))(?=\\s*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "s16|short|signed short"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "s16|short|signed short"
+          }
+        },
+        {
+          "asm_matches": "^div\\.d (?P<fpquot>\\$f\\w+), \\$f\\w+, \\$f\\w+\\n(?:lh [^\\n]+\\n)?(?:lui [^\\n]+\\n)?(?:lh [^\\n]+\\n)?(?:addiu [^\\n]+\\n)?cfc1 (?P<ctrl>\\$\\w+), \\$31\\n(?:nop\\n)?ori (?P<mode>\\$\\w+), (?P=ctrl), (?:0x)?3\\nxori (?P=mode), (?P=mode), (?:0x)?2\\nctc1 (?P=mode), \\$31\\n(?:(?:lui [^\\n]+|nop)\\n)?cvt\\.w\\.d (?P<fpr>\\$f\\w+), (?P=fpquot)\\n(?:lwc1 [^\\n]+\\n)?mfc1 (?P<right>\\$\\w+), (?P=fpr)\\nctc1 (?P=ctrl), \\$31\\nsubu (?P<out>\\$\\w+), \\$\\w+, (?P=right)\\nsh (?P=out), (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{head}(s16) {word}"
+    }
+  ],
+  "children": {
+    "all": "ido_signed_halfword_quotient_subtraction"
+  }
+}
