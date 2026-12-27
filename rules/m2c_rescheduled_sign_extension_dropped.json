@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "id": "m2c_rescheduled_sign_extension_dropped",
+  "description": "m2c names the first half of a halfword's sign extension, `v = s << 0x10`, once for each path that reaches its second half (GCC puts the `sll` in a branch's delay slot and again before the join): `if (!A || (v = s << 0x10, (B))) { .. goto L; } } else { L: v = s << 0x10; } if ((v >> 0x10) == K)`. The value read is `s` itself, so every such assignment goes, with the `goto` into the `else` that only repeats it, and `(v >> 0x10)` is `s`. The comma alone and the plain assignment alone are taken the same way; nothing is offered while another use of `v` is left. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1035-instruction N64 actor movement update: 790 -> 160 (1810 -> 1180 on another draft of it).",
+  "families": [
+    "m2c_rescheduled_sign_extension_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 32,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*goto (?P<l>@IDENT@);[ \\t]*\\n(?P<c>[ \\t]*\\}[ \\t]*\\n)(?P<c2>[ \\t]*\\}) else \\{[ \\t]*\\n[ \\t]*(?P=l):[ \\t]*\\n?[ \\t]*(?P<v>@IDENT@) = (?P<s>@IDENT@) << (?:0x10|16);[ \\t]*\\n[ \\t]*\\}",
+      "replace": "{c}{c2}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\(\\s*{v} = {s} << (?:0x10|16), (?=\\()",
+          "replace": "(",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "(?<=\\n)[ \\t]*{v} = {s} << (?:0x10|16);[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\({v} >> (?:0x10|16)\\)",
+          "replace": "{s}",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{v} >> (?:0x10|16)(?!\\w)",
+          "replace": "{s}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "v",
+        "l"
+      ]
+    },
+    {
+      "match": "\\((?P<v>@IDENT@) = (?P<s>@IDENT@) << (?:0x10|16), (?=\\()",
+      "replace": "(",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "match": "\\(\\s*{v} = {s} << (?:0x10|16), (?=\\()",
+          "replace": "(",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "(?<=\\n)[ \\t]*{v} = {s} << (?:0x10|16);[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\({v} >> (?:0x10|16)\\)",
+          "replace": "{s}",
+          "optional": true
+        },
+        {
+          "region": "body",
+          "match": "\\b{v} >> (?:0x10|16)(?!\\w)",
+          "replace": "{s}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_rescheduled_sign_extension_dropped"
+  }
+}
