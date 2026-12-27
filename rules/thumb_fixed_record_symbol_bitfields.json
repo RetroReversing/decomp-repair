@@ -14,7 +14,7 @@
       "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(1 [|] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern u8 D_{a}[];",
@@ -24,7 +24,7 @@
       "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(-2 [&] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern u8 D_{a}[];",
@@ -34,7 +34,7 @@
       "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(2 [|] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern u8 D_{a}[];",
@@ -44,7 +44,7 @@
       "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(-3 [&] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern u8 D_{a}[];",
@@ -54,7 +54,7 @@
       "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(4 [|] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern u8 D_{a}[];",
@@ -64,7 +64,7 @@
       "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), u8 \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\) = \\(u8\\) \\(-5 [&] M2C_FIELD\\(\\(void \\*\\)0x(?P=a), u8 \\*, (?P=k)\\)\\);",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern u8 D_{a}[];",
@@ -74,7 +74,7 @@
       "match": "M2C_FIELD\\(\\(void \\*\\)0x(?P<a>0[23][0-9A-F]{6}), (?P<t>@INTEGER@) \\*, (?P<k>0x[0-9A-F]+|[0-9]+)\\)",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern u8 D_{a}[];",

@@ -14,7 +14,7 @@
       "match": "\\(\\(\\s*(?!(?:u8|s8|u16|s16|u32|s32|u64|s64|vu8|vs8|vu16|vs16|vu32|vs32|f32|f64|char|short|int|long|void|unsigned|signed|float|double)\\b)(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*0x(?P<a>0[23][0-9A-F]{6})\\s*\\)\\s*\\[",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern {t} D_{a}[];",
@@ -24,7 +24,7 @@
       "match": "\\(\\s*\\*\\s*\\(\\s*(?!(?:u8|s8|u16|s16|u32|s32|u64|s64|vu8|vs8|vu16|vs16|vu32|vs32|f32|f64|char|short|int|long|void|unsigned|signed|float|double)\\b)(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*0x(?P<a>0[23][0-9A-F]{6})\\s*\\)",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern {t} D_{a};",
@@ -34,7 +34,7 @@
       "match": "\\(\\s*\\(\\s*(?!(?:u8|s8|u16|s16|u32|s32|u64|s64|vu8|vs8|vu16|vs16|vu32|vs32|f32|f64|char|short|int|long|void|unsigned|signed|float|double)\\b)(?P<t>@IDENT@)\\s*\\*\\s*\\)\\s*0x(?P<a>0[23][0-9A-F]{6})\\s*\\)\\s*->\\s*",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern {t} D_{a};",

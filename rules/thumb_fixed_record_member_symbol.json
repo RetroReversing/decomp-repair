@@ -14,7 +14,7 @@
       "match": "\\(\\(struct (?P<t>@IDENT@) \\*\\)0x(?P<a>0[23][0-9A-F]{6})\\)->(?P<m>@IDENT@)",
       "where": [
         {
-          "asm_matches": "^\\S*\\s*\\.4byte 0x{a}$"
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
         }
       ],
       "declare": "extern struct {t} D_{a};",
