@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "global_base_copy_via_cursor",
+  "description": "When a circular-list walk or global-base load is drafted as `base = &sym; cur = (*base);` (or `cur = *base;`), rewrite it to `cur = &sym; base = cur; cur = *(void **)cur;`. On KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2 -g), the original form allocates `&sym` straight into a saved register (`sw $s2; lui $s2; addiu $s2; lw $v1, 0($s2)`), while loading `&sym` through the cursor first puts the address in `$v1`, saves `$s2` after `lui`/`addiu`, copies `$s2` from `$v1` (`move $s2, $v1`), and dereferences `$v1` (`lw $v1, 0($v1)`). Case: rampage2 `func_800246DC` (26 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 175 -> 0 on saved_best, 340 -> 0 on plain.",
+  "families": [
+    "global_base_copy_via_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)[ \\t]*=(?!=)[ \\t]*&(?P<sym>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<cur>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?:\\([ \\t]*\\*[ \\t]*(?P=base)[ \\t]*\\)|\\*[ \\t]*(?P=base))[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "base"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{cur} = &{sym};\n{lead}{base} = {cur};\n{lead}{cur} = *(void **){cur};"
+    }
+  ],
+  "children": {
+    "all": "global_base_copy_via_cursor"
+  }
+}
