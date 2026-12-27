@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "clamp_zero_call_in_arms",
+  "description": "A single-variable zero clamp right before a call that receives it (`if (v >= lim) { v = 0; } r = f(args, v);`), written with the call duplicated in both arms (`if (v < lim) { r = f(args, v); } else { r = f(args, 0); }`). KMC GCC 2.7.2's jump.c folds the single-call clamp into branchless `slt/negu/and`, while duplicating the call across the inverted `if/else` keeps the real `slt/bnez` branch and cross-jumps at the `jal`, placing a caller-saved argument move in the delay slot. Case: an N64 22-instruction lookup helper (tarzan/func_80010F30, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 740 -> 0.",
+  "families": [
+    "clamp_zero_call_in_arms",
+    "clamp_zero_call_in_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<var>@IDENT@)\\s*>=\\s*(?P<lim>[^;{}]+?)\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*0\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n[ \\t]*(?P<lhs>@IDENT@\\s*=\\s*)(?P<fn>@IDENT@)\\s*\\((?P<pre>[^;{}()]*,\\s*)(?P=var)\\s*(?P<post>(?:,\\s*[^;{}()]*)?)\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "var"
+        }
+      ],
+      "replace": "{lead}if ({var} < {lim:strip}) {\n{lead}    {lhs}{fn}({pre}{var}{post});\n{lead}} else {\n{lead}    {lhs}{fn}({pre}0{post});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "clamp_zero_call_in_arms",
+    "each": {
+      "family": "clamp_zero_call_in_arms_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
