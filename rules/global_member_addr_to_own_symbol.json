@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "global_member_addr_to_own_symbol",
+  "description": "Rewrites taking the address of a non-zero-offset field of a global struct (`&D_BASE.member`) to its own address-named symbol (`&D_<BASE+OFF>`, `extern T D_<BASE+OFF>;`) when the MIPS target loads `%hi(D_BASE + 0xOFF)` + `addiu %lo(...)` (or `%hi(D_<BASE+OFF>)`). Under KMC GCC 2.7.2 -O2 -g, keeping the sub-struct under the giant parent symbol prevents GCC from treating sibling fields at different offsets as separate bases; declaring the sub-struct at its own symbol splits the base/alias calculation cleanly. Case: rainbow-six `func_80015BF4` (302 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): `a2_sub_local.c` (1105) -> `g5_ext_sub_only.c` (0, overall 23860 -> 0; default -O2 control 2040).",
+  "families": [
+    "global_member_addr_to_own_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "&[ \\t]*(?P<sym>D_(?P<a>[0-9A-F]{8}))\\.(?P<m>@IDENT@)(?![\\w\\[(]|\\s*(?:\\.|->|\\(|\\[))",
+      "where": [
+        {
+          "offset_of_member": {
+            "base": "sym",
+            "member": "m",
+            "as": "k",
+            "type": "(?P<ty>(?:(?:unsigned|signed) )?\\w+(?: \\*+)?)"
+          }
+        },
+        {
+          "number_holds": "k > 0"
+        },
+        {
+          "asm_matches": "(?:%(?:hi|lo)\\(D_{=hex(a) + k:08X}\\)|lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{a}[ \\t]*\\+[ \\t]*0[xX](?:{=k:X}|{=k:x})\\))"
+        }
+      ],
+      "declare_above": "extern {type_of:ty} D_{=hex(a) + k:08X};",
+      "replace": "&D_{=hex(a) + k:08X}"
+    }
+  ],
+  "children": {
+    "all": "global_member_addr_to_own_symbol"
+  }
+}
