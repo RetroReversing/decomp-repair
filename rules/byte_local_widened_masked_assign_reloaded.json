@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "byte_local_widened_masked_assign_reloaded",
+  "description": "Extend byte_local_widened_masked_assign to a byte local assigned from the same typed unsigned byte twice, with an intervening update call and two mask-only tests. Require the native linked owner and both reads of the declared member offset. IDO 5.3 -O2 -mips1 improved a typed 105-instruction N64 state update from 475 to 30.",
+  "families": [
+    "byte_local_widened_masked_assign_reloaded"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]+)(?:u8|unsigned char) (?P<v>@IDENT@)(?P<tail>;(?:(?!(?<![\\w.>])(?P=v)\\b)[\\s\\S])*?^[ \\t]*(?P<sprite>@IDENT@) = (?P<owner>@IDENT@);\\s*(?P=v) = (?P=sprite)->(?P<field>@IDENT@);\\s*if \\((?P=v) & (?P<first>0x[0-9A-Fa-f]+)\\) \\{(?:(?!(?<![\\w.>])(?P=v)\\b)[\\s\\S])*?if \\(@PARAM0@ != 0\\) \\{(?:(?!(?<![\\w.>])(?P=v)\\b)[\\s\\S])*?(?P<call>@IDENT@)\\(\\);\\s*(?P=sprite) = (?P=owner);\\s*(?P=v) = (?P=sprite)->(?P=field);\\s*\\}\\s*if \\(\\((?P=v) & (?P<second>0x[0-9A-Fa-f]+)\\) == 0\\) \\{)(?![\\s\\S]*(?<![\\w.>])(?P=v)\\b)",
+      "where": [
+        {
+          "every_assignment": {
+            "group": "v",
+            "reads": "@IDENT@[ \\t]*->[ \\t]*@IDENT@"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "sprite",
+            "member": "field",
+            "as": "offset",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<slot>\\$\\w+), %hi\\({owner}\\)\\naddiu (?P=slot), (?P=slot), %lo\\({owner}\\)\\naddiu \\$sp, \\$sp, -0x[0-9A-Fa-f]+\\nlw (?P<root>\\$\\w+), 0x0\\((?P=slot)\\)\\nsw \\$ra, 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw \\$a0, 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlbu (?P<flags>\\$\\w+), 0x{=offset:X}\\((?P=root)\\)\\nandi (?P<arg>\\$\\w+), \\$a0, 0xFF\\nandi (?P<test>\\$\\w+), (?P=flags), 0x{=first:X}\\nbeqz (?P=test), (?P<alternate>\\.L\\w+)\\n[\\s\\S]*?^(?P=alternate):\\nbeqz (?P=arg), (?P<merge>\\.L\\w+)\\nandi (?P<masked>\\$\\w+), (?P=flags), 0x{=second:X}\\n[\\s\\S]*?^jal {call}\\nsb (?P=arg), (?P<stack>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\nlui (?P=slot), %hi\\({owner}\\)\\naddiu (?P=slot), (?P=slot), %lo\\({owner}\\)\\nlw (?P=root), 0x0\\((?P=slot)\\)\\nlbu (?P=arg), (?P=stack)\\(\\$sp\\)\\nlbu (?P=flags), 0x{=offset:X}\\((?P=root)\\)\\nnop\\nandi (?P=masked), (?P=flags), 0x{=second:X}\\n(?P=merge):\\nbnez (?P=masked), \\.L\\w+$",
+          "holds": "first != second"
+        }
+      ],
+      "replace": "{lead}u32 {v}{tail}"
+    }
+  ],
+  "children": {
+    "all": "byte_local_widened_masked_assign_reloaded"
+  }
+}
