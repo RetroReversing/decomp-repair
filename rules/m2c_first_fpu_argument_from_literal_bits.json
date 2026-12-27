@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "m2c_first_fpu_argument_from_literal_bits",
+  "families": [
+    "m2c_first_fpu_argument_from_literal_bits"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "description": "Recover a call whose first float argument is written as an integer bit pattern and whose second float is an explicit cast from double. Require the target to materialize those bits into the first FPU argument and convert the second in the call delay slot, then retype the mismatched first formal and decode the exact float. The older float_bits_argument_prototype handles a differently laid-out address-plus-float call. A 59-instruction N64 state update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul) improved from 1495 to 730.",
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "mtc1",
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "\\b(?P<fn>@IDENT@)\\((?P<word>0x[0-9A-Fa-f]{4}0000),[ \\t]*(?P<value>\\(f32\\)[ \\t]*M2C_FIELD\\([ \\t]*@PARAM0@,[ \\t]*f64[ \\t]*\\*,[ \\t]*(?:0x)?[0-9A-Fa-f]+[ \\t]*\\))\\)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$at, \\((?P<bits>{word}) >> 16\\)\\nmtc1 \\$at, \\$fa0\\njal {fn}\\ncvt\\.s\\.d \\$fa1, \\$f\\w+$"
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{fn}\\b"
+          }
+        }
+      ],
+      "replace": "{fn}({asm:bits:f32}, {value})"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?(?:s8|u8|s16|u16|s32|u32|M2C_UNK|void)[ \\t]+@SAME:fn@[ \\t]*\\()(?:M2C_UNK|s32|u32|int)(?P<tail>,[ \\t]*f32[ \\t]*\\);)",
+      "replace": "{head}f32{tail}"
+    }
+  ],
+  "children": {
+    "all": "m2c_first_fpu_argument_from_literal_bits"
+  }
+}

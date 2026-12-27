@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "ido_distinct_double_zero_clamp",
+  "families": [
+    "ido_distinct_double_zero_clamp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "description": "Write the later clamp comparison and zero store with float literals where IDO materializes a fresh double zero pair after an earlier double sign test. The compared and assigned field is double, so both literals still denote the same double zero. The target must compare the reloaded pair against the later zero and store that zero into the same member. The existing distinct-double-zero return rule covers an early return instead. Case: a 59-instruction N64 state update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 700 to 0 after correcting the call and sharing the flags base pointer.",
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.d",
+        "c.le.d",
+        "mtc1",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*if[ \\t]*\\([ \\t]*(?P<p>@PARAM0@)->(?P<m>@IDENT@)[ \\t]*<=[ \\t]*)0\\.0(?P<mid>[ \\t]*\\)[ \\t]*\\{\\s*(?:[ \\t]*(?:u32|s32)[ \\t]+@IDENT@;[ \\t]*\\n)?(?:[ \\t]*@IDENT@[ \\t]*\\*[ \\t]*@IDENT@;[ \\t]*\\n)?\\s*(?P=p)->(?P=m)[ \\t]*=[ \\t]*)0\\.0(?=[ \\t]*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f64|double"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bif[ \\t]*\\([ \\t]*\\w+[ \\t]*<[ \\t]*0\\.0[ \\t]*\\)"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<early>\\$f\\w+)f\\nmtc1 \\$zero, (?P=early)\\n(?:lui \\$at, [^\\n]+\\n)?c\\.lt\\.d \\$f\\w+, (?P=early)$[\\s\\S]*?^mtc1 \\$zero, (?!(?P=early)f)(?P<late>\\$f\\w+)f\\nmtc1 \\$zero, (?P=late)$[\\s\\S]*?^lwc1 (?P<value>\\$f\\w+)f, (?P<high>0x[0-9A-Fa-f]+)\\(\\$a0\\)\\nlwc1 (?P=value), (?P<low>0x[0-9A-Fa-f]+)\\(\\$a0\\)\\n(?:nop\\n)?c\\.le\\.d (?P=value), (?P=late)\\nnop\\nbc1f \\.L\\w+\\nnop\\nswc1 (?P=late)f, (?P=high)\\(\\$a0\\)\\nswc1 (?P=late), (?P=low)\\(\\$a0\\)$"
+        }
+      ],
+      "replace": "{head}0.0f{mid}0.0f"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*if[ \\t]*\\([ \\t]*(?P<field>M2C_FIELD\\([ \\t]*@PARAM0@,[ \\t]*f64[ \\t]*\\*,[ \\t]*(?:0x)?[0-9A-Fa-f]+[ \\t]*\\))[ \\t]*<=[ \\t]*)0\\.0(?P<mid>[ \\t]*\\)[ \\t]*\\{\\s*(?:void[ \\t]*\\*[ \\t]*@IDENT@;\\s+)?(?P=field)[ \\t]*=[ \\t]*)0\\.0(?=[ \\t]*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bif[ \\t]*\\([ \\t]*\\w+[ \\t]*<[ \\t]*0\\.0[ \\t]*\\)"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<early>\\$f\\w+)f\\nmtc1 \\$zero, (?P=early)\\n(?:lui \\$at, [^\\n]+\\n)?c\\.lt\\.d \\$f\\w+, (?P=early)$[\\s\\S]*?^mtc1 \\$zero, (?!(?P=early)f)(?P<late>\\$f\\w+)f\\nmtc1 \\$zero, (?P=late)$[\\s\\S]*?^lwc1 (?P<value>\\$f\\w+)f, (?P<high>0x[0-9A-Fa-f]+)\\(\\$a0\\)\\nlwc1 (?P=value), (?P<low>0x[0-9A-Fa-f]+)\\(\\$a0\\)\\n(?:nop\\n)?c\\.le\\.d (?P=value), (?P=late)\\nnop\\nbc1f \\.L\\w+\\nnop\\nswc1 (?P=late)f, (?P=high)\\(\\$a0\\)\\nswc1 (?P=late), (?P=low)\\(\\$a0\\)$"
+        }
+      ],
+      "replace": "{head}0.0f{mid}0.0f"
+    }
+  ],
+  "children": {
+    "all": "ido_distinct_double_zero_clamp"
+  }
+}
