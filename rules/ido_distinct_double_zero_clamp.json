@@ -8,7 +8,7 @@
     "mips"
   ],
   "order": 66,
-  "description": "Write the later clamp comparison and zero store with float literals where IDO materializes a fresh double zero pair after an earlier double sign test. The compared and assigned field is double, so both literals still denote the same double zero. The target must compare the reloaded pair against the later zero and store that zero into the same member. The existing distinct-double-zero return rule covers an early return instead. Case: a 59-instruction N64 state update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 700 to 0 after correcting the call and sharing the flags base pointer. Also spell both late zero comparisons as float literals when an ordered pair of comparisons shares a later zero register distinct from the original one. IDO 5.3 -O2 -mips1, 380 to 0 on a 43-instruction arithmetic wrapper. A typed double-pointer fallback can likewise use a float zero literal when the target materializes a new double-zero pair for the store and reloads the same pointer to return. IDO 5.3 -O2 -mips1, 210 to 0 in a 136-instruction accumulator.",
+  "description": "Write the later clamp comparison and zero store with float literals where IDO materializes a fresh double zero pair after an earlier double sign test. The compared and assigned field is double, so both literals still denote the same double zero. The target must compare the reloaded pair against the later zero and store that zero into the same member. The existing distinct-double-zero return rule covers an early return instead. Case: a 59-instruction N64 state update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 700 to 0 after correcting the call and sharing the flags base pointer. Also spell both late zero comparisons as float literals when an ordered pair of comparisons shares a later zero register distinct from the original one. IDO 5.3 -O2 -mips1, 380 to 0 on a 43-instruction arithmetic wrapper. A typed double-pointer fallback can likewise use a float zero literal when the target materializes a new double-zero pair for the store and reloads the same pointer to return. IDO 5.3 -O2 -mips1, 210 to 0 in a 136-instruction accumulator. A casted double field with strict less-than and the zero-lane setup spanning the decrement also occurs in a 127-instruction motion clamp under the same compiler profile, 25 to 0.",
   "gate": [
     {
       "asm_has": [
@@ -95,6 +95,20 @@
         }
       ],
       "replace": "{head}0.0f{tail}"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*if[ \\t]*\\([ \\t]*(?P<field>\\*\\([ \\t]*(?:f64|double)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*@PARAM0@[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)[ \\t]*\\))[ \\t]*<[ \\t]*)0\\.0(?P<mid>[ \\t]*\\)[ \\t]*\\{\\s*(?P=field)[ \\t]*=[ \\t]*)0\\.0(?=[ \\t]*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bif[ \\t]*\\([ \\t]*\\w+[ \\t]*<[ \\t]*0\\.0[ \\t]*\\)"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<early>\\$f\\w+)f\\nmtc1 \\$zero, (?P=early)\\n[\\s\\S]{0,200}?^c\\.lt\\.d \\$f\\w+, (?P=early)$[\\s\\S]*?^mtc1 \\$zero, (?!(?P=early)f)(?P<late>\\$f\\w+)f\\nsub\\.d (?P<delta>\\$f\\w+), \\$f\\w+, \\$f\\w+\\nmtc1 \\$zero, (?P=late)\\nswc1 (?P=delta), (?P<lo>0x[0-9A-Fa-f]+)\\((?P<base>\\$a[0-3])\\)\\nswc1 (?P=delta)f, {off}\\((?P=base)\\)\\nlwc1 (?P<value>\\$f\\w+)f, {off}\\((?P=base)\\)\\nlwc1 (?P=value), (?P=lo)\\((?P=base)\\)\\n(?:lui \\$at, [^\\n]+\\n)?c\\.lt\\.d (?P=value), (?P=late)\\n(?:addiu \\$\\w+, \\$zero, [^\\n]+\\n)?bc1f \\.L\\w+\\nnop\\nswc1 (?P=late)f, {off}\\((?P=base)\\)\\nswc1 (?P=late), (?P=lo)\\((?P=base)\\)$"
+        }
+      ],
+      "replace": "{head}0.0f{mid}0.0f"
     }
   ],
   "children": {
