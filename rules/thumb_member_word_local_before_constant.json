@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_member_word_local_before_constant",
+  "description": "A member added to a constant and then to or from another value, `d = (p->f + 0x2000) - x;` or `d = x + (p->f - 0x1000);`, where the target adds the constant to the loaded member first: agbcc reassociates the constant onto the other operand, so the member is read into a word local first, `{ s32 v = p->f; d = v + 0x2000 - x; }`. catz sub_0802E608 (agbcc -O2): 56 rows -> 0.",
+  "families": [
+    "thumb_member_word_local_before_constant",
+    "thumb_member_word_local_before_constant_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh",
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<m>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)?[ \\t]*-[ \\t]*(?P<x>@IDENT@)[ \\t]*;",
+      "replace": "{lead}{ s32 word_ = {m}; {d} = word_ + {k} - {x}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<m>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*(?P<op>[-+])[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{ s32 word_ = {m}; {d} = {x} + (word_ {op} {k}); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_word_local_before_constant",
+    "each": {
+      "family": "thumb_member_word_local_before_constant_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
