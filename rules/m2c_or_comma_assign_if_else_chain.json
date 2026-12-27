@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_or_comma_assign_if_else_chain",
+  "families": [
+    "m2c_or_comma_assign_if_else_chain"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "description": "Unpacks m2c's combined `if ((A) || ((var = K1, ((B) == 0)) && (var = K2, ((C) != 0)))) { return K0; } return var;` into an `if (A) { return K0; } else if (B) { var = K1; } else if (!(C)) { var = K2; } else { return K0; } return var;` chain so GCC keeps the branch-slot sets in `$v0` and places `return K0;` before the epilogue. Case: rampage2 `func_80043290` (19 insns, gcc-2.7.2-kmc -O2), 235 -> 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\((?P<a>[^;{}]+?)\\)\\s*\\|\\|\\s*\\(\\((?P<var>@IDENT@)\\s*=\\s*(?P<k1>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*,\\s*\\((?P<b>[^;{}]+?)\\s*==\\s*0\\s*\\)\\)\\s*&&\\s*\\((?P<var2>@IDENT@)\\s*=\\s*(?P<k2>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*,\\s*\\((?P<c>[^;{}]+?)\\s*!=\\s*0\\s*\\)\\)\\)\\)\\s*\\{\\s*return\\s+(?P<ret>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*;\\s*\\}\\s*\\n[ \\t]*return\\s+(?P<var3>@IDENT@)\\s*;",
+      "replace": "{lead}if ({a:strip}) {\n{lead}    return {ret:strip};\n{lead}} else if ({b:strip}) {\n{lead}    {var} = {k1:strip};\n{lead}} else if (!({c:strip})) {\n{lead}    {var} = {k2:strip};\n{lead}} else {\n{lead}    return {ret:strip};\n{lead}}\n{lead}return {var};",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "var2",
+            "of": [
+              "var"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "var3",
+            "of": [
+              "var"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_or_comma_assign_if_else_chain"
+  }
+}
