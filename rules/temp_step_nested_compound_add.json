@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "temp_step_nested_compound_add",
+  "description": "Two sequential field updates through temporaries (`t1 = A + K; A = t1; t2 = B + t1; B = t2;`) folded into a nested compound assignment (`B += (A += K);`) with a following guard reading `t2` rewritten to read `B`. Under KMC GCC 2.7.2 -O2, the nested compound assignment loads the base pointer of `B` between loading `A` and performing the `addiu`/`sw` update to `A`, matching the target's instruction order where separate statements emit `addiu`/`sw` first. Case: tarzan/func_80246474 (64 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 120 -> 0.",
+  "families": [
+    "temp_step_nested_compound_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    },
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<lhs1>\\*\\([^;\\n]+\\))\\s*\\+\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+|@IDENT@))\\s*;[ \\t]*\\n[ \\t]*(?P=lhs1)\\s*=\\s*(?P=t1)\\s*;[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)\\s*=\\s*(?P<lhs2>\\*\\([^;\\n]+\\))\\s*\\+\\s*(?P=t1)\\s*;[ \\t]*\\n[ \\t]*(?P=lhs2)\\s*=\\s*(?P=t2)\\s*;(?P<between>\\n[ \\t]*if\\s*\\([^;\\n]+\\)\\s*\\{\\s*\\n[ \\t]*if\\s*\\()(?P=t2)(?P<after>\\s*(?:>=|>|<=|<|==|!=))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "t2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "lhs1",
+            "from": [
+              "lhs2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{lhs2} += ({lhs1} += {k});{between}{lhs2}{after}"
+    }
+  ],
+  "children": {
+    "all": "temp_step_nested_compound_add"
+  }
+}
