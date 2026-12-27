@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_integer_parameter_copy_stepped_in_place",
-  "description": "An integer local that starts as a copy of a parameter nothing else reads (`s32 x = arg0; ... x += arg2;`), written as the parameter itself: `arg0 += arg2;`. In the ARM-mode target the parameters leave their registers in order at entry (`mov r5, r0; mov r8, r1; mov r7, r2; mov r6, r3`); with the copy, r0 is saved after the others. Only a parameter with m2c's name and no other mention is taken, so the program is the same. camelot-gcc (GCC 2.96) -O2 -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks, a 22-instruction GBA text loop: 80 -> 60 alone, 20 -> 0 after arm_call_byte_argument_volatile_read.",
+  "description": "An integer local that starts as a copy of a parameter nothing else reads (`s32 x = arg0; ... x += arg2;`), written as the parameter itself: `arg0 += arg2;`. In the ARM-mode target the parameters leave their registers in order at entry (`mov r5, r0; mov r8, r1; mov r7, r2; mov r6, r3`); with the copy, r0 is saved after the others. Only a parameter with m2c's name and no other mention is taken, so the program is the same. camelot-gcc (GCC 2.96) -O2 -mthumb-interwork -mcpu=arm7tdmi -freorder-blocks, a 22-instruction GBA text loop: 80 -> 60 alone, 20 -> 0 after arm_call_byte_argument_volatile_read. Thumb (agbcc) saves it the same way, `adds r5, r0, #0` before r1 is extended or saved: a 26-instruction GBA search loop, 60 -> 0.",
   "families": [
     "arm_integer_parameter_copy_stepped_in_place"
   ],
@@ -33,7 +33,7 @@
           }
         },
         {
-          "asm_matches": "^mov r\\d+, r0\\nmov r\\d+, r1$"
+          "asm_matches": "^(?:mov r\\d+, r0\\nmov r\\d+, r1$|adds r\\d+, r0, #0(?:x0+)?\\n(?:lsls r\\d+, r1, #|adds r\\d+, r1, #0(?:x0+)?$))"
         }
       ],
       "replace": ""
