@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "ido_late_fallback_pointer_first",
+  "description": "Put the pointer first in a nonescaping local rank/record pair when the native fallthrough stores that pointer at its first stack member and reloads the same slot into the eventual fallback argument. Every use stays a named member access.",
+  "families": [
+    "ido_late_fallback_pointer_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)struct \\{\\n(?P<rank_decl>[ \\t]*s32 (?P<rank>@IDENT@);\\n)(?P<pointer_decl>[ \\t]*(?P<record>@IDENT@) \\*(?P<pointer>@IDENT@);\\n)(?P<close>[ \\t]*\\} (?P<pair>@IDENT@);)(?![\\s\\S]*(?:&[\\s(]*\\b(?P=pair)\\b|\\b(?P=pair)\\b(?!\\.(?:(?P=rank)|(?P=pointer))\\b)|^[ \\t]*#|\\b(?:asm|__asm__)\\b))(?=[\\s\\S]*?if \\((?P=pair)\\.(?P=rank) < @IDENT@\\) \\{\\s*return (?P<call>@IDENT@)\\((?P=pair)\\.(?P=pointer),)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "rank",
+            "from": [
+              "pointer"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:{pair}|asm|__asm__)\\b|^[ \\t]*#"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<rank>\\$v\\d), 0x20\\(\\$a0\\)\\nslt \\$at, (?P=rank), \\$a1\\nbeql \\$at, \\$zero, (?P<advance>\\.L[0-9A-Fa-f]+)\\nslt \\$at, (?P<index>\\$v\\d), (?P<count>\\$a\\d)\\n(?:or \\$a1, (?P=rank), \\$zero|move \\$a1, (?P=rank))\\nsw \\$a0, 0x30\\(\\$sp\\)\\nslt \\$at, (?P=index), (?P=count)\\n(?P=advance):\\nbnez \\$at, \\.L[0-9A-Fa-f]+\\naddiu \\$a0, \\$a0, 0x120\\n\\.L[0-9A-Fa-f]+:\\nslt \\$at, \\$a1, \\$\\w+\\nbeqz \\$at, \\.L[0-9A-Fa-f]+\\n(?:or \\$v0, \\$zero, \\$zero|move \\$v0, \\$zero)\\nlwc1 (?P<amount>\\$f\\w+), 0x54\\(\\$sp\\)\\nlbu (?P<option>\\$\\w+), 0x5B\\(\\$sp\\)\\nlw \\$a0, 0x30\\(\\$sp\\)\\n(?:or|move) \\$a1, [^\\n]+\\nlw \\$a2, 0x44\\(\\$sp\\)\\nlw \\$a3, 0x48\\(\\$sp\\)\\nsw \\$\\w+, 0x10\\(\\$sp\\)\\nswc1 (?P=amount), 0x14\\(\\$sp\\)\\njal {call}\\nsw (?P=option), 0x18\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{i}struct {\n{pointer_decl}{rank_decl}{close}",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<declaration>^s32 @SAME:call@\\(@SAME:record@ \\*, s32, s32, s32, s32, f32, u8\\);)",
+      "replace": "{declaration}",
+      "required": true,
+      "present": true
+    }
+  ],
+  "children": {
+    "all": "ido_late_fallback_pointer_first"
+  }
+}
