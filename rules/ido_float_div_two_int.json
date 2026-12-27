@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_float_div_two_int",
-  "description": "Rewrite float/double division by `2.0f`/`2.0` (`/ 2.0f`, `/ 2.0`) to integer `2` (`/ 2`), and any sibling `2.0f` argument in the same call to `2`, when the target assembly contains `div.s` or `div.d`. Under IDO 5.3/7.1 `-O2`, `cfe` folds `x / 2.0f` and `x / 2.0` into `x * 0.5f`/`x * 0.5`, whereas `x / 2` preserves `div.s`/`div.d` and writing a sibling `2.0f` argument as `2` lets `uopt` CSE both into one constant register. Matched `func_802C1CE4` (866 -> 0 under `ido-5.3 -O2 -mips2`) and `func_80304D80` (5076 -> 3554 alone, 0 with `ido_double_two_int` under `ido-7.1 -O2 -mips2`) in `aero-fighters-assaul`. A single-precision field access divided by the float literal 8.0f can use integer 8. Require a field of type f32 or float and a target that materializes 8.0 in a floating-point register used by div.s. IDO 5.3 -O2 -mips1, 990 to 0 for an 89-instruction N64 movement clamp. A local integer divisor still folded to reciprocal multiplication.",
+  "description": "Rewrite float/double division by `2.0f`/`2.0` (`/ 2.0f`, `/ 2.0`) to integer `2` (`/ 2`), and any sibling `2.0f` argument in the same call to `2`, when the target assembly contains `div.s` or `div.d`. Under IDO 5.3/7.1 `-O2`, `cfe` folds `x / 2.0f` and `x / 2.0` into `x * 0.5f`/`x * 0.5`, whereas `x / 2` preserves `div.s`/`div.d` and writing a sibling `2.0f` argument as `2` lets `uopt` CSE both into one constant register. Matched `func_802C1CE4` (866 -> 0 under `ido-5.3 -O2 -mips2`) and `func_80304D80` (5076 -> 3554 alone, 0 with `ido_double_two_int` under `ido-7.1 -O2 -mips2`) in `aero-fighters-assaul`. A single-precision field access divided by the float literal 8.0f can use integer 8. Require a field of type f32 or float and a target that materializes 8.0 in a floating-point register used by div.s. IDO 5.3 -O2 -mips1, 990 to 0 for an 89-instruction N64 movement clamp. A local integer divisor still folded to reciprocal multiplication. A compound assignment on a plain f32 local or parameter becomes an explicit division by integer 2, when the target loads the exact single-precision divisor and feeds it into div.s. IDO 5.3 -O2 -mips1: 547 to 97.",
   "families": [
     "ido_float_div_two_int",
     "ido_float_div_two_int_one"
@@ -39,6 +39,21 @@
         }
       ],
       "replace": "{prefix}8"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*/=[ \\t]*2\\.0[fF][ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<bits>\\$\\w+), (?:0x4000|\\(0x40000000\\s*>>\\s*16\\))\\nmtc1 (?P=bits), (?P<divisor>\\$f[a-z]+\\d+)\\n(?:lwc1 (?!(?P=divisor)f?, )\\$f\\w+, 0x[0-9A-Fa-f]+\\(\\$sp\\)\\n)?(?:cvt\\.d\\.s (?!(?P=divisor)f?, )\\$f\\w+, \\$f\\w+\\n)?(?:nop\\n)?div\\.s \\$f\\w+, \\$f\\w+, (?P=divisor)$"
+        }
+      ],
+      "replace": "{lead}{v} = {v} / 2;"
     }
   ],
   "children": {
