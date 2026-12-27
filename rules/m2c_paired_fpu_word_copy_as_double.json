@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_paired_fpu_word_copy_as_double",
-  "description": "Restore a full double copy when a draft retained only one word of a published child field copied into its parent. The target must load two adjacent aligned words into one paired FPU register and store that pair unchanged. The draft source and destination offsets must each name one half of that copy. The lower and upper word can occur in either order. One 59-instruction N64 matrix transform under IDO 5.3 -O2 -mips1: three restored copies take score 860 to 0. A guarded owner-to-subrecord form binds the original pointer bias and both adjacent paired copies. In an IDO 5.3 -O2 -mips1 N64 initializer, restoring the two doubles improved 920 to 40.",
+  "description": "Restore a full double copy when a draft retained only one word of a published child field copied into its parent. The target must load two adjacent aligned words into one paired FPU register and store that pair unchanged. The draft source and destination offsets must each name one half of that copy. The lower and upper word can occur in either order. One 59-instruction N64 matrix transform under IDO 5.3 -O2 -mips1: three restored copies take score 860 to 0. A guarded owner-to-subrecord form binds the original pointer bias and both adjacent paired copies. In an IDO 5.3 -O2 -mips1 N64 initializer, restoring the two doubles improved 920 to 40. A same-parameter footer can recover three disjoint doubles from an uninterrupted six-lane load batch and matching store batch, including a final return delay store. On a 94-instruction N64 routine built with IDO 5.3 -O2 -mips1, the copy rewrite alone improved 820 to 760.",
   "families": [
     "m2c_paired_fpu_word_copy_as_double"
   ],
@@ -144,6 +144,38 @@
         }
       ],
       "replace": "{i}M2C_FIELD({dst}, f64 *, 0x{=d0 - 4:X}) = M2C_FIELD({src}, f64 *, 0x{=s0:X});\n{i}M2C_FIELD({dst}, f64 *, 0x{=d1 - 4:X}) = M2C_FIELD({src}, f64 *, 0x{=s1:X});"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P<p>@PARAM0@)[ \\t]*\\+[ \\t]*(?P<d0>(?P<dblock>0[xX][0-9a-fA-F]*)8)\\)[ \\t]*=[ \\t]*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<s0>(?P<sblock>0[xX][0-9a-fA-F]*)0)\\);\\s*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<d1>(?P=dblock)[cC])\\)[ \\t]*=[ \\t]*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<s1>(?P=sblock)4)\\);\\s*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<d2>(?P<dnext>0[xX][0-9a-fA-F]*)0)\\)[ \\t]*=[ \\t]*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<s2>(?P=sblock)8)\\);\\s*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<d3>(?P=dnext)4)\\)[ \\t]*=[ \\t]*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<s3>(?P=sblock)[cC])\\);\\s*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<d4>(?P=dblock)0)\\)[ \\t]*=[ \\t]*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<s4>(?P<sprevious>0[xX][0-9a-fA-F]*)8)\\);\\s*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<d5>(?P=dblock)4)\\)[ \\t]*=[ \\t]*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<s5>(?P=sprevious)[cC])\\);(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "s0",
+            "op": "==",
+            "than": "s4",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d2",
+            "op": "==",
+            "than": "d0",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d4",
+            "op": ">",
+            "than": "s3"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<f0>\\$f[a-z][0-9]+)f, (?i:{s0})\\(\\$a0\\)\\nlwc1 (?P=f0), (?i:{s1})\\(\\$a0\\)\\nlwc1 (?P<f1>\\$f[a-z][0-9]+)f, (?i:{s2})\\(\\$a0\\)\\nlwc1 (?P=f1), (?i:{s3})\\(\\$a0\\)\\nlwc1 (?P<f2>\\$f[a-z][0-9]+)f, (?i:{s4})\\(\\$a0\\)\\nlwc1 (?P=f2), (?i:{s5})\\(\\$a0\\)\\nswc1 (?P=f0)f, (?i:{d0})\\(\\$a0\\)\\nswc1 (?P=f0), (?i:{d1})\\(\\$a0\\)\\nswc1 (?P=f1)f, (?i:{d2})\\(\\$a0\\)\\nswc1 (?P=f1), (?i:{d3})\\(\\$a0\\)\\nswc1 (?P=f2)f, (?i:{d4})\\(\\$a0\\)\\njr \\$ra\\nswc1 (?P=f2), (?i:{d5})\\(\\$a0\\)$"
+        }
+      ],
+      "replace": "{lead}*(f64 *)((char *){p} + {d0}) = *(f64 *)((char *){p} + {s0});\n{lead}*(f64 *)((char *){p} + {d2}) = *(f64 *)((char *){p} + {s2});\n{lead}*(f64 *)((char *){p} + {d4}) = *(f64 *)((char *){p} + {s4});"
     }
   ],
   "children": {
