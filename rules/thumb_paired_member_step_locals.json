@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "thumb_paired_member_step_locals",
+  "description": "Two 16-bit members stepped by the same local in opposite directions (`c->x = step + c->x; c->y = c->y - step;`), as a block that reads the first member and the step into `u16` locals. The target copies the step into a second register after loading the member and reuses the copy for the other one. Both members are 16-bit, so the stored halfwords are the same. Case: catz sub_0800949C.",
+  "families": [
+    "thumb_paired_member_step_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>@IDENT@)->(?P<x>@IDENT@) = (?P<s>@IDENT@) \\+ (?P=c)->(?P=x);\\n[ \\t]*(?P=c)->(?P<y>@IDENT@) = (?P=c)->(?P=y) - (?P=s);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "c",
+            "member": "x",
+            "type": "(?:u16|s16|unsigned short|short)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "c",
+            "member": "y",
+            "type": "(?:u16|s16|unsigned short|short)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "s",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}{ u16 x_ = {c}->{x}; u16 d_ = {s}; {c}->{x} = d_ + x_; {c}->{y} -= d_; }"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<c>@IDENT@)->(?P<x>@IDENT@) = (?P=c)->(?P=x) - (?P<s>@IDENT@);\\n[ \\t]*(?P=c)->(?P<y>@IDENT@) = (?P=s) \\+ (?P=c)->(?P=y);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "c",
+            "member": "x",
+            "type": "(?:u16|s16|unsigned short|short)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "c",
+            "member": "y",
+            "type": "(?:u16|s16|unsigned short|short)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "s",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}{ u16 x_ = {c}->{x}; u16 d_ = {s}; {c}->{x} = x_ - d_; {c}->{y} = d_ + {c}->{y}; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_paired_member_step_locals"
+  }
+}

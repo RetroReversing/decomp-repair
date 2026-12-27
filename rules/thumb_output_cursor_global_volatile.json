@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_output_cursor_global_volatile",
+  "description": "An output cursor global (`extern u16 *D;`) that the function stores back more than once per pass, declared `u16 *volatile`: the target keeps each store and reloads the cursor, where agbcc merges them. The qualifier changes no value. Case: catz sub_0802B674 (1860 -> 0).",
+  "families": [
+    "thumb_output_cursor_global_volatile",
+    "thumb_output_cursor_global_volatile_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "strh",
+        "str",
+        "stmia"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>extern (?P<t>u8|u16|u32|s16|s32|unsigned short) \\*)(?P<g>D_\\w+);",
+      "in": "declarations",
+      "where": [
+        {
+          "body_around": {
+            "has": "\\b{g} = [^=;][^;]*;[\\s\\S]*\\b{g} \\+?= "
+          }
+        }
+      ],
+      "replace": "{lead}volatile {g};"
+    }
+  ],
+  "children": {
+    "all": "thumb_output_cursor_global_volatile",
+    "each": {
+      "family": "thumb_output_cursor_global_volatile_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
