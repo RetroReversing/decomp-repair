@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_table_row_pointer_local_before_column",
+  "description": "A halfword read from a table of row pointers written as one sum, `v = *(s32 *) (T[rec->kind] + (i * 8 + rec->frame) * 2);`: the row kept in its own pointer first, `row = (s16 *) T[rec->kind]; v = row[i * 8 + rec->frame];`. agbcc then loads the row before it computes the column. Case: a GBA animation frame lookup (53 instructions), 215 -> 0 as the last step of a chain.",
+  "families": [
+    "thumb_table_row_pointer_local_before_column"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "ldsh",
+        "ldrsh",
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P<w>s16|u16|s32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<tab>@IDENT@)\\[(?P<idx>[^;{}]+?)\\][ \\t]*\\+[ \\t]*\\((?P<col>[^;{}]+)\\)[ \\t]*\\*[ \\t]*2[ \\t]*\\)[ \\t]*;",
+      "declare": "s16 *__row_{tab};",
+      "replace": "{lead}__row_{tab} = (s16 *) {tab}[{idx}];\n{lead}{v} = __row_{tab}[{col}];"
+    }
+  ],
+  "children": {
+    "all": "thumb_table_row_pointer_local_before_column"
+  }
+}
