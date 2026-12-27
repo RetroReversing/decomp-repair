@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_switch_far_case_on_default",
+  "description": "A `switch` whose target is a tree of compares where ours is a jump table: give `default:` a far case label too, `case 0x7FFF: default:`. agbcc makes a table only while the case values span at most ten times their number; the far label widens the span, and its own test is dropped since it goes where default goes. Case: a GBA state dispatcher over twelve values 0x1000-0x1012 (agbcc -mthumb-interwork -O2), 4685 -> 0.",
+  "families": [
+    "thumb_switch_far_case_on_default"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?<!case 0x7FFF:\\n)(?P<d>default[ \\t]*:)",
+      "replace": "{lead}case 0x7FFF:\n{lead}{d}"
+    }
+  ],
+  "children": {
+    "all": "thumb_switch_far_case_on_default"
+  }
+}
