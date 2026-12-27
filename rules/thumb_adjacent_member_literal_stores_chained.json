@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "id": "thumb_adjacent_member_literal_stores_chained",
+ "description": "Two adjacent stores of the same literal into two members of one record, `t[i].unk14 = 0; t[i].unk18 = 0;`, written as one chain `t[i].unk14 = t[i].unk18 = 0;`. agbcc then makes both addresses before either store and stores the second member first. A GBA slot allocator (agbcc -O2, 75 instructions): 220 -> 0 (one inserted store, one deleted, four register rows).",
+ "families": [
+  "thumb_adjacent_member_literal_stores_chained"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 121,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch|case|return|goto)\\b)(?P<base>[^;\\n={}]+?(?:\\.|->))(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P=base)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=k)[ \\t]*;",
+   "where": [
+    {
+     "group_differs": {
+      "group": "a",
+      "from": [
+       "b"
+      ]
+     }
+    }
+   ],
+   "replace": "{lead}{base}{a} = {base}{b} = {k};"
+  }
+ ],
+ "children": {
+  "all": "thumb_adjacent_member_literal_stores_chained",
+  "each": {
+   "family": "thumb_adjacent_member_literal_stores_chained",
+   "when_sites_over": 1,
+   "max": 16
+  }
+ }
+}
