@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "loop_exit_return_test_fenced",
+  "description": "The test at the head of an endless loop that leaves the function, or jumps past it (`while (1) { if (!(p < e)) return; ..`), put in a block of its own: `do { if (!(p < e)) return; } while (0);`. Two callee-saved registers are swapped and nothing else differs. GCC 2.7 and 2.8 give registers by log2(uses) * uses / life with uses weighted by loop depth, and the once-only loop's notes count the test's operands one level deeper, so only the pair the test compares moves up; no instruction is added. Never for a `break` or `continue`, which would leave the inner block instead. Case: a 93-instruction N64 walk over two record arrays (sn-n64-281 -O2 -mips3 -mfp32), both loop tests fenced, 70 -> 0, exact judge.",
+  "families": [
+    "loop_exit_return_test_fenced",
+    "loop_exit_return_test_fenced_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "\\b(?P<head>while \\(1\\)|for \\(;;\\)) \\{(?P<gap>\\s*)if \\(!\\((?P<test>[^(){};]+)\\)\\) (?P<leave>return|goto @IDENT@);",
+      "replace": "{head} {{gap}do { if (!({test})) {leave}; } while (0);"
+    }
+  ],
+  "children": {
+    "all": "loop_exit_return_test_fenced",
+    "each": {
+      "family": "loop_exit_return_test_fenced_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
