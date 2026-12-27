@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "thumb_condition_call_middle_arguments_halfword_locals",
+  "description": "The two computed arguments after the first of a call tested in an `if` (`if ((s16)f(o, T[n * 2], T[n * 2 + 1], 0x30) != 0)`) named as `s16` locals in a statement expression: the target works both element addresses out, then loads the first argument and the two halfwords; written in the call, agbcc loads the first argument's address first. thumb_computed_middle_arguments_halfword_locals makes this for a call that is a statement of its own. A GBA state machine of 1261 instructions: 860 -> 0.",
+  "families": [
+    "thumb_condition_call_middle_arguments_halfword_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "if \\((?P<cast>(?:\\([su](?:16|32)\\))?)(?P<call>(?:sub|func)_[0-9A-Fa-f]{8})\\((?P<head>[^;{}(),]+),\\s*(?P<a>[^;{},]*[^;{},\\s>-][ \\t]*[-+*/][ \\t]+[^;{},]+),\\s*(?P<b>[^;{},]*[^;{},\\s>-][ \\t]*[-+*/][ \\t]+[^;{},]+),(?P<tail>[^;{}()]*)\\)(?P<rest>[ \\t]*(?:(?:!=|==)[ \\t]*0[ \\t]*)?\\))",
+      "replace": "if ({cast}({ s16 __first = {a}; s16 __second = {b}; {call}({head}, __first, __second,{tail}); }){rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_condition_call_middle_arguments_halfword_locals"
+  }
+}
