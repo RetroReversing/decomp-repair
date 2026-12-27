@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "direct_float_field_reads_in_double_update_arms",
+  "description": "Read each typed float scene field directly in two adjacent signed update ladders driven by f64 outputs. The source match contains all uses of the overwritten float temporary, no calls within the update ladders, and native float comparisons after the double-output call. IDO 5.3 -O2 -mips1, 2515 to 0 on a 110-instruction scene update.",
+  "families": [
+    "direct_float_field_reads_in_double_update_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "c.lt.d",
+        "cvt.d.s",
+        "cvt.s.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>typedef struct (?P<record>@IDENT@) \\{\\n    u8 @IDENT@\\[0x[0-9A-Fa-f]+\\];\\n    f32 (?P<plain_axis_a>@IDENT@);\\n    f32 (?P<plain_axis_b>@IDENT@);\\n\\} (?P=record);)",
+      "replace": "{decl}",
+      "required": true,
+      "present": true
+    },
+    {
+      "in": "signature",
+      "match": "(?P<sig>(?<=\\()@SAME:record@[ \\t]*\\*[ \\t]*@PARAM0@,[ \\t]*f32 @PARAM1@,[ \\t]*f32 @PARAM2@)\\Z",
+      "replace": "{sig}",
+      "required": true,
+      "present": true
+    },
+    {
+      "match": "^    f32 (?P<current>@IDENT@);\\n\\n(?P<call>    (?P<helper>@IDENT@)\\(&(?P<deltaA>@IDENT@), &(?P<deltaB>@IDENT@), \\(f64\\)@PARAM1@, \\(f64\\)@PARAM2@\\);\\n\\n)    (?P=current) = (?P<owner>@PARAM0@)->(?P<axisA>@SAME:plain_axis_a@);\\n    if \\((?P=current) >= 0\\.0f\\) \\{\\n        if \\((?P=deltaA) < 0\\.0\\) \\{\\n            (?P=owner)->(?P=axisA) = \\(f32\\)\\(\\(f64\\)(?P=current) \\+ (?P=deltaA)\\);\\n        \\} else if \\(\\(f64\\)(?P=current) < (?P=deltaA)\\) \\{\\n            (?P=owner)->(?P=axisA) = \\(f32\\)(?P=deltaA);\\n        \\}\\n    \\} else if \\((?P=deltaA) >= 0\\.0\\) \\{\\n        (?P=owner)->(?P=axisA) = \\(f32\\)\\(\\(f64\\)(?P=current) \\+ (?P=deltaA)\\);\\n    \\} else if \\((?P=deltaA) < \\(f64\\)(?P=current)\\) \\{\\n        (?P=owner)->(?P=axisA) = \\(f32\\)(?P=deltaA);\\n    \\}\\n\\n    (?P=current) = (?P=owner)->(?P<axisB>@SAME:plain_axis_b@);\\n    if \\((?P=current) >= 0\\.0f\\) \\{\\n        if \\((?P=deltaB) < 0\\.0\\) \\{\\n            (?P=owner)->(?P=axisB) = \\(f32\\)\\(\\(f64\\)(?P=current) \\+ (?P=deltaB)\\);\\n        \\} else if \\(\\(f64\\)(?P=current) < (?P=deltaB)\\) \\{\\n            (?P=owner)->(?P=axisB) = \\(f32\\)(?P=deltaB);\\n        \\}\\n    \\} else if \\((?P=deltaB) >= 0\\.0\\) \\{\\n        (?P=owner)->(?P=axisB) = \\(f32\\)\\(\\(f64\\)(?P=current) \\+ (?P=deltaB)\\);\\n    \\} else if \\((?P=deltaB) < \\(f64\\)(?P=current)\\) \\{\\n        (?P=owner)->(?P=axisB) = \\(f32\\)(?P=deltaB);\\n    \\}(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "axisA",
+            "type": "f32|float"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "axisB",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "axisA",
+            "from": [
+              "axisB"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jal {helper}\\naddiu \\$a1, \\$sp, (?P<homeB>0x[0-9A-Fa-f]+)\\nmtc1 \\$zero, (?P<zero>\\$f\\w+)\\nlwc1 (?P<current>\\$f\\w+), (?P<fieldA>0x[0-9A-Fa-f]+)\\(\\$s0\\)\\nlwc1 (?P<delta>\\$f\\w+)f, 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nc\\.le\\.s (?P=zero), (?P=current)\\nlwc1 (?P=delta), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nbc1f \\.L\\w+[\\s\\S]*?^swc1 \\$f\\w+, (?P=fieldA)\\(\\$s0\\)\\n[^\\n]*:\\nlwc1 (?P=current), (?!(?P=fieldA)\\()0x[0-9A-Fa-f]+\\(\\$s0\\)\\nlwc1 (?P=delta)f, (?P=homeB)\\(\\$sp\\)\\nc\\.le\\.s (?P=zero), (?P=current)"
+        }
+      ],
+      "replace": "\n{call}    if ({owner}->{axisA} >= 0.0f) {\n        if ({deltaA} < 0.0) {\n            {owner}->{axisA} = (f32)((f64){owner}->{axisA} + {deltaA});\n        } else if ((f64){owner}->{axisA} < {deltaA}) {\n            {owner}->{axisA} = (f32){deltaA};\n        }\n    } else if ({deltaA} >= 0.0) {\n        {owner}->{axisA} = (f32)((f64){owner}->{axisA} + {deltaA});\n    } else if ({deltaA} < (f64){owner}->{axisA}) {\n        {owner}->{axisA} = (f32){deltaA};\n    }\n\n    if ({owner}->{axisB} >= 0.0f) {\n        if ({deltaB} < 0.0) {\n            {owner}->{axisB} = (f32)((f64){owner}->{axisB} + {deltaB});\n        } else if ((f64){owner}->{axisB} < {deltaB}) {\n            {owner}->{axisB} = (f32){deltaB};\n        }\n    } else if ({deltaB} >= 0.0) {\n        {owner}->{axisB} = (f32)((f64){owner}->{axisB} + {deltaB});\n    } else if ({deltaB} < (f64){owner}->{axisB}) {\n        {owner}->{axisB} = (f32){deltaB};\n    }",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "direct_float_field_reads_in_double_update_arms",
+    "require_all_sites": true
+  }
+}
