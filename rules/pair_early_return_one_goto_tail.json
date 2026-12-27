@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "pair_early_return_one_goto_tail",
+  "description": "When two single-line `if (...) return 1;` guards sit before a trailing `return 0;`, KMC GCC 2.7.2 (`-O2 -g`) can lay out the `c.le.d; nop; nop; j` cross-jump tail differently from two early returns. Rewriting both to `goto yes;` jumping to a `yes: return 1;` placed after `return 0;` produces the exact single shared return block with the extra `nop` before `j`. Case: rainbow-six func_800258D8 (182 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 100 -> 0 (`byte-identical`; default `-O2` control: 300).",
+  "families": [
+    "pair_early_return_one_goto_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.d",
+        "bc1t"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<g1>if[ \\t]*\\([^\\n{}]+\\)[ \\t]+)return 1;(?P<mid>[\\s\\S]*?)(?P<g2>if[ \\t]*\\([^\\n{}]+\\)[ \\t]+)return 1;(?P<tail>[\\s\\S]*?)(?P<end>^[ \\t]*return 0;)(?=[ \\t]*\\n\\})",
+      "where": [
+        {
+          "asm_matches": "(?i)c\\.le\\.d\\s+\\$[a-z0-9]+,\\s*\\$[a-z0-9]+\\s*\\n\\s*nop\\s*\\n\\s*nop\\s*\\n\\s*(?:j|b)\\s+"
+        }
+      ],
+      "replace": "{g1}goto yes;{mid}{g2}goto yes;{tail}{end}\nyes:\n    return 1;"
+    }
+  ],
+  "children": {
+    "all": "pair_early_return_one_goto_tail"
+  }
+}
