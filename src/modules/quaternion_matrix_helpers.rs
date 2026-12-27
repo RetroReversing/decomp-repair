@@ -181,6 +181,8 @@ struct Found {
     made: Vec<bool>,
     /// Temporaries that held an element, by the slot of it.
     held: BTreeMap<String, i64>,
+    /// The slots of the copies the helpers make of the quaternion.
+    copies: BTreeSet<i64>,
 }
 
 fn sp(at: i64) -> String {
@@ -310,6 +312,9 @@ fn helpers_in(body: &mut Vec<S>, f: &Frame, found: &mut Found) {
             }
         }
         found.held.extend(held);
+        let old = quat(&Env::new(), q);
+        let own = |at: i64| (q..q + 16).contains(&at) || matrix.map_or(false, |(m, _)| (m..m + 64).contains(&at));
+        found.copies.extend(env.iter().filter_map(|(n, v)| slot(n).filter(|at| !own(*at) && old.iter().any(|o| same(o, v)))));
         body.splice(k..stop, calls);
         k += 1;
     }
@@ -447,7 +452,39 @@ fn rows(body: &mut Vec<S>, matrices: &BTreeSet<String>) {
     }
 }
 
-fn typed(source: &[char], header: &[char], name: &str) -> Option<Text> {
+/// The matrices that lie above a helper's copy of the quaternion in the frame: the helper was expanded first, so each is declared in
+/// a block opened below it.
+fn late(body: &mut Vec<S>, found: &Found, locals: &mut Vec<Var>) -> bool {
+    let Some(copy) = found.copies.iter().next() else { return false };
+    let mut any = false;
+    for m in found.matrices.iter().filter(|m| *m > copy) {
+        let name = format!("m{m:X}");
+        let names = |s: &S| {
+            let mut n = false;
+            each_expr(std::slice::from_ref(s), &mut |e| n |= matches!(e, E::Id(x) if *x == name));
+            n
+        };
+        let (Some(first), Some(last)) = (body.iter().position(|s| names(s)), body.iter().rposition(|s| names(s))) else { continue };
+        let helper = body[..first].iter().any(|s| {
+            let mut n = false;
+            each_expr(std::slice::from_ref(s), &mut |e| n |= matches!(e, E::Id(x) if x.starts_with("quatTurn")));
+            n
+        });
+        let mut label = false;
+        each(&body[first..=last], &mut |s| label |= matches!(s, S::Label(_) | S::Case(_) | S::Default));
+        let Some(at) = locals.iter().position(|v| v.name == name) else { continue };
+        if !helper || label || body[first..=last].iter().any(|s| matches!(s, S::Decl(_))) {
+            continue;
+        }
+        let mut inner = vec![S::Decl(vec![locals.remove(at)])];
+        inner.extend(body.drain(first..=last));
+        body.insert(first, S::Block(inner));
+        any = true;
+    }
+    any
+}
+
+fn typed(source: &[char], header: &[char], name: &str) -> Option<Vec<Text>> {
     let mut d = load_up_to(source, header, name, 30000)?;
     let keep = addressed(&d.body);
     let single = |v: &Var| v.ty.ptr == 0 && v.ty.dims.is_empty() && v.init.is_none() && !v.ty.quals.contains("volatile");
@@ -651,12 +688,18 @@ fn typed(source: &[char], header: &[char], name: &str) -> Option<Text> {
     for over in &found.made {
         d.above.push(matrix_text(if *over { "quatToMtxAcross" } else { "quatToMtx" }, &quat_type, *over));
     }
-    Some(render(source, &d))
+    let flat = render(source, &d);
+    let mut out = vec![];
+    if late(&mut d.body, &found, &mut d.locals) {
+        out.push(render(source, &d));
+    }
+    out.push(flat);
+    Some(out)
 }
 
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let name: String = name.iter().collect();
-    typed(source, header, &name).map(|t| (super::cs(FAMILY), t)).into_iter().collect()
+    typed(source, header, &name).unwrap_or_default().into_iter().map(|t| (super::cs(FAMILY), t)).collect()
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -712,5 +755,14 @@ mod tests {
         let t = child(&format!("{more}{TURN}{MATRIX}{copy}")).unwrap();
         assert!(t.contains("m60[0][0] = m20[0][0] * k; m60[0][1] = m20[0][1] * k; m60[0][2] = m20[0][2] * k; m60[0][3] = m20[0][3]; m60[1][0]"), "{t}");
         assert!(t.contains("m60[2][3] = m20[2][3]; m60[3][0] = to[0];") && t.contains("draw(m60);"), "{t}");
+    }
+
+    #[test]
+    fn a_matrix_above_the_helper_s_copy_is_declared_below_the_helper() {
+        let more = LOCALS.replace("f32 c;", "f32 sp60; f32 sp64; f32 sp68; f32 sp6C; f32 sp70; f32 sp74; f32 sp78; f32 sp7C; f32 sp80; f32 sp84; f32 sp88; f32 sp8C; f32 sp90; f32 sp94; f32 sp98; f32 sp9C; f32 spA0; f32 spA4; f32 spA8; f32 spAC; f32 c;");
+        let turn = "c = co(h); s = si(h); sp60 = sp10; sp64 = sp14; sp68 = sp18; sp6C = sp1C; a = s * sp68 + c * sp60; b = c * sp64 + s * sp6C; d = c * sp68 - s * sp60; e = c * sp6C - s * sp64; sp14 = b; sp10 = a; sp1C = e; sp18 = d;\n";
+        let copy = "sp70 = sp20 * k; sp74 = sp24 * k; sp78 = sp28 * k; sp7C = 0.0f; sp80 = sp30 * k; sp84 = sp34 * k; sp88 = sp38 * k; sp8C = 0.0f; sp90 = sp40 * k; sp94 = sp44 * k; sp98 = t * k; sp9C = 0.0f; spA0 = to[0]; spA4 = to[1]; spA8 = to[2]; spAC = 1.0f; draw(&sp70); on = 1;";
+        let t = child(&format!("{more}{turn}{MATRIX}{copy}")).unwrap();
+        assert!(t.contains("quatToMtx(&q10, m20); { f32 m70[4][4]; m70[0][0] = m20[0][0] * k;") && t.contains("draw(m70); } on = 1;"), "{t}");
     }
 }
