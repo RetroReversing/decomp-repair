@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_unset_pointer_store_to_switch_global",
+  "description": "A draft's write through a pointer local that nothing sets, `s16 *p; ... switch (D_x) { ... default: *p = 0;`, written as the store to the switched global, `D_x = 0;`. m2c loses the pointer's value when the target keeps the switch global's address in a register for a later arm (`ldr r0, =D_x; ldrsh r1, [r0, r2]; adds r2, r0, #0`), and the draft is left writing through garbage. The pointer's declaration goes with it; the pointer must appear nowhere between its declaration and that store. Case: a 112-instruction GBA state switch (agbcc -mthumb-interwork -O2), 230 -> 0 after typed_draft and assignment_at_use.",
+  "families": [
+    "thumb_unset_pointer_store_to_switch_global"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?m)^[ \\t]*(?:u8|s8|u16|s16|u32|s32)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;\\n(?P<mid>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?\\bswitch[ \\t]*\\([ \\t]*(?P<g>D_[0-9A-F]{8})[ \\t]*\\)[ \\t]*\\{(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)\\*[ \\t]*(?P=p)[ \\t]*=(?!=)",
+      "replace": "{mid}{g} ="
+    }
+  ],
+  "children": {
+    "all": "thumb_unset_pointer_store_to_switch_global"
+  }
+}
