@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "ido_adjacent_float_arguments_double_locals",
+  "description": "Stage adjacent single-precision pointer reads in double locals before a four-double call. IDO places the loads before the high and low constant moves and delays the associated stack argument store. One 51-instruction MIPS I interpolation wrapper moved from 425 to 0 with the same IDO 5.3 profile.",
+  "families": [
+    "ido_adjacent_float_arguments_double_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "cvt.d.s",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<d>[ \\t]*(?:extern[ \\t]+)?(?P<t>f64|double)[ \\t]+(?P<f>@IDENT@)\\([ \\t]*(?P=t)[ \\t]*,[ \\t]*(?P=t)[ \\t]*,[ \\t]*(?P=t)[ \\t]*,[ \\t]*(?P=t)[ \\t]*\\)[ \\t]*;)",
+      "replace": "{d}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]+)(?P<r>@IDENT@)[ \\t]*=[ \\t]*@SAME:f@\\([ \\t]*(?P<a>(?:\\((?:f64|double)\\)[ \\t]*)?(?P<p>@IDENT@)\\[0\\])[ \\t]*,[ \\t]*(?P<b>(?:\\((?:f64|double)\\)[ \\t]*)?(?P=p)\\[1\\])[ \\t]*,[ \\t]*(?P<x>@IDENT@)[ \\t]*,[ \\t]*(?P<k>[0-9]+\\.[0-9]+[fF]?)[ \\t]*\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:f32|float) \\*"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 \\$\\w+, (?:0x0|0)?\\((?P<base>\\$\\w+)\\)\\nlwc1 \\$\\w+, (?:0x4|4)\\((?P=base)\\)\\nmtc1 \\$\\w+, \\$\\w+\\nmtc1 \\$\\w+, \\$\\w+\\nswc1 [^\\n]+\\nswc1 [^\\n]+\\ncvt\\.d\\.s [^\\n]+\\ncvt\\.d\\.s [^\\n]+\\nswc1 [^\\n]+\\njal {same:f}$"
+        }
+      ],
+      "declare": "f64 __left_{p}, __right_{p};",
+      "replace": "{i}__left_{p} = {a};\n{i}__right_{p} = {b};\n{i}{r} = {same:f}(__left_{p}, __right_{p}, {x}, {k});"
+    }
+  ],
+  "children": {
+    "all": "ido_adjacent_float_arguments_double_locals"
+  }
+}
