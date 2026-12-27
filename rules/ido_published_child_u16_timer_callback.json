@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "ido_published_child_u16_timer_callback",
+  "description": "Restore an unsigned halfword timer lookup and a stored callback in a short state setter. The target publishes a child pointer, copies its selection halfword, then rereads that selection through the root for an unsigned halfword table lookup. Its final store uses the function address relocated in the same register throughout. Require the complete straight-line sequence, and update the table declaration with the body. Case: an N64 state setter (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 480 to 0 in a 22-instruction function.",
+  "families": [
+    "ido_published_child_u16_timer_callback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^[ \\t]*void \\*(?P<tmp>@IDENT@);\\s+(?P=tmp) = M2C_FIELD\\((?P<root>@IDENT@), void \\*\\*, (?P<ptr>0x[0-9A-Fa-f]+)\\);\\s+(?P<child>@IDENT@) = (?P=tmp);\\s+M2C_FIELD\\((?P=root), u16 \\*, (?P<idx>0x[0-9A-Fa-f]+)\\) = \\(u16\\) M2C_FIELD\\((?P=tmp), u16 \\*, (?P=idx)\\);\\s+M2C_FIELD\\((?P=root), s32 \\*, (?P<timer>0x[0-9A-Fa-f]+)\\) = \\*\\(unsigned short \\*\\) \\(\\(char \\*\\) \\(\\(\\(\\*\\(unsigned short \\*\\) \\(\\(char \\*\\) \\(\\*\\(int \\*\\) \\(\\(char \\*\\) &(?P=root) \\+ 0x0\\)\\) \\+ (?P=idx)\\)\\) \\* 2\\) \\+ \\(char \\*\\) \\(&(?P<table>@IDENT@)\\)\\) \\+ 0x0\\);\\s+M2C_FIELD\\((?P=root), s32 \\*\\*, 0\\) = &\\(\\*\\(s32 \\*\\) &(?P=child)\\);(?=\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<a>\\$\\w+), %hi\\({root}\\)\\naddiu (?P=a), (?P=a), %lo\\({root}\\)\\nlw (?P<r>\\$\\w+), (?:0x0|0)?\\((?P=a)\\)\\nlui (?P<c>\\$\\w+), %hi\\({child}\\)\\nlw (?P<p>\\$\\w+), {ptr}\\((?P=r)\\)\\naddiu (?P=c), (?P=c), %lo\\({child}\\)\\nsw (?P=p), (?:0x0|0)?\\((?P=c)\\)\\nlhu (?P<i>\\$\\w+), {idx}\\((?P=p)\\)\\nlui (?P<t>\\$\\w+), %hi\\({table}\\)\\nsh (?P=i), {idx}\\((?P=r)\\)\\nlw (?P=r), (?:0x0|0)?\\((?P=a)\\)\\nlui (?P<f>\\$\\w+), %hi\\((?P<callback>func_[0-9a-fA-F]{8})\\)\\nlhu (?P<v>\\$\\w+), {idx}\\((?P=r)\\)\\naddiu (?P=f), (?P=f), %lo\\((?P=callback)\\)\\nsll (?P<s>\\$\\w+), (?P=v), 1\\naddu (?P=t), (?P=t), (?P=s)\\nlhu (?P=t), %lo\\({table}\\)\\((?P=t)\\)\\nnop\\nsw (?P=t), {timer}\\((?P=r)\\)\\nlw (?P<dest>\\$\\w+), (?:0x0|0)?\\((?P=a)\\)\\njr \\$ra\\nsw (?P=f), (?:0x0|0)?\\((?P=dest)\\)$"
+        }
+      ],
+      "replace": "    {child} = *(u8 **)({root} + {ptr});\n    *(u16 *)({root} + {idx}) = *(u16 *)({child} + {idx});\n    *(s32 *)({root} + {timer}) = {table}[*(u16 *)({root} + {idx})];\n    *(void (**)(void)){root} = {asm:callback};",
+      "declare_above": "void {asm:callback}(void);"
+    },
+    {
+      "required": true,
+      "in": "declarations",
+      "match": "^[ \\t]*extern[ \\t]+void[ \\t]*\\*[ \\t]*@SAME:root@;",
+      "replace": "extern u8 *{same:root};"
+    },
+    {
+      "required": true,
+      "in": "declarations",
+      "match": "^[ \\t]*extern[ \\t]+void[ \\t]*\\*[ \\t]*@SAME:child@;",
+      "replace": "extern u8 *{same:child};"
+    },
+    {
+      "required": true,
+      "in": "declarations",
+      "match": "^[ \\t]*extern[ \\t]+char[ \\t]+@SAME:table@\\[\\];",
+      "replace": "extern u16 {same:table}[];"
+    }
+  ],
+  "children": {
+    "all": "ido_published_child_u16_timer_callback"
+  }
+}
