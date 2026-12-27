@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_global_fn_ptr_own_address_arg_dropped",
+  "description": "A call through a global function pointer that m2c also passes the pointer itself, because the address was loaded into `$a0` (`lw $a0, %lo(SYM)($a0); ... jalr $a0`): `extern M2C_UNK (*SYM)(M2C_UNK); ... SYM(SYM);`. `$a0` is the callee's address, so the call takes no argument. Written as `SYM();` with `extern RET (*SYM)();`. Case: a 74-instruction N64 game state function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 335 -> 0.",
+  "families": [
+    "m2c_global_fn_ptr_own_address_arg_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P=f)\\);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a0, %lo\\({f}\\)\\(\\$a0\\)$(?:(?!^(?:jal|jalr) )[^\\x00])*?^jalr \\$a0$"
+        }
+      ],
+      "replace": "{lead}{f}();"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<ret>void|M2C_UNK|s32)(?P<mid>[ \\t]+\\(\\*@SAME:f@\\)[ \\t]*)\\([^()]*\\)(?P<tail>[ \\t]*;)",
+      "replace": "{lead}{ret}{mid}(){tail}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_global_fn_ptr_own_address_arg_dropped"
+  }
+}
