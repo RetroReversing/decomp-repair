@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "float_call_add_const_arm_split",
+  "description": "When a float call result is immediately added to a float literal (`f32 v = call(...) + K;`), KMC GCC 2.7.2 (`-O2 -g`) keeps the call result in `$f0` and loads `K` into `$f2` (`mtc1 K, $f2; add.s $fsN, $f0, $f2`). Splitting into `f32 v = call(...); if (v >= 0.0f) v += K; else v += K;` prevents `combine` from merging the `mov.s $fsN, $f0` copy into the add and lets `jump2` cross-jump the arms into `mov.s $fsN, $f0; mtc1 K, $f0; add.s $fsN, $fsN, $f0`. Case: rainbow-six func_800340EC (84 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 110 -> 0 (`byte-identical`; default `-O2` control: 460).",
+  "families": [
+    "float_call_add_const_arm_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s",
+        "add.s",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)f32[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([^;\\n{}]+\\))[ \\t]*\\+[ \\t]*(?P<k>[0-9]+\\.[0-9]+f?);",
+      "where": [
+        {
+          "asm_matches": "(?i)jal\\s+\\S+\\s*\\n\\s*[^\\n]+\\n\\s*mov\\.s\\s+(?P<fs>\\$fs\\d+|\\$f2[0-9]),\\s*\\$f(?:0|v0)\\s*\\n\\s*lui\\s+\\$at,\\s*\\(?0x[0-9a-f]+"
+        }
+      ],
+      "replace": "{ind}f32 {v} = {call};\n{ind}if ({v} >= 0.0f) {v} += {k}; else {v} += {k};"
+    }
+  ],
+  "children": {
+    "all": "float_call_add_const_arm_split"
+  }
+}
