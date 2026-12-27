@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "kmc_narrow_s16_param_hoist_null_check",
+  "families": [
+    "kmc_narrow_s16_param_hoist_null_check"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<expr>M2C_FIELD\\([^;{}]+?\\))\\s*!=\\s*NULL\\s*\\)\\s*\\{\\n[ \\t]*(?P<var>@IDENT@)\\s*=\\s*(?P<expr2>M2C_FIELD\\([^;{}]+?\\))\\s*;\\n(?P<rest>[ \\t]*M2C_FIELD\\(\\s*(?P=var)\\s*,\\s*u16\\s*\\*\\s*,[^;{}]+?\\)\\s*=\\s*\\(u16\\)\\s*\\([^;{}]+?\\+\\s*(?P<p>@PARAM0@)\\s*\\)\\s*;)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "expr2",
+            "of": [
+              "expr"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{var} = {expr};\n{lead}if ({var} != NULL) {\n{rest}"
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "match": "\\bs32(?P<sp>\\s+)(?P<p>@SAME:p@)\\b",
+      "replace": "s16{sp}{p}"
+    }
+  ],
+  "children": {
+    "all": "kmc_narrow_s16_param_hoist_null_check",
+    "require_all_sites": true
+  }
+}
