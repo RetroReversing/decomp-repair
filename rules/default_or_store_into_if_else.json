@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "default_or_store_into_if_else",
+  "families": [
+    "default_or_store_into_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "m2c writes a KMC GCC 2.7.2 cross-jumped store of two constants sharing a low 16-bit half as `v = HI1; if (cond) { v = HI2; } t = v | LO; dst = t;`. Rewriting into `if (cond) { t = (HI2 | LO); dst = t; } else { t = (HI1 | LO); dst = t; }` lets cross-jumping hoist `ori` and allocate one register for both `lui`s and the store value. Case: rampage2 `func_80048FDC` (14 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 30 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "ori"
+      ]
+    },
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<hi1>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\((?P<cond>[^;{}]+)\\)\\s*\\{\\s*(?P=var)\\s*=\\s*(?P<hi2>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*;\\s*\\}(?!\\s*else\\b)[ \\t]*\\n[ \\t]*(?P<tmp>@IDENT@)\\s*=\\s*(?P=var)\\s*\\|\\s*(?P<lo>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*;[ \\t]*\\n[ \\t]*(?P<dst>[^;=\\n{}]+?)\\s*=\\s*(?P=tmp)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "hi1",
+            "from": [
+              "hi2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond:strip}) {\n{lead}    {tmp} = ({hi2} | {lo});\n{lead}    {dst:strip} = {tmp};\n{lead}} else {\n{lead}    {tmp} = ({hi1} | {lo});\n{lead}    {dst:strip} = {tmp};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "default_or_store_into_if_else"
+  }
+}
