@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "ido_matrix_workspace_after_record_lookup",
+  "description": "IDO MIPS matrix workspace: a straight-line transform derives the input record before using four aligned matrix locals and three scalar outputs. Put the existing workspace in a nested local block after the record lookup. This can move the compiler's stack homes without introducing scratch objects or changing the matrix copy. A 174-instruction N64 transform under IDO 5.3 -O2 -mips1 scores 24 to 0.",
+  "families": [
+    "ido_matrix_workspace_after_record_lookup"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d",
+        "jal",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<mt>@IDENT@)[ \\t]+(?P<m0>@IDENT@);[ \\t]*\\n(?P=lead)(?P=mt)[ \\t]+(?P<m1>@IDENT@);[ \\t]*\\n(?P=lead)(?P=mt)[ \\t]+(?P<m2>@IDENT@);[ \\t]*\\n(?P=lead)(?P=mt)[ \\t]+(?P<m3>@IDENT@);[ \\t]*\\n(?P=lead)f32[ \\t]+(?P<x>@IDENT@);[ \\t]*\\n(?P=lead)f32[ \\t]+(?P<y>@IDENT@);[ \\t]*\\n(?P=lead)f32[ \\t]+(?P<z>@IDENT@);[ \\t]*\\n(?P<ptr>(?P=lead)void[ \\t]*\\*[ \\t]*(?P<row>@IDENT@);[ \\t]*\\n\\n)(?P<lookup>(?P=lead)(?P=row)[ \\t]*=[ \\t]*\\([ \\t]*@PARAM1@[ \\t]*\\*[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*\\+[ \\t]*@IDENT@;[ \\t]*\\n)(?![^{}]*\\b(?:goto|case|default|if|while|for|switch|return|asm|__asm__)\\b)(?=[^{}]*\\bguMtxCatL\\s*\\([^{}]*\\bguMtxXFML\\s*\\([^;]+,[ \\t]*&(?P=x)[ \\t]*,[ \\t]*&(?P=y)[ \\t]*,[ \\t]*&(?P=z)[ \\t]*\\))(?P<work>(?P=lead)(?P<rotate>@IDENT@)\\([ \\t]*&(?P=m0),[^;{}]+;[^{}]*?)\\s*(?=^\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[^\\s{]"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$a0, \\$sp, 0x[0-9A-Fa-f]+\\n[\\s\\S]{0,160}?^jal {rotate}$"
+        }
+      ],
+      "replace": "{ptr}{lookup}{lead}{\n{lead}    {mt} {m0};\n{lead}    {mt} {m1};\n{lead}    {mt} {m2};\n{lead}    {mt} {m3};\n{lead}    f32 {x};\n{lead}    f32 {y};\n{lead}    f32 {z};\n\n{work}\n{lead}}\n",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_matrix_workspace_after_record_lookup"
+  }
+}
