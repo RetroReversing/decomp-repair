@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "thumb_countdown_loop_constants_as_counting_for",
+  "description": "A countdown do/while over constants held in locals, `z = 0; .. a = 0x200; b = 0x100; i = 0x1F; do { *p++ = a; *p++ = z; .. i--; } while (i >= 0);`, written as the counting loop it came from: the counter starting at 0 in its declaration, `for (; i < 0x20; i++)` with the constants and the zero written in the body, the zero local kept for the stores ahead of the loop. old_agbcc's strength reduction makes the down-counter and hoists the constants itself, in the target's registers. Case: a GBA table clear (agbcc -O2), 3165 -> 0.",
+  "families": [
+    "thumb_countdown_loop_constants_as_counting_for"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "subs",
+        "sub"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<t>[ \\t]*(?:s32|int)[ \\t]+)(?P<i>@IDENT@);\\n(?P<decls>(?:[^{}]*?\\n)??)(?P<zl>[ \\t]*)(?P<z>@IDENT@) = 0;\\n(?P<pre>(?:[^{}]*?\\n)??)[ \\t]*(?P<a>@IDENT@) = (?P<ak>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P<b>@IDENT@) = (?P<bk>(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<lead>[ \\t]*)(?P=i) = (?P<n>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*do \\{\\n(?P<body>[^{}]*?\\n)[ \\t]*(?P=i)(?:--| -= 1);\\n[ \\t]*\\} ?while \\((?P=i) >= 0\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{i}"
+          }
+        },
+        {
+          "never_read_after": "i"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){a}\\b",
+          "replace": "{ak}"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){b}\\b",
+          "replace": "{bk}"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){z}\\b",
+          "replace": "0",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "a",
+        "b"
+      ],
+      "must_vanish": [
+        "a",
+        "b"
+      ],
+      "replace": "{t}{i} = 0;\n{decls}{zl}{z} = 0;\n{pre}{lead}for (; {i} < 0x{=n + 1:X}; {i}++) {\n{body}{lead}}"
+    },
+    {
+      "match": "^(?P<t>[ \\t]*(?:s32|int)[ \\t]+)(?P<i>@IDENT@);\\n(?P<decls>(?:[^{}]*?\\n)??)(?P<zl>[ \\t]*)(?P<z>@IDENT@) = 0;\\n(?P<pre>(?:[^{}]*?\\n)??)[ \\t]*(?P<a>@IDENT@) = (?P<ak>(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P<lead>[ \\t]*)(?P=i) = (?P<n>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*do \\{\\n(?P<body>[^{}]*?\\n)[ \\t]*(?P=i)(?:--| -= 1);\\n[ \\t]*\\} ?while \\((?P=i) >= 0\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{i}"
+          }
+        },
+        {
+          "never_read_after": "i"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){a}\\b",
+          "replace": "{ak}"
+        },
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){z}\\b",
+          "replace": "0",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "must_vanish": [
+        "a"
+      ],
+      "replace": "{t}{i} = 0;\n{decls}{zl}{z} = 0;\n{pre}{lead}for (; {i} < 0x{=n + 1:X}; {i}++) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_countdown_loop_constants_as_counting_for"
+  }
+}
