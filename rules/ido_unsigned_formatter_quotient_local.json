@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "ido_unsigned_formatter_quotient_local",
+  "description": "Keep an unsigned double quotient in a local and reuse the incoming unsigned input for the narrowed residual in a time formatter. Preserve two reads of the same double divisor, the output field arithmetic, and all three signed formatting casts. The native double register is consumed both by division and multiplication. A 118-instruction N64 formatter scored 1094 to 690 under IDO 5.3 -O2 -mips1.",
+  "families": [
+    "ido_unsigned_formatter_quotient_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d",
+        "mul.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<declaration>[ \\t]*extern f64 (?P<divisor_decl>@IDENT@);)$",
+      "present": true,
+      "required": true,
+      "replace": "{declaration}",
+      "in": "declarations"
+    },
+    {
+      "match": "(?<=\\()(?P<signature>u32 (?P<input_decl>@IDENT@), char \\*(?P<output_decl>@IDENT@))(?=\\s*\\Z)",
+      "present": true,
+      "required": true,
+      "replace": "{signature}",
+      "in": "signature"
+    },
+    {
+      "match": "(?P<open>\\{\\s*\\n)(?P<lead>[ \\t]+)f64 (?P<elapsed>@IDENT@) = \\(f64\\)(?P<input>@SAME:input_decl@);\\s*u32 (?P<quot>@IDENT@);\\s*u32 (?P<seconds>@IDENT@);\\s*(?P=input) = \\(u32\\)\\((?P=elapsed) / (?P<divisor>@SAME:divisor_decl@)\\);\\s*(?P=quot) = \\(u32\\)\\((?P=elapsed) - \\(f64\\)(?P=input) \\* (?P=divisor)\\);\\s*(?P=seconds) = (?P=quot) / (?P<base>[1-9][0-9]*u);\\s*(?P=quot) -= (?P=seconds) \\* (?P=base);\\s*sprintf\\((?P<output>@SAME:output_decl@), (?P<fmt>@IDENT@), \\(s32\\)(?P=input), \\(s32\\)(?P=seconds), \\(s32\\)(?P=quot)\\);(?=\\s*\\}\\s*\\Z)",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "quot",
+            "from": [
+              "input",
+              "elapsed",
+              "seconds",
+              "divisor",
+              "output",
+              "fmt"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "input",
+            "from": [
+              "elapsed",
+              "seconds",
+              "divisor",
+              "output",
+              "fmt"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "elapsed",
+            "from": [
+              "seconds",
+              "divisor",
+              "output",
+              "fmt"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<denom>\\$f\\w+)f, %lo\\({divisor}\\)\\((?P<base>\\$\\w+)\\)\\nlwc1 (?P=denom), %lo\\({divisor} \\+ 0x4\\)\\((?P=base)\\)\\n[\\s\\S]*?^div\\.d \\$f\\w+, \\$f\\w+, (?P=denom)\\n[\\s\\S]*?^mul\\.d (?P<product>\\$f\\w+), \\$f\\w+, (?P=denom)\\n(?:[^\\n]*\\n)?sub\\.d \\$f\\w+, \\$f\\w+, (?P=product)$"
+        }
+      ],
+      "replace": "{open}{lead}f64 {elapsed} = (f64){input};\n{lead}u32 {quot};\n{lead}u32 {seconds};\n\n{lead}{quot} = (u32)({elapsed} / {divisor});\n{lead}{input} = (u32)({elapsed} - (f64){quot} * {divisor});\n{lead}{seconds} = {input} / {base};\n{lead}{input} -= {seconds} * {base};\n{lead}sprintf({output}, {fmt}, (s32){quot}, (s32){seconds}, (s32){input});"
+    }
+  ],
+  "children": {
+    "all": "ido_unsigned_formatter_quotient_local",
+    "require_all_sites": true
+  }
+}
