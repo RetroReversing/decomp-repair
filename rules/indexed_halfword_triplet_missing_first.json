@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "indexed_halfword_triplet_missing_first",
+  "description": "Restore the first missing halfword of a three-field transfer from a 22-byte indexed row, when the target computes that index and pairs the original aligned loads and stores. Keep the two surviving transfers and following halfword clear.",
+  "families": [
+    "indexed_halfword_triplet_missing_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<pick>(?P<src>@IDENT@) = \\((?P<index>@IDENT@) \\* 0x16\\) \\+ (?P<table>@IDENT@);)\\n(?P<rest>[ \\t]*M2C_FIELD\\((?P<dst>@IDENT@), u16 \\*, (?:4|0x4)\\) = \\(u16\\) M2C_FIELD\\((?P=src), u16 \\*, (?:8|0x8)\\);\\n[ \\t]*M2C_FIELD\\((?P=dst), u16 \\*, (?:6|0x6)\\) = \\(u16\\) M2C_FIELD\\((?P=src), u16 \\*, (?:10|0x[Aa])\\);\\n[ \\t]*M2C_FIELD\\((?P=dst), s16 \\*, (?:8|0x8)\\) = 0;)",
+      "replace": "{i}{pick}\n{i}M2C_FIELD({dst}, u16 *, 2) = (u16) M2C_FIELD({src}, u16 *, 6);\n{rest}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "table",
+            "type": "(?:char|u8|s8) \\[\\]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src",
+              "table"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<slot>\\$\\w+), %hi\\({owner}\\)\\naddiu (?P=slot), (?P=slot), %lo\\({owner}\\)\\nlw (?P<base>\\$\\w+), 0x0\\((?P=slot)\\)\\nlui (?P<childslot>\\$\\w+), %hi\\((?P<childsym>\\w+)\\)\\nlw (?P<child>\\$\\w+), 0xC\\((?P=base)\\)\\naddiu (?P=childslot), (?P=childslot), %lo\\((?P=childsym)\\)\\nsw (?P=child), 0x0\\((?P=childslot)\\)\\nlhu (?P<flag>\\$\\w+), 0x22\\((?P=child)\\)\\naddiu (?P<dst>\\$\\w+), (?P=base), 0x120\\nsh (?P=flag), 0x22\\((?P=base)\\)\\nlw (?P=base), 0x0\\((?P=slot)\\)\\nlui (?P<table>\\$\\w+), %hi\\({table}\\)\\nlhu (?P<index>\\$a\\d), 0x22\\(\\$\\w+\\)\\naddiu (?P=table), (?P=table), %lo\\({table}\\)\\naddiu (?P=index), (?P=index), -0x1\\nbnez (?P=index), \\.L[0-9A-Fa-f]+\\nsll (?P<scaled>\\$\\w+), (?P=index), 2\\n(?:(?!^(?:jal |jalr |jr )|^(?:lui|lh|addiu|lw|or|addu|subu|sll) (?:(?P=table)|(?P=index)|(?P=scaled)|(?P=dst)),)[\\s\\S])*?^subu (?P=scaled), (?P=scaled), (?P=index)\\nsll (?P=scaled), (?P=scaled), 2\\nsubu (?P=scaled), (?P=scaled), (?P=index)\\nsll (?P=scaled), (?P=scaled), 1\\naddu (?P<src>\\$\\w+), (?P=scaled), (?P=table)\\nlhu (?P<a>\\$\\w+), 0x6\\((?P=src)\\)\\naddiu \\$\\w+, \\$zero, 0xA\\nsh (?P=a), 0x2\\((?P=dst)\\)\\nlhu (?P<b>\\$\\w+), 0x8\\((?P=src)\\)\\naddiu \\$\\w+, \\$zero, 0x9\\nsh (?P=b), 0x4\\((?P=dst)\\)\\nlhu (?P<c>\\$\\w+), 0xA\\((?P=src)\\)\\nsh \\$zero, 0x8\\((?P=dst)\\)\\nsh (?P=c), 0x6\\((?P=dst)\\)$"
+        }
+      ],
+      "nearest": "^[ \\t]*(?P<destination>{dst}) = (?P<owner>@IDENT@) \\+ 0x120;"
+    }
+  ],
+  "children": {
+    "all": "indexed_halfword_triplet_missing_first"
+  }
+}
