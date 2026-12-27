@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "default_label_group_split_before_last_arm",
+  "description": "A switch whose last arm answers a case and everything else (`case 1: Y; break; case 2: default: Z; break;`), written as the target's cross-jumping needs it: the default arm before the arm that stood ahead of it, and the shared case with a copy of the default's body as the last arm (`default: Z; break; case 1: Y; break; case 2: Z; break;`). GCC's jump.c moves a constant assignment (`x = Z`) above the compares when every branch to it comes from the compares just before, and joins an arm that is one assignment with an equal one in another switch only when the arm the compares skip to stands right after it (find_cross_jump's jump-around-jump case). Both read the order of the arms, and the copies are merged again after reload, so the rows left are a few branches and constants. The switch may be in a static or inline helper, which every call then carries. Case: a 2763-instruction N64 function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with the switch in an inline helper called three times: 1280 -> 0; the 23 other orders of the four arms keep 550 points or more.",
+  "families": [
+    "default_label_group_split_before_last_arm",
+    "default_label_group_split_before_last_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<prev>[ \\t]*case [^:\\n]+:\\n(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?[ \\t]*(?:break|return[^;\\n]*);\\n)(?P<lab>[ \\t]*case [^:\\n]+:\\n)(?P<def>[ \\t]*default:\\n)(?P<body>(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?[ \\t]*(?:break|return[^;\\n]*);\\n)(?=[ \\t]*\\})",
+      "replace": "{def}{body}{prev}{lab}{body}"
+    },
+    {
+      "match": "(?P<prev>[ \\t]*case [^:\\n]+:\\n(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?[ \\t]*(?:break|return[^;\\n]*);\\n)(?P<def>[ \\t]*default:\\n)(?P<lab>[ \\t]*case [^:\\n]+:\\n)(?P<body>(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?[ \\t]*(?:break|return[^;\\n]*);\\n)(?=[ \\t]*\\})",
+      "replace": "{def}{body}{prev}{lab}{body}"
+    },
+    {
+      "match": "(?P<prev>[ \\t]*case [^:\\n]+:\\n(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?[ \\t]*(?:break|return[^;\\n]*);\\n)(?P<lab>[ \\t]*case [^:\\n]+:\\n)(?P<def>[ \\t]*default:\\n)(?P<body>(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?[ \\t]*(?:break|return[^;\\n]*);\\n)(?=[ \\t]*\\})",
+      "replace": "{def}{body}{prev}{lab}{body}",
+      "in": "helpers"
+    },
+    {
+      "match": "(?P<prev>[ \\t]*case [^:\\n]+:\\n(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?[ \\t]*(?:break|return[^;\\n]*);\\n)(?P<def>[ \\t]*default:\\n)(?P<lab>[ \\t]*case [^:\\n]+:\\n)(?P<body>(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?(?:(?![ \\t]*(?:break|case|default|return|goto)\\b)[ \\t]+[^;{}:\\n]+;\\n)?[ \\t]*(?:break|return[^;\\n]*);\\n)(?=[ \\t]*\\})",
+      "replace": "{def}{body}{prev}{lab}{body}",
+      "in": "helpers"
+    }
+  ],
+  "children": {
+    "all": "default_label_group_split_before_last_arm",
+    "each": {
+      "family": "default_label_group_split_before_last_arm_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

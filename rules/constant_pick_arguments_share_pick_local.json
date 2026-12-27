@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "constant_pick_arguments_share_pick_local",
+  "description": "Calls that take a pick between two constants as an argument, `f(p, C ? 0xAE : 0xDB, 0);`, in a function that already keeps such a pick in a word local (`v = C ? 0xA4 : 0xA5;`), staged in that one local: `v = C ? 0xAE : 0xDB; f(p, v, 0);` at each of them. The code of the calls stays the same. What changes is the local: GCC 2.7.2's first scheduler (sched.c, birthing_insn_p) puts the instruction that sets a register set only once as near its use as it can, so with a single pick the statements around it are scheduled before it, and a local set several times is not moved; its lower priority in global.c also leaves it the argument register. Case: a 2763-instruction N64 function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), three such calls and one pick: 1820 -> 0; one call staged alone gave 230 to 235.",
+  "families": [
+    "constant_pick_arguments_share_pick_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<pick>[^;{}\\n?]+\\? -?(?:0[xX][0-9A-Fa-f]+|\\d+) : -?(?:0[xX][0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|u32|int|unsigned int|long|unsigned long)"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {pick};",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?P<before>[;{}][ \\t]*\\n)(?P<sp>[ \\t]*)(?P<call>@IDENT@\\((?:[^,;{}()\\n?=]+, )?(?:[^,;{}()\\n?=]+, )?)(?P<c>[^,;{}()\\n?=][^,;{}()\\n?]*(?:\\([^(),;{}\\n?]*\\))?[^,;{}()\\n?]*) \\? (?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+)) : (?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+))(?P<rest>(?:, [^;{}\\n]*)?\\);)",
+          "replace": "{before}{sp}{v} = {c} ? {a} : {b};\n{sp}{call}{v}{rest}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "constant_pick_arguments_share_pick_local",
+      "max": 4
+    }
+  }
+}
