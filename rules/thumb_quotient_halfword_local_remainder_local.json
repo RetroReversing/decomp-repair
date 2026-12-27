@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_quotient_halfword_local_remainder_local",
+  "description": "`f((u16)(a / K), (s16)(a % K))` with the quotient and remainder held in locals first, `u16 q = a / K; s32 r = a % K; f((s16)q, r);`: agbcc then narrows both after the modulo, as the target does. Case: a 36-instruction GBA row/column call, 360 -> 0.",
+  "families": [
+    "thumb_quotient_halfword_local_remainder_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(\\s*(?:\\(s16\\)\\s*)?\\(u16\\)\\s*\\(\\s*(?P<a>@IDENT@)\\s*/\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*,\\s*\\(s16\\)\\s*\\(\\s*(?P=a)\\s*%\\s*(?P=k)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{lead}{\n{lead}    u16 __q = {a} / {k};\n{lead}    s32 __r = {a} % {k};\n{lead}    {f}((s16)__q, __r);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_quotient_halfword_local_remainder_local"
+  }
+}

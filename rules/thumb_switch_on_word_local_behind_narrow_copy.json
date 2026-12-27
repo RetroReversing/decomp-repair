@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_switch_on_word_local_behind_narrow_copy",
+  "description": "`M = *p; T = M; switch (T) { case K: X = T;` switches on the word local `M` itself: the narrow copy `T` costs a second load (`ldrh` beside the `ldrsh`). Case: a 50-instruction GBA state switch, 220 -> 270, then `temporary_hoist_block` -> 0.",
+  "families": [
+    "thumb_switch_on_word_local_behind_narrow_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)\\s*=\\s*(?P<e>\\*@IDENT@)\\s*;\\s*(?P<t>@IDENT@)\\s*=\\s*(?P=m)\\s*;(?P<mid>\\s*)switch\\s*\\(\\s*(?P=t)\\s*\\)(?P<head>\\s*\\{\\s*case\\s+\\w+\\s*:\\s*[^;{}]*?=\\s*)(?P=t)\\s*;",
+      "replace": "{lead}{m} = {e};{mid}switch ({m}){head}{m};"
+    }
+  ],
+  "children": {
+    "all": "thumb_switch_on_word_local_behind_narrow_copy"
+  }
+}
