@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_goto_tree_two_cases_as_switch",
+  "description": "m2c's two-case tree with a goto into the other arm's tail (`if (x != 1) { if (x == 0 && C) { A; goto L; } } else { B; if (D) { E; L: T; } }`) as the switch the game wrote, the tail in both cases and an empty `case 2` (agbcc tests the middle value first only with it). A staged `t = *p + 1; *p = t; if (t > K)` in the second case becomes `if ((s16)++*p > K)`.",
+  "families": [
+    "thumb_goto_tree_two_cases_as_switch"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<k1>[0-9]+)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<k0>[0-9]+)\\s*&&\\s*(?P<cond>(?:(?!\\|\\||\\?)[^{};])+?)\\s*\\)\\s*\\{(?P<a>@BODY@?)\\s*goto\\s+(?P<label>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*(?P<addr>0x[0-9A-Fa-f]+)\\s*\\+\\s*1\\s*;\\s*\\*\\s*\\(\\s*s16\\s*\\*\\s*\\)\\s*(?P=addr)\\s*=\\s*(?P=t)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*(?P<op>>=|<=|>|<|==|!=)\\s*(?P<limit>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\{(?P<e>@BODY@?)\\s*(?P=label)\\s*:\\s*(?P<tail>[^{};]+;)\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": ">",
+            "than": "k0"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k0}:\n{lead}    if ({cond}) {\n{lead}        {a:strip}\n{lead}        {tail:strip}\n{lead}    }\n{lead}    break;\n{lead}case {k1}:\n{lead}    if ((s16)++*(u16 *){addr} {op} {limit}) {\n{lead}        {e:strip}\n{lead}        {tail:strip}\n{lead}    }\n{lead}    break;\n{lead}case {=k1 + 1}:\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<k1>[0-9]+)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P=v)\\s*==\\s*(?P<k0>[0-9]+)\\s*&&\\s*(?P<cond>(?:(?!\\|\\||\\?)[^{};])+?)\\s*\\)\\s*\\{(?P<a>@BODY@?)\\s*goto\\s+(?P<label>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P<b>(?:[^{}:]*;)?)\\s*if\\s*(?P<d>@PARENS@)\\s*\\{(?P<e>@BODY@?)\\s*(?P=label)\\s*:\\s*(?P<tail>[^{};]+;)\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": ">",
+            "than": "k0"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k0}:\n{lead}    if ({cond}) {\n{lead}        {a:strip}\n{lead}        {tail:strip}\n{lead}    }\n{lead}    break;\n{lead}case {k1}:\n{lead}    {b:strip}\n{lead}    if {d} {\n{lead}        {e:strip}\n{lead}        {tail:strip}\n{lead}    }\n{lead}    break;\n{lead}case {=k1 + 1}:\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_goto_tree_two_cases_as_switch"
+  }
+}
