@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "ido_halfword_switch_float_result",
+  "description": "IDO MIPS I scalar dispatch: a terminal flat switch returning f32 conversions of binary64 scalings, with the selector consumed only through its u16 mask. The target homes the selector argument and each arm rounds into fv1 before moving it to fv0. Use a u16 parameter and assign a shared f32 result before the final return. The bounds-failure branch identifies the default's separately loaded binary64 pool symbol. A 95-instruction gameplay scalar dispatch under IDO 5.3 -O2: 7100 to exact.",
+  "families": [
+    "ido_halfword_switch_float_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "sltiu",
+        "lwc1",
+        "cvt.s.d",
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\bf32(?P<trailing>[ \\t]*)",
+      "replace": "f32{trailing}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "signature",
+      "match": "(?P<head>\\bf32[ \\t]+@PARAM0@\\s*,\\s*)s32(?P<tail>[ \\t]+@PARAM1@)\\b",
+      "replace": "{head}u16{tail}",
+      "required": true
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)u32[ \\t]+(?P<selector>@IDENT@)\\s*;\\s*(?P=selector)\\s*=\\s*(?P<p>@PARAM1@)\\s*&\\s*0[xX][fF]{4}\\s*;\\s*switch\\s*\\(\\s*(?P=selector)\\s*\\)\\s*\\{",
+      "replace": "{lead}switch ({p}) {",
+      "required": true
+    },
+    {
+      "match": "(?P<label>^[ \\t]*case\\s+(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*:[ \\t]*\\n)(?P<lead>[ \\t]*)return\\s+(?P<value>\\(f32\\)\\s*(?:\\(f64\\)\\s*@PARAM0@|\\(\\s*\\(f64\\)\\s*@PARAM0@\\s*\\*\\s*(?:D_[0-9A-Fa-f]+|[0-9]+\\.[0-9]+)\\s*\\)))\\s*;",
+      "replace": "{label}{lead}__switch_float_result = {value:strip};\n{lead}break;",
+      "required": true
+    },
+    {
+      "match": "(?P<label>^[ \\t]*default\\s*:[ \\t]*\\n)(?P<lead>[ \\t]*)return\\s+\\(f32\\)\\s*\\(\\s*\\(f64\\)\\s*(?P<p>@PARAM0@)\\s*\\*\\s*D_[0-9A-Fa-f]+\\s*\\)\\s*;(?P<close>\\s*\\})",
+      "where": [
+        {
+          "body_around": {
+            "has": "\\A\\s*\\{?\\s*u32\\s+(?P<sel>[a-zA-Z_]\\w*)\\s*;\\s*(?P=sel)\\s*=\\s*[A-Za-z_]\\w*\\s*&\\s*0[xX][fF][fF][fF][fF]\\s*;\\s*switch\\s*\\(\\s*(?P=sel)\\s*\\)\\s*\\{[^{}]+\\}\\s*\\}?\\s*\\Z"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b(?:break|goto|__switch_float_result)\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bcase\\s+[^:;{}]+:(?!\\s*return\\s+\\(f32\\)\\s*(?:\\(f64\\)\\s*{p}|\\(\\s*\\(f64\\)\\s*{p}\\s*\\*\\s*(?:D_[0-9A-Fa-f]+|[0-9]+\\.[0-9]+)\\s*\\))\\s*;\\s*(?:case\\b|default\\s*:))"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<index>\\$\\w+), \\$a1, 0x[Ff]{4}\\nsltiu \\$at, (?P=index), 0x[0-9A-Fa-f]+\\nbeqz \\$at, (?P<fallback>\\.L[0-9A-Fa-f]+)\\nsw \\$a1, 0x4\\(\\$sp\\)\\nsll \\$\\w+, (?P=index), 2\\nlui \\$at, %hi\\(jtbl_\\w+\\)\\n[\\s\\S]*?^(?P=fallback):\\nlui \\$at, %hi\\((?P<pool>D_[0-9A-Fa-f]+)\\)\\nlwc1 (?P<scalar>\\$\\w+)f, %lo\\((?P=pool)\\)\\(\\$at\\)\\nlwc1 (?P=scalar), %lo\\((?P=pool) \\+ 0x4\\)\\(\\$at\\)\\ncvt.d.s (?P<arg>\\$\\w+), \\$fa0\\nmul.d (?P<value>\\$\\w+), (?P=arg), (?P=scalar)\\ncvt.s.d \\$fv1, (?P=value)\\njr \\$ra\\nmov.s \\$fv0, \\$fv1(?:\\nendlabel \\w+)?\\s*\\Z"
+        }
+      ],
+      "declare": "f32 __switch_float_result;",
+      "replace": "{label}{lead}__switch_float_result = (f32)((f64){p} * {asm:pool});\n{lead}break;{close}\n    return __switch_float_result;",
+      "required": true,
+      "declare_above": "extern f64 {asm:pool};"
+    }
+  ],
+  "children": {
+    "all": "ido_halfword_switch_float_result",
+    "require_all_sites": true
+  }
+}
