@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_subtracted_scaled_offset_cast_s16",
+  "description": "`x - (flag * 0x10 - 0x10)` with the subtracted offset cast to `s16`. agbcc folds the constant onto the other side (`adds r1, #0x10` before the product), where the target takes it from the product first (`lsls r0, #4; subs r0, #0x10; subs r1, r1, r0`): the cast keeps the difference whole. agbcc -mthumb-interwork -O2: two sibling sprite placers of 114 and 116 instructions, the last step of each.",
+  "families": [
+    "thumb_subtracted_scaled_offset_cast_s16",
+    "thumb_subtracted_scaled_offset_cast_s16_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "-\\s*\\(\\s*(?P<v>@IDENT@)\\s*\\*\\s*(?P<k>\\w+)\\s*-\\s*(?P<c>0[xX][0-9a-fA-F]+|[0-9]+)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lsls (?P<r>r\\d), (?P=r), #\\w+$\\n^subs (?P=r), #\\w+$\\n^subs (?P<d>r\\d), (?P=d), (?P=r)$"
+        }
+      ],
+      "replace": "- (s16)({v} * {k} - {c})"
+    }
+  ],
+  "children": {
+    "all": "thumb_subtracted_scaled_offset_cast_s16",
+    "each": {
+      "family": "thumb_subtracted_scaled_offset_cast_s16_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
