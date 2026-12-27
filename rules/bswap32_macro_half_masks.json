@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "bswap32_macro_half_masks",
+  "description": "Adds explicit `& 0xFFFF` and `& 0xFFFF0000` halfword masks inside a `SWAP32`/`BSWAP32` macro that calls a `SWAP16` macro (`#define SWAP32(x) ((SWAP16(x) << 16) | SWAP16((x) >> 16))` -> `#define SWAP32(x) ((SWAP16((x) & 0xFFFF) << 16) | SWAP16(((x) & 0xFFFF0000) >> 16))`). Under KMC GCC 2.7.2 -O2 -g, the extra masks change the compiler's stack-frame / temporary-register allocation across long unrolled byte-swap runs (`addiu $sp, $sp, -0x78` with no local array). Case: rainbow-six `func_8003F200` (229 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 360 -> 0 (overall 16575 -> 0).",
+  "families": [
+    "bswap32_macro_half_masks"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "sll",
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*#[ \\t]*define[ \\t]+(?P<name>B?SWAP32)\\((?P<x>@IDENT@)\\)[ \\t]+\\(\\()(?P<m>B?SWAP16)\\((?P=x)\\)(?P<mid>[ \\t]*<<[ \\t]*16\\)[ \\t]*\\|[ \\t]*)(?P=m)\\(\\((?P=x)\\)[ \\t]*>>[ \\t]*16\\)\\)",
+      "where": [
+        {
+          "asm_matches": "addiu\\s+\\$sp,\\s*\\$sp,\\s*-0x[0-9a-fA-F]+"
+        }
+      ],
+      "replace": "{lead}{m}(({x}) & 0xFFFF){mid}{m}((({x}) & 0xFFFF0000) >> 16))"
+    }
+  ],
+  "children": {
+    "all": "bswap32_macro_half_masks"
+  }
+}
