@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "negated_choice_stored_in_its_arms",
+  "description": "A value chosen by a negated test into a local and stored after the join, `if (!(C)) { t = A; } else { .. t = B; } v.y = t;`, written with the store in each arm and the test as the source has it, `if (C) { .. v.y = B; } else { v.y = A; }`; the last arm may choose once more. GCC merges the equal stores of the arms, and m2c shows the merged one with a local. The branches and the order of the arms then agree with the target. Only a local's own member is stored, last in every arm, and the choosing local has no other use. Case: a 437-instruction N64 contact routine (SN GCC 2.8.1 -O2 -mips3), 650 -> 50.",
+  "families": [
+    "negated_choice_stored_in_its_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]+)if \\(!\\((?P<c>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P<a>[^;{}\\n]+);\\n(?P=i)\\} else \\{\\n[ \\t]*(?P=v) = (?P<b>[^;{}\\n]+);\\n(?P=i)\\}\\n[ \\t]*(?P<s>@IDENT@(?:\\.\\w+)?) = (?P=v);",
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{i}if ({c}) {\n{i}    {s} = {b};\n{i}} else {\n{i}    {s} = {a};\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]+)if \\(!\\((?P<c>[^;{}\\n]+)\\)\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P<a>[^;{}\\n]+);\\n(?P=i)\\} else \\{\\n(?P<pre>[^{}]*?)(?<=\\n)(?P<j>[ \\t]*)if \\((?P<d>[^;{}\\n]+)\\) \\{\\n[ \\t]*(?P=v) = (?P<b>[^;{}\\n]+);\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = (?P<e>[^;{}\\n]+);\\n[ \\t]*\\}\\n(?P=i)\\}\\n[ \\t]*(?P<s>@IDENT@(?:\\.\\w+)?) = (?P=v);",
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{i}if ({c}) {\n{pre}{j}if ({d}) {\n{j}    {s} = {b};\n{j}} else {\n{j}    {s} = {e};\n{j}}\n{i}} else {\n{i}    {s} = {a};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "negated_choice_stored_in_its_arms"
+  }
+}

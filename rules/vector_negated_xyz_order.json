@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "vector_negated_xyz_order",
+  "description": "A vector negated in place, `v.x = -v.x; v.z = -v.z; v.y = -v.y;`, in the scheduler's order, written x, y, z as the source has it: the order of the members decides which one gets which float register. The three statements touch three members of one record, so any order means the same. vector_member_updates_xyz_order takes `p->v.x op= ..` only. A vector set from one constant component and a parameter's members, `v.y = 0.0; v.x = -arg1->z; v.z = arg1->x;`, is taken too (a parameter cannot point at this function's local). Cases: a 437-instruction N64 contact routine, 770 -> 650; a 939-instruction N64 contact routine (SN GCC 2.8.1 -O2 -mips3), 4 -> 0.",
+  "families": [
+    "vector_negated_xyz_order"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.d",
+        "neg.s",
+        "sdc1",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)\\.x = -(?P=v)\\.x;\\n[ \\t]*(?P=v)\\.z = -(?P=v)\\.z;\\n[ \\t]*(?P=v)\\.y = -(?P=v)\\.y;\\n",
+      "replace": "{i}{v}.x = -{v}.x;\n{i}{v}.y = -{v}.y;\n{i}{v}.z = -{v}.z;\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)\\.y = -(?P=v)\\.y;\\n[ \\t]*(?P=v)\\.x = -(?P=v)\\.x;\\n[ \\t]*(?P=v)\\.z = -(?P=v)\\.z;\\n",
+      "replace": "{i}{v}.x = -{v}.x;\n{i}{v}.y = -{v}.y;\n{i}{v}.z = -{v}.z;\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)\\.y = -(?P=v)\\.y;\\n[ \\t]*(?P=v)\\.z = -(?P=v)\\.z;\\n[ \\t]*(?P=v)\\.x = -(?P=v)\\.x;\\n",
+      "replace": "{i}{v}.x = -{v}.x;\n{i}{v}.y = -{v}.y;\n{i}{v}.z = -{v}.z;\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)\\.z = -(?P=v)\\.z;\\n[ \\t]*(?P=v)\\.x = -(?P=v)\\.x;\\n[ \\t]*(?P=v)\\.y = -(?P=v)\\.y;\\n",
+      "replace": "{i}{v}.x = -{v}.x;\n{i}{v}.y = -{v}.y;\n{i}{v}.z = -{v}.z;\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)\\.z = -(?P=v)\\.z;\\n[ \\t]*(?P=v)\\.y = -(?P=v)\\.y;\\n[ \\t]*(?P=v)\\.x = -(?P=v)\\.x;\\n",
+      "replace": "{i}{v}.x = -{v}.x;\n{i}{v}.y = -{v}.y;\n{i}{v}.z = -{v}.z;\n"
+    },
+    {
+      "match": "^(?P<y>[ \\t]*(?P<v>@IDENT@)\\.y = -?\\d+(?:\\.\\d+)?f?;\\n)(?P<x>[ \\t]*(?P=v)\\.x = -?arg\\d+->\\w+;\\n)(?P<z>[ \\t]*(?P=v)\\.z = -?arg\\d+->\\w+;\\n)",
+      "replace": "{x}{y}{z}"
+    }
+  ],
+  "children": {
+    "all": "vector_negated_xyz_order"
+  }
+}
