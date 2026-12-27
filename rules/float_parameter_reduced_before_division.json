@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_parameter_reduced_before_division",
-  "description": "A difference taken into a parameter before dividing it (s = (t - t0) / x; as t -= t0; s = t / x;). GCC 2.7.2 keeps the difference in the parameter's own register when the source writes it back; in one expression it is a fresh pseudo and the divide takes its registers the other way round. Only for a parameter that is not read again (an N64 keyframe evaluator, KMC GCC 2.7.2: 135 -> 115).",
+  "description": "A difference taken into a parameter before dividing it (s = (t - t0) / x; as t -= t0; s = t / x;). GCC 2.7.2 keeps the difference in the parameter's own register when the source writes it back; in one expression it is a fresh pseudo and the divide takes its registers the other way round. Only for a parameter that is not read again (an N64 keyframe evaluator, KMC GCC 2.7.2: 135 -> 115). An IDO MIPS I guarded scale may likewise round a double product into the float angle parameter before dividing in single precision. A third float argument inside a mixed-argument function is first moved into the second floating argument register. When the target narrows the product back into that register and divides its value, stage the existing narrow cast as a parameter assignment before the call. This does not add, remove, or reorder rounding operations. One 70-instruction N64 effect update under IDO 5.3 -O2 -mips1 scored 100 -> 0. An equivalent fresh float local retained score 100.",
   "families": [
     "float_parameter_reduced_before_division"
   ],
@@ -112,6 +112,29 @@
         }
       ],
       "replace": "{il}{p} -= {q};\n{il}{v} = {p} / {r};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>@IDENT@[ \\t]*=[ \\t]*@IDENT@\\([ \\t]*\\([ \\t]*(?:f32|float)[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:f64|double)[ \\t]*\\)[ \\t]*\\([ \\t]*)(?P<scaled>\\([ \\t]*(?:f32|float)[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?:f64|double)[ \\t]*\\)[ \\t]*(?P<arg>@PARAM2@)[ \\t]*\\*[ \\t]*(?:[0-9]+\\.[0-9]+(?:[eE][+\\-]?[0-9]+)?)[ \\t]*\\))(?P<tail>[ \\t]*/[ \\t]*(?:[0-9]+\\.[0-9]+(?:[eE][+\\-]?[0-9]+)?)f[ \\t]*\\)[ \\t]*\\*[ \\t]*(?:@IDENT@|(?:[0-9]+\\.[0-9]+(?:[eE][+\\-]?[0-9]+)?))[ \\t]*\\)[ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "arg",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "arg"
+        },
+        {
+          "body_before": {
+            "lacks": "&[\\s(]*{arg}\\b"
+          }
+        },
+        {
+          "asm_matches": "mtc1[ \\t]+\\$a2,[ \\t]*(?P<angle>\\$(?:f14|fa1))\\b[\\s\\S]*?cvt\\.s\\.d[ \\t]+(?P=angle),[^\\n]*\\n[\\s\\S]*?div\\.s[ \\t]+\\$[A-Za-z0-9]+,[ \\t]*(?P=angle),"
+        }
+      ],
+      "replace": "{lead}{arg} = {scaled};\n{lead}{head}{arg}{tail}"
     }
   ],
   "children": {
