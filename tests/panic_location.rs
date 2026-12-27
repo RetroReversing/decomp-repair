@@ -3,7 +3,7 @@
 //! group as empty instead, as Python's `m.group(k) or ''` did. A pattern that doesn't compile (`rx`) names its caller too.
 //! (Its own test binary: it replaces the process's panic hook.)
 use decomprepair_core::modules::helpers::rx;
-use decomprepair_core::modules::pattern_repairs::{group, span};
+use decomprepair_core::modules::pattern_repairs::{group, re, re_m, span};
 use std::sync::{Arc, Mutex};
 
 #[test]
@@ -20,12 +20,13 @@ fn a_missing_group_panics_at_the_callers_line() {
     let m = vec![Some(0), Some(3), None, None];
     let spanned = std::panic::catch_unwind(|| span(&m, 1));
     let compiled = std::panic::catch_unwind(|| rx(&[&['(', 'a']], 0));
+    let wrapped = [std::panic::catch_unwind(|| re("(a")), std::panic::catch_unwind(|| re_m("(a"))];
     let grouped = std::panic::catch_unwind(|| group(&text, &m, 1).len());
     std::panic::set_hook(previous);
-    assert!(spanned.is_err() && compiled.is_err());
+    assert!(spanned.is_err() && compiled.is_err() && wrapped.iter().all(|r| r.is_err()));
     assert_eq!(grouped.ok(), Some(0));
     assert_eq!(group(&text, &m, 0).len(), 3);
     let seen = seen.lock().unwrap();
-    assert_eq!(seen.len(), 2);
+    assert_eq!(seen.len(), 4);
     assert!(seen.iter().all(|file| file.ends_with("panic_location.rs")), "{seen:?}");
 }

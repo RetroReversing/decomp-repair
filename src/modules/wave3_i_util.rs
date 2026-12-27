@@ -7,6 +7,7 @@ use crate::scan::py_isspace;
 pub type Text = Vec<char>;
 
 /// Compile a literal pattern.
+#[track_caller]
 pub fn re(p: &str, flags: u32) -> Regex {
     rx(&[&cs(p)], flags)
 }

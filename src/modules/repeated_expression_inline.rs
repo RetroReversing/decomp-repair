@@ -255,6 +255,11 @@ fn unmasked(e: E, narrowed: &Types) -> E {
 
 /// The function for the expression, given what its uses hand it.
 fn helper(kinds: &Kinds, t: &E, params: &[String], uses: &[BTreeMap<String, E>], name: &str) -> Option<String> {
+    // Two groups can cover the same reads: once the first is written, the second has none left (an app's crash report:
+    // `given[0]` of no uses).
+    if uses.is_empty() {
+        return None;
+    }
     let mut types = Types::new();
     let mut narrowed = Types::new();
     for p in params {
@@ -516,6 +521,19 @@ mod tests {
         assert_eq!(out.len(), 1, "{out:?}");
         assert!(out[0].contains("static __inline__ s32 f_read(u16 value, u16 value2) {"), "{}", out[0]);
         assert!(out[0].contains("if (f_read(x + 1, y)) {") && out[0].contains("f_read(x, y + 1)") && !out[0].split("void f(").nth(1).unwrap().contains("GRID"), "{}", out[0]);
+    }
+
+    #[test]
+    fn an_expression_with_no_use_left_has_no_function() {
+        let source = format!("{HEAD}s32 f(s32 x) {{\n    return *(u8 *)(GRID + x * W);\n}}\n");
+        let (unit, func) = read(&cs(&source), &[], "f").unwrap();
+        let types: Types = func.params.iter().map(|p| (p.name.clone(), p.ty.clone())).collect();
+        let kinds = Kinds { unit: &unit, types: &types };
+        let [S::Return(Some(t))] = func.body.as_slice() else { panic!("one return") };
+        let params = ["x".to_string()];
+        let uses = uses_of(&func.body, t, &params);
+        assert!(helper(&kinds, t, &params, &uses, "f_read").is_some());
+        assert!(helper(&kinds, t, &params, &[], "f_read").is_none());
     }
 
     #[test]
