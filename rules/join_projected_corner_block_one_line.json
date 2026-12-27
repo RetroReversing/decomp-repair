@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "join_projected_corner_block_one_line",
+  "description": "Joins an unrolled 3D bounding-box corner projection block (`x = ...; y = ...; w = ...; if (w <= 0.0) { px = ...; py = ...; f(arg1, px, py); count++; } else { ... }`) onto a single source line, matching a `#define` macro expansion under GCC `-g`. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), line-number notes between the `c.le.d` guard, the `div.s` pair, and the `mul.s` force extra `nop`s; collapsing each corner onto one line removed all 15 extra `nop`s (`1500 -> 0` on a 794-instruction N64 AABB screen-projection function).",
+  "families": [
+    "join_projected_corner_block_one_line"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 170,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.d",
+        "div.s",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<x>@IDENT@) = (?P<xe>[^;\\n]+);\\n(?P=ind)(?P<y>@IDENT@) = (?P<ye>[^;\\n]+);\\n(?P=ind)(?P<w>@IDENT@) = (?P<we>[^;\\n]+);\\n(?P=ind)if \\((?P=w) <= 0\\.0\\) \\{\\n(?P=ind)[ \\t]+(?P<l1>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<l2>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<l3>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<l4>[^\\n]+)\\n(?P=ind)\\} else \\{\\n(?P=ind)[ \\t]+(?P<r1>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<r2>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<r3>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<r4>[^\\n]+)\\n(?P=ind)[ \\t]+(?P<r5>[^\\n]+)\\n(?P=ind)[ \\t]+\\}\\n(?P=ind)\\}",
+      "required": true,
+      "replace": "{ind}{x} = {xe}; {y} = {ye}; {w} = {we}; if ({w} <= 0.0) {{ {l1} {l2} {l3} {l4} }} else {{ {r1} {r2} {r3} {r4} {r5} }} }}"
+    }
+  ],
+  "children": {
+    "all": "join_projected_corner_block_one_line"
+  }
+}
