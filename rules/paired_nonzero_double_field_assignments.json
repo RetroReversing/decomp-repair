@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "paired_nonzero_double_field_assignments",
+  "description": "Recover two omitted halves in a raw-offset draft: a published child double copy, then a literal-pool double following a halfword sum. The target must copy each paired floating lane to its corresponding word and use a single aligned pair of adjacent pool relocations. Preserve the original pointer qualifiers and use the restored double declaration so the separate ROM-literal pass can read the value. The controlled IDO 5.3 -O2 -mips1 case scored 930 to 785 with both double assignments restored.",
+  "families": [
+    "paired_nonzero_double_field_assignments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "swc1",
+        "lhu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^extern f32 (?P<pool>D_(?P<pool_addr>[0-9A-Fa-f]{8}));\\nextern f32 (?P<low>D_(?P<low_addr>[0-9A-Fa-f]{8}));$",
+      "where": [
+        {
+          "number_holds": "hex(low_addr) == hex(pool_addr) + 4 && hex(pool_addr) % 8 == 0"
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{pool}\\b|\\b{low}\\b[\\s\\S]*\\b{low}\\b"
+          }
+        }
+      ],
+      "replace": "extern f64 {pool};",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<prefix>(?P<child>@IDENT@) = \\*\\(void \\*\\*\\)\\((?P<owner>@IDENT@) \\+ 0xC\\);\\n(?P=lead)(?P<prepare>@IDENT@)\\(&(?P<argument>@IDENT@)\\);\\n)(?P=lead)\\*\\(f32 \\*\\)\\((?P=owner) \\+ 0x54\\) = \\*\\(f32 \\*\\)\\(\\(u8 \\*\\)(?P=child) \\+ 0x50\\);\\n(?P<middle>\\n(?P=lead)\\*\\(u16 \\*\\)\\((?P=owner) \\+ 0x80\\) = \\(u16\\) \\(\\*\\(u16 \\*\\)\\((?P=owner) \\+ 0x80\\) \\+ \\*\\(u16 \\*\\)\\(\\(u8 \\*\\)(?P=child) \\+ 0x80\\) \\+ 0x10\\);\\n)(?P=lead)\\*\\(f32 \\*\\)\\((?P=owner) \\+ 0x40\\) = (?P<low>@SAME:low@);",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<owner_slot>\\$(?!zero\\b|at\\b|a0\\b)\\w+), %hi\\({owner}\\)\\naddiu (?P=owner_slot), (?P=owner_slot), %lo\\({owner}\\)\\nlw (?P<parent>(?!(?P=owner_slot)\\b)\\$(?!zero\\b|at\\b)\\w+), 0x0\\((?P=owner_slot)\\)\\nlui \\$at, %hi\\({child}\\)\\nlw (?P<copied>(?!(?P=owner_slot)\\b)\\$(?!zero\\b|at\\b|a0\\b|ra\\b)\\w+), 0xC\\((?P=parent)\\)\\nlui \\$a0, %hi\\({argument}\\)\\naddiu \\$a0, \\$a0, %lo\\({argument}\\)\\njal {prepare}\\nsw (?P=copied), %lo\\({child}\\)\\(\\$at\\)\\nlui (?P<child_slot>(?!(?P=owner_slot)\\b)\\$(?!zero\\b)\\w+), %hi\\({child}\\)\\naddiu (?P=child_slot), (?P=child_slot), %lo\\({child}\\)\\nlw (?P<from>(?!(?:(?P=owner_slot)|(?P=child_slot))\\b)\\$(?!zero\\b)\\w+), 0x0\\((?P=child_slot)\\)\\nlui (?P=owner_slot), %hi\\({owner}\\)\\naddiu (?P=owner_slot), (?P=owner_slot), %lo\\({owner}\\)\\nlw (?P<to>(?!(?:(?P=owner_slot)|(?P=child_slot)|(?P=from))\\b)\\$(?!zero\\b)\\w+), 0x0\\((?P=owner_slot)\\)\\nlwc1 (?P<pair>\\$f\\w+?)f, 0x50\\((?P=from)\\)\\nlwc1 (?P=pair), 0x54\\((?P=from)\\)\\nswc1 (?P=pair)f, 0x50\\((?P=to)\\)\\nswc1 (?P=pair), 0x54\\((?P=to)\\)$"
+        },
+        {
+          "asm_matches": "^lui (?P<owner_reg>\\$(?!zero\\b|at\\b)\\w+), %hi\\({owner}\\)\\naddiu (?P=owner_reg), (?P=owner_reg), %lo\\({owner}\\)\\nlw (?P<initial>\\$(?!zero\\b)\\w+), 0x0\\((?P=owner_reg)\\)\\nlwc1 (?P<firstpair>\\$f\\w+?)f, 0x50\\(\\$\\w+\\)\\nlwc1 (?P=firstpair), 0x54\\(\\$\\w+\\)\\nswc1 (?P=firstpair)f, 0x50\\((?P=initial)\\)\\nswc1 (?P=firstpair), 0x54\\((?P=initial)\\)\\nlw (?P<sumdest>(?!(?P=owner_reg)\\b)\\$(?!zero\\b|at\\b)\\w+), 0x0\\((?P=owner_reg)\\)\\nlw (?P<sumsrc>(?!(?:(?P=owner_reg)|(?P=sumdest))\\b)\\$(?!zero\\b|at\\b)\\w+), 0x0\\(\\$\\w+\\)\\nlhu (?P<a>(?!(?:(?P=owner_reg)|(?P=sumdest)|(?P=sumsrc))\\b)\\$(?!zero\\b|at\\b)\\w+), 0x80\\((?P=sumdest)\\)\\nlhu (?P<b>(?!(?:(?P=owner_reg)|(?P=sumdest)|(?P=a))\\b)\\$(?!zero\\b|at\\b)\\w+), 0x80\\((?P=sumsrc)\\)\\nlui \\$at, %hi\\({low}\\)\\naddu (?P<sum>(?!(?:(?P=owner_reg)|(?P=sumdest))\\b)\\$(?!zero\\b|at\\b)\\w+), (?P=a), (?P=b)\\naddiu (?P<stepped>(?!(?:(?P=owner_reg)|(?P=sumdest))\\b)\\$(?!zero\\b|at\\b)\\w+), (?P=sum), 0x10\\nsh (?P=stepped), 0x80\\((?P=sumdest)\\)\\nlw (?P<dest>\\$(?!zero\\b|at\\b)\\w+), 0x0\\((?P=owner_reg)\\)\\nlwc1 (?P<pair>\\$f\\w+?), %lo\\({low}\\)\\(\\$at\\)\\nlwc1 (?P=pair)f, %lo\\(D_(?P<pool_addr_seen>[0-9A-Fa-f]{8})\\)\\(\\$at\\)\\nswc1 (?P=pair), 0x44\\((?P=dest)\\)\\nswc1 (?P=pair)f, 0x40\\((?P=dest)\\)$"
+        },
+        {
+          "number_holds": "hex(pool_addr_seen) == hex({same:pool_addr})"
+        }
+      ],
+      "replace": "{lead}{prefix}{lead}*(f64 *)({owner} + 0x50) = *(f64 *)((u8 *){child} + 0x50);\n{middle}{lead}*(f64 *)({owner} + 0x40) = {same:pool};",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>extern u8 \\*(?:volatile )?@SAME:owner@;)$",
+      "replace": "{decl}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>extern void \\*@SAME:child@;)$",
+      "replace": "{decl}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "paired_nonzero_double_field_assignments"
+  }
+}
