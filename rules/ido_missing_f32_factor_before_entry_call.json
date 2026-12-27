@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ido_missing_f32_factor_before_entry_call",
+  "description": "Restore a missing 4.0f field store before a call when the target writes it through the same indexed entry pointer as the rate, byte flag, and threshold. Both preceding coefficient loads, their conversions, and the call delay-slot threshold store must agree with the C draft. IDO 5.3 -O2 -mips1 improved an N64 initializer from 903 to 593 on this store alone.",
+  "families": [
+    "ido_missing_f32_factor_before_entry_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1",
+        "mul.d",
+        "cvt.s.d",
+        "swc1",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<rate>M2C_FIELD\\((?P<entry>@IDENT@), f32 \\*, 0x54\\) = \\(f32\\) \\(\\(f64\\) M2C_FIELD\\((?P<owner>@IDENT@), f32 \\*, (?P<input>0x[0-9A-Fa-f]+)\\) \\* (?P<x>@IDENT@) \\* (?P<y>@IDENT@)\\);)(?P<tail>\\s*M2C_FIELD\\((?P=entry), s8 \\*, 2\\) = 0x10;\\s*M2C_FIELD\\((?P=entry), f32 \\*, 0x70\\) = \\(f32\\) (?P<threshold>@IDENT@);\\s*(?P<callee>@IDENT@)\\((?P=entry)\\);)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{entry} = \\({owner}->\\w+ \\* 0x[Aa]8\\) - 0x[Aa]8 \\+ \\w+;"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bM2C_FIELD\\({entry},[^,]+,\\s*(?:0x68|104)\\)"
+          }
+        },
+        {
+          "asm_matches": "^lui \\$at, %hi\\({x}\\)\\nlwc1 (?P<input>\\$f\\w+), {input}\\(\\$\\w+\\)\\nlwc1 (?P<x>\\$f\\w+)f, %lo\\({x}\\)\\(\\$at\\)\\nlwc1 (?P=x), %lo\\({x} \\+ 0x4\\)\\(\\$at\\)\\ncvt\\.d\\.s (?P<promoted>\\$f\\w+), (?P=input)\\nmul\\.d (?P<first>\\$f\\w+), (?P=promoted), (?P=x)\\nlui \\$at, %hi\\({y}\\)\\nlwc1 (?P<y>\\$f\\w+)f, %lo\\({y}\\)\\(\\$at\\)\\nlwc1 (?P=y), %lo\\({y} \\+ 0x4\\)\\(\\$at\\)\\nlui \\$at, \\(0x40800000 >> 16\\)\\nmul\\.d (?P<product>\\$f\\w+), (?P=first), (?P=y)\\nmtc1 \\$at, (?P<factor>\\$f\\w+)\\nlui \\$at, %hi\\({threshold}\\)\\nswc1 (?P=factor), 0x68\\(\\$a0\\)\\naddiu (?P<mode>\\$\\w+), \\$zero, 0x10\\ncvt\\.s\\.d (?P<rate>\\$f\\w+), (?P=product)\\nswc1 (?P=rate), 0x54\\(\\$a0\\)\\nlwc1 (?P<threshold>\\$f\\w+), %lo\\({threshold}\\)\\(\\$at\\)\\nsb (?P=mode), 0x2\\(\\$a0\\)\\njal {callee}\\nswc1 (?P=threshold), 0x70\\(\\$a0\\)$"
+        }
+      ],
+      "replace": "{lead}{rate}\n{lead}M2C_FIELD({entry}, f32 *, 0x68) = 4.0f;{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_missing_f32_factor_before_entry_call"
+  }
+}
