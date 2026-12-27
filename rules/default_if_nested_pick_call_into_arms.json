@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "default_if_nested_pick_call_into_arms",
+  "description": "Pushes a call taking a default-plus-nested-if/else-selected first argument (`n = A; if (c1) { if (c2) { n = B; } else { n = C; } } f(n, rest);`) into all three arms (`if (c1) { if (c2) { f(B, rest); } else { f(C, rest); } } else { f(A, rest); }`) when `n` is never read afterwards and does not appear in `rest`. Under KMC GCC 2.7.2 -O2 -g, keeping the call outside the branches lets GCC fold the inner selection into branchless `sltu; negu; andi; ori` instead of emitting the target's branches and cross-jumped `jal`. Case: `func_800211F0` (476 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **700 -> 200**.",
+  "families": [
+    "default_if_nested_pick_call_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<d>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*(?P<c2>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\([ \\t]*(?P=v)(?P<rest>(?:[ \\t]*,[^;{}\\n]*)?)\\)[ \\t]*;",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if {c1} {\n{lead}    if {c2} {\n{lead}        {f}({a}{rest});\n{lead}    } else {\n{lead}        {f}({b}{rest});\n{lead}    }\n{lead}} else {\n{lead}    {f}({d}{rest});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "default_if_nested_pick_call_into_arms"
+  }
+}
