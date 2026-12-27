@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "texrect_tail_cursor_global_reuse",
+  "description": "A straight-line `gSPTextureRectangle` three-packet sequence (`g = ptr; g2 = g + 1; ptr = g2; ... g3 = ptr++; g3->w0 = 0xF1000000; g3->w1 = ((u32)expr1 << 16) | ((u32)expr2 & 0xFFFF);`) where `g` is only live in block 0 so `local-alloc.c` gives `g` `$a2` before `global.c` allocates `y0`: reuse `g` at the trailing `0xF1000000` packet (`g = (T)(u32)expr1; g3->w1 = ((u16)(u32)g << 16) | (u16)(u32)expr2;`). Because `g` now spans block 0 and the tail block, `local-alloc.c` skips `g`, letting `global.c` allocate `y0` to `$a2`, `g` to `$a3` (also matching the tail conversion's `$a3`), and `g2` to `$t0`. Case: 248-instruction N64 texture-rectangle emitter (`func_80005964`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 65 -> 0 after `display_list_cursor_pair_explicit_step` (180 -> 0 from saved best).",
+  "families": [
+    "texrect_tail_cursor_global_reuse"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<ptr>@IDENT@);\\n(?P=lead)(?P<g2>@IDENT@)\\s*=\\s*(?P=g)\\s*\\+\\s*1;",
+      "present": true,
+      "replace": "{lead}{g} = {ptr};\n{lead}{g2} = {g} + 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g3>@IDENT@)\\s*=\\s*(?P<ptr2>@IDENT@)\\+\\+;\\n[ \\t]*(?P=g3)->(?P<w0>@IDENT@)\\s*=\\s*0xF1000000;\\n[ \\t]*(?P=g3)->(?P<w1>@IDENT@)\\s*=\\s*\\(\\s*\\(u32\\)\\s*(?P<e1>\\([^;{}]+?\\))\\s*<<\\s*16\\s*\\)\\s*\\|\\s*\\(\\s*\\(u32\\)\\s*(?P<e2>\\([^;{}]+?\\))\\s*&\\s*0xFFFF\\s*\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g3",
+            "type": "(?P<gtype>\\w+ \\*)"
+          }
+        }
+      ],
+      "replace": "{lead}{g3} = {ptr2}++; {g3}->{w0} = 0xF1000000; {same:g} = ({type_of:gtype})(u32){e1}; {g3}->{w1} = ((u16)(u32){same:g} << 16) | (u16)(u32){e2};"
+    }
+  ],
+  "children": {
+    "all": "texrect_tail_cursor_global_reuse",
+    "require_all_sites": true
+  }
+}
