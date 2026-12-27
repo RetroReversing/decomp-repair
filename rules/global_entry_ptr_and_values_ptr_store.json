@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "global_entry_ptr_and_values_ptr_store",
+  "description": "When an unrolled element-0 access (`dst = base->arr[0].fld;`) is followed by a loop reading `dst = base->arr[idx].fld;` and zeroing `base->vals[idx] = 0;` in the `else` arm, KMC GCC 2.7.2 (`-O2 -g`) can place the base global pointer in `$a0` instead of `$a1`, the indexed element pointer in `$v0` instead of `$a0`, and emit `addu $v0, base, off` instead of `addu $v0, off, base`. Staging a shared element pointer local (`__typeof__(&base->arr[0]) _e;`, assigned before both reads) together with pointer-offset form for the `else` store (`*(base->vals + idx) = 0;`) flips both the allocation and the `addu` operand order. Case: rainbow-six func_8002A98C (66 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 25 -> 5 -> 0 (each half alone: 5 and 25).",
+  "families": [
+    "global_entry_ptr_and_values_ptr_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 115,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "sh",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<dlead>^[ \\t]*)(?P<dstmt>(?:s32|u32|s16|u16|s8|u8|f32|@IDENT@)[ \\t]+\\**@IDENT@;[ \\t]*\\n)(?P<dmid>[\\s\\S]*?)(?P<lead>^[ \\t]*)(?P<dst>@IDENT@) = (?P<base>@IDENT@)->(?P<arr>@IDENT@)\\[0\\]\\.(?P<fld>@IDENT@);(?P<mid>[\\s\\S]*?)(?P<ll>^[ \\t]*)(?P=dst) = (?P=base)->(?P=arr)\\[(?P<idx>[^\\]\\n]+)\\]\\.(?P=fld);(?P<tail>[\\s\\S]*?)(?P<el>^[ \\t]*)(?P=base)->(?P<vals>@IDENT@)\\[(?P=idx)\\] = 0;",
+      "where": [
+        {
+          "asm_matches": "(?i)addu\\s+\\$a0,\\s*\\$a1,\\s*\\$s\\d+[\\s\\S]*?addu\\s+\\$v0,\\s*\\$s\\d+,\\s*\\$a1"
+        }
+      ],
+      "replace": "{dlead}{dstmt}{dlead}__typeof__(&{base}->{arr}[0]) _e;\n{dmid}{lead}_e = &{base}->{arr}[0];\n{lead}{dst} = _e->{fld};{mid}{ll}_e = &{base}->{arr}[{idx}];\n{ll}{dst} = _e->{fld};{tail}{el}*({base}->{vals} + {idx}) = 0;"
+    }
+  ],
+  "children": {
+    "all": "global_entry_ptr_and_values_ptr_store"
+  }
+}
