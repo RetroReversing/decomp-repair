@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "second_zeroed_loop_float_cleared_after_loop",
+  "description": "Two float locals zeroed one after the other above a `for` loop, `a = 0.0f; for (t = 0.0f; t < n; t += s, .., a += d) { .. }`, only register rows left: the target zeroes `a`'s register, copies it to `t`'s (`mtc1 $zero, $fs3; mov.s $fs2, $fs3`) and tests the copy's source (`c.lt.s $fs3, ..`), ours the other way round. cse.c (`make_regs_eqv`) reads both through the one whose last use comes later, and `t`'s is the loop's bottom test, after `a`'s step; the references that go with it decide the order global.c hands out the saved float registers. The first local cleared again after the loop, `a = 0.0f;`, is a dead store that flow deletes, but it is `a`'s last use when cse reads it, so `a` is the source. No instruction comes of it. Offered when the target copies a zeroed float register and the function never says `a` after the loop. Case: a 1428-instruction N64 effect-slot updater's spiral arm, 65 -> 0 (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "second_zeroed_loop_float_cleared_after_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<z>0\\.0f?|0);(?P<gap>[ \\t]*\\n[ \\t]*)for \\((?P<t>@IDENT@) = (?P<z2>0\\.0f?|0);(?P<head>[^{};\\n]*;[^{};\\n]*)\\)[ \\t]*\\{(?P<body>@BODY@)\\}(?P<nl>[ \\t]*\\n)(?=[ \\t]*\\}(?![\\s\\S]*?\\b(?P=a)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<r>\\$f\\w+)\\n[\\s\\S]*?^mov\\.s \\$f\\w+, (?P=r)\\nc\\.lt\\.s (?P=r), \\$f\\w+$"
+        }
+      ],
+      "replace": "{lead}{a} = {z};{gap}for ({t} = {z2};{head}) {{body}}{nl}{lead}{a} = {z};\n"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "second_zeroed_loop_float_cleared_after_loop",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
