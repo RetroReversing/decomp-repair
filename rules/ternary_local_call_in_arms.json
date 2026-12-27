@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "ternary_local_call_in_arms",
+  "description": "A local assigned a ternary expression and passed straight to the next statement's call (`v = (C) ? A : B; f(.., v, ..);`), with `v` never read afterwards, written as the call in both arms of an `if`/`else`: `if (C) { f(.., A, ..); } else { f(.., B, ..); }`. Sibling of `literal_choice_call_in_arms` for ternary assignments. KMC GCC 2.7.2 -O2 cross-jumps the identical call tails while keeping the true arm's argument load in the `beqz` delay slot and loading the false arm's argument on the out-of-line branch. Case: `func_802383BC_code_80232010` in tarzan (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 620 -> 0 (byte-identical).",
+  "families": [
+    "ternary_local_call_in_arms",
+    "ternary_local_call_in_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\((?P<c>[^;{}?:\\n]+)\\)\\s*\\?\\s*(?P<a>[^;{}?:\\n]+?)\\s*:\\s*(?P<b>[^;{}?:\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P=v)(?P<tail>(?:,[^;{}]*)?)\\)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {callee}({head}{a:strip}{tail});\n{lead}} else {\n{lead}    {callee}({head}{b:strip}{tail});\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<c>[^;{}?:()\\n]+)\\s*\\?\\s*(?P<a>[^;{}?:\\n]+?)\\s*:\\s*(?P<b>[^;{}?:\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P=v)(?P<tail>(?:,[^;{}]*)?)\\)\\s*;(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {callee}({head}{a:strip}{tail});\n{lead}} else {\n{lead}    {callee}({head}{b:strip}{tail});\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ternary_local_call_in_arms",
+    "each": {
+      "family": "ternary_local_call_in_arms_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
