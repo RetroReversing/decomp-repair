@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ido_zero_store_pair_then_crossed_constants",
+  "description": "IDO -g3 -O2: two zero stores through one base and then two constant stores, which the target makes as `sw $zero; sw $zero; li $tA, a; li $tB, b; sw $tB; sw $tA` (the constants loaded after the zeros, stored the other way round). Plain stores let the scheduler hoist both `li` above the zeros, and separate lines keep the constants' store order. The zero stores and one constant store go through volatile lvalues (the record's fields were volatile), and the two constant stores share one line, the target's second store written first (as1 reverses a line's stores). IDO has no __typeof__, so the type is written into the cast. golden-nugget-64 func_80017DC4, ido-7.1 -g3 -O2 -mips2: m2c's draft 410 -> 0; volatile on the zeros alone 60, the pair on separate lines 20-30. The target's constant stores must be at the offsets of the two constant statements in their written order (m2c writes the target's store order).",
+  "families": [
+    "ido_zero_store_pair_then_crossed_constants",
+    "ido_zero_store_pair_then_crossed_constants_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<b>@IDENT@), (?P<t1>\\w+) \\*, (?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = 0;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=b), (?P<t2>\\w+) \\*, (?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = 0;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=b), (?P<t3>\\w+) \\*, (?P<k3>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = (?P<c3>-?(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=b), (?P<t4>\\w+) \\*, (?P<k4>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = (?P<c4>-?(?:0[xX][0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "asm_matches": "^sw \\$zero, 0x\\w+\\((?P<p>\\$\\w+)\\)\\nsw \\$zero, 0x\\w+\\((?P=p)\\)\\naddiu (?P<x>\\$t\\d), \\$zero, -?0x\\w+\\naddiu (?P<y>\\$t\\d), \\$zero, -?0x\\w+\\nsw (?P=y), {k3}\\((?P=p)\\)\\nsw (?P=x), {k4}\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({b}, volatile {t1} *, {k1}) = 0;\n{lead}M2C_FIELD({b}, volatile {t2} *, {k2}) = 0;\n{lead}M2C_FIELD({b}, {t4} *, {k4}) = {c4}; M2C_FIELD({b}, volatile {t3} *, {k3}) = {c3};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t1>\\w+) \\*\\)\\((?P<b>@IDENT@) \\+ (?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = 0;[ \\t]*\\n[ \\t]*\\*\\((?P<t2>\\w+) \\*\\)\\((?P=b) \\+ (?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = 0;[ \\t]*\\n[ \\t]*\\*\\((?P<t3>\\w+) \\*\\)\\((?P=b) \\+ (?P<k3>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = (?P<c3>-?(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*\\*\\((?P<t4>\\w+) \\*\\)\\((?P=b) \\+ (?P<k4>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = (?P<c4>-?(?:0[xX][0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "asm_matches": "^sw \\$zero, 0x\\w+\\((?P<p>\\$\\w+)\\)\\nsw \\$zero, 0x\\w+\\((?P=p)\\)\\naddiu (?P<x>\\$t\\d), \\$zero, -?0x\\w+\\naddiu (?P<y>\\$t\\d), \\$zero, -?0x\\w+\\nsw (?P=y), {k3}\\((?P=p)\\)\\nsw (?P=x), {k4}\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{lead}*(volatile {t1} *)({b} + {k1}) = 0;\n{lead}*(volatile {t2} *)({b} + {k2}) = 0;\n{lead}*({t4} *)({b} + {k4}) = {c4}; *(volatile {t3} *)({b} + {k3}) = {c3};"
+    }
+  ],
+  "children": {
+    "all": "ido_zero_store_pair_then_crossed_constants",
+    "each": {
+      "family": "ido_zero_store_pair_then_crossed_constants_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
