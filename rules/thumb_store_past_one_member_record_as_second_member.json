@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_store_past_one_member_record_as_second_member",
+  "description": "A draft that names a one-halfword record, `extern struct { u16 value; } D_x;`, and writes the halfword after it as `*(volatile u16 *) (D_x.value + 2) = v;`: that adds 2 to the value held there, not to the address. Written as the second halfword of the record, `((u16 *) &D_x)[1] = v;`, which stores through the base register the first member's store already holds (`strh r3, [r1, #2]`). Case: a 34-instruction GBA state reset (agbcc -mthumb-interwork -O2), 5 -> 0 after typed_draft and constant_store_chain.",
+  "families": [
+    "thumb_store_past_one_member_record_as_second_member"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?:volatile[ \\t]+)?u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<g>D_[0-9A-F]{8})\\.value[ \\t]*\\+[ \\t]*2[ \\t]*\\)",
+      "replace": "((u16 *) &{g})[1]"
+    }
+  ],
+  "children": {
+    "all": "thumb_store_past_one_member_record_as_second_member"
+  }
+}
