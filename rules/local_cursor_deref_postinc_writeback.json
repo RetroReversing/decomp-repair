@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "local_cursor_deref_postinc_writeback",
+  "description": "A local stream cursor read with m2c's separate byte-cast advance written back to a record field or global (`DST = (s32) *p; CUR = (T *) ((s8 *) p + 2);`, also `+ 4` or `p + 1`), rewritten to post-increment the local cursor and write it back directly (`DST = (s32) *p++; CUR = p;`). Keeps the local cursor separate instead of folding into `*CUR++` (which scores worse on KMC GCC 2.7.2 -O2 -g). Case: rampage2 func_80024BC4 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g, 20 insns): 25 -> 0; adjacent sibling func_80024C14 (32-bit word step +4): 0.",
+  "families": [
+    "local_cursor_deref_postinc_writeback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;=\\n]+?) = (?P<cast>\\([su](?:8|16|32)\\)\\s*)?\\*(?P<p>@IDENT@);[ \\t]*\\n[ \\t]*(?!(?P=dst)[ \\t]*=)(?P<cur>[^;=\\n]+?) = (?:\\([^()\\n]+\\)\\s*)?\\((?:\\([su]8\\s*\\*\\)|\\(char\\s*\\*\\))\\s*(?P=p)\\s*\\+\\s*(?:1|2|4|0x[124])\\);(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{lead}{dst} = {cast}*{p}++;\n{lead}{cur} = {p};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;=\\n]+?) = (?P<cast>\\([su](?:8|16|32)\\)\\s*)?\\*(?P<p>@IDENT@);[ \\t]*\\n[ \\t]*(?!(?P=dst)[ \\t]*=)(?P<cur>[^;=\\n]+?) = (?P=p) \\+ 1;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{lead}{dst} = {cast}*{p}++;\n{lead}{cur} = {p};"
+    }
+  ],
+  "children": {
+    "all": "local_cursor_deref_postinc_writeback"
+  }
+}
