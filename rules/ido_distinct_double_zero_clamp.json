@@ -8,7 +8,7 @@
     "mips"
   ],
   "order": 66,
-  "description": "Write the later clamp comparison and zero store with float literals where IDO materializes a fresh double zero pair after an earlier double sign test. The compared and assigned field is double, so both literals still denote the same double zero. The target must compare the reloaded pair against the later zero and store that zero into the same member. The existing distinct-double-zero return rule covers an early return instead. Case: a 59-instruction N64 state update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 700 to 0 after correcting the call and sharing the flags base pointer. Also spell both late zero comparisons as float literals when an ordered pair of comparisons shares a later zero register distinct from the original one. IDO 5.3 -O2 -mips1, 380 to 0 on a 43-instruction arithmetic wrapper.",
+  "description": "Write the later clamp comparison and zero store with float literals where IDO materializes a fresh double zero pair after an earlier double sign test. The compared and assigned field is double, so both literals still denote the same double zero. The target must compare the reloaded pair against the later zero and store that zero into the same member. The existing distinct-double-zero return rule covers an early return instead. Case: a 59-instruction N64 state update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 700 to 0 after correcting the call and sharing the flags base pointer. Also spell both late zero comparisons as float literals when an ordered pair of comparisons shares a later zero register distinct from the original one. IDO 5.3 -O2 -mips1, 380 to 0 on a 43-instruction arithmetic wrapper. A typed double-pointer fallback can likewise use a float zero literal when the target materializes a new double-zero pair for the store and reloads the same pointer to return. IDO 5.3 -O2 -mips1, 210 to 0 in a 136-instruction accumulator.",
   "gate": [
     {
       "asm_has": [
@@ -80,6 +80,21 @@
         }
       ],
       "replace": "{head}0.0f{mid}0.0f{end}"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<typed>\\b(?:f64|double)[ \\t]*\\*[ \\t]*(?P<value>@PARAM1@))(?=[ \\t]*,)",
+      "present": true,
+      "replace": "{typed}"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*if \\(\\w+[ \\t]*<[ \\t]*0\\.[0-9]*[1-9][0-9]*\\)[ \\t]*\\{\\s*\\*[ \\t]*(?P<p>@SAME:value@)[ \\t]*=[ \\t]*)0\\.0(?P<tail>;\\s*\\}\\s*\\}\\s*return[ \\t]+\\*[ \\t]*(?P=p);)",
+      "where": [
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<early>\\$f\\w+)f\\nmtc1 \\$zero, (?P=early)$[\\s\\S]*?^c\\.lt\\.d \\$f\\w+, (?P=early)$[\\s\\S]*?^c\\.lt\\.d \\$fv0, \\$f\\w+\\nnop\\nbc1f (?P<done>\\.L\\w+)\\nnop\\nmtc1 \\$zero, (?!(?P=early)f)(?P<late>\\$f\\w+)f\\nmtc1 \\$zero, (?P=late)\\nswc1 (?P=late)f, (?:0x0)?\\(\\$a1\\)\\nswc1 (?P=late), 0x4\\(\\$a1\\)\\nlwc1 \\$fv1, 0x4\\(\\$a1\\)\\nlwc1 \\$fv1f, (?:0x0)?\\(\\$a1\\)\\nnop\\n(?P=done):\\njr \\$ra\\nmov\\.d \\$fv0, \\$fv1$"
+        }
+      ],
+      "replace": "{head}0.0f{tail}"
     }
   ],
   "children": {
