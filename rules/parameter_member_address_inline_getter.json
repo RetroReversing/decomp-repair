@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "parameter_member_address_inline_getter",
+  "description": "A local set to a member's address in the object a parameter points at, `q = (T *)(p + 0x48);`, computed by an inline getter: `q = (T *) __member_at(p, 0x48);`. The inline's result register is tied to the parameter's own saved register, so the target steps that register in place (`addiu $s0, $s0, 0x48`, which the rule asks for) where the plain sum takes a new one. Case: an N64 visibility test (SN GCC 2.8.1, -G0 -mips3 -O2 -mfp32): 1046 -> 0.",
+  "families": ["parameter_member_address_inline_getter"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![.>])\\b(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<cast>\\([ \\t]*@IDENT@[ \\t]*\\*[ \\t]*\\))[ \\t]*\\([ \\t]*(?P<p>@PARAM0@|@PARAM1@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {"declared_as": {"group": "p", "type": "(?:u8|s8|char|unsigned char|signed char) \\*"}},
+        {"asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), {k}$"}
+      ],
+      "replace": "{v} = {cast} __member_at((char *) {p}, {k});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__member_at\\s*\\(",
+    "text": "static __inline__ char *__member_at(char *base, int offset) { return base + offset; }\n"
+  },
+  "children": {"all": "parameter_member_address_inline_getter"}
+}
