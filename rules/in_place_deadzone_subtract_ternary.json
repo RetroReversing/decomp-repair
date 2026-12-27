@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "in_place_deadzone_subtract_ternary",
+  "description": "Splits a symmetric float deadzone ternary into an in-place compound update followed by a zero clamp ternary (`if (x > 0.0f) { x = (x - D > 0.0f) ? (x - D) : 0.0f; } else { x = (x + D < 0.0f) ? (x + D) : 0.0f; }` -> `if (x > 0.0f) { x -= D; x = (x > 0.0f) ? x : 0.0f; } else { x += D; x = (x < 0.0f) ? x : 0.0f; }`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), updating the float in place before the compare yields the target's `sub.s`/`add.s` then `c.lt.s` + `bc1f` + `mov.s` schedule instead of evaluating the offset expression twice (`875 -> 225` on a 581-instruction N64 cursor-input function).",
+  "families": [
+    "in_place_deadzone_subtract_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 170,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "add.s",
+        "c.lt.s",
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<x>@IDENT@) > 0\\.0f\\) \\{\\n(?P<ind2>[ \\t]*)(?P=x) = \\((?P=x) - (?P<d>[0-9]+\\.[0-9]+f) > 0\\.0f\\) \\? \\((?P=x) - (?P=d)\\) : 0\\.0f;\\n(?P=ind)\\} else \\{\\n(?P=ind2)(?P=x) = \\((?P=x) \\+ (?P=d) < 0\\.0f\\) \\? \\((?P=x) \\+ (?P=d)\\) : 0\\.0f;\\n(?P=ind)\\}",
+      "required": true,
+      "replace": "{ind}if ({x} > 0.0f) {\n{ind2}{x} -= {d};\n{ind2}{x} = ({x} > 0.0f) ? {x} : 0.0f;\n{ind}} else {\n{ind2}{x} += {d};\n{ind2}{x} = ({x} < 0.0f) ? {x} : 0.0f;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "in_place_deadzone_subtract_ternary"
+  }
+}
