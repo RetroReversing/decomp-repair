@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_zero_index_guard_do_while_to_while",
+  "description": "A sentinel scan from a zeroed index whose guard reads the first element by its folded constant subscript, `i = 0; if (T[2] != S) { do { i++; } while (T[(i + 1) * 2] != S); }`, written as the `while` it came from, `i = 0; while (T[(i + 1) * 2] != S) { i++; }`. agbcc copies the while's exit test above the loop and folds the index to 0; the hand-guarded do-while gives the table's address another register and lacks the copy of it the loop uses. The loop's body is only the step. Case: a GBA palette-cycle step of 98 instructions (agbcc -mthumb-interwork -O2): 410 -> 0.",
+  "families": [
+    "thumb_zero_index_guard_do_while_to_while"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<x>\\*?@IDENT@) = 0;[ \\t]*\\n[ \\t]*if\\s*\\((?P<t>@IDENT@)\\[\\d{1,6}\\](?:\\[\\d{1,6}\\])? != (?P<v>[\\w-]+)\\)\\s*\\{\\s*do\\s*\\{\\s*(?P<step>(?:(?P=x)\\+\\+|\\+\\+(?P=x)|(?P=x) \\+= 1|(?P=x) = (?P=x) \\+ 1);)\\s*\\}\\s*while\\s*\\((?P=t)(?P<sub>(?:\\[(?=[^;{}\\n]*(?<![\\w])(?P=x)(?![\\w]))[^;{}\\n]*?\\])(?:\\[\\d{1,6}\\])?) != (?P=v)\\);\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}{x} = 0;\n{lead}while ({t}{sub} != {v}) {\n{lead}    {step}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_zero_index_guard_do_while_to_while"
+  }
+}
