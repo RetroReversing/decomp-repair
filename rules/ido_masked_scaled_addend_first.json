@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "ido_masked_scaled_addend_first",
+  "description": "Exchange the source operands of a two-term double sum whose machine add.d uses the scaled masked integer first. IDO 5.3 -O2 -mips1 emitted the opposite machine order from the written source order for this nested expression. The typed near-match scored 5; putting the converted unsigned table word first in C scored 0. Both terms are finite because they start as integers and the multiplier is a bounded decimal literal.",
+  "families": [
+    "ido_masked_scaled_addend_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d",
+        "add.d",
+        "cvt.d.w",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<prefix>\\(s32\\)\\s*\\(\\s*)(?P<scaled>\\(f64\\)\\s*\\(s32\\)\\s*\\(\\s*\\(\\s*@IDENT@\\s*\\(\\s*\\)\\s*\\+\\s*\\(u32\\)\\s*@IDENT@\\s*\\)\\s*&\\s*0[xX][0-9a-fA-F]{1,7}\\s*\\)\\s*\\*\\s*[0-9]{1,8}\\.[0-9]{1,8})\\s*\\+\\s*(?P<term>\\(f64\\)\\s*(?P<table>@IDENT@)\\.(?P<member>@IDENT@)\\s*\\[\\s*@IDENT@\\s*\\])(?=\\s*\\))",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "table",
+            "member": "member",
+            "type": "u32 \\[[1-9][0-9]*\\]"
+          }
+        },
+        {
+          "asm_matches": "^mul\\.d (?P<product>\\$f\\w+), \\$f\\w+, \\$f\\w+\\nlui [^\\n]+\\nbgez \\$\\w+, (?P<join>\\.L\\w+)\\ncvt\\.d\\.w [^\\n]+\\nmtc1 [^\\n]+\\nmtc1 [^\\n]+\\nnop\\nadd\\.d [^\\n]+\\n(?P=join):\\nadd\\.d \\$f\\w+, (?P=product), \\$f\\w+$"
+        }
+      ],
+      "replace": "{prefix}{term}\n            + {scaled}"
+    }
+  ],
+  "children": {
+    "all": "ido_masked_scaled_addend_first"
+  }
+}
