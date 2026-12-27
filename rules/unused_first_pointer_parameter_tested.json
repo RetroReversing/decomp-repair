@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "unused_first_pointer_parameter_tested",
+  "description": "IDO: a function whose target reads through $a1, never writes $a1 and never homes $a0 (`sw $a0, F($sp)`), drafted with one pointer parameter named arg1 (m2c names parameters by register, so the unread first one is missing) or with an arg0 the body never names: the source had an unused first parameter, kept out of its home by an empty test, `void f(void *arg0, T *arg1) { if (arg0) {} ... }`. Without the test IDO -O2 stores the unused $a0 to its home in a non-leaf function (110 against the target); uopt drops the empty branch and emits nothing (the test is scaffolding for whatever the original read arg0 with). Case: golden-nugget-64 func_800154F0 (ido-7.1 -O2 -mips2, a three-load chain passed to a call; callers pass f(p, p)), 5 -> 0.",
+  "families": [
+    "unused_first_pointer_parameter_tested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<![\\w\\s,*])\\s*(?P<type>(?:const\\s+)?@IDENT@\\s*\\*+)\\s*arg1\\s*\\Z",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^sw \\$a0, )(?![\\s\\S]*^\\S+ \\$a1, )[\\s\\S]*\\(\\$a1\\)$"
+        }
+      ],
+      "replace": "void *arg0, {type:strip} arg1"
+    },
+    {
+      "match": "^(?P<open>\\{[ \\t]*\\n)(?P<ind>[ \\t]+)(?P<rest>\\S[\\s\\S]*\\Z)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^sw \\$a0, )(?![\\s\\S]*^\\S+ \\$a1, )[\\s\\S]*\\(\\$a1\\)$"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "arg0"
+          }
+        }
+      ],
+      "replace": "{open}{ind}if (arg0) {}\n{ind}{rest}"
+    }
+  ],
+  "children": {
+    "all": "unused_first_pointer_parameter_tested"
+  }
+}
