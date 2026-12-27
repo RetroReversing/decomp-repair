@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "swap_temp_reuse_for_return",
+  "description": "After swapping two locals through a temporary (`if (...) { t = lo; lo = hi; hi = t; }`) immediately followed by `return` reading `hi` twice (such as `return (s16) (hi - ((s16) (hi - lo) >> 1));`), copy `hi` back into the swap temp before the return and read `t` in the return expression (`t = hi; return ... t ... t ...;`). In KMC GCC 2.7.2 -O2, reusing the swap temp gives a 3-pseudo allocation that preserves the redundant `move $v1, $v0` copy after the swap and in the branch delay slot. Case: rampage2 `func_8002220C` (20 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 225 -> 0.",
+  "families": [
+    "swap_temp_reuse_for_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<head>(?P<lead>[ \\t]*)if\\s*\\([^;\\n{}]+\\)\\s*\\{\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<a>@IDENT@)\\s*;\\s*(?P=a)\\s*=\\s*(?P<b>@IDENT@)\\s*;\\s*(?P=b)\\s*=\\s*(?P=t)\\s*;\\s*\\})\\s*\\n(?P=lead)return\\s+(?P<pre>[^;\\n]*?)\\b(?P=b)\\b(?P<mid>[^;\\n]*?)\\b(?P=b)\\b(?P<post>[^;\\n]*);",
+      "replace": "{head}\n{lead}{t} = {b};\n{lead}return {pre}{t}{mid}{t}{post};"
+    }
+  ]
+}
