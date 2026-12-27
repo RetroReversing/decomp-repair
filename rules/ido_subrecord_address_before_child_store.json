@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ido_subrecord_address_before_child_store",
+  "description": "Stage a typed owner subrecord address before assigning its child to a sibling pointer global, while keeping the field read and child store after the global assignment. Require target liveness showing the owner as base for the subrecord and child, then the same child in the store. IDO 5.3 -O2 -mips1: 295 to 0 on a 20-instruction N64 state transition.",
+  "families": [
+    "ido_subrecord_address_before_child_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 79,
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]*)(?P<store>(?P<child>@IDENT@)[ \\t]*=[ \\t]*(?P<owner>@IDENT@)[ \\t]*->[ \\t]*@IDENT@[ \\t]*;)[ \\t]*\\n[ \\t]*(?P<address>(?P<sub>(?!(?P=child)\\b|(?P=owner)\\b)@IDENT@)[ \\t]*=[ \\t]*&(?P=owner)[ \\t]*->[ \\t]*@IDENT@[ \\t]*;)[ \\t]*\\n(?P<tail>[ \\t]*(?P=child)[ \\t]*->[ \\t]*@IDENT@[ \\t]*=[ \\t]*(?P=sub)[ \\t]*->[ \\t]*@IDENT@[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "child",
+            "from": [
+              "owner",
+              "sub"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "owner",
+            "type": "(?:struct )?[A-Za-z_]\\w* \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "sub",
+            "type": "(?:struct )?[A-Za-z_]\\w* \\*"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<owner>\\$\\w+), (?:0x0|0)?\\(\\$\\w+\\)\nlui (?P<slot>\\$\\w+), [^\\n]+\nlw (?P<child>\\$\\w+), (?:0x[cC]|12)\\((?P=owner)\\)\naddiu (?P=slot), (?P=slot), [^\\n]+\naddiu (?P<sub>\\$\\w+), (?P=owner), (?:0x120|288)\nsw (?P=child), (?:0x0|0)?\\((?P=slot)\\)\nlw (?P<word>\\$\\w+), (?:0x8|8)\\((?P=sub)\\)\nlui (?!((?P=word)|(?P=child))\\b)\\$\\w+, [^\\n]+\nsw (?P=word), (?:0x1[cC]|28)\\((?P=child)\\)$"
+        }
+      ],
+      "replace": "{indent}{address}\n{indent}{store}\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_subrecord_address_before_child_store"
+  }
+}
