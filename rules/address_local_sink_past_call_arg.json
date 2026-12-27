@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "address_local_sink_past_call_arg",
+  "description": "A local holding a symbol's address (`p = (T *)&SYM;` or `p = &SYM;`), set above an optional unrelated statement and a call that passes `p` as an argument: pass `&SYM` directly in that call and sink `p = ...;` past the call. Under KMC GCC 2.7.2 `-O2 -g` this lets the compiler hoist a large constant argument (`lui`/`ori`) earlier instead of keeping it after the local's address setup (rampage2 `func_800242C0`: 120 -> 0).",
+  "families": [
+    "address_local_sink_past_call_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 84,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<set>[ \\t]*(?P<p>@IDENT@) = (?:\\([^;{}()]*\\*\\) ?)?&(?P<sym>@IDENT@);[ \\t]*\\n)(?P<mid>[ \\t]*[^;{}]+;[ \\t]*\\n)(?P<call_lead>[ \\t]*)(?P<callee>@IDENT@)\\((?P<pre>(?:[^;{}()]*, )?)(?P=p)(?P<post>(?:, [^;{}()]*)?)\\);[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{mid}{call_lead}{callee}({pre}&{sym}{post});\n{set}"
+    },
+    {
+      "match": "^(?P<set>[ \\t]*(?P<p>@IDENT@) = (?:\\([^;{}()]*\\*\\) ?)?&(?P<sym>@IDENT@);[ \\t]*\\n)(?P<call_lead>[ \\t]*)(?P<callee>@IDENT@)\\((?P<pre>(?:[^;{}()]*, )?)(?P=p)(?P<post>(?:, [^;{}()]*)?)\\);[ \\t]*\\n",
+      "replace": "{call_lead}{callee}({pre}&{sym}{post});\n{set}"
+    }
+  ],
+  "children": {
+    "all": "address_local_sink_past_call_arg"
+  }
+}
