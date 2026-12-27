@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "ido_stage_double_project_inputs",
+  "families": [
+    "ido_stage_double_project_inputs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "description": "Stage the converted scale, half-turn product, and normalized angle as double locals in a typed geometry update. Place the converted scale before the live double delta and the output locals last so the target frame keeps the delta at 0x40 and the result pointers at 0x28 and 0x20. The target must pass the converted float and the normalizer result as outgoing double arguments at 0x10. Case: IDO 5.3 -O2 -mips1, 62-instruction N64 geometry update, typed 165 to 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)f64 (?P<delta>(?!(?:speed|half|normalized)\\b)@IDENT@);\\n(?P=lead)f64 (?P<x>(?!(?:speed|half|normalized)\\b)@IDENT@);\\n(?P=lead)f64 (?P<z>(?!(?:speed|half|normalized)\\b)@IDENT@);\\n\\n(?P=lead)(?P=delta) = (?P<compute>(?!(?:speed|half|normalized)\\b)@IDENT@)\\((?P<a>(?!(?:speed|half|normalized)\\b)@IDENT@), (?P<b>(?!(?:speed|half|normalized)\\b)@IDENT@), (?P<scale_source>(?P<object>(?!(?:speed|half|normalized)\\b)@IDENT@)->(?P<params>@IDENT@))->(?P<factor>@IDENT@)\\);\\n(?P=lead)(?P<project>(?!(?:speed|half|normalized)\\b)@IDENT@)\\(&(?P=x), &(?P=z), (?P=b), (?P<wrap>(?!(?:speed|half|normalized)\\b)@IDENT@)\\((?P=object)->(?P<angle>@IDENT@) \\+ (?P=delta) \\* 0\\.5\\)\\);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "scale_source",
+            "member": "factor",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f64"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b(?:speed|half|normalized)\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x50\\n[\\s\\S]*?^cvt\\.d\\.s (?P<factor_fp>\\$f\\w+), \\$f\\w+\\nswc1 (?P=factor_fp), 0x14\\(\\$sp\\)\\njal {compute}\\nswc1 (?P=factor_fp)f, 0x10\\(\\$sp\\)\\n[\\s\\S]*?^swc1 (?P<delta_fp>\\$f\\w+), 0x44\\(\\$sp\\)\\nswc1 (?P=delta_fp)f, 0x40\\(\\$sp\\)\\njal {wrap}\\nadd\\.d \\$f\\w+, \\$f\\w+, \\$f\\w+\\nlw \\$a2, 0x60\\(\\$sp\\)\\nlw \\$a3, 0x64\\(\\$sp\\)\\naddiu \\$a0, \\$sp, 0x28\\naddiu \\$a1, \\$sp, 0x20\\nswc1 (?P<norm>\\$f\\w+?)f, 0x10\\(\\$sp\\)\\njal {project}\\nswc1 (?P=norm), 0x14\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}f64 speed;\n{lead}f64 {delta};\n{lead}f64 half;\n{lead}f64 normalized;\n{lead}f64 {x};\n{lead}f64 {z};\n\n{lead}speed = {object}->{params}->{factor};\n{lead}{delta} = {compute}({a}, {b}, speed);\n{lead}half = {delta} * 0.5;\n{lead}normalized = {wrap}({object}->{angle} + half);\n{lead}{project}(&{x}, &{z}, {b}, normalized);"
+    }
+  ],
+  "children": {
+    "all": "ido_stage_double_project_inputs"
+  }
+}
