@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "staged_byte_member_mask_or_compound",
+  "families": [
+    "staged_byte_member_mask_or_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "description": "Use two direct compound writes for an ordinary first-byte record member when the target loads the member once and carries the masked value from the first store into the OR and second store. Require a dead, non-addressed stage local and both writes to the same indexed record. Verified under IDO 5.3 on a typed N64 initializer: 333 to 0.",
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<record>\\btypedef\\s+struct\\s+@IDENT@\\s*\\{\\s*u8\\s+(?P<field>@IDENT@)\\s*;\\s*@BODY@\\}\\s*(?P<record_type>@IDENT@)\\s*;)",
+      "replace": "{record}",
+      "required": true,
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<array>^[ \\t]*extern[ \\t]+@SAME:record_type@[ \\t]+(?P<table>@IDENT@)[ \\t]*\\[[ \\t]*\\][ \\t]*;)",
+      "replace": "{array}",
+      "required": true,
+      "present": true
+    },
+    {
+      "match": "(?P<opening>\\{[ \\t]*\\n)[ \\t]*u8[ \\t]+(?P<tmp>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<entry>[ \\t]*@SAME:record_type@\\s*\\*\\s*(?P<obj>@IDENT@)\\s*=\\s*&@SAME:table@\\[\\s*(?P<owner>@IDENT@)->@IDENT@\\s*-\\s*1\\s*\\]\\s*;[ \\t]*\\n[ \\t]*\\n)(?P<i>[ \\t]*)(?P=tmp)\\s*=\\s*(?P=obj)->@SAME:field@\\s*&\\s*(?P<mask>0[xX][0-9A-Fa-f]+)\\s*;\\n(?P=i)(?P=obj)->@SAME:field@\\s*=\\s*(?P=tmp)\\s*;\\n(?P=i)(?P=obj)->@SAME:field@\\s*=\\s*(?P=tmp)\\s*\\|\\s*(?P<bits>0[xX][0-9A-Fa-f]+)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "tmp",
+            "from": [
+              "obj",
+              "owner"
+            ]
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![.>])\\b{tmp}\\b|\\b(?:volatile|goto|asm|__asm__)\\b|^[ \\t]*#"
+          }
+        },
+        {
+          "asm_matches": "(?i)^addiu (?P<base>\\$\\w+), (?P=base), %lo\\({same:table}\\)\\naddu (?P<entry_reg>\\$\\w+), \\$\\w+, (?P=base)\\nlbu (?P<value>\\$\\w+), (?:0x0|0)?\\((?P=entry_reg)\\)\\n(?:lui (?!(?P=value),|(?P=entry_reg),)\\$\\w+, [^\\n]+\\n)?andi (?P<masked>\\$\\w+), (?P=value), {mask}\\nsb (?P=masked), (?:0x0|0)?\\((?P=entry_reg)\\)\\nori (?P<set>\\$\\w+), (?P=masked), {bits}\\n(?:ori (?!(?P=set),|(?P=entry_reg),)\\$\\w+, \\$zero, [^\\n]+\\n)?(?:addiu (?!(?P=set),|(?P=entry_reg),)\\$\\w+, \\$\\w+, [^\\n]+\\n)?sb (?P=set), (?:0x0|0)?\\((?P=entry_reg)\\)$"
+        }
+      ],
+      "replace": "{opening}{entry}{i}{obj}->{same:field} &= {mask};\n{i}{obj}->{same:field} |= {bits};"
+    }
+  ],
+  "children": {
+    "all": "staged_byte_member_mask_or_compound",
+    "require_all_sites": true
+  }
+}
