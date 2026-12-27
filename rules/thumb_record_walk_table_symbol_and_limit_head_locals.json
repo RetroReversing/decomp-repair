@@ -24,7 +24,7 @@
           "asm_matches": "^muls (?P<m>r\\d), r\\d\\nadd (?P<q>r(?:8|9|1[01])), (?P=m)\\nmov r\\d, (?P=q)$"
         },
         {
-          "asm_matches": "^_\\w+: \\.4byte 0x{a}$"
+          "asm_matches": "^_\\w+: \\.4byte (?:0x|D_){a}$"
         },
         {
           "body_before": {
