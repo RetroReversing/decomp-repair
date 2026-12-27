@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_block_zero_store_locals",
+  "description": "Each arm's repeated zero halfword stores through a local of its own: `*(s16 *)(p + 0x14) = zero = 0;` where the block opens with one, else `zero = 0;` at the block's head, and every later zero store of that block reads it. agbcc keeps one register per arm; one shared local takes another.",
+  "families": [
+    "thumb_block_zero_store_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?<=\\{\\n)(?P<lead>[ \\t]*)(?P<st>\\*\\s*\\(\\s*(?:s16|u16)\\s*\\*\\s*\\)\\s*\\([^;{}]*?\\+\\s*(?P<off>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\))\\s*=\\s*0\\s*;(?=[^}]*?\\*\\s*\\(\\s*(?:s16|u16)\\s*\\*\\s*\\)\\s*\\([^;{}]*\\)\\s*=\\s*0\\s*;)",
+      "declare": "s32 zero_{off};",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?P<zs>\\*\\s*\\(\\s*(?:s16|u16)\\s*\\*\\s*\\)\\s*\\([^;{}]*\\))\\s*=\\s*0\\s*;",
+          "replace": "{zs} = zero_{off};"
+        }
+      ],
+      "replace": "{lead}{st} = zero_{off} = 0;"
+    },
+    {
+      "match": "(?<=\\{\\n)(?P<lead>[ \\t]*)(?P<pre>[^{}]*?;[ \\t]*\\n[ \\t]*)(?P<st>\\*\\s*\\(\\s*(?:s16|u16)\\s*\\*\\s*\\)\\s*\\([^;{}]*?\\+\\s*(?P<off>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\))\\s*=\\s*0\\s*;(?=[^}]*?\\*\\s*\\(\\s*(?:s16|u16)\\s*\\*\\s*\\)\\s*\\([^;{}]*\\)\\s*=\\s*0\\s*;)",
+      "declare": "s32 zero_{off};",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?P<zs>\\*\\s*\\(\\s*(?:s16|u16)\\s*\\*\\s*\\)\\s*\\([^;{}]*\\))\\s*=\\s*0\\s*;",
+          "replace": "{zs} = zero_{off};"
+        }
+      ],
+      "replace": "{lead}zero_{off} = 0;\n{lead}{pre}{st} = zero_{off};"
+    }
+  ],
+  "children": {
+    "all": "thumb_block_zero_store_locals"
+  }
+}
