@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "signed_halfword_plus_one_into_member",
+  "description": "Inline an adjacent signed halfword snapshot used in a plus-one halfword store when the next statement overwrites the snapshot local with a literal-argument call. Require the target to load that global, use the same register for the increment, and send its result to a halfword member in the call slot.",
+  "families": [
+    "signed_halfword_plus_one_into_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "addiu",
+        "jal",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*s32 (?P<t>@IDENT@);\\s*[^;{}]+;\\s*?)(?P=t) = (?P<source>D_(?P<address>[0-9A-Fa-f]{8}));\\s*(?P<dest>@IDENT@)->(?P<member>@IDENT@) = (?P=t) \\+ 1;\\n(?P<indent>[ \\t]*)(?P<twin>(?P=t) = (?P<callee>@IDENT@)\\((?:0x[0-9a-fA-F]+|[0-9]+)\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "source",
+            "type": "s16|short|signed short"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "dest",
+            "member": "member",
+            "type": "u16|unsigned short"
+          }
+        },
+        {
+          "asm_matches": "^lh (?P<value>\\$\\w+), %lo\\(D_(?P<base>[0-9a-fA-F]{8}) \\+ 0x(?P<delta>[0-9a-fA-F]+)\\)\\((?P=value)\\)\nlui (?P<root>\\$\\w+), %hi\\({dest}\\)\nlw (?P=root), %lo\\({dest}\\)\\((?P=root)\\)\naddiu (?P<increment>\\$\\w+), (?P=value), (?:1|0x1)\n(?:addiu \\$a0, \\$zero, [^\\n]+|or \\$a0, \\$zero, \\$zero)\njal {callee}\nsh (?P=increment), 0x(?P<at_offset>[0-9a-fA-F]+)\\((?P=root)\\)$"
+        },
+        {
+          "number_holds": "hex(base) + hex(delta) == hex(address)"
+        }
+      ],
+      "replace": "{decl}{dest}->{member} = {source} + 1;\n{indent}{twin}"
+    }
+  ],
+  "children": {
+    "all": "signed_halfword_plus_one_into_member"
+  }
+}
