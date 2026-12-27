@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "last_record_local_declared_first",
+  "description": "The last declared local of a record type moved in front of the first local, when that one has the same type: GCC gives record locals their frame slots in the order of their declarations, and a vector written back into a draft (`cross_product_sum_dot_through_vector`) lands behind the others where the target has it lowest. Case: a 510-instruction N64 contact routine (SN GCC 2.8.1 -O2 -mips3), 839 -> 800.",
+  "families": [
+    "last_record_local_declared_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^(?P<b>[ \\t]*)(?P<t>[A-Z]\\w*)(?P<mid> @IDENT@;[^{}=()]*\\n)[ \\t]*(?P=t) (?P<v>@IDENT@);\\n(?![^{}=()]*\\n[ \\t]*(?P=t) @IDENT@;)",
+      "replace": "{b}{t} {v};\n{b}{t}{mid}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "last_record_local_declared_first"
+  }
+}

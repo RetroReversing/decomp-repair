@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "goto_else_arm_as_repeated_store",
+  "description": "A value limited from above and tested against a floor: `if (K < f) { f = K; goto A; } if (f <= e) { goto B; } A: .. } else { B: f = 0.0; }`, where the source has an else if whose arm stores the zero itself and leaves behind the whole statement: `if (f > K) f = K; else if (f <= e) { f = 0.0; goto out; } .. } else { f = 0.0; } out:`. GCC cross-jumps the two stores, and m2c shows the jump into the else arm. Case: a 939-instruction N64 contact routine (SN GCC 2.8.1 -O2 -mips3), 6339 -> 5539.",
+  "families": [
+    "goto_else_arm_as_repeated_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<pad>[ \\t]*)(?P<in>[ \\t]+)if \\((?P<c1>[^;{}\\n]+)\\) \\{\\n(?P<s1>[ \\t]*@IDENT@ = [^;{}\\n]+;)\\n[ \\t]*goto (?P<a>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*if \\((?P<c2>[^;{}\\n]+)\\) \\{\\n(?P<deep>[ \\t]*)goto (?P<b>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*(?P=a):\\n(?P<body>@BODY@)\\n(?P=pad)\\} else \\{\\n[ \\t]*(?P=b):\\n[ \\t]*(?P<s2>@IDENT@ = [^;{}\\n]+;)\\n(?P=pad)\\}\\n(?![ \\t]*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{b}"
+          }
+        }
+      ],
+      "replace": "{pad}{in}if ({c1}) {\n{s1}\n{pad}{in}} else if ({c2}) {\n{deep}{s2}\n{deep}goto {b}_out;\n{pad}{in}}\n{body}\n{pad}} else {\n{pad}{in}{s2}\n{pad}}\n{b}_out:\n"
+    }
+  ],
+  "children": {
+    "all": "goto_else_arm_as_repeated_store"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "eight_byte_element_read_as_double",
+  "description": "An element read as a word from a table whose index is scaled by eight, `w = i * 8; .. *(s32 *) (w + table) * k` with a double `k`, is the double there: m2c takes the type of an integer base (a parameter it saw as `s32`) for the element. The target has no conversion from a word to a double. Case: a 939-instruction N64 contact routine (SN GCC 2.8.1 -O2 -mips3), two tables.",
+  "families": [
+    "eight_byte_element_read_as_double"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "\\*\\(s32 \\*\\) ?\\((?P<w>@IDENT@) \\+ (?P<t>@IDENT@)\\) \\* (?P<k>@IDENT@)\\b",
+      "nearest": "^[ \\t]*{w} = (?P<i>@IDENT@) \\* 8;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "(?:f64|double)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bcvt\\.d\\.w\\b)[\\s\\S]"
+        }
+      ],
+      "replace": "*(f64 *) ({w} + {t}) * {k}"
+    }
+  ],
+  "children": {
+    "all": "eight_byte_element_read_as_double"
+  }
+}

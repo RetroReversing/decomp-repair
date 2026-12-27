@@ -29,7 +29,7 @@
 //! pointer locals.
 use super::c_tree::*;
 use super::draft_tree::*;
-use super::loop_tree::{addressed, breaks, writes};
+use super::loop_tree::{addressed, pure, breaks, writes};
 use super::loop_types::{Cx, Lin};
 use super::{component_statement_groups, cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
@@ -232,6 +232,8 @@ enum Base {
     /// Elements of a global array, and how far apart they are.
     Array(String, i64),
     Pointer(String),
+    /// A global that is one record itself.
+    Object(String),
     Frame,
 }
 
@@ -239,6 +241,8 @@ struct Reader<'a> {
     cx: &'a Cx,
     params: &'a [String],
     frame: BTreeMap<String, (i64, Ty)>,
+    /// The globals m2c knows no type of, whose sums are in bytes.
+    bytes: BTreeSet<String>,
 }
 
 impl Reader<'_> {
@@ -271,6 +275,7 @@ impl Reader<'_> {
             [(E::Id(n), 1)] if self.params.contains(n) && self.cx.name_type(n)?.ptr > 0 => Some((Base::Pointer(n.clone()), None, l.c)),
             [(E::Un("&", s), 1)] => match &**s {
                 E::Id(n) if self.frame.contains_key(n) => Some((Base::Frame, None, self.frame[n].0 + l.c)),
+                E::Id(n) if !self.cx.is_local(n) && self.bytes.contains(n) => Some((Base::Object(n.clone()), None, l.c)),
                 _ => None,
             },
             [a, b] => {
@@ -394,6 +399,34 @@ fn halved_parameters(d: &mut Draft) {
 }
 
 /// `__typeof__(x + 0) t = x;`, a search's way to say a type: the type of what is stored.
+/// The globals m2c declares `extern M2C_UNK G;`. Its `i * 0xC8 + &G` is a sum of bytes, as the target adds it, which C would scale by
+/// the four bytes of an `M2C_UNK`: the sum is written so.
+fn unknown_globals(source: &[char], header: &[char], d: &mut Draft) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for text in [source, header] {
+        for l in text.iter().collect::<String>().lines() {
+            if let Some(n) = l.trim().strip_prefix("extern M2C_UNK ").and_then(|l| l.strip_suffix(';')) {
+                if n.chars().all(|c| c.is_alphanumeric() || c == '_') && !d.cx.is_local(n) {
+                    found.insert(n.to_string());
+                }
+            }
+        }
+    }
+    fn go(e: E, found: &BTreeSet<String>) -> E {
+        let unknown = |e: &E| matches!(e, E::Un("&", a) if matches!(&**a, E::Id(n) if found.contains(n)));
+        let bytes = |e: E| cast(Ty::to("u8"), e);
+        match map_kids(e, &mut |k| go(k, found)) {
+            E::Bin("+", a, b) if unknown(&b) && !matches!(*a, E::Num(..)) => E::Bin("+", bytes(*b).into(), a),
+            E::Bin("+", a, b) if unknown(&a) && !matches!(*b, E::Num(..)) => E::Bin("+", bytes(*a).into(), b),
+            e => e,
+        }
+    }
+    let mut body = std::mem::take(&mut d.body);
+    map_body(&mut body, &mut |e| go(e, &found));
+    d.body = body;
+    found
+}
+
 fn plain_types(d: &mut Draft) {
     let wanted: BTreeSet<String> = d.locals.iter().filter(|v| v.ty.base.starts_with("__typeof__")).map(|v| v.name.clone()).collect();
     let mut found: BTreeMap<String, Ty> = BTreeMap::new();
@@ -474,6 +507,43 @@ fn stores_where_made(body: &mut Vec<S>, vectors: &BTreeSet<String>) {
         if let Some(j) = at.filter(|j| *j < k) {
             let s = body.remove(k);
             body.insert(j, s);
+        }
+    }
+}
+
+/// Whether a local the place names is the one assigned.
+fn uses_any(place: &E, to: &E) -> bool {
+    matches!(to, E::Id(n) if uses(place, n))
+}
+
+/// `p->z = v.z; p->x /= t; p->z = v.z / t;`: the member was changed in place like its neighbours, and m2c reads the register it was copied
+/// from.
+fn copies_changed_in_place(body: &mut [S]) {
+    for s in body.iter_mut() {
+        bodies_mut(s).into_iter().for_each(|b| copies_changed_in_place(b));
+    }
+    for k in 0..body.len() {
+        let S::Expr(E::Asg("=", a, v)) = &body[k] else { continue };
+        let ((E::Mem(owner, _, _), true), (E::Mem(from, _, _), true)) = ((&**a, pure(a)), (&**v, pure(v))) else { continue };
+        if owner == from {
+            continue;
+        }
+        let (a, v, owner) = ((**a).clone(), (**v).clone(), (**owner).clone());
+        for j in k + 1..body.len() {
+            // only the vector's other members change between, and locals
+            let S::Expr(E::Asg(_, to, by)) = &body[j] else { break };
+            // `t = v.z / d; p->z = t;`
+            let through = matches!(&**to, E::Id(_)) && matches!(body.get(j + 1), Some(S::Expr(E::Asg("=", next, t))) if **next == a && t == to);
+            let member = matches!(&**to, E::Mem(o, _, _) if **o == owner);
+            if !pure(by) || !member && !matches!(&**to, E::Id(_)) || uses_any(&a, to) || uses_any(&v, to) {
+                break;
+            }
+            if **to == a || through {
+                if let S::Expr(E::Asg(_, _, by)) = &mut body[j] {
+                    **by = swapped((**by).clone(), &v, &a);
+                }
+                break;
+            }
         }
     }
 }
@@ -651,6 +721,7 @@ fn records(source: &[char], header: &[char], name: &str) -> Option<(Text, BTreeS
     d.body = open(std::mem::take(&mut d.body));
     halved_parameters(&mut d);
     plain_types(&mut d);
+    let bytes = unknown_globals(source, header, &mut d);
     place_pointers(&mut d);
     drop_unread(&mut d);
 
@@ -658,14 +729,31 @@ fn records(source: &[char], header: &[char], name: &str) -> Option<(Text, BTreeS
     let set = writes(&d.body).0;
     let params: Vec<String> = d.cx.func_params.iter().filter(|p| !set.contains(*p)).cloned().collect();
     let mut body = std::mem::take(&mut d.body);
-    let r = Reader { cx: &d.cx, params: &params, frame: frame.clone() };
+    let r = Reader { cx: &d.cx, params: &params, frame: frame.clone(), bytes };
     zeroed_words(&mut body, &r);
+    // an offset past the product's step: the product was not in bytes
+    let mut past = false;
+    each_expr(&body, &mut |e| if matches!(e, E::Un("*", _)) {
+        if let Some((l, _)) = r.cx.address(e) {
+            past |= match &l.t[..] {
+                [a, b] => [(a, b), (b, a)].iter().any(|(g, i)| matches!(&g.0, E::Un("&", n) if matches!(&**n, E::Id(n) if r.bytes.contains(n))) && !(0..i.1.max(1)).contains(&l.c)),
+                _ => false,
+            };
+        }
+    });
+    if past {
+        return None;
+    }
 
     // every offset of every base
     let mut doubles: BTreeMap<Base, BTreeSet<i64>> = BTreeMap::new();
     let mut others: BTreeMap<Base, BTreeMap<i64, Ty>> = BTreeMap::new();
     let mut odd: BTreeSet<Base> = BTreeSet::new();
     fn accesses(e: &E, r: &Reader, f: &mut dyn FnMut(Base, i64, Ty)) {
+        // a slot's address reads nothing
+        if matches!(e, E::Un("&", a) if matches!(&**a, E::Id(n) if r.frame.contains_key(n))) {
+            return;
+        }
         if let Some((b, _, at, t)) = r.place(e) {
             let frame = b == Base::Frame;
             f(b, at, t);
@@ -733,7 +821,7 @@ fn records(source: &[char], header: &[char], name: &str) -> Option<(Text, BTreeS
             continue;
         }
         let stem = match b {
-            Base::Array(n, _) | Base::Pointer(n) => n.clone(),
+            Base::Array(n, _) | Base::Pointer(n) | Base::Object(n) => n.clone(),
             Base::Frame => unreachable!(),
         };
         let own = free(&format!("Rec_{stem}"));
@@ -772,9 +860,13 @@ fn records(source: &[char], header: &[char], name: &str) -> Option<(Text, BTreeS
         let owner = match b {
             Base::Frame => id(slots.get(start?)?),
             Base::Pointer(n) => id(n),
-            Base::Array(g, _) => E::Index(cast(Ty { ptr: 1, ..Ty::of(types.get(b)?) }, id(g)).into(), index?.clone().into()),
+            Base::Object(n) => cast(Ty { ptr: 1, ..Ty::of(types.get(b)?) }, un("&", id(n))),
+            Base::Array(g, _) => {
+                let start = if r.bytes.contains(g) { un("&", id(g)) } else { id(g) };
+                E::Index(cast(Ty { ptr: 1, ..Ty::of(types.get(b)?) }, start).into(), index?.clone().into())
+            }
         };
-        let arrow = matches!(b, Base::Pointer(_));
+        let arrow = matches!(b, Base::Pointer(_) | Base::Object(_));
         let part = |v: &i64| PARTS[((at - v) / 8) as usize].to_string();
         Some(match (b, start) {
             (Base::Frame, Some(v)) => E::Mem(owner.into(), part(v), false),
@@ -836,6 +928,7 @@ fn records(source: &[char], header: &[char], name: &str) -> Option<(Text, BTreeS
     registers_read_unset(&mut body, &floats);
     let vectors: BTreeSet<String> = slots.values().cloned().collect();
     stores_where_made(&mut body, &vectors);
+    copies_changed_in_place(&mut body);
     dropped_first_stores(&mut body, &vectors);
     let mut made = vec![];
     products_before_overwrite(&mut body, &vectors, &mut || {
@@ -923,6 +1016,33 @@ mod tests {
         assert!(children("", "void *n", "M2C_FIELD(n, f64 *, 0) = 1.0; M2C_FIELD(n, f64 *, 8) = 2.0; M2C_FIELD(n, s32 *, 0x10) = 3;").is_empty());
         // a word in the middle of what would be one
         assert!(children("", "void *n", "f64 sp10; f64 sp18; f64 sp20; f64 sp28; sp10 = 1.0; sp18 = 2.0; sp20 = 3.0; sp28 = 4.0; M2C_FIELD(n, f64 *, 0) = sp10; M2C_FIELD(n, s32 *, 8) = 1; M2C_FIELD(n, f64 *, 0x10) = sp18;").is_empty());
+    }
+
+    #[test]
+    fn a_sum_with_a_global_of_unknown_type_is_in_bytes() {
+        let above = "extern M2C_UNK T;\nextern M2C_UNK O;\n";
+        let body = "f64 t; void *p; void *q;\np = (i * 0x38) + &T;\nt = M2C_FIELD(p, f64 *, 0) * k; M2C_FIELD(p, f64 *, 0x18) = t; M2C_FIELD(p, f64 *, 0x20) = M2C_FIELD(p, f64 *, 8) * k; M2C_FIELD(p, f64 *, 0x28) = M2C_FIELD(p, f64 *, 0x10) * k; M2C_FIELD(&O, f64 *, 0x18) = M2C_FIELD(p, f64 *, 0); M2C_FIELD(&O, f64 *, 0x20) = M2C_FIELD(p, f64 *, 8); M2C_FIELD(&O, f64 *, 0x28) = M2C_FIELD(p, f64 *, 0x10);";
+        let found = children(above, "s32 i, f64 k", body);
+        let last = found.last().unwrap();
+        assert!(last.contains("typedef struct { Vec3d m0; Vec3d m18; u8 pad30[0x8]; } Rec_T;"), "{last}");
+        assert!(last.contains("((Rec_T *) &T)[i].m18.y = ((Rec_T *) &T)[i].m0.y * k;") && last.contains("((Rec_O *) &O)->m18.x = ((Rec_T *) &T)[i].m0.x;"), "{last}");
+        // offsets past the product: it was no count of bytes
+        assert!(children(above, "s32 i, f64 k", &body.replace("i * 0x38", "i * 0x20")).is_empty());
+    }
+
+    #[test]
+    fn a_vector_m2c_declares_as_words_is_one() {
+        let body = "s32 sp10; s32 sp14; f64 sp18; s32 sp20; s32 sp24;\nif (k < 0.0) { sp10 = 0; sp14 = 0; sp18 = k; sp20 = 0; sp24 = 0; use(1, &sp10); return; }\nsp10 = -M2C_FIELD(n, f64 *, 0); sp18 = M2C_FIELD(n, f64 *, 8); sp20 = -M2C_FIELD(n, f64 *, 0x10); use(2, &sp10); M2C_FIELD(n, f64 *, 0x18) = k; M2C_FIELD(n, f64 *, 0x20) = k; M2C_FIELD(n, f64 *, 0x28) = k;";
+        let found = children("", "f64 k, void *n", body);
+        let last = found.last().unwrap();
+        assert!(last.contains("v10.x = 0.0; v10.y = k; v10.z = 0.0; use(1, &v10);") && last.contains("v10.x = -n->m0.x; v10.y = n->m0.y; v10.z = -n->m0.z; use(2, &v10);"), "{last}");
+    }
+
+    #[test]
+    fn a_copied_vector_is_divided_in_place() {
+        let body = "f64 t; f64 sp10; f64 sp18; f64 sp20;\nsp10 = M2C_FIELD(n, f64 *, 0); sp18 = M2C_FIELD(n, f64 *, 8); sp20 = M2C_FIELD(n, f64 *, 0x10); use(1, &sp10); M2C_FIELD(n, f64 *, 0) = sp10; M2C_FIELD(n, f64 *, 0x10) = sp20; M2C_FIELD(n, f64 *, 8) = sp18; M2C_FIELD(n, f64 *, 0) = M2C_FIELD(n, f64 *, 0) / k; t = sp20 / k; M2C_FIELD(n, f64 *, 0x10) = t; M2C_FIELD(n, f64 *, 8) = M2C_FIELD(n, f64 *, 8) / k; M2C_FIELD(m, f64 *, 0) = k; M2C_FIELD(m, f64 *, 8) = k; M2C_FIELD(m, f64 *, 0x10) = k;";
+        let found = children("", "f64 k, void *n, void *m", body);
+        assert!(found[0].contains("n->x = v10.x; n->y = v10.y; n->z = v10.z; n->x /= k; n->y /= k; n->z /= k;"), "{}", found[0]);
     }
 
     #[test]
