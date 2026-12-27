@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "field_guard_missing_second_arg_in_a1",
+  "description": "A one-argument call guarded by a non-zero field test (`if (p->f != 0) { g(p);`), where the target assembly loads the tested field into `$a1` right before the branch and calls `g` without setting `$a1` (`lw $a1, 0x...($reg); beqz $a1, ...; <slot>; jal g`). Rewrites both the prototype (`T g(P);` -> `T g(P, s32);`) and the call (`g(p);` -> `g(p, p->f);`), restoring the missing second argument kept live in `$a1`. Case: `rainbow-six/func_80031010` (913 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), where callee `func_80031D9C` saves `$a1` into `0x764($s0)`: **10 -> 0** (`byte-identical`, 0 rendered diffs).",
+  "families": [
+    "field_guard_missing_second_arg_in_a1"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 169,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]+)if[ \\t]*\\([ \\t]*(?P<p>@IDENT@)->(?P<fld>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\n(?P<ci>[ \\t]*)(?P<f>@IDENT@)\\((?P=p)\\);",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lw \\$a1, 0x[0-9a-fA-F]+\\(\\$\\w+\\)\\nbeqz \\$a1, [^\\n]+\\n[^\\n]*\\njal {f}\\b"
+        }
+      ],
+      "replace": "{ind}if ({p}->{fld} != 0) {\n{ci}{f}({p}, {p}->{fld});"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>\\b(?:s32|u32|int|unsigned(?:\\s+int)?|void)\\s*\\*?\\s*@SAME:f@\\s*\\(\\s*[^,;{}()\\n]+)\\)\\s*;",
+      "required": true,
+      "replace": "{h}, s32);"
+    }
+  ],
+  "children": {
+    "all": "field_guard_missing_second_arg_in_a1"
+  }
+}
