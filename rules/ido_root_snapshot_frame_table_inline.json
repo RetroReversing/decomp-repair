@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "id": "ido_root_snapshot_frame_table_inline",
+  "families": [
+    "ido_root_snapshot_frame_table_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "description": "Inline a plain root snapshot across one distinct global child publication in a word-aligned frame table copy. Require the complete linked publication, adjacent halfword reads, and paired result store before the calls. Under IDO 5.3 on an N64 overlay initializer, the frame change improves 3 to 0.",
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<aggregate>\\btypedef\\s+union\\s+@IDENT@\\s*\\{\\s*u32\\s+@IDENT@\\s*\\[\\s*3\\s*\\]\\s*;\\s*u16\\s+(?P<entries>@IDENT@)\\s*\\[\\s*6\\s*\\]\\s*;\\s*\\}\\s*(?P<union_type>@IDENT@)\\s*;)",
+      "replace": "{aggregate}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<child_record>\\btypedef\\s+struct\\s+@IDENT@\\s*\\{\\s*u8\\s+@IDENT@\\s*\\[\\s*0x120\\s*\\]\\s*;\\s*s16\\s+(?P<group>@IDENT@)\\s*;\\s*s16\\s+(?P<select>@IDENT@)\\s*;\\s*\\}\\s*(?P<child_type>@IDENT@)\\s*;)",
+      "replace": "{child_record}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<root_record>\\btypedef\\s+struct\\s+@IDENT@\\s*\\{\\s*u8\\s+@IDENT@\\s*\\[\\s*0x[Cc]\\s*\\]\\s*;\\s*@SAME:child_type@\\s*\\*\\s*(?P<child_field>@IDENT@)\\s*;\\s*u8\\s+@IDENT@\\s*\\[\\s*0x38\\s*\\]\\s*;\\s*f64\\s+(?P<result>@IDENT@)\\s*;\\s*\\}\\s*(?P<root_type>@IDENT@)\\s*;)",
+      "replace": "{root_record}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<root_decl>^[ \\t]*extern[ \\t]+@SAME:root_type@[ \\t]*\\*[ \\t]*(?P<root_global>D_[0-9a-fA-F]{8})\\s*;)",
+      "replace": "{root_decl}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<child_decl>^[ \\t]*extern[ \\t]+@SAME:child_type@[ \\t]*\\*[ \\t]*(?P<child_global>D_[0-9a-fA-F]{8})\\s*;)",
+      "replace": "{child_decl}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<table_decl>^[ \\t]*extern[ \\t]+const[ \\t]+@SAME:union_type@[ \\t]+(?P<table_global>D_[0-9a-fA-F]{8})\\s*;)",
+      "replace": "{table_decl}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<lookup_decl>^[ \\t]*extern[ \\t]+const[ \\t]+s16[ \\t]+(?P<lookup_global>D_[0-9a-fA-F]{8})\\s*\\[\\s*\\]\\s*;)",
+      "replace": "{lookup_decl}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "(?P<opening>\\{[ \\t]*\\n)(?P<i>[ \\t]+)@SAME:union_type@\\s+(?P<table>@IDENT@)\\s*;\\s*\\n(?P=i)@SAME:root_type@\\s*\\*\\s*(?P<root>@IDENT@)\\s*;\\s*\\n(?P<locals>(?P=i)s32\\s+(?P<index>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*\\n)(?P<copy>(?P=i)(?P=table)\\s*=\\s*(?P<table_addr>@SAME:table_global@)\\s*;[ \\t]*\\n)(?P=i)(?P=root)\\s*=\\s*(?P<root_addr>@SAME:root_global@)\\s*;[ \\t]*\\n(?P=i)(?P<child_addr>@SAME:child_global@)\\s*=\\s*(?P=root)->@SAME:child_field@\\s*;[ \\t]*\\n(?P<calc>(?P=i)(?P=index)\\s*=\\s*(?P=child_addr)->@SAME:select@\\s*-\\s*(?P<lookup_addr>@SAME:lookup_global@)\\[\\s*(?P=child_addr)->@SAME:group@\\s*\\]\\s*;[ \\t]*\\n)(?P=i)(?P=root)->@SAME:result@\\s*=\\s*(?P<rhs>\\(f64\\)\\s*\\(u32\\)\\s*(?P=table)\\.@SAME:entries@\\[\\s*(?P=index)\\s*\\])\\s*;(?=\\s*(?P<first>@IDENT@)\\s*\\(\\s*1\\s*\\)\\s*;\\s*(?P<second>@IDENT@)\\s*\\(\\s*\\)\\s*;\\s*\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "root_addr",
+            "from": [
+              "child_addr"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x28\\nlui (?P<data>\\$\\w+), (?P<table_hi>0x[0-9a-fA-F]+)\\nsw \\$ra, 0x14\\(\\$sp\\)\\naddiu (?P=data), (?P=data), (?P<table_lo>-?0x[0-9a-fA-F]+)\\nlw (?P<w0>\\$\\w+), 0x0\\((?P=data)\\)\\naddiu (?P<frame>\\$\\w+), \\$sp, 0x1[Cc]\\nsw (?P=w0), 0x0\\((?P=frame)\\)\\nlw (?P<w1>\\$\\w+), 0x4\\((?P=data)\\)\\nlui (?P<owner>\\$\\w+), (?P<root_hi>0x[0-9a-fA-F]+)\\nsw (?P=w1), 0x4\\((?P=frame)\\)\\nlw (?P<w2>\\$\\w+), 0x8\\((?P=data)\\)\\nlui (?P<slot>\\$\\w+), (?P<child_hi>0x[0-9a-fA-F]+)\\nsw (?P=w2), 0x8\\((?P=frame)\\)\\nlw (?P=owner), (?P<root_lo>-?0x[0-9a-fA-F]+)\\((?P=owner)\\)\\naddiu (?P=slot), (?P=slot), (?P<child_lo>-?0x[0-9a-fA-F]+)\\nlw (?P<child>\\$\\w+), 0x[Cc]\\((?P=owner)\\)\\nlui (?P<lookup>\\$\\w+), (?P<lookup_hi>0x[0-9a-fA-F]+)\\nsw (?P=child), 0x0\\((?P=slot)\\)\\nlh (?P<group_reg>\\$\\w+), 0x120\\((?P=child)\\)\\nlh (?P<sel>\\$\\w+), 0x122\\((?P=child)\\)\\nsll (?P<scaled>\\$\\w+), (?P=group_reg), 1\\naddu (?P=lookup), (?P=lookup), (?P=scaled)\\nlh (?P=lookup), (?P<lookup_lo>-?0x[0-9a-fA-F]+)\\((?P=lookup)\\)\\nlui \\$at, (?:0x41[Ff]0|\\(0x41[Ff]00000 >> 16\\))\\nsubu (?P<index_reg>\\$\\w+), (?P=sel), (?P=lookup)\\nsll (?P<idx>\\$\\w+), (?P=index_reg), 1\\naddu (?P<element>\\$\\w+), (?P=frame), (?P=idx)\\nlhu (?P<item>\\$\\w+), 0x0\\((?P=element)\\)\\naddiu \\$a0, \\$zero, 0x1\\nmtc1 (?P=item), (?:\\$f4|\\$ft0)\\nbgez (?P=item), (?P<join>\\.L\\w+)\\ncvt\\.d\\.w (?:\\$f6|\\$ft1), (?:\\$f4|\\$ft0)\\nmtc1 \\$at, (?:\\$f9|\\$ft2f)\\nmtc1 \\$zero, (?:\\$f8|\\$ft2)\\nnop\\nadd\\.d (?:\\$f6|\\$ft1), (?:\\$f6|\\$ft1), (?:\\$f8|\\$ft2)\\n(?P=join):\\nswc1 (?:\\$f7|\\$ft1f), 0x48\\((?P=owner)\\)\\njal {first}\\nswc1 (?:\\$f6|\\$ft1), 0x4[Cc]\\((?P=owner)\\)\\njal {second}$",
+          "holds": "table_hi * 65536 + table_lo == address(table_addr) && root_hi * 65536 + root_lo == address(root_addr) && child_hi * 65536 + child_lo == address(child_addr) && lookup_hi * 65536 + lookup_lo == address(lookup_addr)"
+        }
+      ],
+      "replace": "{opening}{i}{same:union_type} {table};\n{locals}{copy}{i}{child_addr} = {root_addr}->{same:child_field};\n{calc}{i}{root_addr}->{same:result} = {rhs};"
+    }
+  ],
+  "children": {
+    "all": "ido_root_snapshot_frame_table_inline",
+    "require_all_sites": true
+  }
+}
