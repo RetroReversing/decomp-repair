@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_u16_result_locals_scaled_as_s16",
+  "description": "m2c's `u16` locals that hold call results and are only indices, read as `(v << 0x10) >> 0xE` (and stored as `v = (u16) f(..);`): the locals are `s16`, written `v * 4`, and the cast goes. The `u16` gives the zero test its own register (`cmp r6, #0` for the target's `cmp r0, #0` on the call result) and swaps the saved registers of the three results. A GBA DMA digit drawer (agbcc -O2): the void return and this give every register, then constant_address_table_symbol, 0.",
+  "families": [
+    "thumb_u16_result_locals_scaled_as_s16"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "asrs",
+        "asr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bu16(?P<ws>[ \\t]+)(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*\\(\\([ \\t]*(?P=v)[ \\t]*<<[ \\t]*(?:0x10|16)\\)[ \\t]*>>[ \\t]*(?:0xE|14)\\))",
+      "replace": "s16{ws}{v};"
+    },
+    {
+      "match": "\\(\\([ \\t]*(?P<w>@IDENT@)[ \\t]*<<[ \\t]*(?:0x10|16)\\)[ \\t]*>>[ \\t]*(?:0xE|14)\\)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b[su]16[ \\t]+{w}[ \\t]*;"
+          }
+        }
+      ],
+      "replace": "({w} * 4)"
+    },
+    {
+      "match": "(?P<lead>(?<![\\w.>])(?P<x>@IDENT@)[ \\t]*=[ \\t]*)\\([ \\t]*u16[ \\t]*\\)[ \\t]*(?=@IDENT@\\()",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bu16[ \\t]+{x}[ \\t]*;"
+          }
+        }
+      ],
+      "replace": "{lead}"
+    }
+  ],
+  "children": {
+    "all": "thumb_u16_result_locals_scaled_as_s16"
+  }
+}
