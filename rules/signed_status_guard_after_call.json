@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "signed_status_guard_after_call",
+  "description": "A signed word producer is assigned to an unsigned local before a test against zero. The target branches on the sign of that exact call result and stages its increment for the guarded call in the delay slot. Cast only the comparison back to s32, leaving the increment in unsigned arithmetic. IDO 5.3 -O2 -mips1 on a 91-instruction N64 case: 300 -> 80, then an independent void-return correction reaches 0.",
+  "families": [
+    "signed_status_guard_after_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "bltz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<assign>[ \\t]*(?P<status>@IDENT@) = (?P<producer>@IDENT@)\\((?:0[xX][0-9A-Fa-f]+|[0-9]+)\\);\\n)(?P<lead>[ \\t]*if \\()(?P=status)(?P<tail> >= 0\\) \\{\\n[ \\t]+(?P<consumer>@IDENT@)\\((?P=status) \\+ 1, [^;{}\\n]+\\);\\n[ \\t]*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "status",
+            "type": "u32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "producer",
+            "from": [
+              "consumer"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jal {producer}\\n(?:nop|sw \\$\\w+, -?0x[\\dA-Fa-f]+\\(\\$\\w+\\))\\nbltz \\$v0, (?P<end>\\.L\\w+)\\naddiu \\$a0, \\$v0, 0x1\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\n(?:lw|lui|lhu|addiu|sll|addu) \\$(?!a0\\b|zero\\b)\\w+, [^\\n]+\\njal {consumer}\\naddu \\$a1, \\$\\w+, \\$\\w+\\n(?P=end):$"
+        }
+      ],
+      "replace": "{assign}{lead}(s32){status}{tail}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<proto>(?:extern[ \\t]+)?s32[ \\t]+@SAME:producer@\\(s32\\);)$",
+      "replace": "{proto}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "signed_status_guard_after_call"
+  }
+}
