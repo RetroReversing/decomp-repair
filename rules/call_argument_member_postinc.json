@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "call_argument_member_postinc",
+  "description": "Fold a staged unsigned word counter into the fifth argument when the target stacks the old word before updating the same field. The separate byte selectors read distinct nonvolatile members and no argument has another side effect.",
+  "families": [
+    "call_argument_member_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "(?P<start>^[ \\t]*s32 (?P<value>@IDENT@) = \\*@PARAM1@\\+\\+;\\n[ \\t]*s32 (?P<out>@IDENT@);\\n)[ \\t]*s32 (?P<tmp>@IDENT@);\\n(?P<mid>(?:(?!\\b(?P=tmp)\\b)[^#])*?)(?P<i>^[ \\t]*)(?P=tmp) = (?P<owner>@PARAM0@)->(?P<member>@IDENT@);\\s*(?P=owner)->(?P=member) = \\(u32\\)(?P=tmp) \\+ 1;\\s*(?P=out) = (?P<callee>@IDENT@)\\((?P=value), (?P=owner)->(?P<a>(?!(?P=member)\\b)@IDENT@), (?P=owner)->(?P<b>(?!(?P=member)\\b|(?P=a)\\b)@IDENT@), 0,\\s*(?P=tmp), 0\\.0f, 0\\);(?![\\s\\S]*\\b(?P=tmp)\\b)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "member",
+            "type": "u32"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "a",
+            "type": "u8"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "b",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<old>\\$\\w+), (?P<off>0x[0-9A-Fa-f]+)\\((?P<r>\\$(?:s[0-7]|fp))\\)\\nmtc1 \\$zero, (?P<fzero>\\$f\\w+)\\nlbu \\$a1, 0x[0-9A-Fa-f]+\\((?P=r)\\)\\nlbu \\$a2, 0x[0-9A-Fa-f]+\\((?P=r)\\)\\nsw \\$zero, 0x18\\(\\$sp\\)\\nsw (?P=old), 0x10\\(\\$sp\\)\\naddiu (?P<next>\\$\\w+), (?P=old), 0x1\\nswc1 (?P=fzero), 0x14\\(\\$sp\\)\\nsw (?P=next), (?P=off)\\((?P=r)\\)\\njal {callee}\\n(?:or \\$a0, \\$\\w+, \\$zero|move \\$a0, \\$\\w+)\\nlw \\$\\w+, (?P=off)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{start}{mid}{i}{out} = {callee}({value}, {owner}->{a}, {owner}->{b}, 0,\n{i}        {owner}->{member}++, 0.0f, 0);"
+    },
+    {
+      "in": "signature",
+      "match": "(?<![\\w\\s])(?P<decl>(?P<record>@IDENT@) \\*@SAME:owner@, u8 \\*@PARAM1@)(?![\\w]|\\s*,)",
+      "replace": "{decl}",
+      "required": true,
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<definition>typedef struct \\{\\s*(?:(?!\\bvolatile\\b|\\b_Atomic\\b|\\bconst\\b)[^{}#])*?\\bu32 @SAME:member@;\\s*(?:(?!\\bvolatile\\b|\\b_Atomic\\b|\\bconst\\b)[^{}#])*?\\}\\s*@SAME:record@;)",
+      "replace": "{definition}",
+      "required": true,
+      "present": true
+    }
+  ],
+  "children": {
+    "all": "call_argument_member_postinc"
+  }
+}
