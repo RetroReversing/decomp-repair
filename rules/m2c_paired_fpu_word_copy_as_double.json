@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "id": "m2c_paired_fpu_word_copy_as_double",
+  "description": "Restore a full double copy when a draft retained only one word of a published child field copied into its parent. The target must load two adjacent aligned words into one paired FPU register and store that pair unchanged. The draft source and destination offsets must each name one half of that copy. The lower and upper word can occur in either order. One 59-instruction N64 matrix transform under IDO 5.3 -O2 -mips1: three restored copies take score 860 to 0.",
+  "families": [
+    "m2c_paired_fpu_word_copy_as_double"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    },
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>@IDENT@),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<d>0[xX][0-9A-Fa-f]+)\\)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?M2C_FIELD\\((?P<src>@IDENT@),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<s>0[xX][0-9A-Fa-f]+)\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{src}[ \\t]*=[ \\t]*M2C_FIELD\\({dst},"
+          }
+        },
+        {
+          "asm_matches": "^(?=(?:lwc1 \\$\\w+, {s}\\(\\$\\w+\\)\\n|lwc1 [^\\n]*\\nlwc1 \\$\\w+, {s}\\(\\$\\w+\\)(?:\\n|$)))(?=lwc1 \\$\\w+, 0x[0-9A-Fa-f]*0\\(\\$\\w+\\)\\nlwc1 \\$\\w+, 0x[0-9A-Fa-f]*4\\(\\$\\w+\\)(?:\\n|$)|lwc1 \\$\\w+, 0x[0-9A-Fa-f]*8\\(\\$\\w+\\)\\nlwc1 \\$\\w+, 0x[0-9A-Fa-f]*[cC]\\(\\$\\w+\\)(?:\\n|$))lwc1 (?P<fp>\\$f[a-z][0-9]+)f, (?P<sbase>(?P<sprefix>0x[0-9A-Fa-f]*)[08])\\((?P<sptr>\\$\\w+)\\)\\nlwc1 (?P=fp), (?P=sprefix)[4cC]\\((?P=sptr)\\)\\n(?=(?:swc1 \\$\\w+, {d}\\(\\$\\w+\\)\\n|swc1 [^\\n]*\\nswc1 \\$\\w+, {d}\\(\\$\\w+\\)(?:\\n|$)))(?=swc1 \\$\\w+, 0x[0-9A-Fa-f]*0\\(\\$\\w+\\)\\nswc1 \\$\\w+, 0x[0-9A-Fa-f]*4\\(\\$\\w+\\)(?:\\n|$)|swc1 \\$\\w+, 0x[0-9A-Fa-f]*8\\(\\$\\w+\\)\\nswc1 \\$\\w+, 0x[0-9A-Fa-f]*[cC]\\(\\$\\w+\\)(?:\\n|$))swc1 (?P=fp)f, (?P<dbase>(?P<dprefix>0x[0-9A-Fa-f]*)[08])\\((?P<dptr>\\$\\w+)\\)\\nswc1 (?P=fp), (?P=dprefix)[4cC]\\((?P=dptr)\\)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({dst}, f64 *, {asm:dbase}) = (f64) M2C_FIELD({src}, f64 *, {asm:sbase});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>@IDENT@),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<d>0[xX][0-9A-Fa-f]+)\\)[ \\t]*=[ \\t]*(?:\\(f32\\)[ \\t]*)?M2C_FIELD\\((?P<src>@IDENT@),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<s>0[xX][0-9A-Fa-f]+)\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{src}[ \\t]*=[ \\t]*M2C_FIELD\\({dst},"
+          }
+        },
+        {
+          "asm_matches": "^(?=(?:lwc1 \\$\\w+, {s}\\(\\$\\w+\\)\\n|lwc1 [^\\n]*\\nlwc1 \\$\\w+, {s}\\(\\$\\w+\\)(?:\\n|$)))(?=lwc1 \\$\\w+, 0x[0-9A-Fa-f]*4\\(\\$\\w+\\)\\nlwc1 \\$\\w+, 0x[0-9A-Fa-f]*0\\(\\$\\w+\\)(?:\\n|$)|lwc1 \\$\\w+, 0x[0-9A-Fa-f]*[cC]\\(\\$\\w+\\)\\nlwc1 \\$\\w+, 0x[0-9A-Fa-f]*8\\(\\$\\w+\\)(?:\\n|$))lwc1 (?P<fp>\\$f[a-z][0-9]+), (?P<sprefix>0x[0-9A-Fa-f]*)[4cC]\\((?P<sptr>\\$\\w+)\\)\\nlwc1 (?P=fp)f, (?P<sbase>(?P=sprefix)[08])\\((?P=sptr)\\)\\n(?=(?:swc1 \\$\\w+, {d}\\(\\$\\w+\\)\\n|swc1 [^\\n]*\\nswc1 \\$\\w+, {d}\\(\\$\\w+\\)(?:\\n|$)))(?=swc1 \\$\\w+, 0x[0-9A-Fa-f]*4\\(\\$\\w+\\)\\nswc1 \\$\\w+, 0x[0-9A-Fa-f]*0\\(\\$\\w+\\)(?:\\n|$)|swc1 \\$\\w+, 0x[0-9A-Fa-f]*[cC]\\(\\$\\w+\\)\\nswc1 \\$\\w+, 0x[0-9A-Fa-f]*8\\(\\$\\w+\\)(?:\\n|$))swc1 (?P=fp), (?P<dprefix>0x[0-9A-Fa-f]*)[4cC]\\((?P<dptr>\\$\\w+)\\)\\nswc1 (?P=fp)f, (?P<dbase>(?P=dprefix)[08])\\((?P=dptr)\\)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({dst}, f64 *, {asm:dbase}) = (f64) M2C_FIELD({src}, f64 *, {asm:sbase});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>@IDENT@),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<d>0[xX][0-9A-Fa-f]+)\\)[ \\t]*=[ \\t]*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*\\(\\*\\(int[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*&(?P<src>@IDENT@)[ \\t]*\\+[ \\t]*0x0\\)\\)[ \\t]*\\+[ \\t]*(?P<s>0[xX][0-9A-Fa-f]+)\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{src}[ \\t]*=[ \\t]*M2C_FIELD\\({dst},"
+          }
+        },
+        {
+          "asm_matches": "^(?=(?:lwc1 \\$\\w+, {s}\\(\\$\\w+\\)\\n|lwc1 [^\\n]*\\nlwc1 \\$\\w+, {s}\\(\\$\\w+\\)(?:\\n|$)))(?=lwc1 \\$\\w+, 0x[0-9A-Fa-f]*0\\(\\$\\w+\\)\\nlwc1 \\$\\w+, 0x[0-9A-Fa-f]*4\\(\\$\\w+\\)(?:\\n|$)|lwc1 \\$\\w+, 0x[0-9A-Fa-f]*8\\(\\$\\w+\\)\\nlwc1 \\$\\w+, 0x[0-9A-Fa-f]*[cC]\\(\\$\\w+\\)(?:\\n|$))lwc1 (?P<fp>\\$f[a-z][0-9]+)f, (?P<sbase>(?P<sprefix>0x[0-9A-Fa-f]*)[08])\\((?P<sptr>\\$\\w+)\\)\\nlwc1 (?P=fp), (?P=sprefix)[4cC]\\((?P=sptr)\\)\\n(?=(?:swc1 \\$\\w+, {d}\\(\\$\\w+\\)\\n|swc1 [^\\n]*\\nswc1 \\$\\w+, {d}\\(\\$\\w+\\)(?:\\n|$)))(?=swc1 \\$\\w+, 0x[0-9A-Fa-f]*0\\(\\$\\w+\\)\\nswc1 \\$\\w+, 0x[0-9A-Fa-f]*4\\(\\$\\w+\\)(?:\\n|$)|swc1 \\$\\w+, 0x[0-9A-Fa-f]*8\\(\\$\\w+\\)\\nswc1 \\$\\w+, 0x[0-9A-Fa-f]*[cC]\\(\\$\\w+\\)(?:\\n|$))swc1 (?P=fp)f, (?P<dbase>(?P<dprefix>0x[0-9A-Fa-f]*)[08])\\((?P<dptr>\\$\\w+)\\)\\nswc1 (?P=fp), (?P=dprefix)[4cC]\\((?P=dptr)\\)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({dst}, f64 *, {asm:dbase}) = (f64) M2C_FIELD({src}, f64 *, {asm:sbase});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>@IDENT@),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<d>0[xX][0-9A-Fa-f]+)\\)[ \\t]*=[ \\t]*\\*\\(float[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*\\(\\*\\(int[ \\t]*\\*\\)[ \\t]*\\(\\(char[ \\t]*\\*\\)[ \\t]*&(?P<src>@IDENT@)[ \\t]*\\+[ \\t]*0x0\\)\\)[ \\t]*\\+[ \\t]*(?P<s>0[xX][0-9A-Fa-f]+)\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{src}[ \\t]*=[ \\t]*M2C_FIELD\\({dst},"
+          }
+        },
+        {
+          "asm_matches": "^(?=(?:lwc1 \\$\\w+, {s}\\(\\$\\w+\\)\\n|lwc1 [^\\n]*\\nlwc1 \\$\\w+, {s}\\(\\$\\w+\\)(?:\\n|$)))(?=lwc1 \\$\\w+, 0x[0-9A-Fa-f]*4\\(\\$\\w+\\)\\nlwc1 \\$\\w+, 0x[0-9A-Fa-f]*0\\(\\$\\w+\\)(?:\\n|$)|lwc1 \\$\\w+, 0x[0-9A-Fa-f]*[cC]\\(\\$\\w+\\)\\nlwc1 \\$\\w+, 0x[0-9A-Fa-f]*8\\(\\$\\w+\\)(?:\\n|$))lwc1 (?P<fp>\\$f[a-z][0-9]+), (?P<sprefix>0x[0-9A-Fa-f]*)[4cC]\\((?P<sptr>\\$\\w+)\\)\\nlwc1 (?P=fp)f, (?P<sbase>(?P=sprefix)[08])\\((?P=sptr)\\)\\n(?=(?:swc1 \\$\\w+, {d}\\(\\$\\w+\\)\\n|swc1 [^\\n]*\\nswc1 \\$\\w+, {d}\\(\\$\\w+\\)(?:\\n|$)))(?=swc1 \\$\\w+, 0x[0-9A-Fa-f]*4\\(\\$\\w+\\)\\nswc1 \\$\\w+, 0x[0-9A-Fa-f]*0\\(\\$\\w+\\)(?:\\n|$)|swc1 \\$\\w+, 0x[0-9A-Fa-f]*[cC]\\(\\$\\w+\\)\\nswc1 \\$\\w+, 0x[0-9A-Fa-f]*8\\(\\$\\w+\\)(?:\\n|$))swc1 (?P=fp), (?P<dprefix>0x[0-9A-Fa-f]*)[4cC]\\((?P<dptr>\\$\\w+)\\)\\nswc1 (?P=fp)f, (?P<dbase>(?P=dprefix)[08])\\((?P=dptr)\\)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({dst}, f64 *, {asm:dbase}) = (f64) M2C_FIELD({src}, f64 *, {asm:sbase});"
+    }
+  ],
+  "children": {
+    "all": "m2c_paired_fpu_word_copy_as_double"
+  }
+}
