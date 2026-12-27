@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "ido_published_child_comparison",
+  "description": "Compare a child field through the plain global pointer just assigned from the owner link. Require adjacent source statements, a typed ordinary owner link, and a following update through the published pointer. The target must store the child pointer and forward that exact register to the halfword compare and masked store, then reload the published global. Case: IDO 5.3 -O2 -mips1, 77-instruction N64 state update, a typed owner-reread control scores 845 and the global readback scores 5. Existing comparison_operand_order then reaches 0.",
+  "families": [
+    "ido_published_child_comparison"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]+)(?P<slot>@IDENT@) = (?P<owner>(?!(?P=slot)\\b)@IDENT@)->(?P<link>@IDENT@);\\n(?P=lead)if \\((?P=owner)->(?P<own_field>@IDENT@) != (?P=owner)->(?P=link)->(?P<child_field>@IDENT@)\\) \\{(?=\\s*(?P=slot)->(?P=child_field) = \\(u16\\) \\((?P=slot)->(?P=child_field) & (?P<mask>0x[0-9a-fA-F]+)\\);)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "link",
+            "type": "(?:struct )?[A-Za-z_]\\w* \\*"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "owner",
+            "member": "link",
+            "as": "link_offset"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "slot",
+            "member": "child_field",
+            "as": "field_offset"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<child>\\$\\w+), 0x{=link_offset:X}\\((?P<state>\\$\\w+)\\)\\nlui (?P<address>\\$\\w+), %hi\\({slot}\\)\\naddiu (?P=address), (?P=address), %lo\\({slot}\\)\\nsw (?P=child), (?:0x0|0)?\\((?P=address)\\)\\nlhu (?P<current>\\$\\w+), 0x[0-9a-fA-F]+\\((?P=state)\\)\\nlhu (?P<new>\\$\\w+), 0x{=field_offset:X}\\((?P=child)\\)\\n(?:nop\\n)?beq (?:(?P=current), (?P=new)|(?P=new), (?P=current)), [^\\n]+\\nandi (?P<masked>\\$\\w+), (?P=new), {mask}\\nsh (?P=masked), 0x{=field_offset:X}\\((?P=child)\\)\\nlw \\$\\w+, (?:0x0|0)?\\((?P=address)\\)$"
+        }
+      ],
+      "replace": "{lead}{slot} = {owner}->{link};\n{lead}if ({owner}->{own_field} != {slot}->{child_field}) {"
+    },
+    {
+      "required": true,
+      "present": true,
+      "in": "declarations",
+      "match": "^(?P<decl>extern[ \\t]+(?:struct[ \\t]+)?@IDENT@[ \\t]+\\*[ \\t]*@SAME:slot@;)$",
+      "replace": "{decl}"
+    },
+    {
+      "required": true,
+      "present": true,
+      "in": "declarations",
+      "match": "^(?P<decl>extern[ \\t]+(?:struct[ \\t]+)?@IDENT@[ \\t]+\\*[ \\t]*@SAME:owner@;)$",
+      "replace": "{decl}"
+    }
+  ],
+  "children": {
+    "all": "ido_published_child_comparison",
+    "require_all_sites": true
+  }
+}
