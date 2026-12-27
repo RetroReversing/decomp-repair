@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "thumb_sibling_arm_call_locals_at_function_scope",
+  "description": "Block locals holding call results, repeated in sibling arms: declared once at the head of the function and only assigned in each arm, so their uses count together for register priority.",
+  "families": [
+    "thumb_sibling_arm_call_locals_at_function_scope"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<t>[us](?:8|16|32)) (?P<v>[A-Za-z_]\\w*) = (?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*)\\);",
+      "declare": "{t} {v};",
+      "replace": "{lead}{v} = {f}({args});"
+    }
+  ],
+  "children": {
+    "all": "thumb_sibling_arm_call_locals_at_function_scope"
+  }
+}

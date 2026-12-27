@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_index_entry_read_through_pointer",
+  "description": "A record reached through an index table read several times (`A[T[i]].m`): the entry's address kept in a pointer and the index reloaded through it at every use.",
+  "families": [
+    "thumb_index_entry_read_through_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "\\{(?P<ind>[ \\t]*\\n[ \\t]*)(?P<mid>[^{}]*?\\b(?P<a>D_\\w+)\\[(?P<t>D_\\w+)\\[(?P<i>@IDENT@)\\]\\])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<T>[us](?:8|16|32)) \\[\\w*\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\[{t}\\[{i}\\]\\]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "\\b{t}\\[{i}\\]",
+          "replace": "*__entry_{t}"
+        },
+        {
+          "region": "after",
+          "match": "\\[{t}\\[{i}\\]\\]",
+          "replace": "[*__entry_{t}]",
+          "optional": true
+        }
+      ],
+      "replace": "{{ind}{type_of:T} *__entry_{t} = &{t}[{i}];{ind}{mid}"
+    }
+  ],
+  "children": {
+    "all": "thumb_index_entry_read_through_pointer"
+  }
+}

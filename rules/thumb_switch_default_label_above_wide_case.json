@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_switch_default_label_above_wide_case",
+  "description": "A switch whose compare tree splits at another value than the target's: a label one beside one of the cases, stacked on `default:`, which emits no code and moves the pivot. One child per case.",
+  "families": [
+    "thumb_switch_default_label_above_wide_case"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<case>\\bcase (?P<k>0x[0-9A-Fa-f]{3,4}|\\d{4,}):)",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.])default:",
+          "replace": "case 0x{=hex(k) + 1:X}:\n    default:"
+        }
+      ],
+      "replace": "{case}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_switch_default_label_above_wide_case",
+      "max": 16
+    }
+  }
+}
