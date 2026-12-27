@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "ido_distinct_double_zero_return",
+  "description": "Return a single-precision zero literal from a double-returning guard when the target builds a fresh double zero in the return lanes. In IDO 5.3 -O2 -mips1 a double literal can reuse the zero register already built for the comparison. Returning 0.0f yields the same double zero and can instead make both return-lane clears. A 31-instruction N64 geometry helper matched from 400 to 0.",
+  "families": [
+    "ido_distinct_double_zero_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.d",
+        "mtc1",
+        "bc1f",
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "\\b(?P<result>(?:f64|double)[ \\t]+)\\Z",
+      "present": true,
+      "replace": "{result}"
+    },
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<param>\\s*(?:f64|double)\\s+(?P<first>@PARAM0@)\\s*)(?=,|\\Z)",
+      "present": true,
+      "replace": "{param}"
+    },
+    {
+      "match": "^(?P<guard>[ \\t]*if\\s*\\(\\s*@SAME:first@\\s*<=\\s*0\\.0\\s*\\)\\s*\\{\\s*return\\s+)0\\.0(?P<end>\\s*;\\s*\\})",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:if|return|for|while|do|goto|switch)\\b|[=()]"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:glabel [^\\n]+\\n)?mtc1 \\$zero, (?P<z>\\$ft\\d)f\\nmtc1 \\$zero, (?P=z)\\n(?:lui \\$at, [^\\n]+\\n)?c\\.le\\.d \\$fa0, (?P=z)\\nnop\\nbc1f (?P<next>\\.L\\w+)\\nnop\\nmtc1 \\$zero, \\$fv0f\\nmtc1 \\$zero, \\$fv0\\njr \\$ra\\nnop\\n(?P=next):"
+        }
+      ],
+      "replace": "{guard}0.0f{end}"
+    }
+  ],
+  "children": {
+    "all": "ido_distinct_double_zero_return",
+    "require_all_sites": true
+  }
+}
