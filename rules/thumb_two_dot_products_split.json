@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "thumb_two_dot_products_split",
+  "description": "Two sums of products over the same pair of values, `x = a * p + b * q; y = c * p + d * q;` (a 2x2 matrix applied to a point), written with all four products first and then the two adds. The target multiplies both rows by `p`, then both by `q`, and only then adds; the one-line sums finish each row in turn. Case: catz sub_0802C858 (142 instructions, affine background setup), last step to 0.",
+  "families": [
+    "thumb_two_dot_products_split"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "muls",
+        "mul"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<a>[^;+\\n]+?) \\* (?P<p>[^;+*\\n]+?) \\+ (?P<b>[^;+\\n]+?) \\* (?P<q>[^;+*\\n]+?);\\n[ \\t]*(?P<y>@IDENT@) = (?P<c>[^;+\\n]+?) \\* (?P=p) \\+ (?P<d>[^;+\\n]+?) \\* (?P=q);",
+      "declare": "s32 __dot_x, __dot_y;",
+      "replace": "{lead}{x} = {a} * {p};\n{lead}{y} = {c} * {p};\n{lead}__dot_x = {b} * {q};\n{lead}__dot_y = {d} * {q};\n{lead}{x} += __dot_x;\n{lead}{y} += __dot_y;"
+    }
+  ],
+  "children": {
+    "all": "thumb_two_dot_products_split"
+  }
+}
