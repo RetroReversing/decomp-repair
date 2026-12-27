@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "reuse_fill_color_local_two_clears",
+  "description": "Reuses the existing fill-color local for a second constant `gDPSetFillColor` call (`gDPSetFillColor(0xFFFCFFFCU);` -> `col = 0xFFFCFFFCU; gDPSetFillColor(col);`) when the first clear already packed `col` with `col |= col << 16;`. Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), reusing `col` turns it into a multi-set pseudo so the first scheduler stops boosting the display-list cursor load ahead of the final `col` pack, matching all 401 instructions exactly (`445 -> 0` on a 401-instruction N64 viewport-clear function).",
+  "families": [
+    "reuse_fill_color_local_two_clears"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 170,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "ori",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind1>[ \\t]*)(?P<col>@IDENT@) \\|= (?P=col) << 16;\\n(?P<ind1b>[ \\t]*)gDPSetFillColor\\((?P=col)\\);(?P<mid>[\\s\\S]*?)\\n(?P<ind2>[ \\t]*)gDPSetFillColor\\((?P<lit>0x[0-9A-Fa-f]+U?)\\);",
+      "required": true,
+      "replace": "{ind1}{col} |= {col} << 16;\n{ind1b}gDPSetFillColor({col});{mid}\n{ind2}{col} = {lit};\n{ind2}gDPSetFillColor({col});"
+    }
+  ],
+  "children": {
+    "all": "reuse_fill_color_local_two_clears"
+  }
+}
