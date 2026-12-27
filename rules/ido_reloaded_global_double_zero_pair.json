@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ido_reloaded_global_double_zero_pair",
+  "description": "Recover two adjacent f64 clears when m2c kept one word in each. The target must clear both FPU lanes, reload the same relocated owner pointer for each store pair, and store both words to consecutive aligned offsets. IDO 5.3 -O2 -mips1 improved an N64 state initializer from 1335 to 680 on this width correction alone.",
+  "families": [
+    "ido_reloaded_global_double_zero_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "mtc1",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)M2C_FIELD\\((?P<owner>@IDENT@),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<stem>0[xX][0-9a-fA-F]*)4\\)[ \\t]*=[ \\t]*0\\.0f;\\s*M2C_FIELD\\((?P=owner),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P=stem)8\\)[ \\t]*=[ \\t]*0\\.0f;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<slot>\\$v[01]), %hi\\({owner}\\)\\naddiu (?P=slot), (?P=slot), %lo\\({owner}\\)\\nlw \\$a0, 0x0\\((?P=slot)\\)\\nlui (?!(?P=slot),)(?P<child>\\$v[01]), %hi\\((?P<symbol>\\w+)\\)\\nlw (?P<nested>\\$t\\d), 0x[0-9a-fA-F]+\\(\\$a0\\)\\naddiu (?P=child), (?P=child), %lo\\((?P=symbol)\\)\\nsw (?P=nested), 0x0\\((?P=child)\\)\\nlhu (?P<member>\\$t\\d), (?P<field>0x[0-9a-fA-F]+)\\((?P=nested)\\)\\nmtc1 \\$zero, (?P<zero>\\$f\\w+)f\\nsh (?P=member), (?P=field)\\(\\$a0\\)\\nlw (?P<first>\\$t\\d), 0x0\\((?P=slot)\\)\\nmtc1 \\$zero, (?P=zero)\\nswc1 (?P=zero)f, (?i:{stem}0)\\((?P=first)\\)\\nswc1 (?P=zero), (?i:{stem}4)\\((?P=first)\\)\\nlw (?P<second>\\$t\\d), 0x0\\((?P=slot)\\)\\n(?:addiu (?!(?P=second),)\\$t\\d, \\$zero, 0x[0-9a-fA-F]+\\n)?swc1 (?P=zero)f, (?i:{stem}8)\\((?P=second)\\)\\nswc1 (?P=zero), (?i:{stem}c)\\((?P=second)\\)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({owner}, f64 *, {stem}0) = 0.0;\n{lead}M2C_FIELD({owner}, f64 *, {stem}8) = 0.0;"
+    }
+  ],
+  "children": {
+    "all": "ido_reloaded_global_double_zero_pair"
+  }
+}
