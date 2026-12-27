@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "address_of_index_step_compound",
-  "description": "m2c's cursor step `p = &p[n];` written as the game's `p += n;`. Same value; IDO -O1 builds the address of an element in one more temporary than the sum, which moves every later register of the function round. Every such step at once (one function had two: one alone 20 or 85, both 0), and one child per step. One N64 table builder (IDO 5.3 -g3 -O1 -mips1): 95 -> 0.",
+  "description": "m2c's cursor step `p = &p[n];` written as the game's `p += n;`. Same value; IDO -O1 builds the address of an element in one more temporary than the sum, which moves every later register of the function round. Every such step at once (one function had two: one alone 20 or 85, both 0), and one child per step. One N64 table builder (IDO 5.3 -g3 -O1 -mips1): 95 -> 0. A halfword table pointer read from the record that also supplies its unsigned index can use the same step: p = &base->table[base->index] becomes p = base->table; p += base->index. Match this form when the target loads the pointer, shifts the index once, and adds to the pointer register in place. IDO 5.3 -O2 -mips1, 53-instruction state update: 60 -> 0 from the typed address-of element form.",
   "families": [
     "address_of_index_step_compound",
     "address_of_index_step_compound_one"
@@ -14,6 +14,35 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P=p)[ \\t]*\\[(?P<e>[^;\\n]+)\\][ \\t]*;",
       "replace": "{lead}{p} += {e:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<base>@IDENT@)->(?P<table>@IDENT@)[ \\t]*\\[[ \\t]*(?P=base)->(?P<index>@IDENT@)[ \\t]*\\][ \\t]*;",
+      "replace": "{lead}{p} = {base}->{table};\n{lead}{p} += {base}->{index};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "table",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "index",
+            "type": "u16"
+          }
+        },
+        {
+          "asm_matches": "lw[ \\t]+(?P<ptr_reg>\\$[A-Za-z0-9]+),[^\\n]*\\n[^\\n]*sll[ \\t]+(?P<step_reg>\\$[A-Za-z0-9]+),[ \\t]*\\$[A-Za-z0-9]+,[ \\t]*(?:0x)?1[ \\t]*\\n[^\\n]*addu[ \\t]+(?P=ptr_reg),[ \\t]*(?P=ptr_reg),[ \\t]*(?P=step_reg)\\b"
+        }
+      ]
     }
   ],
   "children": {
