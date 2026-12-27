@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_cached_global_halfword_local_reread",
+  "description": "A halfword local that caches a global record's member (`u16 s = G.spd; if (G.spd != 0) ...`) and is only added to or subtracted from other members (`G.x += s;`): each of those reads the member itself, and the local, when the function sets it again later for something else, becomes `s32`. The compiler still loads the member once, but through a copy it makes itself, so the added member keeps a register of its own (`ldrh r1; adds r0, r2, r1` where the local gave `ldrh r0; adds r0, r2, r0`). Only when the function never stores that member and the local has no other use before it is set again. A GBA fade step (agbcc -mthumb-interwork -O2): 10 -> 0.",
+  "families": [
+    "thumb_cached_global_halfword_local_reread"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u16|s16)[ \\t]+(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>@IDENT@\\.@IDENT@)[ \\t]*;(?=\\s*if[ \\t]*\\([ \\t]*(?P=e)[ \\t]*!=[ \\t]*0[ \\t]*\\))(?![\\s\\S]*(?<![\\w.>])(?P=e)[ \\t]*(?:[-+*/|&^]?=(?!=)|\\+\\+|--))(?![\\s\\S]*(?:\\+\\+|--|&)[ \\t]*(?P=e)\\b)(?!(?:(?!(?<![\\w.>])(?P=t) =[^=])[\\s\\S])*(?<![-+]= )(?<![-+]=)(?<![\\w.>])(?P=t)\\b(?![ \\t]*=(?!=)))",
+      "replace": "{lead}s32 {t};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<op>[-+]=)[ \\t]*{t}[ \\t]*;",
+          "replace": "{op} {e};"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_cached_global_halfword_local_reread"
+  }
+}
