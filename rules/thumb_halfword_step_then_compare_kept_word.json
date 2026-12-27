@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_step_then_compare_kept_word",
+  "description": "A halfword global stepped by one and then tested by adding the one again (`G = G + 1; ...; if (G + 1 == N)`): keep the sum in a word, store it, and test its low half.",
+  "families": [
+    "thumb_halfword_step_then_compare_kept_word",
+    "thumb_halfword_step_then_compare_kept_word_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P=g) (?P<op>[+\\-]) 1;(?P<mid>[^{}]*?)\\n[ \\t]*if \\((?:(?P=g) (?P=op) 1|\\((?:u16|s16)\\)\\s*\\((?P=g) (?P=op) 1\\)|\\(\\((?P=g) (?P=op) 1\\) << 0x10\\)) == (?P<n>(?:0x[0-9A-Fa-f]+|\\d+)[uU]?)\\)\\s*\\{(?P<body>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "[us]16"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 __step_{g} = {g} {op} 1;\n{lead}{g} = __step_{g};{mid}\n{lead}if ((u16)__step_{g} == {n}) {{body}} }"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_step_then_compare_kept_word",
+    "each": {
+      "family": "thumb_halfword_step_then_compare_kept_word_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
