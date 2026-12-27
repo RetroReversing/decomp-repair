@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_local_halfword_array_second_store_by_pointer",
+  "description": "Every store to element 1 of a local halfword array written as a subscript (`buf[1] = (x - 4) | 0x4000;`) becomes `*(buf + 1) = ...`; the other elements stay subscripts. agbcc expands a subscript store into a local array as an insert (the old value masked with 0, or the new one), and the zero lives in a register the constant stores share, so a computed value keeps `movs rN, #0; orrs`; the pointer form stores directly. All stores of the element in one child. A GBA function that copies three sprite entries to VRAM by DMA (agbcc -mthumb-interwork -O2), from the same C with subscripts only: 1255 -> 0.",
+  "families": [
+    "thumb_local_halfword_array_second_store_by_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "orrs",
+        "orr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<b>@IDENT@)\\[[ \\t]*1[ \\t]*\\](?P<eq>[ \\t]*=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u16|s16|unsigned short|short|signed short) \\[\\w+\\]"
+          }
+        },
+        {
+          "body_through": {
+            "has": "(?<![\\w.>*]){b}\\[[ \\t]*0[ \\t]*\\][ \\t]*="
+          }
+        }
+      ],
+      "replace": "*({b} + 1){eq}"
+    }
+  ],
+  "children": {
+    "all": "thumb_local_halfword_array_second_store_by_pointer"
+  }
+}

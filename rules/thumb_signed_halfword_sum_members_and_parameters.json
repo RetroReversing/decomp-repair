@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_signed_halfword_sum_members_and_parameters",
+  "description": "Halfword parameters and record members drafted `u16` whose sums sign the parameter by a cast (`(s16) arg2 + rec.x`, passed to a `u16` parameter): the parameters and the members are `s16` and the casts go. The compiler then drops the member's own sign extension (`ldrh`) and keeps the parameter's (`lsls; asrs; ldrh; adds; lsls; lsrs`); with the member unsigned it drops the parameter's. All in one child: either half alone keeps the pair away. A GBA object placing function (agbcc -mthumb-interwork -O2): 2550 -> 0.",
+  "families": [
+    "thumb_signed_halfword_sum_members_and_parameters"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "asrs",
+        "asr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\([ \\t]*s16[ \\t]*\\)[ \\t]*(?P<a>@IDENT@)(?P<r>[ \\t]*\\+[ \\t]*[\\w()*\\[\\] \\t]+(?:->|\\.)@IDENT@[ \\t]*[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{a}{r}"
+    },
+    {
+      "in": "signature",
+      "match": "\\bu16(?=[ \\t]+@IDENT@)",
+      "replace": "s16"
+    },
+    {
+      "in": "declarations",
+      "match": "(?<!extern )(?<=[;{\\s])u16(?=[ \\t]+@IDENT@[ \\t]*;)",
+      "replace": "s16"
+    }
+  ],
+  "children": {
+    "all": "thumb_signed_halfword_sum_members_and_parameters",
+    "require_all_sites": true
+  }
+}

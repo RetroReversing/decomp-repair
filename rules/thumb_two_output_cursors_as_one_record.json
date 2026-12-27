@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_two_output_cursors_as_one_record",
+  "description": "Two pointer locals of one type, declared one after the other and both written through a post-increment (`*p++ = a; *q++ = b;`), become the two members of one 8-byte local record: agbcc keeps it in a register pair, reads the member out into a copy for the store and steps the pair (`adds r0, r4, #0; strh r1, [r0]; adds r4, #2`), where a pointer of its own is stored through directly. Every use is renamed. Two GBA functions that draw a number's digits in two tile map rows (agbcc -mthumb-interwork -O2): 1715 -> 0 and 1865 -> 0.",
+  "families": [
+    "thumb_two_output_cursors_as_one_record"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "strh",
+        "strb",
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>(?:u8|u16|u32|s8|s16|s32))[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;\\s*(?P=ty)[ \\t]*\\*[ \\t]*(?P<q>@IDENT@)[ \\t]*;(?=[\\s\\S]*\\*(?P=p)\\+\\+[ \\t]*=)(?=[\\s\\S]*\\*(?P=q)\\+\\+[ \\t]*=)",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<c>r\\d), (?P<k>r[4-7]), #0x0\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?strh? \\w+, \\[(?P=c), #0x00\\]\\nadds (?P=k), #0x0?[124]$"
+        }
+      ],
+      "replace": "{lead}struct { {ty} *a; {ty} *b; } __cursors;",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){p}\\b",
+          "replace": "__cursors.a"
+        },
+        {
+          "region": "body",
+          "match": "(?<![\\w.>]){q}\\b",
+          "replace": "__cursors.b"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_two_output_cursors_as_one_record",
+    "require_all_sites": true
+  }
+}
