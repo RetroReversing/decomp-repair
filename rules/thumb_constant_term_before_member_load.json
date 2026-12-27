@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_term_before_member_load",
+  "description": "`(E * N + K) + p->m` where the target adds K to the product before it loads the member: agbcc reassociates the constant onto the loaded value, so the term is held by a statement expression, `({ s32 t = E * N + K; t; }) + p->m`. catz sub_08019058 (agbcc -O2), a callee argument `((1 - v) * 4 + 0x18) + p->f0C`: 210 -> 0.",
+  "families": [
+    "thumb_constant_term_before_member_load"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<a>\\([^()]*\\)[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*\\+[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)[ \\t]*\\+[ \\t]*(?P<m>@IDENT@->@IDENT@)\\b",
+      "replace": "({ s32 term_ = {a} + {k}; term_; }) + {m}"
+    }
+  ],
+  "children": {
+    "all": "thumb_constant_term_before_member_load"
+  }
+}
