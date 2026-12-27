@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_shifted_halfword_increment_s16_counter",
+  "description": "`n = (u32)((n << 16) + 0x10000) >> 16;` on a `u32 n` returned as `(s16)n` is agbcc's own code for `n++` on an `s16 n`. Case: a 30-instruction GBA slot counter, 315 -> 0.",
+  "families": [
+    "thumb_shifted_halfword_increment_s16_counter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u32\\s+(?P<var>@IDENT@)\\s*;",
+      "replace": "{lead}s16 {var};"
+    },
+    {
+      "match": "(?P<n>@IDENT@)\\s*=\\s*\\(u32\\)\\s*\\(\\s*\\(\\s*(?P=n)\\s*<<\\s*(?:16|0x10)\\s*\\)\\s*\\+\\s*0x10000\\s*\\)\\s*>>\\s*(?:16|0x10)\\s*;",
+      "replace": "{n}++;"
+    },
+    {
+      "match": "return\\s+\\(s16\\)\\s*(?P<r>@IDENT@)\\s*;",
+      "replace": "return {r};"
+    }
+  ],
+  "children": {
+    "all": "thumb_shifted_halfword_increment_s16_counter"
+  }
+}
