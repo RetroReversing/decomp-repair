@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "s16_shift_keep_lh",
+  "description": "KMC GCC 2.7.2 -O2 folds a right-shift of a signed halfword load (`*(s16 *)(p) >> K` or `s16_arr[i] >> K`) into `lhu; sll 16; sra (K+16)` instead of `lh; sra K`. Wrapping the halfword read in `((expr << 16) >> 16) >> K` keeps `lh; sra K` (identical to `(expr * 2) >> (K + 1)`). Case: tarzan `func_80165D34` (135 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 1255 -> 430 alone, 450 -> 0 on typed seed).",
+  "families": ["s16_shift_keep_lh", "s16_shift_keep_lh_one"],
+  "archs": ["mips"],
+  "order": 102,
+  "gate": [
+    {"asm_has": ["lh"]},
+    {"asm_has": ["sra"]}
+  ],
+  "sites": [
+    {
+      "match": "(?P<expr>\\*\\s*\\(\\s*s16\\s*\\*\\s*\\)\\s*\\(@PARENS@\\))\\s*>>\\s*(?P<k>0x[0-9a-fA-F]+|\\d+)\\b",
+      "replace": "(({expr} << 16) >> 16) >> {k}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<arr>@IDENT@)\\s*(?P<subscr>\\[[^\\[\\];{}]+\\])\\s*>>\\s*(?P<k>0x[0-9a-fA-F]+|\\d+)\\b",
+      "where": [
+        {"declared_as": {"group": "arr", "type": "s16 \\[(?:\\d+|0x[0-9a-fA-F]+)?\\]|s16 \\*"}}
+      ],
+      "replace": "(({arr}{subscr} << 16) >> 16) >> {k}"
+    }
+  ],
+  "children": {
+    "all": "s16_shift_keep_lh",
+    "each": {"family": "s16_shift_keep_lh_one", "when_sites_over": 1, "max": 4}
+  }
+}
