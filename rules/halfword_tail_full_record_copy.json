@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "halfword_tail_full_record_copy",
+  "description": "Fold a separate trailing halfword copy into a complete 22-byte record assignment while restoring the destination halfword at byte 18. A two-member struct must contain exactly ten unsigned halfwords and a trailing unsigned halfword. IDO 5.3 -O2 -mips1 uses its unaligned aggregate copy with a halfword tail. Verified on an N64 menu record, 2655 to 0.",
+  "families": [
+    "halfword_tail_full_record_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl",
+        "lwr",
+        "swl",
+        "swr",
+        "lhu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<layout1>^typedef[ \\t]+struct[ \\t]*\\{\\s*u16[ \\t]+(?P<fields>@IDENT@)\\[10\\];\\s*\\}[ \\t]+(?P<part>@IDENT@);)",
+      "present": true,
+      "required": true,
+      "replace": "{layout1}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<layout2>^typedef[ \\t]+struct[ \\t]*\\{\\s*@SAME:part@[ \\t]+(?P<prefix>@IDENT@);\\s*u16[ \\t]+(?P<tail>@IDENT@);\\s*\\}[ \\t]+(?P<record>@IDENT@);)",
+      "present": true,
+      "required": true,
+      "replace": "{layout2}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<symbols>^extern[ \\t]+@SAME:record@[ \\t]+(?P<dst_sym>@IDENT@)\\[\\];\\nextern[ \\t]+@SAME:record@[ \\t]+(?P<src_sym>@IDENT@)\\[\\];)",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst_sym",
+            "from": [
+              "src_sym"
+            ]
+          }
+        }
+      ],
+      "replace": "{symbols}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)@SAME:record@[ \\t]*\\*[ \\t]*(?P<dst>@IDENT@)[ \\t]*=[ \\t]*@SAME:dst_sym@;\\n(?P=lead)@SAME:record@[ \\t]*\\*[ \\t]*(?P<src>@IDENT@)[ \\t]*=[ \\t]*@SAME:src_sym@;\\n(?P=lead)u16[ \\t]+(?P<keep>@IDENT@)[ \\t]*=[ \\t]*(?P=dst)->@SAME:prefix@\\.@SAME:fields@\\[9\\];\\n\\n(?P=lead)(?P=dst)->@SAME:prefix@[ \\t]*=[ \\t]*(?P=src)->@SAME:prefix@;\\n(?P=lead)(?P=dst)->@SAME:prefix@\\.@SAME:fields@\\[9\\][ \\t]*=[ \\t]*(?P=keep);\\n(?P=lead)(?P=dst)->@SAME:tail@[ \\t]*=[ \\t]*(?P=src)->@SAME:tail@;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "(?i)^lwl (?P<word>\\$\\w+), 0x10\\((?P<addr>\\$\\w+)\\)\\nlwr (?P=word), 0x13\\((?P=addr)\\)\\n(?:nop\\n)?swl (?P=word), 0x10\\((?P<out>\\$\\w+)\\)\\nswr (?P=word), 0x13\\((?P=out)\\)\\nlhu (?P<half>\\$\\w+), 0x14\\((?P=addr)\\)\\nsh \\$\\w+, 0x12\\((?P=out)\\)\\njr \\$ra\\nsh (?P=half), 0x14\\((?P=out)\\)$"
+        }
+      ],
+      "replace": "{lead}{same:record} *{dst} = {same:dst_sym};\n{lead}{same:record} *{src} = {same:src_sym};\n{lead}u16 {keep} = {dst}->{same:prefix}.{same:fields}[9];\n\n{lead}*{dst} = *{src};\n{lead}{dst}->{same:prefix}.{same:fields}[9] = {keep};"
+    }
+  ],
+  "children": {
+    "all": "halfword_tail_full_record_copy"
+  }
+}
