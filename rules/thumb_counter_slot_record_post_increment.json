@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "thumb_counter_slot_record_post_increment",
+  "description": "A counter slot reached by address arithmetic off a fixed work-RAM base (`slot = (u16 *)(base + K + i * 2); t = *slot; *slot = t + 1; *out = t; if ((s16)t > N)`) as a post-increment of a u16 array member of an extern record (`*out = D_x.cnt[i]++; if (*(s16 *)out > N)`): agbcc adds the member offset to the base before the index, which only a member access gives.",
+  "families": [
+    "thumb_counter_slot_record_post_increment"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<slot>@IDENT@)\\s*=\\s*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\+\\s*(?P<index>\\*\\s*\\(\\s*s16\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+|@IDENT@)\\s*\\*\\s*2\\s*\\)\\s*;\\s*(?P<temp>@IDENT@)\\s*=\\s*\\*\\s*(?P=slot)\\s*;\\s*\\*\\s*(?P=slot)\\s*=\\s*(?P=temp)\\s*\\+\\s*1\\s*;\\s*\\*\\s*(?P<out>@IDENT@)\\s*=\\s*(?P=temp)\\s*;\\s*if\\s*\\(\\s*\\(\\s*s16\\s*\\)\\s*(?P=temp)\\s*(?P<op>>=|<=|>|<|==|!=)\\s*(?P<limit>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)",
+      "nearest": "^[ \\t]*{base}\\s*=\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P<addr>0x0[23][0-9A-Fa-f]{6})\\s*;",
+      "declare_above": "extern struct Counters_{=hex(addr):08X}_{off} { u8 pad[{off}]; u16 cnt[1]; } D_{=hex(addr):08X};",
+      "replace": "{lead}*{out} = D_{=hex(addr):08X}.cnt[{index}]++;\n{lead}if (*(s16 *){out} {op} {limit})"
+    }
+  ],
+  "children": {
+    "all": "thumb_counter_slot_record_post_increment"
+  }
+}
