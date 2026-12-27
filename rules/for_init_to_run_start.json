@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "for_init_to_run_start",
-  "description": "A `for (i = 0; ...)` that follows a run of plain assignments, written with the counter's initialiser before the run: `i = 0; item = list->items; pos = D[0]; found = 0; for (; i < n; ...)`. The values are the same (no assignment of the run reads i). GCC 2.7.2 sets the registers up in source order, so a target that clears the counter in the prologue, before it builds the cursors, had the initialiser first. Case: an N64 sphere-against-plane loop of 198 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 455 -> 0.",
+  "description": "A `for (i = 0; ...)` that follows a run of plain assignments, written with the counter's initialiser before the run: `i = 0; item = list->items; pos = D[0]; found = 0; for (; i < n; ...)`. The values are the same (no assignment of the run reads i). GCC 2.7.2 sets the registers up in source order, so a target that clears the counter in the prologue, before it builds the cursors, had the initialiser first. Case: an N64 sphere-against-plane loop of 198 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g), 455 -> 0. Also put a zero-initialized count before a single preceding cursor assignment, in the for initializer, when the target clears the saved count and puts the cursor move in the entry branch delay slot. The two initializers must be independent. Case: an N64 menu renderer with 99 instructions under IDO 5.3 -O2 -mips1, 40 -> 0.",
   "families": [
     "for_init_to_run_start"
   ],
@@ -21,6 +21,36 @@
         }
       ],
       "replace": "{lead}{i} = 0;\n{run}{lead}for (; "
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cursor>@IDENT@)[ \\t]*=[ \\t]*(?P<source>@IDENT@);\\n(?P=lead)for[ \\t]*\\([ \\t]*(?P<count>@IDENT@)[ \\t]*=[ \\t]*0; ",
+      "where": [
+        {
+          "group_differs": {
+            "group": "count",
+            "from": [
+              "cursor",
+              "source"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "count",
+            "type": "s32|u32|int|unsigned int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "cursor",
+            "type": "(?:const )?(?:struct )?[A-Za-z_]\\w* \\*"
+          }
+        },
+        {
+          "asm_matches": "^(?:move|or) (?P<countreg>\\$s[0-7]), \\$zero(?:, \\$zero)?\\nbltz [^\\n]+\\n(?:move|or) (?!(?P=countreg)\\b)\\$s[0-7], \\$v0(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{lead}for ({count} = 0, {cursor} = {source}; "
     }
   ],
   "children": {
