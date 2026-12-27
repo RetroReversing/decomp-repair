@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "kmc_neg_bool_mask_const_first",
+  "description": "Splits `dst = (-((COND)) & MASK) | BIT;` into a block with the mask constant assigned to a local before the negated boolean (`{ s32 _m; s32 _k; _k = MASK; _m = -((COND)); dst = (_m & _k) | BIT; }`). Under KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2 -g), keeping the mask and OR constants inline lets the scheduler hoist `lui $a2, %hi(BIT)` ahead of `lui $v1, %hi(MASK)`. Extracting `_k` first keeps `lui $v1, %hi(BIT)` immediately before `or`. Cases: rampage2 func_80045338 (34 insns, 215 -> 0); same idiom appears in matched neighbours func_80038E58 and func_80038FF0.",
+  "families": [
+    "kmc_neg_bool_mask_const_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "negu",
+        "and",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;{}:\\n]+?)[ \\t]*=(?!=)[ \\t]*\\([ \\t]*-\\([ \\t]*(?P<cond>[^;{}]+?)[ \\t]*\\)[ \\t]*&[ \\t]*(?P<mask>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\|[ \\t]*(?P<bit>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "replace": "{lead}{\n{lead}    s32 _m;\n{lead}    s32 _k;\n{lead}    _k = {mask};\n{lead}    _m = -({cond:strip});\n{lead}    {dst:strip} = (_m & _k) | {bit};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "kmc_neg_bool_mask_const_first"
+  }
+}
