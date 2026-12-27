@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_unsigned_float_operand_in_place",
-  "description": "A halfword or byte converted to float in a local of its own, `t = p->h; v = (f32) (u32) t; a = (s32) (x * v * 4.0f);` (what m2c_unsigned_to_float_ladder_fold leaves), written where it is used, `a = (s32) (x * (f32) (u32) p->h * 4.0f);`. Named first, IDO loads and converts it ahead of the other factor and numbers every float register after it differently. Two such pairs set side by side for the next two statements are taken together. Only when neither local is named again. On drafts that still read members by offset it is worse until m2c_field_record_view has run. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 1990 -> 145. The byte may be a member of a record read through another (`M2C_FIELD(M2C_FIELD(p, T **, 0x40), u8 *, 4)`), the statement a compound one (`v += t;`), and beside such a pair a conversion whose float is read further on loses its byte local alone. Case: a 222-instruction N64 full-screen fade drawer (ido-7.1-ncc or ido-5.3-ncc, -O2 -mips2 -G 0 -non_shared), four conversions at once: 309 -> 49, where each alone is worse (309 -> 416).",
+  "description": "A halfword or byte converted to float in a local of its own, `t = p->h; v = (f32) (u32) t; a = (s32) (x * v * 4.0f);` (what m2c_unsigned_to_float_ladder_fold leaves), written where it is used, `a = (s32) (x * (f32) (u32) p->h * 4.0f);`. Named first, IDO loads and converts it ahead of the other factor and numbers every float register after it differently. Two such pairs set side by side for the next two statements are taken together. Only when neither local is named again. On drafts that still read members by offset it is worse until m2c_field_record_view has run. Case: a 220-instruction N64 texture-load display list with scrolled tile sizes (ido-7.1 and ido-5.3 agree, -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), one of the steps that take m2c's untouched draft from 10930 to 0; 1990 -> 145. The byte may be a member of a record read through another (`M2C_FIELD(M2C_FIELD(p, T **, 0x40), u8 *, 4)`), the statement a compound one (`v += t;`), and beside such a pair a conversion whose float is read further on loses its byte local alone. Case: a 222-instruction N64 full-screen fade drawer (ido-7.1-ncc or ido-5.3-ncc, -O2 -mips2 -G 0 -non_shared), four conversions at once: 309 -> 49, where each alone is worse (309 -> 416). A typed branch pair can inline the same u16 member into separate f32 and f64 conversion paths when the target confirms the two precisions. A typed N64 screen position helper under IDO 5.3 -O2 -mips1 improved 60 to 0.",
   "families": [
     "m2c_unsigned_float_operand_in_place"
   ],
@@ -56,6 +56,44 @@
       "drop_unused": [
         "t3"
       ]
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<image_record>\\btypedef\\s+struct\\s+@IDENT@\\s*\\{\\s*u16\\s+@IDENT@\\s*;\\s*u16\\s+(?P<height>@IDENT@)\\s*;\\s*\\}\\s*(?P<image_type>@IDENT@)\\s*;)",
+      "replace": "{image_record}",
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<state_record>\\btypedef\\s+struct\\s+@IDENT@\\s*\\{\\s*u8\\s+@IDENT@\\s*\\[\\s*0x58\\s*\\]\\s*;\\s*f32\\s+(?P<scale>@IDENT@)\\s*;\\s*u8\\s+@IDENT@\\s*\\[\\s*0x26\\s*\\]\\s*;\\s*u8\\s+(?P<flags>@IDENT@)\\s*;\\s*u8\\s+@IDENT@\\s*\\[\\s*5\\s*\\]\\s*;\\s*@SAME:image_type@\\s*\\*\\s*(?P<image>@IDENT@)\\s*;\\s*\\}\\s*(?P<state_type>@IDENT@)\\s*;)",
+      "replace": "{state_record}",
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<state_global>^[ \\t]*extern[ \\t]+@SAME:state_type@[ \\t]*\\*[ \\t]*(?P<global>@IDENT@)\\s*;)",
+      "replace": "{state_global}",
+      "present": true
+    },
+    {
+      "match": "(?P<prefix>\\{\\s*@SAME:state_type@\\s*\\*\\s*(?P<state>@IDENT@)\\s*=\\s*@SAME:global@\\s*;\\s*(?P<y>@PARAM0@)\\s*=\\s*\\(208\\.0\\s*-\\s*(?P=y)\\)\\s*\\+\\s*16\\.0\\s*;\\s*if\\s*\\(\\s*(?P=state)->@SAME:flags@\\s*&\\s*(?P<mask>0[xX][0-9a-fA-F]+)\\s*\\)\\s*\\{\\s*\\n)(?P<i>[ \\t]*)u32\\s+(?P<single>@IDENT@)\\s*=\\s*(?P=state)->@SAME:image@->@SAME:height@\\s*;\\n(?P=i)(?P=y)\\s*-=\\s*\\(f64\\)\\s*\\(\\s*\\(f32\\)\\s*(?P=single)\\s*\\*\\s*(?P=state)->@SAME:scale@\\s*\\)\\s*;(?P<between>\\s*\\}\\s*else\\s*\\{\\s*\\n)(?P<j>[ \\t]*)u32\\s+(?P<double>@IDENT@)\\s*=\\s*(?P=state)->@SAME:image@->@SAME:height@\\s*;\\n(?P=j)(?P=y)\\s*-=\\s*\\(f64\\)\\s*(?P=double)\\s*;(?=\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f64|double"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b(?:volatile|goto|asm|__asm__)\\b|^[ \\t]*#"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<owner>\\$\\w+), %hi\\({same:global}\\)\\nlw (?P=owner), %lo\\({same:global}\\)\\((?P=owner)\\)\\nlui \\$at, [^\\n]+\\nmtc1 \\$at, (?P<fixed0>\\$f[avst]\\d+)f\\nmtc1 \\$zero, (?P=fixed0)\\nlbu (?P<flags>\\$\\w+), 0x82\\((?P=owner)\\)\\nlui \\$at, [^\\n]+\\nmtc1 \\$at, (?P<fixed1>\\$f[avst]\\d+)f\\nmtc1 \\$zero, (?P=fixed1)\\nsub\\.d (?P<difference>\\$f[avst]\\d+), (?P=fixed0), \\$fa0\\nandi (?P<flag>\\$\\w+), (?P=flags), {mask}\\nbeqz (?P=flag), (?P<else>\\.L\\w+)\\nadd\\.d \\$fa0, (?P=difference), (?P=fixed1)\\nlw (?P<image1>\\$\\w+), 0x88\\((?P=owner)\\)\\nlui \\$at, [^\\n]+\\nlhu (?P<n1>\\$\\w+), 0x2\\((?P=image1)\\)\\n(?:nop\\n)?mtc1 (?P=n1), (?P<raw1>\\$f[avst]\\d+)\\nbgez (?P=n1), (?P<converted1>\\.L\\w+)\\ncvt\\.s\\.w (?P<single>\\$f[avst]\\d+), (?P=raw1)\\nmtc1 \\$at, (?P<bias1>\\$f[avst]\\d+)\\n(?:nop\\n)?add\\.s (?P=single), (?P=single), (?P=bias1)\\n(?P=converted1):\\nlwc1 (?P<scale>\\$f[avst]\\d+), 0x58\\((?P=owner)\\)\\n(?:nop\\n)?mul\\.s (?P<product>\\$f[avst]\\d+), (?P=single), (?P=scale)\\ncvt\\.d\\.s (?P<term>\\$f[avst]\\d+), (?P=product)\\nb (?P<join>\\.L\\w+)\\nsub\\.d \\$fa0, \\$fa0, (?P=term)\\n(?P=else):\\nlw (?P<image2>\\$\\w+), 0x88\\((?P=owner)\\)\\nlui \\$at, [^\\n]+\\nlhu (?P<n2>\\$\\w+), 0x2\\((?P=image2)\\)\\n(?:nop\\n)?mtc1 (?P=n2), (?P<raw2>\\$f[avst]\\d+)\\nbgez (?P=n2), (?P<converted2>\\.L\\w+)\\ncvt\\.d\\.w (?P<double>\\$f[avst]\\d+), (?P=raw2)\\nmtc1 \\$at, (?P<bias2>\\$f[avst]\\d+)f\\nmtc1 \\$zero, (?P=bias2)\\n(?:nop\\n)?add\\.d (?P=double), (?P=double), (?P=bias2)\\n(?P=converted2):\\nsub\\.d \\$fa0, \\$fa0, (?P=double)\\n(?P=join):$"
+        }
+      ],
+      "replace": "{prefix}{i}{y} -= (f64)((f32)(u32){state}->{same:image}->{same:height} * {state}->{same:scale});{between}{j}{y} -= (f64)(u32){state}->{same:image}->{same:height};"
     }
   ],
   "children": {
