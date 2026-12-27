@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "range_pair_mask_eq_call_choice_or",
+  "description": "m2c's pair-range and masked-equality flag passed to a call, `v = 0; if ((u32) (x - A) >= 2U) { v = 1; if ((x & 0xFFFF) == C) { v = 0; } } f(v);` (or the negated three-term call choice `if (x != A && x != B && x != C) { f(1); } else { f(0); }`), written as `if (x == A || x == A + 1 || x == C) { f(0); } else { f(1); }`. On KMC GCC 2.7.2 -O2, the `!=` chain folds `v = 0` across the fallthrough and emits `bnel` instead of `bne` + `move $a0, $zero`; the `||` chain emits the exact target. Case: N64 Tarzan `func_802390D8_code_80232010` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 300 -> 0 from the `!=` chain and 1470 -> 0 from m2c's flag.",
+  "families": [
+    "range_pair_mask_eq_call_choice_or"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 642,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    },
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k0>0|1)\\s*;\\s*if\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*\\(\\s*(?P<x>[^;{}()]+?)\\s*-\\s*(?P<a>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*>=\\s*2U?\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<k1>0|1)\\s*;\\s*if\\s*\\(\\s*\\(\\s*(?P=x)\\s*&\\s*0x[Ff]{4}\\s*\\)\\s*==\\s*(?P<c>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=k0)\\s*;\\s*\\}\\s*\\}\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=v)\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1"
+            ]
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}if ({x:strip} == {a} || {x:strip} == 0x{=a + 1:X} || {x:strip} == {c}) {\n{lead}    {f}({k0});\n{lead}} else {\n{lead}    {f}({k1});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>[^;{}()&|!=]+?)\\s*!=\\s*(?P<a>0x[0-9A-Fa-f]+|\\d+)\\s*&&\\s*(?P=x)\\s*!=\\s*(?P<b>0x[0-9A-Fa-f]+|\\d+)\\s*&&\\s*(?P=x)\\s*!=\\s*(?P<c>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P<k1>0|1)\\s*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=f)\\s*\\(\\s*(?P<k0>0|1)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({x:strip} == {a} || {x:strip} == {b} || {x:strip} == {c}) {\n{lead}    {f}({k0});\n{lead}} else {\n{lead}    {f}({k1});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "range_pair_mask_eq_call_choice_or"
+  }
+}
