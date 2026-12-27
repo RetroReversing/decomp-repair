@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "for_loop_postinc_byte_shift_in_place",
+  "description": "A counted `for` loop whose body accumulates a post-incremented pointer dereference shifted in one expression (`for (i = 0; i < n; i++) { dst += ((u32)*p++ << shift); ... }`), rewritten with the pointer step moved into the `for` header after the counter (`for (i = 0; i < n; i++, p++)`) and the loaded byte staged and shifted in place (`u32 _val = *p; _val <<= shift; dst += _val;`). In GCC 2.7.2, moving `p++` after `i++` reverses the `INSN_LUID` tie between the two priority-1 increments in `sched1`/`sched2`, while shifting `_val` in place raises `reg_n_sets` of the loaded byte pseudo from 1 to 2 so `sched.c` `birthing_insn_p` returns false and no longer boosts `lbu` above `i++` (which otherwise lets `i++` hoist above `lbu`/`lw` and swap registers). Neither edit works alone (moving `p++` alone scores 150; staging `_val` alone stays at 10). Case: a 32-instruction N64 byte-stream accumulator (`func_8006375C`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 10 -> 0.",
+  "families": [
+    "for_loop_postinc_byte_shift_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb"
+      ]
+    },
+    {
+      "asm_has": [
+        "sllv",
+        "srlv",
+        "srav"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\((?P<init>[^;{}]+);(?P<cond>[^;{}]+);(?P<step>[^){}]+)\\)\\s*\\{\\n(?P<pre>[^{}]*?\\n)?(?P<ilead>[ \\t]*)(?P<dst>[^;{}\\n]+?)\\s*(?P<op>\\+=|\\|=|\\^=)\\s*\\(?\\s*(?:\\(\\s*(?:u32|s32|unsigned(?:\\s+int)?|int)\\s*\\)\\s*)?\\*(?P<ptr>@IDENT@)\\+\\+\\s*(?P<shop><<|>>)\\s*(?P<shift>[^;{}\\n]+?)\\s*\\)?\\s*;\\n(?P<post>[^{}]*?\\n)?(?P=lead)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "step",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{ptr}"
+          }
+        }
+      ],
+      "replace": "{lead}for ({init};{cond};{step}, {ptr}++) {\n{pre}{ilead}u32 _val = *{ptr};\n{ilead}_val {shop}= {shift:strip};\n{ilead}{dst:strip} {op} _val;\n{post}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "for_loop_postinc_byte_shift_in_place"
+  }
+}
