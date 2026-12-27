@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "call_args_hoisted_before_global_store",
+  "description": "A two-argument call assigned to a local and followed by a global constant store (`r = f(a, b); *(s32 *)&G = K;` or `G = K;`) where the target emits the store to G just before the `jal f`. Moving `G = K;` straight above the call makes KMC GCC 2.7.2 -O2 emit the store before loading the call's arguments (330 instead of 0); hoisting both `s32` arguments into block-scoped locals before the store keeps the loads first, then the store, then the `jal`. Case: tarzan `func_80004198` (47 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 190 -> 0.",
+  "families": [
+    "call_args_hoisted_before_global_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)[ \\t]*\\((?P<a0>[^,\\n;]+),[ \\t]*(?P<a1>[^,\\n;]+)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<store>(?:\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*&[ \\t]*)?(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9a-fA-F]+|\\d+)|@IDENT@)[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "r",
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^s[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\njal {f}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 _arg0 = {a0};\n{lead}    s32 _arg1 = {a1};\n{lead}    {store}\n{lead}    {r} = {f}(_arg0, _arg1);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "call_args_hoisted_before_global_store"
+  }
+}
