@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "ido_dot_product_fourth_term_last",
+  "description": "Write the left-associated subtotal before the fourth product in unrolled f64 vector-matrix dot products. Keep the three-term subtotal parenthesized and apply all sites together. IDO 5.3 -O2 -mips1 emitted the fourth product as the final add.d's first source with this source spelling; placing it first in C emitted the other order and shifted allocations across four outputs. A 107-instruction N64 matrix transform scored 185 before the combined rewrite and 0 after it.",
+  "families": [
+    "ido_dot_product_fourth_term_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mul.d",
+        "add.d",
+        "lwc1",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>=\\s*)(?P<fourth>(?P<matrix>@IDENT@)->(?P<values>@IDENT@)\\[3\\]\\[(?P<column>[0-3])\\]\\s*\\*\\s*(?P<w>@IDENT@))\\s*\\+\\s*(?P<subtotal>\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*\\*\\s*(?P=matrix)->(?P=values)\\[0\\]\\[(?P=column)\\]\\s*\\+\\s*(?P<y>@IDENT@)\\s*\\*\\s*(?P=matrix)->(?P=values)\\[1\\]\\[(?P=column)\\]\\s*\\)\\s*\\+\\s*(?P<z>@IDENT@)\\s*\\*\\s*(?P=matrix)->(?P=values)\\[2\\]\\[(?P=column)\\]\\s*\\))(?=\\s*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "matrix",
+            "member": "values",
+            "type": "f64\\s*\\[4\\]\\s*\\[4\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f64"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "f64"
+          }
+        },
+        {
+          "asm_matches": "^mul\\.d (?P<product>\\$f\\w+), \\$f\\w+, \\$(?:fa1|f14)\\nadd\\.d (?P<subtotal>\\$f\\w+), \\$f\\w+, \\$f\\w+\\n(?:or \\$v0, \\$a0, \\$zero\\n)?add\\.d \\$f\\w+, (?P=product), (?P=subtotal)$"
+        }
+      ],
+      "replace": "{lead}{subtotal} + {fourth}"
+    }
+  ],
+  "children": {
+    "all": "ido_dot_product_fourth_term_last"
+  }
+}
