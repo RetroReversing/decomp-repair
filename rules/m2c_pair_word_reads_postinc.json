@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "m2c_pair_word_reads_postinc",
+  "description": "Rewrite consecutive word reads at offsets 0 and 4 from an m2c-loaded pointer (`p = M2C_FIELD(base, M2C_UNK **, off); a = M2C_FIELD(p, s32 *, 0); b = M2C_FIELD(p, s32 *, 4);`) into sequential post-increment reads through a typed local (`{ s32 *__pair_p = (s32 *)(M2C_FIELD(base, M2C_UNK **, off)); a = *__pair_p++; b = *__pair_p++; }`). Under KMC GCC 2.7.2 -O2, the post-increment form shifts pseudo-register allocation order so the outer base pointer lands in `$a0` instead of `$a1` and the loaded pair lands in `$a2`/`$a1`. Also handles `u32 *` and plain `a = p[0]; b = p[1];` on a pointer local. Case: rampage2 func_800436A8 (16 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 55 -> 0).",
+  "families": [
+    "m2c_pair_word_reads_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<rhs>M2C_FIELD\\([^;\\n]+\\))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<a>@IDENT@)[ \\t]*=(?!=)[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*(?P<ty>s32|u32)[ \\t]*\\*,[ \\t]*0(?:x0+)?\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=(?!=)[ \\t]*M2C_FIELD\\((?P=p),[ \\t]*(?P=ty)[ \\t]*\\*,[ \\t]*(?:4|0x0*4)\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {ty} *__pair_{p} = ({ty} *)({rhs});\n{lead}    {a} = *__pair_{p}++;\n{lead}    {b} = *__pair_{p}++;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<rhs>[^;\\n]+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<a>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P=p)\\[0(?:x0+)?\\][ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P=p)\\[1\\][ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {rhs};\n{lead}{a} = *{p}++;\n{lead}{b} = *{p}++;"
+    }
+  ],
+  "children": {
+    "all": "m2c_pair_word_reads_postinc"
+  }
+}
