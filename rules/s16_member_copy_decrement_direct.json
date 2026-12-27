@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "s16_member_copy_decrement_direct",
+  "description": "A signed halfword struct member copied into a word local and then stepped through that copy (`s32 sp = ch->sp; ch->sp = sp - 1;`), rewritten to step the member directly (`s32 sp = ch->sp; ch->sp--;`, or `++`). In GCC 2.7.2 (`-mips3 -O2`), writing `ch->sp = sp - 1` kills the loaded `HImode` pseudo before sign-extension, whereas `ch->sp--` lets `cse` keep the `HImode` pseudo live across `ashift 16`/`ashiftrt 16` so `combine` performs a 3->2 fold and leaves a dead `(use (reg:SI))` at the block's label (`ST_REGS`, +8 bytes of stack frame with identical code). Case: a 385-instruction N64 script VM (`func_80019ED8`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 16 -> 0 (frame `-0x40` -> `-0x48`, 385/385 instructions byte-exact).",
+  "families": [
+    "s16_member_copy_decrement_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    },
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<decl>(?:s32|int)\\s+(?P<v>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*;\\s*\\n[ \\t]*)(?P=p)->(?P=m)\\s*=\\s*(?P=v)\\s*-\\s*1\\s*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:s16|short)"
+          }
+        }
+      ],
+      "replace": "{decl}{p}->{m}--;"
+    },
+    {
+      "match": "(?P<decl>(?:s32|int)\\s+(?P<v>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*;\\s*\\n[ \\t]*)(?P=p)->(?P=m)\\s*=\\s*(?P=v)\\s*\\+\\s*1\\s*;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:s16|short)"
+          }
+        }
+      ],
+      "replace": "{decl}{p}->{m}++;"
+    }
+  ],
+  "children": {
+    "all": "s16_member_copy_decrement_direct"
+  }
+}
