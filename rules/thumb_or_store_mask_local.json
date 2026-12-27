@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "thumb_or_store_mask_local",
+  "description": "A compound `|= K` on a `D_` global written as a load into a local of the global's type, the bit in a word local that takes the result, then the store: `{ __typeof__(D) v = D; s32 m = 2; m |= v; D = m; }`. agbcc loads the bit first and keeps the result in the loaded value's register for `D |= 2` (`ldrh r0; movs r1, #2; orrs r0, r1`), where the target loads into r1 and the bit into r0 (`ldrh r1, [r2]; movs r0, #2; orrs r0, r1`). The sibling of thumb_and_not_store_mask_local. GBA, agbcc -mthumb-interwork -O2: a 602-instruction state switch 2 rows -> 0 (the `|= 2` arm).",
+  "families": ["thumb_or_store_mask_local", "thumb_or_store_mask_local_one"],
+  "archs": ["arm"],
+  "order": 71,
+  "gate": [{"asm_has": ["orrs", "orr"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>D_[0-9A-Fa-f]{8})[ \\t]*\\|=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;",
+      "replace": "{lead}{\n{lead}    __typeof__({g}) __repair_v = {g};\n{lead}    s32 __repair_m = {k};\n{lead}    __repair_m |= __repair_v;\n{lead}    {g} = __repair_m;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_or_store_mask_local",
+    "each": {"family": "thumb_or_store_mask_local_one", "when_sites_over": 1, "max": 6}
+  }
+}
