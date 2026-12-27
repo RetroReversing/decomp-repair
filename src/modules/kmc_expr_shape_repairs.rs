@@ -214,14 +214,20 @@ fn strip_cast_prefix(s: &str) -> &str {
     t
 }
 
-/// Split a top-level statement list inside a function body into `(start, end)` char spans
+/// Split statements inside a function body into `(start, end)` char spans
 /// (each span covers the statement text up to and including `;`, excluding leading whitespace).
-fn simple_statements(clean: &[char], body_start: usize, body_end: usize) -> Vec<(usize, usize)> {
+fn simple_statements(
+    clean: &[char],
+    body_start: usize,
+    body_end: usize,
+    top_level_only: bool,
+) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut i = body_start;
     let mut stmt_start: Option<usize> = None;
     let mut paren = 0usize;
     let mut bracket = 0usize;
+    let mut braces = 0usize;
     while i < body_end {
         let c = clean[i];
         if c == '(' {
@@ -240,11 +246,18 @@ fn simple_statements(clean: &[char], body_start: usize, body_end: usize) -> Vec<
             bracket = bracket.saturating_sub(1);
         } else if c == '{' || c == '}' {
             if paren == 0 && bracket == 0 {
+                braces = if c == '{' {
+                    braces + 1
+                } else {
+                    braces.saturating_sub(1)
+                };
                 stmt_start = None;
             }
         } else if c == ';' && paren == 0 && bracket == 0 {
-            if let Some(st) = stmt_start {
-                out.push((st, i + 1));
+            if !top_level_only || braces == 0 {
+                if let Some(st) = stmt_start {
+                    out.push((st, i + 1));
+                }
             }
             stmt_start = None;
         } else if !c.is_whitespace() {
@@ -1134,7 +1147,7 @@ fn run_guarded_clamp_ternary_store(
 ) {
     let mut count = 0;
     let body_str = text(&source[body_start..body_end]);
-    let stmts = simple_statements(clean, body_start, body_end);
+    let stmts = simple_statements(clean, body_start, body_end, false);
     for w in stmts.windows(3) {
         if count >= PER_FAMILY_LIMIT {
             break;
@@ -1788,14 +1801,21 @@ fn run_param_tail_copy_split(
 // 24. param_copy_local_elim: `local = argN;` -> use `argN` directly in the rest of the body
 fn run_param_copy_local_elim(
     source: &[char],
+    clean: &[char],
     body_start: usize,
     body_end: usize,
-    stmts: &[(usize, usize)],
     out: &mut Vec<(Vec<char>, Vec<char>)>,
     seen: &mut HashSet<String>,
 ) {
+    let body = &clean[body_start..body_end];
+    // Replacing every later use requires the copy to execute on the path to
+    // each use. A nested copy can reach a join with a different definition.
+    // A goto or directive can also let execution skip a top-level copy.
+    if body.contains(&'#') || contains_ident(&text(body), "goto") {
+        return;
+    }
     let mut count = 0;
-    for &(st, en) in stmts {
+    for (st, en) in simple_statements(clean, body_start, body_end, true) {
         if count >= PER_FAMILY_LIMIT {
             break;
         }
@@ -1957,7 +1977,7 @@ fn run_branch_local_ptr_split(
             let brace = skip_ws(clean, i + 4);
             if brace < body_end && clean[brace] == '{' {
                 if let Some(close_b) = match_delim(clean, brace) {
-                    let block_stmts = simple_statements(clean, brace + 1, close_b);
+                    let block_stmts = simple_statements(clean, brace + 1, close_b, false);
                     if let Some(&(first_st, first_en)) = block_stmts.first() {
                         let first_raw = text(&source[first_st..first_en]);
                         if let Some((lhs, rhs)) = parse_simple_assign(&first_raw) {
@@ -2106,7 +2126,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     };
     let body_start = v.opening + 1;
     let body_end = v.end.saturating_sub(1);
-    let stmts = simple_statements(&v.clean, body_start, body_end);
+    let stmts = simple_statements(&v.clean, body_start, body_end, false);
 
     run_bitwise_and_self_stage(&v.source, &stmts, &mut out, &mut seen);
     run_const_mul_shift_factor(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
@@ -2129,7 +2149,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     run_bitwise_or_zero_stage_swap(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
     run_nested_if_and_chain(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
     run_param_tail_copy_split(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
-    run_param_copy_local_elim(&v.source, body_start, body_end, &stmts, &mut out, &mut seen);
+    run_param_copy_local_elim(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
     run_indexed_struct_array_addu_flip(&v.source, &stmts, &mut out, &mut seen);
     run_const_global_loop_hoist(&v.source, body_start, body_end, &mut out, &mut seen);
     run_branch_local_ptr_split(&v.source, &v.clean, body_start, body_end, &mut out, &mut seen);
@@ -2369,6 +2389,18 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("g(*arg0);"));
         assert!(!out[0].contains("s1 = arg0;"));
+    }
+
+    #[test]
+    fn param_copy_local_elim_rejects_branch_copy_with_competing_definition() {
+        let src = "void f(int arg0) { int count; if (arg0 > 4) { count = 4; } else { count = arg0; } while (count-- > 0) { g(); } }";
+        assert!(by_family(src, "param_copy_local_elim").is_empty());
+    }
+
+    #[test]
+    fn param_copy_local_elim_rejects_goto_past_copy() {
+        let src = "void f(int arg0, int flag) { int count = 4; if (flag) goto join; count = arg0; join: while (count-- > 0) { g(); } }";
+        assert!(by_family(src, "param_copy_local_elim").is_empty());
     }
 
     #[test]
