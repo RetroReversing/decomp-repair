@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "thumb_or_store_constant_local_zero_between",
+  "description": "The function's last flag bit set in a `D_` halfword (`D_03003FB0 |= 2;`) followed later by stores of 0 to other globals, where the target loads the flags into r1, the bit into r0, then sets a saved register to 0 before the `orrs` (`ldrh r1; movs r0, #2; movs r5, #0; orrs r0, r1`): the flags are a volatile read into one local, the bit a word local, one shared zero local is set between them and feeds the later zero stores, and the bit is OR-ed into. A GBA scene set-up (agbcc -O2): 445 -> 0; the zero alone or the named volatile read alone leaves 365 or more.",
+  "families": [
+    "thumb_or_store_constant_local_zero_between"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "orrs",
+        "orr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>D_[0-9A-Fa-f]{8})[ \\t]*\\|=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;(?![\\s\\S]*\\|=)(?=[\\s\\S]*\\bD_[0-9A-Fa-f]{8}[ \\t]*=[ \\t]*0[ \\t]*;)",
+      "declare": "s32 held_zero_;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<d>\\bD_[0-9A-Fa-f]{8})(?P<eq>[ \\t]*=[ \\t]*)0[ \\t]*;",
+          "replace": "{d}{eq}held_zero_;"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u16 held_bits_ = *(volatile u16 *)&{g};\n{lead}    s32 new_bits_ = {k};\n{lead}    held_zero_ = 0;\n{lead}    new_bits_ |= held_bits_;\n{lead}    {g} = new_bits_;\n{lead}}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_or_store_constant_local_zero_between"
+  }
+}
