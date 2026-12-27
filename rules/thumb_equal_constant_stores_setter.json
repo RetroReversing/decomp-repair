@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_equal_constant_stores_setter",
+  "description": "Two globals stored with the same constant in a row, `A = 4; B = 4;`, where the target loads the constant twice (`ldr r1,=A; movs r0,#4; strh; ldr r1,=B; movs r0,#4; strh`) and ours keeps one register for both. The second store through a `static inline` setter with an `int` parameter gives it a word-sized constant that agbcc's cse does not share with the first store's halfword one. Case: catz sub_0801659C (208 instructions), 1 instruction short -> 0.",
+  "families": [
+    "thumb_equal_constant_stores_setter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<first>[ \\t]*(?P<a>@IDENT@) = (?P<k>[1-9][0-9]*|0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*);\\n[ \\t]*)(?P<b>@IDENT@) = (?P=k);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:u16|s16|unsigned short|short)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u16|s16|unsigned short|short)"
+          }
+        }
+      ],
+      "replace": "{first}__set16_int(&{b}, {k});"
+    }
+  ],
+  "children": {
+    "all": "thumb_equal_constant_stores_setter"
+  },
+  "prepend_unless_declared": {
+    "pattern": "\\b__set16_int\\s*\\(",
+    "text": "static inline void __set16_int(unsigned short *p, int v)\n{\n    *p = v;\n}\n\n"
+  }
+}
