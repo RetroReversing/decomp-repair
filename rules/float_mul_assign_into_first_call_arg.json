@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "float_mul_assign_into_first_call_arg",
+  "description": "Embeds a local integer assignment of a truncated float product (`v = (s32)(a * K); ... f(..., v);`) directly into the first call that passes `v` (`... f(..., (v = (s32)(a * K)));`). Under KMC GCC 2.7.2 -O2 -g, sinking the assignment into the call argument eliminates a stray scheduling `nop` right before `mul.s` when the product competes with earlier float conversions. Case: rainbow-six `func_8005ACB4` (351 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 100 -> 0 (overall 18603 -> 0).",
+  "families": [
+    "float_mul_assign_into_first_call_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s",
+        "trunc.w.s",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>\\(s32\\)\\([^;\\n]*\\*[^;\\n]*\\));\\n(?P<call>[ \\t]+@IDENT@\\([^;\\n]*?,[ \\t]*)(?P=v)(?P<tail>\\);)",
+      "where": [
+        {
+          "asm_matches": "cvt\\.s\\.w\\s+\\$f\\w+,\\s*\\$f\\w+\\s*\\naddiu\\s+\\$\\w+,\\s*\\$zero,\\s*(?:0x[0-9a-fA-F]+|\\d+)\\s*\\nmul\\.s\\s+"
+        }
+      ],
+      "replace": "{call}({v} = {rhs}){tail}"
+    }
+  ],
+  "children": {
+    "all": "float_mul_assign_into_first_call_arg"
+  }
+}
