@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "swap_const_and_float_zero_member_stores_before_return",
+  "description": "Swaps two consecutive member stores on the same struct pointer where an integer constant store precedes a float-zero reset (`p->state = K; p->timer = 0.0f;` -> `p->timer = 0.0f; p->state = K;`) when the target MIPS assembly jumps to a shared store tail with `sw $zero, offset($reg)` in the jump delay slot. In KMC GCC 2.7.2 -O2 -g, placing the float-zero store first lets `jump2` cross-jump `p->state = K; return 0;` into the shared `sw $v0, state($reg); j epilogue;` block while `reorg` fills the jump delay slot with `sw $zero, timer($reg)`. Case: N64 `func_80036DAC` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g, 371 instructions / 403 asm lines): swapping `arg0->state = 3; arg0->timer = 0.0f;` -> `arg0->timer = 0.0f; arg0->state = 3;` drops the score from 1460 to 0 (byte-identical).",
+  "families": [
+    "swap_const_and_float_zero_member_stores_before_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 132,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<base>@IDENT@)->(?P<f1>@IDENT@)[ \\t]*=[ \\t]*(?P<val>(?:0x[0-9a-fA-F]+|[0-9]+))[ \\t]*;[ \\t]*\\n(?P=ind)(?P=base)->(?P<f2>(?!(?P=f1)\\b)@IDENT@)[ \\t]*=[ \\t]*0\\.0f[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^j\\s+\\.L\\w+\\nsw\\s+\\$zero,\\s*(?:0x[0-9a-fA-F]+|[0-9]+)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{ind}{base}->{f2} = 0.0f;\n{ind}{base}->{f1} = {val};"
+    }
+  ],
+  "children": {
+    "all": "swap_const_and_float_zero_member_stores_before_return"
+  }
+}
