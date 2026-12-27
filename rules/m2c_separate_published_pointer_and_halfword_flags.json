@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_separate_published_pointer_and_halfword_flags",
+  "description": "Separate a child pointer publication from a signed halfword flag update when m2c merged the two globals. The guarded target arm must publish the child through its own relocation, OR the child halfword with the independently loaded flags, store the result back to that same halfword, and install the callback. A controlled IDO 5.3 -O2 -mips1 comparison improved from 540 to 0.",
+  "families": [
+    "m2c_separate_published_pointer_and_halfword_flags"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "bgtz",
+        "lh",
+        "lhu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<macro>#define M2C_FIELD\\(expr, type_ptr, offset\\) \\(\\*\\(type_ptr\\)\\(\\(s8 \\*\\)\\(expr\\) \\+ \\(offset\\)\\)\\))$",
+      "present": true,
+      "required": true,
+      "replace": "{macro}"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*M2C_FIELD\\((?P<owner>@IDENT@), s32 \\*, 0x1C\\) -= (?P<step>@IDENT@);\\n[ \\t]*if \\(M2C_FIELD\\((?P=owner), s32 \\*, 0x1C\\) <= 0\\) \\{\\n)(?P<indent>[ \\t]+)(?P<tmp>@IDENT@) = M2C_FIELD\\((?P=owner), void \\*\\*, 0xC\\);\\n(?P=indent)(?P<flags>@IDENT@) = (?P=tmp);\\n(?P=indent)\\(\\*\\(s16 \\*\\) &(?P=flags)\\) \\|= M2C_FIELD\\((?P=tmp), u16 \\*, 0x22\\);\\n(?P<tail>(?P=indent)M2C_FIELD\\((?P=owner), s32 \\*\\*, 0\\) = &(?P<callback>@IDENT@);\\n[ \\t]*\\})",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\b{flags}\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "tmp",
+            "type": "void \\*"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<owneraddr>\\$(?!(?:zero|sp)\\b)\\w+), %hi\\({owner}\\)\\naddiu (?P=owneraddr), (?P=owneraddr), %lo\\({owner}\\)\\nlw (?P<base>(?!(?P=owneraddr)\\b)\\$(?!(?:zero|sp)\\b)\\w+), 0x0\\((?P=owneraddr)\\)\\naddiu \\$sp, \\$sp, -0x[0-9A-Fa-f]+\\nsw \\$ra, 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlui (?P<delta>(?!(?:(?P=base)|(?P=owneraddr))\\b)\\$(?!zero\\b)\\w+), %hi\\({step}\\)\\nlhu (?P=delta), %lo\\({step}\\)\\((?P=delta)\\)\\nlw (?P<prior>(?!(?:(?P=base)|(?P=owneraddr)|(?P=delta))\\b)\\$(?!zero\\b)\\w+), 0x1C\\((?P=base)\\)\\naddiu (?!(?:(?P=base)|(?P=owneraddr)|(?P=delta)|(?P=prior))\\b)\\$\\w+, \\$zero, 0x[0-9A-Fa-f]+\\nsubu (?P<next>(?!(?:(?P=base)|(?P=owneraddr))\\b)\\$(?!zero\\b)\\w+), (?P=prior), (?P=delta)\\nsw (?P=next), 0x1C\\((?P=base)\\)\\nlw (?P=base), 0x0\\((?P=owneraddr)\\)\\nlui (?P<pre>(?!(?P=base)\\b)\\$(?!zero\\b)\\w+), %hi\\((?P<sched>[A-Za-z_]\\w*)\\)\\nlw (?P<cnt>(?!(?:(?P=base)|(?P=pre))\\b)\\$(?!zero\\b)\\w+), 0x1C\\((?P=base)\\)\\naddiu (?P=pre), (?P=pre), %lo\\((?P=sched)\\)\\nbgtz (?P=cnt), (?P<exit>\\.L\\w+)\\nlui (?P<delay>(?!(?:(?P=base))\\b)\\$(?!zero\\b)\\w+), %hi\\([A-Za-z_]\\w*\\)\\nlw (?P<ptr>(?!(?:(?P=base))\\b)\\$(?!zero\\b)\\w+), 0xC\\((?P=base)\\)\\nlui (?P<pub>(?!(?:(?P=ptr)|(?P=base))\\b)\\$(?!zero\\b)\\w+), %hi\\((?P<published>(?!(?:{flags}|{owner})\\))[A-Za-z_]\\w*)\\)\\naddiu (?P=pub), (?P=pub), %lo\\((?P=published)\\)\\nlui (?P<flag>(?!(?:(?P=ptr)|(?P=base)|(?P=pub))\\b)\\$(?!zero\\b)\\w+), %hi\\({flags}\\)\\naddiu (?P=flag), (?P=flag), %lo\\({flags}\\)\\nsw (?P=ptr), 0x0\\((?P=pub)\\)\\nlh (?P<old>(?!(?:(?P=ptr)|(?P=base)|(?P=flag))\\b)\\$(?!zero\\b)\\w+), 0x0\\((?P=flag)\\)\\nlhu (?P<bits>(?!(?:(?P=old)|(?P=base)|(?P=flag))\\b)\\$(?!zero\\b)\\w+), 0x22\\((?P=ptr)\\)\\nlui (?P<cb>(?!(?:(?P=old)|(?P=bits)|(?P=base)|(?P=flag))\\b)\\$(?!zero\\b)\\w+), %hi\\({callback}\\)\\nor (?P<merged>(?!(?:(?P=base)|(?P=flag)|(?P=cb))\\b)\\$(?!zero\\b)\\w+), (?P=old), (?P=bits)\\nsh (?P=merged), 0x0\\((?P=flag)\\)\\naddiu (?P=cb), (?P=cb), %lo\\({callback}\\)\\nsw (?P=cb), 0x0\\((?P=base)\\)\\n(?P=exit):$",
+          "unnamed_in_body": "published"
+        }
+      ],
+      "replace": "{head}{indent}{asm:published} = M2C_FIELD({owner}, void **, 0xC);\n{indent}{flags} |= M2C_FIELD({asm:published}, u16 *, 0x22);\n{tail}",
+      "drop_unused": [
+        "tmp"
+      ],
+      "must_vanish": [
+        "tmp"
+      ],
+      "declare_above": "extern void *{asm:published};"
+    },
+    {
+      "in": "declarations",
+      "match": "^extern void \\*@SAME:flags@;$",
+      "replace": "extern s16 {same:flags};"
+    }
+  ],
+  "children": {
+    "all": "m2c_separate_published_pointer_and_halfword_flags",
+    "require_all_sites": true
+  }
+}
