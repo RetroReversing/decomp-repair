@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_sum_with_zero_as_negated_compare",
+  "description": "A sum compared with zero, `y + (h + 0x3C) <= 0`, written against the negated addend, `y <= -(h + 0x3C)`: agbcc then emits the target's `cmn` of the two values. Case: a GBA sprite visibility test (agbcc -mthumb-interwork -O2), 610 -> 0.",
+  "families": [
+    "thumb_sum_with_zero_as_negated_compare"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "cmn"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>\\(|\\|\\| |&& )(?P<a>@IDENT@) \\+ \\((?P<b>@IDENT@) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) (?P<op><=|>=|<|>) 0(?![\\w.])",
+      "replace": "{lead}{a} {op} -({b} + {k})"
+    }
+  ],
+  "children": {
+    "all": "thumb_sum_with_zero_as_negated_compare"
+  }
+}
