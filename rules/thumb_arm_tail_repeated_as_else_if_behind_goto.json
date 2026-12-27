@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "thumb_arm_tail_repeated_as_else_if_behind_goto",
+  "description": "The block that ends an `if` arm and is also the whole `else if (t != 0)` arm: written once, with the else arm jumping over it, so agbcc joins the paths before common-subexpression elimination.",
+  "families": [
+    "thumb_arm_tail_repeated_as_else_if_behind_goto"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)if \\((?P<c>[^{}\\n]+)\\) \\{\\n(?P<x>[^{}]*?;\\n)(?P<y>[ \\t]+[^\\s{}][^{}]*?;)\\n[ \\t]*\\} else if \\((?P<t>@IDENT@) != 0\\) \\{\\n(?P=y)\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({c}) {\n{x}{lead}} else if ({t} == 0)\n{lead}    goto __skip_{t};\n{y}\n__skip_{t}:;"
+    }
+  ],
+  "children": {
+    "all": "thumb_arm_tail_repeated_as_else_if_behind_goto"
+  }
+}

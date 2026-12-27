@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_parameter_reused_for_loop_read_own_local",
+  "description": "A parameter the draft reuses to hold a value read from an array, then masks: its own u16 local for the read, the masks and the packed result stored back, with the stacked do-while(0) fences the reuse had collected taken off.",
+  "families": [
+    "thumb_parameter_reused_for_loop_read_own_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<p>@PARAM0@) = (?P<arr>@IDENT@)\\[(?P<i>@IDENT@)\\];",
+      "declare": "u16 __read_{p};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.]){p}(?= & )",
+          "replace": "__read_{p}"
+        }
+      ],
+      "replace": "{lead}__read_{p} = {arr}[{i}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<t3>@IDENT@) = (?P<e>[^;\\n]+);\\n[ \\t]*(?P<t2>@IDENT@) = \\((?P<b>@IDENT@)\\) \\+ \\((?P=t3)\\);\\n[ \\t]*(?P<dst>[^;=\\n]+) = (?P=t2);",
+      "companion": true,
+      "replace": "{lead}__read_{same:p} = {e} + {b}; {dst} = __read_{same:p};"
+    },
+    {
+      "match": "(?:do \\{ )+do \\{ (?P<s>[^{}\\n]*;) \\} while \\(0\\);(?: \\} while \\(0\\);)+",
+      "companion": true,
+      "replace": "{s}"
+    }
+  ],
+  "children": {
+    "all": "thumb_parameter_reused_for_loop_read_own_local"
+  }
+}

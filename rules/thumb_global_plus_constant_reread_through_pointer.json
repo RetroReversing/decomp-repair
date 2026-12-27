@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "thumb_global_plus_constant_reread_through_pointer",
+  "description": "A global plus a constant multiplied twice: the global's address taken first, one copy bumped in its own statement and the global read again for the second use.",
+  "families": [
+    "thumb_global_plus_constant_reread_through_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cx>@IDENT@) = (?P<cv>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P<x>@IDENT@) = (?P<e1>[^;\\n]+?) - (?P<b>(?:\\(s16\\))?@IDENT@) \\* \\((?P<g>D_\\w+) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n[ \\t]*(?P<y>@IDENT@) = (?P<e2>[^;\\n]*?)\\b(?P=g)(?P<e3>[^;\\n]*?) - (?P<c>(?:\\(s16\\))?@IDENT@) \\* \\((?P=g) \\+ (?P=k)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        }
+      ],
+      "declare": "s32 __sum_{g}; s16 *__at_{g};",
+      "replace": "{lead}__at_{g} = &{g}; {cx} = {cv};\n{lead}{x} = {e1}; __sum_{g} = *__at_{g}; __sum_{g} += {k}; {x} -= {b} * __sum_{g};\n{lead}{y} = {e2}*__at_{g}{e3} - {c} * __sum_{g};"
+    }
+  ],
+  "children": {
+    "all": "thumb_global_plus_constant_reread_through_pointer"
+  }
+}

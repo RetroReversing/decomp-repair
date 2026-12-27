@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "thumb_inline_fill_loop_on_shared_counter",
+  "description": "A static inline loop that runs a call over `n` halfwords, called from a function with its own u16 counter: opened at each call, on that counter, with the count in a u32 local.",
+  "families": [
+    "thumb_inline_fill_loop_on_shared_counter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<f>\\b@IDENT@)\\(\\(u16 \\*\\)(?P<pal>0x[0-9A-Fa-f]+), (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+      "where": [
+        {
+          "helper_like": {
+            "group": "f",
+            "definition": "\\(u16 \\*(?P<p>\\w+), u16 (?P<c>\\w+)\\) \\{ u16 (?P<k>\\w+); for \\((?P=k) = 0; (?P=k) < (?P=c); (?P=k)\\+\\+, (?P=p)\\+\\+\\) \\*(?P=p) = (?P<g>\\w+)\\(\\*(?P=p)(?P<rest>[^;{}]*)\\); \\}"
+          }
+        }
+      ],
+      "spare_local": {
+        "as": "i",
+        "type": "u16"
+      },
+      "replace": "{ u32 __count = {n}; u16 *__dst = (u16 *){pal}; for ({i} = 0; {i} < __count; {i}++, __dst++) *__dst = {type_of:g}(*__dst{type_of:rest}); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_inline_fill_loop_on_shared_counter"
+  }
+}

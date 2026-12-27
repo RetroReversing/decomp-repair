@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_dead_signed_load_as_unused_division",
+  "description": "A signed halfword global the target loads and never uses: the draft's volatile extern and bare reads as a plain extern and an unused division by 8, whose arithmetic the compiler deletes, keeping the load; the sibling case's division local at function scope and a DMA pointer set after the first fill value.",
+  "families": [
+    "thumb_dead_signed_load_as_unused_division"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "extern volatile (?:short|s16) (?P<g>D_\\w+);",
+      "in": "declarations",
+      "replace": "extern s16 {g};"
+    },
+    {
+      "match": "\\bcase (?P<n>\\w+): \\{(?P<ind>\\n[ \\t]*)s32 (?P<t>@IDENT@) = (?P<g>D_\\w+);(?P<i2>\\n[ \\t]*)if \\((?P=t) == 0\\) break;(?P<mid>[^{}]*?)\\b(?P=t) /= 8;(?P<rest>@BODY@)\\}(?=\\s*case )",
+      "declare": "s32 {t};",
+      "replace": "case {n}:{ind}if ({g} == 0) break;{mid}{t} = {g} / 8;{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<g>D_\\w+);[ \\t]*$",
+      "declare": "s32 __dead_{g};",
+      "replace": "{lead}__dead_{g} = {g} / 8;"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)vu32 \\*(?P<d>@IDENT@) = \\(vu32 \\*\\)0x040000D4;\\n(?P<set>[ \\t]*(?P<v>@IDENT@) = 0x[0-9A-Fa-f]+;)\\n(?=[ \\t]*(?P=d)\\[0\\] = \\(u32\\)&(?P=v);)",
+      "replace": "{ind}vu32 *{d};\n{set}\n{ind}{d} = (vu32 *)0x040000D4;\n"
+    }
+  ],
+  "children": {
+    "all": "thumb_dead_signed_load_as_unused_division"
+  }
+}

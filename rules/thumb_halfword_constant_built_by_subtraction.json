@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_constant_built_by_subtraction",
+  "description": "A negative halfword constant the target builds as `movs rN, #A; subs rN, #B`: a u16 local the function declares on its own line is set to A and compound-assigned in the store.",
+  "families": [
+    "thumb_halfword_constant_built_by_subtraction"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "subs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*u16 (?P<y>[a-z]\\w{0,15});",
+      "present": true,
+      "required": true,
+      "replace": "    u16 {y};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^=;{}\\n]*[\\w\\]]) = -(?P<n>(?:0x[0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<r>r\\d), #(?P<a>\\w+)\\nsubs (?P=r), #(?P<b>\\w+)$"
+        }
+      ],
+      "replace": "{lead}{same:y} = {asm:a};\n{lead}{dst} = {same:y} -= {asm:b};"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_constant_built_by_subtraction"
+  }
+}
