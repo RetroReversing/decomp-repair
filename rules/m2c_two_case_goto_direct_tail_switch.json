@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_two_case_goto_direct_tail_switch",
+  "description": "m2c's two-case `!=` ladder with a shared goto tail calling an indirect function pointer and copying a global before overwriting it (`v = K2; if (E != A) { if (E != B) { return R0; } fn = F2; goto L; } fn = F1; v = K1; L: G1 = v; G2 = G1; fn(fn); return R1;`), rewritten as `switch (E)` with each case arm duplicating the direct tail (`G2 = G1; G1 = K; ((void (*)(void))F)(); return R1;`) and dropping the bogus self-argument. Case: tarzan `func_802327DC_code_80232010` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): m2c draft 1705 -> 0.",
+  "families": [
+    "m2c_two_case_goto_direct_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    },
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tv>@IDENT@)\\s*=\\s*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\(\\s*(?P<e>@IDENT@)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=e)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]+return\\s+(?P<r0>[^;{}\\n]+);[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n[ \\t]+(?P<fnv>@IDENT@)\\s*=\\s*(?P<f2>@IDENT@)\\s*;[ \\t]*\\n[ \\t]+goto\\s+(?P<lbl>@IDENT@)\\s*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n[ \\t]*(?P=fnv)\\s*=\\s*(?P<f1>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=tv)\\s*=\\s*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P=lbl)\\s*:(?!:)[ \\t]*\\n[ \\t]*(?P<g1>@IDENT@)\\s*=\\s*(?P=tv)\\s*;[ \\t]*\\n[ \\t]*(?P<g2>@IDENT@)\\s*=\\s*(?P=g1)\\s*;[ \\t]*\\n[ \\t]*(?P=fnv)\\s*\\(\\s*(?P=fnv)\\s*\\)\\s*;[ \\t]*\\n[ \\t]*return\\s+(?P<r1>[^;{}\\n]+);(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "replace": "{lead}switch ({e}) {\n{lead}    case {a}:\n{lead}        {g2} = {g1};\n{lead}        {g1} = {k1};\n{lead}        ((void (*)(void)){f1})();\n{lead}        return {r1};\n{lead}    case {b}:\n{lead}        {g2} = {g1};\n{lead}        {g1} = {k2};\n{lead}        ((void (*)(void)){f2})();\n{lead}        return {r1};\n{lead}}\n{lead}return {r0};"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_case_goto_direct_tail_switch"
+  }
+}
