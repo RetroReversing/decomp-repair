@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "list_for_head_null_guard",
+  "description": "Wrap a linked-list traversal `for (node = head; node != NULL; node = node->next) { BODY }` in `if (head != NULL) { ... }`. In KMC GCC 2.7.2 -O2, the explicit guard loads the list head into a temporary register before `beqz` with `move $sN, $a0` in the delay slot, and adjusts the list pointer's register priority relative to an inner loop counter. Case: tarzan func_80171FA0 (92 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 170 -> 0.",
+  "families": [
+    "list_for_head_null_guard",
+    "list_for_head_null_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<init>@IDENT@(?:->@IDENT@|\\[[^\\[\\]\\n]+\\]|\\.@IDENT@)*)\\s*;\\s*(?P<cond>(?P=var)\\s*!=\\s*(?:NULL|0)|(?:NULL|0)\\s*!=\\s*(?P=var))\\s*;\\s*(?P<step>(?P=var)\\s*=\\s*(?P=var)->@IDENT@)\\s*\\)\\s*\\{(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "replace": "{lead}if ({init} != NULL) {\n{lead}    for ({var} = {init}; {cond}; {step}) {{body}\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "list_for_head_null_guard",
+    "each": {
+      "family": "list_for_head_null_guard_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
