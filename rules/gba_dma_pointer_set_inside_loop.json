@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "gba_dma_pointer_set_inside_loop",
+  "description": "A GBA DMA channel's register pointer assigned just before the loop that transfers through it, set at the top of the loop's body instead, where the SDK's DmaCopy macro declares it: agbcc hoists it out of the loop after the counter's `movs r2, #0`, so `ldr r3, =0x040000D4` follows the counter's set where the outer assignment puts it first. Case: a GBA loop of eight DMA copies (50 instructions), the last step of a chain: 200 -> 0.",
+  "families": [
+    "gba_dma_pointer_set_inside_loop"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<set>(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([^;{}()]*\\*[ \\t]*\\)[ \\t]*0[xX]040000(?:[Bb]0|[Bb][Cc]|[Cc]8|[Dd]4)[uU]?[ \\t]*;)[ \\t]*\\n(?P<for>[ \\t]*for[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<l2>[ \\t]*)(?=\\S)",
+      "replace": "{for}{l2}{set}\n{l2}"
+    }
+  ],
+  "children": {
+    "all": "gba_dma_pointer_set_inside_loop"
+  }
+}
