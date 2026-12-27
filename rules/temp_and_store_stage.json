@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "temp_and_store_stage",
+  "description": "A store that masks a word temporary right before that temporary is reassigned, `t = lhs; dst = t & rhs; t = next;`, written with the mask staged into the temporary first: `t = lhs; t &= rhs; dst = t; t = next;` (same line or consecutive lines; dst and rhs are plain expressions without t). Same value: the next statement overwrites t. KMC GCC 2.7.2 -O2 allocates the mask result into the mask operand register (`and $v0, $a1, $v0; sw $v0, 0x14($v1)`) instead of updating the temporary register (`and $a1, $a1, $a0; sw $a1, 0x14($v0)`). Case: a 55-instruction N64 game function (rampage2 func_80005B40, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 45 -> 0.",
+  "families": [
+    "temp_and_store_stage"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<lhs>[^;{}\\n]+?)[ \\t]*;[ \\t]*(?:\\n[ \\t]*)?(?P<dst>[^;{}\\n=]+?)[ \\t]*=[ \\t]*(?P=t)[ \\t]*&[ \\t]*(?P<rhs>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P=t)[ \\t]*=",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "rhs",
+            "from": [
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{t} = {lhs:strip};\n{lead}{t} &= {rhs};\n{lead}{dst:strip} = {t};\n{lead2}{t} ="
+    }
+  ],
+  "children": {
+    "all": "temp_and_store_stage"
+  }
+}
