@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "thumb_narrow_parameter_signed_for_shifted_subtract",
+  "description": "A `u16` parameter the target tests as `arg - 1` on its shifted copy (`lsls r3, r3, #16; ldr r0, =0xFFFF0000; adds r3, r3, r0; lsrs r3, r3, #16; cmp r3, #1`) was declared `s16`: the entry narrowing is the same `lsls`/`lsrs`, but from `u16` the subtract is `subs r3, #1` before the shift. A GBA record setter: 460 -> 0.",
+  "families": [
+    "thumb_narrow_parameter_signed_for_shifted_subtract"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\bu16(?=[ \\t]+arg[0-9]\\b)",
+      "replace": "s16",
+      "where": [
+        {
+          "asm_matches": "=0xFFFF0000\\b"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_narrow_parameter_signed_for_shifted_subtract",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}

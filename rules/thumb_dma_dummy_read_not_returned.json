@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_dma_dummy_read_not_returned",
-  "description": "An `s32` function ending `return dma[2];` on a volatile register block is the SDK's DMA-set macro: the read is a dummy and the function returns nothing. Only offered when the return is the function's last statement and its only return. A ROM table held in a `const u32 *` local at a literal address is named by its symbol with it. Case: a 24-instruction GBA DMA copy, 350 -> 0.",
+  "description": "An `s32` function ending `return dma[2];` on a volatile register block is the SDK's DMA-set macro (`volatile` or `vu32`; a GBA tile copy, 10 -> 0): the read is a dummy and the function returns nothing. Only offered when the return is the function's last statement and its only return. A ROM table held in a `const u32 *` local at a literal address is named by its symbol with it. Case: a 24-instruction GBA DMA copy, 350 -> 0.",
   "families": [
     "thumb_dma_dummy_read_not_returned"
   ],
@@ -20,7 +20,7 @@
       "where": [
         {
           "body_before": {
-            "has": "volatile[^;]*\\b{reg}\\b"
+            "has": "(?:volatile|\\bvu(?:8|16|32)\\b)[^;]*\\b{reg}\\b"
           }
         },
         {
