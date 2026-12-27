@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "switch_post_store_into_cases",
+  "description": "A `switch` with no `default:` whose arms assign values to a local `v`, followed immediately by a single store `lhs = v;` where `v` is never read again: push the store directly into every case assignment and drop `v`. Under GCC 2.7.2 KMC -O2, writing `v = const;` in every case lets jump-table optimization merge two cases with the same constant and shifts the default branch target; sinking the store keeps separate case blocks, matches the jump table, and allocates `$v0` instead of `$t0`. Case: tarzan `func_80162728` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 61 instructions): 395 -> 0.",
+  "families": [
+    "switch_post_store_into_cases"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch\\s*(?P<cond>@PARENS@)\\s*\\{(?P<body>@BODY@)\\}[ \\t]*\\n[ \\t]*(?P<lhs>[^;={}\\n]+?)\\s*=\\s*(?P<var>@IDENT@)\\s*;",
+      "where": [
+        {
+          "never_read_after": "var"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "default"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?m)^(?P<alead>[ \\t]*){var}\\s*=\\s*(?P<val>[^;{}]+?)\\s*;",
+          "replace": "{alead}{lhs:strip} = {val:strip};"
+        }
+      ],
+      "must_vanish": [
+        "var"
+      ],
+      "drop_unused": [
+        "var"
+      ],
+      "replace": "{lead}switch {cond} {{{body}}}"
+    }
+  ],
+  "children": {
+    "all": "switch_post_store_into_cases"
+  }
+}
