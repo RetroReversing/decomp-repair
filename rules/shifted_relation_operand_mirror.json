@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "shifted_relation_operand_mirror",
+  "description": "A relational comparison shifted into a local, `v = (A >= B) << K;`, written with its operands mirrored, `v = (B <= A) << K;`. Same value; GCC 2.7.2 KMC and IDO load the left operand first, so operand order decides which temporary gets each load and can rotate later register allocation. `relational_operand_mirror` mirrors only `if`/`while` tests, `conjunct_relational_mirror` only `&&`/`||` operands, `for_test_operand_mirror` only `for` headers, and `assigned_relation_operand_mirror` only unshifted `v = (A OP B) & 0xFF;` or `v = A OP B;`. One child per site. Case: tarzan `func_800227FC` (39 insns, gcc-2.7.2-kmc -O2): mirroring `((u16) M2C_FIELD(arg0, u16 *, 0) >= temp_v0) << 9` alone dropped 925 -> 180, and with `relational_operand_mirror` on the remaining `if()` compares reached 0.",
+  "families": [
+    "shifted_relation_operand_mirror"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "(?P<lead>[;{}]\\s*@IDENT@[ \\t]*=[ \\t]*\\([ \\t]*)(?P<a>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?(?:M2C_FIELD\\([^;{}()]+\\)|(?:@IDENT@->)?[^;{}()=<>&|?,!]+?))[ \\t]*(?<!-)<(?![<=>])[ \\t]*(?P<b>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?(?:M2C_FIELD\\([^;{}()]+\\)|(?:@IDENT@->)?[^;{}()=<>&|?,!]+?))(?P<end>[ \\t]*\\)[ \\t]*<<[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b:strip} > {a:strip}{end}"
+    },
+    {
+      "match": "(?P<lead>[;{}]\\s*@IDENT@[ \\t]*=[ \\t]*\\([ \\t]*)(?P<a>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?(?:M2C_FIELD\\([^;{}()]+\\)|(?:@IDENT@->)?[^;{}()=<>&|?,!]+?))[ \\t]*(?<!-)>(?![<=>])[ \\t]*(?P<b>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?(?:M2C_FIELD\\([^;{}()]+\\)|(?:@IDENT@->)?[^;{}()=<>&|?,!]+?))(?P<end>[ \\t]*\\)[ \\t]*<<[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b:strip} < {a:strip}{end}"
+    },
+    {
+      "match": "(?P<lead>[;{}]\\s*@IDENT@[ \\t]*=[ \\t]*\\([ \\t]*)(?P<a>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?(?:M2C_FIELD\\([^;{}()]+\\)|(?:@IDENT@->)?[^;{}()=<>&|?,!]+?))[ \\t]*(?<!-)<=(?![<=>])[ \\t]*(?P<b>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?(?:M2C_FIELD\\([^;{}()]+\\)|(?:@IDENT@->)?[^;{}()=<>&|?,!]+?))(?P<end>[ \\t]*\\)[ \\t]*<<[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b:strip} >= {a:strip}{end}"
+    },
+    {
+      "match": "(?P<lead>[;{}]\\s*@IDENT@[ \\t]*=[ \\t]*\\([ \\t]*)(?P<a>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?(?:M2C_FIELD\\([^;{}()]+\\)|(?:@IDENT@->)?[^;{}()=<>&|?,!]+?))[ \\t]*(?<!-)>=(?![<=>])[ \\t]*(?P<b>(?:\\([ \\t]*@IDENT@[ \\t]*\\)[ \\t]*)?(?:M2C_FIELD\\([^;{}()]+\\)|(?:@IDENT@->)?[^;{}()=<>&|?,!]+?))(?P<end>[ \\t]*\\)[ \\t]*<<[ \\t]*(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{b:strip} <= {a:strip}{end}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "shifted_relation_operand_mirror",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
