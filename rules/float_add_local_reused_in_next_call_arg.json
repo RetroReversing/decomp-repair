@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "float_add_local_reused_in_next_call_arg",
+  "description": "Hoists a block-local float temporary feeding an array-element sum (`{ f32 t = p->a; arr[k] = p->b + t; }`) to function scope as `t = p->a; t += p->b; arr[k] = t;` and reuses `t` for the first float member argument of the next call inside the following `if` block (`t = p->c; f(arg, t, ...);`). Because `t` is now referenced across basic blocks, GCC 2.7.2 `local-alloc` cannot tie `t` to the second operand register (`$f0`), keeping the sum destination in `$f2` (`add.s $f2, $f2, $f0`). Case: `rainbow-six/func_8002EC60` (89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): **10 -> 0** (`byte-identical`, 0 rendered diffs).",
+  "families": [
+    "float_add_local_reused_in_next_call_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 171,
+  "gate": [
+    {
+      "asm_has": [
+        "add.s",
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*f32[ \\t]+@IDENT@\\[[0-9]+\\];[ \\t]*\\n)",
+      "required": true,
+      "replace": "{decl}    f32 _fa_t;\n"
+    },
+    {
+      "match": "(?P<ind>[ \\t]+)\\{[ \\t]*f32[ \\t]+(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;\\n{}]+);[ \\t]*(?P<dst>[^;=\\n{}]+)[ \\t]*=[ \\t]*(?P<b>[^;\\n{}]+)[ \\t]*\\+[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\}(?=[ \\t]*\\n[ \\t]*if[ \\t]*\\()",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "add\\.s \\$fv1, \\$fv1, \\$fv0"
+        }
+      ],
+      "replace": "{ind}_fa_t = {a};\n{ind}_fa_t += {b};\n{ind}{dst} = _fa_t;"
+    },
+    {
+      "match": "(?P<ind>[ \\t]+)(?P<call>@IDENT@\\([ \\t]*(?P<a0>[^,\\n{}()]+),[ \\t]*)(?P<a1>@IDENT@->@IDENT@(?:\\.@IDENT@)?)(?P<rest>,[ \\t]*[^\\n;{}]+\\);)",
+      "required": true,
+      "replace": "{ind}_fa_t = {a1};\n{ind}{call}_fa_t{rest}"
+    }
+  ],
+  "children": {
+    "all": "float_add_local_reused_in_next_call_arg",
+    "require_all_sites": true
+  }
+}
