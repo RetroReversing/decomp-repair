@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_and_result_in_mask_local",
+  "description": "A value ANDed with a constant and only compared, shifted or tested, written with the constant in a local that takes the result: `(a & 0xF0000000) == b` as `(m = 0xF0000000, m &= a) == b`. agbcc ties `ands` to the operand written as its destination, so the target's `ands r2, r0; cmp r2, r1` (mask register holds the result) needs the constant to be the variable; `a & K` and `K & a` both give `ands r0, r2`. A call shifted into the mask is kept in a local first, so the call stays before the constant. Cases: three GBA functions of 13, 98 and 65 instructions, each 10 -> 0 (the 98-instruction one also has comma_temporary_inline).",
+  "families": [
+    "thumb_and_result_in_mask_local",
+    "thumb_and_result_in_mask_local_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?)\\s*&\\s*(?P<x>\\(\\s*@IDENT@\\([^;{}()]*\\)\\s*<<\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*\\))\\s*\\)",
+      "declare": "s32 __and_{k}, __and_{k}_in;",
+      "replace": "((__and_{k}_in = {x:strip}, __and_{k} = {k}, __and_{k} &= __and_{k}_in))"
+    },
+    {
+      "match": "\\(\\s*(?P<x>\\(\\s*@IDENT@\\([^;{}()]*\\)\\s*<<\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*\\))\\s*&\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?)\\s*\\)",
+      "declare": "s32 __and_{k}, __and_{k}_in;",
+      "replace": "((__and_{k}_in = {x:strip}, __and_{k} = {k}, __and_{k} &= __and_{k}_in))"
+    },
+    {
+      "match": "\\(\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?)\\s*&\\s*(?P<x>@IDENT@)\\s*\\)",
+      "declare": "s32 __and_{k};",
+      "replace": "((__and_{k} = {k}, __and_{k} &= {x}))"
+    },
+    {
+      "match": "\\(\\s*(?P<x>@IDENT@)\\s*&\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)[uU]?)\\s*\\)",
+      "declare": "s32 __and_{k};",
+      "replace": "((__and_{k} = {k}, __and_{k} &= {x}))"
+    }
+  ],
+  "children": {
+    "all": "thumb_and_result_in_mask_local",
+    "each": {
+      "family": "thumb_and_result_in_mask_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
