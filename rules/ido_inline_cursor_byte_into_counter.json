@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "ido_inline_cursor_byte_into_counter",
+  "description": "Inline a single adjacent postincrement byte read into a compound halfword counter update. The cursor and counter must be distinct typed members of the same parameter record, and the target must preserve the prior high-byte store, cursor advance, and final counter store. Two different N64 record layouts each improved from 50 to 0 under IDO 7.1 -O2 -mips2.",
+  "families": [
+    "ido_inline_cursor_byte_into_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "addiu",
+        "sh",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<signature>\\s*@IDENT@\\s*\\*\\s*@PARAM0@\\s*)(?=\\)|\\Z)",
+      "present": true,
+      "replace": "{signature}"
+    },
+    {
+      "match": "(?P<head>^[ \\t]*(?:u8|unsigned char) (?P<temp>@IDENT@);\\n(?:(?!\\b(?P=temp)\\b)[\\s\\S])*?(?P<lead>^[ \\t]*)(?P<high>@IDENT@) = \\((?P<byte>@IDENT@) & 0x7[Ff]\\) << 8;\\n(?P=lead)(?P<root>@PARAM0@)->(?P<count>@IDENT@) = (?P=high);\\n)(?P=lead)(?P=temp) = \\*(?P=root)->(?P<cursor>@IDENT@)\\+\\+;\\n(?P=lead)(?P=root)->(?P=count) \\+= (?P=temp) \\+ 2;(?![\\s\\S]*\\b(?P=temp)\\b)",
+      "where": [
+        {
+          "offset_of_member": {
+            "base": "root",
+            "member": "cursor",
+            "as": "cursor_off",
+            "type": "u8 \\*|unsigned char \\*"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "root",
+            "member": "count",
+            "as": "count_off",
+            "type": "u16|unsigned short"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<masked>\\$\\w+), \\$\\w+, 0x7[Ff]\\nsll (?P<high>\\$\\w+), (?P=masked), 8\\nsh (?P=high), 0x{=count_off:X}\\(\\$a0\\)\\nlbu (?P<byte>\\$\\w+), 0x0\\((?P<cursor>\\$\\w+)\\)\\naddiu (?P<advanced>\\$\\w+), (?P=cursor), 0x1\\nsw (?P=advanced), 0x{=cursor_off:X}\\(\\$a0\\)\\naddu (?P<sum>\\$\\w+), (?P=high), (?P=byte)\\naddiu (?P<total>\\$\\w+), (?P=sum), 0x2\\nb \\.L\\w+\\nsh (?P=total), 0x{=count_off:X}\\(\\$a0\\)$"
+        }
+      ],
+      "replace": "{head}{lead}{root}->{count} += *{root}->{cursor}++ + 2;",
+      "drop_unused": [
+        "temp"
+      ],
+      "must_vanish": [
+        "temp"
+      ]
+    }
+  ],
+  "children": {
+    "all": "ido_inline_cursor_byte_into_counter",
+    "require_all_sites": true
+  }
+}
