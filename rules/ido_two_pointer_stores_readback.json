@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "ido_two_pointer_stores_readback",
+  "description": "In a typed pointer chain, use the pointer just stored to a plain global as the base of the next read. Replace two local pointers with two global stores and preserve both stores and the final byte load. The target must store each advanced pointer and then use that exact register for the next load. The local pointers must have the global pointer type and no uses outside the chain. Case: IDO 5.3 -O2 -mips1, 39-instruction N64 byte selection update, 105 to 5, then 0 with narrow_widening.",
+  "families": [
+    "ido_two_pointer_stores_readback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 89,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]+)(?P<record>@IDENT@)[ \\t]+\\*[ \\t]*(?P<first>@IDENT@);\\n(?P=lead)(?P=record)[ \\t]+\\*[ \\t]*(?P<second>@IDENT@);\\n(?P<decl>(?P=lead)u8[ \\t]+(?P<value>@IDENT@);\\n\\n)(?P=lead)(?P=first) = (?P<owner>@IDENT@)->(?P<link>@IDENT@)->(?P=link);\\n(?P=lead)(?P<slot>@IDENT@) = (?P=first);\\n(?P=lead)(?P=second) = (?P=first)->(?P=link);\\n(?P=lead)(?P=slot) = (?P=second);\\n(?P=lead)(?P=value) = (?P=second)->(?P<byte>@IDENT@);(?![\\s\\S]*\\b(?:(?P=first)|(?P=second))\\b)",
+      "where": [
+        {
+          "offset_of_member": {
+            "base": "first",
+            "member": "link",
+            "as": "link_offset"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "second",
+            "member": "byte",
+            "as": "byte_offset"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "second",
+            "member": "byte",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<one>\\$\\w+), 0x{=link_offset:X}\\(\\$\\w+\\)\\nlui (?P<address>\\$\\w+), %hi\\({slot}\\)\\nlw (?P<two>\\$\\w+), 0x{=link_offset:X}\\((?P=one)\\)\\naddiu (?P=address), (?P=address), %lo\\({slot}\\)\\nsw (?P=two), (?:0x0|0)?\\((?P=address)\\)\\nlw (?P<three>\\$\\w+), 0x{=link_offset:X}\\((?P=two)\\)\\n(?:nop\\n)?sw (?P=three), (?:0x0|0)?\\((?P=address)\\)\\n(?:lbu \\$\\w+, 0x[0-9a-fA-F]+\\((?!(?P=three)\\))\\$\\w+\\)\\n)?lbu \\$\\w+, 0x{=byte_offset:X}\\((?P=three)\\)$"
+        }
+      ],
+      "replace": "{decl}{lead}{slot} = {owner}->{link}->{link};\n{lead}{slot} = {slot}->{link};\n{lead}{value} = {slot}->{byte};"
+    },
+    {
+      "required": true,
+      "present": true,
+      "in": "declarations",
+      "match": "^(?P<slot_decl>extern[ \\t]+@SAME:record@[ \\t]+\\*[ \\t]*@SAME:slot@;)$",
+      "replace": "{slot_decl}"
+    }
+  ],
+  "children": {
+    "all": "ido_two_pointer_stores_readback",
+    "require_all_sites": true
+  }
+}
