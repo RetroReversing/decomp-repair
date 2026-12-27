@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "unused_param_overwritten_table_entry_store",
+  "description": "A pair of sibling array-element pointer stores (`obj->f1 = &arr[p1]; obj->f2 = &arr[CONST];`) in a function whose second parameter `p2` is otherwise unused, rewritten with the overwritten store `obj->f2 = &arr[p2];` immediately before `obj->f2 = &arr[CONST];`. In GCC 2.7.2 (`-O2 -g`), a non-trivial stride address calculation keeps `p2`'s entry copy alive past `jump` and `cse` until `flow.c` deletes it into `NOTE_INSN_DELETED` between `p1` and `p3`. `sched.c`'s leading-parameter skip loop then stops at `NOTE_INSN_DELETED` and schedules `p3`'s callee-saved copy (`sw $s2; move $s2, $a2`) after the first call's argument loads while keeping `p3` full-width `s32` (no `andi 0xffff`). Case: a 143-instruction N64 actor constructor (`func_80004BF0`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 415 -> 0.",
+  "families": [
+    "unused_param_overwritten_table_entry_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?s)(?P<sig>@IDENT@\\s*\\([^()\\n]*?\\b(?P<p1>@IDENT@)\\s*,\\s*[^(),\\n]+?\\b(?P<p2>@IDENT@)\\s*,\\s*[^(),\\n]+?\\b(?P<p3>@IDENT@)\\s*\\)[^{]*\\{[^{}]*?\\n)(?P<lead>[ \\t]+)(?P<obj>@IDENT@)->(?P<f1>@IDENT@)\\s*=\\s*&(?P<arr>@IDENT@)\\[(?P=p1)\\];\\n(?P=lead)(?P=obj)->(?P<f2>@IDENT@)\\s*=\\s*&(?P=arr)\\[(?P<idx>\\d+|0x[0-9a-fA-F]+)\\];",
+      "replace": "{sig}{lead}{obj}->{f1} = &{arr}[{p1}];\n{lead}{obj}->{f2} = &{arr}[{p2}];\n{lead}{obj}->{f2} = &{arr}[{idx}];"
+    }
+  ],
+  "children": {
+    "all": "unused_param_overwritten_table_entry_store"
+  }
+}
