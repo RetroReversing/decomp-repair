@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "ido_call_field_sum_argument_local",
+  "description": "IDO -g3: a call whose first argument is a field read plus a constant, `f(M2C_FIELD(p, T *, K) + C, ..);`, where the target loads the field into $v0 before the `jal` and adds C in its delay slot (`lw $v0, K($aN); jal f; addiu $a0, $v0, C`). Under -g3 the assembler keeps the code generator's order, so the read has to be a statement of its own: the field read into a local first, the call passing `temp + C` (a block keeps the declaration valid anywhere). golden-nugget-64 func_80015F08, ido-7.1 -g3 -O2 -mips2: m2c's draft 10 -> 0.",
+  "families": [
+    "ido_call_field_sum_argument_local",
+    "ido_call_field_sum_argument_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<ld>M2C_FIELD\\((?P<b>@IDENT@), (?P<t>\\w+) \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)) \\+ (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))(?P<rest>, [^;(){}]+)?\\);",
+      "where": [
+        {
+          "asm_matches": "^lw \\$v0, {k}\\(\\$\\w+\\)\\njal \\w+\\naddiu \\$a0, \\$v0, {c}$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {t} temp = {ld};\n\n{lead}    {f}(temp + {c}{rest});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ido_call_field_sum_argument_local",
+    "each": {
+      "family": "ido_call_field_sum_argument_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
