@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "kmc_split_masked_sum_compound_add",
+  "description": "Split `dst = (s32) ((v + rhs) & mask);` (or without the cast) into `v += rhs; dst = v & mask;` when `v` is an integer local not read after the store. Under KMC GCC 2.7.2 -O2, accumulating into `v` first emits `addu $sN, $sN, ...` and changes saved/temporary register allocation across the function. Case: rampage2 func_80040114 (75 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g: 105 -> 0).",
+  "families": [
+    "kmc_split_masked_sum_compound_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;{}:\\n]+?)[ \\t]*=(?!=)[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?\\([ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*\\+[ \\t]*(?P<rhs>M2C_FIELD\\([^;{}()]*\\)|[^;{}&]+?)[ \\t]*\\)[ \\t]*&[ \\t]*(?P<mask>[^;{}()]+?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mask",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} += {rhs:strip};\n{lead}{dst:strip} = {v} & {mask:strip};"
+    }
+  ],
+  "children": {
+    "all": "kmc_split_masked_sum_compound_add"
+  }
+}
