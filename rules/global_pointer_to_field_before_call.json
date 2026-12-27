@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "global_pointer_to_field_before_call",
+  "description": "Restore a pointer publication omitted from a sibling draft that loaded the destination field. Require the entry target to load the owner and the separate pointer global, copy the neighboring owner word to its named scalar, store the global pointer through the owner at the draft offset, and pass that same pointer to the named call. IDO 5.3 -O2 -mips1 improved from 420 to 0 in a controlled comparison.",
+  "families": [
+    "global_pointer_to_field_before_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<prefix>[ \\t]*(?P<copy>@IDENT@) = \\*\\(s32 \\*\\)\\((?P<owner>@IDENT@) \\+ (?P<copy_off>0x[\\dA-Fa-f]+)\\);\\n)(?P<indent>[ \\t]*)(?P<temp>@IDENT@) = (?P<field>\\*\\(u8 \\*\\*\\)\\((?P=owner) \\+ (?!(?P=copy_off)\\))(?P<off>0x[\\dA-Fa-f]+)\\));(?P<call>\\n[ \\t]*\\n[ \\t]*(?P<callee>@IDENT@)\\((?P=temp)\\);)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=():]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "temp",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "owner",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:glabel [A-Za-z_]\\w*\\n)?addiu \\$sp, \\$sp, -0x[0-9A-Fa-f]+\\nsw (?P<owner_slot>\\$s[0-7]), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlui (?P=owner_slot), %hi\\({owner}\\)\\naddiu (?P=owner_slot), (?P=owner_slot), %lo\\({owner}\\)\\nlw (?P<owner_ptr>(?!(?P=owner_slot)\\b)\\$(?!zero\\b|sp\\b|ra\\b)\\w+), 0x0\\((?P=owner_slot)\\)\\nsw (?P<child>(?!(?:(?P=owner_slot)|(?P=owner_ptr))\\b)\\$s[0-7]), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw \\$ra, 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlui (?P=child), %hi\\((?P<global>(?!(?:{owner}|{copy}|{callee})\\))[A-Za-z_]\\w*)\\)\\nlw (?P=child), %lo\\((?P=global)\\)\\((?P=child)\\)\\nlw (?P<word>(?!(?:(?P=owner_slot)|(?P=owner_ptr)|(?P=child))\\b)\\$(?!zero\\b|sp\\b|ra\\b)\\w+), {copy_off}\\((?P=owner_ptr)\\)\\nlui (?P<copy_slot>(?!(?:(?P=owner_slot)|(?P=owner_ptr)|(?P=child)|(?P=word))\\b)\\$(?!zero\\b|sp\\b|ra\\b)\\w+), %hi\\({copy}\\)\\nsw (?P=word), %lo\\({copy}\\)\\((?P=copy_slot)\\)\\nsw (?P=child), {off}\\((?P=owner_ptr)\\)\\njal {callee}\\nor \\$a0, (?P=child), \\$zero$",
+          "unnamed_in_body": "global"
+        }
+      ],
+      "replace": "{prefix}{indent}{temp} = {asm:global};\n{indent}{field} = {temp};{call}",
+      "declare_above": "extern u8 *{asm:global};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>extern s32 @SAME:copy@;)$",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_to_field_before_call"
+  }
+}
