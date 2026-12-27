@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "guard_return_and_bool",
+  "description": "Rewrite an early-zero guard followed by a masked/boolean return (`if (cond == 0) { return 0; } m = expr; return m != 0;`, or its `if (!(cond == 0)) { ... } else { return 0; }` form) into `if (cond && (expr)) { return 1; } return 0;`, dropping the unused local `m`. On KMC GCC 2.7.2 (-O2), the early-return form emits `beql $v0, $zero` with `move $v0, $zero`, whereas `if (cond && (expr)) { return 1; } return 0;` emits `beqz $v1` with `move $v0, $zero` matching the target. Found while matching `tarzan/func_80023894` (210 -> 0; `terminal_guard_layout` alone reached 15).",
+  "families": [
+    "guard_return_and_bool"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<cond>[^;{}()\\n]+?)\\s*==\\s*0\\s*\\)\\s*\\{\\s*\\n[ \\t]*return\\s+0\\s*;\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*(?P<var>@IDENT@)\\s*=\\s*(?P<expr>[^;{}\n]+?)\\s*;\\s*\\n[ \\t]*return\\s+(?P=var)\\s*!=\\s*0\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "var"
+      ],
+      "replace": "{lead}if ({cond:strip} && ({expr:strip})) {\n{lead}    return 1;\n{lead}}\n{lead}return 0;"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<cond>[^;{}()\\n]+?)\\s*==\\s*0\\s*\\)\\s*\\)\\s*\\{\\s*\\n[ \\t]*(?P<var>@IDENT@)\\s*=\\s*(?P<expr>[^;{}\n]+?)\\s*;\\s*\\n[ \\t]*return\\s+(?P=var)\\s*!=\\s*0\\s*;\\s*\\n[ \\t]*\\}\\s*else\\s*\\{\\s*\\n[ \\t]*return\\s+0\\s*;\\s*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "var"
+      ],
+      "replace": "{lead}if ({cond:strip} && ({expr:strip})) {\n{lead}    return 1;\n{lead}}\n{lead}return 0;"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<cond>[^;{}()\\n]+?)\\s*==\\s*0\\s*\\)\\s*\\{\\s*\\n[ \\t]*return\\s+0\\s*;\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*return\\s+\\(\\s*(?P<expr>[^;{}\n]+?)\\s*\\)\\s*!=\\s*0\\s*;",
+      "replace": "{lead}if ({cond:strip} && ({expr:strip})) {\n{lead}    return 1;\n{lead}}\n{lead}return 0;"
+    }
+  ],
+  "children": {
+    "all": "guard_return_and_bool"
+  }
+}
