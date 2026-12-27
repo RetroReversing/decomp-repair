@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "flag_return_goto_trailing_label",
+  "description": "Rewrites a return-value flag local initialized to one constant, assigned another before `goto done;`, and returned at a trailing `done: return flag;` into direct `return` of the initial constant with a trailing `__ok_done: return <k2>;` label so KMC GCC 2.7.2 does not allocate a live copy across the success-path stores.",
+  "families": [
+    "flag_return_goto_trailing_label"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ret>@IDENT@)\\s*=\\s*(?P<k2>-?\\d+|0x[0-9A-Fa-f]+)\\s*;[ \\t]*\\n[ \\t]*goto\\s+(?P<lbl>@IDENT@)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "ret",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}goto __ok_{lbl};",
+      "drop_unused": [
+        "ret"
+      ],
+      "must_vanish": [
+        "ret"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:ret@\\s*=\\s*(?P<k1>-?\\d+|0x[0-9A-Fa-f]+)\\s*;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:lbl@\\s*:[ \\t]*\\n(?P<rlead>[ \\t]*)return\\s+@SAME:ret@\\s*;",
+      "replace": "{rlead}return {same:k1};\n{lead}__ok_{same:lbl}:\n{rlead}return {same:k2};"
+    }
+  ],
+  "children": {
+    "all": "flag_return_goto_trailing_label",
+    "require_all_sites": true
+  }
+}
