@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "ido_halfword_store_reload_flag_owner",
+  "description": "After a halfword store through a cached owner pointer, reload the owner into that same local for the following byte flag update. The target must use the same pointer register before and after the reload, then read, OR and store the flag through the same member offset. The old local value must be dead after the update. IDO 5.3 -O2 -mips1, a 117-instruction N64 menu callback, 50 to 0 after the table index and result use one full-width local.",
+  "families": [
+    "ido_halfword_store_reload_flag_owner"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "lw",
+        "lbu",
+        "ori",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]+)(?P<owner>@IDENT@)->(?P<field>@IDENT@)[ \\t]*=[ \\t]*(?P<value>@IDENT@);\\n(?P=indent)(?P<global>@IDENT@)->(?P<flag>@IDENT@)[ \\t]*\\|=[ \\t]*(?P<mask>0x[0-9a-fA-F]+);",
+      "nearest": "^[ \\t]*{owner} = {global};",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "field",
+            "type": "u16|s16"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "global",
+            "member": "flag",
+            "type": "u8"
+          }
+        },
+        {
+          "never_read_after": "owner"
+        },
+        {
+          "asm_matches": "^sh \\$\\w+, 0x[0-9A-Fa-f]+\\((?P<base>\\$\\w+)\\)\\nlw (?P=base), (?:0x0|0)?\\(\\$s[0-7]\\)\\n(?:nop\\n)?lbu (?P<old>\\$\\w+), (?P<off>0x[0-9A-Fa-f]+)\\((?P=base)\\)\\n(?:nop\\n)?ori (?P<flagged>\\$\\w+), (?P=old), {mask}\\nsb (?P=flagged), (?P=off)\\((?P=base)\\)$"
+        }
+      ],
+      "replace": "{indent}{owner}->{field} = {value};\n{indent}{owner} = {global};\n{indent}{owner}->{flag} |= {mask};"
+    }
+  ],
+  "children": {
+    "all": "ido_halfword_store_reload_flag_owner"
+  }
+}
