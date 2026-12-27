@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "ido_ordered_float_difference_early_return",
+  "description": "An ordered single-precision less-than selects the reverse difference or positive zero before a final return. When both operands are plain local values and the target computes that difference before its branch, compute the difference before the guard and return it on the true path. The ordered comparison still returns positive zero for unordered inputs. Require the target to pass the same comparison operands in reverse order to sub.s and return that result or the zero literal. IDO 5.3 -O2 -mips1, 30-instruction scalar distance helper, 185 to 0.",
+  "families": [
+    "ido_ordered_float_difference_early_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 86,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]+)if \\((?P<left>@IDENT@) < (?P<right>@IDENT@)\\) \\{\\s+(?P<ret>(?!(?P=left)\\b|(?P=right)\\b)@IDENT@) = (?P=right) - (?P=left);\\s+\\} else \\{\\s+(?P=ret) = 0\\.0[fF];\\s+\\}\\s+return (?P=ret);(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:f32|float)[ \\t]+{left}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:f32|float)[ \\t]+{ret}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*\\(?[ \\t]*{ret}\\b"
+          }
+        },
+        {
+          "asm_matches": "^c\\.lt\\.s (?P<lhs>\\$f\\w+), (?P<rhs>\\$f\\w+)\\nsub\\.s (?P<diff>\\$f\\w+), (?P=rhs), (?P=lhs)\\nbc1f (?P<zero_label>\\.?\\w+)\\nnop\\nb (?P<join>\\.?\\w+)\\nmov\\.s (?P<out>\\$(?:fv0|f0)), (?P=diff)\\n(?:(?P=zero_label):\\n)?mtc1 \\$zero, (?P=out)\\nnop\\n(?:(?P=join):\\n)?jr \\$ra\\naddiu \\$sp, \\$sp, (?:0x[1-9a-fA-F][0-9a-fA-F]*|[1-9]\\d*)$"
+        }
+      ],
+      "replace": "{lead}{ret} = {right} - {left};\n{lead}if ({left} < {right}) {\n{lead}    return {ret};\n{lead}}\n{lead}return 0.0f;"
+    },
+    {
+      "required": true,
+      "present": true,
+      "in": "signature",
+      "match": "(?<=[,(])(?P<param>[ \\t]*(?:f32|float)[ \\t]+@SAME:right@[ \\t]*)(?=[,)]|$)",
+      "replace": "{param}"
+    }
+  ],
+  "children": {
+    "all": "ido_ordered_float_difference_early_return"
+  }
+}
