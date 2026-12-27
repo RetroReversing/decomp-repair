@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "ido_halfword_decrement_before_stride",
+  "families": [
+    "ido_halfword_decrement_before_stride"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "description": "Stage a widened unsigned halfword decrement before multiplying by the record stride in an isolated case arm. Require a plain typed halfword at the observed field offset, its linked owner load, the decrement feeding the shift, and the same table base and destination store. Verified under IDO 5.3 on a typed N64 initializer: 465 to 290.",
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<record>\\btypedef\\s+struct\\s+@IDENT@\\s*\\{\\s*u8\\s+@IDENT@\\s*\\[\\s*(?:0x22|34)\\s*\\]\\s*;\\s*u16\\s+(?P<field>@IDENT@)\\s*;\\s*\\}\\s*(?P<node_type>@IDENT@)\\s*;)",
+      "replace": "{record}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<ext>^[ \\t]*extern[ \\t]+@SAME:node_type@[ \\t]*\\*[ \\t]*(?P<owner>@IDENT@)[ \\t]*;)",
+      "replace": "{ext}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)case[ \\t]+(?P<case>(?:[1-9]\\d*|0[xX][0-9a-fA-F]+)):[ \\t]*\\n(?P<j>[ \\t]+)(?P<dst>@IDENT@)->(?P<member>@IDENT@)\\s*=\\s*(?P<table>@IDENT@)\\s*\\+\\s*\\(\\s*@SAME:owner@->@SAME:field@\\s*-\\s*1\\s*\\)\\s*\\*\\s*(?P<stride>(?:0x80|128))\\s*;(?P<tail>\\s*if\\s*@PARENS@\\s*\\{\\s*(?P=dst)->@IDENT@\\s*=\\s*@IDENT@\\s*;\\s*\\}\\s*break\\s*;)(?=\\s*(?:case\\b|default\\s*:|\\}))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "table",
+            "type": "(?:char|u8|s8) \\[\\]"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "dst",
+            "member": "member",
+            "type": "(?:char|u8|s8) \\*"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b(?:volatile|goto|__stride_index)\\b|^[ \\t]*#"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<dslot>\\$\\w+), %hi\\({dst}\\)\\naddiu (?P=dslot), (?P=dslot), %lo\\({dst}\\)\\n(?:(?!^(?:jal|jalr)\\b)[^\\0])*?^lui (?P<cslot>\\$\\w+), %hi\\({same:owner}\\)\\naddiu (?P=cslot), (?P=cslot), %lo\\({same:owner}\\)\\n(?:(?!^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=cslot),|^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=dslot),|^jalr?\\b)[^\\0])*?^addiu (?P<case_reg>\\$\\w+), \\$zero, (?P<case_number>0x[0-9a-fA-F]+|\\d+)\\n(?:(?!^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=case_reg),|^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=cslot),|^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=dslot),|^jalr?\\b)[^\\0])*?^lui (?P<base>\\$\\w+), %hi\\({table}\\)\\n(?:(?!^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=base),|^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=case_reg),|^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=cslot),|^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=dslot),|^jalr?\\b)[^\\0])*?^addiu (?P=base), (?P=base), %lo\\({table}\\)\\nbeq \\$\\w+, (?P=case_reg), (?P<arm>\\.L\\w+)\\n(?:(?!^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=cslot),|^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=dslot),|^(?:lw|lhu|lh|lui|addiu|ori|sll|addu|or|move) (?P=base),|^jalr?\\b)[^\\0])*?^(?P=arm):\\nlw (?P<owner_reg>\\$\\w+), (?:0x0|0)?\\((?P=cslot)\\)\\nlw (?P<dst_reg>\\$\\w+), (?:0x0|0)?\\((?P=dslot)\\)\\nlhu (?P<index>\\$\\w+), (?:0x22|34)\\((?P=owner_reg)\\)\\n(?:lui (?!(?P=index),|(?P=base),|(?P=dst_reg),)\\$\\w+, [^\\n]+\\n)?addiu (?P=index), (?P=index), -(?:0x)?1\\nsll (?P<scaled>\\$\\w+), (?P=index), (?:0x)?7\\naddu (?P<address>\\$\\w+), (?P=scaled), (?P=base)\\nsw (?P=address), (?:0x[0-9a-fA-F]+|\\d+)\\((?P=dst_reg)\\)$",
+          "holds": "case_number == case"
+        }
+      ],
+      "replace": "{i}case {case}: {\n{j}s32 __stride_index = {same:owner}->{same:field};\n{j}__stride_index -= 1;\n{j}{dst}->{member} = {table} + __stride_index * {stride};{tail}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "ido_halfword_decrement_before_stride",
+    "require_all_sites": true
+  }
+}
