@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "kmc_split_sum_before_compound_sub",
+  "description": "Split `v = (a + b); v -= c;` (or `v = a + b; v -= c;`) into `v = a; v += b; v -= c;` on an integer local when neither `a` nor `b` references `v`. Under KMC GCC 2.7.2 -O2, emitting the first term as a direct assignment and the second as `+=` changes pseudo-register birth/allocation order so `a` and `b` swap registers (e.g. `$v1`/`$a1`). Case: rampage2 func_80020DA4 (33 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 40 -> 0).",
+  "families": [
+    "kmc_split_sum_before_compound_sub"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*\\([ \\t]*(?P<a>M2C_FIELD\\([^;{}()]*\\)|[^;{}()+]+?)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<b>[^;{}]+?)\\)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*-=",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {a:strip};\n{lead}{v} += {b:strip};\n{lead}{v} -="
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<a>M2C_FIELD\\([^;{}()]*\\)|[^;{}()+]+?)[ \\t]*\\+[ \\t]*(?P<b>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*-=",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {a:strip};\n{lead}{v} += {b:strip};\n{lead}{v} -="
+    }
+  ],
+  "children": {
+    "all": "kmc_split_sum_before_compound_sub"
+  }
+}
