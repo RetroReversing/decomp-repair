@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "arm_last_calls_address_local",
+  "description": "Two calls in a row at the end of an `if` arm that both pass the address of one local last, `f(a, &w); g(b, &w); } else {`, with the address held in a pointer of the block: `{ T *__at_w = &w; f(a, __at_w); g(b, __at_w); }`. The arm then sets a saved register to the address itself (`addiu $s0, $sp, 0x20` in each arm), so its tail is the same instructions as the other arm's and jump2 joins them; with `&w` written at each call the calls are not shared. Only when the target sets one saved register to one stack address twice. Case: a 144-instruction N64 item update whose calls are virtual ones through inlines (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), 1455 -> 0.",
+  "families": [
+    "arm_last_calls_address_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c1>@IDENT@\\([^;{}\\n]*,[ \\t]*)&(?P<w>@IDENT@)\\);\\s*(?P<c2>@IDENT@\\([^;{}\\n]*,[ \\t]*)&(?P=w)\\);(?=\\s*\\}\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "(?P<t>\\w+)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$sp, (?P<o>\\w+)\\n[\\s\\S]*?\\naddiu (?P=r), \\$sp, (?P=o)$"
+        }
+      ],
+      "replace": "{lead}{ {type_of:t} *__at_{w} = &{w};\n{lead}    {c1}__at_{w});\n{lead}    {c2}__at_{w});\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "arm_last_calls_address_local",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
