@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "omitted_indexed_pointer_publication",
+  "description": "Restore a missing pointer publication in a short wrapper that loads an indexed row, stores its pointer to a global, and passes another indexed load of that row to a callee. Require the target to address both symbols with relocations and to use the same loaded register for the store and the second indexing operation. Retype the two opaque words as pointer storage and write the second lookup through the published pointer.",
+  "families": [
+    "omitted_indexed_pointer_publication"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "lhu",
+        "sw",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^extern u16 (?P<index>@IDENT@);\\n(?P<prototype>void (?P<callee>@IDENT@)\\(void \\*(?:@IDENT@)?\\);)\\nextern M2C_UNK (?P<table>@IDENT@);\\nextern s32 (?P<global>@IDENT@);$",
+      "where": [
+        {
+          "asm_matches": "^glabel \\w+\nsll (?P<scale0>\\$\\w+), \\$a0, 2\nlui (?P<value>\\$\\w+), %hi\\({table}\\)\naddu (?P=value), (?P=value), (?P=scale0)\nlw (?P=value), %lo\\({table}\\)\\((?P=value)\\)\nlui (?P<dest>\\$\\w+), %hi\\({global}\\)\naddiu (?P=dest), (?P=dest), %lo\\({global}\\)\nlui (?P<index>\\$\\w+), %hi\\({index}\\)\nsw (?P=value), (?:0x0|0)?\\((?P=dest)\\)\nlhu (?P=index), %lo\\({index}\\)\\((?P=index)\\)\naddiu \\$sp, \\$sp, -0x[0-9a-fA-F]+\nsll (?P<scale1>\\$\\w+), (?P=index), 2\nsw \\$ra, 0x[0-9a-fA-F]+\\(\\$sp\\)\naddu (?P<entry>\\$\\w+), (?P=value), (?P=scale1)\nlw \\$a0, (?:0x0|0)?\\((?P=entry)\\)\njal {callee}$\nnop\nlw \\$ra, 0x[0-9a-fA-F]+\\(\\$sp\\)\naddiu \\$sp, \\$sp, 0x[0-9a-fA-F]+\njr \\$ra\nnop\nendlabel \\w+$"
+        },
+        {
+          "group_differs": {
+            "group": "table",
+            "from": [
+              "global",
+              "index"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "global",
+            "from": [
+              "index"
+            ]
+          }
+        }
+      ],
+      "replace": "extern u16 {index};\n{prototype}\nextern void **{table}[];\nextern void **{global};"
+    },
+    {
+      "required": true,
+      "match": "(?<=\\{)\\s*\\n(?P<indent>[ \\t]+)s32 (?P<row>@IDENT@);\\s*\\n(?P=indent)(?P=row) = \\*\\(M2C_UNK \\*\\)\\(\\(s8 \\*\\)&@SAME:table@ \\+ \\((?P<arg>@PARAM0@) \\* 4\\)\\);\\s*\\n(?P=indent)@SAME:callee@\\(\\*\\(s32 \\*\\)\\((?P=row) \\+ \\(@SAME:index@ \\* 4\\)\\)\\);(?=\\s*\\})",
+      "replace": "\n{indent}{same:global} = {same:table}[{arg}];\n{indent}{same:callee}({same:global}[{same:index}]);"
+    }
+  ],
+  "children": {
+    "all": "omitted_indexed_pointer_publication"
+  }
+}
