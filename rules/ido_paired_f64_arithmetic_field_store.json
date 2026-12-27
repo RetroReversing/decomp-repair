@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "ido_paired_f64_arithmetic_field_store",
+  "description": "Restore a paired double field store obscured by the m2c f32 bitcast. The target must show the two products, narrowing, widening, addition, and both store lanes. Preserve the intended rounding conversion and change only the final store width. IDO 5.3 -O2 -mips1, 1460 to 1305 on a 100-instruction N64 state update.",
+  "families": [
+    "ido_paired_f64_arithmetic_field_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.s.d",
+        "cvt.d.s",
+        "mul.d",
+        "add.d",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<temp>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P<p>@PARAM0@),[ \\t]*f64[ \\t]*\\*,[ \\t]*(?P<k>(?P<stem>0[xX][0-9a-fA-F]*)[08])\\);\\s*M2C_FIELD\\((?P=p),[ \\t]*f32[ \\t]*\\*,[ \\t]*(?P<odd>(?P=stem)[4cC])\\)[ \\t]*=[ \\t]*M2C_BITWISE\\(f32,[ \\t]*(?P<value>\\((?P=temp)[ \\t]*\\+[ \\t]*\\(f64\\)[ \\t]*\\(f32\\)[ \\t]*\\((?P=temp)[ \\t]*\\*[ \\t]*(?P<x>@IDENT@)[ \\t]*\\*[ \\t]*(?P<y>@IDENT@)\\)\\))\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "temp",
+            "type": "f64|double"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "p",
+              "temp"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<xreg>\\$f\\w+)f, %lo\\({x}\\)\\(\\$at\\)\\nlwc1 (?P=xreg), %lo\\({x} \\+ 0x4\\)\\(\\$at\\)\\nlwc1 (?P<input>\\$f\\w+)f, (?i:{k})\\(\\$a0\\)\\nlwc1 (?P=input), (?i:{odd})\\(\\$a0\\)\\nlui \\$at, %hi\\({y}\\)\\nmul\\.d (?P<first>\\$f\\w+), (?P=input), (?P=xreg)\\nlwc1 (?P<yreg>\\$f\\w+)f, %lo\\({y}\\)\\(\\$at\\)\\nlwc1 (?P=yreg), %lo\\({y} \\+ 0x4\\)\\(\\$at\\)\\n(?:nop\\n)?mul\\.d (?P<product>\\$f\\w+), (?P=first), (?P=yreg)\\ncvt\\.s\\.d (?P<rounded>\\$f\\w+), (?P=product)\\ncvt\\.d\\.s (?P<promoted>\\$f\\w+), (?P=rounded)\\nadd\\.d (?P<result>\\$f\\w+), (?P=input), (?P=promoted)\\nswc1 (?P=result), (?i:{odd})\\(\\$a0\\)\\n(?:b \\.L\\w+\\n)?swc1 (?P=result)f, (?i:{k})\\(\\$a0\\)$"
+        }
+      ],
+      "replace": "{lead}{temp} = M2C_FIELD({p}, f64 *, {k});\n{lead}M2C_FIELD({p}, f64 *, {k}) = {value};"
+    }
+  ],
+  "children": {
+    "all": "ido_paired_f64_arithmetic_field_store"
+  }
+}
