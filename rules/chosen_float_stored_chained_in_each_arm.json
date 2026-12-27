@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "chosen_float_stored_chained_in_each_arm",
+  "description": "A float local that both arms of an `if`/`else` compute and one store after them keeps, `if (c) { g = A; } else { g = B; } p->f = g;`, with the store chained into each arm: `if (c) { g = p->f = A; } else { g = p->f = B; }`. The local is still read later. With one store after the join GCC computes both arms into the local's own register; chained, each arm computes into a register of its own and copies it (`mov.s`), and jump2 cross-jumps the copy and the store back into one. Case: an N64 vehicle physics function of about 600 instructions, two divisions by the same field (SN GCC 2.8.1, -G0 -mips3 -O2 -mfp32): 1535 -> 0.",
+  "families": ["chosen_float_stored_chained_in_each_arm", "chosen_float_stored_chained_in_each_arm_one"],
+  "archs": ["mips"],
+  "order": 100,
+  "gate": [{"asm_has": ["mov.s"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<test>@PARENS@)\\s*\\{\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}=]+);\\s*\\}\\s*(?P<place>[^;{}=]*[^;{}=\\s+\\-*/%&|^<>!])[ \\t]*=[ \\t]*(?P=v)[ \\t]*;",
+      "where": [
+        {"declared_as": {"group": "v", "type": "(?:f32|float)"}},
+        {"group_lacks": {"group": "place", "word": "{v}"}}
+      ],
+      "replace": "{lead}if {test} {\n{lead}    {v} = {place} = {a:strip};\n{lead}} else {\n{lead}    {v} = {place} = {b:strip};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "chosen_float_stored_chained_in_each_arm",
+    "each": {"family": "chosen_float_stored_chained_in_each_arm_one", "when_sites_over": 1, "max": 6}
+  }
+}
