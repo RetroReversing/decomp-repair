@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "f64_sub_div_pair_in_place",
+  "description": "A pair of single-expression double-precision offset/scale stores (`*out1 = o1 + ((f64)a - c1) / s1; *out2 = o2 + -((f64)b - c2) / s2;`), rewritten with in-place `f64` locals (`f64 _dx = (f64)a; _dx -= c1; _dx /= s1; *out1 = o1 + _dx; ...`). In GCC 2.7.2 (`-O2`), writing each expression inline gives `sub.d` a single-set destination (`reg_n_sets == 1`), so `sched.c` `birthing_insn_p` hoists `lwc1 s1` between `cvt.d.s c1` and `sub.d`, stretching `cvt.d.s c1`'s life from 1 to 2 so `x1` beats `c1` for `$f0`. Staging `_dx` and `_dy` in place raises `reg_n_sets > 1`, clearing `birthing_insn_p` so `lwc1 s1` stays after `sub.d`, `cvt.d.s c1` keeps `life = 1` (`DFmode` size 8) and takes `$f0`, and `x1` takes `$f2`. Case: a 42-instruction N64 screen-to-world projection leaf (`func_80057AD0`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 95 -> 0.",
+  "families": [
+    "f64_sub_div_pair_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.d"
+      ]
+    },
+    {
+      "asm_has": [
+        "div.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs1>\\*@IDENT@)\\s*=\\s*(?P<o1>[^;{}\\n]+?)\\s*\\+\\s*\\(\\s*\\(\\s*(?:f64|double)\\s*\\)\\s*(?P<a1>@IDENT@)\\s*-\\s*(?P<c1>@IDENT@)\\s*\\)\\s*/\\s*(?P<s1>[^;{}\\n]+?)\\s*;\\n(?P=lead)(?P<lhs2>\\*@IDENT@)\\s*=\\s*(?P<o2>[^;{}\\n]+?)\\s*\\+\\s*-\\s*\\(\\s*\\(\\s*(?:f64|double)\\s*\\)\\s*(?P<a2>@IDENT@)\\s*-\\s*(?P<c2>@IDENT@)\\s*\\)\\s*/\\s*(?P<s2>[^;{}\\n]+?)\\s*;",
+      "replace": "{lead}{ f64 _dx = (f64){a1}; f64 _dy;\n{lead}_dx -= {c1};\n{lead}_dx /= {s1:strip};\n{lead}{lhs1} = {o1:strip} + _dx;\n{lead}_dy = (f64){a2};\n{lead}_dy -= {c2};\n{lead}_dy = -_dy;\n{lead}_dy /= {s2:strip};\n{lead}{lhs2} = {o2:strip} + _dy; }"
+    }
+  ],
+  "children": {
+    "all": "f64_sub_div_pair_in_place"
+  }
+}
