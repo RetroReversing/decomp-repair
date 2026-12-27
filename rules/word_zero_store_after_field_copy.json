@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "word_zero_store_after_field_copy",
+  "description": "Swaps a word zero-store placed before a word field copy to the same struct pointer (`dst->z = 0; dst->a = src->a;` -> `dst->a = src->a; dst->z = 0;`) when the MIPS target loads `src->a` first and uses `sw $zero` to fill the load-delay slot before `sw` of `dst->a` (`lw $v0, OFF($s0); sw $zero, ...($s1); sw $v0, OFF($s1)`). Under KMC GCC 2.7.2 -O2 -g, putting the copy before the zero-store lets the scheduler hoist the `lw` and fill the slot with `sw $zero`. Case: rainbow-six `func_80035BE8` (213 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 8530 -> 3610 (overall 15289 -> 0).",
+  "families": [
+    "word_zero_store_after_field_copy",
+    "word_zero_store_after_field_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<z>(?P<dst>@IDENT@)->@IDENT@ = 0;)[ \\t]*\\n(?P=lead)(?P<c>(?P=dst)->@IDENT@ = (?P<src>(?!(?P=dst)\\b)@IDENT@)->@IDENT@;)",
+      "where": [
+        {
+          "asm_matches": "lw\\s+(?P<r>\\$\\w+),\\s*0x[0-9a-fA-F]+\\(\\$\\w+\\)\\s*\\nsw\\s+\\$zero,\\s*0x[0-9a-fA-F]+\\(\\$\\w+\\)\\s*\\n(?:sw\\s+\\$zero,\\s*0x[0-9a-fA-F]+\\(\\$\\w+\\)\\s*\\n)?sw\\s+(?P=r),\\s*0x[0-9a-fA-F]+\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{lead}{c}\n{lead}{z}"
+    }
+  ],
+  "children": {
+    "all": "word_zero_store_after_field_copy",
+    "each": {
+      "family": "word_zero_store_after_field_copy_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
