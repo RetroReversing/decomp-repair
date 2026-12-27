@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "thumb_one_scalar_store_through_address_literal",
+  "description": "One constant store to a scalar `D_` global right after a call, written through its address literal, `D_030044D4 = 2;` as `*(__typeof__(D_030044D4) *)0x030044D4 = 2;`: agbcc keeps a symbol's address in a saved register across the arms of a big switch, so a store after a call reuses it and cross-jumps into the other arms' shared store, where the target loads the address again at that one site. A literal address is not merged with the symbol's. A GBA state machine of 1261 instructions: 23755 -> 2325 (the last differing tail).",
+  "families": [
+    "thumb_one_scalar_store_through_address_literal"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<call>[ \\t]+(?:sub|func)_[0-9A-Fa-f]{8}\\([^;{}]*\\);[ \\t]*\\n)(?P<lead>[ \\t]+)D_(?P<addr>0[0-9A-F]{7})[ \\t]*=[ \\t]*(?P<value>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*;",
+      "replace": "{call}{lead}*(__typeof__(D_{addr}) *)0x{addr} = {value};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_one_scalar_store_through_address_literal",
+      "max": 16
+    }
+  }
+}
