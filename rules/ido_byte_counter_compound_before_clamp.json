@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "ido_byte_counter_compound_before_clamp",
+  "description": "Stage the unsigned-byte load and compound add of a signed word counter before its saturation test when both target instructions share one register. On a 44-instruction N64 state update with the nested metadata readback in place, IDO 5.3 -O2 -mips1 scored 110 to 0.",
+  "families": [
+    "ido_byte_counter_compound_before_clamp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]*)(?P<value>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*->[ \\t]*(?P<member>@IDENT@)[ \\t]*\\+[ \\t]*(?P<step>(?:0[xX][0-9a-fA-F]{1,2}|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5]))[ \\t]*;(?P<guard>\\s*if[ \\t]*\\([ \\t]*(?P=value)[ \\t]*>=[ \\t]*(?P<limit>(?:0[xX][0-9a-fA-F]{1,2}|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5]))[ \\t]*\\)[ \\t]*\\{)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "member",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\A(?![\\s\\S]*\\bvolatile\\b[^;\\n]*\\b{value}\\b)[\\s\\S]*?^[ \\t]*(?:s32|int|signed[ \\t]+int)[ \\t]+{value}[ \\t]*;[ \\t]*$"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<acc>\\$\\w+), 0x[0-9a-fA-F]+\\(\\$\\w+\\)\\n(?:addiu \\$\\w+, \\$zero, 0x[0-9a-fA-F]+\\n)?addiu (?P=acc), (?P=acc), (?P<inc>(?:0[xX][0-9a-fA-F]{1,2}|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5]))\\nslti \\$at, (?P=acc), (?P<bound>(?:0[xX][0-9a-fA-F]{1,2}|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5]))\\nbnez \\$at, \\.L\\w+$",
+          "holds": "inc == step && bound == limit"
+        }
+      ],
+      "replace": "{indent}{value} = {base}->{member};\n{indent}{value} += {step};{guard}"
+    }
+  ],
+  "children": {
+    "all": "ido_byte_counter_compound_before_clamp"
+  }
+}
