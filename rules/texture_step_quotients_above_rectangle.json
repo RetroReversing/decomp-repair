@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "texture_step_quotients_above_rectangle",
+  "description": "A scaled texture rectangle's steps, the texture's size over the drawn size, computed into two float locals above the rectangle's packets where the draft divides inside the last one: `step_x = (f32) w / (f32) (xr - x); step_y = ..;` before 0xE4000000, and the word of 0xB3000000 reads them. The division has to finish before the word is stored, so its place moves the instructions of all three packets. Case: a 1144-instruction N64 sprite drawer (KMC GCC 2.7.2 -O2 -mips3), 5265 -> 0 with everything else exact.",
+  "families": [
+    "texture_step_quotients_above_rectangle"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<rect>\\{\\n[ \\t]*Gfx \\*_g = gfx\\+\\+;\\n[ \\t]*_g->w0 = 0xE4000000[^;\\n]*;\\n[ \\t]*_g->w1 = [^;\\n]*;\\n[ \\t]*\\}\\n(?:[ \\t]*(?P<n>@IDENT@) \\+= 1;\\n)?[ \\t]*\\{\\n[ \\t]*Gfx \\*_g = gfx\\+\\+;\\n[ \\t]*_g->w0 = 0xB4000000[^;\\n]*;\\n[ \\t]*_g->w1 = [^;\\n]*;\\n[ \\t]*\\}\\n[ \\t]*\\{\\n[ \\t]*Gfx \\*_g = gfx\\+\\+;\\n[ \\t]*_g->w0 = 0xB3000000;\\n[ \\t]*_g->w1 = [^;\\n]*?)(?P<q1>\\(f32\\) [^;{}\\n]+? / \\(f32\\) \\([^;{}\\n]+?\\))(?P<mid> \\* 1024\\.0f[^;\\n]*?)(?P<q2>\\(f32\\) [^;{}\\n]+? / \\(f32\\) \\([^;{}\\n]+?\\))(?P<end> \\* 1024\\.0f[^;\\n]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "q1",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "q2",
+            "word": "{n}"
+          }
+        }
+      ],
+      "declare": "f32 step_x; f32 step_y;",
+      "replace": "{i}step_x = {q1};\n{i}step_y = {q2};\n{i}{rect}step_x{mid}step_y{end}"
+    }
+  ],
+  "children": {
+    "all": "texture_step_quotients_above_rectangle"
+  }
+}
