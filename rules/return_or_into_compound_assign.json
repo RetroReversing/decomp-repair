@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "return_or_into_compound_assign",
+  "families": [
+    "return_or_into_compound_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "or",
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<var>@IDENT@)\\s*\\|\\s*(?P<rhs>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{var} |= {rhs:strip};\n{lead}return {var};"
+    }
+  ],
+  "children": {
+    "all": "return_or_into_compound_assign"
+  }
+}
