@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "ido_scaled_halfword_index_first",
+  "description": "Put a scaled unsigned halfword index before the byte pointer in an indexed halfword address. The target must write the pointer to the same global, shift a halfword-loaded index by one, add the scaled index as the first source operand, and load the halfword at the matching displacement. Case: IDO 5.3 -O2 -mips1, a 38-instruction N64 selection update improved 15 to 0 after the typed pointer and helper ABI were recovered.",
+  "families": [
+    "ido_scaled_halfword_index_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 89,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<cursor>@IDENT@) = \\(u16[ \\t]*\\*\\)\\(\\(u8[ \\t]*\\*\\)(?P<base>@IDENT@) \\+ (?P<state>@IDENT@)->(?P<member>@IDENT@) \\* 2 \\+ (?P<delta>0[xX][0-9a-fA-F]+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cursor",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "state",
+            "member": "member",
+            "type": "u16"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{base} = {state}->[A-Za-z_]\\w*;"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<slot>\\$\\w+), %hi\\({base}\\)\\naddiu (?P=slot), (?P=slot), %lo\\({base}\\)\\nsw (?P<pointer>\\$\\w+), (?:0x0|0)?\\((?P=slot)\\)\\nlhu (?P<index>\\$\\w+), 0x[0-9a-fA-F]+\\((?P<state_reg>\\$\\w+)\\)\\n(?:lhu \\$\\w+, 0x[0-9a-fA-F]+\\((?P=state_reg)\\)\\n)?sll (?P<scaled>\\$\\w+), (?P=index), (?:0x)?1\\naddu (?P<entry>\\$\\w+), (?P=scaled), (?P=pointer)\\nlhu \\$\\w+, {delta}\\((?P=entry)\\)\\naddiu (?P=entry), (?P=entry), {delta}$"
+        }
+      ],
+      "replace": "{lead}{cursor} = (u16 *)({state}->{member} * 2 + (u8 *){base} + {delta});"
+    }
+  ],
+  "children": {
+    "all": "ido_scaled_halfword_index_first"
+  }
+}
