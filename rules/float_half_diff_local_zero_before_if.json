@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "float_half_diff_local_zero_before_if",
+  "description": "Extracts an inline halved float difference `(a - x) / 2.0f` used in `call(x - ((a - x) / 2.0f), y);` into a local initialized to `0.0f` before an enclosing `if (...)` guard (`f32 half; ... half = 0.0f; if (...) { ... half = (a - x) / 2.0f; call(x - half, y); }`) when the MIPS target computes `sub.s $f0, $f0, $fN` + `div.s $f0, $f0, $f2` before `sub.s $f12, $fN, $f0`. Under KMC GCC 2.7.2 -O2 -g, keeping the expression inline lets `local-alloc.c` tie the subtraction and division temporaries to `$f12` (with `2.0f` in `$f0`); initializing `half = 0.0f;` before the `if` turns it into a multi-set pseudo so `$f0`/`$f2` match. Case: rainbow-six `func_80058F34` (270 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): `base.c` (9325) -> `d2_half0_before_if.c` (0, overall 16761 -> 0; default -O2 control 11160).",
+  "families": [
+    "float_half_diff_local_zero_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 118,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "div.s",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]+f32[ \\t]+@IDENT@;\\n)(?P<mid>[^}]*?\\n)(?P<z>[ \\t]+@IDENT@[ \\t]*=[ \\t]*0\\.0f;\\n)(?P<ind>[ \\t]+)(?P<ifh>if \\([^\\n]+\\) \\{)(?P<body1>[\\s\\S]*?\\n)(?P<call_ind>[ \\t]+)(?P<fn>@IDENT@)\\((?P<x>@IDENT@)[ \\t]*-[ \\t]*\\(\\((?P<a>@IDENT@)[ \\t]*-[ \\t]*(?P=x)\\)[ \\t]*/[ \\t]*2\\.0f\\),[ \\t]*(?P<y>@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "sub\\.s[ \\t]+\\$(?:f0|fv0),[ \\t]*\\$(?:f0|fv0),[ \\t]*\\$f\\w+\\s*\\nlui[ \\t]+\\$at,[ \\t]*\\(0x40000000[^\\n]*\\nmtc1[ \\t]+\\$at,[ \\t]*\\$(?:f2|fv1)\\s*\\nnop\\s*\\ndiv\\.s[ \\t]+\\$(?:f0|fv0),[ \\t]*\\$(?:f0|fv0),[ \\t]*\\$(?:f2|fv1)\\s*\\nsub\\.s[ \\t]+\\$(?:f12|fa0),"
+        }
+      ],
+      "replace": "{decl}{ind}f32 half;\n{mid}{z}{ind}half = 0.0f;\n{ind}{ifh}{body1}{call_ind}half = ({a} - {x}) / 2.0f;\n{call_ind}{fn}({x} - half, {y});"
+    }
+  ],
+  "children": {
+    "all": "float_half_diff_local_zero_before_if"
+  }
+}
