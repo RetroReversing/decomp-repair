@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "zero_selector_index",
+  "description": "Use the result of clearing a halfword selector as the unsigned index into a record table. IDO can retain the narrowing, scaling and address addition even when the index is zero. Confirmed on a 28-instruction N64 initializer, IDO 5.3 -O2 -mips1, 335 to 0 after recovering the typed record.",
+  "families": [
+    "zero_selector_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 89,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "sll",
+        "addu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<entry_type>@IDENT@)\\s*\\*\\s*(?P<entry>@IDENT@)\\s*=\\s*(?P<owner>@IDENT@)->(?P<table>@IDENT@);[ \\t]*\\n(?:[ \\t]*\\n)?(?P=lead)(?P=owner)->(?P<state>@IDENT@)\\s*=\\s*0;\\n(?P<middle>(?P=lead)(?P=owner)->(?P<clear1>@IDENT@)\\s*=\\s*0;\\n(?P=lead)(?P=owner)->(?P<clear2>@IDENT@)\\s*=\\s*0;\\n(?P=lead)(?P=owner)->(?P<clear3>@IDENT@)\\s*=\\s*0;\\n)(?P=lead)(?P=owner)->(?P<selected>@IDENT@)\\s*=\\s*(?P=entry);(?![\\s\\S]*\\b(?P=entry)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "table",
+            "from": [
+              "selected",
+              "state",
+              "clear1",
+              "clear2",
+              "clear3"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "state",
+            "type": "u16|unsigned short"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "table",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "asm_matches": "(?i)^lw (?P<base>\\$\\w+), 0x[0-9a-f]+\\((?P<root>\\$\\w+)\\)\\nandi (?P<narrow>\\$\\w+), \\$zero, 0xffff\\nsll (?P<stride>\\$\\w+), (?P=narrow), (?:0x)?5\\n(?:lui \\$\\w+, 0x[0-9a-f]+\\n)?addu (?P<entryp>\\$\\w+), (?P=base), (?P=stride)\\naddiu \\$a0, \\$a0, -?0x[0-9a-f]+\\naddiu \\$a1, \\$zero, 0x[0-9a-f]+\\naddiu \\$a2, \\$zero, (?:0x)?1\\naddiu (?P=root), (?P=root), 0x[0-9a-f]+\\nsh \\$zero, (?:0x0|0)?\\((?P=root)\\)\\nsh \\$zero, (?:0x)?2\\((?P=root)\\)\\nsh \\$zero, (?:0x)?4\\((?P=root)\\)\\nsh \\$zero, (?:0x)?6\\((?P=root)\\)\\n(?:jal [^\\n]+\\n)?sw (?P=entryp), 0xc\\((?P=root)\\)$"
+        }
+      ],
+      "replace": "{lead}s32 {entry} = ({owner}->{state} = 0);\n\n{middle}{lead}{owner}->{selected} = ({entry_type} *)((u32){owner}->{table} + ((u16){entry} << 5));"
+    }
+  ],
+  "children": {
+    "all": "zero_selector_index"
+  }
+}
