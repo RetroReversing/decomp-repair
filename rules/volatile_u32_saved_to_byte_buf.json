@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "volatile_u32_saved_to_byte_buf",
+  "description": "Rewrite a `volatile u32` save-across-call local (`volatile u32 saved; ... saved = *(volatile u32 *)ptr; ... *(u32 *)ptr = saved;`) as a non-volatile 4-byte stack buffer (`u8 saved[4]; ... *(u32 *)saved = *(u32 *)ptr; ... *(u32 *)ptr = *(u32 *)saved;`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), `volatile` keeps `sw $v1, 0x10($sp)` ahead of the `jal` and duplicates `move $a0, $a2` into the `jal` delay slot (160), while the non-volatile `u8[4]` stack buffer keeps the exact 0x10($sp) slot and lets `reorg` fill the `jal` delay slot with `sw $v1, 0x10($sp)` (0). Case: N64 Rainbow Six `func_80014DF0` (93 instructions, `gcc-2.7.2-kmc -O2 -g`): 160 -> 0.",
+  "families": [
+    "volatile_u32_saved_to_byte_buf"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 168,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)volatile\\s+(?P<type>u32|s32)\\s+(?P<v>@IDENT@)\\s*;(?P<mid>[\\s\\S]*?)(?P=v)\\s*=\\s*\\*\\(\\s*volatile\\s+(?P=type)\\s*\\*\\s*\\)(?P<ptr>@IDENT@)\\s*;(?P<tail>[\\s\\S]*?)\\*\\(\\s*(?P=type)\\s*\\*\\s*\\)(?P=ptr)\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "asm_matches": "jal\\s+\\S+\\s*\\nsw\\s+\\$\\w+,\\s*[^\\n]*\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{lead}u8 {v}[4];{mid}*({type} *){v} = *({type} *){ptr};{tail}*({type} *){ptr} = *({type} *){v};"
+    }
+  ],
+  "children": {
+    "all": "volatile_u32_saved_to_byte_buf"
+  }
+}
