@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_pool_symbol_read_at_dropped_offset",
+  "families": ["thumb_pool_symbol_read_at_dropped_offset"],
+  "archs": ["arm"],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<sym>D_(?P<addr>[0-9A-F]{8}))\\b(?!\\s*(?:[\\[.(]|->))",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r\\d+), (?:[\\w.]+ @ )?=(?:0x|D_){addr}\\n(?:ldr|str)[bh]? r\\d+, \\[(?P=r), #0x(?P<off>0*[1-9A-F][0-9A-F]*)\\]$"
+        }
+      ],
+      "replace": "{sym}.m{=hex(off):X}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<type>(?:volatile[ \\t]+)?(?:(?:un)?signed[ \\t]+)?(?:[su](?:8|16|32)|int|short|char))[ \\t]+(?P<sym>D_(?P<addr>@SAME:addr@))[ \\t]*;",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r\\d+), (?:[\\w.]+ @ )?=(?:0x|D_){addr}\\n(?:ldr|str)[bh]? r\\d+, \\[(?P=r), #0x(?P<off>0*[1-9A-F][0-9A-F]*)\\]$"
+        }
+      ],
+      "replace": "struct OffsetRec_{addr} { u8 pad0[0x{=hex(off):X}]; {type} m{=hex(off):X}; };\nextern struct OffsetRec_{addr} {sym};"
+    }
+  ],
+  "children": {"all": "thumb_pool_symbol_read_at_dropped_offset", "require_all_sites": true}
+}
