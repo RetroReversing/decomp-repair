@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "divisor_terms_accumulate_in_first_local",
+  "description": "A divisor of two scaled dot products and a constant, accumulated in the local of its first term, which then holds the quotient and scales a vector: `k = (D1) * K; .. k += (D2) * K; k = n / (k + C); v.x = k * a.x;` where the draft adds the second term inside the divisor and scales by another double, `t = D1; k = t * K; .. t = D2; t = n / (k + t * K + C); v.x = t * a.x;`. One variable through the block keeps the float registers of everything around it. Neither local is read after the scaled members. Case: a 939-instruction N64 contact routine (SN GCC 2.8.1 -O2 -mips3), 969 -> 19.",
+  "families": [
+    "divisor_terms_accumulate_in_first_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d",
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<d1>[^;=\\n]+);\\n[ \\t]*(?P<k>@IDENT@) = (?P=t) \\* (?P<c>[\\w.]+);\\n(?P<mid>(?:(?!\\b(?:(?P=t)|(?P=k))\\b)[^{}])*?)^[ \\t]*(?P=t) = (?P<d2>(?:(?!\\b(?:(?P=t)|(?P=k))\\b)[^;=\\n])+);\\n[ \\t]*(?P=t) = (?P<n>(?:(?!\\b(?:(?P=t)|(?P=k))\\b)[^;=\\n])+?) / \\((?P=k) \\+ (?P=t) \\* (?P=c) \\+ (?P<e>[\\w.]+)\\);\\n(?P<l1>[ \\t]*[^;=\\n]+ = )(?P=t)(?P<r1> \\* [^;=\\n]+;\\n[^;=\\n]+ = )(?P=t)(?P<r2> \\* [^;=\\n]+;\\n[^;=\\n]+ = )(?P=t)(?P<r3> \\* [^;=\\n]+;\\n)(?![\\s\\S]*\\b(?:(?P=t)|(?P=k))\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "d1",
+            "word": "{k}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "d1",
+            "word": "{t}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "(f64|double)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(f64|double)"
+          }
+        }
+      ],
+      "replace": "{i}{k} = ({d1}) * {c};\n{mid}{i}{k} += ({d2}) * {c};\n{i}{k} = {n} / ({k} + {e});\n{l1}{k}{r1}{k}{r2}{k}{r3}"
+    }
+  ],
+  "children": {
+    "all": "divisor_terms_accumulate_in_first_local"
+  }
+}

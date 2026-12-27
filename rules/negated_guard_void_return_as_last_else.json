@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "negated_guard_void_return_as_last_else",
+  "description": "A guard whose arm works and returns, in front of the rest of a void function, `if (!(C)) { A return; } B }`, written as the if/else it was: `if (C) { B } else { A } }`. m2c tests the branch that leaves the main path and puts the short arm first; the target has it behind the long one, so everything after the test stands elsewhere. Case: a 437-instruction N64 contact routine (SN GCC 2.8.1 -O2 -mips3), 5985 -> 2660.",
+  "families": [
+    "negated_guard_void_return_as_last_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]+)if \\(!\\((?P<c>[^;{}\\n]+)\\)\\) \\{\\n(?P<a>(?:(?!\\n(?P=i)\\})[\\s\\S])+?;|(?:(?!\\n(?P=i)\\})[\\s\\S])+?\\})\\n[ \\t]+return;\\n(?P=i)\\}\\n(?P<b>(?:(?!\\n\\})[^\\x00])+)(?=\\n\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{i}if ({c}) {\n{b}\n{i}} else {\n{a}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "negated_guard_void_return_as_last_else"
+  }
+}
