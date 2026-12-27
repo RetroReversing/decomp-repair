@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_paired_fpu_word_copy_as_double",
-  "description": "Restore a full double copy when a draft retained only one word of a published child field copied into its parent. The target must load two adjacent aligned words into one paired FPU register and store that pair unchanged. The draft source and destination offsets must each name one half of that copy. The lower and upper word can occur in either order. One 59-instruction N64 matrix transform under IDO 5.3 -O2 -mips1: three restored copies take score 860 to 0.",
+  "description": "Restore a full double copy when a draft retained only one word of a published child field copied into its parent. The target must load two adjacent aligned words into one paired FPU register and store that pair unchanged. The draft source and destination offsets must each name one half of that copy. The lower and upper word can occur in either order. One 59-instruction N64 matrix transform under IDO 5.3 -O2 -mips1: three restored copies take score 860 to 0. A guarded owner-to-subrecord form binds the original pointer bias and both adjacent paired copies. In an IDO 5.3 -O2 -mips1 N64 initializer, restoring the two doubles improved 920 to 40.",
   "families": [
     "m2c_paired_fpu_word_copy_as_double"
   ],
@@ -108,6 +108,42 @@
         }
       ],
       "replace": "{lead}M2C_FIELD({dst}, f64 *, {asm:dbase}) = (f64) M2C_FIELD({src}, f64 *, {asm:sbase});"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<external>^[ \\t]*extern[ \\t]+u8[ \\t]*\\*[ \\t]*(?P<plain_owner>@IDENT@)[ \\t]*;)",
+      "replace": "{external}",
+      "present": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_FIELD\\(\\s*(?P<dst>@IDENT@)\\s*,\\s*f32\\s*\\*\\s*,\\s*(?P<d0>0[xX][0-9a-fA-F]*[4cC])\\s*\\)\\s*=\\s*\\(f32\\)\\s*M2C_FIELD\\(\\s*(?P<src>@SAME:plain_owner@)\\s*,\\s*f32\\s*\\*\\s*,\\s*(?P<s0>0[xX][0-9a-fA-F]*[08])\\s*\\)\\s*;\\n(?P=i)M2C_FIELD\\(\\s*(?P=dst)\\s*,\\s*f32\\s*\\*\\s*,\\s*(?P<d1>0[xX][0-9a-fA-F]*[4cC])\\s*\\)\\s*=\\s*\\(f32\\)\\s*M2C_FIELD\\(\\s*(?P=src)\\s*,\\s*f32\\s*\\*\\s*,\\s*(?P<s1>0[xX][0-9a-fA-F]*[08])\\s*\\)\\s*;",
+      "nearest": "^[ \\t]*(?P<saved>{dst})\\s*=\\s*(?P<root>{src})\\s*\\+\\s*(?P<sub>0[xX][0-9a-fA-F]*[08])\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bvolatile\\b|&\\s*{dst}\\b"
+          }
+        },
+        {
+          "asm_matches": "(?i)^lui (?P<slot>\\$s[0-7]), %hi\\({src}\\)\\naddiu (?P=slot), (?P=slot), %lo\\({src}\\)\\nlw (?P<owner>\\$\\w+), (?:0x0|0)?\\((?P=slot)\\)\\n(?:(?!^(?:lw|lh|lhu|lbu|lb|lui|addiu|addi|or|ori|and|andi|addu|subu|sll|sra|srl|move|mfc1|mflo|mfhi) (?P=slot),|^(?:lw|lh|lhu|lbu|lb|lui|addiu|addi|or|ori|and|andi|addu|subu|sll|sra|srl|move|mfc1|mflo|mfhi) (?P=owner),|^jalr?\\b)[^\\0])*?^addiu (?P<subptr>(?!(?P=slot),)\\$s[0-7]), (?P=owner), 0x{=sub:X}\\n(?:(?!^(?:lw|lh|lhu|lbu|lb|lui|addiu|addi|or|ori|and|andi|addu|subu|sll|sra|srl|move|mfc1|mflo|mfhi) (?P=slot),|^(?:lw|lh|lhu|lbu|lb|lui|addiu|addi|or|ori|and|andi|addu|subu|sll|sra|srl|move|mfc1|mflo|mfhi) (?P=subptr),|^jr\\b)[^\\0])*?^lw (?P<from>\\$\\w+), (?:0x0|0)?\\((?P=slot)\\)\\n(?:lui (?!(?P=from),|(?P=subptr),|(?P=slot),)\\$\\w+, [^\\n]+\\n)?lwc1 (?P<fp0>\\$\\w+)f, 0x{=s0:X}\\((?P=from)\\)\\nlwc1 (?P=fp0), 0x{=s0 + 4:X}\\((?P=from)\\)\\nswc1 (?P=fp0)f, 0x{=d0 - 4:X}\\((?P=subptr)\\)\\nswc1 (?P=fp0), 0x{=d0:X}\\((?P=subptr)\\)\\nlw (?P<from2>\\$\\w+), (?:0x0|0)?\\((?P=slot)\\)\\n(?:addiu (?!(?P=from2),|(?P=subptr),|(?P=slot),)\\$\\w+, (?P=subptr), [^\\n]+\\n)?lwc1 (?P<fp1>\\$\\w+)f, 0x{=s1:X}\\((?P=from2)\\)\\nlwc1 (?P=fp1), 0x{=s1 + 4:X}\\((?P=from2)\\)\\nswc1 (?P=fp1)f, 0x{=d1 - 4:X}\\((?P=subptr)\\)\\nswc1 (?P=fp1), 0x{=d1:X}\\((?P=subptr)\\)$",
+          "holds": "s1 != s0 && d1 != d0"
+        }
+      ],
+      "replace": "{i}M2C_FIELD({dst}, f64 *, 0x{=d0 - 4:X}) = M2C_FIELD({src}, f64 *, 0x{=s0:X});\n{i}M2C_FIELD({dst}, f64 *, 0x{=d1 - 4:X}) = M2C_FIELD({src}, f64 *, 0x{=s1:X});"
     }
   ],
   "children": {
