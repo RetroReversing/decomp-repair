@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_negative_halfword_element_setter",
+  "description": "A negative constant that needs a literal-pool load, stored into an element of a local `u16` array (`oam[1] = -0x3F7C;`), through a `static inline` setter with an `int` parameter that takes the array and writes that element. The direct store loads the halfword constant (0x0000C084); the target loads the sign-extended word (0xFFFFC084). The setter must index the array itself: passed `&oam[1]` it does not give the load. The stored halfword is the same. Case: catz sub_0800EDCC (200 -> 0).",
+  "families": [
+    "thumb_negative_halfword_element_setter",
+    "thumb_negative_halfword_element_setter_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\[(?P<ix>[0-9]+)\\] = (?P<k>-(?:0[xX][0-9A-Fa-f]{3,4}|[1-9][0-9]{2,4}));",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:u16|unsigned short) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "number_holds": "0 - k > 256"
+        }
+      ],
+      "declare_above": "static inline void __set16_at_{ix}(unsigned short *o, int a) { o[{ix}] = a; }",
+      "replace": "{lead}__set16_at_{ix}({a}, {k});"
+    }
+  ],
+  "children": {
+    "all": "thumb_negative_halfword_element_setter",
+    "each": {
+      "family": "thumb_negative_halfword_element_setter_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
