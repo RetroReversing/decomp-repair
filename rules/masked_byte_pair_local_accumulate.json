@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "masked_byte_pair_local_accumulate",
+  "description": "Finish a masked and shifted unsigned-byte pair in its existing u16 accumulator after the intermediate signed-halfword store. Preserve the subsequent potentially aliasing unsigned byte read, second halfword store and returned cursor. IDO 5.3 O2 MIPS I matches the target addition source register order when the local uses a compound addition (5 to 0).",
+  "families": [
+    "masked_byte_pair_local_accumulate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "lbu",
+        "sh",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<open>(?P<indent>[ \\t]*)\\}[ \\t]*else[ \\t]*\\{)[ \\t]*\\n[ \\t]*(?P<acc>@IDENT@)[ \\t]*=[ \\t]*(?P<high>@IDENT@);[ \\t]*\\n[ \\t]*(?P=acc)[ \\t]*&=[ \\t]*(?:0[xX]7[fF]|127);[ \\t]*\\n[ \\t]*(?P=acc)[ \\t]*<<=[ \\t]*8;[ \\t]*\\n[ \\t]*(?P<out>\\*\\(s16[ \\t]*\\*\\)\\(\\(u8[ \\t]*\\*\\)[ \\t]*@PARAM0@[ \\t]*\\+[ \\t]*(?P<offset>0[xX][0-9a-fA-F]+|[0-9]+)\\))[ \\t]*=[ \\t]*(?P=acc);[ \\t]*\\n[ \\t]*(?P=out)[ \\t]*=[ \\t]*(?P=acc)[ \\t]*\\+[ \\t]*\\*(?P<cursor>@PARAM1@);[ \\t]*\\n[ \\t]*(?P=cursor)[ \\t]*=[ \\t]*(?P=cursor)[ \\t]*\\+[ \\t]*1;(?=[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*return[ \\t]+(?P=cursor);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "acc",
+            "type": "(?:u16|unsigned short)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "cursor",
+            "type": "(?:u8|unsigned char) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\A(?![\\s\\S]*&[ \\t]*\\b{acc}\\b)[\\s\\S]*?^[ \\t]*(?:u16|unsigned short)[ \\t]+{acc}[ \\t]*;$"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<upper>\\$\\w+), \\$\\w+, (?:8|0x8)\\nsh (?P=upper), (?P<addr>(?P<imm>0x[0-9a-fA-F]+)\\(\\$\\w+\\))\\nlbu (?P<low>\\$\\w+), (?:0x0|0)?\\((?P<cur>\\$\\w+)\\)\\naddiu (?P=cur), (?P=cur), (?:1|0x1)\\naddu (?P<sum>\\$\\w+), (?P=upper), (?P=low)\\nsh (?P=sum), (?P=addr)$",
+          "holds": "imm == offset"
+        }
+      ],
+      "replace": "{open}\n{indent}    {acc} = {high};\n{indent}    {acc} &= 0x7F;\n{indent}    {acc} <<= 8;\n{indent}    {out} = {acc};\n{indent}    {acc} += *{cursor};\n{indent}    {out} = {acc};\n{indent}    {cursor} = {cursor} + 1;"
+    }
+  ],
+  "children": {
+    "all": "masked_byte_pair_local_accumulate"
+  }
+}
