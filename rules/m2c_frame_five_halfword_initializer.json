@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "m2c_frame_five_halfword_initializer",
+  "description": "Recover a five-u16 initializer from two aligned word copies and one halfword copy into a contiguous stack array. Replace each scalar counter update and the bounded maximum scan together. Keep the other record and call operations intact.",
+  "families": [
+    "m2c_frame_five_halfword_initializer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)u16 (?P<c4>sp50);\\s*u16 (?P<c3>sp4E);\\s*u16 (?P<c2>sp4C);\\s*u16 (?P<c1>sp4A);\\s*u16 (?P<c0>sp48);\\n(?P<locals>(?P=i)s32 @IDENT@;\\n(?P=i)s32 @IDENT@;\\n(?P=i)s32 @IDENT@;\\n(?P=i)s32 @IDENT@;\\n(?P=i)s32 @IDENT@;\\n(?P=i)u16 @IDENT@;\\n(?P=i)u32 @IDENT@;\\n(?P=i)void \\*@IDENT@;\\n(?P=i)void \\*@IDENT@;\\n\\n?)^[ \\t]*M2C_FIELD\\(&(?P=c0), s32 \\*, 0\\) = \\(s32\\) M2C_FIELD\\(&(?P<g>@IDENT@), s32 \\*, 0\\);\\s*M2C_FIELD\\(&(?P=c0), s32 \\*, 4\\) = \\(s32\\) M2C_FIELD\\(&(?P=g), s32 \\*, 4\\);\\s*M2C_FIELD\\(&(?P=c0), s32 \\*, 8\\) = \\(u16\\) M2C_FIELD\\(&(?P=g), u16 \\*, 8\\);\\n",
+      "replace": "{i}RepairFiveHalfwords_{g} counts_{g} = {g};\n{locals}",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x58\\nlui (?P<src>\\$\\w+), %hi\\({g}\\)\\nsw \\$ra, 0x34\\(\\$sp\\)\\nsw \\$s7, 0x30\\(\\$sp\\)\\nsw \\$s6, 0x2C\\(\\$sp\\)\\nsw \\$s5, 0x28\\(\\$sp\\)\\nsw \\$s4, 0x24\\(\\$sp\\)\\nsw \\$s3, 0x20\\(\\$sp\\)\\nsw \\$s2, 0x1C\\(\\$sp\\)\\nsw \\$s1, 0x18\\(\\$sp\\)\\nsw \\$s0, 0x14\\(\\$sp\\)\\nsw \\$a1, 0x5C\\(\\$sp\\)\\naddiu (?P=src), (?P=src), %lo\\({g}\\)\\nlw (?P<first>\\$\\w+), 0x0\\((?P=src)\\)\\naddiu (?P<dst>\\$\\w+), \\$sp, 0x48\\nsw (?P=first), 0x0\\((?P=dst)\\)\\nlw (?P<second>\\$\\w+), 0x4\\((?P=src)\\)\\nandi \\$\\w+, \\$a1, 0xFFFF\\nsw (?P=second), 0x4\\((?P=dst)\\)\\nlhu (?P<tail>\\$\\w+), 0x8\\((?P=src)\\)\\n(?:move|or) [^\\n]+\\nsh (?P=tail), 0x8\\((?P=dst)\\)$"
+        }
+      ],
+      "must_vanish": [
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^extern M2C_UNK @SAME:g@;",
+      "replace": "typedef struct { u16 values[5]; } RepairFiveHalfwords_{same:g};\nextern RepairFiveHalfwords_{same:g} {same:g};",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)@SAME:c0@ \\+= 1;",
+      "replace": "{i}counts_{same:g}.values[0] += 1;",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)@SAME:c1@ \\+= 1;",
+      "replace": "{i}counts_{same:g}.values[1] += 1;",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)@SAME:c2@ \\+= 1;",
+      "replace": "{i}counts_{same:g}.values[2] += 1;",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)@SAME:c3@ \\+= 1;",
+      "replace": "{i}counts_{same:g}.values[3] += 1;",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)@SAME:c4@ \\+= 1;",
+      "replace": "{i}counts_{same:g}.values[4] += 1;",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if \\(@SAME:c4@ != 4\\) \\{\\s*(?P<high>@IDENT@) = M2C_FIELD\\(&@SAME:c0@, u16 \\*, 0\\);\\s*(?P<index>@IDENT@) = 1;\\s*do \\{\\s*if \\(\\(s32\\) (?P=high) < \\(s32\\) \\(&@SAME:c0@\\)\\[(?P=index)\\]\\) \\{\\s*(?P=high) = \\(&@SAME:c0@\\)\\[(?P=index) & 0xFFFF\\];\\s*\\}\\s*(?P<next>@IDENT@) = \\((?P=index) \\+ 1\\) & 0xFFFF;\\s*(?P=index) = (?P=next);\\s*\\} while \\((?P=next) < 4\\);",
+      "replace": "{i}if (counts_{same:g}.values[4] != 4) {\n{i}    {high} = counts_{same:g}.values[0];\n{i}    {index} = 1;\n{i}    do {\n{i}        if ((s32) {high} < (s32) counts_{same:g}.values[{index}]) {\n{i}            {high} = counts_{same:g}.values[{index} & 0xFFFF];\n{i}        }\n{i}        {next} = ({index} + 1) & 0xFFFF;\n{i}        {index} = {next};\n{i}    } while ({next} < 4);",
+      "required": true,
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_frame_five_halfword_initializer"
+  }
+}
