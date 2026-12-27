@@ -20,7 +20,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<init>@IDENT@(?:->@IDENT@|\\[[^\\[\\]\\n]+\\]|\\.@IDENT@)*)\\s*;\\s*(?P<cond>(?P=var)\\s*!=\\s*(?:NULL|0)|(?:NULL|0)\\s*!=\\s*(?P=var))\\s*;\\s*(?P<step>(?P=var)\\s*=\\s*(?P=var)->@IDENT@)\\s*\\)\\s*\\{(?P<body>@BODY@)\\n(?P=lead)\\}",
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<var>@IDENT@)\\s*=\\s*(?P<init>@IDENT@(?:->@IDENT@|\\[(?:@IDENT@|0[xX][0-9A-Fa-f]+|[0-9]+)\\]|\\.@IDENT@)?)\\s*;\\s*(?P<cond>(?P=var)\\s*!=\\s*(?:NULL|0)|(?:NULL|0)\\s*!=\\s*(?P=var))\\s*;\\s*(?P<step>(?P=var)\\s*=\\s*(?P=var)->@IDENT@)\\s*\\)\\s*\\{(?P<body>@BODY@)\\n(?P=lead)\\}",
       "replace": "{lead}if ({init} != NULL) {\n{lead}    for ({var} = {init}; {cond}; {step}) {{body}\n{lead}    }\n{lead}}"
     }
   ],
