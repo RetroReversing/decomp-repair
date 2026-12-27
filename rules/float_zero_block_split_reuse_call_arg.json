@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "float_zero_block_split_reuse_call_arg",
+  "description": "A float local reused for both an initial `0.0f` array-pair clear (`z = 0.0f; a[0] = z; a[1] = z;`) and a later float read (`z = p->y; ...`) so `z` dies twice and is allocated by `global.c`, where `0.0f` then also lands in `global.c`'s `$f4` instead of `$f0`: move the `0.0f` clear into a block-scoped local (`{ f32 _z0 = 0.0f; a[0] = _z0; a[1] = _z0; }`) and give `z` a second disjoint death at a later two-float call (`f((f32)x, (f32)y)` -> `z = (f32)x; f(z, (f32)y)`). The block-local `0.0f` stays in `local-alloc.c` and gets `$f0`, while `z` stays in `global.c` (two blocks) and keeps `$f4` at the later read so the multiply's other operand keeps `$f0`. Separating `0.0f` alone moves `z` back to `local-alloc.c` and swaps registers (25). Case: a 277-instruction N64 text renderer (`func_80042FB8`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 15 -> 0.",
+  "families": [
+    "float_zero_block_split_reuse_call_arg"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    },
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<z>@IDENT@)\\s*=\\s*0\\.0f\\s*;\\n[ \\t]*(?P<a0>[^;{}\\n]+?)\\s*=\\s*(?P=z)\\s*;\\n[ \\t]*(?P<a1>[^;{}\\n]+?)\\s*=\\s*(?P=z)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "(?:f32|float)"
+          }
+        }
+      ],
+      "replace": "{lead}{ f32 _z0 = 0.0f; {a0:strip} = _z0; {a1:strip} = _z0; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)\\s*\\(\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<x>@IDENT@)\\s*,\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<y>@IDENT@)\\s*\\)\\s*;",
+      "replace": "{lead}{same:z} = (f32){x};\n{lead}{fn}({same:z}, (f32){y});"
+    }
+  ],
+  "children": {
+    "all": "float_zero_block_split_reuse_call_arg",
+    "require_all_sites": true
+  }
+}
