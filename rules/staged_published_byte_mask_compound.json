@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "staged_published_byte_mask_compound",
+  "description": "Combine the staged masking of a published byte in the second store. Require an explicit plain byte declaration, a zero-argument producer, and target forwarding through both masks, narrowing and publishing again in the branch delay slot.",
+  "families": [
+    "staged_published_byte_mask_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>[ \\t]*extern u8 (?P<dest>@IDENT@);)$",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<raw>@IDENT@) = \\((?P<byte>@SAME:dest@) = \\(u8\\)(?P<producer>@IDENT@)\\(\\)\\);\\s*(?P<masked>@IDENT@) = (?P=raw) & (?P<m1>@IDENT@) & (?P<m2>@IDENT@);\\s*(?P<result>@IDENT@) = \\((?P=byte) = (?P=masked)\\);(?=\\s*if \\((?P=result) != 0\\))",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\A(?=[\\s\\S]*?^[ \\t]*u8 {raw};$)(?=[\\s\\S]*?^[ \\t]*u8 {masked};$)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!u8 )\\b(?:{raw}|{masked})\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "byte",
+            "from": [
+              "raw",
+              "masked",
+              "result",
+              "m1",
+              "m2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^jal {producer}\\nnop\\nlui (?P<base>\\$\\w+), %hi\\({byte}\\)\\naddiu (?P=base), (?P=base), %lo\\({byte}\\)\\nsb \\$v0, (?:0x0|0)?\\((?P=base)\\)\\nlui (?P<maska>\\$\\w+), %hi\\({m1}\\)\\nlbu (?P=maska), %lo\\({m1}\\)\\((?P=maska)\\)\\nlui (?P<maskb>\\$\\w+), %hi\\({m2}\\)\\nlh[u]? (?P=maskb), %lo\\({m2}\\)\\((?P=maskb)\\)\\nand (?P<partial>\\$\\w+), \\$v0, (?P=maska)\\nand (?P<final>\\$\\w+), (?P=partial), (?P=maskb)\\nandi (?P<test>\\$\\w+), (?P=final), 0x[fF]{2}\\nbeqz (?P=test), \\.L\\w+\\nsb (?P=final), (?:0x0|0)?\\((?P=base)\\)$"
+        }
+      ],
+      "required": true,
+      "drop_unused": [
+        "raw",
+        "masked"
+      ],
+      "replace": "{lead}{byte} = (u8){producer}();\n{lead}{result} = ({byte} &= ({m1} & {m2}));"
+    }
+  ],
+  "children": {
+    "all": "staged_published_byte_mask_compound",
+    "require_all_sites": true
+  }
+}
