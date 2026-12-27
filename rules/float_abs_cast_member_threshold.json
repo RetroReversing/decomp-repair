@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "float_abs_cast_member_threshold",
+  "description": "Inline a stable, nonvolatile double field read into an absolute-value ternary in a threshold guard. Require a plain f64 member declaration in the cast record and the target’s single double load followed by its negated-or-plain join. Removes both dead locals while preserving the sign and threshold comparisons. Controlled IDO 5.3 -O2 -mips1 case: 2 to 0.",
+  "families": [
+    "float_abs_cast_member_threshold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 159,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.d",
+        "c.lt.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<input>@IDENT@) = (?P<expr>\\(\\(\\((?P<record>@IDENT@) \\*\\) (?P<base>@IDENT@)\\)->(?P<member>@IDENT@)\\));\\n(?P=lead)if \\((?P=input) < 0\\.0\\) \\{\\n[ \\t]+(?P<abs>@IDENT@) = -(?P=input);\\n(?P=lead)\\} else \\{\\n[ \\t]+(?P=abs) = (?P=input);\\n(?P=lead)\\}\\n(?P=lead)if \\((?P=abs) > (?P<limit>[0-9]+\\.[0-9]+)\\) \\{",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*f64 {input};$"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*f64 {abs};$"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<high>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P<base>\\$s[0-7])\\)\\nlwc1 (?P<low>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P=base)\\)\\nmtc1 \\$zero, \\$\\w+\\nmtc1 \\$zero, (?P<zero>\\$\\w+)\\nlui (?P<const>\\$\\w+), [^\\n]+\\nc\\.lt\\.d (?P=low), (?P=zero)\\nmtc1 (?P=const), \\$\\w+\\nmtc1 \\$zero, (?P<limit>\\$\\w+)\\nbc1f (?P<plain>\\.L\\w+)\\nlui \\$\\w+, [^\\n]+\\nb (?P<join>\\.L\\w+)\\nneg\\.d (?P<abs>\\$\\w+), (?P=low)\\n(?P=plain):\\nmov\\.d (?P=abs), (?P=low)\\n(?P=join):\\nc\\.lt\\.d (?P=limit), (?P=abs)$"
+        }
+      ],
+      "replace": "{lead}if (({expr} < 0.0 ? -{expr} : {expr}) > {limit}) {",
+      "drop_unused": [
+        "input",
+        "abs"
+      ],
+      "must_vanish": [
+        "input",
+        "abs"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>typedef struct \\{[^{}#]*^[ \\t]*f64 @SAME:member@;[^{}#]*^\\} @SAME:record@;)$",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    }
+  ],
+  "children": {
+    "all": "float_abs_cast_member_threshold"
+  }
+}

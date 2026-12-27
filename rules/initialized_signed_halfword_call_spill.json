@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "initialized_signed_halfword_call_spill",
+  "description": "Recover the initialized signed low-half spill of an unsigned member. The target copies the unsigned field in the first call’s delay slot, preserves its local frame until the signed low-half read, and forwards that signed value through a second word slot to both later calls. The adjacent native double load and comparison identify the big-endian lane order. The generated initialized child scored 2 under IDO 5.3 -O2 -mips1.",
+  "families": [
+    "initialized_signed_halfword_call_spill"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 158,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh",
+        "sw",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<init>(?P<base>@IDENT@) = (?P<getter>@IDENT@)@PARENS@;\\n(?P=lead)(?P<input>@IDENT@) = \\(\\(\\((?P<record>@IDENT@) \\*\\) (?P=base)\\)->(?P<member>@IDENT@)\\);\\n)(?P=lead)(?P<slot>sp(?:0[xX])?20) = \\(s32\\) (?P=input);\\n(?P=lead)(?P<first>@IDENT@)\\((?P=base) \\+ 0x200, (?P=input), (?P<other>M2C_FIELD\\(\\(\\(\\((?P=record) \\*\\) (?P=base)\\)->m0\\), u16 \\*, 2\\))\\);\\n(?P<middle>[\\s\\S]*?)(?P=lead)(?P<sink>sp(?:0[xX])?24) = \\(s32\\) (?P<part>unksp(?:0[xX])?22);\\n(?P=lead)(?P<later>@IDENT@)\\((?P=part), (?![^;\\n]*\\b(?P=slot)\\b)(?P<arg1>[^;{}\\n]+)\\);\\n(?P=lead)(?P<last>@IDENT@)\\((?P=part), (?![^;\\n]*\\b(?P=slot)\\b)(?P<arg2>[^;{}\\n]+)\\);(?=\\s*\\}\\s*$)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=():]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "middle",
+            "word": "{slot}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "input",
+            "type": "u16"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:glabel [A-Za-z_]\\w*\\n)?addiu \\$sp, \\$sp, -0x38\\nsw \\$s1, 0x18\\(\\$sp\\)\\nlui \\$s1, %hi\\((?P<global>[A-Za-z_]\\w*)\\)\\naddiu \\$s1, \\$s1, %lo\\((?P=global)\\)\\nlw (?P<owner>\\$\\w+), 0x0\\(\\$s1\\)\\nsw \\$ra, 0x1C\\(\\$sp\\)\\nsw \\$s0, 0x14\\(\\$sp\\)\\nlh \\$a0, 0x22\\((?P=owner)\\)\\njal {getter}\\nnop\\nlw (?P<table>\\$\\w+), 0x0\\(\\$v0\\)\\nlhu \\$a1, 0x2D4\\(\\$v0\\)\\nlhu \\$a2, 0x2\\((?P=table)\\)\\nor \\$s0, \\$v0, \\$zero\\naddiu \\$a0, \\$v0, 0x200\\njal {first}\\nsw \\$a1, 0x20\\(\\$sp\\)\\nlwc1 \\$fv0f, 0x110\\(\\$s0\\)\\nlwc1 \\$fv0, 0x114\\(\\$s0\\)\\nmtc1 \\$zero, \\$ft0f\\nmtc1 \\$zero, \\$ft0\\nlui \\$at, \\(0x40240000 >> 16\\)\\nc\\.lt\\.d \\$fv0, \\$ft0\\nmtc1 \\$at, \\$ft1f\\nmtc1 \\$zero, \\$ft1\\n(?:(?!\\$(?:sp|fp)\\b|^j(?:r|alr)? )[\\s\\S])*?^lh \\$a0, 0x22\\(\\$sp\\)\\ncvt\\.s\\.d (?P<float>\\$\\w+), \\$\\w+\\nsw \\$a0, 0x24\\(\\$sp\\)\\nmfc1 \\$a1, (?P=float)\\njal {later}\\nnop\\nlw (?P<again>\\$\\w+), 0x0\\(\\$s1\\)\\nlw \\$a0, 0x24\\(\\$sp\\)\\nlh \\$a1, 0x16A\\((?P=again)\\)\\njal {last}$"
+        }
+      ],
+      "replace": "{lead}{init}{lead}{slot} = (s32) {input};\n{lead}{first}({base} + 0x200, (u16) ({slot}), {other});\n{middle}{lead}{later}((s16) {slot}, {arg1});\n{lead}{last}((s16) {slot}, {arg2});",
+      "drop_unused": [
+        "part",
+        "sink"
+      ],
+      "must_vanish": [
+        "part",
+        "sink"
+      ]
+    },
+    {
+      "match": "^(?P<decl>[ \\t]*)s32 @SAME:slot@;$",
+      "required": true,
+      "replace": "{decl}u16 {same:slot};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>typedef struct \\{[^{}#]*^[ \\t]*u16 @SAME:member@;[^{}#]*^\\} @SAME:record@;)$",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>\\w+ @SAME:later@\\(s16, f32\\);)(?=[ \\t]*$)",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>\\w+ @SAME:last@\\(s16, s16\\);)(?=[ \\t]*$)",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>\\w+ @SAME:first@\\(void \\*, u16, u16\\);)(?=[ \\t]*$)",
+      "present": true,
+      "required": true,
+      "replace": "{decl}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<macro>#define M2C_FIELD\\(expr, type_ptr, offset\\) \\(\\*\\(type_ptr\\)\\(\\(s8 \\*\\)\\(expr\\) \\+ \\(offset\\)\\)\\))$",
+      "present": true,
+      "required": true,
+      "replace": "{macro}"
+    }
+  ],
+  "children": {
+    "all": "initialized_signed_halfword_call_spill"
+  }
+}
