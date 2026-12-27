@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "stage_embedded_axis_pair_before_call",
+  "description": "Take the addresses of two embedded motion-axis members before the first call when IDO homes the original owner and spills both axis pointers independently. The guarded source only takes member addresses at the new sites; loads and stores stay where they were. IDO 5.3 -O2 -mips1, 2175 to 0 on a 153-instruction motion interpolation function.",
+  "families": [
+    "stage_embedded_axis_pair_before_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "sw",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<call>[ \\t]*(?P<desired>@IDENT@) = (?P<score>@IDENT@)\\([ \\t]*(?P<input>@PARAM1@),[ \\t]*(?P<owner>@PARAM0@)->@IDENT@->@IDENT@,[ \\t]*(?P=owner)->@IDENT@->@IDENT@,[ \\t]*(?P=owner)->@IDENT@,[ \\t]*(?P=owner)->@IDENT@\\);\\n)(?P<first>[ \\t]*(?!(?P=owner)\\b|(?P=desired)\\b|(?P=input)\\b)(?P<left>@IDENT@) = &(?P=owner)->(?P<left_member>@IDENT@);\\n)(?P<updates>[ \\t]*if \\((?P=owner)->(?P<acc>@IDENT@) < (?P=desired)\\) \\{\\n[ \\t]*(?P=owner)->(?P=acc) \\+= \\((?P=desired) - (?P=owner)->(?P=acc)\\) \\* 0\\.5;\\n[ \\t]*\\} else if \\((?P=desired) < (?P=owner)->(?P=acc)\\) \\{\\n[ \\t]*(?P=owner)->(?P=acc) -= \\((?P=owner)->(?P=acc) - (?P=desired)\\) \\* 0\\.5;\\n[ \\t]*\\}\\n[ \\t]*(?P<abs>@IDENT@) = (?P=owner)->(?P=acc) < 0\\.0 \\? -(?P=owner)->(?P=acc) : (?P=owner)->(?P=acc);\\n[ \\t]*if \\((?P=abs) < 1\\.0\\) \\{\\n[ \\t]*(?P=owner)->(?P=acc) = 0\\.0f?;\\n[ \\t]*\\}\\n[ \\t]*@IDENT@ = (?P=owner)->@IDENT@ \\* (?P=owner)->(?P=acc);\\n[ \\t]*@IDENT@ = (?P=owner)->@IDENT@ \\* (?P=owner)->(?P=acc);\\n[ \\t]*@IDENT@ = (?P<scale>@IDENT@)\\(@IDENT@, (?P=left)->@IDENT@\\);\\n)(?P<second>[ \\t]*(?P<right>@IDENT@) = &(?P=owner)->(?P<right_member>@IDENT@);\\n)(?P<use>[ \\t]*@IDENT@ = (?P=scale)\\(@IDENT@, (?P=right)->@IDENT@\\);)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=():]|\\b(?:goto|return)\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "right",
+            "from": [
+              "left",
+              "owner",
+              "desired",
+              "input"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "updates",
+            "word": "{right}"
+          }
+        },
+        {
+          "asm_matches": "\\bsw \\$a0, (?P<owner_home>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\n[^\\n]+\\njal {score}\\n[^\\n]+\\nlw \\$a0, (?P=owner_home)\\(\\$sp\\)[\\s\\S]*?\\baddiu (?P<left_ptr>\\$v\\w+), \\$a0, 0x[0-9A-Fa-f]+[\\s\\S]*?\\bsw (?P=left_ptr), (?P<left_home>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\n[^\\n]+\\nmov\\.d \\$fa0, \\$fs\\w+\\njal {scale}\\nsw \\$a0, (?P=owner_home)\\(\\$sp\\)\\nlw \\$a0, (?P=owner_home)\\(\\$sp\\)\\nmov\\.d \\$fa0, \\$fs\\w+\\naddiu (?P<right_ptr>\\$v\\w+), \\$a0, 0x[0-9A-Fa-f]+[\\s\\S]*?\\njal {scale}\\nsw (?P=right_ptr), (?P<right_home>0x[0-9A-Fa-f]+)\\(\\$sp\\)[\\s\\S]*?\\nlw (?P=left_ptr), (?P=left_home)\\(\\$sp\\)\\nlw (?P=right_ptr), (?P=right_home)\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{first}{second}{call}{updates}{use}"
+    }
+  ],
+  "children": {
+    "all": "stage_embedded_axis_pair_before_call"
+  }
+}
