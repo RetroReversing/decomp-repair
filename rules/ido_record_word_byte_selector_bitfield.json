@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "ido_record_word_byte_selector_bitfield",
+  "description": "An IDO record word updated as a word, then through the byte at its low address, can use a union view for a four-bit selector in that byte. Gate on the target's lbu/lhu sequence, masks 0xFFE1 and 0x1E, shift by one, and same-address sb. Preserve both word stores, and inline the single-use word read at the final low-ten-bit store. A 53-instruction N64 render-state update under IDO 5.3 -O2 -mips1 scores 45 to 20 for the byte field and 0 with the final read inlined.",
+  "families": [
+    "field_rmw_bitfield"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 131,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lhu",
+        "andi",
+        "sll",
+        "andi",
+        "or",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<head>^typedef struct (?P<type>@IDENT@) \\{\\n[ \\t]*u8[ \\t]+@IDENT@\\[(?P<off>0[xX][0-9A-Fa-f]+)\\][ \\t]*;\\n)(?P<lead>[ \\t]*)u32[ \\t]+(?P<member>@IDENT@)[ \\t]*;",
+      "required": true,
+      "replace": "typedef union {\n    u32 word;\n    struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n        unsigned char high : 3;\n        unsigned char selector : 4;\n        unsigned char low : 1;\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n        unsigned char low : 1;\n        unsigned char selector : 4;\n        unsigned char high : 3;\n#endif\n    } packed;\n} __repair_selector_{type}_{member};\n\n{head}{lead}__repair_selector_{type}_{member} {member};",
+      "where": [
+        {
+          "number_holds": "off % 4 == 0"
+        },
+        {
+          "asm_matches": "(?i)^lbu (?P<byte_reg>\\$\\w+), {off}\\((?P<base>\\$\\w+)\\)\\nlhu (?P<idx>\\$\\w+), 0x[0-9a-f]+\\(\\$\\w+\\)\\nandi (?P<cleared>\\$\\w+), (?P=byte_reg), 0x(?:ff)?e1\\nsll (?P<shifted>\\$\\w+), (?P=idx), (?:1|0x1)\\nandi (?P<select>\\$\\w+), (?P=shifted), 0x1e\\nor (?P<out>\\$\\w+), (?P=select), (?P=cleared)\\nsb (?P=out), {off}\\((?P=base)\\)$"
+        }
+      ]
+    },
+    {
+      "match": "(?P<head>^[ \\t]*@SAME:type@[ \\t]*\\*[ \\t]*(?P<state>@IDENT@)[ \\t]*=[ \\t]*@PARAM0@->@IDENT@;\\n)(?P<lead>[ \\t]*)u32[ \\t]+(?P<tmp>@IDENT@);\\n\\n(?P=lead)(?P=state)->(?P<member>@SAME:member@)[ \\t]*&=[ \\t]*(?P<keep_word>0[xX][0-9A-Fa-f]+);\\n(?P=lead)(?P=state)->(?P=member)[ \\t]*\\|=[ \\t]*(?P<mode>@PARAM1@);\\n(?P=lead)if \\((?P=mode)[ \\t]*==[ \\t]*(?P<selector_mode>0[xX][0-9A-Fa-f]+)\\)[ \\t]*\\{\\n(?P<inner>[ \\t]+)u8[ \\t]*\\*[ \\t]*(?P<byte>@IDENT@)[ \\t]*=[ \\t]*\\(u8[ \\t]*\\*\\)[ \\t]*&(?P=state)->(?P=member);\\n(?P=inner)(?P=byte)\\[0\\][ \\t]*=[ \\t]*\\(\\(u8\\)\\((?P<scene>@IDENT@)->(?P<index>@IDENT@)[ \\t]*\\*[ \\t]*2\\)[ \\t]*&[ \\t]*0[xX]1[Ee]\\)[ \\t]*\\|[ \\t]*\\((?P=byte)\\[0\\][ \\t]*&[ \\t]*0[xX](?:[Ff][Ff])?[Ee]1\\);\\n(?P=lead)\\}\\n(?P<work>(?:(?!(?P=state)->(?P=member)\\b|\\b(?P=tmp)\\b)[^{}])*)^(?P=lead)(?P=tmp)[ \\t]*=[ \\t]*(?P=state)->(?P=member);\\n(?P=lead)(?P<dest>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P=tmp)[ \\t]*&[ \\t]*(?P<mask>0[xX]3[Ff][Ff]);[ \\t]*(?=\\s*\\}?\\s*\\Z)",
+      "required": true,
+      "replace": "{head}\n{lead}{state}->{member}.word &= {keep_word};\n{lead}{state}->{member}.word |= {mode};\n{lead}if ({mode} == {selector_mode}) {\n{inner}{state}->{member}.packed.selector = {scene}->{index};\n{lead}}\n{work}{lead}{dest} = {state}->{member}.word & {mask}U;",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "scene",
+            "member": "index",
+            "type": "u16"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "field_rmw_bitfield",
+    "require_all_sites": true
+  }
+}
