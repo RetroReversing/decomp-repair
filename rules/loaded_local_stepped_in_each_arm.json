@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "loaded_local_stepped_in_each_arm",
+  "description": "A value loaded into one local and combined into another in both arms, `t = p->a; if (c) { r = t - x; } else { r = t - f(); }`, with `t` used nowhere else: the result is the loaded local itself, stepped in each arm, `r = p->a; if (c) { r -= x; } else { r -= f(); }`. Written with two locals the compiler gives the load a register of its own. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1035-instruction N64 actor movement update: 960 -> 930, and the chain then reaches 0 with no wrapper left; on the untouched m2c draft 9589 -> 9559.",
+  "families": [
+    "loaded_local_stepped_in_each_arm"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}=]+);(?P<m>\\s*if @PARENS@\\s*\\{\\s*)(?P<r>@IDENT@) = (?P=t) (?P<o>[-+]) (?P<a>[^;{}]+);(?P<n>\\s*\\}\\s*else\\s*\\{\\s*)(?P=r) = (?P=t) (?P<q>[-+]) (?P<b>[^;{}]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "r"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "m",
+            "word": "{r}"
+          }
+        }
+      ],
+      "replace": "{i}{r} = {e};{m}{r} {o}= {a};{n}{r} {q}= {b};",
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "loaded_local_stepped_in_each_arm"
+  }
+}
