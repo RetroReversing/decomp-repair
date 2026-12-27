@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "gfx_d9_pkt_w1_before_w0",
+  "description": "Swaps the word store order of an F3DEX2 `0xD9FFFFFF` (`gSPSetGeometryMode`) display-list packet block from `_g->w0 = 0xD9FFFFFF; _g->w1 = val;` to `_g->w1 = val; _g->w0 = 0xD9FFFFFF;`. Under KMC GCC 2.7.2 `-O2 -g`, writing `w1` before `w0` lets the scheduler interleave `ori 0xFFFF` and the `w1` load across the cursor advance, matching F3DEX2 `gbi.h` store order. Case: `func_80014F64` (663 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **710 -> 0** (`byte-identical`).",
+  "families": [
+    "gfx_d9_pkt_w1_before_w0"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\{[ \\t]*(?:@IDENT@[ \\t]*\\*[ \\t]*)?(?P<g>@IDENT@)[ \\t]*=[ \\t]*@IDENT@\\+\\+[ \\t]*;[ \\t]*)(?P<s0>(?P=g)->@IDENT@[ \\t]*=[ \\t]*0x[dD]9[fF]{6}[uU]?[ \\t]*;)(?P<sp>[ \\t]*)(?P<s1>(?P=g)->@IDENT@[ \\t]*=[ \\t]*[^;\\n{}]+;)(?P<tail>[ \\t]*\\})",
+      "where": [
+        {
+          "asm_matches": "0xD9FFFFFF"
+        }
+      ],
+      "replace": "{head}{s1}{sp}{s0}{tail}"
+    }
+  ],
+  "children": {
+    "all": "gfx_d9_pkt_w1_before_w0"
+  }
+}
