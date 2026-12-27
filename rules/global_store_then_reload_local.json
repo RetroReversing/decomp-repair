@@ -3,7 +3,8 @@
   "id": "global_store_then_reload_local",
   "description": "Rewrite `local = expr; global = local;` into `global = expr; local = global;` where the target copies the computed value into the register stored to `global` (`move`/`addu rd, rs, $zero` before `sw rd, %lo(global)`).",
   "families": [
-    "global_store_then_reload_local"
+    "global_store_then_reload_local",
+    "global_store_then_reload_local_one"
   ],
   "archs": [
     "mips"
@@ -35,9 +36,10 @@
     }
   ],
   "children": {
+    "all": "global_store_then_reload_local",
     "each": {
-      "family": "global_store_then_reload_local",
-      "when_sites_over": 0,
+      "family": "global_store_then_reload_local_one",
+      "when_sites_over": 1,
       "max": 4
     }
   }
