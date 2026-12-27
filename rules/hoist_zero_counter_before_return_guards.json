@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "hoist_zero_counter_before_return_guards",
+  "description": "When an integer counter is set to 0 after a series of early-return guards (`if (...) { return; } ... call(...); count = 0;`), KMC GCC 2.7.2 (`-O2 -g`) allocates its saved register later and leaves `move $sN, $zero` after the guards instead of in the prologue. Hoisting `count = 0;` above the first early-return guard (when `count` is unused across the intervening guards and not already assigned above) moves `move $sN, $zero` into the prologue and aligns all early-return branch offsets and saved-register order. Sibling to `counter_zero_start_before_call_guards` and `hoist_zero_counter_before_if_do_while`. Case: rainbow-six func_800377F0 (138 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), 100 -> 0 (`byte-identical`).",
+  "families": [
+    "hoist_zero_counter_before_return_guards"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]+)(?P<hdr>if[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n[ \\t]+return;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n)(?P<mid>[\\s\\S]*?)(?P=ind)(?P<v>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{v}\\b[ \\t]*="
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "(?i)sw\\s+\\$s[0-7],\\s*0x[0-9a-f]+\\(\\$sp\\)\\s*\\n\\s*(?:addu\\s+\\$s[0-7],\\s*\\$zero,\\s*\\$zero|move\\s+\\$s[0-7],\\s*\\$zero)"
+        }
+      ],
+      "replace": "{ind}{v} = 0;\n{ind}{hdr}{mid}"
+    }
+  ],
+  "children": {
+    "all": "hoist_zero_counter_before_return_guards"
+  }
+}
