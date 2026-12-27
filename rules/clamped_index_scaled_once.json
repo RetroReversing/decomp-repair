@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "id": "clamped_index_scaled_once",
+  "description": "An index clamped between 0 and a table's last row, `if (t >= 0) { i = t; if (i >= 64) i = 63; } else i = 0;`, then scaled for the table: GCC threads the scaling into the arms, and m2c shows `i = 63; goto L;` out of the arm into the else, with the product written twice. The product stands once behind the clamp. Not where the clamp local or the label is named later, in a loop, or below another label. Cases: a 510-instruction N64 contact routine (SN GCC 2.8.1 -O2 -mips3) and two clamps of a 939-instruction one of the same game.",
+  "families": [
+    "clamped_index_scaled_once",
+    "clamped_index_scaled_once_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<t>@IDENT@) >= 0\\) \\{\\n[ \\t]*if \\((?P=t) >= (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t]*(?P=v) = (?P<top>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*goto (?P<l>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*(?P<w>@IDENT@) = (?P=t) \\* (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=l):\\n[ \\t]*(?P=w) = (?P=v) \\* (?P=s);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=l))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*\\w+:"
+          }
+        }
+      ],
+      "replace": "{lead}if ({t} >= 0) {\n{lead}    {v} = {t};\n{lead}    if ({v} >= {n}) {\n{lead}        {v} = {top};\n{lead}    }\n{lead}} else {\n{lead}    {v} = 0;\n{lead}}\n{lead}{w} = {v} * {s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\n[ \\t]*if \\((?P<t>@IDENT@) >= 0\\) \\{\\n[ \\t]*(?P=v) = (?P<top>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if \\((?P=t) >= (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t]*goto (?P<l>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*(?P<w>@IDENT@) = (?P=t) \\* (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=l):\\n[ \\t]*(?P=w) = (?P=v) \\* (?P=s);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=l))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*\\w+:"
+          }
+        }
+      ],
+      "replace": "{lead}if ({t} >= 0) {\n{lead}    {v} = {t};\n{lead}    if ({v} >= {n}) {\n{lead}        {v} = {top};\n{lead}    }\n{lead}} else {\n{lead}    {v} = 0;\n{lead}}\n{lead}{w} = {v} * {s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>@IDENT@) >= 0\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P<top>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if \\((?P=t) >= (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t]*goto (?P<l>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*(?P<w>@IDENT@) = (?P=t) \\* (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*(?P=l):\\n[ \\t]*(?P=w) = (?P=v) \\* (?P=s);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=l))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*\\w+:"
+          }
+        }
+      ],
+      "replace": "{lead}if ({t} >= 0) {\n{lead}    {v} = {t};\n{lead}    if ({v} >= {n}) {\n{lead}        {v} = {top};\n{lead}    }\n{lead}} else {\n{lead}    {v} = 0;\n{lead}}\n{lead}{w} = {v} * {s};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<t>@IDENT@) >= 0\\) \\{\\n[ \\t]*if \\((?P=t) >= (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t]*(?P<v>@IDENT@) = (?P<top>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*goto (?P<l>@IDENT@);\\n[ \\t]*\\}\\n[ \\t]*(?P<w>@IDENT@) = (?P=t) \\* (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\} else \\{\\n[ \\t]*(?P=v) = 0;\\n[ \\t]*(?P=l):\\n[ \\t]*(?P=w) = (?P=v) \\* (?P=s);\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=l))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*\\w+:"
+          }
+        }
+      ],
+      "replace": "{lead}if ({t} >= 0) {\n{lead}    {v} = {t};\n{lead}    if ({v} >= {n}) {\n{lead}        {v} = {top};\n{lead}    }\n{lead}} else {\n{lead}    {v} = 0;\n{lead}}\n{lead}{w} = {v} * {s};"
+    }
+  ],
+  "children": {
+    "all": "clamped_index_scaled_once",
+    "each": {
+      "family": "clamped_index_scaled_once_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
