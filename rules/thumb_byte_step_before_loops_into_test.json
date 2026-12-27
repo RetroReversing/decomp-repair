@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_step_before_loops_into_test",
+  "description": "A `u8` counter stepped before a run of loops that never mention it and tested right after them, `n++; for (..) {..} for (..) {..} if (n > K)`, stepped in the test instead, `if (++n > K)`. The target adds in front of the first loop but truncates only after the last one (`adds r7,#1` .. loops .. `lsls r0,r7,#24; lsrs r7,r0,#24`): agbcc's gcse moves the sum above the loops and leaves the truncation where the source stepped the counter. A draft read off the target's order truncates before the loops and gives the counter another register. agbcc -O2 GBA palette fades.",
+  "families": [
+    "thumb_byte_step_before_loops_into_test",
+    "thumb_byte_step_before_loops_into_test_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@)(?P<op>\\+\\+|--);[ \\t]*\\n(?P<loops>(?:[^;{}\\n]*;[ \\t]*\\n)?[ \\t]*for[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{@BODY@\\}(?:(?:(?!\\bbreak\\b)[^{}])*\\{@BODY@\\})?[ \\t]*\\n)(?P<lead>[ \\t]*if[ \\t]*\\([ \\t]*)(?P=n)(?=[ \\t]*(?:[<>]=?|[!=]=)[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:u8|unsigned char)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "loops",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "loops",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "loops",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{loops}{lead}{op}{n}"
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_step_before_loops_into_test",
+    "each": {
+      "family": "thumb_byte_step_before_loops_into_test_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
