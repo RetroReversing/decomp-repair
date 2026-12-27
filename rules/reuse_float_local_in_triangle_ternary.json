@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "reuse_float_local_in_triangle_ternary",
+  "description": "Reuses the existing float timer local in a triangle-fade ternary expression (`f32 a; a = (t < 0.5) ? (2.0 * t) : (2.0 * (1.0 - t)); g = (u8)(a * 255.0f);` -> `t = (t < 0.5) ? (2.0 * t) : (2.0 * (1.0 - t)); g = (u8)(t * 255.0f);`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`), reusing `t` keeps the doubled result in `$f2` and the `255.0f` constant in `$f0` instead of swapping them (`925 -> 0` on a 558-instruction N64 menu-screen function).",
+  "families": [
+    "reuse_float_local_in_triangle_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 170,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.d",
+        "add.d",
+        "cvt.s.d",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)f32 (?P<a>@IDENT@);\\n(?P=ind)(?P=a) = \\((?P<t>@IDENT@) < 0\\.5\\) \\? \\(2\\.0 \\* (?P=t)\\) : \\(2\\.0 \\* \\(1\\.0 - (?P=t)\\)\\);\\n(?P=ind)(?P<dst>@IDENT@) = \\((?P<cast>u8|s32)\\)\\((?P=a) \\* 255\\.0f\\);",
+      "required": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{t} = ({t} < 0.5) ? (2.0 * {t}) : (2.0 * (1.0 - {t}));\n{ind}{dst} = ({cast})({t} * 255.0f);"
+    }
+  ],
+  "children": {
+    "all": "reuse_float_local_in_triangle_ternary"
+  }
+}
