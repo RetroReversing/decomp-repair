@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_initialised_ram_pointer_local_as_extern",
+  "description": "A local declared holding a constant work-RAM address and only dereferenced, `s16 *p = (s16 *)0x03004010; switch (*p) { .. default: if (*p > K) .. }`, written as the object the game declared there: `extern s16 D_03004010;`, every `*p` the name. agbcc then loads through the address as the target does (`ldr r0, =A; movs r2, #0; ldrsh r1, [r0, r2]; adds r3, r0, #0`). `ram_local_record` covers a local assigned in a statement; this is the initialised declaration. Case: a GBA game-state switch (agbcc -O2), 820 -> 0.",
+  "families": [
+    "thumb_initialised_ram_pointer_local_as_extern"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<addr>0x0[23][0-9A-Fa-f]{6});[ \\t]*\\n",
+      "declare_above": "extern {ty} D_{=hex(addr):08X};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w)\\]])\\*[ \\t]*{p}\\b(?![ \\t]*(?:\\+\\+|--|\\[|\\.|->))",
+          "replace": "D_{=hex(addr):08X}"
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "thumb_initialised_ram_pointer_local_as_extern"
+  }
+}
