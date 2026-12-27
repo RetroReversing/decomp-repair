@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "halfword_postmask_call_local",
+  "description": "Stage an unsigned halfword member complement masked to halfword width in the existing local just before its sole call use. Require the callee to already take one unsigned halfword, so passing the local preserves argument conversion without changing the prototype. Check the target halfword load, complement and call-delay-slot mask.",
+  "families": [
+    "halfword_complement_before_masked_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "jal",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u16 (?P<v>@IDENT@);(?P<middle>\\n\\n(?P=lead)@IDENT@\\(0\\);\\n)(?P=lead)(?P=v) = \\(u16\\)~(?P<base>@IDENT@)->(?P<member>@IDENT@);\\n(?P=lead)(?P<f>@IDENT@)\\((?P=v) & (?P<mask>0[xX][0-9a-fA-F]+|[0-9]+)U\\);$",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\b{v}\\b"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "member",
+            "type": "u16|unsigned short"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<symbol>\\$\\w+), %hi\\({base}\\)\n(?:addiu (?P=symbol), (?P=symbol), %lo\\({base}\\)\nlw (?P<pointer>\\$\\w+), (?:0x0|0)?\\((?P=symbol)\\)|lw (?P<direct>\\$\\w+), %lo\\({base}\\)\\((?P=symbol)\\))\n(?:nop\\n)?lhu \\$a0, 0x(?P<target_offset>[0-9a-fA-F]+)\\((?:(?P=pointer)|(?P=direct))\\)\n(?:nop\\n)?(?:not (?P<value>\\$t[0-9]), \\$a0|nor (?P<value_nor>\\$t[0-9]), \\$a0, \\$zero)\njal {f}\nandi \\$a0, (?:(?P=value)|(?P=value_nor)), 0x(?P<target_mask>[0-9a-fA-F]+)$"
+        },
+        {
+          "number_holds": "hex(target_mask) == mask && mask > 0 && mask <= 65535"
+        }
+      ],
+      "replace": "{lead}u16 {v};{middle}{lead}{v} = (u16)((~(u32){base}->{member}) & {mask}U);\n{lead}{f}({v});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<prototype>[ \\t]*(?:extern[ \\t]+)?void[ \\t]+@SAME:f@\\([ \\t]*(?:u16|unsigned[ \\t]+short)(?:[ \\t]+@IDENT@)?[ \\t]*\\);)$",
+      "present": true,
+      "required": true,
+      "replace": "{prototype}"
+    }
+  ],
+  "children": {
+    "all": "halfword_complement_before_masked_call"
+  }
+}
