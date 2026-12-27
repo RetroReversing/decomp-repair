@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_u32_count_scaled_by_default_choice",
+  "description": "A frame count turned to float through m2c's unsigned ladder with the factor's default and override written between it and its one read, `d = (f64) n; if (n < 0) { d += 2^32; } r = 0.6f; if (c) { r = 0.5f; } t = (f32) d; t *= r;` (or `t = (f32) d * r;`): `t = (f32) (u32) n; t *= (c) ? 0.5f : 0.6f;`. Folding the ladder alone scores worse (1180 -> 2400), so both go in one step. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1035-instruction N64 actor movement update: m2c draft 9589 -> 9154, later drafts of it 7630 -> 6645 and 1180 -> 960.",
+  "families": [
+    "m2c_u32_count_scaled_by_default_choice"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 33,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<d>@IDENT@) = \\(f64\\) (?P<x>@IDENT@);[ \\t]*\\n[ \\t]*if \\((?P=x) < 0\\) \\{\\s*(?P=d) \\+= (?:@IDENT@|4294967296\\.0);\\s*\\}[ \\t]*\\n[ \\t]*(?P<r>@IDENT@) = (?P<e2>[^;{}?]+);[ \\t]*\\n[ \\t]*if \\((?P<c>[^;{}]+)\\) \\{\\s*(?P=r) = (?P<e1>[^;{}?]+);\\s*\\}[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) = (?:\\(f32\\) (?P=d) \\* (?P=r)|(?P=r) \\* \\(f32\\) (?P=d)|\\(f32\\) (?P=d);\\s*(?P=t) \\*= (?P=r));(?=(?:(?!\\b(?P=d)\\b)[\\s\\S])*?(?:\\b(?P=d)\\s*=(?!=)|\\Z))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{d}"
+          }
+        }
+      ],
+      "replace": "{i}{t} = (f32) (u32) {x};\n{i}{t} *= ({c}) ? {e1} : {e2};"
+    }
+  ],
+  "children": {
+    "all": "m2c_u32_count_scaled_by_default_choice"
+  }
+}
