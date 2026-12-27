@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "integer_quotient_every_site_divided_in_place",
+  "description": "A signed word local set to a parenthesised value over a literal, `n = (b - a) / 500;`, written at every such statement of the function as two, `n = (b - a); n /= 500;`. As one expression GCC 2.7.2 keeps the dividend in a pseudo of its own (`subu $a0, $a0, $v0; mult $a0, $a1; ..; subu $t2, $v0, $a0`); in two statements it is made in the quotient's own register (`subu $t2, $v1, $v0; mult $t2, $a0; ..; subu $t2, $v1, $v0`), and the scratch registers after it move with it. The module dividend_in_place offers one statement a child, so a search pays a step for each and can take a worse one between: the integer counterpart of float_quotient_every_site_divided_in_place. Case: the tile counts of an N64 textured-panel drawer, five quotients in three switch arms (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 175 -> 0 in one child, where the greedy chain went 175 -> 160 -> 140 -> 125 and stopped.",
+  "families": [
+    "integer_quotient_every_site_divided_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "div"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<num>@PARENS@) / (?P<k>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "num",
+            "word": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "num",
+            "word": "f64"
+          }
+        }
+      ],
+      "replace": "{l}{t} = {num};\n{l}{t} /= {k};"
+    }
+  ],
+  "children": {
+    "all": "integer_quotient_every_site_divided_in_place"
+  }
+}

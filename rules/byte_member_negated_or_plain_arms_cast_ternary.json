@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "byte_member_negated_or_plain_arms_cast_ternary",
+  "description": "A byte member set to another member or to its negation in the two arms of an `if`, `if (p->a > 0) { p->a = -p->b; } else { p->a = p->b; }`, written as one conditional store whose negated arm is narrowed, `p->a = p->a > 0 ? (s8) -p->b : p->b;`. The member is a byte, so the cast changes nothing it keeps. With two stores each arm of GCC 2.7.2 -O2 ends in its own `sb; j`, which cross-jumping merges with the same store elsewhere only when a label stands before it; the conditional store has that label (both arms meet at one `sb`), so another block's `sb` and jump are shared. Without the cast the arms are words and the compiler turns them into a default and an override (`bgtzl`), which is worse than the two stores. Case: a fade step that turns round at both ends of an N64 textured-panel drawer, written twice in one switch arm: 310 -> 0 with both sites in one child (KMC GCC 2.7.2 -O2).",
+  "families": [
+    "byte_member_negated_or_plain_arms_cast_ternary",
+    "byte_member_negated_or_plain_arms_cast_ternary_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<base>@IDENT@)->(?P<mem>@IDENT@)\\s*=(?!=)\\s*-\\s*(?P<val>@IDENT@(?:->|\\.)@IDENT@)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=mem)\\s*=(?!=)\\s*(?P=val)\\s*;\\s*\\}",
+      "replace": "{lead}{base}->{mem} = ({cond:strip}) ? (s8) -{val} : {val};",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "mem",
+            "type": "(?:s8|u8|char|signed char|unsigned char)"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<base>@IDENT@)->(?P<mem>@IDENT@)\\s*=(?!=)\\s*(?P<val>@IDENT@(?:->|\\.)@IDENT@)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=base)->(?P=mem)\\s*=(?!=)\\s*-\\s*(?P=val)\\s*;\\s*\\}",
+      "replace": "{lead}{base}->{mem} = ({cond:strip}) ? {val} : (s8) -{val};",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "mem",
+            "type": "(?:s8|u8|char|signed char|unsigned char)"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "byte_member_negated_or_plain_arms_cast_ternary",
+    "each": {
+      "family": "byte_member_negated_or_plain_arms_cast_ternary_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
