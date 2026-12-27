@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "duplicate_tail_call_into_if_else_arms",
-  "description": "Duplicates a single call statement immediately after an `if (...) { ... } else { ... }` into both arms (when neither arm has `return`/`break`/`continue`/`goto`). Under KMC GCC 2.7.2 -O2 -g, putting the shared call inside both arms lets GCC hoist argument loads into each branch's block before cross-jumping into the shared `jal`, dropping a 2275-point reg/order diff straight to exact match. Case: `func_800069E4` (195 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **2275 -> 0** (`byte-identical`).",
+  "description": "Duplicates a single call statement immediately after an `if (...) { ... } else { ... }` into both arms (when neither arm has `return`/`break`/`continue`/`goto`). Under KMC GCC 2.7.2 -O2 -g, putting the shared call inside both arms lets GCC hoist argument loads into each branch's block before cross-jumping into the shared `jal`, dropping a 2275-point reg/order diff straight to exact match. Case: `func_800069E4` (195 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **2275 -> 0** (`byte-identical`). Also handles single-line arms (`if (c) { a; } else { b; }\\n    call(...);`). Case 2: `rainbow-six/func_80023C6C` (401 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **360 -> 0** (`byte-identical`, pushes `loop.c` `move-insn` past threshold so `addiu -1` is not hoisted).",
   "families": [
     "duplicate_tail_call_into_if_else_arms"
   ],
@@ -29,6 +29,36 @@
         }
       ],
       "replace": "{ind}if ({cond}) {{b1}\n{ind}    {call}\n{ind}} else {{b2}\n{ind}    {call}\n{ind}}"
+    },
+    {
+      "match": "(?P<ind>[ \\t]+)if[ \\t]*\\((?P<cond>[^;\\n{}]+)\\)[ \\t]*(?P<arms>\\{[ \\t]*(?P<b1>[^;\\n{}]+;)[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*(?P<b2>[^;\\n{}]+;)[ \\t]*\\})\\n[ \\t]*(?P<call>@IDENT@\\s*@PARENS@\\s*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "arms",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arms",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arms",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arms",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{ind}if ({cond}) {\n{ind}    {b1}\n{ind}    {call}\n{ind}} else {\n{ind}    {b2}\n{ind}    {call}\n{ind}}"
     }
   ],
   "children": {
