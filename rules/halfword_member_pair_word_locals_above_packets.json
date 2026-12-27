@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "halfword_member_pair_word_locals_above_packets",
+  "description": "Two narrow members of one record (a texture's width and height) each read in two statements just below a run of display-list macros, `PKT(..); PKT(..); a = (t->w - 1) * 8; b = t->w * 8; c = (t->h - 1) * 8; d = t->h * 8;`, read into two `s32` locals above the run. The packets are stores through another record pointer, so a read written below them stays below them (`sw; sw; lhu`); the target loads both before the first store and keeps the packets' words in registers across the loads (`lui; ori; lw; ..; lhu $a1; lhu $a3; ..; sw`). The locals are words: `u16` ones cost an `andi 0xffff` each. Case: an N64 textured-panel drawer of 1677 instructions (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "halfword_member_pair_word_locals_above_packets"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh",
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<run>[ \\t]*(?:(?:g[DS]P\\w+|[A-Z][A-Z0-9_]*)\\([^;{}\\n]*\\);|\\{[^{}\\n]*\\})\\n(?:[ \\t]*(?:(?:g[DS]P\\w+|[A-Z][A-Z0-9_]*)\\([^;{}\\n]*\\);|\\{[^{}\\n]*\\})\\n)?(?:[ \\t]*(?:(?:g[DS]P\\w+|[A-Z][A-Z0-9_]*)\\([^;{}\\n]*\\);|\\{[^{}\\n]*\\})\\n)?(?:[ \\t]*(?:(?:g[DS]P\\w+|[A-Z][A-Z0-9_]*)\\([^;{}\\n]*\\);|\\{[^{}\\n]*\\})\\n)?)(?P<rest>(?P<lead>[ \\t]*)[^;{}\\n]*?\\b(?P<p>@IDENT@)->(?P<m>@IDENT@)\\b[^;{}\\n]*;\\n[^;{}\\n]*\\b(?P=p)->(?P=m)\\b[^;{}\\n]*;\\n[^;{}\\n]*\\b(?P=p)->(?P<n>@IDENT@)\\b[^;{}\\n]*;\\n[^;{}\\n]*\\b(?P=p)->(?P=n)\\b[^;{}\\n]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "run",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n",
+            "from": [
+              "m"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "[us](?:16|8)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "n",
+            "type": "[us](?:16|8)"
+          }
+        }
+      ],
+      "declare": "s32 __word_{m}, __word_{n};",
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "\\b{p}->{m}\\b",
+          "replace": "__word_{m}"
+        },
+        {
+          "group": "rest",
+          "match": "\\b{p}->{n}\\b",
+          "replace": "__word_{n}"
+        }
+      ],
+      "replace": "{lead}__word_{m} = {p}->{m};\n{lead}__word_{n} = {p}->{n};\n{run}{rest}"
+    }
+  ],
+  "children": {
+    "all": "halfword_member_pair_word_locals_above_packets"
+  }
+}
