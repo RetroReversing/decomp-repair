@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "unequal_flag_through_equality_local",
+  "description": "A flag set from an inequality with a constant (`k = x->type != 2;`) computed as the inverse of an equality held in a local of its own: `{ s32 k_eq = x->type == 2; k = k_eq == 0; }`. The target ends the test with `sltu k,$zero,v` or `sltiu k,v,1` on a register that already holds zero in the candidate (`sltu k,k,v`): the flag was cleared just before, and GCC 2.8's post-reload pass reads the zero from it instead of $zero. The second truth value takes another path through the expander and leaves $zero in place. Case: a 194-instruction N64 function (sn-n64-281 -O2 -mips3 -mfp32), that one register left, 5 -> 0, exact judge.",
+  "families": [
+    "unequal_flag_through_equality_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "sltu"
+          ],
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[;{})]\\s*|\\belse\\s+)(?P<k>@IDENT@) = (?P<value>(?:[^;{}=!<>?]|->)+) != (?P<n>0x[0-9A-Fa-f]+|[1-9][0-9]*);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 {k}_eq = {value} == {n}; {k} = {k}_eq == 0; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "unequal_flag_through_equality_local",
+      "max": 4
+    }
+  }
+}
