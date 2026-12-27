@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "reuse_float_local_in_if_cmp_and_call",
+  "description": "Saves a float call result tested directly against a constant (`if (f(a, b) >= 0.0f)`) into a later float local `s` that is assigned the second of two consecutive calls (`a = g(x); s = h(x);`), swapping the two call destinations (`s = g(x); a = h(x);`) and updating the pair of expressions right after them. Promoting `s` across the `if`/`else` block moves it from `local-alloc` into `global-alloc`, keeping its saved FP register (`$f20`) live past the `cvt.d.s` conversion while placing `mov.s $f20, $f0` in the second call's delay slot. Case: `rainbow-six/func_800300EC` (226 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): **10 -> 0** (default `-O2` 630 -> 0, `byte-identical`).",
+  "families": [
+    "reuse_float_local_in_if_cmp_and_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 172,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s",
+        "cvt.d.s",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]+)if \\((?P<cond>@IDENT@\\([^()\\n;]+\\)) (?P<cmp>>=|<=|>|<) (?P<k>0\\.0f)\\) \\{(?P<arms>[\\s\\S]*?)\\n(?P=ind)\\}[ \\t]*\\n(?P=ind)(?P<a>@IDENT@) = (?P<c1>@IDENT@\\((?P<arg>@IDENT@)\\));\\n(?P=ind)(?P<b>@IDENT@) = (?P<c2>@IDENT@\\((?P=arg)\\));\\n(?P=ind)(?P<u1>[^\\n;]+?)\\((?P=a) (?P<op1>[*+/-]) (?P<r1>[^()\\n;]+)\\)(?P<t1>[^\\n;]*;\\n)(?P=ind)(?P<u2>[^\\n;]+?)\\((?P=b) (?P<op2>[*+/-]) (?P<r2>[^()\\n;]+)\\)(?P<t2>[^\\n;]*;)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "jal\\s+\\S+\\s*\\nmov\\.s\\s+\\$(?:fa0|f12),\\s*\\$(?:fs1|f22)\\s*\\nmov\\.s\\s+\\$(?:fa0|f12),\\s*\\$(?:fs1|f22)\\s*\\njal\\s+\\S+\\s*\\nmov\\.s\\s+\\$(?:fs0|f20),\\s*\\$(?:fv0|f0)\\s*\\ncvt\\.d\\.s\\s+\\$(?:ft0|f4),\\s*\\$(?:fs0|f20)"
+        }
+      ],
+      "replace": "{ind}{b} = {cond};\n{ind}if ({b} {cmp} {k}) {{arms}\n{ind}}\n{ind}{b} = {c1};\n{ind}{a} = {c2};\n{ind}{u1}({b} {op1} {r1}){t1}{ind}{u2}({a} {op2} {r2}){t2}"
+    }
+  ],
+  "children": {
+    "all": "reuse_float_local_in_if_cmp_and_call"
+  }
+}
