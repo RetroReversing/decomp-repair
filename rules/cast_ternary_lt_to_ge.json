@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "cast_ternary_lt_to_ge",
+  "description": "When a cast-wrapped integer ternary `((x < K) ? (a) : (b))` compiles to `slti; bnez` while the target emits `slti; bnel` with the true arm in the delay slot, flip the polarity to `((x >= K) ? (b) : (a))`.",
+  "families": [
+    "cast_ternary_lt_to_ge"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*(?P<x>@IDENT@)\\s*<\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\?\\s*\\(\\s*(?P<a>[^()?:;]+)\\s*\\)\\s*:\\s*\\(\\s*(?P<b>[^()?:;]+)\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "slti[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*0x?[0-9a-fA-F]+\\n[ \\t]*bnel[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$zero,"
+        }
+      ],
+      "replace": "(({x} >= {k}) ? ({b}) : ({a}))"
+    }
+  ],
+  "children": {
+    "all": "cast_ternary_lt_to_ge"
+  }
+}
