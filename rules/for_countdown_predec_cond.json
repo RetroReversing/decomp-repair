@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "for_countdown_predec_cond",
+  "description": "A biased countdown `for` loop starting one low, `for (v = E - 1; v != -1; v--) {`, written with the decrement in the condition, `for (v = E; --v != -1;) {`. On KMC GCC 2.7.2 -O2, the `v = E - 1; v != -1; v--` form can let reorg fill the entry guard's branch delay slot with the enclosing loop's decrement (`beql` + `addiu`) and load `E` through a scratch register, while `for (v = E; --v != -1;)` keeps `beq; nop` and loads `E` straight into the counter register. Case: Tarzan N64 `func_80002ADC` (410 -> 0, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "for_countdown_predec_cond",
+    "for_countdown_predec_cond_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu",
+            "li"
+          ],
+          "arg1": "$zero",
+          "arg2": "-0x1"
+        },
+        {
+          "op": [
+            "addiu"
+          ],
+          "arg1": "$zero",
+          "arg2": "-1"
+        },
+        {
+          "op": [
+            "li"
+          ],
+          "arg1": "-1"
+        },
+        {
+          "op": [
+            "li"
+          ],
+          "arg1": "-0x1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*-\\s*1\\s*;\\s*(?P=v)\\s*!=\\s*-1\\s*;\\s*(?:(?P=v)\\s*(?:--|-=\\s*1)|--\\s*(?P=v))\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}for ({v} = {e:strip}; --{v} != -1;) {"
+    }
+  ],
+  "children": {
+    "all": "for_countdown_predec_cond",
+    "each": {
+      "family": "for_countdown_predec_cond_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
