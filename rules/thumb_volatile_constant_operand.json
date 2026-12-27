@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_volatile_constant_operand",
+  "description": "A constant stored to a halfword global and then OR-ed, AND-ed or XOR-ed in from that global: the operand written as the constant cast to volatile, which the compiler cannot fold.",
+  "families": [
+    "thumb_volatile_constant_operand"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<pre>(?:\\*\\(vu16 \\*\\)&)?)(?P<g>\\bD_\\w+) = (?P<n>(?:0x[0-9A-Fa-f]+|\\d+)[uU]?);(?P<gap>\\s+)(?P<dst>[\\w.>\\-\\[\\]]+) (?P<op>[|&^]=) (?P=pre)(?P=g);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "v?[us]16"
+          }
+        }
+      ],
+      "replace": "{g} = {n};{gap}{dst} {op} (vu16){n};"
+    }
+  ],
+  "children": {
+    "all": "thumb_volatile_constant_operand"
+  }
+}

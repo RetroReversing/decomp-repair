@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_dma_macro_blocks",
+  "description": "DMA register writes laid out flat with one fill value and one register pointer for the whole function: each transfer in its own block, as the DmaFill16 and DmaCopy macros expand.",
+  "families": [
+    "thumb_dma_macro_blocks"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<val>[^;\\n]+);\\n(?P=lead)(?P<d>@IDENT@)\\[0\\] = \\(u32\\)\\s*&\\s*(?P=v);\\n(?P=lead)(?P=d)\\[1\\] = (?P<dst>[^;\\n]+);\\n(?P=lead)(?P=d)\\[2\\] = (?P<ctl>[^;\\n]+);\\n(?P=lead)(?P=d)\\[2\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "v?u16"
+          }
+        }
+      ],
+      "replace": "{lead}{ vu16 __fill = {val};\n{lead}{ vu32 *__dma = (vu32 *)0x040000D4; __dma[0] = (u32)&__fill; __dma[1] = {dst}; __dma[2] = {ctl}; __dma[2]; } }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\[0\\] = (?P<src>[^;&\\n]+);\\n(?P=lead)(?P=d)\\[1\\] = (?P<dst>[^;\\n]+);\\n(?P=lead)(?P=d)\\[2\\] = (?P<ctl>[^;\\n]+);\\n(?P=lead)(?P=d)\\[2\\];",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "v(?:u32|olatile u32) \\*"
+          }
+        }
+      ],
+      "replace": "{lead}{ vu32 *__dma = (vu32 *)0x040000D4; __dma[0] = {src}; __dma[1] = {dst}; __dma[2] = {ctl}; __dma[2]; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_dma_macro_blocks"
+  }
+}

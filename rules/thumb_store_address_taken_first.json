@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_store_address_taken_first",
+  "description": "A block that loads a record pointer from a global and later stores a halfword global: take the stored global's address before the pointer is loaded.",
+  "families": [
+    "thumb_store_address_taken_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<decl>\\bstruct @IDENT@ \\*@IDENT@ = D_\\w+;)(?P<mid>[\\s\\S]*?)(?<![\\w.>*&])(?P<g>D_\\w+) = (?P<val>[^;{}=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<T>[us](?:8|16|32))"
+          }
+        }
+      ],
+      "replace": "{type_of:T} *__dst_{g} = &{g}; {decl}{mid}*__dst_{g} = {val};"
+    }
+  ],
+  "children": {
+    "all": "thumb_store_address_taken_first"
+  }
+}

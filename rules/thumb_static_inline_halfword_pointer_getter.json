@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "thumb_static_inline_halfword_pointer_getter",
+  "description": "A signed halfword global plus a constant as a call's last argument: read it through a static inline getter on its address, which loads the address before the earlier arguments are shifted.",
+  "families": [
+    "thumb_static_inline_halfword_pointer_getter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>@IDENT@\\([^;{}]*, )(?P<g>D_\\w+) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+)[uU]?)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16"
+          }
+        }
+      ],
+      "declare_above": "static inline s32 __get_s16(s16 *p) { return *p; }",
+      "replace": "{lead}{ s16 *__p_{g} = &{g};\n{lead}{pre}__get_s16(__p_{g}) + {k}); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_static_inline_halfword_pointer_getter"
+  }
+}

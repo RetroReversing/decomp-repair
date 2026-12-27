@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_call_element_through_block_local",
+  "description": "A call argument read through an element of a global table of pointers (`f(a, G[i]->m)`): take the element into a block local first, so its address is computed before the other arguments are extended.",
+  "families": [
+    "thumb_call_element_through_block_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@\\()(?P<args>[^;{}]*?, )(?P<g>D_\\w+)\\[(?P<i>[^\\[\\];{}]+)\\]->(?P<m>\\w+)(?P<tail>[^;{}]*)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<T>(?:struct )?\\w+) \\* ?\\[\\w*\\]"
+          }
+        }
+      ],
+      "replace": "{lead}{ {type_of:T} *__element = {g}[{i}];\n{lead}{call}{args}__element->{m}{tail}); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_element_through_block_local"
+  }
+}
