@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_paired_fpu_word_copy_as_double",
-  "description": "Restore a full double copy when a draft retained only one word of a published child field copied into its parent. The target must load two adjacent aligned words into one paired FPU register and store that pair unchanged. The draft source and destination offsets must each name one half of that copy. The lower and upper word can occur in either order. One 59-instruction N64 matrix transform under IDO 5.3 -O2 -mips1: three restored copies take score 860 to 0. A guarded owner-to-subrecord form binds the original pointer bias and both adjacent paired copies. In an IDO 5.3 -O2 -mips1 N64 initializer, restoring the two doubles improved 920 to 40. A same-parameter footer can recover three disjoint doubles from an uninterrupted six-lane load batch and matching store batch, including a final return delay store. On a 94-instruction N64 routine built with IDO 5.3 -O2 -mips1, the copy rewrite alone improved 820 to 760.",
+  "description": "Restore a full double copy when a draft retained only one word of a published child field copied into its parent. The target must load two adjacent aligned words into one paired FPU register and store that pair unchanged. The draft source and destination offsets must each name one half of that copy. The lower and upper word can occur in either order. One 59-instruction N64 matrix transform under IDO 5.3 -O2 -mips1: three restored copies take score 860 to 0. A guarded owner-to-subrecord form binds the original pointer bias and both adjacent paired copies. In an IDO 5.3 -O2 -mips1 N64 initializer, restoring the two doubles improved 920 to 40. A same-parameter footer can recover three disjoint doubles from an uninterrupted six-lane load batch and matching store batch, including a final return delay store. On a 94-instruction N64 routine built with IDO 5.3 -O2 -mips1, the copy rewrite alone improved 820 to 760. A saved subrecord pointer can receive two verified full pairs, including a final word in a direct call delay slot, after reload from its original stack home. The saved-subrecord case improved a 114-instruction N64 initializer from 2159 to 1819 under IDO 5.3 -O2 -mips1.",
   "families": [
     "m2c_paired_fpu_word_copy_as_double"
   ],
@@ -176,6 +176,30 @@
         }
       ],
       "replace": "{lead}*(f64 *)((char *){p} + {d0}) = *(f64 *)((char *){p} + {s0});\n{lead}*(f64 *)((char *){p} + {d2}) = *(f64 *)((char *){p} + {s2});\n{lead}*(f64 *)((char *){p} + {d4}) = *(f64 *)((char *){p} + {s4});"
+    },
+    {
+      "match": "(?P<prefix>^[ \\t]*(?P<dst>@IDENT@)[ \\t]*=[ \\t]*&(?P<src>@IDENT@)->(?P<array>@IDENT@)\\[(?P<bias>0[xX][0-9a-fA-F]+)\\];\\s*(?P<home>sp(?P<stack>[0-9A-F]{2,3}))[ \\t]*=[ \\t]*(?P=dst);\\n[\\s\\S]*?^[ \\t]*(?P=home) = (?P=dst);\\s*(?P<helper>@IDENT@)\\(\\);[\\s\\S]*?)(?P<lead>^[ \\t]*)M2C_FIELD\\((?P=dst), f32 \\*, (?P<d0>0[xX][0-9a-fA-F]+)\\) = \\(f32\\) M2C_FIELD\\((?P=src), f32 \\*, (?P<s0>0[xX][0-9a-fA-F]+)\\);\\s*M2C_FIELD\\((?P=dst), f32 \\*, (?P<d1>0[xX][0-9a-fA-F]+)\\) = \\(f32\\) M2C_FIELD\\((?P=src), f32 \\*, (?P<s1>0[xX][0-9a-fA-F]+)\\);(?P<tail>\\s*(?P<callee>@IDENT@)\\((?P=dst) \\+ 0[xX][0-9a-fA-F]+, (?P=dst) \\+ 0[xX][0-9a-fA-F]+, 1, 0\\);)(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "src",
+            "member": "array",
+            "as": "member",
+            "type": "u8 \\[[0-9A-Fa-fx]+\\]"
+          }
+        },
+        {
+          "asm_matches": "(?i)^lui (?P<slot>\\$\\w+), %hi\\({src}\\)\\naddiu (?P=slot), (?P=slot), %lo\\({src}\\)\\nlw (?P<owner>\\$\\w+), 0x0\\((?P=slot)\\)\\n(?:(?!^(?:lui|l[whb]u?|lwl|lwr|add(?:i|u|iu)?|subu?|andi?|ori?|xori?|nor|s[rl][al]v?|move|mf(?:c1|hi|lo)) (?:(?P=slot)|(?P=owner)),|^jalr?\\b|^jr\\b)[^\\0])*?^addiu (?P<dest>\\$\\w+), (?P=owner), (?P<sub>0x{=member + bias:X})\\n^lh \\$a0, 0x[0-9a-f]+\\(\\$\\w+\\)\\njal \\w+\\nsw (?P=dest), 0x{stack}\\(\\$sp\\)\\n(?:(?!^(?:sw|sh|sb|swc1) (?:\\$zero|\\$[astv][0-9]|\\$ra|\\$f[avt][0-9]f?), 0x{stack}\\(\\$sp\\)|^jalr?\\b|^jr\\b)[^\\0])*?^lw (?P=dest), 0x{stack}\\(\\$sp\\)\\n(?:(?!^(?:lui|l[whb]u?|lwl|lwr|add(?:i|u|iu)?|subu?|andi?|ori?|xori?|nor|s[rl][al]v?|move|mf(?:c1|hi|lo)) (?P=dest),|^(?:sw|sh|sb|swc1) (?:\\$zero|\\$[astv][0-9]|\\$ra|\\$f[avt][0-9]f?), 0x{stack}\\(\\$sp\\)|^jalr?\\b|^jr\\b)[^\\0])*?^jal {helper}\\nsw (?P=dest), 0x{stack}\\(\\$sp\\)\\n^lui (?P=slot), %hi\\({src}\\)\\naddiu (?P=slot), (?P=slot), %lo\\({src}\\)\\n(?:(?!^(?:lui|l[whb]u?|lwl|lwr|add(?:i|u|iu)?|subu?|andi?|ori?|xori?|nor|s[rl][al]v?|move|mf(?:c1|hi|lo)) (?P=slot),|^(?:sw|sh|sb|swc1) (?:\\$zero|\\$[astv][0-9]|\\$ra|\\$f[avt][0-9]f?), 0x{stack}\\(\\$sp\\)|^jalr?\\b|^jr\\b)[^\\0])*?^lw (?P=dest), 0x{stack}\\(\\$sp\\)\\n(?:(?!^(?:lui|l[whb]u?|lwl|lwr|add(?:i|u|iu)?|subu?|andi?|ori?|xori?|nor|s[rl][al]v?|move|mf(?:c1|hi|lo)) (?:(?P=dest)|(?P=slot)),|^(?:sw|sh|sb|swc1) (?:\\$zero|\\$[astv][0-9]|\\$ra|\\$f[avt][0-9]f?), 0x{stack}\\(\\$sp\\)|^jalr?\\b|^jr\\b)[^\\0])*?^lw (?P<src0>\\$\\w+), 0x0\\((?P=slot)\\)\\nnop\\nlwc1 (?P<fp0>\\$f\\w+)f, 0x{=s0:X}\\((?P=src0)\\)\\nlwc1 (?P=fp0), 0x{=s0 + 4:X}\\((?P=src0)\\)\\nswc1 (?P=fp0)f, 0x{=d0 - 4:X}\\((?P=dest)\\)\\nswc1 (?P=fp0), 0x{=d0:X}\\((?P=dest)\\)\\nlw (?P<src1>\\$\\w+), 0x0\\((?P=slot)\\)\\nnop\\nlwc1 (?P<fp1>\\$f\\w+)f, 0x{=s1:X}\\((?P=src1)\\)\\nlwc1 (?P=fp1), 0x{=s1 + 4:X}\\((?P=src1)\\)\\nswc1 (?P=fp1)f, 0x{=d1 - 4:X}\\((?P=dest)\\)\\njal {callee}\\nswc1 (?P=fp1), 0x{=d1:X}\\((?P=dest)\\)$",
+          "holds": "s0 % 8 == 0 && s1 % 8 == 0 && d0 % 8 == 4 && d1 % 8 == 4 && s0 != s1 && d0 != d1 && sub + d0 - 4 > s0 + 4 && sub + d0 - 4 > s1 + 4 && sub + d1 - 4 > s0 + 4 && sub + d1 - 4 > s1 + 4"
+        }
+      ],
+      "replace": "{prefix}{lead}M2C_FIELD({dst}, f64 *, 0x{=d0 - 4:X}) = M2C_FIELD({src}, f64 *, 0x{=s0:X});\n{lead}M2C_FIELD({dst}, f64 *, 0x{=d1 - 4:X}) = M2C_FIELD({src}, f64 *, 0x{=s1:X});{tail}"
     }
   ],
   "children": {
