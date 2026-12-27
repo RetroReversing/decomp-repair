@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "ternary_call_arg_spare_local",
+  "description": "A call whose first argument is a conditional expression (`f(cond ? a : b, rest);`) where the target stages the chosen value in another register and copies it into `$a0` (`addu $a0, $a3, $zero` before `jal f`): write the choice into an integer local the function already has and no longer needs there (`spare_local`: `n = b; if (cond) { n = a; } f(n, rest);`). Merging the pre-call choice with the local's later disjoint lifetime adds the later lifetime's conflicts (and drops the `$a0` copy preference), shifting GCC's allocator to place the staged value in `$a3` instead of `$a0` and bumping conflicting pointers out of `$a3`. Case: an N64 Tarzan update helper (`tarzan/func_8016FE90`, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 91 instructions): reusing `s32 saved;` (set after the call for `m108.w[0xD] & 2`) for the `-10`/`10` call argument took 130 -> 0.",
+  "families": [
+    "ternary_call_arg_spare_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)\\s*\\(\\s*(?P<cond>[^()?,;\\n]+?)\\s*\\?\\s*(?P<tval>[^:,();\\n]+?)\\s*:\\s*(?P<fval>[^:,();\\n]+?)\\s*,\\s*(?P<rest>[^;\\n]+?)\\)\\s*;",
+      "spare_local": {
+        "as": "n",
+        "type": "(?:s32|u32|int)"
+      },
+      "where": [
+        {
+          "asm_matches": "^addu \\$a0, \\$(?!a0\\b|zero\\b)\\w+, \\$zero\\n(?:(?!jal ).*\\n)?jal {fn}\\b"
+        }
+      ],
+      "replace": "{lead}{n} = {fval:strip};\n{lead}if ({cond:strip}) {\n{lead}    {n} = {tval:strip};\n{lead}}\n{lead}{fn}({n}, {rest:strip});"
+    }
+  ],
+  "children": {
+    "all": "ternary_call_arg_spare_local"
+  }
+}
