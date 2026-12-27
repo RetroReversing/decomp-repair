@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_global_load_argument_spare_local",
-  "description": "A call that passes a loaded global word and a symbol's address, `f(0, &X, *(s32 *) G);`, where the target opens with the global's `lui` and only then the address's (`lui $a2, %hi(G)`, `lui $a1, %hi(X)`, `lw $a2`, `addiu $a1`) while ours has the two `lui`s the other way round: the load was a statement of its own before the call, `n = *(s32 *) G; f(0, &X, n);`. The local has to be one the function already has and no longer needs (`spare_local`): a new one adds a stack home, 6 instead of 0. Case: an N64 port's boot routine of 60 instructions, IDO 7.1 -O2 -mips2: 20 -> 0. A narrow global (`extern u8 G;`) read in the call's own delay slot (`lui $a2, %hi(G)` before `addiu $a1, %lo(X)`, `jal`, `lbu $a2`) is the same shape: an N64 flight game's 738-instruction status display, IDO 5.3 -O2 -mips2, 120 -> 0 with the local its author's statement would use, 10 with the one the rule picks. A masked field load plus a constant in the second argument, f(&callback, (M2C_FIELD(state, s32 *, K) & mask) + base, mode), can similarly reuse a dead word local. The field load and compound mask go in separate statements. The target must load the field into a saved register, apply the mask into a temporary and add the base in $a1. A 112-instruction N64 car setup under IDO 5.3 -O2 -mips1 scored 10 -> 0 with both statements (25 after staging only the load).",
+  "description": "A call that passes a loaded global word and a symbol's address, `f(0, &X, *(s32 *) G);`, where the target opens with the global's `lui` and only then the address's (`lui $a2, %hi(G)`, `lui $a1, %hi(X)`, `lw $a2`, `addiu $a1`) while ours has the two `lui`s the other way round: the load was a statement of its own before the call, `n = *(s32 *) G; f(0, &X, n);`. The local has to be one the function already has and no longer needs (`spare_local`): a new one adds a stack home, 6 instead of 0. Case: an N64 port's boot routine of 60 instructions, IDO 7.1 -O2 -mips2: 20 -> 0. A narrow global (`extern u8 G;`) read in the call's own delay slot (`lui $a2, %hi(G)` before `addiu $a1, %lo(X)`, `jal`, `lbu $a2`) is the same shape: an N64 flight game's 738-instruction status display, IDO 5.3 -O2 -mips2, 120 -> 0 with the local its author's statement would use, 10 with the one the rule picks. A masked field load plus a constant in the second argument, f(&callback, (M2C_FIELD(state, s32 *, K) & mask) + base, mode), can similarly reuse a dead word local. The field load and compound mask go in separate statements. The target must load the field into a saved register, apply the mask into a temporary and add the base in $a1. A 112-instruction N64 car setup under IDO 5.3 -O2 -mips1 scored 10 -> 0 with both statements (25 after staging only the load). An indexed source address and a pointer global in the second argument can use a new destination local at the beginning of the block. Require the target to load that pointer into the argument register while building the indexed first argument. IDO 5.3 -O2 -mips1 on a 43-instruction N64 asset load request: 290 -> 0 after matching the callee signature.",
   "families": [
     "ido_global_load_argument_spare_local",
     "ido_global_load_argument_spare_local_one"
@@ -81,6 +81,27 @@
         }
       ],
       "replace": "{lead}{spare} = {field};\n{lead}{spare} &= {mask};\n{lead}{f}({callback}, {spare} + {base}, {mode});"
+    },
+    {
+      "match": "(?P<block>\\{[ \\t]*\\r?\\n)(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(\\s*(?P<src>\\((?:s32|u32|int|unsigned int)\\)\\s*(?P<symbol>@IDENT@)\\s*\\+\\s*\\(\\s*@IDENT@\\s*\\*\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*\\))\\s*,\\s*(?P<g>@IDENT@)\\s*,\\s*(?P<len>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<ptr>(?:u8|s8|char|void|signed char|unsigned char) \\*)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bstaged_destination_{g}\\b"
+          }
+        },
+        {
+          "asm_matches": "^lui \\$a1, %hi\\({g}\\)\\naddu (?P<off>\\$\\w+), (?P=off), \\$\\w+\\nlui (?P<addr>\\$\\w+), %hi\\({symbol}\\)\\nlw \\$a1, %lo\\({g}\\)\\(\\$a1\\)\\naddiu (?P=addr), (?P=addr), %lo\\({symbol}\\)\\nsll (?P=off), (?P=off), (?:0x)?[0-9a-fA-F]+\\naddu \\$a0, (?P=off), (?P=addr)\\naddiu \\$a2, \\$zero, (?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\njal {f}$",
+          "holds": "n == len"
+        }
+      ],
+      "replace": "{block}{lead}{type_of:ptr}staged_destination_{g} = {g};\n{lead}{f}({src}, staged_destination_{g}, {len});"
     }
   ],
   "children": {
