@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "m2c_directional_halfword_limits",
+  "description": "Restore an omitted limit load and missing cursor/count updates in paired signed halfword traversal loops. Require the linked branch split and the register increments in each native back-edge delay slot.",
+  "families": [
+    "m2c_directional_halfword_limits"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*(?P<start>@IDENT@) = \\*\\(s16 \\*\\)\\(\\(u8 \\*\\)(?P<linked_state>@IDENT@) \\+ 0xF8\\);\\n[ \\t]*(?P<first_call>@IDENT@)\\((?P=start) \\* 0x28 \\+ @PARAM0@\\);\\n)^(?P<i>[ \\t]*)if \\((?P<threshold>@IDENT@) < (?P<phase>@IDENT@)\\) \\{\\s*\\}\\s*else \\{\\s*(?P<lim>@IDENT@) = \\*\\(s16 \\*\\)\\(\\(u8 \\*\\)(?P<state>(?P=linked_state)) \\+ 0x100\\);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "lim",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "phase",
+            "type": "f64"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "state",
+            "type": "void \\*"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<state>\\$s\\d), %hi\\({state}\\)\\naddiu (?P=state), (?P=state), %lo\\({state}\\)\\n(?:(?!^jal |^(?:[a-z.]|[a-z.][a-z.]|[a-z.][a-z.][a-z.]|[a-z.][a-z.][a-z.][a-z.]|[a-z.][a-z.][a-z.][a-z.][a-z.]|[a-z.][a-z.][a-z.][a-z.][a-z.][a-z.]|[a-z.][a-z.][a-z.][a-z.][a-z.][a-z.][a-z.]) (?P=state),)[\\s\\S])*?^jal {first_call}\\nnop\\nlui \\$at, %hi\\({threshold}\\)\\nlwc1 (?P<f>\\$f\\w+)f, %lo\\({threshold}\\)\\(\\$at\\)\\nlwc1 (?P=f), %lo\\({threshold} \\+ 0x4\\)\\(\\$at\\)\\nlh \\$s\\d, 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nc\\.lt\\.d (?P=f), \\$f\\w+\\nlui (?P<limit>\\$s\\d), %hi\\([^\\n]+\\)\\nbc1f (?P<else>\\.L[0-9A-Fa-f]+)\\naddiu (?P=limit), (?P=limit), %lo\\([^\\n]+\\)\\nlw (?P<p>\\$v\\d), 0x0\\((?P=state)\\)\\nnop\\nlh (?P<n>\\$s\\d), 0xFE\\((?P=p)\\)\\nb (?P<join>\\.L[0-9A-Fa-f]+)\\nnop\\n(?P=else):\\nlw (?P=p), 0x0\\((?P=state)\\)\\nnop\\nlh (?P=n), 0x100\\((?P=p)\\)\\nnop\\n(?P=join):\\nblez (?P=n), "
+        }
+      ],
+      "replace": "{lead}{i}if ({threshold} < {phase}) {\n{i}    {lim} = *(s16 *)((u8 *){state} + 0xFE);\n{i}} else {\n{i}    {lim} = *(s16 *)((u8 *){state} + 0x100);\n{i}}",
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<count>@IDENT@) = 0;\\s*if \\(@SAME:lim@ > 0\\) \\{\\s*(?P<cursor>@IDENT@) = (?P<base>@SAME:start@) - 1;\\s*do \\{\\s*if \\((?P=cursor) < 0\\) \\{\\s*(?P=cursor) = (?P<last>@IDENT@);\\s*\\}\\s*(?P<call>@SAME:first_call@)\\(\\((?P=cursor) \\* 40\\) \\+ (?P<table>@PARAM0@)\\);\\s*(?P=count)\\+\\+;\\s*\\} while \\((?P=count) != @SAME:lim@\\);\\s*(?P=count) = 0;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "count",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "cursor",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "last",
+            "type": "s16"
+          }
+        },
+        {
+          "asm_matches": "^(?P<loop>\\.L[0-9A-Fa-f]+):\\nsll (?P<tmp>\\$\\w+), (?P<cursor>\\$s\\d), 16\\nsra (?P=cursor), (?P=tmp), 16\\nbgez (?P=cursor), (?P<call_site>\\.L[0-9A-Fa-f]+)\\nnop\\nlh (?P=cursor), 0x0\\(\\$s\\d\\)\\nnop\\n(?P=call_site):\\nmultu (?P=cursor), \\$s\\d\\nmflo (?P<offset>\\$\\w+)\\naddu \\$a0, (?P=offset), \\$s\\d\\njal {call}\\nnop\\naddiu (?P<count>\\$s\\d), (?P=count), 0x1\\nbne (?P=count), \\$s\\d, (?P=loop)\\naddiu (?P=cursor), (?P=cursor), -0x1$"
+        }
+      ],
+      "replace": "{i}{count} = 0;\n{i}if ({same:lim} > 0) {\n{i}    {cursor} = {base} - 1;\n{i}    do {\n{i}        if ({cursor} < 0) {\n{i}            {cursor} = {last};\n{i}        }\n{i}        {call}(({cursor} * 40) + {table});\n{i}        {count}++;\n{i}        {cursor}--;\n{i}    } while ({count} != {same:lim});\n{i}    {count} = 0;\n{i}}",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<cursor>@IDENT@) = @SAME:base@ \\+ 1;\\s*if \\(@SAME:lim@ > 0\\) \\{\\s*do \\{\\s*if \\(\\(u16\\)@SAME:last@ < (?P=cursor)\\) \\{\\s*(?P=cursor) = 0;\\s*\\}\\s*@SAME:call@\\((?P=cursor) \\* 0x28 \\+ @SAME:table@\\);\\s*\\} while \\(@SAME:count@ != @SAME:lim@\\);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cursor",
+            "type": "s16"
+          }
+        },
+        {
+          "asm_matches": "^(?P<label>\\.L[0-9A-Fa-f]+):\\nlhu (?P<last>\\$\\w+), 0x0\\(\\$s\\d\\)\\nsll (?P<tmp>\\$\\w+), (?P<c>\\$s\\d), 16\\nsra (?P=c), (?P=tmp), 16\\nslt \\$at, (?P=last), (?P=c)\\nbeqz \\$at, (?P<use>\\.L[0-9A-Fa-f]+)\\nnop\\n(?:move|or) [^\\n]+\\n(?P=use):\\nmultu (?P=c), \\$s\\d\\nmflo (?P<offset>\\$\\w+)\\naddu \\$a0, (?P=offset), \\$s\\d\\njal {same:call}\\nnop\\naddiu (?P<count>\\$s\\d), (?P=count), 0x1\\nbne (?P=count), \\$s\\d, (?P=label)\\naddiu (?P=c), (?P=c), 0x1$"
+        }
+      ],
+      "replace": "{i}{cursor} = {same:base} + 1;\n{i}if ({same:lim} > 0) {\n{i}    do {\n{i}        if ((u16){same:last} < {cursor}) {\n{i}            {cursor} = 0;\n{i}        }\n{i}        {same:call}({cursor} * 0x28 + {same:table});\n{i}        {same:count}++;\n{i}        {cursor}++;\n{i}    } while ({same:count} != {same:lim});\n{i}}",
+      "required": true,
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_directional_halfword_limits"
+  }
+}
