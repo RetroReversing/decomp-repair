@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "post_call_words64_member_copy",
+  "description": "Restore a missing post-call aligned 64-byte aggregate copy when the target reloads both global pointers, copies five triples then the remaining word, and performs the copy before the next source branch.",
+  "families": [
+    "post_call_words64_member_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@)\\((?P<dst>@IDENT@), (?P<src>@IDENT@), (?P<args>[^;{}\\n]+)\\);(?P<gap>[ \\t\\n]+)(?P<test>if \\(\\*\\(u8 \\*\\)\\(\\*\\(u8 \\*\\*\\)&(?P=dst) \\+ 0x118\\) & 0x40\\) \\{)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "dst",
+              "call"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^jal {call}\\nsw (?P<saved>\\$\\w+), (?P<home>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\nlui (?P<sg>\\$\\w+), %hi\\({src}\\)\\naddiu (?P=sg), (?P=sg), %lo\\({src}\\)\\nlui (?P<dg>\\$\\w+), %hi\\({dst}\\)\\nlw (?P<sr>\\$\\w+), 0x0\\((?P=sg)\\)\\naddiu (?P=dg), (?P=dg), %lo\\({dst}\\)\\nlw (?P=saved), (?P=home)\\(\\$sp\\)\\nlw (?P<dr>\\$\\w+), 0x0\\((?P=dg)\\)\\naddiu (?P<end>\\$\\w+), (?P=sr), 0x3C\\n(?P<label>\\.L[0-9A-Fa-f]+):\\nlw \\$at, 0x88\\((?P=sr)\\)\\naddiu (?P=sr), (?P=sr), 0xC\\nsw \\$at, 0x88\\((?P=dr)\\)\\nlw \\$at, 0x80\\((?P=sr)\\)\\naddiu (?P=dr), (?P=dr), 0xC\\nsw \\$at, 0x80\\((?P=dr)\\)\\nlw \\$at, 0x84\\((?P=sr)\\)\\nbne (?P=sr), (?P=end), (?P=label)\\nsw \\$at, 0x84\\((?P=dr)\\)\\nlw \\$at, 0x88\\((?P=sr)\\)\\nnop\\nsw \\$at, 0x88\\((?P=dr)\\)$"
+        }
+      ],
+      "replace": "{lead}{call}({dst}, {src}, {args});\n{lead}*(RepairWords64 *)({dst} + 0x88) = *(RepairWords64 *)({src} + 0x88);{gap}{test}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\btypedef struct \\{ s32 words\\[16\\]; \\} RepairWords64;",
+    "text": "typedef struct { s32 words[16]; } RepairWords64;\n"
+  },
+  "children": {
+    "all": "post_call_words64_member_copy"
+  }
+}
