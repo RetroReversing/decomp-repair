@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "ido_bounded_halfword_index_stride",
+  "description": "For a signed halfword index wrapping after decrement and clamped to 0 through 7, remove the unsigned pre-cast when the target subtracts before narrowing. Use the full 1008-byte stride when the target shifts, subtracts, and shifts again into the same register before adding the table base. IDO 5.3 -O2 -mips1: 17-instruction N64 table lookup, 50 to 20 after signed promotion and 0 after the full stride.",
+  "families": [
+    "ido_bounded_halfword_index_stride",
+    "ido_bounded_halfword_index_stride_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<index>@IDENT@) = \\(s16\\) \\(\\(u16\\) (?P=index) - 1\\);(?=\\n(?P=lead)if \\((?P=index) < 0\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "index",
+            "type": "s16|short|signed short"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$a0, (?:0x0|0)?\\(\\$sp\\)\\n(?:or|move) (?P<copy>\\$\\w+), \\$a0(?:, \\$zero)?\\naddiu \\$a0, (?P=copy), -(?:0x)?1\\nsll (?P<wide>\\$\\w+), \\$a0, (?:0x10|16)\\nsra \\$a0, (?P=wide), (?:0x10|16)\\nbgez \\$a0, "
+        }
+      ],
+      "replace": "{lead}{index} = (s16) ({index} - 1);"
+    },
+    {
+      "match": "^(?P<clamps>(?P<lead>[ \\t]+)if \\((?P<index>@IDENT@) < 0\\) \\{\\s+(?P=index) = 0;\\s+\\}\\s+if \\((?P=index) >= 8\\) \\{\\s+(?P=index) = 0;\\s+\\}\\n)(?P=lead)return (?P<table>@IDENT@) \\+ \\(\\((?P=index) \\* (?:63|0x3[Ff])\\) << 4\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "index",
+            "type": "s16|short|signed short"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "table",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "asm_matches": "^bgez (?P<idx>\\$\\w+), [^\\n]+\\nlui (?P<base>\\$\\w+), %hi\\({table}\\)\\n(?:or|move) (?P=idx), \\$zero(?:, \\$zero)?\\n(?:\\.L\\w+:\\n)?slti \\$at, (?P=idx), (?:0x)?8\\nbnez \\$at, [^\\n]+\\naddiu (?P=base), (?P=base), %lo\\({table}\\)\\n(?:or|move) (?P=idx), \\$zero(?:, \\$zero)?\\n(?:\\.L\\w+:\\n)?sll (?P<scaled>\\$\\w+), (?P=idx), (?:0x)?6\\nsubu (?P=scaled), (?P=scaled), (?P=idx)\\nsll (?P=scaled), (?P=scaled), (?:0x)?4\\njr \\$ra\\naddu \\$v0, (?P=scaled), (?P=base)$"
+        }
+      ],
+      "replace": "{clamps}{lead}return {table} + ({index} * 0x3F0);"
+    }
+  ],
+  "children": {
+    "all": "ido_bounded_halfword_index_stride",
+    "each": {
+      "family": "ido_bounded_halfword_index_stride_one",
+      "when_sites_over": 1,
+      "max": 2
+    }
+  }
+}
