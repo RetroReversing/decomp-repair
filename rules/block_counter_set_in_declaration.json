@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "block_counter_set_in_declaration",
+  "description": "A block's own integer declared bare and set to a literal further down, before an `if` and never read in between, `s32 n; f32 len, t; ..; n = 0; if (len > k) { for (..; n++) .. }`, given the literal in its declaration, `s32 n = 0;`. The value is the same; the set moves above the statements that fill the block's other locals, calls included, so its register is taken there (`addu $s0, $zero, $zero` before the first load) and the scheduler and reorg see it in the first block. The compiler puts it exactly where the declaration stands. One child with every such block, and one per block. Case: a 1428-instruction N64 effect-slot updater with six line-drawing switch arms, each counting its steps, 2910 -> 0 with the rest in place (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "block_counter_set_in_declaration",
+    "block_counter_set_in_declaration_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<type>s32|u32|int|s16|u16) (?P<n>@IDENT@);(?P<mid>[ \\t]*\\n[^{}]*?)^(?P=lead)(?P=n) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?=(?P=lead)if \\()",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}{type} {n} = {k};{mid}"
+    }
+  ],
+  "children": {
+    "all": "block_counter_set_in_declaration",
+    "each": {
+      "family": "block_counter_set_in_declaration_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

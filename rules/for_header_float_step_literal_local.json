@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "for_header_float_step_literal_local",
+  "description": "A float literal added to a second float in a `for` header, `for (t = 0.0f; t < n; t += s, a += 0.62831853f)`, held in a local set just above the statement before the loop: `f32 step; .. step = 0.62831853f; a = 0.0f; for (..; a += step)`. The target builds the word once above the loop in a saved integer register (`lui $s6, 0x3f20; ori $s6, $s6, 0xd97c`) and moves it to the coprocessor at each step (`mtc1 $s6, $f16; add.s`), as KMC GCC 2.7.2 does with a local that finds no free saved float register; the literal in place is a pool load the loop repeats or hoists into a float register. Offered when the target moves a saved register to the coprocessor. Case: a 1428-instruction N64 effect-slot updater's spiral arm, 1400 -> 0 with the rest in place (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "for_header_float_step_literal_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<z>[^;{}\\n]+);[ \\t]*\\n(?P<for>[ \\t]*for \\([^;{}\\n]*;[^;{}\\n]*;[^;{}\\n]*?\\b(?P=a) [-+]= )(?P<k>\\d+\\.\\d+(?:e-?\\d+)?f)(?P<rest>[^;{}\\n]*\\)[ \\t]*\\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$s\\d), [^\\n]+\\nori (?P=r), (?P=r), [^\\n]+\\n[\\s\\S]*?^mtc1 (?P=r), \\$f\\w+$"
+        }
+      ],
+      "declare": "f32 {a}_step;",
+      "replace": "{lead}{a}_step = {k};\n{lead}{a} = {z};\n{for}{a}_step{rest}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "for_header_float_step_literal_local",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}

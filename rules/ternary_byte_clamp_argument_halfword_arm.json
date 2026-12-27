@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "ternary_byte_clamp_argument_halfword_arm",
+  "description": "A call argument clamped to a byte by a conditional expression that repeats its value, `f(.., x * 3 < 0x100 ? x * 3 : 0xFF, ..)` (or `x * 3 > 0xFF ? 0xFF : x * 3`), where the target stores the argument in each arm: `slti; beqz; sll 16; sra 16; j; sw .., 0x10($sp)` and `li 0xFF; sw .., 0x10($sp)`. KMC GCC 2.7.2 folds the plain form into a minimum (fold-const.c, `A op B ? A : B`), one register and one store (`beql .., 0xff` in the slot). With the computed arm narrowed to the parameter's halfword, `x * 3 < 0x100 ? (s16) (x * 3) : 0xFF`, the arms are no longer the compared value, the conditional stays and each arm goes straight to the stack slot. The argument is a halfword parameter's, so the value passed is the same. Case: a 1428-instruction N64 effect-slot updater, two such arguments, 2285 -> 0 with the rest in place (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "ternary_byte_clamp_argument_halfword_arm",
+    "ternary_byte_clamp_argument_halfword_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<open>[(,][ \\t]*)(?P<x>(?:->|[^(),;{}?:<>=&|\\n])+?)[ \\t]*(?:<[ \\t]*(?:0x100|256)|<=[ \\t]*(?:0xFF|0xff|255))[ \\t]*\\?[ \\t]*(?P=x)[ \\t]*:[ \\t]*(?P<k>0xFF|0xff|255)(?P<end>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^slti \\$\\w+, \\$\\w+, 0x100$"
+        },
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), (?P=r), 16\\nj \\.?\\w+\\nsw (?P=r), 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{open}{x} < 0x100 ? (s16) ({x}) : {k}{end}"
+    },
+    {
+      "match": "(?P<open>[(,][ \\t]*)(?P<x>(?:->|[^(),;{}?:<>=&|\\n])+?)[ \\t]*(?:>[ \\t]*(?:0xFF|0xff|255)|>=[ \\t]*(?:0x100|256))[ \\t]*\\?[ \\t]*(?P<k>0xFF|0xff|255)[ \\t]*:[ \\t]*(?P=x)(?P<end>[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^slti \\$\\w+, \\$\\w+, 0x100$"
+        },
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), (?P=r), 16\\nj \\.?\\w+\\nsw (?P=r), 0x\\w+\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{open}{x} < 0x100 ? (s16) ({x}) : {k}{end}"
+    }
+  ],
+  "children": {
+    "all": "ternary_byte_clamp_argument_halfword_arm",
+    "each": {
+      "family": "ternary_byte_clamp_argument_halfword_arm_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
