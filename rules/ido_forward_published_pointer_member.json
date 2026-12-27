@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "ido_forward_published_pointer_member",
+  "description": "Read a halfword member through the just-published child pointer instead of retaining an unused local from a chained assignment. Require a plain global declaration with the same pointee type as the dead local and a target store forwarding its value to the immediately following halfword load. In two related N64 state initializers, this took isolated typed candidates from 185 to byte-identical with IDO 5.3 -O2 -mips1.",
+  "families": [
+    "ido_forward_published_pointer_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "gate": [
+    {
+      "asm_has": [
+        "sw",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<declaration>[ \\t]*extern[ \\t]+(?P<pointee>@IDENT@)[ \\t]+\\*[ \\t]*(?P<published>D_[0-9a-fA-F]{6,8})[ \\t]*;)",
+      "replace": "{declaration}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<base>\\$\\w+), (?P=base), %lo\\({published}\\)\\nlw [^\\n]+\\naddiu [^\\n]+\\nsw (?P<child>\\$\\w+), (?:0x0|0)?\\((?P=base)\\)\\nlhu \\$\\w+, (?:0x[0-9a-fA-F]+|[0-9]+)?\\((?P=child)\\)$"
+        }
+      ],
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<indent>[ \\t]*)@SAME:pointee@[ \\t]+\\*[ \\t]*(?P<local>@IDENT@)[ \\t]*;\\n(?P<mid>[^{}]*?)^[ \\t]*(?P=local)[ \\t]*=[ \\t]*(?P<global>@SAME:published@)[ \\t]*=[ \\t]*(?P<owner>@IDENT@)->(?P<link>@IDENT@)[ \\t]*;\\n[ \\t]*(?P=owner)->(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P=local)->(?P<member>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "local",
+            "from": [
+              "owner",
+              "global"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{local}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "local"
+      ],
+      "replace": "{mid}{indent}{global} = {owner}->{link};\n{indent}{owner}->{dst} = {global}->{member};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_forward_published_pointer_member",
+    "require_all_sites": true
+  }
+}
