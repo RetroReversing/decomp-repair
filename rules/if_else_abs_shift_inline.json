@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "if_else_abs_shift_inline",
+  "description": "An integer absolute value written as an if/else into a local and immediately right-shifted in place inside an addition or subtraction (`if (x < 0) { y = -x; } else { y = x; } dst = a + (y >>= k);`), folded to `dst = a + (abs(x) >> k);`. On KMC GCC 2.7.2 `-O2`, replacing only the if/else with `y = abs(x);` is worse (125 -> 835), while inlining `abs(x)` into the shift-add produces the target's `bgez`/`negu $v1, $v1` and schedules the following call arguments before `bltzl`. Case: tarzan `func_800032E8` (83 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 125 -> 0 (byte-identical).",
+  "families": [
+    "if_else_abs_shift_inline"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "negu",
+        "neg",
+        {
+          "op": [
+            "subu",
+            "sub"
+          ],
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<src>@IDENT@)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P<tmp>@IDENT@)\\s*=\\s*-\\s*(?P=src)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=tmp)\\s*=\\s*(?P=src)\\s*;\\s*\\}[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<dst>[^;{}]+?)\\s*=\\s*(?P<lhs>[^;{}]+?)\\s*(?P<op>[+-])\\s*\\(\\s*(?P=tmp)\\s*>>=\\s*(?P<shift>[^;{}()]+?)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "src",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead2}{dst:strip} = {lhs:strip} {op} (abs({src}) >> {shift:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<src>@IDENT@)\\s*>=\\s*0\\s*\\)\\s*\\{\\s*(?P<tmp>@IDENT@)\\s*=\\s*(?P=src)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=tmp)\\s*=\\s*-\\s*(?P=src)\\s*;\\s*\\}[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<dst>[^;{}]+?)\\s*=\\s*(?P<lhs>[^;{}]+?)\\s*(?P<op>[+-])\\s*\\(\\s*(?P=tmp)\\s*>>=\\s*(?P<shift>[^;{}()]+?)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "src",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead2}{dst:strip} = {lhs:strip} {op} (abs({src}) >> {shift:strip});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:int|s32)[ \\t]+abs\\s*\\(",
+    "text": "int abs(int);\n"
+  },
+  "children": {
+    "all": "if_else_abs_shift_inline"
+  }
+}
