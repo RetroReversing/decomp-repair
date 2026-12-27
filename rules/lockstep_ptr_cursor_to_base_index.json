@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "lockstep_ptr_cursor_to_base_index",
+  "description": "Replaces a lockstep byte pointer cursor (`u8 *p; ... if (*base != 0) { p = base; do { ... *p ... p++; idx++; ... } while (*p != 0); }`) with direct indexing through the counter (`base[idx]`, `base[idx + 1]`), dropping `p`'s declaration, initialization, and `p++;` steps. Under KMC GCC 2.7.2 -O2 -g, `loop.c` emits the `p = base` copy (`addu $s0, $s5, $zero`) as a `giv` initializer inside `strength_reduce()` *after* `move_movables()` emits hoisted loop constants, flipping the `INSN_LUID` tie in `sched.c` `rank_for_schedule`. Distinct from `sentinel_cursor_beside_counter_index_for` (which converts the loop to `for` and keeps `p`). Case: `rainbow-six/func_8001C884` (689 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): **70 -> 0** (`byte-identical`, 0 rendered diffs).",
+  "families": [
+    "lockstep_ptr_cursor_to_base_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 170,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?=[\\s\\S]*?^[ \\t]*(?P=p)[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*do[ \\t]*\\{[\\s\\S]*?^[ \\t]*(?P<idx>@IDENT@)[ \\t]*\\+\\+;[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*\\*[ \\t]*(?P=p)[ \\t]*!=[ \\t]*0[ \\t]*\\);)",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:p@[ \\t]*=[ \\t]*@SAME:base@[ \\t]*;[ \\t]*\\n(?=[ \\t]*do[ \\t]*\\{)",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:p@\\+\\+;[ \\t]*\\n(?=[ \\t]*(?:@SAME:idx@\\+\\+;|goto[ \\t]+@IDENT@;))",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:p@\\+\\+;[ \\t]*\\n(?=[ \\t]*\\}[ \\t]*else\\b|[ \\t]*\\}[ \\t]*\\n[ \\t]*@IDENT@:)",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "\\*@SAME:p@\\b",
+      "required": true,
+      "replace": "{same:base}[{same:idx}]"
+    },
+    {
+      "match": "\\b@SAME:p@\\[1\\]",
+      "replace": "{same:base}[{same:idx} + 1]"
+    }
+  ],
+  "children": {
+    "all": "lockstep_ptr_cursor_to_base_index",
+    "require_all_sites": true
+  }
+}
