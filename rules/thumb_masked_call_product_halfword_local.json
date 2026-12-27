@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "thumb_masked_call_product_halfword_local",
+  "description": "A masked call result scaled and stored to a member, `p->m = (f() & 0xF) * 3 + K;`, with the masked value in an `s16` local first. The target loads the mask before the member's base pointer (`bl f; movs r1, #0xF; ldr r2, [r5]; ands r1, r0`): the store's address is only worked out after the local's statement, and combine moves the `ands` down to the local's extension. In one expression agbcc loads the pointer first. agbcc -mthumb-interwork -O2: a 233-instruction GBA state machine, its last two rows.",
+  "families": [
+    "thumb_masked_call_product_halfword_local",
+    "thumb_masked_call_product_halfword_local_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*(?P<o>(?:\\(\\s*u16\\s*\\))?\\s*\\(?)\\(\\s*(?P<f>@IDENT@)(?P<args>@PARENS@)\\s*&\\s*(?P<k>\\w+)\\s*\\)\\s*\\*\\s*(?P<rest>[^;{}\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^bl {f}$\\n^movs (?P<r>r\\d), #\\w+$\\n^ldr r\\d, \\[r\\d[^\\n]*$\\n^ands (?P=r), r0$"
+        }
+      ],
+      "replace": "{lead}{ s16 __masked = {f}{args} & {k}; {dst} = {o}__masked * {rest}; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_masked_call_product_halfword_local",
+    "each": {
+      "family": "thumb_masked_call_product_halfword_local_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
