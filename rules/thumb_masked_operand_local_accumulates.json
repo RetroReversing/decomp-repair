@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "thumb_masked_operand_local_accumulates",
+  "description": "A masked read kept in a local of its own until it is the first operand of one sum (`d = p[k] & 0xFF; ...; v = d + r;`), written with the sum's variable from the start: `v = p[k] & 0xFF; ...; v += r;`. A halfword local set once from a mask is known to be small, so agbcc's combine drops its sign extension at the sum (`adds r1,r4,#0`); set twice, it is not, and the target's `lsls; asrs` before the test stays. Case: catz sub_0800B7F8 (agbcc -mthumb-interwork -O2, 208 instructions), last step 945 -> 0, for the second of two such locals or for both.",
+  "families": [
+    "thumb_masked_operand_local_accumulates",
+    "thumb_masked_operand_local_accumulates_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<m>[^;{}?=\\n]+&\\s*(?:0x[0-9A-Fa-f]+|\\d+))\\s*;(?P<mid>(?:(?!\\b(?P=d)\\b)[^{}])*?)^(?P<in>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P=d)\\s*\\+\\s*(?P<r>(?:(?!\\b(?P=d)\\b)[^;{}])+);",
+      "where": [
+        {
+          "never_read_after": "d"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "r",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {m};{mid}{in}{v} += {r};"
+    }
+  ],
+  "children": {
+    "all": "thumb_masked_operand_local_accumulates",
+    "each": {
+      "family": "thumb_masked_operand_local_accumulates_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
