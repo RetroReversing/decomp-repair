@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "m2c_paired_float_words_double_field_copy",
+  "description": "Restore a two-word double copy that m2c recorded as a single shifted float store. Both global pointer relocations must match the published child and destination, and both adjacent lanes of one FP register pair must be loaded and stored in order at the same aligned field. Supports a preserved destination base and one reloaded after the call. Controlled IDO 5.3 -O2 -mips1 cases improved from 345 to 20 and 580 to 35 before independent compound-assignment cleanup brought both to zero.",
+  "families": [
+    "m2c_paired_float_words_double_field_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "swc1",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<prefix>(?P<child>@IDENT@) = M2C_FIELD\\((?P<owner>@IDENT@), M2C_UNK \\*\\*, 0xC\\);\\n(?P=lead)(?P<prepare>@IDENT@)\\(&(?P<argument>@IDENT@)\\);\\n)(?P=lead)M2C_FIELD\\((?P=owner), f32 \\*, 0x54\\) = \\(f32\\) M2C_FIELD\\((?P=child), f32 \\*, 0x50\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "owner",
+            "from": [
+              "child"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "owner",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "child",
+            "type": "void \\*"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<owner_slot>\\$s[0-7]), %hi\\({owner}\\)\\naddiu (?P=owner_slot), (?P=owner_slot), %lo\\({owner}\\)\\nlw \\$a0, 0x0\\((?P=owner_slot)\\)\\nsw \\$ra, 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlui \\$a1, %hi\\((?P<title>[A-Za-z_]\\w*)\\)\\naddiu \\$a1, \\$a1, %lo\\((?P=title)\\)\\njal [A-Za-z_]\\w*\\naddiu \\$a0, \\$a0, 0x26\\nlw (?P<parent>(?!(?P=owner_slot)\\b)\\$(?!zero\\b|at\\b)\\w+), 0x0\\((?P=owner_slot)\\)\\nlui \\$at, %hi\\({child}\\)\\nlw (?P<copied>(?!(?P=owner_slot)\\b)\\$(?!zero\\b|at\\b|a0\\b|ra\\b)\\w+), 0xC\\((?P=parent)\\)\\nlui \\$a0, %hi\\({argument}\\)\\naddiu \\$a0, \\$a0, %lo\\({argument}\\)\\njal {prepare}\\nsw (?P=copied), %lo\\({child}\\)\\(\\$at\\)\\nlui (?P<child_slot>(?!(?P=owner_slot)\\b)\\$(?!zero\\b)\\w+), %hi\\({child}\\)\\naddiu (?P=child_slot), (?P=child_slot), %lo\\({child}\\)\\nlw (?P<from>(?!(?:(?P=owner_slot)|(?P=child_slot))\\b)\\$(?!zero\\b)\\w+), 0x0\\((?P=child_slot)\\)\\nlw (?P<to>(?!(?:(?P=owner_slot)|(?P=child_slot)|(?P=from))\\b)\\$(?!zero\\b)\\w+), 0x0\\((?P=owner_slot)\\)\\nlwc1 (?P<pair>\\$f\\w+?)f, 0x50\\((?P=from)\\)\\nlwc1 (?P=pair), 0x54\\((?P=from)\\)\\nswc1 (?P=pair)f, 0x50\\((?P=to)\\)\\nswc1 (?P=pair), 0x54\\((?P=to)\\)$"
+        }
+      ],
+      "replace": "{lead}{prefix}{lead}M2C_FIELD({owner}, f64 *, 0x50) = M2C_FIELD({child}, f64 *, 0x50);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<prefix>(?P<child>@IDENT@) = M2C_FIELD\\((?P<owner>@IDENT@), M2C_UNK \\*\\*, 0xC\\);\\n(?P=lead)(?P<prepare>@IDENT@)\\(&(?P<argument>@IDENT@)\\);\\n)(?P=lead)M2C_FIELD\\((?P=owner), f32 \\*, 0x54\\) = \\(f32\\) M2C_FIELD\\((?P=child), f32 \\*, 0x50\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "owner",
+            "from": [
+              "child"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "owner",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "child",
+            "type": "void \\*"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<owner_slot>\\$(?!zero\\b|at\\b|a0\\b)\\w+), %hi\\({owner}\\)\\naddiu (?P=owner_slot), (?P=owner_slot), %lo\\({owner}\\)\\nlw (?P<parent>(?!(?P=owner_slot)\\b)\\$(?!zero\\b|at\\b)\\w+), 0x0\\((?P=owner_slot)\\)\\nlui \\$at, %hi\\({child}\\)\\nlw (?P<copied>(?!(?P=owner_slot)\\b)\\$(?!zero\\b|at\\b|a0\\b|ra\\b)\\w+), 0xC\\((?P=parent)\\)\\nlui \\$a0, %hi\\({argument}\\)\\naddiu \\$a0, \\$a0, %lo\\({argument}\\)\\njal {prepare}\\nsw (?P=copied), %lo\\({child}\\)\\(\\$at\\)\\nlui (?P<child_slot>(?!(?P=owner_slot)\\b)\\$(?!zero\\b)\\w+), %hi\\({child}\\)\\naddiu (?P=child_slot), (?P=child_slot), %lo\\({child}\\)\\nlw (?P<from>(?!(?:(?P=owner_slot)|(?P=child_slot))\\b)\\$(?!zero\\b)\\w+), 0x0\\((?P=child_slot)\\)\\nlui (?P=owner_slot), %hi\\({owner}\\)\\naddiu (?P=owner_slot), (?P=owner_slot), %lo\\({owner}\\)\\nlw (?P<to>(?!(?:(?P=owner_slot)|(?P=child_slot)|(?P=from))\\b)\\$(?!zero\\b)\\w+), 0x0\\((?P=owner_slot)\\)\\nlwc1 (?P<pair>\\$f\\w+?)f, 0x50\\((?P=from)\\)\\nlwc1 (?P=pair), 0x54\\((?P=from)\\)\\nswc1 (?P=pair)f, 0x50\\((?P=to)\\)\\nswc1 (?P=pair), 0x54\\((?P=to)\\)$"
+        }
+      ],
+      "replace": "{lead}{prefix}{lead}M2C_FIELD({owner}, f64 *, 0x50) = M2C_FIELD({child}, f64 *, 0x50);"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<macro>#define M2C_FIELD\\(expr, type_ptr, offset\\) \\(\\*\\(type_ptr\\)\\(\\(s8 \\*\\)\\(expr\\) \\+ \\(offset\\)\\)\\))$",
+      "present": true,
+      "required": true,
+      "replace": "{macro}"
+    }
+  ],
+  "children": {
+    "all": "m2c_paired_float_words_double_field_copy"
+  }
+}
