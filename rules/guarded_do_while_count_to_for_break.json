@@ -18,6 +18,35 @@
           "inside_loop": true
         }
       ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\s*do \\{\\n(?P<body>[ \\t]*(?P<r>@IDENT@) = @IDENT@(?P<args>@PARENS@);\\s*if \\((?P=r) != (?:0[xX][0-9a-fA-F]+|[0-9]+)\\) \\{\\s*break;\\s*\\}\\n)[ \\t]*(?P<t>@IDENT@) = \\((?P=v) \\+ 1\\) & 0xFFFF;\\s*(?P=v) = (?P=t);\\s*(?P=t) = (?P=v);\\s*\\} while \\((?P=t) < (?P<n>[1-9][0-9]{0,3})\\);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\A(?=[\\s\\S]*?^[ \\t]*s32 {v};$)(?=[\\s\\S]*?^[ \\t]*s32 {t};$)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!s32 )\\b{t}\\b|&[ \\t]*{v}\\b|\\bgoto\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{t}"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<count>\\$\\w+), (?P=count), (?:0x1|1)\\nandi (?P<temp>\\$\\w+), (?P=count), 0x[fF]{4}\\nslti \\$\\w+, (?P=temp), (?P<bound>0x[0-9a-fA-F]+|[0-9]+)$",
+          "holds": "bound == n"
+        }
+      ],
+      "replace": "{lead}for ({v} = 0; {v} < {n}; {v} = ({v} + 1) & 0xFFFF) {\n{body}{lead}}",
+      "drop_unused": [
+        "t"
+      ]
     }
   ],
   "children": {
