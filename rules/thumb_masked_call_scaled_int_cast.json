@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "thumb_masked_call_scaled_int_cast",
+  "description": "A scaled, masked call result plus a constant stored to a fixed halfword (`*(s16 *)A = ((f() & C) << n) + K`): take the result as an int, the mask into a local, then the address.",
+  "families": [
+    "thumb_masked_call_scaled_int_cast"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(s16 \\*\\)0x(?P<addr>0[23][0-9A-Fa-f]{6}) = \\(\\((?P<f>@IDENT@)\\(\\) & (?P<c>(?:0x[0-9A-Fa-f]+|\\d+)[uU]?)\\) << (?P<n>\\d+)\\) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+)[uU]?);",
+      "declare_above": "extern s16 D_{addr};",
+      "replace": "{lead}{ int __result = ((int (*)(void)){f})(); int __mask = {c}; s16 *__dst = &D_{addr}; __mask &= __result; *__dst = (__mask << {n}) + {k}; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_masked_call_scaled_int_cast"
+  }
+}
