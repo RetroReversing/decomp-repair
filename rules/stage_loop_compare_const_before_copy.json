@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "stage_loop_compare_const_before_copy",
+  "description": "When a loop copies `cur = orig;` right before the loop and compares `cur` against a small nonzero integer constant `K`, stage `max = K;` before `cur = orig;` and compare `cur == max`. On MIPS GCC 2.7.2 `-O2 -g`, introducing that live constant pseudo between the load of `orig` and `cur = orig;` changes register coalescing so `orig` receives the load directly and `cur` gets the `move` copy.",
+  "families": [
+    "stage_loop_compare_const_before_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<type>s32|u32|int)[ \\t]+(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P<orig>@IDENT@);\\n(?P<mid>[\\s\\S]*?)if \\((?P=cur) == (?P<k>[1-9][0-9]*|0x[0-9A-Fa-f]+)\\)",
+      "replace": "{ind}{type} max = {k};\n{ind}{type} {cur} = {orig};\n{mid}if ({cur} == max)"
+    }
+  ],
+  "children": {
+    "all": "stage_loop_compare_const_before_copy"
+  }
+}
