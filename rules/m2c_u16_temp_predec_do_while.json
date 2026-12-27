@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_u16_temp_predec_do_while",
+  "description": "An m2c countdown on a u16 counter written through an s32 temporary (`t = n - 1; n = t; ... } while (t & 0xFFFF);`) collapsed to `} while (--n != 0);`. Under KMC GCC 2.7.2 -O2, the s32 temporary with `& 0xFFFF` emits an extra `andi $v0, $s1, 0xffff` before `addiu $v0, $v0, -1`; `--n != 0` directly drops it. Case: a 34-instruction KMC GCC 2.7.2 -O2 -g entity cleanup loop in rampage2 (func_8003E23C), 105 -> 0.",
+  "families": [
+    "m2c_u16_temp_predec_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<n>@IDENT@) - 1;\\n[ \\t]*(?P=n) = (?P=t);\\n(?P<step>[^\\n{}]*\\n)?(?P<end>[ \\t]*)\\} while \\((?P=t) & 0xFFFF\\);",
+      "replace": "{step}{end}} while (--{n} != 0);"
+    }
+  ],
+  "children": {
+    "all": "m2c_u16_temp_predec_do_while"
+  }
+}
