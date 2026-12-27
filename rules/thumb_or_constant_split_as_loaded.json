@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "thumb_or_constant_split_as_loaded",
+  "description": "A flag word ORed with a constant of two bit groups, `*p |= 0x440;` (or `*p = (s32) (*p | 0x440);`), where the target ORs the two parts in one after the other (`movs r1, #0x80; lsls r1, r1, #3; orrs r0, r1; movs r1, #0x40; orrs r0, r1`): the source set them in two statements, `*p |= 0x400; *p |= 0x40;`, where one expression folds into a single built constant. The plain half is read from the listing and the shifted half is the rest, in the order the target loads them. Case: a GBA state step (agbcc -O2), 370 -> 0.",
+  "families": [
+    "thumb_or_constant_split_as_loaded",
+    "thumb_or_constant_split_as_loaded_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>\\*[ \\t]*@PARENS@(?:[ \\t]*@PARENS@|@IDENT@|0x[0-9A-Fa-f]+)?|M2C_FIELD@PARENS@|@IDENT@[\\w.>-]*)[ \\t]*\\|=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<r>r\\d), #0x(?P<a>[0-9A-Fa-f]+)\\n(?:lsls (?P=r), (?P=r), #\\S+\\n)?orrs (?P<x>r\\d), (?P=r)\nmovs (?P<s>r\\d), #0x(?P<b>[0-9A-Fa-f]+)\\norrs (?P=x), (?P=s)$",
+          "holds": "(k - hex(b)) % hex(a) == 0 && k - hex(b) > 0"
+        }
+      ],
+      "replace": "{lead}{lv} |= 0x{=k - hex(b):X};\n{lead}{lv} |= 0x{=hex(b):X};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>\\*[ \\t]*@PARENS@(?:[ \\t]*@PARENS@|@IDENT@|0x[0-9A-Fa-f]+)?|M2C_FIELD@PARENS@|@IDENT@[\\w.>-]*)[ \\t]*\\|=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<r>r\\d), #0x(?P<a>[0-9A-Fa-f]+)\\norrs (?P<x>r\\d), (?P=r)\nmovs (?P<s>r\\d), #0x(?P<b>[0-9A-Fa-f]+)\\nlsls (?P=s), (?P=s), #\\S+\\norrs (?P=x), (?P=s)$",
+          "holds": "(k - hex(a)) % hex(b) == 0 && k - hex(a) > 0"
+        }
+      ],
+      "replace": "{lead}{lv} |= 0x{=hex(a):X};\n{lead}{lv} |= 0x{=k - hex(a):X};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>\\*[ \\t]*@PARENS@(?:[ \\t]*@PARENS@|@IDENT@|0x[0-9A-Fa-f]+)?|M2C_FIELD@PARENS@|@IDENT@[\\w.>-]*)[ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P=lv)[ \\t]*\\|[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<r>r\\d), #0x(?P<a>[0-9A-Fa-f]+)\\n(?:lsls (?P=r), (?P=r), #\\S+\\n)?orrs (?P<x>r\\d), (?P=r)\nmovs (?P<s>r\\d), #0x(?P<b>[0-9A-Fa-f]+)\\norrs (?P=x), (?P=s)$",
+          "holds": "(k - hex(b)) % hex(a) == 0 && k - hex(b) > 0"
+        }
+      ],
+      "replace": "{lead}{lv} |= 0x{=k - hex(b):X};\n{lead}{lv} |= 0x{=hex(b):X};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>\\*[ \\t]*@PARENS@(?:[ \\t]*@PARENS@|@IDENT@|0x[0-9A-Fa-f]+)?|M2C_FIELD@PARENS@|@IDENT@[\\w.>-]*)[ \\t]*=[ \\t]*(?:\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P=lv)[ \\t]*\\|[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<r>r\\d), #0x(?P<a>[0-9A-Fa-f]+)\\norrs (?P<x>r\\d), (?P=r)\nmovs (?P<s>r\\d), #0x(?P<b>[0-9A-Fa-f]+)\\nlsls (?P=s), (?P=s), #\\S+\\norrs (?P=x), (?P=s)$",
+          "holds": "(k - hex(a)) % hex(b) == 0 && k - hex(a) > 0"
+        }
+      ],
+      "replace": "{lead}{lv} |= 0x{=hex(a):X};\n{lead}{lv} |= 0x{=k - hex(a):X};"
+    }
+  ],
+  "children": {
+    "all": "thumb_or_constant_split_as_loaded",
+    "each": {
+      "family": "thumb_or_constant_split_as_loaded_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
