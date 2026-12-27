@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "double_plus_eq_split",
+  "description": "A return expression adding a 0/1 equality test to a doubled local, `return v * 2 + (a == K);` (or `(v << 1) + (a == K)`), written as `v *= 2; if (a == K) { v++; } return v;`. Under KMC GCC 2.7.2 -O2, combine folds the single-expression addition of a shifted value and a 0/1 comparison into `or`, whereas the split statement keeps `addu`. Case: tarzan/func_80023660 (210 -> 10 alone, 200 -> 0 with sub_const_shift_two_stmts).",
+  "families": [
+    "double_plus_eq_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<var>@IDENT@)\\s*\\*\\s*2\\s*\\+\\s*\\(\\s*(?P<cond>[^;{}]+?\\s*==\\s*[^;{}]+?)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{var} *= 2;\n{lead}if ({cond:strip}) {\n{lead}    {var}++;\n{lead}}\n{lead}return {var};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s+\\(\\s*(?P<var>@IDENT@)\\s*<<\\s*1\\s*\\)\\s*\\+\\s*\\(\\s*(?P<cond>[^;{}]+?\\s*==\\s*[^;{}]+?)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{var} *= 2;\n{lead}if ({cond:strip}) {\n{lead}    {var}++;\n{lead}}\n{lead}return {var};"
+    }
+  ],
+  "children": {
+    "all": "double_plus_eq_split"
+  }
+}

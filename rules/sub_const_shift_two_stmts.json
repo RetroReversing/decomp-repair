@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "sub_const_shift_two_stmts",
+  "description": "A subtract-and-shift written as one expression, `x = (x - K) >> S;`, split into two in-place statements: `x -= K; x >>= S;`. Under KMC GCC 2.7.2 -O2, the single expression puts `x - K` into a temporary (`addiu $v0, $a0, -1; sra $a0, $v0, 3`), while two in-place statements update `x` directly (`addiu $a0, $a0, -1; sra $a0, $a0, 3`). Case: tarzan/func_80023660 (210 -> 200 alone, 10 -> 0 with double_plus_eq_split).",
+  "families": [
+    "sub_const_shift_two_stmts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sra",
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*\\(\\s*(?P=var)\\s*-\\s*(?P<subv>0[xX][0-9a-fA-F]+|[0-9]+)\\s*\\)\\s*>>\\s*(?P<sh>0[xX][0-9a-fA-F]+|[0-9]+)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{var} -= {subv};\n{lead}{var} >>= {sh};"
+    }
+  ],
+  "children": {
+    "all": "sub_const_shift_two_stmts"
+  }
+}
