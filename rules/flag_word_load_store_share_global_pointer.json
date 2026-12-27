@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "flag_word_load_store_share_global_pointer",
+  "families": [
+    "flag_word_load_store_share_global_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "description": "A signed word flag test and conditional update through the same global pointer use a block-local copy of the pointer. Require the target to load that pointer only once for both accesses, with the mask check and set between them. This differs from or_assign_global_through_block_pointer, which takes the address of a scalar global. Case: a 59-instruction N64 state update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 730 to 700 after restoring the float-call ABI.",
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "andi",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*if[ \\t]*\\([^\\n{};]+\\)[ \\t]*\\{\\n)(?P<lead>[ \\t]*)(?P<zero>M2C_FIELD\\(@PARAM0@, f64 \\*, 0x[0-9A-Fa-f]+\\) = (?:0\\.0f?|0);)\\n[ \\t]*(?P<t>@IDENT@) = M2C_FIELD\\((?P<g>@IDENT@), s32 \\*, (?P<off>0x[0-9A-Fa-f]+)\\);\\n[ \\t]*if \\((?P=t) & (?P<test>0x[0-9A-Fa-f]+)\\) \\{\\n[ \\t]*M2C_FIELD\\((?P=g), s32 \\*, (?P=off)\\) = \\(s32\\) \\((?P=t) \\| (?P<set>0x[0-9A-Fa-f]+)\\);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "void \\*"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<p>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\nlui (?P<c>\\$\\w+), \\({set} >> 16\\)\\nlw (?P<v>\\$\\w+), {off}\\((?P=p)\\)\\n(?:nop\\n)?andi (?P<mask>\\$\\w+), (?P=v), {test}\\nbeqz (?P=mask), \\.L\\w+\\nor (?P<w>\\$\\w+), (?P=v), (?P=c)\\nsw (?P=w), {off}\\((?P=p)\\)$"
+        },
+        {
+          "body_around": {
+            "lacks": "\\b__flags_{t}\\b"
+          }
+        }
+      ],
+      "replace": "{head}{lead}void *__flags_{t};\n\n{lead}{zero}\n{lead}__flags_{t} = {g};\n{lead}{t} = M2C_FIELD(__flags_{t}, s32 *, {off});\n{lead}if ({t} & {test}) {\n{lead}    M2C_FIELD(__flags_{t}, s32 *, {off}) = (s32) ({t} | {set});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "flag_word_load_store_share_global_pointer"
+  }
+}
