@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "display_list_cursor_pair_explicit_step",
+  "description": "Two consecutive display-list pointer post-increments (`g = ptr++; ... g2 = ptr++;`) rewritten with explicit cursor stepping (`g = ptr; g2 = g + 1; ptr = g2; ... ptr = g2 + 1;`). With `g = ptr++`, GCC 2.7.2 stores `g + 1` into a fresh block-0 temporary that `local-alloc.c` allocates before `global.c`, so `g2` inherits that local-alloc register (`$a3`) and shifts cross-block scalars (`y0`) up to `$t0`. Writing `g2 = g + 1; ptr = g2;` puts the increment directly into the multi-block pseudo `g2`, letting `global.c` place `g2` in `$t0`. Case: two N64 texture-rectangle emitters (`func_80005964` and `func_80005DB4`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 80 -> 65 on both.",
+  "families": [
+    "display_list_cursor_pair_explicit_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<ptr>@IDENT@)\\+\\+;\\n(?P<mid>[^{}]*?\\n)(?P=lead)(?P<g2>@IDENT@)\\s*=\\s*(?P=ptr)\\+\\+;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "g2"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{g2}"
+          }
+        }
+      ],
+      "replace": "{lead}{g} = {ptr};\n{lead}{g2} = {g} + 1;\n{lead}{ptr} = {g2};\n{mid}{lead}{ptr} = {g2} + 1;"
+    }
+  ],
+  "children": {
+    "all": "display_list_cursor_pair_explicit_step"
+  }
+}
