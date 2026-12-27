@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "thumb_cached_pointee_tests_reread",
+  "description": "A local that caches the halfword or word behind a pointer and is then only tested (`flags = *reg; if (flags != 0) { if (flags & 1) ... else if (flags & 2) ... }`): every read becomes `*reg` and the local goes. The compiler's cse still loads it once, but forgets the value after about ten tests on one path, so it reloads there and each mask is the AND's first operand (`adds r0, r5, #0; ands r0, r1`), which a cached local never gives. A 14-way flag dispatcher (agbcc -mthumb-interwork -O2): 400 -> 0. Only offered when the local is assigned once; names in the pointer must not change before the last read.",
+  "families": [
+    "thumb_cached_pointee_tests_reread"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and",
+        "tst"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=t)[ \\t]*(?:(?:<<|>>|[-+*/%|&^])?=(?!=)|\\+\\+|--))(?=[\\s\\S]*(?<![\\w.>])(?P=t)[ \\t]*&[ \\t]*[0-9][\\s\\S]*(?<![\\w.>])(?P=t)[ \\t]*&[ \\t]*[0-9])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u16|s16|u8|s8|u32|s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u16|s16|u8|s8|u32|s32|int) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "[;{}]\\s*\\Z"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "t"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "*{p}"
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_cached_pointee_tests_reread"
+  }
+}
