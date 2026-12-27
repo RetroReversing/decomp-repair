@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_preassigned_arg_goto_call_return",
+  "description": "m2c writes a two-branch conditional call-and-return tail with a pre-assigned shared argument local (`v = K1; if (!(COND)) { v = K2; if (GUARD) { BODY goto L; } goto E; } L: fn(..., v, ...); return R;`). Writing the call and `return R;` directly in each arm (`if (COND) { fn(..., K1, ...); return R; } if (GUARD) { BODY fn(..., K2, ...); return R; } goto E;`) and dropping the unused local removes the live-range conflict of `v` across `COND`, freeing `$a0` for a value tested in `COND`. Case: `tarzan/func_80232B38` (57 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): **20 -> 0**.",
+  "families": [
+    "m2c_preassigned_arg_goto_call_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+)|@IDENT@);[ \\t]*\\n(?P=ind)if \\(!\\((?P<cond>[^;\\n{}]+)\\)\\) \\{[ \\t]*\\n(?P<ind2>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<k2>-?(?:0x[0-9A-Fa-f]+|\\d+)|@IDENT@);[ \\t]*\\n(?P=ind2)if \\((?P<guard>[^;\\n{}]+)\\) \\{[ \\t]*\\n(?P<body>[^{}]*?)[ \\t]*goto (?P<lab>@IDENT@);[ \\t]*\\n(?P=ind2)\\}[ \\t]*\\n(?P=ind2)(?P<egoto>goto @IDENT@;)[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P=lab):[ \\t]*\\n[ \\t]*(?P<head>(?:@IDENT@ = )?@IDENT@\\((?:[^;(){}]*,[ \\t]*)?)(?P=v)(?P<rest>(?:, [^;(){}]*)?\\);)[ \\t]*\\n[ \\t]*(?P<ret>return [^;\\n{}]*;)[ \\t]*\\n(?![\\s\\S]*\\bgoto\\s+(?P=lab)\\s*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{ind}if ({cond}) {\n{ind2}{head}{k1}{rest}\n{ind2}{ret}\n{ind}}\n{ind}if ({guard}) {\n{body}{ind2}{head}{k2}{rest}\n{ind2}{ret}\n{ind}}\n{ind}{egoto}\n",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_preassigned_arg_goto_call_return"
+  }
+}
