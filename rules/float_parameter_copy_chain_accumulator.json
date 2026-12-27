@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "float_parameter_copy_chain_accumulator",
+  "description": "Eliminate a double accumulator copy chain through an unused incoming parameter. The target spills and reloads the original FP argument around the call, then guards, updates and returns it. The arithmetic and both conditions are preserved. A controlled IDO 5.3 -O2 -mips1 comparison improved from 210 to 0.",
+  "families": [
+    "float_parameter_copy_chain_accumulator"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1",
+        "lwc1",
+        "add.d",
+        "mov.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]*)(?P<copy>@PARAM2@) = (?P<original>@PARAM1@);\\n(?P<call>(?P=indent)(?P<call_result>(?!(?:(?P=original)|(?P=copy))\\b)@IDENT@) = (?P<callee>@IDENT@)(?![^;{}]*\\b(?:(?P=original)|(?P=copy))\\b)@PARENS@;\\n)(?P=indent)(?P<acc>@IDENT@) = (?P=copy);\\n(?P=indent)if \\((?P=acc) != 0\\.0\\) \\{\\n(?P<nested>[ \\t]+)if \\((?P=acc) > 0\\.0\\) \\{\\n(?P<positive>[ \\t]+(?P<delta>(?!(?:(?P=original)|(?P=copy))\\b)@IDENT@) = (?![^;\\n]*\\b(?:(?P=original)|(?P=copy))\\b)[^;{}\\n]+;\\n)(?P=nested)\\} else \\{\\n(?P<negative>[ \\t]+(?P=delta) = (?![^;\\n]*\\b(?:(?P=original)|(?P=copy))\\b)[^;{}\\n]+;\\n)(?P=nested)\\}\\n(?P=nested)(?P=acc) \\+= (?P=delta);\\n(?P=indent)\\}\\n(?P=indent)return (?P=acc);[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:{original}|{copy})\\b"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*f64[ \\t]+{acc};$"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "acc",
+            "from": [
+              "original",
+              "copy",
+              "delta",
+              "call_result"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^swc1 \\$fa1f, (?P<odd>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\nswc1 \\$fa1, (?P<even>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\ncvt\\.d\\.s \\$\\w+, \\$\\w+\\nmul\\.d (?P<argument>\\$\\w+), \\$\\w+, \\$\\w+\\njal {callee}\\ncvt\\.s\\.d \\$fa0, (?P=argument)\\nlwc1 \\$fa1f, (?P=odd)\\(\\$sp\\)\\nlwc1 \\$fa1, (?P=even)\\(\\$sp\\)\\nmtc1 \\$zero, \\$\\w+\\nmtc1 \\$zero, (?P<zero>\\$\\w+)\\nlw \\$ra, 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nc\\.eq\\.d \\$fa1, (?P=zero)\\naddiu \\$sp, \\$sp, 0x[0-9A-Fa-f]+\\nbc1t (?P<exit>\\.L\\w+)\\nnop\\nc\\.lt\\.d (?P=zero), \\$fa1\\nlui \\$\\w+, [^\\n]+\\nbc1f (?P<negative>\\.L\\w+)\\nnop\\nlui \\$\\w+, [^\\n]+\\nlwc1 \\$\\w+, [^\\n]+\\nlwc1 \\$\\w+, [^\\n]+\\ncvt\\.d\\.s \\$\\w+, \\$fv0\\nmul\\.d (?P<delta>\\$\\w+), \\$\\w+, \\$\\w+\\nb (?P<sum>\\.L\\w+)\\nneg\\.d (?P=delta), (?P=delta)\\n(?P=negative):\\nlwc1 \\$\\w+, [^\\n]+\\nlwc1 \\$\\w+, [^\\n]+\\ncvt\\.d\\.s \\$\\w+, \\$fv0\\nmul\\.d (?P=delta), \\$\\w+, \\$\\w+\\nnop\\n(?P=sum):\\nadd\\.d \\$fa1, \\$fa1, (?P=delta)\\n(?P=exit):\\njr \\$ra\\nmov\\.d \\$fv0, \\$fa1$"
+        }
+      ],
+      "replace": "{call}{indent}if ({original} != 0.0) {\n{nested}if ({original} > 0.0) {\n{positive}{nested}} else {\n{negative}{nested}}\n{nested}{original} += {delta};\n{indent}}\n{indent}return {original};",
+      "drop_unused": [
+        "acc"
+      ],
+      "must_vanish": [
+        "acc"
+      ]
+    },
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<formals>f64 @IDENT@, f64 @SAME:original@, f64 @SAME:copy@)$",
+      "present": true,
+      "required": true,
+      "replace": "{formals}"
+    }
+  ],
+  "children": {
+    "all": "float_parameter_copy_chain_accumulator"
+  }
+}
