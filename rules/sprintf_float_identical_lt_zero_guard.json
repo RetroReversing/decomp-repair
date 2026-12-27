@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "sprintf_float_identical_lt_zero_guard",
+  "description": "A float formatting call followed by a buffer-append call (`sprintf(tmp, fmt, val); append(buf, tmp);`) in a function that already guards sibling float formats with `< 0.0f`, rewritten with an identical-arm `if (val < 0.0f) { ... } else { ... }` guard. In GCC 2.7.2 (`-O2 -g`), the guard reserves `$f0` for `0.0f` during `local-alloc` (placing `lwc1 val` in `$f2` instead of `$f0`) and splits a merge label before `append(buf, tmp)` so `cse1` stops reusing `$s0` (`&tmp[0]`) and emits `addiu $a1, $sp, ...`; `jump2` then cross-jumps the identical arms and deletes the branch cleanly. Case: a 302-instruction N64 debug HUD formatter (`func_80011FC8`, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 210 -> 0.",
+  "families": [
+    "sprintf_float_identical_lt_zero_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.d.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<call>(?P<sp>@IDENT@)\\((?P<tmp>@IDENT@),\\s*(?P<fmt>@IDENT@),\\s*(?P<val>@IDENT@)\\);)\\n(?P=lead)(?P<cat>@IDENT@)\\((?P<buf>@IDENT@),\\s*(?P=tmp)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "val",
+            "type": "^(?:extern\\s+)?(?:f32|float)$"
+          }
+        }
+      ],
+      "replace": "{lead}if ({val} < 0.0f) {\n{lead}    {call}\n{lead}} else {\n{lead}    {call}\n{lead}}\n{lead}{cat}({buf}, {tmp});"
+    }
+  ],
+  "children": {
+    "all": "sprintf_float_identical_lt_zero_guard"
+  }
+}
