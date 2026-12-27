@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "ido_guarded_sorted_list_key",
+  "families": [
+    "ido_guarded_sorted_list_key"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "description": "Load the insertion key once under the nonempty-list guard, then traverse until a signed key comparison breaks or the successor is null. Equal keys still go before the new item. The target has a word key load before the loop and updates the cursor and link only on the continuation path. In an N64 queue insertion built by IDO 5.3, the typed intermediate improved from 720 to 60.",
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<record>\\btypedef\\s+struct\\s+(?P<tag>@IDENT@)\\s*\\{\\s*struct\\s+(?P=tag)\\s*\\*\\s*(?P<next_member>@IDENT@)\\s*;\\s*s32\\s+(?P<key_member>@IDENT@)\\s*;\\s*@BODY@\\}\\s*(?P<node_type>@IDENT@)\\s*;)",
+      "replace": "{record}",
+      "required": true,
+      "present": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)while\\s*\\(\\s*(?P<cursor>@IDENT@)\\s*!=\\s*0\\s*&&\\s*(?P<item>@IDENT@)->@SAME:key_member@\\s*>=\\s*(?P=cursor)->@SAME:key_member@\\s*\\)\\s*\\{\\s*(?P<link>@IDENT@)\\s*=\\s*&(?P=cursor)->@SAME:next_member@\\s*;\\s*(?P=cursor)\\s*=\\s*(?P=cursor)->@SAME:next_member@\\s*;\\s*\\}(?=\\s*\\*(?P=link)\\s*=\\s*(?P=item)\\s*;\\s*(?P=item)->@SAME:next_member@\\s*=\\s*(?P=cursor)\\s*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{same:node_type}\\s*\\*\\s*{item}\\s*;\\s*{same:node_type}\\s*\\*\\s*{cursor}\\s*;\\s*{same:node_type}\\s*\\*\\s*\\*\\s*{link}\\s*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:volatile|goto|__insert_key_{item})\\b|^[ \\t]*#"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "item",
+            "from": [
+              "cursor",
+              "link"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^beqz (?P<node>\\$\\w+), (?P<leave>\\.L[0-9A-Fa-f]+)\\n(?:nop\\n)?lw (?P<key>\\$\\w+), (?:4|0x4)\\((?P<item>\\$\\w+)\\)\\n(?:nop\\n)?(?P<loop>\\.L[0-9A-Fa-f]+):\\nlw (?P<other>\\$\\w+), (?:4|0x4)\\((?P=node)\\)\\n(?:nop\\n)?slt (?P<cmp>\\$\\w+), (?P=key), (?P=other)\\nbnez (?P=cmp), (?P=leave)\\n(?:nop\\n)?(?:move (?P<link>\\$\\w+), (?P=node)|or (?P<link_or>\\$\\w+), (?P=node), \\$zero)\\nlw (?P=node), (?:0|0x0)?\\((?P=node)\\)\\n(?:nop\\n)?bnez (?P=node), (?P=loop)\\n(?:nop\\n)?(?P=leave):\\nsw (?P=item), (?:0|0x0)?\\((?:(?P=link)|(?P=link_or))\\)\\njr \\$ra\\nsw (?P=node), (?:0|0x0)?\\((?P=item)\\)$"
+        }
+      ],
+      "replace": "{i}if ({cursor} != 0) {\n{i}    s32 __insert_key_{item} = {item}->{same:key_member};\n{i}    do {\n{i}        if (__insert_key_{item} < {cursor}->{same:key_member}) {\n{i}            break;\n{i}        }\n{i}        {link} = &{cursor}->{same:next_member};\n{i}        {cursor} = {cursor}->{same:next_member};\n{i}    } while ({cursor} != 0);\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "ido_guarded_sorted_list_key"
+  }
+}
