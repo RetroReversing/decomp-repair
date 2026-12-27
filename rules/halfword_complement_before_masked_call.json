@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "halfword_complement_before_masked_call",
-  "description": "Narrow the complement of an unsigned halfword member before masking it for the first call argument. The mask fits in a halfword, so narrowing preserves the selected bits. Require the target to read the member into a0, complement it into a temporary, and apply the mask in the call delay slot.",
+  "description": "Narrow the complement of an unsigned halfword member before masking it for the first call argument. The mask fits in a halfword, so narrowing preserves the selected bits. Require the target to read the member into a0, complement it into a temporary, and apply the mask in the call delay slot. Accept both a direct relocated pointer load and a load through the materialized global address.",
   "families": [
     "halfword_complement_before_masked_call"
   ],
@@ -31,7 +31,7 @@
           }
         },
         {
-          "asm_matches": "^lui (?P<symbol>\\$\\w+), %hi\\({base}\\)\naddiu (?P=symbol), (?P=symbol), %lo\\({base}\\)\nlw (?P<pointer>\\$\\w+), (?:0x0|0)?\\((?P=symbol)\\)\n(?:nop\\n)?lhu \\$a0, 0x(?P<target_offset>[0-9a-fA-F]+)\\((?P=pointer)\\)\n(?:nop\\n)?(?:not (?P<value>\\$t[0-9]), \\$a0|nor (?P<value_nor>\\$t[0-9]), \\$a0, \\$zero)\njal {f}\nandi \\$a0, (?:(?P=value)|(?P=value_nor)), 0x(?P<target_mask>[0-9a-fA-F]+)$"
+          "asm_matches": "^lui (?P<symbol>\\$\\w+), %hi\\({base}\\)\n(?:addiu (?P=symbol), (?P=symbol), %lo\\({base}\\)\nlw (?P<pointer>\\$\\w+), (?:0x0|0)?\\((?P=symbol)\\)|lw (?P<direct>\\$\\w+), %lo\\({base}\\)\\((?P=symbol)\\))\n(?:nop\\n)?lhu \\$a0, 0x(?P<target_offset>[0-9a-fA-F]+)\\((?:(?P=pointer)|(?P=direct))\\)\n(?:nop\\n)?(?:not (?P<value>\\$t[0-9]), \\$a0|nor (?P<value_nor>\\$t[0-9]), \\$a0, \\$zero)\njal {f}\nandi \\$a0, (?:(?P=value)|(?P=value_nor)), 0x(?P<target_mask>[0-9a-fA-F]+)$"
         },
         {
           "number_holds": "offset == hex(target_offset) && hex(target_mask) == mask && mask > 0 && mask <= 65535"
