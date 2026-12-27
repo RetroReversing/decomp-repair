@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_parameter_rebound_to_member_own_local",
+  "description": "A pointer parameter set to one of its own members and used from there on through casts, with a second pointer derived from it (`arg0 = (void *)(*(u16 **)((u8 *)arg0 + 4)); q = ((u16 *)arg0); q += K; .. ((u16 *)arg0)[i]`): the member pointer is a local of its own, `map = *(u16 **)((u8 *)arg0 + 4); q = map + K; .. map[i]`. One value for both the parameter and the member makes the compiler copy the parameter out of r0 first (`adds r4, r0, #0`), which the target has not. Only the allocator's order is left then: worse alone, exact with the fence solver (`fence_solver.py --repairs rule:thumb_parameter_rebound_to_member_own_local`). GBA tile-map fill (agbcc -O2 -mthumb-interwork, 50 instructions), 455 -> 0.",
+  "families": [
+    "thumb_parameter_rebound_to_member_own_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM0@)[ \\t]*=[ \\t]*\\([ \\t]*void[ \\t]*\\*[ \\t]*\\)[ \\t]*\\(?(?P<rhs>\\*\\((?P<ty>u8|s8|u16|s16|u32|s32)[ \\t]*\\*\\*\\)[ \\t]*\\(\\(u8[ \\t]*\\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)\\))\\)?;\\s*(?P<q>@IDENT@)[ \\t]*=[ \\t]*\\(?\\((?P=ty)[ \\t]*\\*\\)[ \\t]*(?P=p)\\)?;\\s*(?P=q)[ \\t]*\\+=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+);",
+      "replace": "{lead}{p}_member = {rhs};\n{lead}{q} = {p}_member + {k};",
+      "declare": "{ty} *{p}_member;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\(\\({ty}[ \\t]*\\*\\)[ \\t]*{p}\\)",
+          "replace": "{p}_member"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_parameter_rebound_to_member_own_local"
+  }
+}

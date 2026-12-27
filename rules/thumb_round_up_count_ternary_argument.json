@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "thumb_round_up_count_ternary_argument",
+  "description": "A halfword length rounded up to blocks of 8 in a loop that calls a checker with the count, drafted as `n = len >> 3; count = n; if (len > n * 8) count = n + 1; f(p, count)` (or `n++` on the quotient itself): the source passed the ternary `(len > len / 8 * 8) ? len / 8 + 1 : len / 8` straight to a `u16` parameter, which keeps the quotient and the count in two registers (`lsrs r2, r1, #3; adds r3, r2, #0; ..; ble; adds r3, r2, #1`) where a count local is merged with the quotient. A pool constant the draft sets again at the loop's end for the call's first argument goes too: it is live over the loop. The callee's prototype becomes `u16` with it and the loop's one `break` a `goto` past the loop, or expand_end_loop rolls the loop's first test to its end. Together they leave only the allocator's order, which the fence solver settles: one EEPROM save loop (agbcc -O2 -mthumb-interwork, 72 instructions) 475 -> 70 -> 0; its twin 285 -> 60, and 0 once a separate zero local is the result local too.",
+  "families": [
+    "thumb_round_up_count_ternary_argument"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "ble"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{(?P<pre>(?:(?!\\b(?:do|for|while|switch|break|continue|goto)\\b)[\\s\\S])*?)(?P<set>(?:u16[ \\t]+)?(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=]+);)\\s*(?:(?:s32|u32|u16)[ \\t]+)?(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*>>[ \\t]*3;\\s*(?:(?:s32|u32|u16)[ \\t]+)?(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P=n);\\s*if[ \\t]*\\((?:\\(s32\\)[ \\t]*)?(?P=t)[ \\t]*>[ \\t]*(?:\\(s32\\)[ \\t]*)?\\(?(?P=n)[ \\t]*\\*[ \\t]*8\\)?\\)\\s*\\{?\\s*(?P=c)[ \\t]*=[ \\t]*(?P=n)[ \\t]*\\+[ \\t]*1;\\s*\\}?\\s*(?P<mid>[^;{}]*?\\b(?P<f>@IDENT@)\\([ \\t]*(?P<key>[^;,(){}]+),[ \\t]*)(?P=c)(?P<post>[ \\t]*\\)(?:(?!\\b(?:do|for|while|switch|break|continue|goto)\\b)[\\s\\S])*?)\\bbreak;(?P<rest>(?:(?!\\b(?:do|for|while|switch|break|continue|goto)\\b)[\\s\\S])*?)(?:\\n[ \\t]*(?P=key)[ \\t]*=[ \\t]*0x[0-9A-Fa-f]+;)?\\s*\\}\\s*while\\s*(?P<cond>@PARENS@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^ldrh (?P<l>r[0-7]), \\[r[0-7], #0x0+\\]\\nlsrs (?P<q>r[0-7]), (?P=l), #0x0*3\\nadds (?P<c>r[0-7]), (?P=q), #0x0+\\nlsls (?P<m>r[0-7]), (?P=q), #0x0*3\\ncmp (?P=l), (?P=m)\\nble \\S+\\nadds (?P=c), (?P=q), #0x0*1$"
+        }
+      ],
+      "replace": "{lead}do {{pre}{set}\n{lead}{mid}({t} > {t} / 8 * 8) ? {t} / 8 + 1 : {t} / 8{post}goto rounded_exit;{rest}\n{lead}} while {cond};\n{lead}rounded_exit:;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{(?P<pre>(?:(?!\\b(?:do|for|while|switch|break|continue|goto)\\b)[\\s\\S])*?)(?P<set>(?:u16[ \\t]+)?(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=]+);)\\s*(?:(?:s32|u32|u16)[ \\t]+)?(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*>>[ \\t]*3;\\s*if[ \\t]*\\((?:\\(s32\\)[ \\t]*)?(?P=t)[ \\t]*>[ \\t]*(?:\\(s32\\)[ \\t]*)?\\(?(?P=n)[ \\t]*\\*[ \\t]*8\\)?\\)\\s*\\{?\\s*(?:(?P=n)\\+\\+|(?P=n)[ \\t]*=[ \\t]*(?P=n)[ \\t]*\\+[ \\t]*1|(?P=n)[ \\t]*\\+=[ \\t]*1);\\s*\\}?\\s*(?P<mid>[^;{}]*?\\b(?P<f>@IDENT@)\\([ \\t]*(?P<key>[^;,(){}]+),[ \\t]*)(?P=n)(?P<post>[ \\t]*\\)(?:(?!\\b(?:do|for|while|switch|break|continue|goto)\\b)[\\s\\S])*?)\\bbreak;(?P<rest>(?:(?!\\b(?:do|for|while|switch|break|continue|goto)\\b)[\\s\\S])*?)(?:\\n[ \\t]*(?P=key)[ \\t]*=[ \\t]*0x[0-9A-Fa-f]+;)?\\s*\\}\\s*while\\s*(?P<cond>@PARENS@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^ldrh (?P<l>r[0-7]), \\[r[0-7], #0x0+\\]\\nlsrs (?P<q>r[0-7]), (?P=l), #0x0*3\\nadds (?P<c>r[0-7]), (?P=q), #0x0+\\nlsls (?P<m>r[0-7]), (?P=q), #0x0*3\\ncmp (?P=l), (?P=m)\\nble \\S+\\nadds (?P=c), (?P=q), #0x0*1$"
+        }
+      ],
+      "replace": "{lead}do {{pre}{set}\n{lead}{mid}({t} > {t} / 8 * 8) ? {t} / 8 + 1 : {t} / 8{post}goto rounded_exit;{rest}\n{lead}} while {cond};\n{lead}rounded_exit:;"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?@IDENT@[ \\t]+(?P<f>@IDENT@)\\([^;(){},]+,[ \\t]*)(?:u32|s32)(?P<nm>[ \\t]*@IDENT@)?(?P<post>[ \\t]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<c>r[0-7]), (?P<q>r[0-7]), #0x0*1\\n(?:_\\w+:\\n)?adds r1, (?P=c), #0x0+\\n(?:adds r0, r[0-7], #0x0+\\n)?bl {f}$"
+        }
+      ],
+      "replace": "{lead}u16{nm}{post}"
+    }
+  ],
+  "children": {
+    "all": "thumb_round_up_count_ternary_argument"
+  }
+}
