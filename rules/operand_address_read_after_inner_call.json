@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "operand_address_read_after_inner_call",
+  "description": "m2c takes the address a statement's operands are read through into a local before the statement, `p = M2C_FIELD(obj, s32 *, K) + *pc; f(g(obj), M2C_FIELD(p, u8 *, 1) | ..);`, where the target calls `g` first and only then loads the address (`jal g; ..; lw $v1, ..; lhu; addu; lbu; lbu`): the original wrote the address in the operands, so it is computed after the call and shared by cse. Every such local is written in place, in one child; the address then needs no saved register across `g`. Case: a 1170-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2) with two-byte operands behind its program counter: 29995 -> 29395 with the draft's calls already fitted, 51216 -> 50996 from the draft itself.",
+  "families": [
+    "operand_address_read_after_inner_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\([^;\\n]*);[ \\t]*\\n(?=[^;\\n]*?\\b(?P<g>(?!M2C_FIELD\\b)@IDENT@)\\((?:\\([^()]*\\) ?)?\\w+\\)[^\\n]*(?:\\n[^\\n]*)?(?<![\\w.>])(?P=t)\\b)",
+      "where": [
+        {
+          "asm_matches": "^jal {g}\\n[^\\n]+\\n(?:lw|lh|lhu|lb|lbu) \\$\\w+, "
+        }
+      ],
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "operand_address_read_after_inner_call"
+  }
+}
