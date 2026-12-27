@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "banked_word_halfword_draw_record",
+  "description": "Recover a two-dimensional array of draw records from fixed byte indexing by bank and entry. A bank contains 256 records of 20 bytes; the complete store run identifies three words and three distinct halfwords. Require the target stores and stack loads to confirm each field width and order. Keep the counter update and its bank reload. IDO 5.3 -O2 -mips1, 110 to 0 in an N64 draw queue helper.",
+  "families": [
+    "banked_word_halfword_draw_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]*)void\\s*\\*\\s*(?P<entry>@IDENT@)\\s*;\\s*(?P=entry)\\s*=\\s*\\(\\s*(?P<bank>@IDENT@)\\s*\\*\\s*(?:0[xX]1400|5120)\\s*\\)\\s*\\+\\s*\\(\\s*(?P<count>@IDENT@)\\s*\\[\\s*(?P=bank)\\s*\\]\\s*\\*\\s*(?:0[xX]14|20)\\s*\\)\\s*\\+\\s*(?P<table>@IDENT@)\\s*;\\s*\\*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:char|s8|u8)\\s*\\*\\s*\\)\\s*(?P=entry)\\s*\\+\\s*(?:0|0[xX]0)\\s*\\)\\s*=\\s*(?P<arg0>@PARAM0@)\\s*;\\s*\\*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:char|s8|u8)\\s*\\*\\s*\\)\\s*(?P=entry)\\s*\\+\\s*(?:4|0[xX]4)\\s*\\)\\s*=\\s*(?P<arg1>@PARAM1@)\\s*;\\s*\\*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:char|s8|u8)\\s*\\*\\s*\\)\\s*(?P=entry)\\s*\\+\\s*(?:8|0[xX]8)\\s*\\)\\s*=\\s*(?P<arg2>@PARAM2@)\\s*;\\s*\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:char|s8|u8)\\s*\\*\\s*\\)\\s*(?P=entry)\\s*\\+\\s*(?:12|0[xX][cC])\\s*\\)\\s*=\\s*(?P<arg3>@PARAM3@)\\s*;\\s*\\*\\(\\s*s16\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:char|s8|u8)\\s*\\*\\s*\\)\\s*(?P=entry)\\s*\\+\\s*(?:14|0[xX][eE])\\s*\\)\\s*=\\s*(?P<arg4>@PARAM4@)\\s*;\\s*\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:char|s8|u8)\\s*\\*\\s*\\)\\s*(?P=entry)\\s*\\+\\s*(?:16|0[xX]10)\\s*\\)\\s*=\\s*(?P<arg5>@PARAM5@)\\s*;\\s*(?P=count)\\s*\\[\\s*(?P=bank)\\s*\\]\\s*\\+=\\s*1\\s*;(?=\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "bank",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "count",
+            "type": "(?:u16|unsigned short) \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$a0, (?:0x0|0)\\((?P<row>\\$\\w+)\\)\\nsw \\$a1, 0x4\\((?P=row)\\)\\nsw \\$a2, 0x8\\((?P=row)\\)\\nsh \\$a3, 0x[Cc]\\((?P=row)\\)\\nlh (?P<fifth>\\$\\w+), 0x12\\(\\$sp\\)\\n(?:nop\\n)?sh (?P=fifth), 0x[Ee]\\((?P=row)\\)\\nlhu (?P<sixth>\\$\\w+), 0x16\\(\\$sp\\)\\n(?:nop\\n)?sh (?P=sixth), 0x10\\((?P=row)\\)$"
+        }
+      ],
+      "replace": "{indent}Record_{table} *{entry} = &{table}[{bank}][{count}[{bank}]];\n\n{indent}{entry}->word0 = {arg0};\n{indent}{entry}->word4 = {arg1};\n{indent}{entry}->word8 = {arg2};\n{indent}{entry}->halfC = {arg3};\n{indent}{entry}->halfE = {arg4};\n{indent}{entry}->half10 = {arg5};\n{indent}{count}[{bank}] += 1;"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:char|s8|u8)[ \\t]+@SAME:table@[ \\t]*\\[[ \\t]*\\][ \\t]*;",
+      "replace": "typedef struct { s32 word0, word4, word8; u16 halfC; s16 halfE; u16 half10; } Record_{same:table};\nextern Record_{same:table} {same:table}[][256];",
+      "required": true,
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "banked_word_halfword_draw_record"
+  }
+}
