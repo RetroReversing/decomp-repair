@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "pool_doubles_const",
+  "description": "The double constants of a function's own pool, which m2c declares `extern f64 D_80091220;`, declared const. The source has literals there; GCC keeps a literal's value in a register across stores and calls, and reads a plain extern again after each. `const` marks the read unchanging, so both compile alike. Only a double the target never stores to. Cases: a 630-instruction N64 skeleton walker (KMC GCC 2.7.2 -O2 -mips3), 1135 -> 735; a 939-instruction contact routine (SN GCC 2.8.1 -O2 -mips3), 7859 -> 7654.",
+  "families": [
+    "pool_doubles_const"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "ldc1",
+        "l.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<type>f64|double)(?P<rest>[ \\t]+(?P<g>D_[0-9A-Fa-f]+)[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bs(?:dc1|wc1|\\.d|w)\\b[^\\n]*%lo\\({g}(?:\\+\\w+)?\\))[\\s\\S]"
+        }
+      ],
+      "replace": "{lead}const {type}{rest}"
+    }
+  ],
+  "children": {
+    "all": "pool_doubles_const"
+  }
+}
