@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "clamped_count_chained_unsigned_halfword",
-  "description": "In a chained store of a clamped byte count to a signed halfword and the original byte field, use the unsigned view of the halfword to retain the target copy into the subsequent byte store. Require a byte input reduced by a positive constant and clamped at zero, the signed halfword pointer, and the matching halfword store followed by a byte copy in the target. IDO 5.3 -O2 -mips1, 20 to 0 after ordinary store chaining and local declaration order in an N64 state handler.",
+  "description": "In a chained store of a clamped byte count to a signed halfword and the original byte field, use the unsigned view of the halfword to retain the target copy into the subsequent byte store. Require a byte input reduced by a positive constant and clamped at zero, the signed halfword pointer, and the matching halfword store followed by a byte copy in the target. IDO 5.3 -O2 -mips1, 20 to 0 after ordinary store chaining and local declaration order in an N64 state handler. Also use the unsigned view when an existing chained assignment stores one nonnegative immediate through both widths in the target.",
   "families": [
     "clamped_count_chained_unsigned_halfword"
   ],
@@ -34,6 +34,28 @@
         {
           "asm_matches": "^lw (?P<home>\\$\\w+), 0x[0-9a-fA-F]+\\(\\$sp\\)\\nlui (?P<g>\\$\\w+), [^\\n]+\\nsh (?P<value>\\$s\\d), (?P<h>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=home)\\)\\nlw (?P=g), [^\\n]*\\((?P=g)\\)\\n(?:move (?P<move>\\$\\w+), (?P=value)|or (?P<or>\\$\\w+), (?P=value), \\$zero)\\nsb (?(move)(?P=move)|(?P=or)), 0x[0-9a-fA-F]+\\((?P=g)\\)$",
           "holds": "h == index * 2"
+        }
+      ],
+      "replace": "{before}((u16 *){p})[{index}]{after}"
+    },
+    {
+      "match": "^(?P<before>[ \\t]*(?P<base>@IDENT@)\\s*->\\s*(?P<member>@IDENT@)\\s*=\\s*)(?P<p>@IDENT@)\\s*\\[\\s*(?P<index>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\](?P<after>\\s*=\\s*(?P<literal>(?:0[xX](?:[0-9a-fA-F]|[0-9a-fA-F]{2})|0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5]))\\s*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "member",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s16|short|signed[ \\t]+short)[ \\t]*\\*[ \\t]*{p}[ \\t]*=[ \\t]*{base}[ \\t]*->[ \\t]*[A-Za-z_][A-Za-z_0-9]*[ \\t]*;[ \\t]*$"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<value>\\$\\w+), \\$zero, (?P<imm>(?:0[xX](?:[0-9a-fA-F]|[0-9a-fA-F]{2})|0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5]))\\nsh (?P=value), (?P<h>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\(\\$\\w+\\)\\nlw (?!(?P=value)\\b)(?P<dst>\\$\\w+), (?:0x0|0)?\\(\\$\\w+\\)\\nlui (?!(?P=dst)\\b|(?P=value)\\b)\\$\\w+, [^\\n]+\\nsb (?P=value), (?:0[xX][0-9a-fA-F]+|[0-9]+)\\((?P=dst)\\)$",
+          "holds": "h == index * 2 && imm == literal"
         }
       ],
       "replace": "{before}((u16 *){p})[{index}]{after}"
