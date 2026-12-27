@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "kmc_or_zero_assign_reuse_var",
+  "description": "When m2c emits `((var != 0) || (var = 0, (expr != 0)))`, KMC GCC 2.7.2 -O2 -g keeps `var` live across `expr` in `$v1` and puts `nop` in the `beqz` delay slot. Rewriting the right-hand side to `((var = expr) != 0 && (var = 0, 1))` reuses `$v0` for both `var` and `expr` and emits `move $v0, $zero` in the delay slot (`rampage2` `func_80022C44`: 215 -> 0).",
+  "families": [
+    "kmc_or_zero_assign_reuse_var"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<var>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\|\\|\\s*\\(\\s*(?P=var)\\s*=\\s*0\\s*,\\s*\\(\\s*(?P<expr>[^;{}]+?)\\s*!=\\s*0\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "({var} != 0) || (({var} = {expr:strip}) != 0 && ({var} = 0, 1))"
+    }
+  ],
+  "children": {
+    "all": "kmc_or_zero_assign_reuse_var",
+    "each": {
+      "family": "kmc_or_zero_assign_reuse_var",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
