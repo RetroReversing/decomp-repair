@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "ido_guard_delay_float_narrow",
+  "families": [
+    "ido_guard_delay_float_narrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "description": "Stage a double-field to float conversion immediately before an integer guard when the target loads both halves from incoming a0 and executes the conversion in the ordinary branch delay slot. Keep the promotion on the helper-call path. Under IDO 5.3 on an N64 counter update, 720 to 65.",
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<parameter>[ \\t]*void[ \\t]*\\*[ \\t]*@PARAM0@[ \\t]*)\\Z",
+      "replace": "{parameter}",
+      "required": true,
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<prototype>^[ \\t]*(?:extern[ \\t]+)?f64[ \\t]+(?P<helper>@IDENT@)\\s*\\(\\s*f64\\s*,\\s*s32\\s*,\\s*s32\\s*\\)\\s*;)",
+      "replace": "{prototype}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "(?P<opening>\\{\\s*f64\\s+@IDENT@\\s*;\\s*f64\\s+@IDENT@\\s*;\\s*s16\\s+(?P<count>@IDENT@)\\s*;\\s*f64\\s+@IDENT@\\s*;)(?P<spacing>\\s*)(?P=count)\\s*=\\s*\\*\\(s16\\s*\\*\\)\\(\\(u8\\s*\\*\\)(?P<base>@PARAM0@)\\s*\\+\\s*(?P<count_offset>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)\\s*;(?P<guard>\\s*if\\s*\\(\\s*(?P=count)\\s*>=\\s*(?P<limit>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\{\\s*@SAME:helper@\\(\\s*)\\(f64\\)\\s*\\(f32\\)\\s*(?P<load>\\*\\(f64\\s*\\*\\)\\(\\(u8\\s*\\*\\)(?P=base)\\s*\\+\\s*(?P<load_offset>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\))(?P<args>\\s*,\\s*(?P=count)\\s*-\\s*1\\s*,\\s*\\*\\(u16\\s*\\*\\)\\(\\(u8\\s*\\*\\)\\(\\*\\(void\\s*\\*\\*\\)(?P=base)\\)\\s*\\+\\s*(?P<field_offset>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\)\\s*\\)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "(?i)\\A(?:glabel \\w+\\n)?addiu \\$sp, \\$sp, -(?:0[xX][0-9a-fA-F]+|[0-9]+)\\nsw \\$ra, (?:0[xX][0-9a-fA-F]+|[0-9]+)\\(\\$sp\\)\\nlh (?P<count_reg>\\$\\w+), (?P<count_slot>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\(\\$a0\\)\\nlwc1 (?P<double_reg>\\$f[avst]\\d+), (?P<lower>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\(\\$a0\\)\\nlwc1 (?P=double_reg)f, (?P<upper>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\(\\$a0\\)\\nslti (?P<test>\\$\\w+), (?P=count_reg), (?P<threshold>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\nbnez (?P=test), (?P<skip>\\.L\\w+)\\ncvt\\.s\\.d (?P<narrow>\\$\\w+), (?P=double_reg)\\nlw (?P<child>\\$\\w+), (?:0|0x0)?\\(\\$a0\\)\\ncvt\\.d\\.s \\$fa0, (?P=narrow)\\nlhu \\$a3, (?P<field>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=child)\\)\\nsw \\$a0, (?:0[xX][0-9a-fA-F]+|[0-9]+)\\(\\$sp\\)\\njal {same:helper}\\naddiu \\$a2, (?P=count_reg), -(?:(?:0x)?1)\\n[^\\0]*?\\n(?P=skip):$",
+          "holds": "count_slot == count_offset && lower == load_offset + 4 && upper == load_offset && threshold == limit && field == field_offset"
+        },
+        {
+          "body_around": {
+            "lacks": "\\b(?:volatile|goto|__guard_narrow)\\b|^[ \\t]*#"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "opening",
+            "word": "__guard_narrow"
+          }
+        }
+      ],
+      "replace": "{opening}\n    f32 __guard_narrow;{spacing}{count} = *(s16 *)((u8 *){base} + {count_offset});\n    __guard_narrow = (f32){load};{guard}(f64)__guard_narrow{args}"
+    }
+  ],
+  "children": {
+    "all": "ido_guard_delay_float_narrow",
+    "require_all_sites": true
+  }
+}
