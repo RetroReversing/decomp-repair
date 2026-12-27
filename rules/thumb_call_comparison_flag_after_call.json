@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_call_comparison_flag_after_call",
+  "description": "A call's comparison with zero used as an index, `X[f() == 0]`, written with the call's result in a local and the 0/1 flag assigned after the call: `{ s32 flag, r = f(); flag = 0; if (r == 0) flag = 1; X[flag]; }`. agbcc then sets the flag after the call (`movs r1, #0; cmp r0, #0; bne`), in a scratch register rather than a saved one. Case: a GBA table dispatch (agbcc -mthumb-interwork -O2), 1480 -> 0.",
+  "families": [
+    "thumb_call_comparison_flag_after_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:@IDENT@[ \\t]*=[ \\t]*)?(?!(?:if|while|for|switch|return|sizeof|else|do|case)\\b)@IDENT@(?:[ \\t]*[\\[\\(][^;{}?&|:=\\n]*?)??)\\[(?P<f>@IDENT@)\\((?P<args>[^()\\[\\]{};\\n]*)\\)[ \\t]*(?P<op>==|!=)[ \\t]*0\\](?P<tail>[^{}?&|;\\n]*);",
+      "replace": "{lead}{ s32 __flag, __ret = {f}({args}); __flag = 0; if (__ret {op} 0) __flag = 1; {head}[__flag]{tail}; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_comparison_flag_after_call"
+  }
+}

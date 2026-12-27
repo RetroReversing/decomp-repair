@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_summed_call_result_callee_u16",
+  "description": "A callee that takes nothing, declared to return a word, whose result is the first operand of a sum, `s32 f();` with `D += f() + x;`, declared `u16`. The caller has no extension for it, but agbcc then adds the operands in the other order (`adds r0, r0, r1` for `adds r1, r1, r0`). `matched_integer_prototype` does not offer it for a callee without parameters. Case: a GBA state loop (agbcc -O2), 15 -> 0.",
+  "families": [
+    "thumb_summed_call_result_callee_u16"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\(\\)(?=[ \\t]*\\+)",
+      "replace": "{f}()",
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>(?:extern[ \\t]+)?)(?:s32|int|M2C_UNK)(?P<gap>[ \\t]+)(?P<f>@SAME:f@)[ \\t]*\\((?P<args>(?:void)?)\\)[ \\t]*;",
+      "replace": "{lead}u16{gap}{f}({args});",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "thumb_summed_call_result_callee_u16"
+  }
+}
