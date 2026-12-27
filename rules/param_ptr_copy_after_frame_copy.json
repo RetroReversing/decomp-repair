@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "param_ptr_copy_after_frame_copy",
+  "description": "Renames a typed pointer parameter `T *p` to `T *p_in`, adds a local copy `T *p; p = p_in;` right after the declarations (following a frame-copy initializer like `Raw4 sp30 = D_8008EC38;`), and keeps bare `p` call arguments reading `p_in` while `p->` dereferences read the local copy, when a MIPS target copies `$a0` into one saved register and then copies that saved register into another right after a `swr` frame-copy store (`addu $s0, $a0, $zero` ... `swr ...($sp)` / `addu $s7, $s0, $zero`). Under KMC GCC 2.7.2 -O2 -g, keeping `p_in` for bare call arguments and `p` for dereferences matches the two-register split. Case: rainbow-six `func_8005DC6C` (488 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 1390 -> 0.",
+  "families": [
+    "param_ptr_copy_after_frame_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "swr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "required": true,
+      "match": "(?P<ty>(?!void\\b)@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@PARAM0@)\\b",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move)\\s+\\$s[0-7],\\s*\\$a0(?:,\\s*\\$zero)?$"
+        },
+        {
+          "asm_matches": "swr\\s+\\$\\w+,\\s*0x[0-9a-fA-F]+\\(\\$sp\\)\\s*\\n(?:addu|move)\\s+\\$s[0-7],\\s*\\$s[0-7](?:,\\s*\\$zero)?$"
+        }
+      ],
+      "replace": "{ty} *{p}_in"
+    },
+    {
+      "in": "body",
+      "companion": true,
+      "required": true,
+      "match": "^(?P<lead>[ \\t]+)(?P<last>[A-Za-z_][A-Za-z0-9_]*[ \\t]+\\**[A-Za-z_][A-Za-z0-9_]*;)[ \\t]*\\n(?=[ \\t]*\\n[ \\t]*if[ \\t]*\\()",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:if|for|while|do|switch|return|goto)\\b"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b[A-Za-z_][A-Za-z0-9_]*[ \\t]+\\**[A-Za-z_][A-Za-z0-9_]*[ \\t]*=[ \\t]*[A-Za-z_][A-Za-z0-9_]*;"
+          }
+        }
+      ],
+      "replace": "{lead}{last}\n{lead}{same:ty} *{same:p};\n\n{lead}{same:p} = {same:p}_in;"
+    },
+    {
+      "in": "body",
+      "companion": true,
+      "required": true,
+      "match": "(?<=[,( \\t])(?P<p>@PARAM0@)(?=[ \\t]*[,)])",
+      "replace": "{p}_in"
+    }
+  ],
+  "children": {
+    "all": "param_ptr_copy_after_frame_copy",
+    "require_all_sites": true
+  }
+}
