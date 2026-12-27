@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_argument_scale_compound_before",
-  "description": "An argument expression using a call-result local can update that local first if it is dead after the call. The float case moves an operation out of a call assignment. The IDO integer cases express a scaled halfword added to a locally held index as +=, or scale and offset an index as *= followed by +=. The target must use the matching shift/subtract and argument delay slot. In one 32-instruction N64 state transition under IDO 5.3 -O2 -mips1, the source scored 20 before either edit, 15 with the add, 5 with the scale and offset, and 0 with both.",
+  "description": "An argument expression using a call-result local can update that local first if it is dead after the call. The float case moves an operation out of a call assignment. The IDO integer cases express a scaled halfword added to a locally held index as +=, or scale and offset an index as *= followed by +=. The target must use the matching shift/subtract and argument delay slot. In one 32-instruction N64 state transition under IDO 5.3 -O2 -mips1, the source scored 20 before either edit, 15 with the add, 5 with the scale and offset, and 0 with both. A returned double call can also receive a float parameter updated in place by a nested float call multiplied by a local. Require the target to spill the parameter across the inner call and use add.s with the reloaded accumulator as both the first operand and destination before converting it for the final call. Case: 645 to 0 in a 65-instruction N64 scalar update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
   "families": ["call_argument_scale_compound_before"],
   "archs": ["mips"],
   "order": 900,
@@ -59,6 +59,32 @@
         }
       ],
       "replace": "{indent}{v} *= 3;\n{indent}{v} += 2;\n{indent}{callee}({v});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+\\(f32\\)[ \\t]*(?P<outer>@IDENT@)\\(\\(f64\\)[ \\t]*\\((?P<acc>@PARAM0@)[ \\t]*\\+[ \\t]*\\((?P<term>(?![^;{}\\n]*\\b(?P=acc)\\b)(?P<inner>@IDENT@)@PARENS@[ \\t]*\\*[ \\t]*(?P<scale>@IDENT@))\\)\\)\\);(?=\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "acc",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "scale",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&[ \\t(]*{acc}\\b"
+          }
+        },
+        {
+          "asm_matches": "^swc1 \\$fa0, (?P<slot>0x[0-9A-Fa-f]+)\\(\\$sp\\)$[\\s\\S]*?^lwc1 (?P<base>\\$f\\w+), (?P=slot)\\(\\$sp\\)$[\\s\\S]*?^swc1 (?P=base), (?P=slot)\\(\\$sp\\)$[\\s\\S]*?^jal {inner}\\ncvt\\.s\\.d \\$fa0, \\$f\\w+\\nlwc1 (?P<factor>\\$f\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlwc1 (?P=base), (?P=slot)\\(\\$sp\\)\\nmul\\.s (?P<product>\\$f\\w+), \\$fv0, (?P=factor)\\nadd\\.s (?P=base), (?P=base), (?P=product)\\njal {outer}\\ncvt\\.d\\.s \\$fa0, (?P=base)$"
+        }
+      ],
+      "replace": "{lead}{acc} += {term};\n{lead}return (f32) {outer}((f64) {acc});"
     }
   ],
   "children": {"all": "call_argument_scale_compound_before", "each": {"family": "call_argument_scale_compound_before", "when_sites_over": 1, "max": 6}}
