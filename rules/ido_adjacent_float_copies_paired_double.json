@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "ido_adjacent_float_copies_paired_double",
+  "description": "Recover a direct double field copy from two adjacent staged float copies when MIPS I loads and stores the high and low words of one FP register pair in that order. Preserve the two source and destination addresses, and remove the two float temporaries once they have no uses. The source and destination displacements must each be double-aligned byte offsets. Case: IDO 5.3 -O2 -mips1, 37-instruction N64 transform update, 75 to 55 in raw byte-offset C. The typed counterpart improved 75 to 35.",
+  "families": [
+    "ido_adjacent_float_copies_paired_double"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<hi>@IDENT@) = \\*\\(f32[ \\t]*\\*\\)\\((?P<src>@IDENT@) \\+ (?P<s0>0x[0-9a-fA-F]*[08])\\);\\n(?P=lead)(?P<lo>@IDENT@) = \\*\\(f32[ \\t]*\\*\\)\\((?P=src) \\+ (?P<s1>0x[0-9a-fA-F]+)\\);\\n(?P=lead)\\*\\(f32[ \\t]*\\*\\)\\((?P<dst>@IDENT@) \\+ (?P<d0>0x[0-9a-fA-F]*[08])\\) = (?P=hi);\\n(?P=lead)\\*\\(f32[ \\t]*\\*\\)\\((?P=dst) \\+ (?P<d1>0x[0-9a-fA-F]+)\\) = (?P=lo);",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]+u8[ \\t]+\\*[ \\t]*{src};[\\s\\S]*?^[ \\t]+u8[ \\t]+\\*[ \\t]*{dst};[\\s\\S]*?^[ \\t]+f32[ \\t]+{hi};\\n[ \\t]+f32[ \\t]+{lo};"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "hi",
+            "from": [
+              "lo"
+            ]
+          }
+        },
+        {
+          "number_holds": "hex(s1) == hex(s0) + 4 && hex(d1) == hex(d0) + 4"
+        },
+        {
+          "asm_matches": "^lwc1 (?P<fp>\\$f\\w+?)f, {s0}\\((?P<src_reg>\\$\\w+)\\)\\n(?:addiu [^\\n]+\\nandi [^\\n]+\\nsll [^\\n]+\\nsubu [^\\n]+\\nsll [^\\n]+\\n)?lwc1 (?P=fp), {s1}\\((?P=src_reg)\\)\\n(?:addu (?!\\$zero,)\\$\\w+, [^\\n]+\\n)?swc1 (?P=fp)f, {d0}\\((?P<dst_reg>\\$\\w+)\\)\\nswc1 (?P=fp), {d1}\\((?P=dst_reg)\\)$"
+        }
+      ],
+      "drop_unused": [
+        "hi",
+        "lo"
+      ],
+      "must_vanish": [
+        "hi",
+        "lo"
+      ],
+      "replace": "{lead}*(f64 *)({dst} + {d0}) = *(f64 *)({src} + {s0});"
+    }
+  ],
+  "children": {
+    "all": "ido_adjacent_float_copies_paired_double"
+  }
+}
