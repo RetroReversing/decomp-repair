@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "cast_add_one_to_postinc",
+  "description": "Rewrite a cast-wrapped self-increment `var = (T)(var + 1);` (where T is a scalar integer type) to `var++;`. Under KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), `D_800DD230 = (u16)(D_800DD230 + 1);`, `D_800DD230 += 1;`, and `D_800DD230 = D_800DD230 + 1;` all kept a register/scheduling mismatch (235) against the target, while `D_800DD230++;` matched exactly (0). Case: N64 Tarzan `func_80216E98` (69 instructions): 235 -> 0.",
+  "families": [
+    "cast_add_one_to_postinc",
+    "cast_add_one_to_postinc_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 350,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*\\(\\s*(?:u8|u16|u32|s8|s16|s32|unsigned\\s+(?:char|short|int)|signed\\s+(?:char|short|int)|char|short|int)\\s*\\)\\s*\\(\\s*(?P=var)\\s*\\+\\s*1\\s*\\)\\s*;",
+      "replace": "{lead}{var}++;"
+    }
+  ],
+  "children": {
+    "all": "cast_add_one_to_postinc",
+    "each": {
+      "family": "cast_add_one_to_postinc_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
