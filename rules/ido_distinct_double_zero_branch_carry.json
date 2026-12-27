@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "ido_distinct_double_zero_branch_carry",
+  "description": "Spell the double zero initializer with a float literal when an ordered sign comparison and a branch-carried excess use separate target zero pairs. The excess pair must receive the conditional difference-times-coefficient, survive the call in its own spill slots, and feed the following addition. Conversion of positive float zero to double is exact. IDO 5.3 -O2 -mips1 improved a normalized 76-instruction N64 math function from 572 to 87.",
+  "families": [
+    "ido_distinct_double_zero_branch_carry"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.d",
+        "mtc1",
+        "swc1",
+        "lwc1",
+        "mul.d",
+        "add.d",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*(?P<excess>@IDENT@)[ \\t]*=[ \\t]*)0\\.0(?P<tail>;\\s*if[ \\t]*\\([ \\t]*(?P<limit>@IDENT@)[ \\t]*<[ \\t]*\\((?P<abs>@PARAM0@[ \\t]*<[ \\t]*0\\.0[ \\t]*\\?[ \\t]*-@PARAM0@[ \\t]*:[ \\t]*@PARAM0@)\\)\\)[ \\t]*\\{\\s*(?P=excess)[ \\t]*=[ \\t]*\\(\\((?P=abs)\\)[ \\t]*-[ \\t]*@IDENT@\\)[ \\t]*\\*[ \\t]*@IDENT@;\\s*@PARAM0@[ \\t]*=[ \\t]*(?P=limit);\\s*\\}\\s*(?P<result>@IDENT@)[ \\t]*=[ \\t]*@IDENT@\\([^;\\n]+\\);\\s*return[ \\t]+[^;\\n]*\\b(?P=result)[^;\\n]*\\+[ \\t]*(?P=excess)[ \\t]*\\)[^;\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "excess",
+            "type": "f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "result",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<cmp>\\$f\\w+)f\\n(?:mul\\.d \\$fa0, \\$fa0, \\$f\\w+\\n)?mtc1 \\$zero, (?P=cmp)\\naddiu \\$sp, \\$sp, [^\\n]+\\nmtc1 \\$zero, (?!(?P=cmp)f)(?P<excess>\\$f\\w+)f\\nmtc1 \\$zero, (?P=excess)\\nc\\.lt\\.d \\$fa0, (?P=cmp)\\n[\\s\\S]*?^c\\.lt\\.d (?P<limit>\\$f\\w+), (?P<absolute>\\$f\\w+)\\nnop\\nbc1f (?P<join>\\.L\\w+)\\nnop\\nc\\.lt\\.d \\$fa0, (?P=cmp)\\n[\\s\\S]*?^sub\\.d (?P<delta>\\$f\\w+), (?P=absolute), \\$f\\w+\\nmul\\.d (?P=excess), (?P=delta), \\$f\\w+\\nmov\\.d \\$fa0, (?P=limit)\\n(?P=join):\\nc\\.lt\\.d \\$fa0, (?P=cmp)\\n[\\s\\S]*?^swc1 (?P=excess)f, (?P<high>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\nswc1 (?P=excess), (?P<low>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\ncvt\\.d\\.s \\$f\\w+, \\$f\\w+\\nmul\\.d \\$f\\w+, \\$f\\w+, \\$f\\w+\\njal \\w+\\ncvt\\.s\\.d \\$fa0, \\$f\\w+\\n[^\\n]+\\n[^\\n]+\\nlwc1 (?P=excess)f, (?P=high)\\(\\$sp\\)\\nsub\\.s \\$f\\w+, \\$f\\w+, \\$fv0\\nlwc1 (?P=excess), (?P=low)\\(\\$sp\\)\\n[\\s\\S]*?^add\\.d \\$f\\w+, \\$f\\w+, (?P=excess)$"
+        }
+      ],
+      "replace": "{head}0.0f{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_distinct_double_zero_branch_carry"
+  }
+}
