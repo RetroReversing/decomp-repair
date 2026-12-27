@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "member_element_pointer_in_two_steps",
+  "description": "A pointer to an element of an array member, `T *p = &a->arr[i];`, computed in two steps in the pointer itself: `T *p = (T *) (i * sizeof(T) + (u32) a); p = ((A *) p)->arr;`. The member's offset is then added last, in the pointer's own register (`addu $a2, $s0, $s4; addiu $a2, $a2, 0x1A8`). With the subscript GCC 2.8.1 reduces the whole address in the loop to a second induction variable, which also changes the frame. The index comes first in the sum; with the base first the `addu` has its operands the other way round (5 instead of 0). Case: a 95-instruction N64 path test (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), 3022 -> 0.",
+  "families": [
+    "member_element_pointer_in_two_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<decl>@IDENT@[ \\t]*\\*[ \\t]*)?(?P<p>@IDENT@)[ \\t]*=[ \\t]*&(?P<a>@IDENT@)->(?P<m>@IDENT@)\\[(?P<i>@IDENT@)\\];(?!\\s*(?:struct\\s+)?@IDENT@(?:[ \\t]+|[ \\t]*\\*+[ \\t]*)@IDENT@[ \\t]*[;=,\\[])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?P<at>\\w+) \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "a",
+            "member": "m",
+            "type": "(?P<et>\\w+) \\[[^\\]]*\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<r>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:[^\\n]+\\n)?addiu (?P=r), (?P=r), \\w+$"
+        }
+      ],
+      "replace": "{lead}{decl}{p} = ({type_of:et} *) ({i} * sizeof({type_of:et}) + (u32) {a});\n{lead}{p} = (({type_of:at} *) {p})->{m};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "member_element_pointer_in_two_steps",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
