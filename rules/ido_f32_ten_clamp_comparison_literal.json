@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ido_f32_ten_clamp_comparison_literal",
+  "description": "Use integer 10 in a magnitude comparison whose operand is already f32 when the target loads +10.0f separately for the comparison and positive clamp result. Ten is exactly representable in f32, and the comparison therefore retains the same value and type. IDO 5.3 -O2 -mips1 improved a normalized 113-instruction N64 helper from 833 to 308.",
+  "families": [
+    "ido_f32_ten_clamp_comparison_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s",
+        "cvt.s.d",
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*if[ \\t]*\\(\\([ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*0\\.0f[ \\t]*\\?[ \\t]*-(?P=x)[ \\t]*:[ \\t]*(?P=x)[ \\t]*\\)[ \\t]*>[ \\t]*)10\\.0f(?P<tail>[ \\t]*\\)[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*>=[ \\t]*0\\.0f[ \\t]*\\)[ \\t]*\\{\\s*(?P<out>@IDENT@)[ \\t]*=[ \\t]*10\\.0f;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=out)[ \\t]*=[ \\t]*-10\\.0f;\\s*\\}\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "out",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<zero>\\$f\\w+)\\nmul\\.d (?P<product>\\$f\\w+), \\$f\\w+, \\$f\\w+\\nlui \\$at, \\(0x41200000 >> 16\\)\\nmtc1 \\$at, (?P<ten>\\$f\\w+)\\nlui \\$v0, %hi\\(\\w+\\)\\ncvt\\.s\\.d (?P<value>\\$f\\w+), (?P=product)\\nc\\.lt\\.s (?P=value), (?P=zero)\\nmov\\.s (?P<out>\\$f\\w+), (?P=value)\\nbc1f (?P<positive>\\.L\\w+)\\nnop\\nb (?P<compare>\\.L\\w+)\\nneg\\.s (?P<magnitude>\\$f\\w+), (?P=value)\\n(?P=positive):\\nmov\\.s (?P=magnitude), (?P=value)\\n(?P=compare):\\nc\\.lt\\.s (?P=ten), (?P=magnitude)\\nnop\\nbc1f (?P<done>\\.L\\w+)\\nnop\\nc\\.le\\.s (?P=zero), (?P=value)\\nlui \\$at, \\(0x[Cc]1200000 >> 16\\)\\nbc1f (?P<negative>\\.L\\w+)\\nnop\\nlui \\$at, \\(0x41200000 >> 16\\)\\nmtc1 \\$at, (?P=out)\\nb (?P=done)\\nnop\\n(?P=negative):\\nmtc1 \\$at, (?P=out)\\nnop\\n(?P=done):$"
+        }
+      ],
+      "replace": "{head}10{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_f32_ten_clamp_comparison_literal"
+  }
+}
