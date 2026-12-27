@@ -8,7 +8,7 @@
     "mips"
   ],
   "order": 66,
-  "description": "Write the later clamp comparison and zero store with float literals where IDO materializes a fresh double zero pair after an earlier double sign test. The compared and assigned field is double, so both literals still denote the same double zero. The target must compare the reloaded pair against the later zero and store that zero into the same member. The existing distinct-double-zero return rule covers an early return instead. Case: a 59-instruction N64 state update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 700 to 0 after correcting the call and sharing the flags base pointer.",
+  "description": "Write the later clamp comparison and zero store with float literals where IDO materializes a fresh double zero pair after an earlier double sign test. The compared and assigned field is double, so both literals still denote the same double zero. The target must compare the reloaded pair against the later zero and store that zero into the same member. The existing distinct-double-zero return rule covers an early return instead. Case: a 59-instruction N64 state update (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), 700 to 0 after correcting the call and sharing the flags base pointer. Also spell both late zero comparisons as float literals when an ordered pair of comparisons shares a later zero register distinct from the original one. IDO 5.3 -O2 -mips1, 380 to 0 on a 43-instruction arithmetic wrapper.",
   "gate": [
     {
       "asm_has": [
@@ -54,6 +54,32 @@
         }
       ],
       "replace": "{head}0.0f{mid}0.0f"
+    },
+    {
+      "match": "(?P<head>^[ \\t]*if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<tail_arg>@PARAM3@)[ \\t]*==[ \\t]*)0\\.0(?P<mid>[ \\t]*\\)[ \\t]*&&[ \\t]*\\([ \\t]*(?P<head_arg>@PARAM0@)[ \\t]*!=[ \\t]*)0\\.0(?P<end>[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "tail_arg",
+            "type": "f64|double"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "head_arg",
+            "type": "f64|double"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*if[ \\t]*\\([ \\t]*{head_arg}[ \\t]*==[ \\t]*0\\.0[ \\t]*\\)"
+          }
+        },
+        {
+          "asm_matches": "^mtc1 \\$zero, (?P<early>\\$f\\w+)f\\nmtc1 \\$zero, (?P=early)\\n[^\\n]+\\nc\\.eq\\.d \\$fa0, (?P=early)$[\\s\\S]*?^mtc1 \\$zero, (?!(?P=early)f)(?P<late>\\$f\\w+)f\\nmtc1 \\$zero, (?P=late)\\nlwc1 (?P<last>\\$f\\w+), 0x1[cC]\\(\\$sp\\)\\nnop\\nc\\.eq\\.d (?P=last), (?P=late)\\nnop\\nbc1f (?P<end>\\.L\\w+)\\nnop\\nc\\.eq\\.d \\$fa0, (?P=late)\\nlui \\$at, [^\\n]+\\nbc1t (?P=end)\\nnop$"
+        }
+      ],
+      "replace": "{head}0.0f{mid}0.0f{end}"
     }
   ],
   "children": {
