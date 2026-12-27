@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_float_div_two_int",
-  "description": "Rewrite float/double division by `2.0f`/`2.0` (`/ 2.0f`, `/ 2.0`) to integer `2` (`/ 2`), and any sibling `2.0f` argument in the same call to `2`, when the target assembly contains `div.s` or `div.d`. Under IDO 5.3/7.1 `-O2`, `cfe` folds `x / 2.0f` and `x / 2.0` into `x * 0.5f`/`x * 0.5`, whereas `x / 2` preserves `div.s`/`div.d` and writing a sibling `2.0f` argument as `2` lets `uopt` CSE both into one constant register. Matched `func_802C1CE4` (866 -> 0 under `ido-5.3 -O2 -mips2`) and `func_80304D80` (5076 -> 3554 alone, 0 with `ido_double_two_int` under `ido-7.1 -O2 -mips2`) in `aero-fighters-assaul`.",
+  "description": "Rewrite float/double division by `2.0f`/`2.0` (`/ 2.0f`, `/ 2.0`) to integer `2` (`/ 2`), and any sibling `2.0f` argument in the same call to `2`, when the target assembly contains `div.s` or `div.d`. Under IDO 5.3/7.1 `-O2`, `cfe` folds `x / 2.0f` and `x / 2.0` into `x * 0.5f`/`x * 0.5`, whereas `x / 2` preserves `div.s`/`div.d` and writing a sibling `2.0f` argument as `2` lets `uopt` CSE both into one constant register. Matched `func_802C1CE4` (866 -> 0 under `ido-5.3 -O2 -mips2`) and `func_80304D80` (5076 -> 3554 alone, 0 with `ido_double_two_int` under `ido-7.1 -O2 -mips2`) in `aero-fighters-assaul`. A single-precision field access divided by the float literal 8.0f can use integer 8. Require a field of type f32 or float and a target that materializes 8.0 in a floating-point register used by div.s. IDO 5.3 -O2 -mips1, 990 to 0 for an 89-instruction N64 movement clamp. A local integer divisor still folded to reciprocal multiplication.",
   "families": [
     "ido_float_div_two_int",
     "ido_float_div_two_int_one"
@@ -30,6 +30,15 @@
     {
       "match": "(?P<before>/\\s*)2\\.0[fF]?(?![0-9a-zA-Z_.])",
       "replace": "{before}2"
+    },
+    {
+      "match": "(?P<prefix>\\bM2C_FIELD\\([ \\t]*[^,;\\n]+,[ \\t]*(?:f32|float)[ \\t]*\\*[ \\t]*,[^;\\n,()]+\\)[ \\t]*/[ \\t]*)8\\.0[fF](?![0-9a-zA-Z_.])",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<raw>\\$\\w+), (?:0x4100|16640|\\(0x41000000 >> 16\\))\\nmtc1 (?P=raw), (?P<factor>\\$\\w+)\\nlwc1 (?!(?P=factor),)[^\\n]+\\nlui [^\\n]+\\ndiv\\.s \\$\\w+, \\$\\w+, (?P=factor)$"
+        }
+      ],
+      "replace": "{prefix}8"
     }
   ],
   "children": {
