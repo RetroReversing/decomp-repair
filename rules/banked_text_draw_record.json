@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "banked_text_draw_record",
+  "description": "Recover the banked 20-byte draw record when its first word is a text cursor pointer. The raw draft casts the pointer to a word, stores the five numeric fields, copies text, advances the cursor by the string length plus its terminator, and increments the bank count. Require that complete body, the cursor and bank declarations, and the exact target store widths and fifth and sixth stack loads. Preserve the format argument and retype the text and length declarations. A 64-instruction N64 text renderer on IDO 5.3 -O2 -mips1, 525 to 0.",
+  "families": [
+    "banked_text_draw_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)void\\s*\\*\\s*(?P<entry>@IDENT@)\\s*;\\s*(?P=entry)\\s*=\\s*\\(\\s*(?P<bank>@IDENT@)\\s*\\*\\s*(?:0[xX]1400|5120)\\s*\\)\\s*\\+\\s*\\(\\s*\\(\\s*u16\\s*\\)\\s*(?P<count>@IDENT@)\\s*\\[\\s*(?P=bank)\\s*\\]\\s*\\*\\s*(?:0[xX]14|20)\\s*\\)\\s*\\+\\s*(?P<table>@IDENT@)\\s*;\\s*M2C_FIELD\\(\\s*(?P=entry)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:0|0[xX]0)\\s*\\)\\s*=\\s*\\(\\s*s32\\s*\\)\\s*(?P<cursor>@IDENT@)\\s*;\\s*M2C_FIELD\\(\\s*(?P=entry)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:4|0[xX]4)\\s*\\)\\s*=\\s*(?P<a1>@PARAM1@)\\s*;\\s*M2C_FIELD\\(\\s*(?P=entry)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?:8|0[xX]8)\\s*\\)\\s*=\\s*(?P<a2>@PARAM2@)\\s*;\\s*M2C_FIELD\\(\\s*(?P=entry)\\s*,\\s*[su]16\\s*\\*\\s*,\\s*(?:12|0[xX][cC])\\s*\\)\\s*=\\s*(?P<a3>@PARAM3@)\\s*;\\s*M2C_FIELD\\(\\s*(?P=entry)\\s*,\\s*s16\\s*\\*\\s*,\\s*(?:14|0[xX][eE])\\s*\\)\\s*=\\s*(?P<a4>@PARAM4@)\\s*;\\s*M2C_FIELD\\(\\s*(?P=entry)\\s*,\\s*u16\\s*\\*\\s*,\\s*(?:16|0[xX]10)\\s*\\)\\s*=\\s*(?P<a5>@PARAM5@)\\s*;\\s*(?P<copy>sprintf\\(\\s*(?P=cursor)\\s*,\\s*[^,;\\n]*?,\\s*(?P<a0>@PARAM0@)\\s*\\)\\s*;)\\s*(?P=cursor)\\s*=\\s*(?P=cursor)\\s*\\+\\s*strlen\\(\\s*(?P=a0)\\s*\\)\\s*\\+\\s*1\\s*;\\s*(?P<count_store>(?P=count)\\s*\\[\\s*(?P=bank)\\s*\\])\\s*=\\s*\\(\\s*u16\\s*\\)\\s*(?P=count_store)\\s*\\+\\s*1\\s*;(?=\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "bank",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "count",
+            "type": "(?:s16|short) \\[\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "cursor",
+            "type": "char \\*"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, (?:0x0|0)\\((?P<record>\\$\\w+)\\)\\nlw \\$\\w+, 0x1[Cc]\\(\\$sp\\)\\n(?:move|or) [^\\n]+\\n(?:move|or) [^\\n]+\\nsw \\$\\w+, 0x4\\((?P=record)\\)\\nlw \\$\\w+, 0x20\\(\\$sp\\)\\nsh \\$a3, 0x[Cc]\\((?P=record)\\)\\nsw \\$\\w+, 0x8\\((?P=record)\\)\\nlh (?P<color>\\$\\w+), 0x2[Aa]\\(\\$sp\\)\\nlui \\$a1, [^\\n]+\\nsh (?P=color), 0x[Ee]\\((?P=record)\\)\\nlhu (?P<alpha>\\$\\w+), 0x2[Ee]\\(\\$sp\\)\\naddiu \\$a1, \\$a1, [^\\n]+\\nsh (?P=alpha), 0x10\\((?P=record)\\)$"
+        }
+      ],
+      "replace": "{i}TextRecord_{table} *{entry} = &{table}[{bank}][{count}[{bank}]];\n\n{i}{entry}->text = {cursor};\n{i}{entry}->x = {a1};\n{i}{entry}->y = {a2};\n{i}{entry}->layer = {a3};\n{i}{entry}->color = {a4};\n{i}{entry}->alpha = {a5};\n{i}{copy}\n{i}{cursor} += strlen({a0}) + 1;\n{i}{count_store} += 1;"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:char|s8|u8)[ \\t]+@SAME:table@[ \\t]*\\[[ \\t]*\\][ \\t]*;",
+      "replace": "typedef struct { char *text; s32 x, y; u16 layer; s16 color; u16 alpha; } TextRecord_{same:table};\nextern TextRecord_{same:table} {same:table}[][256];",
+      "required": true,
+      "companion": true
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:s16|short)[ \\t]+@SAME:count@[ \\t]*\\[[ \\t]*\\][ \\t]*;",
+      "replace": "extern u16 {same:count}[];",
+      "required": true,
+      "companion": true
+    },
+    {
+      "in": "declarations",
+      "match": "\\b(?:int|s32)\\s+strlen\\(\\s*char\\s*\\*\\s*(?:@IDENT@)?\\s*\\)\\s*;",
+      "replace": "unsigned int strlen(const char *);",
+      "required": true,
+      "companion": true
+    },
+    {
+      "in": "signature",
+      "match": "(?:s8|char)\\s*\\*\\s*@SAME:a0@\\s*,\\s*s32\\s+@SAME:a1@\\s*,\\s*s32\\s+@SAME:a2@\\s*,\\s*[su]16\\s+@SAME:a3@\\s*,\\s*s16\\s+@SAME:a4@\\s*,\\s*u16\\s+@SAME:a5@\\b",
+      "replace": "const char *{same:a0}, s32 {same:a1}, s32 {same:a2}, u16 {same:a3}, s16 {same:a4}, u16 {same:a5}",
+      "required": true,
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "banked_text_draw_record"
+  }
+}
