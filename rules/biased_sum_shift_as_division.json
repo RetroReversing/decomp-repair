@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "biased_sum_shift_as_division",
+  "description": "m2c's signed division of a sum by 0x100 written out as two biased sums, `t = E; v = t + C; if (v < 0) { v = t + C2; } L = v >> 8;` where C ends in 00 and C2 is the same word ending in FF, written back as the division of the sum, `t = E; v = (E) + C; L = v / 0x100;`, so the quotient's destination address is loaded before the sign test, as agbcc does (`adds r0, r1, r3; ldr r3, =L; cmp r0, #0; bge`). Only when E has no call, assignment or increment, since it is written twice. GBA agbcc -mthumb-interwork -O2, a zoom clamp: 2080 -> 0.",
+  "families": [
+    "biased_sum_shift_as_division"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "asrs",
+        "asr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<temp>@IDENT@)\\s*=\\s*(?P<expr>(?![^;\\n]*(?:\\+\\+|--|=|\\w\\())[^;\\n]+?);[ \\t]*\\n[ \\t]*(?P<var>@IDENT@)\\s*=\\s*(?P=temp)\\s*\\+\\s*(?P<high>0x[0-9A-Fa-f]*)00\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*(?P=temp)\\s*\\+\\s*(?P=high)(?:FF|ff)\\s*;\\s*\\}[ \\t]*\\n[ \\t]*(?P<dest>[^;{}=\\n]+?)\\s*=\\s*(?:\\(\\s*s(?:16|32)\\s*\\)\\s*)?\\(?\\s*(?P=var)\\s*>>\\s*(?:8|0x8)\\b\\s*\\)?\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{temp} = {expr:strip};\n{lead}{var} = ({expr:strip}) + {high}00;\n{lead}{dest} = {var} / 0x100;"
+    }
+  ],
+  "children": {
+    "all": "biased_sum_shift_as_division"
+  }
+}
