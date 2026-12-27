@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "ido_global_member_step_first_carrier",
+  "families": [
+    "ido_global_member_step_first_carrier"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "description": "Use the existing plain state-record pointer for the first child publication and unsigned decrement, retaining the later state reload. Require the same record type for the global and the local and a linked target that uses its first carrier for both member accesses. IDO 5.3 on an N64 state update, 72 to 2.",
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<record>\\btypedef\\s+struct\\s+@IDENT@\\s*\\{\\s*void\\s*\\(\\s*\\*\\s*@IDENT@\\s*\\)\\s*\\(\\s*void\\s*\\)\\s*;\\s*u8\\s+@IDENT@\\s*\\[\\s*(?:0x8|8)\\s*\\]\\s*;\\s*(?P<child_type>@IDENT@)\\s*\\*\\s*(?P<member>@IDENT@)\\s*;\\s*u8\\s+@IDENT@\\s*\\[\\s*(?:0[xX][cC]|12)\\s*\\]\\s*;\\s*u32\\s+(?P<counter>@IDENT@)\\s*;\\s*@BODY@\\}\\s*(?P<state_type>@IDENT@)\\s*;)",
+      "replace": "{record}",
+      "required": true,
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<global>^[ \\t]*extern[ \\t]+@SAME:state_type@[ \\t]*\\*[ \\t]*(?P<state>D_[0-9A-Fa-f]{8})[ \\t]*;)",
+      "replace": "{global}",
+      "required": true,
+      "present": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<global_child>^[ \\t]*extern[ \\t]+@SAME:child_type@[ \\t]*\\*[ \\t]*(?P<child>D_[0-9A-Fa-f]{8})[ \\t]*;)",
+      "replace": "{global_child}",
+      "required": true,
+      "present": true
+    },
+    {
+      "match": "(?P<prefix>\\{\\s*char\\s+@IDENT@\\s*\\[\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*\\]\\s*;\\s*@SAME:state_type@\\s*\\*\\s*(?P<local>@IDENT@)\\s*;\\s*s32\\s+(?P<test>@IDENT@)\\s*;\\s*s32\\s+@IDENT@\\s*;[ \\t]*\\n[ \\t]*\\n)(?P<i>[ \\t]*)@SAME:child@\\s*=\\s*@SAME:state@->@SAME:member@\\s*;\\n(?P=i)@SAME:state@->@SAME:counter@\\s*-=\\s*(?P<step>(?:0[xX][0-9A-Fa-f]+|\\d+))(?P<suffix>[uU])\\s*;\\n(?P=i)(?P=local)\\s*=\\s*@SAME:state@\\s*;(?=\\s*(?P=test)\\s*=\\s*\\(s32\\)\\s*(?P=local)->@SAME:counter@\\s*;\\s*if\\s*\\(\\s*(?P=test)\\s*<\\s*0\\s*\\))",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\b(?:goto|volatile)\\b|^[ \\t]*#|&[ \\t]*{local}\\b"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<slot>\\$\\w+), %hi\\({same:state}\\)\\naddiu (?P=slot), (?P=slot), %lo\\({same:state}\\)\\nlw (?P<carrier>\\$\\w+), (?:0x0|0)?\\((?P=slot)\\)\\naddiu \\$sp, \\$sp, -(?:0x[0-9a-fA-F]+|\\d+)\\nsw \\$ra, (?:0x[0-9a-fA-F]+|\\d+)\\(\\$sp\\)\\nlw (?P<published>\\$\\w+), (?:0[xX][cC]|12)\\((?P=carrier)\\)\\nlui (?P<child_slot>\\$\\w+), %hi\\({same:child}\\)\\nsw (?P=published), %lo\\({same:child}\\)\\((?P=child_slot)\\)\\nlw (?P<value>\\$\\w+), (?:0x1[cC]|28)\\((?P=carrier)\\)\\n(?:(?!(?:addiu (?P=slot),|addiu (?P=carrier),|addiu (?P=value),))addiu \\$a1, \\$zero, (?:0x[0-9a-fA-F]+|\\d+)\\n)?addiu (?P<decremented>\\$\\w+), (?P=value), -(?P<magnitude>(?:0x[0-9a-fA-F]+|\\d+))\\nsw (?P=decremented), (?:0x1[cC]|28)\\((?P=carrier)\\)\\nlw (?P<reloaded>\\$\\w+), (?:0x0|0)?\\((?P=slot)\\)\\n(?:nop\\n)?lw (?P<test_reg>\\$\\w+), (?:0x1[cC]|28)\\((?P=reloaded)\\)\\n(?:nop\\n)?bgez (?P=test_reg), \\.L\\w+$",
+          "holds": "magnitude == step"
+        }
+      ],
+      "replace": "{prefix}{i}{local} = {same:state};\n{i}{same:child} = {local}->{same:member};\n{i}{local}->{same:counter} -= {step}{suffix};\n{i}{local} = {same:state};"
+    }
+  ],
+  "children": {
+    "all": "ido_global_member_step_first_carrier",
+    "require_all_sites": true
+  }
+}
