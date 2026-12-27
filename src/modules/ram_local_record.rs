@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use super::csource::find;
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{finditer, group, re, Edit};
-use super::{cs, ram_address_symbol_inline, RustRepairMeta};
+use super::{carried_store_arms_repairs, cs, ram_address_symbol_inline, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "ram_local_record",
@@ -133,9 +133,9 @@ fn held(source: &[char], clean: &[char], opening: usize, end: usize) -> Option<H
             let next = tail.trim_start();
             // Written again, stepped or its address taken: not one constant.
             if next.starts_with("++") || next.starts_with("--") || head.trim_end().ends_with("++") || head.trim_end().ends_with("--")
-                || (next.starts_with('=') && !next.starts_with("=="))
+                || (next.starts_with('=') && !next.starts_with("==") && !head.trim_end().ends_with('*'))
                 || re(r"(?:^|[(,=;{]|return)\s*&\s*$").search(&clean[opening..at], 0).is_some()
-                || re(r"^\s*(?:[-+*/%&|^]|<<|>>)=").search(&clean[after..end], 0).is_some()
+                || (!head.trim_end().ends_with('*') && re(r"^\s*(?:[-+*/%&|^]|<<|>>)=").search(&clean[after..end], 0).is_some())
             {
                 continue 'local;
             }
@@ -162,7 +162,7 @@ fn held(source: &[char], clean: &[char], opening: usize, end: usize) -> Option<H
                 (at, after + k[1]?, literal(&text(group(&clean[after..end], &k, 1)))? * unit, access)
             } else if next.starts_with('[') || next.starts_with("->") || next.starts_with('.') {
                 continue 'local;
-            } else if let Some(star) = re(r"(?:^|[(,=;{?:!&|+\-*/<>]|return)\s*(\*)\s*$").search(before, 0) {
+            } else if let Some(star) = re(r"(?:^|[(,=;{?:!&|+\-*/<>~^]|return)\s*(\*)\s*$").search(before, 0) {
                 let Some(access) = element else { continue 'local };
                 (opening + star[2]?, after, 0, access)
             } else {
@@ -334,10 +334,43 @@ fn literal_inlined(source: &[char], name: &[char]) -> Option<Vec<char>> {
     None
 }
 
+/// Records whose only member is at offset 0, written as plain words (`extern u16 D_03000D1C;`); with `volatile`, the
+/// ones an `if` tests are declared so: the game re-read them after its compare.
+fn scalars(source: &[char], made: &BTreeMap<u32, BTreeMap<u32, (u32, bool)>>, volatile: bool) -> Option<Vec<char>> {
+    let mut out = text(source);
+    for (&address, members) in made {
+        let (&offset, &(width, signed)) = members.iter().next()?;
+        if members.len() != 1 || offset != 0 {
+            return None;
+        }
+        let symbol = format!("D_{address:08X}");
+        let tested = re(&format!(r"\bif\s*\(\s*{symbol}\.unk0\b")).search(&cs(&out), 0).is_some();
+        let kind = format!("{}{}{}", if volatile && tested { "volatile " } else { "" }, if signed { "s" } else { "u" }, width * 8);
+        out = out.replace(&declaration(address, members), &format!("extern {kind} {symbol};\n"));
+        out = out.replace(&format!("{symbol}.unk0"), &symbol);
+    }
+    Some(cs(&out))
+}
+
+/// The game of pointer locals that are plain words: the words, the ones an `if` tests volatile, and each of those with a
+/// value both arms store carried into the arms (`D = D - 1; ... else D = 3;`), which pays off only on the volatile one.
+fn words(source: &[char], name: &[char], made: &BTreeMap<u32, BTreeMap<u32, (u32, bool)>>) -> Vec<Vec<char>> {
+    let Some(plain) = scalars(source, made, false) else {
+        return vec![];
+    };
+    let mut out = vec![plain];
+    if let Some(volatile) = scalars(source, made, true) {
+        out.extend(carried_store_arms_repairs::variants(&volatile, name).unwrap_or_default().into_iter().take(2).map(|(_, t)| t));
+        out.push(volatile);
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some((record, made)) = records(source, name) else {
         return vec![];
     };
+    let word_children = words(&record, name, &made);
     let named = ram_address_symbol_inline::variants(&record, name).into_iter().next().map(|(_, t)| t);
     let mut out = vec![record.clone()];
     out.extend(named.clone());
@@ -358,6 +391,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         full = next;
     }
     out.push(full);
+    out.extend(word_children);
     let mut seen: Vec<Vec<char>> = vec![];
     for child in out {
         if !seen.contains(&child) {
@@ -404,6 +438,12 @@ mod tests {
         assert!(full.contains("D_03005960.unk2 += D_03005960.unk0;") && full.contains("t = D_03005960.unk2 >> 2;"), "{full}");
         assert!(full.contains("D_03005960.unk0 = 0;"), "{full}");
         assert!(!full.contains("sum") && !full.contains(" z"), "{full}");
+    }
+
+    #[test]
+    fn opens_word_pointers_and_marks_the_tested_one_volatile() {
+        let out = children("void f(u16 k) {\n    u16 *p;\n    u16 *q;\n    u16 v;\n\n    p = (u16 *)0x03000D20;\n    q = (u16 *)0x03000D24;\n    *q = ~*p;\n    if (*p != 0) {\n        v = *p - 1;\n    } else {\n        *q = k;\n        v = 3;\n    }\n    *p = v;\n}\n");
+        assert!(out.iter().any(|c| c.contains("extern volatile u16 D_03000D20;") && c.contains("extern u16 D_03000D24;") && c.contains("D_03000D20 = D_03000D20 - 1;")), "{out:#?}");
     }
 
     #[test]
