@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "thumb_global_plus_scaled_element",
+  "description": "A shifted global array element plus a global (`(A[i] << 4) + G`): the global first and the element multiplied (`G + A[i] * 16`), which loads the addresses in the other order.",
+  "families": [
+    "thumb_global_plus_scaled_element"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "\\((?P<a>D_\\w+\\[[^\\[\\]\\n]+\\]) << 1\\) \\+ (?P<g>D_\\w+)\\b",
+      "replace": "{g} + {a} * 2"
+    },
+    {
+      "match": "\\((?P<a>D_\\w+\\[[^\\[\\]\\n]+\\]) << 2\\) \\+ (?P<g>D_\\w+)\\b",
+      "replace": "{g} + {a} * 4"
+    },
+    {
+      "match": "\\((?P<a>D_\\w+\\[[^\\[\\]\\n]+\\]) << 3\\) \\+ (?P<g>D_\\w+)\\b",
+      "replace": "{g} + {a} * 8"
+    },
+    {
+      "match": "\\((?P<a>D_\\w+\\[[^\\[\\]\\n]+\\]) << 4\\) \\+ (?P<g>D_\\w+)\\b",
+      "replace": "{g} + {a} * 16"
+    },
+    {
+      "match": "\\((?P<a>D_\\w+\\[[^\\[\\]\\n]+\\]) << 5\\) \\+ (?P<g>D_\\w+)\\b",
+      "replace": "{g} + {a} * 32"
+    }
+  ],
+  "children": {
+    "all": "thumb_global_plus_scaled_element"
+  }
+}

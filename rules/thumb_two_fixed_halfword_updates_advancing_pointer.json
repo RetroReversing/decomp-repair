@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "thumb_two_fixed_halfword_updates_advancing_pointer",
+  "description": "Two read-modify-writes of fixed halfwords a few bytes apart: one pointer local set for the first and advanced for the second.",
+  "families": [
+    "thumb_two_fixed_halfword_updates_advancing_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<y>@IDENT@) = (?P<v1>[^;{}\\n]+); \\*\\(u16 \\*\\)0x(?P<a>[0-9A-Fa-f]{8}) = \\(\\*\\(u16 \\*\\)0x(?P=a)(?P<op1>[^;{}\\n]*)\\);(?P<mid>[\\s\\S]*?)(?P=y) = (?P<v2>[^;{}\\n]+); \\*\\(u16 \\*\\)0x(?P<b>[0-9A-Fa-f]{8}) = \\(\\*\\(u16 \\*\\)0x(?P=b)(?P<op2>[^;{}\\n]*)\\);",
+      "declare": "u16 *__reg;",
+      "replace": "{lead}{y} = {v1}; __reg = (u16 *)0x{a}; *__reg = (*__reg{op1});{mid}__reg += {=(hex(b) - hex(a)) / 2}; {y} = {v2}; *__reg = (*__reg{op2});"
+    }
+  ],
+  "children": {
+    "all": "thumb_two_fixed_halfword_updates_advancing_pointer"
+  }
+}

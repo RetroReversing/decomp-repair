@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_cached_volatile_state_byte_record_member",
+  "description": "A state byte cached from a fixed address (`s = *(vu8 *)&p[k]`) and written back as `p[k] = s + 1` or `p[k] = s |= n`: a member of an extern record read at every use, stepped with ++ and |=.",
+  "families": [
+    "thumb_cached_volatile_state_byte_record_member"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<s>@IDENT@) = \\*\\(vu8 \\*\\)&(?P<p>@IDENT@)\\[(?P<k>\\d+)\\]\\s*\\)(?= != )",
+      "nearest": "u8 \\*{p} = \\(u8 \\*\\)0x(?P<a>0[23][0-9A-Fa-f]{6});",
+      "declare_above": "typedef struct { u8 pad0[{k}]; u8 unk; } State_{a}; extern State_{a} D_{a};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "{p}\\[{k}\\] = {s} \\+ 1;",
+          "replace": "D_{a}.unk++;",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "{p}\\[{k}\\] = {s} \\|= ",
+          "replace": "D_{a}.unk |= ",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\b{p}\\[{k}\\]",
+          "replace": "D_{a}.unk",
+          "optional": true
+        }
+      ],
+      "replace": "D_{a}.unk"
+    }
+  ],
+  "children": {
+    "all": "thumb_cached_volatile_state_byte_record_member"
+  }
+}

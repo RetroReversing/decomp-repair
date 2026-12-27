@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_reassigned_value_join_copy_s16",
+  "description": "A value set, set again on one path, then tested by an if chain: copy it into an s16 local at the join and test that.",
+  "families": [
+    "thumb_reassigned_value_join_copy_s16"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<pre>\\b(?P<v>[a-z]\\w*) = [^;{}\\n]+;\\n[ \\t]*\\}\\n)(?P<lead>[ \\t]*)if \\((?P=v)(?P<test> (?:<=|<|>=|>|==|!=) )",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "s16 __join_{v};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bif \\({v}(?= (?:<=|<|>=|>|==|!=) )",
+          "replace": "if (__join_{v}",
+          "optional": true
+        }
+      ],
+      "replace": "{pre}{lead}__join_{v} = {v};\n{lead}if (__join_{v}{test}"
+    }
+  ],
+  "children": {
+    "all": "thumb_reassigned_value_join_copy_s16"
+  }
+}

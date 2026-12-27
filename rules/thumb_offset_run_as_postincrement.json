@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_offset_run_as_postincrement",
+  "description": "A run of one call or macro taking `k`, `k + 1`, `k + 2`, ... of a local as its first argument: `k++` in each.",
+  "families": [
+    "thumb_offset_run_as_postincrement"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)\\((?P<k>[a-z]\\w*), (?P<a>[^;{}]*)\\);(?P<rest>\\n[ \\t]*(?P=m)\\((?P=k) ?\\+ ?1,[^{}]*)(?=\\n[ \\t]*\\})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "\\({k} ?\\+ ?\\d+,",
+          "replace": "({k}++,"
+        }
+      ],
+      "replace": "{lead}{m}({k}++, {a});{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k>[a-z]\\w*) -= (?P<n>\\d+);",
+      "nearest": "^[ \\t]*{k} = (?P<load>D_\\w+);",
+      "companion": true,
+      "replace": "{lead}{k} = {load} - {n};"
+    }
+  ],
+  "children": {
+    "all": "thumb_offset_run_as_postincrement"
+  }
+}
