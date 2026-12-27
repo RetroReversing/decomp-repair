@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "early_return_guards_or",
-  "description": "Merges two or three consecutive early-return `if` guards that return the same integer constant (`if (A) { return 0; } if (B) { return 0; } if (C) { return 0; }`) into one `||` guard (`if ((A) || (B) || (C)) { return 0; }`). KMC GCC 2.7.2 -O2 lays the combined `||` guard with an inverted final test and delay-slot return-0 jump before the body.",
+  "description": "Merges two or three consecutive early-return `if` guards that return the same integer constant or `NULL` (`if (A) { return 0; } if (B) { return 0; } if (C) { return 0; }`) into one `||` guard (`if ((A) || (B) || (C)) { return 0; }`). KMC GCC 2.7.2 -O2 lays the combined `||` guard with an inverted final test and delay-slot return-0 jump before the body.",
   "families": [
     "early_return_guards_or"
   ],
@@ -11,7 +11,7 @@
   "order": 65,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c1>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret1>-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)\\s*\\n[ \\t]*if\\s*\\((?P<c2>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret2>-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)\\s*\\n[ \\t]*if\\s*\\((?P<c3>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret3>-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)",
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c1>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret1>NULL|-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)\\s*\\n[ \\t]*if\\s*\\((?P<c2>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret2>NULL|-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)\\s*\\n[ \\t]*if\\s*\\((?P<c3>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret3>NULL|-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)",
       "where": [
         {
           "group_equals_any": {
@@ -33,7 +33,7 @@
       "replace": "{lead}if (({c1:strip}) || ({c2:strip}) || ({c3:strip})) {\n{lead}    return {ret1};\n{lead}}"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c1>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret1>-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)\\s*\\n[ \\t]*if\\s*\\((?P<c2>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret2>-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)",
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c1>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret1>NULL|-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)\\s*\\n[ \\t]*if\\s*\\((?P<c2>[^;{}]+?)\\)\\s*\\{\\s*return\\s+(?P<ret2>NULL|-?(?:0x[0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)",
       "where": [
         {
           "group_equals_any": {
