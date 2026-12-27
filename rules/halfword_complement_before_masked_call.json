@@ -38,6 +38,32 @@
         }
       ],
       "replace": "{lead}{f}(((u16)(~{base}->{member})) & {mask});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = \\*\\(u16 \\*\\)\\((?P<base>@IDENT@) \\+ (?P<offset>0[xX][0-9a-fA-F]+)\\);\\s*(?P=v) = ~(?P=v);\\s*(?P<f>@IDENT@)\\((?P=v) & (?P<mask>0[xX][0-9a-fA-F]+|[0-9]+)\\);$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u32"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!u32 )\\b{v}\\b"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<symbol>\\$\\w+), %hi\\({base}\\)\n(?:addiu (?P=symbol), (?P=symbol), %lo\\({base}\\)\nlw (?P<pointer>\\$\\w+), (?:0x0|0)?\\((?P=symbol)\\)|lw (?P<direct>\\$\\w+), %lo\\({base}\\)\\((?P=symbol)\\))\n(?:nop\\n)?lhu \\$a0, 0x(?P<target_offset>[0-9a-fA-F]+)\\((?:(?P=pointer)|(?P=direct))\\)\n(?:nop\\n)?(?:not (?P<value>\\$t[0-9]), \\$a0|nor (?P<value_nor>\\$t[0-9]), \\$a0, \\$zero)\njal {f}\nandi \\$a0, (?:(?P=value)|(?P=value_nor)), 0x(?P<target_mask>[0-9a-fA-F]+)$"
+        },
+        {
+          "number_holds": "offset == hex(target_offset) && hex(target_mask) == mask && mask > 0 && mask <= 65535"
+        }
+      ],
+      "replace": "{lead}{f}(((u16)~*(u16 *)({base} + {offset})) & {mask});",
+      "drop_unused": [
+        "v"
+      ]
     }
   ],
   "children": {
