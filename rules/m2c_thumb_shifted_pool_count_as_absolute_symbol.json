@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "m2c_thumb_shifted_pool_count_as_absolute_symbol",
+  "description": "m2c's `t = 0x50000U >> 0x10; if (t != 0) { p = X; n = t; do {..} while (n != 0); }`: a count that is the address of an absolute symbol, truncated to 16 bits (the target loads `=0x00000005` from the pool and shifts it up and down, which no literal does). Written `if ((u16)(u32)D_00000005 != 0) { p = X; n = (u16)(u32)D_00000005;`, agbcc keeps the tested value in r0 and copies it to the counter after the pointer is loaded. Case: a GBA table loop (22 instructions): 965 -> 0 after pointer_byte_offset_cast. Counts of 1 to F.",
+  "families": [
+    "m2c_thumb_shifted_pool_count_as_absolute_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*0x(?P<k>[1-9A-F])0000[uU]?[ \\t]*>>[ \\t]*(?:0[xX]10|16)[ \\t]*;[ \\t]*\\n(?P<l2>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<l3>[ \\t]*)(?P<set>@IDENT@[ \\t]*=[^;{}]+;)[ \\t]*\\n(?P<l4>[ \\t]*)(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;",
+      "replace": "{lead}if ((u16)(u32)D_0000000{k} != 0) {\n{l3}{set}\n{l4}{n} = (u16)(u32)D_0000000{k};",
+      "declare": "extern u8 D_0000000{k}[];"
+    }
+  ],
+  "children": {
+    "all": "m2c_thumb_shifted_pool_count_as_absolute_symbol"
+  }
+}
