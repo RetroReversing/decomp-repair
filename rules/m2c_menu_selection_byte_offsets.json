@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_menu_selection_byte_offsets",
+  "description": "Restore byte-based payload addresses when the target saves a payload based at +0x120, passes the selection halfword at +0x26 to a known pointer input, then reloads the payload and reads wrapper +0x24, member +2. Retain the original two pointer snapshots and subsequent field accesses.",
+  "families": [
+    "m2c_menu_selection_byte_offsets"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)M2C_UNK \\*\\*(?P<saved_payload>@IDENT@);\\s*M2C_UNK \\*\\*(?P<saved_selection>@IDENT@);\\s*M2C_UNK \\*\\*(?P<payload>@IDENT@);\\s*M2C_UNK \\*\\*(?P<selection>@IDENT@);\\s*(?P<locals>s32 @IDENT@;\\s*u16 @IDENT@;)\\s*(?P=payload) = (?P<owner>@IDENT@) \\+ 0x120;\\s*(?P=saved_payload) = (?P=payload);\\s*(?P=selection) = (?P=payload) \\+ 0x9;\\s*(?P<read>@IDENT@)\\((?P=payload) \\+ 0x26, 0x[Ff][uU], (?P<device>@IDENT@)\\);\\s*(?P=saved_selection) = (?P=selection);\\s*(?P<update>@IDENT@)\\(M2C_FIELD\\((?P=selection), s16 \\*, 2\\)\\);(?![\\s\\S]*\\b(?:(?P=payload)|(?P=selection))\\b)(?![\\s\\S]*\\b(?P=saved_payload)\\b(?!, s32 \\*, 0xC\\)))(?![\\s\\S]*\\b(?P=saved_selection)\\b(?!, s16 \\*, 2\\)))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "owner",
+            "type": "M2C_UNK \\*\\*"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<base>\\$\\w+), %hi\\({owner}\\)\\nlw (?P=base), %lo\\({owner}\\)\\((?P=base)\\)\\naddiu \\$sp, \\$sp, -0x30\\nlui \\$a2, %hi\\({device}\\)\\nsw \\$ra, 0x1C\\(\\$sp\\)\\nlbu \\$a2, %lo\\({device}\\)\\(\\$a2\\)\\naddiu (?P=base), (?P=base), 0x120\\naddiu \\$a0, (?P=base), 0x26\\nsw (?P=base), 0x2C\\(\\$sp\\)\\njal {read}\\naddiu \\$a1, \\$zero, 0xF\\nlw (?P=base), 0x2C\\(\\$sp\\)\\nnop\\naddiu (?P=base), (?P=base), 0x24\\nlh \\$a0, 0x2\\((?P=base)\\)\\njal {update}\\nsw (?P=base), 0x24\\(\\$sp\\)$"
+        }
+      ],
+      "required": true,
+      "replace": "{i}u8 *{saved_payload};\n{i}u8 *{saved_selection};\n{i}u8 *{payload};\n{i}u8 *{selection};\n{i}{locals}\n\n{i}{payload} = (u8 *){owner} + 0x120;\n{i}{saved_payload} = {payload};\n{i}{selection} = {payload} + 0x24;\n{i}{read}((s16 *)({payload} + 0x26), 0xFU, {device});\n{i}{saved_selection} = {selection};\n{i}{update}(M2C_FIELD({selection}, s16 *, 2));"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<prototype>^void @SAME:read@\\(s16 \\*, u8, u8\\);)",
+      "replace": "{prototype}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_menu_selection_byte_offsets"
+  }
+}
