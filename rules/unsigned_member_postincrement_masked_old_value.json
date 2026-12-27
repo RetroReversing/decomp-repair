@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "unsigned_member_postincrement_masked_old_value",
+  "description": "An unsigned word member is incremented using a signed snapshot of its prior value, then that snapshot is reused for a shifted and masked index. Fold the adjacent steps into a postfix increment inside the signed shift, retaining the unsigned wrap. Require a matching word member offset and target register flow from the old load into both the shift and the increment store.",
+  "families": [
+    "unsigned_member_postincrement_masked_old_value"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sra",
+        "andi",
+        "addiu",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]*)s32 (?P<tmp>@IDENT@) = \\(s32\\)(?P<base>@IDENT@)->(?P<member>@IDENT@);\\s*(?P=base)->(?P=member) = \\(u32\\)(?P=tmp) \\+ 1;\\s*(?P=tmp) = \\((?P=tmp) >> (?P<shift>[1-9]|[12][0-9]|3[01])\\) & (?P<mask>[1-9][0-9]*);",
+      "where": [
+        {
+          "offset_of_member": {
+            "base": "base",
+            "member": "member",
+            "as": "offset",
+            "type": "u32|unsigned int"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "tmp",
+            "from": [
+              "base"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<old>\\$\\w+), 0x(?P<field_offset>[a-fA-F0-9]+)\\((?P<owner>\\$\\w+)\\)\n(?:addiu \\$a[0-3], \\$zero, [^\\n]+\\n)?sra (?P<shifted>\\$\\w+), (?P=old), {shift}\naddiu (?P<next>\\$\\w+), (?P=old), (?:0x1|1)\nandi \\$\\w+, (?P=shifted), 0x(?P<target_mask>[a-fA-F0-9]+)\nsw (?P=next), 0x(?P=field_offset)\\((?P=owner)\\)$"
+        },
+        {
+          "number_holds": "hex(field_offset) == offset && offset > 0 && hex(target_mask) == mask"
+        }
+      ],
+      "replace": "{indent}s32 {tmp} = ((s32){base}->{member}++ >> {shift}) & {mask};\n"
+    }
+  ],
+  "children": {
+    "all": "unsigned_member_postincrement_masked_old_value"
+  }
+}
