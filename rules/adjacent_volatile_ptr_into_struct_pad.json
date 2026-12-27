@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "adjacent_volatile_ptr_into_struct_pad",
+  "description": "When an `extern T * volatile D_Z;` declaration sits immediately before a `typedef struct` whose second 4-byte field is a pad (`s32 cur; s32 pad; T *fb; ...`) instantiated at `extern S D_BASE;` with `D_Z == D_BASE + 4`, fold `D_Z` into that struct slot as `T *D_Z;` (dropping `volatile`) and rewrite body references `D_Z` to `D_BASE.D_Z`. Grouping all fields into one struct lets KMC GCC 2.7.2 -O2 -g share the base address and schedule the display-list stores without `volatile Gfx *` barriers. Case: rainbow-six `func_8001498C` (281 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): `r9_clean_no_vol_gfx.c` (420) -> `0` (zero-volatile exact match; overall 32807 -> 0).",
+  "families": [
+    "adjacent_volatile_ptr_into_struct_pad"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 141,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "(?P<ind>[ \\t]*)extern[ \\t]+(?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*volatile[ \\t]+(?P<z>D_(?P<za>[0-9A-F]{8}))[ \\t]*;[ \\t]*\\n(?P<pre>(?P=ind)typedef[ \\t]+struct[ \\t]*\\{[ \\t]*s32[ \\t]+@IDENT@[ \\t]*;[ \\t]*)s32[ \\t]+pad\\w*[ \\t]*;(?P<post>[ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*@IDENT@[ \\t]*;[^}]*\\}[ \\t]*(?P<st>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=ind)extern[ \\t]+(?P=st)[ \\t]+(?P<sym>D_(?P<sa>[0-9A-F]{8}))[ \\t]*;)",
+      "where": [
+        {
+          "number_holds": "hex(za) == hex(sa) + 4"
+        }
+      ],
+      "replace": "{pre}{ty} *{z};{post}"
+    },
+    {
+      "in": "body",
+      "required": true,
+      "match": "(?<![\\w.>])(?P<zref>@SAME:z@)\\b",
+      "replace": "{same:sym}.{zref}"
+    }
+  ],
+  "children": {
+    "all": "adjacent_volatile_ptr_into_struct_pad",
+    "require_all_sites": true
+  }
+}
