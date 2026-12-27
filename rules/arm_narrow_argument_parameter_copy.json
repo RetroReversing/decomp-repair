@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "arm_narrow_argument_parameter_copy",
+  "description": "A parameter passed to a call through a narrow cast (`g(x, (s16) arg2)`) while another parameter already has a narrow copy made first (`var = arg1;`): the source copied the second one too, right after the first (`var = arg1; copy = arg2;`), and passed the copy. The target then widens the arguments in order (`arg1` before `arg2`) into their registers; with the cast at the call ours widens `arg2` first. agbcc -mthumb-interwork -O2, a 40-instruction GBA leaf (catz sub_0802E090): 20 -> 0, which no family of prove_chain --combine reached.",
+  "families": [
+    "arm_narrow_argument_parameter_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "lsl",
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<a>arg\\d+);[ \\t]*\\n(?P<mid>[\\s\\S]*?\\b@IDENT@\\((?:[^;{}()]*, )?)\\((?P<t>s16|u16|s8|u8)\\) (?P<b>arg\\d+)(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:s16|u16|s8|u8)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u16|s16|u32|s32|int|u8|s8)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        }
+      ],
+      "declare": "{t} {b}_copy;",
+      "replace": "{lead}{x} = {a};\n{lead}{b}_copy = {b};\n{mid}{b}_copy"
+    }
+  ],
+  "children": {
+    "all": "arm_narrow_argument_parameter_copy"
+  }
+}
