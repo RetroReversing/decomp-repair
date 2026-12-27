@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "swap_zero_inits_before_early_return",
+  "description": "Reorders two consecutive zero initializations (`b = 0; a = 0;`) immediately before an early-return guard (`if (x == 0) { return; }`) to match their local declaration order (`a = 0; b = 0;`). Under KMC GCC 2.7.2 -O2 -g, matching initialization order to declaration order flips which zero-init sits before the callee-saved register save and which fills the `beqz` delay slot. Case: `rainbow-six/func_80054A28` (725 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`): **30 -> 0** (`byte-identical`, 0 rendered diffs; overall boss climb 54,289 -> 4,328 -> 3,390 -> 155 -> 30 -> 0).",
+  "families": [
+    "swap_zero_inits_before_early_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 173,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "match": "(?P<head>^[ \\t]+(?:u32|s32)[ \\t]+(?P<a>@IDENT@);[ \\t]*\\n[ \\t]+(?:u32|s32)[ \\t]+(?P<b>@IDENT@);[\\s\\S]*?\\n)(?P<ind>[ \\t]+)(?P=b) = 0;\\n(?P=ind)(?P=a) = 0;(?P<tail>\\n(?P=ind)if \\([^\\n;{}]+\\) \\{\\n[ \\t]+return;\\n(?P=ind)\\})",
+      "where": [
+        {
+          "asm_matches": "beqz\\s+\\$\\w+,\\s*\\S+\\s*\\n(?:move\\s+\\$s[0-7],\\s*\\$zero|addu\\s+\\$s[0-7],\\s*\\$zero,\\s*\\$zero)"
+        }
+      ],
+      "replace": "{head}{ind}{a} = 0;\n{ind}{b} = 0;{tail}"
+    }
+  ],
+  "children": {
+    "all": "swap_zero_inits_before_early_return"
+  }
+}
