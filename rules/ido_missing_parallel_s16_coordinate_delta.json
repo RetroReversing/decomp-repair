@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "ido_missing_parallel_s16_coordinate_delta",
+  "description": "Restore the omitted second signed halfword coordinate delta when the saved draft already computes both local coordinates and declares both globals. Require parallel signed origins, the shared native double divisor, and both linked subtract/store sequences. The isolated store improved a 76-instruction N64 initializer from 2396 to 1812 under IDO 5.3 -O2 -mips1.",
+  "families": [
+    "ido_missing_parallel_s16_coordinate_delta"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "div.d",
+        "cvt.w.d",
+        "lh",
+        "subu",
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?m)^extern s16 (?P<left_global>@IDENT@);\\nextern s16 (?P<right_global>@IDENT@);",
+      "present": true,
+      "replace": "extern s16 {left_global};\nextern s16 {right_global};",
+      "where": [
+        {
+          "group_differs": {
+            "group": "right_global",
+            "from": [
+              "left_global"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<head>^[ \\t]*(?P<left>@IDENT@) = \\*\\(s16 \\*\\)\\((?P<base>@IDENT@) \\+ (?P<ox>0[xX][0-9a-fA-F]+)\\) \\+ \\(s32\\) \\(\\*\\(f64 \\*\\)\\((?P<child>@IDENT@) \\+ (?P<sx>0[xX][0-9a-fA-F]+)\\) / (?P<divisor>@IDENT@)\\);\\s*(?P<right>@IDENT@) = \\*\\(s16 \\*\\)\\((?P=base) \\+ (?P<oy>0[xX][0-9a-fA-F]+)\\) \\+ \\(s32\\) \\(\\*\\(f64 \\*\\)\\((?P=child) \\+ (?P<sy>0[xX][0-9a-fA-F]+)\\) / (?P=divisor)\\);\\n(?P<lead>[ \\t]*)(?P<left_store>@SAME:left_global@) = (?P=left) - \\*\\(s16 \\*\\)\\((?P=base) \\+ (?P=ox)\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "left",
+            "type": "s16|short"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "right",
+            "type": "s16|short"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{same:right_global}\\b"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<xvalue>\\$f\\w+)f, 0x{=sx:X}\\((?P<child>\\$\\w+)\\)\\nlwc1 (?P=xvalue), 0x{=sx + 4:X}\\((?P=child)\\)\\nlwc1 (?P<yvalue>\\$f\\w+)f, 0x{=sy:X}\\((?P=child)\\)\\ndiv\\.d (?P<xq>\\$f\\w+), (?P=xvalue), (?P<divisor>\\$f\\w+)\\nlwc1 (?P=yvalue), 0x{=sy + 4:X}\\((?P=child)\\)\\nlwc1 (?P<angle>\\$f\\w+), 0x[0-9a-fA-F]+\\((?P<owner>\\$\\w+)\\)\\nlh (?P<origin_x>\\$\\w+), 0x{=ox:X}\\((?P=owner)\\)\\nlh (?P<origin_y>\\$\\w+), 0x{=oy:X}\\((?P=owner)\\)\\ncfc1 (?P<fp_x>\\$\\w+), \\$31\\nnop\\nori \\$at, (?P=fp_x), 0x3\\nxori \\$at, \\$at, 0x2\\nctc1 \\$at, \\$31\\nnop\\ncvt\\.w\\.d (?P<xc>\\$f\\w+), (?P=xq)\\nctc1 (?P=fp_x), \\$31\\nmfc1 (?P<xd>\\$\\w+), (?P=xc)\\ndiv\\.d (?P<yq>\\$f\\w+), (?P=yvalue), (?P=divisor)\\naddu (?P<x>\\$\\w+), (?P=origin_x), (?P=xd)\\ncfc1 (?P<fp_y>\\$\\w+), \\$31\\nnop\\nori \\$at, (?P=fp_y), 0x3\\nxori \\$at, \\$at, 0x2\\nctc1 \\$at, \\$31\\nlui \\$at, %hi\\((?P<angle_global>\\w+)\\)\\nswc1 (?P=angle), %lo\\((?P=angle_global)\\)\\(\\$at\\)\\nlh (?P<baseline_x>\\$\\w+), 0x{=ox:X}\\((?P=owner)\\)\\ncvt\\.w\\.d (?P<yc>\\$f\\w+), (?P=yq)\\nlui \\$at, %hi\\({left_store}\\)\\nsubu (?P<xdelta>\\$\\w+), (?P=x), (?P=baseline_x)\\nsh (?P=xdelta), %lo\\({left_store}\\)\\(\\$at\\)\\nctc1 (?P=fp_y), \\$31\\nmfc1 (?P<yd>\\$\\w+), (?P=yc)\\nlh (?P<baseline_y>\\$\\w+), 0x{=oy:X}\\((?P=owner)\\)\\naddu (?P<y>\\$\\w+), (?P=origin_y), (?P=yd)\\nlui \\$at, %hi\\({same:right_global}\\)\\nsubu (?P<ydelta>\\$\\w+), (?P=y), (?P=baseline_y)\\nsh (?P=ydelta), %lo\\({same:right_global}\\)\\(\\$at\\)$",
+          "holds": "oy == ox + 2 && sx != sy"
+        }
+      ],
+      "replace": "{head}\n{lead}{same:right_global} = {right} - *(s16 *)({base} + {oy});"
+    }
+  ],
+  "children": {
+    "all": "ido_missing_parallel_s16_coordinate_delta",
+    "require_all_sites": true
+  }
+}
