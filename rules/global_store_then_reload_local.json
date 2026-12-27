@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "global_store_then_reload_local",
+  "description": "Rewrite `local = expr; global = local;` into `global = expr; local = global;` where the target copies the computed value into the register stored to `global` (`move`/`addu rd, rs, $zero` before `sw rd, %lo(global)`).",
+  "families": [
+    "global_store_then_reload_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 171,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<local>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<global>@IDENT@)\\s*=\\s*(?P=local)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "local",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "global",
+            "from": [
+              "local"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?:addu|or) (?P<dst>\\$\\w+), \\$\\w+, \\$zero\\nlui \\$at, %hi\\({global}\\)\\nsw (?P=dst), %lo\\({global}\\)\\(\\$at\\)"
+        }
+      ],
+      "replace": "{ind}{global} = {expr:strip};\n{ind}{local} = {global};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "global_store_then_reload_local",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
