@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "ido_two_double_outputs_scoped_midpoint",
+  "description": "In a double-coordinate update with two address-taken f64 outputs, stage the real nested fourth argument and scope it together with the outputs and their two sequential stores. Declare the output named in the first call argument before the second. IDO 5.3 O2 MIPS I, 65 instructions: saved 3, midpoint alone 10, midpoint input 21, scoped outputs in old order 6, reversed scoped declarations 0. Guards retain all call and pointer-update expressions.",
+  "families": [
+    "ido_two_double_outputs_scoped_midpoint"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1",
+        "swc1",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<proto>\\bf64\\s+(?P<wrap_decl>@IDENT@)\\(\\s*f64\\s*\\)\\s*;)",
+      "replace": "{proto}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<proto>\\bvoid\\s+(?P<fill_decl>@IDENT@)\\(\\s*f64\\s*\\*\\s*,\\s*f64\\s*\\*\\s*,\\s*f64\\s*,\\s*f64\\s*\\)\\s*;)",
+      "replace": "{proto}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "(?P<body>^(?P<indent>[ \\t]*)f64[ \\t]+(?P<delta>@IDENT@);\\s*f64[ \\t]+(?P<second>@IDENT@);\\s*f64[ \\t]+(?P<first>@IDENT@);\\s*(?P<delta_init>(?P=delta)\\s*=\\s*@IDENT@\\(\\s*@PARAM3@\\s*,\\s*@PARAM4@\\s*,\\s*@PARAM5@\\s*\\);)\\s*(?P<fill>@SAME:fill_decl@)\\(\\s*&(?P=first)\\s*,\\s*&(?P=second)\\s*,\\s*(?P<angle>@PARAM4@)\\s*,\\s*(?P<mid>(?P<wrap>@SAME:wrap_decl@)\\(\\s*\\*@PARAM2@\\s*\\+\\s*(?P=delta)\\s*\\*\\s*0\\.5\\s*\\))\\s*\\);\\s*(?P<first_use>\\*@PARAM0@\\s*\\+=\\s*(?P=first);)\\s*(?P<second_use>\\*@PARAM1@\\s*\\+=\\s*(?P=second);)\\s*(?P<tail>\\*@PARAM2@\\s*=\\s*(?P=wrap)\\(\\s*\\*@PARAM2@\\s*\\+\\s*(?P=delta)\\s*\\);))(?=\\s*(?:\\}|(?![\\s\\S])))",
+      "where": [
+        {
+          "never_read_after": "first"
+        },
+        {
+          "never_read_after": "second"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "midpoint"
+          }
+        },
+        {
+          "asm_matches": "addiu\\s+\\$a0,\\s*\\$sp,\\s*0x28[^\\n]*\\n[^\\n]*addiu\\s+\\$a1,\\s*\\$sp,\\s*0x20"
+        }
+      ],
+      "replace": "{indent}f64 {delta};\n\n{indent}{delta_init}\n{indent}{\n{indent}    f64 midpoint = {mid};\n{indent}    f64 {first};\n{indent}    f64 {second};\n\n{indent}    {fill}(&{first}, &{second}, {angle}, midpoint);\n{indent}    {first_use}\n{indent}    {second_use}\n{indent}}\n{indent}{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_two_double_outputs_scoped_midpoint"
+  }
+}
