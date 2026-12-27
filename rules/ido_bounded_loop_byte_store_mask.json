@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "ido_bounded_loop_byte_store_mask",
+  "families": [
+    "ido_bounded_loop_byte_store_mask"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "description": "Apply an explicit byte mask to a value already limited to four bits by the preceding loop. Require the adjacent store guard and a byte table destination. Follow the masked value from the loop test into the target byte store without an extra mask instruction. IDO 5.3 -O2 -mips1: 56-instruction N64 selection update, 50 to 0 with the same instruction count.",
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>(?P<lead>[ \\t]+)do \\{\\n[ \\t]+(?P<value>@IDENT@) = \\((?:@IDENT@\\(\\)|@IDENT@) \\+ (?:\\((?:u32|s32)\\))?@IDENT@\\) & 0x[fF];\\s+\\} while \\(!\\((?P=value) & 7\\)\\);\\n(?P=lead)if \\((?P<mode>@IDENT@) != (?P<limit>0x[0-9a-fA-F]+)\\) \\{\\n[ \\t]+\\*\\((?P<table>@IDENT@) \\+ (?P<index>@IDENT@)\\) = )(?P=value);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "value",
+            "type": "s32|u32|int|unsigned int"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "table",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<masked>\\$\\w+), (?P<result>\\$\\w+), 0x[fF]\\nandi (?P<test>\\$\\w+), (?P=masked), (?:0x)?7\\nbeqz (?P=test), [^\\n]+\\n(?:or|move) (?P=result), (?P=masked)(?:, \\$zero)?\\nlui (?P<mode_reg>\\$\\w+), %hi\\({mode}\\)\\nlh (?P=mode_reg), %lo\\({mode}\\)\\((?P=mode_reg)\\)\\naddiu \\$at, \\$zero, {limit}\\nbeq (?P=mode_reg), \\$at, [^\\n]+\\nlw \\$ra, [^\\n]+\\nlw (?P<idx>\\$\\w+), 0x[0-9a-fA-F]+\\(\\$sp\\)\\nlui \\$at, %hi\\({table}\\)\\naddu \\$at, \\$at, (?P=idx)\\nb [^\\n]+\\nsb (?P=masked), %lo\\({table}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{head}{value} & 0xFF;"
+    }
+  ],
+  "children": {
+    "all": "ido_bounded_loop_byte_store_mask"
+  }
+}
