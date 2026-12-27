@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_signed_lower_bound_halfword_local",
+  "description": "`x >= 0x80` compiles to `cmp #0x7F; ble`, because the constant is canonicalised at tree level. Where the target has `cmp #0x80; blt`, the bound reached the comparison in a halfword local: `({ s16 __bound = 0x80; __bound; })` propagates the constant only after expansion. A GBA state step: 350 -> 0.",
+  "families": [
+    "thumb_signed_lower_bound_halfword_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "sites": [
+    {
+      "match": "(?P<op>>=|<(?![<=]))[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)(?=[ \\t]*[)&|])",
+      "where": [
+        {
+          "asm_matches": "^cmp r[0-7], #{k}$\\n(?:blt|bge) "
+        }
+      ],
+      "replace": "{op} ({ s16 __bound = {k}; __bound; })"
+    }
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "blt",
+        "bge"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_signed_lower_bound_halfword_local",
+    "each": {
+      "family": "thumb_signed_lower_bound_halfword_local",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
