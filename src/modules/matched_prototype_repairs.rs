@@ -60,6 +60,44 @@ pub fn scalar(ty_re: &str, text: &[char], context: &[char], named: bool) -> Opti
     Some(Scalar { ty: span(&hit, 1), name, spelling: spelling_of(&spelling).unwrap() })
 }
 
+/// `text` with each include guard's `#ifndef X`, `#define X` and `#endif` lines blanked: m2c drafts open with such a
+/// block (`M2C_DEFINES`) and project headers with another, and neither makes a declaration conditional.
+fn unguarded(text: &[char]) -> Text {
+    let mut out = text.to_vec();
+    let directive = re_m(&format!(r"^[ \t]*#[ \t]*(ifndef|ifdef|if|elif|else|endif|define)\b(?:[ \t]+({IDENT}))?[^\n]*"));
+    let lines = directive.find_all(text);
+    let kind = |i: usize| group(text, &lines[i], 1).iter().collect::<String>();
+    for open in 0..lines.len() {
+        let guard = group(text, &lines[open], 2);
+        if kind(open) != "ifndef" || open + 1 >= lines.len() || kind(open + 1) != "define" || group(text, &lines[open + 1], 2) != guard {
+            continue;
+        }
+        let mut depth = 0;
+        for i in open + 2..lines.len() {
+            match kind(i).as_str() {
+                "ifndef" | "ifdef" | "if" => depth += 1,
+                "endif" if depth > 0 => depth -= 1,
+                "endif" => {
+                    for line in [open, open + 1, i] {
+                        let (from, to) = span(&lines[line], 0);
+                        out[from..to].fill(' ');
+                    }
+                    break;
+                }
+                // The guard's own `#else` or `#elif`: a real condition.
+                "else" | "elif" if depth == 0 => break,
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// A parameter list that takes nothing: `()` or `(void)`.
+fn no_parameters(params: &[char]) -> bool {
+    matches!(join_ws(params).as_str(), "" | "void")
+}
+
 fn count_char(t: &[char], c: char) -> usize { t.iter().filter(|&&x| x == c).count() }
 
 /// `s32 f();` as the definition has it: its result and every parameter type, when all are integers and one is narrow. A
@@ -111,7 +149,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
     let mut both = context.clone();
     both.push('\n');
     both.extend_from_slice(&selected);
-    if re_m(r"^\s*#\s*(?:if|ifdef|ifndef|elif|else|endif)\b").search(&both, 0).is_some() { return vec![] }
+    if re_m(r"^\s*#\s*(?:if|ifdef|ifndef|elif|else|endif)\b").search(&unguarded(&both), 0).is_some() { return vec![] }
     let mut macros: Vec<Text> = vec![];
     for m in re_m(&format!(r"^\s*#\s*define\s+({IDENT})\b")).find_all(&both) {
         let w = group(&both, &m, 1).to_vec();
@@ -163,18 +201,20 @@ pub fn variants(source: &[char], name: &[char], header: &[char], callees: &[char
         let def_params = group(selected_text, &definition, 2);
         let declared: Vec<&[char]> = split_args(proto_params).iter().map(|&(a, b)| slice(proto_params, a, b)).collect();
         let actual: Vec<&[char]> = split_args(def_params).iter().map(|&(a, b)| slice(def_params, a, b)).collect();
+        // A callee that takes nothing: only its result type can differ (`s32 f();` for a matched `u16 f(void)`).
+        let nullary = no_parameters(proto_params) && no_parameters(def_params);
         // An unprototyped declaration (`u8 f();`): only its result type can be taken from the definition; giving it
         // the definition's parameters would add the narrowing conversions the callers never made.
-        let unprototyped = proto_params.iter().all(|&c| py_isspace(c)) && !actual.is_empty() && actual.len() <= PARAMETERS
+        let unprototyped = !nullary && proto_params.iter().all(|&c| py_isspace(c)) && !actual.is_empty() && actual.len() <= PARAMETERS
             && !(actual.len() == 1 && actual[0].iter().copied().filter(|c| !py_isspace(*c)).eq("void".chars()));
-        if !unprototyped && !(1 <= actual.len() && actual.len() == declared.len() && declared.len() <= PARAMETERS) { continue }
-        if sites.iter().any(|&(a, b)| split_args(slice(clean, a, b)).len() != actual.len()) { continue }
+        if !nullary && !unprototyped && !(1 <= actual.len() && actual.len() == declared.len() && declared.len() <= PARAMETERS) { continue }
+        if sites.iter().any(|&(a, b)| split_args(slice(clean, a, b)).len() != if nullary { 0 } else { actual.len() }) { continue }
         if unprototyped {
             if let Some(change) = whole_prototype(&ty, &context, &proto_params_span, &proto, clean, body, callee, selected_text, &definition, &actual) {
                 narrowed.push(change);
             }
         }
-        let (declared, actual) = if unprototyped { (vec![], vec![]) } else { (declared, actual) };
+        let (declared, actual) = if unprototyped || nullary { (vec![], vec![]) } else { (declared, actual) };
         let mut old: Vec<Option<Scalar>> = declared.iter().map(|p| scalar(&ty, p, &context, false)).collect();
         let mut new: Vec<Option<Scalar>> = actual.iter().map(|p| scalar(&ty, p, &context, true)).collect();
         let ptr_pat = cs(&format!(r"\s*(void\s*\*)\s*({IDENT})?\s*"));
@@ -277,6 +317,26 @@ mod tests {
         assert_eq!(out.len(), 1);
         let text: String = out[0].1.iter().collect();
         assert!(text.starts_with("s32 probe(short, short, short);\n"), "{text}");
+    }
+
+    #[test]
+    fn a_callee_that_takes_nothing_takes_the_definitions_result_type() {
+        // An m2c draft: its guard block doesn't make the prototype conditional.
+        let guard = "#ifndef M2C_DEFINES\n#define M2C_DEFINES\ntypedef s32 M2C_UNK;\n#endif\n\n";
+        let header = cs("#ifndef GUARD_TYPES_H\n#define GUARD_TYPES_H\ntypedef unsigned short u16;\ntypedef int s32;\n#endif\n");
+        for (declared, defined) in [("()", "(void)"), ("(void)", "(void)"), ("()", "()")] {
+            let source = cs(&format!("{guard}s32 count{declared};\nvoid grid(void) {{\n    D += count() + 1;\n}}\n"));
+            let callee = cs(&format!("u16 count{defined} {{\n    return D;\n}}\n"));
+            let out = variants(&source, &cs("grid"), &header, &callee);
+            assert_eq!(out.len(), 1, "{declared} {defined}");
+            let text: String = out[0].1.iter().collect();
+            assert!(text.contains(&format!("unsigned short count{declared};\n")), "{text}");
+        }
+        // Arguments the definition doesn't take, or a real condition: nothing.
+        let callee = cs("u16 count(void) {\n    return D;\n}\n");
+        for source in ["s32 count();\nvoid grid(void) {\n    D = count(1);\n}\n", "#ifdef OLD\n#endif\ns32 count();\nvoid grid(void) {\n    D = count();\n}\n"] {
+            assert!(variants(&cs(source), &cs("grid"), &header, &callee).is_empty(), "{source}");
+        }
     }
 
     #[test]
