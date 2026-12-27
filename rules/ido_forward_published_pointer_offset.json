@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "ido_forward_published_pointer_offset",
+  "description": "Derive a pointer-array cursor from the immediately published base rather than rematerializing an array-plus-two relocation. Require compatible plain declarations and MIPS evidence that the two-word offset uses the same register as the published array base. In an object-pool initializer this removes the final mismatch under IDO 5.3 -O2 -mips1.",
+  "families": [
+    "ido_forward_published_pointer_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "gate": [
+    {
+      "asm_has": [
+        "sw",
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<declaration>[ \\t]*extern[ \\t]+(?P<element>@IDENT@)[ \\t]+\\*[ \\t]*(?P<array>D_[0-9a-fA-F]{6,8})\\[[1-9][0-9]*\\][ \\t]*;)",
+      "replace": "{declaration}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<declaration>[ \\t]*extern[ \\t]+@SAME:element@[ \\t]+\\*[ \\t]*\\*[ \\t]*(?P<published>D_[0-9a-fA-F]{6,8})[ \\t]*;)",
+      "replace": "{declaration}",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<slot>\\$\\w+), (?P=slot), %lo\\({published}\\)\\nsw \\$\\w+, (?:0x0|0)?\\((?P=slot)\\)$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<first>[ \\t]*(?P<published>@SAME:published@)[ \\t]*=[ \\t]*(?P<array>@SAME:array@)[ \\t]*;)\\n(?P<second>[ \\t]*(?P<result>@IDENT@)[ \\t]*=[ \\t]*)(?P=array)(?P<offset>[ \\t]*\\+[ \\t]*2[ \\t]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "result",
+            "from": [
+              "published",
+              "array"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<arrayreg>\\$\\w+), (?P=arrayreg), %lo\\({array}\\)\\naddiu (?P<slotreg>\\$\\w+), (?P=slotreg), %lo\\({published}\\)\\nsw (?P=arrayreg), (?:0x0|0)?\\((?P=slotreg)\\)\\n[\\s\\S]*?sw (?P=arrayreg), (?:0x0|0)?\\((?P=slotreg)\\)\\nlui (?P<dstreg>\\$\\w+), %hi\\({result}\\)\\naddiu (?P<offsetreg>\\$\\w+), (?P=arrayreg), (?:0x8|8)\\nsw (?P=offsetreg), %lo\\({result}\\)\\((?P=dstreg)\\)$"
+        }
+      ],
+      "replace": "{first}\n{second}{published}{offset}",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<declaration>[ \\t]*extern[ \\t]+@SAME:element@[ \\t]+\\*[ \\t]*\\*[ \\t]*@SAME:result@[ \\t]*;)",
+      "replace": "{declaration}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "ido_forward_published_pointer_offset",
+    "require_all_sites": true
+  }
+}
