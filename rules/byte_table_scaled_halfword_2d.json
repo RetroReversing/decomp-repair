@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "byte_table_scaled_halfword_2d",
+  "description": "A flat byte-array extern read as a 2D halfword table (`*(u16 *)(&T[0] + row * K + col * 2)` or `*(s16 *)(T + row * K + col * 2)`) with even non-zero byte stride K retyped as `extern u16 T[][K/2];` and indexed as `T[row][col]` (KMC GCC 2.7.2: 890 -> 115 alone, 775 -> 0 with narrow_parameter_web_widening on Tarzan func_8016DB90).",
+  "families": [
+    "byte_table_scaled_halfword_2d"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<elem>[su]16)\\s*\\*\\s*\\)\\s*\\(\\s*(?:&\\s*)?(?P<t>@IDENT@)(?:\\s*\\[\\s*0\\s*\\])?\\s*\\+\\s*(?P<r>@PARENS@|@IDENT@)\\s*\\*\\s*(?P<k>0[xX][0-9a-fA-F]*[02468aAcCeE]|[1-9]\\d*[02468]|[2468])\\s*\\+\\s*(?P<c>@PARENS@|@IDENT@)\\s*\\*\\s*2\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "[su]8 \\[\\]"
+          }
+        }
+      ],
+      "replace": "{t}[{r}][{c}]"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+[su]8[ \\t]+@SAME:t@\\[\\](?=[ \\t]*[;,])",
+      "replace": "extern {same:elem} {same:t}[][{={same:k} / 2}]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "byte_table_scaled_halfword_2d"
+  }
+}
