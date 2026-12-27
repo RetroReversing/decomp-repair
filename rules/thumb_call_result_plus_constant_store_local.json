@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "thumb_call_result_plus_constant_store_local",
+  "description": "A store of a call's result plus a constant, `p[i] = f(a) + 0x50;`, taken through a short local of its own block: `{ s16 __sum_r; __sum_r = f(a); p[i] = __sum_r + 0x50; }`. The same calls and, for a callee declared to return s16, the same value. agbcc then sign extends the result (`lsls; asrs`) before the add, which it drops when the sum goes straight into a halfword. Case: a GBA ring-buffer advance, 630 -> 30.",
+  "families": ["thumb_call_result_plus_constant_store_local"],
+  "archs": ["arm"],
+  "order": 98,
+  "gate": [{"asm_has": ["asrs"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@\\s*\\[[^;{}=]*\\]|@IDENT@->@IDENT@)\\s*=\\s*(?P<call>@IDENT@@PARENS@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*;",
+      "replace": "{lead}{ s16 __sum_r; __sum_r = {call}; {lhs} = __sum_r + {k}; }"
+    }
+  ],
+  "children": {"each": {"family": "thumb_call_result_plus_constant_store_local", "max": 6}}
+}
