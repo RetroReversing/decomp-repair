@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "gba_dma_fill_value_as_one_element_array",
+  "description": "A u16 DMA fill value on the stack declared as a scalar, written as a one-element array, `u16 v[1];` with `v[0] = K;` and `(u32) v`: agbcc then builds the value in a register before it takes the stack address (`ldr r2, =0x1111; mov r0, sp; strh r2, [r0]`) where the scalar takes the address first. Case: three GBA DMA fills in one function: the saved best (56 instructions) to 355 by this child, then byte_pointer_record_view to 0.",
+  "families": [
+    "gba_dma_fill_value_as_one_element_array"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>volatile[ \\t]+u16|vu16|u16)[ \\t]+(?P<v>@IDENT@);(?=[\\s\\S]*?\\(u32\\)[ \\t]*&[ \\t]*(?P=v)\\b)",
+      "replace": "{lead}{ty} {v}[1];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=(?!=)(?=[\\s\\S]*?\\(u32\\)[ \\t]*&[ \\t]*(?P=v)\\b|[^;]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:volatile[ \\t]+u16|vu16|u16)[ \\t]+{v};[\\s\\S]*?\\(u32\\)[ \\t]*&[ \\t]*{v}\\b|^[ \\t]*(?:volatile[ \\t]+u16|vu16|u16)[ \\t]+{v};"
+          }
+        }
+      ],
+      "replace": "{lead}{v}[0] ="
+    },
+    {
+      "match": "\\(u32\\)[ \\t]*&[ \\t]*(?P<v>@IDENT@)\\b(?![ \\t]*\\[)",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:volatile[ \\t]+u16|vu16|u16)[ \\t]+{v};"
+          }
+        }
+      ],
+      "replace": "(u32){v}"
+    }
+  ],
+  "children": {
+    "all": "gba_dma_fill_value_as_one_element_array"
+  }
+}
