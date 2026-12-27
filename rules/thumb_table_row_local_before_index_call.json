@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "thumb_table_row_local_before_index_call",
+  "description": "A table of pointers indexed by a row and then by a call's result in one expression, `x = T[i][f(a)];`, with the row kept in a local first: `row = T[i]; x = row[f(a)];`. agbcc then loads the row before the call and holds it in a saved register across it, where the one expression calls first. Case: a GBA table lookup (agbcc -O2), 650 -> 0.",
+  "families": [
+    "thumb_table_row_local_before_index_call"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[A-Za-z_*][\\w.\\->\\[\\]]*)[ \\t]*=[ \\t]*(?P<tab>@IDENT@)\\[(?P<idx>[^\\[\\](){};=\\n]+)\\]\\[(?P<f>@IDENT@)\\((?P<args>[^;{}\\n]*)\\)\\][ \\t]*;",
+      "declare": "__typeof__(*{tab}[0]) *__row_{tab};",
+      "replace": "{lead}{ __row_{tab} = {tab}[{idx}];\n{lead}{x} = __row_{tab}[{f}({args})]; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_table_row_local_before_index_call"
+  }
+}
