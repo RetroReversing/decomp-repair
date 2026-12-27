@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "void_returns_global_field_addr",
+  "description": "A void draft whose target builds the address of a global struct field into `$v0` (`lui $v0, %hi(G + OFF); addiu $v0, $v0, %lo(...)`) and stores to `0x0($v0)` in a branch delay slot (`beqz $tN, ...; sw $tN, 0x0($v0)`): the function returns `&G.field`, keeping `$v0` live across the epilogue branch so GCC splits `%hi`/`%lo` into `addiu` and fills the delay slot. Changing the return type to `void *` and adding `return &G.field;` before the closing brace snapped an N64 458-instruction ray-actor intersection function from `705 -> 0` under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2 -g`).",
+  "families": [
+    "void_returns_global_field_addr"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu",
+        "beqz",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<stmt>^[ \\t]*(?P<g>@IDENT@)\\.(?P<f>@IDENT@) = @IDENT@;\\n)(?P<tail>(?:(?!\\breturn\\b)[\\s\\S])*?)^\\}",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui \\$v0, %hi\\((?P<ag>[A-Za-z_]\\w*) \\+ 0x[0-9a-fA-F]+\\)\\naddiu \\$v0, \\$v0, %lo\\([^\\n]+\\)\\nbeqz \\$t\\d+, \\.?\\w+\\nsw \\$t\\d+, (?:0x0)?\\(\\$v0\\)"
+        }
+      ],
+      "replace": "{stmt}{tail}    return &{g}.{f};\n}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)[ \\t]*",
+      "replace": "void *"
+    }
+  ],
+  "children": {
+    "all": "void_returns_global_field_addr",
+    "require_all_sites": true
+  }
+}
