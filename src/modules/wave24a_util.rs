@@ -24,6 +24,7 @@ pub fn st(t: &[char]) -> String {
 }
 
 /// A compiled pattern from a format string.
+#[track_caller]
 pub fn rg(p: &str) -> Regex {
     re(p)
 }

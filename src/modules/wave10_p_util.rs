@@ -12,11 +12,13 @@ pub fn pat(p: &str) -> String {
 }
 
 /// A regex with the placeholders filled and the given flags.
+#[track_caller]
 pub fn rxf(p: &str, flags: u32) -> Regex {
     rx(&[&cs(&pat(p))], flags)
 }
 
 /// `re.fullmatch(pattern, text, flags)` as a regex to call `match_at(text, 0)` on.
+#[track_caller]
 pub fn fm(p: &str, flags: u32) -> Regex {
     rx(&[&cs("(?:"), &cs(&pat(p)), &cs(r")\Z")], flags)
 }

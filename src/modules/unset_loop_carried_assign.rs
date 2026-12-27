@@ -223,11 +223,16 @@ fn boundary(clean: &[char], open: usize, at: usize) -> bool {
     tail.is_empty() || tail.ends_with([';', '{', '}'])
 }
 
+/// The last `jump` (`goto name;`) in `clean[from..end]`.
+fn last_jump(clean: &[char], from: usize, end: usize, jump: &str) -> Option<usize> {
+    let jump: Vec<char> = jump.chars().collect();
+    (from..=end.checked_sub(jump.len())?).rev().find(|&k| clean[k..k + jump.len()] == *jump)
+}
+
 /// Where a statement goes to run once per pass just before each loop's back edge, the loops in the order they end:
 /// `(place, text before the statement, text after it)`.
 fn latches(clean: &[char], open: usize, end: usize) -> Option<Vec<(usize, String, String)>> {
     let mut out: Vec<(usize, usize, String, String)> = vec![];
-    let text: String = clean[..end].iter().collect();
     // goto loops: a label, and the last `goto` back to it
     let mut i = open + 1;
     while i < end {
@@ -245,12 +250,14 @@ fn latches(clean: &[char], open: usize, end: usize) -> Option<Vec<(usize, String
         };
         if label {
             let jump = format!("goto {ident};");
-            if let Some(g) = text[after..].rfind(&jump).map(|p| after + p) {
+            if let Some(g) = last_jump(clean, after, end, &jump) {
                 let holder = block_open(clean, open, g);
                 let close = closing(clean, holder, ('{', '}'))?;
                 let alone: String = clean[holder + 1..close].iter().collect();
                 let header = if holder > open { statement_start(clean, open, holder) } else { g };
-                let head: String = clean[header..holder].iter().collect();
+                // (a `goto` straight in the function's body has no holder: `header` is the `goto` itself, past `holder`; an
+                // app's crash report: a slice that starts after its end)
+                let head: String = if holder > open { clean[header..holder].iter().collect() } else { String::new() };
                 let place = if holder > open && alone.trim() == jump && head.starts_with("if") && head.trim_end().ends_with(')') { header } else { g };
                 if !boundary(clean, open, place) {
                     return None;
@@ -460,6 +467,14 @@ mod tests {
         let r = run(&src, ASM);
         assert_eq!(r.len(), 1, "{r:?}");
         assert!(r[0].contains("    var_a1 += 1;\n        unset_f10 = temp_fv1;\n    } while (var_a1 < arg0);"), "{}", r[0]);
+    }
+
+    #[test]
+    fn a_goto_straight_in_the_body_is_a_loop_too() {
+        let src = SRC.replace("    if (var_a1 < arg0) {\n        goto loop_2;\n    }\n", "    if (var_a1 >= arg0) {\n        return unset_t3;\n    }\n    goto loop_2;\n");
+        let r = run(&src, ASM);
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert!(r[0].contains("    unset_f10 = temp_fv1;\n    goto loop_2;"), "{}", r[0]);
     }
 
     #[test]

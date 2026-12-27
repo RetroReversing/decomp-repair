@@ -30,12 +30,15 @@ type Text = Vec<char>;
 /// An edit `(start, end, replacement)`, as `variants` and `integer_repair_support.edit` take them.
 pub type Edit = (usize, usize, Text);
 
-/// Compile a pattern string (flags 0).
+/// Compile a pattern string (flags 0). `#[track_caller]`, here and in the modules' other shared wrappers of `rx`: a pattern
+/// that doesn't compile named this line in an app's crash report (pattern_repairs.rs:35), not the repair that built it.
+#[track_caller]
 pub fn re(p: &str) -> Regex {
     rx(&[&cs(p)], 0)
 }
 
 /// Compile with `re.M`.
+#[track_caller]
 pub fn re_m(p: &str) -> Regex {
     rx(&[&cs(p)], MULTILINE)
 }
