@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "advance_packet_pointer_for_call_field",
+  "description": "Reuse a byte pointer for an indexed packet and read the first call argument at the same relative halfword. Match the original shared global and offsets to the target saved pointer, its signed halfword read, and its delay-slot advance. Require adjacent source statements and a plain byte-pointer global so only the equivalent address expression changes. IDO 5.3 -O2 -mips1 reduced a 79-instruction N64 menu packet handler from 245 to 15, then a widened controller mask reached 0.",
+  "families": [
+    "advance_packet_pointer_for_call_field"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<packet>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<advance>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;[ \\t]*\\r?\\n[ \\t]*(?P<call>@IDENT@)\\(\\s*\\(\\s*s16\\s*\\)\\s*\\(\\s*(?P<k>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*-\\s*M2C_FIELD\\(\\s*(?P=base)\\s*,\\s*s16\\s*\\*\\s*,\\s*(?P<field>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "packet",
+            "type": "(?:u8|s8|char|signed char|unsigned char) \\*"
+          }
+        },
+        {
+          "number_holds": "field >= advance && advance > 0"
+        },
+        {
+          "asm_matches": "^lui (?P<saved>\\$s\\d), %hi\\({base}\\)\\nlw (?P=saved), %lo\\({base}\\)\\((?P=saved)\\)\\nsw \\$ra, 0x[0-9a-fA-F]+\\(\\$sp\\)\\nlh (?P<read>\\$\\w+), (?P<absolute>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\((?P=saved)\\)\\naddiu (?P<value>\\$\\w+), \\$zero, (?P<constant>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\nsubu \\$a0, (?P=value), (?P=read)\\nsll (?P<shift>\\$\\w+), \\$a0, (?:16|0x10)\\nsra \\$a0, (?P=shift), (?:16|0x10)\\njal {call}\\naddiu (?P=saved), (?P=saved), (?P<delta>(?:0[xX][0-9a-fA-F]+|[0-9]+))$",
+          "holds": "absolute == field && delta == advance && constant == k"
+        }
+      ],
+      "replace": "{lead}{packet} = {base};\n{lead}{packet} += {advance};\n{lead}{call}((s16)({k} - M2C_FIELD({packet}, s16 *, 0x{=field - advance:X})));"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<plain>^[ \\t]*extern[ \\t]+(?:u8|s8|char|signed char|unsigned char)[ \\t]*\\*[ \\t]*@SAME:base@[ \\t]*;[ \\t]*$)",
+      "replace": "{plain}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "advance_packet_pointer_for_call_field"
+  }
+}
