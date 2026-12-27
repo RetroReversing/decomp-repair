@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "gba_dma_fill_pointer_set_after_value_store",
+  "description": "A GBA DMA fill written with the channel's register pointer initialised in its declaration, before the stack fill value: the SDK's DmaFill macro stores a volatile fill value first and only then loads the register address, so the pointer is set after that store and the value declared volatile (each alone does not match). agbcc then writes `mov r1, sp; movs r0, #0; strh r0, [r1]; ldr r1, =0x040000D4`. Case: a GBA video memory clear (32 instructions), 1015 -> 0 from one child.",
+  "families": [
+    "gba_dma_fill_pointer_set_after_value_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pty>volatile[ \\t]+u32|vu32)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;{}]+);[ \\t]*\\n(?P<l1>[ \\t]*)(?:volatile[ \\t]+|v(?=[us]))?(?P<ty>u16|s16|u32|s32)[ \\t]+(?P<tmp>@IDENT@);(?P<mid>[\\s\\S]*?\\n)(?P<l2>[ \\t]*)(?P=tmp)[ \\t]*=[ \\t]*(?P<val>[^;{}]+);[ \\t]*\\n(?=(?:[^{}]*?;)??\\s*(?P=p)\\[0\\][ \\t]*=[ \\t]*[^;]*&(?P=tmp))",
+      "replace": "{lead}{pty} *{p};\n{l1}volatile {ty} {tmp};{mid}{l2}{tmp} = {val};\n{l2}{p} = {init};\n"
+    }
+  ],
+  "children": {
+    "all": "gba_dma_fill_pointer_set_after_value_store"
+  }
+}
