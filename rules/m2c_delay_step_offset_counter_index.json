@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "m2c_delay_step_offset_counter_index",
+  "description": "m2c's goto form of a loop tested at the top whose counter steps in the exit branch's delay slot, beside a byte offset that only strides an array, `i = 0; o = 0; L: i += 1; if (i < n) { f(o + p->arr + K); o += SIZE; goto L; }`, written as the source's loop: `i = 0; while (1) { if (!(i < n)) { break; } f((i * SIZE) + p->arr + K); i += 1; }`. m2c steps the counter before the test, so its draft skips the last element, and the offset is the compiler's strength reduction of `i * SIZE`. The target must step the counter right after the exit branch. LEGO Racers, SN GCC 2.8.1: two list walks over 0xE2C-byte records, 0.",
+  "families": ["m2c_delay_step_offset_counter_index"],
+  "archs": ["mips"],
+  "gate": [{"asm_has": ["sltu", "slt"]}, {"asm_has": ["j", "b"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n[ \\t]*(?P<o>@IDENT@) = 0;[ \\t]*\\n(?P<lab>@IDENT@):[ \\t]*\\n[ \\t]*(?P=i) \\+= 1;[ \\t]*\\n(?P<in>[ \\t]*)if \\((?P=i) < (?P<lim>[^;{}\\n]+)\\) \\{[ \\t]*\\n(?P<pre>(?:(?!\\b(?:(?P=i)|(?P=o)|goto|continue|break)\\b)[^{}])*)\\b(?P=o)\\b(?P<post>(?:(?!\\b(?:(?P=i)|(?P=o)|goto|continue|break)\\b)[^{}])*\\n)[ \\t]*(?P=o) \\+= (?P<k>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n[ \\t]*goto (?P=lab);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {"asm_matches": "^(?:beqz|beq) [^\\n]*\\n(?:addiu|addi) (?P<r>\\$\\w+), (?P=r), 0x1$"},
+        {"group_differs": {"group": "i", "from": ["o"]}}
+      ],
+      "drop_unused": ["o"],
+      "replace": "{lead}{i} = 0;\n{lead}while (1) {\n{in}    if (!({i} < {lim})) {\n{in}        break;\n{in}    }\n{pre}({i} * {k}){post}{in}    {i} += 1;\n{lead}}"
+    }
+  ],
+  "children": {"all": "m2c_delay_step_offset_counter_index"}
+}
