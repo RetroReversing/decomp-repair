@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "stage_nested_member_index_local",
+  "description": "When a call passes `tbl[mid[arr[i].field[j]].sub]` directly as an argument inside a block, stage `s32 idx = arr[i].field[j];` immediately before the call and index `mid[idx].sub`. On MIPS GCC 2.7.2 `-O2 -g`, introducing the `s32` index local splits the halfword member load and integer promotion ahead of argument setup, fixing `swc1` outgoing-argument scheduling relative to `cvt.s.w`/`mfc1`.",
+  "families": [
+    "stage_nested_member_index_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "swc1",
+        "mfc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<call>@IDENT@\\([^;\\n]*?)(?P<outer>@IDENT@)\\[(?P<mid>@IDENT@)\\[(?P<inner>@IDENT@\\[@IDENT@\\]\\.@IDENT@\\[@IDENT@\\])\\]\\.(?P<subf>@IDENT@)\\]",
+      "replace": "{ind}s32 idx = {inner};\n{ind}{call}{outer}[{mid}[idx].{subf}]"
+    }
+  ],
+  "children": {
+    "all": "stage_nested_member_index_local"
+  }
+}
