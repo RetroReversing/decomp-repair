@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "thumb_stepped_member_clamp_shared_local",
+  "description": "A stepped member clamped at a limit read from memory, `p->pos = v + p->pos; if (p->pos > p->max) { p->pos = p->max; ... }`, where only the register of the old value differs (`ldrh r1, [r5, #0xe]; adds r0, r2, r1`, ours loads r0): the original held the old value and then the limit in one scratch local, `t = p->pos; p->pos = v + t; if (p->pos > (t = p->max)) { p->pos = t; ... }`. A local of its own for either value changes nothing (the load is local to its block and takes the sum's register); the shared one lives in two blocks, so global.c gives it the limit's register. The limit must be set inside the test, after the member is read again: a statement before the `if` loads it first (70). GBA, agbcc -mthumb-interwork -O2, a bouncing value stepper: 10 -> 0.",
+  "families": [
+    "thumb_stepped_member_clamp_shared_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>(?:M2C_FIELD\\(@IDENT@, *(?:[su](?:8|16)|s32) \\*, *(?:0x[0-9A-Fa-f]+|\\d+)\\)|\\*\\((?:[su](?:8|16)|s32) \\*\\) ?\\((?:\\([us]8 \\*\\) ?)?@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)))[ \\t]*=[ \\t]*(?P<cast>\\([su](?:8|16|32)\\)[ \\t]*)?\\(?(?P<a>@IDENT@)[ \\t]*\\+[ \\t]*(?P=x)\\)?;(?P<gap>\\s*)if[ \\t]*\\((?P<left>[ \\t]*(?:\\(s32\\)[ \\t]*)?(?:\\([su]16\\)[ \\t]*)?(?P=x)[ \\t]*(?:[<>]=?)[ \\t]*)(?:\\(s32\\)[ \\t]*)?(?P<l>(?:M2C_FIELD\\(@IDENT@, *(?:[su](?:8|16)|s32) \\*, *(?:0x[0-9A-Fa-f]+|\\d+)\\)|\\*\\((?:[su](?:8|16)|s32) \\*\\) ?\\((?:\\([us]8 \\*\\) ?)?@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)))\\)(?P<open>[ \\t]*\\{\\s*)(?P=x)[ \\t]*=[ \\t]*(?P=l);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "[su](?:8|16|32)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "l"
+            ]
+          }
+        }
+      ],
+      "declare": "s32 __stepped;",
+      "replace": "{lead}__stepped = {x};\n{lead}{x} = {cast}({a} + __stepped);{gap}if ({left}(__stepped = {l})){open}{x} = __stepped;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>(?P<p>@IDENT@)->(?P<m>@IDENT@))[ \\t]*=[ \\t]*(?P<cast>\\([su](?:8|16|32)\\)[ \\t]*)?\\(?(?P<a>@IDENT@)[ \\t]*\\+[ \\t]*(?P=x)\\)?;(?P<gap>\\s*)if[ \\t]*\\((?P<left>[ \\t]*(?:\\(s32\\)[ \\t]*)?(?:\\([su]16\\)[ \\t]*)?(?P=x)[ \\t]*(?:[<>]=?)[ \\t]*)(?:\\(s32\\)[ \\t]*)?(?P<l>(?P<q>@IDENT@)->(?P<n>@IDENT@))\\)(?P<open>[ \\t]*\\{\\s*)(?P=x)[ \\t]*=[ \\t]*(?P=l);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "[su](?:8|16|32)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "l"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "[su](?:8|16)|s32"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "q",
+            "member": "n",
+            "type": "[su](?:8|16)|s32"
+          }
+        }
+      ],
+      "declare": "s32 __stepped;",
+      "replace": "{lead}__stepped = {x};\n{lead}{x} = {cast}({a} + __stepped);{gap}if ({left}(__stepped = {l})){open}{x} = __stepped;"
+    }
+  ],
+  "children": {
+    "all": "thumb_stepped_member_clamp_shared_local"
+  }
+}
