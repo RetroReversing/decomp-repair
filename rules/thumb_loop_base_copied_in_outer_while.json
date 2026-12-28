@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_base_copied_in_outer_while",
+  "description": "A counted loop round one call whose last argument is an element of an array parameter that was also stored to a member (`p->src = src; ... for (i = 0; i < n; i++) { f(&dst[i], &src[i]); }`): the loop's base as a pointer of its own, copied inside `while (i < n)` round a `do { } while (i < n)` on the same test. The outer loop's way back goes away, so no instruction changes, but one value that lived through the function is two short ones: the copy, used only at the inner loop's depth, is allocated before the bound and takes `$r5`, the bound `$r6`, the other array `$r7`, and the parameter, which no longer meets the copy, `$r5` again. For register rows only, where the target has the arrays in `$r5` and `$r7` round the bound in `$r6` and ours has the bound in `$r5` (agbcc -O2, a 35-instruction list set-up, 50 -> 0; a plain copy before the loop is worse, a guarded `if` with the copy 35-50).",
+  "families": [
+    "thumb_loop_base_copied_in_outer_while"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*(?P<init>[^;\\n]+?)\\s*;\\s*(?P=i)\\s*<\\s*(?P<n>@IDENT@)\\s*;\\s*(?:(?P=i)\\s*\\+\\+|\\+\\+\\s*(?P=i)|(?P=i)\\s*\\+=\\s*1)\\s*\\)\\s*\\{\\s*(?P<call>@IDENT@\\s*\\([^;{}]*,\\s*(?:&\\s*)?)(?P<base>@IDENT@)(?P<rest>\\s*(?:\\+|\\[)[^;{},]*\\);)\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "(?P<T>[^\\[\\]]+)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{base}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "[^=!<>]=\\s*(?:\\([^()]*\\)\\s*)?{base}\\s*;"
+          }
+        }
+      ],
+      "declare": "{type_of:T} __walk_{base};",
+      "replace": "{lead}{i} = {init};\n{lead}while ({i} < {n}) {\n{lead}    __walk_{base} = {base};\n{lead}    do {\n{lead}        {call}__walk_{base}{rest}\n{lead}        {i}++;\n{lead}    } while ({i} < {n});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_base_copied_in_outer_while"
+  }
+}
