@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "id": "thumb_table_blend_base_in_result_local",
+  "description": "A value blended between two neighbouring table entries, `lo = T[i]; d = T[i + 1] - lo; .. b = lo + (d * f >> 8); r = k * b;`, in a function whose result local `r` first held the loaded key: the key in a local of its own and the table entry in the result local, `key = p->key; .. r = T[i]; d = T[i + 1] - r; .. b = r + (d * f >> 8); r = k * b;`. A table read through a local set to it just before is read by its own name. (old_agbcc) The result local then overlaps the table's address, so global.c gives it r3 and the key r0; each half alone scores worse.",
+  "families": [
+    "thumb_table_blend_base_in_result_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<acc>@IDENT@) = (?P<load>[^;={}]+);\\n(?P<rest>[ \\t]*if (?P<c>@PARENS@) \\{(?P<a>@BODY@)\\} else \\{\\n(?P<sel>[ \\t]*if (?P<c2>@PARENS@) \\{\\n[ \\t]*(?P<lo>@IDENT@) = [^;{}]+;(?P<u>@BODY@)\\} else \\{\\n[ \\t]*(?P=lo) = [^;{}]+;(?P<v>@BODY@)\\}\\n[^{}]*?\\b(?P=lo)\\b[^{}]*?\\b(?P=acc) = [^;{}]+;\\s*)\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "acc",
+            "type": "(?P<t>u32|s32|int|unsigned int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "lo",
+            "type": "(?:u16|s16|u8|s8|u32|s32|int|unsigned int)"
+          }
+        },
+        {
+          "never_read_after": "lo"
+        },
+        {
+          "body_through": {
+            "lacks": "\\b{acc} (?:[-+*/%&|^]|<<|>>)= |\\b{acc} = (?!{load};)[^;{}]*;\\s*[^}\\s]"
+          }
+        }
+      ],
+      "declare": "{type_of:t} {acc}__first;",
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){acc}\\b(?!\\s*=[^=])",
+          "replace": "{acc}__first"
+        },
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){lo}\\b",
+          "replace": "{acc}"
+        },
+        {
+          "group": "rest",
+          "optional": true,
+          "match": "(?<![\\w.>])(?P<tb>@IDENT@) = (?P<ar>@IDENT@);\\n[ \\t]*(?P<x>@IDENT@) = (?P=tb)\\[",
+          "replace": "{x} = {ar}["
+        }
+      ],
+      "drop_unused": [
+        "lo"
+      ],
+      "replace": "{lead}{acc}__first = {load};\n{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<acc>@IDENT@) = (?P<load>[^;={}]+);\\n(?P<rest>[ \\t]*if (?P<c>@PARENS@) \\{\\n(?P<sel>[ \\t]*if (?P<c2>@PARENS@) \\{\\n[ \\t]*(?P<lo>@IDENT@) = [^;{}]+;(?P<u>@BODY@)\\} else \\{\\n[ \\t]*(?P=lo) = [^;{}]+;(?P<v>@BODY@)\\}\\n[^{}]*?\\b(?P=lo)\\b[^{}]*?\\b(?P=acc) = [^;{}]+;\\s*)\\} else \\{(?P<a>@BODY@)\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "acc",
+            "type": "(?P<t>u32|s32|int|unsigned int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "lo",
+            "type": "(?:u16|s16|u8|s8|u32|s32|int|unsigned int)"
+          }
+        },
+        {
+          "never_read_after": "lo"
+        },
+        {
+          "body_through": {
+            "lacks": "\\b{acc} (?:[-+*/%&|^]|<<|>>)= |\\b{acc} = (?!{load};)[^;{}]*;\\s*[^}\\s]"
+          }
+        }
+      ],
+      "declare": "{type_of:t} {acc}__first;",
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){acc}\\b(?!\\s*=[^=])",
+          "replace": "{acc}__first"
+        },
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){lo}\\b",
+          "replace": "{acc}"
+        },
+        {
+          "group": "rest",
+          "optional": true,
+          "match": "(?<![\\w.>])(?P<tb>@IDENT@) = (?P<ar>@IDENT@);\\n[ \\t]*(?P<x>@IDENT@) = (?P=tb)\\[",
+          "replace": "{x} = {ar}["
+        }
+      ],
+      "drop_unused": [
+        "lo"
+      ],
+      "replace": "{lead}{acc}__first = {load};\n{rest}"
+    }
+  ],
+  "children": {
+    "all": "thumb_table_blend_base_in_result_local"
+  }
+}
