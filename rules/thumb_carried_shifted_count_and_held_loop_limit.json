@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "thumb_carried_shifted_count_and_held_loop_limit",
+  "description": "m2c's guarded goto loop over halfwords that carries the returned count twice: the `s16` count `n` and its shifted copy `w`, set in a test's comma list (`w = n << 0x10, (..)`), again before the latch, to 0 at the start, and returned as `w >> 0x10`. In the original only the count exists (`return n;`) and agbcc makes the shifts. The loop's limit local is one the compiler lifted out of the latch: the target compares it in a scratch register at the guard (`subs r0; cmp; ble`) and copies it to a saved one inside (`mov sl, r0`), so the copy is written after the guard and the latch reads it. The second edit alone is worse (365 -> 805), the first alone 365 -> 230, together 25; goto_backward_loop then writes the goto as a real loop, which weighs the saved registers: 0. Case: a 124-instruction GBA decimal digit writer, agbcc -mthumb-interwork -O2.",
+  "families": [
+    "thumb_carried_shifted_count_and_held_loop_limit"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "(?P<sep>[(,])\\s*(?P<w>@IDENT@)\\s*=\\s*(?P<n>@IDENT@)\\s*<<\\s*(?:0x10|16)\\s*,\\s*(?=\\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "u32|unsigned int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s16|u16"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "w",
+            "from": [
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{sep} ",
+      "drop_unused": [
+        "w"
+      ],
+      "must_vanish": [
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<init>[ \\t]*@SAME:n@\\s*=\\s*0[ \\t]*;)",
+      "replace": "{init}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:w@\\s*=\\s*0[ \\t]*;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*@SAME:w@\\s*=\\s*@SAME:n@\\s*<<\\s*(?:0x10|16)\\s*;[ \\t]*\\n(?=\\s*if\\b)",
+      "replace": ""
+    },
+    {
+      "match": "\\breturn\\s+@SAME:w@\\s*>>\\s*(?:0x10|16)\\s*;",
+      "replace": "return (u16) {same:n};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<a>[^;{}]+?) (?P<op>[<>]=?) (?P<lim>@IDENT@)\\)\\s*\\{\\s*(?P<loop>@IDENT@):(?!:)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "lim",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "declare": "s32 __held_{lim};",
+      "replace": "{lead}if ({a} {op} {lim}) {\n{lead}    __held_{lim} = {lim};\n{loop}:"
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)if\\s*\\((?P<t>[^;{}]+?) @SAME:op@ (?P<lim2>@SAME:lim@)\\)\\s*\\{\\s*goto (?P<loop2>@SAME:loop@);",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^[ \\t]*{loop2}:[\\s\\S]*\\b{lim2}\\s*(?:[-+*/&|^]|<<|>>)?=(?!=)"
+          }
+        }
+      ],
+      "replace": "{lead2}if ({t} {same:op} __held_{lim2}) {\n{lead2}    goto {loop2};"
+    }
+  ],
+  "children": {
+    "all": "thumb_carried_shifted_count_and_held_loop_limit",
+    "require_all_sites": true
+  }
+}
