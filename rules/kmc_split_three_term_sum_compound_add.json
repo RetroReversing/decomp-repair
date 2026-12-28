@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "kmc_split_three_term_sum_compound_add",
+  "description": "Split a three-term integer sum assignment `v = a + b + c;` into `v = a + b; v += c;` when `v` is an integer local and none of `a`, `b`, `c` references `v`. Under KMC GCC 2.7.2 -O2, splitting the final `+ c` into a compound `+=` statement changes pseudo-register allocation so the third addend does not claim `$s0` across a call. Case: space-invaders func_8000C6F0 (46 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 35 -> 0).",
+  "families": [
+    "kmc_split_three_term_sum_compound_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<head>[^;\\n{}]+?[ \\t]+\\+[ \\t]+[^;\\n{}]+?)[ \\t]+\\+[ \\t]+(?P<tail>[^;\\n{}()+]+?)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {head:strip};\n{lead}{v} += {tail:strip};"
+    }
+  ],
+  "children": {
+    "all": "kmc_split_three_term_sum_compound_add"
+  }
+}
