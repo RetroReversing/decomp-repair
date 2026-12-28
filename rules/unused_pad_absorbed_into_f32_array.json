@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "unused_pad_absorbed_into_f32_array",
+  "description": "An unused integer padding array declared immediately before a stack float array (`int pad[2]; f32 sp10[3];`) absorbed into the float array (`f32 sp10[4];`). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2`), leaving `pad[2]` ahead of `sp10[3]` shifts `sp10` up to `0x18($sp)` instead of `0x10($sp)`, while dropping `pad[2]` shrinks the frame from `0x40` to `0x38` and reordering `pad[2]` after `sp10[3]` still shifts offsets. Widening `sp10` to `f32 sp10[4];` keeps `sp10` at `0x10($sp)` while preserving the `0x40` frame size (with 8-byte alignment for saved float registers). Case: N64 Space Invaders `func_80028BD4` (74 instructions, `gcc-2.7.2-kmc -O2`): 16 -> 0 (combined with dropping extra callee args and sinking field loads past a call: 919 -> 0).",
+  "families": [
+    "unused_pad_absorbed_into_f32_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 168,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:int|s32|u32)\\s+(?P<p>pad\\w*)\\s*\\[\\s*[1-9][0-9]*\\s*\\]\\s*;[ \\t]*\\n(?P<alead>[ \\t]*)f32\\s+(?P<arr>sp[0-9A-Fa-f]+)\\s*\\[\\s*(?P<m>[1-9][0-9]*)\\s*\\]\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "asm_matches": "addiu\\s+\\$\\w+,\\s*\\$sp,\\s*0x[0-9A-Fa-f]+"
+        }
+      ],
+      "replace": "{alead}f32 {arr}[{=m + 1}];"
+    }
+  ],
+  "children": {
+    "all": "unused_pad_absorbed_into_f32_array"
+  }
+}
