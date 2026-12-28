@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "pointer_step_before_member_store",
+  "description": "Rewrite a struct-member store of a cast pointer plus constant offset (`p->f = (T *)(q + N);`) into an in-place advance (`q += N; p->f = (T *)q;`) when the local pointer is not read afterward. On KMC GCC 2.7.2 (-O2) this updates the pointer's register in place instead of allocating a fresh temporary.",
+  "families": [
+    "pointer_step_before_member_store",
+    "pointer_step_before_member_store_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@->@IDENT@)\\s*=\\s*(?P<cast>\\([^)]*\\*\\s*\\))\\s*\\(\\s*(?P<ptr>@IDENT@)\\s*\\+\\s*(?P<step>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "ptr",
+            "type": "[^\\n;]*\\*"
+          }
+        },
+        {
+          "never_read_after": "ptr"
+        }
+      ],
+      "replace": "{lead}{ptr} += {step};\n{lead}{dst} = {cast}{ptr};"
+    }
+  ],
+  "children": {
+    "all": "pointer_step_before_member_store",
+    "each": {
+      "family": "pointer_step_before_member_store_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
