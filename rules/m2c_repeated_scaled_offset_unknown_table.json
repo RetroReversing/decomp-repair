@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_repeated_scaled_offset_unknown_table",
+  "description": "m2c's byte-offset temporary for a global word table declared `extern M2C_UNK G;`, assigned `v = i * 4;` more than once (for example before and inside an assert/guard branch) and used as `*(&G + v)`: because `M2C_UNK` is a word, C scales the byte offset by four a second time (`sll 4` instead of `sll 2`). `unknown_table_index_repairs` skips this shape because it requires the offset temporary to be assigned exactly once (`len() == 1`). Rewrite to drop the temporary and its repeated `v = i * 4;` assignments (`must_vanish`) and read `((s32 *) &G)[i]` where target assembly loads `%lo(G)` with `lw`. Case: an 80-instruction N64 sequence track reset (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 700 -> 400 alone, and 0 combined with `extern_step_volatile_readback`.",
+  "families": [
+    "m2c_repeated_scaled_offset_unknown_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^[ \\t]*(?:s32|u32|int|unsigned int)[ \\t]+(?P<v>(?:var|temp)_\\w+);[ \\t]*\\n(?=[\\s\\S]*?\\*\\([ \\t]*&[ \\t]*(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P=v)[ \\t]*\\))(?=[\\s\\S]*?\\b(?P=v)[ \\t]*=[ \\t]*(?P<i>@IDENT@)[ \\t]*\\*[ \\t]*4;[ \\t]*\\n(?![\\s\\S]*\\b(?P=i)[ \\t]*(?:[-+*/|&^]|<<|>>)?=(?!=)[\\s\\S]*\\*\\([ \\t]*&[ \\t]*(?P=g)[ \\t]*\\+[ \\t]*(?P=v)[ \\t]*\\)))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "M2C_UNK"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "",
+      "required": true,
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "^[ \\t]*@SAME:v@[ \\t]*=[ \\t]*@SAME:i@[ \\t]*\\*[ \\t]*4;[ \\t]*\\n",
+      "replace": "",
+      "required": true
+    },
+    {
+      "match": "\\*\\([ \\t]*&[ \\t]*@SAME:g@[ \\t]*\\+[ \\t]*@SAME:v@[ \\t]*\\)(?!\\s*=[^=])",
+      "replace": "((s32 *) &{same:g})[{same:i}]",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_repeated_scaled_offset_unknown_table"
+  }
+}
