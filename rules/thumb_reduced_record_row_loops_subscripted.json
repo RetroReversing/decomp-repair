@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "id": "thumb_reduced_record_row_loops_subscripted",
+  "description": "A nested loop over a table of records that each hold a short row of 8-byte cells, kept in the form loop.c reduces it to: the record's offset built by hand (`t = i << 3; n = i + 1; t += i; t <<= 2; t += 0x20; off = t;`), the cell's offset stepped (`k = 4; .. k += 8;`), the inner counter counted down and a flag word reached as `q = (u8 *) G + 0x10; *(s32 *) (q + i4) |= M`. Written as the subscripts they were: `for (i = 0; i <= 2; i++) for (j = 0; j <= 1; j++) { p = G + 0x20 + i * 0x24 + 4 + j * 8; ..; ((struct { u8 pad[0x10]; s32 e[1]; } *) G)->e[i] |= M; }`; agbcc hoists, reduces and reverses them itself, and its own values get the target's registers where the named ones do not. The flag word has to be a record's array member: through a cast `((s32 *) (G + 0x10))[i]` the same loop scores 2000. A later `for (; i < N; i = n)` that saves `n = i + 1` first steps in its header in the same child. agbcc -mthumb-interwork -O2: 40 -> 30, then loop_counter_chain (the next loop's counter is this one's `j`) 0; each part alone is far worse.",
+  "families": [
+    "thumb_reduced_record_row_loops_subscripted"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*do \\{\\s*(?P<t>@IDENT@) = (?P=i) << (?P<s>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P<n>@IDENT@) = (?P=i) \\+ 1;\\s*(?P=t) \\+= (?P=i);\\s*(?P=t) <<= (?P<r>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P=t) \\+= (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P<off>@IDENT@) = (?P=t);\\s*(?P<k>@IDENT@) = (?P<k0>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P<w>@IDENT@) = (?P=i) \\* 4;\\s*(?P<j>@IDENT@) = (?P<jn>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*do \\{\\s*(?P<p>@IDENT@) = (?P<g>@IDENT@) \\+ (?P=off) \\+ (?P=k);(?P<body>@BODY@)^[ \\t]*(?P<lab>@IDENT@):\\s*(?P=k) \\+= (?P<st>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P=j) -= 1;\\s*\\} while \\((?P=j) >= 0\\);\\s*(?P=i) = (?P=n);\\s*\\} while \\((?P=i) <= (?P<m>(?:0x[0-9A-Fa-f]+|[0-9]+))\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{j}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{k}"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} <= {m}; {i}++) {\n{lead}    for ({j} = 0; {j} <= {jn}; {j}++) {\n{lead}        {p} = {g} + {b} + {i} * (((1 << {s}) + 1) << {r}) + {k0} + {j} * {st};{body}\n{lead}    }\n{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?P<q>@IDENT@) = \\(u8 \\*\\) ?{g} \\+ (?P<f>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*\\*\\(s32 \\*\\) ?\\((?P=q) \\+ {w}\\)",
+          "replace": "((struct { u8 pad[{f}]; s32 e[1]; } *) {g})->e[{i}]"
+        },
+        {
+          "group": "body",
+          "match": "\\bgoto {lab};",
+          "replace": "continue;"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "off",
+        "w",
+        "n",
+        "k"
+      ],
+      "must_vanish": [
+        "t",
+        "off",
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*do \\{\\s*(?P<t>@IDENT@) = (?P=i) << (?P<s>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P<n>@IDENT@) = (?P=i) \\+ 1;\\s*(?P=t) \\+= (?P=i);\\s*(?P=t) <<= (?P<r>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P=t) \\+= (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P<off>@IDENT@) = (?P=t);\\s*(?P<k>@IDENT@) = (?P<k0>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P<w>@IDENT@) = (?P=i) \\* 4;\\s*(?P<j>@IDENT@) = (?P<jn>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*do \\{\\s*(?P<p>@IDENT@) = (?P<g>@IDENT@) \\+ (?P=off) \\+ (?P=k);(?P<body>@BODY@)(?<=[;}])\\s*(?P=k) \\+= (?P<st>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*(?P=j) -= 1;\\s*\\} while \\((?P=j) >= 0\\);\\s*(?P=i) = (?P=n);\\s*\\} while \\((?P=i) <= (?P<m>(?:0x[0-9A-Fa-f]+|[0-9]+))\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{j}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{k}"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} <= {m}; {i}++) {\n{lead}    for ({j} = 0; {j} <= {jn}; {j}++) {\n{lead}        {p} = {g} + {b} + {i} * (((1 << {s}) + 1) << {r}) + {k0} + {j} * {st};{body}\n{lead}    }\n{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?P<q>@IDENT@) = \\(u8 \\*\\) ?{g} \\+ (?P<f>(?:0x[0-9A-Fa-f]+|[0-9]+));\\s*\\*\\(s32 \\*\\) ?\\((?P=q) \\+ {w}\\)",
+          "replace": "((struct { u8 pad[{f}]; s32 e[1]; } *) {g})->e[{i}]"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "off",
+        "w",
+        "n",
+        "k"
+      ],
+      "must_vanish": [
+        "t",
+        "off",
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\s*for \\(; (?P=i) < (?P<lim>[^;{}\\n]+); (?P=i) = (?P<n>@IDENT@)\\) \\{(?P<pre>[^{}]*?)^[ \\t]*(?P=n) = (?P=i) \\+ 1;\\n",
+      "companion": true,
+      "replace": "{lead}for ({i} = 0; {i} < {lim}; {i}++) {{pre}",
+      "drop_unused": [
+        "n"
+      ],
+      "must_vanish": [
+        "n"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_reduced_record_row_loops_subscripted"
+  }
+}
