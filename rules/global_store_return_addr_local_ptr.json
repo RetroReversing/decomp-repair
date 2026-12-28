@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "global_store_return_addr_local_ptr",
+  "families": [
+    "global_store_return_addr_local_ptr"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "description": "An `if` branch that stores to a scalar global and returns its address (`if (C) { G = V; return &G; }`), rewritten to take the global's address into a local pointer before the branch (`T *p = &G; if (C) { *p = V; return p; }`). Without the local pointer, KMC GCC 2.7.2 emits separate `%hi`/`%lo` loads for the store and the returned address after the branch; with it, GCC hoists `&G` into a register before the branch (e.g. between `c.lt.s` and `bc1t`), stores `0($r)`, and moves `$r` to `$v0`. Guarded by the target assembly building `%lo(G)` into a register. Case: `func_8002FB74` in space-invaders (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1100 -> 0.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<cond>[^\\n{}]+)\\) \\{\\n(?P<inner>[ \\t]*)(?P<g>@IDENT@) = (?P<val>[^;\\n]+);\\n[ \\t]*return &(?P=g);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>s8|u8|s16|u16|s32|u32|int|unsigned int|char|short|f32)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$(?:v[01]|t\\d|s\\d|a[0-3])), (?P=r), %lo\\({g}\\)$"
+        }
+      ],
+      "declare": "{type_of:t} *__ret_ptr_{g} = &{g};",
+      "replace": "{lead}if ({cond}) {\n{inner}*__ret_ptr_{g} = {val};\n{inner}return __ret_ptr_{g};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_store_return_addr_local_ptr"
+  }
+}
