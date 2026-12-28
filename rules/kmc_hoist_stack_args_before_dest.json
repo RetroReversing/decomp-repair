@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "kmc_hoist_stack_args_before_dest",
+  "families": [
+    "kmc_hoist_stack_args_before_dest"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "Under KMC GCC 2.7.2 (`-O2`), when a pointer local is loaded from a struct/field and immediately dereferenced to store the result of a 6-argument call (`p = load_dst; *p = f(a0, a1, a2, a3, a4, a5);`), inline 5th and 6th (stack-passed) arguments can cause the compiler to schedule the `p` load before the 6th argument load and reuse `$v1` for both stack stores. Hoisting the 5th and 6th arguments into `s32` locals assigned before `p = load_dst;` places both argument loads before the destination load and matches the target's register/store schedule. Case: `space-invaders` `func_800516A0` (19 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 205 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<dst_rhs>[^;{}]+);[ \\t]*\\n[ \\t]*\\*(?P=dst)[ \\t]*=[ \\t]*(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*(?P<a0>(?:M2C_FIELD\\([^)]*\\)|[^,;{}]+))[ \\t]*,[ \\t]*(?P<a1>(?:M2C_FIELD\\([^)]*\\)|[^,;{}]+))[ \\t]*,[ \\t]*(?P<a2>(?:M2C_FIELD\\([^)]*\\)|[^,;{}]+))[ \\t]*,[ \\t]*(?P<a3>(?:M2C_FIELD\\([^)]*\\)|[^,;{}]+))[ \\t]*,[ \\t]*(?P<a4>(?:M2C_FIELD\\([^)]*\\)|[^,;{}]+))[ \\t]*,[ \\t]*(?P<a5>(?:\\([^)]+\\)[ \\t]*)?(?:M2C_FIELD\\([^)]*\\)|[^,;{}]+))[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^l[a-z]+ \\$\\w+, .+\\nl[a-z]+ \\$\\w+, .+\\nlw \\$s\\d+, .+\\nsw \\$\\w+, 0x10\\(\\$sp\\)\\nsw \\$\\w+, 0x14\\(\\$sp\\)"
+        }
+      ],
+      "declare": "s32 __dr_sa4, __dr_sa5;",
+      "replace": "{lead}__dr_sa4 = {a4:strip};\n{lead}__dr_sa5 = {a5:strip};\n{lead}{dst} = {dst_rhs:strip};\n{lead}*{dst} = {fn}({a0:strip}, {a1:strip}, {a2:strip}, {a3:strip}, __dr_sa4, __dr_sa5);"
+    }
+  ],
+  "children": {
+    "all": "kmc_hoist_stack_args_before_dest"
+  }
+}
