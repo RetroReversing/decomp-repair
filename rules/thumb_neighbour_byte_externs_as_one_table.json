@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_neighbour_byte_externs_as_one_table",
+  "description": "Two constant bytes a draft reads through address-named externs a few bytes apart, `D_080A5408[0]` and `D_080A5409[0]`, read as two elements of one byte table that starts earlier: `D_080A53E8[0x20]` and `D_080A53E8[0x21]`. The target's literal pool holds each element's full address, but agbcc allocates registers from the sum it was built from: two reads of one symbol plus an offset past `ldrb`'s 0..31 reach are shared by cse and folded back into two pool words by the loop pass, so the reload that loads each address, and every reload after it (reload1.c hands out spill registers round robin), takes another register than with a symbol per byte. A base under 32 bytes away folds into the load's own offset instead and is worse, and so is one of the two reads alone (the sum stays an `adds`), so both are written together. Where the table really starts can't be told from the function; a neighbour that indexes it says (`D_080A53DC[0x2C]` gives the same code). Case: sub_0800F8D4 of a GBA game, a 152-instruction number drawer (agbcc -mthumb-interwork -O2), one address and one constant a register off: 20 -> 0.",
+  "families": [
+    "thumb_neighbour_byte_externs_as_one_table"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<x>D_(?P<a>[0-9A-F]{8}))(?:\\[(?:0|0x0)\\])?(?![\\w\\[.(]|\\s*(?:->|=[^=]))(?P<mid>[\\s\\S]*?)(?<![\\w.>&])(?P<y>D_(?P<b>[0-9A-F]{8}))(?:\\[(?:0|0x0)\\])?(?![\\w\\[.(]|\\s*(?:->|=[^=]))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u8(?: \\[\\])?"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "u8(?: \\[\\])?"
+          }
+        },
+        {
+          "number_holds": "hex(b) > hex(a) && hex(b) - hex(a) < 32"
+        },
+        {
+          "asm_matches": "^ldr (?P<r>r\\d), [^\\n]*{a}\\nldrb r\\d, \\[(?P=r)[^\\n]*\\n[\\s\\S]*?^ldr (?P<q>r\\d), [^\\n]*{b}\\nldrb r\\d, \\[(?P=q)"
+        }
+      ],
+      "declare_above": "extern u8 D_{=hex(a) - 32:08X}[];",
+      "replace": "D_{=hex(a) - 32:08X}[0x20]{mid}D_{=hex(a) - 32:08X}[0x{=hex(b) - hex(a) + 32:X}]"
+    }
+  ],
+  "children": {
+    "all": "thumb_neighbour_byte_externs_as_one_table"
+  }
+}
