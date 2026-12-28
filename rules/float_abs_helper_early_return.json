@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "float_abs_helper_early_return",
+  "description": "A float absolute value in an inline helper, written as an assignment to its parameter (`if (x < 0.0f) x = -x; return x;`) or a conditional, written with an early return (`if (x < 0.0f) return -x; return x;`): GCC 2.8.1 then keeps the result apart from the argument (`mov.s; c.lt.s; bc1tl; neg.s`), where the other forms lose the `mov.s`.",
+  "families": ["float_abs_helper_early_return"],
+  "archs": ["mips"],
+  "order": 64,
+  "gate": [{"asm_has": ["neg.s"]}, {"asm_has": ["mov.s"]}],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "\\bif\\s*\\(\\s*(?P<v>@IDENT@)\\s*<\\s*(?P<z>0(?:\\.0*)?[fF]?)\\s*\\)\\s*(?:\\{\\s*)?(?P=v)\\s*=\\s*-\\s*(?P=v)\\s*;\\s*(?:\\}\\s*)?return\\s+(?P=v)\\s*;",
+      "replace": "if ({v} < {z}) return -{v}; return {v};"
+    },
+    {
+      "in": "helpers",
+      "match": "\\breturn\\s*\\(?\\s*\\(?\\s*(?P<v>@IDENT@)\\s*<\\s*(?P<z>0(?:\\.0*)?[fF]?)\\s*\\)?\\s*\\?\\s*-\\s*(?P=v)\\s*:\\s*(?P=v)\\s*\\)?\\s*;",
+      "replace": "if ({v} < {z}) return -{v}; return {v};"
+    }
+  ],
+  "children": {"all": "float_abs_helper_early_return"}
+}
