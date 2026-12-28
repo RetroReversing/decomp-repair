@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "thumb_loop_byte_bound_through_u16_local",
+  "description": "A loop bounded by a byte read again at each test, `while (i < *(u8 *) p + 4)` or `for (..; i < g->n + 4; ..)`, whose read goes through a `u16` local in the test, `i < (n = g->n) + 4`, with a next index set early and copied back (`j = i + 1; .. i = j;`) written as `i = i + 1` at the end. The same program: a byte fits the local, nothing else reads the next index, the counter does not change between, and the counter is a signed word, so the comparison keeps its sign. Why: agbcc's byte load and the widening of the `u16` are two instructions until combine joins them, so global.c counts one more in the live range of the counter and no more in that of a value kept by gcse for an inner loop (`i << 4`): the kept value is then allocated first and takes the lower register. The copy-back form also puts `adds j, i, #1` before gcse's copy, the target after it. Each half is no better alone (20 -> 40 and 20 -> 20), together 20 -> 0. Case: a 48-instruction script stepper over a table of 16-byte records of a GBA game, agbcc -mthumb-interwork -O2; from the plain `for` with the member read, 40 -> 0.",
+  "families": [
+    "thumb_loop_byte_bound_through_u16_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<h>(?:while[ \\t]*\\(|for[ \\t]*\\([^;{}]*;)[ \\t]*(?P<c>@IDENT@)[ \\t]*<=?[ \\t]*)(?:\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P<e>\\*[ \\t]*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?:\\*[ \\t]*@PARENS@[ \\t]*)?(?:@IDENT@|0[xX][0-9A-Fa-f]+|@PARENS@))[ \\t]*\\)(?P<z>(?:[ \\t]*[-+][ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))?[ \\t]*(?:;|\\)[ \\t]*\\{))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?:s32|int|long|signed int)"
+          }
+        }
+      ],
+      "replace": "{h}(__bound_{c} = {e}){z}",
+      "declare": "u16 __bound_{c};"
+    },
+    {
+      "match": "\\b(?P<h>(?:while[ \\t]*\\(|for[ \\t]*\\([^;{}]*;)[ \\t]*(?P<c>@IDENT@)[ \\t]*<=?[ \\t]*)(?:\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*)?(?P<e>\\*[ \\t]*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*(?:\\*[ \\t]*@PARENS@[ \\t]*)?(?:@IDENT@|0[xX][0-9A-Fa-f]+|@PARENS@))(?P<z>(?:[ \\t]*[-+][ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))?[ \\t]*(?:;|\\)[ \\t]*\\{))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?:s32|int|long|signed int)"
+          }
+        }
+      ],
+      "replace": "{h}(__bound_{c} = {e}){z}",
+      "declare": "u16 __bound_{c};"
+    },
+    {
+      "match": "\\b(?P<h>(?:while[ \\t]*\\(|for[ \\t]*\\([^;{}]*;)[ \\t]*(?P<c>@IDENT@)[ \\t]*<=?[ \\t]*)(?:\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*)?(?P<e>(?P<p>@IDENT@)[ \\t]*(?:->|\\.)[ \\t]*(?P<m>@IDENT@))(?P<z>(?:[ \\t]*[-+][ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))?[ \\t]*(?:;|\\)[ \\t]*\\{))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?:s32|int|long|signed int)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "u8"
+          }
+        }
+      ],
+      "replace": "{h}(__bound_{c} = {e}){z}",
+      "declare": "u16 __bound_{c};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<j>@IDENT@)[ \\t]*=[ \\t]*(?P<i>@SAME:c@)[ \\t]*\\+[ \\t]*1[ \\t]*;[ \\t]*\\n(?P<mid>@BODY@)^(?P<ind>[ \\t]*)(?P=i)[ \\t]*=[ \\t]*(?P=j)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{j}"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b{j}[ \\t]*=[ \\t]*{i}[ \\t]*\\+[ \\t]*1[ \\t]*;[\\s\\S]*(?:\\b{i}[ \\t]*(?:(?:[-+*/|&^]|<<|>>)?=(?!=)(?![ \\t]*{j}[ \\t]*;)|\\+\\+|--)|(?:\\+\\+|--|[^&]&)[ \\t]*{i}\\b)"
+          }
+        }
+      ],
+      "replace": "{mid}{ind}{i} = {i} + 1;",
+      "drop_unused": [
+        "j"
+      ],
+      "must_vanish": [
+        "j"
+      ],
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "thumb_loop_byte_bound_through_u16_local"
+  }
+}
