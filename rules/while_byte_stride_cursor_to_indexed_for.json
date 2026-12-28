@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "while_byte_stride_cursor_to_indexed_for",
+  "families": [
+    "while_byte_stride_cursor_to_indexed_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 350,
+  "description": "Rewrite a while loop that initializes an integer counter and a byte-pointer cursor before the loop and steps both at the loop tail into a counted for loop with a per-iteration pointer (`base + i * stride`), preventing GCC 2.7.2 from strength-reducing the cursor to an interior field offset.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)\\s*=\\s*(?P<base>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<n>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\{(?P<body>(?s:.*?))\\n[ \\t]*(?P=i)\\s*(?:\\+\\+|\\+=\\s*1)\\s*;[ \\t]*\\n[ \\t]*(?P=p)\\s*\\+=\\s*(?P<stride>0x[0-9A-Fa-f]+|[0-9]+)\\s*;[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<pt>(?:u8|s8|char|unsigned char|signed char) \\*)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "p",
+              "base"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    {type_of:pt}{p} = {base} + {i} * {stride};{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "while_byte_stride_cursor_to_indexed_for"
+  }
+}
