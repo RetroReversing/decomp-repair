@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sub_assign_cond_negate_reuse",
+  "description": "Split `t = a - b;` into `t = a; t -= b;` and reuse `t` through a following conditional negation (`r = t; if (c) { r = -t; } return r;`) so KMC GCC 2.7.2 merges the load and negation webs into one pseudo.",
+  "families": [
+    "sub_assign_cond_negate_reuse"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    },
+    {
+      "asm_has": [
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<lhs>(?:->|[^;\\n-])+?)\\s*-(?!>)\\s*(?P<rhs>[^;\\n]+?)\\s*;\\s*\\n[ \\t]*(?P<res>@IDENT@)\\s*=\\s*(?P<tmp2>@IDENT@)\\s*;\\s*\\n(?P<ifline>[ \\t]*if\\s*\\([^\\n{]+\\)\\s*\\{)\\s*\\n(?P<body_lead>[ \\t]*)(?P<res2>@IDENT@)\\s*=\\s*-\\s*(?P<tmp3>@IDENT@)\\s*;\\s*\\n(?P<end_if>[ \\t]*\\})\\s*\\n(?P<ret_lead>[ \\t]*)return\\s+(?P<res3>@IDENT@)\\s*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "tmp2",
+            "of": [
+              "tmp"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "tmp3",
+            "of": [
+              "tmp"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "res2",
+            "of": [
+              "res"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "res3",
+            "of": [
+              "res"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{tmp} = {lhs:strip};\n{lead}{tmp} -= {rhs:strip};\n{ifline}\n{body_lead}{tmp} = -{tmp};\n{end_if}\n{ret_lead}return {tmp};"
+    }
+  ],
+  "children": {
+    "all": "sub_assign_cond_negate_reuse"
+  }
+}
