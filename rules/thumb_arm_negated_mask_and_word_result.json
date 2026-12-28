@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "thumb_arm_negated_mask_and_word_result",
+  "description": "A negated mask built in two statements before a test, `mk = K; mk = -mk; if (x) { mk &= b; ..`, where the target builds it after the branch (`beq L; movs r1, #K; negs r1, r1; ands r1, r2`): both statements go to the head of the arm, which is the mask's only reader (the local is set again right after the arm, or not used again). In the same child a void function without calls whose target pops the return address into r1 is declared to return a word that no statement returns (thumb_void_pops_r1_returns_word), since the word result keeps r0 busy and moves every other value up a register. A GBA flag clear (agbcc -mthumb-interwork -O2): 155 -> 0 as one child; the result alone gives 465, the mask alone 190.",
+  "families": [
+    "thumb_arm_negated_mask_and_word_result"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "negs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<set>[ \\t]*(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?:0[xX][0-9a-fA-F]+|\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=m)[ \\t]*=[ \\t]*-[ \\t]*(?P=m)[ \\t]*;[ \\t]*\\n)(?P<test>(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{[ \\t]*\\n)(?=[ \\t]*(?P=m)[ \\t]*&=[^;]*;(?P<rest>@BODY@)\\}[ \\t]*\\n(?:[ \\t]*(?P=m)[ \\t]*=(?!=)(?![^;]*\\b(?P=m)\\b)|(?![\\s\\S]*(?<![\\w.>])(?P=m)\\b)))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{m}"
+          }
+        },
+        {
+          "asm_matches": "^b(?:eq|ne|hi|ls|hs|lo|cs|cc|ge|gt|le|lt|mi|pl) \\S+\\nmovs (r[0-7]), #\\w+\\nnegs \\1, \\1\\nands \\1, "
+        }
+      ],
+      "replace": "{test}{set}",
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)[ \\t]*",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:bl|blx) )[\\s\\S]*^pop \\{r1\\}\\nbx r1$"
+        }
+      ],
+      "replace": "s32 "
+    }
+  ],
+  "children": {
+    "all": "thumb_arm_negated_mask_and_word_result"
+  }
+}
