@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "pointer_local_null_init",
+  "description": "Initialize an uninitialized pointer local declaration (`T *p;`) to `NULL` (`T *p = NULL;`), one child per local, when the target assembly explicitly zeroes a saved register (`addu`/`or $sN, $zero, $zero` or `move $sN, $zero`). On KMC GCC 2.7.2 (-O2), an uninitialized list-predecessor pointer (`Node *prev;`) that is only assigned inside a `while`/`do-while` loop omits `move $s0, $zero` in the prologue, shifting `sw $s0, 0x10($sp)` into the `beqz` delay slot instead of `sw $ra, 0x1c($sp)`. Adding `= NULL` restores the prologue and delay slot. Case: space-invaders `func_800092E0` (`nuSiCallBackAdd`, 31 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 340 -> 0.",
+  "families": [
+    "pointer_local_null_init"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 810,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<type>(?:const[ \\t]+)?(?:struct[ \\t]+)?@IDENT@[ \\t]*\\*+[ \\t]*)(?P<name>@IDENT@);[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "(?:addu|or)[ \\t]+\\$s[0-7],[ \\t]*\\$zero,[ \\t]*\\$zero|move[ \\t]+\\$s[0-7],[ \\t]*\\$zero|addiu[ \\t]+\\$s[0-7],[ \\t]*\\$zero,[ \\t]*0x?0\\b"
+        }
+      ],
+      "replace": "{lead}{type}{name} = NULL;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "pointer_local_null_init",
+      "when_sites_over": 0,
+      "max": 7
+    }
+  }
+}
