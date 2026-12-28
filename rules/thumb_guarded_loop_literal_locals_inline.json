@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_loop_literal_locals_inline",
+  "description": "Literals held in locals that a guard sets just before its do-while and only the loop reads (`if (i < n) { mask = 0x10000; bit = 0x80; do { .. v & mask .. v | bit .. } while (..); }`), written out where the loop uses them. loop.c hoists the literals to the same place by itself (`movs r6, #0x80; lsls r6, r6, #9; movs r5, #0x80` after the guard's branch), but as pseudos made after the loop's address, so global.c hands out the high registers in another order than for user locals set in the C. Every such local in one child. A GBA flag sweep over an object table (agbcc -O2): 270 -> 50, then thumb_stored_byte_parameter_signed_test_while gives 0.",
+  "families": [
+    "thumb_guarded_loop_literal_locals_inline"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and",
+        "orrs",
+        "orr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v1>@IDENT@) = (?P<k1>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?P<v2>@IDENT@) = (?P<k2>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?=[^{}()]*\\bdo \\{)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v1",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v2",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bif \\([^;{}]*\\) \\{[^{}()]*\\Z"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){v1}\\b",
+          "replace": "{k1}"
+        },
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){v2}\\b",
+          "replace": "{k2}"
+        }
+      ],
+      "must_vanish": [
+        "v1",
+        "v2"
+      ],
+      "drop_unused": [
+        "v1",
+        "v2"
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<v1>@IDENT@) = (?P<k1>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?=[^{}()]*\\bdo \\{)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v1",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bif \\([^;{}]*\\) \\{[^{}()]*\\Z"
+          }
+        }
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){v1}\\b",
+          "replace": "{k1}"
+        }
+      ],
+      "must_vanish": [
+        "v1"
+      ],
+      "drop_unused": [
+        "v1"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_loop_literal_locals_inline"
+  }
+}
