@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "call_first_arg_double_deref_local",
+  "description": "A call statement whose first argument is a double-dereference word load through a pointer parameter or member (`f(*M2C_FIELD(p, s32 **, K), ...)`, `f(**(s32 ***)((s8 *)p + K), ...)`, or `f(*p->m, ...)`), with that loaded word staged into an `s32` local before the call: `v = *p->m; f(v, ...);`. KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2) otherwise schedules the stack-arg `lhu` first and puts the `lw $a0, ($v1)` in the `jal` delay slot instead of loading `lw $v0, ($v0)` before the `sw $v1, 0x10($sp)` and moving `addu $a0, $v0, $zero` in the delay slot. Case: space-invaders/func_800516EC (14 instructions, 540 -> 0 from corrected offsets).",
+  "families": [
+    "call_first_arg_double_deref_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 78,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\((?P<e>\\*M2C_FIELD\\(@IDENT@,[ \\t]*s32 \\*\\*,[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)\\)),",
+      "declare": "s32 __first_arg_val;",
+      "replace": "{lead}__first_arg_val = {e};\n{lead}{fn}(__first_arg_val,",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or)[ \\t]+\\$a0,[ \\t]*\\$v0,[ \\t]*\\$zero$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\((?P<e>\\*\\*\\(s32 \\*\\*\\*\\)\\(\\(s8 \\*\\)@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)),",
+      "declare": "s32 __first_arg_val;",
+      "replace": "{lead}__first_arg_val = {e};\n{lead}{fn}(__first_arg_val,",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or)[ \\t]+\\$a0,[ \\t]*\\$v0,[ \\t]*\\$zero$"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\((?P<e>\\*@IDENT@->@IDENT@),",
+      "declare": "s32 __first_arg_val;",
+      "replace": "{lead}__first_arg_val = {e};\n{lead}{fn}(__first_arg_val,",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or)[ \\t]+\\$a0,[ \\t]*\\$v0,[ \\t]*\\$zero$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "call_first_arg_double_deref_local"
+  }
+}
