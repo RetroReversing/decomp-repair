@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "nested_if_default_return_early",
+  "description": "A default literal assigned to a result local before a nested `if` whose inner arm overrides it, followed directly by `return v;` (`v = 0.0f; if (c1) { S; if (c2) { v = expr; } } return v;`), rewritten with an early return in the inner arm and the default returned at the end (`if (c1) { S; if (c2) { return expr; } } return 0.0f;`). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 then places `mtc1 $zero, $f0` after `slti` rather than before it. Case: space-invaders `func_80036168` (17 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 160 -> 0.",
+  "families": [
+    "nested_if_default_return_early"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<def>-?(?:(?:0[xX][0-9A-Fa-f]+|\\d+)(?:\\.\\d*)?|\\.\\d+)[uUlLfF]*)[ \\t]*;\\s*if[ \\t]*\\((?P<c1>[^;{}]+?)\\)[ \\t]*\\{(?P<pre>[^{}]*?)if[ \\t]*\\((?P<c2>[^;{}]+?)\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<val>[^;{}]+?)[ \\t]*;\\s*\\}\\s*\\}(?!\\s*else\\b)\\s*return[ \\t]+(?P=v)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c1",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c2",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "val",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c1}) {{pre}if ({c2}) {\n{lead}        return {val};\n{lead}    }\n{lead}}\n{lead}return {def};"
+    }
+  ],
+  "children": {
+    "all": "nested_if_default_return_early"
+  }
+}
