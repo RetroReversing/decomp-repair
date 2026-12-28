@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "second_guard_float_diff_local",
+  "description": "When an early-return float guard sequence computes `z + r` in the first guard and `z - r` in the second, and the target assembly emits `sub.s` before `add.s`, bind `f32 __dd_zm = z - r;` immediately after `f32 z = ...;` (before the other loaded float locals) and reuse `__dd_zm` in the second guard. On KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), placing `f32 zm = z - arg1;` between `z` and `y`/`x`/`nz` moves `sub.s` ahead of `add.s` and gives `$f2` to `x` and `$f8` to `z - arg1` (space-invaders func_80001434: 220 -> 0; placing it after `nz` gave 445).",
+  "families": [
+    "second_guard_float_diff_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "add.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32[ \\t]+(?P<z>@IDENT@)[ \\t]*=[ \\t]*(?P<zinit>[^;\\n]+);[ \\t]*\\n(?P<decls>[ \\t]*f32[ \\t]+[^;\\n]+;[ \\t]*\\n[ \\t]*f32[ \\t]+[^;\\n]+;[ \\t]*\\n(?:[ \\t]*f32[ \\t]+[^;\\n]+;[ \\t]*\\n)?)(?P<g1>[ \\t]*if[ \\t]*\\([ \\t]*(?P=z)[ \\t]*\\+[ \\t]*(?P<r>@IDENT@)[ \\t]*<[ \\t]*[^)\\n]+\\)[ \\t]*\\{\\s*return[ \\t]+0;\\s*\\}\\s*if[ \\t]*\\([ \\t]*)(?P=z)[ \\t]*-[ \\t]*(?P=r)(?P<g2end>[ \\t]*>[ \\t]*[^)\\n]+\\)[ \\t]*\\{\\s*return[ \\t]+0;\\s*\\})",
+      "where": [
+        {
+          "asm_matches": "^sub\\.s \\$\\w+, (?P<zreg>\\$\\w+), (?P<rreg>\\$\\w+)$[\\s\\S]*?^add\\.s \\$\\w+, (?P=zreg), (?P=rreg)$"
+        }
+      ],
+      "replace": "{lead}f32 {z} = {zinit};\n{lead}f32 __dd_zm = {z} - {r};\n{decls}{g1}__dd_zm{g2end}"
+    }
+  ],
+  "children": {
+    "all": "second_guard_float_diff_local"
+  }
+}
