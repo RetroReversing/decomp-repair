@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "halfword_sign_guard_wrap_return",
+  "description": "Rewrite an m2c early-return halfword sign-bit guard (`if (!(v & 0x8000)) { return K1; } <body> return K2;`) into `if ((s16) v < 0) { <body> return K2; } return K1;` (and the non-negated form `if (v & 0x8000) { return K1; } <body> return K2;` into `if ((s16) v >= 0) { <body> return K2; } return K1;`). On KMC GCC 2.7.2 (-O2 -mips3), the early-return guard emits `bgez $v0` with `move $v0, $zero` in the delay slot, whereas putting the body inside `if ((s16) v < 0)` emits `bgezl $v0` with the annulled `move $v0, $zero` in the delay slot. Found on space-invaders `func_80051268` (40 insns, 400 -> 0 in one step; `(s16) v >= 0` alone is 200).",
+  "families": [
+    "halfword_sign_guard_wrap_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "bgezl",
+        "bltzl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<v>@IDENT@)\\s*&\\s*0x8000\\s*\\)\\s*\\)\\s*\\{\\s*\\n[ \\t]*return\\s+(?P<k1>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\n(?P=lead)\\}(?!\\s*else\\b)\\s*\\n(?P<body>(?:(?P=lead)[^\\n{}]+;[ \\t]*\\n|(?P=lead)if\\s*\\([^;\\n{}]+\\)\\s*\\{@BODY@\\}\\s*\\n)+)(?P=lead)return\\s+(?P<k2>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 16\\n(?:bgezl|bltzl) \\$\\w+, "
+        }
+      ],
+      "replace": "{lead}if ((s16) {v} < 0) {\n{body}{lead}    return {k2};\n{lead}}\n{lead}return {k1};"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*&\\s*0x8000\\s*\\)\\s*\\{\\s*\\n[ \\t]*return\\s+(?P<k1>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\n(?P=lead)\\}(?!\\s*else\\b)\\s*\\n(?P<body>(?:(?P=lead)[^\\n{}]+;[ \\t]*\\n|(?P=lead)if\\s*\\([^;\\n{}]+\\)\\s*\\{@BODY@\\}\\s*\\n)+)(?P=lead)return\\s+(?P<k2>-?(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 16\\n(?:bgezl|bltzl) \\$\\w+, "
+        }
+      ],
+      "replace": "{lead}if ((s16) {v} >= 0) {\n{body}{lead}    return {k2};\n{lead}}\n{lead}return {k1};"
+    }
+  ],
+  "children": {
+    "all": "halfword_sign_guard_wrap_return"
+  }
+}
