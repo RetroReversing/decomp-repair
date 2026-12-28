@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_state_signed_test_reread_bound_for",
+  "description": "A setter that writes a byte parameter to a halfword member, tests it and later compares the member with its old value (`*p = (u16) v; if (v != 0) {`), followed by a loop m2c rotated whose bound is read again behind a global (`i = 0; if (i < g->n) { do { ..; i += 1; } while (i < g->n); }`). The loop is a `for`: its copied exit test gives the global's address a second pseudo that ends in the first one's register, so the copy vanishes. The value goes through a u16 local and the test reads an s16 copy of it: the two shifts live only until the compare is combined, but they lengthen the old value's life past the global address's in agbcc's global allocation, so the address takes the lower register. Each half alone is worse (the `for` 50 -> 785, the test 50 -> 205); together 50 -> 0. Case: a 72-instruction GBA state setter with two flag loops (agbcc -mthumb-interwork -O2; old_agbcc gives the same code).",
+  "families": [
+    "thumb_halfword_state_signed_test_reread_bound_for",
+    "thumb_halfword_state_signed_test_reread_bound_for_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>[^;={}\\n]+) = (?:\\(u16\\) ?)?(?P<v>@IDENT@);\\n(?P<lead2>[ \\t]*)if \\((?P=v) != 0\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8"
+          }
+        },
+        {
+          "asm_matches": "^strh (?P<r>r\\d), \\[r\\d[^\\n]*\\]\\n[\\s\\S]{0,60}?^cmp (?P=r), #(?:0x)?0+$"
+        }
+      ],
+      "declare": "u16 __half_{v}; s16 __signed_{v};",
+      "replace": "{lead}__half_{v} = {v};\n{lead}{dst} = __half_{v};\n{lead}__signed_{v} = __half_{v};\n{lead2}if (__signed_{v} != 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*if \\((?P<cond>(?P=i) < (?P<bound>[^;{}\\n]*(?:->|\\*)[^;{}\\n]*))\\) \\{\\s*do \\{\\n(?P<body>@BODY@)^[ \\t]*(?P=i)(?: \\+= 1|\\+\\+| = (?P=i) \\+ 1);\\s*\\} while \\((?P=cond)\\);\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {cond}; {i}++) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_state_signed_test_reread_bound_for",
+    "each": {
+      "family": "thumb_halfword_state_signed_test_reread_bound_for_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
