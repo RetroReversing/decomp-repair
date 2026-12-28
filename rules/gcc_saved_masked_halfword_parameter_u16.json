@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "gcc_saved_masked_halfword_parameter_u16",
+  "description": "The GCC 2.7.2 companion to `m2c_masked_halfword_parameters_u16`: when an `s32`/`u32`/`int` parameter `argN` is copied into a saved register (`addu $sM, $aN, $zero` or `move $sM, $aN`) and zero-extended there (`andi $sM, $sM, 0xFFFF`) without homing to the stack, declares `u16 argN` and drops the `& 0xFFFF` mask in its read. Case: `space-invaders` `func_800124F0` (46 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), **30 -> 0** (from `plain_best.py` form; saved best 340).",
+  "families": [
+    "gcc_saved_masked_halfword_parameter_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 185,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int)[ \\t]+arg(?P<n>[0-3])\\b(?=[ \\t]*[,)]|[ \\t]*$)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) (?P<r>\\$s[0-7]), \\$a{n}(?:, \\$zero)?$[\\s\\S]*?^andi (?P=r), (?P=r), 0xFFFF$"
+        }
+      ],
+      "replace": "u16 arg{n}"
+    },
+    {
+      "match": "(?<=\\()arg(?P<n>[0-3]) & 0xFFFF(?=\\))",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) (?P<r>\\$s[0-7]), \\$a{n}(?:, \\$zero)?$[\\s\\S]*?^andi (?P=r), (?P=r), 0xFFFF$"
+        }
+      ],
+      "replace": "arg{n}"
+    }
+  ],
+  "children": {
+    "all": "gcc_saved_masked_halfword_parameter_u16"
+  }
+}
