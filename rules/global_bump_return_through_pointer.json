@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "global_bump_return_through_pointer",
+  "families": [
+    "global_bump_return_through_pointer",
+    "global_bump_return_through_pointer_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "lh",
+        "lhu",
+        "lb",
+        "lbu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sw",
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*=[ \\t]*(?P=var)[ \\t]*(?P<op>[+-])[ \\t]*(?P<step>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*return[ \\t]+(?P=var)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<gtype>(?:s|u)(?:8|16|32)|int|unsigned int|char|short)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "addiu\\s+(\\$\\w+),\\s*\\1,\\s*%lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {type_of:gtype} *__addr = &{g};\n{lead}    {var} = *__addr;\n{lead}    *__addr = {var} {op} {step:strip};\n{lead}    return {var};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<vtype>@INTEGER@)[ \\t]+(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*=[ \\t]*(?P=var)[ \\t]*(?P<op>[+-])[ \\t]*(?P<step>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*return[ \\t]+(?P=var)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<gtype>(?:s|u)(?:8|16|32)|int|unsigned int|char|short)"
+          }
+        },
+        {
+          "asm_matches": "addiu\\s+(\\$\\w+),\\s*\\1,\\s*%lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {type_of:gtype} *__addr = &{g};\n{lead}    {vtype} {var} = *__addr;\n{lead}    *__addr = {var} {op} {step:strip};\n{lead}    return {var};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_bump_return_through_pointer",
+    "each": {
+      "family": "global_bump_return_through_pointer_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
