@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_bump_dropped_deref",
+  "description": "When m2c drops the dereference on a global bump allocator (`t = (s32)&G; G = t + K; return t;`), the target loads `*p` after loading `&G` into a pointer register (`lui/addiu p, %hi/%lo(G); lw v, 0(p); addiu n, v, K; jr $ra; sw n, 0(p)`). Restoring the pointer local and dereference (`s32 *__bump_p = &G; t = *__bump_p; *__bump_p = t + K; return t;`) fixes both the missing load and the extra `lui $at` on the store. Case: Space Invaders N64 `func_8000141C` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 365 -> 0.",
+  "families": [
+    "m2c_bump_dropped_deref"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*\\([^;{}()]+\\)\\s*&(?P<sym>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=sym)\\s*=\\s*(?P=var)\\s*\\+\\s*(?P<step>0x[0-9A-Fa-f]+|\\d+)\\s*;[ \\t]*\\n[ \\t]*return\\s+(?P=var)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<p>\\$\\w+), %hi\\({sym}\\)\\naddiu (?P=p), (?P=p), %lo\\({sym}\\)\\nlw (?P<v>\\$\\w+), (?:0x0|0)\\((?P=p)\\)\\naddiu (?P<n>\\$\\w+), (?P=v), {step}\\njr \\$ra\\nsw (?P=n), (?:0x0|0)\\((?P=p)\\)$"
+        }
+      ],
+      "declare": "s32 *__bump_p = &{sym};",
+      "replace": "{lead}{var} = *__bump_p;\n{lead}*__bump_p = {var} + {step};\n{lead}return {var};"
+    }
+  ],
+  "children": {
+    "all": "m2c_bump_dropped_deref"
+  }
+}
