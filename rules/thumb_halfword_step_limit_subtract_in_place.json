@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_step_limit_subtract_in_place",
+  "description": "A signed halfword stepped by the halfword beside it and wrapped at a signed limit, as m2c drafts it for Thumb: the step read twice (`a = *(u16 *)(p + 2); if (*(s16 *)(p + 2) != 0)`), the sum in a word local that is stored, the limit in an unsigned and a signed local, and the two arms (`limit > 0 && v > limit`, `limit <= 0 && v < limit`) sharing one `*p = v - limit` through two gotos. Written as the updates of the memory they are: `*p += *(p + 2); if (*(p + 4) > 0) { if (*p > *(p + 4)) { *p -= *(p + 4); } } else { if (*p < *(p + 4)) { *p -= *(p + 4); } }`; agbcc's cse and cross-jumping make the shared subtraction and the paired ldrh/ldrsh themselves, and the sum then stays in the step's register (`adds r1, r1, r0`). The guard may be `!= 0 {` or, once restructured, `== 0 { goto join; }`. Every such block goes in one child. agbcc -mthumb-interwork -O2: 130 -> 40 on two blocks.",
+  "families": [
+    "thumb_halfword_step_limit_subtract_in_place"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldsh",
+        "ldrsh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = \\*\\(u16 \\*\\)\\((?P<p>@IDENT@) \\+ (?P<d>(?:0x[0-9A-Fa-f]+|[0-9]+))\\);\\s*if \\(\\*\\(s16 \\*\\)\\((?P=p) \\+ (?P=d)\\) (?P<guard>!= 0\\) \\{|== 0\\) \\{\\s*goto @IDENT@;\\s*\\})\\s*(?P<v>@IDENT@) = (?P=a) \\+ \\*\\(u16 \\*\\)(?P=p);\\s*\\*\\(u16 \\*\\)(?P=p) = (?P=v);\\s*(?P<lu>@IDENT@) = \\*\\(u16 \\*\\)\\((?P=p) \\+ (?P<l>(?:0x[0-9A-Fa-f]+|[0-9]+))\\);\\s*(?P<ls>@IDENT@) = \\*\\(s16 \\*\\)\\((?P=p) \\+ (?P=l)\\);\\s*if \\((?P=ls) > 0\\) \\{\\s*if \\(\\(s16\\) ?(?P=v) <= (?P=ls)\\) \\{\\s*goto (?P<skip>@IDENT@);\\s*\\}\\s*goto (?P<sub>@IDENT@);\\s*\\}\\s*(?:else )?if \\(\\(s16\\) ?(?P=v) < (?P=ls)\\) \\{\\s*(?P=sub):\\s*\\*\\(u16 \\*\\)(?P=p) = (?P=v) - (?P=lu);\\s*\\}\\s*(?P=skip):[ \\t]*\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "a",
+              "lu",
+              "ls",
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if (*(s16 *) ({p} + {d}) {guard}\n{lead}    *(s16 *) {p} += *(s16 *) ({p} + {d});\n{lead}    if (*(s16 *) ({p} + {l}) > 0) {\n{lead}        if (*(s16 *) {p} > *(s16 *) ({p} + {l})) {\n{lead}            *(s16 *) {p} -= *(s16 *) ({p} + {l});\n{lead}        }\n{lead}    } else {\n{lead}        if (*(s16 *) {p} < *(s16 *) ({p} + {l})) {\n{lead}            *(s16 *) {p} -= *(s16 *) ({p} + {l});\n{lead}        }\n{lead}    }\n",
+      "drop_unused": [
+        "a",
+        "v",
+        "lu",
+        "ls"
+      ],
+      "must_vanish": [
+        "a",
+        "v",
+        "lu",
+        "ls",
+        "skip",
+        "sub"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_step_limit_subtract_in_place"
+  }
+}
