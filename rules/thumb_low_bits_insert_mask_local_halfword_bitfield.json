@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "thumb_low_bits_insert_mask_local_halfword_bitfield",
+  "description": "The searched form of thumb_low_bits_insert_halfword_bitfield's shape: the mask 3 held in a local, `m = 3; v = x & m; *p = (*p & ~m) | v;` (or `*p = (x & m) | (*p & ~m);`), written as the store to the low two-bit field of a halfword record, every one in one child, with the mask's and the value's locals gone. Case: the same 77-instruction GBA setter (agbcc -mthumb-interwork -O2), 225 -> 0 in one child from the searched best, where every spelling of the masks and locals stopped.",
+  "families": [
+    "thumb_low_bits_insert_mask_local_halfword_bitfield"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "strb"
+      ]
+    },
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    },
+    {
+      "asm_has": [
+        "negs",
+        "rsbs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<x>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@IDENT@|@PARENS@))\\s*&\\s*(?P<m>@IDENT@)\\s*;\\s*\\n[ \\t]*(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|\\*@IDENT@|@PARENS@))\\s*=\\s*\\(\\s*(?:(?P=lv)\\s*&\\s*~(?P=m)|~(?P=m)\\s*&\\s*(?P=lv))\\s*\\)\\s*\\|\\s*(?P=v)\\s*;",
+      "nearest": "^[ \\t]*{m} = (?P<k>3);",
+      "where": [
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "drop_unused": [
+        "m",
+        "v"
+      ],
+      "replace": "{lead}((struct { u16 f_:2; u16 hi_:14; } *) &{lv})->f_ = {x:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>(?:M2C_FIELD@PARENS@|@IDENT@(?:->|\\.)@IDENT@|\\*@PARENS@(?:@PARENS@|@IDENT@)|\\*@IDENT@|@PARENS@))\\s*=\\s*\\(\\s*(?P<x>(?:M2C_FIELD@PARENS@|@IDENT@(?:(?:->|\\.)@IDENT@)?|\\*@IDENT@|@PARENS@))\\s*&\\s*(?P<m>@IDENT@)\\s*\\)\\s*\\|\\s*\\(\\s*(?:(?P=lv)\\s*&\\s*~(?P=m)|~(?P=m)\\s*&\\s*(?P=lv))\\s*\\)\\s*;",
+      "nearest": "^[ \\t]*{m} = (?P<k>3);",
+      "drop_unused": [
+        "m"
+      ],
+      "replace": "{lead}((struct { u16 f_:2; u16 hi_:14; } *) &{lv})->f_ = {x:strip};"
+    },
+    {
+      "match": "^[ \\t]*(?P<m2>@SAME:m@)\\s*=\\s*3\\s*;[ \\t]*\\n",
+      "companion": true,
+      "must_vanish": [
+        "m2"
+      ],
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "thumb_low_bits_insert_mask_local_halfword_bitfield"
+  }
+}
