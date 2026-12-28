@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "eq_guard_or_body_return_wrapped_nested",
+  "description": "An early-return guard followed by a short-circuit OR body return (`if (X == K0) { return K0; } if (A || B) { STMT; return K1; } return R;`), rewritten by wrapping the body under `if (X != K0)` and splitting the OR into nested negated tests (`if (!(A)) { if (!(B)) { return R; } } STMT; return K1;`). Neither half alone improves the score; together under KMC GCC 2.7.2 (`-O2`), `reorg` fills the `beq $s0, $v0` delay slot with `andi $a1, $s1, 0xff` instead of `move $a0, $s0`. Case: N64 Space Invaders `func_80011184` (35 instructions, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 60 -> 0 (each half alone: 60).",
+  "families": [
+    "eq_guard_or_body_return_wrapped_nested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 173,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "bnez",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>[^;\\n=!<>]+?)\\s*==\\s*(?P<k0>[^;\\n)]+?)\\s*\\)\\s*\\{\\n[ \\t]*return\\s+(?P<r0>[^;\\n]+)\\s*;\\n(?P=lead)\\}\\n[ \\t]*if\\s*\\(\\s*\\(?(?P<a>[^;\\n|]+?)\\s*(?:!=\\s*0\\s*)?\\)\\s*\\|\\|\\s*\\(?(?P<b>[^;\\n]+?)\\s*(?:!=\\s*0\\s*)?\\)\\s*\\)\\s*\\{\\n[ \\t]+(?P<stmt>[^\\n{}]+;)\\n[ \\t]*return\\s+(?P<k1>[^;\\n]+)\\s*;\\n(?P=lead)\\}\\n[ \\t]*return\\s+(?P<r1>[^;\\n]+)\\s*;",
+      "replace": "{lead}if ({x} != {k0}) {\n{lead}    if (!({a})) {\n{lead}        if (!({b})) {\n{lead}            return {r1};\n{lead}        }\n{lead}    }\n{lead}    {stmt}\n{lead}    return {k1};\n{lead}}\n{lead}return {r0};"
+    }
+  ],
+  "children": {
+    "all": "eq_guard_or_body_return_wrapped_nested"
+  }
+}
