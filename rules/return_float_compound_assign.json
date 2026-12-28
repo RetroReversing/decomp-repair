@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "return_float_compound_assign",
+  "description": "Splits a nested float return `return (s32) (((x - a) + b) / c);` into compound assignments on the float variable (`x -= a; x += b; return (s32) (x / c);`). On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, reusing the float parameter/local changes float temporary register allocation across sub.s/add.s/div.s/trunc.w.s. Case: space-invaders func_800363A8 (28 insns), 45 -> 0.",
+  "families": [
+    "return_float_compound_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "add.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "div.s",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<cast>\\(\\s*(?:s32|int|u32|unsigned\\s+int|s16|u16|s8|u8)\\s*\\)\\s*)?\\(\\s*\\(\\s*\\(\\s*(?P<var>@IDENT@)\\s*(?P<op1>[-+])\\s*(?P<rhs1>[^;{}]+?)\\s*\\)\\s*(?P<op2>[-+])\\s*(?P<rhs2>[^;{}]+?)\\s*\\)\\s*(?P<op3>[/*])\\s*(?P<rhs3>[^;{}]+?)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{lead}{var} {op1}= {rhs1:strip};\n{lead}{var} {op2}= {rhs2:strip};\n{lead}return {cast}({var} {op3} {rhs3:strip});"
+    }
+  ],
+  "children": {
+    "all": "return_float_compound_assign"
+  }
+}
