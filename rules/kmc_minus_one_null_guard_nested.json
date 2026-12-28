@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "kmc_minus_one_null_guard_nested",
+  "description": "KMC GCC 2.7.2 -O2: `if ((p != (T *)-1) && (p != NULL)) { BODY }` with no else compiles to a branchless `nor`/`sltu`/`and`/`beqz` test; written as nested ifs `if (p != (T *)-1) { if (p != NULL) { BODY } }` it emits the target's separate `addiu -1; beq` and `beqz` branches. Case: space-invaders func_8000F3AC (30 insns, 1240 -> 0 together with restoring the indexed countdown loop).",
+  "families": [
+    "kmc_minus_one_null_guard_nested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "beq",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\(\\((?P<lhs>[A-Za-z_][A-Za-z0-9_]*) != \\((?P<ty>[^()\\n]+)\\)-1\\) && \\((?P=lhs) != NULL\\)\\) \\{(?P<body>@BODY@)\\n(?P=i)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "addiu \\$\\w+, \\$zero, -0?x?1\\nbeq \\$\\w+, \\$\\w+,"
+        }
+      ],
+      "replace": "{i}if ({lhs} != ({ty})-1) {\n{i}    if ({lhs} != NULL) {{body}\n{i}    }\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "kmc_minus_one_null_guard_nested",
+    "require_all_sites": true
+  }
+}
