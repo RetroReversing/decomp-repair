@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "id": "thumb_staged_global_pair_store_as_members",
+  "description": "Two halfwords of one record cleared through address steps written out from the listing, `k = i - 4; h = G + 0xC8; q = *(u8 **)h; k <<= 6; q = (u8 *)(k + (s32)q); z = 0; *(u16 *)(q + 0x34) = z; q = *(u8 **)h; k = k + (s32)q; *(u16 *)(k + 0x36) = z;`, written back as two member stores with only the index in a local, `k = i - 4; G->recs[k].a = 0; G->recs[k].b = 0;`. With it, the function's other staged accesses through the same byte pointer global: an element of a member array (`f = i << 2; p = G; p = p + 0x10; p = p + f; *(s32 *)p |= v;`) and a record's word reached with the bias as a constant (`(i << 6) + (s32)y + 0xFFFFFF00`). Every stage kept in a function-wide local is one pseudo that the global allocator places by itself, across the join; as members they are short block temporaries and the target's registers follow. The array element alone is worse. Case: a GBA game's 63-instruction state reset (agbcc -mthumb-interwork -O2), 220 -> 0 in one child; the pair alone 145, the array element after the join alone 420.",
+  "families": [
+    "thumb_staged_global_pair_store_as_members"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k>@IDENT@) = (?P<i>@IDENT@) - (?P<n>0x[0-9A-Fa-f]+|\\d+);\\s*(?P<h>@IDENT@) = (?P<g>@IDENT@) \\+ (?P<o>0x[0-9A-Fa-f]+|\\d+);\\s*(?P<q>@IDENT@) = \\*\\((?:u8|s8|char) \\*\\*\\) ?(?P=h);\\s*(?P=k) <<= (?P<s>\\d+);\\s*(?P=q) = \\((?:u8|s8|char) \\*\\) ?\\((?P=k) \\+ \\((?:s32|u32|int)\\) ?(?P=q)\\);\\s*(?P<z>@IDENT@) = (?P<c>0x[0-9A-Fa-f]+|\\d+);\\s*\\(\\(@IDENT@ \\*\\) ?\\((?P=q) \\+ (?P<a>0x[0-9A-Fa-f]+|\\d+)\\)\\)->@IDENT@ = (?P=z);\\s*(?P=q) = \\*\\((?:u8|s8|char) \\*\\*\\) ?(?P=h);\\s*(?P=k) = (?P=k) \\+ \\((?:s32|u32|int)\\) ?(?P=q);\\s*\\*\\((?P<t>u16|s16) \\*\\) ?\\((?P=k) \\+ (?P<b>0x[0-9A-Fa-f]+|\\d+)\\) = (?P=z);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "never_read_after": "k"
+        },
+        {
+          "never_read_after": "q"
+        },
+        {
+          "asm_matches": "^strh r\\d, \\[r\\d, #{a}\\]$"
+        }
+      ],
+      "must_vanish": [
+        "h"
+      ],
+      "drop_unused": [
+        "h",
+        "q",
+        "z"
+      ],
+      "replace": "{lead}{k} = {i} - {n};\n{lead}((struct { u8 pad[{o}]; struct { u8 pad[{a}]; {t} v; u8 tail[(1 << {s}) - {a} - 2]; } *e; } *) {g})->e[{k}].v = {c};\n{lead}((struct { u8 pad[{o}]; struct { u8 pad[{b}]; {t} v; u8 tail[(1 << {s}) - {b} - 2]; } *e; } *) {g})->e[{k}].v = {c};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<k>@IDENT@) = (?P<i>@IDENT@) - (?P<n>0x[0-9A-Fa-f]+|\\d+);\\s*(?P<h>@IDENT@) = (?P<g>@IDENT@) \\+ (?P<o>0x[0-9A-Fa-f]+|\\d+);\\s*(?P<q>@IDENT@) = \\*\\((?:u8|s8|char) \\*\\*\\) ?(?P=h);\\s*(?P=k) <<= (?P<s>\\d+);\\s*(?P=q) = \\((?:u8|s8|char) \\*\\) ?\\((?P=k) \\+ \\((?:s32|u32|int)\\) ?(?P=q)\\);\\s*(?P<z>@IDENT@) = (?P<c>0x[0-9A-Fa-f]+|\\d+);\\s*\\*\\((?P<t>u16|s16) \\*\\) ?\\((?P=q) \\+ (?P<a>0x[0-9A-Fa-f]+|\\d+)\\) = (?P=z);\\s*(?P=q) = \\*\\((?:u8|s8|char) \\*\\*\\) ?(?P=h);\\s*(?P=k) = (?P=k) \\+ \\((?:s32|u32|int)\\) ?(?P=q);\\s*\\*\\((?P=t) \\*\\) ?\\((?P=k) \\+ (?P<b>0x[0-9A-Fa-f]+|\\d+)\\) = (?P=z);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "never_read_after": "k"
+        },
+        {
+          "never_read_after": "q"
+        },
+        {
+          "asm_matches": "^strh r\\d, \\[r\\d, #{a}\\]$"
+        }
+      ],
+      "must_vanish": [
+        "h"
+      ],
+      "drop_unused": [
+        "h",
+        "q",
+        "z"
+      ],
+      "replace": "{lead}{k} = {i} - {n};\n{lead}((struct { u8 pad[{o}]; struct { u8 pad[{a}]; {t} v; u8 tail[(1 << {s}) - {a} - 2]; } *e; } *) {g})->e[{k}].v = {c};\n{lead}((struct { u8 pad[{o}]; struct { u8 pad[{b}]; {t} v; u8 tail[(1 << {s}) - {b} - 2]; } *e; } *) {g})->e[{k}].v = {c};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<y>@IDENT@) = \\*\\((?:u8|s8|char) \\*\\*\\) ?\\((?P<g>@IDENT@) \\+ (?P<o>0x[0-9A-Fa-f]+|\\d+)\\);\\s*(?P<p>@IDENT@) = \\((?:u8|s8|char) \\*\\) ?\\(\\((?P<i>@IDENT@) << (?P<s>\\d+)\\) \\+ \\((?:s32|u32|int)\\) ?(?P=y) \\+ 0x(?P<neg>[Ff]{4}[0-9A-Fa-f]{4})\\);\\s*\\*\\((?P<t>s32|u32) \\*\\) ?\\((?P=p) \\+ (?P<a>0x[0-9A-Fa-f]+|\\d+)\\) (?P<op>\\|=|&=|\\+=|-=|=) (?P<v>[^;{}=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "never_read_after": "y"
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "drop_unused": [
+        "y",
+        "p"
+      ],
+      "replace": "{lead}((struct { u8 pad[{o}]; struct { u8 pad[{a}]; {t} v; u8 tail[(1 << {s}) - {a} - 4]; } *e; } *) {g})->e[{i} - 0x{=4294967296 - hex(neg):X} / (1 << {s})].v {op} {v};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@) = (?P<i>@IDENT@) << (?=1;[^;{}]*;[^;{}]*;[^;{}]*;\\s*\\*\\((?:u16|s16) |2;[^;{}]*;[^;{}]*;[^;{}]*;\\s*\\*\\((?:u32|s32) )\\d;\\s*(?P<p>@IDENT@) = (?P<g>@IDENT@);\\s*(?P=p) = (?P=p) \\+ (?P<o>0x[0-9A-Fa-f]+|\\d+);\\s*(?P=p) = (?P=p) \\+ (?P=f);\\s*\\*\\((?P<t>u16|s16|u32|s32) \\*\\) ?(?P=p) (?P<op>\\|=|&=|\\+=|-=|=) (?P<v>[^;{}=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "never_read_after": "f"
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "drop_unused": [
+        "f",
+        "p"
+      ],
+      "replace": "{lead}((struct { u8 pad[{o}]; {t} e[1]; } *) {g})->e[{i}] {op} {v};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<g>@IDENT@);\\s*(?P<f>@IDENT@) = (?P<i>@IDENT@) << (?=1;[^;{}]*;[^;{}]*;\\s*\\*\\((?:u16|s16) |2;[^;{}]*;[^;{}]*;\\s*\\*\\((?:u32|s32) )\\d;\\s*(?P=p) = (?P=p) \\+ (?P<o>0x[0-9A-Fa-f]+|\\d+);\\s*(?P=p) = (?P=p) \\+ (?P=f);\\s*\\*\\((?P<t>u16|s16|u32|s32) \\*\\) ?(?P=p) (?P<op>\\|=|&=|\\+=|-=|=) (?P<v>[^;{}=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "never_read_after": "f"
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "drop_unused": [
+        "f",
+        "p"
+      ],
+      "replace": "{lead}((struct { u8 pad[{o}]; {t} e[1]; } *) {g})->e[{i}] {op} {v};"
+    }
+  ],
+  "children": {
+    "all": "thumb_staged_global_pair_store_as_members"
+  }
+}
