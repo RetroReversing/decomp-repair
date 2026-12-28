@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_mask_constant_shift_u8_local",
+  "description": "A byte mask made by shifting a constant, which the Thumb compiler prints as `movs r0, #0x88; lsls r0, #0x15; lsls r0, n; lsrs m, r0, #24` and m2c reads as `(u32) (0x11000000 << n) >> 0x18`, written as the source had it: a `u8` local, `mask = 0x11 << n;`, set before the `if` whose first statement masks a byte with it (or m2c's own local for it, retyped). The narrowing to `u8` leaves a REG_EQUAL note on the shift that sets the local; when the `and` stands in a later block old_agbcc's regmove then takes the local for a constant (reg_is_remote_constant_p) and copies it before the `and` (`adds r0, m, #0; ldrb r1, [r1]; ands r0, r1`), which moves the pointers beside it to the target's registers. No spelling of the 0x11000000 form tried has the note. Case (old_agbcc -mthumb-interwork -O2), a 95-instruction sound-channel volume function of a GBA game: m2c's draft 1500 -> 460, then 0 with thumb_biased_shift_index_as_element and disjoint_local_merge.",
+  "families": [
+    "thumb_byte_mask_constant_shift_u8_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<load>@IDENT@ = [^;{}\\n]+;\\n[ \\t]*)(?P<head>if \\([^;{}\\n]*\\) \\{\\n[ \\t]*@IDENT@ = [^;\\n]*?)\\(\\((?:u32|unsigned int)\\) ?\\(0x(?P<k>(?:[0-9A-Fa-f]{1,2}))000000 << (?P<n>@IDENT@)\\) >> 0x18\\)",
+      "where": [
+        {
+          "asm_matches": "^lsls? (?P<t>r\\d), (?:r\\d, )?r\\d\\nlsrs? (?P<m>r\\d), (?P=t), #0x0*18\\n[\\s\\S]*?^adds? (?P<c>r\\d), (?P=m), #(?:0x)?0+\\nldrb (?P<b>r\\d), \\[[^\\n]*\\n(?:ands?) (?P=c), (?P=b)$"
+        }
+      ],
+      "declare": "u8 mask_{n};",
+      "replace": "{lead}mask_{n} = 0x{k} << {n};\n{lead}{load}{head}mask_{n}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if \\([^;{}\\n]*\\) \\{\\n[ \\t]*@IDENT@ = [^;\\n]*?)\\(\\((?:u32|unsigned int)\\) ?\\(0x(?P<k>(?:[0-9A-Fa-f]{1,2}))000000 << (?P<n>@IDENT@)\\) >> 0x18\\)",
+      "where": [
+        {
+          "asm_matches": "^lsls? (?P<t>r\\d), (?:r\\d, )?r\\d\\nlsrs? (?P<m>r\\d), (?P=t), #0x0*18\\n[\\s\\S]*?^adds? (?P<c>r\\d), (?P=m), #(?:0x)?0+\\nldrb (?P<b>r\\d), \\[[^\\n]*\\n(?:ands?) (?P=c), (?P=b)$"
+        }
+      ],
+      "declare": "u8 mask_{n};",
+      "replace": "{lead}mask_{n} = 0x{k} << {n};\n{lead}{head}mask_{n}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?:\\(u8\\) ?\\(\\(|\\((?:u32|unsigned int)\\) ?\\()0x(?P<k>(?:[0-9A-Fa-f]{1,2}))000000 << (?P<n>@IDENT@)\\) >> 0x18\\)?;",
+      "where": [
+        {
+          "asm_matches": "^lsls? (?P<t>r\\d), (?:r\\d, )?r\\d\\nlsrs? (?P<m>r\\d), (?P=t), #0x0*18\\n[\\s\\S]*?^adds? (?P<c>r\\d), (?P=m), #(?:0x)?0+\\nldrb (?P<b>r\\d), \\[[^\\n]*\\n(?:ands?) (?P=c), (?P=b)$"
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = 0x{k} << {n};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int|unsigned int) @SAME:v@;",
+      "replace": "{lead}u8 {same:v};"
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_mask_constant_shift_u8_local"
+  }
+}
