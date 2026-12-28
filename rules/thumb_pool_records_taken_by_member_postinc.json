@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "id": "thumb_pool_records_taken_by_member_postinc",
+  "description": "Two to four neighbouring records taken from a counted pool, the count read once into a local and stepped by locals (`n = o->count; a = n + 1; p = o->pool; d0 = p + n * K; b = a + 1; d1 = p + (u16)a * K; ...; o->count = b + 1;`), written as `d = &o->pool[o->count++];` for each: agbcc drops the stores between, but the member's own post-increment gives the first product a register of its own and changes the allocation around it.",
+  "families": [
+    "thumb_pool_records_taken_by_member_postinc"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n0>@IDENT@) = (?P<cnt>[^;={}]*\\b0x[0-9A-Fa-f]+\\)|@IDENT@(?:->|\\.)@IDENT@);[ \\t]*\\n[ \\t]*(?P<n1>@IDENT@) = (?P=n0) \\+ 1;[ \\t]*\\n[ \\t]*(?P<m>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n[ \\t]*(?P<cp>@IDENT@) = (?P=n0);[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) = (?P=cp) \\* (?P=m);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<pool>[^;=]+);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = (?P=p) \\+ (?P=t);[ \\t]*\\n[ \\t]*(?P<d0>[^;=]+) = (?P=c);[ \\t]*\\n[ \\t]*(?P<n2>@IDENT@) = (?P=n1) \\+ 1;[ \\t]*\\n[ \\t]*(?P<d1>[^;=]+) = (?P=p) \\+ \\(?\\(u16\\) ?(?P=n1) \\* (?P=k)\\)?;[ \\t]*\\n[ \\t]*(?P<n3>@IDENT@) = (?P=n2) \\+ 1;[ \\t]*\\n[ \\t]*(?P<d2>[^;=]+) = (?P=p) \\+ \\(?\\(u16\\) ?(?P=n2) \\* (?P=k)\\)?;[ \\t]*\\n[ \\t]*(?P=cnt) = (?P=n3) \\+ 1;[ \\t]*\\n[ \\t]*(?P<d3>[^;=]+) = (?P=p) \\+ \\(?\\(u16\\) ?(?P=n3) \\* (?P=k)\\)?;",
+      "replace": "{lead}{d0} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];\n{lead}{d1} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];\n{lead}{d2} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];\n{lead}{d3} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];",
+      "declare_above": "typedef struct { u8 b[{k}]; } PoolElem_{k};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){c}\\b",
+          "replace": "{d0}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "n0",
+        "n1",
+        "m",
+        "cp",
+        "t",
+        "p",
+        "c",
+        "n2",
+        "n3"
+      ],
+      "drop_unused": [
+        "n0",
+        "n1",
+        "m",
+        "cp",
+        "t",
+        "p",
+        "c",
+        "n2",
+        "n3"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n0>@IDENT@) = (?P<cnt>[^;={}]*\\b0x[0-9A-Fa-f]+\\)|@IDENT@(?:->|\\.)@IDENT@);[ \\t]*\\n[ \\t]*(?P<n1>@IDENT@) = (?P=n0) \\+ 1;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<pool>[^;=]+);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = (?P=p) \\+ \\(?(?P=n0) \\* (?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)?;[ \\t]*\\n[ \\t]*(?P<d0>[^;=]+) = (?P=c);[ \\t]*\\n[ \\t]*(?P<n2>@IDENT@) = (?P=n1) \\+ 1;[ \\t]*\\n[ \\t]*(?P<d1>[^;=]+) = (?P=p) \\+ \\(?\\(u16\\) ?(?P=n1) \\* (?P=k)\\)?;[ \\t]*\\n[ \\t]*(?P<n3>@IDENT@) = (?P=n2) \\+ 1;[ \\t]*\\n[ \\t]*(?P<d2>[^;=]+) = (?P=p) \\+ \\(?\\(u16\\) ?(?P=n2) \\* (?P=k)\\)?;[ \\t]*\\n[ \\t]*(?P=cnt) = (?P=n3) \\+ 1;[ \\t]*\\n[ \\t]*(?P<d3>[^;=]+) = (?P=p) \\+ \\(?\\(u16\\) ?(?P=n3) \\* (?P=k)\\)?;",
+      "replace": "{lead}{d0} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];\n{lead}{d1} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];\n{lead}{d2} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];\n{lead}{d3} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];",
+      "declare_above": "typedef struct { u8 b[{k}]; } PoolElem_{k};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){c}\\b",
+          "replace": "{d0}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "n0",
+        "n1",
+        "p",
+        "c",
+        "n2",
+        "n3"
+      ],
+      "drop_unused": [
+        "n0",
+        "n1",
+        "p",
+        "c",
+        "n2",
+        "n3"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n0>@IDENT@) = (?P<cnt>[^;={}]*\\b0x[0-9A-Fa-f]+\\)|@IDENT@(?:->|\\.)@IDENT@);[ \\t]*\\n[ \\t]*(?P<n1>@IDENT@) = (?P=n0) \\+ 1;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<pool>[^;=]+);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = (?P=p) \\+ \\(?(?P=n0) \\* (?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)?;[ \\t]*\\n[ \\t]*(?P<d0>[^;=]+) = (?P=c);[ \\t]*\\n[ \\t]*(?P<n2>@IDENT@) = (?P=n1) \\+ 1;[ \\t]*\\n[ \\t]*(?P<d1>[^;=]+) = (?P=p) \\+ \\(?\\(u16\\) ?(?P=n1) \\* (?P=k)\\)?;[ \\t]*\\n[ \\t]*(?P=cnt) = (?P=n2) \\+ 1;[ \\t]*\\n[ \\t]*(?P<d2>[^;=]+) = (?P=p) \\+ \\(?\\(u16\\) ?(?P=n2) \\* (?P=k)\\)?;",
+      "replace": "{lead}{d0} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];\n{lead}{d1} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];\n{lead}{d2} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];",
+      "declare_above": "typedef struct { u8 b[{k}]; } PoolElem_{k};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){c}\\b",
+          "replace": "{d0}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "n0",
+        "n1",
+        "p",
+        "c",
+        "n2"
+      ],
+      "drop_unused": [
+        "n0",
+        "n1",
+        "p",
+        "c",
+        "n2"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n0>@IDENT@) = (?P<cnt>[^;={}]*\\b0x[0-9A-Fa-f]+\\)|@IDENT@(?:->|\\.)@IDENT@);[ \\t]*\\n[ \\t]*(?P<n1>@IDENT@) = (?P=n0) \\+ 1;[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P<pool>[^;=]+);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = (?P=p) \\+ \\(?(?P=n0) \\* (?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)?;[ \\t]*\\n[ \\t]*(?P<d0>[^;=]+) = (?P=c);[ \\t]*\\n[ \\t]*(?P=cnt) = (?P=n1) \\+ 1;[ \\t]*\\n[ \\t]*(?P<d1>[^;=]+) = (?P=p) \\+ \\(?\\(u16\\) ?(?P=n1) \\* (?P=k)\\)?;",
+      "replace": "{lead}{d0} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];\n{lead}{d1} = (void *)&((PoolElem_{k} *){pool})[{cnt}++];",
+      "declare_above": "typedef struct { u8 b[{k}]; } PoolElem_{k};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){c}\\b",
+          "replace": "{d0}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "n0",
+        "n1",
+        "p",
+        "c"
+      ],
+      "drop_unused": [
+        "n0",
+        "n1",
+        "p",
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_pool_records_taken_by_member_postinc"
+  }
+}
