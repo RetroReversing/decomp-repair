@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_tested_call_result_falls_off_end",
+  "description": "`r = f(..); if ((u16)r) { ..; r = K; } return r;` ending a function (or `return K; } return r;`, `return 0;`), written with no return after the block: `if ((u16)r) { ..; return K; } }`. Where the target copies the call's result and shifts the copy (`adds r1, r0, #0; lsls r1, r1, #16; cmp r1, #0`), branches from there straight to the epilogue and has `movs r0, #K` as the last instruction before it, the original has no return on that path: r0 is still the callee's whole word. A returned local takes the copy's register instead and is moved back (`movs r1, #1; adds r0, r1, #0`), and a returned constant or halfword is loaded or extended; 3,888 spellings with a return on that path did not reach it. The C falls off a non-void function as the target does, so its result there is only what the callee left. A 36-instruction GBA record lookup (agbcc -mthumb-interwork -O2): 115 -> 0. tail_call_result_not_returned and switch_exit_return_fall_off are the MIPS relatives.",
+  "families": [
+    "thumb_tested_call_result_falls_off_end"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    },
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@)(?P<set>[ \\t]*=[ \\t]*@IDENT@[ \\t]*@PARENS@[ \\t]*;\\s*if[ \\t]*\\()(?P<test>[^;{}]*?\\b(?P=r)\\b[^;{}]*)\\)[ \\t]*\\{(?P<work>@BODY@\\n[ \\t]*)(?:(?P=r)[ \\t]*=|return\\b)[ \\t]*(?P<k>-?\\w+)[ \\t]*;\\s*\\}\\s*return[ \\t]+(?:(?P=r)|0)[ \\t]*;(?P<end>\\s*\\}?\\s*)(?![\\s\\S])",
+      "where": [
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^bl \\S+\\nadds (?P<t>r[1-7]), r0, #0x0+\\nlsls (?P=t), (?P=t), #0x(?:10|18)\\ncmp (?P=t), #0x0+\\nbeq (?P<end>\\S+)\\n[\\s\\S]*^movs r0, #[^\\n]*\\n(?P=end):?\\n(?:add sp, [^\\n]*\\n)?pop "
+        }
+      ],
+      "replace": "{lead}{r}{set}{test}) {{work}return {k};\n{lead}}{end}"
+    }
+  ],
+  "children": {
+    "all": "thumb_tested_call_result_falls_off_end"
+  }
+}
