@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "guard_cache_store_hoist",
+  "families": [
+    "guard_cache_store_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bne",
+        "beq",
+        "bnel",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*if\\s*\\(\\s*(?P<val>@IDENT@)\\s*!=\\s*(?P<global>@IDENT@)\\s*\\)\\s*\\{[ \\t]*\\n)(?P<body>[^{}]+;[ \\t]*\\n)(?P<store>[ \\t]*(?P=global)\\s*=\\s*(?P=val)\\s*;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "val",
+            "from": [
+              "global"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "val",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{store}{body}"
+    },
+    {
+      "match": "(?P<head>^[ \\t]*if\\s*\\(\\s*(?P<global>@IDENT@)\\s*!=\\s*(?P<val>@IDENT@)\\s*\\)\\s*\\{[ \\t]*\\n)(?P<body>[^{}]+;[ \\t]*\\n)(?P<store>[ \\t]*(?P=global)\\s*=\\s*(?P=val)\\s*;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "val",
+            "from": [
+              "global"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "val",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{head}{store}{body}"
+    }
+  ],
+  "children": {
+    "all": "guard_cache_store_hoist"
+  }
+}
