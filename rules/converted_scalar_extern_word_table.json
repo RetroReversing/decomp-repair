@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "converted_scalar_extern_word_table",
+  "description": "m2c's read of a signed 32-bit word table it declared as one scalar (`extern M2C_UNK T;`) and typed `f32` because the value goes straight into a float: `*(f32 *)(&T + (i * 4))` (or `(f32)*(s32 *)(&T + (i * 4))` after lwc1_cvt_int_table_load) as `extern s32 T[]; .. (f32)T[i]`. Because `M2C_UNK` is a 4-byte word type, `&T + (i * 4)` scales the index by 16 (`sll $v0, $v0, 4`) and the `f32 *` cast drops `cvt.s.w`; the target scales by 4, loads with `lwc1`, and converts with `cvt.s.w`. Word-table counterpart to `converted_scalar_extern_halfword_table`. Case: space-invaders `func_80045BB4` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 58 instructions): m2c draft 720 -> 0 in one step.",
+  "families": [
+    "converted_scalar_extern_word_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?:\\(\\s*(?:f32|float)\\s*\\)\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)|\\*\\s*\\(\\s*(?:f32|float)\\s*\\*\\s*\\))\\s*\\(\\s*&(?P<sym>@IDENT@)\\s*\\+\\s*\\(\\s*(?P<idx>@IDENT@(?:@PARENS@)?|@PARENS@)\\s*\\*\\s*4\\s*\\)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<a>\\$\\w+), %hi\\({sym}\\)\\naddu (?P=a), (?P=a), \\$\\w+\\nlwc1 (?P<f>\\$\\w+), %lo\\({sym}\\)\\((?P=a)\\)\\ncvt\\.s\\.w \\$\\w+, (?P=f)$"
+        }
+      ],
+      "replace": "(f32){sym}[{idx}]"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:M2C_UNK|M2C_UNK32|s32|u32|int)[ \\t]+@SAME:sym@[ \\t]*;",
+      "replace": "extern s32 {same:sym}[];"
+    }
+  ],
+  "children": {
+    "all": "converted_scalar_extern_word_table"
+  }
+}
