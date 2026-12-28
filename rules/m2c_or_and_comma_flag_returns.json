@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_or_and_comma_flag_returns",
+  "description": "m2c's embedded comma assignment of a result flag inside an outer `||` guard and an inner `&& ((v = K, B) || C)` test, followed by `return v;`, rewritten to plain conditions with direct `return K;` / `return D;`. Removing only one of the two sites leaves the flag live across paths so GCC 2.7.2 KMC still stages the constant in `$a1` and copies to `$v0`; rewriting both removes the temporary variable entirely so `$v0` is set directly. Equivalent on every path: the outer `if` returns `K` if not taken, and inside it returns `D` when `!(cond && !(in1 || in2))`, else `K`. Case: func_8004147C in space-invaders (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 43 instructions): 540 -> 0 (outer only: 325, inner only: 215).",
+  "families": [
+    "m2c_or_and_comma_flag_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<head>[^;{}|]+?\\|\\|)\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<k>-?\\w+)\\s*,\\s*(?P<mid>@PARENS@)\\s*\\)(?P<tail>[^;{}]*?)\\s*\\)\\s*\\{(?P<body>@BODY@)(?P=v)\\s*=\\s*(?P<d>-?\\w+)\\s*;\\s*if\\s*\\(\\s*(?P<cond>[^;{}]+?)\\s*&&\\s*\\(\\s*\\(\\s*(?P=v)\\s*=\\s*(?P=k)\\s*,\\s*(?P<in1>@PARENS@)\\s*\\)\\s*\\|\\|\\s*(?P<in2>[^;{}]+?)\\s*\\)\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P=d)\\s*;\\s*\\}\\s*\\}\\s*return\\s+(?P=v)\\s*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({head:strip} {mid:strip}{tail}) {{{body}if (!(({cond:strip}) && !(({in1:strip}) || ({in2:strip})))) {{\n{lead}        return {d};\n{lead}    }}\n{lead}}}\n{lead}return {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_or_and_comma_flag_returns"
+  }
+}
