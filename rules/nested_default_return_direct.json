@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "nested_default_return_direct",
-  "description": "Rewrite a default-initialized return local assigned only inside a nested `if` (`var = 0; if (c1) { ... if (c2) { var = expr; } } return var;`) into a direct `return expr;` inside the inner `if` and `return 0;` after the outer `if` (dropping `var = 0;`). Under `gcc-2.7.2-kmc -O2`, keeping `var` alive across both checks shifts register allocation (`$v1`/`$a0`/`$v0`) and places `move $v0, $a0` in the `jr $ra` delay slot instead of `nop`. Case: `tarzan/func_80014F74` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 240 -> 0 in one step.",
+  "description": "Rewrite a default-initialized return local assigned only inside a nested `if` (`var = 0; if (c1) { ... if (c2) { var = expr; } } return var;`) into a direct `return expr;` inside the inner `if` and `return 0;` after the outer `if` (dropping `var = 0;`). Also covers float defaults (`0.0f`/`0.0`/`1.0f`/`-1.0f`). Under `gcc-2.7.2-kmc -O2`, keeping `var` alive across both checks shifts register allocation (`$v1`/`$a0`/`$v0`) and places `move $v0, $a0` in the `jr $ra` delay slot instead of `nop`, or hoists `mtc1 $zero, $f0` above `slti`/`beqz` instead of into its delay slot. Cases: `tarzan/func_80014F74` (240 -> 0), `space-invaders/func_80036218` (160 -> 0), both `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`.",
   "families": [
     "nested_default_return_direct"
   ],
@@ -26,6 +26,30 @@
             "kind": "integer"
           }
         },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c2",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c1",
+            "word": "{var}"
+          }
+        }
+      ],
+      "replace": "{lead}if {c1:strip} {{pre}\n{inlead}if {c2:strip} {\n{body_lead}return {expr:strip};\n{inlead}}\n{lead}}\n{lead}return {def};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<def>(?:0|1|-1)\\.0[fF]?)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{(?P<pre>[^{}]*;)\\n(?P<inlead>[ \\t]+)if[ \\t]*(?P<c2>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<body_lead>[ \\t]+)(?P=var)[ \\t]*=[ \\t]*(?P<expr>[^;{}]+?)[ \\t]*;[ \\t]*\\n(?P=inlead)\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)return[ \\t]+(?P=var)[ \\t]*;",
+      "where": [
         {
           "group_lacks": {
             "group": "pre",
