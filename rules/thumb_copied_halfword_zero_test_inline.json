@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "thumb_copied_halfword_zero_test_inline",
+  "description": "A halfword read into a local, copied to a second one and tested there, `hv = *(u16 *)(p + K); w = hv; if (w == 0)`, written as the test of the load itself, `if (*(u16 *)(p + K) == 0)`. m2c names both the load and the register copy the target makes after it (`ldrh r0, [r5, #2]; adds r7, r0, #0; cmp r7, #0`), but that copy is the compiler's own: old_agbcc keeps the loaded value for a later read of the same field (`strh r7, [r4, #8]` in one arm). With the two locals in the source, one of them is also what later statements read, and the field's second read and store come out copied and in another order. Offered only when neither local is read again before it is assigned, so no value is lost. The `asm_matches` guard asks for the load, the copy and the test of the copy. One GBA script step (171 instructions, old_agbcc -mthumb-interwork -O2): 310 -> 45.",
+  "families": [
+    "thumb_copied_halfword_zero_test_inline"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([^;{}=()]*\\))[ \\t]*;\\s*(?!(?P=a)\\b)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=a)[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P=b)[ \\t]*(?P<op>==|!=)[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\b(?P=a)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32|u32|int|u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32|u32|int|u16"
+          }
+        },
+        {
+          "set_before_next_read": "b"
+        },
+        {
+          "asm_matches": "^ldrh (?P<x>r[0-7]), \\[r[0-7](?:, #\\w+)?\\]\\nadds (?P<y>r[0-7]), (?P=x), #(?:0x0+|0)\\ncmp (?P=y), #(?:0x0+|0)$"
+        }
+      ],
+      "replace": "{lead}if ({load} {op} 0)",
+      "drop_unused": [
+        "a"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_copied_halfword_zero_test_inline"
+  }
+}

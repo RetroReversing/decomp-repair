@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "thumb_global_row_base_in_index_local",
+  "description": "A word of a table inside a global record, reached in statements, `t = *(u8 **)G; o = i << N; t = t + K; ... *(s32 *)(o + (s32)t)`, with the two locals changing places: the loaded record goes into the integer and the scaled index into the pointer, `o = *(s32 *)G; t = (u8 *)(i << N); o = o + K; ... *(s32 *)(o + (s32)t)`. The address is the same sum. Drafted the first way agbcc puts the record in the second register and the index in the first (`ldr r1, [r0]; lsls r0, r2, #2; adds r1, #0x10`); the target, whose source was an array member (`game->flags[i]`), loads the record over its own address and shifts the index into the second (`ldr r0, [r0]; lsls r1, r2, #2; adds r0, #0x10; adds r0, r0, r1`), which the `asm_matches` guard asks for. thumb_loaded_table_pointer_in_index_local makes the same exchange the other way round, for a table reached through a pointer member. Offered only where neither local is read again before it is assigned. Two such rows in one GBA script step (171 instructions, old_agbcc -mthumb-interwork -O2): 45 -> 15 together after thumb_copied_halfword_zero_test_inline.",
+  "families": [
+    "thumb_global_row_base_in_index_local",
+    "thumb_global_row_base_in_index_local_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*(?P<c>u8|s8|char)[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<g>0[xX][0-9A-Fa-f]+|&[ \\t]*@IDENT@)[ \\t]*;\\s*(?P<o>@IDENT@)[ \\t]*=[ \\t]*(?!(?:(?P=t)|(?P=o))\\b)(?P<i>@IDENT@)[ \\t]*<<[ \\t]*(?P<n>[1-9])[ \\t]*;\\s*(?P=t)[ \\t]*(?:=[ \\t]*(?P=t)[ \\t]*\\+|\\+=)[ \\t]*(?P<k>0x[0-9A-Fa-f]+)[ \\t]*;(?P<use>[^;{}]*?\\([ \\t]*(?P=o)[ \\t]*\\+[ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*(?P=t)[ \\t]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "set_before_next_read": "t"
+        },
+        {
+          "set_before_next_read": "o"
+        },
+        {
+          "asm_matches": "^ldr (?P<a>r[0-7]), \\[(?P=a)(?:, #0x0+)?\\]\\nlsls (?P<b>r[0-7]), r[0-7], #(?:0x0?)?{n}\\nadds (?P=a), #{k}\\nadds (?P=a), (?P=a), (?P=b)$"
+        }
+      ],
+      "replace": "{lead}{o} = *(s32 *){g};\n{lead}{t} = ({c} *)({i} << {n});\n{lead}{o} = {o} + {k};{use}"
+    }
+  ],
+  "children": {
+    "all": "thumb_global_row_base_in_index_local",
+    "each": {
+      "family": "thumb_global_row_base_in_index_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
