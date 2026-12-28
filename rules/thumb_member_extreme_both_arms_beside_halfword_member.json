@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "thumb_member_extreme_both_arms_beside_halfword_member",
+  "description": "The smaller (or larger) of one member of two records as m2c drafts it, both loaded and one overwritten, `v = b->y; w = a->y; if (v < w) { w = v; }`, written with both arms and the members read again, `if (b->y < a->y) { w = b->y; } else { w = a->y; }`, and beside it a halfword stored through a cast byte pointer, `*(s16 *)(p + 0x16) = n;`, as a record's member. agbcc stores a halfword member as a bit-field first (`(x & 0) | n`, alias set 0): that store makes the next read of a record's pointer a load again, as the target has it, but leaves a zero in a register that cse hands to a later constant 0 argument. The two arms keep cse's block from running that far (it skips over a one-arm overwrite), so the target's own `movs #0` comes back. The minimum alone changes nothing there and the store alone is far worse, so they are one child; with no such store the minimum is offered alone. GBA, agbcc -O2 -mthumb-interwork, a 142-instruction object spawner: 320 -> 110, then 0 by reused_temp_own_local with local_web_split; 320 and 2125 for the edits alone.",
+  "families": [
+    "thumb_member_extreme_both_arms_beside_halfword_member"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bge",
+        "ble",
+        "bgt",
+        "blt",
+        "bcs",
+        "bls",
+        "bhi",
+        "bcc"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<x>@IDENT@->@IDENT@);\\n[ \\t]*(?P<w>@IDENT@) = (?P<y>@IDENT@->@IDENT@);\\n[ \\t]*if \\((?P=v) (?P<op>[<>]) (?P=w)\\) \\{\\s*(?P=w) = (?P=v);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "w"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^ldr\\w* (?P<r>r\\d), [^\\n]*\\nldr\\w* (?P<s>r\\d), [^\\n]*\\ncmp (?P=r), (?P=s)\\nb(?:ge|le|cs|ls|gt|lt|hi|cc) "
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}if ({x} {op} {y}) {\n{lead}    {w} = {x};\n{lead}} else {\n{lead}    {w} = {y};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>s16|u16) \\*\\) ?\\((?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|[1-9]\\d*)\\) = (?P<n>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:(?:u8|s8|char|void|unsigned char) \\*|s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^strh r\\d, \\[r\\d, #0x0*(?:{=k:X})\\]"
+        }
+      ],
+      "companion": true,
+      "replace": "{lead}((struct { u8 pad[{k}]; {t} value; } *) {p})->value = {n};"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_extreme_both_arms_beside_halfword_member"
+  }
+}
