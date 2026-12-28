@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "fenced_call_unwrap_and_eq_swap",
+  "description": "A one-shot `do { r = f(...); } while (0);` call-assignment fence unwrapped to `r = f(...);` together with swapping the two plain-identifier operands of a following `if (a == b)` to `if (b == a)` (both distinct, non-NULL identifiers). Under KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, autopilot look-alike fits from GCC 2.8.1 can keep a one-shot fence around a call assignment and the opposite equality order, causing prologue scheduling/save differences and a reversed `bnel` operand pair. Case: Space Invaders func_8000B18C (nuScRemoveClient, 38 insns): 285 -> 5 (unwrap alone), 285 -> 280 (swap alone), 285 -> 0 (both together).",
+  "families": [
+    "fenced_call_unwrap_and_eq_swap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "do\\s*\\{\\s*(?P<stmt>@IDENT@\\s*=\\s*@IDENT@\\s*\\([^;{}]*\\)\\s*;)\\s*\\}\\s*while\\s*\\(0\\)\\s*;(?P<mid>[\\s\\S]*?\\bif\\s*\\(\\s*)(?P<a>(?!NULL\\b)@IDENT@)\\s*==\\s*(?P<b>(?!NULL\\b)@IDENT@)(?P<tail>\\s*\\))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": ["b"]
+          }
+        }
+      ],
+      "replace": "{stmt}{mid}{b} == {a}{tail}"
+    }
+  ],
+  "children": {
+    "all": "fenced_call_unwrap_and_eq_swap"
+  }
+}
