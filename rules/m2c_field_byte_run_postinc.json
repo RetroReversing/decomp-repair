@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "m2c_field_byte_run_postinc",
+  "description": "Rewrite three consecutive m2c byte stores (`M2C_FIELD(p, u8 *, 0) = a; M2C_FIELD(p, s8 *, 1) = b; M2C_FIELD((p + 1), s8 *, 1) = c;`) to post-increment form (`*p++ = a; *p = b; p[1] = c;`). Case: Space Invaders N64 func_80031DB0 (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 860 -> 0 from the unmodified m2c draft.",
+  "families": [
+    "m2c_field_byte_run_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*(?:u8|s8|char)\\s*\\*\\s*,\\s*0\\s*\\)\\s*=\\s*(?P<a>[^;{}]+?)\\s*;\\s*\\n[ \\t]*M2C_FIELD\\(\\s*(?P=p)\\s*,\\s*(?:u8|s8|char)\\s*\\*\\s*,\\s*1\\s*\\)\\s*=\\s*(?P<b>(?![^;{}]*\\b(?P=p)\\b)[^;{}]+?)\\s*;\\s*\\n[ \\t]*M2C_FIELD\\(\\s*\\(\\s*(?P=p)\\s*\\+\\s*1\\s*\\)\\s*,\\s*(?:u8|s8|char)\\s*\\*\\s*,\\s*1\\s*\\)\\s*=\\s*(?P<c>(?![^;{}]*\\b(?P=p)\\b)[^;{}]+?)\\s*;(?![\\s\\S]*\\b(?P=p)\\b)",
+      "replace": "{lead}*{p}++ = {a};\n{lead}*{p} = {b};\n{lead}{p}[1] = {c};"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_byte_run_postinc"
+  }
+}
