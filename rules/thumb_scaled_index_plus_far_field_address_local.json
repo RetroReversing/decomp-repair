@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_scaled_index_plus_far_field_address_local",
+  "description": "An element's address summed from m2c's far field and a scaled index, `p = (M2C_FIELD(*(s32 *)0x03005F78, s32 *, 0xC8) + (i << 6)) - 0xCC;`, with the field's address in a local of its own and the index first: `{ u8 *field_at = (u8 *) (*(s32 *)0x03005F78) + 0xC8; p = (i << 6) + *(s32 *) field_at - 0xCC; }`. The offset is past ldr's reach, so the target adds it to the base (`adds r0, #0xC8`), shifts the index, and only then loads the field. With the address in a local the sum stays in the index's register (`adds r1, r1, r0; adds r3, r1, #0` for our `adds r0, r0, r1; adds r3, r0, #0`). Neither half is enough: the index first alone moves the shift above the address (60), the address local alone changes nothing (10). Case: a 53-instruction GBA script command that clamps a byte into a halfword (agbcc -mthumb-interwork -O2): 10 -> 0, after reload_temp_inline had taken the saved best 55 -> 10.",
+  "families": [
+    "thumb_scaled_index_plus_far_field_address_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    },
+    {
+      "asm_has": [
+        "adds",
+        "add"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>*)])(?P<v>@IDENT@) = \\(M2C_FIELD\\((?P<b>\\*?[ \\t]*(?:\\([ \\t]*(?:s32|u32|void|u8|s8)[ \\t]*\\*+[ \\t]*\\)[ \\t]*)?(?:@IDENT@|(?:0[xX][0-9A-Fa-f]+|\\d+))), (?P<t>s32|u32) \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\+ \\((?P<e>@IDENT@) << (?P<n>\\d+)\\)\\) (?P<op>[-+]) (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+));",
+      "replace": "{ u8 *field_at = (u8 *) ({b}) + {k}; {v} = ({e} << {n}) + *({t} *) field_at {op} {c}; }"
+    },
+    {
+      "match": "(?<![\\w.>*)])(?P<v>@IDENT@) = \\(\\((?P<e>@IDENT@) << (?P<n>\\d+)\\) \\+ M2C_FIELD\\((?P<b>\\*?[ \\t]*(?:\\([ \\t]*(?:s32|u32|void|u8|s8)[ \\t]*\\*+[ \\t]*\\)[ \\t]*)?(?:@IDENT@|(?:0[xX][0-9A-Fa-f]+|\\d+))), (?P<t>s32|u32) \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\) (?P<op>[-+]) (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+));",
+      "replace": "{ u8 *field_at = (u8 *) ({b}) + {k}; {v} = ({e} << {n}) + *({t} *) field_at {op} {c}; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_scaled_index_plus_far_field_address_local"
+  }
+}
