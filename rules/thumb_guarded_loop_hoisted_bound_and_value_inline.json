@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_guarded_loop_hoisted_bound_and_value_inline",
-  "description": "m2c's rendering of a pretested loop whose bound and one masked value loop.c moved out of it: the bound loaded into a local, a guard `if (i < n) {`, `v = x & m; copy = n;` and a loop reading both copies. Written as the plain `while (i < load)` loop that reads the bound and the masked value where they are used, a literal mask kept in a local written out too, so the compiler makes the guard, the two spills and their registers itself. Each half alone scores worse.",
+  "description": "m2c's rendering of a pretested loop whose bound and one masked value loop.c moved out of it: the bound loaded into a local, a guard `if (i < n) {`, `v = x & m; copy = n;` and a loop reading both copies. Written as the plain `while (i < load)` loop that reads the bound and the masked value where they are used, a literal mask kept in a local written out too, so the compiler makes the guard, the two spills and their registers itself. Each half alone scores worse. The masked value may also be built in statements, `v = x; m = K; v &= m;`, in a block of its own, and the tests may cast the counter: a mesh edge search (agbcc -O2) goes 215 -> 100 that way, and to 0 with thumb_in_place_narrowed_parameter_local.",
   "families": [
     "thumb_guarded_loop_hoisted_bound_and_value_inline"
   ],
@@ -283,6 +283,29 @@
       "drop_unused": [
         "inv",
         "copy",
+        "bound"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<bound>@IDENT@) = (?P<load>[^;{}]*[^;{}\\w \\t][^;{}]*);[ \\t]*\\n[ \\t]*if \\((?:\\(s32\\) )?(?P<i>@IDENT@) < (?P=bound)\\) \\{[ \\t]*\\n[ \\t]*(?:\\{[ \\t]*\\n[ \\t]*)?(?P<inv>@IDENT@) = (?P<val>@IDENT@);[ \\t]*\\n[ \\t]*(?P<mask>@IDENT@) = (?P<lit>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?P=inv) &= (?P=mask);[ \\t]*\\n[ \\t]*(?:\\}[ \\t]*\\n[ \\t]*)?(?P<copy>@IDENT@) = (?P=bound);[ \\t]*\\n[ \\t]*do \\{(?P<body>@BODY@)\\} while \\((?:\\(s32\\) )?(?P=i) < (?P=copy)\\);[ \\t]*\\n[ \\t]*\\}",
+      "replace": "{lead}while ({i} < {load}) {{body}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){inv}\\b",
+          "replace": "({val} & {lit})"
+        }
+      ],
+      "must_vanish": [
+        "inv",
+        "copy",
+        "mask",
+        "bound"
+      ],
+      "drop_unused": [
+        "inv",
+        "copy",
+        "mask",
         "bound"
       ]
     }
