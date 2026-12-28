@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_call_shift_test_narrow_cast",
+  "description": "m2c's reading of a call result tested as a narrow value (`bl f; lsls r0, r0, #0x18; cmp r0, #0`), `if ((f(..) << 24) != 0)`, written as the cast the source had, `(u8) f(..) != 0` (`(u16)` for `<< 16`). The instructions are the same, but the cast starts as other insns, so the live lengths that order agbcc's allocation change around it. A 142-instruction GBA ray and polygon test (agbcc -mthumb-interwork -O2): a tie alone (55 -> 55), 110 -> 25 once its goto-entered outer loop is a `while`, then 0 (thumb_entered_loop_while_call_narrow_cast is the two together).",
+  "families": [
+    "thumb_call_shift_test_narrow_cast",
+    "thumb_call_shift_test_narrow_cast_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?P<call>@IDENT@@PARENS@)[ \\t]*<<[ \\t]*(?:24|0x18)[ \\t]*\\)[ \\t]*(?P<op>!=|==)[ \\t]*0(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^bl [^\\n]*\\nlsls? r0, r0, #(?:24|0x18)$"
+        }
+      ],
+      "replace": "(u8) {call} {op} 0"
+    },
+    {
+      "match": "\\([ \\t]*(?P<call>@IDENT@@PARENS@)[ \\t]*<<[ \\t]*(?:16|0x10)[ \\t]*\\)[ \\t]*(?P<op>!=|==)[ \\t]*0(?![\\w.])",
+      "where": [
+        {
+          "asm_matches": "^bl [^\\n]*\\nlsls? r0, r0, #(?:16|0x10)$"
+        }
+      ],
+      "replace": "(u16) {call} {op} 0"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_shift_test_narrow_cast",
+    "each": {
+      "family": "thumb_call_shift_test_narrow_cast_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
