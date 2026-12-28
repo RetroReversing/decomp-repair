@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "unsigned_conversion_ladder_stores",
-  "description": "GCC's float-to-unsigned conversion stored straight away, as m2c writes it with the store in both arms: `if (K <= t) { *p = (s32) (t - K) | 0x80000000; } else { *p = (u8) (s32) t; }` (or negated, or with a `return;` in the first arm, or through one shared local) as the one store it was, `*p = (u32) t;`. Written out, a narrow store drops the `lui 0x8000; or` the conversion keeps.",
+  "description": "GCC's float-to-unsigned conversion stored straight away, as m2c writes it with the store in both arms: `if (K <= t) { *p = (s32) (t - K) | 0x80000000; } else { *p = (u8) (s32) t; }` (or negated, or with a `return;` in the first arm, through one shared local, or with an identical trailing statement in both arms) as the one store it was, `*p = (u32) t;`. Written out, a narrow store drops the `lui 0x8000; or` the conversion keeps.",
   "families": [
     "unsigned_conversion_ladder_stores",
     "unsigned_conversion_ladder_stores_one"
@@ -80,6 +80,24 @@
         }
       ],
       "replace": "{d} = (u32) {t};"
+    },
+    {
+      "match": "\\bif \\((?P<k>@IDENT@|2147483648(?:\\.0*f?)?|2\\.1474836\\w+) <= (?P<t>@IDENT@)\\) \\{\\s*(?P<d>[^\\s;={}][^;={}\\n]*?) = \\(?\\(s32\\) \\((?P=t) - (?P=k)\\) \\| 0x80000000U?\\)?;\\s*(?P<tail>[^\\s;{}][^;{}\\n]*?;)\\s*\\}\\s*else \\{\\s*(?P=d) = (?:\\((?:u8|s8|u16|s16)\\) )?\\(s32\\) (?P=t);\\s*(?P=tail)\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^trunc\\.w\\.[sd] (?P<x>\\$\\w+), \\$\\w+\\nmfc1 (?P<v>\\$\\w+), (?P=x)\\n(?:nop\\n)?lui (?P<b>\\$\\w+), \\(0x80000000 >> 16\\)\\nor (?P=v), (?P=v), (?P=b)$"
+        }
+      ],
+      "replace": "{d} = (u32) {t};\n    {tail}"
+    },
+    {
+      "match": "\\bif \\(!\\((?P<k>@IDENT@|2147483648(?:\\.0*f?)?|2\\.1474836\\w+) <= (?P<t>@IDENT@)\\)\\) \\{\\s*(?P<d>[^\\s;={}][^;={}\\n]*?) = (?:\\((?:u8|s8|u16|s16)\\) )?\\(s32\\) (?P=t);\\s*(?P<tail>[^\\s;{}][^;{}\\n]*?;)\\s*\\}\\s*else \\{\\s*(?P=d) = \\(?\\(s32\\) \\((?P=t) - (?P=k)\\) \\| 0x80000000U?\\)?;\\s*(?P=tail)\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^trunc\\.w\\.[sd] (?P<x>\\$\\w+), \\$\\w+\\nmfc1 (?P<v>\\$\\w+), (?P=x)\\n(?:nop\\n)?lui (?P<b>\\$\\w+), \\(0x80000000 >> 16\\)\\nor (?P=v), (?P=v), (?P=b)$"
+        }
+      ],
+      "replace": "{d} = (u32) {t};\n    {tail}"
     }
   ],
   "children": {
