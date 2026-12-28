@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "thumb_entered_loop_while_call_narrow_cast_sum",
+  "description": "thumb_entered_loop_while_call_narrow_cast with a third step in the same loop: a pointer set and then stepped by a local, `p = BASE; p = (s8 *) p + off;`, written as one sum, `p = BASE + off;`. The two-statement form gives the base the pointer's own register, the sum loads it into a scratch one as the target does. Each step alone is a tie or worse (cast 55, sum 85, loop 110), the three together match. A 142-instruction GBA ray and polygon test (agbcc -mthumb-interwork -O2): 55 -> 0.",
+  "families": [
+    "thumb_entered_loop_while_call_narrow_cast_sum"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)goto[ \\t]+(?P<c>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<top>@IDENT@)[ \\t]*:[ \\t]*;?[ \\t]*\\n(?P<b>(?:(?!\\b(?:(?P=top)|(?P=c)|break|continue)\\b)[\\s\\S])*?)^[ \\t]*(?P=c)[ \\t]*:[ \\t]*;?[ \\t]*\\n[ \\t]*if[ \\t]*(?P<test>@PARENS@)[ \\t]*\\{[ \\t]*\\n?[ \\t]*goto[ \\t]+(?P=top)[ \\t]*;[ \\t]*\\n?[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=top)|(?P=c))\\b)",
+      "where": [
+        {
+          "asm_matches": "^bl [^\\n]*\\nlsls? r0, r0, #(?:24|0x18)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "b",
+          "match": "\\([ \\t]*(?P<call8>@IDENT@@PARENS@)[ \\t]*<<[ \\t]*(?:24|0x18)[ \\t]*\\)[ \\t]*(?P<op8>!=|==)[ \\t]*0(?![\\w.])",
+          "replace": "(u8) {call8} {op8} 0"
+        },
+        {
+          "group": "b",
+          "match": "^(?P<pl>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\((?P<ty>(?:s8|u8|char) \\*)\\)[ \\t]*(?P<e>\\*[^;{}=?]+|@PARENS@);[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*=[ \\t]*\\((?:s8|u8|char) \\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<o>@IDENT@)[ \\t]*;",
+          "replace": "{pl}{p} = ({ty}) {e} + {o};"
+        }
+      ],
+      "replace": "{lead}while {test} {\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)goto[ \\t]+(?P<c>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<top>@IDENT@)[ \\t]*:[ \\t]*;?[ \\t]*\\n(?P<b>(?:(?!\\b(?:(?P=top)|(?P=c)|break|continue)\\b)[\\s\\S])*?)^[ \\t]*(?P=c)[ \\t]*:[ \\t]*;?[ \\t]*\\n[ \\t]*if[ \\t]*(?P<test>@PARENS@)[ \\t]*\\{[ \\t]*\\n?[ \\t]*goto[ \\t]+(?P=top)[ \\t]*;[ \\t]*\\n?[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=top)|(?P=c))\\b)",
+      "where": [
+        {
+          "asm_matches": "^bl [^\\n]*\\nlsls? r0, r0, #(?:16|0x10)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "b",
+          "match": "\\([ \\t]*(?P<call16>@IDENT@@PARENS@)[ \\t]*<<[ \\t]*(?:16|0x10)[ \\t]*\\)[ \\t]*(?P<op16>!=|==)[ \\t]*0(?![\\w.])",
+          "replace": "(u16) {call16} {op16} 0"
+        },
+        {
+          "group": "b",
+          "match": "^(?P<pl>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\((?P<ty>(?:s8|u8|char) \\*)\\)[ \\t]*(?P<e>\\*[^;{}=?]+|@PARENS@);[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*=[ \\t]*\\((?:s8|u8|char) \\*\\)[ \\t]*(?P=p)[ \\t]*\\+[ \\t]*(?P<o>@IDENT@)[ \\t]*;",
+          "replace": "{pl}{p} = ({ty}) {e} + {o};"
+        }
+      ],
+      "replace": "{lead}while {test} {\n{b}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "thumb_entered_loop_while_call_narrow_cast_sum"
+  }
+}
