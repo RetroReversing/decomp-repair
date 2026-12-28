@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "switch_default_case_zero_inline_goto_join",
+  "description": "Adds `case 0:` directly above `default:` in a MIPS `switch` whose arms include `case 1:` and no `case 0:` when the target uses an unshifted jump table (`sltiu r, s, N; beqz r, L; sll r, s, 2`), and inlines m2c's shared `goto block_N;` tail from `default:` when `block_N:` is a single assignment followed by `break;` inside an earlier case arm. Each edit alone leaves a mismatch (shifted jump table or mis-hosted cross-jump tail); together they eliminate `addiu -1` and let GCC cross-jump the earlier case onto `default:`. Case: `space-invaders` `func_80005608` (50 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), `720 -> 0` (`case 0:` alone `470`, inlining `goto block_14` alone `250`).",
+  "families": [
+    "switch_default_case_zero_inline_goto_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\bcase[ \\t]+\\d+[ \\t]*:\\s*[^;{}:]+;)\\s*(?P<lbl>block_\\d+):[ \\t]*\\n(?P<s_ind>[ \\t]*)(?P<stmt>[^;{}:\\n]+=[^;{}\\n]+;)\\s*break[ \\t]*;(?P<mid>[\\s\\S]*?)(?P<ind>[ \\t]*)default[ \\t]*:(?P<body>\\s*[^;{}:]+;)\\s*goto[ \\t]+(?P=lbl)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^sltiu \\$\\w+, (?P<s>\\$\\w+), (?:0x[2-9A-Fa-f][0-9A-Fa-f]*|[2-9]|\\d{2,})\\nbeqz?l? \\$\\w+, [^\\n]+\\nsll \\$\\w+, (?P=s), 2$"
+        },
+        {
+          "body_before": {
+            "has": "\\bcase[ \\t]+1[ \\t]*:"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bcase[ \\t]+0[ \\t]*:"
+          }
+        }
+      ],
+      "replace": "{pre}\n{s_ind}{stmt}\n{s_ind}break;{mid}{ind}case 0:\n{ind}default:{body}\n{s_ind}{stmt}\n{s_ind}break;"
+    }
+  ],
+  "children": {
+    "all": "switch_default_case_zero_inline_goto_join"
+  }
+}
