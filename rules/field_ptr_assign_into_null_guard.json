@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "field_ptr_assign_into_null_guard",
+  "families": [
+    "field_ptr_assign_into_null_guard",
+    "field_ptr_assign_into_null_guard_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<cast>(?:\\([^;{}()\\n]+\\)\\s*)?)(?P<expr>@IDENT@(?:->@IDENT@)+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?:\\(\\s*void\\s*\\*\\s*\\)\\s*)?(?P=var)\\s*!=\\s*(?P<rhs>NULL|0)\\s*\\)\\s*\\{",
+      "replace": "{lead}if ({expr} != {rhs}) {\n{lead}    {var} = {cast}{expr};"
+    }
+  ],
+  "children": {
+    "all": "field_ptr_assign_into_null_guard",
+    "each": {
+      "family": "field_ptr_assign_into_null_guard_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
