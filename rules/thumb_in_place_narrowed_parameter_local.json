@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "thumb_in_place_narrowed_parameter_local",
+  "description": "A draft's word parameter shifted up and down in place before it is copied to a word local, `arg2 <<= 0x10; arg2 = (u32) arg2 >> 0x10; v = arg2;`, written as the narrow local it was, `u16 v; v = (u16) arg2;` (`u8` for 0x18). The shifts are the same instructions, but a compare with a narrow local is made in the other operand order and register. Case: a mesh edge search (agbcc -O2), 100 -> 0 on its first such parameter.",
+  "families": [
+    "thumb_in_place_narrowed_parameter_local",
+    "thumb_in_place_narrowed_parameter_local_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) <<= 0x10;[ \\t]*\\n[ \\t]*(?P=p) = \\(u32\\) (?P=p) >> 0x10;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P=p);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^lsls (?P<r>r\\d+), (?P=r), #0x10\\nlsrs (?P=r), (?P=r), #0x10$"
+        }
+      ],
+      "replace": "{lead}{v} = (u16) {p};",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<ind>[ \\t]*)(?:s32|int) {v};",
+          "replace": "{ind}u16 {v};"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) <<= 0x18;[ \\t]*\\n[ \\t]*(?P=p) = \\(u32\\) (?P=p) >> 0x18;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P=p);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "asm_matches": "^lsls (?P<r>r\\d+), (?P=r), #0x18\\nlsrs (?P=r), (?P=r), #0x18$"
+        }
+      ],
+      "replace": "{lead}{v} = (u8) {p};",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<ind>[ \\t]*)(?:s32|int) {v};",
+          "replace": "{ind}u8 {v};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_in_place_narrowed_parameter_local",
+    "each": {
+      "family": "thumb_in_place_narrowed_parameter_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
