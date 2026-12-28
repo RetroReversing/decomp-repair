@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "id": "thumb_staged_offset_entry_and_record_hop_folded",
+  "description": "Two address computations written one instruction at a time from the listing, folded back into the expressions old_agbcc staged itself. (1) An entry of an offset table that sits inside the block it indexes, `o = i << 2; q = b + t; q += o; r = b + *(s32 *)q;` (in one or two statements each), is `r = b + ((s32 *)(b + t))[i];`. (2) A record of an array reached through two pointers, `q = *(u8 **)(g + K); q += M; n = i * 3; n = n << 2; p = *(u8 **)q; p += n;` (the locals reused or fresh), is `p = *(u8 **)(*(u8 **)(g + K) + M) + i * 12;`. Each named stage is a register the allocator orders by itself, and here the loaded pointers landed one register off. Each fold alone leaves the score the same or worse. A GBA platform game's 234-instruction sound command (old_agbcc -mthumb-interwork -O2): 15 -> 0, the table entry alone 15, the record alone 165; from another staged draft of it 435 -> 45, which the operand families finish. None of the 1,232 children other families made on the changed lines improved on 15. A pointer read staged the same way before it, `q = g; q += K; b = *(u8 **)q;`, is folded along.",
+  "families": [
+    "thumb_staged_offset_entry_and_record_hop_folded"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<o>@IDENT@) = (?P<i>[^;{}=\\n]+?)(?:;\\s*(?P=o) <<= 2| << 2);\\s*(?P<l>@IDENT@) = \\(?(?P<b>@IDENT@) \\+ (?P<t>@IDENT@)\\)?(?:;\\s*(?P=l) \\+=| \\+) (?P=o);\\s*(?P<r>@IDENT@) = (?P=b) \\+ \\*\\((?P<w>s32|u32|int) \\*\\) ?(?P=l);",
+      "where": [
+        {
+          "never_read_after": "o"
+        },
+        {
+          "never_read_after": "l"
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|int)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "o",
+        "l"
+      ],
+      "replace": "{lead}{r} = {b} + (({w} *)({b} + {t}))[{i:strip}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@) = (?P<load>\\(?\\*\\((?:u8|s8|char) \\*\\*\\) ?\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)\\)?);\\s*(?P=h) \\+= (?P<k>\\w+);\\s*(?P<n>@IDENT@) = (?:\\((?:u8|s8|char) \\*\\) ?)?\\(?(?P<i>@IDENT@) \\* (?P<m>\\d+)\\)?;\\s*(?P=n) = (?:\\((?:u8|s8|char) \\*\\) ?)?\\(?(?:\\((?:s32|u32|int)\\) ?)?(?P=n) << 2\\)?;\\s*(?P<p>@IDENT@) = \\*(?P<c>\\((?:u8|s8|char) \\*\\*\\)) ?(?P=h);\\s*(?P=p) \\+= (?:\\((?:s32|u32|int)\\) ?)?(?P=n);",
+      "where": [
+        {
+          "never_read_after": "h"
+        },
+        {
+          "never_read_after": "n"
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "h",
+              "n",
+              "i",
+              "k"
+            ]
+          }
+        }
+      ],
+      "drop_unused": [
+        "h",
+        "n"
+      ],
+      "replace": "{lead}{p} = *{c}({load:strip} + {k}) + {i} * {=m * 4};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@) = (?P<load>\\(?\\*\\((?:u8|s8|char) \\*\\*\\) ?\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)\\)?);\\s*(?P<h2>@IDENT@) = (?P=h) \\+ (?P<k>\\w+);\\s*(?P<n>@IDENT@) = (?:\\((?:u8|s8|char) \\*\\) ?)?\\(?(?P<i>@IDENT@) \\* (?P<m>\\d+)\\)?;\\s*(?P<n2>@IDENT@) = (?:\\((?:u8|s8|char) \\*\\) ?)?\\(?(?:\\((?:s32|u32|int)\\) ?)?(?P=n) << 2\\)?;\\s*(?P<v>@IDENT@) = \\(?\\*(?P<c>\\((?:u8|s8|char) \\*\\*\\)) ?(?P=h2)\\)?;\\s*(?P<p>@IDENT@) = (?P=v) \\+ (?:\\((?:s32|u32|int)\\) ?)?(?P=n2);",
+      "where": [
+        {
+          "never_read_after": "h2"
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "never_read_after": "h"
+        },
+        {
+          "never_read_after": "n2"
+        }
+      ],
+      "must_vanish": [
+        "n"
+      ],
+      "drop_unused": [
+        "h",
+        "h2",
+        "n",
+        "n2",
+        "v"
+      ],
+      "replace": "{lead}{p} = *{c}({load:strip} + {k}) + {i} * {=m * 4};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@) = (?P<g>@IDENT@);\\s*(?P=q) \\+= (?P<k>0x[0-9A-Fa-f]+|\\d+);\\s*(?P<r>@IDENT@) = \\*(?P<c>\\((?:u8|s8|char) \\*\\*\\)) ?(?P=q);",
+      "where": [
+        {
+          "never_read_after": "q"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "replace": "{lead}{r} = *{c}({g} + {k});"
+    }
+  ],
+  "children": {
+    "all": "thumb_staged_offset_entry_and_record_hop_folded"
+  }
+}
