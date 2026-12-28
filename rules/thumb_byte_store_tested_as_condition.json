@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_store_tested_as_condition",
+  "description": "A byte stored and then tested, `p->vol = a << 1; if (p->vol != 0) {`, or through a local, `t = a * 2; p[7] = t; if (t != 0) {`, written as the store inside the condition: `if ((p->vol = a << 1) != 0) {`. The target keeps the wide value and tests its low byte with a shift of its own (`lsls r1, r5, #1; strb r1, [r2, #7]; lsls r0, r1, #24; cmp r0, #0; beq`). Read back from the member, agbcc's cse folds the two shifts into one (`lsls r0, r4, #25`), and tested as the local it drops the truncation altogether. The value of an assignment to a record member keeps the shift apart; the same assignment to `p[7]` or `*(p + 7)` does not (it folds as well), so a byte read through a plain pointer is written as a member here. A 79-instruction GBA volume setter (agbcc -mthumb-interwork -O2): typed records 840 -> 0; the saved best with a local and `u8 *` 170 -> 5 (then reassociate, 0), where the assignment to `p[7]` scores 270.",
+  "families": [
+    "thumb_byte_store_tested_as_condition"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>@IDENT@(?:->|\\.)[\\w.]+) = (?P<e>[^;{}=]+);\\s*if \\((?P=lv)(?: != 0)?\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^strb (?P<r>r\\d), \\[r\\d(?:, #0(?:x[0-9a-fA-F]+)?)?\\]\\nlsls (?P<t>r\\d), (?P=r), #(?:0x18|24)\\ncmp (?P=t), #0(?:x0+)?\\nb(?:eq|ne) "
+        }
+      ],
+      "replace": "{lead}if (({lv} = {e}) != 0) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\[(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\] = (?P<e>[^;{}=]+);\\s*if \\((?P=p)\\[(?P=k)\\](?: != 0)?\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^strb (?P<r>r\\d), \\[r\\d(?:, #0(?:x[0-9a-fA-F]+)?)?\\]\\nlsls (?P<t>r\\d), (?P=r), #(?:0x18|24)\\ncmp (?P=t), #0(?:x0+)?\\nb(?:eq|ne) "
+        }
+      ],
+      "replace": "{lead}if ((((struct { u8 pad_[{k}]; u8 f_; } *) {p})->f_ = {e}) != 0) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), u8 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = (?P<e>[^;{}=]+);\\s*if \\(M2C_FIELD\\((?P=p), u8 \\*, (?P=k)\\)(?: != 0)?\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^strb (?P<r>r\\d), \\[r\\d(?:, #0(?:x[0-9a-fA-F]+)?)?\\]\\nlsls (?P<t>r\\d), (?P=r), #(?:0x18|24)\\ncmp (?P=t), #0(?:x0+)?\\nb(?:eq|ne) "
+        }
+      ],
+      "replace": "{lead}if ((((struct { u8 pad_[{k}]; u8 f_; } *) {p})->f_ = {e}) != 0) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>@IDENT@(?:->|\\.)[\\w.]+) = (?:\\(u8\\) ?)?(?P<v>@IDENT@);\\s*if \\((?:(?:\\(u8\\) ?)?(?P=v)|\\(?(?P=v) << (?:0x18|24)\\)?)(?: != 0)?\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^strb (?P<r>r\\d), \\[r\\d(?:, #0(?:x[0-9a-fA-F]+)?)?\\]\\nlsls (?P<t>r\\d), (?P=r), #(?:0x18|24)\\ncmp (?P=t), #0(?:x0+)?\\nb(?:eq|ne) "
+        }
+      ],
+      "replace": "{lead}if (({lv} = {v}) != 0) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\[(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\] = (?:\\(u8\\) ?)?(?P<v>@IDENT@);\\s*if \\((?:(?:\\(u8\\) ?)?(?P=v)|\\(?(?P=v) << (?:0x18|24)\\)?)(?: != 0)?\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^strb (?P<r>r\\d), \\[r\\d(?:, #0(?:x[0-9a-fA-F]+)?)?\\]\\nlsls (?P<t>r\\d), (?P=r), #(?:0x18|24)\\ncmp (?P=t), #0(?:x0+)?\\nb(?:eq|ne) "
+        }
+      ],
+      "replace": "{lead}if ((((struct { u8 pad_[{k}]; u8 f_; } *) {p})->f_ = {v}) != 0) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), u8 \\*, (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) = (?:\\(u8\\) ?)?(?P<v>@IDENT@);\\s*if \\((?:(?:\\(u8\\) ?)?(?P=v)|\\(?(?P=v) << (?:0x18|24)\\)?)(?: != 0)?\\) \\{",
+      "where": [
+        {
+          "asm_matches": "^strb (?P<r>r\\d), \\[r\\d(?:, #0(?:x[0-9a-fA-F]+)?)?\\]\\nlsls (?P<t>r\\d), (?P=r), #(?:0x18|24)\\ncmp (?P=t), #0(?:x0+)?\\nb(?:eq|ne) "
+        }
+      ],
+      "replace": "{lead}if ((((struct { u8 pad_[{k}]; u8 f_; } *) {p})->f_ = {v}) != 0) {"
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_store_tested_as_condition"
+  }
+}
