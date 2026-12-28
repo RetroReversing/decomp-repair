@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "guard_return_step_into_masked_read_postinc",
+  "description": "Hoist a byte/pointer step placed right after an early-return guard (`v = *p & M; if (cond) { return r; } p++;`) into the masked read before the guard (`v = *p++ & M; if (cond) { return r; }`), when neither `cond` nor `r` reads `p`. GCC 2.7.2 then schedules `addiu $p, $p, 1` into the guard branch's delay slot (`beqz`) instead of deferring it to a later arm or `jal` slot. Case: space-invaders `func_800112C8` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 460 -> 0.",
+  "families": [
+    "guard_return_step_into_masked_read_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<decl>(?:(?:const|unsigned|signed|u8|s8|u16|s16|u32|s32|int|char|short|long)[ \\t]+)+)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\*(?P<p>@IDENT@)[ \\t]*&[ \\t]*(?P<m>(?:0[xX][0-9A-Fa-f]+|\\d+));(?P<gap>(?:[ \\t]*\\n)+)(?P<ifind>[ \\t]*)if[ \\t]*\\((?P<cond>[^;\\n{}]+)\\)[ \\t]*\\{(?P<rsep>\\s*)return[ \\t]+(?P<ret>[^;\\n{}]+);(?P<esep>\\s*)\\}[ \\t]*\\n[ \\t]*(?P=p)(?:\\+\\+|\\+=[ \\t]*1)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ret",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{decl}{v} = *{p}++ & {m};{gap}{ifind}if ({cond}) {{{rsep}return {ret};{esep}}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\*(?P<p>@IDENT@)[ \\t]*&[ \\t]*(?P<m>(?:0[xX][0-9A-Fa-f]+|\\d+));(?P<gap>(?:[ \\t]*\\n)+)(?P<ifind>[ \\t]*)if[ \\t]*\\((?P<cond>[^;\\n{}]+)\\)[ \\t]*\\{(?P<rsep>\\s*)return[ \\t]+(?P<ret>[^;\\n{}]+);(?P<esep>\\s*)\\}[ \\t]*\\n[ \\t]*(?P=p)(?:\\+\\+|\\+=[ \\t]*1)[ \\t]*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ret",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{ind}{v} = *{p}++ & {m};{gap}{ifind}if ({cond}) {{{rsep}return {ret};{esep}}}"
+    }
+  ],
+  "children": {
+    "all": "guard_return_step_into_masked_read_postinc"
+  }
+}
