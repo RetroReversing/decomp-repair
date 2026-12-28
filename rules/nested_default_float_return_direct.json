@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "nested_default_float_return_direct",
+  "description": "Rewrite a default-initialized float return local assigned only inside a nested `if` (`var = 0.0f; if (c1) { ... if (c2) { var = expr; } } return var;`) into a direct `return expr;` inside the inner `if` and `return 0.0f;` after the outer `if`, dropping `var = 0.0f;`. Under `gcc-2.7.2-kmc -O2`, keeping `var` initialized above the outer check emits `mtc1 $zero, $f0` before `slti`/`beqz`, whereas returning `0.0f` after the outer `if` lets the compiler emit `slti $v0, $a0, 4; mtc1 $zero, $fv0; nop; beqz $v0`. Case: `space-invaders/func_80036124` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 160 -> 0 in one step.",
+  "families": [
+    "nested_default_float_return_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<def>0\\.0f?|0\\.0F|0)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{(?P<pre>[^{}]*;)\\n(?P<inlead>[ \\t]+)if[ \\t]*(?P<c2>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<body_lead>[ \\t]+)(?P=var)[ \\t]*=[ \\t]*(?P<expr>[^;{}]+?)[ \\t]*;[ \\t]*\\n(?P=inlead)\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)return[ \\t]+(?P=var)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?:f32|float|f64|double)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c2",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c1",
+            "word": "{var}"
+          }
+        }
+      ],
+      "replace": "{lead}if {c1:strip} {{pre}\n{inlead}if {c2:strip} {\n{body_lead}return {expr:strip};\n{inlead}}\n{lead}}\n{lead}return {def};",
+      "drop_unused": [
+        "var"
+      ]
+    }
+  ],
+  "children": {
+    "all": "nested_default_float_return_direct"
+  }
+}
