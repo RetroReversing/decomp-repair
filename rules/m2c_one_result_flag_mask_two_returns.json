@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_one_result_flag_mask_two_returns",
+  "description": "m2c's result flag initialized to 1 at the end of a function, `v = 1; if (C) { v = (E) != 0; } return v;`, written as early returns: `if (!(C)) { return 1; } if (E) { return 1; } return 0;`. Under KMC GCC 2.7.2 -O2, returning `(x & 0x4000) != 0` emits `srl 0xe; andi 1` instead of `andi 0x4000; sltu $zero`, while two returns emit `andi 0x4000; sltu $zero` directly. Case: `func_800112A4` (9 instructions, space-invaders, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), raw m2c draft 565 -> 0 in one step.",
+  "families": [
+    "m2c_one_result_flag_mask_two_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = 1;\\n(?P=l)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n(?P<m>[ \\t]*)(?P=v) = \\((?P<e>[^;\\n]+)\\) != 0;\\n(?P=l)\\}\\n(?P=l)return (?P=v);",
+      "replace": "{l}if (!({c})) {\n{m}return 1;\n{l}}\n{l}if ({e}) {\n{m}return 1;\n{l}}\n{l}return 0;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_one_result_flag_mask_two_returns"
+  }
+}
