@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_set_or_add_arms_table_record_members",
+  "description": "The two arms of a set-or-add command on a table reached through a pointer in GBA work RAM (`if (relative) X += v; else X = v;`), then a flag set in a word table of the same record, as a draft or an earlier search stages them: `gp = (u8 **)0x03005F78; base = *gp; off = i * 0x24; p = base + off; *(u16 *)(p + 0x22) = v;`, the other arm with the old value and the addend in locals, and `base = *gp; off = i << 2; base += 0x10; base = base + off; w = *(u32 *)base; k = 0x40; w |= k; *(u32 *)base = w;`. Written as members of the record the global points at: `D_03005F78->element[i].m.value = v;`, `... += v;` and `D_03005F78->words.value[i] |= 0x40;`. old_agbcc then loads both addends as reloads (`ldrh r6; ldrh r4; adds r0, r6, r4`), reads the pointer afresh in each arm and adds the scaled index to the base; an array cast on a byte pointer adds them the other way round, so the element array has to be a member. The same command's other half, a value picked in both arms and stored once after them (`a = v; } else { a = X + v; } X = a;`), is stored in each arm (`X = v; } else { X += v; }`). GBA, old_agbcc -mthumb-interwork -O2, an 81-instruction script command: 635 -> 340 with the record alone, 200 with the arm stores alone, 0 together. The saved best was tuned under agbcc (100 there), where this C scores worse: judge the child under old_agbcc too.",
+  "families": [
+    "thumb_set_or_add_arms_table_record_members"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<gp>@IDENT@) = \\((?P<c>[us]8) \\*\\*\\)0x(?P<addr>0[23][0-9A-Fa-f]{6});[ \\t]*\\n[ \\t]*(?P<b>@IDENT@) = \\*(?P=gp);[ \\t]*\\n[ \\t]*(?P<off>@IDENT@) = (?P<x>@IDENT@) \\* (?P<size>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?P=b) \\+ (?P=off);[ \\t]*\\n[ \\t]*\\*\\((?P<t>[us](?:8|16|32)) \\*\\)\\((?P=p) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\) = (?P<v1>[^;{}]+?)[ \\t]*;(?P<mid>[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*)(?P=gp) = \\((?P=c) \\*\\*\\)0x(?P=addr);[ \\t]*\\n[ \\t]*(?P=b) = \\*(?P=gp);[ \\t]*\\n[ \\t]*(?P=off) = (?P=x) \\* (?P=size);[ \\t]*\\n[ \\t]*(?P=p) = (?P=b) \\+ (?P=off);[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = \\*\\((?P=t) \\*\\)\\((?P=p) \\+ (?P=k)\\);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?:\\([us]\\w+ ?\\*?\\) ?)?(?:\\([us]\\w+ ?\\*?\\) ?)?(?P<v2>\\*\\([us]\\d+ \\*\\)\\([^;{}()]+\\));[ \\t]*\\n[ \\t]*\\*\\((?P=t) \\*\\)\\((?P=p) \\+ (?P=k)\\) = (?P=a) \\+ (?:\\([us]\\d+\\) ?)?(?P=v);(?P<close>[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P<lead2>[ \\t]*)(?P=b) = \\*(?P=gp);[ \\t]*\\n[ \\t]*(?P=off) = (?P=x) << 2;[ \\t]*\\n[ \\t]*(?P=b) \\+= (?P<n>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*(?P=b) = (?P=b) \\+ (?P=off);[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = \\*\\((?P<wt>[us]32) \\*\\)(?P=b);[ \\t]*\\n[ \\t]*(?P<bit>@IDENT@) = (?P<mask>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*(?P=w) \\|= (?P=bit);[ \\t]*\\n[ \\t]*\\*\\((?P=wt) \\*\\)(?P=b) = (?P=w);",
+      "where": [
+        {
+          "never_read_after": "gp"
+        },
+        {
+          "never_read_after": "b"
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "never_read_after": "off"
+        }
+      ],
+      "replace": "{lead}D_{addr}->element[{x}].m.value = {v1};{mid}D_{addr}->element[{x}].m.value += {v2};{close}{lead2}D_{addr}->words.value[{x}] |= {mask};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<v1>[^;{}]+?);(?P<mid>[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*)(?P=a) = (?P<place>\\*\\([us](?:8|16|32) \\*\\)\\([^;{}()]+\\)) \\+ (?P<v2>[^;{}]+?);(?P<close>[ \\t]*\\n[ \\t]*\\})[ \\t]*\\n[ \\t]*(?P=place) = (?P=a);",
+      "companion": true,
+      "where": [
+        {
+          "never_read_after": "a"
+        }
+      ],
+      "replace": "{lead}{place} = {v1};{mid}{place} += {v2};{close}"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bD_{same:addr}\\b",
+    "text": "typedef union { u8 size[{same:size}]; struct { u8 pad[{same:k}]; {same:t} value; } m; } TableElement;\ntypedef union { struct { u8 pad[{same:n}]; {same:wt} value[1]; } words; TableElement element[1]; } TableRecord;\nextern TableRecord *D_{same:addr};\n"
+  },
+  "children": {
+    "all": "thumb_set_or_add_arms_table_record_members"
+  }
+}
