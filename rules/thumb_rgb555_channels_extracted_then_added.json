@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "id": "thumb_rgb555_channels_extracted_then_added",
+  "description": "An RGB555 brightness step that adds inside each channel's extraction, `r = (c & 0x1F) + d; g = ((c & 0x3E0) >> 5) + d; b = ((c & 0x7C00) >> 10) + d;` (or m2c's staged form, `g = c & M; b = c & N; t = (c & 0x1F) + d; r = t; g = (g >> 5) + d; b = (b >> 10) + d;`), written as the three channels extracted first and then stepped, `r = c & 0x1F; g = (c & 0x3E0) >> 5; b = (c & 0x7C00) >> 10; r += d; g += d; b += d;`, with u16 channel locals made s16. agbcc then loads 0x1F before the other two masks are applied and gives each masked copy a register of its own. A GBA palette row (agbcc -mthumb-interwork -O2, 90 instructions): staged form 265 -> 0, where the statements alone gave 345 and the type is needed with them; one-expression form 1405 -> 0; staged with the first channel already read alone 25 -> 0.",
+  "families": [
+    "thumb_rgb555_channels_extracted_then_added"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lsrs",
+        "lsr"
+      ]
+    },
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v2>@IDENT@) = (?P<c>@IDENT@) & (?P<m2>(?:@IDENT@|0x[0-9A-Fa-f]+|\\([^;{}()]+\\)));\\n[ \\t]*(?P<v3>@IDENT@) = (?P=c) & (?P<m3>(?:@IDENT@|0x[0-9A-Fa-f]+|\\([^;{}()]+\\)));\\n[ \\t]*(?P<t>@IDENT@) = \\((?P=c) & 0x1F\\) \\+ (?P<d>@IDENT@);\\n[ \\t]*(?P<v1>@IDENT@) = (?P=t);\\n[ \\t]*(?P=v2) = \\((?P=v2) >> 5\\) \\+ (?P=d);\\n[ \\t]*(?P=v3) = \\((?P=v3) >> (?:0xA|10)\\) \\+ (?P=d);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "v1",
+              "v2",
+              "v3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "v2",
+              "v3",
+              "d"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "v2",
+              "v3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "v3"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v1} = {c} & 0x1F;\n{lead}{v2} = ({c} & {m2}) >> 5;\n{lead}{v3} = ({c} & {m3}) >> 10;\n{lead}{v1} += {d};\n{lead}{v2} += {d};\n{lead}{v3} += {d};",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v1>@IDENT@) = \\((?P<c>@IDENT@) & 0x1F\\) \\+ (?P<d>@IDENT@);\\n[ \\t]*(?P<v2>@IDENT@) = \\(\\((?P=c) & (?P<m2>(?:@IDENT@|0x[0-9A-Fa-f]+|\\([^;{}()]+\\)))\\) >> 5\\) \\+ (?P=d);\\n[ \\t]*(?P<v3>@IDENT@) = \\(\\((?P=c) & (?P<m3>(?:@IDENT@|0x[0-9A-Fa-f]+|\\([^;{}()]+\\)))\\) >> (?:0xA|10)\\) \\+ (?P=d);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "v1",
+              "v2",
+              "v3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "v2",
+              "v3",
+              "d"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "v2",
+              "v3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "v3"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v1} = {c} & 0x1F;\n{lead}{v2} = ({c} & {m2}) >> 5;\n{lead}{v3} = ({c} & {m3}) >> 10;\n{lead}{v1} += {d};\n{lead}{v2} += {d};\n{lead}{v3} += {d};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v1>@IDENT@) = (?P<c>@IDENT@) & 0x1F;\\n[ \\t]*(?P<v2>@IDENT@) = (?P=c) & (?P<m2>(?:@IDENT@|0x[0-9A-Fa-f]+|\\([^;{}()]+\\)));\\n[ \\t]*(?P<v3>@IDENT@) = (?P=c) & (?P<m3>(?:@IDENT@|0x[0-9A-Fa-f]+|\\([^;{}()]+\\)));\\n[ \\t]*(?P=v1) (?:= (?P=v1) \\+|\\+=) (?P<d>@IDENT@);\\n[ \\t]*(?P=v2) = \\((?P=v2) >> 5\\) \\+ (?P=d);\\n[ \\t]*(?P=v3) = \\((?P=v3) >> (?:0xA|10)\\) \\+ (?P=d);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "c",
+            "from": [
+              "v1",
+              "v2",
+              "v3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "v2",
+              "v3",
+              "d"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "v2",
+              "v3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "v3"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v1} = {c} & 0x1F;\n{lead}{v2} = ({c} & {m2}) >> 5;\n{lead}{v3} = ({c} & {m3}) >> 10;\n{lead}{v1} += {d};\n{lead}{v2} += {d};\n{lead}{v3} += {d};"
+    },
+    {
+      "match": "^(?P<l_v1>[ \\t]*)u16 (?P<n_v1>@SAME:v1@);",
+      "companion": true,
+      "replace": "{l_v1}s16 {n_v1};"
+    },
+    {
+      "match": "^(?P<l_v2>[ \\t]*)u16 (?P<n_v2>@SAME:v2@);",
+      "companion": true,
+      "replace": "{l_v2}s16 {n_v2};"
+    },
+    {
+      "match": "^(?P<l_v3>[ \\t]*)u16 (?P<n_v3>@SAME:v3@);",
+      "companion": true,
+      "replace": "{l_v3}s16 {n_v3};"
+    }
+  ],
+  "children": {
+    "all": "thumb_rgb555_channels_extracted_then_added"
+  }
+}
