@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "cond_negate_halfword_add_store",
+  "description": "When an `s32` parameter is copied into an `s32` local, conditionally negated (`v = p; if (c) { v = -p; }`), and added to an expression stored as `(s16) (v + rhs)`, narrow both `p` and `v` to `s16` and rewrite the store as `v += rhs; dst = v;` so KMC GCC 2.7.2 emits `beqz` with the copy in its delay slot instead of `bnel` and puts the `addu` result directly in the stored register.",
+  "families": [
+    "cond_negate_halfword_add_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "negu",
+        "neg"
+      ]
+    },
+    {
+      "asm_has": [
+        "sh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*;\\s*\\n[ \\t]*if[ \\t]*\\((?P<cond>[^;\\n{}]+)\\)[ \\t]*\\{\\s*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*-[ \\t]*(?P=p)[ \\t]*;\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*(?P<dst>[^;=\\n]+?)[ \\t]*=[ \\t]*\\([ \\t]*s16[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P<rhs>[^;\\n]+?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {p};\n{lead}if ({cond}) {\n{lead}    {v} = -{p};\n{lead}}\n{lead}{v} += {rhs:strip};\n{lead}{dst:strip} = {v};"
+    },
+    {
+      "in": "body",
+      "companion": true,
+      "match": "^(?P<dlead>[ \\t]*)s32[ \\t]+@SAME:v@[ \\t]*;",
+      "replace": "{dlead}s16 {same:v};"
+    },
+    {
+      "in": "signature",
+      "companion": true,
+      "match": "\\bs32[ \\t]+@SAME:p@\\b",
+      "replace": "s16 {same:p}"
+    }
+  ],
+  "children": {
+    "all": "cond_negate_halfword_add_store",
+    "require_all_sites": true
+  }
+}
