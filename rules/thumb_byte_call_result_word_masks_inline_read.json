@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_call_result_word_masks_inline_read",
+  "description": "A call's byte result kept in a `u8` local that is compared and then masked with a byte the draft holds in a second local, `v = f(..); if (v == 1) { ..; t = p->flags; if (!(v & t))`: the source kept the result in an `s32` local, cast it to `(u8)` at each use, and read the byte inside the test, `if (!(((u8) v) & p->flags))`. The target loads the byte and only then copies the result to mask it (`ldrb r1; adds r0, r2, #0; ands r0, r1`), where the `u8` local gives `ldrb r0; ands r0, r1` and the result in another register. Both edits only pay off together. Case: a 99-instruction GBA collision walk (agbcc -mthumb-interwork -O2): the casts alone 135, the read alone 135, together 135 -> 0.",
+  "families": [
+    "thumb_byte_call_result_word_masks_inline_read"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<call>(?P<call_name>@IDENT@)[ \\t]*@PARENS@);(?P<gap>\\s*)if \\((?P=v) == (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\{(?P<mid>[^{}]*?)(?P<tl>\\n[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}=]+);(?P<g2>\\s*)if \\((?P<n>!?)\\(?(?P=v) & (?P=t)\\b(?P<close>\\)?)\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^bl {call_name}\\nlsls r0, r0, #0x18\\nlsrs (?P<w>r\\d), r0, #0x18\\ncmp (?P=w), #0x[0-9a-fA-F]+\\n[\\s\\S]*?\\nldrb (?P<b>r\\d), \\[[^\\n]*\\]\\nadds (?P<c>r\\d), (?P=w), #0x0\\nands (?P=c), (?P=b)$"
+        }
+      ],
+      "replace": "{lead}{v} = {call};{gap}if (((u8) {v}) == {k}) {{mid}{g2}if ({n}(((u8) {v}) & {e})) {",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<dl>[ \\t]*)u8 {v};",
+          "replace": "{dl}s32 {v};"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b(?!\\s*=[^=])",
+          "replace": "((u8) {v})",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<call>(?P<call_name>@IDENT@)[ \\t]*@PARENS@);(?P<gap>\\s*)if \\((?P=v) == (?P<k>0x[0-9A-Fa-f]+|\\d+)\\) \\{(?P<mid>[^{}]*?)(?P<g2>\\s*)if \\((?P<n>!?)\\((?P=v) & (?P<e>(?:M2C_FIELD[ \\t]*@PARENS@|\\*[^;{}&|]+?|@IDENT@(?:->|\\.)[^;{}()&|]+))\\)\\) \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^bl {call_name}\\nlsls r0, r0, #0x18\\nlsrs (?P<w>r\\d), r0, #0x18\\ncmp (?P=w), #0x[0-9a-fA-F]+\\n[\\s\\S]*?\\nldrb (?P<b>r\\d), \\[[^\\n]*\\]\\nadds (?P<c>r\\d), (?P=w), #0x0\\nands (?P=c), (?P=b)$"
+        }
+      ],
+      "replace": "{lead}{v} = {call};{gap}if (((u8) {v}) == {k}) {{mid}{g2}if ({n}(((u8) {v}) & {e})) {",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<dl>[ \\t]*)u8 {v};",
+          "replace": "{dl}s32 {v};"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b(?!\\s*=[^=])",
+          "replace": "((u8) {v})",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_byte_call_result_word_masks_inline_read"
+  }
+}
