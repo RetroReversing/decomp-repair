@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "hoist_global_do_while_bound",
+  "description": "Hoist a global loop bound `G` out of a guarded `if (G != 0) { do { ... } while (i < (u32) G); }` loop into a block-scoped local (`{ u32 __bound_G = G; if (__bound_G != 0) { ... } }`) so GCC 2.7.2 does not reload `G` on every iteration when a pointer store in the body may alias globals. Matches space-invaders func_8004B960 (gcc-2.7.2-kmc -O2, 20 instructions: 280 -> 0).",
+  "families": [
+    "hoist_global_do_while_bound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<g>D_[0-9A-Fa-f]{8}) != 0\\) \\{\\s*(?P<pre>(?:(?!\\bdo\\b)[\\s\\S])*?)\\bdo\\s*\\{(?P<body>@BODY@)\\}\\s*while \\((?P<i>@IDENT@)\\s*<\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=g)\\s*\\);\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{g}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{g}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>u32|s32|int)"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {type_of:t} __bound_{g} = {g};\n{lead}    if (__bound_{g} != 0) {\n{lead}        {pre}do {{body}} while ({i} < __bound_{g});\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_global_do_while_bound"
+  }
+}
