@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "nested_guard_default_direct_return",
+  "description": "m2c's default-initialized return local around two nested guards (`v = 0; if (A) { v = 0; if (B) { BODY v = EXPR; } } return v;`, inner `v = 0;` optional), rewritten as a direct return inside the inner guard with `return 0;` at the tail (`if (A) { if (B) { BODY return EXPR; } } return 0;`). On KMC GCC 2.7.2 (-O2 -mips3), keeping the result in a local puts `move $a1, $zero` and `lw $a1, 4($a0)` in a temporary copied to `$v0` at the end; returning directly puts `move $v0, $zero` in the guard delay slots and loads `$v0` straight into the return register. Case: space-invaders `func_8000F2EC` (25 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 270 -> 0.",
+  "families": [
+    "nested_guard_default_direct_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<val>0|-1|1|NULL)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\((?P<a>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?:[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=val)[ \\t]*;[ \\t]*\\n)?(?P<lead2>[ \\t]+)if[ \\t]*\\((?P<b>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\breturn\\b)[\\s\\S])*?)(?P<lead3>[ \\t]+)(?P=v)[ \\t]*=[ \\t]*(?P<expr>[^;{}\\n]+);[ \\t]*\\n(?P=lead2)\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)return[ \\t]+(?P=v)[ \\t]*;",
+      "replace": "{lead}if ({a}) {\n{lead2}if ({b}) {\n{body}{lead3}return {expr};\n{lead2}}\n{lead}}\n{lead}return {val};",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "nested_guard_default_direct_return"
+  }
+}
