@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "returned_shift_into_local_assignment",
+  "families": [
+    "returned_shift_into_local_assignment"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "srl",
+        "sra",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<rhs>[^;=\\n{}]+?)\\s*;(?P<mid>[\\s\\S]*?\\n)(?P<rlead>[ \\t]*)return\\s+(?P=var)\\s*(?P<op>>>|<<)\\s*(?P<amt>0x[0-9a-fA-F]+|[0-9]+)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = ({rhs}) {op} {amt};{mid}{rlead}return {var};"
+    }
+  ],
+  "children": {
+    "all": "returned_shift_into_local_assignment"
+  }
+}
