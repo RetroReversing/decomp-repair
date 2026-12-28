@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "branchless_not_neg1_mask_return",
+  "description": "Rewrite m2c's branchless -1 sentinel mask `var = (cast) ptr & -(~expr != 0);` inside a guarded return-or-zero `if` into `if (expr != -1) { return (cast) ptr; }` followed by `return 0;`. GCC 2.7.2 compiles the early return into `nor`/`sltu`/`negu`/`and`, which m2c decompiles as `ptr & -(~expr != 0)`. Restoring the early return matches Space Invaders `func_80006CE0` (780 -> 570 alone; 175 -> 0 after `narrow_param_mask_cast` + `default_into_else`).",
+  "families": [
+    "branchless_not_neg1_mask_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "nor"
+      ]
+    },
+    {
+      "asm_has": [
+        "negu",
+        "neg",
+        {
+          "op": [
+            "subu",
+            "sub"
+          ],
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*0\\s*;\\s*\\n(?P=lead)if\\s*\\((?P<cond>[^\\n{}]+)\\)\\s*\\{\\s*\\n(?P<body>(?:[ \\t]*[^\\n]+\\n)*?)(?P<blead>[ \\t]*)(?P=var)\\s*=\\s*\\(\\s*(?P<cast>@IDENT@)\\s*\\)\\s*(?P<ptr>@IDENT@)\\s*&\\s*-\\(\\s*~(?P<expr>[^\\n;]+?)\\s*!=\\s*0\\s*\\)\\s*;\\s*\\n(?P=lead)\\}\\s*\\n(?P=lead)return\\s+(?P=var)\\s*;",
+      "replace": "{lead}if ({cond}) {\n{body}{blead}if ({expr} != -1) {\n{blead}    return ({cast}) {ptr};\n{blead}}\n{lead}}\n{lead}return 0;"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^\\n{}]+)\\)\\s*\\{\\s*\\n(?P<body>(?:[ \\t]*[^\\n]+\\n)*?)(?P<blead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*\\(\\s*(?P<cast>@IDENT@)\\s*\\)\\s*(?P<ptr>@IDENT@)\\s*&\\s*-\\(\\s*~(?P<expr>[^\\n;]+?)\\s*!=\\s*0\\s*\\)\\s*;\\s*\\n(?P=lead)\\}\\s*\\n(?P=lead)else\\s*\\{\\s*\\n[ \\t]*(?P=var)\\s*=\\s*0\\s*;\\s*\\n(?P=lead)\\}\\s*\\n(?P=lead)return\\s+(?P=var)\\s*;",
+      "replace": "{lead}if ({cond}) {\n{body}{blead}if ({expr} != -1) {\n{blead}    return ({cast}) {ptr};\n{blead}}\n{lead}}\n{lead}return 0;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "branchless_not_neg1_mask_return",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
