@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "guarded_preinc_goto_search_for",
+  "description": "An m2c guarded counted loop whose counter is incremented before an early-return check and tested at the tail (`i = 0; if (N != 0) { loop: i += 1; if (COND) { return RET; } TAIL; if (i >= (u32) N) { goto out; } goto loop; } out:`) as a plain counted loop (`for (i = 0; i < N; i++) { if (COND) { return RET; } TAIL; }`). Guarded so neither `bound` nor the body mentions `i`. Case: Space Invaders N64 `func_80008454` (32 insns, KMC GCC 2.7.2 -O2): 370 on the m2c draft -> 0 in one step (autopilot's saved best at 170 had inverted `== 0` to `!= 0` and added `volatile u64 scratch;` to pad the frame from -0x20 to -0x28).",
+  "families": [
+    "guarded_preinc_goto_search_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<idx>@IDENT@)\\s*=\\s*0\\s*;\\s*if\\s*\\(\\s*(?P<bound>[^;{}!=]+?)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<loop>@IDENT@)\\s*:\\s*(?:(?P=idx)\\s*\\+=\\s*1|(?P=idx)\\s*\\+\\+|\\+\\+\\s*(?P=idx)|(?P=idx)\\s*=\\s*(?P=idx)\\s*\\+\\s*1)\\s*;\\s*(?P<body>if\\s*\\(\\s*(?P<cond>[^;{}]+?)\\s*\\)\\s*\\{\\s*return\\s+(?P<ret>[^;{}]+?)\\s*;\\s*\\}\\s*(?P<tail>[^;{}]+?;))\\s*if\\s*\\(\\s*(?P=idx)\\s*>=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=bound)\\s*\\)\\s*\\{\\s*goto\\s+(?P<out>@IDENT@)\\s*;\\s*\\}\\s*goto\\s+(?P=loop)\\s*;\\s*\\}\\s*(?P=out)\\s*:",
+      "where": [
+        {
+          "group_differs": {
+            "group": "loop",
+            "from": [
+              "out"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "bound",
+            "word": "{idx}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{idx}"
+          }
+        }
+      ],
+      "replace": "{lead}for ({idx} = 0; {idx} < {bound}; {idx}++) {\n{lead}    if ({cond}) {\n{lead}        return {ret};\n{lead}    }\n{lead}    {tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_preinc_goto_search_for"
+  }
+}
