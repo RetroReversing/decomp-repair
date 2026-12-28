@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_table_literal_in_offset_sum_as_symbol",
+  "description": "A record's address summed from its byte offset and a table at a literal work-RAM address, `e = (u8 *) (off + (s32) 0x03001180);`, `(u8 *) 0x03001180 + off` or m2c's `off + 0x03001180`, with the literal written as the table there (`extern u8 D_03001180[];`, `off + (s32) D_03001180`). agbcc folds a literal into the addition, and reload then finds it a register in its rotation, which moves every later reload to the next register; a symbol gets a register of its own from local allocation. Taken only where the target adds the pool word right after loading it. thumb_constant_address_casts_as_externs has literals that are read or subscripted. Case: a 216-instruction GBA tile-map set-up (agbcc -mthumb-interwork -O2): 40 -> 10, then 0 with thumb_mask_then_xor_one_halfword_local.",
+  "families": [
+    "thumb_table_literal_in_offset_sum_as_symbol"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[\\w)\\]][ \\t]*\\+[ \\t]*)\\([ \\t]*(?P<t>s32|u32|int)[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6})(?![0-9A-Fa-fxuUlL])(?=[ \\t]*[;)])",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r\\d+), \\S+ @ =0x{a}\\nadds r\\d+, (?:(?:r\\d+, )?(?P=r)|(?P=r), r\\d+)$"
+        }
+      ],
+      "replace": "{pre}({t}) D_{a}",
+      "declare_above": "extern u8 D_{a}[];"
+    },
+    {
+      "match": "(?P<pre>[\\w)\\]][ \\t]*\\+[ \\t]*)0x(?P<a>0[23][0-9A-F]{6})(?![0-9A-Fa-fxuUlL])(?=[ \\t]*[;)])",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r\\d+), \\S+ @ =0x{a}\\nadds r\\d+, (?:(?:r\\d+, )?(?P=r)|(?P=r), r\\d+)$"
+        }
+      ],
+      "replace": "{pre}(s32) D_{a}",
+      "declare_above": "extern u8 D_{a}[];"
+    },
+    {
+      "match": "\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6})(?![0-9A-Fa-fxuUlL])(?=[ \\t]*\\+[ \\t]*[\\w(])",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r\\d+), \\S+ @ =0x{a}\\nadds r\\d+, (?:(?:r\\d+, )?(?P=r)|(?P=r), r\\d+)$"
+        }
+      ],
+      "replace": "D_{a}",
+      "declare_above": "extern u8 D_{a}[];"
+    }
+  ],
+  "children": {
+    "all": "thumb_table_literal_in_offset_sum_as_symbol"
+  }
+}
