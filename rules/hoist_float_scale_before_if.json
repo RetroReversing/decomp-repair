@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "hoist_float_scale_before_if",
+  "families": [
+    "hoist_float_scale_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{(?P<pre>[^;{}]*?)\\((?P<expr>[0-9]+\\.[0-9]+f\\s*\\*\\s*@PARENS@)\\)(?P<post>\\s*/\\s*[0-9]+\\.[0-9]+f@BODY@)\\}(?P<else_part>\\s*else\\s*\\{@BODY@\\})",
+      "replace": "{lead}{\n{lead}    f32 _hoist_f = {expr:strip};\n{lead}    if {cond} {{pre}_hoist_f{post}}{else_part}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{(?P<pre>[^;{}]*?)\\((?P<expr>@PARENS@\\s*\\*\\s*[0-9]+\\.[0-9]+f)\\)(?P<post>\\s*/\\s*[0-9]+\\.[0-9]+f@BODY@)\\}(?P<else_part>\\s*else\\s*\\{@BODY@\\})",
+      "replace": "{lead}{\n{lead}    f32 _hoist_f = {expr:strip};\n{lead}    if {cond} {{pre}_hoist_f{post}}{else_part}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_float_scale_before_if"
+  }
+}
