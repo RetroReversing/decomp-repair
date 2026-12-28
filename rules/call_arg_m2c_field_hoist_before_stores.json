@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "call_arg_m2c_field_hoist_before_stores",
+  "description": "A scalar `M2C_FIELD` read passed as a call argument after stores to other fields of the same base (`M2C_FIELD(p, .., ..) = x; f(..., M2C_FIELD(p, T *, off), ...);`), hoisted into a local assigned ahead of a store when the target loads `{off}` before storing through the base. In KMC GCC 2.7.2 -O2, assigning `M2C_FIELD(p, u16 *, 2)` to a local before `M2C_FIELD(p, s16 *, 4) = arg2;` stops GCC from copying `arg1` into `$v1` and deferring `sw $v1, 8($v0)` into the `jal` delay slot. Case: Space Invaders (N64) `func_800192EC`, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 430 -> 0.",
+  "families": [
+    "call_arg_m2c_field_hoist_before_stores",
+    "call_arg_m2c_field_hoist_before_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh",
+        "lbu",
+        "lb",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<store1>M2C_FIELD\\((?P<p>@IDENT@),\\s*[^,;{}]+,\\s*[^,;{}]+\\)\\s*=\\s*[^;{}]+;\\s*\\n)(?P<mid>[ \\t]*M2C_FIELD\\((?P=p),[^;{}]+;\\s*\\n[ \\t]*M2C_FIELD\\((?P=p),[^;{}]+;\\s*\\n|[ \\t]*M2C_FIELD\\((?P=p),[^;{}]+;\\s*\\n|[ \\t]*)(?P<call_pre>[ \\t]*@IDENT@\\s*\\([^;{}]*?)M2C_FIELD\\((?P=p),\\s*(?P<type>u8|s8|u16|s16|u32|s32|f32)\\s*\\*,\\s*(?P<off>0[xX][0-9A-Fa-f]+|\\d+)\\)(?P<call_post>[^;{}]*\\);)",
+      "where": [
+        {
+          "asm_matches": "(?:lhu|lh|lbu|lb|lw) \\$\\w+, (?:0x)?{off}\\(\\$\\w+\\)(?:.|\\n)*?(?:sw|sh|sb) \\$\\w+, 0x?[0-9A-Fa-f]+\\(\\$\\w+\\)"
+        }
+      ],
+      "declare": "{type} __hoist_{p}_{off};",
+      "replace": "{lead}__hoist_{p}_{off} = M2C_FIELD({p}, {type} *, {off});\n{lead}{store1}{mid}{call_pre}__hoist_{p}_{off}{call_post}"
+    }
+  ],
+  "children": {
+    "all": "call_arg_m2c_field_hoist_before_stores",
+    "each": {
+      "family": "call_arg_m2c_field_hoist_before_stores_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
