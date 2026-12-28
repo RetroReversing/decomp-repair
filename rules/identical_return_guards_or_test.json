@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "identical_return_guards_or_test",
+  "description": "Two guards in a row that return the same constant, `if (A) { return K; } if (B) { return K; }` (optional `else`), merged into one `||` guard: `if ((A) || (B)) { return K; }`. When the second guard is a single equality test (`val == 0x10`), KMC GCC 2.7.2 -O2 converts the standalone guard into branchless `xori; sltiu 1; negu; ori 1` instead of a branch (`addiu; bne; addiu; addiu`). Case: space-invaders `func_8001E0A4` (14 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 800 -> 0.",
+  "families": [
+    "identical_return_guards_or_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}]+)\\) \\{\\s*return (?P<k>-?(?:0x)?\\w+);\\s*\\}(?:\\s*else)?\\s*if \\((?P<b>[^;{}]+)\\) \\{\\s*return (?P=k);\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if (({a}) || ({b})) {\n{lead}    return {k};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "identical_return_guards_or_test"
+  }
+}
