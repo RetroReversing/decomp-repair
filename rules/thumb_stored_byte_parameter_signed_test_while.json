@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "thumb_stored_byte_parameter_signed_test_while",
+  "description": "m2c's head of a setter that keeps the old halfword, stores a u8 parameter over it and stores it plus one when it is not zero (`t = arg0; g = G; old = g->state; g->state = (u16) t; if (t != 0) { g->state = t + 1; }`), and a later guarded do-while that sweeps a table while the counter is below a count read again each pass. Written as the source had them: the old value first, the parameter in a u16 local that is stored and an s16 copy that is tested, and the plain `while (i < count)`. The s16 test keeps `cmp` on the parameter's own register but lengthens the old value's life by its shifts, so global.c gives the global's address r4 before it (r5); the pretested loop reads the global through a second register (`adds r7, r4, #0`) in the body and the first in its test. Each half alone scores worse (50 -> 205 and 50 -> 785), together 0. A GBA flag sweep, agbcc -O2.",
+  "families": [
+    "thumb_stored_byte_parameter_signed_test_while"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<p>@PARAM0@);[ \\t]*\\n[ \\t]*(?P<g>@IDENT@) = (?P<gl>@IDENT@);[ \\t]*\\n[ \\t]*(?P<old>@IDENT@) = M2C_FIELD\\((?P=g), u16 \\*, (?P<k>\\w+)\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=g), u16 \\*, (?P=k)\\) = (?:\\(u16\\) )?(?P=t);[ \\t]*\\n[ \\t]*if \\((?P=t) != 0\\) \\{[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=g), u16 \\*, (?P=k)\\) = (?:\\(u16\\) )?\\((?P=t) \\+ (?P<n>\\w+)\\);[ \\t]*\\n[ \\t]*\\}(?=[\\s\\S]*?\\} while \\(@IDENT@ < [^;{}]*M2C_FIELD)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8"
+          }
+        }
+      ],
+      "declare": "u16 __stored_{t}; s16 __tested_{t};",
+      "replace": "{lead}{g} = {gl};\n{lead}{old} = M2C_FIELD({g}, u16 *, {k});\n{lead}__stored_{t} = {p};\n{lead}M2C_FIELD({g}, u16 *, {k}) = __stored_{t};\n{lead}__tested_{t} = __stored_{t};\n{lead}if (__tested_{t} != 0) {\n{lead}    M2C_FIELD({g}, u16 *, {k}) = __stored_{t} + {n};\n{lead}}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<load>[^;={}]+);[ \\t]*\\n[ \\t]*if \\((?P<i>@IDENT@) < \\(s32\\) (?P=c)\\) \\{[ \\t]*\\n[ \\t]*do \\{(?P<body>@BODY@)\\} while \\((?P=i) < \\(s32\\) \\((?P=c) = (?P=load)\\)\\);[ \\t]*\\n[ \\t]*\\}",
+      "replace": "{lead}while ({i} < (s32) {load}) {{body}}",
+      "drop_unused": [
+        "c"
+      ],
+      "companion": true,
+      "must_vanish": [
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<i>@IDENT@) < (?P<load>(?:\\(s32\\) )?M2C_FIELD@PARENS@)\\) \\{[ \\t]*\\n[ \\t]*do \\{(?P<body>@BODY@)\\} while \\((?P=i) < (?P=load)\\);[ \\t]*\\n[ \\t]*\\}",
+      "replace": "{lead}while ({i} < {load}) {{body}}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "thumb_stored_byte_parameter_signed_test_while"
+  }
+}
