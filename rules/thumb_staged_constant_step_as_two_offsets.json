@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "thumb_staged_constant_step_as_two_offsets",
+  "description": "A constant an agent built and stepped by hand to copy the target's registers, `v = 0x9A; v <<= 1; t = base + v; v -= 0x20; *(s8 **)((s8 *)p + v) = t;`, written as the two offsets it stands for, `t = base + 0x134; *(s8 **)((s8 *)p + 0x114) = t;`. Thumb GCC builds the first offset with `movs; lsls` and takes the second from it with `subs` (or `adds`) by itself, in a reload register; a local for it is one more value for global allocation and moves the registers of the code around it. Only when the local is set again before any later read. Case: a 194-instruction GBA arena set-up (old_agbcc -mthumb-interwork -O2), 195 -> 0.",
+  "families": [
+    "thumb_staged_constant_step_as_two_offsets"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 121,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*(?P=v) <<= 1;\\n[ \\t]*(?P<t>@IDENT@) = (?P<b>@IDENT@) \\+ (?P=v);\\n[ \\t]*(?P=v) -= (?P<j>0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*(?P<store>\\*\\((?:s8|u8|s16|u16|s32|u32|void) \\*{1,2}\\)\\((?:\\((?:s8|u8|char) \\*\\))?(?P<q>@IDENT@) \\+ )(?P=v)\\) = (?P<x>[^;\\n]+);(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b(?! = ))",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t",
+              "b",
+              "q"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^movs (?P<r>r[0-7]), #0x[0-9A-F]+\\nlsls (?P=r), (?P=r), #0x01\\nadds r[0-7], r[0-7], (?P=r)\\nsubs (?P=r), #"
+        }
+      ],
+      "replace": "{lead}{t} = {b} + {=k * 2:x};\n{lead}{store}{=k * 2 - j:x}) = {x};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*(?P=v) <<= 1;\\n[ \\t]*(?P<t>@IDENT@) = (?P<b>@IDENT@) \\+ (?P=v);\\n[ \\t]*(?P=v) \\+= (?P<j>0x[0-9A-Fa-f]+|[0-9]+);\\n[ \\t]*(?P<store>\\*\\((?:s8|u8|s16|u16|s32|u32|void) \\*{1,2}\\)\\((?:\\((?:s8|u8|char) \\*\\))?(?P<q>@IDENT@) \\+ )(?P=v)\\) = (?P<x>[^;\\n]+);(?!(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v)\\b(?! = ))",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t",
+              "b",
+              "q"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^movs (?P<r>r[0-7]), #0x[0-9A-F]+\\nlsls (?P=r), (?P=r), #0x01\\nadds r[0-7], r[0-7], (?P=r)\\nadds (?P=r), #"
+        }
+      ],
+      "replace": "{lead}{t} = {b} + {=k * 2:x};\n{lead}{store}{=k * 2 + j:x}) = {x};"
+    }
+  ],
+  "children": {
+    "all": "thumb_staged_constant_step_as_two_offsets"
+  }
+}
