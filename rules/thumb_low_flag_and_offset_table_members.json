@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "thumb_low_flag_and_offset_table_members",
+  "description": "Two of m2c's byte spellings that hide record members, together. A byte's lowest bit tested through a local and cleared in the other arm, `t = M2C_FIELD(p, u8 *, 0x2E8); if (!(1 & t)) { ... } else { M2C_FIELD(p, u8 *, 0x2E8) = (u8) (-2 & t); }`, is a one-bit field: `if (!p->busy) { ... } else { p->busy = 0; }` (agbcc keeps the byte and its address across the test and builds the mask with `movs #2; negs`). A word of a table row reached off a pointer member, `*(s32 *)(M2C_FIELD(p, s32 *, 0x240) + 0x14 + (i * 0x18))`, is a member of an array of rows that starts inside the record pointed to, `p->table->row[i].word`: the target adds the constant to the base and then the scaled index (`adds r1, #0x14; adds r1, r1, r0; ldr r0, [r1]`), where the byte sum folds the constant into the load. Every site goes in one child, because apart they can score worse: a 100-instruction GBA fade handler (agbcc -mthumb-interwork -O2) from m2c's draft with its byte step already written as members (thumb_byte_step_sign_test_members), 525 -> 810 with the flag alone, 670 with the row alone, 0 with both.",
+  "families": [
+    "thumb_low_flag_and_offset_table_members"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<lv>M2C_FIELD@PARENS@|@IDENT@->@IDENT@);\\s*if \\(!\\((?:1 & (?P=t)|(?P=t) & 1)\\)\\) \\{(?P<body>@BODY@)\\} else \\{(?P<g>\\s*)(?P=lv) = \\(u8\\) ?\\((?:-(?:0x0*)?2 & (?P=t)|(?P=t) & -(?:0x0*)?2)\\);",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\nands (?P=n), r\\d\\nstrb (?P=n), "
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}if (!(((struct { u8 f_:1; u8 hi_:7; } *) &{lv})->f_)) {{body}} else {{g}((struct { u8 f_:1; u8 hi_:7; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<lv>M2C_FIELD@PARENS@|@IDENT@->@IDENT@);\\s*if \\((?:1 & (?P=t)|(?P=t) & 1)\\) \\{(?P<g>\\s*)(?P=lv) = \\(u8\\) ?\\((?:-(?:0x0*)?2 & (?P=t)|(?P=t) & -(?:0x0*)?2)\\);",
+      "where": [
+        {
+          "asm_matches": "^(?:negs|rsbs) (?P<n>r\\d), (?P=n)(?:, #0(?:x0+)?)?\\nands (?P=n), r\\d\\nstrb (?P=n), "
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}if (((struct { u8 f_:1; u8 hi_:7; } *) &{lv})->f_) {{g}((struct { u8 f_:1; u8 hi_:7; } *) &{lv})->f_ = 0;"
+    },
+    {
+      "match": "\\*\\((?P<ty>[su]32) \\*\\) ?\\((?P<f>M2C_FIELD\\(@IDENT@, [su]32 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\)) \\+ (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)) \\+ \\((?P<i>@IDENT@) \\* (?P<s>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<r>r\\d), #{k}\\nadds (?P=r), (?P=r), r\\d\\nldr r\\d, \\[(?P=r), #0x0+\\]$"
+        }
+      ],
+      "replace": "((struct { u8 pad_[{k}]; struct { {ty} f_; u8 rest_[{s} - 4]; } e_[1]; } *) {f})->e_[{i}].f_"
+    }
+  ],
+  "children": {
+    "all": "thumb_low_flag_and_offset_table_members"
+  }
+}
