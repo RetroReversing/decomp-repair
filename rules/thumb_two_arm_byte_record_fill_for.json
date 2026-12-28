@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "thumb_two_arm_byte_record_fill_for",
+  "description": "m2c's counted do-while that fills a table of four-byte records at a fixed address, one byte of each by a test on a byte counter: `i = 0; do { if (i <= n) { o = i * 4; M2C_FIELD((o + A), s8 *, 1) = 1; } else { o = i * 4; M2C_FIELD((o + A), s8 *, 1) = 0; } p = o + A; M2C_FIELD(p, s8 *, 2) = 0; ..; i = (s32) (u8) (i + 1); } while ((u32) i <= 3U);`, written as `for (i = 0; i <= 3; i++)` over a `u8` counter with each byte a member of record `i`. The word store some drafts make at offset 0, after a store to byte 1 of the same word, is the byte member too (the target stores a byte). The compiler then moves the table's address, the bound and the stored constants out of the loop itself; as a two-dimensional byte array it does not. A GBA set-up function (agbcc -mthumb-interwork -O2, 118 instructions): 5355 -> 4630, then 0 with thumb_all_fixed_addresses_as_byte_symbols.",
+  "families": [
+    "thumb_two_arm_byte_record_fill_for"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 59,
+  "gate": [
+    {
+      "asm_has": [
+        "strb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 0;\\s*do \\{\\s*if \\((?P<test>[^;{}]+)\\) \\{\\s*(?P<o>@IDENT@) = (?P=v) \\* 4;(?P<yes>[^{}]*)\\} else \\{\\s*(?P=o) = (?P=v) \\* 4;(?P<no>[^{}]*)\\}\\s*(?P<p>@IDENT@) = (?P=o) \\+ (?:0x|\\(s32\\) D_)(?P<h>0[23][0-9A-F]{6});(?P<rest>[^{}]*?)\\s*(?P=v) = (?:\\(s32\\) )?\\(u8\\) \\((?P=v) \\+ 1\\);\\s*\\} while \\((?:\\(u32\\) )?(?P=v) (?P<cmp><=?) (?P<n>\\w+?)U?\\);",
+      "where": [
+        {
+          "asm_matches": "^\\s*strb r[0-7], \\[r[0-7], #(?:0x0*)?0\\]$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "yes",
+          "match": "M2C_FIELD\\(\\([ \\t]*(?:\\([ \\t]*(?:s32|u32|u8 \\*|void \\*)[ \\t]*\\)[ \\t]*)?(?:{o}[ \\t]*\\+[ \\t]*(?:0x|\\(s32\\) D_){h}|(?:0x|\\(s32\\) D_){h}[ \\t]*\\+[ \\t]*{o})[ \\t]*\\),[ \\t]*[su]8[ \\t]*\\*[ \\t]*,[ \\t]*(?P<k>[0-3])\\)",
+          "replace": "((ByteRecord4 *)0x{h})[{v}].unk{k}"
+        },
+        {
+          "group": "no",
+          "match": "M2C_FIELD\\(\\([ \\t]*(?:\\([ \\t]*(?:s32|u32|u8 \\*|void \\*)[ \\t]*\\)[ \\t]*)?(?:{o}[ \\t]*\\+[ \\t]*(?:0x|\\(s32\\) D_){h}|(?:0x|\\(s32\\) D_){h}[ \\t]*\\+[ \\t]*{o})[ \\t]*\\),[ \\t]*[su]8[ \\t]*\\*[ \\t]*,[ \\t]*(?P<k>[0-3])\\)",
+          "replace": "((ByteRecord4 *)0x{h})[{v}].unk{k}"
+        },
+        {
+          "group": "rest",
+          "match": "M2C_FIELD\\({p},[ \\t]*[su]8[ \\t]*\\*[ \\t]*,[ \\t]*(?P<k>[0-3])\\)",
+          "replace": "((ByteRecord4 *)0x{h})[{v}].unk{k}"
+        },
+        {
+          "group": "rest",
+          "match": "\\*\\([su](?:8|32) \\*\\)\\((?:(?:0x|\\(s32\\) D_){h} \\+ {o}|{o} \\+ (?:0x|\\(s32\\) D_){h})\\)",
+          "replace": "((ByteRecord4 *)0x{h})[{v}].unk0",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "o",
+        "p"
+      ],
+      "drop_unused": [
+        "o",
+        "p"
+      ],
+      "replace": "{lead}for ({v} = 0; {v} {cmp} {n}; {v}++) {\n{lead}    if ({test}) {{yes}} else {{no}}{rest}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 (?P<w>@SAME:v@);",
+      "companion": true,
+      "replace": "{lead}u8 {w};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bByteRecord4;",
+    "text": "typedef struct { u8 unk0, unk1, unk2, unk3; } ByteRecord4;\n"
+  },
+  "children": {
+    "all": "thumb_two_arm_byte_record_fill_for",
+    "require_all_sites": true
+  }
+}
