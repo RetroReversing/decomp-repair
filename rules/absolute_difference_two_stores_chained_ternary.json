@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "absolute_difference_two_stores_chained_ternary",
+  "description": "The absolute difference of two operands built in a local and stored in two places, `d = A - B; if (d < 0) { d = B - A; } G = d; R = d;`, written as one conditional expression through both stores, `R = G = A - B < 0 ? B - A : A - B;`. GCC forms the address of G before the conditional, so it stays in a register of its own across the branch (a loop's pointer with a displacement, `sw $a1, 0xb80($t0)`) where the local gives `lui $at; addu $at; sw`. The local's declaration goes when nothing else names it. Case: a 265-instruction N64 race ranking (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 1100 -> 0.",
+  "families": [
+    "absolute_difference_two_stores_chained_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>@IDENT@) = (?P<a>[^;{}=?]+?) - (?P<b>[^;{}=?]+?);\\n[ \\t]*if \\((?P=d) < 0\\) \\{\\s*(?P=d) = (?P=b) - (?P=a);\\s*\\}\\n[ \\t]*(?P<g>[^;{}=]+?) = (?P=d);\\n[ \\t]*(?P<r>[^;{}=]+?) = (?P=d);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "d",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^bltzl? [^\\n]*\\n(?:[^\\n]*\\n)?subu "
+        }
+      ],
+      "drop_unused": [
+        "d"
+      ],
+      "must_vanish": [
+        "d"
+      ],
+      "replace": "{l}{r} = {g} = {a} - {b} < 0 ? {b} - {a} : {a} - {b};"
+    }
+  ],
+  "children": {
+    "all": "absolute_difference_two_stores_chained_ternary"
+  }
+}
