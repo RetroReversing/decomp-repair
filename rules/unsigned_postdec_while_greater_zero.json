@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "unsigned_postdec_while_greater_zero",
+  "description": "An unsigned countdown `while (n--)` or `while (n-- != 0)` written `while (n-- > 0)`, which runs the same: SN GCC 2.8.1 -O2 folds the first two into a step followed by a compare with -1 (`addiu $v1, -1; bne $v1, $a0` with $a0 = -1), and the third keeps the old value and tests it (`addu $v0, $v1, $zero; bnez $v0; addiu $v1, -1`), as the target does. In the function and in the static helpers it calls. Case: a 246-instruction N64 start-up routine whose three inline memory fills are this shape (2825 -> 740 with its first fill's constant written out).",
+  "families": [
+    "unsigned_postdec_while_greater_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bwhile\\s*\\(\\s*(?P<n>@IDENT@)\\s*--\\s*(?:!=\\s*0\\s*)?\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "u8|u16|u32|size_t|unsigned|unsigned char|unsigned short|unsigned int|unsigned long"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move|or) (?P<a>\\$\\w+), \\$\\w+(?:, \\$zero)?\\nbnez (?P=a), "
+        }
+      ],
+      "replace": "while ({n}-- > 0)"
+    },
+    {
+      "match": "\\bwhile\\s*\\(\\s*(?P<n>@IDENT@)\\s*--\\s*(?:!=\\s*0\\s*)?\\)",
+      "where": [
+        {
+          "helper_parameter": {
+            "group": "n",
+            "type": "u8|u16|u32|size_t|unsigned|unsigned char|unsigned short|unsigned int|unsigned long"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move|or) (?P<a>\\$\\w+), \\$\\w+(?:, \\$zero)?\\nbnez (?P=a), "
+        }
+      ],
+      "replace": "while ({n}-- > 0)",
+      "in": "helpers"
+    }
+  ],
+  "children": {
+    "all": "unsigned_postdec_while_greater_zero"
+  }
+}
