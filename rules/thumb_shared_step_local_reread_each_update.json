@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_shared_step_local_reread_each_update",
+  "description": "thumb_held_step_reread_each_update for one local declared at the head of the function and set again before each run, `d = it.dx; a->x += d; b->x += d;` .. `d = it.dy; a->y -= d;`, as m2c and hand drafts write it: the member is read at each update and the local goes. All runs in one child, and none while any other use of the local is left. The compiler loads the member again after each store, which may change it. A GBA platform mover (agbcc -mthumb-interwork -O2, 532 instructions, ten runs): the match with the member held in each 14625 -> 0; its saved draft 31540 -> 30965.",
+  "families": [
+    "thumb_shared_step_local_reread_each_update"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?:@IDENT@(?:\\[@IDENT@\\])?(?:->|\\.)@IDENT@|\\*[ \\t]*\\([^;=\\n]*\\)))[ \\t]*;[ \\t]*\\n(?=[^{}]*?[-+|&^]=[^;={}]*(?<![\\w.])(?<!->)(?P=t)\\b)(?P<run>[^{}]*?;[ \\t]*\\n)(?=[ \\t]*(?:\\}|goto\\b|break\\b|return\\b))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{t}"
+          }
+        }
+      ],
+      "replace": "{run}",
+      "substitute": [
+        {
+          "group": "run",
+          "match": "(?<![\\w.])(?<!->){t}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_shared_step_local_reread_each_update"
+  }
+}
