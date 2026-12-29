@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "literal_then_local_subtracted_as_one_offset",
+  "description": "`a - 1 - v` written as `a + (-1 - v)`, the literal and the local subtracted as one offset first. The left-to-right spelling steps the base (`addiu t,a,-1; subu t,t,v`) and the base's own temporary is what later expressions share; the grouped one computes the offset by itself (`li`/`addiu` of -1, `subu`) and adds the base to it, so cse shares the offset between two rectangles with different bases. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 602-instruction function drawing border rectangles: 3690 -> 0. Unsigned wrap-around makes the two equal in bits.",
+  "families": [
+    "literal_then_local_subtracted_as_one_offset",
+    "literal_then_local_subtracted_as_one_offset_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>[(,=][ \\t]*)(?P<a>@IDENT@)[ \\t]*-[ \\t]*(?P<k>[1-9]\\d*)[ \\t]*-[ \\t]*(?P<v>@IDENT@)(?![\\w(\\[.]|[ \\t]*(?:->|[*/%(\\[]))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{open}{a} + (-{k} - {v})"
+    }
+  ],
+  "children": {
+    "all": "literal_then_local_subtracted_as_one_offset",
+    "each": {
+      "family": "literal_then_local_subtracted_as_one_offset_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

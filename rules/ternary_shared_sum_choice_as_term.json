@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ternary_shared_sum_choice_as_term",
+  "description": "A conditional whose arms are one sum with and without a literal step, `c ? (e - 1) << 2 : (e) << 2` or `c ? e - 1 : e` (what a decompiler writes for two arms that each finish the sum), rewritten as `(e - (c ? 1 : 0)) << 2`: the sum once, less a chosen literal. GCC 2.7.2's fold distributes the subtraction (and the shift) over the conditional by itself but keeps e in a SAVE_EXPR, so it is computed once before the test and each arm only steps and shifts it; with e written in both arms it is computed twice. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1,307-instruction texture strip drawer with four such texture rectangles: 8670 -> 0.",
+  "families": [
+    "ternary_shared_sum_choice_as_term"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>[(,=][ \\t]*)(?P<c>[^;{}()?:,]+?)\\s*\\?\\s*\\((?P<e>(?:[^;{}()?:,]|@PARENS@)+?)\\s*(?P<op>[-+])\\s*(?P<k>\\d+)\\)\\s*<<\\s*(?P<n>\\d+)\\s*:\\s*\\((?P=e)\\)\\s*<<\\s*(?P=n)(?=\\s*[;,)])",
+      "replace": "{open}({e:strip} {op} ({c:strip} ? {k} : 0)) << {n}"
+    },
+    {
+      "match": "(?P<open>[(,=][ \\t]*)(?P<c>[^;{}()?:,]+?)\\s*\\?\\s*\\((?P<e>(?:[^;{}()?:,]|@PARENS@)+?)\\)\\s*<<\\s*(?P<n>\\d+)\\s*:\\s*\\((?P=e)\\s*(?P<op>[-+])\\s*(?P<k>\\d+)\\)\\s*<<\\s*(?P=n)(?=\\s*[;,)])",
+      "replace": "{open}({e:strip} {op} ({c:strip} ? 0 : {k})) << {n}"
+    },
+    {
+      "match": "(?P<open>[(,=][ \\t]*)(?P<c>[^;{}()?:,]+?)\\s*\\?\\s*(?P<e>(?:[^;{}()?:,]|@PARENS@)+?)\\s*(?P<op>[-+])\\s*(?P<k>\\d+)\\s*:\\s*(?P=e)(?=\\s*[;,)])",
+      "replace": "{open}{e:strip} {op} ({c:strip} ? {k} : 0)"
+    },
+    {
+      "match": "(?P<open>[(,=][ \\t]*)(?P<c>[^;{}()?:,]+?)\\s*\\?\\s*(?P<e>(?:[^;{}()?:,]|@PARENS@)+?)\\s*:\\s*(?P=e)\\s*(?P<op>[-+])\\s*(?P<k>\\d+)(?=\\s*[;,)])",
+      "replace": "{open}{e:strip} {op} ({c:strip} ? 0 : {k})"
+    }
+  ],
+  "children": {
+    "all": "ternary_shared_sum_choice_as_term"
+  }
+}
