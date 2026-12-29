@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "local_ptr_rmw_first_member",
+  "description": "A dereferenced word-pointer read-modify-write store (`*p &= ~K;`, `*p |= K;`, `*p ^= K;`) rewritten as a store to the first member of an anonymous one-member struct (`((struct { s32 m0; } *) p)->m0 &= ~K;`). On GCC 2.7.2 (KMC/SN), a non-struct pointer store (`mem`) conservatively aliases subsequent scalar global loads, whereas a struct-member store (`mem/s`, `MEM_IN_STRUCT_P`) does not, letting sched1/sched2 move the `sw` past a global load and into a call delay slot. Gated on the target MIPS assembly performing a word RMW (`lw`, `and`/`or`/`xor`, `sw`) at offset `0` through the same pointer register with a `lui`/`lw` or `jal` in between or in the delay slot. Case: tarzan/func_8019EA44 (80 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 550 -> 30 alone (and 1025 -> 0 with statement reordering of the top global stores).",
+  "families": [
+    "local_ptr_rmw_first_member",
+    "local_ptr_rmw_first_member_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)\\*(?P<p>@IDENT@)\\s*(?P<op>&=|\\|=|\\^=)\\s*(?P<rhs>[^;\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^lw\\s+(?P<v>\\$[a-z0-9]+),\\s*(?:0x0|0)\\((?P<ptr>\\$[a-z0-9]+)\\)[\\s\\S]{0,160}\\b(?:and|or|xor)i?\\s+(?P=v),\\s*(?P=v),[\\s\\S]{0,120}\\bsw\\s+(?P=v),\\s*(?:0x0|0)\\((?P=ptr)\\)"
+        }
+      ],
+      "replace": "{lead}((struct { s32 m0; } *) {p})->m0 {op} {rhs};"
+    }
+  ],
+  "children": {
+    "all": "local_ptr_rmw_first_member",
+    "each": {
+      "family": "local_ptr_rmw_first_member_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
