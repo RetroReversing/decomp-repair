@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "literal_choice_call_in_arms",
-  "description": "m2c's choice of a call argument between two literals, `v = A; if (C) { v = B; } f(.., v, ..);` (or `if (C) { v = A; } else { v = B; } f(.., v, ..);` with v read nowhere after, or an inline bare-call ternary `f(.., C ? A : B, ..);`), written as the call in each arm: `if (C) { f(.., B, ..); } else { f(.., A, ..); }`. KMC GCC 2.7.2 -O2 turns a local/ternary choice of close literals into branch-free arithmetic (`xor; sltiu; negu; andi; ori`) and CSEs the constant across later compares, whereas the call-in-arms form cross-jumps the two calls into one `jal` after `li $a0, A` in the branch delay slot and `li $a0, B` on the fallthrough. Cases: a 439-instruction N64 sound-option menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), three default-override calls: 1488 -> 310 (one at a time no better); tarzan `func_8019F070` (21 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), default-override, if/else, and bare-call ternary forms: 900 -> 0.",
+  "description": "m2c's choice of a call argument between two literals, `v = A; if (C) { v = B; } f(.., v, ..);` (or `if (C) { v = A; } else { v = B; } f(.., v, ..);` with v read nowhere after, or an inline bare-call ternary `f(.., C ? A : B, ..);`), written as the call in each arm: `if (C) { f(.., B, ..); } else { f(.., A, ..); }`. KMC GCC 2.7.2 -O2 turns a local/ternary choice of close literals into branch-free arithmetic (`xor; sltiu; negu; andi; ori`) and CSEs the constant across later compares, whereas the call-in-arms form cross-jumps the two calls into one `jal` after `li $a0, A` in the branch delay slot and `li $a0, B` on the fallthrough. Cases: a 439-instruction N64 sound-option menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), three default-override calls: 1488 -> 310 (one at a time no better); tarzan `func_8019F070` (21 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), default-override, if/else, and bare-call ternary forms: 900 -> 0; tarzan `func_80241E68_code_80240008` (174 insns, cast-prefixed preceding argument `(s32)arg0, sub, (dz < -0x680) ? 0x18 : 0xC`): 320 -> 0.",
   "families": [
     "literal_choice_call_in_arms",
     "literal_choice_call_in_arms_one"
@@ -38,6 +38,14 @@
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>[^;{}?()\\n]*,[ \\t]*)?\\((?P<c>[^;{}?,:()\\n]+?)\\)\\s*\\?\\s*(?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*:\\s*(?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*(?P<tail>,[^;{}?()\\n]*)?\\)\\s*;",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {callee}({head}{a}{tail});\n{lead}} else {\n{lead}    {callee}({head}{b}{tail});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}?()\\n]*,[ \\t]*)?\\([A-Za-z_][A-Za-z0-9_ \\t*]*\\)[ \\t]*[^;{}?()\\n]*,[ \\t]*)(?P<c>[^;{}?,:()\\n]+?)\\s*\\?\\s*(?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*:\\s*(?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*(?P<tail>,[^;{}?()\\n]*)?\\)\\s*;",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {callee}({head}{a}{tail});\n{lead}} else {\n{lead}    {callee}({head}{b}{tail});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}?()\\n]*,[ \\t]*)?\\([A-Za-z_][A-Za-z0-9_ \\t*]*\\)[ \\t]*[^;{}?()\\n]*,[ \\t]*)\\((?P<c>[^;{}?,:()\\n]+?)\\)\\s*\\?\\s*(?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*:\\s*(?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+))\\s*(?P<tail>,[^;{}?()\\n]*)?\\)\\s*;",
       "replace": "{lead}if ({c:strip}) {\n{lead}    {callee}({head}{a}{tail});\n{lead}} else {\n{lead}    {callee}({head}{b}{tail});\n{lead}}"
     }
   ],
