@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "inline_difference_two_return_ge_first",
+  "description": "A file's own static inline absolute difference with two returns, `if (a - b < 0) { return b - a; } return a - b;`, written with the non-negative case first, `if (a - b >= 0) { return a - b; } return b - a;`. The two inline to different block orders in KMC GCC 2.7.2 -O2: with `>= 0` the a - b arm falls through under a bltz. Case: a 1285-instruction N64 function that calls the helper from its hint tests.",
+  "families": [
+    "inline_difference_two_return_ge_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bltz",
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "if \\((?P<a>[A-Za-z_][\\w.\\[\\]>\\-]*) - (?P<b>[A-Za-z_][\\w.\\[\\]>\\-]*) < 0\\) \\{(?P<s1>\\s*)return (?P=b) - (?P=a);(?P<s2>\\s*)\\}(?P<s3>\\s*)return (?P=a) - (?P=b);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "if ({a} - {b} >= 0) {{s1}return {a} - {b};{s2}}{s3}return {b} - {a};"
+    }
+  ],
+  "children": {
+    "all": "inline_difference_two_return_ge_first"
+  }
+}
