@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_const_result_var_if_return_fold",
+  "description": "Folds m2c's redundant constant result local around a guarded return (`var = K; if (COND) { BODY return K; } return var;`) into `if (COND) { BODY } return K;` (also accepting `return var;` inside the `if`). On KMC GCC 2.7.2 -O2, m2c emits this when the target fills a branch delay slot with `addiu $v0, $zero, K` before the guarded block and jumps to the epilogue with the same constant load at the end; keeping the inner `return K;` makes GCC place the jump before the last store and avoid `$v0` inside the block. Case: tarzan `func_80232BD4_code_80232018_BF808` (46 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 975 -> 660 alone, 315 -> 0 after `m2c_field_indirect_self_call_void`.",
+  "families": [
+    "m2c_const_result_var_if_return_fold"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=ind)if[ \\t]*\\((?P<cond>(?:(?!\\b(?P=var)\\b)[^;{}])+)\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?P=var)\\b|\\breturn\\b)[\\s\\S])*?)[ \\t]*return[ \\t]+(?:(?P=k)|(?P=var))[ \\t]*;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P=ind)return[ \\t]+(?P=var)[ \\t]*;",
+      "replace": "{ind}if ({cond}) {\n{body}{ind}}\n{ind}return {k};"
+    }
+  ],
+  "children": {
+    "all": "m2c_const_result_var_if_return_fold"
+  }
+}
