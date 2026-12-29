@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "tripled_byte_shares_word_local",
+  "description": "A loop that reads a byte into a block local and triples it into a word (`u8 cur = *p; t = cur + cur * 2;`), in a function whose byte local `a` is tripled before or after the loop (`a * 3`) and is set again before its next read: one word local held all of them, `s32 a; ... a = *p * 3;`, with the loop's sums in written order (`a + p[0] + 2`, not `p[0] + t + 2`). KMC GCC 2.7.2 then writes the product over the byte with the shift first (`sll $v1, $a0, 1; addu $a0, $v1, $a0`); with locals of their own the operands of that `addu` and of the later sums are the other way round. Each edit alone is worse or no better, so they are one child. The invalue of libjpeg's h2v1_fancy_upsample (59 instructions, gcc-2.7.2-kmc -G0 -mips3 -O2): 10 -> 0 (alone: product 20, sum order 40, word local 10).",
+  "families": [
+    "tripled_byte_shares_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 (?P<a>@IDENT@);(?=[\\s\\S]*?\\b(?P=a) \\* 3\\b)",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<s>\\$\\w+), (?P<x>\\$\\w+), 1\\naddu (?P=x), (?P=s), (?P=x)$"
+        }
+      ],
+      "replace": "{lead}s32 {a};"
+    },
+    {
+      "match": "^(?P<in>[ \\t]*)u8 (?P<cur>@IDENT@) = (?P<read>\\*@IDENT@|@IDENT@\\[\\w+\\]);[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) = (?:(?P=cur) \\+ \\(?(?P=cur) \\* 2\\)?|\\(?(?P=cur) \\* 2\\)? \\+ (?P=cur)|(?P=cur) \\* 3);(?=(?:(?!\\b@SAME:a@\\b)[\\s\\S])*\\b(?P<w>@SAME:a@) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|s32|int|unsigned int"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "\\((?P<o>[^\\n;{}()+]+) \\+ {t} \\+ (?P<k>\\w+)\\)",
+          "replace": "({w} + {o} + {k})",
+          "optional": true
+        },
+        {
+          "region": "block",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{w}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t",
+        "cur"
+      ],
+      "replace": "{in}{w} = {read} * 3;"
+    }
+  ],
+  "children": {
+    "all": "tripled_byte_shares_word_local",
+    "require_all_sites": true
+  }
+}
