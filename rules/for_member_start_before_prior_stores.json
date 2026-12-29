@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "for_member_start_before_prior_stores",
+  "description": "A `for` loop whose counter is a record's member, `p->near = 1; i = E; for (p->count = 0; p->count < N; ..) {`, with the counter's start written before the member store in front of it: `p->count = 0; p->near = 1; i = E; for (; p->count < N; ..) {`. GCC 2.7.2's cse drops what it knows of a member at the next store through the same pointer, so the target's entry test loads the counter it has just stored (`sw $zero, 0xc($a1)` .. `lwc1 $f0, 0xc($a1); cvt.s.w`) where the start in the header leaves a constant zero in the test. Case: an N64 path set-up of 152 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 1220 -> 0.",
+  "families": [
+    "for_member_start_before_prior_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<s>(?P<p>@IDENT@)->@IDENT@ = -?\\w+;[ \\t]*\\n(?:[ \\t]*@IDENT@ = [^;{}\\n]+;[ \\t]*\\n)?(?:[ \\t]*@IDENT@ = [^;{}\\n]+;[ \\t]*\\n)?)(?P<fl>[ \\t]*)for \\((?P<c>(?P=p)->(?P<m>@IDENT@)) = (?P<k>-?\\w+);(?= *(?P=p)->(?P=m)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "{m}"
+          }
+        }
+      ],
+      "replace": "{l}{c} = {k};\n{l}{s}{fl}for (;"
+    }
+  ],
+  "children": {
+    "all": "for_member_start_before_prior_stores"
+  }
+}

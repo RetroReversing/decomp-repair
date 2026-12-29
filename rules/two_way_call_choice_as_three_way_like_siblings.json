@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "two_way_call_choice_as_three_way_like_siblings",
+  "description": "A choice of two calls that differ in one argument, `if (A) f(x, 200); else f(x, 0);`, in a function whose other choices of the same call have a middle arm, `if (A) f(.., 200); else if (G) f(.., 100); else f(.., 0);`, given that middle arm with the last arm's call: `else if (G) f(x, 0); else f(x, 0);`. The copied block's two equal arms leave no code once cross-jumping merges them (after a test, reorg finds none either), but they count as instructions of the loop when global.c weighs its registers, so two saved registers change places. Case: an N64 lamp drawer of 270 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), register rows only: 75 -> 0.",
+  "families": [
+    "two_way_call_choice_as_three_way_like_siblings"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "sites": [
+    {
+      "match": "\\belse if (?P<g>@PARENS@)(?=\\s*(?:\\{\\s*)?(?P<f>@IDENT@)\\([^;{}]*\\);(?:\\s*\\})?\\s*else (?:\\{\\s*)?(?P=f)\\()",
+      "replace": "else if {g}",
+      "present": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>if @PARENS@\\s*(?:\\{\\s*)?@SAME:f@\\([^;{}]*\\);(?:\\s*\\})?\\s*)else (?P<c>\\{\\s*@SAME:f@\\([^;{}]*\\);\\s*\\}|@SAME:f@\\([^;{}]*\\);)",
+      "replace": "{l}{i}else if {same:g} {c}\n{l}else {c}"
+    }
+  ],
+  "children": {
+    "all": "two_way_call_choice_as_three_way_like_siblings"
+  }
+}
