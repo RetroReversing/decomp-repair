@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "halfword_product_shift_pair_signed_local",
+  "description": "A product narrowed through a word shift pair into a `u32` local, `p = a * b; r = (u32)(p << 6) >> 0x10;`, is a signed halfword local's fixed-point product, `r = (a * b) >> 0xA;` with `s16 r`: the compiler joins the shift with the narrowing. The local's staged negation `r = (u32)(0 - (r << 0x10)) >> 0x10` is `r = -r`, and its `(s16)` casts go. Case: the interpolation of thumb_staged_halfword_compare_signed_locals, 1065 -> 865.",
+  "families": [
+    "halfword_product_shift_pair_signed_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = (?P<e>[^;=\\n]*\\*[^;=\\n]*);\\n[ \\t]*(?P<r>@IDENT@) = \\(u32\\) ?\\((?P=p) << (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\) >> (?:0x10|16);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "u32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "r"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}{r} = ({e}) >> {=16 - n};",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bu32 {r};",
+          "replace": "s16 {r};"
+        },
+        {
+          "region": "after",
+          "match": "\\b{r} = \\(u32\\) ?\\((?:0 ?)?- ?\\({r} << (?:0x10|16)\\)\\) >> (?:0x10|16);",
+          "replace": "{r} = -{r};",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\(s16\\) ?{r}\\b",
+          "replace": "{r}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "drop_unused": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "halfword_product_shift_pair_signed_local"
+  }
+}

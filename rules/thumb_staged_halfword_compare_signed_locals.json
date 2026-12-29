@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "thumb_staged_halfword_compare_signed_locals",
+  "description": "Two `u16` locals compared through their own shifted copies, `h = x << 0x10; w = v << 0x10; s = w >> 0x10; if (h == w)`, with `s` (or `w >> 0x10`) read afterwards for the signed value: they are `s16` locals compared as they are, `if (x == v)`, and agbcc writes those shifts itself, keeping the shifted word in a register of its own. Every such compare of the function goes in one child. Case: a 103-instruction GBA angle interpolation (agbcc -mthumb-interwork -O2), 1185 -> 1065; then halfword_product_shift_pair_signed_local (865), thumb_neighbour_key_reads_as_record_rows (820), masked_local_narrow (130), halfword_absolute_value_staged_signed_locals (30) and arm_private_rename (0).",
+  "families": [
+    "thumb_staged_halfword_compare_signed_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<h>@IDENT@) = (?P<x>@IDENT@) << (?:0x10|16);\\n[ \\t]*(?P<w>@IDENT@) = (?P<v>@IDENT@) << (?:0x10|16);\\n[ \\t]*(?P<s>@IDENT@) = (?:\\(s32\\) ?)?(?P=w) >> (?:0x10|16);\\n[ \\t]*if \\((?P=h) (?P<o>[!=]=) (?P=w)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "w",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{i}if ({x} {o} {v})",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bu16 {x};",
+          "replace": "s16 {x};",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "\\bu16 {v};",
+          "replace": "s16 {v};",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\({w} >> (?:0x10|16)\\)|\\b{s}\\b",
+          "replace": "{v}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "h",
+        "w",
+        "s"
+      ],
+      "drop_unused": [
+        "h",
+        "w",
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_staged_halfword_compare_signed_locals"
+  }
+}
