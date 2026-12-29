@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "call_result_test_around_shared_slot_read",
+  "description": "A value read through a pointer an earlier call filled in, then the pointer passed on, `F(.., &p, ..); x = *p; G(p);`, where the target loads the pointer's stack slot twice and the second load sits in G's delay slot: the read stands in both arms of a test of F's result, `if (F(..)) { x = *p; } else { x = *p; }`. The arms merge into one after scheduling and the test goes, but until then the join keeps cse from sharing the load. A search closes most of the gap with a volatile pointer, which is wrong for a stack local. Case: a 21-instruction N64 resource reader (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 170 -> 0.",
+  "families": [
+    "call_result_test_around_shared_slot_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)(?P<args>@PARENS@);\\n[ \\t]*(?P<x>@IDENT@) = (?P<read>\\*(?P<p>@IDENT@));\\n(?P<g>[ \\t]*(?P<callee>@IDENT@)\\((?:\\([^();]*\\) ?)?(?P=p)\\);)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<b>\\$\\w+), (?P<slot>0x[0-9A-F]+)\\(\\$sp\\)\\nl[bh]u? \\$\\w+, 0x0\\((?P=b)\\)\\njal \\w+\\nlw \\$a0, (?P=slot)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{l}if ({f}{args}) {\n{l}    {x} = {read};\n{l}} else {\n{l}    {x} = {read};\n{l}}\n{g}"
+    }
+  ],
+  "children": {
+    "all": "call_result_test_around_shared_slot_read"
+  }
+}

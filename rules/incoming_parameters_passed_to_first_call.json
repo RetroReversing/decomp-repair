@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "incoming_parameters_passed_to_first_call",
+  "description": "A function written `(void)` whose first statement is a call without arguments, `G(); .. H(a, b, .., s5, s6);`, that in fact takes two parameters and hands them to G unchanged, `f(s32 arg0, s32 arg1) { G(arg0, arg1); .. }`. No instruction shows it: the call only makes the scheduler load the next call's $a0 and $a1 before its stack arguments. Case: a 23-instruction N64 loader wrapper (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 140 -> 0.",
+  "families": [
+    "incoming_parameters_passed_to_first_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()\\s*void\\s*\\Z",
+      "required": true,
+      "replace": "s32 arg0, s32 arg1"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@)\\(\\);",
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\w\\s*\\([^;]*\\)\\s*;|\\bif\\b|\\bwhile\\b|\\bfor\\b"
+          }
+        },
+        {
+          "asm_matches": "^jal {g}\\nnop\\nlui \\$a0, [^\\n]+\\naddiu \\$a0, [^\\n]+\\nlui \\$a1, [^\\n]+\\naddiu \\$a1, [^\\n]+\\nlui \\$v0, [^\\n]+\\naddiu \\$v0, [^\\n]+\\nsw \\$v0, 0x10\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{l}{g}(arg0, arg1);"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<a>[^\\n;(]*\\b@SAME:g@)\\(\\s*void\\s*\\);",
+      "replace": "{a}();"
+    }
+  ],
+  "children": {
+    "all": "incoming_parameters_passed_to_first_call"
+  }
+}
