@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "initial_countdown_step_past_guard",
+  "description": "`n = X - 1;` followed by an early `return` whose condition does not name `n`, rewritten as `n = X;`, the guard, then `n -= 1;`: the target takes the step after the guard and needs no register saved for it across the branch. Case: tarzan func_8001AFB8 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 120 -> 0).",
+  "families": [
+    "initial_countdown_step_past_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*(?:s32[ \\t]+)?(?P<n>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?:\\*\\([^()\\n]*\\)[ \\t]*)?[A-Za-z_][A-Za-z_0-9.>\\[\\]-]*)[ \\t]+-[ \\t]+1[ \\t]*;(?P<g>\\s*if[ \\t]*\\([^;{}\\n]*\\)[ \\t\\n]*\\{[ \\t\\n]*return(?: -?0x[0-9A-Fa-f]+| -?\\d+)?[ \\t]*;[ \\t\\n]*\\})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "g",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{head};{g}\n    {n} -= 1;"
+    }
+  ],
+  "children": {
+    "all": "initial_countdown_step_past_guard"
+  }
+}
