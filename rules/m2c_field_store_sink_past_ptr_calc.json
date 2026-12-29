@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_field_store_sink_past_ptr_calc",
+  "description": "Sinks an m2c `M2C_FIELD(base, T, off) = rhs;` store past an immediately following pointer calculation `ptr = expr;` when `expr` does not mention `base` and the MIPS target emits the store to `off(` after loading a dereferenced offset inside the calculation (so the store doesn't block scheduling or force early register pressure on `base`). Case: tarzan `runPlayerAnimFrame` (`func_802352BC_code_80232018_B42F8`, 89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 920 -> 20 (with `m2c_extern_scalar_double_load_array_elem0`).",
+  "families": [
+    "m2c_field_store_sink_past_ptr_calc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<store>M2C_FIELD\\((?P<base>@IDENT@),[^;\\n]+?\\b(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*=[ \\t]*[^;\\n]+;)[ \\t]*\\n(?P=lead)(?P<calc>(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>[^;\\n]+\\bM2C_FIELD\\([^;\\n]+);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "expr",
+            "word": "{base}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "store",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "asm_matches": "lui (?P<r>\\$\\w+), %hi\\({base}\\)\\nlw \\$\\w+, %lo\\({base}\\)\\((?P=r)\\)\\n(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?(?:(?!s[whb] \\$\\w+, {off}\\()[^\\n]+\\n)?s[whb] \\$\\w+, {off}\\("
+        }
+      ],
+      "replace": "{lead}{calc}\n{lead}{store}"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_store_sink_past_ptr_calc"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_null_guard_reuse_ptr_local",
+  "description": "Reuses a pointer local `ptr` assigned unconditionally inside an `if ((cond) && (G != NULL) && (M2C_FIELD(G, ...)))` block to hold `G` in the null guard (`((ptr = G) != NULL)`), replacing the guard and preceding `M2C_FIELD(G, ...)` reads with `ptr` so the compiler keeps the node pointer in the same register across the guard and lookup. Case: tarzan `runPlayerAnimFrame` (`func_802352BC_code_80232018_B42F8`, 89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 20 -> 0.",
+  "families": [
+    "m2c_null_guard_reuse_ptr_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<pre>[^;\\n]*?)\\([ \\t]*(?P<g>@IDENT@)[ \\t]*!=[ \\t]*NULL[ \\t]*\\)[ \\t]*&&[ \\t]*\\(M2C_FIELD\\((?P=g),(?P<gcheck>[^\\n;]+?\\)[ \\t]*&[ \\t]*0x[0-9A-Fa-f]+)\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<step1>[ \\t]*@IDENT@[ \\t]*=[ \\t]*M2C_FIELD\\()(?P=g)(?P<mid1>[^;\\n]+;[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*=[ \\t]*[^;\\n]+;[ \\t]*\\n[ \\t]*)(?P<ptr>@IDENT@)(?P<mid2>[ \\t]*=[ \\t]*[^;\\n]+M2C_FIELD\\([^;\\n]+)(?P=g)(?P<tail>[^;\\n]+;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ptr",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid1",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid2",
+            "word": "{ptr}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({pre}(({ptr} = {g}) != NULL) && (M2C_FIELD({ptr},{gcheck})) {\n{step1}{ptr}{mid1}{ptr}{mid2}{ptr}{tail}"
+    }
+  ],
+  "children": {
+    "all": "m2c_null_guard_reuse_ptr_local"
+  }
+}

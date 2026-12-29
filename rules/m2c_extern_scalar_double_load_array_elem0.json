@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_extern_scalar_double_load_array_elem0",
+  "description": "An m2c `extern s32 G;` (or `u32`) base pointer used twice in a relative-offset table lookup (`dst = G + off1 + M2C_FIELD((off2 + G), T, k) + tail;` or `G + off2`) when the MIPS target loads `G` twice with `lui`/`lw` within 6 instructions: rewrites the declaration to `extern s32 G[];`, casts the base read as `(s8 *)G[0]`, and reads the inner lookup via `G[0]`, matching the original two-load byte-pointer indexing order. Case: tarzan `runPlayerAnimFrame` (`func_802352BC_code_80232018_B42F8`, 89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1585 -> 920 (and 295 -> 20 with store sink, 0 with null-guard local reuse).",
+  "families": [
+    "m2c_extern_scalar_double_load_array_elem0"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P<mid>[^;\\n]+?)\\+[ \\t]*M2C_FIELD\\(\\((?P<idx>[^;,\\n()]+?)[ \\t]*\\+[ \\t]*(?P=g)\\)(?P<rest>,[^\\n;]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lui (?P<r1>\\$\\w+), %hi\\({g}\\)\\nlw \\$\\w+, %lo\\({g}\\)\\((?P=r1)\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?lui (?P<r2>\\$\\w+), %hi\\({g}\\)\\nlw \\$\\w+, %lo\\({g}\\)\\((?P=r2)\\)"
+        }
+      ],
+      "replace": "{lead}{dst} = (s8 *){g}[0] + {mid}+ M2C_FIELD(({idx} + {g}[0]){rest};"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+(?:s32|u32|int|unsigned int)[ \\t]+@SAME:g@)[ \\t]*;",
+      "replace": "{lead}[];"
+    }
+  ],
+  "children": {
+    "all": "m2c_extern_scalar_double_load_array_elem0",
+    "require_all_sites": true
+  }
+}
