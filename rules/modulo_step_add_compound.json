@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "modulo_step_add_compound",
+  "description": "A signed modulo-wrap step written as one assignment with a constant and call result added (`G = (G + K + f(A)) % M;`, or staged through a single-use temp `t = (G + K + f(A)) % M; G = t; fn(..[t]..);`), split into compound statements (`G += f(A) + K; G %= M;`, replacing `t` with `G`). Under KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, left-associative `(G + K) + f(A)` adds `K` to `$v0` (`addiu $v0, $v0, K; addu $v1, $v1, $v0`) instead of `G`'s register (`addiu $a3, $a3, K; addu $a3, $a3, $v0`), and compound `G += ...; G %= M;` also keeps `%` signed even when `f` returns `u32`. Case: tarzan `func_802400B8_code_80240008` (200 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 3260 -> 0 from single-stmt `G = (G + 1 + (s32)Rand_Range(N)) % M;` (3440 -> 0 from temp `idx`).",
+  "families": [
+    "modulo_step_add_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = \\((?P=g) \\+ (?P<k>[0-9]+) \\+ (?P<call>(?:\\(s32\\)\\s*)?@IDENT@\\([^;\\n()]*\\))\\) % (?P<m>[0-9]+);[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), (?:0x)?{k}\\naddu (?P=r), (?P=r), \\$v0\\nmult (?P=r),"
+        }
+      ],
+      "replace": "{lead}{g} += {call} + {k};\n{lead}{g} %= {m};\n"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\((?P<g>@IDENT@) \\+ (?P<k>[0-9]+) \\+ (?P<call>(?:\\(s32\\)\\s*)?@IDENT@\\([^;\\n()]*\\))\\) % (?P<m>[0-9]+);[ \\t]*\\n[ \\t]*(?P=g) = (?P=t);[ \\t]*\\n(?P<use>[ \\t]*@IDENT@\\([^;\\n]*?\\[)(?P=t)(?P<use_tail>\\][^;\\n]*;)[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), (?:0x)?{k}\\naddu (?P=r), (?P=r), \\$v0\\nmult (?P=r),"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{g} += {call} + {k};\n{lead}{g} %= {m};\n{use}{g}{use_tail}\n"
+    }
+  ],
+  "children": {
+    "all": "modulo_step_add_compound"
+  }
+}
