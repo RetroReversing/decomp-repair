@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "flag_cond_select_if_else_if",
+  "description": "Rewrite a condition flag assigned before a negating override and then tested (`c = e1; if (!f) { c = e2; } if (c) { body; }`, with `c` unused afterwards) into nested `if`/`else if` arms (`if (f) { if (e1) { body; } } else if (e2) { body; }`). On KMC GCC 2.7.2 `-O2`, computing `c` via `if (!f)` emits `beqz $v0, L; slti ...; bnez; ...; j` with an extra jump, whereas the nested `if`/`else if` emits `bnez $v1, L; slti $v0, ...` with the exact target branch polarity and register assignment. Case: tarzan `func_801FFEBC` (280 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `255 -> 220` alone (and `190 -> 155` combined with moving `pos` after `segLen`), on the path `15066 -> 0`.",
+  "families": [
+    "flag_cond_select_if_else_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 147,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<cond>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;\\n]+);[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*![ \\t]*(?P<flag>@IDENT@)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=cond)[ \\t]*=[ \\t]*(?P<e2>[^;\\n]+);[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=cond)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?P=cond)\\b)[^\\n{}])*\\n)(?P=lead)\\}(?![ \\t]*else\\b)(?![\\s\\S]*\\b(?P=cond)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "cond",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "flag",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "cond",
+            "from": [
+              "flag"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({flag}) {\n{lead}    if ({e1}) {\n{body}{lead}    }\n{lead}} else if ({e2}) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "flag_cond_select_if_else_if"
+  }
+}
