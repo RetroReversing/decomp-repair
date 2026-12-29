@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "minus_one_also_set_in_a_call_result_local",
+  "description": "Where the target loads -1 into two registers one after the other and the draft sets one local to -1, the local that later takes a call's result, ordered against a bound right after, is given -1 too, right after: `v = -1;` -> `v = -1; t = -1;`. `t` is set again before it is read, so the store is dead and the program the same; KMC GCC 2.7.2 then compares with -1 in the register `t` has, not the one `v` holds across the calls. A 577 instruction level loader: 110 -> 0.",
+  "families": [
+    "minus_one_also_set_in_a_call_result_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "children": {
+    "all": "minus_one_also_set_in_a_call_result_local",
+    "each": {
+      "family": "minus_one_also_set_in_a_call_result_local"
+    }
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<v>@IDENT@)[ \\t]*=[ \\t]*-1[ \\t]*;\\n(?=[\\s\\S]*?\\n[ \\t]+(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?!M2C_)@IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*[<>]=?)",
+      "replace": "{lead}{v} = -1;\n{lead}{t} = -1;\n",
+      "where": [
+        {
+          "asm_matches": "addiu +\\$(?!at\\b)\\w+, \\$zero, -0x1[^\\n]*\\n[^\\n]*addiu +\\$(?!at\\b)\\w+, \\$zero, -0x1"
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|int"
+          }
+        },
+        {
+          "set_before_next_read": "t"
+        },
+        {
+          "body_around": {
+            "lacks": "&[ \\t]*{t}\\b|\\bvolatile\\b|\\b{v} = -1;[ \\t]*\\n[ \\t]*{t} = -1;"
+          }
+        }
+      ]
+    }
+  ]
+}
