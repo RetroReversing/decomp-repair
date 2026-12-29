@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "offset_then_mask_align",
+  "description": "A pointer past a header, rounded up by a variable mask, written in one expression, `d = ((u32) block + 0x20 + mask) & ~mask;`, as the two statements the target shows, `d = (u32) block + 0x20; d = (d + mask) & ~mask;`: the header sum is its own instruction (often a branch's delay slot) in the result's register. Case: an N64 best-fit heap search (SN GCC 2.8.1 -O2), 465 -> 205; 0 with the inline bin helper shifting its own parameter.",
+  "families": [
+    "offset_then_mask_align"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 172,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<expr>(?:\\([ \\t]*u32[ \\t]*\\)[ \\t]*)?@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\+[ \\t]*(?P<m>@IDENT@)[ \\t]*\\)[ \\t]*&[ \\t]*~[ \\t]*(?P=m)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {expr} + {k};\n{lead}{v} = ({v} + {m}) & ~{m};"
+    }
+  ],
+  "children": {
+    "all": "offset_then_mask_align"
+  }
+}
