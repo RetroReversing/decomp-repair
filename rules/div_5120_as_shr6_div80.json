@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "div_5120_as_shr6_div80",
+  "description": "Splits a signed integer division by 5120 (`expr / 5120` or `0x1400`) into `((expr) >> 6) / 80` when the target MIPS assembly shifts the dividend right by 6 before multiplying by the magic constant `0x66666667` and shifting `hi` right by 5. GCC 2.7.2 KMC compiles `x / 5120` directly to `mult 0x66666667; sra hi, 11` without the `sra 6`, whereas `(x >> 6) / 80` matches the target sequence. Verified on tarzan `func_8024163C_code_80240000_112060` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 315 -> 80 (and 255 -> 20 -> 0 with cross-arm `dist_s` reuse).",
+  "families": [
+    "div_5120_as_shr6_div80"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    },
+    {
+      "asm_has": [
+        "mult"
+      ]
+    },
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lhs>[^;={}\\n]+?=[ \\t]*)(?P<expr>(?:@IDENT@\\([^;={}\\n]*\\)|@IDENT@))[ \\t]*/[ \\t]*(?:5120|0[xX]1400)(?![0-9A-Fa-fUuLl])",
+      "where": [
+        {
+          "asm_matches": "0x6666[\\s\\S]*?sra\\s+\\$\\w+,\\s*\\$\\w+,\\s*6\\s*\\n\\s*mult\\s+\\$\\w+,\\s*\\$\\w+[\\s\\S]*?mfhi\\s+\\$\\w+\\s*\\n\\s*sra\\s+\\$\\w+,\\s*\\$\\w+,\\s*5\\b"
+        }
+      ],
+      "replace": "{lhs}({expr:strip} >> 6) / 80"
+    }
+  ],
+  "children": {
+    "all": "div_5120_as_shr6_div80"
+  }
+}
