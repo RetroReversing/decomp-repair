@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_fnptr_passed_itself",
+  "description": "A global function pointer called with itself as its argument (`F((s32) F)`): the pointer was in `$a0` only because `jalr $a0` took it from there. Declared and called without parameters. With the argument GCC loads the pointer into another register and the neighbouring load takes `$a0`. Case: a 21-instruction N64 callback dispatch (KMC GCC 2.7.2 -O2), 335 -> 0.",
+  "families": [
+    "m2c_fnptr_passed_itself"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\((?:\\([^()]*\\)[ \\t]*)?&?(?P=f)\\);",
+      "replace": "{f}();"
+    },
+    {
+      "in": "declarations",
+      "match": "extern (?:s32|u32|void|M2C_UNK)[ \\t]*\\(\\*(?P<g>@SAME:f@)\\)\\([^()]*\\);",
+      "required": true,
+      "replace": "extern void (*{g})(void);"
+    }
+  ],
+  "children": {
+    "all": "m2c_fnptr_passed_itself"
+  }
+}
