@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "else_if_bitmask_and_nested",
+  "description": "An `else if` arm combining a bitmask test with a non-zero condition via `&&` (`} else if ((x & 0x8000) && y != 0) { ... }`), split into nested `if` statements (`} else if (x & 0x8000) { if (y != 0) { ... } }`). On KMC GCC 2.7.2 -O2, the conjunct folds to `srl 15; and; beqz`, while the nested `if` emits `andi 0x8000; beqz; beqz`. Case: tarzan `func_80026D50` (918 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1700 -> 895` (later `0`).",
+  "families": [
+    "else_if_bitmask_and_nested"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\}\\s*else if\\s*\\(\\s*\\(\\s*(?P<m>[^;{}()&|]+?\\s*&\\s*(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*&&\\s*(?P<c>[^;{}()&|]+?)\\s*\\)\\s*\\{\\n(?P<body>[^;{}]*;[^;{}]*;?[ \t]*\\n)(?P=lead)\\}",
+      "replace": "{lead}} else if ({m:strip}) {\n{lead}    if ({c:strip}) {\n{body}{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "else_if_bitmask_and_nested"
+  }
+}
