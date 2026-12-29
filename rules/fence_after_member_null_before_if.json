@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "fence_after_member_null_before_if",
+  "description": "A self-linked pointer clear (`if (node->field != NULL) { node->field->field = NULL; } node->field = NULL;`) immediately before an `if (...)` testing a global, followed by an empty `do { } while (0);` scheduling fence: without it KMC GCC 2.7.2 at `-O2` lets `sched1` hoist the global's `lui`/`lw` above `sw $zero, off($r)` and swaps `$v0`/`$v1` between `node` and `node->field`. With the empty fence (equivalent to marking the clear store volatile for scheduling), the store stays before the `lui` and the registers match. KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, `tarzan/func_801A9528`: 360 -> 0.",
+  "families": [
+    "fence_after_member_null_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stmt>if[ \\t]*\\([ \\t]*(?P<n>@IDENT@)->(?P<f>@IDENT@)[ \\t]*!=[ \\t]*(?:NULL|0)[ \\t]*\\)[ \\t]*\\{\\s*(?P=n)->(?P=f)->(?P=f)[ \\t]*=[ \\t]*(?:NULL|0);\\s*\\}[ \\t]*\\n[ \\t]*(?P=n)->(?P=f)[ \\t]*=[ \\t]*(?:NULL|0);[ \\t]*)(?=\\n[ \\t]*if[ \\t]*\\()",
+      "where": [
+        {
+          "asm_matches": "sw \\$zero, 0x[0-9a-fA-F]+\\(\\$\\w+\\)\\nlui \\$\\w+, %hi\\("
+        }
+      ],
+      "replace": "{lead}{stmt}\n{lead}do { } while (0);"
+    }
+  ],
+  "children": {
+    "all": "fence_after_member_null_before_if"
+  }
+}
