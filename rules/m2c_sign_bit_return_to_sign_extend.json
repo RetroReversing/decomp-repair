@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "m2c_sign_bit_return_to_sign_extend",
+  "description": "Recovers a 12-bit sign extension (`dst = expr; if (dst & 0x800) { dst |= -0x800; } else { dst &= 0x7FF; }`) when m2c mis-decompiled the sign-bit branch's jump tail into an early `return;` (`if (expr & 0x800) { return; } dst = expr & 0x7FF;`) while the target assembly emits `andi 0x800; beqz; addiu -0x800; j; or; andi 0x7FF`. Case: tarzan `func_8019E73C` / `turnPlayerHeadingByButtons` (43 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `990 -> 810` alone, then `810 -> 440` (`not_plus_one_shift_split`), `440 -> 45` (`m2c_reused_mask_temp_if_split`), `45 -> 0` (`default_into_else`).",
+  "families": [
+    "m2c_sign_bit_return_to_sign_extend"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "beqz",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<expr>@IDENT@)[ \\t]*&[ \\t]*0x800[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]*;\\s*\\}[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P=expr)[ \\t]*&[ \\t]*0x7FF[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "andi[ \\t]+\\$(?P<tmp>[a-z0-9]+),[ \\t]*\\$(?P<val>[a-z0-9]+),[ \\t]*0x800\\n[ \\t]*beqz[ \\t]+\\$(?P=tmp),[ \\t]*\\S+\\n[ \\t]*addiu[ \\t]+\\$(?P=tmp),[ \\t]*\\$zero,[ \\t]*-0x800\\n[ \\t]*j[ \\t]+\\S+\\n[ \\t]*or[ \\t]+\\$(?P=val),[ \\t]*\\$(?P=val),[ \\t]*\\$(?P=tmp)\\n[^\\n]*:\\n[ \\t]*andi[ \\t]+\\$(?P=val),[ \\t]*\\$(?P=val),[ \\t]*0x7FF"
+        }
+      ],
+      "replace": "{lead}{dst} = {expr};\n{lead}if ({dst} & 0x800) {\n{lead}    {dst} |= -0x800;\n{lead}} else {\n{lead}    {dst} &= 0x7FF;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_sign_bit_return_to_sign_extend"
+  }
+}
