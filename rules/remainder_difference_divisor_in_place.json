@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "remainder_difference_divisor_in_place",
+  "description": "A remainder by a constant less a local, `if (state % (3 - rate)) {`, with the difference written back into the local first, `rate = 3 - rate; if (state % rate) {`, where the local's old value is not needed afterwards (the compiled bytes decide: a later read would load the changed value). The target subtracts in the local's own register; inline, the difference is a new pseudo and the registers of the remainder shift by one. KMC GCC 2.7.2 -O2 (N64), 270 instructions: 15 to 0.",
+  "families": [
+    "remainder_difference_divisor_in_place",
+    "remainder_difference_divisor_in_place_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "div",
+        "divu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>if\\s*\\(\\s*(?:!\\s*\\(?)?\\s*(?P<a>[A-Za-z_][\\w.>-]*)\\s*%\\s*)\\((?P<k>\\w+)\\s*-\\s*(?P<v>@IDENT@)\\)(?P<post>[^;{}\\n]*\\)\\s*\\{)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "a",
+              "k"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {k} - {v};\n{lead}{pre}{v}{post}"
+    }
+  ],
+  "children": {
+    "all": "remainder_difference_divisor_in_place",
+    "each": {
+      "family": "remainder_difference_divisor_in_place_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

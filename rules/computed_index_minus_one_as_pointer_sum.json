@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "computed_index_minus_one_as_pointer_sum",
+  "description": "An array element one before a computed index, `v = img[w * h - 1];`, written as the pointer sum `*(img + w * h - 1)`. In the subscript the front end adds the -1 to the index first and forms the address after it; in the sum the pointer is added to the product and the -1 is folded into the load's offset (`addu $a1, $a1, $a0; lbu $t2, -0x1($a1)`), which moves the pointer's load and the registers around it. Taken only where the target loads or stores at offset -1, -2 or -4. KMC GCC 2.7.2 -O2 (N64), 366 instructions: 265 to 0.",
+  "families": [
+    "computed_index_minus_one_as_pointer_sum",
+    "computed_index_minus_one_as_pointer_sum_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?<![\\w.>\\])&])(?P<b>[A-Za-z_][\\w.>-]*)\\[(?P<e>[\\w.() \\t]*[*+][\\w.*+() \\t]*?)\\s*-\\s*1\\]",
+      "where": [
+        {
+          "asm_matches": "^(?:l[bhw]u?|s[bhw]|lwc1|swc1) \\$\\w+, -0x[124]\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "*({b} + {e:strip} - 1)"
+    }
+  ],
+  "children": {
+    "all": "computed_index_minus_one_as_pointer_sum",
+    "each": {
+      "family": "computed_index_minus_one_as_pointer_sum_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

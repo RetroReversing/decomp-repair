@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "rgba5551_channels_five_bits_shifted",
+  "description": "The channels of an RGBA5551 pixel widened to eight bits by one shift and a mask, `r = (p >> 8) & 0xF8; g = (p >> 3) & 0xF8;`, written as the five bits taken out and shifted up, `r = (p >> 11) << 3; g = ((p >> 6) & 0x1F) << 3;`. The instructions are the same: combine folds the second form into the first. But the first form's `and` of a byte leaves a pseudo that combine deletes and local-alloc still gives a stack home, 8 bytes of frame a channel, so the draft's frame is too large with no slot used (`addiu $sp, $sp, -0xB8` for -0xA0). KMC GCC 2.7.2 -O2 (N64), 366 instructions: 987 to 265 and the frame right.",
+  "families": [
+    "rgba5551_channels_five_bits_shifted",
+    "rgba5551_channels_five_bits_shifted_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "=\\s*\\((?P<p>(?:\\(\\s*[us](?:16|32)\\s*\\)\\s*)?@IDENT@)\\s*>>\\s*8\\)\\s*&\\s*(?:0xF8|0xf8|248)\\s*;",
+      "replace": "= ({p} >> 11) << 3;"
+    },
+    {
+      "match": "=\\s*\\((?P<p>(?:\\(\\s*[us](?:16|32)\\s*\\)\\s*)?@IDENT@)\\s*>>\\s*3\\)\\s*&\\s*(?:0xF8|0xf8|248)\\s*;",
+      "replace": "= (({p} >> 6) & 0x1F) << 3;"
+    }
+  ],
+  "children": {
+    "all": "rgba5551_channels_five_bits_shifted",
+    "each": {
+      "family": "rgba5551_channels_five_bits_shifted_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
