@@ -7,6 +7,9 @@ use super::pattern_repairs::{close, close_paren, finditer, re, rstrip, slice};
 type Text = Vec<char>;
 
 const FAMILY: &str = "nested_guard";
+/// Sites split per call. Four was too few: a state machine with four `if (prevSign && angle < 0)` guards never offered the
+/// fifth `&&`, the one its target nests (660 left, 0 with that site split).
+const SITES: usize = 12;
 
 /// The top-level conjunction boundary. An empty operand is malformed.
 fn conjunction(condition: &[char]) -> Result<Option<usize>, ()> {
@@ -57,7 +60,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             Ok(None) => continue,
             Err(()) => return Some(vec![]),
         };
-        if result.len() >= 4 {
+        if result.len() >= SITES {
             continue;
         }
         let Some(block) = re(r"\s*\{").match_at(slice(&clean, cond_close, end), 0) else { continue };
@@ -152,5 +155,17 @@ mod tests {
         let out: String = v[0].1.iter().collect();
         assert!(out.contains("if (x) {\n        if (y) {"));
         assert!(out.contains("if (x && x)"));
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use super::*;
+
+    #[test]
+    fn a_fifth_site_is_offered() {
+        let body = "    if (a && b) {\n        g();\n    }\n".repeat(5);
+        let source: Text = format!("void f(void) {{\n{body}}}\n").chars().collect();
+        assert_eq!(variants(&source, &['f']).unwrap().len(), 5);
     }
 }
