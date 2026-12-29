@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "volatile_ptr_subscript_double_ptr_cast",
+  "description": "An extern `s32 * volatile G;` pointer global that the target loads twice with separate `lui`/`lw` pairs where an expression reads both `G` and `+ G[idx]`: drop `volatile` from the extern declaration and cast the subscripted base through a pointer-to-volatile-pointer, `(*(volatile s32 **)&G)[idx]`. In GCC 2.7.2 KMC this emits two plain `mem:SI` loads of `G` and marks only the indexed element read `mem/s/v:SI`, letting the first base load schedule later and swap registers in local-alloc. Case: KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, tarzan/func_802165E0 (239 insns): 45 -> 0.",
+  "families": [
+    "volatile_ptr_subscript_double_ptr_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\+[ \\t]*)(?P<g>@IDENT@)(?P<idx>[ \\t]*\\[[^\\[\\]\\n;]+\\])",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r1>\\$\\w+), %hi\\({g}\\)\\nl(?:w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r1)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lui (?P<r2>\\$\\w+), %hi\\({g}\\)\\nl(?:w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r2)\\)$"
+        }
+      ],
+      "replace": "{pre}(*(volatile s32 **)&{g}){idx}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+s32[ \\t]*\\*)[ \\t]*volatile[ \\t]+(?P<g>@SAME:g@)(?P<end>[ \\t]*;)",
+      "replace": "{lead}{g}{end}"
+    }
+  ],
+  "children": {
+    "all": "volatile_ptr_subscript_double_ptr_cast"
+  }
+}
