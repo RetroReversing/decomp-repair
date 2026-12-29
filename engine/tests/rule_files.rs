@@ -637,6 +637,16 @@ fn a_site_reads_the_inline_helpers_the_function_calls() {
 }
 
 #[test]
+fn a_site_reads_the_function_like_macros_the_function_uses() {
+    let text = r#"{"schema": 1, "id": "mac", "families": ["mac"], "sites": [
+      {"in": "macros", "match": "\\(a\\) \\| \\(b\\)", "replace": "(b) | (a)"}], "children": {"all": "mac"}}"#;
+    let rule = rf::compile_rule(&json::parse(text).unwrap(), "mac.json").unwrap();
+    let source = "#define USED(a, b) \\\n    ((a) | (b))\n#define UNUSED(a, b) ((a) | (b))\nvoid f(s32 a, s32 b) {\n    g(USED(a, b), (a) | (b));\n}\n";
+    let got = rule.apply(source, "f", "", "");
+    assert_eq!(got[0].1, source.replacen("((a) | (b))", "((b) | (a))", 1));
+}
+
+#[test]
 fn declared_type_can_ask_for_a_64_bit_integer() {
     let text = r#"{"schema": 1, "id": "wide", "families": ["wide"], "sites": [
       {"match": "\\b(?P<v>@IDENT@) & (?P<k>0x[0-9A-F]+)", "where": [{"declared_type": {"group": "v", "kind": "int64"}}],

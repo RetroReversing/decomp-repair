@@ -716,6 +716,8 @@ pub enum Place {
     ReturnType,
     /// The bodies of the `static` or `inline` functions of the same file that the function calls.
     Helpers,
+    /// The replacement text of the function-like macros of the same file that the function uses.
+    Macros,
 }
 
 impl Place {
@@ -726,6 +728,7 @@ impl Place {
             "declarations" => Some(Place::Declarations),
             "return_type" => Some(Place::ReturnType),
             "helpers" => Some(Place::Helpers),
+            "macros" => Some(Place::Macros),
             _ => None,
         }
     }
@@ -1187,6 +1190,30 @@ fn helper_spans(part: &View, name: &[char]) -> Vec<(usize, usize)> {
         if re(r"\b(?:static|inline|__inline__)\b").search(slice(&part.clean, line, helper.opening), 0).is_some() {
             out.push((helper.opening, helper.end));
         }
+    }
+    out
+}
+
+/// The replacement text of each function-like macro of the file that the function body names, continuation lines
+/// included: at most 8 of them.
+fn macro_spans(part: &View) -> Vec<(usize, usize)> {
+    let body = slice(&part.clean, part.opening, part.end);
+    let define = re_m(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)\([^()\n]*\)");
+    let mut out = vec![];
+    for hit in finditer(&define, &part.clean, 0, part.clean.len()) {
+        let name: String = part.clean[hit[2].unwrap()..hit[3].unwrap()].iter().collect();
+        if out.len() == 8 || re(&format!(r"\b{name}\s*\(")).search(body, 0).is_none() {
+            continue;
+        }
+        let from = hit[1].unwrap();
+        let mut to = from;
+        while to < part.clean.len() {
+            if part.clean[to] == '\n' && !part.clean[from..to].iter().rev().find(|&&c| c != '\r').is_some_and(|&c| c == '\\') {
+                break;
+            }
+            to += 1;
+        }
+        out.push((from, to));
     }
     out
 }
@@ -2772,6 +2799,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             Place::Declarations => vec![(0, top)],
             Place::ReturnType => return_type_span(&part, name, top).into_iter().collect(),
             Place::Helpers => helper_spans(&part, name),
+            Place::Macros => macro_spans(&part),
         };
         // `literals`: the pattern reads the literals themselves, as only the comments are blanked in `code_text`
         // One site offered only match by match: no child holds two of its edits, so two of them may rewrite the same text
