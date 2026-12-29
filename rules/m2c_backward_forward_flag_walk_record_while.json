@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_backward_forward_flag_walk_record_while",
+  "description": "m2c's backward-then-forward flag-clearing or flag-setting walk over strided records (`p = base; [mid] do { p -= S; } while (M2C_FIELD(p, s32 *, OFF) & M); q = (unsigned char *)(p) + S; w = M2C_FIELD(q, s32 *, OFF); if (w & M) { fp = (unsigned char *)(q) + OFF; nv = w OP B; do { *fp = nv; fp += W; w2 = *fp; nv = w2 OP B; } while (w2 & M); }`, where `W * 4 == S` and `OFF + 4 < S`), rewritten to use a typed padded record pointer (`p--;` / `p++;` / `while (p->flags & M) { p->flags OP= B; p++; }`). On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, keeping `void *` lets GCC fold `addiu $v1, $v1, S` + `lw $a0, OFF($v1)` into `lw $v0, (S+OFF)($v1)` and leaves a `beqz; nop` instead of filling the delay slot with `and $v0, $a0, $a1`. Case: Tarzan `updateBombActor` (`func_80240B60_code_80240000_D1E20`, 175 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2480 -> 1310 alone, 1985 -> 815 after adding the missing 6th arg to `spawnFollowActor` (and 815 -> 240 -> 0 with the `playerHitDepth + 2` sink and `m2c_four_case_goto_call_switch`). Generalizes the same pattern as `updateEmitterCountdown` (`|= 0x100`).",
+  "families": [
+    "m2c_backward_forward_flag_walk_record_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<base>[^;{}\\n]+);[ \\t]*\\n(?P<mid>[ \\t]*[^;{}\\n]+;[ \\t]*\\n)?[ \\t]*do \\{[ \\t]*\\n[ \\t]*(?P=p) -= (?P<s>0[xX][0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*\\} while \\(M2C_FIELD\\((?P=p), (?P<t>s32|u32) \\*, (?P<off>0[xX][0-9A-Fa-f]+|\\d+)\\) & (?P<mask>0[xX][0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n[ \\t]*(?P<q>@IDENT@) = \\(unsigned char \\*\\)\\((?P=p)\\) \\+ (?P=s);[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = M2C_FIELD\\((?P=q), (?P=t) \\*, (?P=off)\\);[ \\t]*\\n[ \\t]*if \\((?P=w) & (?P=mask)\\) \\{[ \\t]*\\n[ \\t]*(?P<fp>@IDENT@) = \\(unsigned char \\*\\)\\((?P=q)\\) \\+ (?P=off);[ \\t]*\\n[ \\t]*(?P<nv>@IDENT@) = (?P=w) (?P<op>&|\\|) (?P<bit>~?(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*\\*(?P=fp) = (?P=nv);[ \\t]*\\n[ \\t]*(?P=fp) \\+= (?P<step>\\d+);[ \\t]*\\n[ \\t]*(?P<w2>@IDENT@) = \\*(?P=fp);[ \\t]*\\n[ \\t]*(?P=nv) = (?P=w2) (?P=op) (?P=bit);[ \\t]*\\n[ \\t]*\\} while \\((?P=w2) & (?P=mask)\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=p)|(?P=q)|(?P=fp)|(?P=w)|(?P=w2)|(?P=nv))\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "s",
+            "op": ">",
+            "than": "off"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "void \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "fp",
+            "type": "(?:s32|u32) \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        }
+      ],
+      "declare_above": "typedef struct { u8 pad0[0x{=off:X}]; {t} flags; u8 pad1[0x{=s - off - 4:X}]; } __repair_walk_{=s:X}_{=off:X};",
+      "declare": "__repair_walk_{=s:X}_{=off:X} *__walk_{p};",
+      "replace": "{lead}__walk_{p} = {base};\n{mid}{lead}do {\n{lead}    __walk_{p}--;\n{lead}} while (__walk_{p}->flags & {mask});\n{lead}__walk_{p}++;\n{lead}while (__walk_{p}->flags & {mask}) {\n{lead}    __walk_{p}->flags {op}= {bit};\n{lead}    __walk_{p}++;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_backward_forward_flag_walk_record_while"
+  }
+}
