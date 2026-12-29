@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_two_goto_tails_nested_arms",
+  "description": "m2c's draft of two nested `if`/`else` pairs whose four arms end in two shared tails, reached by crossed gotos: `if (A) { if (B) { v = E1; goto L1; } w = E2; goto L2; } if (C) { v = E3; L1: X = v; T; } else { w = E4; L2: Y = w; }`. Written out as the source has it, `if (A) { if (B) { X = E1; T; } else { Y = E2; } } else if (C) { X = E3; T; } else { Y = E4; }`: agbcc's cross-jumping merges the equal tails again, but only after every arm got registers of its own, where m2c's shared locals tie them together. T is any statements without a `goto`. A 98-instruction GBA path walker that flips two direction fields at either end of its path (agbcc -mthumb-interwork -O2). After thumb_byte_field_flip_bitfield: 625 -> 0; without it the draft goes 3010 -> 3105, so the flips come first.",
+  "families": [
+    "m2c_two_goto_tails_nested_arms"
+  ],
+  "archs": [
+    "arm",
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if (?P<a>\\([^\\n]+\\)) \\{[ \\t]*\\n[ \\t]*if (?P<b>\\([^\\n]+\\)) \\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<e1>[^;{}]+);[ \\t]*\\n[ \\t]*goto (?P<g1>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = (?P<e2>[^;{}]+);[ \\t]*\\n[ \\t]*goto (?P<g2>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if (?P<c>\\([^\\n]+\\)) \\{[ \\t]*\\n[ \\t]*(?P=v) = (?P<e3>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=g1):[ \\t]*\\n[ \\t]*(?P<x>[^;{}=\\n]+) = (?P=v);[ \\t]*\\n(?P<t>@BODY@)\\} else \\{[ \\t]*\\n[ \\t]*(?P=w) = (?P<e4>[^;{}]+);[ \\t]*\\n[ \\t]*(?P=g2):[ \\t]*\\n[ \\t]*(?P<y>[^;{}=\\n]+) = (?P=w);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=w)|(?P=g1)|(?P=g2))\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g1",
+            "from": [
+              "g2"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "goto"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "w"
+      ],
+      "replace": "{l}if {a} {\n{l}    if {b} {\n{l}        {x} = {e1};\n{t}} else {\n{l}        {y} = {e2};\n{l}    }\n{l}} else if {c} {\n{l}    {x} = {e3};\n{t}} else {\n{l}    {y} = {e4};\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_goto_tails_nested_arms"
+  }
+}
