@@ -155,6 +155,79 @@ fn second_names(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
     result
 }
 
+/// A ROM address has two symbol names, `D_9BB820` and `D_009BB820`: gcc's cse sees two symbols and builds the address again
+/// where it would have kept it in a saved register over a call. Where the target builds it twice (`addiu %lo` of either name),
+/// the uses past the first call after its first use take the other name; all such addresses at once, then each alone.
+/// Case: a KMC GCC 2.7.2 N64 scene loader, three segment ends that are the next segment's start.
+fn padded_names(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let body = slice(clean, part.opening, part.end);
+    let mut low: Vec<Text> = vec![];
+    for hit in finditer(&re(r"\bD_(?:00)?([0-9A-Fa-f]{6})\b"), body, 0, body.len()) {
+        let digits = group(body, &hit, 1).to_vec();
+        if !low.contains(&digits) {
+            low.push(digits);
+        }
+    }
+    let call = re(r"\b(?!(?:if|while|for|switch|sizeof|return)\b)[A-Za-z_]\w*[ \t]*\(");
+    let mut per_address: Vec<Vec<Edit>> = vec![];
+    for digits in low {
+        let digits: String = digits.iter().collect();
+        let names = [format!("D_{digits}"), format!("D_00{digits}")];
+        let built = re(&format!(r"\baddiu\b[^\n]*%lo\(D_(?:00)?{digits}\)"));
+        if built.find_all(asm).len() < 2 {
+            continue;
+        }
+        let mut uses: Vec<(usize, usize, usize)> = vec![];
+        for (which, symbol) in names.iter().enumerate() {
+            uses.extend(plain_uses(clean, &part, &cs(symbol)).into_iter().map(|(a, b)| (a, b, which)));
+        }
+        uses.sort();
+        let Some(&(_, first_end, first)) = uses.first() else { continue };
+        let Some(found) = call.search(slice(clean, first_end, part.end), 0) else { continue };
+        let after_call = first_end + found[1].unwrap();
+        let Some(split) = (after_call..part.end.min(clean.len())).find(|&i| clean[i] == ';') else { continue };
+        if !uses.iter().any(|u| u.0 > split) {
+            continue;
+        }
+        let mut edits: Vec<Edit> = uses
+            .iter()
+            .filter_map(|&(a, b, which)| {
+                let want = if a > split { 1 - first } else { first };
+                (which != want).then(|| (a, b, cs(&names[want])))
+            })
+            .collect();
+        if edits.is_empty() {
+            continue;
+        }
+        // the other name is declared beside the one the source declares, with its type
+        let other = 1 - first;
+        let declaration = |symbol: &str| {
+            re_m(&format!(r"^[ \t]*extern\b[^;\n]*?\b(?P<name>{symbol})\b[^;\n]*;[ \t]*\n")).search(clean, 0)
+        };
+        if declaration(&names[other]).is_none() {
+            let Some(line) = declaration(&names[first]) else { continue };
+            let (from, to) = (line[0].unwrap(), line[1].unwrap());
+            let (at, end) = (line[2].unwrap(), line[3].unwrap());
+            let text = [slice(source, from, at), &cs(&names[other])[..], slice(source, end, to)].concat();
+            edits.push((to, to, text));
+        }
+        per_address.push(edits);
+    }
+    let child = |edits: Vec<Edit>| {
+        let mut edits = edits;
+        edits.sort_by_key(|e| (e.0, e.1));
+        (cs("address_second_name"), edit(source, &edits))
+    };
+    let mut out = vec![];
+    if per_address.len() > 1 {
+        out.push(child(per_address.concat()));
+    }
+    out.extend(per_address.into_iter().take(LIMIT - 1).map(child));
+    out
+}
+
 /// `_offset_variants(source, name, header='', asm='')`.
 fn offset_variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
@@ -236,7 +309,8 @@ fn offset_variants(source: &[char], name: &[char], header: &[char], asm: &[char]
 
 /// `variants(source, name, header='', asm='')`.
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
-    let mut out = offset_variants(source, name, header, asm);
+    let mut out = padded_names(source, name, asm);
+    out.extend(offset_variants(source, name, header, asm));
     out.extend(second_names(source, name, asm));
     out
 }
@@ -252,6 +326,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rom_address_built_twice_takes_its_other_name_after_the_call() {
+        let source = "extern char D_9BB820[];\nvoid f(void) {\n    g(D_9BB820 - 4);\n    h(1);\n    g(D_9BB820 + 4);\n}\n";
+        let asm = "addiu $a0, $s0, %lo(D_9BB820)\naddiu $a0, $a0, %lo(D_009BB820)\n";
+        let got = padded_names(&cs(source), &cs("f"), &cs(asm));
+        assert_eq!(got.len(), 1);
+        let text: String = got[0].1.iter().collect();
+        assert_eq!(text, "extern char D_9BB820[];\nextern char D_009BB820[];\nvoid f(void) {\n    g(D_9BB820 - 4);\n    h(1);\n    g(D_009BB820 + 4);\n}\n");
+        // built once: the register kept it
+        assert!(padded_names(&cs(source), &cs("f"), &cs("addiu $a0, $s0, %lo(D_9BB820)\n")).is_empty());
+    }
 
     #[test]
     fn runs_come_longest_first_without_the_whole() {
