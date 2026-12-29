@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "subtracted_local_assigned_in_difference",
-  "description": "`a = e; d = f(..) - a;` written `d = f(..) - (a = e);` where the call's arguments don't name `a`: the load moves after the call, filling the `jal` delay slot with the store before it (130-instruction N64 function, 60 -> 0).",
+  "description": "`a = p->m[i]; d = f(..) - a;` written `d = f(..) - (a = p->m[i]);` for a local `a`, only where the target loads that member's offset after the `jal` and not between the call before and this one: the callee may write the member, so the order of the read is the target's to say (130-instruction N64 function, 60 -> 0).",
   "families": [
     "subtracted_local_assigned_in_difference"
   ],
@@ -11,16 +11,31 @@
   "order": 63,
   "sites": [
     {
-      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<e>[^;{}()\\n]+);\\n[ \\t]*(?P<d>@IDENT@) = (?P<f>@IDENT@)\\((?P<args>[^;{}()\\n]*)\\) - (?P=a);",
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<p>@IDENT@)->(?P<m>@IDENT@)(?P<i>(?:\\[[ \\t]*@IDENT@[ \\t]*\\])?);\\n[ \\t]*(?P<d>@IDENT@) = (?P<f>@IDENT@)\\((?P<args>(?:(?!\\b(?P=a)\\b)(?:[\\w \\t,.\\[\\]]|->))*)\\) - (?P=a);",
       "where": [
         {
-          "group_lacks": {
-            "group": "args",
-            "word": "{a}"
+          "declared_as": {
+            "group": "a",
+            "type": "u8|s8|u16|s16|u32|s32|char|short|int|unsigned(?: (?:char|short|int))?"
           }
+        },
+        {
+          "body_around": {
+            "lacks": "&[ \\t]*{a}\\b"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "p",
+            "member": "m",
+            "as": "off"
+          }
+        },
+        {
+          "asm_matches": "(?:\\A|^jal [^\\n]+\\n[^\\n]+\\n)(?:(?!jal |, 0x{=off:X}\\()[\\s\\S])*?^jal {f}\\n[^\\n]+\\n(?:(?!jal |j |b)[^\\n]+\\n|)(?:(?!jal |j |b)[^\\n]+\\n|)l(?:w|h|hu|b|bu|wc1) \\$\\w+, 0x{=off:X}\\("
         }
       ],
-      "replace": "{l}{d} = {f}({args}) - ({a} = {e});"
+      "replace": "{l}{d} = {f}({args}) - ({a} = {p}->{m}{i});"
     }
   ],
   "children": {
