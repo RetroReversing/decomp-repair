@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "float_member_value_temp_before_local_store",
+  "description": "A float member computed and stored, then a local stored into a later or earlier member of the same record, `p->a = EXPR; p->b = v;` (m2c's `M2C_FIELD(p, f32 *, K)`, in one-shot loops or not), where the target stores `v` first and the computed value last: the value is put in a temporary inside a doubled one-shot loop, `do { do { float t = EXPR; } while (0); } while (0); p->b = v; p->a = t;` (the temporary declared ahead of the loops in a block of its own). Swapping the two statements alone computes EXPR after the store, and a temporary with no loop takes other registers. The two offsets are different literals off one base, so the stores cannot overlap. Case: a 56-instruction N64 point projection (SN GCC 2.7.2 build 0004 -G0 -mips3 -O1): 20 -> 0 (the statements swapped: 120; a temporary with no loop: 60).",
+  "families": [
+    "float_member_value_temp_before_local_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{\\s*do\\s*\\{\\s*M2C_FIELD\\((?P<base>@IDENT@),\\s*(?:f32|float)\\s*\\*,\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)\\s*=\\s*(?P<expr>[^;{}]*?M2C_FIELD\\([^;{}]+?)\\s*;\\s*\\}\\s*while\\s*\\(0\\);\\s*\\}\\s*while\\s*\\(0\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=base),\\s*(?:f32|float)\\s*\\*,\\s*(?P<j>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)\\s*=\\s*(?P<v>@IDENT@)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "j"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    float value_first;\n{lead}    do { do { value_first = {expr:strip}; } while (0); } while (0);\n{lead}    M2C_FIELD({base}, f32 *, {j}) = {v};\n{lead}    M2C_FIELD({base}, f32 *, {k}) = value_first;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<base>@IDENT@),\\s*(?:f32|float)\\s*\\*,\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)\\s*=\\s*(?P<expr>[^;{}]*?M2C_FIELD\\([^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=base),\\s*(?:f32|float)\\s*\\*,\\s*(?P<j>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)\\s*=\\s*(?P<v>@IDENT@)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "j"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    float value_first;\n{lead}    do { do { value_first = {expr:strip}; } while (0); } while (0);\n{lead}    M2C_FIELD({base}, f32 *, {j}) = {v};\n{lead}    M2C_FIELD({base}, f32 *, {k}) = value_first;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "float_member_value_temp_before_local_store"
+  }
+}
