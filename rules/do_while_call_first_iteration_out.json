@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "do_while_call_first_iteration_out",
+  "description": "A `do { call(); } while (c);` written with its first call ahead (`call(); while (c) { call(); }`), the same calls and tests: KMC GCC 2.7.2 then keeps the first call's address argument in a saved register and reloads it in the loop, as the target does (59-instruction N64 function, 115 -> 0).",
+  "families": [
+    "do_while_call_first_iteration_out"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)do \\{\\n(?P<i>[ \\t]*)(?P<call>@IDENT@\\([^;{}\\n]*\\);)\\n[ \\t]*\\} while (?P<c>\\([^;{}\\n]*\\));",
+      "replace": "{l}{call}\n{l}while {c} {\n{i}{call}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "do_while_call_first_iteration_out"
+  }
+}
