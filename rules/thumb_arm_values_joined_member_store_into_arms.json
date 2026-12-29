@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "thumb_arm_values_joined_member_store_into_arms",
+  "description": "A value each arm of an `if`/`else` leaves in a local, `if (c) { v = 0; p->a = 0; } else { p->a = x; v = y; } p->b = v;`, stored once behind the arms, written as a store at the end of each arm, `if (c) { p->a = 0; p->b = 0; } else { p->a = x; p->b = y; }`, and the local dropped. GCC's jump pass merges the two stores back into one after the join, so the target shows one `str` either way, but an arm's zero is then the register that already holds 0 (`mov r0, r8; str r0, [r4, #0xc]; b; ..; str r0, [r4, #0x10]`), which stays live and takes a high register. The Thumb counterpart of arm_constants_join_store_into_arms, for a member. Case: a GBA sound voice's set-up of 119 instructions (agbcc -mthumb-interwork -O2), after thumb_pointer_global_kept_across_member_stores: 1075 -> 70, then the older families, 0.",
+  "families": [
+    "thumb_arm_values_joined_member_store_into_arms",
+    "thumb_arm_values_joined_member_store_into_arms_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "str",
+        "strh",
+        "strb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>[^;{}\\n]+)\\) \\{\\n(?P<h1>(?:(?!\\b(?:if|for|while|do|switch|goto|return|break|continue)\\b|^(?P=lead)\\})[\\s\\S])*?)^(?P<in>[ \\t]*)(?P<v>@IDENT@) = (?P<a>[^;{}=]+);[ \\t]*\\n(?P<t1>(?:(?!\\b(?:if|for|while|do|switch|goto|return|break|continue)\\b|^(?P=lead)\\})[\\s\\S])*?)^(?P=lead)\\} else \\{\\n(?P<h2>(?:(?!\\b(?:if|for|while|do|switch|goto|return|break|continue)\\b|^(?P=lead)\\})[\\s\\S])*?)^[ \\t]*(?P=v) = (?P<b>[^;{}=]+);[ \\t]*\\n(?P<t2>(?:(?!\\b(?:if|for|while|do|switch|goto|return|break|continue)\\b|^(?P=lead)\\})[\\s\\S])*?)^(?P=lead)\\}\\n(?P=lead)(?P<lhs>[^\\n=]*(?:->|\\()[^\\n=]*) = (?P=v);",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "t1",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t2",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}) {\n{h1}{t1}{in}{lhs} = {a};\n{lead}} else {\n{h2}{t2}{in}{lhs} = {b};\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_arm_values_joined_member_store_into_arms",
+    "each": {
+      "family": "thumb_arm_values_joined_member_store_into_arms_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

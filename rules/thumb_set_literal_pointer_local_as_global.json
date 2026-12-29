@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_set_literal_pointer_local_as_global",
+  "description": "A pointer local set to a fixed work-RAM address in a statement of its own (`ga = (s32 *)0x030053F0;`) and used only as `*ga`, written as the global itself (`extern s32 D_030053F0;`, `gc = D_030053F0; .. D_030053F0 += n;`). agbcc then loads the address again for a use after a loop instead of keeping or choosing a register for the pointer. thumb_literal_pointer_locals_as_globals takes the pointer set in its declaration. Case: a GBA sprite routine (agbcc -mthumb-interwork -O2, 198 instructions) after thumb_sprite_attribute_updates_as_record_fields: 1005 -> 685; then thumb_byte_cursor_countdown_as_running_index, 5, and two u16 locals as s16, 0.",
+  "families": [
+    "thumb_set_literal_pointer_local_as_global"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = \\((?P<t>[us](?:8|16|32)) \\*\\) ?0x(?P<a>0[23][0-9A-Fa-f]{6});[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[us](?:8|16|32) \\*"
+          }
+        }
+      ],
+      "replace": "",
+      "declare_above": "extern {t} D_{a};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w\\])])(?<![\\w\\])] )\\*{p}\\b(?!\\s*(?:\\+\\+|--|\\[|\\(|\\.|->))",
+          "replace": "D_{a}"
+        }
+      ],
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_set_literal_pointer_local_as_global"
+  }
+}

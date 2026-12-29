@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_if_else_store_to_ternary",
-  "description": "A variable stored in both arms of an `if`/`else` (`if (c) { G = a; } else { G = b; }`), or stepped in one and set in the other (`if (c) { v--; } else { v = k; }`), written as one conditional store, `G = (c) ? a : b;` / `v = (c) ? v - 1 : k;`. Same stores on every path. old_agbcc -O2 then makes one value and one store after the join, so a global's address is taken once and hoisted out of the loop, and a narrow local is updated without an extra copy. Case: a GBA save routine: the magic word stored each retry pass, 3677 -> 865, and the retry countdown, 865 -> 0.",
+  "description": "A variable stored in both arms of an `if`/`else` (`if (c) { G = a; } else { G = b; }`), or stepped in one and set in the other (`if (c) { v--; } else { v = k; }`), written as one conditional store, `G = (c) ? a : b;` / `v = (c) ? v - 1 : k;`. Same stores on every path. old_agbcc -O2 then makes one value and one store after the join, so a global's address is taken once and hoisted out of the loop, and a narrow local is updated without an extra copy. Case: a GBA save routine: the magic word stored each retry pass, 3677 -> 865, and the retry countdown, 865 -> 0. The same for a record's member (`p->f`, `t[i].f`): agbcc -O2 leaves each arm's value in one register and stores once at the join, where the two stores are written out in both arms. A GBA sound voice's set-up (`v->rev = r->on != 0 ? G->rev : 0;`, agbcc -mthumb-interwork -O2): 245 -> 0.",
   "families": [
     "arm_if_else_store_to_ternary",
     "arm_if_else_store_to_ternary_one"
@@ -26,6 +26,14 @@
     {
       "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\n\\s*(?P<var>@IDENT@)--\\s*;\\s*else\\s+(?P=var)\\s*=(?!=)\\s*(?P<k>-?\\w+)\\s*;",
       "replace": "{lead}{var} = ({cond:strip}) ? {var} - 1 : {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{\\s*(?P<lhs>@IDENT@(?:\\[\\w+\\])?(?:->|\\.)@IDENT@)\\s*=(?!=)\\s*(?P<a>[^;{}=?:,\\n]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=lhs)\\s*=(?!=)\\s*(?P<b>[^;{}=?:,\\n]+?)\\s*;\\s*\\}",
+      "replace": "{lead}{lhs} = ({cond:strip}) ? {a:strip} : {b:strip};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\n\\s*(?P<lhs>@IDENT@(?:\\[\\w+\\])?(?:->|\\.)@IDENT@)\\s*=(?!=)\\s*(?P<a>[^;{}=?:,\\n]+?)\\s*;\\s*else\\s+(?P=lhs)\\s*=(?!=)\\s*(?P<b>[^;{}=?:,\\n]+?)\\s*;",
+      "replace": "{lead}{lhs} = ({cond:strip}) ? {a:strip} : {b:strip};"
     }
   ],
   "children": {
