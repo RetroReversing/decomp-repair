@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "equality_flag_local_s16",
+  "families": [
+    "equality_flag_local_s16"
+  ],
+  "description": "A local declared `s32` or `int` that is set from an equality test (`on = p->kind == 1;`) declared `s16` instead. SN GCC then moves the value into a second register after the `sltiu` and copies it again for each inline helper that takes it (`move $v0,$s4; beqz $v0`, `move $a3,$s4` in a branch's delay slot), which an s32 local never makes. Case: a 267-instruction N64 event switch with static inline flag helpers (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64), 2185 -> 125, then 0 with static_helper_opened.",
+  "archs": [
+    "mips"
+  ],
+  "order": 900,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|int)(?P<gap>[ \\t]+)(?P<v>@IDENT@);(?P<mid>[\\s\\S]*?\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?:->|[^;={}<>!&|?])+[!=]=(?:->|[^;={}<>!&|?])+;)",
+      "replace": "{lead}s16{gap}{v};{mid}"
+    }
+  ],
+  "children": {
+    "all": "equality_flag_local_s16",
+    "each": {
+      "family": "equality_flag_local_s16",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
