@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "inline_boolean_flag_parameters_narrowed",
+  "description": "A comparison's 0 or 1 handed through two static inline helpers' last parameter: narrow the outer flag parameter to s8 and the inner one to u8, which gives the flag the second copy the target keeps. Only when the flag is set by == or != and each helper is called that once, so the values pass unchanged.",
+  "families": [
+    "inline_boolean_flag_parameters_narrowed"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<call>\\b(?P<outer>@IDENT@)\\s*\\((?:[^;{}()]|@PARENS@)*,\\s*(?P<on>@IDENT@)\\s*\\)\\s*;)(?![\\s\\S]*\\b(?P=outer)\\s*\\()",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b(?:s32|int)\\s+{on}\\s*=\\s*[^;=?&|]+(?:==|!=)[^;=?&|]+;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{outer}\\s*\\("
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "&\\s*{on}\\b|(?:\\+\\+|--)\\s*{on}\\b|\\b{on}\\s*(?:\\+\\+|--|<<=|>>=|[-+*/%|&^]=)"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "^[ \\t]*{on}\\s*=(?!=)"
+          }
+        }
+      ],
+      "replace": "{call}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "(?P<lead>\\bstatic\\s+(?:inline|__inline__|__inline)\\s+void\\s+@SAME:outer@\\s*\\((?:[^()]*,)?\\s*)s32(?P<rest>\\s+(?P<flag>@IDENT@)\\s*\\))(?=\\s*\\{)",
+      "in": "declarations",
+      "replace": "{lead}s8{rest}"
+    },
+    {
+      "match": "(?P<lead>\\bstatic\\s+(?:inline|__inline__|__inline)\\s+void\\s+(?P<inner>@IDENT@)\\s*\\((?:[^()]*,)?\\s*)s32(?P<rest>\\s+(?P<got>@IDENT@)\\s*\\))(?=\\s*\\{[\\s\\S]*?\\b(?P=inner)\\s*\\((?:[^;{}()]|@PARENS@)*,\\s*@SAME:flag@\\s*\\)\\s*;)(?![\\s\\S]*\\b(?P=inner)\\s*\\([\\s\\S]*\\b(?P=inner)\\s*\\()",
+      "in": "declarations",
+      "replace": "{lead}u8{rest}"
+    },
+    {
+      "match": "(?P<open>\\{)(?![\\s\\S]*\\b@SAME:inner@\\s*\\()",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\{"
+          }
+        }
+      ],
+      "replace": "{open}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "inline_boolean_flag_parameters_narrowed",
+    "require_all_sites": true
+  }
+}
