@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "member_const_store_before_null_check",
+  "description": "Hoist a constant member store out of a sibling-field null check (`if (p->a != NULL) { p->b = K; ... }` -> `p->b = K; if (p->a != NULL) { ... }`) so MIPS GCC can fill the `beqz` delay slot with the store when `p` is already non-NULL. Verified on a 633-instruction N64 enemy state machine (KMC GCC 2.7.2 -O2): 285 -> 0.",
+  "families": [
+    "member_const_store_before_null_check",
+    "member_const_store_before_null_check_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<base>@IDENT@)->(?P<guard>@IDENT@)[ \\t]*!=[ \\t]*NULL\\)[ \\t]*\\{[ \\t]*\\n(?P<inner>[ \\t]*)(?P=base)->(?P<field>@IDENT@)[ \\t]*=[ \\t]*(?P<val>-?(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "field",
+            "from": [
+              "guard"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{base}->{field} = {val};\n{lead}if ({base}->{guard} != NULL) {\n"
+    }
+  ],
+  "children": {
+    "all": "member_const_store_before_null_check",
+    "each": {
+      "family": "member_const_store_before_null_check_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

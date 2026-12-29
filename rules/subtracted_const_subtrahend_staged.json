@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "subtracted_const_subtrahend_staged",
+  "description": "Stage a subtracted constant difference (`d = a - (b - K);`) into a block-local `s32` (`{ s32 rhs_ = b - K; d = a - rhs_; }`) so MIPS GCC 2.7.2 does not fold `a - (b - K)` into `(a + K) - b` when the target subtracts K from b before `subu`. Verified on a 633-instruction N64 enemy state machine (KMC GCC 2.7.2 -O2): 150 -> 0.",
+  "families": [
+    "subtracted_const_subtrahend_staged",
+    "subtracted_const_subtrahend_staged_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>[A-Za-z_][A-Za-z0-9_.>-]*)[ \\t]*=[ \\t]*(?P<a>[A-Za-z_][A-Za-z0-9_.>-]*)[ \\t]*-[ \\t]*\\((?P<b>[A-Za-z_][A-Za-z0-9_.>-]*)[ \\t]*-[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, -{k}$"
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 rhs_ = {b} - {k}; {d} = {a} - rhs_; }"
+    }
+  ],
+  "children": {
+    "all": "subtracted_const_subtrahend_staged",
+    "each": {
+      "family": "subtracted_const_subtrahend_staged_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
