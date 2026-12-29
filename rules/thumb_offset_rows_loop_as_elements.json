@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_offset_rows_loop_as_elements",
+  "description": "A loop over an array of records inside a parameter's record, drafted with one byte offset local and a walked base for each field (`p = (u8 *) d + 0x14; do { s32 off = i * 0x18; if (*(s32 *)(p + off) != 0) { ..; if (c && ((q = d + 0x18, t = *(s32 *)(q + off), r = d + 0x1C, t != 0) || *(s32 *)(r + off) != 0)) { a = 1; b = (X - t) >> 8; .. f(.., a, b, c); } else { .. } } } while (..)`), written with each field as a member of an array element at every use and the call's arguments in the call. agbcc makes the row sum (`lsls r0, r4, #1; adds r1, r0, r4; lsls r2, r1, #3`) and the table base in a slot of its own only for a member of an element: the byte sum `*(s32 *)((u8 *) d + 0x18 + i * 0x18)`, a cast row pointer and the bases as locals all scored worse than the draft (5697, 5568, 4479 against 2417), this 10.",
+  "families": [
+    "offset_rows_loop_elements"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "muls",
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P<d>@IDENT@)\\s*\\+\\s*(?P<b0>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*do\\s*\\{\\s*s32\\s*(?P<off>@IDENT@)\\s*=\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*if\\s*\\(\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\+\\s*(?P=off)\\s*\\)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P<head>[^;{}]*;)\\s*if\\s*\\(\\s*(?P<ne>[^;{}?]*?)\\s*&&\\s*\\(\\s*\\(\\s*(?P<q>@IDENT@)\\s*=\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*(?P<b1>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*,\\s*(?P<t>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P=q)\\s*\\+\\s*(?P=off)\\s*\\)\\s*,\\s*(?P<r>@IDENT@)\\s*=\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*(?P<b2>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*,\\s*(?P=t)\\s*!=\\s*0\\s*\\)\\s*\\|\\|\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P=r)\\s*\\+\\s*(?P=off)\\s*\\)\\s*!=\\s*0\\s*\\)\\s*\\)\\s*\\{\\s*(?P<s0>@IDENT@)\\s*=\\s*(?P<v0>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*(?P<s1>@IDENT@)\\s*=\\s*\\(\\s*(?P<x>[^;{}]*?)\\s*-\\s*(?P=t)\\s*\\)\\s*>>\\s*(?P<sh>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*(?P<s2>@IDENT@)\\s*=\\s*\\(\\s*(?P<y>[^;{}]*?)\\s*-\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P=r)\\s*\\+\\s*(?P=off)\\s*\\)\\s*\\)\\s*>>\\s*(?P=sh)\\s*;\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P<a>[^;{}]*?)\\s*,\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\+\\s*(?P=off)\\s*\\)\\s*,\\s*(?P<z>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*,\\s*(?P=s0)\\s*,\\s*(?P=s1)\\s*,\\s*(?P=s2)\\s*\\)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=s0)\\s*=\\s*(?P<w0>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*(?P=s1)\\s*=\\s*(?P<w1>@IDENT@)\\s*;\\s*(?P=s2)\\s*=\\s*(?P<w2>@IDENT@)\\s*;\\s*(?P=f)\\s*\\(\\s*(?P=a)\\s*,\\s*\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*u8\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\+\\s*(?P=off)\\s*\\)\\s*,\\s*(?P=z)\\s*,\\s*(?P=s0)\\s*,\\s*(?P=s1)\\s*,\\s*(?P=s2)\\s*\\)\\s*;\\s*\\}\\s*\\}\\s*(?P=i)\\s*\\+=\\s*1\\s*;\\s*\\}\\s*while\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*(?P=i)\\s*<=\\s*(?P<n>(?:0[xX][0-9a-fA-F]+|[0-9]+))U?\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "p",
+              "q",
+              "r",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{lead}    if (((struct { u8 pad[{b0}]; struct { s32 m; u8 rest[{k} - 4]; } e[1]; } *) {d})->e[{i}].m != 0) {\n{lead}        {head}\n{lead}        if ({ne} && (((struct { u8 pad[{b1}]; struct { s32 m; u8 rest[{k} - 4]; } e[1]; } *) {d})->e[{i}].m != 0 || ((struct { u8 pad[{b2}]; struct { s32 m; u8 rest[{k} - 4]; } e[1]; } *) {d})->e[{i}].m != 0)) {\n{lead}            {f}({a}, ((struct { u8 pad[{b0}]; struct { s32 m; u8 rest[{k} - 4]; } e[1]; } *) {d})->e[{i}].m, {z}, {v0}, ({x} - ((struct { u8 pad[{b1}]; struct { s32 m; u8 rest[{k} - 4]; } e[1]; } *) {d})->e[{i}].m) >> {sh}, ({y} - ((struct { u8 pad[{b2}]; struct { s32 m; u8 rest[{k} - 4]; } e[1]; } *) {d})->e[{i}].m) >> {sh});\n{lead}        } else {\n{lead}            {f}({a}, ((struct { u8 pad[{b0}]; struct { s32 m; u8 rest[{k} - 4]; } e[1]; } *) {d})->e[{i}].m, {z}, {w0}, {w1}, {w2});\n{lead}        }\n{lead}    }\n{lead}    {i} += 1;\n{lead}} while ((u32) {i} <= {n});"
+    }
+  ],
+  "children": {
+    "all": "offset_rows_loop_elements"
+  }
+}

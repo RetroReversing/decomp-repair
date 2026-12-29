@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "thumb_field_wrap_and_axis_length",
+  "description": "Two shapes of one GBA collision response that only pay off together. A field wrapped into a range through a local that is read twice and never needed, `q = F; if (q < 0) { F = q + A; } q = F; if (q > B) { F = q - C; }`, written on the field itself, `if (F < 0) { F += A; } if (F > B) { F -= C; }`: agbcc then keeps the address it built for the read and stores through it. And a length taken from the one component that is not zero, `if (x != 0) { if (y != 0) { len = f(..); } else { len = x; } } else { len = y; }`, written as `if (x != 0 && y != 0) { len = f(..); } else { if (x == 0) { len = y; } if (y == 0) { len = x; } }`: the target copies y, compares y (not the copy) and falls into the copy of x (`adds r2, r4, #0; cmp r4, #0; bne; adds r2, r5, #0`). Each alone scored worse on the function it came from (2260 -> 3120 and 2950), together 1900, and the RAM globals named as externs then give 0.",
+  "families": [
+    "field_wrap_axis_length",
+    "field_wrap_axis_length_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bge",
+        "blt",
+        "ble",
+        "bgt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<f>(?:\\*\\s*\\(\\s*@IDENT@\\s*\\*+\\s*\\)\\s*\\(\\s*\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\+\\s*(?:0[xX][0-9a-fA-F]+|[0-9]+)\\s*\\)|@IDENT@\\s*->\\s*@IDENT@))\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=f)\\s*=\\s*(?P=t)\\s*\\+\\s*(?P<a>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}\\s*(?P=t)\\s*=\\s*(?P=f)\\s*;\\s*if\\s*\\(\\s*(?P=t)\\s*>\\s*(?P<b>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*\\)\\s*\\{\\s*(?P=f)\\s*=\\s*(?P=t)\\s*-\\s*(?P<c>(?:0[xX][0-9a-fA-F]+|[0-9]+))\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({f} < 0) {\n{lead}    {f} += {a};\n{lead}}\n{lead}if ({f} > {b}) {\n{lead}    {f} -= {c};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P<y>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{(?P<pre>(?:\\s*@IDENT@\\s*=\\s*@IDENT@\\s*;)?)\\s*(?P<l>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\s*\\([^;{}]*\\))\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=l)\\s*=\\s*(?P=x)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=l)\\s*=\\s*(?P=y)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y",
+              "l"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "l"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({x} != 0 && {y} != 0) {{pre}\n{lead}    {l} = {call};\n{lead}} else {\n{lead}    if ({x} == 0) {\n{lead}        {l} = {y};\n{lead}    }\n{lead}    if ({y} == 0) {\n{lead}        {l} = {x};\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "field_wrap_axis_length",
+    "each": {
+      "family": "field_wrap_axis_length_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
