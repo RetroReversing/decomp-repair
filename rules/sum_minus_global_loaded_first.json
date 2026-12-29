@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "sum_minus_global_loaded_first",
+  "families": [
+    "sum_minus_global_loaded_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "v = (v + k) - g; with g read into a local before v steps. In one expression the compiler folds the constant into the global (g - k), where the target adds k to the value and then subtracts the loaded word. Integers only, and the same value: the two statements are the same sum in order.",
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?P=v)\\s*\\+\\s*(?P<k>\\d+)\\s*\\)\\s*-\\s*(?P<g>@IDENT@)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), (?:0x)?{k}\\n(?:nop\\n)?subu (?P=r), (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}__less = {g};\n{lead}{v} += {k};\n{lead}{v} -= __less;",
+      "declare": "s32 __less;"
+    }
+  ],
+  "children": {
+    "all": "sum_minus_global_loaded_first"
+  }
+}
