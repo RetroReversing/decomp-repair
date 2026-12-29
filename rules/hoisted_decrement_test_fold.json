@@ -11,11 +11,35 @@
   "order": 63,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<f>(?:M2C_FIELD\\([^()\\n]+\\)|[A-Za-z_][\\w.>\\[\\]-]*?))[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P<mid>(?![^;\\n]*\\b(?P=t)\\b)(?![^;\\n]*(?P=f))(?P=lead)[^;{}\\n]+;[ \\t]*\\n)(?P=lead)(?P=f)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>==|!=|<|>=)[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<f>(?P<b>(?:@IDENT@(?:\\[[^\\[\\]\\n;]*\\])?(?:(?:->|\\.)@IDENT@(?:\\[[^\\[\\]\\n;]*\\])?)?))(?P<a>->|\\.)(?P<m>@IDENT@))[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P<mid>(?![^;\\n]*\\b(?P=t)\\b)(?P=lead)(?P=b)(?P=a)(?!(?P=m)\\b)@IDENT@[ \\t]*=(?!=)(?![^;\\n]*(?:\\b@IDENT@[ \\t]*\\(|\\+\\+|--|[^=!<>]=[^=]|\\b(?P=t)\\b))[^;{}\\n]+;[ \\t]*\\n)(?P=lead)(?P=f)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>==|!=)[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:u8|s8|u16|s16|char|short)[ \\t]+{t}\\b"
+          }
+        }
+      ],
       "replace": "{mid}{lead}if (--{f} {op} 0)"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<f>(?:M2C_FIELD\\([^()\\n]+\\)|[A-Za-z_][\\w.>\\[\\]-]*?))[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=lead)(?P=f)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>==|!=|<|>=)[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<f>(?:M2C_FIELD\\([^()\\n]+\\)|[A-Za-z_][\\w.>\\[\\]-]*?))[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=lead)(?P=f)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>==|!=)[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\b(?P=t)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:u8|s8|u16|s16|char|short)[ \\t]+{t}\\b"
+          }
+        }
+      ],
       "replace": "{lead}if (--{f} {op} 0)"
     },
     {
@@ -49,5 +73,5 @@
       "max": 7
     }
   },
-  "description": " A step written as its own statement just above the `if` that tests the value (`x--; if (x != 0)`, `x += 1; if (x < 4)`) is the step in the test (`if (--x != 0)`), which KMC GCC 2.7.2 tests before it writes the variable's register (25-instruction N64 function, 165 -> 0). Never where the function says `volatile`."
+  "description": " A step written as its own statement just above the `if` that tests the value (`x--; if (x != 0)`, `x += 1; if (x < 4)`) is the step in the test (`if (--x != 0)`), which KMC GCC 2.7.2 tests before it writes the variable's register (25-instruction N64 function, 165 -> 0). Never where the function says `volatile`. The temporary's form is folded past a middle statement only when that is a plain store to another member of the same record as the counter (no call, no step), which cannot change the counter; only for `==`/`!=` 0 and a temporary no narrower than int, so no truncation is dropped."
 }
