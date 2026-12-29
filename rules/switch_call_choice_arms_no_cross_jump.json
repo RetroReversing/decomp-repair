@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "switch_call_choice_arms_no_cross_jump",
+  "description": "Rewrites a switch's call-choice branches together into uniform `if (x == k) { f(a, ...); } else { f(b, ...); }` and two-value `switch (x) { case k1: case k2: f(a, ...); break; default: f(b, ...); break; }` forms (also splitting `v = b; if (x == k) { v = a; } f(v, ...);` into the two calls and flipping `if (x != k)`). In KMC GCC 2.7.2 -O2, `jump.c` skips `jump_chain` cross-jumping when the shared tail's target label is freshly created during `jump2` (`INSN_UID(label) >= max_uid`), so splitting a late single-call case's argument temp into two calls keeps sibling cases from cross-jumping each other's argument loads and delay slots. Case: tarzan `func_801622B8` (284 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), **275 -> 45** (99.8% match, all 4 cases together; individual edits are worse).",
+  "families": [
+    "switch_call_choice_arms_no_cross_jump"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 642,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    },
+    {
+      "asm_has": [
+        "bne",
+        "bnel",
+        "beq",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<b>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;\\s*if[ \\t]*\\((?P<c>[^;{}()]+)\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<a>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;\\s*\\}\\s*(?P<f>@IDENT@)\\([ \\t]*(?P=v)(?P<rest>(?:[ \\t]*,[^;{}()\\n]*)?)\\)[ \\t]*;",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {f}({a}{rest});\n{lead}} else {\n{lead}    {f}({b}{rest});\n{lead}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<x>@IDENT@)[ \\t]*==[ \\t]*(?P<k1>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*\\{\\s*(?P<a>(?P<f>@IDENT@)\\([ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)(?:[ \\t]*,[^;{}()\\n]*)?\\)[ \\t]*;)\\s*\\}[ \\t]*else[ \\t]*if[ \\t]*\\((?P=x)[ \\t]*!=[ \\t]*(?P<k2>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*\\{\\s*(?P<b>(?P=f)\\([ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)(?:[ \\t]*,[^;{}()\\n]*)?\\)[ \\t]*;)\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=a)\\s*\\}",
+      "replace": "{lead}switch ({x}) { case {k1}: case {k2}: {a} break; default: {b} break; }"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<x>@IDENT@)[ \\t]*!=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\)[ \\t]*\\{\\s*(?P<a>(?P<f>@IDENT@)\\([ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)(?:[ \\t]*,[^;{}()\\n]*)?\\)[ \\t]*;)\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P<b>(?P=f)\\([ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)(?:[ \\t]*,[^;{}()\\n]*)?\\)[ \\t]*;)\\s*\\}",
+      "replace": "{lead}if ({x} == {k}) { {b} } else { {a} }"
+    }
+  ],
+  "children": {
+    "all": "switch_call_choice_arms_no_cross_jump"
+  }
+}
