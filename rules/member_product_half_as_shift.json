@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "member_product_half_as_shift",
+  "description": "Half of a product of two members written as a division, `p->h * p->w / 2`, where the target shifts the product with no rounding (`mflo $v0; .. sra $v0, $v0, 1` with no `srl 31; addu` between): `((p->h * p->w) >> 1)`. Case: an N64 racing game's palette swap over 4-bit image records (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 175 instructions): 200 -> 0.",
+  "families": [
+    "member_product_half_as_shift",
+    "member_product_half_as_shift_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<a>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*\\*[ \\t]*(?P<b>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*/[ \\t]*2(?=[ \\t]*[;)])",
+      "where": [
+        {
+          "asm_matches": "^mflo (?P<r>\\$\\w+)\\n(?:(?!srl|addu|j|b)[^\\n]*\\n)?(?:(?!srl|addu|j|b)[^\\n]*\\n)?(?:(?!srl|addu|j|b)[^\\n]*\\n)?sra \\$\\w+, (?P=r), 1$"
+        }
+      ],
+      "replace": "(({a} * {b}) >> 1)"
+    }
+  ],
+  "children": {
+    "all": "member_product_half_as_shift",
+    "each": {
+      "family": "member_product_half_as_shift_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

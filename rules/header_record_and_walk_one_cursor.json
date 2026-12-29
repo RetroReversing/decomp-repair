@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "header_record_and_walk_one_cursor",
+  "description": "A header record's pointer read for a count and then a byte cursor taken from one of its members for a walk, `Bank *b = E; .. if (i >= b->count) ..; cur = (u8 *) b->items; while (..) cur += ..;`, held in one byte cursor: `u8 *cur = (u8 *) (E); .. ((Bank *) cur)->count ..; cur = (u8 *) ((Bank *) cur)->items;`. With two locals the header's pointer gets a caller-saved register and the step copies it (`lw $a3; .. addiu $s0, $a3, 8`) where the target steps one saved register (`lw $s0; .. addiu $s0, $s0, 8`). Case: an N64 racing game's palette swap over packed image records (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 175 instructions): 15 -> 0.",
+  "families": [
+    "header_record_and_walk_one_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>@IDENT@) \\*(?P<b>@IDENT@) = (?P<e>[^;=]+);(?=[\\s\\S]*?^[ \\t]*(?P<cur>@IDENT@) = \\(u8 \\*\\) ?(?P=b)->@IDENT@;(?![\\s\\S]*\\b(?P=b)\\b))",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), (?P=r), "
+        }
+      ],
+      "replace": "{lead}u8 *{cur} = (u8 *) ({e});"
+    },
+    {
+      "match": "^[ \\t]*u8 \\*@SAME:cur@;\\n",
+      "required": true,
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:b@->",
+      "required": true,
+      "replace": "(({same:type} *) {same:cur})->"
+    }
+  ],
+  "children": {
+    "all": "header_record_and_walk_one_cursor"
+  }
+}
