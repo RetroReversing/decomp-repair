@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "byte_nibble_mask_to_bitfield",
+  "description": "Rewrite a byte low-nibble mask-and-or store `p[0] = (v & 0xF) | (p[0] & 0xFFF0);` (also `0xF0` / `~0xF`, either operand order) as a 4-bit struct bitfield store. On IDO 5.3 -O2 -mips1 this shifts the temporary registers by +1 ($t4..$t7 -> $t5..$t8), closing gt64 func_80044734 (25 -> 0).",
+  "families": [
+    "byte_nibble_mask_to_bitfield"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "andi",
+        "or",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<ptr>@IDENT@)\\[0\\][ \\t]*=[ \\t]*\\((?P<val>[^;{}&]+?)[ \\t]*&[ \\t]*0[xX]0*[Ff]\\)[ \\t]*\\|[ \\t]*\\((?P=ptr)\\[0\\][ \\t]*&[ \\t]*(?:0[xX](?:[Ff][Ff])?[Ff]0|~0[xX]0*[Ff])\\)[ \\t]*;",
+      "replace": "{lead}((__repair_byte_nibble *){ptr})->lo = {val:strip};"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<ptr>@IDENT@)\\[0\\][ \\t]*=[ \\t]*\\((?P<ptr2>@IDENT@)\\[0\\][ \\t]*&[ \\t]*(?:0[xX](?:[Ff][Ff])?[Ff]0|~0[xX]0*[Ff])\\)[ \\t]*\\|[ \\t]*\\((?P<val>[^;{}&]+?)[ \\t]*&[ \\t]*0[xX]0*[Ff]\\)[ \\t]*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "ptr2",
+            "of": [
+              "ptr"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}((__repair_byte_nibble *){ptr})->lo = {val:strip};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_byte_nibble\\b",
+    "text": "typedef struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    u8 hi : 4;\n    u8 lo : 4;\n#else\n    u8 lo : 4;\n    u8 hi : 4;\n#endif\n} __repair_byte_nibble;\n"
+  },
+  "children": {
+    "all": "byte_nibble_mask_to_bitfield"
+  }
+}
