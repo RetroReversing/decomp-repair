@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_field_sub_one_split",
+  "description": "Splits `x = M2C_FIELD(base, s32 *, off) - 1;` (or `u32 *`) into `x = M2C_FIELD(base, s32 *, off);` followed by `x--;`. Under GCC 2.7.2 KMC with `-fno-strength-reduce`, keeping the decrement as its own statement changes scheduling/allocation around the entry count load so the load happens before the global-zeroing stores and `-1` subtraction happens right before the branch. Case: N64 `tarzan` `func_80005188` (577 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -fno-strength-reduce`): `430 -> 370` during the hunt (ablation from matched 0: `315 -> 0`).",
+  "families": [
+    "m2c_field_sub_one_split",
+    "m2c_field_sub_one_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*M2C_FIELD\\s*\\((?P<base>[^,;{}]+?),\\s*(?P<ty>(?:s32|u32|int|unsigned(?:\\s+int)?)\\s*\\*),\\s*(?P<off>[^,;{}]+?)\\)\\s*-\\s*1\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = M2C_FIELD({base:strip}, {ty:strip}, {off:strip});\n{lead}{var}--;"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_sub_one_split",
+    "each": {
+      "family": "m2c_field_sub_one_split_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
