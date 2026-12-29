@@ -545,12 +545,12 @@ fn carriers(f: &Fun, run: &[usize], entries: &[Entry]) -> Vec<(String, String)> 
             continue;
         }
         let body = slice(f.clean, f.opening, f.end);
-        // `i = 59 - i;` before the join is seen by nothing but the run, with no way back and no later text naming `i`
+        // `i = 59 - i;` before the join may only go where it is seen by nothing but the run: no way back to it (the next
+        // round would read the `i` it no longer wrote) and no later text naming `i`
         let itself = entries.iter().any(|e| e.before.iter().any(|&s| assigned(&st(f.code(s)), &name).is_some_and(|v| w.search(&cs(&v), 0).is_some())));
-        let over = itself
-            && !re(r"\b(?:for|while|do|goto)\b").search(body, 0).is_some()
+        let over = !re(r"\b(?:for|while|do|goto)\b").search(body, 0).is_some()
             && run.first().is_some_and(|&first| w.find_all(body).iter().map(|m| f.opening + m[0].unwrap()).all(|a| a < sts[first].start || run.iter().any(|s| inside(a, s))));
-        let alone = over || w.find_all(body).iter().map(|m| (f.opening + m[0].unwrap(), f.opening + m[1].unwrap())).all(|(a, b)| {
+        let alone = if itself { over } else { w.find_all(body).iter().map(|m| (f.opening + m[0].unwrap(), f.opening + m[1].unwrap())).all(|(a, b)| {
             if (decl.0 <= a && a < decl.1) || run.iter().any(|s| inside(a, s)) {
                 return true;
             }
@@ -567,7 +567,7 @@ fn carriers(f: &Fun, run: &[usize], entries: &[Entry]) -> Vec<(String, String)> 
                 let stop = f.clean[b..].iter().position(|&c| c == ';').map_or(b, |p| b + p);
                 w.search(&f.clean[b..stop], 0).is_none()
             }
-        });
+        }) };
         if alone {
             out.push((name, ty));
         }
@@ -576,7 +576,7 @@ fn carriers(f: &Fun, run: &[usize], entries: &[Entry]) -> Vec<(String, String)> 
 }
 
 /// Rewrite one join: its entries get their copy, `extra` are the edits that remove or trim the original.
-fn rewrite(f: &Fun, run: &Run, entries: &[Entry], extra: Vec<Edit>, need_carrier: bool) -> Option<Text> {
+fn rewrite(f: &Fun, run: &Run, entries: &[Entry], extra: Vec<Edit>, need_carrier: bool, ends: bool) -> Option<Text> {
     let all: Vec<(String, String)> = locals(f).into_iter().map(|x| (x.0, x.1)).collect();
     let own: BTreeSet<String> = all.iter().map(|x| x.0.clone()).collect();
     let free = carriers(f, &run.stmts, entries);
@@ -607,7 +607,7 @@ fn rewrite(f: &Fun, run: &Run, entries: &[Entry], extra: Vec<Edit>, need_carrier
             return None;
         }
         carried += carry(&mut items, first, &free, &own);
-        if f.fold && (run.next.is_none() || run.next.is_some_and(|n| f.resolve(n) == Point::End)) {
+        if f.fold && ends {
             carried += fold_ending(&mut items, &all, &own);
         }
         let mut lines: Vec<String> = items.into_iter().map(|i| i.text).collect();
@@ -756,7 +756,8 @@ fn label_join(f: &Fun, label: usize) -> Option<Text> {
         }
         extra.push((sts[label].start, to, vec![]));
     }
-    rewrite(f, &run, &entries, extra, head)
+    let ends = run.next.map_or(true, |n| f.resolve(n) == Point::End);
+    rewrite(f, &run, &entries, extra, head, ends)
 }
 
 /// The ends of `s`'s arms that fall out of it; `None` when an arm has no braces to put a copy in or the last `else` is missing.
@@ -805,6 +806,8 @@ fn if_join(f: &Fun, s: usize, need_carrier: bool, head: bool) -> Option<Text> {
     }
     let mut entries = vec![];
     arm_ends(f, s, &mut entries)?;
+    // only a copy that ends the function may drop a store the path reads once: what stays joined behind it can read it
+    let ends = !head && run.next.map_or(true, |n| f.resolve(n) == Point::End);
     if head {
         let carried: Vec<String> = locals(f)
             .into_iter()
@@ -828,7 +831,7 @@ fn if_join(f: &Fun, s: usize, need_carrier: bool, head: bool) -> Option<Text> {
     if f.source.get(to) == Some(&'\n') {
         to += 1;
     }
-    rewrite(f, &Run { stmts: run.stmts, next: None }, &entries, vec![(from, to, vec![])], need_carrier)
+    rewrite(f, &Run { stmts: run.stmts, next: None }, &entries, vec![(from, to, vec![])], need_carrier, ends)
 }
 
 /// The run after `s` is the last thing the function does. A run of constant stores is left joined: a tyre model on KMC GCC
@@ -949,6 +952,9 @@ mod tests {
         let src = format!("{HEAD}void f(P *p, int k) {{\n    int i;\n    int x;\n\n    i = k;\n    if (p->b != 0) {{\n        x = p[i].a;\n        i = 59 - i;\n    }} else {{\n        x = p[i].b;\n    }}\n    p->a = x;\n    p->b = p[i].a;\n}}\n");
         let out = run(&src);
         assert!(out.iter().any(|o| o.contains("p->a = p[i].a;\n        p->b = p[(59 - i)].a;")), "{out:?}");
+        // in a loop the next round reads what the statement wrote
+        let looped = src.replace("    if (p->b != 0) {", "    while (p->b > 0) {\n    if (p->b != 0) {").replace("p->b = p[i].a;\n}\n", "p->b = p[i].a;\n    }\n}\n");
+        assert!(run(&looped).iter().all(|o| !o.contains("p[(59 - i)]")), "{:?}", run(&looped));
         // and with what needs no value of an arm left joined
         let longer = src.replace("p->b = p[i].a;\n}\n", "p->b = p[i].a;\n    h(p);\n}\n");
         assert!(run(&longer).iter().any(|o| o.contains("p->b = p[(59 - i)].a;\n    } else {") && o.contains("    }\n    h(p);\n}\n")), "{:?}", run(&longer));
