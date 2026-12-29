@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "member_load_after_deref_load",
+  "description": "Swaps a direct struct-member load (`a = p->f;` or `a = ((T *)p)->f;`) with an immediately following independent dereferenced pointer-offset load (`b = *(T *)(...);`) so the compiler schedules the dependent address/load chain earlier and avoids deferring a prior call's saved result into a later call's delay slot. Case: tarzan/func_801BB2B8 (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 25 -> 0).",
+  "families": [
+    "member_load_after_deref_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s1>(?P<lhs1>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*\\([A-Za-z_][A-Za-z0-9_ \\t*]*\\)[ \\t]*(?P<base>@IDENT@)[ \\t]*\\)|(?P<base2>@IDENT@))->@IDENT@[ \\t]*;)[ \\t]*\\n[ \\t]*(?P<s2>(?P<lhs2>@IDENT@)[ \\t]*=[ \\t]*(?!(?:[^;\\n]*\\b(?P=lhs1)\\b))\\*\\([A-Za-z_][A-Za-z0-9_ \\t*]*\\)[^\\n;]+;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs2",
+            "from": [
+              "lhs1",
+              "base",
+              "base2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{s2}\n{lead}{s1}"
+    }
+  ],
+  "children": {
+    "all": "member_load_after_deref_load"
+  }
+}
