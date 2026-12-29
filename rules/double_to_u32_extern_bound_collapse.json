@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "double_to_u32_extern_bound_collapse",
-  "description": "GCC's own conversions between double and unsigned int as a decompiler writes them out, with the constant an `extern f64` or a pool name instead of a literal: `if (K <= f) { r = ((s32) (f - K)) | 0x80000000; } else { r = (s32) f; }` is `r = (u32) f;` (K is 2^31, as the or'ed sign bit says), and beside it `d = (f64) v; if (v < 0) { d = d + K2; }` is `d = (f64) (u32) v;`. The families for this shape ask for the literal or a float.",
+  "description": "GCC's own conversions between double and unsigned int as a decompiler writes them out, with the constant an `extern f64` or a pool name instead of a literal: `if (K <= f) { r = ((s32) (f - K)) | 0x80000000; } else { r = (s32) f; }` is `r = (u32) f;` (K is 2^31, as the or'ed sign bit says), the same ladder written as two returns is `return (u32) f;`, and beside it `d = (f64) v; if (v < 0) { d = d + K2; }` is `d = (f64) (u32) v;` (K2 may be a pool word read as `*(f64 *)0xADDR`). The families for this shape ask for the literal or a float.",
   "families": [
     "double_to_u32_extern_bound_collapse"
   ],
@@ -30,7 +30,7 @@
       "replace": "{lead}{r} = (u32) {f};"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P<v>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*(?:=\\s*(?P=d)\\s*\\+|\\+=)\\s*@IDENT@\\s*;\\s*\\}",
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*\\(f64\\)\\s*(?P<v>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=d)\\s*(?:=\\s*(?P=d)\\s*\\+|\\+=)\\s*(?:@IDENT@|\\*\\s*\\(\\s*f64\\s*\\*\\s*\\)\\s*0x[0-9A-Fa-f]+)\\s*;\\s*\\}",
       "where": [
         {
           "declared_type": {
@@ -40,6 +40,10 @@
         }
       ],
       "replace": "{lead}{d} = (f64) (u32) {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<k>@IDENT@)\\s*<=\\s*(?P<f>@IDENT@)\\s*\\)\\s*\\{\\s*return\\s*\\(?\\s*\\(s32\\)\\s*\\(\\s*(?P=f)\\s*-\\s*(?P=k)\\s*\\)\\s*\\)?\\s*\\|\\s*0x80000000U?\\s*;\\s*\\}\\s*return\\s*\\(s32\\)\\s*(?P=f)\\s*;",
+      "replace": "{lead}return (u32) {f};"
     }
   ],
   "children": {
