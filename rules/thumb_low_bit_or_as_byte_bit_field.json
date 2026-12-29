@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_low_bit_or_as_byte_bit_field",
+  "description": "A byte member's low bit set with `x.m |= 1;` written as the store of a one-bit field of that byte, `((struct { u8 low_:1; u8 rest_:7; } *) &x.m)->low_ = 1;`. agbcc ors the loaded byte into the constant's register for the compound assignment (`ldr r2, [sp, #K]; ldrb r1, [r2, #1]; movs r0, #1; orrs r0, r1; strb r0, [r2, #1]`); the field store keeps the byte's own register and reloads a spilled pointer for the store (`ldrb r0, [r1, #1]; movs r1, #1; orrs r0, r1; ldr r2, [sp, #K]; strb r0, [r2, #1]`). Only where the target loads the byte, then the 1, and ors into the byte's register. Case: a 1462-instruction GBA stage setup (agbcc -mthumb-interwork -O2, a typed rewrite): 9005 -> 3705 on the first rewrite, 8270 -> 0 as the only step left.",
+  "families": [
+    "thumb_low_bit_or_as_byte_bit_field"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "orrs",
+        "orr"
+      ]
+    },
+    {
+      "asm_has": [
+        "strb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>@IDENT@(?:\\[[^\\[\\]=;{}]+\\])?(?:->|\\.)@IDENT@(?:\\[[^\\[\\]=;{}]+\\])?(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)[ \\t]*\\|=[ \\t]*(?:0x0*)?1[uU]?[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldrb (?P<b>r\\d), \\[r\\d(?:, #\\w+)?\\]\\nmovs (?P<k>r\\d), #(?:0x0*)?1\\norrs (?P=b), (?P=k)(?:, (?P=k))?$"
+        }
+      ],
+      "replace": "{lead}((struct { u8 low_:1; u8 rest_:7; } *) &{lv})->low_ = 1;"
+    }
+  ],
+  "children": {
+    "all": "thumb_low_bit_or_as_byte_bit_field",
+    "each": {
+      "family": "thumb_low_bit_or_as_byte_bit_field",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

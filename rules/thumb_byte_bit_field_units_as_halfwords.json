@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "thumb_byte_bit_field_units_as_halfwords",
+  "description": "A record's bit-fields declared with `u8` units (`u8 a:2; u8 b:2; u8 hp:4;`) given `u16` units, its other members unchanged. The bits stay where they are, but agbcc computes a value stored in a field in the unit's mode: a minus one is then a halfword's, `ldr r5, =0xFFFF; adds r0, r0, r5`, where a byte unit adds 0xFF. Only where the target adds a register it loaded with 0xFFFF. The two steps the other way or to words are thumb_word_bit_field_units_as_bytes and thumb_halfword_bit_field_units_as_words. Case: a 1462-instruction GBA stage setup (agbcc -mthumb-interwork -O2, a typed rewrite): 3185 -> 0 in one child. One child a record.",
+  "families": [
+    "thumb_byte_bit_field_units_as_halfwords"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "strb"
+      ]
+    },
+    {
+      "asm_has": [
+        "adds",
+        "add"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<open>\\bstruct\\b[ \\t]*\\w*[ \\t]*\\{)(?P<m>[^{}]*\\bu8[ \\t]+\\w+[ \\t]*:[ \\t]*\\d+[ \\t]*;[^{}]*)\\}",
+      "where": [
+        {
+          "asm_matches": "^ldr (?P<r>r\\d), .*0x0*(?:FFFF|ffff)\\b.*\\nadds r\\d, (?:r\\d, )?(?P=r)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "m",
+          "match": "\\bu8(?P<s>[ \\t]+\\w+[ \\t]*:)",
+          "replace": "u16{s}"
+        }
+      ],
+      "replace": "{open}{m}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_byte_bit_field_units_as_halfwords",
+      "max": 6
+    }
+  }
+}

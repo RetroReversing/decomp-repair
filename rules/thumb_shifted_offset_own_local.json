@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "thumb_shifted_offset_own_local",
+  "description": "A member scaled into a local that later holds the sum it feeds, `top = o->top << 8; ... top = y + top;`, the scaled value given a local of its own, `top_shifted = o->top << 8; ... top = y + top_shifted;`. agbcc gives the two lifetimes registers (or a spill slot) of their own; one local for both keeps the sum in the offset's. Every later `v = a + v` of the function reads the new local. Case: a 671-instruction GBA collision edge search (agbcc -mthumb-interwork -O2, a typed rewrite) with two such offsets, each added in both arms of an if: 3556 -> 740, then thumb_appended_index_step_apart 0.",
+  "families": [
+    "thumb_shifted_offset_own_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e>@IDENT@(?:->|\\.)@IDENT@[ \\t]*<<[ \\t]*\\w+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}[ \\t]*=[ \\t]*(?P<a>\\w+)[ \\t]*\\+[ \\t]*{v}[ \\t]*;",
+          "replace": "{v} = {a} + {v}_shifted;"
+        }
+      ],
+      "declare": "s32 {v}_shifted;",
+      "replace": "{lead}{v}_shifted = {e};"
+    }
+  ],
+  "children": {
+    "all": "thumb_shifted_offset_own_local",
+    "each": {
+      "family": "thumb_shifted_offset_own_local",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
