@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "doubled_values_guard_global_exchange",
+  "description": "Two values read from globals and each doubled under one flag, with the flag and the first value the wrong way round: `v = A; if (B != 0) { v *= 2; } w = C; if (B != 0) { w *= 2; }` written `v = B; if (A != 0) { .. } w = C; if (A != 0)`, when the target loads B first (into the doubled register) and branches on A. A saved best fitted by score keeps the exchange because the two loads look the same until the rest of the prologue is right: 40 -> 0 on a 55-instruction N64 wrapper (SN GCC 2.8.1 -O2 -mfp64).",
+  "families": [
+    "doubled_values_guard_global_exchange"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<v>@IDENT@) = (?P<a>@IDENT@);\\n(?P<l2>[ \\t]*)if \\((?P<b>@IDENT@) != 0\\) \\{(?P<body1>[^{}]*)\\}(?P<mid>\\s*@IDENT@ = @IDENT@;\\s*)if \\((?P=b) != 0\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?!%lo\\({a}\\))[\\s\\S])*%lo\\({b}\\)"
+        }
+      ],
+      "replace": "{l1}{v} = {b};\n{l2}if ({a} != 0) {{body1}}{mid}if ({a} != 0)"
+    }
+  ],
+  "children": {
+    "all": "doubled_values_guard_global_exchange"
+  }
+}
