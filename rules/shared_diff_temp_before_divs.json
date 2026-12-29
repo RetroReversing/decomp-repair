@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "shared_diff_temp_before_divs",
+  "description": "Three consecutive subtraction-division statements sharing one divisor (`q1 = (a1 - b1) / d; q2 = (a2 - b2) / d; q3 = (a3 - b3) / d;`), rewritten to compute each difference into a single reused `s32` temporary before dividing. In GCC 2.7.2 KMC, reusing one multi-set temporary prevents `local-alloc.c` from tying each `subu` result to its first operand and each `mflo` quotient to the difference register (Tarzan `func_8021AD6C`: 395 -> 0).",
+  "families": [
+    "shared_diff_temp_before_divs"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "div"
+      ]
+    },
+    {
+      "asm_has": [
+        "subu",
+        "sub"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>s32|int)[ \\t]+(?P<q1>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a1>[^;{}()]+?)\\s+-\\s+(?P<b1>[^;{}()]+?)\\)\\s*/\\s*(?P<div1>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=ty)[ \\t]+(?P<q2>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a2>[^;{}()]+?)\\s+-\\s+(?P<b2>[^;{}()]+?)\\)\\s*/\\s*(?P=div1)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=ty)[ \\t]+(?P<q3>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a3>[^;{}()]+?)\\s+-\\s+(?P<b3>[^;{}()]+?)\\)\\s*/\\s*(?P=div1)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q1",
+            "from": [
+              "q2",
+              "q3",
+              "div1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q2",
+            "from": [
+              "q3",
+              "div1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q3",
+            "from": [
+              "div1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ty} {q1}, {q2}, {q3}, _shared_diff;\n{lead}_shared_diff = {a1:strip} - {b1:strip};\n{lead}{q1} = _shared_diff / {div1};\n{lead}_shared_diff = {a2:strip} - {b2:strip};\n{lead}{q2} = _shared_diff / {div1};\n{lead}_shared_diff = {a3:strip} - {b3:strip};\n{lead}{q3} = _shared_diff / {div1};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q1>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a1>[^;{}()]+?)\\s+-\\s+(?P<b1>[^;{}()]+?)\\)\\s*/\\s*(?P<div1>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<q2>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a2>[^;{}()]+?)\\s+-\\s+(?P<b2>[^;{}()]+?)\\)\\s*/\\s*(?P=div1)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<q3>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a3>[^;{}()]+?)\\s+-\\s+(?P<b3>[^;{}()]+?)\\)\\s*/\\s*(?P=div1)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q1",
+            "from": [
+              "q2",
+              "q3",
+              "div1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q2",
+            "from": [
+              "q3",
+              "div1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q3",
+            "from": [
+              "div1"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 _shared_diff;\n{lead}    _shared_diff = {a1:strip} - {b1:strip};\n{lead}    {q1} = _shared_diff / {div1};\n{lead}    _shared_diff = {a2:strip} - {b2:strip};\n{lead}    {q2} = _shared_diff / {div1};\n{lead}    _shared_diff = {a3:strip} - {b3:strip};\n{lead}    {q3} = _shared_diff / {div1};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "shared_diff_temp_before_divs"
+  }
+}
