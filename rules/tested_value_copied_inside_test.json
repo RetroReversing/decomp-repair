@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "tested_value_copied_inside_test",
+  "description": "A loaded value tested by `if (v != 0)` and then changed in the loop inside is loaded into its own local, and copied to v only after the test (SN GCC 2.8.1 keeps the loop's masks and the copy).",
+  "families": [
+    "tested_value_copied_inside_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<load>\\*@IDENT@);\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*while\\s*\\(\\s*(?P<cond>(?:\\(u8\\)\\s*)?(?P=v)\\s*!=\\s*0)\\s*\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "s32 __tested_{v};",
+      "replace": "{lead}__tested_{v} = {load};\n{lead}if (__tested_{v} != 0) {\n{lead}    if ((u8) __tested_{v} != 0) {\n{lead}        {v} = __tested_{v};\n{lead}        do {{body}} while ({cond});\n{lead}    }"
+    }
+  ],
+  "children": {
+    "all": "tested_value_copied_inside_test"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "dead_counter_compared_after_step",
+  "description": "A counter stepped in an `if` and never read again kept its register in the target: a compare that only clears it, `if (t > 0) { t = 0; }`, after the block keeps its assignments through flow and leaves no code (SN GCC 2.8.1).",
+  "families": [
+    "dead_counter_compared_after_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\+\\+;(?P<rest>[^{}]*)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{t}"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{lead}{t}++;{rest}}\n{lead}if ({t} > 0) {\n{lead}    {t} = 0;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "dead_counter_compared_after_step"
+  }
+}

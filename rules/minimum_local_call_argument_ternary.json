@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "minimum_local_call_argument_ternary",
+  "description": "The smaller of two values worked out in a local by an `if` and then handed to one call is that call's own `a < b ? a : b` argument.",
+  "families": [
+    "minimum_local_call_argument_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@)\\s*=\\s*(?P<e>(?:[^;{}=()+-]|[+-](?![+-]))+);\\s*if\\s*\\(\\s*(?P<r>@IDENT@)\\s*<\\s*(?P=n)\\s*\\)\\s*\\{\\s*(?P=n)\\s*=\\s*(?P=r)\\s*;\\s*\\}\\s*(?P<call>@IDENT@\\((?:[^;{}]*,)?)\\s*(?P=n)\\);(?P<rest>[^{}]*)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{lead}{call} {r} < {e:strip} ? {r} : {e:strip});{rest}}"
+    }
+  ],
+  "children": {
+    "all": "minimum_local_call_argument_ternary"
+  }
+}

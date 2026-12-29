@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "appended_element_index_fenced_copy",
+  "description": "A growable array's append in a loop, `p = &a[n++];`, takes the index through a shared copy set and read in one-shot loops, so loop.c does not strength-reduce n * sizeof in the outer loop (SN GCC 2.8.1).",
+  "families": [
+    "appended_element_index_fenced_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&(?P<a>@IDENT@)\\[(?P<i>@IDENT@)\\+\\+\\];",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "declare": "s32 __slot_{i};",
+      "replace": "{lead}do {\n{lead}    __slot_{i} = {i};\n{lead}} while (0);\n{lead}do {\n{lead}    {p} = &{a}[__slot_{i}];\n{lead}} while (0);\n{lead}{i}++;"
+    }
+  ],
+  "children": {
+    "all": "appended_element_index_fenced_copy"
+  }
+}
