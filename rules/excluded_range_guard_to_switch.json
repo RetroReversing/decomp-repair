@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "excluded_range_guard_to_switch",
+  "description": "An excluded integer range guard combined with an outer condition \u2014 either m2c's comma spelling `if (COND && ((tmp = EXPR, (((s32) tmp < HI) == 0)) || ((s32) tmp < LO))) { BODY }` or clean C `if (COND && ((s32) EXPR >= HI || (s32) EXPR < LO)) { BODY }` (also `} else if`, with optional `(s32)` casts) \u2014 rewritten as `if (COND) { switch (EXPR) { case LO ... HI - 1: break; default: BODY break; } }`. On KMC GCC 2.7.2 `-O2`, `>= HI || < LO` folds into `addiu -LO; sltiu HI-LO`, whereas a `switch` with a skipped range emits two signed `slti` compares (`slti $t, $r, HI; beqz $t, body; slti $t, $r, LO; beqz $t, skip`). Gated on two adjacent signed `slti` compares testing the same register in the target assembly. Case: tarzan `tickTrackPathEnemyState` (`func_80241C38_code_80240000_112060`, 222 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `805 -> 0` on clean C and `3300 -> 2900` on the m2c draft.",
+  "families": [
+    "excluded_range_guard_to_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<close>\\}[ \\t]*)?(?P<kw>else[ \\t]+if|if)[ \\t]*\\([ \\t]*\\((?P<cond>[^\\n]+?)\\)[ \\t]*&&[ \\t]*\\(\\([ \\t]*(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>M2C_FIELD\\([^\\n\\)]+\\)|[^,\\n]+?)[ \\t]*,[ \\t]*\\([ \\t]*\\(\\([ \\t]*s32[ \\t]*\\)[ \\t]*(?P=tmp)[ \\t]*<[ \\t]*(?P<hi>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*==[ \\t]*0[ \\t]*\\)\\)[ \\t]*\\|\\|[ \\t]*\\([ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*(?P=tmp)[ \\t]*<[ \\t]*(?P<lo>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:break|case|default)\\b|^(?P=lead)\\})[\\s\\S])*?)^(?P=lead)\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "hi",
+            "op": ">",
+            "than": "lo"
+          }
+        },
+        {
+          "asm_matches": "slti\\s+(?P<t>\\$\\w+),\\s*(?P<r>\\$\\w+),\\s*(?:0[xX])?[0-9A-Fa-f]+\\nbeqz\\s+(?P=t),\\s*\\S+\\nslti\\s+(?P<t2>\\$\\w+),\\s*(?P=r),\\s*(?:0[xX])?[0-9A-Fa-f]+\\nbeqz\\s+(?P=t2),"
+        }
+      ],
+      "replace": "{lead}{close}{kw} ({cond}) {\n{lead}    switch ({expr}) {\n{lead}    case {lo} ... {hi} - 1:\n{lead}        break;\n{lead}    default:\n{body}{lead}        break;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<close>\\}[ \\t]*)?(?P<kw>else[ \\t]+if|if)[ \\t]*\\([ \\t]*\\((?P<cond>[^\\n]+?)\\)[ \\t]*&&[ \\t]*\\([ \\t]*(?:\\([ \\t]*s32[ \\t]*\\)[ \\t]*)?(?P<expr>(?:->|[^\\n>=<])+?)[ \\t]*>=[ \\t]*(?P<hi>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\|\\|[ \\t]*(?:\\([ \\t]*s32[ \\t]*\\)[ \\t]*)?(?P=expr)[ \\t]*<[ \\t]*(?P<lo>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?:break|case|default)\\b|^(?P=lead)\\})[\\s\\S])*?)^(?P=lead)\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "hi",
+            "op": ">",
+            "than": "lo"
+          }
+        },
+        {
+          "asm_matches": "slti\\s+(?P<t>\\$\\w+),\\s*(?P<r>\\$\\w+),\\s*(?:0[xX])?[0-9A-Fa-f]+\\nbeqz\\s+(?P=t),\\s*\\S+\\nslti\\s+(?P<t2>\\$\\w+),\\s*(?P=r),\\s*(?:0[xX])?[0-9A-Fa-f]+\\nbeqz\\s+(?P=t2),"
+        }
+      ],
+      "replace": "{lead}{close}{kw} ({cond}) {\n{lead}    switch ({expr}) {\n{lead}    case {lo} ... {hi} - 1:\n{lead}        break;\n{lead}    default:\n{body}{lead}        break;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "excluded_range_guard_to_switch"
+    }
+  }
+}
