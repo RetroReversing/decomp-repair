@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "u64_helper_literal_call_as_quotient",
+  "description": "A call of the game's 64-bit division helper with a literal divisor, `v = f(E, 3000);` under `u64 f(u64, u64);`, as the operator the source had: `v = E / 3000;`. GCC passes a written call's words straight into the argument registers; for the operator's own library call it computes E in a register pair first and then moves it (`addu a0,v0,zero; li a2,0; li a3,K; jal; addu a1,v1,zero`). The declaration stays, since the app reads from it which function the helper is. A helper that is not the quotient (a remainder, a product) gives C the judge refuses. Case: an N64 racing game's frame timer, elapsed counts * 64 / 3000 (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 73 instructions): 430 -> 0.",
+  "families": [
+    "u64_helper_literal_call_as_quotient"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<decl>\\bu64[ \\t]+(?P<f>@IDENT@)[ \\t]*\\([ \\t]*u64(?:[ \\t]+@IDENT@)?[ \\t]*,[ \\t]*u64(?:[ \\t]+@IDENT@)?[ \\t]*\\)[ \\t]*;)",
+      "replace": "{decl}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "(?P<head>=[ \\t]*(?:\\((?:s32|u32|f32|int)\\)[ \\t]*)?)@SAME:f@[ \\t]*\\([ \\t]*(?P<e>[^;{},]+?)[ \\t]*,[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*[ \\t]*\\)(?=[ \\t]*;)",
+      "replace": "{head}((u64) ({e}) / {k})"
+    }
+  ],
+  "children": {
+    "all": "u64_helper_literal_call_as_quotient"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "chosen_value_copied_in_each_arm",
+  "description": "A word both arms of an `if`/`else` choose and a second local copies right after them, `if (c) { x = A; } else { x = B; } y = x;`, with both locals set in each arm: `if (c) { y = x = A; } else { y = x = B; }`. With one copy after the join GCC's cse makes the longer-lived x stand for y in the same extended block, so the copy goes and the first use reads x; set in the arms, the use is in another block and keeps y (`and x; move y,x` with the move cross-jumped back into one). Case: an N64 racing game's ring-heap allocator (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 117 instructions), the best gap's top and the walk's: 385 -> 0.",
+  "families": [
+    "chosen_value_copied_in_each_arm",
+    "chosen_value_copied_in_each_arm_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<test>@PARENS@)\\s*\\{\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}=]+);\\s*\\}\\s*else\\s*\\{\\s*(?P=x)[ \\t]*=[ \\t]*(?P<b>[^;{}=]+);\\s*\\}\\s*(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "y",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?!f32|float|f64|double).*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{y}"
+          }
+        }
+      ],
+      "replace": "{lead}if {test} {\n{lead}    {y} = {x} = {a:strip};\n{lead}} else {\n{lead}    {y} = {x} = {b:strip};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "chosen_value_copied_in_each_arm",
+    "each": {
+      "family": "chosen_value_copied_in_each_arm_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

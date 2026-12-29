@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "trailing_pointer_insert_walk_as_while",
+  "description": "A sorted insert's walk that carries the node before the cursor, `do { n = p->next; q = p; if (n == 0) { break; } p = n; } while (p < item);`, as the walk that looks one node ahead: `while (p->next != 0 && p->next < item) { p = p->next; } q = p;`. Both leave q on the last node before the insertion point; the cursor's own value after the loop differs, so the judge decides where something reads it. The target tests the link at the bottom, reached by a jump from above, and loads it again in the body (`lw v1,4(a1); sltu; beqz; move a1,v1; lw v0,4(a1); bnez; move a3,a1`). Case: an N64 racing game's heap free-list insert (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 69 instructions).",
+  "families": [
+    "trailing_pointer_insert_walk_as_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do\\s*\\{\\s*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<load>[^;{}=]+);\\s*(?P<q>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P=n)[ \\t]*==[ \\t]*(?P<zero>0U?|NULL)[ \\t]*\\)\\s*\\{\\s*break;\\s*\\}\\s*(?P=p)[ \\t]*=[ \\t]*(?P=n)[ \\t]*;\\s*\\}\\s*while[ \\t]*\\([ \\t]*(?P=p)[ \\t]*(?P<op><=?|>=?)[ \\t]*(?P<item>[^;{}()&|]+?)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "n",
+              "q"
+            ]
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\b{n}[ \\t]*=[ \\t]*[^;=]*\\b{p}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}while ({load:strip} != {zero} && {load:strip} {op} {item}) {\n{lead}    {p} = {load:strip};\n{lead}}\n{lead}{q} = {p};"
+    }
+  ],
+  "children": {
+    "all": "trailing_pointer_insert_walk_as_while"
+  }
+}
