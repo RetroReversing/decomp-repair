@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "subscript_signed_cast_on_unsigned_drop",
-  "description": "A signed narrow cast left on an unsigned index (`tbl[(s8)d - 0xF]` with `u8 d`) removed where the target has no sign extension: a look-alike's cast that adds an `sll`/`sra` pair (49-instruction N64 function, 205 -> 0).",
+  "description": "A signed narrow cast left on an unsigned index (`tbl[(s8)d - 0xF]` with `u8 d`) removed only where the target's code never makes a signed value of that width (no `lb` and no shift by 24 for `(s8)`, no `lh` and no shift by 16 for `(s16)`), since above 127 (32767) the two read different elements (49-instruction N64 function, 205 -> 0).",
   "families": [
     "subscript_signed_cast_on_unsigned_drop",
     "subscript_signed_cast_on_unsigned_drop_one"
@@ -19,6 +19,9 @@
             "group": "v",
             "type": "u8|unsigned char"
           }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*(?:\\blb \\$|\\bd?sll(?:32)? [^\\n]*, (?:24|0x18)$))[\\s\\S]*?\\bjr \\$ra"
         }
       ],
       "replace": "[{v}{r}]"
@@ -31,6 +34,9 @@
             "group": "v",
             "type": "u16|unsigned short"
           }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*(?:\\blh \\$|\\bd?sll(?:32)? [^\\n]*, (?:16|0x10)$))[\\s\\S]*?\\bjr \\$ra"
         }
       ],
       "replace": "[{v}{r}]"
