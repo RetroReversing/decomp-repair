@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "hoisted_symbol_subscript_as_pointer_sum",
+  "description": "A table the target keeps the address of in a register (`lui $s5; addiu $s5, %lo(D)`, then `addu $v0, $v0, $s5`) while the draft reads it as `D[i]`: written `*(D + (i))`. Without split addresses (`-mno-split-addresses`, a common SDK library profile) GCC 2.8 expands an array subscript to one `symbol + register` access that loop.c cannot lift, and a pointer sum to the address in a register that it does. Every subscript of the symbol at once. N64 SN GCC 2.8.1 -G0 -mips3 -O2 -mno-split-addresses, the libultra envelope mixer: 4740 -> 0.",
+  "families": [
+    "hoisted_symbol_subscript_as_pointer_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<sym>D_[0-9A-Fa-f]{6,8})\\[(?P<idx>[^\\[\\];{}\\n]*(?:\\[[^\\[\\];{}\\n]*\\])?[^\\[\\];{}\\n]*)\\](?![ \\t]*[\\[.])",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$\\w+, %lo\\({sym}\\)$"
+        }
+      ],
+      "replace": "*({sym} + ({idx:strip}))"
+    }
+  ],
+  "children": {
+    "all": "hoisted_symbol_subscript_as_pointer_sum"
+  }
+}
