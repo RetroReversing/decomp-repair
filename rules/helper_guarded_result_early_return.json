@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "helper_guarded_result_early_return",
+  "description": "A static helper's `r = K; if (!(x <= K2)) { r = f(x); } return r;` (K a float literal) written with an early return, `if (x <= K2) { return K; } return f(x);`, which runs the same when f leaves x's test alone: GCC 2.8.1 then keeps the constant in the branch's own register and fills the delay slot as the target does where the helper is inlined twice. Case: a 168-instruction N64 matrix orthonormalising routine (a guarded square root), 425 -> 300.",
+  "families": [
+    "helper_guarded_result_early_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "(?P<i>[ \\t]*)(?P<r>@IDENT@)[ \\t]*=[ \\t]*(?P<k>\\d+\\.\\d*f)[ \\t]*;\\s*if[ \\t]*\\(!\\((?P<x>@IDENT@)[ \\t]*<=[ \\t]*(?P<k2>\\d+\\.\\d*f)\\)\\)\\s*\\{\\s*(?P=r)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\((?P=x)\\))[ \\t]*;\\s*\\}\\s*return[ \\t]+(?P=r)[ \\t]*;",
+      "replace": "{i}if ({x} <= {k2}) {{\n{i}    return {k};\n{i}}}\n{i}return {call};"
+    }
+  ],
+  "children": {
+    "all": "helper_guarded_result_early_return"
+  }
+}

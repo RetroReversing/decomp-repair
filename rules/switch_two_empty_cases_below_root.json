@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "switch_two_empty_cases_below_root",
+  "description": "A `switch` with no `default` on labels that start well above zero, given two empty cases below its first label (`case 1: break; case 2: break;`), which changes nothing it does: GCC's compare tree then pivots on the first label, as the target does (`beq` on it, then `slti` against it plus one to the default), where four labels pivot on the second. One empty case alone scores worse. Offered only where the target has that `slti`. Case: a 209-instruction N64 message handler (SN GCC 2.8.1 -O2), 760 -> 0.",
+  "families": [
+    "switch_two_empty_cases_below_root"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*switch[ \\t]*@PARENS@[ \\t]*\\{[ \\t]*\\n)(?P<body>(?P<i>[ \\t]*)case (?P<first>0x[0-9A-Fa-f]{2,}|[1-9][0-9]+):@BODY@)\\n(?P<l>[ \\t]*)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "default"
+          }
+        },
+        {
+          "number_holds": "first > 2"
+        },
+        {
+          "asm_matches": "\\bsltiu? \\$\\w+, \\$\\w+, 0x{=first + 1:X}$"
+        }
+      ],
+      "replace": "{h}{i}case 1:\n{i}    break;\n{i}case 2:\n{i}    break;\n{body}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "switch_two_empty_cases_below_root"
+  }
+}

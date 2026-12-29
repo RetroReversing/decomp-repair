@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "loop_postinc_load_step_at_block_end",
+  "description": "A loop body's `v = *p++;`, where nothing later in the block names `p`, written `v = *p;` with `p++;` as the block's last statement, which runs the same: SN GCC 2.8.1 -O2 then schedules the load and the step after the call's argument moves, as the target does. Case: a 246-instruction N64 start-up routine's unpack loop, 120 -> 0.",
+  "families": [
+    "loop_postinc_load_step_at_block_end",
+    "loop_postinc_load_step_at_block_end_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<decl>(?:@INTEGER@[ \\t]+)?)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)\\+\\+;[ \\t]*\\n(?P<rest>(?:(?!\\b(?:continue|break|goto|return|(?P=p))\\b)[^{}])*?;)(?P<end>[ \\t]*\\n[ \\t]*\\})",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}{decl}{v} = *{p};\n{rest}\n{i}{p}++;{end}"
+    }
+  ],
+  "children": {
+    "all": "loop_postinc_load_step_at_block_end",
+    "each": {
+      "family": "loop_postinc_load_step_at_block_end_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
