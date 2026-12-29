@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "record_pair_and_bound_loaded_before_stores",
+  "description": "Two members copied into a local record and then a test that reads a third member of the same pointer, `v.x = p->sx; v.y = p->sy; if (t < p->near) {`, written with all three loads first, each into a local, then the two stores: `__a = p->sx; __b = p->sy; __c = p->near; v.x = __a; v.y = __b; if (t < __c) {`. A load through a pointer may not pass a store to the stack record, so only the source order gives the target's `lwc1; lwc1; ..; lwc1; swc1 ..($sp)` with the second store in the branch's delay slot. Case: an N64 sphere against frustum test (SN GCC 2.8.1 -G0 -mips3 -O2), 1410 -> 0 on the draft whose tail was already split.",
+  "families": [
+    "record_pair_and_bound_loaded_before_stores"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]*)(?P<r>@IDENT@)\\.(?P<m1>@IDENT@) = (?P<p>@IDENT@)->(?P<f1>@IDENT@);[ \\t]*\\n[ \\t]*(?P=r)\\.(?P<m2>@IDENT@) = (?P=p)->(?P<f2>@IDENT@);[ \\t]*\\n(?P<i2>[ \\t]*)if \\((?P<pre>[^;{}\\n]*?)(?P=p)->(?P<f3>@IDENT@)(?P<post>[^;{}\\n]*)\\) \\{",
+      "declare": "__typeof__(((__typeof__({p}))0)->{f1}) __loaded_first, __loaded_second, __loaded_bound;",
+      "replace": "{i}__loaded_first = {p}->{f1};\n{i}__loaded_second = {p}->{f2};\n{i}__loaded_bound = {p}->{f3};\n{i}{r}.{m1} = __loaded_first;\n{i}{r}.{m2} = __loaded_second;\n{i2}if ({pre}__loaded_bound{post}) {"
+    }
+  ],
+  "children": {
+    "all": "record_pair_and_bound_loaded_before_stores"
+  }
+}
