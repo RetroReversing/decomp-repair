@@ -367,6 +367,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             }
         }
     }
+    for t in folded_copy_source_moved(source, name) {
+        if !out.iter().any(|(_, c)| *c == t) {
+            out.push((cs(FAMILY), t));
+        }
+    }
     out
 }
 
@@ -1159,6 +1164,97 @@ fn fold_field_readback_locals(source: &[char], name: &[char]) -> Option<Vec<char
     (cand != source).then_some(cand)
 }
 
+/// `w = v;` with both plain locals of one type, `v` never written afterwards: `w` goes, its reads read `v`, and `v`'s
+/// declaration moves below a later one. The two only pay off together on IDO (a float kept in a register takes its slot
+/// by declaration order, and each step alone gave a worse score), so no search that keeps improving steps reaches them.
+/// Case: IDO 5.3 -O2, 2 -> 0.
+fn folded_copy_source_moved(source: &[char], name: &[char]) -> Vec<Vec<char>> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let (from, to) = (part.opening + 1, part.end - 1);
+    let body = part.body();
+    // a loop can run a write of `v` after the copy that stands before it
+    if re(r"\b(?:for|while|do|goto|asm|__asm__|volatile)\b").search(body, 0).is_some() {
+        return vec![];
+    }
+    let list = assignments(clean, from, to);
+    let mut out = vec![];
+    for s1 in &list {
+        let (w, v) = (s1.lhs.as_str(), s1.rhs.as_str());
+        if !is_ident(w) || !is_ident(v) || w == v || list.iter().filter(|a| a.lhs == w).count() != 1 {
+            continue;
+        }
+        if address_taken(body, &cs(w)) || address_taken(body, &cs(v)) || list.iter().any(|a| a.lhs == v && a.start >= s1.end) {
+            continue;
+        }
+        let (Some(of_w), Some(of_v)) = (decl_span(clean, &part, w), decl_span(clean, &part, v)) else { continue };
+        let kind = |span: (usize, usize), local: &str| {
+            let line = text(&source[span.0..span.1]);
+            line.trim().strip_suffix(';').and_then(|l| l.strip_suffix(local)).map(|t| t.trim().to_string())
+        };
+        if kind(of_w, w).is_none() || kind(of_w, w) != kind(of_v, v) {
+            continue;
+        }
+        let inside = |h: usize, span: (usize, usize)| span.0 <= h && h < span.1;
+        let reads: Vec<usize> = hits(clean, w, from, to).into_iter().filter(|&h| !inside(h, (s1.start, s1.end)) && !inside(h, of_w)).collect();
+        if reads.is_empty() || !reads.iter().all(|&h| h >= s1.end && dominates(clean, s1.start, s1.end, h) && !is_mutated_hit(clean, h, w.len())) {
+            continue;
+        }
+        if hits(clean, v, s1.end, to).into_iter().any(|h| is_mutated_hit(clean, h, v.len())) {
+            continue;
+        }
+        let mut edits: Vec<Edit> = reads.iter().map(|&h| (h, h + w.len(), cs(v))).collect();
+        edits.push((s1.start, s1.end, vec![]));
+        edits.push((of_w.0, of_w.1, vec![]));
+        edits.sort();
+        let folded = edit(source, &edits);
+        out.extend(moved_down(&folded, name, v));
+        if out.len() >= 3 * LIMIT {
+            break;
+        }
+    }
+    out.truncate(3 * LIMIT);
+    out
+}
+
+/// `local`'s declaration line written below each later line of the declarations that open `name`'s body.
+fn moved_down(source: &[char], name: &[char], local: &str) -> Vec<Vec<char>> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let opening = text(&source[..part.opening + 1]);
+    let rest = text(&source[part.opening + 1..]);
+    let line = re(r"^[ \t]*[A-Za-z_]\w*[\w \t\*\[\]]*[ \t\*][A-Za-z_]\w*(?:\[\w+\])?;[ \t]*$");
+    let lines: Vec<&str> = rest.split('\n').collect();
+    let declarations: Vec<usize> = (1..lines.len())
+        .take_while(|&i| lines[i].trim().is_empty() || (line.search(&cs(lines[i]), 0).is_some() && !lines[i].trim_start().starts_with("return")))
+        .filter(|&i| !lines[i].trim().is_empty())
+        .collect();
+    let named = |l: &str| l.trim().strip_suffix(';').is_some_and(|l| l.split_whitespace().last() == Some(local));
+    let Some(&at) = declarations.iter().find(|&&i| named(lines[i])) else { return vec![] };
+    let written = |moved: &[&str]| cs(&format!("{opening}{}", moved.join("\n")));
+    let (mut alone, mut paired) = (vec![], vec![]);
+    for &to in declarations.iter().filter(|&&i| i > at) {
+        let mut moved = lines.clone();
+        let taken = moved.remove(at);
+        moved.insert(to, taken);
+        alone.push(written(&moved));
+        // the local whose slot sits above `local`'s goes down with it, so the two stay neighbours
+        let kind = |l: &str| l.split_whitespace().next().map(str::to_string);
+        for &mate in declarations.iter().filter(|&&i| i != at && i <= to && kind(lines[i]) == kind(taken)) {
+            let mut both = moved.clone();
+            let found = both.iter().position(|l| std::ptr::eq(*l, lines[mate])).unwrap_or(0);
+            let above = both.remove(found);
+            let below = both.iter().position(|l| std::ptr::eq(*l, taken)).unwrap_or(0);
+            both.insert(below, above);
+            let child = written(&both);
+            if child != written(&moved) {
+                paired.push(child);
+            }
+        }
+    }
+    alone.extend(paired);
+    alone
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
@@ -1385,5 +1481,15 @@ mod tests {
         // in the same block, or with the read in a block it opens, it still folds
         let straight = "void f(void) {\n    u32 t;\n    u32 v;\n    t = k();\n    v = t + 7;\n    if (a) {\n        g((s32) v >> 3);\n    }\n}\n";
         assert!(run(straight).iter().any(|t| t.contains("g((s32) (t + 7) >> 3);") && !t.contains("v = t + 7;")), "{:?}", run(straight));
+    }
+
+    #[test]
+    fn folds_a_copy_and_moves_the_source_it_reads_below_a_later_local() {
+        let src = "void f(float x) {\n    float v;\n    float w;\n    float other;\n    double d;\n\n    other = x;\n    v = g(x);\n    if (v > 1.0f) {\n        v = 1.0f;\n    }\n    w = v;\n    h(v, other);\n    d = 0;\n    if (w >= 0.0f) {\n        h(w, d);\n    }\n}\n";
+        let out = run(src);
+        let want = "void f(float x) {\n    float other;\n    float v;\n    double d;\n";
+        assert!(out.iter().any(|c| c.starts_with(want) && c.contains("if (v >= 0.0f) {\n        h(v, d);") && !c.contains('w')), "{out:?}");
+        // the source is written after the copy: the two are different values
+        assert!(!run(&src.replace("d = 0;", "v = 0.0f;")).iter().any(|c| c.starts_with(want) && c.contains("h(v, d)")));
     }
 }
