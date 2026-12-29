@@ -454,24 +454,31 @@ fn constant_locals(s: &Seen) -> BTreeMap<String, V> {
         .collect()
 }
 
-/// Takes out the assignments of locals nothing reads any more.
-fn drop_unread(body: &mut Vec<S>, locals: &BTreeSet<String>) {
-    loop {
-        let mut read = BTreeSet::new();
-        super::c_tree::each(body, &mut |s| match s {
-            S::Expr(E::Asg("=", a, v)) if matches!(&**a, E::Id(_)) => super::c_tree::walk(v, &mut |x| {
+/// The names the statements read: all but the target of a plain assignment.
+fn reads(body: &mut Vec<S>) -> BTreeSet<String> {
+    let mut read = BTreeSet::new();
+    super::c_tree::each(body, &mut |s| match s {
+        S::Expr(E::Asg("=", a, v)) if matches!(&**a, E::Id(_)) => super::c_tree::walk(v, &mut |x| {
+            if let E::Id(n) = x {
+                read.insert(n.clone());
+            }
+        }),
+        s => super::c_tree::own(s).into_iter().for_each(|e| {
+            super::c_tree::walk(e, &mut |x| {
                 if let E::Id(n) = x {
                     read.insert(n.clone());
                 }
-            }),
-            s => super::c_tree::own(s).into_iter().for_each(|e| {
-                super::c_tree::walk(e, &mut |x| {
-                    if let E::Id(n) = x {
-                        read.insert(n.clone());
-                    }
-                })
-            }),
-        });
+            })
+        }),
+    });
+    read
+}
+
+/// Takes out the assignments of carriers: the locals something read before the rewrite and nothing reads after it. A
+/// local never read (a draft's stack word, stored and left) is not the rewrite's to remove: the target stores it.
+fn drop_unread(body: &mut Vec<S>, carriers: &BTreeSet<String>) {
+    loop {
+        let read = reads(body);
         fn go(b: &mut Vec<S>, gone: &dyn Fn(&str) -> bool, any: &mut bool) {
             b.retain(|s| {
                 let out = matches!(s, S::Expr(E::Asg("=", a, v)) if matches!(&**a, E::Id(n) if gone(n)) && pure(v));
@@ -483,7 +490,7 @@ fn drop_unread(body: &mut Vec<S>, locals: &BTreeSet<String>) {
             }
         }
         let mut any = false;
-        go(body, &|n| locals.contains(n) && !read.contains(n), &mut any);
+        go(body, &|n| carriers.contains(n) && !read.contains(n), &mut any);
         if !any {
             return;
         }
@@ -948,7 +955,8 @@ fn made(source: &[char], mut d: Draft, asm: &str) -> Option<Vec<Text>> {
         return None;
     }
     let locals: BTreeSet<String> = d.locals.iter().map(|v| v.name.clone()).collect();
-    drop_unread(&mut body, &locals);
+    let was_read = reads(&mut d.body.clone());
+    drop_unread(&mut body, &locals.intersection(&was_read).cloned().collect());
     let held: BTreeSet<String> = locals.iter().cloned().chain(d.func.params.iter().map(|p| p.name.clone())).collect();
     let records = l.declarations(&name, &s);
     let mut cuts: Vec<(usize, usize)> = used.iter().filter_map(|n| declared(&above, n)).collect();
@@ -1059,6 +1067,13 @@ mod tests {
         // `t` would still index a symbol that is now a member: nothing is offered
         let called = DRAFT.replace("    v = D_8000207C * 2;\n", "    use(0);\n    *((f32 *) ((s8 *) &D_80002040 + t)) = arg0;\n    v = D_8000207C * 2;\n");
         assert!(all(&called, ASM).is_empty(), "{:?}", all(&called, ASM));
+    }
+
+    #[test]
+    fn a_word_stored_and_never_read_keeps_its_store() {
+        let stored = DRAFT.replace("    s32 v;\n", "    s32 v;\n    s16 sp20;\n").replace("    use(", "    sp20 = 5;\n    use(");
+        let out = all(&stored, ASM);
+        assert!(out[1].contains("sp20 = 5;") && !out[1].contains("v = "), "{}", out[1]);
     }
 
     #[test]
