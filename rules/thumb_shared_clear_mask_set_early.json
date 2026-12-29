@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "thumb_shared_clear_mask_set_early",
+  "description": "Three values cleared with one small mask in a row, `n &= ~1; x = c & ~1; s = a & ~1;`, written with the mask in a local set before an earlier statement, `mask = ~1; ... n &= mask; x = c & mask; s = a & mask;`. Written as a literal GCC loads the constant at its first use; the target builds it (`movs r3, #2; negs r3, r3`) well before the first `ands`, with loads and stores between. One child for each earlier assignment it can stand before, since the target's place in the C is not known. A GBA tile-map copy with wraparound (agbcc -mthumb-interwork -O2, 128 instructions): 900 -> 385, and in the typed source 640 -> 0.",
+  "families": [
+    "thumb_shared_clear_mask_set_early"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "negs",
+        "rsbs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@[ \\t]*=[ \\t]*[^;{}=\\n]+;)[ \\t]*$",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "~|\\b(?:for|while|do|goto|return)\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "s",
+            "word": "for"
+          }
+        },
+        {
+          "asm_matches": "^movs (?P<r>r\\d), #0x02\\nnegs (?P=r), (?P=r)\\n(?!ands)[^\\n]+\\n(?!ands)"
+        }
+      ],
+      "replace": "{lead}__clear_mask = ~1;\n{lead}{s}"
+    },
+    {
+      "match": "^(?P<l1>[ \\t]*)(?P<a>@IDENT@[ \\t]*(?:&=|=[ \\t]*@IDENT@[ \\t]*&)[ \\t]*)~1[ \\t]*;[ \\t]*\\n(?P<l2>[ \\t]*)(?P<b>@IDENT@[ \\t]*(?:&=|=[ \\t]*@IDENT@[ \\t]*&)[ \\t]*)~1[ \\t]*;[ \\t]*\\n(?P<l3>[ \\t]*)(?P<c>@IDENT@[ \\t]*(?:&=|=[ \\t]*@IDENT@[ \\t]*&)[ \\t]*)~1[ \\t]*;",
+      "declare": "s32 __clear_mask;",
+      "replace": "{l1}{a}__clear_mask;\n{l2}{b}__clear_mask;\n{l3}{c}__clear_mask;"
+    }
+  ],
+  "children": {
+    "cross": {
+      "family": "thumb_shared_clear_mask_set_early",
+      "max": 16
+    }
+  }
+}

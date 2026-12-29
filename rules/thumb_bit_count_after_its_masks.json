@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "thumb_bit_count_after_its_masks",
+  "description": "A size and its mask built from one bit count, `W = 1 << E; M = W - 1; N = (1 << F) - 1;`, written with each mask from its own shift and the size last, `M = (1 << E) - 1; N = (1 << F) - 1; W = 1 << E;`. GCC's cse computes the shift once either way, but the size then is a copy made after both masks: the target subtracts into another register (`lsls r1, r2; subs r2, r1, #1; mov r8, r2`) and stores the size to its slot after the second mask's, where ours stores it at once and decrements in place. A GBA tile-map copy with wraparound (agbcc -mthumb-interwork -O2, 128 instructions): the saved best 3568 -> 3173, a typed rewrite 505 -> 0.",
+  "families": [
+    "thumb_bit_count_after_its_masks"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)[ \\t]*=[ \\t]*(?P<e>1[uU]?[ \\t]*<<[ \\t]*[^;{}\\n]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P=w)[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n[ \\t]*(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<f>\\([ \\t]*1[uU]?[ \\t]*<<[^;{}\\n]+\\)[ \\t]*-[ \\t]*1)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "w",
+            "from": [
+              "m",
+              "n"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{w}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "f",
+            "word": "{w}"
+          }
+        }
+      ],
+      "replace": "{lead}{m} = ({e}) - 1;\n{lead}{n} = {f};\n{lead}{w} = {e};"
+    }
+  ],
+  "children": {
+    "all": "thumb_bit_count_after_its_masks"
+  }
+}
