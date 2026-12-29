@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "constant_table_address_above_range_test",
+  "description": "`if (c) { p = (i * 4) + (s8 *)&T; ...` written `p = &T; if (c) { p += i; ...`: the same address, with the table's constant formed before the branch as the target has it (71-instruction N64 function, 510 -> 0). Only where the target forms `T`'s address ahead of a branch and nothing after the `if` mentions `p`.",
+  "families": [
+    "constant_table_address_above_range_test",
+    "constant_table_address_above_range_test_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<head>(?P<l>[ \\t]*)if (?P<c>@PARENS@) \\{\\n)(?P<i2>[ \\t]*)(?P<p>@IDENT@) = \\((?P<i>@IDENT@) \\* 4\\) \\+ \\(s8 \\*\\)&(?P<g>@IDENT@);(?P<rest>@BODY@\\n(?P=l)\\})(?![^\\n]*else)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{p}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>(?:s32|u32|f32|int) \\*\\*?)"
+          }
+        },
+        {
+          "asm_matches": "%lo\\({g}\\)\\n(?:[^\\n]+\\n|)(?:[^\\n]+\\n|)(?:[^\\n]+\\n|)b(?:eq|ne)z? "
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "replace": "{l}{p} = ({type_of:t})&{g};\n{head}{i2}{p} += {i};{rest}"
+    }
+  ],
+  "children": {
+    "all": "constant_table_address_above_range_test",
+    "each": {
+      "family": "constant_table_address_above_range_test_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

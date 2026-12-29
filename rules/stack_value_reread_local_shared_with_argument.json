@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "stack_value_reread_local_shared_with_argument",
+  "description": "Where a local already holds a stack value for a division (`b = x; q = n % b;`) and is not used again, a later call whose last argument is `x` takes it through the same local (`b = x; f(.., b);`), the same value: KMC GCC 2.7.2 then keeps it in the argument's register (N64 function, 180 -> 0).",
+  "families": [
+    "stack_value_reread_local_shared_with_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<b>@IDENT@) = (?P<x>sp[0-9A-F]+); (?P<d>@IDENT@) = (?P<n>@IDENT@) (?P<op>[%/]) (?P=b);(?![\\s\\S]*\\b(?P=b)\\b)",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|int|u32|u8|s8|u16|s16) [^;()=]*\\b{b}\\b"
+          }
+        }
+      ],
+      "replace": "{b} = {x}; {d} = {n} {op} {b};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<pre>(?:@IDENT@ = )?@IDENT@\\([^;()\\n]*, )@SAME:x@\\);",
+      "replace": "{l}{same:b} = {same:x};\n{l}{pre}{same:b});"
+    }
+  ],
+  "children": {
+    "all": "stack_value_reread_local_shared_with_argument",
+    "require_all_sites": true
+  }
+}
