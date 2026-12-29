@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_negative_byte_literal_unsigned",
-  "description": "A negative byte literal in a call's argument list, `f(0x86, 0x9A, -2);`, where the target loads the unsigned byte (`addiu $a2, $zero, 0xFE`): the parameter is `u8`, and m2c read the value through the callee's signed twin. A prototype of signed bytes, `void f(s8, s8, s8);` (the callee only stores them, so it matches either way), becomes one of unsigned bytes. Written `f(0x86, 0x9A, 0xFE)`. One literal per call; signed_byte_prototype_minus_one_unsigned is the one-argument case with a prototype. Case: an N64 text colour setter called without a prototype, 152 -> 2.",
+  "description": "A negative byte literal in a call's argument list, `f(0x86, 0x9A, -2);`, where the target loads the unsigned byte (`addiu $a2, $zero, 0xFE`): the parameter is `u8`, and m2c read the value through the callee's signed twin. A prototype of signed bytes, `void f(s8, s8, s8);` (the callee only stores them, so it matches either way), becomes one of unsigned bytes, and a mixed-type prototype ending in `s8` (e.g. `void f(s32, s32, s8);`) flips its last parameter to `u8` (tarzan func_801E8A74, 320 -> 170 alone, 150 -> 0 with loaded_call_argument). Written `f(0x86, 0x9A, 0xFE)`. One literal per call; signed_byte_prototype_minus_one_unsigned is the one-argument case with a prototype. Case: an N64 text colour setter called without a prototype, 152 -> 2.",
   "families": [
     "call_negative_byte_literal_unsigned"
   ],
@@ -36,6 +36,12 @@
       "companion": true,
       "match": "^(?P<head>(?:void|s32|M2C_UNK) @IDENT@)\\(s8, s8, s8\\);",
       "replace": "{head}(u8, u8, u8);"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<head>(?:void|s32|M2C_UNK) @SAME:f@\\()(?P<p>[^;{}()]*,[ \\t]*|)(?:s8|signed char)\\b(?P<arg>[ \\t]*\\w*[ \\t]*)\\)",
+      "replace": "{head}{p}u8{arg})"
     }
   ],
   "children": {
