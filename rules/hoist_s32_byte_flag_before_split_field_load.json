@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "hoist_s32_byte_flag_before_split_field_load",
+  "description": "When an assignment reads a field through a nested base+offset expression (`dst = M2C_FIELD((base + M2C_FIELD(base, s32 *, off1)), s32 *, off2);` or the cast equivalent), followed within 0-3 straight-line assignments by an unsigned-byte `if` test (`if (M2C_FIELD(obj, u8 *, foff) == 0) { ... }`), split the pointer sum into `void *__repair_ptr = ...;` and hoist the byte read into a widened `s32 __repair_flag = ...;` before the `off2` load inside a local block. Under KMC GCC 2.7.2 `-O2 -fno-schedule-insns`, a `u8` local is sunk back past the `lw` by CSE so `local-alloc` gives the `lbu` `$v0` and forces the next global load into `$v1`; an `s32` local keeps the `lbu` live while `__repair_ptr` holds `$v0`, putting the `lbu` in `$v1` and matching `sched2`'s placement before the `lw`. Gated on the target assembly issuing `lbu` of `foff` between `addu` of the pointer register and `lw` through that same register. Case: tarzan `func_80242A24` (`code_80240000_F2B90`, 33 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -fno-schedule-insns`), 85 -> 0 (and 115 -> 40 without the `do {} while (0)` return-weight scope).",
+  "families": [
+    "hoist_s32_byte_flag_before_split_field_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "lbu",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*M2C_FIELD\\(\\((?P<base>@IDENT@)\\s*\\+\\s*(?P<off1>M2C_FIELD\\((?P=base),\\s*s32\\s*\\*,\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\))\\),\\s*(?P<dt>[su]32\\s*\\*),\\s*(?P<off2>0[xX][0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n(?P<mid>(?:(?P=lead)(?!if\\b|for\\b|while\\b|switch\\b|return\\b|goto\\b)[^;{}\\n]+;[ \\t]*\\n)?(?:(?P=lead)(?!if\\b|for\\b|while\\b|switch\\b|return\\b|goto\\b)[^;{}\\n]+;[ \\t]*\\n)?(?:(?P=lead)(?!if\\b|for\\b|while\\b|switch\\b|return\\b|goto\\b)[^;{}\\n]+;[ \\t]*\\n)?)(?P=lead)if\\s*\\((?P<fexpr>M2C_FIELD\\((?P<obj>@IDENT@),\\s*u8\\s*\\*,\\s*(?P<foff>0[xX][0-9A-Fa-f]+|\\d+)\\))\\s*(?P<cmp>==|!=)\\s*0\\)\\s*(?P<body>\\{[^{}]*\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "obj",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "asm_matches": "addu\\s+(?P<rp>\\$\\w+),\\s*[^\\n]+\\n\\s*lbu\\s+\\$\\w+,\\s*{foff}\\([^)]+\\)\\n\\s*lw\\s+\\$\\w+,\\s*(?:0[xX])?[0-9A-Fa-f]+\\((?P=rp)\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    void *__repair_ptr = {base} + {off1};\n{lead}    s32 __repair_flag = {fexpr};\n{lead}    {dst} = M2C_FIELD(__repair_ptr, {dt}, {off2});\n{mid}{lead}    if (__repair_flag {cmp} 0) {body}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*\\*\\(\\s*(?P<dt>[su]32\\s*\\*)\\s*\\)\\s*\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off1>\\*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P=base)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\s*\\))\\s*\\)\\s*\\+\\s*(?P<off2>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\);[ \\t]*\\n(?P<mid>(?:(?P=lead)(?!if\\b|for\\b|while\\b|switch\\b|return\\b|goto\\b)[^;{}\\n]+;[ \\t]*\\n)?(?:(?P=lead)(?!if\\b|for\\b|while\\b|switch\\b|return\\b|goto\\b)[^;{}\\n]+;[ \\t]*\\n)?(?:(?P=lead)(?!if\\b|for\\b|while\\b|switch\\b|return\\b|goto\\b)[^;{}\\n]+;[ \\t]*\\n)?)(?P=lead)if\\s*\\((?P<fexpr>\\*\\(\\s*u8\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*[su]8\\s*\\*\\s*\\)\\s*(?P<obj>@IDENT@)\\s*\\+\\s*(?P<foff>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\))\\s*(?P<cmp>==|!=)\\s*0\\)\\s*(?P<body>\\{[^{}]*\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "obj",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "asm_matches": "addu\\s+(?P<rp>\\$\\w+),\\s*[^\\n]+\\n\\s*lbu\\s+\\$\\w+,\\s*{foff}\\([^)]+\\)\\n\\s*lw\\s+\\$\\w+,\\s*(?:0[xX])?[0-9A-Fa-f]+\\((?P=rp)\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    void *__repair_ptr = (u8 *){base} + {off1};\n{lead}    s32 __repair_flag = {fexpr};\n{lead}    {dst} = *({dt})((u8 *)__repair_ptr + {off2});\n{mid}{lead}    if (__repair_flag {cmp} 0) {body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_s32_byte_flag_before_split_field_load"
+  }
+}
