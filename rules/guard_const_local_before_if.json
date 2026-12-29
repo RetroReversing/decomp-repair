@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "guard_const_local_before_if",
+  "description": "An integer constant local assignment written first inside a null/zero guard (`if (p != NULL) { k = 0x100; ... }`) where the target fills the guard's delay slot with `addiu $sN, $zero, K` (`beqz $s0, L; addiu $s4, $zero, 0x100`): hoist `k = K;` immediately before the `if`. In GCC 2.7.2 KMC, assigning the constant inside the guarded block schedules its `addiu` inside the switch or body instead of the guard's delay slot. Case: tarzan `func_80219288` (322 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), `160 -> 0` (the last 2 reordered rows).",
+  "families": [
+    "guard_const_local_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\((?P<cv>@IDENT@)[ \\t]*(?P<op>!=|==)[ \\t]*(?P<cmp>NULL|0)\\)[ \\t]*\\{[ \\t]*\\n(?P<ind2>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>(?:0x[0-9A-Fa-f]+|-?\\d+))[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "cv"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "lhs",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^b(?:eq|ne)z \\$\\w+, [^\\n]+\\naddiu \\$s\\d, \\$zero, (?:0x[0-9A-Fa-f]+|-?\\d+)$"
+        }
+      ],
+      "replace": "{ind}{lhs} = {rhs};\n{ind}if ({cv} {op} {cmp}) {\n"
+    }
+  ],
+  "children": {
+    "all": "guard_const_local_before_if"
+  }
+}
