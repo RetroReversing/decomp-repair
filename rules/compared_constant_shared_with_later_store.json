@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "compared_constant_shared_with_later_store",
+  "description": "A constant compared in an `if` and stored later, written through one local (`k = 0x3F; if (a == k) .. G = k;`): GCC 2.7.2 then keeps the constant in one register for both. A 90-instruction N64 state switch.",
+  "families": [
+    "compared_constant_shared_with_later_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "if \\((?P<x>[A-Za-z_]\\w*) == (?P<k>(?:0x[0-9A-Fa-f]+|\\d\\d+))\\)",
+      "declare": "s32 __same_{k};",
+      "replace": "if ({x} == (__same_{k} = {k}))",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?P<lhs>(?<![=!<>+\\-*/|&^])= ){k};",
+          "replace": "{lhs}__same_{k};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "compared_constant_shared_with_later_store",
+      "max": 6
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "guard_operands_in_entry_locals",
+  "description": "`if (*M2C_FIELD(p, u8 **, K) == M2C_FIELD(p, u8 *, J))` with the pointer and the byte declared and loaded in locals at the function's head: GCC 2.7.2 then loads both before the stores above the test. Only when nothing is called before the test. A 37-instruction N64 menu builder: 300 -> 0.",
+  "families": [
+    "guard_operands_in_entry_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "if \\(\\*(?P<p>M2C_FIELD\\(\\w+, u8 \\*\\*, \\w+\\)) == (?P<b>M2C_FIELD\\(\\w+, u8 \\*, \\w+\\))\\)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?!if\\b|M2C_FIELD\\b|sizeof\\b)[A-Za-z_]\\w*\\s*\\("
+          }
+        }
+      ],
+      "declare": "u8 *__guarded = {p}; u8 __wanted = {b};",
+      "replace": "if (*__guarded == __wanted)"
+    }
+  ],
+  "children": {
+    "all": "guard_operands_in_entry_locals"
+  }
+}

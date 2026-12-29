@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "block_local_held_in_dead_local",
+  "description": "A local declared in a block with a value, held instead in a local of the same type that is dead there (`Block *next = E;` written `cur = E;`, `s32 dist = f(val) >> 6;` written `val = ..;`): one variable is one pseudo, so GCC 2.7.2 keeps the value in the dead one's register. A 90-instruction N64 allocator: 15 -> 0.",
+  "families": [
+    "block_local_held_in_dead_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s32|u32|int)[ \\t]+(?P<v>[A-Za-z_]\\w*) = (?P<e>[^;{}]+);",
+      "where": [],
+      "spare_local": {
+        "as": "n",
+        "type": "s32|u32|int"
+      },
+      "replace": "{lead}{n} = {e};",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{n}"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>[A-Za-z_]\\w*) \\*(?P<v>[A-Za-z_]\\w*) = (?P<e>[^;{}]+);",
+      "where": [],
+      "spare_local": {
+        "as": "n",
+        "type": "[A-Za-z_]\\w* \\*"
+      },
+      "replace": "{lead}{n} = {e};",
+      "substitute": [
+        {
+          "region": "block",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{n}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "block_local_held_in_dead_local",
+      "max": 6
+    }
+  }
+}
