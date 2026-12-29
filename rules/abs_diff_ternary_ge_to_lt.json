@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "abs_diff_ternary_ge_to_lt",
+  "description": "An inline integer absolute-difference range guard written with `>=` (`if ((a - b >= 0 ? a - b : b - a) >= K) { E; } else { B; }` or with an `else if` chain), flipped to `< K` with the arms swapped (`if ((a - b >= 0 ? a - b : b - a) < K) { B; } else { E; }`). On KMC GCC 2.7.2 `-O2`, the `>= K` polarity emits `bltz; slti; beqz; li; j`, whereas `< K` emits `bltz; slti; bnez; li; j` with the fallthrough and jump target matching the original source. Case: tarzan `func_801F2BFC` (49 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `350 -> 0` (also `550 -> 0` from saved best after dropping hallucinated tail call).",
+  "families": [
+    "abs_diff_ternary_ge_to_lt"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "bltz",
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<neg>\\(?[ \\t]*(?P<a>@IDENT@)[ \\t]*-[ \\t]*(?P<b>@IDENT@)[ \\t]*>=?[ \\t]*0[ \\t]*\\)?)[ \\t]*\\?[ \\t]*\\(?[ \\t]*(?P=a)[ \\t]*-[ \\t]*(?P=b)[ \\t]*\\)?[ \\t]*:[ \\t]*\\(?[ \\t]*(?P=b)[ \\t]*-[ \\t]*(?P=a)[ \\t]*\\)?[ \\t]*\\)[ \\t]*>=[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{(?P<then>@BODY@)\\}\\s*else[ \\t]*\\{(?P<else>@BODY@)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "bltz[ \\t]+\\$[a-z0-9]+,[ \\t]*\\S+\\n[ \\t]*slti[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*{k}\\n[ \\t]*bnez[ \\t]+\\$[a-z0-9]+,[ \\t]*\\S+"
+        }
+      ],
+      "replace": "{lead}if (({neg:strip} ? {a} - {b} : {b} - {a}) < {k}) {{else}} else {{then}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<neg>\\(?[ \\t]*(?P<a>@IDENT@)[ \\t]*-[ \\t]*(?P<b>@IDENT@)[ \\t]*>=?[ \\t]*0[ \\t]*\\)?)[ \\t]*\\?[ \\t]*\\(?[ \\t]*(?P=a)[ \\t]*-[ \\t]*(?P=b)[ \\t]*\\)?[ \\t]*:[ \\t]*\\(?[ \\t]*(?P=b)[ \\t]*-[ \\t]*(?P=a)[ \\t]*\\)?[ \\t]*\\)[ \\t]*>=[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{(?P<then>@BODY@)\\}\\s*else[ \\t]+if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{(?P<b1>@BODY@)\\}\\s*else[ \\t]+if[ \\t]*(?P<c2>@PARENS@)[ \\t]*\\{(?P<b2>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "bltz[ \\t]+\\$[a-z0-9]+,[ \\t]*\\S+\\n[ \\t]*slti[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*{k}\\n[ \\t]*bnez[ \\t]+\\$[a-z0-9]+,[ \\t]*\\S+"
+        }
+      ],
+      "replace": "{lead}if (({neg:strip} ? {a} - {b} : {b} - {a}) < {k}) {\n{lead}    if {c1} {{b1}} else if {c2} {{b2}}\n{lead}} else {{then}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<neg>\\(?[ \\t]*(?P<a>@IDENT@)[ \\t]*-[ \\t]*(?P<b>@IDENT@)[ \\t]*>=?[ \\t]*0[ \\t]*\\)?)[ \\t]*\\?[ \\t]*\\(?[ \\t]*(?P=a)[ \\t]*-[ \\t]*(?P=b)[ \\t]*\\)?[ \\t]*:[ \\t]*\\(?[ \\t]*(?P=b)[ \\t]*-[ \\t]*(?P=a)[ \\t]*\\)?[ \\t]*\\)[ \\t]*>=[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{(?P<then>@BODY@)\\}\\s*else[ \\t]+if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{(?P<b1>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "bltz[ \\t]+\\$[a-z0-9]+,[ \\t]*\\S+\\n[ \\t]*slti[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*{k}\\n[ \\t]*bnez[ \\t]+\\$[a-z0-9]+,[ \\t]*\\S+"
+        }
+      ],
+      "replace": "{lead}if (({neg:strip} ? {a} - {b} : {b} - {a}) < {k}) {\n{lead}    if {c1} {{b1}}\n{lead}} else {{then}}"
+    }
+  ],
+  "children": {
+    "all": "abs_diff_ternary_ge_to_lt"
+  }
+}
