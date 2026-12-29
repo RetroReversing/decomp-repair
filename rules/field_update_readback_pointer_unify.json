@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "field_update_readback_pointer_unify",
+  "families": [
+    "field_update_readback_pointer_unify"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)->(?P<f>@IDENT@)\\s*=\\s*(?P<b>@IDENT@)->(?P=f)\\s*(?P<op>[+\\-|&^])\\s*(?P<rhs>[^;{}]+?);[ \\t]*\\n(?P<l1>[ \\t]*)(?P<lhs1>[^;={}\\n]+?)\\s*=\\s*(?P=a)->(?P=f)\\s*;[ \\t]*\\n(?P<mid>(?:[ \\t]*[^;{}\n]+;[ \\t]*\\n)?)(?P<l2>[ \\t]*)(?P<lhs2>[^;={}\\n]+?)\\s*=\\s*(?P=a)->(?P=f)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        }
+      ],
+      "replace": "{lead}{b}->{f} = {b}->{f} {op} {rhs:strip};\n{l1}{lhs1:strip} = {b}->{f};\n{mid}{l2}{lhs2:strip} = {b}->{f};"
+    }
+  ],
+  "children": {
+    "all": "field_update_readback_pointer_unify"
+  }
+}
