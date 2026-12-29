@@ -223,13 +223,9 @@ pub fn variants(source: &[char], name: &[char], callees: &[char]) -> Vec<(String
         per.iter_mut().find(|(k, _)| k == callee).unwrap().1.push((cut, close, vec![]));
     }
     let mut out: Vec<(String, Text)> = floats.iter().map(|(_, edits)| (FAMILY.to_string(), apply(source, edits))).collect();
-    // every callee at once, each by its own cut
+    // every callee at once, each by its own cut: a float ahead is dropped from the front, the others from the end
     let mut every = floats.clone();
-    for (callee, edits) in front.iter().chain(&per) {
-        if !every.iter().any(|(k, _)| k == callee) {
-            every.push((callee.clone(), edits.clone()));
-        }
-    }
+    every.extend(per.iter().filter(|(callee, _)| !floats.iter().any(|(k, _)| k == callee)).cloned());
     let all: Vec<Edit> = every.iter().flat_map(|(_, s)| s.iter().cloned()).collect();
     if every.len() > 1 && (!floats.is_empty() || per.len() > 1) {
         out.push((FAMILY.to_string(), apply(source, &all)));
