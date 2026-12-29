@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "int_bitfield_halves_as_aligned_shorts",
+  "description": "A four-byte pair written as two `int` bit-fields of 16 bits (`typedef struct { s32 start : 16; s32 end : 16; } Span;`) as two `s16` members aligned to a word (`typedef struct { s16 start; s16 end; } __attribute__((aligned(4))) Span;`). Both are held in one register and copied with one word, but a comparison of two bit-fields held in registers sign-extends one side into a temporary the clamp then stores, while two `s16` members are compared shifted in place and copied with `andi`. Case: a 187-instruction N64 screen-adjust routine (SN GCC 2.8.1 -G0 -mips3 -O2), 105 -> 0. Only where the target loads and stores halfwords.",
+  "families": [
+    "int_bitfield_halves_as_aligned_shorts"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\btypedef[ \\t]+struct[ \\t]*\\{\\s*(?:s32|int)[ \\t]+(?P<a>@IDENT@)[ \\t]*:[ \\t]*16[ \\t]*;\\s*(?:s32|int)[ \\t]+(?P<b>@IDENT@)[ \\t]*:[ \\t]*16[ \\t]*;\\s*\\}[ \\t]*(?P<n>@IDENT@)[ \\t]*;",
+      "replace": "typedef struct { s16 {a}; s16 {b}; } __attribute__((aligned(4))) {n};"
+    }
+  ],
+  "children": {
+    "all": "int_bitfield_halves_as_aligned_shorts"
+  }
+}
