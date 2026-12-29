@@ -134,7 +134,7 @@ fn fixed(argument: &str, locals: &str, taken: &[char]) -> bool {
     let (root, value) = (st(group(&chars, &m, 1)), st(group(&chars, &m, 2)));
     let name = if root.is_empty() { value } else { root };
     hit(&format!(r"(?:\b(?!return\b){IDENT}[\s*]+){}\s*(?=[;,=)\[])", st(&escape(&cs(&name)))), locals) // `&n->a` is an address inside what `n` points at, not of `n`.
-        && !hit(&format!(r"(?<![&\w)\]])&\s*{}\b(?!\s*(?:->|\.|\[))", st(&escape(&cs(&name)))), &st(taken))
+        && !hit(&format!(r"(?&)\s*{}\b(?!\s*(?:->|\.|\[))", st(&escape(&cs(&name)))), &st(taken))
 }
 
 /// `variants(source, name)`: the locals in the block that holds every call, then at the top of the function.
