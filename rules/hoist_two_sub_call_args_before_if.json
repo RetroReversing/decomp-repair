@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "hoist_two_sub_call_args_before_if",
+  "description": "When a standalone `if (cond)` guard (not followed by `else`) contains a call statement or local initialization passing two binary subtractions (`fn(a - b, c - d)`), and the MIPS target schedules `subu`/`sub` into a branch delay slot (`beqz/bnez/beq/bne ...; subu $dst, $r1, $r2`), hoists both subtractions into block-local `s32 __dr_sub0 = a - b; s32 __dr_sub1 = c - d;` before the `if`. On KMC GCC 2.7.2 `-O2`, computing both differences before the guard keeps both loaded operands live and schedules the second `subu` into the guard's delay slot. Case: tarzan `func_802138A0` (490 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `630 -> 0` from the ablated match (`arcTan2(playerNode->x - arg0->node->x, playerNode->z - arg0->node->z)` inside `if (comp->unkC0 == 1)`).",
+  "families": [
+    "hoist_two_sub_call_args_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<cond>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<lhs>(?:(?:const[ \\t]+)?@IDENT@[ \\t]+\\**[ \\t]*@IDENT@|@IDENT@)[ \\t]*=[ \\t]*)?(?P<call>@IDENT@)\\([ \\t]*(?P<d0>(?:M2C_FIELD@PARENS@|[A-Za-z0-9_.>-]+)[ \\t]+-[ \\t]+(?:M2C_FIELD@PARENS@|[A-Za-z0-9_.>-]+)),[ \\t]*(?P<d1>(?:M2C_FIELD@PARENS@|[A-Za-z0-9_.>-]+)[ \\t]+-[ \\t]+(?:M2C_FIELD@PARENS@|[A-Za-z0-9_.>-]+))[ \\t]*\\);(?P<tail>[^{}]*)\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "asm_matches": "(?:beqz|bnez|beq|bne)[ \\t]+[^\\n]+\\n[^\\n]*\\bsub(?:u)?[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*\\$\\w+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __dr_sub0 = {d0:strip};\n{lead}    s32 __dr_sub1 = {d1:strip};\n{lead}    if {cond} {\n{lead}        {lhs}{call}(__dr_sub0, __dr_sub1);{tail}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_two_sub_call_args_before_if"
+  }
+}
