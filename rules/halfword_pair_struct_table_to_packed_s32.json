@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "halfword_pair_struct_table_to_packed_s32",
+  "description": "Rewrites reads of an `extern` array of a two-`s16` struct (`typedef struct { s16 hi; s16 lo; } Pair; extern Pair table[];`) into reads of a packed `extern s32 table[];` word array using `(s16)(table[i])` for the low halfword and `(s16)(table[i] >> 16)` for the high halfword (big-endian MIPS). On KMC GCC 2.7.2 `-O2`, reading the word array lets `combine` fold the `lw` into `lh +2` while leaving a dead `(use (reg:SI ...))` that can spill across a call and allocate an extra 8-byte stack slot. Case: tarzan `func_80244A6C_code_80240008` (234 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `18 -> 0` (frame `-0x48` -> `-0x50`).",
+  "families": [
+    "halfword_pair_struct_table_to_packed_s32"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    },
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "(?P<tdef>typedef\\s+struct\\s*\\{\\s*s16\\s+(?P<hi>@IDENT@)\\s*;\\s*s16\\s+(?P<lo>@IDENT@)\\s*;\\s*\\}\\s*(?P<ty>@IDENT@)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "hi",
+            "from": [
+              "lo"
+            ]
+          }
+        },
+        {
+          "asm_matches": "\\bsll \\$\\w+, \\$\\w+, 2\\b"
+        }
+      ],
+      "replace": "{tdef}"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "extern\\s+@SAME:ty@\\s+(?P<sym>@IDENT@)\\s*\\[\\s*\\]\\s*;",
+      "replace": "extern s32 {sym}[];"
+    },
+    {
+      "in": "body",
+      "match": "@SAME:sym@\\[(?P<idx>[^;\\[\\]]+?)\\]\\.@SAME:lo@",
+      "replace": "(s16)({same:sym}[{idx}])"
+    },
+    {
+      "in": "body",
+      "match": "@SAME:sym@\\[(?P<idx2>[^;\\[\\]]+?)\\]\\.@SAME:hi@",
+      "replace": "(s16)({same:sym}[{idx2}] >> 16)"
+    }
+  ],
+  "children": {
+    "all": "halfword_pair_struct_table_to_packed_s32",
+    "require_all_sites": true
+  }
+}
