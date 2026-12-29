@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "dispatch_loop_unset_result_kept",
+  "description": "m2c's dispatch loop whose test reads a local nothing sets, `do { switch (*p) { case K: f(a); break; .. } } while (unset == 0);`: the test is of the handlers' own results (`jal; move $a0; j; .. beqz $v0`). Every arm's call is kept in the local, an unknown command goes round again, and the loop is `while (1) { switch (..) { case K: r = f(a); break; .. default: continue; } if (r != 0) return; }`. m2c's empty `case 0:` goes, since the target's range starts at the first real case. Case: a 291-instruction N64 bytecode interpreter loop (KMC GCC 2.7.2), 484 -> 0.",
+  "families": [
+    "dispatch_loop_unset_result_kept"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do \\{(?P<head>[^{}]*?)switch \\((?P<x>[^;{}]+)\\) \\{(?P<body>[^{}]*)\\}\\s*\\} while \\((?P<u>@IDENT@) == 0\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "u",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "default"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{u}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{u} = "
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\n(?P<ind>[ \\t]*)(?P<call>@IDENT@\\([^;{}]*\\));(?P<gap>\\s*)break;",
+          "replace": "\n{ind}{u} = {call};{gap}break;"
+        },
+        {
+          "group": "body",
+          "match": "\\bcase 0:\\s*break;\\s*",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}while (1) {{head}switch ({x}) {{body}default:\n{lead}        continue;\n{lead}    }\n{lead}    if ({u} != 0) return;\n{lead}}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>(?:extern )?)void (?P<f>@IDENT@)\\(\\);",
+      "replace": "{lead}s32 {f}();",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "dispatch_loop_unset_result_kept"
+  }
+}
