@@ -119,10 +119,49 @@ fn bits(arg: &[char]) -> Option<usize> {
     Some(32)
 }
 
+/// Whether parameter `index` can be `s8` without changing a value: there is a call of the helper, every call passes a
+/// local the file declares `s8` and nothing else, and the helper never sets `parameter` or takes its address.
+fn signed_byte_calls(source: &[char], head_end: usize, fname: &[char], index: usize, parameter: &[char]) -> bool {
+    let p: String = parameter.iter().collect();
+    let mut depth = 1i64;
+    let mut close = head_end;
+    while close < source.len() {
+        depth += (source[close] == '{') as i64 - (source[close] == '}') as i64;
+        if depth == 0 {
+            break;
+        }
+        close += 1;
+    }
+    let set = re(&format!(r"\b{p}\s*(?:\+\+|--|(?:[-+*/%|^]|<<|>>|(?&))?=(?!=))|(?:\+\+|--)\s*{p}\b|(?<!(?&))(?&)\s*{p}\b"));
+    if set.search(slice(source, head_end, close), 0).is_some() {
+        return false;
+    }
+    let call_re = re(&format!(r"\b{}\s*\(", fname.iter().collect::<String>()));
+    let rest = slice_from(source, head_end);
+    let mut calls = 0;
+    for call in call_re.find_all(rest) {
+        let at = head_end + call[1].unwrap() - 1;
+        let Some(shut) = close_at(source, at).filter(|&s| s != 0) else { return false };
+        let args = arguments(slice(source, at + 1, shut));
+        let Some(arg) = args.get(index) else { return false };
+        let a: String = arg.iter().collect();
+        if arg.is_empty() || !arg.iter().all(|c| c.is_alphanumeric() || *c == '_') {
+            return false;
+        }
+        if re_m(&format!(r"^[ \t]*s8[ \t]+{a}[ \t]*[=;]")).search(source, 0).is_none()
+            || re_m(&format!(r"\b(?:u8|s16|u16|s32|u32|int|f32)[ \t]+\*?{a}\b")).search(source, 0).is_some()
+        {
+            return false;
+        }
+        calls += 1;
+    }
+    calls > 0
+}
+
 /// `variants(source, name, header='')`.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let head_re = re_m(&format!(
-        r"^[ \t]*(?:static\s+inline|inline\s+static)\s+([^;{{()]*?)\b({IDENT})\s*\(([^)]*)\)\s*\{{"
+        r"^[ \t]*(?:static\s+(?:inline|__inline__)|(?:inline|__inline__)\s+static)\s+([^;{{()]*?)\b({IDENT})\s*\(([^)]*)\)\s*\{{"
     ));
     let piece_re = re(&format!(r"(\s*)(u8|u16|s16|u32|s32|int|unsigned int)(\s+)({IDENT})(\s*)\Z"));
     let ret_re = re(r"\s*(u8|u16|s16|u32|s32|int)\s*\Z");
@@ -132,6 +171,8 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         if fname == name {
             continue;
         }
+        // `__inline__` helpers are offered the signed-byte child only: the other widths are not asked for them
+        let only_bytes = group(source, &head, 0).iter().collect::<String>().contains("__inline__");
         let params = group(source, &head, 3);
         let params_start = head[6].unwrap();
         let head_end = head[1].unwrap();
@@ -155,7 +196,13 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
                     need = need.max(b);
                 }
                 let current: String = group(piece, &found, 2).iter().collect();
-                for width in WIDTHS {
+                if matches!(current.as_str(), "s32" | "int") && signed_byte_calls(source, head_end, &fname, index, &group(piece, &found, 4)) {
+                    let mut t = source[..start].to_vec();
+                    t.extend(cs("s8"));
+                    t.extend_from_slice(&source[end..]);
+                    out.push((cs(FAMILY), t));
+                }
+                for width in WIDTHS.iter().copied().filter(|_| !only_bytes) {
                     if width != current && bits_of(width) >= need {
                         let mut t = source[..start].to_vec();
                         t.extend(cs(width));
@@ -167,7 +214,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
             offset += piece.len() + 1;
         }
         let ret_text = group(source, &head, 1);
-        if let Some(ret) = ret_re.match_at(ret_text, 0) {
+        if let Some(ret) = ret_re.match_at(ret_text, 0).filter(|_| !only_bytes) {
             let replaced: Text = source.iter().map(|&c| if c == '{' { '(' } else if c == '}' { ')' } else { c }).collect();
             let shut = close_at(&replaced, head_end - 1).filter(|&s| s != 0);
             let body: &[char] = match shut {
@@ -209,5 +256,25 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offers_s8(source: &str) -> bool {
+        variants(&cs(source), &cs("f")).unwrap().iter().any(|(_, t)| t.iter().collect::<String>().contains("s8 on)"))
+    }
+
+    #[test]
+    fn a_word_parameter_passed_only_signed_byte_locals_can_be_one() {
+        let helper = "static inline void set(s32 on) {\n    g(on == 1);\n}\n";
+        let body = "void f(void) {\n    s8 a = h();\n    set(a);\n}\n";
+        assert!(offers_s8(&format!("{helper}{body}")));
+        assert!(offers_s8(&format!("{}{body}", helper.replace("static inline", "static __inline__"))));
+        assert!(!offers_s8(&format!("{helper}{}", body.replace("s8 a", "s32 a"))));
+        assert!(!offers_s8(&format!("{helper}{}", body.replace("set(a);", "set(a);\n    set(400);"))));
+        assert!(!offers_s8(&format!("{}{body}", helper.replace("g(on == 1);", "on += 200;\n    g(on);"))));
     }
 }
