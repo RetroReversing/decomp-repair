@@ -205,7 +205,7 @@ pub fn variants(source: &[char], name: &[char], asm: &str) -> Vec<(Text, Text)> 
     let body = (part.opening + 1, part.end - 1);
     for n in &names {
         // Its address, or a local or member of another record by the same name.
-        let taken = re(&format!(r"(?<![\w&\])])(?<![\w\])]\s)&\s*{n}\b|(?:^|[;{{}}])\s*(?!return\b)(?:{IDENT}\s+)+\**\s*{n}\b"));
+        let taken = re(&format!(r"(?&)\s*{n}\b|(?:^|[;{{}}])\s*(?!return\b)(?:{IDENT}\s+)+\**\s*{n}\b"));
         if taken.search(&c[body.0..body.1], 0).is_some() {
             return none;
         }
