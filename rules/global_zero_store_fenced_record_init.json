@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "global_zero_store_fenced_record_init",
+  "description": "When a global zero store (`g = 0;`) precedes two `-1` record field stores and a global-value field store through a cast record pointer (`((Rec*)p)->m1 = -1; ((Rec*)p)->m2 = -1; ((Rec*)p)->m3 = val;`), and the target loads `p` and `val`, stores zero to `g`, and only then emits `addiu -1`, pin `p` in a typed local and fence `val` in `do { __val = val; } while (0);` before `g = 0;`. Under KMC GCC 2.7.2 -O2, the loop notes give `g = 0` a `REG_DEP_OUTPUT` barrier over `li -1` in `sched2`, preventing `sched2` from hoisting `addiu -1` ahead of `sh $zero, g` (`potential_hazard` tie-break). Case: tarzan `func_8024AECC_code_80240000_1285A0` (36 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 625 -> 60 via `inferred_record_layout` then 60 -> 0 with this rule; the same sequence appears in matched twin `func_80219AF8`.",
+  "families": [
+    "global_zero_store_fenced_record_init"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*\\(\\((?P<rec>@IDENT@)\\s*\\*\\)\\s*(?P<p>@IDENT@)\\)->(?P<m1>@IDENT@)\\s*=\\s*-1\\s*;[ \\t]*\\n[ \\t]*\\(\\((?P=rec)\\s*\\*\\)\\s*(?P=p)\\)->(?P<m2>@IDENT@)\\s*=\\s*-1\\s*;[ \\t]*\\n[ \\t]*\\(\\((?P=rec)\\s*\\*\\)\\s*(?P=p)\\)->(?P<m3>@IDENT@)\\s*=\\s*(?:\\(s32\\)\\s*)?(?P<val>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "lui\\s+(?P<rp>\\$\\w+),\\s*%hi\\({p}\\)\\nlw\\s+(?P=rp),\\s*%lo\\({p}\\)\\((?P=rp)\\)\\nlui\\s+(?P<rv>\\$\\w+),\\s*%hi\\({val}\\)\\nlw\\s+(?P=rv),\\s*%lo\\({val}\\)\\((?P=rv)\\)\\nlui\\s+(?P<rg>\\$\\w+),\\s*%hi\\({g}\\)\\ns[bhw]\\s+\\$zero,\\s*%lo\\({g}\\)\\((?P=rg)\\)\\naddiu\\s+(?P<rm>\\$\\w+),\\s*\\$zero,\\s*-(?:0x)?1\\b"
+        },
+        {
+          "declared_as": {
+            "group": "val",
+            "type": "(?P<vt>\\w+)"
+          }
+        }
+      ],
+      "declare": "{rec} *__fenced_{p}; {type_of:vt} __fenced_{val};",
+      "replace": "{lead}__fenced_{p} = {p};\n{lead}do { __fenced_{val} = {val}; } while (0);\n{lead}{g} = 0;\n{lead}__fenced_{p}->{m1} = -1;\n{lead}__fenced_{p}->{m2} = -1;\n{lead}__fenced_{p}->{m3} = __fenced_{val};"
+    }
+  ],
+  "children": {
+    "all": "global_zero_store_fenced_record_init"
+  }
+}
