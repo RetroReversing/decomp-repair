@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "m2c_word_pair_struct_copy",
+  "description": "Two consecutive word copies through m2c's `M2C_FIELD` at offsets `lo` and `lo + 4` (either back-to-back or with the high word staged in a local as `staged_store_rise` leaves it) rewritten as a 2-word `__repair_words2` struct copy at `lo`. GCC 2.7.2 lowers an 8-byte struct copy with `emit_block_move`: both loads before both stores (`lw r1, lo(rs); lw r2, hi(rs); sw r1, lo(rd); sw r2, hi(rd)`), and invalidates cached pointer globals such as `playerNode` across the block move so the following read reloads them. Guarded on `dst != src`, `hi == lo + 4`, and the exact `lw; lw; sw; sw` block-move pattern in the target assembly. Tarzan `func_8024052C_code_80240008` (64 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2555 -> 200 (`prove_chain`) -> 0 (`m2c_word_pair_struct_copy`).",
+  "families": [
+    "m2c_word_pair_struct_copy",
+    "m2c_word_pair_struct_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    },
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?:\\(\\s*[su]32\\s*\\)\\s*)?M2C_FIELD\\((?P<src>@IDENT@),\\s*(?:[su]32)\\s*\\*,\\s*(?P<hi>0x[0-9A-Fa-f]+|\\d+)\\)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P<dst>@IDENT@),\\s*(?:[su]32)\\s*\\*,\\s*(?P<lo>0x[0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*(?:\\(\\s*[su]32\\s*\\)\\s*)?M2C_FIELD\\((?P=src),\\s*(?:[su]32)\\s*\\*,\\s*(?P=lo)\\)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst),\\s*(?:[su]32)\\s*\\*,\\s*(?P=hi)\\)\\s*=\\s*(?P=tmp)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "group_compares": {
+            "group": "hi",
+            "op": "==",
+            "than": "lo",
+            "plus": 4
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r1>\\$\\w+), (?i:{lo})\\((?P<rs>\\$\\w+)\\)\\nlw (?P<r2>\\$\\w+), (?i:{hi})\\((?P=rs)\\)\\nsw (?P=r1), (?i:{lo})\\((?P<rd>\\$\\w+)\\)\\nsw (?P=r2), (?i:{hi})\\((?P=rd)\\)"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({dst}, __repair_words2 *, {lo}) = *(__repair_words2 *) ((s8 *) {src} + {lo});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>@IDENT@),\\s*(?:[su]32)\\s*\\*,\\s*(?P<lo>0x[0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*(?:\\(\\s*[su]32\\s*\\)\\s*)?M2C_FIELD\\((?P<src>@IDENT@),\\s*(?:[su]32)\\s*\\*,\\s*(?P=lo)\\)\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=dst),\\s*(?:[su]32)\\s*\\*,\\s*(?P<hi>0x[0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*(?:\\(\\s*[su]32\\s*\\)\\s*)?M2C_FIELD\\((?P=src),\\s*(?:[su]32)\\s*\\*,\\s*(?P=hi)\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "group_compares": {
+            "group": "hi",
+            "op": "==",
+            "than": "lo",
+            "plus": 4
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r1>\\$\\w+), (?i:{lo})\\((?P<rs>\\$\\w+)\\)\\nlw (?P<r2>\\$\\w+), (?i:{hi})\\((?P=rs)\\)\\nsw (?P=r1), (?i:{lo})\\((?P<rd>\\$\\w+)\\)\\nsw (?P=r2), (?i:{hi})\\((?P=rd)\\)"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({dst}, __repair_words2 *, {lo}) = *(__repair_words2 *) ((s8 *) {src} + {lo});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_words2\\b",
+    "text": "typedef struct { s32 w[2]; } __repair_words2;\n"
+  },
+  "children": {
+    "all": "m2c_word_pair_struct_copy",
+    "each": {
+      "family": "m2c_word_pair_struct_copy_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
