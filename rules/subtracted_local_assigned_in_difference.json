@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "subtracted_local_assigned_in_difference",
+  "description": "`a = e; d = f(..) - a;` written `d = f(..) - (a = e);` where the call's arguments don't name `a`: the load moves after the call, filling the `jal` delay slot with the store before it (130-instruction N64 function, 60 -> 0).",
+  "families": [
+    "subtracted_local_assigned_in_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<e>[^;{}()\\n]+);\\n[ \\t]*(?P<d>@IDENT@) = (?P<f>@IDENT@)\\((?P<args>[^;{}()\\n]*)\\) - (?P=a);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "args",
+            "word": "{a}"
+          }
+        }
+      ],
+      "replace": "{l}{d} = {f}({args}) - ({a} = {e});"
+    }
+  ],
+  "children": {
+    "all": "subtracted_local_assigned_in_difference"
+  }
+}
