@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "if_tail_else_return_split",
-  "description": "An `if (C) { PREFIX; TAIL; return; } ELSE;` at the end of a void function, rewritten as `if (C) { PREFIX; } else { ELSE; return; } TAIL;`. m2c folds the continuation `TAIL` after an `if (...) { PREFIX; } else { ELSE; return; }` into the `if` body and moves `ELSE` to the end of the function; IDO then emits `ELSE; jr $ra` at the bottom instead of mid-function after `PREFIX; b .Ltail`. Gated on a mid-function `jr $ra` after an unconditional branch in the target assembly. On an N64 segment-trail updater (`func_8031AE10`, IDO 5.3 / 7.1 `-O2 -mips2`), splitting the `if (m68 > 0)` block drops the saved best from 1040 -> 200 (IDO 5.3) and 900 -> 200 (IDO 7.1). The third site takes a PREFIX that is itself a guard leaving the function, `if (C) { if (D) { A; return; } TAIL; return; } ELSE;` as `if (C) { if (D) { A; return; } } else { ELSE; return; } TAIL;`, when the target jumps out of ELSE before TAIL's label (`j .Lend; slot; .Lelse: ..; j .Lend; slot; .Ltail:`). Case: a 29-instruction N64 clamped byte setter (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), m2c's draft 495 -> 0.",
+  "description": "An `if (C) { PREFIX; TAIL; return; } ELSE;` at the end of a void function, rewritten as `if (C) { PREFIX; } else { ELSE; return; } TAIL;`. m2c folds the continuation `TAIL` after an `if (...) { PREFIX; } else { ELSE; return; }` into the `if` body and moves `ELSE` to the end of the function; IDO then emits `ELSE; jr $ra` at the bottom instead of mid-function after `PREFIX; b .Ltail`. Gated on a mid-function `jr $ra` after an unconditional branch in the target assembly. On an N64 segment-trail updater (`func_8031AE10`, IDO 5.3 / 7.1 `-O2 -mips2`), splitting the `if (m68 > 0)` block drops the saved best from 1040 -> 200 (IDO 5.3) and 900 -> 200 (IDO 7.1). The third site takes a PREFIX that is itself a guard leaving the function, `if (C) { if (D) { A; return; } TAIL; return; } ELSE;` as `if (C) { if (D) { A; return; } } else { ELSE; return; } TAIL;`, when the target jumps out of ELSE before TAIL's label (`j .Lend; slot; .Lelse: ..; j .Lend; slot; .Ltail:`). Case: a 29-instruction N64 clamped byte setter (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), m2c's draft 495 -> 0. The fourth site handles KMC GCC 2.7.2 `if (C) { STMT; CALL; return; } ELSE_CALL;` as `if (C) { STMT; } else { ELSE_CALL; return; } CALL;` when the target emits `j .Ltail; slot; .Lelse: jal ...; slot; j .Lend; slot; .Ltail: (?!jr )`. Case: tarzan/func_802424E0_code_80240008 (90 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 1315 -> 1035 on m2c draft, 280 -> 0 on the near-match.",
   "families": [
     "if_tail_else_return_split"
   ],
@@ -33,6 +33,15 @@
       "where": [
         {
           "asm_matches": "^j \\.?\\w+\\n[^\\n]+\\n(?:\\.?\\w+:\\n)?(?!j |b |jr |jal )[^\\n:]+\\n(?:(?!j |b |jr |jal )[^\\n:]+\\n)?(?:(?!j |b |jr |jal )[^\\n:]+\\n)?(?:(?!j |b |jr |jal )[^\\n:]+\\n)?(?:(?!j |b |jr |jal )[^\\n:]+\\n)?(?:(?!j |b |jr |jal )[^\\n:]+\\n)?j \\.?\\w+\\n[^\\n]+\\n(?:\\.?\\w+:\\n)?(?!jr )"
+        }
+      ],
+      "replace": "{lead}if ({cond}) {\n{prefix}{lead}} else {\n{else_body}{in}return;\n{lead}}\n{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}\\n]+)\\)\\s*\\{\\n(?P<prefix>(?P<in>[ \\t]+)(?!return\\b)[^;\\n{}]+;\\n(?:(?P=in)(?!return\\b)[^;\\n{}]+;\\n)?)(?P<tail>(?P=in)(?!return\\b)[A-Za-z_]\\w*\\([^\\n;{}]*\\);\\n)(?P=in)return;\\n(?P=lead)\\}\\n(?P<else_body>(?P=lead)(?!return\\b)[A-Za-z_]\\w*\\([^\\n;{}]*\\);\\n)(?=\\})",
+      "where": [
+        {
+          "asm_matches": "^j \\.?[A-Za-z_]\\w*\\n[^\\n]+\\n(?:\\.?[A-Za-z_]\\w*:\\n)?jal [^\\n]+\\n[^\\n]+\\nj \\.?[A-Za-z_]\\w*\\n[^\\n]+\\n(?:\\.?[A-Za-z_]\\w*:\\n)?(?!jr )"
         }
       ],
       "replace": "{lead}if ({cond}) {\n{prefix}{lead}} else {\n{else_body}{in}return;\n{lead}}\n{tail}"
