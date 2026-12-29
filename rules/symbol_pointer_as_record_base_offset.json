@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "symbol_pointer_as_record_base_offset",
+  "description": "A pointer set to a symbol just before a call passing a second symbol (itself or a local copy of it) is set after the call instead, as an offset from the record base the file builds below that second symbol, where the target builds that base from the register that passed it.",
+  "families": [
+    "symbol_pointer_as_record_base_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "^[ \\t]*#define[ \\t]+(?P<mac>\\w+)[ \\t]+\\(\\((?P<t>\\w+)[ \\t]*\\*\\)[ \\t]*\\((?P<base>@IDENT@)[ \\t]*-[ \\t]*(?P<k>0x[0-9A-Fa-f]+)\\)\\)",
+      "replace": "#define {mac} (({t} *)({base} - {k}))"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = (?P<sym>@IDENT@);\\n[ \\t]*(?P<lock>@IDENT@) = (?P<b>@SAME:base@);\\n[ \\t]*(?P<f>@IDENT@)\\((?P=lock)(?P<rest>[^;{}]*)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "sym",
+            "from": [
+              "p",
+              "lock"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:char|u8|s8) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{p}\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$\\w+, %lo\\({same:base}\\)$[\\s\\S]*?^addiu \\$\\w+, (?P=r), -{same:k}$"
+        }
+      ],
+      "replace": "{i}{f}({same:base}{rest});\n{i}{p} = (char *){same:mac} + {=address(sym) - address(b) + hex({same:k}):x};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<p>@IDENT@) = (?P<sym>@IDENT@);\\n[ \\t]*(?P<f>@IDENT@)\\((?P<b>@SAME:base@)(?P<rest>[^;{}]*)\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "sym",
+            "from": [
+              "p",
+              "b"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:char|u8|s8) \\*"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{p}\\b"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$\\w+, %lo\\({same:base}\\)$[\\s\\S]*?^addiu \\$\\w+, (?P=r), -{same:k}$"
+        }
+      ],
+      "replace": "{i}{f}({same:base}{rest});\n{i}{p} = (char *){same:mac} + {=address(sym) - address(b) + hex({same:k}):x};"
+    }
+  ],
+  "children": {
+    "all": "symbol_pointer_as_record_base_offset"
+  }
+}
