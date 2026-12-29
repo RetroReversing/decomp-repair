@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "thumb_stepped_cursor_copied_after_step",
+  "description": "A pointer member stepped through a local that keeps the old element, `q = p->m; p->m = q + 1;` with every later read `q[1].f`, as the step first and the local loaded from the stepped member: `p->m++; q = p->m;` with `q->f`. cse gives the local the register the stepped address was stored from, so a later read is `[stepped, #off]`, where `q[1]` reads from the old element at a larger offset. Taken only when the target copies an address, adds one element, stores it and reads through that same register later, and never when the block still reads the old element. Case: a 369-instruction GBA sequence player (old_agbcc -O2), 180 -> 0.",
+  "families": [
+    "thumb_stepped_cursor_copied_after_step"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 118,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@) = (?P<m>@IDENT@(?:->|\\.)@IDENT@);[ \\t]*\\n[ \\t]*(?P=m) = (?:(?P=q) \\+ 1|&(?P=q)\\[1\\]);(?![^}]*\\b(?P=q)\\b(?!\\[1\\]\\.))",
+      "where": [
+        {
+          "asm_matches": "^adds (?P<r>r\\d+), r\\d+, #(?:0x)?0\\nadds (?P=r), #\\w+\\nstr (?P=r), \\[r\\d+(?:, #\\w+)?\\][\\s\\S]*?\\nldr[a-z]* r\\d+, \\[(?P=r)(?:, #\\w+)?\\]$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "block",
+          "match": "\\b{q}\\[1\\]\\.",
+          "replace": "{q}->"
+        }
+      ],
+      "replace": "{lead}{m}++;\n{lead}{q} = {m};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_stepped_cursor_copied_after_step",
+      "max": 4
+    }
+  }
+}
