@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "shifted_difference_plus_constant_stages",
+  "description": "A difference shifted and offset in one expression (`v = ((s32) (v - f(x)) >> 1) + 0x100;`, m2c's spelling) as three compound statements on the same local (`v -= f(x); v >>= 1; v += 0x100;`). In one expression KMC GCC 2.7.2 computes the difference and the shift in a scratch register (`subu $v0, $s0, $v0; sra $v0, $v0, 1; addiu $s0, $v0, 0x100`); staged, every step stays in the local's saved register. Case: a 190-instruction N64 function (gcc-2.7.2-kmc -O2 -g), 25 -> 10 alone, 0 with float_element_staged_compound_add.",
+  "families": [
+    "shifted_difference_plus_constant_stages"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?:\\(s32\\)\\s*)?\\(\\s*(?P=v)\\s*-\\s*(?P<e>@IDENT@(?:\\([^()]*\\))?)\\s*\\)\\s*>>\\s*(?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\+\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|int)"
+          }
+        }
+      ],
+      "replace": "{lead}{v} -= {e};\n{lead}{v} >>= {n};\n{lead}{v} += {k};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "shifted_difference_plus_constant_stages",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
