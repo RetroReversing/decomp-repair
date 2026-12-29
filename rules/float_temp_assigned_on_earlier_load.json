@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "float_temp_assigned_on_earlier_load",
+  "description": "A float local assigned inside an expression and never read (`a / *(f32 *)(p) - (t = expr)`) holds its register for another value of that expression: the assignment moves to the float load before it, `a / (t = *(f32 *)(p)) - (expr)`. Case: IDO 5.3 -O2, a three-register FPR cycle, 40 -> 0.",
+  "families": [
+    "float_temp_assigned_on_earlier_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "(?P<load>\\*[ \\t]*\\([ \\t]*f32[ \\t]*\\*[ \\t]*\\)[ \\t]*@PARENS@)(?P<mid>[^;{}?&|]*?)\\([ \\t]*(?P<t>@IDENT@)[ \\t]*=(?!=)[ \\t]*",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "({t} = {load}){mid}("
+    }
+  ],
+  "children": {
+    "all": "float_temp_assigned_on_earlier_load"
+  }
+}

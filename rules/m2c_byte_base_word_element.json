@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_base_word_element",
+  "description": "m2c's `M2C_FIELD(base + (i * 4), T *, K)` with `base` a byte pointer is an element of the table of words at `base + K`: `((T *) (base + K))[i]`. The same address, but the compiler forms the table's and the scaled index in the source's order, which names other registers. Case: IDO 5.3 -O2, two temporaries exchanged.",
+  "families": [
+    "m2c_byte_base_word_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "M2C_FIELD\\((?P<base>@IDENT@) \\+ \\((?P<i>@IDENT@) \\* 4\\), (?P<t>(?:void|s32|u32|f32) ?\\*{0,2})[ \\t]*\\*, (?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "base",
+            "type": "(?:u8|s8|char|unsigned char) \\*"
+          }
+        }
+      ],
+      "replace": "(({t:strip} *) ({base} + {k}))[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_base_word_element"
+  }
+}

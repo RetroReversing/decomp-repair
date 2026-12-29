@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_float_temp_store_above_constant_store",
+  "description": "`t = x; M2C_FIELD(p, T, a) = CONST; M2C_FIELD(p, f32 *, b) = t;` with `t` read nowhere else is `M2C_FIELD(p, f32 *, b) = x;` above the constant store: the compiler itself puts the constant store between the load and the float store. Offered only with `b` above `a` (naturally aligned stores cannot overlap) and when the target stores in that order. Case: IDO 5.3 -O2, the float in the wrong register.",
+  "families": [
+    "m2c_float_temp_store_above_constant_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<load>D_\\w+|\\*[ \\t]*\\([ \\t]*f32[ \\t]*\\*[ \\t]*\\)[ \\t]*@PARENS@);\\n[ \\t]*(?P<first>M2C_FIELD\\((?P<p>@IDENT@), [\\w ]+\\*+, (?P<a>0x[0-9A-Fa-f]+|[0-9]+)\\) = -?(?:0x[0-9A-Fa-f]+|[0-9]+);)\\n[ \\t]*M2C_FIELD\\((?P=p), f32 \\*, (?P<b>0x[0-9A-Fa-f]+|[0-9]+)\\) = (?P=t);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "asm_matches": "^lwc1 (?P<r>\\$f\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?s[bhw] \\$\\w+, {a}\\((?P<base>\\$\\w+)\\)\\nswc1 (?P=r), {b}\\((?P=base)\\)"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({p}, f32 *, {b}) = {load};\n{lead}{first}"
+    }
+  ],
+  "children": {
+    "all": "m2c_float_temp_store_above_constant_store"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "nested_double_results_one_carrier",
+  "description": "`f(a, b, g(c, d, h(..)));` where `g` returns `f64` into `f`'s last `f64` parameter and `h` into `g`'s: one `register f64` local carries both results, which drops the stack room the compiler reserved for them. The arguments before the nested call are plain names (with a constant added), so no evaluation changes order. Case: IDO 5.3 -O2, the frame 8 bytes too large, 2 -> 0.",
+  "families": [
+    "nested_double_results_one_carrier"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<fa>(?:[\\w +,]*, )?)(?P<g>@IDENT@)\\((?P<ga>(?:[\\w +,]*, )?)(?P<h>@IDENT@)(?P<ha>@PARENS@)\\)\\);",
+      "replace": "{lead}__carry_{h} = {h}{ha};\n{lead}__carry_{h} = {g}({ga}__carry_{h});\n{lead}{f}({fa}__carry_{h});",
+      "declare": "register f64 __carry_{h};"
+    },
+    {
+      "match": "(?P<all_g>^f64 @SAME:g@\\([^;()]*\\bf64\\);)",
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "replace": "{all_g}"
+    },
+    {
+      "match": "(?P<all_h>^f64 @SAME:h@\\()",
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "replace": "{all_h}"
+    },
+    {
+      "match": "(?P<all_f>\\b@SAME:f@\\([^;()]*\\bf64\\);)",
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "replace": "{all_f}"
+    }
+  ],
+  "children": {
+    "all": "nested_double_results_one_carrier"
+  }
+}
