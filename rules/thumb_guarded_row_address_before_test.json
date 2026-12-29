@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "thumb_guarded_row_address_before_test",
+  "description": "A guard on one member of a table row whose body starts by reading a halfword member of the same row, `if (T[i].data != 0) { G = f(T[i].count * n); ...`, where the target forms the row's address in front of the test (`adds r2, r0, r5`) and reads the halfword from it after the branch (`ldrh r0, [r2, #0x14]`), while agbcc forms it again inside the body: the table and the row taken as two pointers before the test. The table pointer is what loads the table's address ahead of the index; `&T[i]` alone loads it after (350). Case: the level allocator of a GBA platformer (482 instructions, agbcc -mthumb-interwork -O2): 2555 -> 0.",
+  "families": [
+    "thumb_guarded_row_address_before_test",
+    "thumb_guarded_row_address_before_test_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    },
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<arr>@IDENT@)\\[(?P<idx>@IDENT@)\\]\\.(?P<f>@IDENT@) != (?P<zero>0|NULL)\\) \\{(?P<head>[ \\t]*\\n[^;{}]*?)(?P=arr)\\[(?P=idx)\\]\\.(?P<g>@IDENT@)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "arr",
+            "type": "(?P<row>\\w+) \\[\\]"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "arr",
+            "member": "g",
+            "as": "at"
+          }
+        },
+        {
+          "asm_matches": "^adds (r[0-7]), (r[0-7]), (r[0-7])\\nadds (r[0-7]), \\3, #0(?:x0)?\\nadds \\4, #[^\\n]*\\nadds [^\\n]*\\nldr [^\\n]*\\ncmp [^\\n]*\\nbeq [^\\n]*\\n(?:[^\\n]*:\\n)?ldrh r[0-7], \\[\\1, #(?:0x0*{=at:x}|{=at:X}|0x0*{=at:X}|{=at})\\]"
+        }
+      ],
+      "declare": "{type_of:row} *__table_{arr}, *__row_{arr};",
+      "replace": "{lead}__table_{arr} = {arr};\n{lead}__row_{arr} = &__table_{arr}[{idx}];\n{lead}if ({arr}[{idx}].{f} != {zero}) {{head}__row_{arr}->{g}"
+    }
+  ],
+  "children": {
+    "all": "thumb_guarded_row_address_before_test",
+    "each": {
+      "family": "thumb_guarded_row_address_before_test_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
