@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "thumb_stack_argument_second_copy_of_first",
+  "description": "A stack argument that the target loads once and keeps twice, a high register for one call and a stack slot for another (`ldr r0, [sp, #0x40]; mov r9, r0; movs r7, #0; mov r1, r9; str r1, [sp, #0x10]`), which m2c drafts as one copy and the parameter itself, `v = 0; sp10 = arg6; .. f(.., arg6); .. f(.., sp10);`: the source had two sets of locals, the second copied from the first, `first = arg6; v = 0; sp10 = first; .. f(.., first); .. f(.., sp10);`. With the parameter used directly agbcc keeps no first copy. Every such pair of the function in one child. Case: The Land Before Time (GBA, agbcc -mthumb-interwork -O2) sub_0800E47C, a span drawn in two pieces round a wrapping layer, from m2c's draft 3021 -> 965, then 0 with default_into_else, product_inline and allocation_lever.",
+  "families": [
+    "thumb_stack_argument_second_copy_of_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "mov"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<prev>[ \\t]*@IDENT@ = [\\w-]+;[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<p>@PARAM4@|@PARAM5@|@PARAM6@);(?=[\\s\\S]*?\\([^;{}]*\\b(?P=p)\\b[^;{}]*\\);[\\s\\S]*?\\([^;{}]*\\b(?P=c)\\b[^;{}]*\\);)",
+      "where": [
+        {
+          "asm_matches": "^mov (?P<x>r\\d), (?P<h>r8|r9|r10|r11|r12|sb|sl|fp|ip)\\nstr (?P=x), \\[sp, #0x0*[1-9A-Fa-f][0-9A-Fa-f]*\\]$"
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ty>[us](?:8|16|32))"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "prev",
+            "word": "{p}"
+          }
+        }
+      ],
+      "declare": "{type_of:ty} __first_{p};",
+      "replace": "{lead}__first_{p} = {p};\n{prev}{lead}{c} = __first_{p};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){p}\\b(?=[^;{}]*\\);)",
+          "replace": "__first_{p}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_stack_argument_second_copy_of_first"
+  }
+}
