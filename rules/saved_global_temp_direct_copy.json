@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "saved_global_temp_direct_copy",
+  "description": "An m2c temporary saving a global or scalar before overwriting it with a constant and copying the temporary to another variable (`tmp = a; a = K; b = tmp;` or with one intervening independent constant store `tmp = a; m = C; a = K; b = tmp;`), rewritten directly as `b = a; a = K;` (with `m = C;` kept before `b = a;`). Dropping the temporary frees a pseudo across the overwrite so GCC 2.7.2 (`-O2`) allocates `$v0`/`$v1`/`$a0` identically to direct assignment before an indirect callback. Guarded so `tmp` is a declared integer never read after (`never_read_after`), and `b` (and `m`) are distinct from `a` and `tmp`. Case: tarzan `func_8024C004_code_80240000_1285A0` (154 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 70 -> 0 (14 register rows across both `prevPlayerMode = playerMode` transitions).",
+  "families": [
+    "saved_global_temp_direct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<tmp>@IDENT@) = (?P<a>@IDENT@);\\n[ \\t]*(?P=a) = (?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*);\\n[ \\t]*(?P<b>@IDENT@) = (?P=tmp);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a",
+              "tmp"
+            ]
+          }
+        },
+        {
+          "never_read_after": "tmp"
+        }
+      ],
+      "replace": "{ind}{b} = {a};\n{ind}{a} = {k};"
+    },
+    {
+      "match": "(?m)^(?P<ind>[ \\t]*)(?P<tmp>@IDENT@) = (?P<a>@IDENT@);\\n[ \\t]*(?P<m>@IDENT@) = (?P<c>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*);\\n[ \\t]*(?P=a) = (?P<k>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*);\\n[ \\t]*(?P<b>@IDENT@) = (?P=tmp);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a",
+              "tmp"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "a",
+              "b",
+              "tmp"
+            ]
+          }
+        },
+        {
+          "never_read_after": "tmp"
+        }
+      ],
+      "replace": "{ind}{m} = {c};\n{ind}{b} = {a};\n{ind}{a} = {k};"
+    }
+  ],
+  "children": {
+    "all": "saved_global_temp_direct_copy"
+  }
+}
