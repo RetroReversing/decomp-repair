@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "thumb_held_global_pointer_and_byte_copy_reread",
+  "description": "Two draft locals that cost registers together, taken out in one child: a pointer read from a fixed work-RAM cell into a local that is used again after a call (`gp = *(u8 **)0x03005F78; .. f(..); .. gp + 0xCC`), written as the cell's read at every use, and a byte copied for its test and then read again in the arm (`b = *p; if (b <= 3) { r = *p; }`), tested in place. The held pointer takes a call-saved register the target gives to another value (which is then spilled: a frame 4 bytes too large), and the copy makes cse drop the arm's second `ldrb`. The compiler still shares the reads between calls. Each alone is far worse (1853 -> 3100 and 3343), together 1853 -> 20, and `thumb_staged_table_pointer_element` then 0: a 242-instruction GBA sound channel starter (old_agbcc -mthumb-interwork -O2). Only when both shapes are there and the pointer local is set once.",
+  "families": [
+    "thumb_held_global_pointer_and_byte_copy_reread"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<load>\\*\\([^()=;{}]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0[23][0-9A-Fa-f]{6})[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=g)[ \\t]*(?:(?:<<|>>|[-+*/%|&^])?=(?!=)|\\+\\+|--))(?=[\\s\\S]*?(?<![\\w.>])(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@\\([^;{}]*\\);[\\s\\S]*(?<![\\w.>])(?P=g)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "has": "[;{}]\\s*\\Z"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:void|[us]8|[us]16|[us]32) \\*+"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "g"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){g}\\b",
+          "replace": "({load})"
+        }
+      ],
+      "must_vanish": [
+        "g"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<e>\\*@IDENT@|@IDENT@\\[\\w+\\])[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=b)[ \\t]*(?P<op><=|>=|==|!=|<|>)[ \\t]*(?P<k>\\w+)[ \\t]*\\)(?P<open>[ \\t]*\\{[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*=[ \\t]*)(?P=e)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u8|s8|u32|s32|int"
+          }
+        }
+      ],
+      "replace": "{lead}if ({e} {op} {k}){open}{e};",
+      "drop_unused": [
+        "b"
+      ],
+      "must_vanish": [
+        "b"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_held_global_pointer_and_byte_copy_reread",
+    "require_all_sites": true
+  }
+}
