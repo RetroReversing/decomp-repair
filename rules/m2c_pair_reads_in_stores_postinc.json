@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_pair_reads_in_stores_postinc",
+  "description": "Two words read at offsets 0 and 4 through a `void *` local, each inside a longer statement such as a store, rewritten as a `s32 *` cursor read `*p++` then `*p`. The local must be set once and mentioned nowhere else, so stepping it is unobserved. Under KMC GCC 2.7.2 -O2 the stepped form swaps which register holds the pointer and which the first word. Case: rampage2 func_80045964 (9 insns, 35 -> 0).",
+  "families": [
+    "m2c_pair_reads_in_stores_postinc"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "void[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*;(?P<g0>[\\s\\S]*?)\\b(?P=p)[ \\t]*=(?!=)[ \\t]*(?P<rhs>M2C_FIELD\\([^;\\n]+\\))[ \\t]*;(?P<g1>[ \\t]*\\n[^;\\n]*?)M2C_FIELD\\((?P=p),[ \\t]*(?P<ty>s32|u32)[ \\t]*\\*,[ \\t]*0\\)(?P<g2>[^;\\n]*;(?:[ \\t]*\\})?[ \\t]*\\n[^;\\n]*?)M2C_FIELD\\((?P=p),[ \\t]*(?P=ty)[ \\t]*\\*,[ \\t]*(?:4|0x4)\\)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "g0",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "g1",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "g2",
+            "word": "{p}"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{ty} *{p};{g0}{p} = ({ty} *){rhs};{g1}*{p}++{g2}*{p}"
+    }
+  ],
+  "children": {
+    "all": "m2c_pair_reads_in_stores_postinc"
+  }
+}
