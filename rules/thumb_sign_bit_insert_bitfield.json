@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_sign_bit_insert_bitfield",
+  "description": "m2c's hand insert of a word's sign bit into a byte, `f = (u8) ((-0x21 & f) | (((u32) ~y >> 0x1F) << 5));`, written as the bit-field store the source had, the bit held in a u32 local: `{ u32 bit_ = (u32) ~y >> 31; ((struct { u8 lo_:5; u8 f_:1; u8 hi_:2; } *) &f)->f_ = bit_; }`. agbcc then builds the negated mask and ands it as the target does. thumb_bit_insert_bitfield takes a bit masked with 1. A GBA sprite flag (agbcc -mthumb-interwork -O2): 55 -> 0.",
+  "families": [
+    "thumb_sign_bit_insert_bitfield"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "strb"
+      ]
+    },
+    {
+      "asm_has": [
+        "orrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lv>M2C_FIELD@PARENS@)\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*\\(\\s*(?:-3|-0x3|0xFD|~0x2|~2)\\s*&\\s*(?P=lv)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\(u32\\)\\s*(?P<x>~?\\s*(?:M2C_FIELD@PARENS@|@IDENT@|@PARENS@))\\s*>>\\s*(?:0x1F|31)\\s*\\)\\s*<<\\s*1\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = (u32) {x} >> 31; ((struct { u8 lo_:1; u8 f_:1; u8 hi_:6; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>M2C_FIELD@PARENS@)\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*\\(\\s*(?:-5|-0x5|0xFB|~0x4|~4)\\s*&\\s*(?P=lv)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\(u32\\)\\s*(?P<x>~?\\s*(?:M2C_FIELD@PARENS@|@IDENT@|@PARENS@))\\s*>>\\s*(?:0x1F|31)\\s*\\)\\s*<<\\s*2\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = (u32) {x} >> 31; ((struct { u8 lo_:2; u8 f_:1; u8 hi_:5; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>M2C_FIELD@PARENS@)\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*\\(\\s*(?:-9|-0x9|0xF7|~0x8|~8)\\s*&\\s*(?P=lv)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\(u32\\)\\s*(?P<x>~?\\s*(?:M2C_FIELD@PARENS@|@IDENT@|@PARENS@))\\s*>>\\s*(?:0x1F|31)\\s*\\)\\s*<<\\s*3\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = (u32) {x} >> 31; ((struct { u8 lo_:3; u8 f_:1; u8 hi_:4; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>M2C_FIELD@PARENS@)\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*\\(\\s*(?:-17|-0x11|0xEF|~0x10|~16)\\s*&\\s*(?P=lv)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\(u32\\)\\s*(?P<x>~?\\s*(?:M2C_FIELD@PARENS@|@IDENT@|@PARENS@))\\s*>>\\s*(?:0x1F|31)\\s*\\)\\s*<<\\s*4\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = (u32) {x} >> 31; ((struct { u8 lo_:4; u8 f_:1; u8 hi_:3; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>M2C_FIELD@PARENS@)\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*\\(\\s*(?:-33|-0x21|0xDF|~0x20|~32)\\s*&\\s*(?P=lv)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\(u32\\)\\s*(?P<x>~?\\s*(?:M2C_FIELD@PARENS@|@IDENT@|@PARENS@))\\s*>>\\s*(?:0x1F|31)\\s*\\)\\s*<<\\s*5\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = (u32) {x} >> 31; ((struct { u8 lo_:5; u8 f_:1; u8 hi_:2; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>M2C_FIELD@PARENS@)\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*\\(\\s*(?:-65|-0x41|0xBF|~0x40|~64)\\s*&\\s*(?P=lv)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\(u32\\)\\s*(?P<x>~?\\s*(?:M2C_FIELD@PARENS@|@IDENT@|@PARENS@))\\s*>>\\s*(?:0x1F|31)\\s*\\)\\s*<<\\s*6\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = (u32) {x} >> 31; ((struct { u8 lo_:6; u8 f_:1; u8 hi_:1; } *) &{lv})->f_ = bit_; }"
+    },
+    {
+      "match": "(?P<lv>M2C_FIELD@PARENS@)\\s*=\\s*(?:\\(u8\\)\\s*)?\\(\\s*\\(\\s*(?:-129|-0x81|0x7F|~0x80|~128)\\s*&\\s*(?P=lv)\\s*\\)\\s*\\|\\s*\\(\\s*\\(\\s*\\(u32\\)\\s*(?P<x>~?\\s*(?:M2C_FIELD@PARENS@|@IDENT@|@PARENS@))\\s*>>\\s*(?:0x1F|31)\\s*\\)\\s*<<\\s*7\\s*\\)\\s*\\)\\s*;",
+      "replace": "{ u32 bit_ = (u32) {x} >> 31; ((struct { u8 lo_:7; u8 f_:1; } *) &{lv})->f_ = bit_; }"
+    }
+  ],
+  "children": {
+    "all": "thumb_sign_bit_insert_bitfield"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_scaled_record_address_as_extern_element",
+  "description": "m2c's address of a fixed-address record array element, `t = 0x5C * i; p = t + 0x020095A0;` (also used again as `(0x020095A0 + t)`), written as the element of the array declared there, `extern struct { u8 bytes_[0x5C]; } D_020095A0[];` and `p = (void *) &D_020095A0[i];`. With a literal address agbcc builds `muls r0, r1, r0`; through the symbol it builds the target's `movs r1, #0x5C; muls r1, r0, r1`. Operand order, casts, a product local and a cast of the literal to a record pointer all leave it as it was. Five GBA functions (agbcc -mthumb-interwork -O2): one 15 -> 0, four 15 points of their score.",
+  "families": [
+    "thumb_scaled_record_address_as_extern_element"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "muls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:(?P<k>0x[0-9A-Fa-f]+) \\* (?P<i>@IDENT@)|(?P<j>@IDENT@) \\* (?P<m>0x[0-9A-Fa-f]+));[ \\t]*\\n[ \\t]*(?P<p>@IDENT@) = (?:\\((?:void|u8|s8) ?\\*\\) ?)?\\(?(?P=t) \\+ 0x(?P<a>0[23][0-9A-F]{6})\\)?;(?![\\s\\S]*?(?<!\\+ )\\b(?P=t)\\b)(?P<rest>[\\s\\S]*)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern struct { u8 bytes_[{k}{m}]; } D_{a}[];",
+      "replace": "{lead}{p} = (void *) &D_{a}[{i}{j}];{rest}",
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "\\(0x{a} \\+ {t}\\)",
+          "replace": "{p}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_scaled_record_address_as_extern_element"
+  }
+}
