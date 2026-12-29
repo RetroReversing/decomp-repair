@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "large_compare_literal_as_top_local",
+  "description": "A compare with a large literal, `if (d <= 0x10000)`, with the literal in a local initialised at the head of the function: the constant is then a pseudo that lives across the function, and reload builds it in one of its own spill registers (`lui $t8`) where the literal in place took `$v0`. The local is `s32` and the literal below 0x80000000, so the value compared and its signedness are unchanged. Only where the target builds it with `lui` into a `$t` register. Case: a 577-instruction N64 function (KMC GCC 2.7.2 -O2 -fno-strength-reduce), 180 -> 0.",
+  "families": [
+    "large_compare_literal_as_top_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<op><=|>=|(?<![<>-])<(?![<=])|(?<![<>-])>(?![>=]))[ \\t]*(?P<n>0x[1-7][0-9A-Fa-f]{4,7}|0x[89A-Fa-f][0-9A-Fa-f]{4,6})(?P<end>[ \\t]*(?:\\)|&&|\\|\\|))",
+      "where": [
+        {
+          "asm_matches": "\\blui \\$t\\d, [^\\n]*\\b{n}\\b"
+        }
+      ],
+      "declare": "s32 __big_{n} = {n};",
+      "replace": "{op} __big_{n}{end}"
+    }
+  ],
+  "children": {
+    "all": "large_compare_literal_as_top_local",
+    "each": {
+      "family": "large_compare_literal_as_top_local",
+      "max": 4,
+      "when_sites_over": 1
+    }
+  }
+}
