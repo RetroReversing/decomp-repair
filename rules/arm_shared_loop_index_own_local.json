@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "arm_shared_loop_index_own_local",
+  "description": "A counted `for` loop whose index the function already set for an earlier loop, `for (i = 0; i < n; i++) { ... }`, given an index of its own (`__own_i`), one loop at a time. In GCC's global allocator a pseudo's place in the order is its uses over its live length, both summed over every loop that shares the variable: one loop with its own index lowers the shared one's place, so another value is allocated before it and takes the low register, and an address hoisted out of the loop goes to a high one (agbcc -O2: a pointer in r6 instead of r8, two register arguments one register off, over a whole function). A loop whose index is read after it is left alone. `last_loop_counter_of_its_own` does the last loop only, on MIPS. Case: agbcc -mthumb-interwork -O2, a 2240-byte GBA room trigger handler, 15380 -> 0 as the only edit.",
+  "families": [
+    "arm_shared_loop_index_own_local",
+    "arm_shared_loop_index_own_local_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<from>\\w+)[ \\t]*;[ \\t]*(?P=v)(?P<test>[^;{}]*);[ \\t]*(?:(?P=v)[ \\t]*\\+\\+|\\+\\+[ \\t]*(?P=v))[ \\t]*\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<type>s8|u8|s16|u16|s32|u32|int)"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){v}[ \\t]*="
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "__own_{v}"
+        }
+      ],
+      "declare": "{type_of:type} __own_{v};",
+      "replace": "{lead}for (__own_{v} = {from}; __own_{v}{test}; __own_{v}++) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "arm_shared_loop_index_own_local",
+    "each": {
+      "family": "arm_shared_loop_index_own_local_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  }
+}
