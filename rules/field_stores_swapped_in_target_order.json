@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "field_stores_swapped_in_target_order",
+  "description": "Two adjacent stores through one pointer at different offsets written the other way round, only where the listing shows the second value's load standing before the first store, which a compiler cannot move there across a store that might change it, so the game did that read first (93-instruction N64 function, 60 -> 0).",
+  "families": [
+    "field_stores_swapped_in_target_order",
+    "field_stores_swapped_in_target_order_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<a>(?P<l>[ \\t]*)M2C_FIELD\\((?P<p>@IDENT@), [^,;\\n]+, (?P<o1>0x[0-9A-Fa-f]+)\\) = (?P<v>@IDENT@);\\n)(?P<b>(?P=l)M2C_FIELD\\((?P=p), [^,;\\n]+, (?P<o2>0x[0-9A-Fa-f]+)\\) = (?!(?:(?!\\n)[^;=])*\\b(?P=p)\\b[^;\\n]*\\b(?P=o1)\\b)(?=(?:M2C_FIELD\\(|(?!\\w\\()(?!\\+\\+|--)[^;{}=\\n])+M2C_FIELD\\([^,;\\n]+, [^,;\\n]+, (?P<o3>0x[0-9A-Fa-f]+)\\))(?:M2C_FIELD\\(|(?!\\w\\()(?!\\+\\+|--)[^;{}=\\n])+;\\n)",
+      "where": [
+        {
+          "number_holds": "(o1 - o2) * (o1 - o2) >= 16"
+        },
+        {
+          "asm_matches": "^l\\w+ \\$\\w+, {o3}\\(\\$\\w+\\)\\n(?:(?!jal )[^\\n]+\\n|)(?:(?!jal )[^\\n]+\\n|)s(?:w|h|b) \\$\\w+, {o1}\\((?P<base>\\$\\w+)\\)\\n(?:(?!jal )[^\\n]+\\n|)(?:(?!jal )[^\\n]+\\n|)s(?:w|h|b) \\$\\w+, {o2}\\((?P=base)\\)$"
+        }
+      ],
+      "replace": "{b}{a}"
+    }
+  ],
+  "children": {
+    "all": "field_stores_swapped_in_target_order",
+    "each": {
+      "family": "field_stores_swapped_in_target_order_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
