@@ -656,11 +656,100 @@ fn bounded_walk(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
 }
 
 /// `variants(source, name, header='')`: `[(family, new_source)]`.
+/// A byte cursor that only reads the elements of a typed pointer, stepped beside a counter to a constant:
+/// `c = base; i = 0; do { .. *(f32 *)c ..; i += 1; c += 4; } while (i != 3);` -> `for (i = 0; i < 3; i++) { .. base[i] .. }`.
+/// Case: an IDO 7.1 N64 sign mask over a plane normal.
+fn byte_cursor(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let region = slice(clean, part.opening, part.end);
+    let looped = re(r"(?<![\w.>])do\s*\{(?P<body>[^{}]*(?:\{[^{}]*\}[^{}]*)*?)\}\s*while\s*\(\s*(?P<i>[A-Za-z_]\w*)\s*(?:!=|<)\s*(?P<n>[1-9]\d*)\s*\)\s*;");
+    let mut out = vec![];
+    for hit in looped.find_all(region) {
+        let at = |g: usize| (part.opening + hit[2 * g].unwrap(), part.opening + hit[2 * g + 1].unwrap());
+        let (whole, body, i, n) = (at(0), at(1), at(2), at(3));
+        let (i, n) = (sx(&clean[i.0..i.1]), sx(&clean[n.0..n.1]));
+        let text = &clean[body.0..body.1];
+        if re(r"\b(?:continue|break|goto|case|default)\b").search(text, 0).is_some() {
+            continue;
+        }
+        // the two steps end the body, in either order
+        let counter = format!(r"{i}\s*(?:\+\+|\+=\s*1|=\s*{i}\s*\+\s*1)\s*;");
+        let cursor = r"([A-Za-z_]\w*)\s*(?:\+=\s*(\d+)|=\s*\1\s*\+\s*(\d+))\s*;";
+        let ends = [format!(r"{counter}\s*{cursor}\s*$"), format!(r"{cursor}\s*{counter}\s*$")];
+        let Some((found, m)) = ends.iter().find_map(|e| re(e).search(text, 0).map(|m| (m[0].unwrap(), m))) else { continue };
+        let c = sx(grp(text, &m, 1).unwrap());
+        let Some(k) = grp(text, &m, 2).or_else(|| grp(text, &m, 3)).and_then(|t| sx(t).parse::<usize>().ok()) else { continue };
+        if c == i || !rstrip(&text[..found]).last().is_none_or(|x| matches!(x, ';' | '{' | '}')) {
+            continue;
+        }
+        let kept = &text[..found];
+        // the counter is only read above its step
+        if re(&format!(r"(?<![\w.>]){i}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--|(?<!&)&)\s*{i}\b")).search(kept, 0).is_some() {
+            continue;
+        }
+        let deref = re(&format!(r"\*\s*\(\s*(?P<t>[A-Za-z_]\w*)\s*\*\s*\)\s*{c}\b"));
+        let reads = deref.find_all(kept);
+        let word = re(&format!(r"(?<![\w.>]){c}\b"));
+        if reads.is_empty() || word.find_all(kept).len() != reads.len() {
+            continue;
+        }
+        // `c = base;` and `i = 0;` above the loop, nothing else naming the cursor but its declaration
+        let above = &clean[part.opening..whole.0];
+        let start = re(&format!(r"(?<![\w.>]){c}\s*=\s*([A-Za-z_]\w*)\s*;"));
+        let zero = re(&format!(r"(?<![\w.>]){i}\s*=\s*0\s*;"));
+        let (Some(from), Some(zeroed)) = (start.search(above, 0), zero.search(above, 0)) else { continue };
+        let base = sx(grp(above, &from, 1).unwrap());
+        let declared = re(&format!(r"(?<![\w.>])(?:char|u8|s8|void|f32|s32|u32|s16|u16)\s*\*\s*{c}\s*;"));
+        let Some(decl) = declared.search(above, 0) else { continue };
+        let all = word.find_all(region).len();
+        // the declaration, the start, the reads and the step's one or two names
+        let stepped = word.find_all(&text[found..]).len();
+        if all != 2 + reads.len() + stepped {
+            continue;
+        }
+        let between = &clean[part.opening + zeroed[1].unwrap()..whole.0];
+        if re(&format!(r"(?<![\w.>])(?:{i}|{base})\b\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))")).search(between, 0).is_some() {
+            continue;
+        }
+        // the base is a parameter or local of the element's type, never written
+        let mut element: Option<String> = None;
+        let typed = reads.iter().all(|r| {
+            let t = sx(grp(kept, r, 1).unwrap());
+            let same = element.get_or_insert_with(|| t.clone()) == &t;
+            same && size_of(&t) == Some(k)
+        });
+        let Some(element) = element.filter(|_| typed) else { continue };
+        let of_base = re(&format!(r"(?<![\w.>])(?:const\s+)?{element}\s*\*\s*(?:const\s+)?{base}\s*[,;)=]"));
+        let written = re(&format!(r"(?<![\w.>]){base}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--|(?<!&)&)\s*{base}\b"));
+        if of_base.search(clean, 0).is_none() || written.search(region, 0).is_some() {
+            continue;
+        }
+        let mut inner = source[body.0..body.0 + found].to_vec();
+        for r in reads.iter().rev() {
+            inner.splice(r[0].unwrap()..r[1].unwrap(), cs(&format!("{base}[{i}]")));
+        }
+        let pad_at = source[..whole.0].iter().rposition(|&x| x == '\n').map_or(0, |x| x + 1);
+        let pad: String = source[pad_at..whole.0].iter().take_while(|&&x| x == ' ' || x == '\t').collect();
+        let loop_text = cs(&format!("for ({i} = 0; {i} < {n}; {i}++) {{{}\n{pad}}}", sx(rstrip(&inner))));
+        let line = |m: &Vec<Option<usize>>| line_of(source, part.opening + m[0].unwrap(), part.opening + m[1].unwrap());
+        let mut edits: Vec<Edit> = vec![(whole.0, whole.1, loop_text)];
+        edits.extend([&from, &zeroed, &decl].map(|m| {
+            let (a, b) = line(m);
+            (a, b, vec![])
+        }));
+        edits.sort_by_key(|e| (e.0, e.1));
+        out.push((FAMILY.to_string(), edit(source, &edits)));
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Vec<(String, Text)>> {
     let one = forward(source, name, header)?;
     let mut all = every_walk(source, name, header, !one.is_empty())?;
     all.extend(one);
     all.extend(bounded_walk(source, name)?);
+    all.extend(byte_cursor(source, name));
     all.extend(reverse(source, name)?);
     let mut out: Vec<(String, Text)> = vec![];
     for x in all {
@@ -683,6 +772,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_byte_cursor_beside_a_counter_indexes_its_typed_base() {
+        let source = "s32 f(f32 *n) {\n    char *c;\n    s32 i;\n    s32 bits;\n\n    c = n;\n    bits = 0;\n    i = 0;\n    do {\n        if (*(f32 *)c < 0.0f) {\n            bits |= 1 << i;\n        }\n        i += 1;\n        c += 4;\n    } while (i != 3);\n    return bits;\n}\n";
+        let got = byte_cursor(&cs(source), &cs("f"));
+        assert_eq!(got.len(), 1);
+        assert_eq!(sx(&got[0].1), "s32 f(f32 *n) {\n    s32 i;\n    s32 bits;\n\n    bits = 0;\n    for (i = 0; i < 3; i++) {\n        if (n[i] < 0.0f) {\n            bits |= 1 << i;\n        }\n    }\n    return bits;\n}\n");
+        // another step than the element, and a cursor read after the loop
+        assert!(byte_cursor(&cs(&source.replace("c += 4", "c += 8")), &cs("f")).is_empty());
+        assert!(byte_cursor(&cs(&source.replace("return bits", "return bits + *c")), &cs("f")).is_empty());
+    }
 
     #[test]
     fn a_walk_bounded_by_its_own_cursor_is_counted() {
