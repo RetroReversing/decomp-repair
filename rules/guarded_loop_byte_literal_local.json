@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "guarded_loop_byte_literal_local",
+  "description": "A byte literal a `do { } while` stores (`*p = 0x2A;`) held in a `u8` local declared at the head of the `if` block around the loop, above the block's own setup: the target loads it (`addiu $a3, $zero, 0x2a`) before the setup's copy, where loop.c would put it after. KMC GCC 2.7.2: 60 -> 0.",
+  "families": [
+    "guarded_loop_byte_literal_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<open>[ \\t]*if[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<ind>[ \\t]*)(?P<head>[^{}\\n]+=[^{}\\n]+;[ \\t]*\\n[ \\t]*do[ \\t]*\\{(?:(?!\\bwhile\\b)[\\s\\S])*?\\*(?P<p>@IDENT@)[ \\t]*=(?!=)[ \\t]*)(?P<lit>0x[0-9A-Fa-f]{1,2}|[0-9]{1,3})(?P<tail>[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char|unsigned char) \\*"
+          }
+        },
+        {
+          "asm_matches": "^(?:addiu|li|ori) (?P<r>\\$\\w+), (?:\\$zero, )?{lit}$"
+        }
+      ],
+      "replace": "{open}{ind}u8 loop_byte = {lit};\n{ind}{head}loop_byte{tail}"
+    }
+  ],
+  "children": {
+    "all": "guarded_loop_byte_literal_local"
+  }
+}
