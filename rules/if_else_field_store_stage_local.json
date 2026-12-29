@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "if_else_field_store_stage_local",
+  "description": "An if/else whose two arms store different expressions into the same word field (`if (cond) { p->f = a; } else { p->f = b; }`), staged through a local variable so the store happens once after the join (`if (cond) { __branch_store = a; } else { __branch_store = b; } p->f = __branch_store;`, declared at function scope). With a local live across the join, KMC GCC 2.7.2 -O2 allocates the value register through global-alloc rather than local-alloc in the then-block, shifting a global load from `$v0` into `$v1` when the preceding branch delay slot uses `$v0`. Case: a 90-instruction N64 platformer actor-init function (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 95 -> 80 (exact `$v1` load and delay-slot store of the global), then 0.",
+  "families": [
+    "if_else_field_store_stage_local",
+    "if_else_field_store_stage_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<c>[^;{}\\n]+)\\)[ \\t]*\\{\\n(?P<j>[ \\t]*)(?P<lhs>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}\\n=]+);\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=lhs)[ \\t]*=[ \\t]*(?P<e2>[^;{}\\n=]+);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b__branch_store\\b"
+          }
+        }
+      ],
+      "declare": "s32 __branch_store;",
+      "replace": "{i}if ({c}) {\n{j}__branch_store = {e1};\n{i}} else {\n{j}__branch_store = {e2};\n{i}}\n{i}{lhs} = __branch_store;"
+    }
+  ],
+  "children": {
+    "all": "if_else_field_store_stage_local",
+    "each": "if_else_field_store_stage_local_one"
+  }
+}
