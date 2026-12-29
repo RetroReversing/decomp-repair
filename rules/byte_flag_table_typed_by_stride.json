@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "byte_flag_table_typed_by_stride",
+  "description": "A byte table whose element at offset 0 is indexed by a constant stride (`extern u8 T[];`, `T[i * 0x17]`) typed as a padded struct array (`typedef struct { u8 f0; u8 pad[0x17 - 1]; } __row_T; extern __row_T T[];`, `T[i].f0`). On KMC GCC 2.7.2 -O2, changing the declaration stops CSE from hoisting `&T` into a saved register inside a switch arm, eliminating an extra stack spill slot and fixing the frame size and jump table. Case: tarzan `func_80026D50` (918 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `790 -> 325` (frame `-0x40 -> -0x38`, jump table exact; later `0`).",
+  "families": [
+    "byte_flag_table_typed_by_stride"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "\\b(?P<t>@IDENT@)\\[(?P<i>[^;{}\\[\\]\\n]+?)\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\]",
+      "where": [
+        {
+          "number_holds": "k >= 8"
+        }
+      ],
+      "replace": "{t}[{i}].f0"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+u8[ \\t]+@SAME:t@\\[\\][ \\t]*;",
+      "replace": "typedef struct { u8 f0; u8 pad[{same:k} - 1]; } __row_{same:t};\nextern __row_{same:t} {same:t}[];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "byte_flag_table_typed_by_stride"
+  }
+}
