@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "viewport_centre_extent_locals_to_corner_size",
+  "description": "A rectangle's corners computed from four raw reads of a viewport (centre and half extent: `tx = vtrans[0]; sx = vscale[0]; ...; (sx + tx) ... (tx - sx)`), with the locals holding the corner and the size instead: `x = vtrans[0] - vscale[0]; y = ...; h = vscale[1] * 2; w = vscale[0] * 2;`, and `x + w`, `y + h`, `x`, `y` at the uses. GCC 2.7.2 then keeps a stack home for each of the four with no pad and computes them in the target's order. All four in one child: they only pay off together.",
+  "families": [
+    "viewport_centre_extent_locals_to_corner_size"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>(?:s32|int)\\s+)?(?P<tx>@IDENT@)\\s*=\\s*(?P<etx>[^;{}=]+?)\\s*;\\s*(?P=ty)?(?P<sx>@IDENT@)\\s*=\\s*(?P<esx>[^;{}=]+?)\\s*;\\s*(?P=ty)?(?P<tz>@IDENT@)\\s*=\\s*(?P<ety>[^;{}=]+?)\\s*;\\s*(?P=ty)?(?P<sz>@IDENT@)\\s*=\\s*(?P<esy>[^;{}=]+?)\\s*;(?P<g1>(?:(?!\\b(?:(?P=tx)|(?P=sx)|(?P=tz)|(?P=sz))\\b)[^{}])*?)\\((?P=sx) \\+ (?P=tx)\\)(?P<g2>(?:(?!\\b(?:(?P=tx)|(?P=sx)|(?P=tz)|(?P=sz))\\b)[^{}])*?)\\((?P=sz) \\+ (?P=tz)\\)(?P<g3>(?:(?!\\b(?:(?P=tx)|(?P=sx)|(?P=tz)|(?P=sz))\\b)[^{}])*?)\\((?P=tx) - (?P=sx)\\)(?P<g4>(?:(?!\\b(?:(?P=tx)|(?P=sx)|(?P=tz)|(?P=sz))\\b)[^{}])*?)\\((?P=tz) - (?P=sz)\\)(?![^{}]*\\b(?:(?P=tx)|(?P=sx)|(?P=tz)|(?P=sz))\\b)",
+      "replace": "{lead}{ty}{tx} = {etx} - {esx};\n{lead}{ty}{tz} = {ety} - {esy};\n{lead}{ty}{sz} = {esy} * 2;\n{lead}{ty}{sx} = {esx} * 2;{g1}({tx} + {sx}){g2}({tz} + {sz}){g3}{tx}{g4}{tz}"
+    }
+  ],
+  "children": {
+    "all": "viewport_centre_extent_locals_to_corner_size"
+  }
+}
