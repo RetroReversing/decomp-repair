@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "arm_flag_result_as_early_return_one",
+  "description": "A result local cleared before a `switch`, set in each case by `if (C) { r = X; }` with X a comparison and returned at the end, written as `if ((C) && (X)) { return 1; }` in the cases and `return 0;` at the end: GCC 2.7.2 then branches to one shared `li $v0, 1` as the target does. A 90-instruction N64 area test.",
+  "families": [
+    "arm_flag_result_as_early_return_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "if \\((?P<c>[^\\n]*)\\) \\{\\s*(?P<v>[A-Za-z_]\\w*) = (?P<x>[^;{}=]*(?:<|>|==|!=)[^;{}]*);\\s*\\}(?=\\s*break;)",
+      "replace": "if (({c}) && ({x})) {\n            return 1;\n        }",
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:v@ = 0;[ \\t]*\\n",
+      "replace": "",
+      "companion": true,
+      "required": true
+    },
+    {
+      "match": "\\breturn @SAME:v@;",
+      "replace": "return 0;",
+      "companion": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "arm_flag_result_as_early_return_one"
+  }
+}
