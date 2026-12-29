@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "twice_stored_word_one_member_record",
+  "description": "A record's word member stored to the same word global twice, `D = p->m; ...; D = p->m;`, with both declared as a one-word record: `typedef struct { s32 v; } OneWord; extern OneWord D;` and `OneWord m;`. A record's declaration is MEM_IN_STRUCT_P and still stored by its symbol (`lui $at; sw %lo(D)($at)`), so sched keeps the record's loads and this store in order; a plain `s32` global's store sinks below the loads, and a member store `D.v = ..` goes through an address register. Case: an N64 racing game's track-setup script command of 191 instructions (KMC GCC 2.7.2, -G0 -mips3 -O2): 885 -> 0.",
+  "families": [
+    "twice_stored_word_one_member_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<all>[ \\t]*(?P<g>@IDENT@)\\s*=\\s*(?P<e>[^;{}=]*?(?:\\.|->)(?P<m>@IDENT@));)(?=[^{}]*^[ \\t]*(?P=g)\\s*=\\s*(?P=e);)",
+      "present": true,
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        }
+      ],
+      "replace": "{all}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x>extern[ \\t]+)(?:s32|u32|int)(?P<sp>[ \\t]+)@SAME:g@(?P<t>[ \\t]*;)",
+      "replace": "{x}OneWord{sp}{same:g}{t}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<h>(?:typedef[ \\t]+)?struct\\b[^{};]*\\{)(?P<x>[^{}]*?\\n[ \\t]+)(?:s32|u32|int)(?P<sp>[ \\t]+)@SAME:m@(?P<t>[ \\t]*;)",
+      "replace": "typedef struct { s32 v; } OneWord;\n{h}{x}OneWord{sp}{same:m}{t}"
+    }
+  ],
+  "children": {
+    "all": "twice_stored_word_one_member_record",
+    "require_all_sites": true
+  }
+}

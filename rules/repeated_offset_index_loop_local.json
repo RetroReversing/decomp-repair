@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "repeated_offset_index_loop_local",
+  "description": "Two subscripts of one statement that share a row term, a counter and a constant, `a[r + k + 16] .. b[r + k + 16]` (or `r + (k + 16)`), with the counter's sum in an `s32` local set just above: `n = k + 16; .. a[r + n] .. b[r + n]`. GCC folds the constant into the scaled address (`addiu $v1, $v0, 0x400`) whatever the grouping; the local keeps `addiu $v1, $a1, 0x10; addu $v1, $t0, $v1; sll`. Case: an N64 racing game's fixed-point matrix product check of 158 instructions (KMC GCC 2.7.2, -G0 -mips3 -O2): 1848 -> 0.",
+  "families": [
+    "repeated_offset_index_loop_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:return|for|while|if|else|do|switch)\\b)(?P<a>[^;{}]*?\\[)(?P<r>[^\\[\\];{}]+?)\\s*\\+\\s*\\(?(?P<k>@IDENT@)\\s*\\+\\s*(?P<n>0x[0-9A-Fa-f]+|\\d+)\\)?\\](?P<b>[^;{}]*?\\[)(?P=r)\\s*\\+\\s*\\(?(?P=k)\\s*\\+\\s*(?P=n)\\)?\\](?P<c>[^;{}]*;)",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<v>\\$\\w+), \\$\\w+, 0x{=n:X}(?:\\n.*)?\\naddu \\$\\w+, (?:\\$\\w+, (?P=v)|(?P=v), \\$\\w+)$"
+        }
+      ],
+      "declare": "s32 {k}_offset;",
+      "replace": "{lead}{k}_offset = {k} + {n};\n{lead}{a}{r} + {k}_offset]{b}{r} + {k}_offset]{c}"
+    }
+  ],
+  "children": {
+    "all": "repeated_offset_index_loop_local"
+  }
+}

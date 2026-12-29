@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "final_call_guards_nested_return",
+  "description": "The last two of a chain of guards on one status local, `e = f(..); if (e != 0) { return e; } e = g(..); if (e != 0) { return e; } return h(..);`, nested with one `return e;` after them: `e = f(..); if (e == 0) { e = g(..); if (e == 0) { return h(..); } } return e;`. GCC 2.7.2 shares the single return's `move $v0, $sN`, so reorg can put it in the slot of every guard's branch, where the chain's own returns leave a nop in one of them; nesting the last guard alone is worse. Case: an N64 racing game's script `add` opcode (KMC GCC 2.7.2, -G0 -mips3 -O2): 200 -> 0 (last guard alone 300).",
+  "families": [
+    "final_call_guards_nested_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "bnezl",
+        "bnel",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@)\\s*=\\s*(?P<f>[^;{}=]+\\));[ \\t]*\\n\\s*if\\s*\\(\\s*(?P=e)(?:\\s*!=\\s*0)?\\s*\\)\\s*\\{?\\s*return\\s+(?P=e)\\s*;\\s*\\}?[ \\t]*\\n\\s*(?P=e)\\s*=\\s*(?P<g>[^;{}=]+\\));[ \\t]*\\n\\s*if\\s*\\(\\s*(?P=e)(?:\\s*!=\\s*0)?\\s*\\)\\s*\\{?\\s*return\\s+(?P=e)\\s*;\\s*\\}?[ \\t]*\\n\\s*return\\s+(?P<h>@IDENT@\\s*\\([^;{}]*\\))\\s*;(?=\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "e",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^bnez \\$\\w+, \\S+\\naddu \\$v0, (?P<r>\\$s\\d), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{e} = {f};\n{lead}if ({e} == 0) {\n{lead}    {e} = {g};\n{lead}    if ({e} == 0) {\n{lead}        return {h};\n{lead}    }\n{lead}}\n{lead}return {e};"
+    }
+  ],
+  "children": {
+    "all": "final_call_guards_nested_return"
+  }
+}
