@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "abs_temp_into_compare",
+  "description": "Fold a temporary hand-written absolute value directly into the following comparison guard: `t = x; if (t < 0) { t = -t; } if (t >= lim)` -> `if (abs(x) >= lim)` (also `<=`, `<`, `>`, `==`, `!=` and `0 > t`). Under GCC 2.7.2 KMC -O2, calling the builtin `abs()` inside the comparison avoids tying `t` to another register across the branch and schedules `bgez`/`negu`/`slt` cleanly. Case: tarzan updateActorMotion (773 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 3760 -> 2735).",
+  "families": [
+    "abs_temp_into_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "negu",
+        "neg",
+        {
+          "op": [
+            "subu",
+            "sub"
+          ],
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<expr>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=var)[ \\t]*<[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n?[ \\t]*(?P=var)[ \\t]*=[ \\t]*-[ \\t]*(?P=var)[ \\t]*;[ \\t]*\\n?[ \\t]*\\}(?![ \\t]*else\\b)[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=var)[ \\t]*(?P<cmp>>=|<=|==|!=|>|<)[ \\t]*(?P<lim>[^;{}]+?)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "expr",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lim",
+            "word": "{var}"
+          }
+        },
+        {
+          "never_read_after": "var"
+        }
+      ],
+      "replace": "{lead}if (abs({expr:strip}) {cmp} {lim:strip})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<expr>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*0[ \\t]*>[ \\t]*(?P=var)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n?[ \\t]*(?P=var)[ \\t]*=[ \\t]*-[ \\t]*(?P=var)[ \\t]*;[ \\t]*\\n?[ \\t]*\\}(?![ \\t]*else\\b)[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=var)[ \\t]*(?P<cmp>>=|<=|==|!=|>|<)[ \\t]*(?P<lim>[^;{}]+?)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "expr",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lim",
+            "word": "{var}"
+          }
+        },
+        {
+          "never_read_after": "var"
+        }
+      ],
+      "replace": "{lead}if (abs({expr:strip}) {cmp} {lim:strip})"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:int|s32)[ \\t]+abs\\s*\\(",
+    "text": "int abs(int);\n"
+  },
+  "children": {
+    "all": "abs_temp_into_compare"
+  }
+}

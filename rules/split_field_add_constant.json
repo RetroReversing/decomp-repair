@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "split_field_add_constant",
+  "description": "Split `v = p->field + K;` into `v = p->field; v += K;` when `v` is a declared integer local and `K` is an integer constant. Under GCC 2.7.2 KMC -O2, loading the field directly into `v` before adding the constant can let `v` keep its saved register (`lh $s0, ...; addiu $s0, $s0, K`) instead of staging through `$v0`. Case: tarzan updateActorMotion (773 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 10 -> 0).",
+  "families": [
+    "split_field_add_constant"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "addi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<base>@IDENT@)->(?P<field>@IDENT@)[ \\t]*\\+[ \\t]*(?P<imm>(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "base",
+            "word": "{var}"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = {base}->{field};\n{lead}{var} += {imm};"
+    }
+  ],
+  "children": {
+    "all": "split_field_add_constant"
+  }
+}
