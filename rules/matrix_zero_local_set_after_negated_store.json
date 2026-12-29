@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "matrix_zero_local_set_after_negated_store",
+  "description": "A 4x4 matrix builder whose zeros go through a float local set in its declaration (`f32 z = 0.0f;`, before the calls that make the sines and cosines) and are stored between the products, `m[14] = z; m[13] = z; ..; m[9] = -sx; ..; m[15] = one;`, with the negated store first, then the local set, its six stores and the corner's together. GCC 2.8.1's first scheduler ranks an insn by its longest path from the block's start: a zero set before the calls ranks its stores below the negated one, so the negation is scheduled after them and the sine's live range grows until local-alloc ranks another value ahead of it (two locals in swapped registers). Set after the calls, the stores tie with the negation and keep the written order. Each half alone is worse. Case: an 86-instruction N64 rotation-matrix builder, SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32, eleven register rows left: 55 -> 0 (the zeros alone 730, without the negated store 527, the negated store last 1127).",
+  "families": [
+    "matrix_zero_local_set_after_negated_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)f32 (?P<z>@IDENT@) = 0\\.0f;",
+      "replace": "{lead}f32 {z};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)\\[14\\] = (?P<z>@SAME:z@);\\n(?=[\\s\\S]*?^[ \\t]*(?P=m)\\[13\\] = (?P=z);)(?=[\\s\\S]*?^[ \\t]*(?P=m)\\[12\\] = (?P=z);)(?=[\\s\\S]*?^[ \\t]*(?P=m)\\[11\\] = (?P=z);)(?=[\\s\\S]*?^[ \\t]*(?P=m)\\[7\\] = (?P=z);)(?=[\\s\\S]*?^[ \\t]*(?P=m)\\[3\\] = (?P=z);)(?=[\\s\\S]*?^[ \\t]*(?P=m)\\[(?P<n>\\d+)\\] = -(?P<s>@IDENT@);\\n)(?=[\\s\\S]*?^[ \\t]*(?P=m)\\[15\\] = (?P<one>[^;=]+);\\n)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<!f32 )\\b{z}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{m}[{n}] = -{s};\n{lead}{z} = 0.0f;\n{lead}{m}[14] = {z};\n{lead}{m}[13] = {z};\n{lead}{m}[12] = {z};\n{lead}{m}[11] = {z};\n{lead}{m}[7] = {z};\n{lead}{m}[3] = {z};\n{lead}{m}[15] = {one};\n",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{m}\\[(?:13|12|11|7|3)\\] = {z};\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "^[ \\t]*{m}\\[{n}\\] = -{s};\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "^[ \\t]*{m}\\[15\\] = [^;=]+;\\n",
+          "replace": ""
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "matrix_zero_local_set_after_negated_store"
+  }
+}

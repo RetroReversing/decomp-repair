@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "frame_vector_member_stores_initialiser",
+  "description": "A three-float frame vector filled one member at a time at the head of a function from its parameters and literals, `Vec3 o; o.x = 0; o.y = 0; o.z = arg2;` (or `f32 o[4]; o[0] = ..;`, or the third element through a one-line `static inline` setter), written as its initialiser, `Vec3 o = {0, 0, arg2};`. GCC 2.8 marks an initialiser's stores as a constructor's and expands them where the declaration stands, so the prologue's saves, the store of the parameter and the first load of a stack argument schedule in another order; no order of the member stores gives it. `frame_array_constant_stores_initialiser` is the integer-constant array. Case: a 125-instruction N64 object placer (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), only the prologue's order left: 510 with the stores in any order, 410 through the setter -> 0.",
+  "families": [
+    "frame_vector_member_stores_initialiser"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sw",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*f32 )(?P<o>@IDENT@)\\[(?:3|4)\\];(?P<mid>[^{}=()]*?)\\s*(?P=o)\\[0\\] = (?P<v0>-?[\\w.]+);\\s*(?P=o)\\[1\\] = (?P<v1>-?[\\w.]+);\\s*(?P=o)\\[2\\] = (?P<v2>-?[\\w.]+);(?![\\s\\S]*\\b(?P=o)\\[(?:3|0x3)\\])",
+      "replace": "{lead}{o}[3] = {{v0}, {v1}, {v2}};{mid}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*f32 )(?P<o>@IDENT@)\\[(?:3|4)\\];(?P<mid>[^{}=()]*?)\\s*(?P=o)\\[2\\] = (?P<v2>-?[\\w.]+);\\s*(?P=o)\\[0\\] = (?P<v0>-?[\\w.]+);\\s*(?P=o)\\[1\\] = (?P<v1>-?[\\w.]+);(?![\\s\\S]*\\b(?P=o)\\[(?:3|0x3)\\])",
+      "replace": "{lead}{o}[3] = {{v0}, {v1}, {v2}};{mid}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*@IDENT@ )(?P<o>@IDENT@);(?P<mid>[^{}=()]*?)\\s*(?P=o)\\.x = (?P<v0>-?[\\w.]+);\\s*(?P=o)\\.y = (?P<v1>-?[\\w.]+);\\s*(?P=o)\\.z = (?P<v2>-?[\\w.]+);",
+      "replace": "{lead}{o} = {{v0}, {v1}, {v2}};{mid}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*@IDENT@ )(?P<o>@IDENT@);(?P<mid>[^{}=()]*?)\\s*(?P=o)\\.z = (?P<v2>-?[\\w.]+);\\s*(?P=o)\\.x = (?P<v0>-?[\\w.]+);\\s*(?P=o)\\.y = (?P<v1>-?[\\w.]+);",
+      "replace": "{lead}{o} = {{v0}, {v1}, {v2}};{mid}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*f32 )(?P<o>@IDENT@)\\[(?:3|4)\\];(?P<mid>[^{}=()]*?)\\n[ \\t]*(?P<set>@IDENT@)\\((?P=o), (?P<v2>-?[\\w.]+)\\);\\n[ \\t]*(?P=o)\\[0\\] = (?P<v0>-?[\\w.]+);\\n[ \\t]*(?P=o)\\[1\\] = (?P<v1>-?[\\w.]+);(?![\\s\\S]*\\b(?P=o)\\[(?:3|0x3)\\])",
+      "where": [
+        {
+          "helper_like": {
+            "group": "set",
+            "definition": "\\(f32 \\*(?P<hv>\\w+), f32 (?P<hz>\\w+)\\) \\{ (?P=hv)\\[2\\] = (?P=hz); \\}"
+          }
+        }
+      ],
+      "replace": "{lead}{o}[3] = {{v0}, {v1}, {v2}};{mid}"
+    }
+  ],
+  "children": {
+    "all": "frame_vector_member_stores_initialiser"
+  }
+}
