@@ -154,13 +154,66 @@ fn leading_floats(clean: &[char], span: (usize, usize), opening: usize, callees:
     per
 }
 
+/// A callee declared without parameters and called here with two argument counts: the longer calls cut to the
+/// shortest, the registers m2c read into one call that another shows the callee never takes
+/// (`sin(a + 0x4000, v, limit) * k + sin(a)`). One child per callee.
+fn own_calls(source: &[char], clean: &[char], span: (usize, usize)) -> Vec<(String, Text)> {
+    let Some(open) = (span.0..span.1).find(|&i| clean[i] == '{') else { return vec![] };
+    let call = re(&format!(r"(?<![\w.>])({IDENT})\s*\("));
+    // Each callee's calls: (just past `(`, the `)`, the arguments).
+    let mut calls: Vec<(Text, Vec<(usize, usize, Vec<(usize, usize)>)>)> = vec![];
+    for hit in finditer(&call, clean, open, span.1) {
+        let callee = group(clean, &hit, 1);
+        if ["if", "while", "for", "switch", "return", "sizeof"].iter().any(|k| callee == cs(k).as_slice()) {
+            continue;
+        }
+        let hend = hit[1].unwrap();
+        let Some(close) = super::pattern_repairs::close_paren(clean, hend - 1) else { continue };
+        let found = (hend, close - 1, arguments(slice(clean, hend, close - 1)));
+        match calls.iter_mut().find(|(k, _)| k == callee) {
+            Some((_, list)) => list.push(found),
+            None => calls.push((callee.to_vec(), vec![found])),
+        }
+    }
+    let mut out = vec![];
+    for (callee, list) in calls {
+        let least = list.iter().map(|c| c.2.len()).min().unwrap_or(0);
+        if least == 0 || list.iter().all(|c| c.2.len() == least) {
+            continue;
+        }
+        let empty = re_m(&format!(r"(?<![\w.>]){}\s*\(\s*\)\s*;", e(&callee)));
+        if empty.search(slice(clean, 0, span.0), 0).is_none() {
+            continue;
+        }
+        // Only arguments that are plain names or literals are dropped: a call among them would be lost with it.
+        let mut edits = vec![];
+        for (start, end, args) in &list {
+            if args.len() == least {
+                continue;
+            }
+            let from = start + args[least - 1].1;
+            if clean[from..*end].iter().any(|&c| c == '(' || c == '+' || c == '=') {
+                edits.clear();
+                break;
+            }
+            edits.push((from, *end, vec![]));
+        }
+        if !edits.is_empty() {
+            out.push((FAMILY.to_string(), apply(source, &edits)));
+        }
+    }
+    out.truncate(LIMIT);
+    out
+}
+
 /// `variants(source, name, callees='')`.
 pub fn variants(source: &[char], name: &[char], callees: &[char]) -> Vec<(String, Text)> {
     let Some(span) = find(source, name) else { return vec![] };
-    if callees.is_empty() {
-        return vec![];
-    }
     let clean = blank(source);
+    let own = own_calls(source, &clean, span);
+    if callees.is_empty() {
+        return own;
+    }
     let head = re(&format!(r"\b{}\s*\([^{{}};]*\)\s*{{", e(name))).search(slice(&clean, span.0, span.1), 0);
     let Some(head) = head else { return vec![] };
     let opening = span.0 + head[1].unwrap() - 1;
