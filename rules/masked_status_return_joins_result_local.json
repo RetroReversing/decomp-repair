@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "masked_status_return_joins_result_local",
+  "description": "A status ladder's last steps with the first status in a local of its own and the second returned through a mask, `v = f(..); if (v != 0) { return v; } r = g(..); n = (r != 0); return r & -n;`, written with one result local and plain returns: `r = f(..); if (r != 0) { return r; } r = g(..); if (r != 0) { return r; } return 0;`. `r & -(r != 0)` is `r`, but only the early return gives GCC 2.7.2 the target's branches, and one local gives its registers; the first edit alone is worse (400). Case: a 56-instruction N64 bytecode instruction (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 105 -> 0 after `constant_locals_last_arm_do_while_exit` (305 -> 105).",
+  "families": [
+    "masked_status_return_joins_result_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<f>[^;{}\\n]+);\\s*if \\((?P=v) != 0\\) \\{\\s*return (?P=v);\\s*\\}\\s*(?P<r>@IDENT@) = (?P<g>[^;{}\\n]+);\\s*(?P<n>@IDENT@) = \\(?(?P=r) != 0\\)?;\\s*return (?P=r) & -(?P=n);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "g",
+            "word": "{r}"
+          }
+        }
+      ],
+      "replace": "{lead}{r} = {f};\n{lead}if ({r} != 0) {\n{lead}    return {r};\n{lead}}\n{lead}{r} = {g};\n{lead}if ({r} != 0) {\n{lead}    return {r};\n{lead}}\n{lead}return 0;",
+      "must_vanish": [
+        "v",
+        "n"
+      ],
+      "drop_unused": [
+        "v",
+        "n"
+      ]
+    }
+  ],
+  "children": {
+    "all": "masked_status_return_joins_result_local"
+  }
+}
