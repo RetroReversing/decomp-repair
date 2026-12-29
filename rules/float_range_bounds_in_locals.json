@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_range_bounds_in_locals",
-  "description": "`lo <= x && x <= hi` written with `(a - k)` and `(a + k)` in the condition, with both bounds bound to f32 locals first: the float loads and compares take the target's registers (29-instruction N64 function, 330 -> 0).",
+  "description": "`lo <= x && x <= hi` written with `(a - k)` and `(a + k)` in the condition, with both bounds bound to f32 locals first: the float loads and compares take the target's registers (29-instruction N64 function, 330 -> 0). Only for an f32 member, after conditions joined by `&&` alone, in an `if` with no `else`: otherwise splitting it would compare in another precision or run other branches.",
   "families": [
     "float_range_bounds_in_locals"
   ],
@@ -11,9 +11,18 @@
   "order": 63,
   "sites": [
     {
-      "match": "^(?P<l>[ \\t]*)if \\((?P<h>[^\\n]*?) && \\((?P<a>@IDENT@->@IDENT@) - (?P<k>\\d+\\.\\d+f)\\) <= (?P<x>\\*@IDENT@|@IDENT@) && (?P=x) <= \\((?P=a) \\+ (?P=k)\\)\\) \\{\\n(?P<body>[\\s\\S]*?\\n)(?P=l)\\}",
+      "match": "^(?P<l>[ \\t]*)if \\((?P<h>(?:(?!\\|\\|)[^\\n])*?) && \\((?P<a>(?P<p>@IDENT@)->(?P<m>@IDENT@)) - (?P<k>\\d+\\.\\d+f)\\) <= (?P<x>\\*@IDENT@|@IDENT@) && (?P=x) <= \\((?P=a) \\+ (?P=k)\\)\\) \\{\\n(?P<body>[\\s\\S]*?\\n)(?P=l)\\}(?![ \\t\\n]*else\\b)",
       "declare": "f32 __range_low, __range_high;",
-      "replace": "{l}if ({h}) {\n{l}    __range_low = {a} - {k};\n{l}    __range_high = {a} + {k};\n{l}    if (__range_low <= {x} && {x} <= __range_high) {\n{body}{l}    }\n{l}}"
+      "replace": "{l}if ({h}) {\n{l}    __range_low = {a} - {k};\n{l}    __range_high = {a} + {k};\n{l}    if (__range_low <= {x} && {x} <= __range_high) {\n{body}{l}    }\n{l}}",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "f32|float"
+          }
+        }
+      ]
     }
   ],
   "children": {
