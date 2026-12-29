@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "guard_return_zero_nested_shared_tail",
+  "description": "A tail `if (G) { return 0; } if (A) { return B; } return 0;` (where `B` is a comparison) written as `do { if (G) { return 0; } if (A) { if (B) { return 1; } } } while (0); return 0;` (equivalently redirecting `G` to a second `return 0;` label after the fallthrough `return 0;`). Under GCC 2.7.2 (`-O2`), the nested `if (A) { if (B) return 1; } return 0;` makes `jump.c` place `(set (reg/i:SI 2 v0) (const_int 0))` before `A`'s branch (so `local-alloc` skips `$v0` and picks `$v1` for `A`'s compare temporaries), while keeping `G` jumping to the outer `return 0;` avoids turning `G` into `beqz; nop; j` and lets `reorg.c` `redundant_insn` turn `A`'s delay slot into `nop`. Case: tarzan `func_8000FFF4` (28 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 215 -> 0.",
+  "families": [
+    "guard_return_zero_nested_shared_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "nop"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<g>[^;{}\\n]+)\\)[ \\t]*\\{\\s*\\n[ \\t]*return[ \\t]+0\\s*;\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*if[ \\t]*\\((?P<a>[^;{}\\n]+)\\)[ \\t]*\\{\\s*\\n[ \\t]*return[ \\t]+(?P<b>[^;{}\\n]*(?:<=|>=|==|!=|<|>)[^;{}\\n]*?)\\s*;\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*return[ \\t]+0\\s*;",
+      "replace": "{lead}do {\n{lead}    if ({g}) {\n{lead}        return 0;\n{lead}    }\n{lead}    if ({a}) {\n{lead}        if ({b:strip}) {\n{lead}            return 1;\n{lead}        }\n{lead}    }\n{lead}} while (0);\n{lead}return 0;",
+      "where": [
+        {
+          "asm_matches": "bnez[ \\t]+\\$\\w+,[ \\t]+\\S+\\n[ \\t]*nop\\n"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<g>[^;{}\\n]+)\\)[ \\t]*return[ \\t]+0\\s*;\\s*\\n[ \\t]*if[ \\t]*\\((?P<a>[^;{}\\n]+)\\)[ \\t]*\\{\\s*\\n[ \\t]*return[ \\t]+(?P<b>[^;{}\\n]*(?:<=|>=|==|!=|<|>)[^;{}\\n]*?)\\s*;\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*return[ \\t]+0\\s*;",
+      "replace": "{lead}do {\n{lead}    if ({g}) {\n{lead}        return 0;\n{lead}    }\n{lead}    if ({a}) {\n{lead}        if ({b:strip}) {\n{lead}            return 1;\n{lead}        }\n{lead}    }\n{lead}} while (0);\n{lead}return 0;",
+      "where": [
+        {
+          "asm_matches": "bnez[ \\t]+\\$\\w+,[ \\t]+\\S+\\n[ \\t]*nop\\n"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "guard_return_zero_nested_shared_tail"
+  }
+}
