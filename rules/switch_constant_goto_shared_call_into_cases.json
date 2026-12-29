@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "switch_constant_goto_shared_call_into_cases",
-  "description": "A switch whose cases load a constant into a local and `goto` one call after the switch (`case 2: v = 0x24B; goto L; .. default: goto after; } L: f(v, ..); after:`) written as the call in every case followed by `break`: GCC 2.7.2 then keeps the cases' blocks apart where the shared tail merged equal ones. An N64 sound dispatcher of 100 instructions: 360 -> 0. `v` must not be used anywhere else afterwards.",
+  "description": "A switch whose cases load a constant into a local and `goto` one call after the switch (`case 2: v = 0x24B; goto L; .. default: goto after; } L: f(v, ..); after:`) written as the call in every case followed by `break`: GCC 2.7.2 then keeps the cases' blocks apart where the shared tail merged equal ones. An N64 sound dispatcher of 100 instructions: 360 -> 0. `v` must not be used anywhere else afterwards. No `break` stands before the shared call and a `default` leaves past it, so every path that reached the call still makes it.",
   "families": [
     "switch_constant_goto_shared_call_into_cases"
   ],
@@ -13,12 +13,22 @@
       "match": "\\}[ \\t]*\\n[ \\t]*(?P<L>[A-Za-z_]\\w*):[ \\t]*\\n[ \\t]*(?P<f>[A-Za-z_]\\w*)\\((?P<v>[A-Za-z_]\\w*)(?P<rest>(?:, [^;{}]*)?)\\);[ \\t]*\\n(?P<A>[A-Za-z_]\\w*):[ \\t]*;?",
       "replace": "}",
       "companion": true,
-      "required": true
+      "required": true,
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bbreak;"
+          }
+        }
+      ]
     },
     {
-      "match": "\\b@SAME:v@ = (?P<c>-?(?:0x[0-9A-Fa-f]+|\\d+));(?P<nl>\\s*)goto @SAME:L@;",
+      "match": "\\b(?P<set>@SAME:v@) = (?P<c>-?(?:0x[0-9A-Fa-f]+|\\d+));(?P<nl>\\s*)goto @SAME:L@;",
       "replace": "{same:f}({c}{same:rest});{nl}break;",
-      "required": true
+      "required": true,
+      "must_vanish": [
+        "set"
+      ]
     },
     {
       "match": "\\bdefault:(?P<nl>\\s*)goto @SAME:A@;",
