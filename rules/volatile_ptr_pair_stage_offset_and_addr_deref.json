@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "volatile_ptr_pair_stage_offset_and_addr_deref",
+  "description": "When two consecutive loads of the same volatile pointer global feed a self-offset lookup written as `t1 = (s32)G; t2 = (s32)G; lhs = (u8 *)(*(s32 *)(o * 4 + t2 + 4) + (t1 + (o * 4 + 4)));`, GCC 2.7.2 KMC folds `t1 + (o * 4 + 4)` into `(t1 + 4) + o * 4` in `expand_expr` (leaving `addiu $v1, $v1, 4` instead of `addiu $a2, $a2, 4`) and adds a `REG_DEP_ANTI` edge between the two `mem/v` loads so `local-alloc` gives `o` higher priority than `t1`. Stage `off = o * 4; t2 = (s32)G; off4 = off + 4; t1 = (s32)(*(volatile void **)&G);` inside a block and rewrite `lhs = (u8 *)((t1 + off4) + *(s32 *)(off + t2 + 4));`. Staging `off4` stops the fold; reading `t1` through `*(volatile void **)&G` keeps `volatile` in C while GCC 2.7.2 drops `MEM_VOLATILE_P` on the indirect deref, breaking the `ANTI` edge so `sched1` sinks `t1` below `sll off, o, 2` (awarding `$v1` to `t1` and `$a2` to `o`) and `sched2` hoists `t1` back above `o`. Case: tarzan `func_80245220_code_80240000_1285A0` (908 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 15 -> 0.",
+  "families": [
+    "volatile_ptr_pair_stage_offset_and_addr_deref"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "sll",
+        "addiu",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "(?P<t1>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*(?P<g>@IDENT@)[ \\t]*;[ \\t\\n]*(?P<t2>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*(?P=g)[ \\t]*;[ \\t\\n]*(?P<lhs>@IDENT@(?:(?:\\.|->)@IDENT@)?)[ \\t]*=[ \\t]*(?P<cast>\\([ \\t]*(?:u8|s8|char|unsigned[ \\t]+char)[ \\t]*\\*[ \\t]*\\)[ \\t]*)\\([ \\t]*\\*[ \\t]*\\([ \\t]*s32[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<o>@IDENT@)[ \\t]*\\*[ \\t]*4[ \\t]*\\+[ \\t]*(?P=t2)[ \\t]*\\+[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=t1)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=o)[ \\t]*\\*[ \\t]*4[ \\t]*\\+[ \\t]*(?P=k)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r1>\\$\\w+), %hi\\({g}\\)\\nlw (?P=r1), %lo\\({g}\\)\\((?P=r1)\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?lui (?P<r2>\\$\\w+), %hi\\({g}\\)\\nlw (?P=r2), %lo\\({g}\\)\\((?P=r2)\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sll (?P<ro>\\$\\w+), (?P=ro), 2\\naddu (?P=r2), (?P=ro), (?P=r2)\\nlw (?P=r2), (?:0x{=k:X}|{k})\\((?P=r2)\\)\\naddiu (?P=ro), (?P=ro), (?:0x{=k:X}|{k})\\naddu (?P=r1), (?P=r1), (?P=ro)\\naddu (?P=r1), (?P=r1), (?P=r2)$"
+        }
+      ],
+      "replace": "{ s32 __dr_off; s32 __dr_off4; __dr_off = {o} * 4; {t2} = (s32){g}; __dr_off4 = __dr_off + {k}; {t1} = (s32)(*(volatile void **)&{g}); {lhs} = {cast}(({t1} + __dr_off4) + *(s32 *)(__dr_off + {t2} + {k})); }"
+    }
+  ],
+  "children": {
+    "all": "volatile_ptr_pair_stage_offset_and_addr_deref"
+  }
+}
