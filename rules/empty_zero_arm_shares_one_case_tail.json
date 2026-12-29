@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "empty_zero_arm_shares_one_case_tail",
+  "description": "`if (x != 0) { if (x == 1) { a; v = K; } else { b; } } else { }` written `switch (x) { case 1: a; case 0: v = K; break; default: b; break; }`, only where the listing's test of zero branches to the code that sets `K`: the draft lost that path, the game sets `v` there too (N64 function, 10 -> 0).",
+  "families": [
+    "empty_zero_arm_shares_one_case_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<x>@IDENT@) != 0\\) \\{\\n[ \\t]*if \\((?P=x) == 1\\) \\{\\n(?P<a>[^{}]*?)(?P<set>[ \\t]*(?P<v>@IDENT@) = (?P<k>(?:0x[0-9A-Fa-f]+|\\d+));\\n)[ \\t]*\\}[ \\t\\n]*else \\{\\n(?P<b>[^{}]*)[ \\t]*\\}[ \\t\\n]*\\}(?:[ \\t\\n]*else \\{[ \\t\\n]*\\})?(?![ \\t\\n]*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^beqz \\$\\w+, (?P<t>\\.L\\w+)\\n[\\s\\S]*?\\n(?P=t):\\n(?:j \\.L\\w+\\n)?addiu \\$\\w+, \\$zero, 0x{=k:X}$"
+        }
+      ],
+      "replace": "{l}switch ({x}) {\n{l}    case 1:\n{a}{l}    case 0:\n{set}{l}        break;\n{l}    default:\n{b}{l}        break;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "empty_zero_arm_shares_one_case_tail"
+  }
+}

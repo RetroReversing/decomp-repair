@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "call_after_two_case_switch_into_cases",
+  "description": "A call a draft put after `switch (x) { case 1: a(); break; case 2: b(); break; }` written at the end of both cases, with an empty `case 0:`, only where the listing shows the path that takes no case landing after the call: the draft ran it for every value, the game does not (69-instruction N64 function, with switch_from_one_empty_zero_case 550 -> 0).",
+  "families": [
+    "call_after_two_case_switch_into_cases"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<h>(?P<l>[ \\t]*)switch \\((?P<s>@IDENT@)\\) \\{\\n)(?P<c1>(?P<il>[ \\t]*)case 1:\\n(?P<a>[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n))(?P<b1>[ \\t]*break;\\n)(?P<c2>[ \\t]*case 2:\\n[ \\t]*@IDENT@\\([^;{}\\n]*\\);\\n)(?P<b2>[ \\t]*break;\\n)(?P<end>(?P=l)\\}\\n)(?:[ \\t]*\\n|)(?P=l)(?P<f>@IDENT@)\\(\\);\\n",
+      "where": [
+        {
+          "asm_matches": "^(?:j|b[a-z]+ [^\\n]*,) (?P<skip>\\.L\\w+)\\n[\\s\\S]*?\\njal {f}\\n[^\\n]*\\n(?P=skip):$"
+        }
+      ],
+      "replace": "{h}{il}case 0:\n{il}    break;\n{c1}{il}    {f}();\n{b1}{c2}{il}    {f}();\n{b2}{end}"
+    }
+  ],
+  "children": {
+    "all": "call_after_two_case_switch_into_cases"
+  }
+}
