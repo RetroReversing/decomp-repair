@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "packed_word_opcode_or_fields_grouped",
+  "description": "A packed command word whose opcode constant is or-ed before fields that end in a constant one, `0x08000000 | F(a) | F(b) | F(9)`, with the fields in brackets: `0x08000000 | (F(a) | F(b) | F(9))`. That is how the SDK's macros nest (`_SHIFTL(op, 24, 8) | __gsSP1Triangle_w1(..)`): the two constants then fold into one loaded before the loop (`lui; ori $a2, .., 9`) and the fields are or-ed together first. Case: a 111-instruction N64 line drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 210 -> 0 on top of the packet's own statements.",
+  "families": [
+    "packed_word_opcode_or_fields_grouped",
+    "packed_word_opcode_or_fields_grouped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<c>\\b0x[0-9A-Fa-f]{7,8}U?) \\| (?P<rest>@IDENT@@PARENS@ \\| @IDENT@@PARENS@(?: \\| @IDENT@@PARENS@)?(?: \\| @IDENT@@PARENS@)?)(?=\\s*[,;)])",
+      "replace": "{c} | ({rest})"
+    }
+  ],
+  "children": {
+    "all": "packed_word_opcode_or_fields_grouped",
+    "each": {
+      "family": "packed_word_opcode_or_fields_grouped_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

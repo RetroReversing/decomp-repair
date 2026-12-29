@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "call_element_member_address_block_local",
+  "description": "The address of an element's member as a call's only argument, `f(&G.cars[i].tex);`, through a block-local pointer to the element: `{ __typeof__(&G.cars[0]) elem = &G.cars[i]; f(&elem->tex); }`. GCC 2.7.2 then adds the subscript to the base first and the member's offset last, in the delay slot (`addu $a0, $s0, $v1; jal f; addiu $a0, $a0, 0xAFC`); in place the offset goes to the base first (`addiu $a0, $s0, 0xAFC; jal f; addu $a0, $v1, $a0`). Every site in one child. Case: a 242-instruction N64 race gate update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), two calls: 390 -> 0. call_element_address_block_local is the sibling for a member behind a pointer.",
+  "families": [
+    "call_element_member_address_block_local",
+    "call_element_member_address_block_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<a>@IDENT@[\\w.>-]*)\\[(?P<i>[^\\[\\](){};\\n]+)\\]\\.(?P<m>@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "^jal \\S+\\naddiu (?P<r>\\$a0), (?P=r), 0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__(&{a}[0]) elem = &{a}[{i}];\n\n{lead}    {f}(&elem->{m});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "call_element_member_address_block_local",
+    "each": {
+      "family": "call_element_member_address_block_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

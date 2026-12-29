@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thread_stack_end_over_next_member",
+  "description": "A thread's stack top written as the address of the message queue that follows the stack in its record (`osCreateThread(&v->thread, .., &v->queue, 4)`, after `osCreateMesgQueue(&v->queue, ..)`): m2c and a reader see one address twice, the source had the end of the stack array, `&v->pad4E0[0x500]`. GCC then works the address out again (`addu $a0,$s4,$s0` for the queue, later `addu $s0,$s0,$s4`) instead of keeping the first in a saved register, so the frame is a word smaller. Needs a byte array declared just before the OSMesgQueue member. Case: a 64-instruction N64 view thread starter (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 513 -> 0.",
+  "families": [
+    "thread_stack_end_over_next_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "\\bu8 (?P<pad>@IDENT@)\\[(?P<size>[^\\]\\n;]+)\\];\\s*OSMesgQueue (?P<queue>@IDENT@);",
+      "replace": "u8 {pad}[{size}]; OSMesgQueue {queue};"
+    },
+    {
+      "match": "(?P<head>\\bosCreateThread\\s*\\([^,;]+,[^,;]+,[^,;]+,[^,;]+,\\s*)&(?P<rec>[^,;&]+?(?:\\.|->))@SAME:queue@(?P<tail>\\s*,[^,;]+\\)\\s*;)",
+      "replace": "{head}&{rec}{same:pad}[{same:size}]{tail}"
+    }
+  ],
+  "children": {
+    "all": "thread_stack_end_over_next_member"
+  }
+}
