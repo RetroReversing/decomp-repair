@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "default_field_store_into_else_arm",
+  "description": "A default struct-field store `ptr->field = val;` placed right before an `if (cond) { ... }` (without `else`) whose inner `if`/`else` arms each overwrite `ptr->field`, moved into an `else` arm (`if (cond) { ... } else { ptr->field = val; }`). Guarded so `cond` mentions neither `ptr->field`, its base pointer, nor `val`, and has no side effects, and the target uses a MIPS branch-likely (`bgezl`/`bltzl`/`bgtzl`/`blezl`/`beql`/`bnel`). Moving the default store into `else` lets GCC 2.7.2 KMC `-O2` fill the branch-likely delay slot with `sw $r, off($ptr)` instead of emitting `bgez` and a separate store before the branch. Case: tarzan `func_8001D6B4` (833 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `619 -> 419` (-200 pts, part of `42955 -> 0`).",
+  "families": [
+    "default_field_store_into_else_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ptr>@IDENT@)->(?P<fld>@IDENT@)[ \\t]*=[ \\t]*(?P<val>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\((?P<cond>(?:(?!\\b(?P=val)\\b|\\b(?P=ptr)\\b|\\+\\+|--|[^=!<>]=[^=])[^{};\\n])+)\\)[ \\t]*\\{[ \\t]*\\n(?P<inner>[ \\t]*if[ \\t]*\\([^{};\\n]+\\)[ \\t]*\\{[^{}]*?(?P=ptr)->(?P=fld)[ \\t]*=[ \\t]*[^;{}]+;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[^{}]*?(?P=ptr)->(?P=fld)[ \\t]*=[ \\t]*[^;{}]+;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P=lead)\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^(?:bgezl|bltzl|bgtzl|blezl|beql|bnel)\\s+"
+        }
+      ],
+      "replace": "{lead}if ({cond:strip}) {\n{inner}{lead}} else {\n{lead}    {ptr}->{fld} = {val};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "default_field_store_into_else_arm"
+  }
+}
