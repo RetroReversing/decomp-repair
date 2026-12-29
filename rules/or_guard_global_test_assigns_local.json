@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "or_guard_global_test_assigns_local",
+  "description": "A narrow global tested for zero on the right of `||` and then read again after an `if` that always leaves: KMC GCC 2.7.2 masks the loaded halfword again (`andi $v0, $a1, 0xffff`) unless the test assigns a word local that the later reads use (`|| !(idx = g)`). The later reads are only those reached when both tests ran and failed (the if's block ends in a return), up to the first statement with a call, so nothing can have changed the global. A 31-instruction N64 callback dispatcher: 110 -> 0.",
+  "families": [
+    "or_guard_global_test_assigns_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<l>[^\\n]*?) \\|\\| \\((?P<g>@IDENT@) == 0\\)\\)(?P<open>\\s*\\{(?P<body>@BODY@)\\breturn\\b[^;{}]*;\\s*\\}[ \\t]*\\n)(?![^(){}]*?\\b(?P=g)\\s*=(?!=))(?P<mid>[^(){}]*\\n)(?P<last>[ \\t]*[^\\n;{}]*\\([^\\n{}]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u16|s16|u8|s8"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{g}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>&]){g}\\b",
+          "replace": "__tested_{g}",
+          "optional": true
+        },
+        {
+          "group": "last",
+          "match": "(?<![\\w.>&]){g}\\b",
+          "replace": "__tested_{g}",
+          "optional": true
+        }
+      ],
+      "declare": "s32 __tested_{g};",
+      "replace": "{lead}if ({l} || !(__tested_{g} = {g})){open}{mid}{last}"
+    }
+  ],
+  "children": {
+    "all": "or_guard_global_test_assigns_local"
+  }
+}

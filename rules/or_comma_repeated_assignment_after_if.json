@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "or_comma_repeated_assignment_after_if",
+  "description": "`if ((L) || (t = E, R)) { ..; t = E; }`, the same assignment on the two paths that reach the statement after the if, written once after it: the comma form keeps `t` live across R's loads and tests, so GCC gives it another register. `E` is a local with an optional constant added, and neither R nor the block mentions what it reads. A 34-instruction N64 record counter: 20 -> 0.",
+  "families": [
+    "or_comma_repeated_assignment_after_if",
+    "or_comma_repeated_assignment_after_if_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<l>[^\\n]*?)\\) \\|\\| \\((?P<t>@IDENT@) = (?P<y>@IDENT@)(?P<op> [-+] (?:0x[0-9A-Fa-f]+|\\d+))?, (?P<r>[^\\n]*?)\\)\\)\\s*\\{(?P<body>@BODY@?)\\n[ \\t]*(?P=t) = (?P=y)(?P=op);[ \\t]*\\n(?P<close>[ \\t]*\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "r",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{y}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}if (({l}) || ({r})) {{body}\n{close}\n{lead}{t} = {y}{op};"
+    }
+  ],
+  "children": {
+    "all": "or_comma_repeated_assignment_after_if",
+    "each": {
+      "family": "or_comma_repeated_assignment_after_if_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "loop_repeated_s16_counter_expression_shifted",
+  "description": "A `(s16)(E)` of the loop counter repeated in a counted loop's calls, held shifted up in a word local at the top of the body and shifted down at each use (`s32 y = (E) << 16; .. y >> 16`): the value of `(s16)E` is unchanged, and GCC 2.7.2's strength reduction emits its induction variable's start in the other order. A 90-instruction N64 options menu: 60 -> 0.",
+  "families": [
+    "loop_repeated_s16_counter_expression_shifted",
+    "loop_repeated_s16_counter_expression_shifted_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>^(?P<lead>[ \\t]*)for \\([^;{}]*;[^;{}]*;\\s*(?P<i>@IDENT@)\\+\\+\\) \\{[ \\t]*\\n)(?P<pre>[^()]*?(?:[^;{}\\n]*\\()[^;{}\\n]*?)\\(s16\\)\\s*\\((?P<e>[\\w \\t+*-]*\\b(?P=i)\\b[\\w \\t+*-]*)\\)(?P<post>@BODY@)\\n(?P<end>(?P=lead)\\})",
+      "substitute": [
+        {
+          "group": "pre",
+          "match": "\\(s16\\)\\s*\\({e}\\)",
+          "replace": "(__shifted_{i} >> 16)",
+          "optional": true
+        },
+        {
+          "group": "post",
+          "match": "\\(s16\\)\\s*\\({e}\\)",
+          "replace": "(__shifted_{i} >> 16)",
+          "optional": true
+        }
+      ],
+      "declare": "s32 __shifted_{i};",
+      "replace": "{open}{lead}    __shifted_{i} = ({e}) << 16;\n{pre}(__shifted_{i} >> 16){post}\n{end}"
+    }
+  ],
+  "children": {
+    "all": "loop_repeated_s16_counter_expression_shifted",
+    "each": {
+      "family": "loop_repeated_s16_counter_expression_shifted_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

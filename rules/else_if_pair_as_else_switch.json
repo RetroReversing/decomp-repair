@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "else_if_pair_as_else_switch",
+  "description": "Two trailing `else if (x == A) .. else if (x == B) ..` arms on one value written as `else switch (x) { case A: ..; break; case B: ..; break; }`: GCC 2.7.2 compares both values first (`beq` to each arm, then a jump past them) where the chain branches around the first arm. Arms that say `break` are left alone. A 156-instruction N64 memory-card state machine: 770 -> 0.",
+  "families": [
+    "else_if_pair_as_else_switch",
+    "else_if_pair_as_else_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\belse if \\((?P<x>[A-Za-z_][\\w.>\\[\\]-]*) == (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\s*\\{(?P<b1>@BODY@)\\}\\s*else if \\((?P=x) == (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\s*\\{(?P<b2>@BODY@)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b2",
+            "word": "break"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "else switch ({x}) {\ncase {a}:{b1}break;\ncase {b}:{b2}break;\n}"
+    }
+  ],
+  "children": {
+    "all": "else_if_pair_as_else_switch",
+    "each": {
+      "family": "else_if_pair_as_else_switch_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

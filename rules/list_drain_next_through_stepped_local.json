@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "list_drain_next_through_stepped_local",
+  "description": "A loop that empties an intrusive list and works on the record around each node, `while ((node = L->next) != L) { o = (O *)((u8 *)L->next - K); ..`, with the record taken from `node` and `node` stepped after it (`node = node->next;`, dead: the condition loads it again): the step keeps `o` a variable IDO -g3 -O3 does not copy-propagate. A list headed by a global is read through a local holding its address. A 90-instruction N64 lock-and-drain routine: 250 -> 0.",
+  "families": [
+    "list_drain_next_through_stepped_local",
+    "list_drain_next_through_stepped_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)while \\(\\((?P<node>[A-Za-z_]\\w*) = (?P<l>[A-Za-z_]\\w*)->(?P<m>[A-Za-z_]\\w*)\\) != (?P=l)\\) \\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<o>[A-Za-z_]\\w*) = (?P<cast>\\([A-Za-z_]\\w* \\*\\))\\s*\\(\\(u8 \\*\\)\\s*(?P=l)->(?P=m) - (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);(?P<rest>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{node}"
+          }
+        }
+      ],
+      "replace": "{lead}while (({node} = {l}->{m}) != {l}) {\n{in}{o} = {cast} ((u8 *) {node} - {k});\n{in}{node} = {node}->{m};{rest}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)while \\((?P<g>[A-Za-z_]\\w*)\\.(?P<m>[A-Za-z_]\\w*) != &(?P=g)\\) \\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<o>[A-Za-z_]\\w*) = (?P<cast>\\([A-Za-z_]\\w* \\*\\))\\s*\\(\\(u8 \\*\\)\\s*(?P=g)\\.(?P=m) - (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);(?P<rest>@BODY@)\\}",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "g",
+            "member": "m",
+            "type": "(?P<t>(?:struct )?\\w+ \\*)"
+          }
+        }
+      ],
+      "declare": "{type_of:t}__node_{g}, *__head_{g};",
+      "replace": "{lead}__head_{g} = &{g};\n{lead}while ((__node_{g} = __head_{g}->{m}) != __head_{g}) {\n{in}{o} = {cast} ((u8 *) __node_{g} - {k});\n{in}__node_{g} = __node_{g}->{m};{rest}}"
+    }
+  ],
+  "children": {
+    "all": "list_drain_next_through_stepped_local",
+    "each": {
+      "family": "list_drain_next_through_stepped_local_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
