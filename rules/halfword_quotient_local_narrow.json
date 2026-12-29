@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "halfword_quotient_local_narrow",
+  "description": "A `u32` local only ever assigned a quotient of two `u16` values or a literal that fits 16 bits, declared `u16`. Same program: every value it holds fits, and `u16` promotes to the same value. KMC GCC 2.7.2 tracks the quotient as a halfword and drops the `andi 0xffff` in front of the call: 200 -> 0.",
+  "families": [
+    "halfword_quotient_local_narrow"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "divu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u32[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*?(?<![\\w.>])(?P=v)[ \\t]*=[ \\t]*\\(u16\\)[ \\t]*[^;\\n/]+/[ \\t]*\\(u16\\))(?![\\s\\S]*?(?:&[ \\t]*(?P=v)\\b|(?<![\\w.>&])(?P=v)\\b[ \\t]*(?:=(?!=)(?![ \\t]*(?:0x[0-9A-Fa-f]{1,4}|\\(u16\\)[ \\t]*[^;\\n/]+/[ \\t]*\\(u16\\)[ \\t]*@IDENT@)[ \\t]*;)|[-+*/%&|^]=|<<=|>>=|\\+\\+|--)))",
+      "replace": "{lead}u16 {v};"
+    }
+  ],
+  "children": {
+    "all": "halfword_quotient_local_narrow"
+  }
+}

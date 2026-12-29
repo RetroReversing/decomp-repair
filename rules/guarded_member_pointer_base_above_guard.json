@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "guarded_member_pointer_base_above_guard",
+  "description": "`if (..q..) { p = M2C_FIELD(q, s32 *, K) + ((i * 4) - B); ..` with the member loaded above the guard and stepped by elements inside it (`p = M2C_FIELD(q, s32 **, K); if (..) { p = p + (i - B / 4);`). The guard already reads through `q`, so the earlier load is safe, and the target's assembly must load `K` into a saved register before a branch. KMC GCC 2.7.2: 210 -> 0.",
+  "families": [
+    "guarded_member_pointer_base_above_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\([^{};\\n]*?M2C_FIELD\\((?P<q>@IDENT@),[^{};\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<mid>(?:[ \\t]*@IDENT@[ \\t]*=(?!=)[ \\t]*M2C_FIELD\\([^;{}]*\\)[ \\t]*;[ \\t]*\\n)?)(?P<in>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P=q),[ \\t]*s32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)[ \\t]*\\+[ \\t]*\\(\\((?P<i>@IDENT@)[ \\t]*\\*[ \\t]*4\\)[ \\t]*-[ \\t]*(?P<b>0x[0-9A-Fa-f]*[048Cc]|[48])\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32 \\*"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$s\\d, {k}\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?b\\w+ "
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = M2C_FIELD({q}, s32 **, {k});\n{lead}{head}{mid}{in}{p} = {p} + ({i} - ({b} / 4));"
+    }
+  ],
+  "children": {
+    "all": "guarded_member_pointer_base_above_guard"
+  }
+}
