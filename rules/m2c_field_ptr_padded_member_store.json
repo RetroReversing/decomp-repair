@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_field_ptr_padded_member_store",
+  "description": "Rewrites a non-zero-offset pointer field store `M2C_FIELD(p, T *, off) = rhs;` to an inline padded struct member cast `((struct { char pad[off]; T v; } *)p)->v = rhs;` when the MIPS target schedules an unrelated global load (`lui $r, %hi(g); l* ..., %lo(g)($r)`) immediately before the store (`s* ..., off($base)`). On GCC 2.7.2 KMC `-O2`, a raw `*(T *)((s8 *)p + off)` store does not set `MEM_IN_STRUCT_P`, so the scheduler keeps the store ahead of the global load; a struct member access sets `MEM_IN_STRUCT_P`, proving anti-aliasing against scalar globals and letting the load hoist ahead of the store. Sibling of `m2c_field_global_padded_member` (which covers `&G` address-of globals for GCC 2.8 addressing). Case: tarzan `tryEnterAnchorInputMode` (`func_80232C24_code_80232018_B42F8`, `code_80232018_B42F8`, 72 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 60 -> 0 (also 0 when applied to both load and store).",
+  "families": [
+    "m2c_field_ptr_padded_member_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)M2C_FIELD\\(\\s*(?P<p>@IDENT@)\\s*,\\s*(?P<ty>s8|u8|s16|u16|s32|u32|f32)\\s*\\*\\s*,\\s*(?P<o>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*)\\s*\\)(?P<tail>\\s*=(?!=))",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+(?P<r>\\$\\w+),[ \\t]*%hi\\((?P<g>\\w+)\\)\\n[ \\t]*l(?:w|wu|hu|h|bu|b)[ \\t]+\\$\\w+,[ \\t]*%lo\\((?P=g)\\)\\((?P=r)\\)\\n[ \\t]*s(?:w|h|b)[ \\t]+\\$\\w+,[ \\t]*(?i:{o})\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{lead}((struct { char pad[{o}]; {ty} v; } *){p})->v{tail}"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_ptr_padded_member_store"
+  }
+}
