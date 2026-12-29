@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_field_indirect_discarded_void",
+  "description": "A call through `M2C_FIELD(sym, M2C_UNK (**)(void), off)` whose result nothing reads is a call through a `void (*)(void)`: GCC cross-jumps the tails of two arms only when both calls are of one kind, so one arm typed `M2C_UNK` against a `void` call leaves the call written twice. Case: GCC 2.7.2 KMC -O2, 1130 -> 185.",
+  "families": [
+    "m2c_field_indirect_discarded_void"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 301,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<base>[^,;()\\n]+), (?P<ret>M2C_UNK|s32|u32) \\(\\*\\*\\)\\((?:void)?\\), (?P<off>0x[0-9A-Fa-f]+|[0-9]+)\\)\\(\\);",
+      "replace": "{lead}M2C_FIELD({base}, void (**)(void), {off})();"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_indirect_discarded_void",
+    "each": {
+      "family": "m2c_field_indirect_discarded_void",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
