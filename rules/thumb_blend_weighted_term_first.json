@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "thumb_blend_weighted_term_first",
+  "description": "A fixed-point blend `((K - a) * c + a * x) >> s`, in any order of its operands, written `x * a + c * (K - a)`: the weighted constant colour first. In a loop `x * a` does not change, so loop.c hoists it, and which products it hoists and the registers they get changed with this order: m2c prints the sum as the hoisted code reads it. All the function's blends at once. Two GBA palette blends (agbcc -mthumb-interwork -O2): 2395 -> 0 and 2880 -> 0; with only the sum's order changed, 40 and 30.",
+  "families": [
+    "thumb_blend_weighted_term_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "muls",
+        "mul"
+      ]
+    },
+    {
+      "asm_has": [
+        "asrs",
+        "asr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\(\\((?P<k>0x[0-9A-Fa-f]+|\\d+) - (?P<a>@IDENT@)\\) \\* (?P<c>@IDENT@)\\) \\+ \\((?P=a) \\* (?P<x>@IDENT@)\\)\\)(?= >> )",
+      "replace": "(({x} * {a}) + ({c} * ({k} - {a})))"
+    },
+    {
+      "match": "\\(\\((?P<c>@IDENT@) \\* \\((?P<k>0x[0-9A-Fa-f]+|\\d+) - (?P<a>@IDENT@)\\)\\) \\+ \\((?P=a) \\* (?P<x>@IDENT@)\\)\\)(?= >> )",
+      "replace": "(({x} * {a}) + ({c} * ({k} - {a})))"
+    },
+    {
+      "match": "\\(\\(\\((?P<k>0x[0-9A-Fa-f]+|\\d+) - (?P<a>@IDENT@)\\) \\* (?P<c>@IDENT@)\\) \\+ \\((?P<x>@IDENT@) \\* (?P=a)\\)\\)(?= >> )",
+      "replace": "(({x} * {a}) + ({c} * ({k} - {a})))"
+    },
+    {
+      "match": "\\(\\((?P<c>@IDENT@) \\* \\((?P<k>0x[0-9A-Fa-f]+|\\d+) - (?P<a>@IDENT@)\\)\\) \\+ \\((?P<x>@IDENT@) \\* (?P=a)\\)\\)(?= >> )",
+      "replace": "(({x} * {a}) + ({c} * ({k} - {a})))"
+    },
+    {
+      "match": "\\(\\((?P<a>@IDENT@) \\* (?P<x>@IDENT@)\\) \\+ \\(\\((?P<k>0x[0-9A-Fa-f]+|\\d+) - (?P=a)\\) \\* (?P<c>@IDENT@)\\)\\)(?= >> )",
+      "replace": "(({x} * {a}) + ({c} * ({k} - {a})))"
+    },
+    {
+      "match": "\\(\\((?P<a>@IDENT@) \\* (?P<x>@IDENT@)\\) \\+ \\((?P<c>@IDENT@) \\* \\((?P<k>0x[0-9A-Fa-f]+|\\d+) - (?P=a)\\)\\)\\)(?= >> )",
+      "replace": "(({x} * {a}) + ({c} * ({k} - {a})))"
+    },
+    {
+      "match": "\\(\\((?P<x>@IDENT@) \\* (?P<a>@IDENT@)\\) \\+ \\(\\((?P<k>0x[0-9A-Fa-f]+|\\d+) - (?P=a)\\) \\* (?P<c>@IDENT@)\\)\\)(?= >> )",
+      "replace": "(({x} * {a}) + ({c} * ({k} - {a})))"
+    }
+  ],
+  "children": {
+    "all": "thumb_blend_weighted_term_first"
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "id": "m2c_thumb_rgb555_pack_channel_locals",
+  "description": "m2c's one-statement RGB555 pixel update, `c = *p; *p = (F(0x1F & c) & 0x1F) | ((F((u32) (0x3E0 & c) >> 5) & 0x1F) << 5) | ((F((u32) (0x7C00 & c) >> 0xA) & 0x1F) << 0xA);` (the blue field in a local of its own when agbcc spilled it), written in the source's three steps: the channels read into three locals, each worked out into a result local, the results packed. The pixel is read through the pointer for each channel instead of through m2c's u16 copy (with the copy kept, the draft stopped at 2580 and 555 where the plain reads led to 0). A store m2c typed `*(s32 *)` is a halfword one. GBA palette loops, agbcc -O2: a complement 1740 -> 0; two blends 4850 -> 2395 and 4780 -> 2880, then 0 with thumb_blend_weighted_term_first.",
+  "families": [
+    "m2c_thumb_rgb555_pack_channel_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<load>\\*[^;{}=]+);\\n[ \\t]*(?P<b0>@IDENT@) = \\(u32\\) \\(0x7C00 & (?P=c)\\) >> 0xA;\\n[ \\t]*(?P<dst>\\*(?:@IDENT@|\\((?:u16|s16) \\*\\)@PARENS@)) = \\((?P<x1>@PARENS@) & 0x1F\\) \\| \\(\\((?P<x2>@PARENS@) & 0x1F\\) << 5\\) \\| \\(\\((?P<x3>@PARENS@) & 0x1F\\) << 0xA\\);",
+      "substitute": [
+        {
+          "group": "x1",
+          "match": "\\(0x1F & {c}\\)",
+          "replace": "__red"
+        },
+        {
+          "group": "x2",
+          "match": "\\(\\(u32\\) \\(0x3E0 & {c}\\) >> 5\\)",
+          "replace": "__green"
+        },
+        {
+          "group": "x3",
+          "match": "(?<![\\w.>]){b0}\\b",
+          "replace": "__blue"
+        }
+      ],
+      "declare": "s32 __red, __green, __blue, __red_out, __green_out, __blue_out;",
+      "replace": "{lead}__red = {load} & 0x1F;\n{lead}__green = ({load} & 0x3E0) >> 5;\n{lead}__blue = ({load} & 0x7C00) >> 10;\n{lead}__red_out = {x1};\n{lead}__green_out = {x2};\n{lead}__blue_out = {x3};\n{lead}{dst} = (__red_out & 0x1F) | ((__green_out & 0x1F) << 5) | ((__blue_out & 0x1F) << 10);",
+      "drop_unused": [
+        "c",
+        "b0"
+      ],
+      "must_vanish": [
+        "c",
+        "b0"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<load>\\*[^;{}=]+);\\n[ \\t]*(?P<dst>\\*(?:@IDENT@|\\((?:u16|s16) \\*\\)@PARENS@)) = \\((?P<x1>@PARENS@) & 0x1F\\) \\| \\(\\((?P<x2>@PARENS@) & 0x1F\\) << 5\\) \\| \\(\\((?P<x3>@PARENS@) & 0x1F\\) << 0xA\\);",
+      "substitute": [
+        {
+          "group": "x1",
+          "match": "\\(0x1F & {c}\\)",
+          "replace": "__red"
+        },
+        {
+          "group": "x2",
+          "match": "\\(\\(u32\\) \\(0x3E0 & {c}\\) >> 5\\)",
+          "replace": "__green"
+        },
+        {
+          "group": "x3",
+          "match": "\\(\\(u32\\) \\(0x7C00 & {c}\\) >> 0xA\\)",
+          "replace": "__blue"
+        }
+      ],
+      "declare": "s32 __red, __green, __blue, __red_out, __green_out, __blue_out;",
+      "replace": "{lead}__red = {load} & 0x1F;\n{lead}__green = ({load} & 0x3E0) >> 5;\n{lead}__blue = ({load} & 0x7C00) >> 10;\n{lead}__red_out = {x1};\n{lead}__green_out = {x2};\n{lead}__blue_out = {x3};\n{lead}{dst} = (__red_out & 0x1F) | ((__green_out & 0x1F) << 5) | ((__blue_out & 0x1F) << 10);",
+      "drop_unused": [
+        "c"
+      ],
+      "must_vanish": [
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<load>\\*[^;{}=]+);\\n[ \\t]*(?P<b0>@IDENT@) = \\(u32\\) \\(0x7C00 & (?P=c)\\) >> 0xA;\\n[ \\t]*\\*\\(s32 \\*\\)(?P<addr>@PARENS@) = \\((?P<x1>@PARENS@) & 0x1F\\) \\| \\(\\((?P<x2>@PARENS@) & 0x1F\\) << 5\\) \\| \\(\\((?P<x3>@PARENS@) & 0x1F\\) << 0xA\\);",
+      "substitute": [
+        {
+          "group": "x1",
+          "match": "\\(0x1F & {c}\\)",
+          "replace": "__red"
+        },
+        {
+          "group": "x2",
+          "match": "\\(\\(u32\\) \\(0x3E0 & {c}\\) >> 5\\)",
+          "replace": "__green"
+        },
+        {
+          "group": "x3",
+          "match": "(?<![\\w.>]){b0}\\b",
+          "replace": "__blue"
+        }
+      ],
+      "declare": "s32 __red, __green, __blue, __red_out, __green_out, __blue_out;",
+      "replace": "{lead}__red = {load} & 0x1F;\n{lead}__green = ({load} & 0x3E0) >> 5;\n{lead}__blue = ({load} & 0x7C00) >> 10;\n{lead}__red_out = {x1};\n{lead}__green_out = {x2};\n{lead}__blue_out = {x3};\n{lead}*(u16 *){addr} = (__red_out & 0x1F) | ((__green_out & 0x1F) << 5) | ((__blue_out & 0x1F) << 10);",
+      "drop_unused": [
+        "c",
+        "b0"
+      ],
+      "must_vanish": [
+        "c",
+        "b0"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<load>\\*[^;{}=]+);\\n[ \\t]*\\*\\(s32 \\*\\)(?P<addr>@PARENS@) = \\((?P<x1>@PARENS@) & 0x1F\\) \\| \\(\\((?P<x2>@PARENS@) & 0x1F\\) << 5\\) \\| \\(\\((?P<x3>@PARENS@) & 0x1F\\) << 0xA\\);",
+      "substitute": [
+        {
+          "group": "x1",
+          "match": "\\(0x1F & {c}\\)",
+          "replace": "__red"
+        },
+        {
+          "group": "x2",
+          "match": "\\(\\(u32\\) \\(0x3E0 & {c}\\) >> 5\\)",
+          "replace": "__green"
+        },
+        {
+          "group": "x3",
+          "match": "\\(\\(u32\\) \\(0x7C00 & {c}\\) >> 0xA\\)",
+          "replace": "__blue"
+        }
+      ],
+      "declare": "s32 __red, __green, __blue, __red_out, __green_out, __blue_out;",
+      "replace": "{lead}__red = {load} & 0x1F;\n{lead}__green = ({load} & 0x3E0) >> 5;\n{lead}__blue = ({load} & 0x7C00) >> 10;\n{lead}__red_out = {x1};\n{lead}__green_out = {x2};\n{lead}__blue_out = {x3};\n{lead}*(u16 *){addr} = (__red_out & 0x1F) | ((__green_out & 0x1F) << 5) | ((__blue_out & 0x1F) << 10);",
+      "drop_unused": [
+        "c"
+      ],
+      "must_vanish": [
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_thumb_rgb555_pack_channel_locals"
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "id": "m2c_thumb_byte_range_shifted_counter_for",
+  "description": "m2c's loop over a byte range with a u16 counter, `i = arg0; t = (u32) (arg1 << 0x18) >> 8; if ((u32) i <= (u32) (t >> 0x10)) { k = K - a; do { ..; n = i + 1; c = n << 0x10; i = (u8) n; } while (c <= t); }`, written as the loop it was, `for (i = arg0; i <= arg1; i++) { .. }`, with the counter u16, the end parameter u8 and up to two values that loop.c moved in front of the `do` written back where the loop uses them (kept in locals set before the loop, a value is allocated apart from the hoisted ones: 5 -> 940 on the finished source). agbcc combines the byte bound's extension with the halfword compare's shift into `lsls #24; lsrs #8`. Three GBA palette loops (agbcc -mthumb-interwork -O2): the first step from m2c's draft to 0, with m2c_thumb_rgb555_pack_channel_locals and thumb_blend_weighted_term_first after it.",
+  "families": [
+    "m2c_thumb_byte_range_shifted_counter_for"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls",
+        "lsl"
+      ]
+    },
+    {
+      "asm_has": [
+        "bls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = (?P<from>@IDENT@);\\n[ \\t]*(?P<t>@IDENT@) = \\(u32\\) \\((?P<to>@IDENT@) << 0x18\\) >> 8;\\n[ \\t]*if \\(\\(u32\\) (?P=i) <= \\(u32\\) \\((?P=t) >> 0x10\\)\\) \\{\\n[ \\t]*do \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "from",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "to",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {from}; {i} <= {to}; {i}++) {",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = (?P<from>@IDENT@);\\n[ \\t]*(?P<t>@IDENT@) = \\(u32\\) \\((?P<to>@IDENT@) << 0x18\\) >> 8;\\n[ \\t]*if \\(\\(u32\\) (?P=i) <= \\(u32\\) \\((?P=t) >> 0x10\\)\\) \\{\\n[ \\t]*(?P<h1>@IDENT@) = (?P<e1>[^;{}=]+);\\n[ \\t]*do \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "from",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "to",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {from}; {i} <= {to}; {i}++) {",
+      "drop_unused": [
+        "t",
+        "h1"
+      ],
+      "must_vanish": [
+        "t",
+        "h1"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){h1}\\b",
+          "replace": "({e1})"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = (?P<from>@IDENT@);\\n[ \\t]*(?P<t>@IDENT@) = \\(u32\\) \\((?P<to>@IDENT@) << 0x18\\) >> 8;\\n[ \\t]*if \\(\\(u32\\) (?P=i) <= \\(u32\\) \\((?P=t) >> 0x10\\)\\) \\{\\n[ \\t]*(?P<h1>@IDENT@) = (?P<e1>[^;{}=]+);\\n[ \\t]*(?P<h2>@IDENT@) = (?P<e2>[^;{}=]+);\\n[ \\t]*do \\{",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "from",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "to",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = {from}; {i} <= {to}; {i}++) {",
+      "drop_unused": [
+        "t",
+        "h1",
+        "h2"
+      ],
+      "must_vanish": [
+        "t",
+        "h1",
+        "h2"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){h1}\\b",
+          "replace": "({e1})"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){h2}\\b",
+          "replace": "({e2})"
+        }
+      ]
+    },
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@) = @SAME:i@ \\+ 1;\\n[ \\t]*(?P<c>@IDENT@) = (?P=n) << 0x10;\\n[ \\t]*@SAME:i@ = \\(u8\\) (?P=n);\\n[ \\t]*\\} while \\((?P=c) <= @SAME:t@\\);\\n(?P<tail>[ \\t]*\\})",
+      "replace": "{tail}",
+      "drop_unused": [
+        "n",
+        "c"
+      ],
+      "must_vanish": [
+        "n",
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<li>[ \\t]*)u8 (?P<di>@SAME:i@);",
+      "companion": true,
+      "replace": "{li}u16 {di};"
+    },
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|u32|int) (?P<sto>@SAME:to@)\\b",
+      "companion": true,
+      "replace": "u8 {sto}"
+    }
+  ],
+  "children": {
+    "all": "m2c_thumb_byte_range_shifted_counter_for"
+  }
+}
