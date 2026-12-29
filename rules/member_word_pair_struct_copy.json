@@ -1,0 +1,169 @@
+{
+  "schema": 1,
+  "id": "member_word_pair_struct_copy",
+  "description": "Two neighbouring word members copied from one record to another, through two temporaries or one after the other, written as one 8-byte struct copy. GCC 2.7.2 lowers that copy to both loads before both stores (`lw r1; lw r2; sw r1; sw r2`) and reloads cached global pointers after it (KMC 2.7.2 -O2: 215 -> 55). The members must follow each other in both records, be words, and the target must show that order of loads and stores at their offsets. `m2c_word_pair_struct_copy` covers the same copy spelled as M2C_FIELD or casts.",
+  "families": [
+    "member_word_pair_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    },
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)->(?P<a>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)\\s*=\\s*(?P=p)->(?P<b>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<q>@IDENT@)->(?P<c>@IDENT@)\\s*=\\s*(?P=t1)\\s*;[ \\t]*\\n[ \\t]*(?P=q)->(?P<d>@IDENT@)\\s*=\\s*(?P=t2)\\s*;",
+      "where": [
+        {
+          "members_in_a_row": {
+            "base": "p",
+            "members": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "members_in_a_row": {
+            "base": "q",
+            "members": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "a",
+            "type": "(?:s32|u32|int|unsigned int|signed int|unsigned)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "q",
+            "member": "c",
+            "type": "(?:s32|u32|int|unsigned int|signed int|unsigned)"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "p",
+            "member": "a",
+            "as": "k"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "q",
+            "member": "c",
+            "as": "n"
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r1>\\$\\w+), (?i:0x{=k:X})\\((?P<rs>\\$\\w+)\\)\\nlw (?P<r2>\\$\\w+), (?i:0x{=k + 4:X})\\((?P=rs)\\)\\nsw (?P=r1), (?i:0x{=n:X})\\((?P<rd>\\$\\w+)\\)\\nsw (?P=r2), (?i:0x{=n + 4:X})\\((?P=rd)\\)"
+        },
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "t2"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t1",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t2",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "t1"
+        },
+        {
+          "never_read_after": "t2"
+        }
+      ],
+      "replace": "{lead}*(__repair_words2 *) &{q}->{c} = *(__repair_words2 *) &{p}->{a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)->(?P<c>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)->(?P<a>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=q)->(?P<d>@IDENT@)\\s*=\\s*(?P=p)->(?P<b>@IDENT@)\\s*;",
+      "where": [
+        {
+          "members_in_a_row": {
+            "base": "p",
+            "members": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "members_in_a_row": {
+            "base": "q",
+            "members": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "a",
+            "type": "(?:s32|u32|int|unsigned int|signed int|unsigned)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "q",
+            "member": "c",
+            "type": "(?:s32|u32|int|unsigned int|signed int|unsigned)"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "p",
+            "member": "a",
+            "as": "k"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "q",
+            "member": "c",
+            "as": "n"
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r1>\\$\\w+), (?i:0x{=k:X})\\((?P<rs>\\$\\w+)\\)\\nlw (?P<r2>\\$\\w+), (?i:0x{=k + 4:X})\\((?P=rs)\\)\\nsw (?P=r1), (?i:0x{=n:X})\\((?P<rd>\\$\\w+)\\)\\nsw (?P=r2), (?i:0x{=n + 4:X})\\((?P=rd)\\)"
+        }
+      ],
+      "replace": "{lead}*(__repair_words2 *) &{q}->{c} = *(__repair_words2 *) &{p}->{a};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_words2\\b",
+    "text": "typedef struct { s32 w[2]; } __repair_words2;\n"
+  },
+  "children": {
+    "all": "member_word_pair_struct_copy"
+  }
+}

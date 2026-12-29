@@ -35,7 +35,8 @@ pub const ARCHS: [&str; 4] = ["mips", "ppc", "x86", "arm"];
 pub const MAX_PATTERN: usize = 2000;
 /// Ten since a rule that reads a packet in eight spellings also retypes the parameter and restarts the loop's cursor.
 pub const MAX_SITES: usize = 10;
-pub const MAX_WHERE: usize = 4;
+/// Twelve since a copy of two members guards both records, the listing and both temporaries.
+pub const MAX_WHERE: usize = 12;
 /// The most `substitute` entries of one site.
 pub const MAX_SUBSTITUTE: usize = 4;
 pub const MAX_CHILDREN: usize = 24;
