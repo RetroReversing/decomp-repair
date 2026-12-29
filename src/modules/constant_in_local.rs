@@ -298,7 +298,9 @@ fn addend_children(source: &[char], part: &View, name: &[char]) -> R<Out> {
     let body = &part.clean;
     let mut used = words(slice(body, part.opening, part.end));
     let first_re = re(r"\s*(\w+)");
-    let middle = re(&format!(r"(?<=[\w)\]])\s*(?<![+\-])[+\-]\s*({INT})(?=\s*(?:\+(?![+=])|-(?![\->=])))"));
+    // Not the sign of a float's exponent: `1.5e-05 + x` read `05` as an addend, which no parse takes, and the whole
+    // module proposed nothing for that source.
+    let middle = re(&format!(r"(?<=[\w)\]])(?<![\d.][eE])\s*(?<![+\-])[+\-]\s*({INT})(?=\s*(?:\+(?![+=])|-(?![\->=])))"));
     for hit in finditer(&statement_re(), body, part.opening + 1, part.end) {
         let (i1, text) = (group(body, &hit, 1), group(body, &hit, 2));
         let (st1, st2, h1) = (hit[2].unwrap(), hit[4].unwrap(), hit[1].unwrap());
@@ -374,3 +376,14 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 }
 
 fn s_(t: &[char]) -> String { super::fmt::s(t) }
+
+#[cfg(test)]
+mod exponent_tests {
+    use super::*;
+
+    #[test]
+    fn a_float_exponent_is_no_addend() {
+        let source = cs("void f(f32 x) {\n    g = x * 1.5e-05 + 2;\n}\n");
+        assert!(variants(&source, &cs("f"), &[]).is_some());
+    }
+}
