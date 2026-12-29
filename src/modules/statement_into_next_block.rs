@@ -40,28 +40,74 @@ fn simple(line: &str) -> bool {
         && !t.starts_with("case")
 }
 
-/// The local's first mention after line `from` (to the end of the body) is an assignment that does not read it, or
-/// there is none.
-fn dead_after(b: &Body, from: usize, v: &str) -> bool {
-    for line in &b.lines[from..b.last] {
-        if !has_ident(line, v) {
-            continue;
+/// Every path from line `from` to line `to` writes the local before reading it: its first mention is an assignment
+/// that does not read it, on the path every run takes (no deeper than the outermost level left so far), or there is
+/// none. A write inside a later `if`, `else` or `case` leaves the other paths reading the old value
+/// (`v = t; if (c) { return 0; } if (d) { return 0; } v = t; ...; return v;`, a 25-instruction KMC function).
+fn dead_in(b: &Body, from: usize, to: usize, v: &str) -> bool {
+    let (mut depth, mut floor) = (0i32, 0i32);
+    for line in &b.lines[from..to] {
+        let t = line.trim();
+        if t.starts_with('}') {
+            floor = floor.min(depth - 1);
         }
-        let Some(value) = plain_assignment(line, v) else { return false };
-        return !has_ident(value, v) && find_ident(line, v).len() == 1;
+        if has_ident(line, v) {
+            let write = plain_assignment(line, v).is_some_and(|value| !has_ident(value, v) && find_ident(line, v).len() == 1);
+            if !write {
+                return false;
+            }
+            // `if (c) v = 1;` and `case 2: v = 1;` write on one path only.
+            if depth <= floor && t.starts_with(v) {
+                return true;
+            }
+        }
+        depth += delta(line);
+        floor = floor.min(depth);
     }
     true
 }
 
+/// The statement at line `at` can leave the paths that skip the block closing at line `close` without it: nothing
+/// reads the local after the block, nor at the head of a loop around it, before writing it again.
+fn dead_after(b: &Body, at: usize, open: usize, close: usize, v: &str) -> bool {
+    // With a `goto` anywhere, only a local read nowhere but in the block.
+    if b.lines[b.first..b.last].iter().any(|l| has_ident(l, "goto")) {
+        return (b.first..b.last).all(|k| {
+            let l = &b.lines[k];
+            (k > open && k < close) || !has_ident(l, v) || plain_assignment(l, v).is_some_and(|value| !has_ident(value, v)) || declares(l, v)
+        });
+    }
+    if !dead_in(b, close + 1, b.last, v) {
+        return false;
+    }
+    // The next round of each loop around the statement.
+    let mut depth = 0;
+    for k in (b.first..at).rev() {
+        depth += delta(&b.lines[k]);
+        if depth <= 0 {
+            continue;
+        }
+        depth = 0;
+        let t = b.lines[k].trim();
+        let looping = ["for", "while", "do"].iter().any(|w| has_ident(t, w));
+        if looping && (has_ident(&b.lines[k], v) || !dead_in(b, k + 1, at, v)) {
+            return false;
+        }
+    }
+    true
+}
+
+fn declares(line: &str, v: &str) -> bool {
+    let t = line.trim();
+    t.ends_with(';') && !t.contains('=') && !t.contains('(') && !t.starts_with("return") && t.split_whitespace().count() >= 2 && {
+        let name = t.trim_end_matches(';').rsplit(|c: char| c == ' ' || c == '*').next().unwrap_or("");
+        name == v
+    }
+}
+
 /// Declared as a local in the function body (`T v;` among its lines).
 fn local(b: &Body, v: &str) -> bool {
-    b.lines[b.first..b.last].iter().any(|l| {
-        let t = l.trim();
-        t.ends_with(';') && !t.contains('=') && !t.contains('(') && t.split_whitespace().count() >= 2 && {
-            let name = t.trim_end_matches(';').rsplit(|c: char| c == ' ' || c == '*').next().unwrap_or("");
-            name == v
-        }
-    })
+    b.lines[b.first..b.last].iter().any(|l| declares(l, v))
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
@@ -94,7 +140,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             }
         }
         let Some(c) = close else { continue };
-        if b.lines[c].trim() != "}" || !dead_after(&b, c + 1, v) {
+        if b.lines[c].trim() != "}" || !dead_after(&b, i, j, c, v) {
             continue;
         }
         // Places: before each line of the block's leading run of simple statements that don't mention the local,
@@ -145,6 +191,16 @@ mod tests {
         let res: Vec<String> = variants(&cs(src), &cs("f")).iter().map(|(_, t)| s(t)).collect();
         assert!(res.contains(&"void f(u32 n) {\n    s32 a;\n    s32 b;\n    s32 c;\n    n = g();\n    if (n < 9U) {\n        a = 0;\n        b = 4;\n        c = 0;\n        h(a, b, c);\n    }\n    g();\n}\n".to_string()), "{res:?}");
         assert_eq!(res.len(), 3, "{res:?}");
+    }
+
+    #[test]
+    fn keeps_a_local_only_a_later_branch_writes_again() {
+        let src = "s32 f(u32 n) {\n    s32 c;\n    if (n & 2) {\n        c = n;\n        if (n < 9U) {\n            return 0;\n        }\n        return c;\n    }\n    c = n;\n    return c;\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+        let src = "s32 f(u32 n) {\n    s32 c;\n    c = n;\n    if (n < 9U) {\n        return 0;\n    }\n    if (n & 4) {\n        c = 1;\n    }\n    return c;\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+        let src = "void f(u32 n) {\n    s32 c;\n    do {\n        g(c);\n        c = n;\n        if (n < 9U) {\n            h();\n        }\n    } while (--n);\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
     }
 
     #[test]
