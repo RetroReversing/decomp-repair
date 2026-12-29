@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "m2c_pivot_pair_goto_shared_stores_switch",
+  "description": "m2c's balanced compare tree for a three-arm GCC 2.x `switch` (pivot `P` sharing an arm with contiguous pair `RLO..RLO+1`, low singleton `A`, and `default`) where each arm assigns two temporaries (`v2 = e2; v1 = e1;`) and the post-tree tail stores both temporaries and trailing shared stores (`lhs1 = v1; lhs2 = v2; t1; t2;`). Rewritten as `switch (E) { case A: lhs1 = e1a; lhs2 = e2a; t1; t2; break; case P: case RLO: case RLO+1: lhs1 = e1p; lhs2 = e2p; t1; t2; break; default: lhs1 = e1d; lhs2 = e2d; t1; t2; break; }`. Rewriting the tree alone leaves the stores cross-jumped and `sltiu` instead of `slti`; sinking the shared stores into every arm with the temporaries inlined stops GCC 2.7.2 from hoisting the base pointer load out of each arm and from reloading it after the store. Case: tarzan `enterPlayerAnimForPrevMode` (`func_80233254_code_80232018_BF808`) (52 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft `2830 -> 1955` (switch only) `-> 0` (switch + sunk stores, single rule step).",
+  "families": [
+    "m2c_pivot_pair_goto_shared_stores_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<e>(?:(?!&&|\\|\\|)[^;{}!=<>|\\n])+?) != (?P<p>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n(?P<l2>[ \\t]+)if \\((?:\\(s32\\) )?(?P=e) < (?P<p1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n(?P<l3>[ \\t]+)if \\((?P=e) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t]*goto (?P<ld>@IDENT@);\\n(?P=l3)\\}\\n(?P=l3)(?P<v2>@IDENT@) = (?P<e2a>[^;\\n{}]+);\\n(?P=l3)(?P<v1>@IDENT@) = (?P<e1a>[^;\\n{}]+);\\n(?P=l2)\\} else \\{\\n(?P=l3)if \\((?:\\(s32\\) )?(?P=e) < (?P<rhi>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n(?P<l4>[ \\t]+)if \\((?:\\(s32\\) )?(?P=e) < (?P<rlo>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t]*goto (?P=ld);\\n(?P=l4)\\}\\n(?P=l4)goto (?P<lp>@IDENT@);\\n(?P=l3)\\}\\n[ \\t]*(?P=ld):\\n(?P=l3)(?P=v2) = (?P<e2d>[^;\\n{}]+);\\n(?P=l3)(?P=v1) = (?P<e1d>[^;\\n{}]+);\\n(?P=l2)\\}\\n(?P=l)\\} else \\{\\n[ \\t]*(?P=lp):\\n(?P=l2)(?P=v2) = (?P<e2p>[^;\\n{}]+);\\n(?P=l2)(?P=v1) = (?P<e1p>[^;\\n{}]+);\\n(?P=l)\\}\\n(?P=l)(?P<lhs1>[^;=\\n{}]+?) = (?P=v1);\\n(?P=l)(?P<lhs2>[^;=\\n{}]+?) = (?P=v2);\\n(?P=l)(?P<t1>[^;\\n{}]+;)\\n(?P=l)(?P<t2>[^;\\n{}]+;)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\n(?:[^\\n]+\\n)?slti (?P<t>\\$\\w+), (?P=s), \\S+\\nbeqz (?P=t), \\S+\\naddiu (?P=r), \\$zero, \\S+\\nbeq (?P=s), (?P=r), \\S+\\n(?:[^\\n]+\\n)?j \\S+\\n(?:[^\\n]+\\n)?(?:\\.L\\S+:\\n)?slti (?P=t), (?P=s), \\S+\\nbeqz (?P=t), \\S+\\nslti (?P=t), (?P=s), \\S+\\nbeqz (?P=t), \\S+$"
+        },
+        {
+          "group_compares": {
+            "group": "p1",
+            "op": "==",
+            "than": "p",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "rhi",
+            "op": "==",
+            "than": "rlo",
+            "plus": 2
+          }
+        },
+        {
+          "group_compares": {
+            "group": "p",
+            "op": ">",
+            "than": "a"
+          }
+        }
+      ],
+      "replace": "{l}switch ({e:strip}) {\n{l2}case {a}:\n{l3}{lhs1} = {e1a};\n{l3}{lhs2} = {e2a};\n{l3}{t1}\n{l3}{t2}\n{l3}break;\n{l2}case {p}:\n{l2}case {rlo}:\n{l2}case {=rhi - 1}:\n{l3}{lhs1} = {e1p};\n{l3}{lhs2} = {e2p};\n{l3}{t1}\n{l3}{t2}\n{l3}break;\n{l2}default:\n{l3}{lhs1} = {e1d};\n{l3}{lhs2} = {e2d};\n{l3}{t1}\n{l3}{t2}\n{l3}break;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_pivot_pair_goto_shared_stores_switch"
+  }
+}
