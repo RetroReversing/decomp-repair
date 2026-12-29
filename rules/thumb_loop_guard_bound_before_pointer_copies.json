@@ -1,0 +1,60 @@
+{
+ "schema": 1,
+ "id": "thumb_loop_guard_bound_before_pointer_copies",
+ "description": "A guarded counted loop, `i = 0; h = ..; if (i < *G) { do { .. } while (i < *G); }`, whose bound the target loads before the pointer set-up that stands between them (`movs r2, #0; ldr r0, [r6]; ..; mov r9, r3; mov r10, r4; ldrb r0, [r0]; cmp r2, r0`), and a byte pointer set and read in a low register before the loop but read from a high one after it (`mov r10, r4`): the first bound is a byte local read right after the counter, and the pointer read after the loop is a copy made just before the test. The copy keeps the first pointer in r4; with one pointer for both, it lives in a high register throughout. A sound mixer's interrupt routine under agbcc and old_agbcc, -mthumb-interwork -O2: 1880 -> 0 (the copy without the bound 60).",
+ "families": [
+  "thumb_loop_guard_bound_before_pointer_copies"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 95,
+ "gate": [
+  {
+   "asm_has": [
+    "ldrb"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n(?P<mid>[ \\t]*@IDENT@ (?:<<|\\+)?= [^;\\n]+;\\n(?:[ \\t]*@IDENT@ (?:<<|\\+)?= [^;\\n]+;\\n)?(?:[ \\t]*@IDENT@ (?:<<|\\+)?= [^;\\n]+;\\n)?(?:[ \\t]*@IDENT@ (?:<<|\\+)?= [^;\\n]+;\\n)?)[ \\t]*if \\((?P=i) < (?P<g>@IDENT@)\\[0\\]\\) \\{\\n(?P<in>[ \\t]*)do \\{(?P<loop>@BODY@)\\} while \\((?P=i) < (?P=g)\\[0\\]\\);",
+   "nearest": "^[ \\t]*if \\(\\*(?P<c>@IDENT@) [!=]= ",
+   "where": [
+    {
+     "declared_as": {
+      "group": "g",
+      "type": "u8 \\*"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "c",
+      "type": "u8 \\*"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "loop",
+      "word": "{c}"
+     }
+    },
+    {
+     "asm_matches": "^ldr (?P<b>r\\d+), \\[r\\d+[^\\n]*\\n(?:(?:movs|lsls|adds|mov) [^\\n]*\\n)?(?:(?:movs|lsls|adds|mov) [^\\n]*\\n)?(?:(?:movs|lsls|adds|mov) [^\\n]*\\n)?(?:(?:movs|lsls|adds|mov) [^\\n]*\\n)?(?:(?:movs|lsls|adds|mov) [^\\n]*\\n)?mov (?:r8|r9|r10|r11|sb|sl|fp), r[0-7]\\nldrb (?P<n>r\\d+), \\[(?P=b)[^\\n]*\\ncmp r\\d+, (?P=n)\\n"
+    }
+   ],
+   "declare": "u8 __bound_{i}, *__late_{c};",
+   "replace": "{lead}{i} = 0;\n{lead}__bound_{i} = {g}[0];\n{mid}{lead}__late_{c} = {c};\n{lead}if ({i} < __bound_{i}) {\n{in}do {{loop}} while ({i} < {g}[0]);",
+   "substitute": [
+    {
+     "region": "after",
+     "match": "(?<![\\w.>&]){c}\\b",
+     "replace": "__late_{c}"
+    }
+   ]
+  }
+ ],
+ "children": {
+  "all": "thumb_loop_guard_bound_before_pointer_copies"
+ }
+}
