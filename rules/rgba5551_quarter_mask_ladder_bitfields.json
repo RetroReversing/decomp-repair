@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "rgba5551_quarter_mask_ladder_bitfields",
-  "description": "m2c's reading of an RGBA5551 pixel copied and then dimmed to a quarter in place, `v = *s; *d = v; w = (v & 0x7FF) | ((*s >> 13) << 11); *d = w; x = (w & 0xF83F) | ((*s >> 2) & 0x1C0); *d = x; *d = (x & 0xFFC1) | ((*s >> 2) & 0xE);`, written as the bit-fields it is: the pixel record copied, then `d->r = s->r >> 2; d->g = s->g >> 2; d->b = s->b >> 2;`. The loads, masks and stores are the same, but the stores are then stores to a record at a varying address, which GCC 2.7.2 knows cannot change a scalar global, so the loop's bounds (`screenWidth`) stay in registers where a `u16 *` store makes it read them again on every pass. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 rally game's screen snapshot (122 instructions): 1970 -> 1220 from the saved best; 1860 -> 5 with everything else of the function typed.",
+  "description": "m2c's reading of an RGBA5551 pixel copied and then dimmed to a quarter in place, `v = *s; *d = v; w = (v & 0x7FF) | ((*s >> 13) << 11); *d = w; x = (w & 0xF83F) | ((*s >> 2) & 0x1C0); *d = x; *d = (x & 0xFFC1) | ((*s >> 2) & 0xE);`, written as the bit-fields it is: the pixel record copied, then `d->r = s->r >> 2; d->g = s->g >> 2; d->b = s->b >> 2;`. The loads, masks and stores are the same, but the stores are then stores to a record at a varying address, and the loop's bounds (`screenWidth`) stay in registers where a `u16 *` store makes it read them again on every pass. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 rally game's screen snapshot (122 instructions): 1970 -> 1220 from the saved best; 1860 -> 5 with everything else of the function typed.",
   "families": [
     "rgba5551_quarter_mask_ladder_bitfields"
   ],
