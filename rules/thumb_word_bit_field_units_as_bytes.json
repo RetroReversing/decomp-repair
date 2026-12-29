@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_word_bit_field_units_as_bytes",
+  "description": "The bit-fields at the head of a record, before its first byte member, written with `u8` units where they were `u32` (`u32 a:2; u32 b:2; u8 kind;` as `u8 a:2; u8 b:2; u8 kind;`). The layout is the same when the fields fit in one byte, and the bytes stored are too, but agbcc masks the byte loaded for the field in another register: a word unit gives `ldrb r1, [r2]; mov r2, sl; ands r1, r2`, a byte unit `ldrb r0, [r2]; mov r1, sl; ands r1, r0`. The opposite step, for a record whose fields are tested by shifts, is thumb_halfword_bit_field_units_as_words. Case: a 288-instruction GBA spawn loop (agbcc -mthumb-interwork -O2, a typed rewrite): 25 -> 0. One child a record.",
+  "families": [
+    "thumb_word_bit_field_units_as_bytes"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "strb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<open>\\bstruct\\b[ \\t]*\\w*[ \\t]*\\{\\s*)(?P<f>u32[ \\t]+\\w+[ \\t]*:[ \\t]*[1-7][ \\t]*;\\s*(?:u32[ \\t]+\\w+[ \\t]*:[ \\t]*[1-7][ \\t]*;\\s*)?(?:u32[ \\t]+\\w+[ \\t]*:[ \\t]*[1-7][ \\t]*;\\s*)?(?:u32[ \\t]+\\w+[ \\t]*:[ \\t]*[1-7][ \\t]*;\\s*)?)(?=(?:u8|s8)[ \\t]+\\w+[ \\t]*[;\\[])",
+      "substitute": [
+        {
+          "group": "f",
+          "match": "\\bu32(?P<s>[ \\t]+\\w+[ \\t]*:)",
+          "replace": "u8{s}"
+        }
+      ],
+      "replace": "{open}{f}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_word_bit_field_units_as_bytes",
+      "max": 6
+    }
+  }
+}
