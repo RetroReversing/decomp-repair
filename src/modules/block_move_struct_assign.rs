@@ -292,6 +292,17 @@ fn normal(statement: &[char]) -> Text {
     super::csource::sub_with(&re(&core), &text, field)
 }
 
+/// The tail word as m2c writes it through the cursors themselves, `*d = *s;` with both declared word pointers (or
+/// `*(s32 *)d = *(s32 *)s;`), in the field spelling: the word at offset 0 of where the loop left them.
+fn cursor_word(statement: &[char], body: &[char], dst: &[char], src: &[char]) -> Option<Text> {
+    let side = format!(r"\*\s*(\(\s*(?:s32|u32|int|M2C_UNK|M2C_UNK32)\s*\*\s*\)\s*)?({ID})");
+    let m = full(&format!(r"{side}\s*=\s*{side}"), statement)?;
+    let (d, s) = (g(statement, &m, 2), g(statement, &m, 4));
+    // an uncast `*d = *s` is a word only through word pointers
+    if d != dst || s != src || ((m[2].is_none() || m[6].is_none()) && !word_cursors(body, &[&d.to_vec(), &s.to_vec()])) { return None; }
+    Some(cs(&format!("M2C_FIELD({}, s32 *, 0) = M2C_FIELD({}, s32 *, 0)", txt(d), txt(s))))
+}
+
 /// `K` of `BASE + K` or `BASE - K`, signed, for a match of `sum()`.
 fn signed(text: &[char], m: &Caps) -> Option<i128> {
     let k = num(g(text, m, 3)).ok()?;
@@ -458,7 +469,8 @@ fn loose_copy(clean: &[char], opening: usize, at: usize, end: usize) -> Option<C
     while after.is_empty() {
         let from = skip(read);
         let Some(semi) = clean[from..end].iter().position(|&c| c == ';').map(|n| from + n) else { break };
-        let statement = normal(strip(&clean[from..semi]));
+        let statement = cursor_word(strip(&clean[from..semi]), &clean[opening..end], &found.dst, &found.src)
+            .unwrap_or_else(|| normal(strip(&clean[from..semi])));
         let Some((d, s, offset, width)) = moved(&statement) else {
             if waiting.is_some() || size != found.bytes || !local_step(clean, opening, end, &statement, &found) { break; }
             waiting = Some([&statement[..], &[';']].concat());
@@ -661,6 +673,18 @@ mod loose_tests {
         assert!(out[1].contains("    s = gA;\n    *(__repair_block28w *)d = *(__repair_block28w *)s;\n"), "{}", out[1]);
         assert!(children(&source.replace("M2C_FIELD(s, const s32 *, 8)", "M2C_FIELD(s, const s32 *, 0xC)")).is_empty());
         assert!(children(&source.replace("g(1, d)", "return d")).is_empty(), "the stepped cursor is read");
+    }
+
+    #[test]
+    fn a_tail_word_through_the_cursors_themselves() {
+        let source = format!("void f(void) {{\n    s32 *d;\n    s32 *s;\n    d = g();\n    if (d != 0) {{\n    s = &gS;\n    h();\n    do {{\n {WORDS} s += 0x10;\n d += 0x10;\n }} while (s != (&gS + 0x40));\n    *d = *s;\n    }}\n}}\n");
+        let out = children(&source);
+        assert!(out[0].starts_with("typedef struct { s32 data[0x11]; } __repair_block44w;\n"), "{}", out[0]);
+        assert!(out[0].contains("*(__repair_block44w *)d = *(__repair_block44w *)s;\n    }"), "{}", out[0]);
+        let cast = source.replace("*d = *s;", "*(s32 *)d = *(s32 *)s;");
+        assert!(children(&cast)[0].contains("__repair_block44w"));
+        // a byte pointer's `*d = *s` is one byte, not the tail word
+        assert!(children(&source.replace("s32 *d;", "u8 *d;")).iter().all(|c| !c.contains("__repair_block44w")));
     }
 
     #[test]
