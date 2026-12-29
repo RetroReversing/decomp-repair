@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "header_table_sum_as_two_index_element",
+  "description": "An address drafted as a pointer word plus `((i << 8) + 0x178)` plus `(j << 6)` is the element of a two-dimensional table behind a header, `&p->e[i][j]`. Written as a sum on a word, GCC adds the constant to the pointer; the member reference keeps `(i * row) + offset` together (`sll $a0, $a0, 8; addiu $a0, $a0, 0x178; addu $a1, $a1, $a0; addu $a1, $a1, $v0`), as the target does. Written as a member of an unnamed record cast onto the same base. Case: a 424-instruction N64 racing game shadow drawer (KMC GCC 2.7.2 -O2) whose matrix argument was the last fault, 735 -> 0.",
+  "families": [
+    "header_table_sum_as_two_index_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "(?P<b>M2C_FIELD\\([^;\\n]*?, [su]32 \\*, 0x[0-9A-Fa-f]+\\)|@IDENT@->@IDENT@(?:->@IDENT@)?)\\s*\\+\\s*\\(\\(?\\s*(?P<i>@IDENT@)\\s*<<\\s*(?P<k1>0x[0-9A-Fa-f]+|\\d+)\\s*\\)?\\s*\\+\\s*(?P<c>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\+\\s*\\(\\s*(?P<j>@IDENT@)\\s*<<\\s*(?P<k2>0x[0-9A-Fa-f]+|\\d+)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "\\nsll (?P<x>\\$\\w+), (?P=x), \\d+\\n(?:[^\\n]*\\n)?addiu (?P=x), (?P=x), "
+        }
+      ],
+      "replace": "(s32) &((struct { u8 pad[{c}]; struct { u8 b[1 << {k2}]; } e[1][1 << ({k1} - {k2})]; } *) ({b}))->e[{i}][{j}]"
+    },
+    {
+      "match": "(?P<b>M2C_FIELD\\([^;\\n]*?, [su]32 \\*, 0x[0-9A-Fa-f]+\\)|@IDENT@->@IDENT@(?:->@IDENT@)?)\\s*\\+\\s*\\(\\(?\\s*(?P<i>@IDENT@)\\s*\\*\\s*(?P<k1>0x[0-9A-Fa-f]+|\\d+)\\s*\\)?\\s*\\+\\s*(?P<c>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\+\\s*(?P<j>@IDENT@)\\s*\\*\\s*(?P<k2>0x[0-9A-Fa-f]+|\\d+)\\b",
+      "where": [
+        {
+          "asm_matches": "\\nsll (?P<x>\\$\\w+), (?P=x), \\d+\\n(?:[^\\n]*\\n)?addiu (?P=x), (?P=x), "
+        }
+      ],
+      "replace": "(s32) &((struct { u8 pad[{c}]; struct { u8 b[{k2}]; } e[1][{k1} / {k2}]; } *) ({b}))->e[{i}][{j}]"
+    }
+  ],
+  "children": {
+    "all": "header_table_sum_as_two_index_element"
+  }
+}

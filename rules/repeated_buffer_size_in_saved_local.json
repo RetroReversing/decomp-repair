@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "repeated_buffer_size_in_saved_local",
+  "description": "A second buffer allocated with the literal size the first one had, filled and then compared with it, `q = alloc(0x600); .. if (cmp(p, q, 0x600) != 0)`, where the target takes both sizes from a saved register set before the first branch (`addiu $s4, $zero, 0x600; .. addu $a0, $s4, $zero; .. addu $a2, $s4, $zero`): the size was a local set at the function's head. GCC 2.7.2 loads a repeated literal again for each call past a branch, and folds the local where no branch lies between, so the first allocation reads a literal either way. The other calls' sizes stay literals, as the target loads them. The size at only one of the two places changes nothing. Case: a 386-instruction N64 controller pak save (KMC GCC 2.7.2 -O2) written from its load function, 756 -> 0.",
+  "families": [
+    "repeated_buffer_size_in_saved_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@) = (?P<cast>\\([^()\\n]*\\) ?)?(?P<alloc>@IDENT@)\\((?P<k>0x[0-9A-Fa-f]+)\\);(?P<mid>[\\s\\S]*?)(?P<call>@IDENT@\\((?:\\([^()\\n]*\\) ?)?@IDENT@, (?:\\([^()\\n]*\\) ?)?(?P=q), )(?P=k)U?\\)(?P<test> [!=]= 0)",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{alloc}\\({k}\\)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$s\\d), \\$zero, {k}\\n[\\s\\S]*?\\naddu \\$a0, (?P=r), \\$zero\\n[\\s\\S]*?\\naddu \\$a2, (?P=r), \\$zero"
+        }
+      ],
+      "declare": "s32 __size_{k} = {k};",
+      "replace": "{lead}{q} = {cast}{alloc}(__size_{k});{mid}{call}__size_{k}){test}"
+    }
+  ],
+  "children": {
+    "all": "repeated_buffer_size_in_saved_local"
+  }
+}
