@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "guarded_element_member_address_block_local",
+  "description": "A call inside a guard takes the address of a member of the array element the guard has just read, `if (G.cars[i].tex.data != 0) { f(&G.cars[i].tex); }`, written through a block-local pointer to the element: `if (G.cars[i].tex.data != 0) { __typeof__(&G.cars[i]) elem = &G.cars[i]; f(&elem->tex); }`. GCC 2.7.2 -O2 then reduces the element's address in the loop and adds the member's offset at the call (`addiu $a0, $s2, 0x78`), where the address written in place becomes a counter of its own that starts at the member (`move $a0, $s2`). The pointer set before the guard is a different program for the allocator (623). Case: an N64 rally game's texture release loop, KMC GCC 2.7.2, 350 -> 0.",
+  "families": [
+    "guarded_element_member_address_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<if>if[ \\t]*\\([^;{}\\n]*?(?P<elem>@IDENT@[\\w.]*\\[[^\\[\\]\\n;=]+\\])\\.[^;{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<in>[ \\t]*)(?P<call>@IDENT@[ \\t]*\\([ \\t]*)&[ \\t]*(?P=elem)\\.(?P<chain>@IDENT@[\\w.]*)(?P<tail>[ \\t]*[,)][^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$s\\d, (?:0x)?[0-9A-Fa-f]+"
+        }
+      ],
+      "replace": "{lead}{if}{in}__typeof__(&{elem}) elem = &{elem};\n{in}{call}&elem->{chain}{tail}"
+    }
+  ],
+  "children": {
+    "all": "guarded_element_member_address_block_local"
+  }
+}

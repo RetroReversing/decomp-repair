@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "two_flag_test_arguments_masked_locals",
+  "description": "Two single-bit tests of one word passed next to each other to a call, `f(.., (v & 0x10000) != 0, (v & 0x20000) != 0, ..);`, with the masked words in locals of the call's block: `{ s32 bitA = v & 0x10000; s32 bitB = v & 0x20000; f(.., bitA != 0, bitB != 0, ..); }`. In one expression GCC 2.7.2 turns each test into a shift (`srl 16; andi 1`); from a local it compares the masked word (`and; sltu $v0, $zero, $v0`), and in a loop the two masks move out into saved registers (`lui $s7, 1; lui $s6, 2`). Case: an N64 rally game's track loader, KMC GCC 2.7.2, 2884 -> 1390, then 0 with two order edits.",
+  "families": [
+    "two_flag_test_arguments_masked_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*?,[ \\t]*)\\([ \\t]*(?P<v>@IDENT@)[ \\t]*&[ \\t]*(?P<a>0x[0-9A-Fa-f]+)[ \\t]*\\)[ \\t]*!=[ \\t]*0[ \\t]*,[ \\t]*\\([ \\t]*(?P=v)[ \\t]*&[ \\t]*(?P<b>0x[0-9A-Fa-f]+)[ \\t]*\\)[ \\t]*!=[ \\t]*0(?P<tail>[ \\t]*[,)][^;{}\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$\\w+, \\$zero, \\$\\w+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 bitA = {v} & {a};\n{lead}    s32 bitB = {v} & {b};\n{lead}    {call}bitA != 0, bitB != 0{tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "two_flag_test_arguments_masked_locals"
+  }
+}
