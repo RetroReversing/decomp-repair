@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_reused_mask_temp_if_split",
+  "description": "Splits m2c's delay-slot-hoisted mask temporary (`tmp = expr & mask1; if (expr & mask1) { body; tmp = expr & mask2; } if (tmp != 0)`) back into two direct bit-mask tests (`if (expr & mask1) { body; } if (expr & mask2)`) when the target re-tests the second mask after the first block instead of branching on a merged temporary. Handles both K&R and Allman brace formatting and only matches when `tmp` is not referenced after the second `if`. Case: tarzan `func_8019E73C` / `turnPlayerHeadingByButtons` (43 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `440 -> 45` (and `450 -> 0` after `default_into_else`).",
+  "families": [
+    "m2c_reused_mask_temp_if_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 146,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>@IDENT@)[ \\t]*&[ \\t]*(?P<m1>0x[0-9a-fA-F]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=expr)[ \\t]*&[ \\t]*(?P=m1)[ \\t]*\\)\\s*\\{\\n(?P<body>(?:(?!\\b(?P=tmp)\\b)[\\s\\S])*?)[ \\t]*(?P=tmp)[ \\t]*=[ \\t]*(?P=expr)[ \\t]*&[ \\t]*(?P<m2>0x[0-9a-fA-F]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=tmp)[ \\t]*!=[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\b(?P=tmp)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "tmp",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({expr} & {m1}) {\n{body}{lead}}\n{lead}if ({expr} & {m2})"
+    }
+  ],
+  "children": {
+    "all": "m2c_reused_mask_temp_if_split"
+  }
+}
