@@ -1,6 +1,10 @@
 //! call_into_each_arm.py: a call written once after an `if`/`else` chain, written at the end of each arm.
 //! `variants(source, name)`: `None` (keep the Python) only when `brace_pairs` hands the span back to Python (never for a
 //! function `view` found).
+//!
+//! Also the call after a `switch` with a `default` whose arms each end `v = K; break;` and pass `v`: each arm makes the
+//! call with its `K` (`v` kept where something reads it later), and further children each give the two labels of one shared
+//! arm an arm of their own. Case: a KMC GCC 2.7.2 `-O2` sound picker, 200 -> 0 with both (its jump table's arms).
 use super::arm_block_support::{arm_chain, brace_pairs, indentation, line_start, IDENT, KEYWORDS};
 use super::csource::{grp, strip};
 use super::integer_repair_support::{edit, view};
@@ -10,6 +14,8 @@ use super::cs;
 use std::collections::{BTreeSet, HashMap};
 
 const FAMILY: &str = "call_into_each_arm";
+/// The arms two labels share that are each tried apart.
+const SPLITS: usize = 3;
 
 /// `_assigned(text)`.
 fn assigned(text: &[char]) -> BTreeSet<Text> {
@@ -90,7 +96,105 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             out.push((FAMILY.to_string(), text));
         }
     }
+    out.extend(switch_arms(source, name));
     Some(out)
+}
+
+/// The call after a `switch`, made in each arm with the literal the arm chose.
+fn switch_arms(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let body = &clean[..part.end.saturating_sub(1)];
+    let head = re_m(r"^([ \t]*)switch[ \t]*\(");
+    let call = re(&format!(r"\s*((?:{IDENT})\s*\([^;{{}}]*\)\s*;)[ \t]*\n?"));
+    let label = re(r"\s*(case\b[^;:{}]+:|default\s*:)");
+    let chosen = re(&format!(r"(?<![\w.>])({IDENT})\s*=\s*(-?(?:0x[0-9A-Fa-f]+|\d+)U?)\s*;(\s*)break\s*;"));
+    let mut out = vec![];
+    for hit in finditer(&head, body, part.opening + 1, body.len()) {
+        let Some(paren) = close(clean, hit[1].unwrap() - 1, '(', ')') else { continue };
+        let Some(open) = (paren..clean.len()).find(|&i| !clean[i].is_whitespace()).filter(|&i| clean[i] == '{') else { continue };
+        let Some(end) = close(clean, open, '{', '}') else { continue };
+        let Some(after) = call.match_at(body, end) else { continue };
+        let (from, to) = (after[2].unwrap(), after[3].unwrap());
+        // (labels, statements from, past the `break;`, the assignment, its variable and value, the blank before `break`)
+        let mut arms = vec![];
+        let (mut at, mut defaulted, mut whole) = (open + 1, false, true);
+        while at < end - 1 && !clean[at..end - 1].iter().all(|c| c.is_whitespace()) {
+            let mut labels = vec![];
+            while let Some(m) = label.match_at(body, at) {
+                defaulted |= clean[m[2].unwrap()] == 'd';
+                labels.push((m[2].unwrap(), m[3].unwrap()));
+                at = m[1].unwrap();
+            }
+            let Some(set) = chosen.search(&body[..end - 1], at) else {
+                whole = false;
+                break;
+            };
+            let (start, stop) = (set[0].unwrap(), set[1].unwrap());
+            let earlier: String = clean[at..start].iter().collect();
+            if labels.is_empty() || earlier.contains('{') || ["break", "case ", "default", "continue", "return", "goto"].iter().any(|w| earlier.contains(w)) {
+                whole = false;
+                break;
+            }
+            arms.push((labels, at, stop, set));
+            at = stop;
+        }
+        let Some(first) = arms.first() else { continue };
+        let variable = clean[first.3[2].unwrap()..first.3[3].unwrap()].to_vec();
+        if !whole || !defaulted || arms.iter().any(|a| clean[a.3[2].unwrap()..a.3[3].unwrap()] != variable[..]) {
+            continue;
+        }
+        let passed = re(&format!(r"(?<![\w.>&]){}\b", variable.iter().collect::<String>()));
+        let made = &clean[from..to];
+        let places: Vec<(usize, usize)> = passed.find_all(made).iter().map(|m| (m[0].unwrap(), m[1].unwrap())).collect();
+        if places.is_empty() {
+            continue;
+        }
+        let later = passed.search(body, to).is_some();
+        let arm_text = |arm: &(Vec<(usize, usize)>, usize, usize, Vec<Option<usize>>)| -> Text {
+            let set = &arm.3;
+            let value = &source[set[4].unwrap()..set[5].unwrap()];
+            let mut made_here = source[from..to].to_vec();
+            for &(a, b) in places.iter().rev() {
+                made_here.splice(a..b, value.iter().copied());
+            }
+            let indent: Text = source[..set[0].unwrap()].iter().rev().take_while(|c| **c == ' ' || **c == '\t').copied().collect();
+            let mut text = source[arm.1..set[0].unwrap()].to_vec();
+            if later {
+                text.extend_from_slice(&source[set[0].unwrap()..set[6].unwrap()]);
+                text.push('\n');
+                text.extend(indent.iter().rev());
+            }
+            text.extend(made_here);
+            text.extend_from_slice(&source[set[6].unwrap()..arm.2]);
+            text
+        };
+        // as they are, then each shared arm apart on its own: which labels the source gave their own arm is not known
+        let shared: Vec<usize> = (0..arms.len()).filter(|&k| arms[k].0.len() == 2).take(SPLITS).collect();
+        for split in std::iter::once(None).chain(shared.into_iter().map(Some)) {
+            let mut edits = vec![];
+            for (k, arm) in arms.iter().enumerate() {
+                let text = arm_text(arm);
+                if split == Some(k) {
+                    let (one, two) = (arm.0[0], arm.0[1]);
+                    let indent: Text = source[..one.0].iter().rev().take_while(|c| **c == ' ' || **c == '\t').copied().collect();
+                    let mut own = text.clone();
+                    own.push('\n');
+                    own.extend(indent.iter().rev());
+                    own.extend_from_slice(&source[two.0..two.1]);
+                    own.extend(text);
+                    edits.push((one.1, arm.2, own));
+                } else {
+                    edits.push((arm.1, arm.2, text));
+                }
+            }
+            // the call after the switch, with its line
+            let line = clean[..from].iter().rposition(|&c| c == '\n').map_or(from, |i| i + 1);
+            edits.push((line, after[1].unwrap(), vec![]));
+            out.push((FAMILY.to_string(), edit(source, &edits)));
+        }
+    }
+    out
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -98,5 +202,32 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "call_into_each_arm.variants" => Some(answer(variants(&text(a[0]), &text(a[1])))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod switch_tests {
+    use super::*;
+
+    const SOURCE: &str = "void f(s32 s) {\n    s32 v;\n    switch (s) {\n    case 2:\n    case 9:\n        v = 0x24A;\n        break;\n    default:\n        v = 0x198;\n        break;\n    }\n    g(v, 0);\n}\n";
+
+    fn made(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).unwrap().iter().map(|x| x.1.iter().collect()).collect()
+    }
+
+    #[test]
+    fn each_arm_makes_the_call() {
+        let out = made(SOURCE);
+        assert_eq!(out[0], "void f(s32 s) {\n    s32 v;\n    switch (s) {\n    case 2:\n    case 9:\n        g(0x24A, 0);\n        break;\n    default:\n        g(0x198, 0);\n        break;\n    }\n}\n");
+        assert!(out[1].contains("    case 2:\n        g(0x24A, 0);\n        break;\n    case 9:\n        g(0x24A, 0);\n        break;\n    default:"), "{}", out[1]);
+        // read later: the variable is still set
+        assert!(made(&SOURCE.replace("g(v, 0);", "g(v, 0);\n    h(v);"))[0].contains("        v = 0x24A;\n        g(0x24A, 0);"));
+    }
+
+    #[test]
+    fn every_path_to_the_call_must_choose() {
+        assert!(made(&SOURCE.replace("    default:\n        v = 0x198;\n        break;\n", "")).is_empty());
+        assert!(made(&SOURCE.replace("v = 0x198;", "h();")).is_empty());
+        assert!(made(&SOURCE.replace("        v = 0x24A;", "        if (s) break;\n        v = 0x24A;")).is_empty());
     }
 }
