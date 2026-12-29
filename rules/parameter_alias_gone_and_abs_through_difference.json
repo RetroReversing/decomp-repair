@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "parameter_alias_gone_and_abs_through_difference",
+  "description": "A parameter's plain alias dropped together with the in-place absolute value that follows it (`p = arg; v = e; if (v < 0) v = -v;` as `d = e; v = (d >= 0) ? (d) : (-d);` on the parameter), the same values: neither half alone is better, together KMC GCC 2.7.2 keeps the parameter in a saved register from the prologue (N64 function, 315 -> 0).",
+  "families": [
+    "parameter_alias_gone_and_abs_through_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<q>@PARAM0@);\\n[ \\t]*(?P<v>@IDENT@) = (?P<e>[^;{}\\n]+);\\n[ \\t]*if \\((?P=v) < 0\\) \\{\\n[ \\t]*(?P=v) = -(?P=v);\\n[ \\t]*\\}(?![\\s\\S]*?(?:\\b(?P=a)[ \\t]*(?:=[^=]|\\+=|-=|\\+\\+|--)|&[ \\t]*(?P=a)\\b|(?:\\+\\+|--)[ \\t]*(?P=a)\\b|\\b(?P=q)[ \\t]*(?:=[^=]|\\+=|-=|\\+\\+|--)|&[ \\t]*(?P=q)\\b|(?:\\+\\+|--)[ \\t]*(?P=q)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[=(][^;\\n]*\\b{a}\\b"
+          }
+        }
+      ],
+      "declare": "s32 difference_;",
+      "substitute": [
+        {
+          "group": "e",
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "{q}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){a}\\b",
+          "replace": "{q}"
+        }
+      ],
+      "replace": "{l}difference_ = {e};\n{l}{v} = (difference_ >= 0) ? (difference_) : (-difference_);",
+      "drop_unused": [
+        "a"
+      ],
+      "must_vanish": [
+        "a"
+      ]
+    }
+  ],
+  "children": {
+    "all": "parameter_alias_gone_and_abs_through_difference"
+  }
+}
