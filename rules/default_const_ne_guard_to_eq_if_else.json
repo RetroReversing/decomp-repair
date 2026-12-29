@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "default_const_ne_guard_to_eq_if_else",
-  "description": "Rewrites a default-constant assignment or initialized scalar declaration followed by a single `!=` override (`v = K; if (lhs != rhs) { v = expr; }` or `T v = K; if (lhs != rhs) { v = expr; }`, with no `else`) into `if (lhs == rhs) { v = K; } else { v = expr; }`. Unlike `overridden_default_into_else_arm` (which requires an unconditional `b` and keeps `!=` with the constant in `else`), flipping `!=` to `==` puts the constant in the `then` arm, letting KMC GCC 2.7.2 -O2 place `addiu $v0, $zero, K` in the `beq` delay slot and keep register allocation on `$v0` instead of `$v1`/`$a0` (`if (lhs != rhs) { v = expr; } else { v = K; }` scored 200 on the same function). Case: tarzan `func_8023491C_code_80232018_BF808` (211 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `35 -> 0` on the helper-structured candidate (`1881 -> 1846` on the call-fixed m2c draft).",
+  "description": "Rewrites a default-constant assignment or initialized scalar declaration followed by a single `!=` override (`v = K; if (lhs != rhs) { v = expr; }` or `T v = K; if (lhs != rhs) { v = expr; }`, with no `else`) into `if (lhs == rhs) { v = K; } else { v = expr; }`. Sites 3 and 4 also cover parenthesized cast/dereference/call `lhs` expressions (such as `*(u16 *)((s8 *)arg0 + 0x48)` or `M2C_FIELD(arg0, u16 *, 0x48)`), and the previous `asm_has: [\"beq\"]` gate is dropped because `spimdisasm` emits `beqz` instead of `beq` for zero comparisons (so `beqz`-only functions were skipped). Unlike `overridden_default_into_else_arm` (which requires an unconditional `b` and keeps `!=` with the constant in `else`), flipping `!=` to `==` puts the constant in the `then` arm, letting KMC GCC 2.7.2 -O2 place `addiu $v0, $zero, K` in the `beq`/`beqz` delay slot and keep register allocation on `$v0` instead of `$v1`/`$a0` (`if (lhs != rhs) { v = expr; } else { v = K; }` scored 200 on `func_8023491C_code_80232018_BF808`). Cases: tarzan `func_8023491C_code_80232018_BF808` (211 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `35 -> 0` on the helper-structured candidate (`1881 -> 1846` on the call-fixed m2c draft); tarzan `func_80240AA0_code_80240000_112060` (211 insns, same profile): `15 -> 0`.",
   "families": [
     "default_const_ne_guard_to_eq_if_else"
   ],
@@ -9,13 +9,6 @@
     "mips"
   ],
   "order": 81,
-  "gate": [
-    {
-      "asm_has": [
-        "beq"
-      ]
-    }
-  ],
   "sites": [
     {
       "in": "body",
@@ -33,6 +26,24 @@
     {
       "in": "body",
       "match": "^(?P<l>[ \\t]*)(?P<ty>(?:u|s)(?:8|16|32)|int|unsigned|long|short|char)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P<lhs>(?:(?!\\b(?P=v)\\b|!=|==|&&|\\|\\|)[^;{}()\\n])+)[ \\t]*!=[ \\t]*(?P<rhs>(?:(?!\\b(?P=v)\\b|!=|==|&&|\\|\\|)[^;{}\\n])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<m>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<expr>[^;{}\\n]+);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
+      "replace": "{l}{ty} {v};\n{l}if ({lhs:strip} == {rhs:strip}) {\n{m}{v} = {k};\n{l}} else {\n{m}{v} = {expr:strip};\n{l}}\n"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?![^;{}\\n]*(?:&&|\\|\\||==))(?P<lhs>[^;{}()\\n]*(?:\\([^;{}()\\n]*\\))?[^;{}()\\n]*\\([^;{}()\\n]*(?:\\([^;{}()\\n]*\\)[^;{}()\\n]*)?\\)[^;{}()\\n]*)[ \\t]*!=[ \\t]*(?P<rhs>(?:(?!\\b(?P=v)\\b|!=|==|&&|\\|\\|)[^;{}\\n])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<m>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<expr>[^;{}\\n]+);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{l}if ({lhs:strip} == {rhs:strip}) {\n{m}{v} = {k};\n{l}} else {\n{m}{v} = {expr:strip};\n{l}}\n"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<ty>(?:u|s)(?:8|16|32)|int|unsigned|long|short|char)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?![^;{}\\n]*(?:&&|\\|\\||==))(?P<lhs>[^;{}()\\n]*(?:\\([^;{}()\\n]*\\))?[^;{}()\\n]*\\([^;{}()\\n]*(?:\\([^;{}()\\n]*\\)[^;{}()\\n]*)?\\)[^;{}()\\n]*)[ \\t]*!=[ \\t]*(?P<rhs>(?:(?!\\b(?P=v)\\b|!=|==|&&|\\|\\|)[^;{}\\n])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<m>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<expr>[^;{}\\n]+);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
       "replace": "{l}{ty} {v};\n{l}if ({lhs:strip} == {rhs:strip}) {\n{m}{v} = {k};\n{l}} else {\n{m}{v} = {expr:strip};\n{l}}\n"
     }
   ],
