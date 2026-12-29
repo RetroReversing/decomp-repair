@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "lerp_stage_first_term_loads_before_dt",
+  "description": "When an integer linear-interpolation function computes `dt = arg0 - p[it]; x = (p[ix] - p[ix0]) * dt; ... dt = p[it1] - p[it]; ... p[ix0]`, and the target assembly copies `$a0` to another register in the prologue and emits three `lw` loads from the base register before the `subu` for `dt` (so `arg0` conflicts with `$a0` and `p[it]` gets the earlier register), stage the three loads into locals (`__t0 = p[it]; __xhi = p[ix]; __x0 = p[ix0];`) before `dt = arg0 - __t0;` and reuse `__t0` and `__x0` at the later reads. Case: tarzan `func_800038A8` (`sampleTimedPathSegment`, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -fno-schedule-insns`): 340 -> 0 (`__xhi` alone 20, `__t0 + __xhi` 30, all three 0; saved best 890 default `-O2`, 165 `-fno-schedule-insns`).",
+  "families": [
+    "lerp_stage_first_term_loads_before_dt"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 301,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "div"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<dt>@IDENT@)\\s*=\\s*(?P<p0>@PARAM0@)\\s*-\\s*(?P<base>@IDENT@)\\[(?P<it>\\d+|0x[0-9a-fA-F]+)\\];[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*\\((?P=base)\\[(?P<ix>\\d+|0x[0-9a-fA-F]+)\\]\\s*-\\s*(?P=base)\\[(?P<ix0>\\d+|0x[0-9a-fA-F]+)\\]\\)\\s*\\*\\s*(?P=dt);(?P<mid>[^}]*?)(?P=dt)\\s*=\\s*(?P=base)\\[(?P<it1>\\d+|0x[0-9a-fA-F]+)\\]\\s*-\\s*(?P=base)\\[(?P=it)\\];(?P<mid2>[^}]*?)(?P=base)\\[(?P=ix0)\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dt",
+            "type": "(?P<ty>[us]\\d+|int)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "it",
+            "from": [
+              "ix",
+              "ix0",
+              "it1"
+            ]
+          }
+        },
+        {
+          "asm_matches": "addu\\s+\\$(?!a0\\b)\\w+,\\s*\\$a0,\\s*\\$zero[\\s\\S]*?lw\\s+\\$\\w+,\\s*0x[0-9a-fA-F]+\\((?P<br>\\$\\w+)\\)\\nlw\\s+\\$a0,\\s*0x[0-9a-fA-F]+\\((?P=br)\\)\\nlw\\s+\\$\\w+,\\s*0x0\\((?P=br)\\)\\nsubu\\s+"
+        }
+      ],
+      "declare": "{type_of:ty} __t0, __xhi, __x0;",
+      "replace": "{lead}__t0 = {base}[{it}];\n{lead}__xhi = {base}[{ix}];\n{lead}__x0 = {base}[{ix0}];\n{lead}{dt} = {p0} - __t0;\n{lead2}{x} = (__xhi - __x0) * {dt};{mid}{dt} = {base}[{it1}] - __t0;{mid2}__x0"
+    }
+  ],
+  "children": {
+    "all": "lerp_stage_first_term_loads_before_dt"
+  }
+}
