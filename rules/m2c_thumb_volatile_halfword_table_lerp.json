@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_thumb_volatile_halfword_table_lerp",
+  "description": "m2c's read of a ROM halfword table with a linear step to the next entry, `if (f == 0) { v = *(s32 *)(T + ((s32) (i << 0x10) >> 0xF)); } else { t = (s32) (i << 0x10) >> 0xF; v = *(s32 *)(T + t) + ((s32) ((s16) (M2C_FIELD((t + T), u16 *, 2) - *(s32 *)(T + t)) * f) / D); }`, where the target reads the entry twice and copies each value it loads (`ldrh r0, [r1]; adds r4, r0, #0; ldrh r0, [r1, #2]; ldrh r1, [r1]`): the table is `volatile u16`. m2c loses the `ldrh` width too. Written `table = D_T;` before the test, `v = table[i]` in one arm, a pointer to the entry and `v = entry[0]; v += (s16) (entry[1] - entry[0]) * f / D;` in the other. The table's local keeps its pool load ahead of the factor's shift, so it is set before a `f = (s16) arg1;` too (after it: 210 at the end). Case: The Land Before Time (GBA, old_agbcc -mthumb-interwork -O2) sub_08013CE0, a step of the chain 3935 -> 0.",
+  "families": [
+    "m2c_thumb_volatile_halfword_table_lerp"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<pre>(?:[ \\t]*@IDENT@ = \\(s16\\) @IDENT@;[ \\t]*\\n)?)(?P<lead>[ \\t]*)if \\((?P<f>@IDENT@) == 0\\) \\{\\s*(?P<v>@IDENT@) = \\*\\(s32 \\*\\)\\s*\\(0x(?P<T>[0-9A-Fa-f]{8}) \\+ \\(\\(s32\\) \\((?P<i>@IDENT@) << 0x10\\) >> 0xF\\)\\);\\s*\\} else \\{\\s*(?P<t>@IDENT@) = \\(s32\\) \\((?P=i) << 0x10\\) >> 0xF;\\s*(?P=v) = \\*\\(s32 \\*\\)\\s*\\(0x(?P=T) \\+ (?P=t)\\) \\+ \\(\\(s32\\) \\(\\(s16\\) \\(M2C_FIELD\\(\\((?P=t) \\+ 0x(?P=T)\\), u16 \\*, 2\\) - \\*\\(s32 \\*\\)\\s*\\(0x(?P=T) \\+ (?P=t)\\)\\) \\* (?P=f)\\) / (?P<d>\\w+)\\);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^ldrh (?P<a>r\\d), \\[(?P<b>r\\d)(?:, #0x0+)?\\]\\nadds r\\d, (?P=a), #0x0\\nldrh r\\d, \\[(?P=b), #0x0*2\\]\\nldrh r\\d, \\[(?P=b)(?:, #0x0+)?\\]$"
+        }
+      ],
+      "declare_above": "extern volatile u16 D_{T}[];",
+      "declare": "volatile u16 *__table_{T};",
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}__table_{T} = D_{T};\n{pre}{lead}if ({f} == 0) {\n{lead}    {v} = __table_{T}[(s16) {i}];\n{lead}} else {\n{lead}    volatile u16 *__entry_{T} = &__table_{T}[(s16) {i}];\n{lead}    {v} = __entry_{T}[0];\n{lead}    {v} += (s16) (__entry_{T}[1] - __entry_{T}[0]) * {f} / {d};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_thumb_volatile_halfword_table_lerp"
+  }
+}
