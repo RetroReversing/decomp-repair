@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "s16_shift_keep_lh",
-  "description": "KMC GCC 2.7.2 -O2 folds a right-shift of a signed halfword load (`*(s16 *)(p) >> K`, `s16_arr[i] >> K`, or `o->f >> K` where `f` is `s16`) into `lhu; sll 16; sra (K+16)` instead of `lh; sra K`. Wrapping the halfword read in `((expr << 16) >> 16) >> K` keeps `lh; sra K` (identical to `(expr * 2) >> (K + 1)`). Case: tarzan `func_80165D34` (135 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 1255 -> 430 alone, 450 -> 0 on typed seed); `updateCoinPickup` / `func_80212430` (219 insns, 538 -> 78 on the `angleSinTable` shift).",
+  "description": "KMC GCC 2.7.2 -O2 folds a right-shift of a signed halfword load (`*(s16 *)(p) >> K`, `s16_arr[i] >> K`, `o->f >> K` where `f` is `s16`, or m2c's `((s16) )?M2C_FIELD(..., s16 *, off) >> K`) into `lhu; sll 16; sra (K+16)` instead of `lh; sra K`. Wrapping the halfword read in `((expr << 16) >> 16) >> K` keeps `lh; sra K` (identical to `(expr * 2) >> (K + 1)`). Case: tarzan `func_80165D34` (135 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 1255 -> 430 alone, 450 -> 0 on typed seed); `updateCoinPickup` / `func_80212430` (219 insns, 538 -> 78 on the `angleSinTable` shift); `func_80247084_code_80240000_112060` (134 insns, raw m2c draft 7963 -> 6823 with the M2C_FIELD site, then 0 on typed seed).",
   "families": ["s16_shift_keep_lh", "s16_shift_keep_lh_one"],
   "archs": ["mips"],
   "order": 102,
@@ -27,6 +27,10 @@
         {"member_declared_as": {"base": "o", "member": "f", "type": "(?:const )?(?:s16|short|signed short)(?: const)?"}}
       ],
       "replace": "{lead}(({o}->{f} << 16) >> 16) >> {k}"
+    },
+    {
+      "match": "(?P<expr>(?:\\(\\s*s16\\s*\\)\\s*)?M2C_FIELD\\s*\\(\\s*(?:@PARENS@|@IDENT@)\\s*,\\s*s16\\s*\\*\\s*,\\s*(?:0x[0-9a-fA-F]+|\\d+)\\s*\\))\\s*>>\\s*(?P<k>0x[0-9a-fA-F]+|\\d+)\\b",
+      "replace": "(({expr} << 16) >> 16) >> {k}"
     }
   ],
   "children": {
