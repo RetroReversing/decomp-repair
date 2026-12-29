@@ -77,6 +77,7 @@ struct Global {
     /// the member's declaration without its name: `u16 `, `Vec3s *`
     kind: String,
     size: i64,
+    align: i64,
     at: i64,
     /// the `extern` line
     line: (usize, usize),
@@ -99,6 +100,30 @@ fn matches(pattern: &str, text: &[char], lines: bool) -> Vec<(usize, usize, Vec<
             (m[0].unwrap(), m[1].unwrap(), groups)
         })
         .collect()
+}
+
+/// The size and alignment of `kind`, a `typedef struct` of the file or its header with two or more scalar or pointer
+/// members (one member is a box, read by that member).
+fn struct_layout(kind: &str, top: &[char], header: &[char]) -> Option<(i64, i64)> {
+    let pattern = format!(r"\btypedef\s+struct\s*(?:[A-Za-z_]\w*\s*)?\{{([^{{}}]*)\}}\s*{}\s*;", kind);
+    let found = [top, header].iter().find_map(|text| matches(&pattern, text, false).into_iter().next())?;
+    let (mut size, mut align, mut count) = (0i64, 1i64, 0);
+    for line in found.2[1].split(';').map(str::trim).filter(|line| !line.is_empty()) {
+        let parts = matches(&format!(r"^{TYPE}(?:\s*\[\s*(0x[0-9A-Fa-f]+|\d+)\s*\])?$"), &cs(line), false);
+        let (_, _, part) = parts.first()?;
+        let one = if part[2].is_empty() { size_of(&part[1])? } else { 4 };
+        let many = match part.get(4).map(String::as_str) {
+            None | Some("") => 1,
+            Some(n) => match n.strip_prefix("0x") {
+                Some(hex) => i64::from_str_radix(hex, 16).ok()?,
+                None => n.parse().ok()?,
+            },
+        };
+        size = (size + one - 1) / one * one + one * many;
+        align = align.max(one);
+        count += 1;
+    }
+    (count >= 2).then_some(((size + align - 1) / align * align, align))
 }
 
 /// The size of a member declared `kind` with `stars`, and how the record writes it before the member's name.
@@ -161,8 +186,10 @@ fn globals(clean: &[char], (from, to): (usize, usize), opening: usize, header: &
         if all.is_empty() && (!shared || matches(&word, &clean[end..from], false).is_empty()) {
             continue;
         }
+        let aggregate = if g[2].is_empty() { struct_layout(&g[1], top, header) } else { None };
         let (kind, size, uses) = match member(&g[1], &g[2]) {
             Some((kind, size)) => (kind, size, all),
+            None if aggregate.is_some() => (format!("{} ", g[1]), aggregate.map_or(0, |a| a.0), all),
             None if g[2].is_empty() => {
                 // a box: `typedef struct { T *p; } Ref;`, every use of the global reading its one member
                 let boxed = matches(&format!(r"\btypedef\s+struct\s*(?:[A-Za-z_]\w*\s*)?\{{\s*{TYPE}\s*;\s*\}}\s*{}\s*;", g[1]), top, false);
@@ -182,16 +209,17 @@ fn globals(clean: &[char], (from, to): (usize, usize), opening: usize, header: &
             let elsewhere = matches(&word, &clean[..from], false);
             let above: Vec<(usize, usize)> = elsewhere.iter().map(|m| (m.0, m.1)).filter(|m| m.0 < start || m.0 >= end).collect();
             // a boxed one is read by its member there, which is not rewritten
-            if !above.is_empty() && (g[2].is_empty() && size_of(&g[1]).is_none()) {
+            if !above.is_empty() && (g[2].is_empty() && size_of(&g[1]).is_none() && aggregate.is_none()) {
                 continue;
             }
             uses.splice(0..0, above);
         }
         let Some(at) = super::rules::symbol_address(asm, &name) else { continue };
-        if at % size != 0 {
+        let align = aggregate.map_or(size, |a| a.1);
+        if at % align != 0 {
             continue;
         }
-        found.push(Global { name, kind, size, at, line: (start, end), uses });
+        found.push(Global { name, kind, size, align, at, line: (start, end), uses });
     }
     found.sort_by_key(|g| g.at);
     found
@@ -247,7 +275,7 @@ fn based<'a>(found: &'a [Global], asm: &str) -> Vec<Vec<&'a Global>> {
         .iter()
         .filter_map(|base| {
             let mut run: Vec<&Global> = found.iter().filter(|m| m.at > base.at && links.contains(&(base.name.clone(), m.at - base.at))).collect();
-            if run.is_empty() || base.at % run.iter().chain(std::iter::once(&base)).map(|m| m.size).max()? != 0 {
+            if run.is_empty() || base.at % run.iter().chain(std::iter::once(&base)).map(|m| m.align).max()? != 0 {
                 return None;
             }
             run.insert(0, base);
@@ -270,7 +298,7 @@ fn runs<'a>(found: &'a [Global], asm: &str) -> Vec<Vec<&'a Global>> {
         };
         if !joins {
             // the record starts where its widest member is aligned
-            while run.len() >= 2 && run[0].at % run.iter().map(|m| m.size).max().unwrap_or(1) != 0 {
+            while run.len() >= 2 && run[0].at % run.iter().map(|m| m.align).max().unwrap_or(1) != 0 {
                 run.remove(0);
             }
             if run.len() >= 2 && run.iter().any(|m| loads(asm, &m.name) >= 2) {
@@ -330,7 +358,7 @@ fn record(source: &[char], clean: &[char], header: &[char], run: &[&Global]) -> 
 fn around_formed<'a>(found: &'a [Global], asm: &str) -> Vec<Vec<&'a Global>> {
     let formed: BTreeSet<String> = reached(asm).into_iter().filter(|l| l.1 == 0).map(|l| l.0).collect();
     let aligned = |run: &mut Vec<&Global>| {
-        while run.len() >= 2 && run[0].at % run.iter().map(|m| m.size).max().unwrap_or(1) != 0 {
+        while run.len() >= 2 && run[0].at % run.iter().map(|m| m.align).max().unwrap_or(1) != 0 {
             run.remove(0);
         }
     };
@@ -466,6 +494,14 @@ mod tests {
         );
         assert!(k[0].contains("i < gTotal.unk8; i++) {\n        rec->sum += gTotal.unk4[i];") && k[0].contains("if (rec->sum > gTotal.unk0)") && k[0].contains("g(i, gFar);"), "{}", k[0]);
         assert!(!k[0].contains("gCount") && !k[0].contains("gItems"), "{}", k[0]);
+    }
+
+    #[test]
+    fn a_struct_global_and_the_pointer_after_it_are_one_record() {
+        let source = "typedef struct { s32 x; s32 y; s32 z; } Vec3i;\nextern Vec3i D_80012000;\nextern void *D_8001200C;\nextern Vec3i D_80010000;\n\nvoid f(u8 *buf) {\n    D_8001200C = buf + 0x68;\n    D_80012000 = D_80010000;\n}\n";
+        let asm = "lui $v0, %hi(D_8001200C)\nsw $a1, %lo(D_8001200C)($v0)\nlui $v1, %hi(D_80012000)\naddiu $v1, $v1, %lo(D_80012000)\nsw $t0, 0x0($v1)\n";
+        let k = kids(source, asm);
+        assert!(k.iter().any(|c| c.contains("    Vec3i unk0;\n    void *unkC;\n} Record_D_80012000;") && c.contains("D_80012000.unkC = buf + 0x68;") && c.contains("D_80012000.unk0 = D_80010000;")), "{k:?}");
     }
 
     #[test]
