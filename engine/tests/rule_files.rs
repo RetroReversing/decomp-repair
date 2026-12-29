@@ -2488,3 +2488,16 @@ fn called_unprototyped_keeps_a_prototyped_tables_call_as_it_is() {
     assert_eq!(run("struct A { s32 (*run)(); };\nstruct B { s32 (*run)(f32); };\n"), 0);
     assert_eq!(run(""), 0);
 }
+
+#[test]
+fn members_in_a_row_takes_only_members_declared_one_after_another() {
+    let rule = shipped("named_members_in_order_stepped_cursor");
+    let source = "void f(S *p, T *w, s32 n) {\n    w->x = p->a + n; w->y = p->b + n; w++;\n    w->x = p->c + n; w->y = p->d + n;\n}\n";
+    let run = |header: &str| rule.apply(source, "f", "", header).into_iter().map(|c| c.1).collect::<Vec<_>>();
+    let wanted = "void f(S *p, T *w, s32 n) {\n    { u16 *cur__ = &p->a;\n    w->x = *cur__++ + n; w->y = *cur__++ + n; w++;\n    w->x = *cur__++ + n; w->y = *cur__++ + n;\n    }\n}\n";
+    assert_eq!(run("typedef struct { u16 a, b, c, d; } S;"), vec![wanted.to_string()]);
+    assert!(run("typedef struct { u16 a, b, d, c; } S;").is_empty());
+    assert!(run("typedef struct { u16 a, b; s16 c, d; } S;").is_empty());
+    assert!(run("typedef struct { u16 a, b, c, d[2]; } S;").is_empty());
+    assert!(run("").is_empty());
+}
