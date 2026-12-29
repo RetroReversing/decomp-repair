@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "id": "saved_flag_restore_in_both_arms",
+  "description": "A flag saved, cleared and put back round a call (`saved = *busy; *busy = 0; ..; if (*busy == 0) { r = f(..); } *busy = saved;`), with the restore written in both ways out: `if (C) { A *busy = saved; } else { *busy = saved; }`, as a source that restores and leaves early has it. The program is the same and the jump pass after register allocation merges the two stores, but until then the values live across them count one more store: under SN GCC 2.8.1 -O2 that is what lets a parameter (14 refs over 126 insns) go before the result (10 over 89 -> 91) and take the lower saved register. Word parameters copied into a local at entry, the search's stand-in for it, give their name back to the parameter in the same child.",
+  "families": [
+    "saved_flag_restore_in_both_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<test>@PARENS@)[ \\t]*\\{(?P<arm>@BODY@)\\}[ \\t]*\\n[ \\t]*(?P<store>(?P<dst>\\*[ \\t]*@IDENT@|@IDENT@(?:->|\\.)@IDENT@|@IDENT@)[ \\t]*=[ \\t]*(?P<val>@IDENT@)[ \\t]*;)[ \\t]*\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){val}[ \\t]*=[ \\t]*{dst}[ \\t]*;\\s*{dst}[ \\t]*=[ \\t]*0[ \\t]*;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}if {test} {{arm}    {store}\n{lead}} else {\n{lead}    {store}\n{lead}}\n"
+    },
+    {
+      "match": "^[ \\t]*(?:s32|u32|int)[ \\t]+(?P<v0>@IDENT@)[ \\t]*=[ \\t]*(?P<p0>@PARAM0@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=p0)\\b)",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p0",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "in": "signature",
+      "match": "\\b@SAME:p0@\\b",
+      "companion": true,
+      "replace": "{same:v0}"
+    },
+    {
+      "match": "^[ \\t]*(?:s32|u32|int)[ \\t]+(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?P<p1>@PARAM1@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=p1)\\b)",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p1",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "in": "signature",
+      "match": "\\b@SAME:p1@\\b",
+      "companion": true,
+      "replace": "{same:v1}"
+    },
+    {
+      "match": "^[ \\t]*(?:s32|u32|int)[ \\t]+(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?P<p2>@PARAM2@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=p2)\\b)",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p2",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "in": "signature",
+      "match": "\\b@SAME:p2@\\b",
+      "companion": true,
+      "replace": "{same:v2}"
+    },
+    {
+      "match": "^[ \\t]*(?:s32|u32|int)[ \\t]+(?P<v3>@IDENT@)[ \\t]*=[ \\t]*(?P<p3>@PARAM3@)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=p3)\\b)",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "p3",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "in": "signature",
+      "match": "\\b@SAME:p3@\\b",
+      "companion": true,
+      "replace": "{same:v3}"
+    }
+  ],
+  "children": {
+    "all": "saved_flag_restore_in_both_arms"
+  }
+}
