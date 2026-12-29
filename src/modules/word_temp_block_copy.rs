@@ -115,6 +115,71 @@ fn runs(clean: &[char], opening: usize, end: usize) -> Option<Vec<Run>> {
     Some(out)
 }
 
+/// A local `s32 NAME[n];` filled and written back a word at a time through `s8 *` casts is a struct of `n` words,
+/// copied whole; its other elements are read as members.
+fn array_copy(source: &[char], clean: &[char], sp: (usize, usize), opening: usize, end: usize) -> Option<Text> {
+    let body = &clean[..end];
+    let declared = re_m(&format!(r"^([ \t]*)s32\s+({IDENT})\[([2-4])\];")).search(body, opening)?;
+    let g = |m: &Caps, k: usize| group(clean, m, k).to_vec();
+    let (name, n) = (g(&declared, 2), int0(&g(&declared, 3))? as usize);
+    let shown: String = escape(&name).iter().collect();
+    let place = format!(r"\*\s*\(\s*s32\s*\*\s*\)\s*\(\s*\(\s*(?:s8|u8|char)\s*\*\s*\)\s*({IDENT})\s*\+\s*({NUM})\s*\)");
+    let line = |text: &str| re_m(&format!(r"^([ \t]*){text}\s*;[ \t]*\n"));
+    let fill = line(&format!(r"{shown}\[([0-9])\]\s*=\s*{place}"));
+    let spill = line(&format!(r"{place}\s*=\s*{shown}\[([0-9])\]"));
+    let record = format!("__repair_fields{n}");
+    let mut edits: Vec<(usize, usize, String)> = vec![];
+    // each run of `n` lines in element and address order
+    for (hits, index, base, offset, filling) in [(finditer(&fill, clean, opening, end), 2, 3, 4, true), (finditer(&spill, clean, opening, end), 4, 2, 3, false)] {
+        for run in hits.chunks(n) {
+            if run.len() != n {
+                return None;
+            }
+            let first = int0(&g(&run[0], offset))?;
+            for (k, m) in run.iter().enumerate() {
+                if int0(&g(m, index))? != k as i128 || g(m, base) != g(&run[0], base) || int0(&g(m, offset))? != first + 4 * k as i128
+                    || (k > 0 && m[0] != run[k - 1][1])
+                {
+                    return None;
+                }
+            }
+            let at: String = g(&run[0], base).iter().collect();
+            let there = format!("*({record} *) ((s8 *) {at} + 0x{first:X})");
+            let indent: String = g(&run[0], 1).iter().collect();
+            let text = if filling { format!("{indent}{shown} = {there};\n") } else { format!("{indent}{there} = {shown};\n") };
+            edits.push((run[0][0].unwrap(), run[n - 1][1].unwrap(), text));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    let fields = ["a", "b", "c", "d"];
+    // every other use is an element by a constant
+    for m in re(&format!(r"\b{shown}\b")).find_all(body) {
+        let at = m[0].unwrap();
+        if at < opening || (declared[0].unwrap() <= at && at < declared[1].unwrap()) || edits.iter().any(|e| e.0 <= at && at < e.1) {
+            continue;
+        }
+        let element = re(r"\[([0-9])\]").match_at(clean, m[1].unwrap())?;
+        let k = int0(&g(&element, 1))? as usize;
+        if k >= n {
+            return None;
+        }
+        edits.push((at, element[1].unwrap(), format!("{shown}.{}", fields[k])));
+    }
+    let indent: String = g(&declared, 1).iter().collect();
+    edits.push((declared[0].unwrap(), declared[1].unwrap(), format!("{indent}{record} {shown};")));
+    edits.sort_by_key(|e| std::cmp::Reverse(e.0));
+    let mut child = source.to_vec();
+    for (a, b, new) in edits {
+        child.splice(a..b, new.chars());
+    }
+    let above = source[..sp.0].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
+    let members: String = fields[..n].iter().map(|f| format!(" s32 {f};")).collect();
+    child.splice(above..above, format!("typedef struct {{{members} }} {record};\n").chars());
+    Some(child)
+}
+
 /// Stores that each read their word straight from the source, with no temporary between: `*(s32 *) (d + 0x20) =
 /// *(s32 *) (s + 0x14);` and the next offsets, `d` and `s` byte pointers.
 fn direct_runs(clean: &[char], opening: usize, end: usize) -> Vec<Run> {
@@ -212,6 +277,9 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let Some(opening) = slice(&clean, sp.0, sp.1).iter().position(|&c| c == '{').map(|p| p + sp.0) else { return Some(vec![]) };
     let Some(end) = close(&clean, opening, '{', '}') else { return Some(vec![]) };
     let all = runs(&clean, opening, end)?;
+    if let Some(child) = array_copy(source, &clean, sp, opening, end) {
+        return Some(vec![(cs(FAMILY), child)]);
+    }
     let direct = direct_runs(&clean, opening, end);
     let good: Vec<&Run> = all.iter().filter(|r| r.temps.iter().all(|t| used_once(&clean, opening, end, t, r.start, r.stop))).collect();
     let good: Vec<&Run> = good.into_iter().chain(&direct).collect();
@@ -240,6 +308,14 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod byte_cast_tests {
     use super::*;
+
+    #[test]
+    fn a_word_array_filled_and_written_back_is_a_struct() {
+        let src = "void f(void *p, void *q) {\n    s32 sp10[2];\n\n    sp10[0] = *(s32 *)((s8 *)p + 0);\n    sp10[1] = *(s32 *)((s8 *)p + 4);\n    *(s32 *)((s8 *)q + 0) = sp10[0];\n    *(s32 *)((s8 *)q + 4) = sp10[1];\n    sp10[1] += 1;\n}\n";
+        let out = variants(&cs(src), &cs("f")).unwrap();
+        let made: String = out[0].1.iter().collect();
+        assert_eq!(made, "typedef struct { s32 a; s32 b; } __repair_fields2;\nvoid f(void *p, void *q) {\n    __repair_fields2 sp10;\n\n    sp10 = *(__repair_fields2 *) ((s8 *) p + 0x0);\n    *(__repair_fields2 *) ((s8 *) q + 0x0) = sp10;\n    sp10.b += 1;\n}\n");
+    }
 
     #[test]
     fn words_copied_one_at_a_time_between_byte_pointers_are_one_copy() {
