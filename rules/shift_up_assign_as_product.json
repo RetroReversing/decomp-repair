@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "shift_up_assign_as_product",
+  "description": "`v <<= 16;` on a 32-bit `v` written `v = v * 0x10000;`: the same value, but KMC GCC 2.7.2 then does not hoist the load and the shift above the earlier statements (75-instruction N64 function, 625 -> 0).",
+  "families": [
+    "shift_up_assign_as_product"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) <<= 16;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int|u32"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {v} * 0x10000;"
+    }
+  ],
+  "children": {
+    "all": "shift_up_assign_as_product"
+  }
+}
