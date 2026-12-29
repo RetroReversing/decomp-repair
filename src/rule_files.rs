@@ -652,6 +652,14 @@ fn same_names(site: &Json) -> Vec<String> {
             out.push(text[m[2].unwrap()..m[3].unwrap()].iter().collect());
         }
     }
+    for entry in site.get("substitute").and_then(Json::as_array).unwrap_or(&[]) {
+        for (key, slot) in [("match", rules::SAME_MATCH), ("replace", rules::SAME_TEXT)] {
+            let text = chars(entry.get(key).and_then(Json::as_str).unwrap_or(""));
+            for m in crate::modules::pattern_repairs::re(slot).find_all(&text) {
+                out.push(text[m[2].unwrap()..m[3].unwrap()].iter().collect());
+            }
+        }
+    }
     // the guards that read it: a regex on the listing or the body, and arithmetic
     for guard in site.get("where").and_then(Json::as_array).unwrap_or(&[]) {
         let body = |key: &str| guard.get(key).and_then(|g| g.get("has").or_else(|| g.get("lacks")));
