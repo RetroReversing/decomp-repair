@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_clamped_step_goto_tail_else_if",
+  "description": "When m2c drafts a clamped global-relative timer increment followed by two `if` arms that save and overwrite a global mode via temporaries (`t = cur; cur = K; prev = t;`) and merge into a shared `goto L:` void call, caching the start and limit globals before the increment, collapsing `t = cur; cur = K; prev = t;` to `prev = cur; cur = K;`, and rewriting the `goto` join into `if (...) { ...; call(); } else if (...) { ...; call(); }` restores the target's register allocation and cross-jumping structure in GCC 2.7.2 KMC -O2. Case: tarzan `updateAnchoredTimerMode` (`func_8023570C_code_80232018_B42F8`, 53 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2375 -> 0 (2675 -> 0 from the m2c draft; ablating start cache gives 425, limit cache 420, temp collapse 1775, goto 2045, else-if alone 330).",
+  "families": [
+    "m2c_clamped_step_goto_tail_else_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "j",
+          "argc": 1
+        },
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]*)(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<field>[^;\\n=]+?)[ \\t]*\\+[ \\t]*(?P<step>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P=i)(?P=field)[ \\t]*=[ \\t]*(?P=tmp)[ \\t]*;[ \\t]*\\n(?P=i)if[ \\t]*\\(\\((?P=tmp)[ \\t]*-[ \\t]*(?P<start>@IDENT@)\\)[ \\t]*>=[ \\t]*(?P<limit>@IDENT@)\\)[ \\t]*\\{[ \\t]*\\n(?P<ai>[ \\t]*)(?P=field)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|int)[ \\t]*\\)[ \\t]*)?\\((?P=start)[ \\t]*\\+[ \\t]*(?P=limit)\\)[ \\t]*;[ \\t]*\\n(?P=ai)(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<cur>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=ai)(?P=cur)[ \\t]*=[ \\t]*(?P<val>[^;\\n]+?)[ \\t]*;[ \\t]*\\n(?P=ai)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P=t1)[ \\t]*;[ \\t]*\\n(?P=ai)goto[ \\t]+(?P<lbl>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<head2>if[ \\t]*@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P=ai)(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P=cur)[ \\t]*;[ \\t]*\\n(?P=ai)(?P=cur)[ \\t]*=[ \\t]*(?P=val)[ \\t]*;[ \\t]*\\n(?P=ai)(?P=prev)[ \\t]*=[ \\t]*(?P=t2)[ \\t]*;[ \\t]*\\n(?P=lbl):[ \\t]*\\n[ \\t]*(?P<tail>[^;\\n]+?)[ \\t]*;[ \\t]*\\n(?P=i)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "prev",
+              "t1",
+              "t2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "start",
+            "from": [
+              "limit",
+              "tmp"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "t2",
+              "prev"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lw \\$\\w+, %lo\\({start}\\)\\(\\$\\w+\\)[\\s\\S]*?lw \\$\\w+, %lo\\({limit}\\)\\(\\$\\w+\\)"
+        }
+      ],
+      "drop_unused": [
+        "t1",
+        "t2"
+      ],
+      "must_vanish": [
+        "lbl"
+      ],
+      "replace": "{i}{\n{ai}s32 _start_cached = {start};\n{ai}s32 _limit_cached;\n{ai}{tmp} = {field} + {step};\n{ai}_limit_cached = {limit};\n{ai}{field} = {tmp};\n{ai}if (({tmp} - _start_cached) >= _limit_cached) {\n{ai}    {field} = _start_cached + _limit_cached;\n{ai}    {prev} = {cur};\n{ai}    {cur} = {val};\n{ai}    {tail};\n{ai}} else {head2} {\n{ai}    {prev} = {cur};\n{ai}    {cur} = {val};\n{ai}    {tail};\n{ai}}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_clamped_step_goto_tail_else_if"
+  }
+}
