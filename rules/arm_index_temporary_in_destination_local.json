@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "arm_index_temporary_in_destination_local",
+  "description": "An index held in a temporary that each arm of an `if` only masks to read the value it assigns (`t = e; if (c) { v = a[t & 7]; } else { v = b[t & 3]; }`) held in that destination local (`v = e; ... v = a[v & 7];`), the same values: IDO 5.3 -O2 then keeps both in one register as the target does (N64 function, 15 -> 0).",
+  "families": [
+    "arm_index_temporary_in_destination_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}\\n]+);\\n(?P<head>[ \\t]*if (?P<c>@PARENS@)[ \\t\\n]*\\{[ \\t\\n]*)(?P<v>@IDENT@) = (?P<a>(?:\\(s32\\))?[A-Za-z_][\\w.]*\\[)(?P=t)(?P<m> & (?:0x[0-9A-Fa-f]+|\\d+)\\][^{}]*\\}[ \\t\\n]*else[ \\t\\n]*\\{[ \\t\\n]*(?P=v) = (?:\\(s32\\))?[A-Za-z_][\\w.]*\\[)(?P=t)(?P<z> & (?:0x[0-9A-Fa-f]+|\\d+)\\])",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u32|s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int|u32"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {e};\n{head}{v} = {a}{v}{m}{v}{z}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "arm_index_temporary_in_destination_local"
+  }
+}
