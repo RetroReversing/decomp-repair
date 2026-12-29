@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "paired_halfword_externs_as_word_table",
+  "description": "Two paired `extern s16` array declarations separated by 2 bytes on a word boundary (`extern s16 D_8005BB50[]; extern s16 D_8005BB52[];`) indexed by `(expr) * 2` rewritten as one big-endian packed word table (`extern s32 D_8005BB50[];`), reading `(s16)(D_8005BB50[expr] >> 16)` for the +0 halfword and `(s16)(D_8005BB50[expr])` for the +2 halfword. Under KMC GCC 2.7.2 -O2 (N64), `combine` folds the `D_addr + 2` halfword load into `lh %lo(D_addr+2)` while leaving a phantom `(use (reg:SI ...))` inside the surrounding basic block during `sched`, which bumps the live length of an enclosing callee-saved pointer by 1 (e.g. 26 -> 27) and changes `global.c` priority tie-breaking (`allocno_compare`), while adding one unused 4-byte stack slot if a local array was oversized. Case: Tarzan `func_80244834` (225 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 60 -> 18 (all 12 `$s1`/`$s2` regalloc rows fixed; resizing oversized `sp18[6]` to `Vec3i`-sized `sp18[3]` reaches 0).",
+  "families": [
+    "paired_halfword_externs_as_word_table"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+s16[ \\t]+(?P<hi>D_(?P<a>[0-9A-Fa-f]{8}))\\[\\s*\\][ \\t]*;[ \\t]*\\n[ \\t]*extern[ \\t]+s16[ \\t]+(?P<lo>D_(?P<b>[0-9A-Fa-f]{8}))\\[\\s*\\][ \\t]*;",
+      "where": [
+        {
+          "number_holds": "hex(b) == hex(a) + 2 && hex(a) % 4 == 0"
+        },
+        {
+          "asm_matches": "%lo\\({hi}\\)"
+        },
+        {
+          "asm_matches": "%lo\\({lo}\\)"
+        }
+      ],
+      "replace": "{lead}extern s32 {hi}[];"
+    },
+    {
+      "in": "body",
+      "match": "@SAME:lo@\\[\\s*(?P<idx_lo>@PARENS@|@IDENT@|\\d+)\\s*\\*\\s*2\\s*\\]",
+      "replace": "(s16)({same:hi}[{idx_lo:strip}])"
+    },
+    {
+      "in": "body",
+      "match": "@SAME:hi@\\[\\s*(?P<idx_hi>@PARENS@|@IDENT@|\\d+)\\s*\\*\\s*2\\s*\\]",
+      "replace": "(s16)({same:hi}[{idx_hi:strip}] >> 16)"
+    }
+  ],
+  "children": {
+    "all": "paired_halfword_externs_as_word_table",
+    "require_all_sites": true
+  }
+}
