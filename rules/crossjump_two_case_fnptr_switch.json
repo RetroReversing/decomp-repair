@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "crossjump_two_case_fnptr_switch",
+  "description": "When m2c drafts two sibling two-case `!=` ladders sharing a cross-jumped indirect state-transition tail (`if (c1) { if (x != A) { if (x != B) { DEF1 } fn = fB1; v = vB1; goto L; } fn = fA1; v = vA1; goto L; } if (c2) { if (x != A) { v = vD2; if (x != B) { fn = fD2; } else { fn = fB2; v = vB2; } } else { fn = fA2; v = vA2; } L: cur = v; prev = cur; fn(fn); return R; }`), rewrite both ladders as `switch (x)` with `prev = cur; cur = K; ((void (*)(void))f)();` in each arm, restoring the pre-store read of `cur`, dropping the spurious self-argument on `fn`, and dropping `fn`/`v` when unused. On tarzan `tryPlayerHurtReaction` (95 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), takes m2c's draft 4425 -> 500 in one step; `extern_fn_ptr_self_arg_drop` (315) and `shared_return` (0) then close it to byte-identical.",
+  "families": [
+    "crossjump_two_case_fnptr_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    },
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<h1_kw>if[ \\t]*@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<i2>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<sw>@IDENT@)[ \\t]*!=[ \\t]*(?P<c1>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<i3>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=sw)[ \\t]*!=[ \\t]*(?P<c2>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<def1>@BODY@)(?P=i3)\\}[ \\t]*\\n(?P=i3)(?P<fn>@IDENT@)[ \\t]*=[ \\t]*(?P<fb1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i3)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<vb1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i3)goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n(?P=i2)\\}[ \\t]*\\n(?P=i2)(?P=fn)[ \\t]*=[ \\t]*(?P<fa1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i2)(?P=v)[ \\t]*=[ \\t]*(?P<va1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i2)goto[ \\t]+(?P=lbl);[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<h2_kw>if[ \\t]*@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P=i2)if[ \\t]*\\([ \\t]*(?P=sw)[ \\t]*!=[ \\t]*(?P=c1)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P=i3)(?P=v)[ \\t]*=[ \\t]*(?P<vd2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i3)if[ \\t]*\\([ \\t]*(?P=sw)[ \\t]*!=[ \\t]*(?P=c2)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=fn)[ \\t]*=[ \\t]*(?P<fd2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i3)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=fn)[ \\t]*=[ \\t]*(?P<fb2>[^;{}\\n=]+?);[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<vb2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i3)\\}[ \\t]*\\n(?P=i2)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=i3)(?P=fn)[ \\t]*=[ \\t]*(?P<fa2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i3)(?P=v)[ \\t]*=[ \\t]*(?P<va2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i2)\\}[ \\t]*\\n(?P=lbl):[ \\t]*\\n(?P=i2)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?P=i2)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P=cur);[ \\t]*\\n(?P=i2)(?:(?P=fn)[ \\t]*\\([ \\t]*(?P=fn)?[ \\t]*\\)|\\(\\s*\\(\\s*void\\s*\\(\\s*\\*\\s*\\)\\s*\\(\\s*void\\s*\\)\\s*\\)\\s*(?P=fn)\\s*\\)\\s*\\(\\s*\\));[ \\t]*\\n(?P=i2)return[ \\t]+(?P<ret>[^;{}\\n]+?);[ \\t]*\\n(?P=i)\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "fn",
+              "cur",
+              "prev",
+              "sw"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "fn",
+            "from": [
+              "cur",
+              "prev",
+              "sw"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "prev"
+            ]
+          }
+        },
+        {
+          "asm_matches": "beq[ \\t]+(?P<r>\\$\\w+),[ \\t]*\\$\\w+,[ \\t]*\\S+[\\s\\S]*?beq[ \\t]+(?P=r),[ \\t]*\\$\\w+,[ \\t]*\\S+[\\s\\S]*?jalr[ \\t]+\\$\\w+"
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "fn"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{i}{h1_kw} {\n{i2}switch ({sw}) {\n{i2}case {c1}:\n{i3}{prev} = {cur};\n{i3}{cur} = {va1};\n{i3}((void (*)(void)){fa1})();\n{i3}break;\n{i2}case {c2}:\n{i3}{prev} = {cur};\n{i3}{cur} = {vb1};\n{i3}((void (*)(void)){fb1})();\n{i3}break;\n{i2}default:\n{def1}{i2}}\n{i2}return {ret};\n{i}}\n{i}{h2_kw} {\n{i2}switch ({sw}) {\n{i2}case {c1}:\n{i3}{prev} = {cur};\n{i3}{cur} = {va2};\n{i3}((void (*)(void)){fa2})();\n{i3}break;\n{i2}case {c2}:\n{i3}{prev} = {cur};\n{i3}{cur} = {vb2};\n{i3}((void (*)(void)){fb2})();\n{i3}break;\n{i2}default:\n{i3}{prev} = {cur};\n{i3}{cur} = {vd2};\n{i3}((void (*)(void)){fd2})();\n{i3}break;\n{i2}}\n{i2}return {ret};\n{i}}",
+      "in": "body"
+    }
+  ],
+  "children": {
+    "all": "crossjump_two_case_fnptr_switch"
+  }
+}
