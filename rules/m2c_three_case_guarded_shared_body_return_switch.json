@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_three_case_guarded_shared_body_return_switch",
+  "description": "m2c's GCC compare tree for a three-case `switch` whose cases all return one constant `R` and conditionally run a shared body reached through a label in the middle case, with `default: return D;`: `if (v != B) { if (v < LIM) { if (v != A) { return D; } if (CA) { goto L; } return R; } if (v != C) { return D; } if (CC) { goto L; } return R; } if (CB) { L: BODY } return R;`. Written back as `switch (v)` with each case running its own guarded copy of `BODY` and returning `R` directly (not `break;` before a shared `return R;`, which lets GCC cross-jump the first case's guard differently). Case: a 42-instruction N64 player speed-mode helper (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), m2c's draft 1550 -> 0 (`break;` + shared `return 1;` scored 1030).",
+  "families": [
+    "m2c_three_case_guarded_shared_body_return_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) < (?P<lim>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P<d>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*\\}\\s*if \\((?P<ca>[^;{}]+?)\\) \\{\\s*goto (?P<lbl>@IDENT@);\\s*\\}\\s*return (?P<r>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*\\}\\s*if \\((?P=v) != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P=d);\\s*\\}\\s*if \\((?P<cc>[^;{}]+?)\\) \\{\\s*goto (?P=lbl);\\s*\\}\\s*return (?P=r);\\s*\\}\\s*if \\((?P<cb>[^;{}]+?)\\) \\{\\s*(?P=lbl):\\s*(?P<body>(?:(?!\\b(?:break|return|goto)\\b)[^{}])+?)\\s*\\}\\s*return (?P=r);(?![\\s\\S]*\\bgoto\\s+(?P=lbl)\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "lim",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "lim",
+            "op": ">",
+            "than": "b"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "lim"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}    case {a}:\n{lead}        if ({ca:strip}) {\n{lead}            {body:strip}\n{lead}        }\n{lead}        return {r};\n{lead}    case {b}:\n{lead}        if ({cb:strip}) {\n{lead}            {body:strip}\n{lead}        }\n{lead}        return {r};\n{lead}    case {c}:\n{lead}        if ({cc:strip}) {\n{lead}            {body:strip}\n{lead}        }\n{lead}        return {r};\n{lead}    default:\n{lead}        return {d};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_three_case_guarded_shared_body_return_switch"
+  }
+}
