@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "kmc_s16_for_step_widen_s32",
+  "description": "A local `s16` loop variable stepped by a constant in a `for` loop header (`for (...; ...; ..., v += K)`) widened to `s32`. On KMC GCC 2.7.2 -O2, widening the stepped variable lets loop.c verify it as a biv alongside the primary counter and flips reorg's branch delay-slot fill of a null guard to `beql` with the counter increment in the slot. Case: a 227-instruction N64 actor update (gcc-2.7.2-kmc -O2), 1010 -> 710.",
+  "families": [
+    "kmc_s16_for_step_widen_s32"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)s16\\s+(?P<v>@IDENT@)\\s*;",
+      "replace": "{lead}s32 {v};"
+    },
+    {
+      "in": "body",
+      "required": true,
+      "match": "(?P<hdr>for\\s*\\([^;]*;[^;]*;[^)]*\\b@SAME:v@\\s*\\+=\\s*(?:0x[0-9A-Fa-f]+|[0-9]+))",
+      "replace": "{hdr}",
+      "present": true
+    }
+  ],
+  "children": {
+    "all": "kmc_s16_for_step_widen_s32",
+    "require_all_sites": true
+  }
+}

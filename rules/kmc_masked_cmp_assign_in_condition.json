@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "kmc_masked_cmp_assign_in_condition",
+  "description": "A local constant assigned before a masked halfword global compare (`m = K; if ((G & 0xFFFF) != m)`) written inside the condition (`if (G != (m = K))`). On KMC GCC 2.7.2, moving the assignment into the compare stops combine from dropping the zero_extendhisi2 (`andi $v0, $v1, 0xffff`). Case: a 227-instruction N64 actor update (gcc-2.7.2-kmc -O2), 1010 -> 910 alone (and 710 -> 610 combined with widening the loop's s16 angle counter to s32).",
+  "families": [
+    "kmc_masked_cmp_assign_in_condition"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "andi",
+          "arg2": "0xFFFF"
+        },
+        {
+          "op": "andi",
+          "arg2": "0xffff"
+        },
+        {
+          "op": "andi",
+          "arg2": "65535"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*\\(\\s*(?P<g>@IDENT@)\\s*&\\s*0x[Ff]{4}\\s*\\)\\s*(?P<op>!=|==)\\s*(?P=m)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "m",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({g} {op} ({m} = {k}))"
+    }
+  ],
+  "children": {
+    "all": "kmc_masked_cmp_assign_in_condition"
+  }
+}
