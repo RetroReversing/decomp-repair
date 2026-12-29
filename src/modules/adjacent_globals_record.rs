@@ -20,6 +20,10 @@
 //! `lw $a0, 0x90($v1)`) are that one's members whatever lies between them, and need neither the second load nor the
 //! store: SN GCC 2.8.1 and GCC 2.7.2 only address a global that way when it is a member of the record at the base.
 //!
+//! A record global the function takes the address of, with a scalar beside it (a list head and the message queue that
+//! locks it), is one too, though the target loads nothing twice: apart, the lock's address and the head's load are
+//! scheduled past each other. Case: a KMC GCC 2.7.2 thread entry, 120 -> 0.
+//!
 //! One child per record (at most `LIMIT`), and one with all of them when there are several.
 //!
 //! A global whose address the target forms in a register for an access at offset 0 (`addiu $a2, $a2, %lo(G); sw $v0,
@@ -79,6 +83,8 @@ struct Global {
     size: i64,
     align: i64,
     at: i64,
+    /// a record typedef of the file or its header
+    aggregate: bool,
     /// the `extern` line
     line: (usize, usize),
     /// the uses in the function, each with the text the member replaces
@@ -123,7 +129,9 @@ fn struct_layout(kind: &str, top: &[char], header: &[char]) -> Option<(i64, i64)
         align = align.max(one);
         count += 1;
     }
-    (count >= 2).then_some(((size + align - 1) / align * align, align))
+    // (one array is a record's storage, not a box)
+    let array = count == 1 && found.2[1].trim().trim_end_matches(';').ends_with(']');
+    (count >= 2 || array).then_some(((size + align - 1) / align * align, align))
 }
 
 /// The size of a member declared `kind` with `stars`, and how the record writes it before the member's name.
@@ -219,7 +227,7 @@ fn globals(clean: &[char], (from, to): (usize, usize), opening: usize, header: &
         if at % align != 0 {
             continue;
         }
-        found.push(Global { name, kind, size, align, at, line: (start, end), uses });
+        found.push(Global { name, kind, size, align, at, aggregate: aggregate.is_some(), line: (start, end), uses });
     }
     found.sort_by_key(|g| g.at);
     found
@@ -284,8 +292,8 @@ fn based<'a>(found: &'a [Global], asm: &str) -> Vec<Vec<&'a Global>> {
         .collect()
 }
 
-/// The runs of two or more neighbours, one of which the target loads twice.
-fn runs<'a>(found: &'a [Global], asm: &str) -> Vec<Vec<&'a Global>> {
+/// The runs of two or more neighbours that `wanted` takes.
+fn runs<'a>(found: &'a [Global], wanted: impl Fn(&[&Global]) -> bool) -> Vec<Vec<&'a Global>> {
     let mut out: Vec<Vec<&Global>> = vec![];
     let mut run: Vec<&Global> = vec![];
     for g in found.iter().map(Some).chain(std::iter::once(None)) {
@@ -301,7 +309,7 @@ fn runs<'a>(found: &'a [Global], asm: &str) -> Vec<Vec<&'a Global>> {
             while run.len() >= 2 && run[0].at % run.iter().map(|m| m.align).max().unwrap_or(1) != 0 {
                 run.remove(0);
             }
-            if run.len() >= 2 && run.iter().any(|m| loads(asm, &m.name) >= 2) {
+            if run.len() >= 2 && wanted(&run) {
                 out.push(std::mem::take(&mut run));
             }
             run.clear();
@@ -425,10 +433,16 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     // the stores that make the difference to neighbours: through a pointer or into an element's member
     let through = r"(?:(?:->|\]\s*\.)\s*[A-Za-z_]\w*(?:\s*\[[^\];]*\])*|\bM2C_FIELD\s*\([^;{}]*\))\s*(?:(?:[-+*/|&^%]|<<|>>)?=(?!=)|\+\+|--)";
     if !matches(through, &part.clean[part.opening..part.end], false).is_empty() {
-        for run in runs(&found, &listing) {
+        for run in runs(&found, |run| run.iter().any(|m| loads(&listing, &m.name) >= 2)) {
             if !groups.iter().flatten().any(|taken| run.iter().any(|m| m.name == taken.name)) {
                 groups.push(run);
             }
+        }
+    }
+    let addressed = |m: &Global| m.aggregate && m.uses.iter().any(|u| part.clean[..u.0].iter().rev().find(|c| !c.is_whitespace()) == Some(&'&'));
+    for run in runs(&found, |run| run.iter().any(|m| addressed(m)) && run.iter().any(|m| !m.aggregate)) {
+        if !groups.iter().flatten().any(|taken| run.iter().any(|m| m.name == taken.name)) {
+            groups.push(run);
         }
     }
     let mut chosen: Vec<Vec<Edit>> = vec![];
@@ -502,6 +516,18 @@ mod tests {
         let asm = "lui $v0, %hi(D_8001200C)\nsw $a1, %lo(D_8001200C)($v0)\nlui $v1, %hi(D_80012000)\naddiu $v1, $v1, %lo(D_80012000)\nsw $t0, 0x0($v1)\n";
         let k = kids(source, asm);
         assert!(k.iter().any(|c| c.contains("    Vec3i unk0;\n    void *unkC;\n} Record_D_80012000;") && c.contains("D_80012000.unkC = buf + 0x68;") && c.contains("D_80012000.unk0 = D_80010000;")), "{k:?}");
+    }
+
+    #[test]
+    fn a_queue_passed_by_address_takes_the_head_beside_it() {
+        // gHead 0x80012004, gLock 0x8001200C
+        let asm = "/* 1 80000000 3C108001 */  lui        $s0, %hi(gHead)\n/* 2 80000004 8E102004 */  lw         $s0, %lo(gHead)($s0)\n/* 3 80000008 3C048001 */  lui        $a0, %hi(gLock)\n/* 4 8000000C 2484200C */  addiu      $a0, $a0, %lo(gLock)\n";
+        let source = "typedef struct { u8 pad[0x18]; } Queue;\nextern Queue gLock;\nextern Node *gHead;\nvoid f(void) {\n    take(&gLock);\n    g(gHead);\n}\n";
+        let k = kids(source, asm);
+        assert_eq!(k.len(), 1, "{k:?}");
+        assert!(k[0].contains("    Node *unk0;\n    u8 pad4[0x4];\n    Queue unk8;\n} Record_gHead;\nextern Record_gHead gHead;") && k[0].contains("take(&gHead.unk8);\n    g(gHead.unk0);"), "{}", k[0]);
+        // the queue's address not taken
+        assert!(kids(&source.replace("take(&gLock)", "take(0)"), asm).is_empty());
     }
 
     #[test]
