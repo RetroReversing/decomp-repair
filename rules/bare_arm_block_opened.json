@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "bare_arm_block_opened",
+  "description": "A brace block that is the whole body of an `if` arm, `if (c) { { G |= BIT; f(a, b); } }` (a two-statement macro written with braces, or its expansion), opened: `if (c) { G |= BIT; f(a, b); }`. The block's notes take instruction numbers in GCC 2.7.2, and loop.c measures a constant's life with them: in a KMC -O2 loop of 1032 insns a 0x20000 tested and or-ed had life 12 and was moved out of the loop (then rematerialised in $t0); without the braces its life is 11 and it stays in the arm, as in the target. All such blocks together, then each alone. Blocks that declare a local are left alone.",
+  "families": [
+    "bare_arm_block_opened",
+    "bare_arm_block_opened_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "sites": [
+    {
+      "match": "(?P<open>\\)[ \\t\\n]*\\{)[ \\t\\n]*\\{(?P<body>\\s*[A-Za-z_(*][\\w.\\[\\]>\\-]*[ \\t]*(?:[-+|&^]?=[^={};]|\\()[^{};]*;\\s*[A-Za-z_(*][\\w.\\[\\]>\\-]*[ \\t]*(?:[-+|&^]?=[^={};]|\\()[^{};]*;)[ \\t\\n]*\\}(?P<close>[ \\t\\n]*\\})",
+      "replace": "{open}{body}{close}"
+    }
+  ],
+  "children": {
+    "all": "bare_arm_block_opened",
+    "each": {
+      "family": "bare_arm_block_opened_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
