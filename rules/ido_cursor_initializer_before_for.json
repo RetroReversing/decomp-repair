@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "ido_cursor_initializer_before_for",
+  "description": "Split a cursor assignment before the counted for loop that advances it, leaving the counter's zero initialization in the header. IDO can change the order of two address low halves without adding a new instruction. A preceding call statement prevents splitting the body of an unbraced control statement.",
+  "families": ["ido_cursor_initializer_before_for"],
+  "archs": ["mips"],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<call>[ \\t]*@IDENT@\\([^\\n;(){}]*\\);[ \\t]*\\n)(?P<pad>[ \\t]*)for[ \\t]*\\((?P<cursor>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*,[ \\t]*(?P<count_start>(?P<counter>@IDENT@)[ \\t]*=[ \\t]*0)(?P<tail>[ \\t]*;[ \\t]*(?P=counter)[ \\t]*(?:!=|<)[ \\t]*(?:[0-9]+|@IDENT@)[ \\t]*;[ \\t]*(?P=counter)\\+\\+[ \\t]*,[ \\t]*(?P=cursor)\\+\\+[ \\t]*\\)[ \\t]*\\{)",
+      "replace": "{call}{pad}{cursor} = {base};\n{pad}for ({count_start}{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_cursor_initializer_before_for"
+  }
+}
