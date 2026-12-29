@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_branch_arg_call_into_arms",
-  "description": "m2c's reading of GCC 2.x's cross-jumped two-argument call after an `if`/`else`: each arm stores the call's second argument in a local (`var_a1 = A;` / `var_a1 = B;`), an optional delay-slot assignment (`temp_s0 = arg0 + 0x30;`) follows the join, and then `fn(arg, var_a1);`. Putting `fn(arg, A);` and `fn(arg, B);` back inside the two arms (leaving the delay-slot assignment after the `if`/`else`) lets GCC 2.7.2 cross-jump `jal fn` and place the delay-slot add in its slot. Case: `func_80025088` (53 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **680 -> 0** (and **840 -> 160** under `-O2`).",
+  "description": "m2c's reading of GCC 2.x's cross-jumped two-argument call after an `if`/`else`: each arm stores the call's second argument in a local (`var_a1 = A;` / `var_a1 = B;`), an optional delay-slot assignment (`temp_s0 = arg0 + 0x30;`) follows the join, and then `fn(arg, var_a1);`. Putting `fn(arg, A);` and `fn(arg, B);` back inside the two arms (leaving the delay-slot assignment after the `if`/`else`) lets GCC 2.7.2 cross-jump `jal fn` and place the delay-slot add in its slot. Case: `func_80025088` (53 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g`), **680 -> 0** (and **840 -> 160** under `-O2`). Also handles a single trailing assignment after `var_a1 = ...;` in either arm and a single-level call/macro expression (such as `M2C_FIELD(...)` or `p->field`) as the first argument, dropping the unused `var_a1` declaration: `tarzan` `func_80244FB8_code_80240000_1285A0` (`initSpriteActorByKind`, 154 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), **2040 -> 910** on the m2c draft, **1940 -> 810** with `spawnComponent` returning `void *`, and **1130 -> 0** with struct-typed `arg0`/`unk38`/`temp_s0`.",
   "families": [
     "m2c_branch_arg_call_into_arms"
   ],
@@ -25,6 +25,30 @@
         }
       ],
       "replace": "{ind}if ({cond}) {\n{b1}{ind}    {fn}({x}, {a1});\n{ind}} else {\n{b2}{ind}    {fn}({x}, {a2});\n{ind}}\n{mid}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<cond>[^\\n]+)\\) \\{\\n(?P<b1>[^{}]*?\\n)?(?P<bind>[ \\t]+)(?P<v>@IDENT@) = (?P<a1>[^;\\n{}]+);\\n(?P<t1>(?:[ \\t]*(?!(?P=v)\\b)[^;\\n{}]+ = [^;\\n{}]+;\\n)?)(?P=ind)\\} else \\{\\n(?P<b2>[^{}]*?\\n)?[ \\t]+(?P=v) = (?P<a2>[^;\\n{}]+);\\n(?P<t2>(?:[ \\t]*(?!(?P=v)\\b)[^;\\n{}]+ = [^;\\n{}]+;\\n)?)(?P=ind)\\}\\n(?P<mid>(?:[ \\t]*(?!(?P=v)\\b)@IDENT@ = [^;\\n{}]+;\\n)?)[ \\t]*(?P<fn>@IDENT@)\\((?P<x>@IDENT@\\([^()\\n]+\\)|[^,\\n()]+), (?P=v)\\);\\n",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "t1",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t2",
+            "word": "{v}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{ind}if ({cond}) {\n{b1}{t1}{bind}{fn}({x}, {a1});\n{ind}} else {\n{b2}{t2}{bind}{fn}({x}, {a2});\n{ind}}\n{mid}"
     }
   ],
   "children": {
