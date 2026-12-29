@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "scaled_sum_quotient_offset_block_local",
+  "description": "A scaled sum with an offset quotient, `d = (c + n / 4 + 1) * 4;`, written with the offset quotient in a block local first, `{ s32 offset = n / 4 + 1; d = (c + offset) * 4; }`. GCC 2.7.2 folds the constant onto the sum or onto `c` when the three terms are one expression (`addiu $a0, $a0, 1`), where the target adds it to the quotient and then the sum (`sra $v0, $v0, 2; addiu $v0, $v0, 1; addu $v0, $a0, $v0`). Case: a 299-instruction N64 function, KMC GCC 2.7.2 -O2: 300 -> 0, and its first draft 4425 -> 4125.",
+  "families": [
+    "scaled_sum_quotient_offset_block_local",
+    "scaled_sum_quotient_offset_block_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dest>[^\\s;={}#][^;={}\\n]*?)[ \\t]*=[ \\t]*\\((?P<base>@IDENT@)[ \\t]*\\+[ \\t]*\\(?(?P<num>@IDENT@)[ \\t]*/[ \\t]*(?P<div>\\d+)[ \\t]*\\+[ \\t]*(?P<add>\\d+)\\)?\\)[ \\t]*\\*[ \\t]*(?P<mul>\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "num",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "base",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sra (?P<q>\\$\\w+), \\$\\w+, \\w+\\naddiu (?P=q), (?P=q), (?:0x)?{add}\\naddu (?P=q), \\$\\w+, (?P=q)$"
+        }
+      ],
+      "replace": "{lead}{ s32 offset_{num} = {num} / {div} + {add}; {dest} = ({base} + offset_{num}) * {mul}; }"
+    }
+  ],
+  "children": {
+    "all": "scaled_sum_quotient_offset_block_local",
+    "each": {
+      "family": "scaled_sum_quotient_offset_block_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

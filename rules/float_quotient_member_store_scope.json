@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "float_quotient_member_store_scope",
+  "description": "A constant float quotient stored in a member, `p->aspect = 4.0f / 3.0f;`, written in a one-shot scope, as a setter macro `do { p->aspect = (value); } while (0)` leaves it. GCC 2.7.2 then keeps the constant's load below the stores before it and weighs the pointer as inside a loop, which gives it a register ahead of the other values. Case: a 299-instruction N64 function, KMC GCC 2.7.2 -O2: 1260 -> 0.",
+  "families": [
+    "float_quotient_member_store_scope",
+    "float_quotient_member_store_scope_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dest>@IDENT@->[\\w.\\[\\]]+)[ \\t]*=[ \\t]*(?P<value>\\d+\\.\\d*[fF]?[ \\t]*/[ \\t]*\\d+\\.\\d*[fF]?|\\d+\\.\\d{4,}[fF]?)[ \\t]*;[ \\t]*$",
+      "replace": "{lead}do { {dest} = {value}; } while (0);"
+    }
+  ],
+  "children": {
+    "all": "float_quotient_member_store_scope",
+    "each": {
+      "family": "float_quotient_member_store_scope_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
