@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "decomprepair-core"
-version = "0.6.1287"
+version = "0.6.1288"
 dependencies = [
  "decomprepair-engine",
 ]
