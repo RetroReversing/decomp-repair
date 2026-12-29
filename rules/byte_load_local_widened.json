@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "byte_load_local_widened",
+  "description": "A byte or halfword local set in its declaration from a load through an unsigned pointer of its own width (`u8 byte = *left++;`) and never written again, declared `s32`: the value is the same and both types promote to `int` in every expression, and the load stays `lbu`/`lhu`, but the compiler gives a word local another register (IDO 7.1 keeps a u8 compare local in $v1 where the target has $v0). An N64 string compare under IDO 7.1 -O2 -mips2: 15 -> 0.",
+  "families": [
+    "byte_load_local_widened",
+    "byte_load_local_widened_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 (?P<v>@IDENT@) = (?P<load>\\*(?P<p>@IDENT@)(?:\\+\\+)?);(?![\\s\\S]*?(?:(?<![\\w.>])(?P=v)\\s*(?:=(?!=)|\\+\\+|--|(?:[-+*/%|^]|&|<<|>>)=)|(?:\\+\\+|--)\\s*(?P=v)\\b|(?&)\\s*(?P=v)\\b|\\bsizeof\\s*\\(\\s*(?P=v)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}s32 {v} = {load};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u16 (?P<v>@IDENT@) = (?P<load>\\*(?P<p>@IDENT@)(?:\\+\\+)?);(?![\\s\\S]*?(?:(?<![\\w.>])(?P=v)\\s*(?:=(?!=)|\\+\\+|--|(?:[-+*/%|^]|&|<<|>>)=)|(?:\\+\\+|--)\\s*(?P=v)\\b|(?&)\\s*(?P=v)\\b|\\bsizeof\\s*\\(\\s*(?P=v)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u16 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}s32 {v} = {load};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u8 (?P<v>@IDENT@) = (?P<load>(?P<p>@IDENT@)\\[@IDENT@\\]);(?![\\s\\S]*?(?:(?<![\\w.>])(?P=v)\\s*(?:=(?!=)|\\+\\+|--|(?:[-+*/%|^]|&|<<|>>)=)|(?:\\+\\+|--)\\s*(?P=v)\\b|(?&)\\s*(?P=v)\\b|\\bsizeof\\s*\\(\\s*(?P=v)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}s32 {v} = {load};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)u16 (?P<v>@IDENT@) = (?P<load>(?P<p>@IDENT@)\\[@IDENT@\\]);(?![\\s\\S]*?(?:(?<![\\w.>])(?P=v)\\s*(?:=(?!=)|\\+\\+|--|(?:[-+*/%|^]|&|<<|>>)=)|(?:\\+\\+|--)\\s*(?P=v)\\b|(?&)\\s*(?P=v)\\b|\\bsizeof\\s*\\(\\s*(?P=v)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u16 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}s32 {v} = {load};"
+    }
+  ],
+  "children": {
+    "all": "byte_load_local_widened",
+    "each": {
+      "family": "byte_load_local_widened_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
