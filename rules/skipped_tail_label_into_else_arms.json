@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "skipped_tail_label_into_else_arms",
+  "description": "Two nested tests whose inner arm jumps over the common tail, `if (a) { ..; if (b) { ..; goto L; } } TAIL L: S`, written with the tail in both `else` arms and no label: `if (a) { ..; if (b) { .. } else { TAIL } } else { TAIL } S`. GCC 2.7.2 merges the two tails again after allocation, but counts both copies' references first, so a base address the tail reads outranks a call's result for the first saved register. Case: a Nintendo 64 racing game's allocator that frees least-used nodes until a block fits (KMC GCC 2.7.2 -O2 -mips3, 180 instructions): `$s1`/`$s2` exchanged through the whole function, 75 -> 0.",
+  "families": [
+    "skipped_tail_label_into_else_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^[ \\t]*goto\\s+(?P<l>@IDENT@)\\s*;\\s*\\n(?P<i1>[ \\t]*)\\}[ \\t]*\\n(?P<i2>[ \\t]*)\\}[ \\t]*\\n(?P<tail>[^{}:]*;[ \\t]*\\n)[ \\t]*(?P=l)[ \\t]*:[ \\t]*\\n",
+      "replace": "{i1}} else {\n{tail}{i1}}\n{i2}} else {\n{tail}{i2}}\n"
+    }
+  ],
+  "children": {
+    "all": "skipped_tail_label_into_else_arms"
+  }
+}
