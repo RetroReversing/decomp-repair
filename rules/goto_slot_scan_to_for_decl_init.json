@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "goto_slot_scan_to_for_decl_init",
+  "description": "m2c's goto loop that looks for a slot (`p = table; i = 0; loop: if (*p != v) { i += 1; p += k; if (i >= n) return none; goto loop; } return p;`) as a `for` with the pointer set where it is declared and both steps in the header. The same reads in the same order (`n` is at least 1). Case: GCC 2.7.2 KMC -O2, two registers exchanged, 40 -> 0.",
+  "families": [
+    "goto_slot_scan_to_for_decl_init"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 302,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<base>&?D_\\w+(?:\\[0\\])?);\\n[ \\t]*(?P<i>@IDENT@) = 0;\\n(?P<l>@IDENT@):\\n[ \\t]*if \\(\\*(?P=p) != (?P<v>\\w+)\\) \\{\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=p) \\+= (?P<k>\\w+);\\n[ \\t]*if \\((?P=i) >= (?P<n>[1-9]\\w*|0x[1-9A-Fa-f]\\w*)\\) \\{\\n[ \\t]*return (?P<none>\\w+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n[ \\t]*return (?P=p);",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "(?<=\\*)[ \\t]*{p};",
+          "replace": "{p} = {base};"
+        }
+      ],
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=(]"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++, {p} += {k}) {\n{lead}    if (*{p} == {v}) {\n{lead}        return {p};\n{lead}    }\n{lead}}\n{lead}return {none};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*(?P<p>@IDENT@) = (?P<base>&?D_\\w+(?:\\[0\\])?);\\n(?P<l>@IDENT@):\\n[ \\t]*if \\(\\*(?P=p) != (?P<v>\\w+)\\) \\{\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=p) \\+= (?P<k>\\w+);\\n[ \\t]*if \\((?P=i) >= (?P<n>[1-9]\\w*|0x[1-9A-Fa-f]\\w*)\\) \\{\\n[ \\t]*return (?P<none>\\w+);\\n[ \\t]*\\}\\n[ \\t]*goto (?P=l);\\n[ \\t]*\\}\\n[ \\t]*return (?P=p);",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "(?<=\\*)[ \\t]*{p};",
+          "replace": "{p} = {base};"
+        }
+      ],
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=(]"
+          }
+        }
+      ],
+      "replace": "{lead}for ({i} = 0; {i} < {n}; {i}++, {p} += {k}) {\n{lead}    if (*{p} == {v}) {\n{lead}        return {p};\n{lead}    }\n{lead}}\n{lead}return {none};"
+    }
+  ],
+  "children": {
+    "all": "goto_slot_scan_to_for_decl_init"
+  }
+}
