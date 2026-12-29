@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "abs_ternary_call",
+  "description": "Rewrites `v = x < 0 ? -x : x;` (or parenthesized `(x < 0) ? -x : x`) as `v = abs(x);` with an `int abs(int);` prototype when the target emits `bgez; move/addu; negu` (`abssi2`). On KMC GCC 2.7.2 `-O2`, the ternary emits `negu $dst, $src` while `abs()` emits `abssi2` (`negu $dst, $dst`). Case: tarzan `func_80163430` (374 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `95 -> 85` alone, `100 -> 0` with `dx`-before-`dy`, `dy = ~dy + 1; dy >>= 4;`, and reusing `dx` for `step`.",
+  "families": [
+    "abs_ternary_call",
+    "abs_ternary_call_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 141,
+  "gate": [
+    {
+      "asm_has": [
+        "bgez",
+        "negu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*\\(?[ \\t]*(?P<x>@IDENT@)[ \\t]*<[ \\t]*0[ \\t]*\\)?[ \\t]*\\?[ \\t]*-(?P=x)[ \\t]*:[ \\t]*(?P=x)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "bgez[ \\t]+\\$[a-z0-9]+,[^\\n]+\\n[ \\t]*(?:addu[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*\\$zero|move[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+)\\n[ \\t]*negu[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+"
+        }
+      ],
+      "replace": "{lead}{dst} = abs({x});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^[ \\t]*(?:extern[ \\t]+)?(?:int|s32)[ \\t]+abs\\s*\\(",
+    "text": "int abs(int);\n"
+  },
+  "children": {
+    "all": "abs_ternary_call",
+    "each": {
+      "family": "abs_ternary_call_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
