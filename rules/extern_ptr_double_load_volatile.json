@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "extern_ptr_double_load_volatile",
+  "description": "An extern pointer global (`extern T *G;`) that the target loads twice back-to-back with separate `lui`/`lw` pairs (`lui $a0, %hi(G); lw $a0, %lo(G)($a0); lui $v1, %hi(G); lw $v1, %lo(G)($v1)`), using either the same or distinct registers: declared `extern T * volatile G;` so cse does not merge the two loads into one. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, tarzan/func_802424E0_code_80240008 (90 insns): 275 -> 0.",
+  "families": [
+    "extern_ptr_double_load_volatile"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>extern[ \\t]+)(?P<type>(?!.*\\bvolatile\\b)[A-Za-z_][\\w \\t*]*\\*)[ \\t]*(?P<g>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r1>\\$\\w+), %hi\\({g}\\)\\nl(?:w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r1)\\)\\nlui (?P<r2>\\$\\w+), %hi\\({g}\\)\\nl(?:w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\((?P=r2)\\)$"
+        }
+      ],
+      "replace": "{lead}{type} volatile {g};"
+    }
+  ],
+  "children": {
+    "all": "extern_ptr_double_load_volatile"
+  }
+}
