@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "menu_last_row_style_fence",
+  "description": "A text menu drawn as a run of colour-setter and draw calls, one pair per row, the row's colour from a byte table (`setStyle(F, c[4][0], c[4][1], c[4][2], 0, 0, 0); draw(.., \"..\"); .. setStyle(F, c[5][0], c[5][1], c[5][2], r, g, b); draw(..); }`), whose last setter also takes locals. An empty `do { } while (0);` goes in front of that last setter. The locals' stack stores make GCC 2.7.2's first scheduler load the font global after the first of them (rank_for_schedule prefers what does not depend on the insn it placed last), while the target loads it first, as in every other row: the loop note makes the first insn after it a barrier (sched.c). It changes nothing the program does. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 698-instruction N64 pause menu: 120 -> 0 as the only edit left.",
+  "families": [
+    "menu_last_row_style_fence"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<=;\\n)(?<!while \\(0\\);\\n)(?P<lead>[ \\t]*)(?P<call>(?P<f>@IDENT@)\\((?P<font>[^;,()]+), (?P<c>@IDENT@)\\[(?P<k>\\w+)\\]\\[0\\], (?P=c)\\[(?P=k)\\]\\[1\\], (?P=c)\\[(?P=k)\\]\\[2\\], @IDENT@, @IDENT@, @IDENT@\\);\\s*@IDENT@\\([^;{}]*\\);\\s*\\}\\s*)$(?![\\s\\S])",
+      "replace": "{lead}do {\n{lead}} while (0);\n{lead}{call}"
+    }
+  ],
+  "children": {
+    "all": "menu_last_row_style_fence"
+  }
+}
