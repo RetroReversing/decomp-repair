@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "flag_ternary_toggle_to_mask_test_xor",
+  "description": "A one-bit flag read into a local and inverted for one mode, tested by a ternary (`m = (p->flags & BIT) != 0; if (C ? m ^ 1 : m)`), written as the exclusive or it came from, without the local: `if (((p->flags & BIT) != 0) ^ (C))`. GCC 2.7.2 expands the exclusive or of two tests in a condition as one jump per arm and keeps `xori R, bit, 1; beqz R` in the inverted arm, where the ternary folds that test to `beq bit, 1`.",
+  "families": [
+    "flag_ternary_toggle_to_mask_test_xor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<flag>@IDENT@)\\s*=\\s*\\(\\s*(?P<obj>@IDENT@(?:->|\\.)@IDENT@)\\s*&\\s*(?P<mask>0[xX][0-9A-Fa-f]+)\\s*\\)\\s*!=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<cond>\\([^;{}?:&|]*(?:&\\s*0[xX][0-9A-Fa-f]+\\s*\\))?\\s*[=!]=\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\)|[^;{}?:&|=!<>]*\\([^;{}?:&|()]*&\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*[=!]=\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\?\\s*(?P=flag)\\s*\\^\\s*1\\s*:\\s*(?P=flag)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "flag",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ((({obj} & {mask}) != 0) ^ ({cond:strip}))"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<flag>@IDENT@)\\s*=\\s*\\(\\s*(?P<obj>@IDENT@(?:->|\\.)@IDENT@)\\s*&\\s*(?P<mask>0[xX][0-9A-Fa-f]+)\\s*\\)\\s*!=\\s*0\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P<cond>\\([^;{}?:&|]*(?:&\\s*0[xX][0-9A-Fa-f]+\\s*\\))?\\s*[=!]=\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\)|[^;{}?:&|=!<>]*\\([^;{}?:&|()]*&\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*[=!]=\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\?\\s*!\\s*(?P=flag)\\s*:\\s*(?P=flag)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "flag",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ((({obj} & {mask}) != 0) ^ ({cond:strip}))"
+    }
+  ],
+  "children": {
+    "all": "flag_ternary_toggle_to_mask_test_xor"
+  }
+}
