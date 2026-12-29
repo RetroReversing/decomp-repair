@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "bogus_local_label_tail_call_to_shared_store",
+  "families": [
+    "bogus_local_label_tail_call_to_shared_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "description": "Replaces a misread tail-call `func_<ADDR>((void *)(BASE)); return;` right before a store `*(TYPE *)(BASE2 + OFF) = VAL;` when the target assembly actually jumps to a local branch label `.L<ADDR>` (not a `jal func_<ADDR>`), selecting the base pointer into a shared `char *` local and performing the store once after the branch so the compiler keeps the shared tail and offset split. Case: a 23-instruction N64 overlay function (`func_801B8910` in tarzan, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 710 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^;{}]+?)\\)\\s*\\{\\s*func_(?P<addr>[0-9A-Fa-f]+)\\s*\\(\\s*(?:\\([^)]*\\)\\s*)?\\((?P<base1>[^;{}]+?)\\)\\s*\\)\\s*;\\s*return\\s*;\\s*\\}\\s*\\n[ \\t]*\\*\\((?P<type>[^)*]+\\*)\\)\\s*\\((?P<base2>[^;{}]+)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*(?P<val>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "asm_matches": "j \\.L{addr}(?:_|\\b)"
+        }
+      ],
+      "declare": "char *__tail_ptr;",
+      "replace": "{lead}if ({cond:strip}) {\n{lead}    __tail_ptr = (char *)({base1:strip});\n{lead}} else {\n{lead}    __tail_ptr = (char *)({base2:strip});\n{lead}}\n{lead}*({type:strip})(__tail_ptr + {off}) = {val:strip};"
+    }
+  ],
+  "children": {
+    "all": "bogus_local_label_tail_call_to_shared_store"
+  }
+}
