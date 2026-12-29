@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_guarded_list_drain_reload_cursor",
+  "description": "m2c's draft of a loop that drains a circular list with a global sentinel head, `t = G; if (t != &G) { do { BODY(t) } while (G != &G); }`, never reloads the cursor (the target reloads it into the same saved register at the bottom, `lw $s0, 0($s1); bne $s0, $s1`): a wrong program. Written as the loop it came from, `while ((t = G) != &G) { BODY }`, the condition assigning the cursor. Case: N64 Golden Nugget 64 `func_8001A0F4` (23 instructions, ido-7.1 -O2 -g3): the saved best with a base-pointer local stuck at 20 (`$t6` for the reload, `$v0` for the address); the m2c draft rewritten this way: 0.",
+  "families": [
+    "m2c_guarded_list_drain_reload_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 169,
+  "gate": [
+    {
+      "asm_has": [
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=t)\\s*!=\\s*&(?P=g)\\s*\\)\\s*\\{\\s*\\n[ \\t]*do\\s*\\{\\s*\\n(?P<body>[\\s\\S]*?)\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=g)\\s*!=\\s*&(?P=g)\\s*\\)\\s*;\\s*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}while (({t} = {g}) != &{g}) {\n{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_guarded_list_drain_reload_cursor"
+  }
+}
