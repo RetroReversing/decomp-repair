@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_far_literal_address_as_record_member",
+  "description": "A halfword, byte or word at a literal work-RAM address, `*(s16 *)0x03003432 = v;`, where the target never loads that address but adds two pool words up to it (`ldr r1, =0x03002BA0; ..; ldr r3, =0x00000892; adds r1, r1, r3; strh r0, [r1]`): a member past the store's reach of the record at the first word, `extern struct { u8 before[0x892]; s16 at_0x892; } D_03002BA0;`. agbcc keeps a symbol's address and a far member's offset apart and folds a literal address into one pool word, so the draft is two instructions short there and every pool load after it reads another place. thumb_literal_address_records_as_typed_externs does this only when the C still writes the sum. Case: a 220-instruction GBA function (agbcc -mthumb-interwork -O2, a typed rewrite with this one address left literal): 5420 -> 0.",
+  "families": [
+    "thumb_far_literal_address_as_record_member"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<t>u16|s16|u8|s8|u32|s32)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6})(?![0-9A-Fa-f])",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*(?i:(?:0x|D_){a})\\b)[\\s\\S]"
+        },
+        {
+          "asm_matches": "^\\s*ldr (?P<r>r[0-7]), \\S+ @ =0x(?P<b>0[23][0-9A-F]{6})$[^:]*?^\\s*ldr (?P<s>r[0-7]), \\S+ @ =0x0000(?P<o>[0-9A-F]{4})$\\n(?:[^\\n:]*\\n)?\\s*adds r[0-7], (?:(?P=r), (?P=s)|(?P=s), (?P=r))$",
+          "holds": "hex(a) == hex(b) + hex(o)"
+        }
+      ],
+      "declare_above": "extern struct { u8 before[0x{asm:o}]; {t} at_0x{asm:o}; } D_{asm:b};",
+      "replace": "D_{asm:b}.at_0x{asm:o}"
+    }
+  ],
+  "children": {
+    "all": "thumb_far_literal_address_as_record_member"
+  }
+}
