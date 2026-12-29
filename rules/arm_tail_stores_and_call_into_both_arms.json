@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "arm_tail_stores_and_call_into_both_arms",
+  "description": "Duplicates a run of 1 to 6 assignment statements (including cast-dereference stores) followed by a call statement immediately after an `if (...) { ... } else { ... }` into both arms, when neither arm contains `return`/`break`/`continue`/`goto` and the `if`/`else` is followed by the block's closing brace. Under KMC GCC 2.7.2 -O2, GCC cross-jumps the shared tail after register allocation, so putting the tail in both arms avoids reloading a base pointer after a branch join store (tarzan `func_801AABC8` -> `updatePlayerUpAction`, 50 insns, 440 -> 0 byte-identical alongside `static inline s32 tryPlayerMode16(void)`). Complements `arm_store_tail_run_into_both_arms` (which handles 1-store arms and 2-6 simple stores with no trailing call) and `duplicate_tail_call_into_if_else_arms` (which handles a single trailing call with no preceding stores).",
+  "families": [
+    "arm_tail_stores_and_call_into_both_arms",
+    "arm_tail_stores_and_call_into_both_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<i>[ \\t]+)(?P<head>if\\s*@PARENS@\\s*\\{)[ \\t]*\\n(?P<b1>(?:(?!\\b(?:return|break|continue|goto)\\b)[^{}])+?)\\n(?P=i)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b2>(?:(?!\\b(?:return|break|continue|goto)\\b)[^{}])+?)\\n(?P=i)\\}[ \\t]*\\n(?P<t>[ \\t]*[^;{}\\n=]*[^=!<>+\\-*/%&|^~\\s][ \\t]*=[ \\t]*[^=][^;{}\\n]*;[ \\t]*\\n(?:[ \\t]*[^;{}\\n=]*[^=!<>+\\-*/%&|^~\\s][ \\t]*=[ \\t]*[^=][^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n=]*[^=!<>+\\-*/%&|^~\\s][ \\t]*=[ \\t]*[^=][^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n=]*[^=!<>+\\-*/%&|^~\\s][ \\t]*=[ \\t]*[^=][^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n=]*[^=!<>+\\-*/%&|^~\\s][ \\t]*=[ \\t]*[^=][^;{}\\n]*;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n=]*[^=!<>+\\-*/%&|^~\\s][ \\t]*=[ \\t]*[^=][^;{}\\n]*;[ \\t]*\\n)?)(?P<call>[ \\t]*@IDENT@\\s*@PARENS@\\s*;[ \\t]*\\n)(?=[ \\t]*\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{i}{head}\n{b1}\n{t}{call}{i}} else {\n{b2}\n{t}{call}{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "arm_tail_stores_and_call_into_both_arms",
+    "each": {
+      "family": "arm_tail_stores_and_call_into_both_arms_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
