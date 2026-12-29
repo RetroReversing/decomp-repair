@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "self_relative_offset_compound_add",
+  "description": "A self-relative offset return `return (T *)((u8 *)base + base->field + K);` rewritten as `{ s32 _off = base->field; _off += (s32)base; return (T *)(_off + K); }` (and without `+ K`). GCC 2.7.2 puts `REG_POINTER` (`base`) first in `(plus:SI base off)`, tying `local-alloc.c`'s output register to `base`; staging the offset in a local and compound-adding `(s32)base` puts the offset register first so `addu` ties to the offset register instead. Case: Tarzan N64 `func_8001B3DC` (66 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 45 -> 0 (while `s32 p = o->off14 + (s32)o;` alone scored 55).",
+  "families": [
+    "self_relative_offset_compound_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)return\\s*\\(\\s*(?P<ty>[A-Za-z_][A-Za-z0-9_]*\\s*\\*)\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P=base)->(?P<field>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*;",
+      "replace": "{lead}{{\n{lead}    s32 _off = {base}->{field};\n{lead}    _off += (s32){base};\n{lead}    return ({ty})(_off + {off});\n{lead}}}"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)return\\s*\\(\\s*(?P<ty>[A-Za-z_][A-Za-z0-9_]*\\s*\\*)\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P=base)->(?P<field>@IDENT@)\\s*\\)\\s*;",
+      "replace": "{lead}{{\n{lead}    s32 _off = {base}->{field};\n{lead}    _off += (s32){base};\n{lead}    return ({ty})_off;\n{lead}}}"
+    }
+  ],
+  "children": {
+    "all": "self_relative_offset_compound_add"
+  }
+}
