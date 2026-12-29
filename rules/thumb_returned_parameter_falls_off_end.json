@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_returned_parameter_falls_off_end",
-  "description": "A function whose last statement hands back its own first parameter, cleared on one path (`if (..) { arg0 = 0; } return arg0;`, or `if (..) { return 0; } return arg0;`), written with no return on the other path. m2c invents the `return arg0;` because r0 still holds the argument there. Where the target saves the parameter at entry (`adds r4, r0, #0`) and ends `bne end; movs r0, #0; end: pop`, nothing moves the saved copy back to r0, so the original falls off the end of a non-void function: r0 is live to the exit from the first instruction, and every scratch value of the blocks around it goes to r1 and up. With `return arg0;` local-alloc gives those values r0 and the parameter is moved back at the end. The C leaves the result unset on that path as the target does; a caller that reads it reads what r0 held. Case: a 103-instruction GBA collision callback (agbcc -mthumb-interwork -O2): 230 -> 60, all 14 register rows. thumb_tested_call_result_falls_off_end is the same after a call. The second site is the plain form, one `return arg0;` at the end and no other, where the target never writes r0, calls nothing and still pops the return address into r1: a 98-instruction GBA path walker (agbcc -mthumb-interwork -O2), 810 -> 600.",
+  "description": "A function whose last statement hands back its own first parameter, cleared on one path (`if (..) { arg0 = 0; } return arg0;`, or `if (..) { return 0; } return arg0;`), written with no return on the other path. m2c invents the `return arg0;` because r0 still holds the argument there. Where the target saves the parameter at entry (`adds r4, r0, #0`) and ends `bne end; movs r0, #0; end: pop`, nothing moves the saved copy back to r0, so the original falls off the end of a non-void function: r0 is live to the exit from the first instruction, and every scratch value of the blocks around it goes to r1 and up. With `return arg0;` local-alloc gives those values r0 and the parameter is moved back at the end. The C leaves the result unset on that path as the target does; a caller that reads it reads what r0 held. Case: a 103-instruction GBA collision callback (agbcc -mthumb-interwork -O2): 230 -> 60, all 14 register rows. thumb_tested_call_result_falls_off_end is the same after a call. The second site is the plain form, one `return arg0;` at the end and no other, where the target never writes r0, calls nothing and still pops the return address into r1: a 98-instruction GBA path walker (agbcc -mthumb-interwork -O2), 810 -> 600; or a leaf that never saves lr and ends `bx lr`: a 24-instruction GBA setter (same flags), 370 -> 0.",
   "families": [
     "thumb_returned_parameter_falls_off_end"
   ],
@@ -13,7 +13,8 @@
     {
       "asm_has": [
         "bne",
-        "beq"
+        "beq",
+        "bx"
       ]
     }
   ],
@@ -36,7 +37,7 @@
           }
         },
         {
-          "asm_matches": "\\A(?![\\s\\S]*^(?:bl|blx) )(?![\\s\\S]*^(?!cmp |str|push )\\S+ (?:\\{)?r0\\b)[\\s\\S]*^adds r[1-7], r0, #0x0+\\n[\\s\\S]*^pop \\{r1\\}\\nbx r1$"
+          "asm_matches": "\\A(?![\\s\\S]*^(?:bl|blx) )(?![\\s\\S]*^(?!cmp |str|push )\\S+ (?:\\{)?r0\\b)[\\s\\S]*^adds r[1-7], r0, #0x0+\\n[\\s\\S]*^(?:pop \\{r1\\}\\nbx r1|bx lr)$"
         }
       ],
       "replace": "{end}"
