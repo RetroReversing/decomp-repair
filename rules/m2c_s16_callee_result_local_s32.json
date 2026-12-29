@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_s16_callee_result_local_s32",
-  "description": "An m2c `s16` local that holds the return value of an `s16`-returning callee, widened to `s32` when the target sign-extends `$v0` once into a saved register (`sll $v0, $v0, 16; sra $sN, $v0, 16`). Under KMC GCC 2.7.2 -O2, keeping the local as `s16` stores the raw `$v0` in `$sN` and re-emits `sll 16; sra 16` at every use; widening it to `s32` emits the single sign-extension at the call site. Case: `func_80245CA0_code_80240000_D1E20` (234 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 1743 -> 678 (-1065; leave-one-out from 0 is 1405).",
+  "description": "An m2c `s16` local that holds the return value of an `s16`-returning callee, widened to `s32` when the target sign-extends `$v0` once into a saved register (`sll $v0, $v0, 16; ... sra $sN, $v0, 16`, allowing up to 4 scheduled non-clobbering instructions between `sll` and `sra`, e.g. when `sra` lands in a branch delay slot). Under KMC GCC 2.7.2 -O2, keeping the local as `s16` stores the raw `$v0` in `$sN` and re-emits `sll 16; sra 16` at every use; widening it to `s32` emits the single sign-extension at the call site. Cases: `func_80245CA0_code_80240000_D1E20` (234 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 1743 -> 678 (-1065; leave-one-out from 0 is 1405); tarzan `func_80242060_code_80240000_112060` (148 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), leave-one-out 960 -> 0.",
   "families": [
     "m2c_s16_callee_result_local_s32"
   ],
@@ -30,7 +30,7 @@
           }
         },
         {
-          "asm_matches": "^jal {f}\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll \\$v0, \\$v0, 16\\nsra \\$s\\d, \\$v0, 16$"
+          "asm_matches": "^jal {f}\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll \\$v0, \\$v0, 16\\n(?:(?!jal\\b|[^\\n]*\\$v0,)[^\\n]*\\n)?(?:(?!jal\\b|[^\\n]*\\$v0,)[^\\n]*\\n)?(?:(?!jal\\b|[^\\n]*\\$v0,)[^\\n]*\\n)?(?:(?!jal\\b|[^\\n]*\\$v0,)[^\\n]*\\n)?sra \\$s\\d, \\$v0, 16$"
         }
       ],
       "replace": "{lead}{v} = {f}({a});",
