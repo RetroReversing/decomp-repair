@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "guarded_counted_walk_sum_indexed_for",
+  "families": [
+    "guarded_counted_walk_sum_indexed_for",
+    "guarded_counted_walk_sum_indexed_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<guard>[^;{}&|]+?)\\s*&&\\s*\\(?\\s*0\\s*<\\s*(?P<count>@IDENT@)\\s*\\)?\\s*\\)\\s*\\{\\s*(?:s32|int)\\s+(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<p>@IDENT@)\\s*=\\s*(?P<base>[^;{}]+?)\\s*;\\s*do\\s*\\{\\s*(?P<sum>@IDENT@)\\s*\\+=\\s*\\*\\s*(?P=p)\\s*;\\s*(?P=p)\\s*\\+\\+\\s*;\\s*(?P=i)\\s*\\+\\+\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P=count)\\s*\\)\\s*;\\s*\\}",
+      "where": [
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{lead}if ({guard}) {{\n{lead}    int {i};\n{lead}    for ({i} = 0; {i} < {count}; {i}++)\n{lead}        {sum} += ({base})[{i}];\n{lead}}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_counted_walk_sum_indexed_for",
+    "each": {
+      "family": "guarded_counted_walk_sum_indexed_for_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
