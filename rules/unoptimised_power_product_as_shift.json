@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "unoptimised_power_product_as_shift",
+  "description": "In an unoptimised build (-O0, the target copies $sp into $fp) a doubled or multiplied-by-a-power-of-two value written `x = n * 2;` (`* 4`, `* 8`, `* 16`) as the left shift `x = n << 1;`: GCC 2.8 -O0 adds a `move` for the product that the shift does not. south-park-chef-s-l bitReversePermute (SN 2.8.1 -O0): 142 -> 32 alone, then 0 with the library's relational mirror.",
+  "families": ["unoptimised_power_product_as_shift", "unoptimised_power_product_as_shift_one"],
+  "archs": ["mips"],
+  "order": 700,
+  "gate": [{"asm_has": [{"op": ["addu", "move"], "arg0": "$fp", "arg1": "$sp"}]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*\\*\\s*2\\s*;",
+      "where": [{"asm_matches": "sll\\s+\\$\\w+,\\s*\\$\\w+,\\s*1\\b"}, {"declared_type": {"group": "x", "kind": "integer"}}],
+      "replace": "{lead}{lhs} = {x} << 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*\\*\\s*4\\s*;",
+      "where": [{"asm_matches": "sll\\s+\\$\\w+,\\s*\\$\\w+,\\s*2\\b"}, {"declared_type": {"group": "x", "kind": "integer"}}],
+      "replace": "{lead}{lhs} = {x} << 2;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*\\*\\s*8\\s*;",
+      "where": [{"asm_matches": "sll\\s+\\$\\w+,\\s*\\$\\w+,\\s*3\\b"}, {"declared_type": {"group": "x", "kind": "integer"}}],
+      "replace": "{lead}{lhs} = {x} << 3;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*(?P<x>@IDENT@)\\s*\\*\\s*16\\s*;",
+      "where": [{"asm_matches": "sll\\s+\\$\\w+,\\s*\\$\\w+,\\s*4\\b"}, {"declared_type": {"group": "x", "kind": "integer"}}],
+      "replace": "{lead}{lhs} = {x} << 4;"
+    }
+  ],
+  "children": {"all": "unoptimised_power_product_as_shift", "each": {"family": "unoptimised_power_product_as_shift_one", "when_sites_over": 1, "max": 4}}
+}

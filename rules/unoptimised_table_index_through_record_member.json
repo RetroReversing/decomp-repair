@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "unoptimised_table_index_through_record_member",
+  "description": "In an unoptimised build (-O0), a table subscripted by an element of a pointer, `T[p[i]]`, where the target loads the pointer before the index (`lw $v1, p; lh $a0, i`): read the element as a record's array member, `T[((struct { __typeof__(*p) e[1]; } *) p)->e[i]]`. south-park-chef-s-l func_8011D4BC (SN 2.8.1 -O0): 315 -> 100, then 0 with the library's counted_for_to_while.",
+  "families": ["unoptimised_table_index_through_record_member", "unoptimised_table_index_through_record_member_one"],
+  "archs": ["mips"],
+  "order": 701,
+  "gate": [{"asm_has": [{"op": ["addu", "move"], "arg0": "$fp", "arg1": "$sp"}]}],
+  "sites": [
+    {
+      "match": "(?P<t>\\b@IDENT@)\\[(?P<p>@IDENT@)\\[(?P<i>@IDENT@)\\]\\]",
+      "where": [{"declared_as": {"group": "p", "type": "[\\w ]+ \\*"}}],
+      "replace": "{t}[((struct { __typeof__(*{p}) e[1]; } *) {p})->e[{i}]]"
+    }
+  ],
+  "children": {"all": "unoptimised_table_index_through_record_member", "each": {"family": "unoptimised_table_index_through_record_member_one", "when_sites_over": 1, "max": 6}}
+}
