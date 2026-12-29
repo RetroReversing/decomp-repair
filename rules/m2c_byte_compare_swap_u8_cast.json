@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_byte_compare_swap_u8_cast",
+  "description": "An equality test `if (tmp != M2C_FIELD(p, u8 *, off))` where `tmp` is an `s32` local holding an earlier `lbu` and the target loads `tmp` first, then `lbu $rb, off(...)`, and branches with the second load first (`beq $rb, $ra`). Swapping the operands alone (`M2C_FIELD(p, u8 *, off) != tmp`) flips the load order too (120), while writing `if (M2C_FIELD(p, u8 *, off) != (u8)tmp)` keeps the load order and flips the branch operands. KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2`), Space Invaders `func_8001DE44` (152 instructions): 5 -> 0.",
+  "families": [
+    "m2c_byte_compare_swap_u8_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "bne",
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if \\(\\s*(?P<lhs>@IDENT@)\\s*(?P<op>!=|==)\\s*(?P<rhs>M2C_FIELD\\([^;{}]+?,\\s*u8\\s*\\*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\))\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "lhs",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<ra>\\$\\w+), [^\\n]+\\nlbu (?P<rb>\\$\\w+), (?i:{off})\\(\\$\\w+\\)\\n(?:beq|bne)l? (?P=rb), (?P=ra), "
+        }
+      ],
+      "replace": "if ({rhs} {op} (u8){lhs})"
+    },
+    {
+      "match": "if \\(\\s*(?P<lhs>@IDENT@)\\s*(?P<op>!=|==)\\s*(?P<rhs>\\*\\(\\s*u8\\s*\\*\\)\\s*\\(\\s*\\(\\s*s8\\s*\\*\\)\\s*[^;{}]+?\\s*\\+\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\s*\\))\\s*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "lhs",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<ra>\\$\\w+), [^\\n]+\\nlbu (?P<rb>\\$\\w+), (?i:{off})\\(\\$\\w+\\)\\n(?:beq|bne)l? (?P=rb), (?P=ra), "
+        }
+      ],
+      "replace": "if ({rhs} {op} (u8){lhs})"
+    }
+  ],
+  "children": {
+    "all": "m2c_byte_compare_swap_u8_cast"
+  }
+}
