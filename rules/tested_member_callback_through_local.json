@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "tested_member_callback_through_local",
+  "description": "A member function pointer tested and then called across a store, where the target calls the word it tested without loading it again, is loaded once into a fresh local of the member's type.",
+  "families": [
+    "tested_member_callback_through_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<e>(?P<obj>@IDENT@)->(?P<m>@IDENT@))[ \\t]*!=[ \\t]*(?P<null>NULL|0)[ \\t]*\\)[ \\t]*\\{(?P<mid>(?:\\n[^\\n{}]*;)?(?:\\n[^\\n{}]*;)?(?:\\n[^\\n{}]*;)?\\n[ \\t]*(?:\\*[ \\t]*|@IDENT@->)[^;{}\\n=]*=(?!=)[^;{}\\n]*;(?:\\n[^\\n{}]*;)?(?:\\n[^\\n{}]*;)?\\n[ \\t]*(?:@IDENT@[ \\t]*=[ \\t]*)?)(?P=e)[ \\t]*\\(",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{obj}"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), \\w+\\(\\$\\w+\\)\\nbeqz (?P=r), [^\\n]*\\n(?:(?!jal|lw (?P=r),|addu (?P=r),|addiu (?P=r),|move (?P=r),)[\\s\\S])*?^s[bhw] (?:(?!jal|lw (?P=r),|addu (?P=r),|addiu (?P=r),|move (?P=r),)[\\s\\S])*?^jalr (?P=r)$"
+        }
+      ],
+      "declare": "__typeof__({e}) {obj}_{m}_hook;",
+      "replace": "{lead}{obj}_{m}_hook = {e};\n{lead}if ({obj}_{m}_hook != {null}) {{mid}{obj}_{m}_hook("
+    }
+  ],
+  "children": {
+    "all": "tested_member_callback_through_local",
+    "each": {
+      "family": "tested_member_callback_through_local",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
