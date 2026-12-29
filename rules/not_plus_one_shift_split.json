@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "not_plus_one_shift_split",
+  "description": "Splits `dst = (~src + 1) >> K; if (dst == 0)` into `src = ~src + 1; src >>= K; if (src == 0)` when the target emits `nor; addiu 1; sra` into the same register. On KMC GCC 2.7.2 `-O2`, computing `(~src + 1) >> K` in one expression puts the `addiu 1` result in a fresh temporary instead of reusing `src`'s register. Case: tarzan `func_80163430` (374 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `15 -> 0` together with `abs()`, `dx`-before-`dy`, and reusing `dx` for `step`.",
+  "families": [
+    "not_plus_one_shift_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 145,
+  "gate": [
+    {
+      "asm_has": [
+        "nor",
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*~(?P<src>@IDENT@)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*>>[ \\t]*(?P<sh>0x[0-9a-fA-F]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=dst)[ \\t]*(?P<op>==|!=)[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "src",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "nor[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$zero,[ \\t]*\\$(?P<reg>[a-z0-9]+)\\n[ \\t]*addiu[ \\t]+\\$(?P=reg),[ \\t]*\\$[a-z0-9]+,[ \\t]*(?:0x)?1\\n[ \\t]*sra[ \\t]+\\$(?P=reg),[ \\t]*\\$(?P=reg),[ \\t]*"
+        }
+      ],
+      "replace": "{lead}{src} = ~{src} + 1;\n{lead}{src} >>= {sh};\n{lead2}if ({src} {op} 0)"
+    }
+  ],
+  "children": {
+    "all": "not_plus_one_shift_split"
+  }
+}
