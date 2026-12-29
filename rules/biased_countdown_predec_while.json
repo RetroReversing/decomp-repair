@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "biased_countdown_predec_while",
-  "description": "A rotated count-down whose counter starts one low without an enclosing guard, `v = E - 1; do { ...; v -= 1; [tail;] } while (v != -1);`, written as `v = E; while (--v != -1) { ... [tail;] }`. KMC GCC 2.7.2 -O2 emits no entry guard for the do-while form and can swap the counter and pointer saved registers; the pre-decrement while form emits the `addiu $s0, $s0, -1; beq $s0, -1, exit` guard and keeps -1 in a saved register for the latch. Cases: a 44-instruction N64 loop (260 -> 0) and a 52-instruction Tarzan N64 loop with trailing `a0 += 0x20;` (335 -> 0), both KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2.",
+  "description": "A rotated count-down whose counter starts one low without an enclosing guard, `v = E - 1; do { ...; v -= 1; [tail;] } while (v != -1);`, written as `v = E; while (--v != -1) { ... [tail;] }`. KMC GCC 2.7.2 -O2 emits no entry guard for the do-while form and can swap the counter and pointer saved registers; the pre-decrement while form emits the `addiu $s0, $s0, -1; beq $s0, -1, exit` guard and keeps -1 in a saved register for the latch. Cases: a 44-instruction N64 loop (260 -> 0) and a 52-instruction Tarzan N64 loop with trailing `a0 += 0x20;` (335 -> 0), both KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2. The guarded forms are the same loop as m2c leaves it: `v = E - 1; if (E != 0) { do { ... v -= 1; ... } while (v != -1); }` on a word parameter or local becomes `while (--E != -1)`, and a count tested against its wrap through a masked word (`t = n - 1; n = t; s = t & 0xFFFF; if (s != 0xFFFF) { do { .. } while (s != 0xFFFF); }`, or 0xFF) becomes `while (--n != 0xFFFF)` with `n` a u16 (or u8). The pre-decrement form also gives the 8-byte leaf frame a search had faked with `u8 __repair_frame[8]`, so that pad goes in the same child. Case: a 58-instruction N64 record reader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 35 -> 0.",
   "families": [
     "biased_countdown_predec_while"
   ],
@@ -38,7 +38,8 @@
             "li"
           ],
           "arg1": "-0x1"
-        }
+        },
+        "andi"
       ]
     }
   ],
@@ -54,6 +55,78 @@
         }
       ],
       "replace": "{lead}{v} = {e:strip};{gap}{dolead}while (--{v} != -1) {\n{b}{tail}{dolead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>@IDENT@) - 1;\\n(?P<gap>(?:[^\\n{};]*;\\n)?(?:[^\\n{};]*;\\n)?(?:[^\\n{};]*;\\n)?)[ \\t]*if \\((?P=e) != 0\\) \\{\\n[ \\t]*do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|goto|(?P=v)|(?P=e))\\b)[\\s\\S])*?)[ \\t]*(?P=v) (?:-= 1|= (?P=v) - 1);\\n(?P<tail>(?:(?!\\b(?:continue|goto|(?P=v)|(?P=e))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=v) != -1\\);\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "(?:s32|int)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{gap}{lead}while (--{e} != -1) {\n{b}{tail}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<n>@IDENT@) - 1;\\n[ \\t]*(?P=n) = (?P=t);\\n[ \\t]*(?P<s>@IDENT@) = (?P=t) & 0xFFFF;\\n(?P<gap>(?:[^\\n{};]*;\\n)?(?:[^\\n{};]*;\\n)?(?:[^\\n{};]*;\\n)?)[ \\t]*if \\((?P=s) != 0xFFFF\\) \\{\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*(?P<u>@IDENT@) = (?P=n) - 1;\\n[ \\t]*(?P=n) = (?P=u);\\n[ \\t]*(?P=s) = (?P=u) & 0xFFFF;\\n(?P<b>(?:(?!\\b(?:continue|goto|(?P=n)|(?P=s))\\b)[\\s\\S])*?)[ \\t]*\\} while \\((?P=s) != 0xFFFF\\);\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<il>[ \\t]*)(?:s32|u32|int) {n}(?P<ir> = [^\\n;]*)?;",
+          "replace": "{il}u16 {n}{ir};"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "replace": "{gap}{lead}while (--{n} != 0xFFFF) {\n{b}{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<n>@IDENT@) - 1;\\n[ \\t]*(?P=n) = (?P=t);\\n[ \\t]*(?P<s>@IDENT@) = (?P=t) & 0xFF;\\n(?P<gap>(?:[^\\n{};]*;\\n)?(?:[^\\n{};]*;\\n)?(?:[^\\n{};]*;\\n)?)[ \\t]*if \\((?P=s) != 0xFF\\) \\{\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*(?P<u>@IDENT@) = (?P=n) - 1;\\n[ \\t]*(?P=n) = (?P=u);\\n[ \\t]*(?P=s) = (?P=u) & 0xFF;\\n(?P<b>(?:(?!\\b(?:continue|goto|(?P=n)|(?P=s))\\b)[\\s\\S])*?)[ \\t]*\\} while \\((?P=s) != 0xFF\\);\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^(?P<il>[ \\t]*)(?:s32|u32|int) {n}(?P<ir> = [^\\n;]*)?;",
+          "replace": "{il}u8 {n}{ir};"
+        }
+      ],
+      "drop_unused": [
+        "t",
+        "s"
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "replace": "{gap}{lead}while (--{n} != 0xFF) {\n{b}{lead}}"
+    },
+    {
+      "match": "^[ \\t]*u8 __repair_frame\\[8\\];\\n",
+      "companion": true,
+      "replace": ""
     }
   ],
   "children": {
