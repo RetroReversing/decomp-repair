@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "nested_ne_else_if_default_switch",
+  "description": "m2c/C nested two-case `!=` ladder whose inner `!=` arm is the `default` (may contain nested blocks) and whose `else` arms are `else if (cond) { ... }` or plain `else { ... }`, rewritten as `switch (E) { case A: ... break; case B: ... break; default: ... break; }`. Under KMC GCC 2.7.2 -O2, the `switch` tests both cases up front with `beq` and puts `default` last, whereas the nested `if` ladder lays the `default` body out differently. Arms containing `break` are skipped (and `continue` in `default`). Case: tarzan `func_80242060_code_80240000_112060` (148 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1260 -> 0.",
+  "families": [
+    "nested_ne_else_if_default_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beq"
+          ],
+          "argc": 3
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<e>(?:->|(?!\\w\\(|\\w \\(|&&|\\|\\|)[^;{}!=<>|\\n])+?)[ \\t]*!=[ \\t]*(?P<a>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\n(?P<m>[ \\t]+)if[ \\t]*\\((?P=e)[ \\t]*!=[ \\t]*(?P<b>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\n(?P<d>@BODY@)^(?P=m)\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P<cb>[^\\n]+)\\)[ \\t]*\\{\\n(?P<bb>@BODY@)^(?P=m)\\}\\n(?P=l)\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P<ca>[^\\n]+)\\)[ \\t]*\\{\\n(?P<ab>@BODY@)^(?P=l)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "ab",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "bb",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{l}switch ({e:strip}) {\n{l}case {a}:\n{m}if ({ca}) {\n{ab}{m}}\n{m}break;\n{l}case {b}:\n{m}if ({cb}) {\n{bb}{m}}\n{m}break;\n{l}default:\n{d}{m}break;\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<e>(?:->|(?!\\w\\(|\\w \\(|&&|\\|\\|)[^;{}!=<>|\\n])+?)[ \\t]*!=[ \\t]*(?P<a>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\n(?P<m>[ \\t]+)if[ \\t]*\\((?P=e)[ \\t]*!=[ \\t]*(?P<b>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{\\n(?P<d>@BODY@)^(?P=m)\\}[ \\t]*else[ \\t]*\\{\\n(?P<bb>@BODY@)^(?P=m)\\}\\n(?P=l)\\}[ \\t]*else[ \\t]*\\{\\n(?P<ab>@BODY@)^(?P=l)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "ab",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "bb",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "d",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{l}switch ({e:strip}) {\n{l}case {a}:\n{ab}{m}break;\n{l}case {b}:\n{bb}{m}break;\n{l}default:\n{d}{m}break;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "nested_ne_else_if_default_switch"
+  }
+}
