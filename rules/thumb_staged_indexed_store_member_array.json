@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "thumb_staged_indexed_store_member_array",
+  "description": "A store to an array inside a record whose address the draft builds step by step in one pointer (`off = i << 2; p = base; p = p + 0x10; p = p + off; *(s32 *)p = v;`), written as the member array it is (`((struct { u8 pad[0x10]; s32 e[1]; } *)base)->e[i] = v;`), so the base, the index and the sum are values of their own and the compiler builds the address in a scratch register. Only for a shift that is the element's size. GBA channel reset with two such stores, old_agbcc -O2, 76 instructions: 1135 -> 170 (the same sums written as one cast expression, `*(s32 *)(base + 0x10 + off)`, are worse: 1835), then thumb_reused_record_pointer_own_local: 0.",
+  "families": [
+    "thumb_staged_indexed_store_member_array",
+    "thumb_staged_indexed_store_member_array_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = (?P<i>@IDENT@) << 2;[ \\t]*\\n(?P=l)(?P<p>@IDENT@) = (?P<b>@IDENT@);[ \\t]*\\n(?P=l)(?P=p) = (?P=p) \\+ (?P<k>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n(?P=l)(?P=p) = (?P=p) \\+ (?P=o);[ \\t]*\\n(?P=l)\\*\\((?P<t>[us]32) \\*\\)(?P=p) = (?P<v>[^;\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        }
+      ],
+      "replace": "{l}((struct { u8 pad[{k}]; {t} e[1]; } *){b})->e[{i}] = {v};",
+      "drop_unused": [
+        "o"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = (?P<i>@IDENT@) << 1;[ \\t]*\\n(?P=l)(?P<p>@IDENT@) = (?P<b>@IDENT@);[ \\t]*\\n(?P=l)(?P=p) = (?P=p) \\+ (?P<k>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n(?P=l)(?P=p) = (?P=p) \\+ (?P=o);[ \\t]*\\n(?P=l)\\*\\((?P<t>[us]16) \\*\\)(?P=p) = (?P<v>[^;\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        }
+      ],
+      "replace": "{l}((struct { u8 pad[{k}]; {t} e[1]; } *){b})->e[{i}] = {v};",
+      "drop_unused": [
+        "o"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_staged_indexed_store_member_array",
+    "each": {
+      "family": "thumb_staged_indexed_store_member_array_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

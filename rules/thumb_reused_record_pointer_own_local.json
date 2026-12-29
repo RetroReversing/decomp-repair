@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "thumb_reused_record_pointer_own_local",
+  "description": "One byte pointer that addresses a record (`off = i8 + 0x8C; p = off + base; *(u16 *)(p + 4) = ..;`) and then, in the `if` after it, another one (`p = *gp; p = p + off;`): the first record gets a pointer of its own and its offset is written in the sum (`p_rec = base + (i8 + 0x8C);`), so the two addresses no longer share a register. GBA channel reset, old_agbcc -O2, 76 instructions: 170 -> 0 after thumb_staged_indexed_store_member_array (own local without the sum 1315, the sum alone 170).",
+  "families": [
+    "thumb_reused_record_pointer_own_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<o>@IDENT@) = (?P<a>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|[0-9]+);[ \\t]*\\n(?P=l)(?P<p>@IDENT@) = (?P=o) \\+ (?P<b>@IDENT@);[ \\t]*\\n(?P<body>[^{}]*?)(?P=l)(?P<c>if \\([^\\n]*\\) \\{[ \\t]*\\n)(?=[^{}]*?^[ \\t]*(?P=p) = )",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "b",
+              "a"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{o}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){p}\\b",
+          "replace": "{p}_rec"
+        }
+      ],
+      "declare": "u8 *{p}_rec;",
+      "replace": "{l}{p}_rec = {b} + ({a} + {k});\n{body}{l}{c}"
+    }
+  ],
+  "children": {
+    "all": "thumb_reused_record_pointer_own_local"
+  }
+}
