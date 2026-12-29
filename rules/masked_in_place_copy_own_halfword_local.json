@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "masked_in_place_copy_own_halfword_local",
+  "description": "A word masked in place and then copied, `x &= 0x3FF; f = x;` (`x` not read again), is one statement into a signed halfword local, `f = x & 0x3FF;` with `s16 f`: the mask fits in 15 bits, and agbcc then masks in a low register and keeps the result in `ip`. The narrowing is masked_local_narrow's, which does not see the two statements. Case: the interpolation of thumb_staged_halfword_compare_signed_locals, 820 -> 130 once its keys are records (worse before that).",
+  "families": [
+    "masked_in_place_copy_own_halfword_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<x>@IDENT@) &= (?P<k>0x(?:[0-7][0-9A-Fa-f]{3}|[0-9A-Fa-f]{1,3}));\\n[ \\t]*(?P<f>@IDENT@) = (?P=x);(?![\\s\\S]*\\b(?P=x)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "s32|u32"
+          }
+        }
+      ],
+      "replace": "{i}{f} = {x} & {k};",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\b[su]32 {f};",
+          "replace": "s16 {f};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "masked_in_place_copy_own_halfword_local"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "thumb_neighbour_key_reads_as_record_rows",
+  "description": "A key track read through byte offsets, the halfword before the current row in `if (i > 0) { t = i * K; p = (u8 *)(t + (s32)b); p = p - K; v = *(u16 *)(p + f); o = t; } else { v = *(u16 *)(b + f); o = i * K; } p = b + o;`, then `p + f` for the current row and `q = p + K` for the next one: they are elements of one record array, `b[i - 1]`, `b[0]`, `b[i]` and `b[i + 1]`, and cse shares the scaled index itself (its copy in the first arm and the address added again on a later path are the sign). A subscript of a two-dimensional halfword array is not the same code (2245 where the record gives 820). Case: the interpolation of thumb_staged_halfword_compare_signed_locals, 865 -> 820, which opens masked_local_narrow (130).",
+  "families": [
+    "thumb_neighbour_key_reads_as_record_rows"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if \\((?P<n>@IDENT@) > 0\\) \\{\\s*(?P<t>@IDENT@) = (?P=n) \\* (?P<k>0x[0-9A-Fa-f]+);\\s*(?P<p>@IDENT@) = (?:\\(u8 \\*\\) ?\\((?P=t) \\+ \\(s32\\) ?(?P<b>@IDENT@)\\)|(?P<c>@IDENT@) \\+ (?P=t));\\s*(?P=p) = (?P=p) - (?P=k);\\s*(?P<v>@IDENT@) = \\*\\(u16 \\*\\) ?\\((?P=p) \\+ (?P<f>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\s*(?P<o>@IDENT@) = (?P=t);\\s*\\} else \\{\\s*(?P=v) = \\*\\(u16 \\*\\) ?\\((?P<a>@IDENT@) \\+ (?P=f)\\);\\s*(?P=o) = (?P=n) \\* (?P=k);\\s*\\}\\n[ \\t]*(?P=p) = (?P=a) \\+ (?P=o);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s32"
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "a",
+            "of": [
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{i}if ({n} > 0) {\n{i}    {v} = ((HalfwordRow{k} *){a})[{n} - 1].h[{=f / 2}];\n{i}} else {\n{i}    {v} = ((HalfwordRow{k} *){a})[0].h[{=f / 2}];\n{i}}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^(?P<l>[ \\t]*)(?P<q>@IDENT@) = {p} \\+ {k};\\n[ \\t]*(?P<x>@IDENT@) = \\*\\(u16 \\*\\) ?\\((?P=q) \\+ (?P<g>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\n[ \\t]*(?P<y>@IDENT@) = \\*\\(u16 \\*\\) ?\\((?P=q) \\+ (?P<j>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+          "replace": "{l}{x} = ((HalfwordRow{k} *){a})[{n} + 1].h[{=g / 2}];\n{l}{y} = ((HalfwordRow{k} *){a})[{n} + 1].h[{=j / 2}];",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "\\*\\(u16 \\*\\) ?\\({p} \\+ (?P<z>(?:0x[0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "((HalfwordRow{k} *){a})[{n}].h[{=z / 2}]"
+        }
+      ],
+      "must_vanish": [
+        "p",
+        "o"
+      ],
+      "drop_unused": [
+        "p",
+        "o"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bHalfwordRow{same:k};",
+    "text": "typedef struct { u16 h[{same:k} / 2]; } HalfwordRow{same:k};\n"
+  },
+  "children": {
+    "all": "thumb_neighbour_key_reads_as_record_rows"
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "halfword_absolute_value_staged_signed_locals",
+  "description": "An absolute value of a `u16` difference taken through a signed word copy, `s = (s16)d; if (s < 0) { m = (u16)(0 - s); } else { m = (u16)((u32)(d << 0x10) >> 0x10); }`, is plain on signed halfword locals: `if (d < 0) { m = -d; } else { m = d; }` with `s16 d, m`. Case: the interpolation of thumb_staged_halfword_compare_signed_locals, 130 -> 30 once its keys are records (worse before that).",
+  "families": [
+    "halfword_absolute_value_staged_signed_locals"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<s>@IDENT@) = \\(s16\\) ?(?P<d>@IDENT@);\\n[ \\t]*if \\((?P=s) < 0\\) \\{\\s*(?P<m>@IDENT@) = \\(u16\\) ?\\((?:0 ?)?- ?(?P=s)\\);\\s*\\} else \\{\\s*(?P=m) = (?:\\(u16\\) ?)?\\((?:\\(u32\\) ?)?\\((?P=d) << (?:0x10|16)\\) >> (?:0x10|16)\\);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "m",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "s32"
+          }
+        }
+      ],
+      "replace": "{i}if ({d} < 0) {\n{i}    {m} = -{d};\n{i}} else {\n{i}    {m} = {d};\n{i}}",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bu16 {d};",
+          "replace": "s16 {d};"
+        },
+        {
+          "region": "before",
+          "match": "\\bu16 {m};",
+          "replace": "s16 {m};"
+        }
+      ],
+      "must_vanish": [
+        "s"
+      ],
+      "drop_unused": [
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "halfword_absolute_value_staged_signed_locals"
+  }
+}
