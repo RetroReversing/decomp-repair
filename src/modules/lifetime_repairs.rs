@@ -41,6 +41,17 @@ fn leaves_block(seg: &[char]) -> bool {
     false
 }
 
+/// Whether m2c's frame slot `sp44` lies above one whose address is taken: it may be a member of that object, read
+/// through the pointer, and a split of its lifetime would drop the store.
+fn in_escaped_object(var: &[char], body: &[char]) -> bool {
+    let slot = |n: &[char]| n.strip_prefix(&['s', 'p']).and_then(|hex| i64::from_str_radix(&hex.iter().collect::<String>(), 16).ok());
+    let Some(at) = slot(var) else { return false };
+    rx(&[&cs(r"(?<![\w\)\]]\s)(?<![\w\)\]&])(?&)\s*(sp[0-9A-F]+)\b")], 0)
+        .find_all(body)
+        .iter()
+        .any(|m| slot(g(body, m, 1)).map_or(false, |low| low < at))
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(span) = find(source, name) else { return vec![] };
     let clean = blank(source);
@@ -98,7 +109,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let var = g(body, &d, 2).to_vec();
         let de = d[1].unwrap();
         let esc = escape(&var);
-        if rx(&[&cs(r"(?&)\s*"), &esc, &cs(r"\b")], 0).search(body, 0).is_some() {
+        if rx(&[&cs(r"(?&)\s*"), &esc, &cs(r"\b")], 0).search(body, 0).is_some() || in_escaped_object(&var, body) {
             continue;
         }
         let word = rx(&[&cs(r"\b"), &esc, &cs(r"\b")], 0);
@@ -226,5 +237,23 @@ mod tests {
         let src = "f32 f(f32 a, f32 b) {\n    f32 s;\n    s = a;\n    b = s * 2.0f;\n    s = b;\n    b = s + a;\n    s = a * 3.0f;\n    return b + s;\n}\n";
         let got = splits(src);
         assert!(got.iter().any(|v| v.contains("__repair_s_1 = b;") && v.contains("b = __repair_s_1 + a;")), "{got:#?}");
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+
+    const BODY: &str = "void put(void *);\nvoid func_1(f32 a) {\n    f32 sp38;\n    f32 sp40;\n    sp40 = a;\n    sink(sp40);\n    sp40 = a + 1.0f;\n    put(TAKEN);\n    sp40 = a;\n    sink(sp40);\n}\n";
+
+    fn splits(taken: &str) -> usize {
+        let source = BODY.replace("TAKEN", taken);
+        variants(&cs(&source), &cs("func_1")).iter().filter(|v| v.0 == cs("split_scalar_lifetime")).count()
+    }
+
+    #[test]
+    fn a_slot_above_an_escaped_one_keeps_its_stores() {
+        assert_eq!(splits("&sp38"), 0);
+        assert_eq!(splits("0"), 1);
     }
 }
