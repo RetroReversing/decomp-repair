@@ -61,6 +61,111 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     }
 
+    for cand in leaked(source, name) {
+        if cand != source && seen.insert(cand.clone()) {
+            out.push((cs(FAMILY), cand));
+        }
+    }
+
+    out
+}
+
+/// The end of the call's argument list, `at` just past its `(`.
+fn close_paren(text: &[char], at: usize) -> Option<usize> {
+    let mut depth = 1;
+    for (i, &c) in text.iter().enumerate().skip(at) {
+        depth += i32::from(c == '(') - i32::from(c == ')');
+        if depth == 0 {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// `x % 100`'s unused high half and quotient read back as arguments of the next call
+/// (`f(v / 100, MULTU_HI(v, 0x51EB851F))`): the call without them. With it, the `>> 5` m2c left on the value the
+/// remainder is taken of (`v = (u32) g() >> 5; .. v % 100`), which is the multiply's own shift.
+fn leaked(source: &[char], name: &[char]) -> Vec<Vec<char>> {
+    let Some(part) = view(source, name) else {
+        return vec![];
+    };
+    let clean = &part.clean;
+    let call = re(&format!(r"\b({IDENT})\s*\("));
+    let high = re(r"MULTU?_HI\s*\(");
+    let quotient = re(&format!(r"^\s*{IDENT}\s*/\s*(?:0x[0-9A-Fa-f]+|[0-9]+)[Uu]?\s*$"));
+    let mut edits = vec![];
+    let mut dividends: Vec<String> = vec![];
+    for m in finditer(&call, clean, part.opening, part.end) {
+        let callee = to_string(group(clean, &m, 1));
+        let open = m[1].unwrap();
+        let Some(end) = close_paren(clean, open) else { continue };
+        if matches!(callee.as_str(), "if" | "while" | "switch" | "for" | "return" | "MULT_HI" | "MULTU_HI") {
+            continue;
+        }
+        let mut args = vec![];
+        let (mut depth, mut from) = (0, open);
+        for i in open..end {
+            depth += i32::from(clean[i] == '(') - i32::from(clean[i] == ')');
+            if clean[i] == ',' && depth == 0 {
+                args.push((from, i));
+                from = i + 1;
+            }
+        }
+        args.push((from, end));
+        let leak = |&(a, z): &(usize, usize)| {
+            let arg = &clean[a..z];
+            let text = to_string(arg);
+            let is_high = !finditer(&high, arg, 0, arg.len()).is_empty() && text.trim().starts_with("MULT");
+            is_high || !finditer(&quotient, arg, 0, arg.len()).is_empty()
+        };
+        let keep = args.len() - args.iter().rev().take_while(|a| leak(a)).count();
+        // A quotient alone is an ordinary argument: one of those dropped is the high half itself.
+        if !args[keep..].iter().any(|&(a, z)| to_string(&clean[a..z]).trim().starts_with("MULT")) {
+            continue;
+        }
+        for &(a, z) in &args[keep..] {
+            let text = to_string(&clean[a..z]);
+            let first = text.split(|c: char| c == '/' || c == '(' || c == ',').map(str::trim).find(|w| !w.is_empty() && !w.starts_with("MULT"));
+            if let Some(word) = first {
+                dividends.push(word.to_string());
+            }
+        }
+        let kept = if keep == 0 { open } else { args[keep - 1].1 };
+        edits.push((kept, end, vec![]));
+        // The prototype that gave the callee those parameters.
+        let proto = re(&format!(r"\b{callee}\s*\(([^;{{}}\n]*)\)\s*;"));
+        for p in finditer(&proto, clean, 0, part.opening) {
+            let params = to_string(group(clean, &p, 1));
+            let list: Vec<&str> = params.split(',').collect();
+            if list.len() > keep && !params.trim().is_empty() && !params.contains('(') {
+                let new = if keep == 0 { "void".to_string() } else { list[..keep].join(",") };
+                edits.push((p[0].unwrap(), p[1].unwrap(), cs(&format!("{callee}({new});"))));
+            }
+        }
+    }
+    if edits.is_empty() {
+        return vec![];
+    }
+    let dropped = edit(source, &edits);
+    let mut out = vec![];
+    for v in &dividends {
+        let Some(part) = view(&dropped, name) else { break };
+        let shifted = re(&format!(r"\b{v}\s*=\s*([^;\n]*?)\s*>>\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\s*;"));
+        let Some(m) = finditer(&shifted, &part.clean, part.opening, part.end).into_iter().next() else { continue };
+        // Read only as the value divided.
+        let read = re(&format!(r"\b{v}\b(\s*[%/])?"));
+        let others = finditer(&read, &part.clean, part.opening, part.end)
+            .into_iter()
+            .filter(|h| h[0].unwrap() != m[0].unwrap() && h[2].is_none())
+            .count();
+        // (its declaration)
+        if others > 1 {
+            continue;
+        }
+        let value = to_string(group(&part.clean, &m, 1));
+        out.push(edit(&dropped, &[(m[0].unwrap(), m[1].unwrap(), cs(&format!("{v} = {value};")))]));
+    }
+    out.push(dropped);
     out
 }
 
@@ -78,6 +183,15 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drops_a_leaked_quotient_and_its_shift() {
+        let src = cs("u32 g();\nvoid func(void) {\n    u32 v;\n    v = ((u32) (g())) >> 5;\n    h(v % 100);\n    h(g(v / 100, MULTU_HI(v, 0x51EB851F)) % 360);\n}\n");
+        let res: Vec<String> = variants(&src, &cs("func")).iter().map(|(_, t)| to_string(t)).collect();
+        assert!(res.iter().any(|s| s.contains("v = ((u32) (g()));") && s.contains("h(g() % 360);")), "{res:?}");
+        let plain = cs("void func(s32 a) {\n    h(a / 100);\n}\n");
+        assert!(variants(&plain, &cs("func")).is_empty());
+    }
 
     #[test]
     fn drops_trailing_mult_hi_arg() {

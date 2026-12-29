@@ -145,7 +145,10 @@ fn signed(body: &[char], text: &[char]) -> Option<Site> {
     for op in ["-", "+"] {
         let Some((quotient, sign)) = split(text, op) else { continue };
         let Some(sign) = split(&unwrapped(&sign), ">>") else { continue };
-        if number(&sign.1) != Some(31) || (op == "+") != re(r"\(\s*(?:u32|unsigned)").match_at(&sign.0, 0).is_some() {
+        // A saved draft can have the sign's shift cut to 1 (`x >> 0x1` for `x >> 0x1F`); `q - (x >> 1)` is no
+        // quotient of anything, so it reads the same.
+        let amount = number(&sign.1);
+        if !(amount == Some(31) || amount == Some(1) && op == "-") || (op == "+") != re(r"\(\s*(?:u32|unsigned)").match_at(&sign.0, 0).is_some() {
             continue;
         }
         let dividend = key(&sign.0);
@@ -299,5 +302,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }
         n if n.starts_with("magic_high_divide.") => Some("ni".into()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_sign_shift_cut_to_one() {
+        let src = cs("void f(void) {\n    s32 a;\n    s32 h;\n    a = G;\n    h = MULT_HI(a, 0x66666667);\n    g(a - (((h >> 1) - (a >> 0x1)) * 5));\n}\n");
+        let res = variants(&src, &cs("f")).unwrap();
+        assert!(res.iter().any(|(_, t)| t.iter().collect::<String>().contains("(a / 5) * 5")), "{:?}", res.first().map(|r| r.1.iter().collect::<String>()));
     }
 }
