@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "m2c_peeled_scaled_product_tests_while",
+  "description": "m2c's peeled loop that scales a factor while two products still fit, each bound worked out with the factor's start value: `v = INIT; c = v; if (v < 8) { n = N; d = D; if ((d * v) >= (n * v * 2)) { loop: if ((E * c) >= (M * v * 2)) { v *= 2; if (v < 8) { if ((d * c) >= (n * v * 2)) { goto loop; } } } } }`, written as the `while` it came from: `v = INIT; while (v < 8 && (N * v * 2) <= (D * INIT) && (M * v * 2) <= (E * INIT)) { v *= 2; }`. GCC peels the first test and hoists the two loads behind it itself. INIT must be read again in the tests: with the copy c kept the distance is 1505, and with the second comparison left as `>=` it is 30. It is the component scaling of libjpeg's jpeg_calc_output_dimensions (jdmaster.c). Case: that function in an N64 game (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 196 instructions), 3153 -> 2908 alone, 2045 -> 550 after m2c_member_cursor_word_counter_tail_step_for, then switch_post_store_into_cases 0 (the three reach 0 in any order).",
+  "families": [
+    "m2c_peeled_scaled_product_tests_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<init>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = (?P=v);[ \\t]*\\n[ \\t]*if \\((?P=v) (?P<rel><=?) (?P<lim>\\w+)\\) \\{\\s*(?P<n>@IDENT@) = (?P<xn>[^;{}\\n]+);\\s*(?P<d>@IDENT@) = (?P<xd>[^;{}\\n]+);\\s*if \\(\\((?P=d) \\* (?P=v)\\) >= \\((?P=n) \\* (?P=v) \\* (?P<m>\\w+)\\)\\) \\{\\s*(?P<lab>@IDENT@):\\s*if \\((?P<a>[^;{}\\n]+) >= (?P<b>[^;{}\\n]+)\\) \\{\\s*(?P<step>(?P=v) (?:\\*=|<<=|\\+=) \\w+;)\\s*if \\((?P=v) (?P=rel) (?P=lim)\\) \\{\\s*if \\(\\((?P=d) \\* (?P=c)\\) >= \\((?P=n) \\* (?P=v) \\* (?P=m)\\)\\) \\{\\s*goto (?P=lab);\\s*\\}\\s*\\}\\s*\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "a",
+          "match": "(?<![\\w.>&]){c}\\b",
+          "replace": "{init}"
+        }
+      ],
+      "drop_unused": [
+        "c",
+        "n",
+        "d"
+      ],
+      "must_vanish": [
+        "c",
+        "n",
+        "d"
+      ],
+      "replace": "{lead}{v} = {init};\n{lead}while ({v} {rel} {lim} && ({xn} * {v} * {m}) <= ({xd} * {init}) && {b} <= {a}) {\n{lead}    {step}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<init>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<c>@IDENT@) = (?P=v);[ \\t]*\\n[ \\t]*if \\((?P=v) (?P<rel><=?) (?P<lim>\\w+)\\) \\{\\s*(?P<d>@IDENT@) = (?P<xd>[^;{}\\n]+);\\s*(?P<n>@IDENT@) = (?P<xn>[^;{}\\n]+);\\s*if \\(\\((?P=d) \\* (?P=v)\\) >= \\((?P=n) \\* (?P=v) \\* (?P<m>\\w+)\\)\\) \\{\\s*(?P<lab>@IDENT@):\\s*if \\((?P<a>[^;{}\\n]+) >= (?P<b>[^;{}\\n]+)\\) \\{\\s*(?P<step>(?P=v) (?:\\*=|<<=|\\+=) \\w+;)\\s*if \\((?P=v) (?P=rel) (?P=lim)\\) \\{\\s*if \\(\\((?P=d) \\* (?P=c)\\) >= \\((?P=n) \\* (?P=v) \\* (?P=m)\\)\\) \\{\\s*goto (?P=lab);\\s*\\}\\s*\\}\\s*\\}\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "a",
+          "match": "(?<![\\w.>&]){c}\\b",
+          "replace": "{init}"
+        }
+      ],
+      "drop_unused": [
+        "c",
+        "n",
+        "d"
+      ],
+      "must_vanish": [
+        "c",
+        "n",
+        "d"
+      ],
+      "replace": "{lead}{v} = {init};\n{lead}while ({v} {rel} {lim} && ({xn} * {v} * {m}) <= ({xd} * {init}) && {b} <= {a}) {\n{lead}    {step}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_peeled_scaled_product_tests_while"
+  }
+}
