@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "address_set_above_loop_preheader",
+  "description": "A symbol's address set into a local as the last statement before a loop, after the two assignments that start the loop's cursors (`p = ..; o = ..; v = &SYM; L:`), is offered above them (`v = &SYM; p = ..; o = ..; L:`), the order GCC 2.8.1's loop pass leaves a set it moved out of the body. The value is a constant, the skipped assignments do not name the local, and the local's address is never taken, so nothing changes meaning. Case: a doubled character-lookup loop in an SN GCC 2.8.1 N64 function, 90 -> 0.",
+  "families": [
+    "address_set_above_loop_preheader"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?=[^\\n]*\\n[^\\n]*\\n[ \\t]*(?P<v>@IDENT@) = (?&)@IDENT@;\\n)(?P<l>[ \\t]*)(?P<pre>(?![^;\\n]*\\b(?P=v)\\b)@IDENT@[ \\t]*=(?!=)[^;{}\\n]*;\\n(?P=l)(?![^;\\n]*\\b(?P=v)\\b)@IDENT@[ \\t]*=(?!=)[^;{}\\n]*;\\n)(?P=l)(?P<set>(?P=v) = (?&)@IDENT@;\\n)(?=[ \\t]*(?:@IDENT@:|do \\{))(?![\\s\\S]*(?<!&)&[ \\t]*(?P=v)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:void|char|u8|s8|u16|s16|u32|s32|f32|int)[ \\t]*\\**"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!&)&[ \\t]*{v}\\b"
+          }
+        }
+      ],
+      "replace": "{l}{set}{l}{pre}"
+    }
+  ],
+  "children": {
+    "all": "address_set_above_loop_preheader"
+  }
+}
