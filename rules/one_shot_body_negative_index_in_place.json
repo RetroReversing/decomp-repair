@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "one_shot_body_negative_index_in_place",
+  "description": "A table lookup that reads below a base pointer in one arm, `v = -p[-i]; t = v + p[-i - 1];`, written with the pointer moved first, `p -= i; v = -p[0]; t = v + p[-1];`, and the whole body after the declarations, up to the final return, inside a one-shot `do { } while (0)`. GCC 2.x counts references inside a loop more, so the index outranks the pointer and takes $v1 while the pointer keeps $a0 for both arms' in-place add and subtract; either edit alone leaves 15 or 55. The pointer must not be read again after the arm. N64, KMC GCC 2.7.2 -O2 -g: a 58-instruction interpolated sine lookup, 15 -> 0.",
+  "families": [
+    "one_shot_body_negative_index_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "sites": [
+    {
+      "match": "\\n[ \\t]*\\n(?P<pre>(?s:.*?\\n))(?P<ind>[ \\t]*)(?P<v>@IDENT@) = -(?P<p>@IDENT@)\\[-(?P<i>@IDENT@)\\];[ \\t]*\\n[ \\t]*(?P<t>@IDENT@) = (?P=v) \\+ (?P=p)\\[-(?P=i) - 1\\];(?P<post>(?s:.*?)\\n[ \\t]*return [^;{}\\n]*;)",
+      "replace": "\n\n    do {\n{pre}{ind}{p} -= {i};\n{ind}{v} = -{p}[0];\n{ind}{t} = {v} + {p}[-1];{post}\n    } while (0);"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "one_shot_body_negative_index_in_place",
+      "when_sites_over": 0,
+      "max": 2
+    }
+  }
+}
