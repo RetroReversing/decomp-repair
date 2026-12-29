@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "unsigned_extremes_inline_helpers",
+  "description": "A running maximum and minimum of one unsigned value, `if (d > hi) { hi = d; } if (d < lo) { lo = d; }`, made through two small `static inline` helpers that keep the larger or smaller in their first parameter (`if (a <= b) { a = b; } return a;`). The target copies the extreme to a register, tests with `sltu; beql $v0, $zero` around the copy of the value, and copies the register back (`addu $v1, $a3, $zero; ..; addu $a3, $v1, $zero`): the helper's parameter. A MAX macro's conditional folds the copies away, and a helper that returns `a > b ? a : b` tests the other way round (`bnel`, KMC GCC 2.7.2 -O2 -mips3 -mfp32). Case: a 175-instruction N64 split-time estimate, 4190 -> 3602 in the draft and 1750 -> 0 in the typed source.",
+  "families": [
+    "unsigned_extremes_inline_helpers"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    },
+    {
+      "asm_has": [
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=if\\s*\\([^(){};]*\\)\\s*\\{\\s*(?P<a>@IDENT@)\\s*=\\s*(?P<d>@IDENT@)\\s*;)if\\s*\\(\\s*(?:(?P=d)\\s*>\\s*(?P=a)|(?P=a)\\s*<\\s*(?P=d))\\s*\\)\\s*\\{\\s*(?P=a)\\s*=\\s*(?P=d)\\s*;\\s*\\}\\s*\\n[ \\t]*(?=if\\s*\\([^(){};]*\\)\\s*\\{\\s*(?P<b>@IDENT@)\\s*=)if\\s*\\(\\s*(?:(?P=d)\\s*<\\s*(?P=b)|(?P=b)\\s*>\\s*(?P=d))\\s*\\)\\s*\\{\\s*(?P=b)\\s*=\\s*(?P=d)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u32|unsigned int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u32|unsigned int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "u32|unsigned int"
+          }
+        },
+        {
+          "asm_matches": "^sltu (?P<t>\\$\\w+), \\$\\w+, \\$\\w+\\nbeql (?P=t), \\$zero, \\S+\\naddu (?P<r>\\$\\w+), \\$\\w+, \\$zero\\n(?:\\S+:\\n)?addu \\$\\w+, (?P=r), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{a} = extreme_larger_u32({a}, {d});\n{lead}{b} = extreme_smaller_u32({b}, {d});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=if\\s*\\([^(){};]*\\)\\s*\\{\\s*(?P<a>@IDENT@)\\s*=\\s*(?P<d>@IDENT@)\\s*;)if\\s*\\(\\s*(?:(?P=d)\\s*<\\s*(?P=a)|(?P=a)\\s*>\\s*(?P=d))\\s*\\)\\s*\\{\\s*(?P=a)\\s*=\\s*(?P=d)\\s*;\\s*\\}\\s*\\n[ \\t]*(?=if\\s*\\([^(){};]*\\)\\s*\\{\\s*(?P<b>@IDENT@)\\s*=)if\\s*\\(\\s*(?:(?P=d)\\s*>\\s*(?P=b)|(?P=b)\\s*<\\s*(?P=d))\\s*\\)\\s*\\{\\s*(?P=b)\\s*=\\s*(?P=d)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u32|unsigned int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "u32|unsigned int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "u32|unsigned int"
+          }
+        },
+        {
+          "asm_matches": "^sltu (?P<t>\\$\\w+), \\$\\w+, \\$\\w+\\nbeql (?P=t), \\$zero, \\S+\\naddu (?P<r>\\$\\w+), \\$\\w+, \\$zero\\n(?:\\S+:\\n)?addu \\$\\w+, (?P=r), \\$zero$"
+        }
+      ],
+      "replace": "{lead}{a} = extreme_smaller_u32({a}, {d});\n{lead}{b} = extreme_larger_u32({b}, {d});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bextreme_larger_u32\\s*\\(\\s*u32\\b",
+    "text": "static inline u32 extreme_larger_u32(u32 a, u32 b) {\n    if (a <= b) {\n        a = b;\n    }\n    return a;\n}\n\nstatic inline u32 extreme_smaller_u32(u32 a, u32 b) {\n    if (a >= b) {\n        a = b;\n    }\n    return a;\n}\n\n"
+  },
+  "children": {
+    "all": "unsigned_extremes_inline_helpers"
+  }
+}

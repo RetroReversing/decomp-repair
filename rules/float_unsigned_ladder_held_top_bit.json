@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "float_unsigned_ladder_held_top_bit",
+  "description": "GCC's inline float-to-unsigned conversion written out as an `if`/`else` whose top bit waits in a local, `u32 top = 0x80000000; .. if (f >= 2147483648.0f) { v = (u32) (s32) (f - 2147483648.0f) | top; } else { v = (u32) (s32) f; }`, written back as the conversion, `v = (u32) f;`. A search names the bit because loop.c keeps the conversion's own `lui 0x8000` in a saved register; the library's `float_unsigned_conversion` and `float_unsigned_ternary_cast` read only the literal. Case: a 175-instruction N64 split-time estimate (KMC GCC 2.7.2 -O2 -mips3 -mfp32), 4595 -> 4190, on the way to 0.",
+  "families": [
+    "float_unsigned_ladder_held_top_bit"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<f>@IDENT@)\\s*>=\\s*(?:2147483648\\.0f|2\\.1474836e9f)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*s32\\s*\\)\\s*\\(\\s*(?P=f)\\s*-\\s*(?:2147483648\\.0f|2\\.1474836e9f)\\s*\\)\\s*\\|\\s*(?P<h>@IDENT@)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*(?:\\(\\s*u32\\s*\\)\\s*)?\\(\\s*s32\\s*\\)\\s*(?P=f)\\s*;\\s*\\}",
+      "nearest": "\\b{h}\\s*=\\s*(?P<bit>0x80000000)[uU]?\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^c\\.le\\.s \\$\\w+, \\$\\w+$"
+        }
+      ],
+      "replace": "{lead}{v} = (u32) {f};"
+    }
+  ],
+  "children": {
+    "all": "float_unsigned_ladder_held_top_bit"
+  }
+}
