@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "kept_or_looked_up_value_inline_helper",
+  "description": "A value used as it is when negative, else looked up by a call, `v = k; if (v >= 0) { v = (s32) f(E(arg0), k); } s = (T *) v;`, written as a `static inline` helper that returns early for the negative case. The helper's parameter is a copy of `k`, so the call's argument is moved from it in the `jal` delay slot; without a helper GCC folds the copy into the parameter and leaves a `nop`. Case: a 32-instruction N64 function (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), saved best 210 -> 0 (the library's own families stopped at 15).",
+  "families": [
+    "kept_or_looked_up_value_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>@IDENT@);\\s*if \\((?P=v) >= 0\\) \\{\\s*(?P=v) = \\((?:s32|int)\\) ?(?P<f>@IDENT@)\\((?P<pre>[^;{}\\n]*?)\\b(?P<o>@PARAM0@)\\b(?P<post>[^;{}\\n]*), ?(?P=k)\\);\\s*\\}\\s*(?P<s>@IDENT@) = \\((?P<t>\\w+) ?\\*\\) ?(?P=v);",
+      "declare_above": "static inline {t} *{f}_or_id(void *{o}, s32 id) { if (id < 0) return ({t} *) id; return ({t} *) {f}({pre}{o}{post}, id); }",
+      "replace": "{lead}{s} = {f}_or_id({o}, {k});",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "kept_or_looked_up_value_inline_helper"
+  }
+}

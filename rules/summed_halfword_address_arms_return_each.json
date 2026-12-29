@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "summed_halfword_address_arms_return_each",
+  "description": "m2c's halfword read whose address is summed from two locals set in both arms, `if (K == 0) { a = P; b = i * 2; } else { b = (s32) Q; a = i * 2; } return *(u16 *) (b + a);`, written as one return per arm: `u16 *__row = (u16 *) Q; __row += i; return *__row;` and `return ((u16 *) P)[i];`. The stepped pointer keeps the target's operand order in the `addu`; GCC merges the final load. Case: a 45-instruction N64 palette read (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), saved best 265 -> 0 (the library's own families stopped at 35).",
+  "families": [
+    "summed_halfword_address_arms_return_each"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^{};\\n]+?) == 0\\) \\{\\s*(?P<v1>@IDENT@) = (?P<x>[^;{}\\n]+);\\s*(?P<v0>@IDENT@) = (?P<i>@IDENT@) \\* 2;\\s*\\} else \\{\\s*(?P=v0) = \\(s32\\) ?(?P<y>[^;{}\\n]+);\\s*(?P=v1) = (?P=i) \\* 2;\\s*\\}\\s*return \\*\\((?P<t>[us]16) ?\\*\\) ?\\((?P=v0) \\+ (?P=v1)\\);(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}if ({a} != 0) {\n{lead}    {t} *__row = ({t} *) {y};\n{lead}    __row += {i};\n{lead}    return *__row;\n{lead}}\n{lead}return (({t} *) {x})[{i}];",
+      "drop_unused": [
+        "v0",
+        "v1"
+      ]
+    }
+  ],
+  "children": {
+    "all": "summed_halfword_address_arms_return_each"
+  }
+}

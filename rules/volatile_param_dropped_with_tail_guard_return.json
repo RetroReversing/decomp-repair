@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "volatile_param_dropped_with_tail_guard_return",
+  "description": "A parameter an earlier attempt made `volatile` to force a reload, dropped together with the tail guard written as an early return: `if (*p != 0) { BODY; return X; } return K;` becomes `if (*p == 0) return K; BODY; return X;`. `tail_guard_literal_early_return` makes the second edit alone, which leaves the `volatile` reload in the way, so neither step is taken by itself. Case: a 35-instruction N64 function (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), saved best 330 -> 0.",
+  "families": [
+    "volatile_param_dropped_with_tail_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\bvolatile (?P<t>\\w+) ?\\*(?P<p>@IDENT@)",
+      "replace": "{t} *{p}",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<c>\\*@SAME:p@) != 0\\) \\{(?P<body>[^{}]*?\\breturn\\b[^{};]*;)\\s*\\}\\s*return (?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+));(?=\\s*\\}?\\s*\\Z)",
+      "replace": "{lead}if ({c} == 0) {\n{lead}    return {k};\n{lead}}{body}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "volatile_param_dropped_with_tail_guard_return"
+  }
+}

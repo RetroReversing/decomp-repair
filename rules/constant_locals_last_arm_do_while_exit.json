@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "constant_locals_last_arm_do_while_exit",
+  "description": "An endless loop whose last arm always returns and whose tests compare one byte with constants staged in locals, `a = K1; b = K2; for (;;) { BODY; if (x == a) { .. } if (x == b) { TAIL } }`, written as `do { BODY; if (x == K1) { .. } } while (x != K2); TAIL`. GCC 2.7.2's loop pass hoists the constants of the `do`/`while` itself; staged locals or literals in the `for (;;)` do not give its layout. Case: a 56-instruction N64 bytecode instruction (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), saved best 305 -> 105 in one step.",
+  "families": [
+    "constant_locals_last_arm_do_while_exit"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<k1>0[xX][0-9A-Fa-f]+|\\d+);\\s*(?P<b>@IDENT@) = (?P<k2>0[xX][0-9A-Fa-f]+|\\d+);\\s*for \\(;;\\) \\{(?P<body>@BODY@\\n[ \\t]*if \\((?P<x>@IDENT@) == )(?P=a)(?P<mid>\\) \\{@BODY@\\})\\s*if \\((?P=x) == (?P=b)\\) \\{(?![\\s\\S]*\\b(?:break|continue)\\b)(?P<tail>@BODY@\\breturn\\b[^;{}]*;)\\s*\\}\\s*\\}(?=\\s*\\}\\s*\\Z)",
+      "replace": "{lead}do {{body}{k1}{mid}\n{lead}} while ({x} != {k2});\n{lead}{{tail}\n{lead}}",
+      "drop_unused": [
+        "a",
+        "b"
+      ],
+      "must_vanish": [
+        "a",
+        "b"
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "break"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "constant_locals_last_arm_do_while_exit"
+  }
+}

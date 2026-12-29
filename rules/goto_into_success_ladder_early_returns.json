@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "goto_into_success_ladder_early_returns",
+  "description": "m2c's status ladder entered by a `goto` from another arm, `if (A) { ..; goto L; } r = f(..); s = r; if (s == 0) { L: r = g(..); s = r; if (s == 0) { t = h(..); s = t; if (s == 0) { s = 0; } r = s; } } return r;`, written as the source's early returns: `if (A) { .. } else { r = f(..); if (r != 0) return r; } r = g(..); if (r != 0) return r; r = h(..); if (r != 0) return r; return 0;`. Case: a 58-instruction N64 bytecode instruction (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), saved best 330 -> 0.",
+  "families": [
+    "goto_into_success_ladder_early_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)[ \\t]+goto (?P<l>@IDENT@);\\s*\\}\\s*(?P<r>@IDENT@) = (?P<f>[^;{}\\n]+);\\s*(?P<s>@IDENT@) = (?P=r);\\s*if \\((?P=s) == 0\\) \\{\\s*(?P=l):\\s*(?P=r) = (?P<g>[^;{}\\n]+);\\s*(?P=s) = (?P=r);\\s*if \\((?P=s) == 0\\) \\{\\s*(?P<t>@IDENT@) = (?P<h>[^;{}\\n]+);\\s*(?P=s) = (?P=t);\\s*if \\((?P=s) == 0\\) \\{\\s*(?P=s) = 0;\\s*\\}\\s*(?P=r) = (?P=s);\\s*\\}\\s*\\}\\s*return (?P=r);",
+      "replace": "    } else {\n        {r} = {f};\n        if ({r} != 0) {\n            return {r};\n        }\n    }\n    {r} = {g};\n    if ({r} != 0) {\n        return {r};\n    }\n    {r} = {h};\n    if ({r} != 0) {\n        return {r};\n    }\n    return 0;",
+      "drop_unused": [
+        "s",
+        "t"
+      ],
+      "must_vanish": [
+        "s",
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_into_success_ladder_early_returns"
+  }
+}

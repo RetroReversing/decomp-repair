@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "volatile_global_header_reads_record_and_element",
+  "description": "A global pointer declared `volatile` only so that its two loads stay apart (`b = G; p = G + b->off;`), written without it: one read goes through a one-member record laid over the symbol, the other is element 0 of an array, and GCC 2.7.2 keeps both loads because it does not take them for the same memory. Later reads of `b` become the element read. Case: a 28-instruction N64 table lookup (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 225 -> 225 alone with the `volatile` gone, and 0 -> 0 on its match, so the finished C needs none.",
+  "families": [
+    "volatile_global_header_reads_record_and_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^extern (?P<t>\\w+(?: \\w+)?) ?\\* ?volatile (?P<g>@IDENT@);",
+      "replace": "typedef struct { {t} *p; } {g}__head;\nextern {t} *{g}[];"
+    },
+    {
+      "required": true,
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<h>@SAME:g@);[ \\t]*\\n(?![\\s\\S]*(?<![\\w.>])(?P=v) ?(?:=[^=]|[-+*/|&^]=|\\+\\+|--))(?=(?:(?!\\b(?P=h)\\b)[\\s\\S])*\\b(?P=h)\\b(?:(?!\\b(?P=h)\\b)[\\s\\S])*\\Z)(?![\\s\\S]*(?<![\\w.>])(?!(?:if|while|for|return|sizeof|switch)\\b)@IDENT@\\()(?![\\s\\S]*(?:[\\])]|(?:->|\\.)\\w+|[*)] ?\\w+) ?[-+*/|&^]?=[^=])",
+      "replace": "",
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{h}[0]"
+        }
+      ],
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{h}\\b"
+          }
+        }
+      ]
+    },
+    {
+      "required": true,
+      "match": " = @SAME:g@ \\+ ",
+      "replace": " = (({same:g}__head *) {same:g})->p + "
+    }
+  ],
+  "children": {
+    "all": "volatile_global_header_reads_record_and_element"
+  }
+}
