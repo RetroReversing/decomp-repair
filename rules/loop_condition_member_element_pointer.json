@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "loop_condition_member_element_pointer",
+  "description": "An `if` whose condition reads two or more members of one element of a member array by subscript (`G.refs[i].time != -1 && G.refs[i].count == 0 && G.refs[i].time < now`), written through a pointer to the element declared just above it: `{ __typeof__(&G.refs[i]) __elem = &G.refs[i]; if (__elem->time != -1 && ..) { .. } }`. SN GCC 2.8.1 then adds the array's base before the scaled index (`addu $v0, $v0, $a0`, not `addu $v0, $a0, $v0`). SN64 GCC 2.8.1 -G0 -mips3 -O2, an N64 action game's overlay resource sweep (138 instructions): 5 -> 0.",
+  "families": [
+    "loop_condition_member_element_pointer",
+    "loop_condition_member_element_pointer_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?=[^{};]*?\\b(?P<elem>@IDENT@(?:->|\\.)@IDENT@\\[@IDENT@\\])\\.)(?=[^{};]*?(?P=elem)\\.[^{};]*?(?P=elem)\\.)(?P<rest>[^{};]+\\) \\{\\n@BODY@\\})(?![ \\t\\n]*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "__elem"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){elem}\\.",
+          "replace": "__elem->"
+        }
+      ],
+      "replace": "{lead}{\n{lead}__typeof__(&{elem}) __elem = &{elem};\n{lead}if ({rest}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "loop_condition_member_element_pointer",
+    "each": {
+      "family": "loop_condition_member_element_pointer_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
