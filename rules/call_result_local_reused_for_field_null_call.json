@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "call_result_local_reused_for_field_null_call",
+  "description": "Reuses an existing call-result pointer local assigned inside `if (p->f == NULL) { res = call(...); }` at `if (p->f != NULL) { callee(p->f); }` sites (`res = p->f; if (res != NULL) { callee(res); }`) when the target assembly loads the argument into `$v0` and moves it to `$a0` in the `jal` delay slot (`jal ...; addu $a0, $v0, $zero`). On KMC GCC 2.7.2 `-O2`, sharing the local with the call result merges `$v0` (reg 2) into `hard_reg_copy_preferences` ahead of `$a0` (reg 4) in `global.c:find_reg` (since `2 < 4`). Case: tarzan func_801F085C (141 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 420 -> 0.",
+  "families": [
+    "call_result_local_reused_for_field_null_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "(?P<whole>if\\s*\\(\\s*(?P<base>@IDENT@)->(?P<field>@IDENT@)\\s*==\\s*(?:NULL|0)\\s*\\)\\s*\\{\\s*(?P<res>@IDENT@)\\s*=\\s*@IDENT@\\s*\\([^;{}]*\\)\\s*;)",
+      "replace": "{whole}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*@SAME:base@->@SAME:field@\\s*!=\\s*(?:NULL|0)\\s*\\)\\s*\\{\\s*\\n(?P<in>[ \\t]*)(?P<callee>@IDENT@)\\s*\\(\\s*@SAME:base@->@SAME:field@\\s*\\)\\s*;\\s*\\n(?P<end>[ \\t]*)\\}",
+      "where": [
+        {
+          "asm_matches": "jal (?P<j>\\w+)\\n(?:addu \\$a0, \\$v0, \\$zero|move \\$a0, \\$v0)"
+        }
+      ],
+      "replace": "{lead}{same:res} = {same:base}->{same:field};\n{lead}if ({same:res} != NULL) {\n{in}{callee}({same:res});\n{end}}"
+    }
+  ],
+  "children": {
+    "all": "call_result_local_reused_for_field_null_call"
+  }
+}
