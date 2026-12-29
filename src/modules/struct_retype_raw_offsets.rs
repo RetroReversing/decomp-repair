@@ -41,7 +41,7 @@ fn member(kind: &[char], pointers: &BTreeSet<Text>) -> Option<(Text, i128)> {
 
 type Layout = (Vec<(i128, Text, i128)>, BTreeSet<i128>);
 
-fn layout(accesses: &[(i128, Text)], pointers: &BTreeSet<Text>) -> Option<Layout> {
+fn layout(accesses: &[(i128, Text)], pointers: &BTreeSet<Text>, least: usize) -> Option<Layout> {
     let mut shapes: BTreeMap<i128, (Text, i128)> = BTreeMap::new();
     let mut counts: BTreeMap<i128, i64> = BTreeMap::new();
     let mut raw: BTreeSet<i128> = BTreeSet::new();
@@ -68,7 +68,7 @@ fn layout(accesses: &[(i128, Text)], pointers: &BTreeSet<Text>) -> Option<Layout
             raw.insert(offset);
         }
     }
-    if kept.len() < 2 { return None }
+    if kept.len() < least { return None }
     Some((kept.into_iter().map(|(o, (k, w))| (o, k, w)).collect(), raw))
 }
 
@@ -192,13 +192,13 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         let rec = cs(&format!("PtrRec_{}", t(base)));
         if re(&format!(r"\b{}\b", t(&rec))).search(&outside, 0).is_some() { continue }
         let accesses: Vec<(i128, Text)> = items.iter().map(|i| (i.2, i.3.clone())).collect();
-        if let Some((lay, raw)) = layout(&accesses, &pointers) {
+        if let Some((lay, raw)) = layout(&accesses, &pointers, 2) {
             let spans: Vec<Edit> = items.iter().filter(|i| !raw.contains(&i.2))
                 .map(|i| (i.0, i.1, cs(&format!("(({} *) {})->f{:X}", t(&rec), t(base), i.2)))).collect();
             found.push((base.clone(), rec.clone(), lay, spans));
         }
         if let Some((m_acc, casts)) = merged(&part.clean, items) {
-            if let Some((lay, raw)) = layout(&m_acc, &pointers) {
+            if let Some((lay, raw)) = layout(&m_acc, &pointers, 2) {
                 let mut spans: Vec<Edit> = vec![];
                 for i in items {
                     if raw.contains(&i.2) { continue; }
@@ -210,6 +210,24 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
                     spans.push((i.0, i.1, cs(&text)));
                 }
                 signless.push((base.clone(), rec, lay, spans));
+            }
+        }
+    }
+    // a `void *` global read at one offset only: left raw beside typed ones it keeps the casts that schedule otherwise
+    let mut single: Vec<Entry> = vec![];
+    if !found.is_empty() || re(r"\bPtrRec_\w+\b").search(&outside, 0).is_some() {
+        for (base, items) in &per {
+            let offs: BTreeSet<i128> = items.iter().map(|i| i.2).collect();
+            let be = t(&escape(base));
+            let void = re(&format!(r"\bextern\s+void\s*\*\s*{be}\s*;")).search(&outside, 0).is_some();
+            if offs.len() != 1 || items.len() < 2 || !void || re(&format!(r"(?&)\s*{be}\b")).search(body, 0).is_some() { continue }
+            let rec = cs(&format!("PtrRec_{}", t(base)));
+            if re(&format!(r"\b{}\b", t(&rec))).search(&outside, 0).is_some() { continue }
+            let accesses: Vec<(i128, Text)> = items.iter().map(|i| (i.2, i.3.clone())).collect();
+            if let Some((lay, raw)) = layout(&accesses, &pointers, 1) {
+                let spans: Vec<Edit> = items.iter().filter(|i| !raw.contains(&i.2))
+                    .map(|i| (i.0, i.1, cs(&format!("(({} *) {})->f{:X}", t(&rec), t(base), i.2)))).collect();
+                single.push((base.clone(), rec, lay, spans));
             }
         }
     }
@@ -236,6 +254,10 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             children.push(make_child(&refs));
         }
     }
+    if !single.is_empty() {
+        let refs: Vec<&Entry> = found.iter().chain(&single).collect();
+        children.push(make_child(&refs));
+    }
     Some(children)
 }
 
@@ -247,5 +269,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, x)| tuple(&[s(&cs(f)), s(x)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod single_offset_tests {
+    use super::*;
+
+    #[test]
+    fn a_void_global_read_at_one_offset_is_typed_with_the_others() {
+        let source = "extern void *gMeter;\nextern void *gNode;\nvoid f(void) {\n    M2C_FIELD(gMeter, s32 *, 0) = 1;\n    M2C_FIELD(gMeter, s32 *, 4) = 2;\n    M2C_FIELD(gNode, s32 *, 0xC) = M2C_FIELD(gNode, s32 *, 0xC) + 1;\n}\n";
+        let made = variants(&cs(source), &cs("f")).unwrap();
+        assert!(made.iter().any(|v| t(&v.1).contains("((PtrRec_gNode *) gNode)->fC = ((PtrRec_gNode *) gNode)->fC + 1;") && t(&v.1).contains("PtrRec_gMeter")), "{:?}", made.len());
     }
 }

@@ -147,6 +147,35 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         edited.extend_from_slice(&rest[at..]);
         out.push(edited);
     }
+    // `G -= (arg0 + 0x1F) & ~0xF;` where `arg0` is read nowhere else after: the step taken in the parameter first, as
+    // the target's `addiu $a0, $a0, 0x1F` does
+    let folded = rx(&[&cs(r"^([ \t]*)[^\n{}]*[^=!<>\n]=[^=\n{}]*(\([ \t]*("), &cs(IDENT), &cs(r")[ \t]*([+\-])[ \t]*(0[xX][0-9a-fA-F]+|\d+)[ \t]*\))[^\n{}]*;[ \t]*\n")], MULTILINE);
+    for hit in finditer(&folded, &clean, body_start, s1) {
+        let (indent, param) = (grp(&clean, &hit, 1).unwrap(), grp(&clean, &hit, 3).unwrap());
+        let (h0, h1, a, b) = (hit[0].unwrap(), hit[1].unwrap(), hit[4].unwrap(), hit[5].unwrap());
+        let body = &clean[body_start..s1.min(clean.len())];
+        let taken = rx(&[&cs(r"(?&)\s*"), &escape(param), &cs(r"(?!\w)")], 0).search(body, 0).is_some();
+        // (one that is read again, or in a loop, would see the step)
+        if !params.iter().any(|p| p.0 == param) || taken || words(&clean[h0..h1], param).len() != 1 || !words(&clean[h1..s1], param).is_empty() || in_loop(&clean, body_start, h0) {
+            continue;
+        }
+        // a statement of a list: not the arm of an `if` with no braces
+        if !matches!(strip(&clean[..h0]).last(), Some(';' | '{' | '}')) {
+            continue;
+        }
+        let mut edited: Text = source[..h0].to_vec();
+        edited.extend_from_slice(indent);
+        edited.extend_from_slice(param);
+        edited.push(' ');
+        edited.extend_from_slice(grp(&clean, &hit, 4).unwrap());
+        edited.extend(cs("= "));
+        edited.extend_from_slice(grp(&clean, &hit, 5).unwrap());
+        edited.extend([';', '\n']);
+        edited.extend_from_slice(&source[h0..a]);
+        edited.extend_from_slice(param);
+        edited.extend_from_slice(&source[b..]);
+        out.push(edited);
+    }
     let mut seen: Vec<Text> = vec![];
     for t in out {
         if !seen.contains(&t) {
@@ -162,5 +191,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "param_in_place_update.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod folded_step_tests {
+    use super::*;
+
+    #[test]
+    fn a_step_folded_into_a_mask_is_taken_in_the_dead_parameter() {
+        let source = "extern s32 D_1;\nvoid f(s32 arg0) {\n    D_1 -= (arg0 + 0x1F) & ~0xF;\n}\n";
+        let made: Vec<String> = variants(&cs(source), &cs("f")).iter().map(|v| v.1.iter().collect()).collect();
+        assert!(made.iter().any(|t| t.contains("    arg0 += 0x1F;\n    D_1 -= arg0 & ~0xF;\n")), "{made:?}");
+        // read again after
+        let again = source.replace("& ~0xF;\n", "& ~0xF;\n    D_1 += arg0;\n");
+        assert!(variants(&cs(&again), &cs("f")).is_empty());
     }
 }
