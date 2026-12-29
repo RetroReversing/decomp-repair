@@ -120,6 +120,21 @@ fn defines(source: &[char], limit: usize) -> Vec<(Text, usize, usize)> {
     out
 }
 
+/// How often the body expands the macro `wanted`, through the macros that name it too (`PASS()` calling `ROT()` twice
+/// makes two copies of its local), followed four deep.
+fn expansions(source: &[char], body: &[char], macros: &[(Text, usize, usize)], wanted: &[char], depth: usize) -> usize {
+    let mut n = calls(body, wanted);
+    if depth < 4 {
+        for (other, start, stop) in macros {
+            let inner = calls(&source[*start..*stop], wanted).saturating_sub(usize::from(other.as_slice() == wanted));
+            if other.as_slice() != wanted && inner > 0 {
+                n += inner * expansions(source, body, macros, other, depth + 1);
+            }
+        }
+    }
+    n
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     // A body holding one-line `#define`s (`#define rows buf.rows`) is read with those lines blanked.
     let Some((part, _)) = view_with_defines(source, name) else { return vec![] };
@@ -158,8 +173,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     }
     // A macro body that declares a local, used at least twice in the function, or once beside a hand-written
     // block declaration of the same local.
-    for (macro_name, start, stop) in defines(source, part.opening) {
-        let uses = calls(body, &macro_name);
+    let macros = defines(source, part.opening);
+    for (macro_name, start, stop) in macros.clone() {
+        let uses = expansions(source, body, &macros, &macro_name, 0);
         if uses == 0 {
             continue;
         }
@@ -270,6 +286,14 @@ mod tests {
         let res = variants(&cs(src), &cs("f"));
         assert_eq!(res.len(), 2, "{res:?}");
         assert!(s(&res[1].1).contains("void f(s16 pos) {\n    s16 d;\n    #define r buf.r"), "{:?}", res[1].1);
+    }
+
+    #[test]
+    fn counts_a_macro_expanded_through_another() {
+        let src = "#define ROT() { u16 t = v[0]; v[0] = v[1]; v[1] = t; }\n#define BOTH() ROT(); ROT()\nvoid f(void) {\n    BOTH();\n}\n";
+        let res = variants(&cs(src), &cs("f"));
+        assert_eq!(res.len(), 1, "{res:?}");
+        assert!(s(&res[0].1).contains("#define ROT() { t = v[0];"), "{:?}", res[0].1);
     }
 
     #[test]
