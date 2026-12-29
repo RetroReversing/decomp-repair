@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_field_indirect_self_call_void",
+  "description": "Drops a hallucinated self-argument from m2c's direct M2C_FIELD indirect call (`M2C_FIELD(&sym, T (**)(U), off)(M2C_FIELD(&sym, T (**)(U), off));`) when the MIPS target loads a pointer into `$a0` and calls `jalr $a0` within 6 instructions without overwriting `$a0` (including when the delay slot holds a store, not just `nop`). `measured_indirect_self_call` only handles `jalr $a0; nop`, and `extern_indirect_self_call_void` only handles `fn(fn);` declarations. Case: tarzan `func_80232358_code_80232018_BF808` (42 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 335 -> 0.",
+  "families": [
+    "m2c_field_indirect_self_call_void"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jalr",
+          "argc": 1,
+          "arg0": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "M2C_FIELD\\((?P<base>[^,;()\\n]+),[ \\t]*(?P<ret>[^(*,;\\n]+?)[ \\t]*\\(\\*\\*\\)\\([ \\t]*(?P<argty>[^,);\\n]+?)[ \\t]*\\),[ \\t]*(?P<off>0x[0-9A-Fa-f]+|[0-9]+)\\)[ \\t]*\\([ \\t]*M2C_FIELD\\((?P=base),[ \\t]*(?P=ret)[ \\t]*\\(\\*\\*\\)\\([ \\t]*(?P=argty)[ \\t]*\\),[ \\t]*(?P=off)\\)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a0, %hi\\((?P<sym>[^)]+)\\)\\nlw \\$a0, %lo\\((?P=sym)\\)\\(\\$a0\\)\\n(?:(?!jalr |jal |lw \\$a0,|move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)[^\\n]+\\n|)(?:(?!jalr |jal |lw \\$a0,|move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)[^\\n]+\\n|)(?:(?!jalr |jal |lw \\$a0,|move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)[^\\n]+\\n|)(?:(?!jalr |jal |lw \\$a0,|move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)[^\\n]+\\n|)(?:(?!jalr |jal |lw \\$a0,|move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)[^\\n]+\\n|)(?:(?!jalr |jal |lw \\$a0,|move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)[^\\n]+\\n|)jalr \\$a0\\n(?!move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lw \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)"
+        }
+      ],
+      "replace": "M2C_FIELD({base}, {ret:strip} (**)(void), {off})()"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_indirect_self_call_void"
+  }
+}
