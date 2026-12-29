@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "masked_operand_or_compare_ne_zero",
+  "description": "m2c drops `!= 0` on the masked operand of a bitwise `|` with a comparison, `if (((x & MASK) | (y OP K)) != 0)` (which GCC 2.7.2 compiles as a short-circuit branch), when the target emits a branchless boolean `or` (`andi r1, rs, MASK; sltu r1, $zero, r1; ...; or r1, r1, r2; beqz r1`). Restores `!= 0` on the masked operand: `if ((((x & MASK) != 0) | (y OP K)) != 0)`. Case: tarzan `func_80246158_code_80240000_D1E20` (201 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 4530 -> 3835 alone, leave-one-out 600 -> 0.",
+  "families": [
+    "masked_operand_or_compare_ne_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu",
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if\\s*\\(\\s*\\(\\s*\\(\\s*(?P<expr>[^()|&;{}]+?\\s*&\\s*(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\|\\s*\\(\\s*(?P<cmp>[^()|&;{}]+?(?:==|!=|<=|>=|(?<![<>])[<>](?![<>=]))[^()|&;{}]+?)\\s*\\)\\s*\\)\\s*!=\\s*0\\s*\\)",
+      "replace": "if (((({expr}) != 0) | ({cmp})) != 0)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, (?:0x[0-9A-Fa-f]+|\\d+)\\nsltu \\$\\w+, \\$zero, \\$\\w+\\n[^\\n]+\\n(?:sltiu?|sltu?) \\$\\w+, [^\\n]+\\nor \\$\\w+, \\$\\w+, \\$\\w+$"
+        }
+      ]
+    },
+    {
+      "match": "if\\s*\\(\\s*\\(\\s*(?P<expr>[^()|&;{}]+?\\s*&\\s*(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\|\\s*\\(\\s*(?P<cmp>[^()|&;{}]+?(?:==|!=|<=|>=|(?<![<>])[<>](?![<>=]))[^()|&;{}]+?)\\s*\\)\\s*\\)",
+      "replace": "if ((({expr}) != 0) | ({cmp}))",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, (?:0x[0-9A-Fa-f]+|\\d+)\\nsltu \\$\\w+, \\$zero, \\$\\w+\\n[^\\n]+\\n(?:sltiu?|sltu?) \\$\\w+, [^\\n]+\\nor \\$\\w+, \\$\\w+, \\$\\w+$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "masked_operand_or_compare_ne_zero"
+  }
+}
