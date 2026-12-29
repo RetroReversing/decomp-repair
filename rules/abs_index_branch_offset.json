@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "abs_index_branch_offset",
+  "families": [
+    "abs_index_branch_offset",
+    "abs_index_branch_offset_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "negu",
+        "neg"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\breturn\\s+(?P<table>@IDENT@)\\s*\\[\\s*(?P<index>@IDENT@)\\s*>=\\s*0\\s*\\?\\s*(?P=index)\\s*:\\s*-\\s*(?P=index)\\s*\\]\\s*;",
+      "in": "helpers",
+      "replace": "{ int __o; if ({index} >= 0) __o = {index} * (int)sizeof(*{table}); else __o = -{index} * (int)sizeof(*{table}); return *(__typeof__(&{table}[0]))((char *){table} + __o); }"
+    },
+    {
+      "match": "\\breturn\\s+(?P<index>@IDENT@)\\s*>=\\s*0\\s*\\?\\s*(?P<table>@IDENT@)\\s*\\[\\s*(?P=index)\\s*\\]\\s*:\\s*(?P=table)\\s*\\[\\s*-\\s*(?P=index)\\s*\\]\\s*;",
+      "in": "helpers",
+      "replace": "{ int __o; if ({index} >= 0) __o = {index} * (int)sizeof(*{table}); else __o = -{index} * (int)sizeof(*{table}); return *(__typeof__(&{table}[0]))((char *){table} + __o); }"
+    },
+    {
+      "match": "\\bif\\s*\\(\\s*(?P<index>@IDENT@)\\s*<\\s*0\\s*\\)\\s*(?P=index)\\s*=\\s*-\\s*(?P=index)\\s*;\\s*return\\s+(?P<table>@IDENT@)\\s*\\[\\s*(?P=index)\\s*\\]\\s*;",
+      "in": "helpers",
+      "replace": "{ int __o; if ({index} >= 0) __o = {index} * (int)sizeof(*{table}); else __o = -{index} * (int)sizeof(*{table}); return *(__typeof__(&{table}[0]))((char *){table} + __o); }"
+    },
+    {
+      "match": "(?P<dest>[A-Za-z_][\\w.>-]*)\\s*=\\s*(?P<table>@IDENT@)\\s*\\[\\s*(?P<index>@IDENT@)\\s*>=\\s*0\\s*\\?\\s*(?P=index)\\s*:\\s*-\\s*(?P=index)\\s*\\]\\s*;",
+      "replace": "{ int __o; if ({index} >= 0) __o = {index} * (int)sizeof(*{table}); else __o = -{index} * (int)sizeof(*{table}); {dest} = *(__typeof__(&{table}[0]))((char *){table} + __o); }"
+    }
+  ],
+  "children": {
+    "all": "abs_index_branch_offset",
+    "each": {
+      "family": "abs_index_branch_offset_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
