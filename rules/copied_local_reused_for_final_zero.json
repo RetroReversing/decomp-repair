@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "copied_local_reused_for_final_zero",
+  "description": "A local copied to a second one at the function's start (`T x = p->f; T y = x;`) where the target keeps both registers (`lw $s1; move $s0, $s1`) and ours keeps one: GCC's cse makes the copy whose last use comes later stand for both. The first local also carries the function's last result, `x = 0; return x;` for the final `return 0;`, so its last use is after the copy's and both live. The set leaves no instruction. Case: a 505-instruction N64 object drawer (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 275 -> 0.",
+  "families": [
+    "copied_local_reused_for_final_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)return 0;(?P<e>\\s*\\}?\\s*)\\Z",
+      "nearest": "^[ \\t]*(?:s32|int|u32) (?P<y>@IDENT@) = (?P<x>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\breturn {x};"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<s>\\$s\\d), [^\\n]*\\n(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:[^\\n]*\\n)??(?:addu|move) \\$s\\d, (?P=s)(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{l}{x} = 0;\n{l}return {x};{e}"
+    }
+  ],
+  "children": {
+    "all": "copied_local_reused_for_final_zero"
+  }
+}

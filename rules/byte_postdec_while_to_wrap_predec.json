@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "byte_postdec_while_to_wrap_predec",
+  "description": "A byte count run down by `while (n--) {` where the target tests the stepped count against its wrap (`addiu $v0, $s7, -1; move $s7, $v0; andi $v0, $v0, 0xff; bne $v0, 0xff`): written `while (--n != 0xFF) {`, the same count of passes for a u8. Every such loop in one child. Case: a 259-instruction N64 script-engine native call (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 1220 -> 0.",
+  "families": [
+    "byte_postdec_while_to_wrap_predec"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bwhile \\((?P<n>@IDENT@)--(?: (?:!= 0|> 0))?\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:u8|unsigned char)"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), (?P<c>\\$\\w+), -(?:0x)?1\\n(?:addu|move) (?P=c), (?P=t)(?:, \\$zero)?\\nandi (?P=t), (?P=t), 0x[Ff][Ff]$"
+        }
+      ],
+      "replace": "while (--{n} != 0xFF)"
+    }
+  ],
+  "children": {
+    "all": "byte_postdec_while_to_wrap_predec"
+  }
+}

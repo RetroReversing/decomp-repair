@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "float_result_local_into_format_argument",
+  "description": "A word local set from a float expression and passed at once as a call's last argument (`t = p->n * 0.01643; sprintf(buf, FMT, t);`) while it also counts loops elsewhere: the value is written in the call, `(s32) (..)`, where the local is not read again, so it has fewer references and gives its register to the loops' counter. Case: a 464-instruction N64 profiler overlay (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 175 -> 0.",
+  "families": [
+    "float_result_local_into_format_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.d",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>[^;{}=?]*\\b\\d+\\.\\d+f?\\b[^;{}=?]*);\\n[ \\t]*(?P<c>@IDENT@\\([^;{}]*, )(?P=t)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{l}{c}(s32) ({e}));"
+    }
+  ],
+  "children": {
+    "all": "float_result_local_into_format_argument"
+  }
+}
