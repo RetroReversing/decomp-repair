@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "goto_closing_tail_copied_at_one_goto",
+  "description": "A void function's closing `L: if (f(a)) { g(a); }` reached by `goto L;`, written out with `return;` in place of one of the gotos only, the others and the label kept: GCC cross-jumps the copy after scheduling, and reorg then fills the other jumps' delay slots from the tail (KMC GCC 2.7.2; judged 920 -> 0 on a 381-instruction N64 function, where copying at every goto scored 320). The copy is the whole rest of the function, so the program is unchanged; a function with a returned value is left alone.",
+  "families": [
+    "goto_closing_tail_copied_at_one_goto"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)goto (?P<label>@IDENT@);(?=[\\s\\S]*?^[ \\t]*(?P=label):[ \\t]*\\n[ \\t]*(?P<tail>if \\([^{};\\n]*\\) \\{[^{}]*\\}|[^{}:?;\\n]+;)\\s*\\}\\s*\\Z)(?![\\s\\S]*\\breturn\\b[ \\t]*[^ \\t;])",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\breturn\\b[ \\t]*[^ \\t;]"
+          }
+        }
+      ],
+      "replace": "{lead}{tail}\n{lead}return;"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "goto_closing_tail_copied_at_one_goto",
+      "max": 6
+    }
+  }
+}
