@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "raw_offset_symbol_read_in_struct",
+  "description": "A scalar read from a separate table symbol through a byte-cast offset, `*(T *)((char *)&SYM + off)` (or `s8 *`/`u8 *`, or `SYM + idx * K`), written as a one-member struct reference `((struct { T v; } *)((char *)&SYM + off))->v`. Under KMC GCC 2.7.2 `-O2`, setting `MEM_IN_STRUCT_P` lets `sched` reorder the load past scalar global stores (such as `slideStepX/Y/Z` or `playerMode`). Case: tarzan `func_8019F278` (408 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `6150 -> 1195` on `D_8023D0C0..D0` and `820 -> 160` on `D_8023D0D8/DC`.",
+  "families": [
+    "raw_offset_symbol_read_in_struct",
+    "raw_offset_symbol_read_in_struct_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "lh",
+        "lhu",
+        "lb",
+        "lbu",
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\s*\\(\\s*(?P<type>[usf](?:8|16|32))\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<ct>char|s8|u8|unsigned char)\\s*\\*\\s*\\)\\s*&\\s*(?P<sym>@IDENT@)\\s*\\+\\s*(?P<off>@IDENT@|@IDENT@\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|[1-9][0-9]*))\\s*\\)(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=))(?!\\s*(?:\\+\\+|--))",
+      "where": [
+        {
+          "asm_matches": "^l(?:w|hu?|bu?|wc1) \\$\\w+, %lo\\({sym}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "((struct { {type} v; } *)(({ct} *)&{sym} + {off}))->v"
+    }
+  ],
+  "children": {
+    "all": "raw_offset_symbol_read_in_struct",
+    "each": {
+      "family": "raw_offset_symbol_read_in_struct_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
