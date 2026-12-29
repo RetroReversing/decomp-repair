@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "sign_test_of_saved_value_taken_when_saved",
+  "description": "A value saved for a later sign test, `t = x; .. if (t >= 0 && ..)`, is tested when it is saved: `t = (x >= 0); .. if (t && ..)` (and the same with `< 0`). `t` is read only by that test before it is set again, and between the two statements nothing names it, so the branch goes the same way. KMC GCC 2.7.2 then keeps the bit (`nor`/`srl`) across the calls instead of the value: 2010 of a 246 instruction function's score.",
+  "families": [
+    "sign_test_of_saved_value_taken_when_saved"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "children": {
+    "all": "sign_test_of_saved_value_taken_when_saved",
+    "each": {
+      "family": "sign_test_of_saved_value_taken_when_saved"
+    }
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*;\\n(?P<mid>[\\s\\S]*?)(?P<lead2>[ \\t]+)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>>=|<)[ \\t]*0[ \\t]*&&",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{t}"
+          }
+        },
+        {
+          "set_before_next_read": "t"
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{t}\\b|\\bvolatile\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{t} = ({x} {op} 0);\n{mid}{lead2}if ({t} &&"
+    }
+  ]
+}

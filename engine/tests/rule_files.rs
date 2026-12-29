@@ -2501,3 +2501,28 @@ fn members_in_a_row_takes_only_members_declared_one_after_another() {
     assert!(run("typedef struct { u16 a, b, c, d[2]; } S;").is_empty());
     assert!(run("").is_empty());
 }
+
+#[test]
+fn helper_parameter_takes_only_a_parameter_the_helper_no_longer_reads() {
+    let text = r#"{"schema": 1, "id": "spare", "description": "d", "families": ["spare"], "archs": ["mips"], "order": 100, "children": {"each": {"family": "spare"}}, "sites": [{"in": "helpers",
+        "match": "^(?P<lead>[ \\t]+)s32 (?P<m>@IDENT@) = (?P<n>@IDENT@) >> 1;\\n(?P<rest>[\\s\\S]*?)(?=^\\}|\\Z)",
+        "where": [{"helper_parameter": {"group": "n", "type": "s32|int"}}, {"group_lacks": {"group": "rest", "word": "{n}"}}], "replace": "{lead}{n} >>= 1;\n{rest}",
+        "substitute": [{"group": "rest", "match": "\\b{m}\\b", "replace": "{n}"}]}]}"#;
+    let rule = rf::parse_rule(text, "d/spare.json").unwrap();
+    let file = |parameters: &str, tail: &str| {
+        format!("extern s32 gSize;\nstatic inline s32 half({parameters}) {{\n    s32 m = gSize >> 1;\n\n    return m{tail};\n}}\nvoid f(s32 x) {{\n    x = half(x);\n}}\n")
+    };
+    let children = |source: String| rule.apply(&source, "f", "", "");
+    let mine = file("s32 gSize", "");
+    let got = children(mine);
+    assert!(format!("{got:?}").contains("gSize >>= 1;"), "{got:?}");
+    assert!(format!("{got:?}").contains("return gSize;"), "{got:?}");
+    // a global of that name, a parameter still read, and one of another width keep their local
+    assert!(children(file("void", "")).is_empty());
+    assert!(children(file("s32 gSize", " + gSize")).is_empty());
+    assert!(children(file("u8 gSize", "")).is_empty());
+
+    let bad = text.replace("\"group\": \"n\"", "\"group\": \"nope\"");
+    let problem = rf::parse_rule(&bad, "d/spare.json").err().map(|p| format!("{p:?}")).unwrap_or_default();
+    assert!(problem.contains("helper_parameter"), "{problem}");
+}

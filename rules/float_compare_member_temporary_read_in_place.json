@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "id": "float_compare_member_temporary_read_in_place",
+  "description": "A float member read into a local only for the test of the element of a local array against it, and the two arms that store that element, `t = p->x; if (t < v[0]) { if (..) { v[0] -= s; } else { v[0] = t; } }`, is read where it is used, with the element written first: `if (v[0] > p->x) { .. v[0] = p->x; }`. The same values are compared and stored: nothing between the old read and the new ones writes anything but that local array, whose address has not left the function, and the local is set again before any later read. KMC GCC 2.7.2 loads the element before the member, as the target does: 60 -> 0 on a clamp toward a point.",
+  "families": [
+    "float_compare_member_temporary_read_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "children": {
+    "all": "float_compare_member_temporary_read_in_place",
+    "each": {
+      "family": "float_compare_member_temporary_read_in_place"
+    }
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<p>M2C_FIELD\\((?P<base>@IDENT@), f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))[ \\t]*;\\n(?P=lead)if[ \\t]*\\((?P=t)[ \\t]*<[ \\t]*(?P<a>@IDENT@)\\[(?P<k>\\d+)\\]\\)[ \\t]*\\{\\n(?P<body>(?![^\\n]*(?:\\w\\(|\\+\\+|--|[^<>=!\\n]=[^=]))[ \\t]*if[ \\t]*\\([^\\n;{}]+\\)[ \\t]*\\{\\n[ \\t]*(?P=a)\\[(?P=k)\\][ \\t]*[-+]?=(?!=)[ \\t]*(?:[\\w.\\[\\] \\t+\\-*/]|->)+;\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=a)\\[(?P=k)\\][ \\t]*[-+]?=(?!=)[ \\t]*(?:[\\w.\\[\\] \\t+\\-*/]|->)+;\\n[ \\t]*\\}[ \\t]*\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bf32[ \\t]+{a}[ \\t]*\\[[^\\]\\n]*\\][ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b|&[ \\t]*{a}\\b|(?<![\\w.>]){a}\\b(?![ \\t]*\\[)"
+          }
+        },
+        {
+          "set_before_next_read": "t"
+        }
+      ],
+      "replace": "{lead}if ({a}[{k}] > {p}) {\n{body}{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<p>M2C_FIELD\\((?P<base>@IDENT@), f32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\))[ \\t]*;\\n(?P=lead)if[ \\t]*\\((?P<a>@IDENT@)\\[(?P<k>\\d+)\\][ \\t]*(?P<op>[<>])[ \\t]*(?P=t)\\)[ \\t]*\\{\\n(?P<body>(?![^\\n]*(?:\\w\\(|\\+\\+|--|[^<>=!\\n]=[^=]))[ \\t]*if[ \\t]*\\([^\\n;{}]+\\)[ \\t]*\\{\\n[ \\t]*(?P=a)\\[(?P=k)\\][ \\t]*[-+]?=(?!=)[ \\t]*(?:[\\w.\\[\\] \\t+\\-*/]|->)+;\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=a)\\[(?P=k)\\][ \\t]*[-+]?=(?!=)[ \\t]*(?:[\\w.\\[\\] \\t+\\-*/]|->)+;\\n[ \\t]*\\}[ \\t]*\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bf32[ \\t]+{a}[ \\t]*\\[[^\\]\\n]*\\][ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b|&[ \\t]*{a}\\b|(?<![\\w.>]){a}\\b(?![ \\t]*\\[)"
+          }
+        },
+        {
+          "set_before_next_read": "t"
+        }
+      ],
+      "replace": "{lead}if ({a}[{k}] {op} {p}) {\n{body}{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<p>(?P<base>@IDENT@)->@IDENT@)[ \\t]*;\\n(?P=lead)if[ \\t]*\\((?P=t)[ \\t]*<[ \\t]*(?P<a>@IDENT@)\\[(?P<k>\\d+)\\]\\)[ \\t]*\\{\\n(?P<body>(?![^\\n]*(?:\\w\\(|\\+\\+|--|[^<>=!\\n]=[^=]))[ \\t]*if[ \\t]*\\([^\\n;{}]+\\)[ \\t]*\\{\\n[ \\t]*(?P=a)\\[(?P=k)\\][ \\t]*[-+]?=(?!=)[ \\t]*(?:[\\w.\\[\\] \\t+\\-*/]|->)+;\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=a)\\[(?P=k)\\][ \\t]*[-+]?=(?!=)[ \\t]*(?:[\\w.\\[\\] \\t+\\-*/]|->)+;\\n[ \\t]*\\}[ \\t]*\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bf32[ \\t]+{a}[ \\t]*\\[[^\\]\\n]*\\][ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b|&[ \\t]*{a}\\b|(?<![\\w.>]){a}\\b(?![ \\t]*\\[)"
+          }
+        },
+        {
+          "set_before_next_read": "t"
+        }
+      ],
+      "replace": "{lead}if ({a}[{k}] > {p}) {\n{body}{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<p>(?P<base>@IDENT@)->@IDENT@)[ \\t]*;\\n(?P=lead)if[ \\t]*\\((?P<a>@IDENT@)\\[(?P<k>\\d+)\\][ \\t]*(?P<op>[<>])[ \\t]*(?P=t)\\)[ \\t]*\\{\\n(?P<body>(?![^\\n]*(?:\\w\\(|\\+\\+|--|[^<>=!\\n]=[^=]))[ \\t]*if[ \\t]*\\([^\\n;{}]+\\)[ \\t]*\\{\\n[ \\t]*(?P=a)\\[(?P=k)\\][ \\t]*[-+]?=(?!=)[ \\t]*(?:[\\w.\\[\\] \\t+\\-*/]|->)+;\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{\\n[ \\t]*(?P=a)\\[(?P=k)\\][ \\t]*[-+]?=(?!=)[ \\t]*(?:[\\w.\\[\\] \\t+\\-*/]|->)+;\\n[ \\t]*\\}[ \\t]*\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bf32[ \\t]+{a}[ \\t]*\\[[^\\]\\n]*\\][ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b|&[ \\t]*{a}\\b|(?<![\\w.>]){a}\\b(?![ \\t]*\\[)"
+          }
+        },
+        {
+          "set_before_next_read": "t"
+        }
+      ],
+      "replace": "{lead}if ({a}[{k}] {op} {p}) {\n{body}{lead}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{t}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

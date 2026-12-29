@@ -33,6 +33,8 @@
 //! groups and what its earlier guards lent, so a site can ask that the target names `D_{=hex(a) + k:08X}`.
 //! Also: `offset_of_member` with `"element"` reaches into an array of records (`G.slots[0].start`), and `"stride_as"`
 //! lends the size of one element.
+//! Also: the guard `{"helper_parameter": {"group", "type"}}`: in a site of a helper, the group names a by-value parameter
+//! of that type that the helper's body names nowhere else (`spare_parameter`), so the site may compute into it.
 //! Also: the guard `{"size_of": {"group", "as"}}`: the bytes of the record (or scalar) the variable the group names is,
 //! points at or is an array of, lent as the number `as`, so a site can ask that the target steps by one record.
 //! Also: the `base` of `member_declared_as` may be a chain of members (`craft->hull`): the type of `craft->hull->motion`.
@@ -340,6 +342,9 @@ pub struct Guard {
     pub offset_of: Option<OffsetOf>,
     /// `size_of`: the group naming a variable, and the name the size of its record (or scalar) is lent under.
     pub size_of: Option<(String, String)>,
+    /// `helper_parameter`: `group` names a by-value parameter of this type of the helper the site stands in, which the
+    /// helper's body names nowhere outside the site, so the site may take it over.
+    pub spare_parameter: Option<String>,
 }
 
 /// `body_before` (the function's body up to the site), `body_through` (up to the site's end) or `body_around` (all of it
@@ -1846,6 +1851,36 @@ fn helper_start(clean: &[char], at: usize) -> usize {
     from
 }
 
+/// `helper_parameter`: whether `name` is a parameter of the function around the site, declared as `kind` reads (the name
+/// taken out), that its body names nowhere but in the site. A global of the same name, or a later read, says no: the
+/// caller would see the change, or the read would.
+fn spare_parameter(clean: &[char], (start, end): (usize, usize), name: &[char], kind: &str) -> bool {
+    if name.is_empty() {
+        return false;
+    }
+    let from = helper_start(clean, start);
+    let Some(opening) = clean[from..start].iter().position(|&c| c == '{').map(|k| from + k) else { return false };
+    let mut depth = 0i64;
+    let Some(close) = clean[opening..].iter().position(|&c| {
+        depth += i64::from(c == '{') - i64::from(c == '}');
+        depth == 0
+    }) else {
+        return false;
+    };
+    let close = opening + close;
+    let head: String = clean[from..opening].iter().collect();
+    let Some(list) = head.rfind(')').and_then(|r| head[..r].rfind('(').map(|l| &head[l + 1..r])) else { return false };
+    let word = escape(name).iter().collect::<String>();
+    let named = list.split(',').any(|parameter| {
+        let text = cs(&parameter.split_whitespace().collect::<Vec<_>>().join(" "));
+        re(&format!(r"^(.*?[\s*]){word}\Z")).search(&text, 0).is_some_and(|m| {
+            reads_as(kind, strip(&text[m[2].unwrap()..m[3].unwrap()]).iter().collect::<String>().as_str()).is_some()
+        })
+    });
+    let mention = re(&format!(r"(?<![\w.>]){word}(?!\w)"));
+    named && close >= end && mention.search(&clean[opening..start], 0).is_none() && mention.search(&clean[end..close], 0).is_none()
+}
+
 /// The first base of the C++ class or struct `record`: `B` of `struct D : public B {`.
 fn base_of(text: &[char], record: &[char]) -> Option<String> {
     let head = re(&format!(r"\b(?:struct|class)\s+{}\s*:\s*(?:(?:public|protected|private|virtual)\s+)*([A-Za-z_]\w*)\s*[,{{]", escape(record).iter().collect::<String>()));
@@ -2973,6 +3008,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     captured.push((of.name.clone(), cs(&place.to_string())));
                     types.extend(lent);
                     return true;
+                }
+                if let Some(kind) = &g.spare_parameter {
+                    return start < top && spare_parameter(&part.clean, (start, end), value, kind);
                 }
                 if let Some((group, lent_as)) = &g.size_of {
                     let base = strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
