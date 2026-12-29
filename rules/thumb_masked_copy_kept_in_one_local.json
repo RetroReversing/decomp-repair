@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "thumb_masked_copy_kept_in_one_local",
+  "description": "A value masked twice through two locals, `a = p & K; ... t = a & m;` with `a` not read again, written in one: `a &= m;` and every later `t` as `a`. As two locals GCC gives the parameter's register to the first and a new one to the second (`ands r3, r0; ...; adds r4, r3, #0; ands r4, r7`); the target copies the parameter once and masks it in place (`ands r5, r3; ...; ands r5, r2`). A GBA tile-map copy with wraparound (agbcc -mthumb-interwork -O2, 128 instructions): 385 -> 0.",
+  "families": [
+    "thumb_masked_copy_kept_in_one_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "ands"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<a>@IDENT@)[ \\t]*&[ \\t]*(?P<m>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "t",
+              "m"
+            ]
+          }
+        },
+        {
+          "never_read_after": "a"
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{a}[ \\t]*(?:=[^;=\\n]*&[^;\\n]*|&=[^;\\n]*);"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        }
+      ],
+      "replace": "{lead}{a} &= {m};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){t}\\b",
+          "replace": "{a}"
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_masked_copy_kept_in_one_local"
+  }
+}
