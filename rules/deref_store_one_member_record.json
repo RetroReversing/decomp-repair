@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "deref_store_one_member_record",
+  "description": "A bare store through a typed pointer, `*p = v;`, written as the member of a one-member record at the same address, `((struct { s16 f; } *)p)->f = v;`. The address, width and signedness are unchanged; only the store becomes a structure reference (GCC 2.x MEM_IN_STRUCT_P / alias.c). Unlike offset_store_one_member_record (which matches `*(T *)(p + off) = v;`), this matches bare `*p = v;`; unlike deref_member_store (which only fires when a scalar global appears within 6 lines after the store), this also covers `*p = v;` followed by a pointer-global load/store such as `M2C_FIELD(g, ...)`. One child per store as well as all of them. Case: an N64 platformer helper of 26 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2), `*playerAnchorNode = 0;` before `M2C_FIELD(playerNode, s16 *, 0x142) = 0x100;`, 525 -> 0.",
+  "families": [
+    "deref_store_one_member_record",
+    "deref_store_one_member_record_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*(?P<p>@IDENT@)\\s*=(?!=)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>(?:[su](?:8|16|32)|f32|f64|char|short|int|(?:un)?signed (?:char|short|int))) \\*"
+          }
+        }
+      ],
+      "replace": "{lead}((struct { {type_of:t} f; } *){p})->f ="
+    }
+  ],
+  "children": {
+    "all": "deref_store_one_member_record",
+    "each": {
+      "family": "deref_store_one_member_record_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
