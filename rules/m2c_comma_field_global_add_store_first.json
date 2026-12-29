@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_comma_field_global_add_store_first",
+  "description": "Inside an m2c comma expression, moves a `M2C_FIELD(p, s32 *, o3) = (s32) (GLOBAL + K)` (or without `(s32)`) store ahead of immediately preceding constant `M2C_FIELD(p, s16 *, o1/o2) = C` stores when the target assembly loads `lui %hi(GLOBAL); lw %lo(GLOBAL)` before storing to `o1` and `o2`. This is the comma-expression counterpart to `swap_m2c_field_zero_after_global_add_store`: under KMC GCC 2.7.2 -O2, issuing the global-plus-constant store first lets the scheduler place the two `sh` stores in the load delay slot of `lw %lo(GLOBAL)`. Case: tarzan `initEmitterActor` (`func_802430D4_code_80240000_D1E20`, 48 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 120 -> 0 after `m2c_comma_call_unset_assign` (622 -> 120 -> 0).",
+  "families": [
+    "m2c_comma_field_global_add_store_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<s1>M2C_FIELD\\((?P<p>@IDENT@),\\s*[su](?:8|16)\\s*\\*,\\s*(?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?),\\s*(?P<s2>M2C_FIELD\\((?P=p),\\s*[su](?:8|16)\\s*\\*,\\s*(?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?),\\s*(?P<g>M2C_FIELD\\((?P=p),\\s*[su]32\\s*\\*,\\s*(?P<o3>0[xX][0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*(?:\\(s32\\)\\s*)?\\((?P<sym>@IDENT@)\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "o3",
+            "from": [
+              "o1",
+              "o2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lui\\s+(?P<r>\\$\\w+),\\s*%hi\\({sym}\\)\\nlw\\s+(?P=r),\\s*%lo\\({sym}\\)\\((?P=r)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?s[bh]\\s+[^\\n]*,\\s*{o1}\\("
+        }
+      ],
+      "replace": "{g}, {s1}, {s2}"
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_field_global_add_store_first"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_comma_call_unset_assign",
+  "description": "Rewrites m2c's comma-chained void-callee result capture `f(args), v = unset_v0, (v != NULL)` (or `== NULL`) to `v = f(args), (v != NULL)`, updating the callee's prototype from `void f(` to `void *f(` and dropping `unset_v0` if nothing else reads it. m2c_comma_call_unset_result_test only handles direct comparisons `(f(a), (unset_v0 == 0))` and unset_result_assigned_from_call only handles semicolon-separated statements. Gated on the target assembly moving `$v0` into a register right after `jal {f}` and branching on it. Case: tarzan `initEmitterActor` (`func_802430D4_code_80240000_D1E20`, 48 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 622 -> 120 alone and 622 -> 120 -> 0 with `m2c_comma_field_global_add_store_first`.",
+  "families": [
+    "m2c_comma_call_unset_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[,(]\\s*)(?P<f>@IDENT@)(?P<a>@PARENS@),\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<u>unset_v0(?:_\\d+)?),\\s*\\((?P=v)\\s*(?P<op>!=|==)\\s*NULL\\)",
+      "where": [
+        {
+          "asm_matches": "^jal\\s+{f}\\b[^\\n]*\\n[^\\n]*\\n(?:addu|or|move)\\s+(?P<r>\\$\\w+),\\s*\\$v0(?:,\\s*\\$zero)?\\n(?:beqz|bnez|beqzl|bnezl)\\s+(?P=r),"
+        }
+      ],
+      "drop_unused": [
+        "u"
+      ],
+      "replace": "{pre}{v} = {f}{a}, ({v} {op} NULL)"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "companion": true,
+      "match": "^(?P<ext>(?:extern\\s+)?)void\\s+(?P<g>@SAME:f@)\\(",
+      "replace": "{ext}void *{g}("
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_call_unset_assign"
+  }
+}
