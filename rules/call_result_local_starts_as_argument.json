@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "call_result_local_starts_as_argument",
+  "description": "A byte or halfword local that takes a call's result and is then compared with the call's own argument, `u8 r; ...; r = f(c); if (r == c)`, started as a copy of that argument and passed itself: `u8 r = c; ...; r = f(r); if (r == c)`. The target copies the argument twice at the top (`addu a0,a2,zero` and `addu s0,a2,zero`), masks the first for the call (`andi a0,a0,0xff`) and keeps the result in that register, while the comparison uses the other. In a `static inline` helper too. Case: an N64 racing game's text width with its inlined glyph lookup that retries with the changed case (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 77 instructions): 505 -> 0.",
+  "families": [
+    "call_result_local_starts_as_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]*)(?P<t>u8|s8|u16|s16|unsigned char|unsigned short|signed char|short)[ \\t]+(?P<r>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)\\b(?P=r)[ \\t]*=[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*\\)[ \\t]*;(?=\\s*if[ \\t]*\\([ \\t]*(?:(?P=r)[ \\t]*[!=]=[ \\t]*(?P=c)|(?P=c)[ \\t]*[!=]=[ \\t]*(?P=r))[ \\t]*\\))",
+      "replace": "{lead}{t} {r} = {c};{mid}{r} = {f}({r});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>u8|s8|u16|s16|unsigned char|unsigned short|signed char|short)[ \\t]+(?P<r>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)\\b(?P=r)[ \\t]*=[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*\\)[ \\t]*;(?=\\s*if[ \\t]*\\([ \\t]*(?:(?P=r)[ \\t]*[!=]=[ \\t]*(?P=c)|(?P=c)[ \\t]*[!=]=[ \\t]*(?P=r))[ \\t]*\\))",
+      "replace": "{lead}{t} {r} = {c};{mid}{r} = {f}({r});"
+    }
+  ],
+  "children": {
+    "all": "call_result_local_starts_as_argument"
+  }
+}
