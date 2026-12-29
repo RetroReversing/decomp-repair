@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "goto_search_loop_with_shifted_exit_copy_as_while",
+  "description": "m2c's counted search `loop: r = x << s; if (c) { i += 1; p += k; if (i >= N) { r = x; r <<= s; } else goto loop; }` written `while (i < N && c) { i += 1; p += k; } r = x << s;`, where `i` starts below `N`, so the same tests run (43-instruction N64 function, 30 -> 0).",
+  "families": [
+    "goto_search_loop_with_shifted_exit_copy_as_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<label>loop_\\d+):\\n(?P<l>[ \\t]*)(?P<r>@IDENT@) = (?P<x>@IDENT@) << (?P<s>(?:0x[0-9A-Fa-f]+|\\d+));\\n(?P=l)if \\((?P<c>[^\\n]+)\\) \\{\\n(?P<i1>[ \\t]*(?P<i>@IDENT@) \\+= 1;\\n)(?P<i2>[ \\t]*(?P<p>@IDENT@) \\+= (?:0x[0-9A-Fa-f]+|\\d+);\\n)[ \\t]*if \\((?P=i) >= (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t]*(?P=r) = (?P=x);\\n[ \\t]*(?P=r) <<= (?P=s);\\n[ \\t]*\\} else \\{\\n[ \\t]*goto (?P=label);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n",
+      "nearest": "^[ \\t]*{i} = (?P<first>(?:0x[0-9A-Fa-f]+|\\d+));",
+      "where": [
+        {
+          "number_holds": "first < n"
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "i",
+              "p",
+              "r"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{r}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto {label}\\b"
+          }
+        }
+      ],
+      "replace": "{l}while ({i} < {n} && ({c})) {\n{i1}{i2}{l}}\n{l}{r} = {x} << {s};\n"
+    }
+  ],
+  "children": {
+    "all": "goto_search_loop_with_shifted_exit_copy_as_while"
+  }
+}
