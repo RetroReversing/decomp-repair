@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "byte_cursor_beside_counter_word_subscript",
+  "families": ["byte_cursor_beside_counter_word_subscript"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<head>\\bdo[ \\t]*\\{)(?P<a>[^{}]*?)\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*4;(?P<b>[^{}]*?)(?P<tail>\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*<[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\);)",
+      "nearest": "^[ \\t]*(?:[^\\n]*;[ \\t]*)?{p}[ \\t]*=[ \\t]*(?P<base>@IDENT@)[ \\t]*;",
+      "where": [
+        {"body_before": {"has": "\\b{i}[ \\t]*=[ \\t]*0;"}}
+      ],
+      "substitute": [
+        {"group": "a", "match": "\\*[ \\t]*\\([ \\t]*(?P<t>f32|s32|u32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*{p}[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)", "replace": "(({t} *) ((u8 *) {base} + {k}))[{i}]", "optional": true},
+        {"group": "b", "match": "\\*[ \\t]*\\([ \\t]*(?P<t>f32|s32|u32)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\)[ \\t]*{p}[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)", "replace": "(({t} *) ((u8 *) {base} + {k}))[{i}]", "optional": true}
+      ],
+      "replace": "{head}{a}{b}{tail}"
+    }
+  ],
+  "children": {"all": "byte_cursor_beside_counter_word_subscript"}
+}
