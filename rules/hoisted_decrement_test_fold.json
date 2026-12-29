@@ -17,6 +17,28 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<f>(?:M2C_FIELD\\([^()\\n]+\\)|[A-Za-z_][\\w.>\\[\\]-]*?))[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=lead)(?P=f)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*(?P<op>==|!=|<|>=)[ \\t]*0[ \\t]*\\)(?![\\s\\S]*\\b(?P=t)\\b)",
       "replace": "{lead}if (--{f} {op} 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>(?:M2C_FIELD\\([^()\\n]+\\)|\\*?[A-Za-z_][\\w.>\\[\\]-]*?))[ \\t]*(?:--|-=[ \\t]*1)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P<c>(?:\\((?:u8|s8|u16|s16|u32|s32|int)\\)[ \\t]*)?)(?P=v)(?P<rest>[ \\t]*(?:(?:==|!=|<=|>=|<|>)[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[uU]?)?[ \\t]*(?:\\)|&&|\\|\\|))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}--{v}{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>(?:M2C_FIELD\\([^()\\n]+\\)|\\*?[A-Za-z_][\\w.>\\[\\]-]*?))[ \\t]*(?:\\+\\+|\\+=[ \\t]*1)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P<c>(?:\\((?:u8|s8|u16|s16|u32|s32|int)\\)[ \\t]*)?)(?P=v)(?P<rest>[ \\t]*(?:(?:==|!=|<=|>=|<|>)[ \\t]*-?(?:0x[0-9A-Fa-f]+|\\d+)[uU]?)?[ \\t]*(?:\\)|&&|\\|\\|))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c}++{v}{rest}"
     }
   ],
   "children": {
@@ -26,5 +48,6 @@
       "when_sites_over": 1,
       "max": 7
     }
-  }
+  },
+  "description": " A step written as its own statement just above the `if` that tests the value (`x--; if (x != 0)`, `x += 1; if (x < 4)`) is the step in the test (`if (--x != 0)`), which KMC GCC 2.7.2 tests before it writes the variable's register (25-instruction N64 function, 165 -> 0). Never where the function says `volatile`."
 }
