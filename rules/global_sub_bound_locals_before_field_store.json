@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "global_sub_bound_locals_before_field_store",
+  "description": "Localizes both global operands (`G1` base/start and `G2` limit) of a stepped-field clamp (`t = M2C_FIELD(base, s32 *, off) + K; M2C_FIELD(base, s32 *, off) = t; if ((t - G1) >= G2) { M2C_FIELD(base, s32 *, off) = (s32) (G1 + G2); ... }`) into block-local `s32` variables loaded before the field store when the target loads both `G1` and `G2` ahead of the store to `off`. Under KMC GCC 2.7.2 `-O2`, hoisting either global alone is worse (330 -> 420 / 425), while hoisting both together moves both `lw` loads ahead of `sw` and aligns the register choice (`$a1`/`$a0`) for `subu; slt; bnez; addu` (330 -> 0). Case: tarzan `func_8023567C_code_80232018_B42F8` (`advanceSideAnimTimer`, 36 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 890 -> 565 alone, 330 -> 0 after `extern_indirect_self_two_arg_void` and `defaulted_argument_call_arms`.",
+  "families": [
+    "global_sub_bound_locals_before_field_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P<base>@IDENT@),[ \\t]*(?P<ty>[su]32)[ \\t]*\\*,[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+|\\d+)\\)[ \\t]*\\+[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=base),[ \\t]*(?P=ty)[ \\t]*\\*,[ \\t]*(?P=off)\\)[ \\t]*=[ \\t]*(?P=tmp);[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P=tmp)[ \\t]*-[ \\t]*(?P<g1>@IDENT@)[ \\t]*\\)[ \\t]*(?P<op>>=|<=|>|<)[ \\t]*(?P<g2>@IDENT@)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]+)M2C_FIELD\\((?P=base),[ \\t]*(?P=ty)[ \\t]*\\*,[ \\t]*(?P=off)\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*[su]32[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?P=g1)[ \\t]*\\+[ \\t]*(?P=g2)[ \\t]*\\);(?P<rest>(?:(?!(?P=lead)\\})[\\s\\S])*?)(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g1",
+            "from": [
+              "g2",
+              "tmp",
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g1",
+            "type": "(?:s32|u32|int|unsigned)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "g2",
+            "type": "(?:s32|u32|int|unsigned)"
+          }
+        },
+        {
+          "asm_matches": "(?i)(?:lui[ \\t]+\\$\\w+,[ \\t]*%hi\\({g1}\\)[\\s\\S]{0,200}lui[ \\t]+\\$\\w+,[ \\t]*%hi\\({g2}\\)|lui[ \\t]+\\$\\w+,[ \\t]*%hi\\({g2}\\)[\\s\\S]{0,200}lui[ \\t]+\\$\\w+,[ \\t]*%hi\\({g1}\\))[\\s\\S]{0,200}sw[ \\t]+\\$\\w+,[ \\t]*{off}\\("
+        }
+      ],
+      "replace": "{lead}{tmp} = M2C_FIELD({base}, {ty} *, {off}) + {k};\n{lead}{\n{in}{ty} _start_{g1} = {g1};\n{in}{ty} _limit_{g2} = {g2};\n{in}M2C_FIELD({base}, {ty} *, {off}) = {tmp};\n{in}if (({tmp} - _start_{g1}) {op} _limit_{g2}) {\n{in}    M2C_FIELD({base}, {ty} *, {off}) = ({ty}) (_start_{g1} + _limit_{g2});{rest}{in}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_sub_bound_locals_before_field_store"
+  }
+}

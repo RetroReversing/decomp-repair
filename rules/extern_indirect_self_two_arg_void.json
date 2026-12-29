@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "extern_indirect_self_two_arg_void",
+  "description": "Drops two hallucinated arguments from an indirect call through a global function pointer (`extern M2C_UNK (*D_X)(M2C_UNK, s32); ... D_X(D_X, G);`) when the MIPS target loads `D_X` into `$a0` and calls `jalr $a0` within 6 instructions without modifying `$a0` or `$a1` in between or in the delay slot (m2c reads the pointer in `$a0` and a live value in `$a1` as call arguments). Rewrites the call to `D_X();` and the extern declaration to `extern void (*D_X)(void);`. Companion to `extern_indirect_self_call_void` (1-arg form). Case: tarzan `func_8023567C_code_80232018_B42F8` (`advanceSideAnimTimer`, 36 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 890 -> 450 alone, and 890 -> 0 with `defaulted_argument_call_arms` and `global_sub_bound_locals_before_field_store`.",
+  "families": [
+    "extern_indirect_self_two_arg_void"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jalr",
+          "argc": 1,
+          "arg0": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*(?P=fn)[ \\t]*,[ \\t]*(?P<arg2>[^,()\\n]+)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "lui \\$a0, %hi\\((?P<sym>[^)]+)\\)\\nlw \\$a0, %lo\\((?P=sym)\\)\\(\\$a0\\)\\n(?:(?!jalr |jal |(?:move|addu|addiu|subu|sub|ori|or|lui|lw|lwu|lhu|lh|lbu|lb|sll|srl|sra) \\$a[01],)[^\\n]+\\n|)(?:(?!jalr |jal |(?:move|addu|addiu|subu|sub|ori|or|lui|lw|lwu|lhu|lh|lbu|lb|sll|srl|sra) \\$a[01],)[^\\n]+\\n|)(?:(?!jalr |jal |(?:move|addu|addiu|subu|sub|ori|or|lui|lw|lwu|lhu|lh|lbu|lb|sll|srl|sra) \\$a[01],)[^\\n]+\\n|)(?:(?!jalr |jal |(?:move|addu|addiu|subu|sub|ori|or|lui|lw|lwu|lhu|lh|lbu|lb|sll|srl|sra) \\$a[01],)[^\\n]+\\n|)(?:(?!jalr |jal |(?:move|addu|addiu|subu|sub|ori|or|lui|lw|lwu|lhu|lh|lbu|lb|sll|srl|sra) \\$a[01],)[^\\n]+\\n|)(?:(?!jalr |jal |(?:move|addu|addiu|subu|sub|ori|or|lui|lw|lwu|lhu|lh|lbu|lb|sll|srl|sra) \\$a[01],)[^\\n]+\\n|)jalr \\$a0\\n(?!(?:move|addu|addiu|subu|sub|ori|or|lui|lw|lwu|lhu|lh|lbu|lb|sll|srl|sra) \\$a[01],)"
+        }
+      ],
+      "replace": "{lead}{fn}();"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?:M2C_UNK|s32|u32|int|void|s16|u16|s8|u8|char|short|long)(?:[ \\t]*\\*)?[ \\t]+\\([ \\t]*\\*[ \\t]*@SAME:fn@[ \\t]*\\)[ \\t]*\\([ \\t]*[^,();\\n]+,[ \\t]*[^,();\\n]+[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}extern void (*{same:fn})(void);"
+    }
+  ],
+  "children": {
+    "all": "extern_indirect_self_two_arg_void",
+    "require_all_sites": true
+  }
+}
