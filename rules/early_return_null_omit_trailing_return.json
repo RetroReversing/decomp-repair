@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "early_return_null_omit_trailing_return",
+  "description": "In a non-void MIPS C89 function whose tail is `if (p != NULL) { BODY; G = v; return v; } return NULL;` (or `0`) where the target assembly branches with `bnez` over a `j epilogue; addu $v0, $zero, $zero` zero-return stub, invert the guard to an early `if (p == NULL) { return NULL; }` and drop the trailing `return v;` so the function falls off the end after `G = v;` (leaving `v` in `$v0` in GCC 2.7.2). Dropping the explicit `(set (reg/i:SI 2 v0) ...)` before `sched1` stops GCC 2.7.2 KMC from pulling the returned computation ahead of an earlier constant store into the `bnez` delay slot. Only valid when callers ignore the return value or the preceding store leaves it in `$v0`; the judge decides. Case: a 36-instruction N64 allocator helper (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 260 -> 0 (paired with statement ordering from a 180-score best).",
+  "families": [
+    "early_return_null_omit_trailing_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "^(?P<rt>(?!void[ \\t]+$)[A-Za-z_0-9 \\t*]+)$",
+      "replace": "{rt}",
+      "required": true,
+      "present": true
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*!=[ \\t]*(?P<z>NULL|0)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[^{}]*?)[ \\t]*(?P<last>[^;\\n=]+=\\s*(?P<rv>[^;\\n]+?)\\s*;)[ \\t]*\\n[ \\t]*return[ \\t]+(?P=rv)[ \\t]*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n[ \\t]*return[ \\t]+(?P=z)[ \\t]*;[ \\t]*$",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "return"
+          }
+        },
+        {
+          "asm_matches": "^bnez \\$\\w+, (?P<lbl>\\.L\\w+)\\n[^\\n]+\\nj (?P<ep>\\.L\\w+)\\n(?:addu|or|move) \\$v0, \\$zero(?:, \\$zero)?\\n(?P=lbl):\\n"
+        }
+      ],
+      "replace": "{lead}if ({p} == {z}) {\n{lead}    return {z};\n{lead}}\n{body}{lead}{last}"
+    }
+  ],
+  "children": {
+    "all": "early_return_null_omit_trailing_return",
+    "require_all_sites": true
+  }
+}
