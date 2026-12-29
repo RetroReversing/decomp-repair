@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "empty_string_byte_strcpy",
+  "description": "One byte of a constant global stored through a pointer just assigned, `*(u8 *) p = D;` or `*p = D[0];`, as `strcpy(p, \"\")`: GCC expands the copy of an empty literal inline to `lbu; sb` and orders it after the pointer's own store, where a plain byte read is scheduled ahead of it. Taken only where the target loads the byte by its symbol (the judge refuses it when the byte is not 0). Case: an N64 racing game's script value conversion of 217 instructions (KMC GCC 2.7.2, -G0 -mips3 -O2): 420 -> 0.",
+  "families": [
+    "empty_string_byte_strcpy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*(?:\\(\\s*(?:u8|s8|char|unsigned char)\\s*\\*\\s*\\)\\s*)?(?P<p>@IDENT@)\\s*=\\s*(?P<d>D_[0-9A-Fa-f]{8}\\w*)(?:\\[0\\])?\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), %lo\\({d}\\)\\(\\$\\w+\\)(?:\\n.*)?(?:\\n.*)?(?:\\n.*)?\\nsb (?P=r), 0x0\\(\\$\\w+\\)$"
+        },
+        {
+          "body_before": {
+            "has": "\\b{p}\\s*=(?!=)"
+          }
+        }
+      ],
+      "replace": "{lead}strcpy((char *) {p}, \"\");"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bstrcpy\\s*\\(",
+    "text": "char *strcpy(char *, const char *);\n"
+  },
+  "children": {
+    "all": "empty_string_byte_strcpy"
+  }
+}
