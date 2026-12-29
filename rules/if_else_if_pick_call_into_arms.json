@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "if_else_if_pick_call_into_arms",
+  "description": "Pushes a trailing call taking a 3-way-selected first argument (`if (c1) { v = a; } else if (c2) { v = b; } else { v = d; } f(v, rest);`, or m2c's default-override form `if (c1) { v = a; } else { v = d; if (c2) { v = b; } } f(v, rest);`) into all three arms when `v` is never read afterwards and does not appear in `rest`. Under KMC GCC 2.7.2 -O2, keeping the call after the branches lets GCC fold close literals like `0x5E`/`0x5F` into branchless `negu; andi; ori` instead of emitting the target's `bnez; addiu; addiu`. Case: tarzan `func_8024062C_code_80240008` (496 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), **1665 -> 1065** (chained with `grouped_empty_switch_cases_split_break`: **1665 -> 0**).",
+  "families": [
+    "if_else_if_pick_call_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*if[ \\t]*(?P<c2>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<d>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\([ \\t]*(?P=v)(?P<rest>(?:[ \\t]*,[^;{}\\n]*)?)\\)[ \\t]*;",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if {c1} {\n{lead}    {f}({a}{rest});\n{lead}} else if {c2} {\n{lead}    {f}({b}{rest});\n{lead}} else {\n{lead}    {f}({d}{rest});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<d>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if[ \\t]*(?P<c2>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<b>[^;{}\\n]+);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\([ \\t]*(?P=v)(?P<rest>(?:[ \\t]*,[^;{}\\n]*)?)\\)[ \\t]*;",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "f"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if {c1} {\n{lead}    {f}({a}{rest});\n{lead}} else if {c2} {\n{lead}    {f}({b}{rest});\n{lead}} else {\n{lead}    {f}({d}{rest});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "if_else_if_pick_call_into_arms"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "grouped_empty_switch_cases_split_break",
+  "description": "Splits the last label off a run of grouped empty `case` labels sharing one `break;` (`case 0: ... case 7: case 8: break;` -> `case 0: ... case 7: break; case 8: break;`) when the target assembly has a jump table (`sltiu` + `jr`). Under KMC GCC 2.7.2 -O2, merging all empty cases of a switch with only one non-empty arm into one `break;` causes GCC to emit a `bne` instead of the jump table; giving the final empty case its own `break;` restores the jump table. Case: tarzan `func_8024062C_code_80240008` (496 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), **1665 -> 830** (chained with `if_else_if_pick_call_into_arms`: **1665 -> 0**).",
+  "families": [
+    "grouped_empty_switch_cases_split_break",
+    "grouped_empty_switch_cases_split_break_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jr"
+      ]
+    },
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<prev>case[ \\t]+[^:;\\n]+:[ \\t]*\\n)[ \\t]*case[ \\t]+(?P<last>[^:;\\n]+):[ \\t]*\\n[ \\t]*break;[ \\t]*$",
+      "replace": "{lead}{prev}{lead}    break;\n{lead}case {last}:\n{lead}    break;"
+    }
+  ],
+  "children": {
+    "all": "grouped_empty_switch_cases_split_break",
+    "each": {
+      "family": "grouped_empty_switch_cases_split_break_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
