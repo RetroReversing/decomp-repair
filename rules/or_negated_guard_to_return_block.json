@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "or_negated_guard_to_return_block",
+  "description": "Splits an early-return negated-OR guard followed by a straight-line body and tail return (`if ((A) || !(B)) { return K0; } BODY; return K1;`) into `if (A) { return K0; } if (B) { BODY; return K1; } return K0;`. On KMC GCC 2.7.2 -O2 (including inside `static __inline__` predicate helpers), the combined `|| !(B)` form emits `bnez` around the return-0 jump while the split positive block emits `beqz` directly over the body to the trailing return-0. Case: tarzan `func_8019DE60` (42 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `320 -> 0`.",
+  "families": [
+    "or_negated_guard_to_return_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 81,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<l>[ \\t]+)if[ \\t]*\\(\\((?P<a>[^\\n;{}]+?)\\)[ \\t]*\\|\\|[ \\t]*!\\((?P<b>[^\\n;{}]+?)\\)\\)[ \\t]*\\{[ \\t]*\\n(?P<m>[ \\t]+)return[ \\t]+(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?P<body>[^{}]+?)(?P=l)return[ \\t]+(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n",
+      "replace": "{l}if ({a:strip}) {\n{m}return {k0};\n{l}}\n{l}if ({b:strip}) {\n{body}{m}return {k1};\n{l}}\n{l}return {k0};\n",
+      "in": "body"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]+)if[ \\t]*\\(\\((?P<a>[^\\n;{}]+?)\\)[ \\t]*\\|\\|[ \\t]*!\\((?P<b>[^\\n;{}]+?)\\)\\)[ \\t]*\\{[ \\t]*\\n(?P<m>[ \\t]+)return[ \\t]+(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?P<body>[^{}]+?)(?P=l)return[ \\t]+(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n",
+      "replace": "{l}if ({a:strip}) {\n{m}return {k0};\n{l}}\n{l}if ({b:strip}) {\n{body}{m}return {k1};\n{l}}\n{l}return {k0};\n",
+      "in": "helpers"
+    }
+  ],
+  "children": {
+    "all": "or_negated_guard_to_return_block"
+  }
+}
