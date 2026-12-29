@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_ne_return_goto_call_switch",
+  "description": "m2c's reading of a two-case `switch` (case 0 and one nonzero case K, with `default: return;`) whose two arms each pass a constant to a shared call through a local and a `goto`: `tmp = E; if (tmp != 0) { if (tmp != K) { return; } var = V1; goto LBL; } var = V0; LBL: CALL(A, var);`, rewritten as `switch (E) { case 0: CALL(A, V0); break; case K: CALL(A, V1); break; default: return; }`. GCC 2.7.2 lays out `beqz` -> `V0` and `beq K` -> `V1` jumping into the shared call; m2c's goto form leaves `bne` and swapped registers. Case: tarzan `stepTrackFollowerActor` (`func_802421C0_code_80240008`, 141 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1570 -> 700` (`-870` standalone), contributing to `2265 -> 0`.",
+  "families": [
+    "m2c_zero_ne_return_goto_call_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;\\n{}]+);\\n(?P=l)if \\((?P=v) != 0\\) \\{\\n(?P<l2>[ \\t]+)if \\((?P=v) != (?P<k>(?:0[xX][0-9A-Fa-f]+|[1-9][0-9]*))\\) \\{\\n[ \\t]*return;\\n(?P=l2)\\}\\n(?P=l2)(?P<arg>@IDENT@) = (?P<v1>(?:0[xX][0-9A-Fa-f]+|\\d+));\\n(?P=l2)goto (?P<lbl>@IDENT@);\\n(?P=l)\\}\\n(?P=l)(?P=arg) = (?P<v0>(?:0[xX][0-9A-Fa-f]+|\\d+));\\n(?P=lbl):\\n(?P=l)(?P<call>@IDENT@)\\((?P<pre>[^,\\n]+), (?P=arg)\\);(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "where": [
+        {
+          "asm_matches": "^beqz (?P<s>\\$\\w+), \\S+\\naddiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P=s), (?P=r), \\S+$"
+        }
+      ],
+      "replace": "{l}switch ({e:strip}) {\n{l}case 0:\n{l}    {call}({pre}, {v0});\n{l}    break;\n{l}case {k}:\n{l}    {call}({pre}, {v1});\n{l}    break;\n{l}default:\n{l}    return;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_zero_ne_return_goto_call_switch"
+  }
+}
