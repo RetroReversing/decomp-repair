@@ -119,7 +119,7 @@ fn runs(c: &[char], from: usize, to: usize) -> Vec<Run> {
         if semi >= to || c[semi] != ';' || ["if", "while", "switch", "for"].contains(&callee.as_str()) || stores.len() < 2 {
             continue;
         }
-        if !found(&format!(r"&\s*{}(?![\w.\[])", st(&escape(&cs(&record)))), &arguments) || !pure(&arguments) {
+        if !found(&format!(r"(?&)\s*{}(?![\w.\[])", st(&escape(&cs(&record)))), &arguments) || !pure(&arguments) {
             continue;
         }
         let leading = start + c[start..].iter().take_while(|ch| ch.is_whitespace()).count();
@@ -184,7 +184,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         }) {
             continue;
         }
-        let taken = |v: &str| found(&format!(r"&\s*{}\b(?!\s*(?:->|\.|\[))", st(&escape(&cs(v)))), &st(&c[part.opening..part.end]));
+        let taken = |v: &str| found(&format!(r"(?&)\s*{}\b(?!\s*(?:->|\.|\[))", st(&escape(&cs(v)))), &st(&c[part.opening..part.end]));
         if sites.iter().any(|s| s.stores.iter().any(|x| {
             let value = st(&c[x.1 .0..x.1 .1]);
             !pure(&value) || found(&word(record), &value)
