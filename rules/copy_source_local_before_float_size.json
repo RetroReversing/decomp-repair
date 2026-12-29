@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "copy_source_local_before_float_size",
+  "description": "A copy whose byte count is a float product converted to unsigned, `memcpy(d, p->img, (u32) (h * w * scale));`, with the source staged in a local before the call. The conversion has a branch in it, so the source loaded for the argument inline and the one held in a local across that branch get different registers: with the local the target's load comes before the products. KMC GCC 2.7.2 -O2 (N64), 228 instructions: 160 to 0.",
+  "families": [
+    "copy_source_local_before_float_size",
+    "copy_source_local_before_float_size_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>memcpy|bcopy|memmove)\\((?P<d>[^,;(){}]+),\\s*(?P<s>(?:\\([\\w \\t]+\\*\\s*\\)\\s*)?[A-Za-z_]\\w*[.-][\\w.>-]+)\\s*,\\s*(?P<n>\\(u32\\)\\s*\\([^;{}\\n]*\\))\\);",
+      "replace": "{lead}__copy_src = {s};\n{lead}{f}({d}, __copy_src, {n});",
+      "declare": "void *__copy_src;"
+    }
+  ],
+  "children": {
+    "all": "copy_source_local_before_float_size",
+    "each": {
+      "family": "copy_source_local_before_float_size_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
