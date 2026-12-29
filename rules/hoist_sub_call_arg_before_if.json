@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "hoist_sub_call_arg_before_if",
+  "description": "When a standalone `if (cond) { fn(arg0, a - b); }` guard (not followed by `else`) calls a function whose second argument is a binary subtraction and the MIPS target schedules `subu`/`sub` in a branch delay slot (`beqz/bnez/beq/bne ...; subu $dst, $r1, $r2`), hoists the subtraction into a block-local `s32 __dr_diff = a - b;` before the `if`. On KMC GCC 2.7.2 `-O2`, computing the difference before the guard keeps both loaded operands live in the target's registers and schedules `subu` into the guard's delay slot. Case: tarzan `func_80241A68_code_80240008` (198 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1835 -> 1310` from the ablated match (`3410 -> 0` when reusing the function-level `s32 diff` shared with `case 2`), and `10980 -> 10680` directly from m2c's saved best.",
+  "families": [
+    "hoist_sub_call_arg_before_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<cond>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<call>@IDENT@)\\([ \\t]*(?P<arg0>&?[A-Za-z0-9_.>-]+),[ \\t]*(?P<diff>(?:M2C_FIELD@PARENS@|[A-Za-z0-9_.>-]+)[ \\t]+-[ \\t]+(?:M2C_FIELD@PARENS@|[A-Za-z0-9_.>-]+))[ \\t]*\\);[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "asm_matches": "(?:beqz|bnez|beq|bne)[ \\t]+[^\\n]+\\nsub(?:u)?[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*\\$\\w+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __dr_diff = {diff:strip};\n{lead}    if {cond} {\n{lead}        {call}({arg0}, __dr_diff);\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_sub_call_arg_before_if"
+  }
+}
