@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "negated_return_guard_to_else",
+  "description": "A negated guard whose body ends in `return;` followed by a trailing statement and `return;` (`if (!(C)) { BODY; return; } TAIL; return;`), written as `if (C) { TAIL; return; } else { BODY; return; }`. On GCC 2.7.2 KMC this flips the branch polarity (`bnez` jumping to the tail -> `beqz` jumping over the inline tail), matching case 0x33 of Tarzan's func_8019DA10 (510 -> 0). Rejects bodies containing `break`, `continue`, or `goto` so control cannot fall through to the tail.",
+  "families": [
+    "negated_return_guard_to_else",
+    "negated_return_guard_to_else_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bnez",
+        "beq",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)if[ \\t]*\\([ \\t]*!\\((?P<c>[^\\n;{}]+)\\)[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@\\n(?P=lead)[ \\t]+return[ \\t]*;[ \\t]*)\\n(?P=lead)\\}[ \\t]*\\n(?P<tail>(?P=lead)(?!case\\b|default\\b|\\}|else\\b)[^\\n{}]*;[ \\t]*\\n(?P=lead)return[ \\t]*;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c:strip}) {\n{tail}\n{lead}} else {{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "negated_return_guard_to_else",
+    "each": {
+      "family": "negated_return_guard_to_else_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
