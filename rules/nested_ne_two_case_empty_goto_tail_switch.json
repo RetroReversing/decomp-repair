@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "nested_ne_two_case_empty_goto_tail_switch",
+  "description": "m2c's two-case `!=` ladder with an empty default arm and a goto-merged shared tail (`if (v != A) { if (v != B) { } else { bb; goto L; } } else { ab; L: tail; }`) rewritten as `switch (v) { case A: ab; tail; break; case B: bb; tail; break; }` with the shared tail duplicated into both cases and no `goto`. Case: tarzan `func_80246F84_code_80240000_112060` (`initSpawnChildByType`, 64 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 740 -> 0 (`switch` keeping `goto L` was 220; `if (v == A) / else if (v == B)` was 930 with `goto` and 760 without).",
+  "families": [
+    "nested_ne_two_case_empty_goto_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n\\s*(?P=l2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l2)\\})[\\s\\S])*)^[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@)\\s*;[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=lead)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<ab>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=lbl):|^(?P=lead)\\})[\\s\\S])*)^(?P=lbl)\\s*:(?!:)[ \\t]*\\n(?P<tail>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "where": [
+        {
+          "asm_matches": "^beqz?\\s+(?P<r>\\$\\w+),\\s*[^\\n]+\\n(?:[^\\n]+\\n)?(?:addiu\\s+(?P<k>\\$\\w+),\\s*\\$zero,\\s*[^\\n]+\\n)?beqz?\\s+(?P=r),"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ab}{tail}{lead}    break;\n{lead}case {b}:\n{bb}{tail}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_ne_two_case_empty_goto_tail_switch"
+  }
+}
