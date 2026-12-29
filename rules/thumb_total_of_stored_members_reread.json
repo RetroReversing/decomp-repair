@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "thumb_total_of_stored_members_reread",
+  "description": "A function that stores four sizes in a record and returns their total, drafted with a local for each (`p->a = t; u = E1; p->b = u; v = E2; p->c = v; w = E3; p->d = w; r = t + u; r += v; r += w; return r;`): the values are stored straight from their expressions and the total is read from the members, `return p->a + p->b + p->c + p->d;`. The compiler forwards the stored registers, so nothing is loaded, but each rounded value is then its own register and the sizes behind them keep theirs (`adds r1, r5, #3; ands r1, r2; str r1`, where a local set in place gives `adds r3, #3`). A GBA sound driver's buffer sizes (old_agbcc -mthumb-interwork -O2, 244 instructions): 110 -> 0 as the last step, after `thumb_staged_mask_tests_reread_byte`.",
+  "families": [
+    "thumb_total_of_stored_members_reread"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 107,
+  "gate": [
+    {
+      "asm_has": [
+        "str"
+      ]
+    },
+    {
+      "asm_has": [
+        "adds"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s0>[^;{}=\\n]+?) = (?P<t0>@IDENT@);\\n[ \\t]*(?P<t1>@IDENT@) = (?P<e1>[^;{}\\n]+);\\n[ \\t]*(?P<s1>[^;{}=\\n]+?) = (?P=t1);\\n[ \\t]*(?P<t2>@IDENT@) = (?P<e2>[^;{}\\n]+);\\n[ \\t]*(?P<s2>[^;{}=\\n]+?) = (?P=t2);\\n[ \\t]*(?P<t3>@IDENT@) = (?P<e3>[^;{}\\n]+);\\n[ \\t]*(?P<s3>[^;{}=\\n]+?) = (?P=t3);\\n[ \\t]*(?:(?P<r>@IDENT@) = (?P=t0) \\+ (?P=t1);\\n[ \\t]*(?P=r) \\+= (?P=t2);\\n[ \\t]*(?P=r) \\+= (?P=t3);\\n[ \\t]*return (?P=r);|return (?P=t0) \\+ (?P=t1) \\+ (?P=t2) \\+ (?P=t3);)",
+      "where": [
+        {
+          "asm_matches": "^\\s*str (?P<z>r[0-7]), \\[r[0-7], #\\S+\\]\\n(?:\\s*\\w+ [^\\n]*\\n)?\\s*adds r0, r0, r[0-7]\\n\\s*adds r0, r0, r[0-7]\\n\\s*adds r0, r0, (?P=z)$"
+        }
+      ],
+      "drop_unused": [
+        "t1",
+        "t3"
+      ],
+      "replace": "{lead}{s0} = {t0};\n{lead}{s1} = {e1};\n{lead}{s2} = {e2};\n{lead}{s3} = {e3};\n{lead}return {s0} + {s1} + {s2} + {s3};"
+    }
+  ],
+  "children": {
+    "all": "thumb_total_of_stored_members_reread"
+  }
+}
