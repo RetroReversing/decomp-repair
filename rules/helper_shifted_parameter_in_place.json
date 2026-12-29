@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "helper_shifted_parameter_in_place",
+  "description": "A `static` helper that starts a local with its parameter shifted and never names the parameter again, `s32 m = n >> 1; .. m ..`, shifts the parameter itself: `n >>= 1; .. n ..`. The same values are computed: the parameter is the helper's own copy, is as wide as the local, and nothing else reads it. It is one register instead of two: an SN GCC 2.8.1 bin index helper, 205 -> 0.",
+  "families": [
+    "helper_shifted_parameter_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<lead>[ \\t]+)(?:s32|int)[ \\t]+(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<n>@IDENT@)[ \\t]*(?P<op>>>|<<)[ \\t]*(?P<k>\\d+)[ \\t]*;[ \\t]*\\n(?P<decls>(?:[ \\t]+(?:s32|u32|int|s16|u16|s8|u8)[ \\t]+@IDENT@(?:[ \\t]*=[ \\t]*\\d+)?[ \\t]*;[ \\t]*\\n)?(?:[ \\t]+(?:s32|u32|int|s16|u16|s8|u8)[ \\t]+@IDENT@(?:[ \\t]*=[ \\t]*\\d+)?[ \\t]*;[ \\t]*\\n)?(?:[ \\t]+(?:s32|u32|int|s16|u16|s8|u8)[ \\t]+@IDENT@(?:[ \\t]*=[ \\t]*\\d+)?[ \\t]*;[ \\t]*\\n)?)(?![\\s\\S]*(?:(?<!&)&[ \\t(]*|\\.[ \\t]*|->[ \\t]*|\\b(?:s32|int|u32)[ \\t]+)(?P=m)\\b)(?P<rest>[\\s\\S]*?)(?=^\\}|\\Z)",
+      "where": [
+        {
+          "helper_parameter": {
+            "group": "n",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{decls}{lead}{n} {op}= {k};\n{rest}",
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "\\b{m}\\b",
+          "replace": "{n}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "helper_shifted_parameter_in_place"
+    }
+  }
+}

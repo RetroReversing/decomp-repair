@@ -950,6 +950,14 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             && spec.get("type").is_none_or(|t| t.as_str().is_some_and(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN && compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p))));
         return Some(if good { vec![] } else { vec!["\"offset_of_member\" is {\"base\": g, \"member\": g, \"as\": name} with groups the pattern has: a record, a pointer to one or an array of them, and its member, whose offset in bytes is lent as the number `name` (a new name) for {=...}; optionally \"type\": regex, the member's declaration with its name taken out, as `u8 \\[4\\]`; for a member of an array of records, \"element\": g naming a member of one element (lent: where it starts in element 0) and \"stride_as\": name for the element's size".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["helper_parameter"]) {
+        let spec = guard.get("helper_parameter").unwrap();
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["group", "type"])
+            && spec.get("group").is_some_and(|g| group_known(g, compiled))
+            && spec.get("type").and_then(Json::as_str).is_some_and(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN && compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
+        return Some(if good { vec![] } else { vec!["\"helper_parameter\" is {\"group\": g, \"type\": regex} with a group the pattern has: a parameter of the helper the site is in, whose type reads like this and which its body names nowhere outside the site".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["size_of"]) {
         let spec = guard.get("size_of").unwrap();
         // (a new name, as for `offset_of_member`)
@@ -1016,7 +1024,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, every_assignment, only_holds, number_holds, inside_loop, float_product, called_unprototyped, members_in_a_row", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, every_assignment, only_holds, number_holds, inside_loop, float_product, called_unprototyped, members_in_a_row, helper_parameter", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -1343,6 +1351,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                         let given = |key: &str| spec.get(key).and_then(Json::as_str).map(str::to_string);
                         let offset_of = Some(rules::OffsetOf { base: text("base"), member: text("member"), name: text("as"), kind: given("type"), element: given("element"), stride: given("stride_as") });
                         return Guard { offset_of, ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("helper_parameter") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group: text("group"), spare_parameter: Some(text("type")), ..Guard::default() };
                     }
                     if let Some(spec) = g.get("size_of") {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
