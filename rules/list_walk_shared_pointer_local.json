@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "list_walk_shared_pointer_local",
+  "description": "A list search that frees the node it finds, `prev = n; n = n->next; if (n != NULL) { .. if (n->a != NULL) { F(n->a); } if (n->b != NULL) { F(n->b); } }`, with one pointer local for the next node and for every pointer tested and passed on, `t = n->next; if (t != NULL) { n = t; .. t = n->a; if (t != NULL) { F(t); } }`, and `prev = n;` set where the head is read (`n = G.list; prev = n;`). The shared local prefers `$a0`, the argument register of the frees, so the next node is loaded there (`lw $a0, 0($s0); beqz $a0; addu $s0, $a0, $zero`) and `prev` takes `$a1`, copied in the slot of the first test. Each half alone is worse or no better. Case: a Nintendo 64 racing game's allocator that frees least-used nodes until a block fits (KMC GCC 2.7.2 -O2 -mips3, 180 instructions): 705 -> 270.",
+  "families": [
+    "list_walk_shared_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<prev>@IDENT@)\\s*=\\s*(?P<n>@IDENT@)\\s*;\\s*(?P=n)\\s*=\\s*(?P=n)->(?P<nx>@IDENT@)\\s*;\\s*if\\s*\\(\\s*(?P=n)\\s*!=\\s*(?P<z>NULL|0)\\s*\\)\\s*\\{",
+      "replace": "{i}__next_{n} = {n}->{nx};\n{i}if (__next_{n} != {z}) {\n{i}    {n} = __next_{n};",
+      "declare": "void *__next_{n};"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)if\\s*\\(\\s*(?P<n>@SAME:n@)->(?P<m>@IDENT@)\\s*!=\\s*(?P<z>NULL|0)\\s*\\)\\s*\\{\\s*(?P<f>@IDENT@)\\s*\\(\\s*(?P=n)->(?P=m)\\s*\\)\\s*;\\s*\\}",
+      "replace": "{i}__next_{n} = {n}->{m};\n{i}if (__next_{n} != {z}) {\n{i}    {f}(__next_{n});\n{i}}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<n>@SAME:n@)\\s*=\\s*(?P<h>[\\w.]+)\\s*;(?=\\s*if\\s*\\(\\s*(?P=n)->)",
+      "replace": "{i}{n} = {h};\n{i}{same:prev} = {n};"
+    }
+  ],
+  "children": {
+    "all": "list_walk_shared_pointer_local"
+  }
+}

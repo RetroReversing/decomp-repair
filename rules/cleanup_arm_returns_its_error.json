@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "cleanup_arm_returns_its_error",
+  "description": "The arm that cleans up after a failed step, `if (e != 0) { free(a); free(b); } else { .. }` in a chain that ends in one `return e;`, returning by itself: `if (e != 0) { free(a); free(b); return e; } else { .. }`, every such arm at once. With one return at the end GCC 2.7.2 cross-jumps an early arm's calls forward into the last arm's; with each arm's own return the later arms are redirected back into the first one's, as in a target whose last branch jumps backwards (`bnez $s2, <earlier free>`). The success paths keep the shared return, so the error is still read from its register there and not folded to 0. Case: a Nintendo 64 racing game's sample loader (KMC GCC 2.7.2 -O2 -mips3, 182 instructions, three formats in an else-if chain), from a typed rewrite: 1900 -> 0.",
+  "families": [
+    "cleanup_arm_returns_its_error"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "(?P<head>if\\s*\\(\\s*(?P<e>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n)(?P<calls>[ \\t]*@IDENT@\\s*\\([^{}]*;[ \\t]*\\n)(?P<in>[ \\t]*)\\}\\s*else\\s*\\{(?=@BODY@\\}[\\s\\}]*(?:else\\b|return\\s+(?P=e)\\s*;))(?=[\\s\\S]*\\breturn\\s+(?P=e)\\s*;)",
+      "replace": "{head}{calls}{in}    return {e};\n{in}} else {"
+    }
+  ],
+  "children": {
+    "all": "cleanup_arm_returns_its_error"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "result_guard_before_dead_loop_shared_return",
+  "description": "An allocation tried once and fatal when it fails, `if (c) { p = f(n); if (p != NULL) { return p; } REPORT while (1) { } } REST return p; }`, written with one return for both paths: `if (c) { p = f(n); if (p == NULL) { REPORT while (1) { } } } else { REST } return p; }`. With a return of its own the first path returns the call's `$v0` untouched (`bnez $s1, <epilogue>; nop`); with the shared one its slot holds the copy (`bnez $s2, <epilogue>; addu $v0, $s2, $zero`). Case: a Nintendo 64 racing game's allocator (KMC GCC 2.7.2 -O2 -mips3, 180 instructions): 270 -> 75.",
+  "families": [
+    "result_guard_before_dead_loop_shared_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*(?P<z>NULL|0)\\s*\\)\\s*\\{\\s*return\\s+(?P=p)\\s*;\\s*\\}(?P<rep>[^{}]*)(?P<w>while\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*\\})\\s*\\n(?P<o>[ \\t]*)\\}[ \\t]*\\n(?P<rest>[\\s\\S]*)^(?P<r>[ \\t]*)return\\s+(?P=p)\\s*;(?=\\s*\\}?\\s*$)",
+      "replace": "{i}if ({p} == {z}) {{rep}{w}\n{i}}\n{o}} else {\n{rest}{o}}\n{r}return {p};"
+    }
+  ],
+  "children": {
+    "all": "result_guard_before_dead_loop_shared_return"
+  }
+}

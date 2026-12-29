@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "negated_and_flag_as_arms",
+  "description": "A flag that is clear only when two tests hold, `v = !(A) || !(B);` or m2c's `v = 1; if (A) { v = (B) == 0; }`, written with the two constants in the arms: `if (A && B) { v = 0; } else { v = 1; }`. GCC 2.7.2's jump.c then turns the inner arm into one store-flag instruction after the preset (`addiu $a2, $zero, 1` in the first branch's slot, `andi; sltiu $v0, $v0, 1; addu $a2, $v0, $zero`), where the `||` gives a second branch round a constant and the `== 0` under an `if` a shift and `xori`. Case: a Nintendo 64 racing game's trigger test (KMC GCC 2.7.2 -O2 -mips3, 284 instructions, a button mask read through two pad records), from a typed rewrite: 560 -> 0 from the `||`, 850 -> 0 from the `if`.",
+  "families": [
+    "negated_and_flag_as_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*!\\s*(?P<a>@PARENS@)\\s*\\|\\|\\s*!\\s*(?P<b>@PARENS@)\\s*;",
+      "replace": "{lead}if ({a} && {b}) {\n{lead}    {v} = 0;\n{lead}} else {\n{lead}    {v} = 1;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*1\\s*;\\s*if\\s*(?P<a>@PARENS@)\\s*\\{\\s*(?P=v)\\s*=\\s*!\\s*(?P<b>@PARENS@)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({a} && {b}) {\n{lead}    {v} = 0;\n{lead}} else {\n{lead}    {v} = 1;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*1\\s*;\\s*if\\s*(?P<a>@PARENS@)\\s*\\{\\s*(?P=v)\\s*=\\s*(?P<b>@PARENS@)\\s*==\\s*0\\s*;\\s*\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({a} && {b}) {\n{lead}    {v} = 0;\n{lead}} else {\n{lead}    {v} = 1;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "negated_and_flag_as_arms"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ]
+}

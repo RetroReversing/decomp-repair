@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "trig_products_before_member_sums",
+  "description": "Two member sums that each add a scaled call result, `p->x = o->x + f(a) * K * r; p->y = ..; p->z = o->z + g(a) * K * r;`, with both products computed into locals before the first store. The first product then lives across the second call and takes a saved float register (one more `sdc1` in the frame), and no store sits between the calls. Case: a Nintendo 64 racing game's orbiting camera (KMC GCC 2.7.2 -O2 -mips3, 255 instructions, `sins` and `coss`): with its flag byte a record member, 0 at once.",
+  "families": [
+    "trig_products_before_member_sums"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<x>[^;={}\\n]+?)\\s*=\\s*(?P<ox>[^;={}()\\n]+?)\\s*\\+\\s*(?P<sx>(?P<f>@IDENT@)\\((?P<a>@IDENT@)\\)\\s*\\*\\s*(?P<k>[\\w.]+)\\s*\\*\\s*(?P<r>@IDENT@))\\s*;[ \\t]*\\n(?P<mid>[ \\t]*[^;{}\\n()]+;[ \\t]*\\n)?[ \\t]*(?P<z>[^;={}\\n]+?)\\s*=\\s*(?P<oz>[^;={}()\\n]+?)\\s*\\+\\s*(?P<sz>(?P<g>@IDENT@)\\((?P=a)\\)\\s*\\*\\s*(?P=k)\\s*\\*\\s*(?P=r))\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "declare": "f32 __{f}_{r}, __{g}_{r};",
+      "replace": "{i}__{f}_{r} = {sx};\n{i}__{g}_{r} = {sz};\n{i}{x} = {ox} + __{f}_{r};\n{mid}{i}{z} = {oz} + __{g}_{r};"
+    }
+  ],
+  "children": {
+    "all": "trig_products_before_member_sums"
+  }
+}
