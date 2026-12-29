@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "const_float_global_read_above_prologue",
+  "description": "A read-only float global the target loads above the stack frame's allocation was declared `const`: only then does GCC move the load over the function's stores. Offered only where the target shows that load ahead of the prologue. Case: GCC 2.7.2 KMC -O2, 1110 -> 210. Never where the function writes the global or takes its address.",
+  "families": [
+    "const_float_global_read_above_prologue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 302,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)f32[ \\t]+(?P<g>@IDENT@);",
+      "in": "declarations",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({g}\\)\\nlwc1 \\$f\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?addiu \\$sp, \\$sp, -"
+        }
+      ],
+      "replace": "{lead}const f32 {g};"
+    },
+    {
+      "match": "(?P<b>(?![\\s\\S]*(?:&[ \\t]*@SAME:g@\\b|\\b@SAME:g@[ \\t]*=[^=]))\\{[\\s\\S]*)",
+      "present": true,
+      "required": true,
+      "replace": "{b}"
+    }
+  ],
+  "children": {
+    "all": "const_float_global_read_above_prologue"
+  }
+}
