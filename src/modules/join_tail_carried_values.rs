@@ -419,9 +419,8 @@ fn assigned(text: &str, name: &str) -> Option<String> {
 fn place(items: &mut Vec<Item>, k: usize, stop: usize, name: &str, ty: &str, own: &BTreeSet<String>) -> bool {
     let Some(mut value) = assigned(&items[k].text, name) else { return false };
     let read = word(name);
-    if read.search(&cs(&value), 0).is_some() {
-        return false;
-    }
+    // `i = 59 - i;` can move to the one later read of `i`: with the statement gone, `i` there is still the value it read
+    let own_input = read.search(&cs(&value), 0).is_some();
     let literal = re(&format!(r"{LITERAL}\Z")).match_at(&cs(&value), 0).is_some();
     if ty.starts_with('f') && literal && !value.contains('.') {
         if value.starts_with("0x") || value.trim_start_matches('-').len() > 6 {
@@ -437,6 +436,9 @@ fn place(items: &mut Vec<Item>, k: usize, stop: usize, name: &str, ty: &str, own
     let reads: Vec<usize> = (k + 1..stop).filter(|&i| uses(i) > 0).collect();
     let Some(&last) = reads.last() else { return false };
     if left(last) > 0 || items[k + 1..last].iter().any(|i| inputs.iter().any(|n| written(&cs(&i.text), n))) {
+        return false;
+    }
+    if own_input && (reads.len() != 1 || uses(last) != 1) {
         return false;
     }
     if !cheap(&value, own) {
@@ -471,18 +473,24 @@ fn place(items: &mut Vec<Item>, k: usize, stop: usize, name: &str, ty: &str, own
 /// locals nothing else reads. How many were written.
 fn carry(items: &mut Vec<Item>, from_run: usize, free: &[(String, String)], own: &BTreeSet<String>) -> usize {
     let mut joined = from_run;
-    for (name, ty) in free {
-        let Some(k) = (0..joined).rev().find(|&i| written(&cs(&items[i].text), name)) else { continue };
-        let read = word(name);
-        let stop = items.len();
-        if items[joined..].iter().any(|i| read.search(&cs(&i.text), 0).is_some())
-            && !items[k + 1..].iter().any(|i| written(&cs(&i.text), name))
-            && place(items, k, stop, name, ty, own)
-        {
-            joined -= 1;
+    // again while one goes: a value waits behind a later carrier that writes what it reads
+    loop {
+        let before = joined;
+        for (name, ty) in free {
+            let Some(k) = (0..joined).rev().find(|&i| written(&cs(&items[i].text), name)) else { continue };
+            let read = word(name);
+            let stop = items.len();
+            if items[joined..].iter().any(|i| read.search(&cs(&i.text), 0).is_some())
+                && !items[k + 1..].iter().any(|i| written(&cs(&i.text), name))
+                && place(items, k, stop, name, ty, own)
+            {
+                joined -= 1;
+            }
+        }
+        if joined == before {
+            return from_run - joined;
         }
     }
-    from_run - joined
 }
 
 /// A path that ends the function needs no local that is stored and then read once on the way: whatever else the function
@@ -537,7 +545,12 @@ fn carriers(f: &Fun, run: &[usize], entries: &[Entry]) -> Vec<(String, String)> 
             continue;
         }
         let body = slice(f.clean, f.opening, f.end);
-        let alone = w.find_all(body).iter().map(|m| (f.opening + m[0].unwrap(), f.opening + m[1].unwrap())).all(|(a, b)| {
+        // `i = 59 - i;` before the join is seen by nothing but the run, with no way back and no later text naming `i`
+        let itself = entries.iter().any(|e| e.before.iter().any(|&s| assigned(&st(f.code(s)), &name).is_some_and(|v| w.search(&cs(&v), 0).is_some())));
+        let over = itself
+            && !re(r"\b(?:for|while|do|goto)\b").search(body, 0).is_some()
+            && run.first().is_some_and(|&first| w.find_all(body).iter().map(|m| f.opening + m[0].unwrap()).all(|a| a < sts[first].start || run.iter().any(|s| inside(a, s))));
+        let alone = over || w.find_all(body).iter().map(|m| (f.opening + m[0].unwrap(), f.opening + m[1].unwrap())).all(|(a, b)| {
             if (decl.0 <= a && a < decl.1) || run.iter().any(|s| inside(a, s)) {
                 return true;
             }
@@ -779,17 +792,32 @@ fn arm_ends(f: &Fun, s: usize, out: &mut Vec<Entry>) -> Option<()> {
 }
 
 /// The run after an `if`/`else` written at the end of its arms.
-fn if_join(f: &Fun, s: usize, need_carrier: bool) -> Option<Text> {
+/// With `head`, only the first statements go into the arms, up to the last that reads a value an arm sets just before the
+/// join, and the arms meet again for the rest.
+fn if_join(f: &Fun, s: usize, need_carrier: bool, head: bool) -> Option<Text> {
     let sts = &f.arena.sts;
     let trail = &f.trails[s];
     let at = *trail.last()?;
     sts[s].other.as_ref()?;
-    let run = run_from(f, at.list, at.idx + 1, trail, false)?;
+    let mut run = run_from(f, at.list, at.idx + 1, trail, false)?;
     if run.stmts.is_empty() {
         return None;
     }
     let mut entries = vec![];
     arm_ends(f, s, &mut entries)?;
+    if head {
+        let carried: Vec<String> = locals(f)
+            .into_iter()
+            .map(|x| x.0)
+            .filter(|n| entries.iter().any(|e| e.before.iter().any(|&s| assigned(&st(f.code(s)), n).is_some())))
+            .collect();
+        let plain = run.stmts.iter().take_while(|&&s| f.kind(s) == "simple" && !f.is_return(s)).count();
+        let last = run.stmts[..plain.min(MAX_HEAD)].iter().rposition(|&s| carried.iter().any(|n| word(n).search(f.code(s), 0).is_some()))?;
+        if last + 1 == run.stmts.len() {
+            return None;
+        }
+        run.stmts.truncate(last + 1);
+    }
     if entries.len() < 2 || entries.len() > 8 || !f.arena.labels(&run.stmts).is_empty() {
         return None;
     }
@@ -837,8 +865,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
     let Some(f) = parse(&part.source, &part.clean, part.opening, part.end, name, false) else { return vec![] };
     let every_label = |f: &Fun, s: usize| if f.kind(s) == "label" { label_join(f, s) } else { None };
     let labels = |f: &Fun, s: usize| if st(f.arena.name(s)).starts_with(MADE) { None } else { every_label(f, s) };
-    let ifs = |f: &Fun, s: usize| if f.kind(s) == "if" { if_join(f, s, true) } else { None };
-    let closing_if = |f: &Fun, s: usize| if f.kind(s) == "if" && ends_after(f, s) { if_join(f, s, false) } else { None };
+    let ifs = |f: &Fun, s: usize| if f.kind(s) == "if" { if_join(f, s, true, false) } else { None };
+    let closing_if = |f: &Fun, s: usize| if f.kind(s) == "if" && ends_after(f, s) { if_join(f, s, false, false) } else { None };
     let mut out: Vec<Text> = vec![];
     let mut add = |t: Option<Text>| {
         if let Some(t) = t {
@@ -865,6 +893,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
     for s in 0..f.arena.sts.len() {
         add(labels(&f, s));
         add(ifs(&f, s));
+    }
+    for s in 0..f.arena.sts.len() {
+        if f.kind(s) == "if" {
+            add(if_join(&f, s, true, true));
+        }
     }
     // a scratch one path sets again reads the merged run through one register: split per value in the same child
     let split = out.first().and_then(|t| super::byte_flag_chain::variants(t, name, &[]).ok());
@@ -909,6 +942,16 @@ mod tests {
         );
         // the way out copied too: the shortest form of the path
         assert!(out.iter().any(|o| o.contains("        g(p->a, 3);\n        h(p);\n        return;\n    }\n")), "{out:?}");
+    }
+
+    #[test]
+    fn a_value_made_from_the_carrier_itself_moves_to_its_one_read() {
+        let src = format!("{HEAD}void f(P *p, int k) {{\n    int i;\n    int x;\n\n    i = k;\n    if (p->b != 0) {{\n        x = p[i].a;\n        i = 59 - i;\n    }} else {{\n        x = p[i].b;\n    }}\n    p->a = x;\n    p->b = p[i].a;\n}}\n");
+        let out = run(&src);
+        assert!(out.iter().any(|o| o.contains("p->a = p[i].a;\n        p->b = p[(59 - i)].a;")), "{out:?}");
+        // and with what needs no value of an arm left joined
+        let longer = src.replace("p->b = p[i].a;\n}\n", "p->b = p[i].a;\n    h(p);\n}\n");
+        assert!(run(&longer).iter().any(|o| o.contains("p->b = p[(59 - i)].a;\n    } else {") && o.contains("    }\n    h(p);\n}\n")), "{:?}", run(&longer));
     }
 
     #[test]
