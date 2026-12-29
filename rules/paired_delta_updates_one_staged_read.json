@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "paired_delta_updates_one_staged_read",
+  "families": [
+    "paired_delta_updates_one_staged_read"
+  ],
+  "description": "Two neighbouring `L += R - t` updates of halfwords (m2c: `L = (u16)(L + (R - t));`) read each R into one block-local s32 first. GCC 2.7.2 then gives the reused local one register for both reads and the differences keep the registers of the values subtracted. The reads and stores keep their order and both R are u16 reads, so the s32 holds them exactly.",
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    },
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<indent>[ \\t]*)(?P<l1>\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*(?:@IDENT@|\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*@IDENT@(?:(?:\\.|->)@IDENT@)?\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)))\\s*=\\s*\\(\\s*u16\\s*\\)\\s*\\(\\s*(?P=l1)\\s*\\+\\s*\\(\\s*(?P<r1>\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*@IDENT@(?:(?:\\.|->)@IDENT@)?\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\))\\s*-\\s*(?P<t1>@IDENT@)\\s*\\)\\s*\\)\\s*;\\s*\\n[ \\t]*(?P<l2>\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*(?:@IDENT@|\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*@IDENT@(?:(?:\\.|->)@IDENT@)?\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)))\\s*=\\s*\\(\\s*u16\\s*\\)\\s*\\(\\s*(?P=l2)\\s*\\+\\s*\\(\\s*(?P<r2>\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*@IDENT@(?:(?:\\.|->)@IDENT@)?\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\))\\s*-\\s*(?P<t2>@IDENT@)\\s*\\)\\s*\\)\\s*;",
+      "replace": "{indent}{\n{indent}    s32 staged_read;\n{indent}    staged_read = {r1};\n{indent}    {l1} += staged_read - {t1};\n{indent}    staged_read = {r2};\n{indent}    {l2} += staged_read - {t2};\n{indent}}"
+    },
+    {
+      "match": "^(?P<indent>[ \\t]*)(?P<l1>\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*(?:@IDENT@|\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*@IDENT@(?:(?:\\.|->)@IDENT@)?\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)))\\s*\\+=\\s*(?P<r1>\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*@IDENT@(?:(?:\\.|->)@IDENT@)?\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\))\\s*-\\s*(?P<t1>@IDENT@)\\s*;\\s*\\n[ \\t]*(?P<l2>\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*(?:@IDENT@|\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*@IDENT@(?:(?:\\.|->)@IDENT@)?\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)))\\s*\\+=\\s*(?P<r2>\\*\\(\\s*u16\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*@IDENT@(?:(?:\\.|->)@IDENT@)?\\s*\\+\\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\))\\s*-\\s*(?P<t2>@IDENT@)\\s*;",
+      "replace": "{indent}{\n{indent}    s32 staged_read;\n{indent}    staged_read = {r1};\n{indent}    {l1} += staged_read - {t1};\n{indent}    staged_read = {r2};\n{indent}    {l2} += staged_read - {t2};\n{indent}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "paired_delta_updates_one_staged_read",
+      "max": 4
+    }
+  }
+}
