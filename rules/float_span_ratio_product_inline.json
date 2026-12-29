@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "float_span_ratio_product_inline",
+  "description": "A block-local float set to a span and then scaled by a quotient, `f32 d = b - a; d = X / h * d;`, whose target multiplies the quotient first into the span's register (`mul.s $f2, $f0, $f2`). expand_binop puts the operand that is the target first, so no plain product gives that order; a `static inline` product with the span and the quotient in function-level locals does.",
+  "families": ["float_span_ratio_product_inline"],
+  "archs": ["mips"],
+  "order": 63,
+  "gate": [{"asm_has": ["mul.s"]}],
+  "sites": [
+    {
+      "match": "\\bf32\\s+(?P<d>@IDENT@)\\s*=\\s*(?P<span>[^;{}=]+?)\\s*;\\s*(?P=d)\\s*=\\s*(?P<ratio>[^;{}=]+?/\\s*@IDENT@)\\s*\\*\\s*(?P=d)\\s*;",
+      "where": [
+        {"asm_matches": "^mul\\.s (?P<r>\\$f\\w+), (?!(?P=r),)\\$f\\w+, (?P=r)$"}
+      ],
+      "declare": "f32 __ratio, __span;",
+      "replace": "f32 {d}; __span = {span}; __ratio = {ratio}; __span = __mulf(__ratio, __span); {d} = __span;"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^static inline f32 __mulf\\(",
+    "text": "static inline f32 __mulf(f32 a, f32 b) { return a * b; }\n"
+  },
+  "children": {"all": "float_span_ratio_product_inline"}
+}
