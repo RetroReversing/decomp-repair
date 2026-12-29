@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "m2c_cast_global_fn_ptr_own_arg_dropped",
+  "description": "A cast indirect call through a global function pointer that m2c drafts with the callee passed as its own first argument (and optional trailing stale argument(s) left in `$a1`/`$a2`), because GCC loaded the callee address into `$a0` (`lw $a0, %lo(SYM)($a0)` ... `jalr $a0`) with no intervening call or `$a0` clobber: `((RET (*)(...)) FN)((RET (*)(...)) FN, stale_arg);` becomes `((void (*)(void)) FN)();`. Extends the plain `fn(fn);` coverage of `m2c_global_fn_ptr_own_address_arg_dropped` to cast calls with stale trailing arguments. Case: tarzan `updateAnchoredTimerMode` (`func_8023570C_code_80232018_B42F8`, 53 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2675 -> 2375 alone, and 2675 -> 0 combined with `m2c_clamped_step_goto_tail_else_if`.",
+  "families": [
+    "m2c_cast_global_fn_ptr_own_arg_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jalr",
+          "argc": 1,
+          "arg0": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)\\(\\((?:void|M2C_UNK|s32|u32|s16|u16|s8|u8)[ \\t]*\\(\\*\\)\\([^()]*\\)\\)[ \\t]*(?P<fn>@IDENT@)\\)[ \\t]*\\([ \\t]*(?:\\((?:void|M2C_UNK|s32|u32|s16|u16|s8|u8)[ \\t]*\\(\\*\\)\\([^()]*\\)\\)[ \\t]*)?(?P=fn)(?:[ \\t]*,[^;\\n]*)?\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lw \\$a0, %lo\\((?P<sym>[^)]+)\\)\\(\\$a0\\)$(?:(?!^(?:jal|jalr|(?:lw|lh|lhu|lb|lbu|lui|addiu|addu|ori|move) \\$a0,))[^\\x00])*?^jalr \\$a0$\\n(?!move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lw \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)"
+        }
+      ],
+      "replace": "{lead}((void (*)(void)) {fn})();"
+    }
+  ],
+  "children": {
+    "all": "m2c_cast_global_fn_ptr_own_arg_dropped"
+  }
+}
