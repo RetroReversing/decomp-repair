@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "doubling_mask_loop_as_shift_test",
+  "description": "A bit walk m2c reads with a strength-reduced mask (`m = 1; do { if (t & m) ..; i += 1; m = 1 << i; } while (i < n);`, with `i = 0` before) written as `for (i = 0; i < n; i++) if (t & (1 << i))`: GCC then emits the `sllv` before the loop and in its delay slot. Also the other operand order of the test. The mask must not be read elsewhere. A 40-instruction N64 bit collector: 300 -> 35, then 0 with `return_or_into_compound_assign`.",
+  "families": [
+    "doubling_mask_loop_as_shift_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 1;[ \\t]*\\n(?P<lead2>[ \\t]*)do \\{[ \\t]*\\n(?P<in>[ \\t]*)if \\((?P<t>@IDENT@) & (?P=v)\\) \\{(?P<body>@BODY@)\\}[ \\t]*\\n[ \\t]*(?P<i>@IDENT@) \\+= 1;[ \\t]*\\n[ \\t]*(?P=v) = 1 << (?P=i);[ \\t]*\\n(?P<close>[ \\t]*)\\} while \\((?P=i) < (?P<n>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\);",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{i} = 0;"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead2}for ({i} = 0; {i} < {n}; {i}++) {\n{in}if ({t} & (1 << {i})) {{body}}\n{close}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32 @SAME:t@;",
+      "companion": true,
+      "replace": "{lead}u32 {same:t};"
+    }
+  ],
+  "children": {
+    "all": "doubling_mask_loop_as_shift_test"
+  }
+}

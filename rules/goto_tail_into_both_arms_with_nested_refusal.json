@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "goto_tail_into_both_arms_with_nested_refusal",
+  "description": "An `if (A) { ..; goto L; } if (!(B)) { if (!(D)) return K; goto L; } L: tail; return R;` written as two arms that each hold the tail (`if (A) { ..tail } if ((B) || (D)) { tail } return K;`). GCC 2.7.2 then branches into the first arm with `beql`. A 54-instruction N64 menu handler: 200 -> 0 with `guard_shape` inverting the outer guard.",
+  "families": [
+    "goto_tail_into_both_arms_with_nested_refusal",
+    "goto_tail_into_both_arms_with_nested_refusal_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^\\n]*)\\) \\{(?P<x>[^{}]*?\\n)[ \\t]*goto (?P<g1>[A-Za-z_]\\w*);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\(!\\((?P<b>[^\\n]*)\\)\\) \\{\\s*if \\(!\\((?P<d>[^\\n]*)\\)\\) \\{\\s*return (?P<k>[^;{}]+);\\s*\\}\\s*goto (?P=g1);\\s*\\}\\s*(?P=g1):[ \\t]*\\n(?P<tail>[^{}]*?\\n)[ \\t]*return (?P<r>[^;{}]+);",
+      "replace": "{lead}if ({a}) {{x}{tail}{lead}    return {r};\n{lead}}\n{lead}if (({b}) || ({d})) {\n{tail}{lead}    return {r};\n{lead}}\n{lead}return {k};"
+    }
+  ],
+  "children": {
+    "all": "goto_tail_into_both_arms_with_nested_refusal",
+    "each": {
+      "family": "goto_tail_into_both_arms_with_nested_refusal_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

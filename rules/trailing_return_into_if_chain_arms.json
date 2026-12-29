@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "trailing_return_into_if_chain_arms",
+  "description": "An `if / else if` chain whose last arm only returns a constant, followed by one shared `return E;` at the function's end, written with `return E;` at the end of every arm and the constant return after the chain. KMC GCC 2.7.2 then keeps a value the arm stored live into the shared tail and leaves a parameter in a caller-saved register, as the target does when the source repeated the return. A 144-instruction N64 distance routine: 1040 -> 0.",
+  "families": [
+    "trailing_return_into_if_chain_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "if \\((?P<c0>[^{}]*?)\\)\\s*\\{(?P<a0>@BODY@)\\}\\s*else if \\((?P<c1>[^{}]*?)\\)\\s*\\{(?P<a1>@BODY@)\\}\\s*else if \\((?P<c2>[^{}]*?)\\)\\s*\\{(?P<a2>@BODY@)\\}\\s*else \\{\\s*return (?P<k>[^;{}]+);\\s*\\}\\n(?P<lead>[ \\t]*)return (?P<e>[^;{}]+);(?P<end>\\s*\\}?\\s*)\\Z",
+      "replace": "if ({c0}) {\n{lead}    {a0:strip}\n{lead}    return {e};\n{lead}} else if ({c1}) {\n{lead}    {a1:strip}\n{lead}    return {e};\n{lead}} else if ({c2}) {\n{lead}    {a2:strip}\n{lead}    return {e};\n{lead}}\n{lead}return {k};{end}"
+    },
+    {
+      "match": "if \\((?P<c0>[^{}]*?)\\)\\s*\\{(?P<a0>@BODY@)\\}\\s*else if \\((?P<c1>[^{}]*?)\\)\\s*\\{(?P<a1>@BODY@)\\}\\s*else \\{\\s*return (?P<k>[^;{}]+);\\s*\\}\\n(?P<lead>[ \\t]*)return (?P<e>[^;{}]+);(?P<end>\\s*\\}?\\s*)\\Z",
+      "replace": "if ({c0}) {\n{lead}    {a0:strip}\n{lead}    return {e};\n{lead}} else if ({c1}) {\n{lead}    {a1:strip}\n{lead}    return {e};\n{lead}}\n{lead}return {k};{end}"
+    },
+    {
+      "match": "if \\((?P<c0>[^{}]*?)\\)\\s*\\{(?P<a0>@BODY@)\\}\\s*else \\{\\s*return (?P<k>[^;{}]+);\\s*\\}\\n(?P<lead>[ \\t]*)return (?P<e>[^;{}]+);(?P<end>\\s*\\}?\\s*)\\Z",
+      "replace": "if ({c0}) {\n{lead}    {a0:strip}\n{lead}    return {e};\n{lead}}\n{lead}return {k};{end}"
+    },
+    {
+      "match": "if \\((?P<c0>[^{}]*?)\\)\\s*\\{(?P<a0>@BODY@)\\}\\s*else if \\((?P<c1>[^{}]*?)\\)\\s*\\{(?P<a1>@BODY@)\\}\\s*else if \\((?P<c2>[^{}]*?)\\)\\s*\\{(?P<a2>@BODY@)\\}\\s*else if \\((?P<c3>[^{}]*?)\\)\\s*\\{(?P<a3>@BODY@)\\}\\s*else \\{\\s*return (?P<k>[^;{}]+);\\s*\\}\\n(?P<lead>[ \\t]*)return (?P<e>[^;{}]+);(?P<end>\\s*\\}?\\s*)\\Z",
+      "replace": "if ({c0}) {\n{lead}    {a0:strip}\n{lead}    return {e};\n{lead}} else if ({c1}) {\n{lead}    {a1:strip}\n{lead}    return {e};\n{lead}} else if ({c2}) {\n{lead}    {a2:strip}\n{lead}    return {e};\n{lead}} else if ({c3}) {\n{lead}    {a3:strip}\n{lead}    return {e};\n{lead}}\n{lead}return {k};{end}"
+    }
+  ],
+  "children": {
+    "all": "trailing_return_into_if_chain_arms"
+  }
+}

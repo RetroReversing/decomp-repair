@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "zero_stride_countdown_counts_up",
+  "description": "m2c's `p = base - (0 * K); do { p -= K; } while (end < p);`, the trace of a loop counter it eliminated, written as `i = 0; do { i++; } while (end < (u32)(base - (i * K)));` with a new counter declared at the head: GCC 2.7.2 then builds `sll`/`subu` from the counter before the loop and puts its zeroing in an earlier delay slot. Only when `p` is not read after the loop. A 30-instruction N64 heap report: 350 -> 0.",
+  "families": [
+    "zero_stride_countdown_counts_up",
+    "zero_stride_countdown_counts_up_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<base>[A-Za-z_]\\w*) - \\(0 \\* (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);[ \\t]*\\n(?P<lead2>[ \\t]*)do \\{(?P<pre>[^{}]*?)\\n[ \\t]*(?P=c) -= (?P=k);[ \\t]*\\n(?P<close>[ \\t]*)\\} while \\((?P<cast>(?:\\(u32\\)\\s*)?)(?P<end>[A-Za-z_]\\w*) < (?P=c)\\);",
+      "where": [
+        {
+          "never_read_after": "c"
+        }
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "declare": "s32 __count_{c} = 0;",
+      "replace": "{lead2}do {{pre}\n{lead2}    __count_{c}++;\n{close}} while ({cast}{end} < (u32)({base} - (__count_{c} * {k})));"
+    }
+  ],
+  "children": {
+    "all": "zero_stride_countdown_counts_up",
+    "each": {
+      "family": "zero_stride_countdown_counts_up_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
