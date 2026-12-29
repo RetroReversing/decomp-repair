@@ -28,7 +28,7 @@ fn int0(t: &[char]) -> Option<i128> {
 /// `ACCESS`: five groups (base, offset, zero-offset base, field base, field offset).
 fn access() -> String {
     format!(
-        r"(?:\*\s*\(\s*{WORD}\s*\*\s*\)\s*(?:\(\s*({IDENT})\s*\+\s*({NUM})\s*\)|({IDENT}))|M2C_FIELD\(\s*({IDENT})\s*,\s*{WORD}\s*\*\s*,\s*({NUM})\s*\))"
+        r"(?:\*\s*\(\s*{WORD}\s*\*\s*\)\s*(?:\(\s*(?:\(\s*(?:s8|u8|char)\s*\*\s*\)\s*)?({IDENT})\s*\+\s*({NUM})\s*\)|({IDENT}))|M2C_FIELD\(\s*({IDENT})\s*,\s*{WORD}\s*\*\s*,\s*({NUM})\s*\))"
     )
 }
 
@@ -115,6 +115,41 @@ fn runs(clean: &[char], opening: usize, end: usize) -> Option<Vec<Run>> {
     Some(out)
 }
 
+/// Stores that each read their word straight from the source, with no temporary between: `*(s32 *) (d + 0x20) =
+/// *(s32 *) (s + 0x14);` and the next offsets, `d` and `s` byte pointers.
+fn direct_runs(clean: &[char], opening: usize, end: usize) -> Vec<Run> {
+    let word = |base: &str| format!(r"\*\s*\(\s*\(\s*(?:s32|u32|M2C_UNK32)\s*\*\s*\)\s*\(\s*({IDENT})\s*\+\s*({NUM})\s*\)\s*\){base}");
+    let store = re_m(&format!(r"^([ \t]*){}\s*=\s*\(?\s*{}\s*\)?\s*;[ \t]*\n", word(""), word("")));
+    let byte_pointer = |name: &[char]| {
+        let n: String = escape(name).iter().collect();
+        re(&format!(r"\b(?:char|s8|u8)\s*\*\s*{n}\b")).search(clean, 0).is_some()
+    };
+    let hits: Vec<Caps> = finditer(&store, clean, opening, end);
+    let mut out = vec![];
+    let mut at = 0;
+    while at < hits.len() {
+        let first = &hits[at];
+        let g = |m: &Caps, k: usize| group(clean, m, k).to_vec();
+        let (dst, src) = (g(first, 2), g(first, 4));
+        let (Some(dbase), Some(sbase)) = (int0(&g(first, 3)), int0(&g(first, 5))) else { break };
+        let mut n = 1;
+        while let Some(next) = hits.get(at + n) {
+            let step = 4 * n as i128;
+            if next[0] != hits[at + n - 1][1] || g(next, 1) != g(first, 1) || g(next, 2) != dst || g(next, 4) != src
+                || int0(&g(next, 3)) != Some(dbase + step) || int0(&g(next, 5)) != Some(sbase + step)
+            {
+                break;
+            }
+            n += 1;
+        }
+        if n >= 2 && dst != src && byte_pointer(&dst) && byte_pointer(&src) {
+            out.push(Run { start: first[0].unwrap(), stop: hits[at + n - 1][1].unwrap(), n, dst, dbase, src, sbase, temps: vec![] });
+        }
+        at += n;
+    }
+    out
+}
+
 /// `_used_once(clean, opening, end, temp, start, stop)`.
 fn used_once(clean: &[char], opening: usize, end: usize, temp: &[char], start: usize, stop: usize) -> bool {
     let t: String = escape(temp).iter().collect();
@@ -177,7 +212,9 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     let Some(opening) = slice(&clean, sp.0, sp.1).iter().position(|&c| c == '{').map(|p| p + sp.0) else { return Some(vec![]) };
     let Some(end) = close(&clean, opening, '{', '}') else { return Some(vec![]) };
     let all = runs(&clean, opening, end)?;
+    let direct = direct_runs(&clean, opening, end);
     let good: Vec<&Run> = all.iter().filter(|r| r.temps.iter().all(|t| used_once(&clean, opening, end, t, r.start, r.stop))).collect();
+    let good: Vec<&Run> = good.into_iter().chain(&direct).collect();
     if good.is_empty() {
         return Some(vec![]);
     }
@@ -197,5 +234,26 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => Some("ni".into()),
+    }
+}
+
+#[cfg(test)]
+mod byte_cast_tests {
+    use super::*;
+
+    #[test]
+    fn words_copied_one_at_a_time_between_byte_pointers_are_one_copy() {
+        let src = "void f(void) {\n    char *d;\n    char *s;\n\n    *((s32 *) (d + 0x20)) = (*((s32 *) (s + 0x14)));\n    *((s32 *) (d + 0x24)) = (*((s32 *) (s + 0x18)));\n}\n";
+        let out = variants(&cs(src), &cs("f")).unwrap();
+        let made: String = out[0].1.iter().collect();
+        assert!(made.contains("    *(__repair_words2 *) ((s8 *) d + 0x20) = *(__repair_words2 *) ((s8 *) s + 0x14);\n"), "{made}");
+    }
+
+    #[test]
+    fn words_read_through_a_byte_pointer_cast_are_one_copy() {
+        let src = "void f(void *p, void *q) {\n    s32 a;\n    s32 b;\n\n    a = *(s32 *)((s8 *)p + 0x14);\n    b = *(s32 *)((s8 *)p + 0x18);\n    *(s32 *)((s8 *)q + 0x14) = a;\n    *(s32 *)((char *)q + 0x18) = b;\n}\n";
+        let out = variants(&cs(src), &cs("f")).unwrap();
+        let made: String = out[0].1.iter().collect();
+        assert!(made.contains("*(__repair_words2 *) ((s8 *) q + 0x14) = *(__repair_words2 *) ((s8 *) p + 0x14);"), "{made}");
     }
 }
