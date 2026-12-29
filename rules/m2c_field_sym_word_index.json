@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_field_sym_word_index",
+  "description": "Rewrites `(s32) M2C_FIELD(&sym, s32 *, 0xOFF)` (a word read at a constant 4-byte-aligned offset from a symbol's address) into `((s32 *)&sym)[0xOFF / 4]` when the MIPS target assembly folds the offset into `%lo(sym+0xOFF)`. In KMC GCC 2.7.2 -O2, the `(s8 *)` cast inside `M2C_FIELD` alters scheduling and register allocation relative to word-pointer indexing, hoisting unrelated pointer loads and shifting argument/callee setup. Case: Tarzan (N64) `func_80235BB4_code_80232018_BF808` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 960 -> 0 after typing `playerAnchorNode` and moving the field store before the `-1` halfword pair.",
+  "families": [
+    "m2c_field_sym_word_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?:\\((?:s32|u32)\\)\\s*)?M2C_FIELD\\(&(?P<sym>@IDENT@),\\s*(?P<ty>s32|u32)\\s*\\*,\\s*(?P<off>0[xX][0-9A-Fa-f]*[048Cc])\\)",
+      "where": [
+        {
+          "asm_matches": "lw[ \\t]+\\$\\w+,[ \\t]*%lo\\({sym}[ \\t]*\\+[ \\t]*{off}\\)"
+        }
+      ],
+      "replace": "(({ty} *)&{sym})[{off} / 4]"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_sym_word_index"
+  }
+}
