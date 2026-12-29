@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "reread_global_guard_through_address_local",
+  "description": "A global pointer read, then tested and used again after a store that could have changed it: `n->next = G; n->prev = 0; if (G != NULL) { ((s32 *)G)[5] = n; }`. The target loads G again for the test, where the compiler reused the first register. The test and its block read it through the global's address held in a local, `void **G_at = &G;` and `if (*G_at != NULL) { .. *G_at .. }`, which is the same word and keeps the second load without `volatile`; the reads before the test stay direct. Only for an `extern` pointer tested against NULL or 0 and used inside its block, never written there, in a function that already read it, with a target that loads it twice. Case: an N64 free-list allocator (19 instructions, KMC GCC 2.7.2 -O2): 450 -> 0.",
+  "families": [
+    "reread_global_guard_through_address_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 118,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*!=[ \\t]*(?P<z>NULL|0)[ \\t]*\\)(?P<open>\\s*\\{)(?![^{}]*\\b(?P=g)[ \\t]*=(?!=))(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>\\w+ \\*+)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{g}\\b"
+          }
+        },
+        {
+          "asm_matches": "^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$[\\s\\S]*?^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&])(?<!-> )(?<!\\. ){g}\\b",
+          "replace": "(*{g}_at)"
+        }
+      ],
+      "declare": "{type_of:t}*{g}_at = &{g};",
+      "replace": "{lead}if (*{g}_at != {z}){open}{body}}"
+    }
+  ],
+  "children": {
+    "all": "reread_global_guard_through_address_local"
+  }
+}
