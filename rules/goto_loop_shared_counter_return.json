@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "goto_loop_shared_counter_return",
+  "description": "In an m2c goto scan loop with a pointer, a counter, a `at = counter < K;` temporary, an early `return 0;` and a trailing `return counter;`, initialize the counter before the pointer on one line, drop the `at` temporary, and share the exit via `counter = 0; goto __repair_done; ... __repair_done: return counter;`. Closes gt64 func_8000903C (350 -> 260 -> 200 -> 10 -> 0) and twin func_80009000 (350 -> 0) under IDO 5.3 -O2 -mips1.",
+  "families": [
+    "goto_loop_shared_counter_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<ptr_ty>@IDENT@)[ \\t]*\\*(?P<ptr>@IDENT@);\\n(?P=lead)s32[ \\t]+(?P<cnt>@IDENT@);\\n(?P=lead)s32[ \\t]+(?P<at>@IDENT@);\\n\\n(?P=lead)(?P=ptr)[ \\t]*=[ \\t]*(?P<base>[^;{}]+?);\\n(?P=lead)(?P=cnt)[ \\t]*=[ \\t]*0;\\n(?P<label>@IDENT@):\\n(?P<inc>[ \\t]*(?P=cnt)[ \\t]*\\+=[ \\t]*1;\\n)[ \\t]*(?P=at)[ \\t]*=[ \\t]*(?P=cnt)[ \\t]*<[ \\t]*(?P<lim>[^;{}]+?);\\n(?P<cmp>[ \\t]*if[ \\t]*\\([^\\n]+\\)[ \\t]*\\{\\n[ \\t]*goto[ \\t]+(?P<skip>@IDENT@);\\n[ \\t]*\\}\\n(?P<hit>[ \\t]*[^\\n;]+;\\n[ \\t]*[^\\n;]+;\\n))(?P<retlead>[ \\t]*)return[ \\t]+0;\\n(?P=skip):\\n(?P<step>[ \\t]*[^\\n;]+;\\n)(?P<ifleads>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=at)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\n[ \\t]*goto[ \\t]+(?P=label);\\n(?P=ifleads)\\}\\n(?P<endlead>[ \\t]*)return[ \\t]+(?P=cnt);",
+      "replace": "{lead}s32 {cnt}; {ptr_ty} *{ptr};\n\n{lead}{cnt} = 0; {ptr} = {base};\n{label}:\n{inc}{cmp}{retlead}{cnt} = 0;\n{retlead}goto __repair_done;\n{skip}:\n{step}{ifleads}if ({cnt} < {lim}) {\n{ifleads}    goto {label};\n{ifleads}}\n__repair_done:\n{endlead}return {cnt};"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<ptr_ty>@IDENT@)[ \\t]*\\*(?P<ptr>@IDENT@);\\n(?P=lead)s32[ \\t]+(?P<cnt>@IDENT@);\\n(?P=lead)s32[ \\t]+(?P<at>@IDENT@);\\n\\n(?P=lead)(?P=ptr)[ \\t]*=[ \\t]*(?P<base>[^;{}]+?);\\n(?P=lead)(?P=cnt)[ \\t]*=[ \\t]*0;\\n(?P<label>@IDENT@):\\n(?P<inc>[ \\t]*(?P=cnt)[ \\t]*\\+=[ \\t]*1;\\n)(?P<cmp>[ \\t]*if[ \\t]*\\([^\\n]+\\)[ \\t]*\\{\\n[ \\t]*goto[ \\t]+(?P<skip>@IDENT@);\\n[ \\t]*\\}\\n(?P<hit>[ \\t]*[^\\n;]+;\\n[ \\t]*[^\\n;]+;\\n))(?P<retlead>[ \\t]*)return[ \\t]+0;\\n(?P=skip):\\n(?P<step>[ \\t]*[^\\n;]+;\\n)[ \\t]*(?P=at)[ \\t]*=[ \\t]*(?P=cnt)[ \\t]*<[ \\t]*(?P<lim>[^;{}]+?);\\n(?P<ifleads>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=at)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\n[ \\t]*goto[ \\t]+(?P=label);\\n(?P=ifleads)\\}\\n(?P<endlead>[ \\t]*)return[ \\t]+(?P=cnt);",
+      "replace": "{lead}s32 {cnt}; {ptr_ty} *{ptr};\n\n{lead}{cnt} = 0; {ptr} = {base};\n{label}:\n{inc}{cmp}{retlead}{cnt} = 0;\n{retlead}goto __repair_done;\n{skip}:\n{step}{ifleads}if ({cnt} < {lim}) {\n{ifleads}    goto {label};\n{ifleads}}\n__repair_done:\n{endlead}return {cnt};"
+    }
+  ],
+  "children": {
+    "all": "goto_loop_shared_counter_return"
+  }
+}
