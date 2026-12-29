@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "dead_param_reused_for_relocated_base",
+  "description": "When a MIPS target prologue copies `$a0` into `$v1` (`addiu $sp, $sp, -0x...; addu $v1, $a0, $zero`) even though the first pointer parameter is dead after block 0, GCC 2.7.2 KMC's `local-alloc.c` will not emit that copy while the parameter lives only in block 0 because `may_save_copy` prefers `$a0`. Reusing that dead pointer parameter inside a loop to hold a relocated base pointer (`arg0 = (u8 *)p + *p; dst = (u8 *)arg0 + rest;`) promotes it to a multi-block pseudo in `global-alloc`, yielding the target's `$v1` home without keeping the parameter tied to `p`. Verified on tarzan `func_80019580` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 115 -> 0 on the saved best and 165 -> 0 on the clean seed without `do { } while (0)` scaffolds.",
+  "families": [
+    "dead_param_reused_for_relocated_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "present": true,
+      "required": true,
+      "match": "(?P<ptype>(?:void|u8|s8|char)\\s*\\*\\s*)(?P<param>@PARAM0@)\\b",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$sp, \\$sp, -0x[0-9a-f]+\\naddu \\$v1, \\$a0, \\$zero$"
+        }
+      ],
+      "replace": "{ptype}{param}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P<base>\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<ptr>@IDENT@)\\s*\\+\\s*\\*\\s*(?P=ptr))\\s*\\+\\s*(?![\\s\\S]*\\b@SAME:param@\\b)(?P<rest>[^;\\n{}]+);",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "ptr"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{same:param} = {base};\n{lead}{dst} = (u8 *){same:param} + {rest};"
+    }
+  ],
+  "children": {
+    "all": "dead_param_reused_for_relocated_base",
+    "require_all_sites": true
+  }
+}
