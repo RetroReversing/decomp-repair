@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "thumb_staged_mask_tests_reread_byte",
+  "description": "A flags byte read once into a local, copied to a second one, and every test of it staged in a mask local (`flags = p[3]; m = 8; m &= flags; f = flags; if (!m) { m = 1; m &= f; if (!m) ..`), written as plain tests of the byte itself, `if (!(p[3] & 8)) { if (!(p[3] & 1)) ..`. The compiler still loads the byte once, and the copy it makes after the first test (`ldrb r1; movs r0, #8; ands r0, r1; adds r2, r1, #0`) is its own; the drafted copy and the mask locals tie the tests to the wrong registers. All of them change in one child, because one test alone is worse. A GBA sound driver (old_agbcc -mthumb-interwork -O2, 244 instructions, eight tests): 150 -> 110 after `thumb_code_span_differences_in_arms`.",
+  "families": [
+    "thumb_staged_mask_tests_reread_byte"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 106,
+  "gate": [
+    {
+      "asm_has": [
+        "ands",
+        "and"
+      ]
+    },
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<e>[^;{}=\\n]+?);\\n[ \\t]*(?P<m>@IDENT@) = (?P<k>(?:0x)?[0-9A-Fa-f]+);\\n[ \\t]*(?P=m) &= (?P=g);\\n[ \\t]*(?P<f>@IDENT@) = (?P=g);\\n[ \\t]*if \\(!(?P=m)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "u8|s32|u32|int"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f",
+            "from": [
+              "g"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^\\s*ldrb (?P<r>r[0-7]), \\[r[0-7], #\\S+\\]\\n\\s*movs (?P<n>r[0-7]), #\\S+\\n\\s*ands (?P=n), (?P=r)\\n\\s*adds r[0-7], (?P=r), #0(?:x0)?$"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?:(?:s32|u32|int) )?(?P<q1>@IDENT@) = (?P<k1>(?:0x)?[0-9A-Fa-f]+);\\s*(?P=q1) &= {f};\\s*if \\(!(?P=q1)\\)",
+          "replace": "if (!({e} & {k1}))"
+        },
+        {
+          "region": "after",
+          "match": "(?:(?:s32|u32|int) )?(?P<q2>@IDENT@) = (?P<k2>(?:0x)?[0-9A-Fa-f]+);\\s*(?P=q2) &= {f};\\s*if \\((?P=q2)\\)",
+          "replace": "if ({e} & {k2})",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){f} & ",
+          "replace": "{e} & ",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "g",
+        "f"
+      ],
+      "drop_unused": [
+        "g",
+        "f"
+      ],
+      "replace": "{lead}if (!({e} & {k}))"
+    }
+  ],
+  "children": {
+    "all": "thumb_staged_mask_tests_reread_byte"
+  }
+}

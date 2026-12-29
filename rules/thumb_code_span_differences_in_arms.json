@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "thumb_code_span_differences_in_arms",
+  "description": "The size of a stretch of code picked by a test, drafted as two locals set to literal ROM addresses in each arm and subtracted once behind the join (`if (c) { x = 0x080188E8; y = 0x08018708; } else { x = 0x08018C28; y = 0x08018A74; } n += x - y;`): written as the difference of two symbols in every arm (`n += D_080188E8 - D_08018708;`), and the locals go. A difference of literals would fold; one of symbols loads both addresses, and the compiler joins the arms' equal `subs; adds` tails itself, so the two registers follow the order of the operands instead of the locals. All the joins change in one child. A GBA sound driver's code size (old_agbcc -mthumb-interwork -O2, 244 instructions, eight spans at four joins): 210 -> 150 after `thumb_stored_sizes_all_rounded_up`.",
+  "families": [
+    "thumb_code_span_differences_in_arms"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 105,
+  "gate": [
+    {
+      "asm_has": [
+        "subs",
+        "sub"
+      ]
+    },
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = 0x(?P<a>0[89][0-9A-Fa-f]{6});\\n[ \\t]*(?P<y>(?!(?P=x)\\b)@IDENT@) = 0x(?P<b>0[89][0-9A-Fa-f]{6});(?=[\\s\\S]*?\\n[ \\t]*(?P<w>@IDENT@) (?P<op>\\+?=) \\(?(?P=x) - (?P=y)\\)?;[\\s\\S]*?\\n[ \\t]*(?P<v>(?!(?P=w)\\b)@IDENT@) = (?P=w) \\+ \\(?@IDENT@ - @IDENT@\\)?;)",
+      "where": [
+        {
+          "asm_matches": "(?:0x|_){a}\\b"
+        },
+        {
+          "asm_matches": "(?:0x|_){b}\\b"
+        }
+      ],
+      "declare_above": "extern u8 D_{a}[], D_{b}[];",
+      "replace": "{lead}{v} {op} D_{a} - D_{b};",
+      "must_vanish": [
+        "w"
+      ],
+      "drop_unused": [
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = 0x(?P<a>0[89][0-9A-Fa-f]{6});\\n[ \\t]*(?P<y>(?!(?P=x)\\b)@IDENT@) = 0x(?P<b>0[89][0-9A-Fa-f]{6});(?=[\\s\\S]*?\\n[ \\t]*(?P<v>@IDENT@) = (?P<w>(?!(?P=v)\\b)@IDENT@) \\+ \\(?(?P=x) - (?P=y)\\)?;)",
+      "where": [
+        {
+          "asm_matches": "(?:0x|_){a}\\b"
+        },
+        {
+          "asm_matches": "(?:0x|_){b}\\b"
+        }
+      ],
+      "declare_above": "extern u8 D_{a}[], D_{b}[];",
+      "replace": "{lead}{v} += D_{a} - D_{b};",
+      "must_vanish": [
+        "w"
+      ],
+      "drop_unused": [
+        "w"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = 0x(?P<a>0[89][0-9A-Fa-f]{6});\\n[ \\t]*(?P<y>(?!(?P=x)\\b)@IDENT@) = 0x(?P<b>0[89][0-9A-Fa-f]{6});(?=[\\s\\S]*?\\n[ \\t]*(?P<v>@IDENT@) (?P<op>\\+?=) \\(?(?P=x) - (?P=y)\\)?;)",
+      "where": [
+        {
+          "asm_matches": "(?:0x|_){a}\\b"
+        },
+        {
+          "asm_matches": "(?:0x|_){b}\\b"
+        }
+      ],
+      "declare_above": "extern u8 D_{a}[], D_{b}[];",
+      "replace": "{lead}{v} {op} D_{a} - D_{b};"
+    },
+    {
+      "match": "^[ \\t]*(?P<pre>@IDENT@ (?:\\+=|= @IDENT@ \\+|=)) \\(?(?P<x>@IDENT@) - (?P<y>(?!(?P=x)\\b)@IDENT@)\\)?;\\n",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{x} = 0x0[89][0-9A-Fa-f]{6};\\n[ \\t]*{y} = 0x0[89][0-9A-Fa-f]{6};"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{x} = (?!0x0[89][0-9A-Fa-f]{6};)[^;]*;\\n[ \\t]*{y} = "
+          }
+        },
+        {
+          "never_read_after": "x"
+        },
+        {
+          "never_read_after": "y"
+        }
+      ],
+      "drop_unused": [
+        "x",
+        "y"
+      ],
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "thumb_code_span_differences_in_arms"
+  }
+}
