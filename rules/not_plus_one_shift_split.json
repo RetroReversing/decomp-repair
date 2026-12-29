@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "not_plus_one_shift_split",
-  "description": "Splits `dst = (~src + 1) >> K; if (dst == 0)` into `src = ~src + 1; src >>= K; if (src == 0)` when the target emits `nor; addiu 1; sra` into the same register. On KMC GCC 2.7.2 `-O2`, computing `(~src + 1) >> K` in one expression puts the `addiu 1` result in a fresh temporary instead of reusing `src`'s register. Case: tarzan `func_80163430` (374 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `15 -> 0` together with `abs()`, `dx`-before-`dy`, and reusing `dx` for `step`.",
+  "description": "Splits `dst = (~src + 1) >> K; if (dst == 0)` into `src = ~src + 1; src >>= K; if (src == 0)` and sinks the shared shift out of `dst = src >> K; if (src < 0) { dst = (s32) (~src + 1) >> K; }` (or its if/else form) into `if (src < 0) { src = ~src + 1; } dst = src >> K;` when the target emits `nor; addiu 1; sra` reusing `src`'s register. On KMC GCC 2.7.2 `-O2`, computing `(~src + 1) >> K` in one expression puts the `addiu 1` result in a fresh temporary instead of reusing `src`'s register. Cases: tarzan `func_80163430` (374 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `15 -> 0` together with `abs()`, `dx`-before-`dy`, and reusing `dx` for `step`; tarzan `func_80235EF8_code_80232018_B42F8` (`updateSavedHeadingFromInput`, 78 insns): `170 -> 0` (and `10 -> 0` after `default_expression_into_then`).",
   "families": [
     "not_plus_one_shift_split"
   ],
@@ -32,6 +32,36 @@
         }
       ],
       "replace": "{lead}{src} = ~{src} + 1;\n{lead}{src} >>= {sh};\n{lead2}if ({src} {op} 0)"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@)[ \\t]*>>[ \\t]*(?P<sh>0x[0-9a-fA-F]+|[0-9]+)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=src)[ \\t]*<[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*(?P=dst)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*)?\\([ \\t]*~(?P=src)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*>>[ \\t]*(?P=sh)[ \\t]*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "src",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "nor \\$[a-z0-9]+, \\$zero, \\$(?P<reg>[a-z0-9]+)\\naddiu \\$(?P=reg), \\$[a-z0-9]+, (?:0x)?1\\nsra \\$[a-z0-9]+, \\$(?P=reg), "
+        }
+      ],
+      "replace": "{lead}if ({src} < 0) {\n{lead}    {src} = ~{src} + 1;\n{lead}}\n{lead}{dst} = {src} >> {sh};"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<src>@IDENT@)[ \\t]*<[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|int)[ \\t]*\\)[ \\t]*)?\\([ \\t]*~(?P=src)[ \\t]*\\+[ \\t]*1[ \\t]*\\)[ \\t]*>>[ \\t]*(?P<sh>0x[0-9a-fA-F]+|[0-9]+)[ \\t]*;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=dst)[ \\t]*=[ \\t]*(?P=src)[ \\t]*>>[ \\t]*(?P=sh)[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "src",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "nor \\$[a-z0-9]+, \\$zero, \\$(?P<reg>[a-z0-9]+)\\naddiu \\$(?P=reg), \\$[a-z0-9]+, (?:0x)?1\\nsra \\$[a-z0-9]+, \\$(?P=reg), "
+        }
+      ],
+      "replace": "{lead}if ({src} < 0) {\n{lead}    {src} = ~{src} + 1;\n{lead}}\n{lead}{dst} = {src} >> {sh};"
     }
   ],
   "children": {
