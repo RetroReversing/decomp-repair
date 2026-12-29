@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "zero_angles_from_masked_flag_nibbles",
+  "description": "A call with three zero arguments inside `if (flags & 0xFFF0)`, with the zeros computed from the flag word's nibbles by shifts that drop them (`(f & 0xF0) >> 8`, `(f & 0xF00) >> 12`, `(f & 0xF000) >> 16`): GCC folds the angles to zero late, so the flag word's extra copy and the frame bytes of the angle locals stay in the output.",
+  "families": [
+    "zero_angles_from_masked_flag_nibbles"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<e>[\\w\\->.\\[\\]]+)\\s*&\\s*(?:0xFFF0|0xfff0|65520)\\s*\\)\\s*\\{[ \\t]*\\n(?P<mid>[^{}]*?)(?P<in>[ \\t]*)\\b(?P<call>\\w+)\\(\\s*(?P<m>\\w+)\\s*,\\s*0\\s*,\\s*0\\s*,\\s*0\\s*\\);",
+      "declare": "s16 bits__a;",
+      "replace": "{lead}bits__a = {e};\n{lead}if (bits__a & 0xFFF0) {\n{in}s32 x__a = (bits__a & 0xF0) >> 8;\n{in}s32 y__a = (bits__a & 0xF00) >> 12;\n{in}s32 z__a = (bits__a & 0xF000) >> 16;\n{mid}{in}{call}({m}, x__a, y__a, z__a);"
+    }
+  ],
+  "children": {
+    "all": "zero_angles_from_masked_flag_nibbles"
+  }
+}

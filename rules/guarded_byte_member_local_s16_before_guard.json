@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "guarded_byte_member_local_s16_before_guard",
+  "description": "A byte local read first thing inside a block's opening guard, read as an s16 before the guard instead: the load stands ahead of the test, and the wider local keeps the register the target compares later.",
+  "families": [
+    "guarded_byte_member_local_s16_before_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]*)if\\s*(?P<test>@PARENS@)\\s*\\{[ \\t]*\\n[ \\t]*(?:u8|unsigned char)\\s+(?P<v>@IDENT@)\\s*=\\s*(?P<e>[\\w\\->.\\[\\]]+);[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{open}{lead}s16 {v} = {e};\n{lead}if {test} {\n"
+    }
+  ],
+  "children": {
+    "all": "guarded_byte_member_local_s16_before_guard"
+  }
+}
