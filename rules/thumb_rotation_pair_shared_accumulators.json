@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "id": "thumb_rotation_pair_shared_accumulators",
+  "description": "Two rotations of a point by the same sine and cosine (`x = LOADX; c = COS; y = LOADY; s = SIN; sum = c * x + y * s; p1 = c * y; p2 = x * s; dif = p1 - p2;`, then the same on a difference with a sum and a difference of its own), written as the source had them: the loads and the table reads inside the first sum (`sum = LOADX * (c = COS) + LOADY * (s = SIN);`, so agbcc multiplies the first pair before it loads the second), the products not staged, and one pair of accumulators for both rotations (their register then comes from both uses). An element pointer set in two steps (`e = (u8 *)p; e = e + n;`) becomes one statement with it. Only together: a GBA limb placer of 163 instructions (agbcc -mthumb-interwork -O2) went 1895 -> 0, the expression alone 4020, the products alone 3275, the accumulators alone 1155, the pointer alone 1910.",
+  "families": [
+    "thumb_rotation_pair_shared_accumulators"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "muls",
+        "mul"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<lx>\\*\\((?:s16|short) \\*\\) ?(?:@IDENT@|\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\))|@IDENT@->@IDENT@|@IDENT@\\[[^\\];\\n]+\\]);\\s*(?P<c>@IDENT@) = (?P<lc>\\*\\((?:s16|short) \\*\\) ?(?:@IDENT@|\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\))|@IDENT@->@IDENT@|@IDENT@\\[[^\\];\\n]+\\]);\\s*(?P<y>@IDENT@) = (?P<ly>\\*\\((?:s16|short) \\*\\) ?(?:@IDENT@|\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\))|@IDENT@->@IDENT@|@IDENT@\\[[^\\];\\n]+\\]);\\s*(?P<s>@IDENT@) = (?P<ls>\\*\\((?:s16|short) \\*\\) ?(?:@IDENT@|\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\))|@IDENT@->@IDENT@|@IDENT@\\[[^\\];\\n]+\\]);\\s*(?P<sum>@IDENT@) = \\(?(?:(?P=c) \\* (?P=x)|(?P=x) \\* (?P=c))\\)? \\+ \\(?(?:(?P=y) \\* (?P=s)|(?P=s) \\* (?P=y))\\)?;\\s*(?P<p>@IDENT@) = (?P<f1>@IDENT@ \\* @IDENT@);\\s*(?P<q>@IDENT@) = (?P<f2>@IDENT@ \\* @IDENT@);\\s*(?P<dif>@IDENT@) = (?P=p) - (?P=q);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "replace": "{lead}{sum} = {lx} * ({c} = {lc}) + {ly} * ({s} = {ls});\n{lead}{x} = {lx};\n{lead}{y} = {ly};\n{lead}{dif} = {f1} - {f2};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@) = (?P<lx>\\*\\((?:s16|short) \\*\\) ?(?:@IDENT@|\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\))|@IDENT@->@IDENT@|@IDENT@\\[[^\\];\\n]+\\]);\\s*(?P<c>@IDENT@) = (?P<lc>\\*\\((?:s16|short) \\*\\) ?(?:@IDENT@|\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\))|@IDENT@->@IDENT@|@IDENT@\\[[^\\];\\n]+\\]);\\s*(?P<y>@IDENT@) = (?P<ly>\\*\\((?:s16|short) \\*\\) ?(?:@IDENT@|\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\))|@IDENT@->@IDENT@|@IDENT@\\[[^\\];\\n]+\\]);\\s*(?P<s>@IDENT@) = (?P<ls>\\*\\((?:s16|short) \\*\\) ?(?:@IDENT@|\\(@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\))|@IDENT@->@IDENT@|@IDENT@\\[[^\\];\\n]+\\]);\\s*(?P<sum>@IDENT@) = \\(?(?:(?P=c) \\* (?P=x)|(?P=x) \\* (?P=c))\\)? \\+ \\(?(?:(?P=y) \\* (?P=s)|(?P=s) \\* (?P=y))\\)?;\\s*(?P<dif>@IDENT@) = \\(?(?P<f1>@IDENT@ \\* @IDENT@)\\)? - \\(?(?P<f2>@IDENT@ \\* @IDENT@)\\)?;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "replace": "{lead}{sum} = {lx} * ({c} = {lc}) + {ly} * ({s} = {ls});\n{lead}{x} = {lx};\n{lead}{y} = {ly};\n{lead}{dif} = {f1} - {f2};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<sum2>@IDENT@) = (?P<g1>\\(?@IDENT@ \\* @IDENT@\\)? \\+ \\(?@IDENT@ \\* @IDENT@\\)?);\\s*(?P<p>@IDENT@) = (?P<f1>@IDENT@ \\* @IDENT@);\\s*(?P<q>@IDENT@) = (?P<f2>@IDENT@ \\* @IDENT@);\\s*(?P<dif2>@IDENT@) = (?P=p) - (?P=q);",
+      "nearest": "^[ \\t]*(?P<sum>@IDENT@) = \\(?@IDENT@ \\* @IDENT@\\)? \\+ \\(?@IDENT@ \\* @IDENT@\\)?;\\s*(?:@IDENT@ = @IDENT@ \\* @IDENT@;\\s*@IDENT@ = @IDENT@ \\* @IDENT@;\\s*)?(?P<dif>@IDENT@) = [^;\\n]+ - [^;\\n]+;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "sum2",
+            "from": [
+              "sum",
+              "dif"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dif2",
+            "from": [
+              "sum",
+              "dif"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{sum} = {g1};\n{lead}{dif} = {f1} - {f2};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){sum2}\\b",
+          "replace": "{sum}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){dif2}\\b",
+          "replace": "{dif}"
+        }
+      ],
+      "must_vanish": [
+        "sum2",
+        "dif2"
+      ],
+      "drop_unused": [
+        "sum2",
+        "dif2",
+        "p",
+        "q"
+      ]
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<sum2>@IDENT@) = (?P<g1>\\(?@IDENT@ \\* @IDENT@\\)? \\+ \\(?@IDENT@ \\* @IDENT@\\)?);\\s*(?P<dif2>@IDENT@) = \\(?(?P<f1>@IDENT@ \\* @IDENT@)\\)? - \\(?(?P<f2>@IDENT@ \\* @IDENT@)\\)?;",
+      "nearest": "^[ \\t]*(?P<sum>@IDENT@) = \\(?@IDENT@ \\* @IDENT@\\)? \\+ \\(?@IDENT@ \\* @IDENT@\\)?;\\s*(?:@IDENT@ = @IDENT@ \\* @IDENT@;\\s*@IDENT@ = @IDENT@ \\* @IDENT@;\\s*)?(?P<dif>@IDENT@) = [^;\\n]+ - [^;\\n]+;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "sum2",
+            "from": [
+              "sum",
+              "dif"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dif2",
+            "from": [
+              "sum",
+              "dif"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{sum} = {g1};\n{lead}{dif} = {f1} - {f2};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){sum2}\\b",
+          "replace": "{sum}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){dif2}\\b",
+          "replace": "{dif}"
+        }
+      ],
+      "must_vanish": [
+        "sum2",
+        "dif2"
+      ],
+      "drop_unused": [
+        "sum2",
+        "dif2"
+      ]
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@) = (?P<b>\\((?:u8|s8|char) \\*\\) ?@IDENT@);\\s*(?P=e) = (?P=e) \\+ (?P<o>[^;\\n]+);",
+      "replace": "{lead}{e} = {b} + {o:strip};"
+    }
+  ],
+  "children": {
+    "all": "thumb_rotation_pair_shared_accumulators"
+  }
+}
