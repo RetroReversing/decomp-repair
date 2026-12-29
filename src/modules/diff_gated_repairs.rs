@@ -519,6 +519,18 @@ fn ido53(given: &Inputs, rows: &[search_rows::Row], out: &mut Vec<(String, Strin
         let items = offsets.iter().map(|n| int(*n)).collect::<Result<_, Ni>>()?;
         witnessed("target_memory_repairs.direct_timer", given, Value::List(items), out)?;
     }
+    // The type and storage proof reads the actual header. Keep this measured child to the
+    // profile that supplied it, with no command-line macros or implicit extra includes.
+    if given.toolchain == "ido-5.3"
+        && given.flags.iter().map(String::as_str).eq(["-O2", "-mips1", "-G", "0", "-non_shared", "-Xcpluscomm", "-Wab,-r4300_mul"])
+        && floating_only(rows)?
+        && rows.iter().filter(|row| row[0] == "r" && row[1].starts_with("mul.d ")).count() == 2
+    {
+        let tail = target[target.len().saturating_sub(14)..].iter().map(|(_, op)| op.as_str()).collect::<Vec<_>>().join("\n");
+        if let Some(child) = super::tail_return_inline::scoped_double_product(given.source, given.name, given.header, &tail) {
+            out.push(("scoped_double_product_return".into(), child));
+        }
+    }
     Ok(())
 }
 
