@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "thumb_literal_table_address_as_extern_element",
+  "description": "A GBA table read or written at a literal address plus a scaled index, `M2C_FIELD((0x02032654 + (i * 2)), s16 *, 0)`, written as the element of the array declared there, `extern s16 D_02032654[];` and `D_02032654[i]`: agbcc folds a literal address into the sum after the index, and loads a symbol's address first (`ldr r1; lsls r0; adds r0, r1`). A byte index m2c writes as `(u32) (i << 0x18) >> 0x17` is held shifted in a local (`u32 n = i << 0x18; D[n >> 0x18]`), so the address load falls between the two shifts. A lone word or halfword member of a wider stride becomes a record array. Cases: a 6-instruction store (agbcc -mthumb-interwork -O2) 60 -> 0, and eight more of that game, 200 to 265 -> 0.",
+  "families": [
+    "thumb_literal_table_address_as_extern_element"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_FIELD\\(\\(0x(?P<a>0[238][0-9A-F]{6}) \\+ \\((?P<x>@IDENT@|M2C_FIELD\\(@IDENT@, [su](?:8|16|32) \\*, (?:0x)?[0-9A-F]+\\)|\\(@IDENT@ [-+] (?:0x)?[0-9A-F]+\\)) (?:\\* 2|<< 1)\\)\\), (?P<t>[su]16) ?\\*, 0\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern {t} D_{a}[];",
+      "replace": "D_{a}[{x}]"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(0x(?P<a>0[238][0-9A-F]{6}) \\+ \\((?P<x>@IDENT@|M2C_FIELD\\(@IDENT@, [su](?:8|16|32) \\*, (?:0x)?[0-9A-F]+\\)|\\(@IDENT@ [-+] (?:0x)?[0-9A-F]+\\)) (?:\\* 4|<< 2)\\)\\), (?P<t>(?:[su]32|(?:M2C_UNK|void|[su]8|[su]16|[su]32) \\*+)) ?\\*, 0\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern {t} D_{a}[];",
+      "replace": "D_{a}[{x}]"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(0x(?P<a>0[238][0-9A-F]{6}) \\+ (?P<x>@IDENT@|M2C_FIELD\\(@IDENT@, [su](?:8|16|32) \\*, (?:0x)?[0-9A-F]+\\)|\\(@IDENT@ [-+] (?:0x)?[0-9A-F]+\\))\\), (?P<t>[su]8) ?\\*, 0\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern {t} D_{a}[];",
+      "replace": "D_{a}[{x}]"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch)\\b)(?P<head>[^;{}\\n]*?)M2C_FIELD\\(\\(0x(?P<a>0[238][0-9A-F]{6}) \\+ \\(\\(u32\\) \\((?P<x>@IDENT@|M2C_FIELD\\(@IDENT@, [su](?:8|16|32) \\*, (?:0x)?[0-9A-F]+\\)|\\(@IDENT@ [-+] (?:0x)?[0-9A-F]+\\)) << 0x18\\) >> 0x17\\)\\), (?P<t>[su]16) ?\\*, 0\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern {t} D_{a}[];",
+      "declare": "u32 __index_{a};",
+      "replace": "{lead}__index_{a} = {x} << 0x18;\n{lead}{head}D_{a}[__index_{a} >> 0x18]"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch)\\b)(?P<head>[^;{}\\n]*?)M2C_FIELD\\(\\(0x(?P<a>0[238][0-9A-F]{6}) \\+ \\(\\(u32\\) \\((?P<x>@IDENT@|M2C_FIELD\\(@IDENT@, [su](?:8|16|32) \\*, (?:0x)?[0-9A-F]+\\)|\\(@IDENT@ [-+] (?:0x)?[0-9A-F]+\\)) << 0x18\\) >> 0x16\\)\\), (?P<t>(?:[su]32|(?:M2C_UNK|void|[su]8|[su]16|[su]32) \\*+)) ?\\*, 0\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern {t} D_{a}[];",
+      "declare": "u32 __index_{a};",
+      "replace": "{lead}__index_{a} = {x} << 0x18;\n{lead}{head}D_{a}[__index_{a} >> 0x18]"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?!(?:if|else|while|for|do|switch)\\b)(?P<head>[^;{}\\n]*?)M2C_FIELD\\(\\(0x(?P<a>0[238][0-9A-F]{6}) \\+ \\(\\(u32\\) \\((?P<x>@IDENT@|M2C_FIELD\\(@IDENT@, [su](?:8|16|32) \\*, (?:0x)?[0-9A-F]+\\)|\\(@IDENT@ [-+] (?:0x)?[0-9A-F]+\\)) << 0x18\\) >> 0x18\\)\\), (?P<t>[su]8) ?\\*, 0\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern {t} D_{a}[];",
+      "declare": "u32 __index_{a};",
+      "replace": "{lead}__index_{a} = {x} << 0x18;\n{lead}{head}D_{a}[__index_{a} >> 0x18]"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(0x(?P<a>0[238][0-9A-F]{6}) \\+ \\((?P<x>@IDENT@|M2C_FIELD\\(@IDENT@, [su](?:8|16|32) \\*, (?:0x)?[0-9A-F]+\\)|\\(@IDENT@ [-+] (?:0x)?[0-9A-F]+\\)) \\* (?P<k>0x(?:[5-9A-F]|[1-9A-F][0-9A-F]))\\)\\), (?P<t>[su]32) ?\\*, 0\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern struct { {t} v; u8 rest[{=k - 4}]; } D_{a}[];",
+      "replace": "D_{a}[{x}].v"
+    },
+    {
+      "match": "M2C_FIELD\\(\\(0x(?P<a>0[238][0-9A-F]{6}) \\+ \\((?P<x>@IDENT@|M2C_FIELD\\(@IDENT@, [su](?:8|16|32) \\*, (?:0x)?[0-9A-F]+\\)|\\(@IDENT@ [-+] (?:0x)?[0-9A-F]+\\)) \\* (?P<k>0x(?:[5-9A-F]|[1-9A-F][0-9A-F]))\\)\\), (?P<t>[su]16) ?\\*, 0\\)",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern struct { {t} v; u8 rest[{=k - 2}]; } D_{a}[];",
+      "replace": "D_{a}[{x}].v"
+    }
+  ],
+  "children": {
+    "all": "thumb_literal_table_address_as_extern_element"
+  }
+}

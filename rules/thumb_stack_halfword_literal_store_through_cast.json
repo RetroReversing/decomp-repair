@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_stack_halfword_literal_store_through_cast",
+  "description": "A constant stored to a halfword local whose address is used, `sp0 = 0;`, written `*(s16 *)&sp0 = 0;`: the target takes the slot's address first (`mov r2, sp; movs r0, #0; strh r0, [r2]`), ours builds the constant first. The usual fill value of a CpuSet. Two GBA functions (agbcc -mthumb-interwork -O2): 210 -> 0.",
+  "families": [
+    "thumb_stack_halfword_literal_store_through_cast"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>sp[0-9A-F]*) = (?P<k>0x[0-9A-F]+|[0-9]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<halfword>[su]16)"
+          }
+        },
+        {
+          "asm_matches": "^mov (?P<p>r\\d), sp\\nmovs? (?P<z>r\\d), #(?:0x)?[0-9A-F]+\\nstrh (?P=z), \\[(?P=p)(?:, #(?:0x)?0+)?\\]$"
+        }
+      ],
+      "replace": "{lead}*({type_of:halfword} *)&{v} = {k};"
+    }
+  ],
+  "children": {
+    "all": "thumb_stack_halfword_literal_store_through_cast"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "thumb_halfword_product_callee_returns_halfword",
+  "description": "A u16 member times a call's result stored as a halfword, `(s16) (M2C_FIELD(p, u16 *, 4) * f(i))`, where the target copies the loaded halfword before the multiply and the product before the store (`ldrh r2; adds r1, r2, #0; muls r1, r0; adds r0, r1, #0; strh`): the callee returns u16 here, written as a call through `((u16 (*)())f)`. Two GBA functions: 210 -> 20 under agbcc -mthumb-interwork -O2 and 0 under old_agbcc.",
+  "families": [
+    "thumb_halfword_product_callee_returns_halfword"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 105,
+  "gate": [
+    {
+      "asm_has": [
+        "muls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<a>M2C_FIELD\\(@IDENT@, u16 \\*, (?:0x)?[0-9A-F]+\\)) \\* (?P<f>(?!M2C_)@IDENT@)(?=\\()",
+      "where": [
+        {
+          "asm_matches": "^ldrh (?P<l>r\\d), \\[.*\\]\\nadds (?P<c>r\\d), (?P=l), #(?:0x)?0+\\nmuls (?P=c), r0(?:, (?P=c))?\\nadds r0, (?P=c), #(?:0x)?0+\\nstrh r0, .*$"
+        }
+      ],
+      "replace": "{a} * ((u16 (*)()){f})"
+    }
+  ],
+  "children": {
+    "all": "thumb_halfword_product_callee_returns_halfword"
+  }
+}
