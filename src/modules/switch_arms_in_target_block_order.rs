@@ -16,6 +16,9 @@
 //! `switch_case_order_repairs` jump tables; neither knows a small tree's branch targets.
 //!
 //! KMC GCC 2.7.2 -O2, a scheduler loop over message codes 1, 2, 4 and 0xABE: 3960 -> 1490 in one child.
+//! The same tree written as `if`s with the bodies inside, in a loop, is written flat first (a `goto` a leaf) and the
+//! bodies follow in that order.
+//!
 //! Arms that fall through stay with the one they fall into. A one-statement arm that lives only in a `beql` slot has no
 //! block: it can stand anywhere, and goes first (mission-impossible, 11 arms: 970 -> 0 with the arms in block order).
 //! Declined when a case is no integer, when two bodies arrive at one block (cross-jumped), or when the order is the
@@ -193,6 +196,15 @@ struct Arrival {
 /// Where the body for `value` starts, the tree entered at `start` with the value in `tested`.
 fn arrives(code: &Listing, start: usize, tested: &str, value: i64) -> Option<Arrival> {
     let mut regs = code.held.clone();
+    // a saved register reused elsewhere still holds the constant last put into it before the tree (a loop's preheader)
+    for k in 0..9 {
+        let reg = format!("$s{k}");
+        let stores = |r: &Row| r.op.starts_with('b') || matches!(r.op.as_str(), "sb" | "sh" | "sw" | "sd" | "swl" | "swr" | "sdl" | "sdr");
+        let last = code.rows[..start].iter().rev().find(|r| r.args[0] == reg && !stores(r));
+        if let Some(v) = last.and_then(|r| r.sets(&HashMap::new()).flatten()).filter(|_| !regs.contains_key(&reg)) {
+            regs.insert(reg, v.1);
+        }
+    }
     regs.insert(tested.to_string(), value);
     let mut at = start;
     for _ in 0..200 {
@@ -367,9 +379,251 @@ fn blocks(code: &Listing, units: &[Unit]) -> Option<Vec<Option<usize>>> {
     None
 }
 
+/// A tree of compares of one variable written as `if`s with the bodies inside, in a loop's body.
+struct Dispatch<'a> {
+    arena: &'a Arena,
+    clean: &'a [char],
+    /// the loop body's own statements, where the labels a leaf jumps to stand
+    outer: usize,
+    /// the item of it the tree starts at
+    first: usize,
+    tested: String,
+}
+
+/// `V op K`, casts and parentheses aside: the variable, the operator and the number.
+fn test_of(text: &[char]) -> Option<(String, String, i64)> {
+    let m = re(r"\s*\(*\s*(?:\(\s*[su](?:8|16|32)\s*\)\s*)?\(*\s*([A-Za-z_]\w*)\s*\)*\s*(==|!=|<=|>=|<|>)\s*(-?(?:0[xX][0-9a-fA-F]+|\d+))[uU]?\s*\)*\s*\Z").match_at(text, 0)?;
+    let part = |k: usize| text[m[2 * k].unwrap()..m[2 * k + 1].unwrap()].iter().collect::<String>();
+    Some((part(1), part(2), number(&part(3))?))
+}
+
+fn holds(op: &str, value: i64, than: i64) -> bool {
+    match op {
+        "==" => value == than,
+        "!=" => value != than,
+        "<" => value < than,
+        "<=" => value <= than,
+        ">" => value > than,
+        _ => value >= than,
+    }
+}
+
+impl Dispatch<'_> {
+    fn text(&self, a: usize, b: usize) -> &[char] {
+        &self.clean[a..b]
+    }
+
+    /// The test an `if` makes of the tree's variable.
+    fn test(&self, st: usize) -> Option<(String, i64)> {
+        let s = &self.arena.sts[st];
+        if s.kind != "if" {
+            return None;
+        }
+        let (a, b) = s.cond?;
+        let (name, op, than) = test_of(self.text(a, b))?;
+        (name == self.tested).then_some((op, than))
+    }
+
+    fn labelled(&self, name: &[char]) -> Option<usize> {
+        // a jump back to before the tree is not a way into one of its bodies
+        self.arena.lists[self.outer].iter().enumerate().skip(self.first).find(|&(_, &s)| self.arena.sts[s].kind == "label" && self.arena.sts[s].name.as_deref() == Some(name)).map(|(i, _)| i)
+    }
+
+    /// The first statement the tree runs for `value` that is no test of it, from item `at` of `list` on, `rest` what
+    /// follows the lists it stands in.
+    fn walk(&self, list: usize, at: usize, rest: &mut Vec<(usize, usize)>, value: i64) -> Option<(usize, usize)> {
+        let (mut list, mut at) = (list, at);
+        for _ in 0..100 {
+            let Some(&st) = self.arena.lists[list].get(at) else {
+                (list, at) = rest.pop()?;
+                continue;
+            };
+            let s = &self.arena.sts[st];
+            if let Some((op, than)) = self.test(st) {
+                let taken = if holds(&op, value, than) { s.then.as_ref() } else { s.other.as_ref() };
+                if let Some(part) = taken {
+                    rest.push((list, at + 1));
+                    (list, at) = (part.list, 0);
+                } else {
+                    at += 1;
+                }
+            } else if s.kind == "goto" {
+                let target = s.target.as_deref()?;
+                (list, at) = (self.outer, self.labelled(target)? + 1);
+                rest.clear();
+            } else if s.kind == "label" {
+                at += 1;
+            } else {
+                return Some((list, at));
+            }
+        }
+        None
+    }
+
+    /// The last statement of the leaf at `(list, at)` and whether it jumps away.
+    fn leaf(&self, list: usize, at: usize) -> Option<(usize, bool)> {
+        for &st in &self.arena.lists[list][at..] {
+            let s = &self.arena.sts[st];
+            let text = self.text(s.start, s.end);
+            // a declaration would leave its block, and a label would stand in the middle of a body
+            if s.kind == "label" || re(r"(?:(?:const|volatile|unsigned|struct|union)\s+)*[A-Za-z_]\w*[\s*]+[A-Za-z_]\w*\s*(?:=|;|\[)").match_at(text, 0).is_some() && re(r"(?:return|goto)\b").match_at(text, 0).is_none() {
+                return None;
+            }
+            if s.kind == "jump" || s.kind == "goto" || (s.kind == "simple" && re(r"return\b").match_at(text, 0).is_some()) {
+                return Some((st, true));
+            }
+        }
+        // only the loop body's own tail may run off the end
+        (list == self.outer).then(|| (*self.arena.lists[list].last().unwrap(), false))
+    }
+
+    fn emit(&self, list: usize, at: usize, names: &HashMap<(usize, usize), String>, pad: &str, out: &mut String) -> Option<()> {
+        for (place, &st) in self.arena.lists[list].iter().enumerate().skip(at) {
+            let s = &self.arena.sts[st];
+            if s.kind == "label" {
+                continue;
+            }
+            if self.test(st).is_some() {
+                let (a, b) = s.cond?;
+                out.push_str(&format!("{pad}if ({}) {{\n", self.text(a, b).iter().collect::<String>()));
+                let inner = format!("{pad}    ");
+                self.emit(s.then.as_ref()?.list, 0, names, &inner, out)?;
+                if let Some(other) = &s.other {
+                    out.push_str(&format!("{pad}}} else {{\n"));
+                    self.emit(other.list, 0, names, &inner, out)?;
+                }
+                out.push_str(&format!("{pad}}}\n"));
+            } else {
+                let key = if s.kind == "goto" { (self.outer, self.labelled(s.target.as_deref()?)? + 1) } else { (list, place) };
+                out.push_str(&format!("{pad}goto {};\n", names.get(&key)?));
+                break;
+            }
+        }
+        Some(())
+    }
+}
+
+/// An `if` tree with its bodies inside, in a loop, written flat: the tests with a `goto` a leaf, then the bodies in the
+/// order of the blocks the target's tree branches to. GCC lays nested bodies out where they stand in the tests.
+fn if_dispatch(source: &[char], clean: &[char], arena: &Arena, code: &Listing) -> Vec<Text> {
+    let mut out = vec![];
+    for looped in &arena.sts {
+        if !matches!(looped.kind, "do" | "while" | "for") {
+            continue;
+        }
+        let Some(body) = looped.body.as_ref().filter(|b| b.block) else { continue };
+        let items = &arena.lists[body.list];
+        let found = items.iter().enumerate().find_map(|(i, &st)| {
+            let s = &arena.sts[st];
+            let (a, b) = s.cond.filter(|_| s.kind == "if")?;
+            Some((i, test_of(&clean[a..b])?.0))
+        });
+        let Some((first, tested)) = found else { continue };
+        let dispatch = Dispatch { arena, clean, outer: body.list, first, tested };
+        let mut known: Vec<i64> = vec![];
+        let mut stack: Vec<usize> = items[first..].to_vec();
+        while let Some(st) = stack.pop() {
+            if let Some((_, than)) = dispatch.test(st) {
+                known.push(than);
+                let s = &arena.sts[st];
+                for part in [s.then.as_ref(), s.other.as_ref()].into_iter().flatten() {
+                    stack.extend(arena.lists[part.list].iter());
+                }
+            }
+        }
+        known.sort_unstable();
+        known.dedup();
+        if known.len() < 2 || known.len() > MAX_CASES {
+            continue;
+        }
+        let (low, high) = (known[0], known[known.len() - 1]);
+        let outside = [low - 5, low - 1, high + 1, high + 5];
+        let values: Vec<i64> = known.iter().flat_map(|&k| [k - 1, k, k + 1]).chain(outside).collect();
+        // each leaf, with the values that reach it
+        let mut leaves: Vec<((usize, usize), Vec<i64>)> = vec![];
+        let mut lost = false;
+        for &v in &values {
+            let Some(key) = dispatch.walk(body.list, first, &mut vec![], v) else {
+                lost = true;
+                break;
+            };
+            match leaves.iter_mut().find(|l| l.0 == key) {
+                Some(l) => l.1.push(v),
+                None => leaves.push((key, vec![v])),
+            }
+        }
+        if lost || leaves.len() < 3 {
+            continue;
+        }
+        let Some(ends) = leaves.iter().map(|&((list, at), _)| dispatch.leaf(list, at)).collect::<Option<Vec<_>>>() else { continue };
+        // no body already flat: that order is the target's to keep or another repair's to move
+        if leaves.iter().all(|l| l.0 .0 == body.list) {
+            continue;
+        }
+        let units: Vec<Unit> = leaves
+            .iter()
+            .map(|(_, values)| {
+                let mut labels: Vec<Option<i64>> = values.iter().map(|&v| Some(v)).collect();
+                if values.iter().any(|v| outside.contains(v)) {
+                    labels = values.iter().filter(|v| known.contains(v)).map(|&v| Some(v)).chain([None]).collect();
+                }
+                Unit { from: 0, to: 0, bodies: vec![labels], closed: true }
+            })
+            .collect();
+        let Some(starts) = blocks(code, &units) else { continue };
+        let mut order: Vec<usize> = (0..leaves.len()).collect();
+        order.sort_by_key(|&u| starts[u]);
+        let mut names: HashMap<(usize, usize), String> = HashMap::new();
+        for (n, &((list, at), _)) in leaves.iter().enumerate() {
+            let before = at.checked_sub(1).map(|p| &arena.sts[arena.lists[list][p]]).filter(|s| s.kind == "label");
+            let name = before.and_then(|s| s.name.as_ref()).map_or_else(|| format!("__arm_{n}"), |n| n.iter().collect());
+            names.insert((list, at), name);
+        }
+        let start = arena.sts[items[first]].start;
+        let pad: String = indent_of(source, start).iter().collect();
+        let mut text = String::new();
+        if dispatch.emit(body.list, first, &names, &pad, &mut text).is_none() {
+            continue;
+        }
+        let mut text = text.trim_start().to_string();
+        for (place, &u) in order.iter().enumerate() {
+            let ((list, at), _) = &leaves[u];
+            let (last, jumps) = ends[u];
+            let from = arena.sts[arena.lists[*list][*at]].start;
+            text.push_str(&format!("{}:\n{pad}", names[&(*list, *at)]));
+            text.extend(&source[from..arena.sts[last].end]);
+            text.push('\n');
+            if !jumps && place + 1 != order.len() {
+                text.push_str(&format!("{pad}continue;\n"));
+            }
+            text.push_str(&pad);
+        }
+        let end = arena.sts[items[items.len() - 1]].end;
+        // every statement the old tree held is in a leaf or is the tree: code after a jump would be lost with it
+        let held: usize = leaves.iter().zip(&ends).map(|(((list, at), _), (last, _))| arena.lists[*list][*at..].iter().position(|s| s == last).unwrap_or(0) + 1).sum();
+        let mut stack: Vec<usize> = items[first..].to_vec();
+        let mut plain = 0;
+        while let Some(st) = stack.pop() {
+            let s = &arena.sts[st];
+            if dispatch.test(st).is_some() {
+                for part in [s.then.as_ref(), s.other.as_ref()].into_iter().flatten() {
+                    stack.extend(arena.lists[part.list].iter());
+                }
+            } else if !matches!(s.kind, "label" | "goto") || leaves.iter().any(|l| arena.lists[l.0 .0].get(l.0 .1) == Some(&st)) {
+                plain += 1;
+            }
+        }
+        if held < plain {
+            continue;
+        }
+        out.push(super::integer_repair_support::edit(source, &[(start, end, cs(text.trim_end()))]));
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(&'static str, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
-    if asm.is_empty() || re(r"\bswitch\b").search(part.body(), 0).is_none() {
+    if asm.is_empty() || re(r"\bswitch\b|\bif\b").search(part.body(), 0).is_none() {
         return vec![];
     }
     let Some(end) = super::pattern_repairs::close(&part.clean, part.opening, '{', '}') else { return vec![] };
@@ -378,7 +632,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(&'static s
         return vec![];
     }
     let code = listing(&asm.iter().collect::<String>());
-    let mut out: Vec<(&'static str, Text)> = vec![];
+    let mut out: Vec<(&'static str, Text)> = if_dispatch(source, &part.clean, &arena, &code).into_iter().take(2).map(|t| (FAMILY, t)).collect();
     let mut every: Vec<(usize, usize, Text)> = vec![];
     for switch in 0..arena.sts.len() {
         if arena.sts[switch].kind != "switch" {
@@ -528,6 +782,49 @@ mod tests {
         let src = "void f(short *p) {\n    switch (*p) {\n    case 1:\n        x = 13;\n        break;\n    case 2:\n        b(5);\n        break;\n    case 3:\n        c();\n        break;\n    case 4:\n        e(7);\n        break;\n    }\n}\n";
         let out: Vec<String> = variants(&cs(src), &cs("f"), &cs(asm)).into_iter().map(|(_, t)| t.iter().collect()).collect();
         assert_eq!(out, vec!["void f(short *p) {\n    switch (*p) {\n    case 1:\n        x = 13;\n        break;\n    case 3:\n        c();\n        break;\n    case 2:\n        b(5);\n        break;\n    case 4:\n        e(7);\n        break;\n    }\n}\n".to_string()]);
+    }
+
+    #[test]
+    fn a_tree_written_as_ifs_in_a_loop_is_written_flat_with_the_bodies_in_block_order() {
+        let body = "        if (s != 1) {\n            if (s >= 2) {\n                if (s != 2) {\n                    goto other;\n                }\n                c();\n                continue;\n            }\n            goto other;\n        }\n        b();\n        continue;\n";
+        let asm = "glabel f
+  lh         $v1, 0x0($a0)
+  addiu      $v0, $zero, 0x1
+  beq        $v1, $v0, .Lone
+   slti      $v0, $v1, 0x2
+  bnez       $v0, .Lother
+   addiu     $v0, $zero, 0x2
+  beq        $v1, $v0, .Ltwo
+   nop
+  j          .Lother
+   nop
+.Ltwo:
+  jal        c
+   nop
+  j          .Lend
+   nop
+.Lone:
+  jal        b
+   nop
+  j          .Lend
+   nop
+.Lother:
+  jal        d
+   nop
+.Lend:
+  jr         $ra
+   nop
+";
+        let src = format!("void f(s16 s) {{\n    do {{\n{body}other:\n        d();\n    }} while (x);\n}}\n");
+        let out: Vec<String> = variants(&cs(&src), &cs("f"), &cs(asm)).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(out.len(), 1, "{out:?}");
+        let c = out[0].find("c();").unwrap();
+        let b = out[0].find("b();").unwrap();
+        let d = out[0].find("d();").unwrap();
+        assert!(c < b && b < d, "{}", out[0]);
+        assert!(out[0].contains("goto other;") && out[0].matches("goto __arm_").count() == 2, "{}", out[0]);
+        // a body that falls into the next test is no leaf
+        assert!(variants(&cs(&src.replace("c();\n                continue;", "c();")), &cs("f"), &cs(asm)).is_empty());
     }
 
     #[test]
