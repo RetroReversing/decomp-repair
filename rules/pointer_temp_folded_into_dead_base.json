@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "pointer_temp_folded_into_dead_base",
-  "description": "`t = base + off;` with `base` not read again and `t` used after it, written `base += off;` with `base` in `t`'s place (through any `do { } while (0)` wrappers): one variable instead of two keeps the sum in the base's register. A 34-instruction N64 loader: 20 -> 0.",
+  "description": "`t = base + off;` with `base` not read again and `t` used after it, written `base += off;` with `base` in `t`'s place (through any `do { } while (0)` wrappers): one variable instead of two keeps the sum in the base's register. A 34-instruction N64 loader: 20 -> 0. `t` is `void *` and `base` a byte pointer, whose arithmetic is the same, and no jump can come back to read the old `base`.",
   "families": [
     "pointer_temp_folded_into_dead_base"
   ],
@@ -15,15 +15,23 @@
         {
           "declared_as": {
             "group": "t",
-            "type": "[\\w ]+ \\*"
+            "type": "void \\*"
           }
         },
         {
-          "group_differs": {
-            "group": "t",
-            "from": [
-              "b"
-            ]
+          "declared_as": {
+            "group": "b",
+            "type": "(?:s8|u8|char) \\*"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bgoto\\b|\\bfor\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bwhile\\b"
           }
         }
       ],

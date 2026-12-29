@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "shared_call_argument_into_if_arms",
-  "description": "An argument chosen into a local by an if chain and passed to one call right after it (`.. v = A; if (c) { v = B; } .. f(v);`), written as the call in every arm (`if (c) { f(B); } else { f(A); }`): GCC 2.7.2 does not turn the two arms into branchless arithmetic on the argument. An N64 menu routine; KMC GCC 2.7.2.",
+  "description": "An argument chosen into a local by two-way choices that end an if/else (`if (q) { v = A; if (c1) v = B; } else { v = C; if (c2) v = D; } f(v);`, with or without one more `else { v = E; }` around), written as the call in every arm: GCC 2.7.2 does not turn the arms into branchless arithmetic on the argument. Every path is spelled out in the match, so each makes exactly the call it made. An N64 menu routine: 1400 -> 0.",
   "families": [
     "shared_call_argument_into_if_arms"
   ],
@@ -10,19 +10,18 @@
   ],
   "sites": [
     {
-      "match": "\\}[ \\t]*\\n[ \\t]*(?P<f>[A-Za-z_]\\w*)\\((?P<v>[A-Za-z_]\\w*)\\);",
-      "replace": "}",
-      "companion": true,
-      "required": true
+      "match": "if \\((?P<q>[^\\n]*)\\) \\{\\s*(?P<v>[A-Za-z_]\\w*) = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if \\((?P<c1>[^\\n]*)\\) \\{\\s*(?P=v) = (?P<b>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}\\s*\\}\\s*else \\{\\s*(?P=v) = (?P<c>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if \\((?P<c2>[^\\n]*)\\) \\{\\s*(?P=v) = (?P<d>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}\\s*\\}\\s*\\}\\s*else \\{\\s*(?P=v) = (?P<e>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if \\((?P<c3>[^\\n]*)\\) \\{\\s*(?P=v) = (?P<g>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}\\s*\\}\\s*(?P<f>[A-Za-z_]\\w*)\\((?P=v)\\);",
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "if ({q}) {\n            if ({c1}) {\n                {f}({b});\n            } else {\n                {f}({a});\n            }\n        } else {\n            if ({c2}) {\n                {f}({d});\n            } else {\n                {f}({c});\n            }\n        }\n    } else {\n        if ({c3}) {\n            {f}({g});\n        } else {\n            {f}({e});\n        }\n    }"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)@SAME:v@ = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*if \\((?P<c>[^\\n]*)\\) \\{\\s*@SAME:v@ = (?P<b>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}(?!\\s*else)",
-      "replace": "{lead}if ({c}) {\n{lead}    {same:f}({b});\n{lead}} else {\n{lead}    {same:f}({a});\n{lead}}",
-      "required": true
-    },
-    {
-      "match": "(?<=\\{)(?P<sp>\\s*)@SAME:v@ = (?P<d>(?:0x[0-9A-Fa-f]+|\\d+));(?=\\s*\\})",
-      "replace": "{sp}{same:f}({d});"
+      "match": "if \\((?P<q>[^\\n]*)\\) \\{\\s*(?P<v>[A-Za-z_]\\w*) = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if \\((?P<c1>[^\\n]*)\\) \\{\\s*(?P=v) = (?P<b>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}\\s*\\}\\s*else \\{\\s*(?P=v) = (?P<c>(?:0x[0-9A-Fa-f]+|\\d+));\\s*if \\((?P<c2>[^\\n]*)\\) \\{\\s*(?P=v) = (?P<d>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}\\s*\\}\\s*(?P<f>[A-Za-z_]\\w*)\\((?P=v)\\);",
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "if ({q}) {\n            if ({c1}) {\n                {f}({b});\n            } else {\n                {f}({a});\n            }\n        } else {\n            if ({c2}) {\n                {f}({d});\n            } else {\n                {f}({c});\n            }\n        }"
     }
   ],
   "children": {

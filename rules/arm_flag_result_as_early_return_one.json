@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_flag_result_as_early_return_one",
-  "description": "A result local cleared before a `switch`, set in each case by `if (C) { r = X; }` with X a comparison and returned at the end, written as `if ((C) && (X)) { return 1; }` in the cases and `return 0;` at the end: GCC 2.7.2 then branches to one shared `li $v0, 1` as the target does. A 90-instruction N64 area test.",
+  "description": "A result local cleared before a `switch`, set in each case by `if (C) { r = X; }` with X a comparison and returned at the end, written as `if ((C) && (X)) { return 1; }` in the cases and `return 0;` at the end: GCC 2.7.2 then branches to one shared `li $v0, 1` as the target does. A 90-instruction N64 area test. The `return` directly follows the switch and ends the function, and the local is used nowhere else.",
   "families": [
     "arm_flag_result_as_early_return_one"
   ],
@@ -12,7 +12,15 @@
     {
       "match": "if \\((?P<c>[^\\n]*)\\) \\{\\s*(?P<v>[A-Za-z_]\\w*) = (?P<x>[^;{}=]*(?:<|>|==|!=)[^;{}]*);\\s*\\}(?=\\s*break;)",
       "replace": "if (({c}) && ({x})) {\n            return 1;\n        }",
-      "required": true
+      "required": true,
+      "where": [
+        {
+          "inside_loop": false
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ]
     },
     {
       "match": "^[ \\t]*@SAME:v@ = 0;[ \\t]*\\n",
@@ -21,8 +29,8 @@
       "required": true
     },
     {
-      "match": "\\breturn @SAME:v@;",
-      "replace": "return 0;",
+      "match": "(?<=\\})(?P<sp>[ \\t]*\\n[ \\t]*)return @SAME:v@;(?=\\s*\\}?\\s*\\Z)",
+      "replace": "{sp}return 0;",
       "companion": true,
       "required": true
     }

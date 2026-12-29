@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "modulo_store_after_next_argument_staged",
-  "description": "`p->m = f() % K; g(p->n);` written with the call's result, the next call's argument and the remainder each in a local (`r = f(); a = p->n; rem = r % K; p->m = rem; g(a);`): GCC 2.7.2 loads the argument around the `multu` of the modulo. A 40-instruction N64 launcher: 90 -> 0.",
+  "description": "`p->m = f() % K; g(p->n);` written with the call's result, the next call's argument and the remainder each in a local (`r = f(); a = p->n; rem = r % K; p->m = rem; g(a);`): GCC 2.7.2 loads the argument around the `multu` of the modulo. A 40-instruction N64 launcher: 90 -> 0. The two members are different members of one record, so the load does not pass a store to it.",
   "families": [
     "modulo_store_after_next_argument_staged"
   ],
@@ -36,5 +36,12 @@
       "family": "modulo_store_after_next_argument_staged",
       "max": 4
     }
-  }
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "multu"
+      ]
+    }
+  ]
 }

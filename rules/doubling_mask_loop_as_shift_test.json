@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "doubling_mask_loop_as_shift_test",
-  "description": "A bit walk m2c reads with a strength-reduced mask (`m = 1; do { if (t & m) ..; i += 1; m = 1 << i; } while (i < n);`, with `i = 0` before) written as `for (i = 0; i < n; i++) if (t & (1 << i))`: GCC then emits the `sllv` before the loop and in its delay slot. Also the other operand order of the test. The mask must not be read elsewhere. A 40-instruction N64 bit collector: 300 -> 35, then 0 with `return_or_into_compound_assign`.",
+  "description": "A bit walk m2c reads with a strength-reduced mask (`m = 1; do { if (t & m) ..; i += 1; m = 1 << i; } while (i < n);`, with `i = 0` before) written as `for (i = 0; i < n; i++) if (t & (1 << i))`: GCC then emits the `sllv` before the loop and in its delay slot. Also the other operand order of the test. The mask must not be read elsewhere. A 40-instruction N64 bit collector: 300 -> 35, then 0 with `return_or_into_compound_assign`. The counter is the one set to zero on the way in, the body does not write it, and the tested word, retyped `u32`, is only used where its sign cannot matter (no shift right, order comparison, division or conversion).",
   "families": [
     "doubling_mask_loop_as_shift_test"
   ],
@@ -10,7 +10,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 1;[ \\t]*\\n(?P<lead2>[ \\t]*)do \\{[ \\t]*\\n(?P<in>[ \\t]*)if \\((?P<t>@IDENT@) & (?P=v)\\) \\{(?P<body>@BODY@)\\}[ \\t]*\\n[ \\t]*(?P<i>@IDENT@) \\+= 1;[ \\t]*\\n[ \\t]*(?P=v) = 1 << (?P=i);[ \\t]*\\n(?P<close>[ \\t]*)\\} while \\((?P=i) < (?P<n>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\);",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = 1;[ \\t]*\\n(?P<lead2>[ \\t]*)do \\{[ \\t]*\\n(?P<in>[ \\t]*)if \\((?P<t>@IDENT@) & (?P=v)\\) \\{(?P<body>@BODY@)\\}[ \\t]*\\n[ \\t]*(?P<i>@IDENT@) \\+= 1;[ \\t]*\\n[ \\t]*(?P=v) = 1 << (?P=i);[ \\t]*\\n(?P<close>[ \\t]*)\\} while \\((?P=i) < (?P<n>(?:0x[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)U?)\\);",
       "where": [
         {
           "never_read_after": "v"
@@ -22,21 +22,22 @@
           }
         },
         {
-          "body_before": {
-            "has": "^[ \\t]*{i} = 0;"
-          }
-        },
-        {
           "declared_type": {
             "group": "i",
             "kind": "integer"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{t}[ \\t]*(?:>>|<(?!<)|>|/|%)|(?:>>|<|(?<!-)>|/|%)[ \\t]*{t}\\b|\\)[ \\t]*{t}\\b|&{i}\\b|(?<![\\w.>]){i}[ \\t]*(?:\\+\\+|--|[-*/|&^]=|<<=|>>=|=(?!=|[ \\t]*0;)|\\+=(?![ \\t]*1;))"
           }
         }
       ],
       "drop_unused": [
         "v"
       ],
-      "replace": "{lead2}for ({i} = 0; {i} < {n}; {i}++) {\n{in}if ({t} & (1 << {i})) {{body}}\n{close}}"
+      "replace": "{lead2}for ({i} = 0; {i} < {n}; {i}++) {\n{in}if ({t} & (1 << {i})) {{body}}\n{close}}",
+      "nearest": "^[ \\t]*{i} = 0;"
     },
     {
       "match": "^(?P<lead>[ \\t]*)s32 @SAME:t@;",
