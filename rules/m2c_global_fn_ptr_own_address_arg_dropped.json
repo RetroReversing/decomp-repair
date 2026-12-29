@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_global_fn_ptr_own_address_arg_dropped",
-  "description": "A call through a global function pointer that m2c also passes the pointer itself, because the address was loaded into `$a0` (`lw $a0, %lo(SYM)($a0); ... jalr $a0`): `extern M2C_UNK (*SYM)(M2C_UNK); ... SYM(SYM);`. `$a0` is the callee's address, so the call takes no argument. Written as `SYM();` with `extern RET (*SYM)();`. Case: a 74-instruction N64 game state function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 335 -> 0.",
+  "description": "A call through a global function pointer that m2c also passes the pointer itself, because the address was loaded into `$a0` (`lw $a0, %lo(SYM)($a0); ... jalr $a0`): `extern M2C_UNK (*SYM)(M2C_UNK); ... SYM(SYM);`. `$a0` is the callee's address, so the call takes no argument. Written as `SYM();` with `extern RET (*SYM)();`. Matches any `%lo(SYM)` symbol in `asm_matches` (with no intervening call or `$a0` clobber, including the delay slot) so `.L<addr>` local labels and pre-rename symbols in the listing are handled too. Case: a 74-instruction N64 game state function (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 335 -> 0; Tarzan `func_80232608_code_80232018_BF808` (41 insns, `.L8023851C_code_80232018_B42F8` in listing): 335 -> 0.",
   "families": [
     "m2c_global_fn_ptr_own_address_arg_dropped"
   ],
@@ -21,7 +21,7 @@
       "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P=f)\\);",
       "where": [
         {
-          "asm_matches": "^lw \\$a0, %lo\\({f}\\)\\(\\$a0\\)$(?:(?!^(?:jal|jalr) )[^\\x00])*?^jalr \\$a0$"
+          "asm_matches": "^lw \\$a0, %lo\\((?P<sym>[^)]+)\\)\\(\\$a0\\)$(?:(?!^(?:jal|jalr|(?:lw|lh|lhu|lb|lbu|lui|addiu|addu|ori|move) \\$a0,))[^\\x00])*?^jalr \\$a0$\\n(?!move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lw \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)"
         }
       ],
       "replace": "{lead}{f}();"
