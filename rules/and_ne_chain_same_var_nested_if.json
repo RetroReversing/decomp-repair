@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "and_ne_chain_same_var_nested_if",
+  "description": "A multi-statement `if` with no `else` whose condition chains 3 or 4 `!=` comparisons of the same variable against integer constants with `&&` (`if ((v != K1) && (v != K2) && (v != K3) && (v != K4)) { ... }`), split into nested `if` statements (`if (v != K1) { if (v != K2) { ... } }`). KMC GCC 2.7.2 (`-O2`) folds a chained `&&` of `!=` tests into branchless `xori; sltu; and; beqz`, whereas nested `if`s emit consecutive `beq` branches to the same exit label with each constant load filling the preceding branch's delay slot. Guarded on the MIPS target having at least three `beq $r1, $r2, L` instructions targeting the same label. Companion to `and_compare_body_nested_if` (2-variable form). Case: tarzan `func_8024044C_code_80240000_1285A0` (134 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft 3888 -> 1993 (-1895) alone, and 3888 -> 0 with `field_rmw`, flipped `<`, `s32 mode = 0x2E`, and `extern_fnptr_delay_slot_store_void`.",
+  "families": [
+    "and_ne_chain_same_var_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\(\\((?P<v>@IDENT@) != (?P<k1>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\) && \\((?P=v) != (?P<k2>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\) && \\((?P=v) != (?P<k3>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\) && \\((?P=v) != (?P<k4>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "beq \\$(?P<r1>[a-z0-9]+), \\$[a-z0-9]+, (?P<lbl>\\S+)\\n[^\\n]+\\nbeq \\$(?P=r1), \\$[a-z0-9]+, (?P=lbl)\\n[^\\n]+\\nbeq \\$(?P=r1), \\$[a-z0-9]+, (?P=lbl)\\b"
+        }
+      ],
+      "replace": "{lead}if ({v} != {k1}) {\n{lead}    if ({v} != {k2}) {\n{lead}        if ({v} != {k3}) {\n{lead}            if ({v} != {k4}) {{body}\n{lead}            }\n{lead}        }\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\(\\((?P<v>@IDENT@) != (?P<k1>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\) && \\((?P=v) != (?P<k2>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\) && \\((?P=v) != (?P<k3>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "beq \\$(?P<r1>[a-z0-9]+), \\$[a-z0-9]+, (?P<lbl>\\S+)\\n[^\\n]+\\nbeq \\$(?P=r1), \\$[a-z0-9]+, (?P=lbl)\\n[^\\n]+\\nbeq \\$(?P=r1), \\$[a-z0-9]+, (?P=lbl)\\b"
+        }
+      ],
+      "replace": "{lead}if ({v} != {k1}) {\n{lead}    if ({v} != {k2}) {\n{lead}        if ({v} != {k3}) {{body}\n{lead}        }\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "and_ne_chain_same_var_nested_if"
+  }
+}

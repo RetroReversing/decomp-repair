@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "extern_fnptr_delay_slot_store_void",
+  "description": "Drops two hallucinated arguments `(K, prev)` from a global indirect function-pointer call (`extern T (*D_X)(U, V); ... prev = old; cur = K; D_X(K, old);`) when the MIPS target has `jalr $r` with a store of `$a0` (`sh`/`sw`/`sb $a0, ...`) in its delay slot: m2c treats the live constant in `$a0` (stored to `cur`) and the old halfword/word in `$a1` (stored to `prev`) as arguments to `D_X`. Rewrites the extern declaration to `extern void (*D_X)(void);` and the transition to `s32 m = K; prev = cur; cur = m; D_X();` (wrapping the local in a block when needed), freeing `$a0` for the constant so KMC GCC 2.7.2 fills the `jalr` delay slot with `sh $a0, %lo(cur)($at)`. Case: tarzan `func_8024044C_code_80240000_1285A0` (134 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 3888 -> 3718 alone, 1993 -> 1433 after `and_ne_chain_same_var_nested_if`, and 560 -> 0 with the remaining edits.",
+  "families": [
+    "extern_fnptr_delay_slot_store_void"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P<old>@IDENT@);\\n(?P=lead)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+));\\n(?P=lead)(?P<fn>@IDENT@)\\((?P=k),[ \\t]*(?P=old)\\);",
+      "where": [
+        {
+          "asm_matches": "jalr \\$[a-z0-9]+\\ns[hwb] \\$a0,"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __next = {k};\n{lead}    {prev} = {old};\n{lead}    {cur} = __next;\n{lead}    {fn}();\n{lead}}"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?:M2C_UNK|s32|u32|int|void|s16|u16|s8|u8|char|short|long)(?:[ \\t]*\\*)?[ \\t]+\\([ \\t]*\\*[ \\t]*@SAME:fn@[ \\t]*\\)[ \\t]*\\([ \\t]*[^,();\\n]+,[ \\t]*[^,();\\n]+[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}extern void (*{same:fn})(void);"
+    }
+  ],
+  "children": {
+    "all": "extern_fnptr_delay_slot_store_void",
+    "require_all_sites": true
+  }
+}
