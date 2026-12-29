@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "element_member_run_through_pointer",
+  "families": [
+    "element_member_run_through_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Consecutive reads of members of one array element (`x = base[i].a; y = base[i].b;`) read through a pointer to the element made first (`__typeof__(base + 0) e = base + i;`). GCC adds the scaled index to the base in the other operand order (`addu $v0,$fp,$v0` for `$v0,$v0,$fp`; 5 -> 0, KMC 2.7.2). The reads and their order are the same; no statement of the run assigns the base or the index. GNU C (__typeof__).",
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)\\[(?P<idx>@IDENT@)\\]\\.(?P<m1>@IDENT@);\\n(?P=lead)(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?P=base)\\[(?P=idx)\\]\\.(?P<m2>@IDENT@);\\n(?P=lead)(?P<v3>@IDENT@)[ \\t]*=[ \\t]*(?P=base)\\[(?P=idx)\\]\\.(?P<m3>@IDENT@);\\n(?P=lead)(?P<v4>@IDENT@)[ \\t]*=[ \\t]*(?P=base)\\[(?P=idx)\\]\\.(?P<m4>@IDENT@);",
+      "replace": "{lead}{\n{lead}    __typeof__({base} + 0) __element = {base} + {idx};\n{lead}    {v1} = __element->{m1};\n{lead}    {v2} = __element->{m2};\n{lead}    {v3} = __element->{m3};\n{lead}    {v4} = __element->{m4};\n{lead}}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "base",
+              "idx"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "base",
+              "idx"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v3",
+            "from": [
+              "base",
+              "idx"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)\\[(?P<idx>@IDENT@)\\]\\.(?P<m1>@IDENT@);\\n(?P=lead)(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?P=base)\\[(?P=idx)\\]\\.(?P<m2>@IDENT@);\\n(?P=lead)(?P<v3>@IDENT@)[ \\t]*=[ \\t]*(?P=base)\\[(?P=idx)\\]\\.(?P<m3>@IDENT@);",
+      "replace": "{lead}{\n{lead}    __typeof__({base} + 0) __element = {base} + {idx};\n{lead}    {v1} = __element->{m1};\n{lead}    {v2} = __element->{m2};\n{lead}    {v3} = __element->{m3};\n{lead}}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "base",
+              "idx"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "base",
+              "idx"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?P<base>@IDENT@)\\[(?P<idx>@IDENT@)\\]\\.(?P<m1>@IDENT@);\\n(?P=lead)(?P<v2>@IDENT@)[ \\t]*=[ \\t]*(?P=base)\\[(?P=idx)\\]\\.(?P<m2>@IDENT@);",
+      "replace": "{lead}{\n{lead}    __typeof__({base} + 0) __element = {base} + {idx};\n{lead}    {v1} = __element->{m1};\n{lead}    {v2} = __element->{m2};\n{lead}}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "base",
+              "idx"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "element_member_run_through_pointer"
+  }
+}
