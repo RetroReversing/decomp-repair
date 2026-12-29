@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "loop_literal_local_compared",
+  "description": "loop_literal_local_between's shape for a literal the loop compares (== or !=) in a braced body: held in a local set between the two assignments that start the loop (`i = 2; three = 3; p = 0x1A0; do { ... == three ... }`), which keeps the target's order of the preheader. KMC GCC 2.7.2: 20 -> 0.",
+  "families": [
+    "loop_literal_local_compared"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<dind>[ \\t]*)(?P<decl>(?:(?:unsigned|signed|const|volatile|register|struct)[ \\t]+)?@IDENT@[ \\t*]+@IDENT@(?:\\[[^\\]\\n]*\\])?[ \\t]*;)[ \\t]*\\n(?P<mid>[^{}]*?)^(?P<ind>[ \\t]*)(?P<first>@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n)(?P<second>[ \\t]*@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n)(?P<head>[ \\t]*do\\b[\\s\\S]*?[=!]=[ \\t]*)(?P<lit>(?:0[xX]0*[1-9a-fA-F][0-9a-fA-F]*|[1-9][0-9]*))(?P<tail>\\))",
+      "replace": "{dind}{decl}\n{dind}s32 loop_lit;\n{mid}{ind}{first}{ind}loop_lit = {lit};\n{second}{head}loop_lit{tail}"
+    }
+  ],
+  "children": {
+    "all": "loop_literal_local_compared"
+  }
+}
