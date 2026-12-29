@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "if_else_after_guard_into_guard_and_else",
+  "description": "An `if`/`else` written after a guard with no `else`, `if (C) { A } if (T) { X } else { Y }`, written on both ways out of the guard: `if (C) { A if (T) { X } else { Y } } else if (T) { X } else { Y }`. SN GCC 2.8.1 cross-jumps the common stores but keeps a test of its own on the guarded way (south-park-chef-s-l updateSoundRequests, 150 instructions, 1160 -> 0).",
+  "families": [
+    "if_else_after_guard_into_guard_and_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{(?P<body>@BODY@)\\n(?P=i)\\}[ \\t]*\\n[ \\t]*if[ \\t]*(?P<t>@PARENS@)[ \\t]*\\{(?P<x>[^{}]*)\\}[ \\t]*else[ \\t]*\\{(?P<y>[^{}]*)\\}",
+      "replace": "{i}if {c} {{body}\n{i}    if {t} {{x}} else {{y}}\n{i}} else if {t} {{x}} else {{y}}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "case"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "if_else_after_guard_into_guard_and_else"
+  }
+}
