@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "count_guard_return_before_for",
+  "description": "An early `if (N == 0) { return; }` directly before the counted loop that ends a void function, `for (i = 0; i < N; i++) { .. }` with `i` unsigned, written as the loop alone. The guard is the loop's own entry test, which GCC already copies in front of it: written twice, the function tests the count twice (a second `beqz` with a `nop` in its slot, and the count's address in another register). `positive_guard_counted_for_drop` is the same for a guard round the loop. Case: a 175-instruction N64 split-time estimate (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 525 -> 0 with every other edit in place.",
+  "families": [
+    "count_guard_return_before_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*if\\s*\\(\\s*(?P<n>\\*?@IDENT@(?:(?:\\.|->)@IDENT@)?)\\s*==\\s*0\\s*\\)\\s*\\{\\s*return\\s*;\\s*\\}[ \\t]*\\n(?P<loop>[ \\t]*for\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P=n)\\s*;[^;{}]*\\)\\s*\\{@BODY@\\})(?P<end>\\s*\\}?\\s*)\\Z",
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "u32|unsigned int"
+          }
+        }
+      ],
+      "replace": "{loop}{end}"
+    }
+  ],
+  "children": {
+    "all": "count_guard_return_before_for"
+  }
+}

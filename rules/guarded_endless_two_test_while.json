@@ -20,7 +20,7 @@
           }
         }
       ],
-      "replace": "{lead}while ({a} != 0 || {b} != 0) {{{body}\n{lead}}}"
+      "replace": "{lead}while ({a} != 0 || {b} != 0) {{body}\n{lead}}"
     }
   ],
   "children": {
