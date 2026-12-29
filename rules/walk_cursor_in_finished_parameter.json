@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "walk_cursor_in_finished_parameter",
+  "description": "A byte pointer local that is first set after the function's string parameter was last read, as the last argument of a call (`strcpy(buf, str); .. for (q = p; q > start && ..; q--) ..`), walks in the parameter itself: `for (str = p; str > start && ..; str--)`. The local crosses no call and gets an argument register (`move $a0, $s1`); the parameter's register is a saved one, as the target's is (`move $s0, $s1`). Every use of the local changes at once. Case: an N64 racing game's word-wrapping text drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 200 instructions): 175 -> 0.",
+  "families": [
+    "walk_cursor_in_finished_parameter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?:u8|s8|char) \\*(?P<q>@IDENT@);\\n(?=(?P<mid>[\\s\\S]*?)\\b@IDENT@\\((?:[^;()\\n]*, ?)?(?P<par>@IDENT@)\\);\\n(?![\\s\\S]*\\b(?P=par)\\b)(?P<gap>[\\s\\S]*?)\\bfor \\((?P=q) = @IDENT@; )",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "par",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "gap",
+            "word": "{q}"
+          }
+        },
+        {
+          "asm_matches": "^(?:move \\$s\\d, \\$s\\d|addu \\$s\\d, \\$s\\d, \\$zero)$"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "\\b@SAME:par@\\b",
+      "in": "signature",
+      "present": true,
+      "required": true,
+      "replace": "{same:par}"
+    },
+    {
+      "match": "\\b@SAME:q@\\b",
+      "required": true,
+      "replace": "{same:par}"
+    }
+  ],
+  "children": {
+    "all": "walk_cursor_in_finished_parameter"
+  }
+}
