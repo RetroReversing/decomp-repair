@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "call_result_first_life_in_own_block",
+  "description": "A local that takes a call's result, is tested and used, and is assigned again later, `x = make(); if (x != NULL) { .. } .. x = make();`, takes the first result in a block of its own with a local of its own, `{ T *x; x = make(); if (x != NULL) { .. } }`. The same values are computed: the next thing the function does with `x` is assign it, at the same level, so nothing reads the first result after its test. KMC GCC 2.7.2 gives each life its own pseudo, so the first no longer takes the register the later ones need: a spawner function, 40 -> 0.",
+  "families": [
+    "call_result_first_life_in_own_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "children": {
+    "all": "call_result_first_life_in_own_block",
+    "each": {
+      "family": "call_result_first_life_in_own_block"
+    }
+  },
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*\\))[ \\t]*;\\n(?P=lead)if[ \\t]*\\((?P<cond>[ \\t]*(?P=x)\\b[^\\n{};]*)\\)[ \\t]*\\{\\n(?P<body>[\\s\\S]*?)\\n(?P=lead)\\}\\n(?=(?:(?!\\b(?P=x)\\b)[\\s\\S])*?^(?P=lead)(?P=x)[ \\t]*=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?P<t>(?:struct )?[A-Za-z_]\\w* ?\\**)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{x}\\b|\\bstatic\\b[^;\\n]*\\b{x}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bgoto\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "case"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {type_of:t} {x};\n\n{lead}    {x} = {call};\n{lead}    if ({cond}) {\n{body}\n{lead}    }\n{lead}}\n"
+    }
+  ]
+}
