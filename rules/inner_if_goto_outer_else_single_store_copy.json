@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "inner_if_goto_outer_else_single_store_copy",
+  "description": "An inner `if` arm that ends by jumping into the outer `else` arm holding a single statement (`goto L; } } else { L: S; }`), replaced by a copy of `S;` in the inner arm when no other `goto L;` exists in the function. Lets GCC cross-jump and fill a preceding `jal`'s delay slot with an independent store (`sw $zero, 0x10c($s2)` in `jal steerActorMotion`'s slot). Case: `func_80241CA0_code_80240000_109C50` (Tarzan N64, 164 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 4370 -> 4250 alone, 420 -> 0 with the other edits.",
+  "families": [
+    "inner_if_goto_outer_else_single_store_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)goto\\s+(?P<lab>@IDENT@)\\s*;\\s*\\n(?P<c1>[ \\t]*)\\}\\s*\\n(?P<c2>[ \\t]*)\\}\\s*else\\s*\\{\\s*\\n[ \\t]*(?P=lab)\\s*:\\s*\\n(?P<slead>[ \\t]*)(?P<stmt>[^;{}:\n]+;)\\s*\\n(?P<c3>[ \\t]*)\\}(?![\\s\\S]*\\bgoto\\s+(?P=lab)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "stmt",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "stmt",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "stmt",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "stmt",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}{stmt}\n{c1}}\n{c2}} else {\n{slead}{stmt}\n{c3}}"
+    }
+  ],
+  "children": {
+    "all": "inner_if_goto_outer_else_single_store_copy"
+  }
+}
