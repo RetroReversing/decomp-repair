@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_null_tested_pointer_walk_copy",
+  "description": "A pointer read through before an early return and tested against null after it, `if (q->addr) ..; if (gap >= n) { ..; return x; } if (q != NULL) { do { .. q = next; } while (next); }`, walked through a cursor of its own copied after the return: `cur = q; if (cur != NULL) { .. }`. agbcc -O2 (GCC 2.9, -fdelete-null-pointer-checks, gcse.c) drops the test of a register that every path has already read through at offset 0, so the target's `cmp r3, #0; beq` is missing under every spelling of the test on `q` itself. The copy is a register of its own when the pass runs before CSE, and afterwards the block's CSE makes the cursor the canonical name because it outlives `q`, so the test stays and the allocator still gives both one register. The missing test also hid a second difference: without its label the compiler knew the walk's `next` was 0 below the loop and stored that register for NULL. A GBA first-fit allocator (sub_0800F1A4, 84 instructions): typed C 310 -> 0; from the word-typed draft 1110 -> 650, then the library's frame_copy_local_fold 0.",
+  "families": [
+    "thumb_null_tested_pointer_walk_copy"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "cmp"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ret>\\breturn\\b[^;{}]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<kw>if|while)[ \\t]*\\([ \\t]*(?P<p>@IDENT@)[ \\t]*!=[ \\t]*(?P<zero>NULL|0)[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ptr>[\\w ]+ \\*+)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "(?:\\*[ \\t]*\\([^()\\n]*\\*+[ \\t]*\\)[ \\t]*{p}\\b|(?<![\\w.>)*]){p}->\\w+|\\bM2C_FIELD\\([ \\t]*{p}[ \\t]*,[^,\\n]*,[ \\t]*0[ \\t]*\\))"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?:^|[;{}])[ \\t]*{p}[ \\t]*(?:=(?!=)|\\+=|-=|\\+\\+|--)"
+          }
+        }
+      ],
+      "declare": "{type_of:ptr}{p}_cur;",
+      "replace": "{ret}{lead}{p}_cur = {p};\n{lead}{kw} ({p}_cur != {zero})",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){p}\\b",
+          "replace": "{p}_cur"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_null_tested_pointer_walk_copy"
+  }
+}
