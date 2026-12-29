@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "switch_overlay_entry_alias_split",
+  "description": "When a switch has 2 or 3 arms calling the same auto-named overlay base function (`func_XXXXXXXX()` with `return;` or `break;`, optionally followed by a shared helper call), and the target assembly has that many separate `jal func_XXXXXXXX; nop; ... j .L...; nop` blocks (which GCC 2.7.2 unconditional cross-jumping otherwise merges into one), rewrites the calls to distinct `AUTO_NAME` overlay aliases (`func_XXXXXXXX_ovl_01`, `_ovl_02`, `_ovl_03`) with `extern void` declarations via `declare_above`. Cases: tarzan `func_8016D970` (`enterPlayerHurtMode`, 117 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1030 -> 620 (2 aliases) -> 0 (3 aliases, bogus case 10 calls removed); `initPlayerSession` (208 insns, 2-call + helper): splits `func_80232000` cleanly.",
+  "families": [
+    "switch_overlay_entry_alias_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "in": "body",
+      "match": "(?P<fn>func_[0-9A-Fa-f]{8})\\(\\);(?P<s1>\\s*(?P<end>return;|break;))(?P<mid1>[\\s\\S]*?)(?P=fn)\\(\\);(?P<s2>\\s*(?P=end))(?P<mid2>[\\s\\S]*?)(?P=fn)\\(\\);(?P<s3>\\s*(?P=end))",
+      "where": [
+        {
+          "asm_matches": "jal {fn}\\nnop\\nj \\.\\w+\\nnop[\\s\\S]*?jal {fn}\\nnop\\nj \\.\\w+\\nnop[\\s\\S]*?jal {fn}\\nnop\\nj \\.\\w+\\nnop"
+        }
+      ],
+      "declare_above": "extern void {fn}_ovl_01(void); extern void {fn}_ovl_02(void); extern void {fn}_ovl_03(void);",
+      "replace": "{fn}_ovl_01();{s1}{mid1}{fn}_ovl_02();{s2}{mid2}{fn}_ovl_03();{s3}"
+    },
+    {
+      "in": "body",
+      "match": "(?P<fn>func_[0-9A-Fa-f]{8})\\(\\);(?P<s1>\\s*(?P<fn2>@IDENT@)\\(\\);\\s*(?P<end>return;|break;))(?P<mid1>[\\s\\S]*?)(?P=fn)\\(\\);(?P<s2>\\s*(?P=fn2)\\(\\);\\s*(?P=end))",
+      "where": [
+        {
+          "asm_matches": "jal {fn}\\nnop\\njal {fn2}\\nnop\\nj \\.\\w+\\nnop[\\s\\S]*?jal {fn}\\nnop\\njal {fn2}\\nnop\\nj \\.\\w+\\nnop"
+        }
+      ],
+      "declare_above": "extern void {fn}_ovl_01(void); extern void {fn}_ovl_02(void);",
+      "replace": "{fn}_ovl_01();{s1}{mid1}{fn}_ovl_02();{s2}"
+    },
+    {
+      "in": "body",
+      "match": "(?P<fn>func_[0-9A-Fa-f]{8})\\(\\);(?P<s1>\\s*(?P<end>return;|break;))(?P<mid1>[\\s\\S]*?)(?P=fn)\\(\\);(?P<s2>\\s*(?P=end))",
+      "where": [
+        {
+          "asm_matches": "jal {fn}\\nnop\\nj \\.\\w+\\nnop[\\s\\S]*?jal {fn}\\nnop\\nj \\.\\w+\\nnop"
+        }
+      ],
+      "declare_above": "extern void {fn}_ovl_01(void); extern void {fn}_ovl_02(void);",
+      "replace": "{fn}_ovl_01();{s1}{mid1}{fn}_ovl_02();{s2}"
+    }
+  ],
+  "children": {
+    "all": "switch_overlay_entry_alias_split"
+  }
+}
