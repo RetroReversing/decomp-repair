@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "default_expr_eq_guard_to_ne_if_else",
+  "description": "Rewrites a default assignment (or initialized scalar declaration) whose expression has no calls/side effects, followed by a single `==` override (`v = expr1; if (lhs == rhs) { v = expr2; }` or `T v = expr1; if (lhs == rhs) { v = expr2; }`, with no `else`), into `if (lhs != rhs) { v = expr1; } else { v = expr2; }`. Under KMC GCC 2.7.2 -O2, initializing `v` before the `==` guard can allocate `v` to `$v1` instead of `$v0` (or emit `bnel` instead of `bnez` with the comparison in the delay slot); splitting into `if (lhs != rhs) { v = expr1; } else { v = expr2; }` puts both assignments in the arms on `$v0` with `bnez` and the `then` arm's `slti` in the delay slot. Complements `default_const_ne_guard_to_eq_if_else` (which handles constant defaults with `!=`). Case: tarzan `func_80244F24_code_80240008` (201 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `20 -> 0` on the ablated match (`45 -> 25` during the hunt).",
+  "families": [
+    "default_expr_eq_guard_to_ne_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 81,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<def>(?:(?!\\b(?P=v)\\b|\\+\\+|--|,)[^;{}\\n=()])+)[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P<lhs>(?:(?!\\b(?P=v)\\b|!=|==|&&|\\|\\|)[^;{}()\\n])+)[ \\t]*==[ \\t]*(?P<rhs>(?:(?!\\b(?P=v)\\b|!=|==|&&|\\|\\|)[^;{}\\n])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<m>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<then>[^;{}\\n]+);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "def",
+            "from": [
+              "then"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}if ({lhs:strip} != {rhs:strip}) {\n{m}{v} = {def:strip};\n{l}} else {\n{m}{v} = {then:strip};\n{l}}\n"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<ty>(?:u|s)(?:8|16|32)|int|unsigned|long|short|char)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<def>(?:(?!\\b(?P=v)\\b|\\+\\+|--|,)[^;{}\\n=()])+)[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P<lhs>(?:(?!\\b(?P=v)\\b|!=|==|&&|\\|\\|)[^;{}()\\n])+)[ \\t]*==[ \\t]*(?P<rhs>(?:(?!\\b(?P=v)\\b|!=|==|&&|\\|\\|)[^;{}\\n])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<m>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<then>[^;{}\\n]+);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "def",
+            "from": [
+              "then"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{ty} {v};\n{l}if ({lhs:strip} != {rhs:strip}) {\n{m}{v} = {def:strip};\n{l}} else {\n{m}{v} = {then:strip};\n{l}}\n"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<def>(?:(?!\\b(?P=v)\\b|\\+\\+|--|,)[^;{}\\n=()])+)[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P<lhs>M2C_FIELD\\([^()\\n]+\\))[ \\t]*==[ \\t]*(?P<rhs>(?:(?!\\b(?P=v)\\b|!=|==|&&|\\|\\|)[^;{}\\n])+?)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<m>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<then>[^;{}\\n]+);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lhs",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "def",
+            "from": [
+              "then"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}if ({lhs:strip} != {rhs:strip}) {\n{m}{v} = {def:strip};\n{l}} else {\n{m}{v} = {then:strip};\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "default_expr_eq_guard_to_ne_if_else"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "arm_tail_call_const_store_into_both_arms",
+  "description": "Duplicates a single simple assignment immediately after an `if (...) { ... } else { ... }` whose arms each contain a call (and no `return`/`break`/`continue`/`goto`) into both arms: `if (c) { f(p, 6); } else { f(p, 3); } obj->field = 0xD;` -> `if (c) { f(p, 6); obj->field = 0xD; } else { f(p, 3); obj->field = 0xD; }`. Under KMC GCC 2.7.2 -O2, factoring the shared store out after the join lets cross-jumping merge the two `jal` calls and emit the wrong order/branch; duplicating it into both arms keeps both `jal`s separate and puts `addiu $v0, $zero, K` in each arm's jump delay slot targeting the shared store. Complements `arm_store_tail_run_into_both_arms` (which handles 1-store arms and 2-6 tail stores) and `arm_tail_stores_and_call_into_both_arms` (which requires a trailing call). Case: tarzan `func_80244F24_code_80240008` (201 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `670 -> 0` on the ablated match (`715 -> 45` during the hunt).",
+  "families": [
+    "arm_tail_call_const_store_into_both_arms",
+    "arm_tail_call_const_store_into_both_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]+)(?P<head>if\\s*@PARENS@\\s*\\{)[ \\t]*\\n(?P<b1>[ \\t]*@IDENT@\\s*@PARENS@\\s*;)[ \\t]*\\n(?P=i)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b2>[ \\t]*@IDENT@\\s*@PARENS@\\s*;)[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P<ti>[ \\t]*)(?P<st>[^;{}\\n=()]+[ \\t]*=[ \\t]*-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "st",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "st",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "st",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "st",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{i}{head}\n{b1}\n{ti}    {st}{i}} else {\n{b2}\n{ti}    {st}{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "arm_tail_call_const_store_into_both_arms",
+    "each": {
+      "family": "arm_tail_call_const_store_into_both_arms_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
