@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_sink_masked_join_store_into_arms",
+  "description": "An `if`/`else` assigning a temporary `v` in both arms followed immediately by a masked store of `v` (`DEST = (CAST) (v & MASK);` or `DEST = v & MASK;`) where `v` is never read again, rewritten by sinking the masked store into each arm (`DEST = (CAST) ((E1) & MASK);` and `DEST = (CAST) ((E2) & MASK);`). `m2c_arm_results_masked_after_join_u8_chain` handles only `v = f(a); / v = f(b);` call pairs masked with `0xFF`. On KMC GCC 2.7.2 `-O2`, keeping `v` live across the join allows `sched2` to hoist a subsequent load above `andi`/`sh` and swap `$v0`/`$v1` in both arms. Case: tarzan `updateSwoopingEnemy` (`func_80243D5C_code_80240000_112060`, 162 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `500 -> 60` (`-440` points), and `440 -> 0` on the typed candidate.",
+  "families": [
+    "m2c_sink_masked_join_store_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "andi"
+          ],
+          "argc": 3
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<cond>if @PARENS@ \\{)[ \\t]*\\n(?P<p1>(?:(?!^(?P=l)\\})[^{}])*?)(?P<i>[ \\t]+)(?P<v>@IDENT@) = (?P<e1>[^;\\n]+);[ \\t]*\\n(?P=l)\\} else \\{[ \\t]*\\n(?P<p2>(?:(?!^(?P=l)\\})[^{}])*?)(?P=i)(?P=v) = (?P<e2>[^;\\n]+);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?P=l)(?P<dst>[^;\\n=]+) = (?P<cast>\\([A-Za-z_][A-Za-z0-9_ *]*\\)[ \\t]*)?\\((?P=v) & (?P<mask>0x[0-9A-Fa-f]+|\\d+)\\);(?![\\s\\S]*\\b(?P=v)\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "p1",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "p2",
+            "word": "{v}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{l}{cond}\n{p1}{i}{dst} = {cast}(({e1}) & {mask});\n{l}} else {\n{p2}{i}{dst} = {cast}(({e2}) & {mask});\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_sink_masked_join_store_into_arms"
+  }
+}
