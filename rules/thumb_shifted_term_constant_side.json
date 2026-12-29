@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "thumb_shifted_term_constant_side",
+  "description": "Which operand of a difference takes the constant, when one side is a shifted value. agbcc's fold moves the constant across the minus sign, so the spelling that shows the target's order is the other one: `a - ((b << N) - K)` comes out as `(a + K) - (b << N)` and is written `a + K - (b << N)` where the target adds -K to the shifted term first (`ldr r3, =-K; adds r0, r5, r3; subs r0, r4, r0`); and `(a << N) + K - b` comes out as `(a << N) - (b - K)` and is written `(a << N) + (K - b)` where the target has `lsls; adds r0, #K; subs r0, r0, r2`. The same value in both. Case: the screen-edge clamps of a 1,092-instruction GBA per-frame update (agbcc -mthumb-interwork -O2): 9785 -> 0 for the first, 205 -> 0 for the second.",
+  "families": [
+    "thumb_shifted_term_constant_side",
+    "thumb_shifted_term_constant_side_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "subs",
+        "sub"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<a>@IDENT@(?:[\\w.\\[\\]]|->)*)[ \\t]*-[ \\t]*\\((?P<s>\\(@IDENT@(?:[\\w.\\[\\]]|->)*[ \\t]*<<[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)\\))[ \\t]*-[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)(?=[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "adds (?P<t>r\\d+), r\\d+, r\\d+\\n[ \\t]*subs (?P=t), r\\d+, (?P=t)(?![\\w])"
+        }
+      ],
+      "replace": "{a} + {k} - {s}"
+    },
+    {
+      "match": "(?P<s>\\(@IDENT@(?:[\\w.\\[\\]]|->)*[ \\t]*<<[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)\\))[ \\t]*\\+[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*-[ \\t]*(?P<b>@IDENT@(?:[\\w.\\[\\]]|->)*)(?=[ \\t]*[;)])",
+      "where": [
+        {
+          "asm_matches": "lsls (?P<t>r\\d+), r\\d+, #\\w+\\n[ \\t]*adds (?P=t), #\\w+\\n[ \\t]*subs (?P=t), (?:(?P=t), )?r\\d+"
+        }
+      ],
+      "replace": "{s} + ({k} - {b})"
+    }
+  ],
+  "children": {
+    "all": "thumb_shifted_term_constant_side",
+    "each": {
+      "family": "thumb_shifted_term_constant_side_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
