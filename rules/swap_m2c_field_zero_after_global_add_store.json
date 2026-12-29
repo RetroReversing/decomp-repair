@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "swap_m2c_field_zero_after_global_add_store",
+  "description": "Swaps an `M2C_FIELD(p, T *, off1) = 0;` statement after an immediately following `M2C_FIELD(p, s32 *, off2) = (s32) (GLOBAL + K);` (or without the `(s32)` cast) when the target assembly loads `lui %hi(...)` before the zero store (`s[bhw] $zero, off1(...)`). Under KMC GCC 2.7.2 -O2, putting the global-plus-constant store first issues `lui`/`lw` of the global before `sh $zero, off1($r)`. Case: tarzan `func_80241D8C_code_80240008` (53 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 620 -> 560 alone and 60 -> 0 combined with `m2c_byte_store_full_mask_unsigned` and `hoist_global_ptr_local_before_rmw_and_store`.",
+  "families": [
+    "swap_m2c_field_zero_after_global_add_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<z>M2C_FIELD\\((?P<p>@IDENT@), [su](?:8|16|32) \\*, (?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\) = 0;)[ \\t]*\\n(?P=lead)(?P<g>M2C_FIELD\\((?P=p), [su]32 \\*, (?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\(s32\\) )?\\(@IDENT@ \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "o1",
+            "from": [
+              "o2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lui\\s+\\$\\w+,\\s*%hi\\([^)]+\\)\\n[\\s\\S]{0,160}?s[bhw]\\s+\\$zero,\\s*{o1}\\("
+        }
+      ],
+      "replace": "{lead}{g}\n{lead}{z}"
+    }
+  ],
+  "children": {
+    "all": "swap_m2c_field_zero_after_global_add_store"
+  }
+}
