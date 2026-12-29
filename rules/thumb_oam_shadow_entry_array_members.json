@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "id": "thumb_oam_shadow_entry_array_members",
+  "description": "m2c's draft of a loop over the GBA's sprite list kept in work RAM (`t = i * 8; p = t + 0x03004FF0; M2C_FIELD(p, u16 *, 2) = (u16) ((0xFFFFFE00 & M2C_FIELD(p, u16 *, 2)) | 0xF0); M2C_FIELD(p, u8 *, 1) = (u8) (0x3F & ..);`), written as the bit-field members of an array of 8-byte sprite entries declared under the address's symbol: `D_03004FF0[i].x = 0xF0; .y = 0xA0; .shape = 0; .size = 0; .tile = 0;`. The m2c masks are the members' widths (9-bit x, 2-bit shape and size, 10-bit tile), and its `*(s32 *)` store of y is the target's strb. The loop goes with them: `if ((s32) (arg0 << 0x18) >= 0) { do { ..; n = i + 1; s = n << 0x18; i = n; } while (s >= 0); }` is `for (i = arg0; i < 0x80; i++)` over a u8 counter (members alone 960, loop alone 1790 with y's store as a byte). A typed array and bit-fields are both needed: agbcc keeps the masks, the 0xF0 and the array's address in registers across the loop, in the target's order and with y's constant left inside, only for an element of an array declared with the record type. The same bit-fields through a pointer, a cast literal address or a cast `extern u8 []` stay at 1000-1180, a typed array with hand-written masks at 3030. The loop that hides every sprite from an index on (agbcc -mthumb-interwork -O2, 46 instructions): raw m2c draft 2195 -> 0 in this one step.",
+  "families": [
+    "thumb_oam_shadow_entry_array_members"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "strb"
+      ]
+    },
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<i>@IDENT@) \\* 8;\\n[ \\t]*(?P<p>@IDENT@) = (?P=t) \\+ 0x(?P<a>0[23][0-9A-F]{6});\\n",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "i",
+            "type": "u8"
+          }
+        },
+        {
+          "inside_loop": true
+        },
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte (?:0x|D_){a}$"
+        }
+      ],
+      "declare_above": "extern struct { u8 y; u8 a0_:6; u8 shape:2; u16 x:9; u16 a1_:5; u16 size:2; u16 tile:10; u16 a2_:6; u16 a3_; } D_{a}[];",
+      "replace": "",
+      "drop_unused": [
+        "t",
+        "p"
+      ],
+      "must_vanish": [
+        "t",
+        "p"
+      ]
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, u16 \\*, 2\\) = \\(u16\\) \\(\\((?:0xFFFFFE00|0xFE00) & M2C_FIELD\\(@SAME:p@, u16 \\*, 2\\)\\) \\| (?P<c>0x[0-9A-F]+|[0-9]+)\\);",
+      "replace": "D_{same:a}[{same:i}].x = {c};"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, u16 \\*, 2\\) = \\(u16\\) \\((?:0xFFFFFE00|0xFE00) & M2C_FIELD\\(@SAME:p@, u16 \\*, 2\\)\\);",
+      "replace": "D_{same:a}[{same:i}].x = 0;"
+    },
+    {
+      "match": "\\*\\((?:s32|u8|s8) \\*\\) ?\\((?:0x@SAME:a@ \\+ @SAME:t@|@SAME:t@ \\+ 0x@SAME:a@)\\) = (?P<c>0x[0-9A-F]+|[0-9]+);",
+      "replace": "D_{same:a}[{same:i}].y = {c};"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, u8 \\*, 0\\) = (?P<c>0x[0-9A-F]+|[0-9]+);",
+      "replace": "D_{same:a}[{same:i}].y = {c};"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, u8 \\*, 1\\) = \\(u8\\) \\((?:0x3F) & M2C_FIELD\\(@SAME:p@, u8 \\*, 1\\)\\);",
+      "replace": "D_{same:a}[{same:i}].shape = 0;"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, u8 \\*, 3\\) = \\(u8\\) \\((?:0x3F) & M2C_FIELD\\(@SAME:p@, u8 \\*, 3\\)\\);",
+      "replace": "D_{same:a}[{same:i}].size = 0;"
+    },
+    {
+      "match": "M2C_FIELD\\(@SAME:p@, u16 \\*, 4\\) = \\(u16\\) \\((?:0xFFFFFC00|0xFC00) & M2C_FIELD\\(@SAME:p@, u16 \\*, 4\\)\\);",
+      "replace": "D_{same:a}[{same:i}].tile = 0;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:i@ = (?P<from>@IDENT@);\\n[ \\t]*if \\(\\(s32\\) \\((?P=from) << 0x18\\) >= 0\\) \\{\\n[ \\t]*do \\{\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "from",
+            "type": "u8"
+          }
+        }
+      ],
+      "required": true,
+      "replace": "{lead}for ({same:i} = {from}; {same:i} < 0x80; {same:i}++) {\n"
+    },
+    {
+      "match": "^[ \\t]*(?P<n>@IDENT@) = @SAME:i@ \\+ 1;\\n[ \\t]*(?P<s>@IDENT@) = (?P=n) << 0x18;\\n[ \\t]*@SAME:i@ = (?P=n);\\n[ \\t]*\\} while \\((?P=s) >= 0\\);\\n(?P<end>[ \\t]*\\})",
+      "required": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "u8"
+          }
+        }
+      ],
+      "replace": "{end}",
+      "drop_unused": [
+        "n",
+        "s"
+      ],
+      "must_vanish": [
+        "n",
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_oam_shadow_entry_array_members"
+  }
+}
