@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "high_half_shift_local_short",
+  "families": [
+    "high_half_shift_local_short"
+  ],
+  "description": "Narrows a word local initialized from a word's arithmetic high halfword (`int c1 = v2 >> 16;` / `s32 c1 = v2 >> 16;` -> `short c1 = v2 >> 16;` / `s16 c1 = v2 >> 16;`). Under KMC GCC 2.7.2 -O2 -fno-schedule-insns, typing the high-half local as `short`/`s16` instead of `int`/`s32` keeps the packed word in its target register (`$a2` instead of `$v0`) and delays `sra $a2, $a2, 16` until after the intervening load (`lw $v1, ($a0)`). Case: tarzan `func_800012EC` (45 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -fno-schedule-insns): 220 -> 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "sra"
+          ],
+          "argc": 3,
+          "arg2": "16"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)int(?P<sp>[ \\t]+(?P<var>@IDENT@)\\s*=\\s*@IDENT@\\s*>>\\s*(?:16|0x10)\\s*;)",
+      "replace": "{lead}short{sp}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)s32(?P<sp>[ \\t]+(?P<var>@IDENT@)\\s*=\\s*@IDENT@\\s*>>\\s*(?:16|0x10)\\s*;)",
+      "replace": "{lead}s16{sp}"
+    }
+  ],
+  "children": {
+    "all": "high_half_shift_local_short"
+  }
+}
