@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "byte_array_slot_scalar_extern",
+  "description": "A constant-offset slot of an unsized byte array (`D_80060ECC[1]`, `D_80060ECC[2]`, or hex `D_80060ECC[0x10]`) rewritten as its own scalar extern (`extern u8 D_80060ECD; ... D_80060ECD`) when the target assembly loads or stores it straight through `%lo(D_XXXXXXXX + 0xK)` with no `addiu %lo` address build. GCC 2.7.2 CSEs `D_BASE + K` into a register (`la $v1, D_BASE+K; lbu ($v1); ... sb ($v1)`, or hoists it across a switch into `$s1`), whereas a scalar extern emits plain `%hi`/`%lo` loads and stores and lets reorg fill the preceding loop branch delay slot with `bnel`. Case: tarzan `func_80026854` (113 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 2716 -> 0 (saved best 2616 -> 0).",
+  "families": [
+    "byte_array_slot_scalar_extern"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu",
+        "lb",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<sym>D_(?P<a>[0-9A-Fa-f]{8}))\\s*\\[\\s*(?P<k>[1-9][0-9]*)\\s*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<elem>(?:u8|s8|char|unsigned char|signed char)) \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "(?:lbu|lb|sb)\\s+\\$\\w+,\\s*%lo\\({sym}\\s*\\+\\s*(?:0x{=k:X}|0x{=k:x}|{=k:d})\\)\\(\\$\\w+\\)"
+        }
+      ],
+      "declare_above": "extern {type_of:elem} D_{=hex(a) + k:08X};",
+      "replace": "D_{=hex(a) + k:08X}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<sym>D_(?P<a>[0-9A-Fa-f]{8}))\\s*\\[\\s*(?P<k>0[xX][1-9A-Fa-f][0-9A-Fa-f]*)\\s*\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?P<elem>(?:u8|s8|char|unsigned char|signed char)) \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "(?:lbu|lb|sb)\\s+\\$\\w+,\\s*%lo\\({sym}\\s*\\+\\s*(?:0x{=hex(k):X}|0x{=hex(k):x}|{=hex(k):d})\\)\\(\\$\\w+\\)"
+        }
+      ],
+      "declare_above": "extern {type_of:elem} D_{=hex(a) + hex(k):08X};",
+      "replace": "D_{=hex(a) + hex(k):08X}"
+    }
+  ],
+  "children": {
+    "all": "byte_array_slot_scalar_extern"
+  }
+}
