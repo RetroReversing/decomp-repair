@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "default_then_override_store_if_else",
-  "description": "Rewrite a default-then-override local integer constant stored once after an `if` (`v = A; if (cond) { v = B; } dst = v;`, with `v` never referenced after `dst = v;`) into `if (cond) { dst = B; } else { dst = A; }`. Under KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), keeping the chosen constant in a local `v` across the call in `cond` puts `v` in `$s0`, pre-loads `A` into `$s0` before the call, and turns the branch into `beql`; storing `B` and `A` directly in the `if`/`else` arms lets GCC emit `bne` with `A` in the delay slot and reuse `$v0`. Case: space-invaders `func_8001E9CC` (221 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 940 -> 470 on saved best (and 470 -> 0 on the clean candidate).",
+  "description": "Rewrite a default-then-override local integer constant stored once after an `if` (`v = A; if (cond) { v = B; } dst = v;`, with `v` never referenced after `dst = v;`) into `if (cond) { dst = B; } else { dst = A; }`. Under KMC GCC 2.7.2 (-G0 -mips3 -mgp32 -mfp32 -O2), keeping the chosen constant in a local `v` across the call in `cond` puts `v` in `$s0`, pre-loads `A` into `$s0` before the call, and turns the branch into `beql`; storing `B` and `A` directly in the `if`/`else` arms lets GCC emit `bne` with `A` in the delay slot and reuse `$v0`. Case: space-invaders `func_8001E9CC` (221 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 940 -> 470 on saved best (and 470 -> 0 on the clean candidate). Also accepts a negated guard with a general override expression (`v = A; if (!(cond)) { v = expr; } dst = v;` -> `if (cond) { dst = A; } else { dst = expr; }`), preserving evaluation order since `expr` still runs only when `cond` is false and before writing `dst`. Case: tarzan `func_80246494_code_80240000_112060` (114 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 15 -> 0 (and 575 -> 560 alone).",
   "families": [
     "default_then_override_store_if_else"
   ],
@@ -29,6 +29,38 @@
         }
       ],
       "replace": "{lead}if ({cond:strip}) {\n{lead}    {dst:strip} = {then};\n{lead}} else {\n{lead}    {dst:strip} = {def};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<def>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*![ \\t]*\\((?P<cond>(?:(?!\\b(?P=var)\\b)[^{};\\n])+)\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=var)[ \\t]*=[ \\t]*(?P<then>(?:(?!\\b(?P=var)\\b)[^;{}\\n])+?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)[ \\t]*\\n[ \\t]*(?P<dst>(?:(?!\\b(?P=var)\\b|\\+\\+|--)[^;{}=\\n])+?)[ \\t]*=[ \\t]*(?P=var)[ \\t]*;(?![\\s\\S]*\\b(?P=var)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "then",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "def",
+            "from": [
+              "then"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({cond:strip}) {\n{lead}    {dst:strip} = {def};\n{lead}} else {\n{lead}    {dst:strip} = {then:strip};\n{lead}}"
     }
   ],
   "children": {

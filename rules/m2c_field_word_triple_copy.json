@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "m2c_field_word_triple_copy",
+  "description": "Three consecutive word fields copied between M2C_FIELD record expressions (`M2C_FIELD(d, s32 *, D0) = (s32) M2C_FIELD(s, s32 *, S0);` and its next two +4 words), rewritten as a single 12-byte struct copy `M2C_FIELD(d, __repair_word3_t *, D0) = M2C_FIELD(s, __repair_word3_t *, S0);` when the target assembly loads those three offsets off one base register and stores them to another (GCC's movstrsi block move, allowing a branch instruction between the second and third store for delay-slot filling). Case: tarzan `func_80246494_code_80240000_112060` (114 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 560 -> 0 (and 575 -> 15 before `default_then_override_store_if_else`). Separate rule because `cast_word_triples_plain_or_staged_record_copies` is already at the 10-site limit and `split_word_triple_record_copy` only matches offset 0 and IDO's `lw $at, 0x8(...)`.",
+  "families": [
+    "m2c_field_word_triple_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)M2C_FIELD\\([ \\t]*(?P<d>&?@IDENT@)[ \\t]*,[ \\t]*(?P<t0>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<d0>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?!(?P=d)\\b)(?P<s>&?@IDENT@)[ \\t]*,[ \\t]*(?P=t0)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<b0>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[ \\t]*(?P<t1>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<d1>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=s)[ \\t]*,[ \\t]*(?P=t1)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<b1>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[ \\t]*(?P<t2>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<d2>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=s)[ \\t]*,[ \\t]*(?P=t2)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<b2>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;(?!\\s*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b1",
+            "op": "==",
+            "than": "b0",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b2",
+            "op": "==",
+            "than": "b0",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d2",
+            "op": "==",
+            "than": "d0",
+            "plus": 8
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b0:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\n(?:b\\w*\\s+[^\\n]+\\n)?sw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{ind}M2C_FIELD({d}, __repair_word3_t *, {d0}) = M2C_FIELD({s}, __repair_word3_t *, {b0});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_word3_t\\b",
+    "text": "typedef struct { s32 w[3]; } __repair_word3_t;\n"
+  },
+  "children": {
+    "all": "m2c_field_word_triple_copy"
+  }
+}
