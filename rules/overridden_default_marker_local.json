@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "overridden_default_marker_local",
+  "description": "A word local given a small constant, overridden with another under a test, and later compared with the first constant again (`v = 0xE; if (c) { v = 0xF; } if (G != v) { ... if (v == 0xE) {`), where the target copies the first constant's register to a second one and compares with that (`addiu $a1, $zero, 0xE; addu $a3, $a1, $zero; ...; bne $a1, $a3`): the constant in a local of its own, set first, that starts `v` and is what `v` is compared with. The test of the global between them names `v` first too (`v != G`), which gives `beq $a1, $v0` for `beq $v0, $a1`. SN GCC 2.8.1, a texture-state cache in a display-list builder: 280 -> 0 with both, 275 -> 0 for the marker alone.",
+  "families": [
+    "overridden_default_marker_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|\\d+);(?P<over>\\s*if \\([^;{}]*\\) \\{\\s*(?P=v) = (?:0x[0-9A-Fa-f]+|\\d+);\\s*\\}\\s*)(?P<pre>(?:\\{\\s*)?if \\()(?P<test>(?P<g>@IDENT@) != (?P=v)|(?P=v) != (?P<h>@IDENT@))(?P<mid>\\) \\{@BODY@\\bif \\((?P=v) == )(?P=k)\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "addiu\\s+(?P<a>\\$\\w+), \\$zero, {k}\\n[\\s\\S]*?\\baddu\\s+(?P<b>\\$\\w+), (?P=a), \\$zero\\n[\\s\\S]*?\\bbnel?\\s+(?:(?P=a), (?P=b)|(?P=b), (?P=a)),"
+        }
+      ],
+      "declare": "s32 __marker_{v};",
+      "replace": "{lead}__marker_{v} = {k};\n{lead}{v} = __marker_{v};{over}{pre}{v} != {g}{h}{mid}__marker_{v})"
+    }
+  ],
+  "children": {
+    "all": "overridden_default_marker_local"
+  }
+}
