@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "unoptimized_loop_after_loop_braced",
+  "families": [
+    "unoptimized_loop_after_loop_braced"
+  ],
+  "description": "In unoptimised SN GCC code (`addu $fp,$sp,$zero`), a `while` loop written straight after another loop's closing brace gets a `nop` between the first loop's back jump and its own condition; in a block of its own it does not. Case: a 202-instruction N64 audio bank loader (SN GCC 2.8.1 -G0 -mips3 -O0 -mfp64), 100 -> 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 900,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addu",
+          "argc": 3,
+          "arg1": "$sp",
+          "arg2": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<prev>\\}[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<loop>while[ \\t]*@PARENS@[ \\t]*\\{@BODY@\\})",
+      "replace": "{prev}{lead}{\n{lead}{loop}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "unoptimized_loop_after_loop_braced",
+    "each": {
+      "family": "unoptimized_loop_after_loop_braced",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
