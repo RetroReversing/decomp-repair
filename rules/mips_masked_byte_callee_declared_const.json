@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "mips_masked_byte_callee_declared_const",
+  "description": "Marks a zero-argument `s32`/`int` callee prototype (`s32 f(void);`) with `__attribute__((const))` when the target masks its call result with `andi ..., 0xFF`. Under GCC 2.7.2 (KMC), `REG_LIBCALL`/`REG_RETVAL` keeps `combine.c:901` from folding `andsi3` (`and:SI (reg, 255)`) into `zero_extendqisi2`, so `jump2` (`find_cross_jump`) stops merging that arm with another `g() & 0xFF` arm sharing the same branch targets. Emits one child per matching callee prototype (up to 6) because marking both arms together re-enables cross-jumping; the judge decides. Found on Tarzan `func_80024068` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 500 -> 0 from plain C, 10 -> 0 from saved best).",
+  "families": [
+    "mips_masked_byte_callee_declared_const",
+    "mips_masked_byte_callee_declared_const_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<decl>(?:extern[ \\t]+)?(?:s32|int)[ \\t]+(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?:void)?[ \\t]*\\))[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "jal\\s+{f}\\n[^\\n]+\\nandi\\s+\\$\\w+,\\s*\\$\\w+,\\s*(?:0x[Ff][Ff]|255)\\b"
+        }
+      ],
+      "replace": "{decl} __attribute__((const));"
+    }
+  ],
+  "children": {
+    "all": "mips_masked_byte_callee_declared_const",
+    "each": {
+      "family": "mips_masked_byte_callee_declared_const_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
