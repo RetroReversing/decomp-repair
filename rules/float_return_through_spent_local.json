@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "float_return_through_spent_local",
+  "description": "A function's last `return` of a float sum or difference of a loop value, written back through the local or parameter that value started from (`t = v - K; return t;`), as the source had it. The starting local then lives to the end, so GCC keeps it apart from the value the loops step: SN GCC 2.8.1 gives the start value the argument register and the loop value its own (`mov.s $f2, $f12` in a branch delay slot), where the plain return leaves the two swapped. An N64 angle wrap (range test, a call, two loops; 52 instructions): 275 -> 0 under -mfp32.",
+  "families": [
+    "float_return_through_spent_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 500,
+  "sites": [
+    {
+      "in": "return_type",
+      "match": "(?P<ty>\\b(?:f32|float)\\b)(?!\\s*\\*)",
+      "replace": "{ty}",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)return[ \\t]+(?P<e>(?P<v>@IDENT@)[ \\t]*[-+][ \\t]*[^->=;{}\\n][^;{}\\n]*);(?=\\s*\\}\\s*\\Z)",
+      "nearest": "^[ \\t]*{v}[ \\t]*=[ \\t]*(?P<s>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{i}{s} = {e};\n{i}return {s};",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "float_return_through_spent_local"
+  }
+}
