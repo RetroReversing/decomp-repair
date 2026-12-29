@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "product_quotient_as_compound_steps",
-  "description": "`v = x * y / z;` on an s32 `v` written as `v = x; v *= y; v /= z;`, which keeps the quotient in the register `v` already has (89-instruction N64 function, 55 -> 0).",
+  "description": "`v = x * y / z;` on an s32 `v` written as `v = x; v *= y; v /= z;`, which keeps the quotient in the register `v` already has. Only where `x` (a local, or a difference of two elements of one array), `y` and `z` are signed or narrower than int, so the division stays signed (89-instruction N64 function, 55 -> 0).",
   "families": [
     "product_quotient_as_compound_steps"
   ],
@@ -11,7 +11,7 @@
   "order": 63,
   "sites": [
     {
-      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(?(?P<x>(?:@PARENS@|@IDENT@))[ \\t]*\\*[ \\t]*(?P<y>@IDENT@)\\)?[ \\t]*/[ \\t]*(?P<z>@IDENT@);",
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(?(?P<x>(?P<n>@IDENT@))[ \\t]*\\*[ \\t]*(?!(?P=v)\\b)(?P<y>@IDENT@)\\)?[ \\t]*/[ \\t]*(?!(?P=v)\\b)(?P<z>@IDENT@);",
       "where": [
         {
           "declared_as": {
@@ -20,18 +20,51 @@
           }
         },
         {
-          "group_lacks": {
-            "group": "x",
-            "word": "{v}"
+          "declared_as": {
+            "group": "n",
+            "type": "s32|int|s16|short|s8|u8|u16|unsigned short|unsigned char"
           }
         },
         {
-          "group_differs": {
+          "declared_as": {
+            "group": "y",
+            "type": "s32|int|s16|short|s8|u8|u16|unsigned short|unsigned char"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "s32|int|s16|short|s8|u8|u16|unsigned short|unsigned char"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {x:strip};\n{l}{v} *= {y};\n{l}{v} /= {z};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(?(?P<x>\\((?P<b>@IDENT@)\\[[^\\[\\]\\n]+\\] - (?P=b)\\[[^\\[\\]\\n]+\\]\\))[ \\t]*\\*[ \\t]*(?!(?P=v)\\b)(?P<y>@IDENT@)\\)?[ \\t]*/[ \\t]*(?!(?P=v)\\b)(?P<z>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
             "group": "v",
-            "from": [
-              "y",
-              "z"
-            ]
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:s32|int|s16|short|s8|u8|u16) (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "s32|int|s16|short|s8|u8|u16|unsigned short|unsigned char"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "s32|int|s16|short|s8|u8|u16|unsigned short|unsigned char"
           }
         }
       ],

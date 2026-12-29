@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "else_default_then_zero_as_else_if",
-  "description": "`else { x = K; if (v == 0) { x = 0; } }`, the default set and then overridden, written `else if (v == 0) { x = 0; } else { x = K; }`: the same values, in the branches the target has (IDO 5.3 -O2 N64 function).",
+  "description": "`else { x = K; if (v == 0) { x = 0; } }`, a constant default on a local set and then overridden, written `else if (v == 0) { x = 0; } else { x = K; }`: the same values, in the branches the target has (IDO 5.3 -O2 N64 function).",
   "families": [
     "else_default_then_zero_as_else_if"
   ],
@@ -11,12 +11,18 @@
   "order": 63,
   "sites": [
     {
-      "match": "else[ \\t]*\\{[ \\t]*\\n(?P<i>[ \\t]*)(?P<x>@IDENT@) = (?P<k>[^;{}\\n]+);\\n[ \\t]*if (?P<c>@PARENS@) \\{\\n[ \\t]*(?P=x) = 0;\\n[ \\t]*\\}\\n(?P<l>[ \\t]*)\\}",
+      "match": "else[ \\t]*\\{[ \\t]*\\n(?P<i>[ \\t]*)(?P<x>@IDENT@) = (?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if (?P<c>@PARENS@) \\{\\n[ \\t]*(?P=x) = 0;\\n[ \\t]*\\}\\n(?P<l>[ \\t]*)\\}",
       "where": [
         {
           "group_lacks": {
             "group": "c",
             "word": "{x}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int|u32|s16|u16|s8|u8"
           }
         }
       ],
