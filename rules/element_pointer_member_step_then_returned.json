@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "element_pointer_member_step_then_returned",
+  "description": "A record found in a table of pointers, stepped and returned (`T[i].p->refs++; return T[i].p;`), read once into a record pointer the function sets again later: `p = T[i].p; p->refs++; return p;`. The store may alias the table, so GCC reads the pointer again for the return where the target has one load (`lw $s0; lw $v1, 4($s0); move $v0, $s0; .. sw $v1, 4($v0)`). Case: an 86-instruction N64 asset cache lookup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 640 -> 0 (a fresh block local instead: 135).",
+  "families": [
+    "element_pointer_member_step_then_returned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<e>@IDENT@\\[[^\\[\\];{}\\n]+\\]\\.@IDENT@)->(?P<step>@IDENT@(?:\\+\\+| \\+= [^;{}\\n]+));[ \\t]*\\n[ \\t]*return (?P=e);",
+      "spare_local": {
+        "as": "n",
+        "type": "\\w+ \\*"
+      },
+      "replace": "{lead}{n} = {e};\n{lead}{n}->{step};\n{lead}return {n};"
+    }
+  ],
+  "children": {
+    "all": "element_pointer_member_step_then_returned"
+  }
+}

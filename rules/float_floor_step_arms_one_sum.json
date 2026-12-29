@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "float_floor_step_arms_one_sum",
+  "description": "One target stepped by a float with a floor in two arms, `if (p->dt < 1.0f) { x += 1.0f; } else { x += p->dt; }`, as one sum with a conditional, `x += (p->dt < 1.0f) ? 1.0f : p->dt;`. GCC 2.7.2 then reads and converts `x` once above the test and stores once at the end, with the unsigned conversion still written out in both arms (`c.lt.s; .. bc1fl; add.s`). Case: an 88-instruction N64 histogram step on a `u8` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3020 -> 0.",
+  "families": [
+    "float_floor_step_arms_one_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\(?(?P<a>(?:[^;{}<>=()\\-]|->)+?)\\)? < \\(?(?P<k>-?[\\d.]+f)\\)?\\)\\s*\\{?\\s*(?P<x>[^;{}=]+?) \\+= (?P=k);\\s*\\}?\\s*else\\s*\\{?\\s*(?P=x) \\+= (?P=a);(?:[ \\t]*\\n[ \\t]*\\}|[ \\t]*\\})?",
+      "replace": "{lead}{x} += ({a} < {k}) ? {k} : {a};"
+    }
+  ],
+  "children": {
+    "all": "float_floor_step_arms_one_sum"
+  }
+}

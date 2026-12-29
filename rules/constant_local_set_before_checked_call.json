@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "constant_local_set_before_checked_call",
+  "description": "A local set to a constant after a call and its `if (r != 0) return r;`, moved before the call that never mentions it, when the target loads a constant into a saved register in the delay slot of the check (`bnez $v1, END; addiu $s1, $zero, 0x10`). Set after the check, the constant sinks to the next branch and takes that slot. Case: a 79-instruction N64 script `||` handler (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), a result's type tag beside the flag it goes with: 360 -> 0 moved alone (with the flag's own zero as well, 240).",
+  "families": [
+    "constant_local_set_before_checked_call",
+    "constant_local_set_before_checked_call_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<call>(?P<r>@IDENT@) = @IDENT@@PARENS@;)[ \\t]*\\n(?P<check>[ \\t]*if \\((?P=r)(?: != 0)?\\)\\s*(?:\\{\\s*return (?P=r);\\s*\\}|return (?P=r);))[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "r"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:u8|s8|u16|s16|s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^bnez \\$\\w+, \\S+\\naddiu \\$s\\d, \\$zero, (?:0x[0-9A-Fa-f]+|\\d+)$"
+        }
+      ],
+      "replace": "{lead}{v} = {k};\n{lead}{call}\n{check}"
+    }
+  ],
+  "children": {
+    "all": "constant_local_set_before_checked_call",
+    "each": {
+      "family": "constant_local_set_before_checked_call_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
