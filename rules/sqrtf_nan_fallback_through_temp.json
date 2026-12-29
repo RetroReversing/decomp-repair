@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "sqrtf_nan_fallback_through_temp",
+  "families": ["sqrtf_nan_fallback_through_temp", "sqrtf_nan_fallback_through_temp_one"],
+  "archs": ["mips"],
+  "order": 99,
+  "gate": [{"asm_has": ["sqrt.s"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*sqrtf\\((?P<x>@IDENT@)\\);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P=t);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=t)[ \\t]*!=[ \\t]*(?P=t)\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P<err>@IDENT@)\\((?P=x)\\);\\s*\\}(?![ \\t\\n]*else\\b)",
+      "where": [
+        {"group_differs": {"group": "x", "from": ["t", "v"]}},
+        {"never_read_after": "t"},
+        {"asm_matches": "^sqrt\\.s (?P<r>\\$\\w+), [^\\n]+\\n(?:nop\\n)*c\\.eq\\.s (?P=r), (?P=r)\\n(?:nop\\n)*bc1tl? [^\\n]+\\n(?:[^\\n]+\\n)?jal {err}$"}
+      ],
+      "replace": "{lead}{v} = sqrtf({x});"
+    }
+  ],
+  "children": {
+    "all": "sqrtf_nan_fallback_through_temp",
+    "each": {"family": "sqrtf_nan_fallback_through_temp_one", "when_sites_over": 1, "max": 4}
+  }
+}
