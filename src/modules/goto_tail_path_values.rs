@@ -300,7 +300,7 @@ fn mentions(text: &str, name: &str) -> bool {
 }
 
 fn writes(text: &str, name: &str) -> bool {
-    let pattern = format!(r"(?<![\w.>]){name}\s*(?:=(?!=)|\+\+|--|(?:<<|>>|[-+*/%&|^])=)|(?:\+\+|--)\s*{name}\b|(?<![&\w)\]]\s)(?<!&)&\s*{name}\b(?!\s*(?:\[|\.|->))");
+    let pattern = format!(r"(?<![\w.>]){name}\s*(?:=(?!=)|\+\+|--|(?:<<|>>|[-+*/%&|^])=)|(?:\+\+|--)\s*{name}\b|(?&)\s*{name}\b(?!\s*(?:\[|\.|->))");
     re(&pattern).search(&cs(text), 0).is_some()
 }
 
