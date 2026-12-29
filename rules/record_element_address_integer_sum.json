@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "id": "record_element_address_integer_sum",
+ "description": "A record pointer set to an array element by subscript, `p = &t[i];` (two of them in a row for an interpolation), written as the integer sum with the index first, `p = (void *) ((s32) (i * sizeof(*t)) + (s32) t);`. GCC keeps a pointer sum's pointer as the `addu`'s first operand however the subscript is written; the integer sum keeps the written order (`addu $a0, $a0, $t0`, the scaled index first). Same address. Case: an N64 keyframe interpolation, SN GCC 2.8.1 -G0 -mips3 -O2: 10 -> 0, two sites in one child.",
+ "families": [
+  "record_element_address_integer_sum"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "gate": [
+  {
+   "asm_has": [
+    "addu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\];",
+   "where": [
+    {
+     "declared_type": {
+      "group": "i",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{lead}{p} = (void *) ((s32) ({i} * sizeof(*{t})) + (s32) {t});"
+  }
+ ],
+ "children": {
+  "all": "record_element_address_integer_sum"
+ }
+}

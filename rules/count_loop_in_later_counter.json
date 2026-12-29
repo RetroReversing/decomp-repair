@@ -1,0 +1,50 @@
+{
+ "schema": 1,
+ "id": "count_loop_in_later_counter",
+ "description": "A sentinel-counting loop on its own local, `for (n = 0; t[n].key != 0; n++) {}`, followed by a later `for (i = 0; i < n - 1; i++)` search, written with the counting done in the later loop's counter and copied after it, `for (i = 0; t[i].key != 0; i++) {} n = i;`. The same values; GCC then keeps the count and the search index in one register and the copy `n` in the next, as the target does (`move $a0, $a3` for the count, `move $a1, $a0` in the next branch's delay slot). Case: an N64 keyframe table lookup, SN GCC 2.8.1 -G0 -mips3 -O2: 340 -> 10.",
+ "families": [
+  "count_loop_in_later_counter"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 100,
+ "gate": [
+  {
+   "asm_has": [
+    "addiu"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<n>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P<t>@IDENT@)\\[(?P=n)\\](?P<m>(?:(?:\\.|->)@IDENT@)?)\\s*!=\\s*0\\s*;\\s*(?:(?P=n)\\+\\+|\\+\\+(?P=n))\\s*\\)\\s*(?:\\{\\s*\\}|;)(?P<mid>(?:.|\\n)*?)(?P<tail>\\bfor\\s*\\(\\s*(?P<i>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=i)\\s*<\\s*(?P=n)\\b)",
+   "where": [
+    {
+     "declared_type": {
+      "group": "n",
+      "kind": "integer"
+     }
+    },
+    {
+     "declared_type": {
+      "group": "i",
+      "kind": "integer"
+     }
+    },
+    {
+     "group_differs": {
+      "group": "i",
+      "from": [
+       "n"
+      ]
+     }
+    }
+   ],
+   "replace": "{lead}for ({i} = 0; {t}[{i}]{m} != 0; {i}++) {\n{lead}}\n{lead}{n} = {i};{mid}{tail}"
+  }
+ ],
+ "children": {
+  "all": "count_loop_in_later_counter"
+ }
+}
