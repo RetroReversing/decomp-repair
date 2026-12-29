@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_s16_callee_result_local_s32",
+  "description": "An m2c `s16` local that holds the return value of an `s16`-returning callee, widened to `s32` when the target sign-extends `$v0` once into a saved register (`sll $v0, $v0, 16; sra $sN, $v0, 16`). Under KMC GCC 2.7.2 -O2, keeping the local as `s16` stores the raw `$v0` in `$sN` and re-emits `sll 16; sra 16` at every use; widening it to `s32` emits the single sign-extension at the call site. Case: `func_80245CA0_code_80240000_D1E20` (234 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 1743 -> 678 (-1065; leave-one-out from 0 is 1405).",
+  "families": [
+    "m2c_s16_callee_result_local_s32"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\((?P<a>[^;{}]*)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s16"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sll \\$v0, \\$v0, 16\\nsra \\$s\\d, \\$v0, 16$"
+        }
+      ],
+      "replace": "{lead}{v} = {f}({a});",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bs16[ \\t]+{v}[ \\t]*;",
+          "replace": "s32 {v};"
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "present": true,
+      "match": "\\bs16[ \\t]+(?P<decl>@SAME:f@)[ \\t]*\\(",
+      "replace": "s16 {decl}("
+    }
+  ],
+  "children": {
+    "all": "m2c_s16_callee_result_local_s32",
+    "require_all_sites": true
+  }
+}
