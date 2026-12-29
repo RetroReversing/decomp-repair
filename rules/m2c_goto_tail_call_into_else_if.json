@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_tail_call_into_else_if",
+  "description": "Un-merges m2c's shared `goto L` tail across two consecutive `if` blocks ending in the same call statement (`if (C1) { BODY1; goto L; } if (C2) { BODY2; L: CALL; }` -> `if (C1) { BODY1; CALL; } else if (C2) { BODY2; CALL; }`). When GCC 2.7.2 KMC `-O2` cross-jumps only the `jalr` (or `jal`) tail instruction rather than the preceding state-transition stores, merging the arms into one `goto L;` block causes `if` #2 to be emitted inside the fallthrough arm and prevents duplicating the call setup in arm 1. Case: tarzan `updatePlayerTimedModeExit` (`func_80236328_code_80232018_BF808`, 63 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2675 -> 2010 alone, 2375 -> 330 after `m2c_field_indirect_self_two_arg_void`, then 0 with `m2c_field_void_fnptr_table_and_word_subscript`.",
+  "families": [
+    "m2c_goto_tail_call_into_else_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "j",
+          "argc": 1
+        },
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<b1>[^{}]+?\\n)(?P<ai>[ \\t]*)goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)if[ \\t]*(?P<c2>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<b2>[^{}]+?\\n)(?P=lbl):[ \\t]*\\n(?P<ci>[ \\t]*)(?P<call>[^;{}\\n]+\\([^;\\n{}]*\\)[ \\t]*;)[ \\t]*\\n(?P=i)\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)[ \\t]*;)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{lbl}[ \\t]*;"
+          }
+        }
+      ],
+      "must_vanish": [
+        "lbl"
+      ],
+      "replace": "{i}if {c1} {\n{b1}{ai}{call}\n{i}} else if {c2} {\n{b2}{ci}{call}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_tail_call_into_else_if"
+  }
+}
