@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "constant_stores_after_switch_into_every_arm",
+  "description": "A member store of a literal, with up to three more to elements of the same member, written once after a `switch` with a `default` (`} car->a = 1; car->b = 2;`), written at the end of every arm before its `break`. Every arm ends in `break;`, so the meaning is the same. GCC 2.7.2's jump2 cross-jumps the arms' equal tails back into one copy, so the code has no more stores, but the shared tail then starts at a label of its own: a scheduling block boundary that keeps these stores apart from the statements after them, where the single copy after the switch is scheduled together with those. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1,005-instruction record filler with a six-arm switch: 120 -> 0. arm_statement_after_switch_into_arms is the one-store ARM shape.",
+  "families": [
+    "constant_stores_after_switch_into_every_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)switch[ \\t]*(?P<sel>@PARENS@)[ \\t]*\\{(?P<a>@BODY@)\\bdefault[ \\t]*:(?P<b>@BODY@\\bbreak;[ \\t]*\\n)(?P=i)\\}[ \\t]*\\n(?P<s>[ \\t]*(?P<q>@IDENT@(?:->|\\.)[\\w.]+)(?:\\[\\w+\\])?[ \\t]*=[ \\t]*-?\\w+[ \\t]*;[ \\t]*\\n(?:[ \\t]*(?P=q)\\[\\w+\\][ \\t]*=[ \\t]*-?\\w+[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*(?P=q)\\[\\w+\\][ \\t]*=[ \\t]*-?\\w+[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*(?P=q)\\[\\w+\\][ \\t]*=[ \\t]*-?\\w+[ \\t]*;[ \\t]*\\n)?)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "switch"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "switch"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "while"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "while"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "a",
+          "match": "^(?P<bi>[ \\t]*)break;",
+          "replace": "{bi}{s:strip}\n{bi}break;",
+          "optional": true
+        },
+        {
+          "group": "b",
+          "match": "^(?P<bi>[ \\t]*)break;",
+          "replace": "{bi}{s:strip}\n{bi}break;"
+        }
+      ],
+      "replace": "{i}switch {sel} {{a}default:{b}{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "constant_stores_after_switch_into_every_arm"
+  }
+}
