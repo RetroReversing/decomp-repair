@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "dead_one_between_twin_address_inits",
+  "description": "Two locals set to the same address one after the other, a third zeroed right after: `a = (T *)&S; b = (T *)&S; z = 0;` also written with `z = 1;` between the first two. Nothing reads that 1 (the zero follows), so the program is the same. KMC GCC 2.7.2's cse swaps an adjacent copy so the later-living local gets the address first (`lui $s2; addiu $s2; move $s0, $s2`); a statement between stops the swap, and a zero there would leave the second zero as a register copy (`move $s1, $s3`), which a different constant does not. Case: a KMC -O2 timer walk, 15 -> 0.",
+  "families": [
+    "dead_one_between_twin_address_inits"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 700,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<e>(?:\\([^;()=&]*\\*\\)\\s*)?(?&)@IDENT@);\\n[ \\t]*(?P<b>@IDENT@) = (?P=e);\\n[ \\t]*(?P<z>@IDENT@) = 0;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "z",
+            "from": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a} = {e};\n{lead}{z} = 1;\n{lead}{b} = {e};\n{lead}{z} = 0;"
+    }
+  ],
+  "children": {
+    "all": "dead_one_between_twin_address_inits"
+  }
+}
