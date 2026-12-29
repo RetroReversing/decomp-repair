@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "id": "thumb_register_table_volatile_masked_update",
+  "description": "A table of pointers to 16-bit hardware registers, `extern u16 *D[];`, declared `volatile u16 *D[]`, where the target keeps the halfword load under a byte mask (`ldrh r1, [r2]; movs r0, #0xff; ands r0, r1`): agbcc narrows a plain read to `ldrb`, never a volatile one. The locals set from the table take the qualifier too, m2c's mask ladder (`mk = 0xFF; mk &= *reg; nv = E; mk |= nv << 8; *reg = mk;`) becomes the one update the source had, and a pointer that served an earlier arm gets a local of its own for a later load-and-store pair. The volatile alone is worse. Case: The Land Before Time (GBA, old_agbcc) sub_08013D8C (1175 -> 0; 975 -> 50 under agbcc).",
+  "families": [
+    "thumb_register_table_volatile_masked_update"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<lead>extern[ \\t]+)(?P<t>u16|s16|unsigned short)[ \\t]*\\*[ \\t]*(?P<tab>@IDENT@)\\[(?P<n>\\w*)\\];",
+      "where": [
+        {
+          "asm_matches": "^ldrh (?P<h>r\\d), \\[r\\d(?:, #0x0+)?\\]\\nmovs (?P<m>r\\d), #0x[fF][fF]\\nands (?P=m), (?P=h)$"
+        }
+      ],
+      "replace": "{lead}volatile {t} *{tab}[{n}];"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@IDENT@) = @SAME:tab@\\[(?P<i>[^\\];]+)\\];",
+      "replace": "{lead}{r} = {same:tab}[{i}];",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^(?P<pad>[ \\t]*)(?P<ty>u16|s16|unsigned short)[ \\t]*\\*[ \\t]*{r};",
+          "replace": "{pad}volatile {ty} *{r};",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*(?P=m) &= \\*(?P<r>@IDENT@);\\n[ \\t]*(?P<v>@IDENT@) = (?P<e>[^;=]+);\\n[ \\t]*(?P=m) \\|= (?P=v) << (?P<s>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*\\*(?P=r) = (?P=m);",
+      "where": [
+        {
+          "never_read_after": "m"
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "drop_unused": [
+        "m",
+        "v"
+      ],
+      "replace": "{lead}*{r} = ({k} & *{r}) | (({e:strip}) << {s});"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<b>\\*?@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n(?P<l2>[ \\t]*)(?P<o>@IDENT@) = \\*(?P=p);\\n(?P<l3>[ \\t]*)\\*(?P=p) = (?P<val>[^;=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>\\w+ \\*)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{p} = "
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "declare": "{type_of:t}__cell_{p};",
+      "replace": "{lead}__cell_{p} = {b} + {k};\n{l2}{o} = *__cell_{p};\n{l3}*__cell_{p} = {val};"
+    }
+  ],
+  "children": {
+    "all": "thumb_register_table_volatile_masked_update"
+  }
+}
