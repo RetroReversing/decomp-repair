@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "hoist_shifted_products_before_store",
+  "description": "When an m2c draft stores through a base pointer (`M2C_FIELD(p, T *, off0) = ...;`) immediately before two updates to the same base that each add or subtract a right-shifted integer product (`((s32) (a * b) >> K)`), hoist both unshifted products into fresh `s32` locals assigned right before the intervening store, keeping the shift at each update. In KMC GCC 2.7.2 -O2, computing both `mult`/`mflo` products before a self-assign (`y = y;`) and shifting after the `lw`/`sw` matches the target's register lifetimes and schedule. Case: Tarzan (N64) `updateCameraTargetBehindPlayer` (`func_8024AD00_code_80240000_1285A0`), `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`: 1935 -> 450 alone; 1935 -> 1535 (`leaf_frame_unused_pad`) -> 50 (this rule) -> 0 (`reload_temp_inline`).",
+  "families": [
+    "hoist_shifted_products_before_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "mflo",
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<store>M2C_FIELD\\((?P<p>@IDENT@),\\s*[^,;{}]+,\\s*[^,;{}]+\\)\\s*=\\s*[^;{}]+;)[ \\t]*\\n[ \\t]*(?P<lhs1>M2C_FIELD\\((?P=p),\\s*(?:s32|u32)\\s*\\*,\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\))\\s*=\\s*(?P<pre1>(?:\\(s32\\)\\s*)?\\((?:M2C_FIELD\\((?P=p),\\s*(?:s32|u32)\\s*\\*,\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\))\\s*[-+]\\s*)\\(\\((?:s32|u32)\\)\\s*(?P<prod1>[^;{}]+?\\*[^;{}]+?)\\s*>>\\s*(?P<sh1>0[xX][0-9A-Fa-f]+|\\d+)\\)\\);[ \\t]*\\n[ \\t]*(?P<lhs2>M2C_FIELD\\((?P=p),\\s*(?:s32|u32)\\s*\\*,\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\))\\s*=\\s*(?P<pre2>(?:\\(s32\\)\\s*)?\\((?:M2C_FIELD\\((?P=p),\\s*(?:s32|u32)\\s*\\*,\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)\\))\\s*[-+]\\s*)\\(\\((?:s32|u32)\\)\\s*(?P<prod2>[^;{}]+?\\*[^;{}]+?)\\s*>>\\s*(?P<sh2>0[xX][0-9A-Fa-f]+|\\d+)\\)\\);",
+      "where": [
+        {
+          "asm_matches": "mult \\$\\w+, \\$\\w+\\nmflo \\$\\w+(?:.|\\n)*?mult \\$\\w+, \\$\\w+\\nmflo \\$\\w+(?:.|\\n)*?sw \\$\\w+, [0-9A-Fa-fxX]+\\(\\$\\w+\\)"
+        }
+      ],
+      "declare": "s32 __hoist_prod0, __hoist_prod1;",
+      "replace": "{lead}__hoist_prod0 = (s32) {prod1};\n{lead}__hoist_prod1 = (s32) {prod2};\n{lead}{store}\n{lead}{lhs1} = {pre1}(__hoist_prod0 >> {sh1}));\n{lead}{lhs2} = {pre2}(__hoist_prod1 >> {sh2}));"
+    }
+  ],
+  "children": {
+    "all": "hoist_shifted_products_before_store"
+  }
+}
