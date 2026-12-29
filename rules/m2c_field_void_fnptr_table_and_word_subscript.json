@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_field_void_fnptr_table_and_word_subscript",
+  "description": "Rewrites m2c's byte-offset `M2C_FIELD(&sym, M2C_UNK (**)(M2C_UNK), off)` inside a `((void (*)(void))...)` call to `((void (**)(void))&sym)[off / 4]` together with word-aligned `M2C_FIELD(ptr, s32 *, off)` accesses to `((s32 *)ptr)[off / 4]`, preserving GCC 2.7.2 KMC `-O2` scheduling between `lhu` of a global and `sw` through the pointer (and matching typed `extern void (*tbl[])(void);` / `extern s32 *ptr;`). Case: tarzan `updatePlayerHoldInputModes` (`func_80235CAC_code_80232018_BF808`, 77 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): chained after `m2c_goto_nested_const_fnptr_block_prev` (2255 -> 360 -> 0; either change alone scores 515 or 360, both together score 0).",
+  "families": [
+    "m2c_field_void_fnptr_table_and_word_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "\\(\\(void[ \\t]*\\(\\*\\)\\(void\\)\\)M2C_FIELD\\(&(?P<tbl>@IDENT@),[ \\t]*(?:M2C_UNK|s32|u32|int)[ \\t]*\\(\\*\\*\\)\\([ \\t]*[^,);\\n]+?[ \\t]*\\),[ \\t]*(?P<toff>0x[0-9A-Fa-f]*[048Cc]|[0-9]*[048])\\)\\)\\(",
+      "replace": "((void (**)(void))&{tbl})[{=toff / 4}]("
+    },
+    {
+      "in": "body",
+      "companion": true,
+      "match": "M2C_FIELD\\((?P<ptr>@IDENT@),[ \\t]*s32[ \\t]*\\*,[ \\t]*(?P<poff>0x[0-9A-Fa-f]*[048Cc]|[0-9]*[048])\\)",
+      "replace": "((s32 *){ptr})[{=poff / 4}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_void_fnptr_table_and_word_subscript"
+  }
+}

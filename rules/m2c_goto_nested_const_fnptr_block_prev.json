@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_nested_const_fnptr_block_prev",
+  "description": "When m2c drafts a void 4-arm nested constant-mode indirect-call ladder sharing a `goto L` tail (`if (C1) { if (C2) { [pre] fn = F1; v = K1; } else { fn = F2; v = K2; } goto L; } if (C3) { v = K3; if (C4) { fn = F3; goto L; } } v = K4; if (C5) { fn = F4; L: cur = v; prev = cur; fn(fn); }`) and the MIPS target duplicates `lhu cur` before the arms and cross-jumps `sh cur; jalr; sh prev`, un-merge the tail into per-arm block-local `{ u16 _prev = cur; cur = K; prev = _prev; ((void (*)(void))F)(); }` with early `return;` and drop unused `v`/`fn`. Case: tarzan `updatePlayerHoldInputModes` (`func_80235CAC_code_80232018_BF808`, 77 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2255 -> 360 in one step (keeping `goto` with block-local tail: 2310; function-level `u16 prev`: 960), then `m2c_field_void_fnptr_table_and_word_subscript` takes 360 -> 0.",
+  "families": [
+    "m2c_goto_nested_const_fnptr_block_prev"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "j",
+          "argc": 1
+        },
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<ai>[ \\t]*)if[ \\t]*(?P<c2>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<bi>[ \\t]*)(?P<pre>(?:[^;{}]+;[ \\t]*\\n(?P=bi))?)(?P<fn>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>[^;{}\\n=]+?);[ \\t]*\\n(?P=bi)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k1>[^;{}\\n=]+?);[ \\t]*\\n(?P=ai)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=bi)(?P=fn)[ \\t]*=[ \\t]*(?P<f2>[^;{}\\n=]+?);[ \\t]*\\n(?P=bi)(?P=v)[ \\t]*=[ \\t]*(?P<k2>[^;{}\\n=]+?);[ \\t]*\\n(?P=ai)\\}[ \\t]*\\n(?P=ai)goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)if[ \\t]*(?P<c3>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P=ai)(?P=v)[ \\t]*=[ \\t]*(?P<k3>[^;{}\\n=]+?);[ \\t]*\\n(?P=ai)if[ \\t]*(?P<c4>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P=bi)(?P=fn)[ \\t]*=[ \\t]*(?P<f3>[^;{}\\n=]+?);[ \\t]*\\n(?P=bi)goto[ \\t]+(?P=lbl);[ \\t]*\\n(?P=ai)\\}[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P=v)[ \\t]*=[ \\t]*(?P<k4>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)if[ \\t]*(?P<c5>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P=ai)(?P=fn)[ \\t]*=[ \\t]*(?P<f4>[^;{}\\n=]+?);[ \\t]*\\n(?P=lbl):[ \\t]*\\n(?P=ai)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?P=ai)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P=cur);[ \\t]*\\n(?P=ai)(?:(?P=fn)[ \\t]*\\([ \\t]*(?P=fn)?[ \\t]*\\)|\\([ \\t]*\\([ \\t]*void[ \\t]*\\([ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*void[ \\t]*\\)[ \\t]*\\)[ \\t]*(?P=fn)[ \\t]*\\)[ \\t]*\\([ \\t]*\\));[ \\t]*\\n(?P=i)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "fn",
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "fn",
+            "from": [
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "prev"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?:lhu|lh|lbu|lb|lw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\({cur}\\)\\(\\$[^)\\n]+\\)[\\s\\S]*?jalr[ \\t]+\\$[^\\n]+\\n[ \\t]*(?:sh|sb|sw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\({prev}\\)\\("
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "fn"
+      ],
+      "must_vanish": [
+        "v",
+        "lbl"
+      ],
+      "replace": "{i}if {c1} {\n{ai}if {c2} {\n{bi}{pre}{\n{bi}    u16 _prev = {cur};\n{bi}    {cur} = {k1};\n{bi}    {prev} = _prev;\n{bi}    ((void (*)(void)){f1})();\n{bi}}\n{ai}} else {\n{bi}{\n{bi}    u16 _prev = {cur};\n{bi}    {cur} = {k2};\n{bi}    {prev} = _prev;\n{bi}    ((void (*)(void)){f2})();\n{bi}}\n{ai}}\n{ai}return;\n{i}}\n{i}if {c3} {\n{ai}if {c4} {\n{bi}{\n{bi}    u16 _prev = {cur};\n{bi}    {cur} = {k3};\n{bi}    {prev} = _prev;\n{bi}    ((void (*)(void)){f3})();\n{bi}}\n{bi}return;\n{ai}}\n{i}}\n{i}if {c5} {\n{ai}{\n{ai}    u16 _prev = {cur};\n{ai}    {cur} = {k4};\n{ai}    {prev} = _prev;\n{ai}    ((void (*)(void)){f4})();\n{ai}}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_nested_const_fnptr_block_prev"
+  }
+}
