@@ -20,7 +20,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "float_bits_call_argument",
     families: &["float_bits_call_argument"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 175,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -105,6 +105,34 @@ fn integer_parameter(t: &[char]) -> Option<(usize, usize)> {
     Some((s, m[1].unwrap()))
 }
 
+/// A 64-bit parameter, `volatile` or not: what a draft declares when it takes the register after the float's too.
+fn wide_parameter(t: &[char]) -> Option<(usize, usize)> {
+    let kind = re(r"^\s*(?:(?:volatile|const)\s+)*(?:(?:(?:signed|unsigned)\s+)?long\s+long(?:\s+int)?|[su]64)\b");
+    let m = kind.search(t, 0)?;
+    let rest: String = t[m[1].unwrap()..].iter().collect();
+    if rest.contains('*') || rest.contains('[') || rest.contains('(') {
+        return None;
+    }
+    let (s, _) = trimmed(t, (m[0].unwrap(), m[1].unwrap()));
+    Some((s, m[1].unwrap()))
+}
+
+/// Whether the target loads this float's high half into argument register `index`: `lui $a2, (0x42B40000 >> 16)` or
+/// `lui $a2, 0x42B4`. A 64-bit argument would put a zero there and the bits in the next register, so only this shows
+/// which of the two the call passes.
+fn loads_argument(asm: &[char], index: usize, bits: u32) -> bool {
+    let load = re(r"\blui\s+\$a([0-3])\s*,\s*\(?\s*(0[xX][0-9a-fA-F]+|\d+)");
+    finditer(&load, asm, 0, asm.len()).iter().any(|m| {
+        let register: String = group(asm, m, 1).iter().collect();
+        let value: String = group(asm, m, 2).iter().collect();
+        let value = match value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
+            Some(hex) => u32::from_str_radix(hex, 16).ok(),
+            None => value.parse().ok(),
+        };
+        register == index.to_string() && value.is_some_and(|v| v == bits || v == bits >> 16)
+    })
+}
+
 /// The type's span in a word read through a cast, `*(s32 *)(p + 0x40)` or `*(int *)&v`: the same four bytes read as a
 /// float once the cast says so. Only when the read is the whole argument.
 fn word_read(t: &[char]) -> Option<(usize, usize)> {
@@ -134,7 +162,7 @@ fn word_read(t: &[char]) -> Option<(usize, usize)> {
     whole.then(|| (m[2].unwrap(), m[3].unwrap()))
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let call = re(r"\b([A-Za-z_]\w*)\s*\(");
@@ -155,7 +183,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 continue;
             }
             seen.push((callee.clone(), index));
-            if let Some(child) = rewrite(source, &part, &calls, &callee, &[index], args.len()) {
+            if let Some(child) = rewrite(source, &part, &calls, asm, &callee, &[index], args.len()) {
                 singles.push((callee.clone(), index, child));
             }
         }
@@ -176,7 +204,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
         let count = calls.iter().find(|m| &group(clean, m, 1).iter().collect::<String>() == callee)
             .and_then(|m| arguments(clean, m[1].unwrap() - 1)).map(|(args, _)| args.len());
-        if let Some(child) = count.and_then(|count| rewrite(source, &part, &calls, callee, &indices, count)) {
+        if let Some(child) = count.and_then(|count| rewrite(source, &part, &calls, asm, callee, &indices, count)) {
             out.push((cs(FAMILY), child));
         }
     }
@@ -190,8 +218,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 
 /// The source with `callee`'s prototype parameters `indices` made `float`, and every call's argument there a float:
 /// a literal's bits as the float literal, a word read through an integer cast as the same read through `float *`.
-fn rewrite(source: &[char], part: &super::integer_repair_support::View, calls: &[Vec<Option<usize>>], callee: &str, indices: &[usize],
-           count: usize) -> Option<Text> {
+fn rewrite(source: &[char], part: &super::integer_repair_support::View, calls: &[Vec<Option<usize>>], asm: &[char], callee: &str,
+           indices: &[usize], count: usize) -> Option<Text> {
     let clean = &part.clean;
     let prototype = re_m(&format!(r"^[^;{{}}()\n]*\b{callee}\s*\(([^;{{}}()]*)\)\s*;"));
     let protos = finditer(&prototype, clean, 0, part.opening);
@@ -206,7 +234,29 @@ fn rewrite(source: &[char], part: &super::integer_repair_support::View, calls: &
     let mut edits: Vec<(usize, usize, String)> = vec![];
     for &index in indices {
         let (ps, pe) = params[index];
-        let (ks, ke) = integer_parameter(&clean[ps..pe])?;
+        let (ks, ke) = match integer_parameter(&clean[ps..pe]) {
+            Some(found) => found,
+            None => {
+                // a 64-bit one passes the bits elsewhere: the target has to show them in this argument's own register,
+                // which takes a float there only when the first argument is not one
+                let found = wide_parameter(&clean[ps..pe])?;
+                let first: String = clean[params[0].0..params[0].1].iter().collect();
+                if index == 0 || index > 3 || (first.contains("f32") || first.contains("float")) && !first.contains('*') {
+                    return None;
+                }
+                for m in calls.iter().filter(|m| group(clean, m, 1).iter().collect::<String>() == callee) {
+                    let (args, _) = arguments(clean, m[1].unwrap() - 1)?;
+                    if args.len() != count {
+                        return None;
+                    }
+                    let (s, e) = trimmed(clean, args[index]);
+                    if !loads_argument(asm, index, bits_of(&clean[s..e])?) {
+                        return None;
+                    }
+                }
+                found
+            }
+        };
         edits.push((ps + ks, ps + ke, "float".to_string()));
     }
     for m in calls {
@@ -243,7 +293,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "float_bits_call_argument.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -257,7 +307,7 @@ mod tests {
     #[test]
     fn float_parameter_and_literal_together() {
         let src = cs("void setSlot(int, void *, int, int);\nvoid f(void *p) {\n    setSlot(1, p, 0, 0x44C00000);\n}\n");
-        let v = variants(&src, &cs("f"));
+        let v = variants(&src, &cs("f"), &cs(""));
         assert_eq!(v.len(), 1);
         let t: String = v[0].1.iter().collect();
         assert!(t.contains("void setSlot(int, void *, int, float);"), "{t}");
@@ -267,9 +317,9 @@ mod tests {
     #[test]
     fn every_call_or_none() {
         let src = cs("void g(int, int);\nvoid f(int x) {\n    g(0, 0x44C00000);\n    g(0, x);\n}\n");
-        assert!(variants(&src, &cs("f")).is_empty());
+        assert!(variants(&src, &cs("f"), &cs("")).is_empty());
         let both = cs("void g(int, int k);\nvoid f(void) {\n    g(0, 0x44C00000);\n    g(1, 0x3F800000);\n}\n");
-        let v = variants(&both, &cs("f"));
+        let v = variants(&both, &cs("f"), &cs(""));
         assert_eq!(v.len(), 1);
         let t: String = v[0].1.iter().collect();
         assert!(t.contains("void g(int, float k);"), "{t}");
@@ -277,15 +327,28 @@ mod tests {
     }
 
     #[test]
+    fn a_wide_parameter_needs_the_targets_load_in_that_register() {
+        let src = cs("int g(void *, float, volatile unsigned long long);\nvoid f(void *p, float x) {\n    g(p, x, 0x42B40000);\n    g(p, x, 0x40800000);\n}\n");
+        let asm = cs("lui        $a2, (0x42B40000 >> 16)\nlui        $a2, 0x4080\n");
+        let v = variants(&src, &cs("f"), &asm);
+        let t: String = v[0].1.iter().collect();
+        assert!(t.contains("int g(void *, float, float);") && t.contains("g(p, x, 90.0f);") && t.contains("g(p, x, 4.0f);"), "{t}");
+        assert!(variants(&src, &cs("f"), &cs("lui        $a3, 0x42B4\nlui        $a3, 0x4080\n")).is_empty());
+        assert!(variants(&src, &cs("f"), &cs("lui        $a2, 0x42B4\n")).is_empty());
+        let after_float = cs(&src.iter().collect::<String>().replace("g(void *, float,", "g(float, float,"));
+        assert!(variants(&after_float, &cs("f"), &asm).is_empty());
+    }
+
+    #[test]
     fn no_prototype_no_change() {
         let src = cs("void f(void) {\n    g(0, 0x44C00000);\n}\n");
-        assert!(variants(&src, &cs("f")).is_empty());
+        assert!(variants(&src, &cs("f"), &cs("")).is_empty());
     }
 
     #[test]
     fn word_reads_and_every_float_parameter_together() {
         let src = cs("void draw(int, int, int, int, int);\nvoid f(char *p, int n) {\n    draw(*(int *)(p + 0x30), *(int *)(p + 0x40), *(s32 *)(p + (n * 4) + 0x44), 0x44FA0000, n);\n    draw(n, 0x42D60000, 0x431C0000, 0x44FA0000, 0);\n}\n");
-        let v = variants(&src, &cs("f"));
+        let v = variants(&src, &cs("f"), &cs(""));
         assert_eq!(v.len(), 4);
         let t: String = v[0].1.iter().collect();
         assert!(t.contains("void draw(int, float, float, float, int);"), "{t}");
@@ -296,12 +359,12 @@ mod tests {
         assert!(one.contains("void draw(int, float, int, int, int);") && one.contains("draw(*(int *)(p + 0x30), *(float *)(p + 0x40), *(s32 *)(p") && one.contains("draw(n, 107.0f, 0x431C0000, 0x44FA0000, 0);"), "{one}");
         // a word read that is only part of the argument is an integer expression: that parameter stays
         let sum = cs("void g(int, int);\nvoid f(char *p) {\n    g(0, 0x44C00000);\n    g(0, *(int *)(p + 4) + 1);\n}\n");
-        assert!(variants(&sum, &cs("f")).is_empty());
+        assert!(variants(&sum, &cs("f"), &cs("")).is_empty());
     }
 
     #[test]
     fn integers_that_are_not_floats_stay() {
         let src = cs("void g(int, int);\nvoid f(void) {\n    g(0, 0x1F000009);\n}\n");
-        assert!(variants(&src, &cs("f")).is_empty());
+        assert!(variants(&src, &cs("f"), &cs("")).is_empty());
     }
 }
