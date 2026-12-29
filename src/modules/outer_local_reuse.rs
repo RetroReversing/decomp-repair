@@ -25,6 +25,11 @@
 //!   mention in the body is an assignment at the body's top level (a loop-carried accumulator is never taken over).
 //!
 //! The declaration of `L` is removed and every whole-word `L` in the block becomes `O`.
+//!
+//! A pointer `L` may also become a word `O` (`u32`, `s32`), which holds it unchanged on these 32-bit targets: reads
+//! become `(TYPE *)O` and `L = X;` becomes `O = (u32)(X);`. A block that steps `L`, takes its address or assigns it
+//! inside an expression is left alone. In a 684-instruction N64 unpacker (GCC 2.7.2) the target kept a copy's two
+//! pointers in the registers of two function-level `u32` counters; no fresh pointer local could outrank them.
 use super::integer_repair_support::{edit, view_with_defines, IDENT, INTEGER};
 use super::pattern_repairs::{finditer, re};
 use super::{cs, RustRepairMeta};
@@ -42,6 +47,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "outer_local_reuse";
 const LIMIT: usize = 24;
+/// Pointers written as words, offered after the renames that keep the type.
+const AS_WORD_LIMIT: usize = 16;
 
 type Text = Vec<char>;
 
@@ -220,6 +227,62 @@ fn norm(ty: &str) -> String {
     ty.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// The edits that write the pointer `word` (`ty *`, used at `uses`) as the integer `o`; None when a use can't be.
+fn as_word(clean: &[char], uses: &[usize], word: &[char], o: &[char], ty: &str, int: &str) -> Option<Vec<(usize, usize, Text)>> {
+    let mut edits = vec![];
+    let cast = format!("({} {}){}", ty.trim_end_matches('*'), "*".repeat(ty.len() - ty.trim_end_matches('*').len()), s(o));
+    for &u in uses {
+        let mut before = u;
+        while before > 0 && clean[before - 1].is_whitespace() {
+            before -= 1;
+        }
+        let prev = &clean[..before];
+        let mut after = u + word.len();
+        while after < clean.len() && clean[after].is_whitespace() {
+            after += 1;
+        }
+        let next = |k: usize| clean.get(after + k).copied().unwrap_or(' ');
+        // stepped, or its address taken (`a & L` reads as the latter too, which only costs a child)
+        let stepped = matches!(next(0), '+' | '-') && (next(1) == next(0) || next(1) == '=')
+            || prev.ends_with(&['+', '+']) || prev.ends_with(&['-', '-'])
+            || prev.ends_with(&['&']) && !prev.ends_with(&['&', '&'])
+            || matches!(next(0), '*' | '/' | '%' | '&' | '|' | '^') && next(1) == '='
+            || matches!(next(0), '<' | '>') && next(1) == next(0) && next(2) == '=';
+        if stepped {
+            return None;
+        }
+        if next(0) == '=' && next(1) != '=' {
+            if !matches!(prev.last(), Some(';' | '{' | '}')) {
+                return None;
+            }
+            let mut value = after + 1;
+            while clean.get(value).is_some_and(|c| c.is_whitespace()) {
+                value += 1;
+            }
+            let (mut depth, mut end) = (0i64, value);
+            loop {
+                match clean.get(end)? {
+                    '(' | '[' => depth += 1,
+                    ')' | ']' => depth -= 1,
+                    ',' | '{' if depth == 0 => return None,
+                    ';' if depth == 0 => break,
+                    _ => {}
+                }
+                end += 1;
+            }
+            edits.push((u, u + word.len(), o.to_vec()));
+            edits.push((value, value, cs(&format!("({int})("))));
+            edits.push((end, end, cs(")")));
+            continue;
+        }
+        // `L[i]`, `L->m`: the cast binds looser than these
+        let tight = next(0) == '[' || next(0) == '.' || next(0) == '-' && next(1) == '>';
+        edits.push((u, u + word.len(), cs(&if tight { format!("({cast})") } else { cast.clone() })));
+    }
+    edits.sort_by_key(|e| (e.0, e.1));
+    Some(edits)
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some((part, _)) = view_with_defines(source, name) else { return vec![] };
     let clean = &part.clean;
@@ -249,6 +312,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 
     let mut out: Vec<(Text, Text)> = vec![];
     let mut found: Vec<(usize, Text)> = vec![];
+    let mut worded: Vec<(usize, Text)> = vec![];
     for m in finditer(&local, clean, open + 1, end.saturating_sub(1)) {
         let at = m[0].unwrap();
         if depth[at] < 1 || (at > 0 && ident_char(clean[at - 1])) {
@@ -283,7 +347,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
         let decl_span = if blank_before { (line_start, line_end) } else { (at, m[1].unwrap()) };
         for (oty, oname) in &tops {
-            if *oty != ty || cs(oname) == word {
+            let holds = !stars.is_empty() && matches!(oty.as_str(), "u32" | "s32");
+            if (*oty != ty && !holds) || cs(oname) == word {
                 continue;
             }
             let o = cs(oname);
@@ -294,20 +359,26 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 continue;
             }
             let mut edits = vec![(decl_span.0, decl_span.1, vec![])];
-            edits.extend(uses.iter().map(|&u| (u, u + word.len(), o.clone())));
+            if holds {
+                let Some(more) = as_word(clean, &uses, &word, &o, &ty, oty) else { continue };
+                edits.extend(more);
+            } else {
+                edits.extend(uses.iter().map(|&u| (u, u + word.len(), o.clone())));
+            }
             let child = edit(source, &edits);
             if child != source {
                 // How long `O` has been unused when `L` takes it over: its last mention before `L`'s first use.
                 let last = mentions(clean, &o, open + 1, uses[0]).last().copied();
                 let gap = last.map_or(usize::MAX, |k| uses[0] - k);
-                found.push((gap, child));
+                if holds { &mut worded } else { &mut found }.push((gap, child));
             }
         }
     }
     // The outer variable that went unused most recently first (the arm's own `format`, the pointer it just copied):
     // a long function offers more pairs than the cap.
     found.sort_by_key(|x| x.0);
-    for (_, child) in found.into_iter().take(LIMIT) {
+    worded.sort_by_key(|x| x.0);
+    for (_, child) in found.into_iter().take(LIMIT).chain(worded.into_iter().take(AS_WORD_LIMIT)) {
         out.push((cs(FAMILY), child));
     }
     out
@@ -334,8 +405,9 @@ mod tests {
     fn renames_a_block_local_to_a_dead_outer_variable() {
         let res = variants(&cs(SRC), &cs("f"));
         let kids: Vec<String> = res.iter().map(|x| s(&x.1)).collect();
-        // `n0` -> `format` (dead after the block); `cursor` -> `aux` is refused (the block reads `aux`).
-        assert_eq!(kids.len(), 1, "{kids:?}");
+        // `n0` -> `format` (dead after the block), then `cursor` as a word in `format`; `cursor` -> `aux` is refused
+        // (the block reads `aux`).
+        assert_eq!(kids.len(), 2, "{kids:?}");
         assert!(kids[0].contains("    if (format == 1) {\n        u8 *cursor;\n        format = h();\n        cursor = aux + format;\n        k(cursor, format);"), "{}", kids[0]);
     }
 
@@ -361,6 +433,19 @@ mod tests {
     fn leaves_an_outer_variable_read_after_the_block_or_of_another_type() {
         let src = "void f(void) {\n    s32 keep;\n    s16 other;\n    keep = 1;\n    {\n        s32 t;\n        t = g();\n        h(t);\n    }\n    h(keep);\n}\n";
         assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn writes_a_pointer_as_a_dead_word() {
+        let src = "void f(u8 *a) {\n    u32 i;\n    u32 n;\n    n = g();\n    {\n        u8 *in;\n        in = a + 12;\n        if (in[0] >= *in) {\n            k(in, n);\n        }\n        in = a;\n        k(in, n);\n    }\n    for (i = 0; i < n; i++) {\n        k(a, i);\n    }\n}\n";
+        let kids: Vec<String> = variants(&cs(src), &cs("f")).iter().map(|x| s(&x.1)).collect();
+        assert_eq!(kids.len(), 1, "{kids:?}");
+        assert!(kids[0].contains("        i = (u32)(a + 12);\n        if (((u8 *)i)[0] >= *(u8 *)i) {\n            k((u8 *)i, n);\n        }\n        i = (u32)(a);\n        k((u8 *)i, n);"), "{}", kids[0]);
+        // stepped, addressed or assigned inside an expression: a word would not do the same
+        for other in ["in++;", "in += 4;", "g(&in);", "a = in = a;"] {
+            let changed = src.replace("        in = a;\n", &format!("        in = a;\n        {other}\n"));
+            assert!(variants(&cs(&changed), &cs("f")).is_empty(), "{other}");
+        }
     }
 
     #[test]
