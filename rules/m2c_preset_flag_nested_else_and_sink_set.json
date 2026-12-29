@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_preset_flag_nested_else_and_sink_set",
+  "description": "When m2c presets a local boolean flag to 0 before a two-branch `if` and duplicates `flag = 1;` before and inside a trailing inner `if` (`flag = 0; if (C1) { if (C2) { B1; flag = 1; if (C3) { B2; flag = 1; } } else { B3; flag = 1; } }`), sink `flag = 0;` into an explicit `else` arm and sink the duplicated `flag = 1;` once after the inner `if` (`if (C1) { if (C2) { B1; if (C3) { B2; } flag = 1; } else { B3; flag = 1; } } else { flag = 0; }`). On GCC 2.7.2 KMC -O2, neither edit improves the score alone, because `flag = 0;` in the `beqz` delay slot and `flag = 1;` in `$v0` after the inner `bnez` only align together (like the original inlined helper returning `0` / `1`). Case: tarzan `updatePlayerTransitionFrame` (`func_80233604_code_80232018_BF808`, 153 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `530 -> 530` for either edit alone, `530 -> 0` together after `m2c_field_indirect_self_call_void` + `m2c_goto_nested_else_if_const_fnptr_transition`.",
+  "families": [
+    "m2c_preset_flag_nested_else_and_sink_set"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]*)(?P<flag>@IDENT@)[ \\t]*=[ \\t]*(?P<z>(?:0[xX][0-9A-Fa-f]+|-?\\d+));[ \\t]*\\n(?P=i)if[ \\t]*(?P<c1>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<ai>[ \\t]*)if[ \\t]*(?P<c2>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<b1>[^{}]*?)(?P<bi>[ \\t]*)(?P=flag)[ \\t]*=[ \\t]*(?P<one>(?:0[xX][0-9A-Fa-f]+|-?\\d+));[ \\t]*\\n(?P=bi)if[ \\t]*(?P<c3>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<b2>[^{}]*?)(?P<ci>[ \\t]*)(?P=flag)[ \\t]*=[ \\t]*(?P=one);[ \\t]*\\n(?P=bi)\\}[ \\t]*\\n(?P=ai)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b3>[^{}]*?)(?P=bi)(?P=flag)[ \\t]*=[ \\t]*(?P=one);[ \\t]*\\n(?P=ai)\\}[ \\t]*\\n(?P=i)\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "z",
+            "from": [
+              "one"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "flag",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{i}if {c1} {\n{ai}if {c2} {\n{b1}{bi}if {c3} {\n{b2}{bi}}\n{bi}{flag} = {one};\n{ai}} else {\n{b3}{bi}{flag} = {one};\n{ai}}\n{i}} else {\n{ai}{flag} = {z};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_preset_flag_nested_else_and_sink_set"
+  }
+}
