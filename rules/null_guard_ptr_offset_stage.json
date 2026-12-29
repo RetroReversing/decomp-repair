@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "null_guard_ptr_offset_stage",
+  "description": "Split a null-check conjunction whose second term assigns a pointer computed as `(base + (expr + off))` into a nested `if` with the byte offset staged in a local inside the outer branch (`s32 __off = expr + off;`). On GCC 2.7.2 KMC `-O2`, this stops the compiler from reassociating `(base + off) + expr` and hoisting `addiu off` into the outer `beqz` delay slot. In tarzan/func_801F9B74 (renamed setupSpawnEntryActor), gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 335 -> 0.",
+  "families": [
+    "null_guard_ptr_offset_stage"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<base>@IDENT@)\\s*!=\\s*(?:0|NULL)\\s*&&\\s*\\(\\s*(?P<ptr>@IDENT@)\\s*=\\s*\\((?P<cast>[^();{}]+)\\)\\s*\\(\\s*(?P=base)\\s*\\+\\s*\\((?P<expr>[^;{}]+?\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*)\\)\\s*\\)\\s*\\)\\s*!=\\s*(?:0|NULL)\\s*\\)\\s*\\{(?P<then>@BODY@)\\}\\s*else\\s*\\{(?P<els>@BODY@)\\}",
+      "replace": "{lead}if ({base} != 0) {\n{lead}    s32 __off = {expr:strip};\n{lead}    if (({ptr} = ({cast:strip})({base} + __off)) != NULL) {{then}} else {{els}}\n{lead}} else {{els}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<base>@IDENT@)\\s*!=\\s*(?:0|NULL)\\s*&&\\s*\\(\\s*(?P<ptr>@IDENT@)\\s*=\\s*\\((?P<cast>[^();{}]+)\\)\\s*\\(\\s*(?P=base)\\s*\\+\\s*\\((?P<expr>[^;{}]+?\\+\\s*(?:0x[0-9A-Fa-f]+|\\d+)\\s*)\\)\\s*\\)\\s*\\)\\s*!=\\s*(?:0|NULL)\\s*\\)\\s*\\{(?P<then>@BODY@)\\}(?!\\s*else\\b)",
+      "replace": "{lead}if ({base} != 0) {\n{lead}    s32 __off = {expr:strip};\n{lead}    if (({ptr} = ({cast:strip})({base} + __off)) != NULL) {{then}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "null_guard_ptr_offset_stage"
+  }
+}
