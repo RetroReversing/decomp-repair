@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "switch_one_zero_default_continue_as_if",
+  "description": "A switch whose only working arm is case 1, with an empty case 0 and a default that continues the loop, as `if (x == 1) { ... } else if (x > 1) continue;`: KMC GCC 2.7.2 tests the two in that order and lays the arm out in line, where the switch starts with its own compare tree.",
+  "families": [
+    "switch_one_zero_default_continue_as_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch\\s*\\(\\s*(?P<v>[^;{}\\n]+?)\\s*\\)\\s*\\{\\s*case 1:\\s*\\{(?P<body>@BODY@)[ \\t]*break;\\s*\\}\\s*case 0:\\s*break;\\s*default:\\s*continue;\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}if ({v} == 1) {{body}} else if ({v} > 1) {\n{lead}    continue;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "switch_one_zero_default_continue_as_if"
+  }
+}
