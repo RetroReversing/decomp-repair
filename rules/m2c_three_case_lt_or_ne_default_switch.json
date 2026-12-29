@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "m2c_three_case_lt_or_ne_default_switch",
+  "description": "m2c's compare tree for a three-case switch whose case 0 shares the default arm under KMC GCC 2.7.2 (`beq $a0, 1; slti $v0, $a0, 2; bnez $v0, def; beq $a0, 2`): `if (x != 1) { if (((s32) x < 2) || (x != 2)) { Z } else { C } } else { A }`, written back as `switch (x) { case 0: default: Z break; case 1: A break; case 2: C break; }` (keeping any `goto label;` shared between arms valid inside the switch). Case: tarzan `func_80246210_code_80240000_112060` (161 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `4325 -> 2305` directly on the untouched m2c draft (and part of the `4325 -> 0` match).",
+  "families": [
+    "m2c_three_case_lt_or_ne_default_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<x>@IDENT@)[ \\t]*!=[ \\t]*(?P<k1>\\d+)\\)[ \\t]*\\{\\s*if[ \\t]*\\(\\((?:\\(s32\\)[ \\t]*)?(?P=x)[ \\t]*<[ \\t]*(?P<k2>\\d+)\\)[ \\t]*\\|\\|[ \\t]*\\((?P=x)[ \\t]*!=[ \\t]*(?P=k2)\\)\\)[ \\t]*\\{(?P<z>@BODY@)\\}[ \\t]*else[ \\t]*\\{(?P<c>@BODY@)\\}\\s*\\}[ \\t]*else[ \\t]*\\{(?P<a>@BODY@)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k1",
+            "plus": 1
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "z",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({x}) {\n{lead}case {=-1 + k1}:\n{lead}default:{z}{lead}    break;\n{lead}case {k1}:{a}{lead}    break;\n{lead}case {k2}:{c}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_three_case_lt_or_ne_default_switch"
+  }
+}
