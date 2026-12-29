@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "masked_dword_parameter_fresh_local",
+  "description": "A 64-bit parameter masked in place by a complement before anything else reads it, `p &= ~e;`, written into a local of its own, `fresh = ~e & p;`, which the rest of the function then uses. GCC canonicalises `p = ~e & p` to the parameter's register first (`and $s2, $a2, $v0`); with a separate destination the complement stays first (`and $s2, $v0, $a2; and $s3, $v1, $a3`). Measured on KMC GCC 2.7.2 (-G0 -mips3 -O2), a 1702-instruction damage-flag routine: 10 -> 0.",
+  "families": [
+    "masked_dword_parameter_fresh_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "nor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*(?:&=\\s*(?P<e>~[^;{}&|^?]+)|=\\s*(?P=p)\\s*&\\s*(?P<f>~[^;{}&|^?]+)|=\\s*(?P<g>~[^;{}&|^?]+?)\\s*&\\s*(?P=p))\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "int64"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<type>u64|s64|unsigned long long|long long)"
+          }
+        },
+        {
+          "asm_matches": "^nor (?P<r>\\$\\w+), \\$zero, \\$\\w+\\nnor \\$\\w+, \\$zero, \\$\\w+\\nand \\$\\w+, (?P=r), \\$a[0-3]$"
+        }
+      ],
+      "declare": "{type_of:type} __fresh_{p};",
+      "replace": "{lead}__fresh_{p} = {e}{f}{g} & {p};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){p}\\b",
+          "replace": "__fresh_{p}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "masked_dword_parameter_fresh_local"
+  }
+}

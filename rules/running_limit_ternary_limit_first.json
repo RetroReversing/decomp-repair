@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "running_limit_ternary_limit_first",
+  "description": "A running minimum or maximum written with the new value first, `v = (e < v) ? e : v;`, written with the variable first, `v = (v < e) ? v : e;` (the same value for integers). GCC folds both to one MIN_EXPR, whose first operand is the one computed first: with the variable first the target's `lw $t0; andi $v1, $a1, 0xffff; slt $v0, $t0, $v1; bnel $v0, $zero; move $v1, $t0` keeps the loaded value in a register of its own. Measured on KMC GCC 2.7.2 (-G0 -mips3 -O2), a 404-instruction limit lookup over 20 flag masks: 785 -> 0 with every site rewritten.",
+  "families": [
+    "running_limit_ternary_limit_first",
+    "running_limit_ternary_limit_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*\\(?\\s*\\(\\s*(?P<expr>[^;{}?:<>=]*[^;{}?:<>=\\s-])\\s*(?P<op><|>)\\s*(?P=var)\\s*\\)\\s*\\?\\s*(?P<arm>[^;{}?:<>=]*[^;{}?:<>=\\s-])\\s*:\\s*(?P=var)\\s*\\)?\\s*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "arm",
+            "of": [
+              "expr"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = ({var} {op} {expr:strip}) ? {var} : {expr:strip};"
+    }
+  ],
+  "children": {
+    "all": "running_limit_ternary_limit_first",
+    "each": {
+      "family": "running_limit_ternary_limit_first_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
