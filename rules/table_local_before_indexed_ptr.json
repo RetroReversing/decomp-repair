@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "table_local_before_indexed_ptr",
+  "description": "In GCC 2.7.2 KMC `-O2`, writing `T *ap = &table[idx];` emits the index shift (`sll idx, 2`) before loading the table base (`lui/addiu table`), leaving the table load with lifetime 1 so `loop.c` can decline to hoist it (`move-insn savings 1 not desirable` on a 72-insn loop) and placing `lui/addiu` after `sll` in straight-line blocks. Binding a local pointer `T *ap_tbl = table;` before the indexed address expression emits `lui/addiu table` first, lifting `angleCosTable` into `$s7` across loop 1 and matching the `lui/addiu` vs `sll` order. Measured on `tarzan/func_802438AC_code_80240000_1285A0` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `405 -> 0` (loop 1 alone) and `60 -> 0` (each straight-line lookup).",
+  "families": [
+    "table_local_before_indexed_ptr"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pty>@IDENT@) \\*(?P<ap>@IDENT@) = &(?P<tbl>@IDENT@)\\[(?P<idx>@IDENT@)\\];",
+      "where": [
+        {
+          "asm_matches": "lui\\s+\\$[a-z0-9]+,\\s*%hi\\({tbl}\\)"
+        },
+        {
+          "group_differs": {
+            "group": "tbl",
+            "from": [
+              "ap",
+              "idx"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{pty} *{ap}_tbl = {tbl};\n{lead}{pty} *{ap} = &{ap}_tbl[{idx}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stmt>(?P<sty>s32|int|u32) (?P<sv>@IDENT@) = [^;\\n]+;)\\n[ \\t]*(?P<pty>@IDENT@) \\*(?P<ap>@IDENT@) = &(?P<tbl>@IDENT@)\\[(?P<idx>@IDENT@)\\];",
+      "where": [
+        {
+          "asm_matches": "lui\\s+\\$[a-z0-9]+,\\s*%hi\\({tbl}\\)"
+        },
+        {
+          "group_differs": {
+            "group": "tbl",
+            "from": [
+              "ap",
+              "idx",
+              "sv"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{pty} *{ap}_tbl = {tbl};\n{lead}{stmt}\n{lead}{pty} *{ap} = &{ap}_tbl[{idx}];"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<open>\\{[ \\t]*)(?P<pty>@IDENT@) \\*(?P<ap>@IDENT@) = &(?P<tbl>@IDENT@)\\[(?P<idx>\\([^;\\n]+\\) & 0x[0-9A-Fa-f]+)\\];",
+      "where": [
+        {
+          "asm_matches": "lui\\s+\\$[a-z0-9]+,\\s*%hi\\({tbl}\\)"
+        },
+        {
+          "group_differs": {
+            "group": "tbl",
+            "from": [
+              "ap"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{open}s32 {ap}_idx = {idx}; {pty} *{ap}_tbl = {tbl}; {pty} *{ap} = &{ap}_tbl[{ap}_idx];"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "table_local_before_indexed_ptr",
+      "max": 8
+    }
+  }
+}
