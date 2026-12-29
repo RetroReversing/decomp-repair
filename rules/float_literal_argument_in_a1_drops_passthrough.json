@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "float_literal_argument_in_a1_drops_passthrough",
+  "description": "A wrapper `f(a, b) { g(a, b, -715.0f); }` whose target loads the float's bits into `$a1` (`lui $a1, 0xC432; ori`): o32 passes an `f32` there only as the second argument, so `b` was never one. It goes from the call, the callee's prototype and the wrapper's signature. KMC GCC 2.7.2: 10 -> 0.",
+  "families": [
+    "float_literal_argument_in_a1_drops_passthrough"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\((?P<a>@PARAM0@),[ \\t]*(?P<b>@PARAM1@),[ \\t]*(?P<k>-?[0-9]+\\.[0-9]*f)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui \\$a1, "
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{b}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{g}({a}, {k});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]+?\\b(?P<g>@SAME:g@)[ \\t]*\\([ \\t]*[\\w \\t*]+?),[ \\t]*(?:s32|u32|M2C_UNK)[ \\t]*,[ \\t]*f32[ \\t]*\\);",
+      "required": true,
+      "replace": "{head}, f32);"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<a>[\\s\\S]*?),[ \\t]*(?:s32|u32)[ \\t]+(?P<b>@SAME:b@)(?![\\s\\S]*\\S)",
+      "required": true,
+      "replace": "{a}"
+    }
+  ],
+  "children": {
+    "all": "float_literal_argument_in_a1_drops_passthrough"
+  }
+}
