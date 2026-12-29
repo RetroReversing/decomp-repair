@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "float_to_byte_member_address_first",
+  "description": "A float converted into a byte member, `p->f = (u8)x;`, written through the member's address taken first: `{ u8 *__at = &p->f; *__at = (u8)x; }`. The float to unsigned conversion branches on 2^31; the target has the member's address formed before that compare (`addiu $a2, $s1, 0x36` ... `sb $v1, 0($a2)`) where the direct store gives `sb $v1, 0x36($s1)`. N64 SN GCC 2.8.1 -G0 -mips3 -O2 -mno-split-addresses, the libultra compact sequence player's voice handler: 310 -> 0.",
+  "families": [
+    "float_to_byte_member_address_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.le.s",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)->(?P<member>@IDENT@)\\s*=\\s*\\(u8\\)\\s*(?P<value>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$s\\d, 0x[0-9a-fA-F]+$"
+        }
+      ],
+      "replace": "{lead}{ u8 *__at = &{obj}->{member}; *__at = (u8){value}; }"
+    }
+  ],
+  "children": {
+    "all": "float_to_byte_member_address_first"
+  }
+}
