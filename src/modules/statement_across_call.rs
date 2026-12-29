@@ -218,6 +218,93 @@ fn move_children(source: &[char], name: &[char], part: &View) -> Out {
     out
 }
 
+/// Two sinks the one-statement move misses: the last statement of a `do { .. } while (0);` wrapper past the call after it
+/// (a scheduling scope an earlier step put there), and a run of loads past the call whose result one of them is taken
+/// from (`a = p->x; b = p->y; v = f(q) - a;` as `v = f(q); a = p->x; b = p->y; v -= a;`), which m2c writes above the call
+/// though the target loads them after it.
+fn after_call_children(source: &[char], name: &[char], part: &View) -> Out {
+    let mut out: Out = vec![];
+    let clean = &part.clean;
+    let text = |a: usize, b: usize| super::csource::strip(slice(clean, a, b)).iter().collect::<String>();
+    let ident = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '_') && !t.starts_with(|c: char| c.is_ascii_digit());
+    let names = |t: &str, v: &str| t.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| w == v);
+    // `x = <a load>;`
+    let load = |t: &str| -> Option<String> {
+        let (lhs, value) = t.strip_suffix(';')?.split_once(" = ")?;
+        let memory = value.contains("M2C_FIELD(") || value.contains("->") || value.starts_with('*');
+        let calls = value.replace("M2C_FIELD(", "");
+        let calls = call_re().search(&cs(&calls), 0).is_some();
+        (ident(lhs) && memory && !calls && !value.contains("++") && !value.contains("--")).then(|| lhs.to_string())
+    };
+    for (lo, hi) in blocks(clean, part.opening + 1, part.end) {
+        let Some(items) = statements(clean, lo, hi) else { return out };
+        for index in 1..items.len() {
+            let (start, end, compound) = items[index];
+            if compound || !has_call(clean, start, end) {
+                continue;
+            }
+            let call = text(start, end);
+            let before = items[index - 1];
+            let wrapper = text(before.0, before.1);
+            if before.2 && wrapper.starts_with("do") && wrapper.split_whitespace().collect::<String>().ends_with("}while(0);") {
+                let open = (before.0..before.1).find(|&i| clean[i] == '{');
+                let close = (before.0..before.1).rev().find(|&i| clean[i] == '}');
+                let inner = open.zip(close).and_then(|(a, b)| statements(clean, a + 1, b));
+                if let Some(&(a, b, nested)) = inner.as_ref().and_then(|i| i.last()) {
+                    let moved = text(a, b);
+                    let lhs = moved.split_once(" = ").map(|x| x.0).unwrap_or("");
+                    if !nested && ident(lhs) && !has_call(clean, a, b) && !names(&call, lhs) {
+                        let mut ins = vec!['\n'];
+                        ins.extend(indent_at(source, start));
+                        ins.extend_from_slice(slice(source, a, b));
+                        let cut = line_span(source, a, b);
+                        out.push((FAMILY_SINK.to_string(), edit(source, &[(cut.0, cut.1, vec![]), (end, end, ins)])));
+                    }
+                }
+            }
+            // The loads just above the call statement.
+            let mut first = index;
+            while first > 0 && !items[first - 1].2 && load(&text(items[first - 1].0, items[first - 1].1)).is_some() {
+                first -= 1;
+            }
+            // A load the call reads stays above it, with those before it.
+            let read: String = call.split_once(" = ").map_or(call.clone(), |x| x.1.to_string());
+            let passed = read.rsplit_once(") ").map_or(read.as_str(), |x| x.0);
+            while first < index && load(&text(items[first].0, items[first].1)).is_some_and(|l| names(passed, &l)) {
+                first += 1;
+            }
+            if first == index {
+                continue;
+            }
+            let loaded: Vec<String> = items[first..index].iter().filter_map(|i| load(&text(i.0, i.1))).collect();
+            // `v = f(..) - x;` with `x` one of the loads is split.
+            let split = call.strip_suffix(';').and_then(|c| {
+                let (lhs, value) = c.split_once(" = ")?;
+                let (rest, x) = value.rsplit_once(' ')?;
+                let (rest, op) = rest.rsplit_once(' ')?;
+                (ident(lhs) && matches!(op, "-" | "+") && rest.ends_with(')') && loaded.iter().any(|l| l == x))
+                    .then(|| (format!("{lhs} = {rest};"), format!("{lhs} {op}= {x};")))
+            });
+            let (head, tail) = match &split {
+                Some((head, tail)) => (head.clone(), Some(tail.clone())),
+                None => (call.clone(), None),
+            };
+            let args = head.split_once(" = ").map_or(head.as_str(), |x| x.1);
+            if loaded.iter().any(|l| names(args, l)) || head.split_once(" = ").is_some_and(|x| loaded.iter().any(|l| l == x.0)) {
+                continue;
+            }
+            let indent: String = indent_at(source, start).iter().collect();
+            let mut block = vec![format!("{}", head)];
+            block.extend(items[first..index].iter().map(|i| slice(source, i.0, i.1).iter().collect::<String>()));
+            block.extend(tail);
+            let joined = block.join(&format!("\n{indent}"));
+            out.push((FAMILY_SINK.to_string(), edit(source, &[(items[first].0, end, cs(&joined))])));
+        }
+    }
+    out.retain(|(_, child)| view(child, name).is_some());
+    out
+}
+
 fn condition_children(source: &[char], name: &[char], part: &View, header: &[char]) -> R<Out> {
     let mut out: Out = vec![];
     let clean = &part.clean;
@@ -289,6 +376,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Out> {
     }
     let mut out = condition_children(source, name, &part, header)?;
     if re(r"\bgoto\b").search(body, 0).is_none() {
+        out.extend(after_call_children(source, name, &part));
         out.extend(move_children(source, name, &part));
     }
     let mut seen: Out = vec![];
@@ -312,5 +400,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1]), &header).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod after_call_tests {
+    use super::*;
+
+    fn sinks(src: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &[]).unwrap().iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn sinks_out_of_a_wrapper_and_splits_the_subtraction() {
+        let out = sinks("void f(void) {\n    s32 v;\n    do {\n    D = 0;\n    v = 8;\n    } while (0);\n    g();\n    h(v);\n}\n");
+        assert!(out.iter().any(|t| t.contains("g();\n    v = 8;")), "{out:?}");
+        let out = sinks("void f(S *p) {\n    s32 a;\n    s32 b;\n    s32 v;\n    a = p->x;\n    b = p->y;\n    v = g(p->z) - a;\n    h(v, b);\n}\n");
+        assert!(out.iter().any(|t| t.contains("v = g(p->z);\n    a = p->x;\n    b = p->y;\n    v -= a;")), "{out:?}");
     }
 }
