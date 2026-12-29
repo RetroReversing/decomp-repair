@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "id": "sum_of_squares_one_difference",
+  "description": "Two locals that each hold one term of a sum of squares (`dx = a; dz = b; f(dx * dx + dz * dz)`) written as one local used twice, the first square staged: the target's registers for the two `mult`s come out in the other order (KMC GCC 2.7.2 -O2: 25 -> 0). Both locals are the same 32-bit integer or f32 type and neither is read afterwards.",
+  "families": [
+    "sum_of_squares_one_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "multu",
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<a>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<z>@IDENT@)\\s*=\\s*(?P<b>[^;{}\\n]+?)\\s*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<pre>(?:(?!\\b(?P=x)\\b|\\b(?P=z)\\b)[^;{}\\n])*?)\\b(?P=x)\\s*\\*\\s*(?P=x)\\s*\\+\\s*(?P=z)\\s*\\*\\s*(?P=z)\\b(?P<post>(?:(?!\\b(?P=x)\\b|\\b(?P=z)\\b)[^;{}\\n])*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "z",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "never_read_after": "x"
+        },
+        {
+          "never_read_after": "z"
+        }
+      ],
+      "replace": "{lead}{x} = {a};\n{lead}__square = {x} * {x};\n{lead}{x} = {b};\n{lead2}{pre}__square + {x} * {x}{post}",
+      "declare": "s32 __square;",
+      "drop_unused": [
+        "z"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<a>[^;{}\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<z>@IDENT@)\\s*=\\s*(?P<b>[^;{}\\n]+?)\\s*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<pre>(?:(?!\\b(?P=x)\\b|\\b(?P=z)\\b)[^;{}\\n])*?)\\b(?P=x)\\s*\\*\\s*(?P=x)\\s*\\+\\s*(?P=z)\\s*\\*\\s*(?P=z)\\b(?P<post>(?:(?!\\b(?P=x)\\b|\\b(?P=z)\\b)[^;{}\\n])*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "z",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "never_read_after": "x"
+        },
+        {
+          "never_read_after": "z"
+        }
+      ],
+      "replace": "{lead}{x} = {a};\n{lead}__square = {x} * {x};\n{lead}{x} = {b};\n{lead2}{pre}__square + {x} * {x}{post}",
+      "declare": "f32 __square;",
+      "drop_unused": [
+        "z"
+      ]
+    }
+  ],
+  "children": {
+    "all": "sum_of_squares_one_difference"
+  }
+}
