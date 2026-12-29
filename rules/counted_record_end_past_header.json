@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "counted_record_end_past_header",
+  "families": ["counted_record_end_past_header"],
+  "archs": ["mips"],
+  "order": 63,
+  "description": "The end of a counted list behind a header, taken as a member of the record at the header's own count, `end = &p[p->n].m;`, as the layout repair types m2c's `p + ((p->n * 0x10) + 8)` when the header and the elements are read as one record type. GCC adds the scaled count to the base first and the member's offset last; the target adds the offset to the scaled count and then the base. Written as a step from the first element, `(T *) &p->m + p->n`: the same address, the offset with the count.",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<end>@IDENT@) = (?:\\(void \\*\\) ?)?&(?P<p>@IDENT@)\\[(?P=p)->(?P<n>@IDENT@)\\]\\.(?P<m>@IDENT@);",
+      "where": [
+        {"declared_as": {"group": "p", "type": "(?P<rec>\\w+) \\*"}},
+        {"asm_matches": "^addiu (?P<off>\\$\\w+), (?P=off), (?:0x)?[0-9A-Fa-f]+\\naddu \\$\\w+, \\$\\w+, (?P=off)$"}
+      ],
+      "replace": "{lead}{end} = (void *) (({type_of:rec} *) &{p}->{m} + {p}->{n});"
+    }
+  ],
+  "children": {"all": "counted_record_end_past_header"}
+}
