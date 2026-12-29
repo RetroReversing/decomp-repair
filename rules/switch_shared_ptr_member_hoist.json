@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "switch_shared_ptr_member_hoist",
+  "description": "A pointer member read in two arms of a switch (`switch (x) { case A: ... p->sub->f ... case B: ... p->sub->g ... }`), hoisted into a block-local `__typeof__(p->sub)` variable immediately before the `switch` and read through it in both arms. Under KMC GCC 2.7.2 (`-O2`), without the local GCC reloads `p->sub` inside each arm instead of loading it once right after the switch subject load. Case: tarzan `tickEnemyPatrol` (`func_801BD014`, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 110 insns): 1250 -> 930 alone, 320 -> 0 with `switch` arm order (`case 0x105` before `case 8`).",
+  "families": [
+    "switch_shared_ptr_member_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>switch \\([^\\n{]+\\) \\{)(?P<p1>[\\s\\S]*?)\\b(?P<base>@IDENT@)->(?P<ptr>@IDENT@)->(?P<f1>@IDENT@)(?P<p2>[\\s\\S]*?\\bcase\\b[\\s\\S]*?)\\b(?P=base)->(?P=ptr)->(?P<f2>@IDENT@)(?P<p3>[\\s\\S]*?\\n(?P=lead)\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "p1",
+            "word": "switch"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "p1",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "p2",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "p3",
+            "word": "{ptr}"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__({base}->{ptr}) __repair_sub = {base}->{ptr};\n{lead}    {head}{p1}__repair_sub->{f1}{p2}__repair_sub->{f2}{p3}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "switch_shared_ptr_member_hoist"
+  }
+}
