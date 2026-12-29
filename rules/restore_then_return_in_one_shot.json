@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "restore_then_return_in_one_shot",
+  "description": "A guard arm that puts a saved value back and returns the result (`*flag = saved; return result;`) from a macro with a do-while(0): the returns inside `do { return result; } while (0);` count twice for KMC/SN GCC's register allocation, so the result local outranks a longer-lived one for its saved register.",
+  "families": [
+    "restore_then_return_in_one_shot",
+    "restore_then_return_in_one_shot_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<restore>[ \\t]*\\*?@IDENT@(?:->@IDENT@)?[ \\t]*=[ \\t]*@IDENT@;[ \\t]*\\n)(?P<lead>[ \\t]*)return[ \\t]+(?P<result>@IDENT@);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "result",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{restore}{lead}do {\n{lead}    return {result};\n{lead}} while (0);"
+    }
+  ],
+  "children": {
+    "all": "restore_then_return_in_one_shot",
+    "each": {
+      "family": "restore_then_return_in_one_shot_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
