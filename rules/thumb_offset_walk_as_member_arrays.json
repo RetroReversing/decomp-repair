@@ -1,0 +1,51 @@
+{
+ "schema": 1,
+ "id": "thumb_offset_walk_as_member_arrays",
+ "description": "A counted loop over a record's slots that m2c drafts with a byte offset beside the counter (`p = G + off; ..; r = G + 0x10 + (i * 4); *r |= K; .. off += 0x24; i += 1; } while (i <= 2);`): both are member arrays of the record, `G->slots[i]` and `G->words[i]`. Written as sums agbcc strength-reduces the word's address too and counts the loop down; as member arrays it keeps `lsls rN, rI, #2` and the counter, and makes the offset itself. A GBA sound driver's fade update (112 instructions, old_agbcc -mthumb-interwork -O2): 3320 -> 1970 after thumb_step_toward_limit_static_inline, 0 with a while loop and the global by name.",
+ "families": [
+  "thumb_offset_walk_as_member_arrays"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 93,
+ "gate": [
+  {
+   "asm_has": [
+    "lsls"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*(?P<o>@IDENT@) = (?P<so>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*do \\{\\n[ \\t]*(?P<p>@IDENT@) = (?P<g>\\*\\(void \\*\\*\\)0x[0-9A-Fa-f]{8}|@IDENT@|\\(\\w+ \\*\\) ?@IDENT@) \\+ (?P=o);\\n(?P<mid>[\\s\\S]*?\\n)(?P<l2>[ \\t]*)(?P<r>@IDENT@) = (?P=g) \\+ (?P<fo>(?:0x[0-9A-Fa-f]+|\\d+)) \\+ \\((?P=i) \\* 4\\);\\n[ \\t]*\\*(?P=r) (?P<op>[|&^+-]?=) (?P<v>[^;\\n]+);\\n(?P<tail>[^{}]*\\}\\n)[ \\t]*(?P=o) \\+= (?P<st>(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*\\} while \\((?P=i) <= (?P<n>(?:0x[0-9A-Fa-f]+|\\d+))\\);",
+   "where": [
+    {
+     "group_compares": {
+      "group": "so",
+      "op": ">",
+      "than": "fo"
+     }
+    },
+    {
+     "declared_as": {
+      "group": "r",
+      "type": "(?P<rt>[su]32) \\*"
+     }
+    },
+    {
+     "asm_matches": "^adds r\\d+, (?:r\\d+, )?#(?:{st}|0x{=st:x})$"
+    }
+   ],
+   "replace": "{lead}{i} = 0;\n{lead}do {\n{lead}    {p} = ((SlotWalk_{so} *) ({g}))->slots[{i}];\n{mid}{l2}((SlotWalk_{so} *) ({g}))->words[{i}] {op} {v};\n{tail}{lead}    {i} += 1;\n{lead}} while ({i} <= {n});",
+   "drop_unused": [
+    "o",
+    "r"
+   ],
+   "declare_above": "typedef struct { u8 pad0[{fo}]; {type_of:rt} words[({so} - {fo}) / 4]; u8 slots[{n} + 1][{st}]; } SlotWalk_{so};"
+  }
+ ],
+ "children": {
+  "all": "thumb_offset_walk_as_member_arrays"
+ }
+}

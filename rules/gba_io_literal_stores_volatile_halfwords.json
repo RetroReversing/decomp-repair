@@ -1,0 +1,127 @@
+{
+ "schema": 1,
+ "id": "gba_io_literal_stores_volatile_halfwords",
+ "description": "A run of GBA I/O register stores (sound set-up: 0x04000060..0x04000084 and the wave RAM loops) as m2c drafts it: plain `s16` stores through literals, `M2C_FIELD(0x04000062, s16 *, 2)`, a stepped `temp = 0x04000062 + 2` base and count-down clearing loops whose pointer it scales twice. The game wrote each register by its own address through `volatile u16 *`: then agbcc builds a halfword constant in one register and copies it (`movs r3, #0x80; lsls r3, r3, #8; adds r1, r3, #0`), and reload turns neighbouring addresses into `adds r0, #2` steps by itself. All in one child, since a mixed one keeps the base local. A 74-instruction sound initialiser: m2c's draft 4180 -> 0 under old_agbcc and under agbcc -fprologue-bugfix (-mthumb-interwork -O2).",
+ "families": [
+  "gba_io_literal_stores_volatile_halfwords"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 94,
+ "gate": [
+  {
+   "asm_has": [
+    "strh"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = \\((?:void|[su]16) \\*\\)(?P<a>0x0400[0-9A-Fa-f]{4}) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?)[ \\t]*(?P<n>@IDENT@) = (?P<c>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*do \\{\\n[ \\t]*\\*(?P=p) = (?P<v>[^;=\\n]+);\\n[ \\t]*(?P=p) \\+= 2;\\n[ \\t]*(?P=n) -= 1;\\n[ \\t]*\\} while \\((?P=n) >= 0\\);",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "[su]16 \\*"
+     }
+    },
+    {
+     "declared_type": {
+      "group": "n",
+      "kind": "integer"
+     }
+    },
+    {
+     "asm_matches": "^strh (?P<z>r\\d+), \\[(?P<q>r\\d+)(?:, #(?:0x)?0+)?\\]\\nadds (?P=q), (?:(?P=q), )?#(?:0x0?)?2\\nsubs"
+    }
+   ],
+   "replace": "{lead}{p} = (volatile u16 *)0x{=hex(a) + k:08X};\n{mid}{lead}for ({n} = 0; {n} < {=c + 1}; {n}++) {\n{lead}    *{p}++ = {v};\n{lead}}",
+   "substitute": [
+    {
+     "region": "before",
+     "match": "^(?P<ind>[ \\t]*)[su]16 \\*(?={p};)",
+     "replace": "{ind}volatile u16 *",
+     "optional": true
+    }
+   ]
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = \\([su]16 \\*\\)(?P<a>0x0400[0-9A-Fa-f]{4}) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n(?P<mid>(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?)[ \\t]*(?P<n>@IDENT@) = (?P<c>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*do \\{\\n[ \\t]*\\*(?P=p) = (?P<v>[^;=\\n]+);\\n[ \\t]*(?P=p) \\+= 1;\\n[ \\t]*(?P=n) -= 1;\\n[ \\t]*\\} while \\((?P=n) >= 0\\);",
+   "where": [
+    {
+     "declared_as": {
+      "group": "p",
+      "type": "[su]16 \\*"
+     }
+    },
+    {
+     "declared_type": {
+      "group": "n",
+      "kind": "integer"
+     }
+    },
+    {
+     "asm_matches": "^strh (?P<z>r\\d+), \\[(?P<q>r\\d+)(?:, #(?:0x)?0+)?\\]\\nadds (?P=q), (?:(?P=q), )?#(?:0x0?)?2\\nsubs"
+    }
+   ],
+   "replace": "{lead}{p} = (volatile u16 *)0x{=hex(a) + k * 2:08X};\n{mid}{lead}for ({n} = 0; {n} < {=c + 1}; {n}++) {\n{lead}    *{p}++ = {v};\n{lead}}",
+   "substitute": [
+    {
+     "region": "before",
+     "match": "^(?P<ind>[ \\t]*)[su]16 \\*(?={p};)",
+     "replace": "{ind}volatile u16 *",
+     "optional": true
+    }
+   ]
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = \\(void \\*\\)(?P<a>0x0400[0-9A-Fa-f]{4}) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);\\n",
+   "replace": "",
+   "substitute": [
+    {
+     "region": "after",
+     "match": "M2C_FIELD\\({t}, [su]16 \\*, (?P<o>0x[0-9A-Fa-f]+|\\d+)\\)(?= = )",
+     "replace": "*(volatile u16 *)0x{=hex(a) + k + o:08X}",
+     "optional": true
+    },
+    {
+     "region": "after",
+     "match": "M2C_FIELD\\(\\({t} \\+ (?P<j>0x[0-9A-Fa-f]+|\\d+)\\), [su]16 \\*, (?P<o2>0x[0-9A-Fa-f]+|\\d+)\\)(?= = )",
+     "replace": "*(volatile u16 *)0x{=hex(a) + k + j + o2:08X}",
+     "optional": true
+    }
+   ],
+   "drop_unused": [
+    "t"
+   ],
+   "must_vanish": [
+    "t"
+   ]
+  },
+  {
+   "match": "M2C_FIELD\\(\\(void \\*\\)(?P<a>0x0400[0-9A-Fa-f]{4}), [su]16 \\*, (?P<k>0x[0-9A-Fa-f]+|\\d+)\\)(?= = )",
+   "replace": "*(volatile u16 *)0x{=hex(a) + k:08X}"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)\\*\\([su]32 \\*\\)(?P<a>0x0400[0-9A-Fa-f]{4}) = (?P<v>0x[0-9A-Fa-f]{1,4});",
+   "replace": "{lead}*(volatile u16 *){a} = {v};",
+   "where": [
+    {
+     "asm_matches": "^ldr (?P<b>r\\d+), [^\\n]*{a}\\nldr (?P<c>r\\d+), [^\\n]*\\n(?:adds (?P<d>r\\d+), (?P=c), #(?:0x)?0+\\n)?strh r\\d+, \\[(?P=b)"
+    }
+   ]
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)\\*\\([su]16 \\*\\)(?P<a>0x0400[0-9A-Fa-f]{4}) = ",
+   "replace": "{lead}*(volatile u16 *){a} = "
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)\\*\\([su]32 \\*\\)(?P<a>0x0400[0-9A-Fa-f]{4}) = ",
+   "replace": "{lead}*(volatile u32 *){a} = "
+  }
+ ],
+ "children": {
+  "all": "gba_io_literal_stores_volatile_halfwords"
+ }
+}
