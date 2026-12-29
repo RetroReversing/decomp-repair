@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "void_early_return_before_goto_tail",
+  "description": "In a void function's nested `if` arm followed by `goto <label>;` (either directly or after the arm's remaining statements), drop a spurious bare `return;` so control flows to the shared tail block instead of the epilogue: `if (c) { A; return; } goto L;` -> `if (c) { A; } goto L;`, and `if (c) { A; return; } B; goto L;` -> `if (c) { A; } else { B; } goto L;`.",
+  "families": [
+    "void_early_return_before_goto_tail",
+    "void_early_return_before_goto_tail_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 89,
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{(?P<then>[^{}]*?)\\s*\\n[ \\t]*return;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)(?P<gap>\\s*\\n[ \\t]*goto\\s+@IDENT@;)",
+      "replace": "{lead}if {cond} {{then}\n{lead}}{gap}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{(?P<then>[^{}]*?)\\s*\\n[ \\t]*return;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)\\n(?P<rest>[^{}]+?\\n)(?P<after>[ \\t]*goto\\s+@IDENT@;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}if {cond} {{then}\n{lead}} else {\n{rest}{lead}}\n{after}"
+    }
+  ],
+  "children": {
+    "all": "void_early_return_before_goto_tail",
+    "each": {
+      "family": "void_early_return_before_goto_tail_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
