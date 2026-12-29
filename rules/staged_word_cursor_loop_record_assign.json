@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "id": "staged_word_cursor_loop_record_assign",
+  "description": "GCC's block move (movstrsi) of a word-aligned record written back from the target's code as a loop over two word cursors with all four words staged in locals, `src = A; dst = (s32 *) B; do { w0 = src[0]; .. w3 = src[3]; dst[0] = w0; .. dst[3] = w3; src += 4; dst += 4; } while (src != A + 0x10); w0 = src[0]; w1 = src[1]; dst[0] = w0; dst[1] = w1;` (up to three words left over): the one record assignment it was. expand_block_move takes the cursors, the end and the four words from its own hard and pseudo registers, which no spelling of the loop does. Two copies in the arms of an if are rewritten together. Case: a 102-instruction N64 record duplicator (KMC GCC 2.7.2 -O2) that agents had chased under -O1; first of three steps to an exact match, with guarded_byte_offset_beside_counter_row_for and constant_init_into_both_arms.",
+  "families": [
+    "staged_word_cursor_loop_record_assign",
+    "staged_word_cursor_loop_record_assign_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<from>@IDENT@);\\s*(?P<d>@IDENT@) = (?:\\([^();\\n]*\\)\\s*)?(?P<to>@IDENT@);\\s*do \\{\\s*(?P<w0>@IDENT@) = (?P=s)\\[0\\];\\s*(?P<w1>@IDENT@) = (?P=s)\\[1\\];\\s*(?P<w2>@IDENT@) = (?P=s)\\[2\\];\\s*(?P<w3>@IDENT@) = (?P=s)\\[3\\];\\s*(?P=d)\\[0\\] = (?P=w0);\\s*(?P=d)\\[1\\] = (?P=w1);\\s*(?P=d)\\[2\\] = (?P=w2);\\s*(?P=d)\\[3\\] = (?P=w3);\\s*(?:(?P=s) \\+= 4;\\s*(?P=d) \\+= 4;|(?P=d) \\+= 4;\\s*(?P=s) \\+= 4;)\\s*\\} while \\((?P=s) != \\(?(?P=from) \\+ (?P<end>0x[0-9A-Fa-f]+|[0-9]+)\\)?\\);\\s*(?P=w0) = (?P=s)\\[0\\];\\s*(?P=w1) = (?P=s)\\[1\\];\\s*(?P=w2) = (?P=s)\\[2\\];\\s*(?P=d)\\[0\\] = (?P=w0);\\s*(?P=d)\\[1\\] = (?P=w1);\\s*(?P=d)\\[2\\] = (?P=w2);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "from",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        },
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[{=end + 3}]; } StagedCopy{=end + 3}_Rec;",
+      "replace": "{lead}*(StagedCopy{=end + 3}_Rec *) {to} = *(StagedCopy{=end + 3}_Rec *) {from};",
+      "drop_unused": [
+        "s",
+        "d",
+        "w0",
+        "w1",
+        "w2",
+        "w3"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<from>@IDENT@);\\s*(?P<d>@IDENT@) = (?:\\([^();\\n]*\\)\\s*)?(?P<to>@IDENT@);\\s*do \\{\\s*(?P<w0>@IDENT@) = (?P=s)\\[0\\];\\s*(?P<w1>@IDENT@) = (?P=s)\\[1\\];\\s*(?P<w2>@IDENT@) = (?P=s)\\[2\\];\\s*(?P<w3>@IDENT@) = (?P=s)\\[3\\];\\s*(?P=d)\\[0\\] = (?P=w0);\\s*(?P=d)\\[1\\] = (?P=w1);\\s*(?P=d)\\[2\\] = (?P=w2);\\s*(?P=d)\\[3\\] = (?P=w3);\\s*(?:(?P=s) \\+= 4;\\s*(?P=d) \\+= 4;|(?P=d) \\+= 4;\\s*(?P=s) \\+= 4;)\\s*\\} while \\((?P=s) != \\(?(?P=from) \\+ (?P<end>0x[0-9A-Fa-f]+|[0-9]+)\\)?\\);\\s*(?P=w0) = (?P=s)\\[0\\];\\s*(?P=w1) = (?P=s)\\[1\\];\\s*(?P=d)\\[0\\] = (?P=w0);\\s*(?P=d)\\[1\\] = (?P=w1);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "from",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        },
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[{=end + 2}]; } StagedCopy{=end + 2}_Rec;",
+      "replace": "{lead}*(StagedCopy{=end + 2}_Rec *) {to} = *(StagedCopy{=end + 2}_Rec *) {from};",
+      "drop_unused": [
+        "s",
+        "d",
+        "w0",
+        "w1",
+        "w2",
+        "w3"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<from>@IDENT@);\\s*(?P<d>@IDENT@) = (?:\\([^();\\n]*\\)\\s*)?(?P<to>@IDENT@);\\s*do \\{\\s*(?P<w0>@IDENT@) = (?P=s)\\[0\\];\\s*(?P<w1>@IDENT@) = (?P=s)\\[1\\];\\s*(?P<w2>@IDENT@) = (?P=s)\\[2\\];\\s*(?P<w3>@IDENT@) = (?P=s)\\[3\\];\\s*(?P=d)\\[0\\] = (?P=w0);\\s*(?P=d)\\[1\\] = (?P=w1);\\s*(?P=d)\\[2\\] = (?P=w2);\\s*(?P=d)\\[3\\] = (?P=w3);\\s*(?:(?P=s) \\+= 4;\\s*(?P=d) \\+= 4;|(?P=d) \\+= 4;\\s*(?P=s) \\+= 4;)\\s*\\} while \\((?P=s) != \\(?(?P=from) \\+ (?P<end>0x[0-9A-Fa-f]+|[0-9]+)\\)?\\);\\s*(?P=w0) = (?P=s)\\[0\\];\\s*(?P=d)\\[0\\] = (?P=w0);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "from",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        },
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[{=end + 1}]; } StagedCopy{=end + 1}_Rec;",
+      "replace": "{lead}*(StagedCopy{=end + 1}_Rec *) {to} = *(StagedCopy{=end + 1}_Rec *) {from};",
+      "drop_unused": [
+        "s",
+        "d",
+        "w0",
+        "w1",
+        "w2",
+        "w3"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<s>@IDENT@) = (?P<from>@IDENT@);\\s*(?P<d>@IDENT@) = (?:\\([^();\\n]*\\)\\s*)?(?P<to>@IDENT@);\\s*do \\{\\s*(?P<w0>@IDENT@) = (?P=s)\\[0\\];\\s*(?P<w1>@IDENT@) = (?P=s)\\[1\\];\\s*(?P<w2>@IDENT@) = (?P=s)\\[2\\];\\s*(?P<w3>@IDENT@) = (?P=s)\\[3\\];\\s*(?P=d)\\[0\\] = (?P=w0);\\s*(?P=d)\\[1\\] = (?P=w1);\\s*(?P=d)\\[2\\] = (?P=w2);\\s*(?P=d)\\[3\\] = (?P=w3);\\s*(?:(?P=s) \\+= 4;\\s*(?P=d) \\+= 4;|(?P=d) \\+= 4;\\s*(?P=s) \\+= 4;)\\s*\\} while \\((?P=s) != \\(?(?P=from) \\+ (?P<end>0x[0-9A-Fa-f]+|[0-9]+)\\)?\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "from",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "(?:s32|u32|int) \\*"
+          }
+        },
+        {
+          "never_read_after": "s"
+        },
+        {
+          "never_read_after": "d"
+        }
+      ],
+      "declare_above": "typedef struct { s32 w[{=end + 0}]; } StagedCopy{=end + 0}_Rec;",
+      "replace": "{lead}*(StagedCopy{=end + 0}_Rec *) {to} = *(StagedCopy{=end + 0}_Rec *) {from};",
+      "drop_unused": [
+        "s",
+        "d",
+        "w0",
+        "w1",
+        "w2",
+        "w3"
+      ]
+    }
+  ],
+  "children": {
+    "all": "staged_word_cursor_loop_record_assign",
+    "each": {
+      "family": "staged_word_cursor_loop_record_assign_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

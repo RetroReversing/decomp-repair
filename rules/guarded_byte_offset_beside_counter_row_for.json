@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "guarded_byte_offset_beside_counter_row_for",
+  "description": "A guarded do-while that counts `i` and steps a byte offset beside it, `if (N > 0) { i = 0; off = 0; do { .. (M2C_FIELD(p, u8 **, 0xC) + off)[2] .. i += 1; off += 2; } while (i < N); }`, as the counted loop over byte rows it was: `for (i = 0; i < N; i += 1) { .. M2C_FIELD(p, ByteRows2 **, 0xC)->row[i][0] .. }`, a table of K-byte rows behind a K-byte header. The offset is loop.c's own reduction of the row index: as a source variable it is set before the counter's register is, and the 8 bytes of frame the reduced index leaves are missing, which swaps the saved registers too. A row pointer read twice (`q = M2C_FIELD(p, u8 **, 0xC) + off; a = q[2]; b = q[3];`) is written out in the same child, since the loop only reduces the plain index. Case: a 102-instruction N64 record duplicator (KMC GCC 2.7.2 -O2), after staged_word_cursor_loop_record_assign.",
+  "families": [
+    "guarded_byte_offset_beside_counter_row_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<bound>[^;{}\\n]+?) > 0\\) \\{\\s*(?:(?P<i>@IDENT@) = 0;\\s*(?P<off>@IDENT@) = 0;)\\s*do \\{(?P<body>@BODY@)(?P=i)(?: \\+= 1|\\+\\+);\\s*(?P=off) \\+= (?P<step>[2-9]|1[0-9]);\\s*\\} while \\((?P=i) < (?P=bound)\\);\\s*\\}",
+      "where": [
+        {
+          "never_read_after": "off"
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?P<q>@IDENT@) = M2C_FIELD\\((?P<o1>@IDENT@), u8 \\*\\*, (?P<m1>0x[0-9A-Fa-f]+|[0-9]+)\\) \\+ {off};\\s*(?P<a>@IDENT@) = (?P=q)\\[(?P<k1>[0-9]+)\\];(?P<gap>\\s*)(?P<b>@IDENT@) = (?P=q)\\[(?P<k2>[0-9]+)\\];",
+          "replace": "{a} = M2C_FIELD({o1}, ByteRows{step} **, {m1})->row[{i}][{=k1 - step}];{gap}{b} = M2C_FIELD({o1}, ByteRows{step} **, {m1})->row[{i}][{=k2 - step}];",
+          "optional": true
+        },
+        {
+          "group": "body",
+          "match": "\\(M2C_FIELD\\((?P<o3>@IDENT@), u8 \\*\\*, (?P<m3>0x[0-9A-Fa-f]+|[0-9]+)\\) \\+ {off}\\)\\[(?P<k3>[0-9]+)\\]",
+          "replace": "M2C_FIELD({o3}, ByteRows{step} **, {m3})->row[{i}][{=k3 - step}]"
+        }
+      ],
+      "must_vanish": [
+        "off"
+      ],
+      "drop_unused": [
+        "off"
+      ],
+      "declare_above": "typedef struct { u8 head[{step}]; u8 row[1][{step}]; } ByteRows{step};",
+      "replace": "{lead}for ({i} = 0; {i} < {bound}; {i} += 1) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_byte_offset_beside_counter_row_for"
+  }
+}
