@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "delay_slot_stack_buffer_second_argument",
+  "description": "A one-argument call whose delay slot sets `$a1` to a stack buffer (`jal F; addiu $a1, $sp, 0x10`): the draft lost the second argument. The buffer `spNN` is passed and the callee's prototype takes a `void *`. KMC GCC 2.7.2: 200 -> 0.",
+  "families": [
+    "delay_slot_stack_buffer_second_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^(),;\\n]+)\\);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\naddiu \\$a1, \\$sp, 0x(?P<k>[0-9A-F]+)$"
+        }
+      ],
+      "replace": "{lead}{f}({a}, sp{asm:k});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*(?:extern[ \\t]+)?[\\w \\t*]+?\\b(?P<f>@SAME:f@)[ \\t]*\\((?P<t>[^(),\\n]+))\\);",
+      "required": true,
+      "replace": "{head}, void *);"
+    }
+  ],
+  "children": {
+    "all": "delay_slot_stack_buffer_second_argument"
+  }
+}
