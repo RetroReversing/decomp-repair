@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "counted_for_nonzero_count_guard",
+  "description": "A counted `for (i = 0; i < n; i++)` put inside `if (n != 0)`: the target tests the count with `beqz`/`beql` and then again with `blez`, where a bare `for` gives only the `blez`. Only where the loop stands in no other loop and the counter is not read after it, so the skipped `i = 0` changes nothing. KMC GCC 2.7.2: 480 -> 100, then two local merges -> 0.",
+  "families": [
+    "counted_for_nonzero_count_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "blez",
+        "blezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*(?P=i)[ \\t]*<[ \\t]*(?P<n>@IDENT@)[ \\t]*;(?P<step>[^;{}()]*)\\)[ \\t]*\\{(?P<body>@BODY@)\\}(?![\\s\\S]*?(?<![\\w.>])(?P=i)\\b(?![ \\t]*=(?!=)))",
+      "where": [
+        {
+          "asm_matches": "^beq(?:z)?l? (?P<r>\\$\\w+), [^\\n]*\\n[^\\n]*\\nblezl? (?P=r), "
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "replace": "{lead}if ({n} != 0) {\n{lead}for ({i} = 0; {i} < {n};{step}) {\n{body}\n}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "counted_for_nonzero_count_guard",
+    "each": {
+      "family": "counted_for_nonzero_count_guard",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

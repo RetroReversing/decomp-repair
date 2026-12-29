@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "switch_break_tail_into_guarded_arms",
+  "description": "A `switch` whose arms leave with `break`, some of them guarded (`if (c) { break; } return 1;`), and whose `default` returns, followed by a shared tail and `return k;`: the tail and its return written at each `break`, the shape cross-jumping merges back. Same program: every way out of the switch is a `break` or a `return`. KMC GCC 2.7.2: 1020 -> 0.",
+  "families": [
+    "switch_break_tail_into_guarded_arms"
+  ],
+  "archs": [
+    "mips",
+    "ppc",
+    "arm",
+    "x86"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "(?P<close>^[ \\t]*default:[ \\t]*\\n[ \\t]*return\\b[^;{}]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n)(?P<tail>(?:(?!\\b(?:return|break|continue|goto|case)\\b)[^{}])+?;[ \\t]*\\n)(?P<ret>[ \\t]*return[ \\t]+(?P<k>[^;{}]+);[ \\t]*\\n)(?=\\}[ \\t]*$)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|goto)\\b|\\bswitch\\b[\\s\\S]*\\bswitch\\b"
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\bif[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*break;"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "(?m)^[ \\t]*break;[ \\t]*\\n(?P<cl>[ \\t]*\\}[ \\t]*\\n[ \\t]*return[ \\t]+{k};)",
+          "replace": "{tail}{cl}" },
+        {
+          "region": "before",
+          "match": "(?m)^(?P<in>[ \\t]*)break;",
+          "replace": "{in}{\n{tail}{ret}{in}}",
+          "optional": true
+        }
+      ],
+      "replace": "{close}"
+    }
+  ],
+  "children": {
+    "all": "switch_break_tail_into_guarded_arms"
+  }
+}
