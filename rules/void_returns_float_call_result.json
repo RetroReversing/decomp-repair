@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "void_returns_float_call_result",
+  "description": "A void draft that keeps a float call's result in a local and multiplies by it: the function returns that float (`f32`, `return s;` at the end), though no caller reads it. The return keeps $f0 wanted to the exit, so the values loaded after the call take $f2, $f4 and $f6 where ours reuses $f0 (register rows only). Only when the target loads float temporaries after the call and never writes $fv0 again. Case: a 43-instruction N64 scaled vector add (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -g): 45 -> 0.",
+  "families": [
+    "void_returns_float_call_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "(?P<set>\\b(?P<s>@IDENT@) = (?!M2C_)(?P<g>@IDENT@)\\([^;{}]*\\);)(?P<rest>(?:(?!\\breturn\\b)[\\s\\S])*?)\\n\\}\\s*\\Z",
+      "where": [
+        {
+          "declared_as": {
+            "group": "s",
+            "type": "f32"
+          }
+        },
+        {
+          "asm_matches": "^jal {g}\\n(?![\\s\\S]*?(?:^jal |^(?:lwc1|add\\.s|sub\\.s|mul\\.s|div\\.s|mov\\.s|neg\\.s|sqrt\\.s|cvt\\.s\\.[wd]) \\$fv0\\b|^mtc1 \\$\\w+, \\$fv0\\b))(?=[\\s\\S]*?^lwc1 \\$f[tv])"
+        }
+      ],
+      "replace": "{set}{rest}\n    return {s};\n}\n"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)",
+      "replace": "f32"
+    }
+  ],
+  "children": {
+    "all": "void_returns_float_call_result",
+    "require_all_sites": true
+  }
+}
