@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "kmc_masked_cmp_assign_in_condition",
-  "description": "A local constant assigned before a masked halfword global compare (`m = K; if ((G & 0xFFFF) != m)`) written inside the condition (`if (G != (m = K))`). On KMC GCC 2.7.2, moving the assignment into the compare stops combine from dropping the zero_extendhisi2 (`andi $v0, $v1, 0xffff`). Case: a 227-instruction N64 actor update (gcc-2.7.2-kmc -O2), 1010 -> 910 alone (and 710 -> 610 combined with widening the loop's s16 angle counter to s32).",
+  "description": "A local constant assigned before a halfword compare (`m = K; if ((G & 0xFFFF) != m)`, `m = K; if (g != m)`, or `T m = K; if (g != m)`) written inside the condition (`if (G != (m = K))`). On KMC GCC 2.7.2, moving the assignment into the compare stops combine from dropping the zero_extendhisi2 (`andi $v0, $v1, 0xffff`). Cases: a 227-instruction N64 actor update (gcc-2.7.2-kmc -O2), 1010 -> 910 alone (and 710 -> 610 combined with widening the loop's s16 angle counter to s32); tarzan `func_8019AED4` (132 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 105 -> 0.",
   "families": [
     "kmc_masked_cmp_assign_in_condition"
   ],
@@ -39,6 +39,40 @@
         }
       ],
       "replace": "{lead}if ({g} {op} ({m} = {k}))"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<g>@IDENT@)\\s*(?P<op>!=|==)\\s*(?P=m)\\s*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "m",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({g} {op} ({m} = {k}))"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>(?:signed|unsigned)\\s+(?:int|short|char)|s32|u32|s16|u16|s8|u8|int|short|char)\\s+(?P<m>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<g>@IDENT@)\\s*(?P<op>!=|==)\\s*(?P=m)\\s*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ty} {m};\n{lead}if ({g} {op} ({m} = {k}))"
     }
   ],
   "children": {
