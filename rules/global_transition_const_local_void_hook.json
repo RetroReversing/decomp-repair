@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "global_transition_const_local_void_hook",
+  "description": "For a state-transition block that m2c drafts as `prev = cur; cur = K; fn(K);` when the MIPS target loads `K` into `$a0` (`addiu $a0, $zero, K`), compares against `$a0`, stores the old value to `prev`, and executes `jalr` with `sh $a0, ...` in the delay slot (never setting up `$a0` as a fresh call argument), bind `K` to an `s32` local before `prev = cur;`, assign `cur = local;`, and drop the hallucinated argument from `fn(K)` via `((void (*)(void))fn)()`. Case: tarzan `func_8023342C_code_80232018_B42F8` (37 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 545 -> 0 (drop arg alone: 250, `s32` local alone: 40, combined: 0). Also matches twin `func_80232C8C_code_80232018_BF808` (mode `0x8`, 545).",
+  "families": [
+    "global_transition_const_local_void_hook"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P<cur>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=cur)[ \\t]*=[ \\t]*(?P<val>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P=lead)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*(?P=val)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "addiu[ \\t]+\\$a0,[ \\t]+\\$zero,[ \\t]+{val}\\b"
+        },
+        {
+          "asm_matches": "beq[ \\t]+\\$[^,\\n]+,[ \\t]*\\$a0,"
+        },
+        {
+          "asm_matches": "jalr[ \\t]+\\$[^\\n]+\\n[ \\t]*sh[ \\t]+\\$a0,"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 _mode = {val};\n{lead}    {prev} = {cur};\n{lead}    {cur} = _mode;\n{lead}    ((void (*)(void)){fn})();\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_transition_const_local_void_hook"
+  }
+}
