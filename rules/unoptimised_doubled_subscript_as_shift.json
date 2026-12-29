@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "unoptimised_doubled_subscript_as_shift",
+  "description": "In an unoptimised build (-O0, the target copies $sp into $fp) a subscript that doubles an index, `d[i * 2]` or `d[i * 2 + 1]`, written with the shift, `d[(i << 1)]`: GCC 2.8 -O0 folds the product with the element size into one `sll 3`, where the target shifts by 1, copies the value and shifts by 2. south-park-chef-s-l func_8011D8DC (SN 2.8.1 -O0, a radix-2 FFT): 4501 -> 105.",
+  "families": ["unoptimised_doubled_subscript_as_shift"],
+  "archs": ["mips"],
+  "order": 700,
+  "gate": [{"asm_has": [{"op": ["addu", "move"], "arg0": "$fp", "arg1": "$sp"}]}],
+  "sites": [
+    {
+      "match": "\\[(?P<x>@IDENT@(?:\\[@IDENT@\\])?)[ \\t]*\\*[ \\t]*2(?=[ \\t]*(?:\\]|\\+))",
+      "where": [{"asm_matches": "sll\\s+\\$\\w+,\\s*\\$\\w+,\\s*1\\b"}],
+      "replace": "[({x} << 1)"
+    },
+    {
+      "match": "(?P<head>\\bfor[ \\t]*\\([ \\t]*@IDENT@[ \\t]*=[ \\t]*)(?P<y>@IDENT@)[ \\t]*\\*[ \\t]*2[ \\t]*;",
+      "where": [{"asm_matches": "sll\\s+\\$\\w+,\\s*\\$\\w+,\\s*1\\b"}],
+      "replace": "{head}{y} << 1;"
+    }
+  ],
+  "children": {"all": "unoptimised_doubled_subscript_as_shift"}
+}
