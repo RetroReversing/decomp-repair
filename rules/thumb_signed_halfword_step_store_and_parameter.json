@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "id": "thumb_signed_halfword_step_store_and_parameter",
+  "description": "m2c's raw spelling of a halfword field stepped by, or subtracted from, a signed halfword parameter: the parameter is typed `u16` and signed at each read, the field is loaded and stored through `u16 *`, `*(u16 *)(p + 4) = (u16)(*(u16 *)(p + 4) + (s16)arg1);`. Written as the game typed them: the parameter `s16`, its casts gone, and the load `*(s16 *)`. The compiler then keeps the parameter's own sign extension before the load (`lsls; asrs; ldrh; adds; strh`) and drops the field's; with either half unsigned it stores the sum of the unextended parameter. A copy of that parameter, or of a `u8` one, made as the body starts (`w = arg1;`) goes with it, since its reads are the same value. One child, since either half alone keeps the pair away. The record-member form is `thumb_signed_halfword_sum_members_and_parameters`. A 97-instruction GBA slide-start function, old_agbcc -mthumb-interwork -O2: 1145 -> 0; from the saved draft this rule and then `join_tail_carried_values` go 615 -> 915 -> 0.",
+  "families": [
+    "thumb_signed_halfword_step_store_and_parameter"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "asrs",
+        "asr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\([ \\t]*s16[ \\t]*\\)[ \\t]*(?P<a>@IDENT@)\\b(?![ \\t]*(?:\\(|->|\\.|\\[))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "u16"
+          }
+        },
+        {
+          "asm_matches": "^asrs? (?P<v>r\\d), r\\d, #(?:0x10|16)\\nldrh (?P<l>r\\d), \\[.*\\]\\n(?:adds?|subs?) r\\d, (?:(?P=v), (?P=l)|(?P=l), (?P=v))$"
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!\\(s16\\))(?<!\\(s16\\) )(?<![\\w.>]){a}\\b(?![ \\t]*;)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){a}[ \\t]*=[^=]"
+          }
+        }
+      ],
+      "replace": "{a}"
+    },
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P<q>@SAME:a@)[ \\t]*;[ \\t]*\\n",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "u16"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[;{}][^;{}]*[({]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?:\\([ \\t]*s16[ \\t]*\\)[ \\t]*)?(?<![\\w.>]){c}\\b",
+          "replace": "{q}"
+        }
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "replace": ""
+    },
+    {
+      "match": "^[ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P<q>arg[0-9])[ \\t]*;[ \\t]*\\n",
+      "companion": true,
+      "where": [
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "u8"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "u8"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[;{}][^;{}]*[({]"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){c}\\b",
+          "replace": "{q}"
+        }
+      ],
+      "drop_unused": [
+        "c"
+      ],
+      "replace": ""
+    },
+    {
+      "in": "signature",
+      "match": "\\bu16(?P<g>[ \\t]+@SAME:a@)\\b",
+      "replace": "s16{g}"
+    },
+    {
+      "match": "(?P<o>\\([ \\t]*u16[ \\t]*\\)[ \\t]*\\([ \\t]*)\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)(?=[^;=]*[-+][ \\t]*(?:\\([ \\t]*s16[ \\t]*\\)[ \\t]*)?@IDENT@[ \\t]*\\)[ \\t]*;)",
+      "replace": "{o}*(s16 *)"
+    },
+    {
+      "match": "(?P<o>[-+][ \\t]*)\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)(?=[^;=]*\\)[ \\t]*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "=[ \\t]*\\([ \\t]*u16[ \\t]*\\)[ \\t]*\\([ \\t]*(?:\\([ \\t]*s16[ \\t]*\\)[ \\t]*)?\\w+[ \\t]*$(?!\\n)"
+          }
+        }
+      ],
+      "replace": "{o}*(s16 *)"
+    }
+  ],
+  "children": {
+    "all": "thumb_signed_halfword_step_store_and_parameter"
+  }
+}
