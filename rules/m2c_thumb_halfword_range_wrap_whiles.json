@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_thumb_halfword_range_wrap_whiles",
+  "description": "m2c's two loops that bring a halfword parameter into the range 0..N-1, `t = v << 0x10; if (t < 0) { L: { v = (u16) ((u32) (t + 0x540000) >> 0x10); t = v << 0x10; } if (t < 0) goto L; } loop: if ((s32) (s16) v > 0x53) { v = (u16) ((u32) ((v << 0x10) + 0xFFAC0000) >> 0x10); goto loop; }` on a `u16` copy of the parameter, written as the source had them: `while (p < 0) { p += 0x54; } while (p > 0x53) { p -= 0x54; }` on the parameter itself, declared `s16`, the copy and the shifted word dropped. The parameter's type and the loops only pay off together. Case: The Land Before Time (GBA, old_agbcc -mthumb-interwork -O2) sub_08013CE0, the draft 3935 -> 3185, the first step of its chain to 0.",
+  "families": [
+    "m2c_thumb_halfword_range_wrap_whiles"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "blt",
+        "bgt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@) = (?P<p>@IDENT@);[ \\t]*\\n(?P<mid>(?:[^\\n;]*\\n)?)(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P=v) << 0x10;\\s*if \\((?P=t) < 0\\) (?:\\{\\s*(?P<l>\\w+): \\{|\\{\\s*(?P<l2>\\w+):|\\{\\s*do \\{)\\s*(?P=v) = \\(u16\\) \\(\\(u32\\) \\((?P=t) \\+ (?P<a>0x[0-9A-Fa-f]+)\\) >> 0x10\\);\\s*(?P=t) = (?P=v) << 0x10;\\s*(?:\\}\\s*if \\((?P=t) < 0\\) goto (?P=l);|if \\((?P=t) < 0\\) \\{\\s*goto (?P=l2);\\s*\\}|\\} while \\((?P=t) < 0\\);)\\s*\\}\\s*(?P<m>\\w+):\\s*if \\(\\(s32\\) \\(s16\\) (?P=v) > (?P<hi>0x[0-9A-Fa-f]+)\\) \\{\\s*(?P=v) = \\(u16\\) \\(\\(u32\\) \\(\\((?P=v) << 0x10\\) \\+ (?P<b>0x[0-9A-Fa-f]+)\\) >> 0x10\\);\\s*goto (?P=m);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u16"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}while ({p} < 0) {\n{lead}    {p} += {=hex(a) / 65536:x};\n{lead}}\n{lead}while ({p} > {hi}) {\n{lead}    {p} -= {=(4294967296 - hex(b)) / 65536:x};\n{lead}}",
+      "drop_unused": [
+        "v",
+        "t"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{p}",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "in": "signature",
+      "required": true,
+      "match": "\\bu16 (?P<q>@SAME:p@)\\b",
+      "replace": "s16 {q}"
+    }
+  ],
+  "children": {
+    "all": "m2c_thumb_halfword_range_wrap_whiles"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "m2c_thumb_global_halfword_row_member",
+  "description": "m2c's address of a halfword in an array inside the record a fixed RAM word points to, `p = *(s32 *)0x03005F78 + 0xB4 + (i * 2); if (*p != v) { *p = v;`, written as the member through a typed global at both uses, `if (D_03005F78->e[i] != v) { D_03005F78->e[i] = v;`, the pointer local dropped. The target adds the array's offset to the loaded pointer and the index last (`ldr r0, [r7]; adds r0, #0xb4; adds r0, r0, r6`); a pointer local adds the index to the offset first. Case: The Land Before Time (GBA, old_agbcc -mthumb-interwork -O2) sub_08013CE0, the last step of the chain, 1230 -> 0.",
+  "families": [
+    "m2c_thumb_global_halfword_row_member"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<p>@IDENT@) = \\*\\(s32 \\*\\)\\s*0x(?P<G>0[23][0-9A-Fa-f]{6}) \\+ (?P<k>0x[0-9A-Fa-f]+) \\+ \\((?P<i>@IDENT@) (?:\\* 2|<< 1)\\);[ \\t]*\\n(?P<lead>[ \\t]*)if \\(\\*(?P=p) != (?P<v>@IDENT@)\\) \\{\\s*?\\n(?P<l2>[ \\t]*)\\*(?P=p) = (?P=v);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<h>[us]16) \\*"
+          }
+        },
+        {
+          "asm_matches": "^adds (?P<r>r\\d), #{k}\\nadds (?P=r), (?P=r), r\\d$"
+        }
+      ],
+      "declare_above": "extern struct { u8 pad[{k}]; {type_of:h} e[1]; } *D_{G};",
+      "drop_unused": [
+        "p"
+      ],
+      "must_vanish": [
+        "p"
+      ],
+      "replace": "{lead}if (D_{G}->e[{i}] != {v}) {\n{l2}D_{G}->e[{i}] = {v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_thumb_global_halfword_row_member"
+  }
+}

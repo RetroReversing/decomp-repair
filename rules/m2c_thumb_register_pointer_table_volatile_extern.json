@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_thumb_register_pointer_table_volatile_extern",
+  "description": "m2c's read-modify-write of a 16-bit hardware register found through a ROM table of pointers, `p = *(s32 *)(0x083F7E68 + (i * 4)); *p = v | (0x4000 & *p);`, the table a literal address and `p` a plain `u16 *`: written `extern volatile u16 *D_083F7E68[]; p = D_083F7E68[i];` with `p` volatile. thumb_register_table_volatile_masked_update does it once the table is an extern and for a byte mask. Case: The Land Before Time (GBA, old_agbcc -mthumb-interwork -O2) sub_08013CE0, a step of the chain 3935 -> 0.",
+  "families": [
+    "m2c_thumb_register_pointer_table_volatile_extern"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = \\*\\(s32 \\*\\)\\s*\\(0x(?P<T>08[0-9A-Fa-f]{6}) \\+ \\((?P<i>@IDENT@) (?:\\* 4|<< 2)\\)\\);(?=\\s*\\*(?P=p) = [^;=]*\\*(?P=p)\\)*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u16 \\*"
+          }
+        }
+      ],
+      "declare_above": "extern volatile u16 *D_{T}[];",
+      "replace": "{lead}{p} = D_{T}[{i}];",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "^(?P<pad>[ \\t]*)u16 \\*{p};",
+          "replace": "{pad}volatile u16 *{p};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_thumb_register_pointer_table_volatile_extern"
+  }
+}
