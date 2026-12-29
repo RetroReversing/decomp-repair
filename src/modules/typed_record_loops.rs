@@ -1334,6 +1334,54 @@ fn byte_cursors(body: &[S], cx: &mut Cx, asm: &str) {
     }
 }
 
+/// The shifts the target adds to something as they come out: `sra $v0, $v0, 14; lui ..; addiu ..; addu $v0, $v0, $t0`.
+fn added_shifts(asm: &str) -> BTreeSet<i64> {
+    let lines: Vec<(&str, Vec<&str>)> = asm
+        .lines()
+        .filter_map(|l| l.rsplit("*/").next().unwrap_or(l).trim().split_once(char::is_whitespace))
+        .map(|(op, rest)| (op, rest.split(',').map(|x| x.trim()).collect()))
+        .collect();
+    let mut out = BTreeSet::new();
+    for (at, (op, o)) in lines.iter().enumerate() {
+        let (true, [d, _, k]) = (*op == "sra", &o[..]) else { continue };
+        let next = lines[at + 1..].iter().take(8).find(|(_, o)| o.contains(d));
+        if let (Some(("addu", _)), Some(k)) = (next.map(|(op, o)| (*op, o)), number(k)) {
+            out.insert(k);
+        }
+    }
+    out
+}
+
+/// `*(s32 *) ((v >> 0xE) + &D)` with `extern s32 D;`: `v >> 0xE` of a `v = i << 0x10` is `i * 4`, a distance in bytes, and
+/// the target adds it as it is. As m2c wrote it C scales it by 4 again and reads every fourth word, which families then
+/// wrote as a table of 16-byte records: another program that scored better.
+fn byte_sums(body: &mut Vec<S>, cx: &Cx, asm: &str) {
+    let added = added_shifts(asm);
+    if added.is_empty() {
+        return;
+    }
+    fn go(e: E, cx: &Cx, added: &BTreeSet<i64>) -> E {
+        let e = map_kids(e, &mut |k| go(k, cx, added));
+        let E::Bin("+", a, b) = e else { return e };
+        // the symbol's size, when `n` is a byte offset already for elements of that size
+        let fits = |x: &E, n: &E| {
+            let E::Un("&", g) = x else { return false };
+            let (E::Id(g), E::Bin(">>", _, k)) = (&**g, n) else { return false };
+            let E::Num(k, _) = &**k else { return false };
+            let size = cx.unit.globals.get(g).filter(|t| !cx.is_local(g) && t.ptr == 0 && t.dims.is_empty() && t.func.is_none() && cx.unit.record(t).is_none()).and_then(|t| cx.unit.size(t));
+            size.map_or(false, |z| matches!(z, 2 | 4 | 8) && added.contains(k) && [16, 24].contains(&(k + z.trailing_zeros() as i64)))
+        };
+        if fits(&a, &b) {
+            bin("+", cast(Ty::to("s8"), *a), *b)
+        } else if fits(&b, &a) {
+            bin("+", *a, cast(Ty::to("s8"), *b))
+        } else {
+            E::Bin("+", a, b)
+        }
+    }
+    map_body(body, &mut |e| go(e, cx, &added));
+}
+
 /// The symbols whose address the target adds something to: `lui $at, %hi(X); addu $at, $at, $s0; lw $v0, %lo(X)($at)`.
 fn indexed(asm: &str) -> Names {
     let mut out = Names::new();
@@ -1647,6 +1695,7 @@ pub fn prepare(source: &[char], header: &[char], name: &str, asm: &str) -> Optio
     let again = tests_read_again(&body, &cx);
     settle(&mut body, &cx);
     byte_cursors(&body, &mut cx, asm);
+    byte_sums(&mut body, &cx, asm);
     say_addresses(&mut body, &cx, asm);
     say_widths(&mut body, &cx, asm);
     say_words(&mut body, &cx, asm);
@@ -3866,7 +3915,33 @@ fn say_narrow(body: &mut Vec<S>, cx: &Cx, places: &BTreeMap<String, i64>) {
         let k = l.t.iter().position(|(a, k)| *k == 1 && matches!(a, E::Un("&", x) if matches!(&**x, E::Id(n) if cx.unit.globals.get(n).map_or(false, |t| t.ptr == 0 && t.func.is_none()))))?;
         let n = show(&l.t.remove(k).0).trim_start_matches('&').to_string();
         l.c += places.get(&n).copied().unwrap_or(0) & 3;
-        match grain(&l, cx, &set, 3) & 3 {
+        // a shift of something with no known stride says nothing: `n >> 0xC` may well be a multiple of 16, and reading
+        // a byte there would be another program
+        let mut shifted = 0;
+        let mut all = true;
+        l.t.retain(|(a, k)| {
+            let mut a = a;
+            while let E::Cast(t, x) = a {
+                if t.ptr > 0 {
+                    break;
+                }
+                a = x;
+            }
+            let E::Bin(">>", x, by) = a else { return true };
+            let E::Num(by, _) = &**by else { return true };
+            let stride = grain(&cx.lin(x), cx, &set, 3);
+            let fine = (0..32).contains(by) && stride >= 1 << by && stride % (1 << by) == 0;
+            if fine {
+                shifted = gcd(shifted, k * (stride >> by));
+            } else {
+                all = false;
+            }
+            false
+        });
+        if !all {
+            return None;
+        }
+        match gcd(grain(&l, cx, &set, 3), shifted) & 3 {
             0 => None,
             2 => Some(Ty::of("s16")),
             _ => Some(Ty::of("u8")),
@@ -4522,6 +4597,26 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn made(source: &str, asm: &str) -> String {
+        let source: Vec<char> = source.chars().collect();
+        forms(&source, "func_1", &[], asm, &[Options::default()]).iter().map(|t| t.iter().collect::<String>()).collect()
+    }
+
+    #[test]
+    fn a_word_read_at_an_unknown_shift_stays_a_word() {
+        let source = "typedef s32 M2C_UNK;\nextern M2C_UNK D_80010000;\nextern s32 D_80011000;\nvoid put(void *);\nvoid func_1(s32 n) {\n    void *p;\n    p = *((M2C_UNK *)((s8 *)&D_80010000 + (n >> 0xC)));\n    put(p);\n    put(*((M2C_UNK *)((s8 *)&D_80010000 + (D_80011000 * 0x10))));\n}\n";
+        let out = made(source, "");
+        assert!(!out.contains("*(u8 *)"), "{out}");
+    }
+
+    #[test]
+    fn a_byte_offset_added_to_a_word_symbol_is_not_scaled_again() {
+        let source = "extern s32 D_80010000;\nvoid put(s32);\nvoid func_1(void) {\n    s32 var_v0;\n    s32 var_s0;\n    s32 temp_v0;\n    var_s0 = 0;\n    var_v0 = 0 << 0x10;\n    do {\n        put(*(s32 *)((var_v0 >> 0xE) + &D_80010000));\n        temp_v0 = var_s0 + 1;\n        var_s0 = temp_v0;\n        var_v0 = var_s0 << 0x10;\n    } while (temp_v0 < 5);\n}\n";
+        let asm = "sra $v0, $v0, 14\nlui $t0, %hi(D_80010000)\naddiu $t0, $t0, %lo(D_80010000)\naddu $v0, $v0, $t0\njal put\nlw $a0, 0x0($v0)\n";
+        let out = made(source, asm);
+        assert!(!out.contains("pad4[0xC]"), "{out}");
+    }
 
     #[test]
     fn what_a_record_is_made_of() {
