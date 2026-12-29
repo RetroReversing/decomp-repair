@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "id": "cursor_copy_loop_to_block_assign",
+  "families": [
+    "cursor_copy_loop_to_block_assign"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "A block copied by a loop over two cursors, `s = X; d = Y; do { *d++ = *s++; } while (s != X + N);`, written as one assignment of N items at once. GCC emits the same copy loop for both but gives the two addresses other registers (48 bytes of 16-byte rows: 305 -> 0, KMC 2.7.2). Only for cursors to records (a scalar cursor pair may convert each value), only when the cursors are used nowhere else; the same N items are copied from the same place in the same direction. GNU C (__typeof__).",
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<src>@IDENT@)[ \\t]*=[ \\t]*(?P<from>&?@IDENT@);\\n[ \\t]*(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<to>&?@IDENT@);\\n[ \\t]*do[ \\t]*\\{[ \\t\\n]*\\*(?P=dst)\\+\\+[ \\t]*=[ \\t]*\\*(?P=src)\\+\\+;[ \\t\\n]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=src)[ \\t]*(?:!=|<)[ \\t]*(?P=from)[ \\t]*\\+[ \\t]*(?P<n>[1-9]\\d{0,2}|0x[0-9A-Fa-f]{1,3})[ \\t]*\\);",
+      "replace": "{lead}*(struct __repair_block { __typeof__(*{from}) __repair_item[{n}]; } *){to} = *(struct __repair_block *){from};",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "dst",
+              "from",
+              "to"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "(?!(?:const |volatile )?(?:s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|M2C_UNK\\w*|char|short|int|long|float|double|void|unsigned|signed)\\b)(?:struct )?[A-Za-z_]\\w* \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?!(?:const |volatile )?(?:s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|M2C_UNK\\w*|char|short|int|long|float|double|void|unsigned|signed)\\b)(?:struct )?[A-Za-z_]\\w* \\*"
+          }
+        }
+      ],
+      "must_vanish": [
+        "src",
+        "dst"
+      ],
+      "drop_unused": [
+        "src",
+        "dst"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<to>&?@IDENT@);\\n[ \\t]*(?P<src>@IDENT@)[ \\t]*=[ \\t]*(?P<from>&?@IDENT@);\\n[ \\t]*do[ \\t]*\\{[ \\t\\n]*\\*(?P=dst)\\+\\+[ \\t]*=[ \\t]*\\*(?P=src)\\+\\+;[ \\t\\n]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=src)[ \\t]*(?:!=|<)[ \\t]*(?P=from)[ \\t]*\\+[ \\t]*(?P<n>[1-9]\\d{0,2}|0x[0-9A-Fa-f]{1,3})[ \\t]*\\);",
+      "replace": "{lead}*(struct __repair_block { __typeof__(*{from}) __repair_item[{n}]; } *){to} = *(struct __repair_block *){from};",
+      "where": [
+        {
+          "group_differs": {
+            "group": "src",
+            "from": [
+              "dst",
+              "from",
+              "to"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "(?!(?:const |volatile )?(?:s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|M2C_UNK\\w*|char|short|int|long|float|double|void|unsigned|signed)\\b)(?:struct )?[A-Za-z_]\\w* \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?!(?:const |volatile )?(?:s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|M2C_UNK\\w*|char|short|int|long|float|double|void|unsigned|signed)\\b)(?:struct )?[A-Za-z_]\\w* \\*"
+          }
+        }
+      ],
+      "must_vanish": [
+        "src",
+        "dst"
+      ],
+      "drop_unused": [
+        "src",
+        "dst"
+      ]
+    }
+  ],
+  "children": {
+    "all": "cursor_copy_loop_to_block_assign"
+  }
+}
