@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_constant_field_pair_ascending",
+  "description": "Two neighbouring constant stores to contiguous word fields of the same base pointer and width written in descending offset order (`M2C_FIELD(p, s32 *, 0x2C) = 0xF0; M2C_FIELD(p, s32 *, 0x28) = 8;`), swapped into ascending offset order (`0x28` then `0x2C`). GCC's scheduler can place a later contiguous field store earlier (or hoist its constant into a shared register such as `$a0` when written in ascending struct order), so m2c emits the descending pair even when the target still schedules the higher offset's store first. Each aligned hex-nibble transition is its own site so a preceding store (e.g. `0x24` before `0x2C, 0x28`) never blocks the match. Case: a 49-instruction N64 player-state setter (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), `func_80234F5C_code_80232018_BF808`: 395 -> 150 alone, 245 -> 0 after `m2c_byte_store_full_mask_unsigned` (the matched twins also store `0x24`, `0x28`, `0x2C` in ascending order).",
+  "families": [
+    "m2c_constant_field_pair_ascending"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>M2C_FIELD\\((?P<p>[^;=,\\n()]+), (?P<t>[su]32) \\*, (?P<hi>0[xX][0-9A-Fa-f]*)4\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<y>M2C_FIELD\\((?P=p), (?P=t) \\*, (?P=hi)0\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)",
+      "replace": "{lead}{y}\n{lead2}{x}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>M2C_FIELD\\((?P<p>[^;=,\\n()]+), (?P<t>[su]32) \\*, (?P<hi>0[xX][0-9A-Fa-f]*)8\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<y>M2C_FIELD\\((?P=p), (?P=t) \\*, (?P=hi)4\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)",
+      "replace": "{lead}{y}\n{lead2}{x}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>M2C_FIELD\\((?P<p>[^;=,\\n()]+), (?P<t>[su]32) \\*, (?P<hi>0[xX][0-9A-Fa-f]*)[Cc]\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<y>M2C_FIELD\\((?P=p), (?P=t) \\*, (?P=hi)8\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)",
+      "replace": "{lead}{y}\n{lead2}{x}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>M2C_FIELD\\((?P<p>[^;=,\\n()]+), (?P<t>[su]32) \\*, (?P<a>0[xX][0-9A-Fa-f]+0)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<y>M2C_FIELD\\((?P=p), (?P=t) \\*, (?P<b>0[xX][0-9A-Fa-f]*[Cc])\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "a",
+            "op": "==",
+            "than": "b",
+            "plus": 4
+          }
+        }
+      ],
+      "replace": "{lead}{y}\n{lead2}{x}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>M2C_FIELD\\((?P<p>[^;=,\\n()]+), (?P<t>[su]32) \\*, (?:0[xX]4|4)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<y>M2C_FIELD\\((?P=p), (?P=t) \\*, (?:0[xX]0|0)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)",
+      "replace": "{lead}{y}\n{lead2}{x}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_constant_field_pair_ascending",
+      "max": 12
+    }
+  }
+}
