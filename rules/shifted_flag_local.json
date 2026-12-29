@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "shifted_flag_local",
+  "description": "When a flag-word bit test is written through a local copy (`s16 flags = G; if ((flags >> shift) & 1)`), stage the shifted result instead (`s32 __repair_shifted = G >> shift; if (__repair_shifted & 1)`). On IDO 5.3 -O2 -mips1 this fixes the last 5 register rows of gt64 func_8001845C (25 -> 0; direct shift 85, both locals 45).",
+  "families": [
+    "shifted_flag_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "srav",
+        "srlv"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?:s16|u16|s32|u32|int|short)[ \\t]+(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>[^;{}]+?)[ \\t]*;[ \\t]*\\n(?P<gap>[ \\t]*\\n)?[ \\t]*if[ \\t]*\\([ \\t]*\\([ \\t]*\\((?P=tmp)[ \\t]*>>[ \\t]*(?P<shift>[^;{}]+?)\\)[ \\t]*&[ \\t]*1[ \\t]*\\)[ \\t]*\\)",
+      "replace": "{lead}s32 __repair_shifted = {expr:strip} >> {shift:strip};\n{lead}if (__repair_shifted & 1)"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?:s16|u16|s32|u32|int|short)[ \\t]+(?P<tmp>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>[^;{}]+?)[ \\t]*;[ \\t]*\\n(?P<gap>[ \\t]*\\n)?[ \\t]*if[ \\t]*\\([ \\t]*\\((?P=tmp)[ \\t]*>>[ \\t]*(?P<shift>[^;{}]+?)\\)[ \\t]*&[ \\t]*1[ \\t]*\\)",
+      "replace": "{lead}s32 __repair_shifted = {expr:strip} >> {shift:strip};\n{lead}if (__repair_shifted & 1)"
+    }
+  ],
+  "children": {
+    "all": "shifted_flag_local"
+  }
+}
