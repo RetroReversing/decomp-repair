@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "m2c_ne_expression_empty_arm_two_case_switch",
+  "description": "m2c's nested inequality ladder with an empty innermost arm over an expression (no preceding `v = E;` local), `if (E != A) { if (E != B) { } else { b } } else { a }`, rewritten as `switch (E) { case A: a break; case B: b break; }`. `m2c_ne_ladder_empty_arm_two_case_switch` requires a preceding `v = E;` assignment and IDO's `b`, while `nested_ne_expression_switch` requires `==` in the inner test. Accepts both IDO (`b`) and GCC (`j`) target dispatch jumps with optional delay-slot instructions. Case: tarzan `updateSwoopingEnemy` (`func_80243D5C_code_80240000_112060`, 162 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1910 -> 500` (`-1410` points), and `1975 -> 565` even before rewriting the earlier timer block.",
+  "families": [
+    "m2c_ne_expression_empty_arm_two_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<e>(?:(?!&&|\\|\\|)[^;{}!=<>|\\n])+?) != (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n(?P<m>[ \\t]+)if \\((?P=e) != (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t\\n]*\\} else \\{\\n(?P<bb>(?:(?!\\b(?:break|continue)\\b|^(?P=m)\\})[\\s\\S])*)^(?P=m)\\}\\n(?P=l)\\} else \\{\\n(?P<ab>(?:(?!\\b(?:break|continue)\\b|^(?P=l)\\})[\\s\\S])*)^(?P=l)\\}",
+      "where": [
+        {
+          "asm_matches": "^beql? (?P<s>\\$\\w+), \\$\\w+, \\S+\\n[^\\n]*\\n(?:[^\\n]*\\n)?beql? (?P=s), \\$\\w+, \\S+\\n[^\\n]*\\n(?:b|j) \\S+$"
+        }
+      ],
+      "replace": "{l}switch ({e:strip}) {\n{l}case {a}:\n{ab}{m}break;\n{l}case {b}:\n{bb}{m}break;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_ne_expression_empty_arm_two_case_switch"
+  }
+}
