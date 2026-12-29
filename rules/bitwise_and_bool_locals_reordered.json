@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "bitwise_and_bool_locals_reordered",
+  "description": "Splits a MIPS non-short-circuit `if ((A) & (B))` condition where both operands are comparisons into two `s32` locals (`__cmp_l = (A); __cmp_r = (B);`) and tests `if (__cmp_r & __cmp_l)`, swapping the load/compare temporary allocation between the two conjuncts while preserving evaluation order. Case: tarzan `func_80240EA0_code_80240008` (`updatePlayerMeterTrack`) (96 instructions, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 255 -> 35, and 225 -> 0 with `target` inlined.",
+  "families": [
+    "bitwise_and_bool_locals_reordered"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>\\([^;{}]*?(?:<=|>=|==|!=|<|>)[^;{}]*?\\)) & (?P<b>\\([^;{}]*?(?:<=|>=|==|!=|<|>)[^;{}]*?\\))\\) \\{",
+      "declare": "s32 __cmp_l, __cmp_r;",
+      "where": [
+        {
+          "asm_matches": "^and \\$(?P<t>\\w+), \\$\\w+, \\$\\w+\\nbeqz \\$(?P=t), "
+        }
+      ],
+      "replace": "{lead}__cmp_l = {a};\n{lead}__cmp_r = {b};\n{lead}if (__cmp_r & __cmp_l) {"
+    }
+  ],
+  "children": {
+    "all": "bitwise_and_bool_locals_reordered"
+  }
+}
