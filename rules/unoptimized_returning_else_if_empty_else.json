@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "unoptimized_returning_else_if_empty_else",
+  "families": [
+    "unoptimized_returning_else_if_empty_else"
+  ],
+  "description": "In unoptimised SN GCC code (`addu $fp,$sp,$zero`), a last `else if` arm that ends in `return x;` leaves a second jump right behind the return's own (`j EPILOGUE; nop; j END; nop`) only when the source had an `else` after it, even an empty one (a compiled-out debug macro). Case: a 366-instruction N64 Huffman block decoder (SN GCC 2.8.1 -G0 -mips3 -O0), 310 -> 100, then unoptimized_loop_after_loop_braced 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 899,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addu",
+          "argc": 3,
+          "arg1": "$sp",
+          "arg2": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\belse[ \\t]+if[ \\t]*@PARENS@[ \\t]*\\{)(?P<body>@BODY@)(?P<lead>^[ \\t]*)\\}(?=[ \\t]*\\n)(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^addu \\$fp, \\$sp, \\$zero$"
+        },
+        {
+          "asm_matches": "^j \\S+\\nnop\\nj \\S+\\nnop$"
+        }
+      ],
+      "replace": "{head}{body}{lead}} else {\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "unoptimized_returning_else_if_empty_else"
+  }
+}
