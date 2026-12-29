@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "and_guard_difference_hoist",
+  "description": "Hoist a subtraction out of the second operand of an `&&` guard, `if ((A) && ((u32) ((EXPR - v) + K1) < K2))`, to `v = EXPR - v; if ((A) && ((u32) (v + K1) < K2))` when the MIPS target places `subu` in a `bnez`/`beqz` delay slot. Under KMC GCC 2.7.2 `-O2`, computing the difference before the outer guard lets the scheduler sink `subu` into the guard branch's delay slot and keeps the difference in `$a0` instead of tying it to `$v0`. Case: tarzan `updateSpinningHazardActor` (`func_8024172C_code_80240008`, 65 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1290 -> 565` after `nested_test_switch` (`2350 -> 1765` alone; then `565 -> 340` with `set_once_local_reuse` and `340 -> 0` with `m2c_field_ptr_padded_member_store`).",
+  "families": [
+    "and_guard_difference_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\(\\((?P<cond1>[^\\n]+?)\\) && \\(\\(u32\\) \\(\\((?P<lhs>[^\\n]+?) - (?P<var>@IDENT@)\\) \\+ (?P<c1>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\) < (?P<c2>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\)\\) \\{",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "(?:bnez|beqz)[ \\t]+\\$\\w+,[ \\t]*[^\\n]+\\n[ \\t]*subu[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*\\$\\w+"
+        }
+      ],
+      "replace": "{lead}{var} = {lhs} - {var};\n{lead}if (({cond1}) && ((u32) ({var} + {c1}) < {c2})) {"
+    }
+  ],
+  "children": {
+    "all": "and_guard_difference_hoist"
+  }
+}
