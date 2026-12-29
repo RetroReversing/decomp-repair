@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "thumb_preloop_product_at_its_use",
+  "description": "A narrow local times a literal, which m2c's draft computes once above a loop into its frame slot (`s32 sp0[1]; ... sp0[0] = kind * 0x64; for (...) { ... G += sp0[0]; ... }`) because loop.c hoisted it and it was spilled there, written where the loop uses it: `G += (kind * 0x64);`. With the draft's own local the product stands before the counter's and the globals' set-up; from the use, loop.c puts it after them (`movs r4, #4; ldr; mov ip; ldr; mov r8; movs r0, #0x64; muls; str [sp]`). A plain `sp0` scalar is read the same way. hoisted_invariant_inline does this only for a product of parameters into a scalar. A GBA bonus-object spawner (agbcc -O2), after typed_draft: 1420 -> 695 -> 0.",
+  "families": [
+    "thumb_preloop_product_at_its_use"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 71,
+  "sites": [
+    {
+      "required": true,
+      "match": "^[ \\t]*(?P<t>sp\\w*|temp_\\w+|var_\\w+)(?:\\[0\\])?[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*\\*[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;[ \\t]*\\n(?=[^{}]*?^[ \\t]*(?:for[ \\t]*\\(|while[ \\t]*\\(|do[ \\t]*\\{))(?![\\s\\S]*?(?:(?<![\\w.>])(?:(?P=t)(?:\\[0\\])?|(?P=v))[ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?<![\\w.>])(?:(?P=t)(?:\\[0\\])?|(?P=v))[ \\t]*(?:\\+\\+|--)|(?:\\+\\+|--|&)[ \\t]*(?:(?P=t)|(?P=v))\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|int|unsigned int)(?: \\[1\\])?"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\[0\\]",
+          "replace": "({v} * {k})",
+          "optional": true
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}(?![\\w\\[])",
+          "replace": "({v} * {k})",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "companion": true,
+      "match": "^[ \\t]*(?:s32|u32|int|unsigned int)[ \\t]+@SAME:t@\\[1\\];[ \\t]*\\n",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "thumb_preloop_product_at_its_use"
+  }
+}
