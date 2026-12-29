@@ -21,6 +21,12 @@
 //! store: SN GCC 2.8.1 and GCC 2.7.2 only address a global that way when it is a member of the record at the base.
 //!
 //! One child per record (at most `LIMIT`), and one with all of them when there are several.
+//!
+//! A global whose address the target forms in a register for an access at offset 0 (`addiu $a2, $a2, %lo(G); sw $v0,
+//! 0($a2)`) is a member of a record too, though nothing loads it twice: by its own name it is addressed through `$at` or
+//! the register it is loaded into. Such a record holds every scalar around it, further apart than the neighbours above
+//! (a record of some of them scores worse than none, so no search climbs to it), a file's helper that names one of them
+//! reads the member too, and the record is offered from the lowest of them and from the formed one.
 use super::csource::find;
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{re, re_m, Edit};
@@ -45,6 +51,9 @@ const LIMIT: usize = 3;
 const GAP: i64 = 0x10;
 /// The most bytes a record spans.
 const SPAN: i64 = 0x80;
+/// The same two for the records around a global whose address the target forms.
+const WIDE_GAP: i64 = 0x40;
+const WIDE_SPAN: i64 = 0x100;
 const TYPE: &str = r"((?:(?:unsigned|signed|struct)[ \t]+)?[A-Za-z_]\w*)[ \t]*(\**)[ \t]*([A-Za-z_]\w*)";
 
 type Text = Vec<char>;
@@ -114,7 +123,8 @@ fn loads(asm: &str, name: &str) -> usize {
 }
 
 /// The globals of the file that the function uses, lie where the target says, and can be a record's member.
-fn globals(clean: &[char], (from, to): (usize, usize), opening: usize, header: &[char], asm: &[char]) -> Vec<Global> {
+/// `shared`: also globals that the file's helpers above the function name, with their uses.
+fn globals(clean: &[char], (from, to): (usize, usize), opening: usize, header: &[char], asm: &[char], shared: bool) -> Vec<Global> {
     let top = &clean[..from];
     let mut found: Vec<Global> = vec![];
     for (start, end, g) in matches(&format!(r"^[ \t]*extern[ \t]+{TYPE}[ \t]*;[ \t]*\n?"), top, true) {
@@ -122,7 +132,7 @@ fn globals(clean: &[char], (from, to): (usize, usize), opening: usize, header: &
         let word = format!(r"(?<![\w.>]){name}\b");
         // (named once outside the function, by its `extern`: another function's use would be left without it)
         if !matches(&format!(r"\b{name}\b"), header, false).is_empty()
-            || matches(&format!(r"\b{name}\b"), top, false).len() != 1
+            || !shared && matches(&format!(r"\b{name}\b"), top, false).len() != 1
             || !matches(&format!(r"\b{name}\b"), &clean[to..], false).is_empty()
         {
             continue;
@@ -134,12 +144,21 @@ fn globals(clean: &[char], (from, to): (usize, usize), opening: usize, header: &
                 &clean[opening..to],
                 false,
             )
-            .is_empty();
+            .is_empty()
+            // nor may a helper have a local or a parameter of the name
+            || shared
+                && !matches(
+                    &format!(r"(?<!\bextern)\s(?!(?:return|goto|else|case|do|extern)\b)[A-Za-z_]\w*[\s*]+{name}\s*[;,=\[)]"),
+                    &[&clean[..start], &clean[end..from]].concat(),
+                    false,
+                )
+                .is_empty();
         if hidden {
             continue;
         }
         let all: Vec<(usize, usize)> = matches(&word, &clean[opening..to], false).iter().map(|m| (m.0 + opening, m.1 + opening)).collect();
-        if all.is_empty() {
+        // (a shared one may be named by a helper only)
+        if all.is_empty() && (!shared || matches(&word, &clean[end..from], false).is_empty()) {
             continue;
         }
         let (kind, size, uses) = match member(&g[1], &g[2]) {
@@ -158,6 +177,16 @@ fn globals(clean: &[char], (from, to): (usize, usize), opening: usize, header: &
             }
             None => continue,
         };
+        let mut uses = uses;
+        if shared {
+            let elsewhere = matches(&word, &clean[..from], false);
+            let above: Vec<(usize, usize)> = elsewhere.iter().map(|m| (m.0, m.1)).filter(|m| m.0 < start || m.0 >= end).collect();
+            // a boxed one is read by its member there, which is not rewritten
+            if !above.is_empty() && (g[2].is_empty() && size_of(&g[1]).is_none()) {
+                continue;
+            }
+            uses.splice(0..0, above);
+        }
         let Some(at) = super::rules::symbol_address(asm, &name) else { continue };
         if at % size != 0 {
             continue;
@@ -196,7 +225,7 @@ fn reached(asm: &str) -> BTreeSet<(String, i64)> {
                     None => offset.strip_prefix("0x").map_or_else(|| offset.parse().ok(), |h| i64::from_str_radix(h, 16).ok()),
                 };
                 if let (Some(value), Some(h)) = (value, held.iter().find(|h| h.0 == register)) {
-                    if value > 0 {
+                    if value >= 0 {
                         found.insert((h.1.clone(), value));
                     }
                 }
@@ -281,6 +310,10 @@ fn record(source: &[char], clean: &[char], header: &[char], run: &[&Global]) -> 
     }
     // the record stands where the last of its globals was declared: every type a member names is known there
     let last = run.iter().map(|g| g.line).max()?;
+    // a use above that would not know the record yet
+    if run.iter().any(|g| g.uses.iter().any(|u| u.0 < last.1)) {
+        return None;
+    }
     for g in run {
         let text = if g.line == last {
             let tail = if source[last.0..last.1].ends_with(&['\n']) { "\n" } else { "" };
@@ -293,13 +326,72 @@ fn record(source: &[char], clean: &[char], header: &[char], run: &[&Global]) -> 
     Some(edits)
 }
 
+/// Every scalar around a global the target forms the address of, as one record.
+fn around_formed<'a>(found: &'a [Global], asm: &str) -> Vec<Vec<&'a Global>> {
+    let formed: BTreeSet<String> = reached(asm).into_iter().filter(|l| l.1 == 0).map(|l| l.0).collect();
+    let aligned = |run: &mut Vec<&Global>| {
+        while run.len() >= 2 && run[0].at % run.iter().map(|m| m.size).max().unwrap_or(1) != 0 {
+            run.remove(0);
+        }
+    };
+    let mut out: Vec<Vec<&Global>> = vec![];
+    let mut run: Vec<&Global> = vec![];
+    for g in found.iter().map(Some).chain(std::iter::once(None)) {
+        let joins = matches!((run.last(), g), (Some(last), Some(g)) if g.at >= last.at + last.size && g.at - (last.at + last.size) < WIDE_GAP && g.at + g.size - run[0].at <= WIDE_SPAN);
+        if !joins {
+            aligned(&mut run);
+            if run.len() >= 2 && run.iter().any(|m| formed.contains(&m.name)) {
+                out.push(run.clone());
+                if let Some(k) = run.iter().position(|m| formed.contains(&m.name)).filter(|&k| k > 0) {
+                    let mut from = run[k..].to_vec();
+                    aligned(&mut from);
+                    if from.len() >= 2 {
+                        out.push(from);
+                    }
+                }
+            }
+            run.clear();
+        }
+        if let Some(g) = g {
+            run.push(g);
+        }
+    }
+    out
+}
+
+/// The run, then the run as far as each hole in it: where the record ends is not in the listing, and members of the
+/// next object make it score worse than none.
+fn cuts<'a>(run: &[&'a Global]) -> Vec<Vec<&'a Global>> {
+    let mut out = vec![run.to_vec()];
+    // a record of bytes and halfwords: the words among them are something else's (flags beside a float)
+    if run[0].size < 4 && run.iter().any(|m| m.size >= 4) {
+        let narrow: Vec<&Global> = run.iter().filter(|m| m.size < 4).copied().collect();
+        if narrow.len() >= 2 {
+            out.extend(ends(&narrow));
+        }
+    }
+    out.extend(ends(run).into_iter().skip(1));
+    out
+}
+
+fn ends<'a>(run: &[&'a Global]) -> Vec<Vec<&'a Global>> {
+    let mut out = vec![run.to_vec()];
+    for k in 2..run.len() {
+        // (a hole of `GAP` or more further on than the first member's own)
+        if run[k].at - (run[k - 1].at + run[k - 1].size) >= GAP && run[k - 1].at - run[0].at > GAP && out.len() < LIMIT {
+            out.push(run[..k].to_vec());
+        }
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     if asm.is_empty() {
         return vec![];
     }
     let (Some(part), Some(span)) = (view(source, name), find(source, name)) else { return vec![] };
     let listing = st(asm);
-    let found = globals(&part.clean, (span.0, part.end), part.opening, header, asm);
+    let found = globals(&part.clean, (span.0, part.end), part.opening, header, asm, false);
     // what the target reaches off one register is a record whatever lies between
     let mut groups = based(&found, &listing);
     // the stores that make the difference to neighbours: through a pointer or into an element's member
@@ -327,6 +419,15 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if chosen.len() > 1 {
         let all: Vec<Edit> = chosen.iter().flatten().cloned().collect();
         out.push((cs(FAMILY), edit(source, &all)));
+    }
+    let shared = globals(&part.clean, (span.0, part.end), part.opening, header, asm, true);
+    for run in around_formed(&shared, &listing).iter().flat_map(|run| cuts(run)).take(3 * LIMIT) {
+        if let Some(edits) = record(source, &part.clean, header, &run) {
+            let child = (cs(FAMILY), edit(source, &edits));
+            if !out.contains(&child) {
+                out.push(child);
+            }
+        }
     }
     out
 }
@@ -401,6 +502,18 @@ mod tests {
         assert!(k[0].contains("typedef struct {\n    double unk0;\n    u8 pad8[0x8];\n    double unk10;\n    u8 pad18[0x78];\n    int unk90;\n} Record_gCamera;\nextern Record_gCamera gCamera;\nvoid f(") && k[0].contains("if (gCamera.unk90 != 0 && gCamera.unk0 < gCamera.unk10)"), "{}", k[0]);
         // the register no longer holds the base
         assert!(kids(source, &asm.replace("ldc1       $fv1, 0x10($v1)", "addu       $v1, $v1, $a0")).is_empty());
+    }
+
+    #[test]
+    fn a_formed_address_takes_every_scalar_around_it_and_the_helpers_uses() {
+        // gA 0x80012000, gB 0x80012029 (byte), gC 0x8001202C
+        let asm = "    /* 1 80000000 3C118001 */  lui        $s1, %hi(gA)\n    /* 2 80000004 26312000 */  addiu      $s1, $s1, %lo(gA)\n    /* 3 80000008 96220000 */  lhu        $v0, 0x0($s1)\n    /* 4 8000000C 3C038001 */  lui        $v1, %hi(gB)\n    /* 5 80000010 80632029 */  lb         $v1, %lo(gB)($v1)\n    /* 6 80000014 3C048001 */  lui        $a0, %hi(gC)\n    /* 7 80000018 9084202C */  lbu        $a0, %lo(gC)($a0)\n";
+        let source = "extern u16 gA;\nextern s8 gB;\nextern u8 gC;\nstatic inline void h(void) {\n    g(gC);\n}\nvoid f(void) {\n    h();\n    g(gA);\n    g(gB);\n    g(gA);\n}\n";
+        let k = kids(source, asm);
+        assert_eq!(k.len(), 1, "{k:?}");
+        assert!(k[0].contains("    u16 unk0;\n    u8 pad2[0x27];\n    s8 unk29;\n    u8 pad2A[0x2];\n    u8 unk2C;\n} Record_gA;\nextern Record_gA gA;\nstatic inline void h(void) {\n    g(gA.unk2C);"), "{}", k[0]);
+        // no address formed: they are apart
+        assert!(kids(source, &asm.replace("0x0($s1)", "%lo(gA)($s1)")).is_empty());
     }
 
     #[test]
