@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "sibling_loop_pointer_one_function_local",
+  "description": "A record pointer declared again in the body of each of several sibling loops, `T *p = &r->arr[i];`, written as one function-level `T *p;` that each loop sets. Separate block locals are separate pseudos, each short enough for local-alloc, which gives it the first free register (v0); one pseudo set in several loops lives in several blocks, goes to global-alloc and gets the next one after the block's own temporaries (a0). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 1,005-instruction record filler with three such loops: 285 -> 0. block_locals_one_outer_local is the IDO -O1 frame shape for integers.",
+  "families": [
+    "sibling_loop_pointer_one_function_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@IDENT@)[ \\t]*\\*[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}]+);[ \\t]*\\n(?:[ \\t]*\\n)?(?=[\\s\\S]*^[ \\t]*(?P=ty)[ \\t]*\\*[ \\t]*(?P=v)[ \\t]*=)",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "group_differs": {
+            "group": "ty",
+            "from": [
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {e};\n",
+      "declare": "{ty} *{v};",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:ty@[ \\t]*\\*[ \\t]*@SAME:v@[ \\t]*=[ \\t]*(?P<e>[^;{}]+);[ \\t]*\\n(?:[ \\t]*\\n)?",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{lead}{same:v} = {e};\n",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "sibling_loop_pointer_one_function_local"
+  }
+}
