@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_folded_inline_guard_return",
+  "description": "An inlined helper returning 0 or 1 whose return check is preceded by two `addu/move $v0, $zero` paths and an `addiu $v0, $zero, 1` path (KMC GCC 2.7.2 -O2), which m2c either constant-folds to `if (0 != 0)` or which a candidate simplifies to a direct early `return;`. Rewriting the nested guard into a local `s32 __handled` set to `1` with `goto` before `if (__handled) return;` restores the exact `$v0` 0/1 diamond and `beqz $v0` branch. Case: tarzan `func_8019FBD4` (87 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): plain early-return `680 -> 0`, simple flag without goto `225 -> 0`.",
+  "families": [
+    "m2c_folded_inline_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "addiu",
+          "argc": 3,
+          "arg0": "$v0",
+          "arg1": "$zero",
+          "arg2": "0x1"
+        }
+      ]
+    },
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<c1>@PARENS@)\\s*\\{\\s*if\\s*(?P<c2>@PARENS@)\\s*\\{(?P<body>@BODY@)\\breturn\\s*;\\s*\\}\\s*goto\\s+(?P<blk>@IDENT@)\\s*;\\s*\\}\\s*(?P=blk)\\s*:\\s*if\\s*\\(\\s*0\\s*!=\\s*0\\s*\\)\\s*\\{[^{}]*\\breturn\\s*;\\s*\\}\\s*goto\\s+(?P<out>@IDENT@)\\s*;",
+      "where": [
+        {
+          "asm_matches": "addiu \\$v0, \\$zero, (?:0x1|1)\\n(?:\\.?[\\w.]+:\\n)?(?:addu|move) \\$v0, \\$zero(?:, \\$zero)?\\n(?:\\.?[\\w.]+:\\n)?beqz \\$v0, "
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __handled_{blk};\n{lead}    if {c1} {\n{lead}        if {c2} {\n{body}            __handled_{blk} = 1;\n{lead}            goto __done_{blk};\n{lead}        }\n{lead}    }\n{lead}    __handled_{blk} = 0;\n{lead}__done_{blk}:\n{lead}    if (__handled_{blk}) {\n{lead}        return;\n{lead}    }\n{lead}}\n{lead}goto {out};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<c1>@PARENS@)\\s*\\{\\s*if\\s*(?P<c2>@PARENS@)\\s*\\{(?P<body>@BODY@)\\breturn\\s*;\\s*\\}\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "addiu \\$v0, \\$zero, (?:0x1|1)\\n(?:\\.?[\\w.]+:\\n)?(?:addu|move) \\$v0, \\$zero(?:, \\$zero)?\\n(?:\\.?[\\w.]+:\\n)?beqz \\$v0, "
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __handled;\n{lead}    if {c1} {\n{lead}        if {c2} {\n{body}            __handled = 1;\n{lead}            goto __done_inline;\n{lead}        }\n{lead}    }\n{lead}    __handled = 0;\n{lead}__done_inline:\n{lead}    if (__handled) {\n{lead}        return;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_folded_inline_guard_return"
+  }
+}
