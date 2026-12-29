@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "adjacent_s16_reads_postinc_cursor",
+  "description": "Two consecutive statements reading adjacent signed halfwords from a constant symbol+offset base (`p = (s16 *)(SYM + OFF); ... p[0] ...; ... p[1] ...;`, or directly `*(s16 *)(SYM + OFF)` and `*(s16 *)(SYM + OFF + 2)`) rewritten to step an `s16 *` cursor with `*p++` and `*p`. Under KMC GCC 2.7.2 -O2, `p[0]`/`p[1]` or direct constant-offset reads let CSE/combine fold `%lo` into two separate `lui`/`lh` pairs; `*p++` followed by `*p` keeps a single `lui`/`addiu $r, %lo(...)` base with `lh ($r)` and `lh 2($r)`. Gated on the target assembly loading a register with `addiu $r, $r, %lo(...)` and issuing `lh ($r)` then `lh 2($r)`. Case: tarzan `func_801F2AF0` (39 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 565 -> 270 alone (then 0 with a `do { ... } while (0);` fence after the `0xA6` store).",
+  "families": [
+    "adjacent_s16_reads_postinc_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*s16[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>@IDENT@[ \\t]*\\+[ \\t]*(?:0x[0-9a-fA-F]+|\\d+))[ \\t]*\\)[ \\t]*;[ \\t]*\\n(?P<s1>[^;\\n]*?)\\b(?P=p)\\[0\\](?P<s1t>[^;\\n]*;[ \\t]*)\\n(?P<s2>[^;\\n]*?)\\b(?P=p)\\[1\\](?P<s2t>[^;\\n]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s16 \\*"
+          }
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "asm_matches": "^addiu\\s+(?P<r>\\$\\w+),\\s*(?P=r),\\s*%lo\\([^)]+\\)$\\n[\\s\\S]{0,120}?^lh\\s+\\$\\w+,\\s*(?:0x0|0)?\\((?P=r)\\)$\\n[\\s\\S]{0,120}?^lh\\s+\\$\\w+,\\s*(?:0x2|2)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{p} = (s16 *)({base});\n{s1}*{p}++{s1t}\n{s2}*{p}{s2t}"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<s1>[^;\\n]*?)\\*\\([ \\t]*s16[ \\t]*\\*[ \\t]*\\)\\([ \\t]*(?P<sym>@IDENT@)[ \\t]*\\+[ \\t]*(?P<off1>0x[0-9a-fA-F]+|\\d+)[ \\t]*\\)(?P<s1t>[^;\\n]*;[ \\t]*)\\n(?P<s2>[^;\\n]*?)\\*\\([ \\t]*s16[ \\t]*\\*[ \\t]*\\)\\([ \\t]*(?P=sym)[ \\t]*\\+[ \\t]*(?P<off2>0x[0-9a-fA-F]+|\\d+)[ \\t]*\\)(?P<s2t>[^;\\n]*;)",
+      "where": [
+        {
+          "number_holds": "off2 == off1 + 2"
+        },
+        {
+          "asm_matches": "^addiu\\s+(?P<r>\\$\\w+),\\s*(?P=r),\\s*%lo\\([^)]+\\)$\\n[\\s\\S]{0,120}?^lh\\s+\\$\\w+,\\s*(?:0x0|0)?\\((?P=r)\\)$\\n[\\s\\S]{0,120}?^lh\\s+\\$\\w+,\\s*(?:0x2|2)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s16 *__repair_p = (s16 *)({sym} + {off1});\n{lead}    {s1}*__repair_p++{s1t}\n    {s2}*__repair_p{s2t}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "adjacent_s16_reads_postinc_cursor"
+  }
+}
