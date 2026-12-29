@@ -105,7 +105,7 @@ fn definition_returns_void(callees: &[char], callee: &[char]) -> bool {
 }
 
 /// One child per callee whose extra arguments are float locals before a first parameter that is not a float.
-fn leading_floats(source: &[char], clean: &[char], span: (usize, usize), opening: usize, callees: &[char]) -> Vec<(String, Text)> {
+fn leading_floats(clean: &[char], span: (usize, usize), opening: usize, callees: &[char]) -> Vec<(Text, Vec<Edit>)> {
     let region = slice(clean, span.0, span.1);
     let float_local = |name: &[char]| {
         re_m(&format!(r"^[ \t]*(?:f32|float|f64|double)[ \t]+{}[ \t]*;", e(name))).search(region, 0).is_some()
@@ -151,7 +151,7 @@ fn leading_floats(source: &[char], clean: &[char], span: (usize, usize), opening
         }
         per.iter_mut().find(|(k, _)| k == callee).unwrap().1.push((hend, start + lead, vec![]));
     }
-    per.iter().map(|(_, edits)| (FAMILY.to_string(), apply(source, edits))).collect()
+    per
 }
 
 /// `variants(source, name, callees='')`.
@@ -169,6 +169,7 @@ pub fn variants(source: &[char], name: &[char], callees: &[char]) -> Vec<(String
     let float_local = |name: &[char]| {
         re_m(&format!(r"^[ \t]*(?:f32|float|f64|double)[ \t]+{}[ \t]*;", e(name))).search(slice(&clean, span.0, span.1), 0).is_some()
     };
+    let floats = leading_floats(&clean, span, opening, callees);
     let call = re(&format!(r"(?<![\w.>])({IDENT})\s*\("));
     let dropped_ok = re(&format!(r"(?:{IDENT}|-?(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*)\Z"));
     for hit in finditer(&call, &clean, 0, span.1) {
@@ -196,6 +197,10 @@ pub fn variants(source: &[char], name: &[char], callees: &[char]) -> Vec<(String
         }
         // the extra arguments at the front: what an argument register still held, passed ahead of the real ones
         let extra = args.len() - count;
+        // a float local ahead of a first parameter that is not a float is `leading_floats`' cut, not one from the end
+        if floats.iter().any(|(k, _)| k == callee) && args[..extra].iter().all(|&(a, b)| float_local(strip(&inner[a..b]))) {
+            continue;
+        }
         // (float locals at the front are `leading_floats`' own case, which reads the first parameter's type)
         let plain = |&(a, b): &(usize, usize)| {
             let one = strip(&inner[a..b]);
@@ -217,9 +222,16 @@ pub fn variants(source: &[char], name: &[char], callees: &[char]) -> Vec<(String
         }
         per.iter_mut().find(|(k, _)| k == callee).unwrap().1.push((cut, close, vec![]));
     }
-    let mut out = leading_floats(source, &clean, span, opening, callees);
-    let all: Vec<Edit> = per.iter().flat_map(|(_, s)| s.iter().cloned()).collect();
-    if per.len() > 1 {
+    let mut out: Vec<(String, Text)> = floats.iter().map(|(_, edits)| (FAMILY.to_string(), apply(source, edits))).collect();
+    // every callee at once, each by its own cut
+    let mut every = floats.clone();
+    for (callee, edits) in front.iter().chain(&per) {
+        if !every.iter().any(|(k, _)| k == callee) {
+            every.push((callee.clone(), edits.clone()));
+        }
+    }
+    let all: Vec<Edit> = every.iter().flat_map(|(_, s)| s.iter().cloned()).collect();
+    if every.len() > 1 && (!floats.is_empty() || per.len() > 1) {
         out.push((FAMILY.to_string(), apply(source, &all)));
     }
     for (_, sites) in &per {
@@ -286,5 +298,14 @@ mod tests {
         // A float first parameter takes $f12: nothing is dropped from the front.
         let floats = variants(&source, &cs("f"), &cs("void turn(f32 n, f32 *out) {\n}\n"));
         assert!(floats.iter().all(|(_, child)| !child.iter().collect::<String>().contains("turn(1, p)")));
+    }
+
+    #[test]
+    fn every_callee_keeps_its_own_cut() {
+        let callees = "void one(void) {}\nvoid two(Obj *o, s32 id) {}\n";
+        let source = "s32 one(s32);\nvoid two(f64, void *, s32);\nvoid f(void) {\n    f64 temp_fa0;\n    s32 a;\n\n    one(a);\n    two(temp_fa0, D_1, 5);\n}\n";
+        let made: Vec<String> = variants(&cs(source), &cs("f"), &cs(callees)).iter().map(|v| v.1.iter().collect()).collect();
+        assert!(made.iter().any(|t| t.contains("    one();\n    two(D_1, 5);\n")), "{made:?}");
+        assert!(!made.iter().any(|t| t.contains("two(temp_fa0, D_1)")), "{made:?}");
     }
 }
