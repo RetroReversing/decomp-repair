@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "call_result_reused_for_or_test",
+  "description": "Two guards, a call that returns nothing useful when zero and then an OR of two loads (`if (f(..) == 0) { return; } if ((a | b) == 0) { return; }`), written with one local that holds the call's result and then the OR, built in two statements (`r = f(..); .. r = a; r |= b;`): GCC 2.8 then loads the first operand into $v1 and ORs into it, where the expression inside the test loads it into $v0. Case: a 204-instruction N64 text drawer (SN GCC 2.8.1), 20 -> 0.",
+  "families": [
+    "call_result_reused_for_or_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<call>@IDENT@@PARENS@) == 0\\) \\{\\s*return;\\s*\\}\\s*\\n[ \\t]*if \\(\\((?P<a>[^;{}|]+?) \\| (?P<b>[^;{}|]+?)\\) == 0\\) \\{\\s*return;\\s*\\}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b__call_or\\b"
+          }
+        }
+      ],
+      "declare": "s32 __call_or;",
+      "replace": "{l}__call_or = {call};\n{l}if (__call_or == 0) {\n{l}    return;\n{l}}\n{l}__call_or = {a};\n{l}__call_or |= {b};\n{l}if (__call_or == 0) {\n{l}    return;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "call_result_reused_for_or_test"
+  }
+}
