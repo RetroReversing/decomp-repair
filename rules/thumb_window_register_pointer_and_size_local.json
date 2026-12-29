@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_window_register_pointer_and_size_local",
+  "description": "A GBA window register written from a grid place in one expression, `*(volatile u16 *)0x04000044 = ((p->top + p->h * row) << 8) + p->top + p->h * row + p->h;`, with the register's address in a pointer and the size in a u16 local, both set first: `{ volatile u16 *reg = (volatile u16 *)0x04000044; u16 size = p->h; *reg = size + (((p->top + row * size) << 8) + p->top + row * size); }`. The same value and the same store. The target loads the address, then the size, then sign extends the row and multiplies a copy of the row (`ldr r4; ldrh r2; lsls r0; asrs r0; adds r3, r0, #0; muls r3, r2, r3`); one expression loads the size after the extension or copies the size. GBA, agbcc -mthumb-interwork -O2, a 254-instruction menu step: 10 -> 0.",
+  "families": [
+    "thumb_window_register_pointer_and_size_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)\\*[ \\t]*\\((?:volatile u16|vu16|u16) \\*\\)[ \\t]*(?P<r>0x040000[0-9A-Fa-f]{2})[ \\t]*=[ \\t]*\\(\\((?P<l>@IDENT@(?:->@IDENT@)?)[ \\t]*\\+[ \\t]*(?P<s>@IDENT@->@IDENT@)[ \\t]*\\*[ \\t]*(?P<v>@IDENT@)\\)[ \\t]*<<[ \\t]*8\\)[ \\t]*\\+[ \\t]*(?P=l)[ \\t]*\\+[ \\t]*(?:(?P=s)[ \\t]*\\*[ \\t]*(?P=v)|(?P=v)[ \\t]*\\*[ \\t]*(?P=s))[ \\t]*\\+[ \\t]*(?P=s)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr (?P<p>r[0-7]), \\S+ @ =0x(?i:{=hex(r):08X})$\\n^\\s*ldrh (?P<h>r[0-7]), \\[[^\\]\\n]*\\]$\\n^\\s*lsls (?P<n>r[0-7]), (?P=n), #(?:0x10|16)$\\n^\\s*asrs (?P=n), (?P=n), #(?:0x10|16)$\\n^\\s*adds (?P<m>r[0-7]), (?P=n), #0(?:x0+)?$\\n^\\s*muls (?P=m), (?P=h)"
+        }
+      ],
+      "replace": "{lead}{ volatile u16 *__reg = (volatile u16 *){r}; u16 __size = {s};\n{lead}*__reg = __size + ((({l} + {v} * __size) << 8) + {l} + {v} * __size); }"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)\\*[ \\t]*\\((?:volatile u16|vu16|u16) \\*\\)[ \\t]*(?P<r>0x040000[0-9A-Fa-f]{2})[ \\t]*=[ \\t]*\\(\\((?P<l>@IDENT@(?:->@IDENT@)?)[ \\t]*\\+[ \\t]*(?P<v>@IDENT@)[ \\t]*\\*[ \\t]*(?P<s>@IDENT@->@IDENT@)\\)[ \\t]*<<[ \\t]*8\\)[ \\t]*\\+[ \\t]*(?P=l)[ \\t]*\\+[ \\t]*(?:(?P=s)[ \\t]*\\*[ \\t]*(?P=v)|(?P=v)[ \\t]*\\*[ \\t]*(?P=s))[ \\t]*\\+[ \\t]*(?P=s)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr (?P<p>r[0-7]), \\S+ @ =0x(?i:{=hex(r):08X})$\\n^\\s*ldrh (?P<h>r[0-7]), \\[[^\\]\\n]*\\]$\\n^\\s*lsls (?P<n>r[0-7]), (?P=n), #(?:0x10|16)$\\n^\\s*asrs (?P=n), (?P=n), #(?:0x10|16)$\\n^\\s*adds (?P<m>r[0-7]), (?P=n), #0(?:x0+)?$\\n^\\s*muls (?P=m), (?P=h)"
+        }
+      ],
+      "replace": "{lead}{ volatile u16 *__reg = (volatile u16 *){r}; u16 __size = {s};\n{lead}*__reg = __size + ((({l} + {v} * __size) << 8) + {l} + {v} * __size); }"
+    }
+  ],
+  "children": {
+    "all": "thumb_window_register_pointer_and_size_local"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "thumb_negative_halfword_bound_head_local",
+  "description": "A signed halfword compared with a small negative constant, `if (p->v < -10)`, where the target shifts both sides up (`lsls r1, #16; ldr r0, =0x0000FFF6; lsls r0, #16; cmp r1, r0`): the bound was an s16 local set in an earlier block (`s16 low = -10;` at the function's head). With the constant written in the test, combine folds it into its sign extension and agbcc builds it as a word (`asrs; movs #10; rsbs`); set in another block it stays a halfword that reload loads from the pool beside its own `lsls`, and both `asrs` go. GBA, agbcc -mthumb-interwork -O2, a 254-instruction menu step: 1290 -> 10.",
+  "families": [
+    "thumb_negative_halfword_bound_head_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "(?P<op>(?:<|>=|>|<=)[ \\t]*)-[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\b(?=[ \\t]*[)&|])",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*lsls (?P<v>r[0-7]), r[0-7], #(?:0x10|16)$\\n^\\s*ldr (?P<b>r[0-7]), \\S+ @ =0x0000{=65536 - k:X}$\\n^\\s*lsls (?P=b), (?P=b), #(?:0x10|16)$\\n^\\s*cmp (?P=v), (?P=b)$"
+        }
+      ],
+      "declare": "s16 __low_{k} = -{k};",
+      "replace": "{op}__low_{k}"
+    }
+  ],
+  "children": {
+    "all": "thumb_negative_halfword_bound_head_local"
+  }
+}

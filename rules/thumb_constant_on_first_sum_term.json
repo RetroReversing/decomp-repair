@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_constant_on_first_sum_term",
+  "description": "A value plus a constant less another value, `(p->a + 0x50 - (q->b >> 1))`, written `(0x50 - (q->b >> 1) + p->a)`, where the target adds the constant to the first value as soon as it is loaded (`ldrsh r1; adds r1, #0x50; ldrb r0; lsrs r0, #1; subs r1, r1, r0`). The same sum. GCC's fold moves the constant of `a + K - b` onto `b` (`subs r0, #0x50; subs r1, r1, r0`), and of `K - b + a` onto `a`. GBA, agbcc -mthumb-interwork -O2, a 244-instruction camera step: 235 -> 0.",
+  "families": [
+    "thumb_constant_on_first_sum_term"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "(?P<lead>[(=,][ \\t]*)(?P<a>@IDENT@(?:->@IDENT@)?)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*-[ \\t]*(?P<b>@PARENS@|@IDENT@(?:->@IDENT@)?)(?=[ \\t]*[;),])",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr(?:sh|sb|h|b)? (?P<r>r[0-7]), \\[[^\\]\\n]*\\]$\\n^\\s*adds (?P=r), (?:(?P=r), )?#0x0*{=k:X}$\\n[^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?^\\s*subs (?P=r), (?P=r), r[0-7]$"
+        }
+      ],
+      "replace": "{lead}{k} - {b} + {a}"
+    }
+  ],
+  "children": {
+    "all": "thumb_constant_on_first_sum_term"
+  }
+}
