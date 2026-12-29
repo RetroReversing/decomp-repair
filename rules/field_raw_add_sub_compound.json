@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "field_raw_add_sub_compound",
+  "description": "A struct field updated with a raw-pointer-cast sum minus a constant (`(((T *) p)->f) = ((*(int *) ((char *) p + off1)) + rhs) - K;`) rewritten as the compound assignment `(((T *) p)->f) += rhs - K;` when the target emits `addiu r, r, -K` followed by `addu r, r, r2`. Under KMC GCC 2.7.2 -O2, the compound form evaluates `f - K` before adding `rhs`, matching the target's `addiu; addu` order without changing the value. Case: tarzan/spawnPlayerBurstActor (func_801F2CC0, 88 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 60 -> 0 (and 1100 -> 1040 on the raw saved best).",
+  "families": [
+    "field_raw_add_sub_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<lhs>\\(\\(\\(@IDENT@\\s*\\*\\)\\s*(?P<p>@IDENT@)\\)->@IDENT@\\))\\s*=\\s*\\(\\s*\\(\\s*\\*\\s*\\(\\s*(?:int|s32|u32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:char|s8|u8)\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\+\\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\)\\s*\\+\\s*(?P<rhs>[^;\\n{}]+?)\\s*\\)\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), -0x{=k:X}\\naddu (?P=r), (?P=r), \\$\\w+$"
+        }
+      ],
+      "replace": "{ind}{lhs} += {rhs} - {k};"
+    }
+  ],
+  "children": {
+    "all": "field_raw_add_sub_compound"
+  }
+}
