@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "unread_second_parameter_forwarded_to_callback",
+  "description": "m2c leaves out the middle parameter of a handler that only passes its first two on, and calls the third, a function pointer, with no arguments: `void f(void *arg0, s32 (*arg2)()) { ...; arg2(); }` has `arg2` in $a1 where the target does `jalr $a2`. The gap is filled with a word and the call forwards both, `void f(void *arg0, s32 arg1, s32 (*arg2)()) { ...; arg2(arg0, arg1); }`. Only for a target whose first call is `jalr $a2` and which has not written $a0 or $a1 before it, so the two words it passes are the ones the registers already hold, and a body that never sets arg0. Neither half is offered alone: the parameter by itself makes the compiler spill $a1. Case: an N64 state-swapping handler (IDO 7.1 -O2): 5 -> 0.",
+  "families": [
+    "unread_second_parameter_forwarded_to_callback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?P<h>\\b(?!f32|f64|float|double|[su]64)@IDENT@[ \\t]*\\**[ \\t]*arg0),(?P<r>\\s*(?!f32|f64|float|double|[su]64)@IDENT@[ \\t]*\\**[ \\t]*\\(\\s*\\*\\s*arg2\\s*\\)\\s*\\(\\s*(?:void)?\\s*\\))",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!\\bjal |\\bjalr |\\bj |\\$a1\\b|\\b(?:addiu|addu|subu|and|andi|or|ori|xor|xori|sll|sra|srl|slt|sltu|slti|sltiu|li|lui|la|move|lb|lbu|lh|lhu|lw|mfc1|mflo|mfhi) \\$a0,)[\\s\\S])*?^jalr (?:\\$ra, )?\\$a2\\b"
+        }
+      ],
+      "replace": "{h}, s32 arg1,{r}"
+    },
+    {
+      "match": "(?P<lead>(?:^|(?<=[;{}]))[ \\t]*(?:\\w[\\w.]*[ \\t]*=[ \\t]*)?)arg2[ \\t]*\\([ \\t]*\\)(?P<tail>\\s*;)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\barg0\\s*(?:=(?!=)|\\+=|-=|\\+\\+|--)|&\\s*arg0\\b"
+          }
+        }
+      ],
+      "replace": "{lead}arg2(arg0, arg1){tail}"
+    }
+  ],
+  "children": {
+    "all": "unread_second_parameter_forwarded_to_callback",
+    "require_all_sites": true
+  }
+}
