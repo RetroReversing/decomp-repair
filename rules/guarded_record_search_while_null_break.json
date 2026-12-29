@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "guarded_record_search_while_null_break",
+  "description": "A linear search m2c left as a guard, a bound read ahead and an endless loop with two returns, `if (k != E(p)) { c = N; for (;;) { i += 1; if (i >= c) return NULL; p += S; if (k == E(p)) return p; } } return p;`, written as `while (k != E(p)) { i += 1; p += S; if (i >= N) { p = 0; break; } } return p;`. The one exit keeps the result and its zero in the return register's place, where a `return NULL` gives a separate move. Case: a 28-instruction N64 table lookup (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), saved best 225 -> 0.",
+  "families": [
+    "guarded_record_search_while_null_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<k>@IDENT@) != (?P<e>[^{};\\n]*?\\b(?P<p>@IDENT@))\\) \\{\\s*(?P<c>@IDENT@) = (?P<cnt>[^;{}\\n]+);\\s*for \\(;;\\) \\{\\s*(?P<i>@IDENT@)(?P<inc> \\+= 1|\\+\\+);\\s*if \\((?P=i) >= (?P=c)\\) \\{\\s*return (?:NULL|0);\\s*\\}\\s*(?P=p) \\+= (?P<step>[^;{}\\n]+);\\s*if \\((?P=k) == (?P=e)\\) \\{\\s*return (?P<r>[^;{}\\n]*\\b(?P=p));\\s*\\}\\s*\\}\\s*\\}\\s*return (?P=r);",
+      "replace": "{lead}while ({k} != {e}) {\n{lead}    {i}{inc};\n{lead}    {p} += {step};\n{lead}    if ({i} >= {cnt}) {\n{lead}        {p} = 0;\n{lead}        break;\n{lead}    }\n{lead}}\n{lead}return {r};",
+      "drop_unused": [
+        "c"
+      ],
+      "where": [
+        {
+          "group_lacks": {
+            "group": "cnt",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cnt",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "step",
+            "word": "{i}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "guarded_record_search_while_null_break"
+  }
+}
