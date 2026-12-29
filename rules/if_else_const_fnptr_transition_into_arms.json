@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "id": "if_else_const_fnptr_transition_into_arms",
+  "description": "When m2c drafts a default state constant before an `if`/`else` that selects between two indirect function pointers and overrides the constant in one arm, followed by an inverted state transition and a self-argument or void-cast indirect call (`v = A; if (c) { fn = f1; } else { fn = f2; v = B; } cur = v; prev = cur; fn(fn);` or `((void (*)(void)) fn)();`), push the transition and direct indirect calls into both arms while restoring `prev = cur; cur = K;` and dropping both temps (`if (c) { prev = cur; cur = A; ((void (*)(void)) f1)(); } else { prev = cur; cur = B; ((void (*)(void)) f2)(); }`). In GCC 2.7.2 KMC -O2, the original two-arm source cross-jumps to `sh $v1, cur; jalr $a0; sh $v0, prev` with `lhu cur` hoisted above the join, which causes m2c to miss the pre-store read of `cur` and pass a stale `$a0` self-argument. Neither dropping the self-arg nor pushing `cur = v;` alone reaches the match: on tarzan `func_80232644_code_80232018_B42F8` (renamed `handleActionButtonPress`, 40 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), swapping `prev`/`cur` alone scores 820, dropping `var_a0(var_a0)` alone with the swap scores 800, `prove_chain` (`m2c_vcall_own_address_argument_dropped+join_store_into_leaves`) stalls at 515 (510 with swap in both arms), and this combined rewrite scores 0 in one step (895 -> 0).",
+  "families": [
+    "if_else_const_fnptr_transition_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<d1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)(?P<head>if[ \\t]*@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<ai>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=fn)[ \\t]*=[ \\t]*(?P<f2>[^;{}\\n=]+?);[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<e2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?P=i)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P=cur);[ \\t]*\\n(?P=i)(?:(?P=fn)[ \\t]*\\([ \\t]*(?P=fn)?[ \\t]*\\)|\\([ \\t]*\\([ \\t]*void[ \\t]*\\([ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*void[ \\t]*\\)[ \\t]*\\)[ \\t]*(?P=fn)[ \\t]*\\)[ \\t]*\\([ \\t]*\\));",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "fn",
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "fn",
+            "from": [
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "prev"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?:lhu|lh|lbu|lb|lw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\([^)]+\\)\\(\\$[^)\\n]+\\)[\\s\\S]*?jalr[ \\t]+\\$[^\\n]+\\n[ \\t]*(?:sh|sb|sw)[ \\t]+"
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "fn"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{i}{head} {\n{ai}{prev} = {cur};\n{ai}{cur} = {d1};\n{ai}((void (*)(void)){f1})();\n{i}} else {\n{ai}{prev} = {cur};\n{ai}{cur} = {e2};\n{ai}((void (*)(void)){f2})();\n{i}}",
+      "in": "body"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<d1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)(?P<head>if[ \\t]*@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<ai>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<e2>[^;{}\\n=]+?);[ \\t]*\\n[ \\t]*(?P=fn)[ \\t]*=[ \\t]*(?P<f2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?P=i)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P=cur);[ \\t]*\\n(?P=i)(?:(?P=fn)[ \\t]*\\([ \\t]*(?P=fn)?[ \\t]*\\)|\\([ \\t]*\\([ \\t]*void[ \\t]*\\([ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*void[ \\t]*\\)[ \\t]*\\)[ \\t]*(?P=fn)[ \\t]*\\)[ \\t]*\\([ \\t]*\\));",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "fn",
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "fn",
+            "from": [
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "prev"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?:lhu|lh|lbu|lb|lw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\([^)]+\\)\\(\\$[^)\\n]+\\)[\\s\\S]*?jalr[ \\t]+\\$[^\\n]+\\n[ \\t]*(?:sh|sb|sw)[ \\t]+"
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "fn"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{i}{head} {\n{ai}{prev} = {cur};\n{ai}{cur} = {d1};\n{ai}((void (*)(void)){f1})();\n{i}} else {\n{ai}{prev} = {cur};\n{ai}{cur} = {e2};\n{ai}((void (*)(void)){f2})();\n{i}}",
+      "in": "body"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<d1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)(?P<head>if[ \\t]*@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<ai>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>[^;{}\\n=]+?);[ \\t]*\\n(?P=ai)(?P=v)[ \\t]*=[ \\t]*(?P<t1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=fn)[ \\t]*=[ \\t]*(?P<f2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?P=i)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P=cur);[ \\t]*\\n(?P=i)(?:(?P=fn)[ \\t]*\\([ \\t]*(?P=fn)?[ \\t]*\\)|\\([ \\t]*\\([ \\t]*void[ \\t]*\\([ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*void[ \\t]*\\)[ \\t]*\\)[ \\t]*(?P=fn)[ \\t]*\\)[ \\t]*\\([ \\t]*\\));",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "fn",
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "fn",
+            "from": [
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "prev"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?:lhu|lh|lbu|lb|lw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\([^)]+\\)\\(\\$[^)\\n]+\\)[\\s\\S]*?jalr[ \\t]+\\$[^\\n]+\\n[ \\t]*(?:sh|sb|sw)[ \\t]+"
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "fn"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{i}{head} {\n{ai}{prev} = {cur};\n{ai}{cur} = {t1};\n{ai}((void (*)(void)){f1})();\n{i}} else {\n{ai}{prev} = {cur};\n{ai}{cur} = {d1};\n{ai}((void (*)(void)){f2})();\n{i}}",
+      "in": "body"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<d1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)(?P<head>if[ \\t]*@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<ai>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<t1>[^;{}\\n=]+?);[ \\t]*\\n(?P=ai)(?P<fn>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=fn)[ \\t]*=[ \\t]*(?P<f2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?P=i)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P=cur);[ \\t]*\\n(?P=i)(?:(?P=fn)[ \\t]*\\([ \\t]*(?P=fn)?[ \\t]*\\)|\\([ \\t]*\\([ \\t]*void[ \\t]*\\([ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*void[ \\t]*\\)[ \\t]*\\)[ \\t]*(?P=fn)[ \\t]*\\)[ \\t]*\\([ \\t]*\\));",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "fn",
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "fn",
+            "from": [
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "prev"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?:lhu|lh|lbu|lb|lw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\([^)]+\\)\\(\\$[^)\\n]+\\)[\\s\\S]*?jalr[ \\t]+\\$[^\\n]+\\n[ \\t]*(?:sh|sb|sw)[ \\t]+"
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "fn"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "replace": "{i}{head} {\n{ai}{prev} = {cur};\n{ai}{cur} = {t1};\n{ai}((void (*)(void)){f1})();\n{i}} else {\n{ai}{prev} = {cur};\n{ai}{cur} = {d1};\n{ai}((void (*)(void)){f2})();\n{i}}",
+      "in": "body"
+    }
+  ],
+  "children": {
+    "all": "if_else_const_fnptr_transition_into_arms"
+  }
+}
