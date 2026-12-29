@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "m2c_temp_tested_or_call_written_in_place",
+  "description": "Two temporaries m2c_temps_written_in_place cannot take. One is a value tested and used again in the arm (`temp_a0 = p->id; temp_s2 = temp_ret; if (temp_a0 != K) { v = (temp_a0 << 12) + base; }`), written at both reads: it has no call, `++` or assignment, only copies between m2c locals stand before the test, none writing a name it reads, and the temporary is not named afterwards. The other is a call's result read once, moved into the statement right after only where no `&&`, `||`, `?`, brace or second call decides whether or when it runs. Case: a south-park page loader (SN 2.81), with its loop constants written back, offset records and the address table, 360 -> 0.",
+  "families": [
+    "m2c_temp_tested_or_call_written_in_place"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?![^;\\n]*?\\b(?P<n>\\w+)\\b[^;\\n]*;[ \\t]*\\n(?:[ \\t]*\\w+ = [^;\\n]*;[ \\t]*\\n)?(?:[ \\t]*\\w+ = [^;\\n]*;[ \\t]*\\n)?[ \\t]*(?P=n) = )(?![^;\\n]*?(?:(?<![\\w])(?!(?:M2C_FIELD|sizeof|if|switch)\\b)@IDENT@\\s*\\(|\\+\\+|--|\\(\\s*\\*+\\s*\\)|(?<![=!<>+\\-*/%&|^])=(?!=)|\\bvolatile\\b))(?P<e>[^;{}\\n]+);[ \\t]*\\n(?P<m0>(?:[ \\t]*(?:temp|var)_\\w+ = (?:\\((?:s32|u32)\\) )?(?:temp|var)_\\w+;[ \\t]*\\n)?(?:[ \\t]*(?:temp|var)_\\w+ = (?:\\((?:s32|u32)\\) )?(?:temp|var)_\\w+;[ \\t]*\\n)?(?:[ \\t]*(?:temp|var)_\\w+ = (?:\\((?:s32|u32)\\) )?(?:temp|var)_\\w+;[ \\t]*\\n)?[ \\t]*if \\()\\b(?P=t)\\b(?P<m1> (?:==|!=|<|>|<=|>=) (?:@IDENT@|0x[0-9A-Fa-f]+|\\d+)\\)\\s*\\{\\s*@IDENT@ = [^;{}]*?)\\b(?P=t)\\b(?![^;\\n]*?(?<![\\w])(?!(?:M2C_FIELD|sizeof|if|switch)\\b)@IDENT@\\s*\\()(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{m0}({e}){m1}({e})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>temp_\\w+) = (?P<e>(?:@IDENT@)\\([^;{}()\\n]*\\));[ \\t]*\\n(?P<m0>[^;{}&|?()\\n]*?(?:\\b@IDENT@\\([^;{}&|?()\\n]*?)?)\\b(?P=t)\\b(?!\\s*(?:[-+*/|&^]|<<|>>)?=(?!=)|\\s*(?:\\+\\+|--))(?![^;]*?(?:(?<![\\w])(?!(?:M2C_FIELD|sizeof|if|switch)\\b)@IDENT@\\s*\\(|&&|\\|\\||\\?))(?![\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "{m0}{e}"
+    }
+  ],
+  "children": {
+    "all": "m2c_temp_tested_or_call_written_in_place"
+  }
+}
