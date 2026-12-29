@@ -562,6 +562,69 @@ fn cursors(clean: &[char], base: usize, end: usize, helpers: &HashMap<String, He
     out
 }
 
+/// The same second cursor read through `M2C_FIELD(q, T, k)` rather than subscripted: each read becomes `p` at
+/// `offset + k` and `q`'s step goes. Only where both are byte pointers that one loop body steps by the same number after
+/// every read, so `q - p` stays `offset` wherever it is read and nothing is computed differently.
+fn member_reads(clean: &[char], base: usize, end: usize, pointer: &Pointer) -> Option<Vec<E>> {
+    let (q, p) = (esc(&pointer.name), esc(&pointer.base));
+    let whole = slice(clean, 0, end);
+    for name in [&q, &p] {
+        let byte = re(&format!(r"(?<![\w.>])(?:char|s8|u8|signed\s+char|unsigned\s+char|void)\s*\*\s*{name}\s*[;,)=]"));
+        byte.search(whole, 0)?;
+    }
+    let region = slice(clean, base, end);
+    let step_of = |name: &str| -> Option<(usize, usize, i128)> {
+        let writes: Vec<_> = finditer(&re(&format!(r"(?<![\w.>*])(?:\+\+|--)\s*{name}\b|(?<![\w.>*]){name}\b\s*(?:\+\+|--|(?:<<|>>|[-+*/%|&^])?=(?!=))")), region, 0, usize::MAX)
+            .into_iter()
+            .map(|m| base + m[0].unwrap())
+            .filter(|&at| !(pointer.init.0 <= at && at < pointer.init.1) && at > pointer.init.0)
+            .collect();
+        let &[at] = writes.as_slice() else { return None };
+        let step = re(&format!(r"{name}\s*\+=\s*({NUMBER})\s*;"));
+        let tail = &clean[at..end];
+        let m = step.match_at(tail, 0)?;
+        Some((at, at + m[1].unwrap(), number(group(tail, &m, 1))))
+    };
+    let (q_step, p_step) = (step_of(&q)?, step_of(&p)?);
+    if q_step.2 != p_step.2 {
+        return None;
+    }
+    let blocks = blocks_of(clean, base, end);
+    let body = innermost(&blocks, q_step.0)?;
+    if innermost(&blocks, p_step.0) != Some(body) || pointer.init.1 > body.0 {
+        return None;
+    }
+    let head = slice(clean, base, body.0);
+    if re(r"(?:\bdo|\bfor\s*\([^{}]*\))\s*$").search(head, 0).is_none() || re(r"\bcontinue\b").search(slice(clean, body.0, body.1), 0).is_some() {
+        return None;
+    }
+    let first_step = q_step.0.min(p_step.0);
+    let mut edits: Vec<E> = vec![];
+    let read = re(&format!(r"M2C_FIELD\(\s*({q})\s*,[^,;()]*,\s*(-?\s*{NUMBER})\s*\)"));
+    for m in finditer(&read, region, 0, usize::MAX) {
+        let k: Text = slice(clean, base + m[4].unwrap(), base + m[5].unwrap()).iter().copied().filter(|c| !c.is_whitespace()).collect();
+        if base + m[0].unwrap() < body.0 || base + m[1].unwrap() > first_step {
+            return None;
+        }
+        let total = add(pointer.offset, signed(&k));
+        let written = if total < 0 { format!("-{:#x}", -total) } else { format!("{total:#x}") };
+        edits.push((base + m[2].unwrap(), base + m[3].unwrap(), pointer.base.clone()));
+        edits.push((base + m[4].unwrap(), base + m[5].unwrap(), ch(&written)));
+    }
+    // Every other mention of `q` is its declaration, its first value or its step.
+    let mentions = finditer(&re(&format!(r"(?<![\w.>]){q}\b")), region, 0, usize::MAX)
+        .into_iter()
+        .map(|m| base + m[0].unwrap())
+        .filter(|&at| !(pointer.init.0 <= at && at < pointer.init.1) && !(pointer.declaration.0 <= at && at < pointer.declaration.1))
+        .count();
+    if edits.is_empty() || mentions != edits.len() / 2 + 1 {
+        return None;
+    }
+    let span = statement_span(clean, q_step.0, q_step.1);
+    edits.push((span.0, span.1, vec![]));
+    Some(edits)
+}
+
 fn consistent(edits: &[E]) -> bool {
     let mut spans: Vec<(usize, usize)> = edits.iter().map(|e| (e.0, e.1)).collect();
     spans.sort();
@@ -726,7 +789,8 @@ fn variants_inner(source: &[char], name: &[char]) -> Vec<Text> {
         let drop: Vec<E> = vec![(init_span.0, init_span.1, vec![]), (pointer.declaration.0, pointer.declaration.1, vec![])];
         let moved = fold(clean, base, end, &helpers, &pointer, false);
         let kept = fold(clean, base, end, &helpers, &pointer, true);
-        let options: Vec<Vec<E>> = [moved, kept]
+        let members = member_reads(clean, base, end, &pointer);
+        let options: Vec<Vec<E>> = [moved, kept, members]
             .into_iter()
             .flatten()
             .map(|mut f| {
@@ -796,5 +860,35 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(f), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(src: &str) -> Vec<String> {
+        variants_inner(&ch(src), &ch("f")).iter().map(|t| st(t)).collect()
+    }
+
+    const SRC: &str = "void f(u8 *a) {\n    char *p;\n    void *q;\n    s32 i;\n\n    p = a;\n    q = p + 0xA;\n    i = 4;\n    do {\n        g(M2C_FIELD(q, u8 *, -2), M2C_FIELD(q, u8 *, 0), p);\n        q += 0x60;\n        i -= 1;\n        p += 0x60;\n    } while (i != -1);\n}\n";
+
+    #[test]
+    fn reads_through_a_second_cursor_are_read_off_the_first() {
+        let out = run(SRC);
+        assert!(out.iter().any(|c| c.contains("M2C_FIELD(p, u8 *, 0x8), M2C_FIELD(p, u8 *, 0xa), p") && !c.contains('q') && c.contains("p += 0x60;")), "{out:?}");
+    }
+
+    #[test]
+    fn cursors_that_drift_apart_or_are_read_after_a_step_are_left() {
+        for src in [
+            SRC.replace("q += 0x60", "q += 0x40"),
+            SRC.replace("p += 0x60;\n", "p += 0x60;\n        g(M2C_FIELD(q, u8 *, 0));\n"),
+            SRC.replace("i -= 1;\n", "i -= 1;\n        p = a;\n"),
+            SRC.replace("    } while (i != -1);\n", "    } while (i != -1);\n    g(q);\n"),
+            SRC.replace("void *q;", "s32 *q;"),
+        ] {
+            assert!(!run(&src).iter().any(|c| c.contains("M2C_FIELD(p, u8 *, 0x8)")), "{src}");
+        }
     }
 }
