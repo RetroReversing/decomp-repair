@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "aggregate_pair_sink_into_if_block",
+  "description": "Two consecutive function-scope aggregate locals (`Vec3 a; Vec3 b;` or `struct T a; struct U b;`) whose every use lies inside one `if (...) { ... }` block, moved together in declaration order to the top of that `if` block. Sinking them one at a time with `aggregate_local_sink_into_if_block` inserts the second above the first, reversing their declaration order and swapping their stack slots (11 instead of 0 on a 104-instruction N64 game helper, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`: 742 -> 0 together vs 742 -> 742 -> 11 one by one).",
+  "families": [
+    "aggregate_pair_sink_into_if_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<decl1>(?:struct[ \\t]+)?[A-Z]\\w*[ \\t]+(?P<n1>@IDENT@));[ \\t]*\\n[ \\t]*(?P<decl2>(?:struct[ \\t]+)?[A-Z]\\w*[ \\t]+(?P<n2>@IDENT@));[ \\t]*\\n(?P<between>(?:(?!\\b(?:(?P=n1)|(?P=n2))\\b)[^{}])*?)(?P<ifhead>^[ \\t]*if[ \\t]*\\([^;{}]*\\)[ \\t]*\\{[ \\t]*\\n)(?=[\\s\\S]*\\b(?P=n1)\\b)(?=[\\s\\S]*\\b(?P=n2)\\b)(?=@BODY@\\}(?![\\s\\S]*\\b(?:(?P=n1)|(?P=n2))\\b))",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x[0-9a-fA-F]+$"
+        }
+      ],
+      "replace": "{between}{ifhead}{lead}    {decl1};\n{lead}    {decl2};\n"
+    }
+  ],
+  "children": {
+    "all": "aggregate_pair_sink_into_if_block",
+    "require_all_sites": true
+  }
+}

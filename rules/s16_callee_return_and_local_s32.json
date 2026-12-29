@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "s16_callee_return_and_local_s32",
+  "description": "Widens a callee prototype returning `s16` (and an `s16` local receiving it, if narrow) to `s32` when the target assembly uses `$v0` directly after `jal` (`addu $r, $v0, $zero`) with no `sll $v0, $v0, 16; sra ..., $v0, 16` sign-extension. Under KMC GCC 2.7.2 -O2, keeping either the prototype or the local as `s16` leaves a `sll 16; sra 16` pair; widening both removes it. Case: a 104-instruction N64 game helper (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 286 -> 742 -> 0 (with `aggregate_pair_sink_into_if_block`), and 300 -> 0 when the local is already `s32`.",
+  "families": [
+    "s16_callee_return_and_local_s32"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "present": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\((?P<a>[^;{}]*)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s16|s32|short|int)"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n(?:[^\\n]*\\n)?addu \\$(?:s\\d|v\\d|a\\d|t\\d|fp), \\$v0, \\$zero$"
+        }
+      ],
+      "replace": "{lead}{v} = {f}({a});",
+      "substitute": [
+        {
+          "region": "before",
+          "optional": true,
+          "match": "\\bs16[ \\t]+{v}[ \\t]*;",
+          "replace": "s32 {v};"
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)s16(?P<rest>[ \\t]+@SAME:f@[ \\t]*\\([^;\\n]*;)",
+      "replace": "{lead}s32{rest}"
+    }
+  ],
+  "children": {
+    "all": "s16_callee_return_and_local_s32",
+    "require_all_sites": true
+  }
+}
