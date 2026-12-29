@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "global_address_equality_operand_swap",
+  "description": "Exchange the operands of cast equality tests between a word value and a symbol address. When a function tests the menu table address twice, changing both comparisons lets IDO allocate the loaded word and the address in the target order. This complements memory_equality_operand_swap, which handles comparisons involving dereferences and members.",
+  "families": ["global_address_equality_operand_swap"],
+  "archs": ["mips"],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<open>\\(\\s*)(?P<value>\\(s32\\)\\s*@IDENT@)(?P<op>\\s*[!=]=\\s*)(?P<address>\\(s32\\)\\s*&@IDENT@)(?P<close>\\s*\\))",
+      "replace": "{open}{address}{op}{value}{close}"
+    }
+  ],
+  "children": {
+    "all": "global_address_equality_operand_swap"
+  }
+}
