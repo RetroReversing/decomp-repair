@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "negate_to_twos_comp_nor",
+  "description": "Rewrites `if (cond) { x = -x; }` to `if (cond) { x = ~x + 1; }` when the target emits `nor $tmp, $zero, $reg; addiu $reg, $tmp, 1` instead of `bnel; negu`. On KMC GCC 2.7.2 `-O2`, `x = -x;` emits `bnel $v0, $zero, L; negu $a0, $a0`, whereas `x = ~x + 1;` emits `beqz $v0, L; nor $v0, $zero, $a0; addiu $a0, $v0, 1` (putting the `nor` unconditionally in the delay slot). Case: tarzan `updatePlayerAnchorInput` (`func_8019F9FC`, 89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `815 -> 315` alone, `500 -> 0` together with `and_not_const_mask_stage_local`.",
+  "families": [
+    "negate_to_twos_comp_nor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 146,
+  "gate": [
+    {
+      "asm_has": [
+        "nor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n;]+)\\)[ \\t]*\\{\\s*(?P<dst>@IDENT@)[ \\t]*=[ \\t]*-[ \\t]*(?P=dst)[ \\t]*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "nor \\$(?P<tmp>[a-z0-9]+), \\$zero, \\$(?P<reg>[a-z0-9]+)\\naddiu \\$(?P=reg), \\$(?P=tmp), (?:0x)?1\\b"
+        }
+      ],
+      "replace": "{lead}if ({cond}) {\n{lead}    {dst} = ~{dst} + 1;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "negate_to_twos_comp_nor"
+  }
+}
