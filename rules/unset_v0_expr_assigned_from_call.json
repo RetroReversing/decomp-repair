@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "unset_v0_expr_assigned_from_call",
+  "description": "m2c's `f(a); x = unset_v0 & K;` (or `|`, `^`, `<<`, `>>`, `+`, `-`, `*`, `/`, `%`) after a callee it declared `void` whose integer return value the target reads in `$v0`. Rewrites it to `x = f(a) <op> <rhs>;` and updates the `void` prototype to `u32` (bitwise/shift) or `s32` (arithmetic) when `jal f` is in the target assembly, dropping the unused `unset_v0` local. Separate from `unset_result_assigned_from_call` because that rule is already at the 10-site limit. Case: Tarzan `updateWanderingActor` (`func_8024409C_code_80240000_112060`, 42 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `void randomU32Next(void); ... randomU32Next(); temp_v0 = unset_v0 & 3;` -> `u32 randomU32Next(void); ... temp_v0 = randomU32Next() & 3;` (1644 -> 1365 alone, 760 -> 0 chained with `m2c_nonzero_and_eq_case_switch` and `m2c_goto_shared_call_inline`).",
+  "families": [
+    "unset_v0_expr_assigned_from_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 30,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<f>@IDENT@)\\((?P<a>[^;{}]*)\\);\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<u>unset_v0(?:_\\d+)?)(?P<op>[ \\t]+(?:&|\\||\\^|<<|>>)[ \\t]+[^;{}\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^jal {f}$"
+        }
+      ],
+      "replace": "{i}{x} = {f}({a}){op};",
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<g>@IDENT@)\\((?P<a>[^;{}]*)\\);\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<u>unset_v0(?:_\\d+)?)(?P<op>[ \\t]+[-+*/%][ \\t]+[^;{}\\n]+);",
+      "where": [
+        {
+          "asm_matches": "^jal {g}$"
+        }
+      ],
+      "replace": "{i}{x} = {g}({a}){op};",
+      "drop_unused": [
+        "u"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "\\bvoid(?P<gap>[ \\t]+)(?P<decl>@SAME:f@)(?=[ \\t]*\\()",
+      "replace": "u32{gap}{decl}"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bvoid(?P<gap>[ \\t]+)(?P<decl>@SAME:g@)(?=[ \\t]*\\()",
+      "replace": "s32{gap}{decl}"
+    }
+  ],
+  "children": {
+    "all": "unset_v0_expr_assigned_from_call"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_nonzero_and_eq_case_switch",
+  "description": "m2c's reading of a two-case `switch` arm where `case 0:` falls into `default:` and `case K:` jumps or returns: `if ((v != 0) && (v == K)) { ARM_K } REST` inside a block. KMC GCC 2.7.2 compiles the `&&` as `sltu; xori; sltiu; and; bnel` instead of the `switch`'s `beqz $v1, L; addiu $v0, $zero, K; bne $v1, $v0, L`. Rewriting it back to `switch (v) { case K: ARM_K break; case 0: default: REST break; }` restores the original branch shape while keeping `REST` strictly inside `case 0: default:`. Only matches when `ARM_K` contains `goto` or `return` so fallthrough semantics never change. Case: Tarzan `updateWanderingActor` (`func_8024409C_code_80240000_112060`, 42 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1644 -> 1039 alone, 1365 -> 760 with `unset_v0_expr_assigned_from_call`.",
+  "families": [
+    "m2c_nonzero_and_eq_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*&&[ \\t]*\\([ \\t]*(?P=v)[ \\t]*==[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{(?P<bk>[^}]*\\b(?:goto|return)\\b[^}]*)\\}(?![ \\t]*else\\b)(?P<rest>\\s*\\n[\\s\\S]*?)(?=\\n[ \\t]{0,4}\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "bk",
+            "word": "else"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k}:{bk}\n{lead}    break;\n{lead}case 0:\n{lead}default:{rest}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_nonzero_and_eq_case_switch"
+  }
+}
