@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "split_field_or_do_while_to_cursor_while",
+  "description": "A forward flag-setting scan over strided records after a stepped pointer, split across a second base pointer `q = p + S`, a pre-read `w = FLD(q, T, OFF)`, and a field cursor `r = q + OFF` with an `if (w & M) { x = w | B; do { *(T *)r = x; r += S; w = *(T *)r; x = w | B; } while (w & M); }` loop, rewritten to reuse `p` directly as `p += S; while (FLD(p, T, OFF) & M) { FLD(p, T, OFF) |= B; p += S; }`. On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, the split form lets GCC fold `p + S` and `OFF` into `lw $a0, (S+OFF)($v1); addiu $v1, $v1, (S+OFF)` and drops the post-first-loop `addiu $v1, $v1, S` and rotates `$v0`/`$a1`. Reusing `p` in a `while` loop emits the exact `addiu $v1, $v1, S; lw $a0, OFF($v1); ... addiu $v1, $v1, OFF` sequence. Verified on Tarzan `updateEmitterCountdown` (`func_801B9110`, `code_80240000_D1E20`, 108 insns): 1135 -> 570 alone (with the missing else-branch call fixed: 565 -> 0; keeping separate `q = p + S` regresses 565 -> 730).",
+  "families": [
+    "split_field_or_do_while_to_cursor_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<s>\\w+);[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = (?P<mac>@IDENT@)\\((?P=q), (?P<t>[^(),\\n]+), (?P<off>\\w+)\\);[ \\t]*\\n[ \\t]*(?P<r>@IDENT@) = (?P=q) \\+ (?P=off);[ \\t]*\\n[ \\t]*if \\((?P=w) & (?P<mask>\\w+)\\) \\{[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = (?P=w) \\| (?P<bit>\\w+);[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*\\*\\((?P=t) \\*\\)(?P=r) = (?P=x);[ \\t]*\\n[ \\t]*(?P=r) \\+= (?P=s);[ \\t]*\\n[ \\t]*(?P=w) = \\*\\((?P=t) \\*\\)(?P=r);[ \\t]*\\n[ \\t]*(?P=x) = (?P=w) \\| (?P=bit);[ \\t]*\\n[ \\t]*\\} while \\((?P=w) & (?P=mask)\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=q)|(?P=r)|(?P=w)|(?P=x))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{p} += {s};\n{lead}while ({mac}({p}, {t}, {off}) & {mask}) {\n{lead}    {mac}({p}, {t}, {off}) |= {bit};\n{lead}    {p} += {s};\n{lead}}"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<s>\\w+);[ \\t]*\\n[ \\t]*(?P<w>@IDENT@) = \\*\\((?P<t>[^()\\n]+) \\*\\)\\((?P<cast>\\([\\w ]+\\*\\)[ \\t]*)(?P=q) \\+ (?P<off>\\w+)\\);[ \\t]*\\n[ \\t]*(?P<r>@IDENT@) = (?P=q) \\+ (?P=off);[ \\t]*\\n[ \\t]*if \\((?P=w) & (?P<mask>\\w+)\\) \\{[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = (?P=w) \\| (?P<bit>\\w+);[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n[ \\t]*\\*\\((?P=t) \\*\\)(?P=r) = (?P=x);[ \\t]*\\n[ \\t]*(?P=r) \\+= (?P=s);[ \\t]*\\n[ \\t]*(?P=w) = \\*\\((?P=t) \\*\\)(?P=r);[ \\t]*\\n[ \\t]*(?P=x) = (?P=w) \\| (?P=bit);[ \\t]*\\n[ \\t]*\\} while \\((?P=w) & (?P=mask)\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=q)|(?P=r)|(?P=w)|(?P=x))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "w",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{p} += {s};\n{lead}while (*({t} *)({cast}{p} + {off}) & {mask}) {\n{lead}    *({t} *)({cast}{p} + {off}) |= {bit};\n{lead}    {p} += {s};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "split_field_or_do_while_to_cursor_while"
+  }
+}
