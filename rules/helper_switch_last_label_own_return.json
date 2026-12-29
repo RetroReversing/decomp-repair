@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "helper_switch_last_label_own_return",
+  "description": "A `static inline` helper whose switch reaches one `return E;` through several labels (`case 1: case 2: case 4: return va_arg(*ap, s32);`), written with the last label as an arm of its own that repeats the return. GCC groups adjacent labels that share an arm into one range, and an arm reached from two places of the compare tree is not on cse's path, so it reads through the pointer parameter as the default arm does and cross-jumping folds the two together. With its own arm each copy is reached once, reads the caller's variable directly, and stays apart from the default. Case: a 978-instruction N64 printf (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32) with BSD's SARG and UARG as switches on the size flags: 7230 with the labels together, 0 with the split (both helpers in one child; each alone is not enough).",
+  "families": [
+    "helper_switch_last_label_own_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<ind>[ \\t]*)case (?P<a>[^:;{}\\n]+):[ \\t]*\\n[ \\t]*case (?P<b>[^:;{}\\n]+):[ \\t]*\\n(?P<ret>[ \\t]*return\\b[^;{}\\n]*;)",
+      "replace": "{ind}case {a}:\n{ret}\n{ind}case {b}:\n{ret}"
+    }
+  ],
+  "children": {
+    "all": "helper_switch_last_label_own_return"
+  }
+}
