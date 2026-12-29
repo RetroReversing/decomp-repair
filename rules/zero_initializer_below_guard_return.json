@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "zero_initializer_below_guard_return",
+  "description": "A local declared `= 0` above a guard that returns early and never uses it, assigned just after the guard instead: GCC 2.8.1 then knows its zero in the guarded-over block, so later zeroes are copied from it (`move $s3,$s5`) rather than from $zero.",
+  "families": [
+    "zero_initializer_below_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*[A-Za-z_][\\w \\t]*?[ \\t*]+)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<zero>0|NULL);(?P<mid>(?:(?!\\b(?P=var)\\b)[\\s\\S])*?\\n[ \\t]*return;[ \\t]*\\n(?P<close>[ \\t]*)\\}[ \\t]*\\n)",
+      "replace": "{lead}{var};{mid}{close}{var} = {zero};\n"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "zero_initializer_below_guard_return",
+      "max": 8
+    }
+  }
+}
