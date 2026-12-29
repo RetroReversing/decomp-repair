@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "local_fnptr_self_arg_drop",
+  "families": [
+    "local_fnptr_self_arg_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Drops a hallucinated self-argument from an indirect call through a local function pointer named for $a0 (`void (*var_a0)(void *); ... var_a0(var_a0);`) when the target calls `jalr $a0`: m2c reads the register holding the pointer as the callee's own argument. The same rewrite as extern_fn_ptr_self_arg_drop for a local; the call becomes `var_a0()` and the local's declaration takes `(void)`. Only a variable m2c named for $a0 and only where the target jumps through $a0.",
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>*])(?P<fn>(?:var|temp|phi)_a0(?:_\\d+)?)[ \\t]*\\([ \\t]*(?P=fn)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "jalr[ \\t]+\\$a0\\b"
+        }
+      ],
+      "replace": "{fn}();"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]+[\\w \\t*]+\\(\\*[ \\t]*@SAME:fn@\\))\\([ \\t]*[^,();\\n]+?[ \\t]*\\);",
+      "replace": "{lead}(void);"
+    }
+  ],
+  "children": {
+    "all": "local_fnptr_self_arg_drop"
+  }
+}
