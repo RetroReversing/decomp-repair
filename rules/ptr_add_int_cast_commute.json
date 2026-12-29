@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ptr_add_int_cast_commute",
-  "description": "Cast pointer addend to `(s32)` or `(u32)` and put the scaled index first (`((idx * stride) + ptr)` -> `((idx * stride) + (s32)ptr)` and `((u8 *)ptr + idx * stride)` -> `(idx * stride + (u32)ptr)`) to flip `addu` operand order. GCC 2.7.2 puts pointer operands first in `addu $v0, $s0, $v0`, whereas casting the pointer puts the scaled index first: `addu $v0, $v0, $s0`. Case: tarzan `func_801FFEBC` (280 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `155 -> 135` on the path `15066 -> 0`.",
+  "description": "Cast pointer addend to `(s32)` or `(u32)` and put the scaled index first (`((idx * stride) + ptr)` -> `((idx * stride) + (s32)ptr)`, `((u8 *)ptr + idx * stride)` -> `(idx * stride + (u32)ptr)`, and `dst = obj.field + idx * stride;` on byte pointers -> `dst = (u8 *)(idx * stride + (s32)obj.field);`) to flip `addu` operand order. GCC 2.7.2 puts pointer operands first in `addu $v0, $s0, $v0`, whereas casting the pointer puts the scaled index first: `addu $v0, $v0, $s0`. Cases: tarzan `func_801FFEBC` (280 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `155 -> 135` on the path `15066 -> 0`; tarzan `func_80245220_code_80240000_1285A0` (908 insns, same flags): `seg = path.data + path.idx * 0x1C;` -> `seg = (u8 *)(path.idx * 0x1C + (s32)path.data);`, `220 -> 105` on the path `19743 -> 15`.",
   "families": [
     "ptr_add_int_cast_commute"
   ],
@@ -14,6 +14,25 @@
     {
       "match": "\\(\\((?:u8|s8|char|unsigned char|signed char)\\s*\\*\\)\\s*(?P<ptr>[A-Za-z_][A-Za-z0-9_]*)\\s*\\+\\s*(?P<mul>[A-Za-z_][A-Za-z0-9_]*\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|\\d+))\\)",
       "replace": "({mul} + (u32){ptr})"
+    },
+    {
+      "match": "(?P<lhs>@IDENT@)\\s*=\\s*(?P<obj>@IDENT@)\\.(?P<field>@IDENT@)\\s*\\+\\s*(?P<mul>@IDENT@(?:(?:\\.|->)@IDENT@)?\\s*\\*\\s*(?:0x[0-9A-Fa-f]+|\\d+))\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "lhs",
+            "type": "(?P<ty>(?:u8|s8|char|unsigned char|signed char) \\*)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "obj",
+            "member": "field",
+            "type": "(?:u8|s8|char|unsigned char|signed char) \\*"
+          }
+        }
+      ],
+      "replace": "{lhs} = ({type_of:ty})({mul} + (s32){obj}.{field});"
     }
   ],
   "children": {
