@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "repeated_base_offset_argument",
+  "families": [
+    "repeated_base_offset_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "A call whose two arguments start at the same `base + offset`, the second a constant further on: `f(b + i * N, b + i * N + K)`. CSE (and reassociation of K onto the base) folds them into one sum, where the target adds twice with the operands turned round (`addu $a0,$a1,$s0; addu $a1,$s0,$a1; jal; addiu $a1,$a1,K`). The second argument goes through a one-line inline helper that adds K, its offset spelled `b - (-(i * N))`. Also the form where the helper is already there. Case: a 116-instruction N64 save routine (SN GCC 2.8.1 -G0 -mips3 -O2), 310 -> 0.",
+  "order": 900,
+  "sites": [
+    {
+      "match": "(?P<fn>@IDENT@)\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>[^,;(){}]+?)\\s*,\\s*(?P=base)\\s*\\+\\s*(?P=off)\\s*\\+\\s*(?P<k>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)",
+      "replace": "{fn}({base} + {off}, repair_past_{k}({base} - (-({off:strip}))))"
+    },
+    {
+      "match": "(?P<fn>@IDENT@)\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\+\\s*(?P<off>[^,;(){}]+?)\\s*,\\s*(?P<h>@IDENT@)\\s*\\(\\s*(?P=base)\\s*\\+\\s*(?P=off)\\s*\\)\\s*\\)",
+      "replace": "{fn}({base} + {off}, {h}({base} - (-({off:strip}))))"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "^static inline char \\*repair_past_{same:k}\\(",
+    "text": "static inline char *repair_past_{same:k}(char *p) {\n    return p + {same:k};\n}\n\n"
+  },
+  "children": {
+    "all": "repeated_base_offset_argument"
+  }
+}
