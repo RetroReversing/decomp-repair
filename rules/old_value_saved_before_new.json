@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "old_value_saved_before_new",
+  "description": "`b = v; a = b;` on globals, where the target stores into `a` the value it loaded from `b` before `b` was written: m2c lost the temporary of `a = b; b = v;` (a previous-state variable). Offered only where the listing loads `b`, stores that same register to `a`, and stores `b`, with the load first. Case: tarzan, KMC GCC 2.7.2 -O2. Declines where the target stores one register to both (a real `b = v; a = b;`).",
+  "families": [
+    "old_value_saved_before_new"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<v>-?(?:0[xX][0-9A-Fa-f]+|\\d+)|@IDENT@)[ \\t]*;[ \\t]*\\n(?P=l)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P=b)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "v"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^l(?:w|h|hu|b|bu) (?P<r>\\$\\w+), %lo\\({b}\\)\\(\\$\\w+\\)$(?:(?! (?P=r),|jal|\\n\\.L|%lo\\({b}\\))[\\s\\S])*?\\n(?:jalr? [^\\n]*\\n)?s[bhw] (?P=r), %lo\\({a}\\)\\([\\s\\S]*?\\ns[bhw] \\$\\w+, %lo\\({b}\\)\\("
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?s[bhw] (?P<x>\\$\\w+), %lo\\({b}\\)\\(\\$\\w+\\)[\\s\\S]{0,100}?s[bhw] (?P=x), %lo\\({a}\\)\\()[\\s\\S]"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?s[bhw] (?P<x>\\$\\w+), %lo\\({a}\\)\\(\\$\\w+\\)[\\s\\S]{0,100}?s[bhw] (?P=x), %lo\\({b}\\)\\()[\\s\\S]"
+        }
+      ],
+      "replace": "{l}{a} = {b};\n{l}{b} = {v};"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<v>-?(?:0[xX][0-9A-Fa-f]+|\\d+)|@IDENT@)[ \\t]*;[ \\t]*\\n(?P=l)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P=b)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "v"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^l(?:w|h|hu|b|bu) (?P<r>\\$\\w+), %lo\\({b}\\)\\(\\$\\w+\\)$(?:(?! (?P=r),|jal|\\n\\.L|%lo\\({b}\\))[\\s\\S])*?\\ns[bhw] \\$\\w+, %lo\\({b}\\)\\((?:(?! (?P=r),|jal|\\n\\.L)[\\s\\S])*?\\n(?:jalr? [^\\n]*\\n)?s[bhw] (?P=r), %lo\\({a}\\)\\("
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?s[bhw] (?P<x>\\$\\w+), %lo\\({b}\\)\\(\\$\\w+\\)[\\s\\S]{0,100}?s[bhw] (?P=x), %lo\\({a}\\)\\()[\\s\\S]"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?s[bhw] (?P<x>\\$\\w+), %lo\\({a}\\)\\(\\$\\w+\\)[\\s\\S]{0,100}?s[bhw] (?P=x), %lo\\({b}\\)\\()[\\s\\S]"
+        }
+      ],
+      "replace": "{l}{a} = {b};\n{l}{b} = {v};"
+    }
+  ],
+  "children": {
+    "all": "old_value_saved_before_new"
+  }
+}
