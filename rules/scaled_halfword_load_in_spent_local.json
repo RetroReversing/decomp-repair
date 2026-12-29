@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "scaled_halfword_load_in_spent_local",
+  "description": "A halfword read scaled inside an argument, `f(base + (*(s16 *) (p + 8) * 0xC))`, held first in a finished signed word local: `n = *(s16 *) (p + 8); f(base + (n * 0xC))` takes the register the local had. Only a statement that is one call by name is taken, after a line ending in `;`, `{` or `}` (never an `if`'s or a loop's unbraced arm or head), with no other call, `=`, `++`, `--`, `&&`, `||` or `?` in it: the read is then made exactly once, as before, and passes nothing that could change it. Case: GCC 2.7.2 KMC -O2, six register rows, 30 -> 0.",
+  "families": [
+    "scaled_halfword_load_in_spent_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 302,
+  "sites": [
+    {
+      "match": "^(?:(?<=[;{}]\\n)|(?<=[;{}]\\n\\n))(?P<lead>[ \\t]*)(?![^\\n]*(?:[\\w\\]](?<!M2C_FIELD)[ \\t]*\\(|\\w\\)\\(|\\(\\*[ \\t]*[\\w.>\\[\\]-]+\\)[ \\t]*\\()[^\\n]*(?:[\\w\\]](?<!M2C_FIELD)[ \\t]*\\(|\\w\\)\\(|\\(\\*[ \\t]*[\\w.>\\[\\]-]+\\)[ \\t]*\\())(?![^\\n]*(?:\\+\\+|--))(?P<head>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@\\([^;{}&|?=\\n]*?)(?P<load>\\*[ \\t]*\\([ \\t]*[su]16[ \\t]*\\*[ \\t]*\\)[ \\t]*@PARENS@)(?P<tail>[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)\\b[^;{}&|?=\\n]*;)",
+      "spare_local": {
+        "as": "n",
+        "type": "s32|int"
+      },
+      "where": [
+        {
+          "asm_matches": "^lh[u]? "
+        }
+      ],
+      "replace": "{lead}{n} = {load};\n{lead}{head}{n}{tail}"
+    }
+  ],
+  "children": {
+    "all": "scaled_halfword_load_in_spent_local"
+  }
+}
