@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "thumb_unread_word_below_spilled_local",
+  "description": "A Thumb frame of two words whose lower word nothing reads, writes or addresses (`add sp, #-0x008`, every access at `[sp, #0x004]`): the function declared a small byte array it never used. agbcc gives an array its frame home when it is declared, below the local that reload spills, so `u8 unused[4];` puts the spilled local at `[sp, #4]`; a word array of one element (`s32 unused[1];`) lives in a register and changes nothing, and any order of the scalar declarations gives the same one-word frame. Case: a GBA settings menu (366 instructions), right except for its frame: 32 -> 0.",
+  "families": [
+    "thumb_unread_word_below_spilled_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 700,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<ty>[us](?:8|16|32)) (?P<v>@IDENT@);(?=\\n[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "^add sp, #-0x0*8\\n(?![\\s\\S]*\\[sp, #0x0+\\])(?![\\s\\S]*(?:mov|add) r\\d+, sp)(?=[\\s\\S]*\\[sp, #0x0*4\\])"
+        }
+      ],
+      "replace": "{lead}{ty} {v};\n{lead}u8 unused_bytes[4];"
+    }
+  ],
+  "children": {
+    "all": "thumb_unread_word_below_spilled_local"
+  }
+}
