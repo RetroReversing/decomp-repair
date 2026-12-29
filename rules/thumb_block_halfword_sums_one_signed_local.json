@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "thumb_block_halfword_sums_one_signed_local",
+  "description": "A `u16` local declared again in each block that sums a row of halfwords and passes the sum on as its high and low byte (`u16 sum = ..; f(sum >> 8, sum & 0xFF, i);` .. `u16 sum = ..; g(w, sum >> 8, sum);`), written as one `s16` local of the function, the high byte read as `(u16)sum >> 8`. Set twice, the local is no longer folded into the later shifts: old GCC keeps `lsls #16; lsrs #16; lsrs #8` where a block's own local gives one `lsrs #24`. block_locals_one_outer_local does it for a word counter of IDO's. Case: a 480-instruction GBA sound driver update (old_agbcc -mthumb-interwork -O2), 1680 -> 0 in one step.",
+  "families": [
+    "thumb_block_halfword_sums_one_signed_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lsrs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?:[ \\t]*u16[ \\t]+(?P<v>@IDENT@);[ \\t]*\\n(?P<gap>[^{}]*?)^(?P<l>[ \\t]*)(?P=v))[ \\t]*=[ \\t]*(?P<e>[^;=]+);(?P<u>[^{}]*?\\b(?P=v)[ \\t]*>>[ \\t]*8\\b)(?=[\\s\\S]*?\\bu16[ \\t]+(?P=v)\\b[ \\t]*[;=])",
+      "replace": "{gap}{l}{v} = {e};{u}",
+      "declare": "s16 {v};",
+      "substitute": [
+        {
+          "group": "u",
+          "match": "(?<![\\w.>)]){v}[ \\t]*>>",
+          "replace": "(u16){v} >>"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)u16[ \\t]+@SAME:v@[ \\t]*=[ \\t]*(?P<e>[^;=]+);(?P<u>[^{}]*?\\b)@SAME:v@[ \\t]*>>[ \\t]*8\\b",
+      "replace": "{l}{same:v} = {e};{u}(u16){same:v} >> 8"
+    }
+  ],
+  "children": {
+    "all": "thumb_block_halfword_sums_one_signed_local",
+    "require_all_sites": true
+  }
+}

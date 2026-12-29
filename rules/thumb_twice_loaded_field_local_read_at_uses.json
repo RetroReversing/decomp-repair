@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_twice_loaded_field_local_read_at_uses",
+  "description": "A local that holds a record's field, tested for zero and loaded again inside the arm that may have changed the field (`n = p->count; if (n == 0) { ..; n = p->count; if (n == 0) { continue; } } ..; p->period -= n; ..; p->count = n - 1;`), taken out: every test and use reads the field. Old GCC loads the field into a scratch register and copies it (`ldrh r0; adds r6, r0, #0`), because cse keeps the value for the later reads, where the local is loaded straight into its register and the registers after it move. Left alone when a statement of the same block stores the field and reads the local after it. twice_set_halfword_local_read_at_uses does it for an s16 local at one level (MIPS). Case: a 132-instruction GBA voice sweep (old_agbcc -mthumb-interwork -O2), 425 -> 0 in one step.",
+  "families": [
+    "thumb_twice_loaded_field_local_read_at_uses"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e>@IDENT@->[\\w.]+);[ \\t]*\\n(?P<test>[ \\t]*if[ \\t]*\\([ \\t]*(?:(?P=v)[ \\t]*[!=]=[ \\t]*0|!?[ \\t]*(?P=v))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<mid>(?:(?!(?<![\\w.>])(?P=v)\\b)[\\s\\S])*?)^[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=e);[ \\t]*\\n(?![\\s\\S]*(?P=e)[ \\t]*=(?!=)[^;{}]*;[^{}]*(?<![\\w.>])(?P=v)\\b)(?![\\s\\S]*(?<![\\w.>])(?P=v)[ \\t]*(?:[-+*/%&|^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){v}\\b[ \\t]*(?:[^;\\w \\t]|[ \\t][^;])"
+          }
+        }
+      ],
+      "replace": "{test}{mid}",
+      "substitute": [
+        {
+          "group": "test",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{e}"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{e}"
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_twice_loaded_field_local_read_at_uses"
+  }
+}
