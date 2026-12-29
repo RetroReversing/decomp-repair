@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "extern_fn_ptr_self_arg_drop",
+  "families": [
+    "extern_fn_ptr_self_arg_drop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Drops a hallucinated self-argument from a 1-arg indirect call through a global function pointer (`extern T (*fn)(U);` with `fn(fn);`) when the MIPS target loads `fn` into `$a0` (`lw $a0, %lo(fn)(...)`) and calls `jalr $a0` within 6 instructions without touching `$a0` in between or overwriting `$a0` in the delay slot (m2c reads `$a0` as the callee's own argument when GCC chose `$a0` because `$v0`/`$v1` were live). Updates both the call site `fn(fn)` -> `fn()` and the `extern` declaration `(*fn)(U)` -> `(*fn)(void)`. Case: tarzan `func_80232520_code_80232018_B42F8` (26 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 335 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*(?P=fn)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "lw[ \\t]+\\$a0,[ \\t]*%lo\\({fn}\\)\\([^)]+\\)\\n(?:(?![^\\n]*\\$a0\\b)[^\\n]*\\n)?(?:(?![^\\n]*\\$a0\\b)[^\\n]*\\n)?(?:(?![^\\n]*\\$a0\\b)[^\\n]*\\n)?(?:(?![^\\n]*\\$a0\\b)[^\\n]*\\n)?(?:(?![^\\n]*\\$a0\\b)[^\\n]*\\n)?(?:(?![^\\n]*\\$a0\\b)[^\\n]*\\n)?jalr[ \\t]+\\$a0\\n(?!(?:move|addu|addiu|lui|lw|lwu|lhu|lh|lbu|lb|li|la|or|ori|sll|srl|sra|subu|sub)[ \\t]+\\$a0\\b)"
+        }
+      ],
+      "replace": "{fn}()"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+[^;()\\n]+?\\(\\*@SAME:fn@\\))\\([ \\t]*[^,();\\n]+?[ \\t]*\\);",
+      "replace": "{lead}(void);"
+    }
+  ],
+  "children": {
+    "all": "extern_fn_ptr_self_arg_drop"
+  }
+}
