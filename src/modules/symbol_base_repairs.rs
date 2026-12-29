@@ -114,38 +114,51 @@ fn reads_through(body: &[char], u: &Use) -> bool {
         || re(r"(?<![\w)\]])\*\s*$").search(before, 0).is_some()
 }
 
-fn byte_update_targets(asm: &[char]) -> R<Vec<(Text, i128)>> {
+/// Each byte the target updates through its formed address, `(symbol, "|=" or "+=", value)`. The scheduler may put other
+/// instructions between the load, the update and the store (`lui $at; sw $zero`), so long as they leave both registers.
+fn byte_update_targets(asm: &[char]) -> R<Vec<(Text, &'static str, i128)>> {
     let rows = instructions(asm);
-    let mut out = vec![];
+    let mut out: Vec<(Text, &'static str, i128)> = vec![];
     let hi = format!(r"lui\s+(\$\w+),\s*%hi\(({IDENT})\)");
-    let val = format!(r"ori\s+(\$\w+),\s*\1,\s*({NUMBER})");
-    for w in rows.windows(5) {
-        let (high, low, load, op, store) = (&w[0], &w[1], &w[2], &w[3], &w[4]);
-        let (Some(address), Some(update)) = (fullmatch(&hi, high), fullmatch(&val, op)) else { continue };
-        let reg = esc(group(high, &address, 1));
-        let symbol_raw = group(high, &address, 2);
+    let ori = format!(r"ori\s+(\$\w+),\s*\1,\s*({NUMBER})");
+    let add = format!(r"addiu\s+(\$\w+),\s*\1,\s*({NUMBER})");
+    const REACH: usize = 4;
+    for at in 0..rows.len() {
+        let Some(address) = fullmatch(&hi, &rows[at]) else { continue };
+        let reg = esc(group(&rows[at], &address, 1));
+        let symbol_raw = group(&rows[at], &address, 2);
         let symbol = esc(symbol_raw);
-        let value = esc(group(op, &update, 1));
+        if rows.get(at + 1).map_or(true, |low| fullmatch(&format!(r"addiu\s+{reg},\s*{reg},\s*%lo\({symbol}\)"), low).is_none()) {
+            continue;
+        }
         let access = format!(r"(?:0|0x0)?\({reg}\)");
-        if fullmatch(&format!(r"addiu\s+{reg},\s*{reg},\s*%lo\({symbol}\)"), low).is_some()
-            && fullmatch(&format!(r"lbu\s+{value},\s*{access}"), load).is_some()
-            && fullmatch(&format!(r"sb\s+{value},\s*{access}"), store).is_some()
-        {
-            out.push((symbol_raw.to_vec(), int0(group(op, &update, 2))?));
+        let load = format!(r"lbu\s+(\$\w+),\s*{access}");
+        let written = |row: &[char], r: &str| fullmatch(&format!(r"(?!s[bhwd]\b|b|j)\w+\s+{r}\b.*"), row).is_some();
+        let Some((l, value)) = (at + 2..rows.len().min(at + 2 + REACH)).find_map(|i| fullmatch(&load, &rows[i]).map(|m| (i, esc(group(&rows[i], &m, 1))))) else { continue };
+        let Some((u, operator, by)) = (l + 1..rows.len().min(l + 1 + REACH)).find_map(|i| {
+            [(&ori, "|="), (&add, "+=")].iter().find_map(|(pattern, operator)| {
+                let m = fullmatch(pattern, &rows[i]).filter(|m| esc(group(&rows[i], m, 1)) == value)?;
+                Some((i, *operator, group(&rows[i], &m, 2).to_vec()))
+            })
+        }) else {
+            continue;
+        };
+        let store = format!(r"sb\s+{value},\s*{access}");
+        let Some(s) = (u + 1..rows.len().min(u + 1 + REACH)).find(|&i| fullmatch(&store, &rows[i]).is_some()) else { continue };
+        if (at + 2..s).any(|i| i != l && i != u && (written(&rows[i], &reg) || written(&rows[i], &value))) {
+            continue;
+        }
+        let found = (symbol_raw.to_vec(), operator, int0(&by)?);
+        if !out.contains(&found) {
+            out.push(found);
         }
     }
-    let mut dedup: Vec<(Text, i128)> = vec![];
-    for x in out {
-        if !dedup.contains(&x) {
-            dedup.push(x);
-        }
-    }
-    Ok(dedup)
+    Ok(out)
 }
 
 fn byte_update_variants(source: &[char], clean: &[char], opening: usize, end: usize, asm: &[char], symbols: &[(Text, Text, bool)]) -> R<Vec<(String, Text)>> {
     let mut candidates = vec![];
-    for (symbol, mask) in byte_update_targets(asm)? {
+    for (symbol, operator, mask) in byte_update_targets(asm)? {
         let kind = symbols
             .iter()
             .find(|(name, kind, array)| *name == symbol && !array && (*kind == ch("u8") || *kind == ch("unsigned char")))
@@ -154,10 +167,17 @@ fn byte_update_variants(source: &[char], clean: &[char], opening: usize, end: us
         if !(0..=255).contains(&mask) {
             continue;
         }
-        let expression = re_m(&format!(r"^([ \t]*){}\s*\|=\s*({NUMBER})\s*;", st(&symbol)));
+        let spelt = if operator == "|=" { r"\|=" } else { r"\+=" };
+        let expression = re_m(&format!(r"^([ \t]*){}\s*{spelt}\s*({NUMBER})\s*;", st(&symbol)));
         let mut sites = vec![];
         for m in finditer(&expression, clean, opening + 1, end) {
             if int0(group(clean, &m, 2))? == mask {
+                sites.push(m);
+            }
+        }
+        // `G++;` adds one
+        if sites.is_empty() && operator == "+=" && mask == 1 {
+            for m in finditer(&re_m(&format!(r"^([ \t]*){}\+\+()\s*;", st(&symbol))), clean, opening + 1, end) {
                 sites.push(m);
             }
         }
@@ -174,8 +194,8 @@ fn byte_update_variants(source: &[char], clean: &[char], opening: usize, end: us
             continue;
         }
         let indent = group(clean, hit, 1).to_vec();
-        let number = group(clean, hit, 2).to_vec();
-        let code = cat(&[&indent, &local, &ch(" = &"), &symbol, &ch(";\n"), &indent, &ch("(*"), &local, &ch(") |= "), &number, &ch(";")]);
+        let number = if group(clean, hit, 2).is_empty() { ch("1") } else { group(clean, hit, 2).to_vec() };
+        let code = cat(&[&indent, &local, &ch(" = &"), &symbol, &ch(";\n"), &indent, &ch("(*"), &local, &ch(") "), &ch(operator), &ch(" "), &number, &ch(";")]);
         let body = cat(&[slice(source, opening + 1, hit[0].unwrap()), &code, slice_from(source, hit[1].unwrap())]);
         let candidate = cat(&[slice(source, 0, opening + 1), &ch("\n    "), &kind, &ch(" *"), &local, &ch(";"), &body]);
         candidates.push((BYTE_UPDATE_FAMILY.to_string(), candidate));
@@ -497,5 +517,19 @@ mod cap_tests {
         let source = format!("{externs}extern u8 A;\nextern u8 B;\nvoid f(void) {{\n{plain}    g(&A + 1, A);\n    g(&B + 1, B);\n}}\n");
         let out: Vec<String> = variants(&ch(&source), &ch("f"), &[]).unwrap().into_iter().map(|(_, t)| st(&t)).collect();
         assert!(out.iter().any(|c| c.contains("__base_A = &A;") && c.contains("__base_B = &B;")), "{out:?}");
+    }
+}
+
+#[cfg(test)]
+mod byte_update_tests {
+    use super::*;
+
+    #[test]
+    fn an_increment_with_a_store_between_is_found() {
+        let asm = "/* 100 80000100 3C038001 */ lui $v1, %hi(G)\n/* 100 80000100 3C038001 */ addiu $v1, $v1, %lo(G)\n/* 100 80000100 3C038001 */ lbu $v0, 0x0($v1)\n/* 100 80000100 3C038001 */ lui $at, %hi(H)\n/* 100 80000100 3C038001 */ sw $zero, %lo(H)($at)\n/* 100 80000100 3C038001 */ addiu $v0, $v0, 1\n/* 100 80000100 3C038001 */ sb $v0, 0x0($v1)\n";
+        assert_eq!(byte_update_targets(&ch(asm)).ok(), Some(vec![(ch("G"), "+=", 1)]));
+        // the address register is used for something else in between
+        let moved = asm.replace("lui $at, %hi(H)", "lui $v1, %hi(H)");
+        assert_eq!(byte_update_targets(&ch(&moved)).ok(), Some(vec![]));
     }
 }
