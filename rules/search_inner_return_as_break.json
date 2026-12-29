@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "search_inner_return_as_break",
+  "description": "A search loop followed by `return i;` whose found case also does `return i;`: the found case leaves with `break;`. The inner return is one more reference to the counter, which raises its priority over a pointer stepped beside it (GCC 2.7.2 KMC -O2 global.c: two saved registers exchanged). Same meaning: the `break` lands on that same `return`. The loop holds no other loop, `switch`, `break` or `goto`.",
+  "families": [
+    "search_inner_return_as_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 75,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:for|while)[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<pre>(?:(?!\\b(?:for|while|do|switch|goto|break)\\b)[^\"\\'])*?)\\breturn (?P<v>@IDENT@);(?P<post>(?:(?!\\b(?:for|while|do|switch|goto|break)\\b)[^\"\\'])*?\\n(?P=lead)\\}\\s*return (?P=v);)",
+      "replace": "{lead}{head}{pre}break;{post}"
+    }
+  ],
+  "children": {
+    "all": "search_inner_return_as_break"
+  }
+}
