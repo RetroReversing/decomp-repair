@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_staged_byte_step_as_signed_step",
+  "description": "A byte counter stepped and range-checked in its top byte, `t = x; t <<= 24; k = 0xFF; k <<= 24; t += k; x = (u32)t >> 24; if (t < 0) {` or `.. k = 0x80; k <<= 17; .. t >>= 24; if (t > K) {`, which is how a hand transcription of agbcc's `lsls #24; adds; lsrs #24` spells `x--; if (x < 0)` and `x++; if (x > K)` on an `s8`. Written as those steps, with the test cast to `s8` so it holds for a `u8` local too: agbcc makes the same instructions and the constant and the shifted word stop being locals of their own. It needs both locals to be set again before any later read. Case: a GBA two-axis menu (288 instructions) with four of these steps in its best: the first alone 6052 -> 5797, another 6052 -> 5777; the matching C has all four as steps.",
+  "families": [
+    "thumb_staged_byte_step_as_signed_step",
+    "thumb_staged_byte_step_as_signed_step_one"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\([us]32\\) ?)?(?P<x>@IDENT@);\\s*(?P=t) <<= (?:24|0x18);\\s*(?P<k>@IDENT@) = (?:0[xX][Ff]{2}|255);\\s*(?P=k) <<= (?:24|0x18);\\s*(?P=t) \\+= (?P=k);\\s*(?P=x) = \\(u32\\) ?(?P=t) >> (?:24|0x18);\\s*if \\((?P=t) < 0\\)(?= \\{)(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) = |\\Z))(?=(?:(?!\\b(?P=k)\\b)[\\s\\S])*(?:\\b(?P=k) = |\\Z))",
+      "replace": "{lead}{x}--;\n{lead}if ((s8) {x} < 0)"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?:\\([us]32\\) ?)?(?P<x>@IDENT@);\\s*(?P=t) <<= (?:24|0x18);\\s*(?P<k>@IDENT@) = (?:0[xX]80|128);\\s*(?P=k) <<= (?:17|0x11);\\s*(?P=t) \\+= (?P=k);\\s*(?P=x) = \\(u32\\) ?(?P=t) >> (?:24|0x18);\\s*(?P=t) >>= (?:24|0x18);\\s*if \\((?P=t) > (?P<n>0[xX][0-9A-Fa-f]+|\\d+)\\)(?= \\{)(?=(?:(?!\\b(?P=t)\\b)[\\s\\S])*(?:\\b(?P=t) = |\\Z))(?=(?:(?!\\b(?P=k)\\b)[\\s\\S])*(?:\\b(?P=k) = |\\Z))",
+      "replace": "{lead}{x}++;\n{lead}if ((s8) {x} > {n})"
+    }
+  ],
+  "children": {
+    "all": "thumb_staged_byte_step_as_signed_step",
+    "each": {
+      "family": "thumb_staged_byte_step_as_signed_step_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
