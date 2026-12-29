@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "saved_array_address_argument_in_entry_local",
+  "description": "A global array passed once to a call, held in a local set at the head of the function, when the target forms its address in a saved register (`lui $s0, %hi(D); addiu $s0, $s0, %lo(D)`). Same program. KMC GCC 2.7.2: 668 -> 0.",
+  "families": [
+    "saved_array_address_argument_in_entry_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "(?<=, )(?P<g>D_[0-9A-F]{8})(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u8|s8|char|unsigned char|void|s32|u16|s16|u32) \\[\\d*\\]"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$s\\d), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)$"
+        }
+      ],
+      "declare": "void *__addr_{g} = {g};",
+      "replace": "__addr_{g}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "saved_array_address_argument_in_entry_local",
+      "max": 4
+    }
+  }
+}
