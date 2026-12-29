@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "halfword_argument_scale_shift",
+  "description": "A halfword member times four passed to a call whose parameter is an `s16`, `draw(x, r.x * 4, (r.y + r.h - 15) * 4, s)`, written with the shift, `r.x << 2, (r.y + r.h - 15) << 2` (screen coordinates in quarter pixels). KMC GCC 2.7.2 -O2 narrows the shift's operand to the parameter's width and reads the member unsigned (`lhu; sll 18; sra 16`), where the product keeps the signed load (`lh; sll 18; sra 16`). Only arguments change, and only when the target has the `sll 18`. Case: a 394-instruction N64 pause screen that draws three texts from one window record (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 3113 -> 2113 for five arguments.",
+  "families": [
+    "halfword_argument_scale_shift"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>,\\s*)(?P<e>@IDENT@(?:->|\\.)[\\w.]*\\w)\\s*\\*\\s*4(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 18$"
+        },
+        {
+          "asm_matches": "^sra \\$\\w+, \\$\\w+, 16$"
+        }
+      ],
+      "replace": "{pre}{e} << 2"
+    },
+    {
+      "match": "(?P<pre>,\\s*)(?P<e>\\([^(),;{}]*(?:->|\\.)[^(),;{}]*\\))\\s*\\*\\s*4(?=\\s*[,)])",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, 18$"
+        },
+        {
+          "asm_matches": "^sra \\$\\w+, \\$\\w+, 16$"
+        }
+      ],
+      "replace": "{pre}{e} << 2"
+    }
+  ],
+  "children": {
+    "all": "halfword_argument_scale_shift"
+  }
+}
