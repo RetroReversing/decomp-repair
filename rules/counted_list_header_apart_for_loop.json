@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "counted_list_header_apart_for_loop",
+  "families": [
+    "counted_list_header_apart_for_loop"
+  ],
+  "description": "A counted list walked as `p = E; n = *(s32 *)p; n--; p += 4; do { ...; n -= 1; } while (n != -1);` becomes a header pointer of its own, the element cursor after it, and `for (n -= 1; n != -1; n--)`: GCC 2.7.2 then gives header and cursor different registers and rotates the loop as the target does. A loop m2c wrote without its entry test gets the test only where the target skips the loop when the count less one is -1 before its first call.",
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    },
+    {
+      "asm_has": [
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<n>@IDENT@) = \\*\\(\\s*s32 \\*\\)(?P=p);[ \\t]*\\n[ \\t]*(?P=n)--;[ \\t]*\\n[ \\t]*(?P=p) \\+= 4;\\s*\\n[ \\t]*if \\((?P=n) != -1\\) \\{[ \\t]*\\n[ \\t]*do \\{[ \\t]*\\n(?P<a>(?:(?!\\b(?:continue|(?P=n))\\b)[^{}])*?)[ \\t]*(?:(?P=n) -= 1|(?P=n)--);[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|(?P=n))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=n) != -1\\);[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "{ind}{\n{ind}    u8 *list_head = (u8 *)({e});\n{ind}    {n} = *(s32 *)list_head;\n{ind}    {p} = list_head + 4;\n{ind}    for ({n} -= 1; {n} != -1; {n}--) {\n{a}{b}{ind}    }\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@) = (?P<e>[^;{}\\n]+);[ \\t]*\\n[ \\t]*(?P<n>@IDENT@) = \\*\\(\\s*s32 \\*\\)(?P=p) - 1;[ \\t]*\\n[ \\t]*(?P=p) \\+= 4;\\s*\\n\\s*do \\{[ \\t]*\\n(?P<a>[ \\t]*(?P<f>@IDENT@)\\((?:(?!\\b(?:continue|(?P=n))\\b)[^{}])*?)[ \\t]*(?:(?P=n) -= 1|(?P=n)--);[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|(?P=n))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=n) != -1\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "addiu (?P<r>\\$\\w+), (?P=r), -0x1\\nbeq (?P=r), \\$\\w+, [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?jal {f}$"
+        }
+      ],
+      "replace": "{ind}{\n{ind}    u8 *list_head = (u8 *)({e});\n{ind}    {n} = *(s32 *)list_head;\n{ind}    {p} = list_head + 4;\n{ind}    for ({n} -= 1; {n} != -1; {n}--) {\n{a}{b}{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "counted_list_header_apart_for_loop"
+  }
+}
