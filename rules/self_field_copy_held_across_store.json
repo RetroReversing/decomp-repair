@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "self_field_copy_held_across_store",
+  "description": "A member copied to itself through a pointer to an object that was just overwritten, `x = E; u->s.sign = u->s.sign;` with `u = (DU *)&x`, written as the value held across the store: `{ u32 held_value = u->s.sign; x = E; u->s.sign = held_value; }` (copysign(E, x)). GCC's scheduler may load the old word above the store, which the self-copy spelling reproduces only in part (the extra `move` before the mask is missing). SN GCC 2.8.1 -O2 -mfp32, a 102-instruction libm ldexp: 340 -> 0.",
+  "families": [
+    "self_field_copy_held_across_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs>(?P<ptr>@IDENT@)->[A-Za-z_][\\w.]*)\\s*=\\s*(?P=lhs)\\s*;",
+      "where": [
+        {
+          "body_around": {
+            "has": "\\b{ptr}\\s*=\\s*\\([^()]*\\)\\s*&\\s*{obj}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{ u32 held_value = {lhs}; {obj} = {expr}; {lhs} = held_value; }"
+    }
+  ],
+  "children": {
+    "all": "self_field_copy_held_across_store"
+  }
+}
