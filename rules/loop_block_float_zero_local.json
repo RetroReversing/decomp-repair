@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "loop_block_float_zero_local",
+  "description": "Inside a loop, an `if` block that compares with and stores `0.0f` holds it in a local declared at the block's head: a user variable set in a conditional block is not hoisted out of the loop (GCC 2.7.2 loop.c), so the `mtc1 $zero` stays where the target has it. KMC GCC 2.7.2: 60 -> 0.",
+  "families": [
+    "loop_block_float_zero_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "mtc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>if[ \\t]*\\([^{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<body>(?:(?!\\b(?:do|for|while)\\b)[\\s\\S])*?0\\.0f(?:(?!\\b(?:do|for|while)\\b)[\\s\\S])*?^(?P=lead))\\}",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "loop_zero"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.])0\\.0f\\b",
+          "replace": "loop_zero"
+        }
+      ],
+      "replace": "{lead}{head}{lead}    f32 loop_zero = 0.0f;\n{body}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_block_float_zero_local",
+      "max": 6
+    }
+  }
+}
