@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "round_up_remainder_taken_from_multiple",
+  "description": "A size rounded up to a multiple of N in the taken arm of a remainder test, `v = w + N - (w & (N - 1));` or m2c's `v = (w + N) - r;` with `r = w & (N - 1);` set before the test, written with the remainder taken from N first: `v = w + (N - (w & (N - 1)));`. GCC's fold regroups the first spelling as `w - (r - N)` (`addiu $v0, $v0, -N; subu`), and gives the target's `addiu $v0, $w, N; subu $v, $v0, $r` for the grouped one. The guard asks the target for that pair with this N. Case: a 555-instruction N64 texture-window copier with six such roundings (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), every spelling at once: 1200 -> 0, with the remainder in a local or written twice.",
+  "families": [
+    "round_up_remainder_taken_from_multiple",
+    "round_up_remainder_taken_from_multiple_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "= (?P<open>\\(?)(?P<w>(?:@IDENT@(?:->|\\.))?@IDENT@) \\+ (?P<n>0x[0-9A-Fa-f]+|\\d+)(?P<close>\\)?) - \\((?P=w) & (?P<m>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "n",
+            "op": "==",
+            "than": "m",
+            "plus": 1
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), \\$\\w+, 0x{=n:X}\\n[\\s\\S]{0,60}?subu \\$\\w+, (?P=t), \\$\\w+$"
+        }
+      ],
+      "replace": "= {w} + ({n} - ({w} & {m}));"
+    },
+    {
+      "match": "= (?P<open>\\(?)(?P<w>@IDENT@) \\+ (?P<n>0x[0-9A-Fa-f]+|\\d+)(?P<close>\\)?) - (?P<r>@IDENT@);",
+      "nearest": "^[ \\t]*{r} = {w} & (?P<m>0x[0-9A-Fa-f]+|\\d+);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "n",
+            "op": "==",
+            "than": "m",
+            "plus": 1
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<t>\\$\\w+), \\$\\w+, 0x{=n:X}\\n[\\s\\S]{0,60}?subu \\$\\w+, (?P=t), \\$\\w+$"
+        }
+      ],
+      "replace": "= {w} + ({n} - {r});"
+    }
+  ],
+  "children": {
+    "all": "round_up_remainder_taken_from_multiple",
+    "each": {
+      "family": "round_up_remainder_taken_from_multiple_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "table_element_pair_arguments_inline_accessor",
+  "description": "Two elements of one global table of pointers passed side by side to a call, `f(T[i], T[i ^ 1], n);` (the shown frame buffer and the other one), read through a static inline accessor, `static inline void *__element_T(int i) { return T[i]; }`. The record form is taken only for a record of one word (`sll 2` before the read). The inlined reads keep `lui; addu; lw %lo(T)` at each element, as records of one member do, and each leaves a pseudo nobody sets, which reload gives an 8-byte frame slot nobody reads: the plain subscripts hold the table's address in a register and the record form has every instruction but a frame too small. Case: a 394-instruction N64 pause screen that copies the frame buffer twice (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 18 -> 0 from the record form (frame 0x58 against 0x70), 2113 -> 0 from the plain table.",
+  "families": [
+    "table_element_pair_arguments_inline_accessor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\], (?P=t)\\[(?P=i) \\^ 1\\](?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<ptr>\\w+ \\*+) ?\\[\\w*\\]"
+          }
+        },
+        {
+          "asm_matches": "^lui \\$\\w+, %hi\\({t}\\)\\naddu \\$\\w+, \\$\\w+, \\$\\w+\\nlw \\$\\w+, %lo\\({t}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare_above": "static inline {type_of:ptr}__element_{t}(int i) { return {t}[i]; }",
+      "replace": "__element_{t}({i}), __element_{t}({i} ^ 1)"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<t>@IDENT@)\\[(?P<i>@IDENT@)\\]\\.(?P<m>@IDENT@), (?P=t)\\[(?P=i) \\^ 1\\]\\.(?P=m)(?=[,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "\\w+ \\[\\w*\\]"
+          }
+        },
+        {
+          "size_of": {
+            "group": "t",
+            "as": "n"
+          }
+        },
+        {
+          "asm_matches": "^sll \\$\\w+, \\$\\w+, {=n / 2}\\nlui \\$\\w+, %hi\\({t}\\)\\naddu \\$\\w+, \\$\\w+, \\$\\w+\\nlw \\$\\w+, %lo\\({t}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "declare_above": "static inline void *__element_{t}(int i) { return ((void **) {t})[i]; }",
+      "replace": "__element_{t}({i}), __element_{t}({i} ^ 1)"
+    }
+  ],
+  "children": {
+    "all": "table_element_pair_arguments_inline_accessor"
+  }
+}
