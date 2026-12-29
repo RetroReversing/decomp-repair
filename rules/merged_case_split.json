@@ -16,7 +16,7 @@
       "replace": "{lead}case {c1}:\n{lead2}{body}\n{lead}case {c2}:\n{lead2}{body}"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)case\\s+(?P<c1>[^:;{}\\n]+?)\\s*:[ \\t]*\\n[ \\t]*case\\s+(?P<c2>[^:;{}\\n]+?)\\s*:[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<body>[^;{}]+;[ \\t]*\\n[ \\t]*break\\s*;)",
+      "match": "^(?P<lead>[ \\t]*)case\\s+(?P<c1>[^:;{}\\n]+?)\\s*:[ \\t]*\\n[ \\t]*case\\s+(?P<c2>[^:;{}\\n]+?)\\s*:[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<body>(?![ \\t]*(?:case|default)\\b)[^;{}\\n]+;[ \\t]*\\n[ \\t]*break\\s*;)",
       "replace": "{lead}case {c1}:\n{lead2}{body}\n{lead}case {c2}:\n{lead2}{body}"
     }
   ],
