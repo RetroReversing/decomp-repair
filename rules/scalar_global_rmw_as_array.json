@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "scalar_global_rmw_as_array",
+  "description": "A compound bitwise read-modify-write on a scalar extern global (`G |= K;`, `G &= K;`, `G ^= K;`) redeclared as an unsized array (`extern T G[];`) and written `G[0] |= K;` (with any other plain uses rewritten to `G[0]`) when the target MIPS assembly forms `&G` with `lui $r, %hi(G); addiu $r, $r, %lo(G)` and performs the load-op-store through `0($r)`. Under KMC GCC 2.7.2 `-O2`, a scalar global RMW emits separate `lui`/`l* %lo(G)` and `lui $at`/`s* %lo(G)` pairs, whereas an array-element RMW emits the shared base address `lui`/`addiu %lo(G)` and `0($r)` load/store (and lets the scheduler drop the store into a jump delay slot). Complements `global_rmw_via_local_ptr` (word-only local pointer wrapper) and `scalar_extern_read_as_unsized_array` (read-after-member-store ordering). Case: tarzan `func_80241020_code_80240008` (418 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `D_800DD22C |= 0x8001` -> `D_800DD22C[0] |= 0x8001` dropped `4920 -> 4115` (`-805`, vs `4425` for a local pointer wrapper) on the path to `0`.",
+  "families": [
+    "scalar_global_rmw_as_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<g>@IDENT@)\\s*(?P<op>&=|\\|=|\\^=)\\s*(?P<rhs>[^;\\n]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:(?:const|volatile|unsigned|signed) )*(?:s8|u8|s16|u16|s32|u32)"
+          }
+        },
+        {
+          "asm_matches": "lui\\s+(?P<ptr>\\$[a-z0-9]+),\\s*%hi\\({g}\\)\\s*\\n\\s*addiu\\s+(?P=ptr),\\s*(?P=ptr),\\s*%lo\\({g}\\)\\s*\\n[\\s\\S]{0,80}?l(?:w|hu?|bu?)\\s+(?P<v>\\$[a-z0-9]+),\\s*(?:0x0|0)\\((?P=ptr)\\)[\\s\\S]{0,160}?\\b(?:and|or|xor)i?\\s+(?P=v),\\s*(?P=v),[\\s\\S]{0,120}?s(?:w|h|b)\\s+(?P=v),\\s*(?:0x0|0)\\((?P=ptr)\\)"
+        }
+      ],
+      "replace": "{lead}{g}[0] {op} {rhs};"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*extern\\b[\\w \\t]*?\\b(?:s8|u8|s16|u16|s32|u32)[ \\t]+)(?P<name>@SAME:g@)[ \\t]*;",
+      "in": "declarations",
+      "required": true,
+      "replace": "{head}{name}[];"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<use>@SAME:g@)\\b(?![ \\t]*\\[)",
+      "replace": "{use}[0]"
+    }
+  ],
+  "children": {
+    "all": "scalar_global_rmw_as_array"
+  }
+}
