@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "endless_list_walk_while_cursor",
+  "families": ["endless_list_walk_while_cursor"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\b(?:while[ \\t]*\\([ \\t]*1[ \\t]*\\)|for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\))(?P<open>[ \\t\\n]*\\{)(?P<body>@BODY@?)(?P<step>\\n[ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P=c)->@IDENT@[ \\t]*;[ \\t]*\\n[ \\t]*\\})",
+      "replace": "while ({c} != 0){open}{body}{step}"
+    }
+  ],
+  "children": {"all": "endless_list_walk_while_cursor"}
+}
