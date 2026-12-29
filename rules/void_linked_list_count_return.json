@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "void_linked_list_count_return",
+  "description": "A void draft of a linked-list walk (`var = head; if (var != NULL) { do { var = M2C_FIELD(var, T, off); } while (var != NULL); }`) whose target initializes `$v0` to zero before the loop and increments `$v0` by 1 in the loop branch delay slot (`addu $v0, $zero, $zero` ... `bnez $r, .L; addiu $v0, $v0, 0x1`): m2c dropped the live `$v0` node counter when it guessed a `void` return type. Restores `s32` return type and the `__count` accumulator returned at the end. Case: tarzan `func_80241F7C_code_80240000_1285A0` (9 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 425 -> 0.",
+  "families": [
+    "void_linked_list_count_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>^[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*[^;\\n{}]+;[ \\t]*\\n)(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=var)[ \\t]*!=[ \\t]*(?:NULL|0)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<dolead>[ \\t]*)do[ \\t]*\\{[ \\t]*\\n(?P<step>[ \\t]*(?P=var)[ \\t]*=[ \\t]*(?:M2C_FIELD\\([ \\t]*(?P=var)[ \\t]*,[^;\\n{}]+\\)|(?P=var)->@IDENT@)[ \\t]*;)[ \\t]*\\n[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=var)[ \\t]*!=[ \\t]*(?:NULL|0)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<close>\\})",
+      "declare": "s32 __count;",
+      "where": [
+        {
+          "asm_matches": "(?:addu|or|move) \\$v0, \\$zero(?:, \\$zero)?\\n(?:\\.[A-Za-z0-9_]+:\\n)?lw (?P<r>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P=r)\\)\\nbnez (?P=r), \\.[A-Za-z0-9_]+\\naddiu \\$v0, \\$v0, (?:0x)?1\\n"
+        }
+      ],
+      "replace": "    __count = 0;\n{pre}{lead}if ({var} != NULL) {\n{dolead}do {\n{step}\n{dolead}    __count += 1;\n{dolead}} while ({var} != NULL);\n{lead}}\n    return __count;\n{close}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)",
+      "replace": "s32"
+    }
+  ],
+  "children": {
+    "all": "void_linked_list_count_return",
+    "require_all_sites": true
+  }
+}
