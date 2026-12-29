@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "stored_member_high_water_readback",
+  "description": "A size stored in a member, copied to a global and kept as a high-water mark through m2c's temporary, `p->n = t; G = t; if (H < t) { H = t; }`, written on the member read back, `p->n = t; G = p->n; if (p->n > H) { H = p->n; }`: the target then loads H after the cursor's stores and copies the value to a second register before the `slt`.",
+  "families": [
+    "stored_member_high_water_readback"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<member>[^;={}\\n]+?->[ \\t]*@IDENT@)[ \\t]*=[ \\t]*(?P<temp>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<copy>@IDENT@)[ \\t]*=[ \\t]*(?P=temp)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<max>@IDENT@)[ \\t]*<[ \\t]*(?P=temp)[ \\t]*\\)[ \\t]*\\{\\s*(?P=max)[ \\t]*=[ \\t]*(?P=temp)[ \\t]*;\\s*\\}",
+      "replace": "{lead}{member} = {temp};\n{lead}{copy} = {member};\n{lead}if ({member} > {max}) {\n{lead}    {max} = {member};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "stored_member_high_water_readback"
+  }
+}
