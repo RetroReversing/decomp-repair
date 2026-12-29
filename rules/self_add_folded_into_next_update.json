@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "self_add_folded_into_next_update",
+  "description": "A local added to itself and then updated from itself once, `v = v + k; v = a - b / v;`, written as one statement, `v = a - b / (v + k);`. In two statements GCC writes the sum straight into v's register, so v is live while the next statement's constants are loaded and local-alloc gives the constant after the sum v's register's neighbour, pushing v's register on; in one statement the sum is a temporary of its own that takes the register, the constant takes the next one, and v lands in the first. Case: a 150-instruction N64 hyperbolic tangent over doubles (SN GCC 2.8.1 -G0 -mips3 -O2), 185 -> 135, then 0 with the exp step written as a static inline helper.",
+  "families": ["self_add_folded_into_next_update"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*\\+[ \\t]*(?P<k>\\*\\(@IDENT@[ \\t]*\\*\\)[ \\t]*\\w+|[\\w.]+)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=v)[ \\t]*=[ \\t]*(?P<pre>[^;{}\\n=?]*?)(?<![\\w.>])(?P=v)\\b(?P<post>[^;{}\\n=?(]*?);",
+      "where": [
+        { "group_lacks": { "group": "pre", "word": "{v}" } },
+        { "group_lacks": { "group": "post", "word": "{v}" } }
+      ],
+      "replace": "{lead}{v} = {pre}({v} + {k}){post};"
+    }
+  ],
+  "children": { "all": "self_add_folded_into_next_update" }
+}
