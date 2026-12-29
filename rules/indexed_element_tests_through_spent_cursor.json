@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "indexed_element_tests_through_spent_cursor",
+  "description": "A block's elements filled through a cursor and then tested through the block's base with a scaled counter, `v = E; base = v; .. *v++ ..; for (..) { if (base[i * 2].a || base[i * 2 + 1].a || ..) {`, with the spent cursor set to the element first: `v = &base[i * 2]; if (v[0].a || v[1].a || ..) {`. The cursor then outlives the base, so GCC 2.7.2's cse keeps the cursor's register for the uses before the copy (`addu $a3, $v1, $v0; addu $t3, $a3, $zero; addiu $a2, $a3, 0xf`) where the base's took them. Case: an N64 ribbon drawer of 266 instructions (KMC GCC 2.7.2, -G0 -mips3 -mgp32 -mfp32 -O2): 20 -> 0.",
+  "families": [
+    "indexed_element_tests_through_spent_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 150,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<b>@IDENT@) = (?P<v>@IDENT@);(?=[\\s\\S]*?^[ \\t]*if \\((?P=b)\\[(?P<x>@IDENT@ \\* \\d+)\\]\\.(?P<m>@IDENT@) (?:\\|\\||&&) (?P=b)\\[(?P=x) \\+ 1\\](?![\\s\\S]*?(?<![\\w.>])(?P=v)\\b))",
+      "replace": "{l}{b} = {v};",
+      "present": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?=@SAME:b@\\[@SAME:x@\\]\\.)",
+      "replace": "{l}{same:v} = &{same:b}[{same:x}];\n{l}if ("
+    },
+    {
+      "companion": true,
+      "match": "(?<![\\w.>])@SAME:b@\\[@SAME:x@ \\+ (?P<n>\\d+)\\]",
+      "replace": "{same:v}[{n}]"
+    },
+    {
+      "companion": true,
+      "match": "(?<![\\w.>])@SAME:b@\\[@SAME:x@\\]",
+      "replace": "{same:v}[0]"
+    }
+  ],
+  "children": {
+    "all": "indexed_element_tests_through_spent_cursor"
+  }
+}
