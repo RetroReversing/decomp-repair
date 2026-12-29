@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "single_use_float_local_into_chained_store",
+  "description": "A float local set once and handed straight to a chained store, `v = (f32) *p - 10.0f; T.a[T.n].x = T.b[T.n].x = v;`, written into the chain: GCC then works out the stores' addresses before it loads the value (an index read before the halfword). The value is only loads, casts and arithmetic, so nothing is stored or called between.",
+  "families": [
+    "single_use_float_local_into_chained_store",
+    "single_use_float_local_into_chained_store_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?=[^;\\n]*(?:\\(f32\\)|\\d\\.\\d*f\\b))(?![^;\\n]*(?:\\d\\.\\d*(?![\\dfF])|\\+\\+|--|\\bvolatile\\b))(?![^;\\n]*\\b(?!M2C_FIELD\\b)[A-Za-z_]\\w*[ \\t]*\\()(?![^;\\n]*\\)[ \\t]*\\((?!f32\\)))(?P<value>[^;={}\\n]+);[ \\t]*\\n[ \\t]*(?P<lhs>[A-Za-z_][\\w.\\[\\]>-]*[ \\t]*=[ \\t]*[A-Za-z_][\\w.\\[\\]>-]*[ \\t]*=[ \\t]*)(?P=v)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "lhs",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{lhs}{value:strip};",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "single_use_float_local_into_chained_store",
+    "each": {
+      "family": "single_use_float_local_into_chained_store_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
