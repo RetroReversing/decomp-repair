@@ -183,6 +183,71 @@ fn strip_cast(arg: &[char]) -> Text {
     }
 }
 
+fn is_keyword(word: &[char]) -> bool {
+    matches!(tx(word).as_str(), "if" | "while" | "for" | "switch" | "return" | "sizeof" | "do" | "else")
+}
+
+/// The target writes none of `$a0` .. `$a<missing - 1>` and makes one call, so what the caller put there reaches it.
+fn leading_registers_reach_the_call(asm: &[char], missing: usize) -> bool {
+    let ops = ops_of(asm);
+    let calls = ops.iter().filter(|(op, _)| op == "jal" || op == "jalr").count();
+    calls == 1
+        && !ops.iter().any(|(op, args)| {
+            let reads_first = matches!(op.as_str(), "sb" | "sh" | "sw" | "sd" | "swl" | "swr" | "jr" | "jalr") || op.starts_with('b');
+            !reads_first && (0..missing).any(|i| args.split(',').next() == Some(format!("$a{i}").as_str()))
+        })
+}
+
+/// No call mentions a parameter (`f(0x808080)` in each arm of an `if`): the missing leading ones are what every call of
+/// the one callee takes first, where the target hands them over untouched.
+#[allow(clippy::too_many_arguments)]
+fn passed_through_to_every_call(source: &[char], clean: &[char], name: &[char], po: usize, pc: usize, opening: usize, end: usize, names: &[String], missing: usize, asm: &[char]) -> Option<Text> {
+    if !leading_registers_reach_the_call(asm, missing) {
+        return None;
+    }
+    let body = &clean[opening..end];
+    let mut callee: Option<Text> = None;
+    let mut calls: Vec<(usize, bool)> = vec![];
+    let passed: Vec<String> = (0..missing).map(|i| format!("arg{i}")).collect();
+    for call in re(&format!(r"\b({IDENT})\s*\(")).find_all(body) {
+        let word = &body[call[2].unwrap()..call[3].unwrap()];
+        if is_keyword(word) {
+            continue;
+        }
+        if callee.as_ref().is_some_and(|c| c[..] != *word) || word == name {
+            return None;
+        }
+        callee = Some(word.to_vec());
+        let paren = opening + call[1].unwrap() - 1;
+        let closing = close(clean, paren, '(', ')')?;
+        let inner = &clean[paren + 1..closing - 1];
+        let mentions = |n: &String| re(&format!(r"\b{n}\b")).search(inner, 0).is_some();
+        if names.iter().chain(&passed).any(mentions) {
+            return None;
+        }
+        let empty = matches!(tx(&strip(inner)).as_str(), "" | "void");
+        calls.push((paren + 1, empty));
+    }
+    let callee = tx(&callee?);
+    if passed.iter().any(|n| re(&format!(r"\b{n}\b")).search(body, 0).is_some()) {
+        return None;
+    }
+    let mut edits: Vec<Edit> = calls.iter().map(|&(at, empty)| (at, at, cs(&format!("{}{}", passed.join(", "), if empty { "" } else { ", " })))).collect();
+    let signature: String = passed.iter().map(|n| format!("s32 {n}, ")).collect();
+    edits.push((po + 1, po + 1, cs(&signature)));
+    let prx = re_m(&format!(r"^[^\n;{{}}]*\b{}\s*\(([^()]*)\)\s*;", esc(&callee)));
+    if let Some(proto) = prx.search(&clean[..po.min(pc)], 0) {
+        let inner = tx(grp(clean, &proto, 1).unwrap());
+        let st = inner.trim_matches(|c: char| py_isspace(c));
+        if !st.is_empty() && st != "void" {
+            let at = proto[2].unwrap();
+            edits.push((at, at, cs(&"s32, ".repeat(missing))));
+        }
+    }
+    edits.sort_by_key(|e| e.0);
+    Some(edit(source, &edits))
+}
+
 /// `variants(source, name, asm)`.
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, Text)>> {
     let Some(span) = find(source, name) else { return Ok(vec![]) };
@@ -221,6 +286,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
     let arg_re = re(r"\b(arg\d+)\b");
     let mut found: Option<(usize, usize, Vec<Text>, Text)> = None;
     for call in call_re.find_all(body) {
+        // `if (arg1 == 2)` is no call: a parameter prepended there made a comma expression of the test.
+        if is_keyword(&body[call[2].unwrap()..call[3].unwrap()]) {
+            continue;
+        }
         let paren = opening + call[1].unwrap() - 1;
         let closing = close(&clean, paren, '(', ')');
         let args: Vec<Text> = match closing {
@@ -234,7 +303,12 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
             break;
         }
     }
-    let Some((paren, closing, args, callee)) = found else { return Ok(vec![]) };
+    let Some((paren, closing, args, callee)) = found else {
+        return Ok(match passed_through_to_every_call(source, &clean, name, po, pc, opening, end, &names, missing, asm) {
+            Some(c) => vec![(FAMILY.to_string(), c)],
+            None => vec![],
+        });
+    };
     let callee = tx(&callee);
     let types = stack_types(asm)?;
     let mut new_params: Vec<String> = (0..missing).map(|i| format!("s32 arg{i}")).collect();
@@ -306,5 +380,28 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Ok(v) => list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ASM: &str = "addiu $sp, $sp, -0x18\nbne $a1, $v0, .L1\nsw $ra, 0x10($sp)\nli $a1, 1\n.L1:\njal g\nnop\nlw $ra, 0x10($sp)\njr $ra\naddiu $sp, $sp, 0x18\n";
+
+    fn run(source: &str, asm: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f"), &cs(asm)).unwrap().iter().map(|v| tx(&v.1)).collect()
+    }
+
+    #[test]
+    fn a_condition_is_no_call_and_every_call_takes_the_parameter() {
+        let source = "void g(s32);\n\nvoid f(s32 arg1) {\n    if (arg1 == 2) {\n        g(3);\n    } else {\n        g(4);\n    }\n}\n";
+        let want = "void g(s32, s32);\n\nvoid f(s32 arg0, s32 arg1) {\n    if (arg1 == 2) {\n        g(arg0, 3);\n    } else {\n        g(arg0, 4);\n    }\n}\n";
+        assert_eq!(run(source, ASM), [want]);
+        // the target sets $a0 itself, or calls twice: nothing says the parameter reaches the call
+        assert!(run(source, &ASM.replace("li $a1, 1", "li $a0, 1")).is_empty());
+        assert!(run(source, &ASM.replace("jal g", "jal h\njal g")).is_empty());
+        // another callee: which one takes it is not known
+        assert!(run(&source.replace("g(4)", "h(4)"), ASM).is_empty());
     }
 }
