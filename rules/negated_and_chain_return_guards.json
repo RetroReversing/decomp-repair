@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "negated_and_chain_return_guards",
+  "description": "m2c's `if (!(a) && !(b) && !(c)) { return 1; } return 0;` (two to six tests) as one `if (a) { return 0; }` guard per test and `return 1;`: the target keeps a branch to the epilogue per test with `$v0` already zero, where the joined chain ends in a branch-likely Also splits `return !(a || b || c);`. Case: south-park-chef-s-l func_801151B0 (89 insns, sn-n64-281 -G0 -mips3 -O2): 320 -> 0.",
+  "families": [
+    "negated_and_chain_return_guards"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 81,
+  "sites": [
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)if[ \\t]*\\([ \\t]*!\\((?P<c0>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c1>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c2>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c3>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c4>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c5>[^;{}]+?)\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<i>[ \\t]+)return[ \\t]+(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n\\s*return[ \\t]+(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c1:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c2:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c3:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c4:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c5:strip}) {\n{i}return {k0};\n{l}}\n{l}return {k1};"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)if[ \\t]*\\([ \\t]*!\\((?P<c0>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c1>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c2>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c3>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c4>[^;{}]+?)\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<i>[ \\t]+)return[ \\t]+(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n\\s*return[ \\t]+(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c1:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c2:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c3:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c4:strip}) {\n{i}return {k0};\n{l}}\n{l}return {k1};"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)if[ \\t]*\\([ \\t]*!\\((?P<c0>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c1>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c2>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c3>[^;{}]+?)\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<i>[ \\t]+)return[ \\t]+(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n\\s*return[ \\t]+(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c1:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c2:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c3:strip}) {\n{i}return {k0};\n{l}}\n{l}return {k1};"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)if[ \\t]*\\([ \\t]*!\\((?P<c0>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c1>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c2>[^;{}]+?)\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<i>[ \\t]+)return[ \\t]+(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n\\s*return[ \\t]+(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c1:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c2:strip}) {\n{i}return {k0};\n{l}}\n{l}return {k1};"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)if[ \\t]*\\([ \\t]*!\\((?P<c0>[^;{}]+?)\\)[ \\t\\n]*&&[ \\t\\n]*!\\((?P<c1>[^;{}]+?)\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<i>[ \\t]+)return[ \\t]+(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n\\s*return[ \\t]+(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{i}return {k0};\n{l}}\n{l}if ({c1:strip}) {\n{i}return {k0};\n{l}}\n{l}return {k1};"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)return[ \\t]+!\\([ \\t]*(?P<c0>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c1>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c2>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c3>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c4>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c5>[^;{}|]+?)[ \\t]*\\)[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c1:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c2:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c3:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c4:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c5:strip}) {\n{l}    return 0;\n{l}}\n{l}return 1;"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)return[ \\t]+!\\([ \\t]*(?P<c0>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c1>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c2>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c3>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c4>[^;{}|]+?)[ \\t]*\\)[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c1:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c2:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c3:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c4:strip}) {\n{l}    return 0;\n{l}}\n{l}return 1;"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)return[ \\t]+!\\([ \\t]*(?P<c0>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c1>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c2>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c3>[^;{}|]+?)[ \\t]*\\)[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c1:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c2:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c3:strip}) {\n{l}    return 0;\n{l}}\n{l}return 1;"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)return[ \\t]+!\\([ \\t]*(?P<c0>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c1>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c2>[^;{}|]+?)[ \\t]*\\)[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c1:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c2:strip}) {\n{l}    return 0;\n{l}}\n{l}return 1;"
+    },
+    {
+      "match": "(?m)^(?P<l>[ \\t]*)return[ \\t]+!\\([ \\t]*(?P<c0>[^;{}|]+?)[ \\t\\n]*\\|\\|[ \\t\\n]*(?P<c1>[^;{}|]+?)[ \\t]*\\)[ \\t]*;",
+      "replace": "{l}if ({c0:strip}) {\n{l}    return 0;\n{l}}\n{l}if ({c1:strip}) {\n{l}    return 0;\n{l}}\n{l}return 1;"
+    }
+  ],
+  "children": {
+    "all": "negated_and_chain_return_guards"
+  }
+}
