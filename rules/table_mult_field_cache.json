@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "table_mult_field_cache",
+  "description": "A compound update subtracting a shifted product of a struct field and a table lookup, `dst -= (p->f * tbl[idx]) >> N;` or `dst -= (tbl[idx] * p->f) >> N;`, with `p->f` staged in a block-local `s32` first. GCC 2.7.2 KMC -O2 loads the field before computing the table address and matches `lw $v1, off($s2); ... lh $v0, %lo(tbl)($at); mult $v1, $v0`. Case: Tarzan func_8024665C_code_80240000_112060 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 233 -> 18 (part of 48859 -> 0).",
+  "families": [
+    "table_mult_field_cache",
+    "table_mult_field_cache_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[A-Za-z_][A-Za-z0-9_.>\\-]*)\\s*-=\\s*\\(\\s*(?P<fac>[A-Za-z_][A-Za-z0-9_]*->[A-Za-z_][A-Za-z0-9_]*)\\s*\\*\\s*(?P<tbl>[A-Za-z_][A-Za-z0-9_]*)\\s*\\[(?P<idx>[^\\n;\\]]+)\\]\\s*\\)\\s*>>\\s*(?P<sh>0x[0-9A-Fa-f]+|[0-9]+)\\s*;",
+      "replace": "{lead}{{\n{lead}    s32 _tmf = {fac};\n{lead}    {lhs} -= (_tmf * {tbl}[{idx}]) >> {sh};\n{lead}}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[A-Za-z_][A-Za-z0-9_.>\\-]*)\\s*-=\\s*\\(\\s*(?P<tbl>[A-Za-z_][A-Za-z0-9_]*)\\s*\\[(?P<idx>[^\\n;\\]]+)\\]\\s*\\*\\s*(?P<fac>[A-Za-z_][A-Za-z0-9_]*->[A-Za-z_][A-Za-z0-9_]*)\\s*\\)\\s*>>\\s*(?P<sh>0x[0-9A-Fa-f]+|[0-9]+)\\s*;",
+      "replace": "{lead}{{\n{lead}    s32 _tmf = {fac};\n{lead}    {lhs} -= (_tmf * {tbl}[{idx}]) >> {sh};\n{lead}}}"
+    }
+  ],
+  "children": {
+    "all": "table_mult_field_cache",
+    "each": {
+      "family": "table_mult_field_cache_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "addend_call_difference_regroup",
-  "description": "A constant added to a value before a call's result is taken from it, `d = v + K - f(..);`, regrouped as `d = v - (f(..) - K);`. SN GCC 2.8.1 -O2 folds the first into `rand - K` subtracted from v in another register order; the regrouped form gives `addiu $v1, v, K; jal; subu d, $v1, $v0`. Same value. Case: a 317-instruction N64 state handler (sn-n64-281 -G0 -mips3 -O2 -mfp32), 310 -> 0.",
+  "description": "A constant added to a value before a call's result or field read is taken from it, `d = v + K - f(..);`, `d = (a + K) - b;`, or `d = a + K - b;`, regrouped as `d = v - (f(..) - K);` / `d = a - (b - K);`. GCC 2.x folds the first into `b - K` subtracted from `a` in another operand/load order; the regrouped form gives `addiu $v1, a, K; subu d, $v1, b`. Cases: 317-instruction N64 state handler (sn-n64-281 -G0 -mips3 -O2 -mfp32), 310 -> 0; Tarzan func_8024665C_code_80240000_112060 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 3088 -> 2668 (part of 48859 -> 0).",
   "families": [
     "addend_call_difference_regroup"
   ],
@@ -21,6 +21,14 @@
     {
       "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\s*=\\s*(?P<v>@IDENT@)\\s*\\+\\s*(?P<k>@INTEGER@|0x[0-9A-Fa-f]+)\\s*-\\s*(?P<call>@IDENT@\\s*\\([^;{}()]*\\))\\s*;",
       "replace": "{lead}{d} = {v} - ({call} - {k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>[A-Za-z_][A-Za-z0-9_.>\\-]*)\\s*=\\s*\\(\\s*(?P<a>[A-Za-z_][A-Za-z0-9_]*[.\\->][A-Za-z0-9_.>\\-]+)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*-\\s*(?P<b>[A-Za-z_][A-Za-z0-9_]*[.\\->][A-Za-z0-9_.>\\-]+)\\s*;",
+      "replace": "{lead}{d} = {a} - ({b} - {k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>[A-Za-z_][A-Za-z0-9_.>\\-]*)\\s*=\\s*(?P<a>[A-Za-z_][A-Za-z0-9_]*[.\\->][A-Za-z0-9_.>\\-]+)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*-\\s*(?P<b>[A-Za-z_][A-Za-z0-9_]*[.\\->][A-Za-z0-9_.>\\-]+)\\s*;",
+      "replace": "{lead}{d} = {a} - ({b} - {k});"
     }
   ],
   "children": {
