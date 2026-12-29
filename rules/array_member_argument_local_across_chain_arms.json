@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "array_member_argument_local_across_chain_arms",
+  "description": "One array member of one record passed to a call in each arm of an `if`/`else if` chain, `if (..) f(e->fx, t); else if (..) g(e->fx, t);`, is taken into a local before the chain. The member is an array, so this is only an address worked out from `e`, which the conditions cannot change; no memory is read earlier. SN GCC 2.8.1 then keeps one register for it instead of reducing every read of the loop to the member: 1050 -> 0.",
+  "families": [
+    "array_member_argument_local_across_chain_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "sites": [
+    {
+      "match": "(?<=[;{}])(?P<lead>\\s*)(?P<chain>if[ \\t]*\\([^;{}\\n]*?\\)\\s*[\\w]+[ \\t]*\\([ \\t]*(?P<e>@IDENT@)->(?P<m>@IDENT@)(?:[ \\t]*,[^;(){}=\\n]*)?\\)[ \\t]*;\\s*else\\s+if[ \\t]*\\([^;{}\\n]*?\\)\\s*[\\w]+[ \\t]*\\([ \\t]*(?P=e)->(?P=m)\\b(?:[ \\t]*,[^;(){}=\\n]*)?\\)[ \\t]*;(?:\\s*else\\s+if[ \\t]*\\([^;{}\\n]*?\\)\\s*[\\w]+[ \\t]*\\([ \\t]*(?P=e)->(?P=m)\\b(?:[ \\t]*,[^;(){}=\\n]*)?\\)[ \\t]*;)?(?:\\s*else\\s+[\\w]+[ \\t]*\\([ \\t]*(?P=e)->(?P=m)\\b(?:[ \\t]*,[^;(){}=\\n]*)?\\)[ \\t]*;)?)(?!\\s*else\\b)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "e",
+            "member": "m",
+            "type": "[^\\[\\]()]*\\[[^\\]]*\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{e}\\b(?![ \\t]*->)|\\b__member_{m}\\b"
+          }
+        }
+      ],
+      "declare": "void *__member_{m};",
+      "replace": "{lead}__member_{m} = {e}->{m};{lead}{chain}",
+      "substitute": [
+        {
+          "group": "chain",
+          "match": "\\b{e}->{m}\\b",
+          "replace": "__member_{m}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "array_member_argument_local_across_chain_arms"
+    }
+  }
+}
