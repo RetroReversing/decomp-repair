@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "id": "default_value_if_else_store_tail_into_arms",
+  "description": "When m2c emits a default constant before an `if`/`else`, sets a second temp in both arms, overrides the first temp in the `then` arm, then stores both temps and 1-4 shared tail stores after the join (`v1 = d1; if (c) { v2 = t2; v1 = t1; } else { v2 = e2; } lhs1 = v1; lhs2 = v2; S1; S2;`), move the stores and shared tail into both arms while eliminating both temps at once (`if (c) { lhs1 = t1; lhs2 = t2; S1; S2; } else { lhs1 = d1; lhs2 = e2; S1; S2; }`). GCC 2.7.2 KMC -O2 cross-jumps the shared tail after register allocation, changing the emitted loads/stores and register assignment. Neither half alone reaches the match: pushing the tail while keeping the temps stops at 115 (`join_tail_carried_values`), inlining `v2` alone while keeping `v1 = d1` regresses to 1215, and dropping `v1 = d1` while keeping `v2` stays at 115; all together gives 0 on tarzan func_802366F0_code_80232018_BF808 (705 -> 0).",
+  "families": [
+    "default_value_if_else_store_tail_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v1>@IDENT@)\\s*=\\s*(?P<d1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)(?P<head>if\\s*@PARENS@)\\s*\\{[ \\t]*\\n(?P<ai>[ \\t]*)(?P<v2>@IDENT@)\\s*=\\s*(?P<t2>[^;{}\\n=]+?);[ \\t]*\\n(?P=ai)(?P=v1)\\s*=\\s*(?P<t1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*(?P=v2)\\s*=\\s*(?P<e2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<lhs1>[^;{}\\n=]+?)\\s*=\\s*(?P=v1);[ \\t]*\\n(?P=i)(?P<lhs2>[^;{}\\n=]+?)\\s*=\\s*(?P=v2);[ \\t]*\\n(?P<tail>[ \\t]*[^;{}\\n=]+?\\s*=\\s*[^;{}\\n=]+?;[ \\t]*\\n(?:[ \\t]*[^;{}\\n=]+?\\s*=\\s*[^;{}\\n=]+?;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n=]+?\\s*=\\s*[^;{}\\n=]+?;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n=]+?\\s*=\\s*[^;{}\\n=]+?;[ \\t]*\\n)?)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "v2"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{v1}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v1",
+        "v2"
+      ],
+      "must_vanish": [
+        "v1",
+        "v2"
+      ],
+      "replace": "{i}{head} {\n{ai}{lhs1} = {t1};\n{ai}{lhs2} = {t2};\n{tail}{i}} else {\n{ai}{lhs1} = {d1};\n{ai}{lhs2} = {e2};\n{tail}{i}}\n"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v1>@IDENT@)\\s*=\\s*(?P<d1>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)(?P<head>if\\s*@PARENS@)\\s*\\{[ \\t]*\\n(?P<ai>[ \\t]*)(?P=v1)\\s*=\\s*(?P<t1>[^;{}\\n=]+?);[ \\t]*\\n(?P=ai)(?P<v2>@IDENT@)\\s*=\\s*(?P<t2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}\\s*else\\s*\\{[ \\t]*\\n[ \\t]*(?P=v2)\\s*=\\s*(?P<e2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<lhs1>[^;{}\\n=]+?)\\s*=\\s*(?P=v1);[ \\t]*\\n(?P=i)(?P<lhs2>[^;{}\\n=]+?)\\s*=\\s*(?P=v2);[ \\t]*\\n(?P<tail>[ \\t]*[^;{}\\n=]+?\\s*=\\s*[^;{}\\n=]+?;[ \\t]*\\n(?:[ \\t]*[^;{}\\n=]+?\\s*=\\s*[^;{}\\n=]+?;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n=]+?\\s*=\\s*[^;{}\\n=]+?;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n=]+?\\s*=\\s*[^;{}\\n=]+?;[ \\t]*\\n)?)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "v2"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{v1}"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v1",
+        "v2"
+      ],
+      "must_vanish": [
+        "v1",
+        "v2"
+      ],
+      "replace": "{i}{head} {\n{ai}{lhs1} = {t1};\n{ai}{lhs2} = {t2};\n{tail}{i}} else {\n{ai}{lhs1} = {d1};\n{ai}{lhs2} = {e2};\n{tail}{i}}\n"
+    }
+  ],
+  "children": {
+    "all": "default_value_if_else_store_tail_into_arms"
+  }
+}
