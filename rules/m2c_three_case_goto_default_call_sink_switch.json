@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_three_case_goto_default_call_sink_switch",
+  "description": "m2c's signed three-case binary-search compare tree with a goto-merged default arm (`if (v != B) { if (v < C) { if (v == A) { a = ea; ba } else { goto L; } } else if (v == C) { a = ec; bc } else { L: a = ed; bd } } else { a = eb; bb } fn(args, a);`), written back as `switch (v) { case A: ...; case B: ...; case C: ...; default: ...; }` with the trailing call sunk into each case arm and the arm-assigned local substituted directly. Under KMC GCC 2.7.2 -O2, the switch emits the binary search with `beql` delay-slot argument copies and cross-jumps only the `jal`, freeing the saved registers into the target's order. Case: tarzan `func_80240A24_code_80240000_109C50` (99 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `4260 -> 200` alone (`4260 -> 0` combined with `overridden_default_into_else_arm`).",
+  "families": [
+    "m2c_three_case_goto_default_call_sink_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<v>@IDENT@)[ \\t]*!=[ \\t]*(?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*<[ \\t]*(?P<c>-?(?:0x[0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*==[ \\t]*(?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<arg>@IDENT@)[ \\t]*=[ \\t]*(?P<ea>[^;\\n{}]+);[ \\t]*\\n(?P<ba>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?)[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P=v)[ \\t]*==[ \\t]*(?P=c)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=arg)[ \\t]*=[ \\t]*(?P<ec>[^;\\n{}]+);[ \\t]*\\n(?P<bc>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?)[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=lbl):[ \\t]*\\n[ \\t]*(?P=arg)[ \\t]*=[ \\t]*(?P<ed>[^;\\n{}]+);[ \\t]*\\n(?P<bd>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?)[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=arg)[ \\t]*=[ \\t]*(?P<eb>[^;\\n{}]+);[ \\t]*\\n(?P<bb>(?:(?!\\b(?:break|continue|case|default)\\b)[^{}])*?)[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)[ \\t]*\\((?P<pre>[^;\\n{}]*?)(?<![\\w])(?P=arg)(?![\\w])(?P<post>[^;\\n{}]*)\\)[ \\t]*;",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ba}{lead}    {fn}({pre}{ea}{post});\n{lead}    break;\n{lead}case {b}:\n{bb}{lead}    {fn}({pre}{eb}{post});\n{lead}    break;\n{lead}case {c}:\n{bc}{lead}    {fn}({pre}{ec}{post});\n{lead}    break;\n{lead}default:\n{bd}{lead}    {fn}({pre}{ed}{post});\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_three_case_goto_default_call_sink_switch"
+  }
+}
