@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "global_const_zero_store_volatile_pair",
+  "description": "Two neighbouring stores to distinct global scalars, a non-zero constant followed by zero (`A = K; B = 0;`), where the target keeps that order (`addiu $v0, $zero, K; lui $at, %hi(A); sh $v0, %lo(A)($at); lui $at, %hi(B); sh $zero, %lo(B)($at)`) while KMC GCC 2.7.2 sched2 swaps them because `A`'s constant load gives it higher priority (3 vs 1) and two plain distinct-symbol stores have no output dependence (`memrefs_conflict_p`). Marking both `extern` declarations `volatile` together adds the `MEM_VOLATILE_P` output dependence and keeps `%hi/%lo` addressing (a cast lvalue `*(volatile T *)&A` fails to fold `%lo` and adds `addiu`). Either global `volatile` alone leaves the order unchanged. Case: tarzan `initPlayerSession` / `func_8016D26C` (203 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`: `100 -> 0`; single `volatile`: `100`; cast lvalue: `1245`).",
+  "families": [
+    "global_const_zero_store_volatile_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "(?P<lead>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|[1-9]\\d*))[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "a"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^s[bhw] \\$(?!zero)\\w+, %lo\\({a}\\)\\(\\$\\w+\\)\\n[^\\n]*\\ns[bhw] \\$zero, %lo\\([^)]+\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{a} = {k};\n{lead2}{b} = 0;"
+    },
+    {
+      "in": "declarations",
+      "match": "extern[ \\t]+(?P<ta>(?!volatile\\b)(?:u8|s8|u16|s16|u32|s32|unsigned (?:char|short|int|long)|signed (?:char|short|int|long)|char|short|int|long))[ \\t]+@SAME:a@[ \\t]*;",
+      "replace": "extern volatile {ta} {same:a};"
+    },
+    {
+      "in": "declarations",
+      "match": "extern[ \\t]+(?P<tb>(?!volatile\\b)(?:u8|s8|u16|s16|u32|s32|unsigned (?:char|short|int|long)|signed (?:char|short|int|long)|char|short|int|long))[ \\t]+@SAME:b@[ \\t]*;",
+      "replace": "extern volatile {tb} {same:b};"
+    }
+  ],
+  "children": {
+    "all": "global_const_zero_store_volatile_pair",
+    "require_all_sites": true
+  }
+}
