@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "advanced_copy_in_spent_base_pointer",
-  "description": "`t = p + e;` where `p` is not read again is `p += e;` with `t` written `p`: the sum stays in the base's register instead of taking a new one. Both are declared with one pointer type. Case: GCC 2.7.2 KMC -O2, the sum in $v0 for the target's $a0, 70 -> 0.",
+  "description": "`t = p + e;` where nothing after the statement mentions `p` (so it is neither read on a next pass nor written while `t` is live), its address is never taken and no `goto` leads back is `p += e;` with `t` written `p`: the sum stays in the base's register instead of taking a new one. Both are declared with one pointer type. Case: GCC 2.7.2 KMC -O2, the sum in $v0 for the target's $a0, 70 -> 0.",
   "families": [
     "advanced_copy_in_spent_base_pointer"
   ],
@@ -11,7 +11,7 @@
   "order": 302,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<e>[^;{}\\n]+);",
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<e>[^;{}\\n]+);(?=(?P<rest>[\\s\\S]*))",
       "nearest": "^[ \\t]*(?P<ty>\\w+) \\*{p}(?: = [^;{}\\n]+)?;",
       "where": [
         {
@@ -21,6 +21,17 @@
         },
         {
           "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![&\\w)\\]])(?&)[ \\t]*{p}\\b"
+          }
         }
       ],
       "substitute": [

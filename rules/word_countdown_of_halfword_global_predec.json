@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "word_countdown_of_halfword_global_predec",
-  "description": "A countdown through a word temporary on a counter loaded from a `u16` global, `{ t = n - 1; n = t; } } while (t & 0xFFFF);` (with or without the wrapper), is a `u16` counter left at `} while (--n != 0);`: the mask otherwise reads the temporary's register. The counter cannot exceed the halfword it was loaded from and only counts down, so the narrower type holds every value. Case: GCC 2.7.2 KMC -O2, one register row.",
+  "description": "A countdown through a word temporary on a counter loaded from a `u16` global, `{ t = n - 1; n = t; } } while (t & 0xFFFF);` (with or without the wrapper), is a `u16` counter left at `} while (--n != 0);`: the mask otherwise reads the temporary's register. The counter's only other mentions are its declaration, its load from the `u16` global and tests against 0, and nothing reads it after the loop: a count starting at 0, which is -1 as a word and 65535 as a halfword, is then never seen as a number. Case: GCC 2.7.2 KMC -O2, one register row.",
   "families": [
     "word_countdown_of_halfword_global_predec"
   ],
@@ -21,13 +21,12 @@
           }
         },
         {
-          "declared_as": {
-            "group": "n",
-            "type": "s32|u32|int"
-          }
+          "never_read_after": "n"
         },
         {
-          "never_read_after": "t"
+          "body_before": {
+            "lacks": "^(?![ \\t]*(?:s32|u32|int) {n};$)(?![ \\t]*{n} = {src};$)(?![ \\t]*if \\({n} [!=]= 0\\) \\{$)[^\\n]*(?<![\\w.>]){n}(?!\\w)"
+          }
         }
       ],
       "substitute": [

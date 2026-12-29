@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "counted_goto_walk_to_indexed_for",
-  "description": "m2c's counted goto loop that steps a pointer beside its counter (`i = 0; p = table; loop: ..; i += 1; p++; if (i < 20) goto loop;`) as a `for` that takes `p = &table[i]` in each iteration, which keeps GCC from reducing `p` to a pointer at a member's offset. `p` is a pointer to the table's own element type and is not read after the loop. Case: GCC 2.7.2 KMC -O2, 1130 -> 0.",
+  "description": "m2c's counted goto loop that steps a pointer beside its counter (`i = 0; p = table; loop: ..; i += 1; p++; if (i < 20) goto loop;`) as a `for` that takes `p = &table[i]` in each iteration, which keeps GCC from reducing `p` to a pointer at a member's offset. The counter is a local, its address and `p`'s are never taken before the loop, and the loop's body neither assigns, steps nor takes the address of either, so `&table[i]` is the stepped `p` in every iteration; a body that breaks is left alone. `p` is a pointer to the table's own element type and is not read after the loop. Case: GCC 2.7.2 KMC -O2, 1130 -> 0.",
   "families": [
     "counted_goto_walk_to_indexed_for"
   ],
@@ -14,19 +14,17 @@
       "match": "^(?P<head>[ \\t]*(?P<ty>@IDENT@) \\*(?P<p>@IDENT@);\\n[\\s\\S]*?\\n)(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*(?P=p) = &?(?P<base>@IDENT@)(?:\\[0\\])?;\\n(?P<label>@IDENT@):\\n(?P<body>[\\s\\S]*?\\n)[ \\t]*(?:(?P=i) \\+= 1|(?P=i)\\+\\+);\\n[ \\t]*(?:(?P=p)\\+\\+|(?P=p) \\+= 1);\\n[ \\t]*if \\((?P=i) < (?P<n>[1-9][0-9]*|0x[1-9A-Fa-f][0-9A-Fa-f]*)\\) \\{\\n[ \\t]*goto (?P=label);\\n[ \\t]*\\}",
       "where": [
         {
-          "group_lacks": {
-            "group": "body",
-            "word": "goto"
-          }
-        },
-        {
-          "group_lacks": {
-            "group": "body",
-            "word": "continue"
-          }
-        },
-        {
           "never_read_after": "p"
+        },
+        {
+          "body_through": {
+            "lacks": "^{label}:\\n[\\s\\S]*?(?:(?:(?:\\+\\+|--)[ \\t(]*(?:{i}|{p})\\b(?![ \\t]*(?:->|\\.|\\[))|(?<![\\w.>*])(?:{i}|{p})\\b[ \\t)]*(?:\\+\\+|--)|(?<![\\w.>*])(?:{i}|{p})\\b[ \\t]*(?:<<|>>|[-+*/%&|^])?=(?!=)|(?<![&\\w)\\]])(?&)[ \\t]*(?:{i}|{p})\\b(?![ \\t]*(?:->|\\.|\\[)))|\\b(?:goto|continue|break)\\b)[\\s\\S]*?\\n[ \\t]*(?:{i} \\+= 1|{i}\\+\\+);\\n[ \\t]*(?:{p}\\+\\+|{p} \\+= 1);\\n[ \\t]*if \\(|(?<![&\\w)\\]])(?&)[ \\t]*(?:{i}|{p})\\b"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*(?:s32|u32|int|s16|u16) {i};"
+          }
         }
       ],
       "replace": "{head}{lead}for ({i} = 0; {i} < {n}; {i}++) {\n{lead}    {p} = &{base}[{i}];\n{body}{lead}}"
