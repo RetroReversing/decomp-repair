@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "link_neighbour_member_read_back",
+  "families": ["link_neighbour_member_read_back", "link_neighbour_member_read_back_one"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@->@IDENT@);[ \\t]*\\n[ \\t]*(?P<dst>@IDENT@->@IDENT@)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?P<iflead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*(?P<z>0|NULL)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P=v)->(?P<m>@IDENT@)[ \\t]*=[ \\t]*(?P<val>[^;{}=]+);",
+      "where": [{"never_read_after": "v"}],
+      "replace": "{lead}{dst} = {src};\n{iflead}if ({dst} != {z}) {\n{in}{dst}->{m} = {val};"
+    }
+  ],
+  "children": {
+    "all": "link_neighbour_member_read_back",
+    "each": {"family": "link_neighbour_member_read_back_one", "when_sites_over": 1, "max": 4}
+  }
+}
