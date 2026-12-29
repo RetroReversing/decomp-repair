@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "id": "if_ne_zero_return0_flip_to_eq_zero_return1",
+  "description": "Flips a `if (cond != 0) { THEN return 0; } FALL return 1;` guard (in a function body or a called `static inline` helper, with or without a nested block in FALL) to `if (cond == 0) { FALL return 1; } THEN return 0;` when the target MIPS assembly emits `bnel` against `$zero`. On KMC GCC 2.7.2 -O2, flipping the test polarity turns `beqz; nop; li 1; ...` into `bnel $r, $zero; li 1` with the `return 1` path placed ahead of the `return 0` path. Case: tarzan `func_80234018_code_80232018_BF808` (228 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1240 -> 500` alone (`1040 -> 0` with `u16 playerAnimId`; `1240 -> 0` combined).",
+  "families": [
+    "if_ne_zero_return0_flip_to_eq_zero_return1"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}]+?)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\n(?P<then>[^{}]+?)(?P<lt>[ \\t]*)return[ \\t]+0;[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?P<fall_pre>[^{}]*?)(?P=l)\\{(?P<fall_blk>@BODY@)\\}[ \\t]*\\n(?P=l)return[ \\t]+1;[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^bnel \\$\\w+, \\$zero, "
+        },
+        {
+          "group_lacks": {
+            "group": "then",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "fall_blk",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "fall_pre",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{l}if ({cond:strip} == 0) {\n{fall_pre}{l}{{fall_blk}}\n{l}    return 1;\n{l}}\n{then}{lt}return 0;"
+    },
+    {
+      "in": "helpers",
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}]+?)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\n(?P<then>[^{}]+?)(?P<lt>[ \\t]*)return[ \\t]+0;[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?P<fall>[^{}]+?)(?P=l)return[ \\t]+1;[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^bnel \\$\\w+, \\$zero, "
+        },
+        {
+          "group_lacks": {
+            "group": "then",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "fall",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "fall",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{l}if ({cond:strip} == 0) {\n{fall}{l}    return 1;\n{l}}\n{then}{lt}return 0;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}]+?)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\n(?P<then>[^{}]+?)(?P<lt>[ \\t]*)return[ \\t]+0;[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?P<fall_pre>[^{}]*?)(?P=l)\\{(?P<fall_blk>@BODY@)\\}[ \\t]*\\n(?P=l)return[ \\t]+1;[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^bnel \\$\\w+, \\$zero, "
+        },
+        {
+          "group_lacks": {
+            "group": "then",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "fall_blk",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "fall_pre",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{l}if ({cond:strip} == 0) {\n{fall_pre}{l}{{fall_blk}}\n{l}    return 1;\n{l}}\n{then}{lt}return 0;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}]+?)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\n(?P<then>[^{}]+?)(?P<lt>[ \\t]*)return[ \\t]+0;[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?P<fall>[^{}]+?)(?P=l)return[ \\t]+1;[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^bnel \\$\\w+, \\$zero, "
+        },
+        {
+          "group_lacks": {
+            "group": "then",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "fall",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "fall",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{l}if ({cond:strip} == 0) {\n{fall}{l}    return 1;\n{l}}\n{then}{lt}return 0;"
+    }
+  ],
+  "children": {
+    "all": "if_ne_zero_return0_flip_to_eq_zero_return1"
+  }
+}
