@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_word_bump_cursor_temp_bytes",
+  "description": "A bump allocation whose cursor is a global m2c types `s32 *`, taken into a local and advanced by a byte count (`t = G; .. G = t + size;`): both typed `u8 *`. On the word pointer the count is scaled by four, an extra `sll` and often an extra saved register. Case: a 89-instruction N64 sound loader (KMC GCC 2.7.2 -O2), 616 -> 226, then 0 with its passed frame record and result tail.",
+  "families": [
+    "m2c_word_bump_cursor_temp_bytes"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?:s32|u32) \\*(?P<t>@IDENT@);(?P<mid>[\\s\\S]*?\\b(?P=t) = (?P<g>@IDENT@);[\\s\\S]*?\\b(?P=g) = (?P=t) \\+ @IDENT@;)",
+      "replace": "{i}u8 *{t};{mid}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<x>[ \\t]*extern )(?:s32|u32) \\*(?P<h>@SAME:g@);",
+      "required": true,
+      "replace": "{x}u8 *{h};"
+    }
+  ],
+  "children": {
+    "all": "m2c_word_bump_cursor_temp_bytes"
+  }
+}
