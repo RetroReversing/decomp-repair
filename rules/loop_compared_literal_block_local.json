@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "loop_compared_literal_block_local",
+  "description": "A literal a `do { } while` loop compares with (`== 1`, `!= -1`) held in a local of a block that opens at the loop's last setup assignment (`{ s32 loop_lit = -1; p = base + 0x48; do { .. } while (--n != loop_lit); }`): the target loads it before the setup, where loop.c would put it after. For a preheader that loop_literal_local_compared cannot reach (a brace above it, a negative literal, one assignment). KMC GCC 2.7.2: 20 -> 0.",
+  "families": [
+    "loop_compared_literal_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<setup>@IDENT@[ \\t]*=(?!=)[^;{}\\n]+;[ \\t]*\\n)(?P<loop>(?P=ind)do[ \\t]*\\{[ \\t]*\\n(?=[\\s\\S]*?[!=]=[ \\t]*(?P<lit>(?P<s>-?)(?P<n>0x[0-9A-Fa-f]+|[0-9]+))\\))(?P<body>[\\s\\S]*?)^(?P=ind)\\}[ \\t]*while[ \\t]*\\((?P<test>[^;\\n]*)\\);)",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu|li|ori) \\$\\w+, (?:\\$zero, )?{s}(?:0x)?{n}$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "loop",
+          "match": "(?P<op>[!=]=[ \\t]*){lit}\\)",
+          "replace": "{op}loop_lit)"
+        }
+      ],
+      "replace": "{ind}{\n{ind}s32 loop_lit = {lit};\n{setup}{loop}\n{ind}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_compared_literal_block_local",
+      "max": 6
+    }
+  }
+}
