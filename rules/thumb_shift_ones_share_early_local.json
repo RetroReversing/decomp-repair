@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "thumb_shift_ones_share_early_local",
+  "description": "Two or three statements in a row that each shift a literal 1 (`xmask = (1 << p->xbits) - 1; ymask = (1 << p->ybits) - 1; width = 1 << p->xbits;`) where the target loads the 1 some instructions earlier and copies it for a shift (`movs r3, #1 ... adds r0, r3, #0; lsls r0, r1`): the 1 is a local set two statements above the first shift. Set right before the shifts it changes nothing; set two statements earlier it moves the load and every register after it. A GBA tile map row copier (181 instructions, agbcc -mthumb-interwork -O2): 1385 -> 0 (1385 set right before the shifts, 1485 one statement earlier, 1060 three earlier).",
+  "families": [
+    "thumb_shift_ones_share_early_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>@IDENT@ = (?!\\(*1 <<)[^;{}\\n]+;[ \\t]*\\n(?P=lead)@IDENT@ = (?!\\(*1 <<)[^;{}\\n]+;[ \\t]*\\n)(?P<run>(?P=lead)@IDENT@ = \\(*1 << [^;{}\\n]+;[ \\t]*\\n(?P=lead)@IDENT@ = \\(*1 << [^;{}\\n]+;(?:[ \\t]*\\n(?P=lead)@IDENT@ = \\(*1 << [^;{}\\n]+;)?)",
+      "where": [
+        {
+          "asm_matches": "^movs (?P<one>r[0-7]), #(?:0x0?)?1$[\\s\\S]*?\\nadds (?P<c>r[0-7]), (?P=one), #(?:0x)?0\\n(?:.+\\n)?lsls (?P=c), r[0-7]$"
+        }
+      ],
+      "declare": "u32 __one;",
+      "substitute": [
+        {
+          "group": "run",
+          "match": "(?<!\\w)1 <<",
+          "replace": "__one <<"
+        }
+      ],
+      "replace": "{lead}__one = 1;\n{lead}{pre}{run}"
+    }
+  ],
+  "children": {
+    "all": "thumb_shift_ones_share_early_local"
+  }
+}

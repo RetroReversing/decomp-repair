@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "thumb_dma_wait_own_pointer_block",
+  "description": "A GBA DMA3 transfer followed by a wait for its enable bit through the same register pointer (`dma[2]; while (dma[2] & 0x80000000) {}`): the SDK's DmaCopy and DmaWait macros each open a block with a pointer of their own, so the wait takes its own `vu32 *`. With one pointer the loop optimizer keeps the transfer's address apart from the outer loop's; with two, the address is loaded once before the outer loop and the wait copies it (`adds r4, r2, #0`) or loads it again inside its own loop. A tile map row copier (181 instructions, agbcc -mthumb-interwork -O2): 4091 -> 0 where each transfer already has a block; with one pointer for the whole function 3905 -> 5202, then thumb_dma_macro_blocks -> 0.",
+  "families": [
+    "thumb_dma_wait_own_pointer_block"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\[2\\];[ \\t]*\\n[ \\t]*while \\((?P=d)\\[2\\] & (?P<m>0x80000000)[uU]?\\)(?:[ \\t]*;|\\s*\\{\\s*\\})",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b{d} = \\([^;()]*\\*\\)[ \\t]*0x0?40000D4;"
+          }
+        }
+      ],
+      "replace": "{lead}{d}[2];\n{lead}{ volatile u32 *__wait = (volatile u32 *)0x040000D4; while (__wait[2] & {m}) { } }"
+    }
+  ],
+  "children": {
+    "all": "thumb_dma_wait_own_pointer_block"
+  }
+}
