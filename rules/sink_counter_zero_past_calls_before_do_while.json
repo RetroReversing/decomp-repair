@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "sink_counter_zero_past_calls_before_do_while",
+  "families": [
+    "sink_counter_zero_past_calls_before_do_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 75,
+  "description": "Sinks an integer loop counter's `v = 0;` initialization past 1-3 intervening call statements that do not mention `v` to directly before a `do {` loop, when the target assembly has `jal` and clears a saved register (`addu $sN, $zero, $zero` or `move $sN, $zero`). In m2c drafts under KMC GCC 2.7.2 -O2, placing `var_s1 = 0;` before the setup calls places `move $s1, $zero` ahead of the first call's argument setup instead of inside it. Case: tarzan `stepSprayEmitterActor` (`func_801F2E20`, 106 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `60 -> 0` (byte-identical) from `s3.c`.",
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<z>[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n)(?P<calls>[ \\t]*@IDENT@\\([^;\\n{}]*\\);[ \\t]*\\n(?:[ \\t]*@IDENT@\\([^;\\n{}]*\\);[ \\t]*\\n)?(?:[ \\t]*@IDENT@\\([^;\\n{}]*\\);[ \\t]*\\n)?)(?=[ \\t]*do[ \\t]*\\{)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "calls",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "(?:addu|move)[ \\t]+\\$s\\d,[ \\t]*\\$zero(?:,[ \\t]*\\$zero)?"
+        }
+      ],
+      "replace": "{calls}{z}"
+    }
+  ],
+  "children": {
+    "all": "sink_counter_zero_past_calls_before_do_while"
+  }
+}
