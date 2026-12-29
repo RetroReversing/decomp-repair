@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "cast_member_word_triple_copy",
+  "description": "Three consecutive word fields copied between cast record pointers (`(((Td *) d)->f0) = (s32) (((Ts *) s)->g0);` and its next two members), rewritten as a single 12-byte struct copy `*(__repair_word3_t *) &(((Td *) d)->f0) = *(__repair_word3_t *) &(((Ts *) s)->g0);` when the target assembly loads three words off one base register and stores them to another (GCC's movstrsi block move). Case: tarzan/spawnPlayerBurstActor (func_801F2CC0, 88 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 995 -> 60 (then 0 with field_raw_add_sub_compound). Separate rule because cast_word_triples_plain_or_staged_record_copies is already at the 10-site limit.",
+  "families": [
+    "cast_member_word_triple_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)\\(\\(\\((?P<dt>@IDENT@)\\s*\\*\\)\\s*(?P<d>@IDENT@)\\)->(?P<df0>@IDENT@)\\)\\s*=\\s*(?:\\((?:s32|u32|int)\\)\\s*)?\\(\\(\\((?P<st>@IDENT@)\\s*\\*\\)\\s*(?P<s>@IDENT@)\\)->(?P<sf0>@IDENT@)\\);\\n[ \\t]*\\(\\(\\((?P=dt)\\s*\\*\\)\\s*(?P=d)\\)->(?!(?P=df0)\\b)(?P<df1>@IDENT@)\\)\\s*=\\s*(?:\\((?:s32|u32|int)\\)\\s*)?\\(\\(\\((?P=st)\\s*\\*\\)\\s*(?P=s)\\)->(?!(?P=sf0)\\b)(?P<sf1>@IDENT@)\\);\\n[ \\t]*\\(\\(\\((?P=dt)\\s*\\*\\)\\s*(?P=d)\\)->(?!(?:(?P=df0)|(?P=df1))\\b)@IDENT@\\)\\s*=\\s*(?:\\((?:s32|u32|int)\\)\\s*)?\\(\\(\\((?P=st)\\s*\\*\\)\\s*(?P=s)\\)->(?!(?:(?P=sf0)|(?P=sf1))\\b)@IDENT@\\);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x[0-9A-Fa-f]+\\((?P=r)\\)\\nsw (?P=x), 0x[0-9A-Fa-f]+\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x[0-9A-Fa-f]+\\((?P=q)\\)\\nsw (?P=z), 0x[0-9A-Fa-f]+\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{ind}*(__repair_word3_t *) &((({dt} *) {d})->{df0}) = *(__repair_word3_t *) &((({st} *) {s})->{sf0});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_word3_t\\b",
+    "text": "typedef struct { s32 w[3]; } __repair_word3_t;\n"
+  },
+  "children": {
+    "all": "cast_member_word_triple_copy"
+  }
+}
