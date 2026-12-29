@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "switch_fallthrough_pair_call_own_arms",
+  "description": "Two `switch` case labels sharing one call before `break;` (`case A: case B: f(...); break;`) written as separate arms each with its own copy of the call (`case A: f(...); break; case B: f(...); break;`). Under GCC 2.7.2 KMC -O2, separate identical arms let the compiler duplicate the first-argument constant load into the `beq` delay slot and emit `beq`/`beql`/`j` instead of `bne`/`xori`/`sltiu` (tarzan `func_80240BB0_code_80240000_109C50`: 2160 -> 0).",
+  "families": [
+    "switch_fallthrough_pair_call_own_arms",
+    "switch_fallthrough_pair_call_own_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<l1>^[ \\t]*case\\b[^;{}=?:]*:[ \\t]*\\n)(?P<l2>[ \\t]*case\\b[^;{}=?:]*:[ \\t]*\\n)(?P<call>[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;[ \\t]*\\n)(?P<brk>[ \\t]*break;[ \\t]*\\n)",
+      "where": [
+        {
+          "asm_matches": "beq[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*\\S+\\naddiu[ \\t]+\\$v[01],[ \\t]*\\$zero,"
+        }
+      ],
+      "replace": "{l1}{call}{brk}{l2}{call}{brk}"
+    }
+  ],
+  "children": {
+    "all": "switch_fallthrough_pair_call_own_arms",
+    "each": {
+      "family": "switch_fallthrough_pair_call_own_arms_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
