@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "extern_u16_postdec_sign_test",
+  "description": "Rewrites a global halfword decremented and tested on bit 15 (`extern u16 g; ... g -= 1; if (g & 0x8000)`) as the signed post-decrement test it came from (`extern s16 g; ... if (g-- < 0)`), when MIPS target code loads with `lhu`, subtracts 1, shifts left 16 for sign extension, and branches on the sign (`bgez`/`bltz`, optionally with `lui` in between). Case: tarzan `func_80233628_code_80232018_B42F8` (96 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1060 -> 550 alone, and 735 -> 225 after `extern_indirect_self_call_void`.",
+  "families": [
+    "extern_u16_postdec_sign_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*-=[ \\t]*1[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P=g)[ \\t]*&[ \\t]*0x8000[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), %lo\\([^)]+\\)\\([^)]+\\)\\naddiu \\$\\w+, (?P=r), -0x1\\nsll (?P=r), (?P=r), 16\\n(?:lui [^\\n]+\\n)?b(?:gez|ltz) (?P=r),"
+        }
+      ],
+      "replace": "{lead}if ({g}-- < 0)"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<dlead>[ \\t]*extern[ \\t]+)u16(?P<dtail>[ \\t]+@SAME:g@[ \\t]*;)",
+      "replace": "{dlead}s16{dtail}"
+    }
+  ],
+  "children": {
+    "all": "extern_u16_postdec_sign_test",
+    "require_all_sites": true
+  }
+}

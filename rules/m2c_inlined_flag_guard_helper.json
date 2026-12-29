@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "m2c_inlined_flag_guard_helper",
+  "description": "Rewrites m2c's flattened inline guard helper (`v = 0; if (!(c1)) { if (c2) { t = rhs; body; v = 1; } else { v = 0; } } if ((v == 0) && ...)` where `t` and `v` are used nowhere else) back into a `static inline s32 __repair_inline_guard(void)` function placed right above the caller via `declare_above` (`if (c1) { return 0; } if (c2) { t_type t; t = rhs; body; return 1; } return 0;`) and replaces the flag setup and test with `if ((__repair_inline_guard() == 0) &&`. KMC GCC 2.7.2 -O2 emits `bnez c1, L; move v0, zero; ... beqz c2, L2; ... jalr; j L; li v0, 1; L2: move v0, zero; L: bnez v0, ...` only when the helper is `static inline` with that early `return 0;` polarity. Case: tarzan `func_80233628_code_80232018_B42F8` (renamed `updatePlayerIdleMotion`, 96 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 225 -> 0 (full rule chain from saved best: 1060 -> 735 -> 225 -> 0).",
+  "families": [
+    "m2c_inlined_flag_guard_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;\\s*if[ \\t]*\\([ \\t]*!\\((?P<c1>[^;{}]+)\\)[ \\t]*\\)[ \\t]*\\{\\s*if[ \\t]*\\((?P<c2>[^;{}]+)\\)[ \\t]*\\{\\s*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;{}]+);[ \\t]*\\n(?P<body>[^{}]*?)(?P=v)[ \\t]*=[ \\t]*1[ \\t]*;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*0[ \\t]*;\\s*\\}\\s*\\}\\s*if[ \\t]*\\([ \\t]*\\((?P=v)[ \\t]*==[ \\t]*0\\)[ \\t]*&&",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?P<ttype>\\w+(?:[ \\t]+\\w+)?[ \\t]*\\**)"
+          }
+        }
+      ],
+      "declare_above": "static inline s32 __repair_inline_guard(void) { {type_of:ttype} {t}; if ({c1}) { return 0; } if ({c2}) { {t} = {rhs}; {body:strip} return 1; } return 0; }",
+      "replace": "{lead}if ((__repair_inline_guard() == 0) &&",
+      "drop_unused": [
+        "v",
+        "t"
+      ],
+      "must_vanish": [
+        "v",
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_inlined_flag_guard_helper"
+  }
+}
