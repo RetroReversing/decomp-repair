@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "logical_or_ne_zero_pair_bitwise",
+  "description": "A two-term `if (A != 0 || B != 0)` condition (with optional outer parentheses around each operand) rewritten as a bitwise OR, `if (((A) != 0) | ((B) != 0))`. When KMC GCC 2.7.2 (`-O2`) sees two difference expressions joined by `||` it emits short-circuit `bne; beq`, whereas bitwise `|` emits `subu; subu; sltu $r, $zero, $x; sltu $r, $zero, $y; or; beqz`. Guarded on the MIPS target containing `sltu $r, $zero, $x` and `or`. Companion to `logical_or_flag_chain_bitwise` (3-4 flag locals). Case: tarzan `func_80217778` (554 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): reverting `case 5`'s return-home check to `if ((arg0->node->pos.x - arg0->node->home.x) != 0 || (arg0->node->pos.z - arg0->node->home.z) != 0)` scores 1085; rewriting to `|` drops it to 245 (-840).",
+  "families": [
+    "logical_or_ne_zero_pair_bitwise",
+    "logical_or_ne_zero_pair_bitwise_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "sltu",
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    },
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\bif[ \\t]*\\()[ \\t]*\\((?P<a>[^;&|!=()]+)\\)[ \\t]*!=[ \\t]*0[ \\t]*\\|\\|[ \\t]*\\((?P<b>[^;&|!=()]+)\\)[ \\t]*!=[ \\t]*0(?P<post>[ \\t]*\\)[ \\t]*\\{)",
+      "replace": "{pre}(({a:strip}) != 0) | (({b:strip}) != 0){post}"
+    },
+    {
+      "match": "(?P<pre>\\bif[ \\t]*\\()[ \\t]*(?P<a>[^;&|!=()]+)[ \\t]*!=[ \\t]*0[ \\t]*\\|\\|[ \\t]*(?P<b>[^;&|!=()]+)[ \\t]*!=[ \\t]*0(?P<post>[ \\t]*\\)[ \\t]*\\{)",
+      "replace": "{pre}(({a:strip}) != 0) | (({b:strip}) != 0){post}"
+    }
+  ],
+  "children": {
+    "all": "logical_or_ne_zero_pair_bitwise",
+    "each": {
+      "family": "logical_or_ne_zero_pair_bitwise_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
