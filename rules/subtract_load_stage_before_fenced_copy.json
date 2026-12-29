@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "subtract_load_stage_before_fenced_copy",
+  "description": "Stages the two operands of a subtraction into block-local `s32` temporaries across a `do { copy = prev; } while (0);` ref-weight fence when a narrow local is sign-extended across neighboring subtractions on KMC GCC 2.7.2 -O2. Site 1 wraps an existing copy (`v = A - B; c = u;`) inside `do { c = u; } while (0);` after loading `A` and `B`. Site 2 introduces a block-local `s32` copy for the second store's narrow source (`v = A - B; dst1 = r1; dst2 = y;` where `dst1`/`dst2` are memory stores), wraps it in `do { _r = y; } while (0);`, and places `do {} while (0);` before `v = _t - _p;`. On GCC 2.7.2 -O2, `flow.c` doubles `reg_n_refs` inside the `do { ... } while (0);` loop so `local-alloc.c` (`qty_compare_1`) orders the earlier subtraction webs ahead of the last one while keeping the target's load/shift/sub/store interleaving. Case: tarzan `func_8001CF2C` (83 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `95 -> 0` with both sites together (site 1 alone `100`).",
+  "families": [
+    "subtract_load_stage_before_fenced_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 81,
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "sll",
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;\\n{}]+?)[ \\t]+-[ \\t]+(?P<b>[^;\\n{}]+?)[ \\t]*;[ \\t]*\\n(?P=l)(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P<u>@IDENT@)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "u",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "c",
+              "u"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{ s32 _t = {a:strip}; s32 _p = {b:strip};\n{l}do { {c} = {u}; } while (0);\n{l}{v} = _t - _p; }\n"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<a>[^;\\n{}]+?)[ \\t]+-[ \\t]+(?P<b>[^;\\n{}]+?)[ \\t]*;[ \\t]*\\n(?P=l)(?P<d1>[^;=\\n{}]*[>\\[(][^;=\\n{}]+?)[ \\t]*=[ \\t]*(?P<r1>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=l)(?P<d2>[^;=\\n{}]*[>\\[(][^;=\\n{}]+?)[ \\t]*=[ \\t]*(?P<y>@IDENT@)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "r1",
+              "y"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{ s32 _t = {a:strip}; s32 _p = {b:strip}; s32 _r;\n{l}do { _r = {y}; } while (0);\n{l}{d1:strip} = {r1};\n{l}{d2:strip} = _r;\n{l}do {} while (0);\n{l}{v} = _t - _p; }\n"
+    }
+  ],
+  "children": {
+    "all": "subtract_load_stage_before_fenced_copy"
+  }
+}
