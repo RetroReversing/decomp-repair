@@ -195,7 +195,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
                 && effects.search(&cs(&from), 0).is_none()
                 && !named(&value, &from)
                 && !named(&cursor, &from)
-                && !re(&format!(r"(?<!&)&\s*{}\b(?!\s*(?:->|\.|\[))", st(&escape(&cs(&to))))).search(c, 0).is_some()
+                && !re(&format!(r"(?&)\s*{}\b(?!\s*(?:->|\.|\[))", st(&escape(&cs(&to))))).search(c, 0).is_some()
         });
         if !harmless {
             continue;
