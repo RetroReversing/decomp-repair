@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "signed_clamp_below_wrapped_literal",
+  "description": "m2c draws a lower clamp `if (x < -K) x = -K;` as `if (x >= 0xFFFxxxxx) x = -K;`, an unsigned comparison the other way round. The clamp is written back where the target compares signed (slt, slti). KMC GCC 2.7.2 -O2 -g: 200 -> 0.",
+  "families": [
+    "signed_clamp_below_wrapped_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\bif[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*>=[ \\t]*0[xX][fF]{3}[0-9a-fA-F]{5}[uU]?[ \\t]*\\)(?P<open>[ \\t\\r\\n]*\\{?[ \\t\\r\\n]*)(?P=v)[ \\t]*=[ \\t]*(?P<k>-(?:0[xX][0-9a-fA-F]+|[0-9]+))[ \\t]*;",
+      "replace": "if ({v} < {k}){open}{v} = {k};"
+    }
+  ],
+  "children": {
+    "all": "signed_clamp_below_wrapped_literal"
+  }
+}
