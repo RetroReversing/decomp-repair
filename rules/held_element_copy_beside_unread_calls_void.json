@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "held_element_copy_beside_unread_calls_void",
-  "description": "A pointer read once from a member array (`a = m->held[k];`), live across calls and spilled, written through a second local (`__loaded = m->held[k]; a = __loaded;`) together with every unread call through a method table typed `void`: the target loads it into a saved register, stores that register to the frame and uses both, which neither edit does alone (SN GCC 2.8.1: 215 -> 520 -> 0; the casts are `table_entry_unread_calls_void`'s). One rule because a greedy chain never takes the worse first step.",
+  "description": "Only where every declaration of that function pointer has no parameter list, so the arguments are passed as before. A pointer read once from a member array (`a = m->held[k];`), live across calls and spilled, written through a second local (`__loaded = m->held[k]; a = __loaded;`) together with every unread call through a method table typed `void`: the target loads it into a saved register, stores that register to the frame and uses both, which neither edit does alone (SN GCC 2.8.1: 215 -> 520 -> 0; the casts are `table_entry_unread_calls_void`'s). One rule because a greedy chain never takes the worse first step.",
   "families": [
     "held_element_copy_beside_unread_calls_void"
   ],
@@ -31,7 +31,12 @@
       "match": "(?<=[;{}])(?P<l>\\s*)(?P<callee>(?!return\\b|else\\b|do\\b)@IDENT@(?:->|\\.)[\\w.>\\[\\]-]*\\[[^\\[\\];{}=()]*\\]\\.@IDENT@)(?=\\([^;{}]*\\)\\s*;)",
       "companion": true,
       "required": true,
-      "replace": "{l}((void (*)()) {callee})"
+      "replace": "{l}((void (*)()) {callee})",
+      "where": [
+        {
+          "called_unprototyped": "callee"
+        }
+      ]
     }
   ],
   "children": {

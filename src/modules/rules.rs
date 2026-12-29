@@ -62,6 +62,8 @@
 //! literals as they are written; `"declare_above": text`, a line put before the function (an `extern` for a name the
 //! site made); `{=expression:X}` and `{=expression:08X}`, bare hexadecimal digits as a symbol's name writes an address;
 //! and `{"inside_loop": false}`, a site outside every loop.
+//! The guard `{"called_unprototyped": group}` asks that the member function pointer the group ends in is declared without a
+//! parameter list, so a call through `void (*)()` passes the same arguments (`called_unprototyped`).
 //! Also: the guard `{"set_before_next_read": group}`, `never_read_after` for a site in a loop: the local is assigned
 //! before it is read after the site and on the way round every loop around it (`set_before_next_read`).
 //! Also: the guard `{"body_around": {"has" | "lacks": regex}}`, `body_before` on all of the body but the site itself.
@@ -298,6 +300,9 @@ pub struct Guard {
     pub product: bool,
     /// `inside_loop` written `false`: the site stands in no loop's braces.
     pub unlooped: bool,
+    /// `called_unprototyped`: the member function pointer `group` ends in is declared with no parameter list wherever the
+    /// file or its header declares it (`called_unprototyped`).
+    pub unprototyped: bool,
     /// `only_assigned`: the local `group` names is never read: every mention is its declaration or a plain assignment.
     pub assigned_only: bool,
     /// `every_assignment`: how the value of each assignment of the locals `group` names must read (`every_assignment`).
@@ -1540,6 +1545,33 @@ pub fn set_before_next_read(clean: &[char], opening: usize, end: usize, (start, 
         }
     }
     set_before_read_on(clean, opening, end, from, name, true)
+}
+
+/// `called_unprototyped`: whether calling `callee` (`p->vt[K].f`) through a `void (*)()` passes its arguments as before.
+/// A prototype converts and promotes them another way (a `float` parameter is passed as a `double` without one), so every
+/// `(*f)(..)` the file or its header declares must say `()` or `(void)`, and return nothing wider than a scalar or a
+/// pointer (a record returned by value takes a hidden first argument). With no such declaration nothing is known.
+fn called_unprototyped(clean: &[char], header: &[char], callee: &[char]) -> bool {
+    let callee: String = callee.iter().collect();
+    let member = callee.rsplit(['.', '>']).next().unwrap_or("").trim();
+    if member.is_empty() || !member.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return false;
+    }
+    let declared = re(&format!(r"\(\s*\*+\s*{member}\b[^()]*\)\s*\("));
+    let plain = re(r"^\s*(?:void\s*)?\)");
+    let scalar = re(r"(?:\*|\b(?:void|s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|int|char|short|long|float|double|unsigned|signed))\s*\Z");
+    let mut found = false;
+    for text in [clean.to_vec(), blank(header)] {
+        for m in finditer(&declared, &text, 0, text.len()) {
+            let (from, to) = (m[0].unwrap(), m[1].unwrap());
+            let returns = text[..from].iter().rposition(|c| matches!(c, ';' | '{' | '}')).map_or(0, |at| at + 1);
+            if plain.search(&text[to..], 0).is_none() || scalar.search(&text[returns..from], 0).is_none() {
+                return false;
+            }
+            found = true;
+        }
+    }
+    found
 }
 
 /// `never_written_through`: what a `const` on the pointer parameter `name` needs, read from the blanked body. The name is
@@ -2815,6 +2847,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 if g.looped || g.unlooped {
                     return inside_loop(&part.clean, part.opening, start) == g.looped;
+                }
+                if g.unprototyped {
+                    return called_unprototyped(&part.clean, header, strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[])));
                 }
                 if let Some(at) = &g.member_at {
                     let offset = crate::int_expr::value(&at.offset, &|n: &str| same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)));

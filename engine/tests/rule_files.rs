@@ -2474,3 +2474,17 @@ fn offset_of_member_reaches_a_member_of_an_array_element() {
     let problem = rf::parse_rule(&bad, "d/elem.json").err().map(|p| format!("{p:?}")).unwrap_or_default();
     assert!(problem.contains("offset_of_member"), "{problem}");
 }
+
+#[test]
+fn called_unprototyped_keeps_a_prototyped_tables_call_as_it_is() {
+    let rule = shipped("table_entry_unread_calls_void");
+    let source = "void f(Obj *p) {\n    p->vt[1].run(p, 2);\n}\n";
+    let asm = "jalr $v0\n";
+    let run = |header: &str| rule.apply(source, "f", asm, header).len();
+    assert_eq!(run("struct E { s32 (*run)(); };\n"), 1);
+    assert_eq!(run("struct E { void (*run)(void); };\n"), 1);
+    assert_eq!(run("struct E { s32 (*run)(void *, f32); };\n"), 0);
+    assert_eq!(run("struct E { Vec3 (*run)(); };\n"), 0);
+    assert_eq!(run("struct A { s32 (*run)(); };\nstruct B { s32 (*run)(f32); };\n"), 0);
+    assert_eq!(run(""), 0);
+}
