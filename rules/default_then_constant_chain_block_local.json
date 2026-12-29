@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "default_then_constant_chain_block_local",
+  "description": "A local set to a constant default and then overwritten with constants by an if / else chain (`v = -1; if (a) { v = 1; } else if (b) { v = 2; }`), computed in a block-local of the same name and copied out once, as an inlined picker function compiles: the chain's value keeps a short-lived register and the outer local is written once (SN GCC 2.8.1, func_802031A8, 1265 -> 0).",
+  "families": [
+    "default_then_constant_chain_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<init>-?\\s*(?:0[xX][0-9a-fA-F]+|\\d+))\\s*;[ \\t]*\\n(?P<chain>(?P=ind)if\\s*\\([^;]{0,200}?(?P=var)\\s*=\\s*-?\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*;(?:[^;]{0,200}?(?P=var)\\s*=\\s*-?\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*;)?(?:[^;]{0,200}?(?P=var)\\s*=\\s*-?\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*;)?(?:[^;]{0,200}?(?P=var)\\s*=\\s*-?\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*;)?(?:[^;]{0,200}?(?P=var)\\s*=\\s*-?\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*;)?(?:[^;]{0,200}?(?P=var)\\s*=\\s*-?\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*;)?(?:[^;]{0,200}?(?P=var)\\s*=\\s*-?\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*;)?[^;]{0,60}?\\n(?P=ind)\\}[ \\t]*\\n)(?!(?P=ind)else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}{\n{ind}    s32 __repair_out;\n{ind}    {\n{ind}        s32 {var} = {init};\n{chain}{ind}        __repair_out = {var};\n{ind}    }\n{ind}    {var} = __repair_out;\n{ind}}\n"
+    }
+  ],
+  "children": {
+    "all": "default_then_constant_chain_block_local"
+  }
+}
