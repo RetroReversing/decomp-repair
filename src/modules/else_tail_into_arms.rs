@@ -1,6 +1,18 @@
 //! else_tail_into_arms.py: the statements after a two-arm `if`/`else` whose arms end with the same call, written at
 //! the end of both arms. `variants` returns `None` ("keep the Python") only when an edit would start at line 0 (Python
 //! would pass a negative offset).
+//!
+//! Also the statements after an `if`/`else if` chain whose last `else` only returns, where they end by returning too:
+//! written at the end of every other arm. No arm may leave by itself, so each path runs what it ran.
+//!
+//! ```c
+//! if (a) { p(); } else if (b) { q(); } else { return 0; }      ->    if (a) { p(); r(); return 1; }
+//! r(); return 1;                                                      else if (b) { q(); r(); return 1; }
+//!                                                                     else { return 0; }
+//! ```
+//!
+//! GCC 2.7.2 then puts the early `return` where the target has it, after the shared copy it merged the arms into. Case:
+//! a 144-instruction KMC `-O2` state step, 730 -> 0.
 use super::csource::splitlines_keep;
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{close, find_text, lstrip, re, rstrip, slice, Edit};
@@ -176,6 +188,84 @@ fn children(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     Some(result)
 }
 
+/// The tail after a chain whose last `else` returns, at the end of every other arm.
+fn past_returning_else(source: &[char], name: &[char]) -> Vec<(String, Text)> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let clean = &part.clean;
+    let body = slice(clean, part.opening + 1, part.end);
+    let leaves = re(r"(?:^|[;{}])\s*(?:return\b[^;{}]*|goto\s+[A-Za-z_]\w*)\s*;\s*$");
+    let bad_tail = re(&format!(r"(?m)^\s*{IDENT}\s*:(?!:)|\b(?:case|default|goto)\b"));
+    let decl_tail = re(&format!(r"(?m)^\s*(?:const\s+)?(?:struct\s+)?(?!return\b){IDENT}\s+\**\s*{IDENT}\s*(?:\[[^\]]*\])?\s*(?:=[^;]*)?;"));
+    let mut out = vec![];
+    for hit in re(r"\belse\s*\{\s*return\b[^;{}]*;\s*\}").find_all(body) {
+        let (at, after) = (part.opening + 1 + hit[0].unwrap(), part.opening + 1 + hit[1].unwrap());
+        // the closing braces of the arms before it, the nearest first
+        let (mut arms, mut else_at) = (vec![], at);
+        loop {
+            let before = rstrip(&clean[..else_at]);
+            if before.last() != Some(&'}') {
+                break;
+            }
+            let shut = before.len() - 1;
+            let Some(open) = open_of(clean, shut) else { break };
+            let head = rstrip(&clean[..open]);
+            if head.last() != Some(&')') {
+                break;
+            }
+            let mut depth = 0i64;
+            let Some(paren) = (0..head.len()).rev().find(|&i| {
+                depth += i64::from(head[i] == ')') - i64::from(head[i] == '(');
+                depth == 0
+            }) else {
+                break;
+            };
+            let keyword = rstrip(&clean[..paren]);
+            if !keyword.ends_with(&['i', 'f']) {
+                break;
+            }
+            arms.push((open, shut));
+            let earlier = rstrip(&keyword[..keyword.len() - 2]);
+            if !earlier.ends_with(&['e', 'l', 's', 'e']) {
+                // the head of the chain
+                let Some(end) = block_end(clean, after, part.end) else { break };
+                let tail = slice(clean, after, end);
+                if leaves.search(tail, 0).is_none()
+                    || bad_tail.search(tail, 0).is_some()
+                    || decl_tail.search(tail, 0).is_some()
+                    || tail.iter().filter(|&&c| c == '\n').count() > MAX_TAIL_LINES
+                    || arms.iter().any(|&(o, s)| leaves.search(&clean[o..s], 0).is_some())
+                {
+                    break;
+                }
+                let original = slice(source, after, end);
+                let (mut a, mut b) = (0, original.len());
+                while a < b && original[a] == '\n' {
+                    a += 1;
+                }
+                while b > a && original[b - 1].is_whitespace() {
+                    b -= 1;
+                }
+                let mut copy: Text = vec!['\n'];
+                copy.extend(rstrip(&indent(&original[a..b], "    ")));
+                let mut edits: Vec<Edit> = vec![];
+                for &(_, shut) in arms.iter().rev() {
+                    let line = rstrip(&source[..shut]).len();
+                    edits.push((line, line, copy.clone()));
+                }
+                // the closing brace of the block keeps its line
+                edits.push((after, after + rfind_nl(original, original.len()).saturating_sub(1), vec![]));
+                out.push((FAMILY.to_string(), edit(source, &edits)));
+                break;
+            }
+            else_at = earlier.len() - 4;
+        }
+        if out.len() >= LIMIT {
+            break;
+        }
+    }
+    out
+}
+
 /// `variants(source, name, header='')`: `None` to keep the Python.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let mut out = children(source, name)?;
@@ -192,6 +282,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             out.push((FAMILY.into(), combined));
         }
     }
+    out.extend(past_returning_else(source, name));
     Some(out)
 }
 
@@ -202,5 +293,29 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod returning_else_tests {
+    use super::*;
+
+    const SOURCE: &str = "s32 f(s32 a) {\n    if (a == 1) {\n        p();\n    } else if (a == 2) {\n        q();\n    } else {\n        return 0;\n    }\n\n    r = 7;\n    s();\n    return 1;\n}\n";
+
+    fn made(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).unwrap().iter().map(|x| x.1.iter().collect()).collect()
+    }
+
+    #[test]
+    fn the_tail_ends_every_arm_that_reaches_it() {
+        assert_eq!(made(SOURCE), ["s32 f(s32 a) {\n    if (a == 1) {\n        p();\n        r = 7;\n        s();\n        return 1;\n    } else if (a == 2) {\n        q();\n        r = 7;\n        s();\n        return 1;\n    } else {\n        return 0;\n    }\n}\n"]);
+    }
+
+    #[test]
+    fn an_arm_that_leaves_or_a_tail_that_runs_on_is_left_alone() {
+        assert!(made(&SOURCE.replace("q();", "return 2;")).is_empty());
+        assert!(made(&SOURCE.replace("    return 1;\n", "")).is_empty());
+        assert!(made(&SOURCE.replace("return 0;", "t();")).is_empty());
+        assert!(made(&SOURCE.replace("    r = 7;", "done:\n    r = 7;")).is_empty());
     }
 }
