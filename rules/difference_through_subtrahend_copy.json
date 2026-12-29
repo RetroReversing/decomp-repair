@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "difference_through_subtrahend_copy",
+  "description": "A member minus a variable, `d = p->m - x;`, written through the result's own copy of the subtrahend, `d = x; d = p->m - d;`. The extra read of `d` raises its place in GCC 2.8.1's saved float register order (South Park func_80126DD0).",
+  "families": ["difference_through_subtrahend_copy", "difference_through_subtrahend_copy_one"],
+  "archs": ["mips"],
+  "order": 900,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@)[ \\t]*=[ \\t]*(?P<a>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*-[ \\t]*(?P<x>@IDENT@)[ \\t]*;",
+      "where": [{"group_differs": {"group": "d", "from": ["x"]}}],
+      "replace": "{lead}{d} = {x};\n{lead}{d} = {a} - {d};"
+    }
+  ],
+  "children": {
+    "all": "difference_through_subtrahend_copy",
+    "each": {"family": "difference_through_subtrahend_copy_one", "when_sites_over": 1, "max": 8}
+  }
+}
