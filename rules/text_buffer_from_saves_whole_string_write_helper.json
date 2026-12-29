@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "text_buffer_from_saves_whole_string_write_helper",
+  "families": [
+    "text_buffer_from_saves_whole_string_write_helper"
+  ],
+  "description": "An m2c draft of a text report: a byte scalar handed to calls by address (`u8 sp10; .. sp10 = 0; f(&sp10, ..)`) is the frame's text buffer, sized from its offset to the first saved register, `u8 sp10[0x200];`, and the repeated `write(h, s, length(s));` statements are one `static inline` helper, `write_whole(h, s)`. Either half alone is no better: the inlined parameter is what keeps the buffer's address in a saved register across the two calls. SN GCC 2.8.1 -G0 -mips3 -O2, a 308-instruction N64 heap dump: the buffer alone 910, the helper alone 243 (no change), both 20.",
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<w>@IDENT@)\\((?P<h>@IDENT@),\\s*(?P<x>&?@IDENT@),\\s*(?P<l>@IDENT@)\\((?P=x)\\)\\);",
+      "replace": "{lead}whole_{w}({h}, {x});",
+      "declare_above": "static inline void whole_{w}(s32 handle, void *text) { {w}(handle, text, {l}(text)); }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u8|s8|char) (?P<b>sp(?P<off>[0-9A-F]+));",
+      "where": [
+        {
+          "asm_matches": "^sw \\$s0, (?P<save>0x[0-9a-fA-F]+)\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}u8 {b}[0x{=hex(save) - hex(off):X}];",
+      "substitute": [
+        {
+          "region": "body",
+          "match": "(?<![\\w.>&]){b}\\s*=(?!=)",
+          "replace": "{b}[0] =",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "text_buffer_from_saves_whole_string_write_helper",
+    "require_all_sites": true
+  }
+}
