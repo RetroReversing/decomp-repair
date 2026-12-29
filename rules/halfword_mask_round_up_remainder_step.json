@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "halfword_mask_round_up_remainder_step",
+  "description": "A halfword size rounded up to a multiple of N through a saved mask and the word it was copied from, `v = a & (N - 1); if (v != 0) { a = w + N; a -= v; }`, written as the remainder step it came from, `if (a % N) { a += N - a % N; }`. With the mask the word copy keeps the tests' reads (more references, so it takes the first argument register); the remainder tests read the halfword, and cse still adds N to the word. Case: a 99-instruction N64 texture-size function with four such roundings (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 115 -> 0, all 23 rows registers.",
+  "families": [
+    "halfword_mask_round_up_remainder_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<a>@IDENT@) & (?P<m>0x[0-9A-Fa-f]+|\\d+);\\n(?P<gap>(?:[^\\n{};]*;\\n)?)[ \\t]*if \\((?:(?P=v)|\\((?P=v) & 0xFFFF\\)) != 0\\) \\{\\n[ \\t]*(?P=a) = (?P<w>@IDENT@) \\+ (?P<n>0x[0-9A-Fa-f]+|\\d+);\\n[ \\t]*(?P=a) -= (?P=v);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:u16|unsigned short)"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "n",
+            "op": "==",
+            "than": "m",
+            "plus": 1
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{gap}{lead}if ({a} % {n}) {\n{lead}    {a} += {n} - {a} % {n};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "halfword_mask_round_up_remainder_step"
+  }
+}

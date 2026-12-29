@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "guarded_countdown_predec_swapped_cursors",
+  "description": "A guarded count-down that moves two arrays up by one, `v = E - 1; if (E != 0) { do { ... v -= 1; ... } while (v != -1); }`, written as `while (--E != -1)` with the two cursors declared in the other order: the loop alone swaps the cursors' registers (40 -> 50), both together match. Case: a 25-instruction N64 stack insert (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 40 -> 0, and the 8-byte leaf frame comes from the pre-decrement, not from the search's `u8 __repair_frame[8]`, which goes too.",
+  "families": [
+    "guarded_countdown_predec_swapped_cursors"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu",
+            "li"
+          ],
+          "arg1": "$zero",
+          "arg2": "-0x1"
+        },
+        {
+          "op": [
+            "addiu"
+          ],
+          "arg1": "$zero",
+          "arg2": "-1"
+        },
+        {
+          "op": [
+            "li"
+          ],
+          "arg1": "-1"
+        },
+        {
+          "op": [
+            "li"
+          ],
+          "arg1": "-0x1"
+        },
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e>@IDENT@) - 1;\\n(?P<gap>(?:[^\\n{};]*;\\n)?(?:[^\\n{};]*;\\n)?(?:[^\\n{};]*;\\n)?)[ \\t]*if \\((?P=e) != 0\\) \\{\\n[ \\t]*do \\{[ \\t]*\\n(?P<b>(?:(?!\\b(?:continue|goto|(?P=v)|(?P=e))\\b)[\\s\\S])*?)[ \\t]*(?P=v) (?:-= 1|= (?P=v) - 1);\\n(?P<tail>(?:(?!\\b(?:continue|goto|(?P=v)|(?P=e))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=v) != -1\\);\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "(?:s32|int)"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{gap}{lead}while (--{e} != -1) {\n{b}{tail}{lead}}",
+      "required": true
+    },
+    {
+      "match": "^(?P<a>[ \\t]*@IDENT@ \\*+(?P<p>@IDENT@);\\n)(?P<b>[ \\t]*@IDENT@ \\*+(?P<q>@IDENT@);\\n)",
+      "required": true,
+      "replace": "{b}{a}"
+    },
+    {
+      "match": "^[ \\t]*u8 __repair_frame\\[8\\];\\n",
+      "companion": true,
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "guarded_countdown_predec_swapped_cursors"
+  }
+}
