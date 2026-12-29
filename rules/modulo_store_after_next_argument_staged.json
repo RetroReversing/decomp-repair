@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "modulo_store_after_next_argument_staged",
+  "description": "`p->m = f() % K; g(p->n);` written with the call's result, the next call's argument and the remainder each in a local (`r = f(); a = p->n; rem = r % K; p->m = rem; g(a);`): GCC 2.7.2 loads the argument around the `multu` of the modulo. A 40-instruction N64 launcher: 90 -> 0.",
+  "families": [
+    "modulo_store_after_next_argument_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>[A-Za-z_]\\w*)->(?P<m>[A-Za-z_]\\w*) = (?P<f>[A-Za-z_]\\w*)\\(\\) % (?P<k>\\d+);[ \\t]*\\n[ \\t]*(?P<g>[A-Za-z_]\\w*)\\((?P=p)->(?P<n>[A-Za-z_]\\w*)\\);",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "n",
+            "type": "(?P<nt>(?:struct )?[\\w]+(?: \\*+)?)"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u32 __result = {f}();\n{lead}    {type_of:nt} __next = {p}->{n};\n{lead}    u32 __rem = __result % {k};\n{lead}    {p}->{m} = __rem;\n{lead}    {g}(__next);\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "modulo_store_after_next_argument_staged",
+      "max": 4
+    }
+  }
+}

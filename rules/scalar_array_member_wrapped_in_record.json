@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "scalar_array_member_wrapped_in_record",
+  "description": "A word array member of a record typed as an array of one-member records (`s32 items[15];` -> `struct { s32 val; } items[15];`, each `p->items[i]` -> `p->items[i].val`): GCC 2.7.2 then adds the base and the index in the other order (`addu`), as for a record array. Only when every use of the member is a subscript through `->` or `.`. A 90-instruction N64 menu handler.",
+  "families": [
+    "scalar_array_member_wrapped_in_record"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>s32|u32) (?P<a>[A-Za-z_]\\w*)\\[(?P<n>\\d+)\\];(?=[^{}]*\\}\\s*[A-Za-z_]\\w*;)",
+      "in": "declarations",
+      "replace": "{lead}struct { {t} val; } {a}[{n}];",
+      "required": true,
+      "companion": true
+    },
+    {
+      "match": "(?P<pre>(?:->|\\.)@SAME:a@\\[[^\\[\\]]*(?:\\[[^\\[\\]]*\\])?[^\\[\\]]*\\])",
+      "replace": "{pre}.val"
+    }
+  ],
+  "children": {
+    "all": "scalar_array_member_wrapped_in_record"
+  }
+}
