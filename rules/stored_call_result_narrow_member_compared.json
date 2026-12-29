@@ -1,0 +1,61 @@
+{
+ "schema": 1,
+ "id": "stored_call_result_narrow_member_compared",
+ "description": "A call's result kept in a word local, stored to a signed byte or halfword member of a frame record and then compared through the local, `t = f(..); r.m = t; if (.. t == K ..)`, written as the member's own store and test: `r.m = f(..); if (.. r.m == K ..)`. The target sign-extends the value it has just stored (`sb $v0, 0x49($sp); sll $v0, $v0, 24; sra $v0, $v0, 24`), which a word local never needs. The second site is the same C after saved_value_read_back_from_frame_member (`r.m = f(..); t = r.m; if (.. t == K ..)`), which keeps a register too many. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 176-instruction N64 sprite drawer: 4250 -> 3260 alone; with global_cursor_packets_across_arms, global_array_member_read and constant_local_restore 0, where those three with the read-back stop at 1090.",
+ "families": [
+  "stored_call_result_narrow_member_compared"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 64,
+ "sites": [
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<e>@IDENT@@PARENS@);\\n[ \\t]*(?P<b>@IDENT@)\\.(?P<m>@IDENT@) = (?P=t);\\n(?P<i>[ \\t]*if \\((?:(?!\\b(?P=t)\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<k> [=!]= (?:(?!\\b(?P=t)\\b)[^;{}\\n])*)(?=[;{\\n])",
+   "where": [
+    {
+     "member_declared_as": {
+      "base": "b",
+      "member": "m",
+      "type": "(?:s8|s16|signed char|short)"
+     }
+    },
+    {
+     "never_read_after": "t"
+    },
+    {
+     "asm_matches": "^s[bh] (?P<r>\\$\\w+), [^\\n]*\\nsll (?P<x>\\$\\w+), (?P=r), (?P<n>16|24)\\nsra \\$\\w+, (?P=x), (?P=n)$"
+    }
+   ],
+   "drop_unused": [
+    "t"
+   ],
+   "replace": "{l}{b}.{m} = {e};\n{i}{b}.{m}{k}"
+  },
+  {
+   "match": "^(?P<l>[ \\t]*)(?P<b>@IDENT@)\\.(?P<m>@IDENT@) = (?P<e>@IDENT@@PARENS@);\\n[ \\t]*(?P<t>@IDENT@) = (?P=b)\\.(?P=m);\\n(?P<i>[ \\t]*if \\((?:(?!\\b(?P=t)\\b)[^;{}\\n])*)\\b(?P=t)\\b(?P<k> [=!]= (?:(?!\\b(?P=t)\\b)[^;{}\\n])*)(?=[;{\\n])",
+   "where": [
+    {
+     "member_declared_as": {
+      "base": "b",
+      "member": "m",
+      "type": "(?:s8|s16|signed char|short)"
+     }
+    },
+    {
+     "never_read_after": "t"
+    },
+    {
+     "asm_matches": "^s[bh] (?P<r>\\$\\w+), [^\\n]*\\nsll (?P<x>\\$\\w+), (?P=r), (?P<n>16|24)\\nsra \\$\\w+, (?P=x), (?P=n)$"
+    }
+   ],
+   "drop_unused": [
+    "t"
+   ],
+   "replace": "{l}{b}.{m} = {e};\n{i}{b}.{m}{k}"
+  }
+ ],
+ "children": {
+  "all": "stored_call_result_narrow_member_compared"
+ }
+}
