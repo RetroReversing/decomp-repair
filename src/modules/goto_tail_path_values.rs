@@ -288,6 +288,8 @@ struct Body<'a> {
     declared: BTreeSet<String>,
     /// Declared in a block below the function's own: not visible everywhere.
     nested: BTreeSet<String>,
+    /// The function pointer locals.
+    callees: BTreeSet<String>,
 }
 
 fn words(text: &str) -> BTreeSet<String> {
@@ -323,6 +325,31 @@ impl<'a> Body<'a> {
         false
     }
 
+    /// Whether `value` is a global function pointer that the callee local `name` can be replaced by.
+    fn loadable(&self, name: &str, value: &str) -> bool {
+        if !self.callees.contains(name) || self.declared.contains(value) || !re(&format!(r"^{IDENT}$")).match_at(&cs(value), 0).is_some() {
+            return false;
+        }
+        let file: Text = self.source.to_vec();
+        re(&format!(r"\(\s*\*\s*{value}\s*\)\s*\(")).search(&file, 0).is_some()
+    }
+
+    /// Whether the call of the callee local `name` in `statements` can read the global at the call instead: nothing before
+    /// it there calls or stores through anything.
+    fn call_is_first(&self, statements: &[usize], name: &str) -> bool {
+        let call = re(&format!(r"^{name}\s*\("));
+        for &s in statements {
+            let text = self.tree.text(s);
+            if call.match_at(&cs(&text), 0).is_some() {
+                return true;
+            }
+            if !harmless(&text) {
+                return false;
+            }
+        }
+        false
+    }
+
     /// The value `name` has when `id` has just run, if `id` alone decides it: `None` when it never writes `name`,
     /// `Some(None)` when it may write it with a value that can't be told.
     fn leaves(&self, id: usize, name: &str) -> Option<Option<String>> {
@@ -335,7 +362,7 @@ impl<'a> Body<'a> {
             Kind::Simple => {
                 let t = cs(&text);
                 let set = re(&format!(r"^(?:{name})\s*=(?!=)\s*([^;=]+?)\s*;$"));
-                Some(set.match_at(&t, 0).map(|m| t[m[2].unwrap()..m[3].unwrap()].iter().collect::<String>()).filter(|v| self.constant(v)))
+                Some(set.match_at(&t, 0).map(|m| t[m[2].unwrap()..m[3].unwrap()].iter().collect::<String>()).filter(|v| self.constant(v) || self.loadable(name, v)))
             }
             Kind::Block => {
                 for &child in node.children.iter().rev() {
@@ -344,6 +371,9 @@ impl<'a> Body<'a> {
                     }
                     if let Some(value) = self.leaves(child, name) {
                         return Some(value);
+                    }
+                    if self.callees.contains(name) && !harmless(&self.tree.text(child)) {
+                        return Some(None);
                     }
                 }
                 Some(None)
@@ -394,13 +424,16 @@ impl<'a> Body<'a> {
                     if let Some(value) = self.leaves(before, name) {
                         return value;
                     }
+                    if self.callees.contains(name) && !harmless(&self.tree.text(before)) {
+                        return None;
+                    }
                 }
             } else {
                 let node = &self.tree.nodes[parent];
                 match node.kind {
                     Kind::If | Kind::Switch => {
                         let head: String = self.tree.clean[node.start..self.tree.nodes[node.children[0]].start].iter().collect();
-                        if writes(&head, name) {
+                        if writes(&head, name) || (self.callees.contains(name) && calls(&head)) {
                             return None;
                         }
                     }
@@ -415,6 +448,94 @@ impl<'a> Body<'a> {
             at = parent;
         }
     }
+}
+
+/// Whether `text` calls something.
+fn calls(text: &str) -> bool {
+    re(&format!(r"(?!(?:if|while|for|switch|return|sizeof)\b)\b{IDENT}\s*\(|\)\s*\(")).search(&cs(text), 0).is_some()
+}
+
+/// A plain assignment to a named variable that calls nothing: it cannot change a function pointer global the function reads.
+fn harmless(text: &str) -> bool {
+    re(&format!(r"^{IDENT}\s*=(?!=)[^;]*;$")).match_at(&cs(text), 0).is_some() && !calls(text) && !text.contains("++") && !text.contains("--")
+}
+
+/// The arms of the `if` chain `id` that fall out of it: `None` when it has no final `else` or an arm is not a block.
+fn falling_arms(tree: &Tree, id: usize, out: &mut Vec<usize>) -> Option<()> {
+    let node = &tree.nodes[id];
+    if node.kind != Kind::If || node.children.len() != 2 {
+        return None;
+    }
+    for (k, &arm) in node.children.iter().enumerate() {
+        match tree.nodes[arm].kind {
+            Kind::If if k == 1 => falling_arms(tree, arm, out)?,
+            Kind::Block => {
+                let last = tree.nodes[arm].children.last().map(|&c| (tree.nodes[c].kind, tree.text(c)));
+                match last {
+                    Some((Kind::Goto, _)) => return None,
+                    Some((_, t)) if re(r"^return\b").match_at(&cs(&t), 0).is_some() => {}
+                    _ => out.push(arm),
+                }
+            }
+            _ => return None,
+        }
+    }
+    Some(())
+}
+
+/// The statements after the function's last `if` chain, run by every arm that does not return, written at the end of each
+/// of those arms with the arm's values in them. They end in a `return`, so each path runs what it ran.
+fn tail_into_arms(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let body = parse(source, &part.clean, part.opening, part.end)?;
+    let tree = &body.tree;
+    let top = &tree.nodes[0].children;
+    let at = top.iter().rposition(|&c| tree.nodes[c].kind == Kind::If)?;
+    let statements = top[at + 1..].to_vec();
+    if statements.len() < 2 || statements.len() > MAX_TAIL || statements.iter().any(|&s| tree.nodes[s].kind != Kind::Simple) {
+        return None;
+    }
+    let texts: Vec<String> = statements.iter().map(|&s| tree.text(s)).collect();
+    if !re(r"^return\b").match_at(&cs(texts.last()?), 0).is_some() || !texts.iter().any(|t| calls(t)) {
+        return None;
+    }
+    let mut arms = vec![];
+    falling_arms(tree, top[at], &mut arms)?;
+    if arms.len() < 2 || arms.len() > MAX_GOTOS {
+        return None;
+    }
+    let used = words(&texts.join(" "));
+    if used.iter().any(|w| body.nested.contains(w)) {
+        return None;
+    }
+    let locals: Vec<&String> = used.iter().filter(|w| body.declared.contains(*w)).collect();
+    let mut edits: Vec<Edit> = vec![];
+    let mut substituted: BTreeSet<String> = BTreeSet::new();
+    for &arm in &arms {
+        let known: Vec<(String, String)> = locals
+            .iter()
+            .filter(|l| !body.callees.contains(l.as_str()) || body.call_is_first(&statements, l))
+            .filter_map(|l| body.leaves(arm, l).flatten().map(|v| ((*l).clone(), v)))
+            .collect();
+        // an arm that gives the tail nothing of its own is no sign that the tail was written there
+        if known.is_empty() {
+            return None;
+        }
+        substituted.extend(known.iter().map(|k| k.0.clone()));
+        let shut = tree.nodes[arm].end - 1;
+        let line = source[..shut].iter().rposition(|&c| c == '\n').map(|p| p + 1)?;
+        let indent = indent_of(source, shut);
+        let inner = format!("{indent}    ");
+        let text = copy(&body, &statements, &known, &inner);
+        edits.push((line, line, cs(&format!("{inner}{text}\n"))));
+    }
+    let first = tree.nodes[statements[0]].start;
+    let first_line = source[..first].iter().rposition(|&c| c == '\n').map(|p| p + 1).unwrap_or(0);
+    let last = tree.nodes[*statements.last()?].end;
+    let last = if source.get(last) == Some(&'\n') { last + 1 } else { last };
+    edits.push((first_line, last, vec![]));
+    edits.sort_by_key(|e| e.0);
+    Some(drop_dead(&edit(source, &edits), name, &substituted))
 }
 
 /// The tail after the label `label`: its statements (labels among them left out) and how it is left.
@@ -545,11 +666,23 @@ fn parse<'a>(source: &'a [char], clean: &'a [char], opening: usize, end: usize) 
             declared.insert(name);
         }
     }
+    let pointer = re(&format!(r"^{IDENT}[\s*]*\(\s*\*\s*({IDENT})\s*\)\s*\([^()]*\)\s*;$"));
+    let mut callees = BTreeSet::new();
+    for (id, node) in tree.nodes.iter().enumerate() {
+        if node.kind == Kind::Simple && node.parent == 0 {
+            let text = cs(&tree.text(id));
+            if let Some(m) = pointer.match_at(&text, 0) {
+                let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+                declared.insert(name.clone());
+                callees.insert(name);
+            }
+        }
+    }
     // the parameters
     let head_start = clean[..opening].iter().rposition(|&c| c == '(').unwrap_or(opening);
     let head: String = clean[head_start..opening].iter().collect();
     declared.extend(words(&head));
-    Some(Body { source, tree, declared, nested })
+    Some(Body { source, tree, declared, nested, callees })
 }
 
 /// `if (c) { ..; goto L; } S.. ; K` where `L:` ends what `K` does: `if (c) { .. } else { S.. K }`, the label and the `goto`
@@ -688,7 +821,7 @@ fn sites(body: &Body, opening: usize, end: usize, label_name: &str) -> Option<(u
 }
 
 /// The function with `label`'s tail written at every `goto` to it and at the label itself.
-fn write_back(source: &[char], name: &[char], label_name: &str) -> Option<Text> {
+fn write_back(source: &[char], name: &[char], label_name: &str, need_value: bool) -> Option<Text> {
     let part = view(source, name)?;
     let body = parse(source, &part.clean, part.opening, part.end)?;
     let tree = &body.tree;
@@ -701,7 +834,8 @@ fn write_back(source: &[char], name: &[char], label_name: &str) -> Option<Text> 
     }
     // the locals the tail only reads before anything in it writes them: the candidates for a value
     let locals: Vec<&String> = used.iter().filter(|w| body.declared.contains(*w)).collect();
-    let values = |site: usize| -> Vec<(String, String)> { locals.iter().filter_map(|l| body.reaching(site, l).map(|v| ((*l).clone(), v))).collect() };
+    let usable = |l: &str| !body.callees.contains(l) || body.call_is_first(&statements, l);
+    let values = |site: usize| -> Vec<(String, String)> { locals.iter().filter(|l| usable(l)).filter_map(|l| body.reaching(site, l).map(|v| ((*l).clone(), v))).collect() };
     let mut edits: Vec<Edit> = vec![];
     let mut substituted: BTreeSet<String> = BTreeSet::new();
     for &g in &gotos {
@@ -746,7 +880,8 @@ fn write_back(source: &[char], name: &[char], label_name: &str) -> Option<Text> 
     }
     // a tail that takes no value into any copy is plain duplication, which cross-jumping leaves no sign of: without this
     // the module offered a child on a fifth of all saved drafts
-    if substituted.is_empty() {
+    let lone_return = statements.len() == 1 && matches!(leave, Leave::Return);
+    if substituted.is_empty() && (need_value || !lone_return) {
         return None;
     }
     let out = edit(source, &edits);
@@ -762,6 +897,7 @@ fn drop_dead(source: &[char], name: &[char], locals: &BTreeSet<String>) -> Text 
         let tree = &body.tree;
         let set = re(&format!(r"^{local}\s*=(?!=)\s*([^;=]+?)\s*;$"));
         let declaration = re(&format!(r"^(?:register\s+)?(?:(?:unsigned|signed|struct)\s+)?{IDENT}\b[\s*]*(?<=[\s*]){local}\s*;$"));
+        let pointer = re(&format!(r"^{IDENT}[\s*]*\(\s*\*\s*{local}\s*\)\s*\([^()]*\)\s*;$"));
         let mut edits: Vec<Edit> = vec![];
         let mut accounted = 0;
         let mut declared_here = false;
@@ -771,8 +907,11 @@ fn drop_dead(source: &[char], name: &[char], locals: &BTreeSet<String>) -> Text 
                 continue;
             }
             let text = cs(&tree.text(id));
-            let is_set = set.match_at(&text, 0).is_some_and(|m| body.constant(&text[m[2].unwrap()..m[3].unwrap()].iter().collect::<String>()));
-            let is_declaration = declaration.match_at(&text, 0).is_some();
+            let is_set = set.match_at(&text, 0).is_some_and(|m| {
+                let value: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+                body.constant(&value) || body.loadable(local, &value)
+            });
+            let is_declaration = declaration.match_at(&text, 0).is_some() || pointer.match_at(&text, 0).is_some();
             if !is_set && !is_declaration {
                 continue;
             }
@@ -795,6 +934,15 @@ fn drop_dead(source: &[char], name: &[char], locals: &BTreeSet<String>) -> Text 
         }
     }
     current
+}
+
+/// Whether `child` has done away with a function pointer local of `source`.
+fn called_directly(source: &[char], child: &[char], name: &[char]) -> bool {
+    let callees = |text: &[char]| -> usize {
+        let Some(part) = view(text, name) else { return 0 };
+        parse(text, &part.clean, part.opening, part.end).map_or(0, |b| b.callees.len())
+    };
+    callees(child) < callees(source)
 }
 
 fn labels_of(source: &[char], name: &[char]) -> Vec<String> {
@@ -1071,7 +1219,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut resolved = 0;
     for _ in 0..8 {
         let labels = labels_of(&all, name);
-        let Some(next) = labels.iter().find_map(|l| write_back(&all, name, l)).or_else(|| labels.iter().find_map(|l| skip_as_else(&all, name, l))) else { break };
+        let Some(next) = labels.iter().find_map(|l| write_back(&all, name, l, resolved == 0)).or_else(|| labels.iter().find_map(|l| skip_as_else(&all, name, l))) else { break };
         if next.len() > source.len() * 3 {
             break;
         }
@@ -1082,7 +1230,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         children.push(all);
     }
     if resolved > 1 {
-        children.extend(labels_of(source, name).iter().take(8).filter_map(|l| write_back(source, name, l)));
+        children.extend(labels_of(source, name).iter().take(8).filter_map(|l| write_back(source, name, l, true)));
     }
     let mut out: Vec<(Text, Text)> = vec![];
     for loop_child in counted_for(source, name) {
@@ -1096,11 +1244,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             out.push((cs(COUNTED), loop_child));
         }
     }
+    children.extend(tail_into_arms(source, name));
     for child in children {
         if out.iter().any(|(_, t)| *t == child) {
             continue;
         }
         out.push((cs(FAMILY), child.clone()));
+        // A callee local written back as its function: the copies alone rarely score better, so also offered with the
+        // returns shared and with each arm's locals made its own, the step that usually follows
+        if called_directly(source, &child, name) {
+            for next in super::shared_return_repairs::variants(&child, name).unwrap_or_default().into_iter().take(4) {
+                out.push((cs(FAMILY), next.1));
+            }
+            if let Some(next) = super::join_tail_arm_split_repairs::rename_variants(&child, name).ok().and_then(|v| v.into_iter().next()) {
+                out.push((cs(FAMILY), next.1));
+            }
+        }
         // With each arm's constant in place the compare tree around them may read as the `switch` it was.
         if let Some(read) = switched(&child) {
             out.push((cs(SWITCHED), read));
@@ -1129,6 +1288,16 @@ mod tests {
     }
 
     const LADDER: &str = "void f(P *p, s32 a) {\n    s32 v;\n    if (k != 1) {\n        v = 0xC350;\n        if (k != 0) {\n        } else {\n            goto shared;\n        }\n    } else {\n        v = 0x186A0;\nshared:\n        p->next = a + v;\n    }\n    done(p);\n}\n";
+
+    #[test]
+    fn a_tail_takes_the_function_pointer_each_path_loaded() {
+        let src = "extern void (*A)(void);\nextern void (*B)(void);\nextern u16 m;\ns32 f(s32 k) {\n    void (*p)(void);\n    u16 v;\n\n    if (k & 1) {\n        v = 7;\n        p = A;\n    } else {\n        v = 9;\n        p = B;\n    }\n    m = v;\n    p();\n    return 1;\n}\n";
+        let t = texts(src);
+        assert!(t[0].contains("m = 7;") && t[0].contains("A();") && t[0].contains("B();") && !t[0].contains("p()"), "{}", t[0]);
+        // a call before the load's use could change the global
+        let called = src.replace("m = v;\n", "g();\n    m = v;\n");
+        assert!(texts(&called).iter().all(|t| !t.contains("A();")));
+    }
 
     #[test]
     fn a_tail_that_gets_no_value_is_not_copied() {
