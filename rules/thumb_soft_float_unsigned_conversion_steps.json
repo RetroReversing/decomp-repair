@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "thumb_soft_float_unsigned_conversion_steps",
+  "description": "The steps the compiler writes to turn an unsigned number into a float without a floating-point unit, copied by a draft as calls and a test whose local then takes the next result too, written as the conversion inside the expression that uses it. A halfword: `f = __floatsisf((s16)x); if ((s16)x < 0) { f = __addsf3(f, 65536.0f); } f = 1.0f / f;` is `f = 1.0f / (f32)(u16)x;`. A word: `if ((s32)x >= 0) { f = __floatsisf(x); } else { f = __floatsisf((1 & x) | (x >> 1)); f = __addsf3(f, f); } f = f / 2.0f;` is `f = (f32)(u32)x / 2.0f;`. One local for both holds the conversion in the quotient's register; the conversion alone has a temporary of its own (a local of its own is exact too, so only the shared one is rewritten). GBA, old_agbcc -mthumb-interwork -O2, a 592-instruction sound setup: 15 -> 0 for the halfword, 1290 -> 0 for the word.",
+  "families": [
+    "thumb_soft_float_unsigned_conversion_steps"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*=[ \\t]*__floatsisf\\(\\(s16\\)[ \\t]*(?P<x>@IDENT@)\\);\\s*if[ \\t]*\\(\\(s16\\)[ \\t]*(?P=x)[ \\t]*<[ \\t]*0\\)[ \\t]*\\{\\s*(?P=f)[ \\t]*=[ \\t]*__addsf3\\((?P=f),[ \\t]*65536\\.0f\\);\\s*\\}(?!\\s*else\\b)\\s*(?P=f)[ \\t]*=(?P<pre>(?:(?!\\b(?P=f)\\b)[^;\\n])*)\\b(?P=f)\\b(?P<post>(?:(?!\\b(?P=f)\\b)[^;\\n])*);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32|float"
+          }
+        },
+        {
+          "asm_matches": "^\\s*bl __addsf3$"
+        }
+      ],
+      "replace": "{lead}{f} ={pre}(f32)(u16){x}{post};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\(\\(s32\\)[ \\t]*(?P<x>@IDENT@)[ \\t]*>=[ \\t]*0\\)[ \\t]*\\{\\s*(?P<f>@IDENT@)[ \\t]*=[ \\t]*__floatsisf\\((?P=x)\\);\\s*\\}\\s*else[ \\t]*\\{\\s*(?P=f)[ \\t]*=[ \\t]*__floatsisf\\((?:\\(1 & (?P=x)\\)|\\((?P=x) & 1\\))[ \\t]*\\|[ \\t]*\\((?P=x)[ \\t]*>>[ \\t]*1\\)\\);\\s*(?P=f)[ \\t]*=[ \\t]*__addsf3\\((?P=f),[ \\t]*(?P=f)\\);\\s*\\}\\s*(?P=f)[ \\t]*=(?P<pre>(?:(?!\\b(?P=f)\\b)[^;\\n])*)\\b(?P=f)\\b(?P<post>(?:(?!\\b(?P=f)\\b)[^;\\n])*);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "f",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u32"
+          }
+        },
+        {
+          "asm_matches": "^\\s*bl __addsf3$"
+        }
+      ],
+      "replace": "{lead}{f} ={pre}(f32)(u32){x}{post};"
+    }
+  ],
+  "children": {
+    "all": "thumb_soft_float_unsigned_conversion_steps"
+  }
+}
