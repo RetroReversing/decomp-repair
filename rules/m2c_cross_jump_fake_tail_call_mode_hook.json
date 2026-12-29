@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_cross_jump_fake_tail_call_mode_hook",
+  "description": "When GCC cross-jumps two global state-transition arms that end with an indirect void hook call (`prev = cur; cur = K; ((void (**)(void))((u8 *)&sym + off))();`), splat/m2c misreads the internal `j` to the shared tail as a fake external tail call `func_ADDR((unsigned char *)(&sym) + off); return;`. Rewrites the fake call arm back into `prev = cur; cur = K; (*(void (**)(void))((u8 *)&sym + off))(); return;` using the `cur`, `prev`, and `K` recovered from `asm_matches`, and (as a companion site) rewrites the matching `M2C_FIELD(&sym, M2C_UNK (**)(M2C_UNK), off)(M2C_FIELD(...))` arm to `void (**)(void)()` so GCC can cross-jump both arms again (`call` vs `call_value` prevents cross-jumping). Case: tarzan `updatePlayerAnchorFall` (`func_80236170_code_80232018_BF808`, 61 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1415 -> 120 (expanding arm 1 alone: 1125; with `M2C_UNK (**)(void)`: 930; with `void (**)(void)`: 120; hoisting `playerTimerStart` before `y - 0xA0`: 0).",
+  "families": [
+    "m2c_cross_jump_fake_tail_call_mode_hook"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "j",
+          "argc": 1
+        },
+        {
+          "op": "jalr",
+          "argc": 1,
+          "arg0": "$a0"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<callee>func_[0-9A-Fa-f]{8}\\w*)[ \\t]*\\([ \\t]*\\((?:unsigned char|u8|s8|char)[ \\t]*\\*\\)[ \\t]*\\(&(?P<sym>@IDENT@)\\)[ \\t]*\\+[ \\t]*(?P<off>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*return[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "addiu \\$v1, \\$zero, (?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\nlui \\$v0, %hi\\((?P<cur>[A-Za-z_][A-Za-z0-9_]*)\\)\\nlhu \\$v0, %lo\\((?P=cur)\\)\\(\\$v0\\)\\nlui \\$a0, %hi\\({sym}\\+(?:0x{=off:X}|{off})\\)\\nj {callee}\\nlw \\$a0, %lo\\({sym}\\+(?:0x{=off:X}|{off})\\)\\(\\$a0\\)[\\s\\S]*?lui \\$at, %hi\\((?P=cur)\\)\\nsh \\$v1, %lo\\((?P=cur)\\)\\(\\$at\\)\\nlui \\$at, %hi\\((?P<prev>[A-Za-z_][A-Za-z0-9_]*)\\)\\njalr \\$a0\\nsh \\$v0, %lo\\((?P=prev)\\)\\(\\$at\\)"
+        }
+      ],
+      "replace": "{lead}{asm:prev} = {asm:cur};\n{lead}{asm:cur} = {asm:k};\n{lead}(*(void (**)(void))((u8 *)&{sym} + {off}))();\n{lead}return;"
+    },
+    {
+      "in": "body",
+      "companion": true,
+      "match": "M2C_FIELD\\(&@SAME:sym@,[ \\t]*(?:M2C_UNK|s32|u32|int)[ \\t]*\\(\\*\\*\\)\\([ \\t]*[^,);\\n]+?[ \\t]*\\),[ \\t]*(?P<off2>0x[0-9A-Fa-f]+|[0-9]+)\\)[ \\t]*\\([ \\t]*M2C_FIELD\\(&@SAME:sym@,[ \\t]*(?:M2C_UNK|s32|u32|int)[ \\t]*\\(\\*\\*\\)\\([ \\t]*[^,);\\n]+?[ \\t]*\\),[ \\t]*(?P=off2)\\)[ \\t]*\\)",
+      "replace": "M2C_FIELD(&{same:sym}, void (**)(void), {off2})()"
+    }
+  ],
+  "children": {
+    "all": "m2c_cross_jump_fake_tail_call_mode_hook"
+  }
+}
