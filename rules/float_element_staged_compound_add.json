@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "float_element_staged_compound_add",
+  "description": "A float array element added into a float field (`P->f = TABLE[i] + P->f;`, either order, or `+=`) read into a block local first (`{ f32 staged_element = TABLE[i]; P->f += staged_element; }`). In one expression KMC GCC 2.7.2 loads the field and the element into each other's float registers, or adds into the element's (`add.s $f2, $f2, $f0` against the target's `add.s $f0, $f0, $f2`); swapping the operands or writing `+=` alone leaves the rows. Case: a 190-instruction N64 function (gcc-2.7.2-kmc -O2 -g), 25 -> 15 alone, 0 with shifted_difference_plus_constant_stages.",
+  "families": [
+    "float_element_staged_compound_add"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>(?:FLD|M2C_FIELD)\\([^;()]*\\bf32\\b[^;()]*\\))\\s*=\\s*(?P<a>@IDENT@\\[[^\\[\\];]*\\])\\s*\\+\\s*(?P=lhs)\\s*;",
+      "replace": "{lead}{ f32 staged_element = {a}; {lhs} += staged_element; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>(?:FLD|M2C_FIELD)\\([^;()]*\\bf32\\b[^;()]*\\))\\s*=\\s*(?P=lhs)\\s*\\+\\s*(?P<a>@IDENT@\\[[^\\[\\];]*\\])\\s*;",
+      "replace": "{lead}{ f32 staged_element = {a}; {lhs} += staged_element; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>(?:FLD|M2C_FIELD)\\([^;()]*\\bf32\\b[^;()]*\\))\\s*\\+=\\s*(?P<a>@IDENT@\\[[^\\[\\];]*\\])\\s*;",
+      "replace": "{lead}{ f32 staged_element = {a}; {lhs} += staged_element; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_element_staged_compound_add",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
