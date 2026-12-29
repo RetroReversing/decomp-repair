@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_ne_ladder_empty_arm_two_case_switch",
-  "description": "m2c's ladder for a switch of two cases, `v = E; if (v != A) { if (v != B) { } else { b } } else { a }`, where neither value has work of its own in the innermost arm: `switch (E) { case A: a break; case B: b break; }`. The target tests A and B one after the other with `beq` and jumps past both arms, a's first. An arm that still reads `v` keeps its local. nested_ne_three_case_switch takes a third case there and nested_ne_default_switch a default. Case: a 579-instruction N64 selection menu (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul).",
+  "description": "m2c's ladder for a switch of two cases, `v = E; if (v != A) { if (v != B) { } else { b } } else { a }`, where neither value has work of its own in the innermost arm: `switch (E) { case A: a break; case B: b break; }`. The target tests A and B one after the other with `beq` and jumps past both arms, a's first. An arm that still reads `v` keeps its local. nested_ne_three_case_switch takes a third case there and nested_ne_default_switch a default. Case: a 579-instruction N64 selection menu (ido-5.3 -O2 -mips2 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul). Also matches GCC 2.7.2 KMC, which ends the dispatch with `j` instead of IDO `b` (tarzan `func_80243194_code_80240000_D1E20`, 201 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`: leave-one-out 3330 -> 0).",
   "families": [
     "m2c_ne_ladder_empty_arm_two_case_switch"
   ],
@@ -26,7 +26,7 @@
           }
         },
         {
-          "asm_matches": "^beql? (?P<s>\\$\\w+), \\$\\w+, \\S+\\n[^\\n]*\\n(?:[^\\n]*\\n)?beql? (?P=s), \\$\\w+, \\S+\\n[^\\n]*\\nb \\S+$"
+          "asm_matches": "^beql? (?P<s>\\$\\w+), \\$\\w+, \\S+\\n[^\\n]*\\n(?:[^\\n]*\\n)?beql? (?P=s), \\$\\w+, \\S+\\n[^\\n]*\\n(?:b|j) \\S+$"
         }
       ],
       "substitute": [
