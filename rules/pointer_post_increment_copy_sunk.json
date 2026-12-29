@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "id": "pointer_post_increment_copy_sunk",
+  "description": "A copy taken with a post-increment, `p = q++;`, with its step moved down to just before the next increment statement: `p = q; ...; q++; n++;` (the statements in between must not name q). GCC 2.8.1 (SN) then keeps the pointer's add after a flag set sharing the block. Case: south-park-chef-s-l func_80103604 (polygon clip, sn-n64-281 -fno-strength-reduce), 80 -> 0.",
+  "families": [
+    "pointer_post_increment_copy_sunk"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<q>@IDENT@)\\+\\+;[ \\t]*\\n(?P<mid>[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n)(?P<next>[ \\t]*@IDENT@\\+\\+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "next",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {q};\n{mid}{lead}{q}++;\n{next}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<q>@IDENT@)\\+\\+;[ \\t]*\\n(?P<mid>[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n)(?P<next>[ \\t]*@IDENT@\\+\\+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "next",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {q};\n{mid}{lead}{q}++;\n{next}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<q>@IDENT@)\\+\\+;[ \\t]*\\n(?P<mid>[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n)(?P<next>[ \\t]*@IDENT@\\+\\+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "next",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {q};\n{mid}{lead}{q}++;\n{next}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<q>@IDENT@)\\+\\+;[ \\t]*\\n(?P<mid>[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n)(?P<next>[ \\t]*@IDENT@\\+\\+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "next",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {q};\n{mid}{lead}{q}++;\n{next}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<q>@IDENT@)\\+\\+;[ \\t]*\\n(?P<mid>[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n)(?P<next>[ \\t]*@IDENT@\\+\\+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "next",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {q};\n{mid}{lead}{q}++;\n{next}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<q>@IDENT@)\\+\\+;[ \\t]*\\n(?P<mid>[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n)(?P<next>[ \\t]*@IDENT@\\+\\+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "next",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {q};\n{mid}{lead}{q}++;\n{next}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<q>@IDENT@)\\+\\+;[ \\t]*\\n(?P<mid>[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n)(?P<next>[ \\t]*@IDENT@\\+\\+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "next",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {q};\n{mid}{lead}{q}++;\n{next}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<q>@IDENT@)\\+\\+;[ \\t]*\\n(?P<mid>[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n[ \\t]*[^\\s{};][^\\n{};]*;[ \\t]*\\n)(?P<next>[ \\t]*@IDENT@\\+\\+;[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "next",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {q};\n{mid}{lead}{q}++;\n{next}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "pointer_post_increment_copy_sunk",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
