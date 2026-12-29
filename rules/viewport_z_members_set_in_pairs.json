@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "viewport_z_members_set_in_pairs",
+  "description": "A viewport record filled member array by member array, `v.vscale[0..3] = ..; v.vtrans[0..3] = ..;`, with the last six statements in the order `vtrans[0]`, `vtrans[1]`, `vscale[2]`, `vtrans[2]`, `vscale[3]`, `vtrans[3]`: the z of both, then the w of both. The four constant stores come out of the scheduler in statement order, so a target that stores the two z words (0x1FF) before the two zeros was written in pairs (KMC GCC 2.7.2, N64; 640 -> 0 on a 552-instruction setup). Each viewport of a function is its own child as well: two written array by array can stand beside one written in pairs.",
+  "families": [
+    "viewport_z_members_set_in_pairs",
+    "viewport_z_members_set_in_pairs_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>\\w[\\w.>\\[\\]-]*)(?P<a>(?:\\.|->)\\w+)\\[2\\][ \\t]*=[ \\t]*(?P<za>[^;{}\\n]+);[ \\t]*\\n^[ \\t]*(?P=x)(?P=a)\\[3\\][ \\t]*=[ \\t]*(?P<wa>[^;{}\\n]+);[ \\t]*\\n^[ \\t]*(?P=x)(?P<b>(?:\\.|->)\\w+)\\[0\\][ \\t]*=[ \\t]*(?P<xb>[^;{}\\n]+);[ \\t]*\\n^[ \\t]*(?P=x)(?P=b)\\[1\\][ \\t]*=[ \\t]*(?P<yb>[^;{}\\n]+);[ \\t]*\\n^[ \\t]*(?P=x)(?P=b)\\[2\\][ \\t]*=[ \\t]*(?P<zb>[^;{}\\n]+);[ \\t]*\\n^[ \\t]*(?P=x)(?P=b)\\[3\\][ \\t]*=[ \\t]*(?P<wb>[^;{}\\n]+);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "za",
+            "of": [
+              "zb"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "wa",
+            "of": [
+              "wb"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x}{b}[0] = {xb};\n{lead}{x}{b}[1] = {yb};\n{lead}{x}{a}[2] = {za};\n{lead}{x}{b}[2] = {zb};\n{lead}{x}{a}[3] = {wa};\n{lead}{x}{b}[3] = {wb};"
+    }
+  ],
+  "children": {
+    "all": "viewport_z_members_set_in_pairs",
+    "each": {
+      "family": "viewport_z_members_set_in_pairs_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

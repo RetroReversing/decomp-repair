@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "tested_member_read_into_arm_result",
+  "description": "A record's float member tested and then used first in both arms' value, `if (p->x < 0.0f) { v = (p->x - w) * K; } else { v = (p->x + w) * K; }`, read into the result itself: `v = p->x; if (v < 0.0f) { v = (v - w) * K; } else { v = (v + w) * K; }`. As a value of its own the member's register is another one than the result's, and `x + w` comes out as `add.s w, x` in the arms; read into the result it has the result's register and stands first in each sum (KMC GCC 2.7.2, N64; three such clamps in a 488-instruction decoder of value codes: 245 -> 0).",
+  "families": [
+    "tested_member_read_into_arm_result",
+    "tested_member_read_into_arm_result_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<e>[A-Za-z_][\\w.>-]*(?:->|\\.)\\w+) (?P<op><|>|<=|>=) (?P<z>0\\.0f|0)\\) \\{\\s*(?P<r>@IDENT@) = (?P<p1>\\(*)(?P=e)(?P<t1> [-+*/] [^;{}\\n]+);\\s*\\} else \\{\\s*(?P=r) = (?P<p2>\\(*)(?P=e)(?P<t2> [-+*/] [^;{}\\n]+);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "r",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{lead}{r} = {e};\n{lead}if ({r} {op} {z}) {\n{lead}    {r} = {p1}{r}{t1};\n{lead}} else {\n{lead}    {r} = {p2}{r}{t2};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "tested_member_read_into_arm_result",
+    "each": {
+      "family": "tested_member_read_into_arm_result_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

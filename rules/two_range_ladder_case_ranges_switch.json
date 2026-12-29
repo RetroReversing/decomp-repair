@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "two_range_ladder_case_ranges_switch",
+  "description": "A value chosen by two ranges of one local with a common default, written as an `if` ladder, `if (v >= A && v < B) { X } else if (v < D && v >= C) { Y } else { Z }` or m2c's `if (v < A) { Z } else if (v < B) { X } else if (v < C) { Z } else if (v < D) { Y } else { Z }`, as the `switch` with two runs of cases it was: `case A ... B - 1:`, `case C ... D - 1:`, `default:` (GCC builds the same case nodes for the range as for its labels written one by one). KMC GCC 2.7.2 folds the first ladder's tests to `addiu; sltiu` and gives the second three copies of Z; the switch's compare tree is `slti A; bnez; slti B; beqz; X; slti D; beqz; slti C; bnez; Y`, with one Z (seven such ladders in a 488-instruction decoder of value codes: 6245 -> 245; 28385 from 30240 on the saved best).",
+  "families": [
+    "two_range_ladder_case_ranges_switch",
+    "two_range_ladder_case_ranges_switch_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 69,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) >= (?P<a>(?:0[xX][0-9a-fA-F]+|\\d+)) && (?P=v) < (?P<b>(?:0[xX][0-9a-fA-F]+|\\d+))\\) \\{(?P<one>[^{}]*)\\}\\s*else if \\((?P=v) < (?P<d>(?:0[xX][0-9a-fA-F]+|\\d+)) && (?P=v) >= (?P<c>(?:0[xX][0-9a-fA-F]+|\\d+))\\) \\{(?P<two>[^{}]*)\\}\\s*else \\{(?P<rest>[^{}]*)\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "b"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d",
+            "op": ">",
+            "than": "c"
+          }
+        },
+        {
+          "asm_matches": "^slti (?P<t>\\$\\w+), (?P<r>\\$\\w+), {a}\\nbnez (?P=t), [^\\n]+\\n"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a} ... {=b - 1:x}:{one}    break;\n{lead}case {c} ... {=d - 1:x}:{two}    break;\n{lead}default:{rest}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) < (?P<a>(?:0[xX][0-9a-fA-F]+|\\d+))\\) \\{(?P<low>[^{}]*)\\}\\s*else if \\((?P=v) < (?P<b>(?:0[xX][0-9a-fA-F]+|\\d+))\\) \\{(?P<one>[^{}]*)\\}\\s*else if \\((?P=v) < (?P<c>(?:0[xX][0-9a-fA-F]+|\\d+))\\) \\{(?P<mid>[^{}]*)\\}\\s*else if \\((?P=v) < (?P<d>(?:0[xX][0-9a-fA-F]+|\\d+))\\) \\{(?P<two>[^{}]*)\\}\\s*else \\{(?P<rest>[^{}]*)\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "b"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d",
+            "op": ">",
+            "than": "c"
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "rest",
+            "of": [
+              "low"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a} ... {=b - 1:x}:{one}    break;\n{lead}case {c} ... {=d - 1:x}:{two}    break;\n{lead}default:{rest}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "two_range_ladder_case_ranges_switch",
+    "each": {
+      "family": "two_range_ladder_case_ranges_switch_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

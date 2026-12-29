@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "later_squared_length_in_earlier_deltas",
+  "description": "A squared length written out later in a function, `p->len = SQ(a.x - b.x) + SQ(a.z - b.z);` (or `(a.x - b.x) * (a.x - b.x) + ..`), whose two differences go through the locals an earlier squared distance of the function used, `dx = a.x - b.x; dz = a.z - b.z; p->len = dx * dx + dz * dz;`. As two values of their own the differences take the lowest free float registers; in the reused locals they get the registers the earlier pair has, here `$f12` and `$f4`, set for a call in the first use (KMC GCC 2.7.2, N64; 47 -> 0 on a 611-instruction driver update; two fresh locals change nothing).",
+  "families": [
+    "later_squared_length_in_earlier_deltas"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 123,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l0>[ \\t]*)(?P<dx>@IDENT@) = (?P<e1>[^;{}\\n]+);\\n[ \\t]*(?P<dz>@IDENT@) = (?P<e2>[^;{}\\n]+);\\n(?P<rest>[^;{}\\n]* = \\(*(?P=dx) \\* (?P=dx)\\)* \\+ \\(*(?P=dz) \\* (?P=dz)\\)*;)",
+      "present": true,
+      "where": [
+        {
+          "group_differs": {
+            "group": "dx",
+            "from": [
+              "dz"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dx",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dz",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "replace": "{l0}{dx} = {e1};\n{l0}{dz} = {e2};\n{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]+) = (?P<sq>[A-Z]\\w*)\\((?P<a>[^;{}()\\n]+? - [^;{}()\\n]+?)\\) \\+ (?P=sq)\\((?P<b>[^;{}()\\n]+? - [^;{}()\\n]+?)\\);",
+      "replace": "{lead}{same:dx} = {a};\n{lead}{same:dz} = {b};\n{lead}{lhs} = {same:dx} * {same:dx} + {same:dz} * {same:dz};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;{}=\\n]+) = \\(?\\((?P<a>[^;{}()\\n]+? - [^;{}()\\n]+?)\\) \\* \\((?P=a)\\)\\)? \\+ \\(?\\((?P<b>[^;{}()\\n]+? - [^;{}()\\n]+?)\\) \\* \\((?P=b)\\)\\)?;",
+      "replace": "{lead}{same:dx} = {a};\n{lead}{same:dz} = {b};\n{lead}{lhs} = {same:dx} * {same:dx} + {same:dz} * {same:dz};"
+    }
+  ],
+  "children": {
+    "all": "later_squared_length_in_earlier_deltas"
+  }
+}

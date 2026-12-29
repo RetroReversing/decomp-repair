@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "narrow_blend_end_snapshot_widen",
+  "description": "The far end of a blend kept in an `s16` local, `s16 r0 = dark.r; s16 r1 = light.r; .. for (..) { v->c[0] = r0 + (r1 - r0) * f; .. }`, declared `s32` (the near end stays `s16`). An `s16` read in a loop is a sign extension (`sll`, `sra`) that loop.c moves out of the loop, and each move lowers the threshold for the next one (`threshold -= 3`), so one extension less at the head of the loop lets the last extension in it be moved too: the target then has one more `move $tN, $tM` before the loop and one more saved register. The value is a byte, so its width changes nothing else (KMC GCC 2.7.2, N64; 640 -> 0 on a vertex shader of 442 instructions, any one of its three far ends or all of them).",
+  "families": [
+    "narrow_blend_end_snapshot_widen",
+    "narrow_blend_end_snapshot_widen_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 121,
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s16|short|signed short)[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<g>[A-Za-z_][\\w.>-]*)[ \\t]*;(?=[\\s\\S]*?\\([ \\t]*(?P=v)[ \\t]*-[ \\t]*(?P<o>@IDENT@)[ \\t]*\\)[ \\t]*\\*)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "o"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move) \\$\\w+, \\$\\w+, \\$zero$"
+        }
+      ],
+      "replace": "{lead}s32 {v} = {g};"
+    }
+  ],
+  "children": {
+    "all": "narrow_blend_end_snapshot_widen",
+    "each": {
+      "family": "narrow_blend_end_snapshot_widen_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
