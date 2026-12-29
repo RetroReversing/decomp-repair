@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "m2c_func_base_offset_to_own_symbol",
+  "families": [
+    "m2c_func_base_offset_to_own_symbol"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Rewrites m2c's overlay-alias pointer arithmetic on an `extern s32 func_8XXXXXXX;` (or `D_8XXXXXXX`) base (`M2C_FIELD(&func_BASE, T *, 0xOFF)`, `*((idx * 2) + (&func_BASE + 0xOFF))`, and `&func_BASE + 0xOFF`) into their own address-named symbols `D_<BASE+OFF>` when the target assembly loads `lui $r, %hi(D_<BASE+OFF>)`. Because `func_BASE` is declared `s32`, `&func_BASE + 0xOFF` scales the offset by 4 (wrong address) and `*((idx * 2) + ...)` scales `idx` by 8 (`sll 3`), while `M2C_FIELD(&func_BASE, s32 *, 0xOFF)` makes GCC 2.7.2 hoist the base+offset address into a saved register instead of emitting `lui; lw/sw %lo`. Case: tarzan `stepSprayEmitterActor` (`func_801F2E20`, 106 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `2203 -> 60`, then `0` (byte-identical) with `sink_counter_zero_past_calls_before_do_while`.",
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "M2C_FIELD\\([ \\t]*&(?:func|D)_(?P<a>8[0-9A-Fa-f]{7}),[ \\t]*(?P<ty>u8|s8|u16|s16|u32|s32|f32|f64)[ \\t]*\\*,[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{=hex(a) + hex(off):08X}\\)"
+        }
+      ],
+      "declare_above": "extern {ty} D_{=hex(a) + hex(off):08X};",
+      "replace": "D_{=hex(a) + hex(off):08X}"
+    },
+    {
+      "match": "[ \\t]*\\*[ \\t]*2(?=\\)[ \\t]*\\+[ \\t]*\\(&func_(?P<a>8[0-9A-Fa-f]{7})[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)\\)\\))",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{=hex(a) + hex(off):08X}\\)"
+        },
+        {
+          "asm_matches": "sll[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*1\\n[\\s\\S]*?lh[ \\t]+\\$\\w+,[ \\t]*0x0\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": ""
+    },
+    {
+      "match": "(?<=\\+[ \\t]\\()&func_(?P<a>8[0-9A-Fa-f]{7})[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)(?=\\)\\))",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{=hex(a) + hex(off):08X}\\)"
+        },
+        {
+          "asm_matches": "sll[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*1\\n[\\s\\S]*?lh[ \\t]+\\$\\w+,[ \\t]*0x0\\(\\$\\w+\\)"
+        }
+      ],
+      "declare_above": "extern s16 D_{=hex(a) + hex(off):08X}[];",
+      "replace": "D_{=hex(a) + hex(off):08X}"
+    },
+    {
+      "match": "&func_(?P<a>8[0-9A-Fa-f]{7})[ \\t]*\\+[ \\t]*(?P<off>0[xX][0-9A-Fa-f]+)",
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+\\$\\w+,[ \\t]*%hi\\(D_{=hex(a) + hex(off):08X}\\)"
+        }
+      ],
+      "declare_above": "extern u8 D_{=hex(a) + hex(off):08X}[];",
+      "replace": "D_{=hex(a) + hex(off):08X}"
+    }
+  ],
+  "children": {
+    "all": "m2c_func_base_offset_to_own_symbol"
+  }
+}
