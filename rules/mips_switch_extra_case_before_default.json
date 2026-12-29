@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "mips_switch_extra_case_before_default",
+  "description": "KMC GCC 2.7.2: a two-case `switch` with a `default:` whose target dispatch tests the second case with `beql` before falling through to the first case and `default:`. Adding `case (K) + 1:` right before `default:` changes the switch's case count so `expand_end_case` emits the balanced `beql` dispatch instead of testing the first case with `beqz` first (mirrors ARM `switch_extra_case_above_second`). Note: hypothesis on GCC 2.7.2 `expand_end_case` heuristic (not yet checked against compiler source). Case: tarzan `func_80240328_code_80240000_112060` (175 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 600 -> 0.",
+  "families": [
+    "mips_switch_extra_case_before_default"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\bswitch[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*case[ \\t]+(?:0[xX][0-9A-Fa-f]+|\\d+)U?[ \\t]*:[^:\\n{}]*\\bbreak[ \\t]*;[ \\t]*\\n[ \\t]*case[ \\t]+(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)U?)[ \\t]*:[^:\\n{}]*\\bbreak[ \\t]*;[ \\t]*\\n)(?P<ind>[ \\t]*)(?P<def>default[ \\t]*:)",
+      "replace": "{pre}{ind}case ({k}) + 1:\n{ind}{def}"
+    },
+    {
+      "match": "(?P<pre>\\bswitch[ \\t]*\\([^\\n{}]+\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*case[ \\t]+(?:0[xX][0-9A-Fa-f]+|\\d+)U?[ \\t]*:[ \\t]*\\n[^:{}]+?\\bbreak[ \\t]*;[ \\t]*\\n[ \\t]*case[ \\t]+(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+)U?)[ \\t]*:[ \\t]*\\n[^:{}]+?\\bbreak[ \\t]*;[ \\t]*\\n)(?P<ind>[ \\t]*)(?P<def>default[ \\t]*:)",
+      "replace": "{pre}{ind}case ({k}) + 1:\n{ind}{def}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "mips_switch_extra_case_before_default"
+    }
+  }
+}
