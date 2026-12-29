@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "switch_post_store_into_cases",
-  "description": "A `switch` with no `default:` whose arms assign values to a local `v`, followed immediately by a single store `lhs = v;` where `v` is never read again: push the store directly into every case assignment and drop `v`. Under GCC 2.7.2 KMC -O2, writing `v = const;` in every case lets jump-table optimization merge two cases with the same constant and shifts the default branch target; sinking the store keeps separate case blocks, matches the jump table, and allocates `$v0` instead of `$t0`. Case: tarzan `func_80162728` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 61 instructions): 395 -> 0.",
+  "description": "A `switch`, with or without a `default:`, whose arms assign values to a local `v`, followed immediately by a single store `lhs = v;` where `v` is never read again: push the store directly into every case assignment and drop `v`. Under GCC 2.7.2 KMC -O2, writing `v = const;` in every case lets jump-table optimization merge two cases with the same constant and shifts the default branch target; sinking the store keeps separate case blocks, matches the jump table, and allocates `$v0` instead of `$t0`. Case: tarzan `func_80162728` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 61 instructions): 395 -> 0. With a `default:` arm: libjpeg's jpeg_calc_output_dimensions in an N64 game (same compiler and flags, 196 instructions), whose jump table is only right with the store in every arm: 550 -> 0.",
   "families": [
     "switch_post_store_into_cases"
   ],
@@ -15,12 +15,6 @@
       "where": [
         {
           "never_read_after": "var"
-        },
-        {
-          "group_lacks": {
-            "group": "body",
-            "word": "default"
-          }
         },
         {
           "declared_type": {

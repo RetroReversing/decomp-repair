@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_member_cursor_word_counter_tail_step_for",
+  "description": "m2c's guarded walk over records whose cursor starts at a member (`i = 0; base = LOAD; if (COUNT > 0) { p = (u8 *) base + 0x24; do { .. M2C_FIELD(p, s32 *, -0x1C) .. i += 1; p = (u8 *) p + 0x54; } while (i < COUNT); }`, or the label block and `goto` a search leaves in its place), a word counter and the cursor both stepped at the end of the body, written as the loop it came from: `base = LOAD; p = base; for (i = 0; i < COUNT; i++, p = (u8 *) p + 0x54) { .. }` with every member offset counted from the record's start. GCC's strength reduction makes the biased register itself, and each `for` keeps the eight frame bytes the target has; the `for` with the cursor left at the member is worse than either. A load that m2c left inside the guard moves in front of it. The u16-counter twin is m2c_member_cursor_masked_counter_tail_step_for, the one that steps the counter first m2c_member_cursor_guarded_for_member_records. Case: libjpeg's jpeg_calc_output_dimensions in an N64 game (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 196 instructions), 3153 -> 2045 from the searched best, then m2c_peeled_scaled_product_tests_while 550 and switch_post_store_into_cases 0 (the three reach 0 in any order).",
+  "families": [
+    "m2c_member_cursor_word_counter_tail_step_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = 0;[ \\t]*\\n(?P<pre>(?:[ \\t]*@IDENT@ = [^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*if \\((?P<count>[^;{}\\n]+?) > 0\\) \\{[ \\t]*\\n(?P<in>(?:[ \\t]*@IDENT@ = [^;{}\\n]+;[ \\t]*\\n)?)[ \\t]*(?P<p>@IDENT@) = (?:\\((?:u8|s8|char) \\*\\) ?)?(?P<base>[^;{}\\n]+?) \\+ (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*(?:do\\s*\\{|(?P<lab>@IDENT@):(?:[ \\t]*\\{)?)[ \\t]*\\n(?P<body>(?:(?!\\bcontinue\\b)(?!(?<!M2C_FIELD\\()\\b(?P=p)\\b)[\\s\\S])+?\\n)[ \\t]*(?P=c) \\+= 1;[ \\t]*\\n[ \\t]*(?P=p) (?:\\+= |= (?:\\((?:u8|s8|char) \\*\\) ?)?(?P=p) \\+ )(?P<size>(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*(?:\\}\\s*)?(?:\\}\\s*while \\((?P=c) < (?P=count)\\);|if \\((?P=c) < (?P=count)\\)\\s*(?:goto (?P=lab);|\\{\\s*goto (?P=lab);\\s*\\}))\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:void|u8|s8|char) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "(?:s32|int)"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\bM2C_FIELD\\({p}, (?P<ty>\\w+ \\*+), (?P<o>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\)",
+          "replace": "M2C_FIELD({p}, {ty}, {=o + k:x})"
+        }
+      ],
+      "replace": "{pre}{in}{lead}{p} = (void *) ({base});\n{lead}for ({c} = 0; {c} < {count}; {c}++, {p} = (u8 *) {p} + {size}) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_member_cursor_word_counter_tail_step_for"
+  }
+}
