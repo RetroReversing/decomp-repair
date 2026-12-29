@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "packed_colour_bytes_above_packet_run",
+  "description": "A run of display-list packets written one block a line, one of whose second words packs three byte reads, `{ Gfx *g = G; G = g + 1; g->w0 = 0xFA000000; g->w1 = (R << 24) | (G << 16) | (B << 8) | 0xff; }`, with the three bytes read into `u8` locals above the whole run: `{ u8 __r = R, __g = G, __b = B; <the run> }`. Read inside their packet the bytes cannot pass the stores of the packets before it, so their loads stay below those; the target loads all three before the first packet's store (`lbu $a0; lbu $a1; ..; lbu $a2`), and the packets' constants then take the registers after them. packed_colour_member_bytes_u8_locals opens the locals only above the one packet, for a masked member. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 128-instruction N64 sprite drawer: 3880 -> 1160 alone; with shared_tail_argument_arms_to_guard_returns and single_use_inline (a command word kept in a local) 0.",
+  "families": [
+    "packed_colour_bytes_above_packet_run"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<run>\\{ @IDENT@ \\*@IDENT@ = (?:[^\\n]|\\n(?=(?P=lead)\\{ ))*?\\n)(?P<pre>(?P=lead)\\{ @IDENT@ \\*@IDENT@ = [^\\n]* = \\(?)\\((?P<r>(?:M2C_FIELD\\([^(){};]*, (?:u8|unsigned char) \\*, \\w+\\)|\\([^(){};]+ & 0xFF\\))) << (?P<s1>24|0x18)\\) \\| \\((?P<g>(?:M2C_FIELD\\([^(){};]*, (?:u8|unsigned char) \\*, \\w+\\)|\\([^(){};]+ & 0xFF\\))) << (?P<s2>16|0x10)\\) \\| \\((?P<b>(?:M2C_FIELD\\([^(){};]*, (?:u8|unsigned char) \\*, \\w+\\)|\\([^(){};]+ & 0xFF\\))) << 8\\)(?P<post>[^\\n]*\\})[ \\t]*$",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<x>\\$\\w+), (?:[^\\n]|\\n(?!s))*?\\nlbu \\$\\w+, (?:[^\\n]|\\n(?!s))*?\\nlbu \\$\\w+, [\\s\\S]*?^sll (?P=x), (?P=x), 24$"
+        }
+      ],
+      "replace": "{lead}{ u8 __r = {r}, __g = {g}, __b = {b};\n{lead}{run}{pre}(__r << {s1}) | (__g << {s2}) | (__b << 8){post}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "packed_colour_bytes_above_packet_run"
+  }
+}
