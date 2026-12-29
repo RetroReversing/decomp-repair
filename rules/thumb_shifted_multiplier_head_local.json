@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_shifted_multiplier_head_local",
+  "description": "A fixed-point product by a constant Thumb makes with a shift, `(tab[a] * 0x180) >> 8`, where the target multiplies by it (`movs r5, #0xC0; lsls r5, r5, #1; muls r0, r5`) and makes it again for a later product. With the literal in the expression agbcc folds the multiplier into the shift (`* 3 >> 1`). Set in a local at the function's head, the constant is only a register to the products' own block, so the `muls` stays; the local gets no hard register, and reload makes the constant again at each use. Every such product in one child. Case: a 246-instruction GBA path interpolation (agbcc -mthumb-interwork -O2, a typed rewrite): 4422 -> 0, where the same local set in the products' own block stays at 4452 and above the `if` in front of them at 3325.",
+  "families": [
+    "thumb_shifted_multiplier_head_local"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "muls",
+        "mul"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*[ \\t]*(?P<k>0x[0-9A-Fa-f]{3,4})(?=\\)[ \\t]*>>)",
+      "where": [
+        {
+          "asm_matches": "^movs? (?P<r>r[0-7]), #(?i:0x0*{=k / 2:X}\\nlsls? (?P=r), (?P=r), #0x0*1|0x0*{=k / 4:X}\\nlsls? (?P=r), (?P=r), #0x0*2|0x0*{=k / 8:X}\\nlsls? (?P=r), (?P=r), #0x0*3|0x0*{=k / 16:X}\\nlsls? (?P=r), (?P=r), #0x0*4)\\nmuls? r[0-7], (?P=r)\\b[\\s\\S]*^movs? (?P<s>r[0-7]), #(?i:0x0*{=k / 2:X}\\nlsls? (?P=s), (?P=s), #0x0*1|0x0*{=k / 4:X}\\nlsls? (?P=s), (?P=s), #0x0*2|0x0*{=k / 8:X}\\nlsls? (?P=s), (?P=s), #0x0*3|0x0*{=k / 16:X}\\nlsls? (?P=s), (?P=s), #0x0*4)\\nmuls? r[0-7], (?P=s)\\b"
+        }
+      ],
+      "declare": "s32 scale_{k} = {k};",
+      "replace": "* scale_{k}"
+    }
+  ],
+  "children": {
+    "all": "thumb_shifted_multiplier_head_local"
+  }
+}
