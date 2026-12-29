@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "call_first_double_load_in_local",
+  "description": "A call whose first argument is a double load (`f(**(s32 **)p, ...)`) with that load staged in a local first: KMC GCC 2.7.2 loads it before the other arguments and puts the move in the `jal`'s delay slot (N64 function, 540 -> 0).",
+  "families": [
+    "call_first_double_load_in_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>@IDENT@)\\((?P<e>\\*\\*\\(s32 \\*\\*\\)(?:@PARENS@|@IDENT@)),",
+      "declare": "s32 __first_arg;",
+      "replace": "{l}__first_arg = {e};\n{l}{f}(__first_arg,"
+    }
+  ],
+  "children": {
+    "all": "call_first_double_load_in_local"
+  }
+}

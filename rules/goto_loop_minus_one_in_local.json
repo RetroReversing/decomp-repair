@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "goto_loop_minus_one_in_local",
+  "description": "A goto loop's `!= -1` test with the -1 held in a local set before the loop, as GCC loads it outside the loop (N64 function, 235 -> 0).",
+  "families": [
+    "goto_loop_minus_one_in_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<prev>(?:[ \\t]*@IDENT@ = [^;\\n]+;\\n)?)(?P<label>loop_\\d+):\\n(?P<a>(?:[^\\n{}]*\\n)?(?:[^\\n{}]*\\n)?(?:[^\\n{}]*\\n)?[ \\t]*if \\([^\\n]*?!= )-1\\)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto {label}\\b"
+          }
+        }
+      ],
+      "declare": "s32 __stop_value;",
+      "replace": "    __stop_value = -1;\n{prev}{label}:\n{a}__stop_value)"
+    }
+  ],
+  "children": {
+    "all": "goto_loop_minus_one_in_local"
+  }
+}

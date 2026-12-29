@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "default_then_override_store_as_arms",
+  "description": "A constant default overridden in an `if` and then stored (`v = A; if (c) { v = B; } ... p = v;`) written as the store in both arms, with the value's local gone: KMC GCC 2.7.2 then loads each constant into the register the target uses (93-instruction N64 function, 75 -> 60).",
+  "families": [
+    "default_then_override_store_as_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*if (?P<c>@PARENS@) \\{\\n(?P<i>[ \\t]*)(?P=v) = (?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+));\\n[ \\t]*\\}\\n(?P<mid>(?:(?![^\\n]*\\b(?P=v)\\b)(?=[ \\t]*[^;{}\\n]*;\\n)[^\\n]*\\n)?(?:(?![^\\n]*\\b(?P=v)\\b)(?=[ \\t]*[^;{}\\n]*;\\n)[^\\n]*\\n)?)[ \\t]*(?P<dst>[^=;{}\\n]+?) = (?P=v);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{mid}{l}if {c} {\n{i}{dst} = {b};\n{l}} else {\n{i}{dst} = {a};\n{l}}",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "default_then_override_store_as_arms"
+  }
+}

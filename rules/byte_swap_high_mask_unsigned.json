@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "byte_swap_high_mask_unsigned",
+  "description": "A byte swap's high half `((x << 8) & 0xFF00) | (x >> 8)` with the mask written `0xFF00u`: KMC GCC 2.7.2 then emits `andi 0xff00` where the signed constant became `addiu -0x100` and `and` (N64 function, 450 -> 0).",
+  "families": [
+    "byte_swap_high_mask_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<x>\\*?@IDENT@) << 8\\) & 0xFF00\\)(?P<r>[ \\t]*\\|[ \\t]*\\((?P=x) >> 8\\))",
+      "replace": "({x} << 8) & 0xFF00u){r}"
+    }
+  ],
+  "children": {
+    "all": "byte_swap_high_mask_unsigned"
+  }
+}
