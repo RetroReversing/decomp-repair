@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "masked_countdown_narrow_counter",
+  "description": "m2c's countdown kept in 16 bits by hand, `count = load; .. n = count - 1; .. do { ..; t = n - 1; n = t; .. } while (t & 0xFFFF);` with `count` the u16 load, as the `u16` counter it was: `n = load; .. n--; do { .. } while (--n != 0);`. `n` holds the load's low half, so every read of `count` is a read of `n` before the decrement, and `(--n) != 0` is `(t & 0xFFFF) != 0`. None of the three is read after the loop. KMC GCC 2.7.2 keeps one register for the load and the counter only in this form (a 20-instruction fill loop: 65 -> 10, then the fill value written as its constant -> 0).",
+  "families": [
+    "masked_countdown_narrow_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    },
+    {
+      "asm_has": [
+        {
+          "op": "andi",
+          "arg2": "0xFFFF"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<load>(?P<count>@IDENT@)\\s*=\\s*(?P<from>M2C_FIELD\\([^;{}]*?u16\\s*\\*[^;{}]*?\\)|\\*\\s*\\(\\s*u16\\s*\\*\\s*\\)[^;{}]+?)\\s*;)(?P<mid>[^{}]*?)(?:\\{\\s*\\{\\s*)?\\b(?P<n>@IDENT@)\\s*=\\s*(?P=count)\\s*-\\s*1\\s*;(?:\\s*\\}\\s*\\})?(?P<rest>(?:(?!\\b(?P=n)\\b)[^{}])*?)do\\s*\\{(?P<open>(?:\\s*\\{)?)(?P<body>(?:(?!\\b(?P=n)\\b)[^{}])*?)\\s*\\b(?P<t>@IDENT@)\\s*=\\s*(?P=n)\\s*-\\s*1\\s*;\\s*(?P=n)\\s*=\\s*(?P=t)\\s*;(?P<close>(?:\\s*\\})?)(?P<step>(?:(?!\\b(?:(?P=n)|(?P=t))\\b)[^{}])*?)\\}\\s*while\\s*\\(\\s*(?P=t)\\s*&\\s*0xFFFF\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{n}"
+          }
+        },
+        {
+          "never_read_after": "n"
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "never_read_after": "count"
+        }
+      ],
+      "replace": "{lead}{n} = {from};{mid}{rest}{n}--;\n{lead}do {{open}{body}{close}{step}} while (--{n} != 0);",
+      "substitute": [
+        {
+          "group": "mid",
+          "match": "(?<![\\w.>]){count}\\b",
+          "replace": "{n}",
+          "optional": true
+        },
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){count}\\b",
+          "replace": "{n}",
+          "optional": true
+        },
+        {
+          "region": "before",
+          "match": "(?<![\\w.>])(?:s32|int|u32)(?=[ \\t]+{n}\\s*;)",
+          "replace": "u16"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "masked_countdown_narrow_counter"
+  }
+}
