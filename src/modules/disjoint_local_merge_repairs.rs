@@ -665,6 +665,22 @@ fn suffix_pointers_together(source: &[char], name: &[char]) -> Option<Text> {
     (merged >= 2 || gotos).then_some(text)
 }
 
+/// `source` with m2c's unused frame padding (`volatile u64 scratch[3];`, named nowhere else) blanked, offsets kept: the
+/// path analysis reads no volatile object, and one nothing names says nothing about any other local.
+fn without_unused_scratch(source: &[char], part: &View) -> Text {
+    let pad = re(&format!(r"(?<=[\n;{{])[ \t]*volatile[ \t]+{IDENT}[ \t]+({IDENT})[ \t]*\[[ \t]*\w+[ \t]*\][ \t]*;"));
+    let mut out = source.to_vec();
+    for m in finditer(&pad, &part.clean, part.opening + 1, part.end) {
+        let local = group(&part.clean, &m, 1).to_vec();
+        if re(&format!(r"(?<![\w.>]){}\b", esc(&local))).find_all(part.body()).len() == 1 {
+            for c in &mut out[m[0].unwrap()..m[1].unwrap()] {
+                *c = ' ';
+            }
+        }
+    }
+    out
+}
+
 /// The first `X_N` pointer local written as its `X`, declared with the same type, where the two lives never cross.
 fn suffix_pointer_pair(source: &[char], name: &[char]) -> Option<Text> {
     let part = view(source, name)?;
@@ -698,7 +714,7 @@ fn suffix_pointer_pair(source: &[char], name: &[char]) -> Option<Text> {
         });
         decls.push(Decl { start: at, end, type_span: span(m, 1), name_span: span(m, 2) });
     }
-    let flow = analyze(source, name, Some(&decls), false)?;
+    let flow = analyze(&without_unused_scratch(source, &part), name, Some(&decls), false)?;
     for gone in &locals {
         let Some(m) = suffixed.match_at(&gone.name, 0) else { continue };
         let Some(keep) = locals.iter().find(|l| l.name.as_slice() == group(&gone.name, &m, 1) && l.kind == gone.kind) else { continue };
@@ -857,6 +873,13 @@ fn merges(source: &[char], name: &[char]) -> Vec<(String, Text)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merges_pointer_pairs_past_unused_scratch_padding() {
+        let src = cs("void f(s32 n) {\n    volatile u64 scratch[3];\n    void *p;\n    void *p_2;\n    s32 i;\n\n    i = 0;\nloop_1:\n    p = g(i);\n    h(p);\n    i += 1;\n    if (i < n) {\n        goto loop_1;\n    }\n    p_2 = g(i);\n    h(p_2);\n}\n");
+        let child = suffix_pointers_together(&src, &cs("f")).unwrap();
+        assert!(!child.iter().collect::<String>().contains("p_2"));
+    }
 
     #[test]
     fn rejects_replacing_a_loop_header_counter_with_a_body_value() {
