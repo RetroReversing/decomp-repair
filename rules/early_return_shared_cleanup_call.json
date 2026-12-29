@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "early_return_shared_cleanup_call",
+  "families": [
+    "early_return_shared_cleanup_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "description": "In a void function where a shared cleanup tail `callee(arg); return;` appears at the end of an outer block and earlier bare `return;` statements omit that call (target jumps to the shared `jal ...; j epilogue` tail), insert `callee(arg);` before those earlier `return;` statements.",
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "(?P<tail>^[ \\t]*(?P<callee>@IDENT@)\\((?P<arg>@IDENT@)\\);[ \\t]*\\n[ \\t]*return;[ \\t]*$)(?=[\\s\\S]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if\\s*\\()",
+      "where": [
+        {
+          "asm_matches": "jal\\s+\\S+\\n[^\\n]+\\nj\\s+\\.L[0-9A-Fa-f]+\\nnop"
+        }
+      ],
+      "replace": "{tail}"
+    },
+    {
+      "match": "^(?P<prev>[ \\t]*(?!@SAME:callee@\\(@SAME:arg@\\);)[^\\n]*)\\n(?P<lead>[ \\t]*)return;[ \\t]*$",
+      "replace": "{prev}\n{lead}{same:callee}({same:arg});\n{lead}return;"
+    }
+  ],
+  "children": {
+    "all": "early_return_shared_cleanup_call"
+  }
+}
