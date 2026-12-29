@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "volatile_ptr_pair_offset_load_first",
+  "description": "When an expression adds the address of an element of a volatile global `s32 *` table and an offset read from the same volatile global (`p = (u8 *)&G[idx + 1] + G[call + 1] + rest;`) and the MIPS target computes `(idx << 2) + 4` before loading `G` twice back-to-back with separate `lui`/`lw` pairs (`sll; addiu 4; lui $a0; lw $a0; lui $v1; lw $v1`), rewrite it into a block with `idx2 = call; off = idx * 4 + 4; t1 = G; t2 = G; p = (u8 *)t2 + off + t1[idx2 + 1] + rest;` so the offset load precedes the base load and `addiu` precedes both. Mirrors the matched sibling pattern in tarzan `initActorOnTrackPath`. Case: tarzan `func_801F9CE4` / `updateTrackSpawner` (96 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 80 -> 0.",
+  "families": [
+    "volatile_ptr_pair_offset_load_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    },
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*(?P<cast>\\([ \\t]*(?:u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*)?&(?P<g>@IDENT@)\\[(?P<idx>@IDENT@)[ \\t]*\\+[ \\t]*1\\][ \\t]*\\+[ \\t]*(?P=g)\\[(?P<call>@IDENT@\\([^;\\]]*\\))[ \\t]*\\+[ \\t]*1\\][ \\t]*\\+[ \\t]*(?P<rest>[^;]+);",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<rs>\\$\\w+), (?P=rs), 2\\naddiu (?P=rs), (?P=rs), (?:0x4|4)\\nlui (?P<r1>\\$\\w+), %hi\\({g}\\)\\nlw \\$\\w+, %lo\\({g}\\)\\((?P=r1)\\)\\nlui (?P<r2>\\$\\w+), %hi\\({g}\\)\\nlw \\$\\w+, %lo\\({g}\\)\\((?P=r2)\\)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __dr_idx2 = {call};\n{lead}    s32 __dr_off = {idx} * 4 + 4;\n{lead}    s32 *__dr_t1 = {g};\n{lead}    s32 *__dr_t2 = {g};\n{lead}    {lhs} = {cast}__dr_t2 + __dr_off + __dr_t1[__dr_idx2 + 1] + {rest};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "volatile_ptr_pair_offset_load_first"
+  }
+}
