@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "offset_table_split_around_loads",
+  "description": "Splits a self-relative offset-table element lookup followed by one or two scalar loads (`ptr = (T *)((u8 *)base + *base + idx * 4); load1; load2;`) around those loads using a block-scoped table pointer (`{ T *_tbl = (T *)((u8 *)base + *base); load1; load2; ptr = &_tbl[idx]; }`). On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, separating the table base dereference from the subscript shifts the intervening loads 2 RTL insns earlier in sched1 without hoisting unrelated constants (unlike moving both loads above the entire statement), flipping an exact global.c live-length tie-break (3/93 == 8/248, broken by pseudo number). Case: tarzan func_8001BBBC (432 insns, 35 -> 0).",
+  "families": [
+    "offset_table_split_around_loads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ptr>@IDENT@)\\s*=\\s*\\(\\s*(?P<elem>@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<byte>u8|s8|char|unsigned char)\\s*\\*\\s*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*\\*\\s*(?P=base)\\s*\\+\\s*(?P<idx>[^;{}]+?)\\s*\\*\\s*4\\s*\\)\\s*;[ \\t]*\\n[ \\t]*(?P<l1>@IDENT@\\s*=\\s*[^;=]+;)[ \\t]*\\n[ \\t]*(?P<l2>@IDENT@\\s*=\\s*[^;=]+;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "l1",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "l2",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "l1",
+            "word": "{base}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "l2",
+            "word": "{base}"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {elem} *_tbl = ({elem} *)(({byte} *){base} + *{base});\n{lead}    {l1}\n{lead}    {l2}\n{lead}    {ptr} = &_tbl[{idx:strip}];\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ptr>@IDENT@)\\s*=\\s*\\(\\s*(?P<elem>@IDENT@)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<byte>u8|s8|char|unsigned char)\\s*\\*\\s*\\)\\s*(?P<base>@IDENT@)\\s*\\+\\s*\\*\\s*(?P=base)\\s*\\+\\s*(?P<idx>[^;{}]+?)\\s*\\*\\s*4\\s*\\)\\s*;[ \\t]*\\n[ \\t]*(?P<l1>@IDENT@\\s*=\\s*[^;=]+;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "l1",
+            "word": "{ptr}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "l1",
+            "word": "{base}"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {elem} *_tbl = ({elem} *)(({byte} *){base} + *{base});\n{lead}    {l1}\n{lead}    {ptr} = &_tbl[{idx:strip}];\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "offset_table_split_around_loads"
+  }
+}
