@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "sibling_if_pointer_pair_alias_locals",
+  "description": "When two sibling `if` blocks each read a common field through the same two pointer variables `p1` and `p2` of pointer type `T *`, swapping which pointer is read first (`p1->f` then `p2->f` in the first `if`, `p2->f` then `p1->f` in the second), declare two function-scope locals `T *__repair_alias_a, *__repair_alias_b;`, assign `p1`/`p2` at the head of the first `if` and `p2`/`p1` at the head of the second `if`, and rewrite every `p1->`/`p2->` in each block through the locals. On KMC GCC 2.7.2 -O2, factoring repeated parameter dereferences through one shared function-scope local pair lowers the parameters' reference counts so they spill while freeing saved registers for another parameter, a hoisted constant, and a local struct address. Case: tarzan `func_802401F4` (257 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `4161 -> 0` (byte-identical; first local alone 4161, second alone 4871, split assignments 4292, block-scoped 4161, four distinct locals 4161, both shared locals together 0).",
+  "families": [
+    "sibling_if_pointer_pair_alias_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 78,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<c1>[^;{}()\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<b1>(?:(?!(?P=l)\\})[\\s\\S])*?(?<![\\w.>])(?P<p1>@IDENT@)->(?P<fld>@IDENT@)\\b(?:(?!(?P=l)\\})[\\s\\S])*?(?<![\\w.>])(?!(?P=p1)->)(?P<p2>@IDENT@)->(?P=fld)\\b(?:(?!(?P=l)\\})[\\s\\S])*?\\n)(?P=l)\\}[ \\t]*\\n(?P=l)if[ \\t]*\\((?P<c2>[^;{}()\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<b2>(?:(?!(?P=l)\\})[\\s\\S])*?(?<![\\w.>])(?P=p2)->(?P=fld)\\b(?:(?!(?P=l)\\})[\\s\\S])*?(?<![\\w.>])(?P=p1)->(?P=fld)\\b(?:(?!(?P=l)\\})[\\s\\S])*?\\n)(?P=l)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p2",
+            "from": [
+              "p1"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p1",
+            "type": "(?P<ty>\\w+ \\*)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p2",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "__repair_alias_a"
+          }
+        }
+      ],
+      "declare": "{type_of:ty} __repair_alias_a, *__repair_alias_b;",
+      "substitute": [
+        {
+          "group": "b1",
+          "match": "(?<![\\w.>]){p1}->",
+          "replace": "__repair_alias_a->"
+        },
+        {
+          "group": "b1",
+          "match": "(?<![\\w.>]){p2}->",
+          "replace": "__repair_alias_b->"
+        },
+        {
+          "group": "b2",
+          "match": "(?<![\\w.>]){p2}->",
+          "replace": "__repair_alias_a->"
+        },
+        {
+          "group": "b2",
+          "match": "(?<![\\w.>]){p1}->",
+          "replace": "__repair_alias_b->"
+        }
+      ],
+      "replace": "{l}if ({c1}) {\n{l}    __repair_alias_a = {p1};\n{l}    __repair_alias_b = {p2};\n{b1}{l}}\n{l}if ({c2}) {\n{l}    __repair_alias_a = {p2};\n{l}    __repair_alias_b = {p1};\n{b2}{l}}"
+    }
+  ],
+  "children": {
+    "all": "sibling_if_pointer_pair_alias_locals"
+  }
+}
