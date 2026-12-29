@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "parameters_copied_to_locals_last_first",
+  "description": "A three-parameter function whose target copies its third parameter out of $a2 before its second out of $a1 (`addu $t3, $a2, $zero; addu $t2, $a1, $zero`): the parameters are copied into typed locals at the top, last first, `f(T0 *a, T1 *b, T2 **c) { T2 **arg2 = c; T1 *arg1 = b; T0 *arg0 = a; .. }`, as a callback with generic parameters does. The parameters used directly are always copied first to last; copies written first to last score far worse (10 -> 470). Case: a 73-instruction N64 sprite drawer (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 10 -> 0.",
+  "families": [
+    "parameters_copied_to_locals_last_first"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addu",
+            "move"
+          ],
+          "arg1": "$a2"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "required": true,
+      "match": "(?<=\\()(?P<t0>[^,()]*?[ *])(?P<p0>@IDENT@), (?P<t1>[^,()]*?[ *])(?P<p1>@IDENT@), (?P<t2>[^,()]*?[ *])(?P<p2>@IDENT@)\\s*\\Z",
+      "where": [
+        {
+          "asm_matches": "^addu \\$\\w+, \\$a2, \\$zero\\naddu \\$\\w+, \\$a1, \\$zero$"
+        }
+      ],
+      "replace": "{t0}{p0}_in, {t1}{p1}_in, {t2}{p2}_in"
+    },
+    {
+      "match": "^(?P<first>[ \\t]*[^\\s{}][^\\n]*;\\n)",
+      "required": true,
+      "replace": "    {same:t2}{same:p2} = {same:p2}_in;\n    {same:t1}{same:p1} = {same:p1}_in;\n    {same:t0}{same:p0} = {same:p0}_in;\n{first}",
+      "where": [
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "parameters_copied_to_locals_last_first"
+  }
+}
