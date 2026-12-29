@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "member_read_before_element_pointer",
+  "description": "An element pointer taken and then one of its members read, `p = &T[i]; v = p->m;`, written as the member read by subscript first, `v = T[i].m; p = &T[i];`. GCC 2.8 (SN) then loads the table and the other operand of the next statement before it forms the element's address, and the pointer is copied into its register last (measured on one function; why is not traced to a pass). Case: a 461-instruction N64 level loader (sn-n64-281 -G0 -mips3 -O2 -mfp64): 790 -> 410 as one hand edit; no library family made it (prove_chain --near reached 415 by another route).",
+  "families": [
+    "member_read_before_element_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 165,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&(?P<base>[A-Za-z_][\\w.>-]*)\\[(?P<i>@IDENT@)\\];[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P=p)->(?P<m>@IDENT@);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": ["p"]
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {base}[{i}].{m};\n{lead}{p} = &{base}[{i}];"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "member_read_before_element_pointer",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
