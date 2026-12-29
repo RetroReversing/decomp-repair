@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "matrix_param_record_member",
+  "description": "Matrix parameters written as two-dimensional arrays (`f32 in[4][4]`), given as pointers to a record holding the matrix (`Mtx44fRecord *in`, `in->m[i][j]`): GCC 2.8 strength-reduces a 2D array parameter into a stepped base pointer, where a record member keeps the base and forms the row offset from the counter (`sll` of the counter each outer pass, `addu` with the parameter). Every such parameter goes together. Case: a 232-instruction N64 Gauss-Jordan inverse (SN GCC 2.8.1), 3815 -> 905.",
+  "families": [
+    "matrix_param_record_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?P<t>f32|float) (?P<p>@IDENT@)\\[4\\]\\[4\\](?P<mid>.*?)\\b(?P=t) (?P<q>@IDENT@)\\[4\\]\\[4\\]",
+      "replace": "Mtx44fRecord *{p}{mid}Mtx44fRecord *{q}"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<p>@PARAM0@|@PARAM1@)\\[(?P<i>[^\\[\\];{}]+)\\]\\[(?P<j>[^\\[\\];{}]+)\\]",
+      "replace": "{p}->m[{i}][{j}]"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bMtx44fRecord;",
+    "text": "typedef struct { f32 m[4][4]; } Mtx44fRecord;\n"
+  },
+  "children": {
+    "all": "matrix_param_record_member"
+  }
+}

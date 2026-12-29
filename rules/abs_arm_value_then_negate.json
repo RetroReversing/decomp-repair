@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "abs_arm_value_then_negate",
+  "description": "A running maximum of magnitudes whose arm calls the absolute value a second time next to the index it records (`if (big < ABS(e)) { big = ABS(e); row = i; }`), written as the plain value, the index, then the negation (`big = e; row = i; if (!(big >= 0.0f)) { big = -big; }`): GCC 2.8 then copies the value and negates the copy after the index moved into the branch's delay slot. Case: a 232-instruction N64 Gauss-Jordan pivot search (SN GCC 2.8.1), 5 -> 0 with the rest written.",
+  "families": [
+    "abs_arm_value_then_negate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "neg.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<big>@IDENT@) < (?P<f>[A-Za-z0-9_]*(?:ABS|Abs|abs)[A-Za-z0-9_]*)\\((?P<e>[^;{}&|?]+)\\)\\) \\{\\n(?P<i>[ \\t]*)(?P=big) = (?P=f)\\((?P=e)\\);\\n[ \\t]*(?P<idx>@IDENT@) = (?P<k>@IDENT@);",
+      "replace": "{l}if ({big} < {f}({e})) {\n{i}{big} = {e};\n{i}{idx} = {k};\n{i}if (!({big} >= 0.0f)) {\n{i}    {big} = -{big};\n{i}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<big>@IDENT@) < (?P<f>[A-Za-z0-9_]*(?:ABS|Abs|abs)[A-Za-z0-9_]*)\\((?P<e>[^;{}&|?]+)\\)\\) \\{\\n(?P<i>[ \\t]*)(?P<idx>@IDENT@) = (?P<k>@IDENT@);\\n[ \\t]*(?P=big) = (?P=f)\\((?P=e)\\);",
+      "replace": "{l}if ({big} < {f}({e})) {\n{i}{big} = {e};\n{i}{idx} = {k};\n{i}if (!({big} >= 0.0f)) {\n{i}    {big} = -{big};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "abs_arm_value_then_negate"
+  }
+}
