@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "loop_member_array_element_pointer",
+  "description": "A loop body that reaches one element of a member array by subscript again and again (`p->arr[i].a = ..; p->arr[i].b = ..;`), written through a pointer to the element declared at the top of the body: `__typeof__(&p->arr[i]) __elem = &p->arr[i]; __elem->a = ..; __elem->b = ..;`. Subscripted, GCC 2.7.2 folds the array's place in the record into each address and loop.c steps a whole element pointer; through the local the byte offset of the element is the stepped value and the record's address is added once a pass (`addu $v0, $s1, $s2; swc1 $f20, 0x34($v0) ..`, `$s2` from the array's offset by the element's size, which also replaces the counter in the tests). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an N64 rally game's car set-up over four wheels (216 instructions): 3495 -> 0.",
+  "families": [
+    "loop_member_array_element_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for \\((?P<head>[^{}\\n]*)\\) \\{\\n(?=(?:[^{}]*?[^\\w.>])??(?P<elem>@IDENT@->@IDENT@\\[(?P<i>@IDENT@)\\])\\.)(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "__elem"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){elem}\\.",
+          "replace": "__elem->"
+        }
+      ],
+      "replace": "{lead}for ({head}) {\n{lead}    __typeof__(&{elem}) __elem = &{elem};\n{body}}"
+    }
+  ],
+  "children": {
+    "all": "loop_member_array_element_pointer"
+  }
+}
