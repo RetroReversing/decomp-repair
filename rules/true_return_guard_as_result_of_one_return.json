@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "true_return_guard_as_result_of_one_return",
+  "description": "A predicate whose two arms each end in a return, the last one `if (f(..)) { return 1; } ..; return g(..) != 0;`, written with one result local and one return at the end: each return sets it and the work after the guard goes in the guard's `else`. With `return 1;` the guard is a likely branch over the epilogue (`bnel $v0, $zero`); as a result the 1 is loaded in an ordinary branch's slot (`bnez $v0; addiu $v0, $zero, 1`). Case: an N64 racing game's camera occlusion test (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 233 instructions): 200 -> 0. With the first arm still returning by itself: 670.",
+  "families": [
+    "true_return_guard_as_result_of_one_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+(?P<a>[^;{}]+);\\s*\\}\\s*else\\s*\\{(?=(?P<work>@BODY@)^[ \\t]*if[ \\t]*@PARENS@\\s*\\{\\s*return[ \\t]+1;\\s*\\}(?!\\s*else\\b)@BODY@\\}\\s*\\}?\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\breturn\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "work",
+            "word": "return"
+          }
+        }
+      ],
+      "declare": "s32 __res;",
+      "replace": "{lead}__res = {a:strip};\n    } else {",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<c>@PARENS@)\\s*\\{\\s*return[ \\t]+1;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\breturn[ \\t]+1;"
+          }
+        }
+      ],
+      "replace": "{lead}if {c} {\n{lead}    __res = 1;\n{lead}} else {",
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)return[ \\t]+(?P<b>[^;{}]+![ \\t]*=[ \\t]*0);\\s*\\}(?=\\s*\\}?\\s*\\Z)",
+      "replace": "{lead}    __res = {b:strip};\n{lead}}\n    }\n    return __res;",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "true_return_guard_as_result_of_one_return"
+  }
+}

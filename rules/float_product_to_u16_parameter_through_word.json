@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "float_product_to_u16_parameter_through_word",
+  "description": "A float product passed straight to a `u16` parameter, `sins(a * 182.04445f)`, with the word conversion written: `sins((s32) (a * 182.04445f))`. A float goes to `u16` through the unsigned conversion (a compare with 2147483648.0 and two `trunc.w.s`); the target has one `trunc.w.s; mfc1; andi 0xFFFF`. The product must fit a word, as an angle does. Case: an N64 racing game's intro camera (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 261 instructions): 4187 -> 0, where retyping the prototypes as words stops at 520.",
+  "families": [
+    "float_product_to_u16_parameter_through_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<fn>@IDENT@)\\((?P<e>[\\w.>-]+[ \\t]*\\*[ \\t]*\\d+\\.\\d*f)\\)",
+      "replace": "{fn}((s32) ({e}))",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "\\b@SAME:fn@[ \\t]*\\([ \\t]*(?:u16|unsigned short)\\b",
+      "replace": "{same:fn}(u16",
+      "required": true,
+      "present": true
+    }
+  ],
+  "children": {
+    "all": "float_product_to_u16_parameter_through_word"
+  }
+}
