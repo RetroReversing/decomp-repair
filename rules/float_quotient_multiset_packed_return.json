@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "float_quotient_multiset_packed_return",
+  "description": "When a function packs two scaled, offset float quotients into an s32 return where the low arm already uses a multi-set local (`b = n2 / d; b = o2 - b * s2;`) and the high arm is inlined in the return (`((s32)((n1 / d) * s1 + o1) << 16) | ((s32)b & 0xFFFF)`), split the high arm into a multi-set local declared before `d` (`f32 __q_a, d; ... __q_a = n1 / d; b = n2 / d; __q_a = o1 + __q_a * s1; b = o2 - b * s2; return ((s32)__q_a << 16) | ((s32)b & 0xFFFF);`). Under GCC 2.7.2 KMC `-O2`, `local-alloc.c` `combine_regs` tries op0 before op1 and ties dst to a single-set block-local temp; making the high quotient multi-set forces `reg_qty == -1` so dst ties to op1 (`mul.s $f0, $f4, $f0`), and declaring it before `d` breaks the equal-priority tie in `global.c`. Case: tarzan func_80016E28 (86 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 10 -> 0.",
+  "families": [
+    "float_quotient_multiset_packed_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    },
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<n2>@IDENT@)[ \\t]*/[ \\t]*(?P<den>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)(?P=b)[ \\t]*=[ \\t]*(?P<o2>[^;\\n+*/-]+?)[ \\t]*(?P<op2>[+-])[ \\t]*(?P=b)[ \\t]*\\*[ \\t]*(?P<s2>[^;\\n+*/-]+?)[ \\t]*;[ \\t]*\\n(?P=lead)return[ \\t]*\\([ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*\\([ \\t]*\\([ \\t]*(?P<n1>@IDENT@)[ \\t]*/[ \\t]*(?P=den)[ \\t]*\\)[ \\t]*\\*[ \\t]*(?P<s1>[^;\\n+*/-]+?)[ \\t]*\\+[ \\t]*(?P<o1>[^;\\n+*/-]+?)[ \\t]*\\)[ \\t]*<<[ \\t]*16[ \\t]*\\)[ \\t]*\\|[ \\t]*\\([ \\t]*\\([ \\t]*s32[ \\t]*\\)[ \\t]*(?P=b)[ \\t]*&[ \\t]*0xFFFF[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "den",
+            "type": "f32|float"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "n1",
+            "from": [
+              "b",
+              "den"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}__q_a = {n1} / {den};\n{lead}{b} = {n2} / {den};\n{lead}__q_a = {o1:strip} + __q_a * {s1:strip};\n{lead}{b} = {o2:strip} {op2} {b} * {s2:strip};\n{lead}return ((s32)__q_a << 16) | ((s32){b} & 0xFFFF);"
+    },
+    {
+      "match": "^(?P<dlead>[ \\t]*(?:f32|float)[ \\t]+[^;\\n]*?)(?P<dden>\\b@SAME:den@\\b)(?=[ \\t]*[,;])",
+      "replace": "{dlead}__q_a, {dden}"
+    }
+  ],
+  "children": {
+    "all": "float_quotient_multiset_packed_return",
+    "require_all_sites": true
+  }
+}
