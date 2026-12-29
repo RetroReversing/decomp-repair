@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "helper_guarded_count_own_local",
+  "description": "A `static inline` helper that takes blocks off its count parameter in a loop under a guard (`if (count > 0) { while (count > 16) { put(out, with, 16); count -= 16; } put(out, with, count); }`, the PAD of BSD's vfprintf), with the count copied into a local of the guarded block first. The guard then tests the argument's own value and the copy stands after the branch, as in the target (`blez $v1; ...; move $a2,$v1`). Case: a 978-instruction N64 printf (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32) that pads in five places; the copy is the last thing missing there.",
+  "families": [
+    "helper_guarded_count_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "^(?P<ind>[ \\t]*)if \\((?P<c>@IDENT@) > 0\\) \\{[ \\t]*\\n(?P<loop>[ \\t]*while \\((?P=c) > [^(){};\\n]+\\) \\{@BODY@(?P=c) -= [^;{}\\n]+;\\s*\\})(?P<rest>@BODY@)\\}",
+      "substitute": [
+        {
+          "group": "loop",
+          "match": "(?<![\\w.>]){c}\\b",
+          "replace": "__left"
+        },
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){c}\\b",
+          "replace": "__left"
+        }
+      ],
+      "replace": "{ind}if ({c} > 0) {\n{ind}    s32 __left = {c};\n{loop}{rest}}"
+    }
+  ],
+  "children": {
+    "all": "helper_guarded_count_own_local"
+  }
+}

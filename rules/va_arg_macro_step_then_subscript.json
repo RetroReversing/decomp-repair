@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "va_arg_macro_step_then_subscript",
+  "description": "A `va_arg` macro that steps the list and then reads back through a cast of the difference (`((ap) = (char *)(((s32)(ap) + 3) & -4) + 4, *(type *)(void *)((ap) - 4))`), written as the SDK's stdarg.h has it, one subscript of the stepped list: `(((type *)((ap) = ... + 4))[-1])`. GCC marks a subscripted read as part of an array and the list variable as a scalar at a fixed address, so the scheduler may move the read above the store of the list; the cast read stays below it. Case: a 978-instruction N64 printf (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32), every argument it fetches: 7775 -> 0.",
+  "families": [
+    "va_arg_macro_step_then_subscript"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "\\(\\((?P<ap>@IDENT@)\\) = (?P<step>[^,;\\n]+ \\+ (?P<k>[48])), \\*\\((?P<t>[^()\\n]+?) \\*\\)(?:\\(void \\*\\))?\\(\\((?P=ap)\\) - (?P=k)\\)\\)",
+      "replace": "((({t} *)(({ap}) = {step}))[-1])"
+    }
+  ],
+  "children": {
+    "all": "va_arg_macro_step_then_subscript"
+  }
+}

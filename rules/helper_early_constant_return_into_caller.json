@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "helper_early_constant_return_into_caller",
+  "description": "A `static inline` helper whose first statement answers one argument at once (`static inline f64 pow10(s32 n) { ...; if (n == 6) return 1000000.0; ... }`) and is assigned in the function (`scale = pow10(prec);`), with that answer moved to the call: `if (prec == 6) scale = 1000000.0; else scale = pow10(prec);`. Inlining copies the argument into the helper's own parameter before its first statement when the helper writes the parameter, so with the test inside the helper the copy stands above the compare; with the test at the call it stands on the other arm, where the target has it. Case: a 588-instruction N64 float formatter (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): the copy above the compare and two exchanged delay slots, 150 -> 0.",
+  "families": [
+    "helper_early_constant_return_into_caller"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "helpers",
+      "match": "(?<=;\\n\\n)[ \\t]*if \\((?P<n>@IDENT@) == (?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) return (?P<c>-?[0-9][0-9A-Za-z.]*);[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@) = (?P<f>@IDENT@)\\((?P<x>@IDENT@)\\);",
+      "where": [
+        {
+          "helper_like": {
+            "group": "f",
+            "definition": "\\((?:s32|int) (?P<p>\\w+)\\) \\{.*\\}"
+          }
+        }
+      ],
+      "replace": "{ind}if ({x} == {same:k}) {v} = {same:c};\n{ind}else {v} = {f}({x});"
+    }
+  ],
+  "children": {
+    "all": "helper_early_constant_return_into_caller",
+    "require_all_sites": true
+  }
+}

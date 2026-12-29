@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "channel_mask_before_shift",
-  "description": "A colour channel moved into place and then masked (`((c >> 8) << 3) & 0x7C0`, `(c >> 2) & 0x3E`, the shape of the SDK's GPACK_RGBA5551 written with the channel shifted out), written with the channel masked where it sits and then shifted (`(c & 0xF800) >> 5`, `(c & 0xF8) >> 2`). Both give the same value; GCC computes them as written (andi then srl, against srl then andi). Case: a Nintendo 64 fill-rectangle display-list builder packing a 0x00RRGGBB argument (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 570 -> 0 with both channels.",
+  "description": "A colour channel moved into place and then masked (`((c >> 8) << 3) & 0x7C0`, `(c >> 2) & 0x3E`, the shape of the SDK's GPACK_RGBA5551 written with the channel shifted out), written with the channel masked where it sits and then shifted (`(c & 0xF800) >> 5`, `(c & 0xF8) >> 2`). Both give the same value; GCC computes them as written (andi then srl, against srl then andi). Case: a Nintendo 64 fill-rectangle display-list builder packing a 0x00RRGGBB argument (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64): 570 -> 0 with both channels. A third shape: the packed colour's channels handed to a packet macro as `c >> 16, c >> 8, ...`, whose green is written `(c & 0xFF00) >> 8` when the target has the `andi ...,0xff00` (the macro masks each channel to eight bits, so the word is the same). Case: a 645-instruction N64 render-state builder (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32) whose gDPSetEnvColor arguments were the last rows: 400 -> 0.",
   "families": [
     "channel_mask_before_shift",
     "channel_mask_before_shift_one"
@@ -17,6 +17,15 @@
     {
       "match": "\\((?P<v>@IDENT@)[ \\t]*>>[ \\t]*2\\)[ \\t]*&[ \\t]*0x3[Ee]\\b",
       "replace": "({v} & 0xF8) >> 2"
+    },
+    {
+      "match": "(?P<head>(?P<v>@IDENT@)[ \\t]*>>[ \\t]*(?:16|0x10)[ \\t]*,[ \\t]*)(?P=v)[ \\t]*>>[ \\t]*8(?=[ \\t]*,)",
+      "where": [
+        {
+          "asm_matches": "^andi \\$\\w+, \\$\\w+, 0x[Ff]{2}00$"
+        }
+      ],
+      "replace": "{head}({v} & 0xFF00) >> 8"
     }
   ],
   "children": {
