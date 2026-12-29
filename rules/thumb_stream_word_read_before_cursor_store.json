@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "thumb_stream_word_read_before_cursor_store",
+  "families": [
+    "thumb_stream_word_read_before_cursor_store"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "description": "m2c reads an agbcc word stream's words after storing the advanced cursor back (`p = *slot; *slot = p + 4; f(p[0], p[1]);`), but the target loads the first word with `ldm r2!, {r0}` before the `str`: the source read `*p++` first. The first word is read, p is stepped in place and stored, and the second is read at offset 0. A call takes the first word through a local; a member store of it keeps the destination in a local loaded before the cursor (without it the two loads swap). Only where p is not mentioned again. GBA command handlers that call their first parameter through `_call_via_rN`, agbcc -mthumb-interwork -O2: 475 -> 10 (then thumb_void_tail_call_returned, 0) and 315 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "ldm",
+        "ldmia"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<slot>M2C_FIELD\\((?P<o>@IDENT@), [^,()]+, (?P<at>\\w+)\\));[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=o), [^,()]+, (?P=at)\\) = \\(void \\*\\) \\(\\(unsigned char \\*\\)\\((?P=p)\\) \\+ 4\\);[ \\t]*\\n[ \\t]*(?P<ret>(?:return )?)(?P<f>@IDENT@)\\(M2C_FIELD\\((?P=p), s32 \\*, 0\\), M2C_FIELD\\((?P=p), s32 \\*, 4\\)\\);(?![\\s\\S]*\\b(?P=p)\\b)",
+      "declare": "s32 __stream_word;",
+      "replace": "{lead}{p} = {slot};\n{lead}__stream_word = M2C_FIELD({p}, s32 *, 0);\n{lead}{p} = (void *) ((unsigned char *)({p}) + 4);\n{lead}M2C_FIELD({o}, M2C_UNK **, {at}) = {p};\n{lead}{ret}{f}(__stream_word, M2C_FIELD({p}, s32 *, 0));"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?P<slot>M2C_FIELD\\((?P<o>@IDENT@), [^,()]+, (?P<at>\\w+)\\));[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P<dst>M2C_FIELD\\((?P=o), [^,()]+, \\w+\\)), (?P<t>[^,()]+), (?P<k>\\w+)\\) = (?P<first>(?:\\([su](?:8|16|32)\\) )?)M2C_FIELD\\((?P=p), s32 \\*, 0\\);[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=o), [^,()]+, (?P=at)\\) = \\(void \\*\\) \\(\\(unsigned char \\*\\)\\((?P=p)\\) \\+ 4\\);[ \\t]*\\n[ \\t]*(?P<second>M2C_FIELD\\([^\\n]*?) = (?P<cast>(?:\\([su](?:8|16|32)\\) )?)M2C_FIELD\\((?P=p), s32 \\*, 4\\);(?![\\s\\S]*\\b(?P=p)\\b)",
+      "declare": "void *__stream_dst;",
+      "replace": "{lead}__stream_dst = {dst};\n{lead}{p} = {slot};\n{lead}M2C_FIELD(__stream_dst, {t}, {k}) = {first}M2C_FIELD({p}, s32 *, 0);\n{lead}{p} = (void *) ((unsigned char *)({p}) + 4);\n{lead}M2C_FIELD({o}, M2C_UNK **, {at}) = {p};\n{lead}{second} = {cast}M2C_FIELD({p}, s32 *, 0);"
+    }
+  ],
+  "children": {
+    "all": "thumb_stream_word_read_before_cursor_store"
+  }
+}
