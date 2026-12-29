@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "member_applied_three_times_through_copy",
+  "description": "One member added to one variable, subtracted from another and added to a member of the same record is read once with the stepped member, and the subtraction takes a copy set in both arms of a test, so its `move` survives (SN GCC 2.8.1).",
+  "families": [
+    "member_applied_three_times_through_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@)\\s*\\+=\\s*(?P<m>(?P<s>@IDENT@)->@IDENT@);\\s*(?P<b>@IDENT@)\\s*-=\\s*(?P=m);\\s*(?P<q>(?P=s)->@IDENT@)\\s*\\+=\\s*(?P=m);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "s"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __step = {m};\n{lead}    s32 __at = {q};\n{lead}    s32 __taken;\n\n{lead}    {a} += __step;\n{lead}    do {\n{lead}        if (__step > 0) {\n{lead}            __taken = __step;\n{lead}        } else {\n{lead}            __taken = __step;\n{lead}        }\n{lead}    } while (0);\n{lead}    {b} -= __taken;\n{lead}    {q} = __at + __step;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "member_applied_three_times_through_copy"
+  }
+}

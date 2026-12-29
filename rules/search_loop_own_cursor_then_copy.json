@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "search_loop_own_cursor_then_copy",
+  "description": "A list search `for (v = first; v != NULL; v = v->next) { if (..) { break; } }` walks its own cursor and copies it to v after the loop, which stops the empty list's exit from being threaded past the test of v (SN GCC 2.8.1).",
+  "families": [
+    "search_loop_own_cursor_then_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for\\s*\\(\\s*(?P<v>@IDENT@)\\s*=\\s*(?P<init>[^;{}]+);\\s*(?P=v)\\s*!=\\s*NULL\\s*;\\s*(?P=v)\\s*=\\s*(?P=v)->(?P<next>@IDENT@)\\s*\\)\\s*\\{(?P<body>\\s*if\\s*\\((?P<test>[^;{}]*)\\)\\s*\\{\\s*break;\\s*\\}\\s*)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<cursor>\\w+ \\*)"
+          }
+        }
+      ],
+      "declare": "{type_of:cursor}__found_{v};",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "__found_{v}"
+        }
+      ],
+      "replace": "{lead}for (__found_{v} = {init}; __found_{v} != NULL; __found_{v} = __found_{v}->{next}) {{body}}\n{lead}{v} = __found_{v};"
+    }
+  ],
+  "children": {
+    "all": "search_loop_own_cursor_then_copy"
+  }
+}
