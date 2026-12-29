@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "event_alias_initial_reads_direct",
+  "description": "A pointer to a sub-record taken at the top, `Midi *midi = &event->msg.midi;`, with the statements before the first branch reading through it (`status = midi->status & 0xF0; ... byte2 = midi->byte2;`): those reads are written through the whole chain, `event->msg.midi.status`, and the alias stays for the later uses. The reads then address the incoming pointer (`lbu $v0, 8($a1)`) and the alias becomes the lowest-priority saved value (`addiu $fp, $a1, 4`, after the other pointers took theirs). N64 SN GCC 2.8.1 -G0 -mips3 -O2 -mno-split-addresses, libultra's sequence player MIDI handler: 505 -> 0.",
+  "families": [
+    "event_alias_initial_reads_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*@IDENT@[ \\t]*\\*[ \\t]*(?P<m>@IDENT@)[ \\t]*=[ \\t]*&(?P<chain>@IDENT@->@IDENT@\\.@IDENT@)[ \\t]*;)(?P<a>[^{}]*?)\\b(?P=m)->(?P<b>[^{};\\n]*;\\n[ \\t]*[^{};\\n]*?)\\b(?P=m)->(?P<c>[^{};\\n]*;\\n[ \\t]*[^{};\\n]*?)\\b(?P=m)->(?P<d>[^{};\\n]*;\\n[ \\t]*[^{};\\n]*?)\\b(?P=m)->",
+      "replace": "{decl}{a}{chain}.{b}{chain}.{c}{chain}.{d}{chain}."
+    }
+  ],
+  "children": {
+    "all": "event_alias_initial_reads_direct"
+  }
+}
