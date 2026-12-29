@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "thumb_goto_into_flag_arm_as_flag_set",
+  "description": "A range test's first arm that jumps over the flag into the arm the flag guards (`over = 0; if (a) { if (c || d) { goto stop; } } else { if (e || f) { over = 1; } } if (over) { stop: ..`), written as the same `over = 1;` in both arms. Old GCC's jump pass threads the first arm's branches past the test by itself and leaves the last one's `movs rN, #1` in place, so the listing looks like a goto, but writing the goto merges blocks and moves registers. Only when nothing but the closing braces and the other arm stands between the goto and the test, and the label has no other goto. Case: a 132-instruction GBA voice sweep (old_agbcc -mthumb-interwork -O2), 210 -> 0 in one step.",
+  "families": [
+    "thumb_goto_into_flag_arm_as_flag_set"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)goto[ \\t]+(?P<l>@IDENT@);[ \\t]*\\n(?P<mid>[ \\t]*\\}\\s*(?:\\}\\s*)?else[ \\t]*\\{(?P<other>@BODY@)\\}\\s*)(?P<test>if[ \\t]*\\([ \\t]*(?P<f>@IDENT@)(?:[ \\t]*!=[ \\t]*0)?[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n)[ \\t]*(?P=l):[ \\t]*(?:;[ \\t]*)?(?:\\n|(?=\\S))(?![\\s\\S]*\\bgoto[ \\t]+(?P=l)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l}\\b"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*{f}[ \\t]*=[ \\t]*0;"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "f",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{f} = 1;\n{mid}{test}"
+    }
+  ],
+  "children": {
+    "all": "thumb_goto_into_flag_arm_as_flag_set"
+  }
+}
