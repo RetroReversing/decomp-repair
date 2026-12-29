@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_halfword_bit_field_units_as_words",
-  "description": "A record made only of `u16 f:n` bit-fields (or `u8 f:n`) written with `u32` units and at least eight bytes long, as the GBA SDK declares its sprite attributes. agbcc tests a field of a halfword or byte unit with a mask (`ldrb r1; movs r0, #0xC; ands r0, r1`); a field of a word unit is loaded as its byte and shifted out (`ldrb r0; lsls r0, r0, #0x1C; lsrs r0, r0, #0x1E`), but only in a record longer than four bytes: a four-byte one is a word itself and loads with `ldr`. So the units change and the record gets a second word in one child. Only where the target loads a byte and shifts a field out of it. Case: a 208-instruction GBA function (agbcc -mthumb-interwork -O2, a typed rewrite): 6820 -> 5315, then thumb_literal_address_records_as_typed_externs 0. The record grows, so this is for one reached through a pointer or a fixed address, not for an array of four-byte elements.",
+  "description": "A record made only of `u16 f:n` bit-fields (or `u8 f:n`) written with `u32` units and at least eight bytes long, as the GBA SDK declares its sprite attributes. agbcc tests a field of a halfword or byte unit with a mask (`ldrb r1; movs r0, #0xC; ands r0, r1`); a field of a word unit is loaded as its byte and shifted out (`ldrb r0; lsls r0, r0, #0x1C; lsrs r0, r0, #0x1E`), but only in a record longer than four bytes: a four-byte one is a word itself and loads with `ldr`. So the units change and the record gets a second word in one child. Only where the target loads a byte and shifts a field out of it. Case: a 208-instruction GBA function (agbcc -mthumb-interwork -O2, a typed rewrite): 6820 -> 5315, then thumb_literal_address_records_as_typed_externs 0. A record already in `u32` units but one word long gets only the second word (a 270-instruction GBA collision loop, agbcc: 400 -> 0, and 7245 -> 0 from its `u8` units). The record grows, so this is for one reached through a pointer or a fixed address, not for an array of four-byte elements.",
   "families": [
     "thumb_halfword_bit_field_units_as_words"
   ],
@@ -31,6 +31,16 @@
           "group": "m",
           "match": "\\b(?:u16|u8)(?P<s>[ \\t]+\\w+[ \\t]*:)",
           "replace": "u32{s}"
+        }
+      ],
+      "replace": "typedef struct {{m} u32 word_after; } {n};"
+    },
+    {
+      "in": "declarations",
+      "match": "\\btypedef[ \\t]+struct[ \\t]*\\{(?![^{}]*\\b(?:u8|u16)\\b)(?![^{}]*\\b[A-Za-z_]\\w*[ \\t]*;)(?P<m>\\s*u32[ \\t]+[^{}\\[\\]*()]*?:[ \\t]*\\d+[ \\t]*;)\\s*\\}[ \\t]*(?P<n>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^ldrb (?P<r>r\\d), \\[r\\d, #0x[0-9A-Fa-f]+\\]\\nlsls (?P=r), (?P=r), #0x1[0-9A-Fa-f]\\nlsrs (?P=r), (?P=r), #0x1[0-9A-Fa-f]$"
         }
       ],
       "replace": "typedef struct {{m} u32 word_after; } {n};"
