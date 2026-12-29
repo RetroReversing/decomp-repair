@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "masked_table_row_index_then_base",
+  "families": [
+    "masked_table_row_index_then_base"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "p = &T[x & mask]; with the masked index and the table's address each read into a block local first. Where the target masks, loads the address and only then scales the index, one expression scales before loading the address. The index and table are each read once, as before.",
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    },
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<cast>[\\w\\s()*]*)&\\s*(?P<t>@IDENT@)\\[(?P<e>[^\\[\\];&]+&[^\\[\\];&]+)\\];",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<i>\\$\\w+), \\$\\w+, \\w+\\nlui (?P<b>\\$\\w+), %hi\\({t}\\)\\naddiu (?P=b), (?P=b), %lo\\({t}\\)\\nsll (?P=i), (?P=i), \\d+$"
+        }
+      ],
+      "replace": "{lead}{{\n{lead}    s32 __i = {e};\n{lead}    __typeof__(&{t}[0]) __b = {t};\n\n{lead}    {p} = {cast}&__b[__i];\n{lead}}}"
+    }
+  ],
+  "children": {
+    "all": "masked_table_row_index_then_base"
+  }
+}
