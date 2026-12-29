@@ -16,6 +16,8 @@ use std::collections::{BTreeSet, HashMap};
 const FAMILY: &str = "call_into_each_arm";
 /// The arms two labels share that are each tried apart.
 const SPLITS: usize = 3;
+/// The most children one draft is offered.
+const LIMIT: usize = 6;
 
 /// `_assigned(text)`.
 fn assigned(text: &[char]) -> BTreeSet<Text> {
@@ -97,6 +99,8 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         }
     }
     out.extend(switch_arms(source, name));
+    // every child is a compile: a draft with many switches was offered nine
+    out.truncate(LIMIT);
     Some(out)
 }
 

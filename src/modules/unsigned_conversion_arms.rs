@@ -16,13 +16,21 @@
 //! The arms must assign the same place, the low arm `(s32) v` and the high arm `(s32) (v - K) | 0x80000000` with the
 //! same `v` and `K` the test compares; the test may be written `!(K <= v)`, `K <= v`, `v >= K`, `v < K`, `K > v` or
 //! `!(v >= K)`. Each site alone, then all of them together.
+//!
+//! A conversion less a constant, `(u32) v - 8`, comes back from m2c as `(s32) v - 8` in one arm and
+//! `(s32) (v - K) | (s32) &D_7FFFFFF8` in the other: the `addiu` after the `or` read into the top bit. That C is
+//! another program, so the arms are read as `(u32) v - N` only where the target has `or d, ..` followed by
+//! `addiu d, d, -N`, and the constant is 0x80000000 - N.
+//!
+//! One more child narrows a converted local whose one use is `(s16) (x - M)`: `s16 x = (u32) v - M;` (a KMC 2.7.2
+//! map-marker call: 655 with the arms, 935 with the two conversions alone, 0 with this).
 use super::csource::find;
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "unsigned_conversion_arms",
     families: &["unsigned_conversion_arms"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 100,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -31,7 +39,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 };
 
 const FAMILY: &str = "unsigned_conversion_arms";
-const LIMIT: usize = 16;
+/// The most sites offered alone or together; each child is a compile.
+const LIMIT: usize = 6;
 
 fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
@@ -206,6 +215,100 @@ fn low_rhs(rhs: &str, v: &str) -> bool {
     r == format!("(s32){v}") || r == format!("(s32)({v})")
 }
 
+/// A whole number as C or the assembler writes it.
+fn number(text: &str) -> Option<u64> {
+    let text = text.trim_end_matches(['u', 'U']);
+    match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        Some(hex) => u64::from_str_radix(hex, 16).ok(),
+        None => text.parse().ok(),
+    }
+}
+
+/// The `N` of a low arm `(s32) v - N`, as written.
+fn low_offset(rhs: &str, v: &str) -> Option<String> {
+    let r = squash(unwrap(rhs));
+    let v = squash(v);
+    let tail = r.strip_prefix(&format!("(s32){v}-")).or_else(|| r.strip_prefix(&format!("(s32)({v})-")))?;
+    matches!(number(tail), Some(1..=0x7FFF)).then(|| tail.to_string())
+}
+
+/// Whether the high arm is `(s32) (v - K) | (0x80000000 - n)`, the constant written as a number or as the symbol a
+/// disassembler makes of its address.
+fn high_offset(rhs: &str, v: &str, k: &str, n: u64) -> bool {
+    let r = squash(unwrap(rhs));
+    let (v, k) = (squash(v), squash(k));
+    let cast = format!("(s32)({v}-{k})");
+    let Some(bits) = r.strip_prefix(&format!("{cast}|")) else { return false };
+    let value = match bits.strip_prefix("(s32)&D_") {
+        Some(hex) => u64::from_str_radix(hex, 16).ok(),
+        None => number(bits),
+    };
+    value == Some(0x8000_0000 - n)
+}
+
+/// Whether the target takes `n` from a register right after an `or` wrote it.
+fn taken_after_or(asm: &str, n: u64) -> bool {
+    let mut ored: Option<String> = None;
+    for line in asm.lines() {
+        let line = match line.rfind("*/") {
+            Some(at) => &line[at + 2..],
+            None => line,
+        };
+        let mut words = line.split([' ', '\t', ',']).filter(|w| !w.is_empty());
+        let Some(op) = words.next() else { continue };
+        let args: Vec<&str> = words.collect();
+        if let Some(d) = ored.take() {
+            if op == "addiu" && args.len() == 3 && args[0] == d && args[1] == d && args[2].strip_prefix('-').and_then(number) == Some(n) {
+                return true;
+            }
+        }
+        if op == "or" {
+            ored = args.first().map(|d| d.to_string());
+        }
+    }
+    false
+}
+
+/// Where `name` stands as a whole word of `text`.
+fn words(text: &str, name: &str) -> Vec<usize> {
+    let bytes = text.as_bytes();
+    let part = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    text.match_indices(name)
+        .map(|(at, _)| at)
+        .filter(|&at| (at == 0 || !part(bytes[at - 1])) && !bytes.get(at + name.len()).copied().is_some_and(part))
+        .collect()
+}
+
+/// A local set once by a conversion and read once as `(s16) (x - M)`, declared that narrow and holding the difference.
+fn narrowed(body: &str) -> Option<String> {
+    for line in body.lines() {
+        let line = line.trim();
+        let Some((name, rest)) = line.split_once(" = (u32) ") else { continue };
+        let Some(value) = rest.strip_suffix(';') else { continue };
+        if name.is_empty() || !name.chars().all(is_word) || words(body, name).len() != 3 {
+            continue;
+        }
+        let Some(declared) = ["s32", "u32"].iter().map(|t| format!(" {t} {name};\n")).find(|d| body.matches(d.as_str()).count() == 1) else {
+            continue;
+        };
+        for narrow in ["s16", "u16", "s8", "u8"] {
+            let open = format!("({narrow}) ({name} - ");
+            let Some(at) = body.find(&open) else { continue };
+            let after = &body[at + open.len()..];
+            let Some(end) = after.find(')') else { continue };
+            let less = &after[..end];
+            if number(less).is_none() {
+                continue;
+            }
+            let mut out = body.to_string();
+            out.replace_range(at..at + open.len() + end + 1, name);
+            out = out.replace(&declared, &format!(" {narrow} {name};\n"));
+            return Some(out.replace(&format!("{name} = (u32) {value};"), &format!("{name} = (u32) {value} - {less};")));
+        }
+    }
+    None
+}
+
 fn high_rhs(rhs: &str, v: &str, k: &str) -> bool {
     let r = squash(unwrap(rhs));
     let (v, k) = (squash(v), squash(k));
@@ -225,7 +328,7 @@ fn operand(v: &str) -> String {
     }
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
+pub fn variants(source: &[char], name: &[char], asm: &str) -> Vec<(String, Vec<char>)> {
     let Some((s, e)) = find(source, name) else { return vec![] };
     let e = e.min(source.len());
     let body = &source[s..e];
@@ -257,8 +360,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
             let (low, high) = if low_first { (&first, &second) } else { (&second, &first) };
             let (low_lhs, low_r) = assignment(low)?;
             let (high_lhs, high_r) = assignment(high)?;
-            (squash(&low_lhs) == squash(&high_lhs) && low_rhs(&low_r, &v) && high_rhs(&high_r, &v, &k)).then_some(())?;
-            Some((start, second_end, format!("{low_lhs} = (u32) {};", operand(&v))))
+            (squash(&low_lhs) == squash(&high_lhs)).then_some(())?;
+            let less = if low_rhs(&low_r, &v) && high_rhs(&high_r, &v, &k) {
+                String::new()
+            } else {
+                let n = low_offset(&low_r, &v)?;
+                let value = number(&n)?;
+                (high_offset(&high_r, &v, &k, value) && taken_after_or(asm, value)).then_some(())?;
+                format!(" - {n}")
+            };
+            Some((start, second_end, format!("{low_lhs} = (u32) {}{less};", operand(&v))))
         })();
         if let Some(found) = site {
             i = found.1;
@@ -285,13 +396,21 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
     for pick in picks.into_iter().take(LIMIT) {
         out.push((FAMILY.to_string(), build(&pick)));
     }
+    // every conversion written back and one local narrowed to what its use keeps
+    if !sites.is_empty() {
+        let child: String = build(&(0..sites.len()).collect::<Vec<_>>()).iter().collect();
+        let head: usize = source[..s].iter().map(|c| c.len_utf8()).sum();
+        if let Some(body) = child.get(head..).and_then(narrowed) {
+            out.push((FAMILY.to_string(), child[..head].chars().chain(body.chars()).collect()));
+        }
+    }
     out
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "unsigned_conversion_arms.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
+        "unsigned_conversion_arms.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &text(a[2]).iter().collect::<String>()), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
         _ => None,
     }
 }
@@ -301,7 +420,7 @@ mod tests {
     use super::*;
 
     fn kids(src: &str) -> Vec<String> {
-        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+        variants(&cs(src), &cs("f"), "").into_iter().map(|(_, t)| t.into_iter().collect()).collect()
     }
 
     const ONE: &str = "void f(S *s, E *e) {\n    {\n        u32 t;\n        if (!(LIMIT(0x203744) <= s->b)) t = (s32)s->b;\n        else t = (s32)(s->b - LIMIT(0x203744)) | 0x80000000;\n        e->r = t;\n    }\n}\n";
@@ -356,5 +475,33 @@ mod tests {
         assert!(kids(&ONE.replace(" | 0x80000000", "")).is_empty());
         assert!(kids(&ONE.replace("if (!(LIMIT(0x203744) <= s->b))", "if (LIMIT(0x203744) <= s->b)")).is_empty());
         assert!(kids("void f(f32 v) {\n    u32 x;\n    if (v < K) x = (s32)v;\n    else if (v >= K) x = (s32)(v - K) | 0x80000000;\n    g(x);\n}\n").is_empty());
+    }
+
+    const LESS: &str = "void f(f64 a) {\n    s32 x;\n    s16 y;\n    if (!(K <= a)) {\n        x = (s32) a;\n    } else {\n        x = (s32) (a - K) | 0x80000000;\n    }\n    if (!(K <= a)) {\n        y = (s32) a - 8;\n    } else {\n        y = (s32) (a - K) | (s32) &D_7FFFFFF8;\n    }\n    g((s16) (x - 0x10), y);\n}\n";
+    const TARGET: &str = "/* 1 */  or         $a2, $a2, $v0\n/* 2 */  addiu      $a2, $a2, -0x8\n";
+
+    fn with(src: &str, asm: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), asm).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_constant_taken_after_the_top_bit() {
+        let k = with(LESS, TARGET);
+        assert_eq!(k.len(), 4, "{k:?}");
+        assert!(k[0].contains("x = (u32) a;") && k[0].contains("y = (u32) a - 8;"), "{}", k[0]);
+        assert_eq!(k[3], "void f(f64 a) {\n    s16 x;\n    s16 y;\n    x = (u32) a - 0x10;\n    y = (u32) a - 8;\n    g(x, y);\n}\n");
+    }
+
+    #[test]
+    fn a_constant_the_target_does_not_take_stays() {
+        for asm in ["", &TARGET.replace("-0x8", "-0x10"), &TARGET.replace("or  ", "addu")] {
+            assert!(with(LESS, asm).iter().all(|c| c.contains("&D_7FFFFFF8")), "{asm}");
+        }
+        assert!(with(&LESS.replace("D_7FFFFFF8", "D_7FFFFFF0"), TARGET).iter().all(|c| c.contains("D_7FFFFFF0")));
+    }
+
+    #[test]
+    fn a_local_read_twice_is_not_narrowed() {
+        assert_eq!(with(&LESS.replace("g((s16) (x - 0x10), y);", "g((s16) (x - 0x10), y, x);"), TARGET).len(), 3);
     }
 }
