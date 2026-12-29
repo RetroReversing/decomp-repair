@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "else_if_constant_assign_to_sequential_if",
+  "description": "Splits a 3-way (or 2-way) `else if` chain that compares the same expression against distinct integer constants and assigns integer constants to one variable into sequential independent `if` statements (`if (E == A) { v = C1; } else if (E == B) { v = C2; } else if (E == C) { v = C3; }` -> separate `if`s). Under KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2`), sequential independent `if`s after a default assignment emit a branchless `xori; sltiu; negu; andi` for the first test followed by `beql` instructions with the constants in the delay slots, whereas `else if` emits a chained branch ladder. Case: tarzan `func_80212FA4` (485 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 1510 -> 0 (leave-one-out from 0).",
+  "families": [
+    "else_if_constant_assign_to_sequential_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<expr>[^;=]+?)[ \\t]*==[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<c1>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]+if[ \\t]*\\([ \\t]*(?P=expr)[ \\t]*==[ \\t]*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=var)[ \\t]*=[ \\t]*(?P<c2>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]+if[ \\t]*\\([ \\t]*(?P=expr)[ \\t]*==[ \\t]*(?P<k3>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=var)[ \\t]*=[ \\t]*(?P<c3>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2",
+              "k3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k2",
+            "from": [
+              "k3"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({expr} == {k1}) {\n{lead}    {var} = {c1};\n{lead}}\n{lead}if ({expr} == {k2}) {\n{lead}    {var} = {c2};\n{lead}}\n{lead}if ({expr} == {k3}) {\n{lead}    {var} = {c3};\n{lead}}"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<expr>[^;=]+?)[ \\t]*==[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<c1>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]+if[ \\t]*\\([ \\t]*(?P=expr)[ \\t]*==[ \\t]*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=var)[ \\t]*=[ \\t]*(?P<c2>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({expr} == {k1}) {\n{lead}    {var} = {c1};\n{lead}}\n{lead}if ({expr} == {k2}) {\n{lead}    {var} = {c2};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "else_if_constant_assign_to_sequential_if"
+  }
+}
