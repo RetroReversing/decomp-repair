@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "arm_two_byte_record_table_as_rows",
+  "description": "A global table of two-byte records, `typedef struct { u8 a; u8 b; } R; extern R T[];` read as `T[i].a` and `T[i].b`, written as rows of two bytes, `extern u8 T[][2];` with `T[i][0]` and `T[i][1]`. The GBA's agbcc and old_agbcc round every record's size up to four bytes, so the record form scales the index by 4 (`lsls r1, r5, #2`) where the target scales it by 2 (`lsls r1, r5, #1`) before a byte load or store; an array of bytes keeps its two. The record's typedef stays. Case: the one row left in a 622-instruction GBA room drawing function written with typed records (agbcc -mthumb-interwork -O2), 150 -> 0.",
+  "families": [
+    "arm_two_byte_record_table_as_rows"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "(?P<head>typedef struct(?: \\w+)? \\{\\s*(?P<ty>u8|s8) (?P<a>\\w+);\\s*(?P=ty) (?P<b>\\w+);\\s*\\} (?P<rec>\\w+);[\\s\\S]*?\\bextern )(?P=rec) (?P<t>\\w+)\\[(?P<n>\\w*)\\];",
+      "where": [
+        {
+          "asm_matches": "^lsls? r\\d+, r\\d+, #(?:0x)?0?1\\n(?:adds? [^\\n]*\\n)?(?:adds? [^\\n]*\\n)?(?:ldrb|strb) r\\d+, \\[r\\d+(?:, #(?:0x)?0?[01])?\\]$"
+        }
+      ],
+      "replace": "{head}{ty} {t}[{n}][2];"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:t@\\[(?P<e>[^\\[\\];{}\\n]+)\\]\\.@SAME:a@\\b",
+      "replace": "{same:t}[{e}][0]"
+    },
+    {
+      "match": "(?<![\\w.>])@SAME:t@\\[(?P<e2>[^\\[\\];{}\\n]+)\\]\\.@SAME:b@\\b",
+      "replace": "{same:t}[{e2}][1]"
+    }
+  ],
+  "children": {
+    "all": "arm_two_byte_record_table_as_rows"
+  }
+}
