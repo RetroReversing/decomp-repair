@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "nested_call_result_and_last_argument_locals",
+  "description": "A call whose first argument is another call and whose last argument is a narrow cast read (`g(f(x), a, k, (s16)p->v, (s16)p->w);`), with both given a local of their own in a block: `{ s32 r = f(x); s32 l = (s16)p->w; g(r, a, k, (s16)p->v, l); }`. GCC otherwise loads the stack argument after the register one; the target loads it first (`lh $v1, 8; lh $a3, 6; jal; sw $v1, 0x10($sp)`). Each local alone leaves the order or is worse. Case: an 92-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2), 20 -> 0.",
+  "families": [
+    "nested_call_result_and_last_argument_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<callee>@IDENT@)\\(\\s*(?P<inner>@IDENT@\\([^();{}\\n]*\\))\\s*,(?P<mid>[^;{}\\n]*),\\s*(?P<last>\\((?:s16|u16|s8|u8)\\)\\s*[^;{}(),\\n]+?)\\s*\\)\\s*;[ \\t]*$",
+      "replace": "{lead}{\n{lead}    s32 nestedResult = {inner};\n{lead}    s32 lastArgument = {last};\n{lead}    {callee}(nestedResult,{mid}, lastArgument);\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "nested_call_result_and_last_argument_locals"
+  }
+}
