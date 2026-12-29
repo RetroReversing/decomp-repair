@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "table_index_sum_reuses_dest_local",
+  "description": "Splits the index sum of a masked, strided table load into the destination 32-bit integer local first (`dst = expr; dst = *(s16 *)((u8 *)tbl + ((dst & mask) * stride)) ...;`, keeping optional shift-extension wrapping). Under KMC GCC 2.7.2 -O2, reusing `dst` for the index sum changes its pseudo lifetime and register tie, matching `addu $v1, $v0, $v1; andi $v0, $v1, mask; ... lh $v0, %lo(tbl)($at); sra $v1, $v0, K`. Case: tarzan `func_801F21A0` / `updateWobblingActor` (58 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 45 -> 0 from the `s16_shift_keep_lh` output, 45 -> 0 from `(expr << 16) >> 19`, and 10 -> 0 after `shift_pair_statements` + `memory_equality_operand_swap`.",
+  "families": [
+    "table_index_sum_reuses_dest_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 115,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@) = \\(\\(\\*\\((?P<ty>[su](?:8|16|32)) \\*\\)\\(\\(u8 \\*\\)(?P<tbl>@IDENT@) \\+ \\(\\(\\((?P<expr>[^;\\n]+?)\\) & (?P<mask>0[xX][0-9A-Fa-f]+|\\d+)\\) \\* (?P<stride>0[xX][0-9A-Fa-f]+|\\d+)\\)\\) << 16\\) >> 16\\) >> (?P<k>0[xX][0-9A-Fa-f]+|\\d+);$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?:s32|u32|int|unsigned(?: int)?)"
+          }
+        },
+        {
+          "asm_matches": "addu\\s+(?P<r1>\\$\\w+),\\s*\\$\\w+,\\s*(?P=r1)\\nandi\\s+\\$\\w+,\\s*(?P=r1),\\s*(?:0x[0-9a-fA-F]+|\\d+)\\n[\\s\\S]{0,160}%lo\\({tbl}\\)"
+        }
+      ],
+      "replace": "{lead}{dst} = {expr};\n{lead}{dst} = ((*({ty} *)((u8 *){tbl} + (({dst} & {mask}) * {stride})) << 16) >> 16) >> {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@) = \\*\\((?P<ty>[su](?:8|16|32)) \\*\\)\\(\\(u8 \\*\\)(?P<tbl>@IDENT@) \\+ \\(\\(\\((?P<expr>[^;\\n]+?)\\) & (?P<mask>0[xX][0-9A-Fa-f]+|\\d+)\\) \\* (?P<stride>0[xX][0-9A-Fa-f]+|\\d+)\\)\\) << 16;$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?:s32|u32|int|unsigned(?: int)?)"
+          }
+        },
+        {
+          "asm_matches": "addu\\s+(?P<r1>\\$\\w+),\\s*\\$\\w+,\\s*(?P=r1)\\nandi\\s+\\$\\w+,\\s*(?P=r1),\\s*(?:0x[0-9a-fA-F]+|\\d+)\\n[\\s\\S]{0,160}%lo\\({tbl}\\)"
+        }
+      ],
+      "replace": "{lead}{dst} = {expr};\n{lead}{dst} = *({ty} *)((u8 *){tbl} + (({dst} & {mask}) * {stride})) << 16;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@) = \\(\\*\\((?P<ty>[su](?:8|16|32)) \\*\\)\\(\\(u8 \\*\\)(?P<tbl>@IDENT@) \\+ \\(\\(\\((?P<expr>[^;\\n]+?)\\) & (?P<mask>0[xX][0-9A-Fa-f]+|\\d+)\\) \\* (?P<stride>0[xX][0-9A-Fa-f]+|\\d+)\\)\\) << 16\\) >> (?P<k>0[xX][0-9A-Fa-f]+|\\d+);$",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?:s32|u32|int|unsigned(?: int)?)"
+          }
+        },
+        {
+          "asm_matches": "addu\\s+(?P<r1>\\$\\w+),\\s*\\$\\w+,\\s*(?P=r1)\\nandi\\s+\\$\\w+,\\s*(?P=r1),\\s*(?:0x[0-9a-fA-F]+|\\d+)\\n[\\s\\S]{0,160}%lo\\({tbl}\\)"
+        }
+      ],
+      "replace": "{lead}{dst} = {expr};\n{lead}{dst} = (*({ty} *)((u8 *){tbl} + (({dst} & {mask}) * {stride})) << 16) >> {k};"
+    }
+  ],
+  "children": {
+    "all": "table_index_sum_reuses_dest_local"
+  }
+}
