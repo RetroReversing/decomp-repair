@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "chained_store_unread_inner_unsigned",
+  "description": "`a = b = K;` through two `s16` globals, `b` otherwise unused here: `b` declared `u16`. A signed inner target makes IDO reload it sign-extended for the outer store. Same program: the function only stores `b`, and a positive literal up to 0x7FFF reads the same either way. IDO 5.3 -O2: 110 -> 0.",
+  "families": [
+    "chained_store_unread_inner_unsigned"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<line>[ \\t]*@IDENT@[ \\t]*=[ \\t]*(?P<b>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<k>0x[0-7]?[0-9A-Fa-f]{1,3}|[0-9]{1,4})[ \\t]*;)(?![\\s\\S]*?(?<![\\w.>])(?P=b)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){b}\\b"
+          }
+        },
+        {
+          "asm_matches": "^sh (?P<v>\\$\\w+), [^\\n]*\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?sh (?P=v), "
+        }
+      ],
+      "present": true,
+      "replace": "{line}"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?:s16|short)[ \\t]+(?P<b>@SAME:b@)[ \\t]*;",
+      "required": true,
+      "replace": "{lead}u16 {b};"
+    }
+  ],
+  "children": {
+    "all": "chained_store_unread_inner_unsigned"
+  }
+}

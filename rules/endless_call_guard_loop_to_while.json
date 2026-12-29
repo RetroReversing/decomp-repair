@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "endless_call_guard_loop_to_while",
+  "description": "`for (;;) { r = f(); if (r != 0) { if (c) { ..; continue; } return k; } return v; }` as `while ((r = f()) != 0) { if (!(c)) { return k; } .. } return v;`. Same program. The test at the loop's head gives the target's branch and prologue order. KMC GCC 2.7.2: 200 -> 0.",
+  "families": [
+    "endless_call_guard_loop_to_while"
+  ],
+  "archs": [
+    "mips",
+    "ppc",
+    "arm",
+    "x86"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<r>@IDENT@)[ \\t]*=(?!=)[ \\t]*(?P<call>@IDENT@@PARENS@)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=r)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<c>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<body>@BODY@)^[ \\t]*continue;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<exit>[ \\t]*return\\b[^;{}]*;[ \\t]*\\n)[ \\t]*\\}[ \\t]*\\n(?P<done>[ \\t]*return\\b[^;{}]*;[ \\t]*\\n)[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}while (({r} = {call}) != 0) {\n{lead}    if (!({c})) {\n{exit}{lead}    }\n{body}{lead}}\n{done:strip}"
+    }
+  ],
+  "children": {
+    "all": "endless_call_guard_loop_to_while"
+  }
+}
