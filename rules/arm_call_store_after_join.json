@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "arm_call_store_after_join",
+  "families": ["arm_call_store_after_join"],
+  "archs": ["mips"],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>.*)\\)[ \\t]*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?P<first>[^;{}=]+\\));[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P<second>[^;{}=]+\\));[ \\t]*\\n[ \\t]*(?P<dst>\\*[^;{}=]+?)[ \\t]*=[ \\t]*(?P=a);[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P<const>[0-9.]+f?);[ \\t]*\\n[ \\t]*(?P=dst)[ \\t]*=[ \\t]*(?P<third>[^;{}=]+\\));[ \\t]*\\n[ \\t]*\\}",
+      "replace": "{lead}if ({cond}) {\n{in}{a} = {first};\n{in}{b} = {second};\n{lead}} else {\n{in}{a} = {third};\n{in}{b} = {const};\n{lead}}\n{lead}{dst} = {a};"
+    }
+  ],
+  "children": {"all": "arm_call_store_after_join"}
+}
