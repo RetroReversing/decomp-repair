@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_clamp_shared_condition_goto",
+  "description": "Two switch cases that share a tail-merged clamp block through `var_condition_bit` and `goto block_N`: m2c factors `f = x op step; lim = k; cond = f cmp k; block_N: x = f; if (cond) { x = lim; ... } break;` and jumps back from the other case with `goto block_N;`. Duplicate the tail into each case as a compound update `x op= step; if (x cmp k) { x = k; ... } break;` and drop the unused temporaries. Case: func_8002884C (67 insns, Space Invaders, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 1260 -> 0 in one step (unfactoring alone 1260 -> 60, compound update closes the final $f0/$f2 swap).",
+  "families": [
+    "m2c_switch_clamp_shared_condition_goto"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@) = (?P<x>[^;=\\n]+?) (?P<op1>[+-]) (?P<s1>[^;\\n]+);\\n[ \\t]*(?P<lim>@IDENT@) = (?P<k1>[^;\\n]+);\\n[ \\t]*(?P<cb>@IDENT@) = (?P=v) (?P<cmp1><=|>=|<|>) (?P<c1>[^;\\n]+);\\n(?P<lbl>block_\\d+):\\n[ \\t]*(?P=x) = (?P=v);\\n[ \\t]*if \\((?P=cb)\\) \\{\\n[ \\t]*(?P=x) = (?P=lim);\\n(?P<tail>[^}]*\\n)[ \\t]*\\}\\n[ \\t]*break;\\n(?P<case2>[ \\t]*case [^:\\n]+:\\n)[ \\t]*(?P=v) = (?P=x) (?P<op2>[+-]) (?P<s2>[^;\\n]+);\\n[ \\t]*(?P=lim) = (?P<k2>[^;\\n]+);\\n[ \\t]*(?P=cb) = (?P=v) (?P<cmp2><=|>=|<|>) (?P<c2>[^;\\n]+);\\n[ \\t]*goto (?P=lbl);\\n",
+      "replace": "{i}{x} {op1}= {s1};\n{i}if ({x} {cmp1} {c1}) {\n{i}    {x} = {k1};\n{tail}{i}}\n{i}break;\n{case2}{i}{x} {op2}= {s2};\n{i}if ({x} {cmp2} {c2}) {\n{i}    {x} = {k2};\n{tail}{i}}\n{i}break;\n",
+      "drop_unused": [
+        "v",
+        "lim",
+        "cb"
+      ],
+      "must_vanish": [
+        "v",
+        "lim",
+        "cb"
+      ],
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_clamp_shared_condition_goto"
+  }
+}
