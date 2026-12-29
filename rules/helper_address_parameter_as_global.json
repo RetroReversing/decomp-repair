@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "helper_address_parameter_as_global",
+  "description": "A static helper that reads a record only through its parameter, called as h(&G): the parameter goes and the members name G. An inlined parameter's address is worked out before the helper's own calls and then lives across them; naming the global forms it after them. The parameter is used only as p->m, G is declared as the parameter's pointee type and the helper declares no G of its own, so each read is the same one.",
+  "families": [
+    "helper_address_parameter_as_global"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<h>@IDENT@)\\(\\s*&\\s*(?P<g>@IDENT@)\\s*\\)",
+      "replace": "{h}()",
+      "required": true,
+      "where": [
+        {
+          "helper_like": {
+            "group": "h",
+            "definition": "\\(\\w+ \\*\\s*(?P<p>\\w+)\\) \\{(?![\\s\\S]*?(?<![\\w.>])(?P=p)\\b(?!\\s*->))[^\"']*\\}"
+          }
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "match": "^(?P<head>[ \\t]*(?:static|inline)\\b[^;{}()\\n]*?(?<![\\w])@SAME:h@)\\s*\\(\\s*(?P<t>\\w+)\\s*\\*\\s*(?P<p>@IDENT@)\\s*\\)(?P<mid>\\s*)\\{(?![\\s\\S]*?\\b\\w+[ \\t*]+@SAME:g@\\b)(?P<body>@BODY@)\\}",
+      "replace": "{head}(void){mid}{{body}}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>])(?<!&){p}\\s*->",
+          "replace": "{same:g}."
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "present": true,
+      "match": "^(?P<whole>[ \\t]*(?:extern[ \\t]+)?@SAME:t@[ \\t]+@SAME:g@[ \\t]*;)",
+      "replace": "{whole}"
+    }
+  ],
+  "children": {
+    "all": "helper_address_parameter_as_global"
+  }
+}

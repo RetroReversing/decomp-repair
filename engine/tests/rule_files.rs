@@ -2529,3 +2529,15 @@ fn helper_parameter_takes_only_a_parameter_the_helper_no_longer_reads() {
     let problem = rf::parse_rule(&bad, "d/spare.json").err().map(|p| format!("{p:?}")).unwrap_or_default();
     assert!(problem.contains("helper_parameter"), "{problem}");
 }
+
+#[test]
+fn a_substitute_writes_what_an_earlier_site_captured() {
+    let rule = with_sites(
+        r#"{"match": "\\brun\\(&(?P<g>@IDENT@)\\)", "replace": "run()", "required": true},
+           {"in": "declarations", "match": "int run\\(S \\*(?P<p>@IDENT@)\\) \\{(?P<body>@BODY@)\\}", "replace": "int run(void) {{body}}",
+            "substitute": [{"group": "body", "match": "(?<![\\w.>])@SAME:g@_q\\b|(?<![\\w.>])b->", "replace": "{same:g}."}]}"#,
+    );
+    let source = "static inline int run(S *b) {\n    step();\n    return b->x + b->y;\n}\nint f(void) {\n    return run(&gBox);\n}\n";
+    assert_eq!(only_child(&rule, source, "").unwrap(), "static inline int run(void) {\n    step();\n    return gBox.x + gBox.y;\n}\nint f(void) {\n    return run();\n}\n");
+    assert!(site_sentences(r#"{"substitute": [{"region": "body", "match": "a", "replace": "{same:nope}"}]}"#, "").iter().any(|p| p.contains("asked of an earlier site")));
+}

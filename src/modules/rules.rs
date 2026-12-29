@@ -3108,7 +3108,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 // (a group that took no text would make the pattern match what it never meant)
                 let empty = std::cell::Cell::new(false);
                 // (`{=expression}`, as in `asm_matches`; one without a value leaves the site alone)
-                let filled = fill_asm_slots(&fill_computed(&cs(&entry.pattern), &numbers)?, |n| {
+                // `@SAME:name@`: what an earlier site captured, taken literally, as in the site's own `match`
+                let pattern = fill_same(&cs(&entry.pattern), SAME_MATCH, &bound, true)?;
+                let template = fill_same(&entry.template, SAME_TEXT, &bound, false)?;
+                let filled = fill_asm_slots(&fill_computed(&pattern, &numbers)?, |n| {
                     let text = strip(group_text(&code_text, &hit, names, n).unwrap_or(&[])).to_vec();
                     empty.set(empty.get() || text.is_empty());
                     text
@@ -3128,7 +3131,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                         Some((a, b)) => Some(code_text[a..b].iter().collect()),
                         None => numbers(n),
                     };
-                    let text = fill_computed(&fill_types(&fill_captures(&entry.template, &captured), &types)?, &lookup)?;
+                    let text = fill_computed(&fill_types(&fill_captures(&template, &captured), &types)?, &lookup)?;
                     let (mut out, mut at): (Text, usize) = (vec![], 0);
                     let mut kept: Vec<(usize, usize)> = vec![];
                     for t in finditer(&template_re, &text, 0, text.len()) {
