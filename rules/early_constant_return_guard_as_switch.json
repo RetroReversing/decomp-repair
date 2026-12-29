@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "early_constant_return_guard_as_switch",
+  "description": "A top-level `if (c) { return K; } ...; return e;` written as `switch (c) { case 0: ...; return e; default: return K; }`: KMC GCC 2.7.2 keeps the guard a plain `bnez` with the constant in its delay slot where the `if` gave a branch likely (44-instruction N64 function, 200 -> 0).",
+  "families": [
+    "early_constant_return_guard_as_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>    )if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{[ \\t]*\\n[ \\t]*return (?P<k>-?\\d+|0x[0-9A-Fa-f]+);[ \\t]*\\n    \\}[ \\t]*\\n(?P<tail>[\\s\\S]*?\\n    return [^\\n;]*;[ \\t]*\\n)(?=\\})",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "default"
+          }
+        }
+      ],
+      "replace": "{l}switch {c} {\n{l}    case 0:\n{tail}{l}    default:\n{l}        return {k};\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "early_constant_return_guard_as_switch"
+  }
+}

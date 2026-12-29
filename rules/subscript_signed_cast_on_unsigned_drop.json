@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "subscript_signed_cast_on_unsigned_drop",
+  "description": "A signed narrow cast left on an unsigned index (`tbl[(s8)d - 0xF]` with `u8 d`) removed where the target has no sign extension: a look-alike's cast that adds an `sll`/`sra` pair (49-instruction N64 function, 205 -> 0).",
+  "families": [
+    "subscript_signed_cast_on_unsigned_drop",
+    "subscript_signed_cast_on_unsigned_drop_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\[[ \\t]*\\(s8\\)[ \\t]*(?P<v>@IDENT@)(?P<r>[^\\[\\]\\n]*)\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u8|unsigned char"
+          }
+        }
+      ],
+      "replace": "[{v}{r}]"
+    },
+    {
+      "match": "\\[[ \\t]*\\(s16\\)[ \\t]*(?P<v>@IDENT@)(?P<r>[^\\[\\]\\n]*)\\]",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16|unsigned short"
+          }
+        }
+      ],
+      "replace": "[{v}{r}]"
+    }
+  ],
+  "children": {
+    "all": "subscript_signed_cast_on_unsigned_drop",
+    "each": {
+      "family": "subscript_signed_cast_on_unsigned_drop_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
