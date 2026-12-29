@@ -248,6 +248,15 @@ pub fn asm_has(asm: &[char], wanted: &[AsmItem]) -> bool {
     false
 }
 
+/// `members_in_a_row`: `members` are members of the record `base` is or points at, declared one right after another with
+/// one scalar type, which is lent as `{type_of:name}`: the reads of them in order are the elements a cursor steps over.
+#[derive(Clone, Debug, Default)]
+pub struct MembersInARow {
+    pub base: String,
+    pub members: Vec<String>,
+    pub name: Option<String>,
+}
+
 /// A `where` guard: `group_equals_any` (`others` = the groups compared with), `group_differs` (`others` = the groups it
 /// must differ from, every one), `declared_type`, or `asm_matches` (`asm` = the pattern, `group` and `others` empty).
 #[derive(Clone, Debug, Default)]
@@ -303,6 +312,8 @@ pub struct Guard {
     /// `called_unprototyped`: the member function pointer `group` ends in is declared with no parameter list wherever the
     /// file or its header declares it (`called_unprototyped`).
     pub unprototyped: bool,
+    /// `members_in_a_row`: the groups naming a record variable and members that follow each other in its record.
+    pub row: Option<MembersInARow>,
     /// `only_assigned`: the local `group` names is never read: every mention is its declaration or a plain assignment.
     pub assigned_only: bool,
     /// `every_assignment`: how the value of each assignment of the locals `group` names must read (`every_assignment`).
@@ -1914,6 +1925,29 @@ fn record_members(text: &[char], record: &str) -> Option<Members> {
     super::member_run_pointer_view::layout(&text.iter().collect::<String>(), record).or_else(|| member_layout(text, record, 0).map(|r| r.0))
 }
 
+/// `members_in_a_row`: the scalar type `members` share when each starts where the one before ends, in the record the
+/// variable `base` is, points at or is an array of. None for another order, a gap, another type, a pointer or an array.
+fn members_in_a_row(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], members: &[&[char]]) -> Option<String> {
+    if base.is_empty() || members.is_empty() {
+        return None;
+    }
+    let owner = cs(&declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?);
+    let record: String = re(r"^(?:struct )?([A-Za-z_]\w*)(?: \*| \[[^\]]*\])?\Z").search(&owner, 0).map(|m| owner[m[2].unwrap()..m[3].unwrap()].iter().collect())?;
+    [clean.to_vec(), blank(header)].iter().find_map(|text| {
+        let fields = record_members(text, &record)?;
+        let first: String = members[0].iter().collect();
+        let at = fields.iter().position(|f| f.0 == first)?;
+        let run = fields.get(at..at + members.len())?;
+        let (_, ty, _, start, size) = run[0].clone();
+        let in_order = run.iter().zip(members).enumerate().all(|(k, (field, member))| {
+            field.0 == member.iter().collect::<String>() && field.1 == ty && field.2.is_empty() && field.3 == start + size * k as i64 && field.4 == size
+        });
+        // (an array reads as its element in the layout: the declaration says which it is)
+        let plain = members.iter().all(|member| record_member(text, &cs(&record), member).is_none_or(|reads| !reads.contains('[')));
+        (in_order && plain).then_some(ty)
+    })
+}
+
 /// `offset_of_member` with `element`: where member `element` of element 0 of the record array `member` starts in the
 /// record the variable `base` is, points at or is an array of, the size of one element, and what `kind` reads.
 fn element_member(clean: &[char], header: &[char], (top, end): (usize, usize), base: &[char], member: &[char], element: &[char], kind: Option<&str>) -> Option<(u64, u64, Vec<(String, Text)>)> {
@@ -2847,6 +2881,13 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 if g.looped || g.unlooped {
                     return inside_loop(&part.clean, part.opening, start) == g.looped;
+                }
+                if let Some(row) = &g.row {
+                    let text = |group: &str| strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
+                    let members: Vec<&[char]> = row.members.iter().map(|m| text(m)).collect();
+                    let Some(ty) = members_in_a_row(&part.clean, header, (top, part.end), text(&row.base), &members) else { return false };
+                    types.extend(row.name.iter().map(|name| (name.clone(), cs(&ty))));
+                    return true;
                 }
                 if g.unprototyped {
                     return called_unprototyped(&part.clean, header, strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[])));
