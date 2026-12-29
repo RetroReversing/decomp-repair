@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_bounce_shared_flip_into_arms",
+  "description": "A position that bounces off a limit, drafted as `t = v - lim; v = lim - t; goto flip;` in one arm and `t = lim - v; v = lim + t; flip: t = F & mask; if (t != 0) { t = 0 - old; } *(u16 *)P = t;` in the other, written as the source had it: each arm has `v = lim - (v - lim);` and its own `if (F & mask) { *(u16 *)P = -*(s16 *)P; } else { *(u16 *)P = 0; }` (agbcc merges the two tails again and stores the zero left in the test's register). The unsigned copy of the speed `old = *(u16 *)P;` goes, the sum reads its fields directly (`v = *(s16 *)Q + *(s16 *)P;`), and a changed-byte test reads the new value first. Each edit alone is worse. GBA object bounce, old_agbcc -O2, 78 instructions: 1060 -> 780, then thumb_literal_handle_alias_guarded_do_for: 0 (agbcc: 1055 -> 780 -> 10).",
+  "families": [
+    "thumb_bounce_shared_flip_into_arms"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "negs",
+        "neg",
+        "rsbs"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<old>@IDENT@) = \\*\\(u16 \\*\\)(?P<f>\\([^;\\n]+\\));[ \\t]*\\n(?P=l)(?P<sp>@IDENT@) = \\*\\(s16 \\*\\)(?P=f);[ \\t]*\\n",
+      "replace": "{l}{sp} = *(s16 *){f};\n",
+      "drop_unused": [
+        "old"
+      ],
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<y>\\*\\(s16 \\*\\)\\([^;\\n]+\\));[ \\t]*\\n(?P=l)(?P<t>@IDENT@) = @SAME:sp@;[ \\t]*\\n(?P=l)(?P=v) = (?P=v) \\+ (?P=t);[ \\t]*\\n",
+      "replace": "{l}{v} = {y} + *(s16 *){same:f};\n",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<v>@SAME:v@) - (?P<h>@IDENT@);[ \\t]*\\n(?P=l)(?P=v) = (?P=h) - (?P=t);[ \\t]*\\n(?P=l)goto (?P<lab>@IDENT@);[ \\t]*\\n(?P<mid>[\\s\\S]*?)(?P<m>[ \\t]*)(?P=t) = (?P<k>@IDENT@) - (?P=v);[ \\t]*\\n(?P=m)(?P=v) = (?P=k) \\+ (?P=t);[ \\t]*\\n[ \\t]*(?P=lab):[ \\t]*\\n(?P=m)(?P=t) = (?P<fl>[^;\\n]+ & [^;\\n]+);[ \\t]*\\n(?P=m)if \\((?P=t) != 0\\) \\{[ \\t]*\\n[ \\t]*(?P=t) = (?:0 - |-)@SAME:old@;[ \\t]*\\n(?P=m)\\}[ \\t]*\\n(?P=m)\\*\\(u16 \\*\\)(?P<s>@SAME:f@) = (?P=t);[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{lab}"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {h} - ({v} - {h});\n{l}if ({fl}) {\n{l}    *(u16 *){s} = -*(s16 *){s};\n{l}} else {\n{l}    *(u16 *){s} = 0;\n{l}}\n{mid}{m}{v} = {k} + ({k} - {v});\n{m}if ({fl}) {\n{m}    *(u16 *){s} = -*(s16 *){s};\n{m}} else {\n{m}    *(u16 *){s} = 0;\n{m}}\n",
+      "required": true
+    },
+    {
+      "match": "(?<=if \\()\\*(?P<p>@IDENT@) != (?P<n>@IDENT@)(?=\\) \\{\\s*\\*(?P=p) = \\(u8\\)\\s*(?P=n);)",
+      "replace": "{n} != *{p}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "thumb_bounce_shared_flip_into_arms"
+  }
+}
