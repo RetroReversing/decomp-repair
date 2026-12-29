@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "switch_last_case_to_default",
+  "description": "A `switch` with no `default:` whose last `case K:` arm is written as `default:`. Under KMC GCC 2.7.2 -O2, writing an exhaustive switch with `case 2:` / `case 3:` instead of `default:` emits an extra compare branch (and can force a register save or change CSE of globals into the last arm). Case: `func_802430B0_code_80240000_109C50` in tarzan (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 134 insns): replacing the last `case` of the `% 3` switch gives 5766 -> 4326, replacing the last `case` of the `% 4` switch gives 5766 -> 2110, and both together give 5766 -> 0 (`byte-identical`).",
+  "families": [
+    "switch_last_case_to_default",
+    "switch_last_case_to_default_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?<![\\w.])switch\\s*@PARENS@\\s*\\{)(?P<pre>@BODY@)(?<![\\w.])case\\s+(?P<k>[^:;\\n{}]+?)\\s*:(?P<arm>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "default"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "default"
+          }
+        }
+      ],
+      "replace": "{head}{pre}default:{arm}}"
+    }
+  ],
+  "children": {
+    "all": "switch_last_case_to_default",
+    "each": {
+      "family": "switch_last_case_to_default_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "beqz",
+        "bne",
+        "bnez"
+      ]
+    }
+  ]
+}
