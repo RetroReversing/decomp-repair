@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "pointer_up_literal_down_local_one_offset",
+  "description": "A pointer stepped up by a literal and then down by a local, `p += 8; p -= m;` (rounding up by a misalignment already in hand), written as one step, `p = p + (8 - m);`. fold still emits the literal added to the pointer first and the local subtracted after, but as one statement with a temporary for the middle value, where two statements set p twice and allocate differently. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an 832-instruction text drawer: 120 -> 0.",
+  "families": [
+    "pointer_up_literal_down_local_one_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<k>\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*-=[ \\t]*(?P<m>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "[\\w ]+\\*+"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "m",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {p} + ({k} - {m});"
+    }
+  ],
+  "children": {
+    "all": "pointer_up_literal_down_local_one_offset"
+  }
+}
