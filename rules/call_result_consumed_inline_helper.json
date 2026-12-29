@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "call_result_consumed_inline_helper",
+  "description": "A call's result kept in a local and handed straight to a second call, `r = f(a, b); g(p, r);`, written as a `static inline` helper that does both and returns the result, `r = __repair_f_then_g(p, a, b);`, every such pair at once. Where the target sets the second call's first argument before it copies the result to its saved register (`move $a0, $s1; move $s0, $v0; jal g; move $a1, $s0`) and the plain statements give the reverse, the source had the pair in an inline function: the inlined parameter and return copies are ordered differently by the scheduler. Case: a 140-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2), two such pairs, 20 -> 0 (10 with only one).",
+  "families": [
+    "call_result_consumed_inline_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<f>@IDENT@)\\((?P<a>(?:[^,;(){}]|@PARENS@)+),[ \\t]*(?P<b>(?:[^,;(){}]|@PARENS@)+)\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<g>@IDENT@)\\([ \\t]*(?P<p>@IDENT@)[ \\t]*,[ \\t]*(?:\\([ \\t]*(?:s32|u32|int)[ \\t]*\\)[ \\t]*)?(?P=v)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "v"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<rt>s32|u32|int) ?"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<pt>\\w+ \\**)"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = __repair_{f}_then_{g}({p}, {a:strip}, {b:strip});",
+      "declare_above": "static inline {type_of:rt} __repair_{f}_then_{g}({type_of:pt}p, s32 a, s32 b) { {type_of:rt} r = {f}(a, b); {g}(p, r); return r; }"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "^(?P<d1>[ \\t]*(?:extern[ \\t]+)?(?:s32|u32|int)[ \\t]+@SAME:f@[ \\t]*\\((?P<params>[^;()]*)\\)[ \\t]*;)",
+      "replace": "{d1}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "params",
+            "word": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "params",
+            "word": "float"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "params",
+            "word": "f64"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "params",
+            "word": "double"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "call_result_consumed_inline_helper"
+  }
+}
