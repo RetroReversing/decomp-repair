@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_four_case_split_irregular_goto_switch",
+  "description": "m2c's split compare-tree and `/* irregular */` `switch` for a four-case `switch` whose cases return a constant on hit and default returns another, with two cases sharing a conditional body via `goto` into the `else` arm: `if (e != K2) { if (e < K3) { if (e != K1) { return RM; } goto L_hit; } switch (e) { case K3: flag = C3; goto L_cond; case K4: B4 return RH; default: return RM; } } else { flag = C2; L_cond: if (flag != 0) { L_hit: B_hit return RH; } return RH; }`, written back as a single `switch (e)` with cases K1..K4 and default. Only fires when the MIPS target has `addiu r, $zero, K; beq s, r; slti _, s, _` (up to two intervening instructions) and `K1 < K2 < K3 < K4`. Case: Tarzan `func_801A03E8` (52 insns, `code_80232018_B42F8`, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft 1535 -> 335 alone; combined with existing `extern_indirect_self_call_void` (920 alone) -> 0.",
+  "families": [
+    "m2c_four_case_split_irregular_goto_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<e>@IDENT@)\\s*!=\\s*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=e)\\s*<\\s*(?P<k3>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=e)\\s*!=\\s*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*return\\s+(?P<rm>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<lhit>@IDENT@);[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=l2)switch\\s*\\(\\s*(?P=e)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*case\\s+(?P=k3):[ \\t]*\\n[ \\t]*(?P<flag>@IDENT@)\\s*=\\s*(?P<c3>[^;\\n]+);[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<lcond>@IDENT@);[ \\t]*\\n[ \\t]*case\\s+(?P<k4>(?:0[xX][0-9A-Fa-f]+|\\d+)):[ \\t]*\\n(?P<b4>(?:(?!\\b(?:break|continue|case|default|goto|switch)\\b)[\\s\\S])+?)[ \\t]*return\\s+(?P<rh>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*default:[ \\t]*\\n[ \\t]*return\\s+(?P=rm);[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*else\\s*\\{[ \\t]*\\n[ \\t]*(?P=flag)\\s*=\\s*(?P<c2>[^;\\n]+);[ \\t]*\\n[ \\t]*(?P=lcond)\\s*:(?!:)[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=flag)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P=lhit)\\s*:(?!:)[ \\t]*\\n(?P<bhit>(?:(?!\\b(?:break|continue|case|default|goto|switch|return)\\b)[\\s\\S])+?)[ \\t]*return\\s+(?P=rh);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*return\\s+(?P=rh);[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\n(?:.+\\n)?(?:.+\\n)?beq (?P<s>\\$\\w+), (?P=r), \\S+\\n(?:.+\\n)?slti \\$\\w+, (?P=s), \\S+$"
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": ">",
+            "than": "k1"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k3",
+            "op": ">",
+            "than": "k2"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k4",
+            "op": ">",
+            "than": "k3"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({e}) {\n{lead}    case {k1}:\n{bhit}{lead}        return {rh};\n{lead}    case {k2}:\n{lead}        if ({c2}) {\n{bhit}{lead}        }\n{lead}        return {rh};\n{lead}    case {k3}:\n{lead}        if ({c3}) {\n{bhit}{lead}        }\n{lead}        return {rh};\n{lead}    case {k4}:\n{b4}{lead}        return {rh};\n{lead}    default:\n{lead}        return {rm};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_four_case_split_irregular_goto_switch"
+  }
+}
