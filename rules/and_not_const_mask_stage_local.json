@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "and_not_const_mask_stage_local",
-  "description": "Stages `(x & ~K) & mask` out of an `if` condition into a local before the test: `if ((x & ~K) & mask)` -> `masked = x & ~K; if (masked & mask)` when the target emits `addiu $t, $zero, -0x...; and $t, $x, $t; and $t, $t, $m` instead of folding `~K` into `mask` with `andi`. On KMC GCC 2.7.2 `-O2`, `(flags & ~0x800) & targetButtonMask` folds `~0x800` onto the `lhu` load as `andi $v0, $v0, 0xf7ff`, whereas computing `flagsNoUp = flags & ~0x800;` first emits `addiu $v0, $zero, -0x801; and $v0, $a2, $v0; and $v0, $v0, $v1`. Case: tarzan `updatePlayerAnchorInput` (`func_8019F9FC`, 89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `815 -> 500` alone, `315 -> 0` together with `negate_to_twos_comp_nor`.",
+  "description": "Stages `(x & ~K) & mask` out of an `if` condition into a local before the test: `if ((x & ~K) & mask)` -> `masked = x & ~K; if (masked & mask)` when the target emits `addiu $t, $zero, -0x...; and $t, $x, $t; and $t, $t, $m` instead of folding `~K` into `mask` with `andi`. On KMC GCC 2.7.2 `-O2`, `(flags & ~0x800) & targetButtonMask` folds `~0x800` onto the `lhu` load as `andi $v0, $v0, 0xf7ff`, whereas computing `flagsNoUp = flags & ~0x800;` first emits `addiu $v0, $zero, -0x801; and $v0, $a2, $v0; and $v0, $v0, $v1`. Uses `declared_as` so file-scope `extern` integer globals (like m2c's `buttonsHeld`) match alongside locals/parameters (`declared_type` kind `integer` only checks locals/parameters). Case: tarzan `updatePlayerAnchorInput` (`func_8019F9FC`, 89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `815 -> 500` alone, `315 -> 0` together with `negate_to_twos_comp_nor`; tarzan `updatePlayerAnchorControl` (`func_80236ED8_code_80232018_BF808`, 89 insns): `340 -> 0`.",
   "families": [
     "and_not_const_mask_stage_local"
   ],
@@ -23,9 +23,9 @@
       "declare": "s32 __and_not_masked;",
       "where": [
         {
-          "declared_type": {
+          "declared_as": {
             "group": "x",
-            "kind": "integer"
+            "type": "(?:s8|u8|s16|u16|s32|u32|int|short|char|unsigned int|unsigned short|unsigned char|signed int|signed short|signed char)"
           }
         },
         {
