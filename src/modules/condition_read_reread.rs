@@ -1,7 +1,7 @@
 //! condition_read_reread.py: a narrow local that holds a memory read and is only tested, written as the read at each test.
 //! `variants(source, name)`; `None` where Python's `int(text, 0)` raises (a decimal mask with a leading zero).
 use super::csource::strip;
-use super::integer_repair_support::{edit, locals_for, refs, view, Decl, View, IDENT};
+use super::integer_repair_support::{address_taken, edit, locals_for, refs, view, Decl, View, IDENT, INTEGER};
 use super::pattern_repairs::{close, close_paren, contains, finditer, lstrip, py_int, re, rstrip};
 use super::{cs, escape};
 use std::collections::{BTreeMap, BTreeSet};
@@ -168,7 +168,15 @@ struct Web {
 fn webs(part: &View) -> Option<Vec<Web>> {
     let clean = &part.clean;
     let declared = locals_for(part);
-    let names: BTreeSet<Text> = declared.iter().map(|d| d.name(part).to_vec()).collect();
+    let mut names: BTreeSet<Text> = declared.iter().map(|d| d.name(part).to_vec()).collect();
+    // `s32 ret = 0;` is a local too: a write to it on the way to a test changes no memory.
+    let started = re(&format!(r"(?<=[;{{}}])\s*{INTEGER}\s+({IDENT})\s*=(?!=)"));
+    for m in finditer(&started, clean, part.opening, part.end) {
+        let name = clean[m[2].unwrap()..m[3].unwrap()].to_vec();
+        if !address_taken(part.body(), &name) {
+            names.insert(name);
+        }
+    }
     let mut found = vec![];
     for decl in &declared {
         let kind = squash(decl.type_(part));
@@ -188,7 +196,9 @@ fn webs(part: &View) -> Option<Vec<Web>> {
             if !(masked.first() == Some(&'*')
                 || (masked.len() >= 2 && masked[0] == '(' && masked[1] == '*')
                 || contains(&masked, "->")
-                || field_full(&masked).is_some())
+                || field_full(&masked).is_some()
+                || re(&format!(r"\A{IDENT}\[[^\[\]]*\](?:\s*\.\s*{IDENT})*\Z")).search(&masked, 0).is_some())
+                || volatile_read(clean, &masked)
                 || call_rx().search(&sub_field(&masked), 0).is_some()
                 || assign_rx().search(&masked, 0).is_some()
                 || re(&format!(r"\b{n}\b")).search(&masked, 0).is_some()
@@ -202,6 +212,9 @@ fn webs(part: &View) -> Option<Vec<Web>> {
             let uses: Vec<(usize, usize)> = every.iter().copied().filter(|&(s, _)| hit[1].unwrap() <= s && s < stop).collect();
             let conds = conditions(clean, hit[1].unwrap(), stop);
             if uses.len() < 2 || !uses.iter().all(|&(s, _)| conds.iter().any(|&(a, b)| a <= s && s < b)) {
+                continue;
+            }
+            if !others_set_again(part, &every, decl, (hit[0].unwrap(), stop), &n) {
                 continue;
             }
             let reads: BTreeSet<Text> = re(IDENT).find_all(&masked).iter().map(|m| masked[m[0].unwrap()..m[1].unwrap()].to_vec()).collect();
@@ -219,6 +232,33 @@ fn webs(part: &View) -> Option<Vec<Web>> {
         }
     }
     Some(found)
+}
+
+/// The read names something this file declares `volatile`: reading it again is another access.
+fn volatile_read(clean: &[char], read: &[char]) -> bool {
+    re(IDENT).find_all(read).iter().any(|m| {
+        let word = st(&read[m[0].unwrap()..m[1].unwrap()]);
+        re(&format!(r"\bvolatile\b[^;{{}}()]*\b{word}\b")).search(clean, 0).is_some()
+    })
+}
+
+/// Removing the assignment is safe: every other read of the local, outside the statements this web covers, follows
+/// another assignment in a block that also holds the read. Without it `{ x = p->a; if (x) {..} } use(x);` lost the only
+/// value `use` had. A `goto` can reach a read round any assignment, so one there declines too.
+fn others_set_again(part: &View, every: &[(usize, usize)], decl: &Decl, web: (usize, usize), name: &str) -> bool {
+    let clean = &part.clean;
+    let set_again = re(&format!(r"(?<![\w.>]){name}\s*=(?!=)"));
+    let jumps = re(r"\bgoto\b").search(part.body(), 0).is_some();
+    let sets: Vec<(usize, usize)> = finditer(&set_again, clean, part.opening, part.end)
+        .iter()
+        .map(|h| (h[0].unwrap(), h[1].unwrap()))
+        .filter(|&(s, _)| s < web.0 || s >= web.1)
+        .collect();
+    let outside = |s: usize| (s < web.0 || s >= web.1) && !(decl.start <= s && s < decl.end);
+    every.iter().filter(|&&(s, _)| outside(s)).all(|&(s, e)| {
+        sets.iter().any(|&(a, b)| a <= s && e <= b)
+            || !jumps && sets.iter().any(|&(a, b)| b <= s && block_end(clean, a, part.end) > s)
+    })
 }
 
 /// `int(text, 0)` of `0x..` or decimal digits; `None` = ValueError.
@@ -304,5 +344,28 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod web_tests {
+    use super::*;
+
+    fn kids(src: &str) -> usize {
+        variants(&cs(src), &cs("f")).unwrap_or_default().len()
+    }
+
+    #[test]
+    fn an_array_element_read_only_tested() {
+        let src = "void f(s32 i) {\n    u16 b;\n    s32 r = 0;\n\n    switch (i) {\n    case 1: {\n        b = gSlots[i].f0;\n        r = 2;\n        if (b & 1) {\n            g();\n        } else if (b & 2) {\n            h();\n        }\n    }\n        break;\n    case 2:\n        b = gKeys;\n        k(b);\n        break;\n    }\n}\n";
+        assert_eq!(kids(src), 1);
+        assert_eq!(kids(&src.replace("u16 b;", "u16 b;\n    extern volatile Slot gSlots[];")), 0);
+    }
+
+    #[test]
+    fn a_later_read_keeps_the_assignment() {
+        let inside = "void f(S *p) {\n    u16 x;\n    {\n        x = p->a;\n        if (x & 1) {\n            g();\n        } else if (x & 2) {\n            h();\n        }\n    }\n}\n";
+        assert_eq!(kids(inside), 1);
+        assert_eq!(kids(&inside.replace("    }\n}\n", "    }\n    use(x);\n}\n")), 0);
     }
 }
