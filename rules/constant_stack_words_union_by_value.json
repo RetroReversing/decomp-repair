@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "constant_stack_words_union_by_value",
+  "description": "A call whose fifth and sixth arguments are constants, the fifth a colour word (`f(id, text, x, y, 0xAF2020FF, 0xFF);`), where the target sets the colour up in a register of its own first, before the other arguments, and stores it to `0x10($sp)` later: the callee takes unions by value (`union { u32 v; u8 b[4]; }`), so each constant is cast to one. As plain words GCC 2.7.2 stores the first at once and reuses its register for the second (KMC GCC 2.7.2, 620 -> 0). The call goes through a prototype-less function type, which is the same `jal`.",
+  "families": ["constant_stack_words_union_by_value"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<args>[^,;{}()]*(?:@PARENS@[^,;{}()]*)?,[^,;{}()]*(?:@PARENS@[^,;{}()]*)?,[^,;{}()]*(?:@PARENS@[^,;{}()]*)?,[^,;{}()]*(?:@PARENS@[^,;{}()]*)?,)\\s*(?P<k>0[xX][0-9A-Fa-f]{8})[uU]?\\s*,\\s*(?P<k2>0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), \\({k} >> 16\\)\\nori (?P=r), (?P=r), \\({k} & 0xFFFF\\)\\n(?!sw (?P=r), 0x10\\(\\$sp\\))"
+        }
+      ],
+      "replace": "{lead}((void (*)()) {f})({args} (__repair_stack_word) {k}U, (__repair_stack_word) {k2}U);"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_stack_word\\s*;",
+    "text": "typedef union { unsigned int v; unsigned char b[4]; } __repair_stack_word;\n"
+  },
+  "children": { "all": "constant_stack_words_union_by_value" }
+}

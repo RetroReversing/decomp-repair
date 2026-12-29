@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "next_row_next_column_index_grouped",
+  "description": "The element diagonally after a cell of a flat grid, `t[(y + 1) * w + 1 + x]` or `t[(y + 1) * w + x + 1]`, written with the column's step grouped, `t[(y + 1) * w + (x + 1)]`. The value is the same; GCC 2.7.2 then adds the step to the row product and keeps `x + 1` for its later uses, where the other groupings share it with the index and move every register after it (KMC GCC 2.7.2, 705 and 200 -> 0).",
+  "families": ["next_row_next_column_index_grouped"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "\\[\\s*(?P<row>\\(\\s*@IDENT@\\s*\\+\\s*\\d+\\s*\\)\\s*\\*\\s*[\\w.>-]+)\\s*\\+\\s*(?P<k>\\d+)\\s*\\+\\s*(?P<x>@IDENT@)\\s*\\]",
+      "replace": "[{row} + ({x} + {k})]"
+    },
+    {
+      "match": "\\[\\s*(?P<row>\\(\\s*@IDENT@\\s*\\+\\s*\\d+\\s*\\)\\s*\\*\\s*[\\w.>-]+)\\s*\\+\\s*(?P<x>[A-Za-z_]\\w*)\\s*\\+\\s*(?P<k>\\d+)\\s*\\]",
+      "replace": "[{row} + ({x} + {k})]"
+    }
+  ],
+  "children": { "all": "next_row_next_column_index_grouped" }
+}
