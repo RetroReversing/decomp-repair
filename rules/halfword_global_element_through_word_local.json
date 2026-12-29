@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "halfword_global_element_through_word_local",
+  "description": "`*(s16 *)p = K + D[0];` with the s16 element of an array read into an s32 local of a block of its own, so KMC GCC 2.7.2 loads it `lh` where the direct store loads `lhu`; a `K + D[0]` whose function also subtracts from `K` is written `K - (0 - x)`, which reuses the register holding `K` (the same values either way; N64 function, 1600 -> 0).",
+  "families": [
+    "halfword_global_element_through_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)\\*\\(s16 \\*\\)(?P<dst>@PARENS@) = (?P<k>0x[0-9A-Fa-f]+|\\d+) \\+ (?P<g>@IDENT@)\\[0\\];(?=[\\s\\S]*\\b(?P=k) - \\()",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16 \\[\\w*\\]"
+          }
+        },
+        {
+          "asm_matches": "%lo\\({g}\\)[\\s\\S]*?\\blh \\$"
+        }
+      ],
+      "replace": "{l}{ s32 half_ = {g}[0]; *(s16 *){dst} = {k} - (0 - half_); }"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)\\*\\(s16 \\*\\)(?P<dst>@PARENS@) = (?P<a>(?:(?!\\w\\()(?!\\+\\+|--)[^;{}=\\n])*?)\\b(?P<g>@IDENT@)\\[0\\](?P<z>(?:(?!\\w\\()(?!\\+\\+|--)[^;{}=\\n])*);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s16 \\[\\w*\\]"
+          }
+        },
+        {
+          "asm_matches": "%lo\\({g}\\)[\\s\\S]*?\\blh \\$"
+        }
+      ],
+      "replace": "{l}{ s32 half_ = {g}[0]; *(s16 *){dst} = {a}half_{z}; }"
+    }
+  ],
+  "children": {
+    "all": "halfword_global_element_through_word_local"
+  }
+}

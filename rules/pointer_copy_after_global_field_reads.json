@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "pointer_copy_after_global_field_reads",
+  "description": "`p = G; x = G->a; y = G->b;` on locals `p`, `x`, `y` with the pointer copy moved after the reads, which touch neither of them: KMC GCC 2.7.2 then reads through the register that loaded `G` and copies it in the branch's delay slot (164-instruction N64 function, 20 -> 0).",
+  "families": [
+    "pointer_copy_after_global_field_reads",
+    "pointer_copy_after_global_field_reads_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<copy>(?P<l>[ \\t]*)(?P<p>@IDENT@) = (?P<g>@IDENT@);\\n)(?P<reads>(?P=l)(?!(?P=p)\\b)(?!(?P=g)\\b)(?P<a>@IDENT@) = (?P=g)->@IDENT@;\\n(?:(?P=l)(?!(?P=p)\\b)(?!(?P=g)\\b)(?P<b>@IDENT@) = (?P=g)->@IDENT@;\\n|))",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*[\\w \\t]+\\*[ \\t]*{p}\\b[^;\\n(]*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*[\\w \\t]+\\b{a}\\b[^;\\n(]*;"
+          }
+        }
+      ],
+      "replace": "{reads}{copy}"
+    }
+  ],
+  "children": {
+    "all": "pointer_copy_after_global_field_reads",
+    "each": {
+      "family": "pointer_copy_after_global_field_reads_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

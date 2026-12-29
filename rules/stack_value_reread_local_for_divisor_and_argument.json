@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "stack_value_reread_local_for_divisor_and_argument",
+  "description": "A stack local that is a divisor and later a call's last argument, read into ONE local just before each use (`b = x; q = n % b; ... b = x; f(.., b);`), the same values: KMC GCC 2.7.2 then keeps it in the argument's register, as the target does (N64 function, 180 -> 0).",
+  "families": [
+    "stack_value_reread_local_for_divisor_and_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>@IDENT@) = (?P<n>@IDENT@) (?P<op>[%/]) (?P<x>sp[0-9A-F]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "declare": "s32 reread_;",
+      "replace": "{l}reread_ = {x};\n{l}{d} = {n} {op} reread_;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<pre>(?:@IDENT@ = )?@IDENT@\\([^;()\\n]*, )@SAME:x@\\);",
+      "replace": "{l}reread_ = {same:x};\n{l}{pre}reread_);"
+    }
+  ],
+  "children": {
+    "all": "stack_value_reread_local_for_divisor_and_argument",
+    "require_all_sites": true
+  }
+}

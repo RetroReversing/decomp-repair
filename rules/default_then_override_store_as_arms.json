@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "default_then_override_store_as_arms",
-  "description": "A constant default overridden in an `if` and stored by the next statement (`v = A; if (c) { v = B; } p = v;`) written as the store in both arms, with the value's local gone. Nothing may stand between the `if` and the store, where it could change what `c` reads (93-instruction N64 function, 75 -> 60).",
+  "description": "A constant default overridden in an `if` and stored by the next statement (`v = A; if (c) { v = B; } p = v;`) written as the store in both arms, with the value's local gone. Nothing may stand between the `if` and the store, where it could change what `c` reads (93-instruction N64 function, 75 -> 60). Also the default with the test in a `do {} while (0)` and a constant ORed into the store (N64 function, 15 -> 0).",
   "families": [
     "default_then_override_store_as_arms"
   ],
@@ -27,6 +27,30 @@
         }
       ],
       "replace": "{l}if {c} {\n{i}{dst} = {b};\n{l}} else {\n{i}{dst} = {a};\n{l}}",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<a>-?(?:0x[0-9A-Fa-f]+|\\d+)U?);\\n[ \\t]*do \\{[ \\t\\n]*if (?P<c>@PARENS@) \\{\\n(?P<i>[ \\t]*)(?P=v) = (?P<b>-?(?:0x[0-9A-Fa-f]+|\\d+)U?);\\n[ \\t]*\\}[ \\t\\n]*\\} while \\(0\\);\\n[ \\t]*(?P<dst>[^=;{}\\n]+?) = (?:\\(s32\\) )?\\((?P=v) \\| (?P<m>-?(?:0x[0-9A-Fa-f]+|\\d+)U?)\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "replace": "{l}if {c} {\n{i}{dst} = {b} | {m};\n{l}} else {\n{i}{dst} = {a} | {m};\n{l}}",
       "drop_unused": [
         "v"
       ],

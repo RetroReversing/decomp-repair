@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "switch_extra_case_above_four_powers",
+  "description": "A `switch` with no `default` on four labels whose last is the largest and third the next, given an empty case at twice the largest, which changes nothing it does: KMC GCC 2.7.2 then pivots its decision tree on the third label (`slti` against it) as the target does (730 -> 0).",
+  "families": [
+    "switch_extra_case_above_four_powers",
+    "switch_extra_case_above_four_powers_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*switch[ \\t]*@PARENS@[ \\t]*\\{[ \\t]*\\n)(?P<body>(?P<i>[ \\t]*)case (?P<a>0x[0-9A-Fa-f]+):[\\s\\S]*?\\n(?P=i)case (?P<b>0x[0-9A-Fa-f]+):[\\s\\S]*?\\n(?P=i)case (?P<c>0x[0-9A-Fa-f]+):[\\s\\S]*?\\n(?P=i)case (?P<d>0x[0-9A-Fa-f]+):@BODY@)\\n(?P<l>[ \\t]*)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "default"
+          }
+        },
+        {
+          "number_holds": "a < c && b < c && c < d"
+        },
+        {
+          "asm_matches": "\\bsltiu? \\$\\w+, \\$\\w+, 0x{=c + 1:X}$"
+        }
+      ],
+      "replace": "{h}{body}\n{i}case 0x{=d * 2:X}:\n{i}    break;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "switch_extra_case_above_four_powers",
+    "each": {
+      "family": "switch_extra_case_above_four_powers_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

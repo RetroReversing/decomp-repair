@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "field_read_through_global_just_stored",
+  "description": "`G = v; f(*(T *)((char *)v + K));` reading the field through the global just stored (`(char *)G + K`), the same address with nothing between: IDO 5.3 -O3 then numbers one more temporary, as the target does (158-instruction N64 function, 95 -> 0).",
+  "families": [
+    "field_read_through_global_just_stored",
+    "field_read_through_global_just_stored_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<set>(?P<l>[ \\t]*)(?P<g>@IDENT@) = (?P<v>@IDENT@);\\n(?P=l)(?!(?P=g)\\b)(?!(?P=v)\\b)@IDENT@ = @IDENT@\\(\\*\\((?:s8|u8|s16|u16|s32|u32|f32) \\*\\)\\(\\(char \\*\\))(?P=v)(?= \\+ (?:0x[0-9A-Fa-f]+|\\d+)\\)\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:void|s8|u8|char) \\*"
+          }
+        }
+      ],
+      "replace": "{set}{g}"
+    }
+  ],
+  "children": {
+    "all": "field_read_through_global_just_stored",
+    "each": {
+      "family": "field_read_through_global_just_stored_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

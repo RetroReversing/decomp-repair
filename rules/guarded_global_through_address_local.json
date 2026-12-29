@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "guarded_global_through_address_local",
+  "description": "`if (G != 0) { f(G); g(G); }` written with the global's address in a block local (`s32 *p = &G; if (*p != 0) { f(*p); g(*p); }`), the same reads: KMC GCC 2.7.2 then keeps the address in a saved register across the calls (59-instruction N64 function, 505 -> 0). Only where the target keeps `&G` in an `$s` register.",
+  "families": [
+    "guarded_global_through_address_local",
+    "guarded_global_through_address_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<g>@IDENT@) != 0\\) \\{\\n(?P<body>(?=[^{}]*\\b(?P=g)\\b)@BODY@)\\}(?![ \\t\\n]*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s32"
+          }
+        },
+        {
+          "asm_matches": "^lui (?P<r>\\$s\\d), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)$"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){g}\\b",
+          "replace": "(*held_)"
+        }
+      ],
+      "replace": "{l}{\n{l}    s32 *held_ = &{g};\n{l}    if (*held_ != 0) {\n{body}{l}    }\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_global_through_address_local",
+    "each": {
+      "family": "guarded_global_through_address_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

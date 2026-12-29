@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "array_element_pointer_in_loop_body",
+  "description": "A `for` over `k` whose body reads `D[k].a`, `D[k].b` through a per-iteration element pointer (`T *e = &D[k]; e->a`): KMC GCC 2.7.2 then steps one saved register through the array instead of an address for each member (120-instruction N64 function, 1617 -> 0).",
+  "families": [
+    "array_element_pointer_in_loop_body",
+    "array_element_pointer_in_loop_body_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<h>(?P<l>[ \\t]*)for \\((?P<k>@IDENT@) = [^;{}\\n]*; (?P=k) [^;{}\\n]*; (?P=k)\\+\\+\\) \\{\\n)(?P<body>(?=[^{}]*?\\b(?P<d>@IDENT@)\\[(?P=k)\\]\\.)(?![\\s\\S]*?(?:\\b(?P=k)[ \\t]*(?:=[^=]|\\+=|-=|--)|&[ \\t]*(?P=k)\\b|(?:\\+\\+|--)[ \\t]*(?P=k)\\b|\\b(?P=k)\\+\\+[ \\t]*;))@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?P<t>\\w+) \\[\\w*\\]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{k}\\b"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:s32|int|u32|u8|s8|u16|s16) [^;()=]*\\b{k}\\b"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){d}\\[{k}\\]\\.",
+          "replace": "element_->"
+        }
+      ],
+      "replace": "{h}{l}    {type_of:t} *element_ = &{d}[{k}];\n{body}}"
+    }
+  ],
+  "children": {
+    "all": "array_element_pointer_in_loop_body",
+    "each": {
+      "family": "array_element_pointer_in_loop_body_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
