@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "union_word_pair_zero_to_object",
+  "description": "Two zero word stores through a union view of a local or parameter, `u = (DU *)&x; ... u->w[0] = 0; u->w[1] = 0;`, written as the object's own assignment, `x = 0;`. GCC keeps a later read of the object as a reload (`lw` after the two `sw $zero`), where the word stores forward the zero into it. SN GCC 2.8.1 -O2 -mfp32, a 102-instruction libm ldexp with bitfield sign edits: 1190 -> 0.",
+  "families": [
+    "union_word_pair_zero_to_object"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?P<head>\\b(?P<ptr>@IDENT@)\\s*=\\s*\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*&\\s*(?P<obj>@IDENT@)\\s*;[\\s\\S]*?)\\b(?P=ptr)->(?P<words>@IDENT@)\\[0\\]\\s*=\\s*0;\\s*(?P=ptr)->(?P=words)\\[1\\]\\s*=\\s*0;",
+      "replace": "{head}{obj} = 0;"
+    }
+  ],
+  "children": {
+    "all": "union_word_pair_zero_to_object"
+  }
+}
