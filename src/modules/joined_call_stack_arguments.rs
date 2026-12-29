@@ -63,6 +63,16 @@ enum Val {
     Symbol(String, i64),
     /// (load, symbol, offset)
     Word(String, String, i64),
+    /// (frame slot, negated, how far into the conversion): a float of the frame on its way into a halfword argument
+    Float(i64, bool, Stage),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Stage {
+    Loaded,
+    Truncated,
+    Shifted,
+    Halfword,
 }
 
 struct Ins {
@@ -218,6 +228,13 @@ impl Listing {
         if i.op == "sw" || i.op == "swc1" {
             if let Some((k, b)) = a.get(1).and_then(|x| place(x)) {
                 if let (Some(k), true) = (number(&k), b == "$sp") {
+                    // a slot written again: what was read from it before is no longer its name's value
+                    for word in stored.values_mut() {
+                        if matches!(word, Some(Val::Float(from, ..)) if *from == k) {
+                            *word = None;
+                        }
+                    }
+                    regs.retain(|_, v| !matches!(v, Val::Float(from, ..) if *from == k));
                     stored.insert(k, if i.op == "sw" { self.value(regs, &a[0]) } else { None });
                 }
             }
@@ -229,8 +246,14 @@ impl Listing {
         if a.is_empty() || i.op.starts_with('b') || i.op == "j" || matches!(i.op.as_str(), "sb" | "sh" | "sd" | "sdc1" | "jr") {
             return;
         }
+        if i.op == "mtc1" && a.len() == 2 {
+            regs.remove(&a[1]);
+            return;
+        }
         let new = if let Some(s) = copy(i) {
             self.value(regs, &s)
+        } else if let Some(v) = self.converted(i, regs) {
+            Some(v)
         } else {
             match (i.op.as_str(), a.len()) {
                 ("addiu", 3) => match (a[1].as_str(), number(&a[2]), low(&a[2])) {
@@ -265,6 +288,34 @@ impl Listing {
             Some(v) => regs.insert(a[0].clone(), v),
             None => regs.remove(&a[0]),
         };
+    }
+
+    /// A step of `lwc1; neg.s; trunc.w.s; mfc1; sll 16; sra 16`: a float local passed as a halfword.
+    fn converted(&self, i: &Ins, regs: &Regs) -> Option<Val> {
+        let a = &i.args;
+        let from = |k: usize| a.get(k).and_then(|r| regs.get(r)).cloned();
+        match (i.op.as_str(), a.len()) {
+            ("lwc1", 2) => {
+                let (k, b) = place(&a[1])?;
+                let k = number(&k).filter(|&k| b == "$sp" && k < self.frame)?;
+                Some(Val::Float(k, false, Stage::Loaded))
+            }
+            ("neg.s", 2) => match from(1)? {
+                Val::Float(k, neg, Stage::Loaded) => Some(Val::Float(k, !neg, Stage::Loaded)),
+                _ => None,
+            },
+            ("trunc.w.s", 2) => match from(1)? {
+                Val::Float(k, neg, Stage::Loaded) => Some(Val::Float(k, neg, Stage::Truncated)),
+                _ => None,
+            },
+            ("mfc1", 2) => from(1),
+            ("sll" | "sra", 3) if number(&a[2]) == Some(16) => match (i.op.as_str(), from(1)?) {
+                ("sll", Val::Float(k, neg, Stage::Truncated)) => Some(Val::Float(k, neg, Stage::Shifted)),
+                ("sra", Val::Float(k, neg, Stage::Shifted)) => Some(Val::Float(k, neg, Stage::Halfword)),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// The head of the straight code that ends at `at`: the last label before it, or the code after a jump.
@@ -404,6 +455,18 @@ fn named(value: &Val, l: &Listing, vars: &BTreeMap<String, (String, bool)>, para
             Some((if array { n } else { format!("&{n}") }, format!("{ty} *")))
         }
         Val::Number(k) => Some((if (0..10).contains(k) || *k < 0 { k.to_string() } else { format!("0x{k:X}") }, "s32".into())),
+        Val::Float(k, neg, stage) => {
+            let (n, (ty, array)) = slot(*k)?;
+            if array || !matches!(ty.as_str(), "f32" | "float") {
+                return None;
+            }
+            let sign = if *neg { "-" } else { "" };
+            match stage {
+                Stage::Truncated => Some((format!("(s32) {sign}{n}"), "s32".into())),
+                Stage::Halfword => Some((format!("(s16) (s32) {sign}{n}"), "s16".into())),
+                _ => None,
+            }
+        }
         Val::Symbol(s, 0) => Some((format!("&{s}"), "void *".into())),
         Val::Symbol(s, k) => Some((format!("(u8 *) &{s} + 0x{k:X}"), "void *".into())),
         Val::Word(op, s, k) => {
@@ -848,6 +911,17 @@ mod tests {
         assert!(two[0].contains("return var_a3;"), "{}", two[0]);
         let kept = run(&CASES.replace("return var_a3;", "return *(&D_20 + var_a3);"), &cases_asm());
         assert!(!kept.is_empty() && kept.iter().all(|t| !t.contains("Rec_g_first")), "{kept:?}");
+    }
+
+    #[test]
+    fn a_float_local_converted_on_the_way() {
+        let source = "s32 g(s32, s32, s32, s32);\nvoid f(s32 arg0) {\n    f32 sp28;\n\n    if (arg0 == 5) {\n        g(1, 1, 2, 3);\n    } else {\n        g(2, 1, 2, 3);\n    }\n}\n";
+        let asm = "glabel f\n    addiu $sp, $sp, -0x40\n    addiu $v0, $zero, 0x5\n    bne $a0, $v0, .L2\n     nop\n    lwc1 $f2, 0x28($sp)\n    neg.s $f2, $f2\n    trunc.w.s $f0, $f2\n    mfc1 $v0, $f0\n    sll $v0, $v0, 16\n    sra $v0, $v0, 16\n    addiu $a0, $zero, 0x1\n    j .L3\n     sw $v0, 0x10($sp)\n.L2:\n    lwc1 $f0, 0x28($sp)\n    trunc.w.s $f0, $f0\n    mfc1 $v0, $f0\n    addiu $a0, $zero, 0x2\n    sw $v0, 0x10($sp)\n.L3:\n    jal g\n     nop\n    jr $ra\n     addiu $sp, $sp, 0x40\n";
+        let out = run(source, asm).join("");
+        assert!(out.contains("(s16) (s32) -sp28)") && out.contains("(s32) sp28)"), "{out}");
+        // the slot is written after it was read: its name no longer holds the word
+        let changed = asm.replace("    addiu $a0, $zero, 0x1\n", "    swc1 $f4, 0x28($sp)\n");
+        assert!(!run(source, &changed).join("").contains("-sp28"));
     }
 
     #[test]
