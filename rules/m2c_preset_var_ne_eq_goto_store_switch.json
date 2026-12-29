@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_preset_var_ne_eq_goto_store_switch",
+  "description": "KMC GCC 2.7.2: m2c's draft for a two-case switch with a default where each arm stores a constant to the same field or variable and cross-jumping merged the non-zero stores: `var = K1; if (x != A) { if (x == B) { LHS = K2; } else { var = K3; goto L; } } else { L: LHS = var; }`, rewritten as `switch (x) { case A: LHS = K1; break; case B: LHS = K2; break; default: LHS = K3; break; }` with the now-unused `var` dropped. Case: tarzan `spawnTrackPathActor` (96 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1310 -> 950 on the way to 0.",
+  "families": [
+    "m2c_preset_var_ne_eq_goto_store_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    },
+    {
+      "asm_has": [
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<var>var_\\w+)[ \\t]*=[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*!=[ \\t]*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*==[ \\t]*(?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<lhs>[^;{}\\n=]+?)[ \\t]*=[ \\t]*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=var)[ \\t]*=[ \\t]*(?P<k3>-?(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<lab>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=lab):[ \\t]*\\n[ \\t]*(?P=lhs)[ \\t]*=[ \\t]*(?P=var);[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^beq (?P<s>\\$\\w+), \\$\\w+, \\S+\\naddiu (?P<r>\\$\\w+), \\$zero, (?:0x)?0*{b}\\nbeql (?P=s), (?P=r), \\S+\\n\\S+ [^\\n]+\\naddiu (?P=r), \\$zero, [^\\n]+"
+        }
+      ],
+      "drop_unused": [
+        "var"
+      ],
+      "replace": "{lead}switch ({x}) {\n{lead}    case {a}:\n{lead}        {lhs} = {k1};\n{lead}        break;\n{lead}    case {b}:\n{lead}        {lhs} = {k2};\n{lead}        break;\n{lead}    default:\n{lead}        {lhs} = {k3};\n{lead}        break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_preset_var_ne_eq_goto_store_switch"
+  }
+}
