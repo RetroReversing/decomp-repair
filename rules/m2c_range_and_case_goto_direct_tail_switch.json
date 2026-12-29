@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_range_and_case_goto_direct_tail_switch",
+  "description": "m2c's outer-guarded two-branch range-and-case ladder sharing a `goto` tail that assigns a global, saves it into a second global, and calls a function pointer with a bogus self-argument (`if (!(F & M) && (E != 0)) { if ((s32) E >= 3) { if (E != HI) { return R0; } if (G == 0) { fn = F2; v = K2; goto LJ; } goto LE; } if (COND) { if (G == 0) { fn = F1; v = K1; LJ: cur = v; prev = cur; fn(fn); return R1; } goto LE; } return R0; } LE: return R0;`), rewritten as `if (!(F & M)) { switch (E) { case 1: case 2: if (COND && (G == 0)) { prev = cur; cur = K1; ((void (*)(void))F1)(); return R1; } break; case HI: if (G == 0) { prev = cur; cur = K2; ((void (*)(void))F2)(); return R1; } break; } } return R0;`. Also un-merges the shared tail and flips `cur = v; prev = cur;` to `prev = cur; cur = K;` (confirmed via target assembly load of `cur` before `jalr` and store of `prev` in its delay slot). Case: an N64 platformer's 57-instruction mode-entry helper (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft `2470 -> 0` in one step (switching alone: `2050`; store order + self-arg alone: `1810`; switch + store order + self-arg keeping goto tail: `1385`).",
+  "families": [
+    "m2c_range_and_case_goto_direct_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq",
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*!\\((?P<guard>[^;{}\\n]+?)\\)[ \\t]*&&[ \\t]*\\((?P<e>@IDENT@)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if[ \\t]*\\([ \\t]*(?:\\(s32\\)[ \\t]*)?(?P=e)[ \\t]*>=[ \\t]*3[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if[ \\t]*\\([ \\t]*(?P=e)[ \\t]*!=[ \\t]*(?P<hi>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]+return[ \\t]+(?P<r0>[^;{}\\n]+);[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P=l3)if[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]+(?P<fnv>@IDENT@)[ \\t]*=[ \\t]*(?P<f2>@IDENT@);[ \\t]*\\n[ \\t]+(?P<tv>@IDENT@)[ \\t]*=[ \\t]*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]+goto[ \\t]+(?P<lj>@IDENT@);[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P=l3)goto[ \\t]+(?P<le>@IDENT@);[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=l2)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P=l3)if[ \\t]*\\([ \\t]*(?P=g)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]+(?P=fnv)[ \\t]*=[ \\t]*(?P<f1>@IDENT@);[ \\t]*\\n[ \\t]+(?P=tv)[ \\t]*=[ \\t]*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+));[ \\t]*\\n(?P=lj):[ \\t]*\\n[ \\t]+(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=tv);[ \\t]*\\n[ \\t]+(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P=cur);[ \\t]*\\n[ \\t]+(?P=fnv)[ \\t]*\\([ \\t]*(?P=fnv)[ \\t]*\\);[ \\t]*\\n[ \\t]+return[ \\t]+(?P<r1>[^;{}\\n]+);[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P=l3)goto[ \\t]+(?P=le);[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=l2)return[ \\t]+(?P=r0);[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=le):[ \\t]*\\n[ \\t]*return[ \\t]+(?P=r0);(?![\\s\\S]*\\bgoto[ \\t]+(?P=lj)\\b)(?![\\s\\S]*\\bgoto[ \\t]+(?P=le)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "prev",
+              "tv",
+              "fnv"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?:lhu|lh|lbu|lb|lw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\({cur}\\)\\(\\$[^)\\n]+\\)[\\s\\S]*?jalr[ \\t]+\\$[^\\n]+\\n[ \\t]*(?:sh|sb|sw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\({prev}\\)\\("
+        }
+      ],
+      "replace": "{lead}if (!({guard})) {\n{l2}switch ({e}) {\n{l2}case 1:\n{l2}case 2:\n{l3}if (({cond}) && ({g} == 0)) {\n{l3}    {prev} = {cur};\n{l3}    {cur} = {k1};\n{l3}    ((void (*)(void)){f1})();\n{l3}    return {r1};\n{l3}}\n{l3}break;\n{l2}case {hi}:\n{l3}if ({g} == 0) {\n{l3}    {prev} = {cur};\n{l3}    {cur} = {k2};\n{l3}    ((void (*)(void)){f2})();\n{l3}    return {r1};\n{l3}}\n{l3}break;\n{l2}}\n{lead}}\n{lead}return {r0};"
+    }
+  ],
+  "children": {
+    "all": "m2c_range_and_case_goto_direct_tail_switch"
+  }
+}
