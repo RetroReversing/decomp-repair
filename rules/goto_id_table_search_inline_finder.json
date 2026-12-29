@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "goto_id_table_search_inline_finder",
+  "description": "A first-match search of a table of 8-byte {s16 id; s32 value} entries ending at an id of 0 or less, written out in the caller with `goto`s and a copy of the cursor (`if (*t > 0) { c = t; while (1) { p = c; if (p[0] == n) { v = *(s32 *) (p + 2); goto done; } if (p[4] <= 0) { v = -1; goto done; } c = p + 4; } } else { v = -1; } done:`), written as a `static __inline__` finder with an indexed loop and `v = finder(t, n);`. SN GCC 2.8.1 -O2 orders the cursor copy after the key's sign extension only this way. Case: a 61-instruction N64 South Park function, 60 -> 0.",
+  "families": [
+    "goto_id_table_search_inline_finder"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if\\s*\\(\\s*\\(?\\s*\\*\\s*(?P<t>@IDENT@)\\s*\\)?\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<c>@IDENT@)\\s*=\\s*(?P=t)\\s*;\\s*while\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*(?:do\\s*\\{\\s*)?(?P<p>@IDENT@)\\s*=\\s*(?P=c)\\s*;(?:\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)?\\s*if\\s*\\(\\s*(?P=p)\\[0\\]\\s*==\\s*(?P<n>@IDENT@)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*\\*\\s*\\(\\s*\\(\\s*s32\\s*\\*\\s*\\)\\s*\\(\\s*(?P=p)\\s*\\+\\s*2\\s*\\)\\s*\\)\\s*;\\s*goto\\s+(?P<g>@IDENT@)\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=p)\\[4\\]\\s*<=\\s*0\\s*\\)\\s*\\{\\s*(?P=v)\\s*=\\s*-1\\s*;\\s*goto\\s+(?P=g)\\s*;\\s*\\}\\s*(?P=c)\\s*=\\s*(?P=p)\\s*\\+\\s*4\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*-1\\s*;\\s*\\}\\s*(?P=g)\\s*:(?![\\s\\S]*\\b(?:(?P=c)|(?P=p)|(?P=g))\\b)",
+      "replace": "{l}{v} = __repair_find_id({t}, {n});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_find_id\\s*\\(\\s*s16",
+    "text": "static __inline__ s32 __repair_find_id(s16 *p, s16 id)\n{\n    s32 i;\n    for (i = 0; p[i * 4] > 0; i++) {\n        if (p[i * 4] == id) {\n            return *(s32 *) (p + i * 4 + 2);\n        }\n    }\n    return -1;\n}\n"
+  },
+  "children": {
+    "all": "goto_id_table_search_inline_finder"
+  }
+}
