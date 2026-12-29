@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ido_inline_difference_or_zero_helper",
+  "description": "What is left of a limit, `if (E < L) { V = L - E; } else { V = 0; }`, where the target computes the difference into `$v0` (the call result's register) and fills a `beql` with a copy of the else arm's zero, leaving the original behind the `b` (`sltu $at, e, l; beql $at, $zero, J; or $v0, $zero, $zero; b J; subu $v0, l, e; or $v0, $zero, $zero; J:`): the game called a small `static inline` helper that returns the difference or 0, and the inlined `return` keeps the value in `$v0`. Written in place, every spelling (if/else on V or on a fresh local, ternary, stores in the arms) puts the result in another register and as1 hoists the zero above the branch (`move $v1, $zero; ...; beqz $at; nop`), 20-705. The helper is the game's own matched function in the case (func_80086EF0, `return now < *p ? *p - now : 0`). Case: golden-nugget-64 func_800870D8 (ido-7.1 -O2 -mips2 -G 0), m2c's draft 20 -> 0 at once.",
+  "families": [
+    "ido_inline_difference_or_zero_helper"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "sltu",
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<e>@IDENT@)\\s*<\\s*(?P<l>@IDENT@)\\s*\\)\\s*\\{\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=l)\\s*-\\s*(?P=e)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v)\\s*=\\s*0U?\\s*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^sltu \\$at, (?P<a>\\$\\w+), (?P<b>\\$\\w+)\\nbeql \\$at, \\$zero, [^\\n]+\\nor \\$v0, \\$zero, \\$zero\\nb [^\\n]+\\nsubu \\$v0, (?P=b), (?P=a)\\n(?:[^\\n]*:\\n)?or \\$v0, \\$zero, \\$zero$"
+        }
+      ],
+      "replace": "{lead}{v} = difference_or_zero({l}, {e});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bdifference_or_zero\\s*\\(\\s*u32",
+    "text": "static __inline u32 difference_or_zero(u32 limit, u32 value) {\n    if (value < limit) {\n        return limit - value;\n    }\n    return 0;\n}\n"
+  },
+  "children": {
+    "all": "ido_inline_difference_or_zero_helper"
+  }
+}
