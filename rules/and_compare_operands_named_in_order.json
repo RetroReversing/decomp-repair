@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "and_compare_operands_named_in_order",
+  "families": ["and_compare_operands_named_in_order"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>@INTEGER@)[ \\t]+(?P<hi>@IDENT@)[ \\t]*=[ \\t]*(?P<sum>[^;{}]+);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*(?P<op>>=|>)[ \\t]*(?P<a>\\(u32\\)[ \\t]*@IDENT@[ \\t]*\\+[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*&&[ \\t]*(?P=hi)(?P<rest>[ \\t]*(?:>=|>)[ \\t]*@IDENT@)[ \\t]*\\)",
+      "replace": "{lead}u32 __lo = {a};\n{lead}{type} {hi} = {sum};\n{lead}if ({x} {op} __lo && {hi}{rest})"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*(?P<op>>=|>)[ \\t]*(?P<a>\\(u32\\)[ \\t]*@IDENT@[ \\t]*\\+[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+))[ \\t]*&&[ \\t]*(?P<b>@IDENT@->@IDENT@[ \\t]*\\+[ \\t]*@IDENT@->@IDENT@)[ \\t]*(?P<op2>>=|>)[ \\t]*(?P<y>@IDENT@)[ \\t]*\\)",
+      "replace": "{lead}__lo = {a};\n{lead}__hi = {b};\n{lead}if ({x} {op} __lo && __hi {op2} {y})",
+      "declare": "u32 __lo, __hi;"
+    }
+  ],
+  "children": {"all": "and_compare_operands_named_in_order"}
+}
