@@ -1,6 +1,10 @@
 //! entry_parameter_copy_repairs.py: a scalar parameter copied into a local at the top of the function (and the same
 //! copy followed by `NAME_in = 0;`). `variants(source, name)` returns `[(family, new_source)]`; `None`: Python raises
 //! (a function with no closing brace for `clean.rfind`), which the dispatch hands back (`ni`).
+//!
+//! A parameter the body steps is also copied by a declaration of its own, at each place among the initialised ones:
+//! `u32 n = 0; const char *fmt = fmt_in; s32 ret = 0;`. The prologue's move of the argument register stands where the
+//! declaration does. Case: a SN GCC 2.8.1 N64 `vfprintf`, 230 -> 0.
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{group, re, re_m, slice, Edit};
 use super::wave3_m_util::strip;
@@ -183,6 +187,49 @@ fn pair_copies(source: &[char], part: &View, chosen: &[(usize, Text, Text)]) -> 
     out
 }
 
+/// The places before and after each initialised declaration of the body's head.
+fn among_initialised(clean: &[char], opening: usize, end: usize) -> Vec<usize> {
+    let top = after_declarations(clean, opening + 1, end);
+    let one = re(r"[^;{}]*(?:\{[^{}]*\}[^;{}]*)?;");
+    let (mut at, mut places) = (opening + 1, vec![]);
+    while let Some(m) = one.match_at(slice(clean, at, top), 0) {
+        let next = at + m[1].unwrap();
+        if clean[at..next].contains(&'=') {
+            places.push(at);
+            places.push(next);
+        }
+        at = next;
+    }
+    places.dedup();
+    places
+}
+
+/// `TYPE p = p_in;` at each of those places, for a parameter the body steps.
+fn declared_copies(source: &[char], part: &View, end: usize, wh: usize, param: &[char], kind: &[char]) -> Vec<(String, Text)> {
+    let (clean, p) = (&part.clean, st(param));
+    let stepped = re(&format!(r"(?<![\w.>]){p}\s*(?:\+\+|--|[-+]=|=\s*{p}\s*[-+])|(?:\+\+|--)\s*{p}\b"));
+    if stepped.search(part.body(), 0).is_none() {
+        return vec![];
+    }
+    let renamed = cs(&format!("{p}_in"));
+    among_initialised(clean, part.opening, end)
+        .into_iter()
+        .map(|place| {
+            let mut edits: Vec<Edit> = vec![(wh, wh + param.len(), renamed.clone())];
+            edits.push((place, place, cs(&format!("\n    {} {p} = {p}_in;", st(kind)))));
+            // an initialiser above the copy reads the parameter itself
+            edits.extend(
+                re(&format!(r"(?<![\w.>]){p}\b"))
+                    .find_all(slice(clean, part.opening + 1, place))
+                    .iter()
+                    .map(|h| (part.opening + 1 + h[0].unwrap(), part.opening + 1 + h[1].unwrap(), renamed.clone())),
+            );
+            edits.sort_by_key(|e| (e.0, e.1));
+            (FAMILY.to_string(), edit(source, &edits))
+        })
+        .collect()
+}
+
 fn interleaved(per: &[Vec<(String, Text)>]) -> Vec<(String, Text)> {
     let longest = per.iter().map(|v| v.len()).max().unwrap_or(0);
     let mut out = vec![];
@@ -207,6 +254,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let places = insertions(&part, end);
     let body = part.body();
     let mut arms: Vec<(String, Text)> = vec![];
+    let mut declared: Vec<Vec<(String, Text)>> = vec![];
     let mut in_registers: Vec<(usize, Text, Text)> = vec![];
     for (position, (wh, param, kind)) in parameters(&part).into_iter().enumerate() {
         let p = st(&param);
@@ -223,6 +271,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         if let Some(child) = in_arm(source, &part, end, &param, wh, &kind) {
             arms.push((FAMILY.to_string(), child));
         }
+        declared.push(declared_copies(source, &part, end, wh, &param, &kind));
         let (mut own, mut own_clobbers) = (vec![], vec![]);
         for &place in &places {
             let seg = slice(clean, part.opening + 1, place);
@@ -252,6 +301,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     out.extend(interleaved(&plain).into_iter().take(PER_FAMILY));
     out.extend(interleaved(&clobbers).into_iter().take(PER_FAMILY));
     out.extend(pair_copies(source, &part, &in_registers));
+    out.extend(interleaved(&declared).into_iter().take(PER_FAMILY));
     Some(out)
 }
 
@@ -287,6 +337,16 @@ mod tests {
         let text: Vec<char> = "\n  u16 a = (u32) n * 4;\n  s32 b;\n  b = a;\n".chars().collect();
         let end = after_declarations(&text, 0, text.len());
         assert_eq!(st(&text[end..]), "\n  b = a;\n");
+    }
+
+    #[test]
+    fn a_stepped_parameter_is_copied_among_the_initialised_declarations() {
+        let src = "s32 f(char *out, const char *fmt) {\n    u32 n = 0;\n    s32 ret = 0;\n    while (*fmt++) {\n        *out = *fmt;\n    }\n    return ret;\n}\n";
+        let got: Vec<String> = variants(&cs(src), &cs("f")).unwrap().iter().map(|x| st(&x.1)).collect();
+        let want = src.replace("const char *fmt)", "const char *fmt_in)").replace("    u32 n = 0;\n", "    u32 n = 0;\n    const char * fmt = fmt_in;\n");
+        assert!(got.iter().any(|t| t.replace("const char *fmt = ", "const char * fmt = ") == want), "{got:?}");
+        // `out` is not stepped
+        assert!(!got.iter().any(|t| t.contains("out = out_in;\n    s32 ret")));
     }
 
     #[test]
