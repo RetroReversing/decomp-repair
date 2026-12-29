@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "default_compare_override_eq_zero_ternary",
+  "description": "An integer local assigned a default comparison and overwritten with another comparison under an `== 0` guard (`near = cur < 0x401; if (*(u8 *)(body + 0x75) == 0) { near = (len - cur) < 0x401; }`), rewritten as a single ternary selection (`near = (*(u8 *)(body + 0x75) != 0) ? (cur < 0x401) : ((len - cur) < 0x401);`). On KMC GCC 2.7.2 -O2, rewriting all such sites in a function together shifts the comparison temporary from `$v1` to `$v0`, matching the target's `slti`/`subu`/`beqz` register choice. Case: tarzan `func_80241194_code_80240000_D1E20` (235 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 290 -> 250 on the pair.",
+  "families": [
+    "default_compare_override_eq_zero_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<e1>[^;\\n{}?]+(?:<=|>=|==|!=|<|>)[^;\\n{}?]+);\\n[ \\t]*if \\((?P<c>[^\\n{};?]+) == 0\\)\\s*\\{\\s*(?P=v) = (?P<e2>[^;\\n{}?]+(?:<=|>=|==|!=|<|>)[^;\\n{}?]+);\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int|s16|u16|u32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e2",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = ({c} != 0) ? ({e1}) : ({e2});"
+    }
+  ],
+  "children": {
+    "all": "default_compare_override_eq_zero_ternary"
+  }
+}
