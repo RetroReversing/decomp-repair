@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "thumb_literal_handle_alias_guarded_do_for",
+  "description": "A loop over the objects of a fixed RAM pointer, drafted with its address in a local and an alias of it (`i = 0; gp = (u8 **)0x03005F78; pg = gp; if (i < **gp) { mask = K; do { .. *gp .. i++; } while (i < **pg); }`), written as a plain `for (i = 0; i < *D_03005F78; i++) { mask = K; .. }` on the global itself (`extern u8 *D_03005F78;`): the address then has one pseudo in a high register that the loop copies back (`mov ip, r1` .. `mov r1, ip`). With it, a second copy of the element pointer `q = obj;` made late in its `if (obj != NULL)` block goes to the block's head, where the compiler keeps it (`mov r8, r3`). Each half alone is worse. GBA object bounce, old_agbcc -O2, 78 instructions: after thumb_bounce_shared_flip_into_arms 780 -> 0 (agbcc: 780 -> 10).",
+  "families": [
+    "thumb_literal_handle_alias_guarded_do_for"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<i>@IDENT@) = 0;[ \\t]*\\n(?P=l)(?P<g>@IDENT@) = \\((?P<ty>[us](?:8|16|32)) \\*\\*\\)[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6});[ \\t]*\\n(?P=l)(?P<h>@IDENT@) = (?P=g);[ \\t]*\\n(?P=l)if \\((?P=i) < \\*\\*(?P=g)\\) \\{[ \\t]*\\n(?P<pre>(?:[ \\t]*@IDENT@ = [0-9A-Fa-fx]+;[ \\t]*\\n)?)[ \\t]*do \\{[ \\t]*\\n",
+      "replace": "{l}for ({i} = 0; {i} < *D_{=hex(a):08X}; {i}++) {\n{pre}",
+      "declare_above": "extern {ty} *D_{=hex(a):08X};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\*{g}\\b",
+          "replace": "D_{=hex(a):08X}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "g",
+        "h"
+      ],
+      "drop_unused": [
+        "g",
+        "h"
+      ],
+      "required": true
+    },
+    {
+      "match": "^[ \\t]*@SAME:i@\\+\\+;[ \\t]*\\n[ \\t]*\\} while \\(@SAME:i@ < \\*\\*@SAME:h@\\);[ \\t]*\\n(?P<l>[ \\t]*)\\}",
+      "replace": "{l}}",
+      "required": true
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<o>@IDENT@) != NULL\\) \\{[ \\t]*\\n(?P<mid>[\\s\\S]*?)[ \\t]*(?P<q>@IDENT@) = (?P=o);[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{q}"
+          }
+        }
+      ],
+      "replace": "{l}if ({o} != NULL) {\n{l}    {q} = {o};\n{mid}",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "thumb_literal_handle_alias_guarded_do_for"
+  }
+}
