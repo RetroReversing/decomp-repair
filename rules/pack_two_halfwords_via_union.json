@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "pack_two_halfwords_via_union",
+  "description": "When GCC 2.7.2 packs two halfword reads (`(hi << 16) | lo` or `lo | (hi << 16)`) into a callee-saved register (`sll $sN, ..., 16; or $sN, $sN, ...`) even though no call follows, writing the pair through a local big-endian `union { s32 w; struct { s16 hi; s16 lo; } h; }` matches the callee-saved allocation and keeps combine from collapsing `(w >> 16) << 8` into `sra 8`. Case: a 83-instruction game function (gcc-2.7.2-kmc -O2): 1392 -> 545 with no `-fno-expensive-optimizations` needed (then 95).",
+  "families": [
+    "pack_two_halfwords_via_union"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*\\((?P<hi>[^;]+?)[ \\t]*<<[ \\t]*(?:16|0x10)\\)[ \\t]*\\|[ \\t]*(?P<lo>[^;]+?)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$s[0-7]), \\$\\w+, 16\\nor (?P=r), (?P=r), \\$\\w+$"
+        }
+      ],
+      "declare": "union { s32 w; struct { s16 hi; s16 lo; } h; } __pack_{var};",
+      "replace": "{lead}__pack_{var}.h.hi = {hi:strip};\n{lead}__pack_{var}.h.lo = {lo:strip};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){var}\\b",
+          "replace": "__pack_{var}.w"
+        }
+      ],
+      "drop_unused": [
+        "var"
+      ],
+      "must_vanish": [
+        "var"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<lo>[^;|]+?)[ \\t]*\\|[ \\t]*\\((?P<hi>[^;]+?)[ \\t]*<<[ \\t]*(?:16|0x10)\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "var",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sll (?P<r>\\$s[0-7]), \\$\\w+, 16\\nor (?P=r), (?P=r), \\$\\w+$"
+        }
+      ],
+      "declare": "union { s32 w; struct { s16 hi; s16 lo; } h; } __pack_{var};",
+      "replace": "{lead}__pack_{var}.h.hi = {hi:strip};\n{lead}__pack_{var}.h.lo = {lo:strip};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){var}\\b",
+          "replace": "__pack_{var}.w"
+        }
+      ],
+      "drop_unused": [
+        "var"
+      ],
+      "must_vanish": [
+        "var"
+      ]
+    }
+  ],
+  "children": {
+    "all": "pack_two_halfwords_via_union"
+  }
+}
