@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "call_tail_into_last_if_block",
+  "description": "A function ending `if (..) { BODY } a(x); b(y); }` with the closing calls also copied to the end of the block, followed by `return;`: the source had the calls on both paths, the scheduler lifted one path's first argument set-up above its last store, and cross-jumping then shared only the rest (`j` into the middle of the other path's argument set-up, `sra` in its delay slot). Case: south-park-chef-s-l updateVoiceEnvelope (132 insns, sn-n64-281 -G0 -mips3 -O2): 760 -> 0.",
+  "families": [
+    "call_tail_into_last_if_block_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 81,
+  "sites": [
+    {
+      "match": "(?P<l>\\n[ \\t]*)\\}[ \\t]*(?P<tail>\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<end>\\s*(?:\\}\\s*)?$)",
+      "replace": "{tail}{l}    return;{l}}{tail}{end}"
+    },
+    {
+      "match": "(?P<l>\\n[ \\t]*)\\}[ \\t]*(?P<tail>\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<end>\\s*(?:\\}\\s*)?$)",
+      "replace": "{tail}{l}    return;{l}}{tail}{end}"
+    },
+    {
+      "match": "(?P<l>\\n[ \\t]*)\\}[ \\t]*(?P<tail>\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<end>\\s*(?:\\}\\s*)?$)",
+      "replace": "{tail}{l}    return;{l}}{tail}{end}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "call_tail_into_last_if_block_one",
+      "when_sites_over": 0,
+      "max": 3
+    }
+  }
+}
