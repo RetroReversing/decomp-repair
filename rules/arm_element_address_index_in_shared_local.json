@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_element_address_index_in_shared_local",
+  "description": "One element's address taken in both arms of an `if`/`else`, `if (c) { T *q = &E[a * b]; .. } else { return &E[a * b]; }`, with the index in a local set before the test: `{ u32 __first = a * b; if (c) { T *q = &E[__first]; .. } else { return &E[__first]; } }`. The target multiplies once before the branch and forms each arm's address in the arm; written twice, each arm has its own `mult`. The whole address in the local is not the same code (1005). Case: an N64 racing game's joint matrix builder (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 295 instructions): 1250 -> 0.",
+  "families": [
+    "arm_element_address_index_in_shared_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "if[ \\t]*(?P<c>@PARENS@)\\s*\\{(?P<pre>\\s*(?:@IDENT@[ \\t]*\\*[ \\t]*)?@IDENT@[ \\t]*=[ \\t]*)&(?P<e>[\\w.>-]+)\\[(?P<i>[^\\[\\];{}()]*\\*[^\\[\\];{}()]*)\\];(?P<body>@BODY@)\\}\\s*else\\s*\\{\\s*return[ \\t]+&(?P=e)\\[(?P=i)\\];\\s*\\}",
+      "replace": "{\n            u32 __first = {i:strip};\n\n            if {c} {{pre}&{e}[__first];{body}} else {\n                return &{e}[__first];\n            }\n        }"
+    }
+  ],
+  "children": {
+    "all": "arm_element_address_index_in_shared_local"
+  }
+}

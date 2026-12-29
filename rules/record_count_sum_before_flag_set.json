@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "record_count_sum_before_flag_set",
+  "description": "A size grown by another record's count right after a flag is set, `p->flags |= K; size += q->count * N;`, with the sum first. The store through p ends the load of the count after it; with the sum first the target's `lhu` stands between the flag word's `lui` and its `or`. The library's statement swaps leave the pair alone, since they can't prove p and q apart: the two members must have different names and the pointers must be different ones, and the judge decides. Case: an N64 racing game's model instance allocator (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 150 instructions): 225 -> 0, and 230 -> 5 from its first typed compile.",
+  "families": [
+    "record_count_sum_before_flag_set"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<set>[ \\t]*(?P<p>@IDENT@)->(?P<f>@IDENT@)[ \\t]*\\|=[ \\t]*\\w+[ \\t]*;)[ \\t]*\\n(?P<sum>[ \\t]*(?P<v>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<q>@IDENT@)->(?P<m>@IDENT@)[ \\t]*(?:\\*|<<)[^;{}\\n]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "f"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p",
+              "q"
+            ]
+          }
+        }
+      ],
+      "replace": "{sum}\n{set}"
+    }
+  ],
+  "children": {
+    "all": "record_count_sum_before_flag_set"
+  }
+}
