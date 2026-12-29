@@ -4,7 +4,8 @@
 //! GCC 2.7.2 computes an inlined call's arguments before the body, so a memory read passed as an argument happens before
 //! the helper's first store; the source that the target came from had it where the parameter is used. Writing the
 //! argument there moves the read past the helper's earlier stores, so it is offered for a read at an offset from a symbol only
-//! when nothing but stores to other named globals comes before it and the target shows such a read and store apart, or
+//! when nothing but stores to other named globals comes before it, the target makes each of them after that read and
+//! its words put each outside the four bytes read, or
 //! for an argument that no
 //! store can change (a literal, or a local whose address is never taken). Case: KMC GCC 2.7.2 `-O2`, 40 -> 0.
 use super::integer_repair_support::{edit, view, IDENT};
@@ -56,11 +57,26 @@ fn split(text: &str, at: char) -> Vec<String> {
     parts.into_iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()
 }
 
-/// Whether the target loads a word from one symbol, stores to another symbol, and then stores that word at offset
-/// `at`: the two are different addresses, so the order of the read and the store makes no difference. By registers and
-/// offsets, not the names in the C: a listing keeps the old names of renamed symbols.
-fn read_and_global_store_are_apart(asm: &str, at: u64) -> bool {
-    let code: Vec<&str> = asm.lines().map(|l| l.rsplit_once("*/").map_or(l, |(_, code)| code).trim()).collect();
+/// The address `line`'s `%lo(symbol)` operand names, from the listing's own words: the low half is in that line's
+/// word, the high half in the nearest `lui %hi(symbol)` before it. `None` without the words.
+fn address(code: &[&str], at: usize, symbol: &str) -> Option<i64> {
+    let immediate = |line: &str| {
+        let word = all(r"/\*\s*[0-9A-Fa-f]+\s+[0-9A-Fa-f]{8}\s+([0-9A-Fa-f]{8})\s*\*/", line, 1).pop()?;
+        u32::from_str_radix(&word, 16).ok().map(|w| (w & 0xFFFF) as i64)
+    };
+    let high = format!(r"\blui\s+\$\w+,\s*%hi\({}\)", symbol.replace('+', r"\+"));
+    let upper = (0..at).rev().find(|&j| found(&high, code[j]))?;
+    let low = immediate(code[at])?;
+    Some((immediate(code[upper])? << 16) + low - if low >= 0x8000 { 0x10000 } else { 0 })
+}
+
+/// Whether the target loads a word from a symbol, then writes each of `globals`, then stores that word at offset `at`,
+/// and none of those writes (their width is the store's own) touches the four bytes read. Two names can be one address
+/// (a split symbol inside a record), so the addresses come from the listing's words. `globals` are the names the C
+/// uses, which the listing has too (the app writes them there, repair_asm).
+fn read_and_global_stores_are_apart(asm: &str, at: u64, globals: &[String]) -> bool {
+    let raw: Vec<&str> = asm.lines().collect();
+    let code: Vec<&str> = raw.iter().map(|l| l.rsplit_once("*/").map_or(*l, |(_, code)| code).trim()).collect();
     code.iter().enumerate().any(|(i, line)| {
         let Some(stored) = all(r"^sw\s+(\$\w+),\s*(?:0x[0-9A-Fa-f]+|\d+)\(\$\w+\)$", line, 1).pop() else { return false };
         if all(r",\s*(0x[0-9A-Fa-f]+|\d+)\(", line, 1).pop().and_then(|n| number(&n)) != Some(at) {
@@ -69,7 +85,15 @@ fn read_and_global_store_are_apart(asm: &str, at: u64) -> bool {
         let load = format!(r"^lw\s+\{stored},\s*%lo\(");
         let Some(j) = (i.saturating_sub(8)..i).rev().find(|&j| found(&load, code[j])) else { return false };
         let Some(read) = all(r"%lo\(([^)]*)\)", code[j], 1).pop() else { return false };
-        (j + 1..i).any(|k| all(r"^(?:sb|sh|sw)\s+\$\w+,\s*%lo\(([^)]*)\)", code[k], 1).pop().is_some_and(|w| w != read))
+        let Some(read) = address(&raw, j, &read) else { return false };
+        globals.iter().all(|global| {
+            (j + 1..i).any(|k| {
+                let store = format!(r"^s([bhw])\s+\$\w+,\s*%lo\({}\)", global);
+                let Some(width) = all(&store, code[k], 1).pop() else { return false };
+                let width = match width.as_str() { "b" => 1, "h" => 2, _ => 4 };
+                address(&raw, k, global).is_some_and(|write| write + width <= read || read + 4 <= write)
+            })
+        })
     })
 }
 
@@ -162,13 +186,16 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
                     return false;
                 }
                 // only stores of fixed values to other named globals run before the read now, and the target shows it apart
+                let mut globals = vec![];
                 let apart = statements[..user].iter().all(|s| {
                     let store = all(r"^([A-Za-z_]\w*)\s*=\s*(\w+)$", s, 1).pop();
                     let value = all(r"^([A-Za-z_]\w*)\s*=\s*(\w+)$", s, 2).pop();
-                    store.is_some_and(|g| g != *symbol) && value.is_some_and(|v| fixed(&v, &caller) || params.iter().any(|(_, p)| *p == v))
+                    let ok = store.as_ref().is_some_and(|g| g != symbol) && value.is_some_and(|v| fixed(&v, &caller) || params.iter().any(|(_, p)| *p == v));
+                    globals.extend(store);
+                    ok
                 });
                 let at = all(&format!(r"^M2C_FIELD\([^;]*,\s*(0x[0-9A-Fa-f]+|\d+)\)\s*=\s*{param}$"), &statements[user], 1).pop().and_then(|n| number(&n));
-                apart && !found(r"\b(?!M2C_FIELD\b)[A-Za-z_]\w*\s*\(", &statements[user]) && at.is_some_and(|at| read_and_global_store_are_apart(&listing, at))
+                apart && !found(r"\b(?!M2C_FIELD\b)[A-Za-z_]\w*\s*\(", &statements[user]) && at.is_some_and(|at| read_and_global_stores_are_apart(&listing, at, &globals))
             });
             if !safe {
                 continue;
@@ -215,7 +242,12 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 mod tests {
     use super::*;
 
-    const ASM: &str = "lw $a0, %lo(D_2)($a0)\nsh $v0, %lo(D_1)($at)\nsw $a0, 0xC($v1)\n";
+    /// A listing whose read is at 0x802385F4 and whose write of `gId` is at `write`.
+    fn listing(write: u32) -> String {
+        let (high, low) = ((write + 0x8000) >> 16, write & 0xFFFF);
+        format!("/* 0 80235B84 3C048024 */ lui $a0, %hi(D_2)\n/* 4 80235B88 8C8485F4 */ lw $a0, %lo(D_2)($a0)\n\
+/* 8 80235B8C 3C01{high:04X} */ lui $at, %hi(gId)\n/* C 80235B90 A422{low:04X} */ sh $v0, %lo(gId)($at)\n/* 10 80235B94 AC64000C */ sw $a0, 0xC($v1)\n")
+    }
     const HEAD: &str = "static inline void set(s16 id, s32 script) {\n    gId = id;\n    M2C_FIELD(gScript, s32 *, 0xC) = script;\n    step();\n}\n\n";
 
     fn kids(body: &str, asm: &str) -> Vec<String> {
@@ -225,13 +257,17 @@ mod tests {
     #[test]
     fn the_read_moves_to_its_use_only_where_the_target_reads_after_the_store() {
         let body = "void f(void) {\n    set(0x1A, M2C_FIELD(&gTable, s32 *, 0x68));\n}\n";
-        let k = kids(body, ASM);
+        let asm = &listing(0x801921C4);
+        let k = kids(body, asm);
         assert_eq!(k.len(), 1, "{k:?}");
         assert!(k[0].ends_with("void f(void) {\n    {\n        gId = 0x1A;\n        M2C_FIELD(gScript, s32 *, 0xC) = M2C_FIELD(&gTable, s32 *, 0x68);\n        step();\n    }\n}\n"), "{}", k[0]);
-        // nothing shows the read and the store apart
-        assert!(kids(body, "lw $a0, %lo(D_2)($a0)\nsh $v0, %lo(D_2)($at)\nsw $a0, 0xC($v1)\n").is_empty());
+        // the write is inside the word read, or ends where it starts, or nothing gives an address
+        assert!(kids(body, &listing(0x802385F4)).is_empty());
+        assert!(kids(body, &listing(0x802385F6)).is_empty());
+        assert_eq!(kids(body, &listing(0x802385F2)).len(), 1);
+        assert!(kids(body, "lw $a0, %lo(D_2)($a0)\nsh $v0, %lo(gId)($at)\nsw $a0, 0xC($v1)\n").is_empty());
         // an argument that runs something stays with the call
-        assert!(kids("void f(void) {\n    set(0x1A, next());\n}\n", ASM).is_empty());
+        assert!(kids("void f(void) {\n    set(0x1A, next());\n}\n", asm).is_empty());
     }
 
     #[test]
