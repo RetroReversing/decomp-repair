@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "chained_same_source_member_stores",
+  "description": "Two consecutive stores of the same record field into two distinct sibling fields of that same record (`p->d1 = p->src; p->d2 = p->src;`, including cast forms `((T *)G)->d1 = ((T *)G)->src;`), collapsed into a chained assignment preserving store order (`p->d2 = p->d1 = p->src;`). Because the first store may alias the pointer or source field, GCC 2.7.2 KMC otherwise reloads `src` into a second temporary register; chaining forces a single load reused for both stores. Case: Tarzan `func_80237838_code_80232018_B42F8` (327 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), `mB0 = mA8; mAC = mA8;` -> `mAC = mB0 = mA8;`: 270 -> 25 (35 reversed), then dropping the spurious `playerNode` argument to 0-arg `playSfxWithCooldown` -> 0.",
+  "families": [
+    "chained_same_source_member_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 171,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<base>(?:\\(\\s*\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\)|\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@|@IDENT@))->(?P<d1>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P<src>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=base)->(?P<d2>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P=src)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d1",
+            "from": [
+              "d2",
+              "src"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d2",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{base}->{d2} = {base}->{d1} = {base}->{src};"
+    }
+  ],
+  "children": {
+    "all": "chained_same_source_member_stores",
+    "each": {
+      "family": "chained_same_source_member_stores",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
