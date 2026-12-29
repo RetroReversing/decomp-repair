@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_two_range_ladder_sink_tail_switch",
+  "description": "Rewrites m2c's signed two-range compare tree with a shared `goto` default label and hoisted temp assignment inside `&&`, followed by a shared tail of assignments reading both temps (`if ((s32) E >= A) { if ((s32) E >= B) { if (((s32) E < D) && (t1 = K2, (((s32) E < C) == 0))) { t2 = V2; } else { goto L; } } else { t2 = V1; t1 = K1; } } else { L: t2 = VD; t1 = KD; } DST1 = t1; DST2 = t2; TAIL`), into `switch (E) { case C: case C+1: ...; break; case A: case A+1: ...; break; default: ...; break; }` with the tail stores sunk into every arm and the unused temp locals dropped. Under KMC GCC 2.7.2 -O2, emitting `case C/C+1` before `case A/A+1` restores the target's `bnez` branch-arm layout, and sinking the tail into each arm stops the compiler from hoisting `playerAnimScript`/shared base loads out of the switch arms while keeping `slti` comparisons (instead of `sltiu`). Case: tarzan `queuePlayerAnimTransition` (`func_80236AC8_code_80232018_BF808`, 39 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft `2570 -> 0` in one step (switch keeping tail: `1565`; switch with `A` before `C`: `860`; switch with `C` before `A` and tail sunk: `0`).",
+  "families": [
+    "m2c_two_range_ladder_sink_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "bnez",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?:\\(s32\\)[ \\t]*)?(?P<e>[^;{}\\n()]+?)[ \\t]*>=[ \\t]*(?P<a>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if[ \\t]*\\([ \\t]*(?:\\(s32\\)[ \\t]*)?(?P=e)[ \\t]*>=[ \\t]*(?P<b>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if[ \\t]*\\([ \\t]*\\([ \\t]*(?:\\(s32\\)[ \\t]*)?(?P=e)[ \\t]*<[ \\t]*(?P<d>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*&&[ \\t]*\\([ \\t]*(?P<t1>@IDENT@)[ \\t]*=[ \\t]*(?P<k2>[^,;\\n{}]+?)[ \\t]*,[ \\t]*\\([ \\t]*\\([ \\t]*(?:\\(s32\\)[ \\t]*)?(?P=e)[ \\t]*<[ \\t]*(?P<c>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]+(?P<t2>@IDENT@)[ \\t]*=[ \\t]*(?P<v2>[^;\\n{}]+?)[ \\t]*;[ \\t]*\\n(?P=l3)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]+goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P=l2)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]+(?P=t2)[ \\t]*=[ \\t]*(?P<v1>[^;\\n{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]+(?P=t1)[ \\t]*=[ \\t]*(?P<k1>[^;\\n{}]+?)[ \\t]*;[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=lbl):[ \\t]*\\n[ \\t]+(?P=t2)[ \\t]*=[ \\t]*(?P<vd>[^;\\n{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]+(?P=t1)[ \\t]*=[ \\t]*(?P<kd>[^;\\n{}]+?)[ \\t]*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)(?P<dst1>[^;\\n{}=]+?)[ \\t]*=[ \\t]*(?P=t1);[ \\t]*\\n(?P=lead)(?P<dst2>[^;\\n{}=]+?)[ \\t]*=[ \\t]*(?P=t2);[ \\t]*\\n(?P<rest>(?:(?!(?:\\b(?:if|else|for|while|switch|return|goto|break|case|default)\\b|\\b(?P=t1)\\b|\\b(?P=t2)\\b))[^{}])*?)(?=(?P=lead)(?:return\\b|\\}|@IDENT@[ \\t]*\\([^;\\n=]*\\)[ \\t]*;))(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": "==",
+            "than": "a",
+            "plus": 2
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d",
+            "op": "==",
+            "than": "c",
+            "plus": 2
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "b"
+          }
+        },
+        {
+          "asm_matches": "slti[ \\t]+\\$\\w+,[ \\t]*(?P<r>\\$\\w+),[ \\t]*(?:0x)?0*{=a:x}\\nbnez[ \\t]+\\$\\w+,[ \\t]*(?P<ld>\\S+)\\n[^\\n]*\\nslti[ \\t]+\\$\\w+,[ \\t]*(?P=r),[ \\t]*(?:0x)?0*{=b:x}\\nbnez[ \\t]+\\$\\w+,[ \\t]*\\S+\\nslti[ \\t]+\\$\\w+,[ \\t]*(?P=r),[ \\t]*(?:0x)?0*{=d:x}\\nbeqz[ \\t]+\\$\\w+,[ \\t]*(?P=ld)\\nslti[ \\t]+\\$\\w+,[ \\t]*(?P=r),[ \\t]*(?:0x)?0*{=c:x}\\nbnez[ \\t]+\\$\\w+,[ \\t]*(?P=ld)"
+        }
+      ],
+      "drop_unused": [
+        "t1",
+        "t2"
+      ],
+      "must_vanish": [
+        "t1",
+        "t2"
+      ],
+      "replace": "{lead}switch ({e:strip}) {\n{lead}    case {c}:\n{lead}    case {=c + 1}:\n{lead}        {dst1:strip} = {k2:strip};\n{lead}        {dst2:strip} = {v2:strip};\n{rest}{lead}        break;\n{lead}    case {a}:\n{lead}    case {=a + 1}:\n{lead}        {dst1:strip} = {k1:strip};\n{lead}        {dst2:strip} = {v1:strip};\n{rest}{lead}        break;\n{lead}    default:\n{lead}        {dst1:strip} = {kd:strip};\n{lead}        {dst2:strip} = {vd:strip};\n{rest}{lead}        break;\n{lead}}\n"
+    }
+  ],
+  "children": {
+    "all": "m2c_two_range_ladder_sink_tail_switch"
+  }
+}
