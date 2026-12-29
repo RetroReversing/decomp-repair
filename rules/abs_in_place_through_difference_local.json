@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "abs_in_place_through_difference_local",
+  "description": "An absolute value taken in place (`v = e; if (v < 0) { v = -v; }`) computed through a fresh difference local and a non-negative ternary: the difference then keeps its own register (N64 function, 315 -> 600, and 0 after dead_pointer_clear removes the parameter's alias).",
+  "families": [
+    "abs_in_place_through_difference_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<e>[^;{}\\n]+);\\n[ \\t]*if \\((?P=v) < 0\\) \\{\\n[ \\t]*(?P=v) = -(?P=v);\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "declare": "s32 __difference;",
+      "replace": "{l}__difference = {e};\n{l}{v} = (__difference >= 0) ? (__difference) : (-__difference);"
+    }
+  ],
+  "children": {
+    "all": "abs_in_place_through_difference_local"
+  }
+}

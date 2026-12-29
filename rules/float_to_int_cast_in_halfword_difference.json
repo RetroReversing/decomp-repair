@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "float_to_int_cast_in_halfword_difference",
+  "description": "`v = K - (s32) (double expression);` on an s16 `v` with the cast written `(s16)`: the same halfword stored, but IDO 5.3 -O2 counts two more temporaries, which shifts every later temporary register to the target's (103-instruction N64 function, 90 -> 0).",
+  "families": [
+    "float_to_int_cast_in_halfword_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@) = (?P<k>0x[0-9A-Fa-f]+|\\d+) - \\(s32\\)(?=\\(\\(f(?:32|64)\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s16|short"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {k} - (s16)"
+    }
+  ],
+  "children": {
+    "all": "float_to_int_cast_in_halfword_difference"
+  }
+}
