@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_pivot_range_goto_call_join_switch",
+  "description": "m2c's balanced compare tree for a four-case GCC 2.x `switch` (pivot `P`, adjacent pair `L..L+1`, high case `HI`, and `default`) where `P` and `L..L+1` share a tail that calls a function with an argument set in each branch: `if (E != P) { if ((s32) E < P+1) { if ((s32) E < L+2) { tmp = A; if ((s32) E >= L) { goto LJ; } } goto LD; } if (E != HI) { LD: DEF } else { HIB } } else { tmp = AP; LJ: CALL(tmp); TAIL }`, rewritten as `switch (E) { case P: CALL(AP); TAIL break; case L: case L+1: CALL(A); TAIL break; case HI: HIB break; default: DEF break; }`. Putting `case P:` before `case L: case L+1:` matches GCC 2.7.2's `emit_case_nodes` subtree polarity (`beqz` on `slti < P+1` instead of `bnez`, saving 650 points over putting `case L:` first). Case: tarzan `setupPlayerMeterFromPrevMode` (`func_802338B0_code_80232018_B42F8`, 54 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `2265 -> 0` in one step (versus `650` when `case 2: case 3:` precedes `case 9:`).",
+  "families": [
+    "m2c_pivot_range_goto_call_join_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq",
+        "beqz",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<e>(?:(?!&&|\\|\\|)[^;{}!=<>|\\n])+?) != (?P<p>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n(?P<l2>[ \\t]+)if \\((?:\\(s32\\) )?(?P=e) < (?P<p1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n(?P<l3>[ \\t]+)if \\((?:\\(s32\\) )?(?P=e) < (?P<rhi>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n(?P<l4>[ \\t]+)(?P<tmp>@IDENT@) = (?P<argl>[^;\\n{}]+);\\n(?P=l4)if \\((?:\\(s32\\) )?(?P=e) >= (?P<rlo>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t]*goto (?P<lj>@IDENT@);\\n(?P=l4)\\}\\n(?P=l3)\\}\\n(?P=l3)goto (?P<ld>@IDENT@);\\n(?P=l2)\\}\\n(?P=l2)if \\((?P=e) != (?P<hi>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\n(?P=ld):\\n(?P<defb>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\} else \\{\\n(?P<hib>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l2)\\})[\\s\\S])*)^(?P=l2)\\}\\n(?P=l)\\} else \\{\\n(?P=l2)(?P=tmp) = (?P<argp>[^;\\n{}]+);\\n(?P=lj):\\n(?P<jpre>[ \\t]*)(?P<call>@IDENT@)\\((?P=tmp)\\);\\n(?P<jtail>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l)\\})[\\s\\S])*)^(?P=l)\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\nslti (?P<t>\\$\\w+), (?P=s), \\S+\\nbeqz (?P=t), \\S+\\nslti (?P=t), (?P=s), \\S+\\nbeqz (?P=t), \\S+\\nslti (?P=t), (?P=s), \\S+\\nbnez (?P=t), \\S+$"
+        },
+        {
+          "group_compares": {
+            "group": "p1",
+            "op": "==",
+            "than": "p",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "rhi",
+            "op": "==",
+            "than": "rlo",
+            "plus": 2
+          }
+        },
+        {
+          "group_compares": {
+            "group": "hi",
+            "op": ">",
+            "than": "p"
+          }
+        }
+      ],
+      "replace": "{l}switch ({e:strip}) {\n{l2}case {p}:\n{jpre}{call}({argp});\n{jtail}{l2}    break;\n{l2}case {rlo}:\n{l2}case {=rhi - 1}:\n{jpre}{call}({argl});\n{jtail}{l2}    break;\n{l2}case {hi}:\n{hib}{l2}    break;\n{l2}default:\n{defb}{l2}    break;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_pivot_range_goto_call_join_switch"
+  }
+}
