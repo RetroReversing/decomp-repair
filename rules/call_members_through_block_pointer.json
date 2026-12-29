@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "call_members_through_block_pointer",
+  "description": "A call whose four arguments are members of the same record object, `set(box.x0, box.x1, box.y0, box.y1);` on a local or global record, written through a pointer local of its own, `{ __typeof__(box) *__box = &box; set(__box->x0, ...); }`, as when the source passed the record's address to an inline helper. GCC then takes the record's address into a register and loads the other members off it (`addiu $v0, $sp, 0x18; lw $a1, 8($v0); lw $a2, 4($v0); lw $a3, 0xc($v0)`) where the direct form reads each from `$sp` or the symbol. Every such call is rewritten in one child, and each alone too. Case: an N64 text drawer that saves and restores a clip box (SN GCC 2.8.1 -G0 -mips3 -O2), 650 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<indent>[ \\t]*)(?P<f>@IDENT@)\\((?P<b>@IDENT@)\\.(?P<m0>@IDENT@), (?P=b)\\.(?P<m1>@IDENT@), (?P=b)\\.(?P<m2>@IDENT@), (?P=b)\\.(?P<m3>@IDENT@)\\);",
+      "where": [
+        {
+          "asm_matches": "lw\\s+\\$a1, 0x[0-9a-fA-F]+\\(\\$v0\\)"
+        }
+      ],
+      "replace": "{indent}{ __typeof__({b}) *__box = &{b}; {f}(__box->{m0}, __box->{m1}, __box->{m2}, __box->{m3}); }"
+    }
+  ],
+  "children": {
+    "all": "call_members_through_block_pointer",
+    "each": {
+      "family": "call_members_through_block_pointer_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  },
+  "families": [
+    "call_members_through_block_pointer",
+    "call_members_through_block_pointer_one"
+  ]
+}
