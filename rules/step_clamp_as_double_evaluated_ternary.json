@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "step_clamp_as_double_evaluated_ternary",
+  "description": "`if (v >= HI) v = HI; else if (v < LO) v = LO;` written as the SDK's MIN(MAX(v, LO), HI) macro expands, one ternary that evaluates the lower clamp twice (194-instruction N64 function, 655 -> 0).",
+  "families": [
+    "step_clamp_as_double_evaluated_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<v>@IDENT@(?:(?:->|\\.)@IDENT@)?) >= (?P<hi>0x[0-9A-Fa-f]+|\\d+)\\) \\{\\n[ \\t]*(?P=v) = (?P=hi);\\n[ \\t]*\\} else if \\((?P=v) < (?P<lo>-(?:0x[0-9A-Fa-f]+|\\d+))\\) \\{\\n[ \\t]*(?P=v) = (?P=lo);\\n[ \\t]*\\}",
+      "replace": "{l}{v} = (({v}) < {lo} ? {lo} : ({v})) >= {hi} ? {hi} : (({v}) < {lo} ? {lo} : ({v}));"
+    }
+  ],
+  "children": {
+    "all": "step_clamp_as_double_evaluated_ternary"
+  }
+}

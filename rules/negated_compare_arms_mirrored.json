@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "negated_compare_arms_mirrored",
+  "description": "`if (!(a < b)) { t } else { e }` written `if (b > a) { e } else { t }` (and the mirror for `>`), the same test for every value, NaN included: KMC GCC 2.7.2 then branches with `bc1fl` and the store in its delay slot (72-instruction N64 function, 1965 -> 120).",
+  "families": [
+    "negated_compare_arms_mirrored",
+    "negated_compare_arms_mirrored_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.lt.d",
+        "c.le.s",
+        "c.le.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(!\\((?P<a>(?:@PARENS@|M2C_FIELD@PARENS@|-?[A-Za-z_][\\w.>\\[\\]-]*)) < (?P<b>(?:@PARENS@|M2C_FIELD@PARENS@|-?[A-Za-z_][\\w.>\\[\\]-]*))\\)\\) \\{\\n(?P<t>[^\\n{}]*;\\n)[ \\t]*\\} else \\{\\n(?P<e>[^\\n{}]*;\\n)[ \\t]*\\}",
+      "replace": "{l}if ({b} > {a}) {\n{e}{l}} else {\n{t}{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(!\\((?P<a>(?:@PARENS@|M2C_FIELD@PARENS@|-?[A-Za-z_][\\w.>\\[\\]-]*)) > (?P<b>(?:@PARENS@|M2C_FIELD@PARENS@|-?[A-Za-z_][\\w.>\\[\\]-]*))\\)\\) \\{\\n(?P<t>[^\\n{}]*;\\n)[ \\t]*\\} else \\{\\n(?P<e>[^\\n{}]*;\\n)[ \\t]*\\}",
+      "replace": "{l}if ({b} < {a}) {\n{e}{l}} else {\n{t}{l}}"
+    }
+  ],
+  "children": {
+    "all": "negated_compare_arms_mirrored",
+    "each": {
+      "family": "negated_compare_arms_mirrored_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
