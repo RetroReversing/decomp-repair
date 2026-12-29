@@ -61,6 +61,35 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
     }
 
+    // `best = val; if (!(flags & K)) { p->f |= M; }`: the assignment after the flag update, which keeps GCC 2.7.2 from
+    // merging two arms that end alike
+    let pair = re(&format!(
+        r"(?<=[;{{}}])(?P<lead>[ \t\r\n]*)(?P<assign>(?P<var>{IDENT})[ \t]*=(?!=)[ \t]*(?P<rhs>[\w \t+\-]+);)(?P<gap>[ \t\r\n]*)(?P<guard>if\s*\((?P<test>[^;{{}}]*)\)\s*\{{\s*{IDENT}(?:(?:->|\.){IDENT})+\s*(?:\||&|\^)=\s*[\w~]+\s*;\s*\}})"
+    ));
+    for m in finditer(&pair, clean, part.opening, part.end) {
+        let text = |k: usize| group(clean, &m, k).to_vec();
+        let (var, rhs, test) = (text(3), text(4), text(7));
+        let whole = slice(clean, m[14].unwrap(), m[15].unwrap()).to_vec();
+        let word = |w: &[char]| re(&format!(r"\b{}\b", escape(w).iter().collect::<String>()));
+        // a local that nothing in the guard reads or writes, so neither order changes what the other does
+        let local = re(&format!(r"\b[A-Za-z_]\w*[\s*]+{}\s*[;,)=]", escape(&var).iter().collect::<String>())).search(slice(clean, 0, part.end), 0).is_some();
+        let shared = |w: &[char]| word(w).search(&whole, 0).is_some() || word(w).search(&test, 0).is_some();
+        let names = re(IDENT);
+        if !local || shared(&var) || names.find_all(&rhs).iter().any(|x| shared(group(&rhs, x, 0))) {
+            continue;
+        }
+        let after = slice(clean, m[1].unwrap(), part.end);
+        if re(r"\s*else\b").match_at(after, 0).is_some() {
+            continue;
+        }
+        let (a, g) = ((m[4].unwrap(), m[5].unwrap()), (m[12].unwrap(), m[13].unwrap()));
+        let edits = [(a.0, a.1, slice(source, g.0, g.1).to_vec()), (g.0, g.1, slice(source, a.0, a.1).to_vec())];
+        let item = (cs("assignment_guard_sink"), edit(source, &edits));
+        if !result.contains(&item) {
+            result.push(item);
+        }
+    }
+
     result.truncate(LIMIT);
     result
 }
@@ -70,5 +99,21 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "assignment_guard_sink.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_assignment_goes_past_a_guarded_flag_update() {
+        let source = "void f(T *arg0, s32 flags) {\n    s32 best;\n    s32 val;\n    if (val < best) {\n        best = val;\n        if (!(flags & 0x1000)) {\n            arg0->m13C |= 2;\n        }\n    }\n}\n";
+        let made = variants(&cs(source), &cs("f"));
+        assert_eq!(made.len(), 1);
+        let text: String = made[0].1.iter().collect();
+        assert!(text.contains("        if (!(flags & 0x1000)) {\n            arg0->m13C |= 2;\n        }\n        best = val;\n"), "{text}");
+        // the guard reads it
+        assert!(variants(&cs(&source.replace("flags & 0x1000", "val & 0x1000")), &cs("f")).is_empty());
     }
 }

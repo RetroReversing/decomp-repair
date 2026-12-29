@@ -236,6 +236,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut out: Vec<(Vec<char>, Vec<char>)> = Vec::new();
     out.push((cs(FAMILY), edit(source, &base_edits)));
 
+    // the taken parameter stays named and only the unread ones after it become `...`: under IDO `&arg1` of a variadic
+    // function keeps `arg1` in its home without spilling `$a0`, in the eight bytes more that a variadic frame has
+    if k + 1 < names.len() {
+        let kept = cs(&format!("{}, ...", params[..=k].join(", ")));
+        out.push((cs(FAMILY), edit(source, &[(lparen + 1, rparen, kept)])));
+    }
+
     if let Some(extra) = home_alias_edits(body, body_base, last_fixed) {
         let mut combined = base_edits.clone();
         combined.extend(extra);
@@ -288,15 +295,16 @@ mod tests {
              }\n",
         );
         let res = variants(&src, &cs("func_80231D58"));
-        assert_eq!(res.len(), 3);
-        assert!(to_string(&res[2].1).contains("__builtin_next_arg(arg0)"));
+        assert_eq!(res.len(), 4);
+        assert!(to_string(&res[3].1).contains("__builtin_next_arg(arg0)"));
         assert_eq!(to_string(&res[0].0), FAMILY);
         let v1 = to_string(&res[0].1);
         assert!(v1.contains("void func_80231D58(s32 arg0, ...)"));
         assert!(v1.contains("ap = (u8 *)(&arg0 + 1);"));
         assert!(v1.contains("home = &arg0;"));
 
-        let v2 = to_string(&res[1].1);
+        assert!(to_string(&res[1].1).contains("(s32 arg0, s32 arg1, ...)") && to_string(&res[1].1).contains("ap = (u8 *)&arg1;"));
+        let v2 = to_string(&res[2].1);
         assert!(v2.contains("void func_80231D58(s32 arg0, ...)"));
         assert!(v2.contains("ap = (u8 *)(&arg0 + 1);"));
         assert!(!v2.contains("s32 *home;"));
@@ -314,7 +322,7 @@ mod tests {
              }\n",
         );
         let res = variants(&src, &cs("log_fmt"));
-        assert_eq!(res.len(), 2);
+        assert_eq!(res.len(), 3);
         let v1 = to_string(&res[0].1);
         assert!(v1.contains("void log_fmt(void *ctx, char *fmt, ...)"));
         assert!(v1.contains("ap = (u8 *)(&fmt + 1);"));

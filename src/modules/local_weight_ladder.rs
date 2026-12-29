@@ -328,10 +328,33 @@ pub fn ladders(found: &[Unit], limit: Option<usize>) -> Vec<(usize, Vec<(usize, 
     ranked.into_iter().map(|(total, _, key)| (total, key)).collect()
 }
 
+/// A store through a pointer or a `return` wrapped alone: the statements `units` doesn't list, where one more weighed
+/// reference is all a local needs to change places with another.
+fn lone_statements(source: &[char], name: &[char]) -> Vec<Text> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let (_, tracked) = units(source, name);
+    let clean = &part.clean;
+    let mut out = vec![];
+    for hit in finditer(&re(r"(?<=[;{}])([ \t\r\n]*)((?:\*|return\b)[^;{}]*;)"), clean, part.opening + 1, part.end) {
+        let text = group(clean, &hit, 2);
+        if tracked.iter().any(|n| re(&format!(r"(?<![\w.>]){}\b", esc(n))).search(text, 0).is_some()) {
+            let (a, b) = (hit[4].unwrap(), hit[5].unwrap());
+            out.push(edit(source, &[(a, b, wrap(slice(source, a, b), 1))]));
+        }
+    }
+    out.truncate(12);
+    out
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let mut result: Vec<(String, Text)> = vec![];
     let mut seen: std::collections::HashSet<Text> = std::collections::HashSet::new();
+    for text in lone_statements(source, name) {
+        if seen.insert(text.clone()) {
+            result.push((FAMILY.to_string(), text));
+        }
+    }
     let split = split_declarations(source, name);
     let mut bases: Vec<Text> = vec![split];
     if bases[0] != source {
@@ -395,5 +418,18 @@ mod c89_declaration_tests {
         let before = "void f(void) {\n    int *cmd = next();\n    int word = *cmd;\n    emit(cmd, word);\n}";
         let after = "void f(void) {\n    int *cmd;\n    int word;\n    cmd = next();\n    word = *cmd;\n    emit(cmd, word);\n}";
         assert_eq!(split(before), after);
+    }
+}
+
+#[cfg(test)]
+mod lone_tests {
+    use super::*;
+
+    #[test]
+    fn a_store_through_a_pointer_and_a_return_are_wrapped_alone() {
+        let source = "s32 f(Block *block) {\n    *block->handle = 1;\n    return block->size;\n}\n";
+        let made: Vec<String> = variants(&cs(source), &cs("f")).iter().map(|v| st(&v.1)).collect();
+        assert!(made.iter().any(|t| t.contains("    do { *block->handle = 1; } while (0);\n")), "{made:?}");
+        assert!(made.iter().any(|t| t.contains("    do { return block->size; } while (0);\n")), "{made:?}");
     }
 }

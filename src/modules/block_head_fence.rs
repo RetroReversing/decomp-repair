@@ -42,7 +42,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "block_head_fence";
 const LIMIT: usize = 32;
-const PER_BLOCK: usize = 4;
+const PER_BLOCK: usize = 6;
 const MIN_FENCED: usize = 2;
 const MAX_CLOSING: usize = 6;
 
