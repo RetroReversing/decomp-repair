@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "unread_pad_drop_zeroed_counter_guard",
+  "description": "Drop an unread `pad`/`spare`/`unused` word array declaration and rewrite a following `i = 0; ... if (bound > 0) { ... do {` guard to `if (i < bound)` in one combined child. On GCC 2.7.2 KMC `-O2`, CSE folds `i` to 0 in `i < bound` while keeping the dead pseudo's stale reference count, reserving the 8-byte spill slot above the parameter spill slot (`sw $a0, 0x24($sp)` in a `0x58` frame instead of `0x2c($sp)`), so the fake `int pad[2];` is unnecessary. Each edit alone is worse (`3 -> 22` dropping only `pad[2]`, `3 -> 25` rewriting only `> 0`); together they match (`3 -> 0`). Case: tarzan `func_801F3450` (renamed `updateSprayEmitterActor`, 231 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 3 -> 0.",
+  "families": [
+    "unread_pad_drop_zeroed_counter_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "required": true,
+      "match": "^[ \\t]*(?:s32|u32|int)[ \\t]+(?P<v>(?:spare|pad|unused)\\w*)[ \\t]*\\[[ \\t]*2[ \\t]*\\][ \\t]*;[ \\t]*\\n(?![\\s\\S]*\\b(?P=v)\\b)",
+      "replace": ""
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<mid>(?:(?!\\b(?P=i)\\b|[{}])[\\s\\S])*?\\n[ \\t]*)if[ \\t]*\\([ \\t]*(?P<e>[^\\n;{}=<>!&|?]+?)[ \\t]*>[ \\t]*0[ \\t]*\\)(?=[ \\t]*\\{[\\s\\S]*?\\bdo[ \\t]*\\{)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{i} = 0;{mid}if ({i} < {e:strip})"
+    }
+  ],
+  "children": {
+    "all": "unread_pad_drop_zeroed_counter_guard",
+    "require_all_sites": true
+  }
+}
