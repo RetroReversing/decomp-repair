@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_word_member_temp_inlined",
+  "description": "A single-assigned m2c word or halfword member load temporary (`temp_a1 = M2C_FIELD(p, s32 *, 0x110);` followed by `if (M2C_FIELD(arg0, s32 *, 0x110) != temp_a1) { ... temp_a1 ... }`) rewritten inline at each read with the temporary and its unused declaration dropped. Guarded so any spill assignment (`spXX = t;`), store through a pointer/index/`M2C_FIELD(...)`, or call before a read leaves it alone. Eliminates the unnecessary temporary name that shifts argument-register allocation in KMC GCC 2.7.2 -O2 (tarzan/func_802404D4_code_80240008, 22 instructions: 35 -> 0, swapping $a1/$a2 with no scaffolding; previously only run_weight_scope reached 0 via a do { } while (0) wrapper because local_inline_repairs::plain rejects M2C_FIELD(...), and m2c_member_read_temps_inlined only matched f32/u8).",
+  "families": [
+    "m2c_word_member_temp_inlined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>M2C_FIELD\\(@IDENT@, (?:s32|u32|s16|u16|s8) \\*, \\w+\\));\\n(?=[ \\t]*if[ \\t]*\\([^\\n]*\\b(?P=t)\\b)(?![\\s\\S]*?^[ \\t]*sp\\w+ = (?P=t);)(?![\\s\\S]*?(?:[)\\]] = [^\\n]*\\n|\\b(?!(?:M2C_FIELD|if|while|for|switch|return|sizeof)\\b)[A-Za-z_]\\w*\\([^\\n]*\\n)[\\s\\S]*\\b(?P=t)\\b)",
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_word_member_temp_inlined"
+  }
+}
