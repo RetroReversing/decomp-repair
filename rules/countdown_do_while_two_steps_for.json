@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "countdown_do_while_two_steps_for",
+  "description": "`do { ..; p++; i--; } while (i != 0);` under `if (n != 0)` with `i = n;`, written `for (; i != 0; i--, p++) { .. }`. The count is not zero on entry, so it runs as before. KMC GCC 2.7.2 fills the switch check's slot with `i--` this way: 320 -> 20.",
+  "families": [
+    "countdown_do_while_two_steps_for"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\bdo\\b)[\\s\\S])*?)^[ \\t]*(?P<p>@IDENT@)\\+\\+;[ \\t]*\\n[ \\t]*(?P<i>@IDENT@)--;[ \\t]*\\n(?P=lead)\\}[ \\t]*while[ \\t]*\\([ \\t]*(?P=i)[ \\t]*!=[ \\t]*0[ \\t]*\\);",
+      "nearest": "^[ \\t]*{i}[ \\t]*=[ \\t]*(?P<n>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bif[ \\t]*\\([ \\t]*{n}[ \\t]*!=[ \\t]*0[ \\t]*\\)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "replace": "{lead}for (; {i} != 0; {i}--, {p}++) {\n{body}{lead}}"
+    }
+  ],
+  "children": {
+    "all": "countdown_do_while_two_steps_for"
+  }
+}
