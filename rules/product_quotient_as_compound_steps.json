@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "product_quotient_as_compound_steps",
+  "description": "`v = x * y / z;` on an s32 `v` written as `v = x; v *= y; v /= z;`, which keeps the quotient in the register `v` already has (89-instruction N64 function, 55 -> 0).",
+  "families": [
+    "product_quotient_as_compound_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(?(?P<x>(?:@PARENS@|@IDENT@))[ \\t]*\\*[ \\t]*(?P<y>@IDENT@)\\)?[ \\t]*/[ \\t]*(?P<z>@IDENT@);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s32|int"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "x",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "y",
+              "z"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{v} = {x:strip};\n{l}{v} *= {y};\n{l}{v} /= {z};"
+    }
+  ],
+  "children": {
+    "all": "product_quotient_as_compound_steps"
+  }
+}

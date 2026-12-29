@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "mask_select_word_as_inverse_ternary",
+  "description": "m2c's branchless select `(-(c == 0) & A) | B` written as `c ? B : (A | B)`, the same value, which KMC GCC 2.7.2 compiles with the two constants in the target's order (N64 function, 225 -> 0).",
+  "families": [
+    "mask_select_word_as_inverse_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "\\([ \\t]*-[ \\t]*\\([ \\t]*(?P<c>(?:@PARENS@|[^()\\n;=])+?)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*&[ \\t]*(?P<a>~?0x[0-9A-Fa-f]+|-?\\d+)[ \\t]*\\)[ \\t]*\\|[ \\t]*(?P<b>0x[0-9A-Fa-f]+|-?\\d+)\\b",
+      "replace": "(({c}) ? ({b}) : (({a}) | ({b})))"
+    }
+  ],
+  "children": {
+    "all": "mask_select_word_as_inverse_ternary"
+  }
+}

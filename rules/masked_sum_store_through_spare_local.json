@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "masked_sum_store_through_spare_local",
+  "description": "`dst = (a + b) & m;` staged in an s32 local the function no longer needs there (`n = a + b; n &= m; dst = n;`): the reused local changes the order local-alloc hands out registers in (KMC GCC 2.7.2 N64 function, 45 -> 0).",
+  "families": [
+    "masked_sum_store_through_spare_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<dst>[^=;{}\\n]+?)[ \\t]*=[ \\t]*(?:\\(s32\\)[ \\t]*)?\\(\\((?P<a>(?:@PARENS@|[^;{}()\\n])+?) \\+ (?P<b>(?:@PARENS@|[^;{}()\\n])+?)\\) & (?P<m>@IDENT@|0x[0-9A-Fa-f]+)\\);",
+      "spare_local": {
+        "as": "n",
+        "type": "s32|int"
+      },
+      "replace": "{l}{n} = {a} + {b};\n{l}{n} &= {m};\n{l}{dst} = {n};"
+    }
+  ],
+  "children": {
+    "all": "masked_sum_store_through_spare_local"
+  }
+}

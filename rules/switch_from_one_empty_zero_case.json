@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "switch_from_one_empty_zero_case",
+  "description": "A `switch` whose first label is `case 1:` and that has no `default`, given an empty `case 0:`, which changes nothing it does: KMC GCC 2.7.2 then builds the target's decision tree with its `slti` range test (69-instruction N64 function, 550 -> 160).",
+  "families": [
+    "switch_from_one_empty_zero_case"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<h>[ \\t]*switch[ \\t]*@PARENS@[ \\t]*\\{[ \\t]*\\n)(?P<l>[ \\t]*)(?P<one>case 1:)(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "default"
+          }
+        }
+      ],
+      "replace": "{h}{l}case 0:\n{l}    break;\n{l}{one}{body}}"
+    }
+  ],
+  "children": {
+    "all": "switch_from_one_empty_zero_case"
+  }
+}

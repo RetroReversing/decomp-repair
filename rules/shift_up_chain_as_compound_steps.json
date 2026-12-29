@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "shift_up_chain_as_compound_steps",
+  "description": "`v = ((v + a) >> b) << c;` on a 32-bit `v` written as `v += a; v >>= b; v <<= c;`, which KMC GCC 2.7.2 schedules in the prologue where the one expression is scheduled later (42-instruction N64 function, 435 -> 0).",
+  "families": [
+    "shift_up_chain_as_compound_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\(?(?P=v)[ \\t]*\\+[ \\t]*(?P<a>\\d+|0x[0-9A-Fa-f]+)\\)?[ \\t]*>>[ \\t]*(?P<b>\\d+|0x[0-9A-Fa-f]+)\\)[ \\t]*<<[ \\t]*(?P<c>\\d+|0x[0-9A-Fa-f]+)\\)?;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        }
+      ],
+      "replace": "{l}{v} += {a};\n{l}{v} >>= {b};\n{l}{v} <<= {c};"
+    }
+  ],
+  "children": {
+    "all": "shift_up_chain_as_compound_steps"
+  }
+}

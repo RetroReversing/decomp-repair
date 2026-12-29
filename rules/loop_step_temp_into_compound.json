@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "loop_step_temp_into_compound",
+  "description": "A loop's step staged in a temporary (`t = v >> 1; ... v = t; } while (t != 0);`) written as the step where the variable is set (`... v >>= 1; } while (v != 0);`), only when the lines between never write `v`, use `t`, `continue` or `goto`: the temporary takes a register of its own (25-instruction IDO 5.3 function, 15 -> 0).",
+  "families": [
+    "loop_step_temp_into_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*(?P<op>>>|<<|\\+|-|/|&|\\*)[ \\t]*(?P<k>\\d+|0x[0-9A-Fa-f]+)[ \\t]*;\\n(?P<mid>(?:(?![^\\n]*(?:\\b(?P=t)\\b|\\bcontinue\\b|\\bgoto\\b|\\b(?P=v)[ \\t]*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|(?<!&)&)[ \\t]*(?P=v)\\b))[^\\n]*\\n)?(?:(?![^\\n]*(?:\\b(?P=t)\\b|\\bcontinue\\b|\\bgoto\\b|\\b(?P=v)[ \\t]*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|(?<!&)&)[ \\t]*(?P=v)\\b))[^\\n]*\\n)?(?:(?![^\\n]*(?:\\b(?P=t)\\b|\\bcontinue\\b|\\bgoto\\b|\\b(?P=v)[ \\t]*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|(?<!&)&)[ \\t]*(?P=v)\\b))[^\\n]*\\n)?(?:(?![^\\n]*(?:\\b(?P=t)\\b|\\bcontinue\\b|\\bgoto\\b|\\b(?P=v)[ \\t]*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|(?<!&)&)[ \\t]*(?P=v)\\b))[^\\n]*\\n)?(?:(?![^\\n]*(?:\\b(?P=t)\\b|\\bcontinue\\b|\\bgoto\\b|\\b(?P=v)[ \\t]*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|(?<!&)&)[ \\t]*(?P=v)\\b))[^\\n]*\\n)?(?:(?![^\\n]*(?:\\b(?P=t)\\b|\\bcontinue\\b|\\bgoto\\b|\\b(?P=v)[ \\t]*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|(?<!&)&)[ \\t]*(?P=v)\\b))[^\\n]*\\n)?)(?P<l2>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P=t);\\n(?P<e>[ \\t]*\\}[ \\t]*while[ \\t]*\\([ \\t]*)(?P=t)(?P<c>[ \\t]*(?:!=|>|==)[ \\t]*0[ \\t]*\\);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|u32|int|unsigned int)"
+          }
+        }
+      ],
+      "replace": "{mid}{l2}{v} {op}= {k};\n{e}{v}{c}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "loop_step_temp_into_compound"
+  }
+}
