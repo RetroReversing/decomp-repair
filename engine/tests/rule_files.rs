@@ -1565,6 +1565,9 @@ fn a_spare_local_carries_a_loaded_argument() {
     assert!(run(&source.replace("s32 b;", "volatile s32 b;"))[0].1.contains("    c = *(s32 *) D_10;\n    g(0, &D_20, c);"));
     let only_b = source.replace("    s32 c;\n", "");
     assert_eq!(run(&only_b).len(), 1);
+    // a `register` local is lent only when no other can be
+    assert!(run(&source.replace("s32 b;", "register s32 b;"))[0].1.contains("    c = *(s32 *) D_10;\n    g(0, &D_20, c);"));
+    assert!(run(&only_b.replace("s32 b;", "register s32 b;"))[0].1.contains("    b = *(s32 *) D_10;\n    g(0, &D_20, b);"));
     assert!(run(&only_b.replace("b = h();", "h(&b);")).is_empty());
     assert!(run(&only_b.replace("s32 b;", "volatile s32 b;")).is_empty());
     assert!(run(&only_b.replace("g(0,", "g(b,")).is_empty());

@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "narrowed_count_in_spent_halfword_local",
+  "description": "A word local read only as `(u16)n` is a halfword, and one the function has finished with can hold it: `n = e; if ((u16)n >= 3) f((u16)n);` becomes `count = e; if (count >= 3) f(count);`, so the second count keeps the first one's register. Case: GCC 2.7.2 KMC -O2, `srl $v0, $v0, 2` for the target's `srl $s0, $v0, 2`, 10 -> 0.",
+  "families": [
+    "narrowed_count_in_spent_halfword_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<e>[^;{}=]+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "u32|s32|int"
+          }
+        }
+      ],
+      "spare_local": {
+        "as": "c",
+        "type": "u16"
+      },
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\([ \\t]*u16[ \\t]*\\)[ \\t]*{n}\\b",
+          "replace": "{c}"
+        }
+      ],
+      "must_vanish": [
+        "n"
+      ],
+      "replace": "{lead}{c} = {e};"
+    }
+  ],
+  "children": {
+    "all": "narrowed_count_in_spent_halfword_local"
+  }
+}

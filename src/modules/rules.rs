@@ -1304,6 +1304,8 @@ fn spare_local(clean: &[char], opening: usize, end: usize, (from, to): (usize, u
     let body = slice(clean, opening, end);
     let mut seen: Vec<&[char]> = vec![];
     let mut unused = None;
+    // A `register` local is lent only when no other one is: its value is as dead as any, but the keyword was asked for.
+    let mut kept_in_register = None;
     for m in finditer(&re(r"(?<![\w.>])[A-Za-z_]\w*"), clean, head.0, head.1) {
         let (a, b) = (m[0]?, m[1]?);
         let name = &clean[a..b];
@@ -1315,7 +1317,7 @@ fn spare_local(clean: &[char], opening: usize, end: usize, (from, to): (usize, u
             continue;
         }
         let statement = &declarations[declarations[..a - head.0].iter().rposition(|&c| c == ';').map_or(0, |i| i + 1)..a - head.0];
-        if re(r"\b(?:volatile|static|extern|const|register)\b").search(statement, 0).is_some() {
+        if re(r"\b(?:volatile|static|extern|const)\b").search(statement, 0).is_some() {
             continue;
         }
         let n: String = escape(name).iter().collect();
@@ -1324,12 +1326,16 @@ fn spare_local(clean: &[char], opening: usize, end: usize, (from, to): (usize, u
         if word.search(slice(clean, from, to), 0).is_some() || address.search(body, 0).is_some() || !(never_read_after(clean, opening, end, to, name) || unnamed_before_in_loops(clean, opening, from, &word) && set_before_read(clean, opening, end, to, name)) {
             continue;
         }
+        if re(r"\bregister\b").search(statement, 0).is_some() {
+            kept_in_register = kept_in_register.or(Some((a, b)));
+            continue;
+        }
         if finditer(&word, body, 0, body.len()).len() > 1 {
             return Some((a, b));
         }
         unused = unused.or(Some((a, b)));
     }
-    unused
+    unused.or(kept_in_register)
 }
 
 /// `unset_local`: where the name stands of the first local declared at the head of the body, whose declaration reads as
