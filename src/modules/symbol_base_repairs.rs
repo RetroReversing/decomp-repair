@@ -526,7 +526,7 @@ mod byte_update_tests {
 
     #[test]
     fn an_increment_with_a_store_between_is_found() {
-        let asm = "lui $v1, %hi(G)\naddiu $v1, $v1, %lo(G)\nlbu $v0, 0x0($v1)\nlui $at, %hi(H)\nsw $zero, %lo(H)($at)\naddiu $v0, $v0, 1\nsb $v0, 0x0($v1)\n";
+        let asm = "/* 100 80000100 3C038001 */ lui $v1, %hi(G)\n/* 100 80000100 3C038001 */ addiu $v1, $v1, %lo(G)\n/* 100 80000100 3C038001 */ lbu $v0, 0x0($v1)\n/* 100 80000100 3C038001 */ lui $at, %hi(H)\n/* 100 80000100 3C038001 */ sw $zero, %lo(H)($at)\n/* 100 80000100 3C038001 */ addiu $v0, $v0, 1\n/* 100 80000100 3C038001 */ sb $v0, 0x0($v1)\n";
         assert_eq!(byte_update_targets(&ch(asm)).ok(), Some(vec![(ch("G"), "+=", 1)]));
         // the address register is used for something else in between
         let moved = asm.replace("lui $at, %hi(H)", "lui $v1, %hi(H)");
