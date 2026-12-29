@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "cast_word_triples_plain_or_staged_record_copies",
-  "description": "Three neighbouring words copied from one record to another, spelled with m2c's expanded casts, `(*(s32 *)((s8 *)d + 0xB4)) = (s32) (*(s32 *)((s8 *)s + 0x28)); ..`, as the 12-byte record assignment they were: plainly in order, with the last two stores exchanged, or with one, two or three of the words staged in temporaries by a search (also the last word of the next triple staged inside this one). A site is taken only when the target loads exactly those three offsets off one base and then stores the three, GCC's block move. The last loaded word left in an argument register and read by m2c as the next call's last argument is dropped with its prototype's parameter. expanded_cast_word_triple_copy takes only three temporaries in order without the outer parentheses. All of a function's triples go in one child: eight of them in a 231-instruction N64 object spawner (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 3420 -> 0; one alone gives 3430 to 2075. Also matches plain unparenthesized `*(s32 *)((s8 *)d + d0) = *(s32 *)((s8 *)s + b);` triples (tarzan/func_801F28EC / updateSwingActor, 62 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 530 -> 95, then reused_temp_split+statement_scope_weight -> 0).",
+  "description": "Three neighbouring words copied from one record to another, spelled with m2c's expanded casts, `(*(s32 *)((s8 *)d + 0xB4)) = (s32) (*(s32 *)((s8 *)s + 0x28)); ..`, as the 12-byte record assignment they were: plainly in order, with the last two stores exchanged, or with one, two or three of the words staged in temporaries by a search (also the last word of the next triple staged inside this one). A site is taken only when the target loads exactly those three offsets off one base and then stores the three, GCC's block move. The last loaded word left in an argument register and read by m2c as the next call's last argument is dropped with its prototype's parameter. expanded_cast_word_triple_copy takes only three temporaries in order without the outer parentheses. All of a function's triples go in one child: eight of them in a 231-instruction N64 object spawner (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), its saved best 3420 -> 0; one alone gives 3430 to 2075. Also matches plain unparenthesized `*(s32 *)((s8 *)d + d0) = *(s32 *)((s8 *)s + b);` triples (tarzan/func_801F28EC / updateSwingActor, 62 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 530 -> 95, then reused_temp_split+statement_scope_weight -> 0). The unparenthesized site also accepts optional cast whitespace, `u32` word casts, and `u8 *`/`char *` byte-pointer casts (tarzan/burstActorIntoSparks, func_80242080_code_80240000_109C50, 75 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2: 405 -> 0 via movstrsi_internal).",
   "families": [
     "cast_word_triples_plain_or_staged_record_copies"
   ],
@@ -214,7 +214,7 @@
       "replace": "{ind}*(RuleWordTriple *) ((s8 *) {d} + {d0}) = *(RuleWordTriple *) ((s8 *) {s} + {b});"
     },
     {
-      "match": "^(?P<ind>[ \\t]*)\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<d>@IDENT@) \\+ (?P<d0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\) = (?:\\(s32\\) )?\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P<s>@IDENT@) \\+ (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\);\\s*\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\) = (?:\\(s32\\) )?\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\);\\s*\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=d) \\+ (?P<d2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\) = (?:\\(s32\\) )?\\*\\(s32 \\*\\)\\(\\(s8 \\*\\)(?P=s) \\+ (?P<b2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\);",
+      "match": "^(?P<ind>[ \\t]*)\\*\\s*\\(\\s*(?P<wt>s32|u32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P<bt>s8|u8|char)\\s*\\*\\s*\\)\\s*(?P<d>@IDENT@)\\s*\\+\\s*(?P<d0>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*=\\s*(?:\\(\\s*(?P=wt)\\s*\\)\\s*)?\\*\\s*\\(\\s*(?P=wt)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P=bt)\\s*\\*\\s*\\)\\s*(?P<s>@IDENT@)\\s*\\+\\s*(?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*;\\s*\\*\\s*\\(\\s*(?P=wt)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P=bt)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*(?P<d1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*=\\s*(?:\\(\\s*(?P=wt)\\s*\\)\\s*)?\\*\\s*\\(\\s*(?P=wt)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P=bt)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*(?P<b1>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*;\\s*\\*\\s*\\(\\s*(?P=wt)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P=bt)\\s*\\*\\s*\\)\\s*(?P=d)\\s*\\+\\s*(?P<d2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*=\\s*(?:\\(\\s*(?P=wt)\\s*\\)\\s*)?\\*\\s*\\(\\s*(?P=wt)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?P=bt)\\s*\\*\\s*\\)\\s*(?P=s)\\s*\\+\\s*(?P<b2>(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*;",
       "where": [
         {
           "group_compares": {
@@ -237,7 +237,7 @@
         }
       ],
       "declare_above": "typedef struct { s32 x, y, z; } RuleWordTriple;",
-      "replace": "{ind}*(RuleWordTriple *) ((s8 *) {d} + {d0}) = *(RuleWordTriple *) ((s8 *) {s} + {b});"
+      "replace": "{ind}*(RuleWordTriple *) (({bt} *) {d} + {d0}) = *(RuleWordTriple *) (({bt} *) {s} + {b});"
     },
     {
       "match": "(?<![\\w.>])(?P<f>@IDENT@)\\((?P<args>[^;(){}]*), @SAME:stale@\\)",
