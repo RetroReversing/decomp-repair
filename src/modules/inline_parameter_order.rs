@@ -7,6 +7,10 @@
 //! What keeps the meaning: the helper is `static inline` and defined in this file, every other mention of its name is a
 //! call with one argument per parameter, and no argument calls anything, assigns or steps a value, so the order they are
 //! evaluated in cannot matter. Each parameter keeps its type, so its argument is converted as before.
+//!
+//! What can change the code: two parameters are offered only when one call gives both of them something that has to be
+//! loaded or computed (a member, an element, a dereference, a global, arithmetic). A constant or a local is in a register
+//! already, and swapping it moves nothing: without this, one draft had 23 children. At most `LIMIT` are offered.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, Edit};
 use super::{cs, escape, RustRepairMeta};
@@ -25,7 +29,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 type Text = Vec<char>;
 
 const FAMILY: &str = "inline_parameter_order";
-const LIMIT: usize = 24;
+const LIMIT: usize = 4;
 
 fn st(t: &[char]) -> String {
     t.iter().collect()
@@ -73,6 +77,33 @@ fn reads_only(text: &str) -> bool {
             .any(|m| !matches!(st(group(&text, m, 1)).as_str(), "sizeof" | "M2C_FIELD" | "M2C_BITWISE"))
     };
     !called && !hit(r"\+\+|--|(?<![=<>!])=(?!=)|(?:<<|>>)=|\]\s*\(|[\w\]]\s*\)\s*\((?=\s*\))")
+}
+
+/// Whether an argument makes the compiler emit something of its own where the parameter is set up.
+fn works(clean: &[char], text: &str) -> bool {
+    let cast = re(r"^\(\s*(?:(?:const|volatile|unsigned|signed|struct)\s+)*[A-Za-z_]\w*[\s*]*\)\s*(?=[\w(&*-])");
+    let mut rest = text.trim().to_string();
+    loop {
+        if let Some(m) = cast.match_at(&cs(&rest), 0) {
+            rest = rest.chars().skip(m[1].unwrap()).collect();
+        } else if rest.starts_with('(') && items(&cs(&rest), 0).is_some_and(|(close, parts)| close + 1 == rest.chars().count() && parts.len() == 1) {
+            rest = rest[1..rest.len() - 1].trim().to_string();
+        } else {
+            break;
+        }
+    }
+    // A constant, or the address of a named object: nothing to load.
+    if re(r"^(?:-?\s*(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d*)?)[uUlLfF]*|NULL|&\s*[A-Za-z_]\w*)$").search(&cs(&rest), 0).is_some() {
+        return false;
+    }
+    if !re(&format!(r"^{IDENT}$")).search(&cs(&rest), 0).is_some() {
+        return true;
+    }
+    // A name declared here as a local or parameter is in a register; any other is a global, read from memory.
+    let declared = format!(
+        r"(?:^|[;{{}}(,])\s*(?!return\b|else\b|goto\b|case\b|extern\b)(?:(?:const|volatile|struct|unsigned|signed|register)\s+)*[A-Za-z_]\w*(?:\s+|\s*\*+\s*)(?:[^;(){{}}=]*,\s*\**\s*)?{rest}\s*[;,=)\[]"
+    );
+    !re(&declared).search(clean, 0).is_some()
 }
 
 /// `variants(source, name)`: one child per pair of parameters of each helper the function calls.
@@ -132,6 +163,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 if out.len() >= LIMIT {
                     return out;
                 }
+                let both = |args: &Vec<(usize, usize)>| [first, second].iter().all(|&k| works(clean, &st(&clean[args[k].0..args[k].1])));
+                if !calls.iter().any(both) {
+                    continue;
+                }
                 let mut edits: Vec<Edit> = vec![];
                 for list in std::iter::once(&parameters).chain(calls.iter()) {
                     let ((a, b), (c, d)) = (list[first], list[second]);
@@ -160,7 +195,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 mod tests {
     use super::*;
 
-    const SRC: &str = "static inline void set(Node *n, u8 *start, s32 extent) {\n    n->extent = extent;\n    n->start = start;\n}\n\nvoid f(Node *a, Node *b, s32 x) {\n    set(a, a->data, x);\n    set(b, (u8 *)b, x - 4);\n}\n";
+    const SRC: &str = "static inline void set(Node *n, u8 *start, s32 extent) {\n    n->extent = extent;\n    n->start = start;\n}\n\nvoid f(Node *a, Node *b, s32 x) {\n    set(a, a->data, a->size);\n    set(b, (u8 *)b, x - 4);\n}\n";
 
     fn kids(src: &str) -> Vec<String> {
         variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| st(&t)).collect()
@@ -169,8 +204,16 @@ mod tests {
     #[test]
     fn signature_and_every_call() {
         let k = kids(SRC);
-        assert_eq!(k.len(), 3, "{k:?}");
-        assert!(k.iter().any(|c| c.contains("set(Node *n, s32 extent, u8 *start)") && c.contains("set(a, x, a->data);") && c.contains("set(b, x - 4, (u8 *)b);")), "{k:?}");
+        assert_eq!(k.len(), 1, "{k:?}");
+        assert!(k[0].contains("set(Node *n, s32 extent, u8 *start)") && k[0].contains("set(a, a->size, a->data);") && k[0].contains("set(b, x - 4, (u8 *)b);"), "{k:?}");
+    }
+
+    #[test]
+    fn arguments_already_in_registers_are_left() {
+        assert!(kids(&SRC.replace("a->size", "x")).is_empty());
+        assert!(kids(&SRC.replace("a->size", "16")).is_empty());
+        // A global is a load.
+        assert_eq!(kids(&SRC.replace("a->size", "gSize")).len(), 1);
     }
 
     #[test]
@@ -178,7 +221,7 @@ mod tests {
         assert!(kids(&SRC.replace("x - 4", "next(x)")).is_empty());
         assert!(kids(&SRC.replace("x - 4", "x++")).is_empty());
         assert!(kids(&SRC.replace("static inline", "static")).is_empty());
-        assert!(kids(&SRC.replace("    set(a, a->data, x);", "    g = set;\n    set(a, a->data, x);")).is_empty());
+        assert!(kids(&SRC.replace("    set(a, a->data, a->size);", "    g = set;\n    set(a, a->data, a->size);")).is_empty());
         assert!(kids(&format!("static inline void set(Node *n, u8 *start, s32 extent);\n{SRC}")).is_empty());
     }
 }
