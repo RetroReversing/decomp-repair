@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "member_array_address_before_member_store",
+  "description": "A member stored just before a call that is given an array member of the same global record, `G.count = n; f(G.name, ..);`, with the array's address taken first: `{ __typeof__(&G.name[0]) head = G.name; G.count = n; f(head, ..); }`. GCC 2.7.2 -O2 takes a member's address through a register, so written in place the store's address comes first and the call's is made from it (`lui $v0; addiu $v0, %lo(G+0x2C); addiu $a0, $v0, -0x2A; sh $s3, 0($v0)`); with the array's address first the store keeps its own `lui $at; sh %lo($at)`. Case: an N64 rally game's track loader, KMC GCC 2.7.2, 770 -> 0.",
+  "families": [
+    "member_array_address_before_member_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>(?P<g>@IDENT@)\\.(?P<m>@IDENT@)[ \\t]*=(?!=)[ \\t]*[\\w.]+[ \\t]*;)[ \\t]*\\n[ \\t]*(?P<call>@IDENT@[ \\t]*\\([ \\t]*)(?P=g)\\.(?P<n>@IDENT@)(?P<tail>[ \\t]*[,)][^;{}\\n]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "m",
+            "from": [
+              "n"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^s[bhw] \\$\\w+, %lo\\([^\\n]+\\)\\(\\$at\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    __typeof__(&{g}.{n}[0]) head = {g}.{n};\n{lead}    {store}\n{lead}    {call}head{tail}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "member_array_address_before_member_store"
+  }
+}
