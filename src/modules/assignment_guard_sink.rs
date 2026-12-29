@@ -64,16 +64,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     // `best = val; if (!(flags & K)) { p->f |= M; }`: the assignment after the flag update, which keeps GCC 2.7.2 from
     // merging two arms that end alike
     let pair = re(&format!(
-        r"(?<=[;{{}}])(?P<lead>[ \t\r\n]*)(?P<assign>(?P<var>{IDENT})[ \t]*=(?!=)[ \t]*(?P<rhs>[\w \t+\-]+);)(?P<gap>[ \t\r\n]*)(?P<guard>if\s*\((?P<test>[^;{{}}]*)\)\s*\{{\s*{IDENT}(?:(?:->|\.){IDENT})+\s*(?:\||&|\^)=\s*[\w~]+\s*;\s*\}})"
+        r"(?<=[;{{}}])(?P<lead>[ \t\r\n]*)(?P<assign>(?P<var>{IDENT})[ \t]*=(?!=)[ \t]*(?P<rhs>[\w \t+\-]+);)(?P<gap>[ \t\r\n]*)(?P<guard>if\s*\([^;{{}}]*\)\s*\{{\s*{IDENT}(?:(?:->|\.){IDENT})+\s*(?:\||&|\^)=\s*[\w~]+\s*;\s*\}})"
     ));
     for m in finditer(&pair, clean, part.opening, part.end) {
         let text = |k: usize| group(clean, &m, k).to_vec();
-        let (var, rhs, test) = (text(3), text(4), text(7));
-        let whole = slice(clean, m[14].unwrap(), m[15].unwrap()).to_vec();
+        let (var, rhs) = (text(3), text(4));
+        let whole = slice(clean, m[12].unwrap(), m[13].unwrap()).to_vec();
         let word = |w: &[char]| re(&format!(r"\b{}\b", escape(w).iter().collect::<String>()));
         // a local that nothing in the guard reads or writes, so neither order changes what the other does
         let local = re(&format!(r"\b[A-Za-z_]\w*[\s*]+{}\s*[;,)=]", escape(&var).iter().collect::<String>())).search(slice(clean, 0, part.end), 0).is_some();
-        let shared = |w: &[char]| word(w).search(&whole, 0).is_some() || word(w).search(&test, 0).is_some();
+        let shared = |w: &[char]| word(w).search(&whole, 0).is_some();
         let names = re(IDENT);
         if !local || shared(&var) || names.find_all(&rhs).iter().any(|x| shared(group(&rhs, x, 0))) {
             continue;
