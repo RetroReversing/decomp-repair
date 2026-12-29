@@ -132,7 +132,7 @@ struct Object {
 
 /// Each `&spXX` passed to a call, with the literal that follows it when one does.
 fn passed(body: &[char]) -> BTreeMap<usize, Option<usize>> {
-    let address = re(r"(?<=[(,)])\s*&\s*sp([0-9A-Fa-f]+)\b(?=\s*[,)])(?:\s*,\s*(0[xX][0-9A-Fa-f]+|[0-9]+)\s*(?=[,)]))?");
+    let address = re(r"(?<=[(,)])\s*&\s*sp([0-9A-Fa-f]+)\b(?=\s*[,)])(?:\s*,\s*(0[xX][0-9A-Fa-f]+|[0-9]+)[Uu]?\s*(?=[,)]))?");
     let mut out: BTreeMap<usize, Option<usize>> = BTreeMap::new();
     for hit in finditer(&address, body, 0, body.len()) {
         let Ok(offset) = usize::from_str_radix(&text(group(body, &hit, 1)), 16) else { continue };
@@ -381,12 +381,19 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         return vec![];
     }
     let target = target(asm);
+    // An array the draft already declares (`f32 sp28[3]`, passed by its plain name) is an object of its own: none below
+    // it reaches over it.
+    let array = re_m(r"^[ \t]*[A-Za-z_]\w*[ \t]+sp([0-9A-Fa-f]+)[ \t]*\[[^\]\n]*\][ \t]*;");
+    let arrays: BTreeSet<usize> = finditer(&array, clean, part.opening + 1, top)
+        .iter()
+        .filter_map(|hit| usize::from_str_radix(&text(group(clean, hit, 1)), 16).ok())
+        .collect();
     let mut objects: Vec<Object> = vec![];
     for (&base, &length) in &bases {
         if objects.last().is_some_and(|o| base < o.base + o.size) {
             continue;
         }
-        let next = bases.keys().copied().find(|&b| b > base);
+        let next = bases.keys().copied().chain(arrays.iter().copied()).filter(|&b| b > base).min();
         let (size, bounded) = match (length, next) {
             (Some(length), _) => (length, true),
             (None, Some(next)) => (next - base, true),
@@ -469,6 +476,24 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             }
         }
     }
+    // A filler array nothing names was holding the object's room before the object had its size.
+    let filler = re_m(r"^[ \t]*(?:int|s32|u32|char|u8|s8)[ \t]+(pad\w*)[ \t]*\[[0-9A-Fa-fxX]+\][ \t]*;[ \t]*\n");
+    let unpadded: Vec<Vec<char>> = children
+        .iter()
+        .filter_map(|child| {
+            let dead: Vec<Edit> = finditer(&filler, child, 0, child.len())
+                .iter()
+                .filter(|hit| re(&format!(r"\b{}\b", text(group(child, hit, 1)))).find_all(child).len() == 1)
+                .map(|hit| (span(hit, 0).0, span(hit, 0).1, vec![]))
+                .collect();
+            (!dead.is_empty()).then(|| edit(child, &dead))
+        })
+        .collect();
+    for child in unpadded {
+        if !children.contains(&child) {
+            children.push(child);
+        }
+    }
     children.into_iter().map(|c| (cs(REPAIR_META.module), c)).collect()
 }
 
@@ -521,6 +546,31 @@ mod tests {
         assert!(child.contains("u8 sp4C[0x100];") && child.contains("h(sp4C, sp14C.unk6.h);"), "{child}");
         assert!(child.contains("(sp14C.unk4 == 0) || (sp14C.unk0 == 0)"), "{child}");
         assert!(child.contains("sp14C.unk6.b.hi < sp14C.unk6.b.lo"), "{child}");
+    }
+
+    #[test]
+    fn a_declared_array_ends_the_object_below_it() {
+        let src = "void f(void) {
+    s32 sp38;
+    f32 sp28[3];
+    f32 sp18;
+    s32 sp20;
+
+    g(&sp18, sp28, &sp38);
+    use(sp20);
+}
+";
+        let out = children(src, "addiu $sp, $sp, -0x50
+lwc1 $f0, 0x18($sp)
+lw $t0, 0x20($sp)");
+        assert!(out.iter().any(|c| c.contains("u8 padC[0x4]; } sp18;")), "{out:?}");
+    }
+
+    #[test]
+    fn an_unsigned_length_sizes_the_object_and_the_filler_goes() {
+        let src = "void f(void) {\n    int pad[12];\n    s32 sp1C;\n    s32 sp10;\n\n    g(&sp10, 0x38U);\n    use(sp1C);\n}\n";
+        let out = children(src, "addiu $sp, $sp, -0x60\nlw $t0, 0x1C($sp)");
+        assert!(out.iter().any(|c| c.contains("u8 pad10[0x28]; } sp10;") && !c.contains("pad[12]")), "{out:?}");
     }
 
     #[test]

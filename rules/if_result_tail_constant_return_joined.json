@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "if_result_tail_constant_return_joined",
+  "description": "An `if` that ends in `return v;` followed by the function's `return K;`, written as `else { v = K; } return v;`: the constant goes through the result's saved register (`addiu $s0, $zero, 2; move $v0, $s0`) instead of straight into `$v0`. A `goto` to the label on the next line, as m2c leaves at the end of the arm, is dropped with it. Closing anything but an `if` without `else` does not compile. Case: a 89-instruction N64 sound loader (KMC GCC 2.7.2 -O2), 105 -> 0.",
+  "families": [
+    "if_result_tail_constant_return_joined"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "move",
+        "jr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*goto (?P<l>@IDENT@);[ \\t]*\\n(?P<e>[ \\t]*\\}[ \\t]*\\n)[ \\t]*(?P=l):[ \\t]*\\n",
+      "replace": "{e}"
+    },
+    {
+      "match": "^(?P<b>[ \\t]*)return (?P<v>@IDENT@);[ \\t]*\\n(?P<e>[ \\t]*)\\}[ \\t]*\\n[ \\t]*return (?P<k>-?(?:0x[0-9A-Fa-f]+|[0-9]+));(?=\\s*(?:\\}\\s*)?\\Z)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "\\w+"
+          }
+        }
+      ],
+      "replace": "{e}} else {\n{b}{v} = {k};\n{e}}\n{e}return {v};"
+    }
+  ],
+  "children": {
+    "all": "if_result_tail_constant_return_joined"
+  }
+}
