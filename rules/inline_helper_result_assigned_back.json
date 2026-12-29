@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "inline_helper_result_assigned_back",
+  "description": "A `static __inline__` helper that returns its (possibly moved) object, called with its result dropped, `merge_inline(node); insert_inline(node);`, written as the assignment the source had, `node = merge_inline(node);`, so the later code works on the block the helper returns (the target copies it back into the argument's register on every path: `move $a2, $t0` in a delay slot and after the last merge). Only a call whose one argument is one of the function's parameters and whose callee is named `*_inline`; a helper returning void gives a child that does not compile. A heap free that merges with its neighbours (SN GCC 2.8.1 -G0 -mips3 -O2, 123 instructions): 535 -> 235 alone, then a dropped dead reread and one statement swap -> 0.",
+  "families": [
+    "inline_helper_result_assigned_back"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "move",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>[A-Za-z_]\\w*_inline)\\s*\\(\\s*(?P<x>@PARAM0@)\\s*\\)\\s*;[ \\t]*$",
+      "replace": "{lead}{x} = {f}({x});"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "inline_helper_result_assigned_back",
+      "max": 4
+    }
+  }
+}
