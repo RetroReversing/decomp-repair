@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "block_local_shared_with_another_arms_shifted_dividend",
+  "description": "A block's own `s32 d` (one arm of a switch) and a `x = (e >> K) / N;` further on: the local is declared for the whole function and holds the shifted dividend too, `d = e >> K; x = d / N;`. The same values are computed: `d` is named nowhere else, and the second use sets it before reading it. A local two blocks use is allocated after the block-local values, so KMC GCC 2.7.2 gives the division's constant $v1 and the dividend $a0: 20 -> 0.",
+  "families": [
+    "block_local_shared_with_another_arms_shifted_dividend"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "sites": [
+    {
+      "match": "^(?P<inner>[ \\t]+)s32[ \\t]+(?P<d>@IDENT@)[ \\t]*;\\n(?P<mid>(?:[ \\t]*\\n)?[ \\t]+(?P=d)[ \\t]*=(?!=)[\\s\\S]*?\\n)(?P<lead>[ \\t]+)(?P<x>[A-Za-z_][\\w.>-]*)[ \\t]*=[ \\t]*\\((?P<e>[^;\\n]+?)[ \\t]*>>[ \\t]*(?P<k>\\d+)\\)[ \\t]*/[ \\t]*(?P<n>\\d+)[ \\t]*;",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\b{d}\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b|&[ \\t]*{d}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{d}"
+          }
+        }
+      ],
+      "declare": "s32 {d};",
+      "replace": "{mid}{lead}{d} = {e} >> {k};\n{lead}{x} = {d} / {n};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "block_local_shared_with_another_arms_shifted_dividend"
+    }
+  }
+}
