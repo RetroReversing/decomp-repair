@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "and_range_compare_nested_if",
+  "description": "A range guard joining two signed comparisons of the same variable with `&&` (`if ((v >= LO) && (v < HI)) { ... }`, with or without inner parentheses and no `else`), split into nested `if` statements (`if (v >= LO) { if (v < HI) { ... } }`). KMC GCC 2.7.2 (`-O2`) folds `(v >= LO) && (v < HI)` into a single unsigned range test (`addiu; sltiu`), whereas separate nested `if`s emit two signed compares (`slti; bnez; slti; beqz`) and keep the original operand evaluation order. Guarded on the target having two `slti` instructions on the same register separated by a conditional branch (not `sltiu`). Case: tarzan `func_80242458_code_80240008` (31 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 525 -> 0.",
+  "families": [
+    "and_range_compare_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\(\\((?P<v>@IDENT@) (?P<op1>>=|<=|>|<) (?P<k1>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\) && \\((?P=v) (?P<op2>>=|<=|>|<) (?P<k2>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^slti \\$\\w+, (?P<r>\\$\\w+), -?(?:0x[0-9A-Fa-f]+|[0-9]+)\\n^b(?:ne|eq)z \\$\\w+, \\S+\\n^slti \\$\\w+, (?P=r), -?(?:0x[0-9A-Fa-f]+|[0-9]+)\\b"
+        }
+      ],
+      "replace": "{lead}if ({v} {op1} {k1}) {\n{lead}    if ({v} {op2} {k2}) {{body}\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) (?P<op1>>=|<=|>|<) (?P<k1>-?(?:0x[0-9A-Fa-f]+|[0-9]+)) && (?P=v) (?P<op2>>=|<=|>|<) (?P<k2>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^slti \\$\\w+, (?P<r>\\$\\w+), -?(?:0x[0-9A-Fa-f]+|[0-9]+)\\n^b(?:ne|eq)z \\$\\w+, \\S+\\n^slti \\$\\w+, (?P=r), -?(?:0x[0-9A-Fa-f]+|[0-9]+)\\b"
+        }
+      ],
+      "replace": "{lead}if ({v} {op1} {k1}) {\n{lead}    if ({v} {op2} {k2}) {{body}\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "and_range_compare_nested_if"
+  }
+}
