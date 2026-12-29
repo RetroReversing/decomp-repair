@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "narrow_copy_widened_through_alias_unwrap_if_fence",
+  "description": "When three consecutive copies of one `s32` local set an `s16` alias, another local, and an `s16` copy followed by an `if` whose body is wrapped in a `do { ... } while (0);` fence, widen the `s16` copy to `s32`, read it from the `s16` alias instead of the wide source, and strip the `do { ... } while (0);` wrapper. Under KMC GCC 2.7.2 (-O2), the combination flips `cse`/`cse2` canonicalization on the `sign_extend` copy so the `move` and `addiu` keep the target's registers; each edit alone or in pairs is flat or worse. Case: a 391-instruction N64 camera/sign update (`func_8015DF44` in Tarzan, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 10 -> 0 (alone: widen 65, rhs 10, unwrap 10; widen+rhs 110, widen+unwrap 65, rhs+unwrap 10; all 3 together 0).",
+  "families": [
+    "narrow_copy_widened_through_alias_unwrap_if_fence"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<alias>@IDENT@)\\s*=\\s*(?P<wide>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<other>@IDENT@)\\s*=\\s*(?P=wide)\\s*;[ \\t]*\\n[ \\t]*(?P<copy>@IDENT@)\\s*=\\s*(?P=wide)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "copy",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "alias",
+            "type": "s16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "wide",
+            "type": "s32"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "copy",
+            "from": [
+              "alias",
+              "other",
+              "wide"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{alias} = {wide};\n{lead}{other} = {wide};\n{lead}{copy} = {alias};"
+    },
+    {
+      "match": "^(?P<dlead>[ \\t]*)s16(?P<dsp>[ \\t]+)@SAME:copy@;",
+      "replace": "{dlead}s32{dsp}{same:copy};"
+    },
+    {
+      "match": "^(?P<ilead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{\\s*do\\s*\\{(?P<ibody>@BODY@)\\}\\s*while\\s*\\(0\\)\\s*;\\s*\\}",
+      "replace": "{ilead}if {cond} {{ibody}{ilead}}"
+    }
+  ],
+  "children": {
+    "all": "narrow_copy_widened_through_alias_unwrap_if_fence",
+    "require_all_sites": true
+  }
+}
