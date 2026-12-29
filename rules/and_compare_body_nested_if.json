@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "and_compare_body_nested_if",
+  "description": "A multi-statement `if` whose condition joins two comparisons of distinct variables against constants with `&&` and has no `else` (`if ((a == K) && (b != 0)) { ... }` or without inner parentheses), split into nested `if` statements (`if (a == K) { if (b != 0) { ... } }`). KMC GCC 2.7.2 (`-O2`) folds `(a == K) && (b != 0)` into branchless `sltu; xori; sltiu; and; beqz`, whereas nested `if`s emit two branches to the same label (`bne $r1, $r2, L; <slot>; beqz $r3, L`), keeping the constant load free to fill the first branch's delay slot. Guarded on the target having a `bne`/`beq` followed within 2 instructions by a `beqz`/`bnez` targeting the same label. Case: tarzan `func_80238734_code_80232018_B42F8` (205 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft 3755 -> 2680 (-1075), matched C with `&&` reverted 1065 -> 0.",
+  "families": [
+    "and_compare_body_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "bne"
+      ]
+    },
+    {
+      "asm_has": [
+        "beqz",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\(\\((?P<a>@IDENT@) (?P<op1>==|!=) (?P<k1>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\) && \\((?P<b>@IDENT@) (?P<op2>==|!=) (?P<k2>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^b(?:ne|eq) \\$[a-z0-9]+, \\$[a-z0-9]+, (?P<lbl>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?b(?:eq|ne)z \\$[a-z0-9]+, (?P=lbl)\\b"
+        }
+      ],
+      "replace": "{lead}if ({a} {op1} {k1}) {\n{lead}    if ({b} {op2} {k2}) {{body}\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\((?P<a>@IDENT@) (?P<op1>==|!=) (?P<k1>-?(?:0x[0-9A-Fa-f]+|[0-9]+)) && (?P<b>@IDENT@) (?P<op2>==|!=) (?P<k2>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^b(?:ne|eq) \\$[a-z0-9]+, \\$[a-z0-9]+, (?P<lbl>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?b(?:eq|ne)z \\$[a-z0-9]+, (?P=lbl)\\b"
+        }
+      ],
+      "replace": "{lead}if ({a} {op1} {k1}) {\n{lead}    if ({b} {op2} {k2}) {{body}\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "and_compare_body_nested_if"
+  }
+}
