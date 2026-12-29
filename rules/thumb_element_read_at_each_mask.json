@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "thumb_element_read_at_each_mask",
+  "description": "A halfword table entry read once into a local that is only masked by constants, `px = pal[i]; r = px & 0x1F; g = (px & 0x3E0) >> 5; b = (px & 0x7C00) >> 10;`, with the entry read in each expression, `r = pal[i] & 0x1F; g = (pal[i] & 0x3E0) >> 5; ..`, and the local gone. agbcc still loads it once (`ldrh`), but the shared value is then no local of its own and the loop's registers follow. Only when the reads are all in plain assignments to locals right below, with no store or call among them. The member form is thumb_cached_member_mask_tests_reread. Two palette loops of a GBA game (agbcc -mthumb-interwork -O2): 165 -> 0 for a blend, 555 -> 0 for an inversion in place.",
+  "families": [
+    "thumb_element_read_at_each_mask"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrh",
+        "ldrb",
+        "ldr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<e>(?P<p>@IDENT@)\\[(?P<i>@IDENT@)\\])[ \\t]*;[ \\t]*\\n(?=[\\s\\S]*(?<!->)(?<![\\w.])(?P=t)\\b[\\s\\S]*(?<!->)(?<![\\w.])(?P=t)\\b)(?![\\s\\S]*(?<!->)(?<![\\w.])(?P=t)\\b(?![ \\t]*&[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)\\b))(?![\\s\\S]*?(?:[{}]|\\w\\(|\\][ \\t]*=[^=]|(?:->|\\.)\\w+[ \\t]*=[^=]|^[ \\t]*\\*)[\\s\\S]*(?<!->)(?<![\\w.])(?P=t)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "u16|u8|s32|u32|int"
+          }
+        },
+        {
+          "body_before": {
+            "has": "[;{}]\\s*\\Z"
+          }
+        }
+      ],
+      "replace": "",
+      "inline_reads": {
+        "local": "t",
+        "value": "e"
+      },
+      "drop_unused": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "thumb_element_read_at_each_mask",
+      "max": 4
+    }
+  }
+}
