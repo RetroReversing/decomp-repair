@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "bcd_pack_dead_byte_local_reuse",
+  "description": "When a 24-bit BCD pack converts three values in place (`s = ((s / 10) * 16) + (s % 10); m = ...; h = ...;`) inside a `do { ... } while (0);` block and immediately packs `(s & 0xFF)` as the low byte after a dead `u8` local (`ab = src >> 8; ...`) has finished its last read, reuse that dead `u8` local for the BCD-encoded low byte and unwrap the conversion `do { ... } while (0);` block. On GCC 2.7.2 KMC `-O2`, overwriting `s` keeps the final `addu`/`andi` on `s`'s register instead of the low-byte conversion's own register (`$a1`), and the `do { ... } while (0);` loop-depth weight shifts the `s`/`m`/`h` priorities. Verified on tarzan `func_801622B8` (284 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 45 -> 35 (all remaining case 20 diffs closed; removing the `do { ... } while (0);` alone stays 45, reusing `ab1` without unwrapping scores 130).",
+  "families": [
+    "bcd_pack_dead_byte_local_reuse"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 643,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    },
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "(?m)^(?P<dlead>[ \\t]*)u8[ \\t]+(?P<ab>@IDENT@)[ \\t]*;[ \\t]*$",
+      "replace": "{dlead}u8 {ab};"
+    },
+    {
+      "match": "(?m)(?P<head>^(?P<alead>[ \\t]*)(?P<ab2>@SAME:ab@)[ \\t]*=[ \\t]*@IDENT@[ \\t]*>>[ \\t]*8[ \\t]*;[ \\t]*\\n[ \\t]*@IDENT@[ \\t]*\\+=[ \\t]*\\(\\(@SAME:ab@[ \\t]*>>[ \\t]*4\\)[ \\t]*\\*[ \\t]*10\\)[ \\t]*\\+[ \\t]*\\(@SAME:ab@[ \\t]*&[ \\t]*0x[Ff]\\)[ \\t]*;[ \\t]*)(?P<mid>(?:(?!\\b@SAME:ab@\\b)[\\s\\S])*?)(?P<slead>[ \\t]*)do[ \\t]*\\{\\s*(?P<s>@IDENT@)[ \\t]*=[ \\t]*\\(\\(\\s*(?P=s)[ \\t]*/[ \\t]*10\\s*\\)[ \\t]*\\*[ \\t]*16\\s*\\)[ \\t]*\\+[ \\t]*\\(\\s*(?P=s)[ \\t]*%[ \\t]*10\\s*\\)[ \\t]*;\\s*(?P<mstmt>[^;{}]+;)\\s*(?P<hstmt>[^;{}]+;)\\s*\\}[ \\t]*while[ \\t]*\\(0\\)[ \\t]*;(?P<gap>\\s*(?:do[ \\t]*\\{\\s*)?)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*(?P<hi>[^;\\n{}]+?)[ \\t]*\\+[ \\t]*\\(\\s*(?P=s)[ \\t]*&[ \\t]*0x[Ff][Ff]\\s*\\)[ \\t]*;(?![\\s\\S]*\\b@SAME:ab@\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mstmt",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "hi",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "s",
+            "from": [
+              "ab2",
+              "lhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}{mid}{slead}{same:ab} = (({s} / 10) * 16) + ({s} % 10);\n{slead}{mstmt:strip}\n{slead}{hstmt:strip}{gap}{lhs} = {hi} + ({same:ab} & 0xFF);"
+    }
+  ],
+  "children": {
+    "all": "bcd_pack_dead_byte_local_reuse",
+    "require_all_sites": true
+  }
+}
