@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "read_clear_then_sum_store_reordered",
+  "description": "A field read into a temporary, cleared, then the temporary combined into another store (`t = p->b; p->b = 0; p->a = t + v;`, m2c's order of the target's instructions): the source used the field in the store and cleared it after, `p->a = p->b + v; p->b = 0;`. IDO still schedules the clear first, but the sum gets its own temporary ($t8 rather than $t0; golden-nugget-64 func_80087098, ido-7.1 -O2: 15 -> 0).",
+  "families": [
+    "read_clear_then_sum_store_reordered"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<src>[^;{}=\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=src)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*(?P<dst>[^;{}=\\n]+?)\\s*=\\s*(?P=t)\\s*(?P<op>[-+|^&])\\s*(?P<v>[^;{}\\n]+?)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst:strip} = {src:strip} {op} {v:strip};\n{lead}{src:strip} = 0;",
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*(?P<src>[^;{}=\\n]+?)\\s*;[ \\t]*\\n[ \\t]*(?P=src)\\s*=\\s*0\\s*;[ \\t]*\\n[ \\t]*(?P<dst>[^;{}=\\n]+?)\\s*=\\s*(?P<v>[^;{}\\n]+?)\\s*(?P<op>[+|^&])\\s*(?P=t)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst:strip} = {src:strip} {op} {v:strip};\n{lead}{src:strip} = 0;",
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "read_clear_then_sum_store_reordered"
+  }
+}
