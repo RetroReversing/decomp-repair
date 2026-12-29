@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "m2c_mult_hi_pair_u64_divide",
+  "description": "m2c's draft of a 64-bit product divided by a 32-bit value, the runtime call spelled with the product's two words, `__udivdi3(MULT_HI(x, K), x * K, 0, d)` (MULTU_HI for an unsigned x), written as the operator: `(u64) ((s64) x * K) / d`. MULT_HI is not a symbol, so the draft never links. Case: an 88-instruction SN GCC -O0 audio stream setup (a sample count times 256000000 over the rate): 2835 to 1375 by this step on the saved draft (built at -O0), and the operator is what the exact source writes.",
+  "families": [
+    "m2c_mult_hi_pair_u64_divide"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b__udivdi3\\s*\\(\\s*MULT_HI\\s*\\(\\s*(?P<a>@IDENT@)\\s*,\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*,\\s*(?P=a)\\s*\\*\\s*(?P=k)\\s*,\\s*0\\s*,\\s*(?P<d>@IDENT@)\\s*\\)",
+      "replace": "((u64) ((s64) {a} * {k}) / {d})"
+    },
+    {
+      "match": "\\b__udivdi3\\s*\\(\\s*MULTU_HI\\s*\\(\\s*(?P<a>@IDENT@)\\s*,\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*,\\s*(?P=a)\\s*\\*\\s*(?P=k)\\s*,\\s*0\\s*,\\s*(?P<d>@IDENT@)\\s*\\)",
+      "replace": "((u64) {a} * {k} / {d})"
+    }
+  ],
+  "children": {
+    "all": "m2c_mult_hi_pair_u64_divide"
+  }
+}
