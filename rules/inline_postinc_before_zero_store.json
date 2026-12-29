@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "inline_postinc_before_zero_store",
+  "description": "When a function saves `T v = *p++;`, stores 0 to a field, and then stores `v` to another field, inline `*p++` and place that store before the zero store (each edit alone ties or regresses on IDO 5.3 -O2; together they fix $v1 -> $t6).",
+  "families": [
+    "inline_postinc_before_zero_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?:u8|s8|u16|s16|u32|s32|char|short|int)[ \\t]+(?P<var>@IDENT@)[ \\t]*=[ \\t]*\\*(?P<ptr>@IDENT@)\\+\\+[ \\t]*;[ \\t]*\\n[ \\t]*(?P<zdest>[^;{}]+?)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*(?P<vdest>[^;{}]+?)[ \\t]*=[ \\t]*(?P=var)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "ptr"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "zdest",
+            "from": [
+              "vdest"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{vdest:strip} = *{ptr}++;\n{lead}{zdest:strip} = 0;"
+    }
+  ],
+  "children": {
+    "all": "inline_postinc_before_zero_store"
+  }
+}
