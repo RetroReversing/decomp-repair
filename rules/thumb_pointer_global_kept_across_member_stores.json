@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_pointer_global_kept_across_member_stores",
-  "description": "m2c's reads of a pointer global at its literal work-RAM address, `*(u8 **)0x03001234`, directly and through a local that holds the address or a copy of it (`gp = (u8 **)0x..; gq = gp; .. *gq`), written as the global itself (`extern u8 *D_03001234;`), together with the stores that follow it written as record members: `rec[4] = v;`, `*(u16 *)(ent + 8) = v;` and `*(u8 **)ent = v;` through a local `u8 *`, and a table store staged through one local (`t = *(u8 **)0x..; t = *(u8 **)(t + 0xCC); *(u8 **)(t + i * 4) = v;` as `(*(u8 ***)(D + 0xCC))[i] = v;`). GCC 2.9 takes a store through a plain byte pointer to change the global, so it loads the global again after it; a store to a structure member cannot change a scalar at a fixed address, so the target keeps the global (and its address) in one register across the stores. Each half alone is no better. A sound-effect starter of a GBA cartridge, 280 instructions (old_agbcc -mthumb-interwork -O2): 1085 -> 45 with all of them, 1135 with the global alone, 1105 without the `u8 **` store at offset 0; then 0 with copy_back_set and arm_byte_pointer_sum_offset_first. thumb_double_pointer_local_as_pointer_global and thumb_pointer_global_literal_as_symbol write only the global.",
+  "description": "m2c's reads of a pointer global at its literal work-RAM address, `*(u8 **)0x03001234`, directly and through a local that holds the address or a copy of it (`gp = (u8 **)0x..; gq = gp; .. *gq`), written as the global itself (`extern u8 *D_03001234;`), together with the stores that follow it written as record members: `rec[4] = v;`, `*(u16 *)(ent + 8) = v;` and `*(u8 **)ent = v;` through a local `u8 *`, and a table store staged through one local (`t = *(u8 **)0x..; t = *(u8 **)(t + 0xCC); *(u8 **)(t + i * 4) = v;` as `(*(u8 ***)(D + 0xCC))[i] = v;`). GCC 2.9 takes a store through a plain byte pointer to change the global, so it loads the global again after it; a store to a structure member cannot change a scalar at a fixed address, so the target keeps the global (and its address) in one register across the stores. Each half alone is no better. A sound-effect starter of a GBA cartridge, 280 instructions (old_agbcc -mthumb-interwork -O2): 1085 -> 45 with all of them, 1135 with the global alone, 1105 without the `u8 **` store at offset 0; then 0 with copy_back_set and arm_byte_pointer_sum_offset_first. thumb_double_pointer_local_as_pointer_global and thumb_pointer_global_literal_as_symbol write only the global. The pointer may be set in its declaration, and a word stored straight to a table behind the global, `*(s32 *)((i * 4) + *(u8 **)(*gp + 0xC4)) = v;`, is `(*(s32 **)(D + 0xC4))[i] = v;` in the same child, with a local that only holds the stored 0 written as 0: a sound voice's set-up, 119 instructions (agbcc -mthumb-interwork -O2): 1320 -> 1075, then thumb_arm_values_joined_member_store_into_arms 70 and an older family 0.",
   "families": [
     "thumb_pointer_global_kept_across_member_stores"
   ],
@@ -41,8 +41,19 @@
       "replace": "D_{a}"
     },
     {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<t>s32|u32) \\*\\)\\(\\(?(?P<i>@IDENT@) (?:\\* 4|<< 2)\\)? \\+ \\*\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*\\(\\*(?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|[1-9]\\d*)\\)\\) = (?=[^=])",
+      "nearest": "^[ \\t]*(?:u8[ \\t]*\\*[ \\t]*\\*[ \\t]*)?{p} = \\([ \\t]*u8[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6});",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*ldr r\\d+, \\S+ @ =0x{a}$"
+        }
+      ],
+      "declare_above": "extern u8 *D_{a};",
+      "replace": "{lead}(*({t} **)(D_{a} + {k}))[{i}] = "
+    },
+    {
       "match": "(?<![\\w\\])])(?<![\\w\\])] )\\*(?P<p>@IDENT@)\\b(?![ \\t]*(?:[\\[(.]|=(?!=)|->|\\+\\+|--))",
-      "nearest": "^[ \\t]*{p} = \\([ \\t]*u8[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6});",
+      "nearest": "^[ \\t]*(?:u8[ \\t]*\\*[ \\t]*\\*[ \\t]*)?{p} = \\([ \\t]*u8[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-F]{6});",
       "where": [
         {
           "asm_matches": "^\\S*\\s*ldr r\\d+, \\S+ @ =0x{a}$"
@@ -63,7 +74,7 @@
       "replace": "D_{a}"
     },
     {
-      "match": "^[ \\t]*(?P<p>@IDENT@) = (?:\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0[23][0-9A-F]{6}|(?P<q>@IDENT@));[ \\t]*\\n",
+      "match": "^[ \\t]*(?:u8[ \\t]*\\*[ \\t]*\\*[ \\t]*)?(?P<p>@IDENT@) = (?:\\([ \\t]*u8[ \\t]*\\*[ \\t]*\\*[ \\t]*\\)[ \\t]*0x0[23][0-9A-F]{6}|(?P<q>@IDENT@));[ \\t]*\\n",
       "where": [
         {
           "declared_as": {
@@ -119,6 +130,18 @@
       ],
       "companion": true,
       "replace": "{lead}((struct { {t} *v; } *) {p})->v = "
+    },
+    {
+      "match": "^[ \\t]*s32 (?P<z>@IDENT@) = 0;[ \\t]*\\n(?![\\s\\S]*(?<!= )\\b(?P=z)\\b)(?![\\s\\S]*\\b(?P=z)\\b(?!;))",
+      "companion": true,
+      "replace": "",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<== ){z};",
+          "replace": "0;"
+        }
+      ]
     }
   ],
   "children": {
