@@ -1,5 +1,7 @@
 //! hoisted_invariant_inline.py: a loop invariant m2c named after the register the compiler hoisted it into, written where
 //! it is used. Complete for every argument.
+//! A value is a constant expression of numbers, unwritten parameters and addresses (`&D_800`), assigned once before the
+//! loop or given in the declaration; each read gets it, cast to the local's type where that changes what it means.
 use super::cs;
 use super::csource::strip;
 use super::display_cursor_record_repairs::statements;
@@ -59,7 +61,71 @@ pub fn loops(clean: &[char], start: usize, end: usize) -> Vec<(usize, usize)> {
     out
 }
 
+/// The local's declared type, when the body declares it as a plain scalar: `u8 k;` gives `u8`, `unsigned int k = 1;` both words.
+fn declared(body: &[char], name: &[char]) -> Option<String> {
+    let n = esc(name);
+    let pattern = re(&format!(r"(?<![\w.>])((?:{IDENT}[ \t]+)+){n}\s*(?:;|=(?!=))"));
+    let hit = pattern.search(body, 0)?;
+    let words = st(group(body, &hit, 1));
+    let words: Vec<&str> = words.split_whitespace().filter(|w| *w != "register").collect();
+    words.iter().all(|w| TYPES.contains(w)).then(|| words.join(" "))
+}
+
+/// The names a value may hold: parameters, types, and anything whose address alone is taken (`&D_800`), which is the
+/// same value everywhere in the function. None when another name's value is read.
+fn steady_names(value: &[char]) -> Option<(Vec<Text>, bool)> {
+    let (mut read, mut address) = (vec![], false);
+    for hit in re(r"\b[A-Za-z_]\w*").find_all(value) {
+        let name = group(value, &hit, 0).to_vec();
+        if TYPES.contains(&st(&name).as_str()) {
+            continue;
+        }
+        let mut at = hit[0].unwrap();
+        while at > 0 && value[at - 1].is_whitespace() {
+            at -= 1;
+        }
+        let taken = at > 0 && value[at - 1] == '&' && {
+            // A unary `&`: nothing that ends an operand stands before it, a cast's `)` aside.
+            let before = st(strip(&value[..at - 1]));
+            before.is_empty() || before.ends_with(['(', '+', '-', '*', '/', '|', '^', '=', ',']) || re(r"\(\s*[A-Za-z_]\w*\s*\**\s*\)\Z").search(&cs(&before), 0).is_some()
+        };
+        if taken {
+            address = true;
+        } else {
+            read.push(name);
+        }
+    }
+    Some((read, address))
+}
+
+/// What a read of the local becomes: the value, cast back to the local's type where writing it in place could change
+/// what it means (a narrow local truncates; an address or an unsigned literal is not the local's type).
+fn written(value: &[char], local_type: Option<&str>, address: bool) -> Text {
+    let text = st(value);
+    let number = re(r"(?:0[xX][0-9a-fA-F]+|\d+)\Z");
+    let literal = number.match_at(value, 0).and_then(|_| if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) { u64::from_str_radix(hex, 16).ok() } else { text.parse().ok() });
+    let narrow = match local_type {
+        Some("s8") | Some("signed char") => Some(0x7f),
+        Some("u8") | Some("char") | Some("unsigned char") => Some(if local_type == Some("char") { 0x7f } else { 0xff }),
+        Some("s16") | Some("short") => Some(0x7fff),
+        Some("u16") | Some("unsigned short") => Some(0xffff),
+        _ => None,
+    };
+    if let Some(n) = literal {
+        if narrow.map_or(true, |top| n <= top) {
+            return value.to_vec();
+        }
+    }
+    let unsigned = re(r"0[xX](?:[89a-fA-F][0-9a-fA-F]{7})\b|\b(?:0[xX][0-9a-fA-F]+|\d+)[uU]").search(value, 0).is_some();
+    match local_type {
+        Some(kind) if narrow.is_some() || address || unsigned => cs(&format!("(({kind}) ({text}))")),
+        _ if re(IDENT).match_at(value, 0).is_some_and(|m| m[1] == Some(value.len())) => value.to_vec(),
+        _ => cs(&format!("({text})")),
+    }
+}
+
 struct Found {
+    address: bool,
     a: usize,
     b: usize,
     local: Text,
@@ -92,22 +158,40 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let weird = re(r"[.]\d|\d[.]|\d[fF]\b|->|\[|\*\s*\w|\(\s*(?:f32|f64|float|double)");
     let call = re(&format!(r"\b(?!(?:{})\b){IDENT}\s*\(", TYPES.join("|")));
     let mut found: Vec<Found> = vec![];
+    let initialized = re(&format!(r"(?:{IDENT}\s+)+({IDENT})\s*=(?!=)\s*([^;,{{}}]+);\Z"));
     for &(a, b) in &spans {
         let text = &clean[a..b];
-        let Some(m) = plain.match_at(text, 0) else { continue };
-        if decl.match_at(text, 0).is_some() {
-            continue;
-        }
+        let (m, declaration) = match plain.match_at(text, 0) {
+            Some(m) if decl.match_at(text, 0).is_none() => (m, false),
+            _ => match initialized.match_at(text, 0) {
+                Some(m) => (m, true),
+                None => continue,
+            },
+        };
         let local = group(text, &m, 1).to_vec();
         let value = strip(group(text, &m, 2)).to_vec();
         if parameters.contains(&local) || assigned(body, &local) != 1 || re(&format!(r"(?&)\s*{}\b", esc(&local))).search(body, 0).is_some() {
             continue;
         }
-        let names: Vec<Text> = re(IDENT).find_all(&value).iter().map(|f| group(&value, f, 0).to_vec()).filter(|n| !TYPES.contains(&st(n).as_str())).collect();
-        if !names.iter().all(|n| parameters.contains(n)) || names.iter().any(|p| assigned(body, p) != 0) || weird.search(&value, 0).is_some() {
+        let Some((names, address)) = steady_names(&value) else { continue };
+        // A declaration's initializer is only a constant: a parameter's copy there is how the source often holds it.
+        if declaration && !names.is_empty() {
             continue;
         }
-        if call.search(&value, 0).is_some() || value.len() > 60 {
+        if address && declared(body, &local).is_none() {
+            continue;
+        }
+        let numbers = re(r"\b0[xX][0-9a-fA-F]+\b").find_all(&value);
+        let mut unnumbered = value.clone();
+        for n in &numbers {
+            for c in &mut unnumbered[n[0].unwrap()..n[1].unwrap()] {
+                *c = '0';
+            }
+        }
+        if !names.iter().all(|n| parameters.contains(n)) || names.iter().any(|p| assigned(body, p) != 0) || weird.search(&unnumbered, 0).is_some() {
+            continue;
+        }
+        if call.search(&value, 0).is_some() || value.len() > 80 {
             continue;
         }
         let region = slice(clean, b, end);
@@ -121,7 +205,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if reads.is_empty() || !inside || lps.iter().any(|&(lo, hi)| lo < a && a < hi) {
             continue;
         }
-        found.push(Found { a, b, local, value, reads });
+        found.push(Found { address, a, b, local, value, reads });
     }
     if found.is_empty() {
         return vec![];
@@ -133,22 +217,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     for f in &found {
         choices.push(vec![f]);
     }
-    let atom = re(&format!(r"(?:{IDENT}|\d+|0[xX][0-9a-fA-F]+)\Z"));
     let decl_full = re(&format!(r"(?:{IDENT}\s+)+\**\s*({IDENT})\s*;\Z"));
     let mut out: Vec<(String, Text)> = vec![];
     for chosen in choices {
         let mut edits: Vec<Edit> = vec![];
         for f in chosen {
-            let is_atom = atom.match_at(&f.value, 0).is_some();
+            let rep = written(&f.value, declared(body, &f.local).as_deref(), f.address);
             for &r in &f.reads {
-                let rep: Text = if is_atom {
-                    f.value.clone()
-                } else {
-                    let mut t = vec!['('];
-                    t.extend_from_slice(&f.value);
-                    t.push(')');
-                    t
-                };
+                let rep = rep.clone();
                 edits.push((r, r + f.local.len(), rep));
             }
             let line = source[..f.a.min(source.len())].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
@@ -157,7 +233,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             let tail_end = stop.unwrap_or(source.len());
             let whole = strip(slice(source, line, f.a)).is_empty() && strip(slice(source, f.b, tail_end)).is_empty();
             edits.push(if whole { (line, stop_plus, vec![]) } else { (f.a, f.b, vec![]) });
-            for &(d0, d1) in &spans {
+            for &(d0, d1) in spans.iter().filter(|s| s.0 != f.a) {
                 let text = slice(clean, d0, d1);
                 if let Some(dm) = decl_full.match_at(text, 0) {
                     if group(text, &dm, 1) == f.local.as_slice() {
@@ -187,5 +263,28 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn one(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).into_iter().map(|(_, t)| st(&t)).collect()
+    }
+
+    #[test]
+    fn constants_and_addresses_go_back_into_the_loop() {
+        let kids = one("void f(void) {\n    s32 k = 0xFF;\n    s32 base;\n    base = ((s32) &D_1 & 0x03FFFFFF) + 0x80000000;\n    while (1) {\n        g(p() != k, base);\n    }\n}\n");
+        assert_eq!(kids[0], "void f(void) {\n    while (1) {\n        g(p() != 0xFF, ((s32) (((s32) &D_1 & 0x03FFFFFF) + 0x80000000)));\n    }\n}\n");
+    }
+
+    #[test]
+    fn a_narrow_local_keeps_its_cast_and_a_read_name_declines() {
+        let kids = one("void f(s32 a) {\n    u8 k;\n    k = a + 1;\n    while (1) {\n        g(k);\n    }\n}\n");
+        assert!(kids[0].contains("g(((u8) (a + 1)))"), "{kids:?}");
+        assert!(one("void f(void) {\n    s32 k;\n    k = D_1;\n    while (1) {\n        g(k);\n    }\n}\n").is_empty());
+        assert!(one("void f(void) {\n    s32 k;\n    k = m & n;\n    while (1) {\n        g(k);\n    }\n}\n").is_empty());
     }
 }
