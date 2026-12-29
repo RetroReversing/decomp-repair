@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "else_if_dup_tail_flatten",
+  "description": "When an `else if (C2) { if (CI) { BI } else if (C3) { B3 } } else if (C3) { B3 }` chain duplicates a single-statement trailing `else if (C3) { B3 }` arm inside `C2`, drop both the inner duplicate `else if (C3) { B3 }` and the outer `else` before the trailing `if (C3) { B3 }`: `else if (C2) { if (CI) { BI } } if (C3) { B3 }`. Both changes are needed together: dropping only the outer `else` leaves GCC 2.7.2 KMC `-O2` emitting an even worse layout (`630 -> 1380`), whereas dropping both turns `bnez`/`j epilogue; move $v0, $zero`/tail into the exact target order (`630 -> 0`). Case: tarzan `func_802329D8_code_80232018_BF808` (72 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`).",
+  "families": [
+    "else_if_dup_tail_flatten"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ind>[ \\t]*)\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P<c2>[^\\n;{}]+)\\)[ \\t]*\\{\\n(?P<ind2>[ \\t]+)if[ \\t]*\\((?P<ci>[^\\n;{}]+)\\)[ \\t]*\\{\\n(?P<bi>[\\s\\S]+?)\\n(?P=ind2)\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P<c3>[^\\n;{}]+)\\)[ \\t]*\\{\\n[ \\t]*(?P<b3>[^\\n;{}]+;)\\n(?P=ind2)\\}\\n(?P=ind)\\}[ \\t]*else[ \\t]+if[ \\t]*\\((?P=c3)\\)[ \\t]*\\{\\n(?P<ind3>[ \\t]*)(?P=b3)\\n(?P=ind)\\}",
+      "where": [
+        {
+          "asm_matches": "^bnez \\$\\w+, \\S+\\n[^\\n]+\\nj \\S+\\n(?:addu \\$v0, \\$zero, \\$zero|move \\$v0, \\$zero)$"
+        }
+      ],
+      "replace": "{ind}} else if ({c2}) {\n{ind2}if ({ci}) {\n{bi}\n{ind2}}\n{ind}}\n{ind}if ({c3}) {\n{ind3}{b3}\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "else_if_dup_tail_flatten"
+  }
+}
