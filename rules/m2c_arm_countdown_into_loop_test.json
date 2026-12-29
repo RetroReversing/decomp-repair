@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_arm_countdown_into_loop_test",
+  "description": "A do-while countdown m2c wrote as `v = n - 1;` at the end of both arms of the loop's last `if`, then `n = v;` and `while (v & 0xFFFF)`, rewritten as `while (--n != 0)`. `n` and `v` are `u16`, the one statement between steps another pointer, and `v` is not read after the loop. The else arm held only the decrement, so it goes. Case: rampage2 func_80032420 (29 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g: 5 -> 0).",
+  "families": [
+    "m2c_arm_countdown_into_loop_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<n>@IDENT@)[ \\t]*-[ \\t]*1[ \\t]*;(?P<c1>[ \\t\\n]*\\}[ \\t\\n]*else[ \\t\\n]*\\{)[ \\t\\n]*(?P=v)[ \\t]*=[ \\t]*(?P=n)[ \\t]*-[ \\t]*1[ \\t]*;(?P<c2>[ \\t\\n]*\\})[ \\t\\n]*(?P=n)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;(?P<rest>[ \\t\\n]*(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[ \\t]*;)(?P<close>[ \\t\\n]*\\}[ \\t\\n]*while[ \\t]*)\\([ \\t\\n]*(?P=v)[ \\t]*(?:&[ \\t]*0xFFFF[ \\t]*)?\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "u16"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "n",
+              "v"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "}{rest}{close}(--{n} != 0);"
+    }
+  ],
+  "children": {
+    "all": "m2c_arm_countdown_into_loop_test"
+  }
+}
