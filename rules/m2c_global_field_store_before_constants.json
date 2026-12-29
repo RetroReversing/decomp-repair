@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "m2c_global_field_store_before_constants",
+  "description": "Hoists a global-loaded `M2C_FIELD(p, ..., off) = (cast) G;` store above a preceding run of 2-5 constant `M2C_FIELD(p, ..., ...) = K;` stores when the target assembly loads `G` (`lui/lw`) before emitting the constant stores (`addiu $r, $zero, ...`). Under KMC GCC 2.7.2 -O2, writing the global load before the constant stores puts the global value in a separate register (`$v1`) and lets the scheduler keep the constant stores together using `$v0`. Case: tarzan `func_8024103C_code_80240000_109C50` (57 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 445 -> 40 alone, 405 -> 0 after `m2c_ptr_load_after_field_rmw`.",
+  "families": [
+    "m2c_global_field_store_before_constants"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<consts>M2C_FIELD\\((?P<p>@IDENT@), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n)(?P=lead)(?P<gstore>M2C_FIELD\\((?P=p), (?:[su](?:8|16|32)|void \\*) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\((?:[su](?:8|16|32)|void \\*)\\) )?(?P<g>(?!NULL\\b)@IDENT@);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lui\\s+(?P<r>\\$\\w+),\\s*%hi\\({g}\\)\\n(?:addiu[^\\n]*\\n)?lw\\s+(?P=r),\\s*%lo\\({g}\\)\\((?P=r)\\)\\naddiu\\s+\\$\\w+,\\s*\\$zero,"
+        }
+      ],
+      "replace": "{lead}{gstore}\n{lead}{consts:strip}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<consts>M2C_FIELD\\((?P<p>@IDENT@), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n)(?P=lead)(?P<gstore>M2C_FIELD\\((?P=p), (?:[su](?:8|16|32)|void \\*) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\((?:[su](?:8|16|32)|void \\*)\\) )?(?P<g>(?!NULL\\b)@IDENT@);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lui\\s+(?P<r>\\$\\w+),\\s*%hi\\({g}\\)\\n(?:addiu[^\\n]*\\n)?lw\\s+(?P=r),\\s*%lo\\({g}\\)\\((?P=r)\\)\\naddiu\\s+\\$\\w+,\\s*\\$zero,"
+        }
+      ],
+      "replace": "{lead}{gstore}\n{lead}{consts:strip}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<consts>M2C_FIELD\\((?P<p>@IDENT@), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n)(?P=lead)(?P<gstore>M2C_FIELD\\((?P=p), (?:[su](?:8|16|32)|void \\*) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\((?:[su](?:8|16|32)|void \\*)\\) )?(?P<g>(?!NULL\\b)@IDENT@);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lui\\s+(?P<r>\\$\\w+),\\s*%hi\\({g}\\)\\n(?:addiu[^\\n]*\\n)?lw\\s+(?P=r),\\s*%lo\\({g}\\)\\((?P=r)\\)\\naddiu\\s+\\$\\w+,\\s*\\$zero,"
+        }
+      ],
+      "replace": "{lead}{gstore}\n{lead}{consts:strip}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<consts>M2C_FIELD\\((?P<p>@IDENT@), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n)(?P=lead)(?P<gstore>M2C_FIELD\\((?P=p), (?:[su](?:8|16|32)|void \\*) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\((?:[su](?:8|16|32)|void \\*)\\) )?(?P<g>(?!NULL\\b)@IDENT@);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lui\\s+(?P<r>\\$\\w+),\\s*%hi\\({g}\\)\\n(?:addiu[^\\n]*\\n)?lw\\s+(?P=r),\\s*%lo\\({g}\\)\\((?P=r)\\)\\naddiu\\s+\\$\\w+,\\s*\\$zero,"
+        }
+      ],
+      "replace": "{lead}{gstore}\n{lead}{consts:strip}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_global_field_store_before_constants",
+      "max": 8
+    }
+  }
+}
