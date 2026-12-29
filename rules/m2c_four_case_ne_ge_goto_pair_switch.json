@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_four_case_ne_ge_goto_pair_switch",
+  "description": "m2c's binary-split `if`/`goto` tree for a four-case `switch` with no default where the first tested case and the last case share one arm reached by `goto`: `if (E != K1) { if (E >= K2) { if (E != K3) { if (E != K4) { return; } goto L; } B3 return; } if (E == K0) { B0 } return; } L: B1` at the end of a void function, written back as `switch (E) { case K0: B0 break; case K3: B3 break; case K1: case K4: B1 break; }` (the `K1`/`K4` pair placed last, matching GCC 2.x's branch target order for `beq v, K1` / `slti v, K2` / `beqz v` / `beq v, K3` / `beq v, K4`). Only fires when the target assembly has `addiu r, $zero, K; beq s, r; slti _, s, _` (up to two intervening instructions), the label has no other `goto`, and nothing follows the block except closing braces. Case: `updateTrackActorByMode` (`func_80241830_code_80240008`, 35 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): m2c draft 1980 -> 870; with restored `arg0` callee arguments 960 -> 270; with typed `((Actor *)arg0)->unk38` field load 690 -> 0.",
+  "families": [
+    "m2c_four_case_ne_ge_goto_pair_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<e>[^;\\n{}]+?)\\s*!=\\s*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=e)\\s*>=\\s*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l3>[ \\t]+)if\\s*\\(\\s*(?P=e)\\s*!=\\s*(?P<k3>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l4>[ \\t]+)if\\s*\\(\\s*(?P=e)\\s*!=\\s*(?P<k4>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*return;[ \\t]*\\n(?P=l4)\\}[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P<b3>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l3)\\})[\\s\\S])+?)[ \\t]*return;[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=l2)if\\s*\\(\\s*(?P=e)\\s*==\\s*(?P<k0>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<b0>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=l2)\\})[\\s\\S])+?)(?P=l2)\\}[ \\t]*\\n[ \\t]*return;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n[ \\t]*(?P=lbl)\\s*:(?!:)[ \\t]*\\n(?P<b1>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?:\\}|$))[\\s\\S])+?)(?=[\\s}]*\\Z)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\n(?:.+\\n)?(?:.+\\n)?beq (?P<s>\\$\\w+), (?P=r), \\S+\\nslti \\$\\w+, (?P=s), \\S+$"
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": ">",
+            "than": "k1"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": ">",
+            "than": "k0"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k3",
+            "op": ">=",
+            "than": "k2"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({e}) {\n{lead}case {k0}:\n{b0}{lead}    break;\n{lead}case {k3}:\n{b3}{lead}    break;\n{lead}case {k1}:\n{lead}case {k4}:\n{lead}    {b1:strip}\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_four_case_ne_ge_goto_pair_switch"
+  }
+}
