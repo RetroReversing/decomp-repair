@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "guard_compared_literal_stored_block_local",
+  "description": "`if (g != K) { .. g = K; }`, alone or as the last term of an `&&` chain, with the stored value held in a block local: `if (g != K) { s32 v = K; .. g = v; }`. The test keeps its literal (and the mask a halfword `g` needs), and GCC loads K once into the register the store uses instead of loading it again. The value stored is the same constant. Case: GCC 2.7.2 KMC -O2, a duplicate `li` in the branch's delay slot, 250 -> 0. Left alone when the block holds a label, which a `goto` could enter past the local's initialisation.",
+  "families": [
+    "guard_compared_literal_stored_block_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 302,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>(?:[^;{}|\\n?]|\\|(?!\\|))*?) && \\((?P<g>@IDENT@) != (?P<k>-?\\w+)\\)\\) \\{(?P<body>@BODY@)\\}(?![ \\t\\n]*else\\b)",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){g} = {k};",
+          "replace": "{g} = __held_{g};"
+        }
+      ],
+      "replace": "{lead}if ({a}) {\n{lead}    if ({g} != {k}) {\n{lead}        s32 __held_{g} = {k};{body}}\n{lead}}",
+      "where": [
+        {
+          "body_through": {
+            "lacks": "\\n{lead}if \\([^\\n]*{g} != {k}\\)[^\\n]*\\{(?:(?!\\n{lead}\\})[\\s\\S])*?\\n[ \\t]*(?!default:)\\w+:"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<g>@IDENT@) != (?P<k>-?[0-9]\\w*)\\) \\{(?P<body>@BODY@)\\}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){g} = {k};",
+          "replace": "{g} = __held_{g};"
+        }
+      ],
+      "replace": "{lead}if ({g} != {k}) {\n{lead}    s32 __held_{g} = {k};{body}}",
+      "where": [
+        {
+          "body_through": {
+            "lacks": "\\n{lead}if \\([^\\n]*{g} != {k}\\)[^\\n]*\\{(?:(?!\\n{lead}\\})[\\s\\S])*?\\n[ \\t]*(?!default:)\\w+:"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "guard_compared_literal_stored_block_local"
+  }
+}
