@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "block_local_into_consumed_operand",
+  "description": "A value taken from a local and kept in a new one, `s32 dist = f(val) >> 6;`, in a block that ends in `return` and never reads `val` again, written back into that local: `val = f(val) >> 6;`, and every later `dist` reads `val`. GCC then keeps one register for both, which is the target's `move $a1, $v0; ..; jal f; move $a0, $a1` where two locals give `move $a0, $v0; ..; jal f`. Only for a word local whose address is never taken. Case: a 115-instruction N64 function (KMC GCC 2.7.2 -O2): 210 -> 0.",
+  "families": [
+    "block_local_into_consumed_operand",
+    "block_local_into_consumed_operand_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 140,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>s32|int)[ \\t]+(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=]*(?<![\\w.>&])(?P<x>@IDENT@)\\b(?![ \\t]*[(\\[.\\-])[^;{}=]*);(?P<rest>@BODY@\\breturn\\b[^;{}]*;\\s*)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "goto"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!&)&[ \\t]*{x}\\b"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>&]){n}\\b",
+          "replace": "{x}"
+        }
+      ],
+      "replace": "{lead}{x} = {e};{rest}}"
+    }
+  ],
+  "children": {
+    "all": "block_local_into_consumed_operand",
+    "each": {
+      "family": "block_local_into_consumed_operand_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
