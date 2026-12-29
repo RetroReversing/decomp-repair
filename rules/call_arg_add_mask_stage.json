@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "call_arg_add_mask_stage",
+  "families": [
+    "call_arg_add_mask_stage",
+    "call_arg_add_mask_stage_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "Under KMC GCC 2.7.2 (`-O2`), when a call's second argument is a nested call result plus a constant masked to a bit width (`outer(a, (inner(...) + K) & M)`), the backward scheduler can give the `addiu $v0, $v0, K` `LAUNCH_PRIORITY` ahead of the first argument copy and emit `move $a0, $sN` before `addiu $v0, $v0, K`. Staging the add and mask in two statements on a local (`r = inner(...) + K; r &= M; ... outer(a, r)`) places `addiu $v0, $v0, K` before `move $a0, $sN` while keeping `andi $a1, $v0, M` in the call delay slot. Guarded on the target having `jal inner`, one delay-slot insn, `addiu $v0, $v0, K`, `addu/or/move $a0, $reg`, `jal outer`, `andi $a1, $v0, M`. Case: `tarzan` `func_80005EB0` (163 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 91 -> 31 (0 reordered rows left).",
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "addiu",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<prefix>(?:if\\s*\\(|while\\s*\\(|return\\s+|@IDENT@\\s*=\\s*)?)(?P<outer>(?!sizeof\\b|if\\b|while\\b)@IDENT@)\\s*\\(\\s*(?P<a0>[^,;{}()]+?)\\s*,\\s*\\(\\s*(?P<inner>(?!sizeof\\b)@IDENT@@PARENS@)\\s*(?P<op>[+-])\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)\\s*&\\s*(?P<m>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\)(?P<tail>[^\\n]*)",
+      "where": [
+        {
+          "asm_matches": "^jal \\S+\\n[^\\n]+\\naddiu \\$v0, \\$v0, (?:0x[0-9a-fA-F]+|-?\\d+)\\n(?:addu \\$a0, \\$\\w+, \\$zero|or \\$a0, \\$\\w+, \\$zero|move \\$a0, \\$\\w+)\\njal {outer}\\nandi \\$a1, \\$v0, (?:0x[0-9a-fA-F]+|\\d+)$"
+        }
+      ],
+      "declare": "s32 __dr_arg_r;",
+      "replace": "{lead}__dr_arg_r = {inner} {op} {k};\n{lead}__dr_arg_r &= {m};\n{lead}{prefix}{outer}({a0:strip}, __dr_arg_r){tail}"
+    }
+  ],
+  "children": {
+    "all": "call_arg_add_mask_stage",
+    "each": {
+      "family": "call_arg_add_mask_stage_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
