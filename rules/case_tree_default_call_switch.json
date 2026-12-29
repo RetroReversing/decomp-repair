@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "case_tree_default_call_switch",
+  "description": "m2c's balanced compare tree for a three-case + default `switch` that assigns a constant to a local and passes it as the first argument of the call right after the join (`if (t != B) { if (t < K) { if (t != A) { goto L; } x = va; } else if (t != C) { L: x = vd; } else { x = vc; } } else { x = vb; } f(x, ...);`), written back as `switch (t) { case A: f(va, ...); break; case B: f(vb, ...); break; case C: f(vc, ...); break; default: f(vd, ...); break; }` with `x` dropped if unused. GCC 2.7.2 KMC -O2 builds each arm as a direct call setup (`addiu $a0, $zero, val; j call_site`) loading the shared pointer arguments once before jumping, which loses the constant-local staging. Case: tarzan `func_802344D0_code_80232018_B42F8` (201 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 4545 -> 2160 alone (-2385), 3770 -> 2055 after dropping bogus indirect self-args, then 2055 -> 0 after inlining the `goto block_27` transition tail into `else if` arms with `prevPlayerMode = playerMode; playerMode = K; fn();`.",
+  "families": [
+    "case_tree_default_call_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<t>@IDENT@)[ \\t]*!=[ \\t]*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))U?[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?:\\(s32\\)[ \\t]*)?(?P=t)[ \\t]*<[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))U?[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*!=[ \\t]*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))U?[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<va>-?(?:0[xX][0-9A-Fa-f]+|\\d+)U?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]+if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*!=[ \\t]*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))U?[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=lbl)[ \\t]*:(?!:)[ \\t]*\\n[ \\t]*(?P=x)[ \\t]*=[ \\t]*(?P<vd>-?(?:0[xX][0-9A-Fa-f]+|\\d+)U?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=x)[ \\t]*=[ \\t]*(?P<vc>-?(?:0[xX][0-9A-Fa-f]+|\\d+)U?)[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=x)[ \\t]*=[ \\t]*(?P<vb>-?(?:0[xX][0-9A-Fa-f]+|\\d+)U?)[ \\t]*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*(?P=x)(?P<rest>(?:[ \\t]*,[^;\\n]*)?)[ \\t]*\\)[ \\t]*;(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "where": [
+        {
+          "asm_matches": "beq[ \\t]+(?P<s>\\$\\w+),[ \\t]*\\$\\w+,[ \\t]*\\S+\\nsltiu?[ \\t]+\\$\\w+,[ \\t]*(?P=s),[ \\t]*\\S+"
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "t",
+              "fn"
+            ]
+          }
+        }
+      ],
+      "drop_unused": [
+        "x"
+      ],
+      "must_vanish": [
+        "x"
+      ],
+      "replace": "{lead}switch ({t}) {\n{lead}    case {a}:\n{lead}        {fn}({va}{rest});\n{lead}        break;\n{lead}    case {b}:\n{lead}        {fn}({vb}{rest});\n{lead}        break;\n{lead}    case {c}:\n{lead}        {fn}({vc}{rest});\n{lead}        break;\n{lead}    default:\n{lead}        {fn}({vd}{rest});\n{lead}        break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "case_tree_default_call_switch"
+  }
+}
