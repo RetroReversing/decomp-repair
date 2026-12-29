@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "thumb_index_term_set_inside_subscript",
+  "description": "A local set right before a call and read once, as the last term of a subscript in the call's second argument, `i = c + 0x27; f(&p[2], t[r + i][G].w);`, written as an assignment inside the subscript, `f(&p[2], t[r + (i = c + 0x27)][G].w);`. As a statement the term is computed before the first argument's address; inside the subscript it comes after it, and GCC still adds it apart (written plainly, `t[r + (c + 0x27)]`, fold moves the constant into the load's offset). The target has `adds r0, r5, #0; adds r0, #0x58; adds r1, r7, #0; adds r1, #0x27` where ours has the two pairs the other way round. A GBA password screen's 256-instruction code check (agbcc -mthumb-interwork -O2): 90 -> 60, and 0 with thumb_call_pointer_and_table_stepped_first.",
+  "families": [
+    "thumb_index_term_set_inside_subscript"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)[ \\t]*=[ \\t]*(?P<e>@IDENT@[ \\t]*[+-][ \\t]*(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P<a>&?@IDENT@(?:\\[[^\\[\\]();{}]*\\]|[ \\t]*\\+[ \\t]*\\w+)),[ \\t]*(?P<t>@IDENT@)\\[(?P<r>@IDENT@)[ \\t]*\\+[ \\t]*(?P=i)\\](?P<rest>[^;{}]*)\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "i"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{i}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "i",
+            "from": [
+              "r",
+              "t"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{f}({a}, {t}[{r} + ({i} = {e})]{rest});"
+    }
+  ],
+  "children": {
+    "all": "thumb_index_term_set_inside_subscript"
+  }
+}

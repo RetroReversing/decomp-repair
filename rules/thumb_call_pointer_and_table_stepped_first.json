@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "thumb_call_pointer_and_table_stepped_first",
+  "description": "The last use of a record pointer and of a table pointer in one call, `f(&p[5], t[60][G].w);` with a byte global as the column, written with both pointers stepped by statements and the byte read between them, `p += 5; n = G; t += 60; f(p, t[0][n].w);`. In one expression GCC steps the table's pointer before it loads the byte; the target steps the first pointer, loads the byte, then steps the table (`adds r5, #0xdc; ldrb r0, [r6]; adds r4, #0xf0; ldr r1, [r4]`). `t += 60` as an embedded assignment, a byte cast sum and `G[t[60]]` compiled to the same instructions as the subscript. A GBA password screen's 256-instruction code check (agbcc -mthumb-interwork -O2): 90 -> 30, and 0 with thumb_index_term_set_inside_subscript.",
+  "families": [
+    "thumb_call_pointer_and_table_stepped_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\(&(?P<p>@IDENT@)\\[(?P<k>0x[0-9A-Fa-f]+|\\d+)\\],[ \\t]*(?P<t>@IDENT@)\\[(?P<n>0x[0-9A-Fa-f]+|\\d+)\\]\\[(?P<g>@IDENT@)\\](?P<m>(?:\\.@IDENT@)?)\\)[ \\t]*;",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<gt>u8|unsigned char)"
+          }
+        },
+        {
+          "asm_matches": "^adds r[4-7], #0x[0-9A-Fa-f]+\\nldrb r\\d, \\[r\\d, #0x[0-9A-Fa-f]+\\]\\nadds r[4-7], #0x[0-9A-Fa-f]+$"
+        }
+      ],
+      "declare": "{type_of:gt} __column_{g};",
+      "replace": "{lead}{p} += {k};\n{lead}__column_{g} = {g};\n{lead}{t} += {n};\n{lead}{f}({p}, {t}[0][__column_{g}]{m});"
+    }
+  ],
+  "children": {
+    "all": "thumb_call_pointer_and_table_stepped_first"
+  }
+}
