@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "id": "byte_wrap_countdown_guard_predec",
+  "description": "A byte count kept in a word local and stepped through a word temporary, tested against its wrap by guards rather than by the loop's own condition, `t = n - 1; n = t; if ((t & 0xFF) == k) { return R; } i = 0; for (;;) { .. n = t = n - 1; if ((t & 0xFF) == k2) { return R; } .. }` (k is 0xFF or a local holding it), written with the count as a u8 stepped in the test: `i = 0; if (--n == k) { return R; } for (;;) { .. if (--n == k2) ..`. With the word temporary GCC's cse masks the counter's register (`move $s0, $v0; andi $v0, $s0, 0xff`), with the pre-decrement it masks the fresh difference (`andi $v0, $v0, 0xff`). Retyping the count alone also gives the index the count's saved register, so the index's zero moves above the first guard in the same child: 10 -> 40 without it, 10 -> 0 with it. The do-while form is m2c_u16_temp_predec_do_while's. Case: an 80-instruction N64 table search (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2).",
+  "families": [
+    "byte_wrap_countdown_guard_predec"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<n>@IDENT@) - 1;\\n[ \\t]*(?P=n) = (?P=t);\\n[ \\t]*if \\((?:\\((?P=t) & 0xFF\\)|\\(u8\\) ?(?P=t)) == (?P<k>0xFF|@IDENT@)\\) \\{\\n(?P<arm>[ \\t]*return [\\w-]+;\\n[ \\t]*\\}\\n)(?P<z>[ \\t]*(?!(?P=n)\\b|(?P=t)\\b)@IDENT@ = 0;\\n)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:s32|int|u32|u8|unsigned char)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\b{k} = 0xFF;|(?:& 0xFF\\)|\\(u8\\) ?{t}) [!=]= 0xFF\\)"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move) \\$\\w+, (?P<word>\\$\\w+)(?:, \\$zero)?\\nandi (?P=word), (?P=word), 0x[Ff][Ff]$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{z}{l}if (--{n} == {k}) {\n{arm}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>@IDENT@) = (?P<t>@IDENT@) = (?P=n) - 1;\\n[ \\t]*if \\((?:\\((?P=t) & 0xFF\\)|\\(u8\\) ?(?P=t)) == (?P<k>0xFF|@IDENT@)\\) \\{\\n(?P<arm>[ \\t]*return [\\w-]+;\\n[ \\t]*\\}\\n)(?P<z>[ \\t]*(?!(?P=n)\\b|(?P=t)\\b)@IDENT@ = 0;\\n)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:s32|int|u32|u8|unsigned char)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\b{k} = 0xFF;|(?:& 0xFF\\)|\\(u8\\) ?{t}) [!=]= 0xFF\\)"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move) \\$\\w+, (?P<word>\\$\\w+)(?:, \\$zero)?\\nandi (?P=word), (?P=word), 0x[Ff][Ff]$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{z}{l}if (--{n} == {k}) {\n{arm}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<t>@IDENT@) = (?P<n>@IDENT@) - 1;\\n[ \\t]*(?P=n) = (?P=t);\\n[ \\t]*if \\((?:\\((?P=t) & 0xFF\\)|\\(u8\\) ?(?P=t)) (?P<op>[!=]=) (?P<k>0xFF|@IDENT@)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:s32|int|u32|u8|unsigned char)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\b{k} = 0xFF;|(?:& 0xFF\\)|\\(u8\\) ?{t}) [!=]= 0xFF\\)"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move) \\$\\w+, (?P<word>\\$\\w+)(?:, \\$zero)?\\nandi (?P=word), (?P=word), 0x[Ff][Ff]$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{l}if (--{n} {op} {k})"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<n>@IDENT@) = (?P<t>@IDENT@) = (?P=n) - 1;\\n[ \\t]*if \\((?:\\((?P=t) & 0xFF\\)|\\(u8\\) ?(?P=t)) (?P<op>[!=]=) (?P<k>0xFF|@IDENT@)\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:s32|int|u32|u8|unsigned char)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:s32|int|u32)"
+          }
+        },
+        {
+          "body_through": {
+            "has": "\\b{k} = 0xFF;|(?:& 0xFF\\)|\\(u8\\) ?{t}) [!=]= 0xFF\\)"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move) \\$\\w+, (?P<word>\\$\\w+)(?:, \\$zero)?\\nandi (?P=word), (?P=word), 0x[Ff][Ff]$"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{l}if (--{n} {op} {k})"
+    },
+    {
+      "match": "^(?P<dl>[ \\t]*)(?:s32|int|u32) (?P<dn>@SAME:n@);",
+      "companion": true,
+      "replace": "{dl}u8 {dn};"
+    }
+  ],
+  "children": {
+    "all": "byte_wrap_countdown_guard_predec"
+  }
+}
