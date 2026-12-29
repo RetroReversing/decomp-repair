@@ -19,7 +19,7 @@
       "replace": "{lead}{n} = {call};\n{lead}if ({n} {op} 0) {"
     },
     {
-      "match": "^(?:(?<=[;{}]\\n)|(?<=[;{}]\\n\\n))(?P<lead>[ \\t]*)if \\((?P<call>(?P<f>@IDENT@)@PARENS@) (?P<op>[!=]=) 0\\) \\{",
+      "match": "^(?:(?<=[;{}]\\n)|(?<=[;{}]\\n\\n))(?P<lead>[ \\t]*)if \\((?:\\(u8\\) ?)?(?P<call>(?P<f>@IDENT@)@PARENS@) (?P<op>[!=]=) 0\\) \\{",
       "spare_local": {
         "as": "n",
         "type": "u8"
