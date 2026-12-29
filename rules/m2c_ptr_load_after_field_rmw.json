@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "id": "m2c_ptr_load_after_field_rmw",
+  "description": "Sinks an m2c pointer-field load (`ptr = M2C_FIELD(p, T **, poff);`) past 0-2 constant `M2C_FIELD(p, ...)` stores and a field read-modify-write (`M2C_FIELD(p, T *, roff) = M2C_FIELD(p, T *, roff) op K;`) when the target assembly loads `roff` before `poff` from the same base register (`lw $r1, roff($rp); lw $r2, poff($rp)`). Under KMC GCC 2.7.2 -O2, issuing the read-modify-write load before the pointer load matches the prologue load order and register choice (`$v1` vs `$v0`). Case: tarzan `func_8024103C_code_80240000_109C50` (57 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 445 -> 405 alone, 40 -> 0 after `m2c_global_field_store_before_constants`.",
+  "families": [
+    "m2c_ptr_load_after_field_rmw"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 75,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<load>(?P<ptr>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), [^;,\\n]+?\\*+, (?P<poff>0[xX][0-9A-Fa-f]+|\\d+)\\);)[ \\t]*\\n(?P<mid>(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n)(?P=lead)(?P<rmw>M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P<roff>0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\([su](?:8|16|32)\\) )?\\(M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P=roff)\\) (?:\\^|\\||&) -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ptr",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "roff",
+            "from": [
+              "poff"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lw\\s+\\$\\w+,\\s*{roff}\\((?P<rp>\\$\\w+)\\)\\nlw\\s+\\$\\w+,\\s*{poff}\\((?P=rp)\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{poff}"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}{rmw}\n{lead}{load}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<load>(?P<ptr>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), [^;,\\n]+?\\*+, (?P<poff>0[xX][0-9A-Fa-f]+|\\d+)\\);)[ \\t]*\\n(?P<mid>(?P=lead)M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;[ \\t]*\\n)(?P=lead)(?P<rmw>M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P<roff>0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\([su](?:8|16|32)\\) )?\\(M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P=roff)\\) (?:\\^|\\||&) -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ptr",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "roff",
+            "from": [
+              "poff"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lw\\s+\\$\\w+,\\s*{roff}\\((?P<rp>\\$\\w+)\\)\\nlw\\s+\\$\\w+,\\s*{poff}\\((?P=rp)\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{poff}"
+          }
+        }
+      ],
+      "replace": "{mid}{lead}{rmw}\n{lead}{load}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<load>(?P<ptr>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), [^;,\\n]+?\\*+, (?P<poff>0[xX][0-9A-Fa-f]+|\\d+)\\);)[ \\t]*\\n(?P<mid>)(?P=lead)(?P<rmw>M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P<roff>0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\([su](?:8|16|32)\\) )?\\(M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P=roff)\\) (?:\\^|\\||&) -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ptr",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "roff",
+            "from": [
+              "poff"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lw\\s+\\$\\w+,\\s*{roff}\\((?P<rp>\\$\\w+)\\)\\nlw\\s+\\$\\w+,\\s*{poff}\\((?P=rp)\\)"
+        }
+      ],
+      "replace": "{mid}{lead}{rmw}\n{lead}{load}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_ptr_load_after_field_rmw",
+      "max": 8
+    }
+  }
+}
