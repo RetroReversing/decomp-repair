@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "volatile_ptr_pair_two_self_offsets",
+  "description": "When two consecutive self-offset table lookups read from the same pointer global (`D1 = (unsigned char *)(G) + (M2C_FIELD(G, s32 *, O1) + O1); D2 = (unsigned char *)(G) + (M2C_FIELD(G, s32 *, O2) + O2);`) and the MIPS target loads `G` twice \u2014 once into `$r1` for both `lw ..., O1($r1)` and `lw ..., O2($r1)`, and once into `$r2` for the `addu` base additions \u2014 split the two volatile reads into `s32 *__dr_t1 = (s32 *)G; s32 *__dr_t2 = (s32 *)G;` indexing `__dr_t1[O / 4]`, and mark `extern void *G;` as `volatile` when not already qualified. Using `__dr_t1[O / 4]` rather than `*(s32 *)((s8 *)__dr_t1 + O)` avoids the byte-pointer cast that disrupts GCC 2.7.2 scheduling. Companion to `volatile_ptr_pair_offset_load_first`. Case: tarzan `func_80240664_code_80240000_1285A0` (288 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): raw draft 7085 -> 5655 alone (-1430), and final step 1310 -> 0 (typed near-match with M2C_FIELD pair; 580 -> 0 from typed &G->m + G->m).",
+  "families": [
+    "volatile_ptr_pair_two_self_offsets"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<d1>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:unsigned[ \\t]+char|u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\(?(?P<g>@IDENT@)\\)?[ \\t]*\\+[ \\t]*\\([ \\t]*M2C_FIELD\\([ \\t]*(?P=g)[ \\t]*,[ \\t]*s32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o1>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P=o1)[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<d2>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?:unsigned[ \\t]+char|u8|s8|char)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\(?(?P=g)\\)?[ \\t]*\\+[ \\t]*\\([ \\t]*M2C_FIELD\\([ \\t]*(?P=g)[ \\t]*,[ \\t]*s32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<o2>0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P=o2)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r1>\\$\\w+), %hi\\({g}\\)\\nlw (?P=r1), %lo\\({g}\\)\\((?P=r1)\\)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?lw (?P<v1>\\$\\w+), 0x{=o1:X}\\((?P=r1)\\)\\n(?:[^\\n]+\\n)?lui (?P<r2>\\$\\w+), %hi\\({g}\\)\\nlw (?P=r2), %lo\\({g}\\)\\((?P=r2)\\)\\nlw (?P<v2>\\$\\w+), 0x{=o2:X}\\((?P=r1)\\)\\naddiu (?P=v1), (?P=v1), 0x{=o1:X}\\naddu [^\\n]+, (?P=r2), (?P=v1)\\naddiu (?P=v2), (?P=v2), 0x{=o2:X}\\naddu [^\\n]+, (?P=r2), (?P=v2)$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 *__dr_t1 = (s32 *){g};\n{lead}    s32 *__dr_t2 = (s32 *){g};\n{lead}    {d1} = (unsigned char *)__dr_t2 + (__dr_t1[{o1} / 4] + {o1});\n{lead}    {d2} = (unsigned char *)__dr_t2 + (__dr_t1[{o2} / 4] + {o2});\n{lead}}"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+(?:void|s32|u32|s8|u8|char)[ \\t]*\\*)[ \\t]*@SAME:g@[ \\t]*;",
+      "replace": "{lead} volatile {same:g};"
+    }
+  ],
+  "children": {
+    "all": "volatile_ptr_pair_two_self_offsets"
+  }
+}
