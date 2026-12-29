@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_outside_range_flag_returns",
+  "description": "m2c's result-variable ladder for an outside-range predicate inside one or two nested guards (`v = K0; if (c1) { v = K0; if (c2) { S; v = K1; if (x >= LO) { v = K0; if (x >= HI) { v = K1; } } } } return v;`), rewritten as two sequential early returns inside the guards with the default returned at the end (`if (c1) { if (c2) { S; if (x < LO) { return K1; } if (x >= HI) { return K1; } } } return K0;`) and the dead result local dropped. On KMC GCC 2.7.2 (`-O2`), keeping the result in a local folds the inner check into `xori $a1, $v0, 1` and copies to `$v0` at the end, whereas the two `return K1;` statements emit two signed `slti; bnez` branches directly to the epilogue with `$v0` loaded in each delay slot. Case: tarzan `func_802423F4_code_80240008` (25 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 565 -> 0.",
+  "families": [
+    "m2c_outside_range_flag_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;\\s*\\n[ \\t]*if[ \\t]*\\((?P<c1>[^;{}]+?)\\)[ \\t]*\\{(?:\\s*(?P=v)[ \\t]*=[ \\t]*(?P=k0)[ \\t]*;)?\\s*\\n(?P<i2>[ \\t]*)if[ \\t]*\\((?P<c2>[^;{}]+?)\\)[ \\t]*\\{(?P<pre>[^{}]*?)\\n(?P<i3>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;\\s*\\n[ \\t]*if[ \\t]*\\((?P<x>@IDENT@)[ \\t]*>=[ \\t]*(?P<lo>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P=k0)[ \\t]*;\\s*if[ \\t]*\\((?P=x)[ \\t]*>=[ \\t]*(?P<hi>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P=k1)[ \\t]*;\\s*\\}\\s*\\}\\s*\\}\\s*\\}(?!\\s*else\\b)\\s*return[ \\t]+(?P=v)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "slti\\s+\\$\\w+,\\s*(?P<r>\\$\\w+),\\s*-?(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\n\\s*bnez\\s+\\$\\w+,\\s*\\S+\\s*\\n\\s*[^\\n]+\\n\\s*slti\\s+\\$\\w+,\\s*(?P=r),\\s*-?(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\n\\s*bnez\\s+\\$\\w+,\\s*\\S+"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}if ({c1}) {\n{i2}if ({c2}) {{pre}\n{i3}if ({x} < {lo}) {\n{i3}    return {k1};\n{i3}}\n{i3}if ({x} >= {hi}) {\n{i3}    return {k1};\n{i3}}\n{i2}}\n{lead}}\n{lead}return {k0};"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;\\s*\\n[ \\t]*if[ \\t]*\\((?P<c1>[^;{}]+?)\\)[ \\t]*\\{(?P<pre>[^{}]*?)\\n(?P<i2>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;\\s*\\n[ \\t]*if[ \\t]*\\((?P<x>@IDENT@)[ \\t]*>=[ \\t]*(?P<lo>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P=k0)[ \\t]*;\\s*if[ \\t]*\\((?P=x)[ \\t]*>=[ \\t]*(?P<hi>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\)[ \\t]*\\{\\s*(?P=v)[ \\t]*=[ \\t]*(?P=k1)[ \\t]*;\\s*\\}\\s*\\}\\s*\\}(?!\\s*else\\b)\\s*return[ \\t]+(?P=v)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "slti\\s+\\$\\w+,\\s*(?P<r>\\$\\w+),\\s*-?(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\n\\s*bnez\\s+\\$\\w+,\\s*\\S+\\s*\\n\\s*[^\\n]+\\n\\s*slti\\s+\\$\\w+,\\s*(?P=r),\\s*-?(?:0x[0-9A-Fa-f]+|[0-9]+)\\s*\\n\\s*bnez\\s+\\$\\w+,\\s*\\S+"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}if ({c1}) {{pre}\n{i2}if ({x} < {lo}) {\n{i2}    return {k1};\n{i2}}\n{i2}if ({x} >= {hi}) {\n{i2}    return {k1};\n{i2}}\n{lead}}\n{lead}return {k0};"
+    }
+  ],
+  "children": {
+    "all": "m2c_outside_range_flag_returns"
+  }
+}
