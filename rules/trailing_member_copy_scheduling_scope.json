@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "trailing_member_copy_scheduling_scope",
+  "description": "A trailing struct/member copy right after storing a global's address and right before returning that address (`ptr = &G; dst = G.m; return &G;`, `dst = p->m; return p;`, or a cast dereference copy `dst = *(T *)&X;`), wrapped in a one-shot `do { dst = ...; } while (0);` scheduling scope. Under GCC 2.7.2, `movstrsi_internal` has no memory dependency on the preceding pointer store (or an unrelated trailing scalar store), so sched1 lifts the block copy ahead of them. Wrapping the copy in a one-shot loop keeps the original store order. Case: a 113-instruction N64 camera/actor transform helper (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 -fno-expensive-optimizations): 905 -> 0.",
+  "families": [
+    "trailing_member_copy_scheduling_scope"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*(?P<addr>&?@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<src>(?:@IDENT@\\.@IDENT@|@IDENT@->@IDENT@|\\*\\([^;\\n{}]+\\)[^;\\n{}]+))[ \\t]*;[ \\t]*\\n(?P<lead3>[ \\t]*)return[ \\t]+(?P=addr)[ \\t]*;",
+      "replace": "{lead}{ptr} = {addr};\n{lead2}do { {dst} = {src}; } while (0);\n{lead3}return {addr};"
+    }
+  ],
+  "children": {
+    "all": "trailing_member_copy_scheduling_scope"
+  }
+}
