@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "do_while_chained_global_compare",
+  "description": "In a do-while loop whose last statement is a chained assignment `local = (GLOBAL = expr);`, test the assigned global (`GLOBAL != sentinel`) instead of `sentinel != local` or `local != sentinel`.",
+  "families": [
+    "do_while_chained_global_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "bne",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<local>@IDENT@)\\s*=\\s*\\(\\s*(?P<global>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}]+?)\\s*\\)\\s*;\\s*\\n(?P<endlead>[ \\t]*)\\}\\s*while\\s*\\(\\s*(?P<sentinel>[^;{}!=]+?)\\s*(?P<op>!=|==)\\s*(?P=local)\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "local",
+            "from": [
+              "global"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{local} = ({global} = {rhs:strip});\n{endlead}} while ({global} {op} {sentinel:strip});"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<local>@IDENT@)\\s*=\\s*\\(\\s*(?P<global>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}]+?)\\s*\\)\\s*;\\s*\\n(?P<endlead>[ \\t]*)\\}\\s*while\\s*\\(\\s*(?P=local)\\s*(?P<op>!=|==)\\s*(?P<sentinel>[^;{}!=]+?)\\s*\\)\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "local",
+            "from": [
+              "global"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{local} = ({global} = {rhs:strip});\n{endlead}} while ({global} {op} {sentinel:strip});"
+    }
+  ],
+  "children": {
+    "all": "do_while_chained_global_compare"
+  }
+}
