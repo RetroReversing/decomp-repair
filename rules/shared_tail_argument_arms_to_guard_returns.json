@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "shared_tail_argument_arms_to_guard_returns",
+  "description": "Two failure exits that share one call through a local, `if (A) { d = X; } else { if (P) { if (Q) { BODY return ..; } } d = Y; } f(a, d); return R;`, written as the guards the source had, each with its own call and return: `if (A) { f(a, X); return R; } if (!(P) || !(Q)) { f(a, Y); return R; } BODY`. GCC's cross-jumping merges the two calls again, but where the target merges them: the second guard falls into the call and the work comes last (`bnez .. work; lui/addiu; jal; j end`), where the shared local puts the work first. The second site is the same with one test. call_into_arms keeps the nesting (3685 on the case). KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 128-instruction N64 sprite drawer: 3880 -> 2636 alone; with packed_colour_bytes_above_packet_run and single_use_inline 0.",
+  "families": [
+    "shared_tail_argument_arms_to_guard_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}]+)\\) \\{\\s*(?P<d>@IDENT@) = (?P<x>[^;{}]+);\\s*\\} else \\{\\s*if \\((?P<p>[^;{}]+)\\) \\{\\s*if \\((?P<q>[^;{}]+)\\) \\{\\s*(?P<body>(?:@BODY@(?:;|\\{[^{}]*\\})\\s*)?return\\b[^;{}]*;)\\s*\\}\\s*\\}\\s*(?P=d) = (?P<y>[^;{}]+);\\s*\\}\\s*(?P<f>@IDENT@)\\((?P<args>[^;{}]*, |)(?P=d)\\);\\s*return(?P<v>[^;{}]*);",
+      "replace": "{lead}if ({a}) {\n{lead}    {f}({args}{x:strip});\n{lead}    return{v};\n{lead}}\n{lead}if (!({p}) || !({q})) {\n{lead}    {f}({args}{y:strip});\n{lead}    return{v};\n{lead}}\n{lead}{\n{lead}    {body}\n{lead}}",
+      "drop_unused": [
+        "d"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^;{}]+)\\) \\{\\s*(?P<d>@IDENT@) = (?P<x>[^;{}]+);\\s*\\} else \\{\\s*if \\((?P<p>[^;{}]+)\\) \\{\\s*(?P<body>(?!if \\()(?:@BODY@(?:;|\\{[^{}]*\\})\\s*)?return\\b[^;{}]*;)\\s*\\}\\s*(?P=d) = (?P<y>[^;{}]+);\\s*\\}\\s*(?P<f>@IDENT@)\\((?P<args>[^;{}]*, |)(?P=d)\\);\\s*return(?P<v>[^;{}]*);",
+      "replace": "{lead}if ({a}) {\n{lead}    {f}({args}{x:strip});\n{lead}    return{v};\n{lead}}\n{lead}if (!({p})) {\n{lead}    {f}({args}{y:strip});\n{lead}    return{v};\n{lead}}\n{lead}{\n{lead}    {body}\n{lead}}",
+      "drop_unused": [
+        "d"
+      ]
+    }
+  ],
+  "children": {
+    "all": "shared_tail_argument_arms_to_guard_returns"
+  }
+}

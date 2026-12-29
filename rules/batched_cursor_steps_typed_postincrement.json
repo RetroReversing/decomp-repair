@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "batched_cursor_steps_typed_postincrement",
+  "description": "Display-list packets written at rising offsets from one copy of a global cursor, `t = (char *) G; { s32 *g = (s32 *) (t + 0x0); g[0] = A; g[1] = B; } { s32 *g = (s32 *) (t + 0x8); .. } ..`, with all the cursor's steps published in a batch further down (`G = t + 0x8; G = t + 0x10; ..`), written as the SDK's own packets on a cursor of a two-word type: `{ G_Packet *g = G++; g->w0 = A; g->w1 = B; }` each, the extern retyped, the copy and the batch gone. The scheduler puts the steps where the target has them; stepping an untyped `void *` cursor in each block instead is far worse (8090), because a store through it may alias the cursor. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an 84-instruction N64 sprite drawer: 2435 -> 870 alone; with defaulted_factor_and_size_reads_into_call 0.",
+  "families": [
+    "batched_cursor_steps_typed_postincrement"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?:\\([\\w ]+\\*\\) ?)?(?P<g>@IDENT@);[ \\t]*\\n(?=\\s*\\{\\s*[su]32 \\*@IDENT@ = \\([su]32 \\*\\) ?\\((?P=t) \\+ 0(?:x0)?\\);[^{}]*\\}\\s*\\{\\s*[su]32 \\*@IDENT@ = \\([su]32 \\*\\) ?\\((?P=t) \\+ (?:0x)?8\\);)(?=[\\s\\S]*?^[ \\t]*(?P=g) = (?:\\([\\w ]+\\*\\) ?)?(?P=t) \\+ (?:0x)?8;[ \\t]*\\n)",
+      "replace": "",
+      "must_vanish": [
+        "t"
+      ],
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "\\{\\s*[su]32 \\*(?P<p>@IDENT@) = \\([su]32 \\*\\) ?\\(@SAME:t@ \\+ \\w+\\);\\s*(?P=p)\\[0\\] = (?P<a>[^;{}]+);\\s*(?P=p)\\[1\\] = (?P<b>[^;{}]+);\\s*\\}",
+      "replace": "{ {same:g}_Packet *{p} = {same:g}++; {p}->w0 = {a}; {p}->w1 = {b}; }"
+    },
+    {
+      "match": "^[ \\t]*@SAME:g@ = (?:\\([\\w ]+\\*\\) ?)?@SAME:t@ \\+ \\w+;[ \\t]*\\n",
+      "replace": ""
+    },
+    {
+      "in": "declarations",
+      "match": "^extern [\\w ]+\\*[ \\t]*(?:volatile )?@SAME:g@;",
+      "replace": "typedef struct { u32 w0; u32 w1; } {same:g}_Packet;\nextern {same:g}_Packet *{same:g};"
+    }
+  ],
+  "children": {
+    "all": "batched_cursor_steps_typed_postincrement",
+    "require_all_sites": true
+  }
+}

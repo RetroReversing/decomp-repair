@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "defaulted_factor_and_size_reads_into_call",
+  "description": "A call that is given a record's size, m2c's locals for it above the call: `p = R; n = *(u16 *) ((char *) p + 2) - 1; v = E; m = *(u16 *) ((char *) p + 4); if (v == 0) { v = 1; } f(.., n, m * v, ..);`. Written in the call itself, the halfwords as elements of a `u16 *` and the factor with its default as a statement expression: `f(.., ((u16 *) R)[1] - 1, ((u16 *) R)[2] * ({ s32 __v = E; if (__v == 0) { __v = 1; } __v; }), ..)`. The first argument is then stored before the factor is tested and the record's pointer is loaded again for the second, as the target does; a `?:` in that place copies the product into both arms. The reads alone (1265) and the arguments alone (945) are worse than neither (870), so they are one child. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, an 84-instruction N64 sprite drawer after batched_cursor_steps_typed_postincrement: 870 -> 0.",
+  "families": [
+    "defaulted_factor_and_size_reads_into_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "mflo"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = (?:\\([\\w ]+\\*\\) ?)?(?P<r>[^;{}()]+);\\s*(?P<n>@IDENT@) = \\*\\((?:u16|unsigned short) \\*\\) ?\\(\\((?:char|s8|u8) \\*\\) ?(?P=p) \\+ (?P<k>2|0x2)\\)(?P<d>[^;{}]*);\\s*(?P<v>@IDENT@) = (?P<e>[^;{}]+);\\s*(?P<m>@IDENT@) = \\*\\((?:u16|unsigned short) \\*\\) ?\\(\\((?:char|s8|u8) \\*\\) ?(?P=p) \\+ (?P<j>4|0x4)\\);\\s*if \\((?P=v) == 0\\) \\{\\s*(?P=v) = (?P<c>\\w+);\\s*\\}\\s*(?P<call>(?:return )?@IDENT@\\([^;{}]*?)\\b(?P=n), (?P=m) \\* (?P=v)(?P<post>[,)][^;{}]*;)",
+      "where": [
+        {
+          "never_read_after": "n"
+        },
+        {
+          "never_read_after": "m"
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "replace": "{lead}{call}((u16 *) {r})[1]{d}, ((u16 *) {r})[2] * ({ s32 __v = {e}; if (__v == 0) { __v = {c}; } __v; }){post}",
+      "drop_unused": [
+        "p"
+      ]
+    }
+  ],
+  "children": {
+    "all": "defaulted_factor_and_size_reads_into_call"
+  }
+}
