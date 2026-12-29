@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "shift_sub_split_around_loads",
+  "description": "Under KMC GCC 2.7.2 -O2, a local initialized as `T var = (src >> K) - C;` right above pointer/field loads, paired with a later `lhs += var + C;`, gets its shift CSE'd into a saved register across a call when the target computes `srl $r, $s, K; addiu $r, $r, -C` early and recomputes `srl $v, $s, K` after the call. Splits `T var = (src >> K) - C;` into `T var;` with `var = src >> K;` before the two following loads and `var -= C;` after them (C89-valid), restores `lhs += src >> K;` for `lhs += var + C;`, and groups `y - C - var` as `y - (var + C)`. Case: tarzan `func_80013AC8` / `heapShrinkBlock` (73 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 690 -> 575 -> 175 -> 20.",
+  "families": [
+    "shift_sub_split_around_loads"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "srl",
+        "sra"
+      ]
+    },
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>@INTEGER@)[ \\t]+(?P<var>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<src>@IDENT@)[ \\t]*>>[ \\t]*(?P<k>[0-9]+)[ \\t]*\\)[ \\t]*-[ \\t]*(?P<c>0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P<d1>[^\\n;{}]+;[ \\t]*\\n)[ \\t]*(?P<t2>@IDENT@[ \\t]*\\*+)[ \\t]*(?P<n2>@IDENT@)[ \\t]*=[ \\t]*(?P<e2>[^\\n;{}]+);[ \\t]*\\n[ \\t]*(?P<t3>@IDENT@[ \\t]*\\*+)[ \\t]*(?P<n3>@IDENT@)[ \\t]*=[ \\t]*(?P<e3>[^\\n;{}]+);[ \\t]*\\n[ \\t]*(?P<t4>@IDENT@[ \\t]*\\*+)[ \\t]*(?P<n4>@IDENT@)[ \\t]*=[ \\t]*(?P<e4>[^\\n;{}]+);",
+      "where": [
+        {
+          "asm_matches": "(?:srl|sra) (?P<r>\\$\\w+), (?P<s>\\$\\w+), {k}\\naddiu (?P=r), (?P=r), -(?:0x)?{c}\\b"
+        },
+        {
+          "asm_matches": "(?:srl|sra) \\$\\w+, \\$\\w+, {k}\\n(?!addiu )"
+        }
+      ],
+      "replace": "{lead}{ty} {var};\n{d1}{lead}{t2}{n2};\n{lead}{t3}{n3};\n{lead}{t4}{n4};\n\n{lead}{var} = {src} >> {k};\n{lead}{n2} = {e2};\n{lead}{n3} = {e3};\n{lead}{var} -= {c};\n{lead}{n4} = {e4};"
+    },
+    {
+      "match": "\\+=[ \\t]*@SAME:var@[ \\t]*\\+[ \\t]*@SAME:c@\\b",
+      "replace": "+= {same:src} >> {same:k}",
+      "companion": true
+    },
+    {
+      "match": "-[ \\t]*(?P<c>@SAME:c@)[ \\t]*-[ \\t]*(?P<var>@SAME:var@)\\b",
+      "replace": "- ({var} + {c})",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "shift_sub_split_around_loads",
+    "require_all_sites": true
+  }
+}
