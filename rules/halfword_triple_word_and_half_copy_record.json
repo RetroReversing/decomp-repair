@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "halfword_triple_word_and_half_copy_record",
-  "description": "A record of three halfwords copied through pointers with alignment 2: KMC GCC moves it as an unaligned word (lwl/lwr, swl/swr) and an `lh`/`sh` for the tail, both loads before the first store. m2c drafts the two halves, `M2C_FIELD(d, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(s, M2C_UNK *, K)); M2C_FIELD(d, s16 *, 4) = M2C_FIELD(s, s16 *, K + 4);`, and searches settle on a packed word struct and a halfword store, `*d = *(U32P *) (s + K); *(s16 *) ((s8 *) d + 4) = *(s16 *) (s + K + 4);`, whose tail is `lhu` after the store. Written as one assignment each, `*(HalfwordTriple *) d = *(HalfwordTriple *) (s + K);`. m2c_halfword_triple_unaligned_copy_record takes only a triple read from data into three frame locals. Case: a 26-instruction N64 leaf that copies two such vectors out of a table's row (KMC GCC 2.7.2 -O2 -mips3), 410 -> 0. Also the whole copy through one packed six-byte record, `*(Hdr6 *) &p->m0 = *(Hdr6 *) q;` with `struct { s32 v; s16 w; } __attribute__((packed))`, whose tail GCC moves as two bytes (`lb`/`sb` twice): only where the target has `lwl/lwr/lh` and then `swl/swr/sh`. Case: a 133-instruction N64 effect-slot setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3375 -> 3055 alone. m2c also reads the word through `u16 *` and copies a triple inside the record, `M2C_FIELD(d, M2C_UNK *, 6) = M2C_UNALIGNED32(M2C_FIELD(s, u16 *, 6)); M2C_FIELD(d, s16 *, 0xA) = (s16) M2C_FIELD(s, u16 *, 0xA);`. Case: a 197-instruction N64 table-entry set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3295 -> 495. The word may also have been turned into a four-byte copy already, `__builtin_memcpy(d, s, 4);` with the halfword after it. Case: a 398-instruction N64 wall-segment spawner (KMC GCC 2.7.2 -O2), 7197 -> 6312. m2c's record-accessor drafts spell it `(((Rec *) p)->m80) = M2C_UNALIGNED32((((Arg *) q)->m0)); (((Rec *) p)->m84) = (s16) (((Arg *) q)->m4);`. Case: an 847-instruction N64 particle spawner (KMC GCC 2.7.2 -O2), 7295 -> 5095.",
+  "description": "A record of three halfwords copied through pointers with alignment 2: KMC GCC moves it as an unaligned word (lwl/lwr, swl/swr) and an `lh`/`sh` for the tail, both loads before the first store. m2c drafts the two halves, `M2C_FIELD(d, M2C_UNK *, 0) = M2C_UNALIGNED32(M2C_FIELD(s, M2C_UNK *, K)); M2C_FIELD(d, s16 *, 4) = M2C_FIELD(s, s16 *, K + 4);`, and searches settle on a packed word struct and a halfword store, `*d = *(U32P *) (s + K); *(s16 *) ((s8 *) d + 4) = *(s16 *) (s + K + 4);`, whose tail is `lhu` after the store. Written as one assignment each, `*(HalfwordTriple *) d = *(HalfwordTriple *) (s + K);`. m2c_halfword_triple_unaligned_copy_record takes only a triple read from data into three frame locals. Case: a 26-instruction N64 leaf that copies two such vectors out of a table's row (KMC GCC 2.7.2 -O2 -mips3), 410 -> 0. Also the whole copy through one packed six-byte record, `*(Hdr6 *) &p->m0 = *(Hdr6 *) q;` with `struct { s32 v; s16 w; } __attribute__((packed))`, whose tail GCC moves as two bytes (`lb`/`sb` twice): only where the target has `lwl/lwr/lh` and then `swl/swr/sh`. Case: a 133-instruction N64 effect-slot setup (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3375 -> 3055 alone. m2c also reads the word through `u16 *` and copies a triple inside the record, `M2C_FIELD(d, M2C_UNK *, 6) = M2C_UNALIGNED32(M2C_FIELD(s, u16 *, 6)); M2C_FIELD(d, s16 *, 0xA) = (s16) M2C_FIELD(s, u16 *, 0xA);`. Case: a 197-instruction N64 table-entry set-up (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3295 -> 495. The word may also have been turned into a four-byte copy already, `__builtin_memcpy(d, s, 4);` with the halfword after it. Case: a 398-instruction N64 wall-segment spawner (KMC GCC 2.7.2 -O2), 7197 -> 6312. m2c's record-accessor drafts spell it `(((Rec *) p)->m80) = M2C_UNALIGNED32((((Arg *) q)->m0)); (((Rec *) p)->m84) = (s16) (((Arg *) q)->m4);`. Case: an 847-instruction N64 particle spawner (KMC GCC 2.7.2 -O2), 7295 -> 5095. Searches also leave the word as a plain `memcpy(d + 4, s + 0x40, 4);` with the halfword after it, straight or through a local (`t = *(s16 *)(s + 0x44); *(s16 *)(d + 8) = t;`), which loads the tail after the word's store in every spelling. Case: a 217-instruction N64 particle set-up that copies two such vectors (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 410 -> 0 with both.",
   "families": [
     "halfword_triple_word_and_half_copy_record"
   ],
@@ -84,6 +84,38 @@
       ],
       "declare_above": "typedef struct { s16 v[3]; } HalfwordTriple;",
       "replace": "{lead}*(HalfwordTriple *) &({d}m{j}) = *(HalfwordTriple *) &({s}m{k});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:__builtin_)?memcpy\\((?P<d>@IDENT@) \\+ (?P<k>\\w+), (?P<s>@IDENT@) \\+ (?P<j>\\w+), 4\\);\\n[ \\t]*(?P<t>@IDENT@) = \\*\\([su]16 \\*\\) ?\\((?P=s) \\+ (?P<jt>\\w+)\\);\\n[ \\t]*\\*\\([su]16 \\*\\) ?\\((?P=d) \\+ (?P<kt>\\w+)\\) = (?P=t);",
+      "where": [
+        {
+          "number_holds": "kt == k + 4 && jt == j + 4"
+        },
+        {
+          "asm_matches": "(?i)^lwl (?P<w>\\$\\w+), {=j:x}\\((?P<a>\\$\\w+)\\)\\nlwr (?P=w), \\w+\\((?P=a)\\)\\nlh (?P<h>\\$\\w+), {=jt:x}\\((?P=a)\\)\\nswl (?P=w), {=k:x}\\((?P<b>\\$\\w+)\\)\\nswr (?P=w), \\w+\\((?P=b)\\)\\nsh (?P=h), {=kt:x}\\((?P=b)\\)$"
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "declare_above": "typedef struct { s16 v[3]; } HalfwordTriple;",
+      "replace": "{lead}*(HalfwordTriple *) ({d} + {k}) = *(HalfwordTriple *) ({s} + {j});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:__builtin_)?memcpy\\((?P<d>@IDENT@) \\+ (?P<k>\\w+), (?P<s>@IDENT@) \\+ (?P<j>\\w+), 4\\);\\n[ \\t]*\\*\\([su]16 \\*\\) ?\\((?P=d) \\+ (?P<kt>\\w+)\\) = \\*\\([su]16 \\*\\) ?\\((?P=s) \\+ (?P<jt>\\w+)\\);",
+      "where": [
+        {
+          "number_holds": "kt == k + 4 && jt == j + 4"
+        },
+        {
+          "asm_matches": "(?i)^lwl (?P<w>\\$\\w+), {=j:x}\\((?P<a>\\$\\w+)\\)\\nlwr (?P=w), \\w+\\((?P=a)\\)\\nlh (?P<h>\\$\\w+), {=jt:x}\\((?P=a)\\)\\nswl (?P=w), {=k:x}\\((?P<b>\\$\\w+)\\)\\nswr (?P=w), \\w+\\((?P=b)\\)\\nsh (?P=h), {=kt:x}\\((?P=b)\\)$"
+        }
+      ],
+      "declare_above": "typedef struct { s16 v[3]; } HalfwordTriple;",
+      "replace": "{lead}*(HalfwordTriple *) ({d} + {k}) = *(HalfwordTriple *) ({s} + {j});"
     }
   ],
   "children": {
