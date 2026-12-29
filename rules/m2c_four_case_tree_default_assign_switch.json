@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "m2c_four_case_tree_default_assign_switch",
+  "description": "m2c's balanced compare tree for a four-case `switch` with a default whose arms each assign one local, with the outer cases' values overwritten by the default: `if (v != B) { if (v < K) { x = av; if (v != A) { x = dv; } } else if (v != C) { x = cv2; if (v != D) { x = dv; } } else { x = cv; } } else { x = bv; }` (with optional `U` suffix on the pivot `K`), written back as `switch (v) { case A: x = av; break; case B: x = bv; break; case C: x = cv; break; case D: x = cv2; break; default: x = dv; break; }`. Case: `func_80241CA0_code_80240000_109C50` (Tarzan N64, 164 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 4370 -> 2180 alone, 2500 -> 0 with the other edits.",
+  "families": [
+    "m2c_four_case_tree_default_assign_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "slti"
+      ]
+    },
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?:\\([su]32\\) ?)?(?P=v)\\s*<\\s*(?P<k>(?:0[xX][0-9A-Fa-f]+|\\d+))[Uu]?\\s*\\)\\s*\\{\\s*(?P<x>@IDENT@)\\s*=\\s*(?P<av>[^;{}]+);\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<dv>[^;{}]+);\\s*\\}\\s*\\}\\s*else\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<dv2>[^;{}]+);\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<d>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{\\s*(?P=x)\\s*=\\s*(?P=dv);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<cv>[^;{}]+);\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=x)\\s*=\\s*(?P<bv>[^;{}]+);\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">",
+            "than": "b"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d",
+            "op": ">",
+            "than": "c"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "k"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{lead}    {x} = {av};\n{lead}    break;\n{lead}case {b}:\n{lead}    {x} = {bv};\n{lead}    break;\n{lead}case {c}:\n{lead}    {x} = {cv};\n{lead}    break;\n{lead}case {d}:\n{lead}    {x} = {dv2};\n{lead}    break;\n{lead}default:\n{lead}    {x} = {dv};\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_four_case_tree_default_assign_switch"
+  }
+}
