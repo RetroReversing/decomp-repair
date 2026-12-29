@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "global_inc_store_after_member_stores",
+  "description": "Sinks a staged global increment store (`t = G + K; G = t;`) past two consecutive integer-literal member stores on the same record pointer (`p->a = v1; p->b = v2;` -> `t = G + K; p->a = v1; p->b = v2; G = t;`). Under KMC GCC 2.7.2 -O2, separating `G = t;` from `t = G + K;` across the two independent member stores lets the scheduler place the preceding member store and the second member's constant load ahead of `addiu`/`sw` of `G` while keeping `G`'s load hoisted. Case: tarzan `func_80234E58_code_80232018_BF808` (65 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 210 -> 0 after typed_draft (from 390).",
+  "families": [
+    "global_inc_store_after_member_stores",
+    "global_inc_store_after_member_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<g>@IDENT@) \\+ (?P<k>(?:0x[0-9a-fA-F]+|[0-9]+));[ \\t]*\\n(?P=lead)(?P=g) = (?P=t);[ \\t]*\\n(?P=lead)(?P<s1>(?P<p>@IDENT@)->@IDENT@ = -?(?:0x[0-9a-fA-F]+|[0-9]+)[uUlL]*;)[ \\t]*\\n(?P=lead)(?P<s2>(?P=p)->@IDENT@ = -?(?:0x[0-9a-fA-F]+|[0-9]+)[uUlL]*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "t",
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "addiu (?P<r>\\$\\w+), (?P=r), (?:0x)?[0-9a-fA-F]+\\n(?:lui \\$at, %hi\\({g}\\)\\n)?sw (?P=r), %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}{t} = {g} + {k};\n{lead}{s1}\n{lead}{s2}\n{lead}{g} = {t};"
+    }
+  ],
+  "children": {
+    "all": "global_inc_store_after_member_stores",
+    "each": {
+      "family": "global_inc_store_after_member_stores_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
