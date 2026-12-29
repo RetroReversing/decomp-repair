@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "bogus_local_label_noreturn_call_after_store",
+  "families": [
+    "bogus_local_label_noreturn_call_after_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 40,
+  "description": "Replaces a misread zero-argument tail call `func_<ADDR>();` (often declared `__attribute__((noreturn))`) immediately after a store when the target assembly actually branches with `j .L<ADDR>` to a local label after the same store, turning it into `goto __after_<ADDR>;` and placing `__after_<ADDR>: ;` immediately after the matching labeled store so the compiler emits the local jump without duplicating the store or emitting a call. Case: an 82-instruction N64 overlay function (`func_801F1CB8` / `updateBouncingLaunchActor` in tarzan, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 710 -> 510 alone (225 -> 25 with the missing store restored).",
+  "gate": [
+    {
+      "asm_has": [
+        "j"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>(?:\\*|[A-Za-z_])[^;\\n{}]*=\\s*[^;\\n{}]+;)[ \\t]*\\n[ \\t]*func_(?P<addr>[0-9A-Fa-f]+)\\s*\\(\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "j \\.L{addr}(?:_|\\b)"
+        }
+      ],
+      "replace": "{lead}{store}\n{lead}goto __after_{addr};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<lbl_lead>[ \\t]*)(?P<lbl>[A-Za-z_]\\w*):[ \\t]*\\n(?P<store_lead>[ \\t]*)@SAME:store@",
+      "replace": "{lbl_lead}{lbl}:\n{store_lead}{same:store}\n{lbl_lead}__after_{same:addr}: ;"
+    }
+  ],
+  "children": {
+    "all": "bogus_local_label_noreturn_call_after_store",
+    "require_all_sites": true
+  }
+}
