@@ -12,6 +12,16 @@
 //! Cases: a search loop's found flag (SN GCC 2.8.1, 970 -> 0), an exponential step inside a hyperbolic tangent with its
 //! own temporaries (135 -> 0).
 //!
+//! Every child costs a compile, and nearly any function has runs that fit, so the target must show that a body was
+//! inlined; without that nothing is offered. Two signs:
+//! - a flag join: a test of a register whose constant is set on the path falling into it and set differently on another
+//!   (`return 0;` at a helper's end; a flag local is cleared before the branches, not there). Offered: a run that only
+//!   stores constants in an integer local, which the `if` right after it tests, the call standing in the `if`; and all
+//!   such runs at once.
+//! - a value join: a register other than the return register that gets a call's result on one path and a value of
+//!   its own on a path jumping past that call (a helper's two `return`s). Offered: an `if` or loop run whose every path
+//!   returns, one with a call and one without, with locals of its own, into a float local only for a float register.
+//!
 //! What keeps the meaning: the run has no `return`, `goto`, label or `break`/`continue` that leaves it. The result local
 //! is never address-taken and is assigned on every path through the run before anything reads it. A local that nothing
 //! outside the run names moves into the helper (in a loop, only when each pass assigns it before reading it). Every other
@@ -28,10 +38,10 @@ use std::rc::Rc;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "outline_inline_region",
     families: &["outline_inline_region"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 100,
     lanes: &["beam", "local"],
-    archs: &[],
+    archs: &["mips"],
     directives: false,
     sdk: false,
 };
@@ -39,7 +49,9 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 type Text = Vec<char>;
 
 const FAMILY: &str = "outline_inline_region";
-const LIMIT: usize = 32;
+/// Runs offered of each kind; with the child that takes every flag run at once, at most six a source.
+const FLAGS: usize = 3;
+const VALUES: usize = 2;
 const SCALARS: &[&str] = &["u8", "s8", "u16", "s16", "u32", "s32", "u64", "s64", "f32", "f64", "char", "short", "int", "long", "float", "double", "size_t", "uintptr_t"];
 const NOT_TYPES: &[&str] = &["return", "goto", "else", "case", "do", "break", "continue", "sizeof", "typedef", "if", "while", "for", "switch"];
 
@@ -65,6 +77,101 @@ struct Node {
     start: usize,
     end: usize,
     kind: Kind,
+}
+
+/// One instruction of a splat listing: its address, mnemonic and operands.
+struct Ins<'a> {
+    at: u32,
+    op: &'a str,
+    args: Vec<&'a str>,
+}
+
+fn listing(asm: &str) -> Vec<Ins<'_>> {
+    asm.lines()
+        .filter_map(|line| {
+            let (comment, rest) = line.trim_start().strip_prefix("/*")?.split_once("*/")?;
+            let at = u32::from_str_radix(comment.split_whitespace().nth(1)?, 16).ok()?;
+            let rest = rest.trim();
+            let (op, args) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+            Some(Ins { at, op, args: args.split(',').map(str::trim).filter(|a| !a.is_empty()).collect() })
+        })
+        .collect()
+}
+
+/// The register an instruction puts a constant in, and the constant.
+fn constant_load<'a>(i: &Ins<'a>) -> Option<(&'a str, i64)> {
+    let number = |t: &str| {
+        let (sign, t) = t.strip_prefix('-').map_or((1, t), |t| (-1, t));
+        let v = t.strip_prefix("0x").map_or_else(|| t.parse().ok(), |h| i64::from_str_radix(h, 16).ok())?;
+        Some(sign * v)
+    };
+    match (i.op, i.args.as_slice()) {
+        ("move", [r, "$zero"]) | ("addu" | "or" | "daddu", [r, "$zero", "$zero"]) => Some((r, 0)),
+        ("li", [r, v]) | ("addiu" | "ori", [r, "$zero", v]) => Some((r, number(v)?)),
+        _ => None,
+    }
+}
+
+/// Where a jump or branch goes, read from its label's name.
+fn target(i: &Ins) -> Option<u32> {
+    if !(i.op == "j" || i.op.starts_with('b') && i.op != "break") {
+        return None;
+    }
+    let last = i.args.last()?;
+    let hex = [".L", "func_"].iter().find_map(|p| last.strip_prefix(p))?;
+    u32::from_str_radix(hex.get(..8)?, 16).ok()
+}
+
+/// What the target shows of inlined bodies: the flag joins, and whether a value join takes a float or another register.
+#[derive(Debug, Default, PartialEq)]
+struct Evidence {
+    flags: usize,
+    float: bool,
+    integer: bool,
+}
+
+fn evidence(asm: &str) -> Evidence {
+    let code = listing(asm);
+    let at: HashMap<u32, usize> = code.iter().enumerate().map(|(k, i)| (i.at, k)).collect();
+    let mut into: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (k, i) in code.iter().enumerate() {
+        if let Some(&to) = target(i).and_then(|t| at.get(&t)) {
+            into.entry(to).or_default().push(k);
+        }
+    }
+    let mut out = Evidence::default();
+    for (&k, sources) in &into {
+        // The join must also be fallen into.
+        if k < 2 || matches!(code[k - 2].op, "j" | "jr" | "b") {
+            continue;
+        }
+        let (join, previous) = (&code[k], &code[k - 1]);
+        if matches!(join.op, "beqz" | "bnez" | "beqzl" | "bnezl") {
+            if let Some((r, value)) = constant_load(previous).filter(|&(r, _)| join.args.first() == Some(&r)) {
+                if code.iter().filter_map(constant_load).any(|(q, other)| q == r && other != value) {
+                    out.flags += 1;
+                }
+            }
+        }
+        let returned = |r: &str| matches!(r, "$v0" | "$fv0" | "$f0");
+        let moved = match (previous.op, previous.args.as_slice()) {
+            ("move" | "mov.s" | "mov.d", [r, from]) | ("addu", [r, from, "$zero"]) if returned(from) && !returned(r) => *r,
+            _ => continue,
+        };
+        if !code[k.saturating_sub(4)..k - 1].iter().any(|i| i.op == "jal") {
+            continue;
+        }
+        let sets = |i: &Ins| i.args.first() == Some(&moved) && !i.op.starts_with(['s', 'b', 'j']) && !i.op.starts_with("c.");
+        let other = sources.iter().any(|&j| matches!(code[j].op, "j" | "b") && (j.checked_sub(1).is_some_and(|p| sets(&code[p])) || code.get(j + 1).is_some_and(sets)));
+        if other {
+            if moved.starts_with("$f") && moved != "$fp" {
+                out.float = true;
+            } else {
+                out.integer = true;
+            }
+        }
+    }
+    out
 }
 
 fn skip(c: &[char], mut at: usize, stop: usize) -> usize {
@@ -607,8 +714,30 @@ fn test_place(c: &[char], body: (usize, usize), list: &[Node], last: usize, run:
     (next.start + m[1].unwrap() == only + result.chars().count()).then_some(only)
 }
 
-/// `variants(source, name)`: one child per run and result local worth a helper.
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+/// Which sign of an inlined body a run answers.
+#[derive(Clone, Copy, PartialEq)]
+enum Sign {
+    Flag,
+    Value,
+}
+
+/// The `return` statements of a helper's body: whether one returns a call and one something else.
+fn two_kinds_of_return(body: &str) -> bool {
+    let call = re(r"[A-Za-z_]\w*\s*\(");
+    let kinds: BTreeSet<bool> = body
+        .split("return ")
+        .skip(1)
+        .map(|r| {
+            let value = r.split(';').next().unwrap_or("");
+            // A dereferenced cast is no call: `*(f64 *)0x1000`.
+            call.search(&cs(value), 0).is_some()
+        })
+        .collect();
+    kinds.len() == 2
+}
+
+/// One child per run that answers `sign`, for one result local each, the shortest run first.
+fn sites(source: &[char], name: &[char], sign: Sign, seen_evidence: &Evidence, limit: usize) -> Vec<Text> {
     let Some(part) = view(source, name) else { return vec![] };
     let c = &part.clean;
     SCANS.with(|scans| scans.borrow_mut().clear());
@@ -694,9 +823,21 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             }
         }
     }
-    plans.sort_by_key(|p| (2 - p.0, p.1, p.2));
-    let mut out: Vec<(Text, Text)> = vec![];
-    for (_, _, _, run, plan, list, last, looped) in plans {
+    match sign {
+        // The test's own run: the shortest one, in the order the source has them.
+        Sign::Flag => plans.sort_by_key(|p| (p.3[0].start, p.1, p.2)),
+        // The shortest body first, and of those the one with the most of its own.
+        Sign::Value => plans.sort_by_key(|p| (p.1, usize::MAX - p.4.moved.len(), p.2)),
+    }
+    let mut out: Vec<Text> = vec![];
+    let mut taken = BTreeSet::new();
+    for (weight, _, _, run, plan, list, last, looped) in plans {
+        if out.len() >= limit {
+            break;
+        }
+        if taken.contains(&plan.result) {
+            continue;
+        }
         let (from, to) = (run[0].start, run[run.len() - 1].end);
         let mut params = vec![];
         let mut args = vec![];
@@ -771,47 +912,86 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             }
         }
         let tested = test_place(c, body, list, last, (from, to), result, locals[result].at);
-        for text in bodies(source, c, run, result, &ty, &extra) {
-            let params = if params.is_empty() { "void".to_string() } else { params.join(", ") };
-            let definition = format!("static inline {ty} {helper}({params}) {{\n{moved}{text}}}\n\n");
-            let shapes: &[bool] = if folded.is_some() || tested.is_some() { &[true, false] } else { &[false] };
-            for &short in shapes {
-                if out.len() >= LIMIT {
-                    return out;
-                }
-                let mut args = args.clone();
-                let mut edits = drop.clone();
-                edits.push((head, head, cs(&definition)));
-                if let Some((a, b, i, value)) = folded.as_ref().filter(|_| short) {
-                    args[*i] = value.clone();
-                    let mut a = *a;
-                    while a > 0 && matches!(source[a - 1], ' ' | '\t') {
-                        a -= 1;
-                    }
-                    edits.push((a, *b + (source.get(*b) == Some(&'\n')) as usize, vec![]));
-                }
-                let call = format!("{helper}({})", args.join(", "));
-                match tested.filter(|_| short) {
-                    Some(place) => {
-                        edits.push((from, skip(c, to, end), vec![]));
-                        edits.push((place, place + result.chars().count(), cs(&call)));
-                    }
-                    None => edits.push((from, to, cs(&format!("{result} = {call};")))),
-                }
-                let child = edit(source, &edits);
-                if child != source {
-                    out.push((cs(FAMILY), child));
+        let spellings = bodies(source, c, run, result, &ty, &extra);
+        // The last spelling keeps the result as a local; one before it has a `return` at the end of every path.
+        let [returning, _] = spellings.as_slice() else { continue };
+        let place = match sign {
+            Sign::Flag => {
+                let flag = !matches!(ty.as_str(), "f32" | "f64" | "float" | "double") && !locals[result].pointer;
+                let constants = returning.split("return ").skip(1).all(|r| constant(r.split(';').next().unwrap_or("")));
+                match tested {
+                    Some(place) if flag && constants => Some(place),
+                    _ => continue,
                 }
             }
+            Sign::Value => {
+                let float = matches!(ty.as_str(), "f32" | "f64" | "float" | "double");
+                let register = if float { seen_evidence.float } else { seen_evidence.integer };
+                if weight == 0 || plan.moved.len() < 2 || !register || !two_kinds_of_return(returning) {
+                    continue;
+                }
+                None
+            }
+        };
+        let params = if params.is_empty() { "void".to_string() } else { params.join(", ") };
+        let definition = format!("static inline {ty} {helper}({params}) {{\n{moved}{returning}}}\n\n");
+        let mut edits = drop;
+        edits.push((head, head, cs(&definition)));
+        if let Some((a, b, i, value)) = folded.as_ref() {
+            args[*i] = value.clone();
+            let mut a = *a;
+            while a > 0 && matches!(source[a - 1], ' ' | '\t') {
+                a -= 1;
+            }
+            edits.push((a, *b + (source.get(*b) == Some(&'\n')) as usize, vec![]));
+        }
+        let call = format!("{helper}({})", args.join(", "));
+        match place {
+            Some(place) => {
+                edits.push((from, skip(c, to, end), vec![]));
+                edits.push((place, place + result.chars().count(), cs(&call)));
+            }
+            None => edits.push((from, to, cs(&format!("{result} = {call};")))),
+        }
+        let child = edit(source, &edits);
+        if child != source {
+            taken.insert(plan.result.clone());
+            out.push(child);
         }
     }
     out
 }
 
+/// `variants(source, name, asm)`: the runs the target shows were inlined bodies (see the module's head).
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let seen = evidence(&st(asm));
+    let mut out = vec![];
+    if seen.flags > 0 {
+        let flags = sites(source, name, Sign::Flag, &seen, FLAGS.min(seen.flags));
+        // Every flag run at once: an inlined predicate is rarely alone.
+        if flags.len() > 1 {
+            let mut all = flags[0].clone();
+            for _ in 1..flags.len() {
+                match sites(&all, name, Sign::Flag, &seen, 1).pop() {
+                    Some(next) => all = next,
+                    None => break,
+                }
+            }
+            out.push(all);
+        }
+        out.extend(flags);
+    }
+    if seen.float || seen.integer {
+        out.extend(sites(source, name, Sign::Value, &seen, VALUES));
+    }
+    let mut kept = BTreeSet::new();
+    out.into_iter().filter(|t| kept.insert(t.clone())).map(|t| (cs(FAMILY), t)).collect()
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "outline_inline_region.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "outline_inline_region.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &text(a[2])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
     }
 }
@@ -823,56 +1003,72 @@ mod tests {
     const FLAG: &str = "void f(Obj *o) {\n    Box r;\n    s32 found;\n    s32 i;\n\n    make(&r, o);\n    found = 0;\n    for (i = 0; i < gCount; i++) {\n        if (gList[i].x > r.x0) {\n            found = 1;\n            break;\n        }\n    }\n    if (found) {\n        flush();\n    }\n}\n";
 
     fn kids(src: &str) -> Vec<String> {
-        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| st(&t)).collect()
+        kids_of(src, FLAG_ASM)
+    }
+
+    fn kids_of(src: &str, asm: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), &cs(asm)).into_iter().map(|(_, t)| st(&t)).collect()
+    }
+
+    /// Invented listings: a flag cleared just before the test that both paths reach, and a float call's result that
+    /// shares its register with a value loaded on a path jumping past the call.
+    const FLAG_ASM: &str = "/* 0 80000000 00000000 */  beqz $a0, .L80000010\n/* 4 80000004 00000000 */  nop\n/* 8 80000008 00000000 */  j .L80000014\n/* C 8000000C 00000000 */  addiu $v0, $zero, 0x1\n/* 10 80000010 00000000 */  addu $v0, $zero, $zero\n/* 14 80000014 00000000 */  bnez $v0, .L80000020\n";
+    const VALUE_ASM: &str = "/* 0 80000000 00000000 */  ldc1 $fv1, 0x0($at)\n/* 4 80000004 00000000 */  j func_80000018\n/* 8 80000008 00000000 */  nop\n/* C 8000000C 00000000 */  jal g\n/* 10 80000010 00000000 */  nop\n/* 14 80000014 00000000 */  mov.d $fv1, $fv0\n/* 18 80000018 00000000 */  add.d $fv1, $fv1, $ft0\n";
+
+    #[test]
+    fn target_signs() {
+        assert_eq!(evidence(FLAG_ASM), Evidence { flags: 1, ..Evidence::default() });
+        assert_eq!(evidence(VALUE_ASM), Evidence { float: true, ..Evidence::default() });
+        // A flag cleared before the branches is not set where the paths meet; a lone call's result is no join.
+        assert_eq!(evidence(&FLAG_ASM.replace("addu $v0, $zero, $zero", "nop")), Evidence::default());
+        assert_eq!(evidence(&VALUE_ASM.replace("j func_80000018", "j func_80000040")), Evidence::default());
+        assert_eq!(evidence(""), Evidence::default());
     }
 
     #[test]
     fn search_loop_becomes_predicate() {
         let k = kids(FLAG);
-        let early = k.iter().find(|c| c.contains("return 1;")).expect("early returns");
-        assert!(early.starts_with("static inline s32 f_region1(Box *r_p) {\n    s32 i;\n"), "{early}");
-        assert!(early.contains("> r_p->x0") && early.contains("\n    return 0;\n}"), "{early}");
-        assert!(early.contains("if (f_region1(&r)) {") && !early.contains("found = 0;") && early.matches("s32 i;").count() == 1, "{early}");
-        assert!(k.iter().any(|c| c.contains("    s32 found;\n    found = 0;") && c.contains("return found;")), "{k:?}");
-        assert!(k.iter().any(|c| c.contains("found = f_region1(&r);")), "{k:?}");
+        assert_eq!(k.len(), 1, "{k:?}");
+        assert!(k[0].starts_with("static inline s32 f_region1(Box *r_p) {\n    s32 i;\n"), "{}", k[0]);
+        assert!(k[0].contains("> r_p->x0") && k[0].contains("return 1;") && k[0].contains("\n    return 0;\n}"), "{}", k[0]);
+        assert!(k[0].contains("if (f_region1(&r)) {") && !k[0].contains("found = 0;") && k[0].matches("s32 i;").count() == 1, "{}", k[0]);
+        // Without the sign in the target nothing is offered, and a value join is no sign for a flag.
+        assert!(kids_of(FLAG, "").is_empty() && kids_of(FLAG, VALUE_ASM).is_empty());
+        // A result that is read again is no flag of one test.
+        assert!(kids(&FLAG.replace("flush();", "flush(found);")).is_empty());
+    }
+
+    #[test]
+    fn every_flag_at_once() {
+        let two = FLAG.replace("        flush();\n    }\n", "        flush();\n    }\n    big = 0;\n    if (r.x0 > 3) {\n        big = 1;\n    }\n    if (big) {\n        flush();\n    }\n").replace("    s32 i;\n", "    s32 i;\n    s32 big;\n");
+        let asm = format!("{FLAG_ASM}{}", FLAG_ASM.replace("800000", "800001"));
+        let k = kids_of(&two, &asm);
+        assert_eq!(k.len(), 3, "{k:?}");
+        assert!(k[0].contains("f_region1(") && k[0].contains("if (f_region2(") && !k[0].contains("big = 0;\n    if (r.x0"), "{}", k[0]);
     }
 
     #[test]
     fn run_that_cannot_leave() {
         // The index is read after the run: it can't move, and a written scalar can't be passed.
-        assert!(!kids(&FLAG.replace("flush();", "flush(i);")).iter().any(|c| c.contains("for (i = 0") && c.find("for (i = 0") < c.find("void f(")));
+        assert!(kids(&FLAG.replace("flush();", "flush(i);")).is_empty());
         // A return inside the run.
-        assert!(!kids(&FLAG.replace("found = 1;\n            break;", "return;")).iter().any(|c| c.find("for (i = 0") < c.find("void f(")));
+        assert!(kids(&FLAG.replace("found = 1;\n            break;", "return;")).is_empty());
         // The result's address is taken.
-        assert!(kids(&FLAG.replace("flush();", "take(&found);")).iter().all(|c| !c.contains("found = f_region")));
-    }
-
-    #[test]
-    fn arms_return_and_inputs_by_value() {
-        let src = "f64 f(f64 x) {\n    f64 result;\n    f64 y;\n    s32 n;\n\n    y = x * 2.0;\n    if (y > 1.0) {\n        result = 1.0;\n    } else {\n        n = (s32) y;\n        result = g(y - n, n);\n    }\n    result = result + y;\n    return result;\n}\n";
-        let k = kids(src);
-        assert!(k.iter().any(|c| c.contains("static inline f64 f_region1(f64 y) {\n    s32 n;\n    if") && c.contains("return 1.0;") && c.contains("return g(y - n, n);") && c.contains("result = f_region1(y);")), "{k:?}");
-        // `y` is read after the run, so its assignment stays; without that read it is the argument.
-        assert!(!k.iter().any(|c| c.contains("f_region1(x * 2.0);\n    result = result + y;")), "{k:?}");
-        assert!(kids(&src.replace("result + y", "result + result")).iter().any(|c| c.contains("result = f_region1(x * 2.0);") && !c.contains("y = x * 2.0;")));
-    }
-
-    #[test]
-    fn what_a_helper_cannot_take() {
-        // A write through a pointer is no assignment of the pointer, so it keeps being passed by value.
-        let src = "void f(s32 *p, s32 n) {\n    s32 total;\n    s32 i;\n\n    total = 0;\n    for (i = 0; i < n; i++) {\n        *p = i;\n        total += i;\n    }\n    use(total);\n}\n";
-        assert!(kids(src).iter().any(|c| c.contains("static inline s32 f_region1(s32 n, s32 * p)")), "{:?}", kids(src));
+        assert!(kids(&FLAG.replace("flush();", "take(&found);")).is_empty());
         // A function pointer local is not read, so nothing is offered.
-        assert!(kids(&src.replace("    s32 i;\n", "    s32 i;\n    void (*done)(void);\n")).is_empty());
-        // A step of a value that is read afterwards is lost in a helper.
-        assert!(kids(&src.replace("*p = i;", "n--;").replace("use(total);", "use(total, n);")).iter().all(|c| !c[..c.find("void f(").unwrap()].contains("n--;")));
+        assert!(kids(&FLAG.replace("    s32 i;\n", "    s32 i;\n    void (*done)(void);\n")).is_empty());
     }
 
     #[test]
-    fn old_value_needed() {
-        // `total` keeps its value on one path, so no helper can start at the test alone and give it back.
-        let src = "s32 f(s32 a) {\n    s32 total;\n\n    total = seed();\n    mark();\n    if (a > 0) {\n        total = a;\n    }\n    return total;\n}\n";
-        let k = kids(src);
-        assert!(k.iter().all(|c| c[..c.find("s32 f(s32 a)").unwrap()].contains("seed()")), "{k:?}");
+    fn two_returns_of_a_value() {
+        let src = "f64 f(f64 x) {\n    f64 result;\n    f64 y;\n    f64 a;\n    f64 b;\n\n    y = x * 2.0;\n    if (y > 1.0) {\n        result = 1.0;\n    } else {\n        a = y * y;\n        b = a + y;\n        result = g(a / b);\n    }\n    result = result + result;\n    return result;\n}\n";
+        let k = kids_of(src, VALUE_ASM);
+        assert!(k.len() == 1 && k[0].contains("static inline f64 f_region1(f64 y) {\n    f64 a;\n    f64 b;\n    if") && k[0].contains("return 1.0;") && k[0].contains("return g(a / b);") && k[0].contains("result = f_region1(x * 2.0);"), "{k:?}");
+        assert!(kids_of(src, "").is_empty() && kids_of(src, FLAG_ASM).is_empty());
+        // Neither path calls: no join of a call's result.
+        assert!(kids_of(&src.replace("g(a / b)", "a / b"), VALUE_ASM).is_empty());
+        // `y` is read after the run, so it is passed and keeps its assignment.
+        let read = kids_of(&src.replace("result + result;", "result + y;"), VALUE_ASM);
+        assert!(read.len() == 1 && read[0].contains("y = x * 2.0;") && read[0].contains("result = f_region1(y);"), "{read:?}");
     }
 }
