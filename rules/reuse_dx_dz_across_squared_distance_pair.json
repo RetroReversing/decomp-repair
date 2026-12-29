@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "reuse_dx_dz_across_squared_distance_pair",
+  "description": "Two consecutive 2D squared-distance comparisons computed with four separate delta locals (`s32 ldx = e1; s32 ldz = e2; s32 rdx = e3; s32 rdz = e4; if (ldx * ldx + ldz * ldz <= rdx * rdx + rdz * rdz)`) versus reusing one `(dx, dz)` pair across both squared-distance locals (`d1 = dx * dx + dz * dz; dx = e3; dz = e4; d2 = dx * dx + dz * dz; if (d1 <= d2)`). In GCC 2.7.2 KMC `-O2`, reusing `dx` and `dz` frees the intermediate registers so `self->posNode->pos.z` loads before `leftPos.z` and the `mflo` destinations match. Reuses the four matched identifier names (`rdx`/`rdz` hold the squared sums) so no fresh local name can collide. Measured on `tarzan/func_802438AC_code_80240000_1285A0` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `110 -> 0` (and `1150 -> 1040` standalone on `v3.c`).",
+  "families": [
+    "reuse_dx_dz_across_squared_distance_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "mflo"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ty>s32|int) (?P<ldx>@IDENT@) = (?P<e1>[^;\\n]+);\\n[ \\t]*(?P=ty) (?P<ldz>@IDENT@) = (?P<e2>[^;\\n]+);\\n[ \\t]*(?P=ty) (?P<rdx>@IDENT@) = (?P<e3>[^;\\n]+);\\n[ \\t]*(?P=ty) (?P<rdz>@IDENT@) = (?P<e4>[^;\\n]+);\\n[ \\t]*if \\((?P=ldx) \\* (?P=ldx) \\+ (?P=ldz) \\* (?P=ldz) (?P<op><=|>=|<|>) (?P=rdx) \\* (?P=rdx) \\+ (?P=rdz) \\* (?P=rdz)\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ldx",
+            "from": [
+              "ldz",
+              "rdx",
+              "rdz"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "ldz",
+            "from": [
+              "rdx",
+              "rdz"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "rdx",
+            "from": [
+              "rdz"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{ty} {ldx}, {ldz}, {rdx}, {rdz};\n{lead}{ldx} = {e1};\n{lead}{ldz} = {e2};\n{lead}{rdx} = {ldx} * {ldx} + {ldz} * {ldz};\n{lead}{ldx} = {e3};\n{lead}{ldz} = {e4};\n{lead}{rdz} = {ldx} * {ldx} + {ldz} * {ldz};\n{lead}if ({rdx} {op} {rdz})"
+    }
+  ],
+  "children": {
+    "all": "reuse_dx_dz_across_squared_distance_pair"
+  }
+}
