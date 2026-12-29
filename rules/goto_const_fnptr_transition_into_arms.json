@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "goto_const_fnptr_transition_into_arms",
+  "description": "When m2c merges two global state transitions that set a constant mode and call a void function pointer into a shared goto tail (`v = K1; if (c1) { fn = F1; goto L; } ... v = K2; if (c2) { fn = F2; L: cur = v; prev = cur; fn(fn); }`), un-merge the transition into both arms while restoring `prev = cur; cur = K;` and casting the indirect call to `((void (*)(void))F)()`, adding `return;` after the earlier arm and dropping unused `v`/`fn`. This is the `goto` sibling of `if_else_const_fnptr_transition_into_arms` (#7990). In GCC 2.7.2 KMC -O2, the original early-return and tail transitions cross-jump to `sh $v1, cur; jalr $a0; sh $v0, prev` with `lhu cur` hoisted before the jump, so m2c misses the pre-store read of `cur` and emits a stale `$a0` self-argument. Case: tarzan `updateTaggedMeterFrame` (`func_802382EC_code_80232018_B42F8`, 113 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1485 -> 455 in one step (fixing `prev = cur` while keeping `goto` regresses to 1550; dropping `var_a0(var_a0)` alone is 1190; `allocation_lever` then swaps `playerAnimTicks += 1` before `playerLoopCount -= 1` for 455 -> 0).",
+  "families": [
+    "goto_const_fnptr_transition_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 67,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "j",
+          "argc": 1
+        },
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k2>[^;{}\\n=]+?);[ \\t]*\\n(?P=i)(?P<head>if[ \\t]*@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<ai>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*=[ \\t]*(?P<f2>[^;{}\\n=]+?);[ \\t]*\\n(?P<lbl>@IDENT@):[ \\t]*\\n(?P=ai)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?P=ai)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P=cur);[ \\t]*\\n(?P=ai)(?:(?P=fn)[ \\t]*\\([ \\t]*(?P=fn)?[ \\t]*\\)|\\([ \\t]*\\([ \\t]*void[ \\t]*\\([ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*void[ \\t]*\\)[ \\t]*\\)[ \\t]*(?P=fn)[ \\t]*\\)[ \\t]*\\([ \\t]*\\));[ \\t]*\\n(?P=i)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "fn",
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "fn",
+            "from": [
+              "cur",
+              "prev"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "prev"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?:lhu|lh|lbu|lb|lw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\({cur}\\)\\(\\$[^)\\n]+\\)[\\s\\S]*?jalr[ \\t]+\\$[^\\n]+\\n[ \\t]*(?:sh|sb|sw)[ \\t]+\\$[^,\\n]+,[ \\t]*%lo\\({prev}\\)\\("
+        }
+      ],
+      "drop_unused": [
+        "v",
+        "fn"
+      ],
+      "must_vanish": [
+        "v",
+        "lbl"
+      ],
+      "replace": "{i}{head} {\n{ai}{prev} = {cur};\n{ai}{cur} = {k2};\n{ai}((void (*)(void)){f2})();\n{i}}"
+    },
+    {
+      "in": "body",
+      "companion": true,
+      "match": "^(?P<j>[ \\t]*)@SAME:v@[ \\t]*=[ \\t]*(?P<k1>[^;{}\\n=]+?);[ \\t]*\\n(?P=j)(?P<head1>if[ \\t]*@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<aj>[ \\t]*)@SAME:fn@[ \\t]*=[ \\t]*(?P<f1>[^;{}\\n=]+?);[ \\t]*\\n(?P=aj)goto[ \\t]+@SAME:lbl@[ \\t]*;[ \\t]*\\n(?P=j)\\}",
+      "replace": "{j}{head1} {\n{aj}{same:prev} = {same:cur};\n{aj}{same:cur} = {k1};\n{aj}((void (*)(void)){f1})();\n{aj}return;\n{j}}"
+    }
+  ],
+  "children": {
+    "all": "goto_const_fnptr_transition_into_arms"
+  }
+}
