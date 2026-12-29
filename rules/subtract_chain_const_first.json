@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "subtract_chain_const_first",
+  "description": "An integer subtraction chain written `... - y - K` (a variable subtracted before a positive integer literal), rewritten `... - K - y`. Under KMC GCC 2.7.2, `(base - y - K) + r` folds the constant onto `r` (`addiu $v0, $v0, -K`), while `(base - K - y) + r` adds `K` to `y` (`addiu $s1, $s1, K; subu $a1, $a1, $s1`), matching the target schedule and removing the extra instruction/register mismatch. Requires `y` to be declared as an integer variable, preceded by a binary subtraction (operand ending in a word char, `)`, or `]`), and `K` to be a positive literal not followed by higher-precedence operators. Case: a 359-instruction N64 actor update (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, Tarzan `func_8021584C`): `(arg0->m38->m18 - ry - 0x100) + Rand_Range(0x200)` -> `(arg0->m38->m18 - 0x100 - ry) + Rand_Range(0x200)`, 415 -> 265.",
+  "families": [
+    "subtract_chain_const_first",
+    "subtract_chain_const_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>[\\w)\\]])\\s*-\\s*(?P<y>@IDENT@)\\s*-\\s*(?P<k>(?:0x[0-9A-Fa-f]+|[1-9]\\d*))(?!\\s*(?:[*/%\\[(.]|->|\\+\\+|--))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:(?:un)?signed )?(?:s8|u8|s16|u16|s32|u32|int|short|char|long|unsigned|signed|unsigned int|unsigned short|short int)"
+          }
+        },
+        {
+          "asm_matches": "^addiu\\s+(?P<r>\\$\\w+),\\s*(?P=r),\\s*(?:0x[0-9A-Fa-f]+|\\d+)$"
+        }
+      ],
+      "replace": "{pre} - {k} - {y}"
+    }
+  ],
+  "children": {
+    "all": "subtract_chain_const_first",
+    "each": {
+      "family": "subtract_chain_const_first_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
