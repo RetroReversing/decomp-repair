@@ -28,7 +28,7 @@ use super::loop_types::Cx;
 use super::integer_repair_support::{edit, view};
 use super::pattern_repairs::{re, slice};
 use super::{cs, RustRepairMeta};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "far_statement_moves",
@@ -45,7 +45,30 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 #[derive(Clone, PartialEq, Debug)]
 enum Root {
     Named(String),
-    Behind(String),
+    Behind(String, Base),
+}
+
+/// What the pointer of a [`Root::Behind`] is, when that says what it cannot reach.
+#[derive(Clone, PartialEq, Debug)]
+enum Base {
+    Other,
+    /// A variable through casts, and whether the place is a member (`p->m`) of what it points at.
+    Var(String, bool),
+    /// A constant address.
+    Fixed(i64),
+}
+
+fn base(e: &E, member: bool) -> Base {
+    match e {
+        E::Cast(_, a) => base(a, member),
+        E::Id(n) => Base::Var(n.clone(), member),
+        E::Num(v, _) => Base::Fixed(*v),
+        _ => Base::Other,
+    }
+}
+
+fn behind(p: &E, member: bool) -> Root {
+    Root::Behind(show(p), base(p, member))
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -61,7 +84,7 @@ struct Effects {
     writes: Vec<Place>,
 }
 
-const LIMIT: usize = 48;
+const LIMIT: usize = 64;
 const FAR: i64 = 1 << 40;
 
 fn whole(root: Root) -> Place {
@@ -85,19 +108,19 @@ fn place(cx: &Cx, e: &E) -> Option<Place> {
             }
             let member = cx.unit.record(&t)?.members.iter().find(|x| x.name == *m)?.clone();
             let size = cx.unit.size(&member.ty)?;
-            let outer = if *arrow { Place { root: Root::Behind(show(a)), lo: 0, hi: 0 } } else { place(cx, a)? };
+            let outer = if *arrow { Place { root: behind(a, true), lo: 0, hi: 0 } } else { place(cx, a)? };
             Some(part(outer, member.at, size))
         }
         E::Index(a, k) => {
             let size = cx.unit.size(&cx.ty(e)?)?;
-            let outer = if cx.ty(a)?.dims.is_empty() { Place { root: Root::Behind(show(a)), lo: 0, hi: 0 } } else { place(cx, a)? };
+            let outer = if cx.ty(a)?.dims.is_empty() { Place { root: behind(a, false), lo: 0, hi: 0 } } else { place(cx, a)? };
             Some(match fold(k, &cx.unit) {
                 Some(k) => part(outer, k * size, size),
                 None if cx.ty(a)?.dims.is_empty() => whole(outer.root),
                 None => outer,
             })
         }
-        E::Un("*", p) => sized(cx, Root::Behind(show(p)), e),
+        E::Un("*", p) => sized(cx, behind(p, false), e),
         _ => None,
     }
 }
@@ -169,13 +192,25 @@ struct Scope<'a> {
     cx: &'a Cx,
     /// Where a local's address is first taken, counted in statements.
     taken: BTreeMap<String, usize>,
+    /// The parameters that keep the value they came in with: never assigned, stepped or addressed.
+    given: BTreeSet<String>,
+    /// The constant addresses the target reads as a float pool, and never writes.
+    pool: BTreeSet<i64>,
 }
 
 impl Scope<'_> {
     fn meet(&self, a: &Place, b: &Place, at: usize) -> bool {
         match (&a.root, &b.root) {
             (Root::Named(x), Root::Named(y)) => x == y && a.lo < b.hi && b.lo < a.hi,
-            (Root::Behind(x), Root::Behind(y)) => x != y || a.lo < b.hi && b.lo < a.hi,
+            // a float the compiler pooled lies where no pointer handed in points at a record; GCC itself orders neither
+            (Root::Behind(_, Base::Fixed(k)), Root::Behind(_, Base::Var(p, true))) | (Root::Behind(_, Base::Var(p, true)), Root::Behind(_, Base::Fixed(k)))
+                if self.pool.contains(k) && self.given.contains(p) =>
+            {
+                false
+            }
+            (Root::Behind(x, _), Root::Behind(y, _)) => x != y || a.lo < b.hi && b.lo < a.hi,
+            // what the caller handed in was made before this call's frame was
+            (Root::Named(x), Root::Behind(_, Base::Var(p, _))) | (Root::Behind(_, Base::Var(p, _)), Root::Named(x)) if self.cx.is_local(x) && self.given.contains(p) => false,
             (Root::Named(x), _) | (_, Root::Named(x)) => !self.cx.is_local(x) || self.taken.get(x).is_some_and(|&t| t <= at),
         }
     }
@@ -333,7 +368,7 @@ fn ranks(cx: &Cx, items: &[Effects], target: &[(String, i64, i64)]) -> Vec<Optio
         for (reg, offset, _) in target {
             match root {
                 Root::Named(n) if cx.is_local(n) && reg == "$sp" => spots.extend(at.iter().map(|a| ("$sp", offset - a.0))),
-                Root::Behind(_) if reg != "$sp" => spots.push((reg, 0)),
+                Root::Behind(..) if reg != "$sp" => spots.push((reg, 0)),
                 _ => {}
             }
         }
@@ -357,6 +392,60 @@ fn ranks(cx: &Cx, items: &[Effects], target: &[(String, i64, i64)]) -> Vec<Optio
         .collect()
 }
 
+/// The constant addresses the listing loads into a float register through `$at` (`lui $at, hi` and `lwc1 $f, lo($at)`,
+/// the way a compiler reads its own float constants) and never stores to.
+fn pooled(asm: &str) -> BTreeSet<i64> {
+    let number = |t: &str| {
+        let (minus, d) = t.strip_prefix('-').map_or((1, t), |d| (-1, d));
+        d.strip_prefix("0x").map_or_else(|| d.parse().ok(), |h| i64::from_str_radix(h, 16).ok()).map(|v: i64| minus * v)
+    };
+    let (mut read, mut written, mut high) = (BTreeSet::new(), BTreeSet::new(), None);
+    for line in asm.lines() {
+        let line = line.rfind("*/").map_or(line, |i| &line[i + 2..]);
+        let words: Vec<&str> = line.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).collect();
+        let [op, reg, at] = words[..] else { continue };
+        if op == "lui" && reg == "$at" {
+            high = number(at);
+            continue;
+        }
+        let Some((low, "$at)")) = at.split_once('(') else { continue };
+        let Some(address) = high.zip(number(low)).map(|(h, l)| ((h << 16) + l) & 0xFFFF_FFFF) else { continue };
+        match op {
+            "lwc1" | "ldc1" => read.insert(address),
+            o if o.starts_with('s') => written.insert(address),
+            _ => continue,
+        };
+    }
+    read.retain(|a| !written.contains(a));
+    read
+}
+
+/// The parameters no statement assigns, steps or takes the address of, and no declaration hides.
+fn given(func: &Func) -> BTreeSet<String> {
+    let mut names: BTreeSet<String> = func.params.iter().map(|p| p.name.clone()).collect();
+    fn go(e: &E, names: &mut BTreeSet<String>) {
+        if let E::Asg(_, to, _) | E::Un("++" | "--" | "&", to) | E::Post(_, to) = e {
+            let mut root = &**to;
+            while let E::Mem(b, _, false) = root {
+                root = b;
+            }
+            if let E::Id(n) = root {
+                names.remove(n);
+            }
+        }
+        kids(e).into_iter().for_each(|k| go(k, names));
+    }
+    each(&func.body, &mut |s| {
+        if let S::Decl(v) = s {
+            v.iter().for_each(|v| {
+                names.remove(&v.name);
+            });
+        }
+        own(s).into_iter().for_each(|e| go(e, &mut names));
+    });
+    names
+}
+
 pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let name: String = name.iter().collect();
     let Some((unit, func)) = read(source, header, &name) else { return vec![] };
@@ -377,7 +466,8 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         jumps |= matches!(s, S::Label(_));
         count += 1;
     });
-    let scope = Scope { cx: &cx, taken: first };
+    let listing: String = asm.iter().collect();
+    let scope = Scope { cx: &cx, taken: first, given: given(&func), pool: pooled(&listing) };
     let mut runs = vec![];
     let mut total = (0, 0);
     collect(&cx, &func.body, jumps, &mut total, &mut runs);
@@ -386,7 +476,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
     if texts.len() != total.1 {
         return vec![];
     }
-    let target = stores(&asm.iter().collect::<String>());
+    let target = stores(&listing);
     // (statement pairs it puts in the target's order less those it takes out of it, how far, the child's place)
     let mut found: Vec<(i64, usize, usize, usize, usize)> = vec![];
     for (r, run) in runs.iter().enumerate() {
@@ -409,12 +499,18 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -
         }
     }
     found.sort_by_key(|f| (-f.0, f.1));
-    // every statement's best place, then every one's second best
+    // every statement's best place, then every one's furthest down (a scheduler hoists a store far above where the
+    // source wrote it, so the target's order says nothing against it), then every one's second best
+    let mut furthest: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+    for &(_, _, r, i, to) in &found {
+        let at = furthest.entry((r, i)).or_insert(0);
+        *at = (*at).max(to);
+    }
     let mut seen: BTreeMap<(usize, usize), usize> = BTreeMap::new();
     let mut turns: Vec<usize> = vec![];
     for f in &found {
         let turn = seen.entry((f.2, f.3)).or_insert(0);
-        turns.push(*turn);
+        turns.push(if *turn == 0 { 0 } else if f.4 > f.3 && f.4 == furthest[&(f.2, f.3)] { 1 } else { *turn + 1 });
         *turn += 1;
     }
     let mut order: Vec<usize> = (0..found.len()).collect();
@@ -493,10 +589,47 @@ glabel f
         assert!(out.iter().all(|t| t.contains("use(&tr);\n}")));
     }
 
+    const MATRIX: &str = "\
+typedef struct { f32 a, b, c, d; } Mat;
+void angles(f32 *);
+void f(Mat *m, f32 k) {
+    f32 s;
+    f32 c;
+    angles(&s);
+    angles(&c);
+    m->a = s * c;
+    m->b = c;
+    m->c = s;
+    m->d = *(f32 *)0x13A4A4;
+}
+";
+    const POOL: &str = "\
+/* 0 80000000 3C010014 */  lui        $at, 0x14
+/* 4 80000004 C420A4A4 */  lwc1       $f0, -0x5B5C($at)
+/* 8 80000008 E6000004 */  swc1       $f2, 0x4($s0)
+/* C 8000000C E6000008 */  swc1       $f4, 0x8($s0)
+/* 10 80000010 E600000C */  swc1       $f0, 0xC($s0)
+/* 14 80000014 E6000000 */  swc1       $f6, 0x0($s0)
+";
+
+    #[test]
+    fn a_store_through_a_parameter_passes_frame_locals_and_pooled_floats() {
+        let moved = |source: &str, asm: &str| {
+            variants(&cs(source), &cs("f"), &[], &cs(asm)).into_iter().map(|(_, t)| t.into_iter().collect::<String>()).any(|t| t.find("m->a =") > t.find("m->d ="))
+        };
+        assert!(moved(MATRIX, POOL));
+        // no listing shows the address read as a pooled float, or the target writes it
+        assert!(!moved(MATRIX, &POOL.replace("-0x5B5C", "-0x5B58")));
+        assert!(!moved(MATRIX, &format!("{POOL}/* 18 80000018 3C010014 */  lui        $at, 0x14\n/* 1C 8000001C E420A4A4 */  swc1       $f0, -0x5B5C($at)\n")));
+        // a pointer of this function's own may reach its locals
+        let own = MATRIX.replace("Mat *m, f32 k) {", "Mat *q, f32 k) {\n    Mat *m;\n    m = q;");
+        assert!(!moved(&own, POOL));
+    }
+
     #[test]
     fn what_a_pointer_may_reach_is_not_passed() {
-        // `&pm` is taken above the run: `a->v` may read `pm.kind` then
-        let early = FILE.replace("    pm.kind = 4;", "    use((Trace *)&pm);\n    pm.kind = 4;");
+        // `&pm` is taken above the run: `g->v` may read `pm.kind` then, though what `a` was handed cannot
+        let early = FILE.replace("    pm.kind = 4;", "    use((Trace *)&pm);\n    pm.kind = 4;").replace("pm.off.y = a->v", "pm.off.y = g->v");
         assert!(made(&early).iter().all(|t| order(t)[0] < order(t)[3]));
         // a value is not moved over the statement that sets it, nor a store over another to its place
         let same = "extern s32 k;\nvoid f(s32 a) {\n    s32 i;\n    s32 j;\n    s32 n;\n    i = a;\n    j = i;\n    n = j;\n    k = n;\n}\n";
