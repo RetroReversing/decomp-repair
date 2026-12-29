@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "record_copy_halfword_tail_one_record",
+  "families": [
+    "record_copy_halfword_tail_one_record"
+  ],
+  "description": "An eight-byte record copy and a halfword copy right after it in both objects, `*(T *) (d + 0x4C) = *(T *) (s + 0x14); *(s16 *) (d + 0x54) = *(s16 *) (s + 0x1C);` (or the halfword read into a local first), written as one ten-byte record assignment of alignment 2, `typedef struct { u8 b[8]; s16 h; } RecordHalfTail;`: the target loads the two unaligned words and the halfword, then stores all three, the halfword load between the loads and the stores. SN GCC 2.8.1 -G0 -mips3 -O2, a 132-instruction N64 particle update: 285 -> 0.",
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lwl"
+      ]
+    },
+    {
+      "asm_has": [
+        "swl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{\\s*s32 (?P<t>@IDENT@)\\s*=\\s*\\*\\(s16 \\*\\)\\((?P<src>@IDENT@) \\+ (?P<so>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);\\s*\\*\\((?P<type>@IDENT@) \\*\\)\\((?P<dst>@IDENT@) \\+ (?P<dk>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\s*=\\s*\\*\\((?P=type) \\*\\)\\((?P=src) \\+ (?P<sk>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);\\s*\\*\\(s16 \\*\\)\\((?P=dst) \\+ (?P<do>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\s*=\\s*(?P=t);\\s*\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "so",
+            "op": "==",
+            "than": "sk",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "do",
+            "op": "==",
+            "than": "dk",
+            "plus": 8
+          }
+        }
+      ],
+      "replace": "{lead}*(RecordHalfTail *) ({dst} + {dk}) = *(RecordHalfTail *) ({src} + {sk});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\((?P<type>@IDENT@) \\*\\)\\((?P<dst>@IDENT@) \\+ (?P<dk>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\s*=\\s*\\*\\((?P=type) \\*\\)\\((?P<src>@IDENT@) \\+ (?P<sk>(?:0[xX][0-9A-Fa-f]+|\\d+))\\);\\s*\\*\\(s16 \\*\\)\\((?P=dst) \\+ (?P<do>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\s*=\\s*\\*\\(s16 \\*\\)\\((?P=src) \\+ (?P<so>(?:0[xX][0-9A-Fa-f]+|\\d+))\\)\\s*;",
+      "where": [
+        {
+          "group_compares": {
+            "group": "so",
+            "op": "==",
+            "than": "sk",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "do",
+            "op": "==",
+            "than": "dk",
+            "plus": 8
+          }
+        }
+      ],
+      "replace": "{lead}*(RecordHalfTail *) ({dst} + {dk}) = *(RecordHalfTail *) ({src} + {sk});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bRecordHalfTail;",
+    "text": "typedef struct { u8 b[8]; s16 h; } RecordHalfTail;\n"
+  },
+  "children": {
+    "all": "record_copy_halfword_tail_one_record"
+  }
+}
