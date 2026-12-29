@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "flag_copy_into_if_else_before_flip",
+  "description": "When an `if (FLAG) { THEN } else { ELSE }` is followed by `if (COND) { FLAG = ~FLAG; }`, wraps the pair in a block with a `u8` local assigned from `FLAG` in both arms and flips `FLAG = ~_flag_tmp;`. On KMC GCC 2.7.2 `-O2`, testing the byte field directly emits `zero_extendqisi2` (so `sched2` keeps the load after the address add), while storing it to a local in both arms CSEs with that load and raises its `greg` priority above neighboring loads, eliminating the reload before `nor`. Case: a 203-instruction MIPS actor update (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `205 -> 0`.",
+  "families": [
+    "flag_copy_into_if_else_before_flip"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 146,
+  "gate": [
+    {
+      "asm_has": [
+        "nor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<base>@IDENT@)->(?P<member>@IDENT@)[ \\t]*\\)[ \\t]*\\{\\s*(?P<then>[^{}]+?)\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P<else>[^{}]+?)\\s*\\}\\s*if[ \\t]*\\([ \\t]*(?P<cond>[^\\n;{}]+)\\)[ \\t]*\\{\\s*(?P=base)->(?P=member)[ \\t]*=[ \\t]*~[ \\t]*(?P=base)->(?P=member)[ \\t]*;[ \\t]*\\}",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "member",
+            "type": "(?:u8|unsigned char)"
+          }
+        },
+        {
+          "asm_matches": "lbu\\s+\\$(?P<freg>[a-z0-9]+),\\s*[0-9a-fx]+\\(\\$[a-z0-9]+\\)[\\s\\S]*?nor\\s+\\$[a-z0-9]+,\\s*\\$zero,\\s*\\$(?P=freg)\\s+sb\\s+\\$"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    u8 _flag_tmp;\n{lead}    if ({base}->{member}) {\n{lead}        {then}\n{lead}        _flag_tmp = {base}->{member};\n{lead}    } else {\n{lead}        {else}\n{lead}        _flag_tmp = {base}->{member};\n{lead}    }\n{lead}    if ({cond}) { {base}->{member} = ~_flag_tmp; }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "flag_copy_into_if_else_before_flip"
+  }
+}
