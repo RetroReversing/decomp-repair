@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "mask_select_add_as_if_else_local",
+  "description": "m2c's branchless selects added to a field, `f = f + ((-(c) & A) | B)` and `f = f + ((((s32) ~x >> 0x1F) & A) | B)`, written as an `if`/`else` that sets a local and `f += local`, the same values: KMC GCC 2.7.2 makes the mask arithmetic of the target from the branches, not from the hand-written mask (N64 function, 1445 -> 0 on the source that differed only by the two selects).",
+  "families": [
+    "mask_select_add_as_if_else_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>M2C_FIELD\\([^;{}=\\n]+?, s32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) = (?:\\(s32\\) )?\\((?P=f) \\+ \\(\\(-\\((?P<c>(?:->|[\\w.\\[\\]])+ (?:==|!=|<=|>=|<|>) -?(?:->|[\\w.\\[\\]])+)\\) & (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\| (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\);",
+      "declare": "s32 delta_;",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "delta_"
+          }
+        }
+      ],
+      "replace": "{l}if ({c}) {\n{l}    delta_ = {a} | {b};\n{l}} else {\n{l}    delta_ = {b};\n{l}}\n{l}{f} += delta_;"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<f>M2C_FIELD\\([^;{}=\\n]+?, s32 \\*, (?:0x[0-9A-Fa-f]+|\\d+)\\)) = (?:\\(s32\\) )?\\((?P=f) \\+ \\(\\(\\(\\(s32\\) ~(?P<x>@IDENT@) >> 0x1F\\) & (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\) \\| (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\);",
+      "declare": "s32 delta_;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "replace": "{l}if ({x} < 0) {\n{l}    delta_ = {b};\n{l}} else {\n{l}    delta_ = {a} | {b};\n{l}}\n{l}{f} += delta_;"
+    }
+  ],
+  "children": {
+    "all": "mask_select_add_as_if_else_local"
+  }
+}
