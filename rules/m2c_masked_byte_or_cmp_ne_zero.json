@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_masked_byte_or_cmp_ne_zero",
+  "description": "A masked byte or halfword combined with a comparison via bitwise OR without normalizing the masked side to a boolean (`((x & 0xFF) | (y == K))` or commutative `((y == K) | (x & 0xFF))`), rewritten with an explicit `!= 0` on the masked term (`(((x & 0xFF) != 0) | (y == K))`). On KMC GCC 2.7.2 -O2, omitting `!= 0` leaves out the `sltu $r, $zero, $r` normalization before `or`, turning a boolean OR into a raw masked value OR and scrambling registers/branches. Case: tarzan `func_802459E0_code_80240000_112060` (201 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): `600 -> 0` (also matches `func_80246158_code_80240000_D1E20` and `func_80244F14_code_80240000_109C50`).",
+  "families": [
+    "m2c_masked_byte_or_cmp_ne_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    },
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    },
+    {
+      "asm_has": [
+        "or"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\((?P<x>[^;{}\n|&()=<>!]+?)\\s*&\\s*(?P<m>0[xX](?:FF|FFFF|ff|ffff)[uU]?)\\)\\s*\\|\\s*\\((?P<cmp>[^;{}\n|&]+?(?:==|!=|<=|>=|<|>)[^;{}\n|&]+?)\\)",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, (?:0xFF|0xff|0xFFFF|0xffff|255|65535)$\\n^sltu \\$\\w+, \\$zero, (?P=r)$"
+        }
+      ],
+      "replace": "(({x:strip} & {m}) != 0) | ({cmp})"
+    },
+    {
+      "match": "\\((?P<cmp>[^;{}\n|&]+?(?:==|!=|<=|>=|<|>)[^;{}\n|&]+?)\\)\\s*\\|\\s*\\((?P<x>[^;{}\n|&()=<>!]+?)\\s*&\\s*(?P<m>0[xX](?:FF|FFFF|ff|ffff)[uU]?)\\)",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<r>\\$\\w+), \\$\\w+, (?:0xFF|0xff|0xFFFF|0xffff|255|65535)$\\n^sltu \\$\\w+, \\$zero, (?P=r)$"
+        }
+      ],
+      "replace": "({cmp}) | (({x:strip} & {m}) != 0)"
+    }
+  ],
+  "children": {
+    "all": "m2c_masked_byte_or_cmp_ne_zero"
+  }
+}
