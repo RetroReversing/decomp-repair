@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "sdk_cache_call_declared_void_forwards_params",
+  "description": "An SDK cache routine declared `(void)` and called bare in a function whose first two parameters are still in `$a0`/`$a1`: the SDK's prototype `(void *, s32)` and the two passed. With the false prototype GCC and IDO home a parameter the call never takes. Case: a 37-instruction N64 DMA wrapper (IDO 7.1 -O2), 110 -> 0.",
+  "families": [
+    "sdk_cache_call_declared_void_forwards_params"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>osInvalICache|osInvalDCache|osWritebackDCache)\\(\\);",
+      "replace": "{f}((void *) arg0, arg1);"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<h>extern void @SAME:f@)\\(void\\);",
+      "required": true,
+      "replace": "{h}(void *, s32);"
+    }
+  ],
+  "children": {
+    "all": "sdk_cache_call_declared_void_forwards_params"
+  }
+}
