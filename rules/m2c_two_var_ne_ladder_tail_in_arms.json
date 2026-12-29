@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "m2c_two_var_ne_ladder_tail_in_arms",
+  "description": "m2c's nested != two-case+default ladder choosing two locals (v1, v2) and storing them with 0-3 shared trailing assignments (`if (x != A) { v1 = D1; if (x != B) { v2 = ED; } else { v2 = E2; v1 = D2; } } else { v2 = E1; v1 = D3; } T1 = v1; T2 = v2; <tail>`), rewritten as a `switch (x)` with `T1`, `T2` and the shared tail statements inlined in each arm (order `T1; T2;` matching cross-jumped GCC 2.7.2 output where the base pointer stays live across the stores without reloading). must_vanish guards that neither v1 nor v2 appears in the trailing assignments or anywhere else in the function. Case: Tarzan N64 func_802360AC_code_80232018_BF808 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 1705 -> 0 directly from the m2c draft.",
+  "families": [
+    "m2c_two_var_ne_ladder_tail_in_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*!=\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v1>@IDENT@)\\s*=\\s*(?P<d1>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v2>@IDENT@)\\s*=\\s*(?P<e_def>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v2)\\s*=\\s*(?P<e2>[^;{}]+?)\\s*;\\s*(?P=v1)\\s*=\\s*(?P<d2>[^;{}]+?)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v2)\\s*=\\s*(?P<e1>[^;{}]+?)\\s*;\\s*(?P=v1)\\s*=\\s*(?P<d3>[^;{}]+?)\\s*;\\s*\\}\\s*(?P<lhs1>[^;=\\n{}]+?)\\s*=\\s*(?P=v1)\\s*;\\s*(?P<lhs2>[^;=\\n{}]+?)\\s*=\\s*(?P=v2)\\s*;\\s*(?P<t1>[^;=\\n{}]+?=[^;\\n{}]+?;)\\s*(?P<t2>[^;=\\n{}]+?=[^;\\n{}]+?;)\\s*(?P<t3>[^;=\\n{}]+?=[^;\\n{}]+?;)",
+      "where": [
+        { "group_differs": { "group": "k1", "from": ["k2"] } },
+        { "group_differs": { "group": "v1", "from": ["v2"] } }
+      ],
+      "replace": "{lead}switch ({x}) {\n{lead}case {k1}:\n{lead}    {lhs1:strip} = {d3:strip};\n{lead}    {lhs2:strip} = {e1:strip};\n{lead}    {t1:strip}\n{lead}    {t2:strip}\n{lead}    {t3:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {lhs1:strip} = {d2:strip};\n{lead}    {lhs2:strip} = {e2:strip};\n{lead}    {t1:strip}\n{lead}    {t2:strip}\n{lead}    {t3:strip}\n{lead}    break;\n{lead}default:\n{lead}    {lhs1:strip} = {d1:strip};\n{lead}    {lhs2:strip} = {e_def:strip};\n{lead}    {t1:strip}\n{lead}    {t2:strip}\n{lead}    {t3:strip}\n{lead}    break;\n{lead}}",
+      "must_vanish": ["v1", "v2"],
+      "drop_unused": ["v1", "v2"]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*!=\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v1>@IDENT@)\\s*=\\s*(?P<d1>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v2>@IDENT@)\\s*=\\s*(?P<e_def>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v2)\\s*=\\s*(?P<e2>[^;{}]+?)\\s*;\\s*(?P=v1)\\s*=\\s*(?P<d2>[^;{}]+?)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v2)\\s*=\\s*(?P<e1>[^;{}]+?)\\s*;\\s*(?P=v1)\\s*=\\s*(?P<d3>[^;{}]+?)\\s*;\\s*\\}\\s*(?P<lhs1>[^;=\\n{}]+?)\\s*=\\s*(?P=v1)\\s*;\\s*(?P<lhs2>[^;=\\n{}]+?)\\s*=\\s*(?P=v2)\\s*;\\s*(?P<t1>[^;=\\n{}]+?=[^;\\n{}]+?;)\\s*(?P<t2>[^;=\\n{}]+?=[^;\\n{}]+?;)",
+      "where": [
+        { "group_differs": { "group": "k1", "from": ["k2"] } },
+        { "group_differs": { "group": "v1", "from": ["v2"] } }
+      ],
+      "replace": "{lead}switch ({x}) {\n{lead}case {k1}:\n{lead}    {lhs1:strip} = {d3:strip};\n{lead}    {lhs2:strip} = {e1:strip};\n{lead}    {t1:strip}\n{lead}    {t2:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {lhs1:strip} = {d2:strip};\n{lead}    {lhs2:strip} = {e2:strip};\n{lead}    {t1:strip}\n{lead}    {t2:strip}\n{lead}    break;\n{lead}default:\n{lead}    {lhs1:strip} = {d1:strip};\n{lead}    {lhs2:strip} = {e_def:strip};\n{lead}    {t1:strip}\n{lead}    {t2:strip}\n{lead}    break;\n{lead}}",
+      "must_vanish": ["v1", "v2"],
+      "drop_unused": ["v1", "v2"]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*!=\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v1>@IDENT@)\\s*=\\s*(?P<d1>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v2>@IDENT@)\\s*=\\s*(?P<e_def>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v2)\\s*=\\s*(?P<e2>[^;{}]+?)\\s*;\\s*(?P=v1)\\s*=\\s*(?P<d2>[^;{}]+?)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v2)\\s*=\\s*(?P<e1>[^;{}]+?)\\s*;\\s*(?P=v1)\\s*=\\s*(?P<d3>[^;{}]+?)\\s*;\\s*\\}\\s*(?P<lhs1>[^;=\\n{}]+?)\\s*=\\s*(?P=v1)\\s*;\\s*(?P<lhs2>[^;=\\n{}]+?)\\s*=\\s*(?P=v2)\\s*;\\s*(?P<t1>[^;=\\n{}]+?=[^;\\n{}]+?;)",
+      "where": [
+        { "group_differs": { "group": "k1", "from": ["k2"] } },
+        { "group_differs": { "group": "v1", "from": ["v2"] } }
+      ],
+      "replace": "{lead}switch ({x}) {\n{lead}case {k1}:\n{lead}    {lhs1:strip} = {d3:strip};\n{lead}    {lhs2:strip} = {e1:strip};\n{lead}    {t1:strip}\n{lead}    break;\n{lead}case {k2}:\n{lead}    {lhs1:strip} = {d2:strip};\n{lead}    {lhs2:strip} = {e2:strip};\n{lead}    {t1:strip}\n{lead}    break;\n{lead}default:\n{lead}    {lhs1:strip} = {d1:strip};\n{lead}    {lhs2:strip} = {e_def:strip};\n{lead}    {t1:strip}\n{lead}    break;\n{lead}}",
+      "must_vanish": ["v1", "v2"],
+      "drop_unused": ["v1", "v2"]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*!=\\s*(?P<k1>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v1>@IDENT@)\\s*=\\s*(?P<d1>[^;{}]+?)\\s*;\\s*if\\s*\\(\\s*(?P=x)\\s*!=\\s*(?P<k2>(?:0x[0-9A-Fa-f]+|\\d+)U?)\\s*\\)\\s*\\{\\s*(?P<v2>@IDENT@)\\s*=\\s*(?P<e_def>[^;{}]+?)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P=v2)\\s*=\\s*(?P<e2>[^;{}]+?)\\s*;\\s*(?P=v1)\\s*=\\s*(?P<d2>[^;{}]+?)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{\\s*(?P=v2)\\s*=\\s*(?P<e1>[^;{}]+?)\\s*;\\s*(?P=v1)\\s*=\\s*(?P<d3>[^;{}]+?)\\s*;\\s*\\}\\s*(?P<lhs1>[^;=\\n{}]+?)\\s*=\\s*(?P=v1)\\s*;\\s*(?P<lhs2>[^;=\\n{}]+?)\\s*=\\s*(?P=v2)\\s*;",
+      "where": [
+        { "group_differs": { "group": "k1", "from": ["k2"] } },
+        { "group_differs": { "group": "v1", "from": ["v2"] } }
+      ],
+      "replace": "{lead}switch ({x}) {\n{lead}case {k1}:\n{lead}    {lhs1:strip} = {d3:strip};\n{lead}    {lhs2:strip} = {e1:strip};\n{lead}    break;\n{lead}case {k2}:\n{lead}    {lhs1:strip} = {d2:strip};\n{lead}    {lhs2:strip} = {e2:strip};\n{lead}    break;\n{lead}default:\n{lead}    {lhs1:strip} = {d1:strip};\n{lead}    {lhs2:strip} = {e_def:strip};\n{lead}    break;\n{lead}}",
+      "must_vanish": ["v1", "v2"],
+      "drop_unused": ["v1", "v2"]
+    }
+  ],
+  "children": {
+    "all": "m2c_two_var_ne_ladder_tail_in_arms"
+  }
+}
