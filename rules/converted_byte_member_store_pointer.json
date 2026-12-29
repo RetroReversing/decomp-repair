@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "converted_byte_member_store_pointer",
+  "description": "A float converted to an unsigned byte and stored to a member (`p->m = (u8) f;`), written through a pointer local to the member (`{ __typeof__(p->m) *_dst = &p->m; *_dst = (u8) f; }`). The target then holds the member's address in a register before the conversion (`addiu $a2, $s1, 0x36`) and stores through it after the join (`sb $v1, 0($a2)`); the direct store is `sb $v1, 0x36($s1)`. 310 -> 0 on a 335-instruction N64 sequence-player voice handler (SN GCC 2.8.1, -G0 -mips3 -O2 -mfp32 -mno-split-addresses), its tremolo case.",
+  "families": [
+    "converted_byte_member_store_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 162,
+  "gate": [
+    {
+      "asm_has": [
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lv>@IDENT@->@IDENT@)\\s*=\\s*(?P<value>(?:\\(u8\\)\\s*)?@IDENT@);",
+      "where": [
+        {
+          "asm_matches": "^sb \\$v\\d, (?:0x0|0)?\\(\\$a\\d\\)$"
+        }
+      ],
+      "replace": "{lead}{ __typeof__({lv}) *_dst = &{lv}; *_dst = {value:strip}; }"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "converted_byte_member_store_pointer",
+      "when_sites_over": 0,
+      "max": 8
+    }
+  }
+}
