@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "box_guards_nested_else_return",
+  "description": "Rewrite six consecutive early-return bounds checks (`if (x < xlo) return 0; if (x > xhi) return 0; if (y < ylo) return 0; if (y > yhi) return 0; if (z < zlo) return 0; if (z > zhi) return 0; return 1;`, single-line or multi-line, braced or unbraced) into three nested conjunctive `if` pairs with an explicit `else { return 0; }` on the innermost branch. On KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, the flat form keeps `$v0` clobbered on the fifth check (`slt $v0, $v1, $v0; bnez $v0; move $v0, $zero`), while the nested `&&` form with `else return 0;` on the last axis keeps `0` live in `$v0`, puts `z` in `$a0` and `zlo`/`slt` in `$v1`, and lets reorg drop the redundant `move $v0, $zero` into a `nop`. Found while matching `tarzan/func_800111B0` (225 -> 0; without `else` on the innermost branch: 1070; last pair only: 460; flat + `else`: 225).",
+  "families": [
+    "box_guards_nested_else_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    },
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>[^;<>{}()\\n]+?)\\s*<\\s*(?P<xlo>[^;<>{}()\\n]+?)\\s*\\)\\s*(?:\\{\\s*return\\s+0\\s*;\\s*\\}|return\\s+0\\s*;)\\s*if\\s*\\(\\s*(?P=x)\\s*>\\s*(?P<xhi>[^;<>{}()\\n]+?)\\s*\\)\\s*(?:\\{\\s*return\\s+0\\s*;\\s*\\}|return\\s+0\\s*;)\\s*if\\s*\\(\\s*(?P<y>[^;<>{}()\\n]+?)\\s*<\\s*(?P<ylo>[^;<>{}()\\n]+?)\\s*\\)\\s*(?:\\{\\s*return\\s+0\\s*;\\s*\\}|return\\s+0\\s*;)\\s*if\\s*\\(\\s*(?P=y)\\s*>\\s*(?P<yhi>[^;<>{}()\\n]+?)\\s*\\)\\s*(?:\\{\\s*return\\s+0\\s*;\\s*\\}|return\\s+0\\s*;)\\s*if\\s*\\(\\s*(?P<z>[^;<>{}()\\n]+?)\\s*<\\s*(?P<zlo>[^;<>{}()\\n]+?)\\s*\\)\\s*(?:\\{\\s*return\\s+0\\s*;\\s*\\}|return\\s+0\\s*;)\\s*if\\s*\\(\\s*(?P=z)\\s*>\\s*(?P<zhi>[^;<>{}()\\n]+?)\\s*\\)\\s*(?:\\{\\s*return\\s+0\\s*;\\s*\\}|return\\s+0\\s*;)\\s*return\\s+1\\s*;",
+      "replace": "{lead}if ({x:strip} >= {xlo:strip} && {x:strip} <= {xhi:strip}) {\n{lead}    if ({y:strip} >= {ylo:strip} && {y:strip} <= {yhi:strip}) {\n{lead}        if ({z:strip} >= {zlo:strip} && {z:strip} <= {zhi:strip}) {\n{lead}            return 1;\n{lead}        } else {\n{lead}            return 0;\n{lead}        }\n{lead}    }\n{lead}}\n{lead}return 0;"
+    }
+  ],
+  "children": {
+    "all": "box_guards_nested_else_return"
+  }
+}
