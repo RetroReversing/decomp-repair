@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "table_entry_unread_calls_void",
-  "description": "Calls through a function pointer kept in a table entry, `p->vt[K].f(args);`, standing as statements of their own, so nothing reads the result: the entry's pointer cast to one that returns nothing, `((void (*)()) p->vt[K].f)(args);`, at every such call. A virtual table entry is declared once for every method (`s32 (*f)();`), and GCC gives a call that returns a word a result in $v0 even where it is dropped: the temporaries of the block before the call then avoid or take $v0 the other way round, down to the register that holds the callee (`jalr $v1` in the target, `jalr $v0` in ours). Calls whose result is read keep their type. m2c_unread_virtual_call_results_void does this for m2c's own `M2C_FIELD(vt, M2C_UNK (**)(..), K)` calls. Case: a 99-instruction N64 C++ dialog opener (SN GCC 2.8.1 -O2 -mips3), $v0 and $v1 swapped through four sums before a call: 455 -> 0.",
+  "description": "Only where every declaration of that function pointer has no parameter list, so the arguments are passed as before. Calls through a function pointer kept in a table entry, `p->vt[K].f(args);`, standing as statements of their own, so nothing reads the result: the entry's pointer cast to one that returns nothing, `((void (*)()) p->vt[K].f)(args);`, at every such call. A virtual table entry is declared once for every method (`s32 (*f)();`), and GCC gives a call that returns a word a result in $v0 even where it is dropped: the temporaries of the block before the call then avoid or take $v0 the other way round, down to the register that holds the callee (`jalr $v1` in the target, `jalr $v0` in ours). Calls whose result is read keep their type. m2c_unread_virtual_call_results_void does this for m2c's own `M2C_FIELD(vt, M2C_UNK (**)(..), K)` calls. Case: a 99-instruction N64 C++ dialog opener (SN GCC 2.8.1 -O2 -mips3), $v0 and $v1 swapped through four sums before a call: 455 -> 0.",
   "families": [
     "table_entry_unread_calls_void",
     "table_entry_unread_calls_void_one"
@@ -20,6 +20,11 @@
   "sites": [
     {
       "match": "(?<=[;{}])(?P<l>\\s*)(?P<callee>(?!return\\b|else\\b|do\\b)@IDENT@(?:->|\\.)[\\w.>\\[\\]-]*\\[[^\\[\\];{}=()]*\\]\\.@IDENT@)(?=\\([^;{}]*\\)\\s*;)",
+      "where": [
+        {
+          "called_unprototyped": "callee"
+        }
+      ],
       "replace": "{l}((void (*)()) {callee})"
     }
   ],
