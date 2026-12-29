@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "early_return_else_arm_guard",
+  "families": ["early_return_else_arm_guard"],
+  "archs": ["mips"],
+  "order": 70,
+  "gate": [{"asm_has": ["j"]}],
+  "sites": [
+    {
+      "match": "(?P<before>[;{}][ \\t]*\\n\\s*)if[ \\t]*\\((?P<cond>[^;{}\\n]+)\\)[ \\t]*\\{(?P<body>@BODY@)\\}\\s*else\\s*\\{(?P<err>[^{}]*?\\breturn\\b[^;{}]*;)\\s*\\}",
+      "where": [
+        {"group_lacks": {"group": "err", "word": "break"}},
+        {"group_lacks": {"group": "err", "word": "continue"}},
+        {"group_lacks": {"group": "err", "word": "case"}}
+      ],
+      "replace": "{before}if (!({cond:strip})) { do { {err:strip} } while (0); }\n{ {body} }"
+    }
+  ],
+  "children": {"each": {"family": "early_return_else_arm_guard", "max": 4}}
+}
