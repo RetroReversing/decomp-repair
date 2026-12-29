@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "byte_load_through_later_word_local",
+  "families": [
+    "byte_load_through_later_word_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "description": "A byte read straight into a global, `G = A[i];`, routed through a word local that a later statement loads anyway: `v = A[i]; G = v & 0xFF; ...; v = *(s32 *)(..);`. GCC 2.7.2's combine folds the two new statements back into one load and store, but keeps the local's extra references, so local allocation gives the local's later value the earlier register (`$a0` rather than `$a1`, swapped with the next value's). The same bytes are stored; taken only when the lines between never mention the local. gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g, a 106-instruction track settings loader: 40 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<arr>@IDENT@)\\[(?P<i>@IDENT@)\\];(?P<between>[^{}]*?\\n)(?P<pad>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<load>\\*\\s*\\(\\s*s32\\s*\\*\\s*\\)[^;{}]*);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "arr",
+            "kind": "byte_array"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "between",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "load",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {arr}[{i}];\n{lead}{g} = {v} & 0xFF;{between}{pad}{v} = {load};"
+    }
+  ],
+  "children": {
+    "all": "byte_load_through_later_word_local"
+  }
+}
