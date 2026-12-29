@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "element_pointer_table_base_local",
-  "description": "A record or function-pointer element address taken from a table, `Rec *p = &TAB[i];` or `fn = &TAB[i];`, where the target builds the table's address (`lui; addiu %lo(TAB)`) before it scales the index and ours after: stage the table in a pointer local of its own first (`Rec *tab = TAB; Rec *p = &tab[i];`, or `{ __typeof__(&TAB[0]) _p = TAB; fn = _p + i; }` for assignments). In one expression GCC expands the index first; the scheduler keeps that order between equals. SN GCC 2.8.1 (-G0 -mips3 -O2), a 101-instruction N64 sprite draw queue: 180 -> 0 (`TAB[i].f` at every read 820, `p = TAB; p += i;` 545). Assignment form (rainbow-six func_800476C8, 132 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 215 -> 0 (`lui/addiu $v1; sll $v0, $s3, 2; addu $s3, $v0, $v1`). Extended table group from `D_\\w+|g[A-Z]\\w*` to `@IDENT@` (still guarded by `%hi`/`%lo` asm_matches) so polished/renamed tables match too: tarzan `updatePendulumChild` (`func_8024394C_code_80240000_109C50`, 78 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 68 -> 8.",
+  "description": "A record or function-pointer element address taken from a table, `Rec *p = &TAB[i];` or `fn = &TAB[i];`, where the target builds the table's address (`lui; addiu %lo(TAB)`) before it scales the index and ours after: stage the table in a pointer local of its own first (`Rec *tab = TAB; Rec *p = &tab[i];`, or `{ __typeof__(&TAB[0]) _p = TAB; fn = _p + i; }` for assignments). In one expression GCC expands the index first; the scheduler keeps that order between equals. SN GCC 2.8.1 (-G0 -mips3 -O2), a 101-instruction N64 sprite draw queue: 180 -> 0 (`TAB[i].f` at every read 820, `p = TAB; p += i;` 545). Assignment form (rainbow-six func_800476C8, 132 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g): 215 -> 0 (`lui/addiu $v1; sll $v0, $s3, 2; addu $s3, $v0, $v1`). Extended table group from `D_\\w+|g[A-Z]\\w*` to `@IDENT@` (still guarded by `%hi`/`%lo` asm_matches) so polished/renamed tables match too: tarzan `updatePendulumChild` (`func_8024394C_code_80240000_109C50`, 78 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 68 -> 8. Extended with a third assignment site accepting a general index expression (e.g. masked `(i * 0x400 + 0x200) & 0xFFF`) when `lui $r, %hi(tab); addiu $r, $r, %lo(tab)` is not immediately followed by `addu` (e.g. hoisted out of a loop): tarzan `func_8020FE34` (349 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 683 -> 0 (and 715 -> 240 on the pre-giv candidate).",
   "families": ["element_pointer_table_base_local"],
   "archs": ["mips"],
   "order": 75,
@@ -18,6 +18,13 @@
       "replace": "{lead}{ __typeof__(&{tab}[0]) _p = {tab}; {lhs} = _p + {i}; }",
       "where": [
         { "asm_matches": "(?i)lui\\s+(?P<r>\\$\\w+),\\s*%hi\\({tab}\\)\\s*\\n\\s*addiu\\s+(?P=r),\\s*(?P=r),\\s*%lo\\({tab}\\)\\s*\\n\\s*sll\\s+" }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*&[ \\t]*(?P<tab>@IDENT@)\\[(?P<i>[^;\\[\\]\\n]+)\\];",
+      "replace": "{lead}{ __typeof__(&{tab}[0]) _p = {tab}; {lhs} = &_p[{i}]; }",
+      "where": [
+        { "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({tab}\\)\\naddiu (?P=r), (?P=r), %lo\\({tab}\\)\\n(?!addu )" }
       ]
     }
   ],
