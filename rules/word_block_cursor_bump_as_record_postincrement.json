@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "word_block_cursor_bump_as_record_postincrement",
+  "description": "A two-word display-list packet written through a block `u32 *` copy of a `Gfx *` cursor, `{ u32 *_g = (u32 *)gdl; gdl = (Gfx *)(_g + 2); _g[0] = a; _g[1] = b; }`, written as the post-increment and struct member stores the SDK's macros make, `{ struct { u32 w0; u32 w1; } *_g = (void *)gdl++; _g->w0 = a; _g->w1 = b; }`. Only this keeps both `move $a1,$v0` and the in-place `addiu $v0,$v0,8` stored before the words: array stores, or `gdl = _g + 1;` on its own, do not. Case: a 67-instruction N64 viewport setup (SN GCC 2.8.1 -G0 -mips3 -O2), 125 -> 0.",
+  "families": ["word_block_cursor_bump_as_record_postincrement"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{[ \\t]*u32[ \\t]*\\*[ \\t]*(?P<g>@IDENT@)[ \\t]*=[ \\t]*\\(u32[ \\t]*\\*\\)[ \\t]*(?P<v>@IDENT@)[ \\t]*;\\s*(?P=v)[ \\t]*=[ \\t]*\\(Gfx[ \\t]*\\*\\)[ \\t]*\\([ \\t]*(?P=g)[ \\t]*\\+[ \\t]*2[ \\t]*\\)[ \\t]*;\\s*(?P=g)\\[0\\][ \\t]*=[ \\t]*(?P<a>[^;{}]+?)[ \\t]*;\\s*(?P=g)\\[1\\][ \\t]*=[ \\t]*(?P<b>[^;{}]+?)[ \\t]*;\\s*\\}",
+      "where": [
+        { "declared_as": { "group": "v", "type": "Gfx \\*" } },
+        { "group_lacks": { "group": "a", "word": "{g}" } },
+        { "group_lacks": { "group": "b", "word": "{g}" } }
+      ],
+      "replace": "{lead}{ struct { u32 w0; u32 w1; } *{g} = (void *){v}++; {g}->w0 = {a}; {g}->w1 = {b}; }"
+    }
+  ],
+  "children": {
+    "all": "word_block_cursor_bump_as_record_postincrement"
+  }
+}
