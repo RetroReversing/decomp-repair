@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "thumb_member_pointer_store_by_name",
+  "description": "A member read and stored through a pointer to it, `last = &o->lastFrame; if (.. frame != *last) { o->tile = o->base & m; *last = frame; .. o->base .. }`, with the store written by the member's name, `o->lastFrame = frame;`, and the read left on the pointer. The target loads another member of the same record again after the store (`strh r2, [r3]; ldr r0, [r1, #0x64]`) where ours keeps the value it had; reading by name too loses the address the target holds in a register. An animated GBA sprite's tile upload (agbcc -mthumb-interwork -O2): 2279 -> 0, and 425 with the read by name as well.",
+  "families": [
+    "thumb_member_pointer_store_by_name"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "strh",
+        "strb",
+        "str"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<v>[^;{}=\\n]+);(?=[^\\n]*\\n[\\s\\S]*?@IDENT@->@IDENT@)",
+      "nearest": "^[ \\t]*{p}[ \\t]*=[ \\t]*&(?P<o>@IDENT@)->(?P<m>@IDENT@);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\*{p}\\b(?![ \\t]*=[^=])"
+          }
+        }
+      ],
+      "replace": "{lead}{o}->{m} = {v};"
+    }
+  ],
+  "children": {
+    "all": "thumb_member_pointer_store_by_name"
+  }
+}
