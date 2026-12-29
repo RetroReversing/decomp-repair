@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "u64_scale64_divide_helper_split",
+  "description": "m2c's 64-bit division of a scaled 32-bit difference, the dividend split in two words by hand, `H(((s32) a - (s32) b) / 67108864, (a - b) * 0x40, 0, 0xBB8)`, written as the C it came from, `((u64) (a - b) * 64 / 3000)` (libultra's OS_CYCLES_TO_USEC on a timer difference). The target's multu of the difference by 64 and the call of the compiler's own division come from the operator; the four-word call compiles to shifts instead.",
+  "families": [
+    "u64_scale64_divide_helper_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b@IDENT@\\(\\(\\(s32\\) (?P<a>[A-Za-z_][\\w.\\[\\]>\\-]*) - \\(s32\\) (?P<b>[A-Za-z_][\\w.\\[\\]>\\-]*)\\) / (?:67108864|0x4000000), \\((?P=a) - (?P=b)\\) \\* (?:0x40|64), 0, (?P<d>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)",
+      "replace": "((u64) ({a} - {b}) * 64 / {d})"
+    }
+  ],
+  "children": {
+    "all": "u64_scale64_divide_helper_split"
+  }
+}
