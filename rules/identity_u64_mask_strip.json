@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "identity_u64_mask_strip",
+  "description": "Search scaffolding in a saved best: `& 0xFFFFFFFFFFFFFFFFu` identity masks (often nested four to ten deep) on 32-bit values, and `x <= (0 - 1)` for `x < 0`. They block the shape repairs (typed_draft, predecrement_test_fold) and scaffold_strip leaves them. All removed in one child, the masks' parentheses kept. golden-nugget-64 func_800315F0 (ido-7.1 -O2): the saved best 20 stripped is 75, and from there typed_draft goes to 0 in one step, which nothing reached from the masked best.",
+  "families": [
+    "identity_u64_mask_strip"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 20,
+  "sites": [
+    {
+      "match": "[ \\t]*&[ \\t]*0[xX][fF]{16}(?:[uU](?:[lL][lL])?|[lL][lL][uU]?)?(?=[ \\t]*[);,])",
+      "replace": ""
+    },
+    {
+      "match": "(?P<lhs>@IDENT@|\\)|\\])[ \\t]*<=[ \\t]*\\([ \\t]*0[ \\t]*-[ \\t]*1[ \\t]*\\)",
+      "replace": "{lhs} < 0"
+    }
+  ],
+  "children": {
+    "all": "identity_u64_mask_strip"
+  }
+}
