@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "goto_flag_count_scan_to_for_break",
+  "description": "m2c's counted scan that a call ends early, `i = 0; o = 0; loop: at = i < n; if (f(..) != 0) { i += 1; o += k; if (i == n) { at = i < n; } else { goto loop; } }`, as `for (i = 0, o = 0; i < n; i++, o += k) { if (f(..) == 0) { break; } }` with the following `if (at != 0)` testing `i < n` itself. Same meaning for a positive literal `n`: the loop leaves with `i < n` exactly when the call ended it. Declines where the flag is read anywhere after that test.",
+  "families": [
+    "goto_flag_count_scan_to_for_break"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 76,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@) = 0;\\n[ \\t]*(?P<o>@IDENT@) = 0;\\n(?P<L>@IDENT@):\\n[ \\t]*(?P<at>@IDENT@) = (?P=i) < (?P<n>(?:0x[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*));\\n[ \\t]*if \\((?P<f>@IDENT@)(?P<a>@PARENS@) != 0\\) \\{\\n[ \\t]*(?P=i) \\+= 1;\\n[ \\t]*(?P=o) \\+= (?P<k>(?:0x[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*));\\n[ \\t]*if \\((?P=i) == (?P=n)\\) \\{\\n[ \\t]*(?P=at) = (?P=i) < (?P=n);\\n[ \\t]*\\} else \\{\\n[ \\t]*goto (?P=L);\\n[ \\t]*\\}\\n[ \\t]*\\}\\n[ \\t]*if \\((?P=at) != 0\\) (?P<brace>\\{)(?P<rest>(?:(?!\\b(?P=at)\\b)[\\s\\S])*)\\Z",
+      "replace": "{lead}for ({i} = 0, {o} = 0; {i} < {n}; {i}++, {o} += {k}) {\n{lead}    if ({f}{a} == 0) {\n{lead}        break;\n{lead}    }\n{lead}}\n{lead}if ({i} < {n}) {brace}{rest}",
+      "drop_unused": [
+        "at"
+      ],
+      "where": [
+        {
+          "body_before": {
+            "lacks": "(?:[=(!&|+\\-*/<>?,\\[][ \\t]*|\\breturn[ \\t]+){at}\\b|\\b{at}\\b[ \\t]*[^ \\t;\\n]"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "goto_flag_count_scan_to_for_break"
+  }
+}
