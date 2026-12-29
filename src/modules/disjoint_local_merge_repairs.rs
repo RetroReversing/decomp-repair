@@ -162,6 +162,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             out.push((FAMILY.to_string(), child));
         }
     }
+    for child in cast_pointer_pairs(source, name) {
+        if !out.iter().any(|(_, t)| *t == child) {
+            out.push((FAMILY.to_string(), child));
+        }
+    }
     out
 }
 
@@ -730,6 +735,147 @@ fn suffix_pointer_pair(source: &[char], name: &[char]) -> Option<Text> {
     None
 }
 
+const CAST_PAIRS: usize = 4;
+
+/// `gone`'s mentions after `from` as the variable `keep`: a value it is given is cast to `kept_type`, and one read from
+/// it back to `gone_type`, so every expression keeps its value and type. `None` where `gone` is stepped in place or its
+/// address is taken.
+fn cast_uses(part: &View, gone: &[char], keep: &[char], gone_type: &[char], kept_type: &[char], from: usize) -> Option<Vec<Edit>> {
+    let mention = re(&format!(r"(?<![\w.>]){}\b", esc(gone)));
+    let stepped = re(r"\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=(?!=))");
+    let set = re(r"\s*=(?!=)");
+    let inside = re(r"\s*(?:->|\[)");
+    let mut edits: Vec<Edit> = vec![];
+    for m in finditer(&mention, &part.clean, from, part.end) {
+        let (start, end) = (m[0].unwrap(), m[1].unwrap());
+        let before = rstrip(slice(&part.clean, part.opening + 1, start));
+        // `&gone->field` and `&gone[i]` are addresses inside the record, not the variable's own
+        let mut outer = before;
+        while outer.last() == Some(&'(') {
+            outer = rstrip(&outer[..outer.len() - 1]);
+        }
+        let own_address = outer.ends_with(&['&']) && !outer.ends_with(&['&', '&']) && inside.match_at(&part.clean, end).is_none();
+        if own_address || before.ends_with(&['+', '+']) || before.ends_with(&['-', '-']) || stepped.match_at(&part.clean, end).is_some() {
+            return None;
+        }
+        let Some(equals) = set.match_at(&part.clean, end) else {
+            let mut cast = cs("((");
+            cast.extend_from_slice(gone_type);
+            cast.push(')');
+            cast.extend_from_slice(keep);
+            cast.push(')');
+            edits.push((start, end, cast));
+            continue;
+        };
+        // a whole statement that sets it; anything else (`a = gone = x`, a comma) is left alone
+        if before.last().is_some_and(|c| !";{}:".contains(*c)) {
+            return None;
+        }
+        let value = equals[1].unwrap();
+        let mut depth = 0i64;
+        let mut stop = None;
+        for at in value..part.end {
+            match part.clean[at] {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                ',' if depth == 0 => return None,
+                ';' if depth == 0 => {
+                    stop = Some(at);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let stop = stop?;
+        let skip = part.clean[value..stop].iter().take_while(|c| c.is_whitespace()).count();
+        let mut open = cs("(");
+        open.extend_from_slice(kept_type);
+        open.extend(cs(")("));
+        edits.push((start, end, keep.to_vec()));
+        edits.push((value + skip, value + skip, open));
+        edits.push((stop, stop, vec![')']));
+    }
+    edits.sort_by_key(|e| (e.0, e.1));
+    Some(edits)
+}
+
+/// Two locals that point at different structures and whose lives never cross, written as the one declared first, the
+/// other's values cast. `text_order` shares only locals of one type, but a source that declares one variable and uses
+/// it for two records leaves the same register allocation (KMC GCC 2.7.2: the reused pointer keeps its register).
+fn cast_pointer_pairs(source: &[char], name: &[char]) -> Vec<Text> {
+    let Some(part) = view(source, name) else { return vec![] };
+    let declaration = re(&format!(r"(?<=[\n;{{])[ \t]*((?:struct[ \t]+)?{IDENT}[ \t]*\*)[ \t]*({IDENT})[ \t]*;[ \t]*\n"));
+    let found = finditer(&declaration, &part.clean, part.opening + 1, part.end);
+    struct Local {
+        kind: Text,
+        name: Text,
+        line: (usize, usize),
+        first: usize,
+        last: usize,
+    }
+    let (mut locals, mut decls): (Vec<Local>, Vec<Decl>) = (vec![], vec![]);
+    for m in &found {
+        let local = group(&part.clean, m, 2).to_vec();
+        let at = m[2].unwrap();
+        let after = m[1].unwrap();
+        // one read through `->`: a pointer to a structure, not a cursor over bytes or words
+        let through = re(&format!(r"(?<![\w.>]){}\s*->", esc(&local)));
+        if block(&part.clean, at, part.opening).0 != part.opening
+            || through.search(slice(&part.clean, after, part.end), 0).is_none()
+            || !assigned_first(&part, &local, after)
+        {
+            continue;
+        }
+        let uses = finditer(&re(&format!(r"(?<![\w.>]){}\b", esc(&local))), &part.clean, after, part.end);
+        let end = m[5].unwrap() + part.clean[m[5].unwrap()..].iter().position(|&c| c == ';').unwrap() + 1;
+        locals.push(Local {
+            kind: group(&part.clean, m, 1).to_vec(),
+            name: local,
+            line: span(m, 0),
+            first: uses[0][0].unwrap(),
+            last: uses[uses.len() - 1][0].unwrap(),
+        });
+        decls.push(Decl { start: at, end, type_span: span(m, 1), name_span: span(m, 2) });
+    }
+    let squashed = |t: &Text| -> Text { t.iter().copied().filter(|c| !c.is_whitespace()).collect() };
+    // (gap between the two lives in the text, the earlier declared, the later declared)
+    let mut pairs: Vec<(usize, usize, usize)> = vec![];
+    for i in 0..locals.len() {
+        for j in i + 1..locals.len() {
+            let (a, b) = (&locals[i], &locals[j]);
+            if squashed(&a.kind) != squashed(&b.kind) && (a.last < b.first || b.last < a.first) {
+                pairs.push((b.first.saturating_sub(a.last).max(a.first.saturating_sub(b.last)), i, j));
+            }
+        }
+    }
+    if pairs.is_empty() {
+        return vec![];
+    }
+    // the path analysis leaves out a local after any `&`, so the addresses inside its record are read without theirs
+    let mut read = without_unused_scratch(source, &part);
+    for local in &locals {
+        let address = re(&format!(r"(?&)(?=[ \t]*\(*[ \t]*{}[ \t]*(?:->|\[))", esc(&local.name)));
+        for m in finditer(&address, &part.clean, part.opening + 1, part.end) {
+            read[m[0].unwrap()] = ' ';
+        }
+    }
+    let Some(flow) = analyze(&read, name, Some(&decls), false) else { return vec![] };
+    pairs.sort();
+    let mut out: Vec<Text> = vec![];
+    for (_, i, j) in pairs {
+        let (keep, gone) = (&locals[i], &locals[j]);
+        if out.len() >= CAST_PAIRS || interfere(&flow, &keep.name, &gone.name) {
+            continue;
+        }
+        let tidy = |t: &Text| -> Text { cs(t.iter().collect::<String>().trim()) };
+        let Some(mut edits) = cast_uses(&part, &gone.name, &keep.name, &tidy(&gone.kind), &tidy(&keep.kind), gone.line.1) else { continue };
+        edits.insert(0, (gone.line.0, gone.line.1, vec![]));
+        edits.sort_by_key(|e| (e.0, e.1));
+        out.push(apply(source, &edits));
+    }
+    out
+}
+
 fn merges(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let mut decls = locals_for(&part);
@@ -879,6 +1025,20 @@ mod tests {
         let src = cs("void f(s32 n) {\n    volatile u64 scratch[3];\n    void *p;\n    void *p_2;\n    s32 i;\n\n    i = 0;\nloop_1:\n    p = g(i);\n    h(p);\n    i += 1;\n    if (i < n) {\n        goto loop_1;\n    }\n    p_2 = g(i);\n    h(p_2);\n}\n");
         let child = suffix_pointers_together(&src, &cs("f")).unwrap();
         assert!(!child.iter().collect::<String>().contains("p_2"));
+    }
+
+    #[test]
+    fn pointers_to_two_records_whose_lives_do_not_cross_share_one_variable() {
+        let source = cs("void f(Root *r) {\n    Part *m;\n    Body *obj;\n\n    m = r->part;\n    g(&m->mtx);\n    obj = r->body;\n    if (obj->flags & 4) {\n        obj->flags &= ~4;\n        h(obj, &obj->pos);\n    }\n}\n");
+        let children: Vec<String> = variants(&source, &cs("f")).iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(children.iter().any(|t| {
+            !t.contains("Body *obj;") && t.contains("m = (Part *)(r->body);") && t.contains("((Body *)m)->flags &= ~4;") && t.contains("h(((Body *)m), &((Body *)m)->pos);")
+        }), "{children:#?}");
+        // the first read after the second is set, stepped in place, or its address taken: two variables
+        for change in ["        h(obj, &m->pos);\n", "        obj++;\n", "        h(&obj, 0);\n"] {
+            let other = cs(&source.iter().collect::<String>().replace("        h(obj, &obj->pos);\n", change));
+            assert!(cast_pointer_pairs(&other, &cs("f")).is_empty(), "{change}");
+        }
     }
 
     #[test]
