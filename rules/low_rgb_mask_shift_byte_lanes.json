@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "low_rgb_mask_shift_byte_lanes",
+  "description": "A colour's low 24 bits moved up a byte, `(c & 0xFFFFFF) << 8` (often through a local `lo = c & 0xFFFFFF;` and `lo << 8`), written as the three byte lanes `((c & 0xFF0000) << 8) | ((c & 0xFF00) << 8) | ((c & 0xFF) << 8)`. The value is the same, but GCC folds the single mask away into the shift, while the lanes keep the `and` with 0xFFFFFF built as `lui` plus one `ori` per use. Case: a 25-instruction N64 display-list writer of two ARGB colour packets (SN GCC 2.8.1 -G0 -mips3 -O2), 200 -> 0.",
+  "families": [
+    "low_rgb_mask_shift_byte_lanes",
+    "low_rgb_mask_shift_byte_lanes_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<x>@IDENT@)\\s*&\\s*0x(?:00)?FFFFFF[uU]?\\s*\\)\\s*<<\\s*8\\b",
+      "replace": "(({x} & 0xFF0000) << 8) | (({x} & 0xFF00) << 8) | (({x} & 0xFF) << 8)"
+    },
+    {
+      "match": "\\(\\s*(?P<lo>@IDENT@)\\s*<<\\s*8\\s*\\)",
+      "nearest": "^[ \\t]*{lo}\\s*=\\s*(?P<y>@IDENT@)\\s*&\\s*0x(?:00)?FFFFFF[uU]?\\s*;",
+      "replace": "((({y} & 0xFF0000) << 8) | (({y} & 0xFF00) << 8) | (({y} & 0xFF) << 8))"
+    }
+  ],
+  "children": {
+    "all": "low_rgb_mask_shift_byte_lanes",
+    "each": {
+      "family": "low_rgb_mask_shift_byte_lanes_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
