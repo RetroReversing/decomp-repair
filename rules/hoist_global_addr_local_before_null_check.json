@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "hoist_global_addr_local_before_null_check",
+  "description": "When 1-8 preceding assignment statements are followed by `if (G == NULL) { fn(..., &G, ...); }` and the target assembly builds `&G` in an argument register (`lui $aN, %hi(G); addiu $aN, $aN, %lo(G)`) before dereferencing it (`lw $r, 0x0($aN); bnez $r, ...`), bind `void **__repair_slot = &G;` before the preceding stores and rewrite the guard to `*__repair_slot == NULL` and the argument to `__repair_slot`. Under KMC GCC 2.7.2 -O2, testing `G` directly loads `G` via `lui`/`lw` after the stores and recomputes `&G` inside the branch; caching `&G` before the stores emits the hoisted `lui`/`addiu` into `$aN` and tests `lw ($aN)`. Case: tarzan `startMoveAnimAndResetMeter` (`func_80237288_code_80232018_B42F8`, 104 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `520 -> 0` after `m2c_nested_ne_if_switch_var_call_sink` (`2530 -> 2010` alone; `1065 -> 0` on the typed variant).",
+  "families": [
+    "hoist_global_addr_local_before_null_check"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu",
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<stores>[^;\\n{}]+=[ \\t]*[^;\\n{}]+;[ \\t]*\\n(?:(?P=lead)[^;\\n{}]+=[ \\t]*[^;\\n{}]+;[ \\t]*\\n)?(?:(?P=lead)[^;\\n{}]+=[ \\t]*[^;\\n{}]+;[ \\t]*\\n)?(?:(?P=lead)[^;\\n{}]+=[ \\t]*[^;\\n{}]+;[ \\t]*\\n)?(?:(?P=lead)[^;\\n{}]+=[ \\t]*[^;\\n{}]+;[ \\t]*\\n)?(?:(?P=lead)[^;\\n{}]+=[ \\t]*[^;\\n{}]+;[ \\t]*\\n)?(?:(?P=lead)[^;\\n{}]+=[ \\t]*[^;\\n{}]+;[ \\t]*\\n)?(?:(?P=lead)[^;\\n{}]+=[ \\t]*[^;\\n{}]+;[ \\t]*\\n)?)(?P=lead)if[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*==[ \\t]*NULL[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<cl>[ \\t]+)(?P<call_pre>@IDENT@[ \\t]*\\([^;\\n{}]*?)&(?P=g)(?P<call_post>[^;\\n{}]*\\);)[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "void \\*"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "stores",
+            "word": "{g}"
+          }
+        },
+        {
+          "asm_matches": "lui[ \\t]+(?P<r>\\$a[0-3]),[ \\t]*%hi\\({g}\\)\\naddiu[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*%lo\\({g}\\)[\\s\\S]*?lw[ \\t]+\\$\\w+,[ \\t]*0x0\\((?P=r)\\)\\nbnez[ \\t]+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    void **__repair_slot = &{g};\n{lead}{stores}{lead}if (*__repair_slot == NULL) {\n{cl}{call_pre}__repair_slot{call_post}\n{lead}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_global_addr_local_before_null_check"
+  }
+}

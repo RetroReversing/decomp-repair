@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "m2c_nested_ne_if_switch_var_call_sink",
+  "description": "Rewrites m2c's nested `if (outer != K1) { if (outer != K2) { switch (inner) { ... default: goto L; } } else { switch (inner) { ... default: goto L; } } } else { switch (inner) { ... default: L: var = KD; break; } } fn(var);` into `switch (outer) { case K1: ...; case K2: ...; default: ...; }` with `fn(val)` called directly in every `case`/`default` arm (and drops the unused `var`). Under KMC GCC 2.7.2 -O2, assigning a temporary and calling once after the outer branch lets `jump.c` cross-jump all three inner jump tables into one shared table; calling `fn(const)` directly in each arm keeps all three jump tables separate and restores the `case K1 / case K2 / default` dispatch order. Case: tarzan `startMoveAnimAndResetMeter` (`func_80237288_code_80232018_B42F8`, 104 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft `2530 -> 520` alone, and `520 -> 0` chained with `hoist_global_addr_local_before_null_check`.",
+  "families": [
+    "m2c_nested_ne_if_switch_var_call_sink"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "gate": [
+    {
+      "asm_has": [
+        "jr",
+        "beq",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<outer>@IDENT@)[ \\t]*!=[ \\t]*(?P<k1>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if[ \\t]*\\([ \\t]*(?P=outer)[ \\t]*!=[ \\t]*(?P<k2>(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<l3>[ \\t]+)switch[ \\t]*\\((?P<inner>[^;{}()]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<b3>(?:(?!\\bdefault\\b)[\\s\\S])*?)[ \\t]*default:[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<lbl>@IDENT@);[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P=l2)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=l3)switch[ \\t]*\\((?P=inner)\\)[ \\t]*\\{[ \\t]*\\n(?P<b2>(?:(?!\\bdefault\\b)[\\s\\S])*?)[ \\t]*default:[ \\t]*\\n[ \\t]*goto[ \\t]+(?P=lbl);[ \\t]*\\n(?P=l3)\\}[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=l2)switch[ \\t]*\\((?P=inner)\\)[ \\t]*\\{[ \\t]*\\n(?P<b1>(?:(?!\\bdefault\\b)[\\s\\S])*?)[ \\t]*default:[ \\t]*\\n(?P=lbl):[ \\t]*\\n[ \\t]*(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<defv>[^;\\n{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*break;[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*(?P=var)[ \\t]*\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "var",
+            "from": [
+              "outer",
+              "fn"
+            ]
+          }
+        },
+        {
+          "asm_matches": "beq[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*\\S+[\\s\\S]*?beq[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*\\S+[\\s\\S]*?jr[ \\t]+\\$v0[\\s\\S]*?jr[ \\t]+\\$v0[\\s\\S]*?jr[ \\t]+\\$v0"
+        },
+        {
+          "never_read_after": "var"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "b1",
+          "match": "\\b{var}[ \\t]*=[ \\t]*(?P<val1>[^;\\n{}]+?)[ \\t]*;",
+          "replace": "{fn}({val1:strip});"
+        },
+        {
+          "group": "b2",
+          "match": "\\b{var}[ \\t]*=[ \\t]*(?P<val2>[^;\\n{}]+?)[ \\t]*;",
+          "replace": "{fn}({val2:strip});"
+        },
+        {
+          "group": "b3",
+          "match": "\\b{var}[ \\t]*=[ \\t]*(?P<val3>[^;\\n{}]+?)[ \\t]*;",
+          "replace": "{fn}({val3:strip});"
+        }
+      ],
+      "drop_unused": [
+        "var"
+      ],
+      "must_vanish": [
+        "var"
+      ],
+      "replace": "{lead}switch ({outer}) {\n{lead}case {k1}:\n{l2}switch ({inner:strip}) {\n{b1}{l2}default:\n{l2}    {fn}({defv:strip});\n{l2}    break;\n{l2}}\n{l2}break;\n{lead}case {k2}:\n{l2}switch ({inner:strip}) {\n{b2}{l2}default:\n{l2}    {fn}({defv:strip});\n{l2}    break;\n{l2}}\n{l2}break;\n{lead}default:\n{l2}switch ({inner:strip}) {\n{b3}{l2}default:\n{l2}    {fn}({defv:strip});\n{l2}    break;\n{l2}}\n{l2}break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_nested_ne_if_switch_var_call_sink"
+  }
+}
