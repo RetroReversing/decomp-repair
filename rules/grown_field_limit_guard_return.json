@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "grown_field_limit_guard_return",
+  "description": "A capacity field grown by a step under a limit, as m2c drafts it: the sum kept in a local that is tested, stored back and passed on (`t = p->max; t += 0x10; v = 0x17; if (t <= 0xFDE8) { a = p->x; p->max = (u16) t; q = alloc((t & 0xFFFF) * 5); ... v = 0; } return v;`), written as the source had it: a guard that returns on the field's own sum, then the field stepped and read again, `if (p->max + 0x10 > 0xFDE8) { return 0x17; } a = p->x; p->max += 0x10; q = alloc(p->max * 5); ... return 0;`. KMC GCC 2.7.2 then loads the field into a register of its own (`lhu $a0; addiu $v1, $a0, 0x10`) where the local gives `lhu $v1; addiu $v1, $v1, 0x10`. The field's step alone is worse and the guard return alone changes nothing (Top Gear Rally 2 func_8009F0F0: 10 -> 250 and 10, together 0).",
+  "families": [
+    "grown_field_limit_guard_return"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "lh",
+        "lbu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<f>M2C_FIELD\\(@IDENT@, (?:u16|s16|u8) \\*, [^;(){}]+\\)|@IDENT@(?:->|\\.)@IDENT@);[ \\t]*\\n(?:[ \\t]*(?P<dead>@IDENT@) = (?:0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n)?[ \\t]*(?:(?P=t) \\+= |(?P=t) = (?P=t) \\+ )(?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n[ \\t]*(?P<v>@IDENT@) = (?P<fail>-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*if \\((?P=t) <= (?P<limit>0x[0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n(?P<arm>@BODY@)(?P<in>[ \\t]*)(?P=v) = (?P<ok>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?:return (?P=v);\\s*)?\\}\\s*return (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({f} + {k} > {limit}) {\n{lead}    return {fail};\n{lead}}\n{arm}{lead}return {ok};",
+      "substitute": [
+        {
+          "group": "arm",
+          "match": "{f} = (?:\\((?:u16|s16|u8)\\) ?)?{t};",
+          "replace": "{f} += {k};"
+        },
+        {
+          "group": "arm",
+          "match": "\\({t} & 0xFF(?:FF)?\\)|(?<![\\w.>]){t}\\b(?!;)",
+          "replace": "{f}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<f>M2C_FIELD\\(@IDENT@, (?:u16|s16|u8) \\*, [^;(){}]+\\)|@IDENT@(?:->|\\.)@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?:[ \\t]*(?P<dead>@IDENT@) = (?:0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n)?[ \\t]*(?P<v>@IDENT@) = (?P<fail>-?(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*if \\((?P=t) <= (?P<limit>0x[0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n(?P<arm>@BODY@)(?P<in>[ \\t]*)(?P=v) = (?P<ok>-?(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?:return (?P=v);\\s*)?\\}\\s*return (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({f} + {k} > {limit}) {\n{lead}    return {fail};\n{lead}}\n{arm}{lead}return {ok};",
+      "substitute": [
+        {
+          "group": "arm",
+          "match": "{f} = (?:\\((?:u16|s16|u8)\\) ?)?{t};",
+          "replace": "{f} += {k};"
+        },
+        {
+          "group": "arm",
+          "match": "\\({t} & 0xFF(?:FF)?\\)|(?<![\\w.>]){t}\\b(?!;)",
+          "replace": "{f}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "grown_field_limit_guard_return"
+  }
+}
