@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "zeroed_tracked_stat_folded_range_clamp",
+  "description": "A record that tracks a value with its least and greatest (`g.cur = 0.0f; if (g.cur < g.min) g.min = g.cur; if (g.max < g.cur) g.max = g.cur;`, or the two tests in a helper), set to zero through the same macro as its other uses, which first limits the value to a literal range: `if (g.cur < -100000000.0f) ..; if (100000000.0f < g.cur) ..;`. GCC folds both tests on a zero it knows, so nothing of them is in the target but what they did to cse: the value is copied (`mov.s $f4, $f2` in the first test's delay slot, then `mov.s $f2, $f4` at each later record). No spelling without the folded tests gives the copies. The limits must be float literals (a read by address is never folded), here the range of the debug statistics of a game built with SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32; a wrong literal still shows as a data difference. Cases: a queue reset, 78 instructions, 415 -> 0; a sprite reset with five records, 79 instructions, 3500 from the plain macro uses -> 0.",
+  "families": [
+    "zeroed_tracked_stat_folded_range_clamp"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mov.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\.(?P<c>@IDENT@) = 0\\.0f;\\s*(?P<fn>@IDENT@)\\(&(?P=g)\\);",
+      "where": [
+        {
+          "helper_like": {
+            "group": "fn",
+            "definition": "\\(\\w+ \\*(?P<hs>\\w+)\\) \\{ if \\((?P=hs)->(?P<hc>\\w+) < (?P=hs)->(?P<hlo>\\w+)\\) (?:\\{ )?(?P=hs)->(?P=hlo) = (?P=hs)->(?P=hc);(?: \\})? if \\((?P=hs)->(?P<hhi>\\w+) < (?P=hs)->(?P=hc)\\) (?:\\{ )?(?P=hs)->(?P=hhi) = (?P=hs)->(?P=hc);(?: \\})? \\}"
+          }
+        }
+      ],
+      "replace": "{lead}{g}.{c} = 0.0f;\n{lead}if ({g}.{c} < -100000000.0f) { {g}.{c} = -100000000.0f; }\n{lead}if (100000000.0f < {g}.{c}) { {g}.{c} = 100000000.0f; }\n{lead}if ({g}.{type_of:hc} < {g}.{type_of:hlo}) { {g}.{type_of:hlo} = {g}.{type_of:hc}; }\n{lead}if ({g}.{type_of:hhi} < {g}.{type_of:hc}) { {g}.{type_of:hhi} = {g}.{type_of:hc}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do \\{\\s*)?(?P<g>@IDENT@)\\.(?P<c>@IDENT@) = @IDENT@\\.(?P=c);(?:\\s*\\} while \\(0\\);)?\\s*(?:do \\{\\s*)?(?P<fn>@IDENT@)\\(&(?P=g)\\);(?:\\s*\\} while \\(0\\);)?",
+      "where": [
+        {
+          "helper_like": {
+            "group": "fn",
+            "definition": "\\(\\w+ \\*(?P<hs>\\w+)\\) \\{ if \\((?P=hs)->(?P<hc>\\w+) < (?P=hs)->(?P<hlo>\\w+)\\) (?:\\{ )?(?P=hs)->(?P=hlo) = (?P=hs)->(?P=hc);(?: \\})? if \\((?P=hs)->(?P<hhi>\\w+) < (?P=hs)->(?P=hc)\\) (?:\\{ )?(?P=hs)->(?P=hhi) = (?P=hs)->(?P=hc);(?: \\})? \\}"
+          }
+        }
+      ],
+      "replace": "{lead}{g}.{c} = 0.0f;\n{lead}if ({g}.{c} < -100000000.0f) { {g}.{c} = -100000000.0f; }\n{lead}if (100000000.0f < {g}.{c}) { {g}.{c} = 100000000.0f; }\n{lead}if ({g}.{type_of:hc} < {g}.{type_of:hlo}) { {g}.{type_of:hlo} = {g}.{type_of:hc}; }\n{lead}if ({g}.{type_of:hhi} < {g}.{type_of:hc}) { {g}.{type_of:hhi} = {g}.{type_of:hc}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\.(?P<c>@IDENT@) = 0\\.0f;(?P<rest>\\s*if \\((?P=g)\\.(?P=c) < (?P=g)\\.(?P<lo>@IDENT@)\\) (?:\\{\\s*)?(?P=g)\\.(?P=lo) = (?P=g)\\.(?P=c);(?:\\s*\\})?\\s*if \\((?P=g)\\.(?P<hi>@IDENT@) < (?P=g)\\.(?P=c)\\))",
+      "replace": "{lead}{g}.{c} = 0.0f;\n{lead}if ({g}.{c} < -100000000.0f) { {g}.{c} = -100000000.0f; }\n{lead}if (100000000.0f < {g}.{c}) { {g}.{c} = 100000000.0f; }{rest}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<g>@IDENT@)\\.(?P<c>@IDENT@) < \\*\\(f32 \\*\\)0x[0-9A-Fa-f]+\\) (?:\\{\\s*)?(?P=g)\\.(?P=c) = \\*\\(f32 \\*\\)0x[0-9A-Fa-f]+;(?:\\s*\\})?\\s*if \\((?:\\*\\(f32 \\*\\)0x[0-9A-Fa-f]+ < (?P=g)\\.(?P=c)|(?P=g)\\.(?P=c) > \\*\\(f32 \\*\\)0x[0-9A-Fa-f]+)\\) (?:\\{\\s*)?(?P=g)\\.(?P=c) = \\*\\(f32 \\*\\)0x[0-9A-Fa-f]+;(?:\\s*\\})?\\s*(?P<fn>@IDENT@)\\(&(?P=g)\\);",
+      "where": [
+        {
+          "helper_like": {
+            "group": "fn",
+            "definition": "\\(\\w+ \\*(?P<hs>\\w+)\\) \\{ if \\((?P=hs)->(?P<hc>\\w+) < (?P=hs)->(?P<hlo>\\w+)\\) (?:\\{ )?(?P=hs)->(?P=hlo) = (?P=hs)->(?P=hc);(?: \\})? if \\((?P=hs)->(?P<hhi>\\w+) < (?P=hs)->(?P=hc)\\) (?:\\{ )?(?P=hs)->(?P=hhi) = (?P=hs)->(?P=hc);(?: \\})? \\}"
+          }
+        }
+      ],
+      "companion": true,
+      "replace": "{lead}if ({g}.{c} < -100000000.0f) { {g}.{c} = -100000000.0f; }\n{lead}if (100000000.0f < {g}.{c}) { {g}.{c} = 100000000.0f; }\n{lead}if ({g}.{type_of:hc} < {g}.{type_of:hlo}) { {g}.{type_of:hlo} = {g}.{type_of:hc}; }\n{lead}if ({g}.{type_of:hhi} < {g}.{type_of:hc}) { {g}.{type_of:hhi} = {g}.{type_of:hc}; }"
+    }
+  ],
+  "children": {
+    "all": "zeroed_tracked_stat_folded_range_clamp"
+  }
+}
