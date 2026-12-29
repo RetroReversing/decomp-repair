@@ -7,7 +7,7 @@
 //! arm an arm of their own. Case: a KMC GCC 2.7.2 `-O2` sound picker, 200 -> 0 with both (its jump table's arms).
 use super::arm_block_support::{arm_chain, brace_pairs, indentation, line_start, IDENT, KEYWORDS};
 use super::csource::{grp, strip};
-use super::integer_repair_support::{edit, view};
+use super::integer_repair_support::{address_taken, edit, view, View};
 use super::pattern_repairs::{close, finditer, re, re_m, rstrip};
 use super::wave5_l_util::{answer, Text};
 use super::cs;
@@ -24,6 +24,22 @@ fn assigned(text: &[char]) -> BTreeSet<Text> {
         .iter()
         .map(|m| grp(text, m, 1).unwrap().to_vec())
         .collect()
+}
+
+/// `before` without the plain counter steps (`row += 1;`, `i++;`) written after the chain: a local nobody takes the
+/// address of, which the call doesn't mention, so the call reads and does the same from the end of each arm.
+fn without_steps<'a>(part: &View, mut before: &'a [char], arguments: &[char]) -> &'a [char] {
+    let step = re(&format!(r"(?<=[;}}])\s*({IDENT})\s*(?:\+\+|--|[-+]=\s*(?:0[xX][0-9A-Fa-f]+|\d+))\s*;\Z"));
+    while let Some(found) = step.search(before, 0) {
+        let local: String = before[found[2].unwrap()..found[3].unwrap()].iter().collect();
+        let declared = re_m(&format!(r"^[ \t]*(?:(?:unsigned|signed)[ \t]+)?(?:[su](?:8|16|32|64)|int|short|char|long)[ \t]+{local}[ \t]*(?:=[^;]*)?;"));
+        let mentioned = re(&format!(r"(?<![\w.>]){local}\b"));
+        if declared.search(part.body(), 0).is_none() || address_taken(part.body(), &cs(&local)) || mentioned.search(arguments, 0).is_some() {
+            break;
+        }
+        before = rstrip(&before[..found[0].unwrap()]);
+    }
+    before
 }
 
 /// `variants(source, name)`.
@@ -49,7 +65,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
             continue;
         }
         let Some(stop) = re(r";[ \t]*(?=\n)").match_at(clean, end) else { continue };
-        let before = rstrip(&clean[..hit[0].unwrap()]);
+        let before = without_steps(&part, rstrip(&clean[..hit[0].unwrap()]), &clean[opening + 1..end - 1]);
         if before.last() != Some(&'}') {
             continue;
         }
@@ -213,6 +229,17 @@ mod switch_tests {
 
     fn made(source: &str) -> Vec<String> {
         variants(&cs(source), &cs("f")).unwrap().iter().map(|x| x.1.iter().collect()).collect()
+    }
+
+    #[test]
+    fn the_call_moves_past_a_counter_step_into_each_arm() {
+        let source = "void f(s32 c) {\n    s32 row;\n    s32 v;\n\n    row = 0;\n    if (c) {\n        v = 1;\n    } else {\n        v = 2;\n    }\n    row += 1;\n    g(v);\n    h(row);\n}\n";
+        let out = made(source);
+        assert!(out[0].contains("v = 1;\n      g(v);\n    } else {\n        v = 2;\n      g(v);\n    }\n    row += 1;\n    h(row);"), "{}", out[0]);
+        // the call reads the counter, the counter is a global, or its address is taken: the call stays
+        assert!(made(&source.replace("g(v);", "g(v + row);")).is_empty());
+        assert!(made(&source.replace("    s32 row;\n", "")).is_empty());
+        assert!(made(&source.replace("row = 0;", "k(&row);")).is_empty());
     }
 
     #[test]
