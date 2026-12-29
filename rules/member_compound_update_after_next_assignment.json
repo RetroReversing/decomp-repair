@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "member_compound_update_after_next_assignment",
+  "description": "A member scaled or stepped in place between two computations (`p->sx *= n->sx; cy = f(p->sy);`), written after the following local assignment, which does not name that member. GCC 2.8.1 then computes both values before storing either (South Park: Chef's Luv Shack calcNodeRect).",
+  "families": [
+    "member_compound_update_after_next_assignment",
+    "member_compound_update_after_next_assignment_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<update>[ \\t]*(?P<p>@IDENT@)->(?P<m>@IDENT@)[ \\t]*(?:\\*|\\+|-)=[ \\t]*(?P<e>(?:(?!\\w\\()[^;{}])+);[ \\t]*\\n)(?P<next>[ \\t]*(?P<v>@IDENT@)[ \\t]*=(?!=)(?P<rhs>(?:(?!\\w\\(|\\+\\+|--)[^;{}])+);[ \\t]*\\n)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{m}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        }
+      ],
+      "replace": "{next}{update}"
+    }
+  ],
+  "children": {
+    "all": "member_compound_update_after_next_assignment",
+    "each": {
+      "family": "member_compound_update_after_next_assignment_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
