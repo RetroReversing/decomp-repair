@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "local_word_array_into_offsets_record_copy",
+  "description": "A local three-word array stored field by field at consecutive byte offsets of a record (`*(s32 *)(p + 0x14) = buf[0]; .. 0x18) = buf[1]; .. 0x1C) = buf[2];`), written as the 12-byte record copy the game made: GCC moves it as one block, three `lw` off `$sp` then three `sw`, where separate assignments reuse one register. Offered only when the target loads three words off `$sp` and stores them at exactly those offsets of one register, which also shows the offsets count bytes. Tarzan func_801697CC (KMC GCC 2.7.2 -O2): 710 -> 30.",
+  "families": ["local_word_array_into_offsets_record_copy"],
+  "archs": ["mips"],
+  "sites": [
+    {
+      "match": "(?<![A-Za-z0-9_])\\*\\s*\\(\\s*(?:s32|u32|int)\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P<d>@IDENT@)\\s*\\+\\s*(?P<od>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*=\\s*(?P<s>@IDENT@)\\s*\\[\\s*0\\s*\\]\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int)\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P=d)\\s*\\+\\s*(?P<od1>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*=\\s*(?P=s)\\s*\\[\\s*1\\s*\\]\\s*;\\s*\\*\\s*\\(\\s*(?:s32|u32|int)\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:s8|u8|char)\\s*\\*\\s*\\)\\s*)?(?P=d)\\s*\\+\\s*(?P<od2>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*=\\s*(?P=s)\\s*\\[\\s*2\\s*\\]\\s*;",
+      "where": [
+        {"group_differs": {"group": "d", "from": ["s"]}},
+        {"group_compares": {"group": "od1", "op": "==", "than": "od", "plus": 4}},
+        {"group_compares": {"group": "od2", "op": "==", "than": "od", "plus": 8}},
+        {"asm_matches": "^lw (?P<x>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<y>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<z>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=x), 0x{=od:X}\\((?P<r>\\$\\w+)\\)\\nsw (?P=y), 0x{=od1:X}\\((?P=r)\\)\\nsw (?P=z), 0x{=od2:X}\\((?P=r)\\)$"}
+      ],
+      "replace": "*(RuleLocalTriple *) ((s8 *) {d} + {od}) = *(RuleLocalTriple *) {s};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bRuleLocalTriple[ \\t]*;",
+    "text": "typedef struct { s32 w[3]; } RuleLocalTriple;\n"
+  },
+  "children": {"all": "local_word_array_into_offsets_record_copy"}
+}
