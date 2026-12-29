@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "repeated_float_factor_in_local_before_loop",
+  "description": "A float literal a `for` loop multiplies by twice or more, held in a local set before the loop: the hoisted constants then take the saved float registers in the target's order (126-instruction N64 function, 50 -> 0).",
+  "families": [
+    "repeated_float_factor_in_local_before_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)for (?P<h>\\([^{}\\n]*\\)) \\{\\n(?P<body>(?=[\\s\\S]*?\\* (?P<k>\\d+\\.\\d+f)[;)][\\s\\S]*?\\* (?P=k)[;)])[\\s\\S]*?)^(?P=l)\\}",
+      "declare": "f32 __loop_factor;",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\* {k}(?=[;)])",
+          "replace": "* __loop_factor"
+        }
+      ],
+      "replace": "{l}__loop_factor = {k};\n{l}for {h} {\n{body}{l}}"
+    }
+  ],
+  "children": {
+    "all": "repeated_float_factor_in_local_before_loop"
+  }
+}

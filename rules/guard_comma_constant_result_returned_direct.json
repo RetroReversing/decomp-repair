@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "guard_comma_constant_result_returned_direct",
+  "description": "A local that is only ever set to one constant, inside a guard's comma expressions (`v = 1, ...`), and returned at the end, written as that constant returned (25-instruction N64 function, 235 -> 0).",
+  "families": [
+    "guard_comma_constant_result_returned_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<d>[ \\t]*s32 (?P<v>@IDENT@);\\n)(?P<body>(?=[\\s\\S]*?\\b(?P=v) = (?P<k>-?\\d+), )[\\s\\S]*?\\n[ \\t]*)return (?P=v);",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\b{v} = {k}, ",
+          "replace": ""
+        }
+      ],
+      "replace": "{body}return {k};",
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "guard_comma_constant_result_returned_direct"
+  }
+}
