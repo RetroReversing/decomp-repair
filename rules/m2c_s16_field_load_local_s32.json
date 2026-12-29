@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "m2c_s16_field_load_local_s32",
+  "description": "An m2c `s16` local loaded from a signed halfword field (`M2C_FIELD(..., s16 *, 0xXX)`), widened to `s32` when the target loads it with `lh $sN, 0xXX($r)` rather than `lhu`. Under KMC GCC 2.7.2 -O2, an `s16` local that is only tested against zero gets narrowed to `lhu`, whereas an `s32` local keeps `lh`. Case: `func_80245CA0_code_80240000_D1E20` (234 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 678 -> 478 (-200; leave-one-out from 0 is 200).",
+  "families": [
+    "m2c_s16_field_load_local_s32"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\((?P<e>[^;{}]*),[ \\t]*s16 \\*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "s16"
+          }
+        },
+        {
+          "asm_matches": "^lh \\$s\\d, {off}\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{v} = M2C_FIELD({e}, s16 *, {off});",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bs16[ \\t]+{v}[ \\t]*;",
+          "replace": "s32 {v};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_s16_field_load_local_s32",
+    "require_all_sites": true
+  }
+}

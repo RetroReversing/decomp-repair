@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "m2c_three_scalar_sp_to_array",
+  "description": "Three consecutive m2c frame scalars (`s32 spXX; s32 spYY; s32 spZZ;` with YY = XX + 4 and ZZ = XX + 8) whose base address `&spXX` is passed to a callee (`addiu $aN, $sp, 0xXX`) while all three are read as arguments, collapsed into `s32 spXX[3];` with `&spXX` -> `spXX` and `spXX`/`spYY`/`spZZ` -> `spXX[0]`/`spXX[1]`/`spXX[2]`. Under KMC GCC 2.7.2 -O2, three separate scalars let GCC hoist `spYY`/`spZZ` into saved registers across the calls instead of keeping the 3-word buffer on the stack and loading `lw 0xXX+4($sp)` / `lw 0xXX+8($sp)`. Case: `func_80245CA0_code_80240000_D1E20` (234 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 478 -> 78 (-400; leave-one-out from 0 is 418).",
+  "families": [
+    "m2c_three_scalar_sp_to_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<v0>sp(?P<a>[0-9A-Fa-f]{2,3}));[ \\t]*\\n[ \\t]*s32[ \\t]+(?P<v1>sp(?P<b>[0-9A-Fa-f]{2,3}));[ \\t]*\\n[ \\t]*s32[ \\t]+(?P<v2>sp(?P<c>[0-9A-Fa-f]{2,3}));",
+      "where": [
+        {
+          "number_holds": "hex(b) - hex(a) == 4"
+        },
+        {
+          "number_holds": "hex(c) - hex(a) == 8"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{a}$"
+        }
+      ],
+      "replace": "{lead}s32 {v0}[3];",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<!&)\\b{v0}\\b(?!\\[)",
+          "replace": "{v0}[0]"
+        },
+        {
+          "region": "after",
+          "match": "&{v0}\\b",
+          "replace": "{v0}"
+        },
+        {
+          "region": "after",
+          "match": "\\b{v1}\\b",
+          "replace": "{v0}[1]"
+        },
+        {
+          "region": "after",
+          "match": "\\b{v2}\\b",
+          "replace": "{v0}[2]"
+        }
+      ],
+      "must_vanish": [
+        "v1",
+        "v2"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_three_scalar_sp_to_array",
+    "require_all_sites": true
+  }
+}
