@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "wrapped_byte_countdown_predec_while",
+  "description": "m2c's countdown of a byte count kept in a word local and stepped through a byte temporary against its wrap, `n = (t = n - 1); if ((t & 0xFF) != 0xFF) { do { t = n - 1; n = t; .. } while ((t & 0xFF) != 0xFF); }`, or the same guard leaving the function (`if ((t & 0xFF) == 0xFF) { return R; } do { .. t = n - 1; n = t; .. } while (..);`), written as `while (--n != 0xFF) { .. }` with the count a u8. GCC then copies the difference and masks the fresh value (`addiu $v0, $s0, -1; move $s0, $v0; andi $v0, $v0, 0xff`) where the temporary masks the counter. Case: an 87-instruction N64 script switch lookup with both loops (KMC GCC 2.7.2).",
+  "families": [
+    "wrapped_byte_countdown_predec_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = \\((?P<t>@IDENT@) = (?P=n) - 1\\);\\n[ \\t]*if \\(\\((?P=t) & 0xFF\\) != 0xFF\\) \\{\\s*do \\{\\s*(?P=t) = (?P=n) - 1;\\s*(?P=n) = (?P=t);[ \\t]*\\n(?P<body>@BODY@)\\} while \\(\\((?P=t) & 0xFF\\) != 0xFF\\);\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s32|int|u8"
+          }
+        }
+      ],
+      "replace": "{lead}while (--{n} != 0xFF) {\n{body}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = \\((?P<t>@IDENT@) = (?P=n) - 1\\);\\n[ \\t]*if \\(\\((?P=t) & 0xFF\\) == 0xFF\\) \\{\\s*return (?P<r>[^;{}]+);\\s*\\}\\s*do \\{(?P<body>@BODY@)[ \\t]*(?P=t) = (?P=n) - 1;\\s*(?P=n) = (?P=t);[ \\t]*\\n(?P<tail>[^{}]*)\\} while \\(\\((?P=t) & 0xFF\\) != 0xFF\\);(?=\\s*return (?P=r);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s32|int|u8"
+          }
+        }
+      ],
+      "replace": "{lead}while (--{n} != 0xFF) {{body}{tail}}"
+    },
+    {
+      "match": "^(?P<d>[ \\t]*)s32 @SAME:n@;",
+      "replace": "{d}u8 {same:n};",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "wrapped_byte_countdown_predec_while"
+  }
+}

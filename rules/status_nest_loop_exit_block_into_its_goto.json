@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "status_nest_loop_exit_block_into_its_goto",
+  "description": "A block that calls and returns, laid before the code that jumps to it from a loop, inside a nest that tests a call's status, `if (s == 0) { if (a == b) { goto body; } return R; found: f(&x, &p); return g(x); body: .. while (..) { if (c) { goto found; } .. } return Q; } return s;`: loop.c moves a returning arm out of its loop to the first barrier above it. The source has guards, `if (s != 0) { return s; } if (a != b) { return R; }`, and the block in the loop's arm; with the nest kept the block is not moved (1570). Besides the shape, the frame depends on it: GCC gives an address-taken scalar its slot at the first `&` it reads, so the block's own locals come before the loop's when it is written first. Case: an 87-instruction N64 script switch lookup (KMC GCC 2.7.2), 6 -> 0 (six stack rows).",
+  "families": [
+    "status_nest_loop_exit_block_into_its_goto"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) == 0\\) \\{\\s*if \\((?P<a>[^;{}()=!<>&|]+) == (?P<b>[^;{}()=!<>&|]+)\\) \\{\\s*goto (?P<in>@IDENT@);\\s*\\}\\s*return (?P<r>[^;{}]+);\\s*(?P<l>@IDENT@):[ \\t]*\\n(?P<blk>[^{}:]*?\\breturn [^;{}]+;)\\s*(?P=in):[ \\t]*\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "in",
+            "from": [
+              "l"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "\\bgoto {l};",
+          "replace": "{blk}"
+        }
+      ],
+      "replace": "{lead}if ({v} != 0) {\n{lead}    return {v};\n{lead}}\n{lead}if ({a} != {b}) {\n{lead}    return {r};\n{lead}}\n"
+    },
+    {
+      "match": "^[ \\t]*\\}\\s*(?=return @SAME:v@;\\s*\\}?\\s*\\Z)(?P<end>return [^;{}]+;)",
+      "replace": ""
+    }
+  ],
+  "children": {
+    "all": "status_nest_loop_exit_block_into_its_goto",
+    "require_all_sites": true
+  }
+}

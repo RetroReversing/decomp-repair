@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "status_failure_code_before_zeroed_arm",
+  "description": "A status local that a guard just proved zero (`if (r != 0) return r;`) and that the first arm of the next `if` clears again (`if (a == b) { ..; r = 0; ..`): GCC's cse knows it is zero there and deletes the store the target has (`addu $a0, $zero, $zero`). The source set the failure code first, `r = 9; if (a == b) { ..; r = 0;`: the code is dead (both arms set r), so no instruction comes of it, but it ends what cse knew and the clear stays. The code is the one the function returns later (`return 9;`). Case: two 101-instruction N64 script comparisons (KMC GCC 2.7.2), 310 -> 0 and 305 -> 0.",
+  "families": [
+    "status_failure_code_before_zeroed_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<r>@IDENT@) != 0\\)\\s*(?P<ret>return (?P=r);|\\{\\s*return (?P=r);\\s*\\})[ \\t]*\\n(?P<test>[ \\t]*if \\([^;{}]+\\) \\{[^{}]*?\\b(?P=r) = 0;)(?=[\\s\\S]*?\\breturn (?P<k>[1-9]\\d*);)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "r",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({r} != 0) {ret}\n{lead}{r} = {k};\n{test}"
+    }
+  ],
+  "children": {
+    "all": "status_failure_code_before_zeroed_arm"
+  }
+}
