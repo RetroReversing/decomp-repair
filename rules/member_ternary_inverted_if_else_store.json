@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "member_ternary_inverted_if_else_store",
+  "description": "A record member stored from a conditional whose first arm is the short one, `p->a = f(0) % 1500 > s ? 1.5f : g * -0.5f + 1.5f;`, written as an `if`/`else` that stores in each arm, with the comparison turned round so the computed arm comes first: `if (f(0) % 1500 <= s) { p->a = g * -0.5f + 1.5f; } else { p->a = 1.5f; }`. KMC GCC 2.7.2 -O2 then branches to the short arm past the computed one. A constant that loop.c keeps in a saved float register is stored in the delay slot of a branch-likely (`bnel; swc1 $fs3, 0x494($s0)`), the other arms' stores are merged behind the join, and the constant is counted often enough to be hoisted; the conditional makes one value and one store instead. All such stores change in one child. Case: a 382-instruction N64 routine that sets eleven rival-car factors from a skill number and a random draw (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 2822 -> 0. Keeping the comparison and storing in both arms scores 5000 there. compound_choice_step_per_arm is the same split for a compound assignment.",
+  "families": [
+    "member_ternary_inverted_if_else_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "sltu",
+        "slti",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->|\\.)@IDENT@)\\s*=(?!=)\\s*(?P<l>[^;{}?:=<>&|\\n]+?)\\s*>(?![=<>])\\s*(?P<r>@IDENT@|\\d+)\\s*\\?\\s*(?P<a>[^;{}?:=\\n]+?)\\s*:\\s*(?P<b>[^;{}?:=\\n]+?)\\s*;",
+      "replace": "{lead}if ({l} <= {r}) {\n{lead}    {lhs} = {b};\n{lead}} else {\n{lead}    {lhs} = {a};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->|\\.)@IDENT@)\\s*=(?!=)\\s*(?P<l>[^;{}?:=<>&|\\n]+?)\\s*<(?![=<>])\\s*(?P<r>@IDENT@|\\d+)\\s*\\?\\s*(?P<a>[^;{}?:=\\n]+?)\\s*:\\s*(?P<b>[^;{}?:=\\n]+?)\\s*;",
+      "replace": "{lead}if ({l} >= {r}) {\n{lead}    {lhs} = {b};\n{lead}} else {\n{lead}    {lhs} = {a};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "member_ternary_inverted_if_else_store"
+  }
+}

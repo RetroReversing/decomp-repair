@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "last_argument_postinc_split",
+  "description": "A local counter stepped in a call's last argument, `place(a, b, &p->next, n++);`, written as the call and then the step, `place(a, b, &p->next, n); n++;`. KMC GCC 2.7.2 -O2 expands the step with the arguments, so the old value takes a copy of its own before the call; written apart, the counter's register is stored straight into the argument's stack slot and stepped after the call. Every such call changes in one child. Case: a 293-instruction N64 track builder whose s16 piece number is the last, stacked argument of four calls (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 1730 -> 0. address_of_postinc_subscript_split is the same split for a subscript, call_argument_global_postinc the reverse for a global.",
+  "families": [
+    "last_argument_postinc_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?!(?:if|while|for|switch|return)\\b)@IDENT@\\s*\\([^;{}\\n]*,\\s*)(?P<n>@IDENT@)\\+\\+\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{n}"
+          }
+        }
+      ],
+      "replace": "{lead}{head}{n});\n{lead}{n}++;"
+    }
+  ],
+  "children": {
+    "all": "last_argument_postinc_split"
+  }
+}
