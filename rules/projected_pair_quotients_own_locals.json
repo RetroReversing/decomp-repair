@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "projected_pair_quotients_own_locals",
+  "description": "Two float sums set one after the other and later both divided in place by the same local, `y = Ey; z = Ez; w = Ew; .. y /= w; z /= w;`, with each quotient in a local apart from its sum: `yn = Ey; zn = Ez; .. y = yn / w; z = zn / w;`. Of three in a row, the last two: the first stays in place. In place, sum and quotient are one pseudo that lives across the whole function; apart, each gets its own register. Case: an N64 racing game's world-to-screen projection (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 159 instructions): 1090 -> 0.",
+  "families": [
+    "projected_pair_quotients_own_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "div.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@) = (?P<ea>[^;=]+);\\n[ \\t]*(?P<b>@IDENT@) = (?P<eb>[^;=]+);\\n(?P<mid>[^{}]*?)^[ \\t]*(?P=a) /= (?P<w>@IDENT@);\\n[ \\t]*(?P=b) /= (?P=w);(?!\\s*@IDENT@ /= (?P=w);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "f32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "f32"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{a}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{b}"
+          }
+        }
+      ],
+      "declare": "f32 {a}__sum, {b}__sum;",
+      "replace": "{l}{a}__sum = {ea};\n{l}{b}__sum = {eb};\n{mid}{l}{a} = {a}__sum / {w};\n{l}{b} = {b}__sum / {w};"
+    }
+  ],
+  "children": {
+    "all": "projected_pair_quotients_own_locals"
+  }
+}
