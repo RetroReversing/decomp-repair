@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "thumb_allocator_result_handles_untyped",
+  "description": "An allocator declared `void *f(s32);` whose results go to globals of several handle types (`extern Obj **D_X;`, `D_X = f(n);`): the conversion makes agbcc load each global's address before the call and keep it in a saved register, where the target loads it after (`bl f; ldr r1, =D_X; str r0, [r1]`). Allocator and globals become `void **`, so nothing converts. Only globals the target stores r0 to right after a call are retyped. Case: the level allocator of a GBA platformer (482 instructions, agbcc -mthumb-interwork -O2): 13425 -> 2555.",
+  "families": [
+    "thumb_allocator_result_handles_untyped"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?:struct[ \\t]+)?(?:(?!void\\b)@IDENT@[ \\t]*\\*[ \\t]*\\*|void[ \\t]*\\*)[ \\t]*(?P<g>D_(?P<addr>[0-9A-F]{8}));",
+      "where": [
+        {
+          "asm_matches": "^bl [^\\n]*\\nldr (r[1-7]), [^\\n]*{addr}[^\\n]*\\nstr r0, \\[\\1"
+        }
+      ],
+      "replace": "{lead}void **{g};"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?)void[ \\t]*\\*[ \\t]*(?P<f>@IDENT@)\\((?P<args>[^;{}()]*)\\);",
+      "where": [
+        {
+          "asm_matches": "^bl {f}\\nldr (r[1-7]), [^\\n]*\\nstr r0, \\[\\1"
+        }
+      ],
+      "replace": "{lead}void **{f}({args});"
+    }
+  ],
+  "children": {
+    "all": "thumb_allocator_result_handles_untyped"
+  }
+}
