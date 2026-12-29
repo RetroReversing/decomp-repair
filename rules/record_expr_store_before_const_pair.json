@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "record_expr_store_before_const_pair",
+  "description": "Two identical constant stores to fields of a record immediately followed by a non-constant expression store to another field of the same record (`p->a = K; p->b = K; p->c = EXPR;`, also `((Rec *) p)->a = K;`), reordered to put the expression store first (`p->c = EXPR; p->a = K; p->b = K;`). In KMC GCC 2.7.2 -O2, placing the memory-loading expression store ahead of the constant stores lets sched1 hoist the base and value loads earlier and fill the following `jal` delay slot with `sw`. Guarded so `f3` differs from `f1`/`f2`, `rhs` has a letter/underscore (not a bare literal), and `rhs` does not contain `->` (avoiding read-after-write dependence on `f1`/`f2`). Case: Tarzan (N64) `func_80235BB4_code_80232018_BF808` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 560 -> 230 alone and 330 -> 0 with the byte-zero store moved after the word-zero stores (and 330 -> 0 from `prove_chain` output after typing `playerAnchorNode` and indexing `updateTaggedPlayerFrame`).",
+  "families": [
+    "record_expr_store_before_const_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<p>@IDENT@|\\(\\(@IDENT@\\s*\\*\\)\\s*@IDENT@\\))->(?P<f1>@IDENT@) = (?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P=p)->(?P<f2>@IDENT@) = (?P=k);\\n[ \\t]*(?P=p)->(?P<f3>@IDENT@) = (?P<rhs>(?:(?!->)[^;\\n])*[A-Za-z_](?:(?!->)[^;\\n])*);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "f3",
+            "from": ["f1", "f2"]
+          }
+        }
+      ],
+      "replace": "{lead}{p}->{f3} = {rhs};\n{lead}{p}->{f1} = {k};\n{lead}{p}->{f2} = {k};"
+    }
+  ],
+  "children": {
+    "all": "record_expr_store_before_const_pair"
+  }
+}
