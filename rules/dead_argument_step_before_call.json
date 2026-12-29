@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "dead_argument_step_before_call",
+  "description": "`f(p + g(..), a);` where `p` is not read again is `p += g(..); f(p, a);`: the sum stays in the register `p` already has. The other arguments are plain names or constants, so nothing changes order. Case: GCC 2.7.2 KMC -O2, the sum in a temporary.",
+  "families": [
+    "dead_argument_step_before_call"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 302,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?P<p>@IDENT@) \\+ (?P<call>@IDENT@@PARENS@)(?P<rest>(?:, -?\\w+)?(?:, -?\\w+)?(?:, -?\\w+)?)\\);",
+      "where": [
+        {
+          "never_read_after": "p"
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![&\\w)\\]])(?&)[ \\t]*{p}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{p} += {call};\n{lead}{f}({p}{rest});"
+    }
+  ],
+  "children": {
+    "all": "dead_argument_step_before_call"
+  }
+}
