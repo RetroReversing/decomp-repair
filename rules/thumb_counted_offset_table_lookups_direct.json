@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "thumb_counted_offset_table_lookups_direct",
+  "description": "An offset table that sits inside the block it indexes, read once for its count and once for an entry with every step in a local (`G = *gp; c = 0x88; c <<= 1; A = *(u8 **)(G + c); E = A + *(s32 *)(A + K); if (*(u32 *)E > n) {`, then `d = B + 0x114; A = *(u8 **)(..); E = A + *(s32 *)(A + K); o = n; o <<= 2; o += (s32)E; X = A + *(s32 *)(o + 4); *(u8 **)d = X;`), written as the two expressions the source had: the test on the count directly, and `*(u8 **)(B + 0x114) = X = LOAD + ((s32 *)(LOAD + *(s32 *)(LOAD + K)))[n + 1];`. The compiler loads each pointer once either way; without the locals the store's address is made before the value, and the block's pointer dies where the target lets it. A GBA song starter of 220 instructions (old_agbcc -mthumb-interwork -O2): 2065 -> 1535 (the test alone 1755, the entry alone 1915; under agbcc it scores worse, 2305); the hand-written match (records and `for` loops, 0) has the same two expressions.",
+  "families": [
+    "thumb_counted_offset_table_lookups_direct"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P<gv>\\*@IDENT@);\\s*(?P<c>@IDENT@) = (?P<h>(?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P=c) <<= (?P<sh>\\d);\\s*(?P<a>@IDENT@) = (?P<pc>\\*\\((?:u8|s8|char) \\*\\*\\) ?)\\((?P=g) \\+ (?P=c)\\);\\s*(?P<e>@IDENT@) = (?P=a) \\+ (?P<rd>\\*\\((?:s32|u32|int) \\*\\) ?)\\((?P=a) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\s*if \\((?P<t>\\*\\((?:s32|u32|int) \\*\\) ?)(?P=e)(?P<cmp> [<>=!]=? )(?P<n>[^;{}\\n]+)\\) \\{",
+      "replace": "{lead}if ({t}({pc}({gv} + ({h} << {sh})) + {rd}({pc}({gv} + ({h} << {sh})) + {k})){cmp}{n}) {",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){g}\\b",
+          "replace": "{gv}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "a",
+        "e",
+        "g",
+        "c"
+      ],
+      "drop_unused": [
+        "a",
+        "e",
+        "g",
+        "c"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<a>@IDENT@) = (?P<load>\\*\\((?:u8|s8|char) \\*\\*\\) ?\\([^;{}\\n]+?\\));\\s*(?P<e>@IDENT@) = (?P=a) \\+ (?P<rd>\\*\\((?:s32|u32|int) \\*\\) ?)\\((?P=a) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\s*if \\((?P<t>\\*\\((?:s32|u32|int) \\*\\) ?)(?P=e)(?P<cmp> [<>=!]=? )(?P<n>[^;{}\\n]+)\\) \\{",
+      "replace": "{lead}if ({t}({load} + {rd}({load} + {k})){cmp}{n}) {",
+      "must_vanish": [
+        "a",
+        "e"
+      ],
+      "drop_unused": [
+        "a",
+        "e"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<d>@IDENT@) = (?P<o>@IDENT@ \\+ (?:0x[0-9A-Fa-f]+|\\d+));\\s*(?P<a>@IDENT@) = (?P<load>\\*\\((?:u8|s8|char) \\*\\*\\) ?\\([^;{}\\n]+?\\));\\s*(?P<e>@IDENT@) = (?P=a) \\+ (?P<rd>\\*\\((?:s32|u32|int) \\*\\) ?)\\((?P=a) \\+ (?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\);\\s*(?P<ix>@IDENT@) = (?P<i>@IDENT@);\\s*(?P=ix) <<= 2;\\s*(?P=ix) \\+= \\((?:s32|u32|int)\\) ?(?P=e);\\s*(?P<r>@IDENT@) = (?P=a) \\+ \\*(?P<w>\\((?:s32|u32|int) \\*\\)) ?\\((?P=ix) \\+ 4\\);\\s*\\*(?P<pt>\\((?:u8|s8|char) \\*\\*\\)) ?(?P=d) = (?P=r);",
+      "replace": "{lead}*{pt}({o}) = {r} = {load} + ({w}({load} + {rd}({load} + {k})))[{i} + 1];",
+      "must_vanish": [
+        "a",
+        "e",
+        "d",
+        "ix"
+      ],
+      "drop_unused": [
+        "a",
+        "e",
+        "d",
+        "ix"
+      ]
+    }
+  ],
+  "children": {
+    "all": "thumb_counted_offset_table_lookups_direct"
+  }
+}
