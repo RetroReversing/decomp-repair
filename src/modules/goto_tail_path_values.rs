@@ -20,7 +20,7 @@
 //! `goto` is only replaced when falling off the copy reaches the statement the tail itself falls to (or the tail ends
 //! in a `return`/`break` that means the same there, or one can be appended), and a local is only replaced by a value
 //! that is a constant or a function's or object's address on every path to that place. A value that can't be followed
-//! stays in its local. `goto_join_value_inline` takes only a `break;` tail and only the assignments right before the
+//! stays in its local, and a tail that no copy puts a value into is not copied at all. `goto_join_value_inline` takes only a `break;` tail and only the assignments right before the
 //! `goto`.
 //!
 //! Not a JSON rule: where a `goto` falls to depends on the blocks around both places.
@@ -744,6 +744,11 @@ fn write_back(source: &[char], name: &[char], label_name: &str) -> Option<Text> 
         let text = text.rsplit("\n\u{0}").next()?.to_string();
         edits.push((node.start, node.end, cs(&text)));
     }
+    // a tail that takes no value into any copy is plain duplication, which cross-jumping leaves no sign of: without this
+    // the module offered a child on a fifth of all saved drafts
+    if substituted.is_empty() {
+        return None;
+    }
     let out = edit(source, &edits);
     Some(drop_dead(&out, name, &substituted))
 }
@@ -1124,6 +1129,11 @@ mod tests {
     }
 
     const LADDER: &str = "void f(P *p, s32 a) {\n    s32 v;\n    if (k != 1) {\n        v = 0xC350;\n        if (k != 0) {\n        } else {\n            goto shared;\n        }\n    } else {\n        v = 0x186A0;\nshared:\n        p->next = a + v;\n    }\n    done(p);\n}\n";
+
+    #[test]
+    fn a_tail_that_gets_no_value_is_not_copied() {
+        assert!(texts("void f(s32 a) {\n    if (a != 0) {\n        goto shared;\n    }\n    g();\nshared:\n    h(a);\n}\n").iter().all(|t| t.matches("h(a)").count() < 2));
+    }
 
     #[test]
     fn copies_the_tail_with_each_arms_value() {
