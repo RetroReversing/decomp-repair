@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "m2c_four_case_goto_call_switch",
+  "description": "m2c's reading of a 4-case `switch` on a function call result where each arm sets a local and jumps to one shared call statement (`v = EXPR; if (v == K1) { a = A1; goto L; } if (v != K0) { if (v != K2) { a = A3; if (v != K3) {} else { goto L; } } else { a = A2; goto L; } } else { a = A0; L: CALL; }`), rewritten back as `switch (EXPR) { case K0: CALL(A0); break; case K1: CALL(A1); break; case K2: CALL(A2); break; case K3: CALL(A3); break; }` (only when `v`, `a`, and `L` are never referenced afterwards). KMC GCC 2.7.2 emits a different branch shape and register layout for the goto ladder (`beql` / `beq` / `j` order) than for the `switch`. Case: Tarzan `updateBombActor` (`func_80240B60_code_80240000_D1E20`, 175 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2480 -> 2240 alone, 240 -> 0 as the final step.",
+  "families": [
+    "m2c_four_case_goto_call_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "beql",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<expr>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) == (?P<k1>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = (?P<a1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P<lbl>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k0>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k2>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a3>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k3>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\} else \\{[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a2>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a0>[^;{}\\n]+);[ \\t]*\\n(?P=lbl):[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P=a)(?P<post>, [^;\\n]+)?\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=a)|(?P=lbl))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({expr}) {\n{lead}case {k0}:\n{lead}    {fn}({a0}{post});\n{lead}    break;\n{lead}case {k1}:\n{lead}    {fn}({a1}{post});\n{lead}    break;\n{lead}case {k2}:\n{lead}    {fn}({a2}{post});\n{lead}    break;\n{lead}case {k3}:\n{lead}    {fn}({a3}{post});\n{lead}    break;\n{lead}}"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<expr>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) == (?P<k1>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = (?P<a1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P<lbl>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k0>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k2>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a3>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k3>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\} else \\{[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a2>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a0>[^;{}\\n]+);[ \\t]*\\n(?P=lbl):[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<pre>[^;\\n]+, )(?P=a)(?P<post>, [^;\\n]+)?\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=a)|(?P=lbl))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({expr}) {\n{lead}case {k0}:\n{lead}    {fn}({pre}{a0}{post});\n{lead}    break;\n{lead}case {k1}:\n{lead}    {fn}({pre}{a1}{post});\n{lead}    break;\n{lead}case {k2}:\n{lead}    {fn}({pre}{a2}{post});\n{lead}    break;\n{lead}case {k3}:\n{lead}    {fn}({pre}{a3}{post});\n{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_four_case_goto_call_switch"
+  }
+}
