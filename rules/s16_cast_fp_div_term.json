@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "s16_cast_fp_div_term",
+  "description": "Rewrite a floating-point quotient term summed into an s16 local from `(u32)(s32)(a / b)` (or `(s32)(a / b)`) to `(s16)(s32)(a / b)`. Under IDO 5.3 -O2 -mips1 this aligns FPU rounding-mode restore (`ctc1`) and all 17 register rows in gt64 func_800222B0 (347 -> 2 on best.c, 345 -> 0 without the state local).",
+  "families": [
+    "s16_cast_fp_div_term"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "cvt.w.d",
+        "cvt.w.s",
+        "trunc.w.d",
+        "trunc.w.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(u32\\)\\s*\\(s32\\)\\s*(?P<quot>\\([^()]+/[^()]+\\))",
+      "replace": "(s16)(s32){quot}"
+    },
+    {
+      "match": "(?<!\\(s16\\))(?<!\\(u16\\))\\(s32\\)\\s*(?P<quot>\\([^()]+/[^()]+\\))",
+      "replace": "(s16)(s32){quot}"
+    }
+  ],
+  "children": {
+    "all": "s16_cast_fp_div_term"
+  }
+}
