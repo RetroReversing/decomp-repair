@@ -16,8 +16,10 @@
 //! `switch_case_order_repairs` jump tables; neither knows a small tree's branch targets.
 //!
 //! KMC GCC 2.7.2 -O2, a scheduler loop over message codes 1, 2, 4 and 0xABE: 3960 -> 1490 in one child.
-//! Arms that fall through stay with the one they fall into. Declined when a case is no integer, when two bodies arrive at
-//! one block (cross-jumped), or when the order is the target's already.
+//! Arms that fall through stay with the one they fall into. A one-statement arm that lives only in a `beql` slot has no
+//! block: it can stand anywhere, and goes first (mission-impossible, 11 arms: 970 -> 0 with the arms in block order).
+//! Declined when a case is no integer, when two bodies arrive at one block (cross-jumped), or when the order is the
+//! target's already.
 use std::collections::{HashMap, HashSet};
 
 use super::goto_structure_repairs::{indent_of, Arena};
@@ -41,6 +43,7 @@ type Text = Vec<char>;
 const FAMILY: &str = "switch_arms_in_target_block_order";
 const MAX_CASES: usize = 64;
 
+#[derive(PartialEq)]
 struct Row {
     op: String,
     args: Vec<String>,
@@ -180,14 +183,22 @@ fn tests(code: &Listing, mut at: usize, regs: &Regs, tested: &str, compared: Opt
     false
 }
 
-/// The row where the body for `value` starts, the tree entered at `start` with the value in `tested`.
-fn arrives(code: &Listing, start: usize, tested: &str, value: i64) -> Option<usize> {
+/// Where the tree sends a value: the row its body starts at, or `folded` when the body has no block of its own.
+#[derive(Clone, Copy, PartialEq)]
+struct Arrival {
+    at: usize,
+    folded: bool,
+}
+
+/// Where the body for `value` starts, the tree entered at `start` with the value in `tested`.
+fn arrives(code: &Listing, start: usize, tested: &str, value: i64) -> Option<Arrival> {
     let mut regs = code.held.clone();
     regs.insert(tested.to_string(), value);
     let mut at = start;
     for _ in 0..200 {
         let row = code.rows.get(at)?;
         if let Some((label, taken)) = row.branch(&regs) {
+            let row_of_branch = row;
             let to = *code.labels.get(label)?;
             let taken = taken?;
             let mut compared = None;
@@ -204,12 +215,26 @@ fn arrives(code: &Listing, start: usize, tested: &str, value: i64) -> Option<usi
                 }
             }
             regs.insert(tested.to_string(), value);
+            let slot_at = at + 1;
             at = if taken { to } else { at + 2 };
             if !tests(code, at, &regs, tested, compared.as_ref()) {
                 // `j default` closes a path of the tree
                 let row = code.rows.get(at)?;
                 let straight = !taken && matches!(row.op.as_str(), "b" | "j");
-                return if straight { code.labels.get(row.args.first()?).copied() } else { Some(at) };
+                if straight {
+                    return code.labels.get(row.args.first()?).map(|&at| Arrival { at, folded: false });
+                }
+                // a likely branch's slot is the first instruction of the block it goes to, taken from there: the body
+                // starts one row up, or, when that row is another instruction, the slot was all the body had
+                if let Some(slot) = code.rows.get(slot_at).filter(|slot| taken && row_of_branch.likely() && slot.op != "nop") {
+                    // ... or, when the row was taken away from a block only the tree reaches, at what is left of it
+                    let joined = code.rows.iter().any(|r| matches!(r.op.as_str(), "j" | "b") && code.labels.get(&r.args[0]) == Some(&at));
+                    return Some(match at.checked_sub(1) {
+                        Some(up) if code.rows[up] == *slot => Arrival { at: up, folded: false },
+                        _ => Arrival { at, folded: joined },
+                    });
+                }
+                return Some(Arrival { at, folded: false });
             }
             continue;
         }
@@ -279,8 +304,9 @@ fn units(source: &[char], clean: &[char], arena: &Arena, switch: usize) -> Optio
     Some(out)
 }
 
-/// The rows the units' first bodies start at, when some tree of the target tells every body apart.
-fn blocks(code: &Listing, units: &[Unit]) -> Option<Vec<usize>> {
+/// The rows the units' first bodies start at, when some tree of the target tells every body apart. A unit whose bodies
+/// were all folded into the tree's slots has no place of its own (`None`).
+fn blocks(code: &Listing, units: &[Unit]) -> Option<Vec<Option<usize>>> {
     let values: Vec<i64> = units.iter().flat_map(|u| u.bodies.iter().flatten().flatten().copied()).collect();
     let known: HashSet<i64> = values.iter().copied().collect();
     let default = units.iter().any(|u| u.bodies.iter().flatten().any(|v| v.is_none()));
@@ -308,8 +334,9 @@ fn blocks(code: &Listing, units: &[Unit]) -> Option<Vec<usize>> {
                 continue;
             }
             for unit in units {
-                for (k, labels) in unit.bodies.iter().enumerate() {
-                    let mut at = None;
+                let mut placed = None;
+                for labels in &unit.bodies {
+                    let mut at: Option<Arrival> = None;
                     for value in labels {
                         let here = match value {
                             Some(v) => arrives(code, start, r, *v),
@@ -320,14 +347,19 @@ fn blocks(code: &Listing, units: &[Unit]) -> Option<Vec<usize>> {
                         }
                         at = here;
                     }
-                    let Some(at) = at else { continue 'register };
-                    if !seen.insert(at) {
+                    let Some(here) = at else { continue 'register };
+                    if here.folded {
+                        continue;
+                    }
+                    if !seen.insert(here.at) {
                         continue 'register;
                     }
-                    if k == 0 {
-                        starts.push(at);
-                    }
+                    placed = placed.or(Some(here.at));
                 }
+                starts.push(placed);
+            }
+            if starts.iter().all(Option::is_none) {
+                continue;
             }
             return Some(starts);
         }
@@ -358,7 +390,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(&'static s
         }
         let Some(starts) = blocks(&code, &units) else { continue };
         let mut order: Vec<usize> = (0..units.len()).collect();
-        order.sort_by_key(|&u| starts[u]);
+        order.sort_by_key(|&u| starts[u]); // the ones with no block first, as written
         if order.windows(2).all(|w| w[0] < w[1]) {
             continue;
         }
@@ -455,6 +487,47 @@ mod tests {
             run(src),
             vec!["void f(short *p) {\n    switch (*p) {\n    case 4:\n        a();\n    case 1:\n        b();\n        break;\n    case 2:\n        c();\n        break;\n    }\n}\n".to_string()]
         );
+    }
+
+    #[test]
+    fn a_body_in_a_likely_slot_has_no_block_and_a_copied_first_instruction_starts_its_block() {
+        let asm = "glabel f
+  lh         $v1, 0x0($a0)
+  addiu      $v0, $zero, 0x1
+  beql       $v1, $v0, .Lend
+   addiu     $s0, $zero, 0xD
+  addiu      $v0, $zero, 0x2
+  beql       $v1, $v0, .Ltwo_next
+   addiu     $a0, $zero, 0x5
+  addiu      $v0, $zero, 0x4
+  beql       $v1, $v0, .Lfour
+   addiu     $a0, $zero, 0x7
+  addiu      $v0, $zero, 0x3
+  beq        $v1, $v0, .Lthree
+   nop
+  j          .Lend
+   nop
+.Lthree:
+  jal        c
+   nop
+  j          .Lend
+   nop
+  addiu      $a0, $zero, 0x5
+.Ltwo_next:
+  jal        b
+   nop
+  j          .Lend
+   nop
+.Lfour:
+  jal        e
+   nop
+.Lend:
+  jr         $ra
+   nop
+";
+        let src = "void f(short *p) {\n    switch (*p) {\n    case 1:\n        x = 13;\n        break;\n    case 2:\n        b(5);\n        break;\n    case 3:\n        c();\n        break;\n    case 4:\n        e(7);\n        break;\n    }\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f"), &cs(asm)).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(out, vec!["void f(short *p) {\n    switch (*p) {\n    case 1:\n        x = 13;\n        break;\n    case 3:\n        c();\n        break;\n    case 2:\n        b(5);\n        break;\n    case 4:\n        e(7);\n        break;\n    }\n}\n".to_string()]);
     }
 
     #[test]
