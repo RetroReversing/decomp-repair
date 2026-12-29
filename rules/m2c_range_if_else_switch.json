@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "m2c_range_if_else_switch",
+  "description": "m2c's reading of a GCC `switch` with a single contiguous case range (two or more consecutive values) and a `default:` arm, `if (((s32) v < H) && ((s32) v >= L)) { hit } else { miss }` (either operand order, optional `(s32)` cast), written back as `switch (v) { case L ... H - 1: hit break; default: miss break; }`. KMC GCC 2.7.2 folds the `&&` range test into a biased unsigned check (`addiu -L; sltiu H-L`), whereas a `switch` emits the two signed `slti` bounds sharing the default label (`slti $t, $r, H; beqz $t, default; slti $t, $r, L; bnez $t, default`). Arms holding break, case or default are left alone. Case: Tarzan resetPlayerAfterModeExit (66 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 1670 -> 890 alone on best.c, 795 -> 285 with typed Meter*, and 0 with cmds ordered before timer/idx and updateTaggedPlayerFrame.m84.",
+  "families": [
+    "m2c_range_if_else_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?:\\(s32\\)[ \\t]*)?(?P<v>@IDENT@)[ \\t]*<[ \\t]*(?P<h>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*&&[ \\t]*\\([ \\t]*(?:\\(s32\\)[ \\t]*)?(?P=v)[ \\t]*>=[ \\t]*(?P<l>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<hit>(?:(?!\\b(?:break|case|default)\\b)[\\s\\S])*?)^(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<miss>(?:(?!\\b(?:break|case|default)\\b)[\\s\\S])*?)^(?P=lead)\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "h",
+            "op": ">",
+            "than": "l"
+          }
+        },
+        {
+          "asm_matches": "^slti (?P<t>\\$\\w+), (?P<r>\\$\\w+), (?:0x)?0*{=h:x}\\nbeqz (?P=t), (?P<lbl>\\S+)\\nslti (?P<t2>\\$\\w+), (?P=r), (?:0x)?0*{=l:x}\\nbnez (?P=t2), (?P=lbl)$"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {l} ... {h} - 1:\n{hit}{lead}    break;\n{lead}default:\n{miss}{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\([ \\t]*(?:\\(s32\\)[ \\t]*)?(?P<v>@IDENT@)[ \\t]*>=[ \\t]*(?P<l>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*&&[ \\t]*\\([ \\t]*(?:\\(s32\\)[ \\t]*)?(?P=v)[ \\t]*<[ \\t]*(?P<h>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<hit>(?:(?!\\b(?:break|case|default)\\b)[\\s\\S])*?)^(?P=lead)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<miss>(?:(?!\\b(?:break|case|default)\\b)[\\s\\S])*?)^(?P=lead)\\}",
+      "where": [
+        {
+          "group_compares": {
+            "group": "h",
+            "op": ">",
+            "than": "l"
+          }
+        },
+        {
+          "asm_matches": "^slti (?P<t>\\$\\w+), (?P<r>\\$\\w+), (?:0x)?0*{=h:x}\\nbeqz (?P=t), (?P<lbl>\\S+)\\nslti (?P<t2>\\$\\w+), (?P=r), (?:0x)?0*{=l:x}\\nbnez (?P=t2), (?P=lbl)$"
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {l} ... {h} - 1:\n{hit}{lead}    break;\n{lead}default:\n{miss}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_range_if_else_switch"
+  }
+}
