@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "id": "parameter_shifted_in_place_own_local",
+  "description": "A parameter shifted in place outside any loop, `word >>= 0x18;`, and read as the shifted value from there on, gets a local of its own: `word_shifted = word >> 0x18;`. In place, the parameter is moved out of its argument register first; with its own local it stays there (SN GCC 2.8.1, a pixel packer copied from its matched sibling, 125 -> 0).",
+  "families": [
+    "parameter_shifted_in_place_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 128,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM0@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<type>u32|s32|int|unsigned int|u16|s16|u8|s8)"
+          }
+        }
+      ],
+      "declare": "{type_of:type} {p}_shifted;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>])(?<!->){p}\\b",
+          "replace": "{p}_shifted",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{p}_shifted = {p} {op} {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM1@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<type>u32|s32|int|unsigned int|u16|s16|u8|s8)"
+          }
+        }
+      ],
+      "declare": "{type_of:type} {p}_shifted;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>])(?<!->){p}\\b",
+          "replace": "{p}_shifted",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{p}_shifted = {p} {op} {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM2@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<type>u32|s32|int|unsigned int|u16|s16|u8|s8)"
+          }
+        }
+      ],
+      "declare": "{type_of:type} {p}_shifted;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>])(?<!->){p}\\b",
+          "replace": "{p}_shifted",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{p}_shifted = {p} {op} {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM3@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<type>u32|s32|int|unsigned int|u16|s16|u8|s8)"
+          }
+        }
+      ],
+      "declare": "{type_of:type} {p}_shifted;",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>])(?<!->){p}\\b",
+          "replace": "{p}_shifted",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{p}_shifted = {p} {op} {k};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "parameter_shifted_in_place_own_local"
+    }
+  }
+}
