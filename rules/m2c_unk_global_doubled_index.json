@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_unk_global_doubled_index",
+  "description": "`*(&G + (i * 2))` on an `M2C_UNK` global (four bytes wide, so eight bytes a step) where the target steps four: the word index `((s32 *) &G)[i]`. m2c writes this for a table whose element it never learned. Case: a 171-instruction N64 bomb dropper (KMC GCC 2.7.2 -O2), the last 150 after its remainder.",
+  "families": [
+    "m2c_unk_global_doubled_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*\\(&(?P<g>@IDENT@) \\+ \\((?P<i>M2C_FIELD\\([^()]*\\)|@IDENT@) \\* 2\\)\\)",
+      "where": [
+        {
+          "asm_matches": "sll[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*2\\b"
+        },
+        {
+          "asm_matches": "lw[ \\t]+\\$\\w+,[ \\t]*%lo\\({g}\\)"
+        }
+      ],
+      "replace": "((s32 *) &{g})[{i}]"
+    }
+  ],
+  "children": {
+    "all": "m2c_unk_global_doubled_index"
+  }
+}
