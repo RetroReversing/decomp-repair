@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "halfword_element_address_index_first",
+  "description": "The address of a halfword element taken through a cast of a byte pointer, `f(d, &((u16 *) p)[i + j * w], n);`, written as an integer sum with the scaled index first, `(void *) ((i + j * w) * 2 + (u32) p)`: GCC puts the pointer first in the subscript's `addu $a1, $s5, $a1`, and the scaled index first in the sum's `addu $a1, $a1, $s5`. The guard asks the target for the doubled index as the first operand. `ptr_add_int_cast_commute` does the same for sums already written with a multiplication; this one takes the subscripts, every site in one child. Case: a 555-instruction N64 texture-window copier with such call arguments (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 30 -> 0.",
+  "families": [
+    "halfword_element_address_index_first",
+    "halfword_element_address_index_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 163,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "&\\(\\((?:u16|s16|short|unsigned short) \\*\\) (?P<ptr>@IDENT@)\\)\\[(?P<idx>[^\\[\\];]+)\\]",
+      "where": [
+        {
+          "asm_matches": "^sll (?P<x>\\$\\w+), \\$\\w+, 1\\n(?:jal \\w+\\n|move [^\\n]+\\n)?addu \\$\\w+, (?P=x), \\$s\\d$"
+        }
+      ],
+      "replace": "(void *) (({idx}) * 2 + (u32) {ptr})"
+    }
+  ],
+  "children": {
+    "all": "halfword_element_address_index_first",
+    "each": {
+      "family": "halfword_element_address_index_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
