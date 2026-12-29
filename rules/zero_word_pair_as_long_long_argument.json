@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "zero_word_pair_as_long_long_argument",
+  "description": "A call passing two word zeros, `f(0, 0);`, that the target makes as two `addu` from `$zero` before the `jal` with a `nop` in its delay slot (SN GCC, `osSetTime(0)`): one 64-bit zero argument, whose two-instruction move reorg will not put in the slot. The file's prototype becomes `f(long long)`.",
+  "families": ["zero_word_pair_as_long_long_argument"],
+  "archs": ["mips"],
+  "order": 64,
+  "gate": [{"asm_has": ["jal"]}],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\(0, 0\\);",
+      "where": [
+        {
+          "asm_matches": "^(?:addu \\$a0, \\$zero, \\$zero|move \\$a0, \\$zero)\\n(?:addu \\$a1, \\$zero, \\$zero|move \\$a1, \\$zero)\\njal {f}\\nnop$"
+        }
+      ],
+      "replace": "{f}(0LL);"
+    },
+    {
+      "in": "declarations",
+      "match": "\\b(?P<r>void|s32|int)[ \\t]+@SAME:f@\\((?:s32|u32|int), (?:s32|u32|int)\\);",
+      "replace": "{r} {same:f}(long long);"
+    }
+  ],
+  "children": {"all": "zero_word_pair_as_long_long_argument"}
+}
