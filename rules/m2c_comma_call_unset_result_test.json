@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_comma_call_unset_result_test",
-  "description": "m2c's `||` or `&&` term `(f(a), (unset_v0 == 0))` (or without the inner brackets) after a callee it declared `void`, where the target tests `$v0` right after the call: the call tested itself, `(f(a) == 0)`, the prototype given a value (`s32 f(..);`) and the unset local gone once nothing else reads it. unset_result_tested_after_call takes the same read as a statement of its own. Case: a 427-instruction N64 save-slot menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), whose m2c draft tests a save's creation this way.",
+  "description": "m2c's `||` or `&&` term `(f(a), (unset_v0 == 0))` (or without the inner brackets) after a callee it declared `void`, where the target tests `$v0` right after the call: the call tested itself, `(f(a) == 0)`, the prototype given a value (`s32 f(..);`) and the unset local gone once nothing else reads it. unset_result_tested_after_call takes the same read as a statement of its own. Case: a 427-instruction N64 save-slot menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), whose m2c draft tests a save's creation this way. Also handles reversed comparisons where `unset_v0` is on the right-hand side, `(f(a), ((lhs < unset_v0) == 0))` (or without the outer `== 0`/`!= 0`), allowing up to two non-branch load/setup instructions between the `jal` delay slot and the compare on `$v0`. Case: tarzan `func_80245630_code_80240000_D1E20` (332 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), m2c draft 9678 -> 9668 alone (9522 with `unset_result_assigned_from_call` for `spawnComponent`).",
   "families": [
     "m2c_comma_call_unset_result_test"
   ],
@@ -43,6 +43,42 @@
     {
       "in": "declarations",
       "match": "^(?P<ext>(?:extern )?)void (?P<g>@SAME:h@)\\(",
+      "companion": true,
+      "replace": "{ext}s32 {g}("
+    },
+    {
+      "match": "\\((?P<p>@IDENT@)(?P<a>@PARENS@), \\(\\((?P<lhs>M2C_FIELD\\([^()\\n]*\\)|@IDENT@->@IDENT@|@IDENT@) (?P<o>==|!=|<=|>=|<|>) (?P<u>unset_v0(?:_\\d+)?)\\) (?P<z>==|!=) 0\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^jal\\s+{p}\\b[^\\n]*\\n[^\\n]+\\n(?:(?:l[whb]|l[hb]u|lui|addiu?|addu?|move|or)\\s[^\\n]+\\n)?(?:(?:l[whb]|l[hb]u|lui|addiu?|addu?|move|or)\\s[^\\n]+\\n)?(?:beqz|bnez|beqzl|bnezl|bltz|bgez|blez|bgtz|beq|bne|beql|bnel|slt|slti|sltu|sltiu) [^\\n]*\\$v0\\b"
+        }
+      ],
+      "drop_unused": [
+        "u"
+      ],
+      "replace": "(({lhs} {o} {p}{a}) {z} 0)"
+    },
+    {
+      "match": "\\((?P<q>@IDENT@)(?P<a>@PARENS@), \\((?P<lhs>M2C_FIELD\\([^()\\n]*\\)|@IDENT@->@IDENT@|@IDENT@) (?P<o>==|!=|<=|>=|<|>) (?P<u>unset_v0(?:_\\d+)?)\\)\\)",
+      "where": [
+        {
+          "asm_matches": "^jal\\s+{q}\\b[^\\n]*\\n[^\\n]+\\n(?:(?:l[whb]|l[hb]u|lui|addiu?|addu?|move|or)\\s[^\\n]+\\n)?(?:(?:l[whb]|l[hb]u|lui|addiu?|addu?|move|or)\\s[^\\n]+\\n)?(?:beqz|bnez|beqzl|bnezl|bltz|bgez|blez|bgtz|beq|bne|beql|bnel|slt|slti|sltu|sltiu) [^\\n]*\\$v0\\b"
+        }
+      ],
+      "drop_unused": [
+        "u"
+      ],
+      "replace": "({lhs} {o} {q}{a})"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>(?:extern )?)void (?P<g>@SAME:p@)\\(",
+      "companion": true,
+      "replace": "{ext}s32 {g}("
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<ext>(?:extern )?)void (?P<g>@SAME:q@)\\(",
       "companion": true,
       "replace": "{ext}s32 {g}("
     }
