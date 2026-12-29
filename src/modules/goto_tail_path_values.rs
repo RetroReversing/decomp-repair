@@ -553,13 +553,15 @@ fn parse<'a>(source: &'a [char], clean: &'a [char], opening: usize, end: usize) 
 }
 
 /// `if (c) { ..; goto L; } S.. ; K` where `L:` ends what `K` does: `if (c) { .. } else { S.. K }`, the label and the `goto`
-/// gone. `None` unless `L` has nothing of its own to run and there is one `goto` to it, last in an `if` without `else`.
+/// gone (the label stays while another `goto` needs it). Taken for the nearest `goto` before the label that ends an `if`
+/// without `else`.
 fn skip_as_else(source: &[char], name: &[char], label_name: &str) -> Option<Text> {
     let part = view(source, name)?;
     let body = parse(source, &part.clean, part.opening, part.end)?;
     let tree = &body.tree;
     let (label, gotos) = sites(&body, part.opening, part.end, label_name)?;
-    let &[g] = gotos.as_slice() else { return None };
+    let g = *gotos.iter().filter(|&&g| g < label).last()?;
+    let only = gotos.len() == 1;
     let holder = tree.nodes[label].parent;
     if tree.nodes[holder].kind != Kind::Block {
         return None;
@@ -578,7 +580,7 @@ fn skip_as_else(source: &[char], name: &[char], label_name: &str) -> Option<Text
     }
     // `if (c) { ..; goto L; } S..; L: rest`, all in one block: `S..` is the `else`, and nothing is copied
     if holder == outer {
-        return forward_else(source, &body, test, g, label);
+        return forward_else(source, &body, test, g, label, only);
     }
     // the sibling of the `if` that holds the label: everything from the `if` to it is what the `goto` skips
     let mut at = label;
@@ -622,7 +624,8 @@ fn skip_as_else(source: &[char], name: &[char], label_name: &str) -> Option<Text
     };
     let (goto_from, goto_to) = own_line(tree.nodes[g].start, tree.nodes[g].end);
     let (label_from, label_to) = own_line(tree.nodes[label].start, tree.nodes[label].end);
-    let inner: String = edit(&source[first..last], &[(label_from - first, label_to - first, vec![])]).iter().collect();
+    let dropped = if only { vec![(label_from - first, label_to - first, vec![])] } else { vec![] };
+    let inner: String = edit(&source[first..last], &dropped).iter().collect();
     let mut substituted: BTreeSet<String> = BTreeSet::new();
     let goto_edit = match &tail {
         None => (goto_from, goto_to, vec![]),
@@ -632,7 +635,9 @@ fn skip_as_else(source: &[char], name: &[char], label_name: &str) -> Option<Text
                 return None;
             }
             let known: Vec<(String, String)> = used.iter().filter(|w| body.declared.contains(*w)).filter_map(|l| body.reaching(g, l).map(|v| (l.clone(), v))).collect();
-            substituted.extend(known.iter().map(|k| k.0.clone()));
+            if only {
+                substituted.extend(known.iter().map(|k| k.0.clone()));
+            }
             let inner = indent_of(source, tree.nodes[g].start);
             (tree.nodes[g].start, tree.nodes[g].end, cs(&copy(&body, statements, &known, &inner)))
         }
@@ -645,7 +650,7 @@ fn skip_as_else(source: &[char], name: &[char], label_name: &str) -> Option<Text
 }
 
 /// The `goto` at the end of `test`'s arm skips the statements between `test` and the label beside it: they are its `else`.
-fn forward_else(source: &[char], body: &Body, test: usize, g: usize, label: usize) -> Option<Text> {
+fn forward_else(source: &[char], body: &Body, test: usize, g: usize, label: usize, only: bool) -> Option<Text> {
     let tree = &body.tree;
     let outer = tree.nodes[test].parent;
     let (from, to) = (tree.position(test) + 1, tree.position(label));
@@ -660,7 +665,7 @@ fn forward_else(source: &[char], body: &Body, test: usize, g: usize, label: usiz
     let (first, last) = (tree.nodes[skipped[0]].start, tree.nodes[skipped[skipped.len() - 1]].end);
     let inner: String = source[first..last].iter().collect();
     let mut edits = vec![];
-    for id in [g, label] {
+    for id in if only { vec![g, label] } else { vec![g] } {
         let (start, end) = (tree.nodes[id].start, tree.nodes[id].end);
         let line = source[..start].iter().rposition(|&c| c == '\n').map(|p| p + 1).unwrap_or(0);
         let own = source[line..start].iter().all(|c| c.is_whitespace()) && source.get(end) == Some(&'\n');
@@ -1198,6 +1203,14 @@ mod tests {
         assert!(texts(&src.replace("    } else {\n        v = i < 4;\n    }\n", "    }\n")).is_empty());
         let folded = texts(&src).into_iter().find(|c| c.contains("on((i * 8))")).expect("the offset is the counter's product");
         assert!(!folded.contains("j"), "{folded}");
+    }
+
+    #[test]
+    fn several_gotos_that_skip_become_nested_elses() {
+        let src = "void f(s32 k) {\n    s32 v;\n    if (k == 1) {\n        v = 0;\n        goto put;\n    }\n    a();\n    if (k == 2) {\n        v = 0;\n        goto put;\n    }\n    if (k < 4) {\n        v = 1;\nput:\n        g(v);\n    }\n}\n";
+        let c = texts(src).remove(0);
+        assert!(!c.contains("goto") && !c.contains("put:") && c.matches("g(0);").count() == 2 && c.contains("g(1);"), "{c}");
+        assert_eq!((c.matches("a();").count(), c.matches('{').count()), (1, c.matches('}').count()), "{c}");
     }
 
     #[test]
