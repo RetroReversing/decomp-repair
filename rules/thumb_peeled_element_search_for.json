@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "id": "thumb_peeled_element_search_for",
+ "description": "A search over the elements before the outer counter, as m2c drafts it after agbcc has peeled it: `j = s; if (s < i) { if (*first != b[i].k) { do { j = (u16) (j + 1); if (j >= i) { break; } } while (a[j].k != b[i].k); } }`, where `first` is the address of `a[s]` that the loop optimizer moved out of the outer loop. The game wrote `for (j = s; j < i; j++) { if (a[j].k == b[i].k) { break; } }` with a u16 j and no pointer. A 150-instruction list spawner, agbcc and old_agbcc -mthumb-interwork -O2: from the saved best 2830, typed_draft 1431, loop_invariant_key_copy 993, this 590; with the two narrow parameters and the outer loop as a `for` it is 0.",
+ "families": [
+  "thumb_peeled_element_search_for"
+ ],
+ "archs": [
+  "arm"
+ ],
+ "order": 95,
+ "gate": [
+  {
+   "asm_has": [
+    "bcs",
+    "bhs"
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)(?P<j>@IDENT@) = (?:\\(u32\\) )?(?P<s>@IDENT@);\\n[ \\t]*if \\((?:\\([su]32\\) )?(?:(?P=s)|(?P=j)) < (?:\\([su]32\\) )?(?P<i>@IDENT@)\\) \\{\\n[ \\t]*if \\(\\*(?P<first>@IDENT@) != (?P<key>@IDENT@\\[(?P=i)\\]\\.\\w+)\\) \\{\\n[ \\t]*do \\{\\n[ \\t]*(?P=j) = (?:\\(u32\\) )?\\(u16\\) \\((?P=j) \\+ 1\\);\\n[ \\t]*if \\((?P=j) >= (?:\\([su]32\\) )?(?P=i)\\) \\{\\n[ \\t]*break;\\n[ \\t]*\\}\\n[ \\t]*\\} while \\((?P<elem>(?P<t>@IDENT@)\\[(?P=j)\\]\\.\\w+) != (?P=key)\\);\\n[ \\t]*\\}\\n[ \\t]*\\}",
+   "nearest": "^[ \\t]*{first} = (?:\\([su]32\\) )?&{t}\\[(?P<at>@IDENT@)\\];",
+   "where": [
+    {
+     "declared_as": {
+      "group": "j",
+      "type": "u32|s32"
+     }
+    },
+    {
+     "declared_type": {
+      "group": "i",
+      "kind": "integer"
+     }
+    }
+   ],
+   "replace": "{lead}for ({j} = {s}; {j} < {i}; {j}++) {\n{lead}    if ({elem} == {key}) {\n{lead}        break;\n{lead}    }\n{lead}}",
+   "substitute": [
+    {
+     "region": "before",
+     "match": "^(?P<ind>[ \\t]*)[su]32 (?={j};)",
+     "replace": "{ind}u16 "
+    },
+    {
+     "region": "before",
+     "match": "^[ \\t]*{first} = [^;\\n]+;\\n",
+     "replace": ""
+    }
+   ],
+   "drop_unused": [
+    "first"
+   ],
+   "must_vanish": [
+    "first"
+   ]
+  }
+ ],
+ "children": {
+  "all": "thumb_peeled_element_search_for"
+ }
+}
