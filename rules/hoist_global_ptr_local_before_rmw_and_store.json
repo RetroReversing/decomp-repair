@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "hoist_global_ptr_local_before_rmw_and_store",
+  "description": "When two consecutive statements read fields through the same global pointer (`M2C_FIELD(g, T *, off1)`, `M2C_FIELD(g, T *, off2)`), preceded by a field read-modify-write and a constant store, hoist `g` into a block-local `void *__repair_g = g;` declared before the read-modify-write and rewrite both reads to use `__repair_g`. Under KMC GCC 2.7.2 -O2, binding `g` to a local before the read-modify-write schedules `lui`/`lw` of `g` directly after the `lhu` load (in `$a0` instead of `$v1`) rather than after the following stores. Gated on the target assembly loading `lui %hi(g); lw %lo(g)` into one register before an `ori`/`andi`/`xori`/`s[bhw]` instruction (and checking that `g` is a different symbol from the destination/RMW pointers). Case: tarzan `func_80241D8C_code_80240008` (53 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 620 -> 210 alone, and 620 -> 470 -> 410 -> 0 with `m2c_byte_store_full_mask_unsigned` and `swap_m2c_field_zero_after_global_add_store`.",
+  "families": [
+    "hoist_global_ptr_local_before_rmw_and_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<rmw>M2C_FIELD\\((?P<rp>@IDENT@), [su](?:8|16|32) \\*, (?P<roff>0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\([su](?:8|16|32)\\) )?\\(M2C_FIELD\\((?P=rp), [su](?:8|16|32) \\*, (?P=roff)\\) (?:\\||&|\\^) -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?\\);)[ \\t]*\\n(?P=lead)(?P<st>M2C_FIELD\\((?P<sp>@IDENT@), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+)[uU]?;)[ \\t]*\\n(?P=lead)(?P<r1a>M2C_FIELD\\((?P<dp1>@IDENT@), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\([su](?:8|16|32)\\) )?M2C_FIELD\\()(?P<g>@IDENT@)(?P<r1b>, [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\);)[ \\t]*\\n(?P=lead)(?P<r2a>M2C_FIELD\\((?P<dp2>@IDENT@), [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\([su](?:8|16|32)\\) )?M2C_FIELD\\()(?P=g)(?P<r2b>, [su](?:8|16|32) \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "rp",
+              "sp",
+              "dp1",
+              "dp2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lui\\s+(?P<r>\\$\\w+),\\s*%hi\\({g}\\)\\nlw\\s+(?P=r),\\s*%lo\\({g}\\)\\((?P=r)\\)\\n[\\s\\S]{0,160}?(?:ori|andi|xori|s[bhw])\\s+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    void *__repair_g = {g};\n{lead}    {rmw}\n{lead}    {st}\n{lead}    {r1a}__repair_g{r1b}\n{lead}    {r2a}__repair_g{r2b}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_global_ptr_local_before_rmw_and_store"
+  }
+}
