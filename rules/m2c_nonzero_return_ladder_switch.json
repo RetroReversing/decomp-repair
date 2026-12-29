@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_nonzero_return_ladder_switch",
-  "description": "m2c's reading of a two-case `switch` that ends the function, `if (v != A) { if (v != B) { return; } CASE_B } else if (C) { CASE_A }` (or `else { CASE_A }`), written as the `switch` it was, the first case first and the other last: `switch (v) { case A: if (C) { CASE_A } break; case B: CASE_B break; }`. GCC lays the case bodies out in source order and tests the first case with `beqz` (for 0) or `li $v0, A; beq` (for nonzero A), then `li $v0, B; beq` to the last body and a `j` to the epilogue; m2c's nesting gives `bne` round the B body placed first. Only when nothing follows the `if` in the function, so the `return` and the `break` leave alike. Case 1: a 232-instruction N64 transform updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): with the rest of the function written, 640 -> 0 (an `if (v == 0) .. else if (v == K)` chain 720); on m2c's draft no better alone (6220), so the judge decides when it pays. Case 2: Tarzan `updatePlayerAnimScript` (`func_80236B64_code_80232018_BF808`, 83 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): with void indirect self-calls dropped, 1940 -> 210 (`case 7:` / `case 8:`).",
+  "description": "m2c's reading of a two-case `switch` that ends the function, `if (v != A) { if (v != B) { return; } CASE_B } else if (C) { CASE_A }` (or `else { CASE_A }`), written as the `switch` it was, the first case first and the other last: `switch (v) { case A: if (C) { CASE_A } break; case B: CASE_B break; }`. GCC lays the case bodies out in source order and tests the first case with `beqz` (for 0) or `li $v0, A; beq` (for nonzero A), then `li $v0, B; beq` to the last body and a `j` to the epilogue; m2c's nesting gives `bne` round the B body placed first. Only when nothing follows the `if` in the function, so the `return` and the `break` leave alike. Case 1: a 232-instruction N64 transform updater (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): with the rest of the function written, 640 -> 0 (an `if (v == 0) .. else if (v == K)` chain 720); on m2c's draft no better alone (6220), so the judge decides when it pays. Case 2: Tarzan `updatePlayerAnimScript` (`func_80236B64_code_80232018_BF808`, 83 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): with void indirect self-calls dropped, 1940 -> 210 (`case 7:` / `case 8:`). Also handles non-tail nested ladders (emitting `default: return;` so it stays valid inside enclosing branches). Case 3: tarzan `stepTrackFollowerActor` (`func_802421C0_code_80240008`, 141 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `700 -> 0` (exact) chained after `m2c_zero_or_ne_two_case_switch` and `m2c_zero_ne_return_goto_call_switch`.",
   "families": [
     "m2c_nonzero_return_ladder_switch"
   ],
@@ -69,6 +69,23 @@
         }
       ],
       "replace": "{lead}switch ({v}) {\n{lead}case {k1}:{b0}\n{lead}    break;\n{lead}case {k2}:{bk}\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*!=[ \\t]*(?P<k1>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\{\\n(?P<l2>[ \\t]+)if[ \\t]*\\([ \\t]*(?P=v)[ \\t]*!=[ \\t]*(?P<k2>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)[ \\t]*\\)[ \\t]*\\{\\n[ \\t]*return;[ \\t]*\\n(?P=l2)\\}\\n(?P<bk>(?:(?!\\b(?:break|continue)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}[ \\t]*else[ \\t]*\\{\\n(?P<b0>(?:(?!\\b(?:break|continue)\\b|^(?P=lead)\\})[\\s\\S])*)^(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "^beq "
+        },
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k1}:\n{b0}{lead}    break;\n{lead}case {k2}:\n{bk}{lead}    break;\n{lead}default:\n{lead}    return;\n{lead}}"
     }
   ],
   "children": {
