@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "shared_call_argument_into_if_arms",
+  "description": "An argument chosen into a local by an if chain and passed to one call right after it (`.. v = A; if (c) { v = B; } .. f(v);`), written as the call in every arm (`if (c) { f(B); } else { f(A); }`): GCC 2.7.2 does not turn the two arms into branchless arithmetic on the argument. An N64 menu routine; KMC GCC 2.7.2.",
+  "families": [
+    "shared_call_argument_into_if_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "\\}[ \\t]*\\n[ \\t]*(?P<f>[A-Za-z_]\\w*)\\((?P<v>[A-Za-z_]\\w*)\\);",
+      "replace": "}",
+      "companion": true,
+      "required": true
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:v@ = (?P<a>(?:0x[0-9A-Fa-f]+|\\d+));[ \\t]*\\n[ \\t]*if \\((?P<c>[^\\n]*)\\) \\{\\s*@SAME:v@ = (?P<b>(?:0x[0-9A-Fa-f]+|\\d+));\\s*\\}(?!\\s*else)",
+      "replace": "{lead}if ({c}) {\n{lead}    {same:f}({b});\n{lead}} else {\n{lead}    {same:f}({a});\n{lead}}",
+      "required": true
+    },
+    {
+      "match": "(?<=\\{)(?P<sp>\\s*)@SAME:v@ = (?P<d>(?:0x[0-9A-Fa-f]+|\\d+));(?=\\s*\\})",
+      "replace": "{sp}{same:f}({d});"
+    }
+  ],
+  "children": {
+    "all": "shared_call_argument_into_if_arms"
+  }
+}
