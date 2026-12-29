@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "scaled_halfword_load_in_spent_local",
+  "description": "A halfword read scaled inside an expression, `base + (*(s16 *) (p + 8) * 0xC)`, held first in a finished word local: `n = *(s16 *) (p + 8); .. base + (n * 0xC)` takes the register the local had. Nothing else in the statement is a call, so the read passes nothing that could change it. Case: GCC 2.7.2 KMC -O2, six register rows, 30 -> 0.",
+  "families": [
+    "scaled_halfword_load_in_spent_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 302,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>[^;{}&|?=\\n]*?\\([^;{}&|?=\\n]*?)(?P<load>\\*[ \\t]*\\([ \\t]*[su]16[ \\t]*\\*[ \\t]*\\)[ \\t]*@PARENS@)(?P<tail>[ \\t]*\\*[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)\\b[^;{}&|?=\\n]*;)",
+      "spare_local": {
+        "as": "n",
+        "type": "s32|u32|int"
+      },
+      "where": [
+        {
+          "asm_matches": "^lh[u]? "
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{lead}{n} = {load};\n{lead}{head}{n}{tail}"
+    }
+  ],
+  "children": {
+    "all": "scaled_halfword_load_in_spent_local"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "advanced_copy_in_spent_base_pointer",
+  "description": "`t = p + e;` where `p` is not read again is `p += e;` with `t` written `p`: the sum stays in the base's register instead of taking a new one. Both are declared with one pointer type. Case: GCC 2.7.2 KMC -O2, the sum in $v0 for the target's $a0, 70 -> 0.",
+  "families": [
+    "advanced_copy_in_spent_base_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 302,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<p>@IDENT@) \\+ (?P<e>[^;{}\\n]+);",
+      "nearest": "^[ \\t]*(?P<ty>\\w+) \\*{p}(?: = [^;{}\\n]+)?;",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{ty} \\*{t};"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){t}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{p} += {e};"
+    }
+  ],
+  "children": {
+    "all": "advanced_copy_in_spent_base_pointer"
+  }
+}

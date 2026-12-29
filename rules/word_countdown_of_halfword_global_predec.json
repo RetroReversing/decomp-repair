@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "word_countdown_of_halfword_global_predec",
+  "description": "A countdown through a word temporary on a counter loaded from a `u16` global, `{ t = n - 1; n = t; } } while (t & 0xFFFF);` (with or without the wrapper), is a `u16` counter left at `} while (--n != 0);`: the mask otherwise reads the temporary's register. The counter cannot exceed the halfword it was loaded from and only counts down, so the narrower type holds every value. Case: GCC 2.7.2 KMC -O2, one register row.",
+  "families": [
+    "word_countdown_of_halfword_global_predec"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 302,
+  "sites": [
+    {
+      "match": "^(?:[ \\t]*(?:do[ \\t]*)?\\{[ \\t]*\\n)?[ \\t]*(?P<t>@IDENT@) = (?P<n>@IDENT@) - 1;\\n[ \\t]*(?P=n) = (?P=t);\\n(?:[ \\t]*\\}(?: while \\(0\\);)?[ \\t]*\\n)?(?P<end>[ \\t]*)\\} while \\(\\(?(?P=t) & 0xFFFF\\)?(?: != 0)?\\);",
+      "nearest": "^[ \\t]*{n} = (?P<src>D_\\w+);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "src",
+            "type": "u16"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\b(?:s32|u32|int) {n};",
+          "replace": "u16 {n};"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{end}} while (--{n} != 0);"
+    }
+  ],
+  "children": {
+    "all": "word_countdown_of_halfword_global_predec"
+  }
+}

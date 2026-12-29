@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "tested_call_result_in_spent_local",
+  "description": "`if (f(..) != 0)` as `v = f(..); if (v != 0)` through a local the function no longer needs, the one the other arm gave the same call's result: the test then reads that local's register. A word local holds every value; a byte one is offered only where the target masks the result to a byte. Case: GCC 2.7.2 KMC -O2, two register rows, 10 -> 0.",
+  "families": [
+    "tested_call_result_in_spent_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 302,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<call>(?P<f>@IDENT@)\\([^;{}\\n]*\\)) (?P<op>[!=]=) 0\\) \\{",
+      "spare_local": {
+        "as": "n",
+        "type": "s32|u32|int"
+      },
+      "replace": "{lead}{n} = {call};\n{lead}if ({n} {op} 0) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<call>(?P<f>@IDENT@)\\([^;{}\\n]*\\)) (?P<op>[!=]=) 0\\) \\{",
+      "spare_local": {
+        "as": "n",
+        "type": "u8"
+      },
+      "where": [
+        {
+          "asm_matches": "^jal \\w+\\n(?:.*\\n)?(?:.*\\n)?(?:.*\\n)?andi \\$\\w+, \\$\\w+, 0x[Ff][Ff]$"
+        }
+      ],
+      "replace": "{lead}{n} = {call};\n{lead}if ({n} {op} 0) {"
+    }
+  ],
+  "children": {
+    "all": "tested_call_result_in_spent_local"
+  }
+}
