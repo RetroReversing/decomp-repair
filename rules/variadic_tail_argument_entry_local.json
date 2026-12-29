@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "variadic_tail_argument_entry_local",
+  "description": "A varargs function (GCC) that passes its variadic tail to a call, written `&argN + 1` or `__builtin_next_arg(argN)` at the call: take the pointer into a local at the head of the function, `ap = (s32 *) __builtin_next_arg(argN);` (the source's va_start), and pass the local. The target then forms `addiu $a1, $sp, K` before the body's loads and branches, keeps argN in its register and keeps only the variadic registers' home spills; `&argN` also stores argN to its home. In the signature `argN` is the parameter before `...`. SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, a 55-instruction N64 wrapper: 715 -> 200 on the saved best (110 with `&argN + 1` kept in the local), 985 -> 0 once the call's arity and two globals were right.",
+  "families": [
+    "variadic_tail_argument_entry_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?P<last>@IDENT@)\\s*,\\s*\\.\\.\\.\\s*$",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a[23], 0x[8C]\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{last}, ...",
+      "present": true,
+      "required": true
+    },
+    {
+      "match": "(?P<lead>[(,][ \\t]*)(?:\\(\\s*&\\s*@SAME:last@\\s*\\+\\s*1\\s*\\)|&\\s*@SAME:last@\\s*\\+\\s*1\\b|(?:\\(\\s*s32\\s*\\*\\s*\\)\\s*)?__builtin_next_arg\\(\\s*@SAME:last@\\s*\\))(?=\\s*[,)])",
+      "replace": "{lead}va_tail"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)(?P<decl>@INTEGER@[ \\t*]+@IDENT@(?:\\[\\w+\\])?;)\\n\\n",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "[=(]"
+          }
+        }
+      ],
+      "replace": "{lead}{decl}\n{lead}s32 *va_tail;\n\n{lead}va_tail = (s32 *) __builtin_next_arg({same:last});\n"
+    }
+  ],
+  "children": {
+    "all": "variadic_tail_argument_entry_local",
+    "require_all_sites": true
+  }
+}
