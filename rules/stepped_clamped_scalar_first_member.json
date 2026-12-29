@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "stepped_clamped_scalar_first_member",
+  "description": "A global word stepped and then clamped at both ends in place, `G += E; if (G < A) { G = A; } if (G > B) { G = B; }`, where the target builds G's address once and works through it (`lui $a1, %hi(G); addiu $a1, $a1, %lo(G); lw $v1, 0x0($a1); .. sw $v1, 0x0($a1); .. slti ..`) while the function's other reads of G load it straight through `%lo(G)`. The step and the clamps are written on the first member of a one-member record at G's address, `((struct { s32 m0; } *) &G)->m0`: A call right after the clamps that passes G last, `f(h, G);`, reads it the same way. GCC 2.7.2 expands a scalar's own MEM with the symbol in it, but forces a member's address into a register, which cse then shares down the clamps. Declaring G as a record everywhere is not the same: the plain reads later in the function then share one address register too. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, a 765-instruction N64 volume menu: 2375 -> 0 with every other global already typed, as the only edit. `each` offers one global at a time, for a menu whose settings differ.",
+  "families": [
+    "stepped_clamped_scalar_first_member",
+    "stepped_clamped_scalar_first_member_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "bgez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) \\+= (?P<e>[^;{}\\n]+);(?P<s1>\\s*)if \\((?P=g) < (?P<lo>-?\\w+)\\) \\{(?P<s2>\\s*)(?P=g) = (?P=lo);(?P<s3>\\s*)\\}(?P<s4>\\s*)if \\((?P=g) > (?P<hi>\\w+)\\) \\{(?P<s5>\\s*)(?P=g) = (?P=hi);(?P<s6>\\s*)\\}(?P<s7>\\s*)(?P<call>@IDENT@\\([^;{}\\n]*, )(?P=g)\\);",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)\\nlw \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((struct { s32 m0; } *) &{g})->m0 += {e};{s1}if (((struct { s32 m0; } *) &{g})->m0 < {lo}) {{s2}((struct { s32 m0; } *) &{g})->m0 = {lo};{s3}}{s4}if (((struct { s32 m0; } *) &{g})->m0 > {hi}) {{s5}((struct { s32 m0; } *) &{g})->m0 = {hi};{s6}}{s7}{call}((struct { s32 m0; } *) &{g})->m0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@) \\+= (?P<e>[^;{}\\n]+);(?P<s1>\\s*)if \\((?P=g) < (?P<lo>-?\\w+)\\) \\{(?P<s2>\\s*)(?P=g) = (?P=lo);(?P<s3>\\s*)\\}(?P<s4>\\s*)if \\((?P=g) > (?P<hi>\\w+)\\) \\{(?P<s5>\\s*)(?P=g) = (?P=hi);(?P<s6>\\s*)\\}(?!\\s*@IDENT@\\([^;{}\\n]*, (?P=g)\\);)",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\({g}\\)\\naddiu (?P=r), (?P=r), %lo\\({g}\\)\\nlw \\$\\w+, 0x0\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}((struct { s32 m0; } *) &{g})->m0 += {e};{s1}if (((struct { s32 m0; } *) &{g})->m0 < {lo}) {{s2}((struct { s32 m0; } *) &{g})->m0 = {lo};{s3}}{s4}if (((struct { s32 m0; } *) &{g})->m0 > {hi}) {{s5}((struct { s32 m0; } *) &{g})->m0 = {hi};{s6}}"
+    }
+  ],
+  "children": {
+    "all": "stepped_clamped_scalar_first_member",
+    "each": {
+      "family": "stepped_clamped_scalar_first_member_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
