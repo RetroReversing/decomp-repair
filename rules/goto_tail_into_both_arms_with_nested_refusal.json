@@ -11,6 +11,10 @@
   ],
   "sites": [
     {
+      "match": "^(?P<lead0>[ \\t]*)if \\((?P<c>[^\\n]*?) != (?P<v>[^\\n()]+?)\\) \\{[ \\t]*\\n(?P<pre>(?:[^{}]*?\\n)?)(?P<lead>[ \\t]*)if \\((?P<a>[^\\n]*)\\) \\{(?P<x>[^{}]*?\\n)[ \\t]*goto (?P<g1>[A-Za-z_]\\w*);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\(!\\((?P<b>[^\\n]*)\\)\\) \\{\\s*if \\(!\\((?P<d>[^\\n]*)\\)\\) \\{\\s*return (?P<k>[^;{}]+);\\s*\\}\\s*goto (?P=g1);\\s*\\}\\s*(?P=g1):[ \\t]*\\n(?P<tail>[^{}]*?\\n)[ \\t]*return (?P<r>[^;{}]+);\\s*\\}[ \\t]*\\n[ \\t]*return (?P<q>[^;{}]+);(?P<end>\\s*\\}?\\s*)\\Z",
+      "replace": "{lead0}if ({c} == {v}) {\n{lead0}    return {q};\n{lead0}}\n{pre}{lead}if ({a}) {{x}{tail}{lead}    return {r};\n{lead}}\n{lead}if (({b}) || ({d})) {\n{tail}{lead}    return {r};\n{lead}}\n{lead}return {k};{end}"
+    },
+    {
       "match": "^(?P<lead>[ \\t]*)if \\((?P<a>[^\\n]*)\\) \\{(?P<x>[^{}]*?\\n)[ \\t]*goto (?P<g1>[A-Za-z_]\\w*);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\(!\\((?P<b>[^\\n]*)\\)\\) \\{\\s*if \\(!\\((?P<d>[^\\n]*)\\)\\) \\{\\s*return (?P<k>[^;{}]+);\\s*\\}\\s*goto (?P=g1);\\s*\\}\\s*(?P=g1):[ \\t]*\\n(?P<tail>[^{}]*?\\n)[ \\t]*return (?P<r>[^;{}]+);",
       "replace": "{lead}if ({a}) {{x}{tail}{lead}    return {r};\n{lead}}\n{lead}if (({b}) || ({d})) {\n{tail}{lead}    return {r};\n{lead}}\n{lead}return {k};"
     }
