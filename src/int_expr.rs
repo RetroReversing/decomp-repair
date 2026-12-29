@@ -3,8 +3,8 @@
 //!
 //! A name is a group's text read as an integer literal (`16`, `-16`, `0x40`); `hex(name)` reads it as bare hexadecimal
 //! digits, as an address in a symbol's name is written, and `address(name)` is where the symbol it names lies (the
-//! lookup is asked for `address:name`; the rule engine reads it from the target's listing). `+ - * / %`, parentheses, one comparison per clause and `&&`
-//! between clauses. A division that does not come out even has no value, so it never holds and writes nothing.
+//! lookup is asked for `address:name`; the rule engine reads it from the target's listing). `+ - * / %`, `<<` (by 0 to 62, looser than
+//! `+`), parentheses, one comparison per clause and `&&` between clauses. A division that does not come out even has no value, so it never holds and writes nothing.
 
 /// What `name` stands for: the text a group captured.
 pub type Lookup<'a> = dyn Fn(&str) -> Option<String> + 'a;
@@ -76,7 +76,7 @@ impl Parser<'_, '_> {
             return self.primary()?.checked_neg();
         }
         if self.eat("(") {
-            let value = self.sum()?;
+            let value = self.shift()?;
             return self.eat(")").then_some(value);
         }
         let word = self.name();
@@ -137,8 +137,21 @@ impl Parser<'_, '_> {
         }
     }
 
+    fn shift(&mut self) -> Option<i64> {
+        let mut value = self.sum()?;
+        while self.eat("<<") {
+            let by = self.sum()?;
+            value = if self.checking {
+                value
+            } else {
+                value.checked_mul(1_i64.checked_shl(u32::try_from(by).ok().filter(|&b| b < 63)?)?)?
+            };
+        }
+        Some(value)
+    }
+
     fn clause(&mut self) -> Option<bool> {
-        let left = self.sum()?;
+        let left = self.shift()?;
         for (token, test) in [
             ("==", (|a, b| a == b) as fn(i64, i64) -> bool),
             ("!=", |a, b| a != b),
@@ -148,7 +161,7 @@ impl Parser<'_, '_> {
             (">", |a, b| a > b),
         ] {
             if self.eat(token) {
-                return Some(test(left, self.sum()?));
+                return Some(test(left, self.shift()?));
             }
         }
         None
@@ -181,7 +194,7 @@ fn parser<'a, 'b>(text: &'a str, lookup: &'b Lookup<'b>, checking: bool) -> Pars
 /// The value of `expression`, or none when a name is missing or not a number, or a division is uneven.
 pub fn value(expression: &str, lookup: &Lookup) -> Option<i64> {
     let mut p = parser(expression, lookup, false);
-    let value = p.sum()?;
+    let value = p.shift()?;
     p.done().then_some(value)
 }
 
@@ -218,6 +231,15 @@ pub fn names(text: &str, condition: bool) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shifts_are_looser_than_sums() {
+        let groups = |name: &str| (name == "s").then(|| "0x15".to_string());
+        assert_eq!(value("(1 << (32 - s)) - 1", &groups), Some(0x7FF));
+        assert_eq!(value("1 << 2 + 1", &groups), Some(8));
+        assert!(holds("(1 << 3) < 9 && 1 << 3 > 7", &groups));
+        assert_eq!(value("1 << 64", &groups), None);
+    }
 
     fn lookup(name: &str) -> Option<String> {
         let value = match name {

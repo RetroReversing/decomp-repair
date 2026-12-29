@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_bitfield_xor_insert_as_member",
+  "description": "m2c's reading of a bitfield store, `P->F = (((V & MASK) ^ (P->F >> LO)) << S >> HI) ^ P->F;`, written as the store into a `u32 x : W` member of the word, which IDO 5.3 expands to the same instructions with the target's operand order (a 195-instruction N64 function, 5 -> 0). Only where MASK is W ones, S is 32 - W, HI + W + LO is 32 && W is at least 1: then both forms replace bits LO..LO+W of the word with V's low bits && leave the rest.",
+  "families": [
+    "m2c_bitfield_xor_insert_as_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "xor"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<d>[^\\n=;]+?->@IDENT@) = \\(u32\\) \\(\\(\\(u32\\) \\(\\(\\((?P<v>@IDENT@) & (?P<mask>(?:0x[0-9A-Fa-f]+|[0-9]+))\\) \\^ \\((?P=d) >> (?P<lo>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)\\) << (?P<ls>(?:0x[0-9A-Fa-f]+|[0-9]+))\\) >> (?P<rs>(?:0x[0-9A-Fa-f]+|[0-9]+))\\) \\^ (?P=d)\\);",
+      "where": [
+        {
+          "asm_matches": "\\bxor \\$\\w+, \\$\\w+, \\$\\w+",
+          "holds": "mask == (1 << (32 - ls)) - 1 && rs + (32 - ls) + lo == 32 && rs > 0 && lo > 0"
+        }
+      ],
+      "replace": "{l}((struct { u32 bf_hi : {rs}; u32 bf_val : {=32 - ls}; u32 bf_lo : {lo}; } *)&({d}))->bf_val = {v};"
+    }
+  ],
+  "children": {
+    "all": "m2c_bitfield_xor_insert_as_member"
+  }
+}
