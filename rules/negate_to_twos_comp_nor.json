@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "negate_to_twos_comp_nor",
-  "description": "Rewrites `if (cond) { x = -x; }` (and multi-statement `if` bodies starting with `x = -x;`) to `x = ~x + 1;` when the target emits `nor $tmp, $zero, $reg; ...; addiu $reg, $tmp, 1` (allowing scheduler-interleaved instructions between `nor` and `addiu`) instead of `bnel; negu`. On KMC GCC 2.7.2 `-O2`, `x = -x;` emits `bnel $v0, $zero, L; negu $a0, $a0`, whereas `x = ~x + 1;` emits `nor $v0, $zero, $a0; ...; addiu $a0, $v0, 1` (putting `nor` in the delay slot). Cases: tarzan `updatePlayerAnchorInput` (`func_8019F9FC`, 89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `815 -> 315` alone, `500 -> 0` together with `and_not_const_mask_stage_local`; tarzan `func_801F10C0` (41 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `905 -> 440` (`andif_chain_split`) `-> 0` (`negate_to_twos_comp_nor`, with `lbu` + `bnez` scheduled between `nor` and `addiu`).",
+  "description": "Rewrites `if (cond) { x = -x; }` (and multi-statement `if` bodies starting with `x = -x;`) to `x = ~x + 1;` when the target emits `nor $tmp, $zero, $reg; ...; addiu $reg, $tmp, 1` (allowing scheduler-interleaved instructions between `nor` and `addiu`) instead of `bnel; negu`. On KMC GCC 2.7.2 `-O2`, `x = -x;` emits `bnel $v0, $zero, L; negu $a0, $a0`, whereas `x = ~x + 1;` emits `nor $v0, $zero, $a0; ...; addiu $a0, $v0, 1` (putting `nor` in the delay slot). Cases: tarzan `updatePlayerAnchorInput` (`func_8019F9FC`, 89 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `815 -> 315` alone, `500 -> 0` together with `and_not_const_mask_stage_local`; tarzan `func_801F10C0` (41 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `905 -> 440` (`andif_chain_split`) `-> 0` (`negate_to_twos_comp_nor`, with `lbu` + `bnez` scheduled between `nor` and `addiu`); an N64 overlay actor update (246 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `915 -> 15` alone (with 2 of 3 `diff = -diff;` sites preceded by `prevSign = ...;` inside the `if` body, missed by the first two `if`-anchored sites), `0` together with reusing `diff` for the final sine scaling.",
   "families": [
     "negate_to_twos_comp_nor"
   ],
@@ -46,6 +46,21 @@
         }
       ],
       "replace": "{lead}if ({cond}) {\n{lead}    {dst} = ~{dst} + 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*-[ \\t]*(?P=dst)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "nor \\$(?P<tmp>[a-z0-9]+), \\$zero, \\$(?P<reg>[a-z0-9]+)\\n[\\s\\S]{0,160}?addiu \\$(?P=reg), \\$(?P=tmp), (?:0x)?1\\b"
+        }
+      ],
+      "replace": "{lead}{dst} = ~{dst} + 1;"
     }
   ],
   "children": {
