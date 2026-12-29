@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "goto_tail_stepped_counter_reread_after_if",
+  "description": "m2c's copy of a counter and its stepped value, set before a test and again behind a label in the `else` arm (`t = p->n; v = t - 1; if (t <= 0) { A; goto L; } } else { B; L: v = p->n - 1; } p->m = v;`), written as the one statement after both arms: `if (p->n <= 0) { A; } } else { B; } p->m = p->n - 1;`. The temporaries put the value in $v1 where the target keeps it in $v0. Case: a 100-instruction N64 animation stepper (KMC GCC 2.7.2 -G0 -mips3 -O2 -g), 15 -> 0.",
+  "families": [
+    "goto_tail_stepped_counter_reread_after_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "(?P<i>^[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<f>[^;{}=]+?)\\s*;\\s*(?P<r>@IDENT@)\\s*=\\s*(?P=v)\\s*-\\s*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*(?P<op><=|<|==|!=|>=|>)\\s*(?P<c>(?:0x[0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{(?P<arm>[^{}]*?)\\s*\\bgoto\\s+(?P<l>@IDENT@)\\s*;\\s*\\}\\s*\\}\\s*else\\s*\\{(?P<e>(?:(?!\\bgoto\\b)[\\s\\S])*?)\\s*\\b(?P=l)\\s*:\\s*(?P=r)\\s*=\\s*(?P=f)\\s*-\\s*(?P=k)\\s*;\\s*\\}\\s*(?P<d>[^;{}=]+?)\\s*=\\s*(?P=r)\\s*;(?![\\s\\S]*\\b(?P=r)\\b)(?![\\s\\S]*\\b(?P=v)\\b)(?![\\s\\S]*\\b(?P=l)\\b)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto[ \\t]+{l}\\b"
+          }
+        }
+      ],
+      "replace": "{i}if ({f} {op} {c}) {{arm}\n{i}}\n    } else {{e}\n    }\n    {d} = {f} - {k};"
+    }
+  ],
+  "children": {
+    "all": "goto_tail_stepped_counter_reread_after_if"
+  }
+}
