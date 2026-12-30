@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_hoisted_inc_or_predec_guard",
+  "description": "m2c's hoisted increment before an `||` guard whose right-hand side embeds a split decrement via comma expressions, `v = g + 1; if (C || (t = h - 1, h = t, v = g + 1, (t == 0))) { g = v; ... }`, collapsed to `if (C || (--h == 0)) { g++; ... }`, dropping the unused temporaries. On KMC GCC 2.7.2 -O2, the hoisted `v = g + 1` and temporary `t` extend live ranges and swap registers across the guard. Case: tarzan `func_8015FE98_code_8015FE98` (217 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 4710 -> 4210 alone (-500), 505 -> 0 as the final edit.",
+  "families": [
+    "m2c_hoisted_inc_or_predec_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*\\+\\s*1\\s*;[ \\t]*\\n(?P=ind)if\\s*\\((?P<cond>[^\\n|]+)\\|\\|\\s*\\(\\s*(?P<t>@IDENT@)\\s*=\\s*(?P<h>@IDENT@)\\s*-\\s*1\\s*,\\s*(?P=h)\\s*=\\s*(?P=t)\\s*,\\s*(?P=v)\\s*=\\s*(?P=g)\\s*\\+\\s*1\\s*,\\s*\\(\\s*(?P=t)\\s*==\\s*0\\s*\\)\\s*\\)\\s*\\)\\s*\\{[ \\t]*\\n(?P<bind>[ \\t]*)(?P=g)\\s*=\\s*(?P=v)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "h"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "never_read_after": "t"
+        }
+      ],
+      "replace": "{ind}if ({cond}|| (--{h} == 0)) {\n{bind}{g}++;",
+      "drop_unused": [
+        "v",
+        "t"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_hoisted_inc_or_predec_guard"
+  }
+}

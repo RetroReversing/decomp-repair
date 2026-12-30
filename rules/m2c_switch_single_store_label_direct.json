@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_single_store_label_direct",
+  "description": "m2c's `switch` arms that share a single-store join label through a temporary (`v = K1; block_N: G = v; break; ... v = K2; goto block_N;`), rewritten so each arm stores its constant directly and breaks (`G = K; break;`), dropping the temporary when unused. Unlike `switch_label_shared_literal_store_into_arms`, this matches any number of `goto` arms before or after the label block. On KMC GCC 2.7.2 -O2, the shared temporary shifts the jump-table layout and adds redundant branch targets. Case: tarzan `func_8015FE98_code_8015FE98` (217 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 4710 -> 1740 alone (-2970), 3185 -> 505 with the merged fade guard.",
+  "families": [
+    "m2c_switch_single_store_label_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*)\\s*;[ \\t]*\\n[ \\t]*(?P<l>@IDENT@)\\s*:[ \\t]*\\n(?P<sind>[ \\t]*)(?P<dst>@IDENT@)\\s*=\\s*(?P=v)\\s*;[ \\t]*\\n(?P<bind>[ \\t]*)break\\s*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\bswitch\\b"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "dst"
+            ]
+          }
+        }
+      ],
+      "replace": "{sind}{dst} = {k1};\n{bind}break;",
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<v2>@SAME:v@)\\s*=\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*)\\s*;[ \\t]*\\n[ \\t]*goto\\s+@SAME:l@\\s*;",
+      "replace": "{ind}{same:dst} = {k};\n{ind}break;"
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_single_store_label_direct",
+    "require_all_sites": true
+  }
+}
