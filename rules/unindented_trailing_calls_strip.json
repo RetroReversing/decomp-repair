@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "id": "unindented_trailing_calls_strip",
-  "description": "Strip unindented column-0 discarded call statements appended right after an indented closing brace or statement at the very end of a function body (left behind by twin_fit_autopilot / stale fitted calls after a boundary split). In tarzan/func_80216FAC (renamed updateSpitterActor), gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: the saved best (score 1550) had four column-0 calls appended before `}`; dropping them alone yields byte-identical 0. Only where the target's last call is not the last of them (or it makes no call).",
+  "description": "Strip unindented column-0 discarded call statements appended right after an indented closing brace or statement at the very end of a function body (left behind by twin_fit_autopilot / stale fitted calls after a boundary split). In tarzan/func_80216FAC (renamed updateSpitterActor), gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: the saved best (score 1550) had four column-0 calls appended before `}`; dropping them alone yields byte-identical 0. Only where the target's last call is not the last of them (or it makes no call). A line with an assignment is a store, not a stale call, and stays.",
   "families": [
     "unindented_trailing_calls_strip"
   ],
   "order": 70,
   "sites": [
     {
-      "match": "(?m)(?P<prev>^[ \\t]+[^\\n]*[;}][ \\t]*\\n)(?:[ \\t]*\\n)?(?=[\\s\\S]*^(?P<last>[A-Za-z_]\\w*)[ \\t]*\\([^;{}]*\\);[ \\t\\n]*\\}\\s*\\Z)(?P<calls>[A-Za-z_]\\w*[ \\t]*\\([^;{}]*\\);[ \\t]*\\n(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}]*\\);[ \\t]*\\n)?)(?:[ \\t]*\\n)?(?P<end>\\})\\s*\\Z",
+      "match": "(?m)(?P<prev>^[ \\t]+[^\\n]*[;}][ \\t]*\\n)(?:[ \\t]*\\n)?(?=[\\s\\S]*^(?P<last>[A-Za-z_]\\w*)[ \\t]*\\([^;{}=]*\\);[ \\t\\n]*\\}\\s*\\Z)(?P<calls>[A-Za-z_]\\w*[ \\t]*\\([^;{}=]*\\);[ \\t]*\\n(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}=]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}=]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}=]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}=]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}=]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}=]*\\);[ \\t]*\\n)?(?:(?:[ \\t]*\\n)?[A-Za-z_]\\w*[ \\t]*\\([^;{}=]*\\);[ \\t]*\\n)?)(?:[ \\t]*\\n)?(?P<end>\\})\\s*\\Z",
       "replace": "{prev}{end}",
       "where": [
         {

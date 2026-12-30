@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "byte_store_pair_defer_const_add",
-  "description": "Two or three consecutive byte stores whose right-hand sides each add an integer or character constant (`dst[0] = e0 + '0'; dst[1] = e1 + '0'; dst[2] = e2 + '0';` or the `M2C_FIELD` form), staged in a block so all expressions are computed before all `+= K` additions and stores (`{ s32 _stage0 = e0; ... _stage0 += K0; ... dst[0] = _stage0; ... }`). Three-store runs are tried before two-store pairs. On KMC GCC 2.7.2 `-O2`, computing and storing the earlier byte straight away emits `addiu; sb` before the later expression; deferring the constant adds keeps the first scheduler from emitting the store early. Case: tarzan `func_80165F1C_code_80165F1C` (31 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `405 -> 0` from the semantically correct digit-formatting form (the saved best at 20 had bytes 1 and 2 swapped).",
+  "description": "Two or three consecutive byte stores whose right-hand sides each add an integer or character constant (`dst[0] = e0 + '0'; dst[1] = e1 + '0'; dst[2] = e2 + '0';` or the `M2C_FIELD` form), staged in a block so all expressions are computed before all `+= K` additions and stores (`{ s32 _stage0 = e0; ... _stage0 += K0; ... dst[0] = _stage0; ... }`). Three-store runs are tried before two-store pairs. On KMC GCC 2.7.2 `-O2`, computing and storing the earlier byte straight away emits `addiu; sb` before the later expression; deferring the constant adds keeps the first scheduler from emitting the store early. Case: tarzan `func_80165F1C_code_80165F1C` (31 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `405 -> 0` from the semantically correct digit-formatting form (the saved best at 20 had bytes 1 and 2 swapped). No later value may call: the call would move ahead of an earlier store.",
   "families": [
     "byte_store_pair_defer_const_add"
   ],
@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\[(?P<i0>[^\\];{}]+)\\] = (?P<e0>[^;{}]+?) \\+ (?P<k0>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n\\s*(?P=dst)\\[(?P<i1>[^\\];{}]+)\\] = (?P<e1>[^;{}]+?) \\+ (?P<k1>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n\\s*(?P=dst)\\[(?P<i2>[^\\];{}]+)\\] = (?P<e2>[^;{}]+?) \\+ (?P<k2>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);",
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\[(?P<i0>[^\\];{}]+)\\] = (?P<e0>[^;{}]+?) \\+ (?P<k0>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n\\s*(?P=dst)\\[(?P<i1>[^\\];{}]+)\\] = (?P<e1>(?:(?!\\w\\((?<!FIELD\\())[^;{}])+?) \\+ (?P<k1>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n\\s*(?P=dst)\\[(?P<i2>[^\\];{}]+)\\] = (?P<e2>(?:(?!\\w\\((?<!FIELD\\())[^;{}])+?) \\+ (?P<k2>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);",
       "literals": true,
       "where": [
         {
@@ -55,7 +55,7 @@
       "replace": "{lead}{\n{lead}    s32 _stage0 = {e0:strip};\n{lead}    s32 _stage1 = {e1:strip};\n{lead}    s32 _stage2 = {e2:strip};\n{lead}    _stage0 += {k0};\n{lead}    _stage1 += {k1};\n{lead}    _stage2 += {k2};\n{lead}    {dst}[{i0}] = _stage0;\n{lead}    {dst}[{i1}] = _stage1;\n{lead}    {dst}[{i2}] = _stage2;\n{lead}}"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>@IDENT@), (?P<ty>[su]8 \\*), (?P<i0>[^);{}]+)\\) = \\((?P<cty>[su]8)\\) \\((?P<e0>[^;{}]+?) \\+ (?P<k0>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n\\s*M2C_FIELD\\((?P=dst), (?P=ty), (?P<i1>[^);{}]+)\\) = \\((?P=cty)\\) \\((?P<e1>[^;{}]+?) \\+ (?P<k1>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n\\s*M2C_FIELD\\((?P=dst), (?P=ty), (?P<i2>[^);{}]+)\\) = \\((?P=cty)\\) \\((?P<e2>[^;{}]+?) \\+ (?P<k2>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);",
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>@IDENT@), (?P<ty>[su]8 \\*), (?P<i0>[^);{}]+)\\) = \\((?P<cty>[su]8)\\) \\((?P<e0>[^;{}]+?) \\+ (?P<k0>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n\\s*M2C_FIELD\\((?P=dst), (?P=ty), (?P<i1>[^);{}]+)\\) = \\((?P=cty)\\) \\((?P<e1>(?:(?!\\w\\((?<!FIELD\\())[^;{}])+?) \\+ (?P<k1>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n\\s*M2C_FIELD\\((?P=dst), (?P=ty), (?P<i2>[^);{}]+)\\) = \\((?P=cty)\\) \\((?P<e2>(?:(?!\\w\\((?<!FIELD\\())[^;{}])+?) \\+ (?P<k2>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);",
       "literals": true,
       "where": [
         {
@@ -91,7 +91,7 @@
       "replace": "{lead}{\n{lead}    s32 _stage0 = {e0:strip};\n{lead}    s32 _stage1 = {e1:strip};\n{lead}    s32 _stage2 = {e2:strip};\n{lead}    _stage0 += {k0};\n{lead}    _stage1 += {k1};\n{lead}    _stage2 += {k2};\n{lead}    M2C_FIELD({dst}, {ty}, {i0}) = ({cty}) _stage0;\n{lead}    M2C_FIELD({dst}, {ty}, {i1}) = ({cty}) _stage1;\n{lead}    M2C_FIELD({dst}, {ty}, {i2}) = ({cty}) _stage2;\n{lead}}"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\[(?P<i1>[^\\];{}]+)\\] = (?P<e1>[^;{}]+?) \\+ (?P<k1>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n\\s*(?P=dst)\\[(?P<i2>[^\\];{}]+)\\] = (?P<e2>[^;{}]+?) \\+ (?P<k2>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);",
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)\\[(?P<i1>[^\\];{}]+)\\] = (?P<e1>(?:(?!\\w\\((?<!FIELD\\())[^;{}])+?) \\+ (?P<k1>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n\\s*(?P=dst)\\[(?P<i2>[^\\];{}]+)\\] = (?P<e2>(?:(?!\\w\\((?<!FIELD\\())[^;{}])+?) \\+ (?P<k2>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+);",
       "literals": true,
       "where": [
         {
@@ -124,7 +124,7 @@
       "replace": "{lead}{\n{lead}    s32 _stage0 = {e1:strip};\n{lead}    s32 _stage1 = {e2:strip};\n{lead}    _stage0 += {k1};\n{lead}    _stage1 += {k2};\n{lead}    {dst}[{i1}] = _stage0;\n{lead}    {dst}[{i2}] = _stage1;\n{lead}}"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>@IDENT@), (?P<ty>[su]8 \\*), (?P<i1>[^);{}]+)\\) = \\((?P<cty>[su]8)\\) \\((?P<e1>[^;{}]+?) \\+ (?P<k1>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n\\s*M2C_FIELD\\((?P=dst), (?P=ty), (?P<i2>[^);{}]+)\\) = \\((?P=cty)\\) \\((?P<e2>[^;{}]+?) \\+ (?P<k2>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);",
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\((?P<dst>@IDENT@), (?P<ty>[su]8 \\*), (?P<i1>[^);{}]+)\\) = \\((?P<cty>[su]8)\\) \\((?P<e1>(?:(?!\\w\\((?<!FIELD\\())[^;{}])+?) \\+ (?P<k1>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);[ \\t]*\\n\\s*M2C_FIELD\\((?P=dst), (?P=ty), (?P<i2>[^);{}]+)\\) = \\((?P=cty)\\) \\((?P<e2>(?:(?!\\w\\((?<!FIELD\\())[^;{}])+?) \\+ (?P<k2>'[^'\\n]+'|0x[0-9A-Fa-f]+|\\d+)\\);",
       "literals": true,
       "where": [
         {

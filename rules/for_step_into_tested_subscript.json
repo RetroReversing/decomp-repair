@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "for_step_into_tested_subscript",
-  "description": "A `for (j = I; C; j++)` whose whole body is one `if` testing `a[j]` (and nothing else naming `j`), written as `j = I; while (C) { if (a[j++]...) { ... } }`: the step then sits before the test, so GCC 2.7.2 places the induction variables' increments (and the giv steps loop.c inserts before them) in the loop's first block, where the target has them (a KMC GCC 2.7.2 -O2 scan loop over a 0x68-byte record array, 180 -> 0).",
+  "description": "A `for (j = I; C; j++)` whose whole body is one `if` testing `a[j]` (and nothing else naming `j`), written as `j = I; while (C) { if (a[j++]...) { ... } }`: the step then sits before the test, so GCC 2.7.2 places the induction variables' increments (and the giv steps loop.c inserts before them) in the loop's first block, where the target has them (a KMC GCC 2.7.2 -O2 scan loop over a 0x68-byte record array, 180 -> 0). No `break` or `goto` leaves the loop: the counter has already stepped.",
   "families": [
     "for_step_into_tested_subscript",
     "for_step_into_tested_subscript_one"
@@ -18,6 +18,18 @@
           "declared_type": {
             "group": "v",
             "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
           }
         }
       ],

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "extern_u16_postinc_sign_test",
+  "description": "Rewrites a global halfword incremented inside a short-circuit comma expression and tested on bit 15 (`extern u16 g; ... (g += 1, !(g & 0x8000))`) as the signed post-increment test it came from (`extern s16 g; ... (g++ >= 0)`), when MIPS target code loads with `lhu`, adds 1 into another register, shifts the pre-increment value left 16, and branches on the sign (`bltz`/`bgez`, optionally with `lui` in between). Direct counterpart to `extern_u16_postdec_sign_test`. Case: tarzan `func_802339E4_code_80232008` (106 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 5638 -> 4672 alone, 4590 -> 3640 with `m2c_s16_cast_lt_postinc_branch`.",
+  "families": [
+    "extern_u16_postinc_sign_test"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "(?P<g>@IDENT@)[ \\t]*\\+=[ \\t]*1[ \\t]*,[ \\t]*![ \\t]*\\([ \\t]*(?P=g)[ \\t]*&[ \\t]*0x8000[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), %lo\\([^)]+\\)\\([^)]+\\)\\naddiu \\$\\w+, (?P=r), (?:0x1|1)\\nsll (?P=r), (?P=r), 16\\n(?:lui [^\\n]+\\n)?b(?:gez|ltz) (?P=r),"
+        }
+      ],
+      "replace": "{g}++ >= 0"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<dlead>[ \\t]*extern[ \\t]+)u16(?P<dtail>[ \\t]+@SAME:g@[ \\t]*;)",
+      "replace": "{dlead}s16{dtail}"
+    }
+  ],
+  "children": {
+    "all": "extern_u16_postinc_sign_test",
+    "require_all_sites": true
+  }
+}

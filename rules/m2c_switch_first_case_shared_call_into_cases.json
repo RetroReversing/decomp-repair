@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_first_case_shared_call_into_cases",
+  "description": "m2c's reading of a switch whose cases each call the same function with a different constant argument: cross-jumping hoists the call under a label inside the first case (`case K1: v = C1; block_N: f(v, ...); break; case K2: v = C2; goto block_N;`). Writing the call directly in every case with its constant argument (`f(C1, ...); break;`) prevents GCC 2.7.2 jump optimization from merging equal-argument cases before cross-jumping, preserving the original jump table layout and order. Case: tarzan `func_80242F5C_code_80240000_122360` (371 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): raw m2c draft `6201 -> 4921` alone, leave-one-out from exact match `1440 -> 0`.",
+  "families": [
+    "m2c_switch_first_case_shared_call_into_cases"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<c1>-?(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*);[ \\t]*\\n[ \\t]*(?P<L>@IDENT@):[ \\t]*\\n[ \\t]*(?P<f>@IDENT@)\\((?P=v)(?P<rest>(?:, [^;{}]*)?)\\);(?P<nl>\\s*)break;",
+      "replace": "{lead}{f}({c1}{rest});{nl}break;",
+      "required": true,
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "L"
+      ]
+    },
+    {
+      "match": "(?P<lead2>[ \\t]*)(?P<set>@SAME:v@)[ \\t]*=[ \\t]*(?P<c>-?(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*);(?P<nl2>\\s*)goto[ \\t]+@SAME:L@;",
+      "replace": "{lead2}{same:f}({c}{same:rest});{nl2}break;",
+      "required": true,
+      "must_vanish": [
+        "set"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_first_case_shared_call_into_cases"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "branch_slot_shift_copies_narrow_argument",
-  "description": "m2c names the copies of a sign extension that GCC put in branch delay slots: `T = x << 0x10;` in arm after arm and at the join's label, then one `T >> 0x10` as a call's argument. They are one conversion of the `s16` argument at the call: pass `x`, drop T. Only the shift by 16 of one local whose every mention is one of these. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2), six copies: 7736 -> 6235, and the arms can then be read as a `switch`. The one read may be a subscript too, `&arr[T >> 0x10]`: an N64 mission briefing screen (615 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 8100 -> 6913 once typed_draft has written the subscript.",
+  "description": "m2c names the copies of a sign extension that GCC put in branch delay slots: `T = x << 0x10;` in arm after arm and at the join's label, then one `T >> 0x10` as a call's argument. They are one conversion of the `s16` argument at the call: pass `x`, drop T. Only the shift by 16 of one local whose every mention is one of these. Case: a 259-instruction N64 function (SN GCC 2.8.1 -G0 -mips3 -O2), six copies: 7736 -> 6235, and the arms can then be read as a `switch`. The one read may be a subscript too, `&arr[T >> 0x10]`: an N64 mission briefing screen (615 instructions, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 8100 -> 6913 once typed_draft has written the subscript. Only a local of the draft: a store to a global stays.",
   "families": [
     "branch_slot_shift_copies_narrow_argument"
   ],
@@ -11,7 +11,7 @@
   "order": 61,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):\\s*\\n[ \\t]*(?P<t>@IDENT@) = (?P<x>@IDENT@) << (?:0x10|16);",
+      "match": "^(?P<lead>[ \\t]*)(?P<l>@IDENT@):\\s*\\n[ \\t]*(?P<t>(?:var|temp)_\\w+) = (?P<x>@IDENT@) << (?:0x10|16);",
       "replace": "{lead}{l}: ;",
       "where": [
         {
@@ -32,7 +32,7 @@
       ]
     },
     {
-      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<x>@IDENT@) << (?:0x10|16);[ \\t]*\\n",
+      "match": "^[ \\t]*(?P<t>(?:var|temp)_\\w+) = (?P<x>@IDENT@) << (?:0x10|16);[ \\t]*\\n",
       "replace": "",
       "where": [
         {

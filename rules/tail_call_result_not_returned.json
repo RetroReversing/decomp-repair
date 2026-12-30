@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "tail_call_result_not_returned",
-  "description": "The last statement `return f(..);` of a 32-bit integer function with earlier returns, as a plain `f(..);`: the body falls off its end after the call, so the result is never copied to and from the shared return register (SN GCC 2.8.1).",
+  "description": "The last statement `return f(..);` of a 32-bit integer function with earlier returns, as a plain `f(..);`: the body falls off its end after the call, so the result is never copied to and from the shared return register (SN GCC 2.8.1). Only where the target calls that very function (`jal`): a macro or a builtin read (`M2C_FIELD`, `abs`) leaves no value in `$v0`, and dropping its return loses it.",
   "families": [
     "tail_call_result_not_returned"
   ],
@@ -11,12 +11,15 @@
   "order": 66,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<call>@IDENT@\\s*@PARENS@)\\s*;(?P<end>\\s*\\}?\\s*)(?![\\s\\S])",
+      "match": "^(?P<lead>[ \\t]*)return\\s+(?P<call>(?P<f>@IDENT@)\\s*@PARENS@)\\s*;(?P<end>\\s*\\}?\\s*)(?![\\s\\S])",
       "where": [
         {
           "body_before": {
             "has": "\\breturn\\b"
           }
+        },
+        {
+          "asm_matches": "^jal {f}$"
         }
       ],
       "replace": "{lead}{call};{end}"

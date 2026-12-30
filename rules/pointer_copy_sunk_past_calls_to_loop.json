@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "pointer_copy_sunk_past_calls_to_loop",
-  "description": "A draft's copy of a parameter (`p = arg0;`) written at the head, before a run of call statements, moved down past all of them to the loop set-up that follows, the calls reading the source instead. GCC then keeps the parameter and the walked copy in the target's saved registers instead of the other way round. copy_sink_after_call moves past one call and leaves earlier reads on the copy. A GBA serial sender, camelot-gcc -O2 -mthumb -mthumb-interwork: 50 -> 0.",
+  "description": "A draft's copy of a parameter (`p = arg0;`) written at the head, before a run of call statements, moved down past all of them to the loop set-up that follows, the calls reading the source instead. GCC then keeps the parameter and the walked copy in the target's saved registers instead of the other way round. copy_sink_after_call moves past one call and leaves earlier reads on the copy. A GBA serial sender, camelot-gcc -O2 -mthumb -mthumb-interwork: 50 -> 0. Only a copy between locals whose addresses are not taken: a call may read or write anything else.",
   "families": [
     "pointer_copy_sunk_past_calls_to_loop"
   ],
@@ -10,7 +10,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<ws>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<p>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<calls>[ \\t]*@IDENT@[ \\t]*\\([^{}&=]*?\\)[ \\t]*;[ \\t]*\\n)(?=(?:[ \\t]*@IDENT@[ \\t]*=[^;{}\\n]*;[ \\t]*\\n)?[ \\t]*(?:if|while|for|do)\\b)",
+      "match": "^(?P<ws>[ \\t]*)(?P<v>(?:arg[0-9]+|(?:var|temp)_\\w+|[a-z][0-9a-z]{0,5}))[ \\t]*=[ \\t]*(?P<p>(?:arg[0-9]+|(?:var|temp)_\\w+|[a-z][0-9a-z]{0,5}))[ \\t]*;[ \\t]*\\n(?P<calls>[ \\t]*@IDENT@[ \\t]*\\([^{}&=]*?\\)[ \\t]*;[ \\t]*\\n)(?=(?:[ \\t]*@IDENT@[ \\t]*=[^;{}\\n]*;[ \\t]*\\n)?[ \\t]*(?:if|while|for|do)\\b)",
       "where": [
         {
           "group_differs": {
@@ -18,6 +18,11 @@
             "from": [
               "p"
             ]
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&[ \\t]*(?:{v}|{p})\\b"
           }
         }
       ],

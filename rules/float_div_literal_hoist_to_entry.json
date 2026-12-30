@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_div_literal_hoist_to_entry",
-  "description": "Hoists a float parameter-by-literal quotient `(arg / K)` out of a later product store (`dst = (arg / K) * scale;`) into a local `f32 __q = arg / K;` at function entry when the MIPS target executes `div.s` before its first `jal`. On KMC GCC 2.7.2 -O2 -g, computing `arg2 / 30.0f` inline emits `mtc1 $a2, $f22` before the first call and defers `div.s` until after `func_80012B70`, whereas hoisting it into `f32 step; step = arg2 / 30.0f;` at entry places `div.s` at the top of the function and saves the result in `$f22`. Case: a 58-instruction N64 mover setup (rainbow-six func_80030C94, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), `802 -> 12` from `cand_e.c` (final `12 -> 0` is an unused `Vec3f` local sizing the frame from `0x30` to `0x40`).",
+  "description": "Hoists a float parameter-by-literal quotient `(arg / K)` out of a later product store (`dst = (arg / K) * scale;`) into a local `f32 __q = arg / K;` at function entry when the MIPS target executes `div.s` before its first `jal`. On KMC GCC 2.7.2 -O2 -g, computing `arg2 / 30.0f` inline emits `mtc1 $a2, $f22` before the first call and defers `div.s` until after `func_80012B70`, whereas hoisting it into `f32 step; step = arg2 / 30.0f;` at entry places `div.s` at the top of the function and saves the result in `$f22`. Case: a 58-instruction N64 mover setup (rainbow-six func_80030C94, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -g), `802 -> 12` from `cand_e.c` (final `12 -> 0` is an unused `Vec3f` local sizing the frame from `0x30` to `0x40`). Only of a parameter nothing writes.",
   "families": [
     "float_div_literal_hoist_to_entry"
   ],
@@ -19,11 +19,16 @@
   ],
   "sites": [
     {
-      "match": "(?P<open>\\n\\n[ \\t]*)(?P<mid>[\\s\\S]*?)\\((?P<num>@IDENT@)[ \\t]*/[ \\t]*(?P<den>\\d+(?:\\.\\d*)?[fF]?)\\)[ \\t]*\\*",
+      "match": "(?P<open>\\n\\n[ \\t]*)(?P<mid>[\\s\\S]*?)\\((?P<num>arg[0-9]+)[ \\t]*/[ \\t]*(?P<den>\\d+(?:\\.\\d*)?[fF]?)\\)[ \\t]*\\*",
       "declare": "f32 __q_{num};",
       "where": [
         {
           "asm_matches": "^div\\.s \\$f\\w+, \\$f\\w+, \\$f\\w+\\n[\\s\\S]*?^jal "
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{num}[ \\t]*(?:=(?!=)|[-+*/]=|\\+\\+|--)|&[ \\t]*{num}\\b"
+          }
         }
       ],
       "replace": "{open}__q_{num} = {num} / {den};\n    {mid}__q_{num} *"

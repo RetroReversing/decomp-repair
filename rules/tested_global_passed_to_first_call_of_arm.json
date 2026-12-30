@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "tested_global_passed_to_first_call_of_arm",
+  "families": [
+    "tested_global_passed_to_first_call_of_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "description": "`if (G != 0) { f(); ..` as `if (G != 0) { f(G); ..`: the source passed the tested global on, so GCC keeps it in $a0 from the test to the call (`lbu $a0; beqz $a0; jal f`) where a bare test takes $v0. A `void f(void);` in the file becomes `void f();`. Taken only when the target loads G into $a0, branches on $a0 and reaches `jal f` with $a0 not written on the way, so the argument is what the register already holds. The statements between the brace and the call are plain stores that do not name G. Case: an N64 game's sound starter (KMC GCC 2.7.2 -O2), 15 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bif[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{)(?P<pre>[^{}()*>\\[\\]]{0,160}?\\n[ \\t]*)(?P<f>@IDENT@)\\(\\);",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "{g}"
+          }
+        },
+        {
+          "asm_matches": "^l(?:w|hu?|bu?) \\$a0, %lo\\({g}\\)\\(\\$\\w+\\)(?:(?! \\$a0,|\\nj|\\nb)[\\s\\S]){0,100}?\\nbeqz \\$a0, \\S+(?:(?! \\$a0,|\\nj|\\nb)[\\s\\S]){0,100}?(?:(?! \\$a0,|\\nj|\\nb)[\\s\\S]){0,100}?\\njal {f}\\n(?![^\\n]* \\$a0,)"
+        }
+      ],
+      "replace": "{head}{pre}{f}({g});"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*(?:extern[ \\t]+)?void[ \\t]+)(?P<n>@SAME:f@)[ \\t]*\\([ \\t]*void[ \\t]*\\)[ \\t]*;",
+      "companion": true,
+      "replace": "{lead}{n}();"
+    }
+  ],
+  "children": {
+    "all": "tested_global_passed_to_first_call_of_arm"
+  }
+}
