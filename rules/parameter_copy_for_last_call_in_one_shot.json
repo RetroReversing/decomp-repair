@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "parameter_copy_for_last_call_in_one_shot",
+  "families": [
+    "parameter_copy_for_last_call_in_one_shot"
+  ],
+  "description": "A pointer parameter whose value the target copies twice, the second copy into a saved register that only the last call adds its constant to: a local takes the parameter and the last call reads it, the body from the initialised local on standing in a one-shot do block. The parameter is never set or taken the address of, and the body has no break or continue.",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<vt>[us](?:8|16|32))[ \\t]+(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;{}\\n]+);[ \\t]*\\n(?P<body>\\s*if[ \\t]*@PARENS@[ \\t]*\\{@BODY@\\}\\s*)(?P<f>@IDENT@)\\((?P<pre>[^;{}]*,[ \\t]*)(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;(?=\\s*\\}\\s*(?![\\s\\S]))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<pt>(?:u8|s8|char) \\*)"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "(?<![\\w.>]){p}[ \\t]+[*]*{p}\\b|(?<![\\w.>]){p}[ \\t]*(?:[-+|^&]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|(?<!&)&)[ \\t]*{p}\\b|(?:u8|s8|char)[ \\t]*\\*[ \\t]*{p}[ \\t]*;"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "asm_matches": "^addu (?P<t>\\$\\w+), \\$a[0-3], \\$zero\\n[\\s\\S]*?^addu (?P<s>\\$s[0-7]), (?P=t), \\$zero\\n[\\s\\S]*?^addiu \\$a[0-3], (?P=s), {k}$"
+        }
+      ],
+      "declare": "{type_of:pt}__copy_{p};",
+      "replace": "{lead}{vt} {v};\n{lead}do {\n{lead}__copy_{p} = {p};\n{lead}{v} = {init};\n{body}{f}({pre}__copy_{p} + {k});\n{lead}} while (0);"
+    },
+    {
+      "in": "signature",
+      "present": true,
+      "required": true,
+      "match": "(?P<all>(?<![\\w.>])@SAME:p@(?![\\w\\[(]))",
+      "replace": "{all}"
+    }
+  ],
+  "children": {
+    "all": "parameter_copy_for_last_call_in_one_shot"
+  }
+}
