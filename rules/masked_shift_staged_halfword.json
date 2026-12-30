@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "masked_shift_staged_halfword",
+  "description": "Three masked fields moved into place in one expression each (`r = (color & 0xF800) >> 8;` and the same for g and b), written as the three masks and then a compound shift of each (`r = color & 0xF800; ... r >>= 8;`), the unsigned word locals halfwords. GCC 2.7's combine knows the bits of a value set whole in the same block and turns a later `(u8) ~r` into `xori r, 0xFF`; staged in a halfword, it keeps `nor` and `andi 0xFF`. Interleaving each mask with its shift does not.",
+  "families": [
+    "masked_shift_staged_halfword"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "nor",
+        "not"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u32|unsigned int|unsigned long)(?P<gap>[ \\t]+)(?P<var>@IDENT@)[ \\t]*;(?=[^{}]*\\n[ \\t]*(?P=var)[ \\t]*=[ \\t]*\\([ \\t]*@IDENT@[ \\t]*&[ \\t]*0[xX][0-9A-Fa-f]{1,4}[ \\t]*\\)[ \\t]*(?:>>|<<)[ \\t]*\\d+[ \\t]*;)",
+      "replace": "{lead}u16{gap}{var};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=[^\\s])(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<afrom>@IDENT@)[ \\t]*&[ \\t]*(?P<amask>0[xX][0-9A-Fa-f]{1,4})[ \\t]*\\)[ \\t]*(?P<aop>>>|<<)[ \\t]*(?P<an>\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<bfrom>@IDENT@)[ \\t]*&[ \\t]*(?P<bmask>0[xX][0-9A-Fa-f]{1,4})[ \\t]*\\)[ \\t]*(?P<bop>>>|<<)[ \\t]*(?P<bn>\\d+)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<cfrom>@IDENT@)[ \\t]*&[ \\t]*(?P<cmask>0[xX][0-9A-Fa-f]{1,4})[ \\t]*\\)[ \\t]*(?P<cop>>>|<<)[ \\t]*(?P<cn>\\d+)[ \\t]*;(?=[^{}]*~[ \\t]*(?P=a)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "afrom",
+            "from": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{a} = {afrom} & {amask};\n{lead}{b} = {bfrom} & {bmask};\n{lead}{c} = {cfrom} & {cmask};\n{lead}{a} {aop}= {an};\n{lead}{b} {bop}= {bn};\n{lead}{c} {cop}= {cn};"
+    }
+  ],
+  "children": {
+    "all": "masked_shift_staged_halfword"
+  }
+}
