@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "cached_global_list_rows_reread_while",
-  "description": "A pass over a global pointer's list, `t = G.field; i = 0; if (*t > 0) { do { i += 1; x = *(t + i); .. } while (i < *G.field); }` with the field read at its byte offset (`M2C_FIELD(&G, T **, k)`): the elements are read through the pointer as it stands, not through a copy of its first value, the field is a word of `G` declared as an array of pointers (`G[k / 4]`), and the loop is the `while` it was rotated from. Only when the target loads the field again after a call inside the loop, the copy and G are named nowhere else and the body has no break or continue. KMC GCC 2.7.2 -O2 keeps a cached copy in a saved register; rereading uses the one the loop's test loaded. Case: a 34-instruction N64 object update pass (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 308 -> 0.",
+  "description": "A pass over a global pointer's list, `t = G.field; i = 0; if (*t > 0) { do { i += 1; x = *(t + i); .. } while (i < *G.field); }` with the field read at its byte offset (`M2C_FIELD(&G, T **, k)`): the elements are read through the pointer as it stands, not through a copy of its first value, the field is a word of `G` declared as an array of pointers (`G[k / 4]`), and the loop is the `while` it was rotated from. Only when the target loads the field again after a call inside the loop and reads the element through that register itself (a caller-saved one, not a copy kept from the first load), the copy and G are named nowhere else and the body has no break or continue. KMC GCC 2.7.2 -O2 keeps a cached copy in a saved register; rereading uses the one the loop's test loaded. Case: a 34-instruction N64 object update pass (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 308 -> 0.",
   "families": [
     "cached_global_list_rows_reread_while"
   ],
@@ -33,7 +33,7 @@
           }
         },
         {
-          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\((?P<s>[^)]*)\\)\\((?P=r)\\)\\n[\\s\\S]*?^jalr? [^\\n]*\\n[\\s\\S]*?^lw (?P=r), %lo\\((?P=s)\\)\\((?P=r)\\)$"
+          "asm_matches": "^lw (?P<r>\\$(?:v[01]|a[0-3]|t[0-9])), %lo\\((?P<s>[^)]*)\\)\\((?P=r)\\)\\n[\\s\\S]*?^addu (?P<d>\\$\\w+), (?:(?!\\$zero)\\$\\w+, (?P=r)|(?P=r), (?!\\$zero)\\$\\w+)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?lw \\$\\w+, (?:0x)?0\\((?P=d)\\)\\n[\\s\\S]*?^jalr? [^\\n]*\\n[\\s\\S]*?^lw (?P=r), %lo\\((?P=s)\\)\\((?P=r)\\)$"
         }
       ],
       "replace": "{gap1}{lead}{i} = 0;\n{gap2}{lead}while ({i} < *{g}[{=hex(k) / 4}]) {\n{lead}    {i} += 1;\n{lead}    {x} = *({g}[{=hex(k) / 4}] + {i});\n{body}{lead}}",
