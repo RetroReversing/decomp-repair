@@ -2897,6 +2897,14 @@ fn a_constant_bound_goes_through_a_local_where_the_target_loads_it() {
     assert!(run("n->m4C <= 0x1FA5", asm).is_empty());
 }
 
+/// The split needs the cast's whole operand and one term to take away.
+#[test]
+fn a_float_cast_minus_one_term_is_split() {
+    let run = |line: &str| applied("split_f32_cast_sub_assign", &format!("void f(void) {{\n    f32 v;\n\n    {line}\n}}\n"), "cvt.s.d $f0, $f2\nsub.s $f0, $f0, $f4\n");
+    assert!(run("v = (f32) ((f64) a + D_1) - b;")[0].1.contains("v = ((f64) a + D_1);\n    v -= b;"));
+    assert!(run("v = (f32) ((f64) a + D_1) - b + c;").is_empty());
+}
+
 /// A rule that makes two statements of `x = y;`, whatever stands around it.
 fn twice(source: &str) -> Vec<(String, String)> {
     let rule = r#"{"schema": 1, "id": "twice", "families": ["twice"],

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "split_f32_cast_sub_assign",
-  "description": "Split `var = (f32)(expr) - rhs;` into `var = expr;` followed by `var -= rhs;` so the intermediate float rounding stays in `var`'s register.",
+  "description": "Split `var = (f32)(expr) - rhs;` into `var = expr;` followed by `var -= rhs;` so the intermediate float rounding stays in `var`'s register. Only a parenthesised minuend and a single subtrahend into an f32 local: a longer tail was split wrong or left a parenthesis open.",
   "families": [
     "split_f32_cast_sub_assign"
   ],
@@ -23,12 +23,18 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*\\((?P<expr>[^;\\n]+)\\)\\s*-\\s*(?P<rhs>[^;\\n]+);",
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*\\(\\s*(?:f32|float)\\s*\\)\\s*(?P<expr>@PARENS@)\\s*-\\s*(?P<rhs>(?:@IDENT@|@PARENS@|D_[0-9A-Fa-f]+))\\s*;",
       "where": [
         {
           "group_lacks": {
             "group": "rhs",
             "word": "{lhs}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "lhs",
+            "type": "(?:f32|float)"
           }
         }
       ],
