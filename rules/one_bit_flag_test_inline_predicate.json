@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "one_bit_flag_test_inline_predicate",
+  "description": "A one-bit flag test, `v = (E & 0x4000000) != 0;` and `if (!(F & 0x4000000)) {`, asked through one `static inline s32 flag_is_set(s32 flags, s32 mask) { return (flags & mask) != 0; }`. Written in place GCC 2.7.2 folds a single-bit test to a shift and `andi 1`; inlined, the mask is a parameter and the target's `lui; and; sltu $v, $zero, $v` stays. Every test of a function goes together. Case: a 361-instruction N64 function (KMC GCC 2.7.2 -O2 -mips3).",
+  "families": [
+    "one_bit_flag_test_inline_predicate"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "(?P<h>\\b[A-Za-z_]\\w* = )\\((?P<e>[^;{}()&|]+) & (?P<k>0x[1248]0*|[1248])\\) != 0;",
+      "replace": "{h}flag_is_set({e}, {k});"
+    },
+    {
+      "match": "\\bif \\(!\\((?P<e2>[^;{}()&|]+) & (?P<k2>0x[1248]0*|[1248])\\)\\)",
+      "companion": true,
+      "replace": "if (!flag_is_set({e2}, {k2}))"
+    }
+  ],
+  "children": {
+    "all": "one_bit_flag_test_inline_predicate"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "sltu"
+      ]
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\bflag_is_set\\s*\\(",
+    "text": "static inline s32 flag_is_set(s32 flags, s32 mask) { return (flags & mask) != 0; }\n"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "float_literal_limit_through_local",
+  "description": "A float tested against a literal, `if (p->dist[i] > 19600.0f) {`, with the literal set in a local first, `limit = 19600.0f; if (p->dist[i] > limit) {`. GCC 2.7.2 loads the value and then the constant when the literal is the comparison's operand; the target sets the constant first and loads the value after it (`lui $at; mtc1 $at, $f0; sll; addu; lwc1 $f2; c.lt.s`). Case: a 972-instruction N64 car drawing function (KMC GCC 2.7.2 -O2 -mips3), its last step; an inline predicate and a cast changed nothing or were worse.",
+  "families": [
+    "float_literal_limit_through_local",
+    "float_literal_limit_through_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<a>[^;{}()&|<>=]*?(?:->|\\.|\\[)(?:[^;{}()&|<>=]|->)*?) (?P<o>[<>]=?) (?P<k>\\d+\\.\\d*f)\\) \\{",
+      "replace": "{l}float_limit = {k};\n{l}if ({a} {o} float_limit) {",
+      "declare": "f32 float_limit;"
+    }
+  ],
+  "children": {
+    "all": "float_literal_limit_through_local",
+    "each": {
+      "family": "float_literal_limit_through_local_one",
+      "when_sites_over": 1,
+      "max": 12
+    }
+  },
+  "gate": [
+    {
+      "asm_has": [
+        "c.lt.s",
+        "c.le.s"
+      ]
+    }
+  ]
+}

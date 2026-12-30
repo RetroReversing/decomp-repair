@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "else_arm_pointer_own_local",
+  "description": "A record pointer that both arms of an `if` set for themselves, `if (c) { .. p = &T[i]; .. } else { p = &T[k]; .. }`, declared again in the else arm: `} else { R *p = &T[k]; .. }`. With one local for both arms the address is built in scratch registers and moved at the end; with a local of the arm, GCC 2.7.2 builds the address in the saved register itself (`sll $s0, $v0, 3; subu $s0, $s0, $v0; ..`). Case: a 1685-instruction N64 event dispatcher (KMC GCC 2.7.2 -O2 -mips3).",
+  "families": [
+    "else_arm_pointer_own_local",
+    "else_arm_pointer_own_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "(?P<h>\\} else \\{\\s*)(?P<p>@IDENT@) = (?P<e>&[A-Za-z_]\\w*\\[[^;{}]+\\]);\\n",
+      "replace": "{h}{type_of:t}{p} = {e};\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<t>[A-Za-z_]\\w* \\*)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "(?<![\\w.>]){p} = &"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "else_arm_pointer_own_local",
+    "each": {
+      "family": "else_arm_pointer_own_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

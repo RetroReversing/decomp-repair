@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "table_offset_pointer_before_zero_continue",
+  "description": "A pointer made from a table's offset after the test that skips an empty one, `if (o[i] == 0) { continue; } p = (T *) (base + o[i]);`, set before the test: `p = (T *) (base + o[i]); if (o[i] == 0) { continue; }`. The target computes the sum in the branch's delay slot either way; only the registers of the offset and of the base differ. Case: a 1685-instruction N64 event dispatcher (KMC GCC 2.7.2 -O2 -mips3), its last step.",
+  "families": [
+    "table_offset_pointer_before_zero_continue"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<e>[^;{}()]+) == 0\\) \\{\\s*continue;\\s*\\}\\n[ \\t]*(?P<p>@IDENT@) = (?P<a>[^;{}]*?\\+ )(?P=e)(?P<z>\\)*);",
+      "replace": "{l}{p} = {a}{e}{z};\n{l}if ({e} == 0) {\n{l}    continue;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "table_offset_pointer_before_zero_continue"
+  }
+}
