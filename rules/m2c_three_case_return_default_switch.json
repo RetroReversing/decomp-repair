@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "m2c_three_case_return_default_switch",
+  "description": "m2c's GCC compare tree for a three-case `switch` whose cases each return one constant `R` and whose `default` returns a different constant `D`, with distinct arm bodies: `if (v != B) { if (v < LIM) { if (v != A) { return D; } AB return R; } if (v != C) { return D; } CB return R; } BB return R;`. Written back as `switch (v) { case A: AB return R; case B: BB return R; case C: CB return R; default: return D; }` (returning `R` directly in each arm rather than `break;` before a shared `return R;`, matching KMC GCC 2.7.2's layout). `return_arm_compare_tree_switch` requires `D == R`; `m2c_three_case_guarded_shared_body_return_switch` requires one shared body behind a `goto` label. Case: tarzan `func_802352F8_code_80232008` (73 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `3235 -> 1935` directly on the untouched m2c draft; `3235 -> 2750 -> 1600 -> 0` chained with `m2c_fnptr_passed_itself` and `drop_duplicate_trailing_return` (or `3235 -> 3235 -> 2750 -> 0` with `drop_duplicate_trailing_return` first).",
+  "families": [
+    "m2c_three_case_return_default_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) != (?P<b>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) < (?P<lim>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*if \\((?P=v) != (?P<a>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P<d>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*\\}(?P<ab>@BODY@)\\breturn (?P<r>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\s*\\}\\s*if \\((?P=v) != (?P<c>(?:0[xX][0-9A-Fa-f]+|\\d+))\\) \\{\\s*return (?P=d);\\s*\\}(?P<cb>@BODY@)\\breturn (?P=r);\\s*\\}[ \\t]*\\n(?P<bb>(?:(?!^(?P=lead)return\\b|^(?!(?P=lead))[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?[ \\t]?\\}|\\bcase\\b|\\bbreak\\b)[\\s\\S])*?)^(?P=lead)return (?P=r);",
+      "where": [
+        {
+          "group_compares": {
+            "group": "lim",
+            "op": ">",
+            "than": "a"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "lim",
+            "op": ">",
+            "than": "b"
+          }
+        },
+        {
+          "group_compares": {
+            "group": "c",
+            "op": ">=",
+            "than": "lim"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "r"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "ab",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "cb",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "bb",
+            "word": "break"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:{ab}    return {r};\n{lead}case {b}:\n{bb}{lead}    return {r};\n{lead}case {c}:{cb}    return {r};\n{lead}default:\n{lead}    return {d};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_three_case_return_default_switch"
+  }
+}

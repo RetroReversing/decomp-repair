@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "outer_if_guard_return_to_else",
-  "description": "A void function whose outer `if` block contains an inner early-return guard followed by statements (`if (A) { ... if (B) { S; return; } REST } TAIL`), where the target assembly shows an outer branch and an inner `j` landing on the same non-epilogue label (followed by work such as a call rather than `lw $ra` / `jr $ra`). Rewrites the inner guard into `if (B) { S; } else { REST }` so both arms fall through past the outer `if` to `TAIL`, matching the target's jump instead of returning early. `tail_guard_else` only handles blocks at the very end of the function with no `TAIL`. Case: a 31-instruction N64 overlay function (`tarzan` `func_8019EB84`, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 150 -> 0.",
+  "description": "A void function whose outer `if` block contains an inner early-return guard followed by statements (`if (A) { ... if (B) { S; return; } REST } TAIL`), where the arm ends with a call or a global's store and the target assembly shows an outer branch and, right after that call or store, a `j` landing on the same non-epilogue label (followed by work such as a call rather than `lw $ra` / `jr $ra`). Rewrites the inner guard into `if (B) { S; } else { REST }` so both arms fall through past the outer `if` to `TAIL`, matching the target's jump instead of returning early. `tail_guard_else` only handles blocks at the very end of the function with no `TAIL`. Case: a 31-instruction N64 overlay function (`tarzan` `func_8019EB84`, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 150 -> 0.",
   "families": [
     "outer_if_guard_return_to_else"
   ],
@@ -19,7 +19,7 @@
     },
     {
       "required": true,
-      "match": "^(?P<outer>[ \\t]*)if[ \\t]*\\((?P<oc>[^\\n;{}]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<pre>[^{}]*?)^(?P<ind>[ \\t]+)if[ \\t]*\\((?P<ic>[^\\n;{}]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<arm>[^{}]*?)[ \\t]*return[ \\t]*;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P<rest>(?![ \\t]*else\\b)[^{}]+?)(?P=outer)\\}[ \\t]*\\n(?P<tail>(?P=outer)[^\\s{}])",
+      "match": "^(?P<outer>[ \\t]*)if[ \\t]*\\((?P<oc>[^\\n;{}]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<pre>[^{}]*?)^(?P<ind>[ \\t]+)if[ \\t]*\\((?P<ic>[^\\n;{}]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<arm>[^{}]*?\\b(?:(?P<last>@IDENT@)[ \\t]*\\([^;{}]*\\)|(?P<g>@IDENT@)[ \\t]*=(?!=)[^;{}]*)[ \\t]*;[ \\t]*\\n)[ \\t]*return[ \\t]*;[ \\t]*\\n(?P=ind)\\}[ \\t]*\\n(?P<rest>(?![ \\t]*else\\b)[^{}]+?)(?P=outer)\\}[ \\t]*\\n(?P<tail>(?P=outer)[^\\s{}])",
       "where": [
         {
           "group_lacks": {
@@ -40,7 +40,7 @@
           }
         },
         {
-          "asm_matches": "^b(?:eq|ne)z?l? \\$\\w+, (?:\\$\\w+, )?(?P<lbl>\\.L\\w+)\\n[\\s\\S]*?^j (?P=lbl)\\n[^\\n]+\\n[\\s\\S]*?^(?P=lbl):\\n(?!lw \\$ra|ld \\$ra|jr \\$ra|addiu \\$sp)\\w"
+          "asm_matches": "^b(?:eq|ne)z?l? \\$\\w+, (?:\\$\\w+, )?(?P<lbl>\\.L\\w+)\\n[\\s\\S]*?^(?:jal {last}\\n[^\\n]*\\n(?:(?![bj.])[^\\n]*\\n)?(?:(?![bj.])[^\\n]*\\n)?(?:(?![bj.])[^\\n]*\\n)?j (?P=lbl)\\n[^\\n]+\\n|s[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\nj (?P=lbl)\\n[^\\n]+\\n|j (?P=lbl)\\ns[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n)[\\s\\S]*?^(?P=lbl):\\n(?!lw \\$ra|ld \\$ra|jr \\$ra|addiu \\$sp)\\w"
         }
       ],
       "replace": "{outer}if ({oc}) {\n{pre}{ind}if ({ic}) {\n{arm}{ind}} else {\n{rest}{ind}}\n{outer}}\n{tail}"

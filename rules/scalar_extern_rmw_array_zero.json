@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "scalar_extern_rmw_array_zero",
+  "families": [
+    "scalar_extern_rmw_array_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "description": "When a MIPS target builds an extern word scalar's address into a register (`lui $r, %hi(g); addiu $r, $r, %lo(g);`) and reuses it for a read-modify-write (`lw ... ($r)` and `sw ... ($r)`) instead of `%hi`/`%lo` load and store pairs, declares it as an unsized array (`extern T g[];`) and subscripts it as `g[0]`. Distinct from `scalar_extern_addr_hoisted_as_array` (which requires `D_XXXXXXXX`, a `$sN` register, an immediately adjacent load, and `&g`) and `scalar_extern_read_as_unsized_array` (which only fires after `->field =` stores). On KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, `score[0] %= 100;` keeps the base address in `$a1` across `lw`/`sw` and schedules the frame prologue above the divide. Case: tarzan `func_80165BF0_code_80165BF0` (105 insns): `1130 -> 505` (with `BonusTableView` offset view: `625 -> 0`).",
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*extern[ \\t]+)(?P<ty>(?:unsigned[ \\t]+int|signed[ \\t]+int|s32|u32|int))[ \\t]+(?P<g>@IDENT@)[ \\t]*;",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "lui[ \\t]+(?P<r>\\$\\w+),[ \\t]*%hi\\({g}\\)\\n[ \\t]*addiu[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*%lo\\({g}\\)(?:(?!\\n(?:j|jal|b)\\b)[\\s\\S])*?\\nlw[ \\t]+\\$\\w+,[ \\t]*(?:0x0|0)?\\((?P=r)\\)(?:(?!\\n(?:j|jal|b)\\b)[\\s\\S])*?\\nsw[ \\t]+\\$\\w+,[ \\t]*(?:0x0|0)?\\((?P=r)\\)"
+        }
+      ],
+      "replace": "{lead}{ty} {g}[];"
+    },
+    {
+      "in": "body",
+      "match": "(?<![\\w.&>])(?P<val>@SAME:g@)\\b(?![ \\t]*\\[)",
+      "replace": "{val}[0]"
+    }
+  ],
+  "children": {
+    "all": "scalar_extern_rmw_array_zero",
+    "require_all_sites": true
+  }
+}
