@@ -221,6 +221,66 @@ fn arm_level(source: &[char], clean: &[char], part: &View) -> Option<Text> {
     if edits.is_empty() { None } else { Some(edit(source, &edits)) }
 }
 
+/// A switch arm's label whose statements end in a `return`, written out at every `goto` to it (1798627448-cb32: three
+/// labels, each a `goto` to the next, the last one returning). A `return` leaves from anywhere, so each path runs what it
+/// ran; a `goto` that is the whole body of an `if` gets braces.
+fn return_level(source: &[char], clean: &[char], part: &View) -> Option<Text> {
+    let mut edits: Vec<Edit> = vec![];
+    let region = slice(clean, part.opening, part.end);
+    let run_re = re(r"[^{}]*?\breturn\b[^;{}]*;");
+    let bad = re_m(&format!(r"\bgoto\b|\b(?:case|default|break|continue)\b|(?:^|;)\s*{IDENT}\s*:(?!:)"));
+    let shadow = re(&format!(r"\{{\s*(?:s8|u8|s16|u16|s32|u32|s64|u64|f32|f64|int|char|short|long|float|double)\b[\s*]*({IDENT})"));
+    for label in labels(clean, part) {
+        let (ls, le) = span(&label, 0);
+        let name = group(clean, &label, 1);
+        if is_keyword(name) || switch_opener(clean, part, ls).is_none() {
+            continue;
+        }
+        let Some(run) = run_re.match_at(clean, le) else { continue };
+        let run_end = run[1].unwrap();
+        let text = slice(clean, le, run_end);
+        if bad.search(text, 0).is_some() {
+            continue;
+        }
+        // a block's own local of the same name would be read in place of the one the tail reads
+        let body = slice(clean, part.opening + 1, part.end);
+        if finditer(&shadow, body, 0, body.len()).iter().any(|m| re(&format!(r"\b{}\b", string(group(body, m, 1)))).search(text, 0).is_some()) {
+            continue;
+        }
+        let statements = super::csource::strip(slice(source, le, run_end)).to_vec();
+        for g in finditer(&goto_named(&string(&escape(name))), region, 0, region.len()) {
+            let (start, end) = (part.opening + g[0].unwrap(), part.opening + g[1].unwrap());
+            let before = super::pattern_repairs::rstrip(slice(clean, part.opening, start));
+            let mut copy = statements.clone();
+            if !matches!(before.last(), Some('{' | '}' | ';' | ':')) {
+                copy.insert(0, ' ');
+                copy.insert(0, '{');
+                copy.extend([' ', '}']);
+            }
+            edits.push((start, end, copy));
+        }
+        edits.push((ls, le, vec![' ']));
+    }
+    if edits.is_empty() { None } else { Some(edit(source, &edits)) }
+}
+
+/// [`return_level`] until no label is left for it, at most `MAX_CHAIN` times. Only where that takes two passes, a label
+/// that reached its `return` through another: a lone returning tail is on too many drafts to try on the text alone.
+fn return_tails(source: &[char], name: &[char]) -> Option<Text> {
+    let mut current = source.to_vec();
+    let mut passes = 0;
+    for _ in 0..MAX_CHAIN {
+        let Some(part) = view(&current, name) else { break };
+        let Some(next) = return_level(&current, &part.clean, &part) else { break };
+        if next.len() > source.len() * 3 {
+            break;
+        }
+        current = next;
+        passes += 1;
+    }
+    (passes > 1).then_some(current)
+}
+
 fn single_variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, ()> {
     let Some(part) = view(source, name) else { return Ok(vec![]) };
     let clean = &part.clean;
@@ -289,7 +349,7 @@ fn single_variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>
 pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, ()> {
     let mut results = single_variants(source, name)?;
     if results.is_empty() {
-        return Ok(results);
+        return Ok(return_tails(source, name).map(|t| (FAMILY.to_string(), t)).into_iter().collect());
     }
     let mut current = results[0].1.clone();
     let mut seen: Vec<Text> = vec![source.to_vec()];
@@ -303,7 +363,11 @@ pub fn variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>, (
         seen.push(current.clone());
     }
     if current != results[0].1 {
-        results.push((FAMILY.to_string(), current));
+        results.push((FAMILY.to_string(), current.clone()));
+    }
+    // the returning tails on top of the chain, which leaves them
+    if let Some(returned) = return_tails(&current, name) {
+        results.push((FAMILY.to_string(), returned));
     }
     let _ = slice_from;
     Ok(results)
@@ -317,5 +381,28 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(()) => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts(src: &str) -> Vec<String> {
+        variants(&super::super::cs(src), &super::super::cs("f")).unwrap().iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn chained_tails_that_return_are_written_out() {
+        let src = "void f(s32 k) {\n    s32 a;\n    switch (k) {\n    case 0:\n        a = 1;\nlast:\n        g(a);\n        return;\n    case 1:\nmid:\n        a = 2;\n        goto last;\n    case 2:\n        if (h()) goto mid;\n        h();\n        break;\n    case 3:\n        goto mid;\n    }\n    d();\n}\n";
+        let c = texts(src).pop().expect("a child");
+        assert!(!c.contains("goto") && !c.contains("last:") && !c.contains("mid:"), "{c}");
+        assert_eq!((c.matches("g(a);").count(), c.matches("a = 2;").count(), c.matches("d();").count()), (4, 3, 1), "{c}");
+        assert!(c.contains("if (h()) { a = 2;\n        g(a);\n        return; }"), "{c}");
+        let left = |s: String| return_tails(&super::super::cs(&s), &super::super::cs("f")).is_none_or(|t| t.iter().collect::<String>().contains("goto last"));
+        // a `break` in the tail would mean something else elsewhere
+        assert!(left(src.replace("g(a);\n        return;", "break;\n        return;")));
+        // a nested block's own `a` would be read instead
+        assert!(left(src.replace("        h();\n        break;", "        { s32 a; h(); }\n        break;")));
     }
 }
