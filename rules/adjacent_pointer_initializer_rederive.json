@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "adjacent_pointer_initializer_rederive",
+  "description": "Two adjacent same-type pointer local initializers, T *chain = state.items; T *cursor = chain + 1;, proposed with the second initializer independently reading state.items + 1. Keep the first local and every later use unchanged. Restricted to a plain explicitly defined typedef-struct member and plain extern record in the supplied C, preceding source declarations without volatile/union or preprocessor directives, no prior use/shadow of the captured names, no visible address-taking of those variables in the function and no loop/goto/inline-assembly placement. An IDO 7.1 -O2 -mips1 N64 entity-radius search improved 140 to 0 by this source-shape change alone. This proposes C for exact judging; it is not a general refactoring or a proof about unknown header macros, aliases or effective qualifiers. The judge must accept the generated child before any application. The type/layout reconstruction preceding the isolated source pair is not part of this rule.",
+  "families": [
+    "adjacent_pointer_initializer_rederive"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<first>(?P<kind>@IDENT@)[ \\t]*\\*[ \\t]*(?P<copy>@IDENT@)[ \\t]*=[ \\t]*(?P<root>@IDENT@)\\.(?P<member>@IDENT@);)(?P<gap>\\s*)(?P<second>(?P=kind)[ \\t]*\\*[ \\t]*(?P<cursor>@IDENT@)[ \\t]*=[ \\t]*)(?P=copy)[ \\t]*\\+[ \\t]*1;",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "group_differs": {
+            "group": "copy",
+            "from": [
+              "root",
+              "cursor"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "cursor",
+            "from": [
+              "root"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "copy",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "cursor",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "not_volatile": "root"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:{root}|{copy}|{cursor})\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&\\s*\\(*\\s*(?:{root}|{copy}|{cursor})\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "^[ \\t]*#|\\b(?:goto|asm|__asm|__asm__)\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{first}{gap}{second}{root}.{member} + 1;",
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<context>\\A(?![\\s\\S]*^[ \\t]*#)(?![\\s\\S]*\\b(?:volatile|union)\\b)[\\s\\S]*?\\btypedef\\s+struct(?:\\s+@IDENT@)?\\s*\\{[^{}]*?(?<=[;{])\\s*@SAME:kind@\\s*\\*\\s*@SAME:member@\\s*;[^{}]*\\}\\s*(?P<owner>@IDENT@)\\s*;[\\s\\S]*?\\bextern\\s+(?P=owner)\\s+@SAME:root@\\s*;[\\s\\S]*\\Z)",
+      "replace": "{context}",
+      "required": true,
+      "present": true
+    },
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<parameters>(?![\\s\\S]*\\b@SAME:root@\\b)[^()]+)\\Z",
+      "replace": "{parameters}",
+      "required": true,
+      "present": true
+    }
+  ],
+  "children": {
+    "all": "adjacent_pointer_initializer_rederive"
+  }
+}
