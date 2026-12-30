@@ -37,6 +37,8 @@ const COUNTED: &str = "parked_flag_counted_for";
 /// A longer tail is a second copy of the function, not a cross-jumped one.
 const MAX_TAIL: usize = 14;
 const MAX_GOTOS: usize = 12;
+/// One label of a state machine gathers a `goto` from nearly every arm (15 in a 280-instruction save screen).
+const MAX_SITES: usize = 24;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "goto_tail_path_values",
@@ -549,8 +551,8 @@ fn tail_of(body: &Body, label: usize) -> Option<(Vec<usize>, Leave)> {
     for &s in &tree.nodes[parent].children[tree.position(label) + 1..] {
         let node = &tree.nodes[s];
         match node.kind {
-            Kind::Label => continue,
-            Kind::Case => break,
+            // a label or a `case` the tail falls through changes nothing it runs
+            Kind::Label | Kind::Case => continue,
             _ => {}
         }
         let text = tree.text(s);
@@ -817,7 +819,7 @@ fn sites(body: &Body, opening: usize, end: usize, label_name: &str) -> Option<(u
     let gotos: Vec<usize> = (1..tree.nodes.len()).filter(|&i| tree.nodes[i].kind == Kind::Goto && jump.match_at(&cs(&tree.text(i)), 0).is_some()).collect();
     // every mention of the label is one of these (`&&label` or a goto in a macro would be left behind)
     let all = finditer(&re(&format!(r"\b{label_name}\b")), tree.clean, opening, end).len();
-    (!gotos.is_empty() && gotos.len() <= MAX_GOTOS && all == gotos.len() + 1).then_some((label, gotos))
+    (!gotos.is_empty() && gotos.len() <= MAX_SITES && all == gotos.len() + 1).then_some((label, gotos))
 }
 
 /// The function with `label`'s tail written at every `goto` to it and at the label itself.
@@ -861,7 +863,7 @@ fn write_back(source: &[char], name: &[char], label_name: &str, need_value: bool
     // where the tail stands: its own values, up to the first label other gotos still reach
     let known = values(label);
     let parent = tree.nodes[label].parent;
-    let first_other = tree.nodes[parent].children[tree.position(label) + 1..].iter().copied().find(|&c| tree.nodes[c].kind == Kind::Label);
+    let first_other = tree.nodes[parent].children[tree.position(label) + 1..].iter().copied().find(|&c| matches!(tree.nodes[c].kind, Kind::Label | Kind::Case));
     let here: Vec<usize> = statements.iter().copied().filter(|&s| first_other.is_none_or(|l| tree.nodes[s].start < tree.nodes[l].start)).collect();
     substituted.extend(known.iter().map(|k| k.0.clone()));
     let label_start = tree.nodes[label].start;
@@ -881,11 +883,31 @@ fn write_back(source: &[char], name: &[char], label_name: &str, need_value: bool
     // a tail that takes no value into any copy is plain duplication, which cross-jumping leaves no sign of: without this
     // the module offered a child on a fifth of all saved drafts
     let lone_return = statements.len() == 1 && matches!(leave, Leave::Return);
-    if substituted.is_empty() && (need_value || !lone_return) {
+    if substituted.is_empty() && (need_value || !lone_return) && !parked(&body, &statements, &gotos) {
         return None;
     }
     let out = edit(source, &edits);
     Some(drop_dead(&out, name, &substituted))
+}
+
+/// A tail that begins by storing a join local in a global, reached only by `goto`s that each follow an assignment to that
+/// local: m2c's `v = K; goto L; .. L: G = v;` where the values are not constants on every path. The copies give each arm
+/// its own store, which the compiler merges again with the value in the jump's delay slot.
+fn parked(body: &Body, statements: &[usize], gotos: &[usize]) -> bool {
+    let tree = &body.tree;
+    let Some(&first) = statements.first() else { return false };
+    let text = cs(&tree.text(first));
+    let Some(m) = re(&format!(r"^({IDENT})\s*=(?!=)\s*({IDENT})\s*;$")).match_at(&text, 0) else { return false };
+    let group = |i: usize| -> String { text[m[2 * i].unwrap()..m[2 * i + 1].unwrap()].iter().collect() };
+    let (global, local) = (group(1), group(2));
+    !body.declared.contains(&global)
+        && body.declared.contains(&local)
+        && gotos.iter().all(|&g| {
+            let parent = tree.nodes[g].parent;
+            tree.nodes[parent].kind == Kind::Block
+                && tree.position(g) > 0
+                && writes(&tree.text(tree.nodes[parent].children[tree.position(g) - 1]), &local)
+        })
 }
 
 /// Constant assignments to a local nothing reads any more go, and its declaration with them.
@@ -1302,6 +1324,16 @@ mod tests {
     #[test]
     fn a_tail_that_gets_no_value_is_not_copied() {
         assert!(texts("void f(s32 a) {\n    if (a != 0) {\n        goto shared;\n    }\n    g();\nshared:\n    h(a);\n}\n").iter().all(|t| t.matches("h(a)").count() < 2));
+    }
+
+    #[test]
+    fn a_parked_store_is_copied_through_the_case_it_falls_into() {
+        let src = "u8 f(s32 k, s32 r) {\n    u8 s;\n    u8 v;\n    switch (k) {\n    case 0:\n        v = g(0);\nL:\n        State = v;\n    default:\n        s = r;\n        break;\n    case 1:\n        v = g(1);\n        goto L;\n    }\n    return s;\n}\n";
+        let c = texts(src).remove(0);
+        assert!(!c.contains("goto") && c.matches("State = v;").count() == 2 && c.matches("s = r;").count() == 2, "{c}");
+        // the same tail storing through a local's member is no parked store, and nothing says to copy it
+        let member = src.replace("State = v;", "p->state = v;");
+        assert!(texts(&member).iter().all(|t| t.matches("p->state = v;").count() < 2));
     }
 
     #[test]
