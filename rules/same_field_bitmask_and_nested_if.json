@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "same_field_bitmask_and_nested_if",
+  "description": "Split a single `if` joining two bitwise-mask tests on the same lvalue with `&&` (`if (!(x & M1) && (x & M2)) { ... }` or `if (((x & M1) == C) && (x & M2)) { ... }`, with or without outer parentheses around the first test) into nested `if` statements (`if (!(x & M1)) { if (x & M2) { ... } }`). On KMC GCC 2.7.2 (`-O2`), joining both tests with `&&` folds them into a single `and` against `M1 | M2` (`ori $v0, $v0, M2; and; bne`), whereas nested `if`s emit separate `and`/`bnez`/`andi`/`beqz` tests matching the target. Guarded on the target having `and` followed by `bnez`/`beqz`/`bne`/`beq` and an `andi` targeting the same register check. Case: tarzan `func_80204964` (621 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): outer check reverted 605 -> 0, inner check reverted 625 -> 0, both reverted 1230 -> 0.",
+  "families": [
+    "same_field_bitmask_and_nested_if",
+    "same_field_bitmask_and_nested_if_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 69,
+  "gate": [
+    {
+      "asm_has": [
+        "and",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\(!\\((?P<lhs>[^;&|\\n()]+?) & (?P<m1>0x[0-9A-Fa-f]+|[0-9]+)\\) && \\((?P=lhs) & (?P<m2>0x[0-9A-Fa-f]+|[0-9]+)\\)\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^and[ \\t]+\\$[a-z0-9]+, \\$[a-z0-9]+, \\$[a-z0-9]+\\nb(?:ne|eq)z[ \\t]+\\$[a-z0-9]+, [^\\n]+\\nandi[ \\t]+\\$[a-z0-9]+, \\$[a-z0-9]+, "
+        }
+      ],
+      "replace": "{lead}if (!({lhs} & {m1})) {\n{lead}    if ({lhs} & {m2}) {{body}\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\(\\(\\((?P<lhs>[^;&|\\n()]+?) & (?P<m1>0x[0-9A-Fa-f]+|[0-9]+)\\) == (?P<val>0x[0-9A-Fa-f]+|[0-9]+)\\) && \\((?P=lhs) & (?P<m2>0x[0-9A-Fa-f]+|[0-9]+)\\)\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^and[ \\t]+\\$[a-z0-9]+, \\$[a-z0-9]+, \\$[a-z0-9]+\\nb(?:ne|eq)[ \\t]+\\$[a-z0-9]+, \\$[a-z0-9]+, [^\\n]+\\nandi[ \\t]+\\$[a-z0-9]+, \\$[a-z0-9]+, "
+        }
+      ],
+      "replace": "{lead}if (({lhs} & {m1}) == {val}) {\n{lead}    if ({lhs} & {m2}) {{body}\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if \\(\\((?P<lhs>[^;&|\\n()]+?) & (?P<m1>0x[0-9A-Fa-f]+|[0-9]+)\\) == (?P<val>0x[0-9A-Fa-f]+|[0-9]+) && \\((?P=lhs) & (?P<m2>0x[0-9A-Fa-f]+|[0-9]+)\\)\\) \\{(?P<body>@BODY@)\\n(?P=lead)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "asm_matches": "^and[ \\t]+\\$[a-z0-9]+, \\$[a-z0-9]+, \\$[a-z0-9]+\\nb(?:ne|eq)[ \\t]+\\$[a-z0-9]+, \\$[a-z0-9]+, [^\\n]+\\nandi[ \\t]+\\$[a-z0-9]+, \\$[a-z0-9]+, "
+        }
+      ],
+      "replace": "{lead}if (({lhs} & {m1}) == {val}) {\n{lead}    if ({lhs} & {m2}) {{body}\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "same_field_bitmask_and_nested_if",
+    "each": {
+      "family": "same_field_bitmask_and_nested_if_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
