@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "post_if_else_member_copy_into_arms",
+  "families": [
+    "post_if_else_member_copy_into_arms",
+    "post_if_else_member_copy_into_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "description": "When an `if`/`else` is followed mid-block by a single member-to-member copy statement `DST->F1 = SRC->F2;` (and more statements follow in the block, so `tail_statement_into_arms` does not reach it), duplicate the copy at the end of both arms. Under KMC GCC 2.7.2 -O2, `sched2` then schedules the load/store inside each arm before `jump.c` cross-jumps the copy back into one copy, preventing unrelated loop-step `addiu` instructions from filling the load delay slot. Measured on tarzan `func_80164B74_code_80164B74` (184 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 270 -> 30, and 30 -> 0 with the `for` header step order `actor++, entry++, i++`.",
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<head>if\\s*@PARENS@\\s*\\{)(?P<a>[^{}]*?)\\n[ \\t]*\\}\\s*else\\s*\\{(?P<b>[^{}]*?)\\n[ \\t]*\\}[ \\t]*\\n(?P<ci>[ \\t]*)(?P<stmt>(?P<dst>@IDENT@)->(?P<f1>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@)->(?P<f2>@IDENT@)[ \\t]*;)(?=[ \\t]*\\n[ \\t]*[^\\s}])",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{i}{head}{a}\n{ci}    {stmt}\n{i}} else {{b}\n{ci}    {stmt}\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "post_if_else_member_copy_into_arms",
+    "each": {
+      "family": "post_if_else_member_copy_into_arms_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
