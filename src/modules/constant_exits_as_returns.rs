@@ -52,6 +52,17 @@ type Text = Vec<char>;
 type Known = BTreeMap<String, E>;
 
 const FAMILY: &str = "constant_exits_as_returns";
+
+/// `!e` with an ordering negated whole: the trees carry no types, and for a float `!(a < b)` is true of a NaN where
+/// `a >= b` is not. A compiler folds the two alike for integers.
+fn not(e: &E) -> E {
+    match e {
+        E::Bin("<" | "<=" | ">" | ">=", ..) => un("!", e.clone()),
+        E::Bin("&&", a, b) => bin("||", not(a), not(b)),
+        E::Bin("||", a, b) => bin("&&", not(a), not(b)),
+        _ => super::c_tree::not(e),
+    }
+}
 /// Statements of its own a way out may carry: the stores of a joined tail.
 const CARRIED: usize = 2;
 
@@ -761,6 +772,12 @@ mod tests {
     fn a_status_stored_at_one_tail_is_stored_on_each_way_out() {
         let t = &run("void g(s32 *);\ns32 h(s32 *);\nvoid f(s32 *p, s32 a) {\n    s32 v;\n\n    if (h(p) != 0) {\n        v = 2;\n        goto block_9;\n    }\n    g(p);\n    if (a == 0) {\n        v = 3;\nblock_9:\n        p[0] = v;\n        return;\n    }\n    g(p);\n    p[1] = 1;\n}\n")[0];
         assert!(t.contains("if (h(p) != 0) {\n        p[0] = 2;\n        return;\n    }\n") && t.contains("p[0] = 3;\n        return;") && !t.contains("s32 v;"), "{t}");
+    }
+
+    #[test]
+    fn an_ordering_is_negated_whole_so_that_a_nan_takes_the_same_way() {
+        let t = &run("void f(f32 *p, f32 a) {\n    if (!(a < p[0])) {\n        if (p[1] < a) {\n            goto block_3;\n        }\n    } else {\nblock_3:\n        p[2] = 1.0f;\n    }\n}\n");
+        assert!(t.iter().all(|t| !t.contains(">=") && !t.contains("<=")), "{t:?}");
     }
 
     #[test]
