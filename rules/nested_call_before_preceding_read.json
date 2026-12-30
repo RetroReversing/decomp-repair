@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "nested_call_before_preceding_read",
-  "description": "`v = M2C_FIELD(..); d = f(g(..), ..);`: the inner call made first, its result in a block local, then the read, then the outer call, so the read lands between the two calls.",
+  "description": "`v = M2C_FIELD(..); d = f(g(..), ..);`: the inner call made first, its result in a block local, then the read, then the outer call, so the read lands between the two calls. Also `v = G + K; if (f(g(..), ..) < C)` with a global read `G`, where the target loads `G` after the `jal` of the inner call and before the outer one: the inner call is made first inside the outer call's argument, `if (f(({ __typeof__(g(..)) nested_result = g(..); v = G + K; nested_result; }), ..) < C)`. Case: an N64 actor update (KMC GCC 2.7.2 -G0 -mips3 -O2): 815 -> 240 as one step of a match.",
   "families": [
     "nested_call_before_preceding_read"
   ],
@@ -22,6 +22,32 @@
         }
       ],
       "replace": "{lead}{\n{lead}    __typeof__({inner}) nested_result = {inner};\n{lead}    {local} = {read};\n{lead}    {dst} = {outer}(nested_result{rest};\n{lead}}"
+    },
+    {
+      "match": "(?<=[;{}]\\n)^(?P<lead>[ \\t]*)(?P<local>@IDENT@) = (?!(?P=local)\\b)(?P<g>@IDENT@)(?P<add>[ \\t]*[+-][ \\t]*(?:\\d+|0x[0-9A-Fa-f]+))?;[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P<outer>@IDENT@)\\((?P<call>(?P<inner>(?P<fn>@IDENT@)@PARENS@)(?P<rest>(?:,[^;{}\\n]*)?\\)[ \\t]*(?:<|>|<=|>=|==|!=)[ \\t]*-?(?:\\d+|0x[0-9A-Fa-f]+)\\)[ \\t]*\\{))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{local}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "local",
+            "type": "s32|u32|int|long|s16|u16|s8|u8"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{local}\\b"
+          }
+        },
+        {
+          "asm_matches": "^jal {fn}$(?:(?!^jal|^\\.L|^b|^j )[^\\x00])*?^l(?:w|h|hu|b|bu) \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$(?:(?!^jal|^\\.L|^b|^j )[^\\x00])*?^jal {outer}$"
+        }
+      ],
+      "replace": "{lead}if ({outer}(({ __typeof__({inner}) nested_result = {inner}; {local} = {g}{add}; nested_result; }){rest}"
     }
   ],
   "children": {
