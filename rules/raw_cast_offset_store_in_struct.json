@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "raw_cast_offset_store_in_struct",
+  "description": "A store or read-modify-write through a nested raw byte-cast offset pointer (`*(T *)((char *)(*(U *)((char *)base + off1)) + off2) = rhs;` or `|=`, `&=`, `^=`, or `= lhs op rhs;`, and `*(T *)((char *)(*(U *)base) + off2)`), rewritten as a one-member struct store at the same address (`((struct { T m; } *)((char *)(...) + off2))->m ...`). The address, width and signedness are unchanged, but the store gains `MEM_IN_STRUCT_P` (`mem/s`). On KMC GCC 2.7.2 `-O2`, a non-struct indirect store (`mem:SI`) conservatively aliases a subsequent scalar global load, preventing `sched` from hoisting the load above the store and filling a `beqz` delay slot; a struct-member store (`mem/s:SI`) does not. Complements `local_ptr_rmw_first_member` (bare `*p |= K;`) and `offset_store_one_member_record` (`*(T *)(p + off) = v;`, no byte cast or RMW). Case: tarzan `func_801C0380` (35 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `240 -> 100` on the saved best (before the NULL guard) and `245 -> 0` with the NULL guard on `launchObject` present.",
+  "families": [
+    "raw_cast_offset_store_in_struct",
+    "raw_cast_offset_store_in_struct_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw",
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<type>(?:unsigned\\s+|signed\\s+)?(?:int|short|char)|@INTEGER@|f32|f64)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<addr>\\(\\s*(?:unsigned\\s+)?(?:char|s8|u8)\\s*\\*\\s*\\)\\s*\\(\\s*\\*\\s*\\(\\s*(?:unsigned\\s+|signed\\s+)?(?:int|short|char|void|@INTEGER@)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:unsigned\\s+)?(?:char|s8|u8)\\s*\\*\\s*\\)\\s*@IDENT@\\s*[-+]\\s*(?:0[xX][0-9a-fA-F]+|\\d+)\\s*\\)\\s*\\)\\s*[-+]\\s*(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*(?P<op>\\|=|&=|\\^=|=(?!=))",
+      "replace": "{lead}((struct { {type} m; } *)({addr}))->m {op}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<type>(?:unsigned\\s+|signed\\s+)?(?:int|short|char)|@INTEGER@|f32|f64)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<addr>\\(\\s*(?:unsigned\\s+)?(?:char|s8|u8)\\s*\\*\\s*\\)\\s*\\(\\s*\\*\\s*\\(\\s*(?:unsigned\\s+|signed\\s+)?(?:int|short|char|void|@INTEGER@)\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\)\\s*[-+]\\s*(?:0[xX][0-9a-fA-F]+|\\d+))\\s*\\)\\s*(?P<op>\\|=|&=|\\^=|=(?!=))",
+      "replace": "{lead}((struct { {type} m; } *)({addr}))->m {op}"
+    }
+  ],
+  "children": {
+    "all": "raw_cast_offset_store_in_struct",
+    "each": {
+      "family": "raw_cast_offset_store_in_struct_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
