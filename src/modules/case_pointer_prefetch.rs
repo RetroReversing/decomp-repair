@@ -66,6 +66,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 if re(r"\s*=(?!=)").match_at(slice_from(&clean, he), 0).is_some() {
                     continue;
                 }
+                // a call earlier in the case may change the field, and C reads it again after one
+                let arm = re(r"\b(?:case|default|break)\b|\{");
+                let from = finditer(&arm, &clean, body, hs).last().map_or(body, |m| span(m, 0).1);
+                let call = re(r"(?<![\w.>])(?!(?:if|while|for|switch|return|sizeof|M2C_\w+)\b)[A-Za-z_]\w*\s*\(");
+                if call.search(slice(&clean, from, hs), 0).is_some() {
+                    continue;
+                }
                 seen.push(expr.clone());
                 let pointee = strip(group(&clean, &hit, *type_i)).to_vec();
                 result.extend(placed(source, &clean, opening, start, (hs, he), &base, &pointee, &expr));
@@ -122,5 +129,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "case_pointer_prefetch.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::cs;
+
+    #[test]
+    fn keeps_a_read_that_follows_a_call() {
+        let src = |before: &str| cs(&format!("void f(void *a) {{\n    switch (k) {{\n    case 1:\n        {before}\n        M2C_FIELD(M2C_FIELD(a, s32 **, 8), s16 *, 4) = 1;\n        break;\n    }}\n}}\n"));
+        assert!(!variants(&src("x = 1;"), &cs("f")).is_empty());
+        assert!(variants(&src("g(a);"), &cs("f")).is_empty());
     }
 }

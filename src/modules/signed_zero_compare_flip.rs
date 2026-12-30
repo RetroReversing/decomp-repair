@@ -28,9 +28,13 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         return vec![];
     };
     let clean = &part.clean;
-    let asm_str = to_string(asm);
-    let want_signed = asm_str.is_empty() || asm_str.contains("blez ") || asm_str.contains("bgtz ");
-    let want_eq = asm_str.is_empty() || asm_str.contains("beqz ") || asm_str.contains("bnez ");
+    // `x > 0` and `x != 0` differ for a negative `x`, so the listing has to show which: it has more sign branches than
+    // the source has tests that make one, or fewer.
+    // `slt x, $zero, v` and `slti x, v, 1` are the same tests kept as a value
+    let branches = re(r"\b(?:blez|bgtz)l?\b|\bslt\s+\$\w+,\s*\$zero,|\bslti\s+\$\w+,\s*\$\w+,\s*(?:0x)?1\b").find_all(asm).len();
+    let tests = re(r"(?<![<>-])>\s*0U?(?![\w.])|<=\s*0U?(?![\w.])").find_all(part.body()).len();
+    let want_signed = branches > tests;
+    let want_eq = !asm.is_empty() && branches < tests;
 
     let mut out = vec![];
     let mut seen = std::collections::HashSet::new();
@@ -85,5 +89,10 @@ mod tests {
         let asm = cs("blez $v0, 0xec\n");
         let res = variants(&src, &cs("func"), &asm);
         assert!(res.iter().any(|(_, t)| to_string(t).contains("if (n > 0)")));
+        assert!(variants(&src, &cs("func"), &cs("beqz $v0, 0xec\n")).is_empty());
+        let signed = cs("void func(s32 n) {\n    if (n > 0) {\n        bar();\n    }\n}\n");
+        assert!(variants(&signed, &cs("func"), &asm).is_empty());
+        assert!(!variants(&signed, &cs("func"), &cs("bnez $v0, 0xec\n")).is_empty());
+        assert!(variants(&signed, &cs("func"), &[]).is_empty());
     }
 }

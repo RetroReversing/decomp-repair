@@ -75,6 +75,39 @@ fn assignment(t: &str) -> Option<(&str, &str)> {
     None
 }
 
+/// Whether the line assigns or steps `name`, or calls something: either may leave a field that names it holding
+/// something else.
+fn disturbs(line: &str, field: &str) -> bool {
+    let chars = cs(line);
+    let call = super::pattern_repairs::re(r"(?<![\w.>])(?!(?:if|while|for|switch|return|sizeof|M2C_\w+)\b)[A-Za-z_]\w*\s*\(|\)\s*\(\s*\)");
+    // a macro that reads the field is a call by its looks
+    let named = field.split('(').next().unwrap_or("").trim();
+    let calls = call.find_all(&chars).iter().any(|m| {
+        let found: String = chars[m[0].unwrap()..m[1].unwrap()].iter().collect();
+        named.is_empty() || found.trim_end_matches('(').trim() != named
+    });
+    calls || field.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| is_ident(w)).any(|w| {
+        positions(line, w).iter().any(|&i| {
+            let after = line[i + w.len()..].trim_start();
+            after.starts_with("++") || after.starts_with("--") || line[..i].trim_end().ends_with("++")
+                || assigns(after)
+        })
+    })
+}
+
+/// `x = f(a, b);`: a local set from one call and nothing else.
+fn only_call(line: &str) -> bool {
+    let shape = super::pattern_repairs::re(r"\s*[A-Za-z_]\w*\s*=\s*(?:\(\s*[\w ]+\**\s*\)\s*)?[A-Za-z_]\w*\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*;$");
+    let call = super::pattern_repairs::re(r"(?<![\w.>])(?!M2C_\w+\b)[A-Za-z_]\w*\s*\(");
+    let chars = cs(line);
+    shape.match_at(&chars, 0).is_some() && call.find_all(&chars).len() == 1
+}
+
+fn assigns(after: &str) -> bool {
+    let op = after.trim_start_matches(|c| "+-*/%&|^<>".contains(c));
+    op.starts_with('=') && !op.starts_with("==") && !after.starts_with("<=") && !after.starts_with(">=")
+}
+
 fn is_field(lhs: &str) -> bool {
     !is_ident(lhs) && (lhs.contains('(') || lhs.contains('[') || lhs.contains("->") || lhs.starts_with('*'))
 }
@@ -103,6 +136,13 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Text, Text)> {
         for u in s + 1..lines.len() {
             let l = lines[u].trim();
             if dep[u] != 1 || l.contains('{') || l.contains('}') {
+                break;
+            }
+            if disturbs(l, lhs) {
+                // the arguments of the line's one call are read before it runs
+                if l.matches(v).count() > 0 && only_call(l) {
+                    uses.push(u);
+                }
                 break;
             }
             let Some((dst, rhs)) = assignment(l) else { continue };
@@ -205,6 +245,9 @@ fn overwrites(text: &str, name: &[char]) -> Vec<(Text, Text)> {
                 }
                 core = next;
             }
+            if disturbs(lines[u], lhs) {
+                break;
+            }
             let core = match core.find(';') {
                 Some(i) => &core[..=i],
                 None => continue,
@@ -301,7 +344,17 @@ mod tests {
         assert!(found.iter().all(|c| c.contains("W(h,0x10) = n0;") && c.contains("if (n0) {")));
     }
 
-    const SCALE: &str = "void func(void *a, void *b, void *c) {\n    f64 t0;\n    f64 t1;\n    t0 = F(a, 0) + F(b, 0);\n    F(c, 0) = t0;\n    t1 = F(a, 8) + F(b, 8);\n    F(c, 8) = t1;\n    F(c, 0) = (f64) (t0 * K);\n    lbl:\n    {\n g(c);\n    }\n    do { do { F(c, 8) = (f64) (t1 * K); } while (0); } while (0);\n}\n";
+    const SCALE: &str = "void func(void *a, void *b, void *c) {\n    f64 t0;\n    f64 t1;\n    t0 = F(a, 0) + F(b, 0);\n    F(c, 0) = t0;\n    t1 = F(a, 8) + F(b, 8);\n    F(c, 8) = t1;\n    F(c, 0) = (f64) (t0 * K);\n    lbl:\n    {\n g = c;\n    }\n    do { do { F(c, 8) = (f64) (t1 * K); } while (0); } while (0);\n}\n";
+
+    #[test]
+    fn leaves_a_field_whose_base_moved_or_that_a_call_may_write() {
+        let src = |between: &str| format!("void func(void) {{\n    W(g,4) = n;\n    {between}\n    a = n + 1;\n}}\n");
+        assert!(!children(&src("m = 2;")).is_empty());
+        assert!(!children(&src("x = go(n);")).is_empty());
+        for between in ["g = g + 8;", "g++;", "go(a);"] {
+            assert!(children(&src(between)).is_empty(), "{between}");
+        }
+    }
 
     #[test]
     fn overwrite_reads_the_field_back_and_opens_fences() {

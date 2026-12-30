@@ -141,7 +141,17 @@ fn eligible(clean: &[char], lo: usize, hi: usize) -> Vec<Local> {
             // a block that declares the name itself keeps its own declaration
             used.push(open);
         }
-        if !ok || used.len() < 2 {
+        // a goto from outside into a block reads the block's own copy, which nothing set
+        let entered = blocks.iter().filter(|b| used.contains(&b.0)).any(|&(open, end)| {
+            let label = re(r"(?<=[;{}])\s*(?!(?:case|default)\b)([A-Za-z_]\w*)\s*:(?!:)");
+            // a label before the block's first mention leads to the assignment there
+            let first = hits.iter().copied().find(|&p| open < p && p < end).unwrap_or(end);
+            finditer(&label, clean, first, end).iter().any(|l| {
+                let jump = re(&format!(r"\bgoto\s+{}\s*;", s(group(clean, l, 1))));
+                finditer(&jump, clean, lo, hi).iter().any(|j| !(open < j[0].unwrap() && j[0].unwrap() < end))
+            })
+        });
+        if !ok || used.len() < 2 || entered {
             continue;
         }
         let declared = if stars.is_empty() { format!("{ty} {var}") } else { format!("{ty} {stars}{var}") };
@@ -236,6 +246,13 @@ mod tests {
         let src = SRC.replace("        g(p + 16);\n        h = q[1];\n", "        g(p + h);\n        h = q[1];\n");
         let res = variants(&cs(&src), &cs("f"));
         assert!(!res.is_empty() && res.iter().all(|(_, t)| !s(t).contains("        s32 h;")), "{res:?}");
+    }
+
+    #[test]
+    fn leaves_a_value_a_goto_carries_into_a_block() {
+        let src = SRC.replace("        h = q[0];\n", "        h = q[0];\n        goto in;\n").replace("        h = q[1];\n", "        h = q[1];\nin:\n");
+        let res = variants(&cs(&src), &cs("f"));
+        assert!(res.iter().all(|(_, t)| !s(t).contains("        s32 h;")), "{res:?}");
     }
 
     #[test]

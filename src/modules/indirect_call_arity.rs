@@ -89,6 +89,13 @@ fn indirect_calls(asm: &[char]) -> Vec<(Regs, bool)> {
     out
 }
 
+/// Whether the text holds a call: a name or a `)` before `(`, casts and `M2C_FIELD` aside.
+fn calls(argument: &str) -> bool {
+    let t: Vec<char> = argument.trim().chars().collect();
+    re(r"\b(?!(?:M2C_FIELD|sizeof)\b)[A-Za-z_]\w*\s*\(|\)\s*\(\s*\)").search(&t, 0).is_some()
+        || re(r"^M2C_FIELD\s*\(.*\)\s*\(.*\)$").search(&t, 0).is_some()
+}
+
 fn ident_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
@@ -246,6 +253,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
                 emit(true);
             }
             emit(false);
+            continue;
+        }
+        // dropping an argument that calls something would drop the call
+        if n > set && args[set.min(n)..].iter().any(|&(a, b)| calls(&text(clean, a, b))) {
             continue;
         }
         // No argument register set at all: the call takes none (`fn()`, the pointer's parameters `(void)`), unless the

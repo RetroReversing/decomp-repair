@@ -163,6 +163,11 @@ fn inlines(source: &[char], part: &View) -> Result<Vec<(String, Text)>, ()> {
             || re(&format!(r"\+\+|--|(?&)\s*{t}\b|\b{t}\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|&&|\|\||\?")).search(usetext, 0).is_some()
             || re(r"\+\+|--").search(expr_clean, 0).is_some()
             || re(&format!(r"{IDENT}\s*\(")).search(usetext, 0).is_some()
+            // a label between lets a jump reach the use without the assignment
+            || finditer(&re(r"\b(\w+)\s*:"), usetext, 0, usetext.len()).iter().any(|m| {
+                let label: String = group(usetext, m, 1).iter().collect();
+                re(&format!(r"\bgoto\s+{label}\s*;")).search(clean, 0).is_some()
+            })
             || in_loop(clean, part.opening, ts)?
             || !dead_after(clean, part, temp, ue)
         {

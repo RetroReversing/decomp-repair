@@ -75,7 +75,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         let tys = split_top(clean, plist_from, tb - 1, ",");
-        if tys.len() == args.len() {
+        // dropping an argument that calls something would drop the call
+        if tys.len() == args.len() && !calls(&last) {
             // drop the last argument and the last parameter type
             let prev_arg_end = args[args.len() - 2].1;
             let prev_ty_end = tys[tys.len() - 2].1;
@@ -89,6 +90,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     }
     out
+}
+
+/// Whether the text holds a call: a name or a `)` before `(`, casts and `M2C_FIELD` aside.
+fn calls(text: &str) -> bool {
+    let t: Vec<char> = text.chars().collect();
+    re(r"\b(?!(?:M2C_FIELD|sizeof)\b)[A-Za-z_]\w*\s*\(|\)\s*\(\s*\)").search(&t, 0).is_some()
+        || re(r"^M2C_FIELD\s*\(.*\)\s*\(.*\)$").search(&t, 0).is_some()
 }
 
 fn skip(t: &[char], mut at: usize) -> usize {

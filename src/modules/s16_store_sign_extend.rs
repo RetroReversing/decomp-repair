@@ -23,12 +23,44 @@ fn to_string(slice: &[char]) -> String {
     slice.iter().collect()
 }
 
+/// The offsets the listing stores a sign-extended halfword at, as a word: `sll r, x, 0x10; sra r, r, 0x10` and an
+/// `sw r, OFF(..)` after it.
+fn extended_stores(asm: &str) -> Vec<u64> {
+    let extend = re(r"\bsra\s+(\$\w+)\s*,\s*\$\w+\s*,\s*(?:0x10|16)\b");
+    let shift = re(r"\bsll\s+\$\w+\s*,\s*\$\w+\s*,\s*(?:0x10|16)\b");
+    let store = re(r"\bsw\s+(\$\w+)\s*,\s*(0x[0-9A-Fa-f]+|\d+)?\s*\(");
+    let lines: Vec<Vec<char>> = asm.lines().map(cs).collect();
+    let mut found = vec![];
+    for (i, line) in lines.iter().enumerate() {
+        let Some(m) = extend.search(line, 0) else { continue };
+        if !lines[i.saturating_sub(4)..i].iter().any(|l| shift.search(l, 0).is_some()) {
+            continue;
+        }
+        let register = group(line, &m, 1).to_vec();
+        for later in lines[i + 1..].iter().take(8) {
+            let Some(s) = store.search(later, 0) else { continue };
+            if group(later, &s, 1) == register {
+                let off = to_string(group(later, &s, 2));
+                found.push(number(&off).unwrap_or(0));
+            }
+        }
+    }
+    found
+}
+
+fn number(text: &str) -> Option<u64> {
+    match text.trim().strip_prefix("0x") {
+        Some(hex) => u64::from_str_radix(hex, 16).ok(),
+        None => text.trim().parse().ok(),
+    }
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
     };
-    let asm_str = to_string(asm);
-    if !asm_str.is_empty() && !(asm_str.contains(", 0x10") && asm_str.contains("sra ")) {
+    let offsets = extended_stores(&to_string(asm));
+    if offsets.is_empty() {
         return vec![];
     }
     let clean = &part.clean;
@@ -49,6 +81,15 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         }
         let rhs = to_string(group(clean, &m, 2));
         if rhs == "NULL" || rhs == "0" {
+            continue;
+        }
+        let target = to_string(group(clean, &m, 1));
+        let offset = if target.starts_with('*') {
+            Some(0)
+        } else {
+            target.trim_end_matches(')').rsplit(',').next().and_then(number)
+        };
+        if !offset.is_some_and(|o| offsets.contains(&o)) {
             continue;
         }
         let (rs, re_end) = (m[4].unwrap(), m[5].unwrap());

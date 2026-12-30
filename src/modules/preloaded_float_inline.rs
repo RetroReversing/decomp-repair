@@ -18,7 +18,7 @@ use super::{cs, escape, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 192,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -72,7 +72,18 @@ fn is_load(v: &str) -> bool {
     patterns.iter().any(|p| !all(v, p).is_empty())
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+/// Whether the listing loads a float or word after it stored one: the source did not read everything first.
+fn interleaved(asm: &str) -> bool {
+    let op = |line: &str, names: &[&str]| line.split_whitespace().any(|w| names.contains(&w));
+    let mut lines = asm.lines().skip_while(|l| !op(l, &["swc1"]));
+    lines.next();
+    lines.any(|l| op(l, &["lwc1"]))
+}
+
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    if interleaved(&s(asm)) {
+        return vec![];
+    }
     let Some(part) = view(source, name) else { return vec![] };
     let lo = part.opening + 1;
     let Some(hi) = source[..source.len().min(part.end + 1)].iter().rposition(|&c| c == '}').filter(|&c| c > lo) else { return vec![] };
@@ -189,7 +200,8 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "preloaded_float_inline.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let asm = a.get(2).map_or(vec![], |x| text(x));
+            let v = variants(&text(a[0]), &text(a[1]), &asm);
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -203,7 +215,9 @@ mod tests {
     #[test]
     fn preloads_are_read_in_place_and_stores_go_last() {
         let src = "void f(void *p, void *q) {\n    f32 a;\n    f32 b;\n    f32 t;\n    a = *((f32 *) (((char *) q) + 0));\n    b = *((f32 *) (((char *) q) + 4));\n    *((f32 *) (((char *) p) + 0)) = (f32) (a * b);\n    t = a - b;\n    *((f32 *) (((char *) p) + 4)) = t;\n}\n";
-        let out = variants(&cs(src), &cs("f"));
+        let stored_between = cs("lwc1 $f0, 0($a1)\nswc1 $f0, 0($a0)\nlwc1 $f2, 4($a1)\n");
+        assert!(variants(&cs(src), &cs("f"), &stored_between).is_empty());
+        let out = variants(&cs(src), &cs("f"), &cs("lwc1 $f0, 0($a1)\nswc1 $f0, 0($a0)\n"));
         assert_eq!(out.len(), 2);
         let txt = s(&out[0].1);
         assert!(txt.contains("__out0 = (((__repair_floats *)q)->f0 * ((__repair_floats *)q)->f4);"), "{txt}");

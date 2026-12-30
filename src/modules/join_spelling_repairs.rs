@@ -37,11 +37,52 @@ fn has_word(text: &str, w: &str) -> bool {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|x| x == w)
 }
 
+/// Where `w` stands as a word in `text`, in characters.
+fn words(text: &str, w: &str) -> Vec<usize> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let chars: Vec<char> = text.chars().collect();
+    let want: Vec<char> = w.chars().collect();
+    (0..(chars.len() + 1).saturating_sub(want.len()))
+        .filter(|&i| {
+            !want.is_empty()
+                && chars[i..i + want.len()] == want[..]
+                && (i == 0 || !ident(chars[i - 1]))
+                && chars.get(i + want.len()).map_or(true, |&c| !ident(c))
+        })
+        .collect()
+}
+
 fn rebuild(source: &[char], opening: usize, end: usize, lines: &[String]) -> Vec<char> {
     let mut child: Vec<char> = source[..opening + 1].to_vec();
     child.extend(lines.join("\n").chars());
     child.extend(source[end - 1..].iter());
     child
+}
+
+/// Whether every `goto label;` arrives with `set` just done: looking back from each, the statement is met before
+/// anything else writes its two names, another label or the end of a block.
+fn every_jump_set(clean: &[&str], label: &str, set: &str, lhs: &str, rhs: &str, local: bool) -> bool {
+    let jump = format!("goto {label};");
+    let writes = |line: &str, name: &str| {
+        words(line, name).into_iter().any(|at| {
+            let after = line.chars().skip(at + name.chars().count()).collect::<String>();
+            let after = after.trim_start();
+            (after.starts_with('=') && !after.starts_with("=="))
+                || ["+=", "-=", "*=", "/=", "&=", "|=", "^=", "%=", "<<=", ">>=", "++", "--"].iter().any(|o| after.starts_with(o))
+        })
+    };
+    clean.iter().enumerate().filter(|(_, l)| l.contains(&jump)).all(|(at, _)| {
+        for line in clean[..at].iter().rev() {
+            let t = line.trim();
+            if t == set {
+                return true;
+            }
+            if !local || t.contains('}') || t.ends_with(':') || writes(t, lhs) || writes(t, rhs) {
+                return false;
+            }
+        }
+        false
+    })
 }
 
 fn sinks(lines: &[&str], clean: &[&str], out: &mut Vec<(Vec<char>, Vec<char>)>, source: &[char], opening: usize, end: usize) {
@@ -55,6 +96,15 @@ fn sinks(lines: &[&str], clean: &[&str], out: &mut Vec<(Vec<char>, Vec<char>)>, 
         }
         let Some((lhs, rhs)) = t.strip_suffix(';').and_then(|x| x.split_once(" = ")) else { continue };
         if !is_ident(lhs) || !(rhs.chars().all(|c| c.is_ascii_hexdigit() || c == 'x' || c == '-') || is_ident(rhs)) {
+            continue;
+        }
+        // a path that jumps to the label without the value would now get it; a global might be changed on the way, so
+        // every jump must set it just before
+        let local = clean.iter().any(|l| {
+            let l = l.trim();
+            l.ends_with(';') && !l.contains('=') && l.split_whitespace().count() >= 2 && !l.starts_with("return") && !words(l, lhs).is_empty()
+        });
+        if !every_jump_set(clean, label, t, lhs, rhs, local) {
             continue;
         }
         let indent: String = lines.get(i + 2).unwrap_or(&lines[i]).chars().take_while(|c| c.is_whitespace()).collect();
@@ -158,6 +208,10 @@ fn tables(lines: &[&str], clean: &[&str], out: &mut Vec<(Vec<char>, Vec<char>)>,
     }
 }
 
+fn depth_of(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
 fn inlines(lines: &[&str], clean: &[&str], out: &mut Vec<(Vec<char>, Vec<char>)>, source: &[char], opening: usize, end: usize) {
     let mut n = 0;
     for (i, l) in clean.iter().enumerate() {
@@ -186,7 +240,7 @@ fn inlines(lines: &[&str], clean: &[&str], out: &mut Vec<(Vec<char>, Vec<char>)>
         let mut read = false;
         for x in clean.iter().skip(after) {
             let xt = x.trim();
-            if xt.starts_with(&format!("{t} = ")) {
+            if xt.starts_with(&format!("{t} = ")) && depth_of(x) <= depth_of(clean[i]) {
                 break;
             }
             if has_word(x, t) {
@@ -258,6 +312,12 @@ mod tests {
         let t = texts(src, SINK);
         assert_eq!(t.len(), 1, "{}", t.join("\n--\n"));
         assert!(t[0].contains("    } else {\njoin:\n        k = 0;\n        h(k);\n"), "{}", t[0]);
+    }
+
+    #[test]
+    fn keeps_a_zero_above_a_label_a_jump_reaches_without_it() {
+        let src = "void f(s32 a) {\n    s32 k;\n    k = 0;\nloop:\n    if (g()) {\n        k += 1;\n        goto loop;\n    }\n    h(k);\n}\n";
+        assert!(texts(src, SINK).is_empty());
     }
 
     #[test]

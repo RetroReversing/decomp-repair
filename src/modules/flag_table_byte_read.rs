@@ -39,6 +39,15 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(String, Te
         let after = &part.clean[stop.min(part.clean.len())..(stop + 12).min(part.clean.len())];
         let lo = part.opening.max((site[0].unwrap() as isize - 12).max(0) as usize);
         let before = &part.clean[lo.min(site[0].unwrap())..site[0].unwrap()];
+        // `*(s32 *)(p + 0x78)` names its offset: the listing must load a byte there
+        let inside: String = part.clean[site[1].unwrap()..stop.saturating_sub(1).max(site[1].unwrap())].iter().collect();
+        let constant = inside.rsplit_once('+').and_then(|(_, k)| {
+            let k = k.trim();
+            k.strip_prefix("0x").map_or_else(|| k.parse::<u64>().ok(), |h| u64::from_str_radix(h, 16).ok())
+        });
+        if constant.is_some_and(|k| k != 0 && !re(&format!(r"\bl(?:bu|b)\s+\$\w+,\s*(?:0x0*{k:X}|0x0*{k:x}|{k})\(")).search(asm, 0).is_some()) {
+            continue;
+        }
         let zero = zero_re.match_at(after, 0).is_some();
         let whole = before_re.search(before, 0).is_some() && close_re.match_at(after, 0).is_some();
         if zero || whole {
@@ -62,5 +71,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1]), &asm), |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_a_word_read_whose_offset_the_listing_loads_no_byte_from() {
+        let src = cs("void f(s32 t) {\n    if (*(s32 *) (t + 0x78) != 0) {\n        g();\n    }\n}\n");
+        assert!(variants(&src, &cs("f"), &cs("lbu $v0, 0($v1)\nlw $v0, 0x78($t1)\n")).is_empty());
+        assert!(!variants(&src, &cs("f"), &cs("lbu $v0, 0($v1)\nlbu $v0, 0x78($t1)\n")).is_empty());
     }
 }

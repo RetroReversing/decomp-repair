@@ -202,8 +202,12 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Tex
         let empty = vec![];
         let fs = map.iter().find(|(k, _)| k == op).map_or(&empty, |(_, v)| v);
         let current = squash(&source[*begin..*end]);
+        // where the listing tests this very global that way, the draft has the right one: only its constant is in doubt
+        let named = |f: &Fact| match f { Fact::Sum(s, _) | Fact::Test(s, _, _) => s == symbol };
+        let own = fs.iter().any(named);
         let mut options = vec![];
         for f in fs {
+            if own && !named(f) { continue; }
             let text = write(*kind, f, *polarity);
             if text != current {
                 let sym = match f { Fact::Sum(s, _) | Fact::Test(s, _, _) => s.clone() };

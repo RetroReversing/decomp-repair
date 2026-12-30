@@ -351,6 +351,11 @@ fn append_exit_call(source: &[char], name: &[char], code: &Code, labels: &HashMa
     let tail = super::pattern_repairs::rstrip(sl(&part.clean, part.opening, brace)).to_vec();
     if re(r"(?:\}\s*while\s*\(.*\)\s*;|\})$").search(&tail, 0).is_none() { return Ok(source.to_vec()); }
     if re(r"\breturn\b").search(&tail, 0).is_some() { return Ok(source.to_vec()); }
+    // the call may already be there, inside the block the body ends with
+    let written = re(&format!(r"\b{}\s*\(", st(&escape(&cs(&callee))))).find_all(sl(&part.clean, part.opening, part.end)).len();
+    if written >= code.iter().filter(|(op, args)| op == "jal" && args.first() == Some(&callee)).count() {
+        return Ok(source.to_vec());
+    }
     let arguments: Vec<String> = values.iter().map(|&v| if v > 0xFFFF { format!("0x{v:08X}") } else { v.to_string() }).collect();
     let seg = sl(source, part.opening, brace).to_vec();
     let indent = match re(r"\n([ \t]+)\S").search(&seg, 0) { Some(m) => st(grp(&seg, &m, 1).unwrap()), None => "    ".into() };

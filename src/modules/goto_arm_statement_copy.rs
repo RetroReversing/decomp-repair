@@ -85,6 +85,77 @@ fn in_scope(clean: &[char], statement: &str, at: usize, opening: usize) -> Optio
     plain.then(|| format!("{other} ={right}"))
 }
 
+/// Where control goes on from `at`, the end of a statement: past the braces that close an `if` or `else` arm and the
+/// `else` arms not taken, to the first thing left to run (or the end of a loop, a `switch` or a plain block).
+fn runs_on(clean: &[char], mut at: usize) -> usize {
+    let head = re(r"\s*else\b[^{};]*\{");
+    loop {
+        while at < clean.len() && clean[at].is_whitespace() {
+            at += 1;
+        }
+        if at >= clean.len() {
+            return at;
+        }
+        if clean[at] == '}' {
+            let Some(open) = open_of(clean, at) else { return at };
+            let before: String = clean[..open].iter().collect();
+            let word = before.trim_end();
+            if !(word.ends_with("else") || word.ends_with(')') && opened_by_if(clean, word.chars().count() - 1)) {
+                return at;
+            }
+            at += 1;
+        } else if let Some(m) = head.match_at(clean, at) {
+            let Some(end) = close(clean, m[1].unwrap() - 1, '{', '}') else { return at };
+            at = end;
+        } else {
+            return at;
+        }
+    }
+}
+
+/// Whether the goto's arm, left at `a`, runs what the labelled arm, left at `b`, runs: both reach one place, through
+/// the same statements once the local the labelled statement sets (`theirs`) is read as the one the copy sets.
+fn same_rest(clean: &[char], mut a: usize, mut b: usize, theirs: &str, ours: &str) -> bool {
+    let plain = re(r"[^;{}:]*;");
+    let renamed = re(&format!(r"\b{theirs}\b"));
+    loop {
+        (a, b) = (runs_on(clean, a), runs_on(clean, b));
+        if a == b {
+            return true;
+        }
+        let (Some(first), Some(second)) = (plain.match_at(clean, a), plain.match_at(clean, b)) else { return false };
+        let (first, second): (String, String) = (clean[a..first[1].unwrap()].iter().collect(), clean[b..second[1].unwrap()].iter().collect());
+        (a, b) = (a + first.chars().count(), b + second.chars().count());
+        let mut expected = cs(&second);
+        for found in finditer(&renamed, &cs(&second), 0, second.chars().count()).iter().rev() {
+            expected.splice(found[0].unwrap()..found[1].unwrap(), cs(ours));
+        }
+        if cs(&first) != expected || first.trim_start().starts_with("goto") {
+            return false;
+        }
+    }
+}
+
+/// Whether the `)` at `paren` closes the condition of an `if`.
+fn opened_by_if(clean: &[char], paren: usize) -> bool {
+    let mut depth = 0;
+    let mut i = paren + 1;
+    while i > 0 {
+        i -= 1;
+        match clean[i] {
+            ')' => depth += 1,
+            '(' => {
+                depth -= 1;
+                if depth == 0 {
+                    return clean[..i].iter().collect::<String>().trim_end().ends_with("if");
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -120,6 +191,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let goto_at = goto_text.find("goto").unwrap();
         let goto_stop = goto_text.find(';').unwrap() + 1;
         let Some(statement) = in_scope(clean, statement.trim(), g_start, part.opening) else { continue };
+        // the goto's arm must run on as the labelled statement does
+        let local = |t: &str| t.split_once('=').map_or("", |(l, _)| l.trim()).to_string();
+        let (theirs, ours) = (local(text(group(clean, &m, 2)).trim()), local(&statement));
+        let theirs = if theirs.chars().all(|c| c == '_' || c.is_ascii_alphanumeric()) && !theirs.is_empty() { theirs } else { "__none".into() };
+        let ours = if theirs == "__none" { theirs.clone() } else { ours };
+        if !same_rest(clean, g_end, m[1].unwrap(), &theirs, &ours) {
+            continue;
+        }
         let replaced = format!("{}{}{}", &goto_text[..goto_at], statement, &goto_text[goto_stop..]);
         let base: Vec<Edit> = vec![(g_start, g_end, cs(&replaced)), (label_at, label_end, vec![])];
         let first = edit(source, &base);
@@ -190,6 +269,12 @@ mod tests {
         let source = "void f(void) {\n    int v;\n    if (p) {\n        if (a) { v = 3; } else { goto L; }\n        g = v;\n    } else {\n        char w;\n        if (a) { w = 3; } else {\nL:\n            w = d;\n        }\n        g = w;\n    }\n}\n";
         let out = texts(source);
         assert!(out[0].contains("if (a) { v = 3; } else { v = d; }"), "{}", out[0]);
+    }
+
+    #[test]
+    fn leaves_a_goto_with_code_left_to_run_after_it() {
+        let more = SOURCE.replace("            goto L1;\n        }\n", "            goto L1;\n        }\n        goto top;\n");
+        assert!(texts(&more).is_empty());
     }
 
     #[test]

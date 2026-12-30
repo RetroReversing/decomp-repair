@@ -132,6 +132,12 @@ fn collect_pointer_types(clean: &[char], hdr_start: usize, end: usize) -> HashMa
     ptr_types
 }
 
+/// Whether `lhs = base; lhs += n;` steps like `lhs = base + n;`: the two point at the same type, or both at bytes.
+fn steps_alike(types: &HashMap<String, String>, lhs: &str, base: &str) -> bool {
+    let byte = |t: &String| matches!(t.as_str(), "u8" | "s8" | "char");
+    types.get(lhs).zip(types.get(base)).is_some_and(|(a, b)| a == b || byte(a) && byte(b))
+}
+
 fn split_pointer_add_variants(source: &[char], name: &[char], push: &mut impl FnMut(Vec<char>)) {
     let Some(part) = view(source, name) else {
         return;
@@ -152,7 +158,7 @@ fn split_pointer_add_variants(source: &[char], name: &[char], push: &mut impl Fn
         let lhs = text(clean, m[4].unwrap(), m[5].unwrap());
         let base = text(clean, m[6].unwrap(), m[7].unwrap());
         let off = text(source, m[8].unwrap(), m[9].unwrap());
-        if lhs == base || !ptr_types.contains_key(&lhs) || !ptr_types.contains_key(&base) {
+        if lhs == base || !steps_alike(&ptr_types, &lhs, &base) {
             continue;
         }
         let repl = format!("{indent}{lhs} = {base};\n{indent}{lhs} += {off};");
@@ -168,7 +174,7 @@ fn split_pointer_add_variants(source: &[char], name: &[char], push: &mut impl Fn
         let lhs = text(clean, m[4].unwrap(), m[5].unwrap());
         let base = text(clean, m[6].unwrap(), m[7].unwrap());
         let off = text(source, m[8].unwrap(), m[9].unwrap());
-        if lhs == base || !ptr_types.contains_key(&lhs) || !ptr_types.contains_key(&base) {
+        if lhs == base || !steps_alike(&ptr_types, &lhs, &base) {
             continue;
         }
         let repl = format!("{indent}{lhs} = {base};\n{indent}{lhs} += ({off});");
@@ -406,6 +412,13 @@ mod tests {
             to_str(fam) == FAMILY
                 && to_str(t).contains("ptr = arg0;\n        ptr += (*arg1 / 32);")
         }));
+    }
+
+    #[test]
+    fn keeps_an_add_across_pointee_types() {
+        let src = |lhs: &str| cs(&format!("void f(u8 *a) {{\n    {lhs} *p;\n    p = a + 4;\n    g(p);\n}}\n"));
+        assert!(variants(&src("s32"), &cs("f")).is_empty());
+        assert!(!variants(&src("s8"), &cs("f")).is_empty());
     }
 
     #[test]

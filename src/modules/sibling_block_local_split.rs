@@ -51,6 +51,22 @@ fn esc(t: &str) -> String {
     escape(&cs(t)).iter().collect()
 }
 
+/// Whether a loop or a `goto` back runs from the assignment at `from` to a read of `name` outside `from..to`: that read
+/// sees this assignment the next time round, and would not see it in a local of its own.
+fn read_round_again(clean: &[char], name: &str, from: usize, to: usize) -> bool {
+    let word = re(&format!(r"(?<![\w.>]){name}\b"));
+    let set = re(r"\s*=(?!=)");
+    super::pure_value_chain_inline::repeated(clean, 0, clean.len()).into_iter().any(|(a, b)| {
+        a < from
+            && from < b
+            && finditer(&word, clean, a, b)
+                .iter()
+                .map(|m| span(m, 0))
+                .find(|&(at, _)| !(from..to).contains(&at))
+                .is_some_and(|(_, end)| set.match_at(clean, end).is_none())
+    })
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
@@ -100,7 +116,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 spans.push((a_start, end));
             }
         }
-        if spans.len() >= 3 && jumps.is_empty() && mentions.iter().all(|m| spans.iter().any(|s| (s.0..s.1).contains(&m.0))) {
+        if spans.len() >= 3
+            && jumps.is_empty()
+            && mentions.iter().all(|m| spans.iter().any(|s| (s.0..s.1).contains(&m.0)))
+            && !spans.iter().any(|s| read_round_again(clean, &v, s.0, s.1))
+        {
             let mut edits: Vec<Edit> = vec![];
             let mut declarations = String::new();
             let mut number = 1;
@@ -149,7 +169,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                         && group(clean, jump, 1) == group(clean, target, 1)
                 })
             });
-            if skips_initializer {
+            if skips_initializer || read_round_again(clean, &v, a_start, end) {
                 continue;
             }
             let fresh = (2..10).map(|n| format!("{var}_{n}")).find(|c| re(&format!(r"(?<![\w.>]){}\b", esc(c))).search(clean, 0).is_none());
@@ -253,6 +273,12 @@ mod tests {
         // read after the loop: the name carries the counter out
         let read = src.replace("    }\n}\n", "    }\n    k(slot);\n}\n");
         assert!(!variants(&cs(&read), &cs("f")).iter().any(|(_, t)| s(t).contains("slot_2 = 0;")));
+    }
+
+    #[test]
+    fn leaves_a_value_a_jump_back_reads() {
+        let src = "void f(s32 p) {\n    s32 n;\n    n = 3;\nl:\n    g(n);\n    if (p) {\n        n = p - 1;\n        p = n;\n        if (n > 0) {\n            goto l;\n        }\n    }\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
     }
 
     #[test]

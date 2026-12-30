@@ -52,6 +52,23 @@ fn assignment(line: &str) -> Option<(&str, &str, &str)> {
     Some((indent, lhs, rhs))
 }
 
+/// Whether the statement on line `at` runs again and a read of `temp` above it sees what it set the time before.
+fn read_round_again(lines: &[&str], at: usize, temp: &str) -> bool {
+    let source: Vec<char> = lines.concat().chars().collect();
+    let from: usize = lines[..at].iter().map(|l| l.chars().count()).sum();
+    super::pure_value_chain_inline::repeated(&source, 0, source.len()).into_iter().any(|(a, b)| {
+        if !(a < from && from < b) {
+            return false;
+        }
+        let above: String = source[a..from].iter().collect();
+        words(&above, temp).first().is_some_and(|&w| {
+            let after: String = above.chars().skip(w + temp.chars().count()).collect();
+            let after = after.trim_start();
+            !after.starts_with('=') || after.starts_with("==")
+        })
+    })
+}
+
 /// Byte offsets of whole-word occurrences of `word` in `text`.
 fn words(text: &str, word: &str) -> Vec<usize> {
     let b: Vec<char> = text.chars().collect();
@@ -138,7 +155,7 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
     }
     for i in 0..lines.len() {
         let Some((indent, temp, rhs)) = assignment(lines[i]) else { continue };
-        if !words(rhs, temp).is_empty() {
+        if !words(rhs, temp).is_empty() || read_round_again(&lines, i, temp) {
             continue;
         }
         for j in i + 1..lines.len() {
@@ -198,7 +215,7 @@ fn globals_from_the_start(source: &str) -> Option<String> {
         let mut next = None;
         'sets: for i in 0..lines.len() {
             let Some((indent, temp, rhs)) = assignment(lines[i]) else { continue };
-            if !words(rhs, temp).is_empty() || calls(rhs) {
+            if !words(rhs, temp).is_empty() || calls(rhs) || read_round_again(&lines, i, temp) {
                 continue;
             }
             for j in i + 1..lines.len() {
@@ -299,6 +316,12 @@ mod tests {
         let src = "s32 f(P *p)\n{\n  s32 a;\n  f32 b;\n  a = p->y - 1;\n  b = a * p->k;\n  D_A = a;\n  D_F = b;\n  if (b < 0.0f) { return 0; }\n  return 1;\n}\n";
         let got: String = variants(&cs(src), &cs("f"))[0].1.iter().collect();
         assert_eq!(got, "s32 f(P *p)\n{\n  D_A = p->y - 1;\n  D_F = D_A * p->k;\n  if (D_F < 0.0f) { return 0; }\n  return 1;\n}\n");
+    }
+
+    #[test]
+    fn leaves_a_temporary_a_jump_back_reads() {
+        let src = "void f(void)\n{\n  s32 t;\n  t = 3;\nl:\n  g(t);\n  t = G - 1;\n  G = t;\n  if (t > 0) { goto l; }\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
     }
 
     #[test]
