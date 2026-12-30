@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "s16_local_from_u16_bitwise_as_u16",
+  "description": "Changes an `s16 <v>;` local assigned from an unsigned 16-bit load or cast combined with a bitwise op (`^`, `|`, `&`) and a non-negative 16-bit constant (`v = M2C_FIELD(p, u16 *, off) ^ 0x800;`, `*(u16 *)...`, or `(u16) ...`) to `u16 <v>;` when the target assembly runs `lhu; xori|ori|andi; sh; ... addu` on the same register without sign-extending it (`sll 16; sra 16`). Under KMC GCC 2.7.2 (`-O2`), an `s16` local forces `sll $v0, $v0, 0x10; sra $v0, $v0, 0x10` before the subsequent word addition, whereas `u16` reuses the already zero-extended `lhu` + `xori` register directly. Case: tarzan `func_802403E4_code_80240000_101A70` (76 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 200 -> 0.",
+  "families": [
+    "s16_local_from_u16_bitwise_as_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:s16|signed[ \\t]+short|short)(?P<gap>[ \\t]+)(?P<v>@IDENT@)(?P<tail>[ \\t]*;)(?=[\\s\\S]*\\b(?P=v)[ \\t]*=[ \\t]*(?:M2C_FIELD\\([^;\\n]+,[ \\t]*u16[ \\t]*\\*,[^;\\n]+\\)|\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[^;\\n]+\\)|\\([ \\t]*u16[ \\t]*\\)[ \\t]*[^;\\n]+)[ \\t]*(?:\\^|\\||&)[ \\t]*(?:0[xX][0-9a-fA-F]{1,4}|[0-9]{1,5})[uU]?[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "^lhu[ \\t]+(?P<r>\\$\\w+),[ \\t]*[^\\n]+\\n[ \\t]*(?:xori|ori|andi)[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*[^\\n]+\\n[ \\t]*sh[ \\t]+(?P=r),[ \\t]*[^\\n]+(?:\\n[ \\t]*(?!sll[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*(?:16|0[xX]10)\\b)[^\\n]+(?:\\n[ \\t]*(?!sll[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*(?:16|0[xX]10)\\b)[^\\n]+(?:\\n[ \\t]*(?!sll[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*(?:16|0[xX]10)\\b)[^\\n]+)?)?)?\\n[ \\t]*addu[ \\t]+(?:\\$\\w+,[ \\t]*(?P=r),[ \\t]*\\$\\w+|\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*(?P=r))$"
+        }
+      ],
+      "replace": "{lead}u16{gap}{v}{tail}"
+    }
+  ],
+  "children": {
+    "all": "s16_local_from_u16_bitwise_as_u16"
+  }
+}
