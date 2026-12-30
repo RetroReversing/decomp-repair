@@ -19,6 +19,10 @@
 //! The same tree written as `if`s with the bodies inside, in a loop, is written flat first (a `goto` a leaf) and the
 //! bodies follow in that order.
 //!
+//! Two switches over the same values have a tree each, and the source alone does not say which is whose: other trees' orders
+//! are offered for those too, at most three a switch (an N64 game's actor state machine: 60 -> 0 with the second tree's
+//! order).
+//!
 //! Arms that fall through stay with the one they fall into. A one-statement arm that lives only in a `beql` slot has no
 //! block: it can stand anywhere, and goes first (mission-impossible, 11 arms: 970 -> 0 with the arms in block order).
 //! Declined when a case is no integer, when two bodies arrive at one block (cross-jumped), or when the order is the
@@ -194,7 +198,7 @@ struct Arrival {
 }
 
 /// Where the body for `value` starts, the tree entered at `start` with the value in `tested`.
-fn arrives(code: &Listing, start: usize, tested: &str, value: i64) -> Option<Arrival> {
+fn arrives(code: &Listing, start: usize, tested: &str, value: i64, seeded: bool) -> Option<Arrival> {
     let mut regs = code.held.clone();
     // a saved register reused elsewhere still holds the constant last put into it before the tree (a loop's preheader)
     for k in 0..9 {
@@ -203,6 +207,12 @@ fn arrives(code: &Listing, start: usize, tested: &str, value: i64) -> Option<Arr
         let last = code.rows[..start].iter().rev().find(|r| r.args[0] == reg && !stores(r));
         if let Some(v) = last.and_then(|r| r.sets(&HashMap::new()).flatten()).filter(|_| !regs.contains_key(&reg)) {
             regs.insert(reg, v.1);
+        }
+    }
+    // the constant of the first compare may be loaded before the value is, in the slot of the branch above the tree
+    for row in code.rows[start.saturating_sub(2)..start].iter().filter(|_| seeded) {
+        if let Some((r, v)) = row.sets(&HashMap::new()).flatten() {
+            regs.insert(r, v);
         }
     }
     regs.insert(tested.to_string(), value);
@@ -316,9 +326,35 @@ fn units(source: &[char], clean: &[char], arena: &Arena, switch: usize) -> Optio
     Some(out)
 }
 
-/// The rows the units' first bodies start at, when some tree of the target tells every body apart. A unit whose bodies
-/// were all folded into the tree's slots has no place of its own (`None`).
-fn blocks(code: &Listing, units: &[Unit]) -> Option<Vec<Option<usize>>> {
+/// The most orders one `switch` is offered in, one for each tree of the target that tells its bodies apart.
+const MAX_ORDERS: usize = 3;
+
+/// The rows the units' first bodies start at, for the trees of the target that tell every body apart. A unit whose bodies
+/// were all folded into the tree's slots has no place of its own (`None`). First the first such tree found. With a `twin`
+/// (another switch over the same values, so the target has a tree for each and the source doesn't say which is whose),
+/// then every other order, read with the constants loaded above a tree too, the ones that change nothing left out.
+fn blocks(code: &Listing, units: &[Unit], twin: bool) -> Vec<Vec<Option<usize>>> {
+    let mut found = vec![];
+    let _ = trees(code, units, false, 1, &mut found);
+    if twin {
+        let _ = trees(code, units, true, MAX_ORDERS, &mut found);
+    }
+    found
+}
+
+/// The values a switch's cases name.
+fn values_of(units: &[Unit]) -> std::collections::BTreeSet<i64> {
+    units.iter().flat_map(|u| u.bodies.iter().flatten().flatten().copied()).collect()
+}
+
+/// The units in the order their blocks stand, the ones with no block first, as written.
+fn order_of(starts: &[Option<usize>]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..starts.len()).collect();
+    order.sort_by_key(|&u| starts[u]);
+    order
+}
+
+fn trees(code: &Listing, units: &[Unit], seeded: bool, most: usize, found: &mut Vec<Vec<Option<usize>>>) -> Option<()> {
     let values: Vec<i64> = units.iter().flat_map(|u| u.bodies.iter().flatten().flatten().copied()).collect();
     let known: HashSet<i64> = values.iter().copied().collect();
     let default = units.iter().any(|u| u.bodies.iter().flatten().any(|v| v.is_none()));
@@ -341,8 +377,8 @@ fn blocks(code: &Listing, units: &[Unit]) -> Option<Vec<Option<usize>>> {
             }
             let mut starts = vec![];
             let mut seen = HashSet::new();
-            let outside = if default { arrives(code, start, r, others[0]) } else { None };
-            if default && (outside.is_none() || others.iter().any(|&v| arrives(code, start, r, v) != outside)) {
+            let outside = if default { arrives(code, start, r, others[0], seeded) } else { None };
+            if default && (outside.is_none() || others.iter().any(|&v| arrives(code, start, r, v, seeded) != outside)) {
                 continue;
             }
             for unit in units {
@@ -351,7 +387,7 @@ fn blocks(code: &Listing, units: &[Unit]) -> Option<Vec<Option<usize>>> {
                     let mut at: Option<Arrival> = None;
                     for value in labels {
                         let here = match value {
-                            Some(v) => arrives(code, start, r, *v),
+                            Some(v) => arrives(code, start, r, *v, seeded),
                             None => outside,
                         };
                         if here.is_none() || at.is_some_and(|a| Some(a) != here) {
@@ -373,10 +409,17 @@ fn blocks(code: &Listing, units: &[Unit]) -> Option<Vec<Option<usize>>> {
             if starts.iter().all(Option::is_none) {
                 continue;
             }
-            return Some(starts);
+            let order = order_of(&starts);
+            let as_written = order.windows(2).all(|w| w[0] < w[1]);
+            if (!seeded || !as_written) && !found.iter().any(|f| order_of(f) == order) {
+                found.push(starts);
+            }
+            if found.len() >= most {
+                return Some(());
+            }
         }
     }
-    None
+    Some(())
 }
 
 /// A tree of compares of one variable written as `if`s with the bodies inside, in a loop's body.
@@ -570,9 +613,8 @@ fn if_dispatch(source: &[char], clean: &[char], arena: &Arena, code: &Listing) -
                 Unit { from: 0, to: 0, bodies: vec![labels], closed: true }
             })
             .collect();
-        let Some(starts) = blocks(code, &units) else { continue };
-        let mut order: Vec<usize> = (0..leaves.len()).collect();
-        order.sort_by_key(|&u| starts[u]);
+        let Some(starts) = blocks(code, &units, false).into_iter().next() else { continue };
+        let order = order_of(&starts);
         let mut names: HashMap<(usize, usize), String> = HashMap::new();
         for (n, &((list, at), _)) in leaves.iter().enumerate() {
             let before = at.checked_sub(1).map(|p| &arena.sts[arena.lists[list][p]]).filter(|s| s.kind == "label");
@@ -634,33 +676,41 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(&'static s
     let code = listing(&asm.iter().collect::<String>());
     let mut out: Vec<(&'static str, Text)> = if_dispatch(source, &part.clean, &arena, &code).into_iter().take(2).map(|t| (FAMILY, t)).collect();
     let mut every: Vec<(usize, usize, Text)> = vec![];
-    for switch in 0..arena.sts.len() {
-        if arena.sts[switch].kind != "switch" {
-            continue;
-        }
-        let Some(units) = units(source, &part.clean, &arena, switch) else { continue };
+    // the orders of trees after the first, each offered alone
+    let mut later: Vec<(usize, usize, Text)> = vec![];
+    let switches: Vec<(usize, Vec<Unit>)> = (0..arena.sts.len())
+        .filter(|&at| arena.sts[at].kind == "switch")
+        .filter_map(|at| Some((at, units(source, &part.clean, &arena, at)?)))
+        .collect();
+    for (switch, units) in &switches {
         if units.len() < 2 || units.iter().map(|u| u.bodies.len()).sum::<usize>() > MAX_CASES {
             continue;
         }
-        let Some(starts) = blocks(&code, &units) else { continue };
-        let mut order: Vec<usize> = (0..units.len()).collect();
-        order.sort_by_key(|&u| starts[u]); // the ones with no block first, as written
-        if order.windows(2).all(|w| w[0] < w[1]) {
-            continue;
+        let twin = switches.iter().any(|(other, others)| other != switch && values_of(others) == values_of(units));
+        for (tree, starts) in blocks(&code, units, twin).iter().enumerate() {
+            let order = order_of(starts);
+            if order.windows(2).all(|w| w[0] < w[1]) {
+                continue;
+            }
+            let pad: String = indent_of(source, units[0].from).iter().collect();
+            let texts: Vec<String> = order
+                .iter()
+                .enumerate()
+                .map(|(place, &u)| {
+                    let unit = &units[u];
+                    let text = slice(source, unit.from, unit.to).iter().collect::<String>().trim_end().to_string();
+                    if unit.closed || place + 1 == order.len() { text } else { format!("{text}\n{pad}    break;") }
+                })
+                .collect();
+            let last = units.last().unwrap();
+            let tail = slice(source, last.from, last.to).iter().rev().take_while(|c| c.is_whitespace()).count();
+            let edit = (units[0].from, last.to - tail, cs(&texts.join(&format!("\n{pad}"))));
+            if tree == 0 {
+                every.push(edit);
+            } else {
+                later.push(edit);
+            }
         }
-        let pad: String = indent_of(source, units[0].from).iter().collect();
-        let texts: Vec<String> = order
-            .iter()
-            .enumerate()
-            .map(|(place, &u)| {
-                let unit = &units[u];
-                let text = slice(source, unit.from, unit.to).iter().collect::<String>().trim_end().to_string();
-                if unit.closed || place + 1 == order.len() { text } else { format!("{text}\n{pad}    break;") }
-            })
-            .collect();
-        let last = units.last().unwrap();
-        let tail = slice(source, last.from, last.to).iter().rev().take_while(|c| c.is_whitespace()).count();
-        every.push((units[0].from, last.to - tail, cs(&texts.join(&format!("\n{pad}")))));
     }
     let apply = |edits: &[(usize, usize, Text)]| super::integer_repair_support::edit(source, edits);
     // a switch inside another's arm moves with it: those are offered one at a time
@@ -668,7 +718,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(&'static s
     if every.len() > 1 && !nested {
         out.push((FAMILY, apply(&every)));
     }
-    out.extend(every.iter().map(|e| (FAMILY, apply(std::slice::from_ref(e)))));
+    out.extend(every.iter().chain(&later).map(|e| (FAMILY, apply(std::slice::from_ref(e)))));
     out
 }
 
@@ -741,6 +791,76 @@ mod tests {
             run(src),
             vec!["void f(short *p) {\n    switch (*p) {\n    case 4:\n        a();\n    case 1:\n        b();\n        break;\n    case 2:\n        c();\n        break;\n    }\n}\n".to_string()]
         );
+    }
+
+    #[test]
+    fn a_second_tree_over_the_same_values_is_offered_too() {
+        let tree = |names: [&str; 3], at: &str| {
+            format!(
+                "  lh         $v1, 0x0($a0)
+  addiu      $v0, $zero, 0x1
+  beq        $v1, $v0, .{at}one
+   addiu     $v0, $zero, 0x2
+  beq        $v1, $v0, .{at}two
+   addiu     $v0, $zero, 0x3
+  beq        $v1, $v0, .{at}three
+   nop
+  j          .{at}end
+   nop
+.{at}{}:
+  jal        x
+   nop
+  j          .{at}end
+   nop
+.{at}{}:
+  jal        y
+   nop
+  j          .{at}end
+   nop
+.{at}{}:
+  jal        z
+   nop
+.{at}end:
+  nop
+", names[0], names[1], names[2]
+            )
+        };
+        let asm = format!("glabel f\n{}{}  jr         $ra\n   nop\n", tree(["one", "two", "three"], "La"), tree(["three", "one", "two"], "Lb"));
+        let arms = "    switch (*p) {\n    case 1:\n        a1();\n        break;\n    case 2:\n        a2();\n        break;\n    case 3:\n        a3();\n        break;\n    }\n";
+        let second = arms.replace("a1", "b1").replace("a2", "b2").replace("a3", "b3");
+        let src = format!("void f(short *p) {{\n{arms}{second}}}\n");
+        let out: Vec<String> = variants(&cs(&src), &cs("f"), &cs(&asm)).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        let moved = "case 3:\n        b3();\n        break;\n    case 1:\n        b1();";
+        assert!(out.iter().any(|t| t.contains(moved) && t.contains("case 1:\n        a1();\n        break;\n    case 2:")), "{out:?}");
+    }
+
+    #[test]
+    fn the_first_compares_constant_may_sit_in_the_slot_before_the_load() {
+        let asm = "glabel f
+  beqz       $v0, .Lend
+   addiu     $v0, $zero, 0x1
+  lhu        $v1, 0x0($a0)
+  beq        $v1, $v0, .Lone
+   addiu     $v0, $zero, 0x2
+  beq        $v1, $v0, .Ltwo
+   nop
+  j          .Lend
+   nop
+.Ltwo:
+  jal        b
+   nop
+  j          .Lend
+   nop
+.Lone:
+  jal        a
+   nop
+.Lend:
+  jr         $ra
+   nop
+";
+        let src = "void f(short *p) {\n    switch (*p) {\n    case 1:\n        a();\n        break;\n    case 2:\n        b();\n        break;\n    }\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f"), &cs(asm)).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert_eq!(out, vec!["void f(short *p) {\n    switch (*p) {\n    case 2:\n        b();\n        break;\n    case 1:\n        a();\n        break;\n    }\n}\n".to_string()]);
     }
 
     #[test]
