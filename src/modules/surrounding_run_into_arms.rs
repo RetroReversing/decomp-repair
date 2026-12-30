@@ -3,6 +3,7 @@
 //! The compiler cross-jumps the common rest, and the test stays ahead of the first statement. An N64 palette load on SN
 //! GCC 2.7.2: 8545 -> 737.
 use super::integer_repair_support::view;
+use super::mirror_local_drop::{unseen_local, unseen_value};
 use super::pattern_repairs::{re, re_m};
 use super::{cs, RustRepairMeta};
 
@@ -56,11 +57,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         };
         let test_calls = calls(inside);
         let test_reads = ["M2C_FIELD", "->", "D_"].iter().any(|p| inside.contains(p));
+        // a local nothing can see, set from such values, may cross a call the test makes, when the test sets nothing
+        let sets = re(r"(?<![=!<>])=(?!=)|<<=|>>=|\+\+|--").search(&inside.chars().collect::<Text>(), 0).is_some();
+        let private = |line: &str| {
+            let line: Text = line.trim().chars().collect();
+            let Some(a) = re(r"([A-Za-z_]\w*)\s*=(?!=)").match_at(&line, 0) else { return false };
+            !sets && unseen_local(&part, &line[a[2].unwrap()..a[3].unwrap()]) && unseen_value(&part, &line[a[1].unwrap()..])
+        };
         let mut above = vec![];
         let mut at = m[0].unwrap();
-        while at > 1 && above.len() < 8 && !test_calls {
+        while at > 1 && above.len() < 8 {
             let start = body[..at - 1].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
-            if !plain(&text(start, at - 1)) || writes(&text(start, at - 1)) || test_reads && calls(&text(start, at - 1)) {
+            if !plain(&text(start, at - 1)) || writes(&text(start, at - 1)) || test_reads && calls(&text(start, at - 1))
+                || test_calls && !private(&text(start, at - 1))
+            {
                 break;
             }
             above.push(start);
@@ -127,5 +137,14 @@ mod tests {
         assert!(moved("*p = 0;", "x"));
         assert!(!moved("*p = 0;", "(g() << 0x18) != 0"));
         assert!(!moved("a();", "D_1 != 0"));
+    }
+    #[test]
+    fn a_private_local_crosses_a_call_in_the_test() {
+        let moved = |more: &str| {
+            let src = format!("void f(s32 a) {{\n    s32 v;\n\n    v = a;\n    if (g()) {{\n        b(v);\n    }} else {{\n        b({more});\n    }}\n}}\n");
+            variants(&cs(&src), &cs("f")).len()
+        };
+        assert!(moved("2") > 0);
+        assert_eq!(moved("&v"), 0);
     }
 }

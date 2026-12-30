@@ -69,7 +69,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         let pointer = re(r"^(?:M2C_FIELD\(|\(\(\([^)]+\)\s*)?([A-Za-z_]\w*)").match_at(&cs(&lhs), 0).map_or(lhs.clone(), |h| to_string(group(&cs(&lhs), &h, 1)));
-        if re(&format!(r"(?<![\w.>]){pointer}\s*=(?!=)")).search(&clean[block..at], 0).is_some() {
+        let moved = &clean[first_zero_start..at];
+        let field = to_string(&crate::modules::escape(&cs(&lhs)));
+        if re(&format!(r"(?<![\w.>]){pointer}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)")).search(moved, 0).is_some()
+            || re(&format!(r"{field}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(moved, 0).is_some()
+        {
             continue;
         }
         let mut cand = String::new();
@@ -116,5 +120,12 @@ mod tests {
             let src = format!("void func(Rec *p) {{\n    p->m0 = 0;\n    p->m4 = 0;\n    {between}\n    p->m8 = p->m8 & ~0x17;\n}}\n");
             assert!(variants(&cs(&src), &cs("func")).is_empty(), "{between}");
         }
+    }
+    #[test]
+    fn the_pointer_may_be_set_ahead_of_the_stores() {
+        let made = |between: &str| variants(&cs(&format!("void func(void) {{\n    p = D_1;\n    p->m0 = 0;\n    p->m4 = 0;\n{between}    p->m8 = p->m8 & ~0x17;\n}}\n")), &cs("func")).len();
+        assert!(made("") > 0);
+        assert_eq!(made("    p = D_2;\n"), 0);
+        assert_eq!(made("    p->m8 = x;\n"), 0);
     }
 }

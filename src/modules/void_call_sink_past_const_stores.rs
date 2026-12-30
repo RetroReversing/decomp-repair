@@ -5,6 +5,7 @@
 //! `jal` position (exact 0-score match on A Bug's Life `func_80014758`).
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re};
+use super::mirror_local_drop::unseen_local;
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -66,6 +67,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
 
     for m in finditer(&call_re, clean, part.opening, part.end) {
         let call_start = m[0].unwrap();
+        // the call is its own statement: under an unbraced `if` the stores would take its place
+        if !matches!(clean[..call_start].iter().rev().find(|c| !c.is_whitespace()), Some('{' | '}' | ';' | ':')) {
+            continue;
+        }
         let call_end = m[1].unwrap();
         let call_text = to_string(&source[call_start..call_end]);
 
@@ -84,7 +89,8 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             cursor = st_end;
             let callee = to_string(group(clean, &m, 2));
             let symbols: Vec<String> = stores.iter().filter_map(|s| s.split('=').next().map(|n| n.trim().to_string())).collect();
-            if !stored_before(asm, &callee, &symbols) {
+            let shared: Vec<String> = symbols.iter().filter(|s| !unseen_local(&part, &cs(s))).cloned().collect();
+            if !shared.is_empty() && !stored_before(asm, &callee, &shared) {
                 break;
             }
             let mut repl = stores.join("");
@@ -122,5 +128,12 @@ mod tests {
         }
         let res = variants(&src, &cs("func"), &asm);
         assert!(res.iter().any(|(_, t)| to_string(t).contains("D_1 = 1;\n    D_2 = 1;\n    foo();")));
+    }
+    #[test]
+    fn a_local_nothing_points_at_crosses_the_call() {
+        let made = |src: &str| variants(&cs(src), &cs("f"), &[]).len();
+        assert_eq!(made("void f(void) {\n    s32 v;\n\n    g();\n    v = 1;\n    h(v);\n}\n"), 1);
+        assert_eq!(made("void f(void) {\n    s32 v;\n\n    g();\n    v = 1;\n    h(&v);\n}\n"), 0);
+        assert_eq!(made("void f(s32 a) {\n    s32 v;\n\n    if (a)\n    g();\n    v = 1;\n    h(v);\n}\n"), 0);
     }
 }

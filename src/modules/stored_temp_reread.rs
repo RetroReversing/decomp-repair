@@ -6,6 +6,7 @@
 //! register of its own and the call argument came straight from the load (150); storing the field directly and passing
 //! `*arg0` gave the target's `lw $t0; sw $t0; ... move $a1, $t0` (150 -> 0). Each half alone is no better (the
 //! reread alone left the value in a dead `$v0`, 50), so this offers them together, once per such local.
+use super::integer_repair_support::{dominates, written_in};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "stored_temp_reread";
@@ -95,7 +96,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         // a narrow local cuts the value; a destination not written as that type keeps more of it
         let words: Vec<&str> = text[d0..d1].split(|c: char| !ok(c) && c != '*').filter(|w| !w.is_empty()).collect();
         let narrow = words.first().filter(|w| ["s8", "u8", "s16", "u16", "char", "short"].contains(w)).filter(|_| !text[d0..d1].contains('*'));
-        if narrow.is_some_and(|t| !dest.starts_with(&format!("*({t} *)")) && !dest.starts_with(&format!("*(({t} *)"))) {
+        // the read back is then the same value only where the destination has the local's own type
+        let held = narrow.map(|t| (if t.contains("16") || *t == "short" { 16 } else { 8 }, t.starts_with('u') || *t == "char"));
+        if held.is_some_and(|t| super::temp_store_past_local_updates::dest_type(&text, dest) != Some(t)) {
             continue;
         }
         // the destination must not read the local itself (`a[t] = t;`): its uses would then fall inside the store line
@@ -129,6 +132,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         child.push_str(&format!("{indent}{dest} = {expr};\n"));
         let mut last = s1;
         if uses[2..].iter().any(|&u| u < s1) {
+            continue;
+        }
+        // a later read sees the stored value only past the store, with the destination neither rewritten nor moved
+        let at = |p: usize| text[..p].chars().count();
+        let clean = super::cs(&text);
+        if uses[2..].iter().any(|&u| !dominates(&clean, at(s0), at(s1), at(u))) {
+            continue;
+        }
+        let after = uses.last().map_or("", |&u| &text[s1..u]);
+        let again = super::pattern_repairs::re(&format!(r"{}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)", super::escape(&super::cs(dest)).iter().collect::<String>()));
+        if written_in(&clean, &super::cs(&base), at(s1), at(s1) + after.chars().count()) || again.search(&super::cs(after), 0).is_some() {
             continue;
         }
         for &u in &uses[2..] {
@@ -194,5 +208,14 @@ mod tests {
         assert!(one(&src("u16", "*a")).is_empty());
         assert!(!one(&src("u16", "*(u16 *)a")).is_empty());
         assert!(!one(&src("u32", "*a")).is_empty());
+        let typed = |t: &str| format!("extern u8 D_1[];\nvoid f(s32 i) {{\n  {t} t;\n  t = R[0] + 1;\n  D_1[i] = t;\n  p(t);\n}}\n");
+        assert!(!one(&typed("u8")).is_empty());
+        assert!(one(&typed("s8")).is_empty());
+        assert!(one(&typed("u16")).is_empty());
+        let later = |body: &str| format!("void f(u32 *a, s32 n) {{\n  u32 t;\n  if (n) {{\n    t = R[0];\n    *a = t;\n{body}}}\n");
+        assert!(!one(&later("    p(t);\n  }\n")).is_empty());
+        assert!(one(&later("  } else {\n    p(t);\n  }\n")).is_empty());
+        assert!(one(&later("    a += 1;\n    p(t);\n  }\n")).is_empty());
+        assert!(one(&later("    *a = 0;\n    p(t);\n  }\n")).is_empty());
     }
 }

@@ -1,7 +1,7 @@
 //! mirror_local_drop.py: a local that only mirrors another variable, written as that variable.
 //! Complete for every argument (no keep-Python domain).
 use super::csource::rfind_char;
-use super::integer_repair_support::{edit, view, View, IDENT};
+use super::integer_repair_support::{address_taken, edit, view, View, IDENT};
 use super::pattern_repairs::{finditer, group, re, rstrip, slice, slice_from, Edit};
 use super::wave3_m_util::fullmatch;
 use super::{cs, escape};
@@ -69,6 +69,59 @@ pub(super) fn reached_by_address(region: &[char], name: &[char]) -> bool {
     };
     let Some(at) = slot(name) else { return false };
     re(r"(?&)\s*(sp[0-9A-Fa-f]+)\b").find_all(region).iter().any(|m| slot(group(region, m, 1)).is_some_and(|below| below <= at && at - below <= 0x40))
+}
+
+/// Whether `name` is a parameter or local of the function that no callee or pointer can reach: its address is never
+/// taken, an array only ever indexed, and no lower stack slot's address or bare array reaches up to it. A store to it
+/// may then cross a call.
+pub(super) fn unseen_local(part: &View, name: &[char]) -> bool {
+    let word: String = escape(name).iter().collect();
+    let clean = &part.clean;
+    let head = slice(clean, 0, part.opening);
+    let open = head.iter().rposition(|&c| c == '(').unwrap_or(0);
+    let body = slice(clean, part.opening, part.end);
+    let declaration = |name: &str| {
+        re(&format!(r"[;{{]\s*(?!(?:return|goto|else|case|static|extern|volatile)\b)(?:(?:unsigned|signed|struct|union)\s+)*[A-Za-z_]\w*(?:\s+|\s*\*[\s*]*){name}\s*(\[[^\]]*\])?\s*;"))
+    };
+    let found = declaration(&word).search(body, 0);
+    let parameter = re(&format!(r"\b{word}\s*[,)]")).search(&head[open..], 0).is_some();
+    if found.is_none() && !parameter || address_taken(body, name) || reached_by_address(body, name) {
+        return false;
+    }
+    // an array named without its index is a pointer to all of it
+    let bare = |name: &str| re(&format!(r"(?<![\w.>]){name}\b(?!\s*\[)")).find_all(body).len() > 0;
+    if found.as_ref().is_some_and(|m| m[2].is_some()) && bare(&word) {
+        return false;
+    }
+    let slot = |n: &str| n.strip_prefix("sp").and_then(|h| usize::from_str_radix(h, 16).ok());
+    let text: String = name.iter().collect();
+    let Some(at) = slot(&text) else { return true };
+    re(r"\b(sp[0-9A-Fa-f]+)\s*\[[^\]]*\]\s*;").find_all(body).iter().all(|m| {
+        let lower: String = group(body, m, 1).iter().collect();
+        !slot(&lower).is_some_and(|below| below < at && at - below <= 0x40) || re(&format!(r"(?<![\w.>]){lower}\b(?!\s*\[)")).find_all(body).is_empty()
+    })
+}
+
+/// Whether `value` reads only constants and locals `unseen_local` accepts: no memory, no call.
+pub(super) fn unseen_value(part: &View, value: &[char]) -> bool {
+    // a private array's element at a constant index is such a local too
+    let text: String = value.iter().collect();
+    let mut rest: Vec<char> = text.trim().trim_end_matches(';').chars().collect();
+    let mut names: Vec<Vec<char>> = vec![];
+    while let Some(m) = re(r"(?<![\w.>])([A-Za-z_]\w*)\s*\[\s*(?:0[xX][0-9a-fA-F]+|\d+)\s*\]").search(&rest, 0) {
+        names.push(group(&rest, &m, 1).to_vec());
+        rest.splice(m[0].unwrap()..m[1].unwrap(), ['0']);
+    }
+    let casts = re(r"\(\s*(?:(?:unsigned|signed)\s+)?(?:s8|u8|s16|u16|s32|u32|f32|f64|int|char|short|float|double)\s*\)");
+    while let Some(m) = casts.search(&rest, 0) {
+        rest.drain(m[0].unwrap()..m[1].unwrap());
+    }
+    // a `*` with nothing to multiply reads through a pointer
+    if re(r"->|\[|\]|[A-Za-z_]\w*\s*\(|\.\s*[A-Za-z_]|(?:^|[(+\-*/%&|^<>=!~?:,])\s*[*&](?![&=])|\+\+|--|=(?!=)").search(&rest, 0).is_some() {
+        return false;
+    }
+    names.extend(re(r"(?<![\w.])[A-Za-z_]\w*").find_all(&rest).iter().map(|m| rest[m[0].unwrap()..m[1].unwrap()].to_vec()));
+    names.iter().all(|n| unseen_local(part, n))
 }
 
 fn drop_local(source: &[char], part: &View, mirror: &[char], declaration: (usize, usize), types: &Types) -> Option<Text> {
@@ -252,5 +305,18 @@ mod tests {
         let src = "void f(s32 a) {\n    s32 sp24;\n    s32 sp20;\n    sp24 = a;\n    g(&sp20, sp24);\n}\n";
         assert!(variants(&cs(src), &cs("f")).is_empty());
         assert!(!variants(&cs(&src.replace("g(&sp20, sp24)", "g(sp24)")), &cs("f")).is_empty());
+    }
+    #[test]
+    fn a_local_is_unseen_only_when_nothing_points_at_it() {
+        let seen = |body: &str, name: &str| {
+            let src = cs(&format!("void f(s32 a) {{\n{body}}}\n"));
+            unseen_local(&view(&src, &cs("f")).unwrap(), &cs(name))
+        };
+        assert!(seen("    s32 v;\n    v = a;\n    g();\n", "v"));
+        assert!(seen("    s32 sp4C[2];\n    sp4C[0] = 1;\n    g(sp4C[0]);\n", "sp4C"));
+        for (body, name) in [("    s32 v;\n    g(&v);\n", "v"), ("    s32 sp4C[2];\n    g(sp4C);\n", "sp4C"), ("    s32 sp20;\n    s32 sp24;\n    g(&sp20);\n", "sp24"),
+            ("    s32 sp20[4];\n    s32 sp30;\n    g(sp20);\n", "sp30"), ("    static s32 v;\n    v = 1;\n", "v"), ("    D_1 = 1;\n", "D_1")] {
+            assert!(!seen(body, name), "{body}");
+        }
     }
 }

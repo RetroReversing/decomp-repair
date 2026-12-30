@@ -108,10 +108,40 @@ pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
     sdk: false,
 };
 
-/// Whether the listing loads `table` `size` bytes at a time: an index alone does not say the element is that wide.
+/// Whether the listing loads or stores `table` `size` bytes at a time, and no other width: an index alone does not say
+/// the element is that wide. A register given the table's address carries it through `addu` and `move`.
 fn loads(asm: &[char], table: &str, size: u32) -> bool {
-    let ops = if size == 2 { "lh|lhu" } else { "lw" };
-    re(&format!(r"\b(?:{ops})\s+\$\w+\s*,\s*%lo\(\s*{table}\s*\)")).search(asm, 0).is_some()
+    let listing: String = asm.iter().collect();
+    let (lo, plus) = (format!("%lo({table})"), format!("%lo({table} "));
+    let mut held: Vec<String> = vec![];
+    let mut widths: Vec<u32> = vec![];
+    for line in listing.lines() {
+        let code = line.rsplit("*/").next().unwrap_or("").trim();
+        let words: Vec<&str> = code.split([' ', ',', '\t']).filter(|w| !w.is_empty()).collect();
+        let (Some(&op), Some(&to)) = (words.first(), words.get(1)) else { continue };
+        let width = match op {
+            "lb" | "lbu" | "sb" => Some(1),
+            "lh" | "lhu" | "sh" => Some(2),
+            "lw" | "sw" | "lwc1" | "swc1" => Some(4),
+            _ => None,
+        };
+        let symbol = code.contains(&lo) || code.contains(&plus);
+        let through = words.get(2).and_then(|w| w.split_once('(')).map(|(_, r)| r.trim_end_matches(')'));
+        if let Some(width) = width {
+            if symbol || through.is_some_and(|r| held.iter().any(|h| h == r)) {
+                widths.push(width);
+            }
+        }
+        let carries = matches!(op, "addu" | "daddu" | "move" | "or") && words[2..].iter().any(|w| held.iter().any(|h| h == w));
+        if op.starts_with('s') && width.is_some() || op.starts_with('b') || op.starts_with('j') {
+            continue;
+        }
+        held.retain(|h| h != to);
+        if carries || symbol && matches!(op, "addiu" | "daddiu" | "ori") {
+            held.push(to.to_string());
+        }
+    }
+    !widths.is_empty() && widths.iter().all(|&w| w == size)
 }
 
 /// `variants(source, name, header='', asm='')`; `None`: keep the Python.
@@ -174,5 +204,9 @@ mod tests {
         let src = cs("extern char D_1[];\nvoid f(s32 i) {\n    g(*(D_1 + (i * 4)));\n}\n");
         let made = |asm: &str| variants(&src, &cs("f"), &[], &cs(asm)).unwrap().len();
         assert_eq!((made("lw $t0, %lo(D_1)($at)\n"), made("lbu $t0, %lo(D_1)($at)\n"), made("")), (1, 0, 0));
+        assert_eq!(made("sw $t0, %lo(D_1)($at)\n"), 1);
+        assert_eq!(made("addiu $v1, $v1, %lo(D_1)\naddu $t1, $t0, $v1\nlw $t2, 0x0($t1)\n"), 1);
+        assert_eq!(made("addiu $v1, $v1, %lo(D_1)\nlbu $t2, 0x0($v1)\n"), 0);
+        assert_eq!(made("addiu $v1, $v1, %lo(D_1)\nlui $v1, 0x8000\nlw $t2, 0x0($v1)\n"), 0);
     }
 }
