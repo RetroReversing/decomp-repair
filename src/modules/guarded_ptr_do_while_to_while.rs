@@ -434,7 +434,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         // loop's own assignment the same expression, but for the counter's mask.
         let plain = |e: &str| e.chars().filter(|c| !c.is_whitespace() && !matches!(c, '(' | ')')).collect::<String>().replace("&0xFFFF", "");
         let again = raw_do_body.trim_end().rsplit('\n').next().and_then(|l| l.split_once('=')).map(|(_, e)| plain(e.trim_end_matches(';')));
-        let call = re(r"\b(?!(?:sizeof)\b)[A-Za-z_]\w*\s*\(");
+        // M2C_FIELD is m2c's spelling of a load, not a call
+        let call = re(r"\b(?!(?:sizeof|M2C_FIELD)\b)[A-Za-z_]\w*\s*\(");
         if again != Some(plain(&rhs)) || call.search(&cs(&rhs), 0).is_some() {
             continue;
         }
@@ -444,6 +445,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let reassign_pat = re(&format!(r"\b{}\s*(?:[+\-*/%&|^]?=|\+\+|--)", ptr));
         if !finditer(&reassign_pat, &body_chars, 0, body_chars.len()).is_empty() {
             continue;
+        }
+
+        // A field is loaded again wherever the pointer was named: only the body's first statement may name it, with
+        // no call in it, so no store or call comes before one of those loads.
+        if rhs.contains("M2C_FIELD") {
+            let first = body_chars.iter().position(|&c| c == ';').map_or(0, |at| at + 1);
+            if count_ident(&body_chars, first, body_chars.len(), &ptr) != 0
+                || call.search(&body_chars[..first], 0).is_some()
+            {
+                continue;
+            }
         }
 
         let wrapped_rhs = format!("({rhs})");
@@ -607,5 +619,17 @@ void step(f32 *base, f32 limit, f32 *out)
 }
 ";
         assert!(all(src, "step").is_empty());
+    }
+
+    #[test]
+    fn takes_a_field_load_named_only_by_the_first_statement() {
+        let wrap = |body: &str| {
+            cs(&format!(
+                "void f(void) {{\n    void *p;\n\n    p = M2C_FIELD(D_1, s32 **, 4);\n    if (p != NULL) {{\n        do {{\n{body}            p = M2C_FIELD(D_1, s32 **, 4);\n        }} while (p != NULL);\n    }}\n}}\n"
+            ))
+        };
+        assert!(!variants(&wrap("            D_1 = p;\n"), &cs("f")).is_empty());
+        assert!(variants(&wrap("            D_1 = p;\n            g(p);\n"), &cs("f")).is_empty());
+        assert!(variants(&wrap("            g(p);\n"), &cs("f")).is_empty());
     }
 }
