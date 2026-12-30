@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "loop_return_hoist_ne_else",
+  "description": "Inside a search loop, hoist a non-constant early-return expression into a block-local `s32` temporary before the guard AND invert `if (COND == 0) { return EXPR; } STEP` into `if (COND != 0) { STEP } else { return __ret; }`. Neither edit helps alone (on `tarzan/func_80165E88_code_80165E88` under `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`: hoist alone 420 -> 480, invert alone 420 -> 580), because together they let GCC compute the return value into a scratch register in the `bnez` delay slot and jump to the epilogue with `move $v0, $r` in the `j` delay slot (saved best 420 -> 25; with typed `Entry`/`Item` structs 420 -> 0 from `do-while` and 580 -> 0 from `for`). Guarded on `bnez` -> computation into `$r` -> `j` -> `addu/move $v0, $r` in the target assembly.",
+  "families": [
+    "loop_return_hoist_ne_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)do[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P<cond>@PARENS@|\\([^;{}]+\\)|[^;=(){}\\n]+?)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]+(?P<expr>[^;{}]+?);\\s*\\}\\s*(?P<step>[^{}]+;)\\s*\\}[ \\t]*while[ \\t]*\\((?P<lcond>[^;{}]+)\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "^(?:bnez|bne) \\$\\w+, (?:\\$zero, )?\\S+\\n(?:sll|srl|sra|addiu|addu|subu|andi|ori|xori) (?P<r>\\$\\w+), \\$\\w+, [^\\n]+\\nj \\S+\\n(?:addu \\$v0, (?P=r), \\$zero|move \\$v0, (?P=r))$"
+        }
+      ],
+      "replace": "{lead}do {\n{lead}    s32 __ret = {expr:strip};\n{lead}    if ({cond:strip} != 0) {\n{lead}        {step:strip}\n{lead}    } else {\n{lead}        return __ret;\n{lead}    }\n{lead}} while ({lcond:strip});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)for[ \\t]*\\((?P<fhead>[^;]+;[^;]+;[^)]+)\\)[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P<cond>@PARENS@|\\([^;{}]+\\)|[^;=(){}\\n]+?)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]+(?P<expr>[^;{}]+?);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^(?:bnez|bne) \\$\\w+, (?:\\$zero, )?\\S+\\n(?:sll|srl|sra|addiu|addu|subu|andi|ori|xori) (?P<r>\\$\\w+), \\$\\w+, [^\\n]+\\nj \\S+\\n(?:addu \\$v0, (?P=r), \\$zero|move \\$v0, (?P=r))$"
+        }
+      ],
+      "replace": "{lead}for ({fhead:strip}) {\n{lead}    s32 __ret = {expr:strip};\n{lead}    if ({cond:strip} != 0) {\n{lead}    } else {\n{lead}        return __ret;\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lbl>@IDENT@)[ \\t]*:[ \\t]*\\{\\s*if[ \\t]*\\([ \\t]*(?P<cond>@PARENS@|\\([^;{}]+\\)|[^;=(){}\\n]+?)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]+(?P<expr>[^;{}]+?);\\s*\\}\\s*(?P<step>[^{}]+;)\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^(?:bnez|bne) \\$\\w+, (?:\\$zero, )?\\S+\\n(?:sll|srl|sra|addiu|addu|subu|andi|ori|xori) (?P<r>\\$\\w+), \\$\\w+, [^\\n]+\\nj \\S+\\n(?:addu \\$v0, (?P=r), \\$zero|move \\$v0, (?P=r))$"
+        }
+      ],
+      "replace": "{lead}{lbl}: {\n{lead}    s32 __ret = {expr:strip};\n{lead}    if ({cond:strip} != 0) {\n{lead}        {step:strip}\n{lead}    } else {\n{lead}        return __ret;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "loop_return_hoist_ne_else"
+  }
+}
