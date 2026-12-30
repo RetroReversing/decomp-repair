@@ -166,6 +166,44 @@ fn replace_ident_with_paren(line: &str, ident: &str, expr: &str) -> String {
     edit(&chars, &edits).into_iter().collect()
 }
 
+/// Whether `line` only computes another local, one `value`'s assignment does not read.
+fn sets_another_value(line: &str, value: &str) -> bool {
+    let chars = cs(line);
+    let Some(m) = re(&format!(r"^[ \t]*({IDENT})[ \t]*=(?!=)[ \t]*(.+);[ \t]*$")).search(&chars, 0) else { return false };
+    let lhs: String = group(&chars, &m, 1).iter().collect();
+    let rhs: String = group(&chars, &m, 2).iter().collect();
+    is_pure_float_expr(&rhs) && !contains_ident(value, &lhs)
+}
+
+/// Whether every mention of `var` after its declaration is, in a block without blocks inside, its assignment or a
+/// store that follows it there with only stores between: another reader would lose the value.
+fn stays_in_its_blocks(body: &[char], var: &str) -> bool {
+    let whole = cs(&format!("{{{}}}", body.iter().collect::<String>()));
+    let mentions = |text: &str| finditer(&re(&format!(r"\b{var}\b")), &cs(text), 0, text.chars().count()).len();
+    let assigned = re(&format!(r"^[ \t]*{var}[ \t]*=(?!=)"));
+    let mut inside = 0;
+    for (open, close) in find_leaf_blocks(&whole, 1, whole.len() - 1) {
+        let text: String = whole[open + 1..close].iter().collect();
+        let mut live = false;
+        let mut value = String::new();
+        for line in text.split('\n') {
+            let count = mentions(line);
+            if assigned.search(&cs(line), 0).is_some() {
+                live = true;
+                value = line.to_string();
+            } else if count > 0 && (!live || parse_offset_store(line).is_none()) {
+                return false;
+            } else if !line.trim().is_empty() && parse_offset_store(line).is_none() && !sets_another_value(line, &value) {
+                live = false;
+            }
+            inside += count;
+        }
+    }
+    // the declaration is the one mention outside
+    let all: String = body.iter().collect();
+    mentions(&all) == inside + 1
+}
+
 /// Normalize leaf blocks: inline branch-local `f32`/`float` temporaries into offset stores and
 /// sort contiguous runs of independent same-base offset stores by ascending offset.
 fn normalize_branch_float_temps_and_stores(
@@ -185,6 +223,9 @@ fn normalize_branch_float_temps_and_stores(
         let (ds, de) = span(&m, 0);
         let addr_pat = re(&format!(r"(?&)\s*{}\b", var));
         if addr_pat.search(body, 0).is_some() {
+            continue;
+        }
+        if !stays_in_its_blocks(body, &var) {
             continue;
         }
         float_decls.insert(
@@ -564,5 +605,13 @@ void f(u8 *arg0, s32 arg1) {
 }
 ";
         assert!(variants(&cs(clean), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn a_temporary_read_after_its_arm_stays() {
+        let body = |rest: &str| cs(&format!("\n    f32 v;\n    if (x) {{\n        v = a * b;\n        *(f32 *)(p + 4) = v;\n    }}\n{rest}"));
+        assert!(stays_in_its_blocks(&body(""), "v"));
+        assert!(!stays_in_its_blocks(&body("    y = v;\n"), "v"));
+        assert!(!stays_in_its_blocks(&cs("\n    f32 v;\n    if (x) {\n        v = -a;\n    } else {\n        v = a;\n    }\n    y = v;\n"), "v"));
     }
 }

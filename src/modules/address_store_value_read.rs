@@ -27,7 +27,7 @@ type Text = Vec<char>;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "address_store_value_read",
     families: &["stored_address_value_read", "code_label_address"],
-    needs: &["source", "name", "header"],
+    needs: &["source", "name", "header", "asm"],
     order: 1000,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -109,7 +109,7 @@ fn pointer_name(target: &[char], signature: &[char], body: &[char]) -> bool {
 }
 
 /// `variants(source, name, header='')`.
-pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, Text)> {
+pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let store = re(&format!(r"(?<![=!<>+\-*/%&|^])=(?!=)\s*(?P<rhs>(?:\(\s*{WORD}\s*\)\s*)?(?&)\s*(?P<s>{IDENT}))\s*;"));
     let mut edits: Vec<Edit> = vec![];
@@ -129,6 +129,11 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         if pointer_name(target, slice(&part.clean, signature, part.opening), slice(&part.clean, part.opening, part.end)) {
             continue;
         }
+        // where the listing builds this address and never loads the word there, the address is what it stores
+        let listed = |op: &str| re(&format!(r"\b(?:{op})\s[^\n]*%lo\({sym}\)")).search(asm, 0).is_some();
+        if listed("addiu|ori") && !listed("lw") {
+            continue;
+        }
         let (a, b) = span(&hit, 1);
         edits.push((a, b, symbol));
     }
@@ -143,7 +148,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "address_store_value_read.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &text(a[2])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "address_store_value_read.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &text(a[2]), &if a.len() > 3 { text(a[3]) } else { vec![] }), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
     }
 }
@@ -155,7 +160,7 @@ mod tests {
     const SOURCE: &str = "extern s32 D_800B2FE0;\nextern char D_802028E0[];\ns32 push(s32 off) {\n    *(s32 *)(D_802028E0 + off) = (s32)&D_800B2FE0;\n    return 0;\n}\n";
 
     fn children(source: &str, header: &str) -> Vec<String> {
-        variants(&cs(source), &cs("push"), &cs(header)).iter().map(|(_, t)| t.iter().collect()).collect()
+        variants(&cs(source), &cs("push"), &cs(header), &[]).iter().map(|(_, t)| t.iter().collect()).collect()
     }
 
     #[test]
@@ -227,5 +232,13 @@ mod tests {
     fn a_comparison_or_a_use_elsewhere_is_left_alone() {
         assert!(children(&SOURCE.replace(" = (s32)&D_800B2FE0;", " == (s32)&D_800B2FE0;"), "").is_empty());
         assert!(children(&SOURCE.replace("(s32)&D_800B2FE0;", "(s32)&D_800B2FE0 + 4;"), "").is_empty());
+    }
+
+    #[test]
+    fn an_address_the_listing_builds_is_kept() {
+        let source = cs("extern s32 D_800B2FE0;\nvoid push(s32 *p) {\n    *p = &D_800B2FE0;\n}\n");
+        let made = |asm: &str| variants(&source, &cs("push"), &[], &cs(asm)).len();
+        assert_eq!(made("lui $v0, %hi(D_800B2FE0)\naddiu $v0, $v0, %lo(D_800B2FE0)\n"), 0);
+        assert_eq!(made("lui $v0, %hi(D_800B2FE0)\nlw $v0, %lo(D_800B2FE0)($v0)\n"), 1);
     }
 }

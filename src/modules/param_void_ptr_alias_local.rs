@@ -29,8 +29,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     };
     let clean = &part.clean;
-    let hdr_start = part.opening.saturating_sub(256);
-    let header_str = to_string(&clean[hdr_start..part.opening]);
+    // a global declared above is read into its copy at the top, so no call may come before a use of it
+    let Some(list) = re(r"\(([^()]*)\)\s*$").search(&clean[..part.opening], 0) else { return vec![] };
+    let (hdr_start, hdr_end) = (list[2].unwrap(), list[3].unwrap());
     let body_str = to_string(&clean[part.opening..part.end]);
     if body_str.contains("__repair_hdr_") {
         return vec![];
@@ -45,8 +46,19 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     };
 
-    for m in finditer(&param_re, clean, hdr_start, part.opening) {
+    let call = re(r"(?<![\w.>])(?!(?:M2C_FIELD|M2C_BITWISE|sizeof|if|while|for|switch|return)\b)[A-Za-z_]\w*\s*\(|\)\(");
+    let calls: Vec<usize> = finditer(&call, clean, part.opening, part.end).iter().map(|c| c[0].unwrap()).collect();
+    let jumps = re(r"\b(?:while|for|do|goto)\b").search(&clean[part.opening..part.end], 0).is_some();
+    let global_re = re(&format!(r"(?m)^(?:extern\s+)?void\s*\*\s*({IDENT})\s*;"));
+    let params: Vec<_> = finditer(&param_re, clean, hdr_start, hdr_end).into_iter().map(|m| (m, false)).collect();
+    let globals = finditer(&global_re, clean, 0, part.opening).into_iter().map(|m| (m, true));
+    for (m, global) in params.into_iter().chain(globals) {
         let p = to_string(group(clean, &m, 1));
+        // one given another value, or whose address is taken, is not its copy from then on
+        let changed = re(&format!(r"(?<![\w.>]){p}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{p}\b|(?<![\w)\]])\s*(?&)\s*{p}\b"));
+        if changed.search(&clean[part.opening..part.end], 0).is_some() {
+            continue;
+        }
         if !body_str.contains(&format!("M2C_FIELD({p},")) && !body_str.contains(&format!("(s8 *){p}")) {
             continue;
         }
@@ -61,10 +73,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             edits.push((um[0].unwrap(), um[1].unwrap(), cs(&format!("M2C_FIELD({alias},"))));
             replaced += 1;
         }
+        let last = finditer(&re(&format!(r"(?<![\w.>]){p}\b")), clean, part.opening, part.end).last().map_or(0, |u| u[0].unwrap());
+        if global && calls.iter().any(|&at| jumps || at < last) {
+            continue;
+        }
         if replaced > 0 {
             push(edit(source, &edits));
         }
-        let _ = &header_str;
     }
 
     out
@@ -90,5 +105,13 @@ mod tests {
         let src = cs("s32 func(void *arg0) {\n    return M2C_FIELD(arg0, s32 *, 4);\n}\n");
         let res = variants(&src, &cs("func"));
         assert!(res.iter().any(|(_, t)| to_string(t).contains("void *__repair_hdr_arg0 = arg0;") && to_string(t).contains("M2C_FIELD(__repair_hdr_arg0,")));
+    }
+
+    #[test]
+    fn a_global_is_copied_only_where_no_call_comes_before_a_use() {
+        let kept = cs("extern void *D_1;\nvoid f(void) {\n    M2C_FIELD(D_1, s32 *, 4) = 1;\n    g();\n}\n");
+        assert_eq!(variants(&kept, &cs("f")).len(), 1);
+        let src = cs("extern void *D_1;\nvoid f(void) {\n    g();\n    M2C_FIELD(D_1, s32 *, 4) = 1;\n}\n");
+        assert!(variants(&src, &cs("f")).is_empty());
     }
 }

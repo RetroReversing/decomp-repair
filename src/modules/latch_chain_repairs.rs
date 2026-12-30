@@ -328,6 +328,14 @@ fn shorts(lines: &[&str], clean: &[&str], out: &mut Vec<(Vec<char>, Vec<char>)>,
         if !ok || uses.is_empty() {
             continue;
         }
+        // another value of `v` reads through the same shifts: only its declaration may name it besides these
+        let declared = |line: &str| {
+            let line = line.trim();
+            line.ends_with(&format!(" {v};")) && !line.starts_with("return ") && line.split_whitespace().count() == 2
+        };
+        if clean.iter().enumerate().any(|(k, line)| k != i && !uses.contains(&k) && has_word(line, v) && !declared(line)) {
+            continue;
+        }
         let mut all: Vec<String> = Vec::new();
         for (k, line) in lines.iter().enumerate() {
             if k == i {
@@ -423,5 +431,11 @@ mod tests {
         assert!(t[0].contains("    v = (s16) x;\n    G += (v >> 1);\n    if ((v) < 0) {"), "{}", t[0]);
         let other = src.replace("h();", "h(v);");
         assert!(texts(&other, SHORT).is_empty());
+    }
+
+    #[test]
+    fn a_local_with_another_value_is_not_made_a_short() {
+        let src = "s32 f(s32 x, s32 n) {\n    s32 v;\n    v = n << 0x10;\n    if (x != 0) {\n        v = x << 0x10;\n    }\n    return v >> 0x10;\n}\n";
+        assert!(texts(src, SHORT).is_empty());
     }
 }
