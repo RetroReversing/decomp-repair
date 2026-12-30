@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "negated_and_return_xor_one",
+  "description": "A returned negated pair of comparisons, `return !((a) && (b));` or `return !((a) & (b));` (each operand a comparison returning 0/1), rewritten with bitwise `&` and `^ 1`: `return ((b) & (a)) ^ 1;`. Under KMC GCC 2.7.2 `-O2`, `&&` emits conditional branches and `!((a) & (b))` applies De Morgan's law (`xori; slt; xori; or`), whereas `((b) & (a)) ^ 1` emits `slt; slt; and; xori 1`. Case: tarzan `func_80240450_code_80240000_142EF0` (73 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1005 -> 300 (`!((b) & (a))`) -> 0 (`((b) & (a)) ^ 1`).",
+  "families": [
+    "negated_and_return_xor_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "xori",
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "return\\s+!\\(\\s*\\((?P<a>[^()&|=!<>]+\\s*(?:<=|>=|==|!=|<|>)\\s*[^()&|=!<>]+)\\)\\s*(?:&&|&)\\s*\\((?P<b>[^()&|=!<>]+\\s*(?:<=|>=|==|!=|<|>)\\s*[^()&|=!<>]+)\\)\\s*\\)\\s*;",
+      "replace": "return (({b:strip}) & ({a:strip})) ^ 1;",
+      "where": [
+        {
+          "asm_matches": "xori\\s+\\$[a-z0-9]+,\\s*\\$[a-z0-9]+,\\s*(?:0x)?1\\b"
+        },
+        {
+          "asm_matches": "\\band\\s+\\$[a-z0-9]+,\\s*\\$[a-z0-9]+,\\s*\\$[a-z0-9]+"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "negated_and_return_xor_one"
+  }
+}
