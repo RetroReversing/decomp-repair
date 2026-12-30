@@ -567,9 +567,12 @@ mod tests {
         let (head, rest) = RUN.split_once("    if (p != NULL) {\n").unwrap();
         let (steps, tail) = rest.split_once("        if (sp18[1] < -0.5f) {\n").unwrap();
         let steps = steps.replace(";\n", ",").replace("        ", " ");
-        let src = format!("{head}    if (p != NULL && !({steps} sp18[1] >= -0.5f)) {{\n{}", tail.replacen("        }\n", "", 1));
-        let out = run(&src);
-        assert!(out.iter().any(|t| t.contains("if (p != NULL) { row_products(&sp18,") && t.contains("if (sp18.y < -0.5f) { return 1; } }")), "{src}\n{out:#?}");
+        // of floats, `!(a >= b)` is true of a NaN where `a < b` is not, so only a `!` already there is taken off
+        for (test, written) in [("sp18[1] >= -0.5f", "!(sp18.y >= -0.5f)"), ("!(sp18[1] < -0.5f)", "sp18.y < -0.5f")] {
+            let src = format!("{head}    if (p != NULL && !({steps} {test})) {{\n{}", tail.replacen("        }\n", "", 1));
+            let out = run(&src);
+            assert!(out.iter().any(|t| t.contains("if (p != NULL) { row_products(&sp18,") && t.contains(&format!("if ({written}) {{ return 1; }} }}"))), "{src}\n{out:#?}");
+        }
     }
 
     #[test]
