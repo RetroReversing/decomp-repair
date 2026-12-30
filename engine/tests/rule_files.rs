@@ -1459,7 +1459,7 @@ fn a_store_past_a_table_is_written_off_the_table_the_target_addresses() {
     let asm = "lui $t7, %hi(D_800D5180)\naddiu $t7, $t7, %lo(D_800D5180)\nli $t6, 5\nsw $t6, 0x1C8($t7)\n";
     let source = "void f(void) {\n    D_800D5348[0] = 5;\n    D_800D9999 = 5;\n}\n";
     let got = applied("symbol_past_table_store", source, asm);
-    assert_eq!(got[0].1, "void f(void) {\n    (*(s32 *)((s8 *)D_800D5180 + 0x1C8)) = 5;\n    D_800D9999 = 5;\n}\n");
+    assert_eq!(got[0].1, "void f(void) {\n    (*(s32 *)((s8 *)&D_800D5180 + 0x1C8)) = 5;\n    D_800D9999 = 5;\n}\n");
     // a symbol the target names itself is the store's own
     assert!(applied("symbol_past_table_store", source, &format!("{asm}lui $at, %hi(D_800D5348)\n")).is_empty());
 }
@@ -2901,4 +2901,111 @@ fn five_rewrites_ask_for_evidence() {
     for between in ["p->extent = 0;", "*p = 0;", "arg0[1] = 0;", "n->count++;", "rec.extent = 0;"] {
         assert_eq!(made(id, &sum(between), ""), 0, "{between}");
     }
+}
+
+/// Rules merged while that audit ran, each with a program it would have changed.
+#[test]
+fn newer_rules_decline_what_they_would_change() {
+    let made = |id: &str, source: &str, asm: &str| applied(id, source, asm).len();
+    // the list walk leaves `cur` different after the loop: only where nothing reads it then
+    let id = "m2c_linked_list_do_while_to_while";
+    let walk = |after: &str| {
+        format!("void f(void *a) {{\n    void *cur;\n    void *p;\n\n    p = a;\n    if (p != NULL) {{\n        cur = p;\n        do {{\n            p = M2C_FIELD(p, void **, 0x18);\n            use(cur);\n            cur = p;\n        }} while (p != NULL);\n    }}\n{after}}}\n")
+    };
+    assert!(made(id, &walk("    done();\n"), "") > 0);
+    assert_eq!(made(id, &walk("    use(cur);\n"), ""), 0);
+    // statements after the `goto` would start running once it is gone
+    let id = "m2c_if_zero_decrement_goto_join";
+    let join = |after: &str| {
+        format!("void f(s32 a) {{\n    s32 v;\n\n    v = g - 1;\n    if (g == 0) {{\n        if (a) {{\n            v = a;\n            goto set;\n        }}\n{after}    }} else {{\nset:\n        g = v;\n    }}\n}}\n")
+    };
+    assert!(made(id, &join(""), "") > 0);
+    assert_eq!(made(id, &join("        other();\n"), ""), 0);
+    // a call hoisted above its test, or moved behind the read of the minuend, runs at another time
+    let id = "loop_return_hoist_ne_else";
+    let asm = "bnez $v0, .L1\nsll $t0, $v1, 2\nj .L2\nmove $v0, $t0\n";
+    let looped = |value: &str| format!("s32 f(s32 i) {{\n    do {{\n        if (p[i] == 0) {{\n            return {value};\n        }}\n        i++;\n    }} while (i < 8);\n    return 0;\n}}\n");
+    assert!(made(id, &looped("i << 2"), asm) > 0);
+    assert_eq!(made(id, &looped("find(i)"), asm), 0);
+    let id = "if_sub_lhs_before_rhs_assign";
+    let asm = "lw $v0, 0x8($a0)\nlw $v1, 0x0($a1)\nsubu $v0, $v0, $v1\n";
+    let sub = |value: &str| format!("void f(s32 *p) {{\n    s32 v;\n\n    v = {value};\n    if ((*p - v) < 5) {{\n        g();\n    }}\n}}\n");
+    assert!(made(id, &sub("D_80000000"), asm) > 0);
+    assert_eq!(made(id, &sub("next()"), asm), 0);
+    // the merged temporary is dropped, so nothing else may read it
+    let id = "m2c_nested_ne_return_goto_tail_switch";
+    let asm = "beq $a0, $v1, .L0\nbeqz $v0, .L1\nbeqz $v0, .L2\nnop\nj .L3\n";
+    let ladder = |after: &str| {
+        format!("void f(s32 v) {{\n    s32 t;\n\n    if (v != 1) {{\n        if (v != 2) {{\n            return;\n        }}\n        b();\n        t = 4;\n        goto out;\n    }}\n    a();\n    t = 3;\nout:\n    g = t;\n{after}}}\n")
+    };
+    assert!(made(id, &ladder(""), asm) > 0);
+    assert_eq!(made(id, &ladder("    use(t);\n"), asm), 0);
+    // a call moves under the guard only where the target jumps to it and a branch skips it
+    let id = "switch_spliced_tail_call_into_case_ifs";
+    let source = "s32 f(s32 k) {\n    switch (k) {\n    case 1:\n        if (a) {\n            one();\n        }\n        return 1;\n    case 2:\n        if (b) {\n            two();\n        }\n        hit(0);\n        return 1;\n    }\n    return 0;\n}\n";
+    assert!(made(id, source, "beqz $v0, .L2\nnop\nj .L1\nnop\n.L1:\njal hit\nnop\n.L2:\njr $ra\n") > 0);
+    assert_eq!(made(id, source, "beqz $v0, .L2\nnop\nj .L1\nnop\n.L1:\njal other\nnop\njr $ra\n"), 0);
+    // a halfword is widened only where the target negates and does not narrow the result
+    let id = "abs_local_widen_s32";
+    let source = "void f(s32 a) {\n    s16 v;\n\n    v = abs(a);\n    g(v);\n}\n";
+    assert!(made(id, source, "bgez $a0, .L1\nnegu $v0, $a0\n") > 0);
+    assert_eq!(made(id, source, "negu $v0, $a0\nsll $v0, $v0, 16\nsra $v0, $v0, 16\n"), 0);
+    assert_eq!(made(id, source, "addu $v0, $a0, $zero\n"), 0);
+}
+
+/// What comparing what draft and child do turned up: rewrites of programs that already behaved as the target.
+#[test]
+fn rewrites_that_change_what_runs_are_declined() {
+    let made = |id: &str, source: &str, asm: &str| applied(id, source, asm).len();
+    // a global is read after the function returns, however unread it looks here
+    let dead = r#"{"schema": 1, "id": "dead", "families": ["dead"],
+      "sites": [{"match": "(?P<v>\\w+) = 1;", "where": [{"never_read_after": "v"}], "replace": ""}], "children": {"all": "dead"}}"#;
+    let run = |source: &str| rf::load_files(&[file("dead.json", dead)]).get("dead").unwrap().apply(source, "f", "", "").len();
+    assert_eq!(run("void f(void) {\n    s32 v;\n\n    v = 1;\n}\n"), 1);
+    assert_eq!(run("void f(s32 v) {\n    v = 1;\n}\n"), 1);
+    assert_eq!(run("extern s32 v;\n\nvoid f(void) {\n    v = 1;\n}\n"), 0);
+    assert_eq!(run("void f(void) {\n    D_80001000 = 1;\n}\n"), 0);
+    // the call keeps its parentheses
+    let id = "m2c_masked_halfword_parameters_u16";
+    let asm = "sw $a0, 0x20($sp)\nandi $t0, $a0, 0xFFFF\n";
+    let got = applied(id, "void f(s32 arg0) {\n    g(arg0 & 0xFFFF);\n    h((arg0 & 0xFFFF));\n}\n", asm);
+    assert!(got[0].1.contains("g(arg0);") && got[0].1.contains("h(arg0);"), "{got:?}");
+    // a store off a named symbol goes through its address, not its value
+    let id = "symbol_past_table_store";
+    let asm = "addiu $t7, $t7, %lo(D_80001000)\nsw $t6, 0x8($t7)\n";
+    let got = applied(id, "extern s32 D_80001000;\nvoid f(void) {\n    D_80001008 = 5;\n}\n", asm);
+    assert!(got[0].1.contains("(s8 *)&D_80001000 + 0x8"), "{got:?}");
+    // a temporary that a copy still reads keeps its assignment
+    let id = "m2c_temp_tested_or_call_written_in_place";
+    let source = |copy: &str| format!("void f(s32 a) {{\n    temp_v0 = a + 1;\n    var_a0 = {copy};\n    if (temp_v0 != 3) {{\n        var_v1 = temp_v0 << 2;\n    }}\n}}\n");
+    assert!(made(id, &source("var_a1"), "") > 0);
+    assert_eq!(made(id, &source("temp_v0"), ""), 0);
+    // the guarded body is the `if`'s own block
+    let id = "and_body_guard_return";
+    let source = |between: &str| format!("s32 f(s32 a, s32 b) {{\n    s32 r;\n\n    if (a && b) {{\n        one();\n{between}        two();\n    }}\n    return r;\n}}\n");
+    assert!(made(id, &source(""), "") > 0);
+    assert_eq!(made(id, &source("    }\n    three();\n    if (b) {\n"), ""), 0);
+    // a value passed on after a store to its own offset is the new one
+    let id = "call_arg_m2c_field_hoist_before_stores";
+    let asm = "lw $v0, 0x8($a0)\nsw $v1, 0x4($a0)\n";
+    let source = |at: &str| format!("void f(void *p) {{\n    M2C_FIELD(p, s32 *, {at}) = 0;\n    g(M2C_FIELD(p, s32 *, 0x8));\n}}\n");
+    assert!(made(id, &source("0x4"), asm) > 0);
+    assert_eq!(made(id, &source("0x8"), asm), 0);
+    // a store hoisted above a test of the same global would answer it
+    let id = "guarded_flag_store_from_branch_slot";
+    let asm = "bnez $v0, .L1\nsw $v1, %lo(D_80001000)($at)\n";
+    let source = |test: &str| format!("void f(void) {{\n    if ({test}) {{\n        D_80001000 = 1;\n        g();\n    }} else {{\n        h();\n    }}\n}}\n");
+    assert!(made(id, &source("x == 0"), asm) > 0);
+    assert_eq!(made(id, &source("D_80001000 == 0"), asm), 0);
+}
+
+/// `\w+ temp_x;` is a declaration's shape and a `return`'s: a site that only deletes never takes the second.
+#[test]
+fn a_deleted_declaration_is_never_a_return() {
+    let source = "s32 f(void) {\n    s32 temp_v0;\n\n    g();\n    return temp_v0;\n}\n";
+    let got = applied("unused_register_temps_dropped", "s32 f(void) {\n    s32 temp_v1;\n\n    g();\n    return var_v0;\n}\n", "nop\nsh $v0, 0x10($sp)\nnop\nlhu $v0, 0x10($sp)\n");
+    assert!(got.iter().all(|c| c.1.contains("return var_v0;") && !c.1.contains("temp_v1")) && !got.is_empty(), "{got:?}");
+    let drop = r#"{"schema": 1, "id": "drop", "families": ["drop"],
+      "sites": [{"match": "^[ \\t]*\\w+ temp_\\w+;\\n", "replace": ""}], "children": {"all": "drop"}}"#;
+    assert_eq!(rf::load_files(&[file("drop.json", drop)]).get("drop").unwrap().apply(source, "f", "", "")[0].1, "s32 f(void) {\n\n    g();\n    return temp_v0;\n}\n");
 }

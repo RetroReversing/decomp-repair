@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "switch_spliced_tail_call_into_case_ifs",
-  "description": "When a switch has multiple `case` arms shaped `if (...) { ... } return K;` and a single call statement sits right after the last case's `if` block before `return K;` (as when autopilot/missing_exit_call splices a shared tail call once outside the guard), move that call into the end of every matching guarded `case` arm's `if` block when the target listing contains a `j` to a shared `jal` tail. On `tarzan/func_802351E0_code_80232008` (70 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), moves `recordHitScore(0, 4);` into cases 5, 6, and 7: 630 -> 0 (`byte-identical`).",
+  "description": "When a switch has multiple `case` arms shaped `if (...) { ... } return K;` and a single call statement sits right after the last case's `if` block before `return K;` (as when autopilot/missing_exit_call splices a shared tail call once outside the guard), move that call into the end of every matching guarded `case` arm's `if` block when the target listing contains a `j` to a shared `jal` tail. On `tarzan/func_802351E0_code_80232008` (70 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), moves `recordHitScore(0, 4);` into cases 5, 6, and 7: 630 -> 0 (`byte-identical`). The target must show it: the shared tail's `jal` is reached by a jump, and a branch skips it.",
   "families": [
     "switch_spliced_tail_call_into_case_ifs"
   ],
@@ -21,7 +21,7 @@
       "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<cond>@PARENS@)[ \\t]*\\{(?P<body>@BODY@)\\n(?P=lead)\\}[ \\t]*\\n[ \\t]*(?P<call>@IDENT@\\s*@PARENS@\\s*;)[ \\t]*\\n(?P=lead)(?P<ret>return\\s+[^;{}]+;)",
       "where": [
         {
-          "asm_matches": "^j (?P<tail>\\.L\\w+)\\n[^\\n]*\\n[\\s\\S]*?^(?P=tail):\\njal "
+          "asm_matches": "\\A(?=[\\s\\S]*^j (?P<tail>\\.L\\w+)$[\\s\\S]*^(?P=tail):\\njal [^\\n]+\\n[^\\n]+\\n(?P<after>\\.L\\w+):$)[\\s\\S]*^b\\w+ [^\\n]* (?P=after)$"
         },
         {
           "body_before": {

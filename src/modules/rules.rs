@@ -1,6 +1,6 @@
 //! rules.py: declarative repair rules (a repair written as JSON). Ported: the matching engine (`apply`: gate, sites, `where`
 //! guards, templates, the prepended prototype, the child list), `_asm_has`, `_fail_on_repeated_group` and `_expand`.
-//! Added since: `{"never_read_after": group}`, a local not read again before it is assigned (`never_read_after`), and
+//! Added since: `{"never_read_after": group}`, a local (never a global) not read again before it is assigned (`never_read_after`), and
 //! `{"never_written_through": group}`, a pointer the body only reads through (`never_written_through`).
 //! Added since: `"row_table": {"table", "row", "element"?}` on a body site, one read of a flat table at `row * K`: the
 //! table's `extern T NAME[];` becomes `NAME[][K]` when every mention of it is such a read (`row_declaration`).
@@ -1724,6 +1724,12 @@ fn reads_as(wanted: &str, reads: &str) -> Option<Vec<(String, Text)>> {
     Some(named.filter(|(_, read)| !read.is_empty()).collect())
 }
 
+/// Whether `name` is a global: the function neither declares it nor takes it, and the file declares it above (or it is
+/// named by its address). A store to one is seen after the function, so "nothing reads it again" cannot be said of it.
+fn a_global(clean: &[char], (top, end): (usize, usize), name: &[char]) -> bool {
+    declared_type_text(slice(clean, top, end), name).is_none() && (name.starts_with(&['D', '_']) || declared_type_text(slice(clean, 0, top), name).is_some())
+}
+
 /// The first declaration of `name` in `text` with the name taken out: the base type, its stars and its dimensions.
 pub fn declared_type_text(text: &[char], name: &[char]) -> Option<String> {
     let n: String = escape(name).iter().collect();
@@ -2907,6 +2913,17 @@ fn keyword_as_name(pattern: &str, hit: &[Option<usize>], names: &std::collection
     })
 }
 
+/// Whether a site that writes nothing took a whole `return x;` or `goto l;` through a pattern that does not say the
+/// word: `\w+ (?:temp|var)_\w+;`, meant for declarations, reads `return var_v0;` as one.
+fn deletes_a_jump(pattern: &str, hit: &[Option<usize>], clean: &[char]) -> bool {
+    let (Some(from), Some(to)) = (hit[0], hit[1]) else { return false };
+    let text: String = clean[from..to].iter().collect();
+    let Some(text) = text.trim().strip_suffix(';') else { return false };
+    let mut words = text.split_whitespace();
+    let (Some(word @ ("return" | "goto")), Some(name), None) = (words.next(), words.next(), words.next()) else { return false };
+    !pattern.contains(word) && name.trim_start_matches('*').chars().all(|c| c.is_alphanumeric() || c == '_')
+}
+
 /// `apply(rule, source, name, asm, header)`: `[(family, source)]`; `None` when a pattern is one pyre cannot compile.
 /// Where a declaration goes at the head of a body: the start of its first line that is not blank and does not declare a
 /// local (`T name;`, `T *a, b[4];`, `T name = value;`), so it follows the leading declarations, as C89 asks.
@@ -3135,7 +3152,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 hit.extend([Some(a), Some(b)]);
             }
             let names = names.as_ref();
-            if !site.literals && keyword_as_name(&site.pattern, &hit, names, &part.clean) {
+            if !site.literals && (keyword_as_name(&site.pattern, &hit, names, &part.clean) || site.template.is_empty() && deletes_a_jump(&site.pattern, &hit, &part.clean)) {
                 continue;
             }
             let mut captured: Vec<(String, Text)> = vec![];
@@ -3249,7 +3266,7 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 }
                 let value = strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[]));
                 if g.unread_round {
-                    return set_before_next_read(&part.clean, part.opening, part.end, (start, end), value);
+                    return set_before_next_read(&part.clean, part.opening, part.end, (start, end), value) && !a_global(&part.clean, (top, part.end), value);
                 }
                 if let Some(wanted) = &g.declared {
                     let read = if value.is_empty() { None } else { declared_like(&part.clean, (top, part.end), wanted, value) };
@@ -3333,7 +3350,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 } else if g.assigned_only {
                     only_assigned(&part, value)
                 } else if g.unread {
-                    never_read_after(&part.clean, part.opening, part.end, end, value) || g.until_return && unread_until_return(&part.clean, part.opening, part.end, end, value)
+                    // whether it is a local is asked last: reading declarations costs far more than the reads do
+                    (never_read_after(&part.clean, part.opening, part.end, end, value) || g.until_return && unread_until_return(&part.clean, part.opening, part.end, end, value))
+                        && !a_global(&part.clean, (top, part.end), value)
                 } else if g.kept {
                     never_written_through(slice(&part.clean, part.opening, part.end), value)
                 } else if g.equals_any {

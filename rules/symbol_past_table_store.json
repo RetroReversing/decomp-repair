@@ -22,7 +22,7 @@
           }
         }
       ],
-      "replace": "{i}(*(s32 *)((s8 *){asm:base} + {asm:off})) = {val};"
+      "replace": "{i}(*(s32 *)((s8 *)&{asm:base} + {asm:off})) = {val};"
     },
     {
       "match": "^(?P<i>[ \\t]*)(?P<g>D_[0-9A-F]{8})(?:\\[0\\])?[ \\t]*=[ \\t]*(?P<val>[^=;\\n][^;\\n]*);",
@@ -36,7 +36,7 @@
           }
         }
       ],
-      "replace": "{i}(*(s16 *)((s8 *){asm:base} + {asm:off})) = {val};"
+      "replace": "{i}(*(s16 *)((s8 *)&{asm:base} + {asm:off})) = {val};"
     },
     {
       "match": "^(?P<i>[ \\t]*)(?P<g>D_[0-9A-F]{8})(?:\\[0\\])?[ \\t]*=[ \\t]*(?P<val>[^=;\\n][^;\\n]*);",
@@ -50,7 +50,7 @@
           }
         }
       ],
-      "replace": "{i}(*(s8 *)((s8 *){asm:base} + {asm:off})) = {val};"
+      "replace": "{i}(*(s8 *)((s8 *)&{asm:base} + {asm:off})) = {val};"
     }
   ],
   "children": {

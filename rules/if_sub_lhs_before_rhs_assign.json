@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "if_sub_lhs_before_rhs_assign",
-  "description": "An `if` whose leading comparison subtracts a local assigned on the preceding line from a dereference (`v = RHS; if (((LHS - v) <op> K) ...)` or `if ((LHS - v) <op> K)`), where the MIPS target finishes loading the minuend before loading `v` (`lw $r1, K1($r0); lw $r2, K2($r3); subu`). Declaring a fresh `s32` local at function head and setting it to the minuend before `v = RHS;` prevents KMC GCC 2.7.2 `-O2` from hoisting the load of `v` above the minuend dereference and aligns registers. Case: tarzan `func_801B2F60` (`code_801AC9D8_0CC470`, 55 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `225 -> 0` (from saved best `820 -> 225` after fixing m2c's wrong offset `268 -> 8` and dropped `~flag` cross-jump arm).",
+  "description": "An `if` whose leading comparison subtracts a local assigned on the preceding line from a dereference (`v = RHS; if (((LHS - v) <op> K) ...)` or `if ((LHS - v) <op> K)`), where the MIPS target finishes loading the minuend before loading `v` (`lw $r1, K1($r0); lw $r2, K2($r3); subu`). Declaring a fresh `s32` local at function head and setting it to the minuend before `v = RHS;` prevents KMC GCC 2.7.2 `-O2` from hoisting the load of `v` above the minuend dereference and aligns registers. Case: tarzan `func_801B2F60` (`code_801AC9D8_0CC470`, 55 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `225 -> 0` (from saved best `820 -> 225` after fixing m2c's wrong offset `268 -> 8` and dropped `~flag` cross-jump arm). `v`'s value may hold no call or write: the minuend is read before it.",
   "families": [
     "if_sub_lhs_before_rhs_assign"
   ],
@@ -22,7 +22,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;\\n]+);[ \\t]*\\n(?P<il>[ \\t]*)if[ \\t]*\\((?P<pre>\\([ \\t]*\\(|\\()[ \\t]*(?P<lhs>(?:\\*|M2C_FIELD\\()[^;\\n]+?)[ \\t]*-[ \\t]*(?P<v2>@IDENT@)[ \\t]*\\)[ \\t]*(?P<op><=|>=|!=|==|<|>)[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?![^;\\n]*?(?:\\+\\+|--|(?<![=!<>])=(?!=)|(?<!\\w)(?!(?:M2C_FIELD|sizeof)\\b)[A-Za-z_]\\w*[ \\t]*\\())(?P<rhs>[^;\\n]+);[ \\t]*\\n(?P<il>[ \\t]*)if[ \\t]*\\((?P<pre>\\([ \\t]*\\(|\\()[ \\t]*(?P<lhs>(?:\\*|M2C_FIELD\\()[^;\\n]+?)[ \\t]*-[ \\t]*(?P<v2>@IDENT@)[ \\t]*\\)[ \\t]*(?P<op><=|>=|!=|==|<|>)[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)",
       "where": [
         {
           "group_equals_any": {
