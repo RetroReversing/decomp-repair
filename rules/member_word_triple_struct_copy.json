@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "id": "member_word_triple_struct_copy",
+  "description": "Three neighbouring word members copied from one record to another, through three temporaries or one after the other, written as one 12-byte struct copy. GCC 2.7.2 lowers that copy to all three loads before all three stores (`lw r1; lw r2; lw r3; sw r1; sw r2; sw r3`) instead of interleaved `lw`/`sw` pairs (KMC 2.7.2 -O2, tarzan/func_80240E6C_code_80240000_149D50: 610 -> 175). The members must follow each other in both records, be words, and the target must show that order of loads and stores at their offsets.",
+  "families": [
+    "member_word_triple_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    },
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)->(?P<a>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<t2>@IDENT@)\\s*=\\s*(?P=p)->(?P<b>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<t3>@IDENT@)\\s*=\\s*(?P=p)->(?P<c>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P<q>@IDENT@)->(?P<d>@IDENT@)\\s*=\\s*(?P=t1)\\s*;[ \\t]*\\n[ \\t]*(?P=q)->(?P<e>@IDENT@)\\s*=\\s*(?P=t2)\\s*;[ \\t]*\\n[ \\t]*(?P=q)->(?P<f>@IDENT@)\\s*=\\s*(?P=t3)\\s*;",
+      "where": [
+        {
+          "members_in_a_row": {
+            "base": "p",
+            "members": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "members_in_a_row": {
+            "base": "q",
+            "members": [
+              "d",
+              "e",
+              "f"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "a",
+            "type": "(?:s32|u32|int|unsigned int|signed int|unsigned)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "q",
+            "member": "d",
+            "type": "(?:s32|u32|int|unsigned int|signed int|unsigned)"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "p",
+            "member": "a",
+            "as": "k"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "q",
+            "member": "d",
+            "as": "n"
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r1>\\$\\w+), (?i:0x{=k:X})\\((?P<rs>\\$\\w+)\\)\\nlw (?P<r2>\\$\\w+), (?i:0x{=k + 4:X})\\((?P=rs)\\)\\nlw (?P<r3>\\$\\w+), (?i:0x{=k + 8:X})\\((?P=rs)\\)\\nsw (?P=r1), (?i:0x{=n:X})\\((?P<rd>\\$\\w+)\\)\\nsw (?P=r2), (?i:0x{=n + 4:X})\\((?P=rd)\\)\\nsw (?P=r3), (?i:0x{=n + 8:X})\\((?P=rd)\\)"
+        },
+        {
+          "group_differs": {
+            "group": "t1",
+            "from": [
+              "t2",
+              "t3"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t2",
+            "from": [
+              "t3"
+            ]
+          }
+        },
+        {
+          "never_read_after": "t1"
+        },
+        {
+          "never_read_after": "t2"
+        },
+        {
+          "never_read_after": "t3"
+        }
+      ],
+      "replace": "{lead}*(__repair_words3 *) &{q}->{d} = *(__repair_words3 *) &{p}->{a};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)->(?P<d>@IDENT@)\\s*=\\s*(?P<p>@IDENT@)->(?P<a>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=q)->(?P<e>@IDENT@)\\s*=\\s*(?P=p)->(?P<b>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=q)->(?P<f>@IDENT@)\\s*=\\s*(?P=p)->(?P<c>@IDENT@)\\s*;",
+      "where": [
+        {
+          "members_in_a_row": {
+            "base": "p",
+            "members": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "members_in_a_row": {
+            "base": "q",
+            "members": [
+              "d",
+              "e",
+              "f"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "a",
+            "type": "(?:s32|u32|int|unsigned int|signed int|unsigned)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "q",
+            "member": "d",
+            "type": "(?:s32|u32|int|unsigned int|signed int|unsigned)"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "p",
+            "member": "a",
+            "as": "k"
+          }
+        },
+        {
+          "offset_of_member": {
+            "base": "q",
+            "member": "d",
+            "as": "n"
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r1>\\$\\w+), (?i:0x{=k:X})\\((?P<rs>\\$\\w+)\\)\\nlw (?P<r2>\\$\\w+), (?i:0x{=k + 4:X})\\((?P=rs)\\)\\nlw (?P<r3>\\$\\w+), (?i:0x{=k + 8:X})\\((?P=rs)\\)\\nsw (?P=r1), (?i:0x{=n:X})\\((?P<rd>\\$\\w+)\\)\\nsw (?P=r2), (?i:0x{=n + 4:X})\\((?P=rd)\\)\\nsw (?P=r3), (?i:0x{=n + 8:X})\\((?P=rd)\\)"
+        }
+      ],
+      "replace": "{lead}*(__repair_words3 *) &{q}->{d} = *(__repair_words3 *) &{p}->{a};"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_words3\\b",
+    "text": "typedef struct { s32 w[3]; } __repair_words3;\n"
+  },
+  "children": {
+    "all": "member_word_triple_struct_copy"
+  }
+}
