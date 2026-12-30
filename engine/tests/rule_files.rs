@@ -3149,10 +3149,13 @@ fn same_at_reads_refuses_a_value_that_could_change_before_it_is_read() {
     assert!(takes("p[0]", "    again:\n    i++;\n    if (i < 2) {\n        goto again;\n    }"));
     assert!(!takes("p[0]", "    again:\n    y = temp_f0;\n    g();\n    if (i++ < 2) {\n        goto again;\n    }"));
     assert!(!takes("p[0]", "    do {\n        y = temp_f0;\n        g();\n    } while (i++ < 2);"));
-    // the local set again in the same block: the reads after that are the next value's
-    assert!(takes("p[0]", "    y = temp_f0;\n    g();\n    temp_f0 = a;"));
-    assert!(!takes("p[0]", "    g();\n    y = temp_f0;\n    temp_f0 = a;"));
-    assert!(!takes("a * 2.0f", "    if (i) {\n        temp_f0 = a;\n    }"));
+    // the local set again in the same block: the reads after that are the next value's. `inline_reads` takes no local
+    // set twice, so the guard is asked through a rule that only brackets the value
+    let probe = with_sites(r#"{"match": "(?P<t>temp_f0) = (?P<e>p\\[0\\]|a \\* 2\\.0f);", "replace": "{t} = ({e});", "where": [{"same_at_reads": {"local": "t", "value": "e"}}]}"#);
+    let again = |value: &str, between: &str| only_child(&probe, &body("", value, between), "").is_some();
+    assert!(again("p[0]", "    y = temp_f0;\n    g();\n    temp_f0 = a;"));
+    assert!(!again("p[0]", "    g();\n    y = temp_f0;\n    temp_f0 = a;"));
+    assert!(!again("a * 2.0f", "    if (i) {\n        temp_f0 = a;\n    }"));
     let guarded = |guard: &str| with_site(&format!(r#"{{"where": [{guard}]}}"#));
     assert!(rf::problems(&guarded(r#"{"same_at_reads": {"local": "v", "value": "v"}}"#)).is_empty());
     refused(&guarded(r#"{"same_at_reads": {"local": "v", "value": "nope"}}"#), "\"same_at_reads\" is");
