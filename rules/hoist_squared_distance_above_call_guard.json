@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "hoist_squared_distance_above_call_guard",
+  "description": "Hoist a 2D integer squared-distance sum out of a nested `if` guarded by a call (`if (f(...) != 0) { if ((u32)((dx * dx) + (dz * dz) - 1) <= K) { ... } }`) into a block-scoped `s32 _dist_sq = dx * dx + dz * dz;` before the call when the MIPS target computes both `mult`/`mflo` products before a `jal`. Under KMC GCC 2.7.2 `-O2`, computing the sum before the call places both `mult`s before the `jal` and lets the sum stay in a saved register across it. Case: tarzan `func_801E5F6C` (141 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1861 -> 571` on `cand1.c` directly (`40` when `case 1` uses fresh `dx1`/`dz1` locals, then `40 -> 10` with `initialized_local_merge`, and `10 -> 0` by reusing a non-call-crossing local).",
+  "families": [
+    "hoist_squared_distance_above_call_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "mflo",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<call>@IDENT@\\s*\\([^\\n;{}]*\\))\\s*(?P<cmp>(?:!=\\s*0)?)\\s*\\)\\s*\\{\\s*\\n[ \\t]*if\\s*\\(\\s*\\(\\s*u32\\s*\\)\\s*\\(\\s*(?:\\(\\s*)?(?:\\(\\s*)?(?P<dx>@IDENT@)\\s*\\*\\s*(?P=dx)\\s*(?:\\)\\s*)?\\+\\s*(?:\\(\\s*)?(?P<dz>@IDENT@)\\s*\\*\\s*(?P=dz)\\s*(?:\\)\\s*)?(?:\\)\\s*)?\\s*-\\s*(?P<c1>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*\\)\\s*(?P<op><=|>=|<|>)\\s*(?P<c2>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*\\)\\s*\\{(?P<body>[^{}]*)\\}\\s*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dx",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "dz",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dx",
+            "from": [
+              "dz"
+            ]
+          }
+        },
+        {
+          "asm_matches": "mult[ \\t]+\\$s\\d+,[ \\t]*\\$s\\d+\\n[ \\t]*mflo[ \\t]+\\$s\\d+\\n[ \\t]*nop\\n[ \\t]*nop\\n[ \\t]*mult[ \\t]+\\$s\\d+,[ \\t]*\\$s\\d+\\n[ \\t]*mflo[ \\t]+\\$s\\d+"
+        },
+        {
+          "asm_matches": "jal[ \\t]+[^\\n]+\\n[ \\t]*addu[ \\t]+\\$s\\d+,[ \\t]*\\$s\\d+,[ \\t]*\\$s\\d+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 _dist_sq = {dx} * {dx} + {dz} * {dz};\n{lead}    if ({call} {cmp}) {\n{lead}        if ((u32)(_dist_sq - {c1}) {op} {c2}) {{body}}\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_squared_distance_above_call_guard"
+  }
+}
