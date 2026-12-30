@@ -57,7 +57,8 @@ pub fn variants(source: &[char], name: &[char], arch: &str, asm: &[char]) -> Vec
             // through its address the parameter is read where its name is not
             let addressed = !re(&format!(r"(?&)\s*{parameter}\b")).find_all(&body[..first]).is_empty();
             // a parameter narrowed on entry reads differently before the copy
-            let cut = chars[piece[2].unwrap()..piece[3].unwrap()].iter().ne(cs(&kind).iter()) && !read.find_all(&body[..first]).is_empty();
+            let cut = chars[piece[2].unwrap()..piece[3].unwrap()].iter().ne(cs(&kind).iter()) && !read.find_all(&body[..first]).is_empty()
+                && !narrowed_on_entry(asm, chars[..piece[0].unwrap()].iter().filter(|&&c| c == ',').count(), &kind);
             if cut || addressed || !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
                 continue;
             }
@@ -150,7 +151,8 @@ mod tests {
     }
     #[test]
     fn a_listing_that_narrows_on_entry_allows_it() {
-        let src = cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a);\n    v = a;\n    h(v);\n}\n");
+        let src = cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a, b);\n    v = a;\n    h(v);\n}\n");
+        assert!(variants(&src, &cs("f"), "mips", &[]).is_empty());
         assert!(!variants(&src, &cs("f"), "mips", &cs("sll $v0, $a0, 16\nsra $s0, $v0, 16\n")).is_empty());
     }
 }
