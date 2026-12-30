@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "member_pair_load_then_zero_scope",
+  "description": "Two adjacent member stores through one record pointer where the first copies a loaded member from another pointer and the second stores zero (`p->a = q->b; p->c = 0;`), wrapped in a one-shot `do { ... } while (0);` scheduling scope. Under KMC GCC 2.7.2 `-G0 -mips3 -mgp32 -mfp32 -O2`, wrapping the pair keeps `sh $zero` in the load delay slot ahead of the loaded-value store and avoids hoisting a following constant `addiu` between them (also pairing `$v0`/`$v1` registers cleanly). Case: tarzan `func_80233740_code_80232008` (34 insns): 105 -> 0.",
+  "families": [
+    "member_pair_load_then_zero_scope"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)->(?P<f1>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@)->(?P<f2>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P=dst)->(?P<f3>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?!\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "f1",
+            "from": [
+              "f3"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{lead}    {dst}->{f1} = {src}->{f2};\n{lead2}    {dst}->{f3} = 0;\n{lead}} while (0);"
+    }
+  ],
+  "children": {
+    "all": "member_pair_load_then_zero_scope"
+  }
+}
