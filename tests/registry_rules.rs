@@ -865,17 +865,24 @@ fn the_constants_both_arms_pass_last_are_set_in_locals() {
 
 #[test]
 fn a_member_sum_two_products_share_is_named_before_them() {
-    let run = |src: &str| registry::run("rule:shared_member_sum_factor_local", &Context::new(src, "h")).expect("the rule runs");
+    use decomprepair_core::value::Value;
+    let target = "lwc1 $f4, 0x0($a0)\nlwc1 $f6, 0x4($a0)\nadd.s $f8, $f4, $f6\nmul.s $f0, $f0, $f8\ndiv.s $f0, $f0, $f2\nmul.s $f10, $f10, $f8\n";
+    let with = |src: &str, asm: &str| registry::run("rule:shared_member_sum_factor_local", &Context::new(src, "h").with("asm", Value::str(asm))).expect("the rule runs");
+    let run = |src: &str| with(src, target);
     let ok = "typedef struct { f32 m; f32 n; f32 c; } Rec;\nextern Rec *D_rec;\nvoid h(f32 u, f32 v) {\n    f32 a;\n    f32 b;\n    a = (u * u) * (D_rec->m + D_rec->n) / D_rec->c;\n    b = (v * v) * (D_rec->m + D_rec->n) / D_rec->c;\n    use(a, b);\n}\n";
     let out = run(ok);
     assert_eq!(out.len(), 1, "{out:?}");
     assert!(out[0].1.contains("sum_D_rec_m_n = D_rec->m + D_rec->n;\n    a = (u * u) * sum_D_rec_m_n / D_rec->c;\n    b = (v * v) * sum_D_rec_m_n / D_rec->c;"), "{out:?}");
     assert!(out[0].1.contains("f32 sum_D_rec_m_n;"), "{out:?}");
-    // a result stored outside a local, integer or volatile members, a volatile record, a call or a step between the
+    // a result stored outside a local, integer members, a call or a step between the
     // two sums, an unbraced `if` over the first statement, another sum
-    for (from, to) in [("    f32 a;\n", ""), ("f32 m; f32 n;", "s32 m; s32 n;"), ("f32 m; f32 n;", "volatile f32 m; f32 n;"),
-                       ("extern Rec *", "extern volatile Rec *"), ("(v * v)", "(get(v))"), ("(v * v)", "(*w++)"),
+    for (from, to) in [("    f32 a;\n", ""), ("f32 m; f32 n;", "s32 m; s32 n;"), ("(v * v)", "(get(v))"), ("(v * v)", "(*w++)"),
                        ("    a = (", "    if (u)\n    a = ("), ("(v * v) * (D_rec->m + D_rec->n)", "(v * v) * (D_rec->m + D_rec->c)")] {
         assert!(run(&ok.replace(from, to)).is_empty(), "{from} -> {to}");
+    }
+    // no listing, the sum made twice (as a volatile member's is), or its register set again before the second product
+    for asm in ["", "add.s $f8, $f4, $f6\nmul.s $f0, $f0, $f8\nadd.s $f8, $f4, $f6\nmul.s $f10, $f10, $f8\n",
+                "add.s $f8, $f4, $f6\nmul.s $f0, $f0, $f8\nlwc1 $f8, 0x0($a0)\nmul.s $f10, $f10, $f8\n"] {
+        assert!(with(ok, asm).is_empty(), "{asm}");
     }
 }

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "shared_member_sum_factor_local",
-  "description": "One sum of two float members of a record pointer multiplying two neighbouring float statements, `a = (dot1) * (p->m + p->n) / p->c; b = (dot2) * (p->m + p->n) / p->d;`, set in a local before the first: the two results are float locals and nothing between the two uses can change the members, so the same value is used. KMC GCC 2.7.2 -O2 already shares the sum, but loads and adds it after the first other factor; named first, the order and registers are the target's. Case: an N64 racing game's camera function, 595 -> 0.",
+  "description": "One sum of two float members of a record pointer multiplying two neighbouring float statements, `a = (dot1) * (p->m + p->n) / p->c; b = (dot2) * (p->m + p->n) / p->d;`, set in a local before the first: the two results are float locals and nothing between the two uses can change the members, so the same value is used. Taken only where the target adds once and multiplies by that register twice (a volatile member would be added twice). KMC GCC 2.7.2 -O2 already shares the sum, but loads and adds it after the first other factor; named first, the order and registers are the target's. Case: an N64 racing game's camera function, 595 -> 0.",
   "families": [
     "shared_member_sum_factor_local"
   ],
@@ -48,6 +48,9 @@
           "body_before": {
             "has": "^[ \\t]*(?:f32|float)\\s[^;()]*\\b{y}\\b[^;()]*;"
           }
+        },
+        {
+          "asm_matches": "^add\\.s (?P<sum>\\$\\w+), \\$\\w+, \\$\\w+\\n(?:(?![a-z.0-9]+ (?P=sum),).*\\n)*?mul\\.s \\$\\w+, \\$\\w+, (?P=sum)\\n(?:(?![a-z.0-9]+ (?P=sum),).*\\n)*?mul\\.s \\$\\w+, \\$\\w+, (?P=sum)$"
         }
       ],
       "replace": "{lead}sum_{p}_{m}_{n} = {p}->{m} + {p}->{n};\n{lead}{x} = {lx} * sum_{p}_{m}_{n}{rx}{lead}{y} = {ly} * sum_{p}_{m}_{n}{ry}",
