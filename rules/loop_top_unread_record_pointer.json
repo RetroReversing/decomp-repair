@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "loop_top_unread_record_pointer",
+  "description": "A pointer set deep in a counted loop from a global record at the counter (`livery = (Livery *) g.players[p].livery;`), set once more into an unread local at the loop's top. The extra read changes nothing the program does; GCC 2.7.2 then keeps the address as a reduced induction variable in a stack slot, which the target steps. Case: `top-gear-rally-2` `func_800AA894` (`gcc-2.7.2-kmc -O2`), 2828 -> 0.",
+  "families": [
+    "loop_top_unread_record_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 193,
+  "sites": [
+    {
+      "match": "(?P<head>\\bfor[ \\t]*\\([ \\t]*(?P<p>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*\\w+;[^;{}]*;[ \\t]*(?P=p)\\+\\+[ \\t]*\\)[ \\t]*\\{)(?P<body>(?:(?!\\bfor\\b)[\\s\\S])*?)\\n(?P<i>[ \\t]+)(?P<v>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<e>\\([ \\t]*(?P<T>[A-Z]\\w*)[ \\t]*\\*\\)[ \\t]*[A-Za-z_]\\w*\\.\\w+\\[(?P=p)\\]\\.\\w+);",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), (?P<s>\\w+)\\(\\$sp\\)$[\\s\\S]*?^addiu (?P=r), (?P=r), \\w+$[\\s\\S]*?^sw (?P=r), (?P=s)\\(\\$sp\\)$"
+        }
+      ],
+      "declare": "{T} *{v}_early;",
+      "replace": "{head}\n{i}{v}_early = {e};{body}\n{i}{v} = {e};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "loop_top_unread_record_pointer",
+      "max": 3
+    }
+  }
+}
