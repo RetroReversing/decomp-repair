@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "int_difference_times_quotient_staged",
+  "description": "`v = (a - b) * (255.0f / (c - d)) + t;` with integer `a`..`d`: the quotient computed into a local first, then the difference into another behind `do { } while (0)`. Same values in the same types; GCC 2.7.2 then gives the difference and the quotient each other's registers, as the target has them. Case: `top-gear-rally-2` `func_800CAE6C` (`gcc-2.7.2-kmc -O2`), 25 -> 0.",
+  "families": [
+    "int_difference_times_quotient_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 191,
+  "sites": [
+    {
+      "match": "(?<=[;{}])(?P<nl>\\s*\\n)(?P<i>[ \\t]+)(?P<v>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*\\([ \\t]*(?P<a>[A-Za-z_]\\w*)[ \\t]*-[ \\t]*(?P<b>[A-Za-z_]\\w*)[ \\t]*\\)[ \\t]*\\*[ \\t]*\\([ \\t]*(?P<k>(?:\\d+\\.\\d*|\\.\\d+)[fF])[ \\t]*/[ \\t]*\\([ \\t]*(?P<c>[A-Za-z_]\\w*)[ \\t]*-[ \\t]*(?P<e>[A-Za-z_]\\w*)[ \\t]*\\)[ \\t]*\\)(?P<tail>(?:[ \\t]*\\+[ \\t]*[A-Za-z_]\\w*)?[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:s32|int|s16|u16|s8|u8)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:s32|int|s16|u16|s8|u8)"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "c",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "e",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{nl}{i}{\n{i}    f32 scale_k;\n{i}    s32 scale_d;\n{i}    scale_k = {k} / ({c} - {e});\n{i}    do { scale_d = {a} - {b}; } while (0);\n{i}    {v} = scale_d * scale_k{tail}\n{i}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "int_difference_times_quotient_staged",
+      "max": 4
+    }
+  }
+}
