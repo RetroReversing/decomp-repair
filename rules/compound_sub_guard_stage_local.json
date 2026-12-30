@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "compound_sub_guard_stage_local",
+  "description": "Stages a compound subtract-and-test field update into a local before the guard: `p->f -= E; if (p->f <= 0)` -> `v = p->f; v -= E; p->f = v; if (v <= 0)` when the target emits `subu` followed by `bgtz`. On KMC GCC 2.7.2 `-O2`, computing `v = p->f; v -= 0x40 + idx * 4; p->f = v; if (v <= 0)` changes `local-alloc` birth order/lifetimes and flips `$v0`/`$v1` between the loaded field and the shifted/subtracted operand. Case: tarzan `func_8016499C_code_8016499C` (118 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `30 -> 0`.",
+  "families": [
+    "compound_sub_guard_stage_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 146,
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "bgtz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<lhs>@IDENT@->@IDENT@)[ \\t]*-=[ \\t]*(?P<rhs>[^;{}]+?);[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*(?P=lhs)[ \\t]*(?P<op><=|>=|<|>|==|!=)[ \\t]*0[ \\t]*\\)",
+      "declare": "s32 __sub_guard_v;",
+      "where": [
+        {
+          "asm_matches": "subu \\$(?P<r>\\w+), \\$(?P=r), \\$\\w+\\nbgtz \\$(?P=r), "
+        }
+      ],
+      "replace": "{lead}__sub_guard_v = {lhs};\n{lead}__sub_guard_v -= {rhs:strip};\n{lead}{lhs} = __sub_guard_v;\n{lead}if (__sub_guard_v {op} 0)"
+    }
+  ],
+  "children": {
+    "all": "compound_sub_guard_stage_local"
+  }
+}
