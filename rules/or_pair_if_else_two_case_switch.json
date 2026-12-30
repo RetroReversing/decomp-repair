@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "or_pair_if_else_two_case_switch",
+  "description": "An `if`/`else` whose test checks one integer value against two constants with `||`, `if (v == A || v == B) { X } else { Y }` (with or without inner parentheses), written as `switch (v) { case A: case B: X break; default: Y break; }`. On KMC GCC 2.7.2 `-O2`, the `||` condition folds into `xori`/`sltiu`/`xori`/`sltiu`/`or`/`beqz`, whereas the two-case `switch` emits `addiu $r, $zero, A; beq $s, $r, L; addiu $r, $zero, B; bne $s, $r, L_def`. Gated on that `addiu`/`beq`/`addiu`/`bne` pair in the target assembly. Case: tarzan `func_80164E54_code_80164E54` (119 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1230 -> 0`.",
+  "families": [
+    "or_pair_if_else_two_case_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 61,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if \\(\\((?P<v>@IDENT@) == (?P<a>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\) \\|\\| \\((?P=v) == (?P<b>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\)\\) \\{\\n(?P<da>(?:(?!\\b(?:break|continue)\\b|^(?P=l)\\})[\\s\\S])*)^(?P=l)\\} else \\{\\n(?P<db>(?:(?!\\b(?:break|continue)\\b|^(?P=l)\\})[\\s\\S])*)^(?P=l)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\naddiu (?P=r), \\$zero, \\S+\\nbne (?P=s), (?P=r), \\S+$"
+        }
+      ],
+      "replace": "{l}switch ({v}) {\n{l}case {a}:\n{l}case {b}:\n{da}{l}    break;\n{l}default:\n{db}{l}    break;\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)if \\((?P<v>@IDENT@) == (?P<a>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)) \\|\\| (?P=v) == (?P<b>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\) \\{\\n(?P<da>(?:(?!\\b(?:break|continue)\\b|^(?P=l)\\})[\\s\\S])*)^(?P=l)\\} else \\{\\n(?P<db>(?:(?!\\b(?:break|continue)\\b|^(?P=l)\\})[\\s\\S])*)^(?P=l)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$zero, \\S+\\nbeq (?P<s>\\$\\w+), (?P=r), \\S+\\naddiu (?P=r), \\$zero, \\S+\\nbne (?P=s), (?P=r), \\S+$"
+        }
+      ],
+      "replace": "{l}switch ({v}) {\n{l}case {a}:\n{l}case {b}:\n{da}{l}    break;\n{l}default:\n{db}{l}    break;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "or_pair_if_else_two_case_switch"
+  }
+}

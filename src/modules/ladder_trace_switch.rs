@@ -566,6 +566,88 @@ fn mentions(arm: &[Out], v: &str) -> bool {
     })
 }
 
+/// A local set to a comparison of locals and constants (`v = dz < -0x680;`), its parts.
+fn compared(line: &str, names: &BTreeSet<String>) -> Option<(String, String)> {
+    let t = cs(line);
+    let operand = r"(?:[A-Za-z_]\w*|-?(?:0x[0-9A-Fa-f]+|\d+)[uU]?)";
+    let m = re(&format!(r"^([A-Za-z_]\w*)\s*=\s*({operand}\s*(?:<=|>=|==|!=|<|>)\s*{operand})\s*;$")).match_at(&t, 0)?;
+    let (v, e) = (st(&t[m[2].unwrap()..m[3].unwrap()]), st(&t[m[4].unwrap()..m[5].unwrap()]));
+    let plain = e.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty() && !w.starts_with(|c: char| c.is_ascii_digit()))
+        .all(|w| names.contains(w) && w != v);
+    plain.then_some((v, e))
+}
+
+/// Whether every read of `v` on this path comes after a store of it: then no store of it is read by a later run.
+fn stored_before_read(arm: &[Out], v: &str, mut stored: bool) -> Option<bool> {
+    let word = re(&format!(r"(?<![\w.>]){v}\b"));
+    let store = re(&format!(r"^{v}\s*=(?!=)\s*(?![^;]*\b{v}\b)[^;]*;$"));
+    for o in arm {
+        match o {
+            Out::Line(l) if store.search(&cs(l), 0).is_some() => stored = true,
+            Out::Line(l) if !stored && word.search(&cs(l), 0).is_some() => return None,
+            Out::Line(_) => {}
+            Out::Branch(c, a, b) => {
+                if !stored && word.search(&cs(c), 0).is_some() {
+                    return None;
+                }
+                stored = stored_before_read(a, v, stored)? & stored_before_read(b, v, stored)?;
+            }
+        }
+    }
+    Some(stored)
+}
+
+/// A store of a comparison that no later line of the path reads goes: left in, the values that pass it on the way to
+/// nothing look like cases of their own (a tree that sets `v0 = dz < -0x680;` above the test that needs it, 4575 ->
+/// 1780 with the switch the module could not read before). One only the next test reads is written into the test.
+fn drop_unread(arm: &mut Vec<Out>, after: &dyn Fn(&str) -> bool, scratch: &BTreeSet<String>, names: &BTreeSet<String>) {
+    let mut i = 0;
+    while i < arm.len() {
+        if let Some((v, e)) = match &arm[i] { Out::Line(l) => compared(l, names), _ => None }.filter(|f| scratch.contains(&f.0)) {
+            let rest = &arm[i + 1..];
+            if !mentions(rest, &v) && !after(&v) {
+                arm.remove(i);
+                continue;
+            }
+            if let Some(Out::Line(l)) = rest.first() {
+                // an `if` that was kept whole
+                let t = cs(l);
+                let test = re(&format!(r"^if\s*\(\s*{v}\s*(?:(!=|==)\s*0\s*)?\)"));
+                if let Some(m) = test.match_at(&t, 0) {
+                    let head = m[1].unwrap();
+                    if !re(&format!(r"(?<![\w.>]){v}\b")).search(&t[head..], 0).is_some() && !mentions(&rest[1..], &v) && !after(&v) {
+                        let zero = m[2].is_some_and(|a| t[a] == '=');
+                        let cond = if zero { negated(&e) } else { e };
+                        let text = format!("if ({cond}){}", st(&t[head..]));
+                        arm.splice(i..i + 2, [Out::Line(text)]);
+                        continue;
+                    }
+                }
+            }
+            if let Some(Out::Branch(c, a, b)) = rest.first() {
+                let test: String = c.chars().filter(|c| !c.is_whitespace() && *c != '(' && *c != ')').collect();
+                let held = test == v || test == format!("{v}!=0");
+                if (held || test == format!("{v}==0")) && !mentions(a, &v) && !mentions(b, &v) && !mentions(&rest[1..], &v) && !after(&v) {
+                    let cond = if held { e } else { negated(&e) };
+                    let branch = Out::Branch(cond, a.clone(), b.clone());
+                    arm.splice(i..i + 2, [branch]);
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    for j in 0..arm.len() {
+        let (head, tail) = arm.split_at_mut(j + 1);
+        if let Out::Branch(_, a, b) = &mut head[j] {
+            let later = |v: &str| mentions(tail, v) || after(v);
+            drop_unread(a, &later, scratch, names);
+            drop_unread(b, &later, scratch, names);
+        }
+    }
+}
+
 /// A local set to a constant just before a `return` that does not read it: left in, two arms that do the same
 /// thing look different (a range of values that all return is then read as cases of its own).
 fn drop_dead(arm: &mut Vec<Out>, locals: &BTreeSet<String>) {
@@ -667,6 +749,12 @@ fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bo
     // values far apart (a switch on a flag field) are read one by one, with their neighbours
     let sparse = high - low > 64;
     let locals = locals.get_or_init(|| integer_locals(clean));
+    // locals named only by their declaration and the ladder's block: nothing else reads what a path leaves in them
+    let (all, inside) = (words(clean), words(&clean[start..end]));
+    let scratch: BTreeSet<String> = locals.iter()
+        .filter(|v| all.get(*v).copied().unwrap_or(0) == inside.get(*v).copied().unwrap_or(0) + 1)
+        .filter(|v| re(&format!(r"(?&)\s*{v}\b")).search(clean, 0).is_none())
+        .cloned().collect();
     let mut walk = |value: i64| {
         if *budget == 0 {
             return None;
@@ -678,7 +766,7 @@ fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bo
         drop_dead(&mut arm, locals);
         Some(arm)
     };
-    let default = walk(high + 100_000)?;
+    let mut default = walk(high + 100_000)?;
     let negative = tests(&tree).iter().any(|t| t.0 == selector && number(&t.2).is_some_and(|k| k < 0));
     let mut cases = BTreeMap::new();
     let mut named_default = vec![];
@@ -687,8 +775,25 @@ fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bo
     } else {
         ((if negative { low - 1 } else { 0 })..=high + 1).collect()
     };
+    let mut arms = vec![];
     for value in values {
-        let arm = walk(value)?;
+        arms.push((value, walk(value)?));
+    }
+    let unread: BTreeSet<String> = scratch.into_iter()
+        .filter(|v| arms.iter().map(|a| &a.1).chain([&default]).all(|arm| stored_before_read(arm, v, false).is_some()))
+        .collect();
+    if !unread.is_empty() {
+        let nothing = |_: &str| false;
+        // what a comparison may read: integer locals and integer parameters, never a global
+        let parameter = re(r"(?<![\w.>])(?:s8|u8|s16|u16|s32|u32|int|short|char)\s+([A-Za-z_]\w*)\s*(?=[,)])");
+        let mut names = locals.clone();
+        names.extend(finditer(&parameter, clean, 0, clean.len()).iter().map(|m| st(&clean[m[2].unwrap()..m[3].unwrap()])));
+        drop_unread(&mut default, &nothing, &unread, &names);
+        for (_, arm) in &mut arms {
+            drop_unread(arm, &nothing, &unread, &names);
+        }
+    }
+    for (value, arm) in arms {
         if arm != default {
             // a neighbour of a sparse value that does something else is a range, not a case
             if sparse && !bounds.contains(&value) {
@@ -1157,6 +1262,19 @@ mod tests {
     fn ends_the_ladder_before_a_loop_that_follows_it() {
         let out = run(&DRAFT.replace("    e();\n", "    e();\nagain:\n    if (h()) {\n        goto again;\n    }\n"));
         assert!(out[0].contains("switch (o->kind)") && out[0].contains("goto again;"), "{}", out[0]);
+    }
+
+    const COMPARED: &str = "void f(Rec *o, s32 d) {\n    s32 near;\n    s32 arg;\n    u16 t;\n\n    t = o->kind;\n    if (t != 0x2C) {\n        if ((s32) t < 0x2D) {\n            near = d < -5;\n            if (t != 0x15) {\n\n            } else {\n                goto block_18;\n            }\n        } else if (t != 0x2D) {\n            if (t != 0x2E) {\n\n            } else {\n                goto block_22;\n            }\n        } else {\n            near = d < -5;\nblock_18:\n            if (near != 0) {\n                arg = 24;\n            } else {\n                arg = 12;\n            }\n            goto block_23;\n        }\n    } else {\nblock_22:\n        arg = 50;\nblock_23:\n        g(arg);\n    }\n    e();\n}\n";
+
+    #[test]
+    fn a_comparison_stored_on_the_way_to_its_test_is_written_into_it() {
+        let out = run(COMPARED);
+        assert!(out[0].contains("switch (t)") && out[0].contains("case 0x15:\n    case 0x2D:\n        if (d < -5) {")
+            && out[0].contains("g(50);") && !out[0].contains("near = "), "{}", out[0]);
+        // read after the ladder, or before it is stored on a path, the store stays
+        for other in [COMPARED.replace("    e();", "    e(near);"), COMPARED.replace("        arg = 50;", "        arg = near + 50;")] {
+            assert!(run(&other).iter().all(|c| c.contains("near = d < -5;")), "{:?}", run(&other));
+        }
     }
 
     #[test]

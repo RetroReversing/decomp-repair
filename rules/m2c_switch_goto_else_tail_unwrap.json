@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_goto_else_tail_unwrap",
+  "description": "m2c puts the tail after an `if (...) { ... switch (...) { ... } }` inside the `if`'s `else` block and jumps there from each arm (`goto block_N;`), so a `switch` without a `default` accidentally skips the tail. Replace `} else { block_N:` with `}\\n{` and each `goto block_N;` with `break;` when a `switch` precedes the `else { block_N:`. Case: an N64 spark-spawner enemy updater (308 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 170 -> 20 alone (and 0 together with global_store_then_m2c_field_compare_staged).",
+  "families": [
+    "m2c_switch_goto_else_tail_unwrap"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<head>switch\\s*\\([^\\n]+\\)\\s*\\{)[ \\t]*$",
+      "replace": "{l}{head}"
+    },
+    {
+      "match": "^(?P<m>[ \\t]*)\\} else \\{\\n[ \\t]*(?P<b>block_\\d+):\\n",
+      "replace": "{m}}\n{m}{\n",
+      "companion": true
+    },
+    {
+      "match": "\\bgoto @SAME:b@;",
+      "replace": "break;",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_goto_else_tail_unwrap"
+  }
+}

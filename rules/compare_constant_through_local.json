@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "compare_constant_through_local",
+  "description": "`if (x <= K)` or `if (x > K)` where the target loads K into a register and compares it with `slt $r, $r, $x` instead of `slti $r, $x, K+1`: the bound was not a constant the compiler saw while it read the expression. Written through a local, `bound = K-1; if (x <= bound + 1)`, which is K again in either signedness. KMC GCC 2.7.2 -O2, a squared distance threshold of an N64 game: 605 -> 0.",
+  "families": [
+    "compare_constant_through_local",
+    "compare_constant_through_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "gate": [
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<pre>[^;{}\\n]*?)(?:(?<=\\()|(?<= && ))(?P<lhs>[A-Za-z_][\\w.>-]*) (?P<op><=|>) (?P<k>0x[0-9A-Fa-f]{2,7}|[1-9][0-9]{1,8})(?=\\)| && )",
+      "where": [
+        {
+          "asm_matches": "^(?:addiu (?P<r>\\$\\w+), \\$zero, |li (?P<q>\\$\\w+), )(?:(?i:0x{=k:X})|{=k})\\n(?:[^\\n]*\\n)?slt \\$\\w+, (?:(?P=r)|(?P=q)), \\$\\w+$"
+        }
+      ],
+      "declare": "s32 bound_{k};",
+      "replace": "{lead}bound_{k} = {=k - 1};\n{lead}if ({pre}{lhs} {op} bound_{k} + 1"
+    }
+  ],
+  "children": {
+    "all": "compare_constant_through_local",
+    "each": {
+      "family": "compare_constant_through_local_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

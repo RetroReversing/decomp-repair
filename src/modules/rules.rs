@@ -3147,6 +3147,11 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
         let earlier = taken.len();
         let agreeing;
         let pattern = if site.pattern.contains("@SAME:") {
+            // a site whose template names a parameter the function lacks edits nothing: left to run, its empty
+            // template deleted what it matched (`f();` became `;`)
+            if name_parameters(&site.template, &parameters).is_none() {
+                continue;
+            }
             let Some(written) = name_parameters(&cs(&site.pattern), &parameters) else { continue };
             let Some(filled) = fill_same(&cs(&expand(&written.iter().collect::<String>())), SAME_MATCH, &bound, true) else { continue };
             let Ok(filled) = Regex::new(&filled, MULTILINE) else { continue };

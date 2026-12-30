@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "m2c_negative_addend_of_a_subtrahend",
+  "description": "m2c writes `addiu r, r, -K; subu d, d, r` as `d - (r + K)`, the sign of K lost: `y - (temp_s0 + 0x100)` where the target computes `y - (r - 0x100)`, 0x200 off. Writes it back as `d + K - r`, the same value (the order that compiles to the target there). Only where the target adds -K to a register that a `subu` then takes away, right after it, and nowhere adds +K to a register a `subu` takes away (tarzan updateEnemyChargeBurstAlt, gcc-2.7.2-kmc -O2: its draft was 1738, the sign alone most of 1738 -> 1018).",
+  "families": [
+    "m2c_negative_addend_of_a_subtrahend"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "- \\((?P<v>@IDENT@) \\+ (?P<k>0x[0-9A-F]+|[1-9][0-9]*)\\)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, -{k}\\nsubu \\$\\w+, \\$\\w+, (?P=r)$"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\naddiu (?P<p>\\$\\w+), \\$\\w+, {k}\\nsubu \\$\\w+, \\$\\w+, (?P=p)\\n)[\\s\\S]"
+        }
+      ],
+      "replace": "+ {k} - {v}"
+    }
+  ],
+  "children": {
+    "all": "m2c_negative_addend_of_a_subtrahend"
+  }
+}

@@ -2786,6 +2786,117 @@ fn a_local_named_only_in_the_site_is_dead_after_it() {
     assert!(run("", "h();").is_empty());
 }
 
+/// Each of these wrote another program on a machine draft; the second source of each pair is that shape.
+#[test]
+fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program() {
+    let made = |id: &str, source: &str, asm: &str| applied(id, source, asm);
+    let pair = |id: &str, good: &str, bad: &str, asm: &str| {
+        assert!(!made(id, good, asm).is_empty(), "{id} no longer rewrites {good}");
+        assert!(made(id, bad, asm).is_empty(), "{id} rewrites {bad}");
+    };
+    // only the arms' first statements were exchanged
+    pair(
+        "arm_if_else_assignments_exchanged",
+        "void f(void) {\n    if (v == 0) {\n        a = 1;\n    } else {\n        b = 2;\n    }\n}\n",
+        "void f(void) {\n    if (v == 0) {\n        a = 1;\n    } else {\n        b = 2;\n        c = 3;\n    }\n}\n",
+        "",
+    );
+    // the goto skipped what stands between it and the label's block
+    pair(
+        "goto_label_statement_copied",
+        "void f(void) {\n    if (a) {\n        v = 1;\n        goto block_2;\n    } else {\n        v = 2;\nblock_2:\n        g(v);\n    }\n}\n",
+        "void f(void) {\n    if (a) {\n        goto block_2;\n    }\n    h();\n    if (b) {\n        v = 2;\nblock_2:\n        g(v);\n    }\n}\n",
+        "",
+    );
+    // the first `if` has no `else`: the constant went into a later one and the local was read unset
+    pair(
+        "call_test_default_into_else_arm",
+        "void f(void) {\n    s32 v;\n\n    v = -1;\n    if (g(a) == 0) {\n        v = 2;\n    } else {\n        h();\n    }\n    k(v);\n}\n",
+        "void f(void) {\n    s32 v;\n\n    v = -1;\n    if (g(a) == 0) {\n        v = 2;\n    }\n    k(v);\n    if (b) {\n        h();\n    } else {\n        h();\n    }\n}\n",
+        "",
+    );
+    // the element is written between its reads
+    pair(
+        "list_element_local_reread",
+        "void f(void) {\n    temp_a = *p;\n    M2C_FIELD(temp_a, s32 *, 0) = 1;\n    M2C_FIELD(temp_a, s32 *, 4) = 2;\n    *p = temp_a + 8;\n}\n",
+        "void f(void) {\n    temp_a = *p;\n    *p = 0;\n    if ((temp_a == 1) || (temp_a == 2) || (temp_a == 0)) {\n        g();\n    }\n}\n",
+        "",
+    );
+    // a use of the array as an address would read the word's value instead
+    pair(
+        "byte_array_extern_word_scalar",
+        "extern u8 D_1[];\nvoid f(void) {\n    g(*(u32 *) D_1);\n}\n",
+        "extern u8 D_1[];\nvoid f(void) {\n    g(*(u32 *) D_1);\n    h(D_1 + 4);\n}\n",
+        "lw $v0, %lo(D_1)($v1)\n",
+    );
+    // the address is loaded into `$a0` before the first call, so the caller's `$a0` does not reach it
+    let untouched = "extern s32 g(void *);\nvoid f(void *arg1) {\n    s32 a;\n    g(&D_1);\n}\n";
+    let id = "untouched_first_argument_into_first_call";
+    let handed = |asm: &str| made(id, untouched, asm).iter().any(|c| c.1.contains("g(arg0, "));
+    assert!(handed("addu $s0, $a1, $zero\njal g\nnop\n"));
+    assert!(!handed("addu $s0, $a1, $zero\nlui $a0, %hi(D_1)\njal g\nnop\n"));
+    assert!(!handed("addu $s0, $a1, $zero\njal g\naddiu $a0, $zero, 1\n"));
+    // a function with no parameter keeps its calls
+    let calls = "void g(void);\nvoid f(void) {\n    g();\n}\n";
+    let asm = "sra $v0, $a0, 16\njal g\nnop\n";
+    assert!(made("call_missing_live_a0_argument", calls, asm).is_empty());
+    assert!(!made("call_missing_live_a0_argument", &calls.replace("f(void)", "f(s32 arg0)"), asm).is_empty());
+    // the parameter is read again after the call whose result was written over it
+    let dead = "void f(s32 arg0) {\n    s32 temp_v0;\n\n    k(arg0);\n    if (x) {\n        temp_v0 = g(1);\n        h(temp_v0);\n    }\n}\n";
+    for id in ["call_result_in_dead_parameter_once_block", "call_result_in_dead_parameter_once_block_first"] {
+        pair(id, dead, &dead.replace("h(temp_v0);", "h(temp_v0, arg0);"), "");
+    }
+    // the block only chooses a value: hoisted, both paths would read it
+    pair(
+        "guard_const_local_before_if",
+        "void f(void) {\n    s32 i;\n\n    if (x != 0) {\n        i = 0;\n        g(i);\n    }\n}\n",
+        "void f(void) {\n    s32 i;\n\n    i = d == 7;\n    if (x != 0) {\n        i = 1;\n    }\n    g(i);\n}\n",
+        "beqz $s0, .L1\naddiu $s4, $zero, 0x0\n",
+    );
+    // the offset is also read where the substitution does not reach
+    let grown = "void f(void) {\n    s32 off;\n\n    off = 0;\n    do {\n        g(off + base);\n        off += 0xC;\n    } while (x);\n}\n";
+    pair("byte_offset_append_counter_scaled", grown, &grown.replace("g(off + base);", "g(off + base, off + (x));"), "addiu $s0, $s0, 0xC\n");
+    // a call passes the float's bits as a word: an f32 parameter would convert them
+    let zero = "void g(void *, s32);\nvoid f(void) {\n    g(p, 0);\n}\n";
+    pair("prototype_int_parameter_float_zero_mfc1", zero, &zero.replace("g(p, 0);", "g(p, 0);\n    g(p, 0x3F800000);"), "mtc1 $zero, $f20\nmfc1 $a1, $f20\njal g\nnop\n");
+    // a `} else if` chain: the earlier arm's path would lose the call
+    pair(
+        "m2c_branch_arg_call_into_arms",
+        "void f(void) {\n    if (c) {\n        v = 1;\n    } else {\n        v = 2;\n    }\n    g(3, v);\n}\n",
+        "void f(void) {\n    if (d) {\n        h();\n    } else if (c) {\n        v = 1;\n    } else {\n        v = 2;\n    }\n    g(3, v);\n}\n",
+        "jal g\n",
+    );
+    // both factors are read again after the product would have replaced one
+    let mul = "void f(f32 arg0, f32 arg1) {\n    f32 a;\n    f32 b;\n\n    a = x + y;\n    b = arg1 * a;\n    g(b);\n}\n";
+    pair("float_mul_inplace_param", mul, &mul.replace("g(b);", "g(b, arg1, a);"), "mul.s $f0, $f2, $f4\n");
+    // the store follows the call in the target
+    let store = "void f(void) {\n    g();\n    D_80000001 = var_s0;\n}\n";
+    let id = "local_store_hoist_over_call";
+    assert!(!made(id, store, "lui $v0, %hi(D_80000001)\nsw $s0, %lo(D_80000001)($v0)\njal g\nnop\n").is_empty());
+    assert!(made(id, store, "jal g\nnop\nj .L1\nsw $s0, %lo(D_80000001)($v0)\n").is_empty());
+    // the path round the arm returns the local
+    let skipped = "s32 f(void) {\n    s32 v;\n\n    v = 2;\n    if (c) {\n        goto block_1;\n    }\n    k();\nblock_1:\n    g(v);\n    return 0;\n}\n";
+    pair("skipped_arm_constant_into_taken_arm", skipped, &skipped.replace("return 0;", "return v;"), "beqz $v0, .L1\naddiu $v1, $zero, 2\n");
+    // one call a child
+    let two = "void f(void) {\n    g(1);\n    g(1);\n}\n";
+    let got = made("call_argument_target_zero", two, "jal g\nmove $a0, $zero\njal g\nli $a0, 1\n");
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert!(got.iter().all(|c| c.1.contains("g(1)")), "{got:?}");
+}
+
+/// A threshold the target loads and compares with `slt` is written through a local; nowhere else.
+#[test]
+fn a_constant_bound_goes_through_a_local_where_the_target_loads_it() {
+    let id = "compare_constant_through_local";
+    let run = |test: &str, asm: &str| applied(id, &format!("void f(N *n) {{\n    g();\n    if ({test}) {{\n        h();\n    }}\n}}\n"), asm);
+    let asm = "addiu $v0, $zero, 0x1FA4\nlw $v1, 0x4C($s0)\nslt $v0, $v0, $v1\n";
+    let got = run("n->a != 0 && n->m4C <= 0x1FA4 && n->b == 0", asm);
+    assert!(got[0].1.contains("bound_0x1FA4 = 8099;\n    if (n->a != 0 && n->m4C <= bound_0x1FA4 + 1 && n->b == 0) {"), "{got:?}");
+    assert_eq!(run("n->m4C > 8100", asm).len(), 1);
+    assert!(run("n->m4C <= 0x1FA4", "lw $v1, 0x4C($s0)\nslti $v0, $v1, 0x1FA5\n").is_empty());
+    assert!(run("n->m4C <= 0x1FA5", asm).is_empty());
+}
+
 /// A rule that makes two statements of `x = y;`, whatever stands around it.
 fn twice(source: &str) -> Vec<(String, String)> {
     let rule = r#"{"schema": 1, "id": "twice", "families": ["twice"],
@@ -2898,12 +3009,49 @@ fn five_rewrites_ask_for_evidence() {
     let switch = |subject: &str, last: &str| {
         format!("void f(s32 n) {{\n    switch ({subject}) {{\n    case 0:\n        a();\n        break;\n    case 1:\n        b();\n        break;\n    case {last}:\n        c();\n        break;\n    }}\n}}\n")
     };
+    // a `% 3` remainder can be negative, so the target must show it does not test for 2: it jumps away after testing 1
     let compares = "beqz $v0, .L1\naddiu $v0, $zero, 0x2\nbeq $v1, $v0, .L2\n";
-    assert!(made(id, &switch("n % 3", "2"), compares) > 0);
+    let jumps = "beqz $v1, .L0\naddiu $v0, $zero, 0x1\nbeq $v1, $v0, .L1\nnop\nj .L2\n";
+    assert!(made(id, &switch("n % 3", "2"), jumps) > 0);
+    assert_eq!(made(id, &switch("n % 3", "2"), compares), 0);
+    let tree = "addiu $v0, $zero, 0x1\nbeq $v1, $v0, .L1\nslti $v0, $v1, 0x2\nbeql $v0, $zero, .L3\naddiu $v0, $zero, 0x2\nbeqz $v1, .L0\nnop\nj .L4\nnop\n.L3:\nbeq $v1, $v0, .L2\n";
+    assert_eq!(made(id, &switch("n % 3", "2"), tree), 0);
+    assert!(made(id, &switch("n & 3", "2"), compares) == 0);
     assert_eq!(made(id, &switch("n % 3", "7"), "bnez $v0, .L1\naddiu $v0, $zero, 0x7\n"), 0);
     assert_eq!(made(id, &switch("n % 4", "2"), compares), 0);
     assert_eq!(made(id, &switch("n", "2"), compares), 0);
     assert!(made(id, &switch("n", "2"), "beqz $v0, .L1\nbnez $v0, .L2\n") > 0);
+    // the guard's `return` becomes an `else` only where the target jumps on from the arm's own call
+    let id = "outer_if_guard_return_to_else";
+    let source = "void f(void) {\n    if (a) {\n        one();\n        if (b) {\n            two();\n            return;\n        }\n        three();\n    }\n    four();\n}\n";
+    let listing = |after: &str| format!("beqz $v0, .L1\nnop\njal one\nnop\nbnez $v0, .L2\nnop\njal two\nnop\n{after}\nnop\n.L2:\njal three\nnop\n.L1:\njal four\nnop\n");
+    assert!(made(id, source, &listing("j .L1")) > 0);
+    assert_eq!(made(id, source, &listing("b .L9")), 0);
+    assert_eq!(made(id, source, "beqz $v0, .L1\nnop\njal two\nnop\nj .L1\nnop\n.L1:\nlw $ra, 0x14($sp)\njr $ra\n"), 0);
+    let stored = source.replace("two();", "D_80001000 = 0;");
+    let listing = |last: &str| format!("beqz $v0, .L1\nnop\njal one\nnop\nbnez $v0, .L2\nnop\n{last}.L2:\njal three\nnop\n.L1:\njal four\nnop\n");
+    assert!(made(id, &stored, &listing("sw $zero, %lo(D_80001000)($at)\nj .L1\nnop\n")) > 0);
+    assert!(made(id, &stored, &listing("j .L1\nsw $zero, %lo(D_80001000)($at)\n")) > 0);
+    assert_eq!(made(id, &stored, &listing("sw $zero, %lo(D_80001000)($at)\nnop\n")), 0);
+    // a halfword local that also takes some other value keeps its width
+    let id = "abs_local_widen_s32";
+    let source = |other: &str| format!("void f(s32 a) {{\n    s16 v;\n\n    v = abs(a);\n    g(v);\n    {other}\n    g(v);\n}}\n");
+    let asm = "negu $v0, $a0\nsw $v0, 0x10($sp)\n";
+    assert!(made(id, &source("v = 0;"), asm) > 0);
+    assert!(made(id, &source("v = -v;"), asm) > 0);
+    assert!(made(id, &source("if (v == 0) g(1);"), asm) > 0);
+    assert_eq!(made(id, &source("v = a + 40000;"), asm), 0);
+    assert_eq!(made(id, &source("v += 40000;"), asm), 0);
+    assert_eq!(made(id, &source("v++;"), asm), 0);
+    assert_eq!(made(id, &source("h(&v);"), asm), 0);
+    // a store the call reads after is not passed by the hoist, nor is a braceless `if`'s body split
+    let id = "call_arg_m2c_field_hoist_before_stores";
+    let asm = "lw $v0, 0x8($a0)\nsw $v1, 0x4($a0)\n";
+    let source = |first: &str| format!("void f(void *p) {{\n    {first}\n    g(M2C_FIELD(p, s32 *, 0x8));\n}}\n");
+    assert!(made(id, &source("M2C_FIELD(p, s32 *, 0x4) = M2C_FIELD(p, s32 *, 0x8);"), asm) > 0);
+    assert_eq!(made(id, &source("M2C_FIELD(p, s32 *, 0x8) = 1;"), asm), 0);
+    assert_eq!(made(id, &source("M2C_FIELD(p, s32 *, 0x4) = h(p);"), asm), 0);
+    assert_eq!(made(id, &source("if (p)\n    M2C_FIELD(p, s32 *, 0x4) = 0;"), asm), 0);
     // a `return` goes only where the target jumps from the arm to a label short of the epilogue
     let id = "void_early_return_before_goto_tail";
     let source = "void f(void) {\n    if (a) {\n        if (b) {\n            load();\n            return;\n        }\n        goto tail;\n    }\ntail:\n    done();\n}\n";
@@ -3038,4 +3186,23 @@ fn a_deleted_declaration_is_never_a_return() {
     let drop = r#"{"schema": 1, "id": "drop", "families": ["drop"],
       "sites": [{"match": "^[ \\t]*\\w+ temp_\\w+;\\n", "replace": ""}], "children": {"all": "drop"}}"#;
     assert_eq!(rf::load_files(&[file("drop.json", drop)]).get("drop").unwrap().apply(source, "f", "", "")[0].1, "s32 f(void) {\n\n    g();\n    return temp_v0;\n}\n");
+}
+
+/// The zero goes above the call guards only where nothing can read it early: once, into a local of the body.
+#[test]
+fn a_counters_start_leaves_its_guards_only_when_it_runs_once_and_is_a_local() {
+    let id = "counter_zero_start_before_call_guards";
+    let made = |id: &str, source: &str, asm: &str| applied(id, source, asm).len();
+    let asm = "addiu $sp, $sp, -0x20\njal a\naddu $s0, $zero, $zero\n";
+    let source = |params: &str, decl: &str, body: &str| format!("void f({params}) {{\n{decl}\n    if (a() != 0) {{\n{body}\n    }}\n}}\n");
+    let loop_after = "        n = 0;\n        for (;;) {\n            n++;\n        }";
+    assert!(made(id, &source("void", "    s32 n;\n", loop_after), asm) > 0);
+    assert!(made(id, &source("void", "    s32 m, n;\n", loop_after), asm) > 0);
+    // a parameter and a global keep their value where the guard fails
+    assert_eq!(made(id, &source("s32 n", "", loop_after), asm), 0);
+    assert_eq!(made(id, &source("void", "extern s32 n;", loop_after), asm), 0);
+    // set again on each pass, or reached again by a jump; the body of an `if` without braces
+    for body in ["        while (b()) {\n            n = 0;\n            g(n++);\n        }", "again:\n        g(n);\n        n = 0;\n        goto again;", "        if (b())\n            n = 0;\n        g(n);", "        h(&n);\n        n = 0;"] {
+        assert_eq!(made(id, &source("void", "    s32 n;\n", body), asm), 0, "{body}");
+    }
 }
