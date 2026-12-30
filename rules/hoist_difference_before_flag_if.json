@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "hoist_difference_before_flag_if",
+  "description": "Hoist a scalar difference assignment past a preceding one-statement global-flag store guarded by a bitmask test (`if (MASK_GLOBAL & MASK) { FLAG = K; } DIFF = EXPR - RHS;` -> `DIFF = EXPR - RHS; if (MASK_GLOBAL & MASK) { FLAG = K; }`) when the MIPS target places `subu` in a `beqz`/`bnez` delay slot. Under KMC GCC 2.7.2 -O2, computing the difference before the flag store lets reorg fill the branch's delay slot with `subu` and keeps the operands live across the test instead of reloading after the branch. Guards ensure `diff` is a declared integer local distinct from `mask_g` and `flag`, and that `flag` does not appear in the hoisted expression (and the expression contains no calls). Case: tarzan `func_80241DE4_code_80240000_13E820` (438 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1010 -> 630` (then `630 -> 85 -> 40 -> 0`).",
+  "families": [
+    "hoist_difference_before_flag_if",
+    "hoist_difference_before_flag_if_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)if \\((?P<mask_g>@IDENT@) & (?P<mask>(?:0[xX][0-9A-Fa-f]+|[0-9]+|[A-Za-z_][A-Za-z0-9_]*))\\) \\{\\n[ \\t]*(?P<flag>@IDENT@) = (?P<val>-?(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*);\\n[ \\t]*\\}\\n[ \\t]*(?P<diff>@IDENT@) = (?P<expr>(?:(?!\\b(?P=flag)\\b)[^;\\n()])+ - (?:(?!\\b(?P=flag)\\b)[^;\\n()])+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "diff",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "diff",
+            "from": [
+              "mask_g",
+              "flag"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?:bnez|beqz) \\$\\w+, [^\\n]+\\nsubu \\$\\w+, \\$\\w+, \\$\\w+"
+        }
+      ],
+      "replace": "{lead}{diff} = {expr};\n{lead}if ({mask_g} & {mask}) {\n{lead}    {flag} = {val};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "hoist_difference_before_flag_if",
+    "each": {
+      "family": "hoist_difference_before_flag_if_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
