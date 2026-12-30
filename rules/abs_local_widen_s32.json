@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "abs_local_widen_s32",
-  "description": "A signed halfword local holding an absolute value (`s16 v; ... v = abs(expr);` or `s16 v; ... v = expr; if (v < 0) { v = -v; }`) widened to `s32` when the target negates without narrowing the result back to 16 bits. Under KMC GCC 2.7.2 -O2, `abs_idiom` alone leaves `s16 var_v0;` and emits a trailing `sll/sra 16`. Case: `func_801C1C00` (tarzan, 77 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 741 -> 235 before `abs_idiom` (then 0), 200 -> 0 after `abs_idiom`. Only where the target negates and never shifts that register up to narrow it.",
+  "description": "A signed halfword local holding an absolute value (`s16 v; ... v = abs(expr);` or `s16 v; ... v = expr; if (v < 0) { v = -v; }`) widened to `s32` when the target negates without narrowing the result back to 16 bits. Under KMC GCC 2.7.2 -O2, `abs_idiom` alone leaves `s16 var_v0;` and emits a trailing `sll/sra 16`. Case: `func_801C1C00` (tarzan, 77 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 741 -> 235 before `abs_idiom` (then 0), 200 -> 0 after `abs_idiom`. Only where every other assignment of the local is an `abs`, a negation of itself or a small constant (another value would no longer be cut to 16 bits), and where the target negates and never shifts that register up to narrow it.",
   "families": [
     "abs_local_widen_s32",
     "abs_local_widen_s32_one"
@@ -38,6 +38,11 @@
           }
         },
         {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){var}[ \\t]*(?:(?:[-+*/%|&^]|<<|>>)=|=(?!=)(?![ \\t]*(?:abs[ \\t]*\\(|-[ \\t]*{var}\\b|-?[0-9]{1,4}[ \\t]*;))|\\+\\+|--)|(?:\\+\\+|--)[ \\t]*{var}\\b|(?<!&)&[ \\t]*{var}\\b"
+          }
+        },
+        {
           "asm_matches": "^(?:negu|subu) (?P<r>\\$\\w+), (?:\\$zero, )?\\$\\w+$(?![\\s\\S]*\\bsll \\$\\w+, (?P=r), (?:16|0x10)$)"
         }
       ],
@@ -70,6 +75,11 @@
           }
         },
         {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){var}[ \\t]*(?:(?:[-+*/%|&^]|<<|>>)=|=(?!=)(?![ \\t]*(?:abs[ \\t]*\\(|-[ \\t]*{var}\\b|-?[0-9]{1,4}[ \\t]*;))|\\+\\+|--)|(?:\\+\\+|--)[ \\t]*{var}\\b|(?<!&)&[ \\t]*{var}\\b"
+          }
+        },
+        {
           "asm_matches": "^(?:negu|subu) (?P<r>\\$\\w+), (?:\\$zero, )?\\$\\w+$(?![\\s\\S]*\\bsll \\$\\w+, (?P=r), (?:16|0x10)$)"
         }
       ],
@@ -99,6 +109,11 @@
           "declared_as": {
             "group": "var",
             "type": "s16|short"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){var}[ \\t]*(?:(?:[-+*/%|&^]|<<|>>)=|=(?!=)(?![ \\t]*(?:abs[ \\t]*\\(|-[ \\t]*{var}\\b|-?[0-9]{1,4}[ \\t]*;))|\\+\\+|--)|(?:\\+\\+|--)[ \\t]*{var}\\b|(?<!&)&[ \\t]*{var}\\b"
           }
         },
         {
