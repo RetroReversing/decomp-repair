@@ -24,7 +24,19 @@
       "replace": "u16 arg{n}"
     },
     {
-      "match": "\\(arg(?P<n>[0-3]) & 0xFFFF\\)",
+      "match": "(?<![\\w\\]\\)])\\(arg(?P<n>[0-3]) & 0xFFFF\\)",
+      "where": [
+        {
+          "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^andi \\$\\w+, \\$a{n}, 0xFFFF$"
+        }
+      ],
+      "replace": "arg{n}"
+    },
+    {
+      "match": "(?<=[\\w\\]]\\()arg(?P<n>[0-3]) & 0xFFFF(?=\\))",
       "where": [
         {
           "asm_matches": "^sw \\$a{n}, 0x\\w+\\(\\$sp\\)$"

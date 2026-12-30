@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "reloaded_pointer_in_inner_block",
-  "description": "A pointer local loaded for the last time from the same expression it was loaded from before (`Obj *p = G; ...; p = G; ...`), where the rest of that block is the last use of the value: the second load written as a pointer of its own, shadowing the first in an inner block (`{ Obj *p = G; ... }`). One name is one pseudo register for both loads; two are allocated apart, so the second takes the register the target has (agbcc -O2, a 76-instruction Game Boy Advance velocity step: 430 -> 405, then 0 with thumb_rom_word_table_literal_array). Not offered when the local is read after the block, when its expression reads the local itself, its address was taken, a loop or goto stands before it, or across a case label.",
+  "description": "A pointer local loaded for the last time from the same expression it was loaded from before (`Obj *p = G; ...; p = G; ...`), where the rest of that block is the last use of the value: the second load written as a pointer of its own, shadowing the first in an inner block (`{ Obj *p = G; ... }`). One name is one pseudo register for both loads; two are allocated apart, so the second takes the register the target has (agbcc -O2, a 76-instruction Game Boy Advance velocity step: 430 -> 405, then 0 with thumb_rom_word_table_literal_array). Not offered when the local is read after the block, when its expression reads the local itself, its address was taken, a loop or goto stands before it, or across a case label. The pointer is a local: a global keeps the store.",
   "families": [
     "reloaded_pointer_in_inner_block"
   ],
@@ -31,6 +31,11 @@
         },
         {
           "never_read_after": "p"
+        },
+        {
+          "body_before": {
+            "has": "(?m)^[ \\t]*(?:struct |union )?\\w+[ \\t]+\\*[^;()=\\n]*\\b{p}\\b"
+          }
         }
       ],
       "replace": "{nl}{lead}{\n{lead}{type_of:ptr}{p} = {e};{rest}}\n{lead}}"
