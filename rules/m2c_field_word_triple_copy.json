@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_field_word_triple_copy",
-  "description": "Three consecutive word fields copied between M2C_FIELD record expressions (`M2C_FIELD(d, s32 *, D0) = (s32) M2C_FIELD(s, s32 *, S0);` and its next two +4 words), rewritten as a single 12-byte struct copy `M2C_FIELD(d, __repair_word3_t *, D0) = M2C_FIELD(s, __repair_word3_t *, S0);` when the target assembly loads those three offsets off one base register and stores them to another (GCC's movstrsi block move, allowing a branch instruction between the second and third store for delay-slot filling). Case: tarzan `func_80246494_code_80240000_112060` (114 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 560 -> 0 (and 575 -> 15 before `default_then_override_store_if_else`). Separate rule because `cast_word_triples_plain_or_staged_record_copies` is already at the 10-site limit and `split_word_triple_record_copy` only matches offset 0 and IDO's `lw $at, 0x8(...)`.",
+  "description": "Three consecutive word fields copied between M2C_FIELD record expressions (`M2C_FIELD(d, s32 *, D0) = (s32) M2C_FIELD(s, s32 *, S0);` and its next two +4 words), rewritten as a single 12-byte struct copy `M2C_FIELD(d, __repair_word3_t *, D0) = M2C_FIELD(s, __repair_word3_t *, S0);` when the target assembly loads those three offsets off one base register and stores them to another (GCC's movstrsi block move, allowing a branch or unconditional jump instruction between the second and third store for delay-slot filling). Case: tarzan `func_80246494_code_80240000_112060` (114 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 560 -> 0 (and 575 -> 15 before `default_then_override_store_if_else`). Separate rule because `cast_word_triples_plain_or_staged_record_copies` is already at the 10-site limit and `split_word_triple_record_copy` only matches offset 0 and IDO's `lw $at, 0x8(...)`. Unconditional `j` delay-slot form: tarzan `func_802330AC_code_80232008` (124 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, matched 5546 -> 0).",
   "families": [
     "m2c_field_word_triple_copy"
   ],
@@ -46,7 +46,7 @@
           }
         },
         {
-          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b0:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\n(?:b\\w*\\s+[^\\n]+\\n)?sw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b0:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\n(?:(?:b\\w*|j)\\s+[^\\n]+\\n)?sw (?P=z), 0x{=d2:X}\\((?P=q)\\)$"
         }
       ],
       "replace": "{ind}M2C_FIELD({d}, __repair_word3_t *, {d0}) = M2C_FIELD({s}, __repair_word3_t *, {b0});"
