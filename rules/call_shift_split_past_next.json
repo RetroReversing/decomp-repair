@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "call_shift_split_past_next",
+  "description": "Splits a right-shifted call result `d = f(args) >> k;` followed by an independent non-call assignment `next = expr;` into `d = f(args); next = expr; d >>= k;` when the target places `sra`/`srl $v0, $v0, k` after an instruction following `jal f` instead of immediately after the call's delay slot. Case: an N64 platformer wall-collision push function (239 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 510 -> 270.",
+  "families": [
+    "call_shift_split_past_next"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    },
+    {
+      "asm_has": [
+        "sra",
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*(?P<callee>@IDENT@)\\((?P<args>[^;\\n{}]*)\\)[ \\t]*>>[ \\t]*(?P<sh>0[xX][0-9a-fA-F]+|[1-9][0-9]*)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<next>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs>[^;\\n{}()]+);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "next",
+            "from": [
+              "dst"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{dst}"
+          }
+        },
+        {
+          "asm_matches": "jal[ \\t]+{callee}\\n[^\\n]*\\n(?!sra[ \\t]+\\$v0,[ \\t]*\\$v0,[ \\t]*{sh}\\b)(?!srl[ \\t]+\\$v0,[ \\t]*\\$v0,[ \\t]*{sh}\\b)[^\\n]+\\n(?:sra|srl)[ \\t]+\\$v0,[ \\t]*\\$v0,[ \\t]*{sh}\\b"
+        }
+      ],
+      "replace": "{lead}{dst} = {callee}({args});\n{lead2}{next} = {rhs};\n{lead}{dst} >>= {sh};"
+    }
+  ],
+  "children": {
+    "all": "call_shift_split_past_next",
+    "each": {
+      "family": "call_shift_split_past_next",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
