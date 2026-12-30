@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "if_else_zero_to_separate_if_and_guard",
+  "description": "Rewrite an if/else that sets a global/local to a constant when a bitmask test fails and checks a second condition when it holds (`if (v & M) { if (C) { BODY } } else { d = K; }` or `if (!(v & M)) { d = K; } else if (C) { BODY }`) into two separate `if` statements (`if (!(v & M)) { d = K; } if ((v & M) && (C)) { BODY }`). On KMC GCC 2.7.2 -O2 this flips `beqz` (else at tail) to `bnez` skipping the constant store placed before the guarded block. Case: tarzan `func_8023541C_code_80232008` (376 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 765 -> 200 (-565).",
+  "families": [
+    "if_else_zero_to_separate_if_and_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<lhs>@IDENT@)\\s*&\\s*(?P<mask>(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*\\)\\s*\\{\\s*\\n[ \\t]*if\\s*\\(\\s*(?P<cond2>[^;{}]+?)\\s*\\)\\s*\\{(?P<body>[^{}]+)\\}\\s*\\n(?P=lead)\\}\\s*else\\s*\\{\\s*\\n[ \\t]*(?P<dst>@IDENT@)\\s*=\\s*(?P<val>-?(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*;\\s*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "lhs"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^andi \\$(?P<r>[a-z0-9]+), \\$[a-z0-9]+, 0x[0-9A-Fa-f]+\\nbnez \\$(?P=r), \\S+\\n[^\\n]+\\n(?:[^\\n]+\\n)?j "
+        }
+      ],
+      "replace": "{lead}if (!({lhs} & {mask})) {\n{lead}    {dst} = {val};\n{lead}}\n{lead}if (({lhs} & {mask}) && ({cond2:strip})) {{body}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<lhs>@IDENT@)\\s*&\\s*(?P<mask>(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*\\)\\s*\\)\\s*\\{\\s*\\n[ \\t]*(?P<dst>@IDENT@)\\s*=\\s*(?P<val>-?(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*;\\s*\\n(?P=lead)\\}\\s*else\\s+if\\s*\\(\\s*(?P<cond2>[^;{}]+?)\\s*\\)\\s*\\{(?P<body>[^{}]+)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "lhs"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^andi \\$(?P<r>[a-z0-9]+), \\$[a-z0-9]+, 0x[0-9A-Fa-f]+\\nbnez \\$(?P=r), \\S+\\n[^\\n]+\\n(?:[^\\n]+\\n)?j "
+        }
+      ],
+      "replace": "{lead}if (!({lhs} & {mask})) {\n{lead}    {dst} = {val};\n{lead}}\n{lead}if (({lhs} & {mask}) && ({cond2:strip})) {{body}}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)if\\s*\\(\\s*!\\s*\\(\\s*(?P<lhs>@IDENT@)\\s*&\\s*(?P<mask>(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*\\)\\s*\\)\\s*\\{\\s*\\n[ \\t]*(?P<dst>@IDENT@)\\s*=\\s*(?P<val>-?(?:0x[0-9A-Fa-f]+|[0-9]+)[uUlL]*)\\s*;\\s*\\n(?P=lead)\\}\\s*else\\s*\\{\\s*\\n[ \\t]*if\\s*\\(\\s*(?P<cond2>[^;{}]+?)\\s*\\)\\s*\\{(?P<body>[^{}]+)\\}\\s*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "lhs"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^andi \\$(?P<r>[a-z0-9]+), \\$[a-z0-9]+, 0x[0-9A-Fa-f]+\\nbnez \\$(?P=r), \\S+\\n[^\\n]+\\n(?:[^\\n]+\\n)?j "
+        }
+      ],
+      "replace": "{lead}if (!({lhs} & {mask})) {\n{lead}    {dst} = {val};\n{lead}}\n{lead}if (({lhs} & {mask}) && ({cond2:strip})) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "if_else_zero_to_separate_if_and_guard"
+  }
+}
