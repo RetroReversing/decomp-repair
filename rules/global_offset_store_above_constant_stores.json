@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "global_offset_store_above_constant_stores",
+  "description": "A store loading a global pointer plus a constant offset (`*(u8 **)(p + 0x10) = base + 0x1DF4;`) that sits right after one to six constant stores to the same base pointer, moved above them so the compiler issues the global load earlier and schedules the store at the end behind the constants. Cases: tarzan `func_80241480_code_80240000_13E820` (KMC GCC 2.7.2 -O2, 33 insns): 410 -> 0, and `func_802407E8_code_80240000_13E820` (47 insns): 140 -> 0.",
+  "families": [
+    "global_offset_store_above_constant_stores",
+    "global_offset_store_above_constant_stores_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<c>[ \\t]*\\*\\([^;\\n]+\\)\\((?P<p>[A-Za-z_]\\w*) \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+);\\n(?:[ \\t]*\\*\\([^;\\n]+\\)\\((?P=p) \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+);\\n)?(?:[ \\t]*\\*\\([^;\\n]+\\)\\((?P=p) \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+);\\n)?(?:[ \\t]*\\*\\([^;\\n]+\\)\\((?P=p) \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+);\\n)?(?:[ \\t]*\\*\\([^;\\n]+\\)\\((?P=p) \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+);\\n)?(?:[ \\t]*\\*\\([^;\\n]+\\)\\((?P=p) \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = -?(?:0[xX][0-9A-Fa-f]+|\\d+);\\n)?)(?P<s>[ \\t]*\\*\\([^;\\n]+\\)\\((?P=p) \\+ (?:0[xX][0-9A-Fa-f]+|\\d+)\\) = [A-Za-z_]\\w* \\+ (?:0[xX][0-9A-Fa-f]+|\\d+);\\n)",
+      "replace": "{s}{c}"
+    }
+  ],
+  "children": {
+    "all": "global_offset_store_above_constant_stores",
+    "each": {
+      "family": "global_offset_store_above_constant_stores_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
