@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "truncated_product_halfword_first_in_sum",
+  "description": "A float product truncated to a word and added to a value read from memory, the sum stored as a halfword, `p->h = (s32) (t * k) + q->a[i].h;`, with the product truncated to a halfword: `(s16) (t * k)`. The halfword store takes the same bits. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 then keeps the converted value in a register of its own and the sum's operands in the target's registers. Case: a 314-instruction N64 path follower that turns a heading, 10 -> 0 as the last step.",
+  "families": [
+    "truncated_product_halfword_first_in_sum"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 73,
+  "sites": [
+    {
+      "match": "(?P<head>(?:\\.|->)@IDENT@\\s*=\\s*)\\(\\s*(?:s32|int)\\s*\\)\\s*(?P<e>\\(\\s*(?:@IDENT@|[\\d.]+f)\\s*\\*\\s*(?:@IDENT@|[\\d.]+f)\\s*\\))(?P<tail>\\s*\\+\\s*[^;{}]*(?:\\.|->|\\])[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^trunc\\.w\\.s [\\s\\S]*?\\nmfc1 (?P<r>\\$\\w+), [\\s\\S]*?\\naddu \\$\\w+, [\\s\\S]*?\\nsh "
+        }
+      ],
+      "replace": "{head}(s16) {e}{tail}"
+    }
+  ],
+  "children": {
+    "all": "truncated_product_halfword_first_in_sum"
+  }
+}
