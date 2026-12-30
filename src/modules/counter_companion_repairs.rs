@@ -1,6 +1,8 @@
 //! counter_companion_repairs.py: pointers and byte offsets stepped beside a loop counter, written as the counter times the stride.
 //! A cursor set afresh after its loop (the next loop reusing the local) is rewritten too; those children also come in a
 //! spelling that keeps the local, set from the counter at the head of the body, and one child covers every loop.
+//! A `for` loop whose integer offset is set to a literal and stepped once an iteration (in the header or as the body's last
+//! statement) gets the offset written as `K + i * S` where it is read (func_801CC990 of an N64 game, 485 -> 0).
 //! `ni`: an integer literal `int(text, 0)` rejects (a leading-zero decimal) or one beyond `i128`.
 use super::c_scan;
 use super::csource::{blank, find};
@@ -241,6 +243,178 @@ fn apply(source: &[char], mut edits: Vec<Edit>) -> Text {
     text
 }
 
+/// An integer literal, as the number it names.
+fn literal(text: &[char]) -> Option<i128> { int_(text).ok().flatten() }
+
+/// The statements of a `for` header part, split at its top-level commas.
+fn parts(text: &[char]) -> Vec<(usize, usize)> {
+    let (mut depth, mut from, mut out) = (0i32, 0, vec![]);
+    for (i, &c) in text.iter().enumerate() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            ',' if depth == 0 => { out.push((from, i)); from = i + 1; }
+            _ => {}
+        }
+    }
+    out.push((from, text.len()));
+    out
+}
+
+/// The offset of a read at `[a, b)` written from the counter: without brackets where it is only added on the right of
+/// a sum, so that `base + offset` reads `base + K + i * S`, the order the compiler adds in.
+fn spelled(clean: &[char], a: usize, b: usize, value: &str) -> Text {
+    let before = rstrip_ws(&clean[..a]);
+    let summed = before.ends_with(&['+']) && !before.ends_with(&['+', '+']);
+    let next = clean[b..].iter().find(|&&c| !py_isspace(c));
+    let free = matches!(next, Some(')' | ',' | ';' | ']' | '+' | '-'));
+    cs(&if summed && free || !value.contains(' ') { value.to_string() } else { format!("({value})") })
+}
+
+/// `for (i = 0; ..; i++)` with an integer set to a literal before it (or in the header) and stepped by a literal once
+/// an iteration: one child for each loop, its offsets written as `K + i * S`.
+fn for_loops(source: &[char], clean: &[char], opening: usize, end: usize) -> Vec<Text> {
+    let mut result = vec![];
+    let region = slice(clean, opening, end);
+    let trim = |a: usize, b: usize| -> (usize, usize) {
+        let (mut a, mut b) = (a, b);
+        while a < b && py_isspace(clean[a]) { a += 1; }
+        while b > a && py_isspace(clean[b - 1]) { b -= 1; }
+        (a, b)
+    };
+    let assign = cs(&format!(r"({IDENT})\s*=\s*({NUM})"));
+    let advance = cs(&format!(r"({IDENT})\s*\+=\s*({NUM})"));
+    for m in finditer(&re(r"\bfor\s*\("), region, 0, region.len()) {
+        let start = opening + m[0].unwrap();
+        let paren = opening + m[1].unwrap() - 1;
+        let Some(after) = close_paren(clean, paren) else { continue };
+        let Some(body_open) = (after..end).find(|&i| !py_isspace(clean[i])).filter(|&i| clean[i] == '{') else { continue };
+        let Some(body_end) = close(clean, body_open, '{', '}') else { continue };
+        let semis: Vec<usize> = (paren + 1..after - 1).filter(|&i| clean[i] == ';').collect();
+        if semis.len() != 2 { continue; }
+        let pieces = |a: usize, b: usize| -> Vec<(usize, usize)> {
+            parts(&clean[a..b]).into_iter().map(|(x, y)| trim(a + x, a + y)).filter(|(x, y)| x < y).collect()
+        };
+        let (header, advances) = (pieces(paren + 1, semis[0]), pieces(semis[1] + 1, after - 1));
+        // a `continue` runs the header's step but not the body's; a label lets a `goto` skip the setting
+        let body = slice(clean, body_open + 1, body_end - 1);
+        if re(r"\bcontinue\b").search(body, 0).is_some()
+            || re_m(r"(?m)(?:^|[;{}])[ \t]*(?!default\b|case\b)[A-Za-z_]\w*[ \t]*:(?!:)").search(body, 0).is_some() { continue; }
+        // the counter: what the header advances by one and the condition reads
+        let counting = cs(&format!(r"(?:({IDENT})\s*(?:\+\+|\+=\s*1)|\+\+\s*({IDENT}))"));
+        let counters: Vec<Text> = advances.iter().filter_map(|&(a, b)| {
+            let t = &clean[a..b];
+            let c = fullmatch(&[&counting], 0, t)?;
+            Some(if c[2].is_some() { group(t, &c, 1) } else { group(t, &c, 2) }.to_vec())
+        }).collect();
+        if counters.len() != 1 { continue; }
+        let counter = g(&counters[0]);
+        let set_at = |name: &str| header.iter().copied().find(|&(a, b)| {
+            let t = &clean[a..b];
+            fullmatch(&[&assign], 0, t).is_some_and(|c| g(group(t, &c, 1)) == name)
+        });
+        let Some((ca, cb)) = set_at(&counter) else { continue };
+        let first = fullmatch(&[&assign], 0, &clean[ca..cb]).and_then(|c| literal(group(&clean[ca..cb], &c, 2)));
+        if first != Some(0) { continue; }
+        let touched = |name: &str| re(&format!(
+            r"(?<![\w.>]){name}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{name}\b"));
+        let address = |name: &str| re(&format!(r"(?&)\s*{name}\b"));
+        if touched(&counter).search(body, 0).is_some() || address(&counter).search(region, 0).is_some()
+            || touched(&counter).search(slice(clean, semis[0] + 1, semis[1]), 0).is_some() { continue; }
+        // the offsets: stepped in the header, or by the last statements of the body
+        let mut stepped: Vec<(Text, i128, usize, usize, bool)> = vec![];
+        for (n, &(a, b)) in advances.iter().enumerate() {
+            let t = &clean[a..b];
+            if let Some(c) = fullmatch(&[&advance], 0, t) {
+                let Some(stride) = literal(group(t, &c, 2)) else { continue };
+                if n == 0 { continue; }
+                stepped.push((group(t, &c, 1).to_vec(), stride, a, b, true));
+            }
+        }
+        let mut tail = trim(body_open + 1, body_end - 1).1;
+        while tail > body_open + 1 && clean[tail - 1] == ';' {
+            let from = (body_open + 1..tail - 1).rev().find(|&i| matches!(clean[i], ';' | '{' | '}')).map_or(body_open + 1, |i| i + 1);
+            let (a, b) = trim(from, tail - 1);
+            let t = &clean[a..b];
+            let Some(c) = fullmatch(&[&advance], 0, t) else { break };
+            let Some(stride) = literal(group(t, &c, 2)) else { break };
+            stepped.push((group(t, &c, 1).to_vec(), stride, a, tail, false));
+            tail = trim(body_open + 1, from).1;
+        }
+        let (mut edits, mut seen): (Vec<Edit>, Vec<Text>) = (vec![], vec![]);
+        let mut header_drop: Vec<(usize, usize)> = vec![];
+        for (var, stride, sa, sb, in_header) in &stepped {
+            let v = g(var);
+            if v == counter || seen.contains(var) || stepped.iter().filter(|s| &s.0 == var).count() != 1 { continue; }
+            // a whole word only: a narrow offset would wrap where the product does not
+            let whole = re_m(&format!(
+                r"(?m)^[ \t]*(?:register[ \t]+)?(?:s32|u32|int|long|unsigned|unsigned[ \t]+int)[ \t]+{v}[ \t]*;"));
+            if whole.search(region, 0).is_none() || address(&v).search(region, 0).is_some() { continue; }
+            // named by its declaration and the loop alone (and the setting before it): nothing else can read what it held
+            let word = re(&format!(r"\b{v}\b"));
+            let outer = word.find_all(slice(clean, opening, start)).len() + word.find_all(slice(clean, body_end, end)).len();
+            if outer != if set_at(&v).is_some() { 1 } else { 2 } { continue; }
+            let named = |p: &(usize, usize)| word.search(slice(clean, p.0, p.1), 0).is_some();
+            if header.iter().filter(|p| named(p)).count() > 1 || advances.iter().filter(|p| named(p)).count() != *in_header as usize
+                || word.search(slice(clean, semis[0] + 1, semis[1]), 0).is_some() { continue; }
+            // set in the header, or by a statement just before the loop among its other settings
+            let (value_at, outside) = match set_at(&v) {
+                Some(at) => (at, false),
+                None => {
+                    let before = slice(clean, 0, start);
+                    let hits = finditer(&re(&format!(r"(?<![\w.>]){v}\s*=\s*{NUM}\s*;")), before, opening, start);
+                    let Some(hit) = hits.last() else { continue };
+                    let (a, b) = (hit[0].unwrap(), hit[1].unwrap());
+                    let between = slice(clean, b, start);
+                    if fullmatch(&[&cs(&format!(r"(?:\s*{IDENT}\s*=(?!=)[^;{{}}]+;)*\s*"))], 0, between).is_none()
+                        || re(&format!(r"\b{v}\b")).search(between, 0).is_some() { continue; }
+                    if !matches!(rstrip_ws(&clean[..a]).last(), Some(';' | '{' | '}' | ':')) { continue; }
+                    ((a, b - 1), true)
+                }
+            };
+            let t = &clean[value_at.0..value_at.1];
+            let Some(c) = fullmatch(&[&assign], 0, t) else { continue };
+            let Some(base) = literal(group(t, &c, 2)) else { continue };
+            // every other mention: a plain read inside the body, ahead of the step
+            let limit = if *in_header { body_end - 1 } else { tail };
+            if touched(&v).find_all(slice(clean, body_open + 1, limit)).len() != 0 { continue; }
+            let text = if base == 0 { format!("{counter} * {}", hex(*stride)) }
+                       else { format!("{} + {counter} * {}", hex(base), hex(*stride)) };
+            let reads = finditer(&re(&format!(r"(?<![\w.>]){v}\b")), clean, body_open + 1, limit);
+            if reads.is_empty() { continue; }
+            for u in &reads {
+                let (a, b) = (u[0].unwrap(), u[1].unwrap());
+                edits.push((a, b, spelled(clean, a, b, &text)));
+            }
+            if outside {
+                let (a, b) = removal(clean, value_at.0, value_at.1 + 1);
+                edits.push((a, b, vec![]));
+            } else {
+                header_drop.push(value_at);
+            }
+            if *in_header {
+                header_drop.push((*sa, *sb));
+            } else {
+                let (a, b) = removal(clean, *sa, *sb);
+                edits.push((a, b, vec![]));
+            }
+            seen.push(var.clone());
+        }
+        if seen.is_empty() { continue; }
+        for (from, to) in [(paren + 1, semis[0]), (semis[1] + 1, after - 1)] {
+            let all = pieces(from, to);
+            if !all.iter().any(|p| header_drop.contains(p)) { continue; }
+            let keep: Vec<String> = all.iter().filter(|p| !header_drop.contains(p)).map(|&(a, b)| g(&source[a..b])).collect();
+            let lead = if from == paren + 1 { "" } else { " " };
+            edits.push((from, to, cs(&format!("{lead}{}", keep.join(", ")))));
+        }
+        result.push(apply(source, edits));
+    }
+    result
+}
+
+fn hex(v: i128) -> String { if v < 10 { v.to_string() } else { format!("0x{v:X}") } }
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     rewrite(source, name).ok()
@@ -253,7 +427,8 @@ fn rewrite(source: &[char], name: &[char]) -> Result<Vec<(Text, Text)>, ()> {
     let end = opening.and_then(|o| close(&clean, o, '{', '}'));
     let (Some(opening), Some(end)) = (opening, end) else { return Ok(vec![]) };
     if end == 0 { return Ok(vec![]); }
-    let mut result = vec![];
+    let mut result: Vec<(Text, Text)> = for_loops(source, &clean, opening, end).into_iter()
+        .map(|text| (cs("counter_companion"), text)).collect();
     // the whole group of each loop, for one child that rewrites them all: uses written out, and cursors kept
     let mut every: Vec<Vec<Edit>> = vec![];
     let mut kept: Vec<Vec<Edit>> = vec![];
@@ -392,6 +567,32 @@ mod tests {
         assert!(all.iter().any(|c| c.contains("g(((char *) (first) + i * 0x10));") && c.contains("g(((char *) (second) + i * 0x20));")), "{all:?}");
         let kept = "do {\n        p = ((char *) (first) + i * 0x10);\n        g(p);\n        i++;\n    }";
         assert!(all.iter().any(|c| c.contains(kept) && c.contains("p = ((char *) (second) + i * 0x20);\n        g(p);") && !c.contains("p +=")), "{all:?}");
+    }
+
+    const FOR: &str = "void f(void) {\n    s32 i;\n    s32 step;\n\n    step = 0x20;\n    for (i = 0; i < 3; i++) {\n        g((u8 *) d + step);\n        h(step * 2);\n        step += 0x60;\n    }\n}\n";
+
+    #[test]
+    fn an_offset_stepped_in_a_for_loop_is_written_from_the_counter() {
+        let all = children(FOR);
+        assert!(all.iter().any(|c| c.contains("g((u8 *) d + 0x20 + i * 0x60);") && c.contains("h((0x20 + i * 0x60) * 2);")
+            && !c.contains("step +=") && !c.contains("step =")), "{all:?}");
+        let header = "void f(void) {\n    s32 i;\n    s32 step;\n    for (i = 0, step = 0x20; i < 3; i++, step += 0x60) {\n        g(step);\n    }\n}\n";
+        assert!(children(header).iter().any(|c| c.contains("for (i = 0; i < 3; i++) {\n        g((0x20 + i * 0x60));")
+            || c.contains("for (i = 0; i < 3; i++) {\n        g(0x20 + i * 0x60);")), "{:?}", children(header));
+    }
+
+    #[test]
+    fn an_offset_that_is_not_the_counter_times_the_step_stays() {
+        for (from, to) in [("    s32 step;\n", "    u8 step;\n"), ("        g(", "        if (c) continue;\n        g("),
+                           ("        h(step * 2);\n", "        h(&step);\n"), ("i = 0; i < 3", "i = 1; i < 3"),
+                           ("        h(step * 2);\n", "        step = h();\n"), ("    }\n}", "    }\n    g(step);\n}"),
+                           ("        h(step * 2);\n", "        i++;\n"), ("        step += 0x60;\n", "        if (c) {\n            step += 0x60;\n        }\n"),
+                           ("        step += 0x60;\n", "        if (c) step += 0x60;\n"), ("i = 0; i < 3", "i = 0; i++ < 3"),
+                           ("    step = 0x20;\n", "back:\n    g(step);\n    step = 0x20;\n")] {
+            let source = FOR.replace(from, to);
+            assert_ne!(source, FOR);
+            assert!(children(&source).is_empty(), "{source}");
+        }
     }
 
     #[test]
