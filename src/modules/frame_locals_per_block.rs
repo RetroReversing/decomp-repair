@@ -127,21 +127,22 @@ fn block<'a>(body: &'a mut Vec<S>, at: &[(usize, usize)]) -> &'a mut Vec<S> {
     }
 }
 
-/// The first mention in the block gives the local away or writes it: nothing it held before is read.
-fn starts_fresh(body: &[S], n: &str) -> bool {
-    fn first(e: &E, n: &str) -> Option<bool> {
+/// The first mention in the block gives the local away or writes it: nothing it held before is read. Only an array's
+/// name gives its address away; a scalar or record passed by name is read.
+fn starts_fresh(body: &[S], n: &str, array: bool) -> bool {
+    fn first(e: &E, n: &str, array: bool) -> Option<bool> {
         match e {
             E::Id(x) if x == n => Some(false),
-            E::Call(_, args) if args.iter().any(|a| matches!(a, E::Id(x) if x == n) || matches!(a, E::Un("&", x) if **x == E::Id(n.to_string()))) => Some(true),
-            E::Asg("=", a, v) => first(v, n).or_else(|| if **a == E::Id(n.to_string()) || matches!(&**a, E::Index(x, _) | E::Mem(x, _, false) if **x == E::Id(n.to_string())) { Some(true) } else { first(a, n) }),
-            e => kids(e).into_iter().find_map(|k| first(k, n)),
+            E::Call(_, args) if args.iter().any(|a| array && matches!(a, E::Id(x) if x == n) || matches!(a, E::Un("&", x) if **x == E::Id(n.to_string()))) => Some(true),
+            E::Asg("=", a, v) => first(v, n, array).or_else(|| if **a == E::Id(n.to_string()) || matches!(&**a, E::Index(x, _) | E::Mem(x, _, false) if **x == E::Id(n.to_string())) { Some(true) } else { first(a, n, array) }),
+            e => kids(e).into_iter().find_map(|k| first(k, n, array)),
         }
     }
     let mut found = None;
     each(body, &mut |s| {
         for e in own(s) {
             if found.is_none() {
-                found = first(e, n);
+                found = first(e, n, array);
             }
         }
     });
@@ -177,7 +178,7 @@ fn separate(v: &Var, d: &mut Draft, listed: &BTreeMap<String, Vec<BTreeSet<Strin
         let b = block(&mut d.body, home);
         let mut jumped = false;
         each(b, &mut |s| jumped |= matches!(s, S::Label(_) | S::Case(_) | S::Default));
-        if home.is_empty() || jumped || !starts_fresh(b, &v.name) {
+        if home.is_empty() || jumped || !starts_fresh(b, &v.name, !v.ty.dims.is_empty()) {
             return None;
         }
     }
@@ -285,6 +286,9 @@ mod tests {
     #[test]
     fn a_shared_place_or_a_value_read_first_keeps_them() {
         assert!(!all(DRAFT, &listing("0x20")).iter().any(|o| o.matches("f32 out[3];").count() > 1));
+        // a scalar passed by value is read, not given away
+        let by_value = DRAFT.replace("    if (b != 0) {\n", "    if (b != 0) {\n        use(box);\n");
+        assert!(!all(&by_value, &listing("0x38")).iter().any(|o| o.matches("s32 box;").count() > 1));
         let read = DRAFT.replace("    if (b != 0) {\n", "    if (b != 0) {\n        use(out[2]);\n");
         assert!(!all(&read, &listing("0x38")).iter().any(|o| o.matches("f32 out[3];").count() > 1));
     }

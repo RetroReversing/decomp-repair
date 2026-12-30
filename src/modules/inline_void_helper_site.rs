@@ -104,6 +104,22 @@ fn number(n: &str) -> Option<u64> {
     }
 }
 
+/// Whether writing `arg` for a parameter of type `kind` keeps the value the call passed: anything but a named local, or a
+/// local declared with that type (a narrower integer also reads the same as an `s32`).
+fn converts_nothing(arg: &str, kind: &str, caller: &str) -> bool {
+    if !found(&format!(r"^{IDENT}$"), arg) {
+        return true;
+    }
+    let plain = |t: &str| {
+        let t: String = t.split_whitespace().filter(|w| !matches!(*w, "const" | "register" | "volatile")).collect();
+        if t == "int" { "s32".to_string() } else { t }
+    };
+    let declared = format!(r"(?<![\w.>])((?:(?:const|volatile|unsigned|signed|struct|register)[ \t]+)*(?!return\b|else\b)[A-Za-z_]\w*(?:[ \t]*\*+[ \t]*|[ \t]+)){arg}[ \t]*[;=,)]");
+    all(&declared, caller, 1).first().is_some_and(|local| {
+        let (local, kind) = (plain(local), plain(kind));
+        local == kind || kind == "s32" && ["s8", "u8", "s16", "u16"].contains(&local.as_str())
+    })
+}
 /// The argument is the same wherever it is evaluated: a small literal, or a local of the caller nobody points at.
 fn fixed(arg: &str, caller: &str) -> bool {
     if found(r"^(?:0x[0-7]?[0-9A-Fa-f]|[0-9]{1,2}|1[01][0-9]|12[0-7])$", arg) {
@@ -173,6 +189,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
                 continue;
             }
             let safe = params.iter().zip(&args).all(|((kind, param), arg)| {
+                // a local of another type was converted by the call, and would not be written out
+                if !converts_nothing(arg, kind, &caller) {
+                    return false;
+                }
                 if fixed(arg, &caller) {
                     return true;
                 }
@@ -274,6 +294,8 @@ mod tests {
     fn literals_and_locals_need_no_listing_evidence() {
         let k = kids("void f(void) {\n    s32 v;\n\n    v = 1;\n    set(2, v);\n}\n", "");
         assert_eq!(k.len(), 1, "{k:?}");
+        // the call converted an `s32` to the `s16` parameter
+        assert!(kids("void f(void) {\n    s32 v;\n\n    v = 1;\n    set(v, 2);\n}\n", "").is_empty());
         assert!(kids("void f(void) {\n    s32 v;\n\n    keep(&v);\n    set(2, v);\n}\n", "").is_empty());
     }
 }
