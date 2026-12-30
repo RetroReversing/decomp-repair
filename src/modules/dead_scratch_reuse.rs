@@ -45,12 +45,60 @@ fn ws_norm(t: &[char]) -> String {
     out
 }
 
+/// Whether a loop's header or condition keeps Y from holding X's stretch: a loop around the stretch that tests or steps
+/// Y reads it again after the stretch wrote it, and a stretch that reaches into a header (X is a loop's counter) lives
+/// through that loop's whole body, past the last place X is written in the text.
+fn loop_keeps(clean: &[char], low: usize, high: usize, y: &[char], first: usize, last: usize) -> Option<bool> {
+    let body_end = |at: usize| -> Option<usize> {
+        let at = at + clean.get(at..high)?.iter().take_while(|c| crate::scan::py_isspace(**c)).count();
+        if clean.get(at) != Some(&'{') {
+            return Some(high); // an unbraced body: to the function's end, on the safe side
+        }
+        let stop = close(clean, at as isize, &['{'], &['}'])?;
+        Some(if stop < 0 { high } else { stop as usize + 1 })
+    };
+    for word in re(r"\b(?:for|while|do)\b").find_all(slice(clean, low, high)) {
+        let (start, after) = (low + word[0].unwrap(), low + word[1].unwrap());
+        let is_do = slice(clean, start, after).starts_with(&['d']);
+        let (header, end) = if is_do {
+            let stop = body_end(after)?;
+            match re(r"\s*while\s*\(").match_at(slice_from(clean, stop), 0) {
+                Some(m) => {
+                    let open = stop + m[1].unwrap() - 1;
+                    let shut = close(clean, open as isize, &['('], &[')'])?;
+                    let shut = if shut < 0 { high } else { shut as usize + 1 };
+                    ((open, shut), shut)
+                }
+                None => ((start, high), high),
+            }
+        } else {
+            let open = after + clean.get(after..high)?.iter().take_while(|c| crate::scan::py_isspace(**c)).count();
+            let shut = close(clean, open as isize, &['('], &[')'])?;
+            let shut = if shut < 0 { high } else { shut as usize + 1 };
+            // the `while` that ends a `do` has no body of its own: its `do` answers for it
+            let trailing = re(r"\s*;").match_at(slice_from(clean, shut), 0).is_some();
+            ((open, shut), if trailing { shut } else { body_end(shut)? })
+        };
+        let around = start <= first && last <= end;
+        // but a `do` whose condition tests what a statement of its own body set this time round carries nothing over
+        let this_round = is_do && start < first && first < header.0 && {
+            let block = enclosing_block(clean, first as isize, low as isize)?;
+            block >= 0 && clean.get(start + 2..block as usize)?.iter().all(|c| crate::scan::py_isspace(*c))
+        };
+        let reaches = header.0 < last && first < header.1 && !this_round;
+        if (around && !occurrences(clean, y, header.0, header.1).is_empty()) || (reaches && !occurrences(clean, y, start, end).is_empty()) {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
 /// `_valid`: X's stretch `[first, last)` can hold Y.
 pub fn valid(clean: &[char], low: usize, high: usize, y: &[char], first: usize, last: usize) -> Option<bool> {
     if !occurrences(clean, y, first, last).is_empty() {
         return Some(false);
     }
-    if !written_before_read(clean, last, low, high, y) {
+    if !written_before_read(clean, last, low, high, y) || loop_keeps(clean, low, high, y, first, last)? {
         return Some(false);
     }
     let loop_header = re(r"^(?:for|while|do)\b");
@@ -297,6 +345,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaves_a_loop_counter_alone() {
+        let of = |src: &str| variants(&cs(src), &cs("f")).unwrap();
+        // a local of the body can't be written into the counter the header tests and steps, nor the counter into it
+        for body in ["t = a[i] - 1;", "t = a[n] - 1;"] {
+            let head = "void f(s32 *a, s32 n) {\n    s32 i;\n    s32 t;\n";
+            assert!(of(&format!("{head}    for (i = 0; i < n; i++) {{\n        {body}\n        g(t, t);\n    }}\n}}\n")).is_empty(), "for: {body}");
+            assert!(of(&format!("{head}    i = 0;\n    while (i < n) {{\n        {body}\n        g(t, t);\n        i++;\n    }}\n}}\n")).is_empty(), "while: {body}");
+            assert!(of(&format!("{head}    i = 0;\n    do {{\n        {body}\n        g(t, t);\n        n--;\n    }} while (i < n);\n}}\n")).is_empty(), "do: {body}");
+        }
+    }
 
     #[test]
     fn keeps_the_home_named_local_too() {
