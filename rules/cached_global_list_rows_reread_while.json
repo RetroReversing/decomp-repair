@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "cached_global_list_rows_reread_while",
+  "description": "A pass over a global pointer's list, `t = G.field; i = 0; if (*t > 0) { do { i += 1; x = *(t + i); .. } while (i < *G.field); }` with the field read at its byte offset (`M2C_FIELD(&G, T **, k)`): the elements are read through the pointer as it stands, not through a copy of its first value, the field is a word of `G` declared as an array of pointers (`G[k / 4]`), and the loop is the `while` it was rotated from. Only when the target loads the field again after a call inside the loop, the copy and G are named nowhere else and the body has no break or continue. KMC GCC 2.7.2 -O2 keeps a cached copy in a saved register; rereading uses the one the loop's test loaded. Case: a 34-instruction N64 object update pass (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 308 -> 0.",
+  "families": [
+    "cached_global_list_rows_reread_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@) = M2C_FIELD\\(&(?P<g>@IDENT@), (?P<e>(?:s32|u32|void|u8|s8|u16|s16) \\*)\\*, (?P<k>0x0|0x[0-9A-F]*[048C]|0|4|8)\\);[ \\t]*\\n(?P<gap1>(?:[ \\t]*(?:M2C_FIELD\\(&(?!(?P=g)\\b)\\w+, [\\w ]+\\*+, \\w+\\)|(?!(?:(?P=t)|(?P=g))\\b)\\w+) = -?\\w+;[ \\t]*\\n)?(?:[ \\t]*(?:M2C_FIELD\\(&(?!(?P=g)\\b)\\w+, [\\w ]+\\*+, \\w+\\)|(?!(?:(?P=t)|(?P=g))\\b)\\w+) = -?\\w+;[ \\t]*\\n)?)[ \\t]*(?P<i>(?!(?:(?P=t)|(?P=g))\\b)@IDENT@) = 0;[ \\t]*\\n(?P<gap2>(?:[ \\t]*(?:M2C_FIELD\\(&(?!(?P=g)\\b)\\w+, [\\w ]+\\*+, \\w+\\)|(?!(?:(?P=t)|(?P=g))\\b)\\w+) = -?\\w+;[ \\t]*\\n)?(?:[ \\t]*(?:M2C_FIELD\\(&(?!(?P=g)\\b)\\w+, [\\w ]+\\*+, \\w+\\)|(?!(?:(?P=t)|(?P=g))\\b)\\w+) = -?\\w+;[ \\t]*\\n)?)[ \\t]*if \\(\\*(?P=t) > 0\\) \\{\\s*__repair_rows: \\{\\s*(?P=i) \\+= 1;\\s*(?P<x>@IDENT@) = (?:\\*\\((?P=t) \\+ (?P=i)\\)|\\*\\(s32 \\*\\)\\(\\(\\(\\(u8 \\(\\*\\)\\[4\\]\\)(?P=t)\\)\\[(?P=i)\\]\\)\\));[ \\t]*\\n(?P<body>(?:(?!\\b(?:break|continue|__repair_rows|(?P=t)|(?P=g))\\b)[\\s\\S])*?)[ \\t]*\\}\\s*if \\((?P=i) < \\*M2C_FIELD\\(&(?P=g), (?P=e)\\*, (?P=k)\\)\\) goto __repair_rows;\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=t)|(?P=g))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{g}\\b|\\b(?:for|while|do|goto)\\b|(?:\\)|\\belse)[ \\t\\n]*\\Z"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\((?P<s>[^)]*)\\)\\((?P=r)\\)\\n[\\s\\S]*?^jalr? [^\\n]*\\n[\\s\\S]*?^lw (?P=r), %lo\\((?P=s)\\)\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{gap1}{lead}{i} = 0;\n{gap2}{lead}while ({i} < *{g}[{=hex(k) / 4}]) {\n{lead}    {i} += 1;\n{lead}    {x} = *({g}[{=hex(k) / 4}] + {i});\n{body}{lead}}",
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "^extern (?:M2C_UNK|s32|u32) (?P<d>@SAME:g@);",
+      "replace": "extern {same:e}{d}[];",
+      "companion": true
+    }
+  ],
+  "children": {
+    "all": "cached_global_list_rows_reread_while",
+    "require_all_sites": true
+  }
+}
