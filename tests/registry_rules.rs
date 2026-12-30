@@ -918,3 +918,30 @@ fn an_argument_set_before_a_branch_is_not_dropped_from_a_pointer_call() {
     assert_eq!(run(".L1:\nlw $v0, %lo(D_hook)($v0)\nbeqz $v0, .L2\nnop\njalr $v0\nnop\n").len(), 1);
     assert!(run(".L1:\nandi $a0, $v0, 0xFF\nbeqz $a0, .L2\nnop\nlw $v0, %lo(D_hook)($v0)\njalr $v0\nnop\n").is_empty());
 }
+
+#[test]
+fn a_parity_test_is_written_as_a_remainder() {
+    use decomprepair_core::value::Value;
+    let run = |src: &str, asm: &str| registry::run("rule:parity_test_as_remainder", &Context::new(src, "h").with("asm", Value::str(asm))).expect("the rule runs");
+    let src = "void h(s32 n) {\n    if (!(n & 1)) {\n        use(n);\n    }\n}\n";
+    let asm = "andi $v0, $s1, 0x1\n";
+    let out = run(src, asm);
+    assert!(out.len() == 1 && out[0].1.contains("if (n % 2 == 0) {"), "{out:?}");
+    // a volatile counter is read as often either way
+    assert_eq!(run(&src.replace("s32 n", "volatile s32 n"), asm).len(), 1);
+    // an unsigned counter, and a target with no such test
+    assert!(run(&src.replace("s32 n", "u32 n"), asm).is_empty());
+    assert!(run(src, "andi $v0, $s1, 0x3\n").is_empty());
+}
+
+#[test]
+fn a_difference_goes_through_the_subtrahends_copy() {
+    let run = |src: &str| registry::run("rule:difference_through_subtrahend_copy", &Context::new(src, "h")).expect("the rule runs");
+    let src = "void h(Rec *p, f32 x) {\n    f32 d;\n    d = p->m - x;\n    use(d, x);\n}\n";
+    let out = run(src);
+    assert!(out.len() == 1 && out[0].1.contains("    d = x;\n    d = p->m - d;\n"), "{out:?}");
+    assert_eq!(run(&src.replace("f32 x", "volatile f32 x")).len(), 1);
+    // the result named like the subtrahend, and a result of another width
+    assert!(run(&src.replace("d = p->m - x", "x = p->m - x")).is_empty());
+    assert!(run(&src.replace("f32 d;", "f64 d;")).is_empty());
+}
