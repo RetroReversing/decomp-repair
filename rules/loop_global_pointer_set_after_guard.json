@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "loop_global_pointer_set_after_guard",
+  "description": "A pointer to a global that is stored through once before a counted loop and read inside it (`p = &G; ..; *p = 0; ..; for (i = 0; i < n; i++) { .. *p .. }`), written as two pointers: one for the store, and the loop's own, set between the loop's guard and a do-while (`first = &G; *first = 0; i = 0; if (i < n) { p = &G; do { .. } while (i < n); }`). With one pointer that gets no register, reload writes the constant address into both accesses (`lui $at; sw $zero, %lo(G)($at)`); CSE makes the second set a copy of the first pointer, which therefore lives across the guard's branch, cannot be combined into the store, and is given a caller-saved register of its own (`lui $a0; addiu $a0; ..; sw $zero, 0($a0)`), while the loop still reads the global directly. Offered as one child: two pointers without the guard, or the guard with one pointer, change nothing. Case: a 337-instruction N64 model drawer (SN GCC 2.7.2 -G0 -mips3 -O2): 510 -> 0.",
+  "families": [
+    "loop_global_pointer_set_after_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@) = &(?P<g>@IDENT@);\\n(?P<mid>[^{}]*?)^[ \\t]*\\*(?P=p) = (?P<v>[^;{}\\n]+);\\n(?P<rest>[^{}]*?)^[ \\t]*for \\((?P<i>@IDENT@) = (?P<init>[^;{}\\n]+); (?P<test>[^;{}\\n]+); (?P<step>[^;{}\\n]+)\\) \\{\\n(?=[\\s\\S]*?\\*(?P=p)\\b)(?P<body>@BODY@)\\}(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?P<ptr>\\w+ \\*)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
+        }
+      ],
+      "declare": "{type_of:ptr}__first_{p};",
+      "replace": "{lead}__first_{p} = &{g};\n{mid}{lead}*__first_{p} = {v};\n{rest}{lead}{i} = {init};\n{lead}if ({test}) {\n{lead}    {p} = &{g};\n{lead}    do {\n{body}{lead}    {step};\n{lead}    } while ({test});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "loop_global_pointer_set_after_guard"
+  }
+}
