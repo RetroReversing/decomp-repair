@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_fnptr_stale_cast_arg_void",
-  "description": "Rewrites a global function pointer called with a cast stale `$a0` value (`D_X((M2C_UNK (*)(M2C_UNK)) sym);`) to a zero-arg void call (`D_X();`), also dropping any self-call (`D_X(D_X);`) of that same pointer and rewriting its declaration to `extern void (*D_X)(void);` when the target's `jalr` delay slot does not write `$a0`. Avoids leaving a mismatched call site when `extern_indirect_self_call_void` / `m2c_fnptr_passed_itself` runs on a function that calls the same pointer both ways, and leaves any other function pointer untouched so the next step handles it cleanly. Case: Tarzan `func_80233EA0_code_80232008` (108 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1841 -> 1326 (this rule) -> 957 (`extern_indirect_self_call_void`) -> 0 (`m2c_precall_cond_sink_into_store`).",
+  "description": "Rewrites a global function pointer called with a cast stale `$a0` value (`D_X((M2C_UNK (*)(M2C_UNK)) sym);`, or a function-pointer-cast integer constant `D_X((M2C_UNK (*)(M2C_UNK))8);`) to a zero-arg void call (`D_X();`), also dropping any self-call (`D_X(D_X);`) of that same pointer and rewriting its declaration to `extern void (*D_X)(void);` when the target's `jalr` delay slot does not write `$a0`. Avoids leaving a mismatched call site when `extern_indirect_self_call_void` / `m2c_fnptr_passed_itself` runs on a function that calls the same pointer both ways, and leaves any other function pointer untouched so the next step handles it cleanly. Cases: Tarzan `func_80233EA0_code_80232008` (108 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1841 -> 1326 (this rule) -> 957 (`extern_indirect_self_call_void`) -> 0 (`m2c_precall_cond_sink_into_store`); Tarzan `func_80233590_code_80232008` (108 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2971 -> 2541 (this rule) -> 2076 (`extern_indirect_self_call_void`), matched 0 with inline helper rewrite.",
   "families": [
     "m2c_fnptr_stale_cast_arg_void"
   ],
@@ -18,7 +18,7 @@
   "sites": [
     {
       "in": "body",
-      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*\\([^;{}]*\\)[ \\t]*@IDENT@[ \\t]*\\)[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*(?:\\([^;{}]*\\)[ \\t]*@IDENT@|\\([^;{}]*\\(\\*\\)[^;{}]*\\)[ \\t]*-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*;",
       "where": [
         {
           "asm_matches": "jalr \\$\\w+\\n(?!move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lw \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)"
