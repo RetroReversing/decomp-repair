@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "ternary_call_arg_into_arms",
+  "description": "A bare call statement whose argument is a non-literal ternary expression (`f(head, C ? A : B, tail);` or `f(head, (C) ? A : B, tail);`, where the arms are not both plain integer literals), written as the call in both arms of an `if`/`else`: `if (C) { f(head, A, tail); } else { f(head, B, tail); }`. Sibling of `literal_choice_call_in_arms` (which handles literal arms only) and `ternary_local_call_in_arms` (which handles a local assigned a ternary before the call). KMC GCC 2.7.2 -O2 cross-jumps the identical call tails while keeping the branch/load layout of the original `if`/`else` instead of loading the alternative early and emitting `beql`. Case: `func_80241698_code_80240008_FCDC8` in tarzan (230 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), `steerActorMotion(actor, dist > 0x7D0 ? comp->unk10 + 0x14 : comp->unk10);`: 1030 -> 45 (and with `s32 trackPathTable`, `local_web_split` / `region_local_split` closes 45 -> 0).",
+  "families": [
+    "ternary_call_arg_into_arms",
+    "ternary_call_arg_into_arms_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>[^;{}?()\\n]*,[ \\t]*)?(?P<c>[^;{}?,:()\\n]+?)\\s*\\?\\s*(?=\\S)(?!-?(?:0x[0-9A-Fa-f]+|\\d+)\\s*:\\s*-?(?:0x[0-9A-Fa-f]+|\\d+)\\s*(?:,|\\)))(?P<a>[^;{}?,:()\\n]+?)\\s*:\\s*(?P<b>[^;{}?,:()\\n]+?)\\s*(?P<tail>,[^;{}?()\\n]*)?\\)\\s*;",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {callee}({head}{a:strip}{tail});\n{lead}} else {\n{lead}    {callee}({head}{b:strip}{tail});\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>[^;{}?()\\n]*,[ \\t]*)?\\((?P<c>[^;{}?,:()\\n]+?)\\)\\s*\\?\\s*(?=\\S)(?!-?(?:0x[0-9A-Fa-f]+|\\d+)\\s*:\\s*-?(?:0x[0-9A-Fa-f]+|\\d+)\\s*(?:,|\\)))(?P<a>[^;{}?,:()\\n]+?)\\s*:\\s*(?P<b>[^;{}?,:()\\n]+?)\\s*(?P<tail>,[^;{}?()\\n]*)?\\)\\s*;",
+      "replace": "{lead}if ({c:strip}) {\n{lead}    {callee}({head}{a:strip}{tail});\n{lead}} else {\n{lead}    {callee}({head}{b:strip}{tail});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ternary_call_arg_into_arms",
+    "each": {
+      "family": "ternary_call_arg_into_arms_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
