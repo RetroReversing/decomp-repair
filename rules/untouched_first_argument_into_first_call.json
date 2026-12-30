@@ -19,6 +19,9 @@
       "where": [
         {
           "asm_matches": "\\A[^j]*?addu \\$s[0-7], \\$a1, \\$zero\\n[^j]*?jal {callee}$"
+        },
+        {
+          "asm_matches": "\\A(?!(?:(?!^jal )[\\s\\S])*?^(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b)[a-z0-9.]+ \\$a0,)(?!(?:(?!^jal )[\\s\\S])*?^jal [^\\n]*\\n(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b)[a-z0-9.]+ \\$a0,)[\\s\\S]"
         }
       ],
       "replace": "{lead}{callee}(arg0, {args});"
@@ -30,6 +33,9 @@
       "where": [
         {
           "asm_matches": "\\A[^j]*?addu \\$s[0-7], \\$a1, \\$zero\\n[^j]*?jal {callee}$"
+        },
+        {
+          "asm_matches": "\\A(?!(?:(?!^jal )[\\s\\S])*?^(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b)[a-z0-9.]+ \\$a0,)(?!(?:(?!^jal )[\\s\\S])*?^jal [^\\n]*\\n(?!s[bhwd] |sw[lr] |swc1 |sdc1 |b)[a-z0-9.]+ \\$a0,)[\\s\\S]"
         }
       ],
       "replace": "{lead}{callee}(s32, {first})"
