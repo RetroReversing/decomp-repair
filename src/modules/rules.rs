@@ -1,6 +1,7 @@
 //! rules.py: declarative repair rules (a repair written as JSON). Ported: the matching engine (`apply`: gate, sites, `where`
 //! guards, templates, the prepended prototype, the child list), `_asm_has`, `_fail_on_repeated_group` and `_expand`.
-//! Added since: `{"never_read_after": group}`, a local (never a global) not read again before it is assigned (`never_read_after`), and
+//! Added since: `{"never_read_after": group}`, a local (never a global) not read again before it is assigned (`never_read_after`),
+//! or named nowhere but in the site, which stores it first (`only_in_site`), and
 //! `{"never_written_through": group}`, a pointer the body only reads through (`never_written_through`).
 //! Added since: `"row_table": {"table", "row", "element"?}` on a body site, one read of a flat table at `row * K`: the
 //! table's `extern T NAME[];` becomes `NAME[][K]` when every mention of it is such a read (`row_declaration`).
@@ -1415,6 +1416,57 @@ pub fn never_read_after(clean: &[char], opening: usize, end: usize, from: usize,
         return false;
     }
     set_before_read(clean, opening, end, from, name)
+}
+
+/// A local or parameter that the function names only in the site `start..stop` (and in its own declaration), and that
+/// the site stores before anything else: no other code can read what the site leaves in it, wherever a `goto`, a label
+/// or a loop goes. A local whose address is taken, a `static`, `extern` or `volatile` one, one first stored under a
+/// condition of the site's own, and a site that a label or `case` leads into are all left to `never_read_after`.
+fn only_in_site(clean: &[char], (top, opening, end): (usize, usize, usize), (start, stop): (usize, usize), name: &[char]) -> bool {
+    let end = end.min(clean.len());
+    let from = start.max(opening);
+    if name.is_empty() || !name.iter().all(|&c| c.is_alphanumeric() || c == '_') || start < top || stop > end || from > stop {
+        return false;
+    }
+    if re_m(&format!(r"\b(?:case|default)\b|{LABEL}")).search(&clean[start..stop], 0).is_some() {
+        return false;
+    }
+    let n: String = escape(name).iter().collect();
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let address = super::rx(&[&cs(&format!(r"(?:[^&\w)\]\s]|\breturn)\s*&\s*\(?\s*{n}(?!\w)"))], 0);
+    let body = &clean[opening..end];
+    if address.search(body, 0).is_some() {
+        return false;
+    }
+    // `s32 j;` and nothing more: an initializer or a list of names counts as another use
+    let typed = re(r"[;{}]\s*(?!(?:return|goto|case|else|do|sizeof)\b)[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*[\s*]+$");
+    let (mut declared, mut stored) = (false, false);
+    for m in finditer(&word, body, 0, body.len()) {
+        let (a, b) = (opening + m[0].unwrap(), opening + m[1].unwrap());
+        let before = &clean[opening..a];
+        if a >= from && a < stop {
+            if !stored {
+                let after = strip(&clean[b..stop]);
+                let store = after.first() == Some(&'=') && after.get(1) != Some(&'=');
+                let statement = matches!(strip(before).last(), Some(';' | '{' | '}' | ':'));
+                let own_block = clean[from..a].iter().fold(0i64, |d, &c| d + i64::from(c == '{') - i64::from(c == '}')) == 0;
+                let value = after.split(|&c| c == ';').next().unwrap_or(&[]);
+                if !(store && statement && own_block) || word.search(value, 0).is_some() {
+                    return false;
+                }
+                stored = true;
+            }
+        } else if typed.search(before, 0).is_some() && strip(&clean[b..end]).first() == Some(&';') {
+            let statement = &before[before.iter().rposition(|&c| matches!(c, ';' | '{' | '}')).unwrap_or(0)..];
+            if re(r"\b(?:static|extern|volatile)\b").search(statement, 0).is_some() {
+                return false;
+            }
+            declared = true;
+        } else {
+            return false;
+        }
+    }
+    stored && (declared || word.search(&clean[top..opening], 0).is_some())
 }
 
 /// `never_read_after` with `"until": "return"`: whether the block that `from` stands in ends this path by a `return`
@@ -3398,7 +3450,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     only_assigned(&part, value)
                 } else if g.unread {
                     // whether it is a local is asked last: reading declarations costs far more than the reads do
-                    (never_read_after(&part.clean, part.opening, part.end, end, value) || g.until_return && unread_until_return(&part.clean, part.opening, part.end, end, value))
+                    (never_read_after(&part.clean, part.opening, part.end, end, value)
+                        || g.until_return && unread_until_return(&part.clean, part.opening, part.end, end, value)
+                        || only_in_site(&part.clean, (top, part.opening, part.end), (start, end), value))
                         && !a_global(&part.clean, (top, part.end), value)
                 } else if g.kept {
                     never_written_through(slice(&part.clean, part.opening, part.end), value)
