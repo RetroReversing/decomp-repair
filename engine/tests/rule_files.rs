@@ -3752,3 +3752,152 @@ void f(P *p, s32 i, s32 e) {
         }
     }
 }
+
+/// A local or array written again, or handed away, between where a value was stored and where a rule reads it: the rule declines there.
+#[test]
+fn reads_through_a_moved_name_decline() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"constant_stores_after_switch_into_every_arm"#, r#""#, r#"void f(P *p, s32 k) {
+    switch (k) {
+    case 0:
+        g(1);
+        break;
+    default:
+        g(2);
+        break;
+    }
+    p->a = 1;
+}
+"#, &[(r#"g(1);"#, r#"for (;;) {
+            break;
+        }
+        g(1);"#), (r#"g(1);"#, r#"do {
+            break;
+        } while (0);
+        g(1);"#)]),
+        (r#"array_address_local_constant_elements_outside_loops"#, r#""#, r#"extern s8 D_800[];
+void f(void) {
+    s8 *p;
+
+    p = D_800;
+    g(p[0x2A]);
+}
+"#, &[(r#"g(p[0x2A]);"#, r#"p += 0x18;
+    g(p[0x2A]);"#), (r#"g(p[0x2A]);"#, r#"p = &D_900;
+    g(p[0x2A]);"#)]),
+        (r#"global_record_pointer_own_block_diamond"#, r#""#, r#"extern Rec D_800;
+void f(void) {
+    Rec *p;
+
+    p = &D_800;
+    g();
+    if (p->a == 0) {
+        p->b = 1;
+    } else {
+        p->c = 1;
+    }
+}
+"#, &[(r#"g();"#, r#"p++;"#), (r#"g();"#, r#"p = q;"#)]),
+        (r#"element_address_local_for_two_calls"#, r#""#, r#"void f(Car *c, s32 i) {
+    g(&c->rot[i]);
+    h(&c->rot[i], 1);
+}
+"#, &[(r#"    g(&c->rot[i]);
+    h(&c->rot[i], 1);"#, r#"    g(&c->rot[i]);
+    v = &c->rot[i];"#)]),
+        (r#"stored_element_member_reread"#, r#""#, r#"void f(P *p, f32 k) {
+    f32 d[3];
+
+    d[0] = p->x;
+    d[1] = p->y;
+    g(k);
+    h(p->x * d[0], p->y * d[1]);
+}
+"#, &[(r#"g(k);"#, r#"d[0] *= k;
+    d[1] += k;"#), (r#"g(k);"#, r#"norm(d);"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
+
+/// A shifted copy set in two places is still the narrowing where each use follows its own setting; one set from anything else declines.
+#[test]
+fn shifted_copy_used_where_it_is_set() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"shifted_copy_narrow_argument"#, r#"sra $a1, $s3, 16"#, r#"void f(s32 n) {
+    s32 b;
+    s32 h;
+
+    b = 0xA5;
+    if (n) {
+        h = 0xA50000;
+        do {
+            g(h >> 16);
+        } while (n--);
+    }
+    h = b << 16;
+    g(h >> 16);
+}
+"#, &[(r#"g(h >> 16);
+        } while"#, r#"g(h >> 16);
+            h = n;
+        } while"#), (r#"    h = b << 16;
+    g(h >> 16);"#, r#"    h = n;
+    g(h >> 16);"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
+
+/// A draft that stores words where the target stores two halfwords at halfword indexes is the same append loop.
+#[test]
+fn paired_word_appends_the_target_stores_as_halfwords() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"paired_append_loop_postinc_for"#, r#"sra $v0, $v0, 15
+sll $v1, $v1, 16
+sra $v1, $v1, 15
+sh $a2, 0($v0)
+sh $a1, 0($v1)"#, r#"void f(Obj *o, u16 *src) {
+    s32 i;
+    s32 t1;
+    s32 t2;
+    s32 t3;
+
+    i = 0;
+    if (o->n != 0) {
+        do {
+            t1 = i + 1;
+            t2 = i << 0x10;
+            t3 = t1 + 1;
+            i = t3;
+            *(s32 *)((t2 >> 0xF) + M2C_FIELD(o, s32 *, 0xC)) = M2C_FIELD(src, u16 *, 0);
+            *(s32 *)(((s32) (t1 << 0x10) >> 0xF) + M2C_FIELD(o, s32 *, 0xC)) = M2C_FIELD(src, u16 *, 4);
+            src += 6;
+        } while (t3 < (s32) o->n);
+    }
+}
+"#, &[(r#"src += 6;
+        } while (t3 < (s32) o->n);
+    }"#, r#"src += 6;
+        } while (t3 < (s32) o->n);
+    }
+    g(t2);"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
