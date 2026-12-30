@@ -7,7 +7,7 @@
   "archs": [
     "mips"
   ],
-  "description": "p = &T[x & mask]; with the masked index and the table's address each read into a block local first. Where the target masks, loads the address and only then scales the index, one expression scales before loading the address. The index and table are each read once, as before.",
+  "description": "p = &T[x & mask]; with the masked index and the table's address each read into a block local first. Where the target masks, loads the address and only then scales the index, one expression scales before loading the address. The index and table are each read once, as before. Also handles m2c's byte-offset form `p = (unsigned char *)(&T) + ((x & mask) * scale);` followed by `M2C_FIELD(p, ...)` reads (with an optional store between `andi` and `lui`). Case: tarzan `func_801E65B0` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 303 insns): 120 -> 0.",
   "order": 100,
   "gate": [
     {
@@ -29,7 +29,31 @@
           "asm_matches": "^andi (?P<i>\\$\\w+), \\$\\w+, \\w+\\nlui (?P<b>\\$\\w+), %hi\\({t}\\)\\naddiu (?P=b), (?P=b), %lo\\({t}\\)\\nsll (?P=i), (?P=i), \\d+$"
         }
       ],
-      "replace": "{lead}{{\n{lead}    s32 __i = {e};\n{lead}    __typeof__(&{t}[0]) __b = {t};\n\n{lead}    {p} = {cast}&__b[__i];\n{lead}}}"
+      "replace": "{lead}{\n{lead}    s32 __i = {e};\n{lead}    __typeof__(&{t}[0]) __b = {t};\n\n{lead}    {p} = {cast}&__b[__i];\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*\\(unsigned char \\*\\)\\(&(?P<t>@IDENT@)\\)\\s*\\+\\s*\\(\\((?P<e>[^;{}()]+&[^;{}()]+)\\)\\s*\\*\\s*(?P<scale>\\d+)\\);\\n(?P<use1>[ \\t]*[^\\n;]*M2C_FIELD\\((?P=p),[^\\n;]*;\\n)(?P<use2>[ \\t]*[^\\n;]*M2C_FIELD\\((?P=p),[^\\n;]*;)",
+      "where": [
+        {
+          "asm_matches": "^andi (?P<i>\\$\\w+), \\$\\w+, \\w+\\n(?:sw \\$\\w+, [^\\n]+\\n)?lui (?P<b>\\$\\w+), %hi\\({t}\\)\\naddiu (?P=b), (?P=b), %lo\\({t}\\)\\nsll (?P=i), (?P=i), \\d+$"
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "use1",
+          "match": "M2C_FIELD\\({p},",
+          "replace": "M2C_FIELD((u8 *){p} + (__i * {scale}),"
+        },
+        {
+          "group": "use2",
+          "match": "M2C_FIELD\\({p},",
+          "replace": "M2C_FIELD((u8 *){p} + (__i * {scale}),"
+        }
+      ],
+      "replace": "{lead}{ s32 __i = {e}; {p} = &{t};\n{use1}{use2} }"
     }
   ],
   "children": {
