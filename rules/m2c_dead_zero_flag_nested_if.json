@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "m2c_dead_zero_flag_nested_if",
+  "description": "When a target keeps a dead zero-tested branch (`addu $r, $zero, $zero; beqz $r, L`) inside a non-looping function (e.g. a switch state machine), the decompiler writes `if (0 != 0)` or `if ((0 != 0) && cond)`, which GCC 2.7.2 folds away completely (and also folds `dead && cond` when `dead = 0`). Moving the zero into a function-level local `s32 __dd_zero = 0;` and rewriting `if ((0 != 0) && cond) { body }` to nested `if (__dd_zero) { if (cond) { body } }` (and `if (0 != 0) { body }` to `if (__dd_zero) { body }`) makes KMC GCC 2.7.2 emit the dead zero branch and its following test (measured on a 426-instruction N64 actor state machine, gcc-2.7.2-kmc -O2: 3535 -> 0 on the clean source, 1400 -> 0 vs `dead && cond`, and 15630 -> 14890 on the raw decompiler draft).",
+  "families": [
+    "m2c_dead_zero_flag_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": ["addu", "or"],
+          "argc": 3,
+          "arg1": "$zero",
+          "arg2": "$zero"
+        },
+        {
+          "op": "move",
+          "argc": 2,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\(\\s*0\\s*!=\\s*0\\s*\\)\\s*&&\\s*(?P<cond>@PARENS@)\\s*\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or) (?P<r>\\$\\w+), \\$zero, \\$zero\\nbeqz (?P=r),|^move (?P<r2>\\$\\w+), \\$zero\\nbeqz (?P=r2),"
+        }
+      ],
+      "declare": "s32 __dd_zero = 0;",
+      "replace": "{lead}if (__dd_zero) {\n{lead}    if {cond} {{body}}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*0\\s*!=\\s*0\\s*\\)\\s*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|or) (?P<r>\\$\\w+), \\$zero, \\$zero\\nbeqz (?P=r),|^move (?P<r2>\\$\\w+), \\$zero\\nbeqz (?P=r2),"
+        }
+      ],
+      "declare": "s32 __dd_zero = 0;",
+      "replace": "{lead}if (__dd_zero) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_dead_zero_flag_nested_if"
+  }
+}
