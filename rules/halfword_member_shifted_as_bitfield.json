@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "halfword_member_shifted_as_bitfield",
+  "description": "The second halfword of a two-halfword record that the target loads with `lh` and shifts right arithmetically, declared as a 16-bit `signed int` bit-field at the same place, with the shift of a once-read copy moved onto the load (`v = p->b; ..(v >> 6)..` as `v = p->b >> 6; ..v..`). The member holds the same values and layout; the copy is read once before it is set again. KMC GCC 2.7.2 reads a shifted `s16` as `lhu; sll 16; sra 16+K`, and a bit-field as `lh; sra K` (a KMC draft: 610 -> 170, then other families to 0).",
+  "archs": [
+    "mips"
+  ],
+  "families": [
+    "halfword_member_shifted_as_bitfield"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    },
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<head>typedef[ \\t]+struct[ \\t]*\\{\\s*(?:s16|u16)[ \\t]+\\w+[ \\t]*;\\s*)s16[ \\t]+(?P<m>\\w+)[ \\t]*;(?P<tail>\\s*\\}[ \\t]*(?P<n>\\w+)[ \\t]*;)",
+      "replace": "{head}signed int {m} : 16;{tail}",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), [^\\n]*\\n[\\s\\S]{0,100}?^sra \\$\\w+, (?P=r), (?!16$)\\d+$"
+        }
+      ]
+    },
+    {
+      "match": "(?P<lead>(?m:^)[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<load>(?:@IDENT@(?:->|\\.))@SAME:m@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=v)\\b|\\bcase\\b)[^{}])*?)\\([ \\t]*(?P=v)[ \\t]*>>[ \\t]*(?P<k>\\d+|0x[0-9A-Fa-f]+)[ \\t]*\\)(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*?(?:\\b(?P=v)[ \\t]*=(?!=)|\\Z))",
+      "replace": "{lead}{v} = {load} >> {k};{mid}{v}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bfor\\b|\\bgoto\\b|\\bwhile[ \\t]*\\((?!0\\))"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:u8|u16|s8|s16|u32|unsigned|char|short)\\b[^;{}()=]*\\b{v}\\b"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "halfword_member_shifted_as_bitfield"
+  }
+}
