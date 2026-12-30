@@ -13,6 +13,16 @@
       "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)(?P<fargs>@PARENS@)[ \\t]*;[ \\t]*\\n(?P<second>[ \\t]*(?:(?P<w>@IDENT@)\\s*=\\s*)?(?P<g>@IDENT@)(?P<gargs>@PARENS@)[ \\t]*;)",
       "where": [
         {
+          "body_before": {
+            "has": "[;{}:][ \\t\\r\\n]*(?![\\s\\S])"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!&)&[ \\t]*{v}\\b"
+          }
+        },
+        {
           "declared_as": {
             "group": "v",
             "type": "(?P<type>(?:unsigned )?\\w+(?: \\*+)?)"
@@ -20,7 +30,7 @@
         },
         {
           "body_before": {
-            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{v}[ \\t]*[;=]"
+            "has": "^[ \\t]*(?!(?:return|goto|else|case|do)\\b)(?:(?:unsigned|struct)[ \\t]+)?\\w+[ \\t*]+{v}[ \\t]*[;=\\[]"
           }
         },
         {

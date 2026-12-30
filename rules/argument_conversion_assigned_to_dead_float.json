@@ -10,8 +10,13 @@
   "order": 64,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<head>[^;{}\\n]*?(?<![\\w.>])(?!if\\b|while\\b|switch\\b|for\\b|return\\b)@IDENT@[ \\t]*\\()[ \\t]*\\(s32\\)[ \\t]*\\(f32\\)[ \\t]*(?=\\([^;{}]*?(?<![\\w.>&])(?P<v>@IDENT@)[ \\t]*[*/+-][^>=])(?P<expr>@PARENS@)(?P<rest>(?:[ \\t]*,[^;{}]*)?\\)[ \\t]*;)",
+      "match": "^(?P<lead>[ \\t]*)(?P<head>(?:(?:M2C_FIELD\\([ \\t]*@IDENT@,[ \\t]*[\\w \\t*]+,[ \\t]*\\w+[ \\t]*\\)|\\**(?!(?:if|while|for|switch|else|return)\\b)@IDENT@[\\w.>\\[\\]\\-]*)[ \\t]*=[ \\t]*)?(?!(?:if|while|for|switch|return)\\b)@IDENT@[ \\t]*\\()[ \\t]*\\(s32\\)[ \\t]*\\(f32\\)[ \\t]*(?=\\([^;{}]*?(?<![\\w.>&])(?P<v>@IDENT@)[ \\t]*[*/+-][^>=])(?P<expr>@PARENS@)(?P<rest>(?:[ \\t]*,[^;{}]*)?\\)[ \\t]*;)",
       "where": [
+        {
+          "body_before": {
+            "has": "[;{}:][ \\t\\r\\n]*(?![\\s\\S])"
+          }
+        },
         {
           "declared_as": {
             "group": "v",
@@ -20,7 +25,7 @@
         },
         {
           "body_before": {
-            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{v}[ \\t]*[;=]"
+            "has": "^[ \\t]*(?!(?:return|goto|else|case|do)\\b)(?:(?:unsigned|struct)[ \\t]+)?\\w+[ \\t*]+{v}[ \\t]*[;=\\[]"
           }
         },
         {
