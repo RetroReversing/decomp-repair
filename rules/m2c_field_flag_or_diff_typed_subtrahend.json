@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_field_flag_or_diff_typed_subtrahend",
+  "description": "Rewrite a block that binds an m2c `void *` pointer field, sets a `u16` flag bit on it (`M2C_FIELD(p, u16 *, FOFF) |= MASK;`), and subtracts an `s32` field at a higher offset from the same offset of another pointer (`dist = M2C_FIELD(g, s32 *, ZOFF) - M2C_FIELD(p, s32 *, ZOFF);`, either statement order) to use an anonymous struct pointer for `p` and `g`, stage `p->z` into a local before the subtraction, and perform `p->flags |= MASK;` afterwards. Under KMC GCC 2.7.2 -O2, typing `p` as a struct pointer and staging the subtrahend lets the scheduler interleave the loads of `g->z`, `p->z`, and `p->flags` and place the halfword store `sh` in the following `jal` delay slot instead of forcing `lhu`/`ori`/`sh` ahead of the global load. Case: tarzan `func_80242A0C_code_80240008_FCDC8` (142 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 265 -> 0 (and 620 -> 0 from the dist-first order).",
+  "families": [
+    "m2c_field_flag_or_diff_typed_subtrahend"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "ori",
+        "sh",
+        "subu",
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{[ \\t]*\\n(?P<ilead>[ \\t]*)void[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\([ \\t]*(?P<src>@IDENT@)[ \\t]*,[ \\t]*void[ \\t]*\\*\\*[ \\t]*,[ \\t]*(?P<poff>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\);[ \\t]*\\n(?P=ilead)M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*u16[ \\t]*\\*[ \\t]*,[ \\t]*(?P<foff>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)[ \\t]*\\)[ \\t]*\\|=[ \\t]*(?P<mask>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P=ilead)(?P<dist>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\([ \\t]*(?P<g>@IDENT@)[ \\t]*,[ \\t]*s32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<zoff>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*-[ \\t]*M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*s32[ \\t]*\\*[ \\t]*,[ \\t]*(?P=zoff)[ \\t]*\\);[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dist",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "foff",
+            "from": [
+              "zoff"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lhu[ \\t]+(?P<fr>\\$\\w+),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)\\(\\$\\w+\\)[\\s\\S]*?ori[ \\t]+(?P=fr),[ \\t]*(?P=fr),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[\\s\\S]*?subu[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*\\$\\w+[\\s\\S]*?jal[ \\t]+\\S+[\\s\\S]*?sh[ \\t]+(?P=fr),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{lead}{\n{ilead}struct { u8 pad0[{foff}]; u16 flags; u8 pad1[{zoff} - {foff} - 2]; s32 z; } *{p} = M2C_FIELD({src}, void **, {poff});\n{ilead}s32 {p}_z_ = {p}->z;\n{ilead}{dist} = ((struct { u8 pad0[{zoff}]; s32 z; } *){g})->z - {p}_z_;\n{ilead}{p}->flags |= {mask};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\{[ \\t]*\\n(?P<ilead>[ \\t]*)void[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\([ \\t]*(?P<src>@IDENT@)[ \\t]*,[ \\t]*void[ \\t]*\\*\\*[ \\t]*,[ \\t]*(?P<poff>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\);[ \\t]*\\n(?P=ilead)(?P<dist>@IDENT@)[ \\t]*=[ \\t]*M2C_FIELD\\([ \\t]*(?P<g>@IDENT@)[ \\t]*,[ \\t]*s32[ \\t]*\\*[ \\t]*,[ \\t]*(?P<zoff>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*-[ \\t]*M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*s32[ \\t]*\\*[ \\t]*,[ \\t]*(?P=zoff)[ \\t]*\\);[ \\t]*\\n(?P=ilead)M2C_FIELD\\([ \\t]*(?P=p)[ \\t]*,[ \\t]*u16[ \\t]*\\*[ \\t]*,[ \\t]*(?P<foff>0x[0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9]\\d*)[ \\t]*\\)[ \\t]*\\|=[ \\t]*(?P<mask>0x[0-9A-Fa-f]+|\\d+);[ \\t]*\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dist",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "foff",
+            "from": [
+              "zoff"
+            ]
+          }
+        },
+        {
+          "asm_matches": "lhu[ \\t]+(?P<fr>\\$\\w+),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)\\(\\$\\w+\\)[\\s\\S]*?ori[ \\t]+(?P=fr),[ \\t]*(?P=fr),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[\\s\\S]*?subu[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*\\$\\w+[\\s\\S]*?jal[ \\t]+\\S+[\\s\\S]*?sh[ \\t]+(?P=fr),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{lead}{\n{ilead}struct { u8 pad0[{foff}]; u16 flags; u8 pad1[{zoff} - {foff} - 2]; s32 z; } *{p} = M2C_FIELD({src}, void **, {poff});\n{ilead}s32 {p}_z_ = {p}->z;\n{ilead}{dist} = ((struct { u8 pad0[{zoff}]; s32 z; } *){g})->z - {p}_z_;\n{ilead}{p}->flags |= {mask};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_flag_or_diff_typed_subtrahend"
+  }
+}
