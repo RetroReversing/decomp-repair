@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "global_inc_through_pointer",
+  "description": "A direct scalar global increment/decrement (`G += step;`, `G -= step;`, `G++;`, `G--;`) rewritten as a block-local pointer update (`{ T *__addr = &G; (*__addr) += step; }`) when the target assembly forms `&G` with `addiu $r, $r, %lo(G)` and loads/stores through `$r`. KMC GCC 2.7.2 keeps the address in a register instead of two `%hi`/`%lo` pairs, which also changes scheduling against the following load. Case: tarzan `func_80242E90_code_80240000_142EF0` (98 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 1205 -> 0 as the only edit.",
+  "families": [
+    "global_inc_through_pointer",
+    "global_inc_through_pointer_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "lh",
+        "lhu",
+        "lb",
+        "lbu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sw",
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*(?P<op>[+-])=[ \\t]*(?P<step>[^;{}]+?)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<gtype>(?:s|u)(?:8|16|32)|int|unsigned int|char|short)"
+          }
+        },
+        {
+          "asm_matches": "addiu\\s+(\\$\\w+),\\s*\\1,\\s*%lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {type_of:gtype} *__addr = &{g};\n{lead}    (*__addr) {op}= {step:strip};\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)[ \\t]*(?P<op>\\+\\+|--)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<gtype>(?:s|u)(?:8|16|32)|int|unsigned int|char|short)"
+          }
+        },
+        {
+          "asm_matches": "addiu\\s+(\\$\\w+),\\s*\\1,\\s*%lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    {type_of:gtype} *__addr = &{g};\n{lead}    (*__addr){op};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_inc_through_pointer",
+    "each": {
+      "family": "global_inc_through_pointer_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
