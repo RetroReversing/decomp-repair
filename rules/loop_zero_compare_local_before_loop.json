@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "loop_zero_compare_local_before_loop",
+  "description": "A float compared with zero inside a `for` loop, `if (!(G <= 0.0f))`, or against a local cleared just above the test and set again before its next read, `v = 0.0f; if (!(G <= v))`, written against a local of its own cleared as the last statement before the loop: `zero = 0.0f; for (..) { .. if (!(G <= zero)) .. }`. The zero then lives across the whole loop, loses its register to busier values, and reload makes it again at the compare in a call-clobbered register ($f16 on SN GCC 2.7.2, past the $f0 of the value tested), where a literal takes $f0 and a shared local its own later register. Cleared inside the loop it changes which other constants the loop optimizer hoists, and at the top of the function what the scheduler puts first, so the place is part of the shape. SN64 GCC 2.7.2 -O2 on a 565-instruction N64 function: 10 -> 0 from the shared local, 15 -> 0 from the literal.",
+  "families": [
+    "loop_zero_compare_local_before_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "mtc1"
+          ],
+          "argc": 2,
+          "arg0": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)for (?P<h>\\([^{}\\n]*\\)) \\{\\n(?P<a>(?:(?!^(?P=l)\\})[\\s\\S])*?)^[ \\t]*(?P<v>@IDENT@) = 0\\.0f;[ \\t]*\\n(?P<t>[ \\t]*if \\([^{};\\n]*? (?:<=|>=|<|>|==|!=) )(?P=v)(?=\\)+ \\{)(?=(?:(?!\\b(?P=v)\\b)[\\s\\S])*\\b(?P=v) = )",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        }
+      ],
+      "declare": "f32 __loop_zero;",
+      "replace": "{l}__loop_zero = 0.0f;\n{l}for {h} {\n{a}{t}__loop_zero"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)for (?P<h>\\([^{}\\n]*\\)) \\{\\n(?P<a>(?:(?!^(?P=l)\\})[\\s\\S])*?^[ \\t]*if \\([^{};\\n]*? (?:<=|>=|<|>|==|!=) )0\\.0f(?=\\)+ \\{)",
+      "declare": "f32 __loop_zero;",
+      "replace": "{l}__loop_zero = 0.0f;\n{l}for {h} {\n{a}__loop_zero"
+    }
+  ],
+  "children": {
+    "all": "loop_zero_compare_local_before_loop"
+  }
+}
