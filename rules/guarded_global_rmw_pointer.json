@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "guarded_global_rmw_pointer",
+  "description": "A guarded read-modify-write on a scalar integer global, `if (G & K) { G += N; }` or `G++`/`G--`, where the target builds G's address once (`lui $r, %hi(G); addiu $r, $r, %lo(G)`) and both loads and stores through `0x0($r)` instead of folding `%lo(G)` into two separate `lui` sequences. GCC 2.7.2 folds `%lo` into direct references to a scalar global, but keeps the address in a register when read and updated through a block-scoped pointer `__typeof__(G) *__dd_p = &G;`. Case: tarzan `func_801613B4_code_801613B4` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 40 instructions): 505 -> 0.",
+  "families": [
+    "guarded_global_rmw_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "gate": [
+    {
+      "asm_has": [
+        "sb",
+        "sh",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\(\\s*(?P<g>@IDENT@)\\s*&\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*)\\s*\\)\\s*\\{\\s*(?P=g)\\s*(?P<op>\\+=|-=|\\|=|&=)\\s*(?P<n>[^;\\n{}]+);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\n(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?l(?:bu|b|hu|h|w) \\$\\w+, 0x0\\((?P=r)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?s(?:b|h|w) \\$\\w+, 0x0\\((?P=r)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s8|u8|s16|u16|s32|u32|char|signed char|unsigned char|short|unsigned short|int|unsigned int"
+          }
+        }
+      ],
+      "replace": "{ind}{\n{ind}    __typeof__({g}) *__dd_p = &{g};\n{ind}    if (*__dd_p & {k}) {\n{ind}        *__dd_p {op} {n};\n{ind}    }\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)if\\s*\\(\\s*(?P<g>@IDENT@)\\s*&\\s*(?P<k>(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*)\\s*\\)\\s*\\{\\s*(?P=g)(?P<op>\\+\\+|--);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\({g}\\)\\n(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?(?:(?![^\\n]*(?P=r)\\b)[^\\n]*\\n)?l(?:bu|b|hu|h|w) \\$\\w+, 0x0\\((?P=r)\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?s(?:b|h|w) \\$\\w+, 0x0\\((?P=r)\\)$"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "s8|u8|s16|u16|s32|u32|char|signed char|unsigned char|short|unsigned short|int|unsigned int"
+          }
+        }
+      ],
+      "replace": "{ind}{\n{ind}    __typeof__({g}) *__dd_p = &{g};\n{ind}    if (*__dd_p & {k}) {\n{ind}        (*__dd_p){op};\n{ind}    }\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "guarded_global_rmw_pointer"
+  }
+}
