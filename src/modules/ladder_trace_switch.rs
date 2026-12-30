@@ -24,6 +24,15 @@
 //! The second child is the first with the value compared unsigned (`switch ((u32) v)`), when no case is negative: a
 //! signed 0..2 is a tree of `slti` (680 -> 750 as written, 0 unsigned).
 //!
+//! The switch sends every value below the lowest one tested to `default`, so the ladder has to do the same: one value
+//! far below is walked too, and a ladder that sends it elsewhere is not rewritten (`x < 2` then `x != 0` runs its
+//! "one" arm for -1, which `case 0`..`2` would not). A selector with no value below 0 (`never_negative`: an unsigned
+//! type, or an `int` that only holds unsigned reads) needs no such walk. A ladder with a test that narrows the selector
+//! with a cast is not rewritten.
+//!
+//! A ladder with no jump at all is left to the other modules, except one whose every path returns a constant (GCC's
+//! compare tree for a `switch` that classifies a value, which m2c writes as nested `if`s).
+//!
 //! A jump from before the ladder into one of its arms (a menu's earlier block sharing the arms' last store) takes the
 //! statements it would have run and then has to leave where the ladder does: `return;` when the function ends there, a
 //! jump to the label that stands there, or to one written there (`after_ladder:`).
@@ -504,6 +513,82 @@ struct Ladder {
     fall_first: bool,
 }
 
+/// The type a plain name is declared with, when every declaration of it in the text agrees.
+fn declared(clean: &[char], name: &str) -> Option<String> {
+    if !re(r"^[A-Za-z_]\w*$").match_at(&cs(name), 0).is_some() {
+        return None;
+    }
+    let found: BTreeSet<String> = finditer(&re(&format!(r"(?<![\w.>])(s8|u8|s16|u16|s32|u32|int)\s+{name}\s*[;,)=]")), clean, 0, clean.len())
+        .iter()
+        .map(|m| st(&clean[m[2].unwrap()..m[3].unwrap()]))
+        .collect();
+    (found.len() == 1).then(|| found.into_iter().next()).flatten()
+}
+
+/// A value no `int` below 0 comes from: an unsigned byte or halfword read, one shifted down, or a mask with a constant.
+fn unsigned_value(value: &str) -> bool {
+    let read = r"(?:M2C_FIELD\((?:[^()]|\([^()]*\))*,\s*u(?:8|16)\s*\*\s*,(?:[^()]|\([^()]*\))*\)|\(\s*u(?:8|16)\s*\)\s*[A-Za-z_]\w*)";
+    let count = r"(?:0x[0-9A-Fa-f]+|\d+)";
+    let held = [
+        count.to_string(),
+        format!(r"(?:\(\s*s32\s*\)\s*)?{read}(?:\s*>>\s*{count})?"),
+        format!(r"(?:{read}|[A-Za-z_]\w*)\s*&\s*{count}"),
+    ];
+    held.iter().any(|p| re(&format!(r"^(?:{p})$")).match_at(&cs(value.trim()), 0).is_some())
+}
+
+/// Whether the selector has no value below 0: declared `u8` or `u16`; declared `u32` with no test that casts it to a
+/// signed type; or an `int` local whose every store is of such a value.
+fn never_negative(clean: &[char], ladder: &[char], selector: &str) -> bool {
+    let Some(kind) = declared(clean, selector) else { return false };
+    match kind.as_str() {
+        "u8" | "u16" => true,
+        "s8" | "s16" => false,
+        _ => {
+            let signed = re(&format!(r"\(\s*(?:signed\s+)?(?:s8|s16|s32|int|short|char)\s*\)\s*\(*\s*{selector}\b"));
+            if kind == "u32" {
+                // an order test against a negative constant is an unsigned one too, which the walk does not do
+                return signed.search(ladder, 0).is_none() && re(r"[<>]=?\s*-").search(ladder, 0).is_none();
+            }
+            // a parameter comes with any value, and so does a local something else writes
+            let parameter = re(&format!(r"(?<![\w.>])(?:s32|int)\s+{selector}\s*[,)]"));
+            let other = re(&format!(r"(?<![\w.>]){selector}\s*(?:[-+*/%&|^]|<<|>>)=|(?:\+\+|--|(?&))\s*{selector}\b|(?<![\w.>]){selector}\s*(?:\+\+|--)"));
+            if parameter.search(clean, 0).is_some() || other.search(clean, 0).is_some() {
+                return false;
+            }
+            let store = re(&format!(r"(?<![\w.>]){selector}\s*=(?!=)\s*([^;{{}}]*);"));
+            let stores = finditer(&store, clean, 0, clean.len());
+            !stores.is_empty() && stores.iter().all(|m| unsigned_value(&st(&clean[m[2].unwrap()..m[3].unwrap()])))
+        }
+    }
+}
+
+/// Whether a test casts the selector to a narrower type than it is declared with, which [`condition`] drops:
+/// `(u8) x == 1` holds for x = 257.
+fn narrowed(clean: &[char], ladder: &[char], selector: &str) -> bool {
+    let cast = re(r"\(\s*((?:(?:signed|unsigned)\s+)?(?:s8|u8|s16|u16|char|short))\s*\)");
+    let squeezed: String = selector.chars().filter(|c| !c.is_whitespace()).collect();
+    let own = declared(clean, selector);
+    finditer(&cast, ladder, 0, ladder.len()).iter().any(|m| {
+        if own.as_deref() == Some(st(&ladder[m[2].unwrap()..m[3].unwrap()]).as_str()) {
+            return false;
+        }
+        let rest: String = ladder[m[1].unwrap()..].iter().filter(|c| !c.is_whitespace()).take(squeezed.chars().count() + 8).collect();
+        let tail = rest.trim_start_matches('(').strip_prefix(squeezed.as_str());
+        tail.is_some_and(|t| !t.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.' || c == '-' || c == '['))
+    })
+}
+
+/// Whether every path of the ladder comes to `return K;`.
+fn returns_constants(ladder: &Ladder, locals: &BTreeSet<String>) -> bool {
+    let constant = re(r"^return\s+-?(?:0x[0-9A-Fa-f]+|\d+)[uU]?\s*;$");
+    ladder.cases.values().chain([&ladder.default]).all(|arm| {
+        let mut arm = arm.clone();
+        constants(&mut arm, locals);
+        matches!(arm.as_slice(), [Out::Line(l)] if constant.match_at(&cs(l), 0).is_some())
+    })
+}
+
 /// The value of a local at `start` when an `if (local == N) {` around it says so and nothing wrote it since. GCC
 /// reuses that register for a case's own compare, so m2c writes `!= temp` for `!= N`.
 fn enclosing_value(clean: &[char], start: usize, local: &str) -> Option<i64> {
@@ -767,6 +852,9 @@ fn read(source: &[char], clean: &[char], start: usize, end: usize, need_jump: bo
         Some(arm)
     };
     let mut default = walk(high + 100_000)?;
+    if narrowed(clean, &clean[start..end], &selector) || (!never_negative(clean, &clean[start..end], &selector) && walk(low.min(0) - 100_000)? != default) {
+        return None;
+    }
     let negative = tests(&tree).iter().any(|t| t.0 == selector && number(&t.2).is_some_and(|k| k < 0));
     let mut cases = BTreeMap::new();
     let mut named_default = vec![];
@@ -1165,7 +1253,15 @@ fn texts_of(source: &[char], name: &[char], ladder: &Ladder, inners: &mut HashMa
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut budget = BUDGET;
-    let ladders = ladders_of(source, name, true, false, LADDERS, &mut budget);
+    let mut ladders = ladders_of(source, name, true, false, LADDERS, &mut budget);
+    if ladders.is_empty() {
+        if let Some((start, stop)) = find(source, name) {
+            let clean = blank(source);
+            let locals = integer_locals(&clean[start..stop.min(clean.len())]);
+            ladders = ladders_of(source, name, false, false, 1, &mut budget);
+            ladders.retain(|ladder| returns_constants(ladder, &locals));
+        }
+    }
     let mut inners: HashMap<Vec<char>, Option<Ladder>> = HashMap::new();
     let mut found: Vec<Vec<Vec<char>>> = ladders.iter().map(|ladder| texts_of(source, name, ladder, &mut inners, &mut budget)).collect();
     // the same ladders with the code under a jump first, where that reads differently: every second child
@@ -1352,6 +1448,32 @@ mod tests {
         // the jumper's own block ends where the ladder does
         let beside = run(&draft.replace("        }\n        h();\n        if (r()) {", "        } else if (r()) {"));
         assert!(!beside.is_empty() && beside.iter().all(|t| t.contains("            g(v);\n        } else if")), "{}", beside[0]);
+    }
+
+    #[test]
+    fn declines_when_a_value_below_the_cases_takes_an_arm() {
+        let ladder = "void f(s32 x) {\n    if (x != 1) {\n        if (x < 2) {\n            if (x != 0) {\n                g(10);\n                goto done;\n            }\n            g(20);\n        } else {\n            if (x == 2) {\n                g(30);\n            }\n        }\n    } else {\n        g(40);\n    }\ndone:\n    h();\n}\n";
+        // -1 runs g(10): no case of a switch on 0..2 would
+        assert!(run(ladder).is_empty(), "{:?}", run(ladder));
+        // an unsigned selector has no -1, nor an int that holds an unsigned halfword shifted down
+        assert!(!run(&ladder.replace("s32 x", "u8 x")).is_empty());
+        assert!(!run(&ladder.replace("s32 x", "u32 x")).is_empty());
+        assert!(run(&ladder.replace("s32 x", "u32 x").replace("x < 2", "x < -2")).is_empty());
+        let local = ladder.replace("s32 x) {\n", "Rec *o) {\n    s32 x;\n\n    x = (s32) M2C_FIELD(o, u16 *, 4) >> 0xE;\n");
+        assert!(!run(&local).is_empty());
+        assert!(run(&local.replace("u16 *", "s16 *")).is_empty());
+        assert!(run(&local.replace("    h();", "    x -= 1;\n    h();")).is_empty());
+        // and a test of a narrowed selector is another test
+        assert!(run(&DRAFT.replace("o->kind != 0)", "(u8) o->kind != 0)")).is_empty());
+    }
+
+    #[test]
+    fn reads_a_tree_without_jumps_that_returns_constants() {
+        let tree = "s32 f(u16 x) {\n    s32 v;\n\n    if (x != 1) {\n        if ((s32) x >= 2) {\n            v = 4;\n            if ((s32) x < 4) {\n                return 2;\n            }\n            return v;\n        }\n        v = 0;\n        if (x != 0) {\n            return 4;\n        }\n        return v;\n    }\n    return 1;\n}\n";
+        let out = run(tree);
+        assert!(out.iter().any(|t| t.contains("case 0:\n        return 0;\n    case 1:\n        return 1;\n    case 2:\n    case 3:\n        return 2;\n    default:\n        return 4;")), "{out:?}");
+        // a path that does something else is left to the other modules
+        assert!(run(&tree.replace("return 1;", "a();\n    return 1;")).is_empty());
     }
 
     #[test]
