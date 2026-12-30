@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "m2c_four_word_field_frame_copy",
+  "description": "m2c writes a 16-byte struct copy into a frame local as four contiguous scalar locals (`s32 sp18; s32 sp1C; s32 sp20; s32 sp24;`) filled by four `M2C_FIELD` word stores (word 0 from `&sym` + offset or from `ptr` + 0, words 1..3 from `ptr` + 4/8/0xC). When only `&sp18` is taken, GCC 2.7.2 drops the upper three stores as dead and shrinks the frame by 8 bytes. Rewriting the four locals as `struct sp18_copy16 { s32 w[4]; } sp18;` and the stores as `sp18 = *(struct sp18_copy16 *)ptr;` keeps the whole 4-word copy and frame size. Also handles the form where word 0 was dropped as a dead store while the four declarations and offsets 4/8/0xC remain, guarded by the target loading offsets 0x0/0x4/0x8 from one base register. Case: `func_80163B9C_code_80163B9C` (tarzan, 58 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft 1326 -> 0, plain best 1006 -> 0.",
+  "families": [
+    "m2c_four_word_field_frame_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>sp(?P<a>[0-9A-F]+)) = M2C_FIELD\\([^;\\n]+, s32 \\*, (?:0|0x[0-9A-Fa-f]+)\\);\\s*(?P<q>sp(?P<b>[0-9A-F]+)) = M2C_FIELD\\((?P<src>@IDENT@), s32 \\*, (?:4|0x4)\\);\\s*(?P<r>sp(?P<c>[0-9A-F]+)) = M2C_FIELD\\((?P=src), s32 \\*, (?:8|0x8)\\);\\s*(?P<s>sp(?P<d>[0-9A-F]+)) = M2C_FIELD\\((?P=src), s32 \\*, (?:12|0xC|0xc)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32"
+          }
+        },
+        {
+          "number_holds": "hex(b) == hex(a) + 4 && hex(c) == hex(a) + 8 && hex(d) == hex(a) + 12"
+        },
+        {
+          "asm_matches": "lw \\$\\w+, (?:0x0|0)\\((?P<br>\\$\\w+)\\)\\n(?:.*\\n)?lw \\$\\w+, (?:0x4|4)\\((?P=br)\\)\\n(?:.*\\n)?lw \\$\\w+, (?:0x8|8)\\((?P=br)\\)"
+        }
+      ],
+      "replace": "{lead}{p} = *(struct {p}_copy16 *){src};",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bs32 {p};[^\\n]*\\n[ \\t]*s32 {q};[^\\n]*\\n[ \\t]*s32 {r};[^\\n]*\\n[ \\t]*s32 {s};",
+          "replace": "struct {p}_copy16 { s32 w[4]; } {p};"
+        }
+      ],
+      "must_vanish": [
+        "q",
+        "r",
+        "s"
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>sp(?P<b>[0-9A-F]+)) = M2C_FIELD\\((?P<src>@IDENT@), s32 \\*, (?:4|0x4)\\);\\s*(?P<r>sp(?P<c>[0-9A-F]+)) = M2C_FIELD\\((?P=src), s32 \\*, (?:8|0x8)\\);\\s*(?P<s>sp(?P<d>[0-9A-F]+)) = M2C_FIELD\\((?P=src), s32 \\*, (?:12|0xC|0xc)\\);",
+      "where": [
+        {
+          "number_holds": "hex(c) == hex(b) + 4 && hex(d) == hex(b) + 8"
+        },
+        {
+          "asm_matches": "lw \\$\\w+, (?:0x0|0)\\((?P<br>\\$\\w+)\\)\\n(?:.*\\n)?lw \\$\\w+, (?:0x4|4)\\((?P=br)\\)\\n(?:.*\\n)?lw \\$\\w+, (?:0x8|8)\\((?P=br)\\)"
+        }
+      ],
+      "replace": "{lead}sp{=hex(b) - 4:X} = *(struct sp{=hex(b) - 4:X}_copy16 *){src};",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bs32 sp{=hex(b) - 4:X};[^\\n]*\\n[ \\t]*s32 {q};[^\\n]*\\n[ \\t]*s32 {r};[^\\n]*\\n[ \\t]*s32 {s};",
+          "replace": "struct sp{=hex(b) - 4:X}_copy16 { s32 w[4]; } sp{=hex(b) - 4:X};"
+        }
+      ],
+      "must_vanish": [
+        "q",
+        "r",
+        "s"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_four_word_field_frame_copy"
+  }
+}
