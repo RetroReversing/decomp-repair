@@ -16,7 +16,7 @@ type Text = Vec<char>;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 121,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -184,7 +184,24 @@ fn non_overlapping(edits: &[Edit]) -> bool {
     true
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+/// Whether the listing reads argument `index` from the top of its word, as a struct passed by value arrives: loaded
+/// from offset 0 of its home on the stack, or shifted down out of its register with nothing having shifted it up.
+fn read_from_the_top(asm: &str, index: usize) -> bool {
+    let frame = re(r"\baddiu\s+\$sp,\s*\$sp,\s*-(0x[0-9A-Fa-f]+|\d+)");
+    let chars = cs(asm);
+    let size = frame.search(&chars, 0).map_or(Some(0), |m| {
+        let n = to_string(group(&chars, &m, 1));
+        n.strip_prefix("0x").map_or_else(|| n.parse().ok(), |h| usize::from_str_radix(h, 16).ok())
+    });
+    let Some(home) = size.map(|f| f + 4 * index) else { return false };
+    let load = re(&format!(r"\bl[bh]u?\s+\$\w+,\s*(?:0x{home:X}|0x{home:x}|{home})\s*\(\$sp\)"));
+    let down = re(&format!(r"\bsr[al]\s+\$\w+,\s*\$a{index},\s*(?:0x10|0x18|16|24)\b"));
+    let up = re(&format!(r"\bsll\s+\$a{index},\s*\$\w+,\s*(?:0x10|0x18|16|24)\b"));
+    load.search(&chars, 0).is_some() || down.search(&chars, 0).is_some() && up.search(&chars, 0).is_none()
+}
+
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let asm = to_string(asm);
     let Some(part) = view(source, name) else {
         return vec![];
     };
@@ -212,6 +229,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let (t0, t1) = span(&m, 1);
         let ty = to_string(&clean[t0..t1]);
         let param = to_string(group(clean, &m, 2));
+        // the struct moves where the value is read from, so the listing has to read it there
+        let index = clean[lparen + 1..t0].iter().filter(|&&c| c == ',').count();
+        if !read_from_the_top(&asm, index) {
+            continue;
+        }
         if let Some(edits) = wrap_narrow_param_edits(
             source,
             clean,
@@ -283,7 +305,8 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "struct_by_value_narrow_param.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let asm = if a.len() > 2 { text(a[2]) } else { vec![] };
+            let v = variants(&text(a[0]), &text(a[1]), &asm);
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -311,7 +334,8 @@ void func_8028DBE8(void *arg0, s32 arg1, s32 arg2, u8 arg3) {\n\
     }\n\
 }\n",
         );
-        let res = variants(&src, &cs("func_8028DBE8"));
+        let asm = cs("addiu $sp, $sp, -0x38\nlbu $t6, 0x44($sp)\n");
+        let res = variants(&src, &cs("func_8028DBE8"), &asm);
         assert!(!res.is_empty(), "expected at least one variant");
         let combined = to_string(&res[0].1);
         assert!(combined.contains("typedef struct { u8 v; } __repair_sbv_arg3;"));
@@ -330,7 +354,18 @@ void func_8028DBE8(void *arg0, s32 arg1, s32 arg2, u8 arg3) {\n\
     use(&b);\n\
 }\n",
         );
-        let res = variants(&src, &cs("func"));
+        let res = variants(&src, &cs("func"), &cs("sra $v0, $a0, 0x18\nsra $v1, $a1, 0x18\n"));
         assert!(res.is_empty());
+    }
+
+    #[test]
+    fn leaves_a_parameter_the_listing_reads_from_the_bottom_of_its_word() {
+        let src = cs("void func(s32 a, s16 b) {\n    use(b);\n}\n");
+        let read = |asm: &str| variants(&src, &cs("func"), &cs(asm)).len();
+        assert_eq!(read("addiu $sp, $sp, -0x18\nlh $t6, 0x1E($sp)\n"), 0);
+        assert_eq!(read("sll $a1, $a1, 16\nsra $t6, $a1, 16\n"), 0);
+        assert_eq!(read("addiu $sp, $sp, -0x18\nlh $t6, 0x1C($sp)\n"), 1);
+        assert_eq!(read("sra $t6, $a1, 16\n"), 1);
+        assert_eq!(read(""), 0);
     }
 }
