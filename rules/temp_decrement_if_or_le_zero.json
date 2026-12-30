@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "temp_decrement_if_or_le_zero",
+  "description": "m2c spells a decrement-and-test through a temporary (`t = X - 1; X = t; if (COND || (t <= 0))`), causing KMC GCC 2.7.2 -O2 to emit a boolean `srl 15; andi 1; slti 1; or; beqz` sequence instead of `andi 0x8000; bnez; sw; bgtz`. Fold it to `X--; if (COND || (X <= 0))` and drop the unused temporary declaration. Case: tarzan `func_80165248_code_80165248` (505 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 765 -> 15.",
+  "families": [
+    "temp_decrement_if_or_le_zero"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "bgtz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*-[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=lead)(?P=x)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P<cond>[^;{}]+?)[ \\t]*\\|\\|[ \\t]*\\(?[ \\t]*(?P=t)[ \\t]*<=[ \\t]*0[ \\t]*\\)?[ \\t]*\\)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "x"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}{x}--;\n{lead}if ({cond:strip} || ({x} <= 0))"
+    }
+  ],
+  "children": {
+    "all": "temp_decrement_if_or_le_zero"
+  }
+}

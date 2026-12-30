@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "mod_zero_as_div_mul_eq",
+  "description": "Rewrite `if ((X % K) == 0)` to `if (((X / K) * K) == X)` for signed integer divisibility tests by a non-power-of-two constant. Under KMC GCC 2.7.2 -O2, `(X % K) == 0` swaps the operands of the emitted `bne` (`bne $a0, $v0` vs `bne $v0, $a0`). Case: tarzan `func_80165248_code_80165248` (505 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 20 -> 15.",
+  "families": [
+    "mod_zero_as_div_mul_eq",
+    "mod_zero_as_div_mul_eq_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if[ \\t]*\\([ \\t]*\\([ \\t]*(?P<x>@IDENT@)[ \\t]*%[ \\t]*(?P<k>0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*\\)[ \\t]*==[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "if ((({x} / {k}) * {k}) == {x})"
+    }
+  ],
+  "children": {
+    "all": "mod_zero_as_div_mul_eq",
+    "each": {
+      "family": "mod_zero_as_div_mul_eq_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
