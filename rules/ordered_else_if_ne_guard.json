@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "ordered_else_if_ne_guard",
+  "description": "Wraps a two-arm strict ordering chain with no trailing `else` (`if (A > B) { T } else if (A < B) { U }` or `if (A < B) { T } else if (A > B) { U }`) in an explicit inequality guard (`if (A != B) { if (A > B) { T } else { U } }`). On KMC GCC 2.7.2 -O2, the flat `else if` emits `slt; beql; slt`, whereas the explicit `!=` guard emits `beq $a, $b, end; slt $t, $b, $a; beqz $t, lt` with the `slt` hoisted into the `beq` delay slot. Case: tarzan `func_802416D0_code_80240000_142EF0` (23 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `820 -> 0`.",
+  "families": [
+    "ordered_else_if_ne_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 93,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    },
+    {
+      "asm_has": [
+        "slt",
+        "sltu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<a>(?:->|[^;{}()<>!=])+?)\\s*(?P<op1>>|<)\\s*(?P<b>(?:->|[^;{}()<>!=])+?)\\s*\\)\\s*\\{[ \\t]*\\n(?P<t>@BODY@)^(?P=lead)\\}\\s*else\\s+if\\s*\\(\\s*(?P=a)\\s*(?P<op2>>|<)\\s*(?P=b)\\s*\\)\\s*\\{[ \\t]*\\n(?P<u>@BODY@)^(?P=lead)\\}(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "op1",
+            "from": [
+              "op2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "beq\\s+\\$\\w+,\\s*\\$\\w+,\\s*\\S+\\s*\\n\\s*sltu?\\s+\\$\\w+,\\s*\\$\\w+,\\s*\\$\\w+"
+        }
+      ],
+      "replace": "{lead}if ({a:strip} != {b:strip}) {\n{lead}    if ({a:strip} {op1} {b:strip}) {\n{t}{lead}    } else {\n{u}{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "ordered_else_if_ne_guard"
+  }
+}
