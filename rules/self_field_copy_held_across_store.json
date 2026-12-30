@@ -11,7 +11,7 @@
   "order": 90,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs>(?P<ptr>@IDENT@)->[A-Za-z_][\\w.]*)\\s*=\\s*(?P=lhs)\\s*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<obj>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*(?P<lhs>(?P<ptr>@IDENT@)->(?:[\\w.]*\\.)?(?P<m>[A-Za-z_]\\w*))\\s*=\\s*(?P=lhs)\\s*;",
       "where": [
         {
           "body_around": {
@@ -20,6 +20,13 @@
         }
       ],
       "replace": "{lead}{ u32 held_value = {lhs}; {obj} = {expr}; {lhs} = held_value; }"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<d>\\b(?:u32|s32|u16|u8|unsigned|int)\\b[\\w \\t:,]*?\\b@SAME:m@\\b)",
+      "replace": "{d}",
+      "present": true,
+      "required": true
     }
   ],
   "children": {

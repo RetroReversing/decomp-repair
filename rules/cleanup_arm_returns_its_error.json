@@ -15,9 +15,7 @@
       "replace": "{head}{calls}{in}    return {e};\n{in}} else {",
       "where": [
         {
-          "body_around": {
-            "lacks": "\\b(?:for|while|do|switch)\\b"
-          }
+          "inside_loop": false
         }
       ]
     }

@@ -37,7 +37,8 @@
 //! of that type that the helper's body names nowhere else (`spare_parameter`), so the site may compute into it.
 //! Also: the guard `{"size_of": {"group", "as"}}`: the bytes of the record (or scalar) the variable the group names is,
 //! points at or is an array of, lent as the number `as`, so a site can ask that the target steps by one record.
-//! Also: the `base` of `member_declared_as` may be a chain of members (`craft->hull`): the type of `craft->hull->motion`.
+//! Also: the `base` of `member_declared_as` may be a chain of members (`craft->hull`): the type of `craft->hull->motion`;
+//! or a cast (`((Rec *) p)`, `(Rec *) p`): the record the cast names.
 //! Also: a site's `"stage_before_nearest": text` puts a statement, filled as `declare` is, on a line of its own before
 //! the line its `nearest` match starts: a value the site names computed above the test that guards the site.
 //! Also: arithmetic on captured numbers (`int_expr`): the guard `{"number_holds": "k0 - j0 == s / 2"}`, `"holds"` beside
@@ -1750,15 +1751,23 @@ fn member_declared_like(clean: &[char], header: &[char], (top, end): (usize, usi
     if base.is_empty() || member.is_empty() {
         return None;
     }
+    // `((R *)v)` or `(R *)v`: the record is the one the cast names, whatever `v` is declared
+    let cast = re(r"^\s*(\(\s*)?\(\s*(?:(?:struct|union)\s+)?([A-Za-z_]\w*)\s*\*\s*\)\s*[A-Za-z_]\w*(?(1)\s*\))\s*\Z").search(base, 0);
     // `v->a->b` or `v.a`: a chain of members, each a record or a pointer to one, is the record its last member is
     let spaceless: Text = base.iter().copied().filter(|c| !c.is_whitespace()).collect();
-    let chain = re(r"^([A-Za-z_]\w*)((?:(?:->|\.)[A-Za-z_]\w*)*)\Z").search(&spaceless, 0)?;
-    let (base, links) = (&spaceless[chain[2]?..chain[3]?], &spaceless[chain[4]?..chain[5]?]);
-    let owner = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?;
+    let chain = re(r"^([A-Za-z_]\w*)((?:(?:->|\.)[A-Za-z_]\w*)*)\Z").search(&spaceless, 0);
     // `R *` or `struct R`: one record, not an array of them or a pointer to a pointer
     let record = |reads: &str| re(r"^(?:(?:struct|union) )?([A-Za-z_]\w*)(?: \*)?\Z").search(&cs(reads), 0).map(|m| cs(reads)[m[2].unwrap()..m[3].unwrap()].to_vec());
     let texts = [clean.to_vec(), blank(header)];
-    let mut owner = record(&owner)?;
+    let (mut owner, links): (Text, &[char]) = match (cast, &chain) {
+        (Some(m), _) => (base[m[4]?..m[5]?].to_vec(), &[]),
+        (None, Some(chain)) => {
+            let (base, links) = (&spaceless[chain[2]?..chain[3]?], &spaceless[chain[4]?..chain[5]?]);
+            let owner = declared_type_text(slice(clean, top, end), base).or_else(|| declared_type_text(slice(clean, 0, top), base))?;
+            (record(&owner)?, links)
+        }
+        _ => return None,
+    };
     for link in re(r"[A-Za-z_]\w*").find_all(links) {
         owner = record(&texts.iter().find_map(|text| record_member(text, &owner, &links[link[0]?..link[1]?]))?)?;
     }

@@ -11,7 +11,7 @@
   "order": 63,
   "sites": [
     {
-      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]*)if\\s*(?P<test>@PARENS@)\\s*\\{[ \\t]*\\n[ \\t]*(?:u8|unsigned char)\\s+(?P<v>@IDENT@)\\s*=\\s*(?P<e>(?P<b>@IDENT@)(?:->|\\.)(?P<m>@IDENT@));[ \\t]*\\n",
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]*)if\\s*(?![^\\n]*?(?:&&|\\|\\||\\+\\+|--|(?<![=!<>])=(?!=)|(?<!\\w)(?!(?:M2C_FIELD|sizeof)\\b)[A-Za-z_]\\w*[ \\t]*\\())(?P<test>@PARENS@)\\s*\\{[ \\t]*\\n[ \\t]*(?:u8|unsigned char)\\s+(?P<v>@IDENT@)\\s*=\\s*(?P<e>(?P<b>@IDENT@)(?:->|\\.)(?P<m>@IDENT@));[ \\t]*\\n",
       "where": [
         {
           "group_lacks": {
@@ -34,6 +34,23 @@
         }
       ],
       "replace": "{open}{lead}s16 {v} = {e};\n{lead}if {test} {\n"
+    },
+    {
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]*)if\\s*(?![^\\n]*?(?:&&|\\|\\||\\+\\+|--|(?<![=!<>])=(?!=)|(?<!\\w)(?!(?:M2C_FIELD|sizeof)\\b)[A-Za-z_]\\w*[ \\t]*\\())(?P<test>@PARENS@)\\s*\\{[ \\t]*\\n[ \\t]*(?:u8|unsigned char)\\s+(?P<v>@IDENT@)\\s*=\\s*(?P<e>(?P<p>[A-Za-z_][\\w.\\[\\]>-]*?)(?:->|\\.)(?P<m>@IDENT@));[ \\t]*\\n",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{v}"
+          }
+        },
+        {
+          "body_through": {
+            "has": "if\\s*\\([^\\n]*?(?<![\\w.>]){p}(?:->|\\.)[A-Za-z_][^\\n]*\\{\\s*(?:u8|unsigned char)\\s+{v}\\s*=[^\\n]*\\n(?![\\s\\S])"
+          }
+        }
+      ],
+      "replace": "{open}{lead}s16 {v} = (u8) {e};\n{lead}if {test} {\n"
     }
   ],
   "children": {

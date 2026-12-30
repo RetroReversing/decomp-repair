@@ -11,7 +11,7 @@
   "order": 171,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)->(?P<d1>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P<src>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=base)->(?P<d2>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P=src)[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<base>(?:\\(\\s*\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\)|\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@|@IDENT@))->(?P<d1>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P<src>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=base)->(?P<d2>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P=src)[ \\t]*;",
       "where": [
         {
           "group_differs": {
@@ -48,7 +48,7 @@
       "replace": "{lead}{base}->{d2} = {base}->{d1} = {base}->{src};"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<base>@IDENT@)->(?P<d1>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P<src>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=base)->(?P<d2>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P=src)[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<base>(?:\\(\\s*\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@\\s*\\)|\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*@IDENT@|@IDENT@))->(?P<d1>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P<src>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=base)->(?P<d2>@IDENT@)[ \\t]*=[ \\t]*(?P=base)->(?P=src)[ \\t]*;",
       "where": [
         {
           "group_differs": {
