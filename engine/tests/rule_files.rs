@@ -2772,6 +2772,19 @@ fn a_shipped_rule_declines_where_it_would_write_another_program() {
     }
 }
 
+/// A threshold the target loads and compares with `slt` is written through a local; nowhere else.
+#[test]
+fn a_constant_bound_goes_through_a_local_where_the_target_loads_it() {
+    let id = "compare_constant_through_local";
+    let run = |test: &str, asm: &str| applied(id, &format!("void f(N *n) {{\n    g();\n    if ({test}) {{\n        h();\n    }}\n}}\n"), asm);
+    let asm = "addiu $v0, $zero, 0x1FA4\nlw $v1, 0x4C($s0)\nslt $v0, $v0, $v1\n";
+    let got = run("n->a != 0 && n->m4C <= 0x1FA4 && n->b == 0", asm);
+    assert!(got[0].1.contains("bound_0x1FA4 = 8099;\n    if (n->a != 0 && n->m4C <= bound_0x1FA4 + 1 && n->b == 0) {"), "{got:?}");
+    assert_eq!(run("n->m4C > 8100", asm).len(), 1);
+    assert!(run("n->m4C <= 0x1FA4", "lw $v1, 0x4C($s0)\nslti $v0, $v1, 0x1FA5\n").is_empty());
+    assert!(run("n->m4C <= 0x1FA5", asm).is_empty());
+}
+
 /// A rule that makes two statements of `x = y;`, whatever stands around it.
 fn twice(source: &str) -> Vec<(String, String)> {
     let rule = r#"{"schema": 1, "id": "twice", "families": ["twice"],
