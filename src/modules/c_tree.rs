@@ -1195,13 +1195,109 @@ pub fn cast(t: Ty, a: E) -> E {
     }
 }
 
-/// `!e`, by turning the comparison round where that is one.
+/// The names the last source read declares with a float type: values and, apart, what a pointer or array holds.
+#[derive(Default)]
+struct Floats {
+    values: std::collections::BTreeSet<String>,
+    pointees: std::collections::BTreeSet<String>,
+}
+
+thread_local! {
+    static FLOATS: std::cell::RefCell<Floats> = std::cell::RefCell::new(Floats::default());
+}
+
+fn float_word(w: &str) -> bool {
+    matches!(w, "f32" | "f64" | "float" | "double")
+}
+
+/// Notes what `tokens` declare as floating point (`f32 a, *p;`, a member, a parameter, a function's result).
+fn note_floats(tokens: &[(T, usize, usize)], into: &mut Floats) {
+    let at = |i: usize| tokens.get(i).map(|t| &t.0);
+    for i in 0..tokens.len() {
+        if !matches!(at(i), Some(T::Id(w)) if float_word(w)) {
+            continue;
+        }
+        let mut j = i + 1;
+        loop {
+            let mut pointer = false;
+            while matches!(at(j), Some(T::P("*"))) {
+                pointer = true;
+                j += 1;
+            }
+            let Some(T::Id(name)) = at(j) else { break };
+            let array = matches!(at(j + 1), Some(T::P("[")));
+            if pointer || array { into.pointees.insert(name.clone()) } else { into.values.insert(name.clone()) };
+            // the next name of the same declaration: skip a length or a starting value
+            let mut depth = 0;
+            j += 1;
+            while let Some(t) = at(j) {
+                match t {
+                    T::P("(") | T::P("[") | T::P("{") => depth += 1,
+                    T::P(")") | T::P("]") | T::P("}") if depth > 0 => depth -= 1,
+                    T::P(",") if depth == 0 => break,
+                    T::P(")") | T::P("}") | T::P(";") if depth == 0 => break,
+                    _ => {}
+                }
+                j += 1;
+            }
+            if !matches!(at(j), Some(T::P(","))) {
+                break;
+            }
+            j += 1;
+        }
+    }
+}
+
+/// Whether `e` may be a float: a constant, a cast or a name declared one. A name nothing declares is taken as not.
+fn may_be_float(e: &E, f: &Floats) -> bool {
+    match e {
+        E::Flt(_) => true,
+        E::Id(n) => f.values.contains(n),
+        E::Cast(t, _) => t.ptr == 0 && float_word(&t.base),
+        E::Un("*", a) => holds_float(a, f),
+        E::Index(a, _) => holds_float(a, f),
+        E::Mem(_, n, _) => f.values.contains(n),
+        E::Call(g, _) => matches!(&**g, E::Id(n) if f.values.contains(n)),
+        E::Un("-" | "+" | "++" | "--", a) | E::Post(_, a) => may_be_float(a, f),
+        E::Bin("==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||", ..) => false,
+        E::Bin(_, a, b) => may_be_float(a, f) || may_be_float(b, f),
+        E::Asg(_, a, _) => may_be_float(a, f),
+        E::Tern(_, a, b) => may_be_float(a, f) || may_be_float(b, f),
+        E::Comma(_, a) => may_be_float(a, f),
+        _ => false,
+    }
+}
+
+/// Whether what `p` points at may be a float.
+fn holds_float(p: &E, f: &Floats) -> bool {
+    match p {
+        E::Cast(t, _) => float_word(&t.base),
+        E::Id(n) | E::Mem(_, n, _) => f.pointees.contains(n),
+        E::Un("&", a) => may_be_float(a, f),
+        E::Un(_, a) | E::Post(_, a) | E::Index(a, _) | E::Asg(_, a, _) => holds_float(a, f),
+        E::Bin(_, a, b) => holds_float(a, f) || holds_float(b, f),
+        _ => false,
+    }
+}
+
+/// `!e`, by turning the comparison round where that is one. An ordering of floats is left as `!(...)`: of a NaN,
+/// `!(a < b)` is true where `a >= b` is not, and the compilers branch differently for the two.
 pub fn not(e: &E) -> E {
+    FLOATS.with(|f| negated(e, Some(&f.borrow())))
+}
+
+/// `!e` with every comparison turned round, floats too: for recognising a test, never for writing it.
+pub fn opposite(e: &E) -> E {
+    negated(e, None)
+}
+
+fn negated(e: &E, floats: Option<&Floats>) -> E {
     match e {
         E::Un("!", a) => (**a).clone(),
-        E::Bin("&&", a, b) => bin("||", not(a), not(b)),
-        E::Bin("||", a, b) => bin("&&", not(a), not(b)),
+        E::Bin("&&", a, b) => bin("||", negated(a, floats), negated(b, floats)),
+        E::Bin("||", a, b) => bin("&&", negated(a, floats), negated(b, floats)),
         E::Bin(op, a, b) => {
+            let ordering = !matches!(*op, "==" | "!=");
             let op = match *op {
                 "==" => "!=",
                 "!=" => "==",
@@ -1211,6 +1307,9 @@ pub fn not(e: &E) -> E {
                 "<=" => ">",
                 _ => return un("!", e.clone()),
             };
+            if ordering && floats.is_some_and(|f| may_be_float(a, f) || may_be_float(b, f)) {
+                return un("!", e.clone());
+            }
             E::Bin(op, a.clone(), b.clone())
         }
         _ => un("!", e.clone()),
@@ -1564,7 +1663,9 @@ fn places(source: &[char]) -> BTreeMap<String, (Vec<String>, String)> {
 /// `read`, for a function of up to `most` statements and expressions: a module that does little with each can take more.
 pub fn read_up_to(source: &[char], header: &[char], name: &str, most: usize) -> Option<(Unit, Func)> {
     let mut unit = Unit::default();
+    let mut floats = Floats::default();
     if let Some(t) = lex(header) {
+        note_floats(&t, &mut floats);
         let mut p = Parser::new(&t, unit);
         p.left = usize::MAX;
         p.file(None);
@@ -1573,6 +1674,8 @@ pub fn read_up_to(source: &[char], header: &[char], name: &str, most: usize) -> 
         unit.given = unit.globals.clone();
     }
     let t = lex(source)?;
+    note_floats(&t, &mut floats);
+    FLOATS.with(|f| *f.borrow_mut() = floats);
     let mut p = Parser::new(&t, unit);
     p.left = most;
     p.unit.places = places(source);
@@ -1584,6 +1687,22 @@ pub fn read_up_to(source: &[char], header: &[char], name: &str, most: usize) -> 
 mod tests {
     use super::super::cs;
     use super::*;
+
+    #[test]
+    fn an_ordering_of_floats_is_not_turned_round() {
+        let source = cs("extern f32 D_1;\ntypedef struct { s32 n; f32 w; } Box;\nvoid f(Box *b, f32 *p, s32 i, s32 n) {\n    f32 x, y;\n    x = 0;\n}\n");
+        read(&source, &[], "f").unwrap();
+        let test = |a: E| show(&not(&bin("<", a, id("n"))));
+        assert_eq!(test(id("i")), "i >= n");
+        assert_eq!(test(E::Un("*", Box::new(id("i")))), "*i >= n");
+        for float in [id("x"), id("y"), id("D_1"), E::Un("*", Box::new(id("p"))), E::Mem(Box::new(id("b")), "w".to_string(), true)] {
+            assert!(test(float).starts_with("!("));
+        }
+        // a float pointer's end is still an address
+        assert_eq!(test(id("p")), "p >= n");
+        assert_eq!(show(&not(&bin("==", id("x"), id("y")))), "x != y");
+        assert_eq!(show(&opposite(&bin("<", id("x"), id("y")))), "x >= y");
+    }
 
     #[test]
     fn a_draft_keeps_its_field_spelling() {

@@ -47,10 +47,10 @@ pub fn unsigned_conversions(body: &mut Vec<S>, cx: &Cx) -> bool {
         bodies_mut(&mut body[k]).into_iter().for_each(|b| any |= unsigned_conversions(b, cx));
         let made = (|| {
             let S::If(c, a, b) = &body[k] else { return None };
-            [(a, b, c.clone()), (b, a, not(c))].into_iter().find_map(|(high, low, c)| {
+            [(a, b, c.clone()), (b, a, opposite(c))].into_iter().find_map(|(high, low, c)| {
                 let (at, (v, (x, limit))) = high.iter().enumerate().find_map(|(at, s)| set(s).and_then(|(v, e)| Some((at, (v, over(e)?)))))?;
                 let c = match c {
-                    E::Un("!", c) => not(&c),
+                    E::Un("!", c) => opposite(&c),
                     c => c,
                 };
                 let tested = c == bin("<=", limit.clone(), x.clone()) || c == bin(">=", x.clone(), limit.clone());

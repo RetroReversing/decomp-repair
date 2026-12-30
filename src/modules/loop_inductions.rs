@@ -942,7 +942,7 @@ pub fn canon(e: &E, cx: &Cx) -> String {
     };
     match e {
         E::Un("!", a) if !matches!(**a, E::Bin("==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||", ..)) => format!("{} == 0", side(a)),
-        E::Un("!", a) => canon(&not(a), cx),
+        E::Un("!", a) => canon(&opposite(a), cx),
         E::Bin(op @ ("&&" | "||"), a, b) => format!("({} {op} {})", canon(a, cx), canon(b, cx)),
         E::Bin(op @ ("<" | ">" | "<=" | ">=" | "==" | "!="), a, b) => {
             let u = unsigned(a, cx) || unsigned(b, cx);
