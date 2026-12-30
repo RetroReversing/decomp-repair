@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "byte_ptr_grouped_field_offset",
+  "description": "A byte-pointer address that adds a struct-member offset and then a constant, `(u8 *)base + obj->off + K` (or `(s8 *)` / `(char *)`), regrouped as `(u8 *)base + (obj->off + K)`. KMC GCC 2.7.2 (-O2 -mips3) emits `addu ptr, base, off; addiu ptr, ptr, K` for the left-associated form and `addiu off, off, K; addu ptr, base, off` for the grouped form, changing both instruction order and register allocation. Guarded against trailing `*`, `/` or `%` so operator precedence cannot change. Case: tarzan N64 `func_80240000_code_80240000_142EF0` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 276 insns): baseline 3790; all three sites grouped 3450 (-340), `run` only 3515 (-275), `norms` only 3525 (-265), `run` and `norms` 3250 (-540; part of 3837 -> 0).",
+  "families": [
+    "byte_ptr_grouped_field_offset",
+    "byte_ptr_grouped_field_offset_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<cast>\\(\\s*(?:u8|s8|char|unsigned\\s+char|signed\\s+char)\\s*\\*\\s*\\)\\s*(?:\\(\\s*@IDENT@\\s*\\)|@IDENT@))\\s*\\+\\s*(?P<field>@IDENT@\\s*->\\s*@IDENT@)\\s*\\+\\s*(?P<off>0[xX][0-9A-Fa-f]+|\\d+)(?![0-9A-Za-z_])(?!\\s*[*/%])",
+      "replace": "{cast} + ({field} + {off})"
+    }
+  ],
+  "children": {
+    "all": "byte_ptr_grouped_field_offset",
+    "each": {
+      "family": "byte_ptr_grouped_field_offset_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
