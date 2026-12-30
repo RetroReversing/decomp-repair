@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_goto_shared_store_delay_addiu",
+  "description": "m2c loses a delay-slot `addiu` before a jump to a shared global store and emits an uninitialized local in a `goto` join (`if (c) { c -= 1; if (g < L) { goto block_N; } } else { v = g - 1; if (g > 0) { block_N: g = v; } }`). Restores `g += STEP;` from the target `slti; beqz; addiu` delay slot and drops the unused local. Case: tarzan `func_802341DC_code_80232008` (68 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 761 -> 295 alone, 295 -> 0 with void callback and constant local.",
+  "families": [
+    "m2c_goto_shared_store_delay_addiu"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 42,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<guard>@IDENT@) != 0\\) \\{\\s*(?P<gdec>(?P=guard) -= 1;\\s*)?if \\((?P<g>@IDENT@) < (?P<lim>0x[0-9A-Fa-f]+|-?\\d+)\\) \\{\\s*goto (?P<lbl>@IDENT@);\\s*\\}\\s*\\}\\s*else \\{\\s*(?P<v>@IDENT@) = (?P=g) - 1;\\s*if \\((?P=g) > 0\\) \\{\\s*(?P=lbl):\\s*(?P=g) = (?P=v);\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "slti (?P<rt>\\$\\w+), (?P<rv>\\$\\w+), {lim}\\nbeqz (?P=rt), [^\\n]+\\naddiu (?P<rd>\\$\\w+), (?P=rv), (?P<step>0x[0-9A-Fa-f]+|-?\\d+)\\nj "
+        }
+      ],
+      "replace": "{lead}if ({guard} != 0) {\n{lead}    {gdec}if ({g} < {lim}) {\n{lead}        {g} += {asm:step};\n{lead}    }\n{lead}} else if ({g} > 0) {\n{lead}    {g} -= 1;\n{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_goto_shared_store_delay_addiu"
+  }
+}
