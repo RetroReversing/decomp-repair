@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "case_repeated_symbol_block_local",
+  "families": [
+    "case_repeated_symbol_block_local",
+    "case_repeated_symbol_block_local_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "description": "A switch case arm (not already wrapped in braces) that passes the same extern char/u8 array symbol more than once with a character-pointer cast, wrapped in `{ const char *__s_<sym> = <sym>; ... }` with the symbol replaced inside the arm. Under KMC GCC 2.7.2 -O2 -fno-expensive-optimizations, passing the extern symbol directly reloads lui/addiu at every call, whereas a block-local pointer puts it in a saved register ($s0) and reuses it across calls. Case: tarzan func_8015CC50_code_8015CC50 (1507 insns, cases 17 and 19): 820 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)case\\s+(?P<val>[^:\\n{]+):[ \\t]*\\n(?P<body>[^}:]*?\\(\\s*(?:const\\s+)?(?:unsigned\\s+char|signed\\s+char|char|u8|s8)\\s*\\*\\s*\\)\\s*(?P<sym>@IDENT@)\\s*[,)][^}:]*?\\(\\s*(?:const\\s+)?(?:unsigned\\s+char|signed\\s+char|char|u8|s8)\\s*\\*\\s*\\)\\s*(?P=sym)\\s*[,)][^}:]*?^[ \\t]*break\\s*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "(?:char|u8|s8) \\[\\]"
+          }
+        },
+        {
+          "asm_matches": "lui (?P<r>\\$s\\d), %hi\\({sym}\\)\\naddiu (?P=r), (?P=r), %lo\\({sym}\\)"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){sym}\\b",
+          "replace": "__s_{sym}"
+        }
+      ],
+      "replace": "{lead}case {val}: {{\n{lead}    const char *__s_{sym} = {sym};\n{body}\n{lead}}}"
+    }
+  ],
+  "children": {
+    "all": "case_repeated_symbol_block_local",
+    "each": {
+      "family": "case_repeated_symbol_block_local_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
