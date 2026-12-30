@@ -60,6 +60,9 @@
 //! Also: the guard `{"helper_like": {"group", "definition"}}`, the function a call names is a `static`/`inline` one of the
 //! file with that parameter list and body, so a site can write the body out where it is called; and `"steady": true` in
 //! `inline_reads`, a value read from a member that nothing between the statement and the last use can have changed.
+//! Also: the guard `{"same_at_reads": {"local": g, "value": g}}`: the value written out at every later read of the local
+//! reads what it read where the local was assigned: no name it reads is changed in between, no call or store to memory
+//! runs in between when it reads memory, and an `f32` local's value computes in `float` (`same_at_reads`).
 //! Also: a site's `"substitute": [{"group" | "region", "match", "replace"}]` rewrites every match of a pattern inside the
 //! text a group captured, or in the rest of the body (`after`, `before`, `block`, `body`), as part of the site's edit: a
 //! local renamed at each of its uses, however many; `"literals": true`, a site whose pattern reads string and character
@@ -347,6 +350,9 @@ pub struct Guard {
     /// `helper_parameter`: `group` names a by-value parameter of this type of the helper the site stands in, which the
     /// helper's body names nowhere outside the site, so the site may take it over.
     pub spare_parameter: Option<String>,
+    /// `same_at_reads`: the value group `others` names would give at every later read of the local `group` names what it
+    /// gave where the local is assigned (`same_at_reads`).
+    pub same_at_reads: bool,
 }
 
 /// `body_before` (the function's body up to the site), `body_through` (up to the site's end) or `body_around` (all of it
@@ -2537,6 +2543,306 @@ fn member_is_steady(part: &View, value: &[char], body: &[char], (from, to): (usi
     })
 }
 
+/// How far what runs before the last of `reads` can lie, for a value written where `from` is and read in `body[from..close]`:
+/// the last read, or the end of a loop (a `for`, `while`, `do`, or a `goto` back) that holds a read and starts after `from`.
+/// A loop that reads nothing and ends before the last read is in that stretch already.
+fn repeated_to(body: &[char], from: usize, close: usize, reads: &[usize]) -> usize {
+    let last = reads.last().copied().unwrap_or(from);
+    // the end of the statement at `at`: the brace that closes its first block, or its `;`
+    let ends = |at: usize| {
+        let (mut braces, mut parens) = (0i64, 0i64);
+        for (i, &c) in body.iter().enumerate().skip(at) {
+            match c {
+                '(' => parens += 1,
+                ')' => parens -= 1,
+                '{' => braces += 1,
+                '}' => {
+                    braces -= 1;
+                    if braces <= 0 {
+                        return i + 1;
+                    }
+                }
+                ';' if braces == 0 && parens == 0 => return i + 1,
+                _ => {}
+            }
+        }
+        body.len()
+    };
+    let mut until = last;
+    for m in finditer(&re(r"\b(for|while|do)\b"), body, from, last) {
+        let (at, word) = (m[0].unwrap(), m[1].unwrap());
+        let mut end = ends(at);
+        if body[at..word] == ['d', 'o'] {
+            end = ends(end);
+        }
+        if reads.iter().any(|&read| (at..end).contains(&read)) {
+            until = until.max(end.min(close));
+        }
+    }
+    // a `goto` back to a label that stands before a read
+    let labels = re(r"(?:^|[;{})\s])([A-Za-z_]\w*)\s*:(?!:)");
+    loop {
+        let grown = finditer(&re(r"\bgoto\s+([A-Za-z_]\w*)"), body, until, close).iter().find_map(|jump| {
+            let name = &body[jump[2].unwrap()..jump[3].unwrap()];
+            let back = finditer(&labels, body, from, last).iter().any(|label| &body[label[2].unwrap()..label[3].unwrap()] == name);
+            back.then(|| jump[1].unwrap()).filter(|&end| end > until)
+        });
+        match grown {
+            Some(end) => until = end,
+            None => return until,
+        }
+    }
+}
+
+/// The names a value reads: not a member's name, a type in a cast, `sizeof` or `M2C_FIELD`.
+fn names_read(value: &[char]) -> Vec<String> {
+    // `(Rec *)`, `(s32)`, and the type operand of `M2C_FIELD`
+    let casts = re(r"\(\s*(?:(?:unsigned|signed|struct|volatile|const)\s+)*(?:[su](?:8|16|32|64)|f32|f64|int|char|short|long|float|double|void|unsigned|signed)\s*\**\s*\)|\(\s*(?:(?:struct|volatile|const)\s+)*[A-Za-z_]\w*\s*\*+\s*\)|,\s*(?:(?:struct|volatile|const)\s+)*[A-Za-z_]\w*\s*\*+\s*(?=,)");
+    let mut left = value.to_vec();
+    for m in casts.find_all(value) {
+        for c in &mut left[m[0].unwrap()..m[1].unwrap()] {
+            *c = ' ';
+        }
+    }
+    re(r"(?<![\w.])(?<!->)[A-Za-z_]\w*")
+        .find_all(&left)
+        .iter()
+        .map(|m| left[m[0].unwrap()..m[1].unwrap()].iter().collect::<String>())
+        .filter(|name| name != "M2C_FIELD" && name != "sizeof")
+        .collect()
+}
+
+/// How the function declares its own `name`, a parameter or a local, as `f32`, `u8 *` or `f32 [3]`. Unlike
+/// `declared_type_text` it only reads a parameter of the signature or a statement that starts with a type: `arg1 * D_800;`
+/// in a body is a product, and here the difference between a local and a global decides.
+fn own_type(clean: &[char], (top, opening, end): (usize, usize, usize), name: &[char]) -> Option<String> {
+    let n: String = escape(name).iter().collect();
+    let kind = r"(?:(?:register|const|volatile|unsigned|signed|struct|union|enum|long)\s+)*(?!(?:return|else|goto|case|extern|static)\b)[A-Za-z_]\w*";
+    let sizes = r"(?P<d>(?:\s*\[[^\];]*\])*)";
+    let parameter = format!(r"[(,]\s*(?P<t>{kind})(?:\s+|\s*(?P<s>\*[\s*]*)){n}{sizes}\s*[,)]");
+    let local = format!(r"(?:^|[;{{}}])\s*(?P<t>{kind})(?:\s+|(?=\*))(?:\**\s*\w+(?:\s*\[[^\];]*\])*(?:\s*=\s*[^;,(){{}}]*)?\s*,\s*)*(?P<s>\**)\s*(?<!\w){n}{sizes}\s*[;,=]");
+    [(slice(clean, top, opening), parameter, 0), (slice(clean, opening, end), local, MULTILINE)].into_iter().find_map(|(text, pattern, flags)| {
+        let p = super::rx(&[&cs(&pattern)], flags);
+        let m = p.search(text, 0)?;
+        let group = |g: &str| p.names.get(g).and_then(|&k| Some(text[m[2 * k]?..m[2 * k + 1]?].iter().collect::<String>())).unwrap_or_default();
+        let mut reads = group("t").split_whitespace().collect::<Vec<_>>().join(" ");
+        for more in ["s", "d"] {
+            let more: String = group(more).split_whitespace().collect();
+            if !more.is_empty() {
+                reads = format!("{reads} {more}");
+            }
+        }
+        Some(reads)
+    })
+}
+
+/// Whether `value` computes in `float`: nothing in it is a `double`, and it casts to `f32` or has a `float` operand. A local
+/// of type `f32` set from anything else converts, which the value written out where the local was read would not.
+fn float_typed(clean: &[char], at: (usize, usize, usize), value: &[char]) -> bool {
+    // a cast of the whole value
+    if re(r"^\(\s*(?:f32|float)\s*\)\s*(?:[A-Za-z_]\w*|\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\))\Z").match_at(value, 0).is_some() {
+        return true;
+    }
+    if re(r"\b(?:f64|double)\b|(?<![\w.])(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?(?![\w.])").search(value, 0).is_some() {
+        return false;
+    }
+    let mut float = re(r"\(\s*(?:f32|float)\s*\**\s*\)|(?<![\w.])(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fF](?!\w)|\b(?:f32|float)\s*\*").search(value, 0).is_some();
+    for name in &names_read(value) {
+        let name = cs(name);
+        match own_type(clean, at, &name).or_else(|| declared_type_text(slice(clean, 0, at.0), &name)) {
+            Some(kind) if kind == "f64" || kind == "double" => return false,
+            Some(kind) if kind.starts_with("f32") || kind.starts_with("float") => float = true,
+            _ => {}
+        }
+    }
+    // a member of a record the file declares: `float` when every declaration of that name is one
+    float || re(r"(?:->|\.)\s*([A-Za-z_]\w*)").find_all(value).iter().any(|m| {
+        let member: String = value[m[2].unwrap()..m[3].unwrap()].iter().collect();
+        let declared = super::rx(&[&cs(&format!(r"(?:^|[;{{])\s*((?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\**)\s*\b{member}\s*(?:\[[^\]]*\]\s*)?;"))], MULTILINE);
+        let found = declared.find_all(clean);
+        !found.is_empty() && found.iter().all(|d| {
+            let kind: String = clean[d[2].unwrap()..d[3].unwrap()].iter().collect();
+            matches!(kind.trim(), "f32" | "float")
+        })
+    })
+}
+
+/// `{"same_at_reads": {"local": g, "value": g}}`: whether `value`, written out at every later read of `local`, reads what
+/// it read where `local` is assigned from it (`site`), and computes in the local's type. Refused when:
+/// - a read is before the site, outside its block, or behind a label something else jumps to;
+/// - a name the value reads is assigned, stepped or has its address taken where it can run between the two;
+/// - the value reads memory (a global, `*p`, a member, an element) and a call or a store to memory can run between.
+/// A `float` local the value reads, assigned once from a value that passes the same test, is followed into that value,
+/// since a rule that writes this one out writes that one out too. One that fails the test stays a local.
+fn same_at_reads(clean: &[char], (top, opening, end): (usize, usize, usize), site: (usize, usize), local: &[char], value: &[char]) -> bool {
+    same_at_reads_below(clean, (top, opening, end), site, local, value, 4)
+}
+
+fn same_at_reads_below(clean: &[char], (top, opening, end): (usize, usize, usize), site: (usize, usize), local: &[char], value: &[char], depth_left: u8) -> bool {
+    let end = end.min(clean.len());
+    let body = &clean[opening..end];
+    if local.is_empty() || value.is_empty() || site.0 < opening || site.1 > end {
+        return false;
+    }
+    let (from, to) = (site.0 - opening, site.1 - opening);
+    let writes = re(r"\+\+|--|(?<![=!<>])(?:<<|>>|[-+*/%|&^])?=(?!=)");
+    let call = re(r"\b(?!(?:if|while|for|switch|return|sizeof|M2C_FIELD|M2C_BITWISE)\b)[A-Za-z_]\w*\s*\(|\)\s*\(\s*\)|\(\s*\*\s*[\w.>-]+\s*\)\s*\(");
+    let reads_memory = re(r"->|\[|\bM2C_FIELD\b|(?:^|[(+\-*/%&|^<>=!~?:,)])\s*\*|[A-Za-z_\])]\s*\.\s*[A-Za-z_]");
+    let n: String = escape(local).iter().collect();
+    let declared = own_type(clean, (top, opening, end), local);
+    let float = declared.as_deref().is_some_and(|t| t == "f32" || t == "float");
+    if writes.search(value, 0).is_some() || call.search(value, 0).is_some() || float && !float_typed(clean, (top, opening, end), value) {
+        return false;
+    }
+    let mut depth = 0i64;
+    let mut close = body.len();
+    for (at, &c) in body.iter().enumerate().skip(to) {
+        match c {
+            '{' => depth += 1,
+            '}' if depth == 0 => {
+                close = at;
+                break;
+            }
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
+    let declaration = super::rx(&[&cs(&format!(r"^[ \t]*(?:(?:register|volatile|const|unsigned|signed|struct)\s+)*[A-Za-z_]\w*[ \t]*\**[ \t]*{n}[ \t]*;"))], MULTILINE);
+    let skip = declaration.search(body, 0).map(|m| m[0].unwrap()..m[1].unwrap());
+    // the reads of this assignment: up to the next one in the same block, and not those an earlier one set
+    let mut reads = vec![];
+    let mut earlier = false;
+    for m in finditer(&word, body, 0, body.len()) {
+        let (a, b) = (m[0].unwrap(), m[1].unwrap());
+        if (from..to).contains(&a) || skip.as_ref().is_some_and(|r| r.contains(&a)) {
+            continue;
+        }
+        let assigns = re(r"^\s*=(?!=)").match_at(&body[b..body.len().min(b + 8)], 0).is_some();
+        if a < to {
+            earlier |= assigns;
+            if assigns || earlier {
+                continue;
+            }
+            return false;
+        }
+        if assigns {
+            let nested = body[to..a].iter().fold(0i64, |d, &c| d + i64::from(c == '{') - i64::from(c == '}'));
+            if a < close && nested > 0 {
+                return false;
+            }
+            break;
+        }
+        if a >= close {
+            return false;
+        }
+        reads.push(b);
+    }
+    let Some(&last) = reads.last() else { return true };
+    // a frame word the target lays beside one whose address is taken is read through that address
+    let frame = re(r"^sp[0-9A-F]+\Z");
+    let framed = re(r"(?<!&)&\s*\(*\s*sp[0-9A-F]+\b(?!\s*->)").search(body, 0).is_some();
+    if framed && frame.match_at(local, 0).is_some() {
+        return false;
+    }
+    if !entered_from_the_top(body, to, last) {
+        return false;
+    }
+    // a loop that starts after the site and reads the local runs what follows the read before it reads again
+    let until = repeated_to(body, to, close, &reads);
+    let repeats = until > last;
+    let between = &body[to..until];
+
+    // the names, and those of the float locals the value is computed from
+    let mut names = names_read(value);
+    let mut memory = reads_memory.search(value, 0).is_some();
+    let mut at = 0;
+    while at < names.len() {
+        let name = cs(&names[at]);
+        let escaped: String = escape(&name).iter().collect();
+        at += 1;
+        let kind = own_type(clean, (top, opening, end), &name);
+        let taken = super::rx(&[&cs(&format!(r"(?<!&)&\s*\(*\s*{escaped}\b(?!\s*->)"))], 0).search(body, 0).is_some();
+        // a global, a local whose address is taken, and an array, which may be passed on
+        if kind.as_deref().is_none_or(|k| k.contains('[')) || taken || framed && frame.match_at(&name, 0).is_some() {
+            memory = true;
+        }
+        if depth_left > 0 && kind.as_deref().is_some_and(|k| k == "f32" || k == "float") {
+            let set = super::rx(&[&cs(&format!(r"(?<![\w.>]){escaped}\s*=(?!=)\s*(?P<e>[^;]*);"))], 0);
+            let found = set.find_all(body);
+            if found.len() == 1 {
+                let k = set.names["e"];
+                let (Some(a), Some(b)) = (found[0][2 * k], found[0][2 * k + 1]) else { return false };
+                let inner = strip(&body[a..b]);
+                let there = (opening + found[0][0].unwrap(), opening + found[0][1].unwrap());
+                if same_at_reads_below(clean, (top, opening, end), there, &name, inner, depth_left - 1) {
+                    memory |= reads_memory.search(inner, 0).is_some();
+                    for more in names_read(inner) {
+                        if !names.contains(&more) {
+                            names.push(more);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for name in &names {
+        let escaped: String = escape(&cs(name)).iter().collect();
+        let changed = format!(r"(?<![\w.>]){escaped}\s*(?:(?:\.\s*\w+|\[[^\];]*\])\s*)*(?:=(?!=)|\+\+|--|(?:<<|>>|[-+*/%|&^])=)|(?:\+\+|--)\s*{escaped}\b");
+        if super::rx(&[&cs(&changed)], 0).search(between, 0).is_some() {
+            return false;
+        }
+    }
+    if !memory {
+        return true;
+    }
+    // what takes the last read runs after it: the call it is an argument of, the store it is the value of
+    let open_at_last = |at: usize| {
+        let mut depth = 0i64;
+        !repeats && between[at..].iter().all(|&c| {
+            depth += i64::from(c == '(') - i64::from(c == ')');
+            depth > 0 || c != ')'
+        }) && depth > 0
+    };
+    let same_statement = |at: usize| !repeats && !between[at..].iter().any(|&c| matches!(c, ';' | '{' | '}'));
+    if finditer(&call, between, 0, between.len()).iter().any(|m| !open_at_last(m[0].unwrap())) {
+        return false;
+    }
+    // nor a call later in the statement of the last read: C lets it run first
+    let rest = body[last..].iter().position(|&c| matches!(c, ';' | '{' | '}')).map_or(body.len(), |at| last + at);
+    if call.search(&body[last..rest], 0).is_some() {
+        return false;
+    }
+    // every store that can run between is to a plain local of this function whose address nobody has; or, for a byte
+    // read through a pointer, puts that byte itself through a byte pointer: the byte read is then what it was
+    let byte = |name: &[char]| own_type(clean, (top, opening, end), name).is_some_and(|k| matches!(k.as_str(), "u8 *" | "s8 *"));
+    let through = re(r"^\*\s*([A-Za-z_]\w*)\Z").match_at(value, 0).is_some_and(|m| byte(&value[m[2].unwrap()..m[3].unwrap()]));
+    let puts_back = |a: usize| {
+        let head = between[..a].iter().rposition(|&c| matches!(c, ';' | '{' | '}')).map_or(0, |at| at + 1);
+        let target = strip(&between[head..a]);
+        let rest = strip(&between[a + 1..between[a..].iter().position(|&c| c == ';').map_or(between.len(), |at| a + at)]);
+        through && between[a] == '=' && rest == local && re(r"^\*\s*[A-Za-z_]\w*\Z").match_at(target, 0).is_some() && byte(strip(&target[1..]))
+    };
+    let plain = re(r"(?:^|[;{}(,:=]|\belse|\bdo|\w\s)\s*(?P<v>(?!(?:else|do|return)\b)[A-Za-z_]\w*)\s*\Z");
+    finditer(&writes, between, 0, between.len()).iter().all(|m| {
+        let (a, b) = (m[0].unwrap(), m[1].unwrap());
+        let stepped = matches!(between[a..b], ['+', '+'] | ['-', '-']);
+        if !stepped && (same_statement(a) || puts_back(a)) {
+            return true;
+        }
+        let target: Option<String> = match plain.search(&between[..a], 0) {
+            Some(hit) => Some(between[..a][hit[2].unwrap()..hit[3].unwrap()].iter().collect()),
+            None if stepped => re(r"^\s*([A-Za-z_]\w*)(?!\w|\s*(?:->|\.|\[))").match_at(&between[b..], 0).map(|t| between[b..][t[2].unwrap()..t[3].unwrap()].iter().collect()),
+            None => None,
+        };
+        target.is_some_and(|target| {
+            let name = cs(&target);
+            let escaped: String = escape(&name).iter().collect();
+            own_type(clean, (top, opening, end), &name).is_some() && super::rx(&[&cs(&format!(r"(?<!&)&\s*\(*\s*{escaped}\b"))], 0).search(body, 0).is_none()
+        })
+    })
+}
+
 /// Whether `body[from..to]` is reached only through its first character: no `case` or `default` in it, and every jump to a
 /// label in it is in it too.
 fn entered_from_the_top(body: &[char], from: usize, to: usize) -> bool {
@@ -3364,6 +3670,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     return p.search(&body, 0).is_some() != near.lacks;
                 }
                 let value = strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[]));
+                if g.same_at_reads {
+                    let read = strip(g.others.first().and_then(|o| group_text(&code_text, &hit, names, o)).unwrap_or(&[]));
+                    return same_at_reads(&part.clean, (top, part.opening, part.end), (start, end), value, read);
+                }
                 if g.unread_round {
                     return set_before_next_read(&part.clean, part.opening, part.end, (start, end), value) && !a_global(&part.clean, (top, part.end), value);
                 }
