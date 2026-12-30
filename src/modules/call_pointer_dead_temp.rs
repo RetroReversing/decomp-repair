@@ -1,6 +1,6 @@
 //! call_pointer_dead_temp.py: an indirect call's function pointer loaded into an integer temp that is dead by then.
-//! `variants` returns `None` where the Python raises (a bare alternative of the call pattern matching a prefix of a longer
-//! name, so `pointers[callee]` is a KeyError): the caller keeps the Python.
+//! Unlike the Python, a call is a whole declared name: its alternation was not grouped, so a longer name that began with a
+//! pointer's (`runHead` beside `run`) raised a KeyError and lost the function every child of this family.
 use super::csource::{blank, find};
 use super::pattern_repairs::{finditer, slice, slice_from};
 use super::reassigned_local_inline::pmatch;
@@ -101,7 +101,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
     }
     let declaration = rxf(&format!(r"\s*(?:const\s+)?{INTEGER}\s+[\w\s,=*]*$"), 0);
     let alternatives: Vec<String> = pointers.iter().map(|(n, _)| st(&escape(n))).collect();
-    let call_rx = rxf(&format!(r"(?<![\w.>&]){}\s*\(", alternatives.join("|")), 0);
+    let call_rx = rxf(&format!(r"(?<![\w.>&])(?:{})\s*\(", alternatives.join("|")), 0);
     let ident = rxf("@ID@", 0);
     let eq_rx = rxf(r"\s*=(?!=)", 0);
     let mut result: Vec<Text> = vec![];
@@ -113,7 +113,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
         if eq_rx.match_at(&clean, callee_end).is_some() {
             continue;
         }
-        let Some((_, (ret, params))) = pointers.iter().find(|(n, _)| *n == callee) else { return None };
+        let Some((_, (ret, params))) = pointers.iter().find(|(n, _)| *n == callee) else { continue };
         let block = block_of(&clean, at, opening);
         let stop = rfind(&clean, ';', block, at);
         let head = (stop.max(rfind(&clean, '{', block, at)).max(rfind(&clean, '}', block, at)) + 1) as usize;
@@ -173,5 +173,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(r) => Some(list(&r, |(f, x)| tuple(&[s(&super::cs(f)), s(x)]))),
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_that_only_begins_like_a_pointer_is_not_its_call() {
+        let source = "extern s32 (*gRun)(s32);\nextern s32 (*gStop)(s32);\nvoid f(void) {\n    s32 kind;\n    kind = 1;\n    gUse(kind);\n    gRunHead(2);\n    gStopAll();\n    gRun(3);\n}\n";
+        let out = variants(&tx(source), &tx("f"), &tx("")).expect("an answer");
+        assert_eq!(out.len(), 1);
+        let child = st(&out[0].1);
+        assert!(child.contains("kind = (s32) gRun;"), "{child}");
+        assert!(child.contains("gRunHead(2);") && child.contains("gStopAll();"), "{child}");
     }
 }
