@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a>(?:(?!^(?P=il)\\})[\\s\\S])*?)^(?P<ai>[ \\t]+)(?P<s>(?!(?:return|goto|break|continue)\\b)[^;{}\\n=]+=(?!=)[^;{}\\n]+;)[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>(?:(?!^(?P=il)\\})[\\s\\S])*?)^[ \\t]+(?P=s)[ \\t]*\\n(?P=il)\\}(?![ \\t]*else\\b)",
+      "match": "^(?P<il>[ \\t]*)if[ \\t]*\\((?P<c>[^\\n]*)\\)[ \\t]*\\{[ \\t]*\\n(?P<a>(?:(?!^(?P=il)\\}|\\b(?:goto|return|continue|break)\\b)[\\s\\S])*?)^(?P<ai>[ \\t]+)(?P<s>(?!(?:return|goto|break|continue)\\b)[^;{}\\n=]+=(?!=)[^;{}\\n]+;)[ \\t]*\\n(?P=il)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b>(?:(?!^(?P=il)\\}|\\b(?:goto|return|continue|break)\\b)[\\s\\S])*?)^[ \\t]+(?P=s)[ \\t]*\\n(?P=il)\\}(?![ \\t]*else\\b)",
       "replace": "{il}if ({c}) {\n{a}{il}} else {\n{b}{il}}\n{il}{s}"
     },
     {

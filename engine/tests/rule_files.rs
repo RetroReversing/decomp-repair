@@ -2828,7 +2828,7 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
     assert!(made("call_missing_live_a0_argument", calls, asm).is_empty());
     assert!(!made("call_missing_live_a0_argument", &calls.replace("f(void)", "f(s32 arg0)"), asm).is_empty());
     // the parameter is read again after the call whose result was written over it
-    let dead = "void f(s32 arg0) {\n    s32 temp_v0;\n\n    if (x) {\n        temp_v0 = g(1);\n        h(temp_v0);\n    }\n}\n";
+    let dead = "void f(s32 arg0) {\n    s32 temp_v0;\n\n    k(arg0);\n    if (x) {\n        temp_v0 = g(1);\n        h(temp_v0);\n    }\n}\n";
     for id in ["call_result_in_dead_parameter_once_block", "call_result_in_dead_parameter_once_block_first"] {
         pair(id, dead, &dead.replace("h(temp_v0);", "h(temp_v0, arg0);"), "");
     }
@@ -2845,6 +2845,24 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
     // a call passes the float's bits as a word: an f32 parameter would convert them
     let zero = "void g(void *, s32);\nvoid f(void) {\n    g(p, 0);\n}\n";
     pair("prototype_int_parameter_float_zero_mfc1", zero, &zero.replace("g(p, 0);", "g(p, 0);\n    g(p, 0x3F800000);"), "mtc1 $zero, $f20\nmfc1 $a1, $f20\njal g\nnop\n");
+    // a `} else if` chain: the earlier arm's path would lose the call
+    pair(
+        "m2c_branch_arg_call_into_arms",
+        "void f(void) {\n    if (c) {\n        v = 1;\n    } else {\n        v = 2;\n    }\n    g(3, v);\n}\n",
+        "void f(void) {\n    if (d) {\n        h();\n    } else if (c) {\n        v = 1;\n    } else {\n        v = 2;\n    }\n    g(3, v);\n}\n",
+        "jal g\n",
+    );
+    // a global factor is a constant the draft must not write
+    let mul = "void f(f32 arg0, f32 arg1) {\n    f32 a;\n    f32 b;\n\n    a = x * y;\n    b = arg1 * a;\n    g(b);\n}\n";
+    pair("float_mul_inplace_param", mul, &mul.replace("arg1 * a", "D_8000088C * a"), "mul.s $f0, $f2, $f4\n");
+    // the store follows the call in the target
+    let store = "void f(void) {\n    g();\n    D_80000001 = var_s0;\n}\n";
+    let id = "local_store_hoist_over_call";
+    assert!(!made(id, store, "lui $v0, %hi(D_80000001)\nsw $s0, %lo(D_80000001)($v0)\njal g\nnop\n").is_empty());
+    assert!(made(id, store, "jal g\nnop\nj .L1\nsw $s0, %lo(D_80000001)($v0)\n").is_empty());
+    // the path round the arm returns the local
+    let skipped = "s32 f(void) {\n    s32 v;\n\n    v = 2;\n    if (c) {\n        goto block_1;\n    }\n    k();\nblock_1:\n    g(v);\n    return 0;\n}\n";
+    pair("skipped_arm_constant_into_taken_arm", skipped, &skipped.replace("return 0;", "return v;"), "beqz $v0, .L1\naddiu $v1, $zero, 2\n");
     // one call a child
     let two = "void f(void) {\n    g(1);\n    g(1);\n}\n";
     let got = made("call_argument_target_zero", two, "jal g\nmove $a0, $zero\njal g\nli $a0, 1\n");

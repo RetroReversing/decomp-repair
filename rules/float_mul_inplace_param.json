@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "float_mul_inplace_param",
-  "description": "Fold a two-temporary float multiply (`t1 = expr; t2 = dst * t1; ... t2 ...`) into an in-place compound assignment (`dst *= expr; ... dst ...`). Under IDO -O2, staging the product in two temporaries allocates the second float parameter (`arg2`) into `$f12` and the first (`arg1`) into `$f14`, while updating `arg1` in place keeps `$a1 -> $f12`, `$a2 -> $f14`, and overwrites `$f12` in `mul.s $f12, $f12, $f6`. Found while matching `aero-fighters-assaul/func_8029E530` under `ido-7.1 -O2` (25 -> 0). Also a product stored to a global that the next statement reads back (`G = expr * dst; x += G;`, `dst` not named again) as `dst *= expr; G = dst; x += dst;`: under KMC GCC 2.7.2 -O2 the float parameter then keeps the product's register (`mtc1 $a1, $f2` ... `mul.s $f2, $f2, $f0`), where the global's read-back leaves the parameter in `$f0`. Found while matching `cal-speed/advanceEntry` under `gcc-2.7.2-kmc -O2` (15 -> 0).",
+  "description": "Fold a two-temporary float multiply (`t1 = expr; t2 = dst * t1; ... t2 ...`) into an in-place compound assignment (`dst *= expr; ... dst ...`). Under IDO -O2, staging the product in two temporaries allocates the second float parameter (`arg2`) into `$f12` and the first (`arg1`) into `$f14`, while updating `arg1` in place keeps `$a1 -> $f12`, `$a2 -> $f14`, and overwrites `$f12` in `mul.s $f12, $f12, $f6`. Found while matching `aero-fighters-assaul/func_8029E530` under `ido-7.1 -O2` (25 -> 0). Also a product stored to a global that the next statement reads back (`G = expr * dst; x += G;`, `dst` not named again) as `dst *= expr; G = dst; x += dst;`: under KMC GCC 2.7.2 -O2 the float parameter then keeps the product's register (`mtc1 $a1, $f2` ... `mul.s $f2, $f2, $f0`), where the global's read-back leaves the parameter in `$f0`. Found while matching `cal-speed/advanceEntry` under `gcc-2.7.2-kmc -O2` (15 -> 0). Never for a global (a pool constant would be written), and only where neither the factor nor the temporaries are read later.",
   "families": [
     "float_mul_inplace_param",
     "float_mul_inplace_param_one"
@@ -19,7 +19,7 @@
   ],
   "sites": [
     {
-      "match": "(?m)^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}\n]+?)\\s*;\\s*\\n[ \\t]*(?P<t2>@IDENT@)\\s*=\\s*(?P<dst>@IDENT@)\\s*\\*\\s*(?P=t1)\\s*;\\s*\\n(?P<use_pre>[ \\t]*[^;{}\n]*?)\\b(?P=t2)\\b(?P<use_post>[^;{}\n]*;)",
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}\n]+?)\\s*;\\s*\\n[ \\t]*(?P<t2>@IDENT@)\\s*=\\s*(?P<dst>(?!D_[0-9A-F]|g[A-Z])@IDENT@)\\s*\\*\\s*(?P=t1)\\s*;\\s*\\n(?P<use_pre>[ \\t]*[^;{}\n]*?)\\b(?P=t2)\\b(?P<use_post>[^;{}\n]*;)",
       "where": [
         {
           "group_differs": {
@@ -38,12 +38,21 @@
               "t1"
             ]
           }
+        },
+        {
+          "never_read_after": "dst"
+        },
+        {
+          "never_read_after": "t1"
+        },
+        {
+          "never_read_after": "t2"
         }
       ],
       "replace": "{lead}{dst} *= {rhs:strip};\n{use_pre}{dst}{use_post}"
     },
     {
-      "match": "(?m)^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}\n]+?)\\s*;\\s*\\n[ \\t]*(?P<t2>@IDENT@)\\s*=\\s*(?P=t1)\\s*\\*\\s*(?P<dst>@IDENT@)\\s*;\\s*\\n(?P<use_pre>[ \\t]*[^;{}\n]*?)\\b(?P=t2)\\b(?P<use_post>[^;{}\n]*;)",
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<t1>@IDENT@)\\s*=\\s*(?P<rhs>[^;{}\n]+?)\\s*;\\s*\\n[ \\t]*(?P<t2>@IDENT@)\\s*=\\s*(?P=t1)\\s*\\*\\s*(?P<dst>(?!D_[0-9A-F]|g[A-Z])@IDENT@)\\s*;\\s*\\n(?P<use_pre>[ \\t]*[^;{}\n]*?)\\b(?P=t2)\\b(?P<use_post>[^;{}\n]*;)",
       "where": [
         {
           "group_differs": {
@@ -62,12 +71,21 @@
               "t1"
             ]
           }
+        },
+        {
+          "never_read_after": "dst"
+        },
+        {
+          "never_read_after": "t1"
+        },
+        {
+          "never_read_after": "t2"
         }
       ],
       "replace": "{lead}{dst} *= {rhs:strip};\n{use_pre}{dst}{use_post}"
     },
     {
-      "match": "(?m)^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<rhs>@IDENT@(?:\\s*(?:->|\\.)\\s*@IDENT@)?(?:\\s*(?:->|\\.)\\s*@IDENT@)?)\\s*\\*\\s*(?P<dst>@IDENT@)\\s*;[ \\t]*\\n(?P<use_pre>[ \\t]*[^;{}\\n]*?)\\b(?P=g)\\b(?P<use_post>[^;{}\\n]*;)(?![\\s\\S]*\\b(?P=dst)\\b)",
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<rhs>@IDENT@(?:\\s*(?:->|\\.)\\s*@IDENT@)?(?:\\s*(?:->|\\.)\\s*@IDENT@)?)\\s*\\*\\s*(?P<dst>(?!D_[0-9A-F]|g[A-Z])@IDENT@)\\s*;[ \\t]*\\n(?P<use_pre>[ \\t]*[^;{}\\n]*?)\\b(?P=g)\\b(?P<use_post>[^;{}\\n]*;)(?![\\s\\S]*\\b(?P=dst)\\b)",
       "where": [
         {
           "group_differs": {
@@ -85,12 +103,18 @@
               "rhs"
             ]
           }
+        },
+        {
+          "never_read_after": "dst"
+        },
+        {
+          "never_read_after": "g"
         }
       ],
       "replace": "{lead}{dst} *= {rhs:strip};\n{lead}{g} = {dst};\n{use_pre}{dst}{use_post}"
     },
     {
-      "match": "(?m)^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<dst>@IDENT@)\\s*\\*\\s*(?P<rhs>@IDENT@(?:\\s*(?:->|\\.)\\s*@IDENT@)?(?:\\s*(?:->|\\.)\\s*@IDENT@)?)\\s*;[ \\t]*\\n(?P<use_pre>[ \\t]*[^;{}\\n]*?)\\b(?P=g)\\b(?P<use_post>[^;{}\\n]*;)(?![\\s\\S]*\\b(?P=dst)\\b)",
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<dst>(?!D_[0-9A-F]|g[A-Z])@IDENT@)\\s*\\*\\s*(?P<rhs>@IDENT@(?:\\s*(?:->|\\.)\\s*@IDENT@)?(?:\\s*(?:->|\\.)\\s*@IDENT@)?)\\s*;[ \\t]*\\n(?P<use_pre>[ \\t]*[^;{}\\n]*?)\\b(?P=g)\\b(?P<use_post>[^;{}\\n]*;)(?![\\s\\S]*\\b(?P=dst)\\b)",
       "where": [
         {
           "group_differs": {
@@ -108,6 +132,12 @@
               "rhs"
             ]
           }
+        },
+        {
+          "never_read_after": "dst"
+        },
+        {
+          "never_read_after": "g"
         }
       ],
       "replace": "{lead}{dst} *= {rhs:strip};\n{lead}{g} = {dst};\n{use_pre}{dst}{use_post}"
