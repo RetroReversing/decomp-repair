@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "pointer_global_sub_split",
+  "description": "A pointer local initialised or assigned one step or record back from a global pointer, `T *p = G - K;` or `p = G - K;`, split into `T *p = G; p -= K;` (or `p = G; p -= K;`) when the target loads `G`, subtracts in place (`addiu $r, $r, -...`), and then reads a non-negative field offset off `$r` instead of folding the offset minus `K` into the load (`lw $v1, -8($v0)`). In GCC 2.7.2 KMC `-O2`, splitting prevents CSE/combine from folding the subtraction into the first field load and keeps the hoisted mask in the preceding branch's delay slot. Tested on tarzan `func_801D24FC` (249 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 4600 -> 3975 on `best.c` (`var_a0_2 = playerEventSource - 0x1C;`), 1165 -> 820 on `cand3.c`, and 485 -> 0 on the near-match with `EventEntry *ev = playerEventSource - 1;`.",
+  "families": [
+    "pointer_global_sub_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)[ \\t]*-[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "(?i)lui\\s+(?P<r>\\$\\w+),\\s*%hi\\({sym}\\)\\s*\\n\\s*lw\\s+(?P=r),\\s*%lo\\({sym}\\)\\((?P=r)\\)\\s*\\n\\s*addiu\\s+(?P=r),\\s*(?P=r),\\s*-(?:0x[0-9a-f]+|\\d+)\\s*\\n\\s*l(?:w|hu?|bu?)\\s+\\$\\w+,\\s*(?:0x[0-9a-f]+|\\d+)\\((?P=r)\\)"
+        }
+      ],
+      "replace": "{lead}{type} *{p} = {sym};\n{lead}{p} -= {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<sym>@IDENT@)[ \\t]*-[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "(?i)lui\\s+(?P<r>\\$\\w+),\\s*%hi\\({sym}\\)\\s*\\n\\s*lw\\s+(?P=r),\\s*%lo\\({sym}\\)\\((?P=r)\\)\\s*\\n\\s*addiu\\s+(?P=r),\\s*(?P=r),\\s*-(?:0x[0-9a-f]+|\\d+)\\s*\\n\\s*l(?:w|hu?|bu?)\\s+\\$\\w+,\\s*(?:0x[0-9a-f]+|\\d+)\\((?P=r)\\)"
+        }
+      ],
+      "replace": "{lead}{p} = {sym};\n{lead}{p} -= {k};"
+    }
+  ],
+  "children": {
+    "all": "pointer_global_sub_split"
+  }
+}
