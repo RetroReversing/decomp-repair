@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "fn_ptr_call_unset_arguments_dropped",
+  "description": "A call through a global function pointer given locals that only happen to sit in `$a0`..`$a3`: `if (mode != 0xD) { .. prevMode = mode; playerMode = target; D_CALLBACK(mode, target); }`, where the two were put in those registers long before, for their own uses. m2c passes on every argument register set on some path. Taken only where the call's own block (from the last label or branch to the `jalr` and its slot) reads the pointer and writes none of `$a0`..`$a3`; the pointer's declaration loses its parameter list. Case: a 132-instruction N64 player state update (KMC GCC 2.7.2 -O2 -mips3): 330 -> 135, then 0 with the compare's assignment (kmc_masked_cmp_assign_in_condition).",
+  "families": [
+    "fn_ptr_call_unset_arguments_dropped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)\\((?:\\([\\w ]+\\**\\) *)?@IDENT@(?:, (?:\\([\\w ]+\\**\\) *)?@IDENT@)?(?:, (?:\\([\\w ]+\\**\\) *)?@IDENT@)?\\);",
+      "where": [
+        {
+          "asm_matches": "(?:^\\.L\\w+:|^(?:b[a-z0-9]*|j|jal|jalr) [^\\n]*\\n[^\\n]*)\\n(?:(?!^(?:\\.L|[bj]|(?:lw|lh|lhu|lb|lbu|lwu|lwl|lwr|ld|lui|li|la|move|addu|addiu|daddu|daddiu|subu|and|andi|or|ori|xor|xori|nor|sll|srl|sra|sllv|srlv|srav|slt|sltu|slti|sltiu|mflo|mfhi|mfc1|negu|not) \\$a[0-3],))[^\\x00])*?^lw (?P<reg>\\$\\w+), %lo\\({f}\\)\\(\\$\\w+\\)\\n(?:(?!^(?:\\.L|[bj]|(?:lw|lh|lhu|lb|lbu|lwu|lwl|lwr|ld|lui|li|la|move|addu|addiu|daddu|daddiu|subu|and|andi|or|ori|xor|xori|nor|sll|srl|sra|sllv|srlv|srav|slt|sltu|slti|sltiu|mflo|mfhi|mfc1|negu|not) \\$a[0-3],))[^\\x00])*?^jalr (?P=reg)\\n(?!(?:lw|lh|lhu|lb|lbu|lwu|lwl|lwr|ld|lui|li|la|move|addu|addiu|daddu|daddiu|subu|and|andi|or|ori|xor|xori|nor|sll|srl|sra|sllv|srlv|srav|slt|sltu|slti|sltiu|mflo|mfhi|mfc1|negu|not) \\$a[0-3],)"
+        }
+      ],
+      "replace": "{lead}{f}();"
+    },
+    {
+      "in": "declarations",
+      "match": "^(?P<head>[ \\t]*extern[ \\t][^\\n;(){}]*\\(\\*@SAME:f@\\))[ \\t]*\\([^()\\n]*[^()\\n \\t][^()\\n]*\\)(?P<tail>[ \\t]*;)",
+      "replace": "{head}(){tail}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "fn_ptr_call_unset_arguments_dropped"
+  }
+}
