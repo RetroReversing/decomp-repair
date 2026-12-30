@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "zeros_through_constant_local",
+  "description": "A local given a non-zero constant and two locals zeroed beside it, `r = 0xFF; g = 0; a = 0;` (the colour of a vertex written in a loop), with the zeros passed through the first local: `r = 0; g = r; a = r; r = 0xFF;`. GCC 2.7.2 then forgets that the local still holds the constant from the vertex before and sets it again; the repeated `li` keeps the constant inside the loop, holds the stores before it in place through both schedulers and is deleted at the very end. For a target that loads the constant inside the loop where ours has it before the loop, or in another register with a neighbouring `li` a few stores too early.",
+  "families": ["zeros_through_constant_local", "zeros_through_constant_local_one"],
+  "archs": ["mips"],
+  "order": 720,
+  "gate": [{"asm_has": ["sb", "sh", "sw"]}],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<value>0[xX][0-9a-fA-F]*[1-9a-fA-F][0-9a-fA-F]*|[1-9][0-9]*)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<first>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*(?P<second>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {"declared_type": {"group": "var", "kind": "integer"}},
+        {"declared_type": {"group": "first", "kind": "integer"}},
+        {"declared_type": {"group": "second", "kind": "integer"}},
+        {"group_differs": {"group": "var", "from": ["first", "second"]}}
+      ],
+      "replace": "{lead}{var} = 0;\n{lead}{first} = {var};\n{lead}{second} = {var};\n{lead}{var} = {value};"
+    }
+  ],
+  "children": {
+    "all": "zeros_through_constant_local",
+    "each": {"family": "zeros_through_constant_local_one", "when_sites_over": 1, "max": 6}
+  }
+}
