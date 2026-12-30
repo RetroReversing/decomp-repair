@@ -68,7 +68,7 @@ pub(super) fn reached_by_address(region: &[char], name: &[char]) -> bool {
         n.strip_prefix("sp").and_then(|h| usize::from_str_radix(h, 16).ok())
     };
     let Some(at) = slot(name) else { return false };
-    re(r"(?&)\s*(sp[0-9A-Fa-f]+)\b").find_all(region).iter().any(|m| slot(group(region, m, 1)).is_some_and(|below| below <= at))
+    re(r"(?&)\s*(sp[0-9A-Fa-f]+)\b").find_all(region).iter().any(|m| slot(group(region, m, 1)).is_some_and(|below| below <= at && at - below <= 0x40))
 }
 
 fn drop_local(source: &[char], part: &View, mirror: &[char], declaration: (usize, usize), types: &Types) -> Option<Text> {
