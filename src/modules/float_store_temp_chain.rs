@@ -67,6 +67,22 @@ fn float_params(head: &[char]) -> Vec<String> {
     finditer(&p, head, 0, head.len()).iter().map(|m| s(group(head, m, 1))).collect()
 }
 
+/// The type word the source declares the member, array or pointer a store's left side ends in, if it declares it.
+fn destination(lhs: &str, source: &str) -> Vec<String> {
+    let cast = cs(lhs);
+    if let Some(m) = re(r"(?:\*\s*\(|M2C_FIELD\s*\([^,]*,)\s*([A-Za-z_]\w*)\s*\*").search(&cast, 0) {
+        return vec![s(group(&cast, &m, 1))];
+    }
+    // the last member, else the array or pointer written through
+    let named = re(r"(?:->|\.)\s*([A-Za-z_]\w*)\)*\s*(?:\[[^\]]*\])?\s*$");
+    let based = re(r"^[\s*(]*([A-Za-z_]\w*)");
+    let Some(m) = named.search(&cast, 0).or_else(|| based.search(&cast, 0)) else { return vec![] };
+    let name = s(group(&cast, &m, 1));
+    let text = cs(source);
+    let declared = re(&format!(r"\b([A-Za-z_]\w*)[\s*]+(?:[A-Za-z_]\w*\s*,[\s*]*)*{name}\s*(?:\[[^\]]*\]\s*)?[;,)]"));
+    finditer(&declared, &text, 0, text.len()).iter().map(|m| s(group(&text, m, 1))).collect()
+}
+
 fn reads_float(rhs: &str, floats: &[String]) -> bool {
     let lit = re(r"(?:\b\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fF]?");
     let rc = cs(rhs);
@@ -113,6 +129,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if lhs.contains("f32") || lhs.contains("f64") || lhs.contains("float") || lhs.contains("double") {
             continue;
         }
+        // nor is a member or array the source declares float, and an unsigned word converts otherwise
+        if destination(lhs.trim(), &s(source)).iter().any(|t| matches!(t.as_str(), "f32" | "f64" | "float" | "double" | "u32")) {
+            continue;
+        }
         if !reads_float(&rhs, &floats) {
             continue;
         }
@@ -130,7 +150,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     }
     // Where the declaration goes: after the opening brace's line.
     let mut out = vec![];
-    for ty in ["s32", "s16"] {
+    // a halfword local cuts what a wider place would keep
+    let narrow = hits.iter().all(|h| {
+        let kinds = destination(&h.3, &s(source));
+        !kinds.is_empty() && kinds.iter().all(|t| matches!(t.as_str(), "s8" | "u8" | "s16" | "u16" | "char" | "short"))
+    });
+    for ty in ["s32", "s16"].into_iter().filter(|&ty| ty == "s32" || narrow) {
         let mut child = body_s.chars().collect::<Vec<char>>();
         for (a, b, indent, lhs, rhs) in hits.iter().rev() {
             let new = format!("{indent}{temp} = {rhs};\n{indent}{lhs} = {temp};");
@@ -207,5 +232,12 @@ mod tests {
         let out = run("void f(f32 a, s16 *p) {\n    s32 conv;\n    p[0] = a * 2.0;\n    p[1] = a;\n    conv = 1;\n}\n");
         assert!(out[0].contains("s32 conv2;"));
         assert!(out[0].contains("conv2 = a;\n    p[1] = conv2;"));
+    }
+
+    #[test]
+    fn a_float_member_gets_no_integer_local() {
+        let body = |k: &str| format!("typedef struct {{ {k} a; {k} b; }} R;\nvoid f(R *p, f32 x) {{\n    p->a = x;\n    p->b = x;\n}}\n");
+        let made = |k: &str| variants(&cs(&body(k)), &cs("f")).len();
+        assert_eq!((made("f32"), made("s32"), made("s16")), (0, 1, 2));
     }
 }

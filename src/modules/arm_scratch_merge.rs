@@ -78,11 +78,30 @@ fn arm_blocks(part: &View) -> Vec<(usize, usize)> {
 
 fn word(name: &str) -> crate::pyre::Regex { re(&format!(r"(?<![\w.>]){name}\b")) }
 
+/// Whether `a` can hold `b` as well: between `b`'s first and last use, `a` is only given a value computed from `b`,
+/// after which `b` is not read again on that path.
+fn holds(part: &View, blocks: &[(usize, usize)], b: &str, a: &str, first: usize, last: usize) -> bool {
+    let clean = &part.clean;
+    word(a).find_all(sl(clean, first, last)).iter().map(|m| first + span(m, 0).0).all(|at| {
+        let Some(stop) = find_ch(clean, ';', at, clean.len()) else { return false };
+        let statement = sl(clean, at, stop);
+        let Some(set) = re(&format!(r"{a}\s*=(?!=)")).match_at(statement, 0) else { return false };
+        if word(a).search(&statement[span(&set, 0).1..], 0).is_some() {
+            return false;
+        }
+        let end = innermost_block(blocks, at, at).map_or(part.end, |x| x.1);
+        word(b).search(sl(clean, stop, end), 0).is_none()
+    })
+}
+
 fn merge_pairs(part: &View) -> Vec<(String, String)> {
     let decls = declarations(part);
     let blocks = arm_blocks(part);
     let clean = &part.clean;
     let mut pairs = vec![];
+    // the stretches each local already holds another in
+    let mut taken: Vec<(String, usize, usize)> = vec![];
+    let free = |taken: &[(String, usize, usize)], a: &str, first: usize, last: usize| !taken.iter().any(|t| t.0 == a && t.1 <= last && first <= t.2);
     for (b, (_d0, d1, kind)) in &decls {
         if !NARROW.contains(&kind.as_str()) || !locals_ok(part, &[b]) { continue; }
         let tail = sl(clean, *d1, part.end).to_vec();
@@ -98,7 +117,10 @@ fn merge_pairs(part: &View) -> Vec<(String, String)> {
         if let Some((h, r)) = &head {
             let h1 = st(grp(r, h, 1).unwrap());
             if h1 != *b && get(&decls, &h1).is_some() && locals_ok(part, &[&h1]) && word(b).search(grp(r, h, 2).unwrap(), 0).is_some() {
-                pairs.push((b.clone(), h1));
+                if holds(part, &blocks, b, &h1, first, last) && free(&taken, &h1, first, last) {
+                    taken.push((h1.clone(), first, last));
+                    pairs.push((b.clone(), h1));
+                }
                 continue;
             }
         }
@@ -109,7 +131,10 @@ fn merge_pairs(part: &View) -> Vec<(String, String)> {
             let seg = sl(clean, start, stop);
             if let Some(a) = re(&format!(r"\s*({IDENT})\s*=(?!=)")).match_at(seg, 0) {
                 let a1 = st(grp(seg, &a, 1).unwrap());
-                if a1 != *b && get(&decls, &a1).is_some() && locals_ok(part, &[&a1]) && word(&a1).search(sl(clean, block.0, start), 0).is_none() {
+                if a1 != *b && get(&decls, &a1).is_some() && locals_ok(part, &[&a1]) && word(&a1).search(sl(clean, block.0, start), 0).is_none()
+                    && word(&a1).search(&seg[span(&a, 0).1..], 0).is_none() && free(&taken, &a1, first, last)
+                {
+                    taken.push((a1.clone(), first, last));
                     pairs.push((b.clone(), a1));
                 }
             }
@@ -227,5 +252,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "arm_scratch_merge.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_values_live_at_once_stay_two_locals() {
+        let made = |s: &str| variants(&cs(s), &cs("f")).into_iter().filter(|c| c.0 == "scratch_merge").map(|c| c.1.iter().collect::<String>()).collect::<Vec<_>>();
+        let both = "void f(s16 *p) {\n    s16 a;\n    s16 b;\n    s32 r;\n    a = p[0];\n    b = p[1];\n    r = a - b;\n    g(r);\n}\n";
+        assert!(made(both).iter().all(|c| !c.contains("r - r")), "{:?}", made(both));
+        let one = "void f(s16 *p) {\n    s16 a;\n    s32 r;\n    a = p[0];\n    r = a + 1;\n    g(r);\n}\n";
+        assert!(made(one).iter().any(|c| c.contains("r = p[0];")), "{:?}", made(one));
     }
 }

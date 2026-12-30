@@ -10,7 +10,7 @@ type Text = Vec<char>;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "trailing_argument_and_feeder_drop",
     families: &["trailing_argument_and_feeder_drop"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 231,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -20,7 +20,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "trailing_argument_and_feeder_drop";
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let end = part.end.min(part.clean.len());
     let head = &part.clean[..part.opening];
@@ -31,6 +31,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let calls = re(&format!(r"(?<![\w.>]){callee}\s*\([^;\n]*, ([A-Za-z_]\w*)\);")).find_all(body);
         let [call] = &calls[..] else { continue };
         let fed: String = body[call[2].unwrap()..call[3].unwrap()].iter().collect();
+        // the listing sets no register for it: a stacked argument, or no listing, shows nothing either way
+        let position = head[proto[4].unwrap()..proto[5].unwrap()].iter().filter(|&&c| c == ',').count() + 1;
+        let listed = super::call_arity_from_registers::calls(asm);
+        let mut sites = listed.iter().filter(|c| c.0 == callee).peekable();
+        if position > 3 || sites.peek().is_none() || sites.any(|c| c.1[position].is_some()) {
+            continue;
+        }
         let mut child = source.to_vec();
         child.splice(part.opening + call[2].unwrap() - 2..part.opening + call[3].unwrap(), std::iter::empty());
         // the prototype's last parameter
@@ -45,7 +52,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let declaration = re_m(&format!(r"^[ \t]*[A-Za-z_]\w*(?: \*)?\s*\*?{local};[ \t]*\n")).search(&inner, 0);
             let mentions = re(&format!(r"(?<![\w.>]){local}\b")).find_all(&inner).len();
             let Some(declaration) = declaration else { continue };
-            if mentions != writes.len() + 1 {
+            // a write that calls or steps something does more than feed the local
+            let works = re(r"\w\s*\(|\+\+|--");
+            if mentions != writes.len() + 1 || writes.iter().any(|w| works.search(&inner[w[2].unwrap()..w[3].unwrap()], 0).is_some()) {
                 continue;
             }
             let mut edits: Vec<(usize, usize)> = writes.iter().map(|w| (w[0].unwrap(), w[1].unwrap())).collect();
@@ -68,7 +77,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "trailing_argument_and_feeder_drop.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "trailing_argument_and_feeder_drop.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &if a.len() > 2 { text(a[2]) } else { vec![] }), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
     }
 }
@@ -79,7 +88,7 @@ mod tests {
 
     #[test]
     fn the_argument_and_its_feeders_go() {
-        let out = variants(&cs("s16 g(s32, u16 *);\nvoid f(void) {\n    u16 *q;\n    u16 *t;\n\n    t = x;\n    q = t;\n    y = g(i, q);\n}\n"), &cs("f"));
+        let out = variants(&cs("s16 g(s32, u16 *);\nvoid f(void) {\n    u16 *q;\n    u16 *t;\n\n    t = x;\n    q = t;\n    y = g(i, q);\n}\n"), &cs("f"), &cs("jal g\nnop\n"));
         assert_eq!(out[0].1.iter().collect::<String>(), "s16 g(s32);\nvoid f(void) {\n\n    y = g(i);\n}\n");
     }
 }

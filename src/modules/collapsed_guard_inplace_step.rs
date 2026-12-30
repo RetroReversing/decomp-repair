@@ -51,6 +51,14 @@ fn step(source: &[char], part: &View, m: &[Option<usize>]) -> Option<Vec<Edit>> 
     let clean = &part.clean;
     let (tt, v) = (group(clean, m, 1), group(clean, m, 2));
     if tt == v { return None }
+    // stepping a global or a place in place stores to it: both are locals or parameters whose address is not taken
+    for name in [t(tt), t(v)] {
+        let declared = re(&format!(r"(?:[(,]\s*|[;{{}}]\s*)(?!(?:return|goto|else|extern)\b)(?:[A-Za-z_]\w*[\s*]+)+{name}\s*[,);=\[]"));
+        let from = clean[..part.opening].iter().rposition(|&c| c == ';' || c == '}').unwrap_or(0);
+        if declared.search(&clean[from..part.end.min(clean.len())], 0).is_none() || re(&format!(r"(?<![\w)\]])\s*(?&)\s*{name}\b")).search(&clean[part.opening..part.end.min(clean.len())], 0).is_some() {
+            return None;
+        }
+    }
     let (ms, me) = (m[0].unwrap(), m[1].unwrap());
     let after = &clean[me..part.end.min(clean.len())];
     let (ts, vs) = (t(tt), t(v));
@@ -111,5 +119,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "collapsed_guard_inplace_step.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, x)| tuple(&[s(f), s(x)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_global_is_not_stepped_in_place() {
+        let body = |v: &str, d: &str| format!("extern s32 D_1;\ns32 f(s32 a) {{\n{d}    s32 t;\n    t = {v} + 0x2C;\n    if (a != 0) {{\n        return g(t);\n    }}\n    return 0;\n}}\n");
+        let made = |s: String| inplace(&s.chars().collect::<Vec<_>>(), &['f']).len();
+        assert_eq!(made(body("D_1", "")), 0);
+        assert_eq!(made(body("u", "    s32 u;\n")), 1);
     }
 }

@@ -33,6 +33,11 @@ fn type_of(clean: &[char], lhs: &[char]) -> Text {
     }
 }
 
+/// Whether a declaration above or in the function gives `name` a float type, as a value or a function's result.
+fn declared_float(clean: &[char], name: &str) -> bool {
+    re(&format!(r"\b(?:f32|f64|float|double)\s+(?:[A-Za-z_]\w*\s*(?:\[[^\]]*\])?\s*,\s*)*{name}\b")).search(clean, 0).is_some()
+}
+
 /// The code with every `M2C_FIELD(p, T *, k)` read as one name of the same length: a member read is no call, and its
 /// commas and parentheses are not the statement's.
 fn members_as_names(clean: &[char]) -> Text {
@@ -91,7 +96,19 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let start = open_at + 1 + a + lead;
             let stop = start + argument.len();
             let (ls, le) = span(&hit, 2);
-            let kind = type_of(clean, slice(clean, ls, le));
+            // the local takes the argument and then the result: neither may be a float, which it would cut
+            let mut kind = type_of(clean, slice(clean, ls, le));
+            let names: Vec<String> = re(IDENT).find_all(argument).iter().map(|m| grp(argument, m, 0).unwrap().iter().collect()).collect();
+            let callee: String = grp(expression, &callees[0], 1).unwrap().iter().collect();
+            let target: String = re(IDENT).match_at(slice(clean, ls, le), 0).map(|m| slice(clean, ls, le)[..m[1].unwrap()].iter().collect()).unwrap_or_default();
+            if re(r"\b(?:f32|f64|float|double)\b|\d\.\d*|(?<![\w.])\.\d").search(slice(&part.clean, start, stop), 0).is_some()
+                || names.iter().chain([&callee, &target]).any(|n| declared_float(&part.clean, n))
+            {
+                continue;
+            }
+            if !["int", "long", "s32", "u32", "signed int", "unsigned int", "signed long", "unsigned long"].contains(&kind.iter().collect::<String>().as_str()) {
+                kind = cs("s32");
+            }
             let indent = grp(clean, &hit, 1).unwrap().to_vec();
             let mut written: Text = source[es..start].to_vec();
             written.extend_from_slice(&local);
@@ -153,5 +170,13 @@ mod tests {
     fn a_member_read_is_no_call() {
         assert!(run("void grow(s32 n) {\n    s32 left;\n    left = n - M2C_FIELD(*(void **)0x100, s32 *, 0);\n}\n").is_empty());
         assert!(run("void grow(void *p) {\n    s32 left;\n    left = make(M2C_FIELD(p, s32 *, 4));\n}\n").is_empty());
+    }
+
+    #[test]
+    fn a_float_argument_or_result_gets_no_integer_local() {
+        assert!(run("void grow(f32 a, f32 b) {\n    s32 v;\n    v = make(a / b);\n}\n").is_empty());
+        assert!(run("f32 make(s32);\nvoid grow(s32 n) {\n    f32 v;\n    v = make(n + 1);\n}\n").is_empty());
+        let out = run("void grow(s32 n) {\n    u8 v;\n    v = make(n + 0x100);\n}\n");
+        assert!(out[0].contains("    s32 temp;"), "{}", out[0]);
     }
 }

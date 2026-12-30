@@ -84,7 +84,7 @@ pub(super) fn note(regs: &mut Regs, ins: &str) {
 }
 
 /// (callee, registers set) of each `jal`, in order.
-fn calls(asm: &[char]) -> Vec<(String, Regs)> {
+pub(super) fn calls(asm: &[char]) -> Vec<(String, Regs)> {
     let (mut out, mut regs): (Vec<(String, Regs)>, Regs) = (vec![], [None; 4]);
     let mut skip_slot = false;
     let mut pending: Option<String> = None;

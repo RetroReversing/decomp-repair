@@ -29,8 +29,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         return vec![];
     };
     let clean = &part.clean;
-    let hdr_start = part.opening.saturating_sub(256);
-    let header_str = to_string(&clean[hdr_start..part.opening]);
+    // the parameter list alone: a global declared above, aliased at the top, would be read before the calls
+    let Some(list) = re(r"\(([^()]*)\)\s*$").search(&clean[..part.opening], 0) else { return vec![] };
+    let (hdr_start, hdr_end) = (list[2].unwrap(), list[3].unwrap());
     let body_str = to_string(&clean[part.opening..part.end]);
     if body_str.contains("__repair_hdr_") {
         return vec![];
@@ -45,8 +46,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     };
 
-    for m in finditer(&param_re, clean, hdr_start, part.opening) {
+    for m in finditer(&param_re, clean, hdr_start, hdr_end) {
         let p = to_string(group(clean, &m, 1));
+        // one given another value, or whose address is taken, is not its copy from then on
+        let changed = re(&format!(r"(?<![\w.>]){p}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{p}\b|(?<![\w)\]])\s*(?&)\s*{p}\b"));
+        if changed.search(&clean[part.opening..part.end], 0).is_some() {
+            continue;
+        }
         if !body_str.contains(&format!("M2C_FIELD({p},")) && !body_str.contains(&format!("(s8 *){p}")) {
             continue;
         }
@@ -64,7 +70,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if replaced > 0 {
             push(edit(source, &edits));
         }
-        let _ = &header_str;
     }
 
     out
@@ -90,5 +95,11 @@ mod tests {
         let src = cs("s32 func(void *arg0) {\n    return M2C_FIELD(arg0, s32 *, 4);\n}\n");
         let res = variants(&src, &cs("func"));
         assert!(res.iter().any(|(_, t)| to_string(t).contains("void *__repair_hdr_arg0 = arg0;") && to_string(t).contains("M2C_FIELD(__repair_hdr_arg0,")));
+    }
+
+    #[test]
+    fn a_global_declared_above_is_no_parameter() {
+        let src = cs("extern void *D_1;\nvoid f(void) {\n    g();\n    M2C_FIELD(D_1, s32 *, 4) = 1;\n}\n");
+        assert!(variants(&src, &cs("f")).is_empty());
     }
 }

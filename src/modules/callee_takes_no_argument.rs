@@ -11,7 +11,7 @@ type Text = Vec<char>;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "callee_takes_no_argument",
     families: &["callee_takes_no_argument"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 181,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -21,7 +21,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "callee_takes_no_argument";
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let mut out = vec![];
     let head = &part.clean[..part.opening];
@@ -30,7 +30,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let callee: String = head[proto[2].unwrap()..proto[3].unwrap()].iter().collect();
         let body = &part.clean[part.opening..end];
         let calls = re(&format!(r"(?<![\w.>]){callee}\s*\(\s*(-?(?:0[xX][0-9A-Fa-f]+|\d+))\s*\)")).find_all(body);
-        if calls.is_empty() {
+        // a call the listing sets `$a0` for passes it; without a listing nothing says the slot is empty
+        let listed = super::call_arity_from_registers::calls(asm);
+        let mut sites = listed.iter().filter(|c| c.0 == callee).peekable();
+        if calls.is_empty() || sites.peek().is_none() || sites.any(|c| c.1[0].is_some()) {
             continue;
         }
         let whole: String = head[proto[0].unwrap()..proto[1].unwrap()].iter().collect();
@@ -52,7 +55,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "callee_takes_no_argument.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "callee_takes_no_argument.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &if a.len() > 2 { text(a[2]) } else { vec![] }), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
     }
 }
@@ -63,7 +66,14 @@ mod tests {
 
     #[test]
     fn the_argument_and_the_formal_go() {
-        let out = variants(&cs("void g(s32);\nvoid f(void) {\n    g(8);\n}\n"), &cs("f"));
+        let out = variants(&cs("void g(s32);\nvoid f(void) {\n    g(8);\n}\n"), &cs("f"), &cs("jal g\nnop\n"));
         assert_eq!(out[0].1.iter().collect::<String>(), "void g(void);\nvoid f(void) {\n    g();\n}\n");
+    }
+
+    #[test]
+    fn an_argument_the_listing_sets_stays() {
+        let source = cs("void g(s32);\nvoid f(void) {\n    g(8);\n}\n");
+        assert!(variants(&source, &cs("f"), &cs("jal g\naddiu $a0, $zero, 8\n")).is_empty());
+        assert!(variants(&source, &cs("f"), &cs("")).is_empty());
     }
 }

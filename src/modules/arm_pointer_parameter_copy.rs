@@ -137,7 +137,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 changes.push((a + 1, a + 1, cs(&format!("\n        {copy} = {};", st(&parameter)))));
                 changes.extend(replace(clean, &parameter, &copy, a + 1, b - 1));
             }
-            let block_end = enclosing_end(clean, hs, part.opening, part.end);
+            let mut block_end = enclosing_end(clean, hs, part.opening, part.end);
+            // past a `case`, `default` or label the code is reached without the arms that set the copy
+            if let Some(label) = re(&format!(r"\b(?:case|default)\b|(?<=[;{{}}])\s*{IDENT}\s*:(?!:)")).search(slice(clean, else_end, block_end), 0) {
+                block_end = else_end + label[0].unwrap();
+            }
             let after = replace(clean, &parameter, &copy, else_end, block_end);
             if !after.is_empty() {
                 let mut all = changes.clone();
@@ -164,5 +168,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(f.chars().collect::<Vec<_>>().as_slice()), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_copy_is_not_read_past_a_label() {
+        let source = "void f(s32 *p, s32 k) {\n    switch (k) {\n    case 0:\n        if (p[0] != 0) {\n            g(p);\n        } else {\n            h(p);\n        }\n        break;\n    default:\n        p[1] = 0;\n        break;\n    }\n}\n";
+        for (_, child) in variants(&cs(source), &cs("f")) {
+            assert!(st(&child).contains("p[1] = 0;"));
+        }
     }
 }

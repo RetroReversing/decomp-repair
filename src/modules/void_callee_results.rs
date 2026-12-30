@@ -176,7 +176,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Vec<cha
             done.push(call);
             children[0].push((call, call, cs(&format!("{unset} = "))));
             let shared = found.iter().enumerate().any(|(j, r)| j != k && r.is_some() && re(&format!(r"(?<![\w.>]){f}\s*\(")).find_all(&part.clean[part.opening..uses[j].0]).last().map(|m| part.opening + m[0].unwrap()) == Some(call));
-            if *once && !shared {
+            // behind `&&`, `||` or `?` the call would only sometimes be made
+            let opens = part.clean[..at.0].iter().rposition(|&c| matches!(c, ';' | '{' | '}')).map_or(0, |i| i + 1);
+            let before_read: String = part.clean[opens..at.0].iter().collect();
+            if *once && !shared && !before_read.contains("&&") && !before_read.contains("||") && !before_read.contains('?') {
                 // the call goes to the read, its line away
                 let start = line_start(&part.clean, call);
                 let alone = part.clean[start..call].iter().all(|c| c.is_whitespace()) && part.clean.get(end + 1) == Some(&'\n');
@@ -265,5 +268,11 @@ s32 f(s32 n) {
     fn a_float_result_is_a_float() {
         let out = made("void angle(s32);\nextern f32 k;\nvoid f(s32 n) {\n    f32 unset_f0;\n    do { angle(n); } while (0);\n    k = unset_f0 * 2.0f;\n}\n");
         assert!(out.iter().any(|t| t.contains("f32 angle(s32);") && t.contains("do { unset_f0 = angle(n); } while (0);")), "{out:#?}");
+    }
+
+    #[test]
+    fn a_call_is_not_moved_behind_a_short_circuit() {
+        let out = made("void g(s32);\nvoid h(void);\nvoid f(s32 a) {\n    g(1);\n    if ((a == 2) && (unset_v0 != 0)) {\n        h();\n    }\n}\n");
+        assert!(out.iter().all(|c| !c.contains("&& (g(1)")), "{out:?}");
     }
 }
