@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "if_else_join_zero_store_fenced",
+  "description": "An `if (...) { p = ...; } else { p = ...; }` pointer selection immediately followed by a zero store through `p` (`p->m = 0;` or `(((T *) p)->m) = 0;`), wrapped in a one-shot `do { ... } while (0);` scheduling fence when the target emits `sw $zero, off($r)` immediately before a `lui` global load. Without the fence, KMC GCC 2.7.2 at `-O2` lets `sched1` sink the zero store below the next global load and swaps `$v0`/`$a0` on the selected pointer. Case: `tarzan/func_801C7F30` (213 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 210 -> 0.",
+  "families": [
+    "if_else_join_zero_store_fenced"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<ifblk>if[ \\t]*\\([^;{}]+\\)[ \\t]*\\{\\s*(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*[^;{}]+;\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=ptr)[ \\t]*=[ \\t]*[^;{}]+;\\s*\\})\\s*\\n(?P<slead>[ \\t]*)(?P<store>\\(*\\s*(?:\\(\\s*@IDENT@\\s*\\*\\s*\\)\\s*)?(?P=ptr)\\s*\\)*\\s*->\\s*@IDENT@\\s*\\)*\\s*=\\s*(?:0|NULL)\\s*;)(?!\\s*while\\s*\\()",
+      "where": [
+        {
+          "asm_matches": "sw \\$zero, 0x[0-9a-fA-F]+\\(\\$\\w+\\)\\nlui \\$\\w+, %hi\\("
+        }
+      ],
+      "replace": "{lead}{ifblk}\n{slead}do { {store} } while (0);"
+    }
+  ],
+  "children": {
+    "all": "if_else_join_zero_store_fenced"
+  }
+}
