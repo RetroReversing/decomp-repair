@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_table_base_byte_ptr_cast",
+  "description": "Cast an integer table-base expression `p = tbl[0] + (off + K) + M2C_FIELD((off + tbl[0]), s32 *, K);` to `(unsigned char *)tbl[0]` (keeping `(s32)tbl[0]` inside the offset read) so KMC GCC 2.7.2 -O2 keeps the table pointer in `$a0` and the scaled offset in `$v0` instead of swapping them. Case: tarzan `func_8024067C_code_80240008_FCDC8` (59 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), chained after `m2c_field_word_triple_copy`: 290 -> 250 (and with `m2c_relative_step_reuse_base_u16_member`: 290 -> 35 -> 0).",
+  "families": [
+    "m2c_table_base_byte_ptr_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<tbl>@IDENT@)\\[0\\]\\s*\\+\\s*\\(\\s*(?P<off>@IDENT@)\\s*\\+\\s*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*M2C_FIELD\\(\\s*\\(\\s*(?P=off)\\s*\\+\\s*(?P=tbl)\\[0\\]\\s*\\)\\s*,\\s*s32\\s*\\*\\s*,\\s*(?P=k)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = (unsigned char *){tbl}[0] + ({off} + {k}) + M2C_FIELD(({off} + (s32){tbl}[0]), s32 *, {k});"
+    }
+  ],
+  "children": {
+    "all": "m2c_table_base_byte_ptr_cast"
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "m2c_relative_step_reuse_base_u16_member",
+  "description": "Inside a guarded self-relative offset step (`if (rel != 0) { sub = (unsigned char *)(base) + (rel + K); ... M2C_FIELD(sub, u16 *, OFF) ... }`), reuse `base` for `sub` and read the header halfword through a block-scoped record (`typedef struct { u8 pad0[OFF]; u16 field; } __repair_rel_hdr_t;`). In KMC GCC 2.7.2 -O2, reusing the global `base` pointer keeps `local-alloc.c` from coalescing `rel + K` into `sub`/`cur`, and the struct member sets `MEM_IN_STRUCT_P` so `sched.c` hoists `lhu` above the following cursor `addiu`. Case: tarzan `func_8024067C_code_80240008_FCDC8` (59 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), chained after `m2c_field_word_triple_copy`: 290 -> 35 (and with `m2c_table_base_byte_ptr_cast`: 290 -> 250 -> 0).",
+  "families": [
+    "m2c_relative_step_reuse_base_u16_member"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu",
+        "addu",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<rel>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*\\n(?P<ind>[ \\t]*)(?P<sub>@IDENT@)\\s*=\\s*\\(\\s*(?:unsigned char|u8|s8)\\s*\\*\\s*\\)\\s*\\(\\s*(?P<base>@IDENT@)\\s*\\)\\s*\\+\\s*\\(\\s*(?P=rel)\\s*\\+\\s*(?P<step>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*;(?P<b1>[^{}]*)\\bM2C_FIELD\\s*\\(\\s*(?P=sub)\\s*,\\s*u16\\s*\\*\\s*,\\s*(?P<off>(?:0[xX][0-9A-Fa-f]*[1-9A-Fa-f][0-9A-Fa-f]*|[1-9][0-9]*))\\s*\\)(?P<b2>[^{}]*)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "sub",
+            "from": [
+              "base"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "{base}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b2",
+            "word": "{base}"
+          }
+        },
+        {
+          "never_read_after": "base"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "b1",
+          "match": "(?<![\\w.>&]){sub}\\b",
+          "replace": "{base}",
+          "optional": true
+        },
+        {
+          "group": "b2",
+          "match": "(?<![\\w.>&]){sub}\\b",
+          "replace": "{base}",
+          "optional": true
+        }
+      ],
+      "must_vanish": [
+        "sub"
+      ],
+      "drop_unused": [
+        "sub"
+      ],
+      "replace": "{lead}if ({rel} != 0) {\n{ind}typedef struct { u8 pad0[{off}]; u16 field; } __repair_rel_hdr_t;\n{ind}{base} = (unsigned char *)({base}) + ({rel} + {step});{b1}((__repair_rel_hdr_t *){base})->field{b2}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_relative_step_reuse_base_u16_member"
+  }
+}
