@@ -19,6 +19,9 @@
           "body_before": {
             "lacks": "(?<![\\w.>]){f}{a};"
           }
+        },
+        {
+          "asm_matches": "(?<![\\s\\S])(?![\\s\\S]*\\b(?:cvt\\.|trunc\\.|mtc1|mfc1|lwc1|ldc1))[\\s\\S]*?\\bjal"
         }
       ],
       "replace": "{lead}((void (*)()){f}){a};"
@@ -27,12 +30,12 @@
       "in": "declarations",
       "present": true,
       "required": true,
-      "match": "(?P<all>(?<![\\w.>])(?!void\\b(?![ \\t]*\\*))\\w+(?:[ \\t]*\\*+[ \\t]*|[ \\t]+)@SAME:f@[ \\t]*\\((?![^;()]*\\b(?:[us](?:8|16)|f32|f64|float|double|char|short)\\b(?![ \\t]*\\*))[^;()]*\\)[ \\t]*;)",
+      "match": "(?P<all>(?<![\\w.>])(?!void\\b(?![ \\t]*\\*))\\w+(?:[ \\t]*\\*+[ \\t]*|[ \\t]+)@SAME:f@[ \\t]*\\((?![^;()]*\\b(?:[us](?:8|16|64)|long|f32|f64|float|double|char|short)\\b(?![ \\t]*\\*))[^;()]*\\)[ \\t]*;)",
       "replace": "{all}"
     }
   ],
   "children": {
     "all": "repeated_call_cast_to_void_in_one_arm"
   },
-  "description": "Two identical call statements the target keeps apart (two jal): the first is called through a void function pointer, so jump2 does not merge them. Only for a callee whose prototype takes no narrow or float parameter."
+  "description": "Two identical call statements the target keeps apart (two jal): the first is called through a void function pointer, so jump2 does not merge them. Only for a callee whose prototype takes no narrow, 64-bit or float parameter, in a target that converts no float."
 }

@@ -13,6 +13,11 @@
       "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*&[ \\t]*0x[fF][fF][ \\t]*;(?P<step>(?:[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+)[ \\t]*;)?)",
       "where": [
         {
+          "body_before": {
+            "has": "[;{}:][ \\t\\r\\n]*(?![\\s\\S])"
+          }
+        },
+        {
           "declared_as": {
             "group": "p",
             "type": "(?:u8|unsigned char) \\*"
@@ -26,7 +31,7 @@
         },
         {
           "body_before": {
-            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{t}[ \\t]*[;=]"
+            "has": "^[ \\t]*(?!(?:return|goto|else|case|do)\\b)(?:(?:unsigned|struct)[ \\t]+)?\\w+[ \\t*]+{t}[ \\t]*[;=\\[]"
           }
         },
         {

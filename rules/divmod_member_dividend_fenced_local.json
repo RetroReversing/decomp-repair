@@ -14,12 +14,17 @@
       "where": [
         {
           "body_before": {
-            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{q}[ \\t]*[;=]"
+            "has": "[;{}:][ \\t\\r\\n]*(?![\\s\\S])"
           }
         },
         {
           "body_before": {
-            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{r}[ \\t]*[;=]"
+            "has": "^[ \\t]*(?!(?:return|goto|else|case|do)\\b)(?:(?:unsigned|struct)[ \\t]+)?\\w+[ \\t*]+{q}[ \\t]*[;=\\[]"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?!(?:return|goto|else|case|do)\\b)(?:(?:unsigned|struct)[ \\t]+)?\\w+[ \\t*]+{r}[ \\t]*[;=\\[]"
           }
         },
         {
