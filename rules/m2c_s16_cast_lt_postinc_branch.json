@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "m2c_s16_cast_lt_postinc_branch",
+  "description": "Collapses m2c's split signed-halfword post-increment comparison (`t = (s16) g < K; g += 1; if (t != 0)`) into `if (g++ < K)` and retypes `extern u16 g;` to `extern s16 g;` when present, gated on MIPS `lhu`, `addiu ..., 0x1`, `sll ..., 16`, `sra ..., 16`, `slti`. Case: tarzan `func_802339E4_code_80232008` (106 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 5638 -> 4590 alone, 4672 -> 3640 with `extern_u16_postinc_sign_test`.",
+  "families": [
+    "m2c_s16_cast_lt_postinc_branch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lhu"
+      ]
+    },
+    {
+      "asm_has": [
+        "sll"
+      ]
+    },
+    {
+      "asm_has": [
+        "sra"
+      ]
+    },
+    {
+      "asm_has": [
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\(s16\\)[ \\t]*(?P<g>@IDENT@)[ \\t]*<[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;\\s*(?P=g)[ \\t]*\\+=[ \\t]*1[ \\t]*;\\s*if[ \\t]*\\([ \\t]*(?P=t)[ \\t]*!=[ \\t]*0[ \\t]*\\)",
+      "where": [
+        {
+          "asm_matches": "^lhu (?P<r>\\$\\w+), %lo\\([^)]+\\)\\([^)]+\\)\\naddiu \\$\\w+, (?P=r), (?:0x1|1)\\nsll (?P=r), (?P=r), 16\\nsra (?P=r), (?P=r), 16\\nslti (?P=r), (?P=r),"
+        }
+      ],
+      "replace": "{lead}if ({g}++ < {k})"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<dlead>[ \\t]*extern[ \\t]+)u16(?P<dtail>[ \\t]+@SAME:g@[ \\t]*;)",
+      "replace": "{dlead}s16{dtail}"
+    }
+  ],
+  "children": {
+    "all": "m2c_s16_cast_lt_postinc_branch"
+  }
+}
