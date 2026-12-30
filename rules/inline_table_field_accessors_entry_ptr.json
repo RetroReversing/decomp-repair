@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "inline_table_field_accessors_entry_ptr",
+  "description": "Two `static inline` accessors that return distinct fields of the same masked element of an indexed global table (`T[a & M].f1`, `T[a & M].f2`), factored through a shared pointer-returning `static inline ENTRY *__entry_T(P a) { return &T[a & M]; }`. Under GCC 2.7.2 KMC `-O2`, each inlined pointer-returning call introduces a stack-frame slot (removing the need for `s32 pad[N]`) and perturbs `local-alloc` quantity priorities enough to flip `$a1`/`$a2` between a table-scaled value and a late global pointer. Case: tarzan `func_8024172C_code_80240000_142EF0` (110 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): with `pos.{y,x,z}` order and no `pad[6]`, `109 -> 0` (with `pad[6]`, `105 -> 4`).",
+  "families": [
+    "inline_table_field_accessors_entry_ptr"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "lhu",
+        "lw",
+        "lbu",
+        "lb",
+        "lwc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<lead>[ \\t]*)static[ \\t]+inline[ \\t]+(?P<r1>@INTEGER@)[ \\t]+(?P<f1>@IDENT@)\\s*\\(\\s*(?P<p1>@INTEGER@)[ \\t]+(?P<a1>@IDENT@)\\s*\\)\\s*\\{\\s*return[ \\t]+(?P<tab>@IDENT@)\\[(?P=a1)[ \\t]*&[ \\t]*(?P<mask>0x[0-9A-Fa-f]+|\\d+)\\]\\.(?P<m1>@IDENT@)\\s*;\\s*\\}(?P<sep>\\s*)static[ \\t]+inline[ \\t]+(?P<r2>@INTEGER@)[ \\t]+(?P<f2>@IDENT@)\\s*\\(\\s*(?P<p2>@INTEGER@)[ \\t]+(?P<a2>@IDENT@)\\s*\\)\\s*\\{\\s*return[ \\t]+(?P=tab)\\[(?P=a2)[ \\t]*&[ \\t]*(?P=mask)\\]\\.(?P<m2>@IDENT@)\\s*;\\s*\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "tab",
+            "type": "(?P<entry>[A-Za-z_]\\w*)[ \\t]*\\[\\w*\\]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "m1",
+            "from": [
+              "m2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "f1",
+            "from": [
+              "f2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}static inline {type_of:entry} *__entry_{tab}({p1} {a1}) { return &{tab}[{a1} & {mask}]; }\n{lead}static inline {r1} {f1}({p1} {a1}) { return __entry_{tab}({a1})->{m1}; }{sep}static inline {r2} {f2}({p2} {a2}) { return __entry_{tab}({a2})->{m2}; }"
+    }
+  ],
+  "children": {
+    "all": "inline_table_field_accessors_entry_ptr"
+  }
+}
