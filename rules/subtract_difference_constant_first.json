@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "subtract_difference_constant_first",
+  "description": "An integer difference `x - (y - K)` (with optional integer cast on the parenthesised subtrahend) rewritten as `x + K - y`. Under GCC 2.7.2, `x - (y - K)` folds the constant onto `x` (`addiu $x, $x, K; subu $x, $x, $y`), whereas `x + K - y` folds it onto `y` (`addiu $y, $y, -K; subu $x, $x, $y`). For 32-bit integers the value wraps identically. Case: an N64 action game particle spawner (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 299 instructions): rewriting `((Rec_item1 *) arg0->unk38)->unk18 - (s32)(temp_s0_2 - 0x100)` to `((Rec_item1 *) arg0->unk38)->unk18 + 0x100 - temp_s0_2` took 205 -> 0.",
+  "families": [
+    "subtract_difference_constant_first",
+    "subtract_difference_constant_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "subu",
+        "sub"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lhs>(?:\\(\\([^();\\n]+\\)\\s*@IDENT@(?:->|\\.)@IDENT@\\)(?:->|\\.)@IDENT@|@IDENT@(?:->|\\.)@IDENT@))\\s*-\\s*(?:\\(\\s*(?:s32|int|s16|short|long)\\s*\\)\\s*)?\\(\\s*(?P<y>@IDENT@)\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|[1-9]\\d*)\\s*\\)(?!\\s*(?:[*/%\\[(.]|->|\\+\\+|--))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^addiu\\s+(?P<r>\\$\\w+),\\s*(?P=r),\\s*-{k}\\nsub(?:u)?\\s+\\$\\w+,\\s*\\$\\w+,\\s*(?P=r)$"
+        }
+      ],
+      "replace": "{lhs} + {k} - {y}"
+    },
+    {
+      "match": "(?<![\\w.>\\])])(?P<lhs>@IDENT@)\\s*-\\s*(?:\\(\\s*(?:s32|int|s16|short|long)\\s*\\)\\s*)?\\(\\s*(?P<y>@IDENT@)\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|[1-9]\\d*)\\s*\\)(?!\\s*(?:[*/%\\[(.]|->|\\+\\+|--))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "lhs",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^addiu\\s+(?P<r>\\$\\w+),\\s*(?P=r),\\s*-{k}\\nsub(?:u)?\\s+\\$\\w+,\\s*\\$\\w+,\\s*(?P=r)$"
+        }
+      ],
+      "replace": "{lhs} + {k} - {y}"
+    }
+  ],
+  "children": {
+    "all": "subtract_difference_constant_first",
+    "each": {
+      "family": "subtract_difference_constant_first_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
