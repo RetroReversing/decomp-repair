@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "null_test_held_in_sibling_test_local",
+  "families": [
+    "null_test_held_in_sibling_test_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "description": "A value tested against NULL directly, `if (e != NULL)`, held first in the pointer a later test of the same expression already uses (`p = e; if (e2 != NULL)`): `if (a[i].m != NULL) { .. p = a[i].m; if (p != NULL) ..` becomes `p = a[i].m; if (p != NULL) { ..`. The target then loads both into the same register (410 -> 0, KMC 2.7.2). The same value is read once, as before, and only a local not set before the test is used.",
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<e>[^\\n;{}=!&|()]*(?:\\([^\\n;{}=!&|()]*\\)[^\\n;{}=!&|()]*)?)[ \\t]*!=[ \\t]*(?P<null>NULL|0)\\)[ \\t]*\\{(?P<mid>[\\s\\S]*?)(?P<set>\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P=e);[ \\t\\n]*if[ \\t]*\\([ \\t]*(?P=p)[ \\t]*!=[ \\t]*(?:NULL|0)[ \\t]*\\))",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{p}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{p}[ \\t]*(?:[-+*/|&^]?=[^=]|\\+\\+|--)|&[ \\t]*{p}\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = {e:strip};\n{lead}if ({p} != {null}) {{mid}{set}"
+    }
+  ],
+  "children": {
+    "all": "null_test_held_in_sibling_test_local"
+  }
+}
