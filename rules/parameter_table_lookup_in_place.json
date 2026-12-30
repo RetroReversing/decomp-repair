@@ -18,6 +18,18 @@
             "group": "p",
             "kind": "integer"
           }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "group_lacks": {
+            "group": "dst",
+            "word": "{p}"
+          }
+        },
+        {
+          "never_read_after": "p"
         }
       ],
       "replace": "{lead}{p} = {index:strip};\n{lead}{p} = {table}[{p}];\n{lead}{dst} = {p};"

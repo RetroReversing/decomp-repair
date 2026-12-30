@@ -11,7 +11,7 @@
   "order": 64,
   "sites": [
     {
-      "match": "^(?P<dl>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<obj>@IDENT@);(?P<between>[\\s\\S]*?)\\n(?P<lead>[ \\t]*)(?P<head>if \\([^{};\\n]+\\) \\{)(?P<arm>[^{}]*)\\}(?![ \\t]*else\\b)(?P<mid>[^}]*?[(,][ \\t]*)&[ \\t]*(?P=obj)->(?P<m>@IDENT@)(?=[ \\t]*[,)])",
+      "match": "^(?P<dl>[ \\t]*)(?P<type>@IDENT@)[ \\t]*\\*[ \\t]*(?P<obj>@IDENT@);(?P<between>[\\s\\S]*?)\\n(?P<lead>[ \\t]*)(?P<head>if \\([^{};\\n]+\\) \\{)(?P<arm>(?:(?!\\b(?P=obj) =[^=])[^{}])*)\\}(?![ \\t]*else\\b)(?P<mid>(?:(?!\\b(?P=obj) =[^=])[^}])*?[(,][ \\t]*)&[ \\t]*(?P=obj)->(?P<m>@IDENT@)(?=[ \\t]*[,)])",
       "where": [
         {
           "asm_matches": "addiu \\$a[0-3], \\$s[0-7], [^\\n]+\\n(?:[^\\n]+\\n)?b(?:eq|ne|eqz|nez)l? "
