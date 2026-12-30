@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "scalar_extern_store_before_member_read",
+  "families": [
+    "scalar_extern_store_before_member_read"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "description": "Word stores to scalar globals (`G = dist;`) just before a read through a pointer (`H = p->y + 0x100;`), where the target stores first and only then loads the pointer's member: GCC 2.x takes a scalar at a fixed address and a member at a varying one for unrelated and hoists the member load above the store; an array element may alias. `extern s32 G;` becomes `extern s32 G[];` and every use `G[0]`, so the address, width and value are unchanged. Only the first store of the run is retyped. Target evidence: the store of G is followed, with no call, branch or other global's load between but a pointer's, by the load of a pointer global and a load through it. Case: an N64 action game's trigger handler of 117 instructions (KMC GCC 2.7.2 -O2), 1620 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*)(?P<g>@IDENT@) = (?P<v>\\w+);(?=[^{}]{0,200}?(?:->|M2C_FIELD\\())",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:(?:unsigned|signed) )?(?:s32|u32|int)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\n[ \\t]*[Dgs](?:_[0-9A-F]{8}|[A-Z]\\w*) = \\w+;[ \\t]*\\n[ \\t]*\\Z"
+          }
+        },
+        {
+          "asm_matches": "^sw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?\\nlw (?P<p>\\$\\w+), %lo\\(\\w+\\)\\(\\$\\w+\\)(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?\\nlw \\$\\w+, -?(?:0x)?[0-9a-fA-F]+\\((?P=p)\\)$"
+        }
+      ],
+      "replace": "{head}{g}[0] = {v};"
+    },
+    {
+      "match": "^(?P<head>[ \\t]*extern\\b[\\w \\t]*?\\b(?:s32|u32|int)[ \\t]+)(?P<name>@SAME:g@)[ \\t]*;",
+      "in": "declarations",
+      "required": true,
+      "replace": "{head}{name}[];"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<use>@SAME:g@)\\b(?![ \\t]*\\[)",
+      "replace": "{use}[0]"
+    }
+  ],
+  "children": {
+    "all": "scalar_extern_store_before_member_read",
+    "require_all_sites": false
+  }
+}

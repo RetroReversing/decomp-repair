@@ -1,10 +1,9 @@
 {
   "schema": 1,
   "id": "global_rmw_via_local_ptr",
-  "description": "A compound bit read-modify-write on a scalar global (`G &= ~K;`, `G &= K;`, `G |= K;`, `G ^= K;`) rewritten through a block-local address pointer (`{ s32 *p = &G; *p &= ~K; }`). Under KMC GCC 2.7.2 (`-O2`), a direct global RMW emits separate `lui`/`lw %lo(G)` and `lui $at`/`sw %lo(G)` pairs, whereas binding `&G` to a local pointer emits `lui $r, %hi(G); addiu $r, $r, %lo(G); lw $v, 0($r); ... sw $v, 0($r)`, letting the scheduler keep the store across argument setup and into a following `jal` delay slot. Gated on the target MIPS assembly forming a global address with `lui`/`addiu %lo(...)` and performing a word RMW (`lw`, `and`/`or`/`xor`, `sw`) at offset `0` through that same register. Case: tarzan `func_802490D4_code_80240000_1285A0` (388 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1865 -> 475 (-1390) alone, and 1865 -> 0 with ternary sfx call split into `if`/`else` arms and loop-derived angle expressions.",
+  "description": "A compound bit read-modify-write on a scalar global (`G &= ~K;`, `G &= K;`, `G |= K;`, `G ^= K;`) rewritten through a block-local address pointer (`{ s32 *p = &G; *p &= ~K; }`). Under KMC GCC 2.7.2 (`-O2`), a direct global RMW emits separate `lui`/`lw %lo(G)` and `lui $at`/`sw %lo(G)` pairs, whereas binding `&G` to a local pointer emits `lui $r, %hi(G); addiu $r, $r, %lo(G); lw $v, 0($r); ... sw $v, 0($r)`, letting the scheduler keep the store across argument setup and into a following `jal` delay slot. Gated on the target MIPS assembly forming a global address with `lui`/`addiu %lo(...)` and performing a word RMW (`lw`, `and`/`or`/`xor`, `sw`) at offset `0` through that same register. Case: tarzan `func_802490D4_code_80240000_1285A0` (388 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1865 -> 475 (-1390) alone, and 1865 -> 0 with ternary sfx call split into `if`/`else` arms and loop-derived angle expressions. The address must be the global's own and the listing may set up other stores between forming it and the load (a handler with 117 instructions on KMC GCC 2.7.2: 2575 -> 1620, then 0 with scalar_extern_store_before_member_read). Only a word global (s32/u32/int), since the pointer is an s32 one, and not in a file that declares anything volatile: the pointer would drop it.",
   "families": [
-    "global_rmw_via_local_ptr",
-    "global_rmw_via_local_ptr_one"
+    "global_rmw_via_local_ptr"
   ],
   "archs": [
     "mips"
@@ -25,18 +24,26 @@
       "match": "(?P<lead>^[ \\t]*)(?P<g>@IDENT@)\\s*(?P<op>&=|\\|=|\\^=)\\s*(?P<rhs>[^;\\n]+);",
       "where": [
         {
-          "asm_matches": "lui\\s+(?P<ptr>\\$[a-z0-9]+),\\s*%hi\\([^)]+\\)[\\s\\S]{0,40}addiu\\s+(?P=ptr),\\s*(?P=ptr),\\s*%lo\\([^)]+\\)[\\s\\S]{0,80}lw\\s+(?P<v>\\$[a-z0-9]+),\\s*(?:0x0|0)\\((?P=ptr)\\)[\\s\\S]{0,160}\\b(?:and|or|xor)i?\\s+(?P=v),\\s*(?P=v),[\\s\\S]{0,120}\\bsw\\s+(?P=v),\\s*(?:0x0|0)\\((?P=ptr)\\)"
+          "declared_as": {
+            "group": "g",
+            "type": "(?:(?:unsigned|signed) )?(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "lui (?P<ptr>\\$\\w+), %hi\\({g}\\)(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?\\naddiu (?P=ptr), (?P=ptr), %lo\\({g}\\)(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?\\nlw (?P<v>\\$\\w+), (?:0x0|0)\\((?P=ptr)\\)(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?(?:(?!\\n(?:j |jal |b))[\\s\\S]){0,100}?\\n(?:and|or|xor)i? (?P=v), (?P=v), [\\s\\S]{0,120}?\\bsw (?P=v), (?:0x0|0)\\((?P=ptr)\\)"
         }
       ],
       "replace": "{lead}{ s32 *__repair_rmw_p = &{g}; *__repair_rmw_p {op} {rhs}; }"
+    },
+    {
+      "in": "declarations",
+      "match": "\\A(?P<x>(?![\\s\\S]*\\bvolatile\\b[^;\\n]*;)[^;]*;)",
+      "present": true,
+      "required": true,
+      "replace": "{x}"
     }
   ],
   "children": {
-    "all": "global_rmw_via_local_ptr",
-    "each": {
-      "family": "global_rmw_via_local_ptr_one",
-      "when_sites_over": 1,
-      "max": 6
-    }
+    "all": "global_rmw_via_local_ptr"
   }
 }
