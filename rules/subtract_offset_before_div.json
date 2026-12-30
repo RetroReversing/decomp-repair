@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "subtract_offset_before_div",
+  "description": "A signed subtraction by a constant inside a division numerator, `lhs = (v - K) / denom;`, written in place first: `v -= K; lhs = v / denom;`, when `v` is never read again. On MIPS GCC 2.7.2, the extra reference raises `v`'s allocation priority and lets the subtraction reuse `v`'s register instead of allocating a temporary that shifts neighbouring registers (`$t1`/`$t2`/`$a1`/`$a2`/`$t3`). Case: tarzan func_8024423C_code_80240000_E1400 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -fno-strength-reduce): 155 -> 10.",
+  "families": [
+    "subtract_offset_before_div",
+    "subtract_offset_before_div_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "div"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[^;=\\n{}]+?)\\s*=\\s*\\(\\s*(?P<v>@IDENT@)\\s*-\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*/\\s*(?P<denom>[^;\\n{}]+?)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{lead}{v} -= {k};\n{lead}{lhs:strip} = {v} / {denom:strip};"
+    }
+  ],
+  "children": {
+    "all": "subtract_offset_before_div",
+    "each": {
+      "family": "subtract_offset_before_div_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

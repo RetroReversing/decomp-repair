@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "squared_dist_threshold_local",
+  "description": "A squared-distance guard against a large literal (> 0xFFFF), `if (dx * dx + dz * dz < 0x03170400) { ... }`, wrapped in a block-local threshold, `{ s32 max_dist = 0x03170400; if (dx * dx + dz * dz < max_dist) { ... } }`. Under MIPS GCC 2.7.2, the literal is folded to `0x031703FF < sum; bnez`, whereas the local keeps `slt sum, max_dist; beqz` with the original constant and branch polarity. Case: tarzan func_8024423C_code_80240000_E1400 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2 -fno-strength-reduce): 865 -> 495 (and 2745 -> 2375 from m2c draft).",
+  "families": [
+    "squared_dist_threshold_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    },
+    {
+      "asm_has": [
+        "lui"
+      ]
+    },
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<expr>\\(?\\s*\\(?@IDENT@\\s*\\*\\s*@IDENT@\\)?\\s*\\+\\s*\\(?@IDENT@\\s*\\*\\s*@IDENT@\\)?\\s*\\)?)\\s*<\\s*(?P<thresh>0x[0-9A-Fa-f]{5,8})\\s*\\)\\s*\\{(?P<body>@BODY@)\\}(?!\\s*else\\b)",
+      "replace": "{lead}{\n{lead}    s32 max_dist = {thresh};\n{lead}    if ({expr:strip} < max_dist) {{body}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "squared_dist_threshold_local",
+      "max": 4
+    }
+  }
+}
