@@ -2801,6 +2801,22 @@ fn a_statement_under_a_test_without_braces_keeps_all_of_its_replacement_under_it
     assert_eq!(one("z = x = y;"), None);
 }
 
+/// An edit that starts inside one statement and ends inside a block, with a statement added there, is kept only where
+/// every body it covers has its braces.
+#[test]
+fn a_statement_added_inside_a_block_the_edit_does_not_close_needs_its_braces() {
+    let rule = r#"{"schema": 1, "id": "share", "families": ["share"],
+      "sites": [{"match": "\\[(?P<r>\\w+)\\](?P<mid>[^\\n]*;[\\s\\S]*?\\n)(?P<lead> *)(?P<d>\\w+) = (?P=r);",
+                 "replace": "[v = {r}]{mid}{lead}v = {r};\n{lead}{d} = v;"}], "children": {"all": "share"}}"#;
+    let run = |body: &str| rf::load_files(&[file("share.json", rule)]).get("share").unwrap().apply(&format!("void f(void) {{\n    x = a[n];\n    {body}\n}}\n"), "f", "", "");
+    for body in ["if (c) {\n        h = n;\n    }", "if (c) {\n        if (d) {\n            h = n;\n        }\n    }", "if (c) {\n        g();\n    } else if (d) {\n        h = n;\n    }"] {
+        assert_eq!(run(body).len(), 1, "{body}");
+    }
+    for body in ["if (c) {\n        if (d)\n            h = n;\n    }", "if (c) {\n        while (d)\n            h = n;\n    }", "if (c)\n        h = n;", "if (c) {\n        g();\n    } else\n        h = n;"] {
+        assert!(run(body).is_empty(), "{body}");
+    }
+}
+
 #[test]
 fn a_word_that_leaves_a_block_is_not_a_declarations_type() {
     let rule = r#"{"schema": 1, "id": "declaration", "families": ["declaration"],

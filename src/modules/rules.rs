@@ -2779,8 +2779,50 @@ fn same_around(clean: &[char], at: usize, to: usize, new: &[char]) -> bool {
         round <= 0 && matches!(c, ';' | '{' | '}')
     });
     let start = start.map_or(0, |i| i + 1);
-    let written: Text = clean[start..at].iter().chain(new).copied().collect();
-    matches!((statements(&clean[start..to]), statements(&written)), (Some(a), Some(b)) if a.len() == b.len())
+    let mut written: Text = clean[start..at].iter().chain(new).copied().collect();
+    let mut was = clean[start..to].to_vec();
+    // an edit that ends inside blocks it does not close: close them, and count only when every body in both has its
+    // braces, so that no statement added inside them can be the one that leaves a test or a loop
+    let open = |t: &[char]| t.iter().map(|&c| i32::from(c == '{') - i32::from(c == '}')).sum::<i32>();
+    let unclosed = open(&was);
+    if unclosed > 0 {
+        if open(&written) != unclosed || !all_braced(&was) || !all_braced(&written) {
+            return false;
+        }
+        was.extend(std::iter::repeat_n('}', unclosed as usize));
+        written.extend(std::iter::repeat_n('}', unclosed as usize));
+    }
+    matches!((statements(&was), statements(&written)), (Some(a), Some(b)) if a.len() == b.len())
+}
+
+/// Whether every `if`, `for`, `while`, `switch`, `else` and `do` of a blanked piece of code has a body in braces
+/// (`else if` and a `do`'s closing `while` aside).
+fn all_braced(t: &[char]) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut i = 0;
+    while i < t.len() {
+        if !word(t[i]) {
+            i += 1;
+            continue;
+        }
+        let (end, name) = word_at(t, i);
+        let after = match name.as_str() {
+            "if" | "for" | "while" | "switch" => past_parentheses(t, end),
+            "else" | "do" => Some(end),
+            _ => {
+                i = end;
+                continue;
+            }
+        };
+        let Some(after) = after else { return false };
+        let body = t[after..].iter().find(|c| !c.is_whitespace());
+        let closes_a_do = name == "while" && body == Some(&';') && t[..i].iter().rfind(|c| !c.is_whitespace()) == Some(&'}');
+        if !(body == Some(&'{') || closes_a_do || name == "else" && word_at(t, after).1 == "if") {
+            return false;
+        }
+        i = end;
+    }
+    true
 }
 
 /// Whether the statement that starts at `at` is the body of an `if`, `else`, `for`, `while` or `do` written without braces.
