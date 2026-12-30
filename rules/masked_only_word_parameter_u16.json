@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "masked_only_word_parameter_u16",
+  "description": "A word parameter the function only ever reads under a literal halfword mask (`flags & 0x10`, every literal at most 0xFFFF, never assigned, never passed on whole) declared `u16`: the value each read gets is the same, and GCC 2.7.2 copies the incoming halfword once more on entry, which the target shows as a saved register copied from an argument register and then copied again. Case: `top-gear-rally-2` `func_800EE4C0` (`gcc-2.7.2-kmc -O2`), 649 -> 0.",
+  "families": [
+    "masked_only_word_parameter_u16"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 186,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "\\b(?:s32|int)[ \\t]+(?P<n>[A-Za-z_]\\w*)\\b(?=\\s*(?:,|\\Z))",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) (?P<r>\\$s[0-8]), \\$a[0-3](?:, \\$zero)?$[\\s\\S]*?^(?:addu|move) \\$s[0-8], (?P=r)(?:, \\$zero)?$"
+        },
+        {
+          "body_around": {
+            "has": "(?<![\\w.])(?<!->){n}(?!\\w)\\s*&\\s*(?:0[xX]0*[0-9A-Fa-f]{1,4}|[1-9]\\d{0,3})[uU]?(?![\\w.])(?!\\s*(?:[-+*/%<>]|==|!=))"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.])(?<!->){n}(?!\\w)(?!\\s*&\\s*(?:0[xX]0*[0-9A-Fa-f]{1,4}|[1-9]\\d{0,3})[uU]?(?![\\w.])(?!\\s*(?:[-+*/%<>]|==|!=)))"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?:==|!=|<=|>=|<<|>>|(?<!&)&|[-+*/%!~<]|(?<!-)>)\\s*(?:\\([ \\w]+\\)\\s*)?(?<![\\w.])(?<!->){n}(?!\\w)"
+          }
+        }
+      ],
+      "replace": "u16 {n}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "masked_only_word_parameter_u16",
+      "max": 4
+    }
+  }
+}
