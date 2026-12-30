@@ -813,3 +813,24 @@ fn a_sign_mask_clamp_takes_a_narrow_local_only_of_its_sources_type() {
         assert!(run(&ok.replace("t = x", head)).is_empty(), "{head}");
     }
 }
+
+#[test]
+fn an_or_into_a_words_inner_bits_is_a_bit_field() {
+    let run = |src: &str| registry::run("rule:masked_or_shifted_word_field_as_bitfield", &Context::new(src, "h")).expect("the rule runs");
+    let body = |decl: &str, line: &str| format!("extern {decl} flags;\nvoid h(s32 n, void *p) {{\n    {line}\n}}\n");
+    let line = "flags = (flags & ~0x7E) | ((((1 << (n + 3)) | (flags >> 1)) & 0x3F) << 1);";
+    let out = run(&body("u32", line));
+    assert_eq!(out.len(), 1, "{out:?}");
+    let text = &out[0].1;
+    assert!(text.contains("} *)&flags)->bits |= (1 << (n + 3));"), "{text}");
+    assert!(text.contains("unsigned int pad0 : 25;\n    unsigned int bits : 6;\n    unsigned int pad1 : 1;\n#elif"), "{text}");
+    let member = "M2C_FIELD(p, u32 *, 4) = (u32) ((M2C_FIELD(p, u32 *, 4) & ~0x7E) | (((n | ((u32) M2C_FIELD(p, u32 *, 4) >> 1)) & 0x3F) * 2));";
+    let out = run(&body("u32", member));
+    assert!(out.len() == 1 && out[0].1.contains("*)&M2C_FIELD(p, u32 *, 4))->bits |= n;"), "{out:?}");
+    // a narrower word, a mask of another place, a mask with a hole, another word read, a call, an unbraced `if`
+    assert!(run(&body("u16", line)).is_empty());
+    for wrong in [line.replace("0x7E", "0xFC"), line.replace("0x3F", "0x2F").replace("0x7E", "0x5E"), line.replace("(flags >> 1)", "(other >> 1)"),
+                  line.replace("(1 << (n + 3))", "(next(n))"), format!("if (n) {line}"), member.replace("u32 *, 4) >> 1", "u32 *, 8) >> 1")] {
+        assert!(run(&body("u32", &wrong)).is_empty(), "{wrong}");
+    }
+}

@@ -4,7 +4,7 @@
 //! A name is a group's text read as an integer literal (`16`, `-16`, `0x40`); `hex(name)` reads it as bare hexadecimal
 //! digits, as an address in a symbol's name is written, and `address(name)` is where the symbol it names lies (the
 //! lookup is asked for `address:name`; the rule engine reads it from the target's listing). `+ - * / %`, `<<` (by 0 to 62, looser than
-//! `+`), parentheses, one comparison per clause and `&&` between clauses. A division that does not come out even has no value, so it never holds and writes nothing.
+//! `+`), `width(mask)` (the bits of a mask of low ones), parentheses, one comparison per clause and `&&` between clauses. A division that does not come out even has no value, so it never holds and writes nothing.
 
 /// What `name` stands for: the text a group captured.
 pub type Lookup<'a> = dyn Fn(&str) -> Option<String> + 'a;
@@ -88,6 +88,17 @@ impl Parser<'_, '_> {
                     return None;
                 }
                 self.named(name, true)
+            }
+            // how many bits a mask of low ones has (`width(f)` of `0x3F` is 6); any other number has none
+            _ if word == "width" && self.eat("(") => {
+                let value = self.shift()?;
+                if !self.eat(")") {
+                    return None;
+                }
+                if self.checking {
+                    return Some(1);
+                }
+                (value > 0 && value & value.wrapping_add(1) == 0).then(|| i64::from(value.count_ones()))
             }
             // the lookup works the address out: it has the target's listing
             _ if word == "address" && self.eat("(") => {
@@ -270,6 +281,7 @@ mod tests {
         assert_eq!(value("address(sym) + 4", &lookup), Some(0x8008B3A8));
         assert_eq!(value("address(base)", &lookup), None);
         assert!(holds("hex(base) - address(sym) > 0", &lookup));
+        assert_eq!((value("width(2 * 4 - 1)", &lookup), value("width(6)", &lookup), value("width(0)", &lookup)), (Some(3), None, None));
     }
 
     #[test]
@@ -278,6 +290,7 @@ mod tests {
         assert_eq!(names("hex(a) + 1", false), Some(vec!["a".into()]));
         assert_eq!(names("address(a) + 1", false), Some(vec!["a".into()]));
         assert_eq!(names("address(a", false), None);
+        assert_eq!(names("width(a) < 32", true), Some(vec!["a".into()]));
         assert_eq!(names("a - b", true), None);
         assert_eq!(names("a +", false), None);
         assert_eq!(names("a == 1", false), None);
