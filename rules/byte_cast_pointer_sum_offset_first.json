@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "byte_cast_pointer_sum_offset_first",
+  "description": "A byte-cast base expression plus a byte offset under a pointer cast, `*(T *)((u8 *)base + off)`, written as an integer sum with the offset first, `*(T *)(off + (s32)base)`: GCC 2.7.2 puts a pointer-typed base before an offset in `addu`, whereas adding an integer offset to `(s32)base` keeps the offset first (`addu $v0, $s2, $v0` vs `addu $v0, $v0, $s2`). Case: tarzan `func_8015C220_code_8015C220` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 10 -> 0.",
+  "families": ["byte_cast_pointer_sum_offset_first"],
+  "archs": ["mips"],
+  "order": 122,
+  "gate": [{"asm_has": ["addu"]}],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<t>(?:const\\s+)?(?:struct\\s+)?@IDENT@\\s*\\*+)\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned char|signed char)\\s*\\*\\s*\\)\\s*(?P<base>@IDENT@(?:\\[[^\\[\\];]+\\])?)\\s*\\+\\s*(?P<off>@IDENT@)\\s*\\)",
+      "where": [{"declared_as": {"group": "off", "type": "(?:s32|u32|int|unsigned int|unsigned|s16|u16|short)"}}],
+      "replace": "({t})({off} + (s32){base})"
+    }
+  ],
+  "children": {"all": "byte_cast_pointer_sum_offset_first"}
+}
