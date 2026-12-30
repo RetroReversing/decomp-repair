@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "field_store_repeated_in_zero_test_arm",
+  "description": "A constant stored to a member just before `if (p->g == 0) {` written again as the arm's first statement (`o->f60 = -1; if (o->ang == 0) { o->f60 = -1; ..`). cse knows the tested member is zero inside the arm and folds everything computed from it; the second store through the same pointer ends that equivalence, so the member is loaded again, as the target does, and the duplicate store itself goes. Storing the same constant twice with only the test between changes nothing for memory that is not volatile. The target must store the constant in the branch's delay slot and load the tested member again right after it.",
+  "families": [
+    "field_store_repeated_in_zero_test_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?:(?<=[;{}]\\n)|(?<=[;{}]\\n\\n))^(?P<l>[ \\t]*)(?P<store>(?P<p>@IDENT@)->(?P<f>@IDENT@) = (?:-?(?:0x[0-9A-Fa-f]+|\\d+)U?);)\\n(?P<test>\\n*[ \\t]*if \\((?P=p)->(?P<g>@IDENT@) == 0\\) \\{\\n)(?P<first>\\n*(?P<il>[ \\t]*))(?!(?P=store))",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?!volatile\\b)\\w+ \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "f",
+            "type": "(?!volatile\\b)(?:s|u)(?:8|16|32)|int|short|char|unsigned (?:int|short|char)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<t>\\$\\w+), (?P<o>0x[0-9A-F]+)\\((?P<b>\\$\\w+)\\)\\n(?:(?:addiu|ori|lui|addu) [^\\n]+\\n)?bnez (?P=t), [^\\n]+\\ns[wbh] [^\\n]+\\((?P=b)\\)\\nlw \\$\\w+, (?P=o)\\((?P=b)\\)$"
+        }
+      ],
+      "replace": "{l}{store}\n{test}{first}{store}\n{il}"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<c>[^()]+)",
+      "present": true,
+      "required": true,
+      "replace": "{c}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "volatile"
+          }
+        }
+      ]
+    },
+    {
+      "in": "declarations",
+      "match": "\\A(?![\\s\\S]*\\bvolatile\\b)(?P<c>[\\s\\S])",
+      "present": true,
+      "required": true,
+      "replace": "{c}"
+    }
+  ],
+  "children": {
+    "all": "field_store_repeated_in_zero_test_arm"
+  }
+}

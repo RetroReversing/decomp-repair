@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "power_of_two_quotient_dividend_in_result",
+  "description": "A signed s32 local set to a sum or difference over a power of two, `rows = (n + 2) / 2048;`, written as two statements, `rows = n + 2; rows /= 2048;`. In one expression GCC 2.7.2 keeps the dividend in a pseudo of its own (`addiu $v0, ..; bltzl $v0; addiu $v0, ..; sra $s0, $v0, 11`); in two the dividend is made in the quotient's own register (`addiu $s0, $s1, 2; bgez $s0; move $v0, $s0; addiu $v0, $s1, 0x801; sra $s0, $v0, 11`). The target must show that: the register its `bgez` tests is the one its `sra` writes. integer_quotient_every_site_divided_in_place only takes literals the compiler multiplies or divides by.",
+  "families": [
+    "power_of_two_quotient_dividend_in_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?:(?<=[;{}]\\n)|(?<=[;{}]\\n\\n))^(?P<l>[ \\t]*)(?P<t>@IDENT@) = \\((?P<a>@IDENT@) (?P<op>[+\\-]) (?P<b>@IDENT@|\\d+|0x[0-9A-Fa-f]+)\\) / (?P<k>2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|32768|65536|0x(?:2|4|8|10|20|40|80|100|200|400|800|1000|2000|4000|8000|10000));",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "s32|int|s16|short|u16|unsigned short|s8|u8|signed char|unsigned char"
+          }
+        },
+        {
+          "asm_matches": "^bgez (?P<r>\\$\\w+), [^\\n]+\\naddu (?P<c>\\$(?!(?P=r)\\b)\\w+), (?P=r), \\$zero\\naddiu (?P=c), \\$\\w+, 0x[0-9A-F]+\\n(?:[^\\n]*:\\n)?sra (?P=r), (?P=c), \\d+$"
+        }
+      ],
+      "replace": "{l}{t} = {a} {op} {b};\n{l}{t} /= {k};"
+    }
+  ],
+  "children": {
+    "all": "power_of_two_quotient_dividend_in_result",
+    "each": {
+      "family": "power_of_two_quotient_dividend_in_result",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
