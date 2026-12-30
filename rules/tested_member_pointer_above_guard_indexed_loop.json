@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "tested_member_pointer_above_guard_indexed_loop",
+  "description": "A guard that tests a record's member and then walks the words from that member with a pointer set inside it, `if ((u32) s->tab < K) { p = (s32 *) &s->tab; for (i = 0; i < n; i++, p++) { if (*p != 0) { *p += base; } } }`, written with the pointer set once above the guard, the guard reading through it and the loop indexing it: `p = (s32 *) &s->tab; if ((u32) p[0] < K) { for (i = 0; i < n; i++) { if (p[i] != 0) { p[i] += base; } } }`. GCC 2.7.2's first scheduler moves an instruction that sets a register set only once down towards the end of its block: the stepped pointer is set more than once and is not moved, the indexed one is, and takes a slot beside the guard's compare (it ends in the branch's delay slot), so an earlier post-increment's copy (`move $s5, $v0`) goes out before the guard's load, which can then take $v0. The parts are worse alone (pointer above the guard 385, indexed loop 195, both without the guard reading through the pointer 120), together exact. Case: an 87-instruction N64 song start that relocates a header's offsets (SN GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 75 -> 0.",
+  "families": [
+    "tested_member_pointer_above_guard_indexed_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\([ \\t]*(?P<cast>\\([ \\t]*@INTEGER@[ \\t]*\\)[ \\t]*)?(?P<src>@IDENT@(?:->|\\.)@IDENT@)[ \\t]*(?P<op><=|>=|==|!=|<|>)[ \\t]*(?P<k>[\\w.]+)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<view>\\([\\w ]+\\*[ \\t]*\\)[ \\t]*)?&[ \\t]*\\(?(?P=src)\\)?[ \\t]*;[ \\t]*\\n(?P<ind>[ \\t]*)for[ \\t]*\\([ \\t]*(?P<i>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;(?P<test>(?:(?!\\b(?P=p)\\b)[^;{}])*);[ \\t]*(?:(?P=i)\\+\\+[ \\t]*,[ \\t]*(?P=p)\\+\\+|(?P=p)\\+\\+[ \\t]*,[ \\t]*(?P=i)\\+\\+)[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|u32|int|unsigned int|long|\\w+ \\*) ?\\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "never_read_after": "p"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "\\*[ \\t]*{p}\\b(?![ \\t]*(?:\\+\\+|--|\\[|->|\\())",
+          "replace": "{p}[{i}]"
+        }
+      ],
+      "replace": "{lead}{p} = {view}&{src};\n{lead}if ({cast}{p}[0] {op} {k}) {\n{ind}for ({i} = 0;{test}; {i}++) {{body}}"
+    }
+  ],
+  "children": {
+    "all": "tested_member_pointer_above_guard_indexed_loop"
+  }
+}
