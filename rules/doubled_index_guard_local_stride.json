@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "doubled_index_guard_local_stride",
+  "description": "An `if` guard whose `&&` chain tests `(x * 2) < K` (or `<=`, `>`, `>=`) and then scales `x` by `0x1E * 4` (120 bytes) in the next conjunct, rewritten to bind `s32 __dr_idx = x * 2;` inside the outer `if` and multiply `__dr_idx * 0x3C` (60 bytes). Under KMC GCC 2.7.2 -O2, folding `idx = x * 2; ... idx * 0x3C` to `x * 0x1E * 4` emits `sll 4; subu x; sll 3`, whereas binding `idx = x * 2` first keeps `$a0 = x << 1` live and emits `sll 5; subu $a0; sll 2`. Case: tarzan `func_801661B8_code_801661B8` (98 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1075 -> 760 alone, 425 -> 110 after adding the missing `fadeOutDialogScene` argument, 315 -> 0 after `doubled_shift_temp_widen_s32`.",
+  "families": [
+    "doubled_index_guard_local_stride"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 105,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;\\n{}]+?)[ \\t]*&&[ \\t]*\\(\\((?P<x>@IDENT@)[ \\t]*\\*[ \\t]*2\\)[ \\t]*(?P<op><|<=|>|>=)[ \\t]*(?P<lim>[^();\\n{}]+?)\\)[ \\t]*&&[ \\t]*(?P<rest>[^;\\n{}]*?)\\b(?P=x)[ \\t]*\\*[ \\t]*(?:0x1[eE]|30)[ \\t]*\\*[ \\t]*4\\b(?P<tail>[^;\\n{}]*)\\)[ \\t]*\\{(?P<body>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "sll[ \\t]+(?P<a>\\$\\w+),[ \\t]*(?P<r>\\$\\w+),[ \\t]*1\\b[\\s\\S]*?sll[ \\t]+(?P<b>\\$\\w+),[ \\t]*(?P=r),[ \\t]*5\\b[\\s\\S]*?subu[ \\t]+(?P=b),[ \\t]*(?P=b),[ \\t]*(?P=a)\\b[\\s\\S]*?sll[ \\t]+(?P=b),[ \\t]*(?P=b),[ \\t]*2\\b"
+        }
+      ],
+      "replace": "{lead}if ({cond:strip}) {\n{lead}    s32 __dr_idx = {x} * 2;\n{lead}    if ((__dr_idx {op} {lim:strip}) && {rest}__dr_idx * 0x3C{tail}) {{body}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "doubled_index_guard_local_stride"
+  }
+}

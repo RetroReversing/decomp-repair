@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "doubled_shift_temp_widen_s32",
+  "description": "An `s8` local assigned `expr * 2` immediately before an `if ((expr * 2) < K)` guard (or `<=`, `>`, `>=`), widened to `s32` when the target shifts into a register and compares that same register without an extra `move`. Under KMC GCC 2.7.2 -O2, m2c narrows the local to `s8` because a later store writes a byte global, emitting `sll $v0, $v0, 1; move $v1, $v0; slti $v0, $v0, K` instead of `sll $v1, $v0, 1; slti $v0, $v1, K`. Case: tarzan `func_801661B8_code_801661B8` (98 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1075 -> 965 alone, 425 -> 315 after adding the missing `fadeOutDialogScene` argument, 110 -> 0 with `doubled_index_guard_local_stride`.",
+  "families": [
+    "doubled_shift_temp_widen_s32"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 104,
+  "gate": [
+    {
+      "asm_has": [
+        "sll",
+        "slti"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<assign>(?P<var>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>[^;\\n{}]+?)[ \\t]*\\*[ \\t]*2[ \\t]*;)(?P<after>[ \\t]*\\n[ \\t]*if[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P=expr)[ \\t]*\\*[ \\t]*2[ \\t]*\\)?[ \\t]*(?:<|<=|>|>=)[ \\t]*[^;\\n{}]+?\\)[ \\t]*\\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "s8|signed char|char"
+          }
+        },
+        {
+          "asm_matches": "sll[ \\t]+(?P<r>\\$\\w+),[ \\t]*\\$\\w+,[ \\t]*1\\s*\\n[^\\n]*\\bslti[ \\t]+\\$\\w+,[ \\t]*(?P=r),"
+        }
+      ],
+      "replace": "{lead}{assign}{after}",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\b(?:s8|signed char|char)[ \\t]+{var}[ \\t]*;",
+          "replace": "s32 {var};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "doubled_shift_temp_widen_s32"
+  }
+}
