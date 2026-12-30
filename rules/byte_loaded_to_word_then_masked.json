@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "byte_loaded_to_word_then_masked",
+  "families": [
+    "byte_loaded_to_word_then_masked"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*\\*[ \\t]*(?P<p>@IDENT@)[ \\t]*&[ \\t]*0x[fF][fF][ \\t]*;(?P<step>(?:[ \\t]*\\n[ \\t]*(?P=p)[ \\t]*(?:\\+=[ \\t]*1|\\+\\+)[ \\t]*;)?)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|unsigned char) \\*"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{t}[ \\t]*[;=]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lbu (?P<r>\\$\\w+), (?:0x)?0\\(\\$\\w+\\)\\nandi \\$\\w+, (?P=r), 0x[fF][fF]$"
+        }
+      ],
+      "declare": "s32 __byte_{t};",
+      "replace": "{lead}__byte_{t} = *{p};{step}\n{lead}{t} = __byte_{t};\n{lead}{t} &= 0xFF;"
+    }
+  ],
+  "children": {
+    "all": "byte_loaded_to_word_then_masked",
+    "each": {
+      "family": "byte_loaded_to_word_then_masked",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  },
+  "description": "A byte read the target masks again (lbu then andi 0xFF): loaded into a word local, copied, and masked in a statement of its own. The value is unchanged; guarded by the lbu/andi pair."
+}

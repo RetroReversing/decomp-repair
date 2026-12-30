@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "stepped_address_local_for_two_call_arguments",
+  "families": [
+    "stepped_address_local_for_two_call_arguments"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*\\([ \\t]*&[ \\t]*(?P<s>@IDENT@)[ \\t]*(?P<rest>,[^;{}]*;)(?P<mid>[^{}]*?)\\n(?P<before>[ \\t]*@IDENT@[ \\t]*=[ \\t]*@IDENT@[ \\t]*@PARENS@;[^{}]*?)\\n(?P<lead2>[ \\t]*)(?P<g>@IDENT@)[ \\t]*\\([ \\t]*&[ \\t]*(?P=s)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*(?=,)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$s[0-7]), (?P=r), {k}$"
+        },
+        {
+          "asm_matches": "%lo\\({s}\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{s}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "before",
+            "word": "{s}"
+          }
+        }
+      ],
+      "declare": "u32 __addr_{s};",
+      "replace": "{lead}__addr_{s} = (u32) &{s};\n{lead}{f}(__addr_{s}{rest}{mid}\n{lead2}__addr_{s} += {k};\n{before}\n{lead2}{g}(__addr_{s}"
+    }
+  ],
+  "children": {
+    "all": "stepped_address_local_for_two_call_arguments",
+    "each": {
+      "family": "stepped_address_local_for_two_call_arguments",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  },
+  "description": "Two calls pass &sym and &sym + K where the target keeps the address in a saved register and steps it by K bytes: one address local, stepped between the calls. The step is guarded by the target's addiu."
+}

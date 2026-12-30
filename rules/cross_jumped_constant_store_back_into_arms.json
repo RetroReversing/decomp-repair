@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "cross_jumped_constant_store_back_into_arms",
+  "families": [
+    "cross_jumped_constant_store_back_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<L>@IDENT@):[ \\t]*\\n(?P<i>[ \\t]*)(?P<lv>[A-Za-z_*(][^;{}\\n=]*?)[ \\t]*=[ \\t]*(?P<v>@IDENT@)[ \\t]*;(?=\\s*\\}\\s*\\})",
+      "nearest": "^[ \\t]*{v} = (?P<k2>-?(?:0x[0-9A-Fa-f]+|\\d+)U?);",
+      "where": [
+        {
+          "body_before": {
+            "has": "goto {L};\\s*\\}\\s*\\}\\s*else\\s*\\{[^{}]*(?<![\\w.>]){v}[ \\t]*=[ \\t]*{k2};[^{}]*if[ \\t]*\\([^{}]*\\{[^{}]*(?![\\s\\S])"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{v}[ \\t]*[;=]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lv",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{i}{lv} = {k2};"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<v1>@SAME:v@)[ \\t]*=[ \\t]*(?P<k1>-?(?:0x[0-9A-Fa-f]+|\\d+)U?);(?P<m1>[^{}]*?)if[ \\t]*(?P<c1>@PARENS@)\\s*\\{(?P<a>[^{}]*?)goto[ \\t]+@SAME:L@;(?=\\s*\\}\\s*\\}\\s*else\\s*\\{)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "m1",
+            "word": "{v1}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v1}"
+          }
+        }
+      ],
+      "replace": "{m1}if {c1} {{a}{same:lv} = {k1};"
+    }
+  ],
+  "children": {
+    "all": "cross_jumped_constant_store_back_into_arms",
+    "require_all_sites": true
+  },
+  "description": "m2c's cross-jumped store (a value local set in both arms, one arm jumping into the other's store): each arm stores its own constant. The local is dead after the store and neither arm names it."
+}

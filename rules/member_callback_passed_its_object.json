@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "member_callback_passed_its_object",
+  "families": [
+    "member_callback_passed_its_object"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<lead>\\(\\s*\\*\\s*\\(\\s*void\\s*\\(\\s*\\*\\*\\s*\\)\\s*\\()\\s*void\\s*(?P<mid>\\)\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char)\\s*\\*\\s*\\)\\s*(?P<o>@IDENT@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\))\\s*\\(\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<t>\\$\\w+), {k}\\(\\$a0\\)\\n(?:nop\\n)?jalr (?:\\$ra, )?(?P=t)$"
+        }
+      ],
+      "replace": "{lead}void *{mid}({o})"
+    },
+    {
+      "match": "M2C_FIELD\\(\\s*(?P<o>@IDENT@)\\s*,\\s*void\\s*\\(\\s*\\*\\*\\s*\\)\\s*\\(\\s*void\\s*\\)\\s*,\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\(\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<t>\\$\\w+), {k}\\(\\$a0\\)\\n(?:nop\\n)?jalr (?:\\$ra, )?(?P=t)$"
+        }
+      ],
+      "replace": "M2C_FIELD({o}, void (**)(void *), {k})({o})"
+    }
+  ],
+  "children": {
+    "all": "member_callback_passed_its_object",
+    "each": {
+      "family": "member_callback_passed_its_object",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  },
+  "description": "A callback member drafted with no arguments where the target loads it from the object in $a0 and jumps: the object is passed to it."
+}

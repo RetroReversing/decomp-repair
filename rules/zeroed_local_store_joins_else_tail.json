@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "zeroed_local_store_joins_else_tail",
+  "families": [
+    "zeroed_local_store_joins_else_tail"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])else[ \\t]+if[ \\t]*(?P<c1>@PARENS@)\\s*\\{(?P<pre>\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?:0x0|0)U?;\\s*)if[ \\t]*(?P<c2>@PARENS@)\\s*\\{(?P<b1>@BODY@)(?P<lv>\\b[A-Za-z_][^;{}\\n=]*?)[ \\t]*=[ \\t]*(?:0x0|0)U?;\\s*\\}\\s*else\\s*\\{\\s*goto[ \\t]+(?P<L>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{(?P<b2>@BODY@)\\n(?P=L):\\s*(?P=lv)[ \\t]*=[ \\t]*(?P=v);\\s*\\}",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{v}[ \\t]*[;=]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!&)&[ \\t]*{v}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c2",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "else {\n    if {c1} {{pre}if {c2} {{b1}}\n    } else {{b2}\n    }\n    {lv} = {v};\n}"
+    },
+    {
+      "match": "(?<=[;{}]\\n)(?P<ind>[ \\t]*)if[ \\t]*(?P<c1>@PARENS@)\\s*\\{(?P<pre>\\s*(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?:0x0|0)U?;\\s*)if[ \\t]*(?P<c2>@PARENS@)\\s*\\{(?P<b1>@BODY@)(?P<lv>\\b[A-Za-z_][^;{}\\n=]*?)[ \\t]*=[ \\t]*(?:0x0|0)U?;\\s*\\}\\s*else\\s*\\{\\s*goto[ \\t]+(?P<L>@IDENT@);\\s*\\}\\s*\\}\\s*else\\s*\\{(?P<b2>@BODY@)\\n(?P=L):\\s*(?P=lv)[ \\t]*=[ \\t]*(?P=v);\\s*\\}",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{v}[ \\t]*[;=]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!&)&[ \\t]*{v}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c2",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b1",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{ind}if {c1} {{pre}if {c2} {{b1}}\n    } else {{b2}\n    }\n    {lv} = {v};"
+    }
+  ],
+  "children": {
+    "all": "zeroed_local_store_joins_else_tail",
+    "each": {
+      "family": "zeroed_local_store_joins_else_tail",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  },
+  "description": "An arm zeroes a local, stores a literal 0 to the place the other arm stores the local, and reaches that store by goto otherwise: one store after the chain. Every path stores the same value as before."
+}
