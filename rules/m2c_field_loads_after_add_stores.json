@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_field_loads_after_add_stores",
+  "description": "Sinks two consecutive local `M2C_FIELD` load assignments (`a = M2C_FIELD(p, T *, o1) [& K]; b = M2C_FIELD(p, T *, o2) [& K];`) past two immediately following in-place `M2C_FIELD` field-add stores on the same base pointer (`M2C_FIELD(p, s32 *, d1) = (s32) (M2C_FIELD(p, s32 *, d1) + M2C_FIELD(p, s32 *, s1));` or `+=`) when the target assembly loads `d1` before `o1`. Under KMC GCC 2.7.2 -O2, m2c hoisting the field reads ahead of the in-place updates emits the loads in a different order and turns a signed halfword load into `lhu; sll; sra`; placing the in-place updates first restores the exact load sequence and `lh`. Case: tarzan `func_80242CC8_code_80240000_11C3C0` (50 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 535 -> 0.",
+  "families": [
+    "m2c_field_loads_after_add_stores"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<l1>@IDENT@ = M2C_FIELD\\((?P<p>@IDENT@), [su](?:8|16|32) \\*, (?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\)(?: & (?:0[xX][0-9A-Fa-f]+|\\d+))?;)[ \\t]*\\n(?P=lead)(?P<l2>@IDENT@ = M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\)(?: & (?:0[xX][0-9A-Fa-f]+|\\d+))?;)[ \\t]*\\n(?P=lead)(?P<st1>M2C_FIELD\\((?P=p), [su]32 \\*, (?P<d1>0[xX][0-9A-Fa-f]+|\\d+)\\) (?:\\+= M2C_FIELD\\((?P=p), [su]32 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\)|= (?:\\([su]32\\) )?\\(M2C_FIELD\\((?P=p), [su]32 \\*, (?P=d1)\\) \\+ M2C_FIELD\\((?P=p), [su]32 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\)\\));)[ \\t]*\\n(?P=lead)(?P<st2>M2C_FIELD\\((?P=p), [su]32 \\*, (?P<d2>0[xX][0-9A-Fa-f]+|\\d+)\\) (?:\\+= M2C_FIELD\\((?P=p), [su]32 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\)|= (?:\\([su]32\\) )?\\(M2C_FIELD\\((?P=p), [su]32 \\*, (?P=d2)\\) \\+ M2C_FIELD\\((?P=p), [su]32 \\*, (?:0[xX][0-9A-Fa-f]+|\\d+)\\)\\));)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "o1",
+            "from": [
+              "d1",
+              "d2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o2",
+            "from": [
+              "d1",
+              "d2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^lw\\s+\\$\\w+,\\s*(?i:{d1})\\([\\s\\S]{0,180}?^l[bhw]u?\\s+\\$\\w+,\\s*(?i:{o1})\\("
+        }
+      ],
+      "replace": "{lead}{st1}\n{lead}{st2}\n{lead}{l1}\n{lead}{l2}"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_loads_after_add_stores"
+  }
+}
