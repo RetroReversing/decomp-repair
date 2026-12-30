@@ -21,6 +21,9 @@
               "guard"
             ]
           }
+        },
+        {
+          "asm_matches": "^beqz \\$\\w+, [^\\n]*\\ns[bhw] "
         }
       ],
       "replace": "{lead}{base}->{field} = {val};\n{lead}if ({base}->{guard} != NULL) {\n"

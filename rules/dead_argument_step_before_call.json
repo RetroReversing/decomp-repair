@@ -20,6 +20,12 @@
           "body_before": {
             "lacks": "(?<![&\\w)\\]])(?&)[ \\t]*{p}\\b"
           }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
         }
       ],
       "replace": "{lead}{p} += {call};\n{lead}{f}({p}{rest});"

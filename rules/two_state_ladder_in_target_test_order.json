@@ -11,7 +11,7 @@
   "order": 122,
   "sites": [
     {
-      "match": "if \\((?P<s>[^;{}]+?) != (?P<a>\\d+)\\) \\{\\s*if \\((?P=s) >= (?P<b>\\d+)\\) \\{\\s*if \\((?P=s) != (?P=b)\\) (?:\\{\\s*return;\\s*\\}|return;)(?P<hi>@BODY@)\\}\\s*\\} else \\{(?P<lo>@BODY@)\\}(?=\\s*\\}\\s*\\}[ \\t]*$)",
+      "match": "if \\((?P<s>[^;{}]+?) != (?P<a>\\d+)\\) \\{\\s*if \\((?P=s) >= (?P<b>\\d+)\\) \\{\\s*if \\((?P=s) != (?P=b)\\) (?:\\{\\s*return;\\s*\\}|return;)(?P<hi>@BODY@)\\}\\s*\\} else \\{(?P<lo>@BODY@)\\}(?=\\s*\\}\\s*\\}\\s*\\Z)",
       "replace": "if ({s} == {a}) {\ngoto state_{a};\n}\nif ({s} < {b}) {\nreturn;\n}\nif ({s} == {b}) {\ngoto state_{b};\n}\nreturn;\nstate_{a}:;{lo}return;\nstate_{b}:;{hi}"
     }
   ],

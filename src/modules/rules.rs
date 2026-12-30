@@ -2656,6 +2656,248 @@ fn carried(source: &[char], clean: &[char], marks: &[Hidden], from: usize, to: u
     out
 }
 
+// ---- where a replacement stands ------------------------------------------------------------------------------------
+
+/// The end of the parenthesised text that starts the code at `at`, past its `)`.
+fn past_parentheses(t: &[char], at: usize) -> Option<usize> {
+    let open = at + t.get(at..)?.iter().position(|c| !c.is_whitespace())?;
+    if t[open] != '(' {
+        return None;
+    }
+    let mut depth = 0;
+    for (i, &c) in t.iter().enumerate().skip(open) {
+        match c {
+            '(' => depth += 1,
+            ')' if depth == 1 => return Some(i + 1),
+            ')' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn word_at(t: &[char], at: usize) -> (usize, String) {
+    let from = at + t[at.min(t.len())..].iter().take_while(|c| c.is_whitespace()).count();
+    let to = from + t[from.min(t.len())..].iter().take_while(|&&c| c.is_alphanumeric() || c == '_').count();
+    (to, t[from.min(t.len())..to.min(t.len())].iter().collect())
+}
+
+/// The end of the one statement that starts the blanked text at `at`; `None` when it does not end there whole.
+fn statement_end(t: &[char], at: usize, depth: usize) -> Option<usize> {
+    let from = at + t.get(at..)?.iter().position(|c| !c.is_whitespace())?;
+    if depth > 40 {
+        return None;
+    }
+    match t[from] {
+        ';' => return Some(from + 1),
+        '{' => return close(t, from, '{', '}'),
+        '}' | ')' => return None,
+        _ => {}
+    }
+    let (after, word) = word_at(t, from);
+    match word.as_str() {
+        "if" => {
+            let body = statement_end(t, past_parentheses(t, after)?, depth + 1)?;
+            match word_at(t, body) {
+                (rest, next) if next == "else" => statement_end(t, rest, depth + 1),
+                _ => Some(body),
+            }
+        }
+        "for" | "while" | "switch" => statement_end(t, past_parentheses(t, after)?, depth + 1),
+        "do" => {
+            let (rest, next) = word_at(t, statement_end(t, after, depth + 1)?);
+            (next == "while").then(|| past_parentheses(t, rest)).flatten().and_then(|end| statement_end(t, end, depth + 1))
+        }
+        "else" => None,
+        _ => {
+            let (mut round, mut curly, mut ternary) = (0i32, 0i32, 0i32);
+            for (i, &c) in t.iter().enumerate().skip(from) {
+                match c {
+                    '(' | '[' => round += 1,
+                    ')' | ']' => round -= 1,
+                    '{' => curly += 1,
+                    '}' => curly -= 1,
+                    '?' => ternary += 1,
+                    // a label or `case`: it and the statement it names are one
+                    ':' if round == 0 && curly == 0 && ternary == 0 => return statement_end(t, i + 1, depth + 1),
+                    ':' => ternary -= 1,
+                    ';' if round == 0 && curly == 0 => return Some(i + 1),
+                    _ => {}
+                }
+                if round < 0 || curly < 0 {
+                    return None;
+                }
+            }
+            None
+        }
+    }
+}
+
+/// The whole statements a blanked piece of code is made of; `None` when it starts or ends inside one.
+fn statements(t: &[char]) -> Option<Vec<(usize, usize)>> {
+    let (mut found, mut at) = (vec![], 0);
+    while let Some(skip) = t[at..].iter().position(|c| !c.is_whitespace()) {
+        let end = statement_end(t, at + skip, 0)?;
+        found.push((at + skip, end));
+        at = end;
+    }
+    Some(found)
+}
+
+/// The `;` and `}` of a piece of code: how many statements end in it, when it is not made of whole ones.
+fn ends(t: &[char]) -> usize {
+    let mut round = 0i32;
+    t.iter()
+        .filter(|&&c| {
+            round += i32::from(c == '(') - i32::from(c == ')');
+            round <= 0 && matches!(c, ';' | '}')
+        })
+        .count()
+}
+
+/// Whether an edit that starts inside a statement still leaves as many statements there as before, counted from the
+/// start of that statement: a part of one condition and a later statement, rewritten together.
+fn same_around(clean: &[char], at: usize, to: usize, new: &[char]) -> bool {
+    let mut round = 0i32;
+    let start = clean[..at].iter().rposition(|&c| {
+        round += i32::from(c == ')') - i32::from(c == '(');
+        round <= 0 && matches!(c, ';' | '{' | '}')
+    });
+    let start = start.map_or(0, |i| i + 1);
+    let written: Text = clean[start..at].iter().chain(new).copied().collect();
+    matches!((statements(&clean[start..to]), statements(&written)), (Some(a), Some(b)) if a.len() == b.len())
+}
+
+/// Whether the statement that starts at `at` is the body of an `if`, `else`, `for`, `while` or `do` written without braces.
+fn unbraced_body(clean: &[char], at: usize) -> bool {
+    let Some(last) = clean[..at].iter().rposition(|c| !c.is_whitespace()) else { return false };
+    let word_before = |end: usize| -> String {
+        let from = clean[..end].iter().rposition(|&c| !(c.is_alphanumeric() || c == '_')).map_or(0, |i| i + 1);
+        clean[from..end].iter().collect()
+    };
+    if clean[last] != ')' {
+        return matches!(word_before(last + 1).as_str(), "else" | "do");
+    }
+    let mut depth = 0;
+    for i in (0..=last).rev() {
+        match clean[i] {
+            ')' => depth += 1,
+            '(' if depth == 1 => {
+                let Some(end) = clean[..i].iter().rposition(|c| !c.is_whitespace()) else { return false };
+                return matches!(word_before(end + 1).as_str(), "if" | "for" | "while" | "switch");
+            }
+            '(' => depth -= 1,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Whether a statement may begin after what stands before `at` (or `at` itself): a `;`, a brace, a label's `:` or a preprocessor line.
+fn at_boundary(clean: &[char], at: usize) -> bool {
+    if clean.get(at).is_some_and(|c| matches!(c, ';' | '{' | '}')) {
+        return true;
+    }
+    let Some(last) = clean[..at].iter().rposition(|c| !c.is_whitespace()) else { return true };
+    let line = clean[..last].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+    matches!(clean[last], ';' | '{' | '}' | ':') || clean[line..=last].iter().find(|c| !c.is_whitespace()) == Some(&'#')
+}
+
+const DECLARATION: &str = r"^(?:(?:struct|union|enum|unsigned|signed|const|volatile|register|static)\s+)*(?!(?:return|goto|else|break|continue|case|do|sizeof)\b)[A-Za-z_]\w*(?![\w])[\s*]+(?<![\w])[A-Za-z_]\w*\s*[;=\[,]";
+
+/// The text to write for an edit of `clean[from..to]` into `out`, or `None` when no spelling of it keeps the program's
+/// shape. A replacement of one statement by none or several, where that statement was the body of an `if` or a loop
+/// without braces, gets braces: without them only its first statement would stay under the test. Declines where braces
+/// cannot say what was meant: a replacement that starts inside a statement, or covers the body and what follows it, and a
+/// declaration straight after a label.
+fn placed(clean: &[char], from: usize, to: usize, out: Text) -> Option<Text> {
+    // a match often starts far above its change, at a name or a brace it writes back: that part is as it was, so the
+    // edit is read from the last statement the two share
+    let written = blank(&out);
+    let shared = clean[from..to].iter().zip(&written).take_while(|(a, b)| a == b).count();
+    let (mut kept, mut round) = (0, 0i32);
+    for (i, &c) in written[..shared].iter().enumerate() {
+        round += i32::from(c == '(') - i32::from(c == ')');
+        if round <= 0 && matches!(c, ';' | '{' | '}') {
+            kept = i + 1;
+        }
+    }
+    let at = from + kept;
+    let rest = place(clean, at, to, out[kept..].to_vec())?;
+    Some(out[..kept].iter().copied().chain(rest).collect())
+}
+
+fn place(clean: &[char], from: usize, to: usize, out: Text) -> Option<Text> {
+    let at = from + clean[from..].iter().take_while(|c| c.is_whitespace()).count();
+    let old = &clean[at.min(to)..to];
+    let new = blank(&out);
+    let (before, after) = (statements(old), statements(&new));
+    let unbraced = unbraced_body(clean, at);
+    let labelled = clean[..at].iter().rfind(|c| !c.is_whitespace()) == Some(&':');
+    if labelled && after.as_ref().and_then(|found| found.first()).is_some_and(|&(a, b)| re(DECLARATION).search(&new[a..b], 0).is_some()) {
+        return None;
+    }
+    let one = |found: &Option<Vec<(usize, usize)>>| found.as_ref().is_some_and(|f| f.len() == 1);
+    let same_count = match (&before, &after) {
+        (Some(a), Some(b)) => a.len() == b.len(),
+        _ => ends(old) == ends(&new),
+    };
+    let is_if = |t: &[char]| word_at(t, 0).1 == "if";
+    // an `if` written where an `else` follows would take that `else`
+    let ends_in_if = before.as_ref().and_then(|found| found.last()).is_some_and(|&(a, _)| is_if(&old[a..]));
+    let steals = one(&after) && is_if(&new) && !ends_in_if && word_at(clean, to).1 == "else";
+    if !unbraced && !steals {
+        return (same_count || at_boundary(clean, at) || same_around(clean, at, to, &new)).then_some(out);
+    }
+    if one(&before) && (!one(&after) || steals) {
+        let first = new.iter().position(|c| !c.is_whitespace());
+        let last = new.iter().rposition(|c| !c.is_whitespace()).map_or(0, |i| i + 1);
+        let mut braced = out[..first.unwrap_or(0)].to_vec();
+        braced.push('{');
+        if let Some(first) = first {
+            braced.push(' ');
+            braced.extend_from_slice(&out[first..last]);
+            braced.push(' ');
+        }
+        braced.push('}');
+        braced.extend_from_slice(&out[if first.is_some() { last } else { 0 }..]);
+        return Some(braced);
+    }
+    // the same statements, the first still the one under the test
+    let kept = match (&before, &after) {
+        (Some(a), Some(b)) if a.len() == b.len() => a.first().zip(b.first()).is_none_or(|(x, y)| a.len() == 1 || old[x.0..x.1] == new[y.0..y.1]),
+        _ => before.is_none() && same_count,
+    };
+    kept.then_some(out)
+}
+
+/// Whether a group that reads identifiers took `return`, `goto` or `else` for one: `return v;` then reads as a
+/// declaration of `v` with the type `return`. A pattern whose group spells the word asked for it.
+fn keyword_as_name(pattern: &str, hit: &[Option<usize>], names: &std::collections::HashMap<String, usize>, clean: &[char]) -> bool {
+    names.iter().any(|(name, &k)| {
+        let (Some(from), Some(to)) = (hit[2 * k], hit[2 * k + 1]) else { return false };
+        let word: String = strip(&clean[from..to]).iter().collect();
+        if !matches!(word.as_str(), "return" | "goto" | "else") {
+            return false;
+        }
+        let next = clean[to..].iter().find(|c| !(c.is_whitespace() || **c == '*'));
+        if !next.is_some_and(|c| c.is_alphabetic() || *c == '_') {
+            return false;
+        }
+        let Some(start) = pattern.find(&format!("(?P<{name}>")) else { return true };
+        let mut depth = 0;
+        let body: String = pattern[start..]
+            .chars()
+            .take_while(|&c| {
+                depth += i32::from(c == '(') - i32::from(c == ')');
+                depth > 0
+            })
+            .collect();
+        // a group that reads any text (a lead-in, a prefix) took the word knowingly; one that reads a name did not
+        !body.contains(&word) && !body.contains("[^") && !body.contains(r"[\s\S]")
+    })
+}
+
 /// `apply(rule, source, name, asm, header)`: `[(family, source)]`; `None` when a pattern is one pyre cannot compile.
 /// Where a declaration goes at the head of a body: the start of its first line that is not blank and does not declare a
 /// local (`T name;`, `T *a, b[4];`, `T name = value;`), so it follows the leading declarations, as C89 asks.
@@ -2884,6 +3126,9 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 hit.extend([Some(a), Some(b)]);
             }
             let names = names.as_ref();
+            if !site.literals && keyword_as_name(&site.pattern, &hit, names, &part.clean) {
+                continue;
+            }
             let mut captured: Vec<(String, Text)> = vec![];
             let mut types: Vec<(String, Text)> = vec![];
             let holds = site.guards.iter().all(|g| {
@@ -3127,9 +3372,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                 filled => filled.flatten(),
             };
             let stage_at = nearest_at.map(|at| part.clean[..at].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1));
-            if stage.is_some() && !stage_at.zip(nearest_at).is_some_and(|(line, at)| line > part.opening && part.clean[line..at].iter().all(|c| c.is_whitespace())) {
+            if stage.is_some() && !stage_at.zip(nearest_at).is_some_and(|(line, at)| line > part.opening && part.clean[line..at].iter().all(|c| c.is_whitespace()) && !unbraced_body(&part.clean, at)) {
                 continue;
             }
+            let in_body_of = |at: usize| at > part.opening && at < part.end;
             // `substitute`: the edits of one entry in `clean[from..to]`, at the source's positions. None when the pattern
             // cannot be built, a match would drop a literal, or nothing matched and the entry is not optional.
             let substitutions = |entry: &Substitute, spans: &[(usize, usize)]| -> Option<Vec<Edit>> {
@@ -3186,6 +3432,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     if marks.iter().any(|h| !h.comment && h.start < to && from < h.end && !kept.iter().any(|&(a, b)| a <= h.start && h.end <= b)) {
                         return None;
                     }
+                    // a group's text goes into the site's own replacement, which is looked at whole: only an edit of the body
+                    // around the site changes statements where it stands
+                    let around = in_body_of(from) && !matches!(entry.reach, Reach::Group(_));
+                    let out = if around { placed(&part.clean, from, to, out)? } else { out };
                     edits.push((from, to, out));
                 }
                 (entry.optional || !edits.is_empty()).then_some(edits)
@@ -3259,9 +3509,15 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             if !site.literals && marks.iter().any(|h| !h.comment && h.start < stop && start < h.end && !written.iter().any(|&(a, b)| a <= h.start && h.end <= b)) {
                 continue;
             }
+            // only the parts of a body hold statements
+            let in_body = matches!(site.place, Place::Body | Place::Helpers);
             // a site whose replacement is the text already there is no change: `; a++, a++)` with its two steps swapped
             // (unless `substitute` rewrites the body around it: looked at again there)
             let unchanged = !site.present && out.as_slice() == &source[start..hit[1].unwrap()];
+            if in_body && !unchanged {
+                let Some(placed) = placed(&part.clean, start, stop, out) else { continue };
+                out = placed;
+            }
             if unchanged && site.substitute.iter().all(|entry| matches!(entry.reach, Reach::Group(_))) {
                 continue;
             }

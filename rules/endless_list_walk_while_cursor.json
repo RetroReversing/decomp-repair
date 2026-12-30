@@ -1,14 +1,27 @@
 {
   "schema": 1,
   "id": "endless_list_walk_while_cursor",
-  "families": ["endless_list_walk_while_cursor"],
-  "archs": ["mips"],
+  "families": [
+    "endless_list_walk_while_cursor"
+  ],
+  "archs": [
+    "mips"
+  ],
   "order": 63,
   "sites": [
     {
       "match": "\\b(?:while[ \\t]*\\([ \\t]*1[ \\t]*\\)|for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\))(?P<open>[ \\t\\n]*\\{)(?P<body>@BODY@?)(?P<step>\\n[ \\t]*(?P<c>@IDENT@)[ \\t]*=[ \\t]*(?P=c)->@IDENT@[ \\t]*;[ \\t]*\\n[ \\t]*\\})",
-      "replace": "while ({c} != 0){open}{body}{step}"
+      "replace": "while ({c} != 0){open}{body}{step}",
+      "where": [
+        {
+          "body_through": {
+            "has": "\\b(?:for[ \\t]*\\([ \\t]*;[ \\t]*;[ \\t]*\\)|while[ \\t]*\\([ \\t]*1[ \\t]*\\))[ \\t\\n]*\\{[ \\t\\n]*(?:if[ \\t]*\\()?[^;{}?&|\\n]*(?<![\\w.>]){c}->(?:(?!\\b(?:while|for)\\b)[\\s\\S])*\\Z"
+          }
+        }
+      ]
     }
   ],
-  "children": {"all": "endless_list_walk_while_cursor"}
+  "children": {
+    "all": "endless_list_walk_while_cursor"
+  }
 }

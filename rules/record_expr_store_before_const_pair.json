@@ -11,12 +11,21 @@
   "order": 96,
   "sites": [
     {
-      "match": "(?P<lead>[ \\t]*)(?P<p>@IDENT@|\\(\\(@IDENT@\\s*\\*\\)\\s*@IDENT@\\))->(?P<f1>@IDENT@) = (?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P=p)->(?P<f2>@IDENT@) = (?P=k);\\n[ \\t]*(?P=p)->(?P<f3>@IDENT@) = (?P<rhs>(?:(?!->)[^;\\n])*[A-Za-z_](?:(?!->)[^;\\n])*);",
+      "match": "(?P<lead>[ \\t]*)(?P<p>@IDENT@|\\(\\(@IDENT@\\s*\\*\\)\\s*@IDENT@\\))->(?P<f1>@IDENT@) = (?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+));\\n[ \\t]*(?P=p)->(?P<f2>@IDENT@) = (?P=k);\\n[ \\t]*(?P=p)->(?P<f3>@IDENT@) = (?![^;\\n]*?(?<![\\w])(?!(?:M2C_FIELD|sizeof|if)\\b)[A-Za-z_]\\w*[ \\t]*\\()(?P<rhs>(?:(?!->)[^;\\n])*[A-Za-z_](?:(?!->)[^;\\n])*);",
       "where": [
         {
           "group_differs": {
             "group": "f3",
-            "from": ["f1", "f2"]
+            "from": [
+              "f1",
+              "f2"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{p}"
           }
         }
       ],

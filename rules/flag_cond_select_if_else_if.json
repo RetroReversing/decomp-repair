@@ -11,7 +11,7 @@
   "order": 147,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<cond>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;\\n]+);[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*![ \\t]*(?P<flag>@IDENT@)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=cond)[ \\t]*=[ \\t]*(?P<e2>[^;\\n]+);[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=cond)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?P=cond)\\b)[^\\n{}])*\\n)(?P=lead)\\}(?![ \\t]*else\\b)(?![\\s\\S]*\\b(?P=cond)\\b)",
+      "match": "^(?P<lead>[ \\t]*)(?P<cond>@IDENT@)[ \\t]*=[ \\t]*(?![^;\\n]*?(?<![\\w])(?!(?:M2C_FIELD|sizeof|if)\\b)[A-Za-z_]\\w*[ \\t]*\\()(?P<e1>[^;\\n]+);[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*![ \\t]*(?P<flag>@IDENT@)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=cond)[ \\t]*=[ \\t]*(?P<e2>[^;\\n]+);[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=cond)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\b(?P=cond)\\b)[^\\n{}])*\\n)(?P=lead)\\}(?![ \\t]*else\\b)(?![\\s\\S]*\\b(?P=cond)\\b)",
       "where": [
         {
           "declared_type": {
@@ -31,6 +31,12 @@
             "from": [
               "flag"
             ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e2",
+            "word": "{cond}"
           }
         }
       ],

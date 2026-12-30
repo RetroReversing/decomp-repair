@@ -12,12 +12,22 @@
   "sites": [
     {
       "in": "helpers",
-      "match": "^(?P<lead>[ \\t]*)(?P<t>u8|s8|u16|s16|unsigned char|unsigned short|signed char|short)[ \\t]+(?P<r>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)\\b(?P=r)[ \\t]*=[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*\\)[ \\t]*;(?=\\s*if[ \\t]*\\([ \\t]*(?:(?P=r)[ \\t]*[!=]=[ \\t]*(?P=c)|(?P=c)[ \\t]*[!=]=[ \\t]*(?P=r))[ \\t]*\\))",
-      "replace": "{lead}{t} {r} = {c};{mid}{r} = {f}({r});"
+      "match": "^(?P<lead>[ \\t]*)(?P<t>u8|unsigned char)[ \\t]+(?P<r>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)\\b(?P=r)[ \\t]*=[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*\\)[ \\t]*;(?=\\s*if[ \\t]*\\([ \\t]*(?:(?P=r)[ \\t]*[!=]=[ \\t]*(?P=c)|(?P=c)[ \\t]*[!=]=[ \\t]*(?P=r))[ \\t]*\\))",
+      "replace": "{lead}{t} {r} = {c};{mid}{r} = {f}({r});",
+      "where": [
+        {
+          "asm_matches": "^andi \\$a0, \\$\\w+, 0x[Ff]{2}$"
+        }
+      ]
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<t>u8|s8|u16|s16|unsigned char|unsigned short|signed char|short)[ \\t]+(?P<r>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)\\b(?P=r)[ \\t]*=[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*\\)[ \\t]*;(?=\\s*if[ \\t]*\\([ \\t]*(?:(?P=r)[ \\t]*[!=]=[ \\t]*(?P=c)|(?P=c)[ \\t]*[!=]=[ \\t]*(?P=r))[ \\t]*\\))",
-      "replace": "{lead}{t} {r} = {c};{mid}{r} = {f}({r});"
+      "match": "^(?P<lead>[ \\t]*)(?P<t>u8|unsigned char)[ \\t]+(?P<r>@IDENT@)[ \\t]*;(?P<mid>(?:(?!\\b(?P=r)\\b)[\\s\\S])*?)\\b(?P=r)[ \\t]*=[ \\t]*(?P<f>@IDENT@)[ \\t]*\\([ \\t]*(?P<c>@IDENT@)[ \\t]*\\)[ \\t]*;(?=\\s*if[ \\t]*\\([ \\t]*(?:(?P=r)[ \\t]*[!=]=[ \\t]*(?P=c)|(?P=c)[ \\t]*[!=]=[ \\t]*(?P=r))[ \\t]*\\))",
+      "replace": "{lead}{t} {r} = {c};{mid}{r} = {f}({r});",
+      "where": [
+        {
+          "asm_matches": "^andi \\$a0, \\$\\w+, 0x[Ff]{2}$"
+        }
+      ]
     }
   ],
   "children": {

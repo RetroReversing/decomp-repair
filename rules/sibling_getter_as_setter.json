@@ -27,7 +27,7 @@
       "required": true
     },
     {
-      "match": "^(?P<i>[ \\t]*)return (?P<c>\\*\\((?:[su]8|[su]16|[su]32) \\*\\) ?@IDENT@@PARENS@);(?=\\s*\\}?\\s*$(?![^\\0]*\\breturn\\b))",
+      "match": "^(?P<i>[ \\t]*)return (?P<c>\\*\\((?:[su]8|[su]16|[su]32) \\*\\) ?@IDENT@@PARENS@);(?=\\s*\\}?\\s*\\Z(?![^\\0]*\\breturn\\b))",
       "where": [
         {
           "asm_matches": "^(?:addu|move|or|daddu) (?P<r>\\$s\\d), \\$a{={same:n} + 1}\\b[^\\0]*^jal [^\\0]*?^s[bhw] (?P=r), 0x0\\(\\$v0\\)$"

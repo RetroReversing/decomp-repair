@@ -11,7 +11,7 @@
   "order": 60,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)do \\{(?P<head>[^{}]*?)switch \\((?P<x>[^;{}]+)\\) \\{(?P<body>[^{}]*)\\}\\s*\\} while \\((?P<u>@IDENT@) == 0\\);",
+      "match": "^(?P<lead>[ \\t]*)do \\{(?P<head>[^{}]*?)switch \\((?P<x>[^;{}]+)\\) \\{(?P<body>[^{}]*)\\}\\s*\\} while \\((?P<u>@IDENT@) == 0\\);(?=\\s*\\}\\s*\\Z)",
       "where": [
         {
           "declared_type": {

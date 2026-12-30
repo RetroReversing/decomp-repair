@@ -15,8 +15,16 @@
       "replace": ""
     },
     {
-      "match": "(?P<lhs>@IDENT@|\\)|\\])[ \\t]*<=[ \\t]*\\([ \\t]*0[ \\t]*-[ \\t]*1[ \\t]*\\)",
-      "replace": "{lhs} < 0"
+      "match": "(?<![\\w.>])(?P<lhs>@IDENT@)[ \\t]*<=[ \\t]*\\([ \\t]*0[ \\t]*-[ \\t]*1[ \\t]*\\)",
+      "replace": "{lhs} < 0",
+      "where": [
+        {
+          "declared_as": {
+            "group": "lhs",
+            "type": "s32|int|s16|short|s8|signed char"
+          }
+        }
+      ]
     }
   ],
   "children": {

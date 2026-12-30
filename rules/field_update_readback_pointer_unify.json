@@ -25,6 +25,9 @@
             "group": "mid",
             "word": "{a}"
           }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\b{a}\\b)[\\s\\S]+"
         }
       ],
       "replace": "{lead}{b}->{f} = {b}->{f} {op} {rhs:strip};\n{l1}{lhs1:strip} = {b}->{f};\n{mid}{l2}{lhs2:strip} = {b}->{f};"

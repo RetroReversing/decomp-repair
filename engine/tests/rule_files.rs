@@ -2551,3 +2551,264 @@ fn a_substitute_writes_what_an_earlier_site_captured() {
     assert_eq!(only_child(&rule, source, "").unwrap(), "static inline int run(void) {\n    step();\n    return gBox.x + gBox.y;\n}\nint f(void) {\n    return run();\n}\n");
     assert!(site_sentences(r#"{"substitute": [{"region": "body", "match": "a", "replace": "{same:nope}"}]}"#, "").iter().any(|p| p.contains("asked of an earlier site")));
 }
+
+// ---- where a rule must decline: each has a source it rewrites and one where the rewrite would change the program ----
+/// (rule, listing for the first source, a source it rewrites, a source it must leave, listing for the second)
+const GUARDED: &[(&str, &str, &str, &str, &str)] = &[
+    ("call_tail_into_last_if_block",
+     "",
+     "void f(void) {\n    if (x != 0) {\n        a();\n    }\n    g(1);\n}\n",
+     "void f(void) {\n    if (x != 0) {\n        a();\n    }\n    g(1);\n    h(2);\n    k(3);\n    n = 0;\n}\n",
+     ""),
+    ("call_tail_into_last_if_block",
+     "",
+     "void f(void) {\n    if (x != 0) {\n        a();\n    } else {\n        b();\n    }\n    g(1);\n}\n",
+     "void f(void) {\n    for (i = 0; i < 4; i++) {\n        a(i);\n    }\n    g(1);\n}\n",
+     ""),
+    ("arm_goto_else_arm_shared_tail_early_returns",
+     "",
+     "void f(void) {\n    if (m != 1) {\n        a();\n        if ((p != 0) && (q != 0)) {\n            goto L;\n        }\n    } else {\n        b();\n        if (c != 0) {\n        } else {\n\nL:\n            t();\n        }\n    }\n}\n",
+     "void f(void) {\n    while (n-- != 0) {\n    if (m != 1) {\n        a();\n        if ((p != 0) && (q != 0)) {\n            goto L;\n        }\n    } else {\n        b();\n        if (c != 0) {\n        } else {\n\nL:\n            t();\n        }\n    }\n    }\n}\n",
+     ""),
+    ("result_guard_before_dead_loop_shared_return",
+     "",
+     "void *f(s32 c) {\n    if (c != 0) {\n        p = g(n);\n        if (p != NULL) {\n            return p;\n        }\n        report();\n        while (1) {}\n    }\n    p = h();\n    return p;\n}\n",
+     "void *f(s32 c) {\n    if (d != 0) {\n        if (c != 0) {\n            p = g(n);\n            if (p != NULL) {\n                return p;\n            }\n            report();\n            while (1) {}\n        }\n        p = h();\n    }\n    k();\n    return p;\n}\n",
+     ""),
+    ("two_state_ladder_in_target_test_order",
+     "",
+     "void f(void) {\n    if (on != 0) {\n        if (s != 2) {\n            if (s >= 3) {\n                if (s != 3) {\n                    return;\n                }\n                b3();\n            }\n        } else {\n            b2();\n        }\n    }\n}\n",
+     "void f(void) {\n    for (;;) {\n        if (on != 0) {\n        if (s != 2) {\n            if (s >= 3) {\n                if (s != 3) {\n                    return;\n                }\n                b3();\n            }\n        } else {\n            b2();\n        }\n        }\n    }\n}\n",
+     ""),
+    ("dispatch_loop_unset_result_kept",
+     "",
+     "void f(void) {\n    s32 r;\n\n    do {\n        switch (*p) {\n        case 1:\n            a(x);\n            break;\n        }\n    } while (r == 0);\n}\n",
+     "void f(void) {\n    s32 r;\n\n    do {\n        switch (*p) {\n        case 1:\n            a(x);\n            break;\n        }\n    } while (r == 0);\n    done();\n}\n",
+     ""),
+    ("cleanup_arm_returns_its_error",
+     "",
+     "s32 f(void) {\n    if (e != 0) {\n        release(a);\n    } else {\n        e = g(b);\n    }\n    return e;\n}\n",
+     "s32 f(void) {\n    if (on) {\n        if (e != 0) {\n            release(a);\n        } else {\n            e = g(b);\n        }\n    } else {\n        e = 1;\n    }\n    release(c);\n    return e;\n}\n",
+     ""),
+    ("else_if_bitmask_and_nested",
+     "",
+     "void f(void) {\n    if (a) {\n        g();\n    } else if ((x & 0x8000) && y != 0) {\n        h();\n        k();\n    }\n}\n",
+     "void f(void) {\n    if (a) {\n        g();\n    } else if ((x & 0x8000) && y != 0) {\n        h();\n        k();\n    } else {\n        m();\n    }\n}\n",
+     ""),
+    ("equality_flag_local_s16",
+     "",
+     "void f(void) {\n    s32 on;\n\n    on = p->kind == 1;\n    g(on);\n}\n",
+     "void f(void) {\n    s32 on;\n\n    on = p->kind == 1;\n    g(on);\n    on = p->count;\n    g(on);\n}\n",
+     ""),
+    ("field_update_readback_pointer_unify",
+     "glabel f\nlw $v0, %lo(b)($at)\n",
+     "void f(void) {\n    a->f = b->f + 1;\n    x = a->f;\n    y = a->f;\n}\n",
+     "void f(void) {\n    a->f = b->f + 1;\n    x = a->f;\n    y = a->f;\n}\n",
+     "glabel f\nlw $v0, %lo(b)($at)\nlw $v1, %lo(a)($at)\n"),
+    ("call_result_local_starts_as_argument",
+     "glabel f\nandi $a0, $a2, 0xFF\njal up\nnop\n",
+     "void f(void) {\n    u8 r;\n\n    r = up(c);\n    if (r == c) {\n        g();\n    }\n}\n",
+     "void f(void) {\n    u8 r;\n\n    r = up(c);\n    if (r == c) {\n        g();\n    }\n}\n",
+     "glabel f\naddu $a0, $a2, $zero\njal up\nnop\n"),
+    ("dead_argument_step_before_call",
+     "",
+     "void f(void) {\n    f2(p + size(q), 1);\n}\n",
+     "void f(void) {\n    f2(p + size(q), p);\n}\n",
+     ""),
+    ("default_compare_override_eq_zero_ternary",
+     "",
+     "void f(void) {\n    s32 near;\n\n    near = cur < 0x401;\n    if (*(u8 *)(body + 0x75) == 0) {\n        near = (len - cur) < 0x401;\n    }\n    g(near);\n}\n",
+     "void f(void) {\n    s32 near;\n\n    near = next() < 0x401;\n    if (*(u8 *)(body + 0x75) == 0) {\n        near = (len - cur) < 0x401;\n    }\n    g(near);\n}\n",
+     ""),
+    ("default_compare_override_eq_zero_ternary",
+     "",
+     "void f(void) {\n    s32 near;\n\n    near = cur < 0x401;\n    if (*(u8 *)(body + 0x75) == 0) {\n        near = (len - cur) < 0x401;\n    }\n    g(near);\n}\n",
+     "void f(void) {\n    s32 near;\n\n    near = cur < 0x401;\n    if (ready() == 0) {\n        near = (len - cur) < 0x401;\n    }\n    g(near);\n}\n",
+     ""),
+    ("default_expr_eq_guard_to_ne_if_else",
+     "",
+     "void f(void) {\n    s32 v;\n\n    v = table[0];\n    if (k == last) {\n        v = 3;\n    }\n    g(v);\n}\n",
+     "void f(void) {\n    s32 v;\n\n    v = table[0];\n    if (k == advance()) {\n        v = 3;\n    }\n    g(v);\n}\n",
+     ""),
+    ("flag_cond_select_if_else_if",
+     "",
+     "void f(void) {\n    s32 go;\n    s32 flag;\n\n    go = a < 4;\n    if (!flag) {\n        go = b < 2;\n    }\n    if (go) {\n        g();\n    }\n}\n",
+     "void f(void) {\n    s32 go;\n    s32 flag;\n\n    go = poll();\n    if (!flag) {\n        go = b < 2;\n    }\n    if (go) {\n        g();\n    }\n}\n",
+     ""),
+    ("flag_cond_select_if_else_if",
+     "",
+     "void f(void) {\n    s32 go;\n    s32 flag;\n\n    go = a < 4;\n    if (!flag) {\n        go = b < 2;\n    }\n    if (go) {\n        g();\n    }\n}\n",
+     "void f(void) {\n    s32 go;\n    s32 flag;\n\n    go = a < 4;\n    if (!flag) {\n        go = go + b;\n    }\n    if (go) {\n        g();\n    }\n}\n",
+     ""),
+    ("byte_flag_table_typed_by_stride",
+     "",
+     "extern u8 T[];\n\nvoid f(s32 i) {\n    g(T[i * 0x17]);\n}\n",
+     "extern u8 T[];\n\nvoid f(s32 i) {\n    g(T[i * 0x17]);\n    g(T[i]);\n}\n",
+     ""),
+    ("difference_through_subtrahend_copy",
+     "",
+     "void f(void) {\n    f32 d;\n    f32 x;\n\n    d = p->m - x;\n    g(d);\n}\n",
+     "void f(void) {\n    s32 d;\n    f32 x;\n\n    d = p->m - x;\n    g(d);\n}\n",
+     ""),
+    ("difference_through_subtrahend_copy",
+     "",
+     "void f(void) {\n    s32 d;\n    s32 x;\n\n    d = p->m - x;\n    g(d);\n}\n",
+     "void f(void) {\n    f32 d;\n    s32 x;\n\n    d = p->m - x;\n    g(d);\n}\n",
+     ""),
+    ("difference_through_subtrahend_copy",
+     "",
+     "void f(void) {\n    f32 d;\n    f32 x;\n\n    d = p->m - x;\n    g(d);\n}\n",
+     "void f(void) {\n    f32 d;\n    f32 x;\n\n    d = d->m - x;\n    g(d);\n}\n",
+     ""),
+    ("and_compare_operands_named_in_order",
+     "",
+     "void f(void) {\n    u32 y;\n\n    if (x >= (u32) base + 0x10 && p->a + p->b > y) {\n        g();\n    }\n}\n",
+     "void f(void) {\n    s32 y;\n\n    if (x >= (u32) base + 0x10 && p->a + p->b > y) {\n        g();\n    }\n}\n",
+     ""),
+    ("identity_u64_mask_strip",
+     "",
+     "void f(void) {\n    s32 x;\n\n    if (x <= (0 - 1)) {\n        g();\n    }\n}\n",
+     "void f(void) {\n    u32 x;\n\n    if (x <= (0 - 1)) {\n        g();\n    }\n}\n",
+     ""),
+    ("endless_list_walk_while_cursor",
+     "",
+     "void f(void) {\n    while (1) {\n        if (c->k == 1) {\n            return;\n        }\n        c = c->next;\n    }\n}\n",
+     "void f(void) {\n    while (1) {\n        if (flag) {\n            return;\n        }\n        c = c->next;\n    }\n}\n",
+     ""),
+    ("guarded_byte_member_local_s16_before_guard",
+     "",
+     "typedef struct { u8 m; } R;\nextern R *rec;\n\nvoid f(void) {\n    s32 i;\n\n    {\n    if (on) {\n        u8 v = rec->m;\n        g(v);\n    }\n    }\n}\n",
+     "typedef struct { u8 m; } R;\nextern R *rec;\n\nvoid f(void) {\n    s32 i;\n\n    {\n    if (rec != 0) {\n        u8 v = rec->m;\n        g(v);\n    }\n    }\n}\n",
+     ""),
+    ("guarded_byte_member_local_s16_before_guard",
+     "",
+     "typedef struct { u8 m; } R;\nextern R *rec;\n\nvoid f(void) {\n    s32 i;\n\n    {\n    if (on) {\n        u8 v = rec->m;\n        g(v);\n    }\n    }\n}\n",
+     "typedef struct { s32 m; } R;\nextern R *rec;\n\nvoid f(void) {\n    s32 i;\n\n    {\n    if (on) {\n        u8 v = rec->m;\n        g(v);\n    }\n    }\n}\n",
+     ""),
+    ("halfword_product_shift_pair_signed_local",
+     "thumb_func_start f\nasrs r0, r0, #0xa\n",
+     "void f(void) {\n    s32 p;\n    u32 r;\n\n    p = a * b;\n    r = (u32) (p << 6) >> 0x10;\n    g(r);\n}\n",
+     "void f(void) {\n    s32 p;\n    u32 r;\n\n    p = a * b;\n    r = (u32) (p << 6) >> 0x10;\n    g(r);\n}\n",
+     "thumb_func_start f\nlsrs r0, r0, #0xa\n"),
+    ("block_local_into_consumed_operand",
+     "",
+     "void f(void) {\n    s32 val;\n\n    val = read();\n    {\n        s32 dist = f2(val) >> 6;\n        g(dist);\n        return;\n    }\n}\n",
+     "void f(void) {\n    u8 val;\n\n    val = read();\n    {\n        s32 dist = f2(val) >> 6;\n        g(dist);\n        return;\n    }\n}\n",
+     ""),
+    ("member_const_store_before_null_check",
+     "glabel f\nbeqz $v0, .L1\nsw $v1, 0x4($a0)\n",
+     "void f(void) {\n    if (p->a != NULL) {\n        p->b = 1;\n        g();\n    }\n}\n",
+     "void f(void) {\n    if (p->a != NULL) {\n        p->b = 1;\n        g();\n    }\n}\n",
+     "glabel f\nbeqz $v0, .L1\nnop\nsw $v1, 0x4($a0)\n"),
+    ("record_expr_store_before_const_pair",
+     "",
+     "void f(void) {\n    p->a = 0;\n    p->b = 0;\n    p->c = v + 1;\n}\n",
+     "void f(void) {\n    p->a = 0;\n    p->b = 0;\n    p->c = count(v);\n}\n",
+     ""),
+    ("record_expr_store_before_const_pair",
+     "",
+     "void f(void) {\n    p->a = 0;\n    p->b = 0;\n    p->c = v + 1;\n}\n",
+     "void f(void) {\n    p->a = 0;\n    p->b = 0;\n    p->c = p[0] + 1;\n}\n",
+     ""),
+    ("product_into_dead_operand_then_copy",
+     "",
+     "void f(void) {\n    s32 d;\n    s32 t;\n\n    t = d * t;\n    g(t);\n}\n",
+     "void f(void) {\n    u8 d;\n    s32 t;\n\n    t = d * t;\n    g(t);\n}\n",
+     ""),
+    ("product_into_dead_operand_then_copy",
+     "",
+     "void f(void) {\n    f32 d;\n    f32 t;\n\n    t = d * t;\n    g(t);\n}\n",
+     "void f(void) {\n    s32 d;\n    f32 t;\n\n    t = d * t;\n    g(t);\n}\n",
+     ""),
+    ("masked_in_place_copy_own_halfword_local",
+     "",
+     "void f(void) {\n    s32 x;\n    s32 f;\n\n    x &= 0xFF;\n    f = x;\n    g(f);\n}\n",
+     "void f(void) {\n    s32 x;\n    s32 f;\n\n    x &= 0xFF;\n    f = x;\n    g(f);\n    f = 0x12345;\n    g(f);\n}\n",
+     ""),
+    ("bare_call_forwards_unread_first_param",
+     "glabel f\nsh $a1, 0x0($v0)\n",
+     "void f(s32 arg0, s32 arg1) {\n    func_80001000();\n    D_80002000 = arg1;\n}\n",
+     "void f(s32 arg0, s32 arg1) {\n    func_80001000();\n    D_80002000 = arg1;\n    g(arg1 + 1);\n}\n",
+     "glabel f\nsh $a1, 0x0($v0)\n"),
+    ("loop_member_array_element_pointer",
+     "",
+     "void f(void) {\n    for (i = 0; i < n; i++) {\n        p->arr[i].a = 0;\n        p->arr[i].b = 0;\n    }\n}\n",
+     "void f(void) {\n    for (i = 0; i < n; i++) {\n        p->arr[i].a = 0;\n        i++;\n        p->arr[i].b = 0;\n    }\n}\n",
+     ""),
+    ("loop_member_array_element_pointer",
+     "",
+     "void f(void) {\n    for (i = 0; i < n; i++) {\n        p->arr[i].a = 0;\n        p->arr[i].b = 0;\n    }\n}\n",
+     "void f(void) {\n    for (i = 0; i < n; i++) {\n        p->arr[i].a = 0;\n        p = p->next;\n        p->arr[i].b = 0;\n    }\n}\n",
+     ""),
+    ("split_compound_sum_rejoin",
+     "",
+     "void f(void) {\n    s32 i;\n\n    v = a->start;\n    x[i] -= y;\n    v += b->extent;\n    g(v);\n}\n",
+     "void f(void) {\n    s32 i;\n\n    v = a->start;\n    x[i] -= y;\n    b = next(b);\n    v += b->extent;\n    g(v);\n}\n",
+     ""),
+    ("split_compound_sum_rejoin",
+     "",
+     "void f(void) {\n    s32 i;\n\n    v = a->start;\n    x[i] -= y;\n    v += b->extent;\n    g(v);\n}\n",
+     "void f(void) {\n    s32 i;\n\n    v = a->start;\n    x[i] -= y;\n    b->extent = 0;\n    v += b->extent;\n    g(v);\n}\n",
+     ""),
+    ("two_way_call_choice_as_three_way_like_siblings",
+     "",
+     "void f(void) {\n    if (a) {\n        lamp(x, 200);\n    } else if (hot != 0) {\n        lamp(x, 100);\n    } else {\n        lamp(x, 0);\n    }\n    if (b) {\n        lamp(y, 200);\n    } else {\n        lamp(y, 0);\n    }\n}\n",
+     "void f(void) {\n    if (a) {\n        lamp(x, 200);\n    } else if (roll() != 0) {\n        lamp(x, 100);\n    } else {\n        lamp(x, 0);\n    }\n    if (b) {\n        lamp(y, 200);\n    } else {\n        lamp(y, 0);\n    }\n}\n",
+     ""),
+    ("if_result_tail_constant_return_joined",
+     "glabel f\nmove $v0, $s0\njr $ra\n",
+     "s32 f(s32 h) {\n    s32 r;\n\n    r = 0;\n    if (h != 0) {\n        load(h);\n        return r;\n    }\n    return 2;\n}\n",
+     "s32 f(s32 h) {\n    s32 r;\n\n    r = 0;\n    if (h < 0) {\n        r = stop();\n    } else if (h != 0) {\n        load(h);\n        return r;\n    }\n    return 2;\n}\n",
+     "glabel f\nmove $v0, $s0\njr $ra\n"),
+];
+
+#[test]
+fn a_shipped_rule_declines_where_it_would_write_another_program() {
+    for &(id, asm, good, bad, bad_asm) in GUARDED {
+        // the forwarding rule's other site still passes the parameter on: only its retyped signature is refused
+        let made = |source: &str, asm: &str| applied(id, source, asm).into_iter().filter(|c| !id.starts_with("bare_call") || c.1.contains("u16")).count();
+        assert!(made(good, asm) > 0, "{id} no longer rewrites {good}");
+        assert_eq!(made(bad, bad_asm), 0, "{id} rewrites {bad}");
+    }
+}
+
+/// A rule that makes two statements of `x = y;`, whatever stands around it.
+fn twice(source: &str) -> Vec<(String, String)> {
+    let rule = r#"{"schema": 1, "id": "twice", "families": ["twice"],
+      "sites": [{"match": "x = (?P<v>\\w+);", "replace": "t = {v}; x = t;"}], "children": {"all": "twice"}}"#;
+    rf::load_files(&[file("twice.json", rule)]).get("twice").unwrap().apply(source, "f", "", "")
+}
+
+#[test]
+fn a_statement_under_a_test_without_braces_keeps_all_of_its_replacement_under_it() {
+    let one = |body: &str| twice(&format!("void f(void) {{\n    {body}\n}}\n")).first().map(|c| c.1.clone());
+    let want = |body: &str| Some(format!("void f(void) {{\n    {body}\n}}\n"));
+    for head in ["if (c) ", "if (g(c)) ", "for (;;) ", "while (c) ", "if (c) a(); else ", "do "] {
+        let tail = if head == "do " { " while (c);" } else { "" };
+        assert_eq!(one(&format!("{head}x = y;{tail}")), want(&format!("{head}{{ t = y; x = t; }}{tail}")), "{head}");
+    }
+    // inside braces, after a label and after a cast's statement nothing is added
+    for head in ["", "if (c) {\n        ", "again:\n    ", "switch (c) {\n    case 1: "] {
+        let tail = if head.contains('{') { "\n    }" } else { "" };
+        assert_eq!(one(&format!("{head}x = y;{tail}")), want(&format!("{head}t = y; x = t;{tail}")), "{head}");
+    }
+    // a pattern that starts at the brace before its statements and writes it back is read after it
+    let braced = r#"{"schema": 1, "id": "open", "families": ["open"],
+      "sites": [{"match": "(?P<open>[;{}]\\s*)x = (?P<v>\\w+); y = x;", "replace": "{open}y = {v};"}], "children": {"all": "open"}}"#;
+    let got = rf::load_files(&[file("open.json", braced)]).get("open").unwrap().apply("void f(void) {\n    if (c) {\n        x = v; y = x;\n    }\n}\n", "f", "", "");
+    assert_eq!(got[0].1, "void f(void) {\n    if (c) {\n        y = v;\n    }\n}\n");
+    // in the middle of another statement there is nothing braces could say
+    assert_eq!(one("z = x = y;"), None);
+}
+
+#[test]
+fn a_word_that_leaves_a_block_is_not_a_declarations_type() {
+    let rule = r#"{"schema": 1, "id": "declaration", "families": ["declaration"],
+      "sites": [{"match": "^(?P<lead>[ \\t]*)(?P<t>\\w+) (?P<v>\\w+);", "replace": "{lead}volatile {t} {v};"}],
+      "children": {"all": "declaration"}}"#;
+    let run = |body: &str| rf::load_files(&[file("d.json", rule)]).get("declaration").unwrap().apply(&format!("void f(void) {{\n    {body}\n}}\n"), "f", "", "");
+    assert_eq!(run("s32 v;").len(), 1);
+    for body in ["return v;", "goto out;", "else x;"] {
+        assert!(run(body).is_empty(), "{body}");
+    }
+}
