@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_sp_scalar_pair_to_arrays",
+  "description": "Two consecutive m2c frame word scalars followed by a third stack object (`s32 spXX; s32 spYY; s32 spZZ[N];`) with gaps wider than 4 bytes whose addresses `&spXX` and `&spYY` are taken in the target (`addiu $r, $sp, 0xXX`, `addiu $r, $sp, 0xYY`), rewritten as word arrays sized to the next slot's offset (`s32 spXX[(0xYY - 0xXX) / 4]; s32 spYY[(0xZZ - 0xYY) / 4];`) with `&spXX` -> `spXX`, `spXX` -> `spXX[0]`, `&spYY` -> `spYY`, `spYY` -> `spYY[0]`. Under KMC GCC 2.7.2 -O2, scalars are placed above stack arrays (shifting every offset and enlarging the frame), and padding arrays alone do not keep the scalars below `spZZ`. Case: tarzan `func_801C08AC` (`code_801C0380_0D9DBC`, 112 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 1027 -> 1010 alone (-17 stack rows), 17 -> 0 with `scalar_global_as_array` and `global_base_offset_to_own_symbol`.",
+  "families": [
+    "m2c_sp_scalar_pair_to_arrays"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<ta>s32|u32|M2C_UNK)[ \\t]+(?P<v0>sp(?P<a>[0-9A-Fa-f]{2,3}));[ \\t]*\\n(?P<lead1>[ \\t]*)(?P<tb>s32|u32|M2C_UNK)[ \\t]+(?P<v1>sp(?P<b>[0-9A-Fa-f]{2,3}));[ \\t]*\\n(?P<line2>[ \\t]*(?:s32|u32|M2C_UNK|f32|u8|s8|char|M2C_UNK8|u16|s16)[ \\t]+sp(?P<c>[0-9A-Fa-f]{2,3})(?:\\[[^\\]]+\\])?;)",
+      "where": [
+        {
+          "number_holds": "hex(b) - hex(a) > 4"
+        },
+        {
+          "number_holds": "(hex(b) - hex(a)) % 4 == 0"
+        },
+        {
+          "number_holds": "hex(c) - hex(b) > 4"
+        },
+        {
+          "number_holds": "(hex(c) - hex(b)) % 4 == 0"
+        },
+        {
+          "asm_matches": "^addiu \\$[a-z0-9]+, \\$sp, 0x{a}$"
+        },
+        {
+          "asm_matches": "^addiu \\$[a-z0-9]+, \\$sp, 0x{b}$"
+        }
+      ],
+      "replace": "{lead}{ta} {v0}[(0x{b} - 0x{a}) / 4];\n{lead1}{tb} {v1}[(0x{c} - 0x{b}) / 4];\n{line2}",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<!&)\\b{v0}\\b(?!\\[)",
+          "replace": "{v0}[0]"
+        },
+        {
+          "region": "after",
+          "match": "&{v0}\\b",
+          "replace": "{v0}"
+        },
+        {
+          "region": "after",
+          "match": "(?<!&)\\b{v1}\\b(?!\\[)",
+          "replace": "{v1}[0]"
+        },
+        {
+          "region": "after",
+          "match": "&{v1}\\b",
+          "replace": "{v1}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_sp_scalar_pair_to_arrays",
+    "require_all_sites": true
+  }
+}
