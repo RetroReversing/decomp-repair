@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "paired_shifted_mask_locals",
+  "description": "Two masked left-shifts of the same integer variable inside one statement (`((v << s1) & m1)` and `((v << s2) & m2)`), staged as two unmasked shift locals in a local block before the statement (`{ s32 __shift_a = v << s1; s32 __shift_b = v << s2; ... (__shift_a & m1) ... (__shift_b & m2) ...; }`). Under KMC GCC 2.7.2 `-O2`, inline masked shifts interleave the `andi` and table load between the two `sll` instructions; staging both unmasked shifts first emits the target's back-to-back `sll` pair. Gated on `sll $r1, $src, s1` followed immediately by `sll $r2, $src, s2` in target assembly. Case: tarzan `func_80208FD0` (211 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `210 -> 60` (`member_immediate_signedness` `s8 -> u8`), `60 -> 0` (paired shift locals).",
+  "families": [
+    "paired_shifted_mask_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<pre>[^;{}]*?)\\(\\((?P<v>@IDENT@) << (?P<s1>\\d+)\\) & (?P<m1>0[xX][0-9A-Fa-f]+|\\d+)\\)(?P<mid>[^;{}]*?)\\(\\((?P=v) << (?P<s2>\\d+)\\) & (?P<m2>0[xX][0-9A-Fa-f]+|\\d+)\\)(?P<post>[^;{}]*;)",
+      "where": [
+        {
+          "asm_matches": "^sll \\$\\w+, (?P<r>\\$\\w+), {s1}\\nsll \\$\\w+, (?P=r), {s2}$"
+        },
+        {
+          "group_differs": {
+            "group": "s1",
+            "from": [
+              "s2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __shift_a = {v} << {s1};\n{lead}    s32 __shift_b = {v} << {s2};\n{lead}    {pre}(__shift_a & {m1}){mid}(__shift_b & {m2}){post}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "paired_shifted_mask_locals"
+  }
+}
