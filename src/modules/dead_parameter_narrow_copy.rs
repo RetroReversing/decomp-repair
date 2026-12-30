@@ -151,7 +151,7 @@ mod tests {
     }
     #[test]
     fn a_listing_that_narrows_on_entry_allows_it() {
-        let src = cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a, b);\n    v = a;\n    h(v);\n}\n");
+        let src = cs("void f(s32 a) {\n    s16 v;\n\n    g(a);\n    v = k();\n    h(v);\n}\n");
         assert!(variants(&src, &cs("f"), "mips", &[]).is_empty());
         assert!(!variants(&src, &cs("f"), "mips", &cs("sll $v0, $a0, 16\nsra $s0, $v0, 16\n")).is_empty());
     }
