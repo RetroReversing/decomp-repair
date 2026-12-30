@@ -29,7 +29,7 @@
         },
         {
           "body_before": {
-            "lacks": "\\breturn {k};"
+            "lacks": "\\breturn {k};[\\s\\S]*?\\breturn {k};"
           }
         },
         {
