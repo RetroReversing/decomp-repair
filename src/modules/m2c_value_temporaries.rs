@@ -1,6 +1,8 @@
 //! m2c_value_temporaries.py: m2c's block temporaries holding memory reads and index arithmetic, written back at reads.
 //!
 //! `variants(source, name)` is total on valid `(str, str)` inputs and never returns `None`/`"ni"`.
+use crate::scan::py_isspace;
+use super::integer_repair_support::words;
 use super::c_scan::enclosing_block;
 use super::csource::{blank, find, find_char, rfind_char, strip, sub_with};
 use super::integer_repair_support::edit;
@@ -202,6 +204,21 @@ fn head_start(clean: &[char], open: usize) -> usize {
     0
 }
 
+/// The start of the line holding the `=` that the word at `p` follows, past blanks and one cast.
+fn stored_on(clean: &[char], p: usize) -> Option<usize> {
+    let back = |mut q: usize| {
+        while q > 0 && py_isspace(clean[q - 1]) {
+            q -= 1;
+        }
+        q
+    };
+    let mut q = back(p);
+    if q > 0 && clean[q - 1] == ')' {
+        q = back(clean[..q - 1].iter().rposition(|&c| c == '(')?);
+    }
+    (q > 0 && clean[q - 1] == '=').then(|| clean[..q].iter().rposition(|&c| c == '\n').map_or(0, |n| n + 1))
+}
+
 fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
     let span = find(source, name)?;
     let clean = blank(source);
@@ -216,7 +233,8 @@ fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
     }
     let opening = opening as usize;
 
-    let arrow = cs("->");
+    // where each identifier stands: each local searched the function several times over, for minutes on a large one
+    let found = words(&clean);
     for declared in finditer(re_decl(), &clean, opening, end) {
         let local = gn(&clean, &declared, re_decl(), "name");
         let kind = gn(&clean, &declared, re_decl(), "type");
@@ -232,11 +250,20 @@ fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
             ],
             crate::pyre::MULTILINE,
         );
-        let sets: Vec<Vec<Option<usize>>> = sets_re
-            .find_all(&clean[..end])
-            .into_iter()
-            .filter(|s| s[0].unwrap() > opening)
-            .collect();
+        let at = found.at.get(local.as_slice()).map_or(&[][..], |v| v.as_slice());
+        let at = &at[..at.partition_point(|&p| p + local.len() <= end)];
+        let mut sets: Vec<Vec<Option<usize>>> = vec![];
+        for &p in at {
+            let mut line = p;
+            while line > 0 && matches!(clean[line - 1], ' ' | '\t') {
+                line -= 1;
+            }
+            if (line > 0 && clean[line - 1] != '\n') || sets.last().is_some_and(|s| line < s[1].unwrap()) {
+                continue;
+            }
+            sets.extend(sets_re.match_at(&clean[..end], line));
+        }
+        sets.retain(|s| s[0].unwrap() > opening);
         if sets.is_empty() {
             continue;
         }
@@ -244,37 +271,39 @@ fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
         let decl_s = declared[0].unwrap();
         let decl_e = declared[1].unwrap();
         let read_re = rx(&[&cs(r"(?<![\w.>])"), &esc_local, &cs(r"\b")], 0);
-        let reads: Vec<(usize, usize)> = read_re
-            .find_all(&clean[..end])
-            .into_iter()
-            .filter_map(|m| {
-                let ms = m[0].unwrap();
-                let me = m[1].unwrap();
+        let member = |p: usize| p > 0 && matches!(clean[p - 1], '.' | '>');
+        let reads: Vec<(usize, usize)> = at
+            .iter()
+            .filter_map(|&ms| {
                 if ms > opening
+                    && !member(ms)
                     && !(decl_s <= ms && ms < decl_e)
                     && !sets.iter().any(|s| {
                         let vs = gspan(s, &sets_re, "value").unwrap().0;
                         s[0].unwrap() <= ms && ms < vs
                     })
                 {
-                    Some((ms, me))
+                    Some((ms, ms + local.len()))
                 } else {
                     None
                 }
             })
             .collect();
 
-        let bad_local_re = rx(
-            &[
-                &cs(r"(?:\+\+|--|(?<![&\w)\]])&)\s*"),
-                &esc_local,
-                &cs(r"\b|(?<![\w.>])"),
-                &esc_local,
-                &cs(r"\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)"),
-            ],
-            0,
-        );
-        if bad_local_re.search(&clean[opening..end], 0).is_some() {
+        // `++`, `--` or an address-of before it, or `++`, `--` or a compound assignment after it
+        let stepped = rx(&[&cs(r"\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)")], 0);
+        let changed = at.iter().filter(|&&p| p >= opening).any(|&p| {
+            let mut q = p;
+            while q > opening && py_isspace(clean[q - 1]) {
+                q -= 1;
+            }
+            let pair = q >= opening + 2 && clean[q - 2] == clean[q - 1] && matches!(clean[q - 1], '+' | '-');
+            let address = q > opening
+                && clean[q - 1] == '&'
+                && (q - 1 == opening || !(matches!(clean[q - 2], '&' | ')' | ']' | '_') || clean[q - 2].is_alphanumeric()));
+            pair || address || (!member(p) && stepped.match_at(&clean[..end], p + local.len()).is_some())
+        });
+        if changed {
             continue;
         }
 
@@ -341,7 +370,11 @@ fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
                     ],
                     crate::pyre::MULTILINE,
                 );
-                for s in store_re.find_all(&clean[..stop]) {
+                // a store ends `= name;` or `= (s32) name;`, on the line its `=` is on: only those lines are matched, as a
+                // search of the whole function for every assignment took minutes
+                let mut lines: Vec<usize> = at.iter().filter(|&&p| p >= assign_e && p < stop).filter_map(|&p| stored_on(&clean, p)).collect();
+                lines.dedup();
+                for s in lines.into_iter().filter_map(|line| store_re.match_at(&clean[..stop], line)) {
                     if s[0].unwrap() >= assign_e {
                         let (ts, te) = gspan(&s, &store_re, "to").unwrap();
                         let mem = gn(&clean, &s, &store_re, "member");
@@ -387,7 +420,6 @@ fn one(source: &[char], name: &[char], readback: bool) -> Option<Text> {
                 break;
             }
         }
-        let _ = arrow;
         if !failed && covered.len() == reads.len() && reads.iter().all(|&(rs, _)| covered.contains(&rs)) {
             let text = edit(source, &edits);
             return Some(sub_with(re_deref_addr(), &text, |t, m| {

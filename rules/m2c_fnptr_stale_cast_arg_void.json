@@ -22,6 +22,9 @@
       "where": [
         {
           "asm_matches": "jalr \\$\\w+\\n(?!move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lw \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?^lw \\$a0, %lo\\({fn}\\)\\(\\$\\w+\\)\\n(?:(?!jal)[\\s\\S])*?^jalr \\$a0$)[\\s\\S]"
         }
       ],
       "substitute": [

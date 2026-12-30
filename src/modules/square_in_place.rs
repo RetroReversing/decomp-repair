@@ -74,7 +74,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let (ts, te) = (line[4].unwrap(), line[5].unwrap());
         let text = &clean[ts..te];
         let ts_str: String = text.iter().collect();
-        if ts_str.starts_with("else") || ts_str.starts_with("for") || ts_str.starts_with("while")
+        // asked first: the two that follow scan the function, and most lines square nothing
+        let squares = square.find_all(text);
+        if squares.is_empty() || ts_str.starts_with("else") || ts_str.starts_with("for") || ts_str.starts_with("while")
             || in_loop(clean, lo, ls)
             || jumps_back(clean, lo, hi, ls)
         {
@@ -82,7 +84,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
         let mut order: Vec<Text> = vec![];
         let mut sites: Vec<Vec<(usize, usize)>> = vec![];
-        for f in square.find_all(text) {
+        for f in squares {
             let var = grp(text, &f, 1).unwrap().to_vec();
             let k = match order.iter().position(|v| *v == var) {
                 Some(k) => k,

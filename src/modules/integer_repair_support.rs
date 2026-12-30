@@ -67,6 +67,48 @@ fn view_uncached(source: &[char], name: &[char]) -> Option<View> {
     Some(View { source: source.to_vec(), clean, opening, end: span_.1 })
 }
 
+/// Where each identifier of `text` starts, and which of them follow a `&`. A module asks about every local of a function in
+/// turn; scanning the body again for each took minutes on a source with thousands of them.
+pub struct Words {
+    pub at: std::collections::HashMap<Text, Vec<usize>>,
+    after_amp: std::collections::HashSet<Text>,
+}
+
+impl Words {
+    /// Whether some `&` stands before `name`: without one, no search for its address can find it.
+    pub fn after_amp(&self, name: &[char]) -> bool {
+        self.after_amp.contains(name)
+    }
+}
+
+pub fn words(text: &[char]) -> std::rc::Rc<Words> {
+    crate::index::cached(text, "integer_repair_support.words", || {
+        let id = |c: char| c.is_alphanumeric() || c == '_';
+        let mut found = Words { at: Default::default(), after_amp: Default::default() };
+        let (mut i, mut amp) = (0, false);
+        while i < text.len() {
+            if id(text[i]) {
+                let start = i;
+                while i < text.len() && id(text[i]) {
+                    i += 1;
+                }
+                let word = text[start..i].to_vec();
+                if amp {
+                    found.after_amp.insert(word.clone());
+                }
+                found.at.entry(word).or_default().push(start);
+                amp = false;
+                continue;
+            }
+            if !text[i].is_whitespace() {
+                amp = text[i] == '&';
+            }
+            i += 1;
+        }
+        std::rc::Rc::new(found)
+    })
+}
+
 /// A macro that receives a local can turn an apparent value read into an
 /// address escape. Check the arguments without expanding their spelling.
 pub fn macro_argument_mentions(context: &[char], body: &[char], local: &crate::pyre::Regex) -> bool {
@@ -177,6 +219,10 @@ fn plain_repair_view_uncached(source: &[char], name: &[char], header: &[char]) -
 /// `_address_taken(body, name)`: whether `&name` appears as an address-of. A binary `a & name` is not; `(T *)&name`
 /// and `(T)&name` are, and so is a parenthesised lone name (it may be a cast).
 pub fn address_taken(body: &[char], name: &[char]) -> bool {
+    // only a name some `&` stands before can have its address taken
+    if body.len() >= crate::index::MIN_LEN && name.iter().all(|c| c.is_alphanumeric() || *c == '_') && !words(body).after_amp.contains(name) {
+        return false;
+    }
     let name_text: String = escape(name).iter().collect();
     let tail_return = re(r"(?:^|[^\w])return$");
     let word_end = re(r"[\w)\]]$");
@@ -542,4 +588,21 @@ pub fn written_in(clean: &[char], name: &[char], from: usize, to: usize) -> bool
     ));
     let region = slice(clean, from, to);
     write.search(region, 0).is_some() || address_taken(region, name)
+}
+
+#[cfg(test)]
+mod word_index_tests {
+    use super::*;
+    use crate::modules::cs;
+
+    #[test]
+    fn the_index_of_words_answers_what_the_searches_did() {
+        let body = cs(&format!("{{ i = 1; p->i = a & mask; q . i++; g(& i2, i_2); {} }}", "x = i + x; ".repeat(30)));
+        let found = words(&body);
+        let at = |n: &str| found.at.get(&cs(n)).map_or(0, |v| v.len());
+        // `i2` and `i_2` are words of their own
+        assert_eq!((at("i"), at("i2"), at("i_2"), at("x")), (33, 1, 1, 60));
+        assert!(found.after_amp(&cs("i2")) && found.after_amp(&cs("mask")) && !found.after_amp(&cs("i")));
+        assert!(address_taken(&body, &cs("i2")) && !address_taken(&body, &cs("mask")) && !address_taken(&body, &cs("i")));
+    }
 }

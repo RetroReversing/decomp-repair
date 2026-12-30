@@ -1,5 +1,7 @@
 //! float_local_merge.py: two float locals whose lives never overlap, written as one variable.
 //! Complete for every argument (no keep-Python domain).
+use super::integer_repair_support::{words, Words};
+use std::collections::HashMap;
 use super::integer_repair_support::{address_taken, edit, view};
 use super::pattern_repairs::{close, finditer, slice, slice_from};
 use super::wave10_p_util::*;
@@ -21,9 +23,15 @@ struct DeclHit {
     names: Vec<Text>,
 }
 
-fn mentions(clean: &[char], name: &[char], start: usize, end: usize) -> Vec<usize> {
-    let r = rxf(&format!(r"(?<![\w.>]){}\b", st(&escape(name))), 0);
-    r.find_all(slice(clean, start, end)).iter().map(|m| start + m[0].unwrap()).collect()
+/// Where `name` stands in `clean[start..end]` with no `.` or `>` before it. Looked up, not searched for: asked for every local.
+fn mentions(clean: &[char], words: &Words, name: &[char], start: usize, end: usize) -> Vec<usize> {
+    let all = words.at.get(name).map_or(&[][..], |v| v.as_slice());
+    all[all.partition_point(|&i| i < start)..]
+        .iter()
+        .take_while(|&&i| i + name.len() <= end)
+        .copied()
+        .filter(|&i| i == start || !matches!(clean[i - 1], '.' | '>'))
+        .collect()
 }
 
 /// `_plain_assignment(clean, at, name, lo)`.
@@ -77,10 +85,13 @@ fn declarations(clean: &[char], lo: usize, hi: usize) -> Vec<(Text, DeclHit)> {
         MULTILINE,
     );
     let mut found: Vec<(Text, DeclHit)> = vec![];
+    // the braces still open, counted on from the declaration before
+    let (mut counted, mut open) = (lo, 0i64);
     for d in finditer(&decl_rx, clean, lo, hi) {
         let ds = d[0].unwrap();
-        let before = &clean[lo..ds];
-        if before.iter().filter(|&&c| c == '{').count() != before.iter().filter(|&&c| c == '}').count() {
+        open += clean[counted..ds].iter().map(|&c| (c == '{') as i64 - (c == '}') as i64).sum::<i64>();
+        counted = ds;
+        if open != 0 {
             continue;
         }
         let (ns, ne) = gspan(&d, &decl_rx, "names").unwrap();
@@ -97,17 +108,26 @@ fn declarations(clean: &[char], lo: usize, hi: usize) -> Vec<(Text, DeclHit)> {
     found
 }
 
+/// Each `if` with an `else`: where the `then` block opens and ends, where the `else` block opens and ends. Worked out once: it
+/// is asked about pair after pair of locals.
+fn arms(clean: &[char]) -> Vec<(usize, usize, usize, usize)> {
+    finditer(&rxf(r"\}\s*else\s*\{", 0), clean, 0, clean.len())
+        .iter()
+        .filter_map(|m| {
+            let (then_end, open) = (m[0].unwrap(), m[1].unwrap() - 1);
+            let mut depth = 0i64;
+            let then_start = (0..=then_end).rev().find(|&i| {
+                depth += (clean[i] == '}') as i64 - (clean[i] == '{') as i64;
+                depth == 0
+            })?;
+            Some((then_start, then_end, open, close(clean, open, '{', '}')?))
+        })
+        .collect()
+}
+
 /// Whether `x` is in the `then` block and `y` in the `else` block of one `if`: never both run.
-fn exclusive(clean: &[char], x: usize, y: usize) -> bool {
-    finditer(&rxf(r"\}\s*else\s*\{", 0), clean, 0, clean.len()).iter().any(|m| {
-        let (then_end, open) = (m[0].unwrap(), m[1].unwrap() - 1);
-        let mut depth = 0i64;
-        let then_start = (0..=then_end).rev().find(|&i| {
-            depth += (clean[i] == '}') as i64 - (clean[i] == '{') as i64;
-            depth == 0
-        });
-        then_start.is_some_and(|s| s < x && x < then_end) && close(clean, open, '{', '}').is_some_and(|e| open < y && y < e)
-    })
+fn exclusive(arms: &[(usize, usize, usize, usize)], x: usize, y: usize) -> bool {
+    arms.iter().any(|&(s, then_end, open, end)| s < x && x < then_end && open < y && y < end)
 }
 
 type Pair = (usize, Text, Text);
@@ -121,17 +141,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     if decls.len() < 2 {
         return vec![];
     }
-    let dec = |n: &Text| &decls.iter().find(|(k, _)| k == n).unwrap().1;
+    // by name: looked through for every pair, a function with thousands of locals took minutes
+    let by_name: HashMap<&Text, usize> = decls.iter().enumerate().map(|(i, (k, _))| (k, i)).collect();
+    let dec = |n: &Text| &decls[by_name[n]].1;
     let last_decl = decls.iter().map(|(_, d)| d.end).max().unwrap();
     let loops_ = loops(clean, last_decl, hi);
+    let arms = arms(clean);
+    let words = words(clean);
     let mut use_: Vec<(Text, Vec<usize>)> = vec![];
     for (local, _) in &decls {
-        let hits = mentions(clean, local, last_decl, hi);
+        let hits = mentions(clean, &words, local, last_decl, hi);
         if !hits.is_empty() && !address_taken(slice(clean, last_decl, hi), local) {
             use_.push((local.clone(), hits));
         }
     }
-    let uses = |n: &Text| &use_.iter().find(|(k, _)| k == n).unwrap().1;
+    let used: HashMap<&Text, &Vec<usize>> = use_.iter().map(|(k, v)| (k, v)).collect();
+    let uses = |n: &Text| used[n];
     let mut order: Vec<Text> = use_.iter().map(|(k, _)| k.clone()).collect();
     order.sort_by_key(|n| uses(n)[0]);
     let (mut pairs, mut consuming): (Vec<Pair>, Vec<Pair>) = (vec![], vec![]);
@@ -147,7 +172,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             // the statement that consumes `a` into `b` may be the other arm's: `b = K; } else { b = a / len; }`
             // (a normalize whose fallback arm comes first once the branch is flipped)
             let consumes = consumed_by(clean, ub[0], *ua.last().unwrap())
-                || ub.iter().any(|&m| m > ub[0] && exclusive(clean, ub[0], m) && ua.iter().filter(|&&u| u > ub[0]).all(|&u| consumed_by(clean, m, u)));
+                || ub.iter().any(|&m| m > ub[0] && exclusive(&arms, ub[0], m) && ua.iter().filter(|&&u| u > ub[0]).all(|&u| consumed_by(clean, m, u)));
             if !consumes && !(*ua.last().unwrap() < ub[0]) {
                 continue;
             }

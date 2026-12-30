@@ -10,9 +10,11 @@
 //! being the jump tables the local judge cannot read; the app's judge said byte-identical). `dead_scratch_reuse` makes the
 //! same kind of edit but reads only one-name declarations, so the counter in `u32 i, row, col;` was never offered.
 //! Observed on one function.
+use std::collections::HashMap;
+
 use super::c_scan::enclosing_block;
 use super::dead_scratch_reuse::valid;
-use super::integer_repair_support::{edit, view, IDENT};
+use super::integer_repair_support::{edit, view, words, IDENT};
 use super::pattern_repairs::{group, re, slice, slice_from, Edit};
 use super::{cs, escape, RustRepairMeta};
 
@@ -81,11 +83,26 @@ fn locals(clean: &[char], lo: usize, hi: usize) -> Option<Vec<Local>> {
 
 /// Occurrences of `name` in `clean[low:high]` that are not member names.
 fn occurrences(clean: &[char], name: &[char], low: usize, high: usize) -> Vec<(usize, usize)> {
+    let member = |s: usize| s >= 2 && clean[s - 2] == '-' && clean[s - 1] == '>';
+    let high = high.min(clean.len());
+    let id = |c: char| c.is_alphanumeric() || c == '_';
+    let cuts = |at: usize| at > 0 && at < clean.len() && id(clean[at - 1]) && id(clean[at]);
+    // a whole word is looked up: searched for, the range was scanned for every pair of locals
+    if low <= high && !name.is_empty() && name.iter().all(|&c| id(c)) && !cuts(low) && !cuts(high) {
+        let words = words(clean);
+        let all = words.at.get(name).map_or(&[][..], |v| v.as_slice());
+        return all[all.partition_point(|&i| i < low)..]
+            .iter()
+            .take_while(|&&i| i + name.len() <= high)
+            .filter(|&&i| (i == low || !matches!(clean[i - 1], '.' | '>')) && !member(i))
+            .map(|&i| (i, i + name.len()))
+            .collect();
+    }
     re(&format!(r"(?<![\w.>]){}\b", esc(name)))
         .find_all(slice(clean, low, high))
         .iter()
         .map(|m| (low + m[0].unwrap(), low + m[1].unwrap()))
-        .filter(|&(s, _)| !(s >= 2 && clean[s - 2] == '-' && clean[s - 1] == '>'))
+        .filter(|&(s, _)| !member(s))
         .collect()
 }
 
@@ -122,10 +139,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let clean = &part.clean;
     let (lo, hi) = (part.opening + 1, part.end - 1);
     let Some(all) = locals(clean, lo, hi) else { return vec![] };
-    let taken = |n: &[char]| re(&format!(r"(?&)\s*{}\b", esc(n))).search(slice(clean, lo, hi), 0).is_some();
+    // Asked of every pair of locals, each a scan of the body: on a 250,000-character source with thousands of locals that ran
+    // for minutes, so what is one local's alone is worked out once.
+    let taken: Vec<bool> = all.iter().map(|l| re(&format!(r"(?&)\s*{}\b", esc(&l.name))).search(slice(clean, lo, hi), 0).is_some()).collect();
+    let mut named: HashMap<&[char], usize> = HashMap::new();
+    for l in &all {
+        *named.entry(l.name.as_slice()).or_insert(0) += 1;
+    }
+    let mut written: Vec<Option<bool>> = vec![None; all.len()];
     let mut found: Vec<(usize, usize, usize)> = vec![]; // (distance, x, y)
     for (xi, x) in all.iter().enumerate() {
-        if all.iter().filter(|l| l.name == x.name).count() > 1 || taken(&x.name) {
+        if named[x.name.as_slice()] > 1 || taken[xi] {
             continue;
         }
         let body = occurrences(clean, &x.name, x.statement.1, hi);
@@ -138,11 +162,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         let mut candidates: Vec<(usize, usize)> = vec![];
         for (yi, y) in all.iter().enumerate() {
-            if y.name == x.name || y.kind != x.kind || taken(&y.name) || all.iter().filter(|l| l.name == y.name).count() > 1 {
+            if y.name == x.name || y.kind != x.kind || taken[yi] || named[y.name.as_slice()] > 1 {
                 continue;
             }
             // the point: after the edit the value's register has several sets
-            if writes(clean, &y.name, y.statement.1, hi) == 0 {
+            if !*written[yi].get_or_insert_with(|| writes(clean, &y.name, y.statement.1, hi) > 0) {
                 continue;
             }
             if valid(clean, lo, hi, &y.name, first, last) != Some(true) {

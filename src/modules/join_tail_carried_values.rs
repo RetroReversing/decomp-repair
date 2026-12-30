@@ -71,6 +71,8 @@ enum Point {
 }
 
 struct Fun<'a> {
+    /// `locals`, read once: every join of every statement asks for them
+    locals: std::cell::OnceCell<Vec<Local>>,
     source: &'a [char],
     clean: &'a [char],
     opening: usize,
@@ -231,7 +233,7 @@ fn parse<'a>(source: &'a [char], clean: &'a [char], opening: usize, end: usize, 
         return None;
     }
     let is_void = re(&format!(r"\bvoid\s+{}\s*\([^{{}};]*\)\s*\Z", st(&super::escape(name)))).search(&clean[..opening], 0).is_some();
-    Some(Fun { source, clean, opening, end, arena, trails, is_void, fold })
+    Some(Fun { locals: Default::default(), source, clean, opening, end, arena, trails, is_void, fold })
 }
 
 struct Run {
@@ -323,8 +325,15 @@ fn word(name: &str) -> crate::pyre::Regex {
     re(&format!(r"(?<![\w.>]){name}\b(?!\s*:(?!:))"))
 }
 
+/// A local or parameter: its name, its type and where it is declared.
+type Local = (String, String, Option<(usize, usize)>);
+
 /// The integer, float and pointer locals and parameters whose address is never taken, with their type (`*` included).
-fn locals(f: &Fun) -> Vec<(String, String, Option<(usize, usize)>)> {
+fn locals(f: &Fun) -> Vec<Local> {
+    f.locals.get_or_init(|| read_locals(f)).clone()
+}
+
+fn read_locals(f: &Fun) -> Vec<Local> {
     let body = slice(f.clean, f.opening, f.end);
     let mut out: Vec<(String, String, Option<(usize, usize)>)> = vec![];
     let decl = re(&format!(r"(?:(?<=[;{{}}])|(?<=\n))\s*((?:unsigned\s+|signed\s+|struct\s+)?{IDENT}(?:\s*\*+\s*|\s+))({IDENT})\s*;"));
@@ -340,8 +349,15 @@ fn locals(f: &Fun) -> Vec<(String, String, Option<(usize, usize)>)> {
         let t = &f.clean[head..f.opening];
         out.push((st(&t[m[4].unwrap()..m[5].unwrap()]), st(&t[m[2].unwrap()..m[3].unwrap()]).trim().to_string(), None));
     }
-    let names: Vec<String> = out.iter().map(|x| x.0.clone()).collect();
-    out.retain(|(n, t, _)| names.iter().filter(|m| *m == n).count() == 1 && !t.contains("volatile") && !address_taken(body, &cs(n)));
+    let mut names: std::collections::HashMap<String, usize> = Default::default();
+    for x in &out {
+        *names.entry(x.0.clone()).or_insert(0) += 1;
+    }
+    let amp = super::integer_repair_support::words(body);
+    out.retain(|(n, t, _)| {
+        let name = cs(n);
+        names[n] == 1 && !t.contains("volatile") && !(amp.after_amp(&name) && address_taken(body, &name))
+    });
     out
 }
 
@@ -871,7 +887,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
     let ifs = |f: &Fun, s: usize| if f.kind(s) == "if" { if_join(f, s, true, false) } else { None };
     let closing_if = |f: &Fun, s: usize| if f.kind(s) == "if" && ends_after(f, s) { if_join(f, s, false, false) } else { None };
     let mut out: Vec<Text> = vec![];
-    let mut add = |t: Option<Text>| {
+    let add = |out: &mut Vec<Text>, t: Option<Text>| {
         if let Some(t) = t {
             if t != source && !out.contains(&t) && out.len() < LIMIT {
                 out.push(t);
@@ -881,25 +897,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)> {
     for fold in [false, true] {
         let all = repeated(source, name, fold, &labels);
         let base = all.clone().unwrap_or_else(|| source.to_vec());
-        add(repeated(&base, name, fold, &ifs));
+        add(&mut out, repeated(&base, name, fold, &ifs));
         if all.is_some() {
             // with a copied label the joins that end the function pay off only together
-            add(repeated(&base, name, fold, &closing_if));
+            add(&mut out, repeated(&base, name, fold, &closing_if));
             if fold {
                 let paths = repeated(&base, name, fold, &every_label);
-                add(paths.as_ref().and_then(|p| repeated(p, name, fold, &ifs)));
-                add(paths);
+                add(&mut out, paths.as_ref().and_then(|p| repeated(p, name, fold, &ifs)));
+                add(&mut out, paths);
             }
         }
-        add(all);
+        add(&mut out, all);
+    }
+    // full: nothing further is kept, and each join is a copy of the function
+    for s in 0..f.arena.sts.len() {
+        if out.len() >= LIMIT {
+            break;
+        }
+        add(&mut out, labels(&f, s));
+        add(&mut out, ifs(&f, s));
     }
     for s in 0..f.arena.sts.len() {
-        add(labels(&f, s));
-        add(ifs(&f, s));
-    }
-    for s in 0..f.arena.sts.len() {
-        if f.kind(s) == "if" {
-            add(if_join(&f, s, true, true));
+        if f.kind(s) == "if" && out.len() < LIMIT {
+            add(&mut out, if_join(&f, s, true, true));
         }
     }
     // a scratch one path sets again reads the merged run through one register: split per value in the same child

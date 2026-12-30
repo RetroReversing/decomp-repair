@@ -18,7 +18,7 @@
 //!
 //! The slot a lone spill lands in after such a fold (high or low word of its 8-byte slot) is a separate matter; see
 //! docs/learnings in the app repository ("frame-size-only differences").
-use super::integer_repair_support::{address_taken, dominates, edit, view, View};
+use super::integer_repair_support::{address_taken, dominates, edit, view, words, View};
 use super::pattern_repairs::{re, re_m, slice};
 use super::record_layout::stack_offset;
 use super::{cs, RustRepairMeta};
@@ -122,51 +122,72 @@ fn is_ident(s: &str) -> bool {
 /// Start positions of the identifier `name` as a whole word (not a member after `.` or `->`) in `clean[from..to]`.
 fn hits(clean: &[char], name: &str, from: usize, to: usize) -> Vec<usize> {
     let n: Vec<char> = name.chars().collect();
-    let mut out = vec![];
-    let mut i = from;
-    while i + n.len() <= to {
-        if clean[i..i + n.len()] == n[..]
-            && (i == 0 || !is_id(clean[i - 1]))
-            && (i + n.len() >= clean.len() || !is_id(clean[i + n.len()]))
-        {
+    let words = words(clean);
+    let Some(all) = words.at.get(&n) else { return vec![] };
+    all[all.partition_point(|&i| i < from)..]
+        .iter()
+        .copied()
+        .take_while(|&i| i + n.len() <= to)
+        .filter(|&i| {
             let mut p = i;
             while p > 0 && clean[p - 1] == ' ' {
                 p -= 1;
             }
-            let member = p > 0 && (clean[p - 1] == '.' || (clean[p - 1] == '>' && p > 1 && clean[p - 2] == '-'));
-            if !member {
-                out.push(i);
-            }
-            i += n.len();
-        } else {
-            i += 1;
-        }
-    }
-    out
+            !(p > 0 && (clean[p - 1] == '.' || (clean[p - 1] == '>' && p > 1 && clean[p - 2] == '-')))
+        })
+        .collect()
 }
 
 /// The span to delete so the local `name` is no longer declared: its own `T name;` line, or its declarator in a
 /// comma list. `None` when the declaration is some other shape.
 fn decl_span(clean: &[char], part: &View, name: &str) -> Option<(usize, usize)> {
     let body = (part.opening + 1, part.end - 1);
+    // Both patterns hold the name, so each is tried only where the name stands: searched over the whole file for every
+    // local, they took minutes on a large source.
+    let n: Vec<char> = name.chars().collect();
+    let words = words(clean);
+    let at = words.at.get(&n).map_or(&[][..], |v| v.as_slice());
+    let found = |rx: &crate::pyre::Regex, starts: Vec<usize>| {
+        let mut out: Vec<(usize, usize)> = vec![];
+        for start in starts {
+            if out.last().is_some_and(|&(_, end)| start < end) {
+                continue;
+            }
+            if let Some(m) = rx.match_at(clean, start) {
+                if m[0].unwrap() >= body.0 && m[1].unwrap() <= body.1 {
+                    out.push((m[0].unwrap(), m[1].unwrap()));
+                }
+            }
+        }
+        out
+    };
     let whole = re(&format!(r"\n[ \t]*(?!return\b|else\b|goto\b)[A-Za-z_][\w \t\*]*?[ \t\*]{name}[ \t]*;"));
-    let in_body = |m: &[Option<usize>]| m[0].unwrap() >= body.0 && m[1].unwrap() <= body.1;
-    let found: Vec<_> = whole.find_all(slice(clean, 0, clean.len())).into_iter().filter(|m| in_body(m)).collect();
-    if found.len() == 1 && declared_once(clean, name, body) {
-        return Some((found[0][0].unwrap(), found[0][1].unwrap()));
+    let mut lines: Vec<usize> = at.iter().filter_map(|&i| clean[..i].iter().rposition(|&c| c == '\n')).collect();
+    lines.dedup();
+    let whole = found(&whole, lines);
+    if whole.len() == 1 && declared_once(clean, name, body) {
+        return Some(whole[0]);
     }
     let listed = re(&format!(r",[ \t]*\**[ \t]*{name}[ \t]*(?=[;,])"));
-    let found: Vec<_> = listed.find_all(clean).into_iter().filter(|m| in_body(m)).collect();
-    if found.len() == 1 && declared_once(clean, name, body) {
-        return Some((found[0][0].unwrap(), found[0][1].unwrap()));
+    let commas = at
+        .iter()
+        .filter_map(|&i| {
+            let mut p = i;
+            while p > 0 && matches!(clean[p - 1], ' ' | '\t' | '*') {
+                p -= 1;
+            }
+            (p > 0 && clean[p - 1] == ',').then(|| p - 1)
+        })
+        .collect();
+    let listed = found(&listed, commas);
+    if listed.len() == 1 && declared_once(clean, name, body) {
+        return Some(listed[0]);
     }
     None
 }
 
 /// The name appears as a declarator exactly once in the body (a type word, `*`s, then the name and `;`, `,` or `=`).
 fn declared_once(clean: &[char], name: &str, body: (usize, usize)) -> bool {
-    let rx = re(&format!(r"(?:[\w\*]|,)[ \t\*]*\b{name}[ \t]*[;,=]"));
-    let _ = rx;
     hits(clean, name, body.0, body.1).len() >= 1
 }
 

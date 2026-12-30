@@ -19,6 +19,7 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<t>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<k>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a>[^;{}\\n]+)\\)[ \\t]*/[ \\t]*(?P<d>[\\w.>-]+(?:\\[\\w+\\])?);(?P<r0>[^{}]*?)\\b(?P=k)\\b(?P<r1>[^{}]*?)\\b(?P=k)\\b(?P<r2>[^{}]*?)\\}[ \\t]*else[ \\t]*\\{\\s*(?P<j>@IDENT@)[ \\t]*=[ \\t]*\\((?P<b>[^;{}\\n]+)\\)[ \\t]*/[ \\t]*(?P=d);(?P=r0)\\b(?P=j)\\b(?P=r1)\\b(?P=j)\\b(?P=r2)\\}(?![\\s\\S]*\\b(?:(?P=k)|(?P=j))\\b)",
+      "where": [{"declared_as": {"group": "k", "type": "f32|float"}}, {"declared_as": {"group": "j", "type": "f32|float"}}],
       "replace": "{lead}if ({t}) {\n{lead}    {k} = {a};\n{lead}} else {\n{lead}    {k} = {b};\n{lead}}\n{lead}{k} /= {d};{r0}{k}{r1}{k}{r2}"
     }
   ],

@@ -1,12 +1,12 @@
 //! reload_temp_inline.py: a local that only caches a plain memory read, written as the read itself where it is used.
 //! Complete; `Err(())` (answered `ni`) only where the Python raises (it asks a `_Function` that did not find the function
 //! for its temporaries, after an inlining that left the function unreadable).
-use super::integer_repair_support::{edit, view, View};
+use super::integer_repair_support::{edit, view, words as address_words, View};
 use super::line_scan::{block_end, block_start, layout, lines, mentions, packed, words, Line};
 use super::pattern_repairs::{re, re_m, rstrip, slice};
 use super::wave3_m_util::{fullmatch, grp, strip};
 use super::{cs, escape};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Text = Vec<char>;
 type R<T> = Result<T, ()>;
@@ -88,6 +88,8 @@ pub(crate) struct Func {
     pub(crate) locals: Set,
     pub(crate) declarations: BTreeSet<usize>,
     pub(crate) assigned: Set,
+    /// `def` of each body line, read once: asked of every line for every temporary
+    defined: Vec<Option<(Text, Text)>>,
 }
 
 fn rstrip_chars<'a>(t: &'a [char], c: char) -> &'a [char] {
@@ -108,11 +110,12 @@ fn idents(s: &[char]) -> Vec<Text> {
 
 impl Func {
     pub(crate) fn new(source: &[char], name: &[char]) -> Func {
-        let mut f = Func { ok: false, part: None, helpers: vec![], body: vec![], locals: Set::new(), declarations: BTreeSet::new(), assigned: Set::new() };
+        let mut f = Func { ok: false, part: None, helpers: vec![], body: vec![], locals: Set::new(), declarations: BTreeSet::new(), assigned: Set::new(), defined: vec![] };
         let Some(part) = view(source, name) else { return f };
         f.ok = true;
         f.helpers = pure_helpers(slice(&part.clean, 0, part.opening));
         f.body = lines(&part, source);
+        f.defined = f.body.iter().map(|l| def(l.stripped())).collect();
         let signature = slice(&part.clean, 0, part.opening);
         let lp = signature.iter().rposition(|&c| c == '(').map_or(0, |p| p + 1);
         let params = rstrip_chars(rstrip(&signature[lp..]), ')');
@@ -149,7 +152,8 @@ impl Func {
             }
             text.extend_from_slice(&l.text);
         }
-        f.locals = f.locals.iter().filter(|n| re(&format!(r"(?&)\s*{}\b", e(n))).search(&text, 0).is_none()).cloned().collect();
+        let amp = address_words(&text);
+        f.locals = f.locals.iter().filter(|n| !amp.after_amp(n) || re(&format!(r"(?&)\s*{}\b", e(n))).search(&text, 0).is_none()).cloned().collect();
         let a1 = re(r"(?<![\w.>])([A-Za-z_]\w*)\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)");
         let a2 = re(r"(?<![\w.>])([A-Za-z_]\w*)\s*(?:\+\+|--)|(?:\+\+|--)\s*([A-Za-z_]\w*)");
         for line in &f.body {
@@ -317,13 +321,17 @@ impl Func {
         (0..self.body.len())
             .filter(|&k| {
                 let line = &self.body[k];
-                mentions(&line.text, t) && !self.declarations.contains(&k) && !def(line.stripped()).map_or(false, |(dt, _)| dt == t)
+                mentions(&line.text, t) && !self.declarations.contains(&k) && !self.defines(k, t)
             })
             .collect()
     }
 
+    fn defines(&self, k: usize, t: &[char]) -> bool {
+        self.defined[k].as_ref().is_some_and(|(dt, _)| dt == t)
+    }
+
     fn defs(&self, t: &[char]) -> Vec<usize> {
-        (0..self.body.len()).filter(|&k| def(self.body[k].stripped()).map_or(false, |(dt, _)| dt == t)).collect()
+        (0..self.body.len()).filter(|&k| self.defines(k, t)).collect()
     }
 
     fn line_ok(&self, k: usize, t: &[char]) -> bool {
@@ -378,8 +386,8 @@ impl Func {
         }
         let te = e(t);
         let assign = re(&format!(r"(?<![\w.>]){te}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{te}\b|\b{te}\s*(?:\+\+|--)"));
-        for l in &self.body {
-            if def(l.stripped()).is_none() && mentions(&l.text, t) && assign.search(&l.text, 0).is_some() {
+        for (l, defined) in self.body.iter().zip(&self.defined) {
+            if defined.is_none() && mentions(&l.text, t) && assign.search(&l.text, 0).is_some() {
                 return None;
             }
         }
@@ -423,19 +431,15 @@ impl Func {
     }
 
     fn temps(&self) -> Vec<Text> {
-        let mut names: Set = Set::new();
-        for l in &self.body {
-            if let Some((t, _)) = def(l.stripped()) {
-                names.insert(t);
+        // each name its lines define, and whether every one of them sets it to something pure
+        let mut names: BTreeMap<&Text, bool> = BTreeMap::new();
+        for (t, x) in self.defined.iter().flatten() {
+            if self.locals.contains(t) && self.assigned.contains(t) {
+                let all = names.entry(t).or_insert(true);
+                *all = *all && pure(x);
             }
         }
-        let mut out = vec![];
-        for t in names {
-            if self.locals.contains(&t) && self.assigned.contains(&t) && self.defs(&t).iter().all(|&k| pure(&def(self.body[k].stripped()).unwrap().1)) {
-                out.push(t);
-            }
-        }
-        out
+        names.into_iter().filter(|&(_, all)| all).map(|(t, _)| t.clone()).collect()
     }
 }
 
@@ -495,8 +499,11 @@ fn inner(source: &[char], name: &[char]) -> R<Vec<(Text, Text)>> {
     let mut text = source.to_vec();
     let mut taken: Vec<Text> = vec![];
     for t in f.temps() {
+        if out.len() >= LIMIT {
+            break;
+        }
         if let Some(child) = inline_one(source, name, &t, Some(&f)) {
-            if !child.is_empty() && child != source && out.len() < LIMIT {
+            if !child.is_empty() && child != source {
                 out.push((cs(FAMILY), child));
             }
         }

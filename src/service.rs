@@ -146,7 +146,13 @@ pub fn dispatch_guarded_mode(name: &str, args: &str, scan: bool, tagged: bool) -
         let prev = crate::modules::fmt::set_raw_utf8(true);
         let prev_tagged = crate::modules::fmt::set_tagged(tagged);
         let steps = crate::pyre::set_step_budget(dispatch_budget());
-        let answer = std::panic::catch_unwind(|| if scan { crate::scan_dispatch::dispatch(&name, &parts) } else { dispatch_coerced(&name, &parts) });
+        let run = || std::panic::catch_unwind(|| if scan { crate::scan_dispatch::dispatch(&name, &parts) } else { dispatch_coerced(&name, &parts) });
+        // a repair asked for directly has a module's allowance too, and proposes nothing when it runs out
+        let answer = if name.ends_with(".variants") {
+            crate::pyre::within(crate::pyre::MODULE_ALLOWANCE, run).unwrap_or_else(|| Ok(Some(crate::modules::fmt::list::<()>(&[], |_| String::new()))))
+        } else {
+            run()
+        };
         crate::pyre::set_step_budget(steps);
         crate::modules::fmt::set_tagged(prev_tagged);
         crate::modules::fmt::set_raw_utf8(prev);
@@ -191,7 +197,12 @@ pub fn dispatch_many(requests: &str, threads: usize) -> String {
                     let parts: Vec<&str> = if args.is_empty() { vec![] } else { args.split('\t').collect() };
                     let prev = crate::modules::fmt::set_raw_utf8(true);
                     let steps = crate::pyre::set_step_budget(dispatch_budget());
-                    let answer = std::panic::catch_unwind(|| dispatch_coerced(name, &parts)).ok().flatten();
+                    let run = || std::panic::catch_unwind(|| dispatch_coerced(name, &parts)).ok().flatten();
+                    let answer = if name.ends_with(".variants") {
+                        crate::pyre::within(crate::pyre::MODULE_ALLOWANCE, run).unwrap_or_else(|| Some(crate::modules::fmt::list::<()>(&[], |_| String::new())))
+                    } else {
+                        run()
+                    };
                     crate::pyre::set_step_budget(steps);
                     crate::modules::fmt::set_raw_utf8(prev);
                     done.lock().unwrap()[index] = answer;

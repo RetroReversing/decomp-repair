@@ -19,6 +19,7 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<t>[^;{}\\n]+)\\)[ \\t]*\\{\\s*(?P<k>@IDENT@)[ \\t]*=[ \\t]*\\((?P<a>[^;{}\\n]+)\\)[ \\t]*/[ \\t]*(?P<d>[\\w.>-]+(?:\\[\\w+\\])?);\\s*\\}[ \\t]*else[ \\t]*\\{\\s*(?P=k)[ \\t]*=[ \\t]*\\((?P<b>[^;{}\\n]+)\\)[ \\t]*/[ \\t]*(?P=d);\\s*\\}",
+      "where": [{"declared_as": {"group": "k", "type": "f32|float"}}],
       "replace": "{lead}if ({t}) {\n{lead}    {k} = {a};\n{lead}} else {\n{lead}    {k} = {b};\n{lead}}\n{lead}{k} /= {d};"
     }
   ],

@@ -9,6 +9,9 @@
 //! first user follows a call is therefore moved below the call. Merging the later reload into the same variable gives
 //! the pseudo a second set, so it is no longer birthing and stays where the source put it. The merged variable keeps one
 //! register for both lifetimes, so the allocation of the rest moves too: a hypothesis to be judged per function.
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use super::csource::{blank, find};
 use super::integer_repair_support::{address_taken, edit, IDENT};
 use super::pattern_repairs::{finditer, group, re, re_m, span, Edit};
@@ -185,32 +188,70 @@ fn occurrences(clean: &[char], name: &str, from: usize, to: usize) -> Vec<(usize
     finditer(&re(&format!(r"\b{name}\b")), clean, from, to).iter().map(|m| span(m, 0)).collect()
 }
 
-/// The merged source for one pair, or `None` when the pair does not qualify.
-fn merge(source: &[char], clean: &[char], open: usize, close: usize, depth: &[i64], own: &[String], early: &Local, late: &Local) -> Option<Text> {
-    if early.name == late.name || early.kind != late.kind {
+/// What one local's name alone says, worked out once: asked of every pair, each was a scan of the body, and a 250,000-character
+/// source has thousands of pairs.
+#[derive(Default)]
+struct Facts {
+    taken: Option<bool>,
+    sets: Option<Rc<Vec<Assignment>>>,
+    last: Option<Option<usize>>,
+}
+
+struct Function<'a> {
+    clean: &'a [char],
+    open: usize,
+    close: usize,
+    depth: &'a [i64],
+    facts: HashMap<String, Facts>,
+}
+
+impl Function<'_> {
+    fn taken(&mut self, name: &str) -> bool {
+        let body = &self.clean[self.open..=self.close];
+        *self.facts.entry(name.to_string()).or_default().taken.get_or_insert_with(|| address_taken(body, &cs(name)))
+    }
+
+    fn sets(&mut self, name: &str) -> Rc<Vec<Assignment>> {
+        let (clean, open, close, depth) = (self.clean, self.open, self.close, self.depth);
+        self.facts.entry(name.to_string()).or_default().sets.get_or_insert_with(|| Rc::new(assignments(clean, open, close, depth, name))).clone()
+    }
+
+    /// Where the body names it last.
+    fn last(&mut self, name: &str) -> Option<usize> {
+        let (clean, open, close) = (self.clean, self.open, self.close);
+        *self.facts.entry(name.to_string()).or_default().last.get_or_insert_with(|| occurrences(clean, name, open + 1, close).last().map(|u| u.0))
+    }
+}
+
+/// The one statement that gives `late` its value and every place it is named, when it is a local that can go.
+fn mergeable(f: &mut Function, own: &[String], late: &Local) -> Option<(Rc<Vec<Assignment>>, Vec<(usize, usize)>)> {
+    if f.taken(&late.name) {
         return None;
     }
-    let body = &clean[open..=close];
-    if address_taken(body, &cs(&early.name)) || address_taken(body, &cs(&late.name)) {
-        return None;
-    }
-    let late_sets = assignments(clean, open, close, depth, &late.name);
+    let late_sets = f.sets(&late.name);
     let [set] = late_sets.as_slice() else { return None };
     // The later local is first written by this statement, and never written again in any other way.
-    let uses = occurrences(clean, &late.name, late.line.1, close);
+    let uses = occurrences(f.clean, &late.name, late.line.1, f.close);
     if uses.first().map(|u| u.0) != Some(set.name.0) {
         return None;
     }
-    if uses[1..].iter().any(|&u| writes(clean, open, close, u)) {
+    if uses[1..].iter().any(|&u| writes(f.clean, f.open, f.close, u)) {
         return None;
     }
     if !constant(&set.value, own) {
         return None;
     }
+    Some((late_sets, uses))
+}
+
+/// The merged source for one pair, or `None` when the pair does not qualify.
+fn merge(source: &[char], f: &mut Function, early: &Local, late: &Local, set: &Assignment, uses: &[(usize, usize)]) -> Option<Text> {
+    if early.name == late.name || early.kind != late.kind || f.taken(&early.name) {
+        return None;
+    }
     // The earlier local held the same value, set before, and is not mentioned again from the later set on.
-    let early_sets = assignments(clean, open, close, depth, &early.name);
-    early_sets.iter().filter(|e| e.end <= set.name.0).last().filter(|e| e.value == set.value)?;
-    if !occurrences(clean, &early.name, set.name.0, close).is_empty() {
+    f.sets(&early.name).iter().filter(|e| e.end <= set.name.0).last().filter(|e| e.value == set.value)?;
+    if f.last(&early.name).is_some_and(|at| at >= set.name.0) {
         return None;
     }
     let mut edits: Vec<Edit> = vec![(late.line.0, late.line.1, vec![])];
@@ -245,12 +286,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut own = declared(&clean, open, close);
     own.extend(parameters(&clean, start, open));
     let mut out: Vec<(Text, Text)> = vec![];
+    let mut function = Function { clean: &clean, open, close, depth: &depth, facts: HashMap::new() };
     for late in &found {
+        let Some((sets, uses)) = mergeable(&mut function, &own, late) else { continue };
         for early in &found {
             if out.len() >= 2 * LIMIT {
                 return out;
             }
-            let Some(merged) = merge(source, &clean, open, close, &depth, &own, early, late) else { continue };
+            let Some(merged) = merge(source, &mut function, early, late, &sets[0], &uses) else { continue };
             if let Some(unwrapped) = unwrap(&merged, name) {
                 out.push((cs(UNWRAP), unwrapped));
             }

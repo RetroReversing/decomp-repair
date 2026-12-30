@@ -27,6 +27,75 @@ thread_local! {
     /// the running search's budget: `LIMIT`, and under a `Meter` at least `PER_CHARACTER` for each character of its text
     static SEARCH: Cell<u64> = const { Cell::new(STEP_BUDGET) };
     static GAVE_UP: Cell<bool> = const { Cell::new(false) };
+    /// the work done under an `Allowance`, and the most it allows (`u64::MAX`: none is living)
+    static WORK: Cell<u64> = const { Cell::new(0) };
+    static ALLOWED: Cell<u64> = const { Cell::new(u64::MAX) };
+    /// set by giving up, so that a `catch_unwind` in between cannot make an unfinished run look finished
+    static USED_UP: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The most one repair module may do on one request, in work units: a start position a search tries, or a backtrack. Rules
+/// have their `Meter`; modules had nothing, and on a 250,000-character source some ran for over 500 s. The app stops waiting
+/// long before that, but the thread stays busy. Counted in units, so the same request gives the same answer on every machine.
+pub const MODULE_ALLOWANCE: u64 = 30_000_000_000;
+
+/// What an `Allowance` that is used up unwinds with.
+pub struct UsedUp;
+
+/// A budget for one repair module's run. Unlike a `Meter` it does not answer "no match" once it is used up, because a module
+/// reads "no match" as "not there" (no write in between, no other use): it unwinds out of the whole run, so nothing built on
+/// an unfinished search survives, and `within` answers `None`. A single search that spends its own budget does the same.
+struct Allowance {
+    work: u64,
+    allowed: u64,
+}
+
+impl Drop for Allowance {
+    fn drop(&mut self) {
+        WORK.with(|w| w.set(w.get().saturating_add(self.work)));
+        ALLOWED.with(|a| a.set(self.allowed));
+    }
+}
+
+/// `run` with at most `allowed` units of work on this thread; `None` when it needed more. A `run` inside another keeps the
+/// outer budget.
+pub fn within<T>(allowed: u64, run: impl FnOnce() -> T) -> Option<T> {
+    if ALLOWED.with(Cell::get) != u64::MAX {
+        return Some(run());
+    }
+    let guard = Allowance { work: WORK.with(|w| w.replace(0)), allowed: ALLOWED.with(|a| a.replace(allowed)) };
+    let before = USED_UP.with(|u| u.replace(false));
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run));
+    drop(guard);
+    let used_up = USED_UP.with(|u| u.replace(before));
+    match done {
+        _ if used_up => None,
+        Ok(value) => Some(value),
+        Err(payload) => std::panic::resume_unwind(payload),
+    }
+}
+
+/// Unwinds out of the running `within`, without the panic message: giving up is not a fault.
+fn give_up() -> ! {
+    USED_UP.with(|u| u.set(true));
+    std::panic::resume_unwind(Box::new(UsedUp))
+}
+
+/// Counts `units` of work against the `Allowance` around this thread, if there is one. A module with a loop of its own that
+/// searches nothing calls this too.
+pub fn charge(units: u64) {
+    let allowed = ALLOWED.with(Cell::get);
+    if allowed == u64::MAX {
+        return;
+    }
+    let done = WORK.with(|w| {
+        let n = w.get().saturating_add(units);
+        w.set(n);
+        n
+    });
+    if done > allowed {
+        give_up();
+    }
 }
 
 /// A budget over many searches, for one piece of work made of them (a JSON rule on one source): each search has its own budget,
@@ -88,7 +157,7 @@ pub const PER_CHARACTER: u64 = 64;
 fn reset_steps(length: usize) {
     STEPS.with(|s| s.set(0));
     let limit = LIMIT.with(Cell::get);
-    let metered = TOTAL_LIMIT.with(Cell::get) != u64::MAX;
+    let metered = TOTAL_LIMIT.with(Cell::get) != u64::MAX || ALLOWED.with(Cell::get) != u64::MAX;
     SEARCH.with(|l| l.set(if metered { limit.max(length as u64 * PER_CHARACTER) } else { limit }));
 }
 
@@ -107,6 +176,13 @@ fn spent() -> bool {
     if one || total {
         GAVE_UP.with(|g| g.set(true));
         GIVE_UPS.with(|n| n.set(n.get().saturating_add(1)));
+    }
+    if ALLOWED.with(Cell::get) != u64::MAX && TOTAL_LIMIT.with(Cell::get) == u64::MAX {
+        // a module's run: the search that gives up takes the run with it
+        if one {
+            give_up();
+        }
+        charge(1);
     }
     one || total
 }
@@ -889,6 +965,8 @@ pub struct RegexData {
     regs: usize,
     /// the characters a match can begin with, when the pattern cannot match the empty string (see `first_set`)
     first: Option<FirstSet>,
+    /// for a pattern that must end where the text does: every character a match can consume (see `tail_set`)
+    tail: Option<FirstSet>,
     /// a pattern the repairs use everywhere that a hand-written scanner answers exactly (see `Shape`)
     shape: Option<Shape>,
 }
@@ -1121,7 +1199,7 @@ impl RegexData {
         c.node(&node)?;
         c.emit(Inst::Save(1));
         c.emit(Inst::Match);
-        let mut data = RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs, first: None, shape: Shape::of(pattern, flags) };
+        let mut data = RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs, first: None, tail: None, shape: Shape::of(pattern, flags) };
         for k in 0..data.classes.len() {
             let mut bits = 0u128;
             for code in 0..128u32 {
@@ -1132,7 +1210,45 @@ impl RegexData {
             data.classes[k].ascii = bits;
         }
         data.first = data.first_set();
+        data.tail = data.tail_set(&node);
         Ok(data)
+    }
+
+    /// The characters a match of a pattern ending in `$` or `\Z` can consume. A match then lies within the longest end of the
+    /// text made of them, and a search need not try anything before it: modules ask `else\s*$` of all the text before each
+    /// use of a name, which scanned a large function once for every one. `None` for any other pattern.
+    fn tail_set(&self, node: &Node) -> Option<FirstSet> {
+        let Node::Cat(parts) = node else { return None };
+        if !matches!(parts.last(), Some(Node::Eol(false) | Node::TextEnd)) {
+            return None;
+        }
+        let mut set = FirstSet { ascii: 0, other: false };
+        for inst in &self.prog {
+            match inst {
+                Inst::Backref(..) => return None,
+                Inst::AddressOf => set.ascii |= 1u128 << ('&' as u32),
+                Inst::SimpleStar { inner, .. } => {
+                    if !self.add_first(inner, &mut set) {
+                        return None;
+                    }
+                }
+                other => {
+                    self.add_first(other, &mut set);
+                }
+            }
+        }
+        Some(set)
+    }
+
+    /// The first position a match of an end-anchored pattern can start at.
+    fn tail_start(&self, tail: &FirstSet, t: &[char]) -> usize {
+        let walk = |end: usize| (0..end).rev().find(|&i| !tail.has(t[i])).map_or(0, |i| i + 1);
+        let mut start = walk(t.len());
+        // `$` also stands before a last newline, which the match then need not hold
+        if t.last() == Some(&'\n') {
+            start = start.min(walk(t.len() - 1));
+        }
+        start
     }
 
     /// The set of characters a match can begin with, found by following the program from its first instruction through
@@ -1273,7 +1389,13 @@ impl RegexData {
         if let Some(shape) = self.shape {
             // neither shape matches the empty string, so `must_advance` changes nothing
             reset_steps(t.len());
-            return (pos..t.len()).find_map(|start| shape.at(t, start));
+            let mut last = pos;
+            let found = (pos..t.len()).find_map(|start| {
+                last = start;
+                shape.at(t, start)
+            });
+            charge((last - pos) as u64 + 1);
+            return found;
         }
         // One capture/register buffer for the whole scan: a failed run restores them (every write is undone through the backtrack
         // stack), so each start position reuses them instead of allocating.
@@ -1284,7 +1406,14 @@ impl RegexData {
         // CPython's `re` skips ahead to a literal prefix. Only a pattern that *begins* with such an instruction is filtered.
         let first = self.prog.get(1);
         reset_steps(t.len());
-        for start in pos..=t.len() {
+        let from = self.tail.as_ref().map_or(pos, |tail| pos.max(self.tail_start(tail, t)));
+        let mut charged = from;
+        for start in from..=t.len() {
+            // in stretches, so that a scan of a long text is not counted only when it ends
+            if start - charged >= 4096 {
+                charge((start - charged) as u64);
+                charged = start;
+            }
             if budget_spent() {
                 return None;
             }
@@ -1305,9 +1434,11 @@ impl RegexData {
                 _ => {}
             }
             if self.run_with(t, 0, start, &mut caps, &mut regs, false, must_advance && start == pos, &mut stack).is_some() {
+                charge((start - charged) as u64 + 1);
                 return Some(caps);
             }
         }
+        charge((t.len() - charged) as u64 + 1);
         None
     }
 
@@ -1594,6 +1725,37 @@ mod tests {
         assert_eq!(find("a+", 0, &text).unwrap()[..2], [Some(0), Some(40)]);
         assert!(!budget_spent());
     }
+    #[test]
+    fn a_search_anchored_at_the_end_starts_where_a_match_can() {
+        // the same matches as trying every start, with `$` before a last newline and an empty match
+        for (pattern, text) in [
+            (r"else\s*$", "if (a) { else x; } else\n  "), (r"else\s*$", "else { }"), (r"(?:->|\.)\s*$", "a->\n"),
+            (r"\b(for|while)\s*$", "xfor"), (r"[ \t]*$", "ab  \n"), (r"x*$", "abc\n"), (r"(?<=;)\s*\w+\s*$", "a; bc "),
+            (r"a\n?$", "ba\n"), (r"\)\s*\Z", "f(x) \n"), (r"(?&)\s*$", "p = & "),
+        ] {
+            let p: Vec<char> = pattern.chars().collect();
+            let t: Vec<char> = text.chars().collect();
+            let regex = Regex::new(&p, 0).unwrap();
+            assert!(regex.tail.is_some(), "{pattern}");
+            let every = (0..=t.len()).find_map(|start| regex.match_at(&t, start));
+            assert_eq!(regex.search(&t, 0), every, "{pattern} on {text:?}");
+        }
+        assert!(Regex::new(&"a$|b".chars().collect::<Vec<_>>(), 0).unwrap().tail.is_none());
+        assert!(Regex::new(&"a$".chars().collect::<Vec<_>>(), MULTILINE).unwrap().tail.is_none());
+    }
+
+    #[test]
+    fn a_run_past_its_allowance_answers_nothing() {
+        let text: Vec<char> = "a".repeat(5000).chars().collect();
+        let regex = Regex::new(&"b".chars().collect::<Vec<_>>(), 0).unwrap();
+        // the searches all say "no match"; with too little allowed that is not an answer, even when a panic was caught
+        assert_eq!(within(100, || (0..10).filter(|_| regex.search(&text, 0).is_some()).count()), None);
+        assert_eq!(within(100, || std::panic::catch_unwind(|| regex.search(&text, 0)).is_ok()), None);
+        assert_eq!(within(1_000_000, || regex.search(&text, 0)), Some(None));
+        // and the next run starts afresh
+        assert_eq!(within(1_000_000, || 1), Some(1));
+    }
+
     #[test]
     fn python_semantics() {
         assert_eq!(find("(a|ab)(c|bcd)(d*)", 0, "abcd").unwrap()[..2], [Some(0), Some(4)]);
