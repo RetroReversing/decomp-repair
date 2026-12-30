@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "byte_row_subscript_product_first",
+  "description": "The reverse of byte_row_product_subscript_base_first: a decayed byte-table row subscript `((u8 (*)[K])b)[i]` (where `b` is a base pointer or integer and `K` is a constant row stride, not followed by another `[`) written as the product-first sum `((i * K) + b)`. In a greedy chain, byte_row_product_subscript_base_first can fire alongside other edits and flip a product-first `addu` to base-first, leaving a 5-row register swap between the index and base registers on KMC GCC 2.7.2 (`-G0 -mips3 -mgp32 -mfp32 -O2`). Every site in one child, then each alone. Case: tarzan `func_80208EA8` (74 insns, KMC GCC 2.7.2): `prove_chain.py --families all` reached 25 via `field_macro_member_access+byte_row_product_subscript_base_first+assignment_at_use` (while `field_macro_member_access+assignment_at_use` alone is 0); reversing `(((u8 (*)[4])trackPathTable)[D_80246240])` to `(((D_80246240 * 4) + trackPathTable))` takes 25 -> 0.",
+  "families": [
+    "byte_row_subscript_product_first",
+    "byte_row_subscript_product_first_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*\\(\\s*u8\\s*\\(\\s*\\*\\s*\\)\\s*\\[\\s*(?P<k>0[xX][0-9A-Fa-f]+|\\d+)\\s*\\]\\s*\\)\\s*(?P<b>@IDENT@)\\s*\\)\\s*\\[\\s*(?P<i>@IDENT@)\\s*\\](?!\\s*\\[)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "b",
+            "from": [
+              "i"
+            ]
+          }
+        }
+      ],
+      "replace": "(({i} * {k}) + {b})"
+    }
+  ],
+  "children": {
+    "all": "byte_row_subscript_product_first",
+    "each": {
+      "family": "byte_row_subscript_product_first_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
