@@ -40,6 +40,9 @@
         },
         {
           "asm_matches": "^addiu \\$sp, \\$sp, -(?P<fr>0x[0-9A-F]+)$"
+        },
+        {
+          "number_holds": "hex(fr) - hex(lo) >= 4"
         }
       ],
       "required": true
@@ -53,6 +56,9 @@
           "body_before": {
             "lacks": "\\bsp[0-9A-F]{2,3}\\b[^;\\n]*;"
           }
+        },
+        {
+          "number_holds": "hex(hi) - hex(lo) >= 8"
         }
       ],
       "required": true
@@ -60,7 +66,12 @@
     {
       "match": "^(?P<l>[ \\t]*)(?P<t>M2C_UNK|s32|u32|f32) (?P<v>sp(?P<lo>[0-9A-F]{2,3}));(?=[\\s\\S]*&(?P=v)\\b)(?![\\s\\S]*(?<![&\\w])(?P=v)\\b)",
       "replace": "{l}{t} {v}[(0x{hi} - 0x{lo}) / 4];",
-      "nearest": "^[ \\t]*\\w+ \\**sp(?P<hi>[0-9A-F]{2,3})(?:\\[[^\\]\\n]*\\])?;"
+      "nearest": "^[ \\t]*\\w+ \\**sp(?P<hi>[0-9A-F]{2,3})(?:\\[[^\\]\\n]*\\])?;",
+      "where": [
+        {
+          "number_holds": "hex(hi) - hex(lo) >= 4"
+        }
+      ]
     },
     {
       "match": "&(?P<u>sp[0-9A-F]{2,3})\\b(?![.\\[]|->)(?![\\s\\S]*(?<![&\\w])(?P=u)\\b)",

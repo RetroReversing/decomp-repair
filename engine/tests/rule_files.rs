@@ -3901,3 +3901,122 @@ sh $a1, 0($v1)"#, r#"void f(Obj *o, u16 *src) {
         }
     }
 }
+
+/// Operands whose brackets do not close, a declaration staged away, an arm that opens with a declaration, a label written twice, a negative pad: no child.
+#[test]
+fn rewrites_that_did_not_compile_decline() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"ido_float_sub_mul_stage"#, r#"sub.s $f0, $f2, $f4
+mul.s $f6, $f0, $f8"#, r#"void f(f32 *p, f32 a, f32 b) {
+    p[0] = (a - b) * 2.0f;
+}
+"#, &[(r#"p[0] = (a - b) * 2.0f;"#, r#"x = (s32) -((a - b) * 3) >> 4;"#), (r#"p[0] = (a - b) * 2.0f;"#, r#"f32 d = (a - b) * 2.0f;"#), (r#"p[0] = (a - b) * 2.0f;"#, r#"p[0] += (a - b) * 2.0f;"#)]),
+        (r#"local_stepped_in_place"#, r#"subu $v0, $a0, $a1
+sra $v0, $v0, 4"#, r#"void f(u32 a, u32 b) {
+    s32 n;
+
+    n = (a - b) >> 4;
+    g(n);
+}
+"#, &[(r#"n = (a - b) >> 4;"#, r#"n = (u32) (a - b) >> 4;"#)]),
+        (r#"else_if_pair_as_else_switch"#, r#""#, r#"void f(s32 x) {
+    if (x == 9) {
+        g(0);
+    } else if (x == 1) {
+        g(1);
+    } else if (x == 2) {
+        g(2);
+    }
+}
+"#, &[(r#"g(1);"#, r#"s16 h;
+        h = 1;
+        g(h);"#)]),
+        (r#"share_early_return_const_goto"#, r#"beqz $v0, .L1"#, r#"s32 f(s32 a, s32 b) {
+    if (a) {
+        return 1;
+    }
+    if (b) {
+        return 1;
+    }
+    return 0;
+}
+"#, &[(r#"    if (a) {"#, r#"    if (b > 2) {
+        h();
+        return 1;
+    }
+    if (a) {"#)]),
+        (r#"two_globals_as_members_at_target_base"#, r#"lui $v0, %hi(D_80000100)
+addiu $v0, $v0, %lo(D_80000100)
+sh $t0, 0x4($v0)
+sh $t1, 0x8($v0)"#, r#"extern s16 D_80000104;
+extern s16 D_80000108;
+void f(void) {
+    D_80000104 = 1;
+    D_80000108 = 2;
+}
+"#, &[(r#"extern s16 D_80000104;"#, r#"extern s32 D_80000104;"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
+
+/// A u16 parameter carried through two u16 locals is read by its own name; a local or parameter of another type declines.
+#[test]
+fn parameter_copied_through_narrow_locals_of_its_own_type() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"parameter_carried_by_register_local_by_name"#, r#""#, r#"void f(s32 arg0, u16 arg1) {
+    u16 temp;
+    u16 var_a1;
+
+    var_a1 = arg1;
+    temp = var_a1;
+    var_a1 = 3;
+    if (temp == 0) {
+        g(var_a1);
+    }
+}
+"#, &[(r#"u16 temp;"#, r#"s16 temp;"#), (r#"u16 arg1"#, r#"s32 arg1"#), (r#"var_a1 = 3;"#, r#"var_a1 = 3;
+    arg1 = 4;"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
+
+/// Frame slots out of order would make a negative pad: no child.
+#[test]
+fn passed_frame_object_needs_slots_in_order() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"m2c_passed_frame_object_scalars_members"#, r#"jal g"#, r#"void f(void) {
+    M2C_UNK sp10;
+    u8 sp14;
+    s32 sp18;
+    Vec sp20;
+
+    sp14 = 1;
+    sp18 = 2;
+    g(&sp10, &sp20);
+}
+"#, &[(r#"    u8 sp14;
+    s32 sp18;
+    Vec sp20;"#, r#"    u8 sp14;
+    s32 sp18;
+    Vec sp1A;"#), (r#"    Vec sp20;"#, r#"    Vec sp08;"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
