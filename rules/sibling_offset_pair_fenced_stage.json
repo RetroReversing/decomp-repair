@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sibling_offset_pair_fenced_stage",
+  "description": "Splits a pair of sibling pointer-plus-offset-plus-constant assignments followed by an add-constant store into block-local temporaries across a `do { o2 = d->f2; } while (0);` ref-weight fence, staging the intervening store's base operand in its own local. On KMC GCC 2.7.2 -O2, `local-alloc.c` (`qty_compare_1`) breaks equal-priority ties by quantity number; wrapping the second field load in `do { ... } while (0);` keeps the first load and add before the second while flipping the second load into `$a2` ahead of the first in `$a3` (with `base` in `$t0`), and staging the intervening store's RHS prevents `sched2` from hoisting its pointer load above the shift sequence. Case: tarzan `func_801CA29C` (252 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `20 -> 0` (fencing `o2` alone `215`).",
+  "families": [
+    "sibling_offset_pair_fenced_stage"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 82,
+  "gate": [
+    {
+      "asm_has": [
+        "addu",
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)\\((?P<base>@IDENT@)[ \\t]*\\+[ \\t]*\\((?P<f1>[^+;()\\n{}]+?)[ \\t]*\\+[ \\t]*(?P<k1>0x[0-9A-Fa-f]+|[0-9]+)\\)\\)[ \\t]*;[ \\t]*\\n(?P=l)(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)\\((?P<f2>[^+;()\\n{}]+?)[ \\t]*\\+[ \\t]*(?P<k2>0x[0-9A-Fa-f]+|[0-9]+)\\)[ \\t]*\\+[ \\t]*\\(s32\\)(?P=base)[ \\t]*;[ \\t]*\\n(?P=l)(?P<dst>[^;=\\n{}]+?)[ \\t]*=[ \\t]*(?P<rhs>[^+;()\\n{}]+?)[ \\t]*\\+[ \\t]*(?P<k3>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "base"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{ s32 _o1 = {f1:strip}; s32 _o2; do { _o2 = {f2:strip}; } while (0);\n{l}{ s32 _z = {rhs:strip}; {dst:strip} = _z + {k3}; }\n{l}{a} = (s32)({base} + (_o1 + {k1})); {b} = (s32)({base} + (_o2 + {k2})); }"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)\\((?P<base>@IDENT@)[ \\t]*\\+[ \\t]*\\((?P<f1>[^+;()\\n{}]+?)[ \\t]*\\+[ \\t]*(?P<k1>0x[0-9A-Fa-f]+|[0-9]+)\\)\\)[ \\t]*;[ \\t]*\\n(?P=l)(?P<b>@IDENT@)[ \\t]*=[ \\t]*\\(s32\\)\\((?P=base)[ \\t]*\\+[ \\t]*\\((?P<f2>[^+;()\\n{}]+?)[ \\t]*\\+[ \\t]*(?P<k2>0x[0-9A-Fa-f]+|[0-9]+)\\)\\)[ \\t]*;[ \\t]*\\n(?P=l)(?P<dst>[^;=\\n{}]+?)[ \\t]*=[ \\t]*(?P<rhs>[^+;()\\n{}]+?)[ \\t]*\\+[ \\t]*(?P<k3>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b",
+              "base"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}{ s32 _o1 = {f1:strip}; s32 _o2; do { _o2 = {f2:strip}; } while (0);\n{l}{ s32 _z = {rhs:strip}; {dst:strip} = _z + {k3}; }\n{l}{a} = (s32)({base} + (_o1 + {k1})); {b} = (s32)({base} + (_o2 + {k2})); }"
+    }
+  ],
+  "children": {
+    "all": "sibling_offset_pair_fenced_stage"
+  }
+}
