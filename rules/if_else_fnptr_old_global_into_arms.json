@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "if_else_fnptr_old_global_into_arms",
+  "description": "An `if`/`else` that selects a function pointer and an integer constant into locals, then stores the constant to a global, copies that global to a previous-state global, and calls through the pointer (`v = K1; if (C) { fn = F1; } else { fn = F2; v = K2; } G = v; OLD = G; fn(fn);` or `fn();`), rewritten with all three statements inside each arm in save-before-overwrite order and with direct cast calls (`OLD = G; G = K1; ((void (*)(void)) F1)();`). On KMC GCC 2.7.2 -O2, delay-slot scheduling caused m2c to swap `OLD = G` after `G = v` and hoist both out of the arms, and to hallucinate `fn(fn)` when `jalr $a0` holds the pointer; cross-jumping merges the arms' stores and `jalr` back together while keeping the load of `G` in each arm. Single edits are worse or stall (`local_fnptr_self_arg_drop`: 1238, `old_value_saved_before_new` alone: 1592, keeping `fn()` in arms: 525, combined: 0). Case: tarzan `func_80240B58_code_80240000_E1400` (46 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1557 -> 0.",
+  "families": [
+    "if_else_fnptr_old_global_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=i)if[ \\t]*\\((?P<cond>[^;\\n{}]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=i)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=fn)[ \\t]*=[ \\t]*(?P<f2>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n(?P=i)(?P<old>@IDENT@)[ \\t]*=[ \\t]*(?P=g)[ \\t]*;[ \\t]*\\n(?P=i)(?P=fn)[ \\t]*\\([ \\t]*(?P=fn)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "old",
+            "from": [
+              "g",
+              "v",
+              "fn"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "old",
+              "v",
+              "fn"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "never_read_after": "fn"
+        },
+        {
+          "asm_matches": "jalr \\$a0\\b"
+        },
+        {
+          "asm_matches": "^l(?:w|h|hu|b|bu) (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)$(?:(?! (?P=r),|\\bjal |%lo\\({g}\\))[\\s\\S])*?\\ns[bhw] \\$\\w+, %lo\\({g}\\)\\((?:(?! (?P=r),|\\bjal )[\\s\\S])*?\\n(?:jalr [^\\n]*\\n)?s[bhw] (?P=r), %lo\\({old}\\)\\("
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?s[bhw] (?P<x>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)[\\s\\S]{0,100}?s[bhw] (?P=x), %lo\\({old}\\)\\()[\\s\\S]"
+        }
+      ],
+      "replace": "{i}if ({cond}) {\n{i}    {old} = {g};\n{i}    {g} = {k1};\n{i}    ((void (*)(void)) {f1})();\n{i}} else {\n{i}    {old} = {g};\n{i}    {g} = {k2};\n{i}    ((void (*)(void)) {f2})();\n{i}}"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=i)if[ \\t]*\\((?P<cond>[^;\\n{}]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)[ \\t]*=[ \\t]*(?P<f1>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=i)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=fn)[ \\t]*=[ \\t]*(?P<f2>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*;[ \\t]*\\n(?P=i)\\}[ \\t]*\\n(?P=i)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P=v)[ \\t]*;[ \\t]*\\n(?P=i)(?P<old>@IDENT@)[ \\t]*=[ \\t]*(?P=g)[ \\t]*;[ \\t]*\\n(?P=i)(?P=fn)[ \\t]*\\([ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "old",
+            "from": [
+              "g",
+              "v",
+              "fn"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "old",
+              "v",
+              "fn"
+            ]
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "never_read_after": "fn"
+        },
+        {
+          "asm_matches": "^l(?:w|h|hu|b|bu) (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)$(?:(?! (?P=r),|\\bjal |%lo\\({g}\\))[\\s\\S])*?\\ns[bhw] \\$\\w+, %lo\\({g}\\)\\((?:(?! (?P=r),|\\bjal )[\\s\\S])*?\\n(?:jalr [^\\n]*\\n)?s[bhw] (?P=r), %lo\\({old}\\)\\("
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*?s[bhw] (?P<x>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)[\\s\\S]{0,100}?s[bhw] (?P=x), %lo\\({old}\\)\\()[\\s\\S]"
+        }
+      ],
+      "replace": "{i}if ({cond}) {\n{i}    {old} = {g};\n{i}    {g} = {k1};\n{i}    ((void (*)(void)) {f1})();\n{i}} else {\n{i}    {old} = {g};\n{i}    {g} = {k2};\n{i}    ((void (*)(void)) {f2})();\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "if_else_fnptr_old_global_into_arms"
+  }
+}
