@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_nested_ne_return_goto_tail_switch",
-  "description": "m2c's two-case `!=` ladder with an early `return;` and a goto-merged constant assignment (`if (v != A) { if (v != B) { return; } bb1; t = K2; bb2; goto L; } ab1; t = K1; ab2; L: dst = t;`), rewritten as `switch (v) { case A: ab1; ab2; dst = K1; break; case B: bb1; bb2; dst = K2; break; }` with the merged constant folded directly into `dst` and the unused temporary `t` dropped. Folding `t` matters under KMC GCC 2.7.2 -O2: keeping `t = K; ... dst = t;` allocates an extra pseudo-register and breaks delay-slot scheduling (470 vs 0 on tarzan `func_80241A30_code_80240008_FCDC8`). Case: tarzan `func_80241A30_code_80240008_FCDC8` (45 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 925 -> 60 alone, 865 -> 0 with `m2c_chained_field_split_before_store`.",
+  "description": "m2c's two-case `!=` ladder with an early `return;` and a goto-merged constant assignment (`if (v != A) { if (v != B) { return; } bb1; t = K2; bb2; goto L; } ab1; t = K1; ab2; L: dst = t;`), rewritten as `switch (v) { case A: ab1; ab2; dst = K1; break; case B: bb1; bb2; dst = K2; break; }` with the merged constant folded directly into `dst` and the unused temporary `t` dropped. Folding `t` matters under KMC GCC 2.7.2 -O2: keeping `t = K; ... dst = t;` allocates an extra pseudo-register and breaks delay-slot scheduling (470 vs 0 on tarzan `func_80241A30_code_80240008_FCDC8`). Case: tarzan `func_80241A30_code_80240008_FCDC8` (45 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 925 -> 60 alone, 865 -> 0 with `m2c_chained_field_split_before_store`. Only where `t` is read nowhere else.",
   "families": [
     "m2c_nested_ne_return_goto_tail_switch"
   ],
@@ -30,6 +30,21 @@
         },
         {
           "asm_matches": "^beqz?\\s+(?P<r>\\$\\w+),\\s*[^\\n]+\\n(?:[^\\n]+\\n)?(?:addiu\\s+(?P<k>\\$\\w+),\\s*\\$zero,\\s*[^\\n]+\\n)?beqz?\\s+(?P=r),\\s*[^\\n]+\\n[^\\n]+\\n(?:b|j)\\s+"
+        },
+        {
+          "never_read_after": "t"
+        },
+        {
+          "group_lacks": {
+            "group": "ab2",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "bb2",
+            "word": "{t}"
+          }
         }
       ],
       "drop_unused": [

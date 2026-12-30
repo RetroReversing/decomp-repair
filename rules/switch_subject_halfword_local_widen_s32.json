@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "switch_subject_halfword_local_widen_s32",
+  "description": "A signed halfword local (`s16 v;` or `short v;`) used as a `switch (v)` subject widened to `s32 v;` when the target assembly loads a signed halfword and range-checks it with `addiu` + `sltiu` (without a 16-bit `sll; sra` narrowing pair). Under KMC GCC 2.7.2 -O2, keeping `s16` on the switch subject emits an extra `sll 16; sra 16` before `sltiu` and enlarges the frame by 8 bytes. Case: tarzan `func_8024188C_code_80240000_122360` (132 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2065 -> 1790 alone, 410 -> 0 with `switch_post_store_into_cases`.",
+  "families": [
+    "switch_subject_halfword_local_widen_s32"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)switch[ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*\\)[ \\t]*(?P<lbrace>\\{)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "s16|short|signed short"
+          }
+        },
+        {
+          "asm_matches": "lh[ \\t]+(?P<r>\\$\\w+),[^\\n]*\\naddiu[ \\t]+(?P<d>\\$\\w+),[ \\t]+(?P=r),[ \\t]+-?(?:0x[0-9A-Fa-f]+|\\d+)\\n[^\\n]*\\nsltiu[ \\t]+\\$\\w+,[ \\t]+(?P=d),[ \\t]+(?:0x[0-9A-Fa-f]+|\\d+)"
+        }
+      ],
+      "replace": "{lead}switch ({var}) {lbrace}",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\b(?:s16|short|signed short)[ \\t]+{var}[ \\t]*;",
+          "replace": "s32 {var};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "switch_subject_halfword_local_widen_s32"
+  }
+}

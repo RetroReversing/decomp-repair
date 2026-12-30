@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "array_triple_struct_copy",
-  "description": "Three consecutive indexed word copies (`dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];`) rewritten as a single 3-word struct assignment (`*(__repair_word3_t *)dst = *(__repair_word3_t *)src;`). Under IDO -O2, three separate element assignments emit three `lw` followed by three `sw` directly to stack offsets, whereas a 3-word struct copy emits IDO's block-copy sequence (`addiu $t5, $sp, off` with interleaved `lw`/`sw` through `$t5`, using `$at`/`$t8` on IDO 5.3). Matched N64 `func_80315764` (`aero-fighters-assaul`, 200 insns, `ido-5.3 -O2`): 1015 -> 30 (with block-scoped arrays on IDO 7.1) -> 0 (IDO 5.3). The same copy read through m2c's `M2C_FIELD(p, s32 *, 0)`, `4` and `8`, also with its last two words staged in a block's locals (as `store_value_before_stores` leaves it), is the same record assignment: GCC 2.7.2 moves it as one block, three `lw` then three `sw`, on an N64 target 551 -> 0 (KMC GCC 2.7.2 -O2). The other direction, from a frame array into a pointer (`M2C_FIELD(p, s32 *, 0) = a[1]; .. 4) = a[2]; .. 8) = a[3];`, also with the last word staged in a block's local, fenced or not), only when the target loads three words off `$sp` and then stores the three: a 128-instruction N64 bounce response, 355 -> 161 (KMC GCC 2.7.2 -O2), 0 after `parameter_step_shift_joined`. Also matches three consecutive indexed word loads staged into temporaries followed by three consecutive indexed word stores (`a = src[k]; b = src[k+1]; c = src[k+2]; dst[d] = a; dst[d+1] = b; dst[d+2] = c;`), rewritten as `*(__repair_word3_t *)&dst[d] = *(__repair_word3_t *)&src[k];`: in GCC 2.7.2 KMC, a 12-byte struct copy allocates `$v1`/`$a0`/`$a1` instead of reusing `$v0` for the third load (N64 `tarzan` `func_80218774`, 10 -> 0).",
+  "description": "Three consecutive indexed word copies (`dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];`) rewritten as a single 3-word struct assignment (`*(__repair_word3_t *)dst = *(__repair_word3_t *)src;`). Under IDO -O2, three separate element assignments emit three `lw` followed by three `sw` directly to stack offsets, whereas a 3-word struct copy emits IDO's block-copy sequence (`addiu $t5, $sp, off` with interleaved `lw`/`sw` through `$t5`, using `$at`/`$t8` on IDO 5.3). Matched N64 `func_80315764` (`aero-fighters-assaul`, 200 insns, `ido-5.3 -O2`): 1015 -> 30 (with block-scoped arrays on IDO 7.1) -> 0 (IDO 5.3). The same copy read through m2c's `M2C_FIELD(p, s32 *, 0)`, `4` and `8`, also with its last two words staged in a block's locals (as `store_value_before_stores` leaves it), is the same record assignment: GCC 2.7.2 moves it as one block, three `lw` then three `sw`, on an N64 target 551 -> 0 (KMC GCC 2.7.2 -O2). The other direction, from a frame array into a pointer (`M2C_FIELD(p, s32 *, 0) = a[1]; .. 4) = a[2]; .. 8) = a[3];`, also with the last word staged in a block's local, fenced or not), only when the target loads three words off `$sp` and then stores the three: a 128-instruction N64 bounce response, 355 -> 161 (KMC GCC 2.7.2 -O2), 0 after `parameter_step_shift_joined`. Also matches three consecutive indexed word loads staged into temporaries followed by three consecutive indexed word stores (`a = src[k]; b = src[k+1]; c = src[k+2]; dst[d] = a; dst[d+1] = b; dst[d+2] = c;`), rewritten as `*(__repair_word3_t *)&dst[d] = *(__repair_word3_t *)&src[k];`: in GCC 2.7.2 KMC, a 12-byte struct copy allocates `$v1`/`$a0`/`$a1` instead of reusing `$v0` for the third load (N64 `tarzan` `func_80218774`, 10 -> 0). Also matches non-zero M2C_FIELD destination offsets (`M2C_FIELD(p, s32 *, D0) = a[k]; .. D0+4) = a[k+1]; .. D0+8) = a[k+2];`), rewritten as `M2C_FIELD(p, __repair_word3_t *, D0) = *(__repair_word3_t *)&a[k];` when the target loads three words off `$sp` and stores them to `D0`/`D0+4`/`D0+8` off one register (`tarzan` `func_801E9F70`, 140 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`: 1483 -> 583 alone; 903 -> 3 after `m2c_ne_ladder_empty_arm_two_case_switch`, then 0 after fixing m2c's `sp28`->`sp18` slip in case 8).",
   "families": [
     "array_triple_struct_copy",
     "array_triple_struct_copy_one"
@@ -215,6 +215,55 @@
         }
       ],
       "replace": "{lead}*(__repair_word3_t *)&{dst}[{d}] = *(__repair_word3_t *)&{src}[{k}];"
+    },
+    {
+      "match": "(?P<lead>(?<![A-Za-z0-9_]))M2C_FIELD\\s*\\(\\s*(?P<dst>@IDENT@)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?P<d0>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*=\\s*(?P<src>@IDENT@)\\s*\\[\\s*(?P<k>\\d+)\\s*\\]\\s*;\\s*M2C_FIELD\\s*\\(\\s*(?P=dst)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?P<d1>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*=\\s*(?P=src)\\s*\\[\\s*(?P<k1>\\d+)\\s*\\]\\s*;\\s*M2C_FIELD\\s*\\(\\s*(?P=dst)\\s*,\\s*(?:s32|u32|int)\\s*\\*\\s*,\\s*(?P<d2>(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*=\\s*(?P=src)\\s*\\[\\s*(?P<k2>\\d+)\\s*\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d1",
+            "op": "==",
+            "than": "d0",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d2",
+            "op": "==",
+            "than": "d1",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k1",
+            "op": "==",
+            "than": "k",
+            "plus": 1
+          }
+        },
+        {
+          "group_compares": {
+            "group": "k2",
+            "op": "==",
+            "than": "k1",
+            "plus": 1
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<y>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nlw (?P<z>\\$\\w+), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<r>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=r)\\)\\nsw (?P=z), 0x{=d2:X}\\((?P=r)\\)$"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({dst}, __repair_word3_t *, {d0}) = *(__repair_word3_t *)&{src}[{k}];"
     }
   ],
   "prepend_unless_declared": {

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_arg_m2c_field_hoist_before_stores",
-  "description": "A scalar `M2C_FIELD` read passed as a call argument after stores to other fields of the same base (`M2C_FIELD(p, .., ..) = x; f(..., M2C_FIELD(p, T *, off), ...);`), hoisted into a local assigned ahead of a store when the target loads `{off}` before storing through the base. In KMC GCC 2.7.2 -O2, assigning `M2C_FIELD(p, u16 *, 2)` to a local before `M2C_FIELD(p, s16 *, 4) = arg2;` stops GCC from copying `arg1` into `$v1` and deferring `sw $v1, 8($v0)` into the `jal` delay slot. Case: Space Invaders (N64) `func_800192EC`, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 430 -> 0.",
+  "description": "A scalar `M2C_FIELD` read passed as a call argument after stores to other fields of the same base (`M2C_FIELD(p, .., ..) = x; f(..., M2C_FIELD(p, T *, off), ...);`), hoisted into a local assigned ahead of a store when the target loads `{off}` before storing through the base. In KMC GCC 2.7.2 -O2, assigning `M2C_FIELD(p, u16 *, 2)` to a local before `M2C_FIELD(p, s16 *, 4) = arg2;` stops GCC from copying `arg1` into `$v1` and deferring `sw $v1, 8($v0)` into the `jal` delay slot. Case: Space Invaders (N64) `func_800192EC`, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 430 -> 0. Not where a store it passes writes that offset: the call would get the old value.",
   "families": [
     "call_arg_m2c_field_hoist_before_stores",
     "call_arg_m2c_field_hoist_before_stores_one"
@@ -27,6 +27,18 @@
       "where": [
         {
           "asm_matches": "(?:lhu|lh|lbu|lb|lw) \\$\\w+, (?:0x)?{off}\\(\\$\\w+\\)(?:.|\\n)*?(?:sw|sh|sb) \\$\\w+, 0x?[0-9A-Fa-f]+\\(\\$\\w+\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "store1",
+            "word": "{off}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{off}"
+          }
         }
       ],
       "declare": "{type} __hoist_{p}_{off};",

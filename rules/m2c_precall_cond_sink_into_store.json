@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "m2c_precall_cond_sink_into_store",
+  "description": "Sinks an m2c hoisted pre-call comparison (`temp = (u32) G < K; *dst = (cast)(lhs + (call(...) >> S));`) so the call result is captured before evaluating `temp` and storing to `*dst` (`s32 __temp_call; ... __temp_call = call(...); temp = (u32) G < K; *dst = (cast)(lhs + (__temp_call >> S));`). Under KMC GCC 2.7.2 -O2, evaluating the comparison before the call forces a callee-saved register `$s0` across the call and keeps `sh` out of the `beqz` delay slot; sinking it between the call and the store puts the global load before the store and lets the store fill `beqz`'s delay slot. Case: Tarzan `func_80233EA0_code_80232008` (108 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 1841 -> 850 alone and 957 -> 0 after indirect void calls.",
+  "families": [
+    "m2c_precall_cond_sink_into_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "sltiu",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<cond>@IDENT@)[ \\t]*=[ \\t]*(?P<test>[^;\\n]+<[^;\\n]+)[ \\t]*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<lhs>[^;\\n=]+)[ \\t]*=[ \\t]*(?P<cast>\\([ \\t]*(?:s16|u16|s8|u8|s32|u32)[ \\t]*\\)[ \\t]*\\([ \\t]*)(?P<addend>[^;\\n]+\\+)[ \\t]*\\((?P<fn>@IDENT@)(?P<args>@PARENS@)[ \\t]*>>[ \\t]*(?P<shift>\\d+)\\)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "jal[ \\t]+{fn}\\n[^\\n]+\\n(?:lui|lw)[^\\n]+\\n(?:lw|lui)[^\\n]+\\n(?:lui|lw)[^\\n]+\\n(?:lw|lui)[^\\n]+\\n(?:lhu|lh|lbu|lb|lw)[^\\n]+\\nsra[^\\n]+\\nsltiu[^\\n]+\\naddu[^\\n]+\\nbeqz[^\\n]+\\n(?:sh|sb|sw)"
+        }
+      ],
+      "declare": "s32 __{cond}_call;",
+      "replace": "{lead}__{cond}_call = {fn}{args};\n{lead}{cond} = {test:strip};\n{lead2}{lhs:strip} = {cast}{addend:strip} (__{cond}_call >> {shift}));"
+    }
+  ],
+  "children": {
+    "all": "m2c_precall_cond_sink_into_store"
+  }
+}

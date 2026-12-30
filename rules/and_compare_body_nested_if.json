@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "and_compare_body_nested_if",
-  "description": "A multi-statement `if` whose condition joins two comparisons of distinct variables against constants with `&&` and has no `else` (`if ((a == K) && (b != 0)) { ... }` or without inner parentheses), split into nested `if` statements (`if (a == K) { if (b != 0) { ... } }`). KMC GCC 2.7.2 (`-O2`) folds `(a == K) && (b != 0)` into branchless `sltu; xori; sltiu; and; beqz`, whereas nested `if`s emit two branches to the same label (`bne $r1, $r2, L; <slot>; beqz $r3, L`), keeping the constant load free to fill the first branch's delay slot. Guarded on the target having a `bne`/`beq` followed within 2 instructions by a `beqz`/`bnez` targeting the same label. Case: tarzan `func_80238734_code_80232018_B42F8` (205 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft 3755 -> 2680 (-1075), matched C with `&&` reverted 1065 -> 0.",
+  "description": "A multi-statement or single-statement `if` whose condition joins two comparisons of distinct variables against constants with `&&` and has no `else` (`if ((a == K) && (b != 0)) { ... }` or without inner parentheses), split into nested `if` statements (`if (a == K) { if (b != 0) { ... } }`). KMC GCC 2.7.2 (`-O2`) folds `(a == K) && (b != 0)` into branchless `sltu; xori; sltiu; and; beqz` (or `sltiu; sltu; and; bnel`), whereas nested `if`s emit two branches to the same label (`bne $r1, $r2, L; <slot>; beqz $r3, L` or `bnez $r1, L; nop; bnel $r2, $zero, L`), keeping the constant load free to fill a delay slot. Guarded on the target having `beq`/`bne` followed within 2 instructions by `beqz`/`bnez`, or `beqz`/`bnez` followed within 2 instructions by `beql`/`bnel` against `$zero` (or `beqz`/`bnez`), targeting the same label. Cases: tarzan `func_80238734_code_80232018_B42F8` (205 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft 3755 -> 2680 (-1075), matched C with `&&` reverted 1065 -> 0; tarzan `func_80165B74_code_80165B74` (31 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): m2c draft 1695 -> 1180 (-515), matched C with `&&` reverted 715 -> 0.",
   "families": [
     "and_compare_body_nested_if"
   ],
@@ -13,11 +13,7 @@
     {
       "asm_has": [
         "beq",
-        "bne"
-      ]
-    },
-    {
-      "asm_has": [
+        "bne",
         "beqz",
         "bnez"
       ]
@@ -36,7 +32,7 @@
           }
         },
         {
-          "asm_matches": "^b(?:ne|eq) \\$[a-z0-9]+, \\$[a-z0-9]+, (?P<lbl>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?b(?:eq|ne)z \\$[a-z0-9]+, (?P=lbl)\\b"
+          "asm_matches": "^b(?:(?:ne|eq) \\$[a-z0-9]+, \\$[a-z0-9]+|(?:eq|ne)z \\$[a-z0-9]+), (?P<lbl>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?b(?:(?:eq|ne)z \\$[a-z0-9]+|(?:eq|ne)l \\$[a-z0-9]+, \\$zero), (?P=lbl)\\b"
         }
       ],
       "replace": "{lead}if ({a} {op1} {k1}) {\n{lead}    if ({b} {op2} {k2}) {{body}\n{lead}    }\n{lead}}"
@@ -53,7 +49,7 @@
           }
         },
         {
-          "asm_matches": "^b(?:ne|eq) \\$[a-z0-9]+, \\$[a-z0-9]+, (?P<lbl>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?b(?:eq|ne)z \\$[a-z0-9]+, (?P=lbl)\\b"
+          "asm_matches": "^b(?:(?:ne|eq) \\$[a-z0-9]+, \\$[a-z0-9]+|(?:eq|ne)z \\$[a-z0-9]+), (?P<lbl>\\S+)\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?b(?:(?:eq|ne)z \\$[a-z0-9]+|(?:eq|ne)l \\$[a-z0-9]+, \\$zero), (?P=lbl)\\b"
         }
       ],
       "replace": "{lead}if ({a} {op1} {k1}) {\n{lead}    if ({b} {op2} {k2}) {{body}\n{lead}    }\n{lead}}"

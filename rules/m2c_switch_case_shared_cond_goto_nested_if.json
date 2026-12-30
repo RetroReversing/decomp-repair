@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "m2c_switch_case_shared_cond_goto_nested_if",
+  "description": "Two switch cases that share a cross-jumped conditional action through two m2c labels (`block_A` for the else-branch condition and `block_B` for the guarded action), with an empty `if` arm in the first case (`var = t1; if (cond != 0) {} else { block_A: var = t2; } block_B: if (var != 0) { body; } break; case K2: var = t1; if (cond == 0) { goto block_A; } goto block_B;`). Duplicates the nested `if (cond != 0) { if (t1) { body; } } else { if (t2) { body; } }` into both cases and drops the unused flag local. Case: tarzan `func_801C2120` (102 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1805 -> 600` alone, and `1205 -> 0` after `m2c_s16_callee_result_local_s32` (saved best `1805 -> 0`).",
+  "families": [
+    "m2c_switch_case_shared_cond_goto_nested_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<t1>[^;=\\n]+?);\\n[ \\t]*if[ \\t]*\\((?P<cond>[^\\n]+?)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{\\s*\\}[ \\t]*else[ \\t]*\\{\\n(?P<la>block_\\d+):\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<t2>[^;=\\n]+?);\\n[ \\t]*\\}\\n(?P<lb>block_\\d+):\\n[ \\t]*if[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{(?P<body>@BODY@)\\}\\n[ \\t]*break;\\n(?P<case2>[ \\t]*case[ \\t]+[^:\\n]+:\\n)[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P=t1);\\n[ \\t]*if[ \\t]*\\((?P=cond)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{\\n[ \\t]*goto[ \\t]+(?P=la);\\n[ \\t]*\\}\\n[ \\t]*goto[ \\t]+(?P=lb);\\n",
+      "replace": "{i}if ({cond:strip} != 0) {\n{i}    if ({t1:strip}) {{body}}\n{i}} else {\n{i}    if ({t2:strip}) {{body}}\n{i}}\n{i}break;\n{case2}{i}if ({cond:strip} != 0) {\n{i}    if ({t1:strip}) {{body}}\n{i}} else {\n{i}    if ({t2:strip}) {{body}}\n{i}}\n{i}break;\n",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "m2c_switch_case_shared_cond_goto_nested_if"
+  }
+}

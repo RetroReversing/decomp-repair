@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "m2c_fnptr_stale_cast_arg_void",
+  "description": "Rewrites a global function pointer called with a cast stale `$a0` value (`D_X((M2C_UNK (*)(M2C_UNK)) sym);`) to a zero-arg void call (`D_X();`), also dropping any self-call (`D_X(D_X);`) of that same pointer and rewriting its declaration to `extern void (*D_X)(void);` when the target's `jalr` delay slot does not write `$a0`. Avoids leaving a mismatched call site when `extern_indirect_self_call_void` / `m2c_fnptr_passed_itself` runs on a function that calls the same pointer both ways, and leaves any other function pointer untouched so the next step handles it cleanly. Case: Tarzan `func_80233EA0_code_80232008` (108 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1841 -> 1326 (this rule) -> 957 (`extern_indirect_self_call_void`) -> 0 (`m2c_precall_cond_sink_into_store`).",
+  "families": [
+    "m2c_fnptr_stale_cast_arg_void"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<fn>@IDENT@)[ \\t]*\\([ \\t]*\\([^;{}]*\\)[ \\t]*@IDENT@[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "asm_matches": "jalr \\$\\w+\\n(?!move \\$a0,|addu \\$a0,|addiu \\$a0,|ori \\$a0,|lui \\$a0,|lw \\$a0,|lhu \\$a0,|lh \\$a0,|lbu \\$a0,|lb \\$a0,)"
+        }
+      ],
+      "substitute": [
+        {
+          "region": "body",
+          "optional": true,
+          "match": "\\b{fn}[ \\t]*\\([ \\t]*(?:\\([^()]*\\)[ \\t]*)?&?{fn}[ \\t]*\\)[ \\t]*;",
+          "replace": "{fn}();"
+        }
+      ],
+      "replace": "{lead}{fn}();"
+    },
+    {
+      "in": "declarations",
+      "companion": true,
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?:M2C_UNK|s32|u32|int|void|s16|u16|s8|u8|char|short|long)(?:[ \\t]*\\*)?[ \\t]+\\([ \\t]*\\*[ \\t]*@SAME:fn@[ \\t]*\\)[ \\t]*\\([ \\t]*(?:M2C_UNK|s32|u32|int|void|s16|u16|s8|u8|char|short|long)(?:[ \\t]*\\*)?[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}extern void (*{same:fn})(void);"
+    }
+  ],
+  "children": {
+    "all": "m2c_fnptr_stale_cast_arg_void",
+    "require_all_sites": true
+  }
+}
