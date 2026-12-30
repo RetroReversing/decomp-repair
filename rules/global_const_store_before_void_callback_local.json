@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "global_const_store_before_void_callback_local",
+  "description": "Two global stores followed by a void indirect callback where the second store writes a small integer constant (`prev = old; G = K; fn();`), staged through a block-scoped `s32` local (`{ s32 __val = K; prev = old; G = __val; fn(); }`). On KMC GCC 2.7.2 -O2, when the same constant was loaded earlier for a guard compare in `$a1`, the local lets GCC keep `$a1` across the branches and store it in the `jalr` delay slot instead of loading `$v0` twice. Case: tarzan `func_802341DC_code_80232008` (68 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 235 -> 0.",
+  "families": [
+    "global_const_store_before_void_callback_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 78,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<prev>@IDENT@) = (?P<old>@IDENT@);\\s*\\n[ \\t]*(?P<g>@IDENT@) = (?P<k>\\d+|0x[0-9A-Fa-f]+);\\s*\\n[ \\t]*(?P<fn>@IDENT@)\\(\\);",
+      "where": [
+        {
+          "asm_matches": "addiu (?P<rk>\\$a[0-3]), \\$zero, (?:0x[0-9A-Fa-f]+|\\d+)[\\s\\S]*?jalr \\$\\w+\\ns[hwb] (?P=rk), %lo\\({g}\\)\\(\\$at\\)"
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u|s)(?:8|16|32)|int|short|char|unsigned(?: (?:int|short|char))?"
+          }
+        }
+      ],
+      "replace": "{lead}{ s32 __k = {k}; {prev} = {old}; {g} = __k; {fn}(); }"
+    }
+  ],
+  "children": {
+    "all": "global_const_store_before_void_callback_local"
+  }
+}
