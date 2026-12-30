@@ -94,7 +94,7 @@
         },
         {
           "body_before": {
-            "lacks": "&[^;{}\\n]*\\b{v}\\b|\\b(?:for|while|do)\\b"
+            "lacks": "&[^;{}]*\\b{v}\\b|\\b(?:for|while|do)\\b"
           }
         },
         {
