@@ -44,6 +44,12 @@
               "arr"
             ]
           }
+        },
+        {
+          "not_volatile": "idx"
+        },
+        {
+          "not_volatile": "arr"
         }
       ],
       "replace": "{lead}{arr}[{idx}++] = {v}; {idx} &= {k:strip};"
@@ -58,6 +64,12 @@
               "a"
             ]
           }
+        },
+        {
+          "not_volatile": "a"
+        },
+        {
+          "not_volatile": "b"
         }
       ],
       "replace": "{lead}{a} = ({a} + 1) & {k:strip};  {b} = ({b} + 1) & {k2:strip};"

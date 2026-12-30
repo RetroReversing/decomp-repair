@@ -12,14 +12,20 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n]*)\\)[ \\t\\n]*\\{(?P<body>[^{}]*)\\}(?P<next>\\s*(?:[^e\\s]|e(?:[^l]|l(?:[^s]|s[^e]))))",
-      "replace": "{lead}{ do { do { do { do { do { if (!({cond})) goto guard_skip; } while (0); } while (0); } while (0); } while (0); } while (0); {{body}} guard_skip:; }{next}"
+      "replace": "{lead}{ do { do { do { do { do { if (!({cond})) goto guard_skip; } while (0); } while (0); } while (0); } while (0); } while (0); {{body}} guard_skip:; }{next}",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\bguard_skip\\b"
+          }
+        }
+      ]
     }
   ],
   "children": {
-    "all": "thumb_guard_condition_fences",
     "each": {
       "family": "thumb_guard_condition_fences",
-      "when_sites_over": 1,
+      "when_sites_over": 0,
       "max": 8
     }
   }
