@@ -77,11 +77,24 @@ fn reaches_exit(items: &[Item], label: &str) -> bool {
     false
 }
 
+const LIKELY: [&str; 8] = ["beql", "bnel", "beqzl", "bnezl", "bgezl", "bgtzl", "blezl", "bltzl"];
+
+/// Two branch-likely delay slots that load the same constant into `$v0`: with `$v0` live at the exit, the delay-slot pass
+/// could not load it once before both branches (1798624372-bb2d, KMC GCC 2.7.2).
+fn loaded_twice(items: &[Item]) -> bool {
+    let constant = |(op, args): &Item| (op == "addiu" || op == "ori") && args.starts_with("$v0, $zero,") || op == "li" && v0_start(args);
+    let slots: Vec<&Item> = items.windows(2).filter(|w| LIKELY.contains(&w[0].0.as_str()) && constant(&w[1])).map(|w| &w[1]).collect();
+    slots.iter().enumerate().any(|(i, slot)| slots[i + 1..].contains(slot))
+}
+
 /// `live_at_exit(asm)`.
 pub fn live_at_exit(asm: &[char]) -> bool {
     let items = items(asm);
     if items.len() < 3 {
         return false;
+    }
+    if loaded_twice(&items) {
+        return true;
     }
     for i in 0..items.len() - 2 {
         let (op, args) = &items[i];
@@ -142,5 +155,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1]), &opt_text(a[2]), &header), |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TARGET: &str = "glabel f\n    slti $v0, $v1, 3\n    beql $v0, $zero, .L1\n     addiu $v0, $zero, 3\n    bgtzl $v1, .L2\n     addiu $v0, $zero, 3\n    jr $ra\n     nop\n";
+
+    #[test]
+    fn a_constant_loaded_in_two_likely_slots_is_live_at_the_exit() {
+        let src = "void f(s32 a) {\n    g(a);\n}\n";
+        let kids = variants(&cs(src), &cs("f"), &cs(TARGET), &[]);
+        assert_eq!(kids[0].1.iter().collect::<String>(), "s32 f(s32 a) {\n    g(a);\n}\n");
+        // another constant in the second slot, or a branch that always runs its slot, is no sign
+        assert!(!live_at_exit(&cs(&TARGET.replacen("$zero, 3", "$zero, 4", 1))));
+        assert!(!live_at_exit(&cs(&TARGET.replace("beql", "beq"))));
     }
 }
