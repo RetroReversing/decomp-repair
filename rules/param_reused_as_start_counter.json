@@ -41,7 +41,7 @@
       "companion": true
     },
     {
-      "match": "(?P<t>\\b(?:s32|u32|int))[ \\t]+@SAME:y@\\b(?=\\s*[,)])",
+      "match": "(?P<t>\\b(?:s32|u32|int))[ \\t]+@SAME:y@\\b(?=\\s*[,)]|\\s*$)",
       "in": "signature",
       "replace": "{t} {same:c}",
       "companion": true

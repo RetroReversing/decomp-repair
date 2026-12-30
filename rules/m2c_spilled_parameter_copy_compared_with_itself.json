@@ -24,6 +24,9 @@
           "body_before": {
             "has": "&{p}\\b"
           }
+        },
+        {
+          "nearest_keeps": "p"
         }
       ],
       "replace": "({s} != {p})",
@@ -43,6 +46,9 @@
           "body_before": {
             "has": "&{p}\\b"
           }
+        },
+        {
+          "nearest_keeps": "p"
         }
       ],
       "replace": "({p} - {s})",

@@ -35,7 +35,7 @@
     },
     {
       "in": "signature",
-      "match": "(?P<narrow>u16|s16|u8|s8)\\s+@SAME:p@(?=\\s*[,)])",
+      "match": "(?P<narrow>u16|s16|u8|s8)\\s+@SAME:p@(?=\\s*[,)]|\\s*$)",
       "replace": "void *{same:x}"
     },
     {

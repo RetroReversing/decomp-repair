@@ -26,6 +26,10 @@
     {
       "match": "(?m)^(?P<indent>[ \\t]*)(?![ \\t]*(?:(?:const|volatile|static|unsigned|signed|struct)[ \\t]+)?[A-Za-z_]\\w*(?:[ \\t]+\\**|\\**[ \\t]*\\*+[ \\t]*)[ \\t]*[A-Za-z_])(?P<lhs>[^;{}\n=]*?[\\w\\])])\\s*=\\s*(?P<c>(?:[^;{}()\\n=*+\\-]|@PARENS@)+?)\\s*\\*\\s*\\(\\s*(?P<a>(?:[^;{}()\\n=]|@PARENS@)+?)\\s+-\\s+(?P<b>(?:[^;{}()\\n=]|@PARENS@)+?)\\s*\\)\\s*;",
       "replace": "{indent}{ f32 __sub = {a:strip} - {b:strip}; {lhs:strip} = {c:strip} * __sub; }"
+    },
+    {
+      "match": "(?m)^(?P<indent>[ \\t]*)(?![ \\t]*(?:(?:const|volatile|static|unsigned|signed|struct)[ \\t]+)?[A-Za-z_]\\w*(?:[ \\t]+\\**|\\**[ \\t]*\\*+[ \\t]*)[ \\t]*[A-Za-z_])(?P<lhs>[^;{}\n=]*?[\\w\\])])\\s*=\\s*(?P<c>(?:[^;{}()\\n=*+\\-]|@PARENS@)+?)\\s*\\*\\s*\\(\\s*(?P<d>\\(\\s*[0-9]+\\.[0-9]*f\\s+-\\s+(?:[^;{}()\\n=]|@PARENS@)+?\\s*\\)\\s*\\*\\s*(?:[0-9]+\\.[0-9]*f|[A-Za-z_]\\w*))\\s*\\)\\s*;",
+      "replace": "{indent}{ f32 __sub = {d}; {lhs} = {c} * __sub; }"
     }
   ],
   "children": {

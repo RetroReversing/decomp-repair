@@ -21,6 +21,47 @@ pub const STEP_BUDGET: u64 = 5_000_000;
 thread_local! {
     static STEPS: Cell<u64> = const { Cell::new(0) };
     static LIMIT: Cell<u64> = const { Cell::new(STEP_BUDGET) };
+    /// every backtrack since `Meter::start`, the most it allows, and whether a search gave up since then
+    static TOTAL: Cell<u64> = const { Cell::new(0) };
+    static TOTAL_LIMIT: Cell<u64> = const { Cell::new(u64::MAX) };
+    /// the running search's budget: `LIMIT`, and under a `Meter` at least `PER_CHARACTER` for each character of its text
+    static SEARCH: Cell<u64> = const { Cell::new(STEP_BUDGET) };
+    static GAVE_UP: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A budget over many searches, for one piece of work made of them (a JSON rule on one source): each search has its own budget,
+/// and nothing bounded how many of them one rule ran. While a `Meter` lives, the backtracks of every search on this thread add
+/// up, and once they pass its limit every search answers "no match" at once. `gave_up` says whether that happened, or a single
+/// search spent its own budget: either way a "no match" may stand for "not found yet", so what was built on the answers is no
+/// longer to be trusted (a guard that asks "is there no write in between?" hears "none"). Counted in steps, so the same text
+/// gives the same answer on every machine. Dropping it restores the meter around it.
+pub struct Meter {
+    total: u64,
+    limit: u64,
+    gave_up: bool,
+}
+
+impl Meter {
+    pub fn start(limit: u64) -> Meter {
+        Meter { total: TOTAL.with(|t| t.replace(0)), limit: TOTAL_LIMIT.with(|l| l.replace(limit)), gave_up: GAVE_UP.with(|g| g.replace(false)) }
+    }
+
+    pub fn gave_up(&self) -> bool {
+        GAVE_UP.with(Cell::get)
+    }
+
+    /// Backtracks since this meter started.
+    pub fn steps(&self) -> u64 {
+        TOTAL.with(Cell::get)
+    }
+}
+
+impl Drop for Meter {
+    fn drop(&mut self) {
+        TOTAL.with(|t| t.set(t.get().saturating_add(self.total)));
+        TOTAL_LIMIT.with(|l| l.set(self.limit));
+        GAVE_UP.with(|g| g.set(g.get() || self.gave_up));
+    }
 }
 
 /// Sets this thread's budget (default [`STEP_BUDGET`]) and returns the previous one. The C ABI's `dispatch` entry points raise it so
@@ -29,23 +70,39 @@ pub fn set_step_budget(steps: u64) -> u64 {
     LIMIT.with(|l| l.replace(steps))
 }
 
-/// Starts a fresh budget for one top-level match or search (nested lookaround runs share it).
-fn reset_steps() {
+/// What one search may take for each character of its text under a `Meter`: an ordinary scan of a 250,000-character source
+/// backtracks some twenty times a character, so the fixed budget stopped it half way and the rule saw half a function.
+pub const PER_CHARACTER: u64 = 64;
+
+/// Starts a fresh budget for one top-level match or search of a text `length` long (nested lookaround runs share it).
+fn reset_steps(length: usize) {
     STEPS.with(|s| s.set(0));
+    let limit = LIMIT.with(Cell::get);
+    let metered = TOTAL_LIMIT.with(Cell::get) != u64::MAX;
+    SEARCH.with(|l| l.set(if metered { limit.max(length as u64 * PER_CHARACTER) } else { limit }));
 }
 
-/// Counts one backtrack; true once the budget is spent.
+/// Counts one backtrack; true once the search's budget, or the meter's around it, is spent.
 fn spent() -> bool {
-    STEPS.with(|s| {
+    let total = TOTAL.with(|t| {
+        let n = t.get().saturating_add(1);
+        t.set(n);
+        n > TOTAL_LIMIT.with(Cell::get)
+    });
+    let one = STEPS.with(|s| {
         let n = s.get() + 1;
         s.set(n);
-        n > LIMIT.with(|l| l.get())
-    })
+        n > SEARCH.with(Cell::get)
+    });
+    if one || total {
+        GAVE_UP.with(|g| g.set(true));
+    }
+    one || total
 }
 
 /// Whether the last top-level match or search on this thread ran out of steps (and so answered "no match" early).
 pub fn budget_spent() -> bool {
-    STEPS.with(|s| s.get() > LIMIT.with(|l| l.get()))
+    STEPS.with(|s| s.get() > SEARCH.with(Cell::get)) || TOTAL.with(Cell::get) > TOTAL_LIMIT.with(Cell::get)
 }
 
 pub const IGNORECASE: u32 = 2;
@@ -1204,7 +1261,7 @@ impl RegexData {
         }
         if let Some(shape) = self.shape {
             // neither shape matches the empty string, so `must_advance` changes nothing
-            reset_steps();
+            reset_steps(t.len());
             return (pos..t.len()).find_map(|start| shape.at(t, start));
         }
         // One capture/register buffer for the whole scan: a failed run restores them (every write is undone through the backtrack
@@ -1215,7 +1272,7 @@ impl RegexData {
         // The first real instruction (after `Save(0)`) decides which start positions can possibly match: skip the rest, as
         // CPython's `re` skips ahead to a literal prefix. Only a pattern that *begins* with such an instruction is filtered.
         let first = self.prog.get(1);
-        reset_steps();
+        reset_steps(t.len());
         for start in pos..=t.len() {
             if budget_spent() {
                 return None;
@@ -1263,12 +1320,12 @@ impl RegexData {
 
     fn match_at_ne(&self, t: &[char], pos: usize, no_empty: bool) -> Option<Vec<Option<usize>>> {
         if let Some(shape) = self.shape {
-            reset_steps();
+            reset_steps(t.len());
             return if pos > t.len() { None } else { shape.at(t, pos) };
         }
         let mut caps = vec![None; 2 * (self.groups + 1)];
         let mut regs = vec![usize::MAX; self.regs];
-        reset_steps();
+        reset_steps(t.len());
         if self.run(t, 0, pos, &mut caps, &mut regs, false, no_empty).is_some() {
             Some(caps)
         } else {

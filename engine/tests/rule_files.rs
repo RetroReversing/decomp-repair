@@ -4048,3 +4048,192 @@ bnez $v0, .L1"#, r#"void f(P *p) {
         }
     }
 }
+
+/// A large invented function and listing: `blocks` runs of a sum, a call, a guarded store and a loop (10 lines each), and
+/// the branches, calls and labels of their target.
+fn large(blocks: usize) -> (String, String) {
+    let mut source = String::from("void f(s32 *arg0, s32 arg1) {\n    s32 temp_v0;\n    s32 var_s0;\n    s32 *var_s1;\n\n");
+    let mut asm = String::from("glabel f\n");
+    for k in 0..blocks {
+        source += &format!("    temp_v0 = D_80{k:06X} + arg1;\n    call_{k}(temp_v0, arg0, 0x{k:X});\n    if (temp_v0 != 0) {{\n        M2C_FIELD(arg0, s32 *, 0x{:X}) = temp_v0;\n    }}\n    for (var_s0 = 0; var_s0 < 4; var_s0++) {{\n        var_s1[var_s0] = temp_v0;\n    }}\n", k * 4);
+        asm += &format!("lui $t0, %hi(D_80{k:06X})\nlw $t0, %lo(D_80{k:06X})($t0)\nbeqz $t0, .L{k}\nmove $a1, $s0\njal call_{k}\naddiu $a0, $t0, {k}\n.L{k}:\nsw $t0, {}($s0)\n", k * 4);
+    }
+    source += "}\n";
+    asm += "jr $ra\nnop\nendlabel f\n";
+    (source, asm)
+}
+
+#[test]
+fn a_rule_that_spends_its_budget_makes_no_child() {
+    // the pattern scans to the end from each of a thousand starts: tens of millions of steps, past the search's budget
+    let rule = r#"{"schema": 1, "id": "scans", "families": ["scans"],
+      "sites": [{"match": "^(?P<lead>[ \\t]*)temp_v0 = D_8000018F \\+ arg1;", "where": [{"body_before": {"lacks": "temp_v0[\\s\\S]*?\\bnever\\b"}}], "replace": "{lead}temp_v0 = arg1;"}],
+      "children": {"all": "scans"}}"#;
+    let rule = rf::parse_rule(rule, "scans.json").unwrap();
+    let (source, asm) = large(400);
+    let meter = decomprepair_engine::pyre::Meter::start(u64::MAX);
+    // the guard asks for the word's absence, and the search for it gave up: "not found" is not "absent", so no child
+    assert!(rule.apply(&source, "f", &asm, "").is_empty());
+    assert!(meter.gave_up());
+}
+
+#[test]
+fn no_shipped_rule_runs_long_on_a_large_function() {
+    // Steps, not seconds, so the answer is the same on every machine: about 70 million a second. A rule over this is one
+    // that costs seconds on each large function it is run on; give its patterns an anchor, or stop them rescanning.
+    // 800 lines: longer than 99 in 100 of the sources rules are run on.
+    const MOST: u64 = 50_000_000;
+    // Rules whose patterns rescan the rest of the file from every line: they give up on this source. Do not add to this list;
+    // fix the pattern of a new one.
+    const RESCANS: &[&str] = &[
+        "aggregate_pair_hoist_to_function_scope",
+        "arm_call_stack_argument_share",
+        "byte_triple_grid_cell_records",
+        "converted_call_argument_local",
+        "element_member_argument_pointer",
+        "end_pointer_cursor_indexed_for",
+        "float_repeated_set_reuses_first_local",
+        "global_cursor_set_first",
+        "ido_void_tail_guard_return",
+        "literal_pointer_local_first",
+        "m2c_call_result_cursor_two_arm_packet",
+        "m2c_frame_table_cursors_counted_for",
+        "m2c_if_ne_const_tail_to_early_return",
+        "m2c_later_for_counter_takes_earlier_name",
+        "m2c_next_index_copies_goto_latch_for_continue",
+        "m2c_packet_run_second_param_cursor",
+        "pack_channels_shared_locals",
+        "packet_conversion_entry_u16_locals",
+        "search_break_tail_return",
+        "search_ladder_return_for",
+        "switch_equal_returns_break_other_default",
+        "thumb_scaled_halfword_parameter_u16",
+        "unindented_trailing_calls_strip",
+    ];
+    let (source, asm) = large(100);
+    let mut over = vec![];
+    for rule in rf::load_files(&rf::bundled()).rules.iter() {
+        let id = &rule.id;
+        let meter = decomprepair_engine::pyre::Meter::start(u64::MAX);
+        rule.apply(&source, "f", &asm, "");
+        if meter.steps() > MOST || meter.gave_up() && !RESCANS.contains(&id.as_str()) {
+            over.push(format!("{id}: {} steps, gave up: {}", meter.steps(), meter.gave_up()));
+        }
+    }
+    assert!(over.is_empty(), "{over:#?}");
+}
+
+#[test]
+fn a_volatile_variable_is_not_read_as_a_plain_one() {
+    let source = "void f(void)\n{\n    volatile u32 r;\n    u32 s;\n\n    r = r + 1;\n    s = s + 1;\n}\n";
+    for guard in [r#"{"declared_as": {"group": "v", "type": "u32"}}"#, r#"{"not_volatile": "v"}"#] {
+        let rule = rule_with(|m| {
+            set(m, "sites", &site_with(&format!(r#"{{"where": [{guard}]}}"#)).to_string_pretty(2));
+        });
+        let rule = rf::parse_rule(&rule.to_string_pretty(2), "plus_one.json").unwrap();
+        let got = rule.apply(source, "f", "", "");
+        assert!(got[0].1.contains("r = r + 1;") && got[0].1.contains("s++;"), "{}", got[0].1);
+    }
+}
+
+#[test]
+fn a_nearest_match_is_stale_once_a_value_it_read_is_set_again() {
+    let rule = r#"{"schema": 1, "id": "near", "families": ["near"],
+      "sites": [{"match": "^(?P<lead>[ \\t]*)use\\((?P<b>\\w+)\\);", "nearest": "^[ \\t]*(?P<o>\\w+) = {b} \\+ (?P<k>\\d+);", "replace": "{lead}take({b}, {k});"}],
+      "children": {"all": "near"}}"#;
+    let rule = rf::parse_rule(rule, "near.json").unwrap();
+    let kept = "void f(s32 a)\n{\n    s32 o;\n\n    o = a + 4;\n    use(a);\n}\n";
+    assert!(rule.apply(kept, "f", "", "")[0].1.contains("take(a, 4);"));
+    assert!(rule.apply(&kept.replace("    use(a);", "    a = g();\n    use(a);"), "f", "", "").is_empty());
+    // a match that only declares the name, or sets it, still holds after it is stepped
+    for set_by in ["s32 *p;", "p = D;"] {
+        let rule = r#"{"schema": 1, "id": "near", "families": ["near"],
+          "sites": [{"match": "^(?P<lead>[ \\t]*)use\\((?P<p>\\w+)\\);", "nearest": "^[ \\t]*(?:s32 \\*{p};|{p} = D;)", "replace": "{lead}take({p});"}],
+          "children": {"all": "near"}}"#;
+        let rule = rf::parse_rule(rule, "near.json").unwrap();
+        let source = format!("void f(void)\n{{\n    {set_by}\n    p++;\n    p = q;\n    use(p);\n}}\n");
+        assert!(!rule.apply(&source, "f", "", "").is_empty(), "{set_by}");
+    }
+}
+
+/// The shipped rules this budget and these guards came with: each still offers its own shape, and declines where named.
+#[test]
+fn rules_that_scanned_long_or_read_volatile_twice() {
+    let silent = "beqz $t0, .L1\naddiu $a0, $zero, 1\njal g\nnop\n";
+    let call = "void f(s32 a) {\n    g(a);\n}\n";
+    assert!(applied("call_no_argument_registers_set", call, silent)[0].1.contains("g();"));
+    assert!(applied("call_no_argument_registers_set", call, "beqz $t0, .L1\nnop\nmove $a0, $s0\njal g\nnop\n").is_empty());
+    let head = "j .L3\nnop\n.L2:\njal g\nnop\n";
+    assert!(!applied("call_no_argument_registers_set", call, head).is_empty());
+    assert!(applied("call_no_argument_registers_set", call, &format!("beqz $t1, .L2\nmove $a0, $s0\n{head}")).is_empty());
+
+    let ring = "void f(s32 c) {\n    s32 r;\n\n    buf[r] = c;\n    r = (r + 1) & 0xFFF;\n}\n";
+    assert!(applied("postinc_store_mask_line_join", ring, "andi $t0, $t0, 0xFFF\n")[0].1.contains("buf[r++] = c; r &= 0xFFF;"));
+    assert!(applied("postinc_store_mask_line_join", &ring.replace("s32 r;", "volatile s32 r;"), "andi $t0, $t0, 0xFFF\n").is_empty());
+
+    let two = "void f(s32 a) {\n    if (a) {\n        g();\n    }\n    if (a > 1) {\n        h();\n    }\n    k();\n}\n";
+    let got = applied("thumb_guard_condition_fences", two, "");
+    assert!(!got.is_empty() && got.iter().all(|child| child.1.matches("guard_skip:").count() == 1), "{got:?}");
+    assert!(applied("thumb_guard_condition_fences", &got[0].1, "").is_empty());
+}
+
+/// Correct rewrites #8647 to #8656 had narrowed away: a local index, a count stepped from its own element, a count of a
+/// loop with a divisor and a brace on its own line, and a difference scaled before it is scaled again.
+#[test]
+fn rewrites_the_narrowed_guards_gave_back() {
+    let call = "void f(s32 n) {\n    s32 g;\n\n    g = n;\n    put(&v[g++]);\n}\n";
+    assert!(applied("address_of_postinc_subscript_split", call, "jal put\nnop\n")[0].1.contains("put(&v[g]);\n    g++;"));
+    assert!(applied("address_of_postinc_subscript_split", call, "jal put\nnop\nlw $v0, %lo(g)($at)\n").is_empty());
+
+    let walk = "void f(s32 i) {\n    Node *p;\n\n    do {\n        p = &t[i];\n        use(p->a);\n        i = p->next;\n    } while (i != 0xFF);\n}\n";
+    let name = "loop_element_pointer_of_pointer_table_as_elements";
+    assert!(applied(name, walk, "")[0].1.contains("i = t[i].next;"));
+    assert!(applied(name, &walk.replace("i = p->next;", "i++;\n        use(p->a);"), "").is_empty());
+
+    let count = "void f(s32 m) {\n    s32 rows;\n    s32 j;\n\n    rows = (m + 2) / 2048;\n    for (j = 0; j < rows; j++)\n    {\n        t[j] = 0;\n    }\n}\n";
+    let bound = "loop_bound_local_back_into_the_test";
+    assert!(applied(bound, count, "slt $v0, $s0, $v0\n").iter().all(|child| child.1.contains("j < (m + 2) / 2048;")));
+    assert!(applied(bound, &count.replace("t[j] = 0;", "m = 0;"), "slt $v0, $s0, $v0\n").is_empty());
+
+    let scaled = "void f(f32 a, f32 k) {\n    x = k * ((1.0f - a) * 31.0f);\n}\n";
+    assert!(applied("ido_float_sub_mul_stage", scaled, "sub.s $f0, $f2, $f4\nmul.s $f6, $f0, $f8\n")[0].1.contains("{ f32 __sub = (1.0f - a) * 31.0f; x = k * __sub; }"));
+    let frame = "void f(void) {\n    f32 spD0;\n    s32 spC0;\n    M2C_UNK sp9C;\n    s32 i;\n\n    g(&spD0, &spC0, &sp9C);\n    i = 0;\n    do {\n        i++;\n    } while (i < 3);\n}\n";
+    let slots = applied("m2c_address_only_frame_slots_counter_between", frame, "addiu $sp, $sp, -0x110\n");
+    assert!(slots[0].1.contains("f32 spD0[(0x110 - 0xD0) / 4];") && slots[0].1.contains("sp9C[(0xC0 - 0x9C) / 4];"), "{slots:?}");
+}
+
+/// A signature's span ends before its `)`, so a lookahead for `,` or `)` never saw the last parameter: the pointer came
+/// back as a second local of the parameter's own name, which no compiler takes.
+#[test]
+fn the_last_parameter_of_a_signature_is_renamed_too() {
+    let laundered = "void f(u16 n) {\n    void *arg0;\n    s32 t;\n\n    arg0 = (void *)(u16)n;\n    t = *(s32 *)arg0;\n    n = (u16)(t + 1);\n    g(n);\n}\n";
+    assert!(applied("laundered_pointer_parameter", laundered, "")[0].1.starts_with("void f(void *arg0) {"));
+}
+
+#[test]
+fn a_frame_word_is_read_off_the_matrix_that_was_retyped() {
+    // two arrays by address: only words of the one retyped may be read off it
+    let two = "void f(f32 *out) {\n    f32 sp20;\n    s32 sp24;\n    f32 sp10;\n    s32 sp40;\n\n    h(&sp20);\n    out[0] = sp24;\n    g(&sp10);\n    out[1] = sp40;\n}\n";
+    let got = applied("m2c_frame_matrix_words_read_last", two, "");
+    assert!(got.iter().all(|child| !child.1.contains("sp20[")), "{got:?}");
+    let one = "void f(f32 *out) {\n    s32 sp50;\n    f32 sp20;\n\n    h(&sp20);\n    out[0] = sp50;\n}\n";
+    assert!(applied("m2c_frame_matrix_words_read_last", one, "")[0].1.contains("out[0] = sp20[12];"));
+}
+
+/// A record declared over a local something else assigns a word to does not compile.
+#[test]
+fn a_block_copy_local_assigned_elsewhere_is_left_alone() {
+    let copy = "void f(void) {\n    M2C_UNK sp10;\n\n    var_a1 = &sp10;\n    var_a0 = &D_800;\n    do {\n        M2C_FIELD(var_a1, s32 *, 0) = (s32) M2C_FIELD(var_a0, s32 *, 0);\n        M2C_FIELD(var_a1, s32 *, 4) = (s32) M2C_FIELD(var_a0, s32 *, 4);\n        M2C_FIELD(var_a1, s32 *, 8) = (s32) M2C_FIELD(var_a0, s32 *, 8);\n        M2C_FIELD(var_a1, s32 *, 0xC) = (s32) M2C_FIELD(var_a0, s32 *, 0xC);\n        var_a0 += 0x10;\n        var_a1 += 0x10;\n    } while (var_a0 != (&D_800 + 0x40));\n    g(&sp10);\n}\n";
+    let asm = "addiu $t0, $a0, 0x40\naddiu $a0, $a0, 0x10\nbne $a0, $t0, .L1\n";
+    let name = "m2c_block_move_staged_word_struct_copy";
+    assert!(applied(name, copy, asm)[0].1.contains("sp10 = *(struct sp10_block *)"));
+    assert!(applied(name, &copy.replace("g(&sp10);", "sp10 = h();"), asm).is_empty());
+}
+
+#[test]
+fn a_float_parameter_the_body_reads_is_not_dropped() {
+    let name = "thumb_stray_float_param_alias_rhs_load_first";
+    let unread = "void f(void *p, f32 unused_parameter) {\n    g(p);\n}\n";
+    assert!(applied(name, unread, "")[0].1.starts_with("void f(void *p) {"));
+    assert!(applied(name, &unread.replace("g(p);", "g(unused_parameter);"), "").is_empty());
+}

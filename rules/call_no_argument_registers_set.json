@@ -15,7 +15,7 @@
       "match": "^(?P<lead>[ \\t]*(?:(?P<res>[^;{}=()]+?)=[ \\t]*)?)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)[ \\t]*\\((?P<args>(?!\\s*\\))(?![^;{}]*\\barg\\d)[^;{}]+)\\)[ \\t]*;",
       "where": [
         {
-          "asm_matches": "(?:^b\\w+ [^\\n]+\\n[^\\n]+(?:(?!\\$a[0-3]|:|\\n(?:b|j))[\\s\\S])*\\njal {callee}\\n(?:(?!\\$a[0-3])[^\\n])*$)|(?:\\A(?![\\s\\S]*^\\w+ (?:[^\\n]*, )?(?P<into>\\.?\\w+)\\n[^\\n]*\\$a[0-3][\\s\\S]*^(?P=into):\\njal {callee}\\n)[\\s\\S]*^(?:j|b|jr) [^\\n]+\\n[^\\n]+\\n\\.?\\w+:\\njal {callee}\\n(?:(?!\\$a[0-3])[^\\n])*$)"
+          "asm_matches": "(?:^b\\w+ [^\\n]++\\n[^\\n]++(?:(?!\\$a[0-3]|:|\\n[bj])[\\s\\S])*+\\njal {callee}\\n(?:(?!\\$a[0-3])[^\\n])*+$)|(?:\\A(?=[\\s\\S]*?:\\njal {callee}\\n)(?![\\s\\S]*^\\w+ (?:[^\\n]*, )?(?P<into>\\.?\\w+)\\n[^\\n]*\\$a[0-3][\\s\\S]*^(?P=into):\\njal {callee}\\n)[\\s\\S]*^(?:j|b|jr) [^\\n]+\\n[^\\n]+\\n\\.?\\w+:\\njal {callee}\\n(?:(?!\\$a[0-3])[^\\n])*+$)"
         }
       ],
       "replace": "{lead}{callee}();"

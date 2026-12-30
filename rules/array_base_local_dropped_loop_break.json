@@ -11,7 +11,7 @@
  "description": "A local holding a global array's base (`items = D_X;`) is dropped, the array indexed at every site, and the counted `for (i = 0; i < n; i++)` that indexes it becomes `i = 0; while (1) { if (i >= n) break; ...; i++; }`. The local held a saved register that the loop's bound needs, and the loop is not rotated. SN GCC 2.8.1 -O2, an N64 bowling game's menu setup: 1937 -> 877.",
  "sites": [
   {
-   "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<g>D_[0-9A-F]{8});[ \\t]*\\n(?![\\s\\S]*?(?:(?:\\+\\+|--)[ \\t]*(?P=p)\\b|(?<![\\w.>])(?P=p)[ \\t]*(?:\\+\\+|--)|(?<![\\w.>*])(?P=p)[ \\t]*(?:(?:[-+*/|&^%]|<<|>>)?=(?!=))|&[ \\t]*(?P=p)\\b))(?P<gap>[^{}]*?)^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<n>@IDENT@); (?P=i)\\+\\+\\) \\{(?P<body>@BODY@)\\}",
+   "match": "^[ \\t]*(?P<p>@IDENT@) = (?P<g>D_[0-9A-F]{8});[ \\t]*\\n(?![\\s\\S]*?(?:(?:\\+\\+|--)[ \\t]*(?P=p)\\b|(?<![\\w.>])(?P=p)[ \\t]*(?:\\+\\+|--)|(?<![\\w.>*])(?P=p)[ \\t]*(?:(?:[-+*/|&^%]|<<|>>)?=(?!=))|(?<!&)&[ \\t]*(?P=p)\\b(?![ \\t]*(?:\\[|->|\\.))))(?P<gap>[^{}]*?)^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P<n>@IDENT@); (?P=i)\\+\\+\\) \\{(?P<body>@BODY@)\\}",
    "where": [
     {
      "group_lacks": {

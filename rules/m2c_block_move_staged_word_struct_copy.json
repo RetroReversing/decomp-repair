@@ -26,6 +26,11 @@
       "where": [
         {
           "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{buf} =(?!=)"
+          }
         }
       ],
       "replace": "{dlead}struct {buf}_block { s32 w[({end}) / 4]; } {buf};{mid}{mid2}{lead}{buf} = *(struct {buf}_block *) ({from:strip});\n"
@@ -35,6 +40,11 @@
       "where": [
         {
           "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{buf} =(?!=)"
+          }
         }
       ],
       "replace": "{dlead}struct {buf}_block { s32 w[({end}) / 4]; } {buf};{mid}{lead}{buf} = *(struct {buf}_block *) ({from:strip});\n"
@@ -44,6 +54,11 @@
       "where": [
         {
           "asm_matches": "^addiu (?P<e>\\$\\w+), \\$\\w+, {end}$[\\s\\S]*^addiu (?P<p>\\$\\w+), (?P=p), 0x10\\nbne (?P=p), (?P=e), "
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{buf} =(?!=)"
+          }
         }
       ],
       "replace": "{dlead}struct {buf}_block { s32 w[({end}) / 4]; } {buf};{mid}{lead}{buf} = *(struct {buf}_block *) ({from:strip});\n"

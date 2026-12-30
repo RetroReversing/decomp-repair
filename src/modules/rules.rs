@@ -69,6 +69,11 @@
 //! literals as they are written; `"declare_above": text`, a line put before the function (an `extern` for a name the
 //! site made); `{=expression:X}` and `{=expression:08X}`, bare hexadecimal digits as a symbol's name writes an address;
 //! and `{"inside_loop": false}`, a site outside every loop.
+//! The guard `{"not_volatile": group}` asks that nothing in the file declares the named variable `volatile` (a `declared_as` type
+//! reads a `volatile` variable as `volatile u32`). A `nearest` match stops counting once a value it read, captured by it or
+//! put into its pattern as `{group}`, is set again before the site; `{"nearest_keeps": group}` says the site means the value as
+//! it was (an old copy compared with the new one). All the searches of one rule on one source share `APPLY_STEP_BUDGET`, and a
+//! rule whose search gave up makes no child (`pyre::Meter`).
 //! The guard `{"called_unprototyped": group}` asks that the member function pointer the group ends in is declared without a
 //! parameter list, so a call through `void (*)()` passes the same arguments (`called_unprototyped`).
 //! Also: the guard `{"set_before_next_read": group}`, `never_read_after` for a site in a loop: the local is assigned
@@ -105,6 +110,8 @@ use crate::pyre::{Regex, MULTILINE};
 
 type Text = Vec<char>;
 
+/// Backtracks all the searches of one rule on one source may take together before the rule gives up there (`pyre::Meter`).
+pub const APPLY_STEP_BUDGET: u64 = 400_000_000;
 pub const MAX_BODY: usize = 400_000;
 /// The 64-bit integer types `declared_type` kind `int64` accepts.
 pub const INT64: &str = r"(?:s64|u64|(?:(?:unsigned|signed)\s+)?long\s+long(?:\s+int)?)";
@@ -295,6 +302,11 @@ pub struct Guard {
     /// `group_lacks`: the text `group` captured never says this word (a loop body with no `continue`), or, written `{other}`,
     /// the text another group captured.
     pub lacks: Option<String>,
+    /// `nearest_keeps`: what the `nearest` match says of `group`'s value holds after the value is set again: an old copy
+    /// that the site compares with the new value. Asks nothing of the site.
+    pub keeps: bool,
+    /// `not_volatile`: nothing declares `group`'s variable `volatile`.
+    pub not_volatile: bool,
     /// `declared_as`: how `group`'s declaration reads with the name taken out (`f32 [3]`, `u8 *`), as a pattern for all of it.
     pub declared: Option<String>,
     /// `body_before` and `body_through`.
@@ -1000,8 +1012,13 @@ struct RowRead {
 
 /// `nearest`: the last match of `pattern` in `clean[opening..site]` that every path to the site has passed: no block it
 /// stands in closes before the site, no case label lies between, and no label a `goto` can reach without passing the match.
-/// None when something it captured is assigned in between (or before a later `goto` back to such a label).
+/// None when something it captured, or a name in `held` (what the site's own groups put into the pattern), is assigned in
+/// between (or before a later `goto` back to such a label).
 pub fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Regex) -> Option<Vec<Option<usize>>> {
+    nearest_before_holding(clean, opening, site, pattern, &[])
+}
+
+fn nearest_before_holding(clean: &[char], opening: usize, site: usize, pattern: &Regex, held: &[Text]) -> Option<Vec<Option<usize>>> {
     let hit = finditer(pattern, clean, opening, site).pop()?;
     let (start, end) = (hit[0]?, hit[1]?);
     let between = slice(clean, end, site);
@@ -1051,12 +1068,33 @@ pub fn nearest_before(clean: &[char], opening: usize, site: usize, pattern: &Reg
             }
         }
     }
+    for text in held {
+        for m in finditer(&word, text, 0, text.len()) {
+            let name = &text[m[0]?..m[1]?];
+            if !names.contains(&name) && read_in(&clean[start..end], name) {
+                names.push(name);
+            }
+        }
+    }
     let assigned = |name: &[char]| {
         let n: String = escape(name).iter().collect();
         let write = format!(r"(?<![\w.>]){n}\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{n}(?!\w)");
         super::rx(&[&cs(&write)], 0).search(slice(clean, end, reach), 0).is_some()
     };
     (!names.into_iter().any(assigned)).then_some(hit)
+}
+
+/// Whether `text`, a `nearest` match, reads `name`'s value somewhere: not only declares it (`T *name`) or gives it one
+/// (`name = e`, `name += e`, `name++`). What the match says of a value it read no longer holds once that is set again; a cursor
+/// stepped after the statement that set it, or a local looked up by its declaration, is what such a rule is about.
+fn read_in(text: &[char], name: &[char]) -> bool {
+    let n: String = escape(name).iter().collect();
+    let declared = re(r"(?:\A|[;{}])\s*(?:(?!(?:return|goto|else|case|sizeof)\b)[A-Za-z_]\w*\s+)*(?!(?:return|goto|else|case|sizeof)\b)[A-Za-z_]\w*(?:\s+|\s*\*+\s*)\Z");
+    let written = re(r"\A\s*(?:(?:(?:<<|>>|[-+*/%&|^])?=(?!=))|\+\+|--)");
+    finditer(&super::rx(&[&cs(&format!(r"(?<![\w.>]){n}(?!\w)"))], 0), text, 0, text.len())
+        .into_iter()
+        .filter_map(|m| Some((m[0]?, m[1]?)))
+        .any(|(a, b)| written.match_at(&text[b..], 0).is_none() && declared.search(&text[..a], 0).is_none())
 }
 
 /// `must_vanish`: whether the function names `local` anywhere but in its declaration.
@@ -1756,8 +1794,15 @@ fn file_byte_array(declarations: &[char], name: &[char]) -> bool {
 /// reads as `wanted` once the name is taken out: the base type, its stars and its dimensions, `u8 *`, `f32 [3]`, `s32`.
 /// With what the named groups of `wanted` read, as for `member_declared_like`; `None` when it reads otherwise.
 fn declared_like(clean: &[char], (top, end): (usize, usize), wanted: &str, name: &[char]) -> Option<Vec<(String, Text)>> {
-    let reads = declared_type_text(slice(clean, top, end), name).or_else(|| declared_type_text(slice(clean, 0, top), name));
-    reads_as(wanted, &reads?)
+    let (reads, volatile) = declaration_of(slice(clean, top, end), name).or_else(|| declaration_of(slice(clean, 0, top), name))?;
+    // (a `volatile` variable reads as one: a pattern for a plain type does not take it, and `{type_of:...}` keeps the word)
+    reads_as(wanted, &if volatile { format!("volatile {reads}") } else { reads })
+}
+
+/// `not_volatile`: no declaration in the file that names `name` says `volatile` (of it or of what it points at).
+fn not_volatile(clean: &[char], name: &[char]) -> bool {
+    let n: String = escape(name).iter().collect();
+    !name.is_empty() && super::rx(&[&cs(&format!(r"\bvolatile\b[^;{{}}()=]*?(?<![\w.>]){n}(?!\w)"))], 0).search(clean, 0).is_none()
 }
 
 /// `helper_like`: the parameter list and body of the `static` or `inline` function `name` of the file, as one line with
@@ -1790,6 +1835,11 @@ fn a_global(clean: &[char], (top, end): (usize, usize), name: &[char]) -> bool {
 
 /// The first declaration of `name` in `text` with the name taken out: the base type, its stars and its dimensions.
 pub fn declared_type_text(text: &[char], name: &[char]) -> Option<String> {
+    declaration_of(text, name).map(|(reads, _)| reads)
+}
+
+/// `declared_type_text`, and whether `volatile` stands before the type it read (`volatile u32 a, r;`).
+fn declaration_of(text: &[char], name: &[char]) -> Option<(String, bool)> {
     let n: String = escape(name).iter().collect();
     let earlier = r"(?:\**\s*\w+(?:\s*\[[^\];]*\])*(?:\s*=\s*[^;,(){}]*)?\s*,\s*)*";
     let declaration = format!(
@@ -1804,7 +1854,9 @@ pub fn declared_type_text(text: &[char], name: &[char]) -> Option<String> {
             reads = format!("{reads} {more}");
         }
     }
-    Some(reads)
+    let before = &text[..m[0].unwrap()];
+    let volatile = re(r"\bvolatile\s+(?:(?:const|register|static|extern)\s+)*\Z").search(&before[before.len().saturating_sub(64)..], 0).is_some();
+    Some((reads, volatile))
 }
 
 /// `member_declared_as`: whether the record that `base` points at (or is) declares `member` with a type that reads as
@@ -3390,6 +3442,21 @@ fn body_head(clean: &[char], opening: usize, end: usize) -> usize {
 }
 
 pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], header: &[char]) -> Option<Vec<(String, Text)>> {
+    let meter = crate::pyre::Meter::start(APPLY_STEP_BUDGET);
+    let children = apply_within(rule, source, name, asm, header);
+    if !meter.gave_up() {
+        return children;
+    }
+    // A search that gave up answered "no match", and a guard that asks for something's absence, or a rewrite of every use, takes
+    // that for the truth: what was made this way may be another program. So the rule makes nothing here, and says so.
+    let each = rule.each.as_ref().map_or(&[][..], |each| &each.0[..]);
+    let family: String = if rule.all_family.is_empty() { each } else { &rule.all_family }.iter().collect();
+    let function: String = name.iter().collect();
+    eprintln!("decomprepair: a search of the rule making `{family}` on {function} spent its step budget ({} steps in all); no children from it", meter.steps());
+    children.map(|_| vec![])
+}
+
+fn apply_within(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], header: &[char]) -> Option<Vec<(String, Text)>> {
     let asks = |s: &SiteSpec| s.pattern.contains("@PARAM") || s.template.iter().collect::<String>().contains("@PARAM");
     let parameters: Vec<Text> = if rule.sites.iter().any(asks) {
         let span = view(source, name).and_then(|part| Some((signature_span(&part)?, part)));
@@ -3455,6 +3522,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
     let mut vanishing: Vec<(usize, Text)> = vec![];
     // what each group of the edits made so far captured, the first one of a name: `@SAME:name@` and `{same:name}`
     let mut bound: Vec<(String, Text)> = vec![];
+    // Each `asm_matches` pattern, as filled for a site's match, and what it matched in the listing: a site with a thousand
+    // matches names a few dozen callees or symbols, and each search walks the whole listing (8 seconds for one rule on a
+    // 3,870-line function before).
+    let mut listed: std::collections::HashMap<Text, std::rc::Rc<(Regex, Vec<Vec<Option<usize>>>)>> = Default::default();
     for (number, (pattern, site, site_template)) in compiled.iter().enumerate() {
         let earlier = taken.len();
         let agreeing;
@@ -3533,9 +3604,16 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
             let mut names = std::borrow::Cow::Borrowed(&pattern.names);
             let mut nearest_at = None;
             if let Some(nearest) = &site.nearest {
-                let filled = fill_asm_slots(&cs(nearest), |n| strip(group_text(&code_text, &hit, &pattern.names, n).unwrap_or(&[])).to_vec());
+                let held = std::cell::RefCell::new(vec![]);
+                let filled = fill_asm_slots(&cs(nearest), |n| {
+                    let text = strip(group_text(&code_text, &hit, &pattern.names, n).unwrap_or(&[])).to_vec();
+                    if !site.guards.iter().any(|g| g.keeps && g.group == n) {
+                        held.borrow_mut().push(text.clone());
+                    }
+                    text
+                });
                 let Ok(p) = Regex::new(&cs(&expand(&filled.iter().collect::<String>())), MULTILINE) else { continue };
-                let Some(found) = nearest_before(&part.clean, part.opening, start, &p) else { continue };
+                let Some(found) = nearest_before_holding(&part.clean, part.opening, start, &p, &held.into_inner()) else { continue };
                 let own = hit.len() / 2;
                 names.to_mut().extend(p.names.iter().map(|(name, &k)| (name.clone(), own + k)));
                 nearest_at = found[0];
@@ -3583,7 +3661,20 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                         None => same_value(n, &bound).unwrap_or_else(|| group_or_capture(&code_text, &hit, names, &captured, n)),
                     };
                     let Some(filled) = fill_computed(&filled, &lent) else { return false };
-                    let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
+                    let searched = match listed.get(&filled) {
+                        Some(searched) => searched.clone(),
+                        None => {
+                            let Ok(p) = Regex::new(&filled, MULTILINE) else { return false };
+                            let hits = if g.per_call.is_none() { p.find_all(&code) } else { vec![] };
+                            let searched = std::rc::Rc::new((p, hits));
+                            // (a pattern one `per_call` guard filled holds no hits for a guard that reads them all)
+                            if g.per_call.is_none() {
+                                listed.insert(filled.clone(), searched.clone());
+                            }
+                            searched
+                        }
+                    };
+                    let (p, hits) = (&searched.0, &searched.1);
                     let body = slice(&code_text, part.opening, part.end);
                     let fits = |m: &Vec<Option<usize>>| {
                         g.holds.as_ref().is_none_or(|condition| {
@@ -3611,10 +3702,10 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                         })
                     };
                     let found_match = match &g.per_call {
-                        None => p.find_all(&code).into_iter().find(fits),
+                        None => hits.iter().find(|m| fits(m)).cloned(),
                         Some(group) => {
                             let callee = strip(group_text(&code_text, &hit, names, group).unwrap_or(&[]));
-                            call_match(&p, &code, &part, callee, start, g.every_call, &fits)
+                            call_match(p, &code, &part, callee, start, g.every_call, &fits)
                         }
                     };
                     let Some(m) = found_match else { return false };
@@ -3639,6 +3730,12 @@ pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], head
                     let Some(ty) = members_in_a_row(&part.clean, header, (top, part.end), text(&row.base), &members) else { return false };
                     types.extend(row.name.iter().map(|name| (name.clone(), cs(&ty))));
                     return true;
+                }
+                if g.keeps {
+                    return true;
+                }
+                if g.not_volatile {
+                    return not_volatile(&part.clean, strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[])));
                 }
                 if g.unprototyped {
                     return called_unprototyped(&part.clean, header, strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[])));

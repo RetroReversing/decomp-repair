@@ -45,7 +45,7 @@
       "replace": "{lead}{head}{g}{tail}\n{lead}{g}++;",
       "where": [
         {
-          "asm_matches": "\\A(?:(?![\\s\\S]*?^jal {f}$)|(?=[\\s\\S]*?^jal {f}\\n[^\\n]*\\n(?:(?!\\njal )[\\s\\S])*?^s[bhw] \\$\\w+, %lo\\({g}\\)))[\\s\\S]"
+          "asm_matches": "\\A(?:(?![\\s\\S]*?\\({g}\\b)|(?![\\s\\S]*?^jal {f}$)|(?=[\\s\\S]*?^jal {f}\\n[^\\n]*\\n(?:(?!\\njal )[\\s\\S])*?^s[bhw] \\$\\w+, %lo\\({g}\\)))[\\s\\S]"
         }
       ]
     }

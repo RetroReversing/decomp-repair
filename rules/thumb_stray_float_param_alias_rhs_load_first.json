@@ -13,8 +13,15 @@
   "sites": [
     {
       "in": "signature",
-      "match": ",\\s*f32\\s+unused_parameter(?=\\s*[,)])",
-      "replace": ""
+      "match": ",\\s*f32\\s+unused_parameter(?=\\s*[,)]|\\s*$)",
+      "replace": "",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\bunused_parameter\\b"
+          }
+        }
+      ]
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<type>s32|int)[ \\t]+(?P<v>@IDENT@)\\s*=\\s*(?P<a>[A-Za-z_]\\w*)->(?P<am>[A-Za-z_]\\w*)\\s*-\\s*(?P<b>[A-Za-z_]\\w*?)(?:_2)?->(?P<bm>[A-Za-z_]\\w*)\\s*;",
