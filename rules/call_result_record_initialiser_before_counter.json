@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "call_result_record_initialiser_before_counter",
+  "description": "A call's result kept across a counting loop and returned, `v = f(..); for (i = 0; ..) { .. v + i .. } return v;`, where the target copies the result before the loop's entry branch and zeroes the counter in its delay slot (`jal; addu $s3, $v0, $zero; blez $s2; addu $s0, $zero, $zero`) and ours has the two the other way round. GCC 2.7.2's first scheduler holds the set of a variable set once back to the branch; the initialiser of a one-member record, `struct { s32 v; } r = { f(..) };`, first marks the record's old value dead, so its register counts as set twice and the copy stays above the counter. That alone gives the record the saved register of the loop's bound, which was allocated first in the target: the bound also held the address read by the call before (`n = g(..); p = n; n = size / 16;`). The record alone is worse (10 -> 35), both together 0. Case: two 59-instruction asset list loaders of an N64 bowling game, SN GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2.",
+  "families": [
+    "call_result_record_initialiser_before_counter"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "blez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<t>@IDENT@) = (?P<read>@IDENT@@PARENS@);\\s*(?P<p>@IDENT@) = (?P=t);\\s*(?P<n>@IDENT@) = (?P<len>[^;{}=]+);\\s*(?P<v>@IDENT@) = (?P<call>@IDENT@@PARENS@);\\s*(?P<loop>for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P=n); [^;{}\\n]*\\) \\{@BODY@\\})\\s*return (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move)\\s+\\$s\\d,\\s*\\$v0(?:,\\s*\\$zero)?\\s*\\n\\s*blez\\s+\\$s\\d[^\\n]*\\n\\s*(?:addu|move)\\s+\\$s\\d,\\s*\\$zero"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "loop",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{v}_ref.v"
+        }
+      ],
+      "replace": "{ind}{n} = {read};\n{ind}{p} = {n};\n{ind}{n} = {len};\n{ind}{\n{ind}struct { s32 v; } {v}_ref = { {call} };\n{ind}{loop}\n{ind}return {v}_ref.v;\n{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<p>@IDENT@) = (?P<read>@IDENT@@PARENS@);\\s*(?P<n>@IDENT@) = (?P<len>[^;{}=]+);\\s*(?P<v>@IDENT@) = (?P<call>@IDENT@@PARENS@);\\s*(?P<loop>for \\((?P<i>@IDENT@) = 0; (?P=i) < (?P=n); [^;{}\\n]*\\) \\{@BODY@\\})\\s*return (?P=v);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "p",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "n",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^(?:addu|move)\\s+\\$s\\d,\\s*\\$v0(?:,\\s*\\$zero)?\\s*\\n\\s*blez\\s+\\$s\\d[^\\n]*\\n\\s*(?:addu|move)\\s+\\$s\\d,\\s*\\$zero"
+        }
+      ],
+      "substitute": [
+        {
+          "group": "loop",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "{v}_ref.v"
+        }
+      ],
+      "replace": "{ind}{n} = {read};\n{ind}{p} = {n};\n{ind}{n} = {len};\n{ind}{\n{ind}struct { s32 v; } {v}_ref = { {call} };\n{ind}{loop}\n{ind}return {v}_ref.v;\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "call_result_record_initialiser_before_counter"
+  }
+}
