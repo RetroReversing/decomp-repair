@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "bit_test_if_hoist_masked_member_load",
+  "description": "Hoists a masked member read at the start of a bit-test `if` block (`if (cond) { dst = p->f & mask; ... }`) into a block-scoped `s32` local loaded right before the `if` (`{ s32 __hoist_val = p->f; if (cond) { dst = __hoist_val & mask; ... } }`). Under KMC GCC 2.7.2 `-O2`, loading the field unconditionally before the bit test lets the scheduler emit `lw cond_base; lw p->f; andi; beqz; andi` (with the mask in the delay slot). Case: tarzan `func_80209490` (168 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1040 -> 330` alone (`910 -> 200` combined with `default_override_guarded_call_into_arms`, then `200 -> 0` with `call_weight_ladder`).",
+  "families": [
+    "bit_test_if_hoist_masked_member_load"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "andi",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<cond>[^\\n;]+&[^\\n;]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<il>[ \\t]*)(?P<dst>[^=\\n;]+?)[ \\t]*=[ \\t]*(?P<cast>(?:\\([A-Za-z_][A-Za-z0-9_]*\\)[ \\t]*)?)(?P<p>@IDENT@)->(?P<f>@IDENT@)[ \\t]*&[ \\t]*(?P<mask>(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*)[ \\t]*;[ \\t]*\\n(?P<body>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "asm_matches": "lw[ \\t]+\\$\\w+,[ \\t]*[^\\n]+\\nlw[ \\t]+\\$\\w+,[ \\t]*[^\\n]+\\nandi[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*[^\\n]+\\nbeqz[ \\t]+\\$\\w+,[ \\t]*[^\\n]+\\n[ \\t]*andi[ \\t]+\\$\\w+,[ \\t]*\\$\\w+,[ \\t]*[^\\n]+"
+        },
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __hoist_val = {p}->{f};\n{lead}    if ({cond}) {\n{il}{dst} = {cast}__hoist_val & {mask};\n{body}{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "bit_test_if_hoist_masked_member_load"
+  }
+}

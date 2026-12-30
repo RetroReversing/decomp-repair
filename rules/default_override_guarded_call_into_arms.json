@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "default_override_guarded_call_into_arms",
+  "description": "Splits a default-pointer local conditionally overridden in an `if` and then checked with a null-guarded call (`v = d; if (c) { v = a; } if (v != NULL && f(v)) { body }`) into both arms (`if (c) { v = a; if (v != NULL && f(v)) { body } } else { if (f(d)) { body } }`) when `v` is unused afterwards and does not appear in `c` or `body`. Under KMC GCC 2.7.2 `-O2`, splitting avoids copying the default into `v`'s register in the delay slot and lets the `beqz` delay slot load `$a0` directly for the `else` call. Case: tarzan `func_80209490` (168 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1040 -> 910` alone, `330 -> 200` after `bit_test_if_hoist_masked_member_load` (then `200 -> 0` with `call_weight_ladder`). Drops the null check on `d` in the `else` arm (matching code where `d` is already guaranteed non-null).",
+  "families": [
+    "default_override_guarded_call_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "jal",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<d>@IDENT@)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*(?P<c>@PARENS@)[ \\t]*\\{[ \\t]*\\n(?P<il>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<a>[^;{}\\n]+)[ \\t]*;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)[ \\t]*\\n(?P=lead)if[ \\t]*\\((?P=v)[ \\t]*!=[ \\t]*NULL[ \\t]*&&[ \\t]*(?P<f>@IDENT@)\\([ \\t]*(?P=v)[ \\t]*\\)\\)[ \\t]*\\{[ \\t]*\\n(?P<body>(?:(?!\\n(?P=lead)\\})[\\s\\S])*?\\n)(?P=lead)\\}",
+      "where": [
+        {
+          "never_read_after": "v"
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "f",
+              "d"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if {c} {\n{il}{v} = {a};\n{il}if ({v} != NULL && {f}({v})) {\n{body}{il}}\n{lead}} else {\n{il}if ({f}({d})) {\n{body}{il}}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "default_override_guarded_call_into_arms"
+  }
+}
