@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "neighbour_index_counts_next_loop",
+  "description": "A counter of its own in a later loop, `nv = 0; ... nv += 1;`, kept in the neighbour index an earlier loop has finished with (`next = i + 1;`). One variable in both loops has more references, so GCC 2.7.2 allocates it before the later loop's stepped pointers. Symptom: only registers differ, the target counts in the register that held `i + 1` in the loop before and a stepped address has the next one, ours the other way round. Needs a word index that nothing after the counter's start reads and a word counter that nothing before it mentions. Case: an N64 ribbon drawer (SN GCC 2.7.2 -O2 -mips3, 375 instructions): 350 -> 285 alone, 181 -> 16 after neighbour_difference_through_middle_element (only the size of an unused frame array left).",
+  "families": [
+    "neighbour_index_counts_next_loop"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 645,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<n>@IDENT@) = (?P<i>@IDENT@) \\+ 1;(?P<mid>[^\\0]*?)\\n(?P<l2>[ \\t]*)(?P<c>@IDENT@) = 0;(?P<rest>[^\\0]*\\b(?P=c)(?: \\+= 1|\\+\\+| = (?P=c) \\+ 1);[^\\0]*)\\Z",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{n}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{c}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "s32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "c",
+            "type": "s32|int"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){c}\\b",
+          "replace": "{n}"
+        }
+      ],
+      "replace": "{lead}{n} = {i} + 1;{mid}\n{l2}{n} = 0;{rest}",
+      "drop_unused": [
+        "c"
+      ]
+    }
+  ],
+  "children": {
+    "all": "neighbour_index_counts_next_loop"
+  }
+}

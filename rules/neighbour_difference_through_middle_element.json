@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "neighbour_difference_through_middle_element",
+  "description": "A slope over the two neighbours of a loop's element, `a[next].y - a[prev].y` with `prev = i - 1; next = i + 1;`, written as the sum of the two steps it covers, `(a[i].y - a[prev].y) + (a[next].y - a[i].y)`. GCC 2.7.2's combine pass cancels `a[i].y` only after its liveness pass, so the pointer to `a[i]` that the loop pass made keeps being stepped although nothing reads it. Symptom: the target sets a register to the array's address before the loop and adds one element's size to it on every turn, and never reads it; ours has neither instruction. Every such difference together. Takes a site only when the target copies a register into a temporary and steps that same temporary by a constant further down. Case: an N64 ribbon drawer (SN GCC 2.7.2 -O2 -mips3, 375 instructions): 350 -> 181 alone, 16 with neighbour_index_counts_next_loop (only the size of an unused frame array left).",
+  "families": [
+    "neighbour_difference_through_middle_element"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 644,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<t>@IDENT@) = (?P<a>@IDENT@)\\[(?P<p>@IDENT@)\\](?P<m>\\.\\w+);[ \\t]*\\n(?P<lead>[^\\n;]*?)(?P=a)\\[(?P<n>@IDENT@)\\](?P=m) - (?P=t)\\b(?!\\s*[*/%.\\[(-])",
+      "nearest": "^[ \\t]*{p} = (?P<i>@IDENT@) - 1;",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{n} = {i} \\+ 1;"
+          }
+        },
+        {
+          "asm_matches": "^(?:move|addu) (?P<r>\\$t\\d), \\$s\\d(?:, \\$zero)?\\n[^\\0]*?\\naddiu (?P=r), (?P=r), "
+        }
+      ],
+      "replace": "{lead}(({a}[{i}]{m} - {a}[{p}]{m}) + ({a}[{n}]{m} - {a}[{i}]{m}))",
+      "drop_unused": [
+        "t"
+      ]
+    },
+    {
+      "match": "(?<![\\w.>])(?P<a>@IDENT@)\\[(?P<n>@IDENT@)\\](?P<m>\\.\\w+) - (?P=a)\\[(?P<p>@IDENT@)\\](?P=m)(?![\\w.\\[(])",
+      "nearest": "^[ \\t]*{p} = (?P<i>@IDENT@) - 1;",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{n} = {i} \\+ 1;"
+          }
+        },
+        {
+          "asm_matches": "^(?:move|addu) (?P<r>\\$t\\d), \\$s\\d(?:, \\$zero)?\\n[^\\0]*?\\naddiu (?P=r), (?P=r), "
+        }
+      ],
+      "replace": "(({a}[{i}]{m} - {a}[{p}]{m}) + ({a}[{n}]{m} - {a}[{i}]{m}))"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<a>@IDENT@)\\[(?P<p>@IDENT@)\\](?P<m>\\.\\w+) - (?P=a)\\[(?P<n>@IDENT@)\\](?P=m)(?![\\w.\\[(])",
+      "nearest": "^[ \\t]*{p} = (?P<i>@IDENT@) - 1;",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*{n} = {i} \\+ 1;"
+          }
+        },
+        {
+          "asm_matches": "^(?:move|addu) (?P<r>\\$t\\d), \\$s\\d(?:, \\$zero)?\\n[^\\0]*?\\naddiu (?P=r), (?P=r), "
+        }
+      ],
+      "replace": "(({a}[{p}]{m} - {a}[{i}]{m}) + ({a}[{i}]{m} - {a}[{n}]{m}))"
+    }
+  ],
+  "children": {
+    "all": "neighbour_difference_through_middle_element"
+  }
+}
