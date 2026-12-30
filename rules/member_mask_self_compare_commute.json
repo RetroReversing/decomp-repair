@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "member_mask_self_compare_commute",
+  "description": "A member compared with its own bits under a second member, both commutations exchanged together: `a != (b & a)` as `(a & b) != a` and the reverse (`==` too). Operand order is unspecified in C, so the program is the same; IDO -O2 loads and masks in the order written. One exchange alone leaves half the rows, so both are one child. Only member chains (no calls, subscripts or assignments) with `(`, `&&`, `||` or `)` around the comparison, so no other operator takes an operand. Case: a door touch test (IDO 7.1 -O2 -mips1): 10 -> 0.",
+  "families": [
+    "member_mask_self_compare_commute",
+    "member_mask_self_compare_commute_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>(?:\\(|&&|\\|\\|)[ \\t]*)(?P<a>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)\\s*(?P<op>==|!=)\\s*\\(\\s*(?P<b>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)\\s*&\\s*(?P=a)\\s*\\)(?=[ \\t]*(?:\\)|&&|\\|\\|))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}({a} & {b}) {op} {a}"
+    },
+    {
+      "match": "(?P<pre>(?:\\(|&&|\\|\\|)[ \\t]*)\\(\\s*(?P<a>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)\\s*&\\s*(?P<b>@IDENT@(?:->|\\.)@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)\\s*\\)\\s*(?P<op>==|!=)\\s*(?P=a)(?=[ \\t]*(?:\\)|&&|\\|\\|))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}{a} {op} ({b} & {a})"
+    }
+  ],
+  "children": {
+    "all": "member_mask_self_compare_commute",
+    "each": {
+      "family": "member_mask_self_compare_commute_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
