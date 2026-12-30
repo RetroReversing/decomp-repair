@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "thumb_adjacent_word_members_as_pair_by_value",
+  "description": "Two neighbouring word members passed as a call's first two arguments, `f(M2C_FIELD(p, s32 *, 8), M2C_FIELD(p, s32 *, 0xC), ..)` under a guessed prototype `f(s32, s32, ..)`, written as the two-word record passed by value that they are, with the prototype's parameters typed. agbcc -O2 loads a record argument's words into their own registers in member order and moves them to r0 and r1 last (`ldr r4; ldr r5; ..; adds r1, r5, #0; adds r0, r4, #0`), where two word arguments move r0 first. Case: a 19-instruction GBA wrapper (agbcc -mthumb-interwork -O2): 10 -> 0.",
+  "families": [
+    "thumb_adjacent_word_members_as_pair_by_value"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<h>[ \\t]*(?:extern[ \\t]+)?(?:s16|u16|s32|u32|s8|u8|void|M2C_UNK)[ \\t]+)(?P<f>@IDENT@)\\([ \\t]*s32[ \\t]*,[ \\t]*s32(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^ldr r(?P<a>[4-7]), \\[r(?P<p>\\d), #(?:0x0*)?[0-9A-Fa-f]+\\]\\nldr r(?P<b>[4-7]), \\[r(?P=p), #(?:0x0*)?[0-9A-Fa-f]+\\]\\n(?:(?!\\nbl )[\\s\\S])*?\\nadds r1, r(?P=b), #(?:0x)?0+\\nadds r0, r(?P=a), #(?:0x)?0+\\nbl "
+        }
+      ],
+      "replace": "typedef struct { s32 x, y; } {f}_pair;\n{h}{f}({f}_pair"
+    },
+    {
+      "match": "\\b(?P<f>@IDENT@)\\([ \\t]*M2C_FIELD\\((?P<p>@IDENT@), s32 \\*, (?P<o>0x[0-9A-Fa-f]+|\\d+)\\), M2C_FIELD\\((?P=p), s32 \\*, (?P<o2>0x[0-9A-Fa-f]+|\\d+)\\)(?=[ \\t]*[,)])",
+      "where": [
+        {
+          "asm_matches": "^ldr r[4-7], \\[r\\d, #(?:0x0*)?[0-9A-Fa-f]+\\]\\nldr r[4-7], "
+        }
+      ],
+      "replace": "{f}(*({f}_pair *)((u8 *){p} + {o})"
+    }
+  ],
+  "children": {
+    "all": "thumb_adjacent_word_members_as_pair_by_value"
+  }
+}

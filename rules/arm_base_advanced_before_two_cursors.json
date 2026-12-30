@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "arm_base_advanced_before_two_cursors",
+  "description": "A byte base address and two cursors started from it at one offset, `cur = (T *)(base + K); ret = cur;`, written with the base advanced in place first, `base += K; cur = (T *)base; ret = cur;`, where the base is not used again. agbcc -O2 then adds into the base's own register and copies the sum (`adds r0, r0, r1; adds r5, r0, #0`), where the one-expression form adds into the cursor kept across the loop and copies it back (`adds r5, r0, r1; adds r0, r5, #0`). Case: a 41-instruction GBA slot allocator (agbcc -mthumb-interwork -O2): 10 -> 0.",
+  "families": [
+    "arm_base_advanced_before_two_cursors"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "adds"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<t>@IDENT@[ \\t]*\\*+)[ \\t]*\\)[ \\t]*\\([ \\t]*(?P<base>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;\\n[ \\t]*(?P<y>@IDENT@)[ \\t]*=[ \\t]*(?P=x)[ \\t]*;(?P<rest>[\\s\\S]*)$",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{base}"
+          }
+        }
+      ],
+      "replace": "{lead}{base} += {k};\n{lead}{x} = ({t}){base};\n{lead}{y} = {x};{rest}"
+    }
+  ],
+  "children": {
+    "all": "arm_base_advanced_before_two_cursors"
+  }
+}
