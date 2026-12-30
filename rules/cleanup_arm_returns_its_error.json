@@ -11,8 +11,15 @@
   "order": 96,
   "sites": [
     {
-      "match": "(?P<head>if\\s*\\(\\s*(?P<e>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n)(?P<calls>[ \\t]*@IDENT@\\s*\\([^{}]*;[ \\t]*\\n)(?P<in>[ \\t]*)\\}\\s*else\\s*\\{(?=@BODY@\\}[\\s\\}]*(?:else\\b|return\\s+(?P=e)\\s*;))(?=[\\s\\S]*\\breturn\\s+(?P=e)\\s*;)",
-      "replace": "{head}{calls}{in}    return {e};\n{in}} else {"
+      "match": "(?P<head>if\\s*\\(\\s*(?P<e>@IDENT@)\\s*!=\\s*0\\s*\\)\\s*\\{[ \\t]*\\n)(?P<calls>[ \\t]*@IDENT@\\s*\\([^{}]*;[ \\t]*\\n)(?P<in>[ \\t]*)\\}\\s*else\\s*\\{(?=@BODY@\\}(?:[\\s\\}]*else[ \\t]*(?:if[ \\t]*@PARENS@[ \\t]*)?\\{@BODY@\\})?[\\s\\}]*return\\s+(?P=e)\\s*;)(?=[\\s\\S]*\\breturn\\s+(?P=e)\\s*;)",
+      "replace": "{head}{calls}{in}    return {e};\n{in}} else {",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\b(?:for|while|do|switch)\\b"
+          }
+        }
+      ]
     }
   ],
   "children": {

@@ -12,7 +12,15 @@
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)(?:s32|int)(?P<gap>[ \\t]+)(?P<v>@IDENT@);(?P<mid>[\\s\\S]*?\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?:->|[^;={}<>!&|?])+[!=]=(?:->|[^;={}<>!&|?])+;)",
-      "replace": "{lead}s16{gap}{v};{mid}"
+      "replace": "{lead}s16{gap}{v};{mid}",
+      "where": [
+        {
+          "every_assignment": {
+            "group": "v",
+            "reads": "[^;?&|]*(?:[!=<>]=|(?<![<>-])[<>](?![<>=]))[^;?&|]*|[01]"
+          }
+        }
+      ]
     }
   ],
   "children": {

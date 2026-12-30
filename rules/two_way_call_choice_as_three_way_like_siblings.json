@@ -11,7 +11,7 @@
   "order": 150,
   "sites": [
     {
-      "match": "\\belse if (?P<g>@PARENS@)(?=\\s*(?:\\{\\s*)?(?P<f>@IDENT@)\\([^;{}]*\\);(?:\\s*\\})?\\s*else (?:\\{\\s*)?(?P=f)\\()",
+      "match": "\\belse if (?![^{}\\n]*?(?<!\\w)(?!M2C_FIELD\\()[A-Za-z_]\\w*\\()(?P<g>@PARENS@)(?=\\s*(?:\\{\\s*)?(?P<f>@IDENT@)\\([^;{}]*\\);(?:\\s*\\})?\\s*else (?:\\{\\s*)?(?P=f)\\()",
       "replace": "else if {g}",
       "present": true
     },

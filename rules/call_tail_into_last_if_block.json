@@ -11,16 +11,16 @@
   "order": 81,
   "sites": [
     {
-      "match": "(?P<l>\\n[ \\t]*)\\}[ \\t]*(?P<tail>\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<end>\\s*(?:\\}\\s*)?$)",
-      "replace": "{tail}{l}    return;{l}}{tail}{end}"
+      "match": "(?P<head>(?:(?<=[;{}])\\n[ \\t]*(?:else[ \\t]+)?if[ \\t]*@PARENS@|\\}[ \\t]*else)[ \\t]*\\{@BODY@)(?P<l>\\n[ \\t]*)\\}[ \\t]*(?P<tail>\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<end>\\s*\\}\\s*\\Z)",
+      "replace": "{head}{tail}{l}    return;{l}}{tail}{end}"
     },
     {
-      "match": "(?P<l>\\n[ \\t]*)\\}[ \\t]*(?P<tail>\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<end>\\s*(?:\\}\\s*)?$)",
-      "replace": "{tail}{l}    return;{l}}{tail}{end}"
+      "match": "(?P<head>(?:(?<=[;{}])\\n[ \\t]*(?:else[ \\t]+)?if[ \\t]*@PARENS@|\\}[ \\t]*else)[ \\t]*\\{@BODY@)(?P<l>\\n[ \\t]*)\\}[ \\t]*(?P<tail>\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<end>\\s*\\}\\s*\\Z)",
+      "replace": "{head}{tail}{l}    return;{l}}{tail}{end}"
     },
     {
-      "match": "(?P<l>\\n[ \\t]*)\\}[ \\t]*(?P<tail>\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<end>\\s*(?:\\}\\s*)?$)",
-      "replace": "{tail}{l}    return;{l}}{tail}{end}"
+      "match": "(?P<head>(?:(?<=[;{}])\\n[ \\t]*(?:else[ \\t]+)?if[ \\t]*@PARENS@|\\}[ \\t]*else)[ \\t]*\\{@BODY@)(?P<l>\\n[ \\t]*)\\}[ \\t]*(?P<tail>\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;\\n[ \\t]*@IDENT@[ \\t]*\\([^;{}]*\\)[ \\t]*;)(?P<end>\\s*\\}\\s*\\Z)",
+      "replace": "{head}{tail}{l}    return;{l}}{tail}{end}"
     }
   ],
   "children": {

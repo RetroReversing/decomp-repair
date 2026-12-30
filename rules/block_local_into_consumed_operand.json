@@ -15,9 +15,9 @@
       "match": "^(?P<lead>[ \\t]*)(?P<t>s32|int)[ \\t]+(?P<n>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;{}=]*(?<![\\w.>&])(?P<x>@IDENT@)\\b(?![ \\t]*[(\\[.\\-])[^;{}=]*);(?P<rest>@BODY@\\breturn\\b[^;{}]*;\\s*)\\}",
       "where": [
         {
-          "declared_type": {
+          "declared_as": {
             "group": "x",
-            "kind": "integer"
+            "type": "s32|int"
           }
         },
         {

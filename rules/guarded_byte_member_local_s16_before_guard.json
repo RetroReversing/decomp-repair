@@ -11,12 +11,25 @@
   "order": 63,
   "sites": [
     {
-      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]*)if\\s*(?P<test>@PARENS@)\\s*\\{[ \\t]*\\n[ \\t]*(?:u8|unsigned char)\\s+(?P<v>@IDENT@)\\s*=\\s*(?P<e>[\\w\\->.\\[\\]]+);[ \\t]*\\n",
+      "match": "(?P<open>\\{[ \\t]*\\n)(?P<lead>[ \\t]*)if\\s*(?P<test>@PARENS@)\\s*\\{[ \\t]*\\n[ \\t]*(?:u8|unsigned char)\\s+(?P<v>@IDENT@)\\s*=\\s*(?P<e>(?P<b>@IDENT@)(?:->|\\.)(?P<m>@IDENT@));[ \\t]*\\n",
       "where": [
         {
           "group_lacks": {
             "group": "test",
             "word": "{v}"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "m",
+            "type": "u8|unsigned char"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "test",
+            "word": "{b}"
           }
         }
       ],

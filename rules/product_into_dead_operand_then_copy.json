@@ -2,21 +2,80 @@
   "schema": 1,
   "id": "product_into_dead_operand_then_copy",
   "description": "A product stored over one operand, `t = d * t;`, where `d` is dead afterwards, written `d *= t; t = d;`. GCC 2.8.1 then multiplies with `d` as the first operand and `d` gains two references (South Park func_80126DD0).",
-  "families": ["product_into_dead_operand_then_copy", "product_into_dead_operand_then_copy_one"],
-  "archs": ["mips"],
+  "families": [
+    "product_into_dead_operand_then_copy",
+    "product_into_dead_operand_then_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
   "order": 901,
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<d>@IDENT@)[ \\t]*\\*[ \\t]*(?P=t)[ \\t]*;",
       "where": [
-        {"group_differs": {"group": "d", "from": ["t"]}},
-        {"never_read_after": "d"}
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "never_read_after": "d"
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "s32|u32|int"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "s32|u32|int"
+          }
+        }
+      ],
+      "replace": "{lead}{d} *= {t};\n{lead}{t} = {d};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<d>@IDENT@)[ \\t]*\\*[ \\t]*(?P=t)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "t"
+            ]
+          }
+        },
+        {
+          "never_read_after": "d"
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "f32|float"
+          }
+        }
       ],
       "replace": "{lead}{d} *= {t};\n{lead}{t} = {d};"
     }
   ],
   "children": {
     "all": "product_into_dead_operand_then_copy",
-    "each": {"family": "product_into_dead_operand_then_copy_one", "when_sites_over": 1, "max": 8}
+    "each": {
+      "family": "product_into_dead_operand_then_copy_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
   }
 }

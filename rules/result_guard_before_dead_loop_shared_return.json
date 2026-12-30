@@ -11,7 +11,7 @@
   "order": 96,
   "sites": [
     {
-      "match": "^(?P<i>[ \\t]*)if\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*(?P<z>NULL|0)\\s*\\)\\s*\\{\\s*return\\s+(?P=p)\\s*;\\s*\\}(?P<rep>[^{}]*)(?P<w>while\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*\\})\\s*\\n(?P<o>[ \\t]*)\\}[ \\t]*\\n(?P<rest>[\\s\\S]*)^(?P<r>[ \\t]*)return\\s+(?P=p)\\s*;(?=\\s*\\}?\\s*$)",
+      "match": "^(?P<i>[ \\t]*)if\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*(?P<z>NULL|0)\\s*\\)\\s*\\{\\s*return\\s+(?P=p)\\s*;\\s*\\}(?P<rep>[^{}]*)(?P<w>while\\s*\\(\\s*1\\s*\\)\\s*\\{\\s*\\})\\s*\\n(?P<o>[ \\t]*)\\}[ \\t]*\\n(?P<rest>@BODY@)^(?P<r>[ \\t]*)return\\s+(?P=p)\\s*;(?=\\s*\\}\\s*\\Z)",
       "replace": "{i}if ({p} == {z}) {{rep}{w}\n{i}}\n{o}} else {\n{rest}{o}}\n{r}return {p};"
     }
   ],

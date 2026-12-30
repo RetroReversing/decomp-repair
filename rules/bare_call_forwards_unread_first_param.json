@@ -23,8 +23,18 @@
     },
     {
       "in": "signature",
-      "match": "\\bs32 (?P<p>arg[1-3])\\b",
-      "replace": "u16 {p}"
+      "match": "\\bs32 (?P<p>arg(?P<n>[1-3]))\\b",
+      "replace": "u16 {p}",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){p}\\b(?![ \\t]*;)"
+          }
+        },
+        {
+          "asm_matches": "^(?:sh \\$a{n}, |andi \\$\\w+, \\$a{n}, 0xFFFF$)"
+        }
+      ]
     }
   ],
   "children": {

@@ -30,6 +30,11 @@
             "group": "v",
             "type": "\\w+"
           }
+        },
+        {
+          "body_before": {
+            "has": "^(?P<ind>[ \\t]*)if[ \\t]*\\([^\\n]*\\)[ \\t]*\\{[ \\t]*(?:(?!\\n(?P=ind)\\})[\\s\\S])*\\n(?![\\s\\S])"
+          }
         }
       ],
       "replace": "{e}} else {\n{b}{v} = {k};\n{e}}\n{e}return {v};"
