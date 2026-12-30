@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_result_first_life_in_own_block",
-  "description": "A local that takes a call's result, is tested and used, and is assigned again later, `x = make(); if (x != NULL) { .. } .. x = make();`, takes the first result in a block of its own with a local of its own, `{ T *x; x = make(); if (x != NULL) { .. } }`. The same values are computed: the next thing the function does with `x` is assign it, at the same level, so nothing reads the first result after its test. KMC GCC 2.7.2 gives each life its own pseudo, so the first no longer takes the register the later ones need: a spawner function, 40 -> 0.",
+  "description": "A local that takes a call's result, is tested and used, and is assigned again later, `x = make(); if (x != NULL) { .. } .. x = make();`, takes the first result in a block of its own with a local of its own, `{ T *x; x = make(); if (x != NULL) { .. } }`. The same values are computed: the next thing the function does with `x` is assign it, at the same level, so nothing reads the first result after its test. KMC GCC 2.7.2 gives each life its own pseudo, so the first no longer takes the register the later ones need: a spawner function, 40 -> 0. Only a local: a global would be shadowed and never written.",
   "families": [
     "call_result_first_life_in_own_block"
   ],
@@ -17,7 +17,7 @@
   },
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]+)(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*\\))[ \\t]*;\\n(?P=lead)if[ \\t]*\\((?P<cond>[ \\t]*(?P=x)\\b[^\\n{};]*)\\)[ \\t]*\\{\\n(?P<body>[\\s\\S]*?)\\n(?P=lead)\\}\\n(?=(?:(?!\\b(?P=x)\\b)[\\s\\S])*?^(?P=lead)(?P=x)[ \\t]*=(?!=))",
+      "match": "^(?P<lead>[ \\t]+)(?P<x>(?:var|temp)_\\w+|sp[0-9A-F]+|[a-z][a-z0-9]{0,7})[ \\t]*=[ \\t]*(?P<call>@IDENT@[ \\t]*\\([^;{}\\n]*\\))[ \\t]*;\\n(?P=lead)if[ \\t]*\\((?P<cond>[ \\t]*(?P=x)\\b[^\\n{};]*)\\)[ \\t]*\\{\\n(?P<body>[\\s\\S]*?)\\n(?P=lead)\\}\\n(?=(?:(?!\\b(?P=x)\\b)[\\s\\S])*?^(?P=lead)(?P=x)[ \\t]*=(?!=))",
       "where": [
         {
           "declared_as": {

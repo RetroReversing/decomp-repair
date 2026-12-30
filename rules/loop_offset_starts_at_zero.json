@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "loop_offset_starts_at_zero",
-  "description": "A byte offset stepped by a loop that starts at a member's offset, `o = 8; do { .. p + o .. o += size; } while (..);`, started at 0 with the member's offset added where it is read, `p + (o + 8)`: the source counts from the data's start, `&p->data[o]`, and GCC folds the 8 into the address. With the 8 in the start value the offset can't be tied to the zero other locals start from. Only `o` set once besides its `o += ..`. KMC GCC 2.7.2, an image drawn in strips: 3178 -> 2868.",
+  "description": "A byte offset stepped by a loop that starts at a member's offset, `o = 8; do { .. p + o .. o += size; } while (..);`, started at 0 with the member's offset added where it is read, `p + (o + 8)`: the source counts from the data's start, `&p->data[o]`, and GCC folds the 8 into the address. With the 8 in the start value the offset can't be tied to the zero other locals start from. Only `o` set once besides its `o += ..`. KMC GCC 2.7.2, an image drawn in strips: 3178 -> 2868. Nothing after the loop's step reads the offset.",
   "families": [
     "loop_offset_starts_at_zero"
   ],
@@ -18,6 +18,9 @@
         },
         {
           "inside_loop": false
+        },
+        {
+          "never_read_after": "o"
         }
       ],
       "substitute": [
