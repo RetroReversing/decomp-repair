@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "narrow_signed_shift_local_widened",
+  "description": "A u8/u16 local that m2c shifts through a signed cast and narrows back (`v = (u8) ((s32) v >> k);`), widened to `s32` with the narrowing cast dropped (`s32 v; ... v = (s32) v >> k;`) when the target assembly uses `sra`. KMC GCC optimizes a right shift of a non-negative `u8` local loaded by `lbu` to `srl` unless the local itself is `s32` and the assignment is not narrowed back; either edit alone leaves the score unchanged. Observed on tarzan func_80165A2C_code_80165A2C (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 200 -> 0 (each edit alone: 200).",
+  "families": [
+    "narrow_signed_shift_local_widened"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?P<ty>u8|unsigned char|u16|unsigned short)\\s*\\)\\s*\\(\\s*\\(\\s*(?:s32|int)\\s*\\)\\s*(?P=v)\\s*>>\\s*(?P<k>0[xX][0-9a-fA-F]+|\\d+)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:u8|unsigned char|u16|unsigned short)"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = (s32) {v} >> {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)@SAME:ty@\\s+(?P<dv>@SAME:v@)\\s*;",
+      "replace": "{lead}s32 {dv};"
+    }
+  ],
+  "children": {
+    "all": "narrow_signed_shift_local_widened",
+    "require_all_sites": true
+  }
+}
