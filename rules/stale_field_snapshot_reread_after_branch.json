@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "stale_field_snapshot_reread_after_branch",
+  "description": "A field of a global record read into a local before an `if` that writes the field, and the local used again in the function's last statement, right after the `if`, where the target loads the record pointer and that field again: `cur = m->f; if (..) { m->f += s; } out = cur >> 8;` becomes `.. out = (((T *)G)->f) >> 8;`. A twin-fitted body keeps the look-alike's old value where this function reads the new one. Only when `m` is `(T *)G` of a global pointer, the local is `s32`, `int` or `u32`, nothing sets the local or `G` in between, and the target loads `G`, then a word at an offset it also loaded before its first branch, after its last label. Case: a 31-instruction N64 meter update (KMC GCC 2.7.2 -G0 -mips3 -O2): 620 -> 0 after clamp_inclusive_to_strict.",
+  "families": [
+    "stale_field_snapshot_reread_after_branch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 80,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<head>[ \\t]*(?P<m>@IDENT@) = \\((?P<t>@IDENT@) ?\\*\\) ?(?P<g>@IDENT@);\\s*(?P<cur>@IDENT@) = (?P=m)->(?P<f>@IDENT@);[^\\x00]*?\\b(?P=m)->(?P=f)[ \\t]*(?:[-+*/%&|^]|<<|>>)?=[^=][^\\x00]*?\\}[ \\t]*\\n(?![ \\t\\n]*(?:else\\b|\\}))[^{};]*?)\\b(?P=cur)\\b(?=[^{};]*;[ \\t\\n]*\\}?[ \\t\\n]*(?![^\\x00]))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "s32|u32|int|long"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<r1>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)$(?:(?!^\\.L|^b|^j )[^\\x00])*?^lw \\$\\w+, (?P<k>0x[0-9A-Fa-f]+)\\((?P=r1)\\)$[^\\x00]*?^\\.L\\w+:$(?:(?!^\\.L)[^\\x00])*?^lw (?P<r2>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)$(?:(?!^\\.L)[^\\x00])*?^lw \\$\\w+, (?P=k)\\((?P=r2)\\)$(?![^\\x00]*^\\.L)"
+        },
+        {
+          "body_through": {
+            "lacks": "\\b{m}->{f};[^\\x00]*?(?:\\b(?:{cur}|{g}|{m})[ \\t]*(?:[-+*/%&|^]|<<|>>)?=[^=]|\\b(?:{cur}|{g}|{m})[ \\t]*(?:\\+\\+|--)|&[ \\t]*(?:{cur}|{g}|{m})\\b|\\b(?:goto|for|while|do|switch|return)\\b)"
+          }
+        }
+      ],
+      "replace": "{head}((({t} *){g})->{f})"
+    }
+  ],
+  "children": {
+    "all": "stale_field_snapshot_reread_after_branch"
+  }
+}
