@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_step_toward_clamp_flag_fold",
-  "description": "m2c's step-toward-target overshoot flag block (`if (cur != target) { tp = cur + step; if (cur < target) { dst = tp; flag = target < tp; } else { tm = cur - step; dst = tm; flag = tm < target; } if (flag != 0) { dst = target; } }`), folded into direct nested clamp ifs (`dst = cur + step; if (dst > target) { dst = target; }`, and symmetrically for `- step` and `<`). On KMC GCC 2.7.2 -O2 (N64 tarzan func_802419AC_code_80240008, 47 insns), folding both blocks lets call_result_one_local take the saved best straight from 55 to 0 (the fold alone is 55; without it prove_chain stalls at 15).",
+  "description": "m2c's step-toward-target overshoot flag block (`if (cur != target) { tp = cur + step; if (cur < target) { dst = tp; flag = target < tp; } else { tm = cur - step; dst = tm; flag = tm < target; } if (flag != 0) { dst = target; } }`), folded into direct nested clamp ifs (`dst = cur + step; if (dst > target) { dst = target; }`, and symmetrically for `- step` and `<`). On KMC GCC 2.7.2 -O2 (N64 tarzan func_802419AC_code_80240008, 47 insns), folding both blocks lets call_result_one_local take the saved best straight from 55 to 0 (the fold alone is 55; without it prove_chain stalls at 15). Also handles the per-arm temp form with distinct up/down steps (`if (cur != target) { if (target < cur) { tm = cur - step_dn; dst = tm; flag = tm < target; } else { tp = cur + step_up; dst = tp; flag = tp > target; } if (flag != 0) { dst = target; } }`), taking N64 tarzan func_80241B24_code_80240000_E1400 (34 insns) from 1060 to 0.",
   "families": [
     "m2c_step_toward_clamp_flag_fold",
     "m2c_step_toward_clamp_flag_fold_one"
@@ -39,6 +39,23 @@
         "flag"
       ],
       "replace": "{lead}if ({cur} != {target}) {\n{lead}    if ({cur} < {target}) {\n{lead}        {dst:strip} = {cur} + {step:strip};\n{lead}        if ({dst:strip} > {target}) {\n{lead}            {dst:strip} = {target};\n{lead}        }\n{lead}    } else {\n{lead}        {dst:strip} = {cur} - {step:strip};\n{lead}        if ({dst:strip} < {target}) {\n{lead}            {dst:strip} = {target};\n{lead}        }\n{lead}    }\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<cur>@IDENT@)\\s*!=\\s*(?P<target>@IDENT@)\\s*\\)\\s*\\{\\s*if\\s*\\(\\s*(?P<ot>(?P=target)\\s*<\\s*(?P=cur)|(?P=cur)\\s*>\\s*(?P=target))\\s*\\)\\s*\\{\\s*(?P<tm>@IDENT@)\\s*=\\s*(?P=cur)\\s*-\\s*(?P<step_dn>[^;{}]+?)\\s*;\\s*(?P<dst>[^;={}\\n]+?)\\s*=\\s*(?P=tm)\\s*;\\s*(?P<flag>@IDENT@)\\s*=\\s*(?P=tm)\\s*<\\s*(?P=target)\\s*;\\s*\\}\\s*else\\s*\\{\\s*(?P<tp>@IDENT@)\\s*=\\s*(?P=cur)\\s*\\+\\s*(?P<step_up>[^;{}]+?)\\s*;\\s*(?P=dst)\\s*=\\s*(?P=tp)\\s*;\\s*(?P=flag)\\s*=\\s*(?:(?P=tp)\\s*>\\s*(?P=target)|(?P=target)\\s*<\\s*(?P=tp))\\s*;\\s*\\}\\s*if\\s*\\(\\s*(?P=flag)\\s*!=\\s*0\\s*\\)\\s*\\{\\s*(?P=dst)\\s*=\\s*(?P=target)\\s*;\\s*\\}\\s*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "flag",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "tp",
+        "tm",
+        "flag"
+      ],
+      "replace": "{lead}if ({cur} != {target}) {\n{lead}    if ({ot:strip}) {\n{lead}        {dst:strip} = {cur} - {step_dn:strip};\n{lead}        if ({dst:strip} < {target}) {\n{lead}            {dst:strip} = {target};\n{lead}        }\n{lead}    } else {\n{lead}        {dst:strip} = {cur} + {step_up:strip};\n{lead}        if ({dst:strip} > {target}) {\n{lead}            {dst:strip} = {target};\n{lead}        }\n{lead}    }\n{lead}}"
     }
   ],
   "children": {
