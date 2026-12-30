@@ -1,6 +1,6 @@
 //! widened_field_read_repairs.py: a halfword field m2c read narrowly, cast to int and compared, read as the word it is.
 //! Nothing in the source says the target reads the word, and reading it takes in the next halfword, so this module offers
-//! nothing: `rules/widened_field_word_compare.json` makes the rewrite where the listing has the word load.
+//! nothing: only a word load in the target shows the rewrite is right, and no saved draft has both the shape and that load.
 use super::cs;
 
 type Text = Vec<char>;
