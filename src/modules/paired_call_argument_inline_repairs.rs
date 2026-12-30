@@ -45,6 +45,30 @@ fn decl_re(local: &[char]) -> crate::pyre::Regex {
     re_m(&format!(r"^[ \t]*[A-Za-z_][\w \t]*?[ \t*]{l}[ \t]*;"))
 }
 
+/// Whether writing `expression` in place of `local` passes the same value: the local converts nothing. It does not when
+/// the expression reads a field of the local's own type, or when the local is a whole word or a pointer and nothing in
+/// the expression is a float. (`u8 t; t = a + 1; g(t);` passes a byte; `g(a + 1)` passes the whole sum.)
+fn converts_nothing(clean: &[char], local: &[char], expression: &[char]) -> bool {
+    let l: String = escape(local).iter().collect();
+    let declared = re_m(&format!(r"^[ \t]*((?:[A-Za-z_]\w*[ \t]+)*?[A-Za-z_]\w*[ \t]*\**)(?<=[ \t*]){l}[ \t]*;"));
+    let Some(found) = declared.search(clean, 0) else { return false };
+    let kind: String = clean[found[2].unwrap()..found[3].unwrap()].iter().filter(|c| !c.is_whitespace()).collect();
+    let squeezed: String = expression.iter().filter(|c| !c.is_whitespace()).collect();
+    if let Some(rest) = squeezed.strip_prefix("M2C_FIELD(") {
+        if rest.ends_with(')') && rest.matches('(').count() == 0 && rest.split(',').nth(1) == Some(format!("{kind}*").as_str()) {
+            return true;
+        }
+    }
+    let word = matches!(kind.as_str(), "s32" | "u32" | "int" | "unsignedint") || kind.ends_with('*');
+    if !word || re(r"\b(?:f32|f64|float|double)\b|\d\.|\.\d").search(expression, 0).is_some() {
+        return false;
+    }
+    re(r"(?<![\w.>])[A-Za-z_]\w*").find_all(expression).iter().all(|m| {
+        let name: String = escape(&expression[m[0].unwrap()..m[1].unwrap()]).iter().collect();
+        re(&format!(r"\b(?:f32|f64|float|double)\b[^;(){{}}=]*\b{name}\b")).search(clean, 0).is_none()
+    })
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     if re(r"\b(?:asm|__asm__)\b").search(&part.clean, 0).is_some() {
@@ -58,7 +82,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
     for hit in finditer(&pair, clean, base, part.end) {
         let local = grp(clean, &hit, 2).unwrap().to_vec();
         let (es, ee) = (hit[6].unwrap(), hit[7].unwrap());
-        if decl_re(&local).search(slice(clean, part.opening, clean.len()), 0).is_none() || !plain(&source[es..ee]) {
+        if decl_re(&local).search(slice(clean, part.opening, clean.len()), 0).is_none() || !plain(&source[es..ee])
+            || !converts_nothing(clean, &local, &source[es..ee])
+        {
             continue;
         }
         let opening = hit[9].unwrap() - 1;
@@ -129,5 +155,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(declared: &str, value: &str) -> usize {
+        let source = format!("void f(s32 a, f32 b) {{\n    {declared} t;\n    t = {value};\n    g(t);\n}}\n");
+        variants(&cs(&source), &cs("f")).len()
+    }
+
+    #[test]
+    fn a_local_that_converts_its_value_stays() {
+        assert_eq!(kids("s32", "a + 1"), 1);
+        assert_eq!(kids("u8", "M2C_FIELD(a, u8 *, 4)"), 1);
+        for (declared, value) in [("u8", "a + 1"), ("s16", "a"), ("s32", "b * 2"), ("s32", "a * 2.0f"), ("f32", "a"), ("u8", "M2C_FIELD(a, s32 *, 4)")] {
+            assert_eq!(kids(declared, value), 0, "{declared} {value}");
+        }
     }
 }

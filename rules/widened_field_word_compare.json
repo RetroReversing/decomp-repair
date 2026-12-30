@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "widened_field_word_compare",
+  "description": "A field m2c typed as a halfword, cast to int and compared (`(s32) M2C_FIELD(p, u16 *, 0xC) > 0`), read as the word the target loads. Only where the listing has `lw` at that offset off a register other than $sp and no halfword load at it: reading a word takes in the next halfword, so the source alone never says it.",
+  "families": [
+    "widened_field_word_compare"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "widened_field_word_compare"
+    }
+  },
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<cast>s32|u32)\\s*\\)\\s*M2C_FIELD\\(\\s*(?P<base>[^(),;{}]+?)\\s*,\\s*[su]16\\s*\\*\\s*,\\s*(?P<off>0x[0-9A-F]*[048C]|[048])\\s*\\)(?=\\s*(?:==|!=|<=|>=|<(?!<)|>(?!>)|&(?!&)|\\|(?!\\|)))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:lh|lhu|sh) \\$\\w+, {off}\\()[\\s\\S]*^lw \\$\\w+, {off}\\(\\$(?!sp\\))"
+        }
+      ],
+      "replace": "M2C_FIELD({base}, {cast} *, {off})"
+    }
+  ]
+}
