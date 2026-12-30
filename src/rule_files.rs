@@ -967,6 +967,13 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             && spec.get("type").and_then(Json::as_str).is_some_and(|p| !p.is_empty() && p.chars().count() <= MAX_PATTERN && compile(p).is_ok() && !rules::fail_on_repeated_group(&chars(p)));
         return Some(if good { vec![] } else { vec!["\"helper_parameter\" is {\"group\": g, \"type\": regex} with a group the pattern has: a parameter of the helper the site is in, whose type reads like this and which its body names nowhere outside the site".to_string()] });
     }
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["same_at_reads"]) {
+        let spec = guard.get("same_at_reads").unwrap();
+        let good = matches!(spec, Json::Object(_))
+            && keys(spec) == BTreeSet::from(["local", "value"])
+            && ["local", "value"].iter().all(|p| spec.get(p).is_some_and(|g| group_known(g, compiled)));
+        return Some(if good { vec![] } else { vec!["\"same_at_reads\" is {\"local\": g, \"value\": g} with groups the pattern has: a local and the value it is assigned, which reads the same at every later read of the local".to_string()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["size_of"]) {
         let spec = guard.get("size_of").unwrap();
         // (a new name, as for `offset_of_member`)
@@ -1033,7 +1040,7 @@ fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
             return Some(asm_matches_problems(pattern.unwrap(), compiled).into_iter().map(|p| p.replace("asm_matches", key).replace("the target's assembly", "the function's body")).collect());
         }
     }
-    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, every_assignment, only_holds, number_holds, inside_loop, float_product, called_unprototyped, members_in_a_row, helper_parameter", guard.repr())])
+    Some(vec![format!("unknown guard {}: one of group_equals_any, group_differs, declared_type, declared_as, asm_matches, never_written_through, never_read_after, body_before, body_through, member_offset, member_at, member_declared_as, helper_like, derives_from, group_compares, group_lacks, only_assigned, every_assignment, only_holds, number_holds, inside_loop, float_product, called_unprototyped, members_in_a_row, helper_parameter, same_at_reads", guard.repr())])
 }
 
 /// `{"asm_matches": regex}`: the target's assembly has code that matches, where `{group}` is that group's text of the site.
@@ -1364,6 +1371,10 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                     if let Some(spec) = g.get("helper_parameter") {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
                         return Guard { group: text("group"), spare_parameter: Some(text("type")), ..Guard::default() };
+                    }
+                    if let Some(spec) = g.get("same_at_reads") {
+                        let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();
+                        return Guard { group: text("local"), others: vec![text("value")], same_at_reads: true, ..Guard::default() };
                     }
                     if let Some(spec) = g.get("size_of") {
                         let text = |key: &str| spec.get(key).and_then(Json::as_str).unwrap_or("").to_string();

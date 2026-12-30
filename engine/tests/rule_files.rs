@@ -3081,3 +3081,78 @@ fn a_counters_start_leaves_its_guards_only_when_it_runs_once_and_is_a_local() {
         assert_eq!(made(id, &source("void", "    s32 n;\n", body), asm), 0, "{body}");
     }
 }
+
+#[test]
+fn same_at_reads_refuses_a_value_that_could_change_before_it_is_read() {
+    let rule = with_sites(
+        r#"{"match": "^[ \\t]*(?P<t>temp_\\w+) = (?P<e>[^;=\\n]+);[ \\t]*\\n", "replace": "", "where": [{"same_at_reads": {"local": "t", "value": "e"}}], "inline_reads": {"local": "t", "value": "e"}}"#,
+    );
+    let body = |decls: &str, value: &str, between: &str| {
+        format!("extern f32 G;\nextern s32 N;\nvoid f(f32 *p, f32 a, s32 i) {{\n    f32 temp_f0;\n    f32 x;\n    f32 y;\n{decls}\n    temp_f0 = {value};\n{between}\n    x = temp_f0;\n    p[1] = x;\n}}\n")
+    };
+    let takes = |value: &str, between: &str| only_child(&rule, &body("", value, between), "").is_some();
+    // nothing runs between, or what runs can't reach the value
+    for (value, between) in [
+        ("a * 2.0f", ""),
+        ("a * 2.0f", "    g();"),
+        ("a * 2.0f", "    p[0] = 1.0f;"),
+        ("G", "    y = 1.0f;\n    y += a;\n    i++;"),
+        ("p[0] + a", "    y = (f32) i;"),
+        ("(f32) N", ""),
+    ] {
+        assert!(takes(value, between), "{value} / {between}");
+    }
+    // a call or a store to memory while the value reads memory; an input assigned or given away; a type that converts
+    for (value, between) in [
+        ("G", "    g();"),
+        ("p[0]", "    g();"),
+        ("*p", "    p[2] = a;"),
+        ("G", "    *p = a;"),
+        ("p[0]", "    G = a;"),
+        ("p[0]", "    if (i) *(f32 *) p = a;"),
+        ("G", "    (*p)++;"),
+        ("p->x + a", "    p->x = a;"),
+        ("a * 2.0f", "    a = 1.0f;"),
+        ("a * 2.0f", "    a += 1.0f;"),
+        ("a * 2.0f", "    set(&a);"),
+        ("G", "    N++;"),
+        ("p[0]", "    p++;"),
+        ("N", ""),
+        ("a * 0.5", ""),
+        ("a * G", "    g();"),
+        ("a * G;\n    y = a * G", "    g();"),
+        ("p[0]", "    for (i = 0; i < 2; i++) {\n        y = temp_f0;\n        g();\n    }"),
+    ] {
+        assert!(!takes(value, between), "{value} / {between}");
+    }
+    // a float local the value comes from is followed: its own input changes
+    let chain = |between: &str| body("    f32 temp_f2;\n    temp_f2 = a * 2.0f;", "temp_f2 * a", between);
+    let kids = |source: &str| rule.apply(source, "f", "", "").into_iter().map(|c| c.1).collect::<Vec<_>>();
+    assert!(kids(&chain("")).iter().any(|c| c.contains("x = ")), "{:?}", kids(&chain("")));
+    assert!(kids(&chain("    a = 0.0f;")).iter().all(|c| c.contains("temp_f0 = ")), "{:?}", kids(&chain("    a = 0.0f;")));
+    // a call beside the last read may run before it; a frame word may be read through its neighbour's address
+    assert!(!takes("p[0]", "    y = temp_f0 + g();\n    temp_f0 = a;"));
+    assert!(takes("a * 2.0f", "    y = temp_f0 + g();\n    temp_f0 = a;"));
+    let framed = |between: &str| body("    f32 sp24;\n    f32 sp20;", "a * 2.0f", between).replace("temp_f0 =", "sp24 =").replace("= temp_f0", "= sp24");
+    let slot = with_sites(r#"{"match": "^[ \\t]*(?P<t>sp24) = (?P<e>[^;=\\n]+);[ \\t]*\\n", "replace": "", "where": [{"same_at_reads": {"local": "t", "value": "e"}}], "inline_reads": {"local": "t", "value": "e"}}"#);
+    assert!(only_child(&slot, &framed(""), "").is_some());
+    assert!(only_child(&slot, &framed("    set(&sp20);"), "").is_none());
+    // the byte itself put through a byte pointer leaves the byte read as it was
+    let bytes = |between: &str| format!("void f(u8 *p, u8 *q, s32 *w) {{\n    u8 temp_v0;\n    s32 x;\n\n    temp_v0 = *p;\n{between}\n    x = temp_v0;\n    g(x);\n}}\n");
+    assert!(only_child(&rule, &bytes("    *q = temp_v0;"), "").is_some());
+    for between in ["    *q = 0;", "    *w = temp_v0;", "    q[1] = temp_v0;", "    *q += temp_v0;"] {
+        assert!(only_child(&rule, &bytes(between), "").is_none(), "{between}");
+    }
+    // a loop that reads runs its whole body before it reads again; one that does not is over by the last read
+    assert!(takes("p[0]", "    while (i < 2) {\n        i++;\n    }"));
+    assert!(takes("p[0]", "    again:\n    i++;\n    if (i < 2) {\n        goto again;\n    }"));
+    assert!(!takes("p[0]", "    again:\n    y = temp_f0;\n    g();\n    if (i++ < 2) {\n        goto again;\n    }"));
+    assert!(!takes("p[0]", "    do {\n        y = temp_f0;\n        g();\n    } while (i++ < 2);"));
+    // the local set again in the same block: the reads after that are the next value's
+    assert!(takes("p[0]", "    y = temp_f0;\n    g();\n    temp_f0 = a;"));
+    assert!(!takes("p[0]", "    g();\n    y = temp_f0;\n    temp_f0 = a;"));
+    assert!(!takes("a * 2.0f", "    if (i) {\n        temp_f0 = a;\n    }"));
+    let guarded = |guard: &str| with_site(&format!(r#"{{"where": [{guard}]}}"#));
+    assert!(rf::problems(&guarded(r#"{"same_at_reads": {"local": "v", "value": "v"}}"#)).is_empty());
+    refused(&guarded(r#"{"same_at_reads": {"local": "v", "value": "nope"}}"#), "\"same_at_reads\" is");
+}

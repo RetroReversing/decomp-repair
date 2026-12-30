@@ -36,6 +36,12 @@
             "group": "t",
             "type": "f32"
           }
+        },
+        {
+          "same_at_reads": {
+            "local": "t",
+            "value": "e"
+          }
         }
       ]
     }
