@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "bool_flag_sink_after_and_guard_widen",
+  "description": "A narrow boolean flag local assigned a comparison right before an `&&` guard that tests the flag first, `u8 flag; ... flag = (a != K); if (flag && b) { body }` -> `s32 flag; ... if (b && (a != K)) { body } flag = (a != K);`. In GCC 2.7.2 KMC `-O2`, putting the other test first and inlining the comparison emits `sltiu` before `xori` in `.lreg`, so the `xori` pseudo has the shorter live range and wins `$v0` over the combined `sltiu`/`and` quantity (`$v1`), while `sched2` still schedules `lw; xori; sltu; sltiu; and; beqz`; widening `flag` from `u8`/`s8`/`u16`/`s16` to `s32` removes the extra `move` at the later read. Every 1- and 2-edit subset is equal or worse. Case: tarzan `func_80015CC0` (1,114 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 15 -> 0 (subsets 15..180).",
+  "families": [
+    "bool_flag_sink_after_and_guard_widen"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 300,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*\\((?P<lhs>@IDENT@)\\s*(?P<op>!=|==)\\s*(?P<rhs>@IDENT@|0x[0-9a-fA-F]+|[0-9]+)\\)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=var)\\s*&&\\s*(?P<other>[^;{}()]+)\\s*\\)\\s*(?P<lb>\\{)(?P<body>@BODY@)(?P<rb>\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?:u8|u16|s8|s16|unsigned char|signed char|unsigned short|short)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{var}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{lhs}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "other",
+            "word": "{var}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({other:strip} && ({lhs} {op} {rhs})) {lb}{body}{rb}\n{lead}{var} = ({lhs} {op} {rhs});"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<dlead>[ \\t]*)(?:u8|u16|s8|s16|unsigned\\s+char|signed\\s+char|unsigned\\s+short|short)(?P<sp>[ \\t]+)@SAME:var@(?P<dtail>[ \\t]*;)",
+      "replace": "{dlead}s32{sp}{same:var}{dtail}"
+    }
+  ],
+  "children": {
+    "require_all_sites": true,
+    "all": "bool_flag_sink_after_and_guard_widen"
+  }
+}
