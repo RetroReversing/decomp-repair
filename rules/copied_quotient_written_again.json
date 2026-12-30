@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "copied_quotient_written_again",
+  "families": [
+    "copied_quotient_written_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "description": "`g = b * 3 / 4; r = g;` as `g = b * 3 / 4; r = b * 3 / 4;`: the source wrote the quotient twice. GCC 2.x expands each division with a dividend register of its own before cse merges the results, so the target keeps the dividend apart (`bgez $v0; move $v1,$v0; addiu $v1,$v0,3; sra`) where the copy divides in place. No child in a file that declares anything volatile. Both locals are declared s32/int, the expression has no call, store, dereference, member or subscript and does not use the first local, so the value is the same. Taken only where the target shifts arithmetically. Case: a grid drawer of an N64 game (SN GCC 2.7.2 -O2), 310 -> 0.",
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>[;{}:][ \\t]*\\n\\s*)(?P<a>@IDENT@)[ \\t]*=[ \\t]*(?![^;\\n]*(?:->|\\+\\+|--|\\w[ \\t]*\\(|\\)[ \\t]*\\*|[(+\\-*/%<>&|^~!][ \\t]*\\*))(?P<e>[\\w(\\-~][^;{}\\[\\]=\\n.?&\\\"']*/[^;{}\\[\\]=\\n.?&\\\"']*);(?P<mid>[ \\t]*\\n[ \\t]*)(?P<b>@IDENT@)[ \\t]*=[ \\t]*(?P=a)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "b",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{a}"
+          }
+        }
+      ],
+      "replace": "{head}{a} = {e};{mid}{b} = {e};"
+    },
+    {
+      "in": "declarations",
+      "match": "\\A(?P<x>(?![\\s\\S]*\\bvolatile\\b[^;\\n]*;)[^;]*;)",
+      "present": true,
+      "required": true,
+      "replace": "{x}"
+    }
+  ],
+  "children": {
+    "all": "copied_quotient_written_again"
+  }
+}
