@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "gcc_mode_exit_join_share_imm_a0",
+  "description": "In GCC 2.7.2, when a single-block immediate store (`*p = K;`) must use `$a0` (`addiu $a0, $zero, K; sw $a0, off($v1)`) while the target also has two mode-transition tail-call exits that share `jalr $a0` (`prev = cur; cur = K1; fn1(); return;` and `prev = cur; cur = K2; fn2(); return;`), `local-alloc.c` always scans from `$v0` and never places a single-block immediate in `$a0`. Joining both exits through a shared label using `m`, `old`, and `k` locals (with `old` weighted once via `do { old = cur; } while (0);` so `old=$v0`, `m=$v1`, `k=$a0`) and reusing `s32 k` for the immediate store promotes the immediate to `global.c` with `$a0` preference from `jalr $a0` without extra instructions. Case: Tarzan `func_80241C90_code_80240000_E1400` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 135 insns): 50 -> 40 (fixes `addiu $a0, $zero, -0x3c00; sw $a0, 0x1c($v1)`, leaving only `$s1`/`$s2` swap; 0 with `buttonsHeld[0]`/`comp+0x1C` fences).",
+  "families": [
+    "gcc_mode_exit_join_share_imm_a0"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "jalr",
+          "argc": 1,
+          "arg0": "$a0"
+        },
+        {
+          "op": "j",
+          "argc": 1
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "(?P<head>\\s*(?:s32|u32|s16|u16|s8|u8|int|unsigned|void|char|short|float|double|f32|f64)\\b[\\s\\S]*?)(?P<lead>[ \\t]+)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P<cur>@IDENT@);[ \\t]*\\n(?P=lead)(?P=cur)[ \\t]*=[ \\t]*(?P<k1>[0-9]+|0x[0-9A-Fa-f]+);[ \\t]*\\n(?P=lead)(?P<fn1>@IDENT@)\\(\\);[ \\t]*\\n(?P=lead)return;(?P<mid1>[\\s\\S]*?)(?P<lhs>\\*(?:@IDENT@)|(?:@IDENT@)\\[[^\\]]+\\])[ \\t]*=[ \\t]*(?P<imm>-?(?:0x[0-9A-Fa-f]+|[0-9]+));(?P<mid2>[\\s\\S]*?)(?P<lead2>[ \\t]+)(?P=prev)[ \\t]*=[ \\t]*(?P=cur);[ \\t]*\\n(?P=lead2)(?P=cur)[ \\t]*=[ \\t]*(?P<k2>[0-9]+|0x[0-9A-Fa-f]+);[ \\t]*\\n(?P=lead2)(?P<fn2>@IDENT@)\\(\\);[ \\t]*\\n(?P=lead2)return;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "fn1",
+            "from": [
+              "fn2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k1",
+            "from": [
+              "k2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)addiu \\$a0, \\$zero, {imm}\\b[\\s\\S]*?sw \\$a0, [^\\n]*\\(\\$v1\\)"
+        },
+        {
+          "asm_matches": "jalr \\$a0\\nsh \\$v0, %lo\\({prev}\\)"
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "__ej_k"
+          }
+        }
+      ],
+      "replace": "\n    s32 __ej_m;\n    u16 __ej_old;\n    s32 __ej_k;{head}{lead}__ej_m = {k1};\n{lead}do {{ __ej_old = {cur}; }} while (0);\n{lead}__ej_k = (s32){fn1};\n{lead}goto __ej_exit;{mid1}__ej_k = {imm}; {lhs} = __ej_k;{mid2}{lead2}__ej_m = {k2};\n{lead2}do {{ __ej_old = {cur}; }} while (0);\n{lead2}__ej_k = (s32){fn2};\n{lead2}__ej_exit:\n{lead2}{cur} = __ej_m;\n{lead2}{prev} = __ej_old;\n{lead2}((void (*)(void))__ej_k)();\n{lead2}return;"
+    }
+  ],
+  "children": {
+    "all": "gcc_mode_exit_join_share_imm_a0"
+  }
+}
