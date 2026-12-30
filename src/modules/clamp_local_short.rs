@@ -14,7 +14,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "clamp_local_short",
     families: &["clamp_local_short"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 180,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -107,9 +107,38 @@ fn only_assigned(text: &str, name: &str) -> bool {
     true
 }
 
+/// Whether the listing shows what the halfword local leaves behind at a compare with one of `bounds`: the compared value
+/// computed twice by the same instruction, or copied to another register beside the compare. A word local makes one.
+fn kept_twice(asm: &[char], bounds: &[i64]) -> bool {
+    let listing: String = asm.iter().collect();
+    let lines: Vec<Vec<String>> = listing
+        .lines()
+        .filter_map(super::call_arity_from_registers::instruction)
+        .map(|l| l.split([' ', ',', '\t']).filter(|w| !w.is_empty()).map(str::to_string).collect())
+        .collect();
+    lines.iter().enumerate().any(|(k, words)| {
+        let [op, _, value, bound] = &words[..] else { return false };
+        if !op.starts_with("slti") || !number(bound).is_some_and(|b| bounds.iter().any(|&v| b == v || b == v + 1)) {
+            return false;
+        }
+        let near = &lines[k.saturating_sub(4)..lines.len().min(k + 3)];
+        let copied = near.iter().any(|w| match &w[..] {
+            [m, _, from] => m == "move" && from == value,
+            [m, _, from, zero] => (m == "addu" || m == "or") && from == value && zero == "$zero",
+            _ => false,
+        });
+        let made = (k.saturating_sub(6)..k).rev().find(|&d| lines[d].get(1) == Some(value));
+        copied || made.is_some_and(|d| {
+            lines[d.saturating_sub(4)..lines.len().min(d + 5)]
+                .iter()
+                .any(|w| w.len() > 2 && w[0] == lines[d][0] && w[1] != lines[d][1] && w[2..] == lines[d][2..])
+        })
+    })
+}
+
 /// One child per narrow type: every clamped wide local retyped at once (the channels of one colour
 /// are clamped alike, and only all of them together give the target's allocation).
-pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+pub fn variants(source: &[char], _name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let text: String = source.iter().collect();
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let mut names: Vec<String> = Vec::new();
@@ -125,7 +154,11 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
         .filter(|n| only_assigned(&text, n))
         .filter_map(|n| declaration(&lines, n).map(|(k, w)| (k, w, n.clone())))
         .collect();
-    if decls.is_empty() {
+    let bounds: Vec<i64> = (0..lines.len())
+        .filter(|&i| clamp_name(&lines, i).is_some_and(|v| decls.iter().any(|d| d.2 == v)))
+        .filter_map(|i| lines[i].trim().strip_prefix("if (")?.split_once(')')?.0.rsplit(' ').next().and_then(number))
+        .collect();
+    if decls.is_empty() || !kept_twice(asm, &bounds) {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -143,7 +176,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "clamp_local_short.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &if a.len() > 2 { text(a[2]) } else { vec![] });
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -154,8 +187,25 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 mod tests {
     use super::*;
 
+    const TWICE: &str = "sll $v1, $v0, 1\nsll $v0, $v0, 1\nslti $v0, $v0, 0x100\n";
+
+    fn variants_of(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+        let listing: String = [0x100, 0xFF, 0x1F, 0x20, 10, 100, 255].iter().map(|k| format!("sll $v1, $v0, 1\nsll $v0, $v0, 1\nslti $v0, $v0, {k}\n")).collect();
+        variants(source, name, &listing.chars().collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn a_listing_with_one_copy_of_the_value_keeps_the_word_local() {
+        let src: Vec<char> = "void f(s32 a) {\n    s32 v;\n    v = a * 2;\n    if (v > 0xFF) v = 0xFF;\n    g(v);\n}\n".chars().collect();
+        let made = |asm: &str| variants(&src, &['f'], &asm.chars().collect::<Vec<_>>()).len();
+        assert_eq!(made(TWICE), 2);
+        assert_eq!(made("sll $v1, $v0, 1\nslti $v0, $v1, 0x100\n"), 0);
+        assert_eq!(made(""), 0);
+        assert_eq!(made("sll $v1, $v0, 1\nslti $v0, $v1, 0x100\nmove $a0, $v1\n"), 2);
+    }
+
     fn run(src: &str) -> Vec<String> {
-        variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
+        variants_of(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect()
     }
 
     #[test]

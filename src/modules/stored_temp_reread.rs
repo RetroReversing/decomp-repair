@@ -140,7 +140,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if uses[2..].iter().any(|&u| !dominates(&clean, at(s0), at(s1), at(u))) {
             continue;
         }
+        // (the statement holding the last read writes only after it has read)
         let after = uses.last().map_or("", |&u| &text[s1..u]);
+        let after = &after[..after.rfind([';', '{', '}']).map_or(0, |p| p + 1)];
         let again = super::pattern_repairs::re(&format!(r"{}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)", super::escape(&super::cs(dest)).iter().collect::<String>()));
         if written_in(&clean, &super::cs(&base), at(s1), at(s1) + after.chars().count()) || again.search(&super::cs(after), 0).is_some() {
             continue;
@@ -217,5 +219,6 @@ mod tests {
         assert!(one(&later("  } else {\n    p(t);\n  }\n")).is_empty());
         assert!(one(&later("    a += 1;\n    p(t);\n  }\n")).is_empty());
         assert!(one(&later("    *a = 0;\n    p(t);\n  }\n")).is_empty());
+        assert!(!one(&later("    *a = t | 1;\n  }\n")).is_empty());
     }
 }

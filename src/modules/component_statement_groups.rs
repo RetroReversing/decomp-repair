@@ -66,14 +66,22 @@ fn offset(name: &str) -> Option<i64> {
     ["field", "unk", "m", "f"].iter().find_map(|p| hex(name.strip_prefix(p)?))
 }
 
+/// The record a pointer expression names, however it is cast: `*(f32 *)((u8 *)p + 8)`, `p->unk8` and `p[2]` are one.
+fn record(e: &E) -> String {
+    match e {
+        E::Cast(_, p) => record(p),
+        e => format!("{}->", show(e)),
+    }
+}
+
 fn place(e: &E, frame: &BTreeSet<String>) -> Option<Place> {
     match e {
         E::Mem(a, m, arrow) => match offset(m) {
-            Some(at) => Some(Place { base: format!("{}{}", show(a), if *arrow { "->" } else { "." }), at }),
+            Some(at) => Some(Place { base: if *arrow { record(a) } else { format!("{}.", show(a)) }, at }),
             None => Some(Place { base: show(e), at: 0 }),
         },
         E::Index(a, b) => match &**b {
-            E::Num(v, _) => Some(Place { base: format!("{}[]", show(a)), at: v * 4 }),
+            E::Num(v, _) => Some(Place { base: record(a), at: v * 4 }),
             _ => Some(Place { base: show(e), at: 0 }),
         },
         E::Un("*", a) => {
@@ -83,10 +91,10 @@ fn place(e: &E, frame: &BTreeSet<String>) -> Option<Place> {
             };
             match inner {
                 E::Bin("+", b, k) => match &**k {
-                    E::Num(v, _) => Some(Place { base: format!("*{}", show(b)), at: *v }),
+                    E::Num(v, _) => Some(Place { base: record(b), at: *v }),
                     _ => Some(Place { base: show(e), at: 0 }),
                 },
-                p => Some(Place { base: format!("*{}", show(p)), at: 0 }),
+                p => Some(Place { base: record(p), at: 0 }),
             }
         }
         E::Id(n) if frame.contains(n) => Some(Place { base: "sp".into(), at: hex(n.strip_prefix("sp")?)? }),
@@ -202,6 +210,33 @@ fn reads(e: &E, names: &Names, places: &mut Vec<Place>, locals: &mut BTreeSet<St
 /// Whether writing one place changes what reading the other gives.
 fn meets(a: &Place, b: &Place) -> bool {
     a == b
+}
+
+/// Whether two of the run's records are one by the function's own text: a pointer set from the other, or from inside
+/// it. Their members may then be the same memory, and the order the draft has is the only one known to be right.
+fn shared(run: &[Item], names: &Names, text: &str) -> bool {
+    let mut roots = BTreeSet::new();
+    for i in run {
+        let mut places = vec![];
+        reads(&i.value, names, &mut places, &mut BTreeSet::new());
+        places.extend(i.place.clone());
+        places.extend(i.chain.iter().map(|c| c.1.clone()));
+        // (a global named alone is the variable itself, not something reached through it)
+        for p in places.iter().filter(|p| p.base.ends_with("->") || p.base.ends_with('.')) {
+            let root: String = p.base.chars().skip_while(|c| !c.is_ascii_alphabetic() && *c != '_').take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            if !root.is_empty() && root != "sp" {
+                roots.insert(root);
+            }
+        }
+    }
+    let text: Vec<char> = text.chars().collect();
+    let cast = r"(?:\([^()]*\*[^()]*\)\s*)*\(*\s*";
+    roots.iter().any(|a| {
+        roots.iter().any(|b| {
+            // `a = &b->m` is inside b; `a = b->m` is a pointer b holds, not b
+            a != b && [format!(r"&\s*{b}\b"), format!(r"{b}\b(?!\s*(?:->|\.|\[))")].iter().any(|of| re(&format!(r"(?<![\w.>]){a}\s*=(?!=)\s*{cast}{of}")).search(&text, 0).is_some())
+        })
+    })
 }
 
 /// The value with every known local replaced.
@@ -801,6 +836,9 @@ fn grouped(source: &[char], name: &[char], header: &[char], keep: &BTreeSet<Stri
                 let here = mentions(&inner, n);
                 here > 0 && mentions(&body, n) > here || in_loop && first_read(&run, n)
             }).cloned().collect();
+            if shared(&run, &names, &source.iter().collect::<String>()) {
+                continue;
+            }
             let Some(run) = folded(&run, &names, &outside, homes) else { continue };
             let mut lists: Vec<Vec<S>> = vec![];
             for outermost in [true, false] {
@@ -979,6 +1017,14 @@ mod tests {
         let out = all(&TWO.replace("r->a.x + u", "r->dir.x + u").replace("r->a.y + r->b.y", "r->dir.y + r->b.y").replace("r->a.z + r->b.z", "r->dir.z + r->b.z"));
         // mid.y was computed before dir.y was stored: the draft says so, and a group would change it
         assert!(out.iter().all(|t| t.find("r->mid.y =").unwrap() < t.find("r->dir.y =").unwrap()), "{out:#?}");
+    }
+
+    #[test]
+    fn records_that_share_memory_keep_their_order() {
+        let source = |set: &str| TWO.replacen("    f32 t;\n", &format!("    f32 t;\n    V *s;\n{set}"), 1).replace("r->dir.", "s->");
+        assert!(!all(&source("    s = q;\n")).is_empty());
+        assert!(all(&source("    s = &r->mid;\n")).is_empty());
+        assert!(!all(&TWO.replace("g(r);", "D_1 = r;\n    g(r);")).is_empty());
     }
 
     #[test]
