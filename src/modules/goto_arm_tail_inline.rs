@@ -133,6 +133,145 @@ fn leaves_always(clean: &[char], at: usize, end: usize) -> bool {
     matches!(super::pattern_repairs::rstrip(slice(run, 0, leave)).last(), None | Some(';' | ':' | '{' | '}'))
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Block {
+    Loop,
+    Switch,
+    Other,
+}
+
+/// What the `{` at `opener` opens.
+fn block_kind(clean: &[char], part: &View, opener: usize) -> Block {
+    let head = super::pattern_repairs::rstrip(slice(clean, part.opening, opener));
+    if re(r"\bdo$").search(head, 0).is_some() {
+        return Block::Loop;
+    }
+    if head.last() != Some(&')') {
+        return Block::Other;
+    }
+    let mut depth = 0i64;
+    for pos in (0..head.len()).rev() {
+        if head[pos] == ')' {
+            depth += 1;
+        } else if head[pos] == '(' {
+            depth -= 1;
+            if depth == 0 {
+                let word = super::pattern_repairs::rstrip(slice(head, 0, pos));
+                return if re(r"\b(?:for|while)$").search(word, 0).is_some() {
+                    Block::Loop
+                } else if re(r"\bswitch$").search(word, 0).is_some() {
+                    Block::Switch
+                } else {
+                    Block::Other
+                };
+            }
+        }
+    }
+    Block::Other
+}
+
+/// The `{`s open at `at`, the function's own first.
+fn open_blocks(clean: &[char], part: &View, at: usize) -> Vec<usize> {
+    let mut stack = vec![];
+    for pos in part.opening..at.min(part.end) {
+        match clean[pos] {
+            '{' => stack.push(pos),
+            '}' => {
+                stack.pop();
+            }
+            _ => {}
+        }
+    }
+    stack
+}
+
+/// The loop (or, for a `break`, switch) that a `break` or `continue` written at `at` leaves or repeats.
+fn jump_target(clean: &[char], part: &View, at: usize, switches: bool) -> Option<usize> {
+    open_blocks(clean, part, at).into_iter().rev().find(|&o| match block_kind(clean, part, o) {
+        Block::Loop => true,
+        Block::Switch => switches,
+        Block::Other => false,
+    })
+}
+
+/// Where control goes once the statement that ends at `at` has run: two places of the same answer run the same code next.
+#[derive(PartialEq)]
+enum Next {
+    FunctionEnd,
+    Again(usize),
+    Break(usize),
+    Continue(usize),
+    Return(Text),
+    Statement(usize),
+}
+
+fn next_after(clean: &[char], part: &View, mut at: usize) -> Option<Next> {
+    let (ws, word) = (re(r"\s*"), re(r"(else|break|continue|return)\b"));
+    let (if_re, brace_re) = (re(r"\s*if\s*\("), re(r"\s*\{"));
+    let mut stack = open_blocks(clean, part, at);
+    while at < clean.len() {
+        let p = ws.match_at(clean, at)?[1]?;
+        if clean.get(p) == Some(&'}') {
+            let opener = stack.pop()?;
+            if opener == part.opening {
+                return Some(Next::FunctionEnd);
+            }
+            if block_kind(clean, part, opener) == Block::Loop {
+                return Some(Next::Again(opener));
+            }
+            at = p + 1;
+            continue;
+        }
+        let Some(m) = word.match_at(clean, p) else { return Some(Next::Statement(p)) };
+        match string(group(clean, &m, 1)).as_str() {
+            "else" => {
+                let mut after = p + 4;
+                if let Some(pre) = if_re.match_at(clean, after) {
+                    after = close(clean, pre[1]? - 1, '(', ')')?;
+                }
+                let block = brace_re.match_at(clean, after)?;
+                at = close(clean, block[1]? - 1, '{', '}').filter(|&e| e != 0)?;
+            }
+            "break" => return jump_target(clean, part, p, true).map(Next::Break),
+            "continue" => return jump_target(clean, part, p, false).map(Next::Continue),
+            _ => {
+                let semi = (p..clean.len()).find(|&i| clean[i] == ';')?;
+                return Some(Next::Return(clean[p..semi].iter().filter(|c| !c.is_whitespace()).copied().collect()));
+            }
+        }
+    }
+    None
+}
+
+/// Whether a loop's body is written without braces: what follows a statement in it is then not what is written after it.
+fn has_unbraced_loop(clean: &[char], part: &View) -> bool {
+    let region = slice(clean, part.opening, part.end);
+    let bare_do = re(r"\bdo\b(?!\s*\{)");
+    bare_do.search(region, 0).is_some()
+        || finditer(&re(r"\b(?:for|while)\s*\("), region, 0, region.len()).iter().any(|m| {
+            let Some(after) = m[1].and_then(|e| close(region, e - 1, '(', ')')) else { return true };
+            !matches!(region[after..].iter().find(|c| !c.is_whitespace()), Some('{' | ';'))
+        })
+}
+
+/// Whether the tail `clean[le..end]`, written over the `goto` at `hs..he`, is followed by what follows it at the label.
+fn same_way_out(clean: &[char], part: &View, le: usize, end: usize, hs: usize, he: usize) -> bool {
+    let run = slice(clean, le, end);
+    for m in finditer(&re(r"\b(?:break|continue)\b"), run, 0, run.len()) {
+        let Some(at) = m[0] else { return false };
+        let switches = run[at] == 'b';
+        let there = jump_target(clean, part, le + at, switches);
+        if there.is_none() || there != jump_target(clean, part, hs, switches) {
+            return false;
+        }
+    }
+    if leaves_always(clean, le, end) && re(r"\b(?:return\b[^;{}]*|break\s*);\s*$").search(run, 0).is_some() {
+        return true;
+    }
+    let there = next_after(clean, part, end);
+    there.is_some() && there == next_after(clean, part, he)
+}
+
 fn is_keyword(t: &[char]) -> bool {
     string(t) == "default" || string(t) == "case"
 }
@@ -300,9 +439,10 @@ fn single_variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>
     let clean = &part.clean;
     let mut edits: Vec<Edit> = vec![];
     let mut gone: Vec<(Text, usize)> = vec![];
-    let mut inlined: Vec<(Text, (usize, usize, Text))> = vec![];
+    let mut inlined: Vec<(Text, (usize, usize, usize, Text))> = vec![];
     let region = slice(clean, part.opening, part.end);
-    let inner_bad = re_m(&format!(r"\bgoto\b|^\s*{IDENT}\s*:(?!:)"));
+    let inner_bad = re_m(&format!(r"\bgoto\b|\b(?:case|default)\b|^\s*{IDENT}\s*:(?!:)"));
+    let unbraced = has_unbraced_loop(clean, &part);
     for label in labels(clean, &part) {
         let (ls, le) = span(&label, 0);
         let text = group(clean, &label, 1).to_vec();
@@ -318,19 +458,19 @@ fn single_variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>
             continue;
         }
         match inlined.iter_mut().find(|(k, _)| *k == text) {
-            Some(slot) => slot.1 = (ls, le, statements),
-            None => inlined.push((text, (ls, le, statements))),
+            Some(slot) => slot.1 = (ls, le, end, statements),
+            None => inlined.push((text, (ls, le, end, statements))),
         }
     }
     for hit in finditer(&goto_re(), clean, part.opening + 1, part.end) {
         let (hs, he) = span(&hit, 0);
         let l = group(clean, &hit, 1).to_vec();
-        let Some((_, (ls, le, statements))) = inlined.iter().find(|(k, _)| *k == l) else { continue };
+        let Some((_, (ls, le, tail_end, statements))) = inlined.iter().find(|(k, _)| *k == l) else { continue };
         if hs > *ls && hs < end_of_block(clean, *le, part.end).ok_or(())? {
             continue;
         }
         let Some(end) = end_of_block(clean, he, part.end) else { continue };
-        if !only_exit_follows(clean, end, part.end)? {
+        if !only_exit_follows(clean, end, part.end)? || unbraced || !same_way_out(clean, &part, *le, *tail_end, hs, he) {
             continue;
         }
         edits.push((hs, he, placed(clean, &part, hs, statements)));
@@ -343,7 +483,7 @@ fn single_variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>
     if !edits.is_empty() {
         for (text, count) in &gone {
             if finditer(&goto_named(&string(text)), region, 0, region.len()).len() == *count {
-                let (ls, le, _) = &inlined.iter().find(|(k, _)| k == text).unwrap().1;
+                let (ls, le, _, _) = &inlined.iter().find(|(k, _)| k == text).unwrap().1;
                 edits.push((*ls, *le, vec![' ']));
             }
         }
@@ -404,6 +544,19 @@ mod tests {
 
     fn texts(src: &str) -> Vec<String> {
         variants(&super::super::cs(src), &super::super::cs("f")).unwrap().iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_tail_is_copied_only_where_the_same_code_follows_it() {
+        let shape = |label: &str, goto: &str| format!("void f(s32 k, s32 c) {{\n    s32 i;\n    switch (k) {{\n    case 0:\n        {label}\n        break;\n    case 1:\n        {goto}\n        break;\n    }}\n    d();\n}}\n");
+        let tail = "if (c) {\nL:\n            g();\n        }";
+        // a loop runs again after the copy, where the tail left the switch
+        assert!(texts(&shape(tail, "for (i = 0; i < c; i++) {\n            if (h(i)) {\n                goto L;\n            }\n        }")).is_empty());
+        // what follows the `goto` in its block would run after the copy
+        assert!(texts(&shape(tail, "if (c) {\n            if (c > 2) goto L;\n            h();\n        }")).is_empty());
+        // the tail's `break` ends a loop, the same words at the `goto` end the switch
+        assert!(texts("void f(s32 k, s32 c) {\n    do {\n        if (k) {\nL:\n            g();\n        }\n        break;\n    } while (1);\n    switch (c) {\n    case 1:\n        if (k) {\n            goto L;\n        }\n        break;\n    }\n    d();\n}\n").is_empty());
+        assert_eq!(texts(&shape(tail, "if (h(c)) {\n            goto L;\n        }")).len(), 1);
     }
 
     #[test]

@@ -41,7 +41,7 @@
   ],
   "prepend_unless_declared": {
     "pattern": "\\b__repair_byte_nibble\\b",
-    "text": "typedef struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    u8 hi : 4;\n    u8 lo : 4;\n#else\n    u8 lo : 4;\n    u8 hi : 4;\n#endif\n} __repair_byte_nibble;\n"
+    "text": "typedef struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    u8 hi : 4;\n    u8 lo : 4;\n#else\n    u8 lo : 4;\n    u8 hi : 4;\n#endif\n} __repair_byte_nibble;\n"
   },
   "children": {
     "all": "byte_nibble_mask_to_bitfield"

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "aligned_byte_bitfield_rmw",
-  "description": "The byte form of field_rmw_bitfield: update the low seven bits of a byte and preserve its high bit through a bit-field. The target must load and store the same byte. Prove unsigned-int alignment from the relocated global address, the word stride of its runtime index, and the byte offset. Emit field order using the MIPS compiler's byte-order macros. The rule handles the measured inlined read form.",
+  "description": "The byte form of field_rmw_bitfield: update the low seven bits of a byte and preserve its high bit through a bit-field. The target must load and store the same byte. Prove unsigned-int alignment from the relocated global address, the word stride of its runtime index, and the byte offset. Emit field order using the MIPS compiler's byte-order macros (SN64 defines none: big-endian, told by __GNUC__ with no MIPS macro). The rule handles the measured inlined read form.",
   "families": [
     "field_rmw_bitfield"
   ],
@@ -28,7 +28,7 @@
           "number_holds": "address(global) % 4 == 0"
         }
       ],
-      "replace": "typedef struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int high : 1;\n    unsigned int bits : 7;\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int bits : 7;\n    unsigned int high : 1;\n#endif\n} __repair_bits_{global};\n{declaration}"
+      "replace": "typedef struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    unsigned int high : 1;\n    unsigned int bits : 7;\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int bits : 7;\n    unsigned int high : 1;\n#endif\n} __repair_bits_{global};\n{declaration}"
     },
     {
       "in": "signature",
