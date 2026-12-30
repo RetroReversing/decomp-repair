@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "float_bound_held_in_dead_local",
+  "description": "`range = 650.0f - base;` as `f = 650.0f; range = f - base;` through an `f32` local nothing reads afterwards (one the subtrahend was copied from, or another the function declares): the same difference, and GCC 2.7.2 then loads the constant into the register that local holds, as the target does. Case: `top-gear-rally-2` `func_8009D22C` (`gcc-2.7.2-kmc -O2`), 480 -> 0.",
+  "families": [
+    "float_bound_held_in_dead_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 199,
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<y>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<d>[A-Za-z_]\\w*);(?P<mid>[\\s\\S]*?)(?<=[;{}])(?P<nl>\\s*\\n)(?P<i>[ \\t]+)(?P<x>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<k>(?:\\d+\\.\\d*|\\.\\d+)[fF])[ \\t]*-[ \\t]*(?P=y);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "never_read_after": "d"
+        },
+        {
+          "group_differs": {
+            "group": "d",
+            "from": [
+              "x",
+              "y"
+            ]
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&{d}\\b|\\bvolatile\\b"
+          }
+        }
+      ],
+      "replace": "{y} = {d};{mid}{nl}{i}{d} = {k};\n{i}{x} = {d} - {y};"
+    },
+    {
+      "match": "(?<=[;{}])(?P<nl>\\s*\\n)(?P<i>[ \\t]+)(?P<x>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*(?P<k>(?:\\d+\\.\\d*|\\.\\d+)[fF])[ \\t]*-[ \\t]*(?P<y>[A-Za-z_]\\w*);",
+      "spare_local": {
+        "as": "d",
+        "like": "x"
+      },
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bvolatile\\b"
+          }
+        }
+      ],
+      "replace": "{nl}{i}{d} = {k};\n{i}{x} = {d} - {y};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "float_bound_held_in_dead_local",
+      "max": 6
+    }
+  }
+}
