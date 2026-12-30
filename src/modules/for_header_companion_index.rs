@@ -97,6 +97,34 @@ fn header(head: &[char]) -> Option<(Text, Text, Text, Text)> {
     None
 }
 
+/// `body` with every word `companion` written as `repl`, in parentheses wherever the text around it would bind tighter or
+/// flip its sign: `y - off` with `off` starting at 0 is `y - i * 0x60`, never `y - 0 + i * 0x60`.
+fn written(body: &[char], companion: &[char], repl: &[char], product: bool) -> Text {
+    let clean = blank(body);
+    let mut out: Text = vec![];
+    let mut last = 0;
+    for hit in re(&format!(r"\b{}\b", text_of(companion))).find_all(body) {
+        let (start, end) = (hit[0].unwrap(), hit[1].unwrap());
+        let before = clean[..start].iter().rev().find(|c| !py_isspace(**c)).copied();
+        let after = clean[end..].iter().find(|c| !py_isspace(**c)).copied();
+        // a product binds tighter than the `-` before it; a sum does not
+        let open = matches!(before, None | Some('(' | '[' | ',' | '=' | ';' | '{' | '}' | '+')) || product && before == Some('-');
+        let shut = matches!(after, None | Some(')' | ']' | ',' | ';' | '+' | '-'));
+        out.extend_from_slice(&body[last..start]);
+        // a comment names it too, and binds nothing
+        if open && shut || clean[start] != body[start] {
+            out.extend_from_slice(repl);
+        } else {
+            out.push('(');
+            out.extend_from_slice(repl);
+            out.push(')');
+        }
+        last = end;
+    }
+    out.extend_from_slice(&body[last..]);
+    out
+}
+
 /// `variants(source, name)`; `None`: the stride or value contains a backslash.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(sp) = find(source, name) else { return Some(vec![]) };
@@ -158,10 +186,21 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
                 pre.extend_from_slice(&counter);
                 prod = pre;
             }
-            let mut repl = value.clone();
-            repl.extend(cs(" + "));
+            let zero = value == ['0'];
+            let mut repl = vec![];
+            if !zero {
+                // `base << 2` as a first value would take the sum into its shift
+                if re(r"<<|>>|[&|^<>!=]").search(&sub(&re("->"), &[], &value, 0), 0).is_some() {
+                    repl.push('(');
+                    repl.extend_from_slice(&value);
+                    repl.push(')');
+                } else {
+                    repl.extend_from_slice(&value);
+                }
+                repl.extend(cs(" + "));
+            }
             repl.extend_from_slice(&prod);
-            let new_body = sub(&word(&companion), &repl, slice(source, body_open, body_close), 0);
+            let new_body = written(slice(source, body_open, body_close), &companion, &repl, zero);
             let mut child = slice(source, 0, hit[0].unwrap()).to_vec();
             child.extend_from_slice(&head);
             child.extend_from_slice(slice(source, head_close, body_open));
@@ -181,6 +220,32 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         }
     }
     Some(out.into_iter().filter(|x| x.1 != source).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_companion_keeps_its_sign_and_binding() {
+        let read = |first: &str, line: &str| {
+            let src = format!("void f(s32 y) {{\n    s32 i;\n    s32 off;\n    for (i = 0, off = {first}; i < 8; i++, off += 0x60) {{\n        {line}\n    }}\n}}\n");
+            variants(&cs(&src), &cs("f")).unwrap().first().map(|(_, t)| t.iter().collect::<String>()).unwrap_or_default()
+        };
+        for (first, line, want) in [
+            ("0", "g(y - off);", "g(y - i * 0x60);"),
+            ("0", "g(off);", "g(i * 0x60);"),
+            ("0", "g(y / off);", "g(y / (i * 0x60));"),
+            ("0", "g(*(u8 *) off);", "g(*(u8 *) (i * 0x60));"),
+            ("4", "g(y - off);", "g(y - (4 + i * 0x60));"),
+            ("y - 4", "g(y + off);", "g(y + y - 4 + i * 0x60);"),
+            ("y << 2", "g(off);", "g((y << 2) + i * 0x60);"),
+            ("4", "g(y + off, off * 2);", "g(y + 4 + i * 0x60, (4 + i * 0x60) * 2);"),
+        ] {
+            let got = read(first, line);
+            assert!(got.contains(want), "{line}: {got}");
+        }
+    }
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
