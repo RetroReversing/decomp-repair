@@ -96,7 +96,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let gs = ee(&g);
-        let written = re(&format!(r"(?<![\w.>]){gs}\s*=(?!=)|(?&)\s*{gs}\b"));
+        // `g -= 1` and `g++` too: the local alone would take the new value
+        let written = re(&format!(r"(?<![\w.>]){gs}\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{gs}\b|(?&)\s*{gs}\b"));
         let (tstart, tend) = (test[0].unwrap(), test[1].unwrap());
         let mut rest = body[tstart..].to_vec();
         if written.search(&body, 0).is_some() {
@@ -587,5 +588,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(measured_table_compare_pointer(&text(a[0]), &text(a[1]), &rows(a[2]), &h).map_or("ni".into(), pairs))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod dec30_tests {
+    use super::*;
+
+    #[test]
+    fn a_global_that_is_counted_down_keeps_its_name() {
+        let src = "extern s32 D_1;\nvoid f(void) {\n    if (D_1 != 0) {\n        g(D_1);\n        h(D_1);\n    }\n}\n";
+        assert!(!variants(&cs(src), &cs("f")).is_empty());
+        for step in ["D_1 -= 1;", "D_1++;", "--D_1;", "D_1 |= 2;"] {
+            assert!(variants(&cs(&src.replace("        h(D_1);", &format!("        {step}"))), &cs("f")).is_empty(), "{step}");
+        }
     }
 }

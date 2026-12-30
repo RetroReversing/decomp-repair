@@ -231,7 +231,9 @@ fn rewrite(source: &[char], part: &View, spans: &[Span], groups: &[Group], after
             edits.push((c, d, cat(&[&ch(inner), &ch(" = "), slice(source, start, start + value.len()), &ch(";")])));
         }
         let mut placed: Vec<i128> = vec![];
-        for (index, pointer, command) in &g.advances {
+        // where each advance ends up: what the cursor holds at the end is whichever stands last
+        let mut ends: Vec<(usize, i128)> = g.advances.iter().map(|a| (a.0 * 2, a.2)).collect();
+        for (number, (index, pointer, command)) in g.advances.iter().enumerate() {
             let (a, b) = spans[*index];
             let Some(stores) = by_command.get(&(command - 1)) else { continue };
             if stores.is_empty() || placed.contains(command) {
@@ -247,6 +249,7 @@ fn rewrite(source: &[char], part: &View, spans: &[Span], groups: &[Group], after
                 continue;
             }
             let text = cat(&[cursor, &ch(" = "), pointer, &ch(&format!(" + {:#x};", command * 8 / scale))]);
+            ends[number].0 = if after { target * 2 + 1 } else { (target * 2).saturating_sub(1) };
             edits.push((a, b, vec![]));
             if after {
                 edits.push((spans[target].1, spans[target].1, cat(&[&ch("\n    "), &text])));
@@ -254,6 +257,10 @@ fn rewrite(source: &[char], part: &View, spans: &[Span], groups: &[Group], after
                 edits.push((spans[target].0, spans[target].0, cat(&[&text, &ch("\n    ")])));
             }
             moved += 1;
+        }
+        // commands the draft wrote out of order would leave the cursor short of its last advance
+        if ends.iter().max_by_key(|e| e.0).map(|e| e.1) != g.advances.iter().max_by_key(|a| a.0).map(|a| a.2) {
+            return Ok(None);
         }
     }
     Ok(if moved > 0 { Some(edits) } else { None })
@@ -440,5 +447,36 @@ void build(void) {
             PACKETS.replace("packetB = cursor;", "consumePacket(A);\n    packetB = cursor;")
         );
         assert!(variants(&ch(&source), &ch("build"), &[], 2, None).unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod dec30_tests {
+    use super::*;
+
+    #[test]
+    fn commands_written_out_of_order_keep_the_cursors_last_advance() {
+        let made = |advances: [u32; 3]| {
+            let mut body = String::new();
+            for (k, at) in advances.iter().enumerate() {
+                let from = at - 8;
+                body += &format!("    temp{k} = temp_v0 + {from};\n    D_800DAFB0 = temp_v0 + {at};\n    *((s32 *) (((char *) temp{k}) + 0)) = {k};\n    *((s32 *) (((char *) temp{k}) + 4)) = 0;\n");
+            }
+            let src = format!("extern void *D_800DAFB0;\nvoid f(void) {{\n    void *temp_v0;\n    temp_v0 = D_800DAFB0;\n{body}}}\n");
+            let children = variants(&src.chars().collect::<Vec<_>>(), &['f'], &[], 2, None).ok().unwrap();
+            children
+                .into_iter()
+                .map(|(_, t)| t.iter().collect::<String>())
+                .map(|t| t.rmatch_indices("D_800DAFB0 = temp_v0 + ").next().map(|(at, _)| t[at + 23..].split(';').next().unwrap().to_string()))
+                .collect::<Vec<_>>()
+        };
+        // whatever is offered, the cursor ends after the furthest command
+        for order in [[8, 16, 24], [8, 24, 16]] {
+            let last = format!("{}", order[2]);
+            for end in made(order).into_iter().flatten() {
+                assert!(end == last || end == format!("{:#x}", order[2]), "{order:?}: {end}");
+            }
+        }
+        assert!(!made([8, 16, 24]).is_empty());
     }
 }

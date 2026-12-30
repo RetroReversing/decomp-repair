@@ -153,7 +153,12 @@ fn home_alias_edits(body: &[char], body_base: usize, last_fixed: &str) -> Option
             !(d0 >= decl0 && d0 < decl1)
         })
         .collect();
-    if deref_hits.is_empty() {
+    // `*home++` and `home[1]` move on from the home slot, which the parameter's name can't say
+    let moves = |&(_, d1): &(usize, usize)| {
+        let next: String = body[d1..].iter().filter(|c| !c.is_whitespace()).take(2).collect();
+        next == "++" || next == "--" || next.starts_with('[')
+    };
+    if deref_hits.is_empty() || deref_hits.iter().any(moves) {
         return None;
     }
 
@@ -214,6 +219,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         if (k + 1..names.len()).any(|j| word_count(body, &names[j]) != 0) {
+            continue;
+        }
+        // `(&last + 1)` is the next word only past a parameter a word wide
+        let word = re(r"^\s*(?:const\s+)?(?:(?:s32|u32|int|long|unsigned|signed|unsigned\s+int|M2C_UNK|M2C_UNK32)\s+[A-Za-z_]\w*|[\w\s]*\*[\s*]*[A-Za-z_]\w*)\s*$");
+        if word.search(&cs(&params[k - 1]), 0).is_none() {
             continue;
         }
         split_at = Some((k, addrs));
@@ -347,5 +357,19 @@ mod tests {
              }\n",
         );
         assert!(variants(&src, &cs("f")).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod dec30_tests {
+    use super::*;
+
+    #[test]
+    fn a_narrow_last_parameter_has_no_next_word() {
+        let made = |last: &str| variants(&cs(&format!("void f({last} a, s32 b) {{\n    g(&b);\n}}\n")), &cs("f")).len();
+        assert!(made("s32") > 0);
+        assert!(made("char *") > 0);
+        assert_eq!(made("u8"), 0);
+        assert_eq!(made("f32"), 0);
     }
 }

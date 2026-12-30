@@ -206,6 +206,11 @@ fn test(cond: &str) -> Option<(String, String, bool)> {
         ">" => (b, a, true),   // K > v
         _ => return None,
     };
+    // a written-out limit is 2^31 or this is not the conversion
+    let number = k.trim().trim_end_matches(['f', 'F']).parse::<f64>();
+    if number.is_ok_and(|n| !(2147483520.0..=2147483648.0).contains(&n)) {
+        return None;
+    }
     Some((v, k, low != negated))
 }
 
@@ -473,6 +478,8 @@ mod tests {
         assert!(kids(&ONE.replace("else t =", "else u =")).is_empty());
         assert!(kids(&ONE.replace("(s->b - LIMIT(0x203744))", "(s->b - LIMIT(0x203748))")).is_empty());
         assert!(kids(&ONE.replace(" | 0x80000000", "")).is_empty());
+        assert!(kids(&ONE.replace("LIMIT(0x203744)", "1.0f")).is_empty());
+        assert_eq!(kids(&ONE.replace("LIMIT(0x203744)", "2.1474836e9f")).len(), 1);
         assert!(kids(&ONE.replace("if (!(LIMIT(0x203744) <= s->b))", "if (LIMIT(0x203744) <= s->b)")).is_empty());
         assert!(kids("void f(f32 v) {\n    u32 x;\n    if (v < K) x = (s32)v;\n    else if (v >= K) x = (s32)(v - K) | 0x80000000;\n    g(x);\n}\n").is_empty());
     }

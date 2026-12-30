@@ -14,6 +14,33 @@ fn trailing_blanks(tail: &[char]) -> usize {
     tail[..end].iter().rev().take_while(|&&c| c == ' ' || c == '\t').count()
 }
 
+/// Whether `var` (escaped) is never read, or only ever holds the constant `rhs` and holds it from before the block at
+/// `at` on. Its address is never taken.
+fn only_ever(body: &[char], var: &str, rhs: &[char], at: usize) -> bool {
+    let squeeze = |t: &[char]| t.iter().filter(|c| !c.is_whitespace()).collect::<String>();
+    let value = squeeze(rhs);
+    let constant = re(r"\A(?:-?(?:0x[0-9A-Fa-f]+|\d+)U?|NULL|\(\(void\*\)0\))\Z").search(&cs(&value), 0).is_some();
+    if re(&format!(r"(?<![\w)\]]\s)(?<![\w)\]&])&\s*{var}\b")).search(body, 0).is_some() {
+        return false;
+    }
+    let declared = re(&format!(r"\b(?!return\b)[A-Za-z_]\w*[\s*]+{var}\s*;"));
+    let written = re(&format!(r"(?<![\w.>]){var}\s*=(?!=)([^;{{}}]*);"));
+    let mut rest: Vec<char> = body.to_vec();
+    for m in declared.find_all(body) {
+        rest[m[0].unwrap()..m[1].unwrap()].fill(' ');
+    }
+    let mut same = true;
+    let mut before = false;
+    for m in written.find_all(body) {
+        same &= squeeze(&body[m[2].unwrap()..m[3].unwrap()]) == value;
+        let depth: i64 = body[..m[0].unwrap()].iter().map(|&c| i64::from(c == '{') - i64::from(c == '}')).sum();
+        before |= depth == 1 && m[0].unwrap() < at && same;
+        rest[m[0].unwrap()..m[2].unwrap()].fill(' ');
+    }
+    let read = re(&format!(r"(?<![\w.>]){var}\b")).search(&rest, 0).is_some();
+    !read || same && constant && before
+}
+
 /// `variants(source, name)`: `[(family, new_source)]` without duplicates, at most `LIMIT`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
@@ -50,6 +77,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let inside = slice(clean, opening, stop);
         let esc: String = escape(var).iter().collect();
         if re(&format!(r"\b{esc}\b")).search(inside, 0).is_some() || re(r"\bcontinue\b").search(inside, 0).is_none() {
+            continue;
+        }
+        // the `continue` path no longer sets it, so nothing may read a value that depends on whether it was set
+        let body = slice(clean, part.opening, part.end);
+        let rhs = group(clean, &hit, 2);
+        if re(IDENT).find_all(rhs).iter().any(|x| {
+            let word: String = escape(group(rhs, x, 0)).iter().collect();
+            re(&format!(r"\b{word}\b")).search(inside, 0).is_some()
+        }) || !only_ever(body, &esc, rhs, hs - part.opening)
+        {
             continue;
         }
         let tail = slice(clean, 0, hs);
@@ -123,6 +160,12 @@ mod tests {
         let sunk = "void f(s32 k) {\n    s32 found;\n    {\n        found = 0;\n        if (g(k)) { continue; }\n    }\n}\n";
         assert_eq!(variants(&cs(sunk), &cs("f")).len(), 1);
         assert!(variants(&cs(&sunk.replace("    s32 found;\n", "")), &cs("f")).is_empty());
+        // read after the loop, the `continue` path would leave it unset; with the same constant from before, it can't
+        let read = sunk.replace("    }\n}\n", "    }\n    h(found);\n}\n");
+        assert!(variants(&cs(&read), &cs("f")).is_empty());
+        let initialised = read.replace("    s32 found;\n", "    s32 found;\n    found = 0;\n");
+        assert_eq!(variants(&cs(&initialised), &cs("f")).len(), 1);
+        assert!(variants(&cs(&initialised.replacen("found = 0;", "found = 1;", 1)), &cs("f")).is_empty());
         assert!(variants(&cs(&source.replace("flags & 0x1000", "val & 0x1000")), &cs("f")).is_empty());
     }
 }

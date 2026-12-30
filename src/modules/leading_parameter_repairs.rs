@@ -200,6 +200,19 @@ fn leading_registers_reach_the_call(asm: &[char], missing: usize) -> bool {
 
 /// No call mentions a parameter (`f(0x808080)` in each arm of an `if`): the missing leading ones are what every call of
 /// the one callee takes first, where the target hands them over untouched.
+/// Whether the target reaches its first call (or its end) without writing `$a0..$a{missing-1}`, the delay slot included.
+fn leaves_registers(asm: &[char], missing: usize) -> bool {
+    let ops = ops_of(asm);
+    let call = ops.iter().position(|(op, _)| op == "jal" || op == "jalr");
+    ops.iter().take(call.map_or(ops.len(), |at| at + 2)).all(|(op, args)| {
+        let reads_first = matches!(op.as_str(), "sb" | "sh" | "sw" | "sd" | "swl" | "swr" | "jr" | "jal" | "jalr") || op.starts_with('b');
+        // `andi $a2, $a2, 0xFFFF` narrows the argument it was given
+        let mut parts = args.split(',');
+        let (into, from) = (parts.next(), parts.next());
+        reads_first || op == "andi" && into == from || (0..missing).all(|i| into != Some(format!("$a{i}").as_str()))
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn passed_through_to_every_call(source: &[char], clean: &[char], name: &[char], po: usize, pc: usize, opening: usize, end: usize, names: &[String], missing: usize, asm: &[char]) -> Option<Text> {
     if !leading_registers_reach_the_call(asm, missing) {
@@ -310,6 +323,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
         });
     };
     let callee = tx(&callee);
+    // the added parameters arrive in `$a0..`: a target that writes one before the call passes something else there
+    if !leaves_registers(asm, missing) {
+        return Ok(vec![]);
+    }
     let types = stack_types(asm)?;
     let mut new_params: Vec<String> = (0..missing).map(|i| format!("s32 arg{i}")).collect();
     let mut new_args: Vec<String> = (0..missing).map(|i| format!("arg{i}")).collect();
@@ -334,7 +351,9 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Vec<(String, 
             new_args.push(tx(&strip_cast(arg)));
         } else {
             let mre = re(&format!(r"\(?\s*{nm}\s*&\s*(0xFFFF|0xFF)\s*\)?"));
-            if let Some(m) = fm(&format!(r"\(?\s*{nm}\s*&\s*(0xFFFF|0xFF)\s*\)?"), arg) {
+            // narrowing the parameter changes what every other use of it reads
+            let alone = re(&format!(r"\b{nm}\b")).find_all(body).len() == 1;
+            if let Some(m) = fm(&format!(r"\(?\s*{nm}\s*&\s*(0xFFFF|0xFF)\s*\)?"), arg).filter(|_| alone) {
                 let _ = &mre;
                 let full = tx(grp(arg, &m, 1).unwrap()) == "0xFFFF";
                 new_params.push(format!("{}{nm}", if full { "u16 " } else { "u8 " }));
@@ -403,5 +422,12 @@ mod tests {
         assert!(run(source, &ASM.replace("jal g", "jal h\njal g")).is_empty());
         // another callee: which one takes it is not known
         assert!(run(&source.replace("g(4)", "h(4)"), ASM).is_empty());
+    }
+
+    #[test]
+    fn a_target_that_writes_a0_takes_no_leading_parameter() {
+        let source = "void g(s32);\n\nvoid f(s32 arg1) {\n    g(arg1);\n}\n";
+        assert_eq!(run(source, ASM).len(), 1);
+        assert!(run(source, &ASM.replace("jal g\nnop", "jal g\nmove $a0, $a1")).is_empty());
     }
 }
