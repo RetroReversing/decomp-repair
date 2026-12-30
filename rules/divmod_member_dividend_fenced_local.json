@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "divmod_member_dividend_fenced_local",
+  "families": [
+    "divmod_member_dividend_fenced_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<q>@IDENT@)\\s*=\\s*(?P<a>(?P<b>@IDENT@)->(?P<m>@IDENT@))[ \\t]*/[ \\t]*(?P<d>(?:\\([ \\t]*s32[ \\t]*\\)[ \\t]*)?@IDENT@(?:->|\\.)@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<r>@IDENT@)\\s*=\\s*(?P=a)[ \\t]*%[ \\t]*(?P<d2>(?:\\([ \\t]*s32[ \\t]*\\)[ \\t]*)?@IDENT@(?:->|\\.)@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{q}[ \\t]*[;=]"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{r}[ \\t]*[;=]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "b",
+              "r"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "m",
+            "type": "(?P<mt>s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), \\w+\\(\\$\\w+\\)\\nl(?:hu|bu|h|b|w) (?P<y>\\$\\w+), \\w+\\(\\$\\w+\\)\\ndivu? \\$zero, (?P=x), (?P=y)$"
+        }
+      ],
+      "declare": "{type_of:mt} __dividend_{q};",
+      "replace": "{lead}do {\n{lead}    __dividend_{q} = {a};\n{lead}} while (0);\n{lead}{q} = __dividend_{q} / {d};\n{lead}{r} = __dividend_{q} % {d2};"
+    }
+  ],
+  "children": {
+    "all": "divmod_member_dividend_fenced_local",
+    "each": {
+      "family": "divmod_member_dividend_fenced_local",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  },
+  "description": "Quotient and remainder of one 32-bit member, loaded before the divisor in the target: the member is read once into a local of its type behind a fence. Both results are locals, so nothing changes the member between."
+}

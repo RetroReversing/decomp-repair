@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "first_call_result_copied_after_second",
+  "families": [
+    "first_call_result_copied_after_second"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<f>@IDENT@)(?P<fargs>@PARENS@)[ \\t]*;[ \\t]*\\n(?P<second>[ \\t]*(?:(?P<w>@IDENT@)\\s*=\\s*)?(?P<g>@IDENT@)(?P<gargs>@PARENS@)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?P<type>(?:unsigned )?\\w+(?: \\*+)?)"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{v}[ \\t]*[;=]"
+          }
+        },
+        {
+          "asm_matches": "^jal {f}\\n[^\\n]*\\n(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?jal {g}\\n(?:addu \\$s[0-7], \\$v0, \\$zero|or \\$s[0-7], \\$v0, \\$zero|move \\$s[0-7], \\$v0)$"
+        },
+        {
+          "group_lacks": {
+            "group": "gargs",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "w"
+            ]
+          }
+        }
+      ],
+      "declare": "{type_of:type} __first_{v};",
+      "replace": "{lead}__first_{v} = {f}{fargs};\n{second}\n{lead}{v} = __first_{v};"
+    }
+  ],
+  "children": {
+    "all": "first_call_result_copied_after_second",
+    "each": {
+      "family": "first_call_result_copied_after_second",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  },
+  "description": "Two calls in a row whose first result lives on in a saved register: the target copies it in the second call's delay slot, so it is kept in a local of its own and copied after the second call. Guarded by that copy in the target; the local's address is never taken and the second call's arguments do not name it."
+}

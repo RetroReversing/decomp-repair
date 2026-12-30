@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "repeated_call_cast_to_void_in_one_arm",
+  "families": [
+    "repeated_call_cast_to_void_in_one_arm"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:do[ \\t]*\\{\\s*)?(?P<f>@IDENT@)(?P<a>\\([^;\\n]*\\));(?:\\s*\\}[ \\t]*while[ \\t]*\\([ \\t]*0[ \\t]*\\);)?(?=[\\s\\S]*?\\n[ \\t]*(?P=f)(?P=a);)",
+      "where": [
+        {
+          "asm_matches": "^jal {f}\\n[\\s\\S]*^jal {f}$"
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){f}{a};"
+          }
+        }
+      ],
+      "replace": "{lead}((void (*)()){f}){a};"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "(?P<all>(?<![\\w.>])(?!void\\b(?![ \\t]*\\*))\\w+(?:[ \\t]*\\*+[ \\t]*|[ \\t]+)@SAME:f@[ \\t]*\\((?![^;()]*\\b(?:[us](?:8|16)|f32|f64|float|double|char|short)\\b(?![ \\t]*\\*))[^;()]*\\)[ \\t]*;)",
+      "replace": "{all}"
+    }
+  ],
+  "children": {
+    "all": "repeated_call_cast_to_void_in_one_arm"
+  },
+  "description": "Two identical call statements the target keeps apart (two jal): the first is called through a void function pointer, so jump2 does not merge them. Only for a callee whose prototype takes no narrow or float parameter."
+}

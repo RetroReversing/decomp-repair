@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "dropped_frame_copy_of_constant_triple",
+  "families": [
+    "dropped_frame_copy_of_constant_triple"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<first>[ \\t]+[A-Za-z_][^;{}()=\\n]*;[ \\t]*)$",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<b>\\$\\w+), \\$\\w+, %lo\\((?P<name>[A-Za-z_]\\w*)\\)\\nlw (?P<x>\\$\\w+), (?:0x)?0\\((?P=b)\\)\\nlw (?P<y>\\$\\w+), (?:0x)?4\\((?P=b)\\)\\nlw (?P<z>\\$\\w+), (?:0x)?8\\((?P=b)\\)\\nsw (?P=x), 0x10\\(\\$sp\\)\\nsw (?P=y), 0x14\\(\\$sp\\)\\nsw (?P=z), 0x18\\(\\$sp\\)$",
+          "unnamed_in_body": "name"
+        },
+        {
+          "body_before": {
+            "lacks": ";"
+          }
+        }
+      ],
+      "replace": "    __FrameCopy3 __frame_copy = *(__FrameCopy3 *) &{asm:name};\n{first}"
+    }
+  ],
+  "children": {
+    "all": "dropped_frame_copy_of_constant_triple",
+    "each": {
+      "family": "dropped_frame_copy_of_constant_triple",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  },
+  "prepend_unless_declared": {
+    "pattern": "__FrameCopy3;",
+    "text": "typedef struct { s32 w[3]; } __FrameCopy3;\n"
+  },
+  "description": "The target copies three words of a symbol to 0x10($sp) and the C never names the symbol (m2c drops a struct copy nothing reads): the copy is written back as a local declared first. It only reads the symbol into a local nobody reads."
+}

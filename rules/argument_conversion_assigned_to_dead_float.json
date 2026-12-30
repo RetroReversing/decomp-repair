@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "argument_conversion_assigned_to_dead_float",
+  "families": [
+    "argument_conversion_assigned_to_dead_float"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<head>[^;{}\\n]*?(?<![\\w.>])(?!if\\b|while\\b|switch\\b|for\\b|return\\b)@IDENT@[ \\t]*\\()[ \\t]*\\(s32\\)[ \\t]*\\(f32\\)[ \\t]*(?=\\([^;{}]*?(?<![\\w.>&])(?P<v>@IDENT@)[ \\t]*[*/+-][^>=])(?P<expr>@PARENS@)(?P<rest>(?:[ \\t]*,[^;{}]*)?\\)[ \\t]*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:unsigned[ \\t]+)?\\w+[ \\t*]+{v}[ \\t]*[;=]"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!&)&[ \\t]*{v}\\b"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "v"
+        },
+        {
+          "asm_matches": "^cvt\\.s\\.d (?P<r>\\$fs\\d+), \\$f\\w+\\ntrunc\\.w\\.s \\$f\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{lead}{v} = (f32) {expr};\n{lead}{head}(s32) {v}{rest}"
+    }
+  ],
+  "children": {
+    "all": "argument_conversion_assigned_to_dead_float",
+    "each": {
+      "family": "argument_conversion_assigned_to_dead_float",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  },
+  "description": "A float conversion inside a call's first argument that the target makes into a saved float register: assigned to the dead f32 local the expression reads, then passed. The local is not read again and the other arguments do not name it."
+}
