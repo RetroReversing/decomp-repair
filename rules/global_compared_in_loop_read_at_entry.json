@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "global_compared_in_loop_read_at_entry",
+  "families": [
+    "global_compared_in_loop_read_at_entry"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "A global a loop compares that the target loads once, before the loop and before the first cursor load: read into a local initialised at the head of the function. Guarded by the target: that early load is the only one, nothing stores the symbol and there is no call.",
+  "sites": [
+    {
+      "match": "\\([ \\t]*(?:u32|s32)[ \\t]*\\)[ \\t]*(?P<g>D_[0-9A-Za-z_]+)(?![\\w\\[.(])(?![ \\t]*(?:[-+*/|^&]?=(?!=)|\\+\\+|--))",
+      "where": [
+        {
+          "inside_loop": true
+        },
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?P<t>s32|u32)"
+          }
+        },
+        {
+          "asm_matches": "(?<![\\s\\S])(?![\\s\\S]*\\bjal)(?![\\s\\S]*\\bs[bhw] \\$\\w+, %lo\\({g}\\))(?![\\s\\S]*%lo\\({g}\\)\\([\\s\\S]*\\nlw \\$\\w+, %lo\\({g}\\))[^.]*\\nlw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n[^.]*\\nlw \\$\\w+, %lo\\([^.]*\\n\\.L"
+        }
+      ],
+      "declare": "{type_of:t} __entry_{g} = {g};",
+      "replace": "(u32) __entry_{g}"
+    }
+  ],
+  "children": {
+    "all": "global_compared_in_loop_read_at_entry"
+  }
+}
