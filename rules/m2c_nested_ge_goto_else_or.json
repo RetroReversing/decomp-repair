@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_nested_ge_goto_else_or",
+  "description": "m2c's reading of a short-circuit `||` guard over a non-negative test and a lower-bound comparison (`if (x < 0 || y >= K) { E; } else { T; }`): `if (x >= 0) { if (y >= K) { goto block_N; } T; } else { block_N: E; }`. Rewriting it back to `if (x < 0 || y >= K) { E; } else { T; }` restores the original branch polarity and block layout. Case: tarzan `func_80242F5C_code_80240000_122360` (371 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): leave-one-out from exact match `650 -> 0`.",
+  "families": [
+    "m2c_nested_ge_goto_else_or"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<a>[^;\\n{}]+?)[ \\t]*>=[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<b>[^;\\n{}]+?)[ \\t]*>=[ \\t]*(?P<k>[^;\\n{}]+?)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*goto[ \\t]+(?P<L>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P<t>@BODY@)\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=L):[ \\t]*\\n(?P<e>@BODY@)\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "{L}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "e",
+            "word": "{L}"
+          }
+        }
+      ],
+      "replace": "{lead}if ({a:strip} < 0 || {b:strip} >= {k:strip}) {\n{e}\n{lead}} else {\n{t}\n{lead}}",
+      "must_vanish": [
+        "L"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_nested_ge_goto_else_or"
+  }
+}
