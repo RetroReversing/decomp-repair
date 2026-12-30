@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "m2c_nonneg_advance_else_loop_invert",
+  "description": "m2c's `if (v >= 0) { G = (T *) (p + 1); } else { ...; G = p; }` inverted to `if (v < 0) { ...; } else { p++; } G = p;` when the target uses a branch-likely `bgezl` with the pointer advance in its delay slot. Under KMC GCC 2.7.2 `-O2`, inverting the branch and hoisting the common store lets the compiler emit `bgezl` with `addiu $p, $p, 4` in the delay slot instead of `bltz` with an extra jump. Case: tarzan `func_8015FACC_code_8015FACC` (82 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): raw draft `3555 -> 2735` (-820 pts), draft+switch `2150 -> 1685` (-465 pts), typed switch `465 -> 0`.",
+  "families": [
+    "m2c_nonneg_advance_else_loop_invert"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "bgezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<v>@IDENT@)[ \\t]*>=[ \\t]*0[ \\t]*\\)[ \\t]*\\{\\s*(?P<lhs>M2C_FIELD\\([^;\\n=]+\\)|@IDENT@(?:->@IDENT@)?)[ \\t]*=[ \\t]*(?:\\([^()=;]+?\\)[ \\t]*)?(?:\\([ \\t]*)?(?P<p>@IDENT@)[ \\t]*\\+[ \\t]*1(?:[ \\t]*\\))?[ \\t]*;\\s*\\}\\s*else[ \\t]*\\{\\s*(?P<body>@BODY@)\\n[ \\t]*(?P=lhs)[ \\t]*=[ \\t]*(?P=p)[ \\t]*;\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "^bgezl\\s+"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "lhs",
+            "word": "{p}"
+          }
+        }
+      ],
+      "replace": "{ind}if ({v} < 0) {\n{ind}    {body:strip}\n{ind}} else {\n{ind}    {p}++;\n{ind}}\n{ind}{lhs} = {p};"
+    }
+  ],
+  "children": {
+    "all": "m2c_nonneg_advance_else_loop_invert"
+  }
+}

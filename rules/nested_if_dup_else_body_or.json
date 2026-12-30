@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "nested_if_dup_else_body_or",
+  "description": "Collapse a duplicated `if`/`else` body guarded by a call-result local (`g = CALL; if (g != 0) { if (COND) { BODY } } else { BODY }`) into a short-circuit `||` guard (`if (CALL == 0 || COND) { BODY }`). One site per body length (1 to 4 lines), matched line by line. On KMC GCC 2.7.2 (-O2), the duplicated-body spelling keeps an extra temporary and alters saved-register allocation priority between two live pointers (`$s2`/`$s3`). Case: tarzan `func_802460DC_code_80240000_D9890` (203 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `100 -> 0`.",
+  "families": [
+    "nested_if_dup_else_body_or",
+    "nested_if_dup_else_body_or_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([^;\\n{}]*\\))[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P=g)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<d>[^;\\n{}]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<l0>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n?[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=l0)[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        { "group_lacks": { "group": "d", "word": "{g}" } },
+        { "group_lacks": { "group": "l0", "word": "{g}" } }
+      ],
+      "replace": "{l}if ({call:strip} == 0 || {d:strip}) {\n{l}    {l0}\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([^;\\n{}]*\\))[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P=g)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<d>[^;\\n{}]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<l0>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*(?P<l1>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n?[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=l0)[ \\t]*\\n[ \\t]*(?P=l1)[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        { "group_lacks": { "group": "d", "word": "{g}" } },
+        { "group_lacks": { "group": "l0", "word": "{g}" } },
+        { "group_lacks": { "group": "l1", "word": "{g}" } }
+      ],
+      "replace": "{l}if ({call:strip} == 0 || {d:strip}) {\n{l}    {l0}\n{l}    {l1}\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([^;\\n{}]*\\))[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P=g)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<d>[^;\\n{}]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<l0>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*(?P<l1>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*(?P<l2>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n?[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=l0)[ \\t]*\\n[ \\t]*(?P=l1)[ \\t]*\\n[ \\t]*(?P=l2)[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        { "group_lacks": { "group": "d", "word": "{g}" } },
+        { "group_lacks": { "group": "l0", "word": "{g}" } },
+        { "group_lacks": { "group": "l1", "word": "{g}" } },
+        { "group_lacks": { "group": "l2", "word": "{g}" } }
+      ],
+      "replace": "{l}if ({call:strip} == 0 || {d:strip}) {\n{l}    {l0}\n{l}    {l1}\n{l}    {l2}\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<g>@IDENT@)[ \\t]*=[ \\t]*(?P<call>@IDENT@\\([^;\\n{}]*\\))[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P=g)[ \\t]*!=[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<d>[^;\\n{}]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<l0>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*(?P<l1>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*(?P<l2>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*(?P<l3>[^\\s{}][^\\n]*)[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n?[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=l0)[ \\t]*\\n[ \\t]*(?P=l1)[ \\t]*\\n[ \\t]*(?P=l2)[ \\t]*\\n[ \\t]*(?P=l3)[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        { "group_lacks": { "group": "d", "word": "{g}" } },
+        { "group_lacks": { "group": "l0", "word": "{g}" } },
+        { "group_lacks": { "group": "l1", "word": "{g}" } },
+        { "group_lacks": { "group": "l2", "word": "{g}" } },
+        { "group_lacks": { "group": "l3", "word": "{g}" } }
+      ],
+      "replace": "{l}if ({call:strip} == 0 || {d:strip}) {\n{l}    {l0}\n{l}    {l1}\n{l}    {l2}\n{l}    {l3}\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "nested_if_dup_else_body_or",
+    "each": {
+      "family": "nested_if_dup_else_body_or_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

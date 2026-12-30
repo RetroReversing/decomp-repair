@@ -33,7 +33,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     needs: &["source", "name", "asm"],
     order: 97,
     lanes: &["draft", "beam", "local"],
-    archs: &[],
+    archs: &["mips"],
     directives: false,
     sdk: false,
 };
@@ -397,6 +397,22 @@ fn literal_edits(src: &str, body: &str, open: usize, proto: &ProtoDecl, asm: &st
 /// Try to inline an immediately preceding single-use store `lval = rhs;` into the call statement
 /// in `src` (already rewritten to drop the bitcast), when `lval` is never referenced again after
 /// the call statement in the remainder of the function body.
+/// Whether `lval` appears only where it is stored and passed: a scalar with its declaration and those two, or an
+/// element with a constant index of an array nothing else reaches another way (every mention is `base[K]`).
+fn read_only_here(body: &str, lval: &str, base: &str) -> bool {
+    let all = words(body, base);
+    if lval == base {
+        return all.len() == 3;
+    }
+    body.matches(lval).count() == 2
+        && all.iter().all(|&at| {
+            body[at + base.len()..]
+                .strip_prefix('[')
+                .and_then(|rest| rest.split_once(']'))
+                .is_some_and(|(index, _)| !index.is_empty() && index.chars().all(|c| c.is_ascii_alphanumeric()) && index.starts_with(|c: char| c.is_ascii_digit()))
+        })
+}
+
 fn try_inline_preceding_stores(
     src: &str,
     callee: &str,
@@ -450,11 +466,10 @@ fn try_inline_preceding_stores(
         }
 
         // Verify `lval` is not referenced anywhere after line `i` in the function body.
-        let rest_of_body: String = new_lines[i + 1..]
-            .iter()
-            .filter_map(|opt| opt.as_deref())
-            .collect();
-        if rest_of_body.contains(lval) {
+        // the store goes, so nothing else may read it, and it may not be the one statement of an `if` without braces
+        let base = lval.split('[').next().unwrap_or("").trim();
+        let above = new_lines[..i - 1].iter().rev().filter_map(|l| l.as_deref()).map(str::trim).find(|l| !l.is_empty());
+        if !read_only_here(body, lval, base) || !above.is_some_and(|l| l.ends_with([';', '{', '}'])) {
             continue;
         }
 
@@ -530,6 +545,11 @@ pub fn variants(source: &[char], name: &[char], asm: &str) -> Vec<(String, Vec<c
 
         for (k, param_opt) in proto.params.iter().enumerate() {
             let Some(pp) = param_opt else { continue };
+            // o32 passes a float in an integer register only behind a pointer or integer first parameter: the first
+            // one, or one behind a float, would arrive somewhere the callee doesn't look
+            if k == 0 || !(proto.params.first().is_some_and(Option::is_some) || proto.first.contains('*')) {
+                continue;
+            }
             let mut replacements: Vec<(usize, usize, String)> = Vec::new();
             let mut float_ty: Option<&'static str> = None;
             let mut all_match = true;
@@ -657,6 +677,16 @@ void func_802B3AC0(u8 *arg0) {
         // Second child: prototype retyped and bitcasts dropped without inlining.
         assert!(res[1].contains("void mtxRotateAxis(f32 *, f32, s32);"), "{}", res[1]);
         assert!(res[1].contains("mtxRotateAxis(mtx, sp28[0], 0x78);"), "{}", res[1]);
+    }
+
+    #[test]
+    fn a_float_goes_in_a_float_register_only_behind_an_integer_and_keeps_a_store_read_elsewhere() {
+        let src = "void g(f32 *, s32);\nvoid f(void) {\n    f32 x[2];\n    x[0] = 1.0f;\n    g(0, *(s32 *)&x[0]);\n    h(x);\n}\n";
+        let res = run(src, "f");
+        assert_eq!(res.len(), 1, "{res:?}");
+        assert!(res[0].contains("x[0] = 1.0f;"), "{}", res[0]);
+        assert!(run(&src.replace("void g(f32 *, s32);", "void g(s32);").replace("g(0, ", "g("), "f").is_empty());
+        assert!(run(&src.replace("void g(f32 *, s32);", "void g(f32, s32);"), "f").is_empty());
     }
 
     #[test]

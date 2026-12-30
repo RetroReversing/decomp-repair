@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "gcc_non_plus_pointer_store_reload",
+  "description": "A store through a global pointer at a nonzero offset (`*(T *)((s8 *)G + off) = v;` or `M2C_FIELD(G, T *, off) = v;`) followed by a branch where the target reloads G after storing (`lw $r, %lo(G)($r); ...; sw $a, off($r); ...; lw $r2, %lo(G)($r2)`): stage the offset pointer via `{ s8 *__np_p = (s8 *)G; __np_p += off; *(T *)__np_p = v; }`. In GCC 2.7.2 cse.c (note_mem_written, lines 7571-7575), a store whose address is `PLUS` or marked `MEM_IN_STRUCT_P` only sets `writes->nonscalar = 1`, leaving scalar global loads like `G` cached in the CSE hash table. Splitting the address computation into a local pointer step emits `(mem:SI (reg))` (neither `PLUS` nor `MEM_IN_STRUCT_P`), setting `writes->all = 1` so CSE reloads `G` after the store without adding `volatile` (which blocks delay-slot fills in reorg.c) and without wrapping `G` in a struct (which blocks sched.c hoisting in other branches). Case: Tarzan `func_80241C90_code_80240000_E1400` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 135 instructions): 510 -> 320 on the raw offset draft and 250 -> 60 on the typed base (and 210 -> 50 when the local pointer is reused in the branch).",
+  "families": [
+    "gcc_non_plus_pointer_store_reload",
+    "gcc_non_plus_pointer_store_reload_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\s*\\(\\s*(?P<type>(?:s|u)(?:32|16)|int|unsigned\\s+int|short|unsigned\\s+short)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*(?:s8|u8|char|signed\\s+char|unsigned\\s+char)\\s*\\*\\s*\\)\\s*(?P<g>@IDENT@)\\s*\\+\\s*(?P<off>0x[0-9a-fA-F]+|[1-9][0-9]*)\\s*\\)\\s*=\\s*(?P<rhs>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]*?^s[wh] \\$\\w+, {off}\\((?P=r)\\)\\n[\\s\\S]*?^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{ s8 *__np_p = (s8 *){g}; __np_p += {off}; *({type} *)__np_p = {rhs:strip}; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)M2C_FIELD\\(\\s*(?P<g>@IDENT@)\\s*,\\s*(?P<type>(?:s|u)(?:32|16)|int|unsigned\\s+int|short|unsigned\\s+short)\\s*\\*\\s*,\\s*(?P<off>0x[0-9a-fA-F]+|[1-9][0-9]*)\\s*\\)\\s*=\\s*(?P<rhs>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lw (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)\\n[\\s\\S]*?^s[wh] \\$\\w+, {off}\\((?P=r)\\)\\n[\\s\\S]*?^lw \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$"
+        }
+      ],
+      "replace": "{lead}{ s8 *__np_p = (s8 *){g}; __np_p += {off}; *({type} *)__np_p = {rhs:strip}; }"
+    }
+  ],
+  "children": {
+    "all": "gcc_non_plus_pointer_store_reload",
+    "each": {
+      "family": "gcc_non_plus_pointer_store_reload_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "div_3072_as_shr6_div48",
+  "description": "Splits a signed integer division by 3072 (`expr / 3072` or `0xC00`) into `((expr) >> 6) / 48` when the target MIPS assembly shifts the dividend right by 6 before multiplying by the magic constant `0x2AAAAAAB` and shifting `hi` right by 3. GCC 2.7.2 KMC compiles `x / 3072` directly to `mult 0x2AAAAAAB; sra hi, 9` without the `sra 6`, whereas `(x >> 6) / 48` matches the target sequence. Verified on tarzan `func_802417C0_code_80240000_E1400` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2425 -> 1815 (-610) alone, and 2425 -> 0 together with base-pointer fix, `MEM_IN_STRUCT_P` store grouping, and local pointer reuse for `D_800DD21C`.",
+  "families": [
+    "div_3072_as_shr6_div48"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    },
+    {
+      "asm_has": [
+        "mult"
+      ]
+    },
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lhs>[^;={}\\n]+?=[ \\t]*)(?P<expr>(?:@IDENT@\\([^;={}\\n]*\\)|@IDENT@))[ \\t]*/[ \\t]*(?:3072|0[xX]0*[cC]00)(?![0-9A-Fa-fUuLl])",
+      "where": [
+        {
+          "asm_matches": "0x2[aA][aA][aA][\\s\\S]*?sra\\s+\\$\\w+,\\s*\\$\\w+,\\s*6\\s*\\n\\s*mult\\s+\\$\\w+,\\s*\\$\\w+[\\s\\S]*?mfhi\\s+\\$\\w+\\s*\\n\\s*sra\\s+\\$\\w+,\\s*\\$\\w+,\\s*3\\b"
+        }
+      ],
+      "replace": "{lhs}({expr:strip} >> 6) / 48"
+    }
+  ],
+  "children": {
+    "all": "div_3072_as_shr6_div48"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "switch_post_store_into_cases",
-  "description": "A `switch`, with or without a `default:`, whose arms assign values to a local `v`, followed immediately by a single store `lhs = v;` (or with one intervening constant store `pre = K;` when the switch has a `default:` arm) where `v` is never read again: push the store(s) directly into every case assignment and drop `v`. Under GCC 2.7.2 KMC -O2, writing `v = const;` in every case lets jump-table optimization merge two cases with the same constant and shifts the default branch target; sinking the store(s) keeps separate case blocks, matches the jump table, and allocates registers cleanly. Case: tarzan `func_80162728` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 61 instructions): 395 -> 0. With a `default:` arm: libjpeg's jpeg_calc_output_dimensions in an N64 game (same compiler and flags, 196 instructions): 550 -> 0. With one intervening constant store: tarzan `func_8024188C_code_80240000_122360` (132 insns): 2065 -> 410 (then 0 with `switch_subject_halfword_local_widen_s32`). Also fixes double-brace escaping (`{{{body}}}` -> `{lbrace}{body}{rbrace}`).",
+  "description": "A `switch`, with or without a `default:`, whose arms assign values to a local `v`, followed immediately by a single store `lhs = v;` (or with one intervening constant store `pre = K;` when the switch has a `default:` arm) where `v` is never read again: push the store(s) directly into every case assignment and drop `v`. When 1-3 member constant stores follow `{var} = {val};` directly before `break;`, sink the store(s) past them so they sit right before `break;` (allowing GCC's cross-jump pass to merge the shared store tail); otherwise replace in place. Under GCC 2.7.2 KMC -O2, writing `v = const;` in every case lets jump-table optimization merge two cases with the same constant and shifts the default branch target; sinking the store(s) right before `break;` keeps separate case blocks, merges the tail store, matches the jump table, and allocates registers cleanly. Case: tarzan `func_80162728` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 61 instructions): 395 -> 0. With a `default:` arm: libjpeg's jpeg_calc_output_dimensions in an N64 game (same compiler and flags, 196 instructions): 550 -> 0. With one intervening constant store: tarzan `func_8024188C_code_80240000_122360` (132 insns): 2065 -> 410 (then 0 with `switch_subject_halfword_local_widen_s32`). With a trailing member constant store in `case 1` before `break;`: tarzan `func_80242CF8_code_80240000_122360` (153 insns): old in-place rule 1730 -> 250 (one extra `sw $v0, 0x50($s1)` in `case 1`), extended rule 1730 -> 0. Also fixes double-brace escaping (`{{{body}}}` -> `{lbrace}{body}{rbrace}`).",
   "families": [
     "switch_post_store_into_cases"
   ],
@@ -26,6 +26,13 @@
       "substitute": [
         {
           "group": "body",
+          "optional": true,
+          "match": "(?m)^(?P<alead>[ \\t]*){var}\\s*=\\s*(?P<val>[^;{}]+?)\\s*;[ \\t]*\\n(?P<mid>[ \\t]*[^;={}\\n]*(?:->|\\.|\\bM2C_FIELD\\b)[^;={}\\n]*[ \\t]*=[ \\t]*(?:0x[0-9A-Fa-f]+|-?\\d+|NULL)[ \\t]*;[ \\t]*\\n(?:[ \\t]*[^;={}\\n]*(?:->|\\.|\\bM2C_FIELD\\b)[^;={}\\n]*[ \\t]*=[ \\t]*(?:0x[0-9A-Fa-f]+|-?\\d+|NULL)[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*[^;={}\\n]*(?:->|\\.|\\bM2C_FIELD\\b)[^;={}\\n]*[ \\t]*=[ \\t]*(?:0x[0-9A-Fa-f]+|-?\\d+|NULL)[ \\t]*;[ \\t]*\\n)?)(?P<blead>[ \\t]*)break;",
+          "replace": "{mid}{alead}{lhs:strip} = {val:strip};\n{blead}break;"
+        },
+        {
+          "group": "body",
+          "optional": true,
           "match": "(?m)^(?P<alead>[ \\t]*){var}\\s*=\\s*(?P<val>[^;{}]+?)\\s*;",
           "replace": "{alead}{lhs:strip} = {val:strip};"
         }
@@ -54,6 +61,13 @@
       "substitute": [
         {
           "group": "body",
+          "optional": true,
+          "match": "(?m)^(?P<alead>[ \\t]*){var}\\s*=\\s*(?P<val>[^;{}]+?)\\s*;[ \\t]*\\n(?P<mid>[ \\t]*[^;={}\\n]*(?:->|\\.|\\bM2C_FIELD\\b)[^;={}\\n]*[ \\t]*=[ \\t]*(?:0x[0-9A-Fa-f]+|-?\\d+|NULL)[ \\t]*;[ \\t]*\\n(?:[ \\t]*[^;={}\\n]*(?:->|\\.|\\bM2C_FIELD\\b)[^;={}\\n]*[ \\t]*=[ \\t]*(?:0x[0-9A-Fa-f]+|-?\\d+|NULL)[ \\t]*;[ \\t]*\\n)?(?:[ \\t]*[^;={}\\n]*(?:->|\\.|\\bM2C_FIELD\\b)[^;={}\\n]*[ \\t]*=[ \\t]*(?:0x[0-9A-Fa-f]+|-?\\d+|NULL)[ \\t]*;[ \\t]*\\n)?)(?P<blead>[ \\t]*)break;",
+          "replace": "{mid}{alead}{pre:strip}\n{alead}{lhs:strip} = {val:strip};\n{blead}break;"
+        },
+        {
+          "group": "body",
+          "optional": true,
           "match": "(?m)^(?P<alead>[ \\t]*){var}\\s*=\\s*(?P<val>[^;{}]+?)\\s*;",
           "replace": "{alead}{pre:strip}\n{alead}{lhs:strip} = {val:strip};"
         }

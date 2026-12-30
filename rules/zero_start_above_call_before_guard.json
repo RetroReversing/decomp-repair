@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "zero_start_above_call_before_guard",
+  "description": "A local set to zero as the first statement of a guarded block (`f(); if (p != 0) { done = 0; do { .. } while (done == 0); }`), where the target clears its saved register before the call: `done = 0; f(); if (p != 0) { .. }`. The local has no earlier value, its address is not taken before the block, the call and the condition do not name it, and no loop or label stands before it, so nothing can read the earlier zero. KMC GCC 2.7.2 -O2: 100 -> 0.",
+  "families": ["zero_start_above_call_before_guard"],
+  "archs": ["mips"],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<g>(?P<i>[ \\t]*)(?!(?:if|while|for|switch|else|return|sizeof)\\b)@IDENT@[ \\t]*\\([^;{}\\n]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\([^;{}\\n]*\\)[ \\t]*\\{[ \\t]*\\n)[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {"group_lacks": {"group": "g", "word": "{v}"}},
+        {"body_before": {"lacks": "\\b{v}\\b[ \\t]*(?:=(?!=)|\\+\\+|--|[-+*/%&|^]=|<<=|>>=)|&[ \\t(]*{v}\\b|\\b(?:for|while|do|goto|switch)\\b|^[ \\t]*[A-Za-z_]\\w*[ \\t]*:|(?:\\)|\\belse)[ \\t\\n]*\\Z"}},
+        {"body_through": {"has": "^[ \\t]*(?:(?:unsigned|signed)[ \\t]+)?(?:s32|u32|s16|u16|s8|u8|int|short|char)[ \\t]+{v}[ \\t]*;"}},
+        {"declared_type": {"group": "v", "kind": "integer"}},
+        {"asm_matches": "\\A(?:(?!\\njal )[\\s\\S])*\\n(?:jal \\w+\\n)?(?:addu|move) \\$s\\d, \\$zero(?:, \\$zero)?(?=\\n|$)"}
+      ],
+      "replace": "{i}{v} = 0;\n{g}"
+    }
+  ],
+  "children": {"all": "zero_start_above_call_before_guard"}
+}

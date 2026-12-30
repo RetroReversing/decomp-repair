@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "id": "nested_flag_and_if_else",
+  "description": "Rewrite a two-test 0/1 flag setup from a pre-zeroed or m2c-delayed nested `if` (`f = 0; if (A) { if (B) { f = 1; } }`, `f = 0; if (A && B) { f = 1; }`, or `if (A) { f = 0; if (B) { f = 1; } }`) into `if ((A) && (B)) { f = 1; } else { f = 0; }` when the MIPS target clears the flag register in the delay slots of both branches to a shared label and sets it to 1 before that label. On KMC GCC 2.7.2 (-O2), initializing `f = 0;` before the first call extends `f`'s live range across the calls, forcing it into a callee-saved register (e.g. `$s0`, +8 frame bytes); putting `f = 0;` in the `else` arm lets GCC keep `f` in `$a0` and fill both branch delay slots with `move $a0, $zero`. Case: tarzan `func_802460DC_code_80240000_D9890` (203 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `best.c` `1525 -> 1181` alone, pre-zeroed `&&` form `1058 -> 0`.",
+  "families": [
+    "nested_flag_and_if_else",
+    "nested_flag_and_if_else_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)if[ \\t]*\\((?P<a>[^;{}|\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<b>[^;{}|\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*1[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=l)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^(?:beqz|bnez|beq|bne) [^\\n]+(?P<to>\\.L\\w+)\\n(?:addu|or|move) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\n[^:]*?(?:beqz|bnez|beq|bne) [^\\n]+(?P=to)\\n(?:addu|or|move) (?P=r), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, (?:0x)?1\\n(?P=to):"
+        }
+      ],
+      "replace": "{l}if ({a:strip} && {b:strip}) {\n{l}    {v} = 1;\n{l}} else {\n{l}    {v} = 0;\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P<a>[^;{}|\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*if[ \\t]*\\((?P<b>[^;{}|\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*1[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?P=l)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^(?:beqz|bnez|beq|bne) [^\\n]+(?P<to>\\.L\\w+)\\n(?:addu|or|move) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\n[^:]*?(?:beqz|bnez|beq|bne) [^\\n]+(?P=to)\\n(?:addu|or|move) (?P=r), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, (?:0x)?1\\n(?P=to):"
+        }
+      ],
+      "replace": "{l}if ({a:strip} && {b:strip}) {\n{l}    {v} = 1;\n{l}} else {\n{l}    {v} = 0;\n{l}}"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P<c>[^;{}]+&&[^;{}]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*1[ \\t]*;[ \\t]*\\n(?P=l)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{v}"
+          }
+        },
+        {
+          "asm_matches": "^(?:beqz|bnez|beq|bne) [^\\n]+(?P<to>\\.L\\w+)\\n(?:addu|or|move) (?P<r>\\$\\w+), \\$zero(?:, \\$zero)?\\n[^:]*?(?:beqz|bnez|beq|bne) [^\\n]+(?P=to)\\n(?:addu|or|move) (?P=r), \\$zero(?:, \\$zero)?\\naddiu (?P=r), \\$zero, (?:0x)?1\\n(?P=to):"
+        }
+      ],
+      "replace": "{l}if ({c:strip}) {\n{l}    {v} = 1;\n{l}} else {\n{l}    {v} = 0;\n{l}}"
+    }
+  ],
+  "children": {
+    "all": "nested_flag_and_if_else",
+    "each": {
+      "family": "nested_flag_and_if_else_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

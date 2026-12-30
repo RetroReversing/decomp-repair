@@ -23,7 +23,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     needs: &["source", "name", "asm"],
     order: 175,
     lanes: &["draft", "beam", "local"],
-    archs: &[],
+    archs: &["mips"],
     directives: false,
     sdk: false,
 };
@@ -231,6 +231,12 @@ fn rewrite(source: &[char], part: &super::integer_repair_support::View, calls: &
     if params.len() != count {
         return None;
     }
+    // o32 passes a float in a float register only while every argument before it is a float too: the first one, or one
+    // behind another float, would arrive somewhere the callee doesn't look
+    let float = |p: &(usize, usize)| re(r"^\s*(?:f32|float|f64|double)\b[^*]*$").search(&clean[p.0..p.1], 0).is_some();
+    if indices.contains(&0) || float(&params[0]) {
+        return None;
+    }
     let mut edits: Vec<(usize, usize, String)> = vec![];
     for &index in indices {
         let (ps, pe) = params[index];
@@ -337,6 +343,12 @@ mod tests {
         assert!(variants(&src, &cs("f"), &cs("lui        $a2, 0x42B4\n")).is_empty());
         let after_float = cs(&src.iter().collect::<String>().replace("g(void *, float,", "g(float, float,"));
         assert!(variants(&after_float, &cs("f"), &asm).is_empty());
+    }
+
+    #[test]
+    fn the_first_argument_or_one_behind_a_float_stays_a_word() {
+        assert!(variants(&cs("void g(int);\nvoid f(void) {\n    g(0x44C00000);\n}\n"), &cs("f"), &cs("")).is_empty());
+        assert!(variants(&cs("void g(float, int);\nvoid f(void) {\n    g(1.0f, 0x44C00000);\n}\n"), &cs("f"), &cs("")).is_empty());
     }
 
     #[test]

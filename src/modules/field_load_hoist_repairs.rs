@@ -81,6 +81,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                 continue;
             }
             let be = st(base);
+            let field = st(group(reg, load, 3));
             if re(&format!(r"(?<![=!<>])\b{be}\s*=(?!=)")).search(&clean[opening..end], 0).is_some() {
                 continue;
             }
@@ -93,9 +94,37 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             }
             // Read before the test, the field is what it was at the read only if nothing runs between them, and the test
             // does not guard the pointer it is read through.
-            let between = st(slice(&clean, start + 2, at + l0)).replace("M2C_FIELD", "");
+            // A store to another field of the same record leaves this one as it was.
+            let between = st(slice(&clean, start + 2, at + l0));
+            let other = re(&format!(r"(?<![\w.>])M2C_FIELD\(\s*{be}\s*,\s*(?:void\s*\*\s*|[\w ]*?\*+\s*)\*?\s*,\s*(0x[0-9A-Fa-f]+|\d+)\s*\)\s*=(?!=)[^;{{}}]*;"));
+            let number = |t: &str| t.strip_prefix("0x").map_or_else(|| t.parse::<i64>().ok(), |h| i64::from_str_radix(h, 16).ok());
+            let mine = number(&field);
+            let chars = cs(&between);
+            let mut left: Vec<char> = chars.clone();
+            for m in other.find_all(&chars) {
+                let span = m[0].unwrap()..m[1].unwrap();
+                let apart = mine.zip(number(&st(&chars[m[2].unwrap()..m[3].unwrap()]))).is_some_and(|(a, b)| (a - b).abs() >= 8);
+                let text = st(&chars[span.clone()]);
+                if apart && !re(r"\b(?!M2C_FIELD\b)[A-Za-z_]\w*\s*\(").search(&cs(&text), 0).is_some() {
+                    left[span].fill(' ');
+                }
+            }
+            // and so does a local of this function's own taking a value
+            let own = re(r"(?<=[;{}])\s*([A-Za-z_]\w*)\s*=(?!=)[^;{}()]*(?:M2C_FIELD\([^()]*\))?[^;{}()]*;");
+            // declared in this function (a global's `extern` line is not)
+            let head = clean[..opening].iter().rposition(|&c| c == '(').unwrap_or(opening);
+            let mine_too = slice(&clean, head, end);
+            for m in own.find_all(&left.clone()) {
+                let name = st(&left[m[2].unwrap()..m[3].unwrap()]);
+                let declared = re(&format!(r"\b(?!return\b)[A-Za-z_]\w*[\s*]+{name}\s*[;,)=]"));
+                if cs(&name) != base && declared.search(mine_too, 0).is_some() {
+                    left[m[0].unwrap()..m[1].unwrap()].fill(' ');
+                }
+            }
+            let between = st(&left).replace("M2C_FIELD", "");
             let bare = re(&format!(r"(?<![\w.>]){be}\b(?!\s*(?:,|->|\[))"));
-            if between.contains(';') || between.contains('}') || bare.search(slice(&clean, cond_open, cond_end), 0).is_some()
+            // nor into or out of a loop, or past a label something jumps to
+            if between.contains(';') || between.contains('}') || re(r"\b(?:do|for|while|goto|switch)\b|[A-Za-z_]\w*\s*:(?!:)").search(&cs(&between), 0).is_some() || bare.search(slice(&clean, cond_open, cond_end), 0).is_some()
                 || re(&format!(r"\b(?!if\b|sizeof\b){I}\s*\(")).search(&cs(&between), 0).is_some()
             {
                 continue;
@@ -147,5 +176,11 @@ mod audit14_tests {
         assert_eq!(kids("a != NULL", ""), 0);
         assert_eq!(kids("D != 0", "g(a);\n        "), 0);
         assert_eq!(kids("next() != 0", ""), 0);
+        // a store to another field of the same record, or to a local, leaves the field as it was
+        assert_eq!(kids("D != 0", "M2C_FIELD(a, s32 *, 0x10) = 0;\n        "), 1);
+        assert_eq!(kids("D != 0", "M2C_FIELD(a, s32 *, 0x24) = 0;\n        "), 0);
+        assert_eq!(kids("D != 0", "M2C_FIELD(a, s32 *, 0x10) = g();\n        "), 0);
+        assert_eq!(kids("D != 0", "D_1 = 0;\n        "), 0);
+        assert_eq!(kids("D != 0", "x = 0;\n        do {\n        "), 0);
     }
 }
