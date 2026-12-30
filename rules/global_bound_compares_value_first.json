@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "global_bound_compares_value_first",
+  "description": "Tests of a chain that name an unrenamed global first (`D_X < v[0] && v[0] < D_Y && D_Z < v[2]`) all written with the value first (`v[0] > D_X`), in one child. A comparison is the same with its operands mirrored and neither side has an effect, so the program is unchanged. KMC GCC 2.7.2 loads the left operand first, and where the target loads the value before the bound every such test has to turn round together: one at a time each scores worse (a zone test: 1185 -> 385, then 0 with its flag returns).",
+  "archs": [
+    "mips"
+  ],
+  "families": [
+    "global_bound_compares_value_first"
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>(?:\\bif[ \\t]*\\(|&&|\\|\\|)[ \\t]*)(?P<g>\\bD_[0-9A-Fa-f]{8})[ \\t]*<(?![<=])[ \\t]*(?P<e>(?!D_)@IDENT@(?:\\[[0-9]+\\]|(?:->|\\.)@IDENT@)?)(?=[ \\t]*(?:&&|\\|\\|))",
+      "replace": "{pre}{e} > {g}"
+    },
+    {
+      "match": "(?P<pre2>(?:\\bif[ \\t]*\\(|&&|\\|\\|)[ \\t]*)(?P<g2>\\bD_[0-9A-Fa-f]{8})[ \\t]*>(?![>=])[ \\t]*(?P<e2>(?!D_)@IDENT@(?:\\[[0-9]+\\]|(?:->|\\.)@IDENT@)?)(?=[ \\t]*(?:&&|\\|\\|))",
+      "replace": "{pre2}{e2} < {g2}"
+    },
+    {
+      "match": "(?P<pre_end>(?:&&|\\|\\|)[ \\t]*)(?P<g_end>\\bD_[0-9A-Fa-f]{8})[ \\t]*<(?![<=])[ \\t]*(?P<e_end>(?!D_)@IDENT@(?:\\[[0-9]+\\]|(?:->|\\.)@IDENT@)?)(?=[ \\t]*\\))",
+      "replace": "{pre_end}{e_end} > {g_end}"
+    },
+    {
+      "match": "(?P<pre2_end>(?:&&|\\|\\|)[ \\t]*)(?P<g2_end>\\bD_[0-9A-Fa-f]{8})[ \\t]*>(?![>=])[ \\t]*(?P<e2_end>(?!D_)@IDENT@(?:\\[[0-9]+\\]|(?:->|\\.)@IDENT@)?)(?=[ \\t]*\\))",
+      "replace": "{pre2_end}{e2_end} < {g2_end}"
+    }
+  ],
+  "children": {
+    "all": "global_bound_compares_value_first"
+  }
+}

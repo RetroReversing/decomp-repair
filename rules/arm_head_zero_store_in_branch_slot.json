@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "arm_head_zero_store_in_branch_slot",
+  "description": "An `if` arm whose first statement stores zero through a pointer (`if (c) { *(s32 *)(p + 0x60) = 0; ..`), where the target has that store in the delay slot of an ordinary (not likely) branch, so it runs on both paths: written above the `if`, as a member of a one-off record so that KMC GCC knows it cannot alias the scalar the condition loads and may move it into the slot. Taken only when the listing has an `sw $zero` at that offset right after such a branch, and the condition is names and comparisons without `p` (no call, no dereference). The target's own behaviour: the store is unconditional there.",
+  "archs": [
+    "mips"
+  ],
+  "families": [
+    "arm_head_zero_store_in_branch_slot"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<c>[\\w \\t=!<>&|.\\-]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*\\*\\([ \\t]*(?P<t>s32|u32)[ \\t]*\\*\\)[ \\t]*\\((?P<o>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>0x[0-9A-F]+)\\)[ \\t]*=[ \\t]*0;[ \\t]*\\n",
+      "replace": "{lead}((struct { char pad[{k}]; {t} value; } *) ({o}))->value = 0;\n{lead}if ({c}) {\n",
+      "where": [
+        {
+          "asm_matches": "^(?:beq|bne|beqz|bnez|bgez|bgtz|blez|bltz) [^\\n]*\\nsw \\$zero, {k}\\("
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{o}"
+          }
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead2>[ \\t]*)if[ \\t]*\\((?P<c2>[\\w \\t=!<>&|.\\-]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P<o2>@IDENT@),[ \\t]*(?P<t2>s32|u32)[ \\t]*\\*,[ \\t]*(?P<k2>0x[0-9A-F]+)\\)[ \\t]*=[ \\t]*0;[ \\t]*\\n",
+      "replace": "{lead2}((struct { char pad[{k2}]; {t2} value; } *) ({o2}))->value = 0;\n{lead2}if ({c2}) {\n",
+      "where": [
+        {
+          "asm_matches": "^(?:beq|bne|beqz|bnez|bgez|bgtz|blez|bltz) [^\\n]*\\nsw \\$zero, {k2}\\("
+        },
+        {
+          "group_lacks": {
+            "group": "c2",
+            "word": "{o2}"
+          }
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "arm_head_zero_store_in_branch_slot"
+  }
+}
