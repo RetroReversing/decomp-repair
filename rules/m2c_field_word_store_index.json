@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "m2c_field_word_store_index",
+  "description": "Rewrites a 4-byte-aligned word store through m2c's byte-cast field macro, `M2C_FIELD(ptr, s32 *, 0xOFF) = expr;`, into word-pointer indexing `((s32 *)ptr)[0xOFF / 4] = expr;` when the target emits `sw $reg, 0xOFF($base)`. Under KMC GCC 2.7.2 -O2, the `(s8 *)` pointer arithmetic inside `M2C_FIELD` blocks `sched1` from hoisting unrelated global pointer loads across the store, whereas word-indexed `((s32 *)ptr)[k]` (or a typed struct member) allows hoisting. Companion to `m2c_field_sym_word_index` (which handles `&sym` reads). Case: Tarzan (N64) `func_80241994_code_80240000_E1400` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 890 -> 681 alone with split target globals and 890 -> 0 chained with `m2c_field_sym_word_index` on the unified target base.",
+  "families": [
+    "m2c_field_word_store_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)M2C_FIELD\\((?P<ptr>@IDENT@),\\s*(?P<ty>s32|u32)\\s*\\*,\\s*(?P<off>0[xX][0-9A-Fa-f]*[048Cc])\\)\\s*=(?!=)",
+      "where": [
+        {
+          "asm_matches": "(?i)\\bsw\\s+\\$\\w+,\\s*{off}\\("
+        }
+      ],
+      "replace": "{lead}(({ty} *){ptr})[{off} / 4] ="
+    }
+  ],
+  "children": {
+    "all": "m2c_field_word_store_index"
+  }
+}
