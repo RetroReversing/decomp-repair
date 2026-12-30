@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "square_complement_staged_in_dead_float",
+  "description": "`(1.0f - d * d)` in a statement that is `d`'s last read (an `f32` local, set again before anything reads it) computed into `d` on the line above: the difference takes the register the local already has, where the target keeps its dot product. The local holds the same single-precision value the expression did, and nothing reads the old one afterwards. Case: `top-gear-rally-2` `func_8009B848` (`gcc-2.7.2-kmc -O2`), 110 -> 0.",
+  "families": [
+    "square_complement_staged_in_dead_float"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 187,
+  "sites": [
+    {
+      "match": "(?<=[;{}])(?P<nl>\\s*\\n)(?P<i>[ \\t]+)(?=[^;{}]*?\\(\\s*(?:\\d+\\.\\d*|\\.\\d+)f?\\s*-\\s*(?P<d>[A-Za-z_]\\w*)\\s*\\*\\s*(?P=d)\\s*\\))(?!(?:if|for|while|switch|case|default|goto|else|do)\\b)(?P<head>(?=[A-Za-z_*(])(?:(?!\\b(?P=d)\\b)[^;{}])*?)\\(\\s*(?P<k>(?:\\d+\\.\\d*|\\.\\d+)f?)\\s*-\\s*(?P=d)\\s*\\*\\s*(?P=d)\\s*\\)(?P<tail>(?:(?!\\b(?P=d)\\b)[^;{}])*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        },
+        {
+          "never_read_after": "d"
+        },
+        {
+          "body_around": {
+            "lacks": "&\\s*{d}\\b"
+          }
+        }
+      ],
+      "replace": "{nl}{i}{d} = {k} - {d} * {d};\n{i}{head}{d}{tail}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "square_complement_staged_in_dead_float",
+      "max": 4
+    }
+  }
+}
