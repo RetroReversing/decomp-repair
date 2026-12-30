@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "arm_step_local_stored_per_arm",
-  "description": "m2c joins the two arms of a damped value's step through one local stored after the `if`: `if (c) { v = F - K; } else { v = F + K; } F = v;`. The game stored the field in each arm, so the compiler reloads and crosses the arms differently. Written as `v = F - K; F = v;` and `v = F + K; F = v;` in the arms (the same values in the same places, so faithful whatever reads `v` later). Case: a 276-instruction N64 boat roll and pitch state machine (KMC GCC 2.7.2 -O2 -g): from a chain of older families and two other edits, 380 -> 0.",
+  "description": "m2c joins the two arms of a damped value's step through one local stored after the `if`: `if (c) { v = F - K; } else { v = F + K; } F = v;`. The game stored the field in each arm, so the compiler reloads and crosses the arms differently. Written as `v = F - K; F = v;` and `v = F + K; F = v;` in the arms (the same values in the same places, so faithful whatever reads `v` later). Case: a 276-instruction N64 boat roll and pitch state machine (KMC GCC 2.7.2 -O2 -g): from a chain of older families and two other edits, 380 -> 0. Also matches `} else {` split across lines (e.g., m2c `}\\n else {\\n`): tarzan func_801CD810 (296 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 1626 -> 1221 alone (483 -> 68 with m2c_field_ptr_temp_inline_across_call).",
   "families": [
     "arm_step_local_stored_per_arm"
   ],
@@ -10,7 +10,7 @@
   ],
   "sites": [
     {
-      "match": "(?P<v>@IDENT@) = (?P<f>M2C_FIELD\\([^;\\n]*?\\)) (?P<p>[-+]) (?P<k>\\w+);\\n(?P<mid>[ \\t]*\\} else \\{\\n)(?P<j>[ \\t]*)(?P=v) = (?P=f) (?P<q>[-+]) (?P<m>\\w+);\\n(?P<close>[ \\t]*\\})\\n[ \\t]*(?P=f) = (?P=v);",
+      "match": "(?P<v>@IDENT@) = (?P<f>M2C_FIELD\\([^;\\n]*?\\)) (?P<p>[-+]) (?P<k>\\w+);\\n(?P<mid>[ \\t]*\\}\\s*else\\s*\\{\\n)(?P<j>[ \\t]*)(?P=v) = (?P=f) (?P<q>[-+]) (?P<m>\\w+);\\n(?P<close>[ \\t]*\\})\\n[ \\t]*(?P=f) = (?P=v);",
       "replace": "{v} = {f} {p} {k};\n{j}{f} = {v};\n{mid}{j}{v} = {f} {q} {m};\n{j}{f} = {v};\n{close}"
     }
   ],
