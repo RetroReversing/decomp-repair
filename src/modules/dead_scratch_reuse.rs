@@ -1,6 +1,8 @@
 //! dead_scratch_reuse.py: a scratch local written into a dead local of the same type. `None` (keep the Python) only
 //! where a c_scan walker would raise in Python; the module is otherwise complete.
+use std::rc::Rc;
 use super::c_scan::{close, enclosing_block, header_before};
+use super::guarded_loop_for::names_within;
 use super::guarded_loop_for::written_before_read;
 use super::integer_repair_support::{decl_regex, edit, view, IDENT, INTEGER};
 use super::pattern_repairs::{finditer, group, re, rstrip, slice, slice_from, span, Edit};
@@ -18,14 +20,8 @@ fn esc(t: &[char]) -> String {
 
 /// `_occurrences(clean, name, low, high)`: absolute spans of `name` in `clean[low:high]` that are no member access.
 fn occurrences(clean: &[char], name: &[char], low: usize, high: usize) -> Vec<(usize, usize)> {
-    let member = re(r"(?:->|\.)\s*$");
-    let region = slice(clean, low, high);
-    re(&format!(r"\b{}\b", esc(name)))
-        .find_all(region)
-        .into_iter()
-        .map(|m| (low + m[0].unwrap(), low + m[1].unwrap()))
-        .filter(|&(s, _)| member.search(slice(clean, low, s), 0).is_none())
-        .collect()
+    // `\b{name}\b` with no `.` or `->` before it, looked up: searched for, the range was scanned for every pair of locals
+    names_within(clean, low, high, name).into_iter().map(|(s, e)| (low + s, low + e)).collect()
 }
 
 fn ws_norm(t: &[char]) -> String {
@@ -48,7 +44,15 @@ fn ws_norm(t: &[char]) -> String {
 /// Whether a loop's header or condition keeps Y from holding X's stretch: a loop around the stretch that tests or steps
 /// Y reads it again after the stretch wrote it, and a stretch that reaches into a header (X is a loop's counter) lives
 /// through that loop's whole body, past the last place X is written in the text.
-fn loop_keeps(clean: &[char], low: usize, high: usize, y: &[char], first: usize, last: usize) -> Option<bool> {
+/// The loops of `clean[low:high]`: where each starts, where its body begins, its header and its end. `None`: Python raises there.
+type Loop = Option<(usize, usize, (usize, usize), usize, bool)>;
+
+/// Read once for a text: `loop_keeps` asks about every pair of locals.
+fn loops(clean: &[char], low: usize, high: usize) -> Rc<Vec<Loop>> {
+    crate::index::cached(clean, &format!("dead_scratch_reuse.loops.{low}.{high}"), || Rc::new(read_loops(clean, low, high)))
+}
+
+fn read_loops(clean: &[char], low: usize, high: usize) -> Vec<Loop> {
     let body_end = |at: usize| -> Option<usize> {
         let at = at + clean.get(at..high)?.iter().take_while(|c| crate::scan::py_isspace(**c)).count();
         if clean.get(at) != Some(&'{') {
@@ -57,8 +61,7 @@ fn loop_keeps(clean: &[char], low: usize, high: usize, y: &[char], first: usize,
         let stop = close(clean, at as isize, &['{'], &['}'])?;
         Some(if stop < 0 { high } else { stop as usize + 1 })
     };
-    for word in re(r"\b(?:for|while|do)\b").find_all(slice(clean, low, high)) {
-        let (start, after) = (low + word[0].unwrap(), low + word[1].unwrap());
+    let read = |start: usize, after: usize| -> Loop {
         let is_do = slice(clean, start, after).starts_with(&['d']);
         let (header, end) = if is_do {
             let stop = body_end(after)?;
@@ -79,6 +82,18 @@ fn loop_keeps(clean: &[char], low: usize, high: usize, y: &[char], first: usize,
             let trailing = re(r"\s*;").match_at(slice_from(clean, shut), 0).is_some();
             ((open, shut), if trailing { shut } else { body_end(shut)? })
         };
+        Some((start, after, header, end, is_do))
+    };
+    re(r"\b(?:for|while|do)\b")
+        .find_all(slice(clean, low, high))
+        .into_iter()
+        .map(|word| read(low + word[0].unwrap(), low + word[1].unwrap()))
+        .collect()
+}
+
+fn loop_keeps(clean: &[char], low: usize, high: usize, y: &[char], first: usize, last: usize) -> Option<bool> {
+    for &found in loops(clean, low, high).iter() {
+        let (start, _, header, end, is_do) = found?;
         let around = start <= first && last <= end;
         // but a `do` whose condition tests what a statement of its own body set this time round carries nothing over
         let this_round = is_do && start < first && first < header.0 && {

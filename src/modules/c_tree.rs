@@ -137,6 +137,7 @@ const PUNCT: &[&str] = &[
 
 /// Tokens with their position. Comments and preprocessor lines are skipped.
 pub fn lex(text: &[char]) -> Option<Vec<(T, usize, usize)>> {
+    crate::pyre::charge(text.len() as u64);
     let mut out = vec![];
     let n = text.len();
     let mut i = 0;

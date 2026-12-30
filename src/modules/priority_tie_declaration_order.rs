@@ -2,11 +2,12 @@
 //! Complete for `variants(source, name)`. The sibling helpers (`_blocks`, `_depth`, `_line`, `_statement_block`) are
 //! reproduced here from declaration_scope_hoist / declaration_scope_sink_repairs.
 use super::declaration_scope_sink_repairs::blocks;
-use super::integer_repair_support::{edit, view, IDENT};
+use super::integer_repair_support::{edit, view, words, IDENT};
 use super::pattern_repairs::{finditer, re, re_m, slice};
 use super::wave3_m_util::strip;
 use super::{cs, escape};
 use crate::scan::py_isspace;
+use std::collections::HashMap;
 
 type Text = Vec<char>;
 
@@ -54,6 +55,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let decl_re = re(&format!(r"\s*((?:(?:unsigned|signed|const|register)\s+)*{IDENT}(?:\s+{IDENT})?[\s*]*?)\b({IDENT})\s*;"));
     let control = re(r"\b(?:return|goto|break|continue|case|default|else|typedef|extern|static)\b");
     let (mut top, mut inner): (Vec<Decl>, Vec<Decl>) = (vec![], vec![]);
+    // the braces still open, counted on from the declaration before
+    let (mut counted, mut open) = (body_start, 0i64);
     for m in finditer(&decl_re, clean, body_start, body_end) {
         let d = Decl { start: m[0].unwrap(), end: m[1].unwrap(), ty: (m[2].unwrap(), m[3].unwrap()), name: (m[4].unwrap(), m[5].unwrap()) };
         let ty = &clean[d.ty.0..d.ty.1];
@@ -69,7 +72,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if e > 0 && ![';', '{', '}'].contains(&p[e - 1]) {
             continue;
         }
-        if count(clean, '{', body_start, d.start) - count(clean, '}', body_start, d.start) == 0 {
+        open += count(clean, '{', counted, d.start) - count(clean, '}', counted, d.start);
+        counted = d.start;
+        if open == 0 {
             top.push(d);
         } else if statement_block(clean, &all, d.start) {
             inner.push(d);
@@ -79,44 +84,51 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         return vec![];
     }
     let body = slice(clean, body_start, body_end);
-    let mut declared: Vec<(Text, usize)> = vec![];
+    // looked up by name below: listed and searched for, a function with thousands of locals took minutes
+    let mut declared: HashMap<Text, usize> = HashMap::new();
     for m in re(&format!(r"(?<![\w.>])({IDENT})[\s*]+({IDENT})\s*[;,\[=](?!=)")).find_all(body) {
         let kind = &body[m[2].unwrap()..m[3].unwrap()];
         if KEYWORDS.iter().any(|k| kind == &cs(k)[..]) {
             continue;
         }
         let local = body[m[4].unwrap()..m[5].unwrap()].to_vec();
-        match declared.iter_mut().find(|(k, _)| *k == local) {
-            Some(e) => e.1 += 1,
-            None => declared.push((local, 1)),
-        }
+        *declared.entry(local).or_insert(0) += 1;
     }
-    let declared_count = |n: &[char]| declared.iter().find(|(k, _)| k == n).map(|e| e.1);
-    let uses = |n: &[char]| re(&format!(r"(?<![\w.>]){}\b", esc(n))).find_all(body).len() as i64;
+    let declared_count = |n: &[char]| declared.get(n).copied();
+    let names = words(body);
+    let mut counted: HashMap<Text, i64> = HashMap::new();
+    let mut uses = |n: &[char]| {
+        *counted.entry(n.to_vec()).or_insert_with(|| {
+            let at = names.at.get(n).map_or(&[][..], |v| v.as_slice());
+            at.iter().filter(|&&i| i == 0 || !matches!(body[i - 1], '.' | '>')).count() as i64
+        })
+    };
     let kind = |d: &Decl| -> Text {
         let t = &source[d.ty.0..d.ty.1];
         let words: Vec<&[char]> = t.split(|&c| py_isspace(c)).filter(|w| !w.is_empty()).collect();
         words.join(&' ')
     };
+    let kinds: Vec<(Text, Text)> = top.iter().map(|d| (kind(d), clean[d.name.0..d.name.1].to_vec())).collect();
     let nm = |d: &Decl| clean[d.name.0..d.name.1].to_vec();
     type Cand = ((bool, i64, i64, i64), Decl, Decl);
     let mut candidates: Vec<Cand> = vec![];
     for (is_top, mover) in top.iter().map(|d| (true, d)).chain(inner.iter().map(|d| (false, d))) {
         let mname = nm(mover);
-        if declared_count(&mname) != Some(1) || re(&format!(r"(?&)\s*{}\b", esc(&mname))).search(body, 0).is_some() {
+        if declared_count(&mname) != Some(1) || (names.after_amp(&mname) && re(&format!(r"(?&)\s*{}\b", esc(&mname))).search(body, 0).is_some()) {
             continue;
         }
-        for other in &top {
+        let mkind = kind(mover);
+        for (other, (okind, oname)) in top.iter().zip(&kinds) {
             if other.start == mover.start && is_top {
                 continue;
             }
-            if kind(other) != kind(mover) || declared_count(&nm(other)) != Some(1) {
+            if *okind != mkind || declared_count(oname) != Some(1) {
                 continue;
             }
             if is_top && other.start > mover.start {
                 continue;
             }
-            let (a, b) = (uses(&mname), uses(&nm(other)));
+            let (a, b) = (uses(&mname), uses(oname));
             candidates.push(((is_top, (a - b).abs(), -a.min(b), -(other.start as i64)), mover.clone(), other.clone()));
         }
     }

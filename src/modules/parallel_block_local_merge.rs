@@ -119,37 +119,52 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let head = &shape[..open];
         (is_ident(head) && head != "sizeof").then(|| head.to_string())
     };
-    let mut ranked: Vec<(usize, String)> = vec![];
-    for (ta, a, _, aend) in &decls {
-        let Some((_, a_last, a_shape)) = first_set(a, *aend) else { continue };
-        for (tb, b, bstart, bend) in &decls {
+    // Where each local is first given a value, worked out once: asked of every pair, it scanned the whole text each time.
+    let sets: Vec<_> = decls.iter().map(|(_, n, _, end)| first_set(n, *end)).collect();
+    // The pairs that qualify, the pointers from one callee first; a child is written only when it is one of those returned.
+    let mut pairs: Vec<(usize, usize, usize)> = vec![];
+    for (ia, (ta, a, _, _)) in decls.iter().enumerate() {
+        let Some((_, a_last, a_shape)) = &sets[ia] else { continue };
+        if !a_shape.contains('$') && !a_shape.contains('#') {
+            continue;
+        }
+        for (ib, (tb, b, _, _)) in decls.iter().enumerate() {
             if a == b {
                 continue;
             }
-            let Some((b_first, _, b_shape)) = first_set(b, *bend) else { continue };
-            if b_first <= a_last || a_shape != b_shape || !a_shape.contains('$') && !a_shape.contains('#') {
+            let Some((b_first, _, b_shape)) = &sets[ib] else { continue };
+            if b_first <= a_last || a_shape != b_shape {
                 continue;
             }
             // two pointers from the same callee may differ in pointee type; anything else must have one type
-            let same_call_pointers = ta.ends_with('*') && tb.ends_with('*') && callee(&a_shape).is_some();
+            let same_call_pointers = ta.ends_with('*') && tb.ends_with('*') && callee(a_shape).is_some();
             if ta != tb && !same_call_pointers {
                 continue;
             }
-            let mut child = text.clone();
-            for p in mentions(&text, b).into_iter().rev() {
-                if p >= *bend {
-                    child.replace_range(p..p + b.len(), a);
-                }
-            }
-            child.replace_range(*bstart..*bend, "");
-            let whole = format!("{pre}{child}{post}");
-            if whole != src && !ranked.iter().any(|(_, t)| *t == whole) {
-                ranked.push((if same_call_pointers { 0 } else { 1 }, whole));
-            }
+            pairs.push((if same_call_pointers { 0 } else { 1 }, ia, ib));
         }
     }
-    ranked.sort_by_key(|(rank, _)| *rank);
-    ranked.into_iter().take(LIMIT).map(|(_, t)| (cs(FAMILY), cs(&t))).collect()
+    pairs.sort_by_key(|(rank, _, _)| *rank);
+    let mut out: Vec<String> = vec![];
+    for (_, ia, ib) in pairs {
+        if out.len() >= LIMIT {
+            break;
+        }
+        let a = &decls[ia].1;
+        let (_, b, bstart, bend) = &decls[ib];
+        let mut child = text.clone();
+        for p in mentions(&text, b).into_iter().rev() {
+            if p >= *bend {
+                child.replace_range(p..p + b.len(), a);
+            }
+        }
+        child.replace_range(*bstart..*bend, "");
+        let whole = format!("{pre}{child}{post}");
+        if whole != src && !out.contains(&whole) {
+            out.push(whole);
+        }
+    }
+    out.into_iter().map(|t| (cs(FAMILY), cs(&t))).collect()
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {

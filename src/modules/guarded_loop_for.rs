@@ -1,7 +1,9 @@
 //! guarded_loop_for.py: a guarded do-while over a bound copied from an unsigned field, written as the counted `for` it
 //! came from. Complete for every argument (no keep-Python domain).
+use std::collections::HashMap;
+use std::rc::Rc;
 use super::csource::blank;
-use super::integer_repair_support::{edit, view, View, IDENT, INTEGER};
+use super::integer_repair_support::{edit, view, words, View, IDENT, INTEGER};
 use super::pattern_repairs::{close, finditer, re, re_m, slice, slice_from, Edit};
 use super::wave3_m_util::{grp, rfind_ch, strip, sub};
 use super::{cs, escape};
@@ -27,36 +29,79 @@ fn full(p: &str) -> crate::pyre::Regex {
 
 /// `_names(text, name)`: spans of `name` as a word that is no member access.
 pub fn names(text: &[char], name: &[char]) -> Vec<(usize, usize)> {
-    let member = re(r"(?:->|\.)\s*$");
+    // looked back at directly: searching all of the text before each use for it made a large function quadratic
+    let member = |s: usize| {
+        let mut at = s;
+        while at > 0 && py_isspace(text[at - 1]) {
+            at -= 1;
+        }
+        at > 0 && (text[at - 1] == '.' || (text[at - 1] == '>' && at > 1 && text[at - 2] == '-'))
+    };
     re(&format!(r"\b{}\b", esc(name)))
         .find_all(text)
         .into_iter()
         .map(|m| (m[0].unwrap(), m[1].unwrap()))
-        .filter(|&(s, _)| member.search(&text[..s], 0).is_none())
+        .filter(|&(s, _)| !member(s))
+        .collect()
+}
+
+/// `names` of `clean[start..high]`. Asked for one name after another, from one place after another: the places a
+/// whole-word name stands are looked up, where the range does not cut a word, rather than searched for each time.
+pub(super) fn names_within(clean: &[char], start: usize, high: usize, name: &[char]) -> Vec<(usize, usize)> {
+    let id = |c: char| c.is_alphanumeric() || c == '_';
+    let high = high.min(clean.len());
+    let cuts = |at: usize| at > 0 && at < clean.len() && id(clean[at - 1]) && id(clean[at]);
+    if start > high || name.is_empty() || !name.iter().all(|&c| id(c)) || cuts(start) || cuts(high) {
+        return names(slice(clean, start, high), name);
+    }
+    let words = words(clean);
+    let Some(at) = words.at.get(name) else { return vec![] };
+    at[at.partition_point(|&i| i < start)..]
+        .iter()
+        .take_while(|&&i| i + name.len() <= high)
+        .filter(|&&i| {
+            let mut p = i;
+            while p > start && py_isspace(clean[p - 1]) {
+                p -= 1;
+            }
+            !(p > start && (clean[p - 1] == '.' || (clean[p - 1] == '>' && p > start + 1 && clean[p - 2] == '-')))
+        })
+        .map(|&i| (i - start, i - start + name.len()))
         .collect()
 }
 
 /// `_enclosing(text, position, low, high)`.
 fn enclosing(text: &[char], position: usize, low: usize, high: usize) -> (usize, usize) {
-    let mut stack: Vec<usize> = vec![];
-    for k in low..position.min(text.len()) {
-        if text[k] == '{' {
+    // the braces around each place, read once for a text: asked for every write of every name tried
+    let braces = crate::index::cached(text, "guarded_loop_for.braces", || Rc::new(braces(text)));
+    match braces.0[position.min(text.len())] {
+        Some(s) if s >= low => (s, braces.1.get(&s).copied().filter(|&e| e != 0).unwrap_or(high)),
+        _ => (low, high),
+    }
+}
+
+/// The `{` open around each place, and where each `{` closes.
+fn braces(text: &[char]) -> (Vec<Option<usize>>, HashMap<usize, usize>) {
+    let (mut around, mut closes, mut stack) = (Vec::with_capacity(text.len() + 1), HashMap::new(), Vec::new());
+    around.push(None);
+    for (k, &c) in text.iter().enumerate() {
+        if c == '{' {
             stack.push(k);
-        } else if text[k] == '}' {
-            stack.pop();
+        } else if c == '}' {
+            if let Some(open) = stack.pop() {
+                closes.insert(open, k);
+            }
         }
+        around.push(stack.last().copied());
     }
-    match stack.last() {
-        None => (low, high),
-        Some(&s) => (s, close(text, s, '{', '}').filter(|&e| e != 0).unwrap_or(high)),
-    }
+    (around, closes)
 }
 
 /// `_written_before_read(clean, start, low, high, name)`.
 pub fn written_before_read(clean: &[char], start: usize, low: usize, high: usize, name: &[char]) -> bool {
     let assign = re(r"\s*=(?!=)");
     let mut writes: Vec<(usize, usize)> = vec![];
-    for (s, e) in names(slice(clean, start, high), name) {
+    for (s, e) in names_within(clean, start, high, name) {
         let at = start + s;
         if assign.match_at(slice_from(clean, start + e), 0).is_some() {
             writes.push(enclosing(clean, at, low, high));
@@ -296,5 +341,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod lookup_tests {
+    use super::*;
+
+    #[test]
+    fn a_looked_up_name_stands_where_a_search_found_it() {
+        let clean = cs(&format!("{{ n = 0; a.n = n; b->n += n2; c -> n; .n; {} }}", "n++; ".repeat(60)));
+        let name = cs("n");
+        for (start, high) in [(0, clean.len()), (2, clean.len() - 3), (13, 40), (14, 40), (5, 5), (30, 9999)] {
+            assert_eq!(names_within(&clean, start, high, &name), names(slice(&clean, start, high), &name), "{start}..{high}");
+        }
     }
 }

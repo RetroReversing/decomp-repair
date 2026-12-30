@@ -370,8 +370,10 @@ pub fn arguments(repair: &Repair, ctx: &Context) -> Result<Vec<String>, RunError
 pub fn call(name: &str, args: &[String]) -> Result<Value, RunError> {
     let refs: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
     let prev = modules::fmt::set_raw_utf8(true);
-    let res = std::panic::catch_unwind(|| modules::dispatch(name, &refs));
+    let run = || std::panic::catch_unwind(|| modules::dispatch(name, &refs));
+    let res = if name.ends_with(".variants") { crate::pyre::within(crate::pyre::MODULE_ALLOWANCE, run) } else { Some(run()) };
     modules::fmt::set_raw_utf8(prev);
+    let Some(res) = res else { return Ok(Value::List(vec![])) };
     match res {
         Ok(Some(raw)) if raw != "ni" => Value::parse_wire(&raw).ok_or_else(|| RunError::Malformed(raw.chars().take(80).collect())),
         _ => Err(RunError::HandedBack),
@@ -400,6 +402,14 @@ pub fn run_repair(repair: &Repair, ctx: &Context) -> Result<Vec<(String, String)
     if repair.lanes.iter().all(|l| !LANES.contains(&l.as_str())) {
         return Ok(vec![]);
     }
+    if repair.rule {
+        return answer(repair, ctx);
+    }
+    // a module that runs out proposes nothing: what it had built rests on searches it could not finish
+    crate::pyre::within(crate::pyre::MODULE_ALLOWANCE, || answer(repair, ctx)).unwrap_or(Ok(vec![]))
+}
+
+fn answer(repair: &Repair, ctx: &Context) -> Result<Vec<(String, String)>, RunError> {
     let answer = match repair.custom {
         Some(custom) => custom(repair, ctx)?,
         None => {

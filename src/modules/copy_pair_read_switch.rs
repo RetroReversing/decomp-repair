@@ -1,5 +1,6 @@
 //! copy_pair_read_switch.py: two locals that always hold the same value, a read moved between them.
 //! `variants` is complete for every argument the Python accepts.
+use super::integer_repair_support::{words, Words};
 use super::integer_repair_support::{edit, view, View, IDENT};
 use super::pattern_repairs::{finditer, re, re_m, slice, span};
 use super::{cs, escape};
@@ -33,9 +34,7 @@ fn strip(t: &[char]) -> &[char] {
 }
 
 /// `_mentions(clean, start, end, a, b)`.
-fn mentions(clean: &[char], start: usize, end: usize, a: &[char], b: &[char]) -> Vec<(usize, Text, Kind)> {
-    let (ea, eb) = (esc(a), esc(b));
-    let word = re(&format!(r"(?<![\w.>]){ea}\b|(?<![\w.>]){eb}\b"));
+fn mentions(clean: &[char], words: &Words, start: usize, end: usize, a: &[char], b: &[char]) -> Vec<(usize, Text, Kind)> {
     let region = slice(clean, start, end);
     let (eq, value_rx, step, pre) = (
         re(r"\s*=(?!=)"),
@@ -44,9 +43,20 @@ fn mentions(clean: &[char], start: usize, end: usize, a: &[char], b: &[char]) ->
         re(r"(?:\+\+|--|(?&))\s*$"),
     );
     let mut out = vec![];
-    for hit in finditer(&word, region, 0, region.len()) {
-        let at = start + hit[0].unwrap();
-        let name = region[hit[0].unwrap()..hit[1].unwrap()].to_vec();
+    // where each stands, looked up: searched for, the body was scanned once for every pair of declared names
+    let found = |n: &[char]| {
+        let all = words.at.get(n).map_or(&[][..], |v| v.as_slice());
+        let in_range = all[all.partition_point(|&i| i < start)..].iter().take_while(|&&i| i + n.len() <= end);
+        in_range.filter(|&&i| i == start || !matches!(clean[i - 1], '.' | '>')).map(|&i| (i, n.len())).collect::<Vec<_>>()
+    };
+    let mut hits = found(a);
+    hits.extend(found(b));
+    hits.sort_unstable();
+    if hits.len() < MENTIONS {
+        return out;
+    }
+    for (at, length) in hits {
+        let name = region[at - start..at - start + length].to_vec();
         let other = if name == a { b } else { a };
         let eo = esc(other);
         let rest = &clean[at + name.len()..];
@@ -135,6 +145,9 @@ fn leading_declarations_end(part: &View) -> usize {
     pos
 }
 
+/// Fewer mentions of a pair than this leave no read to switch.
+const MENTIONS: usize = 4;
+
 type Spans = Vec<(usize, usize, Text)>;
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
@@ -153,15 +166,19 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
     }
     let mut pairs: Vec<(Text, Text, Vec<(usize, Text)>)> = vec![];
-    for (_, names) in &declared {
+    let (decl_end, words) = (leading_declarations_end(&part), words(&part.clean));
+    let amp: Vec<Vec<bool>> = declared
+        .iter()
+        .map(|(_, names)| names.iter().map(|n| re(&format!(r"(?&)\s*(?:{})\b", esc(n))).search(body, 0).is_some()).collect())
+        .collect();
+    for ((_, names), amp) in declared.iter().zip(&amp) {
         for (i, a) in names.iter().enumerate() {
-            for b in &names[i + 1..] {
-                if re(&format!(r"(?&)\s*(?:{}|{})\b", esc(a), esc(b))).search(body, 0).is_some() {
+            for (j, b) in names.iter().enumerate().skip(i + 1) {
+                if amp[i] || amp[j] {
                     continue;
                 }
-                let decl_end = leading_declarations_end(&part);
-                let ms = mentions(&part.clean, decl_end, part.end, a, b);
-                if ms.len() < 4 || !ms.iter().any(|m| m.2 == Kind::Read) {
+                let ms = mentions(&part.clean, &words, decl_end, part.end, a, b);
+                if ms.len() < MENTIONS || !ms.iter().any(|m| m.2 == Kind::Read) {
                     continue;
                 }
                 if let Some(reads) = one_value(&part.clean, &ms) {

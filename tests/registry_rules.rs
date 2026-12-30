@@ -886,3 +886,35 @@ fn a_member_sum_two_products_share_is_named_before_them() {
         assert!(with(ok, asm).is_empty(), "{asm}");
     }
 }
+
+#[test]
+fn a_quotient_is_divided_after_the_arms_only_when_it_is_a_float() {
+    use decomprepair_core::value::Value;
+    let run = |rule: &str, src: &str| registry::run(rule, &Context::new(src, "h").with("asm", Value::str("div.s $f0, $f2, $f4\n"))).expect("the rule runs");
+    let one = "void h(s32 c, f32 a, f32 b, f32 d) {\n    f32 k;\n    if (c) {\n        k = (a + b) / d;\n    } else {\n        k = (a - b) / d;\n    }\n    use(k);\n}\n";
+    let two = "void h(s32 c, f32 a, f32 b, f32 d) {\n    f32 k;\n    f32 j;\n    if (c) {\n        k = (a + b) / d;\n        use(k);\n        put(k);\n    } else {\n        j = (a - b) / d;\n        use(j);\n        put(j);\n    }\n}\n";
+    for (rule, src) in [("rule:arms_common_divisor_after_join", one), ("rule:arm_quotients_equal_tails_joined", two)] {
+        assert_eq!(run(rule, src).len(), 1, "{rule}");
+        // an integer would be cut off before the division
+        assert!(run(rule, &src.replace("f32 k;", "s32 k;")).is_empty(), "{rule}");
+    }
+    assert!(run("rule:arm_quotients_equal_tails_joined", &two.replace("f32 j;", "s32 j;")).is_empty());
+}
+
+#[test]
+fn a_function_pointer_that_is_its_own_argument_keeps_it() {
+    use decomprepair_core::value::Value;
+    let src = "extern s32 (*D_hook)(s32);\nvoid h(void) {\n    D_hook((s32) D_hook);\n}\n";
+    let run = |asm: &str| registry::run("rule:m2c_fnptr_stale_cast_arg_void", &Context::new(src, "h").with("asm", Value::str(asm))).expect("the rule runs");
+    assert_eq!(run("lw $v0, %lo(D_hook)($v0)\njalr $v0\nnop\n").len(), 1);
+    assert!(run("lui $a0, %hi(D_hook)\nlw $a0, %lo(D_hook)($a0)\nsw $v0, 0x0($sp)\njalr $a0\nnop\n").is_empty());
+}
+
+#[test]
+fn an_argument_set_before_a_branch_is_not_dropped_from_a_pointer_call() {
+    use decomprepair_core::value::Value;
+    let src = "extern s32 (*D_hook)(s32);\nvoid h(s32 c) {\n    if (c) {\n        D_hook(c);\n    }\n}\n";
+    let run = |asm: &str| registry::run("rule:fn_ptr_call_unset_arguments_dropped", &Context::new(src, "h").with("asm", Value::str(asm))).expect("the rule runs");
+    assert_eq!(run(".L1:\nlw $v0, %lo(D_hook)($v0)\nbeqz $v0, .L2\nnop\njalr $v0\nnop\n").len(), 1);
+    assert!(run(".L1:\nandi $a0, $v0, 0xFF\nbeqz $a0, .L2\nnop\nlw $v0, %lo(D_hook)($v0)\njalr $v0\nnop\n").is_empty());
+}
