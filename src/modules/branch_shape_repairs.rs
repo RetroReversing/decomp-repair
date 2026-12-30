@@ -21,7 +21,7 @@
 //!   `lui; mtc1; bc1f` after two compares (2009 -> 1189).
 use super::csource::{blank, find, unbraced_body};
 use super::integer_repair_support::edit;
-use super::pattern_repairs::re;
+use super::pattern_repairs::{finditer, group, re, slice};
 use super::{cs, RustRepairMeta};
 use std::collections::BTreeMap;
 
@@ -284,6 +284,125 @@ fn plus_terms(expr: &[char]) -> Option<Vec<(usize, usize)>> {
     Some(terms)
 }
 
+/// What a name is declared as: its type word and how many `*` or `[` it carries, when every declaration agrees.
+fn declared(clean: &[char], name: &str) -> Option<(String, usize)> {
+    let rx = re(&format!(
+        r"(?m)(?:^|[;{{}}(,])[ \t]*(?:(?:static|extern|volatile|register|const|struct|union|unsigned|signed)[ \t]+)*([A-Za-z_]\w*)(?:[ \t]+|(?=\*))(?:\**[ \t]*[A-Za-z_]\w*[ \t]*(?:\[\w*\])?[ \t]*,[ \t]*)*((?:\*[ \t]*)*)\b{name}\b[ \t]*(?=([;,=)\[(]))"
+    ));
+    let mut found: Option<(String, usize)> = None;
+    for m in finditer(&rx, clean, 0, clean.len()) {
+        let word = s(group(clean, &m, 1));
+        // `a * name` is a product, not a declaration
+        let typed = integer_word(&word)
+            || float_word(&word)
+            || word == "void"
+            || (word.starts_with(|c: char| c.is_ascii_uppercase()) && !word.starts_with("D_"));
+        if !typed {
+            continue;
+        }
+        let stars = group(clean, &m, 2).iter().filter(|&&c| c == '*').count() + (s(group(clean, &m, 3)) == "[") as usize;
+        if found.as_ref().is_some_and(|(w, n)| (w, n) != (&word, &stars)) {
+            return None;
+        }
+        found = Some((word, stars));
+    }
+    found
+}
+
+/// Whether arithmetic on a pointer to this type (`word1`) counts bytes.
+fn byte_pointer(pointer: &str) -> bool {
+    ["void1", "u81", "s81", "char1", "M2C_UNK81"].contains(&pointer)
+}
+
+fn float_word(word: &str) -> bool {
+    ["f32", "f64", "float", "double"].contains(&word)
+}
+
+fn integer_word(word: &str) -> bool {
+    ["s8", "u8", "s16", "u16", "s32", "u32", "s64", "u64", "int", "char", "short", "long", "unsigned", "signed"].contains(&word)
+        || ["M2C_UNK", "M2C_UNK8", "M2C_UNK16", "M2C_UNK32"].contains(&word)
+}
+
+/// Whether anything in the term is floating point: a literal, a type or cast, a float name or one read through. What
+/// an integer cast or an integer field load covers is an integer whatever it holds.
+fn has_float(clean: &[char], term: &str) -> bool {
+    let field = re(r"M2C_FIELD\s*\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*?,\s*([A-Za-z_]\w*)[\s*]*,\s*\w+\s*\)");
+    let cast = re(r"\(\s*(?:s8|u8|s16|u16|s32|u32|int)\s*\)\s*(?:[A-Za-z_]\w*|\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\))");
+    let mut text = cs(term);
+    while let Some(m) = field.search(&text, 0) {
+        let loaded = if float_word(&s(group(&text, &m, 1))) { "1.0f" } else { "1" };
+        text.splice(m[0].unwrap()..m[1].unwrap(), cs(loaded));
+    }
+    while let Some(m) = cast.search(&text, 0) {
+        text.splice(m[0].unwrap()..m[1].unwrap(), cs("1"));
+    }
+    re(r"(?<![\w])(?:[0-9]+\.[0-9]*|\.[0-9]+|[0-9]+[eE][-+]?[0-9]+)|\b(?:f32|f64|float|double)\b").search(&text, 0).is_some()
+        || re(r"\b[A-Za-z_]\w*").find_all(&text).into_iter().any(|m| {
+            let (from, to) = (m[0].unwrap(), m[1].unwrap());
+            declared(clean, &s(slice(&text, from, to))).is_some_and(|(w, stars)| {
+                let read = stars == 0
+                    || text[to..].iter().find(|c| !c.is_whitespace()).is_some_and(|&c| c == '[')
+                    || text[..from].iter().rev().find(|c| !c.is_whitespace()).is_some_and(|&c| c == '*');
+                float_word(&w) && read
+            })
+        })
+}
+
+/// Whether every name in the term is declared an integer (so the term is one).
+fn all_integer(clean: &[char], term: &str) -> bool {
+    let chars = cs(term);
+    !has_float(clean, term)
+        && re(r"\b[A-Za-z_]\w*").find_all(&chars).into_iter().all(|m| {
+            declared(clean, &s(slice(&chars, m[0].unwrap(), m[1].unwrap()))).is_some_and(|(w, _)| integer_word(&w))
+        })
+}
+
+/// The pointee of a term that is itself a pointer: a cast, a pointer's or array's name.
+fn pointer_term(clean: &[char], term: &str) -> Option<String> {
+    let mut t = term.trim();
+    while t.starts_with('(') && t.ends_with(')') && unparen(t) != t {
+        t = t[1..t.len() - 1].trim();
+    }
+    let chars = cs(t);
+    if let Some(m) = re(r"^\(\s*([A-Za-z_]\w*)\s*((?:\*\s*)+)\)").search(&chars, 0) {
+        return Some(format!("{}{}", s(group(&chars, &m, 1)), group(&chars, &m, 2).iter().filter(|&&c| c == '*').count()));
+    }
+    if let Some(name) = t.strip_prefix('&') {
+        return Some(declared(clean, name.trim()).filter(|d| d.1 == 0).map_or("&".into(), |(w, _)| format!("{w}1")));
+    }
+    if re(r"^[A-Za-z_]\w*$").search(&chars, 0).is_some() {
+        return declared(clean, t).filter(|d| d.1 > 0).map(|(w, n)| format!("{w}{n}"));
+    }
+    re(r"^M2C_FIELD\s*\(.*,\s*[\w ]+\*\s*\*\s*,[^,]*\)$").search(&chars, 0).is_some().then(|| "*".into())
+}
+
+/// Whether `var = a; var += b; ...` computes what `var = a + b + ...` does. Each step converts to `var`'s type and a
+/// pointer scales what it adds: a byte pointer or an integer takes integers (and may start from a byte pointer),
+/// another pointer only one to its own type, and a float sum must not begin with two integers.
+fn steps_keep_the_sum(clean: &[char], var: &str, terms: &[String]) -> bool {
+    let Some((word, stars)) = declared(clean, var) else { return false };
+    let plain = |t: &String| pointer_term(clean, t).is_none() && !has_float(clean, t);
+    // `int = int + pointer` steps the same way when the pointer comes last
+    let address_last = stars == 0 && ["s32", "u32", "int"].contains(&word.as_str());
+    let checked = if address_last && !has_float(clean, &terms[terms.len() - 1]) { terms.len() - 1 } else { terms.len() };
+    if !(stars == 0 && float_word(&word)) && !terms[1..checked.max(1)].iter().all(plain) {
+        return false;
+    }
+    let first = pointer_term(clean, &terms[0]);
+    if stars > 0 {
+        let own = format!("{word}{stars}");
+        return if byte_pointer(&own) {
+            first.map_or(!has_float(clean, &terms[0]), |p| byte_pointer(&p))
+        } else {
+            first == Some(own)
+        };
+    }
+    if float_word(&word) {
+        return !(all_integer(clean, &terms[0]) && all_integer(clean, &terms[1]));
+    }
+    integer_word(&word) && first.map_or(!has_float(clean, &terms[0]), |p| byte_pointer(&p))
+}
+
 fn sum_steps(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text, Text)> {
     let rx = re(r"(?m)^([ \t]*)([A-Za-z_]\w*)[ \t]*=(?!=)[ \t]*([^;{}\n]+);");
     let mut out = vec![];
@@ -308,6 +427,9 @@ fn sum_steps(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text
             continue;
         }
         let pieces: Vec<String> = terms.iter().map(|&(a, b)| trim(&s(&source[el + a..el + b])).to_string()).collect();
+        if !steps_keep_the_sum(clean, &var, &pieces) {
+            continue;
+        }
         let mut text = format!("{var} = {};", pieces[0]);
         for p in &pieces[1..] {
             text.push_str(&format!("\n{ind}{var} += {p};"));
@@ -560,6 +682,38 @@ void f(u16 i, u16 packed, s32 selector) {
         let src = "void f(f32 a) {\n    f32 w;\n    w = 1.0f;\n    w = w * a + a;\n    x = -a + a;\n    y = a++ + a;\n    g(w);\n}\n";
         let out = run(src, "sum_compound_steps");
         assert!(out.iter().all(|t| !t.contains("w += a;") && !t.contains("y += a;")), "{out:?}");
+    }
+
+    #[test]
+    fn keeps_a_sum_whose_steps_would_compute_something_else() {
+        let kept = |decls: &str, body: &str| {
+            run(&format!("void f(s32 i) {{\n{decls}    {body}\n}}\n"), "sum_compound_steps").is_empty()
+        };
+        // a pointer started from another pointee, or from an integer, scales the constant differently
+        assert!(kept("    Car *p;\n    s32 v;\n", "p = v + 0x2BFC;"));
+        assert!(kept("    s16 *p;\n    u8 *v;\n", "p = v + 0x2BFC;"));
+        assert!(!kept("    u8 *p;\n    u8 *v;\n", "p = v + 0x2BFC;"));
+        assert!(!kept("    u8 *p;\n    s32 v;\n", "p = (u8 *) v + 0x2BFC;"));
+        assert!(!kept("    void *p;\n    s32 v;\n", "p = v + 0x2BFC;"));
+        assert!(kept("    s32 *p;\n    s32 v;\n", "p = v + 0x2BFC;"));
+        assert!(!kept("    s32 n;\n    u8 *v;\n", "n = v + 0x2BFC;"));
+        assert!(kept("    s32 n;\n    s16 *v;\n", "n = v + 2;"));
+        assert!(!kept("    f32 a, w, z;\n", "w = a * z + 1;"));
+        assert!(!kept("    s32 n;\n    u8 *v;\n", "n = i + v;"));
+        assert!(!kept("    s32 n;\n    f32 *v;\n", "n = M2C_FIELD(v, s32 *, 0) + 1;"));
+        assert!(!kept("    s32 n;\n    f32 x;\n", "n = (s32) (x * x) + 1;"));
+        assert!(kept("    s32 n;\n    f32 *v;\n", "n = *v + 1;"));
+        assert!(kept("    s32 n;\n    void *v;\n", "n = M2C_FIELD(v, f32 *, 4) + 1;"));
+        // an integer takes each float on its own, or an address scaled
+        assert!(kept("    s32 n;\n    f32 a;\n", "n = a + a;"));
+        assert!(kept("    s32 n;\n", "n = i + 0.5f;"));
+        assert!(kept("    s32 n;\n    s16 *p;\n", "n = p + i;"));
+        assert!(!kept("    s32 n;\n    s32 m;\n", "n = m + i;"));
+        // a float sum of two integers is an integer sum first
+        assert!(kept("    f32 w;\n    s32 m;\n", "w = m + i;"));
+        assert!(!kept("    f32 w;\n    f32 a;\n", "w = i + a;"));
+        // nothing says what an undeclared name is
+        assert!(kept("", "D_80001000 = i + 4;"));
     }
 
     #[test]
