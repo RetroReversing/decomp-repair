@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "m2c_stack_word_pair_global_struct_copy",
+  "families": [
+    "m2c_stack_word_pair_global_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "description": "Two word stack locals m2c writes with constants and stores to two adjacent word globals (`s32 sp0; s32 sp4; sp0 = A; sp4 = B; G0 = A; G1 = sp4;`), where the target stores both words to the stack, reloads them, and stores them to the globals: written as a single 2-word local struct assigned field-by-field and copied whole (`*(struct __word_pair_t *)&G0 = __pair;`). Case: `func_80164524_code_80164524` (tarzan, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 1230 -> 0 from m2c's draft (260 -> 0 from saved best).",
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    },
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t0>s32|u32|int|unsigned int)[ \\t]+(?P<a>@IDENT@)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<t1>s32|u32|int|unsigned int)[ \\t]+(?P<b>@IDENT@)[ \\t]*;\\s*(?P=a)[ \\t]*=[ \\t]*(?P<v0>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P=b)[ \\t]*=[ \\t]*(?P<v1>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<g0>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs0>[^;{}]+?)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<g1>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs1>[^;{}]+?)[ \\t]*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "rhs0",
+            "of": [
+              "a",
+              "v0"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "rhs1",
+            "of": [
+              "b",
+              "v1"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g0",
+            "from": [
+              "g1",
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "sw \\$\\w+, (?P<off0>0x[0-9a-f]+)\\(\\$sp\\)\\n[\\s\\S]{0,160}?sw \\$\\w+, (?P<off1>0x[0-9a-f]+)\\(\\$sp\\)\\n[\\s\\S]{0,160}?lw \\$\\w+, (?P=off0)\\(\\$sp\\)\\n[\\s\\S]{0,80}?lw \\$\\w+, (?P=off1)\\(\\$sp\\)\\n[\\s\\S]{0,160}?lui \\$\\w+, %hi\\({g0}\\)\\nsw \\$\\w+, %lo\\({g0}\\)\\(\\$\\w+\\)\\n[\\s\\S]{0,80}?lui \\$\\w+, %hi\\({g1}\\)\\nsw \\$\\w+, %lo\\({g1}\\)\\(\\$\\w+\\)"
+        }
+      ],
+      "replace": "{lead}struct __word_pair_t { {t0} a; {t1} b; } __pair;\n\n{lead}__pair.a = {v0:strip};\n{lead}__pair.b = {v1:strip};\n{lead}*(struct __word_pair_t *)&{g0} = __pair;"
+    }
+  ],
+  "children": {
+    "all": "m2c_stack_word_pair_global_struct_copy"
+  }
+}
