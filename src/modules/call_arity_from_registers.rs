@@ -117,6 +117,46 @@ pub(super) fn calls(asm: &[char]) -> Vec<(String, Regs)> {
     out
 }
 
+/// For each `jal` of `callee`, what was done to `$a0..$a3` since the call before it, in the listing's order: a value set
+/// before a branch or a label is still the call's argument. `None` unwritten; `Some(true)` written and then read by another
+/// instruction (it may have been a temporary); `Some(false)` written for nothing but the call.
+pub(super) fn written_before(asm: &[char], callee: &str) -> Vec<[Option<bool>; 4]> {
+    let (mut out, mut regs): (Vec<[Option<bool>; 4]>, [Option<bool>; 4]) = (vec![], [None; 4]);
+    let mut pending: Option<bool> = None;
+    for line in asm.iter().collect::<String>().lines() {
+        let Some(ins) = instruction(line) else { continue };
+        if ins.ends_with(':') {
+            continue;
+        }
+        let mut parts = ins.splitn(2, char::is_whitespace);
+        let (op, rest) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let writes = WRITERS.contains(&op);
+        for (k, state) in regs.iter_mut().enumerate() {
+            let name = format!("$a{k}");
+            let read = rest.split(',').skip(usize::from(writes)).any(|a| a.contains(&name));
+            if read && state.is_some() {
+                *state = Some(true);
+            }
+        }
+        let mut now = [None; 4];
+        note(&mut now, &ins);
+        for (state, new) in regs.iter_mut().zip(now) {
+            if new.is_some() {
+                *state = Some(false);
+            }
+        }
+        if let Some(wanted) = pending.take() {
+            if wanted {
+                out.push(regs);
+            }
+            regs = [None; 4];
+        } else if op == "jal" {
+            pending = Some(rest.trim() == callee);
+        }
+    }
+    out
+}
+
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
@@ -143,7 +183,12 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
         let proto = finditer(&re(&format!(r"\b{callee}\s*\(([^()]*)\)\s*;")), clean, 0, part.opening).first().cloned();
         let tys = proto.as_ref().map(|p| split_top(clean, p[2].unwrap(), p[3].unwrap(), ","));
         let explicit = tys.as_ref().filter(|t| !(t.len() == 1 && matches!(text(clean, t[0].0, t[0].1).trim(), "" | "void")));
-        for (m, regs) in sites.iter().zip(in_asm) {
+        let written = written_before(asm, &callee);
+        let params: Vec<String> = re(&format!(r"\b{fname}\s*\(([^()]*)\)\s*$"))
+            .search(&clean[..part.opening], 0)
+            .map(|p| text(clean, p[2].unwrap(), p[3].unwrap()).split(',').filter_map(|d| d.split([' ', '*']).last().map(str::to_string)).collect())
+            .unwrap_or_default();
+        for (at, (m, regs)) in sites.iter().zip(in_asm).enumerate() {
             let open = m[1].unwrap() - 1;
             let Some(close) = match_close(clean, open) else { continue };
             let empty = trim_span(clean, open + 1, close).0 == trim_span(clean, open + 1, close).1;
@@ -152,8 +197,17 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>,
             let set = regs.iter().take_while(|r| r.is_some()).count();
             let proto_n = explicit.map(|t| t.len());
             let proto_ok = proto_n.map_or(true, |p| p == n);
-            if n > set && set >= 1 && n <= 4 && proto_ok {
+            // either drop leaves `$a(n-1)` unused: nothing may have put a value there, the caller's parameter included
+            let last_free = n >= 1 && n <= 4 && written.get(at).is_some_and(|w| w[n - 1].is_none());
+            if n > set && set >= 1 && last_free && proto_ok {
+                let arg = |k: usize| text(clean, args[k].0, args[k].1).trim().to_string();
+                let passed = params.get(n - 1).is_some_and(|p| !p.is_empty() && arg(n - 1) == *p);
+                // a constant the register holds shows the arguments are where the target puts them
+                let aligned = (0..n).any(|k| matches!(regs[k], Some(Some(c)) if number(&arg(k)) == Some(c)));
                 for drop in [0, n - 1] {
+                    if drop == 0 && aligned || drop == n - 1 && passed {
+                        continue;
+                    }
                     let mut edits = vec![];
                     let (a, b) = args[drop];
                     let (ta, tb) = trim_span(clean, a, b);
@@ -253,5 +307,15 @@ mod tests {
         let v = variants(&cs(src), &cs("f"), &cs(asm));
         let v: Vec<String> = v.iter().map(|x| x.1.iter().collect()).collect();
         assert!(v.iter().any(|t| t.contains("f32 g(s32, s32);") && t.contains("g(arg0, 1)")), "{v:?}");
+    }
+
+    #[test]
+    fn an_argument_whose_register_holds_a_value_or_a_parameter_stays() {
+        let asm = |first: &str| format!("glabel f\n/* 0 0 */ {first}\n/* 4 4 */ beqz $t0, .L1\n/* 8 8 */ nop\n/* c c */ addiu $a1, $zero, 0x5\n/* 10 10 */ jal g\n/* 14 14 */ addiu $a0, $zero, 0x1\n");
+        let src = "void f(s32 x) {\n    g(1, 5, x);\n}\n";
+        assert!(all(src, &asm("or $a2, $a0, $zero")).is_empty());
+        let three = "void f(s32 x) {\n    g(7, 5, 2);\n}\n";
+        assert!(!all(three, &asm("nop")).is_empty());
+        assert!(all("void f(s32 p, s32 q, s32 x) {\n    g(1, 5, x);\n}\n", &asm("nop")).is_empty());
     }
 }

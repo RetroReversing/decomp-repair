@@ -19,7 +19,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "unused_param_passthrough",
     families: &["unused_param_passthrough"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 93,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -30,7 +30,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 const FAMILY: &str = "unused_param_passthrough";
 const MAX_CHILDREN: usize = 12;
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let fname = text(name, 0, name.len());
@@ -86,7 +86,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 || (args.len() == 1
                     && trim_span(clean, args[0].0, args[0].1).0 == trim_span(clean, args[0].0, args[0].1).1);
             let arg_count = if is_zero_arg { 0 } else { args.len() };
-            if arg_count < k {
+            if arg_count < k || !still_there(asm, &callee, k, arg_count) {
                 continue;
             }
 
@@ -160,6 +160,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     }
 
     out
+}
+
+/// Whether the listing's first call is to `callee` with the caller's own `$ak` still in place, and, where arguments move
+/// up to make room, the register the last one moves into is filled.
+fn still_there(asm: &[char], callee: &str, k: usize, count: usize) -> bool {
+    let listing: String = asm.iter().collect();
+    let first = listing.lines().filter_map(super::call_arity_from_registers::instruction).find(|i| i.starts_with("jal"));
+    if first.and_then(|i| i.split_whitespace().nth(1).map(str::to_string)).as_deref() != Some(callee) {
+        return false;
+    }
+    let written = super::call_arity_from_registers::written_before(asm, callee);
+    // each argument that moves up has its register filled, or past `$a3` its stack slot
+    let stacked = count < 4 || listing.contains(&format!(", 0x{:X}($sp)", 4 * count));
+    written.first().is_some_and(|w| w[k].is_none() && (k == count || stacked && (k + 1..=count.min(3)).all(|r| w[r].is_some())))
 }
 
 fn param_ident(param: &str) -> Option<String> {
@@ -254,7 +268,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "unused_param_passthrough.variants" => {
-            let v = variants(&text_of(a[0]), &text_of(a[1]));
+            let v = variants(&text_of(a[0]), &text_of(a[1]), &text_of(a.get(2).copied().unwrap_or("")));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -291,7 +305,7 @@ void func_8029583C(void *arg0_in_in, s32 arg1, s32 arg2) {
     }
 }
 ";
-        let res = variants(&cs(src), &cs("func_8029583C"));
+        let res = variants(&cs(src), &cs("func_8029583C"), &cs("jal func_80287E54\nnop\n"));
         assert!(!res.is_empty());
         let first: String = res[0].1.iter().collect();
         assert!(
@@ -311,8 +325,11 @@ void f(s32 arg0, s32 arg1, s32 arg2) {
     helper(arg0);
 }
 ";
-        let res = variants(&cs(src), &cs("f"));
+        let res = variants(&cs(src), &cs("f"), &cs("jal helper\nnop\n"));
         assert_eq!(res.len(), 1);
+        for gone in ["", "li $a1, 3\njal helper\nnop\n", "jal g\nnop\njal helper\nnop\n"] {
+            assert!(variants(&cs(src), &cs("f"), &cs(gone)).is_empty(), "{gone}");
+        }
         let t: String = res[0].1.iter().collect();
         assert!(
             t.contains("void helper(s32, s32);") && t.contains("helper(arg0, arg1);"),
@@ -328,7 +345,15 @@ void f(s32 arg0, s32 arg1) {
     if (arg1) helper(arg0);
 }
 ";
-        let res = variants(&cs(src), &cs("f"));
+        let res = variants(&cs(src), &cs("f"), &cs("jal helper\nnop\n"));
         assert!(res.is_empty());
     }
+    #[test]
+    fn a_leading_parameter_moves_the_others_into_filled_registers_and_the_stack() {
+        let asm = |slot: &str| cs(&format!("li $a1, 1\nli $a2, 2\nli $a3, 3\nsw $t0, {slot}($sp)\njal helper\nnop\n"));
+        assert!(still_there(&asm("0x10"), "helper", 0, 4));
+        assert!(!still_there(&asm("0x20"), "helper", 0, 4));
+        assert!(!still_there(&cs("li $a2, 2\njal helper\nnop\n"), "helper", 0, 2));
+    }
+
 }

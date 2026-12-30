@@ -83,6 +83,40 @@ fn destination(lhs: &str, source: &str) -> Vec<String> {
     finditer(&declared, &text, 0, text.len()).iter().map(|m| s(group(&text, m, 1))).collect()
 }
 
+/// The integer type `rhs` is cast to as a whole: its value is one already, so a local at least as wide keeps it.
+fn cast_of(rhs: &str) -> Option<String> {
+    let text = cs(rhs.trim());
+    let cast = re(r"^\(\s*(s8|u8|s16|u16|s32|int|short|char)\s*\)\s*");
+    let first = cast.match_at(&text, 0)?;
+    let kind = s(group(&text, &first, 1));
+    let mut at = first[1]?;
+    while let Some(more) = re(r"^\(\s*[sfu](?:8|16|32|64)\s*\)\s*").match_at(&text[at..], 0) {
+        at += more[1]?;
+    }
+    let mut rest: String = text[at..].iter().collect();
+    if let Some(called) = rest.find('(') {
+        // a name before the parenthesis is the function called
+        if rest[..called].chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            rest = rest[called..].to_string();
+        }
+    }
+    if !rest.starts_with('(') {
+        return rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_').then_some(kind);
+    }
+    let mut depth = 0;
+    for (k, c) in rest.char_indices() {
+        depth += match c {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        if depth == 0 {
+            return (k + 1 == rest.len()).then_some(kind);
+        }
+    }
+    None
+}
+
 fn reads_float(rhs: &str, floats: &[String]) -> bool {
     let lit = re(r"(?:\b\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fF]?");
     let rc = cs(rhs);
@@ -129,8 +163,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if lhs.contains("f32") || lhs.contains("f64") || lhs.contains("float") || lhs.contains("double") {
             continue;
         }
-        // nor is a member or array the source declares float, and an unsigned word converts otherwise
-        if destination(lhs.trim(), &s(source)).iter().any(|t| matches!(t.as_str(), "f32" | "f64" | "float" | "double" | "u32")) {
+        // nor is a member or array the source declares float, and an unsigned word converts otherwise, unless the value
+        // is cast to an integer already
+        if cast_of(&rhs).is_none() && destination(lhs.trim(), &s(source)).iter().any(|t| matches!(t.as_str(), "f32" | "f64" | "float" | "double" | "u32")) {
             continue;
         }
         if !reads_float(&rhs, &floats) {
@@ -152,6 +187,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut out = vec![];
     // a halfword local cuts what a wider place would keep
     let narrow = hits.iter().all(|h| {
+        if cast_of(&h.4).is_some_and(|t| matches!(t.as_str(), "s8" | "u8" | "s16" | "short" | "char")) {
+            return true;
+        }
         let kinds = destination(&h.3, &s(source));
         !kinds.is_empty() && kinds.iter().all(|t| matches!(t.as_str(), "s8" | "u8" | "s16" | "u16" | "char" | "short"))
     });
@@ -240,4 +278,12 @@ mod tests {
         let made = |k: &str| variants(&cs(&body(k)), &cs("f")).len();
         assert_eq!((made("f32"), made("s32"), made("s16")), (0, 1, 2));
     }
+    #[test]
+    fn a_value_cast_to_an_integer_keeps_it_in_a_local_as_wide() {
+        let body = |k: &str, v: &str| format!("typedef struct {{ {k} a; {k} b; }} R;\nvoid f(R *p, f32 x) {{\n    p->a = {v};\n    p->b = {v};\n}}\n");
+        let made = |k: &str, v: &str| variants(&cs(&body(k, v)), &cs("f")).len();
+        assert_eq!((made("f32", "(s16) (x * 2.0f)"), made("f32", "(s32) x"), made("u32", "(s32) (f32) g(x)")), (2, 1, 1));
+        assert_eq!((made("f32", "(s32) x * 2.0f"), made("f32", "(u32) x")), (0, 0));
+    }
+
 }

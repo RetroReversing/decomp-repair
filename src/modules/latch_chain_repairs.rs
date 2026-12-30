@@ -279,82 +279,120 @@ fn reloads(lines: &[&str], clean: &[&str], out: &mut Vec<(Vec<char>, Vec<char>)>
     }
 }
 
-/// `v = x << 0x10;` whose every later use is `v >> 0x1N`: `v = (s16) x;` and `v >> (N)` (`v` for 0x10).
+/// `v` declared a signed word, whose `v >> N` keeps the sign the `(s16)` gives it.
+fn signed_word(clean: &[&str], v: &str) -> bool {
+    clean.iter().any(|line| {
+        let mut words = line.split_whitespace();
+        matches!(words.next(), Some("s32" | "int" | "M2C_UNK")) && words.next() == Some(&format!("{v};")) && words.next().is_none()
+    })
+}
+
+/// Each `v >> 0x1N` of `line` read as `v >> N`, and what of the line names `v` otherwise.
+fn unshifted(line: &str, v: &str) -> (String, bool) {
+    let mut out = String::new();
+    let mut other = false;
+    let mut rest = line;
+    while let Some(at) = rest.find(v) {
+        let (before, after) = (&rest[..at], &rest[at + v.len()..]);
+        out.push_str(before);
+        let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        if out.ends_with(part) || after.starts_with(part) || out.ends_with('.') || out.ends_with("->") {
+            out.push_str(v);
+            rest = after;
+            continue;
+        }
+        let digit = after.strip_prefix(" >> 0x1").and_then(|a| a.chars().next()).filter(char::is_ascii_hexdigit);
+        match digit {
+            Some(d) if !after[8..].starts_with(part) => {
+                out.push_str(&if d == '0' { v.to_string() } else { format!("{v} >> {}", d.to_digit(16).unwrap()) });
+                rest = &after[8..];
+            }
+            _ => {
+                other = true;
+                out.push_str(v);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    (out, other)
+}
+
+/// `v = x << 0x10;`, every value `v` takes, where every use is `v >> 0x1N`: `v = (s16) x;` and `v >> N` (`v` for 0x10).
 fn shorts(lines: &[&str], clean: &[&str], out: &mut Vec<(Vec<char>, Vec<char>)>, source: &[char], opening: usize, end: usize) {
-    for (i, l) in clean.iter().enumerate() {
-        let t = l.trim();
-        let Some(rest) = t.strip_suffix(" << 0x10;") else { continue };
-        let Some((v, x)) = rest.split_once(" = ") else { continue };
-        if v.is_empty() || !v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || x.contains(';') {
+    let mut done: Vec<&str> = Vec::new();
+    for l in clean.iter() {
+        let Some(rest) = l.trim().strip_suffix(" << 0x10;") else { continue };
+        let Some((v, _)) = rest.split_once(" = ") else { continue };
+        if v.is_empty() || !v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || done.contains(&v) || !signed_word(clean, v) {
             continue;
         }
-        // every later use of v (until it is assigned again) is `v >> 0x1N`
-        let mut uses = Vec::new();
-        let mut ok = true;
-        for (k, line) in clean.iter().enumerate().skip(i + 1) {
-            if line.trim().starts_with(&format!("{v} = ")) {
-                break;
-            }
-            if !has_word(line, v) {
-                continue;
-            }
-            let mut j = 0;
-            let bytes: Vec<char> = line.chars().collect();
-            let vc: Vec<char> = v.chars().collect();
-            while j + vc.len() <= bytes.len() {
-                let boundary_l = j == 0 || !(bytes[j - 1].is_ascii_alphanumeric() || bytes[j - 1] == '_');
-                let boundary_r = j + vc.len() == bytes.len() || !(bytes[j + vc.len()].is_ascii_alphanumeric() || bytes[j + vc.len()] == '_');
-                if bytes[j..j + vc.len()] == vc[..] && boundary_l && boundary_r {
-                    let after: String = bytes[j + vc.len()..].iter().collect();
-                    let Some(sh) = after.strip_prefix(" >> 0x1") else {
-                        ok = false;
-                        break;
-                    };
-                    let d = sh.chars().next().unwrap_or('x');
-                    if !d.is_ascii_digit() || sh.chars().nth(1).map(|c| c.is_ascii_alphanumeric()).unwrap_or(false) {
-                        ok = false;
-                        break;
-                    }
-                    uses.push(k);
-                    j += vc.len();
-                } else {
-                    j += 1;
-                }
-            }
-            if !ok {
-                break;
-            }
-        }
-        if !ok || uses.is_empty() {
-            continue;
-        }
-        // another value of `v` reads through the same shifts: only its declaration may name it besides these
-        let declared = |line: &str| {
-            let line = line.trim();
-            line.ends_with(&format!(" {v};")) && !line.starts_with("return ") && line.split_whitespace().count() == 2
-        };
-        if clean.iter().enumerate().any(|(k, line)| k != i && !uses.contains(&k) && has_word(line, v) && !declared(line)) {
-            continue;
-        }
+        done.push(v);
         let mut all: Vec<String> = Vec::new();
-        for (k, line) in lines.iter().enumerate() {
-            if k == i {
-                all.push(format!("{}{v} = (s16) {x};", indent_of(line)));
+        let (mut ok, mut used) = (true, false);
+        for (line, code) in lines.iter().zip(clean) {
+            if !has_word(code, v) {
+                all.push(line.to_string());
                 continue;
             }
-            if uses.contains(&k) {
-                let mut s = line.to_string();
-                for d in 0..10 {
-                    let from = format!("{v} >> 0x1{d}");
-                    let to = if d == 0 { v.to_string() } else { format!("{v} >> {d}") };
-                    s = s.replace(&from, &to);
+            let trimmed = code.trim();
+            let mut words = trimmed.split_whitespace();
+            if matches!(words.next(), Some("s32" | "int" | "M2C_UNK")) && words.next() == Some(&format!("{v};")) && words.next().is_none() {
+                all.push(line.to_string());
+            } else if let Some(value) = trimmed.strip_prefix(&format!("{v} = ")) {
+                // any path may bring this value to any use: each is a shifted one, or 0, which is its own
+                let shifted = value.strip_suffix(" << 0x10;").filter(|x| !x.contains(';') && !has_word(x, v));
+                match shifted {
+                    Some(x) if line.trim() == trimmed => {
+                        let primary = x.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || wrapped(x);
+                        let x = if primary { x.to_string() } else { format!("({x})") };
+                        all.push(format!("{}{v} = (s16) {x};", indent_of(line)));
+                    }
+                    _ if value == "0;" => all.push(line.to_string()),
+                    _ => ok = false,
                 }
-                all.push(s);
-                continue;
+            } else {
+                let (read, other) = unshifted(line, v);
+                ok &= !other;
+                used = true;
+                all.push(read);
             }
-            all.push(line.to_string());
         }
-        out.push((cs(SHORT), rebuild(source, opening, end, &all)));
+        if ok && used {
+            out.push((cs(SHORT), rebuild(source, opening, end, &all)));
+        }
+    }
+}
+
+/// Whether `x` is in parentheses as a whole, or is casts and member reads before one group in parentheses.
+fn wrapped(x: &str) -> bool {
+    let mut rest = x;
+    loop {
+        let name = rest.find('(').unwrap_or(rest.len());
+        if !rest[..name].chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ' ') {
+            return false;
+        }
+        rest = &rest[name..];
+        let mut depth = 0;
+        let close = rest.char_indices().find(|&(_, c)| {
+            depth += match c {
+                '(' => 1,
+                ')' => -1,
+                _ => 0,
+            };
+            depth == 0
+        });
+        let Some((k, _)) = close else { return false };
+        let group = &rest[1..k];
+        rest = rest[k + 1..].trim_start();
+        if rest.is_empty() {
+            return true;
+        }
+        // only a cast may come before the group that ends it
+        let cast = group.trim_end_matches([' ', '*']);
+        if cast.is_empty() || !cast.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ' ') {
+            return false;
+        }
     }
 }
 
@@ -435,7 +473,16 @@ mod tests {
 
     #[test]
     fn a_local_with_another_value_is_not_made_a_short() {
-        let src = "s32 f(s32 x, s32 n) {\n    s32 v;\n    v = n << 0x10;\n    if (x != 0) {\n        v = x << 0x10;\n    }\n    return v >> 0x10;\n}\n";
+        let src = "s32 f(s32 x, s32 n) {\n    s32 v;\n    v = n;\n    if (x != 0) {\n        v = x << 0x10;\n    }\n    return v >> 0x10;\n}\n";
         assert!(texts(src, SHORT).is_empty());
     }
+    #[test]
+    fn every_shifted_value_of_a_local_is_shortened_together() {
+        let src = "s32 f(s32 x, s32 n) {\n    s32 v;\n    v = 0;\n    if (x != 0) {\n        v = n << 0x10;\n    } else {\n        v = (n + 1) << 0x10;\n    }\n    return v >> 0x10;\n}\n";
+        let out = texts(src, SHORT);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].contains("v = (s16) n;") && out[0].contains("v = (s16) (n + 1);") && out[0].contains("return v;"), "{}", out[0]);
+        assert!(texts(&src.replace("    s32 v;", "    u32 v;"), SHORT).is_empty());
+    }
+
 }

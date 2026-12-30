@@ -78,19 +78,56 @@ fn arm_blocks(part: &View) -> Vec<(usize, usize)> {
 
 fn word(name: &str) -> crate::pyre::Regex { re(&format!(r"(?<![\w.>]){name}\b")) }
 
-/// Whether `a` can hold `b` as well: between `b`'s first and last use, `a` is only given a value computed from `b`,
-/// after which `b` is not read again on that path.
+/// `code` without the `else` arms of the blocks it is already inside: what runs after its first character.
+fn onward(code: &[char]) -> Text {
+    let mut out = vec![];
+    let (mut at, mut depth) = (0, 0i64);
+    let other = re(r"\s*else\b[^{;]*\{");
+    while at < code.len() {
+        out.push(code[at]);
+        match code[at] {
+            '{' => depth += 1,
+            '}' if depth > 0 => depth -= 1,
+            '}' => {
+                while let Some(m) = other.match_at(sl(code, at + 1, code.len()), 0) {
+                    let mut k = at + 1 + span(&m, 0).1;
+                    let mut inside = 1;
+                    while k < code.len() && inside > 0 {
+                        inside += match code[k] { '{' => 1, '}' => -1, _ => 0 };
+                        k += 1;
+                    }
+                    at = k - 1;
+                }
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    out
+}
+
+/// Whether `a` can hold `b` as well: between `b`'s first and last use, `a` is only given `b` itself while `b` keeps its
+/// value from then on, or a value computed from `b` after which `b` is not read again.
 fn holds(part: &View, blocks: &[(usize, usize)], b: &str, a: &str, first: usize, last: usize) -> bool {
     let clean = &part.clean;
     word(a).find_all(sl(clean, first, last)).iter().map(|m| first + span(m, 0).0).all(|at| {
         let Some(stop) = find_ch(clean, ';', at, clean.len()) else { return false };
         let statement = sl(clean, at, stop);
         let Some(set) = re(&format!(r"{a}\s*=(?!=)")).match_at(statement, 0) else { return false };
-        if word(a).search(&statement[span(&set, 0).1..], 0).is_some() {
+        let value = &statement[span(&set, 0).1..];
+        if st(value).trim() == b {
+            // a copy: the two are one value as long as `b` is not given another
+            let changed = re(&format!(r"(?<![\w.>]){b}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?:\+\+|--)\s*{b}\b"));
+            return changed.search(sl(clean, stop, part.end), 0).is_none();
+        }
+        if word(a).search(value, 0).is_some() {
             return false;
         }
-        let end = innermost_block(blocks, at, at).map_or(part.end, |x| x.1);
-        word(b).search(sl(clean, stop, end), 0).is_none()
+        let looped = blocks.iter().any(|&(lo, hi)| {
+            lo < at && at < hi && !(lo < first && first < hi)
+                && re(r"(?:\bdo|\b(?:while|for)\s*\(.*\))\s*$").search(sl(clean, part.opening, lo), 0).is_some()
+        });
+        !looped && word(b).search(&onward(sl(clean, stop, part.end)), 0).is_none()
     })
 }
 
@@ -267,4 +304,13 @@ mod tests {
         let one = "void f(s16 *p) {\n    s16 a;\n    s32 r;\n    a = p[0];\n    r = a + 1;\n    g(r);\n}\n";
         assert!(made(one).iter().any(|c| c.contains("r = p[0];")), "{:?}", made(one));
     }
+    #[test]
+    fn a_copy_joins_the_two_and_a_later_read_keeps_them_apart() {
+        let merged = |s: &str| variants(&cs(s), &cs("f")).iter().any(|c| c.0 == "scratch_merge");
+        let wrapped = "void f(s16 *p) {\n    s16 a;\n    s16 b;\n    b = p[0];\n    a = b;\n    if (b >= 8) {\n        a = b - 16;\n    } else if (b < -8) {\n        a = b + 16;\n    }\n    g(a);\n}\n";
+        assert!(merged(wrapped));
+        assert!(!merged(&wrapped.replace("g(a);", "g(a + b);")));
+        assert!(!merged("void f(s16 *p) {\n    s16 a;\n    s16 b;\n    a = 0;\n    b = p[0];\n    if (p[1]) {\n        a = b - 1;\n    }\n    a = b;\n    b = p[2];\n    g(a, b);\n}\n"));
+    }
+
 }

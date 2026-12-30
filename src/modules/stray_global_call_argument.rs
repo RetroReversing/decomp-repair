@@ -9,6 +9,17 @@ use crate::pyre::{Regex, DOTALL};
 use std::collections::BTreeSet;
 
 type Text = Vec<char>;
+
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "stray_global_call_argument",
+    families: &["stray_global_call_argument"],
+    needs: &["source", "name", "header", "asm"],
+    order: 50,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
 const FAMILY: &str = "stray_global_call_argument";
 const IDENT: &str = r"[A-Za-z_]\w*";
 const KEYWORDS: [&str; 7] = ["if", "while", "for", "switch", "return", "sizeof", "do"];
@@ -101,8 +112,12 @@ pub(super) struct Stray<'a> {
     pub local: bool,
 }
 
-pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(String, Text)> {
-    drop_trailing(source, name, header, FAMILY, |s| s.globals.contains(s.value) && !s.parameter_names.contains(s.value) && !s.local)
+pub fn variants(source: &[char], name: &[char], header: &[char], asm: &[char]) -> Vec<(String, Text)> {
+    drop_trailing(source, name, header, FAMILY, |s| {
+        // a register the listing fills for nothing but the call is an argument
+        let passed = s.count <= 4 && super::call_arity_from_registers::written_before(asm, s.callee).iter().any(|w| w[s.count - 1] == Some(false));
+        s.globals.contains(s.value) && !s.parameter_names.contains(s.value) && !s.local && !passed
+    })
 }
 
 /// Every call of a callee whose last argument is one and the same value `stray` accepts, without it, the prototype too.
@@ -207,9 +222,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "stray_global_call_argument.variants" => {
             let header = if a.len() > 2 && a[2] != "none" { text(a[2]) } else { vec![] };
-            let v = variants(&text(a[0]), &text(a[1]), &header);
+            let asm = if a.len() > 3 { text(a[3]) } else { vec![] };
+            let v = variants(&text(a[0]), &text(a[1]), &header, &asm);
             Some(list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_global_the_listing_loads_for_the_call_alone_stays_an_argument() {
+        let source = cs("extern s32 D_1;\nvoid g(s32, s32);\nvoid f(void) {\n    g(1, D_1);\n}\n");
+        let made = |asm: &str| variants(&source, &cs("f"), &[], &cs(asm)).len();
+        assert_eq!(made("lw $a1, %lo(D_1)($at)\njal g\nli $a0, 1\n"), 0);
+        assert_eq!(made("lw $a1, %lo(D_1)($at)\nsw $a1, 0($s0)\njal g\nli $a0, 1\n"), 1);
     }
 }
