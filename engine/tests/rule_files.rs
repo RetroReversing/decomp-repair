@@ -4176,3 +4176,28 @@ fn rules_that_scanned_long_or_read_volatile_twice() {
     assert!(!got.is_empty() && got.iter().all(|child| child.1.matches("guard_skip:").count() == 1), "{got:?}");
     assert!(applied("thumb_guard_condition_fences", &got[0].1, "").is_empty());
 }
+
+/// Correct rewrites #8647 to #8656 had narrowed away: a local index, a count stepped from its own element, a count of a
+/// loop with a divisor and a brace on its own line, and a difference scaled before it is scaled again.
+#[test]
+fn rewrites_the_narrowed_guards_gave_back() {
+    let call = "void f(s32 n) {\n    s32 g;\n\n    g = n;\n    put(&v[g++]);\n}\n";
+    assert!(applied("address_of_postinc_subscript_split", call, "jal put\nnop\n")[0].1.contains("put(&v[g]);\n    g++;"));
+    assert!(applied("address_of_postinc_subscript_split", call, "jal put\nnop\nlw $v0, %lo(g)($at)\n").is_empty());
+
+    let walk = "void f(s32 i) {\n    Node *p;\n\n    do {\n        p = &t[i];\n        use(p->a);\n        i = p->next;\n    } while (i != 0xFF);\n}\n";
+    let name = "loop_element_pointer_of_pointer_table_as_elements";
+    assert!(applied(name, walk, "")[0].1.contains("i = t[i].next;"));
+    assert!(applied(name, &walk.replace("i = p->next;", "i++;\n        use(p->a);"), "").is_empty());
+
+    let count = "void f(s32 m) {\n    s32 rows;\n    s32 j;\n\n    rows = (m + 2) / 2048;\n    for (j = 0; j < rows; j++)\n    {\n        t[j] = 0;\n    }\n}\n";
+    let bound = "loop_bound_local_back_into_the_test";
+    assert!(applied(bound, count, "slt $v0, $s0, $v0\n").iter().all(|child| child.1.contains("j < (m + 2) / 2048;")));
+    assert!(applied(bound, &count.replace("t[j] = 0;", "m = 0;"), "slt $v0, $s0, $v0\n").is_empty());
+
+    let scaled = "void f(f32 a, f32 k) {\n    x = k * ((1.0f - a) * 31.0f);\n}\n";
+    assert!(applied("ido_float_sub_mul_stage", scaled, "sub.s $f0, $f2, $f4\nmul.s $f6, $f0, $f8\n")[0].1.contains("{ f32 __sub = (1.0f - a) * 31.0f; x = k * __sub; }"));
+    let frame = "void f(void) {\n    f32 spD0;\n    s32 spC0;\n    M2C_UNK sp9C;\n    s32 i;\n\n    g(&spD0, &spC0, &sp9C);\n    i = 0;\n    do {\n        i++;\n    } while (i < 3);\n}\n";
+    let slots = applied("m2c_address_only_frame_slots_counter_between", frame, "addiu $sp, $sp, -0x110\n");
+    assert!(slots[0].1.contains("f32 spD0[(0x110 - 0xD0) / 4];") && slots[0].1.contains("sp9C[(0xC0 - 0x9C) / 4];"), "{slots:?}");
+}
