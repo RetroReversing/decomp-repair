@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "dead_byte_read_nested_identical_guard",
+  "description": "A dead byte load kept by a volatile read (`do { volatile u8 *_p = &G->f; *_p; } while (0);`) written as the nested identical-arm guard over the call and the `if` that follow it. GCC 2.7.2 cross-jumps the three equal arms and deletes the compares, leaving `lw $v1; lbu $a0` where the volatile read loads both into $v0. The pointer and the byte are each read once, as before, and every path runs the same statements. Scaffolding: it says what the compiler needs, not what the author wrote. Taken only where the target's loaded byte is overwritten by the very next instruction. A KMC GCC 2.7.2 -O2 AI update: 15 -> 0.",
+  "families": [
+    "dead_byte_read_nested_identical_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "do\\s*\\{\\s*volatile\\s+u8\\s*\\*\\s*(?P<p>@IDENT@)\\s*=\\s*&(?P<g>@IDENT@)->(?P<f>@IDENT@)\\s*;\\s*\\*(?P=p)\\s*;\\s*\\}\\s*while\\s*\\(\\s*0\\s*\\)\\s*;\\s*(?P<body>(?P<call>[^;{}\\n]*\\b@IDENT@ ?\\([^;{}]*\\);)\\s*if\\s*\\([^{};]*\\)\\s*\\{(?:(?!\\b(?:case|default)\\b)[^{}:])*\\})",
+      "replace": "{ __typeof__({g}) deadPtr = {g}; u8 deadByte = deadPtr->{f}; if (deadByte == 0xFF && deadPtr != 0) { if (deadByte & 1) { {body} } else { {body} } } else { {body} } }",
+      "where": [
+        {
+          "asm_matches": "^lbu (?P<d>\\$\\w+), \\w+\\(\\$\\w+\\)\\nlui (?P=d), "
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "dead_byte_read_nested_identical_guard"
+  }
+}
