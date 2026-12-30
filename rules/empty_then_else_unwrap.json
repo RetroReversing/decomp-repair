@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "empty_then_else_unwrap",
+  "description": "Unwraps an `if (cond) { } else { body }` whose `then` arm is empty into the `else` body. Twin fitting (and manual edits) can delete the statements in a `then` arm and leave an empty `if (...) { } else { ... }` wrapper behind; when the target executes the `else` body unconditionally, removing the wrapper drops the dead branch instructions. Case: `func_801D0C74` in `tarzan` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 301 insns), fitted from `updateEnemyBurstAi`: 400 -> 0.",
+  "families": [
+    "empty_then_else_unwrap",
+    "empty_then_else_unwrap_one"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<body>@BODY@)\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "volatile"
+          }
+        }
+      ],
+      "replace": "{body}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{\\s*\\}\\s*else\\s*\\{[ \\t]*(?P<body>[^\\n{}]+?)[ \\t]*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "cond",
+            "word": "volatile"
+          }
+        }
+      ],
+      "replace": "{lead}{body}"
+    }
+  ],
+  "children": {
+    "all": "empty_then_else_unwrap",
+    "each": {
+      "family": "empty_then_else_unwrap_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
