@@ -8,7 +8,7 @@
     "mips"
   ],
   "order": 90,
-  "description": "In a void function where a shared cleanup tail `callee(arg); return;` appears at the end of an outer block and earlier bare `return;` statements omit that call (target jumps to the shared `jal ...; j epilogue` tail), insert `callee(arg);` before those earlier `return;` statements.",
+  "description": "In a void function where a shared cleanup tail `callee(arg); return;` appears at the end of an outer block and earlier bare `return;` statements omit that call (target jumps to the shared `jal ...; j epilogue` tail), insert `callee(arg);` before those earlier `return;` statements. The target must branch to a label that leads straight into the call of that callee.",
   "gate": [
     {
       "asm_has": [
@@ -24,6 +24,9 @@
       "where": [
         {
           "asm_matches": "jal\\s+\\S+\\n[^\\n]+\\nj\\s+\\.L[0-9A-Fa-f]+\\nnop"
+        },
+        {
+          "asm_matches": "^(?:b\\w*|j) (?:[^\\n]*, )?(?P<l>\\.L\\w+)\\n[\\s\\S]*?^(?P=l):\\n(?:(?!j|b)[^\\n]*\\n)?(?:(?!j|b)[^\\n]*\\n)?jal {callee}$"
         }
       ],
       "replace": "{tail}"

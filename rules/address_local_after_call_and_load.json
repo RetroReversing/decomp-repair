@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "address_local_after_call_and_load",
-  "description": "A local holding a symbol's address (`p = &SYM;`), set above a call and the load that follows it, moved below both: the compiler then builds the address after the call into its saved register (`lui $v0; addiu $s5, $v0`), after the load that starts the loop, instead of before them. Only where neither statement mentions the local. Case: a text box drawer (SN GCC 2.8.1 -O2): 120 -> 0.",
+  "description": "A local holding a symbol's address (`p = &SYM;`), set above a call and the load that follows it, moved below both: the compiler then builds the address after the call into its saved register (`lui $v0; addiu $s5, $v0`), after the load that starts the loop, instead of before them. Only where neither statement mentions the local. Case: a text box drawer (SN GCC 2.8.1 -O2): 120 -> 0. Only a local of the draft: a global holding the address may be read by the call.",
   "families": [
     "address_local_after_call_and_load"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<set>[ \\t]*(?P<p>@IDENT@) = &(?P<sym>@IDENT@);[ \\t]*\\n)(?P<call>[ \\t]*@IDENT@\\([^;{}]*\\);[ \\t]*\\n)(?P<load>[ \\t]*@IDENT@ = [^;{}]+;[ \\t]*\\n)",
+      "match": "^(?P<set>[ \\t]*(?P<p>(?:var|temp)_\\w+) = &(?P<sym>@IDENT@);[ \\t]*\\n)(?P<call>[ \\t]*@IDENT@\\([^;{}]*\\);[ \\t]*\\n)(?P<load>[ \\t]*@IDENT@ = [^;{}]+;[ \\t]*\\n)",
       "where": [
         {
           "group_lacks": {

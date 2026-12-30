@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "raw_cursors_beside_counter_as_record_subscripts",
-  "description": "m2c's untyped cursors stepped by a literal beside a counter from 0 (`i = 0; p = T; q = (char *)U; ... *(s32 *)(q + 8) ... f(p) ... p += 19; q += 0x10; i++;`), every use written as a subscript of the records they walk, `((struct { u8 pad[8]; s32 v; .. } *)U)[i].v` and `((struct { s32 w[19]; } *)T)[i].w`, the cursors' starts and steps dropped, all in one child. `record_cursors_beside_counter_as_subscripts` is the same for cursors that already have the record's type; the member has to be a member: the byte sum `(char *)U + i * 0x10 + 8` folds the offset into the symbol. Case: an N64 menu page updater with two tables (SN GCC 2.8.1 -G0 -mips3 -O2): 1195 -> 0, the byte sums 600.",
+  "description": "m2c's untyped cursors stepped by a literal beside a counter from 0 (`i = 0; p = T; q = (char *)U; ... *(s32 *)(q + 8) ... f(p) ... p += 19; q += 0x10; i++;`), every use written as a subscript of the records they walk, `((struct { u8 pad[8]; s32 v; .. } *)U)[i].v` and `((struct { s32 w[19]; } *)T)[i].w`, the cursors' starts and steps dropped, all in one child. `record_cursors_beside_counter_as_subscripts` is the same for cursors that already have the record's type; the member has to be a member: the byte sum `(char *)U + i * 0x10 + 8` folds the offset into the symbol. Case: an N64 menu page updater with two tables (SN GCC 2.8.1 -G0 -mips3 -O2): 1195 -> 0, the byte sums 600. No child while a cursor is still named: its start and steps are gone.",
   "families": [
     "raw_cursors_beside_counter_as_record_subscripts"
   ],
@@ -31,7 +31,10 @@
           }
         }
       ],
-      "replace": ""
+      "replace": "",
+      "must_vanish": [
+        "p"
+      ]
     },
     {
       "match": "^[ \\t]*(?P<p>@IDENT@)[ \\t]*\\+=[ \\t]*(?P<S>0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?![\\s\\S]*(?:\\*[ \\t]*(?P=p)\\b|\\b(?P=p)[ \\t]*(?:\\[|=(?!=))))(?=\\s*(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?:@IDENT@[ \\t]*\\+=[ \\t]*(?:0x[0-9A-Fa-f]+|[0-9]+)[ \\t]*;\\s*)?(?P<i>@IDENT@)(?:\\+\\+|[ \\t]*\\+=[ \\t]*1)[ \\t]*;)",

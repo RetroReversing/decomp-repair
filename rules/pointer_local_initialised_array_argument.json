@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "pointer_local_initialised_array_argument",
-  "description": "A pointer local declared with a global array as its initialiser and named once, as a call's argument (`s32 *table = D; .. f(table, x)` in a loop), written as the array at that argument. m2c hoists the address into the local; written there, the compiler keeps only the address's high half outside the loop (`addiu $a0, $s1, %lo(D)` at the call). array_pointer_local_inline takes only the separate `p = D;` statement. Offered when the target adds %lo of the symbol into a register (an address, not a pointer read). Case: an N64 menu initialiser (SN GCC 2.8.1 -G0 -mips3 -O2, 59 instructions): 500 -> 489 alone, then loop_else_break -> 0.",
+  "description": "A pointer local declared with a global array as its initialiser and named once, as a call's argument (`s32 *table = D; .. f(table, x)` in a loop), written as the array at that argument. m2c hoists the address into the local; written there, the compiler keeps only the address's high half outside the loop (`addiu $a0, $s1, %lo(D)` at the call). array_pointer_local_inline takes only the separate `p = D;` statement. Offered when the target adds %lo of the symbol into a register (an address, not a pointer read). Case: an N64 menu initialiser (SN GCC 2.8.1 -G0 -mips3 -O2, 59 instructions): 500 -> 489 alone, then loop_else_break -> 0. Only an array: a pointer global may change between the two.",
   "families": [
     "pointer_local_initialised_array_argument"
   ],
@@ -14,6 +14,12 @@
       "where": [
         {
           "asm_matches": "addiu\\s+\\$\\w+, \\$\\w+, %lo\\({sym}\\)"
+        },
+        {
+          "declared_as": {
+            "group": "sym",
+            "type": "[\\w ]+ (?:\\* ?)*\\[[^\\]]*\\]"
+          }
         }
       ],
       "replace": "{mid}{sym}"

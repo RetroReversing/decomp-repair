@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "chained_float_field_store",
-  "description": "Collapse a float temporary stored to two consecutive `M2C_FIELD(..., f32 *, ...)` destinations into a chained assignment (`field2 = field1 = expr;`) so GCC keeps the result in `$f0` instead of allocating `$f2`.",
+  "description": "Collapse a float temporary stored to two consecutive `M2C_FIELD(..., f32 *, ...)` destinations into a chained assignment (`field2 = field1 = expr;`) so GCC keeps the result in `$f0` instead of allocating `$f2`. Not where the temporary is read again: it is no longer set.",
   "families": [
     "chained_float_field_store"
   ],
@@ -25,6 +25,9 @@
               "tmp"
             ]
           }
+        },
+        {
+          "never_read_after": "tmp"
         }
       ],
       "replace": "{ind}{l2} = {l1} = {rhs};"

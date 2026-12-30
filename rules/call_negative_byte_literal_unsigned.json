@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_negative_byte_literal_unsigned",
-  "description": "A negative byte literal in a call's argument list, `f(0x86, 0x9A, -2);`, where the target loads the unsigned byte (`addiu $a2, $zero, 0xFE`): the parameter is `u8`, and m2c read the value through the callee's signed twin. A prototype of signed bytes, `void f(s8, s8, s8);` (the callee only stores them, so it matches either way), becomes one of unsigned bytes, and a mixed-type prototype ending in `s8` (e.g. `void f(s32, s32, s8);`) flips its last parameter to `u8` (tarzan func_801E8A74, 320 -> 170 alone, 150 -> 0 with loaded_call_argument). Written `f(0x86, 0x9A, 0xFE)`. One literal per call; signed_byte_prototype_minus_one_unsigned is the one-argument case with a prototype. Case: an N64 text colour setter called without a prototype, 152 -> 2.",
+  "description": "A negative byte literal in a call's argument list, `f(0x86, 0x9A, -2);`, where the target loads the unsigned byte (`addiu $a2, $zero, 0xFE`): the parameter is `u8`, and m2c read the value through the callee's signed twin. A prototype of signed bytes, `void f(s8, s8, s8);` (the callee only stores them, so it matches either way), becomes one of unsigned bytes, and a mixed-type prototype ending in `s8` (e.g. `void f(s32, s32, s8);`) flips its last parameter to `u8` (tarzan func_801E8A74, 320 -> 170 alone, 150 -> 0 with loaded_call_argument). Written `f(0x86, 0x9A, 0xFE)`. One literal per call; signed_byte_prototype_minus_one_unsigned is the one-argument case with a prototype. Case: an N64 text colour setter called without a prototype, 152 -> 2. Not where the target also loads the negative value into an argument register.",
   "families": [
     "call_negative_byte_literal_unsigned"
   ],
@@ -15,6 +15,9 @@
       "where": [
         {
           "asm_matches": "^addiu \\$a\\d, \\$zero, 0x{=256 - k:X}$"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^addiu \\$a\\d, \\$zero, -(?:0x)?0*{=k:X}$)[\\s\\S]+"
         }
       ],
       "replace": "{lead}{f}({a}0x{=256 - k:X}{b});"
