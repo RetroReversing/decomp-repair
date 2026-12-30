@@ -34,6 +34,9 @@ type Text = Vec<char>;
 const FAMILY: &str = "goto_tail_path_values";
 const SWITCHED: &str = "goto_tail_path_values_switch";
 const COUNTED: &str = "parked_flag_counted_for";
+/// The statements a `goto` skips moved into the other arm first, so that a copy of the tail at the `goto` falls where the
+/// tail does (1798552611-1746: two nested `!=` ladders cross-jumped into one store-call-store tail).
+const SUNK: &str = "goto_tail_sunk";
 /// A longer tail is a second copy of the function, not a cross-jumped one.
 const MAX_TAIL: usize = 14;
 const MAX_GOTOS: usize = 12;
@@ -42,7 +45,7 @@ const MAX_SITES: usize = 24;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "goto_tail_path_values",
-    families: &[FAMILY, SWITCHED, COUNTED],
+    families: &[FAMILY, SWITCHED, COUNTED, SUNK],
     needs: &["source", "name"],
     order: 96,
     lanes: &["draft", "beam", "local"],
@@ -636,6 +639,105 @@ fn tail_into_arms(source: &[char], name: &[char]) -> Option<Text> {
     Some(drop_dead(&edit(source, &edits), name, &substituted))
 }
 
+/// [`calls`] without m2c's macros, which access memory and call nothing.
+fn calls_a_function(text: &str) -> bool {
+    re(r"\b(?!(?:if|while|for|switch|return|sizeof)\b|M2C_)[A-Za-z_]\w*\s*\(|\(\s*\*\s*[A-Za-z_]\w*\s*\)\s*\(").search(&cs(text), 0).is_some()
+}
+
+/// The statements after the function's last `switch`, up to the first call among them, written before every `break` of its
+/// own (and at its end), the locals they read left as they are: the arms only set what the tail reads, the sign that the
+/// tail was written in each (1798543308-fa1f). With a `default` and no other `break` of the switch, every path that
+/// reached the tail runs one copy, and no other path did.
+fn tail_into_cases(source: &[char], name: &[char]) -> Option<Text> {
+    let part = view(source, name)?;
+    let body = parse(source, &part.clean, part.opening, part.end)?;
+    let tree = &body.tree;
+    let top = &tree.nodes[0].children;
+    let at = top.iter().rposition(|&c| tree.nodes[c].kind == Kind::Switch)?;
+    let switch = top[at];
+    let mut statements = vec![];
+    for &s in &top[at + 1..] {
+        if tree.nodes[s].kind != Kind::Simple || body.declares(s) || re(r"^(?:return|break|continue)\b").match_at(&cs(&tree.text(s)), 0).is_some() {
+            return None;
+        }
+        statements.push(s);
+        if calls_a_function(&tree.text(s)) {
+            break;
+        }
+    }
+    let last = *statements.last()?;
+    if statements.len() < 2 || statements.len() > MAX_TAIL || !calls_a_function(&tree.text(last)) {
+        return None;
+    }
+    let block = *tree.nodes[switch].children.first()?;
+    let arms = &tree.nodes[block].children;
+    if tree.nodes[block].kind != Kind::Block || !arms.iter().any(|&c| tree.nodes[c].kind == Kind::Case && tree.text(c).starts_with("default")) {
+        return None;
+    }
+    let breaks = |id: usize| tree.nodes[id].kind == Kind::Simple && re(r"^break\s*;").match_at(&cs(&tree.text(id)), 0).is_some();
+    // every `case` and every `break` that leaves this switch is a statement of its block
+    let inside = |id: usize| tree.nodes[block].start < tree.nodes[id].start && tree.nodes[id].end <= tree.nodes[block].end;
+    if (1..tree.nodes.len()).any(|i| inside(i) && tree.nodes[i].parent != block && (breaks(i) && tree.around(i, false) == Some(switch) || tree.nodes[i].kind == Kind::Case)) {
+        return None;
+    }
+    let used = words(&statements.iter().map(|&s| tree.text(s)).collect::<Vec<_>>().join(" "));
+    if used.iter().any(|w| body.nested.contains(w)) {
+        return None;
+    }
+    let locals: Vec<&String> = used.iter().filter(|w| body.declared.contains(*w)).collect();
+    // where a copy goes: (its place, whether it follows the arm's last statement), with whether the arm sets a local
+    let mut places: Vec<(usize, bool)> = vec![];
+    let mut sets = false;
+    let mut open = false;
+    for &c in arms {
+        let text = tree.text(c);
+        if breaks(c) {
+            if open {
+                if !sets {
+                    return None;
+                }
+                places.push((tree.nodes[c].start, false));
+            }
+            (sets, open) = (false, false);
+        } else if tree.nodes[c].kind != Kind::Case {
+            sets |= locals.iter().any(|l| writes(&text, l));
+            open = falls(tree, c);
+            sets &= open;
+        } else {
+            open = true;
+        }
+    }
+    if open {
+        if !sets {
+            return None;
+        }
+        places.push((tree.nodes[block].end - 1, true));
+    }
+    if places.len() < 2 || places.len() > MAX_GOTOS {
+        return None;
+    }
+    let line = |at: usize| source[..at].iter().rposition(|&c| c == '\n').map(|p| p + 1).unwrap_or(0);
+    let mut edits: Vec<Edit> = vec![];
+    for &(place, at_end) in &places {
+        if !source[line(place)..place].iter().all(|c| c.is_whitespace()) {
+            return None;
+        }
+        let mut indent = indent_of(source, place);
+        if at_end {
+            indent.push_str("    ");
+        }
+        let text = copy(&body, &statements, &[], &indent);
+        edits.push((line(place), line(place), cs(&format!("{indent}{text}\n"))));
+    }
+    let (first, mut end) = (line(tree.nodes[statements[0]].start), tree.nodes[last].end);
+    if source.get(end) == Some(&'\n') {
+        end += 1;
+    }
+    edits.push((first, end, vec![]));
+    edits.sort_by_key(|e| e.0);
+    Some(edit(source, &edits))
+}
+
 /// The tail after the label `label`: its statements (labels among them left out) and how it is left.
 fn tail_of(body: &Body, label: usize) -> Option<(Vec<usize>, Leave)> {
     let tree = &body.tree;
@@ -932,7 +1034,7 @@ fn sites(body: &Body, opening: usize, end: usize, label_name: &str) -> Option<(u
 }
 
 /// The function with `label`'s tail written at every `goto` to it and at the label itself.
-fn write_back(source: &[char], name: &[char], label_name: &str, need_value: bool) -> Option<Text> {
+fn write_back(source: &[char], name: &[char], label_name: &str, need_value: bool, plain: bool) -> Option<Text> {
     let part = view(source, name)?;
     let body = parse(source, &part.clean, part.opening, part.end)?;
     let tree = &body.tree;
@@ -992,7 +1094,7 @@ fn write_back(source: &[char], name: &[char], label_name: &str, need_value: bool
     // a tail that takes no value into any copy is plain duplication, which cross-jumping leaves no sign of: without this
     // the module offered a child on a fifth of all saved drafts
     let lone_return = statements.len() == 1 && matches!(leave, Leave::Return);
-    if substituted.is_empty() && (need_value || !lone_return) && !parked(&body, &statements, &gotos) {
+    if !plain && substituted.is_empty() && (need_value || !lone_return) && !parked(&body, &statements, &gotos) {
         return None;
     }
     let out = edit(source, &edits);
@@ -1351,6 +1453,140 @@ fn re_sub_empty_else(text: &str) -> String {
     edit(&t, &edits).iter().collect()
 }
 
+/// Whether control can reach the end of the statement `id`.
+fn falls(tree: &Tree, id: usize) -> bool {
+    let node = &tree.nodes[id];
+    match node.kind {
+        Kind::Goto => false,
+        Kind::Simple => !re(r"^(?:return\b|break\s*;|continue\s*;)").match_at(&cs(&tree.text(id)), 0).is_some(),
+        Kind::Block => node.children.last().is_none_or(|&c| falls(tree, c)),
+        Kind::If => node.children.len() < 2 || node.children.iter().any(|&c| falls(tree, c)),
+        _ => true,
+    }
+}
+
+/// The statements after an `if` around the `goto` `g`, which the arm holding `g` never reaches, moved to the end of the
+/// other arm (made an `else` when there is none). Every path runs what it ran: only the other arm got to them.
+fn sink_one(source: &[char], body: &Body, g: usize) -> Option<Text> {
+    let tree = &body.tree;
+    let mut x = g;
+    loop {
+        if x == 0 {
+            return None;
+        }
+        let p = tree.nodes[x].parent;
+        match tree.nodes[p].kind {
+            Kind::Block => {
+                let rest = &tree.nodes[p].children[tree.position(x) + 1..];
+                if rest.is_empty() {
+                    x = p;
+                    continue;
+                }
+                if tree.nodes[x].kind != Kind::If || rest.iter().any(|&s| tree.nodes[s].kind == Kind::Case || body.declares(s)) {
+                    return None;
+                }
+                let arms = &tree.nodes[x].children;
+                let holds = |a: usize| tree.nodes[a].start <= tree.nodes[g].start && tree.nodes[g].end <= tree.nodes[a].end;
+                let at = arms.iter().position(|&a| holds(a))?;
+                if falls(tree, arms[at]) {
+                    return None;
+                }
+                let line = |at: usize| source[..at].iter().rposition(|&c| c == '\n').map(|p| p + 1).unwrap_or(0);
+                let (mut first, mut last) = (tree.nodes[rest[0]].start, tree.nodes[rest[rest.len() - 1]].end);
+                let moved: String = source[first..last].iter().collect();
+                if source[line(first)..first].iter().all(|c| c.is_whitespace()) && source.get(last) == Some(&'\n') {
+                    first = line(first);
+                    last += 1;
+                }
+                let indent = indent_of(source, tree.nodes[x].start);
+                let into = match arms.get(1 - at) {
+                    None => (tree.nodes[x].end, tree.nodes[x].end, cs(&format!(" else {{\n{indent}    {moved}\n{indent}}}"))),
+                    Some(&other) if tree.nodes[other].kind == Kind::Block && falls(tree, other) => {
+                        let shut = tree.nodes[other].end - 1;
+                        let at = line(shut);
+                        if !source[at..shut].iter().all(|c| c.is_whitespace()) {
+                            return None;
+                        }
+                        (at, at, cs(&format!("{indent}    {moved}\n")))
+                    }
+                    Some(_) => return None,
+                };
+                return Some(edit(source, &[into, (first, last, vec![])]));
+            }
+            Kind::If => x = p,
+            _ => return None,
+        }
+    }
+}
+
+/// `source` with statements sunk until a copy of `label_name`'s tail falls right at every `goto`.
+fn sink(source: &[char], name: &[char], label_name: &str) -> Option<Text> {
+    let mut current = source.to_vec();
+    for _ in 0..8 {
+        let part = view(&current, name)?;
+        let body = parse(&current, &part.clean, part.opening, part.end)?;
+        let (label, gotos) = sites(&body, part.opening, part.end, label_name)?;
+        let (statements, leave) = tail_of(&body, label)?;
+        let Some(&g) = gotos.iter().find(|&&g| closing(&body, label, &statements, &leave, g).is_none()) else { return Some(current) };
+        current = sink_one(&current, &body, g)?;
+    }
+    None
+}
+
+/// Whether some `goto` sits under two tests of one local against constants: m2c's ladder for a `switch`, whose arms it
+/// cross-jumped. Without this sign a tail copied with its locals as they are compiles to what it compiled to.
+fn in_compare_tree(source: &[char], name: &[char]) -> bool {
+    let Some(part) = view(source, name) else { return false };
+    let Some(body) = parse(source, &part.clean, part.opening, part.end) else { return false };
+    let tree = &body.tree;
+    let test = re(&format!(r"^if\s*\(\s*({IDENT})\s*(?:==|!=|<=|>=|<|>)\s*-?(?:0[xX][0-9a-fA-F]+|\d+)\s*\)"));
+    (1..tree.nodes.len()).filter(|&i| tree.nodes[i].kind == Kind::Goto).any(|g| {
+        let mut seen: Vec<String> = vec![];
+        let mut at = g;
+        while at != 0 {
+            at = tree.nodes[at].parent;
+            if tree.nodes[at].kind != Kind::If {
+                continue;
+            }
+            let text = cs(&tree.text(at));
+            if let Some(m) = test.match_at(&text, 0) {
+                let tested: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+                if body.declared.contains(&tested) {
+                    if seen.contains(&tested) {
+                        return true;
+                    }
+                    seen.push(tested);
+                }
+            }
+        }
+        false
+    })
+}
+
+/// Every label written back, sinking where a copy would fall elsewhere; `None` when nothing had to be sunk (the other
+/// children have that) or nothing could be written back.
+fn sunk(source: &[char], name: &[char]) -> Option<Text> {
+    if !in_compare_tree(source, name) {
+        return None;
+    }
+    let mut all = source.to_vec();
+    let mut moved = false;
+    for _ in 0..8 {
+        let next = labels_of(&all, name).iter().find_map(|l| {
+            let ready = sink(&all, name, l)?;
+            let needed = ready != all;
+            write_back(&ready, name, l, false, true).map(|t| (t, needed))
+        });
+        let Some((next, needed)) = next else { break };
+        if next.len() > source.len() * 3 {
+            break;
+        }
+        all = next;
+        moved |= needed;
+    }
+    moved.then_some(all)
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut children: Vec<Text> = vec![];
     // every label whose tail can be written back, together, then each alone
@@ -1358,7 +1594,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut resolved = 0;
     for _ in 0..8 {
         let labels = labels_of(&all, name);
-        let Some(next) = labels.iter().find_map(|l| write_back(&all, name, l, resolved == 0)).or_else(|| labels.iter().find_map(|l| skip_as_else(&all, name, l))) else { break };
+        let Some(next) = labels.iter().find_map(|l| write_back(&all, name, l, resolved == 0, false)).or_else(|| labels.iter().find_map(|l| skip_as_else(&all, name, l))) else { break };
         if next.len() > source.len() * 3 {
             break;
         }
@@ -1369,7 +1605,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         children.push(all);
     }
     if resolved > 1 {
-        children.extend(labels_of(source, name).iter().take(8).filter_map(|l| write_back(source, name, l, true)));
+        children.extend(labels_of(source, name).iter().take(8).filter_map(|l| write_back(source, name, l, true, false)));
     }
     let mut out: Vec<(Text, Text)> = vec![];
     for loop_child in counted_for(source, name) {
@@ -1384,6 +1620,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
     }
     children.extend(tail_into_arms(source, name));
+    children.extend(tail_into_cases(source, name));
     for child in children {
         if out.iter().any(|(_, t)| *t == child) {
             continue;
@@ -1403,6 +1640,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if let Some(read) = switched(&child) {
             out.push((cs(SWITCHED), read));
         }
+    }
+    if let Some(child) = sunk(source, name) {
+        // the ladder around the copies is what reads as a `switch`, and the copies alone score no better
+        if let Some(read) = switched(&child) {
+            out.push((cs(SUNK), read));
+        }
+        out.push((cs(SUNK), child));
     }
     out
 }
@@ -1454,6 +1698,27 @@ mod tests {
     }
 
     #[test]
+    fn the_tail_after_a_switch_goes_into_its_arms() {
+        let src = "void f(s32 k) {\n    s32 v;\n    switch (k) {\n    case 1:\n    case 2:\n        v = 2;\n        break;\n    default:\n        v = 1;\n        break;\n    }\n    G = v;\n    M2C_FIELD(p, s32 *, 4) = v;\n    go();\n    H = 0;\n}\n";
+        let c = texts(src).remove(0);
+        assert_eq!((c.matches("G = v;").count(), c.matches("go();").count(), c.matches("H = 0;").count()), (2, 2, 1), "{c}");
+        assert!(c.contains("go();\n        break;") && c.find("H = 0;") > c.rfind("break;"), "{c}");
+        let none = |s: String| texts(&s).iter().all(|c| c.matches("go();").count() < 2);
+        // no `default`: a value no arm takes ran the tail too
+        assert!(none(src.replace("default:", "case 3:")));
+        // a `break` under a test would skip the copy
+        assert!(none(src.replace("v = 2;\n", "v = 2;\n        if (j) {\n            break;\n        }\n")));
+        // an arm that sets nothing the tail reads is no sign of it
+        assert!(none(src.replace("v = 1;", "a();")));
+        // an arm that returns gets no copy, and the others still do
+        let left = texts(&src.replace("    default:", "    case 4:\n        return;\n    default:")).remove(0);
+        assert_eq!(left.matches("go();").count(), 2, "{left}");
+        // a fall into the next arm runs one copy, at that arm's `break`
+        let through = texts(&src.replace("v = 2;\n        break;\n", "v = 2;\n")).iter().all(|c| c.matches("go();").count() < 2);
+        assert!(through);
+    }
+
+    #[test]
     fn copies_the_tail_with_each_arms_value() {
         let t = texts(LADDER);
         let c = &t[0];
@@ -1465,7 +1730,24 @@ mod tests {
     #[test]
     fn a_goto_that_would_fall_elsewhere_is_left() {
         let src = LADDER.replace("            goto shared;\n        }\n", "            goto shared;\n        }\n        other(p);\n");
-        assert!(texts(&src).is_empty(), "{:?}", texts(&src));
+        let plain = |src: &str| variants(&cs(src), &cs("f")).iter().any(|(f, _)| f.iter().collect::<String>() == FAMILY);
+        assert!(!plain(&src), "{:?}", texts(&src));
+    }
+
+    #[test]
+    fn statements_a_goto_skips_are_sunk_into_the_other_arm() {
+        // a ladder on one local cross-jumped its tail: each `goto` would fall into statements of the other arms
+        let ladder = "void f(s32 k) {\n    s32 m;\n    s32 v;\n    m = k % 3;\n    if (k & 1) {\n        if (m != 0) {\n            if (m != 1) {\n                v = *p;\n            } else {\n                v = *q;\n                goto put;\n            }\n            goto last;\n        }\n        b();\n    } else {\n        v = 5;\nput:\n        g(v);\nlast:\n        h(v);\n    }\n    d();\n}\n";
+        let c: String = sunk(&cs(ladder), &cs("f")).expect("a child").iter().collect();
+        assert!(!c.contains("goto") && !c.contains("put:") && !c.contains("last:"), "{c}");
+        assert_eq!((c.matches("b();").count(), c.matches("d();").count(), c.matches("g(").count(), c.matches("h(").count()), (1, 1, 2, 3), "{c}");
+        assert_eq!(c.matches('{').count(), c.matches('}').count(), "{c}");
+        // `b()` belongs to the outer test's other arm
+        assert!(c.contains("} else {\n            b();") || c.contains("} else {\n                b();"), "{c}");
+        // one test of the local is no ladder
+        assert!(sunk(&cs(&ladder.replace("if (m != 1)", "if (n != 1)")), &cs("f")).is_none());
+        // a declaration among the skipped statements keeps them where they are
+        assert!(sunk(&cs(&ladder.replace("        b();\n", "        s32 z;\n        b();\n")), &cs("f")).is_none());
     }
 
     #[test]
