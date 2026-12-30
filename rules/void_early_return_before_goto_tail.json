@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "void_early_return_before_goto_tail",
-  "description": "In a void function's nested `if` arm followed by `goto <label>;` (either directly or after the arm's remaining statements), drop a spurious bare `return;` so control flows to the shared tail block instead of the epilogue: `if (c) { A; return; } goto L;` -> `if (c) { A; } goto L;`, and `if (c) { A; return; } B; goto L;` -> `if (c) { A; } else { B; } goto L;`.",
+  "description": "In a void function's nested `if` arm followed by `goto <label>;` (either directly or after the arm's remaining statements), drop a spurious bare `return;` so control flows to the shared tail block instead of the epilogue: `if (c) { A; return; } goto L;` -> `if (c) { A; } goto L;`, and `if (c) { A; return; } B; goto L;` -> `if (c) { A; } else { B; } goto L;`. Only where the target shows it: a call of the arm's last callee is followed by a jump to a label that is not the epilogue.",
   "families": [
     "void_early_return_before_goto_tail",
     "void_early_return_before_goto_tail_one"
@@ -19,11 +19,16 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{(?P<then>[^{}]*?)\\s*\\n[ \\t]*return;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)(?P<gap>\\s*\\n[ \\t]*goto\\s+@IDENT@;)",
-      "replace": "{lead}if {cond} {{then}\n{lead}}{gap}"
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{(?P<then>[^{}]*?(?<![\\w.>])(?P<f>@IDENT@)[ \\t]*\\([^{};]*\\);)\\s*\\n[ \\t]*return;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)(?P<gap>\\s*\\n[ \\t]*goto\\s+@IDENT@;)",
+      "replace": "{lead}if {cond} {{then}\n{lead}}{gap}",
+      "where": [
+        {
+          "asm_matches": "\\A(?=[\\s\\S]*?^jal {f}\\n[^\\n]*\\nj (?P<t>\\.L\\w+)$)(?=[\\s\\S]*^(?P=t):\\n(?!lw \\$ra|jr \\$ra|addiu \\$sp))[\\s\\S]+"
+        }
+      ]
     },
     {
-      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{(?P<then>[^{}]*?)\\s*\\n[ \\t]*return;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)\\n(?P<rest>[^{}]+?\\n)(?P<after>[ \\t]*goto\\s+@IDENT@;)",
+      "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{(?P<then>[^{}]*?(?<![\\w.>])(?P<f>@IDENT@)[ \\t]*\\([^{};]*\\);)\\s*\\n[ \\t]*return;[ \\t]*\\n(?P=lead)\\}(?!\\s*else\\b)\\n(?P<rest>[^{}]+?\\n)(?P<after>[ \\t]*goto\\s+@IDENT@;)",
       "where": [
         {
           "group_lacks": {
@@ -36,6 +41,9 @@
             "group": "rest",
             "word": "goto"
           }
+        },
+        {
+          "asm_matches": "\\A(?=[\\s\\S]*?^jal {f}\\n[^\\n]*\\nj (?P<t>\\.L\\w+)$)(?=[\\s\\S]*^(?P=t):\\n(?!lw \\$ra|jr \\$ra|addiu \\$sp))[\\s\\S]+"
         }
       ],
       "replace": "{lead}if {cond} {{then}\n{lead}} else {\n{rest}{lead}}\n{after}"

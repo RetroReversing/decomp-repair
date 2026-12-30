@@ -2812,3 +2812,93 @@ fn a_word_that_leaves_a_block_is_not_a_declarations_type() {
         assert!(run(body).is_empty(), "{body}");
     }
 }
+
+/// Rewrites the guards of the 34-rule audit had taken away, each with the program that must still be left alone.
+#[test]
+fn guards_keep_the_rewrites_their_rules_were_made_for() {
+    let children = |id: &str, source: &str| applied(id, source, "");
+    // a byte read hoisted above a test that already reads the same record
+    let guarded = |test: &str| {
+        format!("void f(void) {{\n    for (j = 0; j < g->count; j++) {{\n        if ({test}) {{\n            u8 kind = g->items[j].kind;\n            use(kind);\n        }}\n    }}\n}}\n")
+    };
+    let id = "guarded_byte_member_local_s16_before_guard";
+    let got = children(id, &guarded("g->items[j].mask & mask"));
+    assert!(got[0].1.contains("s16 kind = (u8) g->items[j].kind;\n        if (g->items[j].mask & mask) {"), "{got:?}");
+    for test in ["ready", "g->items[j].mask && g->items[j].x", "check(g->items[j].mask)", "(g->items[j].mask = next) != 0"] {
+        assert!(children(id, &guarded(test)).is_empty(), "{test}");
+    }
+    // a two-way switch on an unsigned member keeps the ordered compare; a signed one must not
+    let switch = |ty: &str| {
+        format!("typedef struct {{ {ty} anim; }} Kind;\nvoid f(Kind *k) {{\n    for (;;) {{\n        switch (k->anim) {{\n        case 1: {{\n            a();\n            break;\n        }}\n        case 0:\n            break;\n        default:\n            continue;\n        }}\n    }}\n}}\n")
+    };
+    let id = "switch_one_zero_default_continue_as_if";
+    assert!(children(id, &switch("u8"))[0].1.contains("else if (k->anim > 1)"));
+    assert!(children(id, &switch("s32"))[0].1.contains("else if (k->anim != 0)"));
+    // a chain through a cast record, by the record the cast names
+    let chained = |ty: &str| {
+        format!("typedef struct {{ {ty} a; s32 b; s32 c; }} Rec;\nvoid f(void *p) {{\n    ((Rec *) p)->b = ((Rec *) p)->c;\n    ((Rec *) p)->a = ((Rec *) p)->c;\n}}\n")
+    };
+    let id = "chained_same_source_member_stores";
+    assert!(children(id, &chained("s32"))[0].1.contains("((Rec *) p)->a = ((Rec *) p)->b = ((Rec *) p)->c;"));
+    let narrow = "typedef struct { s32 a; u8 b; s32 c; } Rec;\nvoid f(void *p) {\n    ((Rec *) p)->b = ((Rec *) p)->c;\n    ((Rec *) p)->a = ((Rec *) p)->c;\n}\n";
+    assert!(children(id, narrow).is_empty());
+    // a walk that only leaves at a null cursor; one that does something there stays
+    let walk = |out: &str| format!("void f(Node *n) {{\n    while (1) {{\n        if (!n) {out}\n        use(n->v);\n        n = n->next;\n    }}\n}}\n");
+    let id = "endless_list_walk_while_cursor";
+    assert!(children(id, &walk("break;"))[0].1.contains("while (n != 0)"));
+    assert!(children(id, &walk("{\n            found = 0;\n            break;\n        }")).is_empty());
+    // the brace of the `if` on its own line
+    let tail = "s32 f(s32 h) {\n    s32 r;\n\n    r = 0;\n    if (h != 0)\n    {\n        load(h);\n        return r;\n    }\n    return 2;\n}\n";
+    assert!(!applied("if_result_tail_constant_return_joined", tail, "glabel f\nmove $v0, $s0\njr $ra\n").is_empty());
+    // a loop elsewhere in the function is no bar; one around the arm is
+    let cleanup = |around: &str| {
+        format!("s32 f(s32 e) {{\n    while (busy()) {{\n    }}\n    {around} {{\n        if (e != 0) {{\n            close();\n        }} else {{\n            open();\n        }}\n    }}\n    return e;\n}}\n")
+    };
+    let id = "cleanup_arm_returns_its_error";
+    assert!(!children(id, &cleanup("if (e)")).is_empty());
+    assert!(children(id, &cleanup("while (more())")).is_empty());
+}
+
+/// Five rules that could change a program on the C alone, each now asking for what makes the rewrite equal.
+#[test]
+fn five_rewrites_ask_for_evidence() {
+    let made = |id: &str, source: &str, asm: &str| applied(id, source, asm).len();
+    // the last case is `default` only where no other value can arrive, or the target never tests for it
+    let id = "switch_last_case_to_default";
+    let switch = |subject: &str, last: &str| {
+        format!("void f(s32 n) {{\n    switch ({subject}) {{\n    case 0:\n        a();\n        break;\n    case 1:\n        b();\n        break;\n    case {last}:\n        c();\n        break;\n    }}\n}}\n")
+    };
+    let compares = "beqz $v0, .L1\naddiu $v0, $zero, 0x2\nbeq $v1, $v0, .L2\n";
+    assert!(made(id, &switch("n % 3", "2"), compares) > 0);
+    assert_eq!(made(id, &switch("n % 3", "7"), "bnez $v0, .L1\naddiu $v0, $zero, 0x7\n"), 0);
+    assert_eq!(made(id, &switch("n % 4", "2"), compares), 0);
+    assert_eq!(made(id, &switch("n", "2"), compares), 0);
+    assert!(made(id, &switch("n", "2"), "beqz $v0, .L1\nbnez $v0, .L2\n") > 0);
+    // a `return` goes only where the target jumps from the arm to a label short of the epilogue
+    let id = "void_early_return_before_goto_tail";
+    let source = "void f(void) {\n    if (a) {\n        if (b) {\n            load();\n            return;\n        }\n        goto tail;\n    }\ntail:\n    done();\n}\n";
+    let listing = |after: &str| format!("jal load\nnop\nj .L1\nnop\n.L1:\n{after}\nj .L2\n");
+    assert!(made(id, source, &listing("jal done")) > 0);
+    assert_eq!(made(id, source, &listing("lw $ra, 0x14($sp)")), 0);
+    assert_eq!(made(id, source, "jal load\nnop\nbeqz $v0, .L1\nnop\n.L1:\njal done\nj .L1\n"), 0);
+    // trailing calls stay when the target ends with the last of them
+    let id = "unindented_trailing_calls_strip";
+    let source = "void f(void) {\n    x = 1;\nstale(1);\nwipe();\n}\n";
+    assert!(made(id, source, "jal load\nnop\njr $ra\n") > 0);
+    assert!(made(id, source, "sw $v0, 0x0($a0)\njr $ra\n") > 0);
+    assert_eq!(made(id, source, "jal load\nnop\njal wipe\nnop\njr $ra\n"), 0);
+    // a word held in a `u32` across the store: an integer member, not a float one
+    let id = "self_field_copy_held_across_store";
+    let held = |ty: &str| {
+        format!("typedef union {{ f64 d; struct {{ {ty}; u32 rest; }} s; }} DU;\nf64 f(f64 x) {{\n    DU *u = (DU *) &x;\n\n    x = load();\n    u->s.sign = u->s.sign;\n    return x;\n}}\n")
+    };
+    assert!(made(id, &held("u32 sign:1"), "") > 0);
+    assert_eq!(made(id, &held("f32 sign"), ""), 0);
+    // the second term is read where the first was: nothing between may write through a pointer
+    let id = "split_compound_sum_rejoin";
+    let sum = |between: &str| format!("void f(void) {{\n    s32 i;\n\n    v = a->start;\n    {between}\n    v += b->extent;\n    g(v);\n}}\n");
+    assert!(made(id, &sum("x[i] -= y;"), "") > 0);
+    for between in ["p->extent = 0;", "*p = 0;", "arg0[1] = 0;", "n->count++;", "rec.extent = 0;"] {
+        assert_eq!(made(id, &sum(between), ""), 0, "{between}");
+    }
+}
