@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "count_guarded_minus_one_countdown_for",
-  "description": "`i = n - 1; if (n != 0) { do { ..; i -= 1; steps; } while (i != -1); }` written `for (i = n - 1; i != -1; i--) { ..; steps; }`. The guard is the loop's own first test, nothing else in the body names `i` and there is no `continue`. Case: tarzan func_8001B4E4 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 592 -> 0 after cursor_lockstep_fold).",
+  "description": "`i = n - 1; if (n != 0) { do { ..; i -= 1; steps; } while (i != -1); }` written `for (i = n - 1; i != -1; i--) { ..; steps; }`. The guard is the loop's own first test, nothing else in the body names `i` and there is no `continue`. Second site also handles an offset cursor initialised between the guard and `do` (`p = b + k; ...; p += s;` where `b` is an integer), moving `p = b + k;` into the loop body and stepping `b += s;` so GCC 2.7.2's loop.c hoists loop constants ahead of the reduced GIV start. Cases: tarzan func_8001B4E4 (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2: 592 -> 0 after cursor_lockstep_fold); tarzan func_801646E0_code_801646E0 (draft 1400 -> 0).",
   "families": [
     "count_guarded_minus_one_countdown_for"
   ],
@@ -10,6 +10,18 @@
     {
       "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@) = (?P<n>@IDENT@) - 1;\\n[ \\t]*if \\((?P=n) != 0\\) \\{\\n[ \\t]*do ?\\{ ?\\n(?P<b1>(?:(?!\\b(?:continue|(?P=i))\\b)[\\s\\S])*?)[ \\t]*(?:(?P=i) -= 1|(?P=i)--);\\n(?P<b2>(?:(?!\\b(?:continue|(?P=i))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=i) != -1\\);\\n[ \\t]*\\}(?!\\s*else\\b)",
       "replace": "{ind}for ({i} = {n} - 1; {i} != -1; {i}--) {\n{b1}{b2}{ind}}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<i>@IDENT@) = (?P<n>@IDENT@) - 1;\\n[ \\t]*if \\((?P=n) != 0\\) \\{\\n(?P<pind>[ \\t]*)(?P<p>@IDENT@) = (?P<b>@IDENT@) \\+ (?P<k>(?!0\\b)(?:0[xX][0-9A-Fa-f]+|[0-9]+));\\n[ \\t]*do ?\\{ ?\\n(?P<b1>(?:(?!\\b(?:continue|(?P=i)|(?P=b))\\b|\\b(?P=p) (?:=[^=]|[-+*/|&^]=)|\\b(?P=p)(?:\\+\\+|--))[\\s\\S])*?)[ \\t]*(?:(?P=i) -= 1|(?P=i)--);\\n(?P<b2>(?:(?!\\b(?:continue|(?P=i)|(?P=b))\\b|\\b(?P=p) (?:=[^=]|[-+*/|&^]=)|\\b(?P=p)(?:\\+\\+|--))[^{}])*?)[ \\t]*(?P=p) \\+= (?P<s>(?!0\\b)(?:0[xX][0-9A-Fa-f]+|[0-9]+));\\n(?P<b3>(?:(?!\\b(?:continue|(?P=i)|(?P=b)|(?P=p))\\b)[^{}])*?)[ \\t]*\\} while \\((?P=i) != -1\\);\\n[ \\t]*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?P=p)\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "b",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{ind}for ({i} = {n} - 1; {i} != -1; {i}--) {\n{pind}{p} = {b} + {k};\n{b1}{b2}{pind}{b} += {s};\n{b3}{ind}}"
     }
   ],
   "children": {
