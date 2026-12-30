@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "member_call_result_in_halved_local",
+  "description": "An early `p->m = g(..);` to an integer member, its result held in a word local that the function only assigns later as a sum ending in a call, halved and offset, `y = g(..); p->m = y; .. y = A + f(..); y /= 2; y -= K;`; the later `y = (A + f(..)) / 2 - K;` is written as those three statements in the same child. Set in two blocks, `y` is no longer tied to the sum's own register: GCC 2.7.2 then adds the sign bit into `$v0` and shifts from it into the saved register (`addu $v0, $s1, $v0; sra $s1, $v0, 1`) instead of adding in place (`addu $s1, $s1, $v0; sra $s1, $s1, 1`). Only where nothing names the local before the sum, its address is never taken, the first call is the function's only call of that name, no `goto` stands between, and the target halves out of `$v0` into a saved register. A sibling of guard_call_result_in_later_local, whose anchor is a call result offset by a constant. Case: a wave grid (SN GCC 2.7.2 -O2), 10 -> 0 from either spelling of the sum; each edit alone leaves 10.",
+  "families": [
+    "member_call_result_in_halved_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<m>@IDENT@) = (?P<call>(?P<f>@IDENT@)\\([^;{}\\n]*\\));(?=(?P<mid>[\\s\\S]*?\\n)[ \\t]*(?P<y>@IDENT@) = (?:\\([^;{}=\\n]*\\+ @IDENT@\\([^;{}\\n]*\\)\\) / 2 [-+] (?:0x[0-9A-Fa-f]+|\\d+);|[^;{}=\\n]*\\+ @IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n[ \\t]*(?P=y) /= 2;[ \\t]*\\n[ \\t]*(?P=y) [-+]= (?:0x[0-9A-Fa-f]+|\\d+);))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{y}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{y}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "p",
+            "word": "{y}"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){y}\\b(?![ \\t]*;)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&[ \\t]*{y}\\b|(?<![\\w.>]){f}\\("
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "asm_matches": "^sra \\$s\\d, \\$v0, 1$"
+        }
+      ],
+      "replace": "{lead}{y} = {call};\n{lead}{p}->{m} = {y};"
+    },
+    {
+      "companion": true,
+      "match": "^(?P<l2>[ \\t]*)(?P<z>@SAME:y@) = \\((?P<sum>[^;{}=\\n]*\\+ @IDENT@\\([^;{}\\n]*\\))\\) / 2 (?P<op>[-+]) (?P<k>0x[0-9A-Fa-f]+|\\d+);",
+      "replace": "{l2}{z} = {sum};\n{l2}{z} /= 2;\n{l2}{z} {op}= {k};"
+    }
+  ],
+  "children": {
+    "all": "member_call_result_in_halved_local"
+  }
+}
