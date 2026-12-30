@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_temp_decrement_wrap_if_else",
+  "description": "m2c's speculative counter decrement with a zero-wrap clamp through a temporary (`t = X - 1; if (X <= 0) { t = K; } X = t;`) written as the `if`/`else` it came from (`if (X > 0) { X -= 1; } else { X = K; }`), dropping the unused temporary declaration. Under KMC GCC 2.7.2 -O2, the temporary allocates `$v1` for the decrement, wrap constant, and store instead of reusing `$v0` from the load of `X` (`addiu $v1, $v0, -1; addiu $v1, $zero, 0xf; sw $v1` vs `addiu $v0, $v0, -1; addiu $v0, $zero, 0xf; sw $v0`). Case: tarzan `func_8015FCD0_code_8015FCD0` (114 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 15 -> 0 after adding the missing call argument (315 -> 300 alone).",
+  "families": [
+    "m2c_temp_decrement_wrap_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "bgtz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)[ \\t]*=[ \\t]*(?P<x>@IDENT@)[ \\t]*-[ \\t]*(?P<step>0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P=lead)if[ \\t]*\\([ \\t]*(?P=x)[ \\t]*<=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<ind>[ \\t]+)(?P=t)[ \\t]*=[ \\t]*(?P<wrap>0[xX][0-9a-fA-F]+|[0-9]+)[ \\t]*;[ \\t]*\\n(?P=lead)\\}(?![ \\t]*\\n?[ \\t]*else\\b)[ \\t]*\\n(?P=lead)(?P=x)[ \\t]*=[ \\t]*(?P=t)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "must_vanish": [
+        "t"
+      ],
+      "replace": "{lead}if ({x} > 0) {\n{ind}{x} -= {step};\n{lead}} else {\n{ind}{x} = {wrap};\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_temp_decrement_wrap_if_else"
+  }
+}
