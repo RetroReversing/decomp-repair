@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "running_max_block_local",
-  "description": "`if (p->f < c) p->f = c;` on a byte written through a u8 local that is always stored back: the target keeps the move in a branch-likely slot and stores unconditionally.",
+  "description": "`if (p->f < c) p->f = c;` on a byte written through a u8 local that is always stored back: the target keeps the move in a branch-likely slot and stores unconditionally. Only where the value is declared `u8`: anything wider would be cut.",
   "families": [
     "running_max_block_local",
     "running_max_block_local_one"
@@ -23,8 +23,29 @@
   ],
   "sites": [
     {
-      "match": "\\bif \\((?P<x>[^;{}()\\n]+?) < (?P<c>@IDENT@)\\) (?P=x) = (?P=c);",
-      "replace": "{{ u8 staged = {x}; if (staged < {c}) staged = {c}; {x} = staged; }}"
+      "match": "\\bif \\((?P<x>@IDENT@) < (?P<c>@IDENT@)\\) (?P=x) = (?P=c);",
+      "replace": "{{ u8 staged = {x}; if (staged < {c}) staged = {c}; {x} = staged; }}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u8"
+          }
+        }
+      ]
+    },
+    {
+      "match": "\\bif \\((?P<x>(?P<o>@IDENT@)(?:->|\\.)(?P<m>@IDENT@)) < (?P<c>@IDENT@)\\) (?P=x) = (?P=c);",
+      "replace": "{{ u8 staged = {x}; if (staged < {c}) staged = {c}; {x} = staged; }}",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "o",
+            "member": "m",
+            "type": "u8"
+          }
+        }
+      ]
     }
   ],
   "children": {

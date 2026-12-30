@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "record_first_halfword_plain_read_before_global_stores",
-  "description": "A run of halfwords copied from a record to scalar globals, `r = &p->rect; x = r->a; G1 = r->b; G2 = r->c; ..`, where the target loads the first one after the stores to other globals made just before and ours loads it above them: the member at offset 0 read as a plain dereference, `x = *(s16 *) r;` (the source stepped or indexed an `s16 *`, and `r[0]` has no offset). KMC GCC 2.7.2 marks a load through pointer plus offset as in a struct, which a store to a scalar global cannot alias; a bare `*r` is not marked, so it waits for the stores. The others keep their members. Case: an 1812-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -O2), a text box's six halfwords in two switch arms: 650 -> 0.",
+  "description": "A run of halfwords copied from a record to scalar globals, `r = &p->rect; x = r->a; G1 = r->b; G2 = r->c; ..`, where the target loads the first one after the stores to other globals made just before and ours loads it above them: the member at offset 0 read as a plain dereference, `x = *(s16 *) r;` (the source stepped or indexed an `s16 *`, and `r[0]` has no offset). KMC GCC 2.7.2 marks a load through pointer plus offset as in a struct, which a store to a scalar global cannot alias; a bare `*r` is not marked, so it waits for the stores. The others keep their members. Case: an 1812-instruction N64 script interpreter (KMC GCC 2.7.2 -G0 -mips3 -O2), a text box's six halfwords in two switch arms: 650 -> 0. Only where the record's declaration puts that member at offset 0.",
   "families": [
     "record_first_halfword_plain_read_before_global_stores",
     "record_first_halfword_plain_read_before_global_stores_one"
@@ -35,6 +35,16 @@
         },
         {
           "asm_matches": "^sw \\$\\w+, %lo\\({g}\\)\\(\\$at\\)$"
+        },
+        {
+          "offset_of_member": {
+            "base": "r",
+            "member": "m",
+            "as": "at"
+          }
+        },
+        {
+          "number_holds": "at == 0"
         }
       ],
       "replace": "{head}*(s16 *) {r}{tail}"

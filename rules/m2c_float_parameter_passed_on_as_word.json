@@ -8,13 +8,18 @@
     "mips"
   ],
   "order": 60,
-  "description": "A stack parameter m2c types `f32` because the callee it is passed on to was guessed (or saved) with an `f32` there. The target loads it once into a saved integer register (`lw $s3, 0x38($sp)`) and moves that into `$a2` for the call: it is a word for this function, and so is the callee's third parameter. Case: an N64 voice-group pan (KMC GCC 2.7.2 -O2 -g).",
+  "description": "A stack parameter m2c types `f32` because the callee it is passed on to was guessed (or saved) with an `f32` there. The target loads it once into a saved integer register (`lw $s3, 0x38($sp)`) and moves that into `$a2` for the call: it is a word for this function, and so is the callee's third parameter. Case: an N64 voice-group pan (KMC GCC 2.7.2 -O2 -g). Only where the parameter has no other use: an `s32` passed on to another `f32` would be converted.",
   "sites": [
     {
       "match": "(?P<all>\\b(?P<f>@IDENT@)\\((?P<x>[^;{}]{1,120}?), (?P<y>-?\\w+), (?P<v>@PARAM4@), )",
       "where": [
         {
           "asm_matches": "^lw (?P<r>\\$s\\d), 0x[0-9A-Fa-f]+\\(\\$sp\\)\\n[\\s\\S]*?^(?:addu|or|move) \\$a2, (?P=r)(?:, \\$zero)?$"
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){v}\\b"
+          }
         }
       ],
       "present": true,

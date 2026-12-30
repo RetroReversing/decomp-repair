@@ -26,9 +26,9 @@
  {
   "rule": "call_hoist_before_base_ptr",
   "function": "func",
-  "source": "void func(s32 arg0, s32 arg3) {\n    __base_D_1 = D_1;\n    temp_s0 = (arg0 * 4) + __base_D_1;\n    temp = arg0 + 1;\n    temp_fs0 = foo(arg3 - temp);\n}\n",
+  "source": "extern s32 D_1[];\nvoid func(s32 arg0, s32 arg3) {\n    __base_D_1 = D_1;\n    temp_s0 = (arg0 * 4) + __base_D_1;\n    temp = arg0 + 1;\n    temp_fs0 = foo(arg3 - temp);\n}\n",
   "children": [
-   "void func(s32 arg0, s32 arg3) {\n    temp = arg0 + 1;\n    temp_fs0 = foo(arg3 - temp);\n    __base_D_1 = D_1;\n    temp_s0 = (arg0 * 4) + __base_D_1;\n}\n"
+   "extern s32 D_1[];\nvoid func(s32 arg0, s32 arg3) {\n    temp = arg0 + 1;\n    temp_fs0 = foo(arg3 - temp);\n    __base_D_1 = D_1;\n    temp_s0 = (arg0 * 4) + __base_D_1;\n}\n"
   ]
  },
  {

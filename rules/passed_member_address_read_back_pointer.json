@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "passed_member_address_read_back_pointer",
-  "description": "A member's address passed to a call and the member read back afterwards (`f(a, &rec.id); if (rec.id == x)`), where the target keeps the address in a register across the call and loads through it (`mov r5, sp; adds r5, #0x22; ... ldrh r2, [r5]`): C re-addresses the frame for the read. The address is held in a pointer local and the later reads go through it. Case: a 56-instruction GBA code search (gcc 3.0 -Os), 1825 to 0.",
+  "description": "A member's address passed to a call and the member read back afterwards (`f(a, &rec.id); if (rec.id == x)`), where the target keeps the address in a register across the call and loads through it (`mov r5, sp; adds r5, #0x22; ... ldrh r2, [r5]`): C re-addresses the frame for the read. The address is held in a pointer local and the later reads go through it. Case: a 56-instruction GBA code search (gcc 3.0 -Os), 1825 to 0. Only where every later read of the member is in the call's block or deeper.",
   "families": [
     "passed_member_address_read_back_pointer"
   ],
@@ -12,21 +12,33 @@
   "order": 95,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@[ \\t]*\\([^;{}]*)&[ \\t]*(?P<o>@IDENT@)\\.(?P<m>@IDENT@)(?P<tail>[ \\t]*[,)][^;{}]*;)",
+      "match": "^(?P<lead>[ \\t]*)(?P<call>@IDENT@[ \\t]*\\([^;{}]*)&[ \\t]*(?P<o>@IDENT@)\\.(?P<m>@IDENT@)(?P<tail>[ \\t]*[,)][^;{}]*;)(?![\\s\\S]*?\\n(?!(?P=lead)|\\n)[\\s\\S]*?(?<![\\w.>])(?P=o)\\.(?P=m)\\b)",
       "where": [
         {
-          "member_declared_as": {"base": "o", "member": "m", "type": "(?P<type>[us](?:8|16|32))"}
+          "member_declared_as": {
+            "base": "o",
+            "member": "m",
+            "type": "(?P<type>[us](?:8|16|32))"
+          }
         }
       ],
       "declare": "{type_of:type} *__{o}_{m};",
       "replace": "{lead}__{o}_{m} = &{o}.{m};\n{lead}{call}__{o}_{m}{tail}",
       "substitute": [
-        {"region": "after", "match": "(?<![\\w.>&]){o}\\.{m}\\b", "replace": "(*__{o}_{m})"}
+        {
+          "region": "after",
+          "match": "(?<![\\w.>&]){o}\\.{m}\\b",
+          "replace": "(*__{o}_{m})"
+        }
       ]
     }
   ],
   "children": {
     "all": "passed_member_address_read_back_pointer",
-    "each": {"family": "passed_member_address_read_back_pointer", "when_sites_over": 1, "max": 6}
+    "each": {
+      "family": "passed_member_address_read_back_pointer",
+      "when_sites_over": 1,
+      "max": 6
+    }
   }
 }
