@@ -2818,8 +2818,8 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
     // the local has another use of its address: the early value could be seen
     pair(
         "guard_call_result_in_later_local",
-        "s32 f(s32 a) {\n    s32 x1;\n    s32 x;\n\n    if (chk(a) == 0) {\n        return 0;\n    }\n    x = a + 4;\n    x1 = -x;\n    g(x1);\n    return 1;\n}\n",
-        "s32 f(s32 a) {\n    s32 x1;\n    s32 x;\n\n    if (chk(a) == 0) {\n        return 0;\n    }\n    set(&x1);\n    x = a + 4;\n    x1 = -x;\n    g(x1);\n    return 1;\n}\n",
+        "s32 chk(s32);\ns32 f(s32 a) {\n    s32 x1;\n    s32 x;\n\n    if (chk(a) == 0) {\n        return 0;\n    }\n    x = a + 4;\n    x1 = -x;\n    g(x1);\n    return 1;\n}\n",
+        "s32 chk(s32);\ns32 f(s32 a) {\n    s32 x1;\n    s32 x;\n\n    if (chk(a) == 0) {\n        return 0;\n    }\n    set(&x1);\n    x = a + 4;\n    x1 = -x;\n    g(x1);\n    return 1;\n}\n",
         "glabel f\n/* 0 80000000 0002B823 */  negu       $s7, $v0\n",
     );
     // a word global needs no staging
@@ -2828,6 +2828,13 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
         "extern u16 G;\nvoid f(s32 x) {\n    switch (x) {\n    case 2:\n        h();\n        break;\n    default:\n        G = 2;\n        break;\n    }\n}\n",
         "extern s32 G;\nvoid f(s32 x) {\n    switch (x) {\n    case 2:\n        h();\n        break;\n    default:\n        G = 2;\n        break;\n    }\n}\n",
         "glabel f\n/* 0 80000000 12220001 */  beq        $s1, $v0, .L80000010\n/* 4 80000004 00000000 */   nop\n",
+    );
+    // a float result would be cut to a word before the test reads it
+    pair(
+        "guard_call_result_in_later_local",
+        "s32 chk(s32);\ns32 f(s32 a) {\n    s32 x1;\n    s32 x;\n\n    if (chk(a) == 0) {\n        return 0;\n    }\n    x = a + 4;\n    x1 = -x;\n    g(x1);\n    return 1;\n}\n",
+        "f32 chk(s32);\ns32 f(s32 a) {\n    s32 x1;\n    s32 x;\n\n    if (chk(a) == 0) {\n        return 0;\n    }\n    x = a + 4;\n    x1 = -x;\n    g(x1);\n    return 1;\n}\n",
+        "glabel f\n/* 0 80000000 0002B823 */  negu       $s7, $v0\n",
     );
     // the first `if` has no `else`: the constant went into a later one and the local was read unset
     pair(
