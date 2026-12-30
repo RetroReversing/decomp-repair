@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "range_or_else_if_split",
+  "description": "Splits an outside-range disjunction with an `else` arm (`if (v > H || v < L) { BODY } else { ELSE }`, or `>=`/`>` with `<`/`<=` in either order, with or without parentheses around each test) into an `if` / `else if` / `else` chain (`if (v > H) { BODY } else if (v < L) { BODY } else { ELSE }`). On KMC GCC 2.7.2 `-O2`, a single `||` comparing the same integer value against two constants is range-merged into `addiu -L; sltiu (H - L + 1); bnez`, whereas the `else if` form keeps two separate `slti` + `beqz` checks and cross-jumps the shared arm. Case: tarzan `func_80241A9C_code_80240000_122360` (499 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1835 -> 1035` (`-800`, exact prologue guard match).",
+  "families": [
+    "range_or_else_if_split",
+    "range_or_else_if_split_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "gate": [
+    {
+      "asm_has": [
+        "slti",
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*\\(?[ \\t]*(?P<v>@IDENT@(?:(?:->|\\.)@IDENT@)?)[ \\t]*(?P<op1>>=|<=|>|<)[ \\t]*(?P<c1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?[ \\t]*\\)?[ \\t]*\\|\\|[ \\t]*\\(?[ \\t]*(?P=v)[ \\t]*(?P<op2>>=|<=|>|<)[ \\t]*(?P<c2>-?(?:0[xX][0-9A-Fa-f]+|\\d+))[uU]?[ \\t]*\\)?[ \\t]*\\)[ \\t]*\\{(?P<body>@BODY@)\\}[ \\t\\r\\n]*else[ \\t]*\\{(?P<els>@BODY@)\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "op1",
+            "from": [
+              "op2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({v} {op1} {c1}) {{body}} else if ({v} {op2} {c2}) {{body}} else {{els}}"
+    }
+  ],
+  "children": {
+    "all": "range_or_else_if_split",
+    "each": {
+      "family": "range_or_else_if_split_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
