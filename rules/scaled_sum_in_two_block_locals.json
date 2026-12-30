@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "scaled_sum_in_two_block_locals",
+  "description": "`x = a + K + b * 16;` with the scaled term and the biased term each in a block local, `{ s32 s = b * 16; s32 n = a + K; x = s + n; }`. As one expression fold gathers the constant last, `(a + (b << 4)) + K`; the target adds the constant to `a` first. Case: an N64 racing game's AI thread (721 instructions, GCC 2.7.2 KMC -mips3): 195 -> 0.",
+  "families": [
+    "scaled_sum_in_two_block_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sll"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<x>[\\w.>\\[\\]-]+)\\s*=\\s*(?P<a>[\\w.>\\[\\]-]+)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\+\\s*(?P<b>[\\w.>\\[\\]-]+)\\s*\\*\\s*(?P<n>2|4|8|16|32|64|128|256|512|1024);",
+      "replace": "{lead}{{\n{lead}    s32 __scaled = {b} * {n};\n{lead}    s32 __biased = {a} + {k};\n\n{lead}    {x} = __scaled + __biased;\n{lead}}}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "scaled_sum_in_two_block_locals",
+      "max": 6
+    }
+  }
+}

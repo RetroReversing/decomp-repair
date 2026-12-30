@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "address_taken_constant_locals_swapped",
+  "description": "Two neighbouring locals that start as constants and whose addresses are passed on, `s32 a = 0; s32 b = 0x69;`, declared in the other order: the two entry stores to the frame come out in declaration order. The slots move with the declarations. Case: an N64 racing game's damage report screen (2,413 instructions, GCC 2.7.2 KMC -mips3): 20 -> 0.",
+  "families": [
+    "address_taken_constant_locals_swapped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<x>[ \\t]*@INTEGER@ (?P<a>@IDENT@)\\s*=\\s*-?\\w+;)[ \\t]*\\n(?P<y>[ \\t]*@INTEGER@ (?P<b>@IDENT@)\\s*=\\s*-?\\w+;)",
+      "replace": "{y}\n{x}",
+      "where": [
+        {
+          "asm_matches": "^sw \\$\\w+, (?:0x)?[0-9A-Fa-f]+\\(\\$sp\\)$"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "address_taken_constant_locals_swapped",
+      "max": 6
+    }
+  }
+}
