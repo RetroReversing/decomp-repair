@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "shift_right_assign_before_mul",
+  "description": "When a local `x` is shifted right inside a multiplication expression (`(x >> K) * y`) and the target emits an in-place shift directly into the same register (`sra $r, $r, K`), hoist `x >>= K;` as its own statement before the enclosing statement and multiply `x * y`. On GCC 2.7.2 KMC `-O2`, `(x >> K) * y` shifts into a scratch register (`$v0`) and drops the result register's reuse, whereas `x >>= K; ... x * y` shifts in place (`sra $a3, $a3, 6; mult $a3, $v0` and `sra $a0, $a0, 9` in the delay slot). Case: tarzan `dampSwingState` (`func_80243CC8_code_80240000_13E820`, 75 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`: 185 -> 0 combined; 155 with `a4 >>= 6` alone, 80 with `a0 >>= 9` alone).",
+  "families": [
+    "shift_right_assign_before_mul",
+    "shift_right_assign_before_mul_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 346,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "sra"
+      ]
+    },
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)(?P<pre>[^;\\n{}]*?)\\(\\s*(?P<x>@IDENT@)\\s*>>\\s*(?P<k>[1-9]|[12][0-9]|3[01])\\s*\\)\\s*\\*(?P<post>[^;\\n{}]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "x",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "^sra (?P<r>\\$\\w+), (?P=r), {k}$"
+        }
+      ],
+      "replace": "{lead}{x} >>= {k};\n{lead}{pre}{x} *{post}"
+    }
+  ],
+  "children": {
+    "all": "shift_right_assign_before_mul",
+    "each": {
+      "family": "shift_right_assign_before_mul_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}

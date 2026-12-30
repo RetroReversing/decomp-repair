@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "bcd_nibble_temp_u8",
+  "description": "When a `u32` local declared in a list is assigned a high nibble (`t = x >> 4;`) and later reused for a BCD byte pack (`t = (v / 10) * 16 + (v % 10);`), split it out into its own `u8 t;` declaration. On GCC 2.7.2 KMC `-O2`, keeping `t` as `u32` makes global.c allocate the initial `srl` into `t`'s long-lived register (`$t0` or `$a2`) instead of the short-lived `$a0`, whereas `u8` (`QImode`) breaks the width tie so `srl $a0, $v0, 4` lands in `$a0` while keeping the other BCD temporaries' registers unchanged. Cases: tarzan `updateRaceTimerCheckpoint` (`func_802405B8`, 140 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`: 15 -> 0) and `func_802408A4` (122 insns: 15 -> 0).",
+  "families": [
+    "bcd_nibble_temp_u8"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 644,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    },
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "(?m)^(?P<use>[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*@IDENT@[ \\t]*>>[ \\t]*4[ \\t]*;[ \\t]*$[\\s\\S]*?^[ \\t]*(?P=t)[ \\t]*=[ \\t]*\\(\\s*@IDENT@[ \\t]*/[ \\t]*10\\s*\\)[ \\t]*\\*[ \\t]*16[ \\t]*\\+[ \\t]*\\(\\s*@IDENT@[ \\t]*%[ \\t]*10\\s*\\)[ \\t]*;[ \\t]*)$",
+      "replace": "{use}"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)u32[ \\t]+(?P<before>[^;\\n]*?,[ \\t]*)(?P<t>@SAME:t@)[ \\t]*,[ \\t]*(?P<after>[^;\\n]+);[ \\t]*$",
+      "replace": "{lead}u32 {before}{after};\n{lead}u8 {t};"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)u32[ \\t]+(?P<t>@SAME:t@)[ \\t]*,[ \\t]*(?P<after>[^;\\n]+);[ \\t]*$",
+      "replace": "{lead}u32 {after};\n{lead}u8 {t};"
+    },
+    {
+      "match": "(?m)^(?P<lead>[ \\t]*)u32[ \\t]+(?P<before>[^;\\n]+?)[ \\t]*,[ \\t]*(?P<t>@SAME:t@)[ \\t]*;[ \\t]*$",
+      "replace": "{lead}u32 {before};\n{lead}u8 {t};"
+    }
+  ],
+  "children": {
+    "all": "bcd_nibble_temp_u8"
+  }
+}

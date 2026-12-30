@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "compare_high_limit_in_local",
+  "description": "When an `if (expr < 0xNNNN0000)` compares against a high literal (multiples of 0x10000) and the target loads the literal with `lui $r, (0xNNNN0000 >> 16)` (rather than GCC's `lui 0xff; ori 0xffff; slt` rewrite of `< 0x1000000` into `<= 0xFFFFFF`), hoist the literal into a function-top `s32 __lim_<lit> = <lit>;` local and compare against it. On GCC 2.7.2 KMC `-O2`, hoisting gives a saved register holding the `lui` constant across calls instead of rematerializing `lit - 1` inline. Case: tarzan `updateHomingActorState` (`func_80241318`, 90 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`: 902 -> 0).",
+  "families": [
+    "compare_high_limit_in_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 345,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lui"
+      ]
+    },
+    {
+      "asm_has": [
+        "slt"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "if\\s*\\(\\s*(?P<expr>[^;{}()&|<>!=]{1,80}?)\\s*<\\s*(?P<n>0x[1-9a-fA-F][0-9a-fA-F]*0000)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^lui \\$\\w+, \\({n} >> 16\\)$"
+        }
+      ],
+      "declare": "s32 __lim_{n} = {n};",
+      "replace": "if ({expr:strip} < __lim_{n})"
+    }
+  ],
+  "children": {
+    "all": "compare_high_limit_in_local"
+  }
+}
