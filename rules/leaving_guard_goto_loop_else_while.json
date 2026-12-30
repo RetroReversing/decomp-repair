@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "leaving_guard_goto_loop_else_while",
+  "description": "A `void` function that leaves early for the empty case and then walks with a `goto` back-edge, `if (C) { ..; return; } loop: BODY if (q != NULL) { p = q; goto loop; } TAIL`, written as `if (C) { .. } else { while (1) { BODY if (q == NULL) { TAIL return; } p = q; } }`. The same statements run in the same order. GCC 2.7.2 then lays the leaving tail right after the guard's arm and before the loop's body, where the target has it. Case: an N64 sorted list insert (KMC GCC 2.7.2 -O2), 400 -> 0.",
+  "families": [
+    "leaving_guard_goto_loop_else_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\((?P<guard>[^;{}\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<init>(?:(?!\\b(?:goto|return)\\b|[{}])[\\s\\S])*?)^[ \\t]*return[ \\t]*;[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*(?P<loop>@IDENT@)[ \\t]*:[ \\t]*\\n(?P<body>(?:(?!\\b(?:goto|break|continue|(?P=loop))\\b)[\\s\\S])*?)^[ \\t]*if[ \\t]*\\((?P<next>@IDENT@)[ \\t]*!=[ \\t]*(?P<null>NULL|0)\\)[ \\t]*\\{\\s*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P=next)[ \\t]*;\\s*goto[ \\t]+(?P=loop)[ \\t]*;\\s*\\}[ \\t]*\\n(?P<tail>(?:(?!\\b(?:goto|break|continue|return|case|default|(?P=loop))\\b|[{}])[\\s\\S])*?)(?P<close>\\n?\\}\\s*)\\Z",
+      "replace": "{lead}if ({guard}) {\n{init}{lead}} else {\n{lead}while (1) {\n{body}{lead}if ({next} == {null}) {\n{tail}\n{lead}return;\n{lead}}\n{lead}{p} = {next};\n{lead}}\n{lead}}{close}"
+    }
+  ],
+  "children": {
+    "all": "leaving_guard_goto_loop_else_while"
+  }
+}
