@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "split_word_pair_locals_to_long_long",
+  "families": [
+    "split_word_pair_locals_to_long_long"
+  ],
+  "description": "Two word locals holding 0 and 1, stored side by side at P and P + 4, where the target sets both with addiu from $zero (a 64-bit constant in a register pair, not a move): one 64-bit local holding 1, stored once. Big-endian only, so the words land as before; neither local is set again, has its address taken or is read elsewhere.",
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<z>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*(?P<o>@IDENT@)[ \\t]*=[ \\t]*1;(?![\\s\\S]*(?:(?<![\\w.>])(?:(?P=z)|(?P=o))[ \\t]*(?:[-+*/|^&%]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|(?<!&)&)[ \\t]*(?:(?P=z)|(?P=o))\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "z",
+            "type": "s32|int|u32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "o",
+            "type": "s32|int|u32"
+          }
+        },
+        {
+          "body_before": {
+            "has": "[;{}:][ \\t\\r\\n]*(?![\\s\\S])"
+          }
+        },
+        {
+          "asm_matches": "^addiu (?P<hi>\\$s[0-7]), \\$zero, 0x0\\n(?:[^\\n]*\\n)?addiu (?P<lo>\\$s[0-7]), \\$zero, 0x1$"
+        },
+        {
+          "asm_matches": "^sw (?P<a>\\$s[0-7]), 0x0\\((?P<p>\\$\\w+)\\)\\n(?:[^\\n]*\\n)?sw (?P<b>\\$s[0-7]), 0x4\\((?P=p)\\)$"
+        },
+        {
+          "body_before": {
+            "lacks": "(?<!&)&[ \\t]*(?:{z}|{o})\\b"
+          }
+        }
+      ],
+      "drop_unused": [
+        "z",
+        "o"
+      ],
+      "replace": "{lead}__pair_{o} = 1;",
+      "must_vanish": [
+        "z",
+        "o"
+      ],
+      "declare": "long long __pair_{o};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<p>@IDENT@)[ \\t]*=[ \\t]*(?P<zz>@SAME:z@)[ \\t]*;[ \\t]*\\n[ \\t]*\\*[ \\t]*\\([ \\t]*(?:s32|u32|int)[ \\t]*\\*[ \\t]*\\)[ \\t]*\\([ \\t]*(?P=p)[ \\t]*\\+[ \\t]*4[ \\t]*\\)[ \\t]*=[ \\t]*(?P<oo>@SAME:o@)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:u8|s8|char) \\*"
+          }
+        }
+      ],
+      "replace": "{lead}*(long long *) {p} = __pair_{oo};"
+    }
+  ],
+  "children": {
+    "all": "split_word_pair_locals_to_long_long",
+    "require_all_sites": true
+  }
+}
