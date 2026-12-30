@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "paired_negated_shift_product_shared_multiplier",
+  "description": "Two consecutive negated right-shifted stores sharing the same integer literal multiplier (`lhs1 = (s32) -((s32) (expr1 * K) >> S); lhs2 = (s32) -((s32) (expr2 * K) >> S);`), rewritten into a block that holds the multiplier in a local and stages both products before shifting, negating and storing (`{ s32 _mul_k = K; s32 _mul_a = expr1 * _mul_k; s32 _mul_b = expr2 * _mul_k; lhs1 = -(_mul_a >> S); lhs2 = -(_mul_b >> S); }`). When the target uses `mult`/`mflo` with the constant in a register (instead of strength-reduced shift-add) and schedules both loads/multiplies before both shifts/negates/stores, KMC GCC 2.7.2 `-O2` requires both the shared multiplier local and the staged product locals together. Case: tarzan `func_8015C988_code_8015C988` (68 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1860 -> 300 alone (multiplier local alone 690, staging alone 1800), 1560 -> 0 with switch_empty_case_zero_nonzero_guard.",
+  "families": [
+    "paired_negated_shift_product_shared_multiplier"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    },
+    {
+      "asm_has": [
+        "mflo"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs1>[^;={}]+?)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?-\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?\\(\\s*(?P<e1>[^;={}]+?)\\s*\\*\\s*(?P<k>0x[0-9a-fA-F]+|[0-9]+)\\s*\\)\\s*>>\\s*(?P<s1>0x[0-9a-fA-F]+|[0-9]+)\\s*\\)\\s*;\\s*\\n[ \\t]*(?P<lhs2>[^;={}]+?)\\s*=\\s*(?:\\(\\s*s32\\s*\\)\\s*)?-\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?\\(\\s*(?P<e2>[^;={}]+?)\\s*\\*\\s*(?P=k)\\s*\\)\\s*>>\\s*(?P<s2>0x[0-9a-fA-F]+|[0-9]+)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "mult\\s+\\$\\w+,\\s+\\$\\w+[\\s\\S]*?mflo\\s+\\$\\w+[\\s\\S]*?mult\\s+\\$\\w+,\\s+\\$\\w+[\\s\\S]*?mflo\\s+\\$\\w+"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 _mul_k = {k};\n{lead}    s32 _mul_a = ({e1:strip}) * _mul_k;\n{lead}    s32 _mul_b = ({e2:strip}) * _mul_k;\n{lead}    {lhs1:strip} = -(_mul_a >> {s1});\n{lead}    {lhs2:strip} = -(_mul_b >> {s2});\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "paired_negated_shift_product_shared_multiplier"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "switch_empty_case_zero_nonzero_guard",
+  "description": "A switch whose first case is an empty `case 0: break;` wrapped in `if (expr != 0) { switch (expr) { ... } }`, when the target branches past the switch with `beqz` before comparing the remaining constants. Under KMC GCC 2.7.2 `-O2`, a switch containing `case 0:` emits a range check (`slti $v0, $v1, 5; bnez`) instead of `beqz` before the case compares; guarding with `if (expr != 0)` emits the exact `beqz; addiu 4; beq; addiu 5; beq` sequence. Case: tarzan `func_8015C988_code_8015C988` (68 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1860 -> 1560 alone, 300 -> 0 with paired_negated_shift_product_shared_multiplier.",
+  "families": [
+    "switch_empty_case_zero_nonzero_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch\\s*\\((?P<v>[^(){};=!<>]+?)\\)\\s*\\{\\s*case\\s+0\\s*:\\s*break;\\s*(?P<rest>@BODY@)\\}",
+      "where": [
+        {
+          "asm_matches": "beqz\\s+\\$\\w+,\\s+\\S+\\s*\\n\\s*addiu\\s+\\$\\w+,\\s+\\$zero,\\s+(?:0x[1-9a-fA-F]|[1-9])"
+        }
+      ],
+      "replace": "{lead}if ({v:strip} != 0) {\n{lead}    switch ({v:strip}) {\n{lead}    {rest:strip}\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "switch_empty_case_zero_nonzero_guard"
+  }
+}
