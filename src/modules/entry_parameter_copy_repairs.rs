@@ -170,7 +170,20 @@ fn pair_copies(source: &[char], part: &View, chosen: &[(usize, Text, Text)]) -> 
             declared.push_str(&format!("\n  {} {p};", st(kind)));
             assigned.push_str(&format!("\n  {p} = {p}_in;"));
         }
-        edits.push((start, start, cs(&format!("{declared}{assigned}"))));
+        // C89: the copies are statements, so they follow the last declaration; an initialiser above them reads `_in`
+        let top = after_declarations(&part.clean, start, part.end);
+        if top == start {
+            edits.push((start, start, cs(&format!("{declared}{assigned}"))));
+        } else {
+            for (_, param, _) in order.iter().copied() {
+                let p = st(param);
+                for h in re(&format!(r"(?<![\w.>]){p}\b")).find_all(slice(&part.clean, start, top)) {
+                    edits.push((start + h[0].unwrap(), start + h[1].unwrap(), cs(&format!("{p}_in"))));
+                }
+            }
+            edits.push((start, start, cs(&declared)));
+            edits.push((top, top, cs(&assigned)));
+        }
         edits.sort();
         (FAMILY.to_string(), edit(source, &edits))
     };
@@ -347,6 +360,18 @@ mod tests {
         assert!(got.iter().any(|t| t.replace("const char *fmt = ", "const char * fmt = ") == want), "{got:?}");
         // `out` is not stepped
         assert!(!got.iter().any(|t| t.contains("out = out_in;\n    s32 ret")));
+    }
+
+    #[test]
+    fn two_copies_follow_the_last_declaration() {
+        let src = "void f(u8 *a, u8 *b) {\n    s32 n;\n    n = *a + *b;\n    g(n, a, b);\n}\n";
+        let got = variants(&cs(src), &cs("f")).unwrap();
+        for (_, child) in &got {
+            let text = st(child);
+            let declared = text.find("s32 n;").unwrap();
+            assert!(text.find(" = a_in;").is_none_or(|at| at > declared), "{text}");
+            assert!(text.find(" = b_in;").is_none_or(|at| at > declared), "{text}");
+        }
     }
 
     #[test]
