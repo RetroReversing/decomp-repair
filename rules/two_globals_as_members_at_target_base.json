@@ -35,7 +35,7 @@
         },
         {
           "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_(?P<base>[0-9A-F]{8})\\)$[\\s\\S]*?^sh \\$\\w+, (?P<j>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sh \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$",
-          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k"
+          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k && hex(b) - hex(a) >= 2"
         }
       ],
       "replace": "{lead}{\n{lead}    extern struct { char pad0[{asm:j}]; short low; char pad1[{=hex(b) - hex(a) - 2}]; short high; } D_{asm:base};\n\n{lead}    D_{asm:base}.low = {va};\n{lead}    D_{asm:base}.high = {vb};\n{lead}}\n{call}"
@@ -57,7 +57,7 @@
         },
         {
           "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_(?P<base>[0-9A-F]{8})\\)$[\\s\\S]*?^sh \\$\\w+, (?P<j>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sh \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$",
-          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k"
+          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k && hex(b) - hex(a) >= 2"
         }
       ],
       "replace": "{lead}{\n{lead}    extern struct { char pad0[{asm:j}]; short low; char pad1[{=hex(b) - hex(a) - 2}]; short high; } D_{asm:base};\n\n{lead}    D_{asm:base}.low = {va};\n{lead}    D_{asm:base}.high = {vb};\n{lead}}\n{call}"
@@ -79,7 +79,7 @@
         },
         {
           "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_(?P<base>[0-9A-F]{8})\\)$[\\s\\S]*?^sw \\$\\w+, (?P<j>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sw \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$",
-          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k"
+          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k && hex(b) - hex(a) >= 4"
         }
       ],
       "replace": "{lead}{\n{lead}    extern struct { char pad0[{asm:j}]; int low; char pad1[{=hex(b) - hex(a) - 4}]; int high; } D_{asm:base};\n\n{lead}    D_{asm:base}.low = {va};\n{lead}    D_{asm:base}.high = {vb};\n{lead}}\n{call}"
@@ -101,7 +101,7 @@
         },
         {
           "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), %lo\\(D_(?P<base>[0-9A-F]{8})\\)$[\\s\\S]*?^sw \\$\\w+, (?P<j>0x[0-9A-F]+)\\((?P=r)\\)$[\\s\\S]*?^sw \\$\\w+, (?P<k>0x[0-9A-F]+)\\((?P=r)\\)$",
-          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k"
+          "holds": "hex(a) == hex(base) + j && hex(b) == hex(base) + k && hex(b) - hex(a) >= 4"
         }
       ],
       "replace": "{lead}{\n{lead}    extern struct { char pad0[{asm:j}]; int low; char pad1[{=hex(b) - hex(a) - 4}]; int high; } D_{asm:base};\n\n{lead}    D_{asm:base}.low = {va};\n{lead}    D_{asm:base}.high = {vb};\n{lead}}\n{call}"

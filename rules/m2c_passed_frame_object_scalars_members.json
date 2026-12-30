@@ -31,6 +31,11 @@
           "match": "(?<![\\w.>])sp{c}\\b",
           "replace": "sp{a}.m{c}"
         }
+      ],
+      "where": [
+        {
+          "number_holds": "hex(b) - hex(a) >= 0 && hex(c) - hex(b) >= 1 && hex(d) - hex(c) >= 4"
+        }
       ]
     },
     {
@@ -42,6 +47,11 @@
           "match": "(?<![\\w.>])sp{c}\\b",
           "replace": "sp{a}.m{c}"
         }
+      ],
+      "where": [
+        {
+          "number_holds": "hex(c) - hex(a) >= 0 && hex(d) - hex(c) >= 4"
+        }
       ]
     },
     {
@@ -52,6 +62,11 @@
           "region": "body",
           "match": "(?<![\\w.>])sp{b}\\b",
           "replace": "sp{a}.m{b}"
+        }
+      ],
+      "where": [
+        {
+          "number_holds": "hex(b) - hex(a) >= 0 && hex(d) - hex(b) >= 1"
         }
       ]
     }

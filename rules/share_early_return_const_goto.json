@@ -26,6 +26,16 @@
       "where": [
         {
           "asm_matches": "^beqz\\s+\\$v0,"
+        },
+        {
+          "body_before": {
+            "lacks": "\\breturn {k};[\\s\\S]*?\\breturn {k};"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bret{k}[ \\t]*:"
+          }
         }
       ],
       "replace": "{lead}ret{k}:\n{ind}return {k};{mid}goto ret{k};"

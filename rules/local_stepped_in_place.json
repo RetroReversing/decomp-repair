@@ -21,7 +21,7 @@
       "replace": "{lead}{v} = ({t:strip}) {e:strip};\n{lead}{v} = *({t:strip} *) {v};"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\(\\s*(?P<e>(?:(?!\\b(?P=v)\\b)[^;{}\\n=<>?])+?-(?:(?!\\b(?P=v)\\b)[^;{}\\n=<>?])+?)\\s*\\)\\s*>>\\s*(?P<k>\\d+)\\s*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?![^;\\n]*?\\b(?P=v)\\b)\\(\\s*(?P<e>(?:[^;{}()\\n=<>?]|@PARENS@)+?-(?:[^;{}()\\n=<>?]|@PARENS@)+?)\\s*\\)\\s*>>\\s*(?P<k>\\d+)\\s*;",
       "where": [
         {
           "declared_type": {
@@ -54,7 +54,7 @@
       "replace": "{lead}{m} += {d:strip};\n{lead}{v} = {c:strip}{m};"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@\\s*\\[[^\\][;{}\\n=]+\\]|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*\\(\\s*(?P<e>[^;{}\\n=<>?,]+?-[^;{}\\n=<>?,]+?)\\s*\\)\\s*>>\\s*(?P<k>\\d+)\\s*;(?=(?:(?!\\b(?:goto|return|break|continue|case|default|if|else|for|while|do|switch)\\b)[^{}:?])*?^[ \\t]*(?P<n>@IDENT@) ?= ?0;)(?!(?:(?!\\b(?P=n) ?= ?0;)[^{}])*?\\b(?P=n)\\b(?! ?= ?0;))",
+      "match": "^(?P<lead>[ \\t]*)(?P<m>@IDENT@\\s*\\[[^\\][;{}\\n=]+\\]|@IDENT@\\s*->\\s*@IDENT@)\\s*=\\s*\\(\\s*(?P<e>(?:[^;{}()\\n=<>?,]|@PARENS@)+?-(?:[^;{}()\\n=<>?,]|@PARENS@)+?)\\s*\\)\\s*>>\\s*(?P<k>\\d+)\\s*;(?=(?:(?!\\b(?:goto|return|break|continue|case|default|if|else|for|while|do|switch)\\b)[^{}:?])*?^[ \\t]*(?P<n>@IDENT@) ?= ?0;)(?!(?:(?!\\b(?P=n) ?= ?0;)[^{}])*?\\b(?P=n)\\b(?! ?= ?0;))",
       "where": [
         {
           "declared_type": {

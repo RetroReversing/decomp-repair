@@ -11,7 +11,7 @@
   ],
   "sites": [
     {
-      "match": "\\belse if \\((?P<x>[A-Za-z_][\\w.>\\[\\]-]*) == (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\s*\\{(?P<b1>@BODY@)\\}\\s*else if \\((?P=x) == (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\s*\\{(?P<b2>@BODY@)\\}(?!\\s*else\\b)",
+      "match": "\\belse if \\((?P<x>[A-Za-z_][\\w.>\\[\\]-]*) == (?P<a>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\s*\\{(?!\\s*(?!return\\b|goto\\b|else\\b)(?:(?:const|volatile|unsigned|signed|struct|static)\\s+)?[A-Za-z_]\\w*(?:\\s+\\**\\s*|\\s*\\*+\\s*)[A-Za-z_]\\w*\\s*[;=\\[,])(?P<b1>@BODY@)\\}\\s*else if \\((?P=x) == (?P<b>(?:0x[0-9A-Fa-f]+|\\d+))\\)\\s*\\{(?!\\s*(?!return\\b|goto\\b|else\\b)(?:(?:const|volatile|unsigned|signed|struct|static)\\s+)?[A-Za-z_]\\w*(?:\\s+\\**\\s*|\\s*\\*+\\s*)[A-Za-z_]\\w*\\s*[;=\\[,])(?P<b2>@BODY@)\\}(?!\\s*else\\b)",
       "where": [
         {
           "group_lacks": {
