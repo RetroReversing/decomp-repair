@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "clamp_inclusive_to_strict",
+  "description": "An integer clamp guard written with inclusive `<=` or `>=` (`if (x <= lim) { x = lim; }` or `if (x >= lim) { x = lim; }`, or reversed operands `lim >= x` / `lim <= x`, with no `else`), tightened to strict `<` or `>`. The two forms are semantically identical for clamping `x` to `lim`, and on KMC GCC 2.7.2 `-O2`, `<=`/`>=` emits `slt` with `beql` while `<`/`>` emits `slt` with operands swapped and `bnel` with the store in the delay slot. Case: tarzan `func_80241BAC_code_80240000_E1400` (31 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `830 -> 620` alone from saved best, and `210 -> 0` combined with reloading `playerMeter->value`.",
+  "families": [
+    "clamp_inclusive_to_strict",
+    "clamp_inclusive_to_strict_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    },
+    {
+      "asm_has": [
+        "slt",
+        "slti",
+        "sltu",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<lhs>(?:->|[^;{}<>=!&|\\n])+?)[ \\t]*<=[ \\t]*(?P<rhs>(?:->|[^;{}<>=!&|\\n])+?)[ \\t]*\\)[ \\t]*(?P<open>\\{)(?P<ws1>\\s*)(?P=lhs)[ \\t]*=[ \\t]*(?P=rhs)[ \\t]*;(?P<ws2>\\s*)(?P<close>\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({lhs:strip} < {rhs:strip}) {open}{ws1}{lhs:strip} = {rhs:strip};{ws2}{close}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<lhs>(?:->|[^;{}<>=!&|\\n])+?)[ \\t]*>=[ \\t]*(?P<rhs>(?:->|[^;{}<>=!&|\\n])+?)[ \\t]*\\)[ \\t]*(?P<open>\\{)(?P<ws1>\\s*)(?P=lhs)[ \\t]*=[ \\t]*(?P=rhs)[ \\t]*;(?P<ws2>\\s*)(?P<close>\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({lhs:strip} > {rhs:strip}) {open}{ws1}{lhs:strip} = {rhs:strip};{ws2}{close}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<rhs>(?:->|[^;{}<>=!&|\\n])+?)[ \\t]*>=[ \\t]*(?P<lhs>(?:->|[^;{}<>=!&|\\n])+?)[ \\t]*\\)[ \\t]*(?P<open>\\{)(?P<ws1>\\s*)(?P=lhs)[ \\t]*=[ \\t]*(?P=rhs)[ \\t]*;(?P<ws2>\\s*)(?P<close>\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({rhs:strip} > {lhs:strip}) {open}{ws1}{lhs:strip} = {rhs:strip};{ws2}{close}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<rhs>(?:->|[^;{}<>=!&|\\n])+?)[ \\t]*<=[ \\t]*(?P<lhs>(?:->|[^;{}<>=!&|\\n])+?)[ \\t]*\\)[ \\t]*(?P<open>\\{)(?P<ws1>\\s*)(?P=lhs)[ \\t]*=[ \\t]*(?P=rhs)[ \\t]*;(?P<ws2>\\s*)(?P<close>\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({rhs:strip} < {lhs:strip}) {open}{ws1}{lhs:strip} = {rhs:strip};{ws2}{close}"
+    }
+  ],
+  "children": {
+    "all": "clamp_inclusive_to_strict",
+    "each": {
+      "family": "clamp_inclusive_to_strict_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
