@@ -21,7 +21,7 @@
         },
         {
           "body_before": {
-            "lacks": "&\\s*{v}\\b|\\b(?:static|volatile)\\b[^;{}]*\\b{v}\\b"
+            "lacks": "(?&)\\s*{v}\\b|\\b(?:static|volatile)\\b[^;{}]*\\b{v}\\b"
           }
         }
       ],
