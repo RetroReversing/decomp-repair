@@ -4201,3 +4201,39 @@ fn rewrites_the_narrowed_guards_gave_back() {
     let slots = applied("m2c_address_only_frame_slots_counter_between", frame, "addiu $sp, $sp, -0x110\n");
     assert!(slots[0].1.contains("f32 spD0[(0x110 - 0xD0) / 4];") && slots[0].1.contains("sp9C[(0xC0 - 0x9C) / 4];"), "{slots:?}");
 }
+
+/// A signature's span ends before its `)`, so a lookahead for `,` or `)` never saw the last parameter: the pointer came
+/// back as a second local of the parameter's own name, which no compiler takes.
+#[test]
+fn the_last_parameter_of_a_signature_is_renamed_too() {
+    let laundered = "void f(u16 n) {\n    void *arg0;\n    s32 t;\n\n    arg0 = (void *)(u16)n;\n    t = *(s32 *)arg0;\n    n = (u16)(t + 1);\n    g(n);\n}\n";
+    assert!(applied("laundered_pointer_parameter", laundered, "")[0].1.starts_with("void f(void *arg0) {"));
+}
+
+#[test]
+fn a_frame_word_is_read_off_the_matrix_that_was_retyped() {
+    // two arrays by address: only words of the one retyped may be read off it
+    let two = "void f(f32 *out) {\n    f32 sp20;\n    s32 sp24;\n    f32 sp10;\n    s32 sp40;\n\n    h(&sp20);\n    out[0] = sp24;\n    g(&sp10);\n    out[1] = sp40;\n}\n";
+    let got = applied("m2c_frame_matrix_words_read_last", two, "");
+    assert!(got.iter().all(|child| !child.1.contains("sp20[")), "{got:?}");
+    let one = "void f(f32 *out) {\n    s32 sp50;\n    f32 sp20;\n\n    h(&sp20);\n    out[0] = sp50;\n}\n";
+    assert!(applied("m2c_frame_matrix_words_read_last", one, "")[0].1.contains("out[0] = sp20[12];"));
+}
+
+/// A record declared over a local something else assigns a word to does not compile.
+#[test]
+fn a_block_copy_local_assigned_elsewhere_is_left_alone() {
+    let copy = "void f(void) {\n    M2C_UNK sp10;\n\n    var_a1 = &sp10;\n    var_a0 = &D_800;\n    do {\n        M2C_FIELD(var_a1, s32 *, 0) = (s32) M2C_FIELD(var_a0, s32 *, 0);\n        M2C_FIELD(var_a1, s32 *, 4) = (s32) M2C_FIELD(var_a0, s32 *, 4);\n        M2C_FIELD(var_a1, s32 *, 8) = (s32) M2C_FIELD(var_a0, s32 *, 8);\n        M2C_FIELD(var_a1, s32 *, 0xC) = (s32) M2C_FIELD(var_a0, s32 *, 0xC);\n        var_a0 += 0x10;\n        var_a1 += 0x10;\n    } while (var_a0 != (&D_800 + 0x40));\n    g(&sp10);\n}\n";
+    let asm = "addiu $t0, $a0, 0x40\naddiu $a0, $a0, 0x10\nbne $a0, $t0, .L1\n";
+    let name = "m2c_block_move_staged_word_struct_copy";
+    assert!(applied(name, copy, asm)[0].1.contains("sp10 = *(struct sp10_block *)"));
+    assert!(applied(name, &copy.replace("g(&sp10);", "sp10 = h();"), asm).is_empty());
+}
+
+#[test]
+fn a_float_parameter_the_body_reads_is_not_dropped() {
+    let name = "thumb_stray_float_param_alias_rhs_load_first";
+    let unread = "void f(void *p, f32 unused_parameter) {\n    g(p);\n}\n";
+    assert!(applied(name, unread, "")[0].1.starts_with("void f(void *p) {"));
+    assert!(applied(name, &unread.replace("g(p);", "g(unused_parameter);"), "").is_empty());
+}
