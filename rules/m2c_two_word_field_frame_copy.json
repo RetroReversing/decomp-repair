@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "m2c_two_word_field_frame_copy",
+  "description": "m2c writes an 8-byte struct copy into a frame local as two contiguous scalar locals (`s32 sp18; s32 sp1C;`) filled by two `M2C_FIELD` word stores (word 0 from `&sym` + offset or from `ptr` + 0, word 1 from `ptr` + 4). GCC 2.7.2 lowers two separate scalar stores as `lw r1, 0(src); sw r1, off($sp); lw r2, 4(src); sw r2, off+4($sp)` instead of `emit_block_move`'s `lw r1, 0(src); lw r2, 4(src); sw r1, off($sp); sw r2, off+4($sp)`. Rewriting the two locals as `struct sp18_copy8 { s32 w[2]; } sp18;` and the stores as `sp18 = *(struct sp18_copy8 *)ptr;` matches the 2-word block move (the 2-word sibling of `m2c_four_word_field_frame_copy`). Case: `func_80160260_code_80160260` (tarzan, 746 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): ablation `no_pair_copy` 425 -> 0.",
+  "families": [
+    "m2c_two_word_field_frame_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>sp(?P<a>[0-9A-F]+)) = M2C_FIELD\\([^;\\n]+, s32 \\*, (?:0|0x[0-9A-Fa-f]+)\\);\\s*(?P<q>sp(?P<b>[0-9A-F]+)) = M2C_FIELD\\((?P<src>@IDENT@), s32 \\*, (?:4|0x4)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "s32"
+          }
+        },
+        {
+          "number_holds": "hex(b) == hex(a) + 4"
+        },
+        {
+          "asm_matches": "lw (?P<r1>\\$\\w+), (?:0x0|0)\\((?P<br>\\$\\w+)\\)\\n(?:.*\\n)?lw (?P<r2>\\$\\w+), (?:0x4|4)\\((?P=br)\\)\\n(?:.*\\n)?sw (?P=r1), (?:0x[0-9A-Fa-f]+|\\d+)\\(\\$sp\\)\\n(?:.*\\n)?sw (?P=r2), (?:0x[0-9A-Fa-f]+|\\d+)\\(\\$sp\\)"
+        }
+      ],
+      "replace": "{lead}{p} = *(struct {p}_copy8 *){src};",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\bs32 {p};[^\\n]*\\n[ \\t]*s32 {q};",
+          "replace": "struct {p}_copy8 { s32 w[2]; } {p};"
+        }
+      ],
+      "must_vanish": [
+        "q"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_two_word_field_frame_copy"
+  }
+}
