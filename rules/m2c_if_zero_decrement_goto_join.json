@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_if_zero_decrement_goto_join",
+  "description": "m2c's countdown hoisted before `if (G == 0)` where a branch inside the `then` arm overwrites the temp and jumps to `label: G = v;` in the `else` arm (`v = G - 1; if (G == 0) { ... v = expr; goto lbl; } } else { lbl: G = v; }`), rewritten as `if (G != 0) { G--; } else { ... G = expr; } }`. Under KMC GCC 2.7.2 -O2, avoiding the hoisted temporary frees `$v0` for both the decrement and the reload store. Case: tarzan `func_80240C80_code_80240000_122360` (85 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 375 -> 360 alone (and 15 -> 0 with the other edits).",
+  "families": [
+    "m2c_if_zero_decrement_goto_join"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 102,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<g>@IDENT@)\\s*-\\s*1\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=g)\\s*==\\s*0\\s*\\)\\s*\\{\\s*\\n(?P<pre>(?:(?!\\b(?P=v)\\b|\\bgoto\\b)[\\s\\S])*?)[ \\t]*(?P=v)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;\\s*\\n[ \\t]*goto\\s+(?P<lbl>@IDENT@)\\s*;\\s*\\n(?P<post>(?:(?!\\b(?P=v)\\b|\\bgoto\\b)[\\s\\S])*?)^[ \\t]*\\}\\s*else\\s*\\{\\s*\\n(?P=lbl)[ \\t]*:\\s*\\n[ \\t]*(?P=g)\\s*=\\s*(?P=v)\\s*;\\s*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "g"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}if ({g} != 0) {\n{lead}    {g}--;\n{lead}} else {\n{pre}{lead}        {g} = {expr:strip};\n{post}{lead}}",
+      "drop_unused": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_if_zero_decrement_goto_join"
+  }
+}

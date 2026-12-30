@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "branch_arm_zero_call_arg_local",
+  "description": "When an `if`/`else` right before a call sets integer arguments for it and the call passes a literal `0` as its second argument (`lhs = fn(a0, 0, a2, ...);`), materialize `0` into a block-local integer assigned inside both arms (`{ s32 __zero_arg; if (cond) { ... __zero_arg = 0; ... } else { ... __zero_arg = 0; ... } lhs = fn(a0, __zero_arg, a2, ...); }`). Under KMC GCC 2.7.2 -O2, assigning `0` in both arms emits `addu $a1, $zero, $zero` in each arm before the join rather than sinking it past the stack-argument store before `jal`. Case: tarzan `func_80240C80_code_80240000_122360` (85 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 375 -> 205 alone (and 170 -> 0 with the other edits).",
+  "families": [
+    "branch_arm_zero_call_arg_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addu",
+            "or"
+          ],
+          "argc": 3,
+          "arg0": "$a1",
+          "arg1": "$zero",
+          "arg2": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<cond>[^;{}]+?)\\s*\\)\\s*\\{\\s*\\n(?P<tpre>(?:(?!\\breturn\\b|\\bgoto\\b|\\bif\\b)[^{}])*?)(?P<tlast>^[ \\t]*@IDENT@\\s*=\\s*[^;{}]+?;[ \\t]*\\n)[ \\t]*\\}\\s*else\\s*\\{\\s*\\n(?P<fpre>(?:(?!\\breturn\\b|\\bgoto\\b|\\bif\\b)[^{}])*?)(?P<flast>^[ \\t]*@IDENT@\\s*=\\s*[^;{}]+?;[ \\t]*\\n)[ \\t]*\\}\\s*\\n(?P<call>[ \\t]*(?:@IDENT@\\s*=\\s*)?@IDENT@\\s*\\(\\s*@IDENT@\\s*,\\s*)0(?P<rest>\\s*,\\s*@IDENT@(?:\\s*,[^;{}]+)?\\s*\\)\\s*;)",
+      "where": [
+        {
+          "asm_matches": "addu \\$a1, \\$zero, \\$zero\\nj [^\\n]+\\n[^\\n]+\\n\\.L[^:]+:\\naddu \\$a1, \\$zero, \\$zero"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 __zero_arg;\n{lead}    if ({cond}) {\n{tpre}{lead}        __zero_arg = 0;\n{tlast}{lead}    } else {\n{fpre}{lead}        __zero_arg = 0;\n{flast}{lead}    }\n{call}__zero_arg{rest}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "branch_arm_zero_call_arg_local"
+  }
+}

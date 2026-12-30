@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "m2c_linked_list_do_while_to_while",
+  "description": "m2c's guarded do-while walk of a singly linked list (`p = init; if (p != NULL) { cur = p; do { p = M2C_FIELD(p, T, off); body; cur = p; } while (p != NULL); }`), rewritten as a plain `while` loop that saves `cur = p;` at the top before advancing (`p = init; while (p != NULL) { cur = p; p = M2C_FIELD(p, T, off); body; }`). Under KMC GCC 2.7.2 -O2, the `while` form moves the loop-invariant constant load into the entry guard's delay slot instead of `move $a0, $s0`. Case: tarzan `func_80240C80_code_80240000_122360` (85 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 375 -> 315 alone (and 60 -> 0 with the other edits).",
+  "families": [
+    "m2c_linked_list_do_while_to_while"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<next>@IDENT@)\\s*!=\\s*(?:NULL|0)\\s*\\)\\s*\\{\\s*\\n[ \\t]*(?P<cur>@IDENT@)\\s*=\\s*(?P=next)\\s*;\\s*\\n[ \\t]*do\\s*\\{\\s*\\n[ \\t]*(?P=next)\\s*=\\s*(?P<adv>M2C_FIELD\\s*\\(\\s*(?P=next)\\s*,[^;{}]+\\))\\s*;\\s*\\n(?P<body>(?:(?!\\bcontinue\\b|\\bbreak\\b)[\\s\\S])*?)\\n[ \\t]*(?P=cur)\\s*=\\s*(?P=next)\\s*;\\s*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=next)\\s*!=\\s*(?:NULL|0)\\s*\\)\\s*;\\s*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "cur",
+            "from": [
+              "next"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}while ({next} != NULL) {\n{lead}    {cur} = {next};\n{lead}    {next} = {adv};\n{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_linked_list_do_while_to_while"
+  }
+}
