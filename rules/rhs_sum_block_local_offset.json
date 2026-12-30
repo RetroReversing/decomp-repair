@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "rhs_sum_block_local_offset",
+  "description": "An assignment adding a parenthesised sum of a global and a constant on the right, `X = E + (G + K);`, where the target loads G, adds K, and adds the result to E (`lw r, %lo(G)(r); addiu r, r, K; ...; addu d, s, r`): wrapping the right-hand sum in a block-local `s32` prevents GCC 2.7.2 fold from reassociating it into E. Rewritten `{ s32 off = G + K; X = E + off; }`. Verified on Tarzan func_80203BFC (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 179 insns): 240 -> 0 alone.",
+  "families": [
+    "rhs_sum_block_local_offset"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "addiu",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*(?P<e>[^;\\n]+?)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>(?:0x[0-9A-Fa-f]+|\\d+))[ \\t]*\\);",
+      "where": [
+        {
+          "declared_type": {
+            "group": "lhs",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "lw (?P<r>\\$\\w+), %lo\\([^)]+\\)\\((?P=r)\\)\\naddiu (?P=r), (?P=r), (?:0x[0-9A-Fa-f]+|\\d+)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addu \\$\\w+, \\$\\w+, (?P=r)$"
+        }
+      ],
+      "replace": "{i}{ s32 {lhs}_off = {g} + {k}; {lhs} = {e} + {lhs}_off; }"
+    }
+  ],
+  "children": {
+    "all": "rhs_sum_block_local_offset"
+  }
+}

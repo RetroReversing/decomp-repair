@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "global_pointer_addr_cast_reload",
+  "description": "A global pointer read through a pointer cast, `p = (T *)G;`, where the target loads G a second time with a separate `lui r, %hi(G); lw r, %lo(G)(r)` pair (`lui $v0, %hi(G); lw $v0, %lo(G)($v0); ...; lui $a2, %hi(G); lw $a2, %lo(G)($a2)`): taking G's address prevents KMC GCC 2.7.2 CSE from merging the two loads into one register. Rewritten `p = *(T **)&G;`. Verified on Tarzan func_80203BFC (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2, 179 insns): 820 -> 0 alone.",
+  "families": [
+    "global_pointer_addr_cast_reload"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lui",
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\b@IDENT@[ \\t]*=[ \\t]*)\\((?P<ty>@IDENT@)[ \\t]*\\*\\)[ \\t]*(?P<g>@IDENT@)(?P<post>[ \\t]*;)",
+      "where": [
+        {
+          "asm_matches": "lui (?P<r1>\\$\\w+), %hi\\({g}\\)\\nlw (?P=r1), %lo\\({g}\\)\\((?P=r1)\\)[\\s\\S]*?lui (?P<r2>\\$\\w+), %hi\\({g}\\)\\nlw (?P=r2), %lo\\({g}\\)\\((?P=r2)\\)"
+        }
+      ],
+      "replace": "{pre}*({ty} **)&{g}{post}"
+    }
+  ],
+  "children": {
+    "all": "global_pointer_addr_cast_reload"
+  }
+}
