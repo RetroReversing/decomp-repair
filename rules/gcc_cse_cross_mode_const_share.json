@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "gcc_cse_cross_mode_const_share",
+  "description": "When a narrow global store (`sym = K;`) and a word-width call argument (`fn(K);`) share a nonzero compile-time constant K right after capturing a call result into an integer local `r`, GCC 2.7.2 (`cse.c:1019-1021`, `insert_regs`) refuses to share `(const_int K)` equivalence across `HImode`/`QImode` and `SImode`, emitting two `addiu` instructions and moving the call result out of `$v0` before the store instead of in the `jalr`/`jal` delay slot. Wrapping the store and call with `{ s32 __cse_k = (r & K) | K; ... sym = __cse_k; fn(__cse_k); }` keeps `__cse_k` symbolic in `SImode` through `cse` and `cse2`, then `combine` folds `(ior (and r K) K)` back to `(const_int K)` with no leftover `ST_REGS` temporaries (frame unchanged), sharing `$a0` across both the narrow store (`subreg:HI`/`subreg:QI`) and the call argument (`reg:SI 4 a0`). Note: `(r & K) | K` is scaffolding (mathematically identical to `K` for all `r`; zero extra instructions, zero dead blocks). Case: N64 platformer `func_801D2044` (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, 201 insns): 170 -> 0.",
+  "families": [
+    "gcc_cse_cross_mode_const_share",
+    "gcc_cse_cross_mode_const_share_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<ty>(?:u|s)32|int|unsigned(?:\\s+int)?)\\s+(?P<r>@IDENT@)\\s*=\\s*(?P<call>[^;{}]+?\\([^;{}]*\\))\\s*;[ \\t]*\\n(?P<lead>[ \\t]*)(?P<prev>@IDENT@)\\s*=\\s*(?P<lhs>@IDENT@)\\s*;[ \\t]*\\n[ \\t]*(?P=lhs)\\s*=\\s*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)(?![0-9A-Za-z_])\\s*;[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\s*\\(\\s*(?P=k)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$zero, {k}\\nlui \\$at, %hi\\({lhs}\\)\\ns[hb] \\$a0, %lo\\({lhs}\\)\\(\\$at\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "prev",
+            "from": [
+              "lhs",
+              "r",
+              "fn"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "r",
+              "fn"
+            ]
+          }
+        }
+      ],
+      "replace": "{ty} {r} = {call};\n{lead}{ s32 __cse_k = ({r} & {k}) | {k};\n{lead}{prev} = {lhs};\n{lead}{lhs} = __cse_k;\n{lead}{fn}(__cse_k); }"
+    },
+    {
+      "match": "(?P<ty>(?:u|s)32|int|unsigned(?:\\s+int)?)\\s+(?P<r>@IDENT@)\\s*=\\s*(?P<call>[^;{}]+?\\([^;{}]*\\))\\s*;[ \\t]*\\n(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)\\s*=\\s*(?P<k>0[xX][0-9A-Fa-f]+|[1-9][0-9]*)(?![0-9A-Za-z_])\\s*;[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\s*\\(\\s*(?P=k)\\s*\\)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$a0, \\$zero, {k}\\nlui \\$at, %hi\\({lhs}\\)\\ns[hb] \\$a0, %lo\\({lhs}\\)\\(\\$at\\)$"
+        },
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "r",
+              "fn"
+            ]
+          }
+        }
+      ],
+      "replace": "{ty} {r} = {call};\n{lead}{ s32 __cse_k = ({r} & {k}) | {k};\n{lead}{lhs} = __cse_k;\n{lead}{fn}(__cse_k); }"
+    }
+  ],
+  "children": {
+    "all": "gcc_cse_cross_mode_const_share",
+    "each": {
+      "family": "gcc_cse_cross_mode_const_share_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
