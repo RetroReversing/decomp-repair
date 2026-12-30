@@ -9,7 +9,8 @@ const IDENT: &str = r"[A-Za-z_]\w*";
 const NUM: &str = r"(?:0[xX][0-9a-fA-F]+|\d+)";
 
 fn field(g: &str) -> String {
-    format!(r"M2C_FIELD\(\s*(?P<{g}>{IDENT})\s*,\s*s32\s*\*\s*,\s*(?P<{g}o>{NUM})\s*\)")
+    // a base is a pointer or a symbol's address (`&D_8010`)
+    format!(r"M2C_FIELD\(\s*(?P<{g}>(?:(?&)\s*)?{IDENT})\s*,\s*s32\s*\*\s*,\s*(?P<{g}o>{NUM})\s*\)")
 }
 
 struct Store {
@@ -125,6 +126,10 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Vec<char>, Vec<ch
         let dst: String = run[0].d.iter().collect();
         let src: String = words[0].1.iter().collect();
         let (dbase, sbase) = (int0(&run[0].d_off)?, words[0].2);
+        // a block copied onto itself a few words along reads what it has just written; the assignment would not
+        if dst == src && dbase != sbase && (dbase - sbase).abs() < 4 * n as i128 {
+            continue;
+        }
         let record = format!("__repair_words{n}");
         let typedef = format!("typedef struct {{ s32 w[{n}]; }} {record};\n");
         let start = hoist.as_ref().map_or(run[0].start, |h| h.start);
@@ -172,5 +177,25 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, t)| tuple(&[s(f), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).unwrap().into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn copies_from_a_symbols_address_are_one_assignment() {
+        let source = "void f(void *p) {\n    M2C_FIELD(p, s32 *, 4) = (s32) M2C_FIELD(&D_table, s32 *, 0);\n    M2C_FIELD(p, s32 *, 8) = (s32) M2C_FIELD(&D_table, s32 *, 4);\n}\n";
+        let all = children(source);
+        assert!(all.iter().any(|c| c.contains("M2C_FIELD(p, __repair_words2 *, 0x4) = *(__repair_words2 *) ((s8 *) &D_table + 0x0);")), "{all:?}");
+        // two symbols are two sources
+        assert!(children(&source.replace("&D_table, s32 *, 4", "&D_other, s32 *, 4")).is_empty());
+        // the second word is the one just stored
+        assert!(children(&source.replace("(p, s32 *", "(&D_table, s32 *").replace("(&D_table, s32 *, 8)", "(&D_table, s32 *, 0x8)")).is_empty());
     }
 }
