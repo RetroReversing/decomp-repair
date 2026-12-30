@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "u16_mode_compare_inline_setter",
-  "description": "An inlined `u16` state-transition helper (`static inline void set_mode(s8 m) { u16 prev = cur; if (prev != m) { s32 v = m; prevG = prev; cur = v; cb(); } }`) written flat as `if (cond && (cur != K)) { prev = cur; cur = K; ... }` or `if (cur != K) { prev = cur; cur = K; ... }`. Under KMC GCC 2.7.2 `-O2`, the flat form loads `K` twice (into `$v0` for the compare and again in the delay slot) and omits `andi $v0, $v1, 0xFFFF`; reading `cur` into a `u16` local and staging `K` in an `s32` local inside the `if` produces the single `addiu $a0, $zero, K`, `lhu`, `andi 0xFFFF`, `beq` and `sh $v1`/`sh $a0`. Case: tarzan `func_802353AC_code_80232018_BF808` (77 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 250 -> 0 (also matches the `handlePlayerHurtFrame` twin idiom). Also matches unrenamed D_XXXXXXXX symbols in the target listing (tarzan func_802357FC_code_80232018_BF808, 238 insns, 250 -> 0).",
+  "description": "An inlined `u16` state-transition helper (`static inline void set_mode(s8 m) { u16 prev = cur; if (prev != m) { s32 v = m; prevG = prev; cur = v; cb(); } }`) written flat as `if (cond && (cur != K)) { prev = cur; cur = K; ... }` or `if (cur != K) { prev = cur; cur = K; ... }`. Under KMC GCC 2.7.2 `-O2`, the flat form loads `K` twice (into `$v0` for the compare and again in the delay slot) and omits `andi $v0, $v1, 0xFFFF`; reading `cur` into a `u16` local and staging `K` in an `s32` local inside the `if` produces the single `addiu $a0, $zero, K`, `lhu`, `andi 0xFFFF`, `beq` and `sh $v1`/`sh $a0`. Case: tarzan `func_802353AC_code_80232018_BF808` (77 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 250 -> 0 (also matches the `handlePlayerHurtFrame` twin idiom). Also matches unrenamed D_XXXXXXXX symbols in the target listing (tarzan func_802357FC_code_80232018_BF808, 238 insns, 250 -> 0). Allows scheduled non-branch/non-call instructions between `lhu` and `andi` (tarzan func_80232D74_code_80232008, 53 insns, 400 -> 0).",
   "families": [
     "u16_mode_compare_inline_setter"
   ],
@@ -32,7 +32,7 @@
           }
         },
         {
-          "asm_matches": "lhu\\s+(?P<r>\\$\\w+),\\s*%lo\\((?:{cur}|D_[0-9A-Fa-f]{8})\\)\\(\\$\\w+\\)\\nandi\\s+(?P<e>\\$\\w+),\\s*(?P=r),\\s*0x[Ff]{4}\\nbeq\\s+(?P=e),"
+          "asm_matches": "lhu\\s+(?P<r>\\$\\w+),\\s*%lo\\((?:{cur}|D_[0-9A-Fa-f]{8})\\)\\(\\$\\w+\\)\\n(?:(?!^(?:jal|b|j|\\.L))[\\s\\S])*?andi\\s+(?P<e>\\$\\w+),\\s*(?P=r),\\s*0x[Ff]{4}\\nbeq\\s+(?P=e),"
         }
       ],
       "replace": "{lead}if ({cond:strip}) {\n{in}u16 _prev_{cur} = {cur};\n{in}if (_prev_{cur} != {k}) {\n{in}    s32 _val_{cur} = {k};\n{in}    {prev} = _prev_{cur};\n{in}    {cur} = _val_{cur};\n{rest}{in}}\n{lead}}"
@@ -47,7 +47,7 @@
           }
         },
         {
-          "asm_matches": "lhu\\s+(?P<r>\\$\\w+),\\s*%lo\\((?:{cur}|D_[0-9A-Fa-f]{8})\\)\\(\\$\\w+\\)\\nandi\\s+(?P<e>\\$\\w+),\\s*(?P=r),\\s*0x[Ff]{4}\\nbeq\\s+(?P=e),"
+          "asm_matches": "lhu\\s+(?P<r>\\$\\w+),\\s*%lo\\((?:{cur}|D_[0-9A-Fa-f]{8})\\)\\(\\$\\w+\\)\\n(?:(?!^(?:jal|b|j|\\.L))[\\s\\S])*?andi\\s+(?P<e>\\$\\w+),\\s*(?P=r),\\s*0x[Ff]{4}\\nbeq\\s+(?P=e),"
         }
       ],
       "replace": "{lead}{\n{in}u16 _prev_{cur} = {cur};\n{in}if (_prev_{cur} != {k}) {\n{in}    s32 _val_{cur} = {k};\n{in}    {prev} = _prev_{cur};\n{in}    {cur} = _val_{cur};\n{rest}{in}}\n{lead}}"
