@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "if_zero_else_nested_assign_flip",
+  "description": "An `if (x == 0) { v = K0; } else { v = K1; if (y != 0) { v = K2; } }` whose zero arm assigns a constant and whose `else` arm assigns a default constant then conditionally overrides it, written with the outer test flipped and the arms swapped: `if (x != 0) { v = K1; if (y != 0) { v = K2; } } else { v = K0; }`. On KMC GCC 2.7.2 `-O2`, the `== 0` form emits `bnez; nop; j; move`, whereas the `!= 0` form emits `beql $r, $zero, L; move` with the constant move in the branch-likely delay slot. Guarded on the target containing `beql $r, $zero, L` followed by `move`/`addu` of `$zero` into `$a0..$a3` or `$v0..$v3`. Case: tarzan `func_80161D9C_code_80161D9C` (537 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `600 -> 200` alone, `400 -> 0` with `switch_empty_case_below_first_one` (`600 -> 200 -> 0`).",
+  "families": [
+    "if_zero_else_nested_assign_flip",
+    "if_zero_else_nested_assign_flip_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<i>[ \\t]*)if[ \\t]*\\((?P<cond>[^;{}\\n&|?]+?)[ \\t]*==[ \\t]*0\\)[ \\t]*\\{[ \\t]*\\n(?P<j>[ \\t]*)(?P<v>[A-Za-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*(?P<k0>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n?[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P<b1>[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*);[ \\t]*\\n[ \\t]*if[ \\t]*\\([^;{}\\n]+\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=v)[ \\t]*=[ \\t]*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*);[ \\t]*\\n[ \\t]*\\})[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k0",
+            "from": [
+              "k1"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^beql \\$\\w+, \\$zero, \\S+\\n(?:addu|move) \\$[av][0-3], \\$zero(?:, \\$zero)?$"
+        }
+      ],
+      "replace": "{i}if ({cond} != 0) {\n{b1}\n{i}} else {\n{j}{v} = {k0};\n{i}}"
+    }
+  ],
+  "children": {
+    "all": "if_zero_else_nested_assign_flip",
+    "each": {
+      "family": "if_zero_else_nested_assign_flip_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
