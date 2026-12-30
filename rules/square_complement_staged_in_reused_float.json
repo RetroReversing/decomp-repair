@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "square_complement_staged_in_reused_float",
+  "description": "`d = X; d = f(1.0f - d * d, ...);` with `d` an `f32` local: the first value and its complement go into a local of their own, `d_sq = X; d_sq = 1.0f - d_sq * d_sq; d = f(d_sq, ...);`. The second statement replaces `d` and reads the old value only there, so nothing else sees the difference; GCC 2.7.2 then keeps the value out of `d`'s register, as the target does. Case: `top-gear-rally-2` `func_8009B848` (`gcc-2.7.2-kmc -O2`), 25 -> 0.",
+  "families": [
+    "square_complement_staged_in_reused_float"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 195,
+  "sites": [
+    {
+      "match": "(?<=[;{}])(?P<nl>\\s*\\n)(?P<i>[ \\t]+)(?P<d>[A-Za-z_]\\w*)[ \\t]*=(?![=])(?P<x>[^;{}]*);\\n[ \\t]+(?P=d)[ \\t]*=(?![=])(?P<head>(?:(?!\\b(?P=d)\\b)[^;{}])*?)\\([ \\t]*(?P<k>(?:\\d+\\.\\d*|\\.\\d+)[fF])[ \\t]*-[ \\t]*(?P=d)[ \\t]*\\*[ \\t]*(?P=d)[ \\t]*\\)(?P<tail>(?:(?!\\b(?P=d)\\b)[^;{}])*;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "body_around": {
+            "has": "(?<![\\w.])(?:f32|float)[ \\t]+(?:\\w+[ \\t]*,[ \\t]*)?{d}[ \\t]*[;,=]"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&{d}\\b|[=(,{}?:;]\\s*&\\s*\\(*\\s*{d}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{d}_sq\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bvolatile\\b"
+          }
+        }
+      ],
+      "declare": "f32 {d}_sq;",
+      "replace": "{nl}{i}{d}_sq ={x};\n{i}{d}_sq = {k} - {d}_sq * {d}_sq;\n{i}{d} ={head}{d}_sq{tail}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "square_complement_staged_in_reused_float",
+      "max": 4
+    }
+  }
+}
