@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "pointer_difference_named_before_store",
+  "families": [
+    "pointer_difference_named_before_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>(?P<p>@PARAM0@)->(?P<f>@IDENT@)\\s*=\\s*[0-9][0-9A-Fa-fxX]*[uUlL]*;)[ \\t]*\\n(?P<mid>[^}]*?)(?P<diff>\\(\\([A-Za-z_]\\w* \\(\\*\\)\\[[0-9]+\\]\\) (?P=p) - \\([A-Za-z_]\\w* \\(\\*\\)\\[[0-9]+\\]\\) &[A-Za-z_]\\w*\\))",
+      "where": [
+        {
+          "body_before": {
+            "has": "[;{}]\\s*\\Z"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bgoto\\b"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "(?<!&)&(?!&)\\s*\\(*\\s*{p}\\b(?!\\s*->)"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b{p}\\s*(?:=[^=]|\\+\\+|--|[-+*/%&|^]=|<<=|>>=)|(?:\\+\\+|--)\\s*{p}\\b(?!\\s*->)"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "^[ \\t]*(?!default\\b|case\\b)[A-Za-z_]\\w*[ \\t]*:(?!:)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "default"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "asm"
+          }
+        }
+      ],
+      "declare": "s32 __diff_{p};",
+      "replace": "{lead}__diff_{p} = {diff};\n{lead}{store}\n{mid}__diff_{p}"
+    }
+  ],
+  "children": {
+    "all": "pointer_difference_named_before_store"
+  }
+}
