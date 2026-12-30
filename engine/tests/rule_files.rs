@@ -2816,7 +2816,7 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
         "lw $v0, %lo(D_1)($v1)\n",
     );
     // the address is loaded into `$a0` before the first call, so the caller's `$a0` does not reach it
-    let untouched = "extern s32 g(void *);\nvoid f(void *arg1) {\n    g(&D_1);\n}\n";
+    let untouched = "extern s32 g(void *);\nvoid f(void *arg1) {\n    s32 a;\n    g(&D_1);\n}\n";
     let id = "untouched_first_argument_into_first_call";
     let handed = |asm: &str| made(id, untouched, asm).iter().any(|c| c.1.contains("g(arg0, "));
     assert!(handed("addu $s0, $a1, $zero\njal g\nnop\n"));
