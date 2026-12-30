@@ -24,7 +24,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
     head.push('\n');
     head.extend_from_slice(&source[..part.opening]);
     let mut layout: HashMap<Text, HashMap<Text, (Text, i128)>> = HashMap::new();
-    for (record, typ, member, offset) in fields(&head)? {
+    // `fields` reads a pointer member only with a space before its name (`Gfx * dl;`), and skips the whole record without
+    let pointer_member = re(&format!(r"\*[ \t]*(?={IDENT}\s*(?:\[[^\]\n]*\])?\s*;)"));
+    let spaced = super::csource::sub(&pointer_member, &head, &cs("* "));
+    for (record, typ, member, offset) in fields(&spaced)? {
         layout.entry(record).or_default().insert(member, (typ, offset));
     }
     if layout.is_empty() {
@@ -61,6 +64,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
     .map(|m| group(&context, m, 1).to_vec())
     .filter(|n| !local.contains(n))
     .collect();
+    // a record reached through a global pointer (`extern Entry *D_entry;`) is stored to the same way
+    for m in re(&format!(r"\bextern\s+({IDENT})\s*\*\s*({IDENT})\s*;")).find_all(&context) {
+        let (ty, var) = (group(&context, &m, 1).to_vec(), group(&context, &m, 2).to_vec());
+        if layout.contains_key(&ty) && !local.contains(&var) {
+            pointers.entry(var).or_insert(ty);
+        }
+    }
     let mut lines: Vec<(usize, usize, Text)> = vec![];
     for m in re_m(r"^[^\n]*$").find_all(body) {
         let (a, b) = span(&m, 0);
@@ -72,11 +82,13 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Option<Vec<(
     let global = re_m(&format!(r"^[ \t]*({IDENT})\s*(?:[-+*/|&^]|<<|>>)?=(?!=)[^;]*;"));
     let store = re_m(&format!(r"^[ \t]*({IDENT})\s*->\s*({IDENT})\s*((?:[-+*/|&^]|<<|>>)?=)(?!=)[^;]*;"));
     let lhs_re = re(&format!(r"{IDENT}\s*->\s*{IDENT}"));
+    // a global read into a field is loaded across the store the same way (`p->next = D_count;`)
+    let load = re_m(&format!(r"^[ \t]*[^;=]*=(?!=)[ \t]*({IDENT})[ \t]*;"));
     let near_global: Vec<usize> = (0..lines.len())
-        .filter(|&i| match global.match_at(&lines[i].2, 0) {
+        .filter(|&i| [&global, &load].iter().any(|r| match r.match_at(&lines[i].2, 0) {
             Some(g) => scalars.contains(group(&lines[i].2, &g, 1)),
             None => false,
-        })
+        }))
         .collect();
     let mut sites: Vec<Edit> = vec![];
     for (i, (start, _end, text)) in lines.iter().enumerate() {
@@ -122,5 +134,25 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "typedef struct {\n    s32 *list;\n    s16 kind;\n    s16 flag;\n    s32 next;\n} Entry;\nextern s32 D_count;\nextern Entry *D_entry;\nvoid f(Entry *e, s32 v) {\n    e->flag = v;\n    e->kind = 1;\n    e->next = D_count;\n}\n";
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f"), &cs("")).unwrap().into_iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_store_near_a_read_of_a_global_is_written_as_bytes() {
+        let all = children(SOURCE);
+        assert!(all.iter().any(|c| c.contains("*(s16 *)((u8 *)e + 0x6) = v;")), "{all:?}");
+        assert!(children(&SOURCE.replace("e->next = D_count;", "e->next = v;")).is_empty());
+        let global = SOURCE.replace("void f(Entry *e, s32 v)", "void f(s32 v)").replace("e->", "D_entry->");
+        assert!(children(&global).iter().any(|c| c.contains("*(s16 *)((u8 *)D_entry + 0x6) = v;")), "{global}");
     }
 }
