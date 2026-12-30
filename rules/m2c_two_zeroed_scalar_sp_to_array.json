@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "m2c_two_zeroed_scalar_sp_to_array",
+  "description": "Two consecutive m2c frame word scalars (`s32 spXX; s32 spYY;` with YY = XX + 4) that are both zeroed back-to-back (`spXX = 0; spYY = 0;`) and whose base address `&spXX` is passed to a callee (`addiu $aN, $sp, 0xXX`, with `sw $zero, 0xXX($sp)` and `sw $zero, 0xYY($sp)` in the target), collapsed into `s32 spXX[2] = {0, 0};` with `&spXX` -> `spXX` and the two zero assignments deleted. Under KMC GCC 2.7.2 -O2, declaring an initialized 2-word array emits both `sw $zero` stores around the entry branch (`sw $zero, 0x18($sp); beqz; sw $zero, 0x1C($sp)`), whereas two separate scalar assignments let the compiler sink them. Case: tarzan `func_801629B0_code_801629B0` (382 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 12911 -> 0 with `goto_arm_tail_inline` and post-switch `switch` recovery (normalized asm diff: best 163 -> 155 alone; after `goto_arm_tail_inline` 39 -> 29; with second `switch` 29 -> 0).",
+  "families": [
+    "m2c_two_zeroed_scalar_sp_to_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)s32[ \\t]+(?P<v0>sp(?P<a>[0-9A-Fa-f]{2,3}));[ \\t]*\\n[ \\t]*s32[ \\t]+(?P<v1>sp(?P<b>[0-9A-Fa-f]{2,3}));(?=[^\\0]*^[ \\t]*(?P=v0)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*(?P=v1)[ \\t]*=[ \\t]*0;[ \\t]*\\n)",
+      "where": [
+        {
+          "number_holds": "hex(b) - hex(a) == 4"
+        },
+        {
+          "asm_matches": "^addiu \\$a\\d, \\$sp, 0x{a}$"
+        },
+        {
+          "asm_matches": "^sw \\$zero, 0x{a}\\(\\$sp\\)$"
+        },
+        {
+          "asm_matches": "^sw \\$zero, 0x{b}\\(\\$sp\\)$"
+        }
+      ],
+      "replace": "{lead}s32 {v0}[2] = {0, 0};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "^[ \\t]*{v0}[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*{v1}[ \\t]*=[ \\t]*0;[ \\t]*\\n",
+          "replace": ""
+        },
+        {
+          "region": "after",
+          "match": "&{v0}\\b",
+          "replace": "{v0}"
+        }
+      ],
+      "must_vanish": [
+        "v1"
+      ]
+    }
+  ],
+  "children": {
+    "all": "m2c_two_zeroed_scalar_sp_to_array",
+    "require_all_sites": true
+  }
+}
