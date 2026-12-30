@@ -27,7 +27,7 @@
         {
           "declared_as": {
             "group": "n",
-            "type": "s8|s16|s32|short|int"
+            "type": "(?:volatile )?(?:s8|s16|s32|short|int)"
           }
         },
         {
@@ -42,7 +42,7 @@
         {
           "declared_as": {
             "group": "n",
-            "type": "s8|s16|s32|short|int"
+            "type": "(?:volatile )?(?:s8|s16|s32|short|int)"
           }
         },
         {
@@ -57,7 +57,7 @@
         {
           "declared_as": {
             "group": "n",
-            "type": "s8|s16|s32|short|int"
+            "type": "(?:volatile )?(?:s8|s16|s32|short|int)"
           }
         },
         {

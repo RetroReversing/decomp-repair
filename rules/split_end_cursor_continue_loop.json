@@ -43,7 +43,12 @@
           }
         }
       ],
-      "replace": "{lead}if ({cnt} > 0) {\n{in}{ptr} = {tbl};\n{in}do {\n{in2}if ({cond:strip}) {\n{in2}    continue;\n{in2}}\n{body}\n{in}} while ((u32)({ptr} += {stride}) < (u32)({tbl} + ({cnt} * {stride})));\n{lead}}"
+      "replace": "{lead}if ({cnt} > 0) {\n{in}{ptr} = {tbl};\n{in}do {\n{in2}if ({cond:strip}) {\n{in2}    continue;\n{in2}}\n{body}\n{in}} while ((u32)({ptr} += {stride}) < (u32)({tbl} + ({cnt} * {stride})));\n{lead}}",
+      "must_vanish": [
+        "base",
+        "tmp",
+        "end"
+      ]
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<cnt>@IDENT@)\\s*;[ \\t]*\\n(?P=lead)if\\s*\\(\\s*(?P=tmp)\\s*>\\s*0\\s*\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<ptr>@IDENT@)\\s*=\\s*(?P<tbl>@IDENT@)\\s*;[ \\t]*\\n(?P=in)do\\s*\\{[ \\t]*\\n(?P<in2>[ \\t]*)if\\s*\\(\\s*(?P<cond>[^;{}]+?)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<end>@IDENT@)\\s*=\\s*\\(\\s*(?P=tmp)\\s*\\*\\s*(?P<stride>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*(?P=tbl)\\s*;[ \\t]*\\n(?P=in2)\\}\\s*else\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\n(?P=in2)\\})[\\s\\S])*?)\\n[ \\t]*(?P=end)\\s*=\\s*\\(\\s*(?P=cnt)\\s*\\*\\s*(?P=stride)\\s*\\)\\s*\\+\\s*(?P=tbl)\\s*;[ \\t]*\\n(?P=in2)\\}[ \\t]*\\n(?P=in2)(?P=ptr)\\s*\\+=\\s*(?P=stride)\\s*;[ \\t]*\\n(?P=in)\\}\\s*while\\s*\\(\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=ptr)\\s*<\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=end)\\s*\\)\\s*;[ \\t]*\\n(?P=lead)\\}",
@@ -76,7 +81,11 @@
           }
         }
       ],
-      "replace": "{lead}if ({cnt} > 0) {\n{in}{ptr} = {tbl};\n{in}do {\n{in2}if ({cond:strip}) {\n{in2}    continue;\n{in2}}\n{body}\n{in}} while ((u32)({ptr} += {stride}) < (u32)({tbl} + ({cnt} * {stride})));\n{lead}}"
+      "replace": "{lead}if ({cnt} > 0) {\n{in}{ptr} = {tbl};\n{in}do {\n{in2}if ({cond:strip}) {\n{in2}    continue;\n{in2}}\n{body}\n{in}} while ((u32)({ptr} += {stride}) < (u32)({tbl} + ({cnt} * {stride})));\n{lead}}",
+      "must_vanish": [
+        "tmp",
+        "end"
+      ]
     },
     {
       "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<cnt>@IDENT@)\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=tmp)\\s*>\\s*0\\s*\\)\\s*\\{\\s*(?P<ptr>@IDENT@)\\s*=\\s*&(?P<tbl>@IDENT@)\\s*;\\s*do\\s*\\{\\s*if\\s*\\((?P<cond>[^;{}]+?)\\)\\s*\\{\\s*(?P<end>@IDENT@)\\s*=\\s*\\(\\s*(?P=tmp)\\s*\\*\\s*(?P<stride>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*\\+\\s*&(?P=tbl)\\s*;\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<body>(?:(?!\\bwhile\\b)[\\s\\S])*?)\\n[ \\t]*(?P=end)\\s*=\\s*\\(\\s*(?P=cnt)\\s*\\*\\s*(?P=stride)\\s*\\)\\s*\\+\\s*&(?P=tbl)\\s*;\\s*\\}\\s*(?P=ptr)\\s*\\+=\\s*(?P=stride)\\s*;\\s*\\}\\s*while\\s*\\(\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=ptr)\\s*<\\s*(?:\\(\\s*u32\\s*\\)\\s*)?(?P=end)\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)",

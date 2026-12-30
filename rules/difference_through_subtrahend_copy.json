@@ -31,7 +31,7 @@
         {
           "declared_as": {
             "group": "x",
-            "type": "f32|float"
+            "type": "(?:volatile )?(?:f32|float)"
           }
         }
       ],
@@ -57,7 +57,7 @@
         {
           "declared_as": {
             "group": "x",
-            "type": "s32|u32|int"
+            "type": "(?:volatile )?(?:s32|u32|int)"
           }
         }
       ],

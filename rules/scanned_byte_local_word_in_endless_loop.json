@@ -30,8 +30,15 @@
       "replace": "{l1}s32 {v};\n{mid}{l2}for ({v} = *{p}; {v} != {z} && {v} != {k};) {\n{l2}    {v} = *++{p};\n{l2}}"
     },
     {
-      "match": "^[ \\t]*(?P<label>@IDENT@):[ \\t]*\\n(?P<lead>[ \\t]*)\\{(?=(?:(?!\\b(?:break|continue|(?P=label))\\b)[\\s\\S])*?goto (?P=label);[ \\t]*\\n(?P=lead)\\})",
-      "replace": "{lead}while (1) {"
+      "match": "^[ \\t]*(?P<label>@IDENT@):[ \\t]*\\n(?P<lead>[ \\t]*)\\{(?=(?:(?!\\b(?:break|continue|(?P=label))\\b)[\\s\\S])*?goto (?P=label);[ \\t]*\\n(?P=lead)\\}(?![\\s\\S]*\\b(?P=label)\\b))",
+      "replace": "{lead}while (1) {",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b{label}\\b"
+          }
+        }
+      ]
     },
     {
       "match": "^[ \\t]*goto @SAME:label@;[ \\t]*\\n(?P<tail>[ \\t]*)\\}",

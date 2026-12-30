@@ -1377,6 +1377,9 @@ fn spare_local(clean: &[char], opening: usize, end: usize, (from, to): (usize, u
     let body = slice(clean, opening, end);
     let mut seen: Vec<&[char]> = vec![];
     let mut unused = None;
+    // What a name's declaration reads as, and whether its address is taken, do not depend on the site: each is asked once
+    // of a source (a site with many matches asked every local again for each, 160 million backtracks on a large function).
+    let index = crate::index::of(clean);
     // A `register` local is lent only when no other one is: its value is as dead as any, but the keyword was asked for.
     let mut kept_in_register = None;
     for m in finditer(&re(r"(?<![\w.>])[A-Za-z_]\w*"), clean, head.0, head.1) {
@@ -1386,7 +1389,13 @@ fn spare_local(clean: &[char], opening: usize, end: usize, (from, to): (usize, u
             continue;
         }
         seen.push(name);
-        if declared_type_text(declarations, name).and_then(|reads| reads_as(wanted, &reads)).is_none() {
+        let spelt: String = name.iter().collect();
+        let declared = || declared_type_text(declarations, name);
+        let reads = match &index {
+            Some(index) => index.cached(&format!("rules.declared\0{opening}\0{end}\0{spelt}"), declared),
+            None => declared(),
+        };
+        if reads.and_then(|reads| reads_as(wanted, &reads)).is_none() {
             continue;
         }
         let statement = &declarations[declarations[..a - head.0].iter().rposition(|&c| c == ';').map_or(0, |i| i + 1)..a - head.0];
@@ -1395,8 +1404,14 @@ fn spare_local(clean: &[char], opening: usize, end: usize, (from, to): (usize, u
         }
         let n: String = escape(name).iter().collect();
         let word = super::rx(&[&cs(&format!(r"(?<![\w.])(?<!->){n}(?!\w)"))], 0);
-        let address = super::rx(&[&cs(&format!(r"(?:[^&\w)\]\s]|\breturn)\s*&\s*\(?\s*{n}(?!\w)"))], 0);
-        if word.search(slice(clean, from, to), 0).is_some() || address.search(body, 0).is_some() || !(never_read_after(clean, opening, end, to, name) || unnamed_before_in_loops(clean, opening, from, &word) && set_before_read(clean, opening, end, to, name)) {
+        let address = || {
+            body.contains(&'&') && super::rx(&[&cs(&format!(r"(?:[^&\w)\]\s]|\breturn)\s*&\s*\(?\s*{n}(?!\w)"))], 0).search(body, 0).is_some()
+        };
+        let taken = || match &index {
+            Some(index) => index.cached(&format!("rules.address_taken\0{opening}\0{end}\0{spelt}"), address),
+            None => address(),
+        };
+        if word.search(slice(clean, from, to), 0).is_some() || taken() || !(never_read_after(clean, opening, end, to, name) || unnamed_before_in_loops(clean, opening, from, &word) && set_before_read(clean, opening, end, to, name)) {
             continue;
         }
         if re(r"\bregister\b").search(statement, 0).is_some() {
@@ -1583,7 +1598,11 @@ const LABEL: &str = r"^[ \t]*(?!default\b)[A-Za-z_]\w*[ \t]*:(?!:)";
 fn set_before_read_on(clean: &[char], opening: usize, end: usize, from: usize, name: &[char], wide: bool) -> bool {
     let end = end.min(clean.len());
     let rest = &clean[from..end];
-    if !wide && re_m(&format!(r"\bgoto\b|{LABEL}")).search(rest, 0).is_some() {
+    // (a label needs a colon: most sources have neither word nor colon, and the pattern walked them for every local asked)
+    let may_jump = !wide && (rest.contains(&':') || rest.windows(4).any(|w| w == ['g', 'o', 't', 'o']));
+    // (one site asks this of every local it could borrow, from the same place each time)
+    let jumps = || re_m(&format!(r"\bgoto\b|{LABEL}")).search(rest, 0).is_some();
+    if may_jump && crate::index::cached(clean, &format!("rules.jumps\0{from}\0{end}"), jumps) {
         return false;
     }
     let n: String = escape(name).iter().collect();
@@ -2943,8 +2962,34 @@ fn points(part: &View, value: &[char]) -> bool {
     }
     re(r"(?<![\w.>])[A-Za-z_]\w*").find_all(value).iter().any(|m| {
         let name: String = value[m[0].unwrap()..m[1].unwrap()].iter().collect();
+        // (the pattern needs a `*` before the name and one of `;,)=[` after it: `M2C_FIELD` has neither anywhere, and the
+        // walk that found it out cost a million backtracks a call)
+        if !starred(&part.clean, &value[m[0].unwrap()..m[1].unwrap()]) {
+            return false;
+        }
         let declared = format!(r"(?:^[ \t]*|[(,]\s*)(?:(?:const|volatile|struct|unsigned|signed)\s+)*[A-Za-z_]\w*\s*\*+\s*{name}\s*[;,)=\[]");
         super::rx(&[&cs(&declared)], MULTILINE).search(&part.clean, 0).is_some()
+    })
+}
+
+/// Whether `name` stands somewhere in `text` with a `*` before it and one of `;,)=[` after it, spaces aside.
+fn starred(text: &[char], name: &[char]) -> bool {
+    let Some(&first) = name.first() else { return false };
+    let space = |c: &&char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(*c);
+    text.iter().enumerate().any(|(at, &c)| {
+        c == first
+            && text[at..].starts_with(name)
+            && text[..at].iter().rev().find(|c| !space(c)) == Some(&'*')
+            && text[at + name.len()..].iter().find(|c| !space(c)).is_some_and(|&c| matches!(c, ';' | ',' | ')' | '=' | '['))
+    })
+}
+
+/// The names the file defines as function-like macros, read once a source (a pattern for each callee walked every line).
+fn function_macros(source: &[char]) -> std::rc::Rc<std::collections::HashSet<String>> {
+    crate::index::cached(source, "rules.function_macros", || {
+        let defined = re_m(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(");
+        let names = finditer(&defined, source, 0, source.len()).iter().filter_map(|m| Some(source[m[2]?..m[3]?].iter().collect())).collect();
+        std::rc::Rc::new(names)
     })
 }
 
@@ -2961,8 +3006,7 @@ fn inlined_reads(part: &View, local: &[char], value: &[char], written: &[char], 
     }
     for m in finditer(&re(r"\b([A-Za-z_]\w*)\s*\("), value, 0, value.len()) {
         let callee: String = value[m[2].unwrap()..m[3].unwrap()].iter().collect();
-        let defined = super::rx(&[&cs(&format!(r"^[ \t]*#[ \t]*define[ \t]+{callee}\("))], MULTILINE);
-        if !matches!(callee.as_str(), "M2C_FIELD" | "sizeof") && defined.search(&part.source, 0).is_none() {
+        if !matches!(callee.as_str(), "M2C_FIELD" | "sizeof") && !function_macros(&part.source).contains(&callee) {
             return None;
         }
     }
