@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "sum_variable_loaded_tested_then_stepped",
+  "description": "m2c's sum made beside the test of its first term, `(t = load, v = t + k, (t != c)) && (t = ..)`, written with the term loaded into the sum's own local and stepped once the test passes, `(v = load, (v != c)) && (v += k, t = ..)`. When the test fails neither local is read again (checked in the else arm and what follows), so every value used is the same. KMC GCC 2.7.2 -O2 then keeps the term and the sum in one register (35 -> 0 on a 40-instruction N64 clamp).",
+  "families": [
+    "sum_variable_loaded_tested_then_stepped"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "sites": [
+    {
+      "match": "(?P<t>@IDENT@)\\s*=\\s*(?P<load>[^;{}=<>!&|?]+?),\\s*(?P<v>@IDENT@)\\s*=\\s*(?P=t)\\s*\\+\\s*(?P<k>@IDENT@)\\s*,\\s*\\(\\s*(?P=t)\\s*(?P<op>!=|==|<=|>=|<|>)\\s*(?P<c>-?\\w+)\\s*\\)\\s*\\)\\s*&&\\s*\\(\\s*(?P=t)\\s*=(?!=)\\s*(?P<rhs>(?:[^,;{}()]|@PARENS@)+),(?P<cond>[^{}]*?)\\{(?P<then>@BODY@)\\}\\s*else\\s*\\{(?P<els>@BODY@)\\}(?P<tail>\\s*(?:return\\s+(?P<r>@IDENT@)\\s*;\\s*)?\\}?\\s*\\Z)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "t",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "els",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "els",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "v",
+              "t"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "t",
+              "v"
+            ]
+          }
+        }
+      ],
+      "replace": "{v} = {load}, ({v} {op} {c})) && ({v} += {k}, {t} = {rhs},{cond}{{then}}\n    else {{els}}{tail}"
+    }
+  ],
+  "children": {
+    "all": "sum_variable_loaded_tested_then_stepped"
+  }
+}
