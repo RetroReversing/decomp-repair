@@ -2808,6 +2808,13 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
         "void f(void) {\n    if (a) {\n        goto block_2;\n    }\n    h();\n    if (b) {\n        v = 2;\nblock_2:\n        g(v);\n    }\n}\n",
         "",
     );
+    // a goto nested deeper in the arm and one in a sibling arm go on to the same place; one inside a loop does not
+    pair(
+        "goto_label_statement_copied",
+        "void f(void) {\n    if (a) {\n        if (b) {\n            goto block_1;\n        }\n    } else if (c) {\n        goto block_1;\n    } else {\n        h();\nblock_1:\n        g(v);\n    }\n}\n",
+        "void f(void) {\n    do {\n        if (a) {\n            goto block_2;\n        } else {\nblock_2:\n            g(v);\n        }\n    } while (x);\n}\n",
+        "",
+    );
     // the first `if` has no `else`: the constant went into a later one and the local was read unset
     pair(
         "call_test_default_into_else_arm",

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "goto_label_statement_copied",
-  "description": "A goto into the last statement of another arm, `label: f(...); }` reached by `goto label;`, as that statement written in place of the goto and the label dropped, so the compiler shares the tail itself (KMC GCC 2.7.2; judged 13091 -> 5231 on a menu handler). Only where the goto ends the arm just before the labelled one (`goto label; } else {`), so both ways go on to the same place, and no other goto names the label.",
+  "description": "A goto into the last statement of another arm, `label: f(...); }` reached by `goto label;`, as that statement written in place of the goto, so the compiler shares the tail itself (KMC GCC 2.7.2; judged 13091 -> 5231 on a menu handler). The label stays for the other ways to it. Only where nothing but closing braces and `else` arms lie between the goto and the `else` that holds the label, and no loop or `switch` stands before the goto, so both ways go on to the same place.",
   "families": [
     "goto_label_statement_copied",
     "goto_label_statement_copied_one"
@@ -12,12 +12,12 @@
   "order": 100,
   "sites": [
     {
-      "match": "^(?P<glead>[ \\t]*)goto[ \\t]+(?P<label>@IDENT@);(?P<mid>[ \\t]*\\n[ \\t]*\\}[ \\t\\n]*else\\b[^{};\\n]*\\{(?:(?!goto\\b)[^{}])*?)^(?P<lead>[ \\t]*)(?P=label):[ \\t]*\\n[ \\t]*(?P<stmt>(?!goto\\b|return\\b|case\\b)@IDENT@@PARENS@;)(?=[ \\t]*\\n[ \\t]*\\})",
-      "replace": "{glead}{stmt}{mid}{lead}{stmt}",
+      "match": "^(?P<glead>[ \\t]*)goto[ \\t]+(?P<label>(?!case\\b|default\\b)@IDENT@);(?=[ \\t]*\\n\\s*\\}(?:\\s*else\\b[^{};\\n]*\\{[^{}]*\\})?(?:\\s*else\\b[^{};\\n]*\\{[^{}]*\\})?(?:\\s*\\}(?:\\s*else\\b[^{};\\n]*\\{[^{}]*\\})?(?:\\s*else\\b[^{};\\n]*\\{[^{}]*\\})?)?(?:\\s*\\}(?:\\s*else\\b[^{};\\n]*\\{[^{}]*\\})?(?:\\s*else\\b[^{};\\n]*\\{[^{}]*\\})?)?\\s*else\\b[^{};\\n]*\\{[^{}]*?^[ \\t]*(?P=label):[ \\t]*\\n[ \\t]*(?P<stmt>(?!goto\\b|return\\b|case\\b|if\\b|while\\b|for\\b|switch\\b)@IDENT@@PARENS@;)[ \\t]*\\n[ \\t]*\\})",
+      "replace": "{glead}{stmt}",
       "where": [
         {
-          "body_around": {
-            "lacks": "\\bgoto\\s+{label}\\s*;"
+          "body_before": {
+            "lacks": "\\b(?:for|while|do|switch)\\b"
           }
         }
       ]
