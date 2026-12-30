@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "frame_const_pair_global_struct_copy",
+  "description": "Two integer frame locals set to constants and immediately written to two adjacent word globals (as m2c drafts a 2-word local struct copied to a global address: `sp0 = 4; sp4 = 3; G0 = 4; G1 = sp4;` or `G0 = sp0; G1 = sp4;`), rewritten as a block-scoped 2-word struct assignment `*(Pair *)&G0 = pair;`. GCC 2.7.2 -O2 lowers the struct copy to `sw` both constants into the frame, `lw` both back into registers, and `sw` both to the globals, where direct global stores fold the frame away. Guarded by the target storing two words to `$sp`, loading both back, and storing them to `%lo(G0)` and `%lo(G1)`. Case: a 13-instruction N64 aspect-ratio setter (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), draft 1230 -> 0.",
+  "families": [
+    "frame_const_pair_global_struct_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "sw"
+      ]
+    },
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v0>@IDENT@)[ \\t]*=[ \\t]*(?P<c0>-?(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*(?!\\b(?P=v0)\\b)(?P<v1>@IDENT@)[ \\t]*=[ \\t]*(?P<c1>-?(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*(?P<g0>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs0>@IDENT@|-?(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;[ \\t]*\\n[ \\t]*(?!\\b(?P=g0)\\b)(?P<g1>@IDENT@)[ \\t]*=[ \\t]*(?P<rhs1>@IDENT@|-?(?:0x[0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*;",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "rhs0",
+            "of": [
+              "v0",
+              "c0"
+            ]
+          }
+        },
+        {
+          "group_equals_any": {
+            "group": "rhs1",
+            "of": [
+              "v1",
+              "c1"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v0",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "sw (?P<r0>\\$\\w+), (?P<o0>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\n[^\\n]+\\nsw (?P<r1>\\$\\w+), (?P<o1>0x[0-9A-Fa-f]+)\\(\\$sp\\)\\nlw (?P<l0>\\$\\w+), (?P=o0)\\(\\$sp\\)\\nlw (?P<l1>\\$\\w+), (?P=o1)\\(\\$sp\\)\\nlui (?P<b0>\\$\\w+), %hi\\({g0}\\)\\nsw (?P=l0), %lo\\({g0}\\)\\((?P=b0)\\)\\nlui (?P<b1>\\$\\w+), %hi\\({g1}\\)\\nsw (?P=l1), %lo\\({g1}\\)\\((?P=b1)\\)"
+        }
+      ],
+      "drop_unused": [
+        "v0",
+        "v1"
+      ],
+      "replace": "{lead}{\n{lead}    typedef struct { s32 a; s32 b; } __repair_pair_t;\n{lead}    __repair_pair_t __repair_pair;\n{lead}    __repair_pair.a = {c0};\n{lead}    __repair_pair.b = {c1};\n{lead}    *(__repair_pair_t *)&{g0} = __repair_pair;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "frame_const_pair_global_struct_copy"
+  }
+}
