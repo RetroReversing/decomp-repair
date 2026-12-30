@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "negated_product_barrier_copy",
+  "description": "Rewrites a self-targeting negated product (`dst = -(lhs * dst);` or `dst = -(dst * rhs);`) to `do { s32 __neg_prod_copy = dst; dst = lhs * __neg_prod_copy; dst = -dst; } while (0);`: the `do { } while (0)` loop end stops KMC GCC 2.7.2 `sched2` from sinking `negu` past subsequent loads (which can stop `jump2` from cross-jumping two arms while `dbr` still fills the `j` delay slot with `negu`), and copying `dst` into a fresh local keeps `expand_mult` from swapping commutative operands when `target == op1`. Case: a 435-instruction N64 actor update (`gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 119 -> 84 alone and 45 -> 0 with the join-block barrier.",
+  "families": [
+    "negated_product_barrier_copy",
+    "negated_product_barrier_copy_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    },
+    {
+      "asm_has": [
+        "negu",
+        "neg",
+        {
+          "op": [
+            "subu",
+            "sub"
+          ],
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*-\\([ \\t]*(?P<lhs>@IDENT@)[ \\t]*\\*[ \\t]*(?P=dst)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "lhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{lead}    s32 __neg_prod_copy = {dst};\n{lead}    {dst} = {lhs} * __neg_prod_copy;\n{lead}    {dst} = -{dst};\n{lead}} while (0);"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*-\\([ \\t]*(?P=dst)[ \\t]*\\*[ \\t]*(?P<rhs>@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}do {\n{lead}    s32 __neg_prod_copy = {dst};\n{lead}    {dst} = {rhs} * __neg_prod_copy;\n{lead}    {dst} = -{dst};\n{lead}} while (0);"
+    }
+  ],
+  "children": {
+    "all": "negated_product_barrier_copy",
+    "each": {
+      "family": "negated_product_barrier_copy_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
