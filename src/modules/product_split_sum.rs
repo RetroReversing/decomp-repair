@@ -270,7 +270,11 @@ pub fn variants(source: &[char], header: Option<&[char]>) -> Option<Vec<(Text, T
     let cx = ctx();
     let mut entries: Vec<Entry> = vec![];
     let mut seen: Vec<(usize, usize)> = vec![];
-    for s in sites(&cx, source, header.unwrap_or(&[])).ok()? {
+    // Numeric-looking offsets in comments must not reject otherwise valid products.
+    // The shared mask also excludes strings and directives without moving source spans.
+    let code = csource::code_only(source);
+    let header_code = csource::code_only(header.unwrap_or(&[]));
+    for s in sites(&cx, &code, &header_code).ok()? {
         if seen.contains(&(s.a, s.b)) {
             continue;
         }
@@ -322,5 +326,56 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), header.as_deref()).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(f), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn children(source: &str) -> Vec<String> {
+        variants(&cs(source), None).unwrap().into_iter().map(|(_, child)| st(&child)).collect()
+    }
+
+    #[test]
+    fn comment_offset_does_not_suppress_real_product() {
+        let out = children("int f(int x) { /* field 08 */ return x * 2; }");
+        assert!(!out.is_empty());
+        assert!(out.iter().all(|s| s.contains("/* field 08 */")));
+        assert!(out.iter().any(|s| s.contains("x + (x * 1)")));
+    }
+
+    #[test]
+    fn comments_strings_and_directives_are_not_products() {
+        for source in [
+            "int f(int x) { /* field 08 * 2 */ return x; }",
+            "int f(int x) { // x * 2\n return x; }",
+            "char *s = \"x * 08\"; int f(int x) { return x; }",
+            "#define TIMES(x) ((x) * 2)\nint f(int x) { return x; }",
+        ] {
+            assert!(children(source).is_empty(), "{source}");
+        }
+        let out = children("char *s = \"x * 08\"; int f(int x) { return x * 2; }");
+        assert!(!out.is_empty());
+        assert!(out.iter().all(|s| s.contains("\"x * 08\"")));
+    }
+
+    #[test]
+    fn header_comments_do_not_declare_float_or_volatile_operands() {
+        let source = cs("int f(int x) { return x * 2; }");
+        let hidden = cs("/* float x; volatile int x; */");
+        assert!(!variants(&source, Some(&hidden)).unwrap().is_empty());
+        for header in ["extern volatile int x;", "extern float x;"] {
+            assert!(variants(&source, Some(&cs(header))).unwrap().is_empty(), "{header}");
+        }
+    }
+
+    #[test]
+    fn ordinary_literal_handling_is_unchanged() {
+        assert!(children("int f(int x) { return x * 4; }").iter().any(|s| s.contains("x * 3")));
+        assert!(children("int f(int x) { return x * 0x10; }").iter().any(|s| s.contains("x * 0xF")));
+        // Leading-zero integer spellings have always declined this repair safely.
+        assert!(variants(&cs("int f(int x) { return x * 010; }"), None).is_none());
+        assert!(variants(&cs("int f(int x) { return x * 08; }"), None).is_none());
     }
 }
