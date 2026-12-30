@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "complement_shift_sign_split",
+  "description": "Splits `dst = (u32) ~src >> 31;` (or `0x1F`) into `dst = ~src; dst = (u32) dst >> 31;` when the target emits `nor $r, $zero, $s; srl $r, $r, 31` reusing the same destination register. On KMC GCC 2.7.2 `-O2`, computing `(u32) ~src >> 31` in one expression places the `nor` result in a fresh temporary (`$v0`) instead of `dst`'s register (`$v1`). Case: tarzan `func_801E8F38` (171 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `260 -> 215` alone (then `0` with `t = (oldSign != 0)` ordered before/after `newSign` in the two branches with `if (t & newSign)`).",
+  "families": [
+    "complement_shift_sign_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 146,
+  "gate": [
+    {
+      "asm_has": [
+        "nor",
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*u32[ \\t]*\\)[ \\t]*(?:\\([ \\t]*)?~(?P<src>@IDENT@)(?:[ \\t]*\\))?[ \\t]*>>[ \\t]*(?P<sh>31|0x1[fF])[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "src",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "src"
+            ]
+          }
+        },
+        {
+          "asm_matches": "nor[ \\t]+\\$(?P<reg>[a-z0-9]+),[ \\t]*\\$zero,[ \\t]*\\$[a-z0-9]+\\n[ \\t]*srl[ \\t]+\\$(?P=reg),[ \\t]*\\$(?P=reg),[ \\t]*(?:31|0x1[fF])\\b"
+        }
+      ],
+      "replace": "{lead}{dst} = ~{src};\n{lead}{dst} = (u32){dst} >> {sh};"
+    }
+  ],
+  "children": {
+    "all": "complement_shift_sign_split"
+  }
+}
