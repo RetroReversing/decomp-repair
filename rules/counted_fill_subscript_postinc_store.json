@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "counted_fill_subscript_postinc_store",
-  "description": "A counted inner loop that stores through a pointer by its counter, `d = base; for (j = 0; j < N; j++) { d[j] = rhs; }`, written as the walking store the source had, `*d++ = rhs;`. GCC 2.7.2 (KMC, -O2) strength-reduces `d[j]` into a giv of the inner loop and then also reduces the enclosing loop's row base (`i * 32` stepped, the outer counter eliminated or a second induction pointer); with the pointer a user variable set twice, the row base is rebuilt from the counter each pass (`sll; addu` before `j = 0`), as in the target. Taken only when the loop holds that one store, the right side does not read the pointer and nothing later in the function names it, so the pointer's final value is never read. An N64 64-row word rotation (63 instructions): 1030 -> 345 with a counter of its own for the inner loop.",
+  "description": "A counted inner loop that stores through a pointer by its counter, `d = base; for (j = 0; j < N; j++) { d[j] = rhs; }`, written as the walking store the source had, `*d++ = rhs;`. GCC 2.7.2 (KMC, -O2) strength-reduces `d[j]` into a giv of the inner loop and then also reduces the enclosing loop's row base (`i * 32` stepped, the outer counter eliminated or a second induction pointer); with the pointer a user variable set twice, the row base is rebuilt from the counter each pass (`sll; addu` before `j = 0`), as in the target. Taken only when the loop holds that one store, the right side does not read the pointer and nothing later in the function names it, so the pointer's final value is never read. An N64 64-row word rotation (63 instructions): 1030 -> 345 with a counter of its own for the inner loop. Also a literal-count gather loop with a plain first pointer parameter, for(i=0;i<N;i++) dst[i]=src[map[i]], through a fresh named local output cursor initialized before the loop. The original pointer parameter remains unchanged for later uses. Direct volatile declarations, earlier destination uses, unknown pointer types, and non-gather/side-effecting expressions are excluded. IDO 7.1 -O2 -mips1, a 1024-halfword remap (35 instructions): indexed output 240, named output cursor 0. The scalar counted loop naturally becomes the target four-way unroll; manually unrolled pointer/goto source stalled at 85. This is observed code generation, not proof of an allocator mechanism.",
   "families": [
     "counted_fill_subscript_postinc_store"
   ],
@@ -29,6 +29,46 @@
         }
       ],
       "replace": "{head}*{ptr}++ = {rhs:strip};{close}"
+    },
+    {
+      "match": "(?P<lead>^[ \\t]*)(?P<head>for\\s*\\(\\s*(?P<idx>@IDENT@)\\s*=\\s*0\\s*;\\s*(?P=idx)\\s*<\\s*[1-9][0-9]*\\s*;\\s*(?P=idx)\\s*\\+\\+\\s*\\)\\s*\\{\\s*)(?P<dst>@PARAM0@)\\s*\\[\\s*(?P=idx)\\s*\\]\\s*=\\s*(?P<rhs>@IDENT@\\s*\\[\\s*@IDENT@\\s*\\[\\s*(?P=idx)\\s*\\]\\s*\\])\\s*;(?P<close>\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?P<word_type>s16|u16|short|unsigned short|s32|u32|int|unsigned int|f32|float) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "idx",
+            "type": "s32|int|u32|unsigned int"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b__write_{idx}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b__write_{idx}\\b"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{dst}\\b"
+          }
+        },
+        {
+          "not_volatile": "idx"
+        },
+        {
+          "not_volatile": "dst"
+        }
+      ],
+      "declare": "{type_of:word_type} *__write_{idx};",
+      "replace": "{lead}__write_{idx} = {dst};\n{lead}{head}*__write_{idx}++ = {rhs};{close}"
     }
   ],
   "children": {
