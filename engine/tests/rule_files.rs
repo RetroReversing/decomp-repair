@@ -4017,3 +4017,34 @@ void f(void) {
         }
     }
 }
+
+/// A loop counter written through, or a base set again before its member's address is used: no child.
+#[test]
+fn rewrites_that_overwrote_a_counter_or_moved_an_address_decline() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"parameter_table_lookup_in_place"#, r#""#, r#"void f(u8 *o, s32 arg1, s32 arg2) {
+    o[4] = D_800[arg1 * 16 + arg2];
+}
+"#, &[(r#"o[4] = D_800[arg1 * 16 + arg2];"#, r#"o[arg1] = D_800[arg1 + 1];"#), (r#"arg1 * 16 + arg2];"#, r#"arg1 * 16 + arg2];
+    g(arg1);"#)]),
+        (r#"member_address_argument_local_before_if"#, r#"addiu $a2, $s1, 4
+bnez $v0, .L1"#, r#"void f(P *p) {
+    Emitter *e;
+
+    if (p->age > 20) {
+        g();
+    }
+    add(&p->pos, &e->vel);
+}
+"#, &[(r#"        g();"#, r#"        e = p->emitter;
+        g();"#), (r#"    add("#, r#"    e = p->emitter;
+    add("#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
