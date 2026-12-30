@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "byte_sum_operand_and_index_locals_word",
+  "description": "A `u8` local holding a byte read from a byte pointer that is added into a word sum and XORed with it, and the `u8` local holding that sum's low byte that subscripts a table, both declared `s32`: the values are the same (each is set once, from a byte), but agbcc_arm then loads straight into the first and keeps the second in the target's register. Each widened alone stays far off. Six GBA card-reader CPU-emulator add-with-carry twins (agbcc_arm -O2): 1005 and 600 -> 0 and 5.",
+  "families": [
+    "byte_sum_operand_and_index_locals_word"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 500,
+  "gate": [
+    {
+      "asm_has": [
+        "eor",
+        "eors"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)u8 (?P<v>@IDENT@);(?=[\\s\\S]*?(?<![\\w.>])(?P=v) = (?P<p>@IDENT@)\\[[^\\]\\n]+\\];)(?=[\\s\\S]*?(?:\\^[ \\t]*(?P=v)\\b|(?<![\\w.>])(?P=v)[ \\t]*\\^(?!=)))(?![\\s\\S]*?(?<![\\w.>])(?P=v)[ \\t]*=(?!=)[\\s\\S]*?(?<![\\w.>])(?P=v)[ \\t]*=(?!=))(?![\\s\\S]*?(?:(?<![\\w.>])(?P=v)[ \\t]*(?:\\+\\+|--|(?:[-+*/%|&^]|<<|>>)=)|(?:\\+\\+|--)[ \\t]*(?P=v)\\b|(?<!&)&[ \\t]*(?P=v)\\b))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        }
+      ],
+      "replace": "{lead}s32 {v};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]+)u8 (?P<w>@IDENT@);(?=[\\s\\S]*?(?<![\\w.>])(?P=w) = (?P<s>@IDENT@) & (?:0x[Ff]{2}|255);)(?=[\\s\\S]*?(?:\\b(?P=s)[ \\t]*\\^|\\^[ \\t]*(?P=s)\\b))(?=[\\s\\S]*?\\[(?P=w)\\])(?![\\s\\S]*?(?<![\\w.>])(?P=w)[ \\t]*=(?!=)[\\s\\S]*?(?<![\\w.>])(?P=w)[ \\t]*=(?!=))(?![\\s\\S]*?(?:(?<![\\w.>])(?P=w)[ \\t]*(?:\\+\\+|--|(?:[-+*/%|&^]|<<|>>)=)|(?:\\+\\+|--)[ \\t]*(?P=w)\\b|(?<!&)&[ \\t]*(?P=w)\\b))",
+      "replace": "{lead}s32 {w};"
+    }
+  ],
+  "children": {
+    "all": "byte_sum_operand_and_index_locals_word"
+  }
+}
