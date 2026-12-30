@@ -216,7 +216,12 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> Vec<(Text, T
         let field = re(&format!(r"^{b}\s*->\s*({IDENT})$"));
         let text = cs(&source_read);
         let same = if let Some(k) = subscript.match_at(&text, 0) {
-            let typed = source_read.starts_with('(') || base_type.inner().is_some_and(|t| d.cx.unit.plain(&t).base == element.base);
+            // A cast read has the cursor's own type: an `s8` read through a `u8` cursor changes the value's sign.
+            let cast_as = re(r"^\(\s*\(\s*(u8|s8)\s*\*").match_at(&text, 0).map(|m| st(group(&text, &m, 1)));
+            if cast_as.as_ref().is_some_and(|kind| re(&format!(r"(?<![\w.>]){kind}\s*\*\s*{p}(?!\w)")).search(c, 0).is_none()) {
+                continue;
+            }
+            let typed = cast_as.is_some() || base_type.inner().is_some_and(|t| d.cx.unit.plain(&t).base == element.base);
             typed && number(&st(group(&text, &k, 1))) == Some(less)
         } else if let Some(k) = field.match_at(&text, 0) {
             let member = st(group(&text, &k, 1));
@@ -279,6 +284,7 @@ mod tests {
         assert_eq!(out.len(), 1, "{out:?}");
         assert!(out[0].contains("    at = (u8 *) node + 6;\n    while ((op = *at++) != 6) {") && !out[0].contains("node->first;") && !out[0].contains("op = *at++;\n"), "{}", out[0]);
         assert_eq!(all(&SOURCE.replace("op = node->first;", "op = ((u8 *) node)[6];")).len(), 1);
+        assert!(all(&SOURCE.replace("op = node->first;", "op = ((s8 *) node)[6];")).is_empty());
     }
 
     #[test]

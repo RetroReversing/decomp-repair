@@ -57,6 +57,8 @@ fn substitute(text: &str, names: &[(String, String)]) -> String {
 struct Helper {
     name: String,
     parameters: Vec<String>,
+    /// Each parameter's declared type, spaces removed.
+    types: Vec<String>,
     /// (declaration without its initialiser, name)
     locals: Vec<(String, String)>,
     /// The body's statements after the declarations, initialisers first.
@@ -76,10 +78,14 @@ fn helpers(clean: &[char], source: &[char]) -> Vec<Helper> {
         let Some(Some(pairs)) = brace_pairs(clean, open as isize, clean.len() as isize) else { continue };
         let Some(&(_, close)) = pairs.iter().find(|p| p.0 == open) else { continue };
         let mut parameters = vec![];
+        let mut types = vec![];
         let mut plain = true;
         for part in st(group(clean, &found, 2)).split(',') {
             match part.trim().rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next() {
-                Some(p) if !p.is_empty() && p != "void" && !part.contains('[') => parameters.push(p.to_string()),
+                Some(p) if !p.is_empty() && p != "void" && !part.contains('[') => {
+                    parameters.push(p.to_string());
+                    types.push(normal(part.trim().strip_suffix(p).unwrap_or("")));
+                }
                 _ => plain = false,
             }
         }
@@ -116,11 +122,46 @@ fn helpers(clean: &[char], source: &[char]) -> Vec<Helper> {
         if locals.is_empty() || parameters.iter().any(touched) {
             continue;
         }
-        out.push(Helper { name: st(group(clean, &found, 1)), parameters, locals, body });
+        out.push(Helper { name: st(group(clean, &found, 1)), parameters, types, locals, body });
     }
     out
 }
 
+fn normal(kind: &str) -> String {
+    let kind: String = kind.split_whitespace().filter(|w| !matches!(*w, "const" | "register")).collect();
+    kind.replacen("unsignedint", "u32", 1).replacen("int", "s32", 1)
+}
+/// Whether writing `argument` where the parameter of type `kind` was read keeps the conversion the call made: the same
+/// declared type, a number for an `s32`, or an address for a pointer.
+fn converts_nothing(argument: &str, kind: &str, locals: &str) -> bool {
+    let a = argument.trim();
+    if a.starts_with('&') {
+        return kind.ends_with('*');
+    }
+    if hit(r"^-?(?:0[xX][0-7]?[0-9a-fA-F]{1,7}|\d{1,9})$", a) {
+        return kind == "s32";
+    }
+    let chars = cs(locals);
+    let declared = re(&format!(
+        r"(?:(?<=[;{{}}(,])|^)\s*(?P<type>(?:(?:const|volatile|unsigned|signed|struct|register)\s+)*{IDENT}(?:\s*\*+\s*|\s+))(?:[A-Za-z_]\w*(?:\[\d+\])?\s*,\s*)*{}\s*(?=[;,=)])",
+        st(&escape(&cs(a)))
+    ));
+    declared.search(&chars, 0).is_some_and(|m| normal(&st(group(&chars, &m, 1))) == kind)
+}
+/// A name the helper reads from outside itself that the caller declares: written out in the caller it would mean the
+/// caller's.
+fn captured(helper: &Helper, locals: &str) -> bool {
+    let body = cs(&helper.body.join("\n"));
+    let names = re(&format!(r"(?<![\w.])(?<!->){IDENT}"));
+    finditer(&names, &body, 0, body.len()).iter().any(|m| {
+        let (a, b) = span(m, 0);
+        let name = st(&body[a..b]);
+        !helper.parameters.contains(&name)
+            && !helper.locals.iter().any(|l| l.1 == name)
+            && !hit(r"^(?:if|else|for|while|do|switch|break|continue|sizeof|struct|unsigned|signed|const|volatile|int|char|short|long|float|double|void|[su](?:8|16|32|64)|f32|f64)$", &name)
+            && hit(&format!(r"(?:\b(?!return\b|else\b){IDENT}(?:\s+|\s*\*+\s*))(?:[A-Za-z_]\w*\s*,\s*)*{name}\s*(?=[;,=)\[])"), locals)
+    })
+}
 /// An argument whose value the helper cannot change.
 fn fixed(argument: &str, locals: &str, taken: &[char]) -> bool {
     let a = argument.trim();
@@ -147,7 +188,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(Some(pairs)) = brace_pairs(clean, part.opening as isize, part.end as isize) else { return vec![] };
     let mut out: Vec<(Text, Text)> = vec![];
     for helper in helpers(clean, source) {
-        if helper.name == st(name) {
+        if helper.name == st(name) || captured(&helper, &locals) {
             continue;
         }
         let call = re(&format!(r"(?<![\w.>]){}\s*\((?P<arguments>(?:[^();]|\([^();]*\))*)\)\s*;", st(&escape(&cs(&helper.name)))));
@@ -170,7 +211,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let (from, to) = span(found, 0);
             let before = clean[..from].iter().rposition(|c| !c.is_whitespace()).map(|p| clean[p]);
             let arguments: Vec<String> = st(group(&source[..], found, 1)).split(',').map(|a| a.trim().to_string()).collect();
-            if !matches!(before, Some('{' | '}' | ';' | ':')) || arguments.len() != helper.parameters.len() || !arguments.iter().all(|a| fixed(a, &locals, part.body())) {
+            if !matches!(before, Some('{' | '}' | ';' | ':')) || arguments.len() != helper.parameters.len() || !arguments.iter().zip(&helper.types).all(|(a, t)| fixed(a, &locals, part.body()) && converts_nothing(a, t, &locals)) {
                 good = false;
                 break;
             }
@@ -243,6 +284,13 @@ mod tests {
 
     #[test]
     fn left_alone() {
+        // The call converted the argument; written out it would not be.
+        let narrow = "static inline void h(u8 x) {\n    s32 t;\n    t = x;\n    g(t);\n}\nvoid f(s32 n) {\n    h(n);\n    h(n);\n}\n";
+        assert!(kids(narrow).is_empty());
+        assert_eq!(kids(&narrow.replace("s32 n)", "u8 n)")).len(), 1);
+        // The helper's `count` is a global, the caller's a local.
+        let captured = "static inline void h(s32 x) {\n    s32 t;\n    t = x + count;\n    g(t);\n}\nvoid f(s32 n) {\n    s32 count;\n    count = k();\n    h(n);\n    h(count);\n}\n";
+        assert!(kids(captured).is_empty());
         assert!(kids(&SRC.replace("fix(&n->b);", "fix(next(n));")).is_empty());
         assert!(kids(&SRC.replace("fix(&n->b);", "fix(g->p);")).is_empty());
         assert!(kids(&SRC.replace("*slot = base(value);", "slot++;")).is_empty());

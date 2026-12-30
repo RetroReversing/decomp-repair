@@ -192,7 +192,8 @@ fn own_calls(source: &[char], clean: &[char], span: (usize, usize)) -> Vec<(Stri
                 continue;
             }
             let from = start + args[least - 1].1;
-            if clean[from..*end].iter().any(|&c| c == '(' || c == '+' || c == '=') {
+            // a format string says the callee reads them: it takes what it is told to
+            if source[*start..*end].contains(&'"') || re(&format!(r"\A(?:\s*,\s*(?:{IDENT}|-?(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*))*\s*\Z")).search(&clean[from..*end], 0).is_none() {
                 edits.clear();
                 break;
             }
@@ -347,6 +348,14 @@ mod tests {
         // A float first parameter takes $f12: nothing is dropped from the front.
         let floats = variants(&source, &cs("f"), &cs("void turn(f32 n, f32 *out) {\n}\n"));
         assert!(floats.iter().all(|(_, child)| !child.iter().collect::<String>().contains("turn(1, p)")));
+    }
+
+    #[test]
+    fn a_step_or_a_format_call_keeps_its_arguments() {
+        let made = |call: &str| variants(&cs(&format!("s32 sin();\nvoid f(s32 a, s32 i) {{\n    sin(a);\n    {call};\n}}\n")), &cs("f"), &[]);
+        assert_eq!(made("sin(a, i)").len(), 1);
+        assert!(made("sin(a, i--)").is_empty());
+        assert!(made("sin(\"%d\", i)").is_empty());
     }
 
     #[test]

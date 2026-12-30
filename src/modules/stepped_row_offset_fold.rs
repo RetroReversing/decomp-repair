@@ -69,6 +69,17 @@ fn fold(body: &[char], outer: &[char], row: &str, counter: &str, stride: &str, i
     if factors.iter().any(|f| f == row || f == counter || !writes(&body[init.1..], f).is_empty()) {
         return None;
     }
+    // A global stride can change under the loop (a call, a store through a pointer) and the running sum does not follow
+    // it, and a float or 64-bit one does not wrap as the sum does. The product must also keep the row's signedness.
+    let kind = |name: &str, types: &str| {
+        let declared = |text: &[char], end: &str| re(&format!(r"(?<![\w.>])(?:{types})\s+(?:[A-Za-z_]\w*\s*,\s*)*{name}\s*{end}")).search(text, 0).is_some();
+        declared(body, r"[,;=)]") || declared(outer, r"[,)]")
+    };
+    let integers = r"s32|u32|int|unsigned int|long|unsigned long|s16|u16|s8|u8|short|char";
+    let unsigned = r"u32|unsigned int|unsigned long";
+    if factors.iter().any(|f| !kind(f, integers)) || kind(row, unsigned) != (kind(counter, unsigned) || factors.iter().any(|f| kind(f, unsigned))) {
+        return None;
+    }
     let taken = |name: &str| re(&format!(r"(?<![\w)\]&])&\s*\(?\s*{name}\b")).search(body, 0).is_some();
     if taken(row) || taken(counter) || factors.iter().any(|f| taken(f)) {
         return None;
@@ -219,6 +230,10 @@ mod tests {
 
     #[test]
     fn anything_that_could_part_the_two_declines() {
+        // A stride read from a global, or one that is not an integer.
+        assert!(one(&GRID.replace("w + 1", "D_1 + 1")).is_empty());
+        assert!(one(&GRID.replace("s32 w)", "f32 w)")).is_empty());
+        assert!(one(&GRID.replace("s32 w)", "u32 w)")).is_empty());
         for (from, to) in [
             ("y++;", "y += 2;"),
             ("y++;", "if (x) y++;"),

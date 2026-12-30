@@ -100,6 +100,11 @@ fn target_reads_first(asm: &[char], loaded: u64, stored: &[u64]) -> bool {
     })
 }
 
+/// Whether evaluating `text` can change what a read sees: a call, a step or an assignment.
+fn moves_something(text: &[char]) -> bool {
+    re(r"[A-Za-z_]\w*\s*\(|\)\s*\(\s*\)|\+\+|--|(?<![=!<>])=(?!=)|(?:<<|>>)=").search(text, 0).is_some()
+}
+
 /// The stores through pointers written straight before the statement at `at`: each one's start and its offset.
 fn stores_before(clean: &[char], opening: usize, at: usize) -> Vec<(usize, u64)> {
     let call = re(r"[A-Za-z_]\w*\s*\(");
@@ -125,6 +130,12 @@ fn stores_before(clean: &[char], opening: usize, at: usize) -> Vec<(usize, u64)>
         // `close_paren` answers the index past the `)`
         let address: String = statement[open + 1..close - 1].iter().collect();
         if assign.match_at(&statement[close..], 0).is_none() || call.search(&statement[close..], 0).is_some() {
+            break;
+        }
+        // the read moves above all of this statement: no call, step or second assignment in its address or value
+        let rest = &statement[close..];
+        let value = &rest[assign.match_at(rest, 0).and_then(|m| m[1]).unwrap_or(0)..];
+        if moves_something(&address.chars().collect::<Vec<_>>()) || moves_something(value) {
             break;
         }
         let Some(offset) = offset(&address) else { break };
@@ -157,6 +168,11 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
             let kind: String = group(clean, &read, 1).iter().collect();
             let address: String = clean[paren + 1..stop - 1].iter().collect();
             let Some(loaded) = offset(&address) else { continue };
+            // what the condition does first, or only sometimes does the read, can't be passed
+            let ahead = &clean[open + 1..start];
+            if moves_something(ahead) || re(r"&&|\|\||\?|,").search(ahead, 0).is_some() || moves_something(&address.chars().collect::<Vec<_>>()) {
+                continue;
+            }
             let stored: Vec<u64> = stores.iter().map(|s| s.1).collect();
             if !target_reads_first(asm, loaded, &stored) {
                 continue;
@@ -228,5 +244,23 @@ mod tests {
         // a statement above that calls is not a plain store
         let call = SOURCE.replace("0x10) += x;", "0x10) += h();");
         assert!(child(&call, LISTING).is_empty());
+    }
+
+
+    #[test]
+    fn declines_a_read_that_would_pass_a_call_a_step_or_a_guard() {
+        for (from, to) in [
+            ("*(s32 *)((char *)D_a + 0x10) += x", "*(s32 *)(get() + 0x10) += x"),
+            ("*(s32 *)((char *)D_a + 0x10) += x", "*(s32 *)((char *)D_a + 0x10) += x++"),
+            ("*(s32 *)((char *)D_a + 0x10) += x", "*(s32 *)((char *)D_a + 0x10) += x = 2"),
+            ("if (*(s32 *)", "if (h() && *(s32 *)"),
+            ("if (*(s32 *)", "if (x != 0 && *(s32 *)"),
+            ("if (*(s32 *)", "if (h() + *(s32 *)"),
+            ("(char *)D_b + 0x114", "(char *)get() + 0x114"),
+        ] {
+            let source = SOURCE.replace(from, to);
+            assert_ne!(source, SOURCE);
+            assert!(child(&source, LISTING).is_empty(), "{to}");
+        }
     }
 }

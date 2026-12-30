@@ -131,6 +131,10 @@ fn switch_arms(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let chosen = re(&format!(r"(?<![\w.>])({IDENT})\s*=\s*(-?(?:0x[0-9A-Fa-f]+|\d+)U?)\s*;(\s*)break\s*;"));
     let mut out = vec![];
     for hit in finditer(&head, body, part.opening + 1, body.len()) {
+        // not the arm of an `if` with no braces: the call after it runs either way
+        if !matches!(rstrip(&clean[..hit[0].unwrap()]).last(), Some('{' | '}' | ';' | ':')) {
+            continue;
+        }
         let Some(paren) = close(clean, hit[1].unwrap() - 1, '(', ')') else { continue };
         let Some(open) = (paren..clean.len()).find(|&i| !clean[i].is_whitespace()).filter(|&i| clean[i] == '{') else { continue };
         let Some(end) = close(clean, open, '{', '}') else { continue };
@@ -170,7 +174,11 @@ fn switch_arms(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if places.is_empty() {
             continue;
         }
-        let later = passed.search(body, to).is_some();
+        // any other mention (a read before the switch in a loop, its address, a later read) keeps the assignment
+        let any = re(&format!(r"(?<![\w.>]){}\b", variable.iter().collect::<String>()));
+        let declared = re_m(&format!(r"^[ \t]*(?:(?:unsigned|signed|struct)[ \t]+)?[A-Za-z_]\w*[ \t*]+{}[ \t]*;", variable.iter().collect::<String>()));
+        let known = arms.len() + places.len() + declared.find_all(part.body()).len();
+        let later = passed.search(body, to).is_some() || any.find_all(part.body()).len() != known || declared.find_all(part.body()).len() != 1;
         let arm_text = |arm: &(Vec<(usize, usize)>, usize, usize, Vec<Option<usize>>)| -> Text {
             let set = &arm.3;
             let value = &source[set[4].unwrap()..set[5].unwrap()];

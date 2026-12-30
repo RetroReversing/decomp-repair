@@ -156,7 +156,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let body = &clean[body_start..s1.min(clean.len())];
         let taken = rx(&[&cs(r"(?&)\s*"), &escape(param), &cs(r"(?!\w)")], 0).search(body, 0).is_some();
         // (one that is read again, or in a loop, would see the step)
-        if !params.iter().any(|p| p.0 == param) || taken || words(&clean[h0..h1], param).len() != 1 || !words(&clean[h1..s1], param).is_empty() || in_loop(&clean, body_start, h0) {
+        // a narrow parameter would cut the sum short, and a `goto` can come back to a read
+        let wide = params.iter().any(|p| p.0 == param && (p.1.contains(&'*') || matches!(p.1.iter().collect::<String>().as_str(), "s32" | "u32" | "int" | "unsigned" | "unsigned int" | "long" | "unsigned long")));
+        if !wide || rx(&[&cs(r"\bgoto\b")], 0).search(body, 0).is_some() || taken || words(&clean[h0..h1], param).len() != 1 || !words(&clean[h1..s1], param).is_empty() || in_loop(&clean, body_start, h0) {
             continue;
         }
         // a statement of a list: not the arm of an `if` with no braces

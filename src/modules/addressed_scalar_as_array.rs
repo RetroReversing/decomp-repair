@@ -108,6 +108,9 @@ fn globals(source: &[char], name: &[char], asm: &[char]) -> Vec<Global> {
                 plain = false;
                 break;
             }
+            // `&g[1]`, `&g->m`: the `&` is of what follows the name, not of the array
+            let after: String = clean[e..].iter().skip_while(|c| c.is_whitespace()).take(2).collect();
+            let amp = amp && !(after.starts_with('[') || after.starts_with('.') || after.starts_with('(') || after == "->");
             let amp_at = amp.then(|| (0..s).rev().find(|&i| clean[i] == '&')).flatten();
             uses.push((amp_at.unwrap_or(s), e, amp_at.is_some()));
         }
@@ -176,5 +179,14 @@ mod tests {
         assert!(kids(SRC, "addiu $a0, $a0, %lo(gTag)\njal g\n").is_empty());
         // A local of the name is another object.
         assert!(!kids(&SRC.replace("void f(s32 tag) {\n", "void f(s32 tag) {\n    s32 gImage;\n"), ASM).iter().any(|c| c.contains("gImage[")));
+    }
+
+
+    #[test]
+    fn the_address_of_an_element_or_a_member_keeps_its_ampersand() {
+        let src = "extern s32 *D_1;\nvoid f(void) {\n    g(&D_1[1], &D_1->x, &D_1);\n}\n";
+        let asm = "/* 0 */ lui $v0, %hi(D_1)\n/* 4 */ addiu $v0, $v0, %lo(D_1)\n/* 8 */ lw $a0, 0x0($v0)\n";
+        let out = variants(&super::super::cs(src), &super::super::cs("f"), &super::super::cs(asm));
+        assert_eq!(out[0].1.iter().collect::<String>(), "extern s32 *D_1[];\nvoid f(void) {\n    g(&D_1[0][1], &D_1[0]->x, D_1);\n}\n");
     }
 }

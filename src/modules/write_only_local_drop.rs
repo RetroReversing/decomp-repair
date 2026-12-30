@@ -322,6 +322,42 @@ fn writes(line: &str, locals: &[String], watched: &[String]) -> bool {
     !(is_ident(target) && locals.iter().any(|l| l == target) && !watched.iter().any(|w| w == target))
 }
 
+/// Whether reading `value` where `local` was read converts nothing: a narrow, unsigned or float local holds its value
+/// converted (`u8 h; h = x;`), so the value needs that very cast or that very type.
+fn converts_nothing(b: &Body, source: &[char], name: &[char], declaration: &str, local: &str, value: &str) -> bool {
+    let squeeze = |t: &str| t.split_whitespace().collect::<String>();
+    let kind_of = |line: &str, v: &str| line.trim().strip_suffix(';').and_then(|l| l.strip_suffix(v)).map(squeeze);
+    let Some(kind) = kind_of(declaration, local) else { return false };
+    // a cast to that type, or a load of it
+    if squeeze(value).starts_with(&format!("({kind})")) || squeeze(value).starts_with(&format!("*({kind}*)")) {
+        return true;
+    }
+    let pointer = kind.ends_with('*');
+    if is_ident(value) {
+        let text = st(source);
+        let parameter = re(&format!(r"\b{}\s*\(([^;{{}}()]*)\)\s*\{{", st(name)));
+        let chars = cs(&text);
+        let held = b.lines[b.first..b.last]
+            .iter()
+            .find(|l| declares(l, value) || l.trim().ends_with(&format!(" {value}[];")))
+            .and_then(|l| kind_of(l, value))
+            .or_else(|| {
+                let m = finditer(&parameter, &chars, 0, chars.len()).into_iter().next()?;
+                let list = st(group(&chars, &m, 1));
+                list.split(',').map(str::trim).find(|p| p.ends_with(value)).and_then(|p| p.strip_suffix(value)).map(squeeze)
+            });
+        // an array's own address
+        let array = !finditer(&re(&format!(r"\b{value}\s*\[[0-9xXa-fA-F]*\]\s*;")), source, 0, source.len()).is_empty();
+        // the file's own declaration of a global; one only a header declares is a pointer's value as it compiled
+        let held = held.or_else(|| {
+            let external = re_m(&format!(r"^[ \t]*extern[ \t]+([^;\n()]*[ \t*])(?<=[ \t*]){value}[ \t]*;"));
+            finditer(&external, &chars, 0, chars.len()).into_iter().next().map(|m| squeeze(&st(group(&chars, &m, 1))))
+        });
+        return array && pointer || held.map_or(pointer, |held| held == kind);
+    }
+    pointer || matches!(kind.as_str(), "s32" | "int" | "M2C_UNK")
+}
+
 /// `local` written at each use instead, when it is set once and the value stays the same up to its last read.
 fn inlined(source: &[char], name: &[char], local: &str) -> Option<Vec<char>> {
     let b = body(source, name)?;
@@ -347,6 +383,11 @@ fn inlined(source: &[char], name: &[char], local: &str) -> Option<Vec<char>> {
     let (decl, def, last) = (decl?, def?, *uses.last()?);
     let value = assigned_value(&b.lines[def], local)?.to_string();
     if value.is_empty() || named_in(&value, local) || !pure(&value) || value.contains('"') {
+        return None;
+    }
+    // the body of an unbraced `if` can't be taken out, and doesn't run on every path to the reads
+    let above = b.lines[..def].iter().rev().map(|l| l.trim()).find(|l| !l.is_empty()).unwrap_or("{");
+    if !above.ends_with([';', '{', '}', ':']) || !converts_nothing(&b, source, name, &b.lines[decl], local, &value) {
         return None;
     }
     // Every read is inside the block that sets it.
@@ -382,7 +423,15 @@ fn inlined(source: &[char], name: &[char], local: &str) -> Option<Vec<char>> {
         }
     };
     if !fixed {
-        let memory = value.contains("->") || value.contains('[') || value.contains('.') || value.starts_with('*') || value.contains("(*") || named.iter().any(|n| !locals.contains(n));
+        // a local whose address is taken is written through the pointer, like memory
+        let body_text: String = b.lines[range.clone()].join("\n");
+        let aliased = named.iter().any(|n| super::integer_repair_support::address_taken(&cs(&body_text), &cs(n)));
+        // a loop between the value and a read, or a `goto`, runs writes that stand after the last read
+        let around = b.lines[range.clone()].iter().any(|l| has_ident(l, "goto")) || b.lines[def..=last].iter().any(|l| ["for", "while", "do"].iter().any(|w| has_ident(l, w)));
+        if around && named.iter().any(|n| (def + 1..b.last).any(|k| !only_read(&b.lines[k], n))) {
+            return None;
+        }
+        let memory = aliased || value.contains("->") || value.contains('[') || value.contains('.') || value.starts_with('*') || value.contains("(*") || named.iter().any(|n| !locals.contains(n));
         // A value of locals and parameters alone only changes when one of them is assigned.
         if named.iter().any(|n| (def + 1..=last).any(|k| !only_read(&b.lines[k], n))) {
             return None;
@@ -507,5 +556,26 @@ mod tests {
         assert!(only(&read).is_empty());
         let call = cs("void f(void) {\n    s32 x;\n    x = g();\n    x = 2;\n}\n");
         assert!(only(&call).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn a_value_that_converts_moves_or_is_guarded_is_not_written_at_its_reads() {
+        let inline = |src: &str, local: &str| inlined(&cs(src), &cs("f"), &cs(local).iter().collect::<String>()).is_some();
+        let plain = "void f(s32 x) {\n    s32 v;\n    v = x + 1;\n    g(v);\n}\n";
+        assert!(inline(plain, "v"));
+        assert!(inline(&plain.replace("s32 v", "u8 v").replace("x + 1", "(u8) (x + 1)"), "v"));
+        for kind in ["u8 v", "u32 v", "f32 v"] {
+            assert!(!inline(&plain.replace("s32 v", kind), "v"), "{kind}");
+        }
+        assert!(!inline(&plain.replace("    v = x", "    if (x)\n        v = x"), "v"));
+        let looped = "void f(s32 x) {\n    s32 i;\n    s32 v;\n    i = x;\n    v = i + 1;\n    while (i < 9) {\n        g(v);\n        i++;\n    }\n}\n";
+        assert!(!inline(looped, "v"));
+        let aliased = "void f(s32 x) {\n    s32 i;\n    s32 v;\n    s32 *q;\n    q = &i;\n    i = x;\n    v = i + 1;\n    *q = 5;\n    g(v, q);\n}\n";
+        assert!(!inline(aliased, "v"));
     }
 }

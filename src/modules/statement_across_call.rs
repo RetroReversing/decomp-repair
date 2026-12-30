@@ -1,7 +1,7 @@
 //! statement_across_call.py: a one-line store or initialiser moved across the call beside it, and a test's call taken out first.
 //! Public: [`variants`]`(source, name, header)`, [`LIMIT`]. Complete. `None` (`ni`) where the Python raises
 //! (`_insert_declaration` with no indented line) or would never end (a `do {} while` with no `;` after it).
-use super::integer_repair_support::{edit, view, View, IDENT};
+use super::integer_repair_support::{address_taken, edit, view, View, IDENT};
 use super::local_split_reuse::{balanced, insert_declaration, return_type};
 use super::pattern_repairs::{finditer, group, lstrip, re, slice, Edit};
 use super::{cs, escape};
@@ -218,11 +218,47 @@ fn move_children(source: &[char], name: &[char], part: &View) -> Out {
     out
 }
 
+/// The declared type of `name`, when it is a parameter or a local of this function whose address is never taken: a
+/// call can then neither read it nor write it.
+fn own_word(part: &View, name: &str) -> Option<String> {
+    let body = part.body();
+    if address_taken(body, &cs(name)) {
+        return None;
+    }
+    let head = part.clean[..part.opening].iter().rposition(|&c| c == '(').unwrap_or(part.opening);
+    let parameters = slice(&part.clean, head, part.opening);
+    let declared = |pattern: String, text: &[char]| {
+        let pattern = super::pattern_repairs::re_m(&pattern);
+        let m = pattern.search(text, 0)?;
+        let kind: String = group(text, &m, 1).iter().collect();
+        let kind = kind.split_whitespace().collect::<Vec<_>>().join(" ");
+        (!kind.starts_with("static") && !kind.starts_with("extern") && !matches!(kind.as_str(), "return" | "goto")).then_some(kind)
+    };
+    declared(format!(r"^[ \t]*((?:[A-Za-z_]\w*[ \t]+)*?[A-Za-z_]\w*[ \t*]*)(?<=[ \t*]){name}[ \t]*(?:=[^;]*)?;"), body)
+        .or_else(|| declared(format!(r"[(,]\s*((?:[A-Za-z_]\w*\s+)*?[A-Za-z_]\w*[\s*]*)(?<=[\s*]){name}\s*[,)]"), parameters))
+}
+
+/// Whether `value` is made of this function's own words and constants only: no memory a call could write.
+fn pure(part: &View, value: &str) -> bool {
+    let value = cs(value);
+    if re(r"->|\.[A-Za-z_]|\[|M2C_").search(&value, 0).is_some() {
+        return false;
+    }
+    // a `*` that multiplies is as harmless as any operator, but one that reads is not told apart here
+    if value.contains(&'*') {
+        return false;
+    }
+    re(r"(?<![\w.])[A-Za-z_]\w*").find_all(&value).iter().all(|m| {
+        let word: String = value[m[0].unwrap()..m[1].unwrap()].iter().collect();
+        matches!(word.as_str(), "s8" | "u8" | "s16" | "u16" | "s32" | "u32" | "int" | "f32") || own_word(part, &word).is_some()
+    })
+}
+
 /// Two sinks the one-statement move misses: the last statement of a `do { .. } while (0);` wrapper past the call after it
 /// (a scheduling scope an earlier step put there), and a run of loads past the call whose result one of them is taken
 /// from (`a = p->x; b = p->y; v = f(q) - a;` as `v = f(q); a = p->x; b = p->y; v -= a;`), which m2c writes above the call
 /// though the target loads them after it.
-fn after_call_children(source: &[char], name: &[char], part: &View) -> Out {
+fn after_call_children(source: &[char], name: &[char], part: &View, header: &[char]) -> Out {
     let mut out: Out = vec![];
     let clean = &part.clean;
     let text = |a: usize, b: usize| super::csource::strip(slice(clean, a, b)).iter().collect::<String>();
@@ -234,7 +270,9 @@ fn after_call_children(source: &[char], name: &[char], part: &View) -> Out {
         let memory = value.contains("M2C_FIELD(") || value.contains("->") || value.starts_with('*');
         let calls = value.replace("M2C_FIELD(", "");
         let calls = call_re().search(&cs(&calls), 0).is_some();
-        (ident(lhs) && memory && !calls && !value.contains("++") && !value.contains("--")).then(|| lhs.to_string())
+        // a global written after the call instead of before it is another program
+        let own = ident(lhs) && own_word(part, lhs).is_some();
+        (own && memory && !calls && !value.contains("++") && !value.contains("--")).then(|| lhs.to_string())
     };
     for (lo, hi) in blocks(clean, part.opening + 1, part.end) {
         let Some(items) = statements(clean, lo, hi) else { return out };
@@ -252,8 +290,9 @@ fn after_call_children(source: &[char], name: &[char], part: &View) -> Out {
                 let inner = open.zip(close).and_then(|(a, b)| statements(clean, a + 1, b));
                 if let Some(&(a, b, nested)) = inner.as_ref().and_then(|i| i.last()) {
                     let moved = text(a, b);
-                    let lhs = moved.split_once(" = ").map(|x| x.0).unwrap_or("");
-                    if !nested && ident(lhs) && !has_call(clean, a, b) && !names(&call, lhs) {
+                    let (lhs, value) = moved.strip_suffix(';').and_then(|m| m.split_once(" = ")).unwrap_or(("", ""));
+                    let assigned = call.split_once(" = ").map_or("", |x| x.0.trim());
+                    if !nested && ident(lhs) && own_word(part, lhs).is_some() && pure(part, value) && (assigned.is_empty() || !names(value, assigned)) && !names(&call, lhs) {
                         let mut ins = vec!['\n'];
                         ins.extend(indent_at(source, start));
                         ins.extend_from_slice(slice(source, a, b));
@@ -282,7 +321,14 @@ fn after_call_children(source: &[char], name: &[char], part: &View) -> Out {
                 let (lhs, value) = c.split_once(" = ")?;
                 let (rest, x) = value.rsplit_once(' ')?;
                 let (rest, op) = rest.rsplit_once(' ')?;
-                (ident(lhs) && matches!(op, "-" | "+") && rest.ends_with(')') && loaded.iter().any(|l| l == x))
+                // `v = f() - x` converts after subtracting, `v -= x` before: alike for integers (truncating twice is
+                // truncating once), not once a float is converted on the way
+                let integer = |n: &str| own_word(part, n).is_some_and(|k| matches!(k.as_str(), "s8" | "u8" | "s16" | "u16" | "s32" | "u32" | "int"));
+                let single = |n: &str| own_word(part, n).is_some_and(|k| k == "f32");
+                let callee = rest.split('(').next().unwrap_or("").trim();
+                let floats = |text: &[char]| super::pattern_repairs::re(&format!(r"\b(?:f32|f64|float|double)\s+{callee}\s*\(")).search(text, 0).is_some();
+                let alike = integer(lhs) && integer(x) && ident(callee) && !floats(clean) && !floats(header) || single(lhs) && single(x);
+                (ident(lhs) && alike && matches!(op, "-" | "+") && rest.ends_with(')') && loaded.iter().any(|l| l == x))
                     .then(|| (format!("{lhs} = {rest};"), format!("{lhs} {op}= {x};")))
             });
             let (head, tail) = match &split {
@@ -376,7 +422,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Out> {
     }
     let mut out = condition_children(source, name, &part, header)?;
     if re(r"\bgoto\b").search(body, 0).is_none() {
-        out.extend(after_call_children(source, name, &part));
+        out.extend(after_call_children(source, name, &part, header));
         out.extend(move_children(source, name, &part));
     }
     let mut seen: Out = vec![];
@@ -417,5 +463,32 @@ mod after_call_tests {
         assert!(out.iter().any(|t| t.contains("g();\n    v = 8;")), "{out:?}");
         let out = sinks("void f(S *p) {\n    s32 a;\n    s32 b;\n    s32 v;\n    a = p->x;\n    b = p->y;\n    v = g(p->z) - a;\n    h(v, b);\n}\n");
         assert!(out.iter().any(|t| t.contains("v = g(p->z);\n    a = p->x;\n    b = p->y;\n    v -= a;")), "{out:?}");
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    fn sunk(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f"), &[]).unwrap_or_default().into_iter().filter(|(f, _)| f == FAMILY_SINK).map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_wrapper_gives_up_only_a_value_the_call_cannot_touch() {
+        let src = |set: &str| format!("void f(s32 a) {{\n    s32 v;\n    do {{\n        g = 0;\n        {set}\n    }} while (0);\n    h();\n    k(v);\n}}\n");
+        assert!(sunk(&src("v = a + 1;")).iter().any(|c| c.contains("h();\n    v = a + 1;")));
+        for set in ["g2 = 1;", "v = g2;", "v = *p;", "v = D_1[0];"] {
+            assert!(!sunk(&src(set)).iter().any(|c| c.contains(&format!("h();\n    {set}"))), "{set}");
+        }
+    }
+
+    #[test]
+    fn loads_sink_only_into_locals_and_split_only_alike_words() {
+        let src = "void f(void *p) {\n    s32 a;\n    s32 v;\n    a = M2C_FIELD(p, s32 *, 4);\n    v = g(1) - a;\n    k(v);\n}\n";
+        assert!(sunk(src).iter().any(|c| c.contains("v = g(1);\n    a = M2C_FIELD(p, s32 *, 4);\n    v -= a;")));
+        for (from, to) in [("    s32 a;\n", ""), ("void f(void *p) {", "f32 g(s32);\nvoid f(void *p) {"), ("    s32 a;", "    f32 a;")] {
+            assert!(!sunk(&src.replace(from, to)).iter().any(|c| c.contains("v -= a;")), "{to}");
+        }
     }
 }

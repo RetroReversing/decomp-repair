@@ -96,7 +96,7 @@ fn computed_from(
     out: &mut Vec<(Text, Text)>,
 ) {
     // text order must be the order of execution
-    if re(r"\b(?:for|while|do)\b").search(body, 0).is_some() {
+    if re(r"\b(?:for|while|do|goto)\b").search(body, 0).is_some() {
         return;
     }
     let base = opening + 1;
