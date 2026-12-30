@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "shared_fifth_arg_constant_local",
+  "families": [
+    "shared_fifth_arg_constant_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "description": "Two or more calls to the same function passing the same nonzero integer literal as their fifth (stack) argument (`f(a, b, c, d, K); ... f(e, g, h, i, K);`) where the target loads `K` once into a callee-saved register (`addiu $sN, $zero, K`) and stores that same `$sN` to `0x10($sp)` at least twice, rewritten to hold `K` in a local declared at the top of the function (`s32 __arg_K = K;`). Under KMC GCC 2.7.2 `-O2`, this keeps `K` in `$sN` and avoids reloading it for each call. Case: tarzan `func_80240FA8_code_80240000_E1400` (134 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1628 -> 605` (then `0` with `(radius + 8) * (radius + 8)`).",
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu",
+            "ori",
+            "li"
+          ],
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\s*\\((?P<args>[^;{}(),]+,\\s*[^;{}(),]+,\\s*[^;{}(),]+,\\s*[^;{}(),]+,\\s*)(?P<k>0x[0-9a-fA-F]+|[1-9][0-9]*)\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "(?s)addiu (?P<reg>\\$s[0-7]), \\$zero, {k}\\b.*\\bsw (?P=reg), 0x10\\(\\$sp\\).*\\bsw (?P=reg), 0x10\\(\\$sp\\)"
+        }
+      ],
+      "declare": "s32 __arg_{k} = {k};",
+      "replace": "{f}({args}__arg_{k})"
+    }
+  ],
+  "children": {
+    "all": "shared_fifth_arg_constant_local"
+  }
+}
