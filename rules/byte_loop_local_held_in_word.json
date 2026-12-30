@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "byte_loop_local_held_in_word",
+  "description": "A byte loop variable read from a byte pointer and compared with a character (`u8 c; .. c = *p; .. while (c != 0)`), held in a word with the byte seen only in the comparisons, `s32 c;` and `(u8) c != 0`: the target masks the variable at each comparison (`andi ..., 0xff`) while its first set is a plain register copy. The values are the same, since every set of the variable is a byte read through a `u8 *`. Case: a 200-instruction N64 file-table builder (SN GCC 2.8.1 -O2 -mips3): 325 -> 290.",
+  "families": [
+    "byte_loop_local_held_in_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?:u8|unsigned char)[ \\t]+(?P<v>@IDENT@)[ \\t]*;(?=[\\s\\S]*?(?<![\\w.>])(?P=v)[ \\t]*=[ \\t]*\\*[ \\t]*(?P<p>@IDENT@)(?:[ \\t]*\\+\\+)?[ \\t]*[;)])(?![\\s\\S]*?(?<![\\w.>])(?P=v)[ \\t]*=(?!=)(?![ \\t]*\\*[ \\t]*(?P=p)(?:[ \\t]*\\+\\+)?[ \\t]*[;)]))(?![\\s\\S]*?(?<![\\w.>])(?P=v)[ \\t]*(?:\\+\\+|--|<<=|>>=|[-+*/%&|^]=))(?![\\s\\S]*?(?:\\+\\+|--|(?&))[ \\t]*(?P=v)\\b)(?![\\s\\S]*?\\bsizeof[ \\t]*\\(?[ \\t]*(?P=v)\\b)",
+      "in": "body",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "andi[ \\t]+\\$[a-z0-9]+,[ \\t]*\\$[a-z0-9]+,[ \\t]*0x(?:ff|FF)\\b"
+        }
+      ],
+      "replace": "{lead}s32 {v};"
+    },
+    {
+      "match": "(?<![\\w.>)*&])(?P<w>@SAME:v@)(?=[ \\t]*(?:!=|==))",
+      "in": "body",
+      "replace": "(u8) {w}"
+    }
+  ],
+  "children": {
+    "all": "byte_loop_local_held_in_word"
+  }
+}
