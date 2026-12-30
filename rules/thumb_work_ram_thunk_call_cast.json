@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "id": "thumb_work_ram_thunk_call_cast",
+  "description": "agbcc calls a function at a fixed work-RAM address (code the game copies to RAM) through libgcc's `_call_via_rN`: `ldr r3, =0x03004D0C; bl _call_via_r3`, N being the number of arguments (r4 for four). Drafts name the thunk by address and pass the pointer as a last argument, `sub_X(a, b, c, 0x03004D0C)`, written as the call through the cast, `((s32 (*)()) 0x03004D0C)(a, b, c)`. With four arguments no register is left and the draft is `sub_X();` in a `(void)` function: a function that is nothing but that call gets its four parameters back and forwards them. thumb_work_ram_thunk_call_long_call is for GCC 2.96's long_call, which agbcc ignores. A GBA cartridge's 8-instruction wrapper of a RAM routine (agbcc -O2): 525 -> 0.",
+  "families": [
+    "thumb_work_ram_thunk_call_cast"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 23,
+  "gate": [
+    {
+      "asm_has": [
+        "bl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8})\\(\\s*(?P<args>(?:[^;{},()]|@PARENS@)+\\s*,\\s*(?:[^;{},()]|@PARENS@)+\\s*,\\s*(?:[^;{},()]|@PARENS@)+)\\s*,\\s*0x(?P<k>0[23][0-9A-F]{6})\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ldr r3, \\S+ @ =0x(?P<fn>{k})$(?:[^\\n]|\\n(?!bl |ldr r3\\b|ldrh r3\\b|ldrb r3\\b|movs r3\\b|mov r3\\b|adds r3\\b|add r3\\b|subs r3\\b|lsls r3\\b|lsrs r3\\b|asrs r3\\b))*?\\nbl (?P<callee>{call})$",
+          "per_call": "call"
+        }
+      ],
+      "replace": "((s32 (*)()) 0x{k})({args:strip})"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8})\\(\\s*(?P<args>(?:[^;{},()]|@PARENS@)+\\s*,\\s*(?:[^;{},()]|@PARENS@)+)\\s*,\\s*0x(?P<k>0[23][0-9A-F]{6})\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ldr r2, \\S+ @ =0x(?P<fn>{k})$(?:[^\\n]|\\n(?!bl |ldr r2\\b|ldrh r2\\b|ldrb r2\\b|movs r2\\b|mov r2\\b|adds r2\\b|add r2\\b|subs r2\\b|lsls r2\\b|lsrs r2\\b|asrs r2\\b))*?\\nbl (?P<callee>{call})$",
+          "per_call": "call"
+        }
+      ],
+      "replace": "((s32 (*)()) 0x{k})({args:strip})"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8})\\(\\s*(?P<args>(?:[^;{},()]|@PARENS@)+)\\s*,\\s*0x(?P<k>0[23][0-9A-F]{6})\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ldr r1, \\S+ @ =0x(?P<fn>{k})$(?:[^\\n]|\\n(?!bl |ldr r1\\b|ldrh r1\\b|ldrb r1\\b|movs r1\\b|mov r1\\b|adds r1\\b|add r1\\b|subs r1\\b|lsls r1\\b|lsrs r1\\b|asrs r1\\b))*?\\nbl (?P<callee>{call})$",
+          "per_call": "call"
+        }
+      ],
+      "replace": "((s32 (*)()) 0x{k})({args:strip})"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8})\\(\\s*0x(?P<k>0[23][0-9A-F]{6})\\s*\\)",
+      "where": [
+        {
+          "asm_matches": "^ldr r0, \\S+ @ =0x(?P<fn>{k})$(?:[^\\n]|\\n(?!bl |ldr r0\\b|ldrh r0\\b|ldrb r0\\b|movs r0\\b|mov r0\\b|adds r0\\b|add r0\\b|subs r0\\b|lsls r0\\b|lsrs r0\\b|asrs r0\\b))*?\\nbl (?P<callee>{call})$",
+          "per_call": "call"
+        }
+      ],
+      "replace": "((s32 (*)()) 0x{k})()"
+    },
+    {
+      "match": "(?<![\\w.>])(?P<call>sub_[0-9A-F]{8})\\(\\s*\\)(?=\\s*;)",
+      "where": [
+        {
+          "asm_matches": "^push \\{r4, lr\\}\\nldr r4, \\S+ @ =0x(?P<a>0[23][0-9A-F]{6})\\nbl (?:sub_[0-9A-F]{8}|_call_via_r4)\\npop \\{r4\\}\\npop \\{r(?P<p>[01])\\}\\nbx r(?P=p)$"
+        }
+      ],
+      "replace": "((s32 (*)()) 0x{asm:a})(arg0, arg1, arg2, arg3)"
+    },
+    {
+      "match": "\\bvoid\\b",
+      "in": "signature",
+      "where": [
+        {
+          "asm_matches": "^push \\{r4, lr\\}\\nldr r4, \\S+ @ =0x(?P<a>0[23][0-9A-F]{6})\\nbl (?:sub_[0-9A-F]{8}|_call_via_r4)\\npop \\{r4\\}\\npop \\{r(?P<p>[01])\\}\\nbx r(?P=p)$"
+        }
+      ],
+      "replace": "s32 arg0, s32 arg1, s32 arg2, s32 arg3"
+    }
+  ],
+  "children": {
+    "all": "thumb_work_ram_thunk_call_cast"
+  }
+}
