@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "masked_or_shifted_word_field_as_bitfield",
-  "description": "A 32-bit word's inner bits, ORed with a value and stored back by hand, `X = (X & ~M) | (((E | (X >> S)) & F) << S);` with F a mask of low ones and M == F << S, written as the `|=` of a bit-field of that place: a cast to an unnamed record, `->bits |= E;`, its members ordered by the compiler's byte-order macros. It keeps the meaning: the field read is `(X >> S) & F`, the store keeps the low bits of `field | E` and every other bit, and E is evaluated once. X may also be read into a local by the statement just before, which stays. X is a word the C says is one: an `extern u32`/`s32` or an `M2C_FIELD(..., u32 *|s32 *, ...)`; E calls nothing. Case: a KMC GCC 2.7.2 (-O2) N64 function of 750 instructions, 3413 -> 1758 alone on the reported draft.",
+  "description": "A 32-bit word's inner bits, ORed with a value and stored back by hand, `X = (X & ~M) | (((E | (X >> S)) & F) << S);` with F a mask of low ones and M == F << S, written as the `|=` of a bit-field of that place: a cast to an unnamed record, `->bits |= E;`, its members ordered by the compiler's byte-order macros (SN64 defines none: big-endian, told by __GNUC__ with no MIPS macro). It keeps the meaning: the field read is `(X >> S) & F`, the store keeps the low bits of `field | E` and every other bit, and E is evaluated once. X may also be read into a local by the statement just before, which stays. X is a word the C says is one: an `extern u32`/`s32` or an `M2C_FIELD(..., u32 *|s32 *, ...)`; E calls nothing. Case: a KMC GCC 2.7.2 (-O2) N64 function of 750 instructions, 3413 -> 1758 alone on the reported draft.",
   "families": [
     "masked_or_shifted_word_field_as_bitfield"
   ],
@@ -12,7 +12,7 @@
   "sites": [
     {
       "match": "(?<=[;{}])(?P<lead>\\s*)(?P<x>@IDENT@) = (?:\\(u32\\) )?\\(?\\(\\s*(?P=x) & ~(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\| \\(\\s*\\(\\s*\\(\\s*(?P<e>(?:(?![^|;{}]*?[A-Za-z_]\\w*\\s*\\()\\([^;{}()|]*(?:\\([^;{}()|]*\\))?[^;{}()|]*\\)|\\b\\w+\\b))\\s*\\| \\(\\s*(?:\\(u32\\) )?(?P=x) >> (?P<s>\\d+)\\s*\\)\\s*\\) & (?P<f>0x[0-9A-Fa-f]+|\\d+)\\s*\\) << (?P<k>\\d+)\\s*\\)\\)?;",
-      "replace": "{lead}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
+      "replace": "{lead}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
       "where": [
         {
           "declared_as": {
@@ -27,7 +27,7 @@
     },
     {
       "match": "(?<=[;{}])(?P<lead>\\s*)(?P<x>@IDENT@) = (?:\\(u32\\) )?\\(?\\(\\s*(?P=x) & ~(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\| \\(\\s*\\(\\s*\\(\\s*(?P<e>(?:(?![^|;{}]*?[A-Za-z_]\\w*\\s*\\()\\([^;{}()|]*(?:\\([^;{}()|]*\\))?[^;{}()|]*\\)|\\b\\w+\\b))\\s*\\| \\(\\s*(?:\\(u32\\) )?(?P=x) >> (?P<s>\\d+)\\s*\\)\\s*\\) & (?P<f>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\* (?P<k>\\d+)\\s*\\)\\)?;",
-      "replace": "{lead}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
+      "replace": "{lead}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
       "where": [
         {
           "declared_as": {
@@ -42,7 +42,7 @@
     },
     {
       "match": "(?<=[;{}])(?P<lead>\\s*)(?P<t>@IDENT@) = (?P<x>@IDENT@);(?P<gap>\\s*)(?P=x) = (?:\\(u32\\) )?\\(?\\(\\s*(?P=t) & ~(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\| \\(\\s*\\(\\s*\\(\\s*(?P<e>(?:(?![^|;{}]*?[A-Za-z_]\\w*\\s*\\()\\([^;{}()|]*(?:\\([^;{}()|]*\\))?[^;{}()|]*\\)|\\b\\w+\\b))\\s*\\| \\(\\s*(?:\\(u32\\) )?(?P=t) >> (?P<s>\\d+)\\s*\\)\\s*\\) & (?P<f>0x[0-9A-Fa-f]+|\\d+)\\s*\\) << (?P<k>\\d+)\\s*\\)\\)?;",
-      "replace": "{lead}{t} = {x};{gap}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
+      "replace": "{lead}{t} = {x};{gap}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
       "where": [
         {
           "declared_as": {
@@ -57,7 +57,7 @@
     },
     {
       "match": "(?<=[;{}])(?P<lead>\\s*)(?P<t>@IDENT@) = (?P<x>@IDENT@);(?P<gap>\\s*)(?P=x) = (?:\\(u32\\) )?\\(?\\(\\s*(?P=t) & ~(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\| \\(\\s*\\(\\s*\\(\\s*(?P<e>(?:(?![^|;{}]*?[A-Za-z_]\\w*\\s*\\()\\([^;{}()|]*(?:\\([^;{}()|]*\\))?[^;{}()|]*\\)|\\b\\w+\\b))\\s*\\| \\(\\s*(?:\\(u32\\) )?(?P=t) >> (?P<s>\\d+)\\s*\\)\\s*\\) & (?P<f>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\* (?P<k>\\d+)\\s*\\)\\)?;",
-      "replace": "{lead}{t} = {x};{gap}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
+      "replace": "{lead}{t} = {x};{gap}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
       "where": [
         {
           "declared_as": {
@@ -72,7 +72,7 @@
     },
     {
       "match": "(?<=[;{}])(?P<lead>\\s*)(?P<x>M2C_FIELD\\((?:[^;{}()]|@PARENS@)+?, [su]32 \\*, [^;{}()]+?\\)) = (?:\\(u32\\) )?\\(?\\(\\s*(?P=x) & ~(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\| \\(\\s*\\(\\s*\\(\\s*(?P<e>(?:(?![^|;{}]*?[A-Za-z_]\\w*\\s*\\()\\([^;{}()|]*(?:\\([^;{}()|]*\\))?[^;{}()|]*\\)|\\b\\w+\\b))\\s*\\| \\(\\s*(?:\\(u32\\) )?(?P=x) >> (?P<s>\\d+)\\s*\\)\\s*\\) & (?P<f>0x[0-9A-Fa-f]+|\\d+)\\s*\\) << (?P<k>\\d+)\\s*\\)\\)?;",
-      "replace": "{lead}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
+      "replace": "{lead}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
       "where": [
         {
           "number_holds": "s > 0 && width(f) + s < 32 && m == f << s && k == s"
@@ -81,7 +81,7 @@
     },
     {
       "match": "(?<=[;{}])(?P<lead>\\s*)(?P<x>M2C_FIELD\\((?:[^;{}()]|@PARENS@)+?, [su]32 \\*, [^;{}()]+?\\)) = (?:\\(u32\\) )?\\(?\\(\\s*(?P=x) & ~(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\| \\(\\s*\\(\\s*\\(\\s*(?P<e>(?:(?![^|;{}]*?[A-Za-z_]\\w*\\s*\\()\\([^;{}()|]*(?:\\([^;{}()|]*\\))?[^;{}()|]*\\)|\\b\\w+\\b))\\s*\\| \\(\\s*(?:\\(u32\\) )?(?P=x) >> (?P<s>\\d+)\\s*\\)\\s*\\) & (?P<f>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\* (?P<k>\\d+)\\s*\\)\\)?;",
-      "replace": "{lead}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
+      "replace": "{lead}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
       "where": [
         {
           "number_holds": "s > 0 && width(f) + s < 32 && m == f << s && k == 1 << s"
@@ -90,7 +90,7 @@
     },
     {
       "match": "(?<=[;{}])(?P<lead>\\s*)(?P<t>@IDENT@) = (?P<x>M2C_FIELD\\((?:[^;{}()]|@PARENS@)+?, [su]32 \\*, [^;{}()]+?\\));(?P<gap>\\s*)(?P=x) = (?:\\(u32\\) )?\\(?\\(\\s*(?P=t) & ~(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\| \\(\\s*\\(\\s*\\(\\s*(?P<e>(?:(?![^|;{}]*?[A-Za-z_]\\w*\\s*\\()\\([^;{}()|]*(?:\\([^;{}()|]*\\))?[^;{}()|]*\\)|\\b\\w+\\b))\\s*\\| \\(\\s*(?:\\(u32\\) )?(?P=t) >> (?P<s>\\d+)\\s*\\)\\s*\\) & (?P<f>0x[0-9A-Fa-f]+|\\d+)\\s*\\) << (?P<k>\\d+)\\s*\\)\\)?;",
-      "replace": "{lead}{t} = {x};{gap}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
+      "replace": "{lead}{t} = {x};{gap}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
       "where": [
         {
           "number_holds": "s > 0 && width(f) + s < 32 && m == f << s && k == s"
@@ -99,7 +99,7 @@
     },
     {
       "match": "(?<=[;{}])(?P<lead>\\s*)(?P<t>@IDENT@) = (?P<x>M2C_FIELD\\((?:[^;{}()]|@PARENS@)+?, [su]32 \\*, [^;{}()]+?\\));(?P<gap>\\s*)(?P=x) = (?:\\(u32\\) )?\\(?\\(\\s*(?P=t) & ~(?P<m>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\| \\(\\s*\\(\\s*\\(\\s*(?P<e>(?:(?![^|;{}]*?[A-Za-z_]\\w*\\s*\\()\\([^;{}()|]*(?:\\([^;{}()|]*\\))?[^;{}()|]*\\)|\\b\\w+\\b))\\s*\\| \\(\\s*(?:\\(u32\\) )?(?P=t) >> (?P<s>\\d+)\\s*\\)\\s*\\) & (?P<f>0x[0-9A-Fa-f]+|\\d+)\\s*\\) \\* (?P<k>\\d+)\\s*\\)\\)?;",
-      "replace": "{lead}{t} = {x};{gap}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB)\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
+      "replace": "{lead}{t} = {x};{gap}((struct {\n#if defined(_MIPSEB) || defined(__MIPSEB__) || defined(__MIPSEB) || defined(MIPSEB) || (defined(__GNUC__) && !defined(__mips__) && !defined(__mips) && !defined(mips) && !defined(_MIPSEL) && !defined(__MIPSEL__) && !defined(__MIPSEL) && !defined(MIPSEL))\n    unsigned int pad0 : {=32 - width(f) - s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad1 : {s};\n#elif defined(_MIPSEL) || defined(__MIPSEL__) || defined(__MIPSEL) || defined(MIPSEL)\n    unsigned int pad1 : {s};\n    unsigned int bits : {=width(f)};\n    unsigned int pad0 : {=32 - width(f) - s};\n#endif\n} *)&{x})->bits |= {e};",
       "where": [
         {
           "number_holds": "s > 0 && width(f) + s < 32 && m == f << s && k == 1 << s"
