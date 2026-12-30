@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "guard_call_result_in_later_local",
+  "description": "The result of an early guard call, `if (f(..) == 0) { return ..; }`, held in a word local that the function only assigns later as the negation of a sum just made, `x = f(..); if (x == 0) {..} .. s = a + b; x = -s;`. A second assignment stops GCC 2.7.2 tying the sum's register to the local's: the target keeps the sum in one register and negates it into the saved one. Only where nothing names the local between, its address is never taken, the call is the function's only call of that name, and the target negates a temporary into a saved register. Case: an N64 sprite pulse drawer (SN GCC 2.7.2 -O2), 520 -> 0.",
+  "families": [
+    "guard_call_result_in_later_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<call>(?P<f>@IDENT@)\\([^;{}\\n]*\\)) == 0\\) \\{(?P<arm>[^{}]*\\breturn\\b[^;{}]*;\\s*)\\}(?P<mid>[\\s\\S]*?\\n)(?P<last>[ \\t]*(?P<s>@IDENT@) = [^;{}=\\n]+\\+[^;{}=\\n]+;[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = -(?P=s);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "{x}"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){x}\\b(?![ \\t]*;)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&[ \\t]*{x}\\b|(?<![\\w.>]){f}\\("
+          }
+        },
+        {
+          "asm_matches": "^negu \\$s\\d, \\$[vat]\\d$"
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "s"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {call};\n{lead}if ({x} == 0) {{arm}}{mid}{last}"
+    }
+  ],
+  "children": {
+    "all": "guard_call_result_in_later_local"
+  }
+}

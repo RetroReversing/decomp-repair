@@ -2808,6 +2808,13 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
         "void f(void) {\n    if (a) {\n        goto block_2;\n    }\n    h();\n    if (b) {\n        v = 2;\nblock_2:\n        g(v);\n    }\n}\n",
         "",
     );
+    // the local has another use of its address: the early value could be seen
+    pair(
+        "guard_call_result_in_later_local",
+        "s32 f(s32 a) {\n    s32 x1;\n    s32 x;\n\n    if (chk(a) == 0) {\n        return 0;\n    }\n    x = a + 4;\n    x1 = -x;\n    g(x1);\n    return 1;\n}\n",
+        "s32 f(s32 a) {\n    s32 x1;\n    s32 x;\n\n    if (chk(a) == 0) {\n        return 0;\n    }\n    set(&x1);\n    x = a + 4;\n    x1 = -x;\n    g(x1);\n    return 1;\n}\n",
+        "glabel f\n/* 0 80000000 0002B823 */  negu       $s7, $v0\n",
+    );
     // the first `if` has no `else`: the constant went into a later one and the local was read unset
     pair(
         "call_test_default_into_else_arm",
