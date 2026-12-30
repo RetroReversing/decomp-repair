@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "byte_offset_before_scaled_index",
+  "description": "A byte-pointer address that adds a scaled loop index before its constant base offset, `(u8 *)base + i * STRIDE + OFF` (or with parentheses around the product), written with the constant base offset first: `(u8 *)base + OFF + i * STRIDE`. Same address on a byte pointer; KMC GCC 2.7.2 (-O2 -mips3) schedules and allocates the two sums differently. Guarded against trailing `*`, `/` or `%` so operator precedence cannot change. Case: tarzan N64 `func_801CC990` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 228 insns): `(u8 *)comp + i * 0x60 + 0x20` scores 400; `(u8 *)comp + 0x20 + i * 0x60` scores 0.",
+  "families": [
+    "byte_offset_before_scaled_index",
+    "byte_offset_before_scaled_index_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 95,
+  "gate": [
+    {
+      "asm_has": [
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<cast>\\(\\s*(?:u8|s8|char|unsigned\\s+char|signed\\s+char)\\s*\\*\\s*\\)\\s*(?:\\(\\s*@IDENT@\\s*\\)|@IDENT@))\\s*\\+\\s*(?P<term>(?:\\(\\s*@IDENT@\\s*\\*\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)(?![0-9A-Za-z_])\\s*\\)|@IDENT@\\s*\\*\\s*(?:0[xX][0-9A-Fa-f]+|\\d+)(?![0-9A-Za-z_])))\\s*\\+\\s*(?P<off>0[xX][0-9A-Fa-f]+|\\d+)(?![0-9A-Za-z_])(?!\\s*[*/%])",
+      "replace": "{cast} + {off} + {term}"
+    }
+  ],
+  "children": {
+    "all": "byte_offset_before_scaled_index",
+    "each": {
+      "family": "byte_offset_before_scaled_index_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
