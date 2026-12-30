@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "pointer_sub_offset_to_subtrahend",
+  "description": "When subtracting two pointers cast to the same struct/type pointer, `(T *)(p - C) - (T *)q` (with optional inner byte-pointer cast `(u8 *)`/`(s8 *)`/`(char *)`), move the constant byte offset to the subtrahend as `(T *)p - (T *)((u8 *)q + C)`. Same element difference on aligned pointers, but KMC GCC 2.7.2 (-O2 -mips3) flips constant offsets across pointer subtraction: `(T *)(p - 0x30) - (T *)q` emits `addiu $v0, $a1, 0x30; subu $a0, $a0, $v0`, whereas `(T *)p - (T *)((u8 *)q + 0x30)` emits `addiu $v1, $v1, -0x30; subu $v1, $v1, $a1`. Case: tarzan N64 `func_801D2044` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 201 insns): 1900 -> 1695 (-205).",
+  "families": [
+    "pointer_sub_offset_to_subtrahend",
+    "pointer_sub_offset_to_subtrahend_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "subu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\(\\s*(?P<ty>@IDENT@\\s*\\*)\\s*\\)\\s*\\(\\s*(?P<p>@IDENT@)\\s*-\\s*(?P<off>0[xX][0-9A-Fa-f]+|\\d+)(?![0-9A-Za-z_])\\s*\\)\\s*-\\s*\\(\\s*(?P<ty2>@IDENT@\\s*\\*)\\s*\\)\\s*(?P<q>@IDENT@)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "ty2",
+            "of": [
+              "ty"
+            ]
+          }
+        }
+      ],
+      "replace": "({ty}){p} - ({ty})((u8 *){q} + {off})"
+    },
+    {
+      "match": "\\(\\s*(?P<ty>@IDENT@\\s*\\*)\\s*\\)\\s*\\(\\s*\\(\\s*(?:u8|s8|char|unsigned\\s+char|signed\\s+char)\\s*\\*\\s*\\)\\s*(?P<p>@IDENT@)\\s*-\\s*(?P<off>0[xX][0-9A-Fa-f]+|\\d+)(?![0-9A-Za-z_])\\s*\\)\\s*-\\s*\\(\\s*(?P<ty2>@IDENT@\\s*\\*)\\s*\\)\\s*(?P<q>@IDENT@)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "ty2",
+            "of": [
+              "ty"
+            ]
+          }
+        }
+      ],
+      "replace": "({ty}){p} - ({ty})((u8 *){q} + {off})"
+    }
+  ],
+  "children": {
+    "all": "pointer_sub_offset_to_subtrahend",
+    "each": {
+      "family": "pointer_sub_offset_to_subtrahend_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
