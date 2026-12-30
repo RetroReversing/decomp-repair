@@ -47,7 +47,9 @@ pub fn variants(source: &[char], name: &[char], arch: &str) -> Vec<(Text, Text)>
             let read = re(&format!(r"(?<![\w.>]){parameter}\b"));
             // through its address the parameter is read where its name is not
             let addressed = !re(&format!(r"(?&)\s*{parameter}\b")).find_all(&body[..first]).is_empty();
-            if addressed || !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
+            // a parameter narrowed on entry reads differently before the copy
+            let cut = chars[piece[2].unwrap()..piece[3].unwrap()].iter().ne(cs(&kind).iter()) && !read.find_all(&body[..first]).is_empty();
+            if cut || addressed || !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
                 continue;
             }
             let mut child = source.to_vec();
@@ -102,8 +104,8 @@ mod tests {
 
     #[test]
     fn the_parameter_holds_the_copy() {
-        let out = variants(&cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a + b);\n    v = a;\n    h(v);\n}\n"), &cs("f"), "mips");
-        assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == "void f(s32 a, s16 b) {\n\n    g(a + b);\n    b = a;\n    h(b);\n}\n"), "{}", out.len());
+        let out = variants(&cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a);\n    v = a;\n    h(v);\n}\n"), &cs("f"), "mips");
+        assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == "void f(s32 a, s16 b) {\n\n    g(a);\n    b = a;\n    h(b);\n}\n"), "{}", out.len());
     }
 
     /// The GBA case the arm lane takes: the second narrowed difference is the dead `u16` parameter.
@@ -132,5 +134,9 @@ mod tests {
             let looped = format!("void f(u16 b) {{\n    u16 y;\n\n    {head}\n        h(b);\n        y = g();\n        h(y);\n    }}\n}}\n");
             assert!(variants(&cs(&looped), &cs("f"), "arm").is_empty(), "{head}");
         }
+    }
+    #[test]
+    fn a_word_read_before_the_copy_is_not_narrowed() {
+        assert!(variants(&cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a + b);\n    v = a;\n    h(v);\n}\n"), &cs("f"), "mips").is_empty());
     }
 }

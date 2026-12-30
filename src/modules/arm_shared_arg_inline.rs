@@ -104,7 +104,7 @@ fn candidates(source: &[char], name: &[char]) -> Option<(View, Vec<Cand>)> {
     let mut found = vec![];
     let assign = re_m(&format!(r"^([ \t]*)({IDENT})[ \t]*=(?!=)[ \t]*([^;{{}}=]+);[ \t]*\n"));
     let ident = re(IDENT);
-    let bad = re(r"[\[\]]|->|\.|\+\+|--|\(\s*\)|(?<![\w)])\*|\bsizeof\b");
+    let bad = re(r"[\[\]]|->|\.|\+\+|--|\(\s*\)|(?<![\w)])\*|\bsizeof\b|(?<!\w)(?!(?:M2C_FIELD|M2C_BITWISE)\b)[A-Za-z_]\w*\s*\(");
     for hit in finditer(&assign, &clean, part.opening, part.end) {
         let (x, expr) = (group(&clean, &hit, 2), group(&clean, &hit, 3));
         let Some(declared) = declaration(&clean, &part, x) else { continue };
@@ -190,5 +190,16 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         }
         n if n.starts_with("arm_shared_arg_inline.") => Some("ni".into()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_is_not_moved_into_the_arms() {
+        let made = |value: &str| variants(&cs(&format!("void f(s32 a) {{\n    s32 t;\n\n    t = {value};\n    if (a) {{\n        g(t);\n    }} else {{\n        h(t);\n    }}\n}}\n")), &cs("f")).len();
+        assert_eq!((made("a + 1") > 0, made("k(a)")), (true, 0));
     }
 }

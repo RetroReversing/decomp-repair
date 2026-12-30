@@ -174,6 +174,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                     }
                 }
             }
+            // the counter now steps when the test fails too: nothing after the `if` may read it
+            let after_if = match else_re.match_at(slice(clean, brace_end, limit), 0) {
+                Some(after) => statement_end(clean, brace_end + after[1].unwrap(), limit).unwrap_or(brace_end),
+                None => brace_end,
+            };
+            let rest: Text = slice(clean, after_if, limit).to_vec();
+            if let Some(next) = word.find_all(&rest).first() {
+                if re(r"\s*=(?!=)").match_at(&rest[next[1].unwrap()..], 0).is_none() {
+                    continue;
+                }
+            }
             let Some((step_op, rem_start, rem_end)) = leading_unit_step(clean, brace, brace_end - 1, counter) else {
                 continue;
             };
@@ -298,5 +309,10 @@ s32 f(s32 n) {
         let src = "s32 f(s32 n) { s32 i = 0; if (i < n) { i += 1; } return 0; }";
         assert!(dispatch("if_body_postincrement.variants", &[src, "f"]).is_some());
         assert!(dispatch("other.variants", &["", ""]).is_none());
+    }
+    #[test]
+    fn a_counter_read_after_the_test_keeps_its_step_inside() {
+        let src = "s32 f(s32 v) {\n    if (v == 0) {\n        v += 1;\n    }\n    return g(v);\n}\n";
+        assert!(run(src, "f").is_empty());
     }
 }

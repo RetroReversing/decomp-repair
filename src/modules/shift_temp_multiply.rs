@@ -103,8 +103,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         let (bs, be) = block(&clean, span(&hit, 0).0, span(&hit, 0).1, part.opening, part.end);
         let scoped = &clean[bs..be];
         // A declaration with the assignment keeps `t` in its block; otherwise it must be the function's only use.
-        let uses = if span(&hit, 1).0 > span(&hit, 0).0 && st(&clean[span(&hit, 0).0..span(&hit, 1).0]).trim().is_empty() { body } else { scoped };
-        if t != used || count_word(uses, &st(t)) != 2 || count_word(e, &st(t)) != 0 {
+        // (a type ahead of the name is that declaration; without one the name may be read anywhere in the function)
+        let declared = !st(&clean[span(&hit, 0).0..span(&hit, 1).0]).trim().is_empty();
+        let top = if declared { 0 } else { usize::from(re(&format!(r"\{{[^=(]*?(?<![\w.>]){TYPES}\s+{n}\s*;", n = st(t))).match_at(body, 0).is_some()) };
+        if t != used || count_word(if declared { scoped } else { body }, &st(t)) != 2 + top || count_word(e, &st(t)) != 0 {
             continue;
         }
         let Some(shift) = shift_of(n) else { continue };
@@ -183,5 +185,11 @@ mod tests {
         none("void f(s16 a) {\n    x = (a - 1) << n;\n}\n");
         none("void f(s16 a) {\n    x = a >> 3;\n}\n");
         assert!(children("void f(s16 a) {\n    x = (a - 1) << 3;\n}\n", "sra $v0, $v0, 1\n").is_empty());
+    }
+    #[test]
+    fn a_local_read_elsewhere_keeps_its_assignment() {
+        let src = |more: &str| format!("void f(s32 a) {{\n    s32 t;\n\n    do {{\n        t = a;\n        v = t << 16;\n{more}    }} while (v);\n}}\n");
+        assert!(children(&src("        a = t - 1;\n"), ASM).is_empty());
+        assert_eq!(children(&src(""), ASM).len(), 1);
     }
 }

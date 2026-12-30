@@ -60,6 +60,17 @@ fn types_of(part: &View, name: &[char]) -> (Types, Locals) {
     (found, locals)
 }
 
+/// Whether `region` takes the address of a stack slot below `name`'s: indexing or a callee reads on upward through it
+/// (`&(&sp11C)[i]`, `sp20 = a; sp24 = b; f(&sp20);`), so a value nobody names again is still read.
+pub(super) fn reached_by_address(region: &[char], name: &[char]) -> bool {
+    let slot = |n: &[char]| {
+        let n: String = n.iter().collect();
+        n.strip_prefix("sp").and_then(|h| usize::from_str_radix(h, 16).ok())
+    };
+    let Some(at) = slot(name) else { return false };
+    re(r"(?&)\s*(sp[0-9A-Fa-f]+)\b").find_all(region).iter().any(|m| slot(group(region, m, 1)).is_some_and(|below| below <= at))
+}
+
 fn drop_local(source: &[char], part: &View, mirror: &[char], declaration: (usize, usize), types: &Types) -> Option<Text> {
     let body = &part.clean;
     let (opening, end) = (part.opening, part.end);
@@ -69,7 +80,7 @@ fn drop_local(source: &[char], part: &View, mirror: &[char], declaration: (usize
         return None;
     }
     let bad = format!(r"(?&)\s*{word}\b|(?:\+\+|--)\s*{word}\b|\b{word}\s*(?:\+\+|--)|\b{word}\s*(?:[-+*/%&|^]|<<|>>)=|(?:\.|->)\s*{word}\b");
-    if re(&bad).search(region, 0).is_some() {
+    if re(&bad).search(region, 0).is_some() || reached_by_address(region, mirror) {
         return None;
     }
     let writes = finditer(&re(&format!(r"(?<![.>\w]){word}\s*=(?!=)\s*([^;{{}}]+);")), region, 0, region.len());
@@ -229,5 +240,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => Some("ni".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slot_read_through_a_lower_address_is_no_mirror() {
+        let src = "void f(s32 a) {\n    s32 sp24;\n    s32 sp20;\n    sp24 = a;\n    g(&sp20, sp24);\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+        assert!(!variants(&cs(&src.replace("g(&sp20, sp24)", "g(sp24)")), &cs("f")).is_empty());
     }
 }

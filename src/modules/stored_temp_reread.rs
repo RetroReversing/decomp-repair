@@ -92,6 +92,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let (s0, s1) = line_of(&text, uses[1]);
         let store = text[s0..s1].trim();
         let Some(dest) = store.strip_suffix(&format!(" = {local};")) else { continue };
+        // a narrow local cuts the value; a destination not written as that type keeps more of it
+        let words: Vec<&str> = text[d0..d1].split(|c: char| !ok(c) && c != '*').filter(|w| !w.is_empty()).collect();
+        let narrow = words.first().filter(|w| ["s8", "u8", "s16", "u16", "char", "short"].contains(w)).filter(|_| !text[d0..d1].contains('*'));
+        if narrow.is_some_and(|t| !dest.starts_with(&format!("*({t} *)")) && !dest.starts_with(&format!("*(({t} *)"))) {
+            continue;
+        }
         // the destination must not read the local itself (`a[t] = t;`): its uses would then fall inside the store line
         if !mentions(dest, &local).is_empty() || s0 < a1 {
             continue;
@@ -181,5 +187,12 @@ mod tests {
     fn declines_a_destination_indexed_by_the_local() {
         // panicked: the index's use and the stored one share the store line, so a later slice started past its end
         assert!(one("s32 f(u32 *arg0) {\n  u32 t;\n  t = R[0];\n  arg0[t] = t;\n  p(t);\n  return 0;\n}\n").is_empty());
+    }
+    #[test]
+    fn a_narrow_local_stored_wider_stays() {
+        let src = |t: &str, d: &str| format!("void f(u32 *a) {{\n  {t} t;\n  t = R[0];\n  {d} = t;\n  p(t);\n}}\n");
+        assert!(one(&src("u16", "*a")).is_empty());
+        assert!(!one(&src("u16", "*(u16 *)a")).is_empty());
+        assert!(!one(&src("u32", "*a")).is_empty());
     }
 }

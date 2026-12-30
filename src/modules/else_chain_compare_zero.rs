@@ -12,6 +12,29 @@ const NUMBER: &str = r"(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*";
 
 type Text = Vec<char>;
 
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "else_chain_compare_zero",
+    families: &["else_chain_compare_zero"],
+    needs: &["source", "name", "asm"],
+    order: 120,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+/// Whether the listing puts `k` in a register: then the target compares with it, not with zero.
+fn loaded(asm: &[char], k: &[char]) -> bool {
+    let digits: Text = k.iter().copied().take_while(|c| !"uUlL".contains(*c)).collect();
+    let number = |w: &str| {
+        let w = w.trim_start_matches('#');
+        w.strip_prefix("0x").or_else(|| w.strip_prefix("0X")).map_or_else(|| w.parse::<i128>().ok(), |h| i128::from_str_radix(h, 16).ok())
+    };
+    let wanted = number(&digits.iter().collect::<String>());
+    let load = re(r"\b(?:li\s+\$\w+|addiu\s+\$\w+\s*,\s*\$zero|ori\s+\$\w+\s*,\s*\$zero|cmpw?i\s+r\d+|cmp\s+r\d+)\s*,\s*(#?(?:0[xX][0-9a-fA-F]+|\d+))\b");
+    load.find_all(asm).iter().any(|m| number(&group(asm, m, 1).iter().collect::<String>()) == wanted)
+}
+
 /// `_zero(text)`: the constant is zero; `None` when Python's `int` raises (or the value is beyond 128 bits).
 fn zero(text: &[char]) -> Option<bool> {
     let mut t = text;
@@ -54,10 +77,11 @@ fn sites(test_rx: &crate::pyre::Regex, clean: &[char], start: usize, end: usize)
 }
 
 /// `variants(source, name)`; `None` is "keep the Python".
-pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
     let test_rx = re(&format!(r"\bif\s*\(\s*(?P<expr>{EXPR})\s*(?P<op>==|!=)\s*(?P<k>{NUMBER})\s*\)"));
-    let found = sites(&test_rx, &part.clean, part.opening, part.end)?;
+    let mut found = sites(&test_rx, &part.clean, part.opening, part.end)?;
+    found.retain(|t| !loaded(asm, group(&part.clean, t, test_rx.names["k"])));
     if found.is_empty() { return Some(vec![]); }
     let gk = test_rx.names["k"];
     let mut groups: Vec<Vec<&Caps>> = vec![];
@@ -76,9 +100,21 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "else_chain_compare_zero.variants" => {
-            let Some(r) = variants(&text(a[0]), &text(a[1])) else { return Some("ni".into()) };
+            let Some(r) = variants(&text(a[0]), &text(a[1]), &if a.len() > 2 { text(a[2]) } else { vec![] }) else { return Some("ni".into()) };
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_constant_the_listing_loads_stays() {
+        let src = cs("void f(s32 a) {\n    if (a == 1) {\n        g();\n    } else if (a == 3) {\n        h();\n    }\n}\n");
+        assert_eq!(variants(&src, &cs("f"), &[]).unwrap().len(), 1);
+        assert!(variants(&src, &cs("f"), &cs("addiu $at, $zero, 0x3\n")).unwrap().is_empty());
     }
 }

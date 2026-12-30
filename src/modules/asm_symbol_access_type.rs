@@ -88,7 +88,14 @@ fn edits(source: &[char], name: &[char], types: &[(Text, &'static str)]) -> Resu
     for hit in finditer(&access, &clean, span.0, span.1) {
         let Some(end) = closing(&clean, hit[1].unwrap()) else { continue };
         let address = without_nested_reads(&clean[hit[1].unwrap()..end])?;
-        let named: Vec<&(Text, &str)> = types.iter().filter(|(sym, _)| re(&format!(r"(?<![\w.>]){}\b", st(&escape(sym)))).search(&address, 0).is_some()).collect();
+        // the table itself, not a value that only picks the element (scaled, an index, or added to another's address)
+        let based = |sym: &Text| {
+            let e = st(&escape(sym));
+            re(&format!(r"(?<![\w.>]){e}\b")).search(&address, 0).is_some()
+                && (re(&format!(r"(?&)\s*{e}\b")).search(&address, 0).is_some()
+                    || !re(&format!(r"(?&)\s*[A-Za-z_]|\[[^\]]*\b{e}\b|\b{e}\s*(?:\*|<<|>>)|[\w)\]]\s*(?:\*|<<|>>)\s*{e}\b")).search(&address, 0).is_some())
+        };
+        let named: Vec<&(Text, &str)> = types.iter().filter(|(sym, _)| based(sym)).collect();
         if named.len() != 1 { continue; }
         let written = st(grp(&clean, &hit, 1).unwrap());
         let wanted = named[0].1;
@@ -120,5 +127,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".into(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_index_symbol_does_not_retype_the_table_it_indexes() {
+        let asm = cs("lhu $a0, %lo(D_2)($a0)\n");
+        let src = |base: &str| format!("extern M2C_UNK D_1;\nextern u16 D_2;\nvoid f(void) {{\n    g(*(s32 *)({base} + D_2 * 4));\n}}\n");
+        let made = |base: &str| variants(&cs(&src(base)), &cs("f"), &asm).unwrap().len();
+        assert_eq!((made("(char *)&D_1"), made("(char *)&D_2")), (0, 1));
+        assert_eq!(made("D_1"), 0);
     }
 }

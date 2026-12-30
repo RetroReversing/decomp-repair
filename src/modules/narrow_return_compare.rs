@@ -74,7 +74,11 @@ fn folds(part: &View, signed: &[S]) -> Option<Vec<Edit>> {
         } else {
             (g(6), g(9), value(&g(10))?, value(&g(8))?, g(7)[0])
         };
-        if !signed.contains(&x) {
+        // `(u32) (x - 0x100) < 3` is also false below 0x100: an unsigned or narrower compare keeps its subtraction
+        let before: String = c[..hit[0].unwrap()].iter().rev().take(40).collect::<Vec<_>>().into_iter().rev().collect();
+        let cast = re(r"\(\s*(?:u32|u16|u8|s16|s8|unsigned[\w\s]*)\)\s*$").search(&cs(&before), 0).is_some();
+        let suffixed = [1, 5, 8, 10].iter().any(|&k| hit[2 * k].is_some() && g(k).iter().any(|&d| d == 'u' || d == 'U'));
+        if !signed.contains(&x) || cast || suffixed {
             continue;
         }
         let mut shift = k - if sign == '+' { cc } else { -cc };
@@ -144,5 +148,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, t)| tuple(&[s(f), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unsigned_range_test_keeps_both_bounds() {
+        let body = |t: &str| format!("void f(s32 x) {{\n    s32 v;\n\n    v = g(x);\n    if ({t}) {{\n        h();\n    }}\n}}\n");
+        let made = |t: &str| variants(&cs(&body(t)), &cs("f")).map_or(vec![], |v| v).iter().any(|c| c.1.iter().collect::<String>().contains("v < "));
+        assert!(made("(v - 0x100) < 3"));
+        assert!(!made("(u32) (v - 0x100) < 3"));
+        assert!(!made("(v - 0x100) < 3U"));
     }
 }

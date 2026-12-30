@@ -58,7 +58,8 @@ fn byte_arrays(source: &[char], clean: &[char], span: (usize, usize)) -> Option<
                 indexed.push((hs, closing + 1, strip(&source[span.0 + he..span.0 + closing]).to_vec()));
             }
         }
-        if fields.is_empty() && indexed.is_empty() {
+        // with no byte member of it, `*(&D + i)` is m2c's word read, not a byte
+        if fields.is_empty() {
             continue;
         }
         if re(&format!(r"\b{n}\b")).find_all(body).len() != fields.len() + indexed.len() {
@@ -283,5 +284,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_read_by_offset_is_not_made_a_byte() {
+        let made = |line: &str| {
+            let src = format!("extern M2C_UNK D_800A0000;\ns32 f(s32 i) {{\n    return {line};\n}}\n");
+            variants(&cs(&src), &cs("f")).unwrap_or_default().iter().any(|c| c.1.iter().collect::<String>().contains("extern u8 D_800A0000[];"))
+        };
+        assert!(!made("*(&D_800A0000 + (i * 4))"));
+        assert!(made("*(&D_800A0000 + i) + M2C_FIELD(&D_800A0000, u8 *, 1)"));
     }
 }

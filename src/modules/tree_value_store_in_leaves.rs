@@ -227,10 +227,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             continue;
         }
         let cast = group(body, &m, 3);
+        // a cast binds only the first operand of `a >> 6`
+        let leaf = |value: &[char]| {
+            let bare = cast.is_empty() || re(r"\s*-?\s*[\w.]+\s*\Z").match_at(value, 0).is_some();
+            if bare { value.to_vec() } else { [&t("("), value, &t(")")].concat() }
+        };
         let mut edits: Vec<Edit> = leaves
             .found
             .iter()
-            .map(|&((a, b), value)| (a, b, [to, &t(" = "), cast, &source[value.0..value.1], &t(";")].concat()))
+            .map(|&((a, b), value)| (a, b, [to, &t(" = "), cast, &leaf(&source[value.0..value.1]), &t(";")].concat()))
             .collect();
         edits.push((tree_end, opening + m[1].unwrap(), vec![]));
         sites.push((local, edits));
@@ -290,5 +295,10 @@ mod tests {
         assert!(children(&MENU.replace("step();", "step(v);")).is_empty());
         assert!(children(&MENU.replace("end();", "end(v);")).is_empty());
         assert!(children(&MENU.replace("v = 4;", "goto out;")).is_empty());
+    }
+    #[test]
+    fn a_cast_covers_the_whole_leaf() {
+        let out = children("void menu(s32 f) {\n    s32 v;\n    if (f) {\n        v = f >> 6;\n    } else {\n        v = 2;\n    }\n    G = (s8) v;\n}\n");
+        assert!(out[0].contains("G = (s8) (f >> 6);") && out[0].contains("G = (s8) 2;"), "{}", out[0]);
     }
 }
