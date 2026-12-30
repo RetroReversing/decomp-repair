@@ -44,7 +44,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         let tn: String = t.iter().collect();
-        let declaration = re(&format!(r"(?:(?:[A-Za-z_]\w*\s+)+\**\s*{tn};)\Z"));
+        // `return t;` reads it
+        let declaration = re(&format!(r"(?:(?!(?:return|goto)\b)(?:[A-Za-z_]\w*\s+)+\**\s*{tn};)\Z"));
+        if re(r"(?<![=!<>])=(?!=)|\+\+|--").search(&test[3..], 0).is_some() {
+            continue;
+        }
         let outside_mentions = body.iter().enumerate().any(|(k, l)| {
             !(opening < k && k < closing) && k != i && declaration.match_at(l.stripped(), 0).is_none() && mentions(&l.text, &t)
         });
@@ -83,5 +87,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "guard_temp_sink_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_default_returned_past_the_guard_stays() {
+        let src = "s32 f(s32 c) {\n    s32 v;\n\n    v = 1;\n    if (c > 0) {\n        v = c + v;\n    }\n    return v;\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+        assert!(!variants(&cs(&src.replace("return v;", "return c;")), &cs("f")).is_empty());
+        assert!(variants(&cs(&src.replace("return v;", "return c;").replace("c > 0", "c++ > 0")), &cs("f")).is_empty());
     }
 }

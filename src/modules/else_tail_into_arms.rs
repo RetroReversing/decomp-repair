@@ -102,6 +102,25 @@ fn rfind_nl(t: &[char], end: usize) -> usize {
     t[..end].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1)
 }
 
+/// Whether the arm that opens at `then_open` is the first arm of an `if` standing by itself. After `else if`, an earlier
+/// arm would lose the statements below; as the unbraced body of a loop or of another `if`, they are not part of it.
+fn heads_its_own_statement(clean: &[char], then_open: usize) -> bool {
+    let head = rstrip(&clean[..then_open]);
+    if head.last() != Some(&')') {
+        return false;
+    }
+    let mut depth = 0i64;
+    let Some(paren) = (0..head.len()).rev().find(|&i| {
+        depth += i64::from(head[i] == ')') - i64::from(head[i] == '(');
+        depth == 0
+    }) else {
+        return false;
+    };
+    let keyword = rstrip(&clean[..paren]);
+    let Some(before) = keyword.strip_suffix(&['i', 'f']) else { return false };
+    matches!(rstrip(before).last(), Some(';' | '{' | '}'))
+}
+
 /// `_children(source, name)`: `None` to keep the Python.
 fn children(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
@@ -125,7 +144,7 @@ fn children(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         if then_open <= part.opening {
             continue;
         }
-        if rstrip(&clean[..then_open]).last() != Some(&')') {
+        if !heads_its_own_statement(clean, then_open) {
             continue;
         }
         let then_arm = &clean[then_open + 1..then_close];
@@ -317,5 +336,24 @@ mod returning_else_tests {
         assert!(made(&SOURCE.replace("    return 1;\n", "")).is_empty());
         assert!(made(&SOURCE.replace("return 0;", "t();")).is_empty());
         assert!(made(&SOURCE.replace("    r = 7;", "done:\n    r = 7;")).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    fn kids(src: &str) -> usize {
+        children(&cs(src), &cs("f")).unwrap().len()
+    }
+
+    #[test]
+    fn the_tail_stays_below_a_chain_or_an_unbraced_loop() {
+        let src = "void f(int a, int b) {\n    if (a) {\n        p();\n        g();\n    } else {\n        q();\n        g();\n    }\n    r();\n}\n";
+        assert_eq!(kids(src), 1);
+        // The first arm of the chain would no longer reach `r()`.
+        assert_eq!(kids(&src.replace("    if (a) {", "    if (b) {\n        s();\n    } else if (a) {")), 0);
+        // `r()` would run on every pass.
+        assert_eq!(kids(&src.replace("if (a)", "while (b--) if (a)")), 0);
     }
 }

@@ -6,7 +6,7 @@
 //! stores ahead and leaves the rest free. An 833-instruction KMC 2.7.2 function scored 60 with the fence and 360 without
 //! it, 60 with the member read, and 0 with both changes: neither is kept on its own.
 //!
-//! What keeps the meaning: the unfenced statement is one plain statement, and the member is the same object at the same
+//! What keeps the meaning: the unfenced statement is one plain statement (no `if`, whose `else` could move to it), and the member is the same object at the same
 //! address, type and (absent) qualifiers as the global.
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re, span, Edit};
@@ -49,7 +49,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let (from, to) = span(&found, 0);
         let (a, b) = span(&found, 1);
         let one = st(&clean[a..b]);
-        if one.matches(';').count() != 1 || re(r"\b(?:break|continue|goto|return|case|default)\b|^\s*(?:s|u|f)\d+\s+\w").search(&cs(one.trim()), 0).is_some() {
+        if one.matches(';').count() != 1 || re(r"\b(?:break|continue|goto|return|case|default|if|else|for|while|do|switch)\b|^\s*(?:s|u|f)\d+\s+\w").search(&cs(one.trim()), 0).is_some() {
             continue;
         }
         // The lines just below, up to the first brace that closes the block.
@@ -115,6 +115,8 @@ mod tests {
     fn left_alone() {
         assert!(kids(&SRC.replace("put(g);", "put(g); put(g);")).is_empty());
         assert!(kids(&SRC.replace("put(g);", "break;")).is_empty());
+        // Unfenced in an unbraced arm, an inner `if` would take the outer `else`.
+        assert!(kids(&SRC.replace("do { put(g); } while (0);", "if (a) do { if (b) put(g); } while (0); else c();")).is_empty());
         assert!(kids(&SRC.replace("extern s16 width;", "extern volatile s16 width;")).is_empty());
         assert!(kids(&SRC.replace("extern s16 width;", "extern S width;")).is_empty());
     }

@@ -91,6 +91,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             if re(&format!(r"{same}\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)")).search(slice(&clean, start, at + l0), 0).is_some() {
                 continue;
             }
+            // Read before the test, the field is what it was at the read only if nothing runs between them, and the test
+            // does not guard the pointer it is read through.
+            let between = st(slice(&clean, start + 2, at + l0)).replace("M2C_FIELD", "");
+            let bare = re(&format!(r"(?<![\w.>]){be}\b(?!\s*(?:,|->|\[))"));
+            if between.contains(';') || between.contains('}') || bare.search(slice(&clean, cond_open, cond_end), 0).is_some()
+                || re(&format!(r"\b(?!if\b|sizeof\b){I}\s*\(")).search(&cs(&between), 0).is_some()
+            {
+                continue;
+            }
             let ty = group(reg, load, 2);
             let pointee = {
                 let t = super::csource::strip(ty);
@@ -121,5 +130,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "field_load_hoist_repairs.variants" => Some(answer(Some(variants(&text(a[0]), &text(a[1]))))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_read_past_a_call_or_a_null_test_stays_put() {
+        let kids = |cond: &str, first: &str| {
+            let src = format!("void f(u8 *a) {{\n    if ({cond}) {{\n        {first}M2C_FIELD(M2C_FIELD(a, s32 **, 0x24), s32 *, 0x20) = 0;\n    }}\n}}\n");
+            variants(&cs(&src), &cs("f")).len()
+        };
+        assert_eq!(kids("D != 0", ""), 1);
+        assert_eq!(kids("a != NULL", ""), 0);
+        assert_eq!(kids("D != 0", "g(a);\n        "), 0);
+        assert_eq!(kids("next() != 0", ""), 0);
     }
 }

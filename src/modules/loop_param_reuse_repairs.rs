@@ -2,6 +2,7 @@
 //! `variants(source, name, limit=8)`). Complete.
 use super::integer_repair_support::{edit, view};
 use super::local_inline_repairs::{plain, stored_before};
+use super::loop_address_hoist_repairs::straight_path;
 use super::pattern_repairs::{finditer, group, re, re_m, rstrip, lstrip, span, Edit};
 use super::wave21a_util::*;
 use super::wave3_m_util::{fullmatch, strip};
@@ -130,6 +131,11 @@ pub fn temp_variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)
         if !is_lit.iter().any(|&b| b) || copies.is_empty() {
             continue;
         }
+        // A global's store is seen elsewhere, so only a local's copy goes.
+        let own = re_m(&format!(r"^[ \t]*(?!(?:return|goto|static|extern)\b)[A-Za-z_][\w ]*?[\s*]+{l}\s*(?:=[^;]*)?;"));
+        if own.search(body, 0).is_none() || re(&format!(r"(?<!(?&))(?&)\s*{l}\b")).search(body, 0).is_some() {
+            continue;
+        }
         let mut edits: Vec<Edit> = vec![];
         let mut ok = true;
         for &ci in &copies {
@@ -137,8 +143,48 @@ pub fn temp_variants(source: &[char], name: &[char]) -> Vec<(&'static str, Text)
             let (m0, m1) = (m[0].unwrap(), m[1].unwrap());
             let stop = stores.iter().map(|s| s[0].unwrap()).filter(|&s| s > m0).min().unwrap_or(body.len());
             let region = &body[m1..stop.max(m1)];
+            // no read but the uses below may find the copy: the next store is reached on every way on, or there is no
+            // other read at all
+            let mention = re(&format!(r"\b{l}\b"));
+            let dies = if stop < body.len() {
+                straight_path(body, m1, stop) && re(r"\b(?:break|continue|goto|return)\b").search(region, 0).is_none()
+            } else {
+                finditer(&mention, body, 0, m0).iter().all(|h| {
+                    let at = h[0].unwrap();
+                    let after = lstrip(&body[h[1].unwrap()..]);
+                    let stored = after.first() == Some(&'=') && after.get(1) != Some(&'=');
+                    let declared = re(r"\b(?!return\b)[A-Za-z_]\w*[\s*]+\Z").search(&body[..at], 0).is_some();
+                    stored || declared
+                })
+            };
+            if !dies {
+                ok = false;
+                break;
+            }
             let uses = finditer(&re(&format!(r"\b{l}\b")), region, 0, region.len());
             if uses.is_empty() {
+                ok = false;
+                break;
+            }
+            // the copied value is one name, unchanged up to each read
+            let value = strip(group(body, m, 1));
+            let simple = re(r"(?:\(\s*[\w\s]+\**\s*\)\s*)*([A-Za-z_]\w*|\d+)\Z");
+            let Some(x) = simple.match_at(value, 0) else {
+                ok = false;
+                break;
+            };
+            let x = st(group(value, &x, 1));
+            let written = re(&format!(r"(?<![\w.>]){x}\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{x}\b|(?<!(?&))(?&)\s*{x}\b"));
+            let declared = re(&format!(r"\b(?!return\b)[A-Za-z_]\w*[\s*]+{x}\s*[;,)=]"));
+            let local_value = x.starts_with(|c: char| c.is_ascii_digit()) || declared.search(&clean[..part.end], 0).is_some();
+            let held = uses.iter().all(|u| {
+                let at = m1 + u[0].unwrap();
+                let before = &body[m1..at];
+                let done = before.iter().rposition(|&c| matches!(c, ';' | '{' | '}')).map_or(0, |p| p + 1);
+                straight_path(body, m1, at) && written.search(before, 0).is_none()
+                    && (local_value || re(r"\b(?!(?:if|while|for|switch|sizeof)\b)[A-Za-z_]\w*\s*\(").search(&before[..done], 0).is_none())
+            });
+            if !held {
                 ok = false;
                 break;
             }
@@ -187,5 +233,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(encode(&variants(&text(a[0]), &text(a[1]), limit)))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_global_store_and_a_later_read_stay() {
+        let global = "void f(s32 a) {\n    D = a;\n    g(D);\n    D = 0;\n    g(D);\n}\n";
+        assert!(temp_variants(&cs(global), &cs("f")).is_empty());
+        let local = "void f(s32 a) {\n    s32 t;\n    t = a;\n    g(t);\n    t = 0;\n    g(t);\n}\n";
+        assert_eq!(temp_variants(&cs(local), &cs("f")).len(), 1);
+        assert!(temp_variants(&cs(&local.replace("t = a;", "if (a) {\n        t = a;\n    }")), &cs("f")).is_empty());
+        assert!(temp_variants(&cs(&local.replace("    g(t);\n    t = 0;", "    a = 1;\n    g(t);\n    t = 0;")), &cs("f")).is_empty());
     }
 }

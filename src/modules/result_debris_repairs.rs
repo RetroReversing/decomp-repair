@@ -45,6 +45,8 @@ fn guarded(source: &[char], name: &[char]) -> Vec<Text> {
         if word.search(slice(&clean, cond_open, cond_close), 0).is_some() { continue; }
         let block_open = cond_close + block[1].unwrap() - 1;
         let Some(block_close) = close(&clean, block_open, '{', '}').filter(|&c| c != 0) else { continue };
+        // a global keeps its value where the test fails
+        if re_m(&format!(r"^[ \t]*(?!(?:return|goto|static|extern)\b)[A-Za-z_][\w ]*?[\s*]+{v}\s*(?:=[^;]*)?;")).search(region, 0).is_none() { continue; }
         let rest = slice(&clean, block_close, end);
         if re(r"\s*else\b").match_at(rest, 0).is_some() || re(&format!(r"(?<![\w.>]){v}\b")).search(rest, 0).is_some() { continue; }
         let line = &source[(opening + m0).min(source.len())..(opening + if_s).min(source.len())];
@@ -80,5 +82,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "result_debris_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_global_set_before_a_guard_stays_there() {
+        let src = "void f(s32 a) {\n    D = 1;\n    if (a) {\n        g();\n    }\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+        assert!(!variants(&cs(&src.replace("    D = 1;", "    s32 D;\n\n    D = 1;")), &cs("f")).is_empty());
     }
 }

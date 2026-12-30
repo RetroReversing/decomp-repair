@@ -5,6 +5,7 @@
 use super::csource::{blank, find, strip};
 use super::integer_repair_support::IDENT;
 use super::pattern_repairs::{close, finditer, group, re, re_m, slice, slice_from};
+use super::loop_address_hoist_repairs::straight_path;
 use super::symbol_width_repairs::accesses;
 use super::cs;
 use std::collections::BTreeSet;
@@ -41,6 +42,26 @@ fn drop_unread(mut text: Text, name: &[char], used: &BTreeSet<Text>) -> Option<T
     Some(text)
 }
 
+/// Whether `index`, computed at `from`, reads the same at `to`: nothing between writes a name in it, and a name the
+/// function does not declare crosses no call.
+fn still(head: &[char], body: &[char], index: &[char], from: usize, to: usize) -> bool {
+    if !straight_path(body, from, to) {
+        return false;
+    }
+    let between = &body[from..to];
+    re(IDENT).find_all(index).iter().all(|m| {
+        let n: String = group(index, m, 0).iter().collect();
+        if size(&n).is_some() {
+            return true;
+        }
+        let written = re(&format!(r"(?<![\w.>]){n}\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{n}\b"));
+        let declared = re(&format!(r"\b(?!return\b)[A-Za-z_]\w*[\s*]+{n}\s*[;,)=\[]"));
+        written.search(between, 0).is_none()
+            && (declared.search(head, 0).is_some() || declared.search(body, 0).is_some()
+                || re(&format!(r"\b(?!(?:if|while|for|switch|sizeof)\b){IDENT}\s*\(")).search(between, 0).is_none())
+    })
+}
+
 /// `variants(source, name, asm)`.
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(span) = find(source, name) else { return Some(vec![]) };
@@ -55,6 +76,7 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
         .iter().map(|m| group(&outside, m, 1).to_vec()).collect();
     let body = slice(&clean, opening, end);
     let mut scaled: Vec<(Text, (Text, usize))> = vec![];
+    let mut ends: Vec<(Text, usize)> = vec![];
     let scale_re = re_m(&format!(r"^[ \t]*(?P<t>{IDENT})\s*=(?!=)\s*(?P<e>[^;{{}}]+?)\s*\*\s*(?P<k>[124])\s*;"));
     for m in finditer(&scale_re, body, 0, body.len()) {
         let t = group(body, &m, 1).to_vec();
@@ -64,6 +86,8 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
             let k: usize = group(body, &m, 3).iter().collect::<String>().parse().ok()?;
             scaled.retain(|(n, _)| *n != t);
             scaled.push((t, (e, k)));
+            ends.retain(|(n, _)| *n != scaled.last().unwrap().0);
+            ends.push((scaled.last().unwrap().0.clone(), m[1].unwrap()));
         }
     }
     let hit_re = re(&format!(
@@ -76,7 +100,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Str
         } else {
             (group(body, &hit, 4).to_vec(), group(body, &hit, 3).to_vec())
         };
-        if unknown.contains(&symbol) && scaled.iter().any(|(n, _)| *n == var) { hits.push((hit, var, symbol)); }
+        if !unknown.contains(&symbol) { continue; }
+        let Some((_, (index, _))) = scaled.iter().find(|(n, _)| *n == var) else { continue };
+        let from = ends.iter().find(|(n, _)| *n == var).map_or(body.len(), |e| e.1);
+        if still(&clean[span.0..opening], body, index, from, hit[0].unwrap()) { hits.push((hit, var, symbol)); }
     }
     if hits.is_empty() { return Some(vec![]); }
     let mut result: Vec<(String, Text)> = vec![];
@@ -143,5 +170,19 @@ mod tests {
         let source = cs("extern M2C_UNK D;\nf32 f(s32 a) {\n    s32 t;\n    t = a * 4;\n    return *(&D + t);\n}\n");
         let made = variants(&source, &cs("f"), &asm).unwrap();
         assert!(made[0].1.iter().collect::<String>().contains("return ((f32 *) &D)[a];"));
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn an_index_that_changed_is_not_read_again() {
+        let src = "extern M2C_UNK T;\nvoid f(void) {\n    s32 t;\n\n    t = D * 4;\n    *(&T + t) = 0;\n}\n";
+        let kids = |s: &str| variants(&cs(s), &cs("f"), &cs("nop\n")).unwrap().len();
+        assert!(kids(src) > 0);
+        assert_eq!(kids(&src.replace("    *(&T", "    D += 1;\n    *(&T")), 0);
+        assert_eq!(kids(&src.replace("    *(&T", "    g();\n    *(&T")), 0);
     }
 }
