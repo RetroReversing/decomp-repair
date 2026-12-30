@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "conditional_unit_step_into_and_test",
+  "description": "A step by a selected 0 or 1 inside its own test, `if (a == n) { a -= (x & m) ? 0 : 1; }`, written as `if (a == n && !(x & m)) { a--; }`: the select is a store-flag sequence (andi, sltiu, subu) where the target branches over a plain step. Case: an N64 racing game's menu function (842 instructions, GCC 2.7.2 KMC -mips3): 900 -> 0 with its two steps rewritten.",
+  "families": [
+    "conditional_unit_step_into_and_test",
+    "conditional_unit_step_into_and_test_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^;{}\\n|]+)\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<v>@IDENT@)\\s*-=\\s*\\((?P<t>[^;{}\\n?]+)\\)\\s*\\?\\s*0\\s*:\\s*1\\s*;[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c} && !({t})) {{\n{in}{v}--;\n{lead}}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^;{}\\n|]+)\\)\\s*\\{[ \\t]*\\n(?P<in>[ \\t]*)(?P<v>@IDENT@)\\s*\\+=\\s*\\((?P<t>[^;{}\\n?]+)\\)\\s*\\?\\s*0\\s*:\\s*1\\s*;[ \\t]*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}if ({c} && !({t})) {{\n{in}{v}++;\n{lead}}}"
+    }
+  ],
+  "children": {
+    "all": "conditional_unit_step_into_and_test",
+    "each": {
+      "family": "conditional_unit_step_into_and_test_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}

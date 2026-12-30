@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "macro_flag_guarded_mask_ternary",
+  "description": "A test macro `(!(s & F) && (d & bits))` as the select `((s & F) ? 0 : (d & bits))`. Used in loop conditions, the && form jumps out from its middle, so expand_end_loop keeps the test at the top; the select has one exit test, the loop rotates and the test is copied to the bottom as in the target. Case: an N64 racing game's gear limits (489 instructions, GCC 2.7.2 KMC -mips3): 15892 -> 340.",
+  "families": [
+    "macro_flag_guarded_mask_ternary"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "gate": [
+    {
+      "asm_has": [
+        "andi",
+        "and"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "macros",
+      "match": "\\(\\s*!\\s*(?P<f>@PARENS@)\\s*&&\\s*(?P<d>@PARENS@)\\s*\\)",
+      "replace": "({f} ? 0 : {d})"
+    }
+  ],
+  "children": {
+    "all": "macro_flag_guarded_mask_ternary"
+  }
+}

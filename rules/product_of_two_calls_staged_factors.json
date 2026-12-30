@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "product_of_two_calls_staged_factors",
+  "description": "`h = h * f(..) * g(..);` with both results held before either product, the first in the float local the function next computes from h: `k = f(..); __second = g(..); h *= k; h *= __second;`. The target saves f's result across g and multiplies in place; one expression, or a new local for f, gives h and k each other's saved registers. Case: an N64 racing game's steering function (965 instructions, GCC 2.7.2 KMC -mips3): 95 -> 0.",
+  "families": [
+    "product_of_two_calls_staged_factors"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "gate": [
+    {
+      "asm_has": [
+        "mul.s"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<h>@IDENT@)\\s*=\\s*(?P=h)\\s*\\*\\s*(?P<f>@IDENT@@PARENS@)\\s*\\*\\s*(?P<g>@IDENT@@PARENS@)\\s*;(?=[\\s\\S]*?\\n[ \\t]*(?P<k>(?!(?P=h)\\b)@IDENT@)\\s*=(?!=)[^;{}\\n]*\\b(?P=h)\\b[^;{}\\n]*;)",
+      "replace": "{lead}{k} = {f};\n{lead}__second_{h} = {g};\n{lead}{h} *= {k};\n{lead}{h} *= __second_{h};",
+      "declare": "    f32 __second_{h};",
+      "where": [
+        {
+          "declared_as": {
+            "group": "k",
+            "type": "f32|float"
+          }
+        },
+        {
+          "never_read_after": "k"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "product_of_two_calls_staged_factors",
+      "max": 4
+    }
+  }
+}

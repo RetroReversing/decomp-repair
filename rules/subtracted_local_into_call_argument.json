@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "subtracted_local_into_call_argument",
+  "description": "`v -= d; f(h, v);` written as `f(h, v - d);` when v is not read again. The compound assignment makes v's pseudo live into the call and changes which variable heads cse's chain of equal constants (a shared 0.0f), so other locals trade registers. Case: an N64 racing game's car sound function (974 instructions, GCC 2.7.2 KMC -mips3): 775 -> 430 with both calls rewritten.",
+  "families": [
+    "subtracted_local_into_call_argument",
+    "subtracted_local_into_call_argument_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sub.s",
+        "subu",
+        "sub.d"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*-=\\s*(?P<d>@IDENT@);[ \\t]*\\n(?P<head>[ \\t]*@IDENT@\\((?:[^;{}\\n]*,)?\\s*)(?P=v)(?P<tail>\\s*(?:,[^;{}\\n]*)?\\);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "head",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "tail",
+            "word": "{v}"
+          }
+        },
+        {
+          "never_read_after": "v"
+        }
+      ],
+      "replace": "{head}{v} - {d}{tail}"
+    }
+  ],
+  "children": {
+    "all": "subtracted_local_into_call_argument",
+    "each": {
+      "family": "subtracted_local_into_call_argument_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
