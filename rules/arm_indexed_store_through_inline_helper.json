@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "arm_indexed_store_through_inline_helper",
+  "description": "A store at `base + index - K`, both read from members of one record, `*(u16 *)(*(u8 **)(p + 0x14) + *(u16 *)(p + 0xE) - 2) = value;` (an emulated CPU's push), written as a call of a static inline helper that takes the value and adds the index first. The value is then read before the address is built and the `add` has its operands in the target's order; written in line, either order of the sum stays far off. An emulated-CPU jump handler (agbcc_arm -O2): 480 -> 0.",
+  "families": [
+    "arm_indexed_store_through_inline_helper"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 73,
+  "gate": [
+    {
+      "asm_has": [
+        "strh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)\\*\\(u16 \\*\\)\\(\\*\\(u8 \\*\\*\\)\\((?P<p>@IDENT@) \\+ (?P<a>0x[0-9A-Fa-f]+|[0-9]+)\\) \\+ \\*\\(u16 \\*\\)\\((?P=p) \\+ (?P<b>0x[0-9A-Fa-f]+|[0-9]+)\\) - (?P<k>[0-9]+)\\) = (?P<v>[^;{}\\n]+);",
+      "replace": "{lead}__repair_store_indexed((u8 *) {p}, {v});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_store_indexed\\s*\\(u8 \\*",
+    "text": "static inline void __repair_store_indexed(u8 *p, u16 value) {\n    *(u16 *)(*(u16 *)(p + {same:b}) + (u32)*(u8 **)(p + {same:a}) - {same:k}) = value;\n}\n"
+  },
+  "children": {
+    "each": {
+      "family": "arm_indexed_store_through_inline_helper",
+      "max": 4
+    }
+  }
+}
