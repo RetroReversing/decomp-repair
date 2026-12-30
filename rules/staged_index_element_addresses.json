@@ -1,0 +1,261 @@
+{
+  "schema": 1,
+  "id": "staged_index_element_addresses",
+  "description": "Two pointer locals set to elements of one array picked by neighbouring entries of an index array of the same integer type, `p = &g->list[g->cells[i]]; end = &g->list[g->cells[i + 1]];`, staged through the pointers themselves: `p = &g->cells[i]; end = &g->cells[i + 1]; p = &g->list[*p]; end = &g->list[*end];`. Both pointers are locals of the element type, so the same entries are read and the same addresses result. KMC GCC 2.7.2 -O2 then computes both index addresses into the pointers' registers before loading through them. Case: an N64 racing game's list walk, 135 -> 0.",
+  "families": [
+    "staged_index_element_addresses"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?<=[{};]\\n)^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&(?P<b>@IDENT@)->(?P<list>@IDENT@)\\[(?P=b)->(?P<cells>@IDENT@)\\[(?P<i>@IDENT@)\\]\\]\\s*;[ \\t]*\\n[ \\t]*(?P<e>@IDENT@)\\s*=\\s*&(?P=b)->(?P=list)\\[(?P=b)->(?P=cells)\\[(?P=i)\\s*\\+\\s*(?P<k>\\d+)\\]\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "e",
+              "b",
+              "i"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "cells",
+            "type": "s16 (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "list",
+            "type": "s16 (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s16 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "s16 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*s16\\s*\\*[^;()]*\\b{p}\\b[^;()]*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*s16\\s*\\*[^;()]*\\b{e}\\b[^;()]*;"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{b}->{cells}[{i}];\n{lead}{e} = &{b}->{cells}[{i} + {k}];\n{lead}{p} = &{b}->{list}[*{p}];\n{lead}{e} = &{b}->{list}[*{e}];"
+    },
+    {
+      "match": "(?<=[{};]\\n)^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&(?P<b>@IDENT@)->(?P<list>@IDENT@)\\[(?P=b)->(?P<cells>@IDENT@)\\[(?P<i>@IDENT@)\\]\\]\\s*;[ \\t]*\\n[ \\t]*(?P<e>@IDENT@)\\s*=\\s*&(?P=b)->(?P=list)\\[(?P=b)->(?P=cells)\\[(?P=i)\\s*\\+\\s*(?P<k>\\d+)\\]\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "e",
+              "b",
+              "i"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "cells",
+            "type": "u16 (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "list",
+            "type": "u16 (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "u16 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*u16\\s*\\*[^;()]*\\b{p}\\b[^;()]*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*u16\\s*\\*[^;()]*\\b{e}\\b[^;()]*;"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{b}->{cells}[{i}];\n{lead}{e} = &{b}->{cells}[{i} + {k}];\n{lead}{p} = &{b}->{list}[*{p}];\n{lead}{e} = &{b}->{list}[*{e}];"
+    },
+    {
+      "match": "(?<=[{};]\\n)^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&(?P<b>@IDENT@)->(?P<list>@IDENT@)\\[(?P=b)->(?P<cells>@IDENT@)\\[(?P<i>@IDENT@)\\]\\]\\s*;[ \\t]*\\n[ \\t]*(?P<e>@IDENT@)\\s*=\\s*&(?P=b)->(?P=list)\\[(?P=b)->(?P=cells)\\[(?P=i)\\s*\\+\\s*(?P<k>\\d+)\\]\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "e",
+              "b",
+              "i"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "cells",
+            "type": "s32 (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "list",
+            "type": "s32 (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "s32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "s32 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32\\s*\\*[^;()]*\\b{p}\\b[^;()]*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*s32\\s*\\*[^;()]*\\b{e}\\b[^;()]*;"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{b}->{cells}[{i}];\n{lead}{e} = &{b}->{cells}[{i} + {k}];\n{lead}{p} = &{b}->{list}[*{p}];\n{lead}{e} = &{b}->{list}[*{e}];"
+    },
+    {
+      "match": "(?<=[{};]\\n)^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*&(?P<b>@IDENT@)->(?P<list>@IDENT@)\\[(?P=b)->(?P<cells>@IDENT@)\\[(?P<i>@IDENT@)\\]\\]\\s*;[ \\t]*\\n[ \\t]*(?P<e>@IDENT@)\\s*=\\s*&(?P=b)->(?P=list)\\[(?P=b)->(?P=cells)\\[(?P=i)\\s*\\+\\s*(?P<k>\\d+)\\]\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "e",
+              "b",
+              "i"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "e",
+            "from": [
+              "b",
+              "i"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "cells",
+            "type": "u32 (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "b",
+            "member": "list",
+            "type": "u32 (?:\\*|\\[[^\\]]*\\])"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u32 \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "e",
+            "type": "u32 \\*"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*u32\\s*\\*[^;()]*\\b{p}\\b[^;()]*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*u32\\s*\\*[^;()]*\\b{e}\\b[^;()]*;"
+          }
+        }
+      ],
+      "replace": "{lead}{p} = &{b}->{cells}[{i}];\n{lead}{e} = &{b}->{cells}[{i} + {k}];\n{lead}{p} = &{b}->{list}[*{p}];\n{lead}{e} = &{b}->{list}[*{e}];"
+    }
+  ],
+  "children": {
+    "all": "staged_index_element_addresses"
+  }
+}

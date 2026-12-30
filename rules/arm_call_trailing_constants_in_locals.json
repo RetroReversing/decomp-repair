@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "arm_call_trailing_constants_in_locals",
+  "description": "One function called at the end of both arms of an if with two integer literals as its last arguments, `f(.., 0x20AF20FF, 0xFF); } else { f(.., 0xAF2020FF, 0xFF); }`, gets the two constants set in two locals of the function in each arm before the call. A non-negative literal that fits 32 bits has the same value in an unsigned int, so every parameter type receives what it did. KMC GCC 2.7.2 -O2 then holds them in registers the global allocator picks, as the target does, where a literal at the call is loaded straight into the argument slot. Case: an N64 racing game's menu label, 340 -> 0.",
+  "families": [
+    "arm_call_trailing_constants_in_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?<=[{};]\\n)^(?P<lead>[ \\t]*)(?!(?:return|if|while|for|switch|sizeof)\\b)(?P<f>@IDENT@)\\s*\\((?P<a>(?:[^;{}()]|@PARENS@)+?),\\s*(?P<k0>(?:0x[0-9A-Fa-f]{1,8}|[1-9]\\d{0,8}|0))\\s*,\\s*(?P<k1>(?:0x[0-9A-Fa-f]{1,8}|[1-9]\\d{0,8}|0))\\s*\\)\\s*;(?P<mid>\\s*\\}\\s*else\\s*\\{\\n(?:[^{}]*;[ \\t]*\\n)?)(?P<lead2>[ \\t]*)(?P=f)\\s*\\((?P<c>(?:[^;{}()]|@PARENS@)+?),\\s*(?P<k2>(?:0x[0-9A-Fa-f]{1,8}|[1-9]\\d{0,8}|0))\\s*,\\s*(?P<k3>(?:0x[0-9A-Fa-f]{1,8}|[1-9]\\d{0,8}|0))\\s*\\)\\s*;(?=\\s*\\})",
+      "replace": "{lead}{f}_arg_a = {k0};\n{lead}{f}_arg_b = {k1};\n{lead}{f}({a}, {f}_arg_a, {f}_arg_b);{mid}{lead2}{f}_arg_a = {k2};\n{lead2}{f}_arg_b = {k3};\n{lead2}{f}({c}, {f}_arg_a, {f}_arg_b);",
+      "declare": "unsigned int {f}_arg_a, {f}_arg_b;"
+    }
+  ],
+  "children": {
+    "all": "arm_call_trailing_constants_in_locals"
+  }
+}
