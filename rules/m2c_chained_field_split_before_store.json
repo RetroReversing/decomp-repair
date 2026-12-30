@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "m2c_chained_field_split_before_store",
+  "description": "A store statement followed immediately by a chained `M2C_FIELD(M2C_FIELD(base, T1 **, off1), T2 *, off2)` read (`store; v = M2C_FIELD(M2C_FIELD(base, T1 **, off1), T2 *, off2);`) where the target assembly issues the outer `lw` before the store and the inner `lw` after it. Splits the outer load into a `void *` local ahead of the store so the compiler schedules `lw; sw; lw` without moving the store past the inner load. Case: tarzan `func_80241A30_code_80240008_FCDC8` (45 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 925 -> 865 alone, 60 -> 0 with `m2c_nested_ne_return_goto_tail_switch`.",
+  "families": [
+    "m2c_chained_field_split_before_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<store>M2C_FIELD\\([^;\\n]+\\)\\s*=\\s*[^;\\n]+;)[ \\t]*\\n(?P=lead)(?P<lhs>@IDENT@)\\s*=\\s*M2C_FIELD\\((?P<outer>M2C_FIELD\\((?P<base>@IDENT@),\\s*[^,;]+\\*\\*,\\s*(?P<off1>0[xX][0-9A-Fa-f]+|\\d+)\\)),\\s*(?P<t2>[^,;]+),\\s*(?P<off2>0[xX][0-9A-Fa-f]+|\\d+)\\);",
+      "where": [
+        {
+          "asm_matches": "(?i)^lw\\s+(?P<p>\\$\\w+),\\s*(?:0x)?{off1}\\(\\$\\w+\\)\\n(?:sw|sh|sb)\\s+[^\\n]+\\nlw\\s+\\$\\w+,\\s*(?:0x)?{off2}\\((?P=p)\\)$"
+        }
+      ],
+      "declare": "void *__split_ptr_{off1};",
+      "replace": "{lead}__split_ptr_{off1} = {outer};\n{lead}{store}\n{lead}{lhs} = M2C_FIELD(__split_ptr_{off1}, {t2}, {off2});"
+    }
+  ],
+  "children": {
+    "all": "m2c_chained_field_split_before_store"
+  }
+}
