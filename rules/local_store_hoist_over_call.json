@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "local_store_hoist_over_call",
-  "description": "`f(..); G = local;` as `G = local; f(..);`: the target stores a saved local to the global in the call's delay slot. statement_hoist_over_call moves only literal stores. Only where the target stores the global before the call or in its delay slot.",
+  "description": "`f(..); G = local;` as `G = local; f(..);`: the target stores a saved local to the global in the call's delay slot. statement_hoist_over_call moves only literal stores. Only where the target stores the global before the call or in its delay slot. The `jal` is the moved call's own; an overlay's `_program_` suffix on either name is allowed.",
   "families": [
     "local_store_hoist_over_call",
     "local_store_hoist_over_call_one"
@@ -11,11 +11,11 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<call>(?!if\\b|while\\b|for\\b|switch\\b)@IDENT@\\([^;{}]*\\);)[ \\t]*\\n(?P<store>[ \\t]*(?P<g>D_[0-9A-F]{8}|g[A-Z]\\w*) = (?P<v>var_\\w+|temp_\\w+|[a-z]\\w?);)",
+      "match": "^(?P<lead>[ \\t]*)(?P<call>(?!if\\b|while\\b|for\\b|switch\\b)(?P<f>@IDENT@)\\([^;{}]*\\);)[ \\t]*\\n(?P<store>[ \\t]*(?P<g>D_[0-9A-F]{8}|g[A-Z]\\w*) = (?P<v>var_\\w+|temp_\\w+|[a-z]\\w?);)",
       "replace": "{store}\n{lead}{call}",
       "where": [
         {
-          "asm_matches": "^jal [^\\n]+\\ns[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)$|^s[bhw] \\$\\w+, %lo\\({g}\\)\\(\\$\\w+\\)\\n(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?jal "
+          "asm_matches": "^jal {f}(?:_program_\\w+)?\\ns[bhw] \\$\\w+, %lo\\({g}(?:_program_\\w+)?\\)\\(\\$\\w+\\)$|^s[bhw] \\$\\w+, %lo\\({g}(?:_program_\\w+)?\\)\\(\\$\\w+\\)\\n(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?(?:[^j\\n][^\\n]*\\n)?jal {f}(?:_program_\\w+)?$"
         }
       ]
     }

@@ -3299,6 +3299,8 @@ fn same_at_reads_refuses_a_value_that_could_change_before_it_is_read() {
     let slot = with_sites(r#"{"match": "^[ \\t]*(?P<t>sp24) = (?P<e>[^;=\\n]+);[ \\t]*\\n", "replace": "", "where": [{"same_at_reads": {"local": "t", "value": "e"}}], "inline_reads": {"local": "t", "value": "e"}}"#);
     assert!(only_child(&slot, &framed(""), "").is_some());
     assert!(only_child(&slot, &framed("    set(&sp20);"), "").is_none());
+    // an object runs upwards from its address: one taken above the word can't hold it
+    assert!(only_child(&slot, &framed("    set(&sp28);"), "").is_some());
     // the byte itself put through a byte pointer leaves the byte read as it was
     let bytes = |between: &str| format!("void f(u8 *p, u8 *q, s32 *w) {{\n    u8 temp_v0;\n    s32 x;\n\n    temp_v0 = *p;\n{between}\n    x = temp_v0;\n    g(x);\n}}\n");
     assert!(only_child(&rule, &bytes("    *q = temp_v0;"), "").is_some());
@@ -3320,4 +3322,101 @@ fn same_at_reads_refuses_a_value_that_could_change_before_it_is_read() {
     let guarded = |guard: &str| with_site(&format!(r#"{{"where": [{guard}]}}"#));
     assert!(rf::problems(&guarded(r#"{"same_at_reads": {"local": "v", "value": "v"}}"#)).is_empty());
     refused(&guarded(r#"{"same_at_reads": {"local": "v", "value": "nope"}}"#), "\"same_at_reads\" is");
+}
+
+/// Cases of one switch that close and run the same statements to `break;` share the labelled call; anything else keeps the goto.
+#[test]
+fn a_goto_into_another_case_is_copied_only_where_both_go_on_alike() {
+    let id = "goto_label_statement_copied";
+    let base = "void f(void) {\n    switch (s) {\n    case 0:\n        if (a) {\n            g();\n        } else {\nblock_1:\n            h(v);\n        } \n        k(1);\n        break;\n    case 1:\n        if (b) {\n            g();\n        } else {\n            goto block_1;\n        }\n        k(1);\n        break;\n    case 2:\n        if (c) {\n            goto block_1;\n        }\n        k(1);\n        break;\n    }\n}\n";
+    let got = applied(id, base, "");
+    assert!(got[0].1.matches("h(v);").count() == 3 && !got[0].1.contains("goto"), "{got:?}");
+    // the way on differs, another switch holds the goto, or a loop could hold the `break`
+    for bad in [
+        base.replace("goto block_1;\n        }\n        k(1);", "goto block_1;\n        }\n        k(2);"),
+        base.replace("    case 1:\n", "    }\n    switch (t) {\n    case 1:\n"),
+        base.replace("g();", "for (;;) { }"),
+    ] {
+        let got = applied(id, &bad, "");
+        assert!(got.iter().all(|c| c.1.matches("h(v);").count() < 3), "{got:?}");
+    }
+    let other = base.replace("    case 1:\n", "    }\n    switch (t) {\n    case 1:\n");
+    assert!(applied(id, &other, "").is_empty());
+}
+
+/// The store has to stand before the moved call's own `jal`; an overlay's suffix on the names is the same symbol.
+#[test]
+fn a_store_is_hoisted_over_the_call_the_target_names() {
+    let id = "local_store_hoist_over_call";
+    let source = "void f(void) {\n    g();\n    D_80000001 = var_s0;\n}\n";
+    let run = |asm: &str| !applied(id, source, asm).is_empty();
+    assert!(run("lui $v0, %hi(D_80000001_program_800B82B0_0)\njal g_program_800B82B0_0\nsw $s0, %lo(D_80000001_program_800B82B0_0)($v0)\n"));
+    assert!(!run("jal g\nnop\njal k\nsw $s0, %lo(D_80000001)($v0)\n"));
+}
+
+/// A copied local's test is turned past a loop label and in a deeper block, not where a `goto` could skip the copy.
+#[test]
+fn a_copied_local_is_turned_only_where_the_copy_still_holds() {
+    let id = "equality_test_copied_local_original";
+    let base = "void f(s32 n) {\n    s32 e;\n    s32 j;\n\n    if (n > 0) {\n        e = n;\nloop_1:\n        for (j = 0; j != e; j++) {\n            g(j);\n        }\n        goto loop_1;\n    }\n}\n";
+    assert!(applied(id, base, "").iter().any(|c| c.1.contains("n != j")));
+    for bad in [
+        base.replace("    if (n > 0) {", "    if (h()) {\n        goto loop_1;\n    }\n    if (n > 0) {"),
+        base.replace("g(j);", "e = g(j);"),
+        base.replace("g(j);", "g(&n);"),
+        base.replace("loop_1:\n", "    }\n    {\n"),
+    ] {
+        assert!(applied(id, &bad, "").iter().all(|c| !c.1.contains("n != j")), "{bad}");
+    }
+}
+
+/// Earlier blocks of the outer guard may set the default again; anything else they do to the local keeps the return.
+#[test]
+fn a_nested_guard_returns_past_sibling_blocks_that_keep_the_default() {
+    let id = "nested_guard_default_direct_return";
+    let base = "s32 f(s32 a) {\n    s32 v;\n\n    v = 0;\n    if (a) {\n        if (g()) {\n            h();\n        }\n        v = 0;\n        if (a & 2) {\n            k();\n            v = 1;\n        }\n    }\n    return v;\n}\n";
+    assert!(applied(id, base, "").iter().any(|c| c.1.contains("return 1;") && c.1.contains("return 0;")));
+    for bad in [base.replace("h();", "v = 1;"), base.replace("h();", "h(v);"), base.replace("if (a & 2)", "if (v)"), base.replace("if (a & 2) {", "while (a & 2) {")] {
+        assert!(applied(id, &bad, "").iter().all(|c| !c.1.contains("return 1;")), "{bad}");
+    }
+}
+
+/// A `char` array's address stands for itself past a call; a global pointer may be moved by one.
+#[test]
+fn an_array_address_copy_sinks_past_a_call_and_a_global_pointer_copy_does_not() {
+    let id = "pointer_copy_sunk_past_calls_to_loop";
+    let source = |global: &str| format!("extern {global};\nvoid f(s32 n) {{\n    char *__base_d;\n\n    __base_d = D_800;\n    g(__base_d + n);\n    if (n) {{\n        h(__base_d);\n    }}\n}}\n");
+    assert!(applied(id, &source("char D_800[]"), "").iter().any(|c| c.1.contains("g(D_800 + n);")));
+    assert!(applied(id, &source("char *D_800"), "").is_empty());
+}
+
+/// The guard around a pointer's use goes only where no way out of the `switch` leaves the pointer clear.
+#[test]
+fn a_switch_sets_its_default_past_the_use_only_where_every_case_points_somewhere() {
+    let id = "null_init_switch_guard_default_goto";
+    let base = "void f(s32 x) {\n    s32 *p;\n\n    p = 0;\n    switch (x) {\n    case 0:\n        p = &D_1;\n        break;\n    case 1:\n    case 2:\n        p = &D_2[1];\n        break;\n    }\n    if (p != 0) {\n        g(*p);\n    }\n}\n";
+    assert_eq!(applied(id, base, "").len(), 1);
+    for bad in [
+        base.replace("p = &D_1;", "p = q;"),
+        base.replace("p = &D_1;", "if (x) p = &D_1;"),
+        base.replace("    case 1:\n", "    case 3:\n        break;\n    case 1:\n"),
+        base.replace("    case 1:\n", "    case 3:\n        h = 1;\n        break;\n    case 1:\n"),
+        base.replace("p = &D_2[1];\n", "p = &D_2[1];\n        g(1);\n"),
+    ] {
+        assert!(applied(id, &bad, "").is_empty(), "{bad}");
+    }
+}
+
+/// An `f32` parameter converts whatever a call passes it, so every call has to pass zero there.
+#[test]
+fn a_prototype_takes_a_float_only_where_every_call_passes_zero() {
+    let id = "prototype_int_parameter_float_zero_mfc1";
+    let asm = "glabel f\nmtc1 $zero, $f20\nmfc1 $a1, $f20\njal g\nnop\njr $ra\nnop\n";
+    let base = "void g(void *, s32);\nvoid f(void *p) {\n    g(p, 0);\n}\n";
+    assert!(applied(id, base, asm).iter().any(|c| c.1.contains("g(void *, f32);")));
+    for bad in ["g(p, 1);", "g(p, x);", "g(p, 0 + x);"] {
+        assert!(applied(id, &base.replace("g(p, 0);", bad), asm).is_empty(), "{bad}");
+    }
+    assert!(applied(id, &base.replace("g(p, 0);", "g(p, 0);\n    g(p, x);"), asm).is_empty());
+    assert!(applied(id, base, "").is_empty());
 }

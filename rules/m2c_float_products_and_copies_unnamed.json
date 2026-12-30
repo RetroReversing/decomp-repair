@@ -43,7 +43,7 @@
       ]
     },
     {
-      "match": "^[ \\t]*(?P<d>sp[0-9A-F]+) = (?:temp_f\\w+|sp[0-9A-F]+);[ \\t]*\\n",
+      "match": "^[ \\t]*(?P<d>sp[0-9A-F]+) = (?P<e>temp_f\\w+|sp[0-9A-F]+);[ \\t]*\\n",
       "where": [
         {
           "declared_as": {
@@ -55,8 +55,9 @@
           "never_read_after": "d"
         },
         {
-          "body_around": {
-            "lacks": "(?<!&)&[ \\t(]*sp[0-9A-F]+\\b(?![ \\t]*->)"
+          "same_at_reads": {
+            "local": "d",
+            "value": "e"
           }
         },
         {

@@ -2739,10 +2739,16 @@ fn same_at_reads_below(clean: &[char], (top, opening, end): (usize, usize, usize
         reads.push(b);
     }
     let Some(&last) = reads.last() else { return true };
-    // a frame word the target lays beside one whose address is taken is read through that address
-    let frame = re(r"^sp[0-9A-F]+\Z");
-    let framed = re(r"(?<!&)&\s*\(*\s*sp[0-9A-F]+\b(?!\s*->)").search(body, 0).is_some();
-    if framed && frame.match_at(local, 0).is_some() {
+    // a frame word the target lays at or above one whose address is taken is written through that address; a word
+    // below every taken address is in no such object (an object runs upwards from its address)
+    let offset = |name: &[char]| (name.len() > 2 && name[0] == 's' && name[1] == 'p').then(|| u32::from_str_radix(&name[2..].iter().collect::<String>(), 16).ok()).flatten();
+    let taken_address = re(r"(?<!&)&\s*\(*\s*sp[0-9A-F]+\b(?!\s*->)");
+    let lowest = finditer(&taken_address, body, 0, body.len()).into_iter().filter_map(|m| {
+        let found = &body[m[0].unwrap()..m[1].unwrap()];
+        found.iter().position(|&c| c == 's').and_then(|at| offset(&found[at..]))
+    }).min();
+    let framed = |name: &[char]| offset(name).is_some_and(|own| lowest.is_some_and(|at| at <= own));
+    if framed(local) {
         return false;
     }
     if !entered_from_the_top(body, to, last) {
@@ -2764,7 +2770,7 @@ fn same_at_reads_below(clean: &[char], (top, opening, end): (usize, usize, usize
         let kind = own_type(clean, (top, opening, end), &name);
         let taken = super::rx(&[&cs(&format!(r"(?<!&)&\s*\(*\s*{escaped}\b(?!\s*->)"))], 0).search(body, 0).is_some();
         // a global, a local whose address is taken, and an array, which may be passed on
-        if kind.as_deref().is_none_or(|k| k.contains('[')) || taken || framed && frame.match_at(&name, 0).is_some() {
+        if kind.as_deref().is_none_or(|k| k.contains('[')) || taken || framed(&name) {
             memory = true;
         }
         if depth_left > 0 && kind.as_deref().is_some_and(|k| k == "f32" || k == "float") {
