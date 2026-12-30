@@ -2852,9 +2852,9 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
         "void f(void) {\n    if (d) {\n        h();\n    } else if (c) {\n        v = 1;\n    } else {\n        v = 2;\n    }\n    g(3, v);\n}\n",
         "jal g\n",
     );
-    // the factor is read again after the product would have replaced it
+    // both factors are read again after the product would have replaced one
     let mul = "void f(f32 arg0, f32 arg1) {\n    f32 a;\n    f32 b;\n\n    a = x + y;\n    b = arg1 * a;\n    g(b);\n}\n";
-    pair("float_mul_inplace_param", mul, &mul.replace("g(b);", "g(b, arg1);"), "mul.s $f0, $f2, $f4\n");
+    pair("float_mul_inplace_param", mul, &mul.replace("g(b);", "g(b, arg1, a);"), "mul.s $f0, $f2, $f4\n");
     // the store follows the call in the target
     let store = "void f(void) {\n    g();\n    D_80000001 = var_s0;\n}\n";
     let id = "local_store_hoist_over_call";
