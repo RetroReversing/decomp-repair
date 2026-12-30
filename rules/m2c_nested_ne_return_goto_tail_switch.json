@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "m2c_nested_ne_return_goto_tail_switch",
+  "description": "m2c's two-case `!=` ladder with an early `return;` and a goto-merged constant assignment (`if (v != A) { if (v != B) { return; } bb1; t = K2; bb2; goto L; } ab1; t = K1; ab2; L: dst = t;`), rewritten as `switch (v) { case A: ab1; ab2; dst = K1; break; case B: bb1; bb2; dst = K2; break; }` with the merged constant folded directly into `dst` and the unused temporary `t` dropped. Folding `t` matters under KMC GCC 2.7.2 -O2: keeping `t = K; ... dst = t;` allocates an extra pseudo-register and breaks delay-slot scheduling (470 vs 0 on tarzan `func_80241A30_code_80240008_FCDC8`). Case: tarzan `func_80241A30_code_80240008_FCDC8` (45 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 925 -> 60 alone, 865 -> 0 with `m2c_chained_field_split_before_store`.",
+  "families": [
+    "m2c_nested_ne_return_goto_tail_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 91,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<v>@IDENT@)\\s*!=\\s*(?P<a>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n(?P<l2>[ \\t]+)if\\s*\\(\\s*(?P=v)\\s*!=\\s*(?P<b>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]+return;[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P<bb1>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b)[\\s\\S])*)^(?P=l2)(?P<t>@IDENT@)\\s*=\\s*(?P<k2>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<bb2>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b)[\\s\\S])*)^(?P=l2)goto[ \\t]+(?P<lbl>@IDENT@)\\s*;[ \\t]*\\n(?P=lead)\\}[ \\t]*\\n(?P<ab1>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b)[\\s\\S])*)^(?P=lead)(?P=t)\\s*=\\s*(?P<k1>-?(?:0[xX][0-9A-Fa-f]+|\\d+))\\s*;[ \\t]*\\n(?P<ab2>(?:(?!\\b(?:break|continue|case|default|goto|return|switch)\\b|^(?P=lbl):)[\\s\\S])*)^(?P=lbl)\\s*:(?!:)[ \\t]*\\n(?P=lead)(?P<dst>[^;\\n=]+?)\\s*=\\s*(?P=t)\\s*;(?![\\s\\S]*\\bgoto[ \\t]+(?P=lbl)\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^beqz?\\s+(?P<r>\\$\\w+),\\s*[^\\n]+\\n(?:[^\\n]+\\n)?(?:addiu\\s+(?P<k>\\$\\w+),\\s*\\$zero,\\s*[^\\n]+\\n)?beqz?\\s+(?P=r),\\s*[^\\n]+\\n[^\\n]+\\n(?:b|j)\\s+"
+        }
+      ],
+      "drop_unused": [
+        "t"
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {a}:\n{ab1}{ab2}{lead}{dst} = {k1};\n{l2}break;\n{lead}case {b}:\n{bb1}{bb2}{lead}{dst} = {k2};\n{l2}break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_nested_ne_return_goto_tail_switch"
+  }
+}
