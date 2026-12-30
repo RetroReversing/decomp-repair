@@ -793,3 +793,23 @@ fn an_elements_address_is_taken_before_the_test_of_its_array() {
     // the index is added after the branch: nothing
     assert!(run(ELEMENT_TEST, &ELEMENT_ASM.replace("addu       $a0, $v1, $v0", "nop")).is_empty());
 }
+
+#[test]
+fn a_sign_mask_clamp_takes_a_narrow_local_only_of_its_sources_type() {
+    let run = |src: &str| registry::run("rule:clamp_signed_bitmask_to_if", &Context::new(src, "h")).expect("the rule runs");
+    let body = |ty: &str, from: &str| format!("s32 h({from} x) {{\n    {ty} t;\n    t = x & ((s32) ~x >> 0x1F);\n    return t;\n}}\n");
+    for (to, from) in [("s32", "s32"), ("s32", "s16"), ("int", "u32"), ("s16", "s16"), ("s8", "s8")] {
+        let out = run(&body(to, from));
+        assert_eq!(out.len(), 1, "{to} from {from}: {out:?}");
+        assert!(out[0].1.contains("t = x; if (t < 0) { t = 0; }"), "{out:?}");
+    }
+    // cut or never below zero: no child
+    for (to, from) in [("s16", "s32"), ("s8", "s16"), ("u16", "u16"), ("u32", "s32"), ("s16", "u16"), ("Id", "Id")] {
+        assert!(run(&body(to, from)).is_empty(), "{to} from {from}");
+    }
+    // one statement becomes two, so it has to stand in a block; and a member is not the local of its name
+    let ok = body("s32", "s32");
+    for head in ["if (x) t = x", "if (x) {} else t = x", "p->t = x"] {
+        assert!(run(&ok.replace("t = x", head)).is_empty(), "{head}");
+    }
+}
