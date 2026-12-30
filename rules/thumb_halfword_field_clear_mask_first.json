@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "thumb_halfword_field_clear_mask_first",
-  "description": "Bits of a halfword field cleared with a negative mask, m2c's `M2C_FIELD(p, u16 *, 0x94) = (u16) (-0xF1 & M2C_FIELD(p, u16 *, 0x94));`, when the target builds the whole negated word and leaves the result in its register (`adds r3, #0x94; ldrh r1, [r3]; movs r2, #0xF1; rsbs r2, r2, #0; ands r2, r1; strh r2, [r3]`): the field's address in a pointer, then the mask in a word local that takes the result, `{ u16 *at_ = &F; s32 mask_ = -0xF1; mask_ &= *at_; *at_ = mask_; }`. Written in one statement GCC narrows the mask to the halfword and loads 0xFF0F from the pool; without the pointer the mask is allocated before the address and the two exchange registers. One-bit byte bit-fields are thumb_bit_field_clear_mask_first's. The same where the pool holds the whole word, `0xFFFFE07F & F` with `.4byte 0xFFFFE07F`: GCC narrows the one-statement form to 0xE07F, so the halfword is read into a word local and the mask takes the result (three GBA functions, agbcc -O2: 200 -> 0 after thumb_scaled_record_address_as_extern_element). Case: a 94-instruction list-cursor handler of a GBA cartridge (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks): 520 -> 0 after thumb_call_result_field_address_before_call.",
+  "description": "Bits of a halfword field cleared with a negative mask, m2c's `M2C_FIELD(p, u16 *, 0x94) = (u16) (-0xF1 & M2C_FIELD(p, u16 *, 0x94));`, when the target builds the whole negated word and leaves the result in its register (`adds r3, #0x94; ldrh r1, [r3]; movs r2, #0xF1; rsbs r2, r2, #0; ands r2, r1; strh r2, [r3]`): the field's address in a pointer, then the mask in a word local that takes the result, `{ u16 *at_ = &F; s32 mask_ = -0xF1; mask_ &= *at_; *at_ = mask_; }`. Written in one statement GCC narrows the mask to the halfword and loads 0xFF0F from the pool; without the pointer the mask is allocated before the address and the two exchange registers. One-bit byte bit-fields are thumb_bit_field_clear_mask_first's. The same where the pool holds the whole word, `0xFFFFE07F & F` with `.4byte 0xFFFFE07F`: GCC narrows the one-statement form to 0xE07F, so the halfword is read into a word local and the mask takes the result (three GBA functions, agbcc -O2: 200 -> 0 after thumb_scaled_record_address_as_extern_element). Case: a 94-instruction list-cursor handler of a GBA cartridge (camelot-gcc, GCC 2.96, -O2 -mthumb -mthumb-interwork -freorder-blocks): 520 -> 0 after thumb_call_result_field_address_before_call. And where the halfword and the mask are already two locals, `f = *(u16 *) at; m = 0xFFFFE07F; *(u16 *) at = (u16) (m & f);`, the mask takes the result: `m &= f; *(u16 *) at = m;` (two 24- and 36-instruction GBA timers, agbcc -O2: 10 -> 0).",
   "families": [
     "thumb_halfword_field_clear_mask_first",
     "thumb_halfword_field_clear_mask_first_one"
@@ -35,6 +35,27 @@
         }
       ],
       "replace": "{lead}{ s32 field_ = {lv}; s32 mask_ = 0x{w}; mask_ &= field_; {lv} = mask_; }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<f>@IDENT@)[ \\t]*=[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P<at>@PARENS@)[ \\t]*;\\n[ \\t]*(?P<m>@IDENT@)[ \\t]*=[ \\t]*0x(?P<w>FFFF[0-9A-F]{4})[ \\t]*;\\n[ \\t]*\\*[ \\t]*\\([ \\t]*u16[ \\t]*\\*[ \\t]*\\)[ \\t]*(?P=at)[ \\t]*=[ \\t]*(?:\\([ \\t]*u16[ \\t]*\\)[ \\t]*)?\\([ \\t]*(?:(?P=m)[ \\t]*&[ \\t]*(?P=f)|(?P=f)[ \\t]*&[ \\t]*(?P=m))[ \\t]*\\)[ \\t]*;(?P<rest>[\\s\\S]*)$",
+      "where": [
+        {
+          "asm_matches": "^\\S*\\s*\\.4byte 0x{w}$"
+        },
+        {
+          "declared_type": {
+            "group": "m",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{m}"
+          }
+        }
+      ],
+      "replace": "{lead}{f} = *(u16 *) {at};\n{lead}{m} = 0x{w};\n{lead}{m} &= {f};\n{lead}*(u16 *) {at} = {m};{rest}"
     }
   ],
   "children": {

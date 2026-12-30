@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "thumb_offset_variable_reused_for_reloaded_pointer",
+  "description": "An interpreter handler that pushes a halfword on a byte stack, calls through, and pops it: `off = *(u16 *)(p + K); *(s16 *)((u8 *)(base + off) - 2) = v; *(u16 *)(p + K) -= 2; f(ctx[0]); q = ctx[0]; ..q..`, with the offset's variable reused for the reloaded pointer (`off = (u32) ctx[0]; .. off ..`) and the address summed `off + base`. A variable with two lives goes to agbcc's global allocator, so the base keeps r0 and takes the sum (`adds r0, r1, r0`), where ours adds `adds r0, r0, r1`. Case: three 38-instruction GBA e-Reader script handlers (agbcc -mthumb-interwork -O1): 5 -> 0.",
+  "families": [
+    "thumb_offset_variable_reused_for_reloaded_pointer"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "adds"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<off>@IDENT@) = \\*\\(u16 \\*\\)\\((?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);\\n[ \\t]*\\*\\(s16 \\*\\)\\((?:\\(u8 \\*\\))?\\((?P<base>@IDENT@) \\+ (?P=off)\\) - 2\\) = (?P<val>[^;\\n]+);\\n(?P<mid>[ \\t]*\\*\\(u16 \\*\\)\\((?P=p) \\+ (?P=k)\\) -= 2;\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<ctx>@IDENT@)\\[0\\]\\);\\n)[ \\t]*(?P<q>@IDENT@) = (?P=ctx)\\[0\\];\\n[ \\t]*(?P<v>@IDENT@) = \\*\\(u16 \\*\\)\\((?P=q) \\+ (?P=k)\\) \\+ 2;\\n[ \\t]*\\*\\(u16 \\*\\)\\((?P=q) \\+ (?P=k)\\) = (?P=v);\\n(?P<tail>[ \\t]*return (?P=v);)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{off} = *(u16 *)({p} + {k});\n{lead}*(s16 *)((u8 *)((u32){off} + (u32){base}) - 2) = {val};\n{mid}{lead}{off} = (u32){ctx}[0];\n{lead}{v} = *(u16 *)({off} + {k}) + 2;\n{lead}*(u16 *)({off} + {k}) = {v};\n{tail}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<off>@IDENT@) = \\*\\(u16 \\*\\)\\((?P<p>@IDENT@) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+)\\);\\n[ \\t]*\\*\\(s16 \\*\\)\\((?:\\(u8 \\*\\))?\\((?P<base>@IDENT@) \\+ (?P=off)\\) - 2\\) = (?P<val>[^;\\n]+);\\n(?P<mid>[ \\t]*\\*\\(u16 \\*\\)\\((?P=p) \\+ (?P=k)\\) -= 2;\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<ctx>@IDENT@)\\[0\\]\\);\\n)[ \\t]*(?P<q>@IDENT@) = (?P=ctx)\\[0\\];\\n[ \\t]*\\*\\(u16 \\*\\)\\((?P=q) \\+ (?P=k)\\) \\+= 2;\\n(?P<tail>[ \\t]*return [^;\\n]*(?<![\\w.>])(?P=ctx)\\[0\\][^;\\n]*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "off",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{off} = *(u16 *)({p} + {k});\n{lead}*(s16 *)((u8 *)((u32){off} + (u32){base}) - 2) = {val};\n{mid}{lead}{off} = (u32){ctx}[0];\n{lead}*(u16 *)({off} + {k}) += 2;\n{tail}"
+    }
+  ],
+  "children": {
+    "all": "thumb_offset_variable_reused_for_reloaded_pointer"
+  }
+}

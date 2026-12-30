@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "arm_ternary_local_returned_as_two_returns",
+  "description": "A conditional value assigned back to the local that is returned next, `v = (c) ? a : v; return v;`, written as two returns, `if (c) return a; else return v;`. agbcc_arm -O2 gives the expression a register of its own where it is stored back (`mvneq r3, r0; andeq r0, r3, #0xff`), while the two returns work on the value in place (`mvneq r0, r0; andeq r0, r0, #0xff`). Case: a 14-instruction GBA e-Reader ARM leaf (agbcc_arm -mthumb-interwork -O2): 10 -> 0.",
+  "families": [
+    "arm_ternary_local_returned_as_two_returns"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<c>@PARENS@)[ \\t]*\\?[ \\t]*(?P<a>[^;{}?:\\n]+?)[ \\t]*:[ \\t]*(?P=v)[ \\t]*;\\s*return[ \\t]+(?P=v)[ \\t]*;",
+      "replace": "{lead}if (!{c}) return {v};\n{lead}else return {a};"
+    }
+  ],
+  "children": {
+    "all": "arm_ternary_local_returned_as_two_returns"
+  }
+}
