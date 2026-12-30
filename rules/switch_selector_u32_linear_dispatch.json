@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "switch_selector_u32_linear_dispatch",
+  "description": "Casts an existing switch selector `switch ((s32)expr)` or `switch (expr)` to `switch ((u32)expr)` when the MIPS target asm emits a linear three-case compare dispatch (`beql? $r, $k; <slot>; beqz $r; <slot>; beql? $r, $k2`) without a signed `slti` split. On KMC GCC 2.7.2 `-O2`, a signed 3-case switch over `{0, 1, 2}` emits a signed compare tree with `slti $v0, $v1, 2` and `beql $v0, $zero`, whereas an unsigned `(u32)` selector emits the linear `beql`/`beqz`/`beq` sequence directly. Extends the unsigned-switch idea of `switch_cast_unsigned_for_sltiu` to linear 0/1/2 dispatch where no `sltiu` appears in the target asm. Seen on `tarzan` `func_802428F0_code_80240008_FCDC8` (71 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `640 -> 0` (exact match, single-line edit from `best.c`).",
+  "families": [
+    "switch_selector_u32_linear_dispatch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 92,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "beqz"
+          ]
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)switch\\s*\\(\\s*(?:\\(\\s*s32\\s*\\)\\s*)?(?!\\(\\s*u(?:8|16|32|64)\\s*\\))(?P<expr>[^\\n;]+?)\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "asm_matches": "beql?\\s+(?P<r>\\$\\w+),\\s*\\$\\w+,\\s*\\S+\\n[^\\n]+\\nbeqz\\s+(?P=r),\\s*\\S+\\n[^\\n]+\\nbeql?\\s+(?P=r),\\s*\\$\\w+,\\s*\\S+"
+        }
+      ],
+      "replace": "{lead}switch ((u32){expr}) {"
+    }
+  ],
+  "children": {
+    "all": "switch_selector_u32_linear_dispatch"
+  }
+}
