@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "shared_member_sum_factor_local",
+  "description": "One sum of two float members of a record pointer multiplying two neighbouring float statements, `a = (dot1) * (p->m + p->n) / p->c; b = (dot2) * (p->m + p->n) / p->d;`, set in a local before the first: the two results are float locals and nothing between the two uses can change the members, so the same value is used. KMC GCC 2.7.2 -O2 already shares the sum, but loads and adds it after the first other factor; named first, the order and registers are the target's. Case: an N64 racing game's camera function, 595 -> 0.",
+  "families": [
+    "shared_member_sum_factor_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "match": "(?<=[{};]\\n)^(?P<lead>[ \\t]*)(?P<x>@IDENT@)\\s*=\\s*(?P<lx>\\((?:[^()=;{}\\n]|->)+\\))\\s*\\*\\s*\\((?P<p>@IDENT@)->(?P<m>@IDENT@)\\s*\\+\\s*(?P=p)->(?P<n>@IDENT@)\\)(?P<rx>\\s*(?:/\\s*(?P<dx>(?:[^=;{}()\\n]|->)+?))?;[ \\t]*\\n)[ \\t]*(?P<y>@IDENT@)\\s*=\\s*(?P<ly>\\((?:[^()=;{}\\n]|->)+\\))\\s*\\*\\s*\\((?P=p)->(?P=m)\\s*\\+\\s*(?P=p)->(?P=n)\\)(?P<ry>\\s*(?:/\\s*(?P<dy>(?:[^=;{}()\\n]|->)+?))?;)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "f32|float"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "f32|float"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?P<ty>f32|float)"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "n",
+            "type": "f32|float"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:f32|float)\\s[^;()]*\\b{x}\\b[^;()]*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "^[ \\t]*(?:f32|float)\\s[^;()]*\\b{y}\\b[^;()]*;"
+          }
+        }
+      ],
+      "replace": "{lead}sum_{p}_{m}_{n} = {p}->{m} + {p}->{n};\n{lead}{x} = {lx} * sum_{p}_{m}_{n}{rx}{lead}{y} = {ly} * sum_{p}_{m}_{n}{ry}",
+      "declare": "{type_of:ty} sum_{p}_{m}_{n};"
+    }
+  ],
+  "children": {
+    "all": "shared_member_sum_factor_local"
+  }
+}
