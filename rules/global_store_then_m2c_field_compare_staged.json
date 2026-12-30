@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "global_store_then_m2c_field_compare_staged",
+  "description": "A global constant store immediately before an `M2C_FIELD` word comparison (`G = K; if (M2C_FIELD(P, s32 *, OFF) OP C) {` or the staged `t = M2C_FIELD(...); G = K; if (t OP C) {`) where the target loads `OFF($reg)` before storing `%lo(G)`. Wrapping the load and store in a GNU C statement expression (`if (({ s32 _dd_val = M2C_FIELD(P, s32 *, OFF); G = K; _dd_val; }) OP C) {`) keeps the load ahead of the store and avoids pinning the loaded value to a reused user-variable register (`$v1` vs `$v0` in GCC 2.7.2 local-alloc). Case: an N64 spark-spawner enemy updater (308 instructions, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 20 -> 0 alone (and 170 -> 0 together with m2c_switch_goto_else_tail_unwrap).",
+  "families": [
+    "global_store_then_m2c_field_compare_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<g>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+);\\s*\\n[ \\t]*if\\s*\\(\\s*M2C_FIELD\\((?P<p>@IDENT@),\\s*(?P<ty>s32|u32)\\s*\\*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\)\\s*(?P<op>>=|<=|==|!=|>|<)\\s*(?P<c>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, {off}\\(\\$\\w+\\)\\n(?:(?!:|\\njal|\\nb|\\nj)[\\s\\S])*?\\nsw \\$\\w+, %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}if (({ {ty} _dd_val = M2C_FIELD({p}, {ty} *, {off}); {g} = {k}; _dd_val; }) {op} {c}) {"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<t>@IDENT@)\\s*=\\s*M2C_FIELD\\((?P<p>@IDENT@),\\s*(?P<ty>s32|u32)\\s*\\*,\\s*(?P<off>0x[0-9A-Fa-f]+|\\d+)\\);\\s*\\n[ \\t]*(?P<g>@IDENT@)\\s*=\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+);\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=t)\\s*(?P<op>>=|<=|==|!=|>|<)\\s*(?P<c>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*\\{",
+      "where": [
+        {
+          "asm_matches": "^lw \\$\\w+, {off}\\(\\$\\w+\\)\\n(?:(?!:|\\njal|\\nb|\\nj)[\\s\\S])*?\\nsw \\$\\w+, %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}if (({ {ty} _dd_val = M2C_FIELD({p}, {ty} *, {off}); {g} = {k}; _dd_val; }) {op} {c}) {"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "global_store_then_m2c_field_compare_staged"
+    }
+  }
+}
