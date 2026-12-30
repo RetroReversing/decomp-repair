@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "thumb_literal_address_as_shifted_base_member",
+  "description": "A literal work-RAM address, `*(s32 *)0x0202FE6C` (or `(void *)0x0202FE6C`), where the target builds it: `ldr r1, =0x0202FD2C; movs r2, #0xA0; lsls r2, r2, #1; adds r1, r1, r2`. agbcc and old_agbcc fold an integer address, a subscript of a byte symbol and a symbol plus a constant into one pool word; a member at that offset of a record viewed at the base symbol keeps the offset apart: `((struct { u8 before[0x140]; s32 member; } *)&D_0202FD2C)->member`. The second pair of sites takes the second offset built from one `ldr` of the base. The third pair takes a second address the target derives from the first by `subs`. Every site of the function goes in one child. Case: four GBA functions of 34 to 40 instructions (old_agbcc / agbcc -mthumb-interwork -O2), 1335, 780, 770 and 770 -> 0 by this alone, and drafts of the same game up to 546 instructions lower.",
+  "families": [
+    "thumb_literal_address_as_shifted_base_member"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 103,
+  "gate": [
+    {
+      "asm_has": [
+        "lsls"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<t>(?:(?:volatile|const)[ \\t]+)?(?:(?:unsigned|signed|struct)[ \\t]+)?@IDENT@(?:[ \\t]*\\*)?(?:[ \\t]*\\*)?)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6})(?![0-9A-Fa-f])",
+      "where": [
+        {
+          "asm_matches": "^(?:\\w+: )?ldr (?P<r>r\\d), \\S+ @ =0x(?P<b>0[23][0-9A-Fa-f]{6})$[\\s\\S]*?^movs (?P<m>r\\d), #(?P<k>(?:0x)?[0-9A-Fa-f]+)$\\nlsls (?P=m), (?P=m), #(?P<s>(?:0x)?[0-9A-Fa-f]+)$",
+          "holds": "hex(a) == hex(b) + (k << s)"
+        }
+      ],
+      "declare_above": "extern u8 D_{asm:b}[];",
+      "replace": "(((struct { u8 before[0x{=hex(a) - hex(b):X}]; {t} member; } *)&D_{asm:b})->member)"
+    },
+    {
+      "match": "\\([ \\t]*(?P<t>(?:(?:volatile|const)[ \\t]+)?(?:(?:unsigned|signed|struct)[ \\t]+)?@IDENT@[ \\t]*\\*(?:[ \\t]*\\*)?)[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6})(?![0-9A-Fa-f])",
+      "where": [
+        {
+          "asm_matches": "^(?:\\w+: )?ldr (?P<r>r\\d), \\S+ @ =0x(?P<b>0[23][0-9A-Fa-f]{6})$[\\s\\S]*?^movs (?P<m>r\\d), #(?P<k>(?:0x)?[0-9A-Fa-f]+)$\\nlsls (?P=m), (?P=m), #(?P<s>(?:0x)?[0-9A-Fa-f]+)$",
+          "holds": "hex(a) == hex(b) + (k << s)"
+        }
+      ],
+      "declare_above": "extern u8 D_{asm:b}[];",
+      "replace": "(({t})&((struct { u8 before[0x{=hex(a) - hex(b):X}]; u8 member; } *)&D_{asm:b})->member)"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<t>(?:(?:volatile|const)[ \\t]+)?(?:(?:unsigned|signed|struct)[ \\t]+)?@IDENT@(?:[ \\t]*\\*)?(?:[ \\t]*\\*)?)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6})(?![0-9A-Fa-f])",
+      "where": [
+        {
+          "asm_matches": "^(?:\\w+: )?ldr (?P<r>r\\d), \\S+ @ =0x(?P<b>0[23][0-9A-Fa-f]{6})$[\\s\\S]*?^movs (?P<n>r\\d), #(?:0x)?[0-9A-Fa-f]+$\\nlsls (?P=n), (?P=n), #(?:0x)?[0-9A-Fa-f]+$[\\s\\S]*?^movs (?P<m>r\\d), #(?P<k>(?:0x)?[0-9A-Fa-f]+)$\\nlsls (?P=m), (?P=m), #(?P<s>(?:0x)?[0-9A-Fa-f]+)$",
+          "holds": "hex(a) == hex(b) + (k << s)"
+        }
+      ],
+      "declare_above": "extern u8 D_{asm:b}[];",
+      "replace": "(((struct { u8 before[0x{=hex(a) - hex(b):X}]; {t} member; } *)&D_{asm:b})->member)"
+    },
+    {
+      "match": "\\([ \\t]*(?P<t>(?:(?:volatile|const)[ \\t]+)?(?:(?:unsigned|signed|struct)[ \\t]+)?@IDENT@[ \\t]*\\*(?:[ \\t]*\\*)?)[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6})(?![0-9A-Fa-f])",
+      "where": [
+        {
+          "asm_matches": "^(?:\\w+: )?ldr (?P<r>r\\d), \\S+ @ =0x(?P<b>0[23][0-9A-Fa-f]{6})$[\\s\\S]*?^movs (?P<n>r\\d), #(?:0x)?[0-9A-Fa-f]+$\\nlsls (?P=n), (?P=n), #(?:0x)?[0-9A-Fa-f]+$[\\s\\S]*?^movs (?P<m>r\\d), #(?P<k>(?:0x)?[0-9A-Fa-f]+)$\\nlsls (?P=m), (?P=m), #(?P<s>(?:0x)?[0-9A-Fa-f]+)$",
+          "holds": "hex(a) == hex(b) + (k << s)"
+        }
+      ],
+      "declare_above": "extern u8 D_{asm:b}[];",
+      "replace": "(({t})&((struct { u8 before[0x{=hex(a) - hex(b):X}]; u8 member; } *)&D_{asm:b})->member)"
+    },
+    {
+      "match": "\\*[ \\t]*\\([ \\t]*(?P<t>(?:(?:volatile|const)[ \\t]+)?(?:(?:unsigned|signed|struct)[ \\t]+)?@IDENT@(?:[ \\t]*\\*)?(?:[ \\t]*\\*)?)[ \\t]*\\*[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6})(?![0-9A-Fa-f])",
+      "where": [
+        {
+          "asm_matches": "^(?:\\w+: )?ldr (?P<r>r\\d), \\S+ @ =0x(?P<b>0[23][0-9A-Fa-f]{6})$[\\s\\S]*?^movs (?P<m>r\\d), #(?P<k>(?:0x)?[0-9A-Fa-f]+)$\\nlsls (?P=m), (?P=m), #(?P<s>(?:0x)?[0-9A-Fa-f]+)$[\\s\\S]*?^subs (?P=m), #(?P<d>(?:0x)?[0-9A-Fa-f]+)$",
+          "holds": "hex(a) == hex(b) + (k << s) - d"
+        }
+      ],
+      "declare_above": "extern u8 D_{asm:b}[];",
+      "replace": "(((struct { u8 before[0x{=hex(a) - hex(b):X}]; {t} member; } *)&D_{asm:b})->member)"
+    },
+    {
+      "match": "\\([ \\t]*(?P<t>(?:(?:volatile|const)[ \\t]+)?(?:(?:unsigned|signed|struct)[ \\t]+)?@IDENT@[ \\t]*\\*(?:[ \\t]*\\*)?)[ \\t]*\\)[ \\t]*0x(?P<a>0[23][0-9A-Fa-f]{6})(?![0-9A-Fa-f])",
+      "where": [
+        {
+          "asm_matches": "^(?:\\w+: )?ldr (?P<r>r\\d), \\S+ @ =0x(?P<b>0[23][0-9A-Fa-f]{6})$[\\s\\S]*?^movs (?P<m>r\\d), #(?P<k>(?:0x)?[0-9A-Fa-f]+)$\\nlsls (?P=m), (?P=m), #(?P<s>(?:0x)?[0-9A-Fa-f]+)$[\\s\\S]*?^subs (?P=m), #(?P<d>(?:0x)?[0-9A-Fa-f]+)$",
+          "holds": "hex(a) == hex(b) + (k << s) - d"
+        }
+      ],
+      "declare_above": "extern u8 D_{asm:b}[];",
+      "replace": "(({t})&((struct { u8 before[0x{=hex(a) - hex(b):X}]; u8 member; } *)&D_{asm:b})->member)"
+    }
+  ],
+  "children": {
+    "all": "thumb_literal_address_as_shifted_base_member"
+  }
+}
