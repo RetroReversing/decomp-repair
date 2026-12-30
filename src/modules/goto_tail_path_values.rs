@@ -1488,7 +1488,8 @@ fn sink_one(source: &[char], body: &Body, g: usize) -> Option<Text> {
                 let arms = &tree.nodes[x].children;
                 let holds = |a: usize| tree.nodes[a].start <= tree.nodes[g].start && tree.nodes[g].end <= tree.nodes[a].end;
                 let at = arms.iter().position(|&a| holds(a))?;
-                if falls(tree, arms[at]) {
+                // a block's own local of a moved statement's name would be read there in its place
+                if falls(tree, arms[at]) || rest.iter().any(|&s| words(&tree.text(s)).iter().any(|w| body.nested.contains(w))) {
                     return None;
                 }
                 let line = |at: usize| source[..at].iter().rposition(|&c| c == '\n').map(|p| p + 1).unwrap_or(0);

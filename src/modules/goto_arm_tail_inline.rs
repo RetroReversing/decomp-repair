@@ -113,6 +113,26 @@ fn labels(clean: &[char], part: &View) -> Vec<Vec<Option<usize>>> {
     finditer(&label_re(), clean, part.opening + 1, part.end)
 }
 
+/// `statements` as they stand at the `goto` at `start`, in braces where the `goto` is the whole body of an `if`, `else` or
+/// loop: unbraced, only the first of them would be governed by it (`if (c) goto L;` must not become `if (c) g(); break;`).
+fn placed(clean: &[char], part: &View, start: usize, statements: &[char]) -> Text {
+    let mut copy = statements.to_vec();
+    if !matches!(super::pattern_repairs::rstrip(slice(clean, part.opening, start)).last(), Some('{' | '}' | ';' | ':')) {
+        copy.insert(0, ' ');
+        copy.insert(0, '{');
+        copy.extend([' ', '}']);
+    }
+    copy
+}
+
+/// Whether the `return` or `break` that ends the tail `clean[at..end]` is a statement of its own. `if (c) return;` ends the
+/// tail for one path only, and the other runs what follows it, which the copy would leave behind.
+fn leaves_always(clean: &[char], at: usize, end: usize) -> bool {
+    let run = slice(clean, at, end);
+    let Some(leave) = finditer(&re(r"\b(?:return|break)\b"), run, 0, run.len()).last().and_then(|m| m[0]) else { return false };
+    matches!(super::pattern_repairs::rstrip(slice(run, 0, leave)).last(), None | Some(';' | ':' | '{' | '}'))
+}
+
 fn is_keyword(t: &[char]) -> bool {
     string(t) == "default" || string(t) == "case"
 }
@@ -151,7 +171,7 @@ fn falls_into_exit(source: &[char], clean: &[char], part: &View) -> Option<Text>
         for g in &gotos {
             let (start, end) = (part.opening + g[0].unwrap(), part.opening + g[1].unwrap());
             if switch_opener(clean, part, start) == Some(opener) && next_re.match_at(clean, end).is_some() {
-                edits.push((start, end, statements.clone()));
+                edits.push((start, end, placed(clean, part, start, &statements)));
                 replaced += 1;
             }
         }
@@ -177,7 +197,7 @@ fn arm_level(source: &[char], clean: &[char], part: &View) -> Option<Text> {
         }
         let Some(run) = run_re.match_at(clean, le) else { continue };
         let run_end = run[1].unwrap();
-        if bad.search(slice(clean, le, run_end), 0).is_some() {
+        if bad.search(slice(clean, le, run_end), 0).is_some() || !leaves_always(clean, le, run_end) {
             continue;
         }
         let before = slice(clean, part.opening, ls);
@@ -210,7 +230,8 @@ fn arm_level(source: &[char], clean: &[char], part: &View) -> Option<Text> {
         for g in &gotos {
             let at = part.opening + g[1].unwrap();
             if next_re.match_at(clean, at).is_some() && break_target(clean, part, part.opening + g[0].unwrap()) == Some(opener) {
-                edits.push((part.opening + g[0].unwrap(), at, statements.clone()));
+                let start = part.opening + g[0].unwrap();
+                edits.push((start, at, placed(clean, part, start, &statements)));
                 replaced += 1;
             }
         }
@@ -239,7 +260,7 @@ fn return_level(source: &[char], clean: &[char], part: &View) -> Option<Text> {
         let Some(run) = run_re.match_at(clean, le) else { continue };
         let run_end = run[1].unwrap();
         let text = slice(clean, le, run_end);
-        if bad.search(text, 0).is_some() {
+        if bad.search(text, 0).is_some() || !leaves_always(clean, le, run_end) {
             continue;
         }
         // a block's own local of the same name would be read in place of the one the tail reads
@@ -250,14 +271,7 @@ fn return_level(source: &[char], clean: &[char], part: &View) -> Option<Text> {
         let statements = super::csource::strip(slice(source, le, run_end)).to_vec();
         for g in finditer(&goto_named(&string(&escape(name))), region, 0, region.len()) {
             let (start, end) = (part.opening + g[0].unwrap(), part.opening + g[1].unwrap());
-            let before = super::pattern_repairs::rstrip(slice(clean, part.opening, start));
-            let mut copy = statements.clone();
-            if !matches!(before.last(), Some('{' | '}' | ';' | ':')) {
-                copy.insert(0, ' ');
-                copy.insert(0, '{');
-                copy.extend([' ', '}']);
-            }
-            edits.push((start, end, copy));
+            edits.push((start, end, placed(clean, part, start, &statements)));
         }
         edits.push((ls, le, vec![' ']));
     }
@@ -319,7 +333,7 @@ fn single_variants(source: &[char], name: &[char]) -> Result<Vec<(String, Text)>
         if !only_exit_follows(clean, end, part.end)? {
             continue;
         }
-        edits.push((hs, he, statements.clone()));
+        edits.push((hs, he, placed(clean, &part, hs, statements)));
         match gone.iter_mut().find(|(k, _)| *k == l) {
             Some(slot) => slot.1 += 1,
             None => gone.push((l, 1)),
@@ -390,6 +404,20 @@ mod tests {
 
     fn texts(src: &str) -> Vec<String> {
         variants(&super::super::cs(src), &super::super::cs("f")).unwrap().iter().map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_tail_copied_to_an_unbraced_goto_is_braced_and_one_left_under_a_test_is_left() {
+        let shape = |tail: &str, goto: &str| format!("void f(s32 k, s32 c) {{\n    switch (k) {{\n    case 0:\nL:\n        {tail}\n    case 1:\n        {goto}\n    case 2:\n        h();\n        break;\n    }}\n    d();\n}}\n");
+        for (tail, braced) in [("g();\n        break;", "if (c) { g();\n        break; }"), ("g();\n    case 9:\n        return;", "if (c) { g(); return; }")] {
+            let c = texts(&shape(tail, "if (c) goto L;"));
+            assert!(!c.is_empty() && c.iter().all(|c| c.contains(braced)), "{c:?}");
+        }
+        // the path that doesn't take the `break` or `return` runs `g()`, which a copy of the first part would drop
+        for leave in ["break", "return"] {
+            let c = texts(&shape(&format!("if (c) {leave};\n        g();\n        {leave};"), "goto L;"));
+            assert!(c.iter().all(|t| t.matches("if (c)").count() == 1), "{c:?}");
+        }
     }
 
     #[test]
