@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "symbol_base_local_before_for",
+  "families": [
+    "symbol_base_local_before_for",
+    "symbol_base_local_before_for_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?=for \\([^{}]*\\) \\{[^}]*?\\((?P<cast>(?:unsigned char|u8) \\*)\\)\\(&(?P<sym>@IDENT@)\\))(?P<loop>for \\([^{}]*\\) \\{(?P<body>@BODY@)\\})",
+      "where": [
+        {
+          "body_before": {
+            "has": "[;{}]\\s*\\Z"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "^[ \\t]*(?!default\\b|case\\b)[A-Za-z_]\\w*[ \\t]*:(?!:)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "default"
+          }
+        }
+      ],
+      "declare": "{cast}__base_{sym};",
+      "replace": "{lead}__base_{sym} = ({cast})(&{sym});\n{lead}{loop}",
+      "substitute": [
+        {
+          "group": "loop",
+          "match": "\\((?:unsigned char|u8) \\*\\)\\(&{sym}\\)",
+          "replace": "__base_{sym}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "symbol_base_local_before_for",
+    "each": {
+      "family": "symbol_base_local_before_for_one",
+      "when_sites_over": 1,
+      "max": 3
+    }
+  }
+}
