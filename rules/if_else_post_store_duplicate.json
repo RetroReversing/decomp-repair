@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "if_else_post_store_duplicate",
+  "description": "Duplicate a single zero/constant member store directly after an if/else into the end of both arms when both arms store to another member of the same base pointer, so GCC cross-jumps the trailing store right after each arm's store without reloading the base pointer (KMC 2.7.2: 460 -> 0 on func_80240794).",
+  "families": [
+    "if_else_post_store_duplicate",
+    "if_else_post_store_duplicate_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*(?P<cond>@PARENS@)[ \\t]*\\{(?P<then>@BODY@)\\}[ \\t]*else[ \\t]*\\{(?P<else>@BODY@)\\}[ \\t]*\\n[ \\t]*(?P<stmt>(?P<base>@IDENT@)->(?P<field>@IDENT@)[ \\t]*=[ \\t]*(?P<val>0|0x0|NULL);)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "then",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "else",
+            "word": "return"
+          }
+        }
+      ],
+      "replace": "{lead}if {cond} {{then}    {stmt}\n{lead}} else {{else}    {stmt}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "if_else_post_store_duplicate",
+    "each": {
+      "family": "if_else_post_store_duplicate_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
