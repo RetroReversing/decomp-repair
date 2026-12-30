@@ -69,6 +69,35 @@
       "drop_unused": [
         "d"
       ]
+    },
+    {
+      "match": "^[ \\t]*(?P<d>sp[0-9A-F]+) = (?P<e>temp_f\\w+|sp[0-9A-F]+);[ \\t]*\\n",
+      "where": [
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "f32"
+          }
+        },
+        {
+          "never_read_after": "d"
+        },
+        {
+          "same_at_reads": {
+            "local": "d",
+            "value": "e"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b{d}\\b\\s*[^;=\\s][^;]*;|&\\s*{d}\\b"
+          }
+        }
+      ],
+      "replace": "",
+      "drop_unused": [
+        "d"
+      ]
     }
   ],
   "children": {
