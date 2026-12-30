@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "null_guard_extra_field_check_dropped",
+  "description": "Drops an extra field zero/nonzero conjunct inside a pointer null check (`if (p != NULL && FLD(p, T, off) == 0)` / `!= 0`, `M2C_FIELD(p, T, off)`, `*(T *)((s8 *)p + off)`, or `*(T *)p`) when the target assembly never loads that offset and directly branches on the loaded register with `beqz`/`bnez`/`beqzl`/`bnezl` (or `beq`/`bne` against `$zero`). Autopilot can fit a function from a matched look-alike that checks an extra field at offset 0 (or another offset) after a callee's null check onto a target that only checks the returned pointer for NULL. Guarded by a negative `asm_matches` lookahead on `l[bhw]u? $t, <off>($r)` followed within one instruction by a zero branch on `$t` (never naming a callee, so renamed listings still match). Case: tarzan `func_801C0E3C` (298 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, fitted from `tickBurstTrigger`): `if (flashActor != NULL && FLD(flashActor, s32, 0) == 0)` -> `if (flashActor != NULL)` (`300 -> 0`).",
+  "families": [
+    "null_guard_extra_field_check_dropped",
+    "null_guard_extra_field_check_dropped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 3020,
+  "gate": [
+    {
+      "asm_has": [
+        "beqz",
+        "bnez",
+        "beqzl",
+        "bnezl",
+        "beq",
+        "bne",
+        "beql",
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*(?:NULL|0))\\s*&&\\s*@IDENT@\\s*\\(\\s*(?P=p)\\s*,\\s*[su](?:8|16|32)\\s*,\\s*(?:0x0+|0)[uUlL]*\\s*\\)\\s*(?:==|!=)\\s*0\\s*(?=\\))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bl[bhw]u? (?P<t>\\$\\w+), (?:0x0+|0)?\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:b(?:eq|ne)zl? (?P=t),|b(?:eq|ne)l? (?P=t), \\$zero,))[\\s\\S]*\\bb(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "{head}"
+    },
+    {
+      "match": "(?P<head>\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*(?:NULL|0))\\s*&&\\s*@IDENT@\\s*\\(\\s*(?P=p)\\s*,\\s*[su](?:8|16|32)\\s*,\\s*0x0*(?P<off>[1-9a-fA-F][0-9a-fA-F]*)[uUlL]*\\s*\\)\\s*(?:==|!=)\\s*0\\s*(?=\\))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bl[bhw]u? (?P<t>\\$\\w+), 0x0*(?i:{off})\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:b(?:eq|ne)zl? (?P=t),|b(?:eq|ne)l? (?P=t), \\$zero,))[\\s\\S]*\\bb(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "{head}"
+    },
+    {
+      "match": "(?P<head>\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*(?:NULL|0))\\s*&&\\s*\\*\\s*\\(\\s*[su](?:8|16|32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*[su]?8\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\+\\s*(?:0x0+|0)[uUlL]*\\s*\\)\\s*(?:==|!=)\\s*0\\s*(?=\\))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bl[bhw]u? (?P<t>\\$\\w+), (?:0x0+|0)?\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:b(?:eq|ne)zl? (?P=t),|b(?:eq|ne)l? (?P=t), \\$zero,))[\\s\\S]*\\bb(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "{head}"
+    },
+    {
+      "match": "(?P<head>\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*(?:NULL|0))\\s*&&\\s*\\*\\s*\\(\\s*[su](?:8|16|32)\\s*\\*\\s*\\)\\s*\\(\\s*\\(\\s*[su]?8\\s*\\*\\s*\\)\\s*(?P=p)\\s*\\+\\s*0x0*(?P<off>[1-9a-fA-F][0-9a-fA-F]*)[uUlL]*\\s*\\)\\s*(?:==|!=)\\s*0\\s*(?=\\))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bl[bhw]u? (?P<t>\\$\\w+), 0x0*(?i:{off})\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:b(?:eq|ne)zl? (?P=t),|b(?:eq|ne)l? (?P=t), \\$zero,))[\\s\\S]*\\bb(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "{head}"
+    },
+    {
+      "match": "(?P<head>\\bif\\s*\\(\\s*(?P<p>@IDENT@)\\s*!=\\s*(?:NULL|0))\\s*&&\\s*\\*\\s*\\(\\s*[su](?:8|16|32)\\s*\\*\\s*\\)\\s*(?P=p)\\s*(?:==|!=)\\s*0\\s*(?=\\))",
+      "where": [
+        {
+          "asm_matches": "\\A(?![\\s\\S]*\\bl[bhw]u? (?P<t>\\$\\w+), (?:0x0+|0)?\\(\\$\\w+\\)\\n(?:[^\\n]*\\n)?(?:b(?:eq|ne)zl? (?P=t),|b(?:eq|ne)l? (?P=t), \\$zero,))[\\s\\S]*\\bb(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "{head}"
+    }
+  ],
+  "children": {
+    "all": "null_guard_extra_field_check_dropped",
+    "each": {
+      "family": "null_guard_extra_field_check_dropped_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
