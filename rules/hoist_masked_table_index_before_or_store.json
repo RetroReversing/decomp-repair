@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "hoist_masked_table_index_before_or_store",
+  "description": "Hoists a masked table index expression out of a store statement right after a bitwise-OR flag store (`lhs |= MASK; dst = ... tbl[(EXPR & 0x...)] ...;` or the `M2C_FIELD` byte-scaled form) into a local computed before the OR store. Under KMC GCC 2.7.2 -O2, computing the index inline keeps the index shift after the OR store instead of interleaving the `ori`/`sh` with the index load and left shift. Case: tarzan `func_8016509C_code_8016509C` (84 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 330 -> 0 (both on the typed candidate and on the m2c draft after `defaulted_argument_call_arms` and `pre_step_threshold_flag_before_increment`).",
+  "families": [
+    "hoist_masked_table_index_before_or_store"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 99,
+  "gate": [
+    {
+      "asm_has": [
+        "ori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<or_stmt>[^;\\n]*(?:\\|=|\\|)[ \\t]*(?P<mask>0x[0-9a-fA-F]+|[0-9]+)[\\) \\t]*;)\\n(?P<ind2>[ \\t]*)(?P<pre>[^;\\n]*?M2C_FIELD\\(\\(\\(unsigned char \\*\\)\\(&@IDENT@\\)[ \\t]*\\+[ \\t]*\\()(?P<idx>\\([^;\\n]*&[ \\t]*(?:0x[0-9a-fA-F]+|[0-9]+)\\))(?P<post>[ \\t]*\\*[ \\t]*(?:0x[0-9a-fA-F]+|[0-9]+)\\)\\),[^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "ori \\$\\w+, \\$\\w+, {mask}\\nsll "
+        }
+      ],
+      "declare": "s32 __table_idx;",
+      "replace": "{ind}__table_idx = {idx:strip};\n{ind}{or_stmt}\n{ind2}{pre}__table_idx{post}"
+    },
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<or_stmt>[^;\\n]*(?:\\|=|\\|)[ \\t]*(?P<mask>0x[0-9a-fA-F]+|[0-9]+)[\\) \\t]*;)\\n(?P<ind2>[ \\t]*)(?P<pre>[^;\\n]*?@IDENT@\\[)(?P<idx>[^\\[\\];\\n]*&[ \\t]*(?:0x[0-9a-fA-F]+|[0-9]+))(?P<post>\\][^;\\n]*;)",
+      "where": [
+        {
+          "asm_matches": "ori \\$\\w+, \\$\\w+, {mask}\\nsll "
+        }
+      ],
+      "declare": "s32 __table_idx;",
+      "replace": "{ind}__table_idx = {idx:strip};\n{ind}{or_stmt}\n{ind2}{pre}__table_idx{post}"
+    }
+  ],
+  "children": {
+    "all": "hoist_masked_table_index_before_or_store"
+  }
+}

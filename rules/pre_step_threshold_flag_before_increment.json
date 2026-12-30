@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "pre_step_threshold_flag_before_increment",
+  "description": "Hoists a pre-increment shifted threshold check into a local flag computed before the increment (`prev = load; cur = prev + step; store = cur; if (((cur >> sh) >= lim) || cond) { ... if ((prev >> sh) < lim) {` -> `prev = load; __was_ge = (prev >> sh) >= lim; cur = prev + step; store = cur; ... if (!__was_ge) {`). Under KMC GCC 2.7.2 -O2, testing the old value inside the guarded block schedules `sra; slti` late and emits a second compare instead of keeping `sra; slti` before the increment and folding the negation into `xori ..., 1` in the outer branch's delay slot. Case: tarzan `func_8016509C_code_8016509C` (84 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1270 -> 330 alone (after `defaulted_argument_call_arms`), and 1270 -> 0 with `hoist_masked_table_index_before_or_store`.",
+  "families": [
+    "pre_step_threshold_flag_before_increment"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "xori"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<prev>@IDENT@)[ \\t]*=[ \\t]*(?P<read>[^;\\n]+);\\n(?P=ind)(?P<cur>@IDENT@)[ \\t]*=[ \\t]*(?P=prev)[ \\t]*\\+[ \\t]*(?P<step>[^;\\n]+);\\n(?P=ind)(?P<write>[^;\\n]+)[ \\t]*=[ \\t]*(?P=cur);\\n(?P=ind)(?P<outer>if[ \\t]*\\([^\\n]+\\)[ \\t]*\\{[^}]*?\\n[ \\t]*)if[ \\t]*\\(\\((?P=prev)[ \\t]*>>[ \\t]*(?P<sh>[0-9]+)\\)[ \\t]*<[ \\t]*(?P<lim>0x[0-9a-fA-F]+|[0-9]+)\\)",
+      "where": [
+        {
+          "asm_matches": "sra \\$\\w+, \\$\\w+, {sh}\\nslti (?P<r>\\$\\w+), \\$\\w+, {lim}[\\s\\S]*?xori \\$\\w+, (?P=r), (?:0x)?1\\b"
+        }
+      ],
+      "declare": "s32 __was_ge;",
+      "replace": "{ind}{prev} = {read};\n{ind}__was_ge = ({prev} >> {sh}) >= {lim};\n{ind}{cur} = {prev} + {step};\n{ind}{write} = {cur};\n{ind}{outer}if (!__was_ge)"
+    }
+  ],
+  "children": {
+    "all": "pre_step_threshold_flag_before_increment"
+  }
+}
