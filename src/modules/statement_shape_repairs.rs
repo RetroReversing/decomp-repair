@@ -21,7 +21,7 @@
 //! - `switch_tail_into_cases`: `switch (x) { case 1: n = E1; break; ... } S1; S2;` (each case only setting `n`) with the
 //!   statements after the switch written into every case with `n` replaced by that case's value: the target's case
 //!   arms each load the field and jump to one cross-jumped tail (28994 -> 24134).
-//! - `extern_volatile_global`: an `extern` scalar a comparison reads, or one read and written across a loop, declared
+//! - `extern_volatile_global`: an `extern` hardware register a comparison reads, or one read and written across a loop, declared
 //!   `volatile`: combine cannot fold the load into the comparison's zero-extension (`lhu; andi; li; bne`, 2924 -> 2649),
 //!   and under IDO 7.1 `-O2` a loop-hoisted global address stays in its saved register for exit-block stores instead of
 //!   reloading via `lui $at; sw %lo($at)` (300 -> 0 on `allocFromImgBlocks`).
@@ -610,6 +610,23 @@ fn switch_tail(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Te
     out
 }
 
+/// Whether the symbol names a hardware register: by name (`MI_VERSION_REG`) or by an address in a console's register
+/// space. `volatile` is for those only.
+fn hardware_register(name: &str) -> bool {
+    if name.ends_with("_REG") {
+        return true;
+    }
+    let Some(address) = name.strip_prefix("D_").and_then(|h| h.get(..8)).and_then(|h| u32::from_str_radix(h, 16).ok()) else {
+        return false;
+    };
+    matches!(address,
+        0xA3F0_0000..=0xA48F_FFFF | 0xBFC0_07C0..=0xBFC0_07FF  // N64
+        | 0x1F80_1000..=0x1F80_2FFF | 0xBF80_1000..=0xBF80_2FFF  // PS1
+        | 0x1000_0000..=0x1000_FFFF | 0x1200_0000..=0x1200_1FFF  // PS2
+        | 0xCC00_0000..=0xCD00_FFFF  // GameCube, Wii
+        | 0x0400_0000..=0x0410_FFFF) // DS, GBA
+}
+
 fn extern_volatile(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec<(Text, Text)> {
     let rx = re(r"(?m)^extern\s+((?:unsigned\s+|signed\s+)?(?:[us](?:8|16|32)|char|short|int|long))\s+([A-Za-z_]\w*)\s*;");
     let has_loop = re(r"\b(?:while|for|do)\b").search(&clean[..hi], lo).is_some();
@@ -618,6 +635,9 @@ fn extern_volatile(source: &[char], clean: &[char], lo: usize, hi: usize) -> Vec
     while let Some(m) = rx.search(&clean[..lo.min(clean.len())], at) {
         at = m[1].unwrap();
         let name = s(&clean[m[4].unwrap()..m[5].unwrap()]);
+        if !hardware_register(&name) {
+            continue;
+        }
         // compared somewhere in the function, or read and written across a loop (3+ mentions with >= 1 write)
         let cmp = re(&format!(r"(?<![\w.>]){name}\s*(?:[!=]=|<|>)|(?:[!=]=|<|>)\s*{name}\b|switch\s*\(\s*{name}\b"));
         let loop_rw = has_loop && {
@@ -786,18 +806,24 @@ mod tests {
 
     #[test]
     fn declares_a_compared_global_volatile() {
-        let src = "extern u16 gameState;\nextern s32 other;\nvoid f(void) {\n    if (gameState != 9) {\n        g(other);\n    }\n}\n";
+        let src = "extern u16 D_A4600010;\nextern s32 other;\nvoid f(void) {\n    if (D_A4600010 != 9) {\n        g(other);\n    }\n}\n";
         let out = run(src, "extern_volatile_global");
         assert_eq!(out.len(), 1, "{out:?}");
-        assert!(out[0].contains("extern volatile u16 gameState;"));
+        assert!(out[0].contains("extern volatile u16 D_A4600010;"));
     }
 
     #[test]
     fn declares_a_loop_rw_global_volatile() {
-        let src = "extern s32 curPtr;\nextern s32 total;\nextern s32 overflow;\ns32 f(s32 size, s32 align) {\n    s32 addr;\n    while (1) {\n        addr = ((curPtr + align) - 1) & ~(align - 1);\n        if (addr + size <= total) {\n            curPtr = addr + size;\n            overflow += size;\n            return addr;\n        }\n        curPtr = 0;\n    }\n}\n";
+        let src = "extern s32 D_CC006000;\nextern s32 total;\nextern s32 overflow;\ns32 f(s32 size, s32 align) {\n    s32 addr;\n    while (1) {\n        addr = ((D_CC006000 + align) - 1) & ~(align - 1);\n        if (addr + size <= total) {\n            D_CC006000 = addr + size;\n            overflow += size;\n            return addr;\n        }\n        D_CC006000 = 0;\n    }\n}\n";
         let out = run(src, "extern_volatile_global");
-        assert!(out.iter().any(|t| t.contains("extern volatile s32 curPtr;")), "{out:?}");
+        assert!(out.iter().any(|t| t.contains("extern volatile s32 D_CC006000;")), "{out:?}");
         assert!(out.iter().all(|t| !t.contains("extern volatile s32 overflow;")), "{out:?}");
+    }
+
+    #[test]
+    fn leaves_an_ordinary_global_alone() {
+        let src = "extern u16 D_800C1234;\nvoid f(void) {\n    if (D_800C1234 != 9) {\n        g();\n    }\n}\n";
+        assert!(run(src, "extern_volatile_global").is_empty());
     }
 
     #[test]
