@@ -2853,7 +2853,7 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
         "jal g\n",
     );
     // a global factor is a constant the draft must not write
-    let mul = "void f(f32 arg0, f32 arg1) {\n    f32 a;\n    f32 b;\n\n    a = x * y;\n    b = arg1 * a;\n    g(b);\n}\n";
+    let mul = "void f(f32 arg0, f32 arg1) {\n    f32 a;\n    f32 b;\n\n    a = x + y;\n    b = arg1 * a;\n    g(b);\n}\n";
     pair("float_mul_inplace_param", mul, &mul.replace("arg1 * a", "a * D_8000088C"), "mul.s $f0, $f2, $f4\n");
     // the store follows the call in the target
     let store = "void f(void) {\n    g();\n    D_80000001 = var_s0;\n}\n";
