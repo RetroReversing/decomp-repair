@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "m2c_redundant_return_copy_local",
+  "description": "Removes a redundant m2c return-copy local (`<lbl>: <ret> = <src>; } return <ret>;`, together with any earlier `<ret> = <src>;` statements) when `<ret>` vanishes completely outside its declaration, leaving `<lbl>: ; } return <src>;` and dropping the unused `<ret>` declaration. On GCC 2.7.2 -O2, the extra return-copy reference pushes `<src>`'s reference count over a `floor_log2(refs)` boundary in `global.c`, swapping saved registers (`$s0`/`$s1`). Case: tarzan `func_80246344_code_80240000_E91A0` (44 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 90 -> 0 (`<src>` refs 8 -> 7, priority 0.889 -> 0.538, freeing `$s0` for `arg0` at 0.875).",
+  "families": [
+    "m2c_redundant_return_copy_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lbl>@IDENT@):[ \\t]*\\n(?P<slead>[ \\t]*)(?P<ret>@IDENT@)[ \\t]*=[ \\t]*(?P<src>@IDENT@)[ \\t]*;[ \\t]*\\n(?P<clead>[ \\t]*)\\}[ \\t]*\\n(?P<rlead>[ \\t]*)return[ \\t]+(?P=ret)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ret",
+            "from": [
+              "src"
+            ]
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "region": "before",
+          "match": "^[ \\t]*{ret}[ \\t]*=[ \\t]*{src}[ \\t]*;[ \\t]*\\n",
+          "replace": "",
+          "optional": true
+        }
+      ],
+      "drop_unused": [
+        "ret"
+      ],
+      "must_vanish": [
+        "ret"
+      ],
+      "replace": "{lbl}:\n{slead};\n{clead}}\n{rlead}return {src};"
+    }
+  ],
+  "children": {
+    "all": "m2c_redundant_return_copy_local"
+  }
+}
