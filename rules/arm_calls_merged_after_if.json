@@ -19,11 +19,11 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{(?=[^{}]*?\\n[ \\t]*(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P<lit>-?(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d*)?f?))(?P<tail>(?:,[^;{}]*)?)\\);\\s*\\}\\s*else\\s*\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\n[ \\t]*(?P=callee)\\((?P=head)(?P<v>@IDENT@)(?P=tail)\\);\\s*\\})(?P<tb>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n(?P<ind>[ \\t]*)(?P=callee)\\((?P=head)(?P=lit)(?P=tail)\\);\\s*\\}\\s*else\\s*\\{(?P<eb>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?)\\n[ \\t]*(?P=callee)\\((?P=head)(?P=v)(?P=tail)\\);\\s*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{(?=[^{}]*?\\n[ \\t]*(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P<lit>-?(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d*)?f?))(?P<tail>(?:,[^;{}]*)?)\\);\\s*\\}\\s*else\\s*\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?\\n[ \\t]*(?P=callee)\\((?P=head)(?P<v>@IDENT@)(?P=tail)\\);\\s*\\})(?P<tb>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n(?P<ind>[ \\t]*)(?P=callee)\\((?P=head)(?P=lit)(?P=tail)\\);\\s*\\}\\s*else\\s*\\{(?!\\s*(?!return\\b|goto\\b|else\\b)[A-Za-z_]\\w*[ \\t*]+[A-Za-z_])(?P<eb>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?)\\n[ \\t]*(?P=callee)\\((?P=head)(?P=v)(?P=tail)\\);\\s*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
       "replace": "{lead}if ({c}) {\n{ind}{v} = {lit};{tb}\n{lead}} else {{eb}\n{lead}}\n{lead}{callee}({head}{v}{tail});"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{(?P<tb>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?)\\n(?P<ind>[ \\t]*)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P<v>@IDENT@)(?P<tail>(?:,[^;{}]*)?)\\);\\s*\\}\\s*else\\s*\\{(?P<eb>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n[ \\t]*(?P=callee)\\((?P=head)(?P<lit>-?(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d*)?f?))(?P=tail)\\);\\s*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\((?P<c>[^{};]+)\\)\\s*\\{(?!\\s*(?!return\\b|goto\\b|else\\b)[A-Za-z_]\\w*[ \\t*]+[A-Za-z_])(?P<tb>[^{}]*(?:\\{[^{}]*\\}[^{}]*)?(?:\\{[^{}]*\\}[^{}]*)?)\\n(?P<ind>[ \\t]*)(?P<callee>(?!(?:if|while|for|switch|return|sizeof)\\b)@IDENT@)\\((?P<head>(?:[^;{}]*?,[ \\t]*)?)(?P<v>@IDENT@)(?P<tail>(?:,[^;{}]*)?)\\);\\s*\\}\\s*else\\s*\\{(?P<eb>(?:(?!\\b(?P=v)\\b)[^{}])*?)\\n[ \\t]*(?P=callee)\\((?P=head)(?P<lit>-?(?:0x[0-9A-Fa-f]+|\\d+(?:\\.\\d*)?f?))(?P=tail)\\);\\s*\\}(?![\\s\\S]*\\b(?P=v)\\b)",
       "replace": "{lead}if ({c}) {{tb}\n{lead}} else {\n{ind}{v} = {lit};{eb}\n{lead}}\n{lead}{callee}({head}{v}{tail});"
     }
   ],

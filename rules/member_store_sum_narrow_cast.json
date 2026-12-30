@@ -19,8 +19,17 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<lhs>[A-Za-z_][^;{}=\\n]*(?:->|\\.)[ \\t]*@IDENT@)[ \\t]*=[ \\t]*(?P<head>[^;{}=()\\n]*[^;{}=()\\n \\t][ \\t]*[+-])[ \\t]*\\((?P<inner>[^;{}()\\n]*[^;{}()\\n \\t][ \\t]*[+-][ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*;",
-      "replace": "{lead}{lhs} = {head} (s16)({inner});"
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>(?P<base>@IDENT@)[ \\t]*(?:->|\\.)[ \\t]*(?P<m>@IDENT@))[ \\t]*=[ \\t]*(?P<head>[^;{}=()\\n]*[^;{}=()\\n \\t][ \\t]*[+-])[ \\t]*\\((?P<inner>[^;{}()\\n]*[^;{}()\\n \\t][ \\t]*[+-][ \\t]*(?:0[xX][0-9A-Fa-f]+|\\d+))[ \\t]*\\)[ \\t]*;",
+      "replace": "{lead}{lhs} = {head} (s16)({inner});",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "m",
+            "type": "[su]16|short|unsigned short"
+          }
+        }
+      ]
     }
   ],
   "children": {

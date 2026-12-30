@@ -11,7 +11,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*&\\s*(?P<t>@IDENT@)\\s*\\[\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*\\]\\s*;",
+      "match": "^(?<=[;{}:\\n]\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*&\\s*(?P<t>@IDENT@)\\s*\\[\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*\\]\\s*;",
       "where": [
         {
           "group_differs": {
@@ -26,7 +26,7 @@
       "replace": "{lead}{v} = &{t}[{g}];\n{lead}{g}++;"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<t>@IDENT@)\\s*\\+\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*;",
+      "match": "^(?<=[;{}:\\n]\\n)(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<t>@IDENT@)\\s*\\+\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*;",
       "where": [
         {
           "group_differs": {
@@ -41,8 +41,13 @@
       "replace": "{lead}{v} = {t} + {g};\n{lead}{g}++;"
     },
     {
-      "match": "^(?=[ \\t]*@IDENT@\\s*\\([^;{}]*?&\\s*@IDENT@\\s*\\[\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*\\])(?P<lead>[ \\t]*)(?P<head>(?!(?:if|while|for|switch|return)\\b)@IDENT@\\s*\\((?:(?!\\b(?P=g)\\b)[^;{}])*?&\\s*@IDENT@\\s*\\[\\s*)(?P=g)\\s*\\+\\+(?P<tail>\\s*\\](?:(?!\\b(?P=g)\\b)[^;{}])*?\\)\\s*;)",
-      "replace": "{lead}{head}{g}{tail}\n{lead}{g}++;"
+      "match": "^(?<=[;{}:\\n]\\n)(?=[ \\t]*@IDENT@\\s*\\([^;{}]*?&\\s*@IDENT@\\s*\\[\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*\\])(?P<lead>[ \\t]*)(?P<head>(?!(?:if|while|for|switch|return)\\b)(?P<f>@IDENT@)\\s*\\((?:(?!\\b(?P=g)\\b)[^;{}])*?&\\s*@IDENT@\\s*\\[\\s*)(?P=g)\\s*\\+\\+(?P<tail>\\s*\\](?:(?!\\b(?P=g)\\b)[^;{}])*?\\)\\s*;)",
+      "replace": "{lead}{head}{g}{tail}\n{lead}{g}++;",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?![\\s\\S]*?^jal {f}$)|(?=[\\s\\S]*?^jal {f}\\n[^\\n]*\\n(?:(?!\\njal )[\\s\\S])*?^s[bhw] \\$\\w+, %lo\\({g}\\)))[\\s\\S]"
+        }
+      ]
     }
   ],
   "children": {

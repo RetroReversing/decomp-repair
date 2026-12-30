@@ -3615,3 +3615,140 @@ fn a_walked_table_is_indexed_at_the_pointer_element_type() {
     let source = "void f(void) {\n    s32 i;\n    s32 **p;\n    s32 *t;\n\n    i = 0;\n    if (N > 0) {\n        p = &D_800;\nloop_1:\n        t = *p;\n        g(t);\n        i += 1;\n        p += 1;\n        if (i >= N) {\n            goto end_1;\n        }\n        goto loop_1;\n    }\nend_1:\n    k();\n}\n";
     assert!(applied("goto_table_walk_index_for", source, "").iter().any(|c| c.1.contains("((s32 * *) &D_800)[i]")));
 }
+
+/// Rewrites that read another element, value or width than the draft, or wrote where it did not: each still works, and declines there.
+#[test]
+fn rewrites_that_read_or_wrote_elsewhere_decline() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"lost_halfword_update_beside_offset_store"#, r#"lhu $v0, 0x22($s1)
+addiu $v0, $v0, -0x11C6
+sh $v0, 0x22($s1)
+swc1 $f0, 0x2C($s1)
+"#, r#"void f(void *p, f32 x) {
+    M2C_FIELD(p, f32 *, 0x2C) = x;
+}
+"#, &[(r#"lhu $v0, 0x22($s1)
+addiu $v0, $v0, -0x11C6
+sh $v0, 0x22($s1)"#, r#"lhu $v0, 0x6($s1)
+addiu $v0, $v0, -0x11C6
+sh $v0, 0x6($s1)"#)]),
+        (r#"arm_calls_merged_after_if"#, r#"jal g
+"#, r#"void f(s32 k) {
+    s32 c;
+
+    if (k) {
+        if (k & 2) {
+            c = 6;
+        } else {
+            c = 0;
+        }
+        g(1, c);
+    } else {
+        g(1, 0);
+    }
+}
+"#, &[(r#"    s32 c;
+
+    if (k) {
+"#, r#"    if (k) {
+        s32 c;
+"#)]),
+        (r#"m2c_pair_word_reads_postinc"#, r#"lw $t0, 0x0($a0)
+"#, r#"void f(s32 *q) {
+    s32 *p;
+
+    p = q;
+    a = p[0];
+    b = p[1];
+    g(a, b);
+}
+"#, &[(r#"g(a, b);"#, r#"g(a, p[2]);"#), (r#"    p = q;
+"#, r#"    if (k)
+    p = q;
+"#)]),
+        (r#"old_value_saved_before_new"#, r#"lh $v0, %lo(D_B)($v0)
+sh $v0, %lo(D_A)($at)
+sh $zero, %lo(D_B)($at)
+"#, r#"void f(void) {
+    D_B = 0;
+    D_A = D_B;
+}
+"#, &[(r#"lh $v0, %lo(D_B)($v0)"#, r#"sh $zero, %lo(D_B)($at)
+lh $v0, %lo(D_B)($v0)"#)]),
+        (r#"guarded_sentinel_pointer_walk_index_for"#, r#""#, r#"void f(f32 *p) {
+    if (p != NULL && *p > 0.0f) {
+        for (;;) {
+            g(p[0], p[1]);
+            p += 2;
+            if (!(*p > 0.0f)) {
+                break;
+            }
+        }
+    }
+}
+"#, &[(r#"g(p[0], p[1]);"#, r#"g(p[0], p);"#), (r#"g(p[0], p[1]);"#, r#"h(*(s32 *)p);"#), (r#"g(p[0], p[1]);"#, r#"q = p + 1;"#)]),
+        (r#"loop_element_pointer_of_pointer_table_as_elements"#, r#""#, r#"extern Row *T;
+void f(s16 *list) {
+    Row *w;
+
+    do {
+        w = &T[*list];
+        g(w->a, w->b);
+        list++;
+    } while (*list);
+}
+"#, &[(r#"g(w->a, w->b);
+        list++;"#, r#"g(w->a);
+        list++;
+        h(w->b);"#)]),
+        (r#"array_base_local_dropped_loop_break"#, r#""#, r#"extern s8 D_800DD1C0[];
+void f(s32 n) {
+    s8 *p;
+    s32 i;
+
+    p = D_800DD1C0;
+    for (i = 0; i < n; i++) {
+        g(p[i]);
+    }
+}
+"#, &[(r#"g(p[i]);"#, r#"*p++ = 0;"#), (r#"g(p[i]);"#, r#"p += 2;"#), (r#"extern s8 D_800DD1C0[];"#, r#"extern s8 *D_800DD1C0;"#)]),
+        (r#"address_of_postinc_subscript_split"#, r#"jal h
+nop
+sh $v0, %lo(n)($at)
+"#, r#"void f(void) {
+    h(&T[n++], 1);
+}
+"#, &[(r#"jal h
+nop
+sh $v0, %lo(n)($at)"#, r#"sh $v0, %lo(n)($at)
+jal h
+nop"#), (r#"jal h
+nop
+sh $v0, %lo(n)($at)"#, r#"jal h
+sh $v0, %lo(n)($at)"#), (r#"    h(&T[n++], 1);"#, r#"    if (k)
+    h(&T[n++], 1);"#)]),
+        (r#"loop_bound_local_back_into_the_test"#, r#""#, r#"void f(s32 count) {
+    s32 n;
+    s32 i;
+
+    n = count - 1;
+    for (i = 0; i < n; i++) {
+        g(i);
+    }
+}
+"#, &[(r#"count - 1"#, r#"total() - 1"#), (r#"g(i);"#, r#"count--;"#)]),
+        (r#"member_store_sum_narrow_cast"#, r#"sh $v0, 0x0($a0)
+"#, r#"typedef struct { s16 x; } P;
+void f(P *p, s32 i, s32 e) {
+    p->x = i * 4 + (e - 8);
+}
+"#, &[(r#"s16 x;"#, r#"s32 x;"#), (r#"s16 x;"#, r#"u32 x;"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
