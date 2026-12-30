@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "constant_multiplier_before_pointer_init",
+  "description": "GCC 2.7.2-kmc -O2: when a constant multiplier is assigned to a function-scope integer local right after a block's leading pointer declaration initializer (`T *p = init; k = K; ... * k`), redeclaring `s32 k = K;` before the pointer initializer puts the constant load before the pointer base in RTL so loop.c hoists the table base instead of the multiplier (630 -> 0 on a 560-instruction N64 actor update).",
+  "families": [
+    "constant_multiplier_before_pointer_init",
+    "constant_multiplier_before_pointer_init_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mult",
+        "multu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<type>(?:(?:const|struct|union)[ \\t]+)?@IDENT@)[ \\t]*\\*[ \\t]*(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*(?P<init>[^;{}]+);[ \\t]*\\n[ \\t]*(?P<k>@IDENT@)[ \\t]*=[ \\t]*(?P<val>-?(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]?);[ \\t]*\\n(?=[^\\n;]*(?:\\*[ \\t]*(?P=k)\\b|\\b(?P=k)[ \\t]*\\*))",
+      "where": [
+        {
+          "declared_type": {
+            "group": "k",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "ptr"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "init",
+            "word": "{k}"
+          }
+        }
+      ],
+      "replace": "{lead}s32 {k} = {val};\n{lead}{type} *{ptr} = {init};\n"
+    }
+  ],
+  "children": {
+    "all": "constant_multiplier_before_pointer_init",
+    "each": {
+      "family": "constant_multiplier_before_pointer_init_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
