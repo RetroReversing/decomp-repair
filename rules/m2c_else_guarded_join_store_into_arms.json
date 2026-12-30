@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "m2c_else_guarded_join_store_into_arms",
+  "description": "m2c's cross-jumped store join between an inner `if` that sets a local and jumps to a label and an `else` arm that sets the local before an inner `if` hosting that label (`if (C1) { if (C2) { BODY v = E1; goto L; } } else { v = E2; if (C3) { L: LHS = v; } }`), rewritten by sinking the store into each arm (`LHS = E1;` and `LHS = E2;`) and dropping the temporary and label. On KMC GCC 2.7.2 `-O2`, keeping `v` live across the `goto` join puts `ori`/`andi`/`sh` into `$v1` instead of `$v0`. Unlike `goto_join_store_into_arms` (which expects `v = A; if (c) { v = B; } goto L; ... v = E; L: LHS = v;`), this matches when the `else` arm sets `v` before the guarded label with no outer default assignment. Only fires when `v` vanishes and `L` is not referenced elsewhere. Case: tarzan `func_802401C0_code_80240000_101A70` (137 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `165 -> 150` alone, `15 -> 0` combined with `call_negative_byte_literal_unsigned`.",
+  "families": [
+    "m2c_else_guarded_join_store_into_arms"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "sites": [
+    {
+      "match": "^(?P<l1>[ \\t]*)if[ \\t]*\\((?P<c1>[^\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<l2>[ \\t]*)if[ \\t]*\\((?P<c2>[^\\n]+)\\)[ \\t]*\\{[ \\t]*\\n(?P<body>[^{}]*?)^(?P<l3>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?P<e1>[^;{}\\n]+);[ \\t]*\\n(?P=l3)goto[ \\t]+(?P<lab>@IDENT@);[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=l1)\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n(?P=l2)(?P=v)[ \\t]*=[ \\t]*(?P<e2>[^;{}\\n]+);[ \\t]*\\n(?P=l2)if[ \\t]*\\((?P<c3>[^\\n]+)\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=lab):[ \\t]*\\n(?P=l3)(?P<lhs>[^;{}=\\n]+?)[ \\t]*=[ \\t]*(?P=v);[ \\t]*\\n(?P=l2)\\}[ \\t]*\\n(?P=l1)\\}(?![\\s\\S]*\\bgoto[ \\t]+(?P=lab);)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\bgoto {lab};"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{lab}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{v}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c3",
+            "word": "{v}"
+          }
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{l1}if ({c1}) {\n{l2}if ({c2}) {\n{body}{l3}{lhs:strip} = {e1:strip};\n{l2}}\n{l1}} else {\n{l2}if ({c3}) {\n{l3}{lhs:strip} = {e2:strip};\n{l2}}\n{l1}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_else_guarded_join_store_into_arms"
+  }
+}
