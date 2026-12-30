@@ -238,7 +238,41 @@ fn last_exit(inner: &str) -> Option<(String, String, String)> {
     Some((s(&cs(inner)[..*start]), g[0].clone(), g[1].clone()))
 }
 
+/// The loop found, when what it holds is one loop's body. Braces left open mean the test was in an arm the other ways
+/// leave by (`if (hit) {..} else { step; goto loop; }`: a counted loop would go on past the hit), and a `continue`, or
+/// a `break` in a `goto` loop, would reach the new loop.
 fn find_loop(body: &str) -> Option<Loop> {
+    let found = found_loop(body)?;
+    let inner = found.inner.rsplit('\u{1}').next()?.trim();
+    let (mut depth, mut lowest_after_first) = (0i64, i64::MAX);
+    for (i, c) in inner.char_indices() {
+        depth += i64::from(c == '{') - i64::from(c == '}');
+        if depth < 0 {
+            return None;
+        }
+        if i > 0 {
+            lowest_after_first = lowest_after_first.min(depth);
+        }
+    }
+    // a label's block may close after the test: its `{` leads the body and its `}` follows the loop
+    let open_block = depth == 1 && inner.starts_with('{') && lowest_after_first >= 1 && s(&cs(body)[found.end..]).trim_start().starts_with('}');
+    if depth != 0 && !open_block {
+        return None;
+    }
+    let by_goto = found.bottom && !all(body, r"^[ \t]*do\s*(?=\{)").iter().any(|d| d.0 == found.start);
+    if uses(inner, "continue") > 0 || by_goto && uses(inner, "break") > 0 {
+        return None;
+    }
+    Some(found)
+}
+
+/// Whether `text` takes `symbol`'s address at every use: an array's name is one, a scalar's is its value.
+fn by_address(before: &str, text: &str, symbol: &str) -> bool {
+    !all(before, &format!(r"^extern[ \t]+[A-Za-z_][\w \t\*]*\b{symbol}[ \t]*\[")).is_empty()
+        || all(text, &word(symbol)).len() == all(text, &format!(r"(?&)\s*{symbol}\b")).len()
+}
+
+fn found_loop(body: &str) -> Option<Loop> {
     let chars = cs(body);
     // `L: ... if (i < n) goto L;`
     let back = all(body, r"^[ \t]*if\s*\(\s*([A-Za-z_]\w*)\s*(?:<|!=)\s*(\w+)\s*\)\s*(?:\{\s*goto\s+([A-Za-z_]\w*)\s*;\s*\}|goto\s+([A-Za-z_]\w*)\s*;)");
@@ -384,7 +418,10 @@ fn arrays(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         if value == "0" {
             offsets.push((v.clone(), list[0].2));
         } else {
-            declared(value)?;
+            let (_, array) = declared(value)?;
+            if !array && !g[0].starts_with('&') {
+                return None;
+            }
             cursors.push((v.clone(), list[0].2, value.to_string()));
         }
     }
@@ -417,6 +454,10 @@ fn arrays(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
                 let (element, array) = declared(&symbol)?;
                 // m2c's `&S + v` over an unknown symbol counts bytes; a typed scalar's would count elements.
                 let by_address = if *kind == 0 { !g[1].is_empty() } else { !g[0].is_empty() };
+                // without `&`, a scalar's name is the pointer it holds, not where it is
+                if !by_address && !array {
+                    return None;
+                }
                 let bytes = size_of(&element) == Some(1);
                 let access = if *kind == 1 {
                     if !(element.starts_with("M2C_UNK") || (bytes && array && !by_address)) {
@@ -739,6 +780,10 @@ fn build(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
         at.push((symbol_address(&symbol)? + a.address.get("").copied().unwrap_or(0), symbol));
     }
     let row = row?;
+    let before = s(&source[..part.opening]);
+    if at.iter().any(|(_, symbol)| !by_address(&before, &body, symbol)) {
+        return None;
+    }
     let base = at.iter().map(|x| x.0).min()?;
     let base_name = at.iter().map(|x| x.1.clone()).find(|n| symbol_address(n) == Some(base)).unwrap_or_else(|| format!("D_{base:08X}"));
     let mut members: BTreeMap<i64, String> = BTreeMap::new();
@@ -962,6 +1007,16 @@ mod tests {
         assert!(text.contains("s32 i;") && text.contains("for (i = 0; i < 8; i++) {"), "{text}");
         assert!(text.contains("while (D_80030000[i].m2 == 0)") && text.contains("D_80030000[i].m0 = -1;"), "{text}");
         assert!(!text.contains("end") && !text.contains("char") && !text.contains("D_80030002"), "{text}");
+    }
+
+    #[test]
+    fn a_loop_an_arm_leaves_and_a_pointer_in_a_variable_are_left_alone() {
+        // the hit falls out of the loop; only the other arm goes round again
+        let found = "extern char D_80080000[];\ns32 f(s32 key) {\n    s32 n;\n    s32 at;\n    char *p;\n\n    n = 0;\n    at = -1;\n    p = D_80080000;\nloop_1:\n    if (*(s32 *)p == key) {\n        at = n;\n    } else {\n        n += 1;\n        p += 0x10;\n        if (n != 7) {\n            goto loop_1;\n        }\n    }\n    return at;\n}\n";
+        assert!(children(found).is_empty(), "{:?}", children(found));
+        let walk = |declaration: &str| format!("{declaration}\nvoid f(void) {{\n    s32 off;\n    s32 n;\n    n = 0;\n    off = 0;\n    do {{\n        g(*(s32 *)(D_80090000 + off));\n        off += 4;\n        n++;\n    }} while (n < 8);\n}}\n");
+        assert!(!children(&walk("extern char D_80090000[];")).is_empty());
+        assert!(children(&walk("extern s32 D_80090000;")).is_empty());
     }
 
     #[test]
