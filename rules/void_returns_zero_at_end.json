@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "void_returns_zero_at_end",
+  "description": "A void draft of a function whose target clears $v0 near its end and never uses it before `jr $ra` (`addu $v0, $zero, $zero`, no branch, call or other $v0 after it): the function returns 0, though no caller need read it. The return type becomes `s32` and `return 0;` is added before the closing brace. The scheduler can move the clear far up into a last run of stores, where it takes $v0 from them, so every register after it differs. Sibling of void_returns_last_loaded_global. Case: a 406-instruction N64 frame set-up that ends a display list (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): the clear stood far above the return, 845 -> 0 with every other step in place.",
+  "families": [
+    "void_returns_zero_at_end"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "sites": [
+    {
+      "match": "(?P<last>^[ \\t]*(?![ \\t]*return\\b)[^\\n]*[;}][ \\t]*\\n)\\}\\s*\\Z",
+      "where": [
+        {
+          "asm_matches": "^addu \\$v0, \\$zero, \\$zero\\n(?:(?!\\$v0|\\njal|\\nj |\\nb|\\n\\.|\\njr)[\\s\\S])*\\njr \\$ra\\n(?![^\\n]*\\$v0)"
+        },
+        {
+          "body_before": {
+            "lacks": "\\breturn\\b"
+          }
+        }
+      ],
+      "replace": "{last}    return 0;\n}"
+    },
+    {
+      "in": "return_type",
+      "match": "\\bvoid\\b(?!\\s*\\*)",
+      "replace": "s32"
+    }
+  ],
+  "children": {
+    "all": "void_returns_zero_at_end",
+    "require_all_sites": true
+  }
+}

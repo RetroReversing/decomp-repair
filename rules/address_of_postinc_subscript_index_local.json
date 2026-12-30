@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "address_of_postinc_subscript_index_local",
+  "description": "A slot's address taken from a pool at a short global count that the same statement steps, `rec.m = &POOL[G++];`, written with the old count in a word local: `{ s32 i = G; rec.m = &POOL[i]; G = i + 1; }`. With the step in the subscript KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 reads the count `lhu` and extends it by a shift pair, and with the step as a statement of its own (address_of_postinc_subscript_split) it may form the count's address and read it twice. The target reads it once with `lh`, scales it into another register, then steps and stores the register it read. Every such statement of the function is rewritten together. Case: a 335-instruction N64 drawing function that takes two matrices from a per-frame pool, 2745 -> 0 with every other step in place.",
+  "families": [
+    "address_of_postinc_subscript_index_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 70,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@[^\\n=;{}]*?)\\s*=\\s*&\\s*(?P<t>@IDENT@(?:\\.@IDENT@)?)\\s*\\[\\s*(?P<g>@IDENT@)\\s*\\+\\+\\s*\\]\\s*;",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), %lo\\({g}\\)\\(\\$\\w+\\)(?:(?!\\njal|\\njr)[\\s\\S])*?\\nsll \\$\\w+, (?P=r), \\d+\\n(?:(?!\\njr)[\\s\\S])*?\\naddiu (?P=r), (?P=r), 0x1\\n(?:(?!\\njr)[\\s\\S])*?\\nsh (?P=r), %lo\\({g}\\)"
+        }
+      ],
+      "replace": "{lead}{ s32 __slot = {g}; {dst} = &{t}[__slot]; {g} = __slot + 1; }"
+    }
+  ],
+  "children": {
+    "all": "address_of_postinc_subscript_index_local"
+  }
+}

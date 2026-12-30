@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "compare_loop_start_plus_counter_two_steps",
+  "description": "A comparison loop that reads one array from a start index plus the counter, `for (j = 0; j < n; j++) { if (A[k + j] != B[j]) break; }`, written with both indices stepped: `for (j = 0; j < n; j++, k++) { if (A[k] != B[j]) break; }`. KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 adds the start to the counter again in every pass, where the target steps a pointer to each array. Only when nothing reads the start index after the loop before it is set again. Case: a 406-instruction N64 frame function that compares the last buttons pressed with a table of codes, 645 -> 0 with every other step in place.",
+  "families": [
+    "compare_loop_start_plus_counter_two_steps"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 72,
+  "sites": [
+    {
+      "match": "\\bfor\\s*\\((?P<init>[^;{}()]*);(?P<c>[^;{}]*);\\s*(?P<j>@IDENT@)\\+\\+\\s*\\)\\s*\\{(?P<pre>\\s*if\\s*\\(\\s*(?:@IDENT@|[^;{}]*?[^\\w;{}]@IDENT@)\\[)(?P<k>@IDENT@)\\s*\\+\\s*(?P=j)\\](?P<post>[^;{}]*\\)\\s*(?:\\{\\s*)?break;\\s*(?:\\}\\s*)?\\})",
+      "where": [
+        {
+          "group_differs": {
+            "group": "k",
+            "from": [
+              "j"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "post",
+            "word": "{k}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "c",
+            "word": "{k}"
+          }
+        },
+        {
+          "never_read_after": "k"
+        }
+      ],
+      "replace": "for ({init};{c}; {j}++, {k}++) {{pre}{k}]{post}"
+    }
+  ],
+  "children": {
+    "all": "compare_loop_start_plus_counter_two_steps"
+  }
+}

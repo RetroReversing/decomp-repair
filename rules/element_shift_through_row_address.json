@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "element_shift_through_row_address",
+  "description": "A row's elements moved one place, `T[v].e[i - 1] = T[v].e[i];` in a loop over i, written through the row's address: `(&T[v])->e[i - 1] = (&T[v])->e[i];`. The same elements. With plain subscripts KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2 folds the table's symbol into each element's address and steps those; the explicit address of the row keeps the row as one value, computed ahead of the loop, that the element offsets are added to. Case: a 178-instruction N64 message queue, 1555 -> 0 with every other step in place.",
+  "families": [
+    "element_shift_through_row_address"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 71,
+  "sites": [
+    {
+      "match": "(?P<pre>[;{}]\\s*)(?P<t>@IDENT@)\\[(?P<v>@IDENT@)\\]\\.(?P<m>@IDENT@)\\[(?P<a>[^\\[\\];{}]+)\\]\\s*=\\s*(?P=t)\\[(?P=v)\\]\\.(?P=m)\\[(?P<b>[^\\[\\];{}]+)\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "inside_loop": true
+        }
+      ],
+      "replace": "{pre}(&{t}[{v}])->{m}[{a}] = (&{t}[{v}])->{m}[{b}];"
+    }
+  ],
+  "children": {
+    "all": "element_shift_through_row_address"
+  }
+}
