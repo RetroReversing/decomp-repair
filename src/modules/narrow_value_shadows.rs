@@ -337,6 +337,13 @@ fn redeclare(text: &[char], clean: &[char], decl: &Caps, names: &[Text], kind: &
     join(&[sl(text, 0, decl[0].unwrap()), &cs(&lines.join("\n")), sl(text, decl[1].unwrap(), usize::MAX)])
 }
 
+/// Whether the body uses the name as an address: cast to a pointer, dereferenced, subscripted or a member's base.
+fn address_use(body: &[char], n: &str) -> bool {
+    let cast = r"\(\s*(?:(?:const|volatile|unsigned|signed|struct|union)\s+)*[A-Za-z_]\w*[\s*]*\*\s*\)[\s(]*";
+    let through = format!(r"{cast}{n}\b|(?<![\w.>]){n}\s*(?:\[|->)|\bM2C_FIELD\s*\(\s*{n}\b|(?:[(=;,{{}}&|!?:+\-]|\breturn)\s*\*\s*{n}\b");
+    pat(&through, 0).search(body, 0).is_some()
+}
+
 fn retype_children(source: &[char], clean: &[char], opening: usize, end: usize) -> Vec<(Text, Text)> {
     let mut decls: Vec<(Text, Caps)> = vec![];
     for m in finditer(&declaration(), clean, opening, end) {
@@ -369,6 +376,11 @@ fn retype_children(source: &[char], clean: &[char], opening: usize, end: usize) 
             continue;
         }
         if pat(&format!(r"(?&)\s*{n}\b|(?:\+\+|--)\s*{n}\b|(?<![\w.>]){n}\s*(?:\+\+|--|[-+*/%&|^]=|<<=|>>=)"), 0).search(body, 0).is_some() {
+            continue;
+        }
+        // A local the code reads through (`*(s32 *)((s8 *)v + 4)`) holds an address: 16 bits of it is another program,
+        // whatever it scores.
+        if address_use(body, &n) {
             continue;
         }
         let mut kinds = vec!["u16"];
@@ -446,5 +458,26 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(f), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn retyped(source: &str) -> usize {
+        let t: Vec<char> = source.chars().collect();
+        let open = t.iter().position(|&c| c == '{').unwrap();
+        retype_children(&t, &t, open, t.len()).len()
+    }
+
+    #[test]
+    fn a_local_read_through_is_not_narrowed() {
+        let body = |use_: &str| format!("void f(s32 a) {{\n    s32 v;\n    v = a + 4;\n    g(v);\n    g(v);\n    {use_}\n}}\n");
+        assert_eq!(retyped(&body("h(v);")), 1);
+        assert_eq!(retyped(&body("h(a * v);")), 1);
+        for use_ in ["h(*(s32 *)((s8 *)v + 4));", "h(*(s32 *) v);", "h(v[1]);", "h(v->x);", "h(*v);", "x = *v;", "h(M2C_FIELD(v, s32 *, 4));"] {
+            assert_eq!(retyped(&body(use_)), 0, "{use_}");
+        }
     }
 }
