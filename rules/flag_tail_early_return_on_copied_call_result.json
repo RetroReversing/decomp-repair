@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "flag_tail_early_return_on_copied_call_result",
+  "description": "m2c's flag result beside a call result, `r = f(..); v = 0; ..; if (x >= r) { v = 1; BODY } return v;`, written with the flag's local holding the call result for that test: `r = f(..); v = r; ..; if (x < v) { return 0; } BODY return 1;`. The same values are returned on every path; only when nothing else reads or sets the flag, the result is set once, and all are integers. KMC GCC 2.7.2 -O2 then keeps the result in a second register for the last test (130 -> 0 on a 90-instruction N64 movement routine).",
+  "families": [
+    "flag_tail_early_return_on_copied_call_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 400,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<x>@IDENT@)\\s*>=\\s*(?P<y>@IDENT@)\\s*\\)\\s*\\{[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*1\\s*;[ \\t]*\\n(?P<rest>[^{}]+\\n)[ \\t]*\\}[ \\t]*\\n[ \\t]*return\\s+(?P=v)\\s*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "y",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){v}\\b(?!\\s*(?:=\\s*0\\s*)?;)|(?:=|\\breturn)\\s*{v}\\s*;|(?<![\\w.>]){y}\\s*=[^=][\\s\\S]*(?<![\\w.>]){y}\\s*=[^=]"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{v}"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "rest",
+          "match": "(?<![\\w.>]){y}\\b",
+          "replace": "{v}",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}if ({x} < {v}) {\n{lead}    return 0;\n{lead}}\n{rest}{lead}return 1;"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r>@SAME:y@)\\s*=\\s*(?P<call>@IDENT@@PARENS@)\\s*;[ \\t]*\\n[ \\t]*(?P<flag>@SAME:v@)\\s*=\\s*0\\s*;",
+      "replace": "{lead}{r} = {call};\n{lead}{flag} = {r};"
+    }
+  ],
+  "children": {
+    "all": "flag_tail_early_return_on_copied_call_result",
+    "require_all_sites": true
+  }
+}
