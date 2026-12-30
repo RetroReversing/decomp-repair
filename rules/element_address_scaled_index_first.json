@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "element_address_scaled_index_first",
-  "description": "A local pointed at one record of a table through a pointer, `Row *row; .. row = &G.rows[G.index];`, with the scaled index first in the sum: `row = (Row *) (G.index * sizeof(Row) + (s32) G.rows);`. GCC writes the subscript's address as base + offset and an integer sum in the order it is given, so the target's `addu` with the shifted index as its first operand comes from the sum (45 -> 0 on an SN GCC 2.8.1 N64 function of 170 instructions, one operand order). The record's type is the one the local is declared with; only a table named by members or a plain name, and an index without a call or a store.",
+  "description": "A local pointed at one element of a table through a pointer, `Row *row; .. row = &G.rows[G.index];` (or a primitive pointer like `s32 *entry; .. entry = &T[idx];`), with the scaled index first in the sum: `row = (Row *) (G.index * sizeof(Row) + (s32) G.rows);`. GCC writes the subscript's address as base + offset and an integer sum in the order it is given, so the target's `addu` with the shifted index as its first operand comes from the sum (45 -> 0 on an SN GCC 2.8.1 N64 function of 170 instructions; 20 -> 0 on KMC GCC 2.7.2 tarzan func_801CD298 with `s32 *entry`). The element's type is the one the local is declared with (capitalized typedef names and primitive integer/float types, excluding `void`); only a table named by members or a plain name, and an index without a call or a store.",
   "families": [
     "element_address_scaled_index_first"
   ],
@@ -18,7 +18,7 @@
   ],
   "sites": [
     {
-      "match": "^(?P<decl>[ \\t]*(?P<t>[A-Z]\\w*)\\s*\\*\\s*(?P<p>@IDENT@)\\s*;[\\s\\S]*?^[ \\t]*)(?P=p)\\s*=\\s*&\\s*(?P<a>[A-Za-z_][\\w.>-]*)\\[(?P<i>[A-Za-z_][\\w.>-]*)\\]\\s*;",
+      "match": "^(?P<decl>[ \\t]*(?P<t>(?:[A-Z]\\w*|[su](?:8|16|32|64)|f(?:32|64)|char|short|int|long|float|double))\\s*\\*\\s*(?P<p>@IDENT@)\\s*;[\\s\\S]*?^[ \\t]*)(?P=p)\\s*=\\s*&\\s*(?P<a>[A-Za-z_][\\w.>-]*)\\[(?P<i>[A-Za-z_][\\w.>-]*)\\]\\s*;",
       "replace": "{decl}{p} = ({t} *) ({i} * sizeof({t}) + (s32) {a});"
     }
   ],
