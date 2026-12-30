@@ -322,9 +322,33 @@ fn writes(line: &str, locals: &[String], watched: &[String]) -> bool {
     !(is_ident(target) && locals.iter().any(|l| l == target) && !watched.iter().any(|w| w == target))
 }
 
+/// The declared type of `value`, spaces removed: a local's, a parameter's, or a global's the file declares (one only a
+/// header declares answers None).
+fn declared_kind(b: &Body, source: &[char], name: &[char], value: &str) -> Option<String> {
+    let squeeze = |t: &str| t.split_whitespace().collect::<String>();
+    let kind_of = |line: &str| line.trim().strip_suffix(';').and_then(|l| l.strip_suffix(value)).map(squeeze);
+    let text = st(source);
+    let parameter = re(&format!(r"\b{}\s*\(([^;{{}}()]*)\)\s*\{{", st(name)));
+    let chars = cs(&text);
+    b.lines[b.first..b.last]
+        .iter()
+        .find(|l| declares(l, value) || l.trim().ends_with(&format!(" {value}[];")))
+        .and_then(|l| kind_of(l))
+        .or_else(|| {
+            let m = finditer(&parameter, &chars, 0, chars.len()).into_iter().next()?;
+            let list = st(group(&chars, &m, 1));
+            list.split(',').map(str::trim).find(|p| p.ends_with(value)).and_then(|p| p.strip_suffix(value)).map(squeeze)
+        })
+        .or_else(|| {
+            let external = re_m(&format!(r"^[ \t]*extern[ \t]+([^;\n()]*[ \t*])(?<=[ \t*]){value}[ \t]*;"));
+            finditer(&external, &chars, 0, chars.len()).into_iter().next().map(|m| squeeze(&st(group(&chars, &m, 1))))
+        })
+}
+
 /// Whether reading `value` where `local` was read converts nothing: a narrow, unsigned or float local holds its value
 /// converted (`u8 h; h = x;`), so the value needs that very cast or that very type.
-fn converts_nothing(b: &Body, source: &[char], name: &[char], declaration: &str, local: &str, value: &str) -> bool {
+/// `reads`: the lines that read the local.
+fn converts_nothing(b: &Body, source: &[char], name: &[char], declaration: &str, local: &str, value: &str, reads: &[usize]) -> bool {
     let squeeze = |t: &str| t.split_whitespace().collect::<String>();
     let kind_of = |line: &str, v: &str| line.trim().strip_suffix(';').and_then(|l| l.strip_suffix(v)).map(squeeze);
     let Some(kind) = kind_of(declaration, local) else { return false };
@@ -333,27 +357,50 @@ fn converts_nothing(b: &Body, source: &[char], name: &[char], declaration: &str,
         return true;
     }
     let pointer = kind.ends_with('*');
+    // a pointer that is only handed on, cast or used as a field's base: its pointee type says nothing there
+    let by_address = pointer
+        && reads.iter().all(|&k| {
+            mentions(&b.lines[k], local).into_iter().all(|at| {
+                let before: String = b.lines[k][..at].trim_end().to_string();
+                let after = b.lines[k][at + local.len()..].trim_start();
+                before.ends_with("M2C_FIELD(") && after.starts_with(',')
+                    || before.ends_with("*)")
+                        && !after.starts_with(['[', '-', '.'])
+                    || (before.ends_with('(') || before.ends_with(',')) && (after.starts_with(',') || after.starts_with(')'))
+                        && !before.trim_end_matches('(').trim_end().ends_with("sizeof")
+            })
+        });
+    // `s16 *p; v = *p;` into an `s16` local
+    if let Some(through) = value.strip_prefix('*').map(str::trim).filter(|v| is_ident(v)) {
+        if declared_kind(b, source, name, through).is_some_and(|k| k == format!("{kind}*")) {
+            return true;
+        }
+    }
+    // `float` arithmetic on `float`s stays `float`
+    if kind == "f32" && !is_ident(value) {
+        let chars = cs(value);
+        let names = re(r"(?<![\w.>])[A-Za-z_]\w*|(?<![\w.])\d[\w.]*");
+        let shape = re(r"\A[\w.\s()+\-*/]+\Z");
+        if shape.search(&chars, 0).is_some()
+            && !value.contains("->")
+            && finditer(&names, &chars, 0, chars.len()).iter().all(|m| {
+                let word = st(&chars[m[0].unwrap()..m[1].unwrap()]);
+                if word.starts_with(|c: char| c.is_ascii_digit()) {
+                    word.ends_with('f') && !word.starts_with("0x")
+                } else {
+                    word == "f32" || declared_kind(b, source, name, &word).is_some_and(|k| k == "f32")
+                }
+            })
+        {
+            return true;
+        }
+    }
     if is_ident(value) {
-        let text = st(source);
-        let parameter = re(&format!(r"\b{}\s*\(([^;{{}}()]*)\)\s*\{{", st(name)));
-        let chars = cs(&text);
-        let held = b.lines[b.first..b.last]
-            .iter()
-            .find(|l| declares(l, value) || l.trim().ends_with(&format!(" {value}[];")))
-            .and_then(|l| kind_of(l, value))
-            .or_else(|| {
-                let m = finditer(&parameter, &chars, 0, chars.len()).into_iter().next()?;
-                let list = st(group(&chars, &m, 1));
-                list.split(',').map(str::trim).find(|p| p.ends_with(value)).and_then(|p| p.strip_suffix(value)).map(squeeze)
-            });
         // an array's own address
         let array = !finditer(&re(&format!(r"\b{value}\s*\[[0-9xXa-fA-F]*\]\s*;")), source, 0, source.len()).is_empty();
-        // the file's own declaration of a global; one only a header declares is a pointer's value as it compiled
-        let held = held.or_else(|| {
-            let external = re_m(&format!(r"^[ \t]*extern[ \t]+([^;\n()]*[ \t*])(?<=[ \t*]){value}[ \t]*;"));
-            finditer(&external, &chars, 0, chars.len()).into_iter().next().map(|m| squeeze(&st(group(&chars, &m, 1))))
-        });
-        return array && pointer || held.map_or(pointer, |held| held == kind);
+        let held = declared_kind(b, source, name, value);
+        let word = |k: &str| k.ends_with('*') || matches!(k, "s32" | "u32" | "int" | "M2C_UNK");
+        return array && pointer || held.map_or(pointer, |held| held == kind || by_address && word(&held));
     }
     pointer || matches!(kind.as_str(), "s32" | "int" | "M2C_UNK")
 }
@@ -387,7 +434,7 @@ fn inlined(source: &[char], name: &[char], local: &str) -> Option<Vec<char>> {
     }
     // the body of an unbraced `if` can't be taken out, and doesn't run on every path to the reads
     let above = b.lines[..def].iter().rev().map(|l| l.trim()).find(|l| !l.is_empty()).unwrap_or("{");
-    if !above.ends_with([';', '{', '}', ':']) || !converts_nothing(&b, source, name, &b.lines[decl], local, &value) {
+    if !above.ends_with([';', '{', '}', ':']) || !converts_nothing(&b, source, name, &b.lines[decl], local, &value, &uses) {
         return None;
     }
     // Every read is inside the block that sets it.
@@ -427,7 +474,11 @@ fn inlined(source: &[char], name: &[char], local: &str) -> Option<Vec<char>> {
         let body_text: String = b.lines[range.clone()].join("\n");
         let aliased = named.iter().any(|n| super::integer_repair_support::address_taken(&cs(&body_text), &cs(n)));
         // a loop between the value and a read, or a `goto`, runs writes that stand after the last read
-        let around = b.lines[range.clone()].iter().any(|l| has_ident(l, "goto")) || b.lines[def..=last].iter().any(|l| ["for", "while", "do"].iter().any(|w| has_ident(l, w)));
+        // (a `goto` elsewhere only comes back here through a label between the value and the read, or past it through `def`)
+        let entry = re(r"\A\s*(?!(?:case|default)\b)[A-Za-z_]\w*\s*:(?!:)");
+        let entered = b.lines[def + 1..=last].iter().any(|l| entry.search(&cs(l), 0).is_some());
+        let looped = b.lines[def..=last].iter().any(|l| ["for", "while", "do"].iter().any(|w| has_ident(l, w)));
+        let around = entered || looped;
         if around && named.iter().any(|n| (def + 1..b.last).any(|k| !only_read(&b.lines[k], n))) {
             return None;
         }
@@ -437,7 +488,7 @@ fn inlined(source: &[char], name: &[char], local: &str) -> Option<Vec<char>> {
             return None;
         }
         if memory {
-            if b.lines[range.clone()].iter().any(|l| has_ident(l, "goto")) || b.lines[def..=last].iter().any(|l| ["for", "while", "do"].iter().any(|w| has_ident(l, w))) {
+            if around {
                 return None;
             }
             // Path by path: what one arm of an `if` writes does not reach its `else`.
@@ -459,9 +510,10 @@ fn inlined(source: &[char], name: &[char], local: &str) -> Option<Vec<char>> {
                 if uses.contains(&k) {
                     let call = re(r"\b(func_\w+|[a-z]\w*)\s*\(");
                     let chars = cs(t);
-                    let outside = finditer(&call, &chars, 0, chars.len()).into_iter().find(|m| !matches!(st(&chars[m[0].unwrap()..m[1].unwrap()]).trim_end_matches('(').trim(), "if" | "else" | "switch" | "while" | "for" | "return" | "sizeof"));
-                    // A read beside a call may be read after it; a call's own argument is read before.
-                    if dirty || outside.is_some_and(|m| mentions(t, local).into_iter().any(|at| at < m[0].unwrap())) {
+                    let calls: Vec<_> = finditer(&call, &chars, 0, chars.len()).into_iter().filter(|m| !matches!(st(&chars[m[0].unwrap()..m[1].unwrap()]).trim_end_matches('(').trim(), "if" | "else" | "switch" | "while" | "for" | "return" | "sizeof")).collect();
+                    // A read beside a call may be read after it; a call's own argument is read before, unless another
+                    // call on the line can run first.
+                    if dirty || calls.len() > 1 || calls.first().is_some_and(|m| mentions(t, local).into_iter().any(|at| at < m[0].unwrap())) {
                         return None;
                     }
                 }
@@ -575,6 +627,20 @@ mod audit_tests {
         assert!(!inline(&plain.replace("    v = x", "    if (x)\n        v = x"), "v"));
         let looped = "void f(s32 x) {\n    s32 i;\n    s32 v;\n    i = x;\n    v = i + 1;\n    while (i < 9) {\n        g(v);\n        i++;\n    }\n}\n";
         assert!(!inline(looped, "v"));
+        // a `goto` loop before the value is set is no way round it; one into the middle is
+        let jumped = "void f(s32 x) {\n    s32 i;\n    s32 v;\n    i = x;\nloop_1:\n    i++;\n    if (i < 9) {\n        goto loop_1;\n    }\n    v = i + 1;\n    g(v);\n}\n";
+        assert!(inline(jumped, "v"));
+        assert!(!inline(&jumped.replace("    g(v);\n", "loop_2:\n    g(v);\n    i++;\n    goto loop_2;\n"), "v"));
+        let based = "void f(u8 *a) {\n    void *v;\n    u8 *p;\n    p = a + 4;\n    v = p;\n    g(M2C_FIELD(v, s32 *, 0), v);\n}\n";
+        assert!(inline(based, "v"));
+        assert!(!inline(&based.replace("g(M2C_FIELD(v, s32 *, 0), v)", "g(v + 1)"), "v"));
+        assert!(!inline("void f(u8 *a) {\n    u8 v;\n    v = *a;\n    g(h(), v);\n}\n", "v"));
+        let loaded = "void f(s16 *p) {\n    s16 v;\n    v = *p;\n    g(v);\n}\n";
+        assert!(inline(loaded, "v"));
+        assert!(!inline(&loaded.replace("s16 v", "u8 v"), "v"));
+        let floats = "void f(f32 a) {\n    f32 v;\n    v = a * 2.0f;\n    g(v);\n}\n";
+        assert!(inline(floats, "v"));
+        assert!(!inline(&floats.replace("2.0f", "2.0"), "v"));
         let aliased = "void f(s32 x) {\n    s32 i;\n    s32 v;\n    s32 *q;\n    q = &i;\n    i = x;\n    v = i + 1;\n    *q = 5;\n    g(v, q);\n}\n";
         assert!(!inline(aliased, "v"));
     }

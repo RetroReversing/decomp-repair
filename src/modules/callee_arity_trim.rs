@@ -154,6 +154,15 @@ fn leading_floats(clean: &[char], span: (usize, usize), opening: usize, callees:
     per
 }
 
+/// Whether evaluating these arguments does more than make a value: a call, a step or an assignment. Dropping any other
+/// argument (`p->x`, `&D_1`, `(u8) v & 0xFF`) leaves the program as it was.
+fn does_something(t: &[char]) -> bool {
+    let text: String = t.iter().collect();
+    let text = text.replace("==", "  ").replace("!=", "  ").replace("<=", "  ").replace(">=", "  ");
+    let text: Text = text.replace("<<=", "=").replace(">>=", "=").chars().collect();
+    re(r"\+\+|--|=|(?<![\w.>])(?!(?:M2C_FIELD|sizeof)\b)[A-Za-z_]\w*\s*\(|\(\s*\*[^()]*\)\s*\(|\]\s*\(").search(&text, 0).is_some()
+}
+
 /// A callee declared without parameters and called here with two argument counts: the longer calls cut to the
 /// shortest, the registers m2c read into one call that another shows the callee never takes
 /// (`sin(a + 0x4000, v, limit) * k + sin(a)`). One child per callee.
@@ -193,7 +202,7 @@ fn own_calls(source: &[char], clean: &[char], span: (usize, usize)) -> Vec<(Stri
             }
             let from = start + args[least - 1].1;
             // a format string says the callee reads them: it takes what it is told to
-            if source[*start..*end].contains(&'"') || re(&format!(r"\A(?:\s*,\s*(?:{IDENT}|-?(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*))*\s*\Z")).search(&clean[from..*end], 0).is_none() {
+            if source[*start..*end].contains(&'"') || does_something(&clean[from..*end]) {
                 edits.clear();
                 break;
             }
@@ -355,6 +364,12 @@ mod tests {
         let made = |call: &str| variants(&cs(&format!("s32 sin();\nvoid f(s32 a, s32 i) {{\n    sin(a);\n    {call};\n}}\n")), &cs("f"), &[]);
         assert_eq!(made("sin(a, i)").len(), 1);
         assert!(made("sin(a, i--)").is_empty());
+        for dropped in ["&D_1, &D_2", "i & 0xFF", "M2C_FIELD(&D_1, s32 *, 4)", "(u8) i"] {
+            assert_eq!(made(&format!("sin(a, {dropped})")).len(), 1, "{dropped}");
+        }
+        for kept in ["next()", "i += 1", "(*cb)(i)", "table[i](a)"] {
+            assert!(made(&format!("sin(a, {kept})")).is_empty(), "{kept}");
+        }
         assert!(made("sin(\"%d\", i)").is_empty());
     }
 

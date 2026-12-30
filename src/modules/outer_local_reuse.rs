@@ -132,14 +132,52 @@ fn block_around(clean: &[char], open: usize, end: usize, at: usize) -> Option<(u
     None
 }
 
-/// Whether the next mention of `word` from `from` is an assignment (`word =` but not `==`), or there is none.
-fn dead_after(clean: &[char], word: &[char], from: usize, to: usize) -> bool {
-    let Some(&at) = mentions(clean, word, from, to).first() else { return true };
+/// Whether the statement at `at` sets `word` whatever it held: `word = E;` starting a statement, `word` not in `E`.
+fn sets(clean: &[char], word: &[char], at: usize) -> bool {
+    let mut b = at;
+    while b > 0 && clean[b - 1].is_whitespace() {
+        b -= 1;
+    }
     let mut k = at + word.len();
-    while k < to && (clean[k] == ' ' || clean[k] == '\t') {
+    while k < clean.len() && clean[k].is_whitespace() {
         k += 1;
     }
-    clean.get(k) == Some(&'=') && clean.get(k + 1) != Some(&'=')
+    let stop = (k..clean.len()).find(|&i| clean[i] == ';').unwrap_or(clean.len());
+    // or a `for`'s first clause, which runs whenever the statement does
+    let mut w = b.saturating_sub(1);
+    while w > 0 && clean[w - 1].is_whitespace() {
+        w -= 1;
+    }
+    let looping = b > 0 && clean[b - 1] == '(' && w >= 3 && clean[w - 3..w] == ['f', 'o', 'r'];
+    b > 0
+        && (looping || matches!(clean[b - 1], ';' | '{' | '}'))
+        && clean.get(k) == Some(&'=')
+        && clean.get(k + 1) != Some(&'=')
+        && mentions(clean, word, k + 1, stop).is_empty()
+}
+
+/// Whether the next mention of `word` from `from` sets it on every path there, or there is none.
+fn dead_after(clean: &[char], word: &[char], from: usize, to: usize) -> bool {
+    let Some(&at) = mentions(clean, word, from, to).first() else { return true };
+    let (mut depth, mut floor) = (0i64, 0i64);
+    for &c in &clean[from..at] {
+        depth += i64::from(c == '{') - i64::from(c == '}');
+        floor = floor.min(depth);
+    }
+    // inside a block of its own it may not run; a jump may go round it
+    depth == floor && sets(clean, word, at) && re(r"\b(?:goto|break|continue|case|default)\b").search(&clean[from..at], 0).is_none()
+}
+
+/// Whether no `goto` back to a label before the block at `[bstart, bend)` can read `word` again: a loop m2c wrote with
+/// a label, which holds the block, must not mention `word` outside it.
+fn dead_around_jumps(clean: &[char], word: &[char], open: usize, end: usize, bstart: usize, bend: usize) -> bool {
+    finditer(&re(&format!(r"\bgoto\s+({IDENT})")), clean, bend, end).iter().all(|m| {
+        let label = s(&clean[m[2].unwrap()..m[3].unwrap()]);
+        finditer(&re(&format!(r"(?<=[;{{}}:])\s*{label}\s*:(?!:)")), clean, open, bstart).iter().all(|found| {
+            let from = found[1].unwrap();
+            mentions(clean, word, from, bstart).is_empty() && mentions(clean, word, bend, m[0].unwrap()).is_empty()
+        })
+    })
 }
 
 /// The loops whose bodies hold `at`, innermost first: `(body_open, body_close, header)`, where `header` is the
@@ -215,8 +253,7 @@ fn dead_around_loops(clean: &[char], depth: &[i64], word: &[char], open: usize, 
         while k < lclose && (clean[k] == ' ' || clean[k] == '\t') {
             k += 1;
         }
-        let assigns = clean.get(k) == Some(&'=') && clean.get(k + 1) != Some(&'=');
-        if !assigns || depth[at] != depth[lopen] + 1 {
+        if !sets(clean, word, at) || depth[at] != depth[lopen] + 1 {
             return false;
         }
     }
@@ -355,6 +392,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             // `O` may be read or written in the block only before `L`'s first use: from there on its value is dead.
             if mentions(clean, &o, bstart, bend).iter().any(|&k| k >= uses[0]) || !dead_after(clean, &o, bend, end.saturating_sub(1))
                 || !dead_around_loops(clean, &depth, &o, open, end, bstart, bend)
+                || !dead_around_jumps(clean, &o, open, end, bstart, bend)
             {
                 continue;
             }
@@ -433,6 +471,17 @@ mod tests {
     fn leaves_an_outer_variable_read_after_the_block_or_of_another_type() {
         let src = "void f(void) {\n    s32 keep;\n    s16 other;\n    keep = 1;\n    {\n        s32 t;\n        t = g();\n        h(t);\n    }\n    h(keep);\n}\n";
         assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn leaves_a_variable_whose_old_value_may_still_be_read() {
+        let base = "void f(s32 c) {\n    s32 acc;\n    acc = 0;\n    {\n        s32 t;\n        t = g();\n        h(t);\n    }\n    acc = 1;\n    h(acc);\n}\n";
+        assert!(!variants(&cs(base), &cs("f")).is_empty());
+        for after in ["acc = acc + 1;", "if (c) acc = 1;", "if (c) {\n        acc = 1;\n    }", "if (c) {\n        goto L;\n    }\n    acc = 1;\n    L:"] {
+            assert!(variants(&cs(&base.replace("acc = 1;", after)), &cs("f")).is_empty(), "{after}");
+        }
+        let looped = base.replace("    {\n        s32 t;", "loop_1:\n    k(acc);\n    {\n        s32 t;").replace("    acc = 1;\n", "    if (c) {\n        goto loop_1;\n    }\n    acc = 1;\n");
+        assert!(variants(&cs(&looped), &cs("f")).is_empty(), "{looped}");
     }
 
     #[test]

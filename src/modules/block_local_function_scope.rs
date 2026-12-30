@@ -144,14 +144,46 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let top = part.opening + 1;
     let depth = depths(clean, part.opening, part.end);
     let mut out: Vec<(Text, Text)> = vec![];
-    let push = |edits: Vec<(usize, usize, Text)>, ty: &str, word: &str, out: &mut Vec<(Text, Text)>| {
+    // the parameters' names, which a function-level declaration would clash with
+    let head = clean[..part.opening].iter().rposition(|&c| c == '(').unwrap_or(part.opening);
+    let parameters = s(&clean[head..part.opening]);
+    // every mention of `word` in the body is inside a block that declares it (at its `declared` places): one outside
+    // means another variable (a global), which the hoisted declaration would hide
+    let covered = |word: &str, declared: &[usize]| {
+        let named = re(&format!(r"(?<![\w.])(?<!->){word}\b"));
+        let holds = |at: usize, to: usize| {
+            let mut level = 0i64;
+            for &c in &clean[at..to] {
+                level += i64::from(c == '{') - i64::from(c == '}');
+                if level < 0 {
+                    return false;
+                }
+            }
+            true
+        };
+        !named.search(&cs(&parameters), 0).is_some()
+            && finditer(&named, clean, part.opening + 1, part.end.saturating_sub(1))
+                .iter()
+                .all(|m| declared.iter().any(|&d| d <= m[0].unwrap() && holds(d, m[0].unwrap())))
+    };
+    // `s16` holds what each declaration sets only when that is narrow already and nothing else writes it
+    let narrows = |word: &str, spans: &[(&[char], usize)]| {
+        let fits = re(r"\A\s*(?:\((?:u8|s8|s16)\)\s*\*?\s*\w+(?:\s*[*+]\s*[1-9]\b)?|\*\s*\(\s*(?:u8|s8|s16)\s*\*\s*\)[^;+*]*|-?\d{1,4})\s*;");
+        let writes = re(&format!(r"(?<![\w.>]){word}\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{word}\b"));
+        writes.find_all(source).len() == spans.len()
+            && spans.iter().all(|&(text, at)| {
+                let rest: Text = text[at..].iter().copied().skip_while(|&c| c != '=').skip(1).collect();
+                fits.match_at(&rest, 0).is_some()
+            })
+    };
+    let push = |edits: Vec<(usize, usize, Text)>, ty: &str, word: &str, narrow_fits: bool, out: &mut Vec<(Text, Text)>| {
         let mut all = edits;
         all.push((top, top, cs(&format!("\n    {ty} {word};"))));
         let child = edit(source, &all);
         if child != source {
             out.push((cs(FAMILY), child));
         }
-        if ty == "s32" || ty == "int" {
+        if (ty == "s32" || ty == "int") && narrow_fits {
             let last = all.len() - 1;
             all[last].2 = cs(&format!("\n    s16 {word};"));
             let narrow = edit(source, &all);
@@ -197,7 +229,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             if inline.iter().all(|x| x.0 == ty) {
                 edits.extend(inline.iter().map(|x| (x.2, x.3, vec![])));
             }
-            push(edits, &ty, &word, &mut out);
+            let places: Vec<usize> = inline.iter().map(|x| x.2).collect();
+            if !covered(&word, &places) {
+                continue;
+            }
+            let mut spans: Vec<(&[char], usize)> = vec![(source, m[4].unwrap())];
+            spans.extend(inline.iter().map(|x| (source, x.3)));
+            push(edits, &ty, &word, narrows(&word, &spans), &mut out);
             if out.len() >= LIMIT {
                 return out;
             }
@@ -214,8 +252,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if same.len() < 2 || same.iter().any(|x| &x.0 != ty) || top_level_declared(clean, part.opening, part.end, &depth, word) {
             continue;
         }
+        let places: Vec<usize> = same.iter().map(|x| x.2).collect();
+        if !covered(word, &places) {
+            continue;
+        }
         let edits = same.iter().map(|x| (x.2, x.3, vec![])).collect();
-        push(edits, ty, word, &mut out);
+        let spans: Vec<(&[char], usize)> = same.iter().map(|x| (source, x.3)).collect();
+        push(edits, ty, word, narrows(word, &spans), &mut out);
         if out.len() >= LIMIT {
             break;
         }
@@ -254,6 +297,15 @@ mod tests {
         assert!(variants(&cs(once), &cs("f")).is_empty());
         let top = "#define INC(t) { \\\n    s8 v_ = t; \\\n    t = v_ + 1; }\nvoid f(void) {\n    s8 v_;\n    INC(x)\n    INC(y)\n}\n";
         assert!(variants(&cs(top), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn keeps_a_name_the_function_uses_elsewhere_and_a_value_s16_cannot_hold() {
+        let src = "void f(void) {\n    if (a) {\n        s32 v = (u8)*p;\n        g(v);\n    } else {\n        s32 v = (u8)*q;\n        g(v);\n    }\n}\n";
+        assert_eq!(variants(&cs(src), &cs("f")).len(), 2);
+        assert_eq!(variants(&cs(&src.replace("(u8)*q", "load(q)")), &cs("f")).len(), 1);
+        assert!(variants(&cs(&src.replace("f(void)", "f(s32 v)")), &cs("f")).is_empty());
+        assert!(variants(&cs(&src.replace("    if (a) {", "    h(v);\n    if (a) {")), &cs("f")).is_empty());
     }
 
     #[test]

@@ -103,7 +103,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let labelled = r"(?:^|[;{}:)]|\belse\b)\s*(?!(?:case|default)\b)[A-Za-z_]\w*\s*:(?!:)";
         let switched = hit(r"\bswitch\s*\([^{};]*\)\s*$", &st(&clean[..open]));
         let rest = st(&clean[end..close]);
-        if hit(labelled, &rest) || switched && hit(r"\b(?:case|default)\b", &rest) {
+        // a label there is fine when every `goto` to it stands past the copy too
+        let entered = re(labelled).find_all(&cs(&rest)).iter().any(|m| {
+            let found: String = cs(&rest)[m[0].unwrap()..m[1].unwrap()].iter().collect();
+            let label = found.trim_end_matches(':').trim_end().rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or("").to_string();
+            let jump = re(&format!(r"\bgoto\s+{label}\b"));
+            let all = jump.find_all(clean).len();
+            all != jump.find_all(&cs(&rest)).len()
+        });
+        if entered || switched && hit(r"\b(?:case|default)\b", &rest) {
             continue;
         }
         let mut edits: Vec<Edit> = vec![];
@@ -164,5 +172,8 @@ mod tests {
         assert_eq!(run(&plain.replace("    if (x) {\n        a(p);\n    }\nL:\n", "L:\n    if (x) {\n        a(p);\n    }\n")), 0);
         let case = "void f(s32 x) {\n    s32 p;\n    switch (x) {\n    case 0:;\n        p = h();\n        use(p);\n        use(p);\n    case 1:\n        if (x) {\n            a(p);\n        }\n    }\n}\n";
         assert_eq!(run(case), 0);
+        // a loop wholly past the copy is no way round it
+        let looped = plain.replace("    if (x) goto L;\n", "").replace("    if (x) {\n        a(p);\n    }\nL:\n", "L:\n    if (x) {\n        a(p);\n        goto L;\n    }\n");
+        assert_eq!(run(&looped), 1, "{looped}");
     }
 }

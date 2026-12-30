@@ -298,6 +298,27 @@ struct Body<'a> {
     taken: BTreeSet<String>,
 }
 
+/// Whether every place `uses` reads `name` passes the value on as it is: assigned over, an argument, returned, or
+/// tested for equality.
+fn handed_on(name: &str, uses: &[String]) -> bool {
+    let word = re(&format!(r"(?<![\w.>]){name}\b"));
+    uses.iter().all(|text| {
+        let t = cs(text);
+        finditer(&word, &t, 0, t.len()).iter().all(|m| {
+            let before: String = t[..m[0].unwrap()].iter().collect();
+            let before = before.trim_end();
+            let after: String = t[m[1].unwrap()..].iter().collect();
+            let after = after.trim_start();
+            let written = after.starts_with('=') && !after.starts_with("==");
+            let opened = before.is_empty()
+                || before.ends_with(['(', ',', '='])
+                || before.ends_with("return")
+                || re(r"\(\s*(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\**\s*\)$").search(&cs(before), 0).is_some();
+            written || opened && (after.starts_with([')', ',', ';']) || after.starts_with("==") || after.starts_with("!="))
+        })
+    })
+}
+
 fn words(text: &str) -> BTreeSet<String> {
     let t = cs(text);
     finditer(&re(IDENT), &t, 0, t.len()).iter().map(|m| t[m[0].unwrap()..m[1].unwrap()].iter().collect()).collect()
@@ -369,6 +390,11 @@ impl<'a> Body<'a> {
             if minus == "-" {
                 number = -number;
             }
+            let word = matches!(base.as_str(), "s32" | "int" | "M2C_UNK" | "M2C_UNK32");
+            // bits past `s32` (an id like `0xF00D0005`) are the same word wherever it is only handed on
+            if hex && word && !pointer && number > i128::from(i32::MAX) && number <= i128::from(u32::MAX) && minus.is_empty() {
+                return handed_on(name, &uses);
+            }
             let (low, high) = match base.as_str() {
                 _ if pointer => (0, i128::from(u32::MAX)),
                 "u8" => (0, 255),
@@ -379,29 +405,15 @@ impl<'a> Body<'a> {
                 _ => (0, 127),
             };
             // an unsigned local makes its comparisons and divisions unsigned; the literal would not
-            let ordered = format!(r"(?<![\w.>]){name}\s*(?:<|>|/|%)|(?:(?<!-)>|<|/|%)=?\s*{name}\b");
+            // beside a `U` literal the comparison is unsigned whatever stands on this side
+            let ordered = format!(r"(?<![\w.>]){name}\s*(?:<=|>=|<(?![=<])|>(?![=>])|/|%)(?!\s*(?:0[xX][0-9a-fA-F]+|\d+)[uU])|(?:(?<!-)>|<|/|%)=?\s*{name}\b");
             return (low..=high).contains(&number) && !(unsigned && matches!(base.as_str(), "u32" | "int" | "long") && uses.iter().any(|t| re(&ordered).search(&cs(t), 0).is_some()));
         }
         // an address: only where it is handed over whole, since its type is not the local's
         if !(pointer || matches!(base.as_str(), "s32" | "u32" | "int" | "M2C_UNK" | "M2C_UNK32")) {
             return false;
         }
-        let word = re(&format!(r"(?<![\w.>]){name}\b"));
-        uses.iter().all(|text| {
-            let t = cs(text);
-            finditer(&word, &t, 0, t.len()).iter().all(|m| {
-                let before: String = t[..m[0].unwrap()].iter().collect();
-                let before = before.trim_end();
-                let after: String = t[m[1].unwrap()..].iter().collect();
-                let after = after.trim_start();
-                let written = after.starts_with('=') && !after.starts_with("==");
-                let opened = before.is_empty()
-                    || before.ends_with(['(', ',', '='])
-                    || before.ends_with("return")
-                    || re(r"\(\s*(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\**\s*\)$").search(&cs(before), 0).is_some();
-                written || opened && (after.starts_with([')', ',', ';']) || after.starts_with("==") || after.starts_with("!="))
-            })
-        })
+        handed_on(name, &uses)
     }
     /// Whether `value` is a global function pointer that the callee local `name` can be replaced by.
     fn loadable(&self, name: &str, value: &str) -> bool {
@@ -1547,6 +1559,9 @@ mod tests {
         assert!(gone(&tail("u8", "", "0x186A0", "0x20", "v"), "g(0x186A0)"));
         assert!(gone(&tail("f32", "", "1", "2", "v / 2"), "1 / 2"));
         assert!(gone(&tail("u32", "", "5", "6", "v > k"), "5 > k"));
+        assert!(!gone(&tail("u32", "", "5", "6", "v < 4U"), "5 < 4U"));
+        assert!(!gone(&tail("M2C_UNK", "", "0xF00D0005", "0x20", "v, 0"), "g(0xF00D0005, 0)"));
+        assert!(gone(&tail("M2C_UNK", "", "0xF00D0005", "0x20", "v >> 4"), "0xF00D0005 >> 4"));
         assert!(!gone(&tail("s32", "", "&D_1", "&D_2", "v"), "g(&D_1)"));
         assert!(gone(&tail("s32", "", "&D_1", "&D_2", "v + 4"), "&D_1"  ) || gone(&tail("s32", "", "&D_1", "&D_2", "v + 4"), "&D_1 + 4"));
         assert!(gone(&tail("s32", "", "&D_1", "&D_2", "v->x"), "&D_1->x"));

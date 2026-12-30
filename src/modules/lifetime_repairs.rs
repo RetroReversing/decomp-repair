@@ -52,6 +52,54 @@ fn in_escaped_object(var: &[char], body: &[char]) -> bool {
         .any(|m| slot(g(body, m, 1)).map_or(false, |low| low < at))
 }
 
+/// Whether every value `index` can hold fits `u8` or `u16`: each time it is set, it is masked to that, cast to it,
+/// read through such a pointer or a small constant (and `++`/`--` never touch it), so the cast drops nothing.
+fn fits(clean: &[char], index: &[char], typ: &str) -> bool {
+    let word: String = escape(index).iter().collect();
+    let written = rx(&[&cs(&format!(r"(?<![\w.>]){word}\s*=(?!=)\s*([^;{{}}]*);"))], 0);
+    let other = rx(&[&cs(&format!(r"(?<![\w.>]){word}\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])=)|(?:\+\+|--)\s*{word}\b|(?&)\s*{word}\b\s*[),;]"))], 0);
+    let (top, mask, types) = if typ == "u8" { (0xFF, "0xFF", "u8") } else { (0xFFFF, "0xFFFF|0xFF", "u8|u16") };
+    let narrow = rx(&[&cs(&format!(
+        r"\A(?:\((?:{types})\)\s*[\w.>-]+|\*\s*\(\s*(?:{types})\s*\*\s*\)[^;]*|M2C_FIELD\([^;]*,\s*(?:{types})\s*\*\s*,[^;]*\)|[^;?]*&\s*(?:{mask})U?|\(\s*[^;?]*&\s*(?:{mask})U?\s*\))\s*\Z"
+    ))], 0);
+    let sets = written.find_all(clean);
+    !sets.is_empty()
+        && other.search(clean, 0).is_none()
+        && sets.iter().all(|m| {
+            let value = g(clean, m, 1);
+            let text: String = value.iter().collect();
+            text.trim().parse::<i64>().is_ok_and(|n| (0..=top).contains(&n)) || narrow.search(value, 0).is_some() && !text.contains('|') && !text.contains('+')
+        })
+}
+
+/// Whether no store in `prefix` can write the field `load` reads: each sets a local of the function's own, or a field
+/// of the same `base` eight bytes or more away.
+fn apart(prefix: &[char], load: &[char], base: &[char], clean: &[char]) -> bool {
+    let number = |t: &str| t.strip_prefix("0x").map_or_else(|| t.parse::<i64>().ok(), |h| i64::from_str_radix(h, 16).ok());
+    let base: String = base.iter().collect();
+    let load: String = load.iter().collect();
+    let Some(mine) = load.trim_end().trim_end_matches(')').rsplit('+').next().and_then(|n| number(n.trim())) else { return false };
+    let stores = rx(&[&cs(r"([^;{}]*?)(?<![=!<>])(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)")], 0);
+    let field = rx(&[&cs(&format!(
+        r"\A\s*(?:M2C_FIELD\(\s*({ID})\s*,[^,]+,\s*({NUM})\s*\)|\*\s*\([\w ]+\*+\)\s*\(\s*\(\s*(?:char|s8|u8)\s*\*\s*\)\s*({ID})\s*\+\s*({NUM})\s*\))\s*\Z"
+    ))], 0);
+    let local = rx(&[&cs(&format!(r"\A\s*({ID})\s*\Z"))], 0);
+    stores.find_all(prefix).iter().all(|m| {
+        let place = g(prefix, m, 1);
+        if let Some(found) = local.match_at(place, 0) {
+            let name: String = g(place, &found, 1).iter().collect();
+            let declared = rx(&[&cs(&format!(r"(?<!extern\s)\b(?!return\b|extern\b)[A-Za-z_]\w*[\s*]+{name}\s*;"))], 0);
+            return name != base && declared.search(clean, 0).is_some();
+        }
+        field.match_at(place, 0).is_some_and(|found| {
+            let (at, offset) = if found[2].is_some() { (1, 2) } else { (3, 4) };
+            let same: String = g(place, &found, at).iter().collect();
+            let other: String = g(place, &found, offset).iter().collect();
+            same == base && number(&other).is_some_and(|o| (o - mine).abs() >= 8)
+        })
+    })
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(span) = find(source, name) else { return vec![] };
     let clean = blank(source);
@@ -94,7 +142,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
     }
     for ((_, index), hits) in indices.iter().take(2) {
-        for (_typ, builtin) in [("u16", "unsigned short"), ("u8", "unsigned char")] {
+        for (typ, builtin) in [("u16", "unsigned short"), ("u8", "unsigned char")] {
+            // a cast that drops bits reads another element
+            if !fits(&clean, index, typ) {
+                continue;
+            }
             let edits = hits
                 .iter()
                 .map(|h| (h[4].unwrap(), h[5].unwrap(), cat(&[&cs("("), &cs(builtin), &cs(")"), index])))
@@ -185,7 +237,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let first = &hits[0];
         let prefix = &body[block + 1..first[0].unwrap()];
         let prefix = sub(&rx(&[&cs(r"\bM2C_FIELD\s*\(\s*$")], 0), prefix, &[]);
-        if prefix.iter().filter(|&&c| c == '=').count() < 2
+        if !apart(&prefix, &body[first[0].unwrap()..first[1].unwrap()], g(body, first, 1), &clean)
+            || prefix.iter().filter(|&&c| c == '=').count() < 2
             || rx(&[&cs(r"\b"), &escape(g(body, first, 1)), &cs(r"\b")], 0).search(&prefix, 0).is_none()
         {
             continue;
@@ -272,5 +325,25 @@ mod audit14_tests {
     fn a_definition_that_may_not_run_does_not_end_a_lifetime() {
         let src = "void f(f32 a, s32 c) {\n    f32 s;\n    s = a;\n    g(s);\n    s = a * 2.0f;\n    if (c) {\n        s = a * 3.0f;\n    }\n    g(s);\n}\n";
         assert!(variants(&cs(src), &cs("f")).iter().all(|(k, _)| *k != cs("split_scalar_lifetime")));
+    }
+}
+
+#[cfg(test)]
+mod dec30_tests {
+    use super::*;
+
+    #[test]
+    fn an_index_is_narrowed_or_a_load_hoisted_only_where_it_changes_nothing() {
+        let made = |src: &str, family: &str| variants(&cs(src), &cs("f")).iter().filter(|(f, _)| *f == cs(family)).count();
+        let indexed = "extern s32 D_1[];\nvoid f(s32 a) {\n    s32 i;\n    i = a & 0xFF;\n    g(D_1[i]);\n}\n";
+        assert_eq!(made(indexed, "array_index_width"), 2);
+        assert_eq!(made(&indexed.replace("0xFF", "0xFFFF"), "array_index_width"), 1);
+        assert_eq!(made(&indexed.replace("a & 0xFF", "a"), "array_index_width"), 0);
+        assert_eq!(made(&indexed.replace("    g(", "    i++;\n    g("), "array_index_width"), 0);
+        let load = "*(void **)((u8 *)p + 0x40)";
+        let hoisted = format!("void f(u8 *p, u8 *q) {{\n    void *y;\n    void *z;\n    if (q) {{\n        *(s32 *)((u8 *)p + 0x10) = 0;\n        *(s32 *)((u8 *)p + 0x14) = 0;\n        y = {load};\n        z = {load};\n    }}\n}}\n");
+        assert!(made(&hoisted, "pointer_before_store") > 0);
+        assert_eq!(made(&hoisted.replace("p + 0x14) = 0", "p + 0x40) = 0"), "pointer_before_store"), 0);
+        assert_eq!(made(&hoisted.replace("(u8 *)p + 0x14) = 0", "(u8 *)q + 0x14) = 0"), "pointer_before_store"), 0);
     }
 }
