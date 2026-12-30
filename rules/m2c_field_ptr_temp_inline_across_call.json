@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "m2c_field_ptr_temp_inline_across_call",
+  "description": "m2c's temporary pointer loaded from a struct field and used to update a field of that pointee with the result of a call (`tmp = M2C_FIELD(base, P, off1); M2C_FIELD(tmp, T, off2) = (T) (M2C_FIELD(tmp, T, off2) + callee(M2C_FIELD(base, P, off1)));`), rewritten to read `M2C_FIELD(base, P, off1)` inline on both sides of the assignment so the compiler reloads it after the call instead of keeping `tmp` in a saved register. Case: tarzan `func_802062A8` (95 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 755 -> 440 (site 1 alone), 450 (site 2 alone), 0 (both sites combined).",
+  "families": [
+    "m2c_field_ptr_temp_inline_across_call",
+    "m2c_field_ptr_temp_inline_across_call_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<tmp>@IDENT@)\\s*=\\s*(?P<load>M2C_FIELD\\((?P<base>[^,]+),\\s*[^,]+,\\s*(?P<off1>0x[0-9A-Fa-f]+|\\d+)\\))\\s*;[ \\t]*\\n[ \\t]*M2C_FIELD\\((?P=tmp),\\s*(?P<ty>[^,]+),\\s*(?P<off2>0x[0-9A-Fa-f]+|\\d+)\\)\\s*=\\s*(?P<cast>\\([^();]+\\)\\s*)?\\(?\\s*M2C_FIELD\\((?P=tmp),\\s*(?P=ty),\\s*(?P=off2)\\)\\s*(?P<op>[+\\-|^&])\\s*(?P<call>@IDENT@@PARENS@)\\s*\\)?\\s*;",
+      "where": [
+        {
+          "never_read_after": "tmp"
+        },
+        {
+          "asm_matches": "lw\\s+(?P<r1>\\$\\w+),\\s*{off1}\\((?P<b>\\$\\w+)\\)\\njal\\s+[^\\n]+\\nnop\\nlw\\s+(?P<r2>\\$\\w+),\\s*{off1}\\((?P=b)\\)\\nlw\\s+(?P<r3>\\$\\w+),\\s*{off2}\\((?P=r2)\\)"
+        }
+      ],
+      "replace": "{lead}M2C_FIELD({load}, {ty}, {off2}) = {cast}(M2C_FIELD({load}, {ty}, {off2}) {op} {call});"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_ptr_temp_inline_across_call",
+    "each": {
+      "family": "m2c_field_ptr_temp_inline_across_call_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
