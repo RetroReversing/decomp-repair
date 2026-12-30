@@ -11,6 +11,7 @@ type Text = Vec<char>;
 const FAMILY: &str = "nonvoid_no_return";
 
 pub const BRANCHES: [&str; 10] = ["beq", "bne", "beqz", "bnez", "bgez", "bgtz", "blez", "bltz", "bc1f", "bc1t"];
+const LIKELY: [&str; 10] = ["beql", "bnel", "beqzl", "bnezl", "bgezl", "bgtzl", "blezl", "bltzl", "bc1fl", "bc1tl"];
 const WRITERS: [&str; 26] = [
     "lui", "addiu", "addi", "ori", "addu", "add", "or", "move", "li", "andi", "xori", "slti", "sltiu", "slt", "sltu", "subu", "sub", "sll",
     "srl", "sra", "negu", "nor", "and", "xor", "daddiu", "daddu",
@@ -77,11 +78,34 @@ fn reaches_exit(items: &[Item], label: &str) -> bool {
     false
 }
 
+/// Two branch-likely delay slots that load one constant into `$v0`: reorg kept a copy of the load in each instead of
+/// hoisting it once before the branches, which it does when `$v0` is free past them.
+fn constant_in_two_likely_slots(items: &[Item]) -> bool {
+    let load = re(r"^\$v0\s*,\s*(?:\$(?:zero|0)\s*,\s*)?-?(?:0x[0-9A-Fa-f]+|\d+)$");
+    let mut seen: Vec<&Item> = vec![];
+    for pair in items.windows(2) {
+        if !LIKELY.contains(&pair[0].0.as_str()) {
+            continue;
+        }
+        let slot = &pair[1];
+        if ["li", "addiu"].contains(&slot.0.as_str()) && load.match_at(&cs(&slot.1), 0).is_some() {
+            if seen.contains(&slot) {
+                return true;
+            }
+            seen.push(slot);
+        }
+    }
+    false
+}
+
 /// `live_at_exit(asm)`.
 pub fn live_at_exit(asm: &[char]) -> bool {
     let items = items(asm);
     if items.len() < 3 {
         return false;
+    }
+    if constant_in_two_likely_slots(&items) {
+        return true;
     }
     for i in 0..items.len() - 2 {
         let (op, args) = &items[i];
@@ -142,5 +166,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1]), &opt_text(a[2]), &header), |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offered(asm: &str) -> usize {
+        variants(&cs("void step(int x) {\n    other(x);\n}\n"), &cs("step"), &cs(asm), &cs("")).len()
+    }
+
+    #[test]
+    fn one_constant_in_two_likely_delay_slots() {
+        let twice = "slti $v0, $v1, 3\nbeql $v0, $zero, .La\naddiu $v0, $zero, 0x3\nbgtzl $v1, .Lb\naddiu $v0, $zero, 0x3\njr $ra\nnop\n";
+        assert_eq!(offered(twice), 1);
+        assert_eq!(offered(&twice.replacen("addiu $v0, $zero, 0x3", "addiu $v0, $zero, 0x4", 1)), 0);
+        assert_eq!(offered(&twice.replace("bgtzl", "bgtz")), 0);
+        assert_eq!(offered(&twice.replace("addiu $v0, $zero, 0x3", "addiu $v0, $v1, 0x3")), 0);
     }
 }
