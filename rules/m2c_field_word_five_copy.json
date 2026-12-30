@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "m2c_field_word_five_copy",
+  "description": "Five consecutive word fields copied between M2C_FIELD record expressions (`M2C_FIELD(d, s32 *, D0) = (s32) M2C_FIELD(s, s32 *, S0);` and its next four +4 words), rewritten as a single 20-byte struct copy `M2C_FIELD(d, __repair_word5_t *, D0) = M2C_FIELD(s, __repair_word5_t *, S0);` when the target assembly loads and stores those five offsets in GCC's 3+2 word movstrsi block-move shape off one base register into another. Sibling of `m2c_field_word_triple_copy` for 5-word copies where `word_block_copy_repairs` does not accept `&symbol` bases. Case: tarzan `func_80161454_code_80161454` (35 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): stored m2c draft 3935 -> 1835 after `m2c_block_move_struct_copy`, then 1835 -> 0 with this rule.",
+  "families": [
+    "m2c_field_word_five_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "lw",
+        "sw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)M2C_FIELD\\([ \\t]*(?P<d>&?@IDENT@)[ \\t]*,[ \\t]*(?P<t0>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<d0>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?!(?P=d)\\b)(?P<s>&?@IDENT@)[ \\t]*,[ \\t]*(?P=t0)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<b0>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[ \\t]*(?P<t1>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<d1>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=s)[ \\t]*,[ \\t]*(?P=t1)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<b1>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[ \\t]*(?P<t2>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<d2>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=s)[ \\t]*,[ \\t]*(?P=t2)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<b2>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[ \\t]*(?P<t3>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<d3>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=s)[ \\t]*,[ \\t]*(?P=t3)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<b3>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;[ \\t]*\\n[ \\t]*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[ \\t]*(?P<t4>s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<d4>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=s)[ \\t]*,[ \\t]*(?P=t4)[ \\t]*\\*[ \\t]*,[ \\t]*(?P<b4>(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \\t]*\\)[ \\t]*;(?!\\s*M2C_FIELD\\([ \\t]*(?P=d)[ \\t]*,[ \\t]*(?:s32|u32|f32)[ \\t]*\\*[ \\t]*,[ \\t]*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[ \\t]*\\)[ \\t]*=[ \\t]*(?:\\([ \\t]*(?:s32|u32|f32)[ \\t]*\\)[ \\t]*)?M2C_FIELD\\([ \\t]*(?P=s)[ \\t]*,)",
+      "where": [
+        {
+          "group_compares": {
+            "group": "b1",
+            "op": "==",
+            "than": "b0",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b2",
+            "op": "==",
+            "than": "b0",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b3",
+            "op": "==",
+            "than": "b0",
+            "plus": 12
+          }
+        },
+        {
+          "group_compares": {
+            "group": "b4",
+            "op": "==",
+            "than": "b0",
+            "plus": 16
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d4",
+            "op": "==",
+            "than": "d0",
+            "plus": 16
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d1",
+            "op": "==",
+            "than": "d0",
+            "plus": 4
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d2",
+            "op": "==",
+            "than": "d0",
+            "plus": 8
+          }
+        },
+        {
+          "group_compares": {
+            "group": "d3",
+            "op": "==",
+            "than": "d0",
+            "plus": 12
+          }
+        },
+        {
+          "asm_matches": "^lw (?P<x>\\$\\w+), 0x{=b0:X}\\((?P<r>\\$\\w+)\\)\\nlw (?P<y>\\$\\w+), 0x{=b1:X}\\((?P=r)\\)\\nlw (?P<z>\\$\\w+), 0x{=b2:X}\\((?P=r)\\)\\nsw (?P=x), 0x{=d0:X}\\((?P<q>\\$\\w+)\\)\\nsw (?P=y), 0x{=d1:X}\\((?P=q)\\)\\nsw (?P=z), 0x{=d2:X}\\((?P=q)\\)\\nlw (?P<u>\\$\\w+), 0x{=b3:X}\\((?P=r)\\)\\nlw (?P<v>\\$\\w+), 0x{=b4:X}\\((?P=r)\\)\\nsw (?P=u), 0x{=d3:X}\\((?P=q)\\)\\n(?:b\\w*\\s+[^\\n]+\\n)?sw (?P=v), 0x{=d4:X}\\((?P=q)\\)$"
+        }
+      ],
+      "replace": "{ind}M2C_FIELD({d}, __repair_word5_t *, {d0}) = M2C_FIELD({s}, __repair_word5_t *, {b0});"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b__repair_word5_t\\b",
+    "text": "typedef struct { s32 w[5]; } __repair_word5_t;\n"
+  },
+  "children": {
+    "all": "m2c_field_word_five_copy"
+  }
+}
