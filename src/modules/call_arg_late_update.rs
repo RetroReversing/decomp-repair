@@ -174,7 +174,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             let Some(upd) = update_re.match_at(text, 0) else { break };
             let written = grp(text, &upd, 1).or_else(|| grp(text, &upd, 3)).or_else(|| grp(text, &upd, 4)).unwrap().to_vec();
             let value: Text = grp(text, &upd, 2).map(|v| v.to_vec()).unwrap_or_default();
-            if !local_names.contains(&written) || written == temp || !subset(&drop_types(name_set(&value))) {
+            // an update reading the staged local would read it unset: its assignment goes into the call
+            if !local_names.contains(&written) || written == temp || name_set(&value).contains(&temp) || !subset(&drop_types(name_set(&value))) {
                 break;
             }
             updates.push((j, written));
@@ -300,5 +301,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_update_reading_the_staged_local_keeps_it() {
+        let src = |upd: &str| format!("void f(s32 a) {{\n    s32 t;\n\n    t = a & 0xFF;\n    {upd}\n    g(t);\n}}\n");
+        assert!(variants(&cs(&src("a = t;")), &cs("f")).is_empty());
+        assert!(!variants(&cs(&src("a += 1;")), &cs("f")).is_empty());
     }
 }

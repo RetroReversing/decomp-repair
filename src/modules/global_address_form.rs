@@ -40,19 +40,45 @@ fn declared_outside(name: &[char], outside: &[char]) -> bool {
     !finditer(&decl, outside, 0, outside.len()).is_empty()
 }
 
+/// Whether the base register `(reg)` had an index added to `%hi(name)`.
+fn indexed(before: &[&str], base: &str, name: &str) -> bool {
+    let Some(register) = base.strip_prefix('(').and_then(|r| r.split(')').next()) else { return false };
+    let high = format!("%hi({name})");
+    for line in before.iter().rev() {
+        let code = line.rsplit("*/").next().unwrap_or("").trim();
+        let mut words = code.split([' ', ',', '\t']).filter(|w| !w.is_empty());
+        let (op, to) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+        if to == register && (op == "lui" || code.contains(&high)) {
+            return false;
+        }
+        if to == register && (op == "addu" || op == "daddu") {
+            return true;
+        }
+    }
+    false
+}
+
 /// How the target reaches `name`: (takes its address, loads its value).
 fn asm_forms(asm: &[char], name: &[char]) -> (bool, bool) {
     let n: String = name.iter().collect();
     let lo = format!("%lo({n})");
     let (mut addr, mut load) = (false, false);
-    for line in asm.iter().collect::<String>().lines() {
+    let listing: String = asm.iter().collect();
+    let lines: Vec<&str> = listing.lines().collect();
+    for (at, line) in lines.iter().enumerate() {
         if !line.contains(&lo) {
             continue;
         }
         let op = line.split_whitespace().find(|w| w.chars().all(|c| c.is_ascii_lowercase() || c == '.'));
         match op {
             Some(o) if o.starts_with("addiu") || o == "addi" || o == "ori" => addr = true,
-            Some(o) if o.starts_with('l') && !o.starts_with("lui") => load = true,
+            Some(o) if o.starts_with('l') && !o.starts_with("lui") => {
+                if indexed(&lines[..at], line.split(&lo).nth(1).unwrap_or(""), &n) {
+                    addr = true;
+                } else if o == "lw" {
+                    load = true;
+                }
+            }
             _ => {}
         }
     }
@@ -183,5 +209,12 @@ void func_80001000(s32 *p) {\n    s8 *q = (s8 *)p + 4;\n    *(s32 *)((s8 *)D_801
     fn dispatch_answers() {
         assert!(dispatch("global_address_form.variants", &[&format!("u:{VALUE}"), "u:func_80001000", "", ""]).unwrap() != "[]");
         assert!(dispatch("other.variants", &[]).is_none());
+    }
+    #[test]
+    fn an_indexed_load_reads_through_the_address_and_a_halfword_is_no_pointer() {
+        let src = VALUE.replace("(s8 *)D_80120000 + 0x220C", "(s8 *)&D_80120000 + 0x220C");
+        let asm = "lui $v1, %hi(D_80120000)\naddu $v1, $v1, $s0\nlhu $v1, %lo(D_80120000)($v1)\n";
+        assert!(run(&src, asm).is_empty());
+        assert!(run(&src, "lui $v1, %hi(D_80120000)\nlhu $v1, %lo(D_80120000)($v1)\n").is_empty());
     }
 }

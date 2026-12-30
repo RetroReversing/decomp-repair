@@ -50,7 +50,6 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     if zero_matches.len() < 2 {
         return vec![];
     }
-    let first_zero_start = zero_matches[0][0].unwrap();
     let last_zero_end = zero_matches.last().unwrap()[1].unwrap();
 
     let rmw_re = re(
@@ -60,6 +59,19 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let lhs = to_string(group(clean, &m, 1));
         let op = to_string(group(clean, &m, 2));
         let mask = to_string(group(clean, &m, 3)).trim().to_string();
+        // the load moves up only through straight statements: no block, label or call, and its pointer not set there
+        let at = m[0].unwrap();
+        let stop = re(r"[{}:]|(?<!\w)(?!(?:M2C_FIELD|M2C_BITWISE|sizeof)\b)[A-Za-z_]\w*\s*\(").find_all(&clean[last_zero_end.min(at)..at]).len();
+        let lead = &clean[..at];
+        let block = re(r"[{}:]|(?<!\w)(?!(?:M2C_FIELD|M2C_BITWISE|sizeof)\b)[A-Za-z_]\w*\s*\(").find_all(lead).last().map_or(part.opening, |h| h[1].unwrap());
+        let Some(first_zero_start) = zero_matches.iter().map(|z| z[0].unwrap()).find(|&z| z >= block && z < at) else { continue };
+        if stop > 0 || zero_matches.iter().filter(|z| z[0].unwrap() >= block && z[0].unwrap() < at).count() < 2 {
+            continue;
+        }
+        let pointer = re(r"^(?:M2C_FIELD\(|\(\(\([^)]+\)\s*)?([A-Za-z_]\w*)").match_at(&cs(&lhs), 0).map_or(lhs.clone(), |h| to_string(group(&cs(&lhs), &h, 1)));
+        if re(&format!(r"(?<![\w.>]){pointer}\s*=(?!=)")).search(&clean[block..at], 0).is_some() {
+            continue;
+        }
         let mut cand = String::new();
         cand.push_str(&to_string(&source[..first_zero_start]));
         cand.push_str(&format!("{{ s32 __rmw_val = {lhs}; "));
@@ -97,5 +109,12 @@ mod tests {
             let s = to_string(t);
             s.contains("s32 __rmw_val = p->m8;") && s.contains("p->m8 = __rmw_val & ~0x17;")
         }));
+    }
+    #[test]
+    fn a_load_does_not_cross_a_call_or_a_block() {
+        for between in ["g(p);", "if (x) {\n    }"] {
+            let src = format!("void func(Rec *p) {{\n    p->m0 = 0;\n    p->m4 = 0;\n    {between}\n    p->m8 = p->m8 & ~0x17;\n}}\n");
+            assert!(variants(&cs(&src), &cs("func")).is_empty(), "{between}");
+        }
     }
 }

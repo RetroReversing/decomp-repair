@@ -109,7 +109,9 @@ fn normalize_expr(s: &[char]) -> String {
 }
 
 fn is_pointer_offset_expr(rhs: &str) -> bool {
-    (rhs.contains('+') || rhs.contains('-')) && !rhs.contains(';') && !rhs.contains(',')
+    // a read of memory gives another value once something is stored there
+    let load = re(r"(?:^|[(+\-=&|])\s*\*|\[|->|M2C_FIELD").search(&cs(rhs), 0).is_some();
+    (rhs.contains('+') || rhs.contains('-')) && !rhs.contains(';') && !rhs.contains(',') && !load
 }
 
 /// Unwrap single-line `do { ... } while (0);` wrappers inside the function body.
@@ -403,5 +405,11 @@ mod tests {
             "}\n",
         ));
         assert!(variants(&src, &cs("f")).is_empty());
+    }
+    #[test]
+    fn a_value_read_from_memory_is_not_an_offset() {
+        assert!(is_pointer_offset_expr("(u8 *)arg0 + 0xF0"));
+        assert!(!is_pointer_offset_expr("*(s32 *)(D_1 + 0x20)"));
+        assert!(!is_pointer_offset_expr("M2C_FIELD(arg0, s32 *, 4) + 1"));
     }
 }

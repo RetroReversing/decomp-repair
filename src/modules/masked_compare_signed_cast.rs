@@ -34,7 +34,8 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let mut sites: Vec<(usize, usize)> = vec![];
     for hit in finditer(&site, clean, part.opening, part.end) {
         let (ms, me) = span(&hit, 1);
-        if int0(&clean[ms..me])? > 0xFFFF {
+        // past 15 bits the cast would turn a large masked value negative
+        if int0(&clean[ms..me])? > 0x7FFF {
             continue;
         }
         let window = slice(clean, me, me + 40);
@@ -80,5 +81,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(&chars(f)), s(t)]))))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::cs;
+
+    #[test]
+    fn a_full_halfword_mask_is_not_cast_signed() {
+        let made = |mask: &str| variants(&cs(&format!("void f(s32 a) {{\n    if ((a & {mask}) >= 0x18) {{\n        g();\n    }}\n}}\n")), &cs("f")).unwrap().len();
+        assert_eq!((made("0xFF"), made("0xFFFF")), (1, 0));
     }
 }

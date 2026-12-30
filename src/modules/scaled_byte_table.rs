@@ -97,8 +97,25 @@ fn uses(body: &[char], table: &str) -> Result<Option<Vec<(usize, usize, Text, u3
     Ok(Some(found))
 }
 
-/// `variants(source, name, header='')`; `None`: keep the Python.
-pub fn variants(source: &[char], _name: &[char], header: &[char]) -> Option<Vec<(String, Text)>> {
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "scaled_byte_table",
+    families: &["scaled_byte_table_element"],
+    needs: &["source", "name", "header", "asm"],
+    order: 1000,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
+/// Whether the listing loads `table` `size` bytes at a time: an index alone does not say the element is that wide.
+fn loads(asm: &[char], table: &str, size: u32) -> bool {
+    let ops = if size == 2 { "lh|lhu" } else { "lw" };
+    re(&format!(r"\b(?:{ops})\s+\$\w+\s*,\s*%lo\(\s*{table}\s*\)")).search(asm, 0).is_some()
+}
+
+/// `variants(source, name, header='', asm='')`; `None`: keep the Python.
+pub fn variants(source: &[char], _name: &[char], header: &[char], asm: &[char]) -> Option<Vec<(String, Text)>> {
     let mut result = vec![];
     let declared_re = re_m(
         r"^extern[ \t]+(?:(?:unsigned|signed)[ \t]+char|char|u8|s8)[ \t]+([A-Za-z_]\w*)[ \t]*\[[ \t]*\][ \t]*;",
@@ -111,6 +128,9 @@ pub fn variants(source: &[char], _name: &[char], header: &[char]) -> Option<Vec<
         }
         let body = &source[de..];
         let Some(found) = uses(body, &table).ok()? else { continue };
+        if !loads(asm, &table, found[0].3) {
+            continue;
+        }
         let mut rewritten: Text = vec![];
         let mut last = 0;
         for (start, end, index, _) in &found {
@@ -137,10 +157,22 @@ pub fn variants(source: &[char], _name: &[char], header: &[char]) -> Option<Vec<
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "scaled_byte_table.variants" => match variants(&text(a[0]), &text(a[1]), &text(a[2])) {
+        "scaled_byte_table.variants" => match variants(&text(a[0]), &text(a[1]), &text(a[2]), &if a.len() > 3 { text(a[3]) } else { vec![] }) {
             None => Some("ni".into()),
             Some(v) => Some(list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)]))),
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_listing_says_how_wide_the_table_is() {
+        let src = cs("extern char D_1[];\nvoid f(s32 i) {\n    g(*(D_1 + (i * 4)));\n}\n");
+        let made = |asm: &str| variants(&src, &cs("f"), &[], &cs(asm)).unwrap().len();
+        assert_eq!((made("lw $t0, %lo(D_1)($at)\n"), made("lbu $t0, %lo(D_1)($at)\n"), made("")), (1, 0, 0));
     }
 }

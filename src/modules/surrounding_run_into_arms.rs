@@ -45,11 +45,22 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let target = if start == 0 || line[start] == '(' { &line[stop..] } else { &line[..start] };
             test.find_all(target).iter().any(|h| tested.contains(&target[h[0].unwrap()..h[1].unwrap()].iter().collect()))
         };
+        // a statement moved into the arms runs after the test: not past a call the test makes, and a call not past a
+        // test that reads memory
+        let spelled: String = condition.iter().collect();
+        let test_line = spelled.split(" {").next().unwrap_or("");
+        let inside = test_line.trim_start().strip_prefix("if").unwrap_or(test_line);
+        let calls = |line: &str| {
+            let line: Text = line.chars().collect();
+            re(r"(?<!\w)(?!(?:M2C_FIELD|M2C_BITWISE|sizeof|if)\b)[A-Za-z_]\w*\s*\(").search(&line, 0).is_some()
+        };
+        let test_calls = calls(inside);
+        let test_reads = ["M2C_FIELD", "->", "D_"].iter().any(|p| inside.contains(p));
         let mut above = vec![];
         let mut at = m[0].unwrap();
-        while at > 1 && above.len() < 8 {
+        while at > 1 && above.len() < 8 && !test_calls {
             let start = body[..at - 1].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
-            if !plain(&text(start, at - 1)) || writes(&text(start, at - 1)) {
+            if !plain(&text(start, at - 1)) || writes(&text(start, at - 1)) || test_reads && calls(&text(start, at - 1)) {
                 break;
             }
             above.push(start);
@@ -106,5 +117,15 @@ mod tests {
         let out = variants(&cs("void f(void) {\n    p = q + 1;\n    a();\n    if (p[0] & 1) {\n        b(1);\n    } else {\n        b(2);\n    }\n}\n"), &cs("f"));
         assert!(out.iter().all(|(_, t)| t.iter().collect::<String>().contains("p = q + 1;\n    if (")), "{}", out.len());
         assert!(!out.is_empty());
+    }
+    #[test]
+    fn nothing_crosses_a_call_in_the_test_or_a_call_crosses_a_read() {
+        let moved = |above: &str, test: &str| {
+            let src = format!("void f(void) {{\n    {above}\n    if ({test}) {{\n        b(1);\n    }} else {{\n        b(2);\n    }}\n}}\n");
+            variants(&cs(&src), &cs("f")).iter().any(|(_, t)| !t.iter().collect::<String>().contains(&format!("    {above}\n    if (")))
+        };
+        assert!(moved("*p = 0;", "x"));
+        assert!(!moved("*p = 0;", "(g() << 0x18) != 0"));
+        assert!(!moved("a();", "D_1 != 0"));
     }
 }

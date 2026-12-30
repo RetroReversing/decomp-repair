@@ -223,7 +223,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 break;
             }
         }
-        if ok && !assign_lines.is_empty() {
+        let code: Vec<char> = lines[b..].concat().chars().collect();
+        if ok && !assign_lines.is_empty() && !super::mirror_local_drop::reached_by_address(&code, &cs(var)) {
             write_only.push((*decl_idx, ty.clone(), var.clone(), assign_lines));
         }
     }
@@ -367,5 +368,12 @@ void f(void) {
 }
 ";
         assert!(all(impure_src).is_empty());
+    }
+    #[test]
+    fn a_store_read_through_a_lower_slots_address_stays() {
+        let body = |used: &str| format!("void f(s32 a) {{\n    s32 sp24;\n    s32 sp20;\n    s32 v;\n    s32 w;\n\n    sp24 = a;\n    v = g({used});\n    w = v;\n    h(w);\n}}\n");
+        let made = |used: &str| variants(&cs(&body(used)), &cs("f")).len();
+        assert_eq!(made("&sp20"), 0);
+        assert!(made("sp20") > 0);
     }
 }

@@ -73,6 +73,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut seen = std::collections::HashSet::new();
     let u16_re = re(&format!(r"\*\s*\(\s*u16\s*\*\s*\)\s*({IDENT})\s*<<"));
     for ((idx, stride), spans) in by_key {
+        // only a counter's stride: any other index multiplies what it multiplies
+        if re(&format!(r"\b{idx}\s*(?:\+=\s*1\b|\+\+|=\s*{idx}\s*\+\s*1\b)|\+\+\s*{idx}\b")).search(clean, 0).is_none() {
+            continue;
+        }
         let half = stride / 2;
         let repl = if half >= 16 {
             format!("{idx} * 0x{half:X}")

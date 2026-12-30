@@ -105,7 +105,7 @@ fn tables(clean: &[char], span: (usize, usize)) -> Result<Vec<(Vec<char>, Table)
             let mut e = before.len();
             while e > 0 && py_isspace(before[e - 1]) { e -= 1; }
             let amp = e > 0 && before[e - 1] == '&';
-            !amp || rx(&[&cs(r"\s*(?:\.|->|\[)")], 0).match_at(clean, m[1].unwrap()).is_some()
+            !amp || rx(&[&cs(r"\s*(?:\.|->|\[|\+|-)")], 0).match_at(clean, m[1].unwrap()).is_some()
         });
         if bad { continue; }
         found.push((symbol, Table { element, size, decl, accesses: parsed }));
@@ -153,5 +153,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_symbol_stepped_from_its_address_is_not_made_an_array() {
+        let src = |more: &str| format!("extern M2C_UNK D_1;\nvoid f(void) {{\n    M2C_FIELD(&D_1, s32 *, 0) = 1;\n    M2C_FIELD(&D_1, s32 *, 4) = 2;\n    M2C_FIELD(&D_1, s32 *, 8) = 3;\n    M2C_FIELD(&D_1, s32 *, 0xC) = 4;\n{more}}}\n");
+        let made = |more: &str| variants(&cs(&src(more)), &cs("f")).unwrap().len();
+        assert_eq!(made("    g((&D_1 + 0x48));\n"), 0);
+        assert!(made("    g(&D_1);\n") > 0);
     }
 }

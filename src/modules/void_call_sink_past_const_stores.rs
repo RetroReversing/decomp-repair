@@ -10,7 +10,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "void_call_sink_past_const_stores",
     families: &["void_call_sink_past_const_stores"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 95,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -24,7 +24,30 @@ fn to_string(slice: &[char]) -> String {
     slice.iter().collect()
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+/// Whether the listing stores every one of `symbols` between the call before a call of `callee` and that call, its
+/// delay slot included.
+fn stored_before(asm: &[char], callee: &str, symbols: &[String]) -> bool {
+    let listing: String = asm.iter().collect();
+    let lines: Vec<String> = listing.lines().filter_map(super::call_arity_from_registers::instruction).collect();
+    let call = |l: &str| ["jal", "bl"].contains(&l.split_whitespace().next().unwrap_or(""));
+    let mut from = 0;
+    for (k, line) in lines.iter().enumerate() {
+        if !call(line) {
+            continue;
+        }
+        let segment = &lines[from..lines.len().min(k + 2)];
+        from = k + 2;
+        let stored = |s: &String| {
+            segment.iter().any(|l| l.starts_with('s') && [format!("%lo({s})"), format!(" {s}@"), format!("({s})")].iter().any(|n| l.contains(n.as_str())))
+        };
+        if line.split_whitespace().nth(1) == Some(callee) && symbols.iter().all(stored) {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
     };
@@ -59,6 +82,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             let st_end = sm[1].unwrap();
             stores.push(to_string(group(clean, sm, 1)));
             cursor = st_end;
+            let callee = to_string(group(clean, &m, 2));
+            let symbols: Vec<String> = stores.iter().filter_map(|s| s.split('=').next().map(|n| n.trim().to_string())).collect();
+            if !stored_before(asm, &callee, &symbols) {
+                break;
+            }
             let mut repl = stores.join("");
             repl.push_str(&call_text);
             push(edit(source, &[(call_start, cursor, cs(&repl))]));
@@ -72,7 +100,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "void_call_sink_past_const_stores.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &if a.len() > 2 { text(a[2]) } else { vec![] });
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -88,7 +116,11 @@ mod tests {
         let src = cs(
             "void func(void) {\n    foo();\n    D_1 = 1;\n    D_2 = 1;\n}\n",
         );
-        let res = variants(&src, &cs("func"));
+        let asm = cs("sw $t0, %lo(D_1)($at)\nsw $t0, %lo(D_2)($at)\njal foo\nnop\n");
+        for gone in ["", "jal foo\nnop\nsw $t0, %lo(D_1)($at)\nsw $t0, %lo(D_2)($at)\n"] {
+            assert!(variants(&src, &cs("func"), &cs(gone)).is_empty(), "{gone}");
+        }
+        let res = variants(&src, &cs("func"), &asm);
         assert!(res.iter().any(|(_, t)| to_string(t).contains("D_1 = 1;\n    D_2 = 1;\n    foo();")));
     }
 }

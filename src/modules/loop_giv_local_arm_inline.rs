@@ -114,6 +114,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             let (ds, de) = (opening + d[0].unwrap(), opening + d[1].unwrap());
             let reads: Vec<usize> = uses.into_iter().filter(|&at| !(ds <= at && at < de) && !(first <= at && at < last)).collect();
             if reads.len() < 2 || reads.iter().any(|&at| !(body < at && at < stop)) { continue; }
+            // written where it is read, the value must still be what it was: no step of a name in it on the way
+            let until = reads.iter().copied().max().unwrap_or(last).max(last);
+            let between = slice(&clean, last, until);
+            if names.iter().any(|n| pat(&format!(r"(?<![\w.>]){n}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{n}\b", n = esc(n)), 0).search(between, 0).is_some()) { continue; }
             plans.push(Plan { pointer: ps, value, d_start: d[0].unwrap(), d_end: d[1].unwrap(), d_type: dtype, first, last, reads, opening });
         }
     }
@@ -186,5 +190,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "loop_giv_local_arm_inline.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, x)| tuple(&[s(f), s(x)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_read_after_its_cursor_steps_keeps_its_local() {
+        let src = |step: &str| format!("void f(u8 *p, s32 n) {{\n    u8 t;\n    do {{\n        t = *p;\n{step}        if (n) {{\n            g(t);\n        }} else {{\n            h(t);\n        }}\n        p += 1;\n    }} while (--n);\n}}\n");
+        let made = |step: &str| variants(&cs(&src(step)), &cs("f")).len();
+        assert!(made("") > 0);
+        assert_eq!(made("        p += 1;\n"), 0);
     }
 }

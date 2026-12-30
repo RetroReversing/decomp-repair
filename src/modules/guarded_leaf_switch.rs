@@ -8,6 +8,17 @@ use super::{cs, escape};
 
 type Text = Vec<char>;
 
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "guarded_leaf_switch",
+    families: &["unknown_byte_array", "guarded_leaf_switch"],
+    needs: &["source", "name", "asm"],
+    order: 1000,
+    lanes: &["draft", "beam", "local"],
+    archs: &["mips"],
+    directives: false,
+    sdk: false,
+};
+
 const NAME: &str = r"D_[0-9A-Fa-f]{6,8}";
 const NUMBER: &str = r"(?:0x[0-9A-Fa-f]+|\d+)";
 
@@ -41,7 +52,7 @@ fn sl(t: &[char], a: usize, b: usize) -> &[char] {
     &t[a..b]
 }
 
-fn byte_arrays(source: &[char], clean: &[char], span: (usize, usize)) -> Option<Vec<Edit>> {
+fn byte_arrays(source: &[char], clean: &[char], span: (usize, usize), asm: &[char]) -> Option<Vec<Edit>> {
     let mut edits: Vec<Edit> = vec![];
     let mut taken: Vec<Text> = vec![];
     let body = sl(clean, span.0, span.1);
@@ -58,7 +69,9 @@ fn byte_arrays(source: &[char], clean: &[char], span: (usize, usize)) -> Option<
                 indexed.push((hs, closing + 1, strip(&source[span.0 + he..span.0 + closing]).to_vec()));
             }
         }
-        if fields.is_empty() && indexed.is_empty() {
+        // with no byte member of it, `*(&D + i)` is m2c's word read unless the listing loads bytes of the symbol
+        let loads = |ops: &str| re(&format!(r"\b(?:{ops})\s+\$\w+\s*,\s*%lo\(\s*{n}\s*\)")).search(asm, 0).is_some();
+        if fields.is_empty() && (indexed.is_empty() || !loads("lb|lbu") || loads("lw|lh|lhu")) {
             continue;
         }
         if re(&format!(r"\b{n}\b")).find_all(body).len() != fields.len() + indexed.len() {
@@ -247,11 +260,11 @@ fn switches(source: &[char], clean: &[char], span: (usize, usize)) -> Result<Vec
 }
 
 /// `variants(source, name)`.
-pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(span) = find(source, name) else { return Some(vec![]) };
     let clean = blank(source);
     let mut out: Vec<(String, Text)> = vec![];
-    let arrays = byte_arrays(source, &clean, span);
+    let arrays = byte_arrays(source, &clean, span, asm);
     let constants = guard_constants(&clean, span);
     let fam = "unknown_byte_array".to_string();
     if let Some(a) = &arrays {
@@ -279,9 +292,30 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "guarded_leaf_switch.variants" => {
-            let r = variants(&text(a[0]), &text(a[1]))?;
+            let r = variants(&text(a[0]), &text(a[1]), &if a.len() > 2 { text(a[2]) } else { vec![] })?;
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_read_by_offset_is_not_made_a_byte() {
+        let made = |line: &str| {
+            let src = format!("extern M2C_UNK D_800A0000;\ns32 f(s32 i) {{\n    return {line};\n}}\n");
+            variants(&cs(&src), &cs("f"), &[]).unwrap_or_default().iter().any(|c| c.1.iter().collect::<String>().contains("extern u8 D_800A0000[];"))
+        };
+        assert!(!made("*(&D_800A0000 + (i * 4))"));
+        assert!(made("*(&D_800A0000 + i) + M2C_FIELD(&D_800A0000, u8 *, 1)"));
+    }
+    #[test]
+    fn a_byte_load_in_the_listing_says_bytes() {
+        let src = cs("extern M2C_UNK D_800A0000;\ns32 f(s32 i) {\n    return *(&D_800A0000 + i);\n}\n");
+        let made = |asm: &str| variants(&src, &cs("f"), &cs(asm)).unwrap().len();
+        assert_eq!((made("lbu $v0, %lo(D_800A0000)($at)\n") > 0, made("lw $v0, %lo(D_800A0000)($at)\n")), (true, 0));
     }
 }

@@ -14,7 +14,7 @@ type Text = Vec<char>;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "dead_parameter_narrow_copy",
     families: &["dead_parameter_narrow_copy"],
-    needs: &["source", "name", "arch"],
+    needs: &["source", "name", "arch", "asm"],
     order: 197,
     lanes: &["draft", "beam", "local"],
     archs: &["mips", "arm"],
@@ -24,7 +24,16 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "dead_parameter_narrow_copy";
 
-pub fn variants(source: &[char], name: &[char], arch: &str) -> Vec<(Text, Text)> {
+/// Whether the listing narrows argument register `index` to `kind` as it starts: then the earlier reads are narrow too.
+fn narrowed_on_entry(asm: &[char], index: usize, kind: &str) -> bool {
+    let (bits, mask) = if ["s8", "u8", "char"].iter().any(|k| kind.ends_with(k)) { (24, "FF") } else { (16, "FFFF") };
+    let listing: String = asm.iter().collect();
+    let first: String = listing.lines().filter(|l| l.contains("*/")).take(16).collect::<Vec<_>>().join("\n");
+    let first: Vec<char> = if first.is_empty() { listing.lines().take(16).collect::<Vec<_>>().join("\n") } else { first }.chars().collect();
+    index < 4 && re(&format!(r"\bsll\s+\$\w+\s*,\s*\$a{index}\s*,\s*(?:{bits}|0x{bits:x})\b|\bandi\s+\$\w+\s*,\s*\$a{index}\s*,\s*0x{mask}\b")).search(&first, 0).is_some()
+}
+
+pub fn variants(source: &[char], name: &[char], arch: &str, asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let end = part.end.min(part.clean.len());
     let clean = &part.clean;
@@ -47,7 +56,10 @@ pub fn variants(source: &[char], name: &[char], arch: &str) -> Vec<(Text, Text)>
             let read = re(&format!(r"(?<![\w.>]){parameter}\b"));
             // through its address the parameter is read where its name is not
             let addressed = !re(&format!(r"(?&)\s*{parameter}\b")).find_all(&body[..first]).is_empty();
-            if addressed || !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
+            // a parameter narrowed on entry reads differently before the copy
+            let cut = chars[piece[2].unwrap()..piece[3].unwrap()].iter().ne(cs(&kind).iter()) && !read.find_all(&body[..first]).is_empty()
+                && !narrowed_on_entry(asm, chars[..piece[0].unwrap()].iter().filter(|&&c| c == ',').count(), &kind);
+            if cut || addressed || !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
                 continue;
             }
             let mut child = source.to_vec();
@@ -91,7 +103,7 @@ fn in_a_loop_with(body: &[char], at: usize, read: &Regex) -> bool {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "dead_parameter_narrow_copy.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &a.get(2).map_or(String::new(), |t| text(t).iter().collect())), |(f, t)| tuple(&[s(f), s(t)]))),
+        "dead_parameter_narrow_copy.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &a.get(2).map_or(String::new(), |t| text(t).iter().collect()), &if a.len() > 3 { text(a[3]) } else { vec![] }), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
     }
 }
@@ -102,8 +114,8 @@ mod tests {
 
     #[test]
     fn the_parameter_holds_the_copy() {
-        let out = variants(&cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a + b);\n    v = a;\n    h(v);\n}\n"), &cs("f"), "mips");
-        assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == "void f(s32 a, s16 b) {\n\n    g(a + b);\n    b = a;\n    h(b);\n}\n"), "{}", out.len());
+        let out = variants(&cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a);\n    v = a;\n    h(v);\n}\n"), &cs("f"), "mips", &[]);
+        assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == "void f(s32 a, s16 b) {\n\n    g(a);\n    b = a;\n    h(b);\n}\n"), "{}", out.len());
     }
 
     /// The GBA case the arm lane takes: the second narrowed difference is the dead `u16` parameter.
@@ -112,25 +124,35 @@ mod tests {
         assert!(REPAIR_META.archs.contains(&"arm"));
         let source = "s32 f(s16 *p, u16 a, u16 b) {\n    s32 d;\n    u16 x;\n    u16 y;\n\n    d = p[0] - a;\n    x = (u16) d;\n    d = p[1] - b;\n    y = (u16) d;\n    return (x * x) + (y * y);\n}\n";
         let want = "s32 f(s16 *p, u16 a, u16 b) {\n    s32 d;\n    u16 x;\n\n    d = p[0] - a;\n    x = (u16) d;\n    d = p[1] - b;\n    b = (u16) d;\n    return (x * x) + (b * b);\n}\n";
-        let out = variants(&cs(source), &cs("f"), "arm");
+        let out = variants(&cs(source), &cs("f"), "arm", &[]);
         assert!(out.iter().any(|(_, t)| t.iter().collect::<String>() == want), "{}", out.len());
     }
 
     #[test]
     fn a_parameter_still_read_is_left_alone() {
         let later = "s32 f(u16 b) {\n    u16 y;\n\n    y = g();\n    return y + b;\n}\n";
-        assert!(variants(&cs(later), &cs("f"), "arm").is_empty());
+        assert!(variants(&cs(later), &cs("f"), "arm", &[]).is_empty());
         let back = "void f(u16 b) {\n    u16 y;\n\nagain:\n    h(b);\n    y = g();\n    if (h(y)) goto again;\n}\n";
-        assert!(variants(&cs(back), &cs("f"), "arm").is_empty());
+        assert!(variants(&cs(back), &cs("f"), "arm", &[]).is_empty());
         let address = "void f(u16 b) {\n    u16 y;\n\n    p = &b;\n    y = g();\n    h(y, *p);\n}\n";
-        assert!(variants(&cs(address), &cs("f"), "arm").is_empty());
+        assert!(variants(&cs(address), &cs("f"), "arm", &[]).is_empty());
         // a word parameter would be truncated on entry
         let word = "s32 f(s32 b) {\n    u16 y;\n\n    h(b);\n    y = g();\n    return y;\n}\n";
-        assert!(variants(&cs(word), &cs("f"), "arm").is_empty());
-        assert!(!variants(&cs(&word.replace("s32 b", "u16 b")), &cs("f"), "arm").is_empty());
+        assert!(variants(&cs(word), &cs("f"), "arm", &[]).is_empty());
+        assert!(!variants(&cs(&word.replace("s32 b", "u16 b")), &cs("f"), "arm", &[]).is_empty());
         for head in ["for (i = 0; i < n(i); i++) {", "while (g()) {", "do {"] {
             let looped = format!("void f(u16 b) {{\n    u16 y;\n\n    {head}\n        h(b);\n        y = g();\n        h(y);\n    }}\n}}\n");
-            assert!(variants(&cs(&looped), &cs("f"), "arm").is_empty(), "{head}");
+            assert!(variants(&cs(&looped), &cs("f"), "arm", &[]).is_empty(), "{head}");
         }
+    }
+    #[test]
+    fn a_word_read_before_the_copy_is_not_narrowed() {
+        assert!(variants(&cs("void f(s32 a, s32 b) {\n    s16 v;\n\n    g(a + b);\n    v = a;\n    h(v);\n}\n"), &cs("f"), "mips", &[]).is_empty());
+    }
+    #[test]
+    fn a_listing_that_narrows_on_entry_allows_it() {
+        let src = cs("void f(s32 a) {\n    s16 v;\n\n    g(a);\n    v = k();\n    h(v);\n}\n");
+        assert!(variants(&src, &cs("f"), "mips", &[]).is_empty());
+        assert!(!variants(&src, &cs("f"), "mips", &cs("sll $v0, $a0, 16\nsra $s0, $v0, 16\n")).is_empty());
     }
 }

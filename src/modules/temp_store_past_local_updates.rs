@@ -267,6 +267,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         let Some(decl) = declaration(&lines, var) else { continue };
+        // a narrow temporary cuts the value on its way to the store
+        if ["s8 ", "u8 ", "s16 ", "u16 ", "char ", "short "].iter().any(|t| lines[decl].trim_start().trim_start_matches("unsigned ").trim_start_matches("signed ").starts_with(t)) && !lines[decl].contains('*') {
+            continue;
+        }
         if decl >= i {
             continue;
         }
@@ -396,5 +400,11 @@ void f(f32 *tmp) {
 }
 ";
         assert!(run(src).is_empty());
+    }
+    #[test]
+    fn a_narrow_temporary_stays() {
+        let src = |t: &str| format!("void f(s32 *p) {{\n    {t} v;\n    s32 i;\n\n    do {{\n        v = g(i);\n        i += 1;\n        *p = v;\n    }} while (i < 8);\n}}\n");
+        assert!(!variants(&cs(&src("s32")), &cs("f")).is_empty());
+        assert!(variants(&cs(&src("s16")), &cs("f")).is_empty());
     }
 }

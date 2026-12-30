@@ -87,6 +87,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
             if after.is_some() || re(&format!(r"(?&)\s*{sc}\b")).search(slice(&clean, opening, end), 0).is_some() {
                 continue;
             }
+            // the arm assigning the tested local gives it a value the copy would keep
+            let l = esc(&local);
+            if re(&format!(r"(?<![\w.>]){l}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{l}\b")).search(inner, 0).is_some() {
+                continue;
+            }
             if re(&format!(r"(?<![\w.>]){sc}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)")).search(inner, 0).is_some() {
                 continue;
             }
@@ -133,5 +138,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_local_the_arm_assigns_is_not_renamed() {
+        let src = |arm: &str| format!("void f(s32 x) {{\n    s32 a;\n    s32 t;\n    t = g(x);\n    a = g(t);\n    if (t < a) {{\n        {arm}\n    }}\n    h(a);\n}}\n");
+        let made = |arm: &str| variants(&cs(&src(arm)), &cs("f")).len();
+        assert_eq!(made("a = t;"), 0);
+        assert!(made("k(a, t);") > 0);
     }
 }

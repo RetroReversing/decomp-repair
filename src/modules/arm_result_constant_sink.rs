@@ -145,6 +145,11 @@ fn moves(clean: &[char], part: &super::integer_repair_support::View, opening: us
             if strip(rest).is_empty() {
                 continue;
             }
+            // a global or a member is read by a callee or through a pointer on the way down
+            let local = re(&format!(r"(?<![\w.>])(?!(?:return|extern)\b)[A-Za-z_]\w*[ \t*]+{}\s*;", st(&escape(name)))).search(body, 0).is_some();
+            if !local && re(r"->|\*\s*\(|M2C_FIELD|(?<!\w)(?!(?:sizeof|if|while|for|switch)\b)[A-Za-z_]\w*\s*\(").search(rest, 0).is_some() {
+                continue;
+            }
             let eq = re(r"\s*=(?!=)");
             let reads = re(&format!(r"\b{}\b", st(&escape(name))))
                 .find_all(rest)
@@ -262,5 +267,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(b(nested(&t, at as usize)))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_global_is_not_moved_past_a_call() {
+        let src = |decl: &str| format!("void f(s32 x) {{\n{decl}    switch (x) {{\n    case 1:\n        G = 2;\n        h();\n        break;\n    }}\n}}\n");
+        assert!(variants(&cs(&src("")), &cs("f")).is_empty());
+        assert!(!variants(&cs(&src("    s32 G;\n")), &cs("f")).is_empty());
     }
 }
