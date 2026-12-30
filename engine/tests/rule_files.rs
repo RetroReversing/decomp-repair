@@ -3824,3 +3824,80 @@ void f(void) {
         }
     }
 }
+
+/// A shifted copy set in two places is still the narrowing where each use follows its own setting; one set from anything else declines.
+#[test]
+fn shifted_copy_used_where_it_is_set() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"shifted_copy_narrow_argument"#, r#"sra $a1, $s3, 16"#, r#"void f(s32 n) {
+    s32 b;
+    s32 h;
+
+    b = 0xA5;
+    if (n) {
+        h = 0xA50000;
+        do {
+            g(h >> 16);
+        } while (n--);
+    }
+    h = b << 16;
+    g(h >> 16);
+}
+"#, &[(r#"g(h >> 16);
+        } while"#, r#"g(h >> 16);
+            h = n;
+        } while"#), (r#"    h = b << 16;
+    g(h >> 16);"#, r#"    h = n;
+    g(h >> 16);"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
+
+/// A draft that stores words where the target stores two halfwords at halfword indexes is the same append loop.
+#[test]
+fn paired_word_appends_the_target_stores_as_halfwords() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"paired_append_loop_postinc_for"#, r#"sra $v0, $v0, 15
+sll $v1, $v1, 16
+sra $v1, $v1, 15
+sh $a2, 0($v0)
+sh $a1, 0($v1)"#, r#"void f(Obj *o, u16 *src) {
+    s32 i;
+    s32 t1;
+    s32 t2;
+    s32 t3;
+
+    i = 0;
+    if (o->n != 0) {
+        do {
+            t1 = i + 1;
+            t2 = i << 0x10;
+            t3 = t1 + 1;
+            i = t3;
+            *(s32 *)((t2 >> 0xF) + M2C_FIELD(o, s32 *, 0xC)) = M2C_FIELD(src, u16 *, 0);
+            *(s32 *)(((s32) (t1 << 0x10) >> 0xF) + M2C_FIELD(o, s32 *, 0xC)) = M2C_FIELD(src, u16 *, 4);
+            src += 6;
+        } while (t3 < (s32) o->n);
+    }
+}
+"#, &[(r#"src += 6;
+        } while (t3 < (s32) o->n);
+    }"#, r#"src += 6;
+        } while (t3 < (s32) o->n);
+    }
+    g(t2);"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id} no longer offers");
+        for (from, to) in changes.iter() {
+            let (source, asm) = if source.contains(from) { (source.replacen(from, to, 1), asm.to_string()) } else { (source.to_string(), asm.replacen(from, to, 1)) };
+            assert!(applied(id, &source, &asm).is_empty(), "{id} still offers after {from} -> {to}");
+        }
+    }
+}
