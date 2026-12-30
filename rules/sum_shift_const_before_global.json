@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "sum_shift_const_before_global",
+  "description": "An integer assignment adding a parenthesised right shift to a parenthesised global-plus-constant sum, `X = ((A) >> K) + (G + C);`, rewritten left-associated with the constant added before the global, `X = (A >> K) + C + G;`. Under KMC GCC 2.7.2 -O2, putting the constant on the left of the trailing global schedules `addiu` on `G` before the `sra` and swaps `mflo`/`lui` registers. Case: tarzan `func_801C8500` (338 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 405 -> 185 alone.",
+  "families": [
+    "sum_shift_const_before_global"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "mflo",
+        "addiu",
+        "sra",
+        "addu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*\\([ \\t]*(?P<expr>[^();\\n]+?)[ \\t]*\\)[ \\t]*>>[ \\t]*(?P<sh>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*\\+[ \\t]*(?P<c>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "lhs",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "mflo (?P<sreg>\\$\\w+)\\nlui (?P<greg>\\$\\w+), %hi\\([^)]+\\)\\nlw (?P=greg), %lo\\([^)]+\\)\\((?P=greg)\\)\\naddiu (?P=greg), (?P=greg), (?:0x[0-9A-Fa-f]+|\\d+)\\nsra (?P=sreg), (?P=sreg), (?:0x[0-9A-Fa-f]+|\\d+)\\naddu \\$\\w+, (?P=sreg), (?P=greg)$"
+        }
+      ],
+      "replace": "{lead}{lhs} = ({expr:strip} >> {sh}) + {c} + {g};"
+    }
+  ],
+  "children": {
+    "all": "sum_shift_const_before_global"
+  }
+}
