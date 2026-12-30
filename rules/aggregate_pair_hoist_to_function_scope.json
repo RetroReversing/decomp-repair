@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "aggregate_pair_hoist_to_function_scope",
+  "description": "Two consecutive aggregate locals (`Vec3 a; Vec3 b;` or `struct T a; struct U b;`) declared at the start of a nested `if (...) { ... }` block, hoisted together in declaration order to the top of the function body (the mirror of `aggregate_pair_sink_into_if_block`). Under GCC 2.7.2, an aggregate local takes its stack home when its scope opens, whereas an address-taken scalar (`&segEntries`) takes its home at its first `&`; hoisting the pair to function scope places them before `&segEntries` (`0x10($sp)` and `0x20($sp)` vs `0x30($sp)`). Case: tarzan `func_80240DD4_code_80240000_122360` (104 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 742 -> 0 together (only the first hoisted: 9, only the second: 16, reversed: 11).",
+  "families": [
+    "aggregate_pair_hoist_to_function_scope"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<between>[\\s\\S]*?)(?P<ifhead>^[ \\t]+if[ \\t]*\\([^;{}]*\\)[ \\t]*\\{[ \\t]*\\n)(?P<ilead>[ \\t]+)(?P<decl1>(?:struct[ \\t]+)?[A-Z]\\w*[ \\t]+(?P<n1>@IDENT@));[ \\t]*\\n[ \\t]+(?P<decl2>(?:struct[ \\t]+)?[A-Z]\\w*[ \\t]+(?P<n2>@IDENT@));[ \\t]*\\n",
+      "where": [
+        {
+          "asm_matches": "^addiu \\$\\w+, \\$sp, 0x[0-9a-fA-F]+$"
+        },
+        {
+          "group_differs": {
+            "group": "n1",
+            "from": [
+              "n2"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{decl1};\n{lead}{decl2};\n{lead}{between}{ifhead}"
+    }
+  ],
+  "children": {
+    "all": "aggregate_pair_hoist_to_function_scope",
+    "require_all_sites": true
+  }
+}
