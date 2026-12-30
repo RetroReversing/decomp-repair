@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "add_sub_const_two_step",
+  "description": "Split `v = (a + K) - b;` into `v = a + K; v -= b;` when the target MIPS assembly adds positive constant K directly (`addiu r, r, K` followed by `sub`/`subu`). Prevents KMC GCC 2.7.2 from folding `(a + K) - b` into `a - (b - K)` (Tarzan `func_801E59C0`: 2985 -> 2790, fixing the `addiu -0x100` vs `addiu +0x100` opcode mismatch).",
+  "families": [
+    "add_sub_const_two_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\((?P<a>M2C_FIELD@PARENS@)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)\\s*-\\s*(?P<b>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), {k}\\nsub(?:u)? (?P=r), (?P=r), "
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {a:strip} + {k};\n{l}{v} -= {b:strip};"
+    },
+    {
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*\\((?P<a>[^;{}()]+?)\\s*\\+\\s*(?P<k>0x[0-9A-Fa-f]+|[0-9]+)\\)\\s*-\\s*(?P<b>[^;{}]+?)\\s*;",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), {k}\\nsub(?:u)? (?P=r), (?P=r), "
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "{v}"
+          }
+        }
+      ],
+      "replace": "{l}{v} = {a:strip} + {k};\n{l}{v} -= {b:strip};"
+    }
+  ],
+  "children": {
+    "all": "add_sub_const_two_step"
+  }
+}
