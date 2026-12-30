@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "boolean_test_extra_bitmask_dropped",
+  "description": "Drops an extra 16-bit hexadecimal bitmask from a boolean test of an integer variable or global (`!(x & 0xK)` -> `!x`, `(x & 0xK)` -> `x` inside `if`/`while`/`&&`/`||`) when the target assembly has no `andi` or `ori` with that immediate. Autopilot can fit a function from a look-alike that tests a bitmask onto a target that tests the whole word for zero/nonzero (leaving an extra `andi` before `bnez`/`beqz`). Guarded by `declared_as` (integer local, parameter, or file-scope extern) and a negative `asm_matches` lookahead on the 1-to-4-hex-digit mask so genuine bitmasks like `playerStatusFlags & 0x2000` (where `andi $v0, $v0, 0x2000` is in the target) are left alone and 32-bit masks loaded via `lui`/`ori` are excluded. Case: tarzan `func_80234368_code_80232008` (25 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, fitted from `tryEnterMode22OnHold` which tested `buttonsHeld & 0x800`): `!(playerHurtActive & 0x800)` -> `!playerHurtActive` (`100 -> 0`).",
+  "families": [
+    "boolean_test_extra_bitmask_dropped",
+    "boolean_test_extra_bitmask_dropped_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 3010,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez",
+        "beqz",
+        "bnezl",
+        "beqzl",
+        "bne",
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "![ \\t]*\\([ \\t]*(?P<var>@IDENT@)[ \\t]*&[ \\t]*0x0*(?P<mask>[1-9a-fA-F][0-9a-fA-F]{0,3})[uUlL]*[ \\t]*\\)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?:s8|u8|s16|u16|s32|u32|int|short|char|unsigned int|unsigned short|unsigned char|signed int|signed short|signed char)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:andi|ori) \\$\\w+, \\$\\w+, 0x0*(?i:{mask})\\b)[\\s\\S]*^b(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "!{var}"
+    },
+    {
+      "match": "(?P<pre>(?:&&|\\|\\|)[ \\t]*)\\([ \\t]*(?P<var>@IDENT@)[ \\t]*&[ \\t]*0x0*(?P<mask>[1-9a-fA-F][0-9a-fA-F]{0,3})[uUlL]*[ \\t]*\\)(?=[ \\t]*(?:&&|\\|\\||\\)))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?:s8|u8|s16|u16|s32|u32|int|short|char|unsigned int|unsigned short|unsigned char|signed int|signed short|signed char)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:andi|ori) \\$\\w+, \\$\\w+, 0x0*(?i:{mask})\\b)[\\s\\S]*^b(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "{pre}{var}"
+    },
+    {
+      "match": "(?P<pre>\\b(?:if|while)[ \\t]*\\([ \\t]*)\\([ \\t]*(?P<var>@IDENT@)[ \\t]*&[ \\t]*0x0*(?P<mask>[1-9a-fA-F][0-9a-fA-F]{0,3})[uUlL]*[ \\t]*\\)(?=[ \\t]*(?:&&|\\|\\|))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?:s8|u8|s16|u16|s32|u32|int|short|char|unsigned int|unsigned short|unsigned char|signed int|signed short|signed char)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:andi|ori) \\$\\w+, \\$\\w+, 0x0*(?i:{mask})\\b)[\\s\\S]*^b(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "{pre}{var}"
+    },
+    {
+      "match": "(?P<pre>\\b(?:if|while)[ \\t]*\\([ \\t]*)(?P<var>@IDENT@)[ \\t]*&[ \\t]*0x0*(?P<mask>[1-9a-fA-F][0-9a-fA-F]{0,3})[uUlL]*(?=[ \\t]*\\))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "(?:s8|u8|s16|u16|s32|u32|int|short|char|unsigned int|unsigned short|unsigned char|signed int|signed short|signed char)"
+          }
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*^(?:andi|ori) \\$\\w+, \\$\\w+, 0x0*(?i:{mask})\\b)[\\s\\S]*^b(?:eq|ne)z?l? "
+        }
+      ],
+      "replace": "{pre}{var}"
+    }
+  ],
+  "children": {
+    "all": "boolean_test_extra_bitmask_dropped",
+    "each": {
+      "family": "boolean_test_extra_bitmask_dropped_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
