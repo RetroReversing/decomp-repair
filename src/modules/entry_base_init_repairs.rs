@@ -4,7 +4,7 @@
 //! `None` (keep the Python): an assigned value with a non-ASCII character (`str.isidentifier` is Unicode-aware).
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{group, re, re_m, slice, slice_from, span};
-use super::escape;
+use super::{cs, escape};
 use std::collections::BTreeSet;
 
 type Text = Vec<char>;
@@ -59,6 +59,10 @@ pub fn variants(source: &[char], name: &[char], _header: &[char]) -> Option<Vec<
             continue;
         }
         let v: String = escape(var).iter().collect();
+        // "a local": a global's store can't move past what runs before it
+        if var.starts_with(&['D', '_']) || re(&format!(r"\bextern\b[^;()]*[\s*]{v}\s*[;\[]")).search(clean, 0).is_some() {
+            continue;
+        }
         let region = slice(clean, entry, end - 1);
         let mentions = re(&format!(r"(?<![\w.>]){v}\b")).find_all(region);
         let setter = re(r"\s*=(?!=)");
@@ -109,5 +113,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod dec30_tests {
+    use super::*;
+
+    #[test]
+    fn a_globals_store_stays_where_it_is() {
+        let src = "void f(void) {\n    s32 v;\n    g(v);\n    v = 0;\n    h(v);\n}\n";
+        let made = |s: &str| variants(&cs(s), &cs("f"), &cs("")).unwrap().len();
+        assert!(made(src) > 0);
+        assert_eq!(made(&src.replace("    s32 v;\n", "").replace("v = 0", "D_1 = 0").replace("(v)", "(D_1)")), 0);
+        assert_eq!(made(&format!("extern s32 v;\n{}", src.replace("    s32 v;\n", ""))), 0);
     }
 }
