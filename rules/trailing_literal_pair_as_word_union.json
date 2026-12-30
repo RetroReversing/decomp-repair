@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "trailing_literal_pair_as_word_union",
+  "description": "Two constants passed last to a function the file prototypes with two word parameters there, in a file that declares a one-word union (`typedef union { u32 word; u8 c[4]; } Color;`): the two parameters retyped to it and each call's constants written as casts `(Color) 0xAF2020FFU`. The same words are passed; GCC 2.7.2 computes union constants into registers before the other arguments, as the target does. Case: `top-gear-rally-2` `func_800EAF00` (`gcc-2.7.2-kmc -O2`), 420 -> 0.",
+  "families": [
+    "trailing_literal_pair_as_word_union"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 188,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<all>typedef[ \\t]+union(?:[ \\t]+\\w+)?\\s*\\{\\s*(?:u32|s32)[ \\t]+\\w+;\\s*(?:(?:u8|s8)[ \\t]+\\w+\\[4\\];|struct[ \\t]*\\{[^{}]*\\}[ \\t]*\\w+;)\\s*\\}\\s*(?P<U>\\w+);)",
+      "replace": "{all}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?<=\\n)(?P<pre>(?:extern[ \\t]+)?\\w+[ \\t*]+)(?P<f>\\w+)(?P<open>\\((?:[^;()]*,)?)[ \\t]*(?:s32|u32)(?:[ \\t]+\\w+)?,[ \\t]*(?:s32|u32)(?:[ \\t]+\\w+)?\\);",
+      "where": [
+        {
+          "body_around": {
+            "has": "(?<![\\w.>]){f}\\([^;]*,[ \\t\\n]*(?:0[xX][0-9A-Fa-f]{1,8}|\\d{1,10})[uU]?,[ \\t\\n]*(?:0[xX][0-9A-Fa-f]{1,8}|\\d{1,10})[uU]?\\)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){f}\\((?![^;]*,[ \\t\\n]*(?:0[xX][0-9A-Fa-f]{1,8}|\\d{1,10})[uU]?,[ \\t\\n]*(?:0[xX][0-9A-Fa-f]{1,8}|\\d{1,10})[uU]?\\)\\s*[;)])"
+          }
+        }
+      ],
+      "replace": "{pre}{f}{open} {same:U}, {same:U});",
+      "required": true
+    },
+    {
+      "match": "(?P<call>(?<![\\w.>])@SAME:f@\\((?:[^;]*?,)?)[ \\t\\n]*(?P<a>(?:0[xX][0-9A-Fa-f]{1,8}|\\d{1,10}))[uU]?,[ \\t\\n]*(?P<b>(?:0[xX][0-9A-Fa-f]{1,8}|\\d{1,10}))[uU]?\\)",
+      "replace": "{call} ({same:U}) {a}U, ({same:U}) {b}U)",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "trailing_literal_pair_as_word_union",
+    "require_all_sites": true
+  }
+}
