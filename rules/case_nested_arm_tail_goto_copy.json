@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "case_nested_arm_tail_goto_copy",
+  "description": "A `goto L;` in one `switch` case into a labelled 1-to-3-statement tail at the end of a nested `if`/`else` arm closing through 1-to-3 extra braces to `break;` in another case (`L:\\n stmts;\\n }\\n }\\n break;`), replaced by a copy of the statements and `break;` with the label removed. GCC's jump2 cross-jumps the copies back together when appropriate, avoiding an artificial cross-case jump into the middle of the target case. Case: tarzan `func_801B2BE4` (194 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 350 -> 0.",
+  "families": [
+    "case_nested_arm_tail_goto_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<l>@IDENT@):[ \\t]*\\n(?P<t>[ \\t]*[^;{}\\n:]+;[ \\t]*\\n(?:[ \\t]*[^;{}\\n:]+;[ \\t]*\\n)?(?:[ \\t]*[^;{}\\n:]+;[ \\t]*\\n)?)(?P<e>[ \\t]*\\}[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n(?:[ \\t]*\\}[ \\t]*\\n)?(?:[ \\t]*\\}[ \\t]*\\n)?[ \\t]*break;)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "t",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{t}{e}"
+    },
+    {
+      "match": "^(?P<i>[ \\t]*)goto @SAME:l@;",
+      "replace": "{i}{same:t}\n{i}break;"
+    }
+  ],
+  "children": {
+    "all": "case_nested_arm_tail_goto_copy",
+    "require_all_sites": true
+  }
+}
