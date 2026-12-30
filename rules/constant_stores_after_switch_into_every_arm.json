@@ -35,6 +35,30 @@
             "group": "b",
             "word": "while"
           }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "for"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "a",
+            "word": "do"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "for"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "b",
+            "word": "do"
+          }
         }
       ],
       "substitute": [
