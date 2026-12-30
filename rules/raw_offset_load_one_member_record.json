@@ -1,10 +1,9 @@
 {
   "schema": 1,
   "id": "raw_offset_load_one_member_record",
-  "description": "A read through a byte pointer at a constant offset, `*(s32 *)((s8 *)p + 0x38)`, written as the member of a padded one-member record, `((struct { u8 pad[0x38]; s32 m; } *)p)->m`. Same address, width and signedness. It only becomes a structure reference (MEM_IN_STRUCT_P), which GCC 2.x's alias test says cannot touch a plain global at a fixed address, so the scheduler may lift that global's load above the read. Only offsets aligned for the type, so the padding lands the member where the read was. offset_store_one_member_record is the store side. Case: a KMC GCC 2.7.2 -O2 actor update whose global load the target hoists above the prologue: 270 -> 0.",
+  "description": "A read through a byte pointer at a constant offset, `*(s32 *)((s8 *)p + 0x38)`, written as the member of a padded one-member record, `((struct { u8 pad[0x38]; s32 m; } *)p)->m`. Same address, width and signedness. It only becomes a structure reference (MEM_IN_STRUCT_P), which GCC 2.x's alias test says cannot touch a plain global at a fixed address, so the scheduler may lift that global's load above the read. Only offsets aligned for the type, so the padding lands the member where the read was. offset_store_one_member_record is the store side. One child, every site rewritten together: judged on 60 drafts it was never beaten by a single site. Case: a KMC GCC 2.7.2 -O2 actor update whose global load the target hoists above the prologue: 270 -> 0.",
   "families": [
-    "raw_offset_load_one_member_record",
-    "raw_offset_load_one_member_record_one"
+    "raw_offset_load_one_member_record"
   ],
   "archs": [
     "mips"
@@ -25,11 +24,6 @@
     }
   ],
   "children": {
-    "all": "raw_offset_load_one_member_record",
-    "each": {
-      "family": "raw_offset_load_one_member_record_one",
-      "when_sites_over": 1,
-      "max": 6
-    }
+    "all": "raw_offset_load_one_member_record"
   }
 }
