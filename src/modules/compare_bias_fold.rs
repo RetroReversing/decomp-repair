@@ -57,6 +57,12 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Vec<char>, Vec<ch
         if !(0 < c && c < k) {
             continue;
         }
+        // `*(s16 *)(p + 0x20) >= K`: the constant there is part of an address, not of the value compared
+        let before = rstrip(slice(clean, 0, start));
+        let cast = before.last() == Some(&')') && rstrip(&before[..before.len() - 1]).last() == Some(&'*');
+        if cast || before.last() == Some(&'*') {
+            continue;
+        }
         let inner = rstrip(slice(source, start + 1, hs));
         if inner.is_empty() || bad.search(slice(clean, start + 1, hs), 0).is_some() {
             continue;

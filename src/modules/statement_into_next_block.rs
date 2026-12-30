@@ -129,25 +129,30 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if !(opener.starts_with("if (") || opener.starts_with("if(")) || !opener.ends_with('{') || delta(opener) != 1 || has_ident(opener, v) {
             continue;
         }
-        // The block's closing line.
+        // The first arm's closing line, and the whole statement's (the same without an `else`).
         let mut depth = 1;
-        let mut close = None;
+        let (mut arm, mut close) = (None, None);
         for (k, l) in b.lines.iter().enumerate().take(b.last).skip(j + 1) {
+            // `} else {` closes the arm though its braces cancel out
+            if arm.is_none() && depth == 1 && l.trim().starts_with('}') {
+                arm = Some(k);
+            }
             depth += delta(l);
             if depth <= 0 {
                 close = Some(k);
                 break;
             }
         }
-        let Some(c) = close else { continue };
-        if b.lines[c].trim() != "}" || !dead_after(&b, i, j, c, v) {
+        let (Some(c1), Some(c)) = (arm, close) else { continue };
+        // the other arms and their tests run without the local where it now is
+        if b.lines[c].trim() != "}" || (c1 < c && b.lines[c1..=c].iter().any(|l| has_ident(l, v))) || !dead_after(&b, i, j, c, v) {
             continue;
         }
         // Places: before each line of the block's leading run of simple statements that don't mention the local,
         // and after the run.
         let mut places = vec![j + 1];
         let mut k = j + 1;
-        while k < c && simple(&b.lines[k]) && !has_ident(&b.lines[k], v) && !assigns(&b.lines[k], v) && places.len() < PLACES {
+        while k < c1 && simple(&b.lines[k]) && !has_ident(&b.lines[k], v) && !assigns(&b.lines[k], v) && places.len() < PLACES {
             k += 1;
             places.push(k);
         }
@@ -210,4 +215,12 @@ mod tests {
         let src = "void f(u32 n) {\n    s32 c;\n    c = 0;\n    if (c < 9U) {\n        g(c);\n    }\n}\n";
         assert!(variants(&cs(src), &cs("f")).is_empty());
     }
+    #[test]
+    fn a_local_read_in_the_else_arm_stays_above_the_test() {
+        let src = "void f(s32 a) {\n    s32 v;\n    v = 1;\n    if (a) {\n        g(v);\n    } else {\n        h(v);\n    }\n}\n";
+        let run = |src: &str| variants(&src.chars().collect::<Vec<_>>(), &['f']).len();
+        assert_eq!(run(src), 0);
+        assert!(run(&src.replace("h(v)", "h(a)")) > 0);
+    }
+
 }

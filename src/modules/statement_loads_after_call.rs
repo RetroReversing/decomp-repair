@@ -30,7 +30,7 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 type Text = Vec<char>;
 
 /// The listing's instructions as `op operands`, comments and labels dropped.
-fn instructions(asm: &str) -> Vec<String> {
+pub(crate) fn instructions(asm: &str) -> Vec<String> {
     asm.lines()
         .map(|l| l.rsplit("*/").next().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" "))
         .filter(|l| !l.is_empty() && !l.ends_with(':') && !l.starts_with('.') && !["glabel", "endlabel", "nonmatching"].iter().any(|w| l.starts_with(w)))

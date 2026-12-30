@@ -430,6 +430,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         };
 
+        // The one load the `while` makes per turn has to be what both assignments loaded: no call to repeat, and the
+        // loop's own assignment the same expression, but for the counter's mask.
+        let plain = |e: &str| e.chars().filter(|c| !c.is_whitespace() && !matches!(c, '(' | ')')).collect::<String>().replace("&0xFFFF", "");
+        let again = raw_do_body.trim_end().rsplit('\n').next().and_then(|l| l.split_once('=')).map(|(_, e)| plain(e.trim_end_matches(';')));
+        let call = re(r"\b(?!(?:sizeof)\b)[A-Za-z_]\w*\s*\(");
+        if again != Some(plain(&rhs)) || call.search(&cs(&rhs), 0).is_some() {
+            continue;
+        }
+
         // Ensure `ptr` is not reassigned anywhere else inside the remaining body.
         let body_chars = cs(&stripped_body);
         let reassign_pat = re(&format!(r"\b{}\s*(?:[+\-*/%&|^]?=|\+\+|--)", ptr));

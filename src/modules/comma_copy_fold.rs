@@ -140,6 +140,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(closing) = clean[..part.end.min(clean.len())].iter().rposition(|&c| c == '}') else { return vec![] };
     let (lo, hi) = (part.opening + 1, closing);
     let found = copies(clean, lo, hi);
+    // a global written there is a store the program makes, not a copy for the register allocator
+    let local = |name: &str| {
+        let declared = re(&format!(r"(?<![\w.>])(?!(?:return|goto|extern)\b)[A-Za-z_]\w*[\s*]+{name}\s*[;=,\[]"));
+        let outside = re(&format!(r"\bextern\b[^;{{}}]*\b{name}\b"));
+        declared.search(&clean[lo..hi], 0).is_some() && outside.search(clean, 0).is_none()
+    };
+    let found: Vec<Copy> = found.into_iter().filter(|c| local(&c.local)).collect();
     let folds: Vec<Vec<Edit>> = found.iter().filter_map(|c| fold(clean, hi, c)).collect();
     let mut out: Vec<Text> = folds.iter().map(|e| edit(source, e)).collect();
     if folds.len() > 1 {

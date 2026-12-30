@@ -107,7 +107,7 @@ fn gn(r: &Regex, t: &[char], m: &[Option<usize>], n: &str) -> S {
 }
 
 /// `_accumulate`: the edits that make `G = P + K;` advance the parameter, plus P; `None` when a later write forbids it.
-fn accumulate(part: &View, sum: &Regex, hit: &[Option<usize>], params: &[S]) -> Option<(Edits, S)> {
+fn accumulate(part: &View, sum: &Regex, hit: &[Option<usize>], params: &[S]) -> Option<(Edits, S, bool)> {
     let clean = &part.clean;
     let (g, p) = (gn(sum, clean, hit, "g"), gn(sum, clean, hit, "p"));
     if !params.contains(&p) || g == p {
@@ -120,6 +120,12 @@ fn accumulate(part: &View, sum: &Regex, hit: &[Option<usize>], params: &[S]) -> 
     if re(&forbid).search(rest, 0).is_some() {
         return None;
     }
+    // the parameter now holds the sum: nothing may read it as it was, later or the next time round a loop
+    let word = re(&format!(r"(?<![\w.>]){ps}\b"));
+    let at = hit[0].unwrap();
+    let again = super::pure_value_chain_inline::repeated(clean, part.opening, part.end.min(clean.len()));
+    // (then only the child that leaves the parameter alone is good)
+    let advances = word.search(rest, 0).is_none() && !again.iter().any(|&(a, b)| a < at && at < b);
     let reads = re(&format!(r"(?<![\w.>]){gs}\b(?!\s*\()")).find_all(rest);
     if reads.is_empty() {
         return None;
@@ -140,7 +146,7 @@ fn accumulate(part: &View, sum: &Regex, hit: &[Option<usize>], params: &[S]) -> 
     for m in &reads {
         edits.push((hit_end + m[0].unwrap(), hit_end + m[1].unwrap(), p.clone()));
     }
-    Some((edits, p))
+    Some((edits, p, advances))
 }
 
 fn dedupe(v: Vec<(S, S)>) -> Vec<(S, S)> {
@@ -171,10 +177,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
         r"^(?P<lead>[ \t]*)(?P<g>{IDENT})\s*=\s*(?P<p>{IDENT})\s*\+\s*(?P<k>{NUMBER})\s*;[ \t]*$"
     ));
     let sums = super::pattern_repairs::finditer(&sum, clean, part.opening, part.end);
-    let plain: Vec<(&Vec<Option<usize>>, Option<(Edits, S)>)> = sums.iter().map(|h| (h, accumulate(&part, &sum, h, &ps))).collect();
+    let plain: Vec<(&Vec<Option<usize>>, Option<(Edits, S, bool)>)> = sums.iter().map(|h| (h, accumulate(&part, &sum, h, &ps))).collect();
     let mut out: Vec<(S, S)> = vec![];
     for (_, built) in &plain {
-        if let Some((e, _)) = built {
+        if let Some((e, _, true)) = built {
             out.push((chars(FAMILY_ACCUMULATE), edit(source, e)));
         }
     }
@@ -215,11 +221,13 @@ pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -
         vec![(ending.len(), ending.len(), t)]
     };
     for (hit, built) in &plain {
-        let Some((e, p)) = built else { continue };
-        let mut edits = e.clone();
-        edits.extend(widen.iter().cloned());
-        edits.extend(ret(p));
-        out.push((chars(FAMILY_RETURN), edit(source, &edits)));
+        let Some((e, p, advances)) = built else { continue };
+        if *advances {
+            let mut edits = e.clone();
+            edits.extend(widen.iter().cloned());
+            edits.extend(ret(p));
+            out.push((chars(FAMILY_RETURN), edit(source, &edits)));
+        }
         let g = gn(&sum, clean, hit, "g");
         let mut edits2 = widen.clone();
         edits2.extend(ret(&g));

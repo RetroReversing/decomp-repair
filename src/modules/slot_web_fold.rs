@@ -95,7 +95,13 @@ fn binary_free(before: &str) -> bool {
 /// A `*` written against its operand (binary `a * b` is spaced, a cast's `T *)` closes), an index or an arrow.
 fn dereferences(text: &str) -> bool {
     let b = text.as_bytes();
-    text.contains('[') || text.contains("->") || (0..b.len()).any(|k| b[k] == b'*' && b.get(k + 1).map_or(false, |&c| c == b'(' || is_word(c as char)))
+    text.contains('[') || text.contains("->") || text.contains("M2C_FIELD") || (0..b.len()).any(|k| b[k] == b'*' && b.get(k + 1).map_or(false, |&c| c == b'(' || is_word(c as char)))
+}
+
+/// A `D_` symbol read (not one whose address is taken): a call may change it.
+fn reads_global(text: &str) -> bool {
+    let globals = identifiers(text).into_iter().filter(|w| w.starts_with("D_"));
+    globals.into_iter().any(|w| places(text, &w).iter().any(|&at| !text[..at].trim_end().ends_with('&')))
 }
 
 /// A completed statement among `text` writes memory, so a load can't move past it.
@@ -108,7 +114,7 @@ fn stores_memory(text: &str) -> bool {
         });
         statement.contains(")++") || statement.contains(")--") || assignment.map_or(false, |k| {
             let left = &statement[..k];
-            dereferences(left) || left.trim_start().starts_with("D_")
+            dereferences(left) || left.trim_start().starts_with("D_") || left.trim_start().starts_with("M2C_FIELD")
         })
     })
 }
@@ -314,7 +320,8 @@ fn fold_temporaries(mut body: String) -> (String, usize) {
             let between = &body[end..live_until(&body, end, end + last)];
             // The call whose argument the last read is comes after that read's own evaluation.
             let finished = &between[..between.rfind(';').map_or(0, |k| k + 1)];
-            if dereferences(&rhs) && (calls(finished) || stores_memory(finished)) || identifiers(&rhs).iter().any(|i| writes(between, i) > 0) {
+            // (a global's value changes under a call; a store through a pointer is taken not to reach it)
+            if dereferences(&rhs) && (calls(finished) || stores_memory(finished)) || reads_global(&rhs) && calls(finished) || identifiers(&rhs).iter().any(|i| writes(between, i) > 0) {
                 continue;
             }
             let value = if rhs.chars().all(is_word) || enclosed(&rhs) { rhs.clone() } else { format!("({rhs})") };
@@ -491,4 +498,14 @@ mod tests {
         let out = all(call);
         assert!(out.is_empty() || out.iter().all(|t| t.contains("temp_t0 = (*(s32 *)p);")), "{out:?}");
     }
+    #[test]
+    fn a_field_or_a_global_is_not_read_again_after_a_call() {
+        let folds = "    temp_t1 = 1;\n    temp_t2 = 2;\n    temp_t3 = 3;\n    temp_t4 = 4;\n    q(temp_t1, temp_t2, temp_t3, temp_t4);\n}\n";
+        for load in ["M2C_FIELD(p, s32 *, 4)", "D_80001000"] {
+            let src = format!("void f(s32 *p) {{\n    s32 temp_t0;\n    s32 temp_t1;\n    s32 temp_t2;\n    s32 temp_t3;\n    s32 temp_t4;\n\n    temp_t0 = {load};\n    g();\n    h = temp_t0;\n{folds}");
+            let out = all(&src);
+            assert!(!out.is_empty() && out.iter().all(|t| t.contains(&format!("temp_t0 = {load};"))), "{load}: {out:?}");
+        }
+    }
+
 }

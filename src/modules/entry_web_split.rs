@@ -70,6 +70,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         if before.is_empty() || inside.is_empty() {
             continue;
         }
+        // `*p = v;` stores through `p`, it does not set it: an assignment of the local starts its statement
+        let starts = |at: usize| matches!(rstrip(&clean[..at]).last(), Some('{' | '}' | ';' | ':' | ')'));
+        let cast = |at: usize| rstrip(&clean[..at]).last() == Some(&'*');
+        if !starts(before[0][0].unwrap()) || !starts(inside[0][0].unwrap()) || cast(inside[0][0].unwrap()) {
+            continue;
+        }
         if assign.match_at(&clean[before[0][1].unwrap()..], 0).is_none() {
             continue;
         }

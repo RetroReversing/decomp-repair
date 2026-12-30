@@ -108,6 +108,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let found = store(text);
         let make = |f: (Text, Text, Text, Text)| {
             let mut sv = f.2.clone();
+            // kept apart: `.x` run into `scale * y` would hide the read of `scale`
+            sv.push(' ');
             sv.extend_from_slice(&f.3);
             Item { start, end, indent: f.0, base: f.1, sub_value: sv }
         };

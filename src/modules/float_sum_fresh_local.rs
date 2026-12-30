@@ -35,6 +35,15 @@ fn text(x: &[char]) -> String {
     x.iter().collect()
 }
 
+/// Whether `between` leaves the block it starts in: a sum there is not on every path to what follows.
+fn past_block(between: &[char]) -> bool {
+    let mut depth = 0i64;
+    between.iter().any(|&c| {
+        depth += (c == '{') as i64 - (c == '}') as i64;
+        depth < 0
+    })
+}
+
 /// A name not yet used in the function: `sum`, `sum2`, ...
 fn fresh(body: &[char]) -> String {
     for k in 1.. {
@@ -119,7 +128,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                             break;
                         }
                         writes += 1;
-                    } else if assigned || stepped {
+                    } else if assigned || stepped || past_block(slice(clean, end, s)) {
                         ok = false;
                         break;
                     }

@@ -7,7 +7,8 @@
 use std::collections::HashSet;
 
 use super::integer_repair_support::{edit, view};
-use super::pattern_repairs::{finditer, re};
+use super::goto_arm_tail_inline::{jump_target, next_after, Next};
+use super::pattern_repairs::{close, finditer, re};
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -43,7 +44,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     }
 
     let brk_re = re(r"\bbreak;");
-    let matches = finditer(&brk_re, clean, part.opening, part.end);
+    // `return;` is the same program only for a `break` of a switch with nothing left to run after it
+    let last = |at: usize| {
+        let Some(opener) = jump_target(clean, &part, at, true) else { return false };
+        let head = &clean[part.opening..opener];
+        let switch = re(r"\bswitch\s*\([^{};]*\)\s*$").search(head, 0).is_some();
+        switch && close(clean, opener, '{', '}').is_some_and(|end| next_after(clean, &part, end) == Some(Next::FunctionEnd))
+    };
+    let mut matches = finditer(&brk_re, clean, part.opening, part.end);
+    matches.retain(|m| m[0].is_some_and(last));
     if matches.is_empty() {
         return vec![];
     }
@@ -97,4 +106,10 @@ mod tests {
         let src = cs("s32 func(s32 a) {\n    switch (a) {\n        case 1: break;\n    }\n    return 0;\n}\n");
         assert!(variants(&src, &cs("func")).is_empty());
     }
+    #[test]
+    fn keeps_a_break_that_code_follows() {
+        let src = cs("void func(s32 a) {\n    switch (a) {\n        case 1: break;\n    }\n    g(a);\n}\n");
+        assert!(variants(&src, &cs("func")).is_empty());
+    }
+
 }

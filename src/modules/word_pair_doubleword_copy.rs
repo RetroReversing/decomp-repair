@@ -116,7 +116,14 @@ fn slot(e: &str) -> Option<Slot> {
     }
     if let Some(m) = member.search(&t, 0) {
         let base = format!("{}{}", text(group(&t, &m, 1)), text(group(&t, &m, 2)));
-        if !base.contains('(') || base.matches('(').count() == base.matches(')').count() {
+        // a base that is itself a sum or a product (`scale * tmp.`) is not the object the member belongs to
+        let mut depth = 0i64;
+        let compound = base.replace("->", ".").chars().any(|c| {
+            depth += (c == '(') as i64 - (c == ')') as i64;
+            depth == 0 && matches!(c, '*' | '/' | '+' | '-' | '&' | '|' | '^' | '<' | '>' | '?')
+        });
+        let cast_object = base.starts_with('(');
+        if (!compound || cast_object) && base.matches('(').count() == base.matches(')').count() {
             return Some(Slot::Member(base, text(group(&t, &m, 3))));
         }
     }
@@ -134,7 +141,11 @@ fn pair(a: &str, b: &str) -> bool {
     }
     match (slot(a), slot(b)) {
         (Some(Slot::Offset(x, i)), Some(Slot::Offset(y, j))) => x == y && i % 2 == 0 && j == i + 1,
-        (Some(Slot::Member(x, m)), Some(Slot::Member(y, n))) => x == y && m != n,
+        // `unkN` names say where they are; other names are taken to be neighbours
+        (Some(Slot::Member(x, m)), Some(Slot::Member(y, n))) => {
+            let at = |member: &str| member.strip_prefix("unk").and_then(|h| i64::from_str_radix(h, 16).ok());
+            x == y && m != n && at(&m).zip(at(&n)).map_or(true, |(i, j)| i % 8 == 0 && j == i + 4)
+        }
         _ => false,
     }
 }

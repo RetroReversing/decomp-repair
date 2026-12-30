@@ -7,7 +7,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "same_offset_word_then_byte_store",
     families: &["same_offset_word_then_byte_store"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 168,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -15,7 +15,15 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     sdk: false,
 };
 
-pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+/// How many `sb` at `offset` of a register other than `$sp` the listing has.
+fn byte_stores(asm: &str, offset: u64) -> usize {
+    let zero = if offset == 0 { "|0" } else { "" };
+    let store = re(&format!(r"\bsb\s+\$\w+,\s*(?:0x{offset:X}{zero})\(\$(?!sp\b)\w+\)"));
+    store.find_all(&cs(asm)).len()
+}
+
+/// `variants(source, name, asm)`: only as many stores are narrowed as the target makes bytes at that offset.
+pub fn variants(source: &[char], _name: &[char], asm: &str) -> Vec<(Vec<char>, Vec<char>)> {
     let rx = re(
         r"M2C_FIELD\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*(s32|u32)\s*\*\s*,\s*(0x[0-9A-Fa-f]+|\d+)\s*\)\s*=\s*[^;]+;",
     );
@@ -24,7 +32,7 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
         return vec![];
     }
 
-    let mut targets: Vec<(usize, usize)> = Vec::new();
+    let mut targets: Vec<(usize, usize, Option<u64>)> = Vec::new();
     for i in 1..matches.len() {
         let base_i = group(source, &matches[i], 1);
         let off_i = group(source, &matches[i], 3);
@@ -40,8 +48,15 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
                 break;
             }
         }
-        if has_prev {
-            targets.push((matches[i][4].unwrap(), matches[i][5].unwrap()));
+        let off: String = off_i.iter().collect();
+        let off = match off.strip_prefix("0x") {
+            Some(hex) => u64::from_str_radix(hex, 16).ok(),
+            None => off.parse().ok(),
+        };
+        let listed = off.map_or(0, |o| byte_stores(asm, o));
+        let narrowed = targets.iter().filter(|t: &&(usize, usize, Option<u64>)| t.2 == off).count();
+        if has_prev && narrowed < listed {
+            targets.push((matches[i][4].unwrap(), matches[i][5].unwrap(), off));
         }
     }
 
@@ -54,7 +69,7 @@ pub fn variants(source: &[char], _name: &[char]) -> Vec<(Vec<char>, Vec<char>)> 
         let ty_chars = cs(ty);
         let mut patched: Vec<char> = Vec::with_capacity(source.len());
         let mut cursor = 0;
-        for &(s, e) in &targets {
+        for &(s, e, _) in &targets {
             patched.extend_from_slice(&source[cursor..s]);
             patched.extend_from_slice(&ty_chars);
             cursor = e;
@@ -71,7 +86,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "same_offset_word_then_byte_store.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &a.get(2).map_or_else(String::new, |t| text(t).iter().collect()));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -87,7 +102,8 @@ mod tests {
         let src = cs(
             "void f(void *p, s32 arg4) {\n    M2C_FIELD(p, s32 *, 0x10C) = arg4;\n    M2C_FIELD(p, f32 *, 0xA4) = 1.0f;\n    M2C_FIELD(p, s32 *, 0x10C) = 0x80;\n}\n",
         );
-        let res = variants(&src, &cs("f"));
+        let res = variants(&src, &cs("f"), "/* 0 */  sb         $t0, 0x10C($a0)");
+        assert!(variants(&src, &cs("f"), "/* 0 */  sw         $t0, 0x10C($a0)").is_empty());
         assert_eq!(res.len(), 2);
         let txt: String = res[0].1.iter().collect();
         assert!(txt.contains("M2C_FIELD(p, s32 *, 0x10C) = arg4;"));

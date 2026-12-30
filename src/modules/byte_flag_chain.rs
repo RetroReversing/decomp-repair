@@ -281,6 +281,10 @@ fn split_webs(source: &[char], part: &View) -> Vec<Vec<Edit>> {
             loop {
                 let Some(chunk) = match_range(&chunk_re, clean, stop, part.end) else { break };
                 let text = slice(clean, chunk[0].unwrap(), chunk[1].unwrap());
+                // a label is entered from elsewhere, with the value under the old name
+                if re(r"(?:^|(?<=[;{}]))\s*(?:case\b[^:;]*|default\s*|[A-Za-z_]\w*\s*):(?!:)").search(text, 0).is_some() {
+                    break;
+                }
                 if mention_re.search(text, 0).is_none() || re(r"\s*(?:if|else|while|for|do)\b").match_at(text, 0).is_some() {
                     break;
                 }

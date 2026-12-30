@@ -88,7 +88,8 @@ fn leaf_blocks(clean: &[char], opening: usize, end: usize) -> Vec<Block> {
             continue;
         }
         let Some(c) = close_of(clean, o) else { continue };
-        if clean[o + 1..c].contains(&'{') {
+        // a label or a `case` lets control in half way, with the locals set elsewhere
+        if clean[o + 1..c].contains(&'{') || re(r"(?:^|(?<=[;{}]))\s*(?:case\b[^:;]*|default\s*|[A-Za-z_]\w*\s*):(?!:)").search(&clean[o..c], 0).is_some() {
             continue;
         }
         let mut stmts = vec![];
