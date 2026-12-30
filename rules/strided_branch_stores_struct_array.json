@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "strided_branch_stores_struct_array",
+  "description": "A global table indexed by `(idx + offset) * stride` through raw byte-pointer casts in both arms of an `if`/`else` (`*(T *)(table + (idx + C) * K) = V1;` / `V2;`) rewritten as a typed padded struct array declared in the file (`typedef struct { T f0; u8 pad[K - sizeof(T)]; } __row_table; extern __row_table table[];`, `table[(idx + C)].f0 = V1;` / `V2;`). On KMC GCC 2.7.2 `-O2`, raw byte-pointer arithmetic folds `C * K` into the symbol base (`570`); indexing the typed struct-array member directly prevents the constant fold and matches the target register assignment (`0`). Case: tarzan `func_801651EC_code_801651EC` (23 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `570 -> 0`.",
+  "families": [
+    "strided_branch_stores_struct_array"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "gate": [
+    {
+      "asm_has": [
+        "sh",
+        "sw",
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)if\\s*\\((?P<cond>[^\\n{}]+)\\)\\s*\\{\\s*\\n[ \\t]*\\*\\(\\s*(?P<ty>u8|s8|u16|s16|u32|s32)\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:u8|s8|char|unsigned\\s+char)\\s*\\*\\s*\\)\\s*)?&?(?P<t>@IDENT@)\\s*\\+\\s*(?P<idx>[^;{}\\n*]+?)\\s*\\*\\s*(?P<k>0x[0-9A-Fa-f]+|\\d+)\\s*\\)\\s*=\\s*(?P<v1>[^;{}\\n]+);\\s*\\n[ \\t]*\\}\\s*else\\s*\\{\\s*\\n[ \\t]*\\*\\(\\s*(?P=ty)\\s*\\*\\s*\\)\\s*\\(\\s*(?:\\(\\s*(?:u8|s8|char|unsigned\\s+char)\\s*\\*\\s*\\)\\s*)?&?(?P=t)\\s*\\+\\s*(?P=idx)\\s*\\*\\s*(?P=k)\\s*\\)\\s*=\\s*(?P<v2>[^;{}\\n]+);\\s*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "number_holds": "k >= 8"
+        },
+        {
+          "asm_matches": "addiu \\$\\w+, \\$a\\d, 0x?[0-9A-Fa-f]+"
+        }
+      ],
+      "replace": "{lead}if ({cond}) {\n{lead}    {t}[{idx:strip}].f0 = {v1:strip};\n{lead}} else {\n{lead}    {t}[{idx:strip}].f0 = {v2:strip};\n{lead}}"
+    },
+    {
+      "in": "declarations",
+      "match": "\\bextern[ \\t]+(?:u8|s8|char|M2C_UNK)[ \\t]+@SAME:t@(?:\\[\\])?[ \\t]*;",
+      "replace": "typedef struct { {same:ty} f0; u8 pad[{same:k} - sizeof({same:ty})]; } __row_{same:t};\nextern __row_{same:t} {same:t}[];",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "strided_branch_stores_struct_array"
+  }
+}
