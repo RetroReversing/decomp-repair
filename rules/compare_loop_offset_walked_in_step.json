@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "compare_loop_offset_walked_in_step",
+  "description": "`for (j = 0; j < n; j++) { if ((&D[pos])[j] != keys[j]) break; }` as `for (j = 0; j < n; j++, pos++) { if (D[pos] != keys[j]) break; }`, the same elements compared, `pos` set again before anything reads it; a second child also counts a later `for (j = 0; j < 10; j++) D[j] = 0;` with `pos`, `j` set again before it is read. GCC 2.7.2 then steps one pointer from `pos`, as the target does. Case: `top-gear-rally-2` `func_80037E4C` (`gcc-2.7.2-kmc -O2`), 275 -> 0.",
+  "families": [
+    "compare_loop_offset_walked_in_step"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 197,
+  "sites": [
+    {
+      "match": "(?<=[;{}])(?P<head>\\s*\\b(?P<p>[A-Za-z_]\\w*)[ \\t]*=(?!=)[^;{}]*;\\s*(?:if[ \\t]*\\([ \\t]*(?P=p)[ \\t]*<[ \\t]*0[ \\t]*\\)\\s*\\{\\s*(?P=p)[ \\t]*\\+=[ \\t]*\\w+;\\s*\\}\\s*)?\\bfor[ \\t]*\\([ \\t]*(?P<j>(?!(?P=p)\\b)[A-Za-z_]\\w*)[ \\t]*=[ \\t]*0;[ \\t]*(?P=j)[ \\t]*<[ \\t]*(?P<n>(?:(?!\\b(?P=p)\\b)[\\w.>\\-\\[\\]])+);[ \\t]*(?P=j)\\+\\+)(?P<open>\\)\\s*\\{\\s*if[ \\t]*\\()\\(&(?P<D>[A-Za-z_]\\w*)\\[(?P=p)\\]\\)\\[(?P=j)\\][ \\t]*(?P<cmp>!=|==)[ \\t]*(?P<rhs>(?:(?!\\b(?P=p)\\b)[\\w.>\\-\\[\\]])+)(?P<close>\\)\\s*(?:\\{\\s*break;\\s*\\}|break;)\\s*\\})(?P<mid>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)\\bfor[ \\t]*\\([ \\t]*(?P=j)[ \\t]*=[ \\t]*0;[ \\t]*(?P=j)[ \\t]*<[ \\t]*(?P<k>(?:0[xX][0-9A-Fa-f]{1,8}|\\d{1,9}));[ \\t]*(?P=j)\\+\\+[ \\t]*\\)(?P<o>\\s*\\{\\s*)(?P<E>[A-Za-z_]\\w*)\\[(?P=j)\\][ \\t]*=[ \\t]*(?P<v>(?:0[xX][0-9A-Fa-f]{1,8}|\\d{1,9}));(?P<c>\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "j",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&(?:{p}|{j})\\b|\\bvolatile\\b"
+          }
+        },
+        {
+          "set_before_next_read": "p"
+        },
+        {
+          "set_before_next_read": "j"
+        }
+      ],
+      "replace": "{head}, {p}++{open}{D}[{p}] {cmp} {rhs}{close}{mid}for ({p} = 0; {p} < {k}; {p}++){o}{E}[{p}] = {v};{c}"
+    },
+    {
+      "match": "(?<=[;{}])(?P<head>\\s*\\b(?P<p>[A-Za-z_]\\w*)[ \\t]*=(?!=)[^;{}]*;\\s*(?:if[ \\t]*\\([ \\t]*(?P=p)[ \\t]*<[ \\t]*0[ \\t]*\\)\\s*\\{\\s*(?P=p)[ \\t]*\\+=[ \\t]*\\w+;\\s*\\}\\s*)?\\bfor[ \\t]*\\([ \\t]*(?P<j>(?!(?P=p)\\b)[A-Za-z_]\\w*)[ \\t]*=[ \\t]*0;[ \\t]*(?P=j)[ \\t]*<[ \\t]*(?P<n>(?:(?!\\b(?P=p)\\b)[\\w.>\\-\\[\\]])+);[ \\t]*(?P=j)\\+\\+)(?P<open>\\)\\s*\\{\\s*if[ \\t]*\\()\\(&(?P<D>[A-Za-z_]\\w*)\\[(?P=p)\\]\\)\\[(?P=j)\\][ \\t]*(?P<cmp>!=|==)[ \\t]*(?P<rhs>(?:(?!\\b(?P=p)\\b)[\\w.>\\-\\[\\]])+)(?P<close>\\)\\s*(?:\\{\\s*break;\\s*\\}|break;)\\s*\\})",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "j",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&(?:{p}|{j})\\b|\\bvolatile\\b"
+          }
+        },
+        {
+          "set_before_next_read": "p"
+        }
+      ],
+      "replace": "{head}, {p}++{open}{D}[{p}] {cmp} {rhs}{close}"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "compare_loop_offset_walked_in_step",
+      "max": 4
+    }
+  }
+}
