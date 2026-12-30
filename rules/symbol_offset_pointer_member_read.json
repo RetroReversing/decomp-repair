@@ -1,11 +1,12 @@
 {
   "schema": 1,
   "id": "symbol_offset_pointer_member_read",
-  "description": "A pointer read at a fixed offset from a byte-array symbol, `*(void **)((s8 *)SYM + 0xC8)`, or through a local that holds the symbol (`base = SYM;`), written as a member of a record at the symbol: `((struct { char pad[0xC8]; void *p; } *)SYM)->p`. Pointer arithmetic folds the offset into the address (`lw %lo(SYM+0xC8)`, or keeps the local's saved register from the start); a member reference keeps the symbol's address in a temporary and the offset in the load (`lui; addiu; lw 0xc8($v1)`), which the loop optimizer then copies into a saved register (`move $s5, $v1`). Offsets that are not a multiple of 4 are left alone. Case: a 157-instruction N64 score-record function (SN GCC 2.8.1, -G0 -mips3 -O2), with guarded_unsigned_do_member_bound_for and equal_arms_or_condition 110 -> 0.",
+  "description": "A pointer read at a fixed offset from a byte-array symbol, `*(void **)((s8 *)SYM + 0xC8)`, or through a local that holds the symbol (`base = SYM;`), written as a member of a record at the symbol: `((struct { char pad[0xC8]; void *p; } *)SYM)->p`. Pointer arithmetic folds the offset into the address (`lw %lo(SYM+0xC8)`, or keeps the local's saved register from the start); a member reference keeps the symbol's address in a temporary and the offset in the load (`lui; addiu; lw 0xc8($v1)`), which the loop optimizer then copies into a saved register (`move $s5, $v1`). Offsets that are not a multiple of 4 are left alone. Case: a 157-instruction N64 score-record function (SN GCC 2.8.1, -G0 -mips3 -O2), with guarded_unsigned_do_member_bound_for and equal_arms_or_condition 110 -> 0. agbcc folds `SYM + 0x140` into one pool word the same way, and a member keeps the target's `ldr r2, =SYM; movs r0, #0xA0; lsls r0, r0, #1; adds r2, r2, r0` (GBA e-Reader entry lookup, agbcc -O2, 2775 -> 2275).",
   "families": [
     "symbol_offset_pointer_member_read"
   ],
   "archs": [
+    "arm",
     "mips"
   ],
   "order": 98,
