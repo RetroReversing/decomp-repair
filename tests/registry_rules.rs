@@ -834,3 +834,31 @@ fn an_or_into_a_words_inner_bits_is_a_bit_field() {
         assert!(run(&body("u32", &wrong)).is_empty(), "{wrong}");
     }
 }
+
+#[test]
+fn neighbouring_list_entries_are_addressed_through_their_own_pointers() {
+    let run = |src: &str| registry::run("rule:staged_index_element_addresses", &Context::new(src, "h")).expect("the rule runs");
+    let ok = "typedef struct { s16 *list; s16 *cells; } Grid;\nvoid h(Grid *g, s32 i) {\n    s16 *p;\n    s16 *end;\n    p = &g->list[g->cells[i]];\n    end = &g->list[g->cells[i + 1]];\n    use(p, end);\n}\n";
+    let out = run(ok);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.contains("p = &g->cells[i];\n    end = &g->cells[i + 1];\n    p = &g->list[*p];\n    end = &g->list[*end];"), "{out:?}");
+    // another width of index, a global pointer, an unbraced `if` over the first statement, another entry's index
+    for (from, to) in [("s16 *cells", "s32 *cells"), ("    s16 *p;\n", ""), ("    p = &", "    if (i)\n    p = &"), ("cells[i + 1]", "cells[j + 1]")] {
+        assert!(run(&ok.replace(from, to)).is_empty(), "{from} -> {to}");
+    }
+}
+
+#[test]
+fn the_constants_both_arms_pass_last_are_set_in_locals() {
+    let run = |src: &str| registry::run("rule:arm_call_trailing_constants_in_locals", &Context::new(src, "h")).expect("the rule runs");
+    let ok = "void h(s32 x) {\n    if (x == 1) {\n        x = 2;\n        f(x, 0x20AF20FF, 0xFF);\n    } else {\n        x = 3;\n        f(x, 0xAF2020FF, 0xFF);\n    }\n}\n";
+    let out = run(ok);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(out[0].1.contains("unsigned int f_arg_a, f_arg_b;"), "{out:?}");
+    assert!(out[0].1.contains("f_arg_a = 0xAF2020FF;\n        f_arg_b = 0xFF;\n        f(x, f_arg_a, f_arg_b);"), "{out:?}");
+    // a float, a negative or a 64-bit literal, another callee, an unbraced `if` over the call, a `return (a, b, c)`
+    for (from, to) in [("0x20AF20FF, 0xFF", "0x20AF20FF, 1.5f"), ("0x20AF20FF, 0xFF", "0x20AF20FF, -1"), ("0x20AF20FF", "0x20AF20FFLL"),
+                       ("f(x, 0xAF", "k(x, 0xAF"), ("        f(x, 0x20", "        if (x)\n        f(x, 0x20"), ("f(x, 0x", "return (x, 0x")] {
+        assert!(run(&ok.replace(from, to)).is_empty(), "{from} -> {to}");
+    }
+}
