@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "id": "guarded_countdown_in_count_bound_in_dead_local",
+  "description": "m2c's rotated count-down over a copy of a count the body also needs, `v = n - 1; if (v != -1) { do { .. v < (n - x) ..; v -= 1; } while (v != -1); }`, where `n - x` is what the loop reads of n: the bound goes into x, which nothing reads afterwards, and the count itself counts down, `x = n - x; while (--n != -1) { .. n < x .. }`. KMC GCC 2.7.2 keeps the bound in x's saved register and the counter in n's; a fresh local for the bound leaves a three-register cycle. Only when n, x and the copy are not read after the loop, the body has no other mention of n or x and no break, continue, goto or return, and no loop or label stands before it. Case: a 46-instruction N64 input wait (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), m2c's draft 887 -> 0.",
+  "families": [
+    "guarded_countdown_in_count_bound_in_dead_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 97,
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": [
+            "addiu",
+            "li"
+          ],
+          "arg1": "$zero",
+          "arg2": "-0x1"
+        },
+        {
+          "op": [
+            "addiu"
+          ],
+          "arg1": "$zero",
+          "arg2": "-1"
+        },
+        {
+          "op": [
+            "li"
+          ],
+          "arg1": "-1"
+        },
+        {
+          "op": [
+            "li"
+          ],
+          "arg1": "-0x1"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<n>(?!(?P=v)\\b)@IDENT@)\\s*-\\s*1\\s*;\\s*if\\s*\\(\\s*(?P=v)\\s*!=\\s*-1\\s*\\)\\s*\\{\\s*do\\s*\\{[ \\t]*\\n(?=[\\s\\S]*?\\(\\s*(?P=n)\\s*-\\s*(?P<x>(?!(?:(?P=n)|(?P=v))\\b)@IDENT@)\\s*\\))(?P<b1>(?:(?!\\b(?:continue|break|goto|return|(?P=n)|(?P=x))\\b|&(?P=v)\\b)[\\s\\S])*?)\\(\\s*(?P=n)\\s*-\\s*(?P=x)\\s*\\)(?P<b2>(?:(?!\\b(?:continue|break|goto|return|(?P=n)|(?P=x))\\b|&(?P=v)\\b)[\\s\\S])*?)[ \\t]*(?P=v)\\s*(?:-=\\s*1|--)\\s*;[ \\t]*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=v)\\s*!=\\s*-1\\s*\\)\\s*;\\s*\\}(?!\\s*else\\b)(?![\\s\\S]*\\b(?:(?P=v)|(?P=n)|(?P=x))\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&\\s*(?:{n}|{x})\\b|\\b(?:for|while|do|goto)\\b|^[ \\t]*[A-Za-z_]\\w*\\s*:(?!:)|(?:\\)|\\belse)[ \\t\\n]*\\Z"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "b1",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{n}",
+          "optional": true
+        },
+        {
+          "group": "b2",
+          "match": "(?<![\\w.>]){v}\\b",
+          "replace": "{n}",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}{x} = {n} - {x};\n{lead}while (--{n} != -1) {\n{b1}{x}{b2}{lead}}",
+      "drop_unused": [
+        "v"
+      ],
+      "must_vanish": [
+        "v"
+      ]
+    }
+  ],
+  "children": {
+    "all": "guarded_countdown_in_count_bound_in_dead_local"
+  }
+}
