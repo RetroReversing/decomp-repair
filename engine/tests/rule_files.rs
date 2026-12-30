@@ -2822,6 +2822,13 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
         "s32 f(s32 a) {\n    s32 x1;\n    s32 x;\n\n    if (chk(a) == 0) {\n        return 0;\n    }\n    set(&x1);\n    x = a + 4;\n    x1 = -x;\n    g(x1);\n    return 1;\n}\n",
         "glabel f\n/* 0 80000000 0002B823 */  negu       $s7, $v0\n",
     );
+    // a word global needs no staging
+    pair(
+        "constant_store_staged_through_word",
+        "extern u16 G;\nvoid f(s32 x) {\n    switch (x) {\n    case 2:\n        h();\n        break;\n    default:\n        G = 2;\n        break;\n    }\n}\n",
+        "extern s32 G;\nvoid f(s32 x) {\n    switch (x) {\n    case 2:\n        h();\n        break;\n    default:\n        G = 2;\n        break;\n    }\n}\n",
+        "glabel f\n/* 0 80000000 12220001 */  beq        $s1, $v0, .L80000010\n/* 4 80000004 00000000 */   nop\n",
+    );
     // the first `if` has no `else`: the constant went into a later one and the local was read unset
     pair(
         "call_test_default_into_else_arm",

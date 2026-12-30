@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "constant_store_staged_through_word",
+  "description": "A constant stored to a halfword global right after a `case` compared against that constant, taken through an `s32` local first: `G = K;` becomes `{ s32 staged = K; G = staged; }`, and in a function-like macro that stores its parameter to a halfword global, `G = (p);` in its `do` block takes `p` through a local declared at the block's head. A word constant already in `$v0` from the compare is then reused; a halfword one is loaded again in the branch's delay slot (KMC GCC 2.7.2). The value stored is the same. Only where the target's compare branch against `$v0` has an empty delay slot. Case: an N64 player animation picker, 200 -> 0.",
+  "families": [
+    "constant_store_staged_through_word"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<head>\\bcase (?P<k>0x[0-9A-Fa-f]+|\\d+):[\\s\\S]*?\\bdefault:[ \\t]*\\n)(?P<lead>[ \\t]*)(?P<g>@IDENT@) = (?P=k);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "g",
+            "type": "(?:u16|s16)"
+          }
+        },
+        {
+          "asm_matches": "^beql? \\$\\w+, \\$v0, [^\\n]*\\nnop$"
+        }
+      ],
+      "replace": "{head}{lead}{\n{lead}    s32 staged = {k};\n\n{lead}    {g} = staged;\n{lead}}"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<head>\\bextern (?:u16|s16) (?P<g>@IDENT@);[\\s\\S]*?#define @IDENT@\\((?:\\w+, )?(?P<a>\\w+)(?:, \\w+)?\\)[ \\t]*\\\\\\n[ \\t]*do \\{[ \\t]*\\\\\\n)(?P<pre>[^{}#]*?)(?P<lead>\\n?[ \\t]*)\\b(?P=g) = \\((?P=a)\\);",
+      "where": [
+        {
+          "asm_matches": "^beql? \\$\\w+, \\$v0, [^\\n]*\\nnop$"
+        }
+      ],
+      "replace": "{head}        s32 staged = ({a}); \\\n{pre}{lead}{g} = staged;"
+    }
+  ],
+  "children": {
+    "all": "constant_store_staged_through_word"
+  }
+}
