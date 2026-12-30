@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "mips_signed_halfword_shift_via_sll16",
+  "description": "A signed halfword table entry or field shifted right by a small constant `k` (`1..15`), written as `(s32)T[i].f >> k` or `T[i].f >> k` (or `T[i] >> k` on a signed halfword array), where the target emits `lh $r, ...; sra ..., $r, k` instead of KMC GCC 2.7.2's folded `lhu; sll 16; sra (16+k)`. Rewritten as `((s32)expr << 16) >> (16 + k)`, which preserves the exact 32-bit sign-extended arithmetic value and stops `combine` from folding the signed load into `lhu; sll 16`. Case: a 144-instruction N64 enemy update reading `angleSinTable[phase & 0xFFF].sin >> 3` (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 750 -> 290 (then 0 with typed global pointer).",
+  "families": [
+    "mips_signed_halfword_shift_via_sll16",
+    "mips_signed_halfword_shift_via_sll16_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 124,
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "sra"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)\\s*)(?P<cast>\\((?:s32|int|long|signed int)\\)[ \\t]*)?(?P<expr>@IDENT@\\[[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*\\]\\.[A-Za-z_]\\w*)[ \\t]*>>[ \\t]*(?P<k>[1-9]|1[0-5])(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sra \\$\\w+, (?P=r), (?:0x0*{=k:x}|{=k})$"
+        }
+      ],
+      "replace": "{lead}((s32){expr} << 16) >> {=k + 16}"
+    },
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)\\s*)(?P<cast>\\((?:s32|int|long|signed int)\\)[ \\t]*)?(?P<t>@IDENT@)(?P<x>\\[[^;\\[\\]{}]*(?:\\[[^;\\[\\]{}]*\\])?[^;\\[\\]{}]*\\])[ \\t]*>>[ \\t]*(?P<k>[1-9]|1[0-5])(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "declared_as": {
+            "group": "t",
+            "type": "(?:const )?(?:s16|short|signed short)(?: const)? (?:\\*|\\[\\w*\\])"
+          }
+        },
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sra \\$\\w+, (?P=r), (?:0x0*{=k:x}|{=k})$"
+        }
+      ],
+      "replace": "{lead}((s32){t}{x} << 16) >> {=k + 16}"
+    },
+    {
+      "match": "(?P<lead>(?:(?<![=!<>])=|\\(|,|\\breturn\\b)\\s*)(?P<cast>\\((?:s32|int|long|signed int)\\)[ \\t]*)?\\*\\((?:s16|short|signed short)[ \\t]*\\*\\)(?P<expr>\\([^;{}]*\\))[ \\t]*>>[ \\t]*(?P<k>[1-9]|1[0-5])(?=[ \\t]*[;,)])",
+      "where": [
+        {
+          "asm_matches": "^lh (?P<r>\\$\\w+), [^\\n]*\\n(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?(?:[^\\n]+\\n)?sra \\$\\w+, (?P=r), (?:0x0*{=k:x}|{=k})$"
+        }
+      ],
+      "replace": "{lead}((s32)*(s16 *){expr} << 16) >> {=k + 16}"
+    }
+  ],
+  "children": {
+    "all": "mips_signed_halfword_shift_via_sll16",
+    "each": {
+      "family": "mips_signed_halfword_shift_via_sll16_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
