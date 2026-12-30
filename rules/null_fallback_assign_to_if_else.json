@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "null_fallback_assign_to_if_else",
+  "description": "Rewrites a pure pointer default assignment followed by a NULL-fallback override (`v = expr; if (v == NULL) { v = alt; }`, with no `else`) into `if (expr != NULL) { v = expr; } else { v = alt; }`. Skips call expressions (apart from `M2C_FIELD`/`sizeof`) so side effects are never duplicated. On KMC GCC 2.7.2 `-O2`, assigning `v` before the `NULL` test can emit `beql v, $zero, L; addiu v, alt` and hold `v` in its final saved register from the load on, whereas the `if`/`else` loads `expr` into a temporary register and emits `bnez t, L; move v, t; addiu v, alt`. Complements `default_expr_eq_guard_to_ne_if_else` (which handles integer locals without pointer casts). Case: tarzan `func_80240768_code_80240008_FCDC8` (234 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `1555 -> 1265` on the intermediate candidate (fixing `beql` -> `bnez`+`move`, part of `11538 -> 0`).",
+  "families": [
+    "null_fallback_assign_to_if_else"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 82,
+  "gate": [
+    {
+      "asm_has": [
+        "bnez"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<l>[ \\t]*)(?P<v>@IDENT@)[ \\t]*=[ \\t]*(?![^;\\n]*?(?<![\\w])(?!(?:M2C_FIELD|sizeof)\\b)[A-Za-z_]\\w*[ \\t]*\\()(?P<def>(?:(?!\\b(?P=v)\\b|\\+\\+|--|,|==|!=|&&|\\|\\|)[^;{}\\n])+)[ \\t]*;[ \\t]*\\n(?P=l)if[ \\t]*\\((?P=v)[ \\t]*==[ \\t]*(?:NULL|0)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n(?P<m>[ \\t]*)(?P=v)[ \\t]*=[ \\t]*(?P<then>[^;{}\\n]+);[ \\t]*\\n(?P=l)\\}[ \\t]*\\n(?![ \\t]*else\\b)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "[^;\\n]*\\*"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "def",
+            "from": [
+              "then"
+            ]
+          }
+        }
+      ],
+      "replace": "{l}if ({def:strip} != NULL) {\n{m}{v} = {def:strip};\n{l}} else {\n{m}{v} = {then:strip};\n{l}}\n"
+    }
+  ],
+  "children": {
+    "all": "null_fallback_assign_to_if_else"
+  }
+}
