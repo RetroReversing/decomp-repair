@@ -2772,6 +2772,20 @@ fn a_shipped_rule_declines_where_it_would_write_another_program() {
     }
 }
 
+/// A local that only the site names is dead after it, whatever `goto` or label follows; any other use keeps the refusal.
+#[test]
+fn a_local_named_only_in_the_site_is_dead_after_it() {
+    let run = |declarations: &str, after: &str| {
+        let source = format!("void f(void) {{\n{declarations}\n    v = a - b;\n    if (v < 0) {{\n        v = -v;\n    }}\n    if (v < 5) {{\n        g();\n    }}\n    goto done;\ndone:\n    {after}\n}}\n");
+        applied("abs_temp_into_compare", &source, "negu $v0, $v0\n")
+    };
+    assert!(!run("    s32 v;\n", "h();").is_empty());
+    assert!(run("    s32 v;\n", "h(v);").is_empty());
+    assert!(run("    s32 v;\n    p = &v;\n", "h();").is_empty());
+    assert!(run("    static s32 v;\n", "h();").is_empty());
+    assert!(run("", "h();").is_empty());
+}
+
 /// A rule that makes two statements of `x = y;`, whatever stands around it.
 fn twice(source: &str) -> Vec<(String, String)> {
     let rule = r#"{"schema": 1, "id": "twice", "families": ["twice"],
