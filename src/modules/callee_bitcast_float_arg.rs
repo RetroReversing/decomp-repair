@@ -11,17 +11,26 @@
 //! instead of `mfc1`. Retyping the callee parameter to `f32`, dropping the bitcast, and inlining the
 //! preceding single-use store closes `402 -> 12` on an N64 vehicle update function (`func_802B3AC0`,
 //! `aero-fighters-assaul`), after which existing `commute_factor` and `scalar_slot_swap` reach `0`.
+//!
+//! The bits may also be a literal. A matched callee declared `s32` where the source had a float is given
+//! `0x447A0000` at every call, and GCC sets the arguments up in another order than for `1000.0f`. The prototype's
+//! parameter is retyped and every literal written as its float. After a pointer or integer first parameter a float
+//! travels in the same integer register, so the callee receives the same bits. Taken only where the target loads
+//! those bits into that argument register with `lui` (MIPS), so never for another calling convention
+//! (a KMC 2.7.2 object allocator: 530 -> 0 after the array's stride).
 use std::collections::HashMap;
 
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "callee_bitcast_float_arg";
 const LIMIT: usize = 8;
+/// The most single parameters offered for literals; each child is a compile.
+const LITERALS: usize = 3;
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 97,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -189,6 +198,8 @@ struct ProtoParam {
 
 struct ProtoDecl {
     callee: String,
+    /// the first parameter as written
+    first: String,
     params: Vec<Option<ProtoParam>>,
 }
 
@@ -219,18 +230,28 @@ fn parse_int_proto_param(param: &str) -> Option<Option<String>> {
     None
 }
 
+/// A line without its indentation and a trailing comment (`); /* matched callee */`).
+fn uncommented(line: &str) -> &str {
+    let mut line = line.trim();
+    while let Some(head) = line.strip_suffix("*/") {
+        let Some(at) = head.rfind("/*") else { break };
+        line = head[..at].trim_end();
+    }
+    line
+}
+
 /// Find file-scope prototype declarations `ret callee(p0, p1, ...);` before `func_start`.
 fn find_prototypes(src: &str, func_start: usize, self_name: &str) -> Vec<ProtoDecl> {
     let mut out = Vec::new();
     let prefix = &src[..func_start];
     let mut line_off = 0usize;
     for raw_line in prefix.split_inclusive('\n') {
-        let line = raw_line.trim();
+        let line = uncommented(raw_line);
         if !line.starts_with('#') && !line.starts_with("//") && line.ends_with(");") {
             if let Some(open_rel) = raw_line.find('(') {
                 let open_abs = line_off + open_rel;
                 if let Some(close_abs) = close_of(src, open_abs) {
-                    let after_close = src[close_abs + 1..line_off + raw_line.len()].trim();
+                    let after_close = uncommented(&src[close_abs + 1..line_off + raw_line.len()]);
                     if after_close == ";" {
                         let before_paren = src[line_off..open_abs].trim_end();
                         let name_start = before_paren
@@ -262,8 +283,12 @@ fn find_prototypes(src: &str, func_start: usize, self_name: &str) -> Vec<ProtoDe
                                     })
                                 })
                                 .collect();
+                            let first = split_top_level_commas(src, open_abs + 1, close_abs)
+                                .first()
+                                .map_or_else(String::new, |&(a, b)| src[a..b].trim().to_string());
                             out.push(ProtoDecl {
                                 callee: callee.to_string(),
+                                first,
                                 params,
                             });
                         }
@@ -272,6 +297,99 @@ fn find_prototypes(src: &str, func_start: usize, self_name: &str) -> Vec<ProtoDe
             }
         }
         line_off += raw_line.len();
+    }
+    out
+}
+
+/// The float a whole-word hex literal spells, when it is an ordinary constant's bits.
+fn float_bits(arg: &str) -> Option<(u32, String)> {
+    let hex = arg.trim().trim_end_matches(['u', 'U']);
+    let hex = hex.strip_prefix("0x").or_else(|| hex.strip_prefix("0X"))?;
+    (hex.len() == 8).then_some(())?;
+    let bits = u32::from_str_radix(hex, 16).ok()?;
+    let exponent = ((bits >> 23) & 0xFF) as i32 - 127;
+    (-20..=20).contains(&exponent).then_some(())?;
+    let text = format!("{}", f32::from_bits(bits));
+    let dot = if text.contains(['.', 'e']) { "" } else { ".0" };
+    Some((bits, format!("{text}{dot}f")))
+}
+
+/// Whether the target loads the high half of `bits` straight into argument register `k`.
+fn loads_high_half(asm: &str, k: usize, bits: u32) -> bool {
+    let register = format!("$a{k}");
+    asm.lines().any(|line| {
+        let line = line.rfind("*/").map_or(line, |at| &line[at + 2..]).trim();
+        let Some(rest) = line.strip_prefix("lui") else { return false };
+        let Some((into, value)) = rest.trim().split_once(',') else { return false };
+        let value = value.trim();
+        let high = bits >> 16;
+        into.trim() == register
+            && [format!("0x{high:X}"), format!("0x{high:04X}"), format!("(0x{bits:08X} >> 16)")]
+                .iter()
+                .any(|v| v.eq_ignore_ascii_case(value))
+    })
+}
+
+/// Children that retype an integer parameter every call gives a float's bits as a literal.
+fn literal_variants(src: &str, body: &str, open: usize, protos: &[ProtoDecl], asm: &str) -> Vec<String> {
+    // (start, end, replacement) of one parameter and its literals
+    let mut found: Vec<Vec<(usize, usize, String)>> = Vec::new();
+    for proto in protos {
+        // a float first parameter would move the later ones to float registers
+        let integer = proto.params.first().is_some_and(Option::is_some);
+        if integer || proto.first.contains('*') {
+            found.extend(literal_edits(src, body, open, proto, asm));
+        }
+    }
+    let apply = |picked: &[Vec<(usize, usize, String)>]| {
+        let mut edits: Vec<&(usize, usize, String)> = picked.iter().flatten().collect();
+        edits.sort_by_key(|e| e.0);
+        let mut child = src.to_string();
+        for (a, b, new) in edits.into_iter().rev() {
+            child.replace_range(*a..*b, new);
+        }
+        child
+    };
+    let mut out = Vec::new();
+    if found.len() > 1 {
+        out.push(apply(&found));
+    }
+    out.extend(found.iter().take(LITERALS).map(|one| apply(std::slice::from_ref(one))));
+    out
+}
+
+fn literal_edits(src: &str, body: &str, open: usize, proto: &ProtoDecl, asm: &str) -> Vec<Vec<(usize, usize, String)>> {
+    let mut calls: Vec<Vec<(usize, usize)>> = Vec::new();
+    for at in words(body, &proto.callee) {
+        let after = body[at + proto.callee.len()..].trim_start();
+        let paren = body.len() - after.len();
+        if !after.starts_with('(') {
+            continue;
+        }
+        let Some(close) = close_of(body, paren) else { continue };
+        calls.push(split_top_level_commas(body, paren + 1, close));
+    }
+    let mut out = Vec::new();
+    if calls.is_empty() {
+        return out;
+    }
+    'param: for (k, param) in proto.params.iter().enumerate().take(4).skip(1) {
+        let Some(param) = param else { continue };
+        let name = param.pname.as_ref().map_or_else(String::new, |n| format!(" {n}"));
+        let mut edits = vec![(param.start, param.end, format!("f32{name}"))];
+        debug_assert!(param.end <= src.len());
+        for args in &calls {
+            let Some(&(a, b)) = args.get(k) else { continue 'param };
+            let raw = &body[a..b];
+            let Some((bits, literal)) = float_bits(raw) else { continue 'param };
+            if !loads_high_half(asm, k, bits) {
+                continue 'param;
+            }
+            let lead = raw.len() - raw.trim_start().len();
+            let trail = raw.len() - raw.trim_end().len();
+            edits.push((open + a + lead, open + b - trail, literal));
+        }
+        out.push(edits);
     }
     out
 }
@@ -366,7 +484,7 @@ fn try_inline_preceding_stores(
     Some(out)
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
+pub fn variants(source: &[char], name: &[char], asm: &str) -> Vec<(String, Vec<char>)> {
     let src: String = source.iter().collect();
     let fname: String = name.iter().collect();
     let Some((func_at, open)) = words(&src, &fname).into_iter().find_map(|at| {
@@ -384,12 +502,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Vec<char>)> {
     let Some(end) = close_of(&src, open) else { return vec![] };
     let body = &src[open..=end];
     let flt_locals = float_locals(body);
-    if flt_locals.is_empty() {
-        return vec![];
-    }
-
     let protos = find_prototypes(&src, func_at, &fname);
-    let mut out = Vec::new();
+    let mut out: Vec<(String, Vec<char>)> = literal_variants(&src, body, open, &protos, asm)
+        .iter()
+        .map(|child| (FAMILY.to_string(), cs(child)))
+        .collect();
+    if flt_locals.is_empty() {
+        return out;
+    }
 
     for proto in protos {
         // Find all call sites of `proto.callee` inside `body`.
@@ -487,7 +607,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "callee_bitcast_float_arg.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &text(a[2]).iter().collect::<String>());
             Some(list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
@@ -499,7 +619,7 @@ mod tests {
     use super::*;
 
     fn run(src: &str, fname: &str) -> Vec<String> {
-        variants(&cs(src), &cs(fname))
+        variants(&cs(src), &cs(fname), "")
             .into_iter()
             .map(|(_, t)| t.into_iter().collect())
             .collect()
@@ -559,5 +679,27 @@ void f(void) {
 }
 ";
         assert!(run(mixed_src, "f").is_empty());
+    }
+
+    const LITERAL: &str = "void g(void *, s32, s32, s32); /* matched callee */\n\nvoid f(void *p) {\n    g(p, D_1, 0, 0x447A0000);\n    g(p, D_2, 0, 0x447A0000);\n}\n";
+    const LOADS: &str = "/* 1 */  lui        $a3, (0x447A0000 >> 16)\n";
+
+    fn literal(src: &str, asm: &str) -> Vec<String> {
+        variants(&cs(src), &cs("f"), asm).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_floats_bits_given_as_a_literal() {
+        let want = LITERAL.replace("s32, s32, s32);", "s32, s32, f32);").replace("0x447A0000", "1000.0f");
+        assert_eq!(literal(LITERAL, LOADS), vec![want.clone()]);
+        assert_eq!(literal(LITERAL, &LOADS.replace("(0x447A0000 >> 16)", "0x447A")), vec![want]);
+    }
+
+    #[test]
+    fn a_literal_stays_without_the_target_or_after_a_float() {
+        assert!(literal(LITERAL, "").is_empty());
+        assert!(literal(LITERAL, &LOADS.replace("$a3", "$v0")).is_empty());
+        assert!(literal(&LITERAL.replace("g(void *,", "g(f32,"), LOADS).is_empty());
+        assert!(literal(&LITERAL.replace("D_2, 0, 0x447A0000", "D_2, 0, 5"), LOADS).is_empty());
     }
 }
