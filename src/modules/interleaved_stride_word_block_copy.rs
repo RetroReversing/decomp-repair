@@ -406,9 +406,8 @@ fn find_interleaved_copies(clean: &[char], source: &[char], opening: usize, end:
         let mut src_shift: i128 = 0;
         let mut pending: Vec<(String, i128)> = vec![]; // (temp, effective_src_off)
         let mut pairs: Vec<(i128, i128)> = vec![]; // (effective_dst_off, effective_src_off)
-        let mut advances: Vec<String> = vec![];
+        let mut advances: Vec<(usize, String)> = vec![];
         let mut temps: Vec<String> = vec![];
-        let mut saw_interleaved_advance = false;
         let mut last_copy_idx = None;
 
         for (k, opt_st) in block.iter().enumerate() {
@@ -463,12 +462,10 @@ fn find_interleaved_copies(clean: &[char], source: &[char], opening: usize, end:
                     let matches_dst = dst_base.as_deref() == Some(ptr.as_str());
                     if matches_src {
                         src_shift += *delta;
-                        advances.push(raw.clone());
-                        saw_interleaved_advance = true;
+                        advances.push((k, raw.clone()));
                     } else if matches_dst {
                         dst_shift += *delta;
-                        advances.push(raw.clone());
-                        saw_interleaved_advance = true;
+                        advances.push((k, raw.clone()));
                     } else {
                         break;
                     }
@@ -477,11 +474,13 @@ fn find_interleaved_copies(clean: &[char], source: &[char], opening: usize, end:
         }
 
         if let (Some(k_end), Some(dst), Some(src)) = (last_copy_idx, dst_base, src_base) {
+            // Only what the replaced statements held: a step after the last copy stays where it is.
+            let advances: Vec<String> = advances.into_iter().filter(|(k, _)| *k < k_end).map(|(_, raw)| raw).collect();
             if dst != src
                 && pending.is_empty()
                 && pairs.len() >= 2
                 && pairs.len() <= 8
-                && (saw_interleaved_advance || pairs[0].0 < 0 || pairs[0].1 < 0)
+                && (!advances.is_empty() || pairs[0].0 < 0 || pairs[0].1 < 0)
             {
                 let d0 = pairs[0].0;
                 let s0 = pairs[0].1;
@@ -686,6 +685,14 @@ void func_8028DE50(void *arg0, u8 arg1, void *arg2)
         assert!(out[0].contains("var_a1 = ((unsigned char *) var_a1) + 0xC;"));
         assert!(!out[0].contains("temp_t9"));
         assert!(out[1].contains("if ((arg1 & 0xFF) > 0)"), "{}", out[1]);
+    }
+
+    #[test]
+    fn a_step_after_the_last_copy_is_not_written_twice() {
+        let src = "void f(s32 *d, s32 *s) {\n    M2C_FIELD(d, s32 *, -8) = (s32) M2C_FIELD(s, s32 *, 0);\n    M2C_FIELD(d, s32 *, -4) = (s32) M2C_FIELD(s, s32 *, 4);\n    s += 8;\n    d += 8;\n    g(d, s);\n}\n";
+        let out = run(src, "f");
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!((out[0].matches("s += 8;").count(), out[0].matches("d += 8;").count()), (1, 1), "{}", out[0]);
     }
 
     #[test]
