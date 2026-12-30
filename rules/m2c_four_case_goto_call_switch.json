@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "m2c_four_case_goto_call_switch",
-  "description": "m2c's reading of a 4-case `switch` on a function call result where each arm sets a local and jumps to one shared call statement (`v = EXPR; if (v == K1) { a = A1; goto L; } if (v != K0) { if (v != K2) { a = A3; if (v != K3) {} else { goto L; } } else { a = A2; goto L; } } else { a = A0; L: CALL; }`), rewritten back as `switch (EXPR) { case K0: CALL(A0); break; case K1: CALL(A1); break; case K2: CALL(A2); break; case K3: CALL(A3); break; }` (only when `v`, `a`, and `L` are never referenced afterwards). KMC GCC 2.7.2 emits a different branch shape and register layout for the goto ladder (`beql` / `beq` / `j` order) than for the `switch`. Case: Tarzan `updateBombActor` (`func_80240B60_code_80240000_D1E20`, 175 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2480 -> 2240 alone, 240 -> 0 as the final step.",
+  "description": "m2c's reading of a 4-case `switch` on a function call result where each arm sets a local and jumps to one shared call statement (`v = EXPR; if (v == K1) { a = A1; goto L; } if (v != K0) { if (v != K2) { a = A3; if (v != K3) {} else { goto L; } } else { a = A2; goto L; } } else { a = A0; L: CALL; }`), or the balanced `< KU` compare-tree form (`v = EXPR; if (v != K1) { if (v < KU) { if (v != K0) {} else { a = A0; goto L; } } else if (v != K2) { a = A3; if (v != K3) {} else { goto L; } } else { a = A2; goto L; } } else { a = A1; L: CALL; }`), rewritten back as `switch (EXPR) { case K0: CALL(A0); break; case K1: CALL(A1); break; case K2: CALL(A2); break; case K3: CALL(A3); break; }` (only when `v`, `a`, and `L` are never referenced afterwards). KMC GCC 2.7.2 emits a different branch shape and register layout for the goto ladder (`beql` / `beq` / `j` order) than for the `switch`. Cases: Tarzan `updateBombActor` (`func_80240B60_code_80240000_D1E20`, 175 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2480 -> 2240 alone, 240 -> 0 as the final step; Tarzan `func_801C1534` (`code_80240000_D9890`, 214 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, balanced `< 3U` form): 1361 -> 221 alone (-1140), 21 with `u32 randomU32Next();`, 10 after sinking `Sp40Record sp40;` into the `if` block.",
   "families": [
     "m2c_four_case_goto_call_switch"
   ],
@@ -12,7 +12,6 @@
   "gate": [
     {
       "asm_has": [
-        "beql",
         "beq"
       ]
     }
@@ -22,6 +21,9 @@
       "in": "body",
       "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<expr>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) == (?P<k1>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = (?P<a1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P<lbl>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k0>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k2>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a3>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k3>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\} else \\{[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a2>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a0>[^;{}\\n]+);[ \\t]*\\n(?P=lbl):[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P=a)(?P<post>, [^;\\n]+)?\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=a)|(?P=lbl))\\b)",
       "where": [
+        {
+          "asm_matches": "\\bbeql\\b"
+        },
         {
           "declared_type": {
             "group": "v",
@@ -41,6 +43,31 @@
       "in": "body",
       "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<expr>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) == (?P<k1>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = (?P<a1>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P<lbl>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k0>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k2>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a3>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k3>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\} else \\{[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a2>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a0>[^;{}\\n]+);[ \\t]*\\n(?P=lbl):[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<pre>[^;\\n]+, )(?P=a)(?P<post>, [^;\\n]+)?\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=a)|(?P=lbl))\\b)",
       "where": [
+        {
+          "asm_matches": "\\bbeql\\b"
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}switch ({expr}) {\n{lead}case {k0}:\n{lead}    {fn}({pre}{a0}{post});\n{lead}    break;\n{lead}case {k1}:\n{lead}    {fn}({pre}{a1}{post});\n{lead}    break;\n{lead}case {k2}:\n{lead}    {fn}({pre}{a2}{post});\n{lead}    break;\n{lead}case {k3}:\n{lead}    {fn}({pre}{a3}{post});\n{lead}    break;\n{lead}}"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<expr>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k1>0[xX][0-9A-Fa-f]+|\\d+)U?\\) \\{[ \\t]*\\n[ \\t]*if \\((?:\\(s32\\)[ \\t]*)?(?P=v) < (?P<ku>0[xX][0-9A-Fa-f]+|\\d+)U?\\) \\{[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k0>0[xX][0-9A-Fa-f]+|\\d+)U?\\) \\{\\s*\\} else \\{[ \\t]*\\n[ \\t]*(?P<a>@IDENT@) = (?P<a0>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P<lbl>@IDENT@);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else if \\((?P=v) != (?P<k2>0[xX][0-9A-Fa-f]+|\\d+)U?\\) \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a3>[^;{}\\n]+);[ \\t]*\\n[ \\t]*if \\((?P=v) != (?P<k3>0[xX][0-9A-Fa-f]+|\\d+)U?\\) \\{\\s*\\} else \\{[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a2>[^;{}\\n]+);[ \\t]*\\n[ \\t]*goto (?P=lbl);[ \\t]*\\n[ \\t]*\\}[ \\t]*\\n[ \\t]*\\} else \\{[ \\t]*\\n[ \\t]*(?P=a) = (?P<a1>[^;{}\\n]+);[ \\t]*\\n(?P=lbl):[ \\t]*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<pre>[^;\\n]+, )?(?P=a)(?P<post>, [^;\\n]+)?\\);[ \\t]*\\n[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=a)|(?P=lbl))\\b)",
+      "where": [
+        {
+          "asm_matches": "beq[ \\t]+(?P<s>\\$\\w+),[ \\t]*\\$\\w+,[ \\t]*\\S+\\nsltiu?[ \\t]+\\$\\w+,[ \\t]*(?P=s),[ \\t]*\\S+"
+        },
         {
           "declared_type": {
             "group": "v",
