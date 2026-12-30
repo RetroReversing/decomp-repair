@@ -3067,6 +3067,7 @@ fn a_deleted_declaration_is_never_a_return() {
 #[test]
 fn a_counters_start_leaves_its_guards_only_when_it_runs_once_and_is_a_local() {
     let id = "counter_zero_start_before_call_guards";
+    let made = |id: &str, source: &str, asm: &str| applied(id, source, asm).len();
     let asm = "addiu $sp, $sp, -0x20\njal a\naddu $s0, $zero, $zero\n";
     let source = |params: &str, decl: &str, body: &str| format!("void f({params}) {{\n{decl}\n    if (a() != 0) {{\n{body}\n    }}\n}}\n");
     let loop_after = "        n = 0;\n        for (;;) {\n            n++;\n        }";
