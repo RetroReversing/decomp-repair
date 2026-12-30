@@ -95,6 +95,19 @@ impl Listing {
         false
     }
 
+    /// Whether a line matching `what` follows a store at `offset` from a pointer, with no call between.
+    fn after_store(&self, offset: u64, what: &Regex) -> bool {
+        let store = rx(&[&cs(&format!(r"\s(?:s[bhwd]|swc1|sdc1|st[bhw]|stfs|stfd)\s+\$?\w+,\s*(?:0x0*{offset:X}|0x0*{offset:x}|{offset})\((?!\$sp\)|r1\))\$?\w+\)"))], 0);
+        let mut inside = false;
+        for line in &self.lines {
+            if inside && what.search(line, 0).is_some() {
+                return true;
+            }
+            inside = Self::called(line).is_none() && (inside || store.search(line, 0).is_some());
+        }
+        false
+    }
+
     /// Whether the call after one of `first` is one of `second`.
     fn in_order(&self, first: &[char], second: &[char]) -> bool {
         let calls: Vec<Vec<char>> = self.lines.iter().filter_map(|l| Self::called(l)).collect();
@@ -102,7 +115,11 @@ impl Listing {
     }
 
     fn stored_after(&self, f: &[char], symbol: &[char]) -> bool {
-        self.after(f, &rx(&[&cs(r"\s(?:s[bhwd]|swc1|sdc1|st[bhw]|stfs|stfd)\s[^\n]*(?:%lo\(|\s|,)"), symbol, &cs(r"(?:\)|@(?:l|sda21|sda2)\b)")], 0))
+        self.after(f, &Self::store_of(symbol))
+    }
+
+    fn store_of(symbol: &[char]) -> Regex {
+        rx(&[&cs(r"\s(?:s[bhwd]|swc1|sdc1|st[bhw]|stfs|stfd)\s[^\n]*(?:%lo\(|\s|,)"), symbol, &cs(r"(?:\)|@(?:l|sda21|sda2)\b)")], 0)
     }
 
     fn symbol_read_after(&self, f: &[char], symbol: &[char]) -> bool {
@@ -156,6 +173,20 @@ fn read_after(source: &[char], lines: &[&[char]], listing: &Listing, f: &[char],
     symbols.iter().all(|g| listing.symbol_read_after(f, g)) && offsets.iter().all(|&k| listing.offset_read_after(f, k))
 }
 
+fn number(t: &[char]) -> Option<u64> {
+    let t: String = t.iter().collect();
+    t.strip_prefix("0x").map_or_else(|| t.parse().ok(), |h| u64::from_str_radix(h, 16).ok())
+}
+
+/// Whether `e` reads anything a store through a pointer could change.
+fn reads_memory(source: &[char], lines: &[&[char]], e: &[char]) -> bool {
+    rx(&[&cs(r"->|\[|[A-Za-z_]\w*\.[A-Za-z_]|\bM2C_|(?:^|[-=(+*/&|^<>,?:!~%])\s*\*")], 0).search(e, 0).is_some()
+        || rx(&[&cs(r"(?<![&\w.>])(?:[A-Za-z_]\w*)")], 0).find_all(e).iter().any(|c| {
+            let w = grp(e, c, 0).unwrap();
+            !is_type(w) && !local(source, lines, w)
+        })
+}
+
 fn is_type(w: &[char]) -> bool {
     let w: String = w.iter().collect();
     matches!(w.as_str(), "s8" | "u8" | "s16" | "u16" | "s32" | "u32" | "s64" | "u64" | "f32" | "f64" | "int" | "unsigned" | "signed" | "char" | "short" | "long" | "float" | "double" | "void" | "struct" | "sizeof" | "NULL" | "M2C_UNK")
@@ -171,6 +202,8 @@ fn sinks(re: &Regex, source: &[char], lines: &[&[char]], listing: &Listing) -> V
     let callish = rx(&[&cs(I), &cs(r"\s*\(")], 0);
     let brace = rx(&[&cs(r"[{}]")], 0);
     let ident = rx(&[&cs(I)], 0);
+    let leaves = rx(&[&cs(r"^\s*[A-Za-z_]\w*\s*:(?!:)|\b(?:goto|return|case|default|break|continue)\b")], 0);
+    let field = rx(&[&cs(r"^\s*M2C_FIELD\s*\(.*?,\s*(0x[0-9A-Fa-f]+|\d+)\s*\)\s*=(?!=)")], 0);
     let mut out = vec![];
     for (i, line) in lines.iter().enumerate() {
         let Some(m) = load.match_at(line, 0) else { continue };
@@ -180,18 +213,30 @@ fn sinks(re: &Regex, source: &[char], lines: &[&[char]], listing: &Listing) -> V
         let assign_v = rx(&[&cs(r"\s*"), v, &cs(r"\s*=(?!=)")], 0);
         let ws: Vec<Vec<char>> = ident.find_all(e).iter().map(|c| grp(e, c, 0).unwrap().to_vec()).collect();
         let mut crossed: Vec<Vec<char>> = vec![];
+        // the offsets of `M2C_FIELD(p, T *, k) = ...;` stores passed
+        let mut stores: Vec<Option<u64>> = vec![];
         for j in i + 1..(i + 12).min(lines.len()) {
-            if brace.search(lines[j], 0).is_some() { break; }
+            // a label or a jump ends the straight run the value can move within
+            if brace.search(lines[j], 0).is_some() || leaves.search(lines[j], 0).is_some() { break; }
             if has_word(lines[j], v) {
                 // a global's store passes a call only where the listing has it after that call, and so does a read
-                let kept = !crossed.is_empty()
+                // past a store, a global's own store and a read of memory need the listing to have them that way too
+                let plain = local(source, lines, v) && !taken(source, v);
+                let after_stores = stores.iter().all(|k| (plain || k.is_some_and(|k| listing.after_store(k, &Listing::store_of(v))))
+                    && !ws.iter().any(|w| taken(source, w))
+                    && !reads_memory(source, lines, e));
+                let kept = !(crossed.is_empty() && stores.is_empty()) && after_stores
                     && crossed.iter().all(|f| (local(source, lines, v) && !taken(source, v) || listing.stored_after(f, v))
                         && (!ws.iter().any(|w| taken(source, w)) && read_after(source, lines, listing, f, e)));
                 if kept && assign_v.match_at(lines[j], 0).is_none() { out.push((i, j)); }
                 break;
             }
             if let Some(c) = call(re, lines[j]) {
-                crossed.push(c.0);
+                if c.0.iter().collect::<String>() == "M2C_FIELD" {
+                    stores.push(field.match_at(lines[j], 0).and_then(|m| number(grp(lines[j], &m, 1).unwrap())));
+                } else {
+                    crossed.push(c.0);
+                }
             } else if ws.iter().any(|w| {
                 has_word(lines[j], w) && rx(&[&cs(r"\s*"), w, &cs(r"\s*=(?!=)")], 0).match_at(lines[j], 0).is_some()
             }) {
@@ -299,6 +344,18 @@ mod tests {
         assert!(moved(global, "  jal g\n  nop\n").is_empty());
         assert!(!moved(global, "  jal g\n  nop\n  lw $a0, %lo(D_800)($at)\n").is_empty());
         assert!(moved("    n = p[k];\n    g(k);\n    h(n);\n", "  jal g\n  lw $s0, 0x0($s1)\n").is_empty());
+    }
+
+    #[test]
+    fn a_value_passes_a_field_store_only_where_nothing_can_tell() {
+        let field = "    M2C_FIELD(p, s32 *, 4) = 0;\n";
+        assert!(!moved(&format!("    n = k + 8;\n{field}    h(n);\n"), "").is_empty());
+        assert!(moved(&format!("    n = p->unk4;\n{field}    h(n);\n"), "").is_empty());
+        let global = format!("    D_800 = k + 8;\n{field}    h(D_800);\n");
+        assert!(moved(&global, "  sw $v0, %lo(D_800)($at)\n  sw $zero, 0x4($a1)\n").is_empty());
+        assert!(!moved(&global, "  sw $zero, 0x4($a1)\n  sw $v0, %lo(D_800)($at)\n").is_empty());
+        // a label ends the run
+        assert!(moved("    n = k + 1;\n    g(k);\nloop_1:\n    h(n);\n", "").is_empty());
     }
 
     #[test]
