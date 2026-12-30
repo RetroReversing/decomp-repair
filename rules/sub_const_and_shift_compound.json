@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "sub_const_and_shift_compound",
+  "description": "A damping/decay update written as `lhs = (lhs - K) - (lhs >> S);` or `lhs = lhs - K - (lhs >> S);` (or with the shifted term first, `lhs = lhs - (lhs >> S) - K;`) rewritten to `lhs -= (lhs >> S) + K;`. Under KMC GCC 2.7.2 -O2, the separate subtractions emit `sra; subu; addiu -K`, while the compound `lhs -= (lhs >> S) + K;` puts `addiu -K` before `sra; subu`. Case: tarzan/func_80243448_code_80240000_142EF0 (800 -> 445 alone, leading to 0).",
+  "families": [
+    "sub_const_and_shift_compound"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "sra",
+        "srl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->[A-Za-z_][A-Za-z0-9_]*)?(?:\\.[A-Za-z_][A-Za-z0-9_]*)?)\\s*=\\s*(?:\\(\\s*)?(?P=lhs)\\s*-\\s*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*(?:\\)\\s*)?-\\s*\\(\\s*(?P=lhs)\\s*>>\\s*(?P<sh>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*;",
+      "replace": "{lead}{lhs} -= ({lhs} >> {sh}) + {k};"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:->[A-Za-z_][A-Za-z0-9_]*)?(?:\\.[A-Za-z_][A-Za-z0-9_]*)?)\\s*=\\s*(?:\\(\\s*)?(?P=lhs)\\s*-\\s*\\(\\s*(?P=lhs)\\s*>>\\s*(?P<sh>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*\\)\\s*(?:\\)\\s*)?-\\s*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)\\s*;",
+      "replace": "{lead}{lhs} -= ({lhs} >> {sh}) + {k};"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "sub_const_and_shift_compound",
+      "when_sites_over": 0,
+      "max": 4
+    }
+  }
+}
