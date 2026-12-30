@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "le_zero_if_else_to_gt_zero",
+  "description": "Rewrites `if (X <= 0) { THEN } else { ELSE }` to `if (X > 0) { ELSE } else { THEN }` when the target MIPS assembly contains `blezl`. In KMC GCC 2.7.2, putting the `<= 0` arm in `else` lets `reorg` emit `blezl` with the first store of the `<= 0` arm in its annulled delay slot, keeping the `> 0` body on the fallthrough path. Site 1 handles an `else` arm containing one nested `if { ... }` block (no inner `else`); site 2 handles two flat arms. Case: `tarzan/func_80202EF8` (672 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 540 -> 0 (`blezl $s0` with `sw $zero, 8($s6)` in delay slot).",
+  "families": [
+    "le_zero_if_else_to_gt_zero",
+    "le_zero_if_else_to_gt_zero_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "gate": [
+    {
+      "asm_has": [
+        "blezl"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<x>[^;{}\\n&|?()]+?) <= 0\\) \\{(?P<then>[^{}]+;)\\s*\\} else \\{(?P<else>[^{}]*?if \\([^\\n{};]+\\) \\{[^{}]+;\\s*\\}(?!\\s*else\\b)[^{}]*?)\\s*\\}(?!\\s*else\\b)",
+      "where": [],
+      "replace": "{lead}if ({x} > 0) {{else}\n{lead}} else {{then}\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<x>[^;{}\\n&|?()]+?) <= 0\\) \\{(?P<then>[^{}]+;)\\s*\\} else \\{(?P<else>[^{}]+;)\\s*\\}(?!\\s*else\\b)",
+      "where": [],
+      "replace": "{lead}if ({x} > 0) {{else}\n{lead}} else {{then}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "le_zero_if_else_to_gt_zero",
+    "each": {
+      "family": "le_zero_if_else_to_gt_zero_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
