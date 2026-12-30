@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "m2c_zero_or_predecrement_comma_guard",
+  "description": "m2c's split decrement inside a zero-or-decrement guard, `t = x - 1; if (((x == 0) || (x = t, (t == 0))) ...)` (also without outer or inner parens around the comparisons), collapsed to `if (((x == 0) || (--x == 0)) ...)`. On KMC GCC 2.7.2 -O2, the separate temporary computes `x - 1` into a second register (`$v1`) before testing `x`, whereas `--x == 0` emits `addiu $v0, $v0, -1` in the `beqz` delay slot in `$v0` itself. Case: tarzan `func_8016169C_code_8016169C` (412 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 15 -> 0 as the final edit (with the call signatures and cross-jump tails restored).",
+  "families": [
+    "m2c_zero_or_predecrement_comma_guard"
+  ],
+  "order": 95,
+  "sites": [
+    {
+      "match": "(?P<t>@IDENT@)\\s*=\\s*(?P<x>(?:M2C_FIELD\\([^()\\n]+\\)|@IDENT@(?:[\\w.]|->)*))\\s*-\\s*1\\s*;\\s*if\\s*\\((?P<pre>[\\s(]*)(?:\\(\\s*(?P=x)\\s*==\\s*0\\s*\\)|(?P=x)\\s*==\\s*0)\\s*\\|\\|\\s*\\(\\s*(?P=x)\\s*=\\s*(?P=t)\\s*,\\s*(?:\\(\\s*(?P=t)\\s*==\\s*0\\s*\\)|(?P=t)\\s*==\\s*0)\\s*\\)",
+      "replace": "if ({pre}({x} == 0) || (--{x} == 0)"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "m2c_zero_or_predecrement_comma_guard",
+      "when_sites_over": 0,
+      "max": 16
+    }
+  }
+}
