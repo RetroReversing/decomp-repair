@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "m2c_field_reads_after_rmw_pair",
+  "description": "Sinks two consecutive m2c local `M2C_FIELD` scalar reads (each optionally masked with `& K`) past two consecutive independent `M2C_FIELD` read-modify-write stores on the same base pointer when the target assembly emits all four RMW loads before both scalar reads (`lw d1; lw s1; lw d2; lw s2; l[bhw]u? o1/o2; l[bhw]u? o2/o1`). Under KMC GCC 2.7.2 -O2, issuing the position/field RMW loads before the angle/scalar reads matches the target schedule and avoids an extra `lhu; sll 16; sra 16` sign-extension on the halfword read. Case: tarzan `func_80242D90_code_80240000_11C3C0` (50 insns, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2): 535 -> 0 directly (sinking either read alone gives 535 or 60; `narrow_widening` alone gives 60 and blocks reaching 0 by sinking both afterwards).",
+  "families": [
+    "m2c_field_reads_after_rmw_pair"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 60,
+  "gate": [
+    {
+      "asm_has": [
+        "lw"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<r1>(?P<v1>@IDENT@) = M2C_FIELD\\((?P<p>@IDENT@), [su](?:8|16|32) \\*, (?P<o1>0[xX][0-9A-Fa-f]+|\\d+)\\)(?: & (?:0[xX][0-9A-Fa-f]+|\\d+))?;)[ \\t]*\\n(?P=lead)(?P<r2>(?P<v2>@IDENT@) = M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P<o2>0[xX][0-9A-Fa-f]+|\\d+)\\)(?: & (?:0[xX][0-9A-Fa-f]+|\\d+))?;)[ \\t]*\\n(?P=lead)(?P<rmw1>M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P<d1>0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\([su](?:8|16|32)\\) )?\\(M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P=d1)\\) [+-] M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P<s1>0[xX][0-9A-Fa-f]+|\\d+)\\)\\);)[ \\t]*\\n(?P=lead)(?P<rmw2>M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P<d2>0[xX][0-9A-Fa-f]+|\\d+)\\) = (?:\\([su](?:8|16|32)\\) )?\\(M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P=d2)\\) [+-] M2C_FIELD\\((?P=p), [su](?:8|16|32) \\*, (?P<s2>0[xX][0-9A-Fa-f]+|\\d+)\\)\\);)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v1",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "v2",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o1",
+            "from": [
+              "d1",
+              "d2"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "o2",
+            "from": [
+              "d1",
+              "d2"
+            ]
+          }
+        },
+        {
+          "asm_matches": "(?i)lw\\s+\\$\\w+,\\s*{d1}\\((?P<rp>\\$\\w+)\\)\\nlw\\s+\\$\\w+,\\s*{s1}\\((?P=rp)\\)\\nlw\\s+\\$\\w+,\\s*{d2}\\((?P=rp)\\)\\nlw\\s+\\$\\w+,\\s*{s2}\\((?P=rp)\\)\\n(?:l[bhw]u?\\s+\\$\\w+,\\s*{o2}\\((?P=rp)\\)\\nl[bhw]u?\\s+\\$\\w+,\\s*{o1}\\((?P=rp)\\)|l[bhw]u?\\s+\\$\\w+,\\s*{o1}\\((?P=rp)\\)\\nl[bhw]u?\\s+\\$\\w+,\\s*{o2}\\((?P=rp)\\))"
+        }
+      ],
+      "replace": "{lead}{rmw1}\n{lead}{rmw2}\n{lead}{r1}\n{lead}{r2}"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_reads_after_rmw_pair"
+  }
+}
