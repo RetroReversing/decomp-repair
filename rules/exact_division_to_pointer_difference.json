@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "exact_division_to_pointer_difference",
+  "description": "m2c writes the difference of two record pointers as ((s32) p - (s32) &S) / N, which GCC compiles as a division (a magic multiply and mfhi). Where the target has no mfhi and no div, it divided exactly, as a pointer subtraction does, so it is written as one of pointers to N-byte arrays. N is never a power of two: there both are shifts that m2c writes another way.",
+  "families": [
+    "exact_division_to_pointer_difference"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "lanes": [
+    "draft",
+    "beam",
+    "local"
+  ],
+  "order": 400,
+  "sites": [
+    {
+      "match": "\\(\\s*\\(s32\\)\\s*(?:\\(void \\*\\)\\s*)?(?P<a>\\(\\s*[A-Za-z_]\\w*\\s*\\)|[A-Za-z_][\\w.]*(?:->[\\w.]+)?)\\s*-\\s*\\(s32\\)\\s*&\\s*(?P<s>@IDENT@)\\s*\\)\\s*/\\s*(?!(?:1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|32768|0x1|0x2|0x4|0x8|0x10|0x20|0x40|0x80|0x100|0x200|0x400|0x800|0x1000|0x2000|0x4000|0x8000|0x1|0x2|0x4|0x8|0x10|0x20|0x40|0x80|0x100|0x200|0x400|0x800|0x1000|0x2000|0x4000|0x8000)\\b)(?P<n>(?:0x[0-9A-Fa-f]+|[1-9][0-9]*))(?![\\w.])",
+      "replace": "((u8 (*)[{n}]) {a} - (u8 (*)[{n}]) &{s})",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!\\bmfhi\\b|\\bdivu?\\b)[\\s\\S])*?\\bsubu\\b(?:(?!\\bmfhi\\b|\\bdivu?\\b)[\\s\\S])*\\Z"
+        }
+      ]
+    },
+    {
+      "match": "\\(s32\\)\\s*\\(\\s*(?P<a>[A-Za-z_]\\w*)\\s*-\\s*\\(s32\\)\\s*&\\s*(?P<s>@IDENT@)\\s*\\)\\s*/\\s*(?!(?:1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|32768|0x1|0x2|0x4|0x8|0x10|0x20|0x40|0x80|0x100|0x200|0x400|0x800|0x1000|0x2000|0x4000|0x8000|0x1|0x2|0x4|0x8|0x10|0x20|0x40|0x80|0x100|0x200|0x400|0x800|0x1000|0x2000|0x4000|0x8000)\\b)(?P<n>(?:0x[0-9A-Fa-f]+|[1-9][0-9]*))(?![\\w.])",
+      "replace": "((u8 (*)[{n}]) {a} - (u8 (*)[{n}]) &{s})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?!\\bmfhi\\b|\\bdivu?\\b)[\\s\\S])*?\\bsubu\\b(?:(?!\\bmfhi\\b|\\bdivu?\\b)[\\s\\S])*\\Z"
+        }
+      ]
+    },
+    {
+      "match": "\\(\\s*\\(s32\\)\\s*(?:\\(void \\*\\)\\s*)?(?P<a>\\(\\s*[A-Za-z_]\\w*\\s*\\)|[A-Za-z_][\\w.]*(?:->[\\w.]+)?)\\s*-\\s*\\(s32\\)\\s*\\(\\s*&\\s*(?P<s>@IDENT@)\\s*\\)\\s*\\)\\s*/\\s*(?!(?:1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|32768|0x1|0x2|0x4|0x8|0x10|0x20|0x40|0x80|0x100|0x200|0x400|0x800|0x1000|0x2000|0x4000|0x8000|0x1|0x2|0x4|0x8|0x10|0x20|0x40|0x80|0x100|0x200|0x400|0x800|0x1000|0x2000|0x4000|0x8000)\\b)(?P<n>(?:0x[0-9A-Fa-f]+|[1-9][0-9]*))(?![\\w.])",
+      "replace": "((u8 (*)[{n}]) {a} - (u8 (*)[{n}]) &{s})",
+      "where": [
+        {
+          "asm_matches": "\\A(?:(?!\\bmfhi\\b|\\bdivu?\\b)[\\s\\S])*?\\bsubu\\b(?:(?!\\bmfhi\\b|\\bdivu?\\b)[\\s\\S])*\\Z"
+        }
+      ]
+    },
+    {
+      "match": "\\(s32\\)\\s*\\(\\s*(?P<a>[A-Za-z_]\\w*)\\s*-\\s*\\(s32\\)\\s*\\(\\s*&\\s*(?P<s>@IDENT@)\\s*\\)\\s*\\)\\s*/\\s*(?!(?:1|2|4|8|16|32|64|128|256|512|1024|2048|4096|8192|16384|32768|0x1|0x2|0x4|0x8|0x10|0x20|0x40|0x80|0x100|0x200|0x400|0x800|0x1000|0x2000|0x4000|0x8000|0x1|0x2|0x4|0x8|0x10|0x20|0x40|0x80|0x100|0x200|0x400|0x800|0x1000|0x2000|0x4000|0x8000)\\b)(?P<n>(?:0x[0-9A-Fa-f]+|[1-9][0-9]*))(?![\\w.])",
+      "replace": "((u8 (*)[{n}]) {a} - (u8 (*)[{n}]) &{s})",
+      "where": [
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?!\\bmfhi\\b|\\bdivu?\\b)[\\s\\S])*?\\bsubu\\b(?:(?!\\bmfhi\\b|\\bdivu?\\b)[\\s\\S])*\\Z"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "exact_division_to_pointer_difference"
+  }
+}
