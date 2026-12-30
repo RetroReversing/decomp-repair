@@ -36,8 +36,13 @@ impl SourceIndex {
         if let Some(found) = self.memo.borrow().get(key).and_then(|v| v.downcast_ref::<T>()) {
             return found.clone();
         }
+        let before = crate::pyre::gave_up_mark();
         let value = make();
-        self.memo.borrow_mut().insert(key.to_string(), Rc::new(value.clone()));
+        // kept, a "no match" from a search that gave up would answer the next rule, which has its whole budget and would trust it
+        let after = crate::pyre::gave_up_mark();
+        if after.0 == before.0 && !after.1 {
+            self.memo.borrow_mut().insert(key.to_string(), Rc::new(value.clone()));
+        }
         value
     }
 }
@@ -114,5 +119,26 @@ mod tests {
             of(&t);
         }
         INDEXES.with(|c| assert_eq!(c.borrow().len(), KEEP));
+    }
+}
+
+#[cfg(test)]
+mod gave_up_tests {
+    use super::*;
+
+    /// A search stopped by a rule's budget answers "no match"; the next rule, with its own budget, must not be told so.
+    #[test]
+    fn an_answer_from_a_search_that_gave_up_is_not_kept() {
+        clear();
+        let text: Vec<char> = "a".repeat(MIN_LEN).chars().collect();
+        let search = || {
+            let pattern: Vec<char> = "(?:a+)+b|a\\Z".chars().collect();
+            crate::pyre::Regex::new(&pattern, 0).unwrap().search(&text, 0).is_some()
+        };
+        {
+            let _meter = crate::pyre::Meter::start(1);
+            assert!(!cached(&text, "found", search));
+        }
+        assert!(cached(&text, "found", || true));
     }
 }

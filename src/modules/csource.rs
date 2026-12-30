@@ -510,7 +510,9 @@ fn find_uncached(text: &[char], name: &[char]) -> Option<(usize, usize)> {
         name[last..].to_vec()
     };
     let has_colons = name.windows(2).any(|w| w == &colons[..]);
-    let pat: Vec<char> = if has_colons {
+    // Without a `::` anywhere the qualifying group can only match nothing, and trying it at every identifier cost 85,000
+    // backtracks a call on a 246,000-character source.
+    let pat: Vec<char> = if has_colons || !clean.windows(2).any(|w| w == &colons[..]) {
         let mut p = cs(r"(?<![\w:~])");
         p.extend(escape(name));
         p.extend(cs(r"\s*\("));
@@ -1080,5 +1082,21 @@ mod nonmatch_tests {
     fn an_if_that_also_holds_declarations_stays_and_is_closed_first() {
         let text = "#if (GAME == 1)\nextern int x;\nNONMATCH(\"asm/a.inc\", void a(void))\n#else\nvoid a(void)\n#endif\n{\n    b();\n}\n#if (GAME == 1)\nEND_NONMATCH\n#endif\nint keep;\n";
         assert_eq!(placed(text, "a", "void a(void) {}"), "#if (GAME == 1)\nextern int x;\n#endif\nvoid a(void) {}\nint keep;\n");
+    }
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::*;
+
+    /// A source with no `::` is searched with a plainer pattern; one with it still finds the qualified definition.
+    #[test]
+    fn a_definition_is_found_with_and_without_a_qualifier() {
+        let text = |s: &str| s.chars().collect::<Vec<char>>();
+        let plain = text("int g(int);\n\nint f(int a) {\n    return g(a);\n}\n");
+        let definition = |t: &[char]| find_uncached(t, &text("f")).map(|(a, b)| t[a..b].iter().collect::<String>().trim_end().to_string());
+        assert_eq!(definition(&plain).as_deref(), Some("int f(int a) {\n    return g(a);\n}"));
+        let qualified = text("int g(int);\n\nint Obj::f(int a) {\n    return g(a);\n}\n");
+        assert_eq!(definition(&qualified).as_deref(), Some("int Obj::f(int a) {\n    return g(a);\n}"));
     }
 }

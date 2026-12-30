@@ -64,6 +64,16 @@ impl Drop for Meter {
     }
 }
 
+thread_local! {
+    static GIVE_UPS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// How many times anything on this thread has found its budget spent, and whether the meter's still is: an answer computed
+/// while either moved may be a "no match" that stands for "not found yet", and is not one to remember.
+pub fn gave_up_mark() -> (u64, bool) {
+    (GIVE_UPS.with(Cell::get), TOTAL.with(Cell::get) > TOTAL_LIMIT.with(Cell::get))
+}
+
 /// Sets this thread's budget (default [`STEP_BUDGET`]) and returns the previous one. The C ABI's `dispatch` entry points raise it so
 /// that a repair answers what the Python `re` answers, however long that takes within reason (service.rs, `DISPATCH_STEP_BUDGET`).
 pub fn set_step_budget(steps: u64) -> u64 {
@@ -96,6 +106,7 @@ fn spent() -> bool {
     });
     if one || total {
         GAVE_UP.with(|g| g.set(true));
+        GIVE_UPS.with(|n| n.set(n.get().saturating_add(1)));
     }
     one || total
 }

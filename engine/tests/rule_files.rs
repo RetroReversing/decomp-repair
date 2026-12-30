@@ -4237,3 +4237,71 @@ fn a_float_parameter_the_body_reads_is_not_dropped() {
     assert!(applied(name, unread, "")[0].1.starts_with("void f(void *p) {"));
     assert!(applied(name, &unread.replace("g(p);", "g(unused_parameter);"), "").is_empty());
 }
+
+/// The lines between the earlier read and the call were eight optional groups in a row, 256 ways to fail at every start;
+/// nested, each count is tried once and the reach is the same.
+#[test]
+fn the_dead_read_before_a_call_reaches_over_eight_lines_and_no_more() {
+    let name = "call_slot_dead_global_read";
+    let between = |lines: usize| format!("extern s32 gTime;\nvoid f(s32 *p) {{\n    p[0] = gTime;\n{}    g(p);\n}}\n", "    p[1] += 1;\n".repeat(lines));
+    let asm = "lui $at, %hi(gTime)\njal g\nlw $v0, %lo(gTime)($at)\n";
+    for lines in [0, 8] {
+        assert!(applied(name, &between(lines), asm)[0].1.contains("    gTime;\n    g(p);"), "{lines} lines");
+    }
+    assert!(applied(name, &between(10), asm).iter().all(|child| !child.1.contains("    gTime;\n")));
+}
+
+/// A borrowed local's address is looked for once a source and not for every site.
+#[test]
+fn a_local_whose_address_is_taken_is_not_borrowed() {
+    let name = "ido_global_load_argument_spare_local";
+    let call = |first: &str| format!("extern s32 gB;\nvoid f(void) {{\n    s32 spare;\n\n    {first};\n    g(0, &gA, *(s32 *) gB);\n    g(0, &gA, *(s32 *) gB);\n}}\n");
+    let asm = "lui $a2, %hi(gB)\nlui $a1, %hi(gA)\nlw $a2, %lo(gB)($a2)\naddiu $a1, $a1, %lo(gA)\njal g\n";
+    assert!(applied(name, &call("h()"), asm)[0].1.contains("spare = *(s32 *) gB;"));
+    assert!(applied(name, &call("h(&spare)"), asm).is_empty());
+}
+
+/// Forward, the counter ends at the bound and not at -1, so a counter read after the loop keeps its direction.
+#[test]
+fn a_countdown_whose_counter_is_read_again_is_not_turned_round() {
+    let name = "reverse_countdown_for_to_forward_for";
+    let filled = |after: &str| format!("void f(s32 *p) {{\n    s32 i;\n\n    for (i = 3; i >= 0; i--) {{\n        p[i] = 0;\n    }}\n{after}}}\n");
+    let asm = "bgez $v0, .L1\n";
+    assert!(applied(name, &filled(""), asm)[0].1.contains("for (i = 0; i < 4; i++)"));
+    assert!(applied(name, &filled("    g(i);\n"), asm).is_empty());
+}
+
+/// The collapsed loop no longer sets the count copy or the end pointer, so neither may be read elsewhere.
+#[test]
+fn a_cursor_loop_whose_end_pointer_is_read_after_it_is_left_alone() {
+    let name = "split_end_cursor_continue_loop";
+    let walk = |after: &str| format!("void f(void) {{\n    s32 n;\n    u8 *p;\n    u8 *end;\n\n    n = gCount;\n    if (n > 0) {{\n        p = gTable;\n        do {{\n            if (p[0] == 0) {{\n                end = (n * 4) + gTable;\n            }} else {{\n                g(p);\n                end = (gCount * 4) + gTable;\n            }}\n            p += 4;\n        }} while ((u32) p < (u32) end);\n    }}\n{after}}}\n");
+    assert!(applied(name, &walk(""), "")[0].1.contains("continue;"));
+    assert!(applied(name, &walk("    h(end);\n"), "").is_empty());
+}
+
+/// A second `goto` to the label, after the braced block or before it, is not the block's own repeat: dropping it (or the
+/// label it names) would leave another program, so the label stays.
+#[test]
+fn a_label_reached_from_outside_its_block_is_not_made_a_loop() {
+    let name = "scanned_byte_local_word_in_endless_loop";
+    let source = |before: &str, after: &str| format!("void f(u8 *s) {{\n    u8 c;\n\n    for (c = *s; c != 0 && c != '%';) {{\n        c = *++s;\n    }}\n{before}loop:\n    {{\n        g(s);\n        goto loop;\n    }}\n{after}}}\n");
+    let other = "    if (h()) {\n        goto loop;\n    }\n";
+    let asm = "lbu $v0, 0($a0)\n";
+    let alone = applied(name, &source("", ""), asm);
+    assert!(alone[0].1.contains("while (1) {\n        g(s);\n    }"), "{alone:?}");
+    for (before, after) in [("", other), (other, "")] {
+        for child in applied(name, &source(before, after), asm) {
+            assert!(!child.1.contains("while (1)") && child.1.matches("goto loop;").count() == 2, "{}", child.1);
+        }
+    }
+}
+
+/// `declared_as` reads `volatile`: a rule about a `volatile` array takes one, since each element is still read once.
+#[test]
+fn the_trailing_arguments_of_a_volatile_array_are_staged() {
+    let source = "extern volatile u16 gQueue[];\nvoid f(s32 i) {\n    g(gQueue[i] & 0xF, gQueue[i + 1]);\n}\n";
+    let asm = "lhu $a1, 0x2($v0)\nlhu $a0, 0x0($v0)\njal g\n";
+    let got = applied("volatile_element_trailing_args_staged", source, asm);
+    assert!(got.iter().any(|c| c.1.contains("s32 arg_1 = gQueue[i + 1];")), "{got:?}");
+}
