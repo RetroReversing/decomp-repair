@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "counter_zero_start_before_call_guards",
-  "description": "A counter set to zero deep inside the guards of a start-up function, just before the endless loop that steps it (`if (a() != 0 && b() != 0) { ..; n = 0; ..; for (;;) { .. n++ .. } }`), where the target clears its saved register in the delay slot of the first guard's call: the start belongs before the guards, `n = 0; if (a() != 0 ..`. A repair that rebuilds the loop as a `for` (typed_record_loops) sinks the start beside the loop, which also moves the saved registers' stores. KMC GCC 2.7.2 -O2, the game thread of an N64 game (259 instructions): 220 -> 0.",
+  "description": "A counter set to zero deep inside the guards of a start-up function, just before the endless loop that steps it (`if (a() != 0 && b() != 0) { ..; n = 0; ..; for (;;) { .. n++ .. } }`), where the target clears its saved register in the delay slot of the first guard's call: the start belongs before the guards. The counter is a local of the body (not a parameter or a global), its address is not taken, and no loop, label or `goto` stands before the start, so nothing can read the earlier zero, `n = 0; if (a() != 0 ..`. A repair that rebuilds the loop as a `for` (typed_record_loops) sinks the start beside the loop, which also moves the saved registers' stores. KMC GCC 2.7.2 -O2, the game thread of an N64 game (259 instructions): 220 -> 0.",
   "families": [
     "counter_zero_start_before_call_guards"
   ],
@@ -28,6 +28,16 @@
           "declared_type": {
             "group": "v",
             "kind": "integer"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*(?:register[ \\t]+)?(?:(?:unsigned|signed)[ \\t]+)?(?:s32|u32|s16|u16|s8|u8|int|short|char)[ \\t]+[^;=()\\n]*\\b{v}[ \\t]*[;,]"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b(?:for|while|do|goto|switch)\\b|^[ \\t]*(?!default\\b)[A-Za-z_]\\w*[ \\t]*:(?!:)|&[ \\t(]*{v}\\b|(?:\\)|\\belse)[ \\t\\n]*{v}[ \\t]*=[ \\t]*0[ \\t]*;[ \\t\\n]*\\Z"
           }
         },
         {

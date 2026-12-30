@@ -35,7 +35,7 @@
         },
         {
           "body_before": {
-            "has": "(?m)^[ \\t]*(?:register[ \\t]+)?(?:f32|float)\\b[^;()=\\n]*\\b{b}\\b"
+            "has": "(?m)(?:^|[{;])[ \\t]*(?:register[ \\t]+)?(?:f32|float)\\b[^;()=\\n]*\\b{b}\\b"
           }
         }
       ],
@@ -78,7 +78,7 @@
         },
         {
           "body_before": {
-            "has": "(?m)^[ \\t]*(?:register[ \\t]+)?(?:f32|float)\\b[^;()=\\n]*\\b{b}\\b"
+            "has": "(?m)(?:^|[{;])[ \\t]*(?:register[ \\t]+)?(?:f32|float)\\b[^;()=\\n]*\\b{b}\\b"
           }
         }
       ],

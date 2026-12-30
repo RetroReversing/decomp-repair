@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "switch_last_case_to_default",
-  "description": "A `switch` with no `default:` whose last `case K:` arm is written as `default:`. Under KMC GCC 2.7.2 -O2, writing an exhaustive switch with `case 2:` / `case 3:` instead of `default:` emits an extra compare branch (and can force a register save or change CSE of globals into the last arm). Case: `func_802430B0_code_80240000_109C50` in tarzan (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 134 insns): replacing the last `case` of the `% 3` switch gives 5766 -> 4326, replacing the last `case` of the `% 4` switch gives 5766 -> 2110, and both together give 5766 -> 0 (`byte-identical`). Values outside the cases then run the last arm, so a switch is rewritten only where there are none (the subject is `% 2`, `% 3`, `% 4`, `& 1` or `& 3` and every label is written, in order), or where the target never loads the last label's value, so it cannot be testing for it.",
+  "description": "A `switch` with no `default:` whose last `case K:` arm is written as `default:`. Under KMC GCC 2.7.2 -O2, writing an exhaustive switch with `case 2:` / `case 3:` instead of `default:` emits an extra compare branch (and can force a register save or change CSE of globals into the last arm). Case: `func_802430B0_code_80240000_109C50` in tarzan (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 134 insns): replacing the last `case` of the `% 3` switch gives 5766 -> 4326, replacing the last `case` of the `% 4` switch gives 5766 -> 2110, and both together give 5766 -> 0 (`byte-identical`). Values outside the cases then run the last arm, so a switch is rewritten only where there are none (the subject is `& 1` or `& 3` and every label is written, in order), or where the target's compares show it does not test for the last label: a `% 2`, `% 3` or `% 4` subject can be negative, so there the target must never branch on the last label's value, or jump away right after testing the one before it; any other subject, the target never loads the last label's value.",
   "families": [
     "switch_last_case_to_default",
     "switch_last_case_to_default_one"
@@ -11,7 +11,7 @@
   ],
   "sites": [
     {
-      "match": "(?P<head>(?<![\\w.])switch\\s*\\(\\s*[^;{}\\n]*?(?:% ?2|& ?1)\\s*\\)\\s*\\{\\s*)(?P<pre>case\\s+0\\s*:(?P<a0>@BODY@)(?<![\\w.]))case\\s+1\\s*:(?P<arm>@BODY@)\\}",
+      "match": "(?P<head>(?<![\\w.])switch\\s*\\(\\s*[^;{}\\n]*?% ?2\\s*\\)\\s*\\{\\s*)(?P<pre>case\\s+0\\s*:(?P<a0>@BODY@)(?<![\\w.]))case\\s+1\\s*:(?P<arm>@BODY@)\\}",
       "where": [
         {
           "group_lacks": {
@@ -30,6 +30,9 @@
             "group": "arm",
             "word": "default"
           }
+        },
+        {
+          "asm_matches": "\\A(?:(?![\\s\\S]*^(?:(?:addiu|ori) \\$\\w+, \\$zero, |li \\$\\w+, )(?:0x)?1\\n(?:[^\\n]*\\n)?b(?:eq|ne)l? )(?![\\s\\S]*^b\\w+ [^\\n]*\\n(?:(?:addiu|ori) \\$\\w+, \\$zero, |li \\$\\w+, )(?:0x)?1\\n)|(?=[\\s\\S]*^beqz \\$\\w+, \\.L\\w+\\n(?!(?:(?:addiu|ori) \\$\\w+, \\$zero, |li \\$\\w+, )(?:0x)?1\\n)[^\\n]*\\nj ))[\\s\\S]+"
         }
       ],
       "replace": "{head}{pre}default:{arm}}"
@@ -54,12 +57,66 @@
             "group": "arm",
             "word": "default"
           }
+        },
+        {
+          "asm_matches": "\\A(?:(?![\\s\\S]*^(?:(?:addiu|ori) \\$\\w+, \\$zero, |li \\$\\w+, )(?:0x)?2\\n(?:[^\\n]*\\n)?b(?:eq|ne)l? )(?![\\s\\S]*^b\\w+ [^\\n]*\\n(?:(?:addiu|ori) \\$\\w+, \\$zero, |li \\$\\w+, )(?:0x)?2\\n)|(?=[\\s\\S]*^(?:(?:addiu|ori) \\$\\w+, \\$zero, |li \\$\\w+, )(?:0x)?1\\n(?:[^\\n]*\\n)?beql? \\$\\w+, \\$\\w+, \\.L\\w+\\n(?!(?:(?:addiu|ori) \\$\\w+, \\$zero, |li \\$\\w+, )(?:0x)?2\\n)[^\\n]*\\nj ))[\\s\\S]+"
         }
       ],
       "replace": "{head}{pre}default:{arm}}"
     },
     {
-      "match": "(?P<head>(?<![\\w.])switch\\s*\\(\\s*[^;{}\\n]*?(?:% ?4|& ?3)\\s*\\)\\s*\\{\\s*)(?P<pre>case\\s+0\\s*:(?P<a0>@BODY@)(?<![\\w.])case\\s+1\\s*:(?P<a1>@BODY@)(?<![\\w.])case\\s+2\\s*:(?P<a2>@BODY@)(?<![\\w.]))case\\s+3\\s*:(?P<arm>@BODY@)\\}",
+      "match": "(?P<head>(?<![\\w.])switch\\s*\\(\\s*[^;{}\\n]*?% ?4\\s*\\)\\s*\\{\\s*)(?P<pre>case\\s+0\\s*:(?P<a0>@BODY@)(?<![\\w.])case\\s+1\\s*:(?P<a1>@BODY@)(?<![\\w.])case\\s+2\\s*:(?P<a2>@BODY@)(?<![\\w.]))case\\s+3\\s*:(?P<arm>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "default"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "default"
+          }
+        },
+        {
+          "asm_matches": "\\A(?:(?![\\s\\S]*^(?:(?:addiu|ori) \\$\\w+, \\$zero, |li \\$\\w+, )(?:0x)?3\\n(?:[^\\n]*\\n)?b(?:eq|ne)l? )(?![\\s\\S]*^b\\w+ [^\\n]*\\n(?:(?:addiu|ori) \\$\\w+, \\$zero, |li \\$\\w+, )(?:0x)?3\\n))[\\s\\S]+"
+        }
+      ],
+      "replace": "{head}{pre}default:{arm}}"
+    },
+    {
+      "match": "(?P<head>(?<![\\w.])switch\\s*\\(\\s*[^;{}\\n]*?& ?1\\s*\\)\\s*\\{\\s*)(?P<pre>case\\s+0\\s*:(?P<a0>@BODY@)(?<![\\w.]))case\\s+1\\s*:(?P<arm>@BODY@)\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "default"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "case"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "default"
+          }
+        }
+      ],
+      "replace": "{head}{pre}default:{arm}}"
+    },
+    {
+      "match": "(?P<head>(?<![\\w.])switch\\s*\\(\\s*[^;{}\\n]*?& ?3\\s*\\)\\s*\\{\\s*)(?P<pre>case\\s+0\\s*:(?P<a0>@BODY@)(?<![\\w.])case\\s+1\\s*:(?P<a1>@BODY@)(?<![\\w.])case\\s+2\\s*:(?P<a2>@BODY@)(?<![\\w.]))case\\s+3\\s*:(?P<arm>@BODY@)\\}",
       "where": [
         {
           "group_lacks": {
