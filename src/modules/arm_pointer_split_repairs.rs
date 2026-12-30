@@ -151,7 +151,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 break;
             }
             let last = *writes.last().unwrap();
-            if has_word(&clean[last.1..hi], &format!(r"\b{value}\b")) {
+            // the store goes to the arm's end, past nothing but the pointer's own assignment
+            let tail = re(&format!(r"(?:\s*{pointer}\s*=(?!=)[^;{{}}]*;)*\s*\Z"));
+            if has_word(&clean[last.1..hi], &format!(r"\b{value}\b")) || has_word(&clean[last.0..last.1], &format!(r"\b{pointer}\b")) || tail.match_at(&clean[..hi], last.1).is_none() {
                 ok = false;
                 break;
             }
@@ -166,12 +168,24 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 rhs.pop();
             }
             let arm_text = &source[lo..hi];
+            let mut store = renamed;
+            store.extend(cs(" = "));
+            store.extend(rhs);
+            store.push(';');
             let mut t = arm_text[..last.0 - lo].to_vec();
-            t.extend(renamed);
-            t.extend(cs(" = "));
-            t.extend(rhs);
-            t.push(';');
-            t.extend_from_slice(&arm_text[last.1 - lo..]);
+            if clean[last.1..hi].iter().all(|c| c.is_whitespace()) {
+                t.extend(store);
+                t.extend_from_slice(&arm_text[last.1 - lo..]);
+            } else {
+                let rest = &arm_text[last.1 - lo..];
+                let kept = rest.len() - rest.iter().rev().take_while(|c| c.is_whitespace()).count();
+                let indent: Text = source[..lo + last.0 - lo].iter().rev().take_while(|c| matches!(c, ' ' | '\t')).copied().collect();
+                t.extend_from_slice(&rest[..kept]);
+                t.push('\n');
+                t.extend(indent);
+                t.extend(store);
+                t.extend_from_slice(&rest[kept..]);
+            }
             edits.push((lo, hi, sub(&word, &cs(&local), &t, 0)));
         }
         if !ok {
@@ -207,5 +221,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "arm_pointer_split_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn the_store_follows_the_pointer_it_goes_through() {
+        let src = "void f(s32 a) {\n    s32 v;\n    s32 *p;\n\n    if (a) {\n        v = 1;\n        p = &D;\n    } else {\n        v = 2;\n        p = &E;\n    }\n    *p = v;\n}\n";
+        let out: String = variants(&cs(src), &cs("f"))[0].1.iter().collect();
+        assert!(out.find("p_arm1 = &D;").unwrap() < out.find("*p_arm1 = 1;").unwrap(), "{out}");
+        assert!(out.find("p_arm2 = &E;").unwrap() < out.find("*p_arm2 = 2;").unwrap(), "{out}");
+        assert!(variants(&cs(&src.replace("p = &D;\n", "p = &D;\n        g();\n")), &cs("f")).is_empty());
     }
 }

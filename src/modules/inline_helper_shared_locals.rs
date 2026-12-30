@@ -59,6 +59,8 @@ struct Helper {
     parameters: Vec<String>,
     /// Each parameter's declared type, spaces removed.
     types: Vec<String>,
+    /// And as written, for the cast an address argument keeps.
+    written: Vec<String>,
     /// (declaration without its initialiser, name)
     locals: Vec<(String, String)>,
     /// The body's statements after the declarations, initialisers first.
@@ -79,12 +81,15 @@ fn helpers(clean: &[char], source: &[char]) -> Vec<Helper> {
         let Some(&(_, close)) = pairs.iter().find(|p| p.0 == open) else { continue };
         let mut parameters = vec![];
         let mut types = vec![];
+        let mut written = vec![];
         let mut plain = true;
         for part in st(group(clean, &found, 2)).split(',') {
             match part.trim().rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next() {
                 Some(p) if !p.is_empty() && p != "void" && !part.contains('[') => {
                     parameters.push(p.to_string());
-                    types.push(normal(part.trim().strip_suffix(p).unwrap_or("")));
+                    let kind = part.trim().strip_suffix(p).unwrap_or("").trim();
+                    types.push(normal(kind));
+                    written.push(kind.to_string());
                 }
                 _ => plain = false,
             }
@@ -122,7 +127,7 @@ fn helpers(clean: &[char], source: &[char]) -> Vec<Helper> {
         if locals.is_empty() || parameters.iter().any(touched) {
             continue;
         }
-        out.push(Helper { name: st(group(clean, &found, 1)), parameters, types, locals, body });
+        out.push(Helper { name: st(group(clean, &found, 1)), parameters, types, written, locals, body });
     }
     out
 }
@@ -168,7 +173,7 @@ fn fixed(argument: &str, locals: &str, taken: &[char]) -> bool {
     if hit(r"^-?(?:0[xX][0-9a-fA-F]+|\d+)[uU]?$", a) {
         return true;
     }
-    let pattern = cs(&format!(r"^(?:&\s*(?P<root>{IDENT})(?:\s*(?:->|\.)\s*{IDENT}|\[\d+\])+|(?P<value>{IDENT}))$"));
+    let pattern = cs(&format!(r"^(?:&\s*(?P<root>{IDENT})(?:\s*->\s*{IDENT}|\s*\.\s*{IDENT}|\[\d+\])(?:\s*\.\s*{IDENT}|\[\d+\])*|(?P<value>{IDENT}))$"));
     let pattern = st(&pattern);
     let chars = cs(a);
     let Some(m) = re(&pattern).search(&chars, 0) else { return false };
@@ -216,8 +221,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 break;
             }
             let mut replace = names.clone();
-            for (p, a) in helper.parameters.iter().zip(&arguments) {
-                let bound = if hit(&format!("^{IDENT}$|^-?\\w+$"), a) { a.clone() } else { format!("({a})") };
+            for ((p, a), kind) in helper.parameters.iter().zip(&arguments).zip(&helper.written) {
+                // The call converted an address to the parameter's type; the member's own type is not known here.
+                let bound = if hit(&format!("^{IDENT}$|^-?\\w+$"), a) {
+                    a.clone()
+                } else if a.starts_with('&') {
+                    format!("(({kind})({a}))")
+                } else {
+                    format!("({a})")
+                };
                 replace.push((p.clone(), bound));
             }
             let line = clean[..from].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
@@ -278,7 +290,7 @@ mod tests {
         assert_eq!(k.len(), 2, "{k:?}");
         let body = k[0].split("void f(").nth(1).unwrap();
         assert_eq!(body.matches("u32 value;").count(), 1, "{body}");
-        assert!(body.contains("value = *(&n->a);") && body.contains("*(&n->b) = base(value);"), "{body}");
+        assert!(body.contains("value = *((s32 *)(&n->a));") && body.contains("*((s32 *)(&n->b)) = base(value);"), "{body}");
         assert!(!body.contains("fix("));
     }
 
@@ -292,6 +304,8 @@ mod tests {
         let captured = "static inline void h(s32 x) {\n    s32 t;\n    t = x + count;\n    g(t);\n}\nvoid f(s32 n) {\n    s32 count;\n    count = k();\n    h(n);\n    h(count);\n}\n";
         assert!(kids(captured).is_empty());
         assert!(kids(&SRC.replace("fix(&n->b);", "fix(next(n));")).is_empty());
+        // `n->next` is loaded at each use, and the body may write it.
+        assert!(kids(&SRC.replace("fix(&n->b);", "fix(&n->next->a);")).is_empty());
         assert!(kids(&SRC.replace("fix(&n->b);", "fix(g->p);")).is_empty());
         assert!(kids(&SRC.replace("*slot = base(value);", "slot++;")).is_empty());
         assert!(kids(&SRC.replace("*slot = base(value);", "return;")).is_empty());

@@ -41,6 +41,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if else_re.match_at(slice(clean, stop, stop + 8), 0).is_some() || close_re.match_at(clean, stop).is_none() {
             continue;
         }
+        // a global the `continue` path no longer sets is another program
+        let name_re: String = escape(var).iter().collect();
+        let declared = re(&format!(r"\b(?!return\b)[A-Za-z_]\w*[\s*]+{name_re}\s*[;,)=]"));
+        if declared.search(slice(clean, 0, part.end), 0).is_none() {
+            continue;
+        }
         let inside = slice(clean, opening, stop);
         let esc: String = escape(var).iter().collect();
         if re(&format!(r"\b{esc}\b")).search(inside, 0).is_some() || re(r"\bcontinue\b").search(inside, 0).is_none() {
@@ -114,6 +120,9 @@ mod tests {
         let text: String = made[0].1.iter().collect();
         assert!(text.contains("        if (!(flags & 0x1000)) {\n            arg0->m13C |= 2;\n        }\n        best = val;\n"), "{text}");
         // the guard reads it
+        let sunk = "void f(s32 k) {\n    s32 found;\n    {\n        found = 0;\n        if (g(k)) { continue; }\n    }\n}\n";
+        assert_eq!(variants(&cs(sunk), &cs("f")).len(), 1);
+        assert!(variants(&cs(&sunk.replace("    s32 found;\n", "")), &cs("f")).is_empty());
         assert!(variants(&cs(&source.replace("flags & 0x1000", "val & 0x1000")), &cs("f")).is_empty());
     }
 }

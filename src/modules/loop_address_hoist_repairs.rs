@@ -72,6 +72,36 @@ pub fn loops_of(clean: &[char], start: usize, end: usize) -> Vec<Span> {
     found
 }
 
+/// Whether `to` is reached only by running on from `from`: no block that holds `from` closes between them, and nothing
+/// jumps in between them from before `from` (a `goto` there, or the `case` of a `switch` that began there).
+pub fn straight_path(clean: &[char], from: usize, to: usize) -> bool {
+    if to < from {
+        return false;
+    }
+    let mut depth = 0i64;
+    for &c in &clean[from..to] {
+        depth += i64::from(c == '{') - i64::from(c == '}');
+        if depth < 0 {
+            return false;
+        }
+    }
+    let between = &clean[from..to];
+    let case = rx(&[&cs(r"\bcase\b|\bdefault\b")], 0).search(between, 0);
+    if case.is_some_and(|c| rx(&[&cs(r"\bswitch\b")], 0).search(&between[..c[0].unwrap()], 0).is_none()) {
+        return false;
+    }
+    let label = rx(&[&cs(r"(?:^|[;{}])\s*([A-Za-z_]\w*)\s*:(?!:)")], MULTILINE);
+    label.find_all(between).iter().all(|m| {
+        let name = grp(between, m, 1).unwrap();
+        name == cs("default") || rx(&[&cs(r"\bgoto\s+"), name, &cs(r"\b")], 0).search(&clean[..from], 0).is_none()
+    })
+}
+
+/// Whether a statement written before `at` stands by itself there, not as the unbraced body of another.
+pub fn starts_statement(clean: &[char], at: usize) -> bool {
+    matches!(rstrip(&clean[..at]).last(), Some(';' | '{' | '}'))
+}
+
 fn anchors(clean: &[char], at: usize) -> Vec<usize> {
     let mut result = vec![at];
     let nl = |hi: usize| rfind_in(clean, '\n', 0, hi).map_or(0, |p| p + 1);
@@ -277,6 +307,10 @@ fn scopes(source: &[char], clean: &[char], span: Span, loops: &[Span], symbol: &
         let line = rfind_in(clean, '\n', 0, anchor).map_or(0, |p| p + 1);
         let ind = rx(&[&cs(r"[ \t]*")], 0).match_at(&clean[line..], 0).unwrap();
         let indent = &clean[line..line + ind[1].unwrap()];
+        // the local must be set on every way to each use
+        if !starts_statement(clean, line) || !chosen.iter().all(|&(a, _)| straight_path(clean, line, a)) {
+            return None;
+        }
         let mut edits = vec![declaration.clone(), (line, line, join(&[indent, &pointer, &cs(" = &"), symbol, &cs(";\n")]))];
         for &(a, b) in chosen { edits.push((a, b, pointer.clone())); }
         Some(edit(source, edits))
@@ -305,5 +339,20 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_use_reached_by_another_way_keeps_the_address() {
+        let src = "extern s32 D;\nvoid f(s32 a) {\n    if (a) {\n        g(&D);\n        h(&D);\n    } else {\n        goto done;\n    }\n    return;\ndone:\n    k(&D);\n}\n";
+        for (_, t) in variants(&cs(src), &cs("f")) {
+            let t: String = t.iter().collect();
+            let set = t.find("hoist_D = &D;").expect("an assignment");
+            assert!(t[..set].contains("void f(s32 a)") && (!t.contains("k(hoist_D)") || set < t.find("if (a)").unwrap()), "{t}");
+        }
     }
 }

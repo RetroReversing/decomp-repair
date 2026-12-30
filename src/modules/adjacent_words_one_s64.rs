@@ -34,6 +34,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(first) = stores.first() else { return vec![] };
     let member = |m: &[Option<usize>], k: usize| text(m[2 * k].unwrap(), m[2 * k + 1].unwrap());
     let (upper, lower) = (member(first, 3), member(first, 5));
+    // every pair rewritten takes the first pair's member, so they must all write that one
+    if stores.iter().any(|m| member(m, 3) != upper || member(m, 5) != lower) {
+        return vec![];
+    }
     let mut edits: Vec<(usize, usize, String)> = stores
         .iter()
         .map(|m| (m[0].unwrap(), m[1].unwrap(), format!("{}{}{upper} = {whole};", member(m, 1), member(m, 2))))
@@ -99,6 +103,11 @@ fn paired(source: &[char], body: &[char], opening: usize, zeros: (usize, usize),
     let (a, b) = (one.find_all(body), two.find_all(body));
     let ([a], [b]) = (a.as_slice(), b.as_slice()) else { return None };
     let part = |m: &[Option<usize>], k: usize| text(m[2 * k].unwrap(), m[2 * k + 1].unwrap());
+    // the two stores become one, so nothing may run between them
+    let (early, late) = if a[0] < b[0] { (a, b) } else { (b, a) };
+    if !text(early[1].unwrap(), late[0].unwrap()).trim().is_empty() {
+        return None;
+    }
     let (Ok(low), Ok(high)) = (u64::from_str_radix(&part(a, 1), 16), u64::from_str_radix(&part(b, 1), 16)) else { return None };
     if low % 8 != 0 || high != low + 4 || part(a, 2) != part(b, 2) || first == second {
         return None;
@@ -155,10 +164,18 @@ mod tests {
     }
 
     #[test]
+    fn pairs_of_other_members_stay() {
+        let src = "typedef struct {\n    s32 t0;\n    s32 t1;\n} R;\ntypedef union {\n    s64 t;\n    struct {\n        s32 hi;\n        s32 lo;\n    } w;\n} T;\nvoid f(void) {\n    T t;\n    s32 hi;\n    s32 lo;\n\n    t.t = g();\n    hi = t.w.hi;\n    lo = t.w.lo;\n    D[i].t0 = hi;\n    D[i].t1 = lo;\n    E->u0 = hi;\n    E->u1 = lo;\n}\n";
+        assert!(variants(&cs(src), &cs("f")).is_empty());
+    }
+
+    #[test]
     fn two_zero_words_of_adjacent_globals_are_one_doubleword() {
         let src = "void f(void) {\n    s32 off;\n    s32 a;\n    s32 b;\n\n    off = 0;\n    a = 0;\n    b = 0;\n    do {\n        *(s32 *)((s8 *)&D_80158BF8 + off) = a;\n        *(s32 *)((s8 *)&D_80158BFC + off) = b;\n        off += 0x30;\n    } while (off < 0x90);\n}\n";
         let out = variants(&cs(src), &cs("f"));
         assert_eq!(out[0].1.iter().collect::<String>(), "void f(void) {\n    s32 off;\n    s64 a;\n\n    off = 0;\n    a = 0;\n    do {\n        *(s64 *)((s8 *)&D_80158BF8 + off) = a;\n        off += 0x30;\n    } while (off < 0x90);\n}\n");
         assert!(variants(&cs(&src.replace("80158BF8", "80158BF4").replace("80158BFC", "80158BF8")), &cs("f")).is_empty());
+        // The second word is stored after a call, which may read it.
+        assert!(variants(&cs(&src.replace("        *(s32 *)((s8 *)&D_80158BFC", "        g();\n        *(s32 *)((s8 *)&D_80158BFC")), &cs("f")).is_empty());
     }
 }

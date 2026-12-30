@@ -48,6 +48,12 @@ fn follows_operand(clean: &[char], at: usize, end: usize) -> bool {
     re(r"\s*(?:[\w*+/%&|^.<>=?-]|->)").match_at(&clean[at.min(end)..end], 0).is_some()
 }
 
+/// Whether the `(` at `at` opens a term of its own: after a cast, a `*` or a function's name it is their operand, and
+/// what follows the parentheses is not added to the address.
+fn stands_alone(clean: &[char], at: usize) -> bool {
+    matches!(rstrip(&clean[..at]).last(), Some('(' | '=' | ',' | '['))
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let clean = blank(source);
     let Some(span0) = find(source, name) else { return vec![] };
@@ -154,6 +160,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         for hit in finditer(&grouped, &clean, opening, end) {
             let (hs, he) = span(&hit, 0);
             if pointers.contains(group(&clean, &hit, gb)) && !follows_operand(&clean, he, end) {
+                if !stands_alone(&clean, hs) {
+                    continue;
+                }
                 let text = format!("({} + {}) + ({})", st(group(&clean, &hit, gb)), st(group(&clean, &hit, gn)), st(group(&clean, &hit, gi)));
                 result.push(edit(source, &[(hs, he, cs(&text))]));
             }
@@ -212,7 +221,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let (fb, fnn, fi) = (flat.names["base"], flat.names["n"], flat.names["index"]);
         for hit in finditer(&flat, &clean, opening, end) {
             let (hs, he) = span(&hit, 0);
-            if pointers.contains(group(&clean, &hit, fb)) && re(r"\s*(?:\+\+|--|\[|->|\.)").match_at(&clean, he).is_none() {
+            if pointers.contains(group(&clean, &hit, fb)) && !follows_operand(&clean, he, end) && stands_alone(&clean, hs)
+                && re(r"\s*(?:\+\+|--|\[|->|\.)").match_at(&clean, he).is_none()
+            {
                 let text = format!("{} + ({} + {})", st(group(&clean, &hit, fb)), st(group(&clean, &hit, fi)), st(group(&clean, &hit, fnn)));
                 result.push(edit(source, &[(hs, he, cs(&text))]));
             }
@@ -235,5 +246,19 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
         "address_association_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
         "address_association_repairs.terms" => Some(list(&terms(&text(a[0])), |t| s(t))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_term_outside_the_dereference_is_not_part_of_the_address() {
+        let src = "void f(u8 *p, f32 t) {\n    *(f32 *)(p + 0x4FC) = *(f32 *)(p + 0x4FC) + t;\n}\n";
+        for (_, t) in variants(&cs(src), &cs("f")) {
+            let t: String = t.iter().collect();
+            assert!(!t.contains("(t + 0x4FC)"), "{t}");
+        }
     }
 }

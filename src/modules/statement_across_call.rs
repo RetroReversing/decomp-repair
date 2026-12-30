@@ -156,7 +156,9 @@ fn move_children(source: &[char], name: &[char], part: &View) -> Out {
         let Some(items) = statements(clean, lo, hi) else { return out };
         for (index, &(start, end, compound)) in items.iter().enumerate() {
             let Some(lhs) = (if compound { None } else { simple(clean, start, end) }) else { continue };
-            if has_call(clean, start, end) {
+            // A call can read or write a global or what a pointer reaches, and nothing here shows the target's order.
+            let target: String = lhs.iter().collect();
+            if has_call(clean, start, end) || own_word(part, target.trim()).is_none() {
                 continue;
             }
             for direction in [-1i64, 1] {
@@ -222,7 +224,8 @@ fn move_children(source: &[char], name: &[char], part: &View) -> Out {
 /// call can then neither read it nor write it.
 fn own_word(part: &View, name: &str) -> Option<String> {
     let body = part.body();
-    if address_taken(body, &cs(name)) {
+    let plain = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+    if !plain || address_taken(body, &cs(name)) {
         return None;
     }
     let head = part.clean[..part.opening].iter().rposition(|&c| c == '(').unwrap_or(part.opening);
@@ -361,7 +364,9 @@ fn condition_children(source: &[char], name: &[char], part: &View, header: &[cha
         let items = statements(clean, lo, hi)?;
         for pair in items.windows(2) {
             let ((start, end, compound), (nstart, nend, ncompound)) = (pair[0], pair[1]);
-            if compound || !ncompound || simple(clean, start, end).is_none() || has_call(clean, start, end) {
+            // as in `move_children`: only a local of this function's own is out of the call's reach
+            let own = simple(clean, start, end).is_some_and(|l| own_word(part, l.iter().collect::<String>().trim()).is_some());
+            if compound || !ncompound || !own || has_call(clean, start, end) {
                 continue;
             }
             if re(&format!(r"(?:case\b|default\b|{IDENT}\s*:(?!:))")).match_at(lstrip(slice(clean, start, end)), 0).is_some() {
@@ -480,6 +485,16 @@ mod audit_tests {
         assert!(sunk(&src("v = a + 1;")).iter().any(|c| c.contains("h();\n    v = a + 1;")));
         for set in ["g2 = 1;", "v = g2;", "v = *p;", "v = D_1[0];"] {
             assert!(!sunk(&src(set)).iter().any(|c| c.contains(&format!("h();\n    {set}"))), "{set}");
+        }
+    }
+
+    #[test]
+    fn a_store_a_call_could_see_stays_on_its_side_of_it() {
+        let src = "void f(s32 *p) {\n    s32 v;\n    v = 0;\n    g();\n    v = 1;\n    if (h() == 0) {\n        k(v);\n    }\n}\n";
+        let kids = |s: &str| variants(&cs(s), &cs("f"), &cs("s32 h(void);")).unwrap().len();
+        assert!(kids(src) > 0);
+        for place in ["D", "*p", "p[1]"] {
+            assert_eq!(kids(&src.replace("    v = 0;", &format!("    {place} = 0;")).replace("    v = 1;", &format!("    {place} = 1;"))), 0, "{place}");
         }
     }
 

@@ -41,18 +41,22 @@ fn st(t: &[char]) -> String {
     t.iter().collect()
 }
 
-/// The word offsets the target loads before its first store that is not to the stack, in order.
+/// The word offsets the target loads before its first call or store that is not to the stack, in order.
 fn loaded_first(asm: &str) -> Vec<i128> {
     let mut out = vec![];
     for line in asm.lines() {
         let Some(rest) = line.trim_start().strip_prefix("/*").and_then(|l| l.split_once("*/")) else { continue };
         let (op, args) = rest.1.trim().split_once(char::is_whitespace).unwrap_or((rest.1.trim(), ""));
+        // A call can write the record, as a store of any width can.
+        if matches!(op, "jal" | "jalr") {
+            return out;
+        }
         let Some((_, place)) = args.split_once(',') else { continue };
         let place = place.trim();
         if place.ends_with("($sp)") {
             continue;
         }
-        if op == "sw" {
+        if matches!(op, "sb" | "sh" | "sw" | "sd" | "swl" | "swr" | "swc1" | "sdc1") {
             return out;
         }
         if let Some(number) = (op == "lw").then(|| place.split_once('(')).flatten().map(|p| p.0) {
@@ -212,6 +216,14 @@ mod tests {
         assert!(k[0].contains("    bankAhead = view.bank;\n    depthAhead = view.depth;\n    gDPSetDepthImage(cursor++, depthAhead);"), "{}", k[0]);
         assert!(k[0].contains("view.width, view.t[bankAhead].fb") && k[0].contains("s32 bankAhead;") && k[0].contains("u32 depthAhead;"), "{}", k[0]);
         assert!(k[1].contains("(view.t + bankAhead)->fb"), "{}", k[1]);
+    }
+
+    #[test]
+    fn a_narrow_store_or_a_call_ends_the_early_loads() {
+        for first in ["sh $t4, 0x0($v0)", "sb $t4, 0x0($v0)", "swc1 $f4, 0x0($v0)", "jal func"] {
+            let text = format!("/* 0 80000000 0 */  {first}\n{}", asm(true));
+            assert!(kids(SRC, &text).is_empty(), "{first}");
+        }
     }
 
     #[test]

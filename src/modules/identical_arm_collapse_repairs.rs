@@ -37,7 +37,15 @@ pub fn variants(source: &[char], name: &[char], depth: bool) -> Vec<(Text, Text)
         if effects.search(&cond, 0).is_some() {
             continue;
         }
-        let (a, b) = (squeeze(group(&part.clean, &m, 3)), squeeze(group(&part.clean, &m, 4)));
+        // compared as written: two strings or characters are blank alike once cleaned
+        let written = |k: usize| {
+            let (from, to) = span(&m, k);
+            squeeze(&source[from..to])
+        };
+        let (a, b) = (written(3), written(4));
+        if part.clean[m[0].unwrap()..m[1].unwrap()].windows(8).any(|w| w == &cs("volatile")[..]) {
+            continue;
+        }
         if a.is_empty() || a != b {
             continue;
         }
@@ -86,5 +94,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "identical_arm_collapse_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), true), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn arms_that_differ_in_a_string_stay() {
+        let src = "void f(s32 c) {\n    char *s;\n    if (c) {\n        s = \"%d %d\";\n    } else {\n        s = \"%d.%d\";\n    }\n    g(s);\n}\n";
+        assert!(variants(&cs(src), &cs("f"), true).is_empty());
+        assert!(!variants(&cs(&src.replace("%d.%d", "%d %d")), &cs("f"), true).is_empty());
     }
 }

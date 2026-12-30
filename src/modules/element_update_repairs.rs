@@ -38,7 +38,9 @@ fn compound(source: &[char], part: &View) -> Option<Text> {
         let pointer = group(&part.clean, &hit, 1);
         let p = esc(pointer);
         let uses = re(&format!(r"(?<![\w.>]){p}\b")).find_all(region).len();
-        let declared = re(&format!(r"\*\s*{p}\s*;")).search(region, 0).is_some();
+        let pointee = re(&format!(r"\b({IDENT})\s*\*\s*{p}\s*;"));
+        let declaration = pointee.search(region, 0);
+        let declared = declaration.is_some();
         let lvalue = group(&part.clean, &hit, 2);
         if uses != if declared { 3 } else { 2 } || re(&format!(r"\b{p}\b")).search(lvalue, 0).is_some() {
             continue;
@@ -53,7 +55,18 @@ fn compound(source: &[char], part: &View) -> Option<Text> {
         let op: String = group(&part.clean, &hit, 3).iter().collect();
         let lv: String = strip(slice(source, l0, l1)).iter().collect();
         let val: String = strip(slice(source, v0, v1)).iter().collect();
-        edits.push((hit[0].unwrap(), hit[1].unwrap(), cs(&format!("{lv} {op}= {val};"))));
+        // Written in place, the element has to be updated at the pointer's width: cast unless its own type shows it.
+        let place = match &declaration {
+            Some(d) => {
+                let ty: String = group(region, d, 1).iter().collect();
+                let root: String = lv.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                let same = lv.starts_with("M2C_FIELD(") && re(&format!(r",\s*{ty}\s*\*\s*,")).search(&cs(&lv), 0).is_some()
+                    || lv.ends_with(']') && !root.is_empty() && re(&format!(r"\b{ty}\s+{root}\s*\[")).search(&part.clean, 0).is_some();
+                if same { lv.clone() } else { format!("*({ty} *) &{lv}") }
+            }
+            None => lv.clone(),
+        };
+        edits.push((hit[0].unwrap(), hit[1].unwrap(), cs(&format!("{place} {op}= {val};"))));
     }
     if edits.is_empty() { None } else { Some(edit(source, &edits)) }
 }
@@ -119,5 +132,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn the_update_keeps_the_pointers_width() {
+        let src = "void f(s32 i) {\n    s32 a[4];\n    s16 *p;\n    p = &a[i];\n    *p -= 3;\n}\n";
+        let out: String = variants(&cs(src), &cs("f"))[0].1.iter().collect();
+        assert!(out.contains("*(s16 *) &a[i] -= 3;"), "{out}");
     }
 }

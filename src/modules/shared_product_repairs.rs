@@ -1,6 +1,7 @@
 //! shared_product_repairs.py: products a function uses twice each, computed into locals of their own together.
 use super::csource::{blank, find};
 use super::pattern_repairs::close;
+use super::loop_address_hoist_repairs::{loops_of, starts_statement, straight_path};
 use super::wave3_m_util::{find_ch, grp, rfind_ch, strip};
 use super::{cs, escape, rx};
 use crate::scan::py_isspace;
@@ -119,7 +120,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let indent: Text = body[line_start..].iter().copied().take_while(|&c| c == ' ' || c == '\t').collect();
     let declaration_at = find_ch(body, '\n', 1, body.len()).map_or(0, |x| x + 1);
     let mut result: Vec<(Text, Text)> = vec![];
+    let ends: Vec<usize> = products.iter().flat_map(|(_, h)| h.iter().map(|x| x.1)).collect();
+    let last = ends.iter().copied().max().unwrap_or(first);
+    // a loop round a use runs what follows the use before it runs the use again
+    let reach = loops_of(body, 0, body.len()).iter().filter(|l| ends.iter().any(|&e| l.0 < e && e <= l.1)).map(|l| l.1).fold(last, usize::max);
     for at in boundaries {
+        let held = starts_statement(body, at)
+            && write.search(&body[at..reach.min(body.len()).max(at)], 0).is_none()
+            && products.iter().all(|(_, h)| h.iter().all(|x| straight_path(body, at, x.0)));
+        if !held {
+            continue;
+        }
         let text: Text = source[..end.min(source.len())].to_vec();
         let mut uses: Vec<((usize, usize), &Text)> = vec![];
         for ((_, hits), local) in products.iter().zip(names.iter()) { for h in hits { uses.push((*h, local)); } }
@@ -176,5 +187,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_factor_set_between_the_uses_keeps_the_products_apart() {
+        let src = "void f(f32 a, f32 b) {\n    f32 x;\n    f32 y;\n    x = (a * b) + 1.0f;\n    y = (a * b) + x;\n    g(y);\n}\n";
+        assert!(!variants(&cs(src), &cs("f")).is_empty());
+        assert!(variants(&cs(&src.replace("    y = (a", "    a = h();\n    y = (a")), &cs("f")).is_empty());
     }
 }

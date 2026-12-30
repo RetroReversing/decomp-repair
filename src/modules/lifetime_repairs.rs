@@ -129,6 +129,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             if leaves_block(seg) {
                 continue;
             }
+            // the definition that ends it must run wherever this one did, or a read past it may still need this value
+            let plain = |at: usize| matches!(body[..at].iter().rev().find(|c| !c.is_whitespace()), Some(';' | '{' | '}'));
+            let level: i64 = seg.iter().map(|&c| i64::from(c == '{') - i64::from(c == '}')).sum();
+            if level != 0 || !plain(start) || !plain(end) {
+                continue;
+            }
             if rx(&[&cs(r"\b(?:for|while|goto|switch)\b")], 0).search(seg, 0).is_some() {
                 continue;
             }
@@ -255,5 +261,16 @@ mod frame_tests {
     fn a_slot_above_an_escaped_one_keeps_its_stores() {
         assert_eq!(splits("&sp38"), 0);
         assert_eq!(splits("0"), 1);
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_definition_that_may_not_run_does_not_end_a_lifetime() {
+        let src = "void f(f32 a, s32 c) {\n    f32 s;\n    s = a;\n    g(s);\n    s = a * 2.0f;\n    if (c) {\n        s = a * 3.0f;\n    }\n    g(s);\n}\n";
+        assert!(variants(&cs(src), &cs("f")).iter().all(|(k, _)| *k != cs("split_scalar_lifetime")));
     }
 }

@@ -59,11 +59,26 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let spans: Vec<usize> = pairs.iter().map(|m| m[0].unwrap()).collect();
         let feeds: Vec<&Caps> = feeds_all.iter().filter(|m| spans.contains(&m[0].unwrap()) || m[8].is_none()).collect();
         if feeds.len() < 2 { continue; }
+        // The temporary's value goes to the global alone: nothing else reads it, and nothing between an arm and the store
+        // reads the global or calls something that might.
+        let held = |at: usize| feeds.iter().any(|f| f[0].unwrap() <= at && at < f[1].unwrap());
+        let declaration = re(&format!(r"(?:^|[;{{}}])\s*(?!(?:return|goto)\b)[A-Za-z_][\w ]*?[\s*]+{t}\s*;"), MULTILINE);
+        let declared_at: Vec<(usize, usize)> = declaration.find_all(before).iter().map(|m| (m[0].unwrap(), m[1].unwrap())).collect();
+        let read_elsewhere = re(&format!(r"\b{t}\b"), 0).find_all(before).iter().any(|m| {
+            let at = m[0].unwrap();
+            !held(at) && !declared_at.iter().any(|&(a, b)| a <= at && at < b)
+        });
+        let from = feeds.iter().map(|f| f[0].unwrap()).min().unwrap_or(0);
+        let watched = re(&format!(r"\b{tg}\b|\b(?!(?:if|while|switch|sizeof)\b)[A-Za-z_]\w*\s*\("), 0);
+        if read_elsewhere || watched.find_all(before).iter().any(|m| m[0].unwrap() >= from && !held(m[0].unwrap())) {
+            continue;
+        }
         let send = store[1].unwrap();
         let mut stop = block_end(clean, send);
         let ends = re(r"\b(?:case|default|break|return)\b", 0).search(csource::sl(clean, send, stop), 0);
         if let Some(e) = ends { stop = send + e[0].unwrap(); }
-        if re(&format!(r"\b{t}\b"), 0).search(csource::sl(clean, send, stop), 0).is_some() { continue; }
+        // past the `return` or `break` too: `return g(t);` reads it
+        if re(&format!(r"\b{t}\b"), 0).search(&clean[send..], 0).is_some() { continue; }
         let label = re(r"(\w+):\s*$", 0).search(g(clean, &store, 1).unwrap(), 0).map(|m| gs(g(clean, &store, 1).unwrap(), &m, 1));
         let mut edits: Vec<(usize, usize, Text)> = vec![];
         for m in &feeds {
@@ -114,5 +129,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[super::fmt::s(f), super::fmt::s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_temporary_read_after_it_is_set_stays() {
+        let src = "void f(s32 a) {\n    s32 v;\n    if (a) {\n        v = D >> 1;\n    } else {\n        v = D * 2;\n    }\n    D = v;\n}\n";
+        assert_eq!(variants(&cs(src), &cs("f")).len(), 1);
+        let returned = src.replace("    D = v;\n", "    D = v;\n    return g(v);\n");
+        assert!(variants(&cs(&returned), &cs("f")).is_empty());
+        for extra in ["        if (!(v & 4)) {\n            g();\n        }\n", "        g();\n"] {
+            let changed = src.replace("        v = D >> 1;\n", &format!("        v = D >> 1;\n{extra}"));
+            assert!(variants(&cs(&changed), &cs("f")).is_empty(), "{extra}");
+        }
     }
 }

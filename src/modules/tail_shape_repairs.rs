@@ -56,6 +56,14 @@ fn drop_declaration(text: Text, name: &[char], var: &[char]) -> Text {
     out
 }
 
+/// Whether `var` is a plain local of the function: declared in its body, its address never taken.
+fn own_local(f: &Func, var: &[char]) -> bool {
+    let body = slice(&f.clean, f.opening, f.end);
+    let v = esc(var);
+    re_m(&format!(r"^[ \t]*(?!(?:return|goto|static|extern)\b)[A-Za-z_][\w ]*?[\s*]+{v}\s*(?:=[^;]*)?;")).search(body, 0).is_some()
+        && re(&format!(r"(?<!(?&))(?&)\s*{v}\b")).search(body, 0).is_none()
+}
+
 fn negated(source: &[char], name: &[char], f: &Func) -> R<Vec<Text>> {
     let mut found = vec![];
     let pattern = re_m(&format!(r"^([ \t]*)({IDENT})\s*=\s*({NUMBER})\s*;[ \t]*\n[ \t]*if\s*\(\s*!\s*\("));
@@ -108,7 +116,11 @@ fn early_base(source: &[char], f: &Func) -> R<Vec<Text>> {
         let (p, o) = (grp(body, &hit, 1).unwrap(), grp(body, &hit, 2).unwrap());
         let hs = hit[0].unwrap();
         let Some(first_close) = first_close else { continue };
-        if !params.iter().any(|x| x == p) || hs < first_close {
+        // a first test of the pointer itself guards the load
+        let guards = first_if.as_ref().is_some_and(|m| {
+            re(&format!(r"(?<![\w.>]){}\b(?!\s*(?:,|->|\[))", esc(p))).search(slice(body, m[1].unwrap() - 1, first_close), 0).is_some()
+        });
+        if !params.iter().any(|x| x == p) || hs < first_close || guards {
             continue;
         }
         let mut load = cs("M2C_FIELD(");
@@ -211,7 +223,7 @@ fn used_before_set(source: &[char], name: &[char], f: &Func) -> R<Vec<Text>> {
         let var = grp(clean, &hit, 4).unwrap();
         let (lv, back) = (strip(grp(clean, &hit, 2).unwrap()), strip(grp(clean, &hit, 5).unwrap()));
         let rhs_clean = grp(clean, &hit, 3).unwrap();
-        if squash(lv) != squash(back) || word_count(rhs_clean, var) == 0 {
+        if squash(lv) != squash(back) || word_count(rhs_clean, var) == 0 || !own_local(f, var) {
             continue;
         }
         let before = slice(clean, f.opening, hs);
@@ -270,5 +282,18 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, x)| tuple(&[s(&cs(f)), s(x)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod audit14_tests {
+    use super::*;
+
+    #[test]
+    fn a_global_store_is_not_a_value_used_before_set() {
+        let src = "extern u8 D;\nvoid f(void) {\n    u8 v;\n\n    v = D - 1;\n    D = v;\n    g(v);\n}\n";
+        assert!(variants(&cs(src), &cs("f")).unwrap().iter().all(|(k, _)| k != USED_BEFORE_SET));
+        let guarded = "void f(void *p) {\n    if (p != NULL) {\n        if (M2C_FIELD(M2C_FIELD(p, void **, 4), s32 *, 0) != 0) {\n            g();\n        }\n    }\n}\n";
+        assert!(variants(&cs(guarded), &cs("f")).unwrap().iter().all(|(k, _)| k != EARLY_BASE));
     }
 }
