@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "do_while_stepped_value_to_giv",
+  "description": "A counted `do-while` loop that steps an integer value in lockstep with its counter (`i = 0; v = S; do { ... v ... i++; v += S; } while (i < N);`), rewritten to compute the value from the counter (`((i + 1) * S)`) and drop `v`. On KMC GCC 2.7.2 `-O2`, `loop.c` runs `move_movables` before `strength_reduce`, so hoisting invariants emits their `lui`/`addiu` before the GIV's initial `addiu $reg, $zero, S` instead of after it. Case: a 202-instruction N64 actor collision handler (tarzan func_80241AE4_code_80240008_FCDC8, gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2), 210 -> 0.",
+  "families": [
+    "do_while_stepped_value_to_giv"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<i>@IDENT@)\\s*=\\s*0;[ \\t]*\\n[ \\t]*(?P<v>@IDENT@)\\s*=\\s*(?P<step>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*[uU]?|[1-9][0-9]*[uU]?);[ \\t]*\\n[ \\t]*do\\s*\\{(?P<body>@BODY@)(?P<step_lead>[ \\t]*)(?P=i)(?:\\+\\+|\\s*\\+=\\s*1);[ \\t]*\\n[ \\t]*(?P=v)\\s*\\+=\\s*(?P=step);[ \\t]*\\n[ \\t]*\\}\\s*while\\s*\\(\\s*(?P=i)\\s*<\\s*(?P<n>0[xX]0*[1-9A-Fa-f][0-9A-Fa-f]*[uU]?|[1-9][0-9]*[uU]?)\\s*\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "v",
+            "from": [
+              "i"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "i",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){v}\\b",
+          "replace": "(({i} + 1) * {step})"
+        }
+      ],
+      "must_vanish": [
+        "v"
+      ],
+      "drop_unused": [
+        "v"
+      ],
+      "replace": "{lead}{i} = 0;\n{lead}do {{body}{step_lead}{i}++;\n{lead}} while ({i} < {n});"
+    }
+  ],
+  "children": {
+    "all": "do_while_stepped_value_to_giv"
+  }
+}
