@@ -1,15 +1,122 @@
 {
   "schema": 1,
   "id": "call_hoist_before_base_ptr",
-  "description": "hoist a call (and its arg temp) above an independent `__base_D_...` setup.  When m2c emits: __base_D_800927C8 = D_800927C8; temp_s0 = (arg0 * 4) + __base_D_800927C8; temp = ...; temp_fs0 = func_80017D7C(arg3 - temp); hoisting the call (and its preceding temp assignment) above the base-pointer setup restores the original `jal` position (exact 0-score match on A Bug's Life `func_80017E08`).",
+  "description": "hoist a call (and its arg temp) above an independent `__base_D_...` setup.  When m2c emits: __base_D_800927C8 = D_800927C8; temp_s0 = (arg0 * 4) + __base_D_800927C8; temp = ...; temp_fs0 = func_80017D7C(arg3 - temp); hoisting the call (and its preceding temp assignment) above the base-pointer setup restores the original `jal` position (exact 0-score match on A Bug's Life `func_80017E08`). Only past arithmetic on locals and the address of a symbol (a `D_` name taken without `&` has to be an array: the call could change a pointer), and only where neither pair reads what the other sets.",
   "families": [
     "call_hoist_before_base_ptr"
   ],
   "order": 95,
   "sites": [
     {
-      "match": "(?P<g1>[ \\t]*__base_@IDENT@\\s*=\\s*[^;\\n]+;\\n[ \\t]*@IDENT@\\s*=\\s*[^;\\n]+;\\n)(?=(?:(?!__base_)[^\\n])*\\n(?:(?!__base_)[^\\n])*\\n)(?P<g2>[ \\t]*@IDENT@\\s*=\\s*[^;\\n]+;\\n[ \\t]*@IDENT@\\s*=\\s*@IDENT@\\s*\\([^;\\n]+\\)\\s*;\\n)",
-      "replace": "{g2}{g1}"
+      "match": "(?P<g1>[ \\t]*(?P<b>__base_\\w+) = &D_\\w+;\\n[ \\t]*(?P<t>@IDENT@) = (?P<rhs>(?:(?!->|\\w\\(|\\bD_|\\bg[A-Z])[\\w ()+<>-]|\\* (?=\\d))+);\\n)(?=(?:(?!__base_)[^\\n])*\\n(?:(?!__base_)[^\\n])*\\n)(?P<g2>[ \\t]*(?P<n1>@IDENT@) = [^;\\n]+;\\n[ \\t]*(?P<n2>@IDENT@) = @IDENT@\\s*\\([^;\\n]+\\);\\n)",
+      "replace": "{g2}{g1}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "g2",
+            "word": "{b}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "g2",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{n1}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{n2}"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&\\s*(?:{t}|{b})\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<g1>[ \\t]*(?P<b>__base_\\w+) = (?!D_|g[A-Z])[a-z]\\w*;\\n[ \\t]*(?P<t>@IDENT@) = (?P<rhs>(?:(?!->|\\w\\(|\\bD_|\\bg[A-Z])[\\w ()+<>-]|\\* (?=\\d))+);\\n)(?=(?:(?!__base_)[^\\n])*\\n(?:(?!__base_)[^\\n])*\\n)(?P<g2>[ \\t]*(?P<n1>@IDENT@) = [^;\\n]+;\\n[ \\t]*(?P<n2>@IDENT@) = @IDENT@\\s*\\([^;\\n]+\\);\\n)",
+      "replace": "{g2}{g1}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "g2",
+            "word": "{b}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "g2",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{n1}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{n2}"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&\\s*(?:{t}|{b})\\b"
+          }
+        }
+      ]
+    },
+    {
+      "match": "(?P<g1>[ \\t]*(?P<b>__base_\\w+) = (?P<d>D_\\w+);\\n[ \\t]*(?P<t>@IDENT@) = (?P<rhs>(?:(?!->|\\w\\(|\\bD_|\\bg[A-Z])[\\w ()+<>-]|\\* (?=\\d))+);\\n)(?=(?:(?!__base_)[^\\n])*\\n(?:(?!__base_)[^\\n])*\\n)(?P<g2>[ \\t]*(?P<n1>@IDENT@) = [^;\\n]+;\\n[ \\t]*(?P<n2>@IDENT@) = @IDENT@\\s*\\([^;\\n]+\\);\\n)",
+      "replace": "{g2}{g1}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "g2",
+            "word": "{b}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "g2",
+            "word": "{t}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{n1}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rhs",
+            "word": "{n2}"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&\\s*(?:{t}|{b})\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "d",
+            "type": "[\\w ]+\\[\\w*\\]"
+          }
+        }
+      ]
     }
   ],
   "children": {

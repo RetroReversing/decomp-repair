@@ -3420,3 +3420,198 @@ fn a_prototype_takes_a_float_only_where_every_call_passes_zero() {
     assert!(applied(id, &base.replace("g(p, 0);", "g(p, 0);\n    g(p, x);"), asm).is_empty());
     assert!(applied(id, base, "").is_empty());
 }
+
+/// Rewrites that ran differently from the draft in an interpreter: each still works, and declines on what changed the program.
+#[test]
+fn rewrites_the_interpreter_caught_changing_the_program_are_declined() {
+    let cases: &[(&str, &str, &str, &[(&str, &str)])] = &[
+        (r#"call_hoist_before_base_ptr"#, r#""#, r#"extern s32 D_800[];
+void f(s32 arg0, s32 arg3) {
+    __base_D_800 = D_800;
+    temp_s0 = (arg0 * 4) + __base_D_800;
+    temp_a0 = arg3;
+    temp_f = g(temp_a0);
+    h(temp_s0, temp_f);
+}
+"#, &[(r#"temp_a0 = arg3;"#, r#"temp_a0 = temp_s0;"#), (r#"(arg0 * 4)"#, r#"*arg0"#), (r#"(arg0 * 4)"#, r#"arg0->m"#)]),
+        (r#"float_argument_literal_shares_later_constant_local"#, r#"glabel f
+lui $at, 0x3F80
+mtc1 $at, $f20
+lui $at, 0x41F0
+mtc1 $at, $f20
+"#, r#"void f(s32 x) {
+    f32 c;
+
+    g(x, 1.0f);
+    h(1.0f);
+    c = 30.0f;
+    k(c);
+}
+"#, &[(r#"    g(x, 1.0f);
+"#, r#"    if (x) {
+        g(x, 1.0f);
+    }
+"#), (r#"h(1.0f);"#, r#"c = d;
+    h(1.0f);"#)]),
+        (r#"passed_member_address_read_back_pointer"#, r#""#, r#"typedef struct { u16 id; } Rec;
+void f(s32 k) {
+    Rec rec;
+
+    if (k) {
+        g(&rec.id);
+        h(rec.id);
+    }
+}
+"#, &[(r#"h(rec.id);
+    }
+"#, r#"h(rec.id);
+    }
+    h(rec.id);
+"#)]),
+        (r#"parameter_shifted_in_place_own_local"#, r#""#, r#"void f(s32 arg0, s32 k) {
+    if (k) {
+        arg0 >>= 3;
+        g(arg0);
+    }
+}
+"#, &[(r#"g(arg0);
+    }
+"#, r#"g(arg0);
+    }
+    g(arg0);
+"#)]),
+        (r#"m2c_float_round_arms_written_out"#, r#"glabel f
+trunc.w.s $f0, $f2
+jr $ra
+"#, r#"void f(s16 *arg0, f32 t) {
+    if (t >= 0.0f) {
+        var_f = t + 0.5f;
+    } else {
+        var_f = t - 0.5f;
+    }
+    temp_a = 1;
+    *arg0 = (s16) (s32) var_f;
+}
+"#, &[(r#"var_f = t - 0.5f;"#, r#"var_f = u - 0.5f;"#), (r#"if (t >= 0.0f)"#, r#"if (temp_a >= 0.0f)"#)]),
+        (r#"m2c_later_for_counter_takes_earlier_name"#, r#""#, r#"void f(s32 n) {
+    s32 i;
+    s32 var_a2;
+
+    for (i = 0; i < n; i++) {
+        g(i);
+    }
+    for (var_a2 = 0; var_a2 < n; var_a2++) {
+        k = var_a2;
+        h(var_a2);
+    }
+}
+"#, &[(r#"g(i);
+    }
+"#, r#"g(i);
+"#), (r#"    for (i = 0;"#, r#"    for (j = 0; j < 2; j++) {
+    }
+    for (i = 0;"#)]),
+        (r#"running_max_block_local"#, r#"glabel f
+bnel $v0, $zero, .L1
+sb $a0, 0($a1)
+"#, r#"void f(s32 c) {
+    u8 t;
+
+    t = h();
+    if (t < c) t = c;
+    g(t);
+}
+"#, &[(r#"u8 t;"#, r#"f32 t;"#), (r#"u8 t;"#, r#"s32 t;"#)]),
+        (r#"halfword_pair_or_into_local"#, r#""#, r#"void f(s32 *p, s32 a) {
+    s32 fill;
+
+    fill = a;
+    p[0] = 1;
+    p[1] = (fill << 16) | fill;
+}
+"#, &[(r#"s32 fill;"#, r#"u16 fill;"#), (r#"p[0] = 1;"#, r#"p[0] = fill;"#)]),
+        (r#"shifted_copy_narrow_argument"#, r#"glabel f
+sra $a0, $s0, 16
+jr $ra
+"#, r#"void f(void) {
+    s32 h;
+    s32 b;
+
+    b = i();
+    h = b << 16;
+    do {
+        g(h >> 16);
+    } while (k());
+}
+"#, &[(r#"g(h >> 16);"#, r#"g(h >> 16);
+        h = j() << 16;"#)]),
+        (r#"m2c_float_parameter_passed_on_as_word"#, r#"glabel f
+lw $s3, 0x38($sp)
+jal g
+move $a2, $s3
+"#, r#"void g(f32 *, s32, f32, s32);
+void f(f32 *a, s32 b, s32 c, s32 d, f32 arg4) {
+    g(a, b, arg4, 0);
+}
+"#, &[(r#"g(a, b, arg4, 0);"#, r#"g(a, b, arg4, 0);
+    k(arg4);"#)]),
+        (r#"index_local_address_before_fixup"#, r#""#, r#"void f(s32 a) {
+    s32 temp_v0;
+
+    temp_v0 = h();
+    if (a < 0) {
+        a = 1;
+    }
+    g(D_800 + (temp_v0 * 8), a);
+}
+"#, &[(r#"g(D_800 + (temp_v0 * 8), a);"#, r#"g(D_800 + (temp_v0 * 8), a);
+    k(temp_v0);"#), (r#"a = 1;"#, r#"a = temp_v0;"#)]),
+        (r#"record_first_halfword_plain_read_before_global_stores"#, r#"glabel f
+lh $v0, 0($a0)
+sw $v0, %lo(G)($at)
+"#, r#"typedef struct { s16 a; s16 b; } Rec;
+void f(Rec *p) {
+    Rec *r;
+    s16 x;
+
+    r = p;
+    x = r->a;
+    G = r->b;
+    g(x);
+}
+"#, &[(r#"s16 a; s16 b;"#, r#"s16 b; s16 a;"#)]),
+        (r#"m2c_word_local_float_bits_in_arms"#, r#"glabel f
+lui $at, (0x43E10000 >> 16)
+mtc1 $at, $f4
+swc1 $f4, 0x30($sp)
+"#, r#"void f(s32 k) {
+    M2C_UNK32 sp30;
+
+    sp30 = 0x43E10000;
+    D_800->fn(sp30);
+}
+"#, &[(r#"D_800->fn(sp30);"#, r#"g(sp30);"#)]),
+    ];
+    for (id, asm, source, changes) in cases {
+        assert!(!applied(id, source, asm).is_empty(), "{id}");
+        for (old, new) in *changes {
+            assert!(source.contains(old), "{id}: {old}");
+            assert!(applied(id, &source.replacen(old, new, 1), asm).is_empty(), "{id}: {new}");
+        }
+    }
+}
+
+/// A call is moved above a `D_` name's read only where the name is an array, whose address no call changes.
+#[test]
+fn a_call_is_hoisted_above_an_array_address_and_not_above_a_pointer() {
+    let source = |global: &str| format!("extern {global};\nvoid f(s32 arg0, s32 arg3) {{\n    __base_D_800 = D_800;\n    temp_s0 = (arg0 * 4) + __base_D_800;\n    temp_a0 = arg3;\n    temp_f = g(temp_a0);\n    h(temp_s0, temp_f);\n}}\n");
+    assert!(!applied("call_hoist_before_base_ptr", &source("s32 D_800[]"), "").is_empty());
+    assert!(applied("call_hoist_before_base_ptr", &source("s32 *D_800"), "").is_empty());
+}
+
+/// A walked table is read at the walked pointer's element type.
+#[test]
+fn a_walked_table_is_indexed_at_the_pointer_element_type() {
+    let source = "void f(void) {\n    s32 i;\n    s32 **p;\n    s32 *t;\n\n    i = 0;\n    if (N > 0) {\n        p = &D_800;\nloop_1:\n        t = *p;\n        g(t);\n        i += 1;\n        p += 1;\n        if (i >= N) {\n            goto end_1;\n        }\n        goto loop_1;\n    }\nend_1:\n    k();\n}\n";
+    assert!(applied("goto_table_walk_index_for", source, "").iter().any(|c| c.1.contains("((s32 * *) &D_800)[i]")));
+}

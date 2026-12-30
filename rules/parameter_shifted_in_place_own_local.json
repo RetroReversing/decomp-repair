@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "parameter_shifted_in_place_own_local",
-  "description": "A parameter shifted in place outside any loop, `word >>= 0x18;`, and read as the shifted value from there on, gets a local of its own: `word_shifted = word >> 0x18;`. In place, the parameter is moved out of its argument register first; with its own local it stays there (SN GCC 2.8.1, a pixel packer copied from its matched sibling, 125 -> 0).",
+  "description": "A parameter shifted in place outside any loop, `word >>= 0x18;`, and read as the shifted value from there on, gets a local of its own: `word_shifted = word >> 0x18;`. In place, the parameter is moved out of its argument register first; with its own local it stays there (SN GCC 2.8.1, a pixel packer copied from its matched sibling, 125 -> 0). Only where every later read of the parameter is in the shift's block or deeper.",
   "families": [
     "parameter_shifted_in_place_own_local"
   ],
@@ -11,7 +11,7 @@
   "order": 128,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM0@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM0@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?![\\s\\S]*?\\n(?!(?P=lead)|\\n)[\\s\\S]*?(?<![\\w.>])(?P=p)\\b)",
       "where": [
         {
           "inside_loop": false
@@ -35,7 +35,7 @@
       "replace": "{lead}{p}_shifted = {p} {op} {k};"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM1@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM1@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?![\\s\\S]*?\\n(?!(?P=lead)|\\n)[\\s\\S]*?(?<![\\w.>])(?P=p)\\b)",
       "where": [
         {
           "inside_loop": false
@@ -59,7 +59,7 @@
       "replace": "{lead}{p}_shifted = {p} {op} {k};"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM2@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM2@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?![\\s\\S]*?\\n(?!(?P=lead)|\\n)[\\s\\S]*?(?<![\\w.>])(?P=p)\\b)",
       "where": [
         {
           "inside_loop": false
@@ -83,7 +83,7 @@
       "replace": "{lead}{p}_shifted = {p} {op} {k};"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM3@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@PARAM3@)[ \\t]*(?P<op>>>|<<)=[ \\t]*(?P<k>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;(?![\\s\\S]*?\\n(?!(?P=lead)|\\n)[\\s\\S]*?(?<![\\w.>])(?P=p)\\b)",
       "where": [
         {
           "inside_loop": false

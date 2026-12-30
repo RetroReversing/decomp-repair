@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "halfword_pair_or_into_local",
-  "description": "A word local holding a halfword that is used once, duplicated into both halves (`u32 fill = ..; .. (fill << 16) | fill`), written as the doubling done on the local itself (`fill |= fill << 16;`). Written inside the packet the compiler delays the whole computation to its store; done on the local it is computed with the value, ahead of the display-list cursor's work. Case: a Nintendo 64 fill-rectangle display-list builder (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, 82 instructions): 2755 -> 570.",
+  "description": "A word local holding a halfword that is used once, duplicated into both halves (`u32 fill = ..; .. (fill << 16) | fill`), written as the doubling done on the local itself (`fill |= fill << 16;`). Written inside the packet the compiler delays the whole computation to its store; done on the local it is computed with the value, ahead of the display-list cursor's work. Case: a Nintendo 64 fill-rectangle display-list builder (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp64, 82 instructions): 2755 -> 570. Only on a 32-bit local: a halfword would lose the copy.",
   "families": [
     "halfword_pair_or_into_local"
   ],
@@ -22,6 +22,12 @@
           "group_lacks": {
             "group": "mid",
             "word": "{x}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "u32|s32|int|unsigned int"
           }
         }
       ],
