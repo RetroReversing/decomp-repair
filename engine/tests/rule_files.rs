@@ -3131,8 +3131,9 @@ fn same_at_reads_refuses_a_value_that_could_change_before_it_is_read() {
     assert!(kids(&chain("")).iter().any(|c| c.contains("x = ")), "{:?}", kids(&chain("")));
     assert!(kids(&chain("    a = 0.0f;")).iter().all(|c| c.contains("temp_f0 = ")), "{:?}", kids(&chain("    a = 0.0f;")));
     // a call beside the last read may run before it; a frame word may be read through its neighbour's address
-    assert!(!takes("p[0]", "    y = temp_f0 + g();\n    temp_f0 = a;"));
-    assert!(takes("a * 2.0f", "    y = temp_f0 + g();\n    temp_f0 = a;"));
+    let beside = |value: &str| body("", value, "").replace("    x = temp_f0;\n    p[1] = x;\n", "    y = temp_f0 + g();\n");
+    assert!(only_child(&rule, &beside("p[0]"), "").is_none());
+    assert!(only_child(&rule, &beside("a * 2.0f"), "").is_some());
     let framed = |between: &str| body("    f32 sp24;\n    f32 sp20;", "a * 2.0f", between).replace("temp_f0 =", "sp24 =").replace("= temp_f0", "= sp24");
     let slot = with_sites(r#"{"match": "^[ \\t]*(?P<t>sp24) = (?P<e>[^;=\\n]+);[ \\t]*\\n", "replace": "", "where": [{"same_at_reads": {"local": "t", "value": "e"}}], "inline_reads": {"local": "t", "value": "e"}}"#);
     assert!(only_child(&slot, &framed(""), "").is_some());
