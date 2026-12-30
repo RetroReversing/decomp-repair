@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "biased_countdown_predec_while",
-  "description": "A rotated count-down whose counter starts one low without an enclosing guard, `v = E - 1; do { ...; v -= 1; [tail;] } while (v != -1);`, written as `v = E; while (--v != -1) { ... [tail;] }`. KMC GCC 2.7.2 -O2 emits no entry guard for the do-while form and can swap the counter and pointer saved registers; the pre-decrement while form emits the `addiu $s0, $s0, -1; beq $s0, -1, exit` guard and keeps -1 in a saved register for the latch. Cases: a 44-instruction N64 loop (260 -> 0) and a 52-instruction Tarzan N64 loop with trailing `a0 += 0x20;` (335 -> 0), both KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2. The guarded forms are the same loop as m2c leaves it: `v = E - 1; if (E != 0) { do { ... v -= 1; ... } while (v != -1); }` on a word parameter or local becomes `while (--E != -1)`, and a count tested against its wrap through a masked word (`t = n - 1; n = t; s = t & 0xFFFF; if (s != 0xFFFF) { do { .. } while (s != 0xFFFF); }`, or 0xFF) becomes `while (--n != 0xFFFF)` with `n` a u16 (or u8). The pre-decrement form also gives the 8-byte leaf frame a search had faked with `u8 __repair_frame[8]`, so that pad goes in the same child. Case: a 58-instruction N64 record reader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 35 -> 0.",
+  "description": "A rotated count-down whose counter starts one low without an enclosing guard, `v = E - 1; do { ...; v -= 1; [tail;] } while (v != -1);`, written as `v = E; while (--v != -1) { ... [tail;] }`. KMC GCC 2.7.2 -O2 emits no entry guard for the do-while form and can swap the counter and pointer saved registers; the pre-decrement while form emits the `addiu $s0, $s0, -1; beq $s0, -1, exit` guard and keeps -1 in a saved register for the latch. Cases: a 44-instruction N64 loop (260 -> 0) and a 52-instruction Tarzan N64 loop with trailing `a0 += 0x20;` (335 -> 0), both KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2. The guarded forms are the same loop as m2c leaves it: `v = E - 1; if (E != 0) { do { ... v -= 1; ... } while (v != -1); }` on a word parameter or local becomes `while (--E != -1)`, and a count tested against its wrap through a masked word (`t = n - 1; n = t; s = t & 0xFFFF; if (s != 0xFFFF) { do { .. } while (s != 0xFFFF); }`, or 0xFF) becomes `while (--n != 0xFFFF)` with `n` a u16 (or u8). The pre-decrement form also gives the 8-byte leaf frame a search had faked with `u8 __repair_frame[8]`, so that pad goes in the same child. Case: a 58-instruction N64 record reader (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2): 35 -> 0. Also handles m2c's goto form when the exit return matches the trailing return (`v = E - 1; [gap] if (v != -1) { lbl: ... v -= 1; if (v == -1) { return R; } goto lbl; } return R;`): tarzan `func_801E3D08` (137 insns, KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 3330 -> 0.",
   "families": [
     "biased_countdown_predec_while"
   ],
@@ -127,6 +127,18 @@
       "match": "^[ \\t]*u8 __repair_frame\\[8\\];\\n",
       "companion": true,
       "replace": ""
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<e>[^;{}\\n]+?)\\s*-\\s*1\\s*;\\n(?P<gap>(?:(?![^\\n;]*\\b(?P=v)\\b)[^\\n{};]*;\\n)?(?:(?![^\\n;]*\\b(?P=v)\\b)[^\\n{};]*;\\n)?(?:(?![^\\n;]*\\b(?P=v)\\b)[^\\n{};]*;\\n)?(?:(?![^\\n;]*\\b(?P=v)\\b)[^\\n{};]*;\\n)?)[ \\t]*if\\s*\\(\\s*(?P=v)\\s*!=\\s*-1\\s*\\)\\s*\\{\\n(?P<lbl>@IDENT@):\\n(?P<b>(?:(?!\\b(?:continue|(?P=v))\\b)[\\s\\S])*?)[ \\t]*(?P=v)\\s*(?:-=\\s*1|--)\\s*;\\n(?P<tail>(?:(?!\\b(?:continue|(?P=v))\\b)[^{}])*?)[ \\t]*if\\s*\\(\\s*(?P=v)\\s*==\\s*-1\\s*\\)\\s*\\{\\s*return\\s+(?P<ret>[^;{}]+?)\\s*;\\s*\\}\\n[ \\t]*goto\\s+(?P=lbl)\\s*;\\n[ \\t]*\\}(?!\\s*else\\b)(?=[ \\t]*\\n[ \\t]*return\\s+(?P=ret)\\s*;)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {e:strip};\n{gap}{lead}while (--{v} != -1) {\n{b}{tail}{lead}}"
     }
   ],
   "children": {

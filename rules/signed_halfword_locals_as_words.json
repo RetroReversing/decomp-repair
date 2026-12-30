@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "signed_halfword_locals_as_words",
+  "description": "m2c's signed halfword locals, `s16 temp_t2;`, declared `s32`, all in one child (and one per site when there are several). m2c types a local by the member it was first loaded from; one that then counts down or is used in arithmetic is a word in the source, and as an `s16` GCC emits `lhu; sll 16; sra 16` or re-extends at uses where the target has `lh` directly. Counterpart to `halfword_locals_as_words` (which handles `u16`). Case: tarzan `func_801E3D08` (137 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 2792 -> 1770 (-1022); single-site children 2792 (`temp_s2`), 2265 (`temp_t2`), 2297 (`temp_v0_3`); leave-one-out from 0 is 820 (`count2`) and 130 (`numCyls`).",
+  "families": [
+    "signed_halfword_locals_as_words",
+    "signed_halfword_locals_as_words_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "lh"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]+)(?:s16|short) (?P<v>(?:temp|var)_\\w+);",
+      "replace": "{lead}s32 {v};"
+    }
+  ],
+  "children": {
+    "all": "signed_halfword_locals_as_words",
+    "each": {
+      "family": "signed_halfword_locals_as_words_one",
+      "when_sites_over": 1,
+      "max": 6
+    }
+  }
+}
