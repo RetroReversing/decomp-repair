@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "guard_call_result_in_later_local",
-  "description": "The result of an early guard call, `if (f(..) == 0) { return ..; }`, held in a word local that the function only assigns later as the negation of a sum just made, `x = f(..); if (x == 0) {..} .. s = a + b; x = -s;`. A second assignment stops GCC 2.7.2 tying the sum's register to the local's: the target keeps the sum in one register and negates it into the saved one. Only where nothing names the local between, its address is never taken, the call is the function's only call of that name, no `goto`, `break` or `continue` stands between, no function declared above returns a float or a 64-bit value (the result would be cut before the test), and the target negates a temporary into a saved register. Case: an N64 sprite pulse drawer (SN GCC 2.7.2 -O2), 520 -> 0.",
+  "description": "The result of an early guard call, `if (f(..) == 0) { return ..; }`, held in a word local that the function only assigns later as the negation of a sum just made, `x = f(..); if (x == 0) {..} .. s = a + b; x = -s;`. A second assignment stops GCC 2.7.2 tying the sum's register to the local's: the target keeps the sum in one register and negates it into the saved one. Only where nothing names the local between, its address is never taken, the call is the function's only call of that name, no `goto`, `break` or `continue` stands between, no function declared above returns a float or a 64-bit value (the result would be cut before the test), and the target negates a temporary into a saved register. Also a local first assigned later from a call whose result is then offset, `x = h(..); y = x + K;`, where the target copies that result out of `$v0`: used at both ends, `x` lives in more than one block, so it is allocated after the block's own values instead of being tied to `$v0`; `y` likewise takes an earlier `p->m = g(..);` to an integer member (`y = g(..); p->m = y;`), both in one child (a wave grid, SN GCC 2.7.2 -O2: 405 -> 40 with the guard alone, 0 with both). Case: an N64 sprite pulse drawer (SN GCC 2.7.2 -O2), 520 -> 0.",
   "families": [
     "guard_call_result_in_later_local"
   ],
@@ -85,6 +85,143 @@
         }
       ],
       "replace": "{lead}{x} = {call};\n{lead}if ({x} == 0) {{arm}}{mid}{last}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<call>(?P<f>@IDENT@)\\([^;{}\\n]*\\)) == 0\\) \\{(?P<arm>[^{}]*\\breturn\\b[^;{}]*;\\s*)\\}(?=(?P<mid>[\\s\\S]*?\\n)[ \\t]*(?P<x>@IDENT@) = @IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@) = (?P=x) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "x",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{x}"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){x}\\b(?![ \\t]*;)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&[ \\t]*{x}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:move|addu) \\$[at]\\d, \\$v0(?:, \\$zero)?$"
+        },
+        {
+          "group_lacks": {
+            "group": "arm",
+            "word": "{x}"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){f}\\("
+          }
+        }
+      ],
+      "replace": "{lead}{x} = {call};\n{lead}if ({x} == 0) {{arm}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)->(?P<m>@IDENT@) = (?P<call>(?P<f>@IDENT@)\\([^;{}\\n]*\\));(?=(?P<mid>[\\s\\S]*?\\n)[ \\t]*(?P<x>@IDENT@) = @IDENT@\\([^;{}\\n]*\\);[ \\t]*\\n[ \\t]*(?P<y>@IDENT@) = (?P=x) \\+ (?P<k>0x[0-9A-Fa-f]+|\\d+);)",
+      "where": [
+        {
+          "declared_as": {
+            "group": "y",
+            "type": "(?:s32|u32|int)"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "{y}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "call",
+            "word": "{y}"
+          }
+        },
+        {
+          "inside_loop": false
+        },
+        {
+          "body_before": {
+            "lacks": "(?<![\\w.>]){y}\\b(?![ \\t]*;)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&[ \\t]*{y}\\b"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "x",
+            "from": [
+              "y"
+            ]
+          }
+        },
+        {
+          "asm_matches": "^(?:move|addu) \\$[at]\\d, \\$v0(?:, \\$zero)?$"
+        },
+        {
+          "group_lacks": {
+            "group": "p",
+            "word": "{y}"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.>]){f}\\("
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "p",
+            "member": "m",
+            "type": "(?:s32|u32|int)"
+          }
+        }
+      ],
+      "replace": "{lead}{y} = {call};\n{lead}{p}->{m} = {y};"
     }
   ],
   "children": {
