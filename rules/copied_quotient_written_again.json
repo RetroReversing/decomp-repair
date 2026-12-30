@@ -8,7 +8,7 @@
     "mips"
   ],
   "order": 99,
-  "description": "`g = b * 3 / 4; r = g;` as `g = b * 3 / 4; r = b * 3 / 4;`: the source wrote the quotient twice. GCC 2.x expands each division with a dividend register of its own before cse merges the results, so the target keeps the dividend apart (`bgez $v0; move $v1,$v0; addiu $v1,$v0,3; sra`) where the copy divides in place. No child in a file that declares anything volatile. Both locals are declared s32/int, the expression has no call, store, dereference, member or subscript and does not use the first local, so the value is the same. Taken only where the target shifts arithmetically. Case: a grid drawer of an N64 game (SN GCC 2.7.2 -O2), 310 -> 0.",
+  "description": "`g = b * 3 / 4; r = g;` as `g = b * 3 / 4; r = b * 3 / 4;`: the source wrote the quotient twice. GCC 2.x expands each division with a dividend register of its own before cse merges the results, so the target keeps the dividend apart (`bgez $v0; move $v1,$v0; addiu $v1,$v0,3; sra`) where the copy divides in place. No child where anything is volatile: a declaration above the function, a parameter, or a local declared before the site (it would be read twice). Both locals are declared s32/int, the expression has no call, store, dereference, member or subscript and does not use the first local, so the value is the same. Taken only where the target shifts arithmetically. Case: a grid drawer of an N64 game (SN GCC 2.7.2 -O2), 310 -> 0.",
   "gate": [
     {
       "asm_has": [
@@ -43,6 +43,11 @@
             "group": "e",
             "word": "{a}"
           }
+        },
+        {
+          "body_before": {
+            "lacks": "\\bvolatile\\b"
+          }
         }
       ],
       "replace": "{head}{a} = {e};{mid}{b} = {e};"
@@ -53,6 +58,13 @@
       "present": true,
       "required": true,
       "replace": "{x}"
+    },
+    {
+      "in": "signature",
+      "match": "(?P<s>(?<=\\()(?![^{;]*\\bvolatile\\b)[^()]+)",
+      "present": true,
+      "required": true,
+      "replace": "{s}"
     }
   ],
   "children": {
