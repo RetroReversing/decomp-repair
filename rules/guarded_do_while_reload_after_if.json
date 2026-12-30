@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "guarded_do_while_reload_after_if",
+  "description": "m2c's guarded sentinel `do-while` that reloads the tested element inside the `if` after the loop (`v = *p; if (v == K) { do { ... } while (*p == K); v = *p; }`, also `!=` and `p->field`), with the trailing reload moved just below the guard's closing brace (`v = *p; if (v == K) { do { ... } while (*p == K); } v = *p;`). Without an `else`, `break`, `return`, or `goto` in the loop body, both paths still leave `v` equal to `*p` (the fallthrough path kept `v == *p` from the pre-guard load). Under KMC GCC 2.7.2 `-O2`, leaving `v = *p;` inside the `if` reuses the loop test's `$v0` load with a `move $v1, $v0` and `nop` delay slot (300); placing it after the closing brace emits `addiu $v0, $zero, -1` in the `beq` delay slot and reloads `lw $v1, ($a1)` at the merge point (0). Case: N64 Tarzan `func_80164694_code_80164694` (17 instructions, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): raw m2c draft 830 -> 300 (`exit_run_outline`) -> 0 (this rule), or 830 -> 380 (this rule alone) -> 0 (`exit_run_outline`).",
+  "families": [
+    "guarded_do_while_reload_after_if"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 170,
+  "gate": [
+    {
+      "asm_has": [
+        "beq",
+        "bne"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<v>@IDENT@)\\s*=\\s*(?P<expr>(?:\\*\\s*(?:\\([^)]+\\)\\s*)?@IDENT@|@IDENT@\\s*->\\s*@IDENT@))\\s*;\\s*\\n[ \\t]*if\\s*\\(\\s*(?P=v)\\s*(?P<op>==|!=)\\s*(?P<k>-?(?:0x[0-9A-Fa-f]+|\\d+)[UuLl]*)\\s*\\)\\s*\\{\\s*\\n(?P<inner>[ \\t]*)do\\s*(?P<ob>\\{)(?P<body>@BODY@)\\}\\s*while\\s*\\(\\s*(?P=expr)\\s*(?P=op)\\s*(?P=k)\\s*\\)\\s*;\\s*\\n[ \\t]*(?P=v)\\s*=\\s*(?P=expr)\\s*;\\s*\\n[ \\t]*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        }
+      ],
+      "replace": "{lead}{v} = {expr};\n{lead}if ({v} {op} {k}) {ob}\n{inner}do {ob}{body}} while ({expr} {op} {k});\n{lead}}\n{lead}{v} = {expr};"
+    }
+  ],
+  "children": {
+    "all": "guarded_do_while_reload_after_if"
+  }
+}
