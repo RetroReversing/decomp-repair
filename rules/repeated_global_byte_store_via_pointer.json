@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "repeated_global_byte_store_via_pointer",
+  "families": [
+    "repeated_global_byte_store_via_pointer"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "description": "Two stores of the same integer constant to the same global separated by 1 to 3 function calls, wrapped in a block with a local pointer to the global (`__typeof__(G) *_rp = &G; *_rp = K; ... *_rp = K;`) so GCC 2.7.2 KMC CSEs the address and constant into saved registers across the calls when the target uses `sb $sN, ($sM)`.",
+  "gate": [
+    {
+      "asm_has": [
+        "sb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<global>@IDENT@)\\s*=\\s*(?P<val>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*;[ \\t]*\\n(?P<mid>[ \\t]*@IDENT@\\s*\\([^;{}]*\\)\\s*;[ \\t]*\\n)[ \\t]*(?P=global)\\s*=\\s*(?P=val)\\s*;",
+      "where": [
+        {
+          "asm_matches": "sb\\s+\\$s[0-7],\\s*(?:0x0|0)?\\(\\$s[0-7]\\)"
+        }
+      ],
+      "replace": "{lead}{{\n{lead}    __typeof__({global}) *_rp = &{global};\n{lead}    *_rp = {val};\n{lead}    {mid:strip}\n{lead}    *_rp = {val};\n{lead}}}"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<global>@IDENT@)\\s*=\\s*(?P<val>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*;[ \\t]*\\n(?P<mid>[ \\t]*@IDENT@\\s*\\([^;{}]*\\)\\s*;[ \\t]*\\n[ \\t]*@IDENT@\\s*\\([^;{}]*\\)\\s*;[ \\t]*\\n)[ \\t]*(?P=global)\\s*=\\s*(?P=val)\\s*;",
+      "where": [
+        {
+          "asm_matches": "sb\\s+\\$s[0-7],\\s*(?:0x0|0)?\\(\\$s[0-7]\\)"
+        }
+      ],
+      "replace": "{lead}{{\n{lead}    __typeof__({global}) *_rp = &{global};\n{lead}    *_rp = {val};\n{lead}    {mid:strip}\n{lead}    *_rp = {val};\n{lead}}}"
+    },
+    {
+      "match": "(?P<lead>[ \\t]*)(?P<global>@IDENT@)\\s*=\\s*(?P<val>-?(?:0x[0-9A-Fa-f]+|[0-9]+))\\s*;[ \\t]*\\n(?P<mid>[ \\t]*@IDENT@\\s*\\([^;{}]*\\)\\s*;[ \\t]*\\n[ \\t]*@IDENT@\\s*\\([^;{}]*\\)\\s*;[ \\t]*\\n[ \\t]*@IDENT@\\s*\\([^;{}]*\\)\\s*;[ \\t]*\\n)[ \\t]*(?P=global)\\s*=\\s*(?P=val)\\s*;",
+      "where": [
+        {
+          "asm_matches": "sb\\s+\\$s[0-7],\\s*(?:0x0|0)?\\(\\$s[0-7]\\)"
+        }
+      ],
+      "replace": "{lead}{{\n{lead}    __typeof__({global}) *_rp = &{global};\n{lead}    *_rp = {val};\n{lead}    {mid:strip}\n{lead}    *_rp = {val};\n{lead}}}"
+    }
+  ],
+  "children": {
+    "all": "repeated_global_byte_store_via_pointer"
+  }
+}
