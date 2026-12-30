@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "call_missing_global_address_a0_argument",
-  "description": "A zero-argument call (`f();`, declared `T f(void);` or `T f();`) where the MIPS target loads a global symbol's address into `$a0` right around the `jal f` (`lui $a0, %hi(SYM); jal f; addiu $a0, $a0, %lo(SYM)` or with `addiu` before `jal`), proving the caller passes `&SYM` as the first argument even if the callee's matched C or guessed signature omitted it. Updates the prototype (`f(void)` / `f()` -> `f(void *)`), passes `&SYM` at the call (`f(&SYM)`), and prepends `extern s32 SYM;` when `SYM` is not already declared. Case: N64 Tarzan `func_80165DDC_code_80165DDC` (43 instructions, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), where `fadeOutDialogScene` ignores `$a0` in its own assembly and matched C (`void fadeOutDialogScene(void)`), so m2c dropped `&animSceneEntry`: 300 -> 0.",
+  "description": "A zero-argument call (`f();`, declared `T f(void);` or `T f();`) where the MIPS target loads a global symbol's address into `$a0` right around the `jal f` (`lui $a0, %hi(SYM); jal f; addiu $a0, $a0, %lo(SYM)` or with `addiu` before `jal`, allowing up to 2 intervening instructions between `lui` and `addiu` and up to 6 between `addiu` and `jal` with no branch, call, label, or `$a0` write), proving the caller passes `&SYM` as the first argument even if the callee's matched C or guessed signature omitted it. Updates the prototype (`f(void)` / `f()` -> `f(void *)`), passes `&SYM` at the call (`f(&SYM)`), and prepends `extern s32 SYM;` when `SYM` is not already declared. Cases: N64 Tarzan `func_80165DDC_code_80165DDC` (43 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 300 -> 0; `func_80164298_code_80164298` (33 insns, 3 scheduled insns between `addiu $a0` and `jal`): 320 -> 120 (then `m2c_exit_join_store`: 120 -> 0).",
   "families": [
     "call_missing_global_address_a0_argument"
   ],
@@ -22,7 +22,7 @@
       "required": true,
       "where": [
         {
-          "asm_matches": "^lui \\$a0, %hi\\((?P<sym>\\w+)\\)\\n(?:jal {f}\\naddiu \\$a0, \\$a0, %lo\\((?P=sym)\\)|addiu \\$a0, \\$a0, %lo\\((?P=sym)\\)\\njal {f})$"
+          "asm_matches": "^lui \\$a0, %hi\\((?P<sym>\\w+)\\)\\n(?:jal {f}\\naddiu \\$a0, \\$a0, %lo\\((?P=sym)\\)|(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?addiu \\$a0, \\$a0, %lo\\((?P=sym)\\)\\n(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?jal {f})$"
         }
       ],
       "replace": "{f}(&{asm:sym})"
@@ -33,7 +33,7 @@
       "companion": true,
       "where": [
         {
-          "asm_matches": "^lui \\$a0, %hi\\((?P<sym>\\w+)\\)\\n(?:jal {f}\\naddiu \\$a0, \\$a0, %lo\\((?P=sym)\\)|addiu \\$a0, \\$a0, %lo\\((?P=sym)\\)\\njal {f})$"
+          "asm_matches": "^lui \\$a0, %hi\\((?P<sym>\\w+)\\)\\n(?:jal {f}\\naddiu \\$a0, \\$a0, %lo\\((?P=sym)\\)|(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?addiu \\$a0, \\$a0, %lo\\((?P=sym)\\)\\n(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?(?:(?!jalr?\\b|jr?\\b|b\\w*\\b|\\.|\\w+ \\$a0,)[^\\n]*\\n)?jal {f})$"
         }
       ],
       "replace": "{ret}{f}(void *);"
