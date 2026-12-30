@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "cond_subscript_sum_index_local",
+  "description": "Inside an `if` condition (such as a short-circuit `&&` chain), assigns a `var + k` array subscript to an `s32` local right inside the subscript: `arr[(cond_sub_idx = var + k)]`. Under GCC 2.7.2, `pointer_int_sum` distributes `arr + (var + k) * size` into `(arr + k * size) + var * size` and folds `+ k * size` into the symbol offset; putting the assignment before the `if` breaks short-circuiting and scores worse (225 vs 0). Keeping the assignment inside the subscript preserves short-circuit evaluation and stops GCC from folding the `+ k`, emitting the target's `addiu r, r, k` before the shift/multiply. Case: tarzan `func_8015F878_code_8015F878` (149 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), 550 -> 0 (pre-if local was 225).",
+  "families": [
+    "cond_subscript_sum_index_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 98,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>\\bif[ \\t]*\\([^;{}\\n]*?)(?P<base>@PARENS@|@IDENT@)\\[(?P<i>@IDENT@)[ \\t]*\\+[ \\t]*(?P<k>[1-9])\\]",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, (?:0x)?{k}\\n(?:sll \\$\\w+, (?P=r), \\d+|mult \\$\\w+, (?P=r)|mult (?P=r), \\$\\w+)$"
+        }
+      ],
+      "declare": "s32 cond_sub_idx_{k};",
+      "replace": "{pre}{base}[(cond_sub_idx_{k} = {i} + {k})]"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "cond_subscript_sum_index_local",
+      "max": 8
+    }
+  }
+}
