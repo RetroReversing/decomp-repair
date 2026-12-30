@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "negated_product_load_dest",
+  "description": "Splits a negated product whose operand is an indexed load (`dst = -(table[idx] * ptr->field);` or `dst = -(ptr->field * table[idx]);`) into `dst = table[idx]; dst = -(ptr->field * dst);`: loading the table element directly into `dst` pins it in `dst`'s register instead of a scratch temporary, freeing the lower register for `ptr->field` under KMC GCC 2.7.2 -O2. Case: tarzan `func_80240C18_code_80240008_FCDC8` (435 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 184 -> 129 (`each` site 2, fixing 10 register rows).",
+  "families": [
+    "negated_product_load_dest",
+    "negated_product_load_dest_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "gate": [
+    {
+      "asm_has": [
+        "mult"
+      ]
+    },
+    {
+      "asm_has": [
+        "negu",
+        "neg",
+        {
+          "op": [
+            "subu",
+            "sub"
+          ],
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*-\\([ \\t]*(?P<lhs>@IDENT@\\[[^\\]\\n]+\\])[ \\t]*\\*[ \\t]*(?P<rhs>@IDENT@->@IDENT@)[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "lhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = {lhs};\n{lead}{dst} = -({rhs} * {dst});"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<dst>@IDENT@)[ \\t]*=[ \\t]*-\\([ \\t]*(?P<lhs>@IDENT@->@IDENT@)[ \\t]*\\*[ \\t]*(?P<rhs>@IDENT@\\[[^\\]\\n]+\\])[ \\t]*\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "dst",
+            "kind": "integer"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{lead}{dst} = {rhs};\n{lead}{dst} = -({lhs} * {dst});"
+    }
+  ],
+  "children": {
+    "all": "negated_product_load_dest",
+    "each": {
+      "family": "negated_product_load_dest_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
