@@ -295,6 +295,10 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let decl_re = re_m(r"^([ \t]*)((?!(?:return|goto|else|case|default|break|continue)\b)[A-Za-z_][\w \t]*?[ \t*]+)([A-Za-z_]\w*)[ \t]*;[ \t]*\n");
     for hit in re(r"\bif\s*\(").find_all(slice(&clean, opening, end)) {
         let at = opening + hit[0].unwrap();
+        // an `else if`, or the unbraced body of another statement: what follows its arms is not its tail alone
+        if !matches!(rstrip(&clean[..at]).last(), Some('{' | '}' | ';' | ':')) {
+            continue;
+        }
         let Some(parsed) = parse_if(&clean, at) else { continue };
         let Some(tail) = tail_statement(&clean, skip(&clean, parsed.3 + 1)) else { continue };
         let mut found: BTreeMap<Text, Option<Text>> = BTreeMap::new();

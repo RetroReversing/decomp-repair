@@ -70,10 +70,29 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         if arm_end < 0 { continue; }
         let arm_end = arm_end as usize;
         if else_re.match_at(sl(&clean, arm_end + 1, end), 0).is_some() { continue; }
+        // Hoisted, the copy also happens on the path that skipped the arm: nothing may read the local there before
+        // setting it again. The next mention has to assign it, as a statement of the same block (a write under
+        // another test, or past a `}`, is not on every path), and no loop or `goto` back may reach an earlier read.
         let after_re = re(&format!(r"(?<![\w.>]){}\b", st(&escape(&cs(&var)))));
         if let Some(a) = after_re.search(&clean[..end.min(clean.len())], arm_end + 1) {
             if assign.match_at(&clean[a[1].unwrap()..], 0).is_none() { continue; }
+            let passed = &clean[arm_end + 1..a[0].unwrap()];
+            // (leaving blocks is fine: what comes after them runs on every path; entering one is not)
+            let (mut depth, mut lowest) = (0i64, 0i64);
+            for &c in passed {
+                depth += (c == '{') as i64 - (c == '}') as i64;
+                lowest = lowest.min(depth);
+            }
+            let statement = matches!(passed.iter().rev().find(|c| !c.is_whitespace()), None | Some(';' | '{' | '}' | ':'));
+            let jumps = re(r"\b(?:goto|break|continue)\b").search(passed, 0).is_some();
+            if depth != lowest || !statement || jumps { continue; }
         }
+        let again = super::pure_value_chain_inline::repeated(&clean, opening, end.min(clean.len()));
+        let carried = after_re.find_all(sl(&clean, opening, at)).iter().any(|m| {
+            let w = opening + m[0].unwrap();
+            assign.match_at(&clean[opening + m[1].unwrap()..], 0).is_none() && again.iter().any(|&(a, b)| a < w && at < b)
+        });
+        if carried { continue; }
         let copy_start = close + 1 + arm[2].unwrap();
         let copy_end = close + 1 + arm[1].unwrap();
         let r = tail.match_at(&source[copy_end..], 0).unwrap();
@@ -98,5 +117,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(tail: &str) -> usize {
+        let src = format!("void f(s32 a, s32 b) {{\n    s32 v;\n    v = 0;\n    if (a) {{\n        if (b) {{\n            v = 1;\n        }}\n{tail}");
+        variants(&cs(&src), &cs("f")).len()
+    }
+
+    #[test]
+    fn hoists_only_a_copy_the_skipped_path_never_reads() {
+        assert_eq!(kids("        v = 2;\n        g(v);\n    }\n}\n"), 1);
+        assert_eq!(kids("    } else {\n        v = 1;\n    }\n    g(v);\n}\n"), 0);
+        assert_eq!(kids("        if (a > 1) {\n            v = 2;\n        }\n        g(v);\n    }\n}\n"), 0);
     }
 }

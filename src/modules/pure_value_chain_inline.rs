@@ -481,6 +481,31 @@ fn decl_type(t: &str) -> bool {
 
 /// Every chain of `var` that can be written inline, or `None` when the local cannot be touched; with its
 /// declaration statement (start, end).
+/// The stretches of `clean[lo..hi]` that run again: each loop's braces, and from a label to a `goto` below it that
+/// goes back there. A read inside one, textually above an assignment inside it, sees that assignment the next time round.
+pub(crate) fn repeated(clean: &[char], lo: usize, hi: usize) -> Vec<(usize, usize)> {
+    let mut out = vec![];
+    for m in crate::modules::pattern_repairs::finditer(&crate::modules::pattern_repairs::re(r"\bgoto\s+([A-Za-z_]\w*)\s*;"), clean, lo, hi) {
+        let label: String = s(&clean[m[2].unwrap()..m[3].unwrap()]);
+        let at = m[0].unwrap();
+        let labelled = crate::modules::pattern_repairs::re(&format!(r"(?<![\w.>]){label}\s*:(?!:)"));
+        if let Some(l) = labelled.search(&clean[..at], lo) {
+            out.push((l[0].unwrap(), at));
+        }
+    }
+    for i in lo..hi {
+        if clean[i] == '{' && loop_brace(clean, i, lo) {
+            let mut depth = 0i64;
+            let close = (i..hi).find(|&k| {
+                depth += (clean[k] == '{') as i64 - (clean[k] == '}') as i64;
+                depth == 0
+            });
+            out.push((i, close.unwrap_or(hi)));
+        }
+    }
+    out
+}
+
 fn chains(clean: &[char], body: &Body, var: &str) -> Option<(Vec<(Chain, bool)>, (usize, usize))> {
     let v = cs(var);
     let (lo, hi) = (body.lo, body.hi);
@@ -595,6 +620,14 @@ fn chains(clean: &[char], body: &Body, var: &str) -> Option<(Vec<(Chain, bool)>,
                 c.updates.push((p, end, op, operand));
             }
             Kind::Read => list.last_mut()?.reads.push(p),
+        }
+    }
+    // a read above an assignment in code that runs again takes that assignment's value too
+    let again = repeated(clean, lo, hi);
+    for c in &list {
+        let carried = |r: usize| again.iter().any(|&(a, b)| a < r && r < c.def && c.def < b && a < c.def);
+        if list.iter().flat_map(|o| o.reads.iter()).any(|&r| carried(r)) {
+            return None;
         }
     }
     // Every chain must be well formed for any of them to be rewritten: then each read sees the assignment of its own
@@ -1116,4 +1149,11 @@ mod tests {
         let list = "void f(s32 k) {\n    s32 d = X - Y, e = 2;\n    Z = d + e;\n}\n";
         assert!(kids(list).is_empty(), "{:#?}", kids(list));
     }
+    #[test]
+    fn leaves_a_value_a_goto_back_reads_above_its_assignment() {
+        let src = "void f(s32 n) {\n    s32 a;\n    s32 t;\n\n    a = n;\nloop:\n    t = a - 1;\n    a = t;\n    g(a);\n    if (t > 0) {\n        goto loop;\n    }\n}\n";
+        let out = variants(&super::super::cs(src), &super::super::cs("f"));
+        assert!(out.iter().all(|(_, c)| c.iter().collect::<String>().contains("a = t;")), "{out:?}");
+    }
+
 }

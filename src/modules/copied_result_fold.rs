@@ -228,6 +228,17 @@ fn fold(source: &[char], name: &[char], site: usize) -> Option<Text> {
                 continue;
             }
         }
+        // a read above the copy, in code that runs again, takes the copy's value the next time round
+        let again = super::pure_value_chain_inline::repeated(t, lo, hi);
+        let carried = words(t, lo, tn.0, &tw).iter().any(|&w| {
+            let line = body.lines.iter().position(|&(s, e)| s <= w && w <= e).unwrap_or(0);
+            !plain_assign(t, body.lines[line]).is_some_and(|(n, _)| n.0 == w)
+                && declaration(t, body.lines[line]).is_none()
+                && again.iter().any(|&(a, b)| a < w && tn.0 < b)
+        });
+        if carried {
+            continue;
+        }
         seen += 1;
         if seen - 1 != site {
             continue;
@@ -324,4 +335,10 @@ mod tests {
         let src = "s32 f(s32 a) {\n    s32 t;\n    u8 v;\n\n    t = g(a);\n    v = t;\n    h(t);\n    return v;\n}\n";
         assert!(run(src).is_empty());
     }
+    #[test]
+    fn a_read_at_the_head_of_a_goto_loop_keeps_the_copy() {
+        let src = "void f(s32 a) {\n    s32 t;\n    s32 v;\n\n    t = 3;\nloop:\n    g(t);\n    t = h(a);\n    v = t;\n    if (v > 0) {\n        goto loop;\n    }\n}\n";
+        assert!(run(src).is_empty());
+    }
+
 }

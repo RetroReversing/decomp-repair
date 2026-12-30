@@ -115,6 +115,15 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             let tail = &clean[after[1].unwrap()..];
             // an assignment that is an unbraced body may not run: what follows it still reads this value
             if rx(&[&cs(r"\s*=(?!=)")], 0).match_at(tail, 0).is_none() || unbraced_body(&clean, after[0].unwrap()) { continue; }
+            // and the assignment has to be on every path from here: in this block, not under a later test or past a `}`
+            let passed = &clean[last + 1..after[0].unwrap()];
+            let mut depth = 0i64;
+            let level = passed.iter().all(|&c| { depth += (c == '{') as i64 - (c == '}') as i64; depth >= 0 }) && depth == 0;
+            // (with no read of it left after that assignment, which path ran it is all the same)
+            let read_later = use_re.find_all(&clean[..end]).iter().any(|m| {
+                m[0].unwrap() > after[0].unwrap() && rx(&[&cs(r"\s*=(?!=)")], 0).match_at(&clean[m[1].unwrap()..], 0).is_none()
+            });
+            if read_later && (!level || !matches!(passed.iter().rev().find(|c| !c.is_whitespace()), None | Some(';' | '{' | '}'))) { continue; }
         }
         if in_loop(&clean, opening, begin) { continue; }
         let inner = sl(source, stop, last + 1);

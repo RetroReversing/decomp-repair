@@ -81,6 +81,13 @@ fn invariant_base(func: &str) -> Option<String> {
     }
     let ty = parts[0].trim_end_matches('*').trim();
     let off = parts[1];
+    // `p + k` counts bytes only where `p` points at bytes (or nothing) or is an integer: anything wider scales `k`
+    let bytes = ["void *", "u8 *", "s8 *", "s32 ", "u32 "];
+    let declared = |kind: &str| func.match_indices(&format!("{kind}{p}")).any(|(at, m)| word_at(func, at, m.len()));
+    if !bytes.iter().any(|kind| declared(kind)) {
+        return None;
+    }
+    let narrow = matches!(ty, "u8" | "s8");
     let mut depth = 0i32;
     let mut stop = None;
     for (i, ch) in func[start..].char_indices() {
@@ -113,11 +120,12 @@ fn invariant_base(func: &str) -> Option<String> {
     let mut out: Vec<String> = vec![];
     for (i, l) in lines.iter().enumerate() {
         if i == first_blank {
-            out.push(format!("{ind}{ty} *{key};"));
+            out.push(format!("{ind}{} *{key};", if narrow { ty } else { "u8" }));
         }
-        out.push(l.replace(call, &format!("{key}[{off}]")));
+        let read = if narrow { format!("{key}[{off}]") } else { format!("(*({ty} *)({key} + {off}))") };
+        out.push(l.replace(call, &read));
         if i == init {
-            out.push(format!("{ind}{key} = ({ty} *){p} + {k};"));
+            out.push(format!("{ind}{key} = ({} *){p} + {k};", if narrow { ty } else { "u8" }));
         }
     }
     Some(out.join("\n") + if func.ends_with('\n') { "\n" } else { "" })
@@ -373,4 +381,12 @@ loop_1:
         use crate::registry::{self, Context};
         assert!(!registry::run("m2c_exit_join_store", &Context::new(SOURCE, "f")).unwrap().is_empty());
     }
+    #[test]
+    fn a_wider_read_through_the_sum_keeps_its_byte_offset() {
+        let wide = SOURCE.replace("M2C_FIELD((arg1 + 8), u8 *, 1)", "M2C_FIELD((arg1 + 8), s32 *, 4)");
+        assert!(run(&wide)[0].contains("== (*(s32 *)(key + 4));"));
+        let typed = SOURCE.replace("void *arg1", "s32 *arg1");
+        assert!(run(&typed).iter().all(|c| !c.contains("key")));
+    }
+
 }

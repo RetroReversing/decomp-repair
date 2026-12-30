@@ -22,6 +22,10 @@ fn block_close(clean: &[char], position: usize, end: usize) -> usize {
     end
 }
 
+fn st(t: &[char]) -> String {
+    t.iter().collect()
+}
+
 fn assigned(word: &str, text: &[char]) -> bool {
     re(&format!(r"(?<![\w.>]){word}(?:\s*\.\s*{IDENT})?(?:\s*\[[^\]]*\])?\s*(?:=(?!=)|[-+*/|&^]=|<<=|>>=|\+\+|--)|(?:\+\+|--|(?<![\w)\]\s&])\s*&(?!&)|\(\s*&(?!&)|,\s*&(?!&))\s*{word}\b")).search(text, 0).is_some()
 }
@@ -73,8 +77,24 @@ fn one(source: &[char], name: &[char]) -> Option<Text> {
         if mentions.is_empty() || mentions.iter().any(|&(s, _)| !(fe <= s && s < stop)) { continue; }
         let (vs, ve) = span(found, gv);
         let mut written: Text = strip(slice(source, vs, ve)).to_vec();
+        // the local's type takes part in every comparison and shift; an operand of the other signedness would not give it
+        let kind = st(&clean[ds..de]);
+        let signed = !kind.trim_start().starts_with("u32");
+        let other = words.iter().any(|w| {
+            let w: String = w.iter().collect();
+            re(&format!(r"\bu32\s+{w}\b")).search(&clean[sp.0..end], 0).is_some() == signed
+        });
         if !full(&format!(r"\w+(?:\.{IDENT})?(?:\[[^\[\]]*\])?"), &written) {
             written = [cs("("), written, cs(")")].concat();
+        }
+        // it matters where the value is compared, divided or shifted down (`< 3U` is unsigned either way)
+        let local: String = clean[ds..de].iter().rev().skip_while(|c| !c.is_alphanumeric() && **c != '_').take_while(|c| c.is_alphanumeric() || **c == '_').collect::<Vec<_>>().into_iter().rev().collect();
+        let sensitive = st(&clean[sp.0..end]).split([';', '{', '}']).any(|statement| {
+            let ops = statement.replace("->", ".").replace("<<", "*");
+            ops.contains(['<', '>', '/', '%']) && re(r"\d[uU]\b").search(&cs(&ops), 0).is_none() && re(&format!(r"\b{local}\b")).search(&cs(&ops), 0).is_some()
+        });
+        if other && sensitive {
+            written = [cs(if signed { "((s32) " } else { "((u32) " }), written, cs(")")].concat();
         }
         let mut edits: Vec<(usize, usize, Text)> = vec![(ds, de, vec![]), (fs, fe, vec![])];
         edits.extend(mentions.iter().map(|&(a, b)| (a, b, written.clone())));
@@ -109,5 +129,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "shared_value_inline.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)]))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unsigned_value_keeps_the_signed_locals_comparison() {
+        let src = "void f(u32 arg0) {\n    s32 temp_s0;\n    s32 temp_s1;\n\n    temp_s0 = arg0 >> 0x11;\n    temp_s1 = temp_s0 * 4;\n    if (D_80001000 < temp_s0) {\n        g(temp_s1);\n    }\n}\n";
+        let out: Vec<String> = variants(&cs(src), &cs("f")).into_iter().map(|(_, t)| t.iter().collect()).collect();
+        assert!(out[0].contains("if (D_80001000 < ((s32) (arg0 >> 0x11))) {"), "{out:?}");
     }
 }

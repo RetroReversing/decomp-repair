@@ -321,7 +321,7 @@ fn argument_register(head: &[char], body: &[char]) -> Vec<(Text, Text)> {
     let Some(last) = full(r"([^()\[\]]*?[\s*])arg([0-3])", parameters.last().unwrap()) else { return vec![] };
     let n = st(g(parameters.last().unwrap(), &last, 2));
     let ty = g(parameters.last().unwrap(), &last, 1);
-    if n.parse::<usize>().unwrap() != parameters.len() - 1 || re(r"\b(?:f32|f64|float|double)\b(?![^*]*\*)").search(ty, 0).is_some() {
+    if n.parse::<usize>().unwrap() != parameters.len() - 1 || ty.contains(&'*') || re(r"\b(?:f32|f64|float|double)\b(?![^*]*\*)").search(ty, 0).is_some() {
         return vec![];
     }
     let argument = format!("arg{n}");
@@ -390,5 +390,17 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(v) => list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod pointer_argument_tests {
+    use super::*;
+
+    #[test]
+    fn a_pointer_argument_stays_a_parameter() {
+        let body = "\n    var_a0 = arg0;\n    if (*var_a0 != 0) {\n        var_a0 = q;\n    }\n}\n";
+        assert!(argument_register(&cs("void f(u8 *arg0) {"), &cs(body)).is_empty());
+        assert!(!argument_register(&cs("void f(s32 arg0) {"), &cs("\n    var_a0 = arg0;\n    var_a0 = 1;\n}\n")).is_empty());
     }
 }

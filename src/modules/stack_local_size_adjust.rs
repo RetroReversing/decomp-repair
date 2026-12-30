@@ -101,7 +101,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         for count in [15usize, 16usize, 17usize] {
             let decl = format!("s32 {sp}[{count}];");
             let c1 = edit(source, &[(m[0].unwrap(), m[1].unwrap(), cs(&decl))]);
-            let c2 = cs(&to_string(&c1).replace(&format!("&{sp}"), &sp));
+                let text = to_string(&c1);
+                let (head, tail) = text.split_at(text.find(&decl).map_or(0, |p| p + decl.len()));
+                let word = re(&format!(r"(?<![\w.>])((?&)\s*)?{sp}\b"));
+                let chars = cs(tail);
+                let mut edits = vec![];
+                for u in finditer(&word, &chars, 0, chars.len()) {
+                    // `&sp` is the array itself; `sp` alone read or wrote the word at its start
+                    let new = if u[2].is_some() { sp.clone() } else { format!("{sp}[0]") };
+                    edits.push((u[0].unwrap(), u[1].unwrap(), cs(&new)));
+                }
+                let c2 = cs(&format!("{head}{}", to_string(&edit(&chars, &edits))));
             if c2 != source && seen.insert(c2.clone()) {
                 out.push((cs(FAMILY), c2));
             }
@@ -150,4 +160,11 @@ mod tests {
         assert!(texts(&menu.replace("i);", "buf[40]);")).is_empty());
         assert!(texts(&menu.replace("s32 i;", "s32 i;\n    s32 other[4];")).is_empty());
     }
+    #[test]
+    fn a_read_of_the_grown_scalar_is_its_first_word() {
+        let src = cs("s32 f(void) {\n    M2C_UNK sp38;\n    g(&sp38);\n    return sp38;\n}\n");
+        let out = variants(&src, &cs("f"));
+        assert!(out.iter().any(|(_, t)| to_string(t).contains("g(sp38);\n    return sp38[0];")), "{}", out.len());
+    }
+
 }

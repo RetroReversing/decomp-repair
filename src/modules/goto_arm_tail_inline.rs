@@ -134,14 +134,14 @@ fn leaves_always(clean: &[char], at: usize, end: usize) -> bool {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Block {
+pub(crate) enum Block {
     Loop,
     Switch,
     Other,
 }
 
 /// What the `{` at `opener` opens.
-fn block_kind(clean: &[char], part: &View, opener: usize) -> Block {
+pub(crate) fn block_kind(clean: &[char], part: &View, opener: usize) -> Block {
     let head = super::pattern_repairs::rstrip(slice(clean, part.opening, opener));
     if re(r"\bdo$").search(head, 0).is_some() {
         return Block::Loop;
@@ -171,7 +171,7 @@ fn block_kind(clean: &[char], part: &View, opener: usize) -> Block {
 }
 
 /// The `{`s open at `at`, the function's own first.
-fn open_blocks(clean: &[char], part: &View, at: usize) -> Vec<usize> {
+pub(crate) fn open_blocks(clean: &[char], part: &View, at: usize) -> Vec<usize> {
     let mut stack = vec![];
     for pos in part.opening..at.min(part.end) {
         match clean[pos] {
@@ -186,7 +186,7 @@ fn open_blocks(clean: &[char], part: &View, at: usize) -> Vec<usize> {
 }
 
 /// The loop (or, for a `break`, switch) that a `break` or `continue` written at `at` leaves or repeats.
-fn jump_target(clean: &[char], part: &View, at: usize, switches: bool) -> Option<usize> {
+pub(crate) fn jump_target(clean: &[char], part: &View, at: usize, switches: bool) -> Option<usize> {
     open_blocks(clean, part, at).into_iter().rev().find(|&o| match block_kind(clean, part, o) {
         Block::Loop => true,
         Block::Switch => switches,
@@ -196,7 +196,7 @@ fn jump_target(clean: &[char], part: &View, at: usize, switches: bool) -> Option
 
 /// Where control goes once the statement that ends at `at` has run: two places of the same answer run the same code next.
 #[derive(PartialEq)]
-enum Next {
+pub(crate) enum Next {
     FunctionEnd,
     Again(usize),
     Break(usize),
@@ -205,7 +205,7 @@ enum Next {
     Statement(usize),
 }
 
-fn next_after(clean: &[char], part: &View, mut at: usize) -> Option<Next> {
+pub(crate) fn next_after(clean: &[char], part: &View, mut at: usize) -> Option<Next> {
     let (ws, word) = (re(r"\s*"), re(r"(else|break|continue|return)\b"));
     let (if_re, brace_re) = (re(r"\s*if\s*\("), re(r"\s*\{"));
     let mut stack = open_blocks(clean, part, at);

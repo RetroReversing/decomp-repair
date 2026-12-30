@@ -310,6 +310,11 @@ fn dead_local_reuse(source: &[char], name: &[char]) -> Result<Out, Bail> {
             if elseb.match_at(&clean[arm_end..last.max(arm_end)], 0).is_some() || leaves.search(&clean[brace..arm_end], 0).is_none() {
                 continue;
             }
+            // inside a loop, the names swapped below the arm carry their old values round to the code above it
+            let again = super::pure_value_chain_inline::repeated(&clean, opening, last);
+            if again.iter().any(|&(from, to)| from < arm_end && arm_end < to) {
+                continue;
+            }
             let condition = &clean[paren..after];
             let rest = &clean[arm_end..last.max(arm_end)];
             for a in &names {

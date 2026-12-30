@@ -175,6 +175,10 @@ pub fn variants(source: &[char], name: &[char], header: &[char], asm: &str) -> V
         if times(&placed) > times(&values) || !values.contains(&value) {
             continue;
         }
+        // a global set above the guard is written on the path that never wrote it
+        if start.ty.is_none() && (!declared.contains(&start.name) || unit.globals.contains_key(&start.name)) {
+            continue;
+        }
         if let Some(ty) = start.ty {
             // the block's own local, now the function's: another of its name would hide it or be hidden
             if declared.iter().filter(|d| **d == start.name).count() != 1 || unit.globals.contains_key(&start.name) {

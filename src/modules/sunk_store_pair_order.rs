@@ -6,11 +6,22 @@ use super::integer_repair_support::{view, IDENT, NUMBER};
 use super::pattern_repairs::{group, re, slice, slice_from};
 use super::statement_slide::runs;
 use super::wave3_m_util::{fullmatch, int0};
-use super::{cs, escape};
+use super::{cs, escape, RustRepairMeta};
 use std::collections::BTreeSet;
 
 type Text = Vec<char>;
 type R<T> = Result<T, ()>;
+pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
+    module: "sunk_store_pair_order",
+    families: &["sunk_store_pair_order", "store_pair_move"],
+    needs: &["source", "name", "asm"],
+    order: 1000,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
 const FAMILY: &str = "sunk_store_pair_order";
 const FAMILY_PAIR: &str = "store_pair_move";
 const LIMIT: usize = 160;
@@ -200,8 +211,39 @@ fn sunk(order: &[usize], index: usize, after: usize) -> Vec<usize> {
     o
 }
 
-/// `variants(source, name)`.
-pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
+/// Whether the listing makes a store at `offset` after a `jal` of `callee` (past its delay slot, before the next
+/// call) and none between the call before and that delay slot.
+fn stored_after(code: &[String], callee: &str, offset: i128) -> bool {
+    let zero = if offset == 0 { "|0" } else { "" };
+    let store = re(&format!(r"^(?:sw|sh|sb|swc1|sdc1) \$\w+, (?:0x{offset:X}{zero})\(\$(?!sp\))\w+\)$"));
+    let is_call = |i: &String| i.starts_with("jal ") || i.starts_with("jalr ");
+    let has = |range: &[String]| range.iter().any(|i| store.search(&cs(i), 0).is_some());
+    (0..code.len()).filter(|&i| code[i] == format!("jal {callee}")).any(|call| {
+        let from = code[..call].iter().rposition(&is_call).map_or(0, |p| p + 2).min(call);
+        let start = (call + 2).min(code.len());
+        let end = code[start..].iter().position(&is_call).map_or(code.len(), |p| start + p + 2).min(code.len());
+        !has(&code[from..start]) && has(&code[start..end])
+    })
+}
+
+/// Whether the store may go below the statements `passed`: a call among them may read what it writes, so only the
+/// target's listing can put the store after that call.
+fn may_pass(passed: &[Text], store: &Option<Store>, code: &[String]) -> bool {
+    let call = re(&format!(r"\b({IDENT})\s*\("));
+    let offset = match store {
+        Some(Store { field: Field::Num(n), .. }) => Some(*n),
+        _ => None,
+    };
+    passed.iter().filter(|t| !calls(t).is_empty()).all(|t| {
+        let names = call.find_all(t).into_iter().map(|m| st(group(t, &m, 1)));
+        let names: Vec<String> = names.filter(|n| !KEYWORDS.contains(&n.as_str()) && n != "M2C_FIELD").collect();
+        offset.is_some_and(|o| names.iter().any(|n| stored_after(code, n, o)))
+    })
+}
+
+/// `variants(source, name, asm)`.
+pub fn variants(source: &[char], name: &[char], asm: &str) -> R<Vec<(String, Text)>> {
+    let code = super::statement_loads_after_call::instructions(asm);
     let Some(part) = view(source, name) else { return Ok(vec![]) };
     let region = slice(&part.clean, part.opening, part.end);
     if re(r"\b(?:volatile|asm|__asm__|goto)\b").search(region, 0).is_some() {
@@ -227,6 +269,12 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
             orders.extend(below);
             for order in orders {
                 for &after in &places {
+                    let at = order.iter().position(|&k| k == index).unwrap_or(index);
+                    let end = order.iter().position(|&k| k == after).unwrap_or(after);
+                    let passed: Vec<Text> = order.iter().take(end + 1).skip(at + 1).map(|&k| texts[k].clone()).collect();
+                    if !may_pass(&passed, &stores[index], &code) {
+                        continue;
+                    }
                     combined.push(rebuild(source, &run, &sunk(order, index, after)));
                 }
             }
@@ -250,7 +298,7 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "sunk_store_pair_order.variants" => Some(match variants(&text(a[0]), &text(a[1])) {
+        "sunk_store_pair_order.variants" => Some(match variants(&text(a[0]), &text(a[1]), &a.get(2).map_or_else(String::new, |t| text(t).iter().collect())) {
             Err(()) => "ni".to_string(),
             Ok(v) => list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])),
         }),

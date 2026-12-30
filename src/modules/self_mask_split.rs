@@ -29,6 +29,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         }
         let v: String = group(clean, &hit, 1).iter().collect();
         let m: String = group(clean, &hit, 3).iter().collect();
+        // the mask is stored before the rest runs: the rest must not read the value as it was, nor call anything
+        let tail: String = rest.iter().collect();
+        // (a call can reach a global, not one of m2c's own locals)
+        let local = ["temp_", "var_", "arg", "sp"].iter().any(|p| v.starts_with(p));
+        let calls = !local && re(r"\b[A-Za-z_]\w*\s*\(").search(rest, 0).is_some();
+        if calls || tail.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == v) {
+            continue;
+        }
         let (rs, re_) = span(&hit, 4);
         let mut new: Text = format!("{v} &= {m}; {v} = ").chars().collect();
         new.extend_from_slice(open);

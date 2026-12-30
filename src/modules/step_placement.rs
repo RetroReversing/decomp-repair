@@ -22,11 +22,15 @@ fn st(t: &[char]) -> String {
     t.iter().collect()
 }
 
+/// A parameter or a local of the function itself: a global, stepped early or in place of a value, is another program.
 fn local(part: &View, name: &[char]) -> bool {
     let en = esc(name);
-    re(&format!(r"(?<![\w.>]){INTEGER}\s+{en}\s*[;,=)]"))
-        .search(&part.clean[..part.end], 0)
-        .is_some()
+    let declared = re(&format!(r"(?<![\w.>]){INTEGER}\s+{en}\s*[;,=)]"));
+    // the function's own header starts after the last `;` or `}` before its brace
+    let header = part.clean[..part.opening].iter().rposition(|&c| c == ';' || c == '}').map_or(0, |p| p + 1);
+    let outer = re(&format!(r"(?<![\w.>])(?:extern|static)\b[^;{{}}]*\b{en}\b"));
+    declared.search(&part.clean[header..part.end], 0).is_some()
+        && outer.search(&part.clean[header..part.end], 0).is_none()
         && !address_taken(part.body(), name)
 }
 

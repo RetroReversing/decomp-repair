@@ -29,6 +29,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     for m in re_m(r"^[ \t]*([A-Za-z_]\w*) = ([A-Za-z_]\w*) - 1;[ \t]*\n").find_all(body).iter().take(4) {
         let (copy, parameter) = (text(m[2].unwrap(), m[3].unwrap()), text(m[4].unwrap(), m[5].unwrap()));
         let Some(guard) = re_m(&format!(r"^([ \t]*)if \({copy} != -1\) \{{")).search(body, m[1].unwrap()) else { continue };
+        // a parameter of this function: stepping a global in place stores what the draft never stored
+        let header = part.clean[..part.opening].iter().rposition(|&c| c == ';' || c == '}').map_or(0, |p| p + 1);
+        let head: String = part.clean[header..part.opening].iter().collect();
+        if !head.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == parameter) {
+            continue;
+        }
         // the parameter is not read once the copy exists
         let reads = re(&format!(r"(?<![\w.>]){parameter}\b")).find_all(&body[m[1].unwrap()..]).len();
         // but for a `p == 0` guard, which `p--` then follows
@@ -68,4 +74,9 @@ mod tests {
         let out = variants(&cs("s32 f(s32 n) {\n    s32 v;\n\n    v = n - 1;\n    if (v != -1) {\n        v -= 1;\n    }\n    return 0;\n}\n"), &cs("f"));
         assert_eq!(out[0].1.iter().collect::<String>(), "s32 f(s32 n) {\n\n    n--;\n    if (n != -1) {\n        n -= 1;\n    }\n    return 0;\n}\n");
     }
+    #[test]
+    fn a_global_is_not_stepped_in_place() {
+        assert!(variants(&cs("s32 f(void) {\n    s32 v;\n\n    v = D_80001000 - 1;\n    if (v != -1) {\n        v -= 1;\n    }\n    return 0;\n}\n"), &cs("f")).is_empty());
+    }
+
 }

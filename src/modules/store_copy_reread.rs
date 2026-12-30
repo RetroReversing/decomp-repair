@@ -90,7 +90,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
         let indent: String = first.chars().take_while(|c| c.is_whitespace()).collect();
         let mask = first.trim().strip_suffix(';').and_then(|b| b.split_once(" & ")).map(|(_, m)| m.trim().to_string());
-        let mut reads = vec![format!("{indent}{v} = {dest};\n")];
+        // a second read of a volatile is another access to the hardware
+        if dest.contains("volatile") {
+            continue;
+        }
+        // without its mask the read-back is the same value only when the mask is a narrow type's own
+        let narrow = mask.as_deref().map_or(true, |m| matches!(m.to_ascii_uppercase().as_str(), "0XFF" | "0XFFFF" | "255" | "65535"));
+        let mut reads = if narrow { vec![format!("{indent}{v} = {dest};\n")] } else { vec![] };
         if let Some(m) = mask {
             reads.push(format!("{indent}{v} = {dest} & {m};\n"));
         }
