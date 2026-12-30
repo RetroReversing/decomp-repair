@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "scaled_field_store_regroup",
+  "description": "A value stored in a field and then scaled in it (`p->a = v; t = v * p->b; p->a = t / 200;`), whose product, first store and scaled store a draft scattered among updates of the record's other fields because the scheduler had interleaved them: the three statements written together again, first store first, ahead of those updates, which keep their order.",
+  "families": [
+    "scaled_field_store_regroup"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "gate": [
+    {
+      "asm_has": [
+        "mfhi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<before>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<prod>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>(?P<src>@IDENT@)[ \\t]*\\*[ \\t]*(?P<base>@IDENT@)->(?P<factor>@IDENT@))[ \\t]*;[ \\t]*\\n(?=[^{}]*?^[ \\t]*(?P=base)->(?!(?P=factor)\\b)(?P<field>@IDENT@)[ \\t]*=[ \\t]*(?P=src)[ \\t]*;)(?P<one>(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?)^[ \\t]*(?P=base)->(?P=field)[ \\t]*=[ \\t]*(?P=src)[ \\t]*;[ \\t]*\\n(?P<two>(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?)^[ \\t]*(?P=base)->(?P=field)[ \\t]*=[ \\t]*(?P=prod)[ \\t]*/[ \\t]*(?P<by>\\d+)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "prod",
+            "from": [
+              "src",
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "prod",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "src",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{before}{lead}{base}->{field} = {src};\n{lead}{prod} = {expr:strip};\n{lead}{base}->{field} = {prod} / {by};\n{one}{two}"
+    },
+    {
+      "match": "(?P<before>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<prod>@IDENT@)[ \\t]*=[ \\t]*(?P<expr>(?P<base>@IDENT@)->(?P<factor>@IDENT@)[ \\t]*\\*[ \\t]*(?P<src>@IDENT@))[ \\t]*;[ \\t]*\\n(?=[^{}]*?^[ \\t]*(?P=base)->(?!(?P=factor)\\b)(?P<field>@IDENT@)[ \\t]*=[ \\t]*(?P=src)[ \\t]*;)(?P<one>(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?)^[ \\t]*(?P=base)->(?P=field)[ \\t]*=[ \\t]*(?P=src)[ \\t]*;[ \\t]*\\n(?P<two>(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?(?:[ \\t]*(?P=base)->(?!(?P=field)\\b)\\w+[ \\t]*[-+*]?=(?! ?\\*)(?:\\b(?P=base)->(?!(?P=field)\\b)|(?![\\w)] ?\\(|[(+\\-*/%,] ?\\*|\\+\\+|--)[^;{}\\[\\]&?=>])*;[ \\t]*\\n)?)^[ \\t]*(?P=base)->(?P=field)[ \\t]*=[ \\t]*(?P=prod)[ \\t]*/[ \\t]*(?P<by>\\d+)[ \\t]*;[ \\t]*\\n",
+      "where": [
+        {
+          "group_differs": {
+            "group": "prod",
+            "from": [
+              "src",
+              "base"
+            ]
+          }
+        },
+        {
+          "declared_type": {
+            "group": "prod",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "src",
+            "kind": "integer"
+          }
+        }
+      ],
+      "replace": "{before}{lead}{base}->{field} = {src};\n{lead}{prod} = {expr:strip};\n{lead}{base}->{field} = {prod} / {by};\n{one}{two}"
+    }
+  ],
+  "children": {
+    "all": "scaled_field_store_regroup"
+  }
+}
