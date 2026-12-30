@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "m2c_balanced_four_case_assign_switch",
+  "description": "m2c's balanced 4-way compare tree that assigns one constant local with a shared default (`v = expr; if (v != 2) { if (v < 3U) { if (v == 1) { dst = A1; } else { dst = AD; } } else if (v == 3) { dst = A3; } else { dst = AD; } } else { dst = A2; }`), including arms inside a `case K:` where m2c reused a local holding `K` for the `1` or `2` compare, rewritten back to `switch (expr) { case 1: dst = A1; break; case 2: dst = A2; break; case 3: dst = A3; break; default: dst = AD; break; }`. On KMC GCC 2.7.2 -O2, the `if`/`else` ladder emits `bne`/`j` instead of `beql`/`j` into the shared tail. Case: tarzan `func_801EA3EC` / `updateBouncingProjectile` (195 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 3765 -> 2505 (-1260).",
+  "families": [
+    "m2c_balanced_four_case_assign_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 147,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>@IDENT@) = (?P<expr>[^;\\n]+);\\s*if \\((?P=v) != 2\\) \\{\\s*if \\((?P=v) < 3[uU]?\\) \\{\\s*if \\((?P=v) == 1\\) \\{\\s*(?P<dst>@IDENT@) = (?P<a1>[^;\\n]+);\\s*\\} else \\{\\s*(?P=dst) = (?P<ad>[^;\\n]+);\\s*\\}\\s*\\} else if \\((?P=v) == 3\\) \\{\\s*(?P=dst) = (?P<a3>[^;\\n]+);\\s*\\} else \\{\\s*(?P=dst) = (?P=ad);\\s*\\}\\s*\\} else \\{\\s*(?P=dst) = (?P<a2>[^;\\n]+);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "sltiu \\$\\w+, \\$\\w+, (?:0x)?3\\b"
+        }
+      ],
+      "replace": "{lead}switch ({expr:strip}) {\n{lead}case 1:\n{lead}    {dst} = {a1:strip};\n{lead}    break;\n{lead}case 2:\n{lead}    {dst} = {a2:strip};\n{lead}    break;\n{lead}case 3:\n{lead}    {dst} = {a3:strip};\n{lead}    break;\n{lead}default:\n{lead}    {dst} = {ad:strip};\n{lead}    break;\n{lead}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)case 2:\\n(?P<in>[ \\t]*)(?P<v>@IDENT@) = (?P<expr>[^;\\n]+);\\s*if \\((?P=v) != (?P<p2>@IDENT@)\\) \\{\\s*if \\((?P=v) < 3[uU]?\\) \\{\\s*if \\((?P=v) == 1\\) \\{\\s*(?P<dst>@IDENT@) = (?P<a1>[^;\\n]+);\\s*\\} else \\{\\s*(?P=dst) = (?P<ad>[^;\\n]+);\\s*\\}\\s*\\} else if \\((?P=v) == 3\\) \\{\\s*(?P=dst) = (?P<a3>[^;\\n]+);\\s*\\} else \\{\\s*(?P=dst) = (?P=ad);\\s*\\}\\s*\\} else \\{\\s*(?P=dst) = (?P<a2>[^;\\n]+);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "sltiu \\$\\w+, \\$\\w+, (?:0x)?3\\b"
+        }
+      ],
+      "replace": "{lead}case 2:\n{in}switch ({expr:strip}) {\n{in}case 1:\n{in}    {dst} = {a1:strip};\n{in}    break;\n{in}case 2:\n{in}    {dst} = {a2:strip};\n{in}    break;\n{in}case 3:\n{in}    {dst} = {a3:strip};\n{in}    break;\n{in}default:\n{in}    {dst} = {ad:strip};\n{in}    break;\n{in}}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)case 1:\\n(?P<in>[ \\t]*)(?P<v>@IDENT@) = (?P<expr>[^;\\n]+);\\s*if \\((?P=v) != 2\\) \\{\\s*if \\((?P=v) < 3[uU]?\\) \\{\\s*if \\((?P=v) == (?P<p1>@IDENT@)\\) \\{\\s*(?P<dst>@IDENT@) = (?P<a1>[^;\\n]+);\\s*\\} else \\{\\s*(?P=dst) = (?P<ad>[^;\\n]+);\\s*\\}\\s*\\} else if \\((?P=v) == 3\\) \\{\\s*(?P=dst) = (?P<a3>[^;\\n]+);\\s*\\} else \\{\\s*(?P=dst) = (?P=ad);\\s*\\}\\s*\\} else \\{\\s*(?P=dst) = (?P<a2>[^;\\n]+);\\s*\\}",
+      "where": [
+        {
+          "asm_matches": "sltiu \\$\\w+, \\$\\w+, (?:0x)?3\\b"
+        }
+      ],
+      "replace": "{lead}case 1:\n{in}switch ({expr:strip}) {\n{in}case 1:\n{in}    {dst} = {a1:strip};\n{in}    break;\n{in}case 2:\n{in}    {dst} = {a2:strip};\n{in}    break;\n{in}case 3:\n{in}    {dst} = {a3:strip};\n{in}    break;\n{in}default:\n{in}    {dst} = {ad:strip};\n{in}    break;\n{in}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_balanced_four_case_assign_switch"
+  }
+}
