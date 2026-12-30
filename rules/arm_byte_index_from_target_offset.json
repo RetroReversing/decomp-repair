@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "arm_byte_index_from_target_offset",
+  "description": "A byte pointer read at a subscript the target never loads, `b = p[6];` where the target has `ldrb r3, [r0, #7]` and no `[.., #6]`, written with an offset the target loads and the C never names. A matched look-alike's C differs from its twin in just that literal (handlers of an emulated CPU, one per register): the look-alike child of one of them scored 150 and is exact with the subscript changed (agbcc_arm -O2).",
+  "families": [
+    "arm_byte_index_from_target_offset"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 74,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<p>@IDENT@)\\[(?P<k>[1-9][0-9]*)\\](?![ \\t]*(?:[-+*/&|^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^ldrb\\w* \\w+, \\[\\w+, #(?P<j>[0-9]+)\\]$",
+          "unnamed_in_body": "j"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*, #(?:0x0*)?{k}\\])[\\s\\S]"
+        }
+      ],
+      "replace": "{p}[{asm:j}]"
+    },
+    {
+      "in": "helpers",
+      "match": "\\b(?P<p>@IDENT@)\\[(?P<k>[1-9][0-9]*)\\](?![ \\t]*(?:[-+*/&|^]|<<|>>)?=(?!=))",
+      "where": [
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "u8 \\*"
+          }
+        },
+        {
+          "asm_matches": "^ldrb\\w* \\w+, \\[\\w+, #(?P<j>[0-9]+)\\]$",
+          "unnamed_in_body": "j"
+        },
+        {
+          "asm_matches": "\\A(?![\\s\\S]*, #(?:0x0*)?{k}\\])[\\s\\S]"
+        }
+      ],
+      "replace": "{p}[{asm:j}]"
+    }
+  ],
+  "children": {
+    "each": {
+      "family": "arm_byte_index_from_target_offset",
+      "max": 4
+    }
+  }
+}
