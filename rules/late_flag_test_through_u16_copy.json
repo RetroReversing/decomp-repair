@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "late_flag_test_through_u16_copy",
+  "description": "A word local set in its declaration and tested under a halfword mask again after a call: that later test reads a `u16` copy made right after the declaration (`s32 word = args[5]; u16 word_low = word;` ... `if (word_low & 1)`). The word never changes after its declaration and the mask fits 16 bits, so the test gives the same value; GCC 2.7.2 keeps the copy in a saved register with a `move`, where cse merges an `s32` copy. Case: `top-gear-rally-2` `func_8009A444` (`gcc-2.7.2-kmc -O2`), 145 -> 0.",
+  "families": [
+    "late_flag_test_through_u16_copy"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 196,
+  "sites": [
+    {
+      "match": "(?<=[;{}])(?P<decl>\\n(?P<i>[ \\t]+)(?:s32|u32|int)[ \\t]+(?P<w>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*[^;,{}()=]+;)",
+      "where": [
+        {
+          "asm_matches": "^(?:addu|move) \\$(?:s[0-8]|fp), \\$v[01](?:, \\$zero)?$"
+        },
+        {
+          "body_around": {
+            "lacks": "(?<![\\w.])(?<!->){w}\\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\\+\\+|--)|(?:\\+\\+|--|(?<!&)&)\\s*{w}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b(?:s8|u8|s16|u16|s32|u32|int|char|short|long|f32)\\s+\\**\\s*{w}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bvolatile\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b{w}_low\\b"
+          }
+        }
+      ],
+      "replace": "{decl}\n{i}u16 {w}_low = {w};",
+      "required": true
+    },
+    {
+      "match": "(?P<head>\\b[A-Za-z_]\\w*[ \\t]*\\([^;{}=]*\\)[ \\t]*;[\\s\\S]*\\bif[ \\t]*\\([ \\t]*\\(?)\\b@SAME:w@(?P<m>[ \\t]*&[ \\t]*(?:0[xX]0*[0-9A-Fa-f]{1,4}|[1-9]\\d{0,3})[uU]?[ \\t]*\\))(?=[ \\t\\n]*(?:[{);]|&&|\\|\\||[!=]=[ \\t]*0\\b|[A-Za-z_]))",
+      "replace": "{head}{same:w}_low{m}",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "late_flag_test_through_u16_copy",
+    "require_all_sites": true
+  }
+}
