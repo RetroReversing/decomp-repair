@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "call_missing_global_address_a0_argument",
+  "description": "A zero-argument call (`f();`, declared `T f(void);` or `T f();`) where the MIPS target loads a global symbol's address into `$a0` right around the `jal f` (`lui $a0, %hi(SYM); jal f; addiu $a0, $a0, %lo(SYM)` or with `addiu` before `jal`), proving the caller passes `&SYM` as the first argument even if the callee's matched C or guessed signature omitted it. Updates the prototype (`f(void)` / `f()` -> `f(void *)`), passes `&SYM` at the call (`f(&SYM)`), and prepends `extern s32 SYM;` when `SYM` is not already declared. Case: N64 Tarzan `func_80165DDC_code_80165DDC` (43 instructions, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`), where `fadeOutDialogScene` ignores `$a0` in its own assembly and matched C (`void fadeOutDialogScene(void)`), so m2c dropped `&animSceneEntry`: 300 -> 0.",
+  "families": [
+    "call_missing_global_address_a0_argument"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 168,
+  "gate": [
+    {
+      "asm_has": [
+        "jal"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "\\b(?P<f>@IDENT@)\\s*\\(\\s*\\)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^lui \\$a0, %hi\\((?P<sym>\\w+)\\)\\n(?:jal {f}\\naddiu \\$a0, \\$a0, %lo\\((?P=sym)\\)|addiu \\$a0, \\$a0, %lo\\((?P=sym)\\)\\njal {f})$"
+        }
+      ],
+      "replace": "{f}(&{asm:sym})"
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<ret>\\b(?:s32|u32|s16|u16|s8|u8|int|unsigned(?:\\s+int)?|void)\\s*\\*?\\s*)(?P<f>@SAME:f@)\\s*\\(\\s*(?:void)?\\s*\\)\\s*;",
+      "companion": true,
+      "where": [
+        {
+          "asm_matches": "^lui \\$a0, %hi\\((?P<sym>\\w+)\\)\\n(?:jal {f}\\naddiu \\$a0, \\$a0, %lo\\((?P=sym)\\)|addiu \\$a0, \\$a0, %lo\\((?P=sym)\\)\\njal {f})$"
+        }
+      ],
+      "replace": "{ret}{f}(void *);"
+    }
+  ],
+  "prepend_unless_declared": {
+    "pattern": "\\b{asm:sym}\\b\\s*(?:\\[[^\\]]*\\]\\s*)?;",
+    "text": "extern s32 {asm:sym};\n"
+  },
+  "children": {
+    "all": "call_missing_global_address_a0_argument"
+  }
+}
