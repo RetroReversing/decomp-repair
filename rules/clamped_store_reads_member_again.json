@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "clamped_store_reads_member_again",
+  "description": "`Bin *bin = &path; u8 c; v = bin->count; if (sum + v > 255.0f) c = 255; else c = (u8) (sum + v); bin->count = c;` as `v = path.count; path.count = (sum + path.count > 255.0f) ? 255 : (u8) (sum + path.count);`, `v` an `f32` local and the pointer and clamp locals used nowhere else: the same value is stored and nothing is written in between. GCC 2.7.2 then makes one store after the join from a temporary, as the target does. Case: `top-gear-rally-2` `func_8009D22C` (`gcc-2.7.2-kmc -O2`), 2095 -> 480.",
+  "families": [
+    "clamped_store_reads_member_again"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 198,
+  "sites": [
+    {
+      "match": "(?<=\\{)(?=\\s*[A-Za-z_]\\w*[ \\t]*\\*[^;{}]*;\\s*(?:u8|u16)[ \\t]+[A-Za-z_]\\w*;\\s*(?P<v0>[A-Za-z_]\\w*)[ \\t]*=)(?P<nl>\\s*\\n)(?P<i>[ \\t]+)[A-Za-z_]\\w*[ \\t]*\\*[ \\t]*(?P<p>[A-Za-z_]\\w*)[ \\t]*=[ \\t]*&(?P<path>(?:(?!\\b(?P=v0)\\b)[\\w.>\\-\\[\\]])+);\\s*(?P<C>u8|u16)[ \\t]+(?P<c>[A-Za-z_]\\w*);\\s*(?P<v>(?P=v0))[ \\t]*=[ \\t]*(?P=p)->(?P<m>[A-Za-z_]\\w*);\\s*if[ \\t]*\\((?P<s>[A-Za-z_]\\w*)[ \\t]*\\+[ \\t]*(?P=v)[ \\t]*>[ \\t]*(?P<L>(?:\\d+\\.\\d*|\\.\\d+)[fF])\\)\\s*(?P=c)[ \\t]*=[ \\t]*(?P<N>(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d));\\s*else\\s+(?P=c)[ \\t]*=[ \\t]*\\([ \\t]*(?P=C)[ \\t]*\\)[ \\t]*\\((?P=s)[ \\t]*\\+[ \\t]*(?P=v)\\);\\s*(?P=p)->(?P=m)[ \\t]*=[ \\t]*(?P=c);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "v",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "(?<!&)&{v}\\b|\\bvolatile\\b"
+          }
+        }
+      ],
+      "must_vanish": [
+        "p",
+        "c"
+      ],
+      "replace": "{nl}{i}{v} = {path}.{m};\n{i}{path}.{m} = ({s} + {path}.{m} > {L}) ? {N} : ({C}) ({s} + {path}.{m});"
+    }
+  ],
+  "children": {
+    "all": "clamped_store_reads_member_again"
+  }
+}
