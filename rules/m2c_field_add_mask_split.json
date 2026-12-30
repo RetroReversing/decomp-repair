@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "m2c_field_add_mask_split",
+  "description": "Split a single-statement masked halfword-field addition (`idx = (M2C_FIELD(obj, s16 *, OFF) + C) & MASK;`) into three compound statements (`idx = M2C_FIELD(obj, s16 *, OFF); idx += C; idx &= MASK;`). Under KMC GCC 2.7.2 -O2, the single-statement expression allocates a scratch register for `field + C` before masking into `idx`, whereas splitting keeps `lh`, `addiu`, and `andi` in the same register. Case: tarzan `func_80242A0C_code_80240008_FCDC8` (142 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 280 -> 265 alone, 15 -> 0 on ablation.",
+  "families": [
+    "m2c_field_add_mask_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "lh",
+        "addiu",
+        "andi"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*M2C_FIELD\\([ \\t]*(?P<base>@IDENT@)[ \\t]*,[ \\t]*s16[ \\t]*\\*[ \\t]*,[ \\t]*(?P<off>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*\\+[ \\t]*(?P<c>0x[0-9A-Fa-f]+|\\d+)[ \\t]*\\)[ \\t]*&[ \\t]*(?P<mask>0x[0-9A-Fa-f]+|\\d+)[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "lhs",
+            "kind": "integer"
+          }
+        },
+        {
+          "asm_matches": "lh[ \\t]+(?P<r>\\$\\w+),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)\\(\\$\\w+\\)[\\s\\S]*?addiu[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)[\\s\\S]*?andi[ \\t]+(?P=r),[ \\t]*(?P=r),[ \\t]*(?:0x[0-9A-Fa-f]+|\\d+)"
+        }
+      ],
+      "replace": "{lead}{lhs} = M2C_FIELD({base}, s16 *, {off});\n{lead}{lhs} += {c};\n{lead}{lhs} &= {mask};"
+    }
+  ],
+  "children": {
+    "all": "m2c_field_add_mask_split"
+  }
+}
