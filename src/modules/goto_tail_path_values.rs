@@ -27,7 +27,7 @@
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{close, close_paren, finditer, re, Edit};
 use super::{cs, RustRepairMeta};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Text = Vec<char>;
 
@@ -292,6 +292,10 @@ struct Body<'a> {
     nested: BTreeSet<String>,
     /// The function pointer locals.
     callees: BTreeSet<String>,
+    /// What stands before each local's and parameter's name in its declaration.
+    types: BTreeMap<String, String>,
+    /// Locals and parameters whose address is taken: a store through the pointer changes them unseen.
+    taken: BTreeSet<String>,
 }
 
 fn words(text: &str) -> BTreeSet<String> {
@@ -327,6 +331,78 @@ impl<'a> Body<'a> {
         false
     }
 
+    fn has_label(&self, id: usize) -> bool {
+        let node = &self.tree.nodes[id];
+        node.kind == Kind::Label || node.children.iter().any(|&c| self.has_label(c))
+    }
+    /// Whether `value` written where `statements` read the local `name` means what the local meant there.
+    fn suits(&self, name: &str, value: &str, statements: &[usize]) -> bool {
+        if self.taken.contains(name) {
+            return false;
+        }
+        if self.callees.contains(name) {
+            return true;
+        }
+        let Some(kind) = self.types.get(name) else { return false };
+        let pointer = kind.contains('*');
+        let base = words(kind).into_iter().find(|w| !matches!(w.as_str(), "register" | "const" | "volatile" | "static" | "struct" | "union" | "signed" | "unsigned"));
+        let base = base.unwrap_or_else(|| "int".into());
+        let unsigned = !pointer && (mentions(kind, "unsigned") || matches!(base.as_str(), "u32" | "u64"));
+        let float = !pointer && matches!(base.as_str(), "f32" | "f64" | "float" | "double");
+        let v = cs(value);
+        let literal = re(r"^(?:\(\s*([A-Za-z_]\w*)\s*\**\s*\)\s*)?(-?)\s*(0[xX][0-9a-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE]-?\d+)?)([uUlLfF]*)$");
+        let uses: Vec<String> = statements.iter().map(|&s| self.tree.text(s)).collect();
+        if let Some(m) = literal.match_at(&v, 0) {
+            let group = |i: usize| -> String { m[2 * i].zip(m[2 * i + 1]).map_or(String::new(), |(a, b)| v[a..b].iter().collect()) };
+            let (cast, minus, digits, suffix) = (group(1), group(2), group(3), group(4));
+            let hex = digits.starts_with("0x") || digits.starts_with("0X");
+            let real = !hex && digits.contains(['.', 'e', 'E']) || suffix.contains(['f', 'F']);
+            if float {
+                // `v / 2` in a float local is not `1 / 2`, and a double literal would widen the arithmetic
+                return real && (suffix.contains(['f', 'F']) || matches!(base.as_str(), "f64" | "double"));
+            }
+            if real || matches!(cast.as_str(), "f32" | "f64" | "float" | "double") {
+                return false;
+            }
+            let number = if hex { i128::from_str_radix(&digits[2..], 16) } else { digits.parse() };
+            let Ok(mut number) = number else { return false };
+            if minus == "-" {
+                number = -number;
+            }
+            let (low, high) = match base.as_str() {
+                _ if pointer => (0, i128::from(u32::MAX)),
+                "u8" => (0, 255),
+                "s8" | "char" => (if unsigned { 0 } else { -128 }, 127),
+                "u16" => (0, 0xFFFF),
+                "s16" | "short" => (if unsigned { 0 } else { -0x8000 }, 0x7FFF),
+                "s32" | "int" | "long" | "M2C_UNK" | "M2C_UNK32" | "u32" => (if unsigned { 0 } else { i128::from(i32::MIN) }, i128::from(i32::MAX)),
+                _ => (0, 127),
+            };
+            // an unsigned local makes its comparisons and divisions unsigned; the literal would not
+            let ordered = format!(r"(?<![\w.>]){name}\s*(?:<|>|/|%)|(?:(?<!-)>|<|/|%)=?\s*{name}\b");
+            return (low..=high).contains(&number) && !(unsigned && matches!(base.as_str(), "u32" | "int" | "long") && uses.iter().any(|t| re(&ordered).search(&cs(t), 0).is_some()));
+        }
+        // an address: only where it is handed over whole, since its type is not the local's
+        if !(pointer || matches!(base.as_str(), "s32" | "u32" | "int" | "M2C_UNK" | "M2C_UNK32")) {
+            return false;
+        }
+        let word = re(&format!(r"(?<![\w.>]){name}\b"));
+        uses.iter().all(|text| {
+            let t = cs(text);
+            finditer(&word, &t, 0, t.len()).iter().all(|m| {
+                let before: String = t[..m[0].unwrap()].iter().collect();
+                let before = before.trim_end();
+                let after: String = t[m[1].unwrap()..].iter().collect();
+                let after = after.trim_start();
+                let written = after.starts_with('=') && !after.starts_with("==");
+                let opened = before.is_empty()
+                    || before.ends_with(['(', ',', '='])
+                    || before.ends_with("return")
+                    || re(r"\(\s*(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\**\s*\)$").search(&cs(before), 0).is_some();
+                written || opened && (after.starts_with([')', ',', ';']) || after.starts_with("==") || after.starts_with("!="))
+            })
+        })
+    }
     /// Whether `value` is a global function pointer that the callee local `name` can be replaced by.
     fn loadable(&self, name: &str, value: &str) -> bool {
         if !self.callees.contains(name) || self.declared.contains(value) || !re(&format!(r"^{IDENT}$")).match_at(&cs(value), 0).is_some() {
@@ -369,6 +445,10 @@ impl<'a> Body<'a> {
             Kind::Block => {
                 for &child in node.children.iter().rev() {
                     if matches!(self.tree.nodes[child].kind, Kind::Label | Kind::Case | Kind::Goto) {
+                        return Some(None);
+                    }
+                    // a label inside is a way in that skips what was set before it
+                    if self.has_label(child) {
                         return Some(None);
                     }
                     if let Some(value) = self.leaves(child, name) {
@@ -421,6 +501,9 @@ impl<'a> Body<'a> {
             if self.tree.nodes[parent].kind == Kind::Block {
                 for &before in self.tree.nodes[parent].children[..self.tree.position(at)].iter().rev() {
                     if matches!(self.tree.nodes[before].kind, Kind::Label | Kind::Case) {
+                        return None;
+                    }
+                    if self.has_label(before) {
                         return None;
                     }
                     if let Some(value) = self.leaves(before, name) {
@@ -518,6 +601,7 @@ fn tail_into_arms(source: &[char], name: &[char]) -> Option<Text> {
             .iter()
             .filter(|l| !body.callees.contains(l.as_str()) || body.call_is_first(&statements, l))
             .filter_map(|l| body.leaves(arm, l).flatten().map(|v| ((*l).clone(), v)))
+            .filter(|(l, v)| body.suits(l, v, &statements))
             .collect();
         // an arm that gives the tail nothing of its own is no sign that the tail was written there
         if known.is_empty() {
@@ -655,6 +739,7 @@ fn parse<'a>(source: &'a [char], clean: &'a [char], opening: usize, end: usize) 
     let _ = end;
     let declaration = re(&format!(r"^(?:(?:register|volatile|const|static|unsigned|signed|struct|union)\s+)*(?!return\b|goto\b|case\b|else\b){IDENT}\b[\s*]*(?<=[\s*])({IDENT})\s*(?:\[[^\]]*\]\s*)*(?:=[^;]*)?;$"));
     let (mut declared, mut nested) = (BTreeSet::new(), BTreeSet::new());
+    let mut types = BTreeMap::new();
     for (id, node) in tree.nodes.iter().enumerate() {
         if node.kind != Kind::Simple {
             continue;
@@ -665,6 +750,7 @@ fn parse<'a>(source: &'a [char], clean: &'a [char], opening: usize, end: usize) 
             if node.parent != 0 {
                 nested.insert(name.clone());
             }
+            types.insert(name.clone(), text[..m[2].unwrap()].iter().collect::<String>());
             declared.insert(name);
         }
     }
@@ -684,7 +770,18 @@ fn parse<'a>(source: &'a [char], clean: &'a [char], opening: usize, end: usize) 
     let head_start = clean[..opening].iter().rposition(|&c| c == '(').unwrap_or(opening);
     let head: String = clean[head_start..opening].iter().collect();
     declared.extend(words(&head));
-    Some(Body { source, tree, declared, nested, callees })
+    for parameter in head.trim().trim_start_matches('(').trim_end_matches(')').split(',') {
+        let parameter = parameter.trim();
+        let name = parameter.rsplit(|c: char| !word(c)).next().unwrap_or("");
+        if !name.is_empty() && name.len() < parameter.len() {
+            types.insert(name.to_string(), parameter[..parameter.len() - name.len()].to_string());
+        }
+    }
+    let inside: String = clean[opening..shut].iter().collect();
+    let inside = cs(&inside);
+    let address = re(&format!(r"(?&)\s*\(?\s*({IDENT})\b"));
+    let taken = finditer(&address, &inside, 0, inside.len()).iter().map(|m| inside[m[2].unwrap()..m[3].unwrap()].iter().collect()).collect();
+    Some(Body { source, tree, declared, nested, callees, types, taken })
 }
 
 /// `if (c) { ..; goto L; } S.. ; K` where `L:` ends what `K` does: `if (c) { .. } else { S.. K }`, the label and the `goto`
@@ -769,7 +866,7 @@ fn skip_as_else(source: &[char], name: &[char], label_name: &str) -> Option<Text
             if used.iter().any(|w| body.nested.contains(w)) {
                 return None;
             }
-            let known: Vec<(String, String)> = used.iter().filter(|w| body.declared.contains(*w)).filter_map(|l| body.reaching(g, l).map(|v| (l.clone(), v))).collect();
+            let known: Vec<(String, String)> = used.iter().filter(|w| body.declared.contains(*w)).filter_map(|l| body.reaching(g, l).map(|v| (l.clone(), v))).filter(|(l, v)| body.suits(l, v, statements)).collect();
             if only {
                 substituted.extend(known.iter().map(|k| k.0.clone()));
             }
@@ -837,7 +934,7 @@ fn write_back(source: &[char], name: &[char], label_name: &str, need_value: bool
     // the locals the tail only reads before anything in it writes them: the candidates for a value
     let locals: Vec<&String> = used.iter().filter(|w| body.declared.contains(*w)).collect();
     let usable = |l: &str| !body.callees.contains(l) || body.call_is_first(&statements, l);
-    let values = |site: usize| -> Vec<(String, String)> { locals.iter().filter(|l| usable(l)).filter_map(|l| body.reaching(site, l).map(|v| ((*l).clone(), v))).collect() };
+    let values = |site: usize| -> Vec<(String, String)> { locals.iter().filter(|l| usable(l)).filter_map(|l| body.reaching(site, l).map(|v| ((*l).clone(), v))).filter(|(l, v)| body.suits(l, v, &statements)).collect() };
     let mut edits: Vec<Edit> = vec![];
     let mut substituted: BTreeSet<String> = BTreeSet::new();
     for &g in &gotos {
@@ -1016,7 +1113,15 @@ fn counted_for(source: &[char], name: &[char]) -> Vec<Text> {
     let step = re(r"^([A-Za-z_]\w*) ?(?:\+\+|\+= ?(0[xX][0-9a-fA-F]+|\d+)) ?;$");
     let leave = re(r"^if \( ?(.+?) ?\) ?(?:\{ ?return ?; ?\}|return ?;)$");
     let Some(test_at) = turn.iter().rposition(|&s| tree.nodes[s].kind == Kind::If && leave.match_at(&cs(&flat(s)), 0).is_some()) else { return vec![] };
-    if turn[test_at + 1..].iter().any(|&s| step.match_at(&cs(&flat(s)), 0).is_none()) {
+    // a step after the test did not run on the last turn, and in the `for` it does: only a local nothing reads later
+    let dead = |s: usize| {
+        let text = cs(&flat(s));
+        step.match_at(&text, 0).is_some_and(|m| {
+            let name: String = text[m[2].unwrap()..m[3].unwrap()].iter().collect();
+            body.types.get(&name).is_some_and(|t| !t.contains("static")) && !body.taken.contains(&name)
+        })
+    };
+    if turn[test_at + 1..].iter().any(|&s| !dead(s)) {
         return vec![];
     }
     let test = cs(&flat(turn[test_at]));
@@ -1428,5 +1533,30 @@ mod tests {
     fn a_loop_that_rewrites_the_local_hides_the_value() {
         let src = "void f(s32 n) {\n    s32 v;\n    v = 1;\n    while (n--) {\n        if (n == 3) {\n            goto L;\n        }\n        v = n;\n    }\n    return;\nL:\n    g(v);\n}\n";
         assert!(texts(src).iter().all(|c| !c.contains("g(1)")), "{:?}", texts(src));
+    }
+
+
+    #[test]
+    fn declines_where_the_value_in_place_of_the_local_means_something_else() {
+        let tail = |local: &str, extra: &str, a: &str, b: &str, call: &str| {
+            format!("void f(s32 k) {{\n    {local} v;\n{extra}    if (k != 1) {{\n        v = {a};\n        goto shared;\n    }} else {{\n        v = {b};\nshared:\n        g({call});\n    }}\n}}\n")
+        };
+        let gone = |src: &str, value: &str| variants(&cs(src), &cs("f")).iter().all(|(_, t)| !t.iter().collect::<String>().contains(value));
+        assert!(!gone(&tail("s32", "", "0x10", "0x20", "v"), "g(0x10)"));
+        assert!(gone(&tail("s32", "    q = &v;\n", "0x10", "0x20", "v"), "g(0x10)"));
+        assert!(gone(&tail("u8", "", "0x186A0", "0x20", "v"), "g(0x186A0)"));
+        assert!(gone(&tail("f32", "", "1", "2", "v / 2"), "1 / 2"));
+        assert!(gone(&tail("u32", "", "5", "6", "v > k"), "5 > k"));
+        assert!(!gone(&tail("s32", "", "&D_1", "&D_2", "v"), "g(&D_1)"));
+        assert!(gone(&tail("s32", "", "&D_1", "&D_2", "v + 4"), "&D_1"  ) || gone(&tail("s32", "", "&D_1", "&D_2", "v + 4"), "&D_1 + 4"));
+        assert!(gone(&tail("s32", "", "&D_1", "&D_2", "v->x"), "&D_1->x"));
+    }
+
+    #[test]
+    fn a_step_of_a_global_after_the_exit_test_is_no_for_header() {
+        let src = "void f(void) {\n    s32 i;\n    s32 v;\n    i = 0;\ntop:\n    g(i);\n    i += 1;\n    v = i < 4;\n    if (v == 0) {\n        return;\n    }\n    D_count += 1;\n    goto top;\n}\n";
+        let counted = |src: &str| variants(&cs(src), &cs("f")).iter().filter(|(f, _)| f.iter().collect::<String>() == COUNTED).count();
+        assert_eq!(counted(src), 0);
+        assert!(counted(&src.replace("    s32 v;\n", "    s32 v;\n    s32 j;\n").replace("D_count += 1", "j += 4")) > 0);
     }
 }

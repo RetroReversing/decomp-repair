@@ -99,6 +99,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             continue;
         }
         let end = spans[last].1;
+        // entered past the copy, the later blocks would read a variable nothing set
+        let labelled = r"(?:^|[;{}:)]|\belse\b)\s*(?!(?:case|default)\b)[A-Za-z_]\w*\s*:(?!:)";
+        let switched = hit(r"\bswitch\s*\([^{};]*\)\s*$", &st(&clean[..open]));
+        let rest = st(&clean[end..close]);
+        if hit(labelled, &rest) || switched && hit(r"\b(?:case|default)\b", &rest) {
+            continue;
+        }
         let mut edits: Vec<Edit> = vec![];
         edits.push((found[1].unwrap(), found[1].unwrap(), cs(&format!(" {kind} {stars}{fresh};"))));
         edits.push((end, end, cs(&format!(" {fresh} = {local};"))));
@@ -146,5 +153,16 @@ mod tests {
         assert!(kids(&SRC.replace("one(p);", "one(&p);")).is_empty());
         assert!(kids(&SRC.replace("    one(p);\n    two(p);\n", "")).is_empty());
         assert!(kids(&SRC.replace("    if (a) {\n        three(p);\n    }\n", "    three(p);\n")).is_empty());
+    }
+
+
+    #[test]
+    fn a_way_in_past_the_copy_declines() {
+        let run = |src: &str| variants(&super::super::cs(src), &super::super::cs("f")).len();
+        let plain = "void f(s32 x) {\n    s32 p;\n    if (x) goto L;\n    p = h();\n    use(p);\n    use(p);\n    if (x) {\n        a(p);\n    }\nL:\n    return;\n}\n";
+        assert_eq!(run(&plain.replace("L:\n    return;\n", "")), 1);
+        assert_eq!(run(&plain.replace("    if (x) {\n        a(p);\n    }\nL:\n", "L:\n    if (x) {\n        a(p);\n    }\n")), 0);
+        let case = "void f(s32 x) {\n    s32 p;\n    switch (x) {\n    case 0:;\n        p = h();\n        use(p);\n        use(p);\n    case 1:\n        if (x) {\n            a(p);\n        }\n    }\n}\n";
+        assert_eq!(run(case), 0);
     }
 }

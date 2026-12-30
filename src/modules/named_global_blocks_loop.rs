@@ -86,7 +86,7 @@ struct Statement {
 }
 
 /// The top-level statements of the body, those after its declarations.
-fn statements(clean: &[char], opening: usize, end: usize) -> Vec<Statement> {
+fn statements(source: &[char], clean: &[char], opening: usize, end: usize) -> Vec<Statement> {
     let symbol = re(r"\bD_([0-9A-Fa-f]{8})\b");
     let mut out = vec![];
     let mut at = opening + 1;
@@ -106,11 +106,13 @@ fn statements(clean: &[char], opening: usize, end: usize) -> Vec<Statement> {
         for m in symbol.find_all(text) {
             let (a, b) = (m[0].unwrap(), m[1].unwrap());
             names.push((at + a, at + b, u64::from_str_radix(&s(&text[m[2].unwrap()..m[3].unwrap()]), 16).unwrap_or(0)));
-            shape.extend(text[from..a].iter().filter(|c| !c.is_whitespace()));
+            // from the source: `clean` blanks string and character literals, and two calls that print different text
+            // are not one statement repeated
+            shape.extend(source[at + from..at + a].iter().filter(|c| !c.is_whitespace()));
             shape.push('#');
             from = b;
         }
-        shape.extend(text[from..].iter().filter(|c| !c.is_whitespace()));
+        shape.extend(source[at + from..stop].iter().filter(|c| !c.is_whitespace()));
         out.push(Statement { start: at, end: stop, shape, names });
         at = stop;
     }
@@ -127,7 +129,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let (opening, end) = (part.opening, part.end);
-    let all = statements(clean, opening, end);
+    let all = statements(source, clean, opening, end);
     // the longest run of one shape, a stride apart
     let mut best: Option<(usize, usize, u64)> = None;
     for first in 0..all.len() {
@@ -279,5 +281,14 @@ mod tests {
         let two = RUN.replace("    if ((D_80001204 != 0) && (x == D_80001208)) {\n        return 1;\n    }\n", "");
         assert!(run(&two).is_empty());
         assert!(run(&RUN.replace("extern s32 D_80001104;\n", "")).is_empty());
+    }
+
+
+    #[test]
+    fn statements_that_differ_in_a_literal_are_not_one_statement() {
+        let src = "extern s32 D_80001004;\nextern s32 D_80001104;\nextern s32 D_80001204;\nvoid f(void) {\n    g(\"a\", D_80001004);\n    g(\"b\", D_80001104);\n    g(\"c\", D_80001204);\n}\n";
+        assert!(run(src).is_empty());
+        assert!(run(&src.replace("\"b\"", "\"a\"").replace("\"c\"", "\"a\"")).len() > 0);
+        assert!(run(&src.replace("\"a\"", "'a'").replace("\"b\"", "'b'").replace("\"c\"", "'c'")).is_empty());
     }
 }

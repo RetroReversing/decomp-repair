@@ -73,6 +73,10 @@ fn rewrite(source: &[char], name: &[char]) -> Option<Text> {
         let text: Text = line.chars().collect();
         let all = (0, text.len());
         if let Some(m) = found(&format!(r"^M2C_FIELD\s*\(\s*([A-Za-z_]\w*)\s*,\s*[A-Za-z_]\w*\s*\*\*\s*,\s*{NUMBER}\s*\)\s*=\s*([A-Za-z_]\w*)$"), &text, all).first() {
+            // a cursor stepped before a store names the next record there
+            if steps.iter().any(|(c, _): &(String, i64)| *c == m.2[1] || *c == m.2[3]) {
+                return None;
+            }
             if via.get_or_insert_with(|| m.2[1].clone()) != &m.2[1] {
                 return None;
             }
@@ -92,7 +96,9 @@ fn rewrite(source: &[char], name: &[char]) -> Option<Text> {
     let start = |cursor: &str| -> Option<(usize, usize, String)> {
         let all = found(&format!(r"^[ \t]*{cursor}\s*=\s*(?&)(D_[0-9A-F]{{8}})\s*;[ \t]*\n?"), clean, (body.0, pass.0));
         let [one] = &all[..] else { return None };
-        Some((one.0, one.1, one.2[1].clone()))
+        // the body of an unbraced `if` can't be taken out: the `if` would take the next statement
+        let before = clean[body.0..one.0].iter().rev().find(|c| !c.is_whitespace());
+        before.is_none_or(|c| ";{}".contains(*c)).then(|| (one.0, one.1, one.2[1].clone()))
     };
     let base_name = start(&via)?.2;
     let base = address(&base_name)?;
@@ -226,5 +232,16 @@ mod tests {
         ] {
             assert!(made(&SOURCE.replace(from, to)).is_empty(), "{from}");
         }
+    }
+
+
+    #[test]
+    fn a_step_before_the_store_or_a_guarded_start_declines() {
+        let early = SOURCE.replace("        M2C_FIELD(var_v1, M2C_UNK **, 0x40) = var_a1;\n        var_a1 += 0x60;\n", "        var_a1 += 0x60;\n        M2C_FIELD(var_v1, M2C_UNK **, 0x40) = var_a1;\n");
+        assert_ne!(early, SOURCE);
+        assert!(made(&early).is_empty());
+        let via = SOURCE.replace("        var_v1 += 0x60;\n", "").replace("    {\n        M2C", "    {\n        var_v1 += 0x60;\n        M2C");
+        assert!(made(&via).is_empty());
+        assert!(made(&SOURCE.replace("    var_a0 = &D_80000030;", "    if (g())\n    var_a0 = &D_80000030;")).is_empty());
     }
 }
