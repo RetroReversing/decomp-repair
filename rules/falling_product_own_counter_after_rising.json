@@ -1,0 +1,73 @@
+{
+ "schema": 1,
+ "id": "falling_product_own_counter_after_rising",
+ "description": "A counted loop that stores a falling and a rising multiple of its counter, `for (i = 0; i < n; i++) { ..; o->y = A - i * B; ..; o->x = i * C; .. }` (A, B and C literals, the two in either order), with the falling one stored last and counted by a counter of its own: `i_own = 0; for (..) { ..; o->x = i * C; ..; o->y = A - i_own++ * B; .. }`. Same values. GCC 2.7.2 strength-reduces both products to stepped registers. While they belong to one counter, loop.c makes them in reverse order of discovery and starts and steps them in that same order, so no order of statements gives a target that starts x before y and steps y before x. With a second counter they are two lists: each product is stepped at its own counter's step, and the counter whose step comes last in the body is started first. Both halves are worse alone (40 -> 225 for the order, 40 -> 690 for the counter), so they are one child. A person may prefer the counter written the way it reads, `row = 3; .. row-- * 0x2D0 + 0xA0`: same code. Case: SN GCC 2.7.2 -O2 -mips3, a 114-instruction N64 function that lays objects out in a row: 40 -> 0.",
+ "families": [
+  "falling_product_own_counter_after_rising"
+ ],
+ "archs": [
+  "mips"
+ ],
+ "order": 75,
+ "sites": [
+  {
+   "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P<test>(?P=i) < [^;{}]+); (?P<step>(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i) \\+= 1)\\) \\{(?P<pre>[^{}]*?)^(?P<in>[ \\t]*)(?P<p>[^\\s;{}=][^;{}=]*?) = (?P<a>(?:0x[0-9A-Fa-f]+|[0-9]+)) - \\(?(?P=i) \\* (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)?;(?P<mid>[^{}]*?)^[ \\t]*(?P<q>[^\\s;{}=][^;{}=]*?) = \\(?(?P=i) \\* (?P<c>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)?;",
+   "where": [
+    {
+     "declared_type": {
+      "group": "i",
+      "kind": "integer"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "pre",
+      "word": "continue"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "mid",
+      "word": "continue"
+     }
+    },
+    {
+     "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), -(?:0x{=b:X}|0x{=b:x})$"
+    }
+   ],
+   "replace": "{lead}{i}_own = 0;\n{lead}for ({i} = 0; {test}; {step}) {{pre}{in}{q} = {i} * {c};{mid}{in}{p} = {a} - {i}_own++ * {b};",
+   "declare": "s32 {i}_own;"
+  },
+  {
+   "match": "^(?P<lead>[ \\t]*)for \\((?P<i>@IDENT@) = 0; (?P<test>(?P=i) < [^;{}]+); (?P<step>(?P=i)\\+\\+|\\+\\+(?P=i)|(?P=i) \\+= 1)\\) \\{(?P<pre>[^{}]*?)^(?P<in>[ \\t]*)(?P<q>[^\\s;{}=][^;{}=]*?) = \\(?(?P=i) \\* (?P<c>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)?;(?P<mid>[^{}]*?)^[ \\t]*(?P<p>[^\\s;{}=][^;{}=]*?) = (?P<a>(?:0x[0-9A-Fa-f]+|[0-9]+)) - \\(?(?P=i) \\* (?P<b>(?:0x[0-9A-Fa-f]+|[0-9]+))\\)?;",
+   "where": [
+    {
+     "declared_type": {
+      "group": "i",
+      "kind": "integer"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "pre",
+      "word": "continue"
+     }
+    },
+    {
+     "group_lacks": {
+      "group": "mid",
+      "word": "continue"
+     }
+    },
+    {
+     "asm_matches": "^addiu (?P<r>\\$\\w+), (?P=r), -(?:0x{=b:X}|0x{=b:x})$"
+    }
+   ],
+   "replace": "{lead}{i}_own = 0;\n{lead}for ({i} = 0; {test}; {step}) {{pre}{in}{q} = {i} * {c};{mid}{in}{p} = {a} - {i}_own++ * {b};",
+   "declare": "s32 {i}_own;"
+  }
+ ],
+ "children": {
+  "all": "falling_product_own_counter_after_rising"
+ }
+}
