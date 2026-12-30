@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "clamp_boundary_strict",
+  "description": "Tightens non-strict clamp guards (`if (x <= y) { x = y; }`, `if (x >= y) { x = y; }`, and operand-mirrored forms `if (y >= x) { x = y; }`, `if (y <= x) { x = y; }`, with no `else`) to strict comparisons (`<` / `>`). When `x` and `y` are side-effect-free identifiers, field chains (up to two member hops), or integer literals, assigning `x = y` when `x == y` is a no-op, so the strict and non-strict guards are semantically equivalent for non-volatile values. On KMC GCC 2.7.2 `-O2`, `<=`/`>=` emits `slt` with `beql` while `<`/`>` emits `slt` with the operands flipped and `bnel` (`sw` in the delay slot). Seen on `tarzan` `func_80233C10_code_80232008` (30 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `210 -> 0` on the corrected-tail candidate (and `680 -> 325` alone on the saved twin-fit best).",
+  "families": [
+    "clamp_boundary_strict",
+    "clamp_boundary_strict_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "slt",
+        "slti",
+        "sltu",
+        "sltiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<pre>if\\s*\\(\\s*(?P<lhs>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)\\s*)<=(?P<mid>\\s*(?P<rhs>(?:@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?|-?(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*))\\s*\\)\\s*\\{\\s*(?P=lhs)\\s*=\\s*(?P=rhs)\\s*;\\s*\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}<{mid}"
+    },
+    {
+      "match": "(?P<pre>if\\s*\\(\\s*(?P<lhs>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)\\s*)>=(?P<mid>\\s*(?P<rhs>(?:@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?|-?(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*))\\s*\\)\\s*\\{\\s*(?P=lhs)\\s*=\\s*(?P=rhs)\\s*;\\s*\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}>{mid}"
+    },
+    {
+      "match": "(?P<pre>if\\s*\\(\\s*(?P<rhs>(?:@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?|-?(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*))\\s*)>=(?P<mid>\\s*(?P<lhs>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)\\s*\\)\\s*\\{\\s*(?P=lhs)\\s*=\\s*(?P=rhs)\\s*;\\s*\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}>{mid}"
+    },
+    {
+      "match": "(?P<pre>if\\s*\\(\\s*(?P<rhs>(?:@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?|-?(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*))\\s*)<=(?P<mid>\\s*(?P<lhs>@IDENT@(?:(?:->|\\.)@IDENT@)?(?:(?:->|\\.)@IDENT@)?)\\s*\\)\\s*\\{\\s*(?P=lhs)\\s*=\\s*(?P=rhs)\\s*;\\s*\\})(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lhs",
+            "from": [
+              "rhs"
+            ]
+          }
+        }
+      ],
+      "replace": "{pre}<{mid}"
+    }
+  ],
+  "children": {
+    "all": "clamp_boundary_strict",
+    "each": {
+      "family": "clamp_boundary_strict_one",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
