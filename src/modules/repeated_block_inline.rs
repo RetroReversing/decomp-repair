@@ -18,10 +18,13 @@
 //! parameters (a word that differs also as `s16` and `u16`); one local set first in the block and read after it is its result.
 //! A block that returns, jumps out, or sets anything else that is read later is left.
 //!
+//! A local record the copies touch only by member (`lo.x` in one, `hi.x` in the other) is handed over by address: the helper
+//! writes `lo->x` and each call passes `&lo` or `&hi`, which reaches the same object, so the program is unchanged.
+//!
 //! Rule capability considered: a back-reference compares equal text. Two blocks equal but for a value in the middle and renamed
 //! temporaries, and which locals live only in them, need the syntax tree. `repeated_call_inline_helper` takes runs of calls to one
 //! function, `if_else_arms_shared_tail_inline_helper` the tail of two arms.
-use super::c_tree::{asg, bodies, each, each_expr, id, kids, own, print, read, rewritten, uses, walk, Ty, Unit, E, S};
+use super::c_tree::{asg, bodies, each, each_expr, id, kids, map_body, map_kids, own, print, read, rewritten, un, uses, walk, Ty, Unit, E, S};
 use super::{cs, RustRepairMeta};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -265,6 +268,25 @@ impl Merge<'_> {
     }
 }
 
+/// Whether the statements name `name` only as the record of a member (`name.x`), never whole.
+fn only_members(body: &[S], name: &str) -> bool {
+    let (mut all, mut member) = (0, 0);
+    each_expr(body, &mut |e| match e {
+        E::Id(n) if n == name => all += 1,
+        E::Mem(a, _, false) if matches!(&**a, E::Id(n) if n == name) => member += 1,
+        _ => {}
+    });
+    all > 0 && all == member
+}
+
+/// `name.x` as `name->x`, wherever the expression says it.
+fn by_address(e: E, name: &str) -> E {
+    match e {
+        E::Mem(a, m, false) if matches!(&*a, E::Id(n) if n == name) => E::Mem(a, m, true),
+        e => map_kids(e, &mut |k| by_address(k, name)),
+    }
+}
+
 /// How often each name is written in the statements.
 fn mentions(body: &[S]) -> BTreeMap<String, usize> {
     let mut out: BTreeMap<String, usize> = BTreeMap::new();
@@ -378,7 +400,7 @@ impl Reader<'_> {
             }
         });
         let own: Vec<&String> = places[0].1.keys().filter(|n| !declared.contains(*n)).collect();
-        let (mut result, mut locals) = (None, vec![]);
+        let (mut result, mut locals, mut records) = (None, vec![], vec![]);
         let ty = |n: &String| self.types.get(n).cloned();
         for n in own {
             let t = ty(n)?;
@@ -389,6 +411,11 @@ impl Reader<'_> {
             }
             if names.iter().all(|m| self.whole.get(m) == inside.get(m) && self.movable.contains(m)) && (!t.dims.is_empty() || addressed.contains(n) || set_first(&body, n)) {
                 locals.push((n.clone(), t));
+                continue;
+            }
+            let record = t.ptr == 0 && t.dims.is_empty() && self.unit.records.contains_key(&self.unit.plain(&t).base);
+            if record && !declared.contains(n) && only_members(first, n) {
+                records.push((n.clone(), t));
                 continue;
             }
             let sets = body.iter().find(|s| own_mention(s, n));
@@ -422,14 +449,19 @@ impl Reader<'_> {
             let _ = h;
             params.push((hole(k), t));
         }
-        if bad || params.len() > PARAMS {
+        if bad || params.len() + records.len() > PARAMS {
             return None;
         }
         let plain = params.len() - holes.len();
+        let mut body = body;
+        for (n, _) in &records {
+            map_body(&mut body, &mut |e| by_address(e, n));
+        }
         let calls = places
             .iter()
             .map(|(p, pairs, values)| {
-                let args = params[..plain].iter().map(|(n, _)| id(n)).chain(values.iter().cloned()).collect();
+                let held = records.iter().map(|(n, _)| un("&", id(&pairs[n])));
+                let args = held.chain(params[..plain].iter().map(|(n, _)| id(n))).chain(values.iter().cloned()).collect();
                 let call = E::Call(Box::new(id("")), args);
                 let call = match &result {
                     Some((n, _)) => asg(id(&pairs[n]), call),
@@ -438,6 +470,8 @@ impl Reader<'_> {
                 (*p, call)
             })
             .collect::<Vec<_>>();
+        // (the records first, in the order of the arguments above)
+        let params = records.into_iter().map(|(n, t)| (n, t.pointer())).chain(params).collect();
         Some(Found { body, params, result, locals, holes: holes.len(), weight: nodes * (places.len() - 1), places: calls, len })
     }
 
@@ -669,6 +703,22 @@ mod tests {
         let out = children(&body);
         assert!(out[0].contains("static __inline__ s32 f_block(Path *p, s32 value) {") && out[0].contains("    return a;\n}"), "{}", out[0]);
         assert!(out[0].contains("a = f_block(p, 7);") && out[0].contains("c = f_block(p, 9);") && !out[0].contains("s32 d;"), "{}", out[0]);
+    }
+
+    #[test]
+    fn a_block_on_two_local_records_takes_their_address() {
+        let run = |c: &str| format!("{c}.x = {c}.x - p->n; {c}.z = {c}.z - p->cur; if ({c}.x <= 0) {{ {c}.x = 1; }} if ({c}.z <= 0) {{ {c}.z = 1; }} {c}.y = {c}.x + {c}.z * p->n;");
+        let body = format!("typedef struct Cell {{ s32 x; s32 y; s32 z; }} Cell;\nvoid f(Path *p) {{\n Cell lo; Cell hi;\n lo.x = next(1); lo.z = next(2); hi.x = next(3); hi.z = next(4);\n {} {} p->cur = lo.y + hi.y;\n}}\n", run("lo"), run("hi"));
+        let out = children(&body);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(out[0].contains("static __inline__ void f_block(Cell *lo, Path *p) {") && out[0].contains("lo->x = lo->x - p->n;"), "{}", out[0]);
+        assert!(out[0].contains("f_block(&lo, p);") && out[0].contains("f_block(&hi, p);") && out[0].contains("p->cur = lo.y + hi.y;"), "{}", out[0]);
+        // the record used whole inside the block: no helper holds that statement; and records of two types: left
+        let whole = body.replace("if (lo.z <= 0)", "copy(&lo, &lo, 1); if (lo.z <= 0)").replace("if (hi.z <= 0)", "copy(&hi, &hi, 1); if (hi.z <= 0)");
+        assert!(children(&whole).iter().all(|c| !c.split("void f(Path").next().unwrap().split("f_block(").last().unwrap().contains("copy(lo")), "{:?}", children(&whole));
+        assert!(children(&whole).iter().all(|c| !c.contains("copy(&lo, &lo, 1);\n    lo->") ), "{:?}", children(&whole));
+        let two = body.replace("typedef struct Cell", "typedef struct Other { s32 x; s32 y; s32 z; } Other;\ntypedef struct Cell").replace("Cell hi;", "Other hi;");
+        assert!(children(&two).is_empty(), "{:?}", children(&two));
     }
 
     #[test]
