@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "global_ne_else_if_pointer_bnel",
+  "families": [
+    "global_ne_else_if_pointer_bnel"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 62,
+  "description": "When an `if (G != 0) { G = 0; } else if (E != K) { G = 0; } else { G = 1; }` chain stores 0 in the first two arms and 1 in the last arm to the same word global `G`, and the target MIPS assembly emits `bnel $reg, $zero, ...; sw $zero, 0($addr)`, rewrite the chain to bind `s32 *__p = &G;` and test `if (*__p == 0 && E == K) { *__p = 1; } else { *__p = 0; }`. KMC GCC 2.7.2 -O2 then holds `&G` in a register and fills both `bnel` annulled delay slots with `sw $zero, 0($addr)` instead of emitting separate `lui $at` stores. Measured on tarzan `func_80164B74_code_80164B74` (184 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 3840 -> 1955 on saved best, 6140 -> 4255 on typed C, and 3210 -> 1325 combined with binding `activeViewDesc->f1C + 0x20` to a local (eventually matched at 0).",
+  "gate": [
+    {
+      "asm_has": [
+        "bnel"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<g>@IDENT@)[ \\t]*!=[ \\t]*0[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*if[ \\t]*\\([ \\t]*(?P<e>(?:(?!&&|\\|\\|)[^;{}])+?)[ \\t]*!=[ \\t]*(?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+)[uUlL]*)[ \\t]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*=[ \\t]*0;[ \\t]*\\n[ \\t]*\\}[ \\t]*else[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P=g)[ \\t]*=[ \\t]*1;[ \\t]*\\n[ \\t]*\\}",
+      "where": [
+        {
+          "asm_matches": "bnel\\s+\\$\\w+,\\s*\\$zero,\\s*\\S+\\s*\\n(?:[^\\n]*\\s)?sw\\s+\\$zero,"
+        }
+      ],
+      "replace": "{lead}{\n{lead}    s32 *__p = &{g};\n{lead}    if (*__p == 0 && {e:strip} == {k}) {\n{lead}        *__p = 1;\n{lead}    } else {\n{lead}        *__p = 0;\n{lead}    }\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "global_ne_else_if_pointer_bnel"
+  }
+}
