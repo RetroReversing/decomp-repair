@@ -2818,9 +2818,10 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
     // the address is loaded into `$a0` before the first call, so the caller's `$a0` does not reach it
     let untouched = "extern s32 g(void *);\nvoid f(void *arg1) {\n    g(&D_1);\n}\n";
     let id = "untouched_first_argument_into_first_call";
-    assert!(!made(id, untouched, "addu $s0, $a1, $zero\njal g\nnop\n").is_empty());
-    assert!(made(id, untouched, "addu $s0, $a1, $zero\nlui $a0, %hi(D_1)\njal g\nnop\n").is_empty());
-    assert!(made(id, untouched, "addu $s0, $a1, $zero\njal g\naddiu $a0, $zero, 1\n").is_empty());
+    let handed = |asm: &str| made(id, untouched, asm).iter().any(|c| c.1.contains("g(arg0, "));
+    assert!(handed("addu $s0, $a1, $zero\njal g\nnop\n"));
+    assert!(!handed("addu $s0, $a1, $zero\nlui $a0, %hi(D_1)\njal g\nnop\n"));
+    assert!(!handed("addu $s0, $a1, $zero\njal g\naddiu $a0, $zero, 1\n"));
     // a function with no parameter keeps its calls
     let calls = "void g(void);\nvoid f(void) {\n    g();\n}\n";
     let asm = "sra $v0, $a0, 16\njal g\nnop\n";
@@ -2831,6 +2832,19 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
     for id in ["call_result_in_dead_parameter_once_block", "call_result_in_dead_parameter_once_block_first"] {
         pair(id, dead, &dead.replace("h(temp_v0);", "h(temp_v0, arg0);"), "");
     }
+    // the block only chooses a value: hoisted, both paths would read it
+    pair(
+        "guard_const_local_before_if",
+        "void f(void) {\n    s32 i;\n\n    if (x != 0) {\n        i = 0;\n        g(i);\n    }\n}\n",
+        "void f(void) {\n    s32 i;\n\n    i = d == 7;\n    if (x != 0) {\n        i = 1;\n    }\n    g(i);\n}\n",
+        "beqz $s0, .L1\naddiu $s4, $zero, 0x0\n",
+    );
+    // the offset is also read where the substitution does not reach
+    let grown = "void f(void) {\n    s32 off;\n\n    off = 0;\n    do {\n        g(off + base);\n        off += 0xC;\n    } while (x);\n}\n";
+    pair("byte_offset_append_counter_scaled", grown, &grown.replace("g(off + base);", "g(off + base, off + (x));"), "addiu $s0, $s0, 0xC\n");
+    // a call passes the float's bits as a word: an f32 parameter would convert them
+    let zero = "void g(void *, s32);\nvoid f(void) {\n    g(p, 0);\n}\n";
+    pair("prototype_int_parameter_float_zero_mfc1", zero, &zero.replace("g(p, 0);", "g(p, 0);\n    g(p, 0x3F800000);"), "mtc1 $zero, $f20\nmfc1 $a1, $f20\njal g\nnop\n");
     // one call a child
     let two = "void f(void) {\n    g(1);\n    g(1);\n}\n";
     let got = made("call_argument_target_zero", two, "jal g\nmove $a0, $zero\njal g\nli $a0, 1\n");
