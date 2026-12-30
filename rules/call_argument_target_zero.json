@@ -1,9 +1,8 @@
 {
   "schema": 1,
   "id": "call_argument_target_zero",
-  "description": "A call's nonzero integer literal argument written as 0 where the target passes `$zero` in that argument's register at the call (`jal f; move $a3, $zero`, or the move just before the `jal`), while ours loads the number (`addiu $a3, $zero, 1`): C adapted from a look-alike keeps the other function's constants, and target_constant only swaps constants above 1. KMC GCC 2.7.2 -O2 -g: a sound-effect call of an N64 racing game, with target_constant's other constant and -g: 1170 -> 0.",
+  "description": "A call's nonzero integer literal argument written as 0 where the target passes `$zero` in that argument's register at the call (`jal f; move $a3, $zero`, or the move just before the `jal`), while ours loads the number (`addiu $a3, $zero, 1`): C adapted from a look-alike keeps the other function's constants, and target_constant only swaps constants above 1. KMC GCC 2.7.2 -O2 -g: a sound-effect call of an N64 racing game, with target_constant's other constant and -g: 1170 -> 0. One call a child: a function often passes 0 at one call of the callee and a number at another, so changing every call at once wrote another program.",
   "families": [
-    "call_argument_target_zero",
     "call_argument_target_zero_one"
   ],
   "archs": [
@@ -56,11 +55,9 @@
     }
   ],
   "children": {
-    "all": "call_argument_target_zero",
     "each": {
       "family": "call_argument_target_zero_one",
-      "when_sites_over": 1,
-      "max": 8
+      "max": 12
     }
   }
 }

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "goto_label_statement_copied",
-  "description": "A goto into the last statement of another arm, `label: f(...); }` reached by `goto label;`, as that statement written in place of each goto and the label dropped, so the compiler shares the tail itself (KMC GCC 2.7.2; judged 13091 -> 5231 on a menu handler).",
+  "description": "A goto into the last statement of another arm, `label: f(...); }` reached by `goto label;`, as that statement written in place of the goto and the label dropped, so the compiler shares the tail itself (KMC GCC 2.7.2; judged 13091 -> 5231 on a menu handler). Only where the goto ends the arm just before the labelled one (`goto label; } else {`), so both ways go on to the same place, and no other goto names the label.",
   "families": [
     "goto_label_statement_copied",
     "goto_label_statement_copied_one"
@@ -12,15 +12,15 @@
   "order": 100,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<label>(?!case\\b|default\\b)@IDENT@):[ \\t]*\\n[ \\t]*(?P<stmt>(?!goto\\b|return\\b|case\\b)@IDENT@@PARENS@;)(?=[ \\t]*\\n[ \\t]*\\})",
-      "substitute": [
+      "match": "^(?P<glead>[ \\t]*)goto[ \\t]+(?P<label>@IDENT@);(?P<mid>[ \\t]*\\n[ \\t]*\\}[ \\t\\n]*else\\b[^{};\\n]*\\{(?:(?!goto\\b)[^{}])*?)^(?P<lead>[ \\t]*)(?P=label):[ \\t]*\\n[ \\t]*(?P<stmt>(?!goto\\b|return\\b|case\\b)@IDENT@@PARENS@;)(?=[ \\t]*\\n[ \\t]*\\})",
+      "replace": "{glead}{stmt}{mid}{lead}{stmt}",
+      "where": [
         {
-          "region": "body",
-          "match": "\\bgoto\\s+{label}\\s*;",
-          "replace": "{stmt}"
+          "body_around": {
+            "lacks": "\\bgoto\\s+{label}\\s*;"
+          }
         }
-      ],
-      "replace": "{lead}{stmt}"
+      ]
     }
   ],
   "children": {

@@ -26,7 +26,7 @@
           "asm_matches": "(?:sra|srl|sll|andi|move|or|addu) \\$(?!a0\\b|zero\\b)\\w+, \\$a0\\b[^\\n]*\\n(?:(?:sw|sb|sh|sd) [^\\n]*\\n|(?:sra|srl|sll|andi|ori|move|or|addu|addiu|lui|lw|lbu|lb|lhu|lh) \\$(?!a0\\b)[^\\n]*\\n)?(?:(?:sw|sb|sh|sd) [^\\n]*\\n|(?:sra|srl|sll|andi|ori|move|or|addu|addiu|lui|lw|lbu|lb|lhu|lh) \\$(?!a0\\b)[^\\n]*\\n)?(?:(?:sw|sb|sh|sd) [^\\n]*\\n|(?:sra|srl|sll|andi|ori|move|or|addu|addiu|lui|lw|lbu|lb|lhu|lh) \\$(?!a0\\b)[^\\n]*\\n)?(?:(?:sw|sb|sh|sd) [^\\n]*\\n|(?:sra|srl|sll|andi|ori|move|or|addu|addiu|lui|lw|lbu|lb|lhu|lh) \\$(?!a0\\b)[^\\n]*\\n)?jal \\S+"
         }
       ],
-      "replace": "{ret}{f}(s32);"
+      "replace": "{ret}{f}(s32 /* @PARAM0@ */);"
     },
     {
       "match": "\\b@SAME:f@\\s*\\(\\s*\\)",

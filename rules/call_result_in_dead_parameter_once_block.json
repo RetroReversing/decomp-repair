@@ -32,6 +32,12 @@
         },
         {
           "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
         }
       ],
       "substitute": [
@@ -68,6 +74,12 @@
         },
         {
           "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
         }
       ],
       "substitute": [
@@ -104,6 +116,12 @@
         },
         {
           "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
         }
       ],
       "substitute": [
@@ -140,6 +158,12 @@
         },
         {
           "never_read_after": "p"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "{p}"
+          }
         }
       ],
       "substitute": [

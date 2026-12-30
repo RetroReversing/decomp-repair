@@ -2772,6 +2772,72 @@ fn a_shipped_rule_declines_where_it_would_write_another_program() {
     }
 }
 
+/// Each of these wrote another program on a machine draft; the second source of each pair is that shape.
+#[test]
+fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program() {
+    let made = |id: &str, source: &str, asm: &str| applied(id, source, asm);
+    let pair = |id: &str, good: &str, bad: &str, asm: &str| {
+        assert!(!made(id, good, asm).is_empty(), "{id} no longer rewrites {good}");
+        assert!(made(id, bad, asm).is_empty(), "{id} rewrites {bad}");
+    };
+    // only the arms' first statements were exchanged
+    pair(
+        "arm_if_else_assignments_exchanged",
+        "void f(void) {\n    if (v == 0) {\n        a = 1;\n    } else {\n        b = 2;\n    }\n}\n",
+        "void f(void) {\n    if (v == 0) {\n        a = 1;\n    } else {\n        b = 2;\n        c = 3;\n    }\n}\n",
+        "",
+    );
+    // the goto skipped what stands between it and the label's block
+    pair(
+        "goto_label_statement_copied",
+        "void f(void) {\n    if (a) {\n        v = 1;\n        goto block_2;\n    } else {\n        v = 2;\nblock_2:\n        g(v);\n    }\n}\n",
+        "void f(void) {\n    if (a) {\n        goto block_2;\n    }\n    h();\n    if (b) {\n        v = 2;\nblock_2:\n        g(v);\n    }\n}\n",
+        "",
+    );
+    // the first `if` has no `else`: the constant went into a later one and the local was read unset
+    pair(
+        "call_test_default_into_else_arm",
+        "void f(void) {\n    s32 v;\n\n    v = -1;\n    if (g(a) == 0) {\n        v = 2;\n    } else {\n        h();\n    }\n    k(v);\n}\n",
+        "void f(void) {\n    s32 v;\n\n    v = -1;\n    if (g(a) == 0) {\n        v = 2;\n    }\n    k(v);\n    if (b) {\n        h();\n    } else {\n        h();\n    }\n}\n",
+        "",
+    );
+    // the element is written between its reads
+    pair(
+        "list_element_local_reread",
+        "void f(void) {\n    temp_a = *p;\n    M2C_FIELD(temp_a, s32 *, 0) = 1;\n    M2C_FIELD(temp_a, s32 *, 4) = 2;\n    *p = temp_a + 8;\n}\n",
+        "void f(void) {\n    temp_a = *p;\n    *p = 0;\n    if ((temp_a == 1) || (temp_a == 2) || (temp_a == 0)) {\n        g();\n    }\n}\n",
+        "",
+    );
+    // a use of the array as an address would read the word's value instead
+    pair(
+        "byte_array_extern_word_scalar",
+        "extern u8 D_1[];\nvoid f(void) {\n    g(*(u32 *) D_1);\n}\n",
+        "extern u8 D_1[];\nvoid f(void) {\n    g(*(u32 *) D_1);\n    h(D_1 + 4);\n}\n",
+        "lw $v0, %lo(D_1)($v1)\n",
+    );
+    // the address is loaded into `$a0` before the first call, so the caller's `$a0` does not reach it
+    let untouched = "extern s32 g(void *);\nvoid f(void *arg1) {\n    g(&D_1);\n}\n";
+    let id = "untouched_first_argument_into_first_call";
+    assert!(!made(id, untouched, "addu $s0, $a1, $zero\njal g\nnop\n").is_empty());
+    assert!(made(id, untouched, "addu $s0, $a1, $zero\nlui $a0, %hi(D_1)\njal g\nnop\n").is_empty());
+    assert!(made(id, untouched, "addu $s0, $a1, $zero\njal g\naddiu $a0, $zero, 1\n").is_empty());
+    // a function with no parameter keeps its calls
+    let calls = "void g(void);\nvoid f(void) {\n    g();\n}\n";
+    let asm = "sra $v0, $a0, 16\njal g\nnop\n";
+    assert!(made("call_missing_live_a0_argument", calls, asm).is_empty());
+    assert!(!made("call_missing_live_a0_argument", &calls.replace("f(void)", "f(s32 arg0)"), asm).is_empty());
+    // the parameter is read again after the call whose result was written over it
+    let dead = "void f(s32 arg0) {\n    s32 temp_v0;\n\n    if (x) {\n        temp_v0 = g(1);\n        h(temp_v0);\n    }\n}\n";
+    for id in ["call_result_in_dead_parameter_once_block", "call_result_in_dead_parameter_once_block_first"] {
+        pair(id, dead, &dead.replace("h(temp_v0);", "h(temp_v0, arg0);"), "");
+    }
+    // one call a child
+    let two = "void f(void) {\n    g(1);\n    g(1);\n}\n";
+    let got = made("call_argument_target_zero", two, "jal g\nmove $a0, $zero\njal g\nli $a0, 1\n");
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert!(got.iter().all(|c| c.1.contains("g(1)")), "{got:?}");
+}
+
 /// A rule that makes two statements of `x = y;`, whatever stands around it.
 fn twice(source: &str) -> Vec<(String, String)> {
     let rule = r#"{"schema": 1, "id": "twice", "families": ["twice"],
