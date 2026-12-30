@@ -55,6 +55,8 @@ enum Val {
     Word(String, String, i64),
     /// a parameter's low halfword on its way through `sll 16`
     High(i64),
+    /// a stack word stored with something not followed, or that the ways into here differ in: never passed on
+    Unknown,
     /// (parameter, shift back): 16 is `(s16) p`, 15 is `(s16) p * 2`
     Half(i64, i64),
     /// an integer register's value moved to a float register, not converted
@@ -168,10 +170,10 @@ fn step(i: &Ins, s: &mut State) {
         if let Some((k, "$sp")) = a.get(1).and_then(|x| place(x)) {
             if let Some(k) = number(k).filter(|&k| k >= 0x10 && k < 0x10 + 4 * WORDS) {
                 let v = matches!(op, "sw" | "swc1").then(|| value(s, &a[0])).flatten();
-                match v {
-                    Some(v) => s.words.insert(k & !3, v),
-                    None => s.words.remove(&(k & !3)),
-                };
+                s.words.insert(k & !3, v.unwrap_or(Val::Unknown));
+                if matches!(op, "sd" | "sdc1") {
+                    s.words.insert((k & !3) + 4, Val::Unknown);
+                }
             }
         } else {
             // a store elsewhere may write a tested global
@@ -239,7 +241,17 @@ fn called(s: &mut State) {
 
 fn join(into: &mut State, other: &State) {
     into.regs.retain(|k, v| other.regs.get(k) == Some(v));
-    into.words.retain(|k, v| other.words.get(k) == Some(v));
+    // a word only one way stored, or that two ways store differently, is still an argument: it just isn't known
+    for (k, v) in &other.words {
+        if into.words.get(k) != Some(v) {
+            into.words.insert(*k, Val::Unknown);
+        }
+    }
+    for (k, v) in &mut into.words {
+        if !other.words.contains_key(k) {
+            *v = Val::Unknown;
+        }
+    }
     into.tests.retain(|k, v| other.tests.get(k) == Some(v));
 }
 
@@ -511,14 +523,14 @@ impl Draft<'_> {
                 }
                 (format!("{f:?}f"), "f32")
             }
-            Val::High(_) => return None,
+            Val::High(_) | Val::Unknown => return None,
         })
     }
 }
 
 /// The words a state holds at `0x10($sp)` and on, up to the first it doesn't.
 fn stored(s: &State) -> Vec<&Val> {
-    (0..WORDS).map_while(|k| s.words.get(&(0x10 + 4 * k))).collect()
+    (0..WORDS).map_while(|k| s.words.get(&(0x10 + 4 * k)).filter(|v| **v != Val::Unknown)).collect()
 }
 
 /// What one stack word is at a call.
@@ -576,8 +588,10 @@ fn agreed<'a>(states: &'a BTreeSet<State>, fixed: &[Option<i64>], most: usize) -
     for s in states {
         let other = fixed.iter().take(4).enumerate().any(|(k, f)| match (f, s.regs.get(&format!("$a{k}"))) {
             (Some(f), Some(Val::Number(n))) => (n - f) & 0xFFFF != 0,
-            (Some(_), Some(Val::Symbol(..) | Val::Address(_))) => true,
-            _ => false,
+            // a constant the draft passes is one the target builds: a register holding anything else means the draft's
+            // arguments don't stand where the registers do (m2c leaves out the ones passed straight through)
+            (Some(_), _) => true,
+            (None, _) => false,
         });
         if other {
             continue;
@@ -589,7 +603,8 @@ fn agreed<'a>(states: &'a BTreeSet<State>, fixed: &[Option<i64>], most: usize) -
             }
         }
         let words = stored(s);
-        if words.len() != most {
+        // every slot stored since the last call is an argument: with one of them unknown the list would be cut short
+        if words.len() != most || s.words.len() != most {
             return None;
         }
         found.push((s, words));
@@ -756,7 +771,7 @@ mod tests {
 
     const SOURCE: &str = "s32 g(); /* extern */\nextern s32 D_80000300;\nvoid f(s32 arg0, s16 arg1) {\n    s32 var_v0;\n\n    var_v0 = 0x12C;\n    if (D_80000300 == 0) {\n        var_v0 = 0xFA;\n    }\n    g(0x23, 0x23, arg0, 0, var_v0, 4);\n    g(0x24, 0x24, arg0, 0);\n}\n";
     // two ways into the first call, each storing the same words; two into the second, storing different ones
-    const ASM: &str = "glabel f\n    addiu $sp, $sp, -0x30\n    addu $s0, $a1, $zero\n    beqz $a0, .L2\n     sll $v0, $s0, 16\n    sra $v0, $v0, 16\n    mtc1 $v0, $fv0\n    cvt.s.w $fv0, $fv0\n    swc1 $fv0, 0x14($sp)\n    j .L3\n     nop\n.L2:\n    sll $v0, $s0, 16\n    sra $v0, $v0, 16\n    mtc1 $v0, $fv0\n    cvt.s.w $fv0, $fv0\n    swc1 $fv0, 0x14($sp)\n.L3:\n    addiu $v0, $zero, 0x64\n    sw $v0, 0x10($sp)\n    lui $v0, %hi(D_80000300)\n    lw $v0, %lo(D_80000300)($v0)\n    bnez $v0, .L4\n     addiu $v0, $zero, 0x12C\n    addiu $v0, $zero, 0xFA\n.L4:\n    sw $v0, 0x18($sp)\n    addiu $v0, $zero, 0x4\n    sw $v0, 0x1C($sp)\n    addiu $a0, $zero, 0x23\n    addiu $a1, $zero, 0x23\n    jal g\n     addu $a2, $s0, $zero\n    beqz $s0, .L5\n     addiu $v0, $zero, 0x1\n    j .L6\n     sw $v0, 0x10($sp)\n.L5:\n    sw $zero, 0x10($sp)\n.L6:\n    addiu $a0, $zero, 0x24\n    jal g\n     addiu $a1, $zero, 0x24\n    jr $ra\n     addiu $sp, $sp, 0x30\n";
+    const ASM: &str = "glabel f\n    addiu $sp, $sp, -0x30\n    addu $s0, $a1, $zero\n    beqz $a0, .L2\n     sll $v0, $s0, 16\n    sra $v0, $v0, 16\n    mtc1 $v0, $fv0\n    cvt.s.w $fv0, $fv0\n    swc1 $fv0, 0x14($sp)\n    j .L3\n     nop\n.L2:\n    sll $v0, $s0, 16\n    sra $v0, $v0, 16\n    mtc1 $v0, $fv0\n    cvt.s.w $fv0, $fv0\n    swc1 $fv0, 0x14($sp)\n.L3:\n    addiu $v0, $zero, 0x64\n    sw $v0, 0x10($sp)\n    lui $v0, %hi(D_80000300)\n    lw $v0, %lo(D_80000300)($v0)\n    bnez $v0, .L4\n     addiu $v0, $zero, 0x12C\n    addiu $v0, $zero, 0xFA\n.L4:\n    sw $v0, 0x18($sp)\n    addiu $v0, $zero, 0x4\n    sw $v0, 0x1C($sp)\n    addiu $a0, $zero, 0x23\n    addiu $a1, $zero, 0x23\n    addu $a3, $zero, $zero\n    jal g\n     addu $a2, $s0, $zero\n    beqz $s0, .L5\n     addiu $v0, $zero, 0x1\n    j .L6\n     sw $v0, 0x10($sp)\n.L5:\n    sw $zero, 0x10($sp)\n.L6:\n    addiu $a0, $zero, 0x24\n    addu $a3, $zero, $zero\n    jal g\n     addiu $a1, $zero, 0x24\n    jr $ra\n     addiu $sp, $sp, 0x30\n";
 
     fn out(source: &str, asm: &str) -> String {
         variants(&cs(source), &cs("f"), &cs(asm)).into_iter().map(|(_, t)| t.iter().collect::<String>()).collect()
@@ -788,6 +803,12 @@ mod tests {
         assert_eq!(out(SOURCE, &local), "");
         // the draft's own literal is not among the words
         assert_eq!(out(&SOURCE.replace("var_v0, 4);", "0x99, 4);"), ASM), "");
+        // the draft's constant stands where the register holds something else: its list is shifted
+        let shifted = ASM.replacen("addiu $a0, $zero, 0x23", "addu $a0, $s0, $zero", 1);
+        assert_eq!(out(SOURCE, &shifted), "");
+        // one more word, stored from a register that isn't followed: the list would be cut short
+        let more = ASM.replace("    sw $v0, 0x1C($sp)\n", "    sw $v0, 0x1C($sp)\n    sw $t9, 0x20($sp)\n");
+        assert_eq!(out(SOURCE, &more), "");
         // a prototype with parameters is the draft's own
         assert_eq!(out(&SOURCE.replace("s32 g();", "s32 g(s32, s32, s32, s32);"), ASM), "");
     }
