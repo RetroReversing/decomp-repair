@@ -24,7 +24,9 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "pointer_param_scalar_reuse";
 const LIMIT: usize = 4;
-const SCALARS: &[&str] = &["s32", "u32", "int", "s16", "u16", "s8", "u8", "M2C_UNK"];
+// Only types as wide as the pointer: the parameter carries the address until it is copied back, and `(u8 *)(u16)x`
+// cuts it in half (a u16 local turned into the parameter saved a wrong program as a near match).
+const SCALARS: &[&str] = &["s32", "u32", "int", "M2C_UNK"];
 const CONTROL: &[&str] = &["if", "else", "for", "while", "do", "switch", "case", "default", "return", "goto", "break", "continue"];
 
 fn is_ident_char(c: char) -> bool {
@@ -147,7 +149,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
                 || rest.starts_with("+=") || rest.starts_with("-=")
                 || body[..at].trim_end().ends_with('&') && !body[..at].trim_end().ends_with("&&")
         });
-        if assigned || p_uses.is_empty() {
+        // The pointer is copied back after the declarations, so an initializer that reads it would read it unset.
+        let read_early = decls.iter().any(|&i| lines[i].1.split_once('=').is_some_and(|(_, init)| !word_at(init, &p).is_empty()));
+        if assigned || read_early || p_uses.is_empty() {
             continue;
         }
         for &di in &decls {
@@ -246,6 +250,19 @@ mod tests {
         let src = "s32 f(u8 *a, u8 *b) {\n    s32 x, y;\n    x = a[6]; y = b[0];\n    return x == y;\n}\n";
         let out = run(src);
         assert!(out.iter().any(|c| c.starts_with("s32 f(s32 x, u8 *b) {\n    s32 y;\n    u8 *a;\n    a = (u8 *)(s32)x;\n")), "{out:?}");
+    }
+
+    #[test]
+    fn a_narrow_local_never_carries_the_pointer() {
+        for ty in ["u8", "s8", "u16", "s16"] {
+            assert!(run(&format!("s32 f(u8 *a) {{\n    {ty} x;\n    x = a[6];\n    return x;\n}}\n")).is_empty(), "{ty}");
+        }
+        assert!(!run("s32 f(u8 *a) {\n    u32 x;\n    x = a[6];\n    return x;\n}\n").is_empty());
+    }
+
+    #[test]
+    fn skips_a_pointer_read_by_an_initializer() {
+        assert!(run("s32 f(u8 *a) {\n    s32 x;\n    u8 *q = a + 1;\n    x = a[0];\n    return x + q[0];\n}\n").is_empty());
     }
 
     #[test]
