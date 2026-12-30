@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "m2c_four_case_goto_block_default_switch",
+  "description": "m2c's reading of a 4-case `switch` with a `default` arm where all four cases assign one local and jump to a shared label at the end of case `k0` (`if (v == K1) { a = A1; goto L; } if (v != K0) { if (v != K2) { if (v != K3) { DEFAULT } else { a = A3; goto L; } } else { a = A2; goto L; } } else { a = A0; L: CALL(a); TAIL }`), rewritten back to `switch (v) { case K0: CALL(A0); TAIL break; case K1: ... default: DEFAULT break; }` when `v`, `a`, and `L` are never used afterwards and the target MIPS assembly contains both `beq` and `beql`. Under KMC GCC 2.7.2 -O2, the goto ladder produces a different branch order and register layout than the switch. Case: tarzan `func_801C19DC` (74 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): original m2c draft 2195 -> 600 alone, and 2195 -> 0 combined with `m2c_s16_callee_result_local_s32` (in either order).",
+  "families": [
+    "m2c_four_case_goto_block_default_switch"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 640,
+  "gate": [
+    {
+      "asm_has": [
+        "beq"
+      ]
+    },
+    {
+      "asm_has": [
+        "beql"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) == (?P<k1>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\n[ \\t]*(?P<a>@IDENT@) = (?P<a1>[^;{}\\n]+);\\s*\\n[ \\t]*goto (?P<lbl>@IDENT@);\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*if \\((?P=v) != (?P<k0>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\n[ \\t]*if \\((?P=v) != (?P<k2>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\n[ \\t]*if \\((?P=v) != (?P<k3>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\n(?P<defb>(?:(?!\\b(?:break|continue|case|default|goto|switch|if|else|for|while|do|return)\\b)[^{}])+?)[ \\t]*\\}\\s*else \\{\\s*\\n[ \\t]*(?P=a) = (?P<a3>[^;{}\\n]+);\\s*\\n[ \\t]*goto (?P=lbl);\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*\\}\\s*else \\{\\s*\\n[ \\t]*(?P=a) = (?P<a2>[^;{}\\n]+);\\s*\\n[ \\t]*goto (?P=lbl);\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*\\}\\s*else \\{\\s*\\n[ \\t]*(?P=a) = (?P<a0>[^;{}\\n]+);\\s*\\n(?P=lbl):\\s*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P=a)(?P<post>, [^;\\n]+)?\\);\\s*\\n(?P<tail>(?:(?!\\b(?:break|continue|case|default|goto|switch|if|else|for|while|do|return)\\b)[^{}])*)[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=a)|(?P=lbl))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k0}:\n{lead}    {fn}({a0}{post});\n{tail}{lead}    break;\n{lead}case {k1}:\n{lead}    {fn}({a1}{post});\n{tail}{lead}    break;\n{lead}case {k2}:\n{lead}    {fn}({a2}{post});\n{tail}{lead}    break;\n{lead}case {k3}:\n{lead}    {fn}({a3}{post});\n{tail}{lead}    break;\n{lead}default:\n{defb}{lead}    break;\n{lead}}"
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)if \\((?P<v>@IDENT@) == (?P<k1>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\n[ \\t]*(?P<a>@IDENT@) = (?P<a1>[^;{}\\n]+);\\s*\\n[ \\t]*goto (?P<lbl>@IDENT@);\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*if \\((?P=v) != (?P<k0>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\n[ \\t]*if \\((?P=v) != (?P<k2>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\n[ \\t]*if \\((?P=v) != (?P<k3>0[xX][0-9A-Fa-f]+|\\d+)\\) \\{\\s*\\n(?P<defb>(?:(?!\\b(?:break|continue|case|default|goto|switch|if|else|for|while|do|return)\\b)[^{}])+?)[ \\t]*\\}\\s*else \\{\\s*\\n[ \\t]*(?P=a) = (?P<a3>[^;{}\\n]+);\\s*\\n[ \\t]*goto (?P=lbl);\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*\\}\\s*else \\{\\s*\\n[ \\t]*(?P=a) = (?P<a2>[^;{}\\n]+);\\s*\\n[ \\t]*goto (?P=lbl);\\s*\\n[ \\t]*\\}\\s*\\n[ \\t]*\\}\\s*else \\{\\s*\\n[ \\t]*(?P=a) = (?P<a0>[^;{}\\n]+);\\s*\\n(?P=lbl):\\s*\\n[ \\t]*(?P<fn>@IDENT@)\\((?P<pre>[^;\\n]+, )(?P=a)(?P<post>, [^;\\n]+)?\\);\\s*\\n(?P<tail>(?:(?!\\b(?:break|continue|case|default|goto|switch|if|else|for|while|do|return)\\b)[^{}])*)[ \\t]*\\}(?![\\s\\S]*\\b(?:(?P=v)|(?P=a)|(?P=lbl))\\b)",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "declared_type": {
+            "group": "a",
+            "kind": "integer"
+          }
+        }
+      ],
+      "drop_unused": [
+        "a"
+      ],
+      "replace": "{lead}switch ({v}) {\n{lead}case {k0}:\n{lead}    {fn}({pre}{a0}{post});\n{tail}{lead}    break;\n{lead}case {k1}:\n{lead}    {fn}({pre}{a1}{post});\n{tail}{lead}    break;\n{lead}case {k2}:\n{lead}    {fn}({pre}{a2}{post});\n{tail}{lead}    break;\n{lead}case {k3}:\n{lead}    {fn}({pre}{a3}{post});\n{tail}{lead}    break;\n{lead}default:\n{defb}{lead}    break;\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "m2c_four_case_goto_block_default_switch"
+  }
+}
