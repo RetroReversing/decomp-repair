@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "switch_flag_as_case_returns",
+  "description": "A yes/no local cleared before the `switch` that ends the function, set by `v = 1;` just before a `break;`, and returned after it (`v = 0; switch (k) { case 1: if (c) { v = 1; } break; } return v;`), written as `return 1; break;` in the cases and `return 0;` after the switch. Taken only when the local is mentioned nowhere else in the switch, the switch holds no loop, inner switch or `goto`, and nothing stands between the three, so the function returns the same value and runs the same statements. KMC GCC 2.7.2 then drops the extra register cleared before the jump table and puts each result in a branch delay slot (a zone test: 385 -> 0 after its compares were turned round).",
+  "archs": [
+    "mips"
+  ],
+  "families": [
+    "switch_flag_as_case_returns"
+  ],
+  "sites": [
+    {
+      "match": "^[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*0;[ \\t]*\\n(?=[ \\t]*switch[ \\t]*@PARENS@\\s*\\{@BODY@\\}\\s*return[ \\t]+(?P=v)[ \\t]*;)(?![\\s\\S]*\\b(?P=v)\\b(?![ \\t]*=[ \\t]*1;[\\s}]*\\bbreak[ \\t]*;)(?![ \\t]*;\\s*(?:\\}\\s*)?\\Z))(?![\\s\\S]*\\b(?:for|while|do|goto)\\b)(?![\\s\\S]*\\bswitch\\b[\\s\\S]*\\bswitch\\b)",
+      "replace": "",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "(?&)\\s*{v}\\b|\\b(?:static|volatile)\\b[^;{}]*\\b{v}\\b"
+          }
+        }
+      ],
+      "drop_unused": [
+        "v"
+      ]
+    },
+    {
+      "match": "\\b(?P<w>@SAME:v@)[ \\t]*=[ \\t]*1;",
+      "replace": "return 1;"
+    },
+    {
+      "match": "\\breturn[ \\t]+(?P<r>@SAME:v@)[ \\t]*;",
+      "replace": "return 0;"
+    }
+  ],
+  "children": {
+    "all": "switch_flag_as_case_returns"
+  }
+}
