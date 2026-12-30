@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "id": "abs_local_widen_s32",
+  "description": "A signed halfword local holding an absolute value (`s16 v; ... v = abs(expr);` or `s16 v; ... v = expr; if (v < 0) { v = -v; }`) widened to `s32` when the target negates without narrowing the result back to 16 bits. Under KMC GCC 2.7.2 -O2, `abs_idiom` alone leaves `s16 var_v0;` and emits a trailing `sll/sra 16`. Case: `func_801C1C00` (tarzan, 77 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 741 -> 235 before `abs_idiom` (then 0), 200 -> 0 after `abs_idiom`.",
+  "families": [
+    "abs_local_widen_s32",
+    "abs_local_widen_s32_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "negu",
+        "neg",
+        {
+          "op": [
+            "subu",
+            "sub"
+          ],
+          "argc": 3,
+          "arg1": "$zero"
+        }
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)[ \\t]*=[ \\t]*abs\\((?P<expr>[^;{}]+?)\\)[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "s16|short"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = abs({expr:strip});",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\b(?:s16|short)[ \\t]+{var}[ \\t]*;",
+          "replace": "s32 {var};"
+        }
+      ]
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P<test>[^;{}]+?)\\s*<\\s*0\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*-\\s*(?P=var)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "test",
+            "of": [
+              "var",
+              "expr"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "s16|short"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = {expr:strip};\n{lead}if ({test:strip} < 0) {{\n{lead}    {var} = -{var};\n{lead}}}",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\b(?:s16|short)[ \\t]+{var}[ \\t]*;",
+          "replace": "s32 {var};"
+        }
+      ]
+    },
+    {
+      "in": "body",
+      "match": "^(?P<lead>[ \\t]*)(?P<var>@IDENT@)\\s*=\\s*(?P<expr>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*0\\s*>\\s*(?P<test>[^;{}]+?)\\s*\\)\\s*\\{\\s*(?P=var)\\s*=\\s*-\\s*(?P=var)\\s*;\\s*\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_equals_any": {
+            "group": "test",
+            "of": [
+              "var",
+              "expr"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "var",
+            "type": "s16|short"
+          }
+        }
+      ],
+      "replace": "{lead}{var} = {expr:strip};\n{lead}if (0 > {test:strip}) {{\n{lead}    {var} = -{var};\n{lead}}}",
+      "substitute": [
+        {
+          "region": "before",
+          "match": "\\b(?:s16|short)[ \\t]+{var}[ \\t]*;",
+          "replace": "s32 {var};"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "abs_local_widen_s32",
+    "each": {
+      "family": "abs_local_widen_s32_one",
+      "when_sites_over": 1,
+      "max": 7
+    }
+  }
+}
