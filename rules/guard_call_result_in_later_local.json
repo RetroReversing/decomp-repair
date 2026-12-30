@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "guard_call_result_in_later_local",
-  "description": "The result of an early guard call, `if (f(..) == 0) { return ..; }`, held in a word local that the function only assigns later as the negation of a sum just made, `x = f(..); if (x == 0) {..} .. s = a + b; x = -s;`. A second assignment stops GCC 2.7.2 tying the sum's register to the local's: the target keeps the sum in one register and negates it into the saved one. Only where nothing names the local between, its address is never taken, the call is the function's only call of that name, and the target negates a temporary into a saved register. Case: an N64 sprite pulse drawer (SN GCC 2.7.2 -O2), 520 -> 0.",
+  "description": "The result of an early guard call, `if (f(..) == 0) { return ..; }`, held in a word local that the function only assigns later as the negation of a sum just made, `x = f(..); if (x == 0) {..} .. s = a + b; x = -s;`. A second assignment stops GCC 2.7.2 tying the sum's register to the local's: the target keeps the sum in one register and negates it into the saved one. Only where nothing names the local between, its address is never taken, the call is the function's only call of that name, no `goto`, `break` or `continue` stands between, no function declared above returns a float or a 64-bit value (the result would be cut before the test), and the target negates a temporary into a saved register. Case: an N64 sprite pulse drawer (SN GCC 2.7.2 -O2), 520 -> 0.",
   "families": [
     "guard_call_result_in_later_local"
   ],
@@ -10,6 +10,13 @@
   ],
   "order": 100,
   "sites": [
+    {
+      "in": "declarations",
+      "match": "\\A(?P<d>(?![\\s\\S]*\\b(?:f32|f64|float|double|s64|u64)[ \\t]+[A-Za-z_]\\w*[ \\t]*\\()[^;]*;)",
+      "present": true,
+      "required": true,
+      "replace": "{d}"
+    },
     {
       "match": "^(?P<lead>[ \\t]*)if \\((?P<call>(?P<f>@IDENT@)\\([^;{}\\n]*\\)) == 0\\) \\{(?P<arm>[^{}]*\\breturn\\b[^;{}]*;\\s*)\\}(?P<mid>[\\s\\S]*?\\n)(?P<last>[ \\t]*(?P<s>@IDENT@) = [^;{}=\\n]+\\+[^;{}=\\n]+;[ \\t]*\\n[ \\t]*(?P<x>@IDENT@) = -(?P=s);)",
       "where": [
@@ -23,6 +30,24 @@
           "group_lacks": {
             "group": "mid",
             "word": "{x}"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "mid",
+            "word": "continue"
           }
         },
         {
