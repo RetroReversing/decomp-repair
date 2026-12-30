@@ -170,17 +170,15 @@ fn pair_copies(source: &[char], part: &View, chosen: &[(usize, Text, Text)]) -> 
             declared.push_str(&format!("\n  {} {p};", st(kind)));
             assigned.push_str(&format!("\n  {p} = {p}_in;"));
         }
-        // C89: the copies are statements, so they follow the last declaration; an initialiser above them reads `_in`
+        // C89: the copies are statements, so they follow the last declaration. Where an initialiser up there reads a
+        // copied parameter, they stay at the head (GNU C): below it the copy would come after the first use
         let top = after_declarations(&part.clean, start, part.end);
-        if top == start {
+        let used = order
+            .iter()
+            .any(|(_, param, _)| re(&format!(r"(?<![\w.>]){}\b", st(param))).search(slice(&part.clean, start, top), 0).is_some());
+        if used || top == start {
             edits.push((start, start, cs(&format!("{declared}{assigned}"))));
         } else {
-            for (_, param, _) in order.iter().copied() {
-                let p = st(param);
-                for h in re(&format!(r"(?<![\w.>]){p}\b")).find_all(slice(&part.clean, start, top)) {
-                    edits.push((start + h[0].unwrap(), start + h[1].unwrap(), cs(&format!("{p}_in"))));
-                }
-            }
             edits.push((start, start, cs(&declared)));
             edits.push((top, top, cs(&assigned)));
         }
@@ -371,6 +369,14 @@ mod tests {
             let declared = text.find("s32 n;").unwrap();
             assert!(text.find(" = a_in;").is_none_or(|at| at > declared), "{text}");
             assert!(text.find(" = b_in;").is_none_or(|at| at > declared), "{text}");
+        }
+        // an initialiser reads `a`: the copy stays above it
+        let src = "void f(u8 *a, u8 *b) {\n    s32 n = *a + *b;\n    g(n, a, b);\n}\n";
+        for (_, child) in &variants(&cs(src), &cs("f")).unwrap() {
+            let text = st(child);
+            if text.contains(" = a_in;") && text.contains(" = b_in;") {
+                assert!(text.find(" = a_in;").unwrap() < text.find("s32 n").unwrap(), "{text}");
+            }
         }
     }
 
