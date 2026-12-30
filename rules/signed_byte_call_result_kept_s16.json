@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "signed_byte_call_result_kept_s16",
-  "description": "A local declared `s8` because it takes an `s8` function's result, where the target extends the result (`sll 24; sra 24`) and later narrows that register again by 16 bits (`sll $v0, $a3, 16`) to test it: the local is an `s16`. An `s8` local is extended again at every use (`sll 24`), and the call's plain `$v0` is copied first. signed_byte_result_shift_test_s16_locals needs a second local copied from it and m2c's spelled shift, byte_argument_local_halfword_test_s16 an `s8` argument. Case: a 427-instruction N64 save-slot menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 585 -> 0 as the last step.",
+  "description": "A local declared `s8` because it takes an `s8` function's result, where the target extends the result (`sll 24; sra 24`) and later narrows that register again by 16 bits (`sll $v0, $a3, 16`) to test it: the local is an `s16`. An `s8` local is extended again at every use (`sll 24`), and the call's plain `$v0` is copied first. signed_byte_result_shift_test_s16_locals needs a second local copied from it and m2c's spelled shift, byte_argument_local_halfword_test_s16 an `s8` argument. Case: a 427-instruction N64 save-slot menu (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 585 -> 0 as the last step. Every value the local takes is a call's result or a constant.",
   "families": [
     "signed_byte_call_result_kept_s16"
   ],
@@ -15,6 +15,12 @@
       "where": [
         {
           "asm_matches": "^sll (?P<a>\\$\\w+), \\$v0, 24\\nsra (?P<r>\\$\\w+), (?P=a), 24$[\\s\\S]*?^sll \\$\\w+, (?P=r), 16$"
+        },
+        {
+          "every_assignment": {
+            "group": "v",
+            "reads": "@IDENT@\\([^;]*\\)|-?(?:0x)?[0-9A-Fa-f]+"
+          }
         }
       ],
       "replace": "{i}s16 {v};"

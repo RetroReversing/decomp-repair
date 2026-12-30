@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "equality_test_copied_local_original",
-  "description": "An equality test against a local that only holds a plain copy of another, `cur = sp24; ... i != cur`, written against the original with the operands turned, `sp24 != i`, where neither local changes between the copy and the test and the original never changes after it. IDO's uopt forwards the copy into the test but keeps the operands in the order written, so the target's `beq $v0, $a3` (original first) needs the original on the left. An N64 game's table search (IDO 5.3 -O2 -mips2): 5 -> 0.",
+  "description": "An equality test against a local that only holds a plain copy of another, `cur = sp24; ... i != cur`, written against the original with the operands turned, `sp24 != i`, where neither local changes between the copy and the test and the original never changes after it. IDO's uopt forwards the copy into the test but keeps the operands in the order written, so the target's `beq $v0, $a3` (original first) needs the original on the left. An N64 game's table search (IDO 5.3 -O2 -mips2): 5 -> 0. The copy stands at the top of the function body, with no label between it and the test.",
   "families": [
     "equality_test_copied_local_original"
   ],
@@ -11,7 +11,7 @@
   "order": 100,
   "sites": [
     {
-      "match": "^(?P<lead>[ \\t]*)(?P<c>@IDENT@) = (?P<o>@IDENT@);(?P<mid>(?:(?!(?P=c) [-+*/%&|^]?= |(?P=c)\\+\\+|(?P=c)--)[\\s\\S])*?)(?<![\\w.>])(?P<x>@IDENT@) (?P<op>!=|==) (?P=c)(?![\\w(\\[])(?=(?P<rest>[\\s\\S]*))",
+      "match": "^(?P<lead>    )(?P<c>@IDENT@) = (?P<o>@IDENT@);(?P<mid>(?:(?!(?P=c) [-+*/%&|^]?= |(?P=c)\\+\\+|(?P=c)--|\\n\\w)[\\s\\S])*?)(?<![\\w.>])(?P<x>@IDENT@) (?P<op>!=|==) (?P=c)(?![\\w(\\[])(?=(?P<rest>[\\s\\S]*))",
       "where": [
         {
           "group_differs": {

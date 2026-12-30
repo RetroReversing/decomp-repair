@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "dereference_sum_member_reads",
-  "description": "The bare word dereferences of a sum that starts with an ordinary term, `p->a + *q + *r`, written as reads of a one-member record, `((__repair_word *) q)->v`, in every such sum at once and one at a time. IDO -O2 moves the last bare dereference of an addition chain to the front (one `lw` out of place and the `addu` order with it); a member read keeps the written order. The words read are the same. A sum of dereferences alone is left as written (rewriting those too scored worse). Case: an N64 1030-instruction function, IDO 5.3 -O2 -mips2: two sums of output parameters, 343 -> 0 (one of them alone 47).",
+  "description": "The bare word dereferences of a sum that starts with an ordinary term, `p->a + *q + *r`, written as reads of a one-member record, `((__repair_word *) q)->v`, in every such sum at once and one at a time. IDO -O2 moves the last bare dereference of an addition chain to the front (one `lw` out of place and the `addu` order with it); a member read keeps the written order. The words read are the same. A sum of dereferences alone is left as written (rewriting those too scored worse). Case: an N64 1030-instruction function, IDO 5.3 -O2 -mips2: two sums of output parameters, 343 -> 0 (one of them alone 47). Not in a function with a pointer to anything but words: the record reads a word.",
   "families": [
     "dereference_sum_member_reads"
   ],
@@ -18,6 +18,13 @@
           "group": "sum",
           "match": "(?<=[+=])(?P<gap>[ \\t]*)\\*[ \\t]*(?P<p>@IDENT@)(?![\\w\\[(.>-])",
           "replace": "{gap}((__repair_word *) {p})->v"
+        }
+      ],
+      "where": [
+        {
+          "body_around": {
+            "lacks": "\\b(?:u8|s8|u16|s16|char|short|u64|s64|f64|double|M2C_UNK8|M2C_UNK16)\\b[ \\t]*\\*+[ \\t]*\\w"
+          }
         }
       ]
     }
