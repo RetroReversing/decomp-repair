@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "arm_byte_pair_high_byte_read_first",
+  "description": "The two bytes of a little-endian halfword read into locals low first, `lo = buf[pos]; hi = buf[pos + 1];`, read high first, `hi = buf[pos + 1]; lo = buf[pos];`: the same values, but agbcc_arm then keeps the pointer that holds `buf` in lr with the high byte in ip and stores the stepped position before it converts the sum, where the low-first order keeps it in ip and stores after. Case: the conditional branch handlers of a GBA ARM emulated processor (agbcc_arm -O2), 310 -> 0 in six functions.",
+  "families": [
+    "arm_byte_pair_high_byte_read_first"
+  ],
+  "archs": [
+    "arm"
+  ],
+  "order": 122,
+  "gate": [
+    {
+      "asm_has": [
+        "ldrb"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lot>(?:(?:u8|u16|u32|s32|int)[ \\t]+)?)(?P<lo>@IDENT@)\\s*=\\s*(?P<buf>\\(\\*\\(u8 \\*\\*\\)@PARENS@\\)|@IDENT@(?:(?:->|\\.)@IDENT@)?)\\[\\s*(?P<pos>@IDENT@)\\s*\\]\\s*;[ \\t]*\\n(?P<lead2>[ \\t]*)(?P<hit>(?:(?:u8|u16|u32|s32|int)[ \\t]+)?)(?P<hi>@IDENT@)\\s*=\\s*(?P=buf)\\[\\s*(?P=pos)\\s*\\+\\s*1\\s*\\]\\s*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "lo",
+            "from": ["hi"]
+          }
+        }
+      ],
+      "replace": "{lead}{hit}{hi} = {buf}[{pos} + 1];\n{lead2}{lot}{lo} = {buf}[{pos}];"
+    }
+  ],
+  "children": {
+    "all": "arm_byte_pair_high_byte_read_first",
+    "each": {
+      "family": "arm_byte_pair_high_byte_read_first",
+      "when_sites_over": 1,
+      "max": 4
+    }
+  }
+}
