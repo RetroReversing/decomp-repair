@@ -10,6 +10,7 @@
 //! store apart from the added value. A 1006-instruction asset loader (SN64 GCC 2.8.1) went 25 -> 0 with the load four
 //! deep and the store two deep (`lui $v0; lw $v1; lw $a0; addu $v1; sw $v1`); every whole-statement depth left it at 25.
 use super::integer_repair_support::view;
+use super::pattern_repairs::{finditer, group, re_m};
 use super::{cs, RustRepairMeta};
 
 const FAMILY: &str = "global_update_weight_split";
@@ -63,6 +64,23 @@ fn declared(body: &str, name: &str) -> bool {
     })
 }
 
+/// Whether `name` is a float, or a pointer whose step counts more than bytes: `s32 sum = old + add` does not scale.
+/// m2c's `void *` and `M2C_UNK *` steps are byte counts, as a `u8 *`'s are.
+fn not_a_word_global(source: &[char], name: &str) -> bool {
+    let kind = r"((?:(?:extern|static|volatile|unsigned|signed|struct)\s+)*[A-Za-z_]\w*[\s*]+)";
+    let declared = re_m(&format!(r"(?:^|[;{{(,])[ \t]*{kind}{name}\s*(?=[\[;,)=])"));
+    finditer(&declared, source, 0, source.len()).iter().any(|m| {
+        let kind: String = group(source, m, 1).iter().collect();
+        let words: Vec<&str> = kind.split(|c: char| c.is_whitespace() || c == '*').filter(|w| !w.is_empty()).collect();
+        if words.first().is_some_and(|w| matches!(*w, "return" | "goto" | "else" | "case")) {
+            return false;
+        }
+        let stars = kind.matches('*').count();
+        let bytes = stars == 1 && words.last().is_some_and(|w| matches!(*w, "void" | "M2C_UNK" | "u8" | "s8" | "char"));
+        stars > 0 && !bytes || words.iter().any(|w| matches!(*w, "f32" | "f64" | "float" | "double"))
+    })
+}
+
 fn wrap(statement: &str, deep: usize) -> String {
     format!("{}{}{}", "do { ".repeat(deep), statement, " } while (0);".repeat(deep))
 }
@@ -80,7 +98,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let mut found = 0;
     for (k, line) in clean.iter().enumerate() {
         let Some((global, operand, fenced)) = update(line) else { continue };
-        if declared(&body, &global) {
+        // the operand may be a local; only a float or a pointer there changes the sum
+        let float = re_m(&format!(r"\b(?:f32|f64|float|double)\s+{operand}\b"));
+        if declared(&body, &global) || not_a_word_global(source, &global) || float.search(source, 0).is_some() {
             continue; // a local's update is not a global's lui/lw/sw
         }
         found += 1;
@@ -132,6 +152,20 @@ mod tests {
         ), "{}", texts[0]);
         // the local's own update is left alone
         assert!(texts.iter().all(|t| t.contains("    size += 4;\n")));
+    }
+
+    #[test]
+    fn a_pointer_or_a_float_is_not_summed_as_a_word() {
+        for declaration in ["    s32 *D_8006DFFC;\n    s32 size;\n", "    s32 size;\n    void **D_8006DFFC;\n"] {
+            let source = SOURCE.replace("    s32 size;\n", declaration);
+            assert!(variants(&cs(&source), &cs("f")).is_empty(), "{source}");
+        }
+        for outside in ["extern f32 D_8006DFFC;\n", "extern s32 *D_8006DFFC;\n"] {
+            assert!(variants(&cs(&format!("{outside}{SOURCE}")), &cs("f")).is_empty(), "{outside}");
+        }
+        for outside in ["extern s32 D_8006DFFC;\n", "extern u8 *D_8006DFFC;\n", "extern void *D_8006DFFC;\n"] {
+            assert!(!variants(&cs(&format!("{outside}{SOURCE}")), &cs("f")).is_empty(), "{outside}");
+        }
     }
 
     #[test]
