@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "global_const_store_before_arg_callback_local",
+  "description": "Two global stores followed by an indirect callback taking the same small integer constant (`prev = cur; cur = K; cb(K);`), staged through a block-scoped `s32` constant local and a function-pointer local bracketed by empty `do {} while (0);` scheduling fences (`{ s32 __m = K; do {} while (0); { s32 (*__fn)(s32) = cb; prev = cur; cur = __m; do {} while (0); __fn(__m); } }`). On KMC GCC 2.7.2 -O2, this keeps `K` in `$a0` across the guard compare, the `cur` store (filling the `jalr` delay slot), and the callback argument while loading `cb` before storing `prev`. Case: tarzan `func_801CA68C` (258 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 4873 -> 0.",
+  "families": [
+    "global_const_store_before_arg_callback_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 78,
+  "gate": [
+    {
+      "asm_has": [
+        "jalr"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<prev>@IDENT@)\\s*=\\s*(?P<cur>@IDENT@);\\s*(?P=cur)\\s*=\\s*(?P<k>\\d+|0x[0-9A-Fa-f]+);\\s*(?P<cb>@IDENT@)\\(\\s*(?P=k)\\s*\\);",
+      "where": [
+        {
+          "group_differs": {
+            "group": "prev",
+            "from": [
+              "cur",
+              "cb"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "cur",
+            "type": "(?:u|s)(?:8|16|32)|int|short|char|unsigned(?: (?:int|short|char))?"
+          }
+        },
+        {
+          "asm_matches": "addiu\\s+(?P<rk>\\$a[0-3]),\\s*\\$zero,\\s*(?:0x[0-9A-Fa-f]+|\\d+)[\\s\\S]*?jalr\\s+\\$\\w+\\s*\\ns[hwb]\\s+(?P=rk),\\s*(?:%lo\\({cur}\\)|-?(?:0x[0-9A-Fa-f]+|\\d+))\\(\\$at\\)"
+        }
+      ],
+      "replace": "{ s32 __m = {k}; do {} while (0); { s32 (*__fn)(s32) = {cb}; {prev} = {cur}; {cur} = __m; do {} while (0); __fn(__m); } }"
+    }
+  ],
+  "children": {
+    "all": "global_const_store_before_arg_callback_local"
+  }
+}
