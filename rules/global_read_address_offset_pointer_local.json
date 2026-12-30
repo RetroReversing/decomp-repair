@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "global_read_address_offset_pointer_local",
+  "description": "A scalar global read by name and also passed with a constant negative address offset (`&G - K`), where the target builds `&G` once into a register and subtracts `K` from it (`addiu $r, $r, %lo(G)` ... `addiu $r2, $r, -K`), rewritten through a pointer local (`__typeof__(&G) __repair_G_ptr = &G;`), with reads as `(*__repair_G_ptr)` and offsets as `__repair_G_ptr - K`. Without the pointer local, KMC GCC 2.7.2 folds `&G - K` to a separate symbol and reloads `G` via `%hi`/`%lo` instead of CSEing `&G` into a saved register. Case: tarzan `func_801614E0_code_801614E0` (72 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): 1493 -> 250 (after lifting tail-merged sprintf into both arms), 1243 -> 0 (with separate rodata symbols), and 2455 -> 1681 on `duplicate_tail_call_into_if_else_arms` output.",
+  "families": [
+    "global_read_address_offset_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 96,
+  "gate": [
+    {
+      "asm_has": [
+        "addiu"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "&(?P<g>@IDENT@)[ \\t]*-[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)",
+      "where": [
+        {
+          "asm_matches": "^addiu (?P<r>\\$\\w+), \\$\\w+, %lo\\({g}\\)\\n(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?(?:[^\\n]*\\n)?addiu \\$\\w+, (?P=r), -{k}$"
+        }
+      ],
+      "declare": "__typeof__(&{g}) __repair_{g}_ptr = &{g};",
+      "replace": "__repair_{g}_ptr - {k}"
+    },
+    {
+      "match": "&@SAME:g@[ \\t]*-[ \\t]*(?P<k>0[xX][0-9A-Fa-f]+|[0-9]+)",
+      "companion": true,
+      "replace": "__repair_{same:g}_ptr - {k}"
+    },
+    {
+      "match": "(?<![\\w.&>])@SAME:g@(?![\\w])(?![ \\t]*(?:=(?!=)|[+\\-*/%&|^]=|\\+\\+|--))",
+      "companion": true,
+      "replace": "(*__repair_{same:g}_ptr)"
+    }
+  ],
+  "children": {
+    "all": "global_read_address_offset_pointer_local"
+  }
+}
