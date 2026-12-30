@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "nested_null_guard_reuse_pointer_local",
+  "description": "In a nested null-guard chain where a second `void *` local loads from the first and replaces its lifetime (`p = e1; if (p != NULL) { q = e2; if (q != NULL) { BODY } }`, with `p` unused inside and after `e2` and `q` disappearing after substitution), reuse `p` for `q` and drop `q` (`p = e1; if (p != NULL) { p = e2; if (p != NULL) { BODY[q->p] } }`). On KMC GCC 2.7.2 -O2, reusing the same pointer local assigns both loads to `$v1` instead of splitting the first into `$v0` and the second into `$v1`. Case: tarzan `func_80233920_code_80232008` (40 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `15 -> 0` cleanly (without `guard_copy_cse_barrier` scaffolding).",
+  "families": [
+    "nested_null_guard_reuse_pointer_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 65,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<p>@IDENT@)\\s*=\\s*(?P<e1>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=p)\\s*!=\\s*(?:NULL|0)\\s*\\)\\s*\\{\\s*\\n(?P<ind2>[ \\t]*)(?P<q>@IDENT@)\\s*=\\s*(?P<e2>[^;{}]+?)\\s*;[ \\t]*\\n[ \\t]*if\\s*\\(\\s*(?P=q)\\s*!=\\s*(?:NULL|0)\\s*\\)\\s*\\{(?P<body>@BODY@)\\}(?!\\s*else\\b)(?P<tail>\\s*)\\}(?!\\s*else\\b)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "q",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "{p}"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "p",
+            "type": "void \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "q",
+            "type": "void \\*"
+          }
+        }
+      ],
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>&]){q}\\b",
+          "replace": "{p}"
+        }
+      ],
+      "drop_unused": [
+        "q"
+      ],
+      "must_vanish": [
+        "q"
+      ],
+      "replace": "{lead}{p} = {e1:strip};\n{lead}if ({p} != NULL) {\n{ind2}{p} = {e2:strip};\n{ind2}if ({p} != NULL) {{body}}{tail}}"
+    }
+  ],
+  "children": {
+    "all": "nested_null_guard_reuse_pointer_local"
+  }
+}
