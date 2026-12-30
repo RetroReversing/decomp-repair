@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "row_element_shift_inline_row_accessor",
+  "description": "A record moved down one place in a row of a table of rows, `T[r].e[i - 1] = T[r].e[i];`, with the row read through a `static inline` accessor on both sides, `T_e_row(r)[i - 1] = T_e_row(r)[i];`. Written in place GCC 2.7.2 folds the row into each element's address inside the loop; the accessor gives the row's address as a value of its own, which loop.c moves out of the loop without a user local taking a register. Case: an N64 function that drops the first message of a list (KMC GCC 2.7.2 -O2 -mips3).",
+  "families": [
+    "row_element_shift_inline_row_accessor"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "(?<![\\w.>&])(?P<t>[A-Za-z_]\\w*)\\[(?P<r>[A-Za-z_]\\w*)\\]\\.(?P<m>[A-Za-z_]\\w*)\\[(?P<i>[A-Za-z_]\\w*) - 1\\] = (?P=t)\\[(?P=r)\\]\\.(?P=m)\\[(?P=i)\\];",
+      "replace": "{t}_{m}_row({r})[{i} - 1] = {t}_{m}_row({r})[{i}];",
+      "declare_above": "static inline __typeof__(&{t}[0].{m}[0]) {t}_{m}_row(s32 row) { return {t}[row].{m}; }",
+      "where": [
+        {
+          "inside_loop": true
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "row_element_shift_inline_row_accessor"
+  }
+}

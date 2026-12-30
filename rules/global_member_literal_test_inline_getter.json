@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "global_member_literal_test_inline_getter",
+  "description": "A member of a global record tested against a literal, `if (G.mode == 1) {`, read through a `static inline` getter, `if (G_mode_value() == 1)`. Written in place, GCC 2.7.2's cse forms the member's address from another address of the same record that is already in a register; the inlined getter's read keeps an address of its own (`lui; lw %lo(G)`). Cases: two N64 functions (KMC GCC 2.7.2 -O2 -mips3).",
+  "families": [
+    "global_member_literal_test_inline_getter",
+    "global_member_literal_test_inline_getter_one"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 66,
+  "sites": [
+    {
+      "match": "\\bif \\((?P<g>[A-Za-z_]\\w*)\\.(?P<m>[A-Za-z_]\\w*) (?P<op>==|!=|<=|>=|<|>) (?P<k>\\d\\w*)\\)",
+      "replace": "if ({g}_{m}_value() {op} {k})",
+      "declare_above": "static inline __typeof__({g}.{m}) {g}_{m}_value(void) { return {g}.{m}; }"
+    }
+  ],
+  "children": {
+    "all": "global_member_literal_test_inline_getter",
+    "each": {
+      "family": "global_member_literal_test_inline_getter_one",
+      "when_sites_over": 1,
+      "max": 8
+    }
+  }
+}
