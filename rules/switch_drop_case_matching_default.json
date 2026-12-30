@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "switch_drop_case_matching_default",
+  "description": "Drops a `case K: x = D; break;` arm whose assignment is identical to the switch's `default: x = D; break;` arm. Under KMC GCC 2.7.2 -O2, naming a 5th value (such as `case 0:`) that already matches `default:` pushes the switch to a jump table, whereas dropping it leaves 4 cases and emits a binary compare tree (`beq`/`sltiu`/`beql`). Case: `func_801E9AC8` in tarzan (91 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `2555 -> 755` alone (and `755 -> 0` with existing `nested_if_and_chain`).",
+  "families": [
+    "switch_drop_case_matching_default"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 94,
+  "gate": [
+    {
+      "asm_has": [
+        "sltiu",
+        "slti"
+      ]
+    },
+    {
+      "asm_has": [
+        "beq"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "match": "(?P<head>(?<![\\w.])switch\\s*@PARENS@\\s*\\{\\s*)case\\s+(?:0[xX][0-9A-Fa-f]+|\\d+)[Uu]?\\s*:\\s*(?P<x>@IDENT@)\\s*=\\s*(?P<d>[^;{}]+?)\\s*;\\s*break\\s*;\\s*(?P<rest>@BODY@)(?<![\\w.])default\\s*:\\s*(?P=x)\\s*=\\s*(?P=d)\\s*;\\s*break\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "default"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "switch"
+          }
+        }
+      ],
+      "replace": "{head}{rest}default: {x} = {d}; break;\n}"
+    },
+    {
+      "match": "(?P<head>(?<![\\w.])switch\\s*@PARENS@\\s*\\{)(?P<pre>@BODY@)(?<![\\w.])break\\s*;\\s*case\\s+(?:0[xX][0-9A-Fa-f]+|\\d+)[Uu]?\\s*:\\s*(?P<x>@IDENT@)\\s*=\\s*(?P<d>[^;{}]+?)\\s*;\\s*break\\s*;\\s*(?P<rest>@BODY@)(?<![\\w.])default\\s*:\\s*(?P=x)\\s*=\\s*(?P=d)\\s*;\\s*break\\s*;\\s*\\}",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "default"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "pre",
+            "word": "switch"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "default"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "switch"
+          }
+        }
+      ],
+      "replace": "{head}{pre}break;\n{rest}default: {x} = {d}; break;\n}"
+    }
+  ],
+  "children": {
+    "all": "switch_drop_case_matching_default"
+  }
+}
