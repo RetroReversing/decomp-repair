@@ -53,6 +53,31 @@ fn split(operand: &[char]) -> Result<Option<(Text, u128)>, ()> {
 
 type Use = (usize, usize, Text, u128, Option<Text>);
 
+/// Whether the index still has at the use what it had where `temp` was set from it: `temp` is set once, and between that
+/// statement and the use no brace or label stands, and nothing sets `temp` or a name of the index, or calls.
+fn holds(before: &[char], temp: &[char], index: &[char]) -> bool {
+    let t: String = temp.iter().collect();
+    let set = re(&format!(r"(?<![\w.>]){t}\s*=(?!=)[^;{{}}]*;"));
+    let found: Vec<_> = set.find_all(before);
+    if found.len() != 1 {
+        return false;
+    }
+    let between = &before[found[0][1].unwrap()..];
+    if re(r"[{}]|(?<![?:]):(?!:)|\bgoto\b|\breturn\b|\w\s*\((?!\s*[su](?:8|16|32)\s*\*)").search(between, 0).is_some() {
+        return false;
+    }
+    let mut names: Vec<String> = re(r"(?<![\w.>])[A-Za-z_]\w*").find_all(index).iter().map(|m| index[m[0].unwrap()..m[1].unwrap()].iter().collect()).collect();
+    names.push(t);
+    let memory = re(r"->|\.[A-Za-z_]|\[").search(index, 0).is_some();
+    // a load through the index can be written by any store in between
+    if memory && between.contains(&'=') {
+        return false;
+    }
+    names.iter().all(|n| {
+        re(&format!(r"(?<![\w.>]){n}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{n}\b|\b{n}\s*(?:\+\+|--)|(?<![&\w])&\s*{n}\b")).search(between, 0).is_none()
+    })
+}
+
 /// `_accesses`: every access of the table, `None` unless each mention of it is one.
 fn accesses(source: &[char], clean: &[char], span: (usize, usize), table: &[char], temps: &[(Text, (Text, u128))]) -> Result<Option<Vec<Use>>, ()> {
     let body = &clean[span.0..span.1];
@@ -74,7 +99,8 @@ fn accesses(source: &[char], clean: &[char], span: (usize, usize), table: &[char
         let key = strip(operand);
         let from_temp = temps.iter().rev().find(|(n, _)| n.as_slice() == key).map(|(_, s)| s.clone());
         let found_split = match from_temp {
-            Some(s) => Some(s),
+            Some(s) if holds(&clean[span.0..span.0 + hs], key, &s.0) => Some(s),
+            Some(_) => return Ok(None),
             None => split(operand)?,
         };
         let Some((index, stride)) = found_split else { return Ok(None) };
@@ -96,10 +122,11 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         }
     }
     let mut result: Vec<(String, Text)> = vec![];
-    let decl_re = re_m(r"^[ \t]*extern\s+(?:volatile\s+)?(?:M2C_UNK|s32|u8|s8|char)\s+(D_[0-9A-Fa-f]{6,8})\s*(?:\[\s*\])?\s*;");
+    let decl_re = re_m(r"^[ \t]*extern\s+(M2C_UNK|u8|s8|char)\s+(D_[0-9A-Fa-f]{6,8})\s*(?:\[\s*\])?\s*;");
     let head = &clean[..span.0];
     for decl in decl_re.find_all(head) {
-        let table = grp(head, &decl, 1).unwrap();
+        let kind = grp(head, &decl, 1).unwrap();
+        let table = grp(head, &decl, 2).unwrap();
         let Some(uses) = accesses(source, &clean, span, table, &temps).ok()? else { continue };
         let mut strides: Vec<u128> = uses.iter().map(|u| u.3).collect();
         strides.sort();
@@ -116,8 +143,14 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
         }
         let types: Vec<Text> = if casts.len() == 1 && casts[0].is_some() {
             vec![casts[0].clone().unwrap()]
-        } else {
+        } else if casts.len() == 1 && kind != &cs("M2C_UNK")[..] {
+            // a byte table read with no cast reads a byte
+            vec![kind.to_vec()]
+        } else if casts.len() == 1 {
             vec![cs("u16"), cs("u8"), cs("u32")]
+        } else {
+            // two widths, or a cast on some reads only: one member cannot be both
+            continue;
         };
         for typ in types {
             let Some(size) = size_of(&typ) else { continue };
@@ -149,5 +182,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "record_slot_repairs.variants" => Some(answer(variants(&text(a[0]), &text(a[1])))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).unwrap().into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_table_is_rewritten_only_where_its_offsets_are_bytes_and_still_current() {
+        let good = "extern u8 D_80001234[];\nvoid f(s32 i) {\n    s32 o;\n    o = i * 8;\n    *(&D_80001234 + o) = 0;\n}\n";
+        assert_eq!(kids(good).len(), 1);
+        assert!(kids(good)[0].contains("u8 f0"));
+        assert!(kids(&good.replace("extern u8", "extern s32")).is_empty());
+        assert!(kids(&good.replace("    *(&D", "    i += 1;\n    *(&D")).is_empty());
+        assert!(kids(&good.replace("    *(&D", "    g();\n    *(&D")).is_empty());
     }
 }

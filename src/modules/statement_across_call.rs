@@ -222,7 +222,7 @@ fn move_children(source: &[char], name: &[char], part: &View) -> Out {
 
 /// The declared type of `name`, when it is a parameter or a local of this function whose address is never taken: a
 /// call can then neither read it nor write it.
-fn own_word(part: &View, name: &str) -> Option<String> {
+pub(super) fn own_word(part: &View, name: &str) -> Option<String> {
     let body = part.body();
     let plain = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_');
     if !plain || address_taken(body, &cs(name)) {
@@ -260,8 +260,9 @@ fn pure(part: &View, value: &str) -> bool {
 /// Two sinks the one-statement move misses: the last statement of a `do { .. } while (0);` wrapper past the call after it
 /// (a scheduling scope an earlier step put there), and a run of loads past the call whose result one of them is taken
 /// from (`a = p->x; b = p->y; v = f(q) - a;` as `v = f(q); a = p->x; b = p->y; v -= a;`), which m2c writes above the call
-/// though the target loads them after it.
-fn after_call_children(source: &[char], name: &[char], part: &View, header: &[char]) -> Out {
+/// though the target loads them after it. A load moved past a call is the same program only when the target loads there,
+/// which `after(callee, loads)` answers: without a listing no load moves (`statement_loads_after_call`).
+pub(super) fn after_call_children(source: &[char], name: &[char], part: &View, header: &[char], after: &dyn Fn(&str, &[String]) -> bool) -> Out {
     let mut out: Out = vec![];
     let clean = &part.clean;
     let text = |a: usize, b: usize| super::csource::strip(slice(clean, a, b)).iter().collect::<String>();
@@ -340,6 +341,10 @@ fn after_call_children(source: &[char], name: &[char], part: &View, header: &[ch
             };
             let args = head.split_once(" = ").map_or(head.as_str(), |x| x.1);
             if loaded.iter().any(|l| names(args, l)) || head.split_once(" = ").is_some_and(|x| loaded.iter().any(|l| l == x.0)) {
+                continue;
+            }
+            let callee = args.split('(').next().unwrap_or("").trim();
+            if !after(callee, &items[first..index].iter().map(|i| text(i.0, i.1)).collect::<Vec<_>>()) {
                 continue;
             }
             let indent: String = indent_at(source, start).iter().collect();
@@ -427,7 +432,7 @@ pub fn variants(source: &[char], name: &[char], header: &[char]) -> R<Out> {
     }
     let mut out = condition_children(source, name, &part, header)?;
     if re(r"\bgoto\b").search(body, 0).is_none() {
-        out.extend(after_call_children(source, name, &part, header));
+        out.extend(after_call_children(source, name, &part, header, &|_, _| false));
         out.extend(move_children(source, name, &part));
     }
     let mut seen: Out = vec![];
@@ -458,16 +463,13 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 mod after_call_tests {
     use super::*;
 
-    fn sinks(src: &str) -> Vec<String> {
-        variants(&cs(src), &cs("f"), &[]).unwrap().iter().map(|(_, t)| t.iter().collect()).collect()
-    }
-
     #[test]
-    fn sinks_out_of_a_wrapper_and_splits_the_subtraction() {
-        let out = sinks("void f(void) {\n    s32 v;\n    do {\n    D = 0;\n    v = 8;\n    } while (0);\n    g();\n    h(v);\n}\n");
-        assert!(out.iter().any(|t| t.contains("g();\n    v = 8;")), "{out:?}");
-        let out = sinks("void f(S *p) {\n    s32 a;\n    s32 b;\n    s32 v;\n    a = p->x;\n    b = p->y;\n    v = g(p->z) - a;\n    h(v, b);\n}\n");
-        assert!(out.iter().any(|t| t.contains("v = g(p->z);\n    a = p->x;\n    b = p->y;\n    v -= a;")), "{out:?}");
+    fn sinks_out_of_a_wrapper_and_never_a_load_without_a_listing() {
+        let out = |src: &str| -> Vec<String> { variants(&cs(src), &cs("f"), &[]).unwrap().iter().map(|(_, t)| t.iter().collect()).collect() };
+        let found = out("void f(void) {\n    s32 v;\n    do {\n    D = 0;\n    v = 8;\n    } while (0);\n    g();\n    h(v);\n}\n");
+        assert!(found.iter().any(|t| t.contains("g();\n    v = 8;")), "{found:?}");
+        let found = out("void f(S *p) {\n    s32 a;\n    s32 v;\n    a = p->x;\n    v = g(1) - a;\n    h(v);\n}\n");
+        assert!(!found.iter().any(|t| t.contains("v -= a;")), "{found:?}");
     }
 }
 
@@ -500,6 +502,11 @@ mod audit_tests {
 
     #[test]
     fn loads_sink_only_into_locals_and_split_only_alike_words() {
+        let sunk = |source: &str| -> Vec<String> {
+            let source = cs(source);
+            let part = view(&source, &cs("f")).unwrap();
+            after_call_children(&source, &cs("f"), &part, &[], &|_, _| true).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+        };
         let src = "void f(void *p) {\n    s32 a;\n    s32 v;\n    a = M2C_FIELD(p, s32 *, 4);\n    v = g(1) - a;\n    k(v);\n}\n";
         assert!(sunk(src).iter().any(|c| c.contains("v = g(1);\n    a = M2C_FIELD(p, s32 *, 4);\n    v -= a;")));
         for (from, to) in [("    s32 a;\n", ""), ("void f(void *p) {", "f32 g(s32);\nvoid f(void *p) {"), ("    s32 a;", "    f32 a;")] {

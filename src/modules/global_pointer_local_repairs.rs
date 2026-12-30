@@ -114,15 +114,18 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         }
         let last = tstart + uses[uses.len() - 1];
         let between = slice(&body, tstart, last);
+        // A call that returns before a later use may have given the global another value, whatever it was passed
+        // (`free_one(D_1); g(D_1);`), and a loop runs a later call before an earlier use.
         let skip = ["M2C_FIELD", "if", "switch", "while", "for", "return", "sizeof"];
+        let looped = re(r"\b(?:for|while|do|goto)\b").search(between, 0).is_some();
         let mut bad = false;
-        for c in re(&format!(r"\b({IDENT})\s*\(")).find_all(between) {
-            if skip.iter().any(|x| cs(x) == grp(between, &c, 1)) {
+        for c in re(&format!(r"\b({IDENT})\s*\(")).find_all(&rest) {
+            if skip.iter().any(|x| cs(x) == grp(&rest, &c, 1)) {
                 continue;
             }
             let from = tstart + c[1].unwrap();
             let to = close_paren(&body, from - 1).unwrap_or(body.len());
-            if !contains(slice(&body, from, to), &st(&g)) {
+            if to <= last || looped {
                 bad = true;
                 break;
             }
@@ -597,10 +600,23 @@ mod dec30_tests {
 
     #[test]
     fn a_global_that_is_counted_down_keeps_its_name() {
-        let src = "extern s32 D_1;\nvoid f(void) {\n    if (D_1 != 0) {\n        g(D_1);\n        h(D_1);\n    }\n}\n";
+        let src = "extern s32 D_1;\nvoid f(void) {\n    if (D_1 != 0) {\n        x = D_1;\n        h(D_1);\n    }\n}\n";
         assert!(!variants(&cs(src), &cs("f")).is_empty());
         for step in ["D_1 -= 1;", "D_1++;", "--D_1;", "D_1 |= 2;"] {
             assert!(variants(&cs(&src.replace("        h(D_1);", &format!("        {step}"))), &cs("f")).is_empty(), "{step}");
         }
+    }
+}
+
+#[cfg(test)]
+mod call_tests {
+    use super::*;
+
+    #[test]
+    fn a_call_between_the_uses_keeps_the_global_read_again() {
+        let src = "extern s32 D_1;\nvoid f(void) {\n    if (D_1 != 0) {\n        a = D_1;\n        g(D_1);\n    }\n}\n";
+        assert!(!variants(&cs(src), &cs("f")).is_empty());
+        let called = src.replace("        a = D_1;", "        h(D_1);");
+        assert!(variants(&cs(&called), &cs("f")).is_empty());
     }
 }

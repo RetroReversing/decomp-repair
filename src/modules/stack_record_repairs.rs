@@ -69,7 +69,11 @@ fn record(source: &[char], clean: &[char], opening: usize, end: usize) -> Result
             let m = re(r"\.f([0-9A-F]+)").search(line, 0).ok_or(())?;
             keyed.push((py_int(grp(line, &m, 1).unwrap(), 16).ok_or(())?, line.to_vec()));
         }
-        keyed.sort_by_key(|k| k.0);
+        // a value with a call, a step or a read of the record itself has to stay where it is written
+        let plain = re(r"\w\s*\(|\+\+|--|=[^\n]*__repair_frame").search(&text[rs..re_], 0).is_none();
+        if plain {
+            keyed.sort_by_key(|k| k.0);
+        }
         let joined: Text = keyed.into_iter().flat_map(|k| k.1).collect();
         text = cat(&[&text[..rs], &joined, &text[re_..]]);
     }
@@ -86,6 +90,11 @@ fn padding(source: &[char], clean: &[char], span: (usize, usize), opening: usize
     for i in 0..parts.len().saturating_sub(1) {
         let Some(name) = fullmatch(&[&cs(&format!(r"s32\s+({IDENT})"))], 0, &parts[i]) else { continue };
         if fullmatch(&[&cs(&format!(r"f64\s+{IDENT}"))], 0, &parts[i + 1]).is_none() { continue }
+        // o32 starts a double on an even word: the padding word changes nothing only when it stands on an odd one
+        let words = parts[..i].iter().fold(0usize, |at, p| {
+            if fullmatch(&[&cs(&format!(r"(?:f64|double)\s+{IDENT}"))], 0, p).is_some() { at + at % 2 + 2 } else { at + 1 }
+        });
+        if words % 2 == 0 { continue }
         let nm = t(grp(&parts[i], &name, 1).unwrap());
         if re(&format!(r"(?<![\w.>]){nm}\b")).search(slice(clean, opening, end), 0).is_some() { continue }
         let mut kept: Vec<Text> = parts[..i].to_vec();
@@ -129,5 +138,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             None => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn padded(parameters: &str) -> bool {
+        let source = cs(&format!("void f({parameters}) {{\n    g(d);\n}}\n"));
+        variants(&source, &cs("f")).unwrap().iter().any(|(family, _)| family == &cs(PADDING))
+    }
+
+    #[test]
+    fn the_padding_word_goes_only_from_an_odd_slot() {
+        assert!(padded("void *p, s32 unused, f64 d"));
+        assert!(!padded("s32 unused, f64 d"));
+        assert!(!padded("void *p, s32 q, s32 unused, f64 d"));
     }
 }

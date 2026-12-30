@@ -5,6 +5,7 @@ use super::csource::{rfind_char, splitlines};
 use super::integer_repair_support::{edit, view, View};
 use super::pattern_repairs::{close, lstrip, negate, re, re_m, slice, Edit};
 use super::wave3_m_util::{fullmatch, strip, rfind_ch};
+use super::branch_polarity_repairs::orders;
 use super::cs;
 use crate::pyre::DOTALL;
 use crate::scan::py_isspace;
@@ -48,6 +49,24 @@ pub fn opposite(condition: &[char]) -> Option<Text> {
 
 fn truthy(o: Option<Text>) -> Option<Text> {
     o.filter(|t| !t.is_empty())
+}
+
+/// The inverse that keeps the program: `!(a < b)` for an ordered comparison, since `a >= b` differs for a NaN.
+fn exact(condition: &[char]) -> Option<Text> {
+    let inverse = truthy(opposite(condition))?;
+    let condition = strip(condition);
+    if orders(condition) {
+        return Some(cat(&[&cs("!("), condition, &cs(")")]));
+    }
+    Some(inverse)
+}
+
+/// Whether the last `return` of `text` is a statement of its own, not the body of an `if`, a loop or an `else`: moving
+/// or dropping such a return would change which paths leave.
+fn last_return_stands_alone(text: &[char]) -> bool {
+    let Some(last) = re(r"\breturn\b").find_all(text).last().map(|m| m[0].unwrap()) else { return false };
+    let before = super::wave3_m_util::rstrip(&text[..last]);
+    matches!(before.last(), None | Some(';' | '{' | '}'))
 }
 
 struct Guard {
@@ -98,6 +117,9 @@ fn entry_tests(source: &[char], part: &View) -> Vec<Rewrite> {
         };
         let finish = test_end.and_then(|te| re(r"\s*;\s*return(\s+[^;{}]+)?;").match_at(&clean[te..], 0).map(|m| (te, m)));
         let Some((test_end, finish)) = finish else { continue };
+        if orders(&g.condition) && re(r"\b(?:f32|f64|float|double)\b|\d\.\d").search(clean, 0).is_some() {
+            continue;
+        }
         if norm(&test) != norm(&inverse) {
             continue;
         }
@@ -122,7 +144,7 @@ fn early_returns(source: &[char], part: &View, stop: usize) -> Vec<Rewrite> {
     let mut result = vec![];
     for g in guards(part) {
         let (opening, after) = (g.opening, g.after);
-        let inverse = truthy(opposite(&g.condition));
+        let inverse = exact(&g.condition);
         let arm_src = slice(clean, opening + 1, after - 1);
         let arm = fullmatch(&[&cs(r"(.*?)\breturn\s*;\s*")], DOTALL, arm_src);
         let rest = slice(clean, after, stop);
@@ -131,7 +153,7 @@ fn early_returns(source: &[char], part: &View, stop: usize) -> Vec<Rewrite> {
         if strip(rest).is_empty() || re(r"\s*else\b").match_at(rest, 0).is_some() {
             continue;
         }
-        if re(r"\breturn\b").search(arm1, 0).is_some() || has_goto_or_label(&cat(&[rest, arm1]), false) {
+        if !last_return_stands_alone(arm_src) || re(r"\breturn\b").search(arm1, 0).is_some() || has_goto_or_label(&cat(&[rest, arm1]), false) {
             continue;
         }
         let arm_text = super::wave3_m_util::rstrip(slice(source, opening + 1, opening + 1 + arm1.len()));
@@ -161,12 +183,12 @@ fn value_returns(source: &[char], part: &View, stop: usize) -> Vec<Rewrite> {
     let mut result = vec![];
     for g in guards(part) {
         let (opening, after) = (g.opening, g.after);
-        let inverse = truthy(opposite(&g.condition));
+        let inverse = exact(&g.condition);
         let tail_src = slice(clean, after, stop);
         let tail = fm(r"\s*return\s+([^;{}]+?)\s*;\s*", tail_src);
         let arm = slice(clean, opening + 1, after - 1);
         let (Some(inverse), Some(tail)) = (inverse, tail) else { continue };
-        if re(r"\breturn\b[^;{}]*;\s*$").search(arm, 0).is_none() || re(r"\bgoto\b").search(arm, 0).is_some() {
+        if re(r"\breturn\b[^;{}]*;\s*$").search(arm, 0).is_none() || !last_return_stands_alone(arm) || re(r"\bgoto\b").search(arm, 0).is_some() {
             continue;
         }
         let raw = slice(source, opening + 1, after - 1);
@@ -263,11 +285,14 @@ fn single_exits(source: &[char], part: &View, stop: usize) -> Vec<Text> {
     let mut result = vec![];
     for g in guards(part) {
         let (opening, after) = (g.opening, g.after);
-        let inverse = truthy(opposite(&g.condition));
+        let inverse = exact(&g.condition);
         let (arm, rest) = (slice(clean, opening + 1, after - 1), slice(clean, after, stop));
         let (arm_exit, rest_exit) = (exits.search(arm, 0), exits.search(rest, 0));
         let (Some(inverse), Some(arm_exit), Some(rest_exit)) = (inverse, arm_exit, rest_exit) else { continue };
         if re(r"\s*else\b").match_at(rest, 0).is_some() {
+            continue;
+        }
+        if !last_return_stands_alone(arm) || !last_return_stands_alone(rest) {
             continue;
         }
         let both = cat(&[arm, rest]);
@@ -326,3 +351,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 }
 #[allow(dead_code)]
 fn _unused() { let _ = lstrip; }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).unwrap().into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn an_ordered_guard_is_turned_with_a_not() {
+        let found = kids("void f(f32 a) {\n    if (a < 0) {\n        g();\n        return;\n    }\n    h();\n}\n");
+        assert!(found.iter().any(|t| t.contains("if (!(a < 0)) {")), "{found:?}");
+    }
+
+    #[test]
+    fn a_return_under_an_if_is_not_the_arm_s_exit() {
+        assert!(kids("void f(s32 a) {\n    if (a) {\n        if (g()) return;\n    }\n    h();\n}\n").is_empty());
+        assert!(kids("s32 f(s32 a) {\n    if (a) {\n        if (g()) return 2;\n    }\n    return 1;\n}\n").is_empty());
+    }
+}

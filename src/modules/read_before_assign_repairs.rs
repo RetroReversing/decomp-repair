@@ -1,6 +1,9 @@
 //! read_before_assign_repairs.py: a local that m2c's draft reads before its first assignment, the assignment moved up to that read.
 use super::csource::{blank, find, strip};
 use super::pattern_repairs::{close, group, re, re_m, rstrip, slice, slice_from, span};
+use super::integer_repair_support::{address_taken, view, View};
+use super::statement_across_call::own_word;
+use super::wave3_m_util::sub;
 use super::{cs, escape};
 use crate::scan::py_isspace;
 use std::collections::BTreeSet;
@@ -63,6 +66,19 @@ fn index_of(t: &[char], c: char) -> usize {
     t.iter().position(|&x| x == c).unwrap()
 }
 
+/// Whether `text` calls nothing and stores only into this function's own words: memory reads the same after it.
+fn writes_only_locals(part: &View, text: &[char]) -> bool {
+    if re(r"\b(?!M2C_FIELD\b|if\b|for\b|while\b|switch\b|sizeof\b)[A-Za-z_]\w*\s*\(|\)\s*\(").search(text, 0).is_some() {
+        return false;
+    }
+    re(r"\+\+|--|(?<![=!<>])(?:<<|>>|[-+*/%&|^])?=(?!=)").find_all(text).iter().all(|m| {
+        let before = &text[..m[0].unwrap()];
+        let start = before.iter().rposition(|c| matches!(c, ';' | '{' | '}' | ')')).map_or(0, |p| p + 1);
+        let lhs: String = before[start..].iter().collect();
+        own_word(part, lhs.trim()).is_some()
+    })
+}
+
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(sp) = find(source, name) else { return vec![] };
@@ -115,6 +131,26 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let clean_stmt = slice(&clean, a, b);
         let rhs_all = slice_from(clean_stmt, index_of(clean_stmt, '=') + 1);
         let rhs_names: BTreeSet<Text> = ident.find_all(rhs_all).iter().map(|m| group(rhs_all, m, 0).to_vec()).filter(|n| !keyword(n)).collect();
+        // A call or a step stays where it is, and a local whose address is handed out is written by whoever holds it.
+        let Some(part) = view(source, name) else { continue };
+        let spelled: String = var.iter().collect();
+        let steps = re(r"\+\+|--|(?<![=!<>])=(?!=)|\b(?!M2C_FIELD\b|sizeof\b)[A-Za-z_]\w*\s*\(");
+        let cast = re(r"\(\s*(?:[su](?:8|16|32)|f32|f64|int|unsigned|void)\s*\**\s*\)");
+        let plain = sub(&cast, &[], rhs_all, 0);
+        if address_taken(part.body(), &cs(&spelled)) || steps.search(&plain, 0).is_some() {
+            continue;
+        }
+        // Read from anywhere but this function's own words, it is the same value above a statement only when that
+        // statement neither calls nor stores anywhere but in a local.
+        let steady = re(r"->|\.[A-Za-z_]|\[|M2C_|(?:^|[(+\-*/%&|^<>=!~,?:])\s*\*").search(&plain, 0).is_none()
+            && rhs_names.iter().all(|n| {
+                let n: String = n.iter().collect();
+                // the address of a local or a global is the same everywhere
+                matches!(n.as_str(), "s8" | "u8" | "s16" | "u16" | "s32" | "u32" | "f32" | "NULL")
+                    || own_word(&part, &n).is_some()
+                    || re(&format!(r"(?:^|[(=,+\-])\s*(?&)\s*{n}\b(?!\s*(?:\.|->|\[))")).find_all(&plain).len()
+                        == re(&format!(r"\b{n}\b")).find_all(&plain).len()
+            });
         let mut targets = vec![first_read];
         if first_code != first_read { targets.push(first_code); }
         for target in targets {
@@ -122,7 +158,8 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             for &(x, y) in &stmts[target..first_assign] {
                 between.extend_from_slice(slice(&clean, x, y));
             }
-            if rhs_names.iter().any(|other| assigned(&between, other)) { continue; }
+            if rhs_names.iter().any(|other| assigned(&between, other)) || assigned(&between, var) { continue; }
+            if !steady && !writes_only_locals(&part, &between) { continue; }
             if re_m(r"\b(?:goto|return|break|continue)\b|^\s*\w+\s*:(?!:)").search(&between, 0).is_some() { continue; }
             if between.iter().any(|&c| c == '{' || c == '}') && target != first_read { continue; }
             // C89: nothing may be moved to ahead of a declaration (a block-scoped one later in the function counts)
@@ -181,6 +218,15 @@ mod tests {
             for text in found {
                 assert!(super::super::candidate_shape::problems(&cs(&source), &cs(&text), &cs("f")).is_empty(), "{extra}: {text}");
             }
+        }
+    }
+
+    #[test]
+    fn a_value_that_would_differ_there_stays() {
+        let src = |read: &str, set: &str| format!("void f(s32 *p, s32 a) {{\n    s32 x;\n    s32 y;\n    {read}\n    x = {set};\n    g(y, x);\n}}\n");
+        assert!(!run(&src("y = x + 1;", "*p")).is_empty());
+        for (read, set) in [("y = x + 1;", "g()"), ("*p = x;", "*p"), ("y = h(x);", "p[0]"), ("y = x++;", "a"), ("y = k(&x);", "a"), ("x += 2;", "a")] {
+            assert!(run(&src(read, set)).is_empty(), "{read} {set}");
         }
     }
 }

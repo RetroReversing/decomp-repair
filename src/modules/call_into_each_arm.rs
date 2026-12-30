@@ -46,6 +46,25 @@ fn without_steps<'a>(part: &View, mut before: &'a [char], arguments: &[char]) ->
 
 /// `variants(source, name)`.
 pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
+    let mut out = once(source, name)?;
+    // and the call moved all the way down at once: an `if` whose arms each hold a `switch` takes three steps, and the
+    // ones between can score worse than the draft (a sound picker: 700 -> 700 or 1250 -> 300)
+    let mut deepest = out.first().map(|x| x.1.clone());
+    let mut steps = 0;
+    while steps < 3 {
+        let Some(from) = &deepest else { break };
+        let Some(next) = once(from, name)?.into_iter().next() else { break };
+        deepest = Some(next.1);
+        steps += 1;
+    }
+    if let Some(text) = deepest.filter(|text| steps > 0 && !out.iter().any(|(_, t)| t == text)) {
+        out.push((FAMILY.to_string(), text));
+    }
+    Some(out)
+}
+
+/// The call moved one level in.
+fn once(source: &[char], name: &[char]) -> Option<Vec<(String, Text)>> {
     let Some(part) = view(source, name) else { return Some(vec![]) };
     let clean = &part.clean;
     let pairs = match brace_pairs(clean, part.opening as isize, part.end as isize)? {
@@ -261,6 +280,14 @@ mod switch_tests {
         assert!(out[1].contains("    case 2:\n        g(0x24A, 0);\n        break;\n    case 9:\n        g(0x24A, 0);\n        break;\n    default:"), "{}", out[1]);
         // read later: the variable is still set
         assert!(made(&SOURCE.replace("g(v, 0);", "g(v, 0);\n    h(v);"))[0].contains("        v = 0x24A;\n        g(0x24A, 0);"));
+    }
+
+    #[test]
+    fn the_call_goes_down_through_nested_arms_in_one_child() {
+        let pick = "switch (s) {\n        case 2:\n            v = 1;\n            break;\n        default:\n            v = 3;\n            break;\n        }\n";
+        let source = format!("void f(s32 s, s32 t) {{\n    s32 v;\n    if (t) {{\n        {pick}    }} else {{\n        {pick}    }}\n    g(v);\n}}\n");
+        let deepest = made(&source).pop().unwrap();
+        assert!(deepest.matches("g(1);").count() == 2 && deepest.matches("g(3);").count() == 2 && !deepest.contains("g(v)"), "{deepest}");
     }
 
     #[test]

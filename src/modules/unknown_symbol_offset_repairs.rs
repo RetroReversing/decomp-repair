@@ -4,6 +4,7 @@
 use super::csource::{blank, find};
 use super::pattern_repairs::{close_paren, re, re_m, slice, slice_from};
 use super::wave3_m_util::{fullmatch, grp, int0, lstrip, strip};
+use super::integer_repair_support::view;
 use super::{cs, escape};
 use crate::pyre::DOTALL;
 
@@ -129,8 +130,25 @@ fn writes_re(temp: &str) -> String {
     format!(r"(?<![\w.>]){temp}\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*{temp}\b|\b{temp}\s*(?:\+\+|--)")
 }
 
+/// Whether `value` reads only this function's own words, which no store or call between here and its use can write:
+/// its statement may then be written where the temporary was used.
+fn steady(source: &[char], name: &[char], value: &[char]) -> bool {
+    let Some(part) = view(source, name) else { return false };
+    let text = super::csource::blank(value);
+    let memory = r"->|\.[A-Za-z_]|\[|M2C_|(?:^|[(+\-*/%&|^<>=!~,?:])\s*[*&](?![&=])|\(\s*(?:[su](?:8|16|32)|int|unsigned)\s*\**\s*\)\s*[*&]";
+    if re(memory).search(&text, 0).is_some() {
+        return false;
+    }
+    re(r"(?<![\w.])[A-Za-z_]\w*").find_all(&text).iter().all(|m| {
+        let word: String = text[m[0].unwrap()..m[1].unwrap()].iter().collect();
+        matches!(word.as_str(), "s8" | "u8" | "s16" | "u16" | "s32" | "u32" | "int" | "unsigned")
+            || super::statement_across_call::own_word(&part, &word).is_some()
+    })
+}
+
 /// `variants(source, name, header='')`.
 pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
+    let name_of = name;
     let Some(span) = find(source, name) else { return Ok(vec![]) };
     let clean = blank(source);
     let Some(opening) = (span.0..span.1.min(clean.len())).find(|&i| clean[i] == '{') else { return Ok(vec![]) };
@@ -210,7 +228,7 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
         let names: Vec<Text> = re(&format!(r"(?<!\w){IDENT}")).find_all(value).iter().map(|m| value[m[0].unwrap()..m[1].unwrap()].to_vec()).collect();
         let has_call = re(&format!(r"\(\s*{IDENT}\s*\(|{IDENT}\s*\(")).search(value, 0).is_some();
         let assigned = names.iter().any(|n| re(&writes_re(&e(n))).search(body, 0).is_some());
-        if !has_call && !assigned {
+        if !has_call && !assigned && steady(source, name_of, value) {
             let statement_start = opening + 1 + w0;
             let statement_end = opening + 1 + w0 + plain[1].unwrap();
             let line_start = (0..statement_start).rev().find(|&i| source[i] == '\n').map_or(0, |i| i + 1);
@@ -266,5 +284,23 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Err(()) => "ni".to_string(),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(value: &str) -> Vec<String> {
+        let source = format!("extern M2C_UNK D_1;\nvoid f(s32 i, s32 *p) {{\n    s32 t;\n    t = {value};\n    g();\n    *(&D_1 + t) = 0;\n}}\n");
+        variants(&cs(&source), &cs("f")).unwrap().into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_value_is_moved_to_its_use_only_from_the_function_s_own_words() {
+        assert!(kids("i * 8").iter().any(|t| t.contains("+ (i * 8))")));
+        for value in ["*p * 8", "p[1] * 8", "D_2 * 8", "p->x * 8", "M2C_FIELD(p, s32 *, 4) * 8", "(s32)*p * 8"] {
+            assert!(!kids(value).iter().any(|t| t.contains(&format!("+ ({value}))"))), "{value}");
+        }
     }
 }

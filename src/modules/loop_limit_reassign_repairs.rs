@@ -117,7 +117,32 @@ fn loops(clean: &[char], start: usize, end: usize) -> Vec<Loop> {
     found
 }
 
-fn rewrite(clean: &[char], lp: &Loop) -> Option<(usize, usize, Text)> {
+/// The integer a name or a cast expression compares as: `Some(true)` unsigned (a `u32` or a pointer), `Some(false)`
+/// signed, `None` when nothing here says.
+fn unsigned(clean: &[char], text: &str) -> Option<bool> {
+    let text = text.trim();
+    if re(r"^\(\s*(?:u32|unsigned)").search(&cs(text), 0).is_some() {
+        return Some(true);
+    }
+    if re(r"^\(\s*(?:s32|int)\b").search(&cs(text), 0).is_some() {
+        return Some(false);
+    }
+    if text.is_empty() || !text.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    let name = st(&escape(&cs(text)));
+    let declared = re(&format!(r"\b([A-Za-z_]\w*)\s*(\**)\s*(?<=[\s*]){name}\s*[;,)=\[]"));
+    let found = declared.search(clean, 0)?;
+    let (kind, stars) = (st(&clean[found[2].unwrap()..found[3].unwrap()]), found[4].unwrap() < found[5].unwrap());
+    match kind.as_str() {
+        _ if stars => Some(true),
+        "u32" => Some(true),
+        "s32" | "int" | "s16" | "s8" | "u16" | "u8" => Some(false),
+        _ => None,
+    }
+}
+
+fn rewrite(clean: &[char], lp: &Loop) -> Option<(usize, usize, Text, &'static str)> {
     let (d, _brace, close, left, right) = *lp;
     let cond = &clean[left..right];
     let (side, op, limit) = relation(cond)?;
@@ -127,22 +152,42 @@ fn rewrite(clean: &[char], lp: &Loop) -> Option<(usize, usize, Text)> {
     }
     let (l, s) = (st(&limit), st(&side));
     let offset = re(&format!(r"^\(*\s*{CAST}\s*\(?\s*({IDENT})\s*\)?\s*\)*\s*-\s*\(*\s*{CAST}\s*\(?\s*({IDENT})\s*\)?\s*\)*$")).match_at(&side, 0);
-    let new = if let Some(m) = offset {
+    let (new, kind) = if let Some(m) = offset {
         let (cursor, base) = (st(group(&side, &m, 1)), st(group(&side, &m, 2)));
         if (op != "<" && op != "<=") || cursor == base {
             return None;
         }
-        let be = st(&escape(&cs(&base)));
+        let (ce, be) = (st(&escape(&cs(&cursor))), st(&escape(&cs(&base))));
         if re(&format!(r"(?<![\w.>]){be}\s*(?:[-+*/&|^%]|<<|>>)?=(?!=)|(?&)\s*{be}\b")).search(body, 0).is_some() {
             return None;
         }
-        format!("{NAME} = {l} + (u32) {base}, (u32) {cursor} {op} {NAME}")
+        // `c - b < l` is `c < l + b` only while the cursor stays at or above the base: it starts there and only grows
+        let started = re(&format!(r"(?<![\w.>]){ce}\s*=\s*{be}\s*;\s*$")).search(&clean[..d], 0).is_some();
+        let writes = re(&format!(r"(?<![\w.>]){ce}\s*(?:[-*/&|^%]|<<|>>)?=(?!=)|--\s*{ce}\b|\b{ce}\s*--|(?<![\w.>]){ce}\s*\+=\s*(?![0-9])"));
+        if !started || writes.search(body, 0).is_some() {
+            return None;
+        }
+        (format!("{NAME} = {l} + (u32) {base}, (u32) {cursor} {op} {NAME}"), "u32")
     } else if re(&format!(r"^\(*\s*(?:{CAST}\s*)?\(?\s*({IDENT})\s*\)?\s*\)*$")).match_at(&side, 0).is_some() {
-        format!("{NAME} = {l}, {s} {op} {NAME}")
+        // A `u32` local would turn a signed test unsigned, so it takes the side's kind, and a signed one only a limit of
+        // signed words.
+        let kind = if unsigned(clean, &s)? {
+            "u32"
+        } else {
+            let signed = re(IDENT).find_all(&limit).iter().all(|m| {
+                let word = st(group(&limit, m, 0));
+                matches!(word.as_str(), "s32" | "int" | "s16" | "s8" | "u16" | "u8") || unsigned(clean, &word) == Some(false)
+            });
+            if !signed || re(r"\d[uU]").search(&limit, 0).is_some() {
+                return None;
+            }
+            "s32"
+        };
+        (format!("{NAME} = {l}, {s} {op} {NAME}"), kind)
     } else {
         return None;
     };
-    Some((left, right, cs(&new)))
+    Some((left, right, cs(&new), kind))
 }
 
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
@@ -150,7 +195,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     if st(&part.clean).contains(NAME) {
         return vec![];
     }
-    let mut found: Vec<(Loop, (usize, usize, Text))> = vec![];
+    let mut found: Vec<(Loop, (usize, usize, Text, &str))> = vec![];
     for lp in loops(&part.clean, part.opening, part.end) {
         if let Some(r) = rewrite(&part.clean, &lp) {
             found.push((lp, r));
@@ -160,12 +205,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
         return vec![];
     }
     let start = part.opening + 1;
-    let build = |chosen: &[&(Loop, (usize, usize, Text))]| -> Text {
+    let build = |chosen: &[&(Loop, (usize, usize, Text, &str))]| -> Text {
         let decls: String = (0..chosen.len())
-            .map(|i| format!("u32 {NAME}{}; ", if chosen.len() == 1 { String::new() } else { format!("_{i}") }))
+            .map(|i| format!("{} {NAME}{}; ", chosen[i].1 .3, if chosen.len() == 1 { String::new() } else { format!("_{i}") }))
             .collect();
         let mut edits: Vec<Edit> = vec![(start, start, cs(&format!("\n  {}", decls.trim_end())))];
-        for (i, (lp, (left, right, new))) in chosen.iter().map(|c| (&c.0, &c.1)).enumerate().map(|(i, c)| (i, c)) {
+        for (i, (lp, (left, right, new, _))) in chosen.iter().map(|c| (&c.0, &c.1)).enumerate().map(|(i, c)| (i, c)) {
             let mut new = st(new);
             let label = if chosen.len() == 1 { NAME.to_string() } else { format!("{NAME}_{i}") };
             if chosen.len() > 1 {
@@ -183,7 +228,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     };
     let mut out: Vec<Text> = found.iter().map(|one| build(&[one])).collect();
     if found.len() > 1 {
-        let all: Vec<&(Loop, (usize, usize, Text))> = found.iter().collect();
+        let all: Vec<&(Loop, (usize, usize, Text, &str))> = found.iter().collect();
         out.push(build(&all));
     }
     out.into_iter().take(LIMIT).filter(|c| c != source).map(|c| (FAMILY.to_string(), c)).collect()
@@ -197,5 +242,22 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(source: &str) -> Vec<String> {
+        variants(&cs(source), &cs("f")).into_iter().map(|(_, t)| t.into_iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_signed_test_keeps_a_signed_limit() {
+        let src = "void f(s32 n) {\n    s32 i;\n    i = 0;\n    do {\n        g(i);\n        i += 1;\n    } while (i < (n * 4));\n}\n";
+        assert!(kids(src)[0].contains("s32 __repair_loop_limit;"));
+        assert!(kids(&src.replace("f(s32 n)", "f(u32 n)")).is_empty());
+        assert!(kids(&src.replace("    s32 i;\n", "")).is_empty());
     }
 }

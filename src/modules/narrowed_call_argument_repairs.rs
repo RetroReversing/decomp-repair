@@ -14,6 +14,22 @@ pub const IDENT: &str = r"[A-Za-z_]\w*";
 /// `NARROW`.
 pub const NARROW: &str = r"(?:u8|s8|u16|s16)";
 
+/// Whether the cast of `argument` gives the value it was cast from: a field or a local declared with the cast's own
+/// type. Any other cast cuts the value, and only the target says whether it does: `narrowed_call_arguments` reads that.
+fn redundant(clean: &[char], argument: &[char]) -> bool {
+    let text: String = argument.iter().collect();
+    let Some((kind, value)) = text.trim().strip_prefix('(').and_then(|t| t.split_once(')')) else { return false };
+    let (kind, value) = (kind.trim(), value.trim());
+    let squeezed: String = value.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some(rest) = squeezed.strip_prefix("M2C_FIELD(") {
+        return rest.ends_with(')') && !rest.contains('(') && rest.split(',').nth(1) == Some(format!("{kind}*").as_str());
+    }
+    let name: String = escape(&cs(value)).iter().collect();
+    !value.is_empty()
+        && value.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && re(&format!(r"(?<![\w.>]){kind}\s+{name}\s*[;,)=]")).search(clean, 0).is_some()
+}
+
 /// `variants(source, name)`: `(family, new_source)` pairs, at most 4.
 pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
     let Some(sp) = find(source, name) else { return vec![] };
@@ -53,6 +69,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(String, Text)> {
                     continue;
                 }
                 let Some(cast) = cast_re.match_at(&clean[a.min(clean.len())..b.min(clean.len())], 0) else { continue };
+                if !redundant(&clean, &clean[a.min(clean.len())..b.min(clean.len())]) {
+                    continue;
+                }
                 let (cast_end1, cast_end) = (cast[3].unwrap(), cast[1].unwrap());
                 let param_at = span(&proto, 2).0 + params[..k].iter().map(|p| p.len() + 1).sum::<usize>();
                 let param_text = &params[k];
@@ -82,5 +101,24 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kids(argument: &str) -> usize {
+        let source = format!("void g(u8);\nvoid f(u8 b, s32 w) {{\n    g({argument});\n}}\n");
+        variants(&cs(&source), &cs("f")).len()
+    }
+
+    #[test]
+    fn a_cast_that_cuts_nothing_goes_and_one_that_cuts_stays() {
+        assert_eq!(kids("(u8) b"), 1);
+        assert_eq!(kids("(u8) M2C_FIELD(w, u8 *, 2)"), 1);
+        for argument in ["(u8) w", "(u8) (b + 1)", "(u8) M2C_FIELD(w, s32 *, 2)", "(s8) b"] {
+            assert_eq!(kids(argument), 0, "{argument}");
+        }
     }
 }

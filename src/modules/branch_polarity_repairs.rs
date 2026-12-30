@@ -23,7 +23,23 @@ fn starts(t: &[char], p: &str) -> bool {
     t.iter().copied().take(p.chars().count()).eq(p.chars())
 }
 
-/// `negate_any(condition)`: inverted, `None` for a condition with a side effect or a call.
+/// Whether the condition's top-level operator orders its two sides (`<`, `<=`, `>`, `>=`).
+pub fn orders(condition: &[char]) -> bool {
+    let mut depth = 0i64;
+    for m in re(r"[()]|->|<<|>>|<=|>=|<|>").find_all(condition) {
+        match condition[m[0].unwrap()..m[1].unwrap()].iter().collect::<String>().as_str() {
+            "(" => depth += 1,
+            ")" => depth -= 1,
+            "<" | "<=" | ">" | ">=" if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// `negate_any(condition)`: inverted, `None` for a condition with a side effect or a call. An ordered comparison is
+/// written `!(a < b)`: `a >= b` is not its inverse when one side is a float that is not a number, and for integers the
+/// compiler reads both alike.
 pub fn negate_any(condition: &[char]) -> Option<Text> {
     let text = strip(condition);
     let plain = sub(&re(r"\b(?:sizeof|M2C_\w+)\s*\("), text, &['(']);
@@ -40,7 +56,7 @@ pub fn negate_any(condition: &[char]) -> Option<Text> {
         }
     }
     if let Some(f) = negate(text) {
-        if !f.is_empty() {
+        if !f.is_empty() && !orders(text) {
             return Some(f);
         }
     }
