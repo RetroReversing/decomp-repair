@@ -1032,3 +1032,49 @@ fn one_member_read_uses_the_owner_link_while_the_cached_pointer_stays() {
         assert!(run(&source).is_empty(), "unsafe or unrelated shape: {source}");
     }
 }
+
+#[test]
+fn two_nested_word_results_get_separate_used_locals_at_their_call_sites() {
+    let run = |src: &str| {
+        registry::run("rule:paired_word_call_argument_locals", &Context::new(src, "f"))
+            .expect("the rule runs").into_iter().map(|(_, text)| text).collect::<Vec<_>>()
+    };
+    let src = "extern s32 row_total(void);\nvoid f(void *input) {\n    s32 size;\n    void *data;\n\n    data = input;\n    size = measure(0, row_total());\n    observe(size);\n    fill(0, row_total(), data);\n    consume(data);\n}\n";
+    let fixed = src.replace("    data = input;", "    s32 __call_arg_measure;\n    s32 __call_arg_fill;\n    data = input;")
+        .replace("    size = measure(0, row_total());", "    __call_arg_measure = row_total();\n    size = measure(0, __call_arg_measure);")
+        .replace("    fill(0, row_total(), data);", "    __call_arg_fill = row_total();\n    fill(0, __call_arg_fill, data);");
+    assert_eq!(run(src), [fixed.clone()]);
+    assert!(run(&fixed).is_empty());
+    let unrelated = format!("extern s32 unrelated(void);\n{src}");
+    assert_eq!(run(&unrelated), [format!("extern s32 unrelated(void);\n{fixed}")]);
+    // Keep the intervening statement and both evaluations; no argument work is moved over another call.
+    for source in [
+        src.replace("extern s32 row_total(void);\n", ""),
+        src.replace("extern s32 row_total", "extern u32 row_total"),
+        src.replace("extern s32 row_total", "extern float row_total"),
+        src.replace("extern s32 row_total", "extern void row_total"),
+        src.replace("row_total(void)", "row_total(s32 n)"),
+        src.replace("row_total()", "row_total(1)"),
+        src.replace("row_total(void)", "row_total()"),
+        src.replace("    fill(0, row_total(), data);\n", ""),
+        src.replace("    size = measure(0, row_total());\n", ""),
+        src.replace("fill(0, row_total(), data)", "fill(0, another_total(), data)"),
+        src.replace("    observe(size);", "    measure(0, size);"),
+        src.replace("    s32 size;", "    s32 size;\n    s32 __call_arg_measure;"),
+        src.replace("s32 size;", "volatile s32 size;"),
+        src.replace("void *data;", "void * volatile data;"),
+        src.replace("extern s32 row_total(void);", "extern s32 row_total(void);\nextern s32 (* volatile measure)(s32, s32);"),
+        src.replace("    void *data;\n", "").replace("extern s32 row_total(void);", "extern s32 row_total(void);\nextern void *data;"),
+        src.replace("void *data;", "static void *data;"),
+        src.replace("    observe(size);", "    observe(&data);"),
+        src.replace("measure(0,", "measure(next(),"),
+        src.replace("row_total(), data", "row_total(), next()"),
+        src.replace("row_total(), data", "row_total(), owner->data"),
+        src.replace("s32 size;", "float size;"),
+        src.replace("    size = measure", "    if (input) size = measure"),
+        format!("void f(void) {{\n/*\n{src}*/\n}}\n"),
+        "void f(void) { puts(\"size = measure(0, row_total());\\nfill(0, row_total(), data);\"); }\n".to_string(),
+    ] {
+        assert!(run(&source).is_empty(), "unsafe or unrelated shape: {source}");
+    }
+}

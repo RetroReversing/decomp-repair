@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "paired_word_call_argument_locals",
+  "description": "Two uses of the same explicitly declared s32(void) result, in a two-argument assignment and a three-argument statement, given separate used function locals immediately before their original outer calls. Both changes are one candidate: the copy retains each evaluation point and call count. Require a literal first argument, an ordinary unescaped pointer local as the last argument, a word assignment result, unique outer call sites, and no generated-name collision. This is a narrow call-staging hypothesis rather than general expression hoisting; it never changes aggregate extents or adds unused storage. An IDO 7.1 -O2 -mips1 native audio initializer improved 34 to exact 0 after two genuine scalar results were staged in a prepared typed parent. No original local identity or compiler-pass cause is inferred from the frame offsets.",
+  "families": [
+    "paired_word_call_argument_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "in": "declarations",
+      "required": true,
+      "present": true,
+      "match": "^(?P<prototype>extern[ \\t]+s32[ \\t]+(?P<inner>@IDENT@)[ \\t]*\\(void\\);)[ \\t]*$",
+      "where": [
+        {
+          "body_around": {
+            "has": "^[ \\t]*[A-Za-z_]\\w*[ \\t]*=[ \\t]*[A-Za-z_]\\w*\\([0-9]+,[ \\t]*{inner}\\(\\)\\);"
+          }
+        },
+        {
+          "body_around": {
+            "has": "^[ \\t]*[A-Za-z_]\\w*\\([0-9]+,[ \\t]*{inner}\\(\\),[ \\t]*[A-Za-z_]\\w*\\);"
+          }
+        }
+      ],
+      "replace": "{prototype}"
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<result>@IDENT@) = (?P<outer>@IDENT@)\\((?P<first>[0-9]+), @SAME:inner@\\(\\)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "result",
+            "type": "s32"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b__call_arg_{outer}\\b|\\b{outer}[ \\t]*\\("
+          }
+        },
+        {
+          "not_volatile": "outer"
+        }
+      ],
+      "declare": "s32 __call_arg_{outer};",
+      "replace": "{lead}__call_arg_{outer} = {same:inner}();\n{lead}{result} = {outer}({first}, __call_arg_{outer});"
+    },
+    {
+      "required": true,
+      "match": "^(?P<lead>[ \\t]*)(?P<outer>@IDENT@)\\((?P<first>[0-9]+), @SAME:inner@\\(\\), (?P<last>@IDENT@)\\);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "last",
+            "type": "(?:struct )?[A-Za-z_]\\w* ?\\*"
+          }
+        },
+        {
+          "not_volatile": "last"
+        },
+        {
+          "body_around": {
+            "lacks": "\\b__call_arg_{outer}\\b|\\b{outer}[ \\t]*\\("
+          }
+        },
+        {
+          "not_volatile": "outer"
+        },
+        {
+          "body_before": {
+            "has": "\\b(?:struct[ \\t]+)?[A-Za-z_]\\w*[ \\t]+\\*[ \\t]*{last}[ \\t]*;"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "&[ \\t]*{last}\\b|\\b(?:static|extern|volatile)\\b[^;\\n]*\\b{last}\\b"
+          }
+        }
+      ],
+      "declare": "s32 __call_arg_{outer};",
+      "replace": "{lead}__call_arg_{outer} = {same:inner}();\n{lead}{outer}({first}, __call_arg_{outer}, {last});"
+    }
+  ],
+  "children": {
+    "all": "paired_word_call_argument_locals",
+    "require_all_sites": true
+  }
+}
