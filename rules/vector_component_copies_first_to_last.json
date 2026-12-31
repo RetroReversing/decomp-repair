@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "vector_component_copies_first_to_last",
+  "description": "Three components copied into a local array last first, `d[2] = g.v[2]; d[1] = g.v[1]; d[0] = g.v[0];` (m2c writes them in the order the scheduler stored them), written first to last. The destination is an array of this function and the source a member of another object, so the three copies do not depend on each other. Case: an N64 aim setup (IDO 7.1 -O2 -mips1), 22 -> 0.",
+  "families": [
+    "vector_component_copies_first_to_last"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?<=[;{}\\n])(?P<lead>[ \\t]*)(?P<d>@IDENT@)\\[2\\] = (?P<g>@IDENT@)\\.(?P<m>@IDENT@)\\[2\\];(?P<s1>[ \\t\\n]*)(?P=d)\\[1\\] = (?P=g)\\.(?P=m)\\[1\\];(?P<s2>[ \\t\\n]*)(?P=d)\\[0\\] = (?P=g)\\.(?P=m)\\[0\\];",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\n[ \\t]*(?:f32|float|s32|int)[ \\t][^;{}()=*]*?(?<![\\w.>]){d}\\[3\\][ \\t]*[,;]"
+          }
+        },
+        {
+          "group_differs": {
+            "group": "g",
+            "from": [
+              "d"
+            ]
+          }
+        },
+        {
+          "not_volatile": "g"
+        }
+      ],
+      "replace": "{lead}{d}[0] = {g}.{m}[0];{s1}{d}[1] = {g}.{m}[1];{s2}{d}[2] = {g}.{m}[2];"
+    }
+  ],
+  "children": {
+    "all": "vector_component_copies_first_to_last"
+  }
+}
