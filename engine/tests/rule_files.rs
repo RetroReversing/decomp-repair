@@ -4071,6 +4071,9 @@ fn a_rule_that_spends_its_budget_makes_no_child() {
       "children": {"all": "scans"}}"#;
     let rule = rf::parse_rule(rule, "scans.json").unwrap();
     let (source, asm) = large(400);
+    // (the word the guard looks for stands somewhere, as part of a longer one: a text a pattern needs and the source lacks
+    // is not searched for at all)
+    let source = source.replacen("    temp_v0 = D_8000018F", "    nevers = 0;\n    temp_v0 = D_8000018F", 1);
     let meter = decomprepair_engine::pyre::Meter::start(u64::MAX);
     // the guard asks for the word's absence, and the search for it gave up: "not found" is not "absent", so no child
     assert!(rule.apply(&source, "f", &asm, "").is_empty());
