@@ -1235,6 +1235,33 @@ fn walk_steps(function: &Function, stmts: &[&Stmt], literal: bool) -> Option<BTr
     Some(out)
 }
 
+/// Whether the set-up means the same put back into every round: it reads nothing the loop changes (a walking pointer
+/// may be set from another), and no memory where the loop stores or calls.
+fn repeatable(function: &Function, found: &Loop<'_>) -> bool {
+    let unit: Vec<&Stmt> = found.body.iter().collect();
+    let changed = assigned(&unit);
+    let writes = effects_of(&unit) != (0, 0);
+    found.setup.iter().all(|s| {
+        let Kind::Expr(Ex::Assign(_, l, r)) = &s.kind else {
+            return false;
+        };
+        let walker = matches!(l.as_ref(), Ex::Id(v) if found.steps.contains_key(v));
+        let mut ok = true;
+        visit(r, &mut |x| match x {
+            Ex::Id(v) => {
+                ok &= *v != found.counter && (walker || !changed.contains(v));
+                // A name of the file's, not the function's, is memory.
+                ok &= !writes || function.locals.contains(v) || function.params.contains(v);
+            }
+            Ex::Index(..) | Ex::Member(..) => ok &= !writes,
+            Ex::Un(o, _) if o == "*" => ok &= !writes,
+            Ex::Call(f, _) if f == "M2C_FIELD" => ok &= !writes,
+            _ => {}
+        });
+        ok
+    })
+}
+
 /// The names a round reads before it sets them: what one round leaves for the next.
 fn carried(round: &[&Stmt]) -> BTreeSet<String> {
     let mut set: BTreeSet<String> = BTreeSet::new();
@@ -2302,7 +2329,7 @@ fn rewrite(
         let mut passed = carried(&unit);
         passed.retain(|v| *v != found.counter && !found.steps.contains_key(v));
         let ahead = assigned(&found.setup);
-        if passed.iter().any(|v| ahead.contains(v)) {
+        if passed.iter().any(|v| ahead.contains(v)) || !repeatable(function, found) {
             continue;
         }
         outputs.extend(passed);
@@ -2694,6 +2721,18 @@ block_5:
         let children = run(&src, "f");
         assert_eq!(children.len(), 1, "{src}\n{children:?}");
         assert!(children[0].contains("var_t6 = 5;\n") && children[0].contains("var_t6 = var_t6 >> 1;"), "{}", children[0]);
+    }
+
+    #[test]
+    fn a_load_ahead_of_the_loop_stays_ahead_of_it() {
+        // The first byte, read once: the loop may write over it.
+        let src = COPY
+            .replace("    u8 temp_t1;\n", "    u8 temp_t1;\n    u8 var_t6;\n")
+            .replace("        if (temp_t0 != 0) {\n", "        if (temp_t0 != 0) {\n            var_t6 = *to;\n")
+            .replace("                M2C_FIELD(var_a0, u8 *, -1) = temp_t1;\n", "                M2C_FIELD(var_a0, u8 *, -1) = var_t6;\n");
+        let children = run(&src, "f");
+        assert_eq!(children.len(), 1, "{src}\n{children:?}");
+        assert!(children[0].contains("var_t6 = *to;\n"), "{}", children[0]);
     }
 
     #[test]
