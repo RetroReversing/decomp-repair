@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "ido_typed_vector_zero_assignment_literal",
+  "description": "Indexed-member companion in ido_float_zero_compare_int_literal. Change one complete integer-zero RHS to 0.0f only after a declaration chain proves an ordinary local pointer to a record whose selected member is a typedef of float/f32[3]. Bind alias, record, member and pointer names from declarations, not their spelling. Accept only constant indices 0,1,2; no local-scalar rewrite. Require a void parameter list, an ordinary local pointer, and one indexed zero-store candidate, no pointer-name redeclaration or external/signature name, no local type shadowing, and no volatile/atomic qualification. On one native temporary-entity renderer, IDO 5.3 -O2 -mips1, this sole field-literal edit improved1690 to655; the local-scalar edit alone was worse1850 and both edits660, so local extension is excluded. No optimizer-pass cause is claimed. Existing bare-member companion cannot prove an indexed typedef-array field directly.",
+  "families": [
+    "ido_float_zero_compare_int_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*(?P<base>@IDENT@)->(?P<member>@IDENT@)\\[[ \\t]*[012][ \\t]*\\][ \\t]*=[ \\t]*)0(?P<tail>[ \\t]*;)",
+      "where": [
+        {
+          "body_around": {
+            "lacks": "^[ \\t]*[A-Za-z_]\\w*->[A-Za-z_]\\w*\\[[^\\]\\n]+\\][ \\t]*=[ \\t]*0[ \\t]*;"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b(?:typedef|struct|union|enum|volatile|_Atomic|atomic_float|atomic_float_t)\\b"
+          }
+        },
+        {
+          "not_volatile": "base"
+        },
+        {
+          "not_volatile": "member"
+        },
+        {
+          "body_before": {
+            "lacks": "\\b[A-Za-z_]\\w*(?:[ \\t]*\\*+[ \\t]*|[ \\t]+){base}[ \\t]*[;,=][\\s\\S]*\\b[A-Za-z_]\\w*(?:[ \\t]*\\*+[ \\t]*|[ \\t]+){base}[ \\t]*[;,=]"
+          }
+        }
+      ],
+      "replace": "{head}0.0f{tail}"
+    },
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "\\A(?=[\\s\\S]*?\\btypedef[ \\t]+(?:f32|float)[ \\t]+(?P<array_type>@IDENT@)[ \\t]*\\[[ \\t]*3[ \\t]*\\][ \\t]*;[\\s\\S]*?\\btypedef[ \\t]+struct(?:[ \\t]+@IDENT@)?[ \\t]*\\{[^{}]*?^[ \\t]*(?P=array_type)[ \\t]+@SAME:member@[ \\t]*;[^{}]*\\}[ \\t]*(?P<owner_type>@IDENT@)[ \\t]*;)(?![\\s\\S]*\\b(?:volatile|_Atomic|atomic_float|atomic_float_t|@SAME:base@)\\b)(?![\\s\\S]*^[ \\t]*#[ \\t]*define[ \\t]+(?:float|f32|typedef|struct|(?P=array_type)|(?P=owner_type)|@SAME:member@)\\b)(?P<prefix>[\\s\\S]+)\\Z",
+      "replace": "{prefix}"
+    },
+    {
+      "present": true,
+      "required": true,
+      "match": "(?P<local>^[ \\t]*@SAME:owner_type@[ \\t]*\\*[ \\t]*@SAME:base@[ \\t]*;)",
+      "replace": "{local}"
+    },
+    {
+      "in": "signature",
+      "present": true,
+      "required": true,
+      "match": "(?P<signature>void)\\Z",
+      "replace": "{signature}"
+    }
+  ],
+  "children": {
+    "all": "ido_float_zero_compare_int_literal",
+    "require_all_sites": true
+  }
+}
