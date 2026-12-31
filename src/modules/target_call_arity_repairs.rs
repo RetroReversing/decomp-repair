@@ -928,6 +928,13 @@ fn fmt_written(w: &Written) -> String {
     format!("[{}]", items.join(","))
 }
 
+/// `variants` as dispatched: every child held to what the target may pass (`call_slots`).
+pub(crate) fn held_variants(source: &[char], name: &[char], asm: &[char]) -> Out {
+    let mut found = variants(source, name, asm).unwrap_or_default();
+    found.retain(|(_, child)| super::call_slots::keeps(source, child, name, asm));
+    found
+}
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     let enc = |r: Out| list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)]));
