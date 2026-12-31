@@ -9,8 +9,8 @@
 //! are read: an if/else, and a `return;` after the `goto` with the four-copy loop ending the function; the label may
 //! sit ahead of the four-copy `do` or first inside it.
 //!
-//! A pair is left alone unless a `N > 0` test dominates it, the counter starts at 0, the remainder is `N & 3`, the
-//! four-copy loop stops at the same N (by the counter, or by a pointer that reaches element N), and it moves each
+//! A pair is left alone unless a `N > 0` or `N != 0` test dominates it (a signed N only known to be nonzero keeps
+//! `!=` in the `for`), the counter starts at 0, the remainder is `N & 3`, the four-copy loop stops at the same N (by the counter, or by a pointer that reaches element N), and it moves each
 //! pointer four times as far, stores four times as often and calls four times as often as the remainder loop.
 //!
 //! Seen in an N64 flight game's texture scaler (seven such loops, IDO 7.1 -O2, 155612 to 72940 and lower) and a hull
