@@ -56,6 +56,9 @@ fn addresses_dropped(clean: &[char], expr: &[char]) -> Text {
             })
         })
     };
+    while let Some(m) = re(r"(?<![\w.>])(?:sizeof\s*\([^()]*\)|NULL\b)").search(&rest, 0) {
+        rest.splice(m[0].unwrap()..m[1].unwrap(), ['0']);
+    }
     while let Some((a, b)) = found(&rest) {
         rest.splice(a..b, [' ', '0']);
     }
@@ -151,6 +154,7 @@ mod tests {
             variants(&cs(&src), &cs("f")).len()
         };
         assert_eq!(held("extern u8 D_2[];", "D_2 + 0x30"), 1);
+        assert_eq!(held("", "sizeof(s32)"), 1);
         assert_eq!(held("extern u8 D_2;", "&D_2 + 0x30"), 1);
         assert_eq!(held("extern u8 *D_2;", "D_2 + 0x30"), 0);
         assert_eq!(made("a * 2", "        g();\n"), 1);

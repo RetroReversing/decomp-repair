@@ -234,7 +234,7 @@ fn shared(run: &[Item], names: &Names, text: &str) -> bool {
     roots.iter().any(|a| {
         roots.iter().any(|b| {
             // `a = &b->m` is inside b; `a = b->m` is a pointer b holds, not b
-            a != b && [format!(r"&\s*{b}\b"), format!(r"{b}\b(?!\s*(?:->|\.|\[))")].iter().any(|of| re(&format!(r"(?<![\w.>]){a}\s*=(?!=)\s*{cast}{of}")).search(&text, 0).is_some())
+            a != b && [format!(r"(?&)\s*{b}\b"), format!(r"{b}\b(?!\s*(?:->|\.|\[))")].iter().any(|of| re(&format!(r"(?<![\w.>]){a}\s*=(?!=)\s*{cast}{of}")).search(&text, 0).is_some())
         })
     })
 }
