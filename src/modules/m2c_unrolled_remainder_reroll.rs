@@ -1762,7 +1762,7 @@ fn ends_at_count(function: &Function, path: &[Frame<'_>], found: &Loop<'_>) -> b
         if !address && names.iter().any(|v| moved.contains(v) || function.addressed.contains(v)) {
             return false;
         }
-        let zero = |e: &Ex| matches!(e, Ex::Bin(op, a, b) if op == "*" && (number(a) == Some(0) || number(b) == Some(0))) || number(e) == Some(0);
+        let zero = |e: &Ex| matches!(e, Ex::Bin(op, a, b) if op == "*" && (number(a) == Some(0) || number(b) == Some(0)) || op == "<<" && number(a) == Some(0)) || number(e) == Some(0);
         advance(function, &found.round, found.literal).keys().any(|w| {
             value_of(w).is_some_and(|at| match plain(at) {
                 Ex::Bin(op, a, b) if op == "+" && zero(b) => plain(a) == plain(base),
