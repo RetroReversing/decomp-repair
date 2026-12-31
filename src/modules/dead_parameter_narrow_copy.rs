@@ -33,6 +33,29 @@ fn narrowed_on_entry(asm: &[char], index: usize, kind: &str) -> bool {
     index < 4 && re(&format!(r"\bsll\s+\$\w+\s*,\s*\$a{index}\s*,\s*(?:{bits}|0x{bits:x})\b|\bandi\s+\$\w+\s*,\s*\$a{index}\s*,\s*0x{mask}\b")).search(&first, 0).is_some()
 }
 
+/// Whether every read of `parameter` in `text` takes no more of it than the `bits` it keeps: a cast to that width or
+/// narrower, or a mask inside it.
+fn only_low_bits(text: &[char], parameter: &str, bits: u32) -> bool {
+    let word = re(&format!(r"(?<![\w.>]){parameter}\b"));
+    let cast = re(if bits == 16 { r"\(\s*(?:s8|u8|s16|u16)\s*\)\s*\Z" } else { r"\(\s*(?:s8|u8)\s*\)\s*\Z" });
+    let mask = re(r"\s*&\s*(0[xX][0-9a-fA-F]+|\d+)[uUlL]*(?![\w.])");
+    // what may stand ahead of `p & mask` without binding to `p` first
+    let lead = re(r"(?:^|(?<![=!<>+\-*/%&|^])=|[(,;{}!]|&&|\|\||\breturn)\s*\Z");
+    word.find_all(text).into_iter().all(|u| {
+        let (start, end) = (u[0].unwrap(), u[1].unwrap());
+        let (before, after) = (&text[..start], &text[end..]);
+        let whole = !matches!(after.iter().find(|c| !c.is_whitespace()), Some('[' | '.' | '(' | '=')) && !after.starts_with(&['-', '>']) && !after.starts_with(&['+', '+']) && !after.starts_with(&['-', '-']);
+        if whole && cast.search(before, 0).is_some() {
+            return true;
+        }
+        let kept = mask.match_at(after, 0).and_then(|m| {
+            let value: String = after[m[2].unwrap()..m[3].unwrap()].iter().collect();
+            value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")).map_or_else(|| value.parse::<u64>().ok(), |h| u64::from_str_radix(h, 16).ok())
+        });
+        kept.is_some_and(|k| k < 1 << bits) && lead.search(before, 0).is_some()
+    })
+}
+
 pub fn variants(source: &[char], name: &[char], arch: &str, asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let end = part.end.min(part.clean.len());
@@ -57,9 +80,12 @@ pub fn variants(source: &[char], name: &[char], arch: &str, asm: &[char]) -> Vec
             // through its address the parameter is read where its name is not
             let addressed = !re(&format!(r"(?&)\s*{parameter}\b")).find_all(&body[..first]).is_empty();
             // a parameter narrowed on entry reads differently before the copy
-            let cut = chars[piece[2].unwrap()..piece[3].unwrap()].iter().ne(cs(&kind).iter()) && !read.find_all(&body[..first]).is_empty()
+            let bits = if kind.ends_with("16") { 16 } else { 8 };
+            let cut = chars[piece[2].unwrap()..piece[3].unwrap()].iter().ne(cs(&kind).iter()) && !only_low_bits(&body[..first], &parameter, bits)
                 && !narrowed_on_entry(asm, chars[..piece[0].unwrap()].iter().filter(|&&c| c == ',').count(), &kind);
-            if cut || addressed || !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
+            // a local whose address is stepped from is the start of something longer than the parameter's slot
+            let stepped = !re(&format!(r"(?&)\s*{local}\b\s*[+\-](?!>)|[+\-]\s*&\s*{local}\b")).find_all(body).is_empty();
+            if stepped || cut || addressed || !read.find_all(&body[first..]).is_empty() || in_a_loop_with(body, first, &read) {
                 continue;
             }
             let mut child = source.to_vec();
@@ -154,5 +180,20 @@ mod tests {
         let src = cs("void f(s32 a) {\n    s16 v;\n\n    g(a);\n    v = k();\n    h(v);\n}\n");
         assert!(variants(&src, &cs("f"), "mips", &[]).is_empty());
         assert!(!variants(&src, &cs("f"), "mips", &cs("sll $v0, $a0, 16\nsra $s0, $v0, 16\n")).is_empty());
+    }
+    #[test]
+    fn a_read_of_the_low_bits_allows_it() {
+        let made = |read: &str| {
+            let src = format!("void f(s32 a) {{\n    s16 v;\n    s32 n;\n\n    {read}\n    v = k();\n    h(v, n);\n}}\n");
+            !variants(&cs(&src), &cs("f"), "mips", &[]).is_empty()
+        };
+        for read in ["n = a & 0xFFFF;", "n = (u8) a;", "n = (s16) a + 1;", "g(a & 3);", "if (!(a & 0x20)) { n = 1; }"] {
+            assert!(made(read), "{read}");
+        }
+        let src = "void f(s32 a) {\n    s16 v;\n\n    *(&v + i) = 0;\n    h(0);\n}\n";
+        assert!(variants(&cs(src), &cs("f"), "mips", &[]).is_empty());
+        for read in ["n = a;", "n = a & 0x10000;", "n = a >> 8 & 0xFF;", "n = x + a & 0xFF;", "n = (u8) a[0];", "a = a & 0xFF;", "n = (s32) a;", "g(a);"] {
+            assert!(!made(read), "{read}");
+        }
     }
 }

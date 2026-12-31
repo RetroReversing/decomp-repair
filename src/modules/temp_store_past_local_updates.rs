@@ -16,6 +16,7 @@
 use std::collections::HashSet;
 
 use super::integer_repair_support::view;
+use super::pattern_repairs::re;
 use super::{cs, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
@@ -267,9 +268,14 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             continue;
         }
         let Some(decl) = declaration(&lines, var) else { continue };
-        // a narrow temporary cuts the value on its way to the store
-        if ["s8 ", "u8 ", "s16 ", "u16 ", "char ", "short "].iter().any(|t| lines[decl].trim_start().trim_start_matches("unsigned ").trim_start_matches("signed ").starts_with(t)) && !lines[decl].contains('*') {
-            continue;
+        // a narrow temporary cuts the value on its way to the store: the destination must cut as much
+        let held = lines[decl].trim_start();
+        let narrow = ["s8 ", "u8 ", "s16 ", "u16 ", "char ", "short "].iter().any(|t| held.trim_start_matches("unsigned ").trim_start_matches("signed ").starts_with(t));
+        if narrow && !held.contains('*') {
+            let bits = if held.contains("16 ") || held.contains("short ") { 16 } else { 8 };
+            if !dest_type(&source.iter().collect::<String>(), target).is_some_and(|d| d.0 <= bits) {
+                continue;
+            }
         }
         if decl >= i {
             continue;
@@ -287,6 +293,45 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         }
     }
     out
+}
+
+/// (bits, unsigned) of the integer `dest` is written as, where its spelling or a declaration says it.
+pub(super) fn dest_type(code: &str, dest: &str) -> Option<(u32, bool)> {
+    const T: &str = r"(?:(?:unsigned|signed)\s+)?(?:s8|u8|s16|u16|s32|u32|char|short|int)";
+    let code: Vec<char> = code.chars().collect();
+    let dest: Vec<char> = dest.trim().chars().collect();
+    let text = |s: &[char], a: usize, b: usize| s[a..b].iter().collect::<String>();
+    let of = |spelled: String| {
+        let unsigned = spelled.starts_with("unsigned") || spelled.starts_with('u') && !spelled.starts_with("unsigned") || spelled == "char";
+        let bits = match spelled.split_whitespace().last()? {
+            "s8" | "u8" | "char" => 8,
+            "s16" | "u16" | "short" => 16,
+            _ => 32,
+        };
+        Some((bits, unsigned))
+    };
+    let spelled_at = [
+        format!(r"\*\s*\(\s*({T})\s*\*\s*\)\s*(?:\w+|\(.*\))\Z"),
+        format!(r"\*\s*\(\s*\(\s*({T})\s*\*\s*\)[^()]*(?:\([^()]*\)[^()]*)*\)\Z"),
+        format!(r"M2C_FIELD\(.*,\s*({T})\s*\*\s*,[^,()]*\)\Z"),
+    ];
+    for pattern in spelled_at {
+        if let Some(m) = re(&pattern).match_at(&dest, 0) {
+            return of(text(&dest, m[2].unwrap(), m[3].unwrap()));
+        }
+    }
+    // through a name: `*p`, `*(p + k)`, `p[k]`, or the plain name
+    let named = re(r"(?:\*\s*([A-Za-z_]\w*)(?:\+\+)?|\*\s*\(\s*([A-Za-z_]\w*)\s*\+[^()]*\)|([A-Za-z_]\w*)\s*\[[^\[\]]*\]|([A-Za-z_]\w*))\Z");
+    let m = named.match_at(&dest, 0)?;
+    let (name, shape) = (1..5).find_map(|k| Some((text(&dest, m[2 * k]?, m[2 * k + 1]?), k)))?;
+    let declared = if shape == 4 {
+        format!(r"[;{{(,]\s*(?:extern\s+)?({T})\s+{name}\s*[;,)=]")
+    } else {
+        format!(r"[;{{(,]\s*(?:extern\s+)?({T})\s*(?:\*\s*{name}\s*[;,)=]|\s{name}\s*\[)")
+    };
+    let lead = [&['\n', ';'][..], &code].concat();
+    let found = re(&declared).search(&lead, 0)?;
+    of(text(&lead, found[2].unwrap(), found[3].unwrap()))
 }
 
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
@@ -406,5 +451,18 @@ void f(f32 *tmp) {
         let src = |t: &str| format!("void f(s32 *p) {{\n    {t} v;\n    s32 i;\n\n    do {{\n        v = g(i);\n        i += 1;\n        *p = v;\n    }} while (i < 8);\n}}\n");
         assert!(!variants(&cs(&src("s32")), &cs("f")).is_empty());
         assert!(variants(&cs(&src("s16")), &cs("f")).is_empty());
+    }
+    #[test]
+    fn a_narrow_temporary_goes_where_the_destination_cuts_as_much() {
+        let made = |dest: &str| {
+            let src = format!("extern s16 D_2[];\nvoid f(s32 *w, u8 *b) {{\n    u16 v;\n    s32 i;\n\n    do {{\n        v = g(i);\n        i += 1;\n        {dest} = v;\n    }} while (i < 8);\n}}\n");
+            !variants(&cs(&src), &cs("f")).is_empty()
+        };
+        for dest in ["*b", "*(u16 *)w", "D_2[0]", "*(b + 4)"] {
+            assert!(made(dest), "{dest}");
+        }
+        for dest in ["*w", "*(s32 *)b", "w[1]", "D_9"] {
+            assert!(!made(dest), "{dest}");
+        }
     }
 }

@@ -1,8 +1,9 @@
 //! call_store_swap.py: a store written after a call that the target does before it. Complete.
-use super::integer_repair_support::view;
+use super::integer_repair_support::{view, View};
 use super::line_scan::{apply, lines};
 use super::pattern_repairs::re;
 use super::wave3_m_util::grp;
+use super::mirror_local_drop::{unseen_local, unseen_value};
 use super::cs;
 
 type Text = Vec<char>;
@@ -31,6 +32,16 @@ pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
     directives: false,
     sdk: false,
 };
+
+/// Whether `store` writes a local nothing can see, from such values, and the call's line does not name it: then the call
+/// cannot tell which came first.
+fn unseen_store(part: &View, call: &[char], store: &[char]) -> bool {
+    let target = re(r"([A-Za-z_]\w*)\s*(?:\[\s*(?:0[xX][0-9a-fA-F]+|\d+)\s*\]|\.\s*\w+)\s*=(?!=)");
+    let Some(m) = target.match_at(store, 0) else { return false };
+    let Some(local) = grp(store, &m, 1) else { return false };
+    let named: String = local.iter().collect();
+    re(&format!(r"(?<![\w.>]){named}\b")).search(call, 0).is_none() && unseen_local(part, local) && unseen_value(part, &store[m[1].unwrap()..])
+}
 
 /// How the listing spells the store `line` makes: `0x14($` for a member, `%lo(SYM` or `SYM@` for a symbol.
 fn stored_as(line: &[char]) -> Option<Vec<String>> {
@@ -99,7 +110,9 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(String, Te
                 continue;
             }
             let target = call.match_at(first.stripped(), 0).and_then(|m| grp(first.stripped(), &m, 1).map(|c| c.to_vec())).unwrap_or_default();
-            if !stored_as(second.stripped()).is_some_and(|spelled| stored_before(asm, &target, &spelled)) {
+            if !unseen_store(&part, first.stripped(), second.stripped())
+                && !stored_as(second.stripped()).is_some_and(|spelled| stored_before(asm, &target, &spelled))
+            {
                 continue;
             }
             found.push((index, first, second));
@@ -143,5 +156,15 @@ mod tests {
         let src = cs("void f(void) {\n    g();\n    D_1[0] = 1;\n    g();\n}\n");
         assert_eq!(variants(&src, &cs("f"), &cs("sw $t0, %lo(D_1)($at)\njal g\nnop\n")).len(), 1);
         assert!(variants(&src, &cs("f"), &cs("jal g\nnop\nsw $t0, %lo(D_1)($at)\n")).is_empty());
+    }
+    #[test]
+    fn a_local_nothing_points_at_is_stored_before_the_call() {
+        let made = |line: &str, more: &str| {
+            variants(&cs(&format!("void f(s32 a) {{\n    s32 sp4C[2];\n\n    g();\n    {line}\n    g();\n    h({more});\n}}\n")), &cs("f"), &[]).len()
+        };
+        assert_eq!(made("sp4C[0] = a + 1;", "sp4C[0]"), 1);
+        assert_eq!(made("sp4C[0] = D_1;", "sp4C[0]"), 0);
+        assert_eq!(made("sp4C[0] = 1;", "sp4C"), 0);
+        assert_eq!(made("sp4C[0] = *p;", "0"), 0);
     }
 }

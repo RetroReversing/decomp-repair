@@ -3,6 +3,7 @@
 //! Python raises (`int('007', 0)`, a decimal literal with leading zeros) when an offset is written that way and the
 //! symbol's accesses share one element type: `variants` returns `None` ("keep the Python") for exactly those inputs, and
 //! for offsets that overflow 64 bits.
+use super::pattern_repairs::re;
 use super::csource::{blank, find, strip, sub};
 use super::{cs, escape, rx};
 use crate::pyre::{Regex, MULTILINE};
@@ -105,7 +106,9 @@ fn tables(clean: &[char], span: (usize, usize)) -> Result<Vec<(Vec<char>, Table)
             let mut e = before.len();
             while e > 0 && py_isspace(before[e - 1]) { e -= 1; }
             let amp = e > 0 && before[e - 1] == '&';
-            !amp || rx(&[&cs(r"\s*(?:\.|->|\[|\+|-)")], 0).match_at(clean, m[1].unwrap()).is_some()
+            let cast = amp && re(r"\*\s*\)\s*\Z").search(&before[..e - 1], 0).is_some();
+            let next = if cast { r"\s*(?:\.|->|\[)" } else { r"\s*(?:\.|->|\[|\+|-)" };
+            !amp || rx(&[&cs(next)], 0).match_at(clean, m[1].unwrap()).is_some()
         });
         if bad { continue; }
         found.push((symbol, Table { element, size, decl, accesses: parsed }));
@@ -166,5 +169,6 @@ mod tests {
         let made = |more: &str| variants(&cs(&src(more)), &cs("f")).unwrap().len();
         assert_eq!(made("    g((&D_1 + 0x48));\n"), 0);
         assert!(made("    g(&D_1);\n") > 0);
+        assert!(made("    g((s8 *)&D_1 + 0x48);\n") > 0);
     }
 }

@@ -70,8 +70,8 @@ fn byte_arrays(source: &[char], clean: &[char], span: (usize, usize), asm: &[cha
             }
         }
         // with no byte member of it, `*(&D + i)` is m2c's word read unless the listing loads bytes of the symbol
-        let loads = |ops: &str| re(&format!(r"\b(?:{ops})\s+\$\w+\s*,\s*%lo\(\s*{n}\s*\)")).search(asm, 0).is_some();
-        if fields.is_empty() && (indexed.is_empty() || !loads("lb|lbu") || loads("lw|lh|lhu")) {
+        let touches = |ops: &str| re(&format!(r"\b(?:{ops})\s+\$\w+\s*,\s*%lo\(\s*{n}(?:\s*\+\s*(?:0x[0-9A-Fa-f]+|\d+))?\s*\)")).search(asm, 0).is_some();
+        if fields.is_empty() && (indexed.is_empty() || !touches("lb|lbu|sb") || touches("lw|lh|lhu|lwl|lwr|lwc1|ldc1|sw|sh|swl|swr|swc1|sdc1")) {
             continue;
         }
         if re(&format!(r"\b{n}\b")).find_all(body).len() != fields.len() + indexed.len() {
@@ -317,5 +317,7 @@ mod tests {
         let src = cs("extern M2C_UNK D_800A0000;\ns32 f(s32 i) {\n    return *(&D_800A0000 + i);\n}\n");
         let made = |asm: &str| variants(&src, &cs("f"), &cs(asm)).unwrap().len();
         assert_eq!((made("lbu $v0, %lo(D_800A0000)($at)\n") > 0, made("lw $v0, %lo(D_800A0000)($at)\n")), (true, 0));
+        assert!(made("sb $zero, %lo(D_800A0000 + 0x2)($at)\n") > 0);
+        assert_eq!(made("sb $zero, %lo(D_800A0000)($at)\nsw $zero, %lo(D_800A0000)($at)\n"), 0);
     }
 }

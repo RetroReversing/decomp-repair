@@ -117,7 +117,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             // written where it is read, the value must still be what it was: no step of a name in it on the way
             let until = reads.iter().copied().max().unwrap_or(last).max(last);
             let between = slice(&clean, last, until);
-            if names.iter().any(|n| pat(&format!(r"(?<![\w.>]){n}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{n}\b", n = esc(n)), 0).search(between, 0).is_some()) { continue; }
+            let tail = between.iter().rposition(|&c| matches!(c, ';' | '{' | '}')).map_or(0, |p| p + 1);
+            let stepped = |part: &[char], ahead: &str, n: &str| pat(&format!(r"(?<![{ahead}]){n}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{n}\b"), 0).search(part, 0).is_some();
+            if names.iter().any(|n| { let n = esc(n); stepped(&between[..tail], r"\w.>", &n) || stepped(&between[tail..], r"\w.>*", &n) }) { continue; }
             plans.push(Plan { pointer: ps, value, d_start: d[0].unwrap(), d_end: d[1].unwrap(), d_type: dtype, first, last, reads, opening });
         }
     }
@@ -203,5 +205,12 @@ mod tests {
         let made = |step: &str| variants(&cs(&src(step)), &cs("f")).len();
         assert!(made("") > 0);
         assert_eq!(made("        p += 1;\n"), 0);
+    }
+    #[test]
+    fn a_store_through_the_value_reads_before_it_writes() {
+        let src = |store: &str| format!("void f(u8 *p, s32 n) {{\n    u8 t;\n    do {{\n        t = *p;\n        if (t > 1) {{\n            {store}\n        }}\n        p += 1;\n    }} while (--n);\n}}\n");
+        let made = |store: &str| variants(&cs(&src(store)), &cs("f")).len();
+        assert!(made("*p = t - 1;") > 0);
+        assert_eq!(made("*p = 0;\n            g(t);"), 0);
     }
 }
